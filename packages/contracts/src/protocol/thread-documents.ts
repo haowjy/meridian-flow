@@ -2,16 +2,12 @@ import type { CommandId, DraftId } from "../ids.js";
 
 export type ThreadDocumentRelationship = "editing" | "reading" | "created";
 
-export type TurnTreeLine =
-  | { op: "delete"; from: string }
-  | { op: "move"; from: string; to: string }
-  | { op: "copy"; from: string; to: string };
-
 export type TurnLiveLineageDocumentItem = {
   documentId: string;
   uri: string;
   path: string;
-  tree?: TurnTreeLine;
+  tree?: "changed" | "deleted";
+  removed?: true;
   block?: string;
   folder?: true;
 } & ({ scope: "live" } | { scope: "draft"; draft: DraftId });

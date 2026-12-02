@@ -45,23 +45,21 @@ export async function handleTurnLiveLineageRequest(
   const threadId = requireRequestId(input.threadId, "threadId") as ThreadId;
   const turnId = requireRequestId(input.turnId, "turnId") as TurnId;
   await requireThreadOwner({ threads: deps.threads }, threadId, input.userId);
-  const [visibleDocuments, folders, receipt] = await Promise.all([
+  const [visibleDocuments, receipt] = await Promise.all([
     deps.documentSync.listEditedDocumentsForTurn(threadId, turnId).then((documents) =>
       filterAccessibleLiveLineageDocuments(deps, {
         documents,
         userId: input.userId,
       }),
     ),
-    deps.documentSync.listFoldersForTurn(threadId, turnId),
     getTurnReceiptChip(deps, { threadId, turnId }),
   ]);
   return {
-    documents: inTreeOrder<TurnEditedDocument | TurnTreeFolder>([
-      ...visibleDocuments,
-      ...folders,
-    ]).map((row) =>
-      "nodeId" in row ? serializeLiveLineageFolder(row) : serializeLiveLineageDocument(row),
-    ),
+    documents: visibleDocuments.length
+      ? inTreeOrder(visibleDocuments).map(serializeLiveLineageDocument)
+      : inTreeOrder(await deps.documentSync.listFoldersForTurn(threadId, turnId)).map(
+          serializeLiveLineageFolder,
+        ),
     receipt,
   };
 }
@@ -74,7 +72,7 @@ async function filterAccessibleLiveLineageDocuments(
   const readable = await Promise.all(
     input.documents.map(async (document) => {
       let grant =
-        document.tree?.op === "delete" || document.removed
+        document.tree === "deleted" || document.removed
           ? await deps.fileAccess.authorize(
               principal,
               { kind: "restore", documentId: document.documentId },
@@ -86,7 +84,7 @@ async function filterAccessibleLiveLineageDocuments(
               turnEditDestination(document),
               "read",
             );
-      if (isFileAccessDenied(grant) && document.tree?.op !== "delete")
+      if (isFileAccessDenied(grant) && document.tree !== "deleted")
         grant = await deps.fileAccess.authorizeAt(
           principal,
           { kind: "restore", documentId: document.documentId },
@@ -131,6 +129,7 @@ function serializeLiveLineageDocument(document: TurnEditedDocument): TurnLiveLin
       ? { scope: "draft" as const, draft: document.draft }
       : { scope: "live" as const }),
     ...(document.tree ? { tree: document.tree } : {}),
+    ...(document.removed ? { removed: true } : {}),
     ...(document.block ? { block: document.block } : {}),
   };
 }

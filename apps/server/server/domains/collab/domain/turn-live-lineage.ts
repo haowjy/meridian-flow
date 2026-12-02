@@ -1,5 +1,5 @@
 import type { DraftId } from "@meridian/contracts";
-import type { TurnReceiptChip, TurnTreeLine } from "@meridian/contracts/protocol";
+import type { TurnLiveLineageDocumentItem, TurnReceiptChip } from "@meridian/contracts/protocol";
 import type { DocumentId, ThreadId, TurnId } from "@meridian/contracts/runtime";
 import type { FileDestination } from "../../file-policy/index.js";
 import type { TurnReceiptStateStore } from "./turn-receipt.js";
@@ -13,19 +13,17 @@ export type TurnEditedDocumentId = (
 
 export type TurnEditedDocument = TurnEditedDocumentId & {
   uri: string;
-  tree?: TurnTreeLine;
+  tree?: TurnLiveLineageDocumentItem["tree"];
   placement?: TreePlacement;
   removed?: true;
 };
 
 export type TurnTreeEntry = {
   documentId: DocumentId;
-  folder: boolean;
   draft: DraftId | null;
   op: "create" | "move" | "delete" | "restore";
   shownAt: string | null;
   landedAt: string | null;
-  copiedFrom: string | null;
   undone: boolean;
 };
 
@@ -35,7 +33,7 @@ export type TurnTreeFolder = {
   nodeId: string;
   draft: DraftId | null;
   at: string;
-  tree?: TurnTreeLine;
+  tree?: TurnLiveLineageDocumentItem["tree"];
   placement?: TreePlacement;
 };
 
@@ -95,8 +93,8 @@ export function createTurnLiveLineageReadModel(deps: {
         deps.store.listEditedDocumentIdsForTurn(threadId, turnId),
         deps.store.listTreeEntriesForTurn(threadId, turnId),
       ]);
-      const lines = treeLines(entries);
-      const documents = await resolveDocuments(targets, lines, createAddresses(entries));
+      const changes = treeChanges(entries);
+      const documents = await resolveDocuments(targets, changes, createAddresses(entries));
       const draftOf = (document: TurnEditedDocument) =>
         document.scope === "draft" ? document.draft : null;
       const places = await deps.store.placesOf(
@@ -106,7 +104,7 @@ export function createTurnLiveLineageReadModel(deps: {
         })),
       );
       return documents.map((document) => {
-        const tree = lines.get(treeLineKey(document));
+        const tree = changes.get(treeLineKey(document))?.tree;
         const placement = places.get(`${document.documentId}:${draftOf(document)}`)?.placement;
         return {
           ...document,
@@ -121,22 +119,24 @@ export function createTurnLiveLineageReadModel(deps: {
         deps.store.listFolderTargetsForTurn(threadId, turnId),
         deps.store.listTreeEntriesForTurn(threadId, turnId),
       ]);
-      const lines = treeLines(entries);
+      const changes = treeChanges(entries);
       const made = createAddresses(entries);
       const places = await deps.store.placesOf(
         folders.map((folder) => ({ nodeId: folder.nodeId, draftId: folder.draft })),
       );
       return folders.map(({ shownAt, ...folder }) => {
         const key = treeLineKey({ documentId: folder.nodeId, draft: folder.draft });
-        const tree = lines.get(key);
+        const change = changes.get(key);
         const place = places.get(`${folder.nodeId}:${folder.draft}`);
         const at =
-          place?.uri ??
-          (tree ? (tree.op === "delete" ? tree.from : tree.to) : (made.get(key) ?? shownAt));
+          (change?.tree === "deleted" ? change.at : place?.uri) ??
+          change?.at ??
+          made.get(key) ??
+          shownAt;
         return {
           ...folder,
           at,
-          ...(tree ? { tree } : {}),
+          ...(change ? { tree: change.tree } : {}),
           ...(place ? { placement: place.placement } : {}),
         };
       });
@@ -149,26 +149,24 @@ export function createTurnLiveLineageReadModel(deps: {
 
   async function resolveDocuments(
     documentIds: readonly TurnEditedDocumentId[],
-    lines: ReadonlyMap<string, TurnTreeLine> = new Map(),
+    changes: ReadonlyMap<string, TreeChange> = new Map(),
     createdAt: ReadonlyMap<string, string> = new Map(),
   ): Promise<TurnEditedDocument[]> {
     const documents = await Promise.all(
       documentIds.map(async (document): Promise<TurnEditedDocument | null> => {
-        const useLastAddress =
-          document.scope === "draft" || lines.get(treeLineKey(document))?.op === "delete";
-        if (useLastAddress) {
-          const uri = await deps.resolveLastDocumentUri(
-            document.documentId,
-            document.scope === "draft" ? document.draft : undefined,
-          );
+        const change = changes.get(treeLineKey(document));
+        if (change?.tree === "deleted") return { ...document, uri: change.at };
+        if (document.scope === "draft") {
+          const uri = await deps.resolveLastDocumentUri(document.documentId, document.draft);
           if (uri) return { ...document, uri };
-          const removedAt = createdAt.get(treeLineKey(document));
+          const removedAt = change?.at ?? createdAt.get(treeLineKey(document));
           return removedAt ? { ...document, uri: removedAt, removed: true } : null;
         }
         const uri = await deps.resolveDocumentUri(document.documentId);
         if (uri) return { ...document, uri };
         const removedAt =
           (await deps.resolveLastDocumentUri(document.documentId)) ??
+          change?.at ??
           createdAt.get(treeLineKey(document));
         return removedAt ? { ...document, uri: removedAt, removed: true } : null;
       }),
@@ -192,38 +190,14 @@ function treeLineKey(
   return draft ? `${target.documentId}:${draft}` : target.documentId;
 }
 
-function treeLines(entries: readonly TurnTreeEntry[]): Map<string, TurnTreeLine> {
-  const folded = new Map<
-    string,
-    { from: string; at: string; living: boolean; repositioned: boolean; copiedFrom: string | null }
-  >();
+type TreeChange = { tree: "changed" | "deleted"; at: string };
+
+function treeChanges(entries: readonly TurnTreeEntry[]): Map<string, TreeChange> {
+  const changes = new Map<string, TreeChange>();
   for (const entry of entries) {
-    if (entry.undone) continue;
-    const key = treeLineKey(entry);
-    const state = folded.get(key) ?? {
-      from: entry.shownAt ?? "",
-      at: entry.shownAt ?? "",
-      living: true,
-      repositioned: false,
-      copiedFrom: null,
-    };
-    if (entry.op === "delete") state.living = false;
-    else {
-      state.living = true;
-      if (entry.op === "create" && entry.copiedFrom) state.copiedFrom = entry.copiedFrom;
-      if (entry.op === "move" && entry.landedAt) {
-        if (entry.landedAt === entry.shownAt) state.repositioned = true;
-        state.at = entry.landedAt;
-      }
-    }
-    folded.set(key, state);
+    const at = entry.landedAt ?? entry.shownAt;
+    if (entry.undone || !at) continue;
+    changes.set(treeLineKey(entry), { tree: entry.op === "delete" ? "deleted" : "changed", at });
   }
-  const lines = new Map<string, TurnTreeLine>();
-  for (const [key, { from, at, living, repositioned, copiedFrom }] of folded) {
-    if (!from) continue;
-    if (!living) lines.set(key, { op: "delete", from });
-    else if (copiedFrom) lines.set(key, { op: "copy", from: copiedFrom, to: at });
-    else if (at !== from || repositioned) lines.set(key, { op: "move", from, to: at });
-  }
-  return lines;
+  return changes;
 }

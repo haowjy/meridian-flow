@@ -17,8 +17,9 @@ cards whose lineage names that document), so the Undo goes within a moment of th
 manuscript reads "Edited 1 document", or "Changed 1 document" once it moved or deleted one
 or wrote both a draft and the manuscript. A drafted row says "Applied", "Undone" or
 "Discarded" at its end; one still waiting needs no word.
-Expanding shows one row per edited document and shows no per-change detail: the
-card has no Before/After excerpts or word totals.
+Expanding shows one row per changed file in each view, with no per-action detail,
+Before/After excerpts or word totals. The header counts those rows. A turn with
+folder changes but no file rows lists the changed folders instead.
 
 `AssistantTurn` combines server-owned facts: full turn lineage supplies the count
 and the rows, and the durable receipt supplies whole-turn Undo authority. Both
@@ -72,20 +73,13 @@ such as a PDF, copied at once with no write handle) leaves no journal row, so it
 is not counted as an edit and offers no Undo. Undoing a text copy reverses it like any create (a tree entry
 plus its initial text; see the collab `reversal.md`), and the receipt shows it as undone.
 
-A document the turn moved, deleted or copied carries its net tree line in lineage,
-and its row says so: "Moved ch4 to ch4-old" (the folder, section or owner kept only
-when it tells the destination apart: "Scratch for Ascension/notes/ch4"),
-"Deleted ch2", or "Copied ch2 to ch2 (copy)" (a create whose document records
-`metadata.copiedFrom`; its `from` is that source). A folder copy records its source on the tree receipt node and uses the same copy line. An owner is named by its Work's
-name or its chat's title, never its
-handle (#914): the project shell supplies `OwnerNames` (`owner-names.tsx`,
-`ProjectOwnerNamesProvider`), and outside it a location reads "Scratch". The
-row is a record: it keeps its words after Undo, as text rows do. A write into
-another Work’s Scratch or Your files uses the same destination label in its tool
-row and edit card. In a Draft reply, live Your files rows sit under “Landed live in
-Your files.” A deleted
-document's row is not a door, because its old address may hold another document
-now. The single Undo action calls the turn-scoped reverse endpoint. There is no Redo: to put an
+The server folds tree receipts by file and view, keeping the final tree state
+rather than sending move and copy actions. Moves and copies show their destination
+path, such as “Shelved/ch4”. A copy names the new file, not its source. A deleted
+file shows its last path with “(deleted)” and is not a door: that address can
+belong to another file now. Owners are named by the Work name or chat title,
+not by handle. In a Draft reply, live Your files rows sit under “Landed live in
+Your files”, separate from “Changed in the draft”. The single Undo action calls the turn-scoped reverse endpoint. There is no Redo: to put an
 undone reply back, the writer asks the model to write it again. The card has one slot in its
 header with a fixed width: Undo (`control: "undo"`) while a press would take something back,
 "Undoing…" while it runs, "Undone" once the card's Undo ran and nothing is left for it

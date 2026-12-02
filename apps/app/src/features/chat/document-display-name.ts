@@ -114,15 +114,17 @@ export function writeDestinationName(
   uri: string,
   names: OwnerNames,
   currentWorkHandle: string | undefined,
+  includeFolder = false,
 ): string {
   const { scheme, owner, path } = parseContextLocation(uri);
   const name = uri.endsWith("/") ? folderDisplayName(uri) : documentDisplayName(uri);
+  const fullPath = `${folderOf(path.replace(/\/+$/, ""))}${name}`;
   if (
     scheme === "user" ||
     (scheme === "scratch" && owner?.kind === "work" && owner.workHandle !== currentWorkHandle)
   )
-    return inArea(scheme, owner, names, `${folderOf(path.replace(/\/+$/, ""))}${name}`);
-  return name;
+    return inArea(scheme, owner, names, fullPath);
+  return includeFolder ? fullPath : name;
 }
 
 export function folderDisplayName(uriOrPath: string): string {

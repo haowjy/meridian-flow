@@ -1,10 +1,5 @@
 import type { DocumentId, DraftId } from "@meridian/contracts";
-import {
-  type Database,
-  documents,
-  treeEditReceiptNodes,
-  treeEditReceipts,
-} from "@meridian/database";
+import { type Database, treeEditReceiptNodes, treeEditReceipts } from "@meridian/database";
 import { drafts } from "@meridian/database/schema";
 import { and, eq, sql } from "drizzle-orm";
 import { currentDrizzleDb } from "../../../shared/drizzle-transaction.js";
@@ -74,16 +69,12 @@ export function createDrizzleTurnLiveLineageStore(db: Database): TurnLiveLineage
       const rows = await currentDrizzleDb(db)
         .select({
           documentId: treeEditReceiptNodes.nodeId,
-          folder: sql<boolean>`${documents.id} is null`,
           draft: drafts.id,
           op: treeEditReceipts.op,
           shownAt: sql<
             string | null
           >`coalesce(${treeEditReceiptNodes.beforeAt}, ${treeEditReceiptNodes.afterAt})`,
           landedAt: treeEditReceiptNodes.afterAt,
-          copiedFrom: sql<
-            string | null
-          >`coalesce(${treeEditReceiptNodes.copiedFrom}, ${documents.metadata}->'copiedFrom'->>'uri')`,
           undone: sql<boolean>`coalesce((
             with recursive chain as (
               select r.id, r.kind, r.command_id, 1 as depth from tree_edit_receipts r
@@ -99,7 +90,6 @@ export function createDrizzleTurnLiveLineageStore(db: Database): TurnLiveLineage
         })
         .from(treeEditReceipts)
         .innerJoin(treeEditReceiptNodes, eq(treeEditReceiptNodes.receiptId, treeEditReceipts.id))
-        .leftJoin(documents, eq(documents.id, treeEditReceiptNodes.nodeId))
         .leftJoin(drafts, eq(drafts.id, treeEditReceipts.draftId))
         .where(
           and(

@@ -88,11 +88,6 @@ msgstr "{0, plural, one {# document has changes waiting for review; the export h
 msgid "{0, plural, one {# document, deleted from {location}} other {# documents, deleted from {location}}}"
 msgstr "{0, plural, one {# document, deleted from {location}} other {# documents, deleted from {location}}}"
 
-#. placeholder {0}: counted(false)
-#: src/features/chat/TurnEditsReceipt.tsx
-msgid "{0, plural, one {# document} other {# documents}}"
-msgstr "{0, plural, one {# document} other {# documents}}"
-
 #. placeholder {0}: changes.length
 #: src/features/agents/PackageChanges.tsx
 msgid "{0, plural, one {# file changed since the last save} other {# files changed since the last save}}"
@@ -102,11 +97,6 @@ msgstr "{0, plural, one {# file changed since the last save} other {# files chan
 #: src/features/import/import-presentation.ts
 msgid "{0, plural, one {# file wasn't in the folder you picked} other {# files weren't in the folder you picked}}"
 msgstr "{0, plural, one {# file wasn't in the folder you picked} other {# files weren't in the folder you picked}}"
-
-#. placeholder {0}: counted(true)
-#: src/features/chat/TurnEditsReceipt.tsx
-msgid "{0, plural, one {# folder} other {# folders}}"
-msgstr "{0, plural, one {# folder} other {# folders}}"
 
 #. placeholder {0}: subject.count
 #: src/features/draft-review/CommandNotice.tsx
@@ -278,6 +268,14 @@ msgstr "{count, plural, one {# document changed} other {# documents changed}}"
 msgid "{count, plural, one {# document to review} other {# documents to review}}"
 msgstr "{count, plural, one {# document to review} other {# documents to review}}"
 
+#: src/features/chat/TurnEditsReceipt.tsx
+msgid "{count, plural, one {# document} other {# documents}}"
+msgstr "{count, plural, one {# document} other {# documents}}"
+
+#: src/features/chat/TurnEditsReceipt.tsx
+msgid "{count, plural, one {# folder} other {# folders}}"
+msgstr "{count, plural, one {# folder} other {# folders}}"
+
 #: src/features/chat/tool-result-preview.ts
 msgid "{count, plural, one {# match} other {# matches}}"
 msgstr "{count, plural, one {# match} other {# matches}}"
@@ -358,10 +356,6 @@ msgstr "{files, plural, one {# file} other {# files}}"
 #: src/features/import/import-presentation.ts
 msgid "{files, plural, one {Imported {organized} of # file} other {Imported {organized} of # files}}"
 msgstr "{files, plural, one {Imported {organized} of # file} other {Imported {organized} of # files}}"
-
-#: src/features/chat/TurnEditsReceipt.tsx
-msgid "{files} and {folders}"
-msgstr "{files} and {folders}"
 
 #: src/features/chat/compaction/CompactionDivider.tsx
 msgid "{full}, summary"
@@ -470,6 +464,10 @@ msgstr "{n, plural, one {Trash # item} other {Trash # items}}"
 #: src/features/chat/document-display-name.ts
 msgid "{name} ({skill})"
 msgstr "{name} ({skill})"
+
+#: src/features/chat/TurnEditsReceipt.tsx
+msgid "{name} (deleted)"
+msgstr "{name} (deleted)"
 
 #: src/features/chat/derivation/SourceChatLink.tsx
 msgid "{name} (in the trash)"
@@ -1335,7 +1333,6 @@ msgid "Changed in the draft"
 msgstr "Changed in the draft"
 
 #: src/features/chat/command-descriptor.ts
-#: src/features/chat/TurnEditsReceipt.tsx
 msgid "Changed the position of {source}"
 msgstr "Changed the position of {source}"
 
@@ -1712,10 +1709,6 @@ msgstr "Copied"
 #: src/features/chat/command-descriptor.ts
 msgid "Copied {source} to"
 msgstr "Copied {source} to"
-
-#: src/features/chat/TurnEditsReceipt.tsx
-msgid "Copied {source} to {place}"
-msgstr "Copied {source} to {place}"
 
 #: src/features/chat/command-descriptor.ts
 msgid "Copied file"
@@ -2429,10 +2422,6 @@ msgstr "Deleted"
 #: src/features/project/context/use-tree-notice-words.tsx
 msgid "Deleted {count} items just now"
 msgstr "Deleted {count} items just now"
-
-#: src/features/chat/TurnEditsReceipt.tsx
-msgid "Deleted {name}"
-msgstr "Deleted {name}"
 
 #: src/features/chat/command-descriptor.ts
 msgid "Deleted a document"
@@ -3776,10 +3765,6 @@ msgstr "Moved {count} items just now"
 #: src/features/chat/command-descriptor.ts
 msgid "Moved {source} to"
 msgstr "Moved {source} to"
-
-#: src/features/chat/TurnEditsReceipt.tsx
-msgid "Moved {source} to {place}"
-msgstr "Moved {source} to {place}"
 
 #: src/features/chat/command-descriptor.ts
 msgid "Moved a document"

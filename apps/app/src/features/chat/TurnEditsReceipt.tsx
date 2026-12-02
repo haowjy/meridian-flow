@@ -30,12 +30,7 @@ import {
   useChatContextRoutability,
 } from "./ChatContextNavigation";
 import { DocumentName } from "./DocumentName";
-import {
-  describeModelMove,
-  documentDisplayName,
-  folderDisplayName,
-  writeDestinationName,
-} from "./document-display-name";
+import { documentDisplayName, writeDestinationName } from "./document-display-name";
 import { useChatWorkHandle, useOwnerNames } from "./owner-names";
 import { TurnRestoreSlot } from "./TurnRestore";
 import { useTurnCardDrafts } from "./turn-card-drafts";
@@ -287,7 +282,7 @@ function AgentPackagesSaveLines({
 }) {
   const seen = new Set<string>();
   const files = documents.flatMap((document) => {
-    if (document.folder) return [];
+    if (document.folder || document.removed || document.tree === "deleted") return [];
     if (document.scope === "draft" && drafts?.[document.documentId] !== "applied") return [];
     const parsed = parseToolAddress(document.uri);
     if (!parsed) return [];
@@ -331,22 +326,18 @@ function DocumentRow({
   const projectId = useProjectDocumentNavigationProjectId();
   const draftId = document.scope === "draft" ? document.draft : null;
   const drafted = useOwnerDrafts(projectId ?? null, draftId).fileForDocument(document.documentId);
-  const { openReviewFile } = useItemLauncher();
+  const { openDraftFile, openReviewFile } = useItemLauncher();
   const open = () => {
-    if (draftId && drafted?.item.pending) openReviewFile(drafted, draftId, document.block);
-    else onOpenContextUri?.(document.uri);
+    if (draftId && drafted?.contextLocation) {
+      if (drafted.item.pending) openReviewFile(drafted, draftId, document.block);
+      else openDraftFile(drafted, draftId);
+    } else onOpenContextUri?.(document.uri);
   };
-  if (document.folder && !document.tree)
-    return (
-      <span className="flex min-h-6 items-center truncate px-[var(--chat-card-pad-x)] pl-[var(--chat-geometry-receipt-indent)] text-foreground">
-        <DocumentRowLabel document={document} />
-      </span>
-    );
   const openable =
     !document.folder &&
-    document.tree?.op !== "delete" &&
-    onOpenContextUri &&
-    canOpenContextUri?.(document.uri);
+    !document.removed &&
+    document.tree !== "deleted" &&
+    (drafted?.contextLocation || (onOpenContextUri && canOpenContextUri?.(document.uri)));
   if (!openable) {
     return (
       <span
@@ -364,7 +355,7 @@ function DocumentRow({
       {...drag}
       onClick={open}
       onAuxClick={(event) => {
-        if (event.button === MIDDLE_BUTTON) onOpenContextUri(document.uri);
+        if (event.button === MIDDLE_BUTTON) open();
       }}
       className="focus-ring flex min-h-6 w-full flex-wrap items-center px-[var(--chat-card-pad-x)] pl-[var(--chat-geometry-receipt-indent)] text-left transition-colors hover:bg-ink-fill"
     >
@@ -376,7 +367,7 @@ function DocumentRow({
 
 function useDocumentRowDrag(document: TurnEditDocument) {
   return useReferenceDrag(
-    document.tree?.op !== "delete" && !document.folder
+    !document.removed && document.tree !== "deleted" && !document.folder
       ? {
           ref: { kind: "file", id: document.documentId },
           name: documentDisplayName(document.uri),
@@ -416,64 +407,25 @@ function stateWord(state: TurnDraftState | undefined): string | null {
 function DocumentRowLabel({ document }: { document: TurnEditDocument }) {
   const names = useOwnerNames();
   const workHandle = useChatWorkHandle();
-  const tree = document.tree;
-  const nameOf = document.folder ? folderDisplayName : documentDisplayName;
-  if (tree?.op === "move") {
-    const source = nameOf(tree.from);
-    const { kind, place } = describeModelMove(tree.from, tree.to, names);
-    if (kind === "reorder")
-      return (
-        <span className="min-w-0 truncate text-foreground" data-turn-tree-line="move">
-          <Trans>Changed the position of {source}</Trans>
-        </span>
-      );
-    return (
-      <span className="min-w-0 truncate text-foreground" data-turn-tree-line="move">
-        <Trans>
-          Moved {source} to {place}
-        </Trans>
-      </span>
-    );
-  }
-  if (tree?.op === "copy") {
-    const source = nameOf(tree.from);
-    const { place } = describeModelMove(tree.from, tree.to, names);
-    return (
-      <span className="min-w-0 truncate text-foreground" data-turn-tree-line="copy">
-        <Trans>
-          Copied {source} to {place}
-        </Trans>
-      </span>
-    );
-  }
-  if (tree?.op === "delete") {
-    const name = nameOf(tree.from);
-    return (
-      <span className="min-w-0 truncate text-foreground" data-turn-tree-line="delete">
-        <Trans>Deleted {name}</Trans>
-      </span>
-    );
-  }
-  const destination = writeDestinationName(document.uri, names, workHandle);
-  if (document.folder)
-    return <span className="min-w-0 truncate text-foreground">{destination}</span>;
-  return <DocumentName path={document.uri} name={destination} insideDoor />;
+  const uri = document.folder ? `${document.uri.replace(/\/$/, "")}/` : document.uri;
+  const name = writeDestinationName(uri, names, workHandle, Boolean(document.tree));
+  return document.folder || document.tree === "deleted" || document.removed ? (
+    <span className="min-w-0 truncate text-foreground">
+      {document.tree === "deleted" ? t`${name} (deleted)` : name}
+    </span>
+  ) : (
+    <DocumentName path={document.uri} name={name} insideDoor />
+  );
 }
 
 function documentCountLabel(
   documents: readonly TurnEditDocument[],
   drafts: TurnReceiptChip["drafts"],
 ): string {
-  const counted = (folder: boolean) =>
-    new Set(
-      documents
-        .filter((document) => !!document.folder === folder)
-        .map(({ documentId }) => documentId),
-    ).size;
-  const files = plural(counted(false), { one: "# document", other: "# documents" });
-  const folders = plural(counted(true), { one: "# folder", other: "# folders" });
-  const what =
-    counted(true) === 0 ? files : counted(false) === 0 ? folders : t`${files} and ${folders}`;
+  const count = documents.length;
+  const what = documents[0]?.folder
+    ? plural(count, { one: "# folder", other: "# folders" })
+    : plural(count, { one: "# document", other: "# documents" });
   if (documents.every((document) => document.scope === "draft")) {
     const states = new Set(documents.map((document) => draftStateOf(document, drafts)));
     if (states.size === 1) {

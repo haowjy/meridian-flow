@@ -54,7 +54,7 @@ contract in `turn-composition.md`.
 ## Tool-call row copy for rank-only moves
 
 `describeModelMove` also words the tool-call row ("Changing the position of …").
-Only the receipt line and the draft review rail were seen on screen: chats fold
+Only the draft review rail was seen on screen: chats fold
 the write rows into the receipt. Open a chat that shows the raw tool-call row
 for a model `write(move)` with `position` and no path change, and confirm the
 copy there.
