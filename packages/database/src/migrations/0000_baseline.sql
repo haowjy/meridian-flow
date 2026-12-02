@@ -542,6 +542,16 @@ CREATE TABLE "projects" (
 	CONSTRAINT "projects_tree_list_id_unique" UNIQUE("tree_list_id")
 );
 --> statement-breakpoint
+CREATE TABLE "space_mounts" (
+	"node_id" uuid PRIMARY KEY NOT NULL,
+	"space_id" uuid NOT NULL,
+	"target_space_id" uuid NOT NULL,
+	"mode" text NOT NULL,
+	"created_by" uuid,
+	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
+	CONSTRAINT "space_mounts_mode_valid" CHECK ("space_mounts"."mode" IN ('read', 'edit'))
+);
+--> statement-breakpoint
 CREATE TABLE "upload_intakes" (
 	"project_id" uuid NOT NULL,
 	"intake_id" text NOT NULL,
@@ -876,8 +886,8 @@ CREATE TABLE "draft_tree_nodes" (
 	"exists_only_in_draft" boolean NOT NULL,
 	"changed" boolean NOT NULL,
 	CONSTRAINT "draft_tree_nodes_draft_id_id_pk" PRIMARY KEY("draft_id","id"),
-	CONSTRAINT "draft_tree_nodes_kind_valid" CHECK ("draft_tree_nodes"."kind" IN ('folder', 'document')),
-	CONSTRAINT "draft_tree_nodes_file_type_of_document" CHECK (("draft_tree_nodes"."kind" = 'folder') = ("draft_tree_nodes"."file_type" IS NULL)),
+	CONSTRAINT "draft_tree_nodes_kind_valid" CHECK ("draft_tree_nodes"."kind" IN ('folder', 'document', 'mount')),
+	CONSTRAINT "draft_tree_nodes_file_type_of_document" CHECK (("draft_tree_nodes"."kind" = 'document') = ("draft_tree_nodes"."file_type" IS NOT NULL)),
 	CONSTRAINT "draft_tree_nodes_rank_present" CHECK ("draft_tree_nodes"."rank" <> '')
 );
 --> statement-breakpoint
@@ -904,8 +914,8 @@ CREATE TABLE "tree_nodes" (
 	"trashed_at" timestamp with time zone,
 	"trashed_by" text,
 	CONSTRAINT "tree_nodes_id_list" UNIQUE("id","list_id"),
-	CONSTRAINT "tree_nodes_kind_valid" CHECK ("tree_nodes"."kind" IN ('folder', 'document')),
-	CONSTRAINT "tree_nodes_file_type_of_document" CHECK (("tree_nodes"."kind" = 'folder') = ("tree_nodes"."file_type" IS NULL)),
+	CONSTRAINT "tree_nodes_kind_valid" CHECK ("tree_nodes"."kind" IN ('folder', 'document', 'mount')),
+	CONSTRAINT "tree_nodes_file_type_of_document" CHECK (("tree_nodes"."kind" = 'document') = ("tree_nodes"."file_type" IS NOT NULL)),
 	CONSTRAINT "tree_nodes_rank_present" CHECK ("tree_nodes"."rank" <> ''),
 	CONSTRAINT "tree_nodes_trash_shape" CHECK (("tree_nodes"."trash_record" IS NULL) = ("tree_nodes"."trashed_at" IS NULL)),
 	CONSTRAINT "tree_nodes_trashed_by_shape" CHECK ("tree_nodes"."trashed_by" IS NULL OR "tree_nodes"."trash_record" IS NOT NULL)
@@ -1002,6 +1012,10 @@ ALTER TABLE "link_ahead_refs" ADD CONSTRAINT "link_ahead_refs_user_id_users_id_f
 ALTER TABLE "link_ahead_refs" ADD CONSTRAINT "link_ahead_refs_work_id_works_id_fk" FOREIGN KEY ("work_id") REFERENCES "public"."works"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "link_ahead_refs" ADD CONSTRAINT "link_ahead_refs_settled_document_id_documents_id_fk" FOREIGN KEY ("settled_document_id") REFERENCES "public"."documents"("id") ON DELETE set null ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "projects" ADD CONSTRAINT "projects_user_id_users_id_fk" FOREIGN KEY ("user_id") REFERENCES "public"."users"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
+ALTER TABLE "space_mounts" ADD CONSTRAINT "space_mounts_node_id_tree_node_ids_id_fk" FOREIGN KEY ("node_id") REFERENCES "public"."tree_node_ids"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
+ALTER TABLE "space_mounts" ADD CONSTRAINT "space_mounts_space_id_projects_id_fk" FOREIGN KEY ("space_id") REFERENCES "public"."projects"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
+ALTER TABLE "space_mounts" ADD CONSTRAINT "space_mounts_target_space_id_projects_id_fk" FOREIGN KEY ("target_space_id") REFERENCES "public"."projects"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
+ALTER TABLE "space_mounts" ADD CONSTRAINT "space_mounts_created_by_users_id_fk" FOREIGN KEY ("created_by") REFERENCES "public"."users"("id") ON DELETE set null ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "upload_intakes" ADD CONSTRAINT "upload_intakes_project_id_projects_id_fk" FOREIGN KEY ("project_id") REFERENCES "public"."projects"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "upload_intakes" ADD CONSTRAINT "upload_intakes_actor_user_id_users_id_fk" FOREIGN KEY ("actor_user_id") REFERENCES "public"."users"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "works" ADD CONSTRAINT "works_project_id_projects_id_fk" FOREIGN KEY ("project_id") REFERENCES "public"."projects"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
@@ -1113,6 +1127,8 @@ CREATE INDEX "documents_in_no_view" ON "documents" USING btree ("in_no_view_sinc
 CREATE INDEX "link_ahead_refs_owner_unsettled" ON "link_ahead_refs" USING btree ("project_id","user_id","mount","work_id","root_thread_id","chat_thread_id",md5("path")) WHERE "link_ahead_refs"."settled_document_id" IS NULL;--> statement-breakpoint
 CREATE INDEX "link_ahead_refs_settled_document" ON "link_ahead_refs" USING btree ("settled_document_id");--> statement-breakpoint
 CREATE INDEX "projects_user_last_activity_active" ON "projects" USING btree ("user_id","last_activity_at" DESC NULLS LAST) WHERE "projects"."deleted_at" IS NULL;--> statement-breakpoint
+CREATE INDEX "space_mounts_space" ON "space_mounts" USING btree ("space_id");--> statement-breakpoint
+CREATE INDEX "space_mounts_target_space" ON "space_mounts" USING btree ("target_space_id");--> statement-breakpoint
 CREATE UNIQUE INDEX "upload_intakes_chat_path" ON "upload_intakes" USING btree ("project_id","owner_thread_id","final_path") WHERE "upload_intakes"."owner_thread_id" IS NOT NULL AND "upload_intakes"."state" = 'finalized';--> statement-breakpoint
 CREATE INDEX "upload_intakes_open_updated" ON "upload_intakes" USING btree ("updated_at") WHERE "upload_intakes"."state" IN ('reserved', 'object_stored');--> statement-breakpoint
 CREATE INDEX "works_project_updated_active" ON "works" USING btree ("project_id","updated_at" DESC NULLS LAST) WHERE "works"."deleted_at" IS NULL;--> statement-breakpoint

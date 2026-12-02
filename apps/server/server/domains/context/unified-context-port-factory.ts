@@ -1,5 +1,5 @@
 import type { DraftId } from "@meridian/contracts";
-import { mountMode } from "@meridian/contracts/address";
+import { mountMode, visibleMountedPath } from "@meridian/contracts/address";
 import {
   type SourceOwnerHandle,
   sourceMount,
@@ -15,6 +15,7 @@ import type { DocumentCreationAggregate, Drafts } from "../collab/index.js";
 import { sourceDestination } from "../file-policy/index.js";
 import type { TopPrimaryChatResolver } from "../threads/index.js";
 import type { ScratchLineage, ScratchLineages, TreeList, TreeListStore } from "../tree/index.js";
+import { activeSpaceMounts, resolveSpaceMount } from "../tree/index.js";
 import { createDrizzleChatUploadsOwners } from "./adapters/chat-uploads-owners.js";
 import { ContextFS, type ContextFSDeps } from "./adapters/context-fs/context-fs.js";
 import type { ContextPlacement } from "./adapters/context-fs/placement.js";
@@ -103,29 +104,45 @@ function placementFor(assembly: AdapterAssembly, scheme: ContextScheme): Context
 
 function contextFsAdapter(
   assembly: AdapterAssembly,
-  deps: Pick<ContextFSDeps, "scheme" | "holder">,
+  deps: Pick<ContextFSDeps, "scheme" | "holder" | "mountedMode">,
   list: TreeList,
   workId: string | null = null,
 ): ContextSchemeAdapter {
   const { commandTransaction } = assembly;
   return new ContextFS({
     ...deps,
-    store: createContextDocumentStore(assembly.db, list),
+    store: createContextDocumentStore(
+      assembly.db,
+      list,
+      deps.mountedMode ? visibleMountedPath : undefined,
+    ),
     commandTransaction: commandTransaction && {
       run: (operation, _scopes, options) =>
-        commandTransaction.run(operation, [{ scheme: deps.scheme, workId }], options),
+        commandTransaction.run(
+          operation,
+          [
+            {
+              scheme: deps.scheme,
+              workId,
+              projectId: list.kind === "account" ? undefined : list.projectId,
+            },
+          ],
+          options,
+        ),
     },
     writes: createSourceTree({
       store: assembly.treeLists,
       db: assembly.db,
       list,
+      visiblePath: deps.mountedMode ? visibleMountedPath : undefined,
     }),
     userId: assembly.owner.userId,
-    placement: placementFor(assembly, deps.scheme),
+    placement: deps.mountedMode ? { kind: "live" } : placementFor(assembly, deps.scheme),
     documentSync: assembly.documentSync,
     links: assembly.links,
     documentCreation: assembly.documentCreation,
     ...(assembly.thread ? { threadView: assembly.thread } : {}),
+    ...(list.kind === "project" ? { projectId: list.projectId } : {}),
   });
 }
 
@@ -297,6 +314,24 @@ function buildUnifiedContextPort(input: {
   if (uploadsOwner) sources.set("uploads", chatSource(uploadsOwner));
   return createContextPortRouter({
     sources,
+    spaceMounts: () => activeSpaceMounts(input.db, scope.projectId, scope.userId),
+    resolveSpaceMount: async (alias) => {
+      const mount = await resolveSpaceMount(input.db, scope.projectId, scope.userId, alias);
+      if (!mount) return null;
+      const authority = { kind: "mount", alias } as const;
+      return {
+        authority,
+        adapter: contextFsAdapter(
+          assembly,
+          {
+            scheme: "space",
+            holder: { projectId: mount.targetSpaceId, authority },
+            mountedMode: mount.mode,
+          },
+          { kind: "project", projectId: mount.targetSpaceId },
+        ),
+      };
+    },
     resolveChatSource: async (ref) => {
       const chat = await storeResolvers.chats.byRef(scope.projectId, ref);
       if (!chat) return { kind: "missing" };
@@ -385,7 +420,10 @@ export function createProductionUnifiedContextPortFactory(options: {
       run: (operation, scopes = [], commandOptions = {}) => {
         const draftWrite = commandOptions.draft;
         const writeKeys = {
-          projects: draftWrite || scopes.some(({ scheme }) => scheme !== "home") ? [projectId] : [],
+          projects: [
+            ...(draftWrite || scopes.some(({ scheme }) => scheme !== "home") ? [projectId] : []),
+            ...scopes.flatMap((scope) => (scope.projectId ? [scope.projectId] : [])),
+          ],
           accounts: scopes.some(({ scheme }) => scheme === "home") ? [userId] : [],
         };
         return runInDrizzleTransaction(

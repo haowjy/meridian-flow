@@ -1,3 +1,4 @@
+import { parseToolAddress, visibleMountedPath } from "@meridian/contracts/address";
 import {
   canonicalLeaf,
   entryExtension,
@@ -128,6 +129,23 @@ const uriOf = (area: string, names: readonly string[], folder: boolean) =>
 
 const nodeUri = (cx: Context, projection: TreeProjection, node: TreeNode) =>
   uriOf(cx.area, pathNames(projection, node.id), node.kind === "folder");
+
+function resolveInArea(
+  area: string,
+  projection: TreeProjection,
+  shown: NamesShown,
+  root: string,
+  path: { segments: readonly string[]; folder: boolean },
+): Resolution {
+  const mounted = parseToolAddress(area)?.mount.kind === "mount";
+  return resolveShown(
+    projection,
+    shown,
+    root,
+    path,
+    mounted ? (node) => visibleMountedPath(pathNames(projection, node.id).join("/")) : undefined,
+  );
+}
 
 function actorOfRecord(cx: Context, id: string | undefined): Actor | undefined {
   return id === undefined ? undefined : cx.records.get(id)?.actor;
@@ -293,7 +311,10 @@ function destinationParent(
       kind: "found",
       destination: { parent: to.root, missing: [], trashed: [], through: [] },
     };
-  const found = resolveShown(projection, cx.shown, to.root, { segments: folders, folder: true });
+  const found = resolveInArea(to.area, projection, cx.shown, to.root, {
+    segments: folders,
+    folder: true,
+  });
   if (found.kind === "purged") return { kind: "purged", node: found.node };
   if (found.kind === "node") {
     if (found.node.kind !== "folder")
@@ -363,7 +384,10 @@ function placeFor(
   const sibling =
     name === undefined
       ? undefined
-      : resolveShown(projection, cx.shown, parent, { segments: [name], folder: written.folder });
+      : resolveInArea(cx.area, projection, cx.shown, parent, {
+          segments: [name],
+          folder: written.folder,
+        });
   const anchor = sibling?.kind === "node" ? sibling.node : undefined;
   const uri = uriOfPath(cx, position.sibling);
   if (!anchor || anchor.parent !== parent || anchor.trashed)
@@ -448,7 +472,7 @@ function decideMove(
   const { scope } = cx;
   const projection = scope.writer.view(scope.view);
   const source = pathFrom(cx, from);
-  const found = resolveShown(projection, cx.shown, source.root, source);
+  const found = resolveInArea(source.area, projection, cx.shown, source.root, source);
   const fromUri = uriOfPath(cx, from);
   if (found.kind === "purged")
     return {
@@ -583,7 +607,7 @@ function landed(
 export type PathReach =
   | {
       kind: "node";
-      node: { id: string; kind: TreeNode["kind"]; entries: number };
+      node: { id: string; kind: Exclude<NodeKind, "mount">; entries: number };
       uri: string;
       delta: ShownDelta;
       kept?: string;
@@ -608,10 +632,10 @@ export function reachPath(
     concurrent: new Map(),
   };
   const projection = scope.writer.view(scope.view);
-  const found = resolveShown(projection, shown, scope.root, pathFrom(cx, path));
+  const found = resolveInArea(area, projection, shown, scope.root, pathFrom(cx, path));
   if (found.kind === "purged" || found.kind === "other_version")
     return options.destination ? { kind: "unresolved" } : { kind: "gone", why: found.kind };
-  if (found.kind !== "node") return { kind: "unresolved" };
+  if (found.kind !== "node" || found.node.kind === "mount") return { kind: "unresolved" };
   if (!options.deleted && !options.destination && found.trashed.length > 0) {
     const by = deleterOf(cx, projection, found.node);
     return { kind: "gone", why: "deleted", ...(by ? { by } : {}) };
@@ -709,7 +733,7 @@ export function runTreeCommand(
       const leaf = path.segments.at(-1);
       if (leaf === undefined)
         return refuse("invalid_write", command.path, "A folder needs a name.");
-      const found = resolveShown(projection, shown, path.root, path);
+      const found = resolveInArea(path.area, projection, shown, path.root, path);
       if (found.kind === "node" && found.node.kind === "folder" && !found.node.trashed)
         return finish(nothingDone(found.node.id, command.path, { already: "live", notMoved: [] }));
       const parent = destinationParent(cx, path, path.segments.slice(0, -1));
@@ -749,8 +773,8 @@ export function runTreeCommand(
         const from = command.from[0] as string;
         const fromPath = pathFrom(cx, from);
         const into = movesInto(command.path, fromPath.folder, () => {
-          const there = resolveShown(projection, shown, to.root, to);
-          const self = resolveShown(projection, shown, fromPath.root, fromPath);
+          const there = resolveInArea(to.area, projection, shown, to.root, to);
+          const self = resolveInArea(fromPath.area, projection, shown, fromPath.root, fromPath);
           return (
             there.kind === "node" &&
             there.node.kind === "folder" &&
@@ -896,7 +920,7 @@ export function runTreeCommand(
 
     case "delete": {
       const path = pathFrom(cx, command.path);
-      const found = resolveShown(projection, shown, path.root, path);
+      const found = resolveInArea(path.area, projection, shown, path.root, path);
       if (found.kind === "purged")
         return finish(
           nothingDone(found.node.id, command.path, {
@@ -977,7 +1001,7 @@ export function runTreeCommand(
         }
       }
       if (!target) {
-        const live = resolveShown(projection, shown, path.root, path);
+        const live = resolveInArea(path.area, projection, shown, path.root, path);
         return live.kind === "node"
           ? finish(nothingDone(live.node.id, command.path, { already: "live", notMoved: [] }))
           : refuse("document_not_found", command.path, "Nothing in Trash had that path.");

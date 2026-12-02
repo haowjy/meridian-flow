@@ -96,6 +96,7 @@ export interface DrizzleContextDocumentStoreDeps {
   db: Database;
   listId: string;
   writeKeys: WriteKeys;
+  visiblePath?: (path: string) => boolean;
 }
 
 export class DrizzleContextDocumentStore implements ContextDocumentStore {
@@ -127,7 +128,9 @@ export class DrizzleContextDocumentStore implements ContextDocumentStore {
       listId: this.sourceId,
       path,
     });
-    return found.kind === "found" && found.node.kind === "document"
+    return found.kind === "found" &&
+      found.node.kind === "document" &&
+      this.visible(found.node.document.path)
       ? { kind: "found", node: mapDocument(found.node.document) }
       : { kind: "not_found" };
   }
@@ -142,13 +145,18 @@ export class DrizzleContextDocumentStore implements ContextDocumentStore {
       path,
     });
     if (found.kind !== "found") return found;
-    return found.node.kind === "folder"
+    return found.node.kind === "folder" && this.visible(found.node.folder.path)
       ? { kind: "found", node: found.node.folder }
       : { kind: "not_found" };
   }
 
+  private visible(path: string): boolean {
+    return this.deps.visiblePath?.(path) ?? true;
+  }
+
   async findDocumentById(view: TreeView, documentId: string) {
-    return locateDocumentById(this.deps.db, view, documentId);
+    const found = await locateDocumentById(this.deps.db, view, documentId);
+    return found && this.visible(found.path) ? found : null;
   }
 
   async readSubtree(id: string): Promise<ContextSubtree | null> {
@@ -171,11 +179,11 @@ export class DrizzleContextDocumentStore implements ContextDocumentStore {
     }>(sql`
       WITH RECURSIVE sub AS (
         SELECT t.id, t.kind, t.parent_id, t.name, t.segment, t.extension, t.file_type, t.rank, t.trash_record
-        FROM tree_nodes t WHERE t.id = ${id}::uuid AND t.list_id = ${this.sourceId}::uuid
+        FROM tree_nodes t WHERE t.kind <> 'mount' AND t.id = ${id}::uuid AND t.list_id = ${this.sourceId}::uuid
         UNION ALL
         SELECT c.id, c.kind, c.parent_id, c.name, c.segment, c.extension, c.file_type, c.rank, c.trash_record
         FROM tree_nodes c JOIN sub s ON c.parent_id = s.id
-        WHERE c.list_id = ${this.sourceId}::uuid
+        WHERE c.kind <> 'mount' AND c.list_id = ${this.sourceId}::uuid
           AND c.trash_record IS NOT DISTINCT FROM s.trash_record
       )
       SELECT sub.id::text AS id, sub.kind, sub.parent_id::text AS parent_id, sub.name, sub.segment, sub.extension,

@@ -1,4 +1,4 @@
-export type NodeKind = "folder" | "document" | "file";
+export type NodeKind = "folder" | "document" | "file" | "mount";
 export type DraftId = string;
 export type Actor = string;
 export type BlobRef = { storageKey: string; mime: string; size: number };

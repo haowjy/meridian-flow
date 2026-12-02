@@ -5,6 +5,7 @@ import { PROJECT_CONTEXT_TREE_SCHEMES, type ProjectContextTreeScheme } from "./h
 
 export type SourceOwnerHandle =
   | { kind: "contextual" }
+  | { kind: "mount"; alias: string }
   | { kind: "lineage"; rootThreadRef: string }
   | { kind: "chat"; chatRef: string }
   | ResolvedWorkAuthority;
@@ -19,6 +20,8 @@ export function sourceAddress(
     .filter((part) => part && part !== ".")
     .join("/");
   if (normalized.split("/").includes("..")) throw new RangeError("Source path contains ..");
+  if (scheme === "space" && "kind" in authority && authority.kind === "mount")
+    return makeAddress(authority, normalized);
   if (scheme === "scratch") {
     if (!("kind" in authority)) {
       const workHandle = decodeWorkHandle(authority.workHandle);
@@ -45,8 +48,8 @@ export function sourceMount(scheme: ProjectContextTreeScheme): Mount {
 export function sourcePathOf({ mount, path }: AddressParts): {
   scheme: ProjectContextTreeScheme;
   path: string;
-} {
-  return { scheme: mount.kind, path };
+} | null {
+  return mount.kind === "mount" ? null : { scheme: mount.kind, path };
 }
 
 export function isOwnedSource(scheme: ProjectContextTreeScheme): scheme is "scratch" | "uploads" {

@@ -158,7 +158,7 @@ type NodeSlot = {
   segment: string;
 };
 
-type SlotHit = { key: number; id: string; how: number };
+type SlotHit = { key: number; id: string; how: number; segment: string };
 
 /**
  * The node of one kind that the view shows at each slot (source, parent, segment), read as
@@ -200,10 +200,10 @@ async function nodesAt(
     const how = byId
       ? sql`CASE WHEN ${idMatch} THEN 0 WHEN r.segment = r.name THEN 1 ELSE 2 END`
       : sql`CASE WHEN r.segment = r.name THEN 1 ELSE 2 END`;
-    return sql`SELECT s.key, n.id::text AS id, n.how
+    return sql`SELECT s.key, n.id::text AS id, n.how, n.segment
       FROM (VALUES ${values}) AS s(${sql.raw(rooted ? "key, source_id, name, prefix" : "key, source_id, name, prefix, parent_id")})
       CROSS JOIN LATERAL (
-        SELECT r.id, ${how} AS how FROM ${relation} r
+        SELECT r.id, r.segment, ${how} AS how FROM ${relation} r
         WHERE r.list_id = s.source_id
           AND ${byId ? sql`(${idMatch} OR ${byName})` : byName}
           AND ${rooted ? sql`${parentColumn} IS NULL` : sql`${parentColumn} = s.parent_id`}
@@ -234,7 +234,7 @@ type FolderWalk = {
 };
 
 const isRespelled = (segment: string, hits: readonly SlotHit[]) =>
-  hits.some((hit) => hit.how !== (readSegment(segment).suffix === undefined ? 1 : 0));
+  hits.some((hit) => hit.segment !== segment);
 
 type PathOccupancy = {
   path: string;

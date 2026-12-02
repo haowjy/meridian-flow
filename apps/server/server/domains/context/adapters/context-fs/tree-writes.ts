@@ -61,7 +61,11 @@ function childNamed(
   segment: string,
   level?: "folder",
 ): TreeNode | undefined {
-  return childAtSegment(childrenOf(projection, parent), segment, level);
+  return childAtSegment(
+    childrenOf(projection, parent).filter((node) => node.kind !== "mount"),
+    segment,
+    level,
+  );
 }
 
 function pathOf(projection: TreeProjection, id: string): string[] {
@@ -201,8 +205,11 @@ export function createSourceTree(deps: {
   store: Pick<TreeListStore, "submit" | "read">;
   db: Database;
   list: TreeList;
+  visiblePath?: (path: string) => boolean;
 }): SourceTree {
   const lists = [deps.list];
+  const visible = (projection: TreeProjection, id: string) =>
+    deps.visiblePath?.(pathOf(projection, id).join("/")) ?? true;
 
   async function write<T>(
     lists: readonly TreeList[],
@@ -246,7 +253,9 @@ export function createSourceTree(deps: {
           input.into === undefined
             ? ensureFolders(writer, target, input.dir, ROOT, folders)
             : input.into;
-        const index = indexAt(writer.view(target.view), parent, input.position);
+        const projection = writer.view(target.view);
+        if (!visible(projection, parent)) return Err({ code: "not_found" });
+        const index = indexAt(projection, parent, input.position);
         const created = writer.create(target.view, target.actor, {
           kind: input.kind,
           name: input.filename,
@@ -285,7 +294,7 @@ export function createSourceTree(deps: {
           const projection = writer.view(target.view);
           const parent = into ?? findFolder(projection, dir);
           const found = parent === null ? undefined : childNamed(projection, parent, leaf);
-          return found
+          return found && found.kind !== "mount" && visible(projection, found.id)
             ? { id: found.id, kind: found.kind, path: pathOf(projection, found.id).join("/") }
             : null;
         },
@@ -304,6 +313,7 @@ export function createSourceTree(deps: {
         const ids: string[] = [];
         for (const group of groups) {
           const projection = writer.view(target.view);
+          if (!visible(projection, group.parent)) return Err({ code: "not_found" });
           const at = indexAt(projection, group.parent, input.position);
           const siblings = childrenOf(projection, group.parent);
           const rootRanks = generateNKeysBetween(

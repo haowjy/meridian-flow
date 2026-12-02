@@ -44,6 +44,7 @@ import {
   createProductionUnifiedContextPortFactory,
   createProjectHints,
   createProjectWakeHub,
+  createSpaceMounts,
   createUploadIntake,
   type DocumentLinkResolver,
   type DocumentPropertiesReader,
@@ -282,6 +283,7 @@ export type AppServices = {
   loroGateway: Pick<LoroGateway, "connect" | "message" | "close">;
   commands: CommandStore;
   treeLists: TreeListStore;
+  spaceMounts: ReturnType<typeof createSpaceMounts>;
   contextPorts: UnifiedContextPortFactory;
   documentTrash: DocumentTrash;
   projectContextAvailability: ProjectContextAvailabilityPort;
@@ -570,6 +572,7 @@ export async function createProductionApp(input: {
       },
     },
   });
+  const spaceMounts = createSpaceMounts(db, treeLists);
   const contextPorts = createProductionUnifiedContextPortFactory({
     topPrimaryChats: createDrizzleTopPrimaryChatResolver(db),
     links: linkScopes,
@@ -1092,6 +1095,7 @@ export async function createProductionApp(input: {
     agentCatalog,
     toolRegistry,
     workContext,
+    listSpaceMounts: spaceMounts.list,
     connections,
     childRunCoordinator,
     billingUsage,
@@ -1150,6 +1154,7 @@ export async function createProductionApp(input: {
     documentSync,
     commands: createCommandStore(db),
     treeLists,
+    spaceMounts,
     liveDocuments: tree,
     contextPorts,
     openImports: (userId) => listOpenImports(db, userId),

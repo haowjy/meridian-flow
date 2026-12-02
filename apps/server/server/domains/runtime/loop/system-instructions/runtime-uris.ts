@@ -9,3 +9,16 @@ export const RUNTIME_URI_SYSTEM_INSTRUCTION = [
   `- \`~/\` holds the user's personal files (the sidebar's "Your files").`,
   "- `.agents/` holds this project's Agent files (`.agents/agents/critic.md`) and skills (`.agents/skills/x/SKILL.md`). The user's own are under `~/.agents/`.",
 ].join("\n");
+
+export function attachedSpacesInstruction(
+  mounts: readonly { alias: string; mode: "read" | "edit" }[],
+): string {
+  if (mounts.length === 0) return "";
+  return [
+    "Attached Spaces (live):",
+    ...mounts.map(
+      ({ alias, mode }) =>
+        `- ${JSON.stringify(`/spaces/${alias}/`)} (${mode === "read" ? "read-only" : "editable"})`,
+    ),
+  ].join("\n");
+}

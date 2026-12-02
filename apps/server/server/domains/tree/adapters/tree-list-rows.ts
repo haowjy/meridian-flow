@@ -212,7 +212,11 @@ async function insertDocumentRows(
   shown: (id: string) => boolean,
 ): Promise<CreateRecord[]> {
   const created = records.flatMap((record) =>
-    record.type === "create" && record.kind !== "folder" && shown(record.node) ? [record] : [],
+    record.type === "create" &&
+    (record.kind === "document" || record.kind === "file") &&
+    shown(record.node)
+      ? [record]
+      : [],
   );
   for (const batch of chunks(created))
     await tx.insert(documents).values(
@@ -476,6 +480,14 @@ export async function syncRows(
     trashRecords(live, actors),
     new Set(created.map((record) => record.node)),
   );
+  const purgedMounts = [...previousLive.keys()].filter((id) => {
+    const node = live.nodes.get(id);
+    return node?.kind === "mount" && node.purged;
+  });
+  for (const batch of chunks(purgedMounts))
+    await tx
+      .delete(treeNodeIds)
+      .where(and(eq(treeNodeIds.listId, listId), inArray(treeNodeIds.id, batch)));
   await testHook("treeList.afterLiveRows");
 
   const prev = list.kind === "project" ? await loadDrafts(tx, listId) : new Map();

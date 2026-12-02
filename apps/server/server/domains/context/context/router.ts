@@ -1,5 +1,10 @@
 import type { DraftOwner } from "@meridian/contracts";
-import { type Address, formatAddress, parseToolAddress } from "@meridian/contracts/address";
+import {
+  type Address,
+  formatAddress,
+  parseToolAddress,
+  visibleMountedPath,
+} from "@meridian/contracts/address";
 import { validateContextEntryPath } from "@meridian/contracts/context-entry-validation";
 import {
   documentFilenameAt,
@@ -53,6 +58,10 @@ export interface ContextSourceBinding {
 }
 
 export interface ContextPortRouterDeps {
+  spaceMounts?: () => Promise<
+    readonly { alias: string; targetName: string; mode: "read" | "edit" }[]
+  >;
+  resolveSpaceMount?: (alias: string) => Promise<ContextSourceBinding | null>;
   resolveDestinationFolder?: (folderId: string, view?: CopySourceView) => Promise<string | null>;
   resolveChatSource?: (
     ref: string,
@@ -136,6 +145,8 @@ export function createContextPortRouter(deps: ContextPortRouterDeps): ContextPor
       locationKeys.add(key);
       locations.push({ scheme, authority, workScopeId, adapter: candidate });
     };
+    const mounts = (await deps.spaceMounts?.()) ?? [];
+    const mounted = await Promise.all(mounts.map(({ alias }) => deps.resolveSpaceMount?.(alias)));
     const noWorkId = await deps.resolveNoWorkId?.();
     for (const [scheme, { adapter: candidate, authority }] of await contextualSources()) {
       addLocation(
@@ -152,6 +163,8 @@ export function createContextPortRouter(deps: ContextPortRouterDeps): ContextPor
         addLocation(scheme, authority, authority.workId, candidate);
       }
     }
+    for (const binding of mounted)
+      if (binding) addLocation("space", binding.authority, null, binding.adapter);
     return locations;
   }
 
@@ -181,7 +194,11 @@ export function createContextPortRouter(deps: ContextPortRouterDeps): ContextPor
     uri: string,
     address = parseToolAddress(uri),
   ): Promise<Result<Dispatch, ContextError>> {
-    const source = address && sourcePathOf(address);
+    const mounted = address?.mount.kind === "mount" ? address.mount : null;
+    const source =
+      mounted && address
+        ? { scheme: "space" as const, path: address.path }
+        : address && sourcePathOf(address);
     if (!address || !source) return Err(invalidAddress(uri, address));
     if (
       address.mount.kind === "space" &&
@@ -193,7 +210,9 @@ export function createContextPortRouter(deps: ContextPortRouterDeps): ContextPor
     let binding: ContextSourceBinding | null | undefined;
     let workScopeId: string | null = null;
     let missing: string | undefined;
-    if (mount.kind === "uploads" && mount.chatRef) {
+    if (mounted) {
+      if (visibleMountedPath(path)) binding = await deps.resolveSpaceMount?.(mounted.alias);
+    } else if (mount.kind === "uploads" && mount.chatRef) {
       const chat = await deps.resolveChatSource?.(mount.chatRef);
       if (chat?.kind === "found") binding = chat.binding;
       else
@@ -260,6 +279,14 @@ export function createContextPortRouter(deps: ContextPortRouterDeps): ContextPor
   }
 
   async function syntheticEntries(address: Address): Promise<ContextListing["entries"] | null> {
+    if (address.mount.kind === "mount" && !address.mount.alias) {
+      return ((await deps.spaceMounts?.()) ?? []).map(({ alias, targetName, mode }) => ({
+        kind: "directory" as const,
+        uri: formatAddress({ mount: { kind: "mount", alias }, path: "" }),
+        title: targetName,
+        readonly: mode === "read",
+      }));
+    }
     if (address.mount.kind !== "space") return null;
     const paths = (items: string[]) =>
       items.map((path) => ({
@@ -548,7 +575,8 @@ export function createContextPortRouter(deps: ContextPortRouterDeps): ContextPor
       uri ??= ".";
       const listed = parseToolAddress(uri);
       const entries = listed && (await syntheticEntries(listed));
-      if (entries && listed?.path !== ".meridian") return Ok({ uri: listed!.normalized, entries });
+      if (entries && listed && listed.path !== ".meridian")
+        return Ok({ uri: listed.normalized, entries });
       const r = await resolve(uri);
       if (!r.ok) return r;
       const { adapter, scheme, authority, path, canonical } = r.value;

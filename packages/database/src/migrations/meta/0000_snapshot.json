@@ -5304,6 +5304,145 @@
       "checkConstraints": {},
       "isRLSEnabled": false
     },
+    "public.space_mounts": {
+      "name": "space_mounts",
+      "schema": "",
+      "columns": {
+        "node_id": {
+          "name": "node_id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "space_id": {
+          "name": "space_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "target_space_id": {
+          "name": "target_space_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "mode": {
+          "name": "mode",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "created_by": {
+          "name": "created_by",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {
+        "space_mounts_space": {
+          "name": "space_mounts_space",
+          "columns": [
+            {
+              "expression": "space_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "space_mounts_target_space": {
+          "name": "space_mounts_target_space",
+          "columns": [
+            {
+              "expression": "target_space_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "space_mounts_node_id_tree_node_ids_id_fk": {
+          "name": "space_mounts_node_id_tree_node_ids_id_fk",
+          "tableFrom": "space_mounts",
+          "tableTo": "tree_node_ids",
+          "columnsFrom": [
+            "node_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "space_mounts_space_id_projects_id_fk": {
+          "name": "space_mounts_space_id_projects_id_fk",
+          "tableFrom": "space_mounts",
+          "tableTo": "projects",
+          "columnsFrom": [
+            "space_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "space_mounts_target_space_id_projects_id_fk": {
+          "name": "space_mounts_target_space_id_projects_id_fk",
+          "tableFrom": "space_mounts",
+          "tableTo": "projects",
+          "columnsFrom": [
+            "target_space_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "space_mounts_created_by_users_id_fk": {
+          "name": "space_mounts_created_by_users_id_fk",
+          "tableFrom": "space_mounts",
+          "tableTo": "users",
+          "columnsFrom": [
+            "created_by"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "set null",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {
+        "space_mounts_mode_valid": {
+          "name": "space_mounts_mode_valid",
+          "value": "\"space_mounts\".\"mode\" IN ('read', 'edit')"
+        }
+      },
+      "isRLSEnabled": false
+    },
     "public.upload_intakes": {
       "name": "upload_intakes",
       "schema": "",
@@ -8772,11 +8911,11 @@
       "checkConstraints": {
         "draft_tree_nodes_kind_valid": {
           "name": "draft_tree_nodes_kind_valid",
-          "value": "\"draft_tree_nodes\".\"kind\" IN ('folder', 'document')"
+          "value": "\"draft_tree_nodes\".\"kind\" IN ('folder', 'document', 'mount')"
         },
         "draft_tree_nodes_file_type_of_document": {
           "name": "draft_tree_nodes_file_type_of_document",
-          "value": "(\"draft_tree_nodes\".\"kind\" = 'folder') = (\"draft_tree_nodes\".\"file_type\" IS NULL)"
+          "value": "(\"draft_tree_nodes\".\"kind\" = 'document') = (\"draft_tree_nodes\".\"file_type\" IS NOT NULL)"
         },
         "draft_tree_nodes_rank_present": {
           "name": "draft_tree_nodes_rank_present",
@@ -9136,11 +9275,11 @@
       "checkConstraints": {
         "tree_nodes_kind_valid": {
           "name": "tree_nodes_kind_valid",
-          "value": "\"tree_nodes\".\"kind\" IN ('folder', 'document')"
+          "value": "\"tree_nodes\".\"kind\" IN ('folder', 'document', 'mount')"
         },
         "tree_nodes_file_type_of_document": {
           "name": "tree_nodes_file_type_of_document",
-          "value": "(\"tree_nodes\".\"kind\" = 'folder') = (\"tree_nodes\".\"file_type\" IS NULL)"
+          "value": "(\"tree_nodes\".\"kind\" = 'document') = (\"tree_nodes\".\"file_type\" IS NOT NULL)"
         },
         "tree_nodes_rank_present": {
           "name": "tree_nodes_rank_present",

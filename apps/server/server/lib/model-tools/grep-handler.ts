@@ -1,3 +1,4 @@
+import { parseToolAddress } from "@meridian/contracts/address";
 import type { DocumentRevisionEvidence } from "@meridian/contracts/protocol";
 import type { DocumentId } from "@meridian/contracts/runtime";
 import { compileAddressGlob, compileGrep, type GrepFile } from "../../domains/context/index.js";
@@ -59,7 +60,9 @@ export function createGrepHandler(deps: ToolWiringDeps) {
       headLimit,
       signal: AbortSignal.any([ctx.signal, AbortSignal.timeout(SCAN_BUDGET_MS)]),
       readable: async (ids) => {
-        const at = liveListing(version);
+        const at = liveListing(
+          path && parseToolAddress(path)?.mount.kind === "mount" ? "live" : version,
+        );
         const access = await deps.fileAccess.listAccess(principal, ids as DocumentId[], {
           ...(at ? { destination: at } : {}),
         });

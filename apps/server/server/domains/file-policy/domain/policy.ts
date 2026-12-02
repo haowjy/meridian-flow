@@ -85,8 +85,13 @@ export function levelAt(
 ): FileDecision {
   const person = personLevel(facts, grants);
   const agent = principal.agent ? agentTerms(principal.agent.chain, facts) : [];
-  const terms: Term[] = [{ cap: person, limit: "not_found" }, ...agent];
-  if (facts.mount.mode === "read") terms.push({ cap: "read", limit: "uploads_read_only" });
+  const terms: Term[] = [{ cap: person, limit: "not_found" }];
+  if (facts.mount.mode === "read")
+    terms.push({
+      cap: "read",
+      limit: facts.mount.kind === "uploads" ? "uploads_read_only" : "mount_read_only",
+    });
+  terms.push(...agent);
   if (at.kind === "draft" && facts.draftOwner?.draftId !== at.draftId)
     throw new Error(`File facts lack the draft ${at.draftId}`);
   const deleted = facts.deleted && !(at.kind === "draft" && facts.survivingDraft);

@@ -20,7 +20,7 @@ prose document copied there reads as unavailable until phase 3 converts it.
 
 ## Addresses and ownership
 
-The unified `ContextPort` dispatches to Space, Home, Scratch or Uploads by mount kind.
+The unified `ContextPort` dispatches to Space, an attached Space, Home, Scratch or Uploads by mount kind.
 Space, Home and Scratch read paths relative to one tree list root; Uploads is flat.
 A bare name such as `notes` is a file at the Space root. `.agents/` and
 `.meridian/unfiled/` are ordinary Space folders created on the first write; moving out
@@ -33,6 +33,24 @@ The Work or chat name is a label, never an owner
 identifier. A Work handle names Work Scratch; a chat handle in a Scratch path uses that
 chat's lineage, while its uploads belong to the named chat only. A valid handle establishes
 syntax, not authority. Foreign and unavailable owners stay not-found.
+
+`/spaces/` lists accessible attached Spaces with their names and read or edit mode.
+An alias comes from the mounted node's live `segment`, including any `~id` suffix.
+`/spaces/<alias>/` opens the target's live project list, never the chat's draft.
+The root hides the target's `.meridian/`, `.agents/` and mount nodes, including in
+search and Copy. A target's own attachments are not mounted from this path. The
+current attachments are added to the model request after the prompt bake, so a
+chat that already started sees an attach, detach, or mode change on its next turn.
+
+The Mounts API uses the consuming Space's project ID and a mount's node ID.
+Attach creates the live tree node and its `space_mounts` row together; PATCH
+sets its alias or mode, or restores it; DELETE records a normal tree delete.
+The row survives detach and is released when the node is purged. Copy uses
+`mountAlias` on a source or `destinationMountAlias` on a path destination
+with scheme `space`. It takes a live source cut and writes into Live at a
+mounted destination. A model Move across a mount boundary reports where the
+copy landed and where the original remains.
+
 
 `skills://` is model-only skill loading and has no documents. Callers resolve
 through `contextPortForThread`; they do not choose source adapters directly.

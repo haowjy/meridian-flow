@@ -16,7 +16,7 @@ import {
 import { treeLists } from "./collab";
 import { draftIdColumn } from "./drafts";
 
-type NodeKind = "folder" | "document";
+type NodeKind = "folder" | "document" | "mount";
 
 export const treeNodeIds = pgTable(
   "tree_node_ids",
@@ -63,10 +63,10 @@ export const treeNodes = pgTable(
       columns: [table.parentId, table.listId],
       foreignColumns: [table.id, table.listId],
     }),
-    check("tree_nodes_kind_valid", sql`${table.kind} IN ('folder', 'document')`),
+    check("tree_nodes_kind_valid", sql`${table.kind} IN ('folder', 'document', 'mount')`),
     check(
       "tree_nodes_file_type_of_document",
-      sql`(${table.kind} = 'folder') = (${table.fileType} IS NULL)`,
+      sql`(${table.kind} = 'document') = (${table.fileType} IS NOT NULL)`,
     ),
     check("tree_nodes_rank_present", sql`${table.rank} <> ''`),
     check(
@@ -114,10 +114,10 @@ export const draftTreeNodes = pgTable(
       columns: [table.id, table.listId],
       foreignColumns: [treeNodeIds.id, treeNodeIds.listId],
     }).onDelete("cascade"),
-    check("draft_tree_nodes_kind_valid", sql`${table.kind} IN ('folder', 'document')`),
+    check("draft_tree_nodes_kind_valid", sql`${table.kind} IN ('folder', 'document', 'mount')`),
     check(
       "draft_tree_nodes_file_type_of_document",
-      sql`(${table.kind} = 'folder') = (${table.fileType} IS NULL)`,
+      sql`(${table.kind} = 'document') = (${table.fileType} IS NOT NULL)`,
     ),
     check("draft_tree_nodes_rank_present", sql`${table.rank} <> ''`),
     index("draft_tree_nodes_list").on(table.listId, table.draftId),

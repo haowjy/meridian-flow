@@ -1,4 +1,4 @@
-import { parseToolAddress } from "@meridian/contracts/address";
+import { makeAddress, parseToolAddress } from "@meridian/contracts/address";
 import { isUnownedSource, sourcePathOf } from "@meridian/contracts/protocol";
 import type { ProjectId, ThreadId, UserId, WorkId } from "@meridian/contracts/runtime";
 import type { ResolvedWorkAuthority } from "@meridian/contracts/works";
@@ -19,6 +19,7 @@ import {
 import type { ProjectWorkAuthorityResolver } from "../domains/projects/index.js";
 import { Err, Ok, type Result } from "../shared/result.js";
 import { contextErrorToHttp, throwContextWorkMissingHttpError } from "./context-error-http.js";
+import { mountedContainer } from "./file-targets.js";
 
 export type ProjectLocator = {
   scope: "project";
@@ -40,7 +41,9 @@ export type LineageLocator = {
   path: string;
 };
 
-export type ContextLocator = ProjectLocator | WorkLocator | LineageLocator;
+type MountedLocator = { scope: "mount"; scheme: "space"; alias: string; path: string };
+
+export type ContextLocator = ProjectLocator | WorkLocator | LineageLocator | MountedLocator;
 
 export type ResolvedWorkLocator = Omit<WorkLocator, "workId"> & {
   authority: ResolvedWorkAuthority;
@@ -48,9 +51,15 @@ export type ResolvedWorkLocator = Omit<WorkLocator, "workId"> & {
 export type ResolvedLineageLocator = LineageLocator & {
   authority: { kind: "lineage"; rootThreadRef: string };
 };
-export type ResolvedContextLocator = ProjectLocator | ResolvedWorkLocator | ResolvedLineageLocator;
+export type ResolvedContextLocator =
+  | ProjectLocator
+  | ResolvedWorkLocator
+  | ResolvedLineageLocator
+  | MountedLocator;
 
 export function locatorUri(locator: ResolvedContextLocator, path = locator.path): string {
+  if (locator.scope === "mount")
+    return makeAddress({ kind: "mount", alias: locator.alias }, path).normalized;
   return locator.scope !== "project"
     ? projectBrowseContextUri(locator.scheme, path, locator.authority)
     : projectBrowseContextUri(locator.scheme, path);
@@ -60,6 +69,8 @@ export function containerOf(
   locator: ResolvedContextLocator | ChatLocator,
   { projectId, userId }: { projectId: string; userId: string },
 ): FileTarget {
+  if (locator.scope === "mount")
+    return mountedContainer({ spaceId: projectId, alias: locator.alias, path: locator.path });
   if (locator.scope === "chat")
     return {
       kind: "container",
@@ -117,6 +128,8 @@ export async function resolveLocatorUri(
   uri: string,
 ): Promise<Result<ResolvedContextLocator | ChatLocator, LocatorRefusal>> {
   const address = parseToolAddress(uri);
+  if (address?.mount.kind === "mount")
+    return Ok({ scope: "mount", scheme: "space", alias: address.mount.alias, path: address.path });
   const source = address && sourcePathOf(address);
   if (!address || !source)
     return Err({ reason: "invalid_uri", error: invalidAddress(uri, address) });
@@ -153,7 +166,7 @@ export async function resolveLocator(
   projectId: string,
   locator: ContextLocator,
 ): Promise<Result<ResolvedContextLocator, LocatorRefusal>> {
-  if (locator.scope === "project") return Ok(locator);
+  if (locator.scope === "project" || locator.scope === "mount") return Ok(locator);
   if (locator.scope === "lineage") {
     const lineage = await deps.contextPorts.lineages.byId(projectId, locator.rootThreadId);
     if (!lineage) return Err({ reason: "chat_missing" });

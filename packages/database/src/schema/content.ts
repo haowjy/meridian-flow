@@ -26,6 +26,7 @@ import {
 } from "drizzle-orm/pg-core";
 import { createdAt, idColumn, jsonbDefault, softDeleteAt, updatedAt } from "./_shared";
 import { treeLists } from "./collab";
+import { treeNodeIds } from "./tree-nodes";
 import { users } from "./users";
 
 export const projects = pgTable(
@@ -53,6 +54,34 @@ export const projects = pgTable(
     index("projects_user_last_activity_active")
       .on(table.userId, table.lastActivityAt.desc())
       .where(sql`${table.deletedAt} IS NULL`),
+  ],
+);
+
+export const spaceMounts = pgTable(
+  "space_mounts",
+  {
+    nodeId: uuid("node_id")
+      .$type<DocumentId>()
+      .primaryKey()
+      .references(() => treeNodeIds.id, { onDelete: "cascade" }),
+    spaceId: uuid("space_id")
+      .$type<ProjectId>()
+      .notNull()
+      .references(() => projects.id, { onDelete: "cascade" }),
+    targetSpaceId: uuid("target_space_id")
+      .$type<ProjectId>()
+      .notNull()
+      .references(() => projects.id, { onDelete: "cascade" }),
+    mode: text("mode").$type<"read" | "edit">().notNull(),
+    createdBy: uuid("created_by")
+      .$type<UserId>()
+      .references(() => users.id, { onDelete: "set null" }),
+    createdAt: createdAt(),
+  },
+  (table) => [
+    check("space_mounts_mode_valid", sql`${table.mode} IN ('read', 'edit')`),
+    index("space_mounts_space").on(table.spaceId),
+    index("space_mounts_target_space").on(table.targetSpaceId),
   ],
 );
 

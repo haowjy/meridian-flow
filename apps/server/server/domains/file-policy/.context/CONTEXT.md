@@ -7,7 +7,7 @@ permission][agent-permission].
 ## Policy
 
 The file policy returns denial reasons, not messages. An agent that can't edit
-answers `permission_denied` with `agent_read_only` or `uploads_read_only`; the
+answers `permission_denied` with a reason such as `agent_read_only`, `uploads_read_only` or `mount_read_only`; the
 [file-access tool helper](../../../lib/model-tools/file-access.ts) names what the agent
 can do instead. A `read` chain cannot edit any file, including Scratch.
 The built-in Critic, Continuity-checker and Reader-sim deny editing in
@@ -47,7 +47,12 @@ have mode `draftable` reads as `deny`, since landing it live would skip the revi
   doesn't fill `aiAccessSettings` yet, so no model tool
   currently returns this reason.
 - **Mount modes.** Space is `draftable` (including its `.agents/` and Unfiled folders).
-  Home and Scratch are `edit`: edits land live. Uploads are `read` for the model. Each Agent
+  Home and Scratch are `edit`: edits land live. Uploads are `read`. An attached
+  Space is live with the mode set on its mount. The path's grant checks access
+  to the consuming Space and to the target Space, using the current mount alias.
+  The read cap applies to the writer and the model. Confirmation takes both
+  Space write keys and checks the same mount node before changing anything.
+  Each Agent
   in the chain caps access at its own permission; folder names do not enter this decision. Changes to agents and skills do not take effect until Save.
 - **Not built yet.** Stored settings (written only by the writer's tree command, never a model tool);
   a rule for another Work's Scratch; a setting that changes

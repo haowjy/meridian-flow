@@ -116,11 +116,11 @@ export function splitExtension(filename: string): { name: string; extension: str
 }
 
 export function entryExtension(entry: {
-  kind: "folder" | "document" | "file";
+  kind: "folder" | "document" | "file" | "mount";
   name: string;
   filetype?: string | null;
 }): string {
-  if (entry.kind === "folder") return "";
+  if (entry.kind === "folder" || entry.kind === "mount") return "";
   if (entry.kind === "file" || entry.filetype === "source")
     return splitExtension(entry.name).extension.toLowerCase();
   const parsed = parseDocumentFilename(entry.name);

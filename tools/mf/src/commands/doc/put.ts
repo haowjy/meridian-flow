@@ -19,7 +19,7 @@ import { resolveProjectId } from "../project/resolve";
 import { writeMarkdown } from "./document-room";
 import { deleteAt } from "./rm";
 import { lookupPath, Trees } from "./tree-address";
-import { PROJECT_OPTION, resolveUri } from "./uri";
+import { PROJECT_OPTION, requireWritableMount, resolveUri } from "./uri";
 
 export async function putDocument(
   session: Session,
@@ -38,6 +38,7 @@ export async function putDocument(
   previousDocumentId: string | null;
 }> {
   const target = await resolveUri(session, input.projectId, input.uri, input.work, input.chat);
+  requireWritableMount(target);
   const parsedName = documentFilenameAt(sourceAddress(target.scheme, target.path));
   if (!parsedName.ok) throw usageError(parsedName.error.message);
   const kept = parsedName.value.filetype === "source";
@@ -50,13 +51,13 @@ export async function putDocument(
   try {
     const opened = await trees.at(target);
     let previousDocumentId: string | null = null;
-    const existing = lookupPath(opened.list.replay(), target.path).node;
+    const existing = lookupPath(opened.list.replay(), target).node;
     if (existing && input.overwrite) {
       previousDocumentId = await deleteAt(opened, target);
     }
     let created: CreateRecord;
     try {
-      const { parent, missing } = lookupPath(opened.list.replay(), target.path);
+      const { parent, missing } = lookupPath(opened.list.replay(), target);
       created = (
         await opened.list.append((writer) => {
           const made = missing.map((segment) => ({

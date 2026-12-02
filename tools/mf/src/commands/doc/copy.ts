@@ -65,6 +65,7 @@ export const docCopyCommand: CommandSpec = {
           target.scheme === "uploads" ? await resolveDocument(session, projectId, target) : null;
         sources.push({
           scheme: target.scheme,
+          ...(target.mount.kind === "mount" ? { mountAlias: target.mount.alias } : {}),
           path: upload ? upload.entry.path.join("/") : target.path,
           expected: upload
             ? { kind: "file", nodeId: upload.documentId }
@@ -73,6 +74,7 @@ export const docCopyCommand: CommandSpec = {
           ...(target.rootThreadId ? { rootThreadId: target.rootThreadId } : {}),
           ...(target.chatRef ? { chatRef: target.chatRef } : {}),
           ...(view &&
+          !target.spaceMount &&
           target.scheme !== "uploads" &&
           target.scheme !== "scratch" &&
           target.scheme !== "home"
@@ -100,6 +102,9 @@ export const docCopyCommand: CommandSpec = {
         operationId: randomUUID(),
         sources,
         destinationScheme: destination.scheme,
+        ...(destination.mount.kind === "mount"
+          ? { destinationMountAlias: destination.mount.alias }
+          : {}),
         destinationFolderPath: destination.path,
         ...(destination.workId ? { destinationWorkId: destination.workId } : {}),
         ...(destination.rootThreadId ? { destinationRootThreadId: destination.rootThreadId } : {}),
@@ -124,7 +129,7 @@ async function sourceIdentity(
   target: ResolvedUri,
 ): Promise<{ kind: "file" | "folder"; nodeId: string }> {
   const { list } = await trees.at(target);
-  const { node } = lookupPath(list.replay(), target.path);
+  const { node } = lookupPath(list.replay(), target);
   if (!node)
     throw new CliError("not_found", `Nothing at ${target.uri} to copy`, {
       hint: "A source is a document or a folder. Check it with `./mf doc read`.",

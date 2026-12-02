@@ -2,7 +2,7 @@ import { usageError } from "../../core/cli-error";
 import { type CommandSpec, requirePositional, stringOption } from "../../core/command";
 import { resolveProjectId } from "../project/resolve";
 import { typeOver } from "./document-room";
-import { PROJECT_OPTION, resolveDocumentRoom, resolveUri } from "./uri";
+import { PROJECT_OPTION, requireWritableMount, resolveDocumentRoom, resolveUri } from "./uri";
 
 export const docEditCommand: CommandSpec = {
   path: ["doc", "edit"],
@@ -30,6 +30,7 @@ export const docEditCommand: CommandSpec = {
       stringOption(ctx, "work"),
       stringOption(ctx, "chat"),
     );
+    requireWritableMount(target);
     const find = stringOption(ctx, "find");
     const replace = stringOption(ctx, "replace");
     if (!find || replace === undefined) throw usageError("--find and --replace are required");

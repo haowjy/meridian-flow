@@ -294,7 +294,7 @@ export type CreateInput = {
   aliases?: CreateRecord["aliases"];
   hasProperties?: true;
 } & (
-  | { kind: "folder" }
+  | { kind: "folder" | "mount" }
   | { kind: "document"; filetype: string }
   | { kind: "file"; blob?: BlobRef }
 );

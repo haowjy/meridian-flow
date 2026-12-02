@@ -102,6 +102,7 @@ export function resolveShown(
   shown: NamesShown,
   root: string,
   path: { segments: readonly string[]; folder: boolean },
+  visible?: (node: TreeNode) => boolean,
 ): Resolution {
   const along: Array<{ folder: string; name: string; node: string }> = [];
   const trashed: TreeNode[] = [];
@@ -113,7 +114,8 @@ export function resolveShown(
     node = undefined;
     let width = 1;
     let name = segments[at] as string;
-    const kids = childrenOf(projection, folder);
+    const allowed = (node: TreeNode) => node.kind !== "mount" && (visible?.(node) ?? true);
+    const kids = childrenOf(projection, folder).filter(allowed);
     for (; at + width <= segments.length && !node; width += 1) {
       const written =
         width === 1
@@ -126,7 +128,8 @@ export function resolveShown(
         const now =
           childAtSegment(kids, name, last ? undefined : "folder") ?? inTrashAt(kids, name);
         const was = shownAt(shown, folder, name);
-        const meant = was ? projection.nodes.get(was) : undefined;
+        const previous = was ? projection.nodes.get(was) : undefined;
+        const meant = previous && allowed(previous) ? previous : undefined;
         if (was && !meant && now) return { kind: "other_version", folder, name };
         if (meant?.purged) return { kind: "purged", node: meant };
         if (meant?.trashed) trashed.push(meant);

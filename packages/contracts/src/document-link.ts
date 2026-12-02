@@ -154,7 +154,7 @@ export function classifyWrittenLink(href: string, holderUri: string | null): Wri
   const contextual =
     (mount.kind === "scratch" && !mount.owner) ||
     (mount.kind === "uploads" && !mount.chatRef) ||
-    (mount.kind === "space" && holder?.mount.kind === "home");
+    ((mount.kind === "space" || mount.kind === "mount") && holder?.mount.kind === "home");
   return contextual
     ? { kind: "contextual" }
     : { kind: "internal", target: resolved.kind, uri: resolved.uri, suffix: resolved.suffix };

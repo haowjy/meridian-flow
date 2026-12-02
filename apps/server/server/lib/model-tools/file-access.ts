@@ -20,7 +20,7 @@ import {
   runWithEditGrants,
 } from "../../domains/file-policy/index.js";
 import { chatOwner } from "../../shared/draft-owner.js";
-import { threadContainerTarget } from "../file-targets.js";
+import { documentTarget, threadContainerTarget } from "../file-targets.js";
 import type {
   ResolvedDocumentAddress,
   ResolvedModelContextPort,
@@ -72,7 +72,13 @@ export async function documentGrant<N extends FileNeed>(
   need: N,
   at?: FileDestination,
 ): Promise<FileGrant<N> | WriteToolErrorOutput> {
-  const target = { kind: "document", documentId: address.documentId as never } as const;
+  const target = documentTarget(
+    address.documentId,
+    principal.agent && {
+      spaceId: principal.agent.projectId,
+      uri: address.filePath,
+    },
+  );
   const grant = at
     ? await deps.fileAccess.authorizeAt(principal, target, at, need)
     : await deps.fileAccess.authorize(principal, target, need);
@@ -129,6 +135,8 @@ function fileAccessMessage({ reason }: FileAccessDenied): string {
     const uploads = formatAddress({ mount: { kind: "uploads" }, path: "" });
     return `Files in ${uploads} are read-only. Read the file or copy it to an editable folder.`;
   }
+  if (reason === "mount_read_only")
+    return "This mount is read-only. Copy files to an editable folder to change them.";
   if (reason === "agent_read_only") {
     return "You can read files, but you can't edit them with read permission.";
   }

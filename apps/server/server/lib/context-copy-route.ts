@@ -139,6 +139,7 @@ function parseSourceLocator(source: Record<string, unknown>): CopySourceLocator 
     throw createError({ statusCode: 400, message: "Context scheme is invalid" });
   }
   const path = parseContextMutationPath(source.path, "sources[].path");
+  if (source.mountAlias !== undefined) return mountLocator(scheme, source.mountAlias, path);
   if (scheme === "uploads") {
     if (source.chatRef === undefined) {
       throw createError({
@@ -174,6 +175,19 @@ function parseSourceLocator(source: Record<string, unknown>): CopySourceLocator 
     throw createError({ statusCode: 400, message: "`workId` is not valid for this scheme" });
   }
   return { scope: "project", scheme, path };
+}
+
+function mountLocator(scheme: string, alias: unknown, path: string): ContextLocator {
+  if (
+    scheme !== "space" ||
+    typeof alias !== "string" ||
+    !alias ||
+    alias.includes("/") ||
+    alias === "." ||
+    alias === ".."
+  )
+    throw createError({ statusCode: 400, message: "A mounted source names one Space alias" });
+  return { scope: "mount", scheme: "space", alias, path };
 }
 
 function parseView(raw: unknown): CopyContextEntryView {
@@ -215,6 +229,8 @@ function parseDestination(body: Record<string, unknown>): CopyDestinationLocator
   const path = parseContextMutationPath(body.destinationFolderPath, "destinationFolderPath", {
     allowRoot: true,
   });
+  if (body.destinationMountAlias !== undefined)
+    return mountLocator(scheme, body.destinationMountAlias, path);
   const workId = parseWorkId(body.destinationWorkId, "destinationWorkId");
   if (body.destinationRootThreadId != null) {
     if (scheme !== "scratch" || workId) {
@@ -294,7 +310,8 @@ export async function handleContextCopyRequest(
 
   const sources: ResolvedSource[] = [];
   const workIds = new Set<string>();
-  const destinationView: CopySourceView = copy.destinationView;
+  const destinationView: CopySourceView =
+    copy.destination.scope === "mount" ? { kind: "live" } : copy.destinationView;
   const destinationOwner = await draftOwner(destinationView);
   let destinationWorkId: string | null = null;
   if (destinationOwner?.kind === "work") destinationWorkId = destinationOwner.workId;
@@ -321,17 +338,20 @@ export async function handleContextCopyRequest(
       });
       continue;
     }
-    const held = await deps.availability.held(
-      {
-        projectId: input.projectId as ProjectId,
-        node:
-          source.expected.kind === "file"
-            ? { kind: "document", id: source.expected.nodeId as DocumentId }
-            : { kind: "folder", id: source.expected.nodeId },
-        inTrash: true,
-      },
-      { userId: input.userId },
-    );
+    const held =
+      source.locator.scope === "mount"
+        ? null
+        : await deps.availability.held(
+            {
+              projectId: input.projectId as ProjectId,
+              node:
+                source.expected.kind === "file"
+                  ? { kind: "document", id: source.expected.nodeId as DocumentId }
+                  : { kind: "folder", id: source.expected.nodeId },
+              inTrash: true,
+            },
+            { userId: input.userId },
+          );
     const where =
       held?.kind === "held"
         ? await resolveLocatorUri(deps, input.projectId, held.address.uri)
@@ -340,25 +360,36 @@ export async function handleContextCopyRequest(
       where?.ok && where.value.scope !== "chat"
         ? where.value
         : await resolveLocator(source.locator);
-    const standing = held?.kind === "held" ? (held.inTrash ? "trash" : "live") : "gone";
+    const standing =
+      resolved.scope === "mount"
+        ? "live"
+        : held?.kind === "held"
+          ? held.inTrash
+            ? "trash"
+            : "live"
+          : "gone";
     const workId = resolved.scope === "work" ? resolved.authority.workId : null;
     if (workId) workIds.add(workId);
-    const owner = await draftOwner(source.view);
+    const view = resolved.scope === "mount" ? { kind: "live" as const } : source.view;
+    const owner = await draftOwner(view);
     if (owner?.kind === "work") workIds.add(owner.workId);
     sources.push({
       uri: locatorUri(resolved),
       expected: source.expected,
-      view: source.view,
+      view,
       ...(source.copyId ? { copyId: source.copyId } : {}),
       target:
         source.expected.kind === "file"
-          ? source.view.kind === "draft"
+          ? view.kind === "draft"
             ? {
                 kind: "draft",
                 documentId: source.expected.nodeId as DocumentId,
-                draftId: source.view.draft,
+                draftId: view.draft,
               }
-            : documentTarget(source.expected.nodeId)
+            : documentTarget(source.expected.nodeId, {
+                spaceId: input.projectId,
+                uri: locatorUri(resolved),
+              })
           : containerOf(resolved, input),
       held: standing,
       workId: workId ?? (owner?.kind === "work" ? owner.workId : null),
