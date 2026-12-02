@@ -1,16 +1,16 @@
-import { PROJECT_TEMPLATES, type Project } from "@meridian/contracts/projects";
+import { PROJECT_TEMPLATES, type Project, type ProjectCounts } from "@meridian/contracts/projects";
 import type { ProjectId, UserId } from "@meridian/contracts/runtime";
 import type { Database } from "@meridian/database";
-import { projects } from "@meridian/database/schema";
+import { documentBlockRooms, projects } from "@meridian/database/schema";
 import { LIVE, ROOT, SYSTEM_ACTOR } from "@meridian/project-tree";
-import { and, desc, eq, ilike, isNull, or } from "drizzle-orm";
+import { and, count, desc, eq, ilike, inArray, isNull, or, sql } from "drizzle-orm";
 import {
   currentDrizzleDb,
   runInDrizzleTransaction,
 } from "../../../../shared/drizzle-transaction.js";
 import { isUuid } from "../../../../shared/uuid.js";
 import type { FileAccessChanges } from "../../../file-policy/index.js";
-import type { TreeListStore } from "../../../tree/index.js";
+import { LIVE_TREE, type TreeListStore, visibleDocuments } from "../../../tree/index.js";
 import type {
   CreateProjectInput,
   ListProjectsOptions,
@@ -93,31 +93,62 @@ export function createDrizzleProjectRepository(
         .limit(1);
       return row ? mapProject(row) : null;
     },
-    async listByUser(userId: UserId, opts?: ListProjectsOptions): Promise<Project[]> {
-      const where = opts?.includeDeleted
-        ? eq(projects.userId, userId)
-        : and(eq(projects.userId, userId), isNull(projects.deletedAt));
-      const rows = await currentDrizzleDb(db)
-        .select()
-        .from(projects)
-        .where(where)
-        .orderBy(desc(projects.lastActivityAt));
-      return rows.map(mapProject);
-    },
-    async search(userId: UserId, query: string): Promise<Project[]> {
-      const pattern = `%${query}%`;
-      const rows = await currentDrizzleDb(db)
+    async listByUser(
+      userId: UserId,
+      opts?: ListProjectsOptions,
+    ): Promise<Array<Project & ProjectCounts>> {
+      const tx = currentDrizzleDb(db);
+      const pattern = opts?.search ? `%${opts.search}%` : null;
+      const rows = await tx
         .select()
         .from(projects)
         .where(
           and(
             eq(projects.userId, userId),
             isNull(projects.deletedAt),
-            or(ilike(projects.name, pattern), ilike(projects.systemPrompt, pattern)),
+            pattern
+              ? or(ilike(projects.name, pattern), ilike(projects.systemPrompt, pattern))
+              : undefined,
           ),
         )
         .orderBy(desc(projects.lastActivityAt));
-      return rows.map(mapProject);
+      if (rows.length === 0) return [];
+
+      const projectIds = rows.map(({ id }) => id);
+      const live = visibleDocuments(LIVE_TREE);
+      const totals = await tx
+        .select({
+          projectId: projects.id,
+          documentCount: count(),
+          wordCount: sql<number>`coalesce(sum(${documentBlockRooms.wordCount}), 0)`.mapWith(Number),
+        })
+        .from(projects)
+        .innerJoin(live, eq(live.listId, projects.treeListId))
+        .leftJoin(documentBlockRooms, eq(documentBlockRooms.documentId, live.id))
+        .where(
+          and(
+            inArray(projects.id, projectIds),
+            sql`${live.id} NOT IN (
+              WITH RECURSIVE agent_nodes(id, list_id) AS (
+                SELECT t.id, t.list_id FROM tree_nodes t
+                JOIN projects p ON p.tree_list_id = t.list_id
+                WHERE ${inArray(sql`p.id`, projectIds)} AND t.parent_id IS NULL
+                  AND t.segment = '.agents' AND t.kind = 'folder' AND t.trash_record IS NULL
+                UNION ALL
+                SELECT t.id, t.list_id FROM tree_nodes t
+                JOIN agent_nodes a ON t.parent_id = a.id AND t.list_id = a.list_id
+                WHERE t.trash_record IS NULL
+              )
+              SELECT id FROM agent_nodes
+            )`,
+          ),
+        )
+        .groupBy(projects.id);
+      const counts = new Map(totals.map(({ projectId, ...total }) => [projectId, total]));
+      return rows.map((row) => ({
+        ...mapProject(row),
+        ...(counts.get(row.id) ?? { documentCount: 0, wordCount: 0 }),
+      }));
     },
     async rename(id: ProjectId, title: string): Promise<Project> {
       const rename = async () => {

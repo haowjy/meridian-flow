@@ -98,9 +98,14 @@ once and a restore leaves at once. The server adds only when it was deleted, by 
 stays (`GET /trash`, the `kept` of an entry), read when Trash first shows and again, after a list
 change, while an entry has none. Trash is a sidebar source (`shell/sidebar/TrashSource.tsx`)
 listing the entries newest first (one the server hasn't answered for is the newest) on `ListRow`s
-that select and drag like the trees'. A folder entry has no page yet (opening a deleted
-folder is the design's later step): its menu and a drag restore it. A deleted document has its own address,
-`/p/<id>/trash/<documentId>`, and opens like any document: the sidebar shows Trash with its
+that select and drag like the trees'. Held entries say so on their own rows and are left out
+of Delete all. Its dialog freezes the eligible rows and names how many it will delete. On
+confirmation those rows are crossed out until the purge lands, or become actionable again if
+the purge couldn't remove them. A folder entry has no page yet (opening a deleted
+folder is the design's later step): its menu and a drag restore it. A detached Space can be
+restored from its menu or purged without affecting the target Space. A mount restore refreshes
+Attached Spaces after the server acknowledges the tree edit, so the mount query cannot cache the
+pre-restore list. A deleted document has its own address, `/spaces/<id>/trash/<documentId>`, and opens like any document: the sidebar shows Trash with its
 row current, and main shows `TrashedDocument`, the text read-only under a notice with Restore.
 An uploaded file shows its card (name, type, size from the replay's blob) instead of text: the
 server serves no file in Trash, so the card has no Download.

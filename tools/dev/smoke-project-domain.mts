@@ -100,7 +100,7 @@ async function main(): Promise<void> {
     }
 
     console.log("2. search");
-    const searchHit = await repos.projects.search(userId, "bone");
+    const searchHit = await repos.projects.listByUser(userId, { search: "bone" });
     if (searchHit.length !== 1 || searchHit[0]?.id !== PROJECT_ID) {
       throw new Error(`search failed: ${JSON.stringify(searchHit)}`);
     }

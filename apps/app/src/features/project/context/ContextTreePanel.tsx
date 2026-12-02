@@ -364,10 +364,12 @@ export function ContextTreeBody({
 export function ContextTreePanel({
   drop,
   afterTree,
+  extraActions,
   ...input
 }: Omit<ContextTreeInput, "meta" | "folderEnd" | "crossedOut" | "onExtractToSpace"> & {
   drop: SourceDrop;
   afterTree?: ReactNode;
+  extraActions?: ReactNode;
 }) {
   const [extractingFolder, setExtractingFolder] = useState<TreeDirectory | null>(null);
   const full = input.treeState.tree;
@@ -398,7 +400,7 @@ export function ContextTreePanel({
     onExtractToSpace: canExtract ? setExtractingFolder : undefined,
   });
   const { scheme, here, requestCreate, importScheme, pickImport, creating } = tree;
-  const actions = tree.creates ? (
+  const creationActions = tree.creates ? (
     <>
       <IconButton label={t`New file`} onClick={() => requestCreate("file", here)}>
         <FilePlus aria-hidden />
@@ -425,7 +427,12 @@ export function ContextTreePanel({
   return (
     <SourcePane
       label={paneLabel}
-      actions={actions}
+      actions={
+        <>
+          {extraActions}
+          {creationActions}
+        </>
+      }
       notice={tree.notices.header}
       drop={drop}
       search={

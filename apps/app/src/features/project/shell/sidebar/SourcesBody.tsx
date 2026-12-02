@@ -29,6 +29,7 @@ import {
 import { useWorks } from "@/client/query/useWorks";
 import { useWorkState } from "@/client/query/work-state";
 import { WorkIdentity } from "@/components/app/WorkIdentity";
+import { Button } from "@/components/ui/button";
 import { Chip } from "@/components/ui/chip";
 import {
   DropdownMenu,
@@ -53,12 +54,14 @@ import { useCoarsePointer } from "@/hooks/use-coarse-pointer";
 import { cn } from "@/lib/utils";
 import { ContextTreePanel } from "../../context/ContextTreePanel";
 import { schemeIcon, schemeLabel } from "../../context/context-schemes";
+import { dragEntry } from "../../context/entry-drag/entry";
 import type { MoveArea } from "../../context/entry-drag/move-plan";
 import { EntryList, useEntryList } from "../../context/entry-drag/use-entry-list";
 import { useOptionalTreeCreation } from "../../context/TreeCreationProvider";
 import { DropRegion } from "../../context/tree-drop/DropRegion";
 import { type FilesRoute, useTreeDropTarget } from "../../context/tree-drop/tree-drop";
 import { revealPlaced, subscribeTreeReveal, type TreeReveal } from "../../context/tree-reveal";
+import { useDeleteContextEntries } from "../../context/use-delete-context-entries";
 import { useScopeScratchSource } from "../../context/use-scratch-trees";
 import { useItemLauncher } from "../../review-launch";
 import { useChatNavigation } from "../../routing/chat-navigation";
@@ -77,6 +80,7 @@ import { useSidebarUndo } from "./use-sidebar-undo";
 
 const TREE_SCHEMES = [...UNOWNED_SOURCE_SCHEMES, "scratch"] as const;
 type TreeKey = (typeof TREE_SCHEMES)[number];
+const UNFILED_PATH = "/.meridian/unfiled";
 
 type SourceKey = "chat" | TreeTab | "scratch" | "unfiled" | "trash" | "changes";
 const FOOT_SOURCES = ["scratch", "unfiled", "trash"] as const satisfies readonly SourceKey[];
@@ -136,9 +140,14 @@ function useRootDrop(scheme: TreeKey, reveal?: () => void, rootPath?: string): S
 
 function treeSource(
   scheme: TreeKey,
-  options?: { rootPath?: string; icon?: LucideIcon; withAttachedSpaces?: boolean },
+  options?: {
+    rootPath?: string;
+    icon?: LucideIcon;
+    withAttachedSpaces?: boolean;
+    ExtraActions?: ComponentType;
+  },
 ): Source {
-  const rootPath = options?.rootPath;
+  const { rootPath, ExtraActions } = options ?? {};
   return {
     label: () => (rootPath ? t`Unfiled` : schemeLabel(scheme)),
     icon: options?.icon ?? schemeIcon(scheme),
@@ -157,6 +166,7 @@ function treeSource(
           onSelectFile={sources.onSelectFile}
           onPicked={sources.onPicked}
           drop={drop}
+          extraActions={ExtraActions ? <ExtraActions /> : undefined}
           afterTree={
             options?.withAttachedSpaces ? (
               <AttachedSpacesSection
@@ -172,6 +182,27 @@ function treeSource(
       );
     },
   };
+}
+
+function UnfiledActions() {
+  const { catalogs, writable, projectId } = useWriteSources();
+  const trash = useDeleteContextEntries(projectId);
+  const shell = useShellTreeVersion();
+  const draft = shell?.showing === "draft" ? shell.draftId : undefined;
+  const { tree } = catalogs.space;
+  const folder = tree?.findFolder(UNFILED_PATH);
+  if (!writable.space || !tree || !folder) return null;
+  const roots = tree.children(folder.entryId);
+  if (roots.length === 0) return null;
+  return (
+    <Button
+      variant="quiet"
+      size="xs"
+      onClick={() => trash(roots.map((node) => dragEntry(node, draft)))}
+    >
+      {t`Trash all`}
+    </Button>
+  );
 }
 
 const SOURCES: Record<SourceKey, Source> = {
@@ -218,7 +249,11 @@ const SOURCES: Record<SourceKey, Source> = {
     },
   },
   scratch: treeSource("scratch"),
-  unfiled: treeSource("space", { rootPath: "/.meridian/unfiled", icon: Inbox }),
+  unfiled: treeSource("space", {
+    rootPath: UNFILED_PATH,
+    icon: Inbox,
+    ExtraActions: UnfiledActions,
+  }),
   trash: {
     label: () => t`Trash`,
     icon: Trash2,

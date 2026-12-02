@@ -51,7 +51,13 @@ One window (`deletionPurgeCutoff`) for both kinds.
   whole subtree goes in that submission: a folder purged while a child's row stands fails the
   deferred foreign key. It waits (nothing appended) while a node outside the entry stands inside
   it, a Work has a pending record on one of its nodes, or a Work has a reviewable change on one of
-  its documents (`pending-documents.ts`, checked under the project write key).
+  its documents (`pending-documents.ts`, checked under the project or account write key).
+  **Delete all** uses the same purge without waiting for the window. The request names the nodes
+  and their delete records at confirmation. A restored or re-trashed node no longer matches.
+  The sidebar covers the Space and the account's Your files. Purging a mount removes the
+  attachment, not any documents in its target Space. A folder blocked by a
+  separately deleted child can go once that entry does. An unexpected failure on one entry is
+  reported without stopping the other entries.
 - **A document in no view** past the window: no record exists to append. The job takes the
   lists that could reshow it, rechecks, and releases it.
 - **A Work's purge** ends the nodes of the Work's sources the same way, in one submission with the

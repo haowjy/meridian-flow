@@ -79,23 +79,11 @@ export function useEntryInteraction({
   const [picking, setPicking] = useState<"move" | "copy" | null>(null);
   const [pickedSelection, setPickedSelection] = useState<readonly DragEntry[] | null>(null);
   const shell = useShellTreeVersion();
-  const entry = useMemo(
-    () => ({
-      ...dragEntry(node),
-      ...(scheme !== "home" && shell?.showing === "draft"
-        ? {
-            view: {
-              kind: "draft" as const,
-              draft: shell.draftId,
-            },
-          }
-        : {}),
-    }),
-    [node, scheme, shell],
-  );
+  const mount = parseToolAddress(node.uri)?.mount;
+  const draft = mount?.kind === "space" && shell?.showing === "draft" ? shell.draftId : undefined;
+  const entry = useMemo(() => dragEntry(node, draft), [node, draft]);
   const id = node.entryId;
   const kind: "file" | "folder" = node.kind === "file" ? "file" : "folder";
-  const mount = parseToolAddress(node.uri)?.mount;
   let resolvedOwner: OpenDocumentOwner = { workId: owner.workId ?? undefined };
   if (owner.rootThreadId) {
     const rootThreadRef =

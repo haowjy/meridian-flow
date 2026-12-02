@@ -44,6 +44,12 @@ export function useOptionalSignOutCleanup(): (() => Promise<string>) | null {
   return useContext(SignOutContext);
 }
 
+export function useTreeLists(): TreeListRegistry {
+  const lists = useOptionalTreeLists();
+  if (!lists) throw new Error("AccountLifetimeProvider is required");
+  return lists;
+}
+
 export function useOptionalTreeLists(): TreeListRegistry | null {
   return useContext(TreeListsContext);
 }

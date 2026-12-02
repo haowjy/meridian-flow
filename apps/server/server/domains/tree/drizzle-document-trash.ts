@@ -130,15 +130,16 @@ export function createDrizzleDocumentTrash(deps: {
       )
       .orderBy(desc(treeNodes.trashedAt), desc(treeNodes.id));
 
-  const entryRows = (projectId: ProjectId) =>
+  const entryRows = (projectId: ProjectId, nodeIds?: readonly string[]) =>
     currentDrizzleDb(deps.db).execute<{
       id: string;
       trash_record: string;
+      listId: string;
       trashed_at: Date | string;
       location_version: string;
       trashed_by: string | null;
     }>(sql`
-      SELECT t.id::text AS id, t.trash_record,
+      SELECT t.id::text AS id, t.trash_record, t.list_id::text AS "listId",
         t.trashed_at, t.location_version, t.trashed_by
       FROM ${treeNodes} t
         LEFT JOIN ${treeNodes} parent ON parent.id = t.parent_id
@@ -148,10 +149,11 @@ export function createDrizzleDocumentTrash(deps: {
         JOIN ${projects} rp ON rp.id = ${projectId}::uuid
       WHERE t.trash_record IS NOT NULL AND t.trashed_at IS NOT NULL
         AND (parent.id IS NULL OR parent.trash_record IS DISTINCT FROM t.trash_record)
-        AND (t.kind = 'folder' OR (t.kind = 'document' AND d.id IS NOT NULL AND d.content_purged_at IS NULL))
+        AND (t.kind IN ('folder', 'mount') OR (t.kind = 'document' AND d.id IS NOT NULL AND d.content_purged_at IS NULL))
         AND w.deleted_at IS NULL AND p.deleted_at IS NULL
         AND (tl.root_thread_id IS NULL OR ${lineageHasLiveMember(sql`tl.root_thread_id`)}) AND rp.deleted_at IS NULL
         AND ${ownedByRequestSql({ projectId: sql`p.id`, userId: sql`tl.user_id` }, { projectId: sql`rp.id`, accountId: sql`rp.user_id` })}
+        ${nodeIds ? sql`AND ${inArray(sql`t.id`, nodeIds)}` : sql``}
       ORDER BY t.trashed_at DESC, t.id DESC`);
 
   const holdsOf = async (ids: readonly DocumentId[]) => {
@@ -265,64 +267,68 @@ export function createDrizzleDocumentTrash(deps: {
   /**
    * Empties one Trash entry: a `purge` record naming the delete, then the content of the
    * documents it took. The whole subtree goes in one submission (a folder purged while a child's
-   * row stands fails the deferred foreign key). Null when the entry is not there, a node outside
-   * it stands inside it, or a Work can still bring it back: retention waits.
+   * row stands fails the deferred foreign key). A Work hold or a standing descendant
+   * outside the entry leaves it in Trash.
    *
    * What holds a document is asked before the purge, under the list owner's write key: the purge removes the
    * rows the question reads. The first submission makes nothing (a read under the key, which the
    * transaction keeps), the second purges.
    */
-  async function purgeEntry(list: TreeList, deleteId: string): Promise<Released | null> {
-    try {
-      return await runInDrizzleTransaction(
-        deps.db,
-        {
-          label: "trash.purge_entry",
-          writeKeys: writeKeysForLists([list]),
-        },
-        async () => {
-          const { result: taken } = await deps.tree.submit({
-            lists: [list],
-            make: ([{ writer }]) => {
-              const view = writer.view(LIVE);
-              const entry = view.trash.find(
-                (each) => each.id === deleteId || each.from === deleteId,
-              );
-              if (!entry) throw new TreeRefusal("gone");
-              const nodes = new Set([entry.node, ...entry.cascade]);
-              const standing = [...nodes].some((id) =>
-                descendantsOf(view, id).some(
-                  (below) => !nodes.has(below) && !view.nodes.get(below)?.purged,
-                ),
-              );
-              if (standing || unsettledOn(writer.doc, nodes)) throw new TreeRefusal("held");
-              return {
-                entry: { id: entry.id, node: entry.node },
-                nodes: [...nodes],
-                documentIds: [...nodes].filter((id) => {
-                  const kind = view.nodes.get(id)?.kind;
-                  return kind === "document" || kind === "file";
-                }) as DocumentId[],
-              };
-            },
-          });
-          if ((await deps.purges.settle(taken.documentIds)) === "pending")
-            throw new TreeRefusal("held");
-          await deps.tree.submit({
-            lists: [list],
-            make: ([{ writer }]) => {
-              // The records admitted since the first submission may have put a node inside:
-              // the purge names exactly what this one found, and the replay rescues the rest.
-              writer.purge(SYSTEM_ACTOR, taken.entry, taken.nodes);
-            },
-          });
-          return releaseDocumentContent(deps.db, deps.collab, taken.documentIds);
-        },
-      );
-    } catch (cause) {
-      if (cause instanceof TreeRefusal) return null;
-      throw cause;
-    }
+  type PurgeRefusal = "gone" | "standing" | "held";
+
+  async function purgeEntry(
+    list: TreeList,
+    deleteId: string,
+    confirmedNode?: string,
+  ): Promise<Released | PurgeRefusal> {
+    return runInDrizzleTransaction(
+      deps.db,
+      {
+        label: "trash.purge_entry",
+        writeKeys: writeKeysForLists([list]),
+      },
+      async () => {
+        const { result: taken } = await deps.tree.submit({
+          lists: [list],
+          make: ([{ writer }]) => {
+            const view = writer.view(LIVE);
+            const entry = view.trash.find((each) =>
+              confirmedNode === undefined
+                ? each.id === deleteId || each.from === deleteId
+                : each.id === deleteId && each.node === confirmedNode,
+            );
+            if (!entry) return "gone" as const;
+            const nodes = new Set([entry.node, ...entry.cascade]);
+            const standing = [...nodes].some((id) =>
+              descendantsOf(view, id).some(
+                (below) => !nodes.has(below) && !view.nodes.get(below)?.purged,
+              ),
+            );
+            if (standing) return "standing" as const;
+            if (unsettledOn(writer.doc, nodes)) return "held" as const;
+            return {
+              entry: { id: entry.id, node: entry.node },
+              nodes: [...nodes],
+              documentIds: [...nodes].filter((id) => {
+                const kind = view.nodes.get(id)?.kind;
+                return kind === "document" || kind === "file";
+              }) as DocumentId[],
+            };
+          },
+        });
+        if (typeof taken === "string") return taken;
+        if ((await deps.purges.settle(taken.documentIds)) === "pending") return "held";
+        await deps.tree.submit({
+          lists: [list],
+          make: ([{ writer }]) => {
+            // The records admitted since the first submission may have put a node inside:
+            // the purge names exactly what this one found, and the replay rescues the rest.
+            writer.purge(SYSTEM_ACTOR, taken.entry, taken.nodes);
+          },
+        });
+        return releaseDocumentContent(deps.db, deps.collab, taken.documentIds);
+      },
+    );
   }
 
   /**
@@ -436,6 +442,20 @@ export function createDrizzleDocumentTrash(deps: {
     );
   }
 
+  async function isolated<T>(id: string, run: () => Promise<T>): Promise<T | "failed"> {
+    try {
+      return await run();
+    } catch (error) {
+      emitEvent(deps.eventSink, {
+        level: "error",
+        source: "context.document-purge",
+        name: "purge.failed",
+        payload: { id, error },
+      });
+      return "failed";
+    }
+  }
+
   return {
     async retained(projectId, documentIds): Promise<ReadonlySet<DocumentId>> {
       if (documentIds.length === 0) return new Set();
@@ -465,6 +485,34 @@ export function createDrizzleDocumentTrash(deps: {
         .limit(1);
       return row !== undefined;
     },
+    async empty(projectId, requested) {
+      const confirmed = new Map(requested.map(({ nodeId, deleteId }) => [nodeId, deleteId]));
+      const purgedNodeIds: string[] = [];
+      let failed = 0;
+      if (confirmed.size === 0) return { purgedNodeIds, failed };
+      let remaining = (await entryRows(projectId, [...confirmed.keys()]))
+        .filter((entry) => confirmed.get(entry.id) === entry.trash_record)
+        .reverse();
+      while (remaining.length > 0) {
+        const deferred: typeof remaining = [];
+        for (const entry of remaining) {
+          const result = await isolated(entry.trash_record, async () => {
+            const list = await treeListById(deps.db, entry.listId);
+            return list ? purgeEntry(list, entry.trash_record, entry.id) : "gone";
+          });
+          if (result === "failed") failed += 1;
+          else if (result === "standing") deferred.push(entry);
+          else if (typeof result !== "string") {
+            purgedNodeIds.push(entry.id);
+            await objects.storageUrls(result.storageUrls);
+          }
+        }
+        // A separately deleted descendant can block a parent folder until it goes.
+        if (deferred.length === remaining.length) break;
+        remaining = deferred;
+      }
+      return { purgedNodeIds, failed };
+    },
     async purge(): Promise<number> {
       const cutoff = deletionPurgeCutoff(new Date());
       let count = 0;
@@ -472,19 +520,6 @@ export function createDrizzleDocumentTrash(deps: {
         if (!released) return;
         count += released.documentIds.length;
         if (released.storageUrls.length) await objects.storageUrls(released.storageUrls);
-      };
-      const isolated = async (id: string, run: () => Promise<Released | null>) => {
-        try {
-          return await run();
-        } catch (error) {
-          emitEvent(deps.eventSink, {
-            level: "error",
-            source: "context.document-purge",
-            name: "purge.failed",
-            payload: { id, error },
-          });
-          return null;
-        }
       };
       let after: { at: string; id: string } | undefined;
       while (count < DOCUMENT_PURGE_BATCH_LIMIT) {
@@ -494,9 +529,10 @@ export function createDrizzleDocumentTrash(deps: {
         after = { at: last.at, id: last.deleteId };
         for (const entry of due) {
           if (count >= DOCUMENT_PURGE_BATCH_LIMIT) break;
-          await finish(
-            await isolated(entry.deleteId, () => purgeEntry(entry.list, entry.deleteId)),
+          const result = await isolated(entry.deleteId, () =>
+            purgeEntry(entry.list, entry.deleteId),
           );
+          if (typeof result !== "string") await finish(result);
         }
       }
       while (count < DOCUMENT_PURGE_BATCH_LIMIT) {
@@ -508,12 +544,12 @@ export function createDrizzleDocumentTrash(deps: {
           .limit(DOCUMENT_PURGE_BATCH_LIMIT - count);
         if (candidates.length === 0) break;
         const before = count;
-        for (const candidate of candidates)
-          await finish(
-            await isolated(candidate.id, () =>
-              purgeUnviewed(candidate.id, ownerFrom(candidate), cutoff),
-            ),
+        for (const candidate of candidates) {
+          const result = await isolated(candidate.id, () =>
+            purgeUnviewed(candidate.id, ownerFrom(candidate), cutoff),
           );
+          if (result !== "failed") await finish(result);
+        }
         if (count === before) break;
       }
       return count;

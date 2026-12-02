@@ -10,7 +10,8 @@ import { useTreeList } from "./useProjectTree";
 
 export type TrashEntry = {
   nodeId: string;
-  kind: "document" | "folder";
+  deleteId: string;
+  kind: "document" | "folder" | "mount";
   name: string;
   scheme: ProjectContextTreeScheme;
   folders: readonly string[];
@@ -39,7 +40,8 @@ export function useTrashRows(projectId: string): readonly TrashEntry[] | null {
         return [
           {
             nodeId: node.id,
-            kind: node.kind === "folder" ? "folder" : "document",
+            deleteId: entry.id,
+            kind: node.kind === "file" ? "document" : node.kind,
             name: node.name,
             scheme,
             folders: foldersAbove(projection, node),
@@ -47,7 +49,9 @@ export function useTrashRows(projectId: string): readonly TrashEntry[] | null {
               node.kind === "folder"
                 ? entry.cascade.filter((id) => {
                     const below = projection.nodes.get(id);
-                    return below && below.kind !== "folder" && !below.purged;
+                    return (
+                      below && (below.kind === "document" || below.kind === "file") && !below.purged
+                    );
                   }).length
                 : 0,
             kept: null,
