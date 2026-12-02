@@ -56,6 +56,7 @@ export type ThreadLiveState = {
 };
 
 export type CreateProjectRequest = {
+  template?: import("../projects/index.js").ProjectTemplate;
   id?: string;
   title: string;
   description?: string | null;
@@ -77,15 +78,7 @@ export type { AiWriteMode, Work };
 
 export type ListWorksResponse = WorksSnapshot;
 
-export const PROJECT_CONTEXT_TREE_SCHEMES = [
-  "manuscript",
-  "kb",
-  "user",
-  "unfiled",
-  "scratch",
-  "uploads",
-  "agents",
-] as const;
+export const PROJECT_CONTEXT_TREE_SCHEMES = ["space", "home", "scratch", "uploads"] as const;
 
 export type ProjectContextTreeScheme = (typeof PROJECT_CONTEXT_TREE_SCHEMES)[number];
 
@@ -139,6 +132,7 @@ export type CopyContextEntryView = { kind: "live" } | { kind: "draft"; draft: Dr
 
 export type CopyContextEntrySource = {
   scheme: ProjectContextTreeScheme;
+  mountAlias?: string;
   path: string;
   expected: { kind: "file" | "folder"; nodeId: string };
   workId?: WorkId | null;
@@ -153,6 +147,7 @@ export type CopyContextEntriesRequest = {
   sources: CopyContextEntrySource[];
   destinationScheme: ProjectContextTreeScheme;
   destinationFolderPath: string;
+  destinationMountAlias?: string;
   destinationRootThreadId?: string | null;
   destinationWorkId?: WorkId | null;
   destinationParent?: ContextDestinationParent;

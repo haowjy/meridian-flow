@@ -72,7 +72,8 @@ export function useProjectMenuSource({
   });
   const { primary, earlier } = useScratchTrees(projectId, scratch);
   const open = version.ended === undefined;
-  const scratchWritable = useWorkState(projectId, scratch?.owner.workId).kind !== "ended" && open;
+  const scratchWritable =
+    useWorkState(projectId, scratch?.owner.workId).kind !== "ended" && !primary.readOnly;
   const scratchArea = useMemo<MenuArea | null>(
     () =>
       scratch
@@ -126,7 +127,7 @@ export function useProjectMenuSource({
       icon: schemeIcon(scheme),
       tree: projectViews[scheme]?.tree ?? null,
       listed: true,
-      writable: scheme === "user" || open,
+      writable: scheme === "home" || open,
     }));
     if (scratchArea) list.push(scratchArea);
     if (hiddenNeeded && documentScheme && documentOwner)

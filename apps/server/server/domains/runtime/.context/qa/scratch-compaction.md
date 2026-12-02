@@ -19,8 +19,8 @@ are not provider-performance evidence. Avoid concurrent globally queued scripts.
    and `./mf thread context <id> --all --view raw --json` to inspect committed
    `compaction_notes` turns and summary requests.
 3. Eager post-reply compaction variant: after the warn hint fires, call a normal
-   non-Scratch tool (such as `write` on `kb/` or `manuscript/`) and a `.meridian/scratch/`
-   write, then finish with a tool-free reply. Expect both tool calls to execute normally
+   non-Scratch tool (for example, `write` to `canon` at the Space root) and a
+   write to `.meridian/scratch/plan`, then finish with a tool-free reply. Expect both tool calls to execute normally
    (no held results), and expect compaction to run immediately after the reply completes
    while the prompt cache is hot (ending cleanly with no extra reply). Then send a
    follow-up message in a new run: expect it to answer directly in the fresh epoch with
@@ -41,5 +41,6 @@ are not provider-performance evidence. Avoid concurrent globally queued scripts.
      directly rather than appending a second marker.
 6. Read the marker: it notes the conversation is nearing its context limit and will be
    summarized soon, and invites keeping working normally while saving durable canon or
-   world state to `kb/` or working notes to `.meridian/scratch/`. List Scratch after each
-   run: no automatic `.handoffs`, `handoff.md`, or chat folders.
+   world state in the Space and working notes in `.meridian/scratch/`. In a Work chat,
+   that path opens the Work Scratch room. Check that the Scratch write does not appear in
+   Space files and that the run does not create `.handoffs`, `handoff.md`, or chat folders.

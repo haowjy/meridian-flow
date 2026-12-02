@@ -43,6 +43,7 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
       await deleteDrizzleRows(db, [schema.users]);
       await db.insert(schema.users).values(conformanceUserValues(USER_ID, "draft-mode-tools"));
       await db.insert(schema.projects).values({
+        treeListId: SOURCE_ID,
         id: PROJECT_ID,
         userId: USER_ID,
         name: "Draft-mode tools",
@@ -54,17 +55,10 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
         name: "Rewrite",
         handle: "w1",
       });
-      await db.insert(schema.contextSources).values({
-        id: SOURCE_ID,
-        projectId: PROJECT_ID,
-        slug: "manuscript",
-        scope: "project",
-      });
-      await db.insert(schema.contextSources).values([
-        { projectId: PROJECT_ID, slug: "kb", scope: "project" },
-        { workId: WORK_ID, slug: "scratch", scope: "work" },
-      ]);
-      await treeSeeder(db).document(SOURCE_ID, "chapter", { id: DOC_ID });
+
+      await db.insert(schema.treeLists).values({ workId: WORK_ID });
+      await treeSeeder(db).folder(SOURCE_ID, "kb");
+      await treeSeeder(db).document(SOURCE_ID, "manuscript/chapter", { id: DOC_ID });
       await db.insert(schema.threads).values({
         rootThreadId: THREAD.threadId,
         id: THREAD.threadId,

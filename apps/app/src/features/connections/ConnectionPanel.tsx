@@ -79,7 +79,7 @@ function StandingSentence({
       sentence = t`Checking that it answers…`;
       break;
     case "shadowed":
-      sentence = t`Replaced by this project's own ${shadowName ?? connection.name}`;
+      sentence = t`Replaced by this space's own ${shadowName ?? connection.name}`;
       break;
     case "problem":
       sentence = problemWord(standing.status);

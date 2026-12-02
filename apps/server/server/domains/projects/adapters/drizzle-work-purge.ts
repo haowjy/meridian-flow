@@ -3,13 +3,13 @@ import { deletionPurgeCutoff } from "@meridian/contracts/retention";
 import type { ThreadId, WorkId } from "@meridian/contracts/runtime";
 import type { Database } from "@meridian/database";
 import {
-  contextSources,
   drafts,
   eventJournal,
   projectResults,
   promptBakes,
   threads,
   threadWorks,
+  treeLists,
   turns,
   uploadIntakes,
   works,
@@ -29,16 +29,15 @@ import {
   objectStoreKeyFromStorageUrl,
 } from "../../storage/index.js";
 import type { TreeListStore } from "../../tree/index.js";
-import { type DocumentContentEnd, releaseDocumentContent } from "../../tree/index.js";
+import { type DocumentContentEnd, releaseDocumentContent, treeListById } from "../../tree/index.js";
 import type { WorkDraftDisposal } from "../ports/work-draft-disposal.js";
 import type { WorkProjectionMutation } from "./work-projection-mutation.js";
 
 const WORK_PURGE_BATCH_LIMIT = 100;
 
-function purgeSources(writer: TreeWriter, sources: ReadonlySet<string>): DocumentId[] {
-  const inSources = () =>
-    [...writer.view(LIVE).nodes.values()].filter((node) => sources.has(node.source));
-  const standing = inSources().filter((node) => !node.trashed && !node.purged);
+function purgeList(writer: TreeWriter): DocumentId[] {
+  const all = [...writer.view(LIVE).nodes.values()];
+  const standing = all.filter((node) => !node.trashed && !node.purged);
   const standingIds = new Set(standing.map((node) => node.id));
   writer.deleteAll(
     LIVE,
@@ -48,15 +47,12 @@ function purgeSources(writer: TreeWriter, sources: ReadonlySet<string>): Documen
   const view = writer.view(LIVE);
   const takenBy = new Map<string, { entry: TrashEntry; nodes: Set<string> }>();
   for (const entry of view.trash) {
-    if (!sources.has(view.nodes.get(entry.node)?.source ?? "")) continue;
     const taken = takenBy.get(entry.node) ?? { entry, nodes: new Set() };
     for (const id of [entry.node, ...entry.cascade]) taken.nodes.add(id);
     takenBy.set(entry.node, taken);
   }
   for (const { entry, nodes } of takenBy.values()) writer.purge(SYSTEM_ACTOR, entry, [...nodes]);
-  return inSources()
-    .filter((node) => node.kind !== "folder")
-    .map((node) => node.id as DocumentId);
+  return all.filter((node) => node.kind !== "folder").map((node) => node.id as DocumentId);
 }
 
 export function createDrizzleWorkPurger(deps: {
@@ -198,16 +194,13 @@ export function createDrizzleWorkPurger(deps: {
           .from(projectResults)
           .where(eq(projectResults.deletedByWorkId, workId)),
         activeDb
-          .select({ id: contextSources.id })
-          .from(contextSources)
+          .select({ id: treeLists.id })
+          .from(treeLists)
           .where(
             or(
-              eq(contextSources.workId, workId),
+              eq(treeLists.workId, workId),
               lockedTree.threadIds.length
-                ? inArray(contextSources.rootThreadId, lockedTree.threadIds)
-                : sql`false`,
-              lockedTree.threadIds.length
-                ? inArray(contextSources.chatThreadId, lockedTree.threadIds)
+                ? inArray(treeLists.rootThreadId, lockedTree.threadIds)
                 : sql`false`,
             ),
           ),
@@ -226,16 +219,22 @@ export function createDrizzleWorkPurger(deps: {
           ).map((row) => row.id)
         : [];
       const disposed = await disposeDrafts(purgedRoots);
-      const sources = new Set<string>(sourceRows.map(({ id }) => id));
-      const released =
-        sources.size === 0
-          ? { storageUrls: [] as string[] }
-          : await deps.tree
-              .submit({
-                lists: [{ kind: "project", projectId: work.projectId }],
-                make: ([{ writer }]) => purgeSources(writer, sources),
+      const lists = (
+        await Promise.all(sourceRows.map(({ id }) => treeListById(deps.db, id)))
+      ).filter((list) => list !== null);
+      const purged =
+        lists.length === 0
+          ? []
+          : (
+              await deps.tree.submit({
+                lists,
+                make: (copies) => copies.flatMap(({ writer }) => purgeList(writer)),
               })
-              .then(({ result }) => releaseDocumentContent(deps.db, deps.collab, result));
+            ).result;
+      const released = await releaseDocumentContent(deps.db, deps.collab, [
+        ...purged,
+        ...uploads.map(({ documentId }) => documentId),
+      ]);
       const objectKeys = [
         ...uploads.flatMap((upload) => [
           upload.objectKey,
@@ -256,13 +255,14 @@ export function createDrizzleWorkPurger(deps: {
       await activeDb.delete(projectResults).where(eq(projectResults.deletedByWorkId, workId));
       if (lockedTree.threadIds.length > 0) {
         await activeDb
-          .delete(contextSources)
-          .where(
-            or(
-              inArray(contextSources.rootThreadId, lockedTree.threadIds),
-              inArray(contextSources.chatThreadId, lockedTree.threadIds),
-            ),
-          );
+          .delete(uploadIntakes)
+          .where(inArray(uploadIntakes.ownerThreadId, lockedTree.threadIds));
+        await activeDb
+          .delete(treeLists)
+          .where(inArray(treeLists.rootThreadId, lockedTree.threadIds));
+        await activeDb
+          .delete(treeLists)
+          .where(inArray(treeLists.rootThreadId, lockedTree.threadIds));
         await activeDb
           .delete(eventJournal)
           .where(inArray(eventJournal.threadId, lockedTree.threadIds));

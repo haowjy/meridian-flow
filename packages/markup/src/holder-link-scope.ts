@@ -39,16 +39,18 @@ export interface HolderLinkScope extends DocumentLinkScope {
   ): LinkResolution;
   documentFor(uri: string): CatalogDocument | null;
   folderFor(uri: string): CatalogFolder | null;
-  assetFor(manuscriptPath: string): string | null;
+  assetFor(spacePath: string): string | null;
   isLive(link: { ref: string; href: string }): boolean;
 }
 
-export type AssetAddress = { kind: "path"; path: string } | { kind: "last"; uri: string };
+export type AssetAddress =
+  | { kind: "path"; path: string }
+  | { kind: "last"; uri: string; unmounted?: true };
 
 export interface HolderCatalog extends LinkCatalog {
   documentFor(uri: string): CatalogDocument | null | undefined;
   assetAddress(assetDocumentId: string): AssetAddress | null | undefined;
-  assetFor(manuscriptUri: string): string | null | undefined;
+  assetFor(spaceUri: string): string | null | undefined;
 }
 
 const ASSET_PREFIX = "asset:";
@@ -80,20 +82,19 @@ export function createHolderLinkScope(
         return address.kind === "path"
           ? {
               href: address.path,
-              address: formatAddress({
-                mount: { kind: "space" },
-                path: `manuscript/${address.path}`,
-              }),
+              address: address.path,
             }
           : {
-              href: storedHref({ kind: "document", uri: address.uri }, ""),
+              href: address.unmounted
+                ? address.uri
+                : storedHref({ kind: "document", uri: address.uri }, ""),
               address: address.uri,
             };
       }
       const link = { ref: attrs.ref, href: attrs.src };
       const resolution =
         parseLinkRef(attrs.ref)?.kind === "folder" ? { kind: "gone" as const } : resolve(link);
-      return spellStoredLink(link, holder, resolution, "manuscript-root");
+      return spellStoredLink(link, holder, resolution, "space-root");
     },
     documentFor(uri) {
       const document = catalog.documentFor(uri);
@@ -105,9 +106,9 @@ export function createHolderLinkScope(
       if (folder === undefined) onMiss(uri);
       return folder ?? null;
     },
-    assetFor(manuscriptPath) {
-      const parsed = parseToolAddress(manuscriptPath);
-      if (parsed?.mount.kind !== "space" || !parsed.path.startsWith("manuscript/")) return null;
+    assetFor(spacePath) {
+      const parsed = parseToolAddress(spacePath);
+      if (parsed?.mount.kind !== "space") return null;
       const uri = parsed.normalized;
       const id = catalog.assetFor(uri);
       if (id === undefined) onMiss(uri);
@@ -211,7 +212,7 @@ export function qualifyWrittenHref(href: string, uploadsChat: string | undefined
 /**
  * The decoded addresses written links and sources in `blocks` may resolve to:
  * what a host must load before assigning their refs. Links resolve against the
- * holder, sources under the manuscript-root grammar; both after
+ * holder, sources under the space-root grammar; both after
  * `qualifyWrittenHref`.
  */
 export function writtenAddresses(

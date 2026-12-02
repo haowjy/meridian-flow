@@ -3,7 +3,6 @@ import { useMemo } from "react";
 import { useAccountId } from "@/client/account/account-context";
 import { TreeActions } from "@/core/project-tree/tree-actions";
 import { LIVE_VERSION, type TreeVersion, useTreeVersion } from "@/core/project-tree/tree-version";
-import { useClosedOwners } from "./closed-owners";
 import { useTreeList } from "./useProjectTree";
 
 export function useTreeActions(
@@ -23,15 +22,13 @@ export function useTreeActions(
     [list.kind, accountId, list.kind === "project" ? list.projectId : null],
   );
   const { session } = useTreeList(ref);
-  const closed = useClosedOwners(list.kind === "project" ? (list.projectId ?? "") : "");
   return useMemo(
     () =>
       new TreeActions(
         () => session,
         userActor(accountId),
         () => acting,
-        closed,
       ),
-    [session, accountId, acting, closed],
+    [session, accountId, acting],
   );
 }

@@ -1,9 +1,9 @@
 import { t } from "@lingui/core/macro";
 import {
   changedFolders,
-  isSourceRoot,
   type LandingFault,
   landingFaults,
+  ROOT,
   type TreeProjection,
   type TreeRecord,
 } from "@meridian/project-tree";
@@ -84,7 +84,7 @@ function folderChange(
     moved:
       into === undefined
         ? null
-        : isSourceRoot(into)
+        : into === ROOT
           ? "top"
           : { into: work.nodes.get(into)?.name ?? "" },
   };
@@ -101,7 +101,7 @@ export function groupByChangedFolder<T extends { documentId: string }>(
   }
   const nearest = (from: string | undefined): string | null => {
     let at = from;
-    for (let hops = 0; at && !isSourceRoot(at) && hops < 10_000; hops += 1) {
+    for (let hops = 0; at && at !== ROOT && hops < 10_000; hops += 1) {
       if (byFolder.has(at) && !faults.has(at)) return at;
       at = work.nodes.get(at)?.parent;
     }

@@ -2,6 +2,7 @@ import type { DraftId, DraftOwner } from "@meridian/contracts";
 import type { Settlement } from "@meridian/contracts/commands";
 import type {
   ContextOperationCommand,
+  ContextSiblingPosition,
   CopyContextEntriesResult,
   CopyContextEntryCommandSource,
   CopyContextEntryCreated,
@@ -9,10 +10,7 @@ import type {
 import type { DocumentId } from "@meridian/contracts/runtime";
 import type { PMNode } from "@meridian/markup";
 import type { OwnerFate } from "../../../shared/draft-owner.js";
-import {
-  assertOutsideTransaction,
-  runAfterDrizzleCommit,
-} from "../../../shared/drizzle-transaction.js";
+import { runAfterDrizzleCommit } from "../../../shared/drizzle-transaction.js";
 import { Err, Ok, type Result } from "../../../shared/result.js";
 import type { CollabDomain } from "../../collab/index.js";
 import type { ObjectRelease, ObjectStorePort } from "../../storage/index.js";
@@ -42,17 +40,19 @@ import { bindTree, type BoundTree as PlannedCopy } from "./bind-tree.js";
 
 export interface CopySourceHandoff {
   uri: string;
-  copy: ContextCopyAdapter;
+  copy: Pick<ContextCopyAdapter, "snapshotSource">;
   path: string;
   view: CopySourceView;
   expected: { kind: "file" | "folder"; nodeId: string };
   copyId?: string;
+  contentsOnly?: true;
 }
 
 export interface CopyDestinationHandoff {
   uri: string;
   copy: ContextCopyAdapter;
   scheme: ContextScheme;
+  projectId?: string;
   dir: readonly string[];
   workScopeId: string | null;
   parent?: { folderId: string; createFolders: readonly string[] };
@@ -69,7 +69,7 @@ export interface ContextCopyCommandDeps {
 
 export interface ContextCopyInput {
   commandTransaction: ContextCommandTransaction;
-  request: ContextCopyPlanRequest;
+  position?: ContextSiblingPosition;
   sources: readonly CopySourceHandoff[];
   destination: CopyDestinationHandoff;
   resolveDestination?: (uri: string) => Promise<Result<CopyDestinationHandoff, ContextError>>;
@@ -80,7 +80,6 @@ export function createContextCopyCommand(deps: ContextCopyCommandDeps) {
     input: ContextCopyInput,
   ): Promise<Result<PreparedContextCopy, ContextError>> {
     const selected = { ...input, sources: outermostRoots(input.sources) };
-    // Read source rooms before taking a connection, so loading a cold room cannot starve the pool.
     const prepared = await prepare(selected);
     if (!prepared.ok) return prepared;
     // Only the attempt that commits can keep the staged bytes.
@@ -131,11 +130,10 @@ export function createContextCopyCommand(deps: ContextCopyCommandDeps) {
   }
 
   /**
-   * Read every source, put every binary's bytes, and plan and bind the tree, before any
-   * transaction or lock is taken.
+   * Ordinary Copy prepares before its write transaction. Extraction prepares under the
+   * source write key so it deletes the same subtree it copied.
    */
   async function prepare(input: ContextCopyInput): Promise<Result<PreparedCopy, ContextError>> {
-    assertOutsideTransaction("A Copy's read");
     const roots: PreparedRoot[] = [];
     const purged: string[] = [];
     const looping: string[] = [];
@@ -165,9 +163,12 @@ export function createContextCopyCommand(deps: ContextCopyCommandDeps) {
         purged.push(source.uri);
         continue;
       }
+      const entry = snapshot.value;
       roots.push({
-        uri: source.uri,
-        snapshot: source.copyId ? { ...snapshot.value, copyId: source.copyId } : snapshot.value,
+        entries:
+          source.contentsOnly && entry.kind === "folder"
+            ? entry.children
+            : [source.copyId ? { ...entry, copyId: source.copyId } : entry],
         documents: documents.value,
       });
     }
@@ -190,7 +191,7 @@ export function createContextCopyCommand(deps: ContextCopyCommandDeps) {
         ready,
         documents,
         settled,
-        plan: roots.length ? await planAndBind(input.destination, ready, documents) : null,
+        plan: ready.length ? await planAndBind(input.destination, ready, documents) : null,
       });
     } catch (cause) {
       await deps.release.keys(duplicated.value.putKeys);
@@ -330,7 +331,7 @@ export function createContextCopyCommand(deps: ContextCopyCommandDeps) {
         plan: planned.value.plan,
         contents: planned.value.contents,
         draftId,
-        ...(input.request.position ? { position: input.request.position } : {}),
+        ...(input.position ? { position: input.position } : {}),
       });
       if (!inserted.ok) return Err(adapterFaultToContextError(inserted.error, dest.uri));
       if (inserted.value.kind === "copied") {
@@ -370,8 +371,7 @@ export function createContextCopyCommand(deps: ContextCopyCommandDeps) {
 }
 
 interface PreparedRoot {
-  uri: string;
-  snapshot: CopySourceEntry;
+  entries: readonly CopySourceEntry[];
   documents: Map<string, PreparedDocument>;
 }
 
@@ -407,7 +407,11 @@ function outermostRoots(sources: readonly CopySourceHandoff[]): CopySourceHandof
 }
 
 function scopeOf(destination: CopyDestinationHandoff): ContextCommandScope {
-  return { scheme: destination.scheme, workId: destination.workScopeId };
+  return {
+    scheme: destination.scheme,
+    workId: destination.workScopeId,
+    projectId: destination.projectId,
+  };
 }
 
 export function receiptCommand(
@@ -445,13 +449,11 @@ function filesOf(folder: CopySourceFolder): CopySourceFile[] {
 }
 
 function binariesOf(roots: readonly PreparedRoot[]): CopySourceFile[] {
-  return roots.flatMap((root) =>
-    root.snapshot.kind === "folder"
-      ? filesOf(root.snapshot).filter((file) => file.fileType !== null)
-      : root.snapshot.fileType !== null
-        ? [root.snapshot]
-        : [],
-  );
+  return roots
+    .flatMap(({ entries }) =>
+      entries.flatMap((entry) => (entry.kind === "folder" ? filesOf(entry) : [entry])),
+    )
+    .filter((file) => file.fileType !== null);
 }
 
 type DuplicatedBinary = { storageUrl: string; hasPreview: boolean };
@@ -467,7 +469,7 @@ function seededRoots(
     const duplicate = binaries.get(entry.documentId);
     return duplicate ? { ...entry, ...duplicate } : entry;
   };
-  return roots.map((root) => reseed(root.snapshot));
+  return roots.flatMap(({ entries }) => entries.map(reseed));
 }
 
 function toEntry(entry: CopyCreatedEntry): CopyContextEntryCreated {

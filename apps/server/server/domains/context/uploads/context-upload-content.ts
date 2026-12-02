@@ -1,40 +1,21 @@
-import { classifyFiletype, sourceAddress, splitExtension } from "@meridian/contracts/protocol";
+import { classifyFiletype, splitExtension } from "@meridian/contracts/protocol";
+import type { Database } from "@meridian/database";
+import { documents } from "@meridian/database/schema";
+import { currentDrizzleDb } from "../../../shared/drizzle-transaction.js";
+import type { MarkdownDocumentStore } from "../../collab/index.js";
+import { LIVE_TREE } from "../../tree/index.js";
 import { projectBrowseContextUri } from "../browse-layer-scheme.js";
-import type { ContextPort } from "../ports/context-port.js";
-import type { UnifiedContextPortFactory } from "../unified-context-port-factory.js";
-import type {
-  PlacedUpload,
-  UploadContentPort,
-  UploadReservation,
-  UploadSourceDestination,
-} from "./upload-intake.js";
+import { seedOriginOf } from "../context/collab-document-sync.js";
+import type { UploadContentPort } from "./upload-intake.js";
 
 export function createContextUploadContentPort(
-  contextPorts: UnifiedContextPortFactory,
+  db: Database,
+  documentSync: Pick<MarkdownDocumentStore, "bindMarkdown" | "seedFromMarkdown">,
 ): UploadContentPort {
-  function portFor(
-    reservation: Pick<UploadReservation, "projectId" | "owner">,
-    actorUserId: string,
-    source?: UploadSourceDestination,
-  ): ContextPort {
-    if (source) return source.port;
-    if (reservation.owner.kind !== "chat") throw new Error("A chat upload needs its chat");
-    return contextPorts.forProject(reservation.projectId, actorUserId, new Map(), undefined, {
-      chatId: reservation.owner.chatId,
-      chatRef: null,
-    });
-  }
-
-  const writeUri = (reservation: PlacedUpload, source?: UploadSourceDestination) =>
-    source
-      ? projectBrowseContextUri(source.scheme, reservation.finalPath, source.authority)
-      : sourceAddress("uploads", reservation.finalPath, { kind: "contextual" }).normalized;
-
   return {
     async persist(input) {
       const { source } = input;
-      const uri = writeUri(input.reservation, source);
-      const port = portFor(input.reservation, input.actorUserId, source);
+
       const origin = {
         type: "import" as const,
         userId: input.actorUserId,
@@ -43,6 +24,37 @@ export function createContextUploadContentPort(
         sourceId: input.reservation.intakeId,
       };
       const classification = classifyFiletype(input.reservation.fileType);
+      if (!source) {
+        const { documentId, projectId, finalPath } = input.reservation;
+        await currentDrizzleDb(db).insert(documents).values({
+          id: documentId,
+          projectId,
+          storageUrl: input.storageUrl,
+          mimeType: input.mimeType,
+          sizeBytes: input.sizeBytes,
+          hasPreview: input.hasPreview,
+        });
+        if (classification.kind === "tracked" && input.text.length > 0) {
+          const content = await documentSync.bindMarkdown({
+            holder: { documentId },
+            markdown: input.text,
+            view: LIVE_TREE,
+          });
+          const seeded = await documentSync.seedFromMarkdown(
+            documentId,
+            content,
+            seedOriginOf(origin),
+          );
+          if (!seeded.ok) return { ok: false };
+        }
+        return { ok: true, finalPath };
+      }
+      const uri = projectBrowseContextUri(
+        source.scheme,
+        input.reservation.finalPath,
+        source.authority,
+      );
+      const { port } = source;
       const result =
         classification.kind === "tracked"
           ? await port.createTrackedDocument(uri, input.text, {
@@ -56,9 +68,7 @@ export function createContextUploadContentPort(
               mimeType: input.mimeType,
               sizeBytes: input.sizeBytes,
               hasPreview: input.hasPreview,
-              ...(input.keptAsFile || source
-                ? { filename: splitExtension(input.reservation.finalPath.split("/").pop() ?? "") }
-                : {}),
+              filename: splitExtension(input.reservation.finalPath.split("/").pop() ?? ""),
               origin,
             });
       if (!result.ok || result.value.documentId !== input.reservation.documentId)

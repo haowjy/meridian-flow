@@ -2,7 +2,7 @@
 
 The project tree as an append-only list of records in a Loro document, replayed into a tree.
 The server and the browser both use it. It owns no database, access rules, routes or storage:
-what only the server knows (which account a connection is, which drafts and sources still exist, and whether a node id is in use) comes in as plain inputs.
+what only the server knows (which account a connection is, which drafts still exist, and whether a node id is in use) comes in as plain inputs.
 
 - A record is one act by one actor. The list never deletes, and nothing here edits a record:
   a record's state is its last settlement in the `settle` array, never a field on it.
@@ -45,7 +45,7 @@ what only the server knows (which account a connection is, which drafts and sour
 - Who a delete covers is `deleteCovering` (rows, Trash, the tools), and a document's item in a
   view is `recordsOfItem` (Apply, Discard, review attribution). A delete's recorded `cascade` is
   what its author saw: nothing reads it as what the delete covers now.
-- Nothing moves between two lists: between a project's list and the account's the server
+- Each list has one virtual parent, `ROOT`. Nothing moves between two lists: between a project's list and the account's the server
   copies (new nodes), so no record names another list.
 
 Design and the evidence behind each rule: [.context/CONTEXT.md](.context/CONTEXT.md).

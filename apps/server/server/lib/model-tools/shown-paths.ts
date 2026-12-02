@@ -1,6 +1,5 @@
 import { removerName, splitDocumentFile } from "@meridian/agent-edit/integration";
-import { parseToolAddress } from "@meridian/contracts/address";
-import { sourcePathOf } from "@meridian/contracts/protocol";
+import { parseToolAddress, visibleMountedPath } from "@meridian/contracts/address";
 import { readActor } from "@meridian/project-tree";
 import { joinPath, sourceRootOf } from "../../domains/context/index.js";
 import {
@@ -45,12 +44,11 @@ export async function printedNames(
 
 export function areaOfPath(path: string): { area: string; rest: string; uri: string } | null {
   const parsed = parseToolAddress(path);
-  const source = parsed && sourcePathOf(parsed);
-  if (!parsed || !source) return null;
-  const { path: rest } = source;
+  if (!parsed) return null;
+  const { path: rest } = parsed;
   const trailingSlash = rest && path.trimEnd().endsWith("/") ? "/" : "";
   return {
-    area: sourceRootOf(parsed, source.scheme),
+    area: sourceRootOf(parsed),
     rest: rest + trailingSlash,
     uri: parsed.normalized + trailingSlash,
   };
@@ -112,6 +110,9 @@ export async function reachShown(
     return { path, gone: `${name} is in Trash${remover ? `: deleted by ${remover}` : ""}.` };
   }
   const value = reached.value;
+  const at = parseToolAddress(value.uri);
+  if (at?.mount.kind === "mount" && !visibleMountedPath(at.path))
+    return { path, gone: "Path not found." };
   return {
     path: `${leaf ? joinPath(value.uri, leaf) : value.uri}${fragment === undefined ? "" : `#${fragment}`}`,
     delta: value.delta,

@@ -52,9 +52,9 @@ export function identityDestination(
 export function tabLocation(tab: OpenDocument): TabLocation {
   if (tab.kind === "new") {
     return {
-      scheme: "unfiled",
-      parentPath: "/",
-      folders: [],
+      scheme: "space",
+      parentPath: "/.meridian/unfiled",
+      folders: [".meridian", "unfiled"],
       leaf: tab.name,
       provisional: true,
       editable: true,
@@ -68,7 +68,8 @@ export function tabLocation(tab: OpenDocument): TabLocation {
     folders: segments.slice(0, -1),
     leaf: tab.name,
     provisional:
-      tab.scheme === "unfiled" || (tab.kind === "tracked" && Boolean(tab.provisionalName)),
+      (tab.scheme === "space" && tab.path.replace(/^\/+/, "").startsWith(".meridian/unfiled/")) ||
+      (tab.kind === "tracked" && Boolean(tab.provisionalName)),
     editable: tab.kind === "tracked",
     path: tab.path,
     ...replaceOwner(tab),

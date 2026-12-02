@@ -1,33 +1,6 @@
 import { createLucideIcon, type IconNode, type LucideIcon } from "lucide-react";
 import { LINK_CHIP_ICONS, type LinkChipIcon } from "@/core/editor/links";
 
-const SCROLL_QUILL: IconNode = [
-  ["path", { d: "M19 17v-5.5", key: "scroll-page-edge" }],
-  ["path", { d: "M14.5 3H4", key: "scroll-page-top" }],
-  [
-    "path",
-    {
-      d: "M8 21h12a2 2 0 0 0 2-2v-1a1 1 0 0 0-1-1H11a1 1 0 0 0-1 1v1a2 2 0 1 1-4 0V5a2 2 0 1 0-4 0v2a1 1 0 0 0 1 1h3",
-      key: "scroll-roll",
-    },
-  ],
-  [
-    "path",
-    {
-      d: "M16.37 13.15a1.1 1.1 0 0 0 .78-.32l3.38-3.39a3.3 3.3 0 0 0-4.67-4.67L12.47 8.15a1.1 1.1 0 0 0-.32.78v3.67a.55.55 0 0 0 .55.55z",
-      key: "quill-blade",
-    },
-  ],
-  ["path", { d: "M18.2 7.1 10.5 14.8", key: "quill-shaft" }],
-];
-
-const LIBRARY: IconNode = [
-  ["path", { d: "m16 6 4 14", key: "ji33uf" }],
-  ["path", { d: "M12 6v14", key: "1n7gus" }],
-  ["path", { d: "M8 8v12", key: "1gg7y9" }],
-  ["path", { d: "M4 4v16", key: "6qkkli" }],
-];
-
 const USER: IconNode = [
   ["path", { d: "M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2", key: "975kel" }],
   ["circle", { cx: "12", cy: "7", r: "4", key: "17ys0d" }],
@@ -48,30 +21,10 @@ const NOTEBOOK_PEN: IconNode = [
   ],
 ];
 
-const INBOX: IconNode = [
-  ["polyline", { points: "22 12 16 12 14 15 10 15 8 12 2 12", key: "o97t9d" }],
-  [
-    "path",
-    {
-      d: "M5.45 5.11 2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11z",
-      key: "oot6mr",
-    },
-  ],
-];
-
 const UPLOAD: IconNode = [
   ["path", { d: "M12 3v12", key: "1x0j5s" }],
   ["path", { d: "m17 8-5-5-5 5", key: "7q97r8" }],
   ["path", { d: "M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4", key: "ih7n3h" }],
-];
-
-const BOT: IconNode = [
-  ["path", { d: "M12 8V4H8", key: "hb8ula" }],
-  ["rect", { width: "16", height: "12", x: "4", y: "8", rx: "2", key: "enze0r" }],
-  ["path", { d: "M2 14h2", key: "vft8re" }],
-  ["path", { d: "M20 14h2", key: "4cs60a" }],
-  ["path", { d: "M15 13v2", key: "1xurst" }],
-  ["path", { d: "M9 13v2", key: "rq6x2g" }],
 ];
 
 const FILE: IconNode = [
@@ -96,13 +49,10 @@ const FOLDER: IconNode = [
 ];
 
 const FAMILY_ICON_NODES: Record<LinkChipIcon, { name: string; node: IconNode }> = {
-  manuscript: { name: "ScrollQuill", node: SCROLL_QUILL },
-  kb: { name: "Library", node: LIBRARY },
-  user: { name: "User", node: USER },
-  unfiled: { name: "Inbox", node: INBOX },
+  space: { name: "Folder", node: FOLDER },
+  home: { name: "User", node: USER },
   scratch: { name: "NotebookPen", node: NOTEBOOK_PEN },
   uploads: { name: "Upload", node: UPLOAD },
-  agents: { name: "Bot", node: BOT },
   file: { name: "File", node: FILE },
   folder: { name: "Folder", node: FOLDER },
 };

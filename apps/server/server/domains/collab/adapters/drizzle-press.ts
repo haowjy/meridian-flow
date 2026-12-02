@@ -61,7 +61,7 @@ import {
   type DrizzleDb,
 } from "../../../shared/drizzle-transaction.js";
 import type { WorkProjectionMutation } from "../../projects/index.js";
-import { OPEN_TREE, readTreeJudge, sourcesNamedBy, type TreeListStore } from "../../tree/index.js";
+import type { TreeListStore } from "../../tree/index.js";
 import type { Drafts } from "../domain/drafts.js";
 import type { TreeCut } from "../domain/press.js";
 import { markFork } from "../rooms/postgres-document-rooms.js";
@@ -181,12 +181,6 @@ export function createDrizzlePress(
         ...new Set(pendingRecords(writer.doc, part.draft).map(({ node }) => node)),
       ],
     });
-  }
-
-  function treeJudge(list: DraftTreeList) {
-    return readTreeJudge(tx(), { projects: [list.projectId] }, () =>
-      deps.treeLists.read({ lists: [list], view: sourcesNamedBy }),
-    );
   }
 
   /**
@@ -426,9 +420,6 @@ export function createDrizzlePress(
               texts: restore ? [] : await textDocuments(part),
             });
           }
-          const judge = plan.some(({ nodes }) => nodes.length > 0)
-            ? await treeJudge(list)
-            : OPEN_TREE;
           const documents = new Set<string>();
           const tree = new Set<string>();
           const trashed = new Set<string>();
@@ -454,7 +445,6 @@ export function createDrizzlePress(
                 saw: request.saw,
                 list,
                 nodes,
-                judge,
               });
               for (const node of applied.landed) tree.add(node);
               for (const node of applied.trashed) trashed.add(node);
@@ -555,8 +545,6 @@ export function createDrizzlePress(
                 : [],
           );
           const liveTexts = texts.filter(({ draftId }) => living.has(draftId as DraftId));
-          const judge =
-            pressed.verdict === "apply" && treeDrafts.size ? await treeJudge(list) : OPEN_TREE;
           const documents = new Set<string>();
           const tree = new Set<string>();
           if (scope.kind === "turn")
@@ -595,9 +583,7 @@ export function createDrizzlePress(
                     for (const record of [...restored.copies, ...restored.back])
                       tree.add(record.node);
                 } else {
-                  const result = undoApply(writer, pressedHere, by, undoHere, {
-                    closed: judge.closed,
-                  });
+                  const result = undoApply(writer, pressedHere, by, undoHere);
                   for (const record of result.undone) tree.add(record.node);
                 }
               },

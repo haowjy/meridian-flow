@@ -13,6 +13,7 @@ export default defineEventHandler(async (event) => {
         projectRepo: app.projectRepo,
         availability: app.projectContextAvailability,
         liveDocuments: app.liveDocuments,
+        chatUploads: app.chatUploads,
         documentSync: app.documentSync,
         links: app.linkScopes,
         objectStore: app.objectStore,

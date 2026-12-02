@@ -47,7 +47,9 @@ export class ProjectDocumentLiveOpener {
         DocumentSessionRegistryPort,
         "admit" | "retain" | "get" | "release" | "restartUnavailableRoom" | "observeReplacement"
       >;
-      standings: Pick<ProjectStandings, "standing" | "whenReadable">;
+      standings: Pick<ProjectStandings, "standing" | "whenReadable"> & {
+        watch?: ProjectStandings["watch"];
+      };
       epochSignal: AbortSignal;
     },
   ) {}
@@ -56,14 +58,22 @@ export class ProjectDocumentLiveOpener {
     const { projectId, documentId, signal } = input;
     const cancelled = () => signal?.aborted || this.dependencies.epochSignal.aborted;
     if (cancelled()) return { kind: "cancelled" };
-    let standing = this.dependencies.standings.standing(projectId, documentId);
-    if (standing.kind === "waiting") {
-      try {
-        await this.dependencies.standings.whenReadable(projectId, signal);
-      } catch {
-        return cancelled() ? { kind: "cancelled" } : { kind: "unavailable", reason: "failed" };
-      }
+    // Hold a watch across the check so opening a document in a mounted Space doesn't drop its
+    // ProjectStandings entry between whenReadable() and standing().
+    const stopWatching = this.dependencies.standings.watch?.(projectId, () => undefined);
+    let standing: ReturnType<ProjectStandings["standing"]>;
+    try {
       standing = this.dependencies.standings.standing(projectId, documentId);
+      if (standing.kind === "waiting") {
+        try {
+          await this.dependencies.standings.whenReadable(projectId, signal);
+        } catch {
+          return cancelled() ? { kind: "cancelled" } : { kind: "unavailable", reason: "failed" };
+        }
+        standing = this.dependencies.standings.standing(projectId, documentId);
+      }
+    } finally {
+      stopWatching?.();
     }
     if (cancelled()) return { kind: "cancelled" };
     switch (standing.kind) {

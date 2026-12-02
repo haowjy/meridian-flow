@@ -1,7 +1,7 @@
 import { createDb, type Database } from "@meridian/database";
 import { conformanceUserValues } from "@meridian/database/__test-support__/db-fixtures";
 import {
-  contextSources,
+  documents,
   projects,
   threads,
   treeNodes,
@@ -17,10 +17,7 @@ import { createTestWorkProjectionMutation } from "../../../test-support/work-pro
 import { createCollabDomain } from "../../collab/composition.js";
 import { createInMemoryCollabDomain } from "../../collab/index.js";
 import { NO_AGENT_CARETS } from "../../collab/test-support/agent-carets.js";
-import {
-  createTestDocumentLinkScopes,
-  testCollabDeps,
-} from "../../collab/test-support/document-link-scopes.js";
+import { testCollabDeps } from "../../collab/test-support/document-link-scopes.js";
 import { createAllowAllFileAccess } from "../../file-policy/index.js";
 import { createNoopEventSink } from "../../observability/index.js";
 import { createDrizzleWorkContextRefreshPublisher } from "../../runtime/adapters/drizzle-inbox.js";
@@ -30,10 +27,6 @@ import {
   incomingObjectKey,
   type ObjectStorePort,
 } from "../../storage/index.js";
-import { createDrizzleTopPrimaryChatResolver } from "../../threads/index.js";
-import { createDrizzleTreeListStore } from "../../tree/adapters/drizzle-tree-list-store.js";
-import { createDrizzleLinkAheadRegistry } from "../adapters/drizzle-link-ahead-registry.js";
-import { createProductionUnifiedContextPortFactory } from "../unified-context-port-factory.js";
 import { createContextUploadContentPort } from "./context-upload-content.js";
 import { createDrizzleUploadIntakeRepository } from "./drizzle-upload-intake.js";
 import { createUploadIntake, type UploadContentPort, type UploadIntake } from "./upload-intake.js";
@@ -88,22 +81,9 @@ if (!RUN) {
       objectStore: ObjectStorePort,
       collab = createInMemoryCollabDomain(),
     ) {
-      const contextPorts = createProductionUnifiedContextPortFactory({
-        topPrimaryChats: createDrizzleTopPrimaryChatResolver(db),
-        sourceHints: NO_PROJECT_HINTS,
-        treeLists: createDrizzleTreeListStore({
-          db,
-          arrivals: createDrizzleLinkAheadRegistry(db, {}),
-        }),
-        pendingDraft: createTestWorkProjectionMutation(db),
-        links: createTestDocumentLinkScopes(db),
-        db,
-        documentSync: collab,
-        drafts: collab.drafts,
-      });
       return createUploadIntake({
         repository: createDrizzleUploadIntakeRepository(db, NO_PROJECT_HINTS),
-        content: createContextUploadContentPort(contextPorts),
+        content: createContextUploadContentPort(db, collab),
         objectStore,
         release: createObjectRelease({ objectStore, onFailure() {} }),
         eventSink: createNoopEventSink(),
@@ -238,11 +218,7 @@ if (!RUN) {
       const db = createDb(DATABASE_URL);
       try {
         await seed(db);
-        await db.insert(contextSources).values({
-          projectId: PROJECT,
-          scope: "project",
-          slug: "manuscript",
-        });
+
         const collab = createCollabDomain({
           ...testCollabDeps(db),
           db: db,
@@ -252,23 +228,10 @@ if (!RUN) {
           threadWorkContextChanged: createDrizzleWorkContextRefreshPublisher(db),
           agentCarets: NO_AGENT_CARETS,
         });
-        const contextPorts = createProductionUnifiedContextPortFactory({
-          topPrimaryChats: createDrizzleTopPrimaryChatResolver(db),
-          sourceHints: NO_PROJECT_HINTS,
-          treeLists: createDrizzleTreeListStore({
-            db,
-            arrivals: createDrizzleLinkAheadRegistry(db, {}),
-          }),
-          pendingDraft: createTestWorkProjectionMutation(db),
-          links: createTestDocumentLinkScopes(db),
-          db: db,
-          documentSync: collab,
-          drafts: collab.drafts,
-        });
         const intakeStore = createInMemoryObjectStore();
         const service = createUploadIntake({
           repository: createDrizzleUploadIntakeRepository(db, NO_PROJECT_HINTS),
-          content: createContextUploadContentPort(contextPorts),
+          content: createContextUploadContentPort(db, collab),
           objectStore: intakeStore,
           release: createObjectRelease({ objectStore: intakeStore, onFailure() {} }),
           eventSink: createNoopEventSink(),
@@ -310,14 +273,9 @@ if (!RUN) {
           if (result.value.uri !== `.meridian/uploads/${leaf}`)
             expect(result.value.uri).toMatch(/^\.meridian\/uploads\/Chapter 13~[0-9a-f]{4,}$/);
           landed.add(leaf);
-          const [document] = await db
-            .select()
-            .from(treeNodes)
-            .where(eq(treeNodes.id, result.value.documentId as never));
-          expect(document).toMatchObject({
-            name: extension ? `${name}.${extension}` : name,
-            extension,
-          });
+          expect(
+            await db.select().from(treeNodes).where(eq(treeNodes.id, result.value.documentId)),
+          ).toEqual([]);
           const [intake] = await db
             .select()
             .from(uploadIntakes)
@@ -339,23 +297,10 @@ if (!RUN) {
     it("finalizes tracked content and catalog identity in the authoritative boundary", async () => {
       await seed();
       const collab = createInMemoryCollabDomain();
-      const contextPorts = createProductionUnifiedContextPortFactory({
-        topPrimaryChats: createDrizzleTopPrimaryChatResolver(database.current),
-        sourceHints: NO_PROJECT_HINTS,
-        treeLists: createDrizzleTreeListStore({
-          db: database.current,
-          arrivals: createDrizzleLinkAheadRegistry(database.current, {}),
-        }),
-        pendingDraft: createTestWorkProjectionMutation(database.current),
-        links: createTestDocumentLinkScopes(database.current),
-        db: database.current,
-        documentSync: collab,
-        drafts: collab.drafts,
-      });
       const unusedStore = createInMemoryObjectStore();
       const service = createUploadIntake({
         repository: createDrizzleUploadIntakeRepository(database.current, NO_PROJECT_HINTS),
-        content: createContextUploadContentPort(contextPorts),
+        content: createContextUploadContentPort(database.current, collab),
         objectStore: unusedStore,
         release: createObjectRelease({ objectStore: unusedStore, onFailure() {} }),
         eventSink: createNoopEventSink(),
@@ -375,12 +320,24 @@ if (!RUN) {
         ok: true,
         value: "# Chapter One\n\nIt began.\n",
       });
-      const [stored] = await database.current
-        .select({ chatThreadId: contextSources.chatThreadId })
-        .from(treeNodes)
-        .innerJoin(contextSources, eq(contextSources.id, treeNodes.contextSourceId))
-        .where(eq(treeNodes.id, result.value.documentId as never));
-      expect(stored?.chatThreadId).toBe(NEW_CHAT);
+      expect(
+        await database.current
+          .select()
+          .from(treeNodes)
+          .where(eq(treeNodes.id, result.value.documentId)),
+      ).toEqual([]);
+      expect(
+        await database.current
+          .select()
+          .from(documents)
+          .where(eq(documents.id, result.value.documentId)),
+      ).toMatchObject([{ projectId: PROJECT }]);
+      expect(
+        await database.current
+          .select()
+          .from(uploadIntakes)
+          .where(eq(uploadIntakes.documentId, result.value.documentId)),
+      ).toMatchObject([{ ownerThreadId: NEW_CHAT, state: "finalized", finalPath: "chapter" }]);
     });
 
     describe("start, PUT, finish", () => {

@@ -26,8 +26,8 @@ vi.mock("@/client/query/useProjectTree", () => ({
 const tab = {
   kind: "tracked",
   documentId: "doc-1",
-  scheme: "manuscript",
-  path: "/Chapter 1.md",
+  scheme: "space",
+  path: "/manuscript/Chapter 1.md",
   name: "Chapter 1",
 } as OpenDocument;
 

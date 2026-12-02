@@ -5,17 +5,21 @@ import {
   type BlobRef,
   childrenOf,
   LIVE,
+  ROOT,
   SYSTEM_ACTOR,
-  sourceRoot,
   type TreeWriter,
   type View,
 } from "@meridian/project-tree";
 import { createDrizzleLinkAheadRegistry } from "../domains/context/adapters/drizzle-link-ahead-registry.js";
 import { createDrizzleTreeListStore } from "../domains/tree/adapters/drizzle-tree-list-store.js";
-import { treeListOfSource } from "../domains/tree/adapters/tree-list-facts.js";
+import { treeListById } from "../domains/tree/adapters/tree-list-facts.js";
 import type { TreeListStore } from "../domains/tree/ports/tree-list-store.js";
 
-export { treeListOfSource };
+export async function requireTreeList(db: Database, listId: string) {
+  const list = await treeListById(db, listId);
+  if (!list) throw new Error(`Missing tree list ${listId}`);
+  return list;
+}
 
 export type SeedOptions = {
   view?: View;
@@ -43,14 +47,8 @@ function segmentsOf(path: string): string[] {
   return path.split("/").filter(Boolean);
 }
 
-function ensureDir(
-  writer: TreeWriter,
-  view: View,
-  actor: string,
-  sourceId: string,
-  dir: readonly string[],
-): string {
-  let parent = sourceRoot(sourceId);
+function ensureDir(writer: TreeWriter, view: View, actor: string, dir: readonly string[]): string {
+  let parent = ROOT;
   for (const name of dir) {
     const existing = childrenOf(writer.view(view), parent).find(
       (node) => node.kind === "folder" && node.name === name,
@@ -78,7 +76,7 @@ export function treeSeeder(db: Database, deps: { documentSync?: DocumentSeeds } 
   ): Promise<T> {
     const store = options.store ?? defaultStore;
     const { result } = await store.submit({
-      lists: [await treeListOfSource(db, sourceId)],
+      lists: [await requireTreeList(db, sourceId)],
       make: ([{ writer }]) => make(writer, options.view ?? LIVE, options.actor ?? SYSTEM_ACTOR),
     });
     return result;
@@ -86,7 +84,7 @@ export function treeSeeder(db: Database, deps: { documentSync?: DocumentSeeds } 
 
   async function folder(sourceId: string, path: string, options: SeedOptions = {}) {
     return submitIn(sourceId, options, (writer, view, actor) => {
-      const id = ensureDir(writer, view, actor, sourceId, segmentsOf(path));
+      const id = ensureDir(writer, view, actor, segmentsOf(path));
       return id;
     });
   }
@@ -98,7 +96,7 @@ export function treeSeeder(db: Database, deps: { documentSync?: DocumentSeeds } 
     const parsed = parseDocumentFilename(leaf);
     if (!parsed.ok) throw new Error(`Seed name ${leaf}: ${parsed.error.message}`);
     const id = await submitIn(sourceId, options, (writer, view, actor) => {
-      const parent = ensureDir(writer, view, actor, sourceId, segments);
+      const parent = ensureDir(writer, view, actor, segments);
       const created = writer.create(view, actor, {
         kind: "document",
         name: renderFilename(parsed.value.name, parsed.value.extension),
@@ -130,7 +128,7 @@ export function treeSeeder(db: Database, deps: { documentSync?: DocumentSeeds } 
     const leaf = segments.pop();
     if (!leaf) throw new Error("A seeded file needs a name");
     return submitIn(sourceId, options, (writer, view, actor) => {
-      const parent = ensureDir(writer, view, actor, sourceId, segments);
+      const parent = ensureDir(writer, view, actor, segments);
       const created = writer.create(view, actor, {
         kind: "file",
         name: leaf,

@@ -1,6 +1,7 @@
 import {
   EXPORT_WORKS_FOLDER,
   IMPORT_ADMISSION,
+  type ImportArea,
   type ImportEntryReason,
   type ImportSelection,
   type ImportUnreadableReason,
@@ -9,7 +10,7 @@ import {
 } from "@meridian/contracts";
 import type { Filetype } from "@meridian/contracts/protocol";
 import { renderFilename } from "@meridian/contracts/protocol";
-import { type ImportArea, readExportMarker } from "./export-marker.js";
+import { readExportMarker } from "./export-marker.js";
 import { type ImportRootSettings, rootSettings } from "./link-index.js";
 import type { FileReceipt } from "./receipt.js";
 
@@ -126,7 +127,7 @@ export async function planSelection(
       )) {
         if (
           importPathDisposition(entry.path) ||
-          (marker && entry.path.split("/")[0] === EXPORT_WORKS_FOLDER)
+          (marker?.works && entry.path.split("/")[0] === EXPORT_WORKS_FOLDER)
         )
           continue;
         const isFolder = !("entryId" in entry);
@@ -144,7 +145,7 @@ export async function planSelection(
       const skip =
         entry.size > IMPORT_ADMISSION.fileBytes && !entry.derivedFrom
           ? "too_large"
-          : marker && entry.path.split("/")[0] === EXPORT_WORKS_FOLDER
+          : marker?.works && entry.path.split("/")[0] === EXPORT_WORKS_FOLDER
             ? "export_works"
             : importPathDisposition(entry.path || filename);
       if (skip === "omit") continue;

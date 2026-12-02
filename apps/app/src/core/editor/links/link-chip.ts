@@ -99,7 +99,8 @@ export function linkChipDetail(
   if (upload?.kind === "uploading")
     return upload.percent === null ? t`Uploading` : t`Uploading ${upload.percent}%`;
   if (entry?.state !== "document") return null;
-  const { file, title } = entry.document;
+  const { file, title, unmounted, path } = entry.document;
+  if (unmounted) return `${unmounted.title} / ${path}`;
   if (!file || file.fileType === "image") return null;
   return fileFacts(title, file.mimeType ?? "", file.sizeBytes);
 }

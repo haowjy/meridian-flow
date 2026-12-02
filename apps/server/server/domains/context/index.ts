@@ -3,7 +3,6 @@ export { createDrizzleChatUploadsOwners } from "./adapters/chat-uploads-owners.j
 export { ContextFS } from "./adapters/context-fs/context-fs.js";
 export { DrizzleContextDocumentStore } from "./adapters/context-fs/drizzle-store.js";
 export { fileRefOfVisible } from "./adapters/context-fs/file-ref.js";
-export { createDrizzleContextSources } from "./adapters/context-sources.js";
 export { createDrizzleDocumentLinkHistory } from "./adapters/document-link-history.js";
 export { createDrizzleDocumentLinkScopes } from "./adapters/document-link-scope.js";
 export { createDrizzleDocumentPropertiesReader } from "./adapters/drizzle-document-properties-reader.js";
@@ -25,22 +24,18 @@ export {
   invalidAddress,
   sourceRootOf,
 } from "./context/uri.js";
+export { createProjectContextDocumentStore } from "./context-document-store.js";
 export {
   contextPortForProjectAuthorities,
   contextPortForProjectBrowse,
   contextPortForThread,
   resolveThreadContext,
 } from "./context-port-resolution.js";
-export {
-  createProjectContextDocumentStore,
-  createWorkContextDocumentStore,
-  provisionProjectSources,
-  provisionWorkScratch,
-} from "./context-source-provisioning.js";
 export { createDocumentAddressResolver } from "./document-address.js";
 export { createDocumentLinkResolver } from "./document-link-resolution.js";
 export { parseDocumentProperties } from "./document-properties.js";
 export { createDocumentRevisions } from "./document-revisions.js";
+export { createExtractToSpace } from "./extract-to-space.js";
 export * from "./figures/index.js";
 export { frontmatterAliases, readFrontmatter } from "./frontmatter.js";
 export { type AddressGlob, compileAddressGlob } from "./grep/address-glob.js";
@@ -66,7 +61,6 @@ export type {
 } from "./ports/context-document-store.js";
 export type { ContextImportDestinationLookup } from "./ports/context-import-destination.js";
 export type {
-  ContextImportArea,
   ContextImportDestination,
   ContextImportLinkCandidate,
   ContextImportRead,
@@ -106,7 +100,6 @@ export type {
   WorkScopedContextFsScheme,
   WriteProvenance,
 } from "./ports/context-port.js";
-export type { ContextSources } from "./ports/context-sources.js";
 export type {
   DocumentLinkResolver,
   ResolveDocumentLinkInput,
@@ -124,6 +117,7 @@ export {
   createProjectWakeHub,
   type ProjectWakeHub,
 } from "./project-wake-hub.js";
+export { createSpaceMounts } from "./space-mounts.js";
 export { createDrizzleContextImportDestinationLookup } from "./tree-commands/import-destination.js";
 export { createDrizzleContextImportRead } from "./tree-commands/import-read.js";
 export {

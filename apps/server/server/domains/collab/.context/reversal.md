@@ -245,13 +245,9 @@ the card's chip, not a promise that a later command will have anything to undo:
   Undone. A receipt an earlier card Undo took counts the same, so a second Undo, concurrent or
   from a stale tab, answers `reversed` too; text an earlier card Undo took out does the same.
 - `changed_since` or `purged`: the receipt stays, and nothing is said.
-- `closed`: an opposite record would change a closed owner's notes (an archived or deleted Work, a
-  chat in Trash): the record stays, as in Un-Apply, and the skip is `returned` with `why` and no
-  owner name (the model's result says "its owner"). A source with no `context_sources` row reads
-  `purged`. The card's Undo and the
-  model's `undo` ask the same `TreeJudge` as Apply and Un-Apply, so a note the model moved out of
-  an archived Work's notes does not go back into them. The model's `undo`
-  reads the judge inside `treeCommand` under the list's write key.
+- `closed`: a Scratch edit's list owner is archived, deleted or frozen. The card and the
+  model check that Work or lineage before appending the opposite record; the edit stays as it is.
+  A lost list or purged owner is `purged`. Apply and Un-Apply never write to Scratch.
 
 The Work half (`lib/work-receipt-reversal.ts`) has fates of its own, one per Work, from where
 the turn started and ended it: `taken` when the Work stands as the turn found it (the writer

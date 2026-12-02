@@ -54,7 +54,9 @@ export function IdentityPlacementField({
     null,
   );
   const provisionalPlacement =
-    location.provisional && location.scheme === "unfiled" && location.parentPath === "/";
+    location.provisional &&
+    location.scheme === "space" &&
+    location.parentPath === "/.meridian/unfiled";
   const binding = useLiveDocumentBinding({
     projectId,
     documentId: provisionalPlacement && document.kind !== "viewer" ? document.documentId : null,
@@ -110,10 +112,14 @@ export function IdentityPlacementField({
   );
   const ownerOfScheme = (scheme: ProjectContextTreeScheme): ContextOwner =>
     scheme === "scratch" ? owner : { workId: null };
-  const inAccount = location.scheme === "user";
+  const list =
+    location.scheme === "home" || location.scheme === "scratch" ? location.scheme : "project";
   const destinations = useMemo(
-    () => WRITABLE_IDENTITY_DESTINATIONS.filter((scheme) => (scheme === "user") === inAccount),
-    [inAccount],
+    () =>
+      WRITABLE_IDENTITY_DESTINATIONS.filter((scheme) =>
+        list === "project" ? scheme !== "home" && scheme !== "scratch" : scheme === list,
+      ),
+    [list],
   );
   const allEntries = useFileSuggestions(
     projectId,

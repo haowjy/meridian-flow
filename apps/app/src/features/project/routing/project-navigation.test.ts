@@ -42,14 +42,14 @@ describe("project navigation", () => {
         finish = resolve;
       });
       const { navigation, changes, history } = setup(
-        "/p/550e8400-e29b-41d4-a716-446655440000/editor",
+        "/spaces/550e8400-e29b-41d4-a716-446655440000/editor",
         () => restoration,
       );
-      const first = navigation.transition(address("/p/550e8400-e29b-41d4-a716-446655440000"), {
+      const first = navigation.transition(address("/spaces/550e8400-e29b-41d4-a716-446655440000"), {
         replace: false,
       });
       const second = navigation.transition(
-        address("/p/550e8400-e29b-41d4-a716-446655440000/chats"),
+        address("/spaces/550e8400-e29b-41d4-a716-446655440000/chats"),
         {
           replace: false,
         },
@@ -60,16 +60,16 @@ describe("project navigation", () => {
       await expect(second).resolves.toEqual({ kind: restored ? "applied" : "superseded" });
       expect(history.location.pathname).toBe(
         restored
-          ? "/p/550e8400-e29b-41d4-a716-446655440000/chats"
-          : "/p/550e8400-e29b-41d4-a716-446655440000/editor",
+          ? "/spaces/550e8400-e29b-41d4-a716-446655440000/chats"
+          : "/spaces/550e8400-e29b-41d4-a716-446655440000/editor",
       );
       navigation.dispose();
     },
   );
   it("rejects an effect rendered for a different entry, including equal-href history entries", () => {
-    const { history, navigation } = setup("/p/550e8400-e29b-41d4-a716-446655440000/editor");
+    const { history, navigation } = setup("/spaces/550e8400-e29b-41d4-a716-446655440000/editor");
     const rendered = { href: history.location.href, key: history.location.state.__TSR_key ?? "" };
-    history.push("/p/550e8400-e29b-41d4-a716-446655440000/chats");
+    history.push("/spaces/550e8400-e29b-41d4-a716-446655440000/chats");
     expect(navigation.captureForEntry(rendered.key)).toBeNull();
     history.push(rendered.href);
     expect(navigation.captureForEntry(rendered.key)).toBeNull();
@@ -77,9 +77,9 @@ describe("project navigation", () => {
     navigation.dispose();
   });
   it("rejects stale repairs even after Back returns to the same entry and href", async () => {
-    const { history, navigation } = setup("/p/550e8400-e29b-41d4-a716-446655440000/editor");
+    const { history, navigation } = setup("/spaces/550e8400-e29b-41d4-a716-446655440000/editor");
     const ticket = navigation.capture();
-    await navigation.navigate(address("/p/550e8400-e29b-41d4-a716-446655440000/chats"), {
+    await navigation.navigate(address("/spaces/550e8400-e29b-41d4-a716-446655440000/chats"), {
       replace: false,
     });
     history.back();
@@ -87,14 +87,14 @@ describe("project navigation", () => {
     expect(
       await navigation.replaceIfCurrent(
         ticket,
-        address("/p/550e8400-e29b-41d4-a716-446655440000/editor/manuscript/renamed.md"),
+        address("/spaces/550e8400-e29b-41d4-a716-446655440000/editor/space/manuscript/renamed.md"),
       ),
     ).toEqual({ kind: "superseded" });
     const current = navigation.capture();
     expect(
       await navigation.replaceIfCurrent(
         current,
-        address("/p/550e8400-e29b-41d4-a716-446655440000/editor/manuscript/current.md"),
+        address("/spaces/550e8400-e29b-41d4-a716-446655440000/editor/space/manuscript/current.md"),
       ),
     ).toEqual({ kind: "replaced" });
     navigation.dispose();
@@ -103,7 +103,7 @@ describe("project navigation", () => {
 
 it("commits prepared workspace changes only inside accepted history, never on cancel or supersession", async () => {
   const { history, navigation } = setup(
-    "/p/550e8400-e29b-41d4-a716-446655440000/editor/manuscript/a",
+    "/spaces/550e8400-e29b-41d4-a716-446655440000/editor/space/manuscript/a",
   );
   let decision!: { run(): void; cancel(): void };
   navigation.registerGuard({
@@ -117,21 +117,23 @@ it("commits prepared workspace changes only inside accepted history, never on ca
   const prepared = {
     isCurrent: () => true,
     commit: () => {
-      expect(history.location.href).toBe("/p/550e8400-e29b-41d4-a716-446655440000/editor");
+      expect(history.location.href).toBe("/spaces/550e8400-e29b-41d4-a716-446655440000/editor");
       closes += 1;
     },
   };
   const cancelled = navigation.transition(
-    address("/p/550e8400-e29b-41d4-a716-446655440000/editor"),
+    address("/spaces/550e8400-e29b-41d4-a716-446655440000/editor"),
     { replace: true },
     prepared,
   );
-  expect(history.location.href).toBe("/p/550e8400-e29b-41d4-a716-446655440000/editor/manuscript/a");
+  expect(history.location.href).toBe(
+    "/spaces/550e8400-e29b-41d4-a716-446655440000/editor/space/manuscript/a",
+  );
   expect(closes).toBe(0);
   decision.cancel();
   expect(await cancelled).toEqual({ kind: "cancelled" });
   const superseded = navigation.transition(
-    address("/p/550e8400-e29b-41d4-a716-446655440000/editor"),
+    address("/spaces/550e8400-e29b-41d4-a716-446655440000/editor"),
     { replace: true },
     prepared,
   );
@@ -141,7 +143,7 @@ it("commits prepared workspace changes only inside accepted history, never on ca
   expect(await superseded).toEqual({ kind: "superseded" });
   expect(closes).toBe(0);
   const accepted = navigation.transition(
-    address("/p/550e8400-e29b-41d4-a716-446655440000/editor"),
+    address("/spaces/550e8400-e29b-41d4-a716-446655440000/editor"),
     { replace: true },
     prepared,
   );
@@ -153,7 +155,7 @@ it("commits prepared workspace changes only inside accepted history, never on ca
 
 it("revalidates the member before dispatching a held navigation", async () => {
   const { history, navigation } = setup(
-    "/p/550e8400-e29b-41d4-a716-446655440000/editor/manuscript/a",
+    "/spaces/550e8400-e29b-41d4-a716-446655440000/editor/space/manuscript/a",
   );
   let accept!: () => void;
   navigation.registerGuard({
@@ -166,7 +168,7 @@ it("revalidates the member before dispatching a held navigation", async () => {
   let currentMember = "first";
   let committed = false;
   const pending = navigation.transition(
-    address("/p/550e8400-e29b-41d4-a716-446655440000/editor"),
+    address("/spaces/550e8400-e29b-41d4-a716-446655440000/editor"),
     { replace: true },
     {
       isCurrent: () => currentMember === "first",
@@ -179,27 +181,32 @@ it("revalidates the member before dispatching a held navigation", async () => {
   accept();
   expect(await pending).toEqual({ kind: "superseded" });
   expect(committed).toBe(false);
-  expect(history.location.href).toBe("/p/550e8400-e29b-41d4-a716-446655440000/editor/manuscript/a");
+  expect(history.location.href).toBe(
+    "/spaces/550e8400-e29b-41d4-a716-446655440000/editor/space/manuscript/a",
+  );
   navigation.dispose();
 });
 
 it("address replacement neither prompts nor supersedes a pending writer navigation", async () => {
   const { navigation, changes } = setup(
-    "/p/550e8400-e29b-41d4-a716-446655440000/editor/manuscript/a",
+    "/spaces/550e8400-e29b-41d4-a716-446655440000/editor/space/manuscript/a",
   );
   let decision!: { run(): void; cancel(): void };
   const request = vi.fn((intent: { run(): void; cancel(): void }) => {
     decision = intent;
   });
   navigation.registerGuard({ request, dirty: () => true, cancel: () => undefined });
-  const pending = navigation.transition(address("/p/550e8400-e29b-41d4-a716-446655440000/chats"), {
-    replace: false,
-  });
+  const pending = navigation.transition(
+    address("/spaces/550e8400-e29b-41d4-a716-446655440000/chats"),
+    {
+      replace: false,
+    },
+  );
   expect(
     await navigation.replaceIfCurrent(
       navigation.capture(),
       address(
-        "/p/550e8400-e29b-41d4-a716-446655440000/editor/manuscript/a?owner=work%3A123e4567-e89b-42d3-a456-426614174000&item=draft-a",
+        "/spaces/550e8400-e29b-41d4-a716-446655440000/editor/space/manuscript/a?owner=work%3A123e4567-e89b-42d3-a456-426614174000&item=draft-a",
       ),
     ),
   ).toEqual({ kind: "superseded" });
@@ -207,13 +214,13 @@ it("address replacement neither prompts nor supersedes a pending writer navigati
   expect(changes).toEqual([]);
   decision.run();
   await expect(pending).resolves.toEqual({ kind: "applied" });
-  expect(changes.at(-1)).toContain("push:/p/550e8400-e29b-41d4-a716-446655440000/chats");
+  expect(changes.at(-1)).toContain("push:/spaces/550e8400-e29b-41d4-a716-446655440000/chats");
   navigation.dispose();
 });
 
 it("writes the accepted native history entry before committing the workspace", async () => {
-  const source = "/p/550e8400-e29b-41d4-a716-446655440000/chats";
-  const destination = "/p/550e8400-e29b-41d4-a716-446655440000/editor";
+  const source = "/spaces/550e8400-e29b-41d4-a716-446655440000/chats";
+  const destination = "/spaces/550e8400-e29b-41d4-a716-446655440000/editor";
   let entry = { href: source, key: "source", state: {} as Record<string, unknown> };
   let nativeHref = source;
   let listener = () => {};
@@ -248,7 +255,7 @@ it("writes the accepted native history entry before committing the workspace", a
 });
 
 it("a leave-guard exception settles before acceptance rather than rejecting the command", async () => {
-  const { navigation, history } = setup("/p/550e8400-e29b-41d4-a716-446655440000/editor");
+  const { navigation, history } = setup("/spaces/550e8400-e29b-41d4-a716-446655440000/editor");
   navigation.registerGuard({
     request: () => {
       throw new Error("Guard failed");
@@ -257,7 +264,7 @@ it("a leave-guard exception settles before acceptance rather than rejecting the 
     cancel: () => undefined,
   });
   await expect(
-    navigation.navigate(address("/p/550e8400-e29b-41d4-a716-446655440000/chats"), {
+    navigation.navigate(address("/spaces/550e8400-e29b-41d4-a716-446655440000/chats"), {
       replace: false,
     }),
   ).resolves.toMatchObject({
@@ -269,7 +276,7 @@ it("a leave-guard exception settles before acceptance rather than rejecting the 
   navigation.dispose();
 });
 it("an accepted same-entry replacement reports a failed workspace commit at that destination", async () => {
-  const { navigation, history } = setup("/p/550e8400-e29b-41d4-a716-446655440000/editor");
+  const { navigation, history } = setup("/spaces/550e8400-e29b-41d4-a716-446655440000/editor");
   await expect(
     navigation.transition(
       address(history.location.href),

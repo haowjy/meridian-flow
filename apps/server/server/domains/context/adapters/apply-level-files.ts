@@ -6,7 +6,7 @@ import type { Database } from "@meridian/database";
 import { isInDrizzleTransaction } from "../../../shared/drizzle-transaction.js";
 import type { CollabDomain } from "../../collab/index.js";
 import type { ApplyFilesInput, FileChanges } from "../../packages/index.js";
-import { createProjectContextDocumentStore } from "../context-source-provisioning.js";
+import { createProjectContextDocumentStore } from "../context-document-store.js";
 import { levelFilePaths } from "./level-file-paths.js";
 
 export interface ApplyLevelFilesDeps {

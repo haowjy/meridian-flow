@@ -1,18 +1,12 @@
 import { posix } from "node:path";
 import {
-  DEFAULT_EXPORT_AREA_NAMES,
   parseLinkRef,
   resolveDocumentHref,
   type SpelledHref,
   splitDocumentHrefSuffix,
 } from "@meridian/contracts";
 import { parseToolAddress } from "@meridian/contracts/address";
-import {
-  parseDocumentFilename,
-  readSegment,
-  sourceAddress,
-  sourcePathOf,
-} from "@meridian/contracts/protocol";
+import { documentFilenameAt, readSegment, sourcePathOf } from "@meridian/contracts/protocol";
 import type { DocumentLinkScope } from "@meridian/markup";
 import type { HolderLinkScope } from "@meridian/markup/links";
 import { joinPath, sourceRootOf } from "../../context/index.js";
@@ -34,6 +28,7 @@ export class ExportLinkScope implements DocumentLinkScope {
     suffix: string,
     fallback: SpelledHref,
     internal: boolean,
+    folder = false,
   ): SpelledHref {
     const holder = this.paths.get(this.holderId);
     if (!target || !holder) {
@@ -50,7 +45,7 @@ export class ExportLinkScope implements DocumentLinkScope {
         ),
       )
       .join("/");
-    return { href: path + suffix, address: fallback.address };
+    return { href: (folder ? `${path || "."}/` : path) + suffix, address: fallback.address };
   }
 
   spellLink(attrs: { href: string; ref: string | null }): SpelledHref {
@@ -62,18 +57,29 @@ export class ExportLinkScope implements DocumentLinkScope {
         : ref?.kind === "ahead"
           ? this.settlements.get(ref.aheadId)
           : undefined;
+    const resolved = ref?.kind === "folder" ? this.links.resolve(attrs, address) : null;
+    const folderUri =
+      resolved?.kind === "folder"
+        ? resolved.folder.uri
+        : !attrs.ref && address?.kind === "folder"
+          ? address.uri
+          : null;
     const fallback = {
       href: attrs.href,
-      address: id
-        ? (this.uris.get(id) ??
-          (address && parseToolAddress(address.uri)?.mount.kind === "home" ? address.uri : null))
-        : (address?.uri ?? null),
+      address:
+        folderUri ??
+        (id
+          ? (this.uris.get(id) ??
+            (address && parseToolAddress(address.uri)?.mount.kind === "home" ? address.uri : null))
+          : (address?.uri ?? null)),
     };
     let target = id
       ? this.paths.get(id)
-      : !attrs.ref && address
-        ? this.addresses.get(address.uri)
-        : undefined;
+      : folderUri
+        ? this.addresses.get(joinPath(folderUri, ""))
+        : !attrs.ref && address
+          ? this.addresses.get(address.uri)
+          : undefined;
     if (ref?.kind === "ahead" && !id && address)
       target = this.addresses.get(address.uri) ?? this.aheadPath(address.uri);
     return this.spell(
@@ -81,6 +87,7 @@ export class ExportLinkScope implements DocumentLinkScope {
       address?.suffix ?? splitDocumentHrefSuffix(attrs.href).suffix,
       fallback,
       !!attrs.ref || !!address,
+      !!folderUri,
     );
   }
 
@@ -96,7 +103,7 @@ export class ExportLinkScope implements DocumentLinkScope {
       );
     }
     if (attrs.ref) return this.spellLink({ href: attrs.src, ref: attrs.ref });
-    const address = resolveDocumentHref(attrs.src, sourceAddress("manuscript", "_").normalized);
+    const address = resolveDocumentHref(attrs.src, "_");
     return this.spell(
       address ? this.addresses.get(address.uri) : undefined,
       address?.suffix ?? "",
@@ -109,13 +116,19 @@ export class ExportLinkScope implements DocumentLinkScope {
     const source = parsed && sourcePathOf(parsed);
     if (!parsed || !source?.path) return undefined;
     const path = source.path.split("/");
-    const filename = parseDocumentFilename(readSegment(path.pop() ?? "").name);
+    path.pop();
+    const filename = documentFilenameAt(parsed);
     if (!filename.ok) return undefined;
-    const root = joinPath(sourceRootOf(parsed, source.scheme), "");
-    let prefix = this.roots.get(root)?.split("/");
+    const root = source.scheme === "space" ? "" : joinPath(sourceRootOf(parsed), "");
+    if (
+      source.scheme === "home" ||
+      (source.scheme === "space" && /^(?:\.agents|\.meridian)(?:\/|$)/.test(source.path))
+    )
+      return undefined;
+    let prefix = source.scheme === "space" ? [] : this.roots.get(root)?.split("/");
     let matched = prefix ? 0 : -1;
     for (const [address, exported] of this.addresses) {
-      if (!address.startsWith(root)) continue;
+      if (address.endsWith("/") || !address.startsWith(root)) continue;
       const folders = address.slice(root.length).split("/").slice(0, -1);
       let common = 0;
       while (common < folders.length && common < path.length && folders[common] === path[common])
@@ -126,10 +139,7 @@ export class ExportLinkScope implements DocumentLinkScope {
       matched = common;
     }
     if (!prefix) {
-      const area = DEFAULT_EXPORT_AREA_NAMES[source.scheme as "kb"];
-      if (!area) return undefined;
-      prefix = [area];
-      matched = 0;
+      return undefined;
     }
     const { name, extension, filetype } = filename.value;
     return [

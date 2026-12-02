@@ -10,7 +10,7 @@ const projectId = "550e8400-e29b-41d4-a716-446655440000";
 const workId = "700db898-57fb-4ffa-8366-46ad6a3880be";
 
 function setup(
-  path = `/p/${projectId}/chats`,
+  path = `/spaces/${projectId}/chats`,
   addressDocumentId?: string,
   presented: readonly never[] = [],
 ) {
@@ -51,11 +51,11 @@ describe("review launch navigation", () => {
   it("moves to the review's screen at once, from the path the launch carries", async () => {
     const { open, history } = setup();
     const result = await open(
-      { scheme: "manuscript", path: "/chapters/new.md", documentId: "doc-1" },
+      { scheme: "space", path: "/manuscript/chapters/new.md", documentId: "doc-1" },
       { replaceIfSameDocument: true, itemKey: "draft-1:doc-1" },
     );
     expect(result.kind).toBe("applied");
-    expect(history.location.href).toContain("/editor/manuscript/chapters/new.md");
+    expect(history.location.href).toContain("/editor/space/manuscript/chapters/new.md");
     expect(history.location.href).toContain("draft-1");
   });
 
@@ -63,7 +63,7 @@ describe("review launch navigation", () => {
     const hidden = {
       kind: "tracked" as const,
       documentId: "doc-hidden",
-      scheme: "manuscript" as const,
+      scheme: "space" as const,
       path: "/Scene.md",
       name: "Scene.md",
       editable: true,
@@ -71,13 +71,13 @@ describe("review launch navigation", () => {
       schemaType: "document" as const,
     } as never;
     const { open, history } = setup(
-      `/p/${projectId}/editor/manuscript/Scene.md?owner=work:${workId}&item=draft-hidden:doc-hidden`,
+      `/spaces/${projectId}/editor/space/manuscript/Scene.md?owner=work:${workId}&item=draft-hidden:doc-hidden`,
       "doc-hidden",
       [hidden],
     );
     const live = { ...(hidden as object), documentId: "doc-live" } as never;
     await open(
-      { scheme: "manuscript", path: "/Scene.md", documentId: "doc-live" },
+      { scheme: "space", path: "/manuscript/Scene.md", documentId: "doc-live" },
       { document: live },
     );
     expect(history.location.href).not.toContain("item=");

@@ -4,13 +4,16 @@ import type {
   CopyContextEntryView,
   ProjectContextTreeScheme,
 } from "@meridian/contracts/protocol";
+import { loroRoomName } from "@meridian/contracts/protocol";
 import type { TreeDestination, TreeEntry, TreeView } from "@/core/project-tree/tree-view";
 import { schemeLabel } from "../context-schemes";
 import type { TreeDropTarget } from "../tree-drop/tree-drop";
-import { type EntryDrag, type EntryRef, entrySystem } from "./entry";
+import { type CopyPlace, type EntryDrag, type EntryRef, entrySystem } from "./entry";
 
 export type MoveArea = {
   scheme: ProjectContextTreeScheme;
+  mountAlias?: string;
+  name?: string;
   owner: ContextOwner;
   tree: TreeView;
   view?: CopyContextEntryView;
@@ -48,9 +51,16 @@ export type ReadyMove = Extract<MovePlan, { kind: "ready" }>;
 
 const NONE: MovePlan = { kind: "none" };
 
-export const isAccountArea = (area: Pick<MoveArea, "scheme">) => area.scheme === "user";
+function listIdentity(tree: TreeView): string {
+  const { list } = tree;
+  return list ? loroRoomName({ kind: "tree", list }) : tree.root.entryId;
+}
 
 const kindOf = (entry: TreeEntry): EntryRef["kind"] => (entry.kind === "dir" ? "folder" : "file");
+
+export function sameTreeList(a: TreeView, b: TreeView): boolean {
+  return listIdentity(a) === listIdentity(b);
+}
 
 export function placeEntryRef(view: PlacementView, ref: EntryRef): PlacedEntry | null {
   for (const area of view.areas) {
@@ -103,6 +113,7 @@ export type PlacedSource = PlacedEntry & { view: CopyContextEntryView };
 
 export type ResolvedDrop = {
   sources: readonly PlacedSource[];
+  copies: readonly CopyRow[];
   into: string;
   area: MoveArea;
   destinationName: string;
@@ -125,28 +136,49 @@ export function resolveDrop(
   const folder = target.folder ? area.tree.entry(target.folder.entryId) : null;
   if (target.folder && folder?.kind !== "dir") return null;
   const into = folder?.entryId ?? area.tree.root.entryId;
-  const looked = drag.entries.map((entry) => ({
-    ref: entry.ref,
-    view: entry.view,
-    now: placeEntryRef(view, entry.ref),
-  }));
-  const placed = looked.flatMap(({ now, view: read }) => (now ? [{ ...now, view: read }] : []));
+  const looked = drag.entries.map((entry) => ({ entry, now: placeEntryRef(view, entry.ref) }));
+  const placed = looked.flatMap(({ now, entry }) => (now ? [{ ...now, view: entry.view }] : []));
   const sources = outermost(view, placed);
+  const mounted = looked.flatMap(({ entry, now }) =>
+    !now && entry.copyFrom
+      ? [{ entry: entry.ref, name: entry.name, view: entry.view, place: entry.copyFrom }]
+      : [],
+  );
+  const copies = [
+    ...sources.map(
+      (source): CopyRow => ({
+        entry: source.ref,
+        name: source.name,
+        view: source.view,
+        place: {
+          scheme: source.area.scheme,
+          ...(source.area.mountAlias ? { mountAlias: source.area.mountAlias } : {}),
+          owner: source.area.owner,
+          path: source.entry.path,
+        },
+      }),
+    ),
+    ...mounted,
+  ];
   const system = entrySystem(area.scheme, area.owner);
+  const crossesLists =
+    mounted.length > 0 || sources.some((source) => !sameTreeList(source.area.tree, area.tree));
   return {
     sources,
+    copies,
     into,
     area,
-    destinationName: folder?.name ?? schemeLabel(area.scheme),
+    destinationName: folder?.name ?? area.name ?? schemeLabel(area.scheme),
     ...(target.position ? { position: target.position } : {}),
     asks:
+      crossesLists ||
       drag.source === "reference" ||
       sources.some((source) => entrySystem(source.area.scheme, source.area.owner) !== system),
     insideItself: sources.some((source) => insideItself(source, into)),
-    unavailable: looked.flatMap(({ ref, now }) => (now ? [] : [ref])),
+    unavailable: looked.flatMap(({ entry, now }) => (now || entry.copyFrom ? [] : [entry.ref])),
     scheme: area.scheme,
     canMove: sources.every((source) => source.area.writable),
-    crossesLists: sources.some((source) => isAccountArea(source.area) !== isAccountArea(area)),
+    crossesLists,
   };
 }
 
@@ -166,7 +198,7 @@ export type CopyRow = {
   entry: EntryRef;
   name: string;
   view: CopyContextEntryView;
-  place: Pick<MoveArea, "scheme" | "owner" | "tree"> & { path: string };
+  place: CopyPlace;
 };
 
 export type CopyPlan =
@@ -186,16 +218,10 @@ export type CopyPlan =
 export type ReadyCopy = Extract<CopyPlan, { kind: "ready" }>;
 
 export function planCopy(resolved: ResolvedDrop | null): CopyPlan {
-  if (!resolved || resolved.unavailable.length > 0 || resolved.sources.length === 0)
+  if (!resolved || resolved.unavailable.length > 0 || resolved.copies.length === 0)
     return NONE_COPY;
   if (resolved.insideItself) return { kind: "inside-itself" };
-  const { sources, into, area, destinationName, position, scheme } = resolved;
-  const copies = sources.map((source) => ({
-    entry: source.ref,
-    name: source.name,
-    view: source.view,
-    place: { ...source.area, path: source.entry.path },
-  }));
+  const { copies, into, area, destinationName, position, scheme } = resolved;
   if (!position) return { kind: "ready", destinationName, scheme, area, into, copies };
   if (!("siblingId" in position)) return NONE_COPY;
   const anchor = area.tree.children(into).find((entry) => entry.entryId === position.siblingId);

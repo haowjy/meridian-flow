@@ -22,7 +22,7 @@ describe("parseExportMarker", () => {
       ["an export's own marker", marker(), "valid"],
       ["works present", marker({ works: true }), "valid"],
       ["malformed JSON", "{", "invalid"],
-      ["unknown version", marker({ formatVersion: 2 }), "invalid"],
+      ["unknown version", marker({ formatVersion: 3 }), "invalid"],
       ["works not a boolean", marker({ works: "yes" }), "invalid"],
       [
         "works missing",

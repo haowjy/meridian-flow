@@ -4,7 +4,6 @@ import type { DocumentId } from "@meridian/contracts/runtime";
 import { createDb } from "@meridian/database";
 import { conformanceUserValues } from "@meridian/database/__test-support__/db-fixtures";
 import {
-  contextSources,
   documentBlockRooms,
   documentBlocks,
   documentLinks,
@@ -27,7 +26,7 @@ import type { Mark, Node as PMNode } from "prosemirror-model";
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
 import { currentDrizzleDb, runInDrizzleTransaction } from "../../../shared/drizzle-transaction.js";
 import { deleteDrizzleRows } from "../../../test-support/drizzle-reset.js";
-import { treeListOfSource, treeSeeder } from "../../../test-support/tree-seed.js";
+import { requireTreeList, treeSeeder } from "../../../test-support/tree-seed.js";
 import { createNoopEventSink } from "../../observability/index.js";
 import {
   createDocumentLastAddress,
@@ -73,7 +72,7 @@ describe("durable document derivations", () => {
   const db = createDb(DATABASE_URL, { max: 6 });
   const userId = randomUUID();
   const projectId = randomUUID();
-  const sourceId = randomUUID();
+  let sourceId: string;
   const documentId = randomUUID() as DocumentId;
   const schema = buildDocumentSchema();
   const rooms = createPostgresDocumentRooms({
@@ -90,7 +89,7 @@ describe("durable document derivations", () => {
   let fail = false;
   async function liveEdit(edit: (writer: TreeWriter) => unknown) {
     await seeder.store.submit({
-      lists: [await treeListOfSource(db, sourceId)],
+      lists: [await requireTreeList(db, sourceId)],
       make: ([{ writer }]) => edit(writer),
     });
   }
@@ -113,15 +112,13 @@ describe("durable document derivations", () => {
     await rooms.unload(live);
     await deleteDrizzleRows(db, [users]);
     fail = false;
+    sourceId = randomUUID();
     await db.insert(users).values(conformanceUserValues(userId, "derivations"));
-    await db.insert(projects).values({ id: projectId, userId, name: "Derivations" });
-    await db.insert(contextSources).values({
-      id: sourceId,
-      projectId,
-      slug: "manuscript",
-      scope: "project",
-    });
-    await seeder.document(sourceId, "chapter", { id: documentId });
+    await db
+      .insert(projects)
+      .values({ treeListId: sourceId, id: projectId, userId, name: "Derivations" });
+
+    await seeder.document(sourceId, "manuscript/chapter", { id: documentId });
     const [room] = await db
       .insert(documentBlockRooms)
       .values({
@@ -238,7 +235,7 @@ describe("durable document derivations", () => {
     expect(await projection()).toBe("[next]() new");
     const preMove = await store.capture(documentId);
     if (!preMove) throw new Error("Missing location cut");
-    const folderId = await seeder.folder(sourceId, "moved");
+    const folderId = await seeder.folder(sourceId, "manuscript/moved");
     await liveEdit((writer) => writer.move(LIVE, "system", documentId, folderId));
     expect(await store.certify(preMove, outputsOf("wrong folder"), new Date())).toBe(false);
     preMove.doc.docs.free();
@@ -317,7 +314,11 @@ describe("durable document derivations", () => {
     failRegistration = false;
     await aheadService.sweep();
     expect(await registered()).toEqual([
-      expect.objectContaining({ scheme: "manuscript", path: "later", settledDocumentId: null }),
+      expect.objectContaining({
+        mount: "space",
+        path: "manuscript/later",
+        settledDocumentId: null,
+      }),
     ]);
 
     const bulk = Array.from({ length: 150 }, (_, i) =>
@@ -370,12 +371,12 @@ describe("durable document derivations", () => {
   });
 
   it("recovers stale prose without replacing the sizes of stored GIF and DOCX files", async () => {
-    const gif = await seeder.file(sourceId, "map.gif", {
+    const gif = await seeder.file(sourceId, "manuscript/map.gif", {
       storageKey: "map.gif",
       mime: "image/gif",
       size: 1234,
     });
-    const docx = await seeder.file(sourceId, "outline.docx", {
+    const docx = await seeder.file(sourceId, "manuscript/outline.docx", {
       storageKey: "outline.docx",
       mime: "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
       size: 5678,
@@ -403,6 +404,7 @@ describe("durable document derivations", () => {
     await service.sweep();
     expect(await projection()).toBe("last good");
     fail = false;
+    sourceId = randomUUID();
     await service.sweep();
     expect(await projection()).toBe("Recovered");
   });

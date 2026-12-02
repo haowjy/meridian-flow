@@ -9,8 +9,18 @@ export function canonicalDocumentAddress(
   | (ProjectAddress & { destination: Extract<ProjectAddress["destination"], { kind: "document" }> })
   | null {
   const uri = parseToolAddress(document.uri);
-  const location = uri && sourcePathOf(uri);
-  if (!uri || !location) return null;
+  if (!uri) return null;
+  if (uri.mount.kind === "mount") {
+    const destination: ProjectAddress["destination"] = {
+      kind: "document",
+      scheme: "space",
+      mountAlias: uri.mount.alias,
+      path: document.path.join("/"),
+    };
+    return { ...address, destination, owner: undefined };
+  }
+  const location = sourcePathOf(uri);
+  if (!location) return null;
   const destination: ProjectAddress["destination"] = {
     kind: "document",
     scheme: location.scheme,

@@ -8,7 +8,7 @@ need to answer a chat.
    to `.agents/packages/writing-pack/`, without its dependencies. To seed a file with
    `./mf`, for example:
    `./mf doc put .agents/packages/writing-pack/agents/muse.md --text @agents/muse.md`.
-2. In the browser, show the Agents tab via Show sections, open the `packages` folder,
+2. In the browser, select the Agents tab, open the `packages` folder,
    press Save on the package, and open Saved. On desktop and at 390px, check that
    each repeated Warning has one sentence and a disclosure counting distinct files.
    Expand the `llm-writing` Warning and open one of its files. Check the popover closes,

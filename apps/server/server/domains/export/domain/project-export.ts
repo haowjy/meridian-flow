@@ -1,9 +1,7 @@
 import { Readable } from "node:stream";
 import {
-  DEFAULT_EXPORT_AREA_NAMES,
   type DocumentId,
   EXPORT_MARKER_FILENAME,
-  EXPORT_WORKS_FOLDER,
   type ExportMarker,
   type ExportOutsideArea,
   type ProjectExportOptions,
@@ -71,13 +69,17 @@ export function createProjectExport(deps: {
       inventory.map((doc) => doc.id as DocumentId),
     );
     const documents = inventory.filter((doc) => access.has(doc.id as DocumentId));
-    const { paths, roots, emptyFolders } = buildExportLayout(documents, options, sources, folders);
-    const addresses = new Map(
-      documents.flatMap((doc) => {
-        const path = paths.get(doc.id);
-        return path ? [[doc.uri, path] as const] : [];
-      }),
+    const { paths, roots, folderPaths, emptyFolders, hasWorks } = buildExportLayout(
+      documents,
+      options,
+      sources,
+      folders,
     );
+    const addresses = new Map(folderPaths);
+    for (const doc of documents) {
+      const path = paths.get(doc.id);
+      if (path) addresses.set(doc.uri, path);
+    }
     const uris = new Map(documents.map((doc) => [doc.id, doc.uri]));
     const byId = new Map(documents.map((doc) => [doc.id, doc]));
     function lookup(documentId: string) {
@@ -213,11 +215,8 @@ export function createProjectExport(deps: {
               new TextEncoder().encode(
                 JSON.stringify(
                   {
-                    formatVersion: 1,
-                    areas: DEFAULT_EXPORT_AREA_NAMES,
-                    works: [...paths.values()].some((path) =>
-                      path.startsWith(`${EXPORT_WORKS_FOLDER}/`),
-                    ),
+                    formatVersion: 2,
+                    works: hasWorks,
                     excludedLinks,
                   } satisfies ExportMarker,
                   null,

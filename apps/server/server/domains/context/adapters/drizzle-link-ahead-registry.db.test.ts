@@ -1,10 +1,10 @@
 import { createDb, type Database } from "@meridian/database";
 import { conformanceUserValues } from "@meridian/database/__test-support__/db-fixtures";
 import {
-  contextSources,
   linkAheadRefs,
   projects,
   threads,
+  treeLists,
   users,
   works,
 } from "@meridian/database/schema";
@@ -19,7 +19,7 @@ import {
 import { useComposedRuntimes } from "../../../test-support/composed-runtime.js";
 import { draftTreeScenario } from "../../../test-support/draft-tree-scenario.js";
 import { deleteDrizzleRows } from "../../../test-support/drizzle-reset.js";
-import { treeListOfSource, treeSeeder } from "../../../test-support/tree-seed.js";
+import { requireTreeList, treeSeeder } from "../../../test-support/tree-seed.js";
 import { createScopedDocumentLinks } from "../../collab/domain/document-links-port.js";
 import {
   createTestDocumentLinkScopes,
@@ -63,7 +63,9 @@ if (!RUN) {
     async function seed() {
       await deleteDrizzleRows(database, [users]);
       await database.insert(users).values(conformanceUserValues(USER, "ahead-registry"));
-      await database.insert(projects).values({ id: PROJECT, userId: USER, name: "Ahead Project" });
+      await database
+        .insert(projects)
+        .values({ id: PROJECT, treeListId: SOURCE, userId: USER, name: "Ahead Project" });
       await database.insert(works).values({
         id: NO_WORK,
         projectId: PROJECT,
@@ -72,20 +74,14 @@ if (!RUN) {
         handle: "w1",
         isNoWork: false,
       });
-      await database
-        .insert(contextSources)
-        .values({ id: SOURCE, projectId: PROJECT, slug: "manuscript" });
-      for (const scheme of ["scratch"] as const) {
-        await database.insert(contextSources).values({
-          id: SOURCES[scheme],
-          workId: NO_WORK,
-          scope: "work",
-          slug: scheme,
-        });
-      }
+      await database.insert(treeLists).values({ id: SOURCES.scratch, workId: NO_WORK });
     }
     const insertDocument = (db: Database, scheme: Scheme = "manuscript", id = DOCUMENT) =>
-      treeSeeder(db).document(SOURCES[scheme], "chapter.toml", { id });
+      treeSeeder(db).document(
+        SOURCES[scheme],
+        scheme === "scratch" ? "chapter.toml" : "manuscript/chapter.toml",
+        { id },
+      );
     const settledIds = async () =>
       (await database.select({ id: linkAheadRefs.settledDocumentId }).from(linkAheadRefs)).map(
         (row) => row.id,
@@ -120,7 +116,7 @@ if (!RUN) {
       const [first] = await database.select().from(linkAheadRefs);
 
       await treeSeeder(database).store.submit({
-        lists: [await treeListOfSource(database, SOURCE)],
+        lists: [await requireTreeList(database, SOURCE)],
         make: ([{ writer }]) => {
           writer.delete(LIVE, "system", DOCUMENT);
         },
@@ -172,12 +168,9 @@ if (!RUN) {
           rootThreadId: root,
           ref: `c${i + 1}`,
         });
-        await database.insert(contextSources).values({
+        await database.insert(treeLists).values({
           id: SOURCES[i],
-          projectId: PROJECT,
           rootThreadId: root,
-          scope: "lineage",
-          slug: "scratch",
         });
       }
       const registry = newRegistry(database);
@@ -232,7 +225,7 @@ if (!RUN) {
               .select({ path: linkAheadRefs.path, settled: linkAheadRefs.settledDocumentId })
               .from(linkAheadRefs)
               .where(eq(linkAheadRefs.aheadId, DOCUMENT_2))
-          ).map((row) => [`manuscript/${row.path}`, row.settled]),
+          ).map((row) => [row.path, row.settled]),
         )
         .toEqual([[long, null]]);
     });
@@ -255,7 +248,7 @@ if (!RUN) {
         const runtime = await runtimes.compose();
         const scenario = await draftTreeScenario(db, { runtime, runtimes });
         const work = await scenario.work("Ascension", "draft");
-        const kael = await scenario.model(work).create("lore/kael", "Kael, the smith.");
+        const kael = await scenario.model(work).create("manuscript/lore/kael", "Kael, the smith.");
         const registry = createTestLinkAheadRegistry(db);
         const at = { holderProjectId: scenario.project.id, address: KAEL };
         const typed = crypto.randomUUID();
@@ -279,7 +272,7 @@ if (!RUN) {
           links.registerAhead([{ ref: `ahead:${minted}`, ...at, view: { kind: "live" } }]),
         );
         expect.soft(await registryRow(minted)).toEqual({ registered: true, live: null });
-        const live = await scenario.writer.createDocument("lore/kael", "Kael, live.");
+        const live = await scenario.writer.createDocument("manuscript/lore/kael", "Kael, live.");
         for (const aheadId of [typed, minted]) {
           expect.soft(await registryRow(aheadId), "bound to the live document").toEqual({
             registered: true,
@@ -293,7 +286,7 @@ if (!RUN) {
         const runtime = await runtimes.compose();
         const scenario = await draftTreeScenario(db, { runtime, runtimes });
         const work = await scenario.work("Ascension", "draft");
-        const kael = await scenario.model(work).create("lore/kael", "Kael, the smith.");
+        const kael = await scenario.model(work).create("manuscript/lore/kael", "Kael, the smith.");
         const { id: draftId } = await scenario.draftOf(work);
         const aheadId = crypto.randomUUID();
         await runInDrizzleTransaction(
@@ -305,7 +298,7 @@ if (!RUN) {
             ]),
         );
         const tree = treeSeeder(db).store;
-        const lists = [await treeListOfSource(db, scenario.project.sources.manuscript)];
+        const lists = [await requireTreeList(db, scenario.project.sources.space)];
         const { result: command } = await tree.submit({
           lists,
           make: ([{ writer }]) =>

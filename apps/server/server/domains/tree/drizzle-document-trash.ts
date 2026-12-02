@@ -3,11 +3,11 @@ import type { DocumentTrashEntry, TrashEntryFacts } from "@meridian/contracts/pr
 import { deletionPurgeAt, deletionPurgeCutoff } from "@meridian/contracts/retention";
 import type { Database } from "@meridian/database";
 import {
-  contextSources,
   documents,
   draftTreeNodes,
   projects,
   threads,
+  treeLists,
   treeNodes,
   works,
 } from "@meridian/database/schema";
@@ -19,13 +19,27 @@ import {
   SYSTEM_ACTOR,
   settlementsOf,
 } from "@meridian/project-tree";
-import { and, asc, desc, eq, inArray, isNotNull, isNull, lte, notExists, sql } from "drizzle-orm";
+import {
+  and,
+  asc,
+  desc,
+  eq,
+  inArray,
+  isNotNull,
+  isNull,
+  lte,
+  notExists,
+  or,
+  sql,
+} from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 import type { LoroDoc } from "loro-crdt";
+import { lineageHasLiveMember } from "../../shared/draft-owner.js";
 import { currentDrizzleDb, runInDrizzleTransaction } from "../../shared/drizzle-transaction.js";
 import { type EventSink, emitEvent } from "../observability/index.js";
 import { createObjectRelease, type ObjectStorePort } from "../storage/index.js";
 import { trashActorsOf } from "./adapters/trash-removals.js";
+import { treeListById } from "./adapters/tree-list-facts.js";
 import type { DocumentPurgeDisposal, DocumentTrash } from "./ports/document-trash.js";
 import {
   type TreeList,
@@ -39,12 +53,7 @@ import {
   releaseDocumentContent,
 } from "./release-document-content.js";
 import { retentionHolds } from "./retention-holds.js";
-import {
-  ownedByRequestSql,
-  ownerFrom,
-  ownerProjectIdSql,
-  sourceOwnerProjectId,
-} from "./source-owner.js";
+import { listOwnerJoins, ownedByRequestSql, ownerFrom, treeListProjectId } from "./source-owner.js";
 import { loadDocumentAddresses } from "./tree-addresses.js";
 
 const DOCUMENT_PURGE_BATCH_LIMIT = 100;
@@ -54,7 +63,7 @@ const requestProjects = alias(projects, "document_trash_request_projects");
 
 function projectTrashMember() {
   return ownedByRequestSql(
-    { projectId: sourceOwnerProjectId, userId: sql`${contextSources.userId}` },
+    { projectId: treeListProjectId, userId: sql`${treeLists.userId}` },
     { projectId: sql`${requestProjects.id}`, accountId: sql`${requestProjects.userId}` },
   );
 }
@@ -101,16 +110,18 @@ export function createDrizzleDocumentTrash(deps: {
       })
       .from(treeNodes)
       .innerJoin(documents, eq(documents.id, treeNodes.id))
-      .innerJoin(contextSources, eq(contextSources.id, treeNodes.contextSourceId))
-      .leftJoin(works, eq(works.id, contextSources.workId))
-      .leftJoin(sourceProjects, eq(sourceProjects.id, sourceOwnerProjectId))
+      .innerJoin(treeLists, eq(treeLists.id, treeNodes.listId))
+      .leftJoin(works, eq(works.id, treeLists.workId))
+      .leftJoin(threads, eq(threads.id, treeLists.rootThreadId))
+      .leftJoin(sourceProjects, eq(sourceProjects.id, treeListProjectId))
       .innerJoin(requestProjects, eq(requestProjects.id, projectId))
       .where(
         and(
           eq(treeNodes.kind, "document"),
           isNotNull(treeNodes.trashRecord),
           isNull(documents.contentPurgedAt),
-          isNull(contextSources.deletedAt),
+          or(isNull(treeLists.rootThreadId), lineageHasLiveMember(treeLists.rootThreadId)),
+          isNull(works.deletedAt),
           isNull(sourceProjects.deletedAt),
           isNull(requestProjects.deletedAt),
           projectTrashMember(),
@@ -123,26 +134,25 @@ export function createDrizzleDocumentTrash(deps: {
     currentDrizzleDb(deps.db).execute<{
       id: string;
       trash_record: string;
-      projectId: string | null;
-      userId: string | null;
+      listId: string;
       trashed_at: Date | string;
       location_version: string;
       trashed_by: string | null;
     }>(sql`
-      SELECT t.id::text AS id, t.trash_record, sp.id::text AS "projectId", cs.user_id::text AS "userId",
+      SELECT t.id::text AS id, t.trash_record, t.list_id::text AS "listId",
         t.trashed_at, t.location_version, t.trashed_by
       FROM ${treeNodes} t
-        LEFT JOIN ${treeNodes} p ON p.id = t.parent_id
+        LEFT JOIN ${treeNodes} parent ON parent.id = t.parent_id
         LEFT JOIN ${documents} d ON d.id = t.id
-        JOIN ${contextSources} cs ON cs.id = t.context_source_id
-        LEFT JOIN ${works} w ON w.id = cs.work_id
-        LEFT JOIN ${projects} sp ON sp.id = ${ownerProjectIdSql("cs", "w")}
+        JOIN tree_lists tl ON tl.id = t.list_id
+        ${listOwnerJoins}
         JOIN ${projects} rp ON rp.id = ${projectId}::uuid
       WHERE t.trash_record IS NOT NULL AND t.trashed_at IS NOT NULL
-        AND (p.id IS NULL OR p.trash_record IS DISTINCT FROM t.trash_record)
-        AND (t.kind = 'folder' OR (t.kind = 'document' AND d.id IS NOT NULL AND d.content_purged_at IS NULL))
-        AND cs.deleted_at IS NULL AND sp.deleted_at IS NULL AND rp.deleted_at IS NULL
-        AND ${ownedByRequestSql({ projectId: sql`sp.id`, userId: sql`cs.user_id` }, { projectId: sql`rp.id`, accountId: sql`rp.user_id` })}
+        AND (parent.id IS NULL OR parent.trash_record IS DISTINCT FROM t.trash_record)
+        AND (t.kind IN ('folder', 'mount') OR (t.kind = 'document' AND d.id IS NOT NULL AND d.content_purged_at IS NULL))
+        AND w.deleted_at IS NULL AND p.deleted_at IS NULL
+        AND (tl.root_thread_id IS NULL OR ${lineageHasLiveMember(sql`tl.root_thread_id`)}) AND rp.deleted_at IS NULL
+        AND ${ownedByRequestSql({ projectId: sql`p.id`, userId: sql`tl.user_id` }, { projectId: sql`rp.id`, accountId: sql`rp.user_id` })}
         ${nodeIds ? sql`AND ${inArray(sql`t.id`, nodeIds)}` : sql``}
       ORDER BY t.trashed_at DESC, t.id DESC`);
 
@@ -266,20 +276,27 @@ export function createDrizzleDocumentTrash(deps: {
    */
   type PurgeRefusal = "gone" | "standing" | "held";
 
-  async function purgeEntry(list: TreeList, deleteId: string): Promise<Released | PurgeRefusal> {
+  async function purgeEntry(
+    list: TreeList,
+    deleteId: string,
+    confirmedNode?: string,
+  ): Promise<Released | PurgeRefusal> {
     return runInDrizzleTransaction(
       deps.db,
       {
         label: "trash.purge_entry",
-        writeKeys:
-          list.kind === "project" ? { projects: [list.projectId] } : { accounts: [list.userId] },
+        writeKeys: writeKeysForLists([list]),
       },
       async () => {
         const { result: taken } = await deps.tree.submit({
           lists: [list],
           make: ([{ writer }]) => {
             const view = writer.view(LIVE);
-            const entry = view.trash.find((each) => each.id === deleteId);
+            const entry = view.trash.find((each) =>
+              confirmedNode === undefined
+                ? each.id === deleteId || each.from === deleteId
+                : each.id === deleteId && each.node === confirmedNode,
+            );
             if (!entry) return "gone" as const;
             const nodes = new Set([entry.node, ...entry.cascade]);
             const standing = [...nodes].some((id) =>
@@ -292,9 +309,10 @@ export function createDrizzleDocumentTrash(deps: {
             return {
               entry: { id: entry.id, node: entry.node },
               nodes: [...nodes],
-              documentIds: [...nodes].filter(
-                (id) => view.nodes.get(id)?.kind !== "folder",
-              ) as DocumentId[],
+              documentIds: [...nodes].filter((id) => {
+                const kind = view.nodes.get(id)?.kind;
+                return kind === "document" || kind === "file";
+              }) as DocumentId[],
             };
           },
         });
@@ -321,28 +339,29 @@ export function createDrizzleDocumentTrash(deps: {
   async function dueEntries(cutoff: Date, after: { at: string; id: string } | undefined) {
     const rowsDue = await currentDrizzleDb(deps.db).execute<{
       deleteId: string;
-      projectId: string | null;
-      userId: string | null;
+      sourceId: string;
       at: string;
     }>(sql`
-      SELECT t.trash_record AS "deleteId", p.id::text AS "projectId", u.id::text AS "userId",
+      SELECT t.trash_record AS "deleteId", t.list_id::text AS "sourceId",
         min(t.trashed_at)::text AS "at"
       FROM tree_nodes t
-        JOIN context_sources cs ON cs.id = t.context_source_id
-        LEFT JOIN projects p ON p.tree_list_id = t.list_id
-        LEFT JOIN users u ON u.tree_list_id = t.list_id
+        JOIN tree_lists tl ON tl.id = t.list_id
+        ${listOwnerJoins}
       WHERE t.trash_record IS NOT NULL
-      GROUP BY t.list_id, t.trash_record, p.id, p.deleted_at, u.id
+      GROUP BY t.list_id, t.trash_record, p.deleted_at
       HAVING max(t.trashed_at) <= ${cutoff.toISOString()}::timestamptz
-        AND bool_and(cs.deleted_at IS NULL) AND p.deleted_at IS NULL
+        AND p.deleted_at IS NULL
         ${after ? sql`AND (min(t.trashed_at), t.trash_record) > (${after.at}::timestamptz, ${after.id})` : sql``}
       ORDER BY min(t.trashed_at), t.trash_record
       LIMIT ${ENTRY_PAGE}`);
-    return rowsDue.map((row) => ({
-      deleteId: row.deleteId,
-      at: row.at,
-      list: ownerFrom(row),
-    }));
+    return (
+      await Promise.all(
+        rowsDue.map(async (row) => {
+          const list = await treeListById(deps.db, row.sourceId);
+          return list && { deleteId: row.deleteId, at: row.at, list };
+        }),
+      )
+    ).filter((entry) => entry !== null);
   }
 
   async function purgeUnviewed(
@@ -477,9 +496,10 @@ export function createDrizzleDocumentTrash(deps: {
       while (remaining.length > 0) {
         const deferred: typeof remaining = [];
         for (const entry of remaining) {
-          const result = await isolated(entry.trash_record, () =>
-            purgeEntry(ownerFrom(entry), entry.trash_record),
-          );
+          const result = await isolated(entry.trash_record, async () => {
+            const list = await treeListById(deps.db, entry.listId);
+            return list ? purgeEntry(list, entry.trash_record, entry.id) : "gone";
+          });
           if (result === "failed") failed += 1;
           else if (result === "standing") deferred.push(entry);
           else if (typeof result !== "string") {

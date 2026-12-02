@@ -215,7 +215,6 @@ export const DOCUMENT_RUNTIME_RESET_TABLES: readonly unknown[] = [
   schema.turns,
   schema.threads,
   schema.documents,
-  schema.contextSources,
   schema.works,
   schema.projects,
   schema.users,

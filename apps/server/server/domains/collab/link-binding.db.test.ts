@@ -3,7 +3,6 @@ import { LoroDocument } from "@meridian/agent-edit/integration";
 import { createDb } from "@meridian/database";
 import { conformanceUserValues } from "@meridian/database/__test-support__/db-fixtures";
 import {
-  contextSources,
   linkAheadRefs,
   projects,
   threads,
@@ -54,7 +53,7 @@ describe.skipIf(!enabled || !process.env.DATABASE_URL)(
       const aheadId = ref?.startsWith("ahead:") ? ref.slice("ahead:".length) : null;
       if (!aheadId) return null;
       const [row] = await db.select().from(linkAheadRefs).where(eq(linkAheadRefs.aheadId, aheadId));
-      return row ? `${row.scheme} ${row.path} in ${row.projectId}` : null;
+      return row ? `${row.mount} ${row.path} in ${row.projectId}` : null;
     }
 
     it("binds in the writing transaction: refs survive and saves are desired state", async () => {
@@ -69,11 +68,7 @@ describe.skipIf(!enabled || !process.env.DATABASE_URL)(
         .values({ projectId, createdByUserId: userId, name: "No Work", isNoWork: true })
         .returning();
       const noWorkId = noWork?.id ?? "";
-      await db.insert(contextSources).values({
-        projectId,
-        slug: "manuscript",
-        scope: "project",
-      });
+
       await db.insert(threads).values({
         id: threadId,
         rootThreadId: threadId,
@@ -387,7 +382,7 @@ describe.skipIf(!enabled || !process.env.DATABASE_URL)(
           }
         }
         expect(failures).toEqual([]);
-        expect(await registeredAddress(soon)).toBe(`manuscript soon in ${projectId}`);
+        expect(await registeredAddress(soon)).toBe(`space manuscript/soon in ${projectId}`);
       } finally {
         await app.shutdown();
       }

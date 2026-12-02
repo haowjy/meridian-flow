@@ -40,11 +40,11 @@ export function ProjectLibrary() {
         <div className="mx-auto max-w-4xl pt-4 sm:pt-5">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <h1 className={cn(role.pageHeading, "text-balance")}>
-              <Trans>Your projects</Trans>
+              <Trans>Spaces</Trans>
             </h1>
             <Button asChild size="sm">
-              <Link to="/projects/new" preload="render">
-                <Plus aria-hidden /> <Trans>Create project</Trans>
+              <Link to="/spaces/new" preload="render">
+                <Plus aria-hidden /> <Trans>Create space</Trans>
               </Link>
             </Button>
           </div>
@@ -52,7 +52,7 @@ export function ProjectLibrary() {
           {isError && !projects?.length ? (
             <div className="mt-10" role="alert">
               <p className="text-sm">
-                <Trans>Projects couldn’t load.</Trans>
+                <Trans>Spaces couldn’t load.</Trans>
               </p>
               <Button className="mt-3" variant="outline" onClick={() => void refetch()}>
                 <Trans>Retry loading</Trans>
@@ -60,25 +60,25 @@ export function ProjectLibrary() {
             </div>
           ) : projects === null ? (
             <p className={cn("mt-10", role.emptyLine)} role="status">
-              <Trans>Loading projects…</Trans>
+              <Trans>Loading spaces…</Trans>
             </p>
           ) : projects.length === 0 ? (
             <div className="mt-10 border-t border-border py-9">
               <h2 className={role.sectionHeading}>
-                <Trans>No projects yet</Trans>
+                <Trans>No spaces yet</Trans>
               </h2>
               <Button asChild className="mt-4">
-                <Link to="/projects/new" preload="render">
-                  <Plus aria-hidden /> <Trans>Create your first project</Trans>
+                <Link to="/spaces/new" preload="render">
+                  <Plus aria-hidden /> <Trans>Create your first space</Trans>
                 </Link>
               </Button>
             </div>
           ) : (
-            <section className="mt-4" aria-label={t`Projects`}>
+            <section className="mt-4" aria-label={t`Spaces`}>
               {isError && (
                 <div className="mb-5 flex items-center gap-3 text-sm" role="status">
                   <span>
-                    <Trans>Projects couldn’t refresh. Showing saved results.</Trans>
+                    <Trans>Spaces couldn’t refresh. Showing saved results.</Trans>
                   </span>
                   <Button variant="outline" size="sm" onClick={() => void refetch()}>
                     <Trans>Retry loading</Trans>
@@ -92,7 +92,7 @@ export function ProjectLibrary() {
                   return (
                     <li key={project.id} className="min-w-0">
                       <Link
-                        to="/p/$projectId/$"
+                        to="/spaces/$projectId/$"
                         params={{ projectId: project.id, _splat: "chats" }}
                         onFocus={preloadProjectWorkspace}
                         onMouseEnter={preloadProjectWorkspace}

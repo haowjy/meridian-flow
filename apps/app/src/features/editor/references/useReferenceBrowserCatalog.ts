@@ -1,7 +1,15 @@
+import { parseToolAddress } from "@meridian/contracts/address";
+import {
+  classifyFiletype,
+  readSegment,
+  sourceAddress,
+  splitExtension,
+} from "@meridian/contracts/protocol";
 import { useEffect, useMemo, useRef } from "react";
 import { useAccountId } from "@/client/account/account-context";
+import { type ChatUpload, useChatUploads } from "@/client/query/useChatUploads";
 import { useIsProjectPendingCreation } from "@/client/query/useProjectCreation";
-import { sourceFor } from "@/client/query/useProjectTree";
+import { scratchListOf, treeRootId, useTreeList } from "@/client/query/useProjectTree";
 import { useProjectTrees } from "@/client/query/useProjectTrees";
 import { useWorks } from "@/client/query/useWorks";
 import {
@@ -12,6 +20,8 @@ import {
   referenceSourceOf,
 } from "@/core/completion";
 import type { ReferenceBrowserCatalog } from "@/core/editor/extensions/at-reference";
+import type { TreeFile } from "@/core/project-tree/tree-view";
+import { schemeLabel } from "@/lib/context-area";
 
 export function useReferenceBrowserCatalog(
   projectId: string | null | undefined,
@@ -22,7 +32,14 @@ export function useReferenceBrowserCatalog(
 ): ReferenceBrowserCatalog | null {
   const accountId = useAccountId();
   const projectPending = useIsProjectPendingCreation(projectId);
+  const scratchList = useMemo(
+    () => scratchListOf({ workId, rootThreadId }),
+    [workId, rootThreadId],
+  );
+  useTreeList(projectId ? scratchList : null);
   const trees = useProjectTrees(projectId ?? "");
+  const uploads = useChatUploads(projectId ?? "", chatThreadId);
+  const flat = useMemo(() => uploadView(uploads.uploads), [uploads.uploads]);
   const { works, nameOf } = useWorks(projectId ?? "", { enabled: Boolean(projectId) });
   const workNames = useMemo(
     () => new Map<string, string>(works?.map((work) => [work.id, nameOf(work)])),
@@ -30,20 +47,19 @@ export function useReferenceBrowserCatalog(
   );
 
   const warmSources = useMemo(
-    () =>
-      [
-        sourceFor(trees.sources, "manuscript", {}),
-        sourceFor(trees.sources, "kb", {}),
-        sourceFor(trees.sources, "user", {}),
-        sourceFor(trees.sources, "scratch", { workId, rootThreadId }),
-        sourceFor(trees.sources, "uploads", { chatThreadId }),
-      ].flatMap((source) => (source ? [source.id] : [])),
-    [trees.sources, workId, rootThreadId, chatThreadId],
+    () => [
+      ...trees.sources.filter(({ scheme }) => scheme !== "scratch").map(({ id }) => id),
+      ...(scratchList ? [treeRootId(scratchList)] : []),
+      ...(flat ? [flat.source.id] : []),
+    ],
+    [trees.sources, scratchList, flat],
   );
   const workRows = useMemo<readonly ReferenceWork[]>(
     () =>
       (works ?? []).flatMap((work) => {
-        const source = sourceFor(trees.sources, "scratch", { workId: work.id });
+        const source = trees.sources.find(
+          ({ list }) => list.kind === "work-scratch" && list.workId === work.id,
+        );
         return source && work.handle
           ? [{ sourceId: source.id, name: nameOf(work), handle: work.handle }]
           : [];
@@ -51,27 +67,41 @@ export function useReferenceBrowserCatalog(
     [works, nameOf, trees.sources],
   );
 
-  const latest = useRef({ trees, workNames, warmSources, workRows });
+  const latest = useRef({ trees, workNames, warmSources, workRows, flat, works });
   const listeners = useRef(new Set<() => void>());
   useEffect(() => {
-    latest.current = { trees, workNames, warmSources, workRows };
+    latest.current = { trees, workNames, warmSources, workRows, flat, works };
     for (const listener of [...listeners.current]) listener();
-  }, [trees, workNames, warmSources, workRows]);
+  }, [trees, workNames, warmSources, workRows, flat, works]);
 
   return useMemo(() => {
     if (!projectId || projectPending) return null;
     const read = (sourceId: string): ReferenceSourceView | null => {
-      const { trees: current, workNames: names } = latest.current;
+      const { trees: current, workNames: names, flat: uploads } = latest.current;
+      if (uploads?.source.id === sourceId) return uploads;
       const source = current.sources.find((candidate) => candidate.id === sourceId);
       const tree = source ? current.tree(source.id) : null;
       if (!source || !tree) return null;
-      const owner = source.owner;
+      const owner = source.list;
+      const work =
+        owner.kind === "work-scratch"
+          ? latest.current.works?.find(({ id }) => id === owner.workId)
+          : null;
+      const at = parseToolAddress(tree.root.uri)?.mount;
+      const authority = work?.handle
+        ? { workId: work.id, workHandle: work.handle }
+        : at?.kind === "scratch" && at.owner?.kind === "chat"
+          ? { kind: "lineage" as const, rootThreadRef: at.owner.chatRef }
+          : { kind: "contextual" as const };
       return {
-        source: referenceSourceOf(source, {
-          projectId,
-          accountId,
-          ownerLabel: owner.kind === "work" ? names.get(owner.workId) : undefined,
-        }),
+        source: referenceSourceOf(
+          { ...source, authority },
+          {
+            projectId,
+            accountId,
+            ownerLabel: owner.kind === "work-scratch" ? names.get(owner.workId) : undefined,
+          },
+        ),
         tree,
       };
     };
@@ -80,6 +110,10 @@ export function useReferenceBrowserCatalog(
       resolveReference: (reference) => {
         const { trees: current } = latest.current;
         if (reference.kind === "file") {
+          const uploads = latest.current.flat;
+          const upload = uploads?.tree.entry(reference.id);
+          if (uploads && upload?.kind === "file")
+            return referenceRowForFile(upload, uploads.source);
           const place = current.find(reference.id);
           const view = place ? read(place.source.id) : null;
           return place && view ? referenceRowForFile(place.file, view.source) : null;
@@ -110,4 +144,61 @@ export function useReferenceBrowserCatalog(
       },
     };
   }, [accountId, label, projectId, projectPending]);
+}
+
+function uploadView(uploads: readonly ChatUpload[]): ReferenceSourceView | null {
+  const authority = uploads[0]?.reference?.authority;
+  if (authority?.kind !== "chat") return null;
+  const { chatId, chatRef } = authority;
+  const root = {
+    kind: "dir" as const,
+    entryId: chatId,
+    parentId: null,
+    path: "",
+    name: schemeLabel("uploads"),
+    uri: sourceAddress("uploads", "", chatRef ? { kind: "chat", chatRef } : { kind: "contextual" })
+      .normalized,
+  };
+  const files = uploads.flatMap((row): TreeFile[] => {
+    const address = parseToolAddress(row.uri);
+    if (!address) return [];
+    const { suffix, name } = readSegment(address.path);
+    const type = classifyFiletype(row.fileType);
+    const base = {
+      kind: "file" as const,
+      entryId: row.documentId,
+      documentId: row.documentId,
+      parentId: chatId,
+      name,
+      suffix,
+      extension:
+        type.kind === "tracked" && type.schemaType === "document"
+          ? ""
+          : splitExtension(name).extension,
+      path: address.path,
+      uri: row.uri,
+      provisionalName: false,
+      hasProperties: false,
+    };
+    return [
+      type.kind === "tracked"
+        ? { ...base, editable: true, filetype: row.fileType, schemaType: type.schemaType }
+        : {
+            ...base,
+            editable: false,
+            disposition: type.kind === "custom" ? "custom" : "binary",
+            fileType: type.kind === "unknown" ? "binary" : type.fileType,
+          },
+    ];
+  });
+  const byId = new Map(files.map((row) => [row.entryId, row]));
+  return {
+    source: { id: chatId, scheme: "uploads", authority, ownerLabel: "" },
+    tree: {
+      root,
+      children: (parent) => (parent === chatId ? files : []),
+      descendants: (parent) => (parent === chatId ? [...byId.keys()] : []),
+      entry: (id) => (id === chatId ? root : (byId.get(id) ?? null)),
+    },
+  };
 }

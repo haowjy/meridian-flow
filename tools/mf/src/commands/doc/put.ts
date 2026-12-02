@@ -1,10 +1,11 @@
+import { formatAddress } from "@meridian/contracts/address";
 import {
   documentFilenameAt,
   readSegment,
   renderFilename,
   sourceAddress,
 } from "@meridian/contracts/protocol";
-import { type CreateRecord, isSourceRoot, LIVE, newId, segmentOf } from "@meridian/project-tree";
+import { type CreateRecord, LIVE, newId, ROOT, segmentOf } from "@meridian/project-tree";
 import { CliError, usageError } from "../../core/cli-error";
 import {
   type CommandSpec,
@@ -17,8 +18,8 @@ import type { Session } from "../../core/session";
 import { resolveProjectId } from "../project/resolve";
 import { writeMarkdown } from "./document-room";
 import { deleteAt } from "./rm";
-import { lookupPath, Trees, uriIn } from "./tree-address";
-import { PROJECT_OPTION, resolveUri } from "./uri";
+import { lookupPath, Trees } from "./tree-address";
+import { PROJECT_OPTION, requireWritableMount, resolveUri } from "./uri";
 
 export async function putDocument(
   session: Session,
@@ -37,6 +38,7 @@ export async function putDocument(
   previousDocumentId: string | null;
 }> {
   const target = await resolveUri(session, input.projectId, input.uri, input.work, input.chat);
+  requireWritableMount(target);
   const parsedName = documentFilenameAt(sourceAddress(target.scheme, target.path));
   if (!parsedName.ok) throw usageError(parsedName.error.message);
   const kept = parsedName.value.filetype === "source";
@@ -49,13 +51,13 @@ export async function putDocument(
   try {
     const opened = await trees.at(target);
     let previousDocumentId: string | null = null;
-    const existing = lookupPath(opened.list.replay(), opened.source, target.path).node;
+    const existing = lookupPath(opened.list.replay(), target).node;
     if (existing && input.overwrite) {
       previousDocumentId = await deleteAt(opened, target);
     }
     let created: CreateRecord;
     try {
-      const { parent, missing } = lookupPath(opened.list.replay(), opened.source, target.path);
+      const { parent, missing } = lookupPath(opened.list.replay(), target);
       created = (
         await opened.list.append((writer) => {
           const made = missing.map((segment) => ({
@@ -98,10 +100,10 @@ export async function putDocument(
     const landed: string[] = [];
     for (let at = shown.nodes.get(created.node); at; ) {
       landed.unshift(segmentOf(at));
-      at = isSourceRoot(at.parent) ? undefined : shown.nodes.get(at.parent);
+      at = at.parent === ROOT ? undefined : shown.nodes.get(at.parent);
     }
     return {
-      uri: uriIn(opened.source, landed.join("/")),
+      uri: formatAddress({ mount: target.mount, path: landed.join("/") }),
       documentId: created.node,
       replaced: previousDocumentId !== null,
       previousDocumentId,

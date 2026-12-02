@@ -63,9 +63,9 @@ The browser's stored copy of one room, shared by document sessions and the tree 
 
 ## core-tree-list
 
-The browser's copy of a project's tree list, beside the document sessions.
+The browser's copies of Space, account and Scratch lists, beside the document sessions.
 
-A Loro document stored in IndexedDB and joined to the list's room on `/ws/loro` by each tab, with a sync status. Every name and place on screen is read from its replay, live or a Work's view (the sidebar's Live/Draft toggle), through [core-project-tree](#core-project-tree).
+A Loro document stored in IndexedDB and joined to the list's room on `/ws/loro` by each tab, with a sync status. Each tree name and place is read from its own replay. The sidebar's Live/Draft toggle affects Space files, not Scratch or account files, through [core-project-tree](#core-project-tree).
 
 - Kind: module
 - Paths: `apps/app/src/core/tree-list`

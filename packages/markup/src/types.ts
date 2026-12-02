@@ -19,7 +19,7 @@ export interface DocumentLinkScope {
   /**
    * `asset:` rule first (the upload's path, else its last full address, else
    * an empty destination; never the id), then ref spelling under the
-   * manuscript-root grammar, then stored src.
+   * space-root grammar, then stored src.
    */
   spellSource(attrs: { src: string; ref: string | null }): SpelledHref;
 }

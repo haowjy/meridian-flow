@@ -158,11 +158,9 @@ export async function seedDatabase(
       conformanceUserValues(OTHER_USER_ID, "response-atomicity-other"),
     ])
     .onConflictDoNothing();
-  await db.insert(schema.projects).values({
-    id: PROJECT_ID,
-    userId: USER_ID,
-    name: "Atomicity",
-  });
+  await db
+    .insert(schema.projects)
+    .values({ treeListId: SOURCE_ID, id: PROJECT_ID, userId: USER_ID, name: "Atomicity" });
   await insertWorks(db, {
     id: WORK_ID,
     projectId: PROJECT_ID,
@@ -171,16 +169,11 @@ export async function seedDatabase(
     handle: "w1",
     draftId: WORK_DRAFT_ID,
   });
-  await db.insert(schema.contextSources).values({
-    id: SOURCE_ID,
-    projectId: PROJECT_ID,
-    slug: "manuscript",
-    scope: "project",
-  });
+
   const seed = treeSeeder(db);
-  await seed.document(SOURCE_ID, "alpha", { id: ALPHA_ID });
-  await seed.document(SOURCE_ID, "beta", { id: BETA_ID });
-  await seed.document(SOURCE_ID, "third.md", { id: GAMMA_ID });
+  await seed.document(SOURCE_ID, "manuscript/alpha", { id: ALPHA_ID });
+  await seed.document(SOURCE_ID, "manuscript/beta", { id: BETA_ID });
+  await seed.document(SOURCE_ID, "manuscript/third.md", { id: GAMMA_ID });
   await db.insert(schema.threads).values({
     rootThreadId: THREAD_ID,
     id: THREAD_ID,

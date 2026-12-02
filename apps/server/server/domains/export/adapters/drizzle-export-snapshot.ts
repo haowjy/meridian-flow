@@ -20,7 +20,7 @@ export function createDrizzleExportSnapshotStore(db: Database): ExportSnapshotSt
           .select({
             id: linkAheadRefs.aheadId,
             documentId: linkAheadRefs.settledDocumentId,
-            scheme: linkAheadRefs.scheme,
+            scheme: linkAheadRefs.mount,
             workId: linkAheadRefs.workId,
             rootThreadId: linkAheadRefs.rootThreadId,
             workName: works.name,

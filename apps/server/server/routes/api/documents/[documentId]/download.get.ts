@@ -6,6 +6,7 @@ import { documentTarget, requireFileGrant } from "../../../../lib/file-access-ht
 
 type DocumentDownloadRouteServices = {
   liveDocuments: AppServices["liveDocuments"];
+  chatUploads: AppServices["chatUploads"];
   fileAccess: AppServices["fileAccess"];
   uploadIdentity: AppServices["uploadIdentity"];
   objectStore: AppServices["objectStore"];
@@ -15,6 +16,7 @@ type DocumentDownloadRouteServices = {
 function selectDocumentDownloadRouteServices(app: AppServices): DocumentDownloadRouteServices {
   return {
     liveDocuments: app.liveDocuments,
+    chatUploads: app.chatUploads,
     fileAccess: app.fileAccess,
     uploadIdentity: app.uploadIdentity,
     objectStore: app.objectStore,

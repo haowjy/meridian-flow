@@ -76,8 +76,7 @@ export async function openHarness(url: string) {
     source: randomUUID(),
   };
   await raw`insert into users(id,external_id,email) values (${ids.user},${`probe-${ids.user}`},${`probe-${ids.user}@example.invalid`})`;
-  await raw`insert into projects(id,user_id,name) values (${ids.project},${ids.user},'probe')`;
-  await raw`insert into context_sources(id,project_id,slug,scope) values (${ids.source},${ids.project},'probe','project')`;
+  await raw`insert into projects(id,user_id,name,tree_list_id) values (${ids.project},${ids.user},'probe',${ids.source})`;
 
   const seeds = treeSeeder(db);
   const schema = buildDocumentSchema();
@@ -128,7 +127,10 @@ export async function openHarness(url: string) {
     async seedDocument(label: string, text = "Base", seed: { view?: View; actor?: string } = {}) {
       documents += 1;
       const documentId = randomUUID() as DocumentId;
-      await seeds.document(ids.source, `${label}-${documents}.md`, { id: documentId, ...seed });
+      await seeds.document(ids.source, `manuscript/${label}-${documents}.md`, {
+        id: documentId,
+        ...seed,
+      });
       const docs = RoomDocs.create(shape, freshPeerId());
       try {
         const paragraph = schema.nodes.paragraph.create({ id: "p" }, schema.text(text));

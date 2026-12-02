@@ -1,6 +1,6 @@
 import type {
   AgentFilesHint,
-  ContextSourcesHint,
+  ChatUploadsHint,
   DraftHint,
   McpConnectionsHint,
   ProjectChatsHint,
@@ -9,7 +9,7 @@ import type {
 export type ProjectHint =
   | DraftHint
   | ProjectChatsHint
-  | ContextSourcesHint
+  | ChatUploadsHint
   | AgentFilesHint
   | McpConnectionsHint;
 
@@ -21,5 +21,5 @@ export interface ProjectWakePort {
 export interface ProjectHintPort {
   publishDraftHints(hints: readonly DraftHint[]): void;
   /** A source of the project began, ended or was renamed, or access to it changed. */
-  publishSourcesHint(projectId: string): void;
+  publishChatUploadsHint(projectId: string): void;
 }

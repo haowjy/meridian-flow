@@ -33,18 +33,7 @@ export async function planDraftDisposal(
 }
 
 export async function treeListOfNode(db: DrizzleDb, nodeId: string): Promise<TreeList | null> {
-  const [row] = await currentDrizzleDb(db).execute<{
-    project_id: string | null;
-    user_id: string | null;
-  }>(sql`
-    SELECT p.id::text AS project_id, u.id::text AS user_id
-    FROM tree_node_ids n
-      LEFT JOIN projects p ON p.tree_list_id = n.list_id
-      LEFT JOIN users u ON u.tree_list_id = n.list_id
-    WHERE n.id = ${nodeId}::uuid`);
-  if (row?.project_id) return { kind: "project", projectId: row.project_id };
-  if (row?.user_id) return { kind: "account", userId: row.user_id };
-  return null;
+  return (await treeListsOfNodes(db, [nodeId])).get(nodeId) ?? null;
 }
 
 export async function treeListsOfNodes(
@@ -56,23 +45,29 @@ export async function treeListsOfNodes(
     id: string;
     project_id: string | null;
     user_id: string | null;
+    work_id: string | null;
+    root_thread_id: string | null;
   }>(sql`
-    SELECT n.id::text AS id, p.id::text AS project_id, u.id::text AS user_id
+    SELECT n.id::text AS id, coalesce(l.project_id, w.project_id, t.project_id)::text AS project_id,
+      l.user_id::text, l.work_id::text, l.root_thread_id::text
     FROM tree_node_ids n
-      LEFT JOIN projects p ON p.tree_list_id = n.list_id
-      LEFT JOIN users u ON u.tree_list_id = n.list_id
+      JOIN tree_lists l ON l.id = n.list_id
+      LEFT JOIN works w ON w.id = l.work_id
+      LEFT JOIN threads t ON t.id = l.root_thread_id
     WHERE n.id IN (${sql.join(
       nodeIds.map((id) => sql`${id}::uuid`),
       sql`, `,
     )})`);
   return new Map(
-    rows.flatMap((row): [string, TreeList][] =>
-      row.project_id
-        ? [[row.id, { kind: "project", projectId: row.project_id }]]
-        : row.user_id
-          ? [[row.id, { kind: "account", userId: row.user_id }]]
-          : [],
-    ),
+    rows.flatMap((row): [string, TreeList][] => {
+      if (row.user_id) return [[row.id, { kind: "account", userId: row.user_id }]];
+      const projectId = row.project_id;
+      if (!projectId) return [];
+      if (row.work_id) return [[row.id, { kind: "work-scratch", workId: row.work_id, projectId }]];
+      if (row.root_thread_id)
+        return [[row.id, { kind: "lineage-scratch", rootThreadId: row.root_thread_id, projectId }]];
+      return [[row.id, { kind: "project", projectId }]];
+    }),
   );
 }
 

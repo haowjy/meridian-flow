@@ -88,7 +88,7 @@ export function dropChoices(
           reason: reason("copy", resolved, copy),
         };
   return {
-    items: target.scheme === "user" || resolved?.crossesLists ? [copyItem] : [moveItem, copyItem],
+    items: target.scheme === "home" || resolved?.crossesLists ? [copyItem] : [moveItem, copyItem],
     plans: {
       ...(move.kind === "ready" ? { move } : {}),
       ...(copy.kind === "ready" ? { copy } : {}),

@@ -4,11 +4,11 @@
   z-index: 20;
 }
 @media (max-width: 640px), (pointer: coarse) {
-  [data-document-identity-row] button {
+  [data-document-identity-row] :is(button, a) {
     position: relative;
     min-width: 24px;
   }
-  [data-document-identity-row] button::after {
+  [data-document-identity-row] :is(button, a)::after {
     content: "";
     position: absolute;
     top: 50%;
@@ -20,7 +20,7 @@
 }
 
 @media (pointer: coarse) {
-  [data-document-identity-row] button {
+  [data-document-identity-row] :is(button, a) {
     min-width: 44px;
     min-height: 44px;
   }

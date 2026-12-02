@@ -33,19 +33,18 @@ refused while removal is suspended or disposed.
 ## Tree ownership
 
 A project's tree is an append-only list of records, replayed into a tree. The browser holds one
-copy per list (the project's for Space and Scratch, the account's for home) in a `TreeListSession`, and is
+copy per list (Space, account, Work Scratch or lineage Scratch) in a `TreeListSession`, and is
 the writer of its own records: `TreeActions` appends a create, rename, move, delete or restore to
 the copy, the replay shows it at once, and the list's Loro room carries it to the server. Nothing waits on a
 request, and nothing else remembers placement: sidebar, tabs, identity bar, pickers, mentions,
 Recents, folder chips and Trash membership read `useProjectTreeViews` / `useProjectTrees`, which cut
-the session's replay to a source. Those read live unless they name a version; the sidebar names the
-shell's Live/Draft toggle, and `TreeActions` acts in that version, so on Draft a record carries the
-Work's draft as `draft` ([sidebar version](../../.context/tree-version-state-machine.md)). The replay is computed once per change and the writer's
+the session's replay to a source. Only the Space list reads and writes a Work's draft when the
+sidebar's Live/Draft toggle names one. Account and Scratch read and write Live ([sidebar version](../../.context/tree-version-state-machine.md)). The replay is computed once per change and the writer's
 failures once per version, however many views read them.
 
-The queries own only what the list cannot say: which sources exist (every source is made in the
-transaction that makes its project, account or Work, so a tree without one is a bug and renders
-nothing), each Work's authority, Trash times and retention, and a chat's uploads.
+The sources query gives each tree root its identity and address authority. A lineage can
+be empty before its first model write creates the source. A chat's attachments come from
+the separate uploads query; the Files menu uses the attachment id and path to Copy out.
 
 A record carries the name the writer typed, whatever the siblings are called: a create or rename
 beside a sibling of that name, and a move into a folder that shows it, make a twin (the replay's
@@ -58,9 +57,8 @@ document `Kael` answers there before the folder `Kael~dc40`. Every row naming a 
 sidebar, pickers, the @ menu, recents) and a chip show a twin's `~id` faintly after the name
 (`EntryName`, with `twinSuffix` where only the address is at hand); tabs don't.
 
-The only verdict the server writes is `dropped` on a change to a Work that was closed (a create,
-rename, move or delete in its draft or its Scratch): it comes back as a settlement on the record,
-every replay leaves the record out, and the row says so (`core/project-tree/tree-bounces.ts`,
+The server stamps `dropped` when a record needs a purged draft or a gone source. It comes
+back as a settlement on the record; every replay leaves the record out, and the row says so (`core/project-tree/tree-bounces.ts`,
 the tree's notice words). A tree action returns what it made and is never refused.
 
 The close of `AccountLifetime` releases the lists with the rest of the account's state.
@@ -104,8 +102,10 @@ that select and drag like the trees'. Held entries say so on their own rows and 
 of Delete all. Its dialog freezes the eligible rows and names how many it will delete. On
 confirmation those rows are crossed out until the purge lands, or become actionable again if
 the purge couldn't remove them. A folder entry has no page yet (opening a deleted
-folder is the design's later step): its menu and a drag restore it. A deleted document has its own address,
-`/p/<id>/trash/<documentId>`, and opens like any document: the sidebar shows Trash with its
+folder is the design's later step): its menu and a drag restore it. A detached Space can be
+restored from its menu or purged without affecting the target Space. A mount restore refreshes
+Attached Spaces after the server acknowledges the tree edit, so the mount query cannot cache the
+pre-restore list. A deleted document has its own address, `/spaces/<id>/trash/<documentId>`, and opens like any document: the sidebar shows Trash with its
 row current, and main shows `TrashedDocument`, the text read-only under a notice with Restore.
 An uploaded file shows its card (name, type, size from the replay's blob) instead of text: the
 server serves no file in Trash, so the card has no Download.

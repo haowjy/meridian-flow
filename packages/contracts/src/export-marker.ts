@@ -12,8 +12,7 @@ export const DEFAULT_EXPORT_AREA_NAMES: Readonly<Record<ExportArea, string>> = {
 export const EXPORT_WORKS_FOLDER = "Works";
 
 export type ExportMarker = {
-  formatVersion: 1;
-  areas: Record<ExportArea, string>;
+  formatVersion: 2;
   works: boolean;
   excludedLinks: number;
 };
@@ -21,12 +20,14 @@ export type ExportMarker = {
 export type ParsedExportMarker =
   | { status: "absent" }
   | { status: "invalid" }
-  | { status: "valid"; areas: ReadonlyMap<string, ExportArea> };
+  | { status: "valid"; works: boolean; areas: ReadonlyMap<string, ExportArea> };
 
 export function parseExportMarker(text: string | undefined): ParsedExportMarker {
   if (text === undefined) return { status: "absent" };
   try {
     const marker = JSON.parse(text);
+    if (marker?.formatVersion === 2 && typeof marker.works === "boolean")
+      return { status: "valid", works: marker.works, areas: new Map() };
     if (
       marker?.formatVersion !== 1 ||
       typeof marker.works !== "boolean" ||
@@ -48,7 +49,7 @@ export function parseExportMarker(text: string | undefined): ParsedExportMarker 
         return { status: "invalid" };
       areas.set(name, area);
     }
-    return { status: "valid", areas };
+    return { status: "valid", works: marker.works, areas };
   } catch {
     return { status: "invalid" };
   }

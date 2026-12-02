@@ -1,14 +1,12 @@
 import { createHash } from "node:crypto";
 import {
   IMPORT_ADMISSION,
-  IMPORT_SCHEMES,
   type ImportRefusalCode,
   type ImportSelection,
   overFileBudget,
 } from "@meridian/contracts";
 import { parseToolAddress } from "@meridian/contracts/address";
 import { normalEntryName } from "@meridian/contracts/context-entry-validation";
-import { sourcePathOf } from "@meridian/contracts/protocol";
 import { z } from "zod";
 
 export const IMPORT_LIMITS = {
@@ -74,10 +72,7 @@ const schema = z
       .object({
         folderUri: z.string().refine((uri) => {
           const address = parseToolAddress(uri);
-          return (
-            address?.normalized === uri &&
-            IMPORT_SCHEMES.some((scheme) => scheme === sourcePathOf(address)?.scheme)
-          );
+          return address?.mount.kind === "space" && (address.normalized === uri || uri === ".");
         }),
       })
       .strict(),

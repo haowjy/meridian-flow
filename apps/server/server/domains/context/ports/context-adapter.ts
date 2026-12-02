@@ -1,6 +1,6 @@
 import type { InvalidOperationReason, ParsedDocumentFilename } from "@meridian/contracts/protocol";
+import type { OwnerFate } from "../../../shared/draft-owner.js";
 import type { Result } from "../../../shared/result.js";
-import type { TreeJudge } from "../../tree/index.js";
 import type { ContextCopyAdapter } from "./context-copy.js";
 import type {
   ContextBinaryWriteResult,
@@ -54,17 +54,13 @@ export type ContextEnsureTrackedPortOptions = Omit<
 export type SchemeCapabilities = {
   readonly writable: boolean;
   readonly searchable: boolean;
-  readonly creatable: boolean;
 };
 
 const CONTEXT_SCHEME_CAPABILITIES = {
-  manuscript: { writable: true, searchable: true, creatable: true },
-  kb: { writable: true, searchable: true, creatable: true },
-  user: { writable: true, searchable: true, creatable: true },
-  unfiled: { writable: true, searchable: true, creatable: true },
-  scratch: { writable: true, searchable: true, creatable: true },
-  uploads: { writable: true, searchable: true, creatable: false },
-  agents: { writable: true, searchable: true, creatable: true },
+  space: { writable: true, searchable: true },
+  home: { writable: true, searchable: true },
+  scratch: { writable: true, searchable: true },
+  uploads: { writable: false, searchable: true },
 } as const satisfies Readonly<Record<ContextScheme, SchemeCapabilities>>;
 
 export function schemeCapabilities(scheme: ContextScheme): SchemeCapabilities {
@@ -129,7 +125,7 @@ export type TreeCommandInput<T> = {
   drafted?: boolean;
   checkClosedOwners?: boolean;
   /** A refused result stores nothing of what `make` wrote. */
-  make: (scope: TreeScope, judge: TreeJudge) => { result: T; refused?: boolean };
+  make: (scope: TreeScope, ownerFate: OwnerFate) => { result: T; refused?: boolean };
   afterWrite?: (result: T, scope: Pick<TreeScope, "view">) => Promise<void>;
 };
 
@@ -152,9 +148,12 @@ export interface ContextTreeAdapter {
 
 export interface ContextSchemeAdapter {
   readonly name: string;
+  readonly mountedMode?: "read" | "edit";
+  readonly projectId?: string;
   readonly capabilities: SchemeCapabilities;
   readonly tree?: ContextTreeAdapter;
   readonly copy?: ContextCopyAdapter;
+  readonly copySource?: Pick<ContextCopyAdapter, "snapshotSource">;
 
   stat(path: string): Promise<Result<AdapterFileRef | null, AdapterFault>>;
   read(path: string): Promise<Result<AdapterContextReadResult | null, AdapterFault>>;

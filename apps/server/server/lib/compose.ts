@@ -21,7 +21,6 @@ import {
 import { createDrizzleContextImportReveal } from "../domains/context/adapters/drizzle-import-reveal.js";
 import {
   type ChatUploads,
-  type ContextSources,
   createAgentFilesHints,
   createAgentLevelFiles,
   createChatUploadVerifier,
@@ -31,7 +30,6 @@ import {
   createDocumentRevisions,
   createDrizzleChatUploads,
   createDrizzleChatUploadsOwners,
-  createDrizzleContextSources,
   createDrizzleDocumentLinkHistory,
   createDrizzleDocumentLinkScopes,
   createDrizzleDocumentPropertiesReader,
@@ -42,10 +40,12 @@ import {
   createDrizzleScratchLineages,
   createDrizzleUploadIdentityPort,
   createDrizzleUploadIntakeRepository,
+  createExtractToSpace,
   createFigureAssetService,
   createProductionUnifiedContextPortFactory,
   createProjectHints,
   createProjectWakeHub,
+  createSpaceMounts,
   createUploadIntake,
   type DocumentLinkResolver,
   type DocumentPropertiesReader,
@@ -225,6 +225,7 @@ import {
   type DocumentAddressResolver,
   type DocumentTrash,
   type LinkAheadRegistry,
+  loadChatUploadRows,
   type TreeListStore,
   type TreeReader,
 } from "../domains/tree/index.js";
@@ -285,8 +286,9 @@ export type AppServices = {
   loroGateway: Pick<LoroGateway, "connect" | "message" | "close">;
   commands: CommandStore;
   treeLists: TreeListStore;
+  spaceMounts: ReturnType<typeof createSpaceMounts>;
+  extractToSpace: ReturnType<typeof createExtractToSpace>;
   contextPorts: UnifiedContextPortFactory;
-  contextSources: ContextSources;
   documentTrash: DocumentTrash;
   projectContextAvailability: ProjectContextAvailabilityPort;
   documentAddresses: DocumentAddressResolver;
@@ -420,7 +422,6 @@ export async function createProductionApp(input: {
   const threadWorkContextChanged = createDrizzleWorkContextRefreshPublisher(db);
   const projectWakeHub = createProjectWakeHub();
   const projectContextAvailability = createDrizzleProjectContextAvailability(db, eventSink);
-  const contextSources = createDrizzleContextSources(db);
   const projectHints = createProjectHints(projectWakeHub);
   const workProjectionMutation = createWorkProjectionMutation({
     db,
@@ -434,6 +435,13 @@ export async function createProductionApp(input: {
   const linkAheadRegistry = createDrizzleLinkAheadRegistry(db, { eventSink });
   const organizeWake = createOrganizeWakeHub();
   const fileAccessChanges = createPgFileAccessChanges({ db, eventSink });
+  const treeLists = createDrizzleTreeListStore({
+    db,
+    arrivals: linkAheadRegistry,
+    recountAtCommit: (project, owners) => workProjectionMutation.recountAtCommit(project, owners),
+    liveChangedUnder: (draftIds) => workProjectionMutation.liveChangedUnder(draftIds),
+    fileAccessChanges,
+  });
   const lineageScratch = createDrizzleLineageScratchLifecycle(db, linkAheadRegistry, {
     fileAccessChanges,
     hints: projectHints,
@@ -452,6 +460,7 @@ export async function createProductionApp(input: {
   let workRepo: ProjectWorkRepository;
   const projectRepo = createDrizzleProjectRepository({
     db,
+    treeLists,
     fileAccessChanges,
     ensureNoWork: (projectId) => workRepo.ensureNoWork(projectId),
   });
@@ -535,13 +544,6 @@ export async function createProductionApp(input: {
       });
     },
   });
-  const treeLists = createDrizzleTreeListStore({
-    db,
-    arrivals: linkAheadRegistry,
-    recountAtCommit: (project, owners) => workProjectionMutation.recountAtCommit(project, owners),
-    liveChangedUnder: (draftIds) => workProjectionMutation.liveChangedUnder(draftIds),
-    fileAccessChanges,
-  });
   const linkScopes = createDrizzleDocumentLinkScopes({
     db,
     fileAccess,
@@ -576,6 +578,17 @@ export async function createProductionApp(input: {
       },
     },
   });
+  const spaceMounts = createSpaceMounts(db, treeLists);
+  const extractToSpace = createExtractToSpace({
+    db,
+    projects: projectRepo,
+    tree: treeLists,
+    mounts: spaceMounts,
+    fileAccess,
+    documentSync,
+    objectStore,
+    release: objectRelease,
+  });
   const contextPorts = createProductionUnifiedContextPortFactory({
     topPrimaryChats: createDrizzleTopPrimaryChatResolver(db),
     links: linkScopes,
@@ -584,12 +597,11 @@ export async function createProductionApp(input: {
     treeLists,
     drafts: documentSync.drafts,
     pendingDraft: workProjectionMutation,
-    sourceHints: projectHints,
     copy: { documentSync, objectStore, release: objectRelease },
   });
   const uploadIntake = createUploadIntake({
     repository: createDrizzleUploadIntakeRepository(db, projectHints),
-    content: createContextUploadContentPort(contextPorts),
+    content: createContextUploadContentPort(db, documentSync),
     objectStore,
     release: objectRelease,
     eventSink,
@@ -669,12 +681,13 @@ export async function createProductionApp(input: {
   });
   const tree = createTreeReader(db);
   const documentLinks = createDocumentLinkResolver({
-    sources: contextSources,
+    db,
     tree,
     workAuthorityResolver,
     history: createDrizzleDocumentLinkHistory(db),
     lineages: createDrizzleScratchLineages(db),
     chats: createDrizzleChatUploadsOwners(db),
+    uploadAt: async (at) => (await loadChatUploadRows(db, at))[0],
   });
   const { service: billing, usagePolicy: billingUsage } = billingDomain;
   const rateSource = registryTokenRateSource();
@@ -1099,6 +1112,7 @@ export async function createProductionApp(input: {
     agentCatalog,
     toolRegistry,
     workContext,
+    listSpaceMounts: spaceMounts.list,
     connections,
     childRunCoordinator,
     billingUsage,
@@ -1159,6 +1173,8 @@ export async function createProductionApp(input: {
     documentSync,
     commands: createCommandStore(db),
     treeLists,
+    spaceMounts,
+    extractToSpace,
     liveDocuments: tree,
     contextPorts,
     openImports: (userId) => listOpenImports(db, userId),
@@ -1174,7 +1190,6 @@ export async function createProductionApp(input: {
         },
         projectId,
       ),
-    contextSources,
     documentTrash,
     projectContextAvailability,
     documentAddresses: createDocumentAddressResolver({

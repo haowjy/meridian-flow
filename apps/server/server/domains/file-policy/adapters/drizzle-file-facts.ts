@@ -1,18 +1,18 @@
 import type { DraftId } from "@meridian/contracts";
-import { mountMode } from "@meridian/contracts/address";
+import { mountMode, visibleMountedPath } from "@meridian/contracts/address";
 import { isProjectContextTreeScheme, sourceMount } from "@meridian/contracts/protocol";
 import type {
-  ContextSourceId,
   DocumentId,
   FolderId,
   ProjectId,
   ThreadId,
+  TreeListId,
   UserId,
   WorkId,
 } from "@meridian/contracts/runtime";
 import type { Database } from "@meridian/database";
-import { contextSources, drafts, projects, threads, works } from "@meridian/database/schema";
-import { and, eq, inArray, isNull, sql } from "drizzle-orm";
+import { drafts, projects, threads, treeLists, works } from "@meridian/database/schema";
+import { and, eq, inArray, sql } from "drizzle-orm";
 import {
   draftOwnerSql,
   lineageHasLiveMember,
@@ -20,13 +20,17 @@ import {
 } from "../../../shared/draft-owner.js";
 import { currentDrizzleDb } from "../../../shared/drizzle-transaction.js";
 import { isUuid } from "../../../shared/uuid.js";
-import type { TreeList } from "../../tree/index.js";
+import type { TreeOwner } from "../../tree/index.js";
 import {
+  accessibleSpace,
   createTreeReader,
-  loadDocumentPlacements,
+  LIVE_TREE,
+  listIdOf,
+  loadChatUploadRows,
   ownerFrom,
-  sourceOwnerProjectId,
+  resolveSpaceMount,
   type TreeView,
+  treeListProjectId,
 } from "../../tree/index.js";
 import {
   type FileDraftOwnerFacts,
@@ -56,6 +60,7 @@ export function createDrizzleFileFacts(db: Database): FileFactsPort {
     draftId ? { kind: "draft", draftId: draftId } : { kind: "live" };
   async function load(request: FileFactsRequest): Promise<FileFacts | null> {
     const target = request.target;
+    if (target.through) return loadMounted(db, request);
     const draftOwnerId = target.kind === "draft" ? target.draftId : request.draftOwner;
     const view = viewForOwner(draftOwnerId);
     let base: BaseFacts | null;
@@ -74,9 +79,13 @@ export function createDrizzleFileFacts(db: Database): FileFactsPort {
     if (!base) return null;
     const facts: FileFacts = { ...base, target };
     if (draftOwnerId === undefined) return facts;
-    if (facts.owner.kind === "account") return target.kind === "draft" ? null : facts;
+    if (facts.mount.mode !== "draftable") return target.kind === "draft" ? null : facts;
     const draftOwner = await readDraftOwner(db, draftOwnerId);
-    if (draftOwner && facts.owner.projectId !== draftOwner.projectId) return null;
+    if (
+      draftOwner &&
+      (facts.owner.kind !== "project" || facts.owner.projectId !== draftOwner.projectId)
+    )
+      return null;
     return {
       ...facts,
       draftOwner: draftOwner?.facts ?? missingOwner(draftOwnerId),
@@ -107,11 +116,15 @@ export function createDrizzleFileFacts(db: Database): FileFactsPort {
         })) {
           const target = { kind: "document", documentId } as const;
           const facts: FileFacts = { ...base, target };
-          if (draftOwnerId === undefined || facts.owner.kind === "account") {
+          if (draftOwnerId === undefined || facts.mount.mode !== "draftable") {
             out.set(documentId, facts);
             continue;
           }
-          if (draftOwner && facts.owner.projectId !== draftOwner.projectId) continue;
+          if (
+            draftOwner &&
+            (facts.owner.kind !== "project" || facts.owner.projectId !== draftOwner.projectId)
+          )
+            continue;
           out.set(documentId, {
             ...facts,
             draftOwner: draftOwner?.facts ?? missingOwner(draftOwnerId),
@@ -126,30 +139,62 @@ export function createDrizzleFileFacts(db: Database): FileFactsPort {
 
 type BaseFacts = Omit<FileFacts, "target" | "draftOwner">;
 
+async function loadMounted(
+  db: Database,
+  { target, accountId }: FileFactsRequest,
+): Promise<FileFacts | null> {
+  const through = target.through;
+  if (!through || !accountId || target.kind === "draft" || !visibleMountedPath(through.path))
+    return null;
+  const [space, binding] = await Promise.all([
+    accessibleSpace(db, accountId, through.spaceId),
+    resolveSpaceMount(db, through.spaceId, accountId, through.alias),
+  ]);
+  if (!space || !binding) return null;
+  const mount = { kind: "mount", mode: binding.mode } as const;
+  const owner = { scope: "project", projectId: binding.targetSpaceId } as const;
+  if (target.kind === "container") {
+    const base = await loadContainer(db, mount, owner);
+    return base && { ...base, target, mountNodeId: binding.nodeId };
+  }
+  const tree = createTreeReader(db);
+  const found = await tree.findById(LIVE_TREE, target.documentId);
+  if (found.kind !== "found" || !visibleMountedPath(found.document.path)) return null;
+  const facts = (
+    await loadDocuments(db, [target.documentId], LIVE_TREE, { includeTreeDeletion: true })
+  ).get(target.documentId)?.base;
+  if (
+    facts?.mount.kind !== "space" ||
+    facts.owner.kind !== "project" ||
+    facts.owner.projectId !== binding.targetSpaceId
+  )
+    return null;
+  return { ...facts, target, mount, mountNodeId: binding.nodeId };
+}
+
 type SourceRow = {
-  sourceId: ContextSourceId;
+  sourceId: TreeListId;
   rootThreadId: ThreadId | null;
-  chatThreadId: ThreadId | null;
   scheme: string;
-  sourceDeletedAt: Date | null;
+  sourceHidden: boolean;
   work: Pick<WorkRow, "id" | "handle" | "isNoWork" | "archivedAt" | "deletedAt"> | null;
-  owner: TreeList;
+  owner: TreeOwner;
   ownerAccountId: UserId;
   projectDeletedAt: Date | null;
 };
 
 async function sourceRows(
   db: Database,
-  sourceIds: readonly ContextSourceId[],
-): Promise<Map<ContextSourceId, SourceRow>> {
+  sourceIds: readonly TreeListId[],
+): Promise<Map<TreeListId, SourceRow>> {
   if (sourceIds.length === 0) return new Map();
   const rows = await currentDrizzleDb(db)
     .select({
-      sourceId: contextSources.id,
-      rootThreadId: contextSources.rootThreadId,
-      chatThreadId: contextSources.chatThreadId,
-      scheme: contextSources.slug,
-      sourceDeletedAt: contextSources.deletedAt,
+      sourceId: treeLists.id,
+      rootThreadId: treeLists.rootThreadId,
+      scheme: sql<string>`CASE WHEN ${treeLists.userId} IS NOT NULL THEN 'home'
+        WHEN ${treeLists.projectId} IS NOT NULL THEN 'space' ELSE 'scratch' END`,
+      sourceHidden: sql<boolean>`${treeLists.rootThreadId} IS NOT NULL AND NOT ${lineageHasLiveMember(treeLists.rootThreadId)}`,
       work: {
         id: works.id,
         projectId: works.projectId,
@@ -158,15 +203,16 @@ async function sourceRows(
         archivedAt: works.archivedAt,
         deletedAt: works.deletedAt,
       },
-      projectId: sourceOwnerProjectId,
-      userId: contextSources.userId,
-      ownerAccountId: sql<UserId>`coalesce(${contextSources.userId}, ${projects.userId})`,
+      projectId: treeListProjectId,
+      userId: treeLists.userId,
+      ownerAccountId: sql<UserId>`coalesce(${treeLists.userId}, ${projects.userId})`,
       projectDeletedAt: projects.deletedAt,
     })
-    .from(contextSources)
-    .leftJoin(works, eq(works.id, contextSources.workId))
-    .leftJoin(projects, eq(projects.id, sourceOwnerProjectId))
-    .where(inArray(contextSources.id, [...new Set(sourceIds)]));
+    .from(treeLists)
+    .leftJoin(works, eq(works.id, treeLists.workId))
+    .leftJoin(threads, eq(threads.id, treeLists.rootThreadId))
+    .leftJoin(projects, eq(projects.id, treeListProjectId))
+    .where(inArray(treeLists.id, [...new Set(sourceIds)]));
   return new Map(
     rows
       .filter((row) => row.ownerAccountId !== null)
@@ -183,20 +229,19 @@ function documentBase(
   row: DocumentBaseRow,
   documentId: DocumentId,
   folders: readonly FolderRow[],
-  content: SourceRow,
   includeTreeDeletion = true,
 ): BaseFacts {
-  if (!isProjectContextTreeScheme(content.scheme))
+  if (!isProjectContextTreeScheme(row.scheme))
     throw new Error(`Document ${documentId} has an invalid source`);
-  const mount = sourceMount(content.scheme);
+  const mount = sourceMount(row.scheme);
   return {
     owner: row.owner,
     ownerAccountId: row.ownerAccountId as UserId,
     projectDeleted: row.projectDeletedAt !== null,
-    ownerRootThreadId: content.rootThreadId,
-    ownerChatThreadId: content.chatThreadId,
-    ownerWork: content.work ? workFacts(content.work) : null,
-    sourceHidden: row.sourceDeletedAt !== null,
+    ownerRootThreadId: row.rootThreadId,
+    ownerChatThreadId: null,
+    ownerWork: row.work ? workFacts(row.work) : null,
+    sourceHidden: row.sourceHidden,
     deleted: includeTreeDeletion && row.inTrash,
     mount: { kind: mount.kind, mode: mountMode(mount) },
     self: { kind: "document", id: documentId },
@@ -213,28 +258,42 @@ async function loadDocuments(
   view: TreeView,
   options: { includeTreeDeletion: boolean },
 ): Promise<Map<DocumentId, { base: BaseFacts; survivingDraft: boolean }>> {
-  // A draft can propose a move between Space and Scratch, but the content stays
-  // in its original mount until Apply. Live already reads that placement.
-  const [lineages, placements] = await Promise.all([
-    createTreeReader(db).lineages(view, documentIds),
-    view.kind === "draft" ? loadDocumentPlacements(db, documentIds) : undefined,
-  ]);
-  const sources = await sourceRows(db, [
-    ...[...lineages.values()].map((lineage) => lineage.contextSourceId),
-    ...[...(placements?.values() ?? [])].map((placement) => placement.contextSourceId),
+  const lineages = await createTreeReader(db).lineages(view, documentIds);
+  const [sources, uploads] = await Promise.all([
+    sourceRows(
+      db,
+      [...lineages.values()].map((lineage) => lineage.listId),
+    ),
+    loadChatUploadRows(db, { ids: documentIds.filter((id) => !lineages.has(id)) }),
   ]);
   const out = new Map<DocumentId, { base: BaseFacts; survivingDraft: boolean }>();
+  for (const upload of uploads) {
+    const owner = { kind: "project" as const, projectId: upload.projectId };
+    out.set(upload.documentId, {
+      base: {
+        owner,
+        ownerAccountId: upload.accountId,
+        projectDeleted: upload.projectDeletedAt !== null,
+        ownerChatThreadId: upload.chatId,
+        ownerWork: null,
+        ownerRootThreadId: null,
+        sourceHidden: upload.hidden,
+        deleted: upload.hidden || upload.contentPurgedAt !== null,
+        mount: { kind: "uploads", mode: "read" },
+        self: { kind: "document", id: upload.documentId },
+        ancestors: [ownerNode(owner)],
+      },
+      survivingDraft: false,
+    });
+  }
   for (const [documentId, lineage] of lineages) {
-    const source = sources.get(lineage.contextSourceId);
+    const source = sources.get(lineage.listId);
     if (!source || !isProjectContextTreeScheme(source.scheme)) continue;
-    const physicalId = placements?.get(documentId)?.contextSourceId ?? lineage.contextSourceId;
-    const content = sources.get(physicalId) ?? source;
     out.set(documentId, {
       base: documentBase(
         { ...source, inTrash: lineage.inTrash },
         documentId,
         lineage.folders,
-        content,
         options.includeTreeDeletion,
       ),
       survivingDraft: view.kind === "draft" && lineage.inTrash && lineage.status === "visible",
@@ -275,30 +334,14 @@ async function loadContainer(
     .where(eq(projects.id, projectId))
     .limit(1);
   if (!project) return null;
-  const [source] =
-    mount.kind === "space"
-      ? []
-      : await currentDrizzleDb(db)
-          .select({ id: contextSources.id })
-          .from(contextSources)
-          .where(
-            and(
-              eq(contextSources.slug, mount.kind),
-              work
-                ? eq(contextSources.workId, work.id)
-                : and(
-                    eq(contextSources.projectId, projectId),
-                    owner.scope === "lineage"
-                      ? eq(contextSources.rootThreadId, owner.rootThreadId)
-                      : isNull(contextSources.rootThreadId),
-                    owner.scope === "chat"
-                      ? eq(contextSources.chatThreadId, owner.threadId)
-                      : isNull(contextSources.chatThreadId),
-                  ),
-              isNull(contextSources.deletedAt),
-            ),
-          )
-          .limit(1);
+  const listId =
+    owner.scope === "work" && mount.kind === "scratch"
+      ? await listIdOf(db, { kind: "work-scratch", workId: owner.workId })
+      : owner.scope === "lineage"
+        ? await listIdOf(db, { kind: "lineage-scratch", rootThreadId: owner.rootThreadId })
+        : mount.kind === "space" || mount.kind === "mount"
+          ? await listIdOf(db, { kind: "project", projectId })
+          : null;
   return {
     owner: { kind: "project", projectId },
     ownerAccountId: project.ownerAccountId as UserId,
@@ -310,7 +353,7 @@ async function loadContainer(
     deleted: false,
     mount,
     self: null,
-    ancestors: sourceAncestors(source?.id ?? null, work?.id ?? null, {
+    ancestors: sourceAncestors(listId, work?.id ?? null, {
       kind: "project",
       projectId,
     }),
@@ -323,19 +366,9 @@ async function loadAccountContainer(
   userId: UserId,
 ): Promise<BaseFacts | null> {
   if (mount.kind !== "home" || !isUuid(userId)) return null;
-  const [source] = await currentDrizzleDb(db)
-    .select({ id: contextSources.id })
-    .from(contextSources)
-    .where(
-      and(
-        eq(contextSources.scope, "account"),
-        eq(contextSources.userId, userId),
-        isNull(contextSources.deletedAt),
-      ),
-    )
-    .limit(1);
-  if (!source) return null;
-  const owner: TreeList = { kind: "account", userId };
+  const listId = await listIdOf(db, { kind: "account", userId });
+  if (!listId) return null;
+  const owner: TreeOwner = { kind: "account", userId };
   return {
     owner,
     ownerAccountId: userId,
@@ -346,14 +379,14 @@ async function loadAccountContainer(
     deleted: false,
     mount,
     self: null,
-    ancestors: sourceAncestors(source.id, null, owner),
+    ancestors: sourceAncestors(listId, null, owner),
   };
 }
 
 function sourceAncestors(
-  sourceId: ContextSourceId | null,
+  sourceId: TreeListId | null,
   workId: WorkId | null,
-  owner: TreeList,
+  owner: TreeOwner,
 ): FileNode[] {
   return [
     ...(sourceId ? [{ kind: "source", id: sourceId } as const] : []),

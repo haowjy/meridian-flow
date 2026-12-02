@@ -11,8 +11,8 @@ export const Route = createFileRoute("/signup")({
     const typed = new URLSearchParams(originalBrowserSearch(location.search)).get("book")?.trim();
     const book = typed && [...typed].slice(0, BOOK_MAX_CHARS).join("");
     const { user } = await getAuth();
-    if (user) throw redirect(book ? { to: "/projects/new", search: { book } } : { to: "/" });
-    const returnPathname = book ? `/projects/new${stringifyBrowserSearch({ book })}` : "/";
+    if (user) throw redirect(book ? { to: "/spaces/new", search: { book } } : { to: "/" });
+    const returnPathname = book ? `/spaces/new${stringifyBrowserSearch({ book })}` : "/";
     throw redirect({ href: await getSignUpUrl({ data: { returnPathname } }) });
   },
 });

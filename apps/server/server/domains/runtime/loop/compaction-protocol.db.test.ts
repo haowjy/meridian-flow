@@ -2142,9 +2142,9 @@ else
             content: [
               {
                 type: "tool_use",
-                toolCallId: "kb-write-1",
+                toolCallId: "space-write-1",
                 toolName: "write",
-                input: { path: "kb/canon", content: "The tower fell." },
+                input: { path: "canon", content: "The tower fell." },
               },
             ],
             toolCalls: [],
@@ -2228,7 +2228,7 @@ else
       });
       expect((await run2.execute()).status).toBe("complete");
       expect(executed).toEqual([
-        { name: "write", input: { path: "kb/canon", content: "The tower fell." } },
+        { name: "write", input: { path: "canon", content: "The tower fell." } },
       ]);
       expect(rig.summarizer.calls).toHaveLength(1);
       expect(rig.gateway.requests).toHaveLength(3);
@@ -2274,9 +2274,9 @@ else
             content: [
               {
                 type: "tool_use",
-                toolCallId: "kb-write-big",
+                toolCallId: "space-write-big",
                 toolName: "write",
-                input: { path: "kb/canon", content: "Big update." },
+                input: { path: "canon", content: "Big update." },
               },
             ],
             toolCalls: [],

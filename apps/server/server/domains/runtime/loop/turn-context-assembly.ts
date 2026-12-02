@@ -56,6 +56,7 @@ import { linkWindowAt } from "./media-link-window.js";
 import { renderPromptHints } from "./model-hints.js";
 import { linkWindowSeconds, promptCacheRetentionFor } from "./prefix-cache-state.js";
 import type { PromptHintName } from "./prompt-hint-catalog.js";
+import { attachedSpacesInstruction } from "./system-instructions/runtime-uris.js";
 import type { WorkContextReader } from "./work-context.js";
 
 function toolsFromBakedJson(value: PromptBake["bakedTools"]): Tool[] | null {
@@ -101,6 +102,10 @@ export interface AssembleNextTurnContextInput {
     input: PromptBakeContent,
   ) => Promise<{ thread: Thread; bake: PromptBake }>;
   workContext: WorkContextReader;
+  listSpaceMounts?: (scope: {
+    spaceId: string;
+    userId: string;
+  }) => Promise<readonly { alias: string; mode: "read" | "edit" }[]>;
   connections?: ConnectionsPort;
   eventSink?: EventSink;
 }
@@ -110,6 +115,7 @@ export interface AssembledNextTurnContext {
   workBinding?: ThreadWorkBinding;
   agentSlug: string | null;
   systemPrompt: string;
+  livePaths?: string;
   tools: Tool[];
   policy: ToolPolicy;
   agentContext: NonNullable<AssembleNextTurnContextInput["agentContext"]>;
@@ -300,7 +306,10 @@ export async function prepareNextTurnContext(
   const gatewayParams = agentContext.gatewayParams;
   const resolvedModel = modelInfo(input.gateway, gatewayParams.model);
   const promptHints = input.promptHintsFor(resolvedModel?.id);
-  const rendered = renderPromptHints(systemPrompt, tools, promptHints);
+  const livePaths = attachedSpacesInstruction(
+    (await input.listSpaceMounts?.({ spaceId: thread.projectId, userId: thread.userId })) ?? [],
+  );
+  const rendered = renderPromptHints(withLivePaths(systemPrompt, livePaths), tools, promptHints);
   const activeHistory = await projectActiveHistoryWithBakes(
     input.turns,
     input.blocks,
@@ -367,6 +376,7 @@ export async function prepareNextTurnContext(
     thread,
     agentSlug: agentContext.agentSlug,
     ...rendered,
+    ...(livePaths ? { livePaths } : {}),
     workBinding: workBindingForRequest(thread, bakedWorkBinding, refreshedWorkBinding),
     recordedCalls: await recordedConnectionCalls(input.connections, thread.id, modelHistory),
     promptCacheKey: cacheKeyOwner,
@@ -384,6 +394,10 @@ export async function prepareNextTurnContext(
     creditedBlockIds: activeHistory.creditedBlockIds,
     preparationUpdates,
   };
+}
+
+function withLivePaths(prompt: string, paths?: string): string {
+  return paths ? `${prompt}\n\n${paths}` : prompt;
 }
 
 function workBindingForRequest(
@@ -452,7 +466,7 @@ export async function persistPreparedPromptBake(
   const bakedTools = toolsFromBakedJson(result.bake.bakedTools);
   const plainTools = toolsFromBakedJson(pendingBake.content.bakedTools) ?? [];
   const { systemPrompt, tools } = renderPromptHints(
-    result.bake.composedSystemPrompt,
+    withLivePaths(result.bake.composedSystemPrompt, assembled.livePaths),
     bakedTools ? withInvokedSkillTool(bakedTools, plainTools) : plainTools,
     assembled.promptHints,
   );

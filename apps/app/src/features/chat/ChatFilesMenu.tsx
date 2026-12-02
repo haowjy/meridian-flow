@@ -1,8 +1,9 @@
 import { t } from "@lingui/core/macro";
 import { Trans } from "@lingui/react/macro";
+import { parseToolAddress } from "@meridian/contracts/address";
 import type { Thread } from "@meridian/contracts/protocol";
 import { isHandoffSeed, readHandoffSeed } from "@meridian/contracts/threads";
-import { FileImage, FileText, FileType, Paperclip, Trash2 } from "lucide-react";
+import { FileImage, FileText, FileType, Paperclip } from "lucide-react";
 import { type ReactNode, useMemo, useRef, useState } from "react";
 import { type ChatUpload, useChatUploads } from "@/client/query/useChatUploads";
 import { useProjectThreads } from "@/client/query/useProjectThreads";
@@ -10,27 +11,23 @@ import { topChatOf } from "@/client/query/useTopChat";
 import { useThreadStore } from "@/client/stores";
 import { useDensityPopoverCollisionProps } from "@/components/ui/density-popover-collision";
 import { dropdownSurfaceVariants } from "@/components/ui/dropdown-presentation";
-import { IconButton } from "@/components/ui/icon-button";
 import { handleListKeys } from "@/components/ui/list-keys";
 import { ListLine, ListRow } from "@/components/ui/list-row";
 import { PickerResults, PickerSection } from "@/components/ui/picker";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
-import { LIVE_VERSION } from "@/core/project-tree/tree-version";
 import { MenuScratchSection } from "@/features/project/chat/ChatScratch";
 import { schemeLabel } from "@/features/project/context/context-schemes";
-import { LIVE_VIEW } from "@/features/project/context/entry-drag/entry";
 import { useReferenceDrag } from "@/features/project/context/entry-drag/reference-source";
 import {
   type EntriesRoute,
   TreeDropScope,
   useTreeDropTarget,
 } from "@/features/project/context/tree-drop/tree-drop";
-import { useDeleteContextEntries } from "@/features/project/context/use-delete-context-entries";
 import { tabChipClass } from "@/features/project/shell/tab-chip";
 import { useClock } from "@/hooks/use-clock";
 import { cn } from "@/lib/utils";
 import { attachedAgo, uploadTypeLabel } from "./chat-upload-display";
-import { insertIntoChatComposer, removeFromChatComposer } from "./composer-insertion";
+import { insertIntoChatComposer } from "./composer-insertion";
 import { useInheritedView } from "./derivation/inherited-view";
 import { SourceChatLink, useSourceThread } from "./derivation/SourceChatLink";
 
@@ -76,7 +73,6 @@ function FilesDropdown({
   const densityPopoverCollisionProps = useDensityPopoverCollisionProps();
   const now = useClock(30_000);
   const [open, setOpen] = useState(false);
-  const deleteEntries = useDeleteContextEntries(projectId, "main", LIVE_VERSION);
   const contentRef = useRef<HTMLDivElement>(null);
   const focusHandoff = useRef(false);
 
@@ -88,13 +84,6 @@ function FilesDropdown({
   const insert = (upload: ChatUpload) => {
     close(true);
     if (upload.reference) insertIntoChatComposer(threadId, upload.reference, upload.fileKind);
-  };
-
-  const remove = (upload: ChatUpload) => {
-    deleteEntries([
-      { ref: { kind: "file", id: upload.documentId }, name: upload.name, view: LIVE_VIEW },
-    ]);
-    removeFromChatComposer(threadId, upload.documentId);
   };
 
   return (
@@ -165,7 +154,6 @@ function FilesDropdown({
                   upload={upload}
                   now={now}
                   onInsert={() => insert(upload)}
-                  onDelete={() => remove(upload)}
                 />
               ))}
             </PickerSection>
@@ -180,16 +168,28 @@ function UploadRow({
   upload,
   now,
   onInsert,
-  onDelete,
 }: {
   upload: ChatUpload;
   now: number;
   onInsert: () => void;
-  onDelete: () => void;
 }) {
   const Icon = iconFor(upload);
   const name = upload.name;
-  const drag = useReferenceDrag({ ref: { kind: "file", id: upload.documentId }, name });
+  const address = parseToolAddress(upload.uri);
+  const authority = upload.reference?.authority;
+  const drag = useReferenceDrag({
+    ref: { kind: "file", id: upload.documentId },
+    name,
+    ...(address?.mount.kind === "uploads" && authority?.kind === "chat" && authority.chatRef
+      ? {
+          copyFrom: {
+            scheme: "uploads" as const,
+            path: address.path,
+            owner: { chatThreadId: authority.chatId, chatRef: authority.chatRef },
+          },
+        }
+      : {}),
+  });
   return (
     <li>
       <ListRow
@@ -200,11 +200,6 @@ function UploadRow({
         title={name}
         detail={uploadTypeLabel(upload.fileType)}
         meta={attachedAgo(upload.attachedAt, now)}
-        actions={
-          <IconButton size="xs" label={t`Delete ${name}`} onClick={onDelete} className="mr-1">
-            <Trash2 aria-hidden />
-          </IconButton>
-        }
       />
     </li>
   );

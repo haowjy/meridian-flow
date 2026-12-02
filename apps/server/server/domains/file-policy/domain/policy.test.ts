@@ -85,7 +85,7 @@ describe("file policy", () => {
     ["an archived Work's scratch keeps arrived writes", person, file("scratch", archived), "edit", null],
     ["an archived Work's chat still edits manuscript", agent(link("edit", "old")), file("space"), "edit", null],
     ["an archived Work's scratch still checks an agent's grant", agent(link("read", "a")), file("scratch", archived), "read", "agent_read_only"],
-    ["the person edits uploads", person, file("uploads", A), "edit", null],
+    ["the person reads uploads", person, file("uploads", A), "read", "uploads_read_only"],
     ["an edit agent reads uploads", agent(link("edit", "a")), file("uploads", A), "read", "uploads_read_only"],
     ["a read agent cannot edit its Work's scratch", agent(link("read", "a")), file("scratch", A), "read", "agent_read_only"],
     ["a read agent reads another Work's scratch", agent(link("read", "a")), file("scratch", X), "read", "agent_read_only"],

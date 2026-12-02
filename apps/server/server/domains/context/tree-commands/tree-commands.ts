@@ -1,3 +1,4 @@
+import { parseToolAddress, visibleMountedPath } from "@meridian/contracts/address";
 import {
   canonicalLeaf,
   entryExtension,
@@ -12,17 +13,14 @@ import {
   childrenOf,
   deleteCovering,
   descendantsOf,
-  isSourceRoot,
   LIVE,
   listRecords,
   type MovePlace,
   type NodeKind,
+  ROOT,
   readActor,
   segmentOf,
   settledRecords,
-  sourceIdOf,
-  sourceRoot,
-  type TakenBack,
   type TrashEntry,
   type TreeNode,
   type TreeProjection,
@@ -30,7 +28,8 @@ import {
   takeBackAll,
   type UndoAnswer,
 } from "@meridian/project-tree";
-import { type ClosedSource, closedAnswer, type TreeJudge } from "../../tree/index.js";
+import type { OwnerFate } from "../../../shared/draft-owner.js";
+import type { ClosedSource } from "../../tree/index.js";
 import { joinPath } from "../context/paths.js";
 import type { TreeScope } from "../ports/context-adapter.js";
 import {
@@ -126,15 +125,27 @@ type Context = {
 };
 
 const uriOf = (area: string, names: readonly string[], folder: boolean) =>
-  `${joinPath(area, ...names)}${folder && names.length > 0 ? "/" : ""}`;
-
-function areaOfNode(cx: Context, node: TreeNode): string {
-  for (const [area, root] of cx.places.roots) if (root === sourceRoot(node.source)) return area;
-  return cx.area;
-}
+  `${joinPath(area === "." ? "" : area, ...names)}${folder && names.length > 0 ? "/" : ""}`;
 
 const nodeUri = (cx: Context, projection: TreeProjection, node: TreeNode) =>
-  uriOf(areaOfNode(cx, node), pathNames(projection, node.id), node.kind === "folder");
+  uriOf(cx.area, pathNames(projection, node.id), node.kind === "folder");
+
+function resolveInArea(
+  area: string,
+  projection: TreeProjection,
+  shown: NamesShown,
+  root: string,
+  path: { segments: readonly string[]; folder: boolean },
+): Resolution {
+  const mounted = parseToolAddress(area)?.mount.kind === "mount";
+  return resolveShown(
+    projection,
+    shown,
+    root,
+    path,
+    mounted ? (node) => visibleMountedPath(pathNames(projection, node.id).join("/")) : undefined,
+  );
+}
 
 function actorOfRecord(cx: Context, id: string | undefined): Actor | undefined {
   return id === undefined ? undefined : cx.records.get(id)?.actor;
@@ -250,7 +261,7 @@ function noteChanges(
     noteConcurrent(
       cx,
       actorOfRecord(cx, history?.place.at(-1)?.id),
-      `moved: ${writtenUri} → ${uriOf(areaOfNode(cx, node), nowParent, true)}`,
+      `moved: ${writtenUri} → ${uriOf(cx.area, nowParent, true)}`,
     );
 }
 
@@ -300,7 +311,10 @@ function destinationParent(
       kind: "found",
       destination: { parent: to.root, missing: [], trashed: [], through: [] },
     };
-  const found = resolveShown(projection, cx.shown, to.root, { segments: folders, folder: true });
+  const found = resolveInArea(to.area, projection, cx.shown, to.root, {
+    segments: folders,
+    folder: true,
+  });
   if (found.kind === "purged") return { kind: "purged", node: found.node };
   if (found.kind === "node") {
     if (found.node.kind !== "folder")
@@ -370,7 +384,10 @@ function placeFor(
   const sibling =
     name === undefined
       ? undefined
-      : resolveShown(projection, cx.shown, parent, { segments: [name], folder: written.folder });
+      : resolveInArea(cx.area, projection, cx.shown, parent, {
+          segments: [name],
+          folder: written.folder,
+        });
   const anchor = sibling?.kind === "node" ? sibling.node : undefined;
   const uri = uriOfPath(cx, position.sibling);
   if (!anchor || anchor.parent !== parent || anchor.trashed)
@@ -455,7 +472,7 @@ function decideMove(
   const { scope } = cx;
   const projection = scope.writer.view(scope.view);
   const source = pathFrom(cx, from);
-  const found = resolveShown(projection, cx.shown, source.root, source);
+  const found = resolveInArea(source.area, projection, cx.shown, source.root, source);
   const fromUri = uriOfPath(cx, from);
   if (found.kind === "purged")
     return {
@@ -590,7 +607,7 @@ function landed(
 export type PathReach =
   | {
       kind: "node";
-      node: { id: string; kind: TreeNode["kind"]; entries: number };
+      node: { id: string; kind: Exclude<NodeKind, "mount">; entries: number };
       uri: string;
       delta: ShownDelta;
       kept?: string;
@@ -615,10 +632,10 @@ export function reachPath(
     concurrent: new Map(),
   };
   const projection = scope.writer.view(scope.view);
-  const found = resolveShown(projection, shown, scope.root, pathFrom(cx, path));
+  const found = resolveInArea(area, projection, shown, scope.root, pathFrom(cx, path));
   if (found.kind === "purged" || found.kind === "other_version")
     return options.destination ? { kind: "unresolved" } : { kind: "gone", why: found.kind };
-  if (found.kind !== "node") return { kind: "unresolved" };
+  if (found.kind !== "node" || found.node.kind === "mount") return { kind: "unresolved" };
   if (!options.deleted && !options.destination && found.trashed.length > 0) {
     const by = deleterOf(cx, projection, found.node);
     return { kind: "gone", why: "deleted", ...(by ? { by } : {}) };
@@ -716,7 +733,7 @@ export function runTreeCommand(
       const leaf = path.segments.at(-1);
       if (leaf === undefined)
         return refuse("invalid_write", command.path, "A folder needs a name.");
-      const found = resolveShown(projection, shown, path.root, path);
+      const found = resolveInArea(path.area, projection, shown, path.root, path);
       if (found.kind === "node" && found.node.kind === "folder" && !found.node.trashed)
         return finish(nothingDone(found.node.id, command.path, { already: "live", notMoved: [] }));
       const parent = destinationParent(cx, path, path.segments.slice(0, -1));
@@ -756,8 +773,8 @@ export function runTreeCommand(
         const from = command.from[0] as string;
         const fromPath = pathFrom(cx, from);
         const into = movesInto(command.path, fromPath.folder, () => {
-          const there = resolveShown(projection, shown, to.root, to);
-          const self = resolveShown(projection, shown, fromPath.root, fromPath);
+          const there = resolveInArea(to.area, projection, shown, to.root, to);
+          const self = resolveInArea(fromPath.area, projection, shown, fromPath.root, fromPath);
           return (
             there.kind === "node" &&
             there.node.kind === "folder" &&
@@ -903,7 +920,7 @@ export function runTreeCommand(
 
     case "delete": {
       const path = pathFrom(cx, command.path);
-      const found = resolveShown(projection, shown, path.root, path);
+      const found = resolveInArea(path.area, projection, shown, path.root, path);
       if (found.kind === "purged")
         return finish(
           nothingDone(found.node.id, command.path, {
@@ -971,13 +988,12 @@ export function runTreeCommand(
 
     case "restore": {
       const path = pathFrom(cx, command.path);
-      const source = sourceIdOf(path.root);
       let target: TreeNode | undefined;
       let entry: TrashEntry | undefined;
       for (const candidate of [...projection.trash].reverse()) {
         const hit = [candidate.node, ...candidate.cascade]
           .map((id) => projection.nodes.get(id))
-          .find((node) => node && node.source === source && pathMatches(projection, node, path));
+          .find((node) => node && pathMatches(projection, node, path));
         if (hit) {
           target = hit;
           entry = candidate.node === hit.id ? candidate : undefined;
@@ -985,7 +1001,7 @@ export function runTreeCommand(
         }
       }
       if (!target) {
-        const live = resolveShown(projection, shown, path.root, path);
+        const live = resolveInArea(path.area, projection, shown, path.root, path);
         return live.kind === "node"
           ? finish(nothingDone(live.node.id, command.path, { already: "live", notMoved: [] }))
           : refuse("document_not_found", command.path, "Nothing in Trash had that path.");
@@ -995,7 +1011,7 @@ export function runTreeCommand(
       for (
         let at = projection.nodes.get(node.parent);
         at;
-        at = isSourceRoot(at.parent) ? undefined : projection.nodes.get(at.parent)
+        at = at.parent === ROOT ? undefined : projection.nodes.get(at.parent)
       )
         if (at.trashed) wasTrashedAbove.push(at);
       const record = entry
@@ -1052,7 +1068,7 @@ export function runTreeUndo(
   records: readonly MadeRecord[],
   subject: string,
   asked: string,
-  judge: TreeJudge,
+  ownerFate: OwnerFate,
 ): UndoneTree {
   const cx: Context = {
     scope,
@@ -1066,22 +1082,20 @@ export function runTreeUndo(
   const before = scope.writer.view(scope.view);
   const answers: UndoAnswer[] = [];
   let inLive = scope.view.draft === null;
-  let closed: ClosedSource | undefined;
+  const closed: ClosedSource | undefined =
+    ownerFate && ownerFate !== "purged" ? { why: ownerFate } : undefined;
   const newestFirst = [...records].reverse();
-  const walked = takeBackAll(
-    scope.writer,
-    scope.actor,
-    newestFirst.map((entry) => ({ id: entry.record, view: scope.view })),
-    judge.closed,
-  );
+  const walked = ownerFate
+    ? null
+    : takeBackAll(
+        scope.writer,
+        scope.actor,
+        newestFirst.map((entry) => ({ id: entry.record, view: scope.view })),
+      );
   for (const entry of newestFirst) {
-    const back = walked.get(entry.record) as TakenBack;
+    const back = walked?.get(entry.record) ?? (ownerFate === "purged" ? "purged" : "closed");
     if (typeof back === "string") answers.push(back);
-    else if ("closed" in back) {
-      answers.push(closedAnswer(judge, back.closed));
-      const fate = judge.fate(back.closed);
-      if (fate && fate !== "purged") closed ??= { why: fate };
-    } else {
+    else {
       answers.push("undoes");
       if (back.draft === null) inLive = true;
       remember(cx, back.id, entry.node);

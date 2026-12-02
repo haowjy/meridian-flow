@@ -1,12 +1,11 @@
 import type { DocumentId } from "@meridian/contracts";
 import { createDb } from "@meridian/database";
 import { conformanceUserValues } from "@meridian/database/__test-support__/db-fixtures";
-import { contextSources, documents, projects, users } from "@meridian/database/schema";
+import { documents, projects, users } from "@meridian/database/schema";
 import { eq } from "drizzle-orm";
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
 import { createTestRemovalDeps } from "../../../test-support/document-removal.js";
 import { deleteDrizzleRows } from "../../../test-support/drizzle-reset.js";
-import { NO_PROJECT_HINTS } from "../../../test-support/project-hints.js";
 import { treeSeeder } from "../../../test-support/tree-seed.js";
 import { createTestWorkProjectionMutation } from "../../../test-support/work-projection.js";
 import { createInMemoryCollabDomain } from "../../collab/index.js";
@@ -59,20 +58,16 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
 
     beforeEach(async () => {
       storedObjects.clear();
-      await deleteDrizzleRows(db, [documents, contextSources, projects, users]);
+      await deleteDrizzleRows(db, [documents, projects, users]);
       await db.insert(users).values(conformanceUserValues(USER_ID, "figure-asset-identity"));
       await db.insert(projects).values({
+        treeListId: SOURCE_ID,
         id: PROJECT_ID,
         userId: USER_ID,
         name: "Figure Asset Identity",
       });
-      await db.insert(contextSources).values({
-        id: SOURCE_ID,
-        projectId: PROJECT_ID,
-        slug: "manuscript",
-        scope: "project",
-      });
-      await treeSeeder(db).document(SOURCE_ID, "chapter-one", { id: HOST_DOCUMENT_ID });
+
+      await treeSeeder(db).document(SOURCE_ID, "manuscript/chapter-one", { id: HOST_DOCUMENT_ID });
     });
 
     afterAll(async () => db.$client.end());
@@ -81,7 +76,6 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
       const collab = createInMemoryCollabDomain();
       const contextPorts = createProductionUnifiedContextPortFactory({
         topPrimaryChats: createDrizzleTopPrimaryChatResolver(db),
-        sourceHints: NO_PROJECT_HINTS,
         pendingDraft: createTestWorkProjectionMutation(db),
         links: createTestDocumentLinkScopes(db),
         db,

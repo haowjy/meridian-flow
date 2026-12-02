@@ -107,6 +107,6 @@ export function blockedReasonMessage(
     case "code-document":
       return t`This file holds code only.`;
     case "no-project":
-      return t`Save this document to a project to add images.`;
+      return t`Save this document to a space to add images.`;
   }
 }

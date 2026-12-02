@@ -3,8 +3,8 @@ import { documentPreviousLocations } from "@meridian/database/schema";
 import { and, eq, inArray } from "drizzle-orm";
 import { currentDrizzleDb } from "../../shared/drizzle-transaction.js";
 
-export type VacatedLocation = { contextSourceId: string; path: string; documentId: string };
-export type ClaimedLocation = { contextSourceId: string; path: string };
+export type VacatedLocation = { listId: string; path: string; documentId: string };
+export type ClaimedLocation = { listId: string; path: string };
 
 export async function recordLocationHistory(
   db: Database,
@@ -18,7 +18,7 @@ export async function recordLocationHistory(
       await consumeClaims(db, sourceId, batch);
       await tx.insert(documentPreviousLocations).values(
         batch.map((entry) => ({
-          contextSourceId: sourceId,
+          listId: sourceId,
           path: entry.path,
           documentId: entry.documentId,
         })),
@@ -32,10 +32,10 @@ export async function recordLocationHistory(
   }
 }
 
-function bySource<T extends { contextSourceId: string }>(entries: readonly T[]): Map<string, T[]> {
+function bySource<T extends { listId: string }>(entries: readonly T[]): Map<string, T[]> {
   const grouped = new Map<string, T[]>();
   for (const entry of entries) {
-    grouped.set(entry.contextSourceId, [...(grouped.get(entry.contextSourceId) ?? []), entry]);
+    grouped.set(entry.listId, [...(grouped.get(entry.listId) ?? []), entry]);
   }
   return grouped;
 }
@@ -49,7 +49,7 @@ async function consumeClaims(
     .delete(documentPreviousLocations)
     .where(
       and(
-        eq(documentPreviousLocations.contextSourceId, sourceId),
+        eq(documentPreviousLocations.listId, sourceId),
         inArray(
           documentPreviousLocations.path,
           entries.map((entry) => entry.path),

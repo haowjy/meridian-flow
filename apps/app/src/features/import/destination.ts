@@ -1,14 +1,12 @@
-import { IMPORT_SCHEMES, type ImportScheme } from "@meridian/contracts";
 import type { ProjectContextTreeScheme } from "@meridian/contracts/protocol";
-import { sourceAddress } from "@meridian/contracts/protocol";
 import { schemeLabel } from "@/features/project/context/context-schemes";
 
-export function isImportScheme(scheme: ProjectContextTreeScheme): scheme is ImportScheme {
-  return (IMPORT_SCHEMES as readonly string[]).includes(scheme);
+export function isImportScheme(scheme: ProjectContextTreeScheme): scheme is "space" {
+  return scheme === "space";
 }
 
 export type ImportDestination = {
-  scheme: ImportScheme;
+  scheme: "space";
   path: string;
   uri: string;
   name: string;
@@ -25,7 +23,7 @@ export function destinationOf(
     : {
         scheme,
         path: "/",
-        uri: sourceAddress(scheme, "").normalized,
+        uri: ".",
         name: schemeLabel(scheme),
         folderId: null,
       };

@@ -3,17 +3,17 @@ import type { Mount, MountMode } from "@meridian/contracts/address";
 import type { AgentPermission } from "@meridian/contracts/agents";
 import type { FileAccessDenial } from "@meridian/contracts/protocol";
 import type {
-  ContextSourceId,
   DocumentId,
   FolderId,
   ProjectId,
   ThreadId,
+  TreeListId,
   UserId,
   WorkId,
 } from "@meridian/contracts/runtime";
 import type { AiWriteMode } from "@meridian/contracts/works";
 import type { OwnerIds } from "../../../shared/draft-owner.js";
-import type { TreeList } from "../../tree/index.js";
+import type { TreeOwner } from "../../tree/index.js";
 
 export type FileAccessLevel = "none" | "read" | "edit";
 
@@ -76,16 +76,19 @@ export type FileOwnerRef =
 
 export type FileMount = { kind: Mount["kind"]; mode: MountMode };
 
-export type FileTarget =
+export type MountPath = { spaceId: string; alias: string; path: string };
+
+export type FileTarget = (
   | { kind: "document"; documentId: DocumentId }
   | { kind: "draft"; documentId: DocumentId; draftId: DraftId }
   | { kind: "restore"; documentId: DocumentId }
-  | { kind: "container"; mount: FileMount; owner: FileOwnerRef };
+  | { kind: "container"; mount: FileMount; owner: FileOwnerRef }
+) & { through?: MountPath };
 
 export type FileNode =
   | { kind: "document"; id: DocumentId }
   | { kind: "folder"; id: FolderId }
-  | { kind: "source"; id: ContextSourceId }
+  | { kind: "source"; id: TreeListId }
   | { kind: "work"; id: WorkId }
   | { kind: "project"; id: ProjectId }
   | { kind: "account"; id: UserId };
@@ -111,7 +114,7 @@ export interface FileDraftOwnerFacts {
 
 export interface FileFacts {
   target: FileTarget;
-  owner: TreeList;
+  owner: TreeOwner;
   ownerAccountId: UserId;
   projectDeleted: boolean;
   ownerWork: FileWorkFacts | null;
@@ -121,6 +124,7 @@ export interface FileFacts {
   sourceHidden?: boolean;
   survivingDraft?: boolean;
   mount: FileMount;
+  mountNodeId?: DocumentId;
   self: FileNode | null;
   ancestors: readonly FileNode[];
   /**
@@ -193,7 +197,7 @@ export function agentDraftOwner(principal: Principal): DraftOwnerRef {
   return ref;
 }
 
-export function ownerNode(owner: TreeList): FileNode {
+export function ownerNode(owner: TreeOwner): FileNode {
   return owner.kind === "project"
     ? { kind: "project", id: owner.projectId as ProjectId }
     : { kind: "account", id: owner.userId as UserId };

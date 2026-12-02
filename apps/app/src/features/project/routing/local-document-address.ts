@@ -1,4 +1,4 @@
-import { parseToolAddress } from "@meridian/contracts/address";
+import { parseToolAddress, visibleMountedPath } from "@meridian/contracts/address";
 import type {
   CatalogFileEntry,
   CatalogScope,
@@ -20,6 +20,7 @@ export function projectAddressMatchesContextTarget(
   address: ProjectAddress,
   target: {
     scheme: string;
+    mountAlias?: string;
     path: string;
     workId?: string;
     rootThreadId?: string;
@@ -42,13 +43,14 @@ export function projectAddressMatchesContextTarget(
 
 function sameDocument(
   destination: DocumentDestination,
-  target: { scheme: string; path: string; documentId?: string },
+  target: { scheme: string; mountAlias?: string; path: string; documentId?: string },
   addressDocumentId: string | undefined,
 ): boolean {
   if (target.documentId !== undefined && addressDocumentId !== undefined)
     return target.documentId === addressDocumentId;
   return (
     destination.scheme === target.scheme &&
+    (destination.mountAlias ?? undefined) === (target.mountAlias ?? undefined) &&
     canonicalDocumentPath(destination.path) === canonicalDocumentPath(target.path)
   );
 }
@@ -67,7 +69,7 @@ function authorityOf(
   },
   scheme: string,
 ): ProjectContextAuthority | null {
-  if (scheme === "user") return { kind: "user", userId: input.accountId };
+  if (scheme === "home") return { kind: "user", userId: input.accountId };
   if (scheme !== "scratch") return { kind: "project", projectId: input.projectId };
   const mount = parseToolAddress(file.uri)?.mount;
   if (mount?.kind !== "scratch" || !mount.owner) return null;
@@ -142,6 +144,8 @@ export function resolveReplayAddress(input: {
   boundDocumentId: string | null;
 }): ReplayAddress {
   const requested = `/${canonicalDocumentPath(input.destination.path)}`;
+  if (input.destination.mountAlias && !visibleMountedPath(canonicalDocumentPath(requested)))
+    return { kind: "absent" };
   const resolved = resolveIn(input.tree, (tree) => {
     const owner = resolveLiveRouteDocument({
       path: requested,

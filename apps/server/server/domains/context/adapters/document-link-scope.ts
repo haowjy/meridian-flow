@@ -1,5 +1,5 @@
 import { AsyncLocalStorage } from "node:async_hooks";
-import type { CatalogFolder, ContextSourceId, DraftId } from "@meridian/contracts";
+import type { CatalogFolder, DraftId, TreeListId } from "@meridian/contracts";
 import {
   type CatalogDocument,
   documentPathCandidateNames,
@@ -7,11 +7,12 @@ import {
   parseLinkRef,
   UNREGISTERED_AHEAD,
 } from "@meridian/contracts";
-import { parseToolAddress } from "@meridian/contracts/address";
+import { makeAddress, parseToolAddress, visibleMountedPath } from "@meridian/contracts/address";
 import {
   contextOwner,
   type ProjectContextTreeScheme,
   type ResolvedContextOwner,
+  type SpaceMountSummary,
   sourcePathOf,
 } from "@meridian/contracts/protocol";
 import type { DocumentId, ProjectId, UserId } from "@meridian/contracts/runtime";
@@ -32,19 +33,23 @@ import type {
   ScopePrepareRequest,
 } from "../../collab/index.js";
 import type { FileAccess } from "../../file-policy/index.js";
-import type { AheadHolder, TreeList } from "../../tree/index.js";
+import type { AheadHolder, TreeOwner } from "../../tree/index.js";
 import {
+  activeSpaceMounts,
+  chatUploadUri,
   createTreeReader,
   type DocumentAddressSelection,
   type DocumentCoordinates,
   type IdentityStatus,
   LIVE_TREE,
+  loadChatUploadRows,
   loadDocumentAddresses,
   ownedByRequest,
   type PathQuery,
-  presentSourceId,
+  presentListId,
   resolveCanonicalAddress,
   resolveCanonicalPath,
+  spaceAccessFor,
   type TreeView,
   UnresolvableAddressError,
 } from "../../tree/index.js";
@@ -53,17 +58,18 @@ import { createDrizzleProjectContextAvailability } from "./project-context-avail
 
 type Row = {
   id: string;
-  list: TreeList;
+  list: TreeOwner;
   scheme: ProjectContextTreeScheme;
   owner: ResolvedContextOwner;
   path: string;
   uri: string;
   deleted: boolean;
+  flatUpload?: true;
   image: boolean;
-  manuscript: boolean;
+  space: boolean;
 };
 
-type Place = { uri: string; contextSourceId: ContextSourceId | null; path: string };
+type Place = { uri: string; listId: TreeListId | null; path: string };
 
 type ViewIndex = {
   statuses: ReadonlyMap<DocumentId, IdentityStatus>;
@@ -87,6 +93,9 @@ type Snapshot = {
   resolved: Map<string, Map<string, DocumentId | null>>;
   meanings: Map<string, { settled: string | null; drafts: Record<string, string> } | null>;
   readable: Map<string, boolean>;
+  successions: Map<string, string | null>;
+  spaceNames: Map<string, string>;
+  spaceMounts: Map<string, readonly SpaceMountSummary[]>;
   views: Map<string, ViewIndex>;
 };
 
@@ -181,18 +190,21 @@ export function createDrizzleDocumentLinkScopes(deps: {
       ...(request.folderAddresses ?? []),
     ]);
     const aheads = new Map<string, string | undefined>();
+    const bound = new Set<string>();
     for (const ref of stored.refs) {
       const parsed = parseLinkRef(ref);
-      if (parsed?.kind === "doc") ids.add(parsed.documentId);
+      if (parsed?.kind === "doc") bound.add(parsed.documentId);
       else if (parsed?.kind === "folder") folderIds.add(parsed.folderId);
       else if (parsed?.kind === "ahead") aheads.set(parsed.aheadId, parsed.targetDocumentId);
     }
-    for (const documentId of await loadMeanings(snapshot, aheads, views)) ids.add(documentId);
+    for (const documentId of await loadMeanings(snapshot, aheads, views)) bound.add(documentId);
+    for (const id of bound) ids.add(id);
 
     const newIds = [...ids].filter((id) => !snapshot.rows.has(id));
     const loadedById = await loadRows({ ids: newIds }, views);
     for (const id of newIds) snapshot.rows.set(id, null);
     for (const row of loadedById) remember(snapshot, row);
+    await loadSuccessions(snapshot, bound, views);
 
     if (holder && request.written?.length) {
       for (const target of writtenAddresses(request.written, holderUri, request.uploadsChat)) {
@@ -211,7 +223,87 @@ export function createDrizzleDocumentLinkScopes(deps: {
 
     await loadViews(snapshot, views);
     await loadReadability(snapshot);
+    await loadCrossSpaceSpelling(
+      snapshot,
+      request.holders.map(({ documentId }) => documentId),
+    );
     await loadFolders(snapshot, views, folderIds, folderAddresses);
+  }
+
+  async function loadSuccessions(
+    snapshot: Snapshot,
+    requested: ReadonlySet<string>,
+    views: readonly LinkView[],
+  ) {
+    if (!snapshot.viewer || !isUuid(snapshot.viewer)) return;
+    const seeds = [...requested].filter((id) => !snapshot.successions.has(id));
+    if (!seeds.length) return;
+    for (const id of seeds) snapshot.successions.set(id, null);
+    const edges = await currentDrizzleDb(db).execute<{
+      old_id: string;
+      new_id: string;
+    }>(sql`
+      WITH RECURSIVE chain(old_id, new_id) AS (
+        SELECT NULL::uuid, d.id
+        FROM documents d JOIN projects ON projects.id = d.project_id
+        WHERE d.id IN (${uuidList(seeds)}) AND ${spaceAccessFor(snapshot.viewer)}
+        UNION
+        SELECT s.old_document_id, s.new_document_id
+        FROM chain
+        JOIN document_successions s ON s.old_document_id = chain.new_id
+        JOIN documents d ON d.id = s.new_document_id
+        JOIN projects ON projects.id = d.project_id
+        WHERE ${spaceAccessFor(snapshot.viewer)}
+          AND NOT EXISTS (
+            SELECT 1 FROM tree_nodes live
+            WHERE live.id = chain.new_id AND live.trash_record IS NULL
+          )
+      )
+      SELECT old_id, new_id FROM chain WHERE old_id IS NOT NULL
+    `);
+    const unloaded = new Set<string>();
+    for (const edge of edges) {
+      snapshot.successions.set(edge.old_id, edge.new_id);
+      if (!snapshot.rows.has(edge.new_id)) unloaded.add(edge.new_id);
+    }
+    for (const id of unloaded) snapshot.rows.set(id, null);
+    for (const row of await loadRows({ ids: [...unloaded] }, views)) remember(snapshot, row);
+  }
+
+  async function loadCrossSpaceSpelling(snapshot: Snapshot, holders: readonly string[]) {
+    const viewer = snapshot.viewer;
+    if (!viewer) return;
+    const holderSpaces = new Set([snapshot.projectId]);
+    for (const id of holders) {
+      const row = snapshot.rows.get(id);
+      if (row) holderSpaces.add(projectOf(row));
+    }
+    const targets = new Set<string>();
+    for (const row of snapshot.rows.values()) {
+      if (!row?.space || !snapshot.readable.get(row.id)) continue;
+      const id = projectOf(row);
+      if (id && !snapshot.spaceNames.has(id) && (holderSpaces.size > 1 || !holderSpaces.has(id)))
+        targets.add(id);
+    }
+    if (targets.size > 0) {
+      const spaces = await currentDrizzleDb(db).execute<{ id: string; name: string }>(sql`
+        SELECT id, name FROM projects
+        WHERE id IN (${uuidList([...targets])}) AND ${spaceAccessFor(viewer)}
+      `);
+      for (const space of spaces) snapshot.spaceNames.set(space.id, space.name);
+    }
+    if (snapshot.spaceNames.size === 0) return;
+    await Promise.all(
+      [...holderSpaces].flatMap((id) =>
+        id && !snapshot.spaceMounts.has(id)
+          ? [
+              activeSpaceMounts(db, id, viewer).then((mounts) =>
+                snapshot.spaceMounts.set(id, mounts),
+              ),
+            ]
+          : [],
+      ),
+    );
   }
 
   async function loadFolders(
@@ -230,11 +322,11 @@ export function createDrizzleDocumentLinkScopes(deps: {
       const places = await placesOf({ holderProjectId: snapshot.projectId as ProjectId }, wanted);
       const found = await tree.folderIdsAt(
         treeViewOf(view),
-        places.flatMap((place) => (place.contextSourceId ? [place as PathQuery] : [])),
+        places.flatMap((place) => (place.listId ? [place as PathQuery] : [])),
       );
       let next = 0;
       const addressIds = new Map<string, string | null>(
-        places.map((place) => [place.uri, place.contextSourceId ? (found[next++] ?? null) : null]),
+        places.map((place) => [place.uri, place.listId ? (found[next++] ?? null) : null]),
       );
       const ids = new Set([
         ...[...snapshot.folderIds].filter((id) => !byId.has(id)),
@@ -367,12 +459,38 @@ export function createDrizzleDocumentLinkScopes(deps: {
         ? { holderUserId: snapshot.viewer as UserId }
         : null;
     if (!holder) return;
-    const places = (await placesOf(holder, uris)).flatMap((place) =>
-      place.contextSourceId ? [place as Place & PathQuery] : [],
-    );
+    const uploadAddresses = snapshot.projectId
+      ? await coordinatesOf(
+          snapshot.projectId,
+          uris.filter((uri) => parseToolAddress(uri)?.mount.kind === "uploads"),
+        )
+      : [];
+    const uploads = new Map<string, DocumentId>();
+    for (const address of uploadAddresses) {
+      if (!address.chatThreadId || address.owner.kind !== "project") continue;
+      const [row] = await loadChatUploadRows(db, {
+        projectId: address.owner.projectId,
+        chatId: address.chatThreadId,
+        path: address.path,
+      });
+      if (row && !row.hidden && !row.contentPurgedAt)
+        uploads.set(chatUploadUri(row.chatRef, row.path), row.documentId);
+    }
+    const places = (
+      await placesOf(
+        holder,
+        uris.filter((uri) => parseToolAddress(uri)?.mount.kind !== "uploads"),
+      )
+    ).flatMap((place) => (place.listId ? [place as Place & PathQuery] : []));
     const named = new Set<string>();
     for (const view of new Map(views.map((item) => [viewKey(item), item])).values()) {
       const answers = snapshot.resolved.get(viewKey(view)) ?? new Map();
+      for (const uri of uris) {
+        if (parseToolAddress(uri)?.mount.kind !== "uploads") continue;
+        const id = uploads.get(uri) ?? null;
+        answers.set(uri, id);
+        if (id && !snapshot.rows.get(id)) named.add(id);
+      }
       const found = await tree.resolveDocumentAddresses(treeViewOf(view), places);
       places.forEach((place, index) => {
         const answer = found[index];
@@ -389,12 +507,12 @@ export function createDrizzleDocumentLinkScopes(deps: {
   }
 
   async function placesOf(holder: AheadHolder, uris: readonly string[]): Promise<Place[]> {
-    const sources = new Map<string, Promise<ContextSourceId | null>>();
+    const sources = new Map<string, Promise<TreeListId | null>>();
     return Promise.all(
       uris.map(async (uri) => {
         const parsed = parseToolAddress(uri);
         const at = parsed && sourcePathOf(parsed);
-        if (!at || parsed?.normalized !== uri) return { uri, contextSourceId: null, path: "" };
+        if (!at || parsed?.normalized !== uri) return { uri, listId: null, path: "" };
         const { scheme, path } = at;
         const key = JSON.stringify([scheme, parsed.mount]);
         let source = sources.get(key);
@@ -402,7 +520,7 @@ export function createDrizzleDocumentLinkScopes(deps: {
           source = (async () => {
             try {
               const coordinates = await resolveCanonicalPath(db, { ...holder, address: uri });
-              return await presentSourceId(db, {
+              return await presentListId(db, {
                 scheme: coordinates.scheme,
                 workId: coordinates.workId,
                 rootThreadId: coordinates.rootThreadId,
@@ -416,7 +534,7 @@ export function createDrizzleDocumentLinkScopes(deps: {
           })();
           sources.set(key, source);
         }
-        return { uri, contextSourceId: await source, path };
+        return { uri, listId: await source, path };
       }),
     );
   }
@@ -459,7 +577,25 @@ export function createDrizzleDocumentLinkScopes(deps: {
           uri: address.uri,
           deleted: address.deleted,
           image: address.image,
-          manuscript: address.scheme === "manuscript" && address.sourceWorkId === null,
+          space: address.scheme === "space",
+        });
+      }
+    }
+    if ("ids" in selection) {
+      for (const row of await loadChatUploadRows(db, {
+        ids: selection.ids.filter((id) => !found.has(id)),
+      })) {
+        found.set(row.documentId, {
+          id: row.documentId,
+          list: { kind: "project", projectId: row.projectId },
+          scheme: "uploads",
+          owner: contextOwner(null, null, row.chatId),
+          path: row.path,
+          uri: chatUploadUri(row.chatRef, row.path),
+          deleted: row.hidden || row.contentPurgedAt !== null,
+          flatUpload: true,
+          image: row.mimeType?.startsWith("image/") ?? false,
+          space: false,
         });
       }
     }
@@ -547,6 +683,9 @@ export function createDrizzleDocumentLinkScopes(deps: {
         resolved: new Map(),
         meanings: new Map(),
         readable: new Map(),
+        successions: new Map(),
+        spaceNames: new Map(),
+        spaceMounts: new Map(),
         views: new Map(),
       };
       try {
@@ -569,13 +708,11 @@ export function createDrizzleDocumentLinkScopes(deps: {
       const holderRow = snapshot.rows.get(documentId);
       if (holderRow === undefined) miss(`holder:${documentId}`);
       const status = snapshot.views.get(viewKey(view))?.statuses.get(documentId as DocumentId);
+      const uri = status?.kind === "visible" ? status.address.uri : (holderRow?.uri ?? null);
+      const projectId = (holderRow && projectOf(holderRow)) ?? snapshot.projectId ?? "";
       return createHolderLinkScope(
-        {
-          uri: status?.kind === "visible" ? status.address.uri : (holderRow?.uri ?? null),
-          projectId: (holderRow && projectOf(holderRow)) ?? snapshot.projectId ?? "",
-          view,
-        },
-        snapshotCatalog(snapshot, view, miss),
+        { uri, projectId, view },
+        snapshotCatalog(snapshot, view, miss, uri, projectId),
         miss,
       );
     },
@@ -593,7 +730,7 @@ export function createDrizzleDocumentLinkScopes(deps: {
           projectId: snapshot.projectId ?? "",
           view,
         },
-        snapshotCatalog(snapshot, view, miss),
+        snapshotCatalog(snapshot, view, miss, uri),
         miss,
       );
     },
@@ -616,10 +753,18 @@ export function createDrizzleDocumentLinkScopes(deps: {
       }
       if (candidate === null) return null;
       await prepare({ holders: [], refs: [`doc:${candidate}`], views: [view] });
+      const row = snapshot.rows.get(candidate);
       const document = snapshotCatalog(snapshot, view, () => {}).document(candidate);
       const status = snapshot.views.get(viewKey(view))?.statuses.get(candidate as DocumentId);
-      return document && reachable(document) && status?.kind === "visible"
-        ? { documentId: candidate, uri: status.address.uri }
+      return document &&
+        reachable(document) &&
+        row &&
+        ownedByRequest(row.list, {
+          projectId: snapshot.projectId,
+          accountId: snapshot.viewer,
+        }) &&
+        (status?.kind === "visible" || row.flatUpload)
+        ? { documentId: candidate, uri: document.uri }
         : null;
     },
   };
@@ -668,6 +813,8 @@ function snapshotCatalog(
   snapshot: Snapshot,
   view: LinkView,
   miss: (key: string) => void,
+  holderUri: string | null = null,
+  holderProjectId = snapshot.projectId,
 ): HolderCatalog & { draftCreatedAt(uri: string): CatalogDocument | null } {
   const key = viewKey(view);
   const owned = (row: Row) =>
@@ -679,6 +826,16 @@ function snapshotCatalog(
     return UNLOADED;
   };
   const toDocument = (row: Row): CatalogDocument | null | typeof UNLOADED => {
+    if (row.flatUpload)
+      return {
+        documentId: row.id,
+        owner: row.owner,
+        projectId: projectOf(row),
+        uri: row.uri,
+        presence: row.deleted ? "deleted" : "live",
+        readable: snapshot.readable.get(row.id) ?? false,
+        nameable: owned(row),
+      };
     const status = statusOf(row);
     if (status === UNLOADED) return UNLOADED;
     if (status.kind === "gone") return null;
@@ -703,6 +860,23 @@ function snapshotCatalog(
       nameable: owned(row),
     };
   };
+  const fromHome = holderUri !== null && parseToolAddress(holderUri)?.mount.kind === "home";
+  const crossSpace = (row: Row, path: string) => {
+    if (!row.space || !snapshot.readable.get(row.id)) return null;
+    const targetSpaceId = projectOf(row);
+    if (!targetSpaceId || (!fromHome && holderProjectId === targetSpaceId)) return null;
+    const title = snapshot.spaceNames.get(targetSpaceId);
+    if (title === undefined) return null;
+    const mount =
+      !fromHome && holderProjectId && visibleMountedPath(path)
+        ? snapshot.spaceMounts
+            .get(holderProjectId)
+            ?.find(({ targetSpaceId: target }) => target === targetSpaceId)
+        : null;
+    return mount
+      ? { uri: makeAddress({ kind: "mount", alias: mount.alias }, path).normalized }
+      : { uri: `unmounted:${title}/${path}`, unmounted: { id: targetSpaceId, title, path } };
+  };
   const reachedAt = (uri: string): CatalogDocument | null | undefined => {
     const id = snapshot.resolved.get(key)?.get(uri);
     if (id === undefined) {
@@ -717,7 +891,7 @@ function snapshotCatalog(
   const images = (uri: string) => {
     const found: { row: Row; kind: IdentityStatus["kind"] }[] = [];
     for (const row of snapshot.byUri.get(uri) ?? []) {
-      if (!row.image || !row.manuscript) continue;
+      if (!row.image || !row.space) continue;
       const status = statusOf(row);
       if (status === UNLOADED) return UNLOADED;
       found.push({ row, kind: status.kind });
@@ -752,7 +926,17 @@ function snapshotCatalog(
       if (row === undefined) return undefined;
       if (row === null) return null;
       const document = toDocument(row);
-      return document === UNLOADED ? undefined : document;
+      if (document === UNLOADED) return undefined;
+      const live = snapshot.views.get("live")?.statuses.get(id as DocumentId);
+      if (document && snapshot.successions.get(id)) return { ...document, presence: "deleted" };
+      if (document?.presence !== "live" || live?.kind !== "visible") return document;
+      const spelled = crossSpace(row, live.address.path);
+      return spelled ? { ...document, ...spelled, nameable: true } : document;
+    },
+    successor(id) {
+      if (snapshot.rows.has(id)) return snapshot.successions.get(id) ?? null;
+      miss(`doc:${id}`);
+      return undefined;
     },
     folder(id) {
       if (!snapshot.folderIds.has(id)) return undefined;
@@ -782,12 +966,25 @@ function snapshotCatalog(
     assetAddress(id) {
       const row = snapshot.rows.get(id);
       if (row === undefined) return undefined;
-      if (!row?.image || !owned(row)) return null;
+      if (!row?.image) return null;
+      if (row.flatUpload)
+        return owned(row) && !row.deleted && snapshot.readable.get(id)
+          ? { kind: "last", uri: row.uri }
+          : null;
       const status = statusOf(row);
       if (status === UNLOADED) return undefined;
-      if (status.kind === "gone") return null;
-      if (row.manuscript && status.kind === "visible") return { kind: "path", path: row.path };
-      if (row.manuscript) {
+      if (status.kind === "visible") {
+        const spelled = crossSpace(row, status.address.path);
+        if (spelled)
+          return {
+            kind: "last",
+            uri: spelled.uri,
+            ...(spelled.unmounted ? { unmounted: true } : {}),
+          };
+        if (row.space && owned(row)) return { kind: "path", path: row.path };
+      }
+      if (status.kind === "gone" || !owned(row)) return null;
+      if (row.space) {
         if (!snapshot.addresses.has(row.uri)) return undefined;
         const deleted = soleDeletedImage(row.uri);
         if (deleted === UNLOADED) return undefined;

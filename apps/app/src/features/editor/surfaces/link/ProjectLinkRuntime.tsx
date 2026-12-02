@@ -1,6 +1,8 @@
+import { visibleMountedPath } from "@meridian/contracts/address";
 import type { Editor } from "@tiptap/core";
 import { useCallback, useEffect, useMemo } from "react";
-
+import { contextRouteRequest } from "@/client/project-shell/project-route";
+import type { OpenDocumentOutcome } from "@/client/stores";
 import {
   getLinkAnswerCache,
   getLinkSurface,
@@ -15,25 +17,53 @@ import {
   useLinkFollower,
 } from "@/features/links";
 import { useReferenceDragStart } from "@/features/project/context/entry-drag/reference-source";
-import { useOpenProjectDocument } from "@/features/project/context/open-project-document";
+import {
+  useOpenProjectDocument,
+  useProjectDocumentNavigationProjectId,
+} from "@/features/project/context/open-project-document";
 import { useLinkPlacement } from "@/features/project/review-launch";
+import { useOpenContextRoute } from "@/features/project/routing/ProjectNavigationContext";
 import { useOptionalOpenProjectFolder } from "@/features/project/side/SideView";
 
 import { useEditorScope } from "../../editor-scope";
 
 export function useEditorLinkDestination(): LinkDestination {
-  const { projectId, workId, draftId } = useEditorScope();
-  const openDocument = useOpenProjectDocument(projectId ?? undefined);
+  const { projectId, workId, draftId, mountAlias } = useEditorScope();
+  const consumingProject = useProjectDocumentNavigationProjectId();
+  const openDocument = useOpenProjectDocument(
+    (mountAlias ? consumingProject : projectId) ?? undefined,
+  );
+  const openRoute = useOpenContextRoute();
   const openLive = useCallback(
-    (document: LinkDocumentRef, placeBeside?: () => boolean) =>
-      openDocument({
+    async (
+      document: LinkDocumentRef,
+      placeBeside?: () => boolean,
+    ): Promise<OpenDocumentOutcome> => {
+      if (mountAlias && document.spacePath && openRoute) {
+        const path = document.spacePath.replace(/^\/+/, "");
+        if (!visibleMountedPath(path)) return { kind: "refused", reason: "gone" };
+        const result = await openRoute(
+          contextRouteRequest({
+            scheme: "space",
+            mountAlias,
+            path,
+            documentId: document.documentId,
+          }),
+        );
+        if (result.kind === "applied")
+          return { kind: "committed", documentId: document.documentId };
+        if (result.kind === "failed") return { kind: "refused", reason: "lookup-failed" };
+        return { kind: "cancelled" };
+      }
+      return openDocument({
         documentId: document.documentId,
         placeBeside,
         ...(document.trashed ? { trashed: true as const } : {}),
         ...(document.focus ? { focus: true as const } : {}),
         workId: workId ?? undefined,
-      }),
-    [openDocument, workId],
+      });
+    },
+    [mountAlias, openDocument, openRoute, workId],
   );
   const place = useLinkPlacement(projectId, draftId ?? null);
   return useCallback<LinkDestination>(

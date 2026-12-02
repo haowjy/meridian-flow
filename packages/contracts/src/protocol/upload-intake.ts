@@ -51,5 +51,13 @@ export type UploadIntakeStatus =
   | { state: "missing" };
 
 export type ChatUploadsResult = {
-  uploads: readonly { documentId: string; attachedAt: string }[];
+  uploads: readonly {
+    documentId: string;
+    name: string;
+    fileType: Filetype;
+    uri: string;
+    editable: boolean;
+    attachedAt: string;
+    chatRef: string | null;
+  }[];
 };

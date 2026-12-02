@@ -1,11 +1,9 @@
 import type { Filetype, UploadOwner } from "@meridian/contracts/protocol";
-import { sourceAddress } from "@meridian/contracts/protocol";
 import type { Database } from "@meridian/database";
 import { projects, threads, uploadIntakes } from "@meridian/database/schema";
 import { and, eq, isNull, lt, sql } from "drizzle-orm";
 import { currentDrizzleDb, runInDrizzleTransaction } from "../../../shared/drizzle-transaction.js";
-import { createTreeReader } from "../../tree/index.js";
-import { createChatContextDocumentStore } from "../context-source-provisioning.js";
+import { chatUploadUri, createTreeReader } from "../../tree/index.js";
 import type { ProjectHintPort } from "../ports/project-hints.js";
 import {
   claimedOf,
@@ -18,14 +16,6 @@ import {
 
 type IntakeRow = typeof uploadIntakes.$inferSelect;
 
-function uploadUri(chatRef: string | null, path: string): string {
-  return sourceAddress(
-    "uploads",
-    path,
-    chatRef ? { kind: "chat", chatRef } : { kind: "contextual" },
-  ).normalized;
-}
-
 function mapRow(row: IntakeRow, chatRef: string | null): UploadReservation {
   return {
     projectId: row.projectId,
@@ -37,7 +27,7 @@ function mapRow(row: IntakeRow, chatRef: string | null): UploadReservation {
     sizeBytes: row.sizeBytes,
     finalPath: row.finalPath,
     objectKey: row.objectKey,
-    canonicalUri: row.finalPath && row.ownerThreadId ? uploadUri(chatRef, row.finalPath) : null,
+    canonicalUri: row.finalPath && row.ownerThreadId ? chatUploadUri(chatRef, row.finalPath) : null,
     fileType: row.fileType as Filetype | null,
     state: row.state as UploadReservation["state"],
     updatedAt: row.updatedAt,
@@ -80,7 +70,6 @@ async function resolveOwner(
   db: Database,
   owner: Extract<UploadOwner, { kind: "chat" }>,
   actorUserId: string,
-  hints: Pick<ProjectHintPort, "publishSourcesHint">,
 ) {
   const activeDb = currentDrizzleDb(db);
   if (!(await projectOwnedBy(db, owner.projectId, actorUserId))) return null;
@@ -90,14 +79,12 @@ async function resolveOwner(
     .where(eq(threads.id, owner.chatId as never))
     .limit(1);
   if (chat && (chat.kind !== "primary" || chat.projectId !== owner.projectId)) return null;
-  const store = createChatContextDocumentStore(db, owner.projectId, owner.chatId, "uploads", hints);
-  const sourceId = await store.contextSourceId();
-  return { sourceId, chatRef: chat?.ref ?? null };
+  return { chatRef: chat?.ref ?? null };
 }
 
 export function createDrizzleUploadIntakeRepository(
   db: Database,
-  hints: Pick<ProjectHintPort, "publishSourcesHint">,
+  hints: Pick<ProjectHintPort, "publishChatUploadsHint">,
 ): UploadIntakeRepository {
   async function chatRefOf(chatId: string | null): Promise<string | null> {
     if (chatId === null) return null;
@@ -151,9 +138,9 @@ export function createDrizzleUploadIntakeRepository(
           }
           const placement =
             requester.kind === "chat"
-              ? await resolveOwner(db, requester, input.actorUserId, hints)
+              ? await resolveOwner(db, requester, input.actorUserId)
               : (await projectOwnedBy(db, requester.projectId, input.actorUserId))
-                ? { sourceId: null, chatRef: null }
+                ? { chatRef: null }
                 : null;
           if (!placement) return { kind: "owner_unavailable" };
           const documentId = requester.kind === "source" ? input.intakeId : crypto.randomUUID();
@@ -169,7 +156,6 @@ export function createDrizzleUploadIntakeRepository(
               intakeId: input.intakeId,
               actorUserId: input.actorUserId as never,
               ownerThreadId: requester.kind === "chat" ? (requester.chatId as never) : null,
-              contextSourceId: placement.sourceId,
               documentId: documentId as never,
               filename: input.filename,
               mimeType: input.mimeType,
@@ -257,6 +243,20 @@ export function createDrizzleUploadIntakeRepository(
       if (!reservation) throw new Error("Upload reservation unavailable during finalize");
       return reservation;
     },
+    async chatPathTaken(projectId, chatId, path) {
+      const [row] = await currentDrizzleDb(db)
+        .select({ id: uploadIntakes.documentId })
+        .from(uploadIntakes)
+        .where(
+          and(
+            eq(uploadIntakes.projectId, projectId),
+            eq(uploadIntakes.ownerThreadId, chatId),
+            eq(uploadIntakes.state, "finalized"),
+            eq(uploadIntakes.finalPath, path),
+          ),
+        );
+      return Boolean(row);
+    },
     async finalize(projectId, intakeId, finalPath): Promise<PlacedUpload> {
       const [row] = await currentDrizzleDb(db)
         .update(uploadIntakes)
@@ -265,11 +265,12 @@ export function createDrizzleUploadIntakeRepository(
           and(
             eq(uploadIntakes.projectId, projectId as never),
             eq(uploadIntakes.intakeId, intakeId),
-            sql`${uploadIntakes.state} IN ('object_stored', 'finalized')`,
+            eq(uploadIntakes.state, "object_stored"),
           ),
         )
         .returning();
       if (!row) throw new Error("Upload reservation unavailable during finalize");
+      if (row.ownerThreadId) hints.publishChatUploadsHint(projectId);
       return placedOf(claimedOf(mapRow(row, await chatRefOf(row.ownerThreadId))));
     },
     async listAbandoned(cutoff, limit) {

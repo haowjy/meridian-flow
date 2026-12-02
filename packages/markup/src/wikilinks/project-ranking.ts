@@ -14,7 +14,7 @@ export type Located = {
   segments: string[];
 };
 
-const AREA_ORDER = ["manuscript", "kb", "unfiled", "user", "scratch"];
+const MOUNT_ORDER = ["space", "home", "scratch"] as const;
 
 export function rankWikilinkMatches(
   candidates: readonly Located[],
@@ -31,7 +31,7 @@ export function rankWikilinkMatches(
   const preferred: ((candidate: Located) => boolean)[] = target.folders.length
     ? [
         (candidate) => inHolderArea(candidate) && isPath(candidate, wanted),
-        ...AREA_ORDER.map(
+        ...MOUNT_ORDER.map(
           (scheme) => (candidate: Located) =>
             !inHolderArea(candidate) && candidate.scheme === scheme && isPath(candidate, wanted),
         ),

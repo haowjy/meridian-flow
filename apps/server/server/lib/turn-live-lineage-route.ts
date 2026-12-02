@@ -117,15 +117,7 @@ function serializeLineageRow(
   };
 }
 
-const SECTIONS: readonly ProjectContextTreeScheme[] = [
-  "manuscript",
-  "kb",
-  "user",
-  "unfiled",
-  "agents",
-  "scratch",
-  "uploads",
-];
+const SECTIONS: readonly ProjectContextTreeScheme[] = ["space", "home", "scratch", "uploads"];
 
 function inTreeOrder<Row extends { placement?: TreePlacement; uri: string }>(rows: Row[]): Row[] {
   const section = (row: Row) => {

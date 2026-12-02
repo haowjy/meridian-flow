@@ -2,7 +2,7 @@ import { type AgentsLevel, agentsRootOf } from "@meridian/contracts/agents";
 import { entrySegment, readSegment } from "@meridian/contracts/protocol";
 import type { Database } from "@meridian/database";
 import { LIVE_TREE } from "../../tree/index.js";
-import { createProjectContextDocumentStore } from "../context-source-provisioning.js";
+import { createProjectContextDocumentStore } from "../context-document-store.js";
 import type { ContextDocument } from "../ports/context-document-store.js";
 
 export interface Candidate {

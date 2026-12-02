@@ -159,7 +159,7 @@ function StandingMeta({ standing }: { standing: ConnectionStanding }) {
 function rowDetail(standing: ConnectionStanding, shadowName: string | null): ReactNode {
   switch (standing.kind) {
     case "shadowed":
-      return shadowName ? t`This project's own ${shadowName} is used here.` : null;
+      return shadowName ? t`This space's own ${shadowName} is used here.` : null;
     case "no_tools":
       return t`No tools chosen`;
     case "problem":

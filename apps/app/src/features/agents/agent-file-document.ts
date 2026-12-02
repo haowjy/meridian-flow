@@ -6,7 +6,7 @@ export function useAgentFileDocument(projectId: string) {
   const trees = useProjectTreeViews(projectId, AGENTS_SCHEMES, {});
   return (level: AgentsLevel, path: string): string | null => {
     const root = agentsRootOf(level);
-    const tree = root.scheme === "user" ? trees.user.tree : trees.agents.tree;
+    const tree = root.scheme === "home" ? trees.home.tree : trees.space.tree;
     const entry = tree?.findPath(`/${[root.path, path].filter(Boolean).join("/")}`);
     return entry?.kind === "file" ? entry.documentId : null;
   };
@@ -21,4 +21,4 @@ export function useOpenAgentFile(projectId: string) {
   };
 }
 
-const AGENTS_SCHEMES = ["agents", "user"] as const;
+const AGENTS_SCHEMES = ["space", "home"] as const;

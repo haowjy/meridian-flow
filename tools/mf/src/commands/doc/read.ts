@@ -48,7 +48,7 @@ export const docReadCommand: CommandSpec = {
     const { documentId } = await resolveDocument(session, projectId, target);
     const response = await session.request(
       "GET",
-      apiProjectDocumentReadPath(projectId, documentId),
+      apiProjectDocumentReadPath(target.spaceMount?.targetSpaceId ?? projectId, documentId),
       undefined,
       { decode: jsonResponse(contextReadResponseSchema) },
     );

@@ -1,12 +1,8 @@
-import type { ClosedOwnerWhy } from "@meridian/contracts/commands";
 import {
   type DroppedRecord,
   deleteHides,
   deleteStands,
-  isSourceRoot,
   LIVE,
-  sourceIdOf,
-  type TreeProjection,
   TreeWriter,
   takeBackAll,
   type View,
@@ -31,24 +27,13 @@ export type TreeStep = {
   was: ReadonlyMap<string, Was>;
   records: readonly string[];
   draft: string | null;
-  sources: readonly string[];
   nodes: readonly string[];
-  waits?: readonly string[];
   ended?: () => void;
   rested?: () => void;
 };
 
-export type ClosedOwner = { why: ClosedOwnerWhy; owner?: string };
-
-export type ClosedOwners = {
-  source(sourceId: string): ClosedOwner | null;
-};
-
-export const NOTHING_CLOSED: ClosedOwners = { source: () => null };
-
 export type PressStep = {
   kind: "press";
-  sources: readonly string[];
   nodes: readonly string[];
   undo(): Promise<boolean>;
 };
@@ -133,15 +118,6 @@ function stackOf(session: TreeListSession): UndoStep[] {
   return stack;
 }
 
-export function shownSourceOf(projection: TreeProjection, node: string): string | null {
-  let at = projection.nodes.get(node);
-  for (let hops = 0; at && hops < 10_000; hops += 1) {
-    if (isSourceRoot(at.parent)) return sourceIdOf(at.parent);
-    at = projection.nodes.get(at.parent);
-  }
-  return null;
-}
-
 export function dropUndoStep(session: TreeListSession, step: UndoStep): void {
   const stack = stackOf(session);
   const at = stack.indexOf(step);
@@ -156,52 +132,35 @@ export function pushUndoStep(session: TreeListSession, step: UndoStep): void {
     show(session, step.gesture === "create" ? null : { kind: "step", step });
 }
 
-function waitsForClosed(step: TreeStep, closed: ClosedOwners): boolean {
-  const waits = step.waits ?? [];
-  return waits.length > 0 && waits.every((source) => closed.source(source) !== null);
-}
-
-const fits = (step: UndoStep, source: string | null, view: View) =>
-  (step.kind === "press" || step.draft === view.draft) &&
-  (source === null || step.sources.length === 0 || step.sources.includes(source));
-
 export async function undoLatest(
   session: TreeListSession,
-  source: string | null,
   view: View,
   actor: string,
-  closed: ClosedOwners,
 ): Promise<UndoOutcome> {
+  if (session.getSnapshot().readOnly) return { kind: "nothing" };
   actedIn(session);
   show(session, null);
-  return takeLatest(session, source, view, actor, closed);
+  return takeLatest(session, view, actor);
 }
 
 async function takeLatest(
   session: TreeListSession,
-  source: string | null,
   view: View,
   actor: string,
-  closed: ClosedOwners,
 ): Promise<UndoOutcome> {
   const stack = stackOf(session);
   for (let at = stack.length - 1; at >= 0; at -= 1) {
     const step = stack[at] as UndoStep;
-    if (!fits(step, source, view)) continue;
+    if (step.kind === "tree" && step.draft !== view.draft) continue;
     if (step.kind === "press") {
       return (await step.undo()) ? { kind: "undone", nodes: step.nodes } : { kind: "nothing" };
     }
-    if (waitsForClosed(step, closed) || rests(session, step)) continue;
+    if (rests(session, step)) continue;
     stack.splice(at, 1);
-    const back = takeBack(session, step, view, actor, closed);
-    if (back === "undone") {
+    const undone = takeBack(session, step, view, actor);
+    if (undone) {
       step.ended?.();
       return { kind: "undone", nodes: step.nodes };
-    }
-    if (back.length > 0) {
-      step.waits = back;
-      stack.splice(at, 0, step);
-      return { kind: "nothing" };
     }
     step.ended?.();
   }
@@ -212,8 +171,8 @@ export async function undoStep(
   session: TreeListSession,
   step: UndoStep,
   actor: string,
-  closed: ClosedOwners,
 ): Promise<boolean> {
+  if (session.getSnapshot().readOnly) return false;
   if (step.kind === "press") return step.undo();
   const stack = stackOf(session);
   const at = stack.indexOf(step);
@@ -222,16 +181,11 @@ export async function undoStep(
   actedIn(session);
   show(session, null);
   const view = step.draft === null ? LIVE : { draft: step.draft };
-  const back = takeBack(session, step, view, actor, closed);
-  if (back === "undone") {
+  const undone = takeBack(session, step, view, actor);
+  if (undone) {
     step.ended?.();
     show(session, null);
     return true;
-  }
-  if (back.length > 0) {
-    step.waits = back;
-    stack.splice(Math.min(at, stack.length), 0, step);
-    return false;
   }
   step.ended?.();
   return false;
@@ -281,27 +235,12 @@ function writerOf(session: TreeListSession, view: View) {
   );
 }
 
-function takeBack(
-  session: TreeListSession,
-  step: TreeStep,
-  view: View,
-  actor: string,
-  closed: ClosedOwners,
-): "undone" | string[] {
+function takeBack(session: TreeListSession, step: TreeStep, view: View, actor: string): boolean {
   const writer = writerOf(session, view);
   const walked = takeBackAll(
     writer,
     actor,
     [...step.records].reverse().map((id) => ({ id, view })),
-    (source) => closed.source(source) !== null,
   );
-  const answers = [...walked.values()];
-  if (answers.some((back) => typeof back !== "string" && !("closed" in back))) return "undone";
-  return [
-    ...new Set(
-      answers.flatMap((back) =>
-        typeof back !== "string" && "closed" in back ? [back.closed] : [],
-      ),
-    ),
-  ];
+  return [...walked.values()].some((back) => typeof back !== "string");
 }

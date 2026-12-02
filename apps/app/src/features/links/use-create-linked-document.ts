@@ -13,11 +13,7 @@ import { makeFolders, type TreeActions } from "@/core/project-tree/tree-actions"
 import { useTreeVersion } from "@/core/project-tree/tree-version";
 import type { TreeView } from "@/core/project-tree/tree-view";
 
-const CREATABLE_LINK_SCHEMES = [
-  "manuscript",
-  "kb",
-  "user",
-] as const satisfies readonly CreatableLinkScheme[];
+const CREATABLE_LINK_SCHEMES = ["space", "home"] as const satisfies readonly CreatableLinkScheme[];
 
 export type LinkCreationTarget = {
   scheme: CreatableLinkScheme;
@@ -58,7 +54,7 @@ export function useCreateLinkedDocument(projectId: string | null): CreateLinkedD
   const create = useCallback(
     (target: LinkCreationTarget) => {
       const tree = trees[target.scheme].tree;
-      const actions = target.scheme === "user" ? accountActions : projectActions;
+      const actions = target.scheme === "home" ? accountActions : projectActions;
       const made = tree && createAt(tree, actions, target);
       setFailed(made === null);
       return made;

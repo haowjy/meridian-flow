@@ -123,3 +123,8 @@ the response keeps that destination, including a subagent spawned in the
 response; the tool does not read the chat's current draft.
 
 [kb-frozen-prefix]: https://github.com/haowjy/meridian-flow-docs/blob/main/kb/wiki/agents/request-prefix.md
+
+Attached Space paths and modes are live request context, not part of the bake.
+The runtime reads this inventory for the acting account when preparing each
+turn and appends it to the baked prompt. Saving the initial bake does not freeze
+the inventory.

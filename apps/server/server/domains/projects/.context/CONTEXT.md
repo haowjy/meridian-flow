@@ -5,23 +5,23 @@ Work lifecycle is in the [archive and delete][archive], [write-key][fence] and [
 ## New-account bootstrap
 
 An account with no live project gets one at sign-in: the project, its locked No Work, its
-sources and its first `Chapter 1` commit in one transaction. The bootstrap
+starter folders and its first `Chapter 1` commit in one transaction. The bootstrap
 (`adapters/drizzle-project-bootstrap.ts`) makes the project through the project repository's
 `create` without a title so it gets the same default title as any untitled project. Bootstrap
 takes the account and new project write keys, rechecks for a live project and seeds the chapter. Authenticated entry asks
 "has a live project" lock-free (`ensureDefaultBootstrapReady`), and only an account without one
 enters the locked bootstrap: running it on every request made the warm path pay for work it no
 longer needed. So after the writer deletes their last project, the next sign-in makes another.
-No project is special: the home folder (`~/`) is the account's own source, made with
-the account by a trigger, not a source of the first project. A failed seed leaves the account
+No project is special: the home folder (`~/`) is the account's own tree, made with
+the account by a trigger, not part of the first Space. A failed seed leaves the account
 without a project for a later attempt and doesn't fail the request that found it. `./mf
 --project default` reads the oldest live project from `GET /api/projects` and has no route that
 re-enters the bootstrap.
 
-## Project library counts
+## Space library counts
 
-The list counts Live documents in Manuscript, Knowledge and Unfiled. It leaves out Trash,
-Work-only versions, Scratch, uploads, Agent files and the account's Your files. It adds the word
+The list counts Live documents on each Space’s own tree, including Unfiled. It leaves out Trash,
+Work-only versions, Scratch, uploads, the `.agents/` folder, Your files and documents in attached Spaces. It adds the word
 counts from the existing block index, not a read of each document room, so a count follows the
 index when typing is still being saved.
 
@@ -41,14 +41,13 @@ Lifecycle writes take the project key and publish `{ workId }` through
 `FileAccessChanges` in the same transaction so Scratch, Uploads, and the documents only the Work
 has reconnect at their new access level.
 
-Work deletion marks primary chats, result rows and the Work's context sources with
-`deletedByWorkId`; restore clears exactly the rows marked by that deletion. A source's end is
-its row's: the cascade writes no node, because the project's tree list is the only writer of
-node rows and its replay follows the source. Drafts and their drafts remain until purge, so
-restore finds them. Purge ends the Work's drafts through collab's Discard, which settles every
-pending record of the Work (`collab/.context/press.md`, "Work purge"); the documents it drafted are then in no view and
-context retention releases them after its window. Purge also deletes the documents of the Work's own nodes before
-their source rows go (the nodes follow the sources by foreign key).
+Work deletion marks primary chats and result rows with `deletedByWorkId`; restore clears
+exactly the rows marked by that deletion. Scratch list access follows the Work or lineage;
+deletion writes no tree nodes. The lists and drafts remain until purge, so restore finds them.
+Purge ends the Work's drafts through collab's Discard, which settles every pending record of
+the Work (`collab/.context/press.md`, "Work purge"); the documents it drafted are then in no view
+and context retention releases them after its window. Purge also deletes documents owned by
+the Work's Scratch lists before dropping those lists.
 
 Delete, restore, archive and unarchive take the project and account keys. An
 admission into either list checks whether the destination Work is open, even if

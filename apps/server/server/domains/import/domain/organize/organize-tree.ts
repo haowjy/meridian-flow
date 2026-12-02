@@ -1,3 +1,4 @@
+import type { ImportArea } from "@meridian/contracts";
 import { parseToolAddress } from "@meridian/contracts/address";
 import { entrySegment, renderFilename, sourcePathOf } from "@meridian/contracts/protocol";
 import { shownName, suffixesInArrival } from "@meridian/project-tree";
@@ -6,7 +7,7 @@ import type { ImportPlacement } from "../placement.js";
 import { type PlannedNode, planWithDerivedIds } from "../plan.js";
 
 export type DestinationSnapshot = {
-  area: "manuscript" | "kb" | "unfiled";
+  area: ImportArea;
   folderId: string | null;
   uri: string;
   fellBack: boolean;
@@ -75,12 +76,7 @@ export async function buildOrganizedTree(input: {
       { projectId: input.record.projectId },
       input.record.folderId,
     )
-  ).map((node) =>
-    effectiveNode(
-      { ...node, area: node.area ?? (source.scheme as DestinationSnapshot["area"]) },
-      entriesById,
-    ),
-  );
+  ).map((node) => effectiveNode({ ...node, area: node.area ?? "space" }, entriesById));
   const plannedFolders = new Set(
     nodes.filter((node) => node.kind === "folder").map((node) => node.id),
   );

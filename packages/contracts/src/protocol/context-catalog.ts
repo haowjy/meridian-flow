@@ -1,13 +1,12 @@
 import type {
-  ContextSourceId,
   DocumentId,
   DraftId,
   FolderId,
   ProjectId,
+  TreeListId,
   UserId,
   WorkId,
 } from "../ids.js";
-import type { ContextSourcesHint } from "./context-sources.js";
 import type { Filetype, TrackedSchemaType } from "./filetype.js";
 import type { DocumentFileType } from "./http-types.js";
 
@@ -23,8 +22,8 @@ export type CatalogFolderEntry = {
   locationVersion?: string;
   entryId: FolderId;
   scope: CatalogScope;
-  sourceId: ContextSourceId;
-  parentId: ContextSourceId | FolderId;
+  sourceId: TreeListId;
+  parentId: TreeListId | FolderId;
   name: string;
   path: readonly string[];
   uri: string;
@@ -38,8 +37,8 @@ type CatalogFileEntryBase = {
   locationVersion?: string;
   entryId: DocumentId;
   scope: CatalogScope;
-  sourceId: ContextSourceId;
-  parentId: ContextSourceId | FolderId;
+  sourceId: TreeListId;
+  parentId: TreeListId | FolderId;
   name: string;
   aliases: readonly string[];
   path: readonly string[];
@@ -99,6 +98,8 @@ export type McpConnectionsHint = { type: "mcp-connections-hint"; projectId: Proj
 export type CatalogChannelMessage =
   | DraftHint
   | ProjectChatsHint
-  | ContextSourcesHint
+  | ChatUploadsHint
   | AgentFilesHint
   | McpConnectionsHint;
+
+export type ChatUploadsHint = { type: "chat-uploads-hint"; projectId: string };

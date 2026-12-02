@@ -1,7 +1,6 @@
 import type { DocumentId, FolderId } from "@meridian/contracts";
 import { parseToolAddress } from "@meridian/contracts/address";
 import type {
-  ContextSource,
   DocumentFileType,
   Filetype,
   ProjectContextTreeScheme,
@@ -85,44 +84,45 @@ export type ReferenceSource = {
   ownerLabel: string;
 };
 
-export type ReferenceSourceView = { source: ReferenceSource; tree: TreeView };
+export type ReferenceSourceView = {
+  source: ReferenceSource;
+  tree: Pick<TreeView, "root" | "children" | "entry" | "descendants">;
+};
 
 export function referenceSourceOf(
-  source: ContextSource,
+  source: Pick<import("@/client/query/useProjectTrees").TreeMount, "id" | "scheme" | "list"> & {
+    authority:
+      | { workHandle?: import("@meridian/contracts/works").WorkHandle }
+      | { rootThreadRef: string }
+      | { kind: "contextual" };
+  },
   context: { projectId: string; accountId: string; ownerLabel?: string },
 ): ReferenceSource {
   const { projectId, accountId } = context;
   const address = source.authority;
   const authority: StableReferenceAuthority =
-    source.owner.kind === "work"
+    source.list.kind === "work-scratch"
       ? {
           kind: "work",
           projectId,
-          workId: source.owner.workId,
-          workHandle: "workHandle" in address ? address.workHandle : null,
+          workId: source.list.workId,
+          workHandle: "workHandle" in address ? (address.workHandle ?? null) : null,
         }
-      : source.owner.kind === "lineage"
+      : source.list.kind === "lineage-scratch"
         ? {
             kind: "lineage",
             projectId,
-            rootThreadId: source.owner.rootThreadId,
+            rootThreadId: source.list.rootThreadId,
             rootThreadRef: "rootThreadRef" in address ? address.rootThreadRef : "",
           }
-        : source.owner.kind === "chat"
-          ? {
-              kind: "chat",
-              projectId,
-              chatId: source.owner.chatId,
-              chatRef: "chatRef" in address ? address.chatRef : null,
-            }
-          : source.owner.kind === "account"
-            ? { kind: "user", userId: accountId }
-            : { kind: "project", projectId };
+        : source.list.kind === "account"
+          ? { kind: "user", userId: accountId }
+          : { kind: "project", projectId };
   return {
     id: source.id,
     scheme: source.scheme,
     authority,
-    ownerLabel: source.owner.kind === "work" ? (context.ownerLabel ?? "") : "",
+    ownerLabel: source.list.kind === "work-scratch" ? (context.ownerLabel ?? "") : "",
   };
 }
 

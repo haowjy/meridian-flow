@@ -1,7 +1,7 @@
 import { plural, t } from "@lingui/core/macro";
 import { Trans } from "@lingui/react/macro";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { Folder } from "lucide-react";
+import { Folder, Link2 } from "lucide-react";
 import { useMemo, useState } from "react";
 import {
   useAccountEpochSignal,
@@ -148,9 +148,9 @@ export function TrashSource({
                 </DialogTitle>
                 <DialogDescription>
                   <Trans>This can't be undone.</Trans>{" "}
-                  {confirmed?.some((entry) => entry.scheme === "user") ? (
+                  {confirmed?.some((entry) => entry.scheme === "home") ? (
                     <Trans>
-                      This includes items from Your files, which are shared across projects.
+                      This includes items from Your files, which are shared across Spaces.
                     </Trans>
                   ) : null}
                 </DialogDescription>
@@ -184,7 +184,7 @@ export function TrashSource({
                 key={entry.nodeId}
                 gone
                 detail={deletedFrom(entry, schemeLocation(entry.scheme, entry.folders))}
-                icon={entry.kind === "folder" ? Folder : fileKindIcon(entry.name)}
+                icon={trashIcon(entry)}
                 title={entry.name}
                 notice={notices.word(entry.nodeId, true)}
               />
@@ -197,7 +197,7 @@ export function TrashSource({
                 notices={notices}
                 onOpen={() => {
                   notices.end();
-                  if (entry.kind === "folder") return;
+                  if (entry.kind !== "document") return;
                   void trash.open(entry.nodeId);
                   onPicked?.();
                 }}
@@ -232,6 +232,11 @@ export function TrashSource({
   );
 }
 
+function trashIcon(entry: TrashEntry) {
+  if (entry.kind === "mount") return Link2;
+  return entry.kind === "folder" ? Folder : fileKindIcon(entry.name);
+}
+
 const isHeld = (entry: TrashEntry) => entry.kept?.retention.kind === "held";
 
 const trashKey = (entry: TrashEntry) => entry.nodeId;
@@ -253,16 +258,16 @@ function TrashRow({
 }) {
   const location = schemeLocation(entry.scheme, entry.folders);
   const dragged = useMemo(() => trashDragEntry(entry), [entry]);
-  const row = useEntryRow(dragged, { active, draggable: true, source: "trash" });
+  const row = useEntryRow(dragged, { active, draggable: entry.kind !== "mount", source: "trash" });
   const menu = useEntryMenu(
     dragged,
     RESTORE,
     (_action, rows) => onRestore(rows ? rows.map(({ ref }) => ref.id) : [entry.nodeId]),
-    entry.scheme === "user" ? "account" : "project",
+    entry.scheme === "home" ? "account" : "project",
   );
   return (
     <ListRow
-      icon={entry.kind === "folder" ? Folder : fileKindIcon(entry.name)}
+      icon={trashIcon(entry)}
       title={entry.name}
       meta={entry.kept ? relativeTime(entry.kept.removal.time, now) : undefined}
       detail={

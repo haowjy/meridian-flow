@@ -77,7 +77,7 @@ export function ExportProjectDialog({
   const labels: Record<ExportOutsideArea, string> = {
     scratch: schemeLabel("scratch"),
     uploads: schemeLabel("uploads"),
-    user: schemeLabel("user"),
+    user: schemeLabel("home"),
     deleted: t`documents that were deleted`,
   };
   const where = result
@@ -106,9 +106,7 @@ export function ExportProjectDialog({
             <Trans>Export {project}</Trans>
           </DialogTitle>
           <DialogDescription>
-            <Trans>
-              A ZIP of Markdown files and folders. Includes Manuscript, Knowledge and Unfiled.
-            </Trans>
+            <Trans>A ZIP of Markdown files and folders from this space.</Trans>
           </DialogDescription>
         </DialogHeader>
         <div className="space-y-4">

@@ -1,20 +1,22 @@
 import type { DocumentId, ProjectId } from "@meridian/contracts";
 import type { CatalogScope, ProjectContextAuthority } from "@meridian/contracts/protocol";
 import {
-  isProjectContextTreeScheme,
   type ProjectContextTreeScheme,
+  readSegment,
   sourceAddress,
+  splitExtension,
 } from "@meridian/contracts/protocol";
 import { decodeWorkHandle } from "@meridian/contracts/works";
 import type { Database } from "@meridian/database";
 import {
-  contextSources,
   documents as documentsTable,
   projects,
   threads,
+  treeLists,
   works,
 } from "@meridian/database/schema";
 import { eq, inArray, sql } from "drizzle-orm";
+import { lineageHasLiveMember } from "../../../shared/draft-owner.js";
 import {
   currentDrizzleDb,
   runInRootDrizzleTransaction,
@@ -23,13 +25,16 @@ import { isUuid } from "../../../shared/uuid.js";
 import { type EventSink, emitEvent } from "../../observability/index.js";
 import {
   type CatalogFileRow,
+  chatUploadUri,
   type FolderLink,
   LIVE_TREE,
+  loadChatUploadRows,
   loadFolderChains,
   mapAuthoritativeFile,
   placedNodesSql,
   sourceAuthority,
   type TreeView,
+  treeListProjectId,
   visibleDocuments,
   visibleFolders,
 } from "../../tree/index.js";
@@ -41,10 +46,11 @@ import type {
 
 type AvailabilityRow = {
   document: CatalogFileRow & { deleted?: boolean };
-  source: typeof contextSources.$inferSelect | null;
+  source: typeof treeLists.$inferSelect | null;
   sourceProject: typeof projects.$inferSelect | null;
   work: typeof works.$inferSelect | null;
   ownerThreadRef?: string | null;
+  lineageLive?: boolean | null;
 };
 type AvailabilityIdentity = {
   scope: CatalogScope;
@@ -56,8 +62,6 @@ type IdentityClassification =
   | { kind: "not-visible" }
   | { kind: "inconsistent" }
   | { kind: "valid"; identity: AvailabilityIdentity };
-
-const WORK_SCHEMES = new Set<ProjectContextTreeScheme>(["scratch", "uploads"]);
 
 type IdentityFolder = FolderLink;
 
@@ -97,71 +101,31 @@ function classifySourceIdentity(input: {
   foldersById: ReadonlyMap<string, IdentityFolder>;
 }): IdentityClassification {
   const { node, source, sourceProject, work } = input.row;
-  const rawProjectIsRequested = source?.projectId === input.requestProjectId;
-  const rawWorkIsRequested = work?.projectId === input.requestProjectId;
-  const isActorUserSource = source?.scope === "account" && source.userId === input.actorUserId;
-  if (!rawProjectIsRequested && !rawWorkIsRequested && !isActorUserSource) {
-    return { kind: "not-visible" };
-  }
-  if (!source || !isProjectContextTreeScheme(source.slug)) {
-    return { kind: "inconsistent" };
-  }
-  const scheme = source.slug;
-  const isWorkScheme = WORK_SCHEMES.has(scheme);
-  const hasLineageOwnership =
-    source.scope === "lineage" &&
-    source.rootThreadId !== null &&
-    source.projectId !== null &&
-    source.workId === null &&
-    scheme === "scratch" &&
-    !!input.row.ownerThreadRef;
-  const hasChatOwnership =
-    source.scope === "chat" &&
-    source.chatThreadId !== null &&
-    source.projectId !== null &&
-    source.workId === null &&
-    scheme === "uploads";
-  const hasWorkOwnership = source.scope === "work" && source.workId !== null;
-  const hasProjectOwnership = source.scope === "project" && source.projectId !== null;
-  const hasAccountOwnership =
-    source.scope === "account" && source.userId !== null && scheme === "user";
-  const ownershipKinds = [
-    hasLineageOwnership,
-    hasChatOwnership,
-    hasWorkOwnership,
-    hasProjectOwnership,
-    hasAccountOwnership,
-  ].filter(Boolean).length;
+  const projectId = sourceProject?.id;
+  const isActorUserSource = source?.userId === input.actorUserId;
   if (
-    ownershipKinds !== 1 ||
-    (hasWorkOwnership && !isWorkScheme) ||
-    (source.workId !== null) !== hasWorkOwnership ||
-    (source.projectId !== null) !==
-      (hasProjectOwnership || hasLineageOwnership || hasChatOwnership) ||
-    (hasWorkOwnership && (!work || work.id !== source.workId)) ||
-    (hasProjectOwnership && (!sourceProject || sourceProject.id !== source.projectId)) ||
-    (scheme === "user" && !isActorUserSource)
-  ) {
-    return { kind: "inconsistent" };
-  }
-
+    projectId !== input.requestProjectId &&
+    work?.projectId !== input.requestProjectId &&
+    !isActorUserSource
+  )
+    return { kind: "not-visible" };
+  if (!source) return { kind: "inconsistent" };
+  const hasLineageOwnership = source.rootThreadId !== null;
+  const hasWorkOwnership = source.workId !== null;
+  const scheme = isActorUserSource
+    ? "home"
+    : hasWorkOwnership || hasLineageOwnership
+      ? "scratch"
+      : "space";
   let scope: CatalogScope;
   let authority: ProjectContextAuthority;
-  if (hasLineageOwnership && source.projectId && source.rootThreadId && input.row.ownerThreadRef) {
-    scope = { kind: "lineage", projectId: source.projectId, rootThreadId: source.rootThreadId };
+  if (hasLineageOwnership && projectId && source.rootThreadId && input.row.ownerThreadRef) {
+    scope = { kind: "lineage", projectId, rootThreadId: source.rootThreadId };
     authority = {
       kind: "lineage",
-      projectId: source.projectId,
+      projectId,
       rootThreadId: source.rootThreadId,
       rootThreadRef: input.row.ownerThreadRef,
-    };
-  } else if (hasChatOwnership && source.projectId && source.chatThreadId) {
-    scope = { kind: "chat", projectId: source.projectId, chatId: source.chatThreadId };
-    authority = {
-      kind: "chat",
-      projectId: source.projectId,
-      chatId: source.chatThreadId,
-      chatRef: input.row.ownerThreadRef ?? null,
     };
   } else if (hasWorkOwnership) {
     if (!work || work.projectId !== input.requestProjectId) {
@@ -181,7 +145,7 @@ function classifySourceIdentity(input: {
   } else if (isActorUserSource) {
     scope = { kind: "user", userId: input.actorUserId } as never;
     authority = { kind: "user", userId: input.actorUserId } as never;
-  } else if (isWorkScheme) {
+  } else if (scheme === "scratch") {
     return { kind: "inconsistent" };
   } else {
     scope = { kind: "project", projectId: input.requestProjectId } as never;
@@ -195,7 +159,7 @@ function classifySourceIdentity(input: {
     if (visited.has(folderId)) return { kind: "inconsistent" };
     visited.add(folderId);
     const folder = input.foldersById.get(folderId);
-    if (!folder || (!node.deleted && source.deletedAt === null && folder.deleted)) {
+    if (!folder || (!node.deleted && folder.deleted)) {
       return { kind: "inconsistent" };
     }
     parentPath.unshift(folder.segment);
@@ -205,10 +169,11 @@ function classifySourceIdentity(input: {
 }
 
 type SourceFacts = {
-  source: typeof contextSources.$inferSelect;
+  source: typeof treeLists.$inferSelect;
   sourceProject: typeof projects.$inferSelect | null;
   work: typeof works.$inferSelect | null;
   ownerThreadRef: string | null;
+  lineageLive: boolean | null;
 };
 
 async function loadSourceFacts(
@@ -219,26 +184,24 @@ async function loadSourceFacts(
   if (ids.length === 0) return new Map();
   const rows = await tx
     .select({
-      source: contextSources,
+      source: treeLists,
       sourceProject: projects,
       work: works,
       ownerThreadRef: threads.ref,
+      lineageLive: sql<boolean>`CASE WHEN ${treeLists.rootThreadId} IS NOT NULL THEN ${lineageHasLiveMember(treeLists.rootThreadId)} END`,
     })
-    .from(contextSources)
-    .leftJoin(projects, eq(contextSources.projectId, projects.id))
-    .leftJoin(works, eq(contextSources.workId, works.id))
-    .leftJoin(
-      threads,
-      eq(threads.id, sql`coalesce(${contextSources.rootThreadId}, ${contextSources.chatThreadId})`),
-    )
-    .where(inArray(contextSources.id, ids as never));
+    .from(treeLists)
+    .leftJoin(works, eq(treeLists.workId, works.id))
+    .leftJoin(threads, eq(threads.id, treeLists.rootThreadId))
+    .leftJoin(projects, eq(projects.id, treeListProjectId))
+    .where(inArray(treeLists.id, ids as never));
   return new Map(rows.map((row) => [row.source.id, row]));
 }
 
 type PlacedRow = {
   id: string;
   kind: "document" | "folder";
-  contextSourceId: string;
+  listId: string;
   parentId: string | null;
   name: string;
   segment: string;
@@ -255,7 +218,7 @@ async function loadPlacedRows(tx: Database, view: TreeView, ids: readonly string
     wanted.length === 0
       ? []
       : await tx.execute<PlacedRow>(sql`
-          SELECT n.id::text AS id, n.kind, n.context_source_id::text AS "contextSourceId",
+          SELECT n.id::text AS id, n.kind, n.list_id::text AS "listId",
             n.parent_id::text AS "parentId", n.name, n.segment, n.extension, n.file_type AS "fileType",
             n.rank, n.location_version::text AS "locationVersion", n.deleted
           FROM ${placedNodesSql(view)} n
@@ -280,13 +243,13 @@ async function loadPlacedRows(tx: Database, view: TreeView, ids: readonly string
   );
   const facts = await loadSourceFacts(
     tx,
-    placed.map((row) => row.contextSourceId),
+    placed.map((row) => row.listId),
   );
   const documents: (SourceFacts & { document: CatalogFileRow & { deleted: boolean } })[] = [];
   const folders: (SourceFacts & {
     folder: {
       id: string;
-      contextSourceId: string;
+      listId: string;
       parentId: string | null;
       name: string;
       segment: string;
@@ -294,14 +257,14 @@ async function loadPlacedRows(tx: Database, view: TreeView, ids: readonly string
     };
   })[] = [];
   for (const row of placed) {
-    const source = facts.get(row.contextSourceId);
+    const source = facts.get(row.listId);
     if (!source) continue;
     if (row.kind === "folder") {
       folders.push({
         ...source,
         folder: {
           id: row.id,
-          contextSourceId: row.contextSourceId,
+          listId: row.listId,
           parentId: row.parentId,
           name: row.name,
           segment: row.segment,
@@ -316,7 +279,7 @@ async function loadPlacedRows(tx: Database, view: TreeView, ids: readonly string
       ...source,
       document: {
         id: row.id,
-        contextSourceId: row.contextSourceId,
+        listId: row.listId,
         folderId: row.parentId,
         name: row.name,
         segment: row.segment,
@@ -363,6 +326,35 @@ async function readPlacedNodes(
       }
       if (requestProject.deletedAt || documentIds.length + folderIds.length === 0) return out;
 
+      for (const row of await loadChatUploadRows(tx, { ids: documentIds })) {
+        if (row.projectId !== input.projectId || row.hidden || row.contentPurgedAt) continue;
+        const scope = { kind: "chat" as const, projectId: row.projectId, chatId: row.chatId };
+        out.documents.set(row.documentId, {
+          authority: { ...scope, chatRef: row.chatRef },
+          entry: mapAuthoritativeFile({
+            document: {
+              id: row.documentId,
+              listId: row.chatId,
+              folderId: null,
+              name: readSegment(row.path).name,
+              segment: row.path,
+              extension: splitExtension(readSegment(row.path).name).extension,
+              fileType: row.filetype,
+              storageUrl: row.storageUrl,
+              mimeType: row.mimeType,
+              metadata: row.metadata,
+              rank: null,
+            },
+            scheme: "uploads",
+            scope,
+            workId: null,
+            workHandle: null,
+            parentPath: [],
+            ownerThreadRef: row.chatRef,
+            chatOwned: true,
+          }),
+        });
+      }
       const vd = visibleDocuments(view);
       const vf = visibleFolders(view);
       const documentRows =
@@ -380,8 +372,8 @@ async function readPlacedNodes(
               .from(vf)
               .where(inArray(vf.id, folderIds as never));
       const facts = await loadSourceFacts(tx, [
-        ...documentRows.map((row) => row.contextSourceId),
-        ...folderRows.map((row) => row.contextSourceId),
+        ...documentRows.map((row) => row.listId),
+        ...folderRows.map((row) => row.listId),
       ]);
       const foldersById = new Map(
         (
@@ -391,7 +383,8 @@ async function readPlacedNodes(
           ])
         ).map((folder) => [folder.id, folder]),
       );
-      const live = (row: SourceFacts) => !row.source.deletedAt && !row.sourceProject?.deletedAt;
+      const live = (row: SourceFacts) =>
+        row.lineageLive !== false && !row.work?.deletedAt && !row.sourceProject?.deletedAt;
       const classify = (row: SourceFacts, parentId: string | null) =>
         classifySourceIdentity({
           row: { ...row, node: { parentId, deleted: false } },
@@ -401,7 +394,7 @@ async function readPlacedNodes(
         });
 
       for (const row of documentRows) {
-        const source = facts.get(row.contextSourceId);
+        const source = facts.get(row.listId);
         if (!source) continue;
         const classification = classify(source, row.folderId);
         if (classification.kind === "not-visible") continue;
@@ -433,7 +426,6 @@ async function readPlacedNodes(
               workHandle: source.work && !source.work.isNoWork ? source.work.handle : null,
               parentPath,
               ownerThreadRef: source.ownerThreadRef,
-              chatOwned: source.source.scope === "chat",
             }),
           });
         } catch {
@@ -441,7 +433,7 @@ async function readPlacedNodes(
         }
       }
       for (const row of folderRows) {
-        const source = facts.get(row.contextSourceId);
+        const source = facts.get(row.listId);
         if (!source) continue;
         const classification = classify(source, row.parentId);
         if (classification.kind !== "valid" || !live(source)) continue;
@@ -451,8 +443,8 @@ async function readPlacedNodes(
           entry: {
             kind: "folder",
             entryId: row.id,
-            sourceId: row.contextSourceId,
-            parentId: row.parentId ?? row.contextSourceId,
+            sourceId: row.listId,
+            parentId: row.parentId ?? row.listId,
             scope,
             name: row.name,
             path,
@@ -464,7 +456,6 @@ async function readPlacedNodes(
                 source.work?.id ?? null,
                 source.work && !source.work.isNoWork ? source.work.handle : null,
                 source.ownerThreadRef,
-                source.source.scope === "chat",
               ),
             ).normalized,
             hasChildren: true,
@@ -525,6 +516,25 @@ async function resolveHeldContextNode(input: {
   const view = input.view ?? LIVE_TREE;
   if (!isUuid(input.node.id)) return null;
   const tx = currentDrizzleDb(input.db) as Database;
+  if (input.node.kind === "document") {
+    const [upload] = await loadChatUploadRows(tx, { ids: [input.node.id] });
+    if (upload) {
+      if (upload.projectId !== input.projectId || upload.accountId !== input.userId) return null;
+      if (upload.hidden || upload.projectDeletedAt || upload.contentPurgedAt)
+        return { kind: "unreachable" };
+      return {
+        kind: "held",
+        address: {
+          id: upload.documentId,
+          scheme: "uploads",
+          path: upload.path,
+          name: readSegment(upload.path).name,
+          workId: null,
+          uri: chatUploadUri(upload.chatRef, upload.path),
+        },
+      };
+    }
+  }
   const placed = await loadPlacedRows(tx, view, [input.node.id]);
   const found =
     input.node.kind === "document"
@@ -564,7 +574,8 @@ async function resolveHeldContextNode(input: {
   // Only after the fence: another project's deleted node must not read as `unreachable`.
   if (
     (found.deleted && !input.inTrash) ||
-    found.source.deletedAt ||
+    found.lineageLive === false ||
+    found.work?.deletedAt ||
     found.sourceProject?.deletedAt
   ) {
     return { kind: "unreachable" };
@@ -589,7 +600,6 @@ async function resolveHeldContextNode(input: {
           found.work?.id ?? null,
           found.work && !found.work.isNoWork ? found.work.handle : null,
           found.ownerThreadRef,
-          found.source.scope === "chat",
         ),
       ).normalized,
     },

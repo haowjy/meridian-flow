@@ -1,15 +1,20 @@
+import type { ProjectId } from "@meridian/contracts";
 import type { ProjectContextTreeScheme } from "@meridian/contracts/protocol";
 import { isProjectContextTreeScheme, type SourceOwnerHandle } from "@meridian/contracts/protocol";
-import type { ThreadId } from "@meridian/contracts/runtime";
+import type { ThreadId, UserId } from "@meridian/contracts/runtime";
 import type { H3Event } from "nitro/h3";
 import { createError, getQuery, getRouterParam } from "nitro/h3";
 import { contextPortForProjectBrowse } from "../../../../../../domains/context/context-port-resolution.js";
 import type { ContextPort } from "../../../../../../domains/context/index.js";
-import type { FileTarget } from "../../../../../../domains/file-policy/index.js";
+import {
+  type FileTarget,
+  isFileAccessDenied,
+} from "../../../../../../domains/file-policy/index.js";
 import { requireProjectOwner } from "../../../../../../domains/projects/index.js";
 import { requireAppUser } from "../../../../../../lib/auth-gate.js";
 import type { AppServices } from "../../../../../../lib/compose.js";
 import { throwContextWorkMissingHttpError } from "../../../../../../lib/context-error-http.js";
+import { parseContextMutationPath } from "../../../../../../lib/context-mutation-validation.js";
 import {
   containerTarget,
   requireFileGrant,
@@ -37,12 +42,13 @@ export type ResolvedContextRoute = {
 export async function resolveContextRoute(
   event: H3Event,
   limit?: UserLimit,
+  schemeOverride?: ProjectContextTreeScheme,
 ): Promise<ResolvedContextRoute> {
   const { app, user } = await requireAppUser(event, limit);
   const projectId = getRouterParam(event, "projectId") ?? "";
   await requireProjectOwner({ projects: app.projectRepo }, projectId, user.userId);
   const userId = user.userId;
-  const scheme = parseScheme(getRouterParam(event, "scheme") ?? "");
+  const scheme = schemeOverride ?? parseScheme(getRouterParam(event, "scheme") ?? "");
   const query = getQuery(event);
   const rootThreadId = typeof query.rootThreadId === "string" ? query.rootThreadId : null;
   if (rootThreadId && (scheme !== "scratch" || query.workId))
@@ -117,4 +123,32 @@ export async function resolveContextRoute(
     container,
     edit,
   };
+}
+
+export async function contextDocumentAddress(
+  event: H3Event,
+  schemeOverride?: ProjectContextTreeScheme,
+) {
+  const { app, projectId, userId, scheme, workId } = await resolveContextRoute(
+    event,
+    undefined,
+    schemeOverride,
+  );
+  const query = getQuery(event);
+  const resolved = await app.documentAddresses.resolve({
+    projectId: projectId as ProjectId,
+    userId,
+    scheme,
+    workId,
+    rootThreadId: typeof query.rootThreadId === "string" ? query.rootThreadId : null,
+    chatThreadId: typeof query.chatId === "string" ? query.chatId : null,
+    path: parseContextMutationPath(query.path, "path"),
+  });
+  if (resolved.kind === "unavailable") return resolved;
+  const grant = await app.fileAccess.authorize(
+    { accountId: userId as UserId },
+    { kind: "document", documentId: resolved.document.documentId },
+    "read",
+  );
+  return isFileAccessDenied(grant) ? ({ kind: "unavailable" } as const) : resolved;
 }

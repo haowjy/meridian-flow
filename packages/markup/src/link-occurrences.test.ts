@@ -69,7 +69,7 @@ const scope: DocumentLinkScope = {
       link,
       holder,
       resolveStoredLink(link, resolveStoredLinkAddress(link, holder.uri), catalog),
-      "manuscript-root",
+      "space-root",
     );
   },
 };
@@ -139,13 +139,13 @@ it("aligns parse spans with walk order for links, images, figures and table anch
   const rows: [string, string][] = [
     ["link run across marks", "[chapter **two**](ch2.md)"],
     ["external link", "[the web](https://example.com)"],
-    ["inline image", "![Map](assets/map.png)"],
+    ["inline image", "![Map](/manuscript/assets/map.png)"],
     ["ahead link in a heading", "[Ahead](ch12#top)"],
     ["no-ref link in a list", "[Lin](../kb.md)"],
-    ["figure", '<Figure src="assets/fig.png" alt="Fig" caption="" />'],
+    ["figure", '<Figure src="/manuscript/assets/fig.png" alt="Fig" caption="" />'],
     ["table anchor", tableText],
     ["table image", tableText],
-    ["sized image", '<img src="assets/map.png" alt="Map" width="40" />'],
+    ["sized image", '<img src="/manuscript/assets/map.png" alt="Map" width="40" />'],
   ];
   expect.soft(parsed.spans, "one span per occurrence").toHaveLength(occurrences.length);
   rows.forEach(([name, expected], index) => {
@@ -193,7 +193,7 @@ it("aligns parse spans with walk order for links, images, figures and table anch
     )
     .toEqual([
       { ref: "doc:malformed", address: "manuscript/book/ch2.md" },
-      { ref: "doc:malformed", address: "manuscript/assets/map.png" },
+      { ref: "doc:malformed", address: "assets/map.png" },
     ]);
 
   const assets = createHolderLinkScope(holder, {
@@ -224,7 +224,7 @@ it("aligns parse spans with walk order for links, images, figures and table anch
   expect
     .soft(spelledLinks(uploads, assets), "an upload shows its identity where it is spelled")
     .toEqual([
-      { ref: `asset:${id.map}`, address: "manuscript/assets/map.png" },
+      { ref: `asset:${id.map}`, address: "assets/map.png" },
       { ref: `asset:${id.ch2}`, address: "manuscript/assets/old map.png" },
       { ref: `asset:${id.fig}`, address: "" },
     ]);
@@ -268,8 +268,8 @@ it("aligns parse spans with walk order for links, images, figures and table anch
       {
         kind: "ahead",
         ref: `ahead:${id.open}`,
-        href: "/manuscript/assets/50%25.png",
-        address: "manuscript/assets/50%.png",
+        href: "/assets/50%25.png",
+        address: "assets/50%.png",
       },
     ],
     [
@@ -299,5 +299,5 @@ it("aligns parse spans with walk order for links, images, figures and table anch
       ),
       "preloaded source addresses",
     )
-    .toEqual([{ kind: "document", uri: "manuscript/assets/50%.png", suffix: "" }]);
+    .toEqual([{ kind: "document", uri: "assets/50%.png", suffix: "" }]);
 });

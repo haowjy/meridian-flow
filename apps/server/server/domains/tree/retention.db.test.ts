@@ -3,7 +3,6 @@ import type { DocumentId, DraftId, UserId } from "@meridian/contracts";
 import { createDb } from "@meridian/database";
 import { conformanceUserValues } from "@meridian/database/__test-support__/db-fixtures";
 import {
-  contextSources,
   documentForks,
   documents,
   draftTreeNodes,
@@ -17,7 +16,7 @@ import { afterAll, beforeEach, describe, expect, it } from "vitest";
 import { runInDrizzleTransaction } from "../../shared/drizzle-transaction.js";
 import { createTestRemovalDeps } from "../../test-support/document-removal.js";
 import { deleteDrizzleRows } from "../../test-support/drizzle-reset.js";
-import { treeListOfSource, treeSeeder } from "../../test-support/tree-seed.js";
+import { requireTreeList, treeSeeder } from "../../test-support/tree-seed.js";
 import { defaultDraftOf } from "../../test-support/work-rows.js";
 import { createDrizzleDocumentPurgeDisposal } from "../collab/adapters/drizzle-document-purge-disposal.js";
 import { createDrizzleModelEvidence } from "../collab/adapters/drizzle-model-evidence.js";
@@ -32,7 +31,7 @@ describe.skipIf(!enabled || !process.env.DATABASE_URL)("retention (postgres)", (
 
   const USER = randomUUID() as UserId;
   const PROJECT = randomUUID();
-  const SOURCE = randomUUID();
+  let SOURCE: string;
   const WORK = randomUUID();
   const AGENT = agentActor(randomUUID(), randomUUID());
   let draftId: DraftId;
@@ -48,15 +47,11 @@ describe.skipIf(!enabled || !process.env.DATABASE_URL)("retention (postgres)", (
   });
 
   beforeEach(async () => {
+    SOURCE = randomUUID();
     await deleteDrizzleRows(db, [users]);
     await db.insert(users).values(conformanceUserValues(USER, "retention"));
-    await db.insert(projects).values({ id: PROJECT, userId: USER, name: "P" });
-    await db.insert(contextSources).values({
-      id: SOURCE,
-      projectId: PROJECT,
-      slug: "manuscript",
-      scope: "project",
-    });
+    await db.insert(projects).values({ treeListId: SOURCE, id: PROJECT, userId: USER, name: "P" });
+
     await db
       .insert(works)
       .values({ id: WORK, projectId: PROJECT, createdByUserId: USER, name: "W", handle: "w1" });
@@ -73,7 +68,7 @@ describe.skipIf(!enabled || !process.env.DATABASE_URL)("retention (postgres)", (
   const document = async (id: string) =>
     (await db.select().from(documents).where(eq(documents.id, id)))[0];
   const unrelatedChange = async () => {
-    await seed.document(SOURCE, `other-${randomUUID()}.md`);
+    await seed.document(SOURCE, "manuscript/" + `other-${randomUUID()}.md`);
   };
   const backdate = (table: "documents" | "tree_nodes", id: string) =>
     db.execute(
@@ -83,7 +78,7 @@ describe.skipIf(!enabled || !process.env.DATABASE_URL)("retention (postgres)", (
     );
 
   it("keeps an archived Work's drafted create, with its text, through an unrelated change and the window", async () => {
-    const id = (await seed.document(SOURCE, "drafted.md", {
+    const id = (await seed.document(SOURCE, "manuscript/drafted.md", {
       view: { draft: draftId },
       actor: AGENT,
     })) as DocumentId;
@@ -100,11 +95,11 @@ describe.skipIf(!enabled || !process.env.DATABASE_URL)("retention (postgres)", (
   });
 
   it("keeps a trashed document an archived Work still has a pending fork of", async () => {
-    const id = (await seed.document(SOURCE, "live.md")) as DocumentId;
+    const id = (await seed.document(SOURCE, "manuscript/live.md")) as DocumentId;
     await db.insert(documentForks).values({ draftId, documentId: id, pending: true });
     await db.update(works).set({ archivedAt: new Date() }).where(eq(works.id, WORK));
     await treeLists.submit({
-      lists: [await treeListOfSource(db, SOURCE)],
+      lists: [await requireTreeList(db, SOURCE)],
       make: ([{ writer }]) => {
         writer.delete(LIVE, "system", id);
       },
@@ -119,7 +114,7 @@ describe.skipIf(!enabled || !process.env.DATABASE_URL)("retention (postgres)", (
   });
 
   it("keeps a deleted Work's drafted create while the Work can be restored, and releases it after a whole Discard", async () => {
-    const id = (await seed.document(SOURCE, "drafted.md", {
+    const id = (await seed.document(SOURCE, "manuscript/drafted.md", {
       view: { draft: draftId },
       actor: AGENT,
     })) as DocumentId;

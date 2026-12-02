@@ -15,7 +15,6 @@ import type {
 } from "@meridian/contracts/drafts";
 import type { TreeListRef } from "@meridian/contracts/protocol";
 import type { Work } from "@meridian/contracts/works";
-import { LIVE } from "@meridian/project-tree";
 import { useQueryClient } from "@tanstack/react-query";
 import { createContext, useContext, useMemo } from "react";
 import {
@@ -45,19 +44,14 @@ import { projectQueryKeys } from "@/client/query/project-query-keys";
 import { threadQueryKeys } from "@/client/query/thread-query-keys";
 import { cachedOwnerDrafts } from "@/client/query/useOwnerDrafts";
 import { documentBasename, projectWorkDraftFiles } from "@/client/query/work-draft-files";
-import {
-  dropUndoStep,
-  type PressStep,
-  pushUndoStep,
-  shownSourceOf,
-} from "@/core/project-tree/tree-undo";
+import { dropUndoStep, type PressStep, pushUndoStep } from "@/core/project-tree/tree-undo";
 import type { TreeListSession } from "@/core/tree-list/tree-list-session";
 import { useItemLauncher } from "@/features/project/review-launch";
 
 type Verdict = "apply" | "discard";
 type Scope = PressAction["scope"];
 type TurnScope = Extract<Scope, { kind: "turn" }>;
-type Placement = readonly { list: TreeListRef; sources: readonly string[] }[];
+type Placement = readonly { list: TreeListRef }[];
 type Pressed = {
   commandId: string;
   drafts: readonly string[];
@@ -155,25 +149,8 @@ export function usePressCommands({
         : "failed";
     };
 
-    const placementOf = (nodes: readonly string[]): Placement => {
-      if (!treeLists) return [];
-      const project: TreeListRef = { kind: "project", projectId };
-      const placement = [project, treeLists.account].flatMap((list) => {
-        const handle = treeLists.acquire(list);
-        const sources = new Set<string>();
-        for (const draft of drafts) {
-          const listed = queryClient.getQueryData<DraftItemsResponse>(
-            projectQueryKeys.drafts(projectId, draft),
-          );
-          const shown = handle.session.replay(listed ? { draft } : LIVE);
-          for (const node of nodes)
-            for (const source of shownSourceOf(shown, node) ?? []) sources.add(source);
-        }
-        handle.release();
-        return sources.size ? [{ list, sources: [...sources] }] : [];
-      });
-      return placement.length ? placement : [{ list: project, sources: [] }];
-    };
+    const placementOf = (): Placement =>
+      treeLists ? [{ list: { kind: "project", projectId } }] : [];
 
     const folderName = (node: string): string => {
       if (!treeLists) return "";
@@ -193,9 +170,9 @@ export function usePressCommands({
       const seat: Seat = {
         push: () => {
           if (seated.length || !treeLists) return;
-          seated = placement.map(({ list, sources }) => {
+          seated = placement.map(({ list }) => {
             const handle = treeLists.acquire(list);
-            const step: PressStep = { kind: "press", sources, nodes, undo };
+            const step: PressStep = { kind: "press", nodes, undo };
             pushUndoStep(handle.session, step);
             handle.release();
             return { session: handle.session, step };
@@ -282,12 +259,12 @@ export function usePressCommands({
       const inScope = lists.flatMap(({ listed }) => listed.items);
       const nodes = target.documents ?? inScope.map((item) => item.documentId);
       const taken = inScope.filter((item) => all || nodes.includes(item.documentId));
-      const folders = all
+      const _folders = all
         ? lists.flatMap(({ draft, listed }) =>
             listed.folders.map((folder) => ({ draft, id: folder.id })),
           )
         : [];
-      const placement = placementOf([...nodes, ...folders.map((folder) => folder.id)]);
+      const placement = placementOf();
       const liveVersions = taken.flatMap((item) =>
         item.liveVersion
           ? [{ documentId: item.documentId as DocumentId, version: item.liveVersion }]

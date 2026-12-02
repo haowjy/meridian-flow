@@ -10,8 +10,8 @@ function tab(name: string, fileType: ViewerTab["fileType"] = "binary"): ViewerTa
   return {
     kind: "viewer",
     documentId: "doc",
-    scheme: "manuscript",
-    path: `/${name}`,
+    scheme: "space",
+    path: `manuscript//${name}`,
     name,
     editable: false,
     fileType,

@@ -21,7 +21,7 @@ describe("a chat door's catalog address", () => {
   });
 
   it("leaves project areas plain", () => {
-    expect(canonicalDoorUri({ scheme: "manuscript", path: "/ch.md", workId: null }, {})).toBe(
+    expect(canonicalDoorUri({ scheme: "space", path: "/manuscript/ch.md", workId: null }, {})).toBe(
       "manuscript/ch.md",
     );
   });
