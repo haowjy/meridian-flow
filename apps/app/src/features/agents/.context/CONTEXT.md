@@ -14,11 +14,11 @@ revisions.
 | Chat with nothing to hand off from (no complete turn, a subagent's) | Readonly bound-Agent status. |
 | Results provenance | Inert attribution from the producing conversation's retained definition, inside the producing-thread link. |
 | Picker | Left: a borderless search (focused on open), the Agents (name over a line of description) and "Manage Agents" (desktop shell only; the phone has no Agents list). Right, in lockstep for the Agent pointed at: a card of one fixed height (name, description to two lines, this chat's definition, the touch-only "Hand off to X"; the file on hover), its models with their maker's mark (scrolled to the one in use): the newest of each primary family, then an "Experimental models" disclosure with the newest of each experimental family. Closed, its row sticks to the bottom of the model list so it shows whatever the model count; open, it scrolls with the list and one line under it says what Experimental means, for every pointer (no per-row mark or tooltip: everything in the section is experimental, and haiku-class models are small, not new). It starts open only when it holds the model in use or the Agent's default; once the writer toggles it, that holds across Agents until the picker closes. Opening it scrolls only the model list. A failed `GET /api/models` (an old server without `tier` and `newest` included) shows "Couldn't load models." with Retry. Older versions are listed only as the Agent's default or the chat's model in use, so an old override leaves the menu once another model is picked; an Agent file naming it still runs on it. `GET /api/models` sends each model's `tier` and `newest`; they are presentation only, resolution and "isn't available now" use every model. Below them, one row of the reasoning levels that model accepts (the server's list, so its source can change; Left and Right move along it). They preview what that Agent would run at, by the shared current fill, never a check: the chat's choices for the Agent in use, else its own, which carry "Default". The Agent's own reasoning is marked as the level the gateway settles it to on that model (nearest, ties higher); an Agent that names none gets a leading "Default" level. Choosing a Default clears that override, so one is always reachable. Pointing re-points after 120 ms at rest and holds once the pointer reaches the right side, so a diagonal move keeps its Agent. Picking keeps the picker open (owner, 2026-11-16) so model and reasoning can follow. For an Agent that hands off, a model or level only sets up the handoff (both can be set); its row, Enter or the card's "Hand off to X" (shown on every pointer) carries it out and closes the picker. On touch a handoff row's first tap only points. Saved versions only; an Agent that can't be used keeps its place, struck through, with why and Open file; an Agent only other Agents call (`primary: false`) is left out. Its height follows the Agent count alone. |
-| Model and reasoning override | The chat keeps its model ID and requested reasoning separately from the Agent binding. The Agent endpoint reports the next turn's effective model and effort; the picker previews an unsettled pick from the command journal. An unavailable model stays selected but turns use the Agent's choice. The reasoning row shows that model's default from the Agent's saved model entries and applies the gateway's `resolveReasoning` using the ladder from `GET /api/models`. Choosing Default clears that override. A Save invalidates the bound Agent query, so the next turn and the reasoning row use changed entry settings without a compaction. The composer chip shows explicit overrides only. Subagents use their own Agent settings and the spawn's overrides, not the chat's. |
-| Agents tab (sidebar) | `.agents/` and `~/.agents/` as trees, built-ins as rows that open read-only. Each package's heading (a level's own files) or folder row (`packages/<name>/`) ends, when there is something to save, with the count of files changed since the last save (an icon and the number, so a 264px row keeps its name; it remains available while a failed Save or Undo result shows) and Save, and a package-level problem (a broken `mars.toml`) as a "1 problem" chip: said there once, never copied onto its files. A removed import, which has no row, gets a line under its level. "Save all" in the tab's heading once two or more packages are not `saved`. A file row ends with the first that applies (`fileTrouble`): Unavailable (no good save in use; the name is struck through), Not in use (its edit has an Error or can't run, and its last good save is used), Unsaved, Hidden. A closed folder says what it holds out of use: "2 unavailable", else "1 not in use" (`outOfUseWord`, the one count every level says, over `fileTrouble`); a package row with its problem chip shows only the chip, and beside Save the count shrinks to a dot and the number (the words in its tooltip and accessible name), so the name keeps the room. |
-| Open file of a level | `AgentFileState` at the end of the toolbar row, before Live (the identity row's slot), so the page never moves: a chip for what keeps the file from use or its notes, opening each finding in Flow's words, then its package's state (`Unsaved`, which opens the changed files) and Save, or the Save's result in place ("4 unavailable · Undo"). After a Save, the package's out-of-use count there leaves out the open file, which its own chip already covers. A package-level problem names the package there ("cw-skills can't be saved: 1 problem", a long name truncated), so a good file of a broken package never reads as broken. A file with nothing to say shows nothing. |
+| Model and reasoning override | The chat keeps its model ID and requested reasoning separately from the Agent binding. The Agent endpoint reports the next turn's effective model and effort; the picker previews an unsettled pick from the command journal. An unavailable model stays selected but turns use the Agent's choice. The reasoning row shows that model's default from the Agent's saved model entries and applies the gateway's `resolveReasoning` using the ladder from `GET /api/models`. Choosing Default clears that override. A Save invalidates the bound Agent query but doesn't replace the chat's binding. The next turn and the reasoning row keep the saved entries from that binding until it refreshes. The composer chip shows explicit overrides only. Subagents use their own Agent settings and the spawn's overrides, not the chat's. |
+| Agents tab (sidebar) | `.agents/` and `~/.agents/` are trees; built-ins open read-only. A package heading or import row offers Save and a changed-file count whenever files differ from the last save. An import removed from the tree gets its own row. "Save all" appears when two or more packages differ. File rows show Unsaved before other marks; Unavailable is for runtime problems, not errors in an edit. |
+| Open file of a level | `AgentFileState` adds the open file's findings to the toolbar, with a red chip for Errors, including on `mars.toml`. The package's Unsaved chip opens its changed files. Save is there too. |
 | Applied draft, the AI's write | The Changes row an Apply took, and the chat's edits receipt, show the package's state and Save for each Agents package they landed in. |
-| The AI's `save_agents` | Its fold row says Saved or not; the card after the turn (`AgentSavesReceipt`) gives each package's outcome in the Save result's words: what it kept out of use first (a left-out item struck through under "Left out:", a kept item's "Your latest edit isn't in use:"), then what was saved, renames, warnings, and Undo; or the problems. The model reads the same, each file named once above its findings. |
+| The AI's `save_agents` | The fold row says whether anything saved. The card after the turn (`AgentSavesReceipt`) uses the same result content as the writer's Save, with Undo when a revision was published. The model gets those facts in a normal tool result, so it can fix files and save again. |
 
 ## Agent files
 
@@ -49,7 +49,8 @@ revisions.
 
 - `PackageChanges` is the one list of a package's files added, changed and deleted since its last
   save (`AgentPackageStatus.changes`): an open file's `Unsaved` opens it, and elsewhere a count
-  before the state does, a Save's failed or undone word included. Each file opens
+  does. If only Errors keep the package Unsaved, the label has no diff to open; the editor's
+  error chip shows the findings. Each file in the list opens
   `SavedDiffDialog`: the saved text (`GET /api/agents/saved-file`, keyed by the package's latest
   Save, which never changes) against the document's text now (the context read), two columns
   from `sm` up and stacked below it. An added file shows only the new side, a deleted one only
@@ -62,34 +63,19 @@ revisions.
 ## Save
 
 - A package is a level's own files (folder `""`) or one import (`packages/<name>/`). Edits land
-  in files at once; new chats use a package only once it is saved. Its state (`saved`,
-  `unsaved`, `cant-save`, `not-saved`, `removed`) is the server's, computed from the files and
-  the latest Save, and read only from the files query: the app keeps no copy of it.
-- `PackageSave` is the one look for a package's state and Save, on every surface above. After a
-  Save or Undo it says what happened instead (`package-save.ts`, drawn in
-  [state-machines.md](state-machines.md)): "Saved" with Undo, or, when anything of the
-  package is out of use, its count in place of "Saved" ("4 unavailable · Undo"; the count every
-  level says, read with `troubleAfterSave`, what a Save makes of each file, so it is the same
-  before the server answers and after the files are read again); its list names each such file
-  with what keeps it out ("Left out:", "Your latest edit isn't in use:"), then what was saved and the Save's notes. A failed Save reads "2 problems" on a sidebar
-  row and "cw-skills can't be saved: 2 problems" elsewhere, opening each finding with a way to
-  its file; then "Undone" (inside the changes count’s popover on package rows to keep
-  the name readable), or Retry when the request got no answer. The word is shown at once
-  from what the files query holds and replaced by the server's outcome.
+  in files at once. Its Save state compares raw files to the saved revision and comes only from
+  the files query. A rejected edit stays Unsaved; the previous usable revision of that file stays
+  in use, if it has one. Only Errors stop a file from saving. Warnings such as an
+  unoffered model or `save_agents` without `write` appear in the editor and the Save result.
+  "Unavailable" describes runtime problems, not a rejected edit.
+- `PackageSave` is the same action on every surface. It stays available while there are changes,
+  even with Errors or a partial result. The result chip takes the place of the changed-file
+  count to leave room for the package name. It opens `SaveResult`: saved files, files not
+  saved with linked findings and whether their previous version stays in use, followed by any
+  renames. A response can say nothing saved without treating the request as failed. Only a request
+  that got no usable answer offers Retry. See [state-machines.md](state-machines.md).
 - Name warnings come from the project catalog, even for an Agent under `~/.agents/`.
   The file's notes show warnings for its edits and label any separate warning for the saved version.
-- **Words** (`findings.ts`): "Unavailable" only for an item with no saved version that runs; an
-  edit with an Error, or one that can't run (such as a model the account can't use), over a saved
-  version that runs is "Not in use". The server keeps the two apart: an item's Errors are its package's
-  findings, `unavailableReasons` holds only runtime reasons, and `savedVersionInUse` means the
-  saved version runs. Each finding shows in Flow's sentence where `findingSentence` has one, else
-  Mars's message. Findings are causes only (`compile-package.ts` makes no knock-on of a broken
-  `mars.toml`), so every surface shows them unfiltered. A failed Save says what new chats keep
-  from `SaveOutcome.savedBefore`, never "the version saved before" for a package never saved.
-- An Error in one Agent's or skill's file leaves that item out of what runs (`leftOut`); the
-  rest saves. Only a package-level Error (a broken `mars.toml`, state `cant-save`) fails the
-  Save, as a result in a 200, never a refused write: the files and the saved version both stay.
-  Warnings never fail it.
 - The Save word follows the current files; its Undo is separate and stays after typing or a hand
   revert, until another Save supersedes it. `UndoSave` uses the shared `RowWord` action on the
   toolbar, sidebar and AI receipt. The files query names the undoable Save; reload preserves

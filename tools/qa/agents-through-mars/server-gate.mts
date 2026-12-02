@@ -76,20 +76,17 @@ try {
       });
       assert.equal(saved.status, 200, "a Save is a result, never an HTTP error");
       const [outcome] = value(saved.body).outcomes;
-      assert.equal(outcome.outcome, "saved");
       assert.ok(outcome.leftOut.includes(`agents/${slug}.md`), `not left out: ${outcome.leftOut}`);
-      assert.equal(outcome.findings[0]?.severity, "error", "its error is first on the result");
+      assert.ok(
+        outcome.findings.some(
+          (finding: { file: string; severity: string }) =>
+            finding.file === `agents/${slug}.md` && finding.severity === "error",
+        ),
+      );
       const listed = value(http("GET", `/api/agents?projectId=${projectId}`).body).agents.find(
         (agent: { slug: string }) => agent.slug === slug,
       );
-      assert.ok(listed?.unavailableReasons.length > 0, "Agent is not listed with reasons");
-      const created = http("POST", "/api/threads", {
-        id: randomUUID(),
-        projectId,
-        agentSelection: listed.selection,
-        overrides: { model: null, effort: null },
-      });
-      assert.ok(created.status >= 400, `thread creation was not refused: ${created.status}`);
+      assert.equal(listed, undefined, "an Agent with no good Save must not enter the catalog");
     } finally {
       mf("doc", "rm", path);
     }

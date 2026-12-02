@@ -280,7 +280,7 @@ try {
     ["manifest with a misspelled table (Mars info)", false],
     ["skill with a diagnostic (Mars info)", false],
   ]);
-  const fails = new Set([
+  const needsManifest = new Set([
     "no mars.toml",
     "manifest without schema = 1",
     "[package.tools] with an action Mars cannot read (package-tools.unreadable)",
@@ -288,8 +288,8 @@ try {
   for (const [index, entry] of saveCases.entries()) {
     const kind = saves.has(entry.name)
       ? "saves with a finding"
-      : fails.has(entry.name)
-        ? "fails Save"
+      : needsManifest.has(entry.name)
+        ? "needs a valid manifest"
         : "left out";
     await check(`${kind}: ${entry.name}`, async () => {
       const slug = `u${index}`;
@@ -331,11 +331,11 @@ try {
         ),
         "the files show no Error",
       );
-      if (fails.has(entry.name)) {
-        assert.equal(outcome.outcome, "failed");
+      if (needsManifest.has(entry.name)) {
+        assert.equal(outcome.outcome, "unchanged");
         assert.ok(
           outcome.findings.some((item) => item.severity === "error"),
-          "failed with no error",
+          "no reason for not saving",
         );
         assert.equal(
           (await store.readSaved({ userId: USER })).some(
@@ -352,12 +352,12 @@ try {
       assert.equal(outcome.outcome, "saved", JSON.stringify(outcome.findings));
       assert.ok(outcome.leftOut.includes(`agents/${slug}.md`), `not left out: ${outcome.leftOut}`);
       assert.equal(outcome.findings[0]?.severity, "error", "left-out errors come first");
-      const item = await listed(slug);
-      assert.ok(item.unavailableReasons.length > 0, "listed with no reason");
-      assert.ok(item.selection, "no selection");
-      const bound = await catalog.resolvePrimary(USER, item.selection);
-      assert.equal(bound.ok, false);
-      assert.equal(await store.readRevision(item.selection.definitionRevisionId), undefined);
+      assert.equal(status?.state, "unsaved");
+      assert.equal(file.change, "added");
+      assert.equal(
+        (await catalog.list(USER, {})).agents.some((item) => item.slug === slug),
+        false,
+      );
     });
   }
 
@@ -472,28 +472,46 @@ try {
       assert.equal(outcome.outcome, "saved");
       assert.deepEqual(outcome.leftOut, ["agents/bad1.md"]);
       await resolved("good1");
-      assert.ok((await listed("bad1")).unavailableReasons.length > 0);
+      assert.equal(
+        (await catalog.list(USER, {})).agents.some((item) => item.slug === "bad1"),
+        false,
+      );
     },
   );
 
-  await check("a broken manifest fails the Save and the previous saved version stays", async () => {
-    const name = await publishSaved({ "mars.toml": MANIFEST, "agents/mf1.md": agent("Mf") });
-    levels.write(
-      "user",
-      `packages/${name}/mars.toml`,
-      '[package]\nname = "probe"\nversion = "0.1.0"\n',
-    );
-    levels.write("user", `packages/${name}/agents/mf1.md`, agent("Mf", "model: edited-model\n"));
-    const outcome = await savePackage(`packages/${name}/`);
-    assert.equal(outcome.outcome, "failed");
-    assert.equal((await resolved("mf1")).model, "fixture-model");
-  });
+  await check(
+    "a broken manifest stays unsaved and its previous version lets its siblings save",
+    async () => {
+      const name = await publishSaved({ "mars.toml": MANIFEST, "agents/mf1.md": agent("Mf") });
+      levels.write(
+        "user",
+        `packages/${name}/mars.toml`,
+        '[package]\nname = "probe"\nversion = "0.1.0"\n',
+      );
+      levels.write("user", `packages/${name}/agents/mf1.md`, agent("Mf", "model: edited-model\n"));
+      const outcome = await savePackage(`packages/${name}/`);
+      assert.equal(outcome.outcome, "saved");
+      assert.deepEqual(outcome.kept, ["mars.toml"]);
+      assert.equal((await resolved("mf1")).model, "edited-model");
+      const status = (await catalog.files(USER, {})).packages.find(
+        (item) => item.folder === `packages/${name}/`,
+      );
+      assert.equal(status?.state, "unsaved");
+      assert.deepEqual(
+        status.changes.map(({ path }) => path),
+        [`packages/${name}/mars.toml`],
+      );
+    },
+  );
 
   await check("fixing a broken Agent: edit the file, Save, and the name is available", async () => {
     levels.write("user", "agents/fix1.md", agent("Fix", "effort: 7\n"));
     const broken = await savePackage("");
     assert.deepEqual(broken.leftOut, ["agents/fix1.md"]);
-    assert.ok((await listed("fix1")).unavailableReasons.length > 0);
+    assert.equal(
+      (await catalog.list(USER, {})).agents.some((item) => item.slug === "fix1"),
+      false,
+    );
     levels.write("user", "agents/fix1.md", agent("Fix", "effort: high\n"));
     const fixedOutcome = await savePackage("");
     assert.equal(fixedOutcome.outcome, "saved");
@@ -568,6 +586,17 @@ try {
       const kept = await savePackage("");
       assert.deepEqual(kept.kept, ["agents/critic.md"]);
       assert.deepEqual(kept.leftOut, []);
+      assert.equal(kept.outcome, "unchanged");
+      const edited = await catalog.files(USER, {});
+      assert.equal(
+        edited.packages.find((item) => item.level === "user" && !item.folder)?.state,
+        "unsaved",
+      );
+      assert.equal(
+        edited.files.find((item) => item.level === "user" && item.path === "agents/critic.md")
+          ?.change,
+        "changed",
+      );
       const out = await listed("critic");
       assert.equal(out.level, "user");
       assert.deepEqual(out.unavailableReasons, []);
