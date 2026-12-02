@@ -180,6 +180,7 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
           model: "mock-model",
           skills: { load: [], available: [] },
           namedTargets: [],
+          agents: {},
           permission: "read",
         },
         null,

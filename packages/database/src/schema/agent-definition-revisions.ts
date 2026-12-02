@@ -88,21 +88,30 @@ export const agentPackageSaves = pgTable(
   ],
 );
 
-export const threadAgentBindings = pgTable("thread_agent_bindings", {
-  threadId: uuid("thread_id")
-    .primaryKey()
-    .references(() => threads.id, { onDelete: "cascade" }),
-  definitionRevisionId: uuid("definition_revision_id").references(
-    () => agentDefinitionRevisions.id,
-    {
-      onDelete: "restrict",
-    },
-  ),
-  configuration: jsonb("configuration").$type<ResolvedAgentConfiguration>().notNull(),
-  invocationOverlay: jsonb("invocation_overlay").$type<InvocationOverlay>(),
-  invokedSkills: jsonb("invoked_skills")
-    .$type<Record<string, RetainedSkillReference>>()
-    .notNull()
-    .default(sql`'{}'::jsonb`),
-  createdAt: createdAt(),
-});
+export const threadAgentBindings = pgTable(
+  "thread_agent_bindings",
+  {
+    threadId: uuid("thread_id")
+      .primaryKey()
+      .references(() => threads.id, { onDelete: "cascade" }),
+    definitionRevisionId: uuid("definition_revision_id").references(
+      () => agentDefinitionRevisions.id,
+      {
+        onDelete: "restrict",
+      },
+    ),
+    configuration: jsonb("configuration").$type<ResolvedAgentConfiguration>().notNull(),
+    invocationOverlay: jsonb("invocation_overlay").$type<InvocationOverlay>(),
+    invokedSkills: jsonb("invoked_skills")
+      .$type<Record<string, RetainedSkillReference>>()
+      .notNull()
+      .default(sql`'{}'::jsonb`),
+    createdAt: createdAt(),
+  },
+  (table) => [
+    check(
+      "thread_agent_bindings_configuration_has_agent_graph",
+      sql`(${table.configuration} ? 'agents') AND jsonb_typeof(${table.configuration} -> 'agents') = 'object'`,
+    ),
+  ],
+);

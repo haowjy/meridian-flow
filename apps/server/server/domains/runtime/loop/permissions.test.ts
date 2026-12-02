@@ -39,6 +39,7 @@ __mergedSuite("agent-chain.test.ts", () => {
       model: "m",
       skills: { load: [], available: [] },
       namedTargets: [],
+      agents: {},
       permission: "edit",
       ...input,
     };
@@ -164,6 +165,7 @@ __mergedSuite("tool-policy.test.ts", () => {
       model: "m",
       skills: { load: [], available: [] },
       namedTargets: [],
+      agents: {},
       permission: "edit",
       ...input,
     };

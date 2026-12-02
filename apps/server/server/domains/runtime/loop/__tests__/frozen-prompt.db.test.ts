@@ -690,6 +690,7 @@ describe("frozen prompt provider requests", () => {
         model: "gpt-5.6-luna",
         skills: { load: [], available: [] },
         namedTargets: [],
+        agents: {},
         permission: "edit",
       },
       null,
