@@ -1,0 +1,167 @@
+import {
+  formatAddress,
+  type Mount,
+  mountMode,
+  parseToolAddress,
+  resolveHref,
+  sameMount,
+  spaceAreaOf,
+  spellHref,
+} from "@meridian/contracts/address";
+import { expect, it } from "vitest";
+
+it.each([
+  [
+    "manuscript/Arc 1/Ch 2~1e16",
+    { kind: "space" },
+    "manuscript/Arc 1/Ch 2~1e16",
+    "manuscript://Arc 1/Ch 2~1e16",
+  ],
+  ["kb/x", { kind: "space" }, "kb/x", "kb://x"],
+  ["/kb/x", { kind: "space" }, "kb/x", "kb://x"],
+  [".agents/x", { kind: "space" }, ".agents/x", "agents://x"],
+  [".meridian/unfiled/x", { kind: "space" }, ".meridian/unfiled/x", "unfiled://x"],
+  [" Arc 1/./Ch 2// ", { kind: "space" }, "manuscript/Arc 1/Ch 2", "manuscript://Arc 1/Ch 2"],
+  ["/x", { kind: "space" }, "x", "/x"],
+  ["/", { kind: "space" }, "", "/"],
+  ["~/.agents/x", { kind: "home" }, ".agents/x", "user://.agents/x"],
+  [".meridian/scratch/x", { kind: "scratch" }, "x", "scratch://x"],
+  [".meridian/uploads/x", { kind: "uploads" }, "x", "uploads://x"],
+  [".meridian/scratch/@w3/x", { kind: "scratch" }, "@w3/x", "/.meridian/scratch/@w3/x"],
+  [".meridian/uploads/@c15/x", { kind: "uploads" }, "@c15/x", "/.meridian/uploads/@c15/x"],
+  [
+    ".meridian/works/w3/scratch/x",
+    { kind: "scratch", owner: { kind: "work", workHandle: "w3" } },
+    "x",
+    "scratch://@w3/x",
+  ],
+  [
+    ".meridian/chats/c12/scratch/x",
+    { kind: "scratch", owner: { kind: "chat", chatRef: "c12" } },
+    "x",
+    "scratch://@c12/x",
+  ],
+  [".meridian/chats/c15/uploads/x", { kind: "uploads", chatRef: "c15" }, "x", "uploads://@c15/x"],
+  [".meridian/works/", { kind: "space" }, ".meridian/works", "/.meridian/works"],
+  [
+    ".meridian/works/Pacing/scratch/x",
+    { kind: "space" },
+    ".meridian/works/Pacing/scratch/x",
+    "/.meridian/works/Pacing/scratch/x",
+  ],
+  [".meridian/trash/x", { kind: "space" }, ".meridian/trash/x", "/.meridian/trash/x"],
+  ["Kb:/x", { kind: "space" }, "kb/x", "kb://x"],
+  ["UNFILED://", { kind: "space" }, ".meridian/unfiled", "unfiled://"],
+  [
+    "scratch:////./@w3//x",
+    { kind: "scratch", owner: { kind: "work", workHandle: "w3" } },
+    "x",
+    "scratch://@w3/x",
+  ],
+  [
+    "scratch://@c12",
+    { kind: "scratch", owner: { kind: "chat", chatRef: "c12" } },
+    "",
+    "scratch://@c12/",
+  ],
+  ["uploads:/@c15/x", { kind: "uploads", chatRef: "c15" }, "x", "uploads://@c15/x"],
+  [
+    "manuscript://@literal/~notes%20",
+    { kind: "space" },
+    "manuscript/@literal/~notes%20",
+    "manuscript://@literal/~notes%20",
+  ],
+])("parses tool address %s", (raw, mount, path, normalized) => {
+  const target = parseToolAddress(raw);
+  expect(target).toEqual({ mount, path, normalized });
+  expect(parseToolAddress(normalized)).toEqual(target);
+  if (target) expect(formatAddress({ mount: target.mount, path: target.path })).toBe(normalized);
+});
+
+it.each([
+  "",
+  "kb/../x",
+  "~/../x",
+  "scratch://@",
+  "scratch://@/x",
+  "scratch://@W3/x",
+  "scratch://@w03/x",
+  "uploads://@w3/x",
+  "skills://x",
+])("does not parse %s as a tool address", (raw) => {
+  expect(parseToolAddress(raw)).toBeNull();
+});
+
+it.each([
+  ["./Ch%202~1e16/?view=outline#scene", "manuscript/Arc 1/Ch 1", "manuscript://Arc 1/Ch 2~1e16"],
+  ["../../kb/x", "manuscript/Arc 1/Ch 1", "kb://x"],
+  ["kb/x", "manuscript/Arc 1/Ch 1", "manuscript://Arc 1/kb/x"],
+  ["/kb/x", "~/notes", "kb://x"],
+  ["/kb/x", "scratch://@w3/notes", "kb://x"],
+  ["~/x", "uploads://@c15/map.png", "user://x"],
+  ["/.meridian/uploads/x", null, "uploads://x"],
+  ["../x", "scratch://@w3/notes/base", "scratch://@w3/x"],
+  ["Kb:/100%25/%23draft%3F", null, "kb://100%/#draft?"],
+  ["scratch://x", "scratch://@w3/notes", "scratch://x"],
+  ["", "kb/x", null],
+  ["#heading", "kb/x", null],
+  ["x", null, null],
+  ["../../x", "kb/base", null],
+  ["../x", "~/base", null],
+  ["%2e%2e/x", "scratch://@c12/base", null],
+  ["../x", "uploads://@c15/base", null],
+  ["x%2Fy", "kb/base", null],
+  ["x%zz", "kb/base", null],
+  ["https://example.com/foo", "kb/base", null],
+  ["mailto:writer@example.com", "kb/base", null],
+  ["skills://x", "kb/base", null],
+  ["//example.com/foo", "kb/base", null],
+])("resolves href %s from %s", (href, base, normalized) => {
+  expect(resolveHref(href, base === null ? null : parseToolAddress(base))?.normalized ?? null).toBe(
+    normalized,
+  );
+});
+
+it.each([
+  ["manuscript/Arc 1/Ch 1", "manuscript/Arc 2/Ch 9", "../Arc 2/Ch 9"],
+  ["manuscript/Arc 1/Ch 1", "kb/characters/Kael", "/kb/characters/Kael"],
+  ["kb/notes/base", "kb/notes/100% ready#final?", "100%25 ready%23final%3F"],
+  ["kb/notes/base", "kb/notes/mailto:x", "./mailto:x"],
+  ["kb/notes/base", "kb/notes/~/x", "./~/x"],
+  [".meridian/works", ".meridian/unfiled/idea", "unfiled/idea"],
+  ["scratch://@w3/notes/base", "scratch://@w3/notes/x", "x"],
+  ["scratch://@w3/notes/base", "scratch://@w3/other/x", "/.meridian/works/w3/scratch/other/x"],
+  ["scratch://@w3/notes/base", "scratch://@w4/notes/x", "/.meridian/works/w4/scratch/notes/x"],
+  ["scratch://@w3/notes/base", "scratch://@c3/notes/x", "/.meridian/chats/c3/scratch/notes/x"],
+  ["uploads://@c15/maps/base", "uploads://@c16/maps/x", "/.meridian/chats/c16/uploads/maps/x"],
+  ["~/notes/base", "~/notes/x", "x"],
+  ["~/notes/base", "~/other/x", "~/other/x"],
+  [null, "kb/x", "/kb/x"],
+])("spells %s → %s as %s", (base, raw, href) => {
+  const holder = base === null ? null : parseToolAddress(base);
+  const target = parseToolAddress(raw);
+  if (!target) throw new Error("Invalid target fixture");
+  expect(spellHref(holder, target)).toBe(href);
+  expect(resolveHref(href, holder)).toEqual(target);
+});
+
+it.each<readonly [Mount, string]>([
+  [{ kind: "space" }, "draftable"],
+  [{ kind: "home" }, "edit"],
+  [{ kind: "scratch" }, "edit"],
+  [{ kind: "uploads" }, "read"],
+])("uses the mode of %j", (mount, mode) => {
+  expect(mountMode(mount)).toBe(mode);
+  expect(sameMount(mount, { ...mount })).toBe(true);
+});
+
+it.each([
+  ["manuscript/Arc/Ch", { area: "manuscript", rest: "Arc/Ch" }],
+  ["kb", { area: "kb", rest: "" }],
+  [".agents/x", { area: "agents", rest: "x" }],
+  [".meridian/unfiled/x", { area: "unfiled", rest: "x" }],
+  [".meridian/works", null],
+  ["manuscripted/x", null],
+])("splits the storage area for %s", (path, area) => {
+  expect(spaceAreaOf(path)).toEqual(area);
+});

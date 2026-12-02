@@ -1,3 +1,4 @@
+export * from "./address.js";
 export * from "./context-entry-validation.js";
 export * from "./context-uri.js";
 export * from "./document-href.js";
