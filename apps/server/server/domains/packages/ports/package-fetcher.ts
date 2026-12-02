@@ -1,3 +1,5 @@
+export const MAX_PACKAGE_FILE_BYTES = 2 * 1024 * 1024;
+
 export type FetchRequest = {
   url: string;
   pin?: Pick<FetchedTree, "commit" | "ref" | "path">;

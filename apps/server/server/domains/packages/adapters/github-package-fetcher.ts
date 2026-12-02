@@ -6,6 +6,7 @@ import {
   type FetchBudget,
   type FetchedTree,
   type FetchRequest,
+  MAX_PACKAGE_FILE_BYTES,
   PackageFetchError,
   type PackageFetcher,
 } from "../ports/package-fetcher.js";
@@ -16,7 +17,6 @@ const ALLOWED_HOSTS = new Set(["github.com", API_HOST, "codeload.github.com"]);
 const MAX_REDIRECTS = 5;
 const MAX_TAG_HOPS = 5;
 const MAX_API_BYTES = 8 * 1024 * 1024;
-const MAX_FILE_BYTES = 2 * 1024 * 1024;
 const SKIPPED_DIRECTORIES = new Set(["node_modules", ".git", "dist", "build"]);
 const ARCHIVE_NAME = /\.(zip|tar(\.[a-z0-9]+)?|tgz)$/i;
 const SHA = /^[0-9a-f]{40}$/;
@@ -292,7 +292,7 @@ export function createGithubPackageFetcher(
               await entry.skip();
               return;
             }
-            if (entry.size > MAX_FILE_BYTES) {
+            if (entry.size > MAX_PACKAGE_FILE_BYTES) {
               dropped.push({ path, reason: "too-large" });
               await entry.skip();
               return;

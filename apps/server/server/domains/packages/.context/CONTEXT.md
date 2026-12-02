@@ -61,7 +61,14 @@ is in the [Agent definition][definitions] and [package][packages] pages.
   `flow-N`). Whoever changes the availability table or the tool projection bumps
   `flow-N`. A revision an older reader compiled is read again with the running reader
   when something selects it; a binding keeps its revision. Compile decides file validity, not name resolution.
-- Package files are UTF-8 text only (`Record<string, string>`).
+- Package files are UTF-8 text only (`Record<string, string>`). Import review and writes use the
+  same `buildImportFiles` map: give it the raw tree for one package, and `inspectTree` and
+  `normalizeTree` (`mars.ts`) results from that same root. Scope subpaths and marketplace plugins
+  before building the map. Inspect the whole package before applying the selection so an unchecked
+  skill's support files do not become package text. Paths in the result are relative to that
+  package; the map does not include Flow's `import.toml`. That record says where the copy came
+  from and names its upstream baseline by digest. Read it independently of Mars: unreadable
+  record text yields a finding, not a package error.
 - **A package is used only once it is saved.** The catalog reads each package's latest Save
   (`agent_package_saves`, append-only: the row with the highest `seq` is the saved version, a null
   revision means the package was removed), never the files. `package-levels.ts` builds the three

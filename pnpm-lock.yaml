@@ -695,6 +695,9 @@ importers:
       sharp:
         specifier: ^0.35.6
         version: 0.35.6(@types/node@26.6.11)
+      smol-toml:
+        specifier: 1.9.0
+        version: 1.9.0
       stripe:
         specifier: 23.1.0
         version: 23.1.0(@types/node@26.6.11)
