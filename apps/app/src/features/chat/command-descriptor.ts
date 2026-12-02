@@ -229,13 +229,17 @@ const COMMAND_DESCRIPTORS: Record<ToolCommand, CommandDescriptor> = {
     Icon: Save,
     phrases: (tool) => {
       const outcomes = agentsSaved(tool);
-      const failed = outcomes.filter((item) => item.outcome === "failed").length;
-      const complete =
-        failed === 0
-          ? t`Saved Agents`
-          : failed === outcomes.length
-            ? t`Agents not saved`
-            : t`Saved Agents, some not saved`;
+      const blocked = outcomes.some((item) =>
+        item.findings.some((finding) => finding.severity === "error"),
+      );
+      const saved = outcomes.some((item) => item.outcome === "saved");
+      const complete = saved
+        ? blocked
+          ? t`Saved Agents, some not saved`
+          : t`Saved Agents`
+        : blocked
+          ? t`Agents not saved`
+          : t`No Agent changes to save`;
       return tenses(t`Saving Agents…`, complete);
     },
     failureVerb: () => t`Couldn't save Agents`,

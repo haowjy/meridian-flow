@@ -32,12 +32,13 @@ export const agentFileChangeSchema = z.object({
   change: z.enum(["added", "changed", "deleted"]),
 }) satisfies z.ZodType<AgentFileChange>;
 
-export type AgentPackageState = "saved" | "unsaved" | "cant-save" | "not-saved" | "removed";
+export type AgentPackageState = "saved" | "unsaved" | "removed";
 
 export interface AgentPackageStatus {
   level: AgentsLevel;
   folder: string;
   state: AgentPackageState;
+  editDigest: string | null;
   savedAt: string | null;
   saveId: string | null;
   undoneSaveIds: string[];
@@ -48,7 +49,8 @@ export interface AgentPackageStatus {
 export const agentPackageStatusSchema = z.object({
   level: levelSchema,
   folder: z.string(),
-  state: z.enum(["saved", "unsaved", "cant-save", "not-saved", "removed"]),
+  state: z.enum(["saved", "unsaved", "removed"]),
+  editDigest: z.string().nullable(),
   savedAt: z.string().nullable(),
   saveId: z.string().nullable(),
   undoneSaveIds: z.array(z.string()),
@@ -62,6 +64,7 @@ export const agentPackageStatusSchema = z.object({
 export interface SaveOutcome {
   level: AgentsLevel;
   folder: string;
+  // Stored chat receipts can still contain "failed".
   outcome: "saved" | "failed" | "unchanged";
   saveId?: string;
   changes: AgentFileChange[];
@@ -69,7 +72,6 @@ export interface SaveOutcome {
   kept: string[];
   leftOut: string[];
   renamed: string[];
-  savedBefore: boolean;
 }
 export const saveOutcomeSchema = z.object({
   level: levelSchema,
@@ -81,7 +83,6 @@ export const saveOutcomeSchema = z.object({
   kept: z.array(z.string()),
   leftOut: z.array(z.string()),
   renamed: z.array(z.string()),
-  savedBefore: z.boolean().default(true),
 }) satisfies z.ZodType<SaveOutcome>;
 
 const projectIdSchema = z

@@ -10,7 +10,7 @@ import { sourceAddress } from "@meridian/contracts/protocol";
 import { useAgentFiles } from "@/client/query/useAgentFiles";
 import type { OpenDocument } from "@/client/stores";
 import { FindingsChip, SentenceList } from "./FindingsChip";
-import { type FileTrouble, fileTrouble } from "./findings";
+import { type FileTrouble, fileTrouble, findingsOfFile } from "./findings";
 import { PackageSave } from "./PackageSave";
 import { packageFolderOf, statusOf } from "./package-save";
 
@@ -86,31 +86,33 @@ function LevelFileState({
   if (!at || !files) return null;
   const pkg = { level: at.level, folder: packageFolderOf(at.path) };
   const status = statusOf(files.packages, pkg);
-  const trouble = file ? fileTrouble(file, status) : null;
+  const trouble = fileTrouble(
+    file,
+    findingsOfFile(status?.findings ?? [], at.path.slice(pkg.folder.length)),
+  );
   return (
     <span className="flex min-w-0 shrink-0 items-center gap-1" data-agent-file-state>
-      {file && trouble ? <TroubleChip file={file} trouble={trouble} touch={touch} /> : null}
-      <PackageSave
-        projectId={projectId}
-        pkg={pkg}
-        status={status}
-        look="file"
-        shownFile={trouble ? file?.path : undefined}
-      />
+      {trouble ? (
+        <TroubleChip
+          name={file?.slug ?? at.path.split("/").at(-1) ?? at.path}
+          trouble={trouble}
+          touch={touch}
+        />
+      ) : null}
+      <PackageSave projectId={projectId} pkg={pkg} status={status} look="file" />
     </span>
   );
 }
 
 export function TroubleChip({
-  file,
+  name,
   trouble,
   touch,
 }: {
-  file: AgentFileStatus;
+  name: string;
   trouble: FileTrouble;
   touch?: boolean;
 }) {
-  const name = file.slug;
   switch (trouble.kind) {
     case "unavailable":
       return (
@@ -123,13 +125,13 @@ export function TroubleChip({
           {() => <SentenceList items={trouble.problems} />}
         </FindingsChip>
       );
-    case "not-in-use":
+    case "errors":
       return (
         <FindingsChip
-          tone="warning"
+          tone="destructive"
           touch={touch}
-          word={t`Not in use`}
-          heading={t`Your latest edit isn't in use`}
+          word={plural(trouble.problems.length, { one: "# error", other: "# errors" })}
+          heading={name}
         >
           {() => <SentenceList items={trouble.problems} />}
         </FindingsChip>

@@ -6,7 +6,7 @@
   history.
 - The picker only selects, from saved versions. Unavailable Agents are omitted; the Agents tab
   and an open Agent file show them, each reason in Flow's sentence, Mars's words the fallback
-  (`findings.ts`). A package-level problem is said once, on the package.
+  (`findings.ts`). Save diagnostics attach to the file that owns them, including the manifest.
 - A package's Save state is the files query's, never kept on the client; `PackageSave` is its
   one look, wherever it shows.
 - Writer-facing copy spells the levels `.agents/` and `~/.agents/`.

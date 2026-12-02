@@ -34,9 +34,6 @@ export interface PackageLevel {
 export const folderOf = (name: string): string => `${PACKAGES_DIR}${name}/`;
 const nameOf = (folder: string): string => folder.slice(PACKAGES_DIR.length, -1);
 
-export const filesDigest = (pkg: { coordinate: string; files: Record<string, string> }): string =>
-  sourceDigest({ coordinate: pkg.coordinate, files: pkg.files });
-
 const CACHED_PACKAGES = 200;
 
 export function createPackageLevels(input: {
