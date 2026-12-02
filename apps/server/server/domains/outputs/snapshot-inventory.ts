@@ -29,7 +29,7 @@ export type OutputSource = {
   tree: Pick<TreeListStore, "readSince">;
 };
 
-type Entry = { id: string; title: string; segment: string } & (
+type Entry = { id: string; title: string; segment: string; filetype: string | null } & (
   | { kind: "asset" | "document" | "mount" }
   | { kind: "folder"; children: Entry[] }
 );
@@ -104,7 +104,12 @@ export async function captureSnapshotInventory(
       if (node.purged || (parent === ROOT && [".agents", ".meridian"].includes(node.name)))
         return [];
       const take = included || selected.has(node.id);
-      const entry = { id: node.id, title: node.name, segment: segmentOf(node) };
+      const entry = {
+        id: node.id,
+        title: node.name,
+        segment: segmentOf(node),
+        filetype: node.filetype ?? null,
+      };
       if (node.kind === "folder") {
         const children = walk(projection, node.id, take, mountsAllowed);
         return take || children.length ? [{ ...entry, kind: "folder", children }] : [];
@@ -133,7 +138,7 @@ export async function captureSnapshotInventory(
     [];
   const placed = new Map<
     DocumentId,
-    { kind: "asset" | "document"; title: string; sourceSpaceId: ProjectId }
+    { kind: "asset" | "document"; title: string; sourceSpaceId: ProjectId; filetype: string | null }
   >();
   function toNav(nodes: Entry[], owner: ProjectId): SnapshotNavNode[] {
     return nodes.map((node) => {
@@ -157,7 +162,12 @@ export async function captureSnapshotInventory(
           children: toNav(walk(world.projection, ROOT, true, false), target),
         };
       }
-      placed.set(id, { kind, title, sourceSpaceId: owner });
+      placed.set(id, {
+        kind,
+        title,
+        sourceSpaceId: owner,
+        filetype: kind === "document" ? node.filetype : null,
+      });
       return { kind, title, segment, itemKey: id };
     });
   }

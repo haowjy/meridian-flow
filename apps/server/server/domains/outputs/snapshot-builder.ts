@@ -71,7 +71,12 @@ export async function publishSnapshot(deps: SnapshotDependencies, output: Target
         const markdown = await deps.collab.readForExport(file.sourceDocumentId, scope);
         if (!markdown.ok)
           throw createError({ statusCode: 409, message: "Could not read an included document" });
-        items.push({ ...item, kind: "document", markdown: markdown.value.markdown });
+        items.push({
+          ...item,
+          kind: "document",
+          markdown: markdown.value.markdown,
+          size: Buffer.byteLength(markdown.value.markdown),
+        });
         documentVersions[item.itemKey] = Buffer.from(markdown.value.version).toString("base64url");
       }
     }
@@ -155,6 +160,7 @@ export async function publishSnapshot(deps: SnapshotDependencies, output: Target
             createdBy: actor,
             manifest: {
               ...captured.manifest,
+              entryPath: output.kind === "web-game" ? output.config.entryPath : undefined,
               documentVersions,
               excludedLinkCount: scope.excludedLinkCount,
             },

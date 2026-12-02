@@ -21,7 +21,11 @@ flowchart LR
   export -->|"reads the document inventory"| documents
   export -->|"reads file bytes"| storage
   export -->|"streams the ZIP"| browser
-  browser -->|"publishes or reads a release"| outputs
+  play["play sessions<br/><small>player state and release ID</small>"]:::context
+  gateway["gateway<br/><small>model calls and actor billing</small>"]:::context
+  browser -->|"publishes, reads, plays or downloads a release"| outputs
+  outputs -->|"reads and saves player state, never Live"| play
+  outputs -->|"runs billed roleplay calls"| gateway
   outputs -->|"captures selected live documents"| documents
   outputs -->|"copies and streams release bytes"| storage
   conversation -->|"loads previews and extracted text"| file-intake
@@ -54,11 +58,23 @@ Drafts are not included. The inventory and addresses are captured before any con
 ## outputs
 
 Publishes a selected part of a Space and its mounted Worlds. Readers get the
-frozen text and copied assets by a public slug or revocable token.
+frozen text and copied assets by a public slug or revocable token. Web game
+saves and roleplay turns belong to per-player sessions bound to a release.
+Video bundles stream frozen bytes as a ZIP.
 
 - Kind: domain
 - Paths: `apps/server/server/domains/outputs`
 - Docs: [CONTEXT](../../apps/server/server/domains/outputs/.context/CONTEXT.md)
+
+## play sessions
+
+One account or guest's play state. Bound to the release it started on, even if
+the author republishes. See [outputs](#outputs).
+
+## gateway
+
+The shared model and billing path. Roleplay pays from the player's account,
+not the account that published the release.
 
 ## file-intake
 

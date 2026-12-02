@@ -62,3 +62,57 @@ the client's `X-Forwarded-For`.
 Reader pages must not pass bearer URLs to third parties in a referrer, and must
 treat frozen Markdown as untrusted content. The asset route sets `nosniff` and a
 sandbox CSP; that is not a sanitizer for Markdown the UI renders itself.
+
+## Play Sessions
+
+The first request for a web game reads `/game/manifest` beneath the public output
+URL. The manifest names the current snapshot, one HTML entry item, and the
+captured paths and URLs of code, data documents and binary assets. Use the
+published `config.entryPath` if present; otherwise try `app/index.html`,
+`index.html`, then the first HTML code document in tree order. Classification
+uses the frozen document filetype, not the filename alone: a stored HTML
+attachment never becomes code. Document URLs return JSON with `item.markdown`,
+not executable content. The URLs name the snapshot so a republish between
+manifest and file requests fails the old request rather than mixing releases.
+
+The player host fetches those files and loads untrusted code in an iframe with
+`sandbox="allow-scripts"` and no `allow-same-origin`. Keep bearer URLs, auth
+cookies and save credentials outside the frame. Use a host-owned postMessage
+bridge for saves; the frame doesn't call the session API.
+
+POST `/play-sessions` to create a web-game session. A guest gets a random
+`playerToken` once; store it alongside the ID and send it in
+`X-Play-Session-Token` on GET and PUT to that session, never in a URL. Signed-in
+sessions require the original account instead. PUT replaces the JSON object
+in `{ state }`; the 64 KiB limit is measured after JSON serialization in UTF-8.
+State must fit JSONB: no NUL or unpaired surrogates, and at most 256 nested levels.
+The save still belongs to its original snapshot after republish; the host must
+compare snapshot IDs before loading it into a newer game.
+
+Roleplay uses POST and GET `/roleplay/sessions` and POST
+`/roleplay/sessions/:sessionId/turns` with `{ message }`. All require sign-in
+and the session endpoints check the player. A successful turn returns
+`{ turns, stateDelta }`. Delta fields replace the corresponding character,
+inventory or world delta in that Play Session. The tool list, read and search
+queries are scoped to the session's original snapshot even after republish.
+The model uses Flow's normal gateway and credit reservation/settlement, with
+the player as payer and the Play Session ID in usage metadata. It has no Chat,
+Work, drafts or tools that change canon. See the [turn lifecycle](state-machines.md).
+
+A session credential is not an Output credential. In addition to session
+ownership, every request rechecks that the public slug or token resolves to an
+active release of the same target and kind. Play routes have IP, Output token
+and player quotas. An account deletion does not turn an account-owned session
+into a guest session.
+
+## Video bundle
+
+Both the author and public `bundle.zip` routes stream the published snapshot.
+Authors need a read role on the Space; public downloads use the same slug or
+token checks as readers. Neither route rebuilds or republishes a release.
+The root `manifest.json` describes the actual archive paths in snapshot tree
+order, including episodes, scripts, storyboards, all documents and assets, and
+the captured mounted World versions. The archive restores the Markdown suffix
+that tree addresses omit. It reserves `manifest.json` and uses the same
+portable naming and ZIP streaming code as project export. Each binary is read
+from its snapshot-owned key, never the live file's key.

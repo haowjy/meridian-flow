@@ -97,6 +97,7 @@ export type SnapshotNavNode = { title: string; segment: string } & (
 );
 
 export type SpaceSnapshotManifest = {
+  entryPath?: string;
   rootTreeVersion: string;
   mountedSpaces: { spaceId: string; alias: string; title: string; treeVersion: string }[];
   navTree: SnapshotNavNode[];
@@ -155,3 +156,5 @@ export type PublicOutputComment = Omit<
   "outputTargetId" | "snapshotId" | "sourceDocumentId" | "authorUserId"
 >;
 export type PublicOutputComments = { comments: PublicOutputComment[] };
+
+export * from "./play.js";

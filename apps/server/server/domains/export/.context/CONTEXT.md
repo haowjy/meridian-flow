@@ -16,8 +16,9 @@ ZIP output is incremental, with browser and network backpressure, so even a larg
 file costs a chunk, not its size. A stored file is opened before its zip entry is
 added. One the store reports `not_found` is left out and named in
 `Missing files.txt` at the zip's root; any other failure cuts the connection.
-fflate has no ZIP64, so `download` refuses (413, plain message) when the stored
-sizes in the snapshot add up to near 4 GiB, rather than send a corrupt zip.
+Project export and published video bundles share `streamZipEntries` and
+portable sibling naming. fflate has no ZIP64, so `download` refuses (413) near
+4 GiB or above the entry count limit.
 
 ## Preview
 

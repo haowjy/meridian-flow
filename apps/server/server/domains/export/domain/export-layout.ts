@@ -4,15 +4,11 @@ import {
   type ProjectExportOptions,
 } from "@meridian/contracts";
 import { parseToolAddress } from "@meridian/contracts/address";
-import { numberedName, readSegment } from "@meridian/contracts/protocol";
+import { readSegment } from "@meridian/contracts/protocol";
+import { zipSiblingNames } from "../../../shared/zip-paths.js";
 import { exportFilename, joinPath, sourceRootOf } from "../../context/index.js";
 import type { ExportDocument, ExportFolder, ExportSourceRoot } from "../ports/export-snapshot.js";
-export function portableName(name: string): string {
-  const nfc = name.normalize("NFC");
-  // biome-ignore lint/suspicious/noControlCharactersInRegex: ZIP names must exclude filesystem control bytes.
-  const safe = nfc.replace(/[\x00-\x1f<>:"/\\|?*]/g, "_").replace(/[. ]+$/, "");
-  return !safe || /^(con|prn|aux|nul|com[1-9]|lpt[1-9])(?:\.|$)/i.test(safe) ? `_${safe}` : safe;
-}
+
 type Entry = { name: string; kind: "file" | "folder"; children: string[] };
 export function buildExportLayout(
   documents: readonly ExportDocument[],
@@ -23,7 +19,7 @@ export function buildExportLayout(
   const entries = new Map<string, Entry>([["", { name: "", kind: "folder", children: [] }]]);
   function add(key: string, parent: string, name: string, kind: Entry["kind"]): string {
     if (!entries.has(key)) {
-      entries.set(key, { name: portableName(name), kind, children: [] });
+      entries.set(key, { name, kind, children: [] });
       entries.get(parent)?.children.push(key);
     }
     return key;
@@ -83,20 +79,12 @@ export function buildExportLayout(
   const pathOf = new Map<string, string>([["", ""]]);
   for (const [key, { children }] of entries) {
     const parent = pathOf.get(key) as string;
-    const taken = new Set(key === "" ? [EXPORT_MARKER_FILENAME] : []);
-    const claim = (name: string) => {
-      const clash = name.toLocaleLowerCase("en-US").normalize("NFC");
-      return !taken.has(clash) && Boolean(taken.add(clash));
-    };
-    const own = children.map((child) => {
-      const { name } = entries.get(child) as Entry;
-      return claim(name) ? name : null;
-    });
+    const names = zipSiblingNames(
+      children.map((child) => entries.get(child) as Entry),
+      key === "" ? [EXPORT_MARKER_FILENAME] : [],
+    );
     children.forEach((child, index) => {
-      const { name, kind } = entries.get(child) as Entry;
-      let filename = own[index];
-      for (let n = 2; !filename; n++)
-        if (claim(numberedName(name, n, kind))) filename = numberedName(name, n, kind);
+      const filename = names[index];
       pathOf.set(child, parent ? `${parent}/${filename}` : filename);
     });
   }

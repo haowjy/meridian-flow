@@ -29,7 +29,7 @@ export function activeOutputTarget() {
 export function createPublicationReader(db: Database) {
   const tx = () => currentDrizzleDb(db);
 
-  async function resolve(credential: string) {
+  async function resolve(credential: string, expectedSnapshotId?: string) {
     const select = tx()
       .select({
         target: outputTargets,
@@ -73,7 +73,9 @@ export function createPublicationReader(db: Database) {
               ),
             )
         : [];
-    return row ?? outputNotFound();
+    if (!row || (expectedSnapshotId !== undefined && row.snapshot.id !== expectedSnapshotId))
+      return outputNotFound();
+    return row;
   }
 
   function items(snapshotId: string) {
@@ -113,8 +115,12 @@ export function createPublicationReader(db: Database) {
     };
   }
 
-  async function document(credential: string, itemKey: string): Promise<PublicOutputItem> {
-    const { snapshot } = await resolve(credential);
+  async function document(
+    credential: string,
+    itemKey: string,
+    expectedSnapshotId?: string,
+  ): Promise<PublicOutputItem> {
+    const { snapshot } = await resolve(credential, expectedSnapshotId);
     const { title, markdown, mime, size, orderIndex } = await item(
       snapshot.id,
       itemKey,
@@ -124,8 +130,36 @@ export function createPublicationReader(db: Database) {
     return { item: { itemKey, kind: "document", title, markdown, mime, size, orderIndex } };
   }
 
-  return { resolve, metadata, document, item, items };
+  function inventory(snapshotId: string) {
+    const { itemKey, orderIndex, kind, mime, size, storageKey, title, filetype } =
+      spaceSnapshotItems;
+    return tx()
+      .select({ itemKey, orderIndex, kind, mime, size, storageKey, title, filetype })
+      .from(spaceSnapshotItems)
+      .where(eq(spaceSnapshotItems.snapshotId, snapshotId))
+      .orderBy(asc(orderIndex));
+  }
+
+  async function snapshotFor(target: typeof outputTargets.$inferSelect) {
+    if (!target.publishedSnapshotId) return outputNotFound();
+    const [snapshot] = await tx()
+      .select()
+      .from(spaceSnapshots)
+      .where(
+        and(
+          eq(spaceSnapshots.id, target.publishedSnapshotId),
+          eq(spaceSnapshots.outputTargetId, target.id),
+          eq(spaceSnapshots.spaceId, target.spaceId),
+        ),
+      );
+    return snapshot ?? outputNotFound();
+  }
+
+  return { resolve, metadata, document, item, items, inventory, snapshotFor };
 }
+
+export type Publication = ReturnType<typeof createPublicationReader>;
+export type PublishedOutput = Awaited<ReturnType<Publication["resolve"]>>;
 
 function supportsRss(target: typeof outputTargets.$inferSelect) {
   return target.access === "public" && (target.kind === "serial" || target.kind === "blog");
@@ -144,11 +178,7 @@ function xml(value: string) {
   );
 }
 
-export async function outputRss(
-  publication: ReturnType<typeof createPublicationReader>,
-  credential: string,
-  origin: string,
-) {
+export async function outputRss(publication: Publication, credential: string, origin: string) {
   const { target, snapshot } = await publication.resolve(credential);
   if (!supportsRss(target) || !target.slug) return outputNotFound();
   const url = new URL(`/o/${target.slug}`, origin).href;

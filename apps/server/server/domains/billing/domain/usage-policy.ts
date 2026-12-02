@@ -1,11 +1,11 @@
 import { assertOutsideTransaction } from "../../../shared/drizzle-transaction.js";
-import type { CreditDebitInput, CreditLedger } from "./credit-ledger.js";
+import type { CreditLedger, ModelUsageOwner } from "./credit-ledger.js";
 import { ensureFreeTier } from "./free-grants.js";
 
 export interface BillingUsagePolicy {
   canStartTurn(userId: string): Promise<boolean>;
   reserve(
-    owner: Omit<CreditDebitInput, "millicredits">,
+    owner: ModelUsageOwner & { usageEventId: string },
     estimate: bigint,
     signal?: AbortSignal,
   ): Promise<((millicredits: string) => Promise<void>) | null>;

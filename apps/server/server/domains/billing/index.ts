@@ -23,6 +23,7 @@ export type {
   CreditLedger,
   CreditLotView,
   CreditTransactionRow,
+  ModelUsageOwner,
 } from "./domain/credit-ledger.js";
 export { assertPositiveMillicredits } from "./domain/credit-ledger.js";
 export { BillingRequestError } from "./domain/errors.js";

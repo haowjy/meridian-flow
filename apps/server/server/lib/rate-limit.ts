@@ -96,3 +96,22 @@ export function limitOutputCommentToken(action: CommentAction, tokenId: string |
       tokenId,
     );
 }
+
+export type PlayAction = "create" | "read" | "write" | "turn";
+const playLimits = {
+  create: { ip: 60, output: 60, player: 60 },
+  read: { ip: 240, output: 240, player: 120 },
+  write: { ip: 120, output: 120, player: 60 },
+  turn: { ip: 60, output: 60, player: 30 },
+};
+
+export function limitOutputPlay(
+  action: PlayAction,
+  scope: "ip" | "output" | "player",
+  subject: string,
+) {
+  enforceRateLimit(
+    { name: `outputs-play-${action}-${scope}`, limit: playLimits[action][scope], windowMs: MINUTE },
+    subject,
+  );
+}

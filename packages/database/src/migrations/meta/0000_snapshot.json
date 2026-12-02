@@ -8750,6 +8750,180 @@
       "checkConstraints": {},
       "isRLSEnabled": false
     },
+    "public.play_sessions": {
+      "name": "play_sessions",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "output_target_id": {
+          "name": "output_target_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "snapshot_id": {
+          "name": "snapshot_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "kind": {
+          "name": "kind",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "player_user_id": {
+          "name": "player_user_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "player_token_hash": {
+          "name": "player_token_hash",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "state": {
+          "name": "state",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'{}'::jsonb"
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {
+        "play_sessions_target": {
+          "name": "play_sessions_target",
+          "columns": [
+            {
+              "expression": "output_target_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "play_sessions_snapshot": {
+          "name": "play_sessions_snapshot",
+          "columns": [
+            {
+              "expression": "snapshot_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "play_sessions_player": {
+          "name": "play_sessions_player",
+          "columns": [
+            {
+              "expression": "player_user_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "play_sessions_output_target_id_output_targets_id_fk": {
+          "name": "play_sessions_output_target_id_output_targets_id_fk",
+          "tableFrom": "play_sessions",
+          "tableTo": "output_targets",
+          "columnsFrom": [
+            "output_target_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "play_sessions_snapshot_id_space_snapshots_id_fk": {
+          "name": "play_sessions_snapshot_id_space_snapshots_id_fk",
+          "tableFrom": "play_sessions",
+          "tableTo": "space_snapshots",
+          "columnsFrom": [
+            "snapshot_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "play_sessions_player_user_id_users_id_fk": {
+          "name": "play_sessions_player_user_id_users_id_fk",
+          "tableFrom": "play_sessions",
+          "tableTo": "users",
+          "columnsFrom": [
+            "player_user_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "set null",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {
+        "play_sessions_player_token_hash_unique": {
+          "name": "play_sessions_player_token_hash_unique",
+          "nullsNotDistinct": false,
+          "columns": [
+            "player_token_hash"
+          ]
+        }
+      },
+      "policies": {},
+      "checkConstraints": {
+        "play_sessions_kind_valid": {
+          "name": "play_sessions_kind_valid",
+          "value": "\"play_sessions\".\"kind\" IN ('web-game', 'roleplay')"
+        },
+        "play_sessions_guest_token_valid": {
+          "name": "play_sessions_guest_token_valid",
+          "value": "\"play_sessions\".\"player_token_hash\" IS NULL OR (\"play_sessions\".\"player_user_id\" IS NULL AND \"play_sessions\".\"kind\" = 'web-game')"
+        }
+      },
+      "isRLSEnabled": false
+    },
     "public.space_snapshot_items": {
       "name": "space_snapshot_items",
       "schema": "",
@@ -8805,6 +8979,12 @@
         },
         "markdown": {
           "name": "markdown",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "filetype": {
+          "name": "filetype",
           "type": "text",
           "primaryKey": false,
           "notNull": false

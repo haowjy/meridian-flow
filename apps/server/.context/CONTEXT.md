@@ -108,7 +108,7 @@ Costly routes charge a per-account quota where they resolve the signed-in user:
 `requireAppUser(event, "spend")` for turn sends and the billing routes that call Stripe, `"upload"` for uploads and
 imports (`server/lib/rate-limit.ts` holds the numbers). Counters are in-process fixed
 windows (one replica, no shared store); a request over quota is a 429 with `Retry-After`.
-Public output comments have a client IP and token quota. Only the private
+Public output comments and Play Sessions have client IP and token quotas. Only the private
 deployed server trusts the client address set by locked ingress; local runs
 use the socket peer. General per-address flood control belongs to Cloudflare. The WorkOS
 callback belongs to the app (`api-route-ownership.ts`), so this server cannot limit it.

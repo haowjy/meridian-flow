@@ -35,7 +35,7 @@ export type SeedDocumentOptions = SeedOptions & {
 };
 
 type DocumentSeeds = {
-  bindStatic(markdown: string): unknown;
+  bindStatic(markdown: string, filetype: Filetype): unknown;
   seedFromMarkdown(
     documentId: string,
     content: never,
@@ -110,9 +110,13 @@ export function treeSeeder(db: Database, deps: { documentSync?: DocumentSeeds } 
     if (options.text !== undefined) {
       const sync = deps.documentSync;
       if (!sync) throw new Error("Seeding text needs a documentSync on the seeder");
-      const seeded = await sync.seedFromMarkdown(id, sync.bindStatic(options.text) as never, {
-        type: "system",
-      });
+      const seeded = await sync.seedFromMarkdown(
+        id,
+        sync.bindStatic(options.text, options.filetype ?? parsed.value.filetype) as never,
+        {
+          type: "system",
+        },
+      );
       if (!seeded.ok) throw new Error(`Seeding text into ${path} failed`);
     }
     return id;

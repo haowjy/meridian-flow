@@ -41,14 +41,15 @@ export interface CreditGrantResult {
   created: boolean;
 }
 
-export interface CreditDebitInput {
-  userId: string;
-  rootThreadId: string;
-  threadId: string;
-  turnId: string;
+export type ModelUsageOwner = { userId: string; turnId: string } & (
+  | { rootThreadId: string; threadId: string }
+  | { playSessionId: string }
+);
+
+export type CreditDebitInput = ModelUsageOwner & {
   millicredits: string;
   usageEventId: string;
-}
+};
 
 export interface CreditLotView {
   source: "purchase" | "grant" | "subscription" | "debt";

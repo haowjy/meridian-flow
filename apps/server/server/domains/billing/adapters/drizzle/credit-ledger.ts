@@ -272,14 +272,11 @@ export function createDrizzleCreditLedger(db: Database): CreditLedger {
     },
 
     async debit(input: CreditDebitInput) {
-      const amount = assertPositiveMillicredits(input.millicredits);
+      const { userId, millicredits, usageEventId, ...owner } = input;
+      const amount = assertPositiveMillicredits(millicredits);
       const tx = activeDb(db);
       const consumptionGroupId = crypto.randomUUID();
-      const metadata = JSON.stringify({
-        rootThreadId: input.rootThreadId,
-        threadId: input.threadId,
-        turnId: input.turnId,
-      });
+      const metadata = JSON.stringify(owner);
       const rows = await tx.execute<{
         remaining_balance: bigint;
         went_negative: boolean;
@@ -287,10 +284,10 @@ export function createDrizzleCreditLedger(db: Database): CreditLedger {
       }>(sql`
         SELECT *
         FROM consume_credit_lots_fifo(
-          ${input.userId}::uuid,
+          ${userId}::uuid,
           ${amount},
           ${consumptionGroupId}::uuid,
-          ${input.usageEventId},
+          ${usageEventId},
           ${metadata}::jsonb
         )
       `);

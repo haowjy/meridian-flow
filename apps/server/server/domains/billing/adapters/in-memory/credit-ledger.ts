@@ -220,8 +220,9 @@ export function createInMemoryCreditLedger(
     },
 
     async debit(input: CreditDebitInput) {
-      const amount = assertPositiveMillicredits(input.millicredits);
-      const key = `${input.userId}:${input.usageEventId}`;
+      const { userId, millicredits, usageEventId, ...owner } = input;
+      const amount = assertPositiveMillicredits(millicredits);
+      const key = `${userId}:${usageEventId}`;
       const existing = debitIds.get(key);
       if (existing) return { transactionId: existing };
 
@@ -230,8 +231,7 @@ export function createInMemoryCreditLedger(
       let remaining = amount;
       const spendable = lots
         .filter(
-          (lot) =>
-            lot.userId === input.userId && unexpired(lot, now) && lot.balanceMillicredits > 0n,
+          (lot) => lot.userId === userId && unexpired(lot, now) && lot.balanceMillicredits > 0n,
         )
         .sort(bySpendOrder);
 
@@ -243,11 +243,11 @@ export function createInMemoryCreditLedger(
       }
 
       if (remaining > 0n) {
-        let debt = lots.find((lot) => lot.userId === input.userId && lot.source === "debt");
+        let debt = lots.find((lot) => lot.userId === userId && lot.source === "debt");
         if (!debt) {
           debt = {
             id: crypto.randomUUID(),
-            userId: input.userId,
+            userId,
             source: "debt",
             originalMillicredits: remaining,
             balanceMillicredits: 0n,
@@ -266,20 +266,15 @@ export function createInMemoryCreditLedger(
 
       transactions.push({
         id: consumptionGroupId,
-        userId: input.userId,
+        userId,
         transactionType: "consumption",
         amountMillicredits: -amount,
         sourceType: null,
         reason: null,
         stripeGrantId: null,
-        usageEventId: input.usageEventId,
+        usageEventId,
         createdAt: now,
-        metadata: {
-          rootThreadId: input.rootThreadId,
-          threadId: input.threadId,
-          turnId: input.turnId,
-          usageEventId: input.usageEventId,
-        },
+        metadata: { ...owner, usageEventId },
       });
       debitIds.set(key, consumptionGroupId);
       return { transactionId: consumptionGroupId };

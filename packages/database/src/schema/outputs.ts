@@ -5,12 +5,15 @@ import type {
   OutputConfig,
   OutputKind,
   OutputTokenKind,
+  PlaySessionKind,
+  PlaySessionState,
   SpaceSnapshotManifest,
 } from "@meridian/contracts/outputs";
 import type { DocumentId, ProjectId, UserId } from "@meridian/contracts/runtime";
 import { sql } from "drizzle-orm";
 import {
   type AnyPgColumn,
+  check,
   index,
   integer,
   jsonb,
@@ -118,6 +121,7 @@ export const spaceSnapshotItems = pgTable(
     nodeId: text("node_id").notNull(),
     title: text("title").notNull(),
     markdown: text("markdown"),
+    filetype: text("filetype"),
     storageKey: text("storage_key"),
     mime: text("mime"),
     size: integer("size"),
@@ -126,6 +130,37 @@ export const spaceSnapshotItems = pgTable(
   (table) => [
     unique("space_snapshot_items_key").on(table.snapshotId, table.itemKey),
     index("space_snapshot_items_order").on(table.snapshotId, table.orderIndex),
+  ],
+);
+
+export const playSessions = pgTable(
+  "play_sessions",
+  {
+    id: idColumn(),
+    outputTargetId: uuid("output_target_id")
+      .notNull()
+      .references(() => outputTargets.id, { onDelete: "cascade" }),
+    snapshotId: uuid("snapshot_id")
+      .notNull()
+      .references(() => spaceSnapshots.id, { onDelete: "cascade" }),
+    kind: text("kind").$type<PlaySessionKind>().notNull(),
+    playerUserId: uuid("player_user_id")
+      .$type<UserId>()
+      .references(() => users.id, { onDelete: "set null" }),
+    playerTokenHash: text("player_token_hash").unique(),
+    state: jsonb("state").$type<PlaySessionState>().default({}).notNull(),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (table) => [
+    check("play_sessions_kind_valid", sql`${table.kind} IN ('web-game', 'roleplay')`),
+    check(
+      "play_sessions_guest_token_valid",
+      sql`${table.playerTokenHash} IS NULL OR (${table.playerUserId} IS NULL AND ${table.kind} = 'web-game')`,
+    ),
+    index("play_sessions_target").on(table.outputTargetId),
+    index("play_sessions_snapshot").on(table.snapshotId),
+    index("play_sessions_player").on(table.playerUserId),
   ],
 );
 

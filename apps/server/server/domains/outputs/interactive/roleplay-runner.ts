@@ -1,0 +1,147 @@
+import { randomUUID } from "node:crypto";
+import {
+  type RoleplayTurnRequest,
+  type RoleplayTurnResponse,
+  roleplayState,
+  roleplayStateDelta,
+  roleplayTurn,
+} from "@meridian/contracts/outputs";
+import type { UserId } from "@meridian/contracts/runtime";
+import type { Database } from "@meridian/database";
+import type { AssistantContentPart, Message, ToolUsePart } from "@meridian-flow/runtime/gateway";
+import { createError } from "nitro/h3";
+import { z } from "zod";
+import type { ModelCall } from "../../runtime/index.js";
+import type { PublishedOutput } from "../publication.js";
+import { ensureSessionSize, type PlaySessions, requirePlayer } from "./play-sessions.js";
+import { executeSnapshotTool, snapshotTools } from "./snapshot-tools.js";
+
+const maxToolRounds = 4;
+const maxToolsPerRound = 4;
+const maxTurns = 60;
+
+const replyEnvelope = z.strictObject({
+  reply: roleplayTurn.shape.content.trim().min(1),
+  stateDelta: roleplayStateDelta.optional(),
+});
+
+function readReply(text: string) {
+  let value: unknown;
+  if (text.startsWith("{")) {
+    try {
+      value = JSON.parse(text);
+    } catch (error) {
+      if (!(error instanceof SyntaxError)) throw error;
+    }
+  }
+  const envelope = replyEnvelope.safeParse(value);
+  if (envelope.success) return envelope.data;
+  if (!replyEnvelope.shape.reply.safeParse(text).success)
+    throw createError({ statusCode: 502, message: "The roleplay model did not reply" });
+  return { reply: text };
+}
+
+export function createRoleplayRunner(db: Database, sessions: PlaySessions, modelCall: ModelCall) {
+  const running = new Set<string>();
+  return async (
+    published: PublishedOutput,
+    sessionId: string,
+    actor: UserId | undefined,
+    { message }: RoleplayTurnRequest,
+    signal?: AbortSignal,
+  ): Promise<RoleplayTurnResponse> => {
+    const userId = requirePlayer(actor);
+    // Flow runs one server replica. Don't hold a DB connection while generating.
+    if (running.has(sessionId)) {
+      await sessions.get(published, "roleplay", sessionId, { userId });
+      throw createError({
+        statusCode: 409,
+        message: "This Play Session already has a turn running",
+      });
+    }
+    running.add(sessionId);
+    try {
+      const session = await sessions.get(published, "roleplay", sessionId, { userId });
+      const { turns: history, ...state } = roleplayState.parse(session.state);
+      if (history.length >= maxTurns * 2)
+        throw createError({
+          statusCode: 409,
+          message: "This Play Session has reached its turn limit",
+        });
+      const turns = [...history, { role: "user" as const, content: message }];
+      ensureSessionSize({ ...state, turns });
+      const messages: Message[] = [
+        {
+          role: "system",
+          content: [
+            {
+              type: "text",
+              text:
+                "Run a fictional roleplaying scene for the player. Use the snapshot tools to consult the published canon; they cannot change it. " +
+                "Keep canon separate from changes in this player's session. Reply in plain text, or return a JSON object with a string reply and optional stateDelta. " +
+                "State delta fields replace the corresponding current fields: character (object), inventory (array), worldDelta (object). " +
+                `Current player state: ${JSON.stringify(state)}`,
+            },
+          ],
+        },
+        ...turns.map(({ role, content }) => ({
+          role,
+          content: [{ type: "text" as const, text: content }],
+        })),
+      ];
+      const owner = { userId, playSessionId: sessionId, turnId: randomUUID() };
+      for (let round = 0; round <= maxToolRounds; round++) {
+        const allowTools = round < maxToolRounds;
+        const call = await modelCall({
+          owner,
+          responseId: randomUUID(),
+          request: {
+            messages,
+            tools: allowTools ? snapshotTools : undefined,
+            promptCacheRetention: "none",
+            signal,
+          },
+        });
+        if (call.kind === "credits_exhausted")
+          throw createError({ statusCode: 402, message: "Your credits are used up" });
+        if (
+          call.error ||
+          !call.result ||
+          !["end_turn", "stop_sequence", "tool_use"].includes(call.result.finishReason ?? "")
+        )
+          throw createError({
+            statusCode: 502,
+            message: "The roleplay model could not finish this turn",
+          });
+        const content = call.result.content.filter(
+          (part): part is AssistantContentPart =>
+            part.type === "text" || part.type === "reasoning" || part.type === "tool_use",
+        );
+        const tools = content.filter((part): part is ToolUsePart => part.type === "tool_use");
+        if (!tools.length) {
+          const { reply, stateDelta = {} } = readReply(
+            content
+              .map((part) => (part.type === "text" ? part.text : ""))
+              .join("")
+              .trim(),
+          );
+          turns.push({ role: "assistant", content: reply });
+          await sessions.save(session, { ...state, ...stateDelta, turns });
+          return { turns, stateDelta };
+        }
+        if (!allowTools || tools.length > maxToolsPerRound)
+          throw createError({
+            statusCode: 502,
+            message: "The roleplay model exceeded its tool limit",
+          });
+        const results = await Promise.all(
+          tools.map((tool) => executeSnapshotTool(db, session.snapshotId, tool)),
+        );
+        messages.push({ role: "assistant", content }, { role: "tool", content: results });
+      }
+      throw new Error("Roleplay tool loop did not finish");
+    } finally {
+      running.delete(sessionId);
+    }
+  };
+}

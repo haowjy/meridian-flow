@@ -127,7 +127,7 @@ export {
   type WorkContextReader,
 } from "./loop/work-context.js";
 export { createWriteModeSwitchPort, type WriteModeSwitchPort } from "./loop/write-mode-switch.js";
-export { createModelCall, type ModelDiscovery } from "./model-call.js";
+export { createModelCall, type ModelCall, type ModelDiscovery } from "./model-call.js";
 export type { ChatMediaPort } from "./ports/chat-media.js";
 export type { CommandResolver } from "./ports/command-resolver.js";
 export type {
