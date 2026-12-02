@@ -1,6 +1,11 @@
 import type { WorkHandle } from "@meridian/contracts";
 import { matchDocumentPath } from "@meridian/contracts";
-import { type Address, resolveHref, sameMount } from "@meridian/contracts/address";
+import {
+  type Address,
+  parseToolAddress,
+  resolveHref,
+  sameMount,
+} from "@meridian/contracts/address";
 import {
   type ProjectContextTreeScheme,
   parseDocumentFilename,
@@ -511,7 +516,7 @@ function namespaceSourceOf(
   const candidates = views.filter(({ source }) => source.scheme === scheme);
   if ((mount.kind === "scratch" && mount.owner) || (mount.kind === "uploads" && mount.chatRef)) {
     return candidates.find(({ tree }) => {
-      const root = resolveHref(tree.root.uri, null);
+      const root = parseToolAddress(tree.root.uri);
       return root && sameMount(root.mount, mount);
     })?.source.id;
   }
