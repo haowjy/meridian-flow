@@ -119,19 +119,26 @@ export function createPackageSaver(input: {
           ? []
           : [{ file, severity: "error", code: "flow.file-unreadable", path: [], message }],
       ),
-      ...pkg.agents.flatMap(({ slug, definition }) =>
-        definition
-          ? unofferedEntries(definition.metadata, input.offeredModels).map(
-              (name): PackageDiagnostic => ({
-                file: agentPath(slug),
-                code: "flow.model-unoffered",
+      ...pkg.agents.flatMap(({ slug, definition }): PackageDiagnostic[] => {
+        if (!definition) return [];
+        const { metadata } = definition;
+        const unoffered = unofferedEntries(metadata, input.offeredModels);
+        if (!unoffered.length) return [];
+        const finding = { file: agentPath(slug), code: "flow.model-unoffered", path: ["models"] };
+        return unoffered.length === metadata.models?.length
+          ? [
+              {
+                ...finding,
                 severity: "warning",
-                path: ["models"],
-                message: `Model ${name} isn't offered.`,
-              }),
-            )
-          : [],
-      ),
+                message: "None of this Agent's models is offered here; it runs on Flow's default.",
+              },
+            ]
+          : unoffered.map((name) => ({
+              ...finding,
+              severity: "info",
+              message: `Model ${name} isn't offered.`,
+            }));
+      }),
     ];
   }
 

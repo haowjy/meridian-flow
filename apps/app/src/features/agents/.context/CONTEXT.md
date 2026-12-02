@@ -65,14 +65,16 @@ revisions.
 - A package is a level's own files (folder `""`) or one import (`packages/<name>/`). Edits land
   in files at once. Its Save state compares raw files to the saved revision and comes only from
   the files query. A rejected edit stays Unsaved; the previous usable revision of that file stays
-  in use, if it has one. Only Errors stop a file from saving. Warnings such as an
-  unoffered model or `save_agents` without `write` appear in the editor and the Save result.
+  in use, if it has one. Only Errors stop a file from saving. Warnings, such as a model list
+  with no offered model or `save_agents` without `write`, appear in the editor and the Save result.
   "Unavailable" describes runtime problems, not a rejected edit.
 - `PackageSave` is the same action on every surface. It stays available while there are changes,
   even with Errors or a partial result. The result chip takes the place of the changed-file
   count to leave room for the package name. It opens `SaveResult`: saved files, files not
-  saved with linked findings and whether their previous version stays in use, followed by any
-  renames. A response can say nothing saved without treating the request as failed. Only a request
+  saved with linked Errors and whether their previous version stays in use, then Warnings and
+  renames. The result groups Warnings by displayed sentence within each package, with links to
+  the affected files. The open file’s chip stays per file. A response can say nothing saved
+  without treating the request as failed. Only a request
   that got no usable answer offers Retry. See [state-machines.md](state-machines.md).
 - Name warnings come from the project catalog, even for an Agent under `~/.agents/`.
   The file's notes show warnings for its edits and label any separate warning for the saved version.

@@ -77,6 +77,8 @@ is in the [Agent definition][definitions] and [package][packages] pages.
   against that manifest. An import with no valid manifest cannot publish a revision yet: the
   result names the manifest problem and each change still waiting on it. Warnings don't block Save.
   Save reports name warnings against the resulting saved catalog, after every package has settled.
+  Findings leave the server attached to their files, including in the tool result. The app groups
+  repeated Warnings for display without changing which file owns each finding.
   Save reads one repeatable-read cut of the tree and its admitted document text. It publishes
   one revision per changed package, and otherwise answers `unchanged`. Both outcomes name the
   files that saved and those that did not, with reasons, in a normal response. Saves and Undos
@@ -196,9 +198,10 @@ order, skipping `no-fallback`, then uses its host default if none is offered.
 The host default doesn't inherit a rejected choice's name. An explicit chat or
 spawn pick beats the default when offered. Flow resolves IDs and the aliases in
 its model picker; it doesn't run Mars's CLI harness routing or user config
-overlays. Package status and Save use the same findings path: both warn about
-models the host doesn't offer and an Agent granting `save_agents` without
-`write`. Neither warning stops a file from saving.
+overlays. Package status and Save use the same findings path. A nonempty list
+with no offered models gets one Warning about Flow’s default. Unoffered entries
+in a list with an offered model are Info and stay out of the Save result and
+the open file’s chip. None of these findings stops a file from saving.
 
 `agent-model.ts` applies an entry by the name used to choose the model, not by
 every alias the ID can answer to. A chat pick stores the row's ID. For that row,

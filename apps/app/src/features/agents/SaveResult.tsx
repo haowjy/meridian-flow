@@ -1,9 +1,9 @@
-import { t } from "@lingui/core/macro";
+import { plural, t } from "@lingui/core/macro";
 import { Trans } from "@lingui/react/macro";
-import { type AgentFileChange, type SaveOutcome, shownFindings } from "@meridian/contracts/agents";
+import type { AgentFileChange, SaveOutcome } from "@meridian/contracts/agents";
 import { useOpenAgentFile } from "./agent-file-document";
 import { SentenceList } from "./FindingsChip";
-import { findingSentence } from "./findings";
+import { findingSentence, groupedFindings } from "./findings";
 import { packageLabel } from "./package-save";
 
 export function saveResultHeading(outcome: SaveOutcome): string {
@@ -40,8 +40,24 @@ export function SaveResult({
   onOpen?: () => void;
 }) {
   const openFile = useOpenAgentFile(projectId ?? "");
-  const findings = shownFindings(outcome.findings);
-  const files = [...new Set(findings.map((item) => item.file))];
+  const { errors, warnings } = groupedFindings(outcome.findings);
+  const fileLink = (file: string, missing = false) => {
+    const path = `${outcome.folder}${file}`;
+    return projectId && !missing ? (
+      <button
+        type="button"
+        className="focus-ring block max-w-full break-words rounded-sm text-left text-foreground hover:bg-ink-fill"
+        onClick={() => {
+          onOpen?.();
+          openFile(outcome.level, path);
+        }}
+      >
+        {path}
+      </button>
+    ) : (
+      <span className="break-words text-foreground">{path}</span>
+    );
+  };
   return (
     <>
       {outcome.outcome === "saved" && outcome.changes.length > 0 ? (
@@ -53,30 +69,14 @@ export function SaveResult({
           ))}
         </ul>
       ) : null}
-      {files.length ? (
+      {errors.size ? (
         <ul>
-          {files.map((file) => {
-            const path = `${outcome.folder}${file}`;
-            const own = findings.filter((item) => item.file === file);
+          {[...errors].map(([file, own]) => {
             const missing = own.some((item) => item.code === "flow.manifest-missing");
-            const rejected = own.some((item) => item.severity === "error");
             return (
               <li key={file} className="px-2 py-1 text-xs">
-                {projectId && !missing ? (
-                  <button
-                    type="button"
-                    className="focus-ring block max-w-full break-words rounded-sm text-left text-foreground hover:bg-ink-fill"
-                    onClick={() => {
-                      onOpen?.();
-                      openFile(outcome.level, path);
-                    }}
-                  >
-                    {path}
-                  </button>
-                ) : (
-                  <span className="text-foreground">{path}</span>
-                )}
-                {rejected && !missing ? (
+                {fileLink(file, missing)}
+                {!missing ? (
                   <span className="block text-destructive">
                     <Trans>Not saved</Trans>
                   </span>
@@ -87,6 +87,37 @@ export function SaveResult({
                     <Trans>The previous version stays in use.</Trans>
                   </p>
                 ) : null}
+              </li>
+            );
+          })}
+        </ul>
+      ) : null}
+      {warnings.size ? (
+        <ul className="text-foreground text-xs">
+          {[...warnings].map(([sentence, fileSet]) => {
+            const files = [...fileSet];
+            return (
+              <li key={sentence} className="px-2 py-1">
+                {files.length === 1 ? (
+                  <>
+                    <p className="break-words">{sentence}</p>
+                    {fileLink(files[0])}
+                  </>
+                ) : (
+                  <details>
+                    <summary className="focus-ring cursor-pointer break-words rounded-sm">
+                      {sentence}{" "}
+                      <span className="text-muted-foreground">
+                        {plural(files.length, { one: "In # file", other: "In # files" })}
+                      </span>
+                    </summary>
+                    <ul className="space-y-1 py-1 pl-4">
+                      {files.map((file) => (
+                        <li key={file}>{fileLink(file)}</li>
+                      ))}
+                    </ul>
+                  </details>
+                )}
               </li>
             );
           })}
