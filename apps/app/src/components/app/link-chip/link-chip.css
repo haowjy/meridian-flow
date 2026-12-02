@@ -81,7 +81,7 @@
   color: var(--color-destructive);
 }
 
-[data-link-chip]:has(> [data-selected]),
+[data-link-chip]:has([data-selected]),
 [data-selected] [data-link-chip],
 .ProseMirror-selectednode [data-link-chip] {
   background-color: color-mix(in oklch, var(--color-focus) 22%, var(--color-ink-fill));

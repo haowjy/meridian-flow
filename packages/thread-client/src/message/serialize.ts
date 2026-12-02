@@ -109,7 +109,7 @@ export function serializeMessageDoc(
         emitText(marker);
         const itemChildren = item.content ?? [];
         itemChildren.forEach((child, childIndex) => {
-          if (childIndex > 0) emitText(`\n\n${contPrefix}`);
+          if (childIndex > 0) emitText(`\n${linePrefix.trimEnd()}\n${contPrefix}`);
           walk(child, contPrefix);
         });
         if (index < items.length - 1) emitText(`\n${linePrefix}`);
@@ -166,7 +166,12 @@ export function serializeMessageDoc(
         references.set(key, proposed);
       return;
     }
-    const children = node.content ?? [];
+    const children =
+      node.type === "doc"
+        ? (node.content ?? []).filter(
+            (child) => child.type === "paragraph" || hasAuthoredContent(child),
+          )
+        : (node.content ?? []);
     children.forEach((child, index) => {
       walk(child, linePrefix);
       if (node.type === "doc" && index < children.length - 1) {

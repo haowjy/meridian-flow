@@ -256,6 +256,8 @@ export const LinkSurfaceExtension = Extension.create({
           if (!linkType) return null;
 
           const isPointer = transactions.some((tr) => tr.getMeta("pointer"));
+          let prevHead = oldState.selection.head;
+          for (const tr of transactions) prevHead = tr.mapping.map(prevHead);
 
           if (selection.empty) {
             const pos = selection.from;
@@ -270,7 +272,7 @@ export const LinkSurfaceExtension = Extension.create({
               }
               return null;
             }
-            const target = snapOutOfLink(pos, oldState.selection.head, inside, isPointer);
+            const target = snapOutOfLink(pos, prevHead, inside, isPointer);
             return newState.tr
               .setSelection(TextSelection.create(newState.doc, target))
               .removeStoredMark(linkType);
@@ -280,10 +282,16 @@ export const LinkSurfaceExtension = Extension.create({
           const headInside = internalLinkContaining(newState, selection.head);
           if (!anchorInside && !headInside) return null;
           const nextAnchor = anchorInside
-            ? snapOutOfLink(selection.anchor, oldState.selection.anchor, anchorInside, isPointer)
+            ? selection.anchor <= selection.head
+              ? anchorInside.from
+              : anchorInside.to
             : selection.anchor;
           const nextHead = headInside
-            ? snapOutOfLink(selection.head, oldState.selection.head, headInside, isPointer)
+            ? isPointer
+              ? selection.head >= selection.anchor
+                ? headInside.to
+                : headInside.from
+              : snapOutOfLink(selection.head, prevHead, headInside, false)
             : selection.head;
           if (nextAnchor === selection.anchor && nextHead === selection.head) return null;
           return newState.tr.setSelection(TextSelection.create(newState.doc, nextAnchor, nextHead));

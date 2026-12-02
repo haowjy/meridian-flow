@@ -213,7 +213,11 @@ export const Composer = forwardRef<ComposerHandle, ComposerProps>(function Compo
   const [hasContent, setHasContent] = useState(() => {
     if (!initialDraft) return false;
     const projection = serializeComposerDraft(initialDraft.doc);
-    return projection.text.length > 0 || projection.references.length > 0;
+    return (
+      projection.text.trim().length > 0 ||
+      projection.references.length > 0 ||
+      projection.activatedSkillSlugs.length > 0
+    );
   });
   const disabledReasonId = useId();
   const fileRef = useRef<HTMLInputElement>(null);
@@ -332,7 +336,11 @@ export const Composer = forwardRef<ComposerHandle, ComposerProps>(function Compo
         revision.current,
         composerSelection(current.state.selection),
       );
-      setHasContent(envelope.text.length > 0 || envelope.references.length > 0);
+      setHasContent(
+        envelope.text.trim().length > 0 ||
+          envelope.references.length > 0 ||
+          envelope.activatedSkillSlugs.length > 0,
+      );
       setSubmitFailure(false);
       if (!suppressDraftChangeRef.current)
         onDraftChange?.({ text: envelope.text, snapshot: envelope.draft });
