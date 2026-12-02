@@ -83,7 +83,13 @@ function OpenPicker({
     [scheme, owner, scopeScratch],
   );
   const source = useProjectMenuSource({ projectId, title: "", own, scratch });
-  const openAt = own && source.own.writable ? source.own.openAt(entry.path) : [];
+  const hiddenSystem = /^\/?\.(?:agents|meridian)(?:\/|$)/.test(entry.path);
+  const openAt =
+    own && source.own.writable
+      ? hiddenSystem
+        ? source.own.openInside([])
+        : source.own.openAt(entry.path)
+      : [];
   const unavailable = t`This location is unavailable`;
 
   const several = picked !== undefined && picked.length > 1;

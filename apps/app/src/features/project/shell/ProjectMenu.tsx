@@ -32,18 +32,18 @@ export function ProjectMenu({
     <>
       <DropdownMenu>
         <DropdownMenuTrigger asChild>
-          <IconButton size="xs" label={t`Project actions`}>
+          <IconButton size="xs" label={t`Space actions`}>
             <MoreHorizontal aria-hidden />
           </IconButton>
         </DropdownMenuTrigger>
         <DropdownMenuContent align="end" onCloseAutoFocus={onCloseAutoFocus}>
           <DropdownMenuItem onSelect={() => dispatch(onRename)}>
             <Pencil aria-hidden className="size-3.5" />
-            <Trans>Rename project</Trans>
+            <Trans>Rename space</Trans>
           </DropdownMenuItem>
           <DropdownMenuItem onSelect={() => dispatch(() => setExporting(true))}>
             <Upload aria-hidden className="size-3.5" />
-            <Trans>Export project…</Trans>
+            <Trans>Export space…</Trans>
           </DropdownMenuItem>
           <DropdownMenuSeparator />
           <DropdownMenuItem onSelect={() => dispatch(() => settings.open())} note="Ctrl ,">
@@ -53,7 +53,7 @@ export function ProjectMenu({
           <DropdownMenuItem asChild>
             <Link to="/">
               <ArrowLeft aria-hidden className="size-3.5" />
-              <Trans>All projects</Trans>
+              <Trans>All spaces</Trans>
             </Link>
           </DropdownMenuItem>
         </DropdownMenuContent>

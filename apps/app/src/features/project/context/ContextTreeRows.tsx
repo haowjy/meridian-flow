@@ -117,7 +117,7 @@ export function TreeChildren({
 }) {
   const env = useTreeEnv();
   const rows = useMemo(() => env.rows ?? plainTree(env.tree), [env.rows, env.tree]);
-  const children = rows.rows(parentId);
+  const children = parentId ? rows.rows(parentId) : [];
   const shown = children.filter(
     (child) =>
       child.origin === "import" || !env.visibleIds || env.visibleIds.has(child.node.entryId),
@@ -376,6 +376,7 @@ function CreateRow({
     kind,
     parentId,
     parent,
+    tree: env.tree,
     onDone: creation.done,
     onCancel: () => {
       creation.done();

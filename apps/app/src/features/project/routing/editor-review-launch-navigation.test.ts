@@ -10,7 +10,7 @@ const projectId = "550e8400-e29b-41d4-a716-446655440000";
 const workId = "700db898-57fb-4ffa-8366-46ad6a3880be";
 
 function setup(
-  path = `/p/${projectId}/chats`,
+  path = `/spaces/${projectId}/chats`,
   addressDocumentId?: string,
   presented: readonly never[] = [],
 ) {
@@ -71,7 +71,7 @@ describe("review launch navigation", () => {
       schemaType: "document" as const,
     } as never;
     const { open, history } = setup(
-      `/p/${projectId}/editor/space/manuscript/Scene.md?owner=work:${workId}&item=draft-hidden:doc-hidden`,
+      `/spaces/${projectId}/editor/space/manuscript/Scene.md?owner=work:${workId}&item=draft-hidden:doc-hidden`,
       "doc-hidden",
       [hidden],
     );

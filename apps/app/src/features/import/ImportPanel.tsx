@@ -241,7 +241,7 @@ export function ImportSheet({
       open={open}
       onOpenChange={onOpenChange}
       title={<Trans>Imports</Trans>}
-      description={<Trans>Your imports in this project</Trans>}
+      description={<Trans>Your imports in this space</Trans>}
       closeLabel={t`Close`}
     >
       <ImportPanelBody items={items} touch onPick={onPick} onClose={() => onOpenChange(false)} />

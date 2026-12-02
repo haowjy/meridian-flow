@@ -851,8 +851,8 @@ msgid "Alignment applies to paragraphs, headings, and tables."
 msgstr "Alignment applies to paragraphs, headings, and tables."
 
 #: src/features/connections/AddConnectionForm.tsx
-msgid "All my projects"
-msgstr "All my projects"
+msgid "All my spaces"
+msgstr "All my spaces"
 
 #: src/features/project/shell/MainTabStrip.tsx
 msgid "All open chats"
@@ -863,8 +863,8 @@ msgid "All open documents"
 msgstr "All open documents"
 
 #: src/features/project/shell/ProjectMenu.tsx
-msgid "All projects"
-msgstr "All projects"
+msgid "All spaces"
+msgstr "All spaces"
 
 #: src/features/account/SettingsDialog.tsx
 msgid "All your devices"
@@ -900,8 +900,8 @@ msgid "another file"
 msgstr "another file"
 
 #: src/features/import/import-presentation.ts
-msgid "Another import in this project is organizing."
-msgstr "Another import in this project is organizing."
+msgid "Another import in this space is organizing."
+msgstr "Another import in this space is organizing."
 
 #: src/features/chat/ask/AskTakeover.tsx
 msgid "Answer"
@@ -1030,6 +1030,10 @@ msgstr "Between {0} and {1}."
 msgid "Billing"
 msgstr "Billing"
 
+#: src/features/home/NewProjectView.tsx
+msgid "Blank"
+msgstr "Blank"
+
 #. placeholder {0}: range[0]
 #: src/features/chat/command-descriptor.ts
 msgid "Block {0}"
@@ -1053,10 +1057,18 @@ msgstr "blockquote"
 msgid "Blocks {0}–{1}"
 msgstr "Blocks {0}–{1}"
 
+#: src/features/home/NewProjectView.tsx
+msgid "Blog"
+msgstr "Blog"
+
 #: src/features/editor/surfaces/formatting/formatting-copy.ts
 #: src/features/editor/surfaces/toolbar/toolbar-copy.ts
 msgid "Bold"
 msgstr "Bold"
+
+#: src/features/home/NewProjectView.tsx
+msgid "Book"
+msgstr "Book"
 
 #: src/features/chat/composer/placeholders.ts
 msgid "Brainstorm away"
@@ -1933,9 +1945,9 @@ msgstr "Couldn't open this folder."
 msgid "Couldn’t open this page"
 msgstr "Couldn’t open this page"
 
-#: src/routes/_authenticated/p/$projectId.tsx
-msgid "Couldn’t open this project"
-msgstr "Couldn’t open this project"
+#: src/routes/_authenticated/spaces/$projectId.tsx
+msgid "Couldn’t open this space"
+msgstr "Couldn’t open this space"
 
 #: src/features/project/routing/ProjectRouteBoundary.tsx
 msgid "Couldn’t open this."
@@ -2168,8 +2180,8 @@ msgid "Create “{name}”"
 msgstr "Create “{name}”"
 
 #: src/features/home/NewProjectView.tsx
-msgid "Create a project"
-msgstr "Create a project"
+msgid "Create a space"
+msgstr "Create a space"
 
 #: src/features/project/work/ManageWorksDialog.tsx
 msgid "Create a Work"
@@ -2177,16 +2189,16 @@ msgstr "Create a Work"
 
 #: src/features/home/NewProjectView.tsx
 #: src/features/home/ProjectLibrary.tsx
-msgid "Create project"
-msgstr "Create project"
+msgid "Create space"
+msgstr "Create space"
 
 #: src/features/project/work/ManageWorksDialog.tsx
 msgid "Create Work"
 msgstr "Create Work"
 
 #: src/features/home/ProjectLibrary.tsx
-msgid "Create your first project"
-msgstr "Create your first project"
+msgid "Create your first space"
+msgstr "Create your first space"
 
 #: src/features/chat/command-descriptor.ts
 msgid "Created a Work"
@@ -2207,8 +2219,8 @@ msgid "Creating a Work…"
 msgstr "Creating a Work…"
 
 #: src/features/project/ProjectCreationNotice.tsx
-msgid "Creating project…"
-msgstr "Creating project…"
+msgid "Creating space…"
+msgstr "Creating space…"
 
 #: src/features/account/SettingsDialog.tsx
 #: src/features/billing/UsageCard.tsx
@@ -2253,10 +2265,6 @@ msgstr "Default alignment"
 #: src/features/project/shell/sidebar/ChatsBody.tsx
 msgid "Delete"
 msgstr "Delete"
-
-#: src/features/chat/ChatFilesMenu.tsx
-#~ msgid "Delete {name}"
-#~ msgstr "Delete {name}"
 
 #: src/features/editor/surfaces/table/table-copy.ts
 msgid "Delete column"
@@ -2615,6 +2623,7 @@ msgstr "Email"
 msgid "Emptied from Trash"
 msgstr "Emptied from Trash"
 
+#: src/features/home/NewProjectView.tsx
 #: src/features/project/context/DocumentPropertyValue.tsx
 msgid "Empty"
 msgstr "Empty"
@@ -2681,8 +2690,8 @@ msgid "Export {project}"
 msgstr "Export {project}"
 
 #: src/features/project/shell/ProjectMenu.tsx
-msgid "Export project…"
-msgstr "Export project…"
+msgid "Export space…"
+msgstr "Export space…"
 
 #: src/features/export/ExportProjectDialog.tsx
 msgid "Exporting {project}."
@@ -2779,10 +2788,9 @@ msgstr "Find a chat"
 msgid "Find a document"
 msgstr "Find a document"
 
-#. placeholder {0}: schemeLabel(scheme)
 #: src/features/project/context/ContextTreePanel.tsx
-msgid "Find in {0}"
-msgstr "Find in {0}"
+msgid "Find in {paneLabel}"
+msgstr "Find in {paneLabel}"
 
 #: src/features/project/side/SideHeader.tsx
 msgid "Finding a document…"
@@ -3144,10 +3152,6 @@ msgstr "Kept while {works} has changes to it."
 msgid "Kept while {works} have changes to it."
 msgstr "Kept while {works} have changes to it."
 
-#: src/lib/context-area.ts
-#~ msgid "Knowledge"
-#~ msgstr "Knowledge"
-
 #: src/features/editor/surfaces/objects/object-menu-items.tsx
 msgid "Label"
 msgstr "Label"
@@ -3285,14 +3289,6 @@ msgstr "Loading more…"
 msgid "Loading preview…"
 msgstr "Loading preview…"
 
-#: src/routes/_authenticated/p/$projectId.tsx
-msgid "Loading project…"
-msgstr "Loading project…"
-
-#: src/features/home/ProjectLibrary.tsx
-msgid "Loading projects…"
-msgstr "Loading projects…"
-
 #: src/features/project/chat/RecentChatsLanding.tsx
 msgid "Loading recent chats"
 msgstr "Loading recent chats"
@@ -3308,6 +3304,14 @@ msgstr "Loading references…"
 #: src/features/chat/SpawnReportCard.tsx
 msgid "Loading report…"
 msgstr "Loading report…"
+
+#: src/routes/_authenticated/spaces/$projectId.tsx
+msgid "Loading space…"
+msgstr "Loading space…"
+
+#: src/features/home/ProjectLibrary.tsx
+msgid "Loading spaces…"
+msgstr "Loading spaces…"
 
 #: src/features/project/shell/sidebar/TrashSource.tsx
 msgid "Loading Trash…"
@@ -3380,10 +3384,6 @@ msgstr "Manage Works and review their changes"
 #: src/features/project/shell/sidebar/WorkScopePicker.tsx
 msgid "Manage Works…"
 msgstr "Manage Works…"
-
-#: src/lib/context-area.ts
-#~ msgid "Manuscript"
-#~ msgstr "Manuscript"
 
 #: src/features/chat/chat-upload-display.ts
 msgid "Markdown"
@@ -3617,8 +3617,8 @@ msgid "Name this Work"
 msgstr "Name this Work"
 
 #: src/features/home/NewProjectView.tsx
-msgid "Name your project"
-msgstr "Name your project"
+msgid "Name your space"
+msgstr "Name your space"
 
 #: src/features/connections/connection-status.ts
 msgid "Needs an https address"
@@ -3730,8 +3730,8 @@ msgid "No Agents match “{0}”."
 msgstr "No Agents match “{0}”."
 
 #: src/features/project/shell/sidebar/AgentsSource.tsx
-msgid "No Agents or skills in this project yet."
-msgstr "No Agents or skills in this project yet."
+msgid "No Agents or skills in this space yet."
+msgstr "No Agents or skills in this space yet."
 
 #: src/features/project/work/WorkCollection.tsx
 msgid "No archived Works."
@@ -3830,10 +3830,6 @@ msgstr "No pending changes."
 msgid "No plans available."
 msgstr "No plans available."
 
-#: src/features/home/ProjectLibrary.tsx
-msgid "No projects yet"
-msgstr "No projects yet"
-
 #: src/features/chat/SpawnReportCard.tsx
 #: src/features/chat/thread-report-renderer.tsx
 msgid "No report text was returned."
@@ -3846,6 +3842,10 @@ msgstr "No results"
 #: src/features/project/chat/ChatScratch.tsx
 msgid "No scratch notes yet."
 msgstr "No scratch notes yet."
+
+#: src/features/home/ProjectLibrary.tsx
+msgid "No spaces yet"
+msgstr "No spaces yet"
 
 #: src/features/chat/SubagentHeader.tsx
 msgid "No tasks match “{search}”."
@@ -3872,8 +3872,8 @@ msgid "None"
 msgstr "None"
 
 #: src/features/project/shell/sidebar/AgentsSource.tsx
-msgid "None of your own yet. Yours show in every project."
-msgstr "None of your own yet. Yours show in every project."
+msgid "None of your own yet. Yours show in every space."
+msgstr "None of your own yet. Yours show in every space."
 
 #: src/features/connections/ConnectionPanel.tsx
 #: src/features/connections/ConnectionsSection.tsx
@@ -4313,43 +4313,6 @@ msgstr "Printed"
 msgid "Profile"
 msgstr "Profile"
 
-#: src/features/agents/AgentFileState.tsx
-#: src/features/project/shell/sidebar/AgentsSource.tsx
-msgid "Project"
-msgstr "Project"
-
-#: src/features/project/shell/ProjectMenu.tsx
-msgid "Project actions"
-msgstr "Project actions"
-
-#: src/features/project/ProjectCreationNotice.tsx
-msgid "Project creation failed."
-msgstr "Project creation failed."
-
-#: src/lib/context-area.ts
-msgid "Project files"
-msgstr "Project files"
-
-#: src/features/project/shell/InlineProjectTitle.tsx
-msgid "Project title"
-msgstr "Project title"
-
-#: src/features/links/FollowOutcomeContent.tsx
-msgid "Project unavailable"
-msgstr "Project unavailable"
-
-#: src/features/home/ProjectLibrary.tsx
-msgid "Projects"
-msgstr "Projects"
-
-#: src/features/home/ProjectLibrary.tsx
-msgid "Projects couldn’t load."
-msgstr "Projects couldn’t load."
-
-#: src/features/home/ProjectLibrary.tsx
-msgid "Projects couldn’t refresh. Showing saved results."
-msgstr "Projects couldn’t refresh. Showing saved results."
-
 #: src/features/project/context/DocumentProperties.tsx
 msgid "Properties"
 msgstr "Properties"
@@ -4565,12 +4528,12 @@ msgid "Rename chat"
 msgstr "Rename chat"
 
 #: src/features/project/shell/ProjectMenu.tsx
-msgid "Rename project"
-msgstr "Rename project"
+msgid "Rename space"
+msgstr "Rename space"
 
 #: src/features/project/shell/InlineProjectTitle.tsx
-msgid "Rename project: {title}"
-msgstr "Rename project: {title}"
+msgid "Rename space: {title}"
+msgstr "Rename space: {title}"
 
 #: src/features/project/work/WorkTitles.tsx
 msgid "Rename Work"
@@ -4615,8 +4578,8 @@ msgstr "Replace image"
 
 #. placeholder {0}: shadowName ?? connection.name
 #: src/features/connections/ConnectionPanel.tsx
-msgid "Replaced by this project's own {0}"
-msgstr "Replaced by this project's own {0}"
+msgid "Replaced by this space's own {0}"
+msgstr "Replaced by this space's own {0}"
 
 #: src/features/chat/ask/AskReceipt.tsx
 msgid "Replied in chat"
@@ -4797,6 +4760,10 @@ msgstr "returned more than the AI can read ({kilobytes} KB)"
 msgid "Right"
 msgstr "Right"
 
+#: src/features/home/NewProjectView.tsx
+msgid "Roleplay"
+msgstr "Roleplay"
+
 #: src/features/editor/surfaces/table/table-copy.ts
 msgid "Row"
 msgstr "Row"
@@ -4852,9 +4819,12 @@ msgid "Save name and location"
 msgstr "Save name and location"
 
 #: src/core/editor/asset-image-render-state.ts
-#: src/features/editor/surfaces/toolbar/toolbar-copy.ts
 msgid "Save this document to a project to add images."
 msgstr "Save this document to a project to add images."
+
+#: src/features/editor/surfaces/toolbar/toolbar-copy.ts
+msgid "Save this document to a space to add images."
+msgstr "Save this document to a space to add images."
 
 #: src/features/agents/PackageSave.tsx
 #: src/features/agents/SavedDiffDialog.tsx
@@ -5259,6 +5229,44 @@ msgstr "Something went wrong while reading {name}."
 msgid "Something went wrong while reading that document."
 msgstr "Something went wrong while reading that document."
 
+#: src/features/agents/AgentFileState.tsx
+#: src/features/project/shell/sidebar/AgentsSource.tsx
+msgid "Space"
+msgstr "Space"
+
+#: src/features/project/shell/ProjectMenu.tsx
+msgid "Space actions"
+msgstr "Space actions"
+
+#: src/features/project/ProjectCreationNotice.tsx
+msgid "Space creation failed."
+msgstr "Space creation failed."
+
+#: src/lib/context-area.ts
+msgid "Space files"
+msgstr "Space files"
+
+#: src/features/home/NewProjectView.tsx
+#: src/features/project/shell/InlineProjectTitle.tsx
+msgid "Space title"
+msgstr "Space title"
+
+#: src/features/links/FollowOutcomeContent.tsx
+msgid "Space unavailable"
+msgstr "Space unavailable"
+
+#: src/features/home/ProjectLibrary.tsx
+msgid "Spaces"
+msgstr "Spaces"
+
+#: src/features/home/ProjectLibrary.tsx
+msgid "Spaces couldn’t load."
+msgstr "Spaces couldn’t load."
+
+#: src/features/home/ProjectLibrary.tsx
+msgid "Spaces couldn’t refresh. Showing saved results."
+msgstr "Spaces couldn’t refresh. Showing saved results."
+
 #: src/features/editor/surfaces/table/table-copy.ts
 msgid "Split cell"
 msgstr "Split cell"
@@ -5274,6 +5282,10 @@ msgstr "Start a Work"
 #: src/features/editor/SessionEditor.tsx
 msgid "Start writing…"
 msgstr "Start writing…"
+
+#: src/features/home/NewProjectView.tsx
+msgid "Starter template"
+msgstr "Starter template"
 
 #: src/features/editor/surfaces/slash/slash-catalog-copy.ts
 msgid "stat block"
@@ -5834,22 +5846,6 @@ msgstr "This name can't be used. Try a different one."
 msgid "This part of the message can’t hold mentions"
 msgstr "This part of the message can’t hold mentions"
 
-#: src/features/connections/AddConnectionForm.tsx
-msgid "This project"
-msgstr "This project"
-
-#: src/client/api/meridian-error.ts
-msgid "This project was deleted."
-msgstr "This project was deleted."
-
-#: src/features/agents/AgentFileState.tsx
-msgid "this project's {slug}"
-msgstr "this project's {slug}"
-
-#: src/features/connections/ConnectionRow.tsx
-msgid "This project's own {shadowName} is used here."
-msgstr "This project's own {shadowName} is used here."
-
 #: src/features/chat/AssistantTurn.tsx
 msgid "This reply’s edits couldn’t load."
 msgstr "This reply’s edits couldn’t load."
@@ -5865,6 +5861,22 @@ msgstr "This server lists no tools."
 #: src/features/chat/web-renderers.tsx
 msgid "This site doesn't allow automated reading."
 msgstr "This site doesn't allow automated reading."
+
+#: src/features/connections/AddConnectionForm.tsx
+msgid "This space"
+msgstr "This space"
+
+#: src/client/api/meridian-error.ts
+msgid "This space was deleted."
+msgstr "This space was deleted."
+
+#: src/features/agents/AgentFileState.tsx
+msgid "this space's {slug}"
+msgstr "this space's {slug}"
+
+#: src/features/connections/ConnectionRow.tsx
+msgid "This space's own {shadowName} is used here."
+msgstr "This space's own {shadowName} is used here."
 
 #: src/features/chat/thread-controls/control-copy.ts
 msgid "This summary already started."
@@ -6129,6 +6141,7 @@ msgstr "Undoing…"
 msgid "Undone"
 msgstr "Undone"
 
+#: src/features/project/context/context-schemes.ts
 #: src/features/project/context/ContextTreePanel.tsx
 #: src/features/project/context/IdentityChips.tsx
 #: src/features/project/shell/sidebar/SourcesBody.tsx
@@ -6182,8 +6195,8 @@ msgid "Untitled draft"
 msgstr "Untitled draft"
 
 #: src/lib/project-title.ts
-msgid "Untitled project"
-msgstr "Untitled project"
+msgid "Untitled space"
+msgstr "Untitled space"
 
 #: src/components/app/AppStatus.tsx
 msgid "Update"
@@ -6307,9 +6320,13 @@ msgstr "Using a connection…"
 msgid "Versions"
 msgstr "Versions"
 
+#: src/features/home/NewProjectView.tsx
+msgid "Video Series"
+msgstr "Video Series"
+
 #: src/features/project/shell/WorkspaceNavBody.tsx
-msgid "View projects"
-msgstr "View projects"
+msgid "View spaces"
+msgstr "View spaces"
 
 #: src/features/agents/ThreadAgentDefinition.tsx
 msgid "View this chat's Agent definition"
@@ -6356,6 +6373,10 @@ msgstr "Was {moved}"
 msgid "Was {was}"
 msgstr "Was {was}"
 
+#: src/features/home/NewProjectView.tsx
+msgid "Web Game"
+msgstr "Web Game"
+
 #: src/features/chat/web-renderers.tsx
 msgid "Web search failed."
 msgstr "Web search failed."
@@ -6367,10 +6388,6 @@ msgstr "Web search isn't available right now."
 #: src/features/project/work/ManageWorksDialog.tsx
 msgid "What are you working on?"
 msgstr "What are you working on?"
-
-#: src/features/home/NewProjectView.tsx
-msgid "What are you writing?"
-msgstr "What are you writing?"
 
 #: src/features/agents/SavedDiffDialog.tsx
 msgid "What changed in this file since it was last saved, read-only"
@@ -6472,6 +6489,10 @@ msgstr "Works couldn’t load"
 msgid "Workspace navigation"
 msgstr "Workspace navigation"
 
+#: src/features/home/NewProjectView.tsx
+msgid "World"
+msgstr "World"
+
 #: src/features/editor/surfaces/objects/fence-menu-items.tsx
 msgid "Wrap lines"
 msgstr "Wrap lines"
@@ -6552,8 +6573,8 @@ msgid "Your files"
 msgstr "Your files"
 
 #: src/features/import/ImportPanel.tsx
-msgid "Your imports in this project"
-msgstr "Your imports in this project"
+msgid "Your imports in this space"
+msgstr "Your imports in this space"
 
 #: src/features/chat/UserTurn.tsx
 msgid "Your message"
@@ -6578,10 +6599,6 @@ msgstr "Your own answer"
 #: src/features/billing/BillingPage.tsx
 msgid "Your plan"
 msgstr "Your plan"
-
-#: src/features/home/ProjectLibrary.tsx
-msgid "Your projects"
-msgstr "Your projects"
 
 #: src/features/chat/DeletedChatCard.tsx
 msgid "Your unsent message from <0>{title}</0> are below."

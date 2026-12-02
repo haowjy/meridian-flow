@@ -18,8 +18,11 @@ import { Route as AuthenticatedAuthCheckRouteImport } from './routes/_authentica
 import { Route as AuthenticatedBillingRouteImport } from './routes/_authenticated/billing'
 import { Route as AuthenticatedPProjectIdRouteImport } from './routes/_authenticated/p/$projectId'
 import { Route as AuthenticatedProjectsNewRouteImport } from './routes/_authenticated/projects/new'
+import { Route as AuthenticatedSpacesProjectIdRouteImport } from './routes/_authenticated/spaces/$projectId'
+import { Route as AuthenticatedSpacesNewRouteImport } from './routes/_authenticated/spaces/new'
 import { Route as ApiAuthCallbackRouteImport } from './routes/api/auth/callback'
 import { Route as AuthenticatedPProjectIdSplatRouteImport } from './routes/_authenticated/p/$projectId/$'
+import { Route as AuthenticatedSpacesProjectIdSplatRouteImport } from './routes/_authenticated/spaces/$projectId/$'
 
 const AuthenticatedRoute = AuthenticatedRouteImport.update({
   id: '/_authenticated',
@@ -76,6 +79,17 @@ const AuthenticatedProjectsNewRoute =
     path: '/projects/new',
     getParentRoute: () => AuthenticatedRoute,
   } as any)
+const AuthenticatedSpacesProjectIdRoute =
+  AuthenticatedSpacesProjectIdRouteImport.update({
+    id: '/spaces/$projectId',
+    path: '/spaces/$projectId',
+    getParentRoute: () => AuthenticatedRoute,
+  } as any)
+const AuthenticatedSpacesNewRoute = AuthenticatedSpacesNewRouteImport.update({
+  id: '/spaces/new',
+  path: '/spaces/new',
+  getParentRoute: () => AuthenticatedRoute,
+} as any)
 const ApiAuthCallbackRoute = ApiAuthCallbackRouteImport.update({
   id: '/api/auth/callback',
   path: '/api/auth/callback',
@@ -86,6 +100,12 @@ const AuthenticatedPProjectIdSplatRoute =
     id: '/$',
     path: '/$',
     getParentRoute: () => AuthenticatedPProjectIdRoute,
+  } as any)
+const AuthenticatedSpacesProjectIdSplatRoute =
+  AuthenticatedSpacesProjectIdSplatRouteImport.update({
+    id: '/$',
+    path: '/$',
+    getParentRoute: () => AuthenticatedSpacesProjectIdRoute,
   } as any)
 
 export interface FileRoutesByFullPath {
@@ -99,8 +119,11 @@ export interface FileRoutesByFullPath {
   '/billing': typeof AuthenticatedBillingRoute
   '/p/$projectId': typeof AuthenticatedPProjectIdRouteWithChildren
   '/projects/new': typeof AuthenticatedProjectsNewRoute
+  '/spaces/$projectId': typeof AuthenticatedSpacesProjectIdRouteWithChildren
+  '/spaces/new': typeof AuthenticatedSpacesNewRoute
   '/api/auth/callback': typeof ApiAuthCallbackRoute
   '/p/$projectId/$': typeof AuthenticatedPProjectIdSplatRoute
+  '/spaces/$projectId/$': typeof AuthenticatedSpacesProjectIdSplatRoute
 }
 export interface FileRoutesByTo {
   '/end-session': typeof EndSessionRoute
@@ -113,8 +136,11 @@ export interface FileRoutesByTo {
   '/': typeof AuthenticatedIndexRoute
   '/p/$projectId': typeof AuthenticatedPProjectIdRouteWithChildren
   '/projects/new': typeof AuthenticatedProjectsNewRoute
+  '/spaces/$projectId': typeof AuthenticatedSpacesProjectIdRouteWithChildren
+  '/spaces/new': typeof AuthenticatedSpacesNewRoute
   '/api/auth/callback': typeof ApiAuthCallbackRoute
   '/p/$projectId/$': typeof AuthenticatedPProjectIdSplatRoute
+  '/spaces/$projectId/$': typeof AuthenticatedSpacesProjectIdSplatRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
@@ -129,8 +155,11 @@ export interface FileRoutesById {
   '/_authenticated/': typeof AuthenticatedIndexRoute
   '/_authenticated/p/$projectId': typeof AuthenticatedPProjectIdRouteWithChildren
   '/_authenticated/projects/new': typeof AuthenticatedProjectsNewRoute
+  '/_authenticated/spaces/$projectId': typeof AuthenticatedSpacesProjectIdRouteWithChildren
+  '/_authenticated/spaces/new': typeof AuthenticatedSpacesNewRoute
   '/api/auth/callback': typeof ApiAuthCallbackRoute
   '/_authenticated/p/$projectId/$': typeof AuthenticatedPProjectIdSplatRoute
+  '/_authenticated/spaces/$projectId/$': typeof AuthenticatedSpacesProjectIdSplatRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
@@ -145,8 +174,11 @@ export interface FileRouteTypes {
     | '/billing'
     | '/p/$projectId'
     | '/projects/new'
+    | '/spaces/$projectId'
+    | '/spaces/new'
     | '/api/auth/callback'
     | '/p/$projectId/$'
+    | '/spaces/$projectId/$'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/end-session'
@@ -159,8 +191,11 @@ export interface FileRouteTypes {
     | '/'
     | '/p/$projectId'
     | '/projects/new'
+    | '/spaces/$projectId'
+    | '/spaces/new'
     | '/api/auth/callback'
     | '/p/$projectId/$'
+    | '/spaces/$projectId/$'
   id:
     | '__root__'
     | '/_authenticated'
@@ -174,8 +209,11 @@ export interface FileRouteTypes {
     | '/_authenticated/'
     | '/_authenticated/p/$projectId'
     | '/_authenticated/projects/new'
+    | '/_authenticated/spaces/$projectId'
+    | '/_authenticated/spaces/new'
     | '/api/auth/callback'
     | '/_authenticated/p/$projectId/$'
+    | '/_authenticated/spaces/$projectId/$'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
@@ -267,6 +305,20 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedProjectsNewRouteImport
       parentRoute: typeof AuthenticatedRoute
     }
+    '/_authenticated/spaces/$projectId': {
+      id: '/_authenticated/spaces/$projectId'
+      path: '/spaces/$projectId'
+      fullPath: '/spaces/$projectId'
+      preLoaderRoute: typeof AuthenticatedSpacesProjectIdRouteImport
+      parentRoute: typeof AuthenticatedRoute
+    }
+    '/_authenticated/spaces/new': {
+      id: '/_authenticated/spaces/new'
+      path: '/spaces/new'
+      fullPath: '/spaces/new'
+      preLoaderRoute: typeof AuthenticatedSpacesNewRouteImport
+      parentRoute: typeof AuthenticatedRoute
+    }
     '/api/auth/callback': {
       id: '/api/auth/callback'
       path: '/api/auth/callback'
@@ -280,6 +332,13 @@ declare module '@tanstack/react-router' {
       fullPath: '/p/$projectId/$'
       preLoaderRoute: typeof AuthenticatedPProjectIdSplatRouteImport
       parentRoute: typeof AuthenticatedPProjectIdRoute
+    }
+    '/_authenticated/spaces/$projectId/$': {
+      id: '/_authenticated/spaces/$projectId/$'
+      path: '/$'
+      fullPath: '/spaces/$projectId/$'
+      preLoaderRoute: typeof AuthenticatedSpacesProjectIdSplatRouteImport
+      parentRoute: typeof AuthenticatedSpacesProjectIdRoute
     }
   }
 }
@@ -298,12 +357,29 @@ const AuthenticatedPProjectIdRouteWithChildren =
     AuthenticatedPProjectIdRouteChildren,
   )
 
+interface AuthenticatedSpacesProjectIdRouteChildren {
+  AuthenticatedSpacesProjectIdSplatRoute: typeof AuthenticatedSpacesProjectIdSplatRoute
+}
+
+const AuthenticatedSpacesProjectIdRouteChildren: AuthenticatedSpacesProjectIdRouteChildren =
+  {
+    AuthenticatedSpacesProjectIdSplatRoute:
+      AuthenticatedSpacesProjectIdSplatRoute,
+  }
+
+const AuthenticatedSpacesProjectIdRouteWithChildren =
+  AuthenticatedSpacesProjectIdRoute._addFileChildren(
+    AuthenticatedSpacesProjectIdRouteChildren,
+  )
+
 interface AuthenticatedRouteChildren {
   AuthenticatedAuthCheckRoute: typeof AuthenticatedAuthCheckRoute
   AuthenticatedBillingRoute: typeof AuthenticatedBillingRoute
   AuthenticatedIndexRoute: typeof AuthenticatedIndexRoute
   AuthenticatedPProjectIdRoute: typeof AuthenticatedPProjectIdRouteWithChildren
   AuthenticatedProjectsNewRoute: typeof AuthenticatedProjectsNewRoute
+  AuthenticatedSpacesProjectIdRoute: typeof AuthenticatedSpacesProjectIdRouteWithChildren
+  AuthenticatedSpacesNewRoute: typeof AuthenticatedSpacesNewRoute
 }
 
 const AuthenticatedRouteChildren: AuthenticatedRouteChildren = {
@@ -312,6 +388,9 @@ const AuthenticatedRouteChildren: AuthenticatedRouteChildren = {
   AuthenticatedIndexRoute: AuthenticatedIndexRoute,
   AuthenticatedPProjectIdRoute: AuthenticatedPProjectIdRouteWithChildren,
   AuthenticatedProjectsNewRoute: AuthenticatedProjectsNewRoute,
+  AuthenticatedSpacesProjectIdRoute:
+    AuthenticatedSpacesProjectIdRouteWithChildren,
+  AuthenticatedSpacesNewRoute: AuthenticatedSpacesNewRoute,
 }
 
 const AuthenticatedRouteWithChildren = AuthenticatedRoute._addFileChildren(

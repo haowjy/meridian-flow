@@ -28,7 +28,7 @@ export const EMPTY_ADD: AddValues = { url: "", name: null, token: "", level: "ac
 export const addName = (values: AddValues) => values.name ?? suggestedName(values.url);
 
 export function levelLabel(level: McpConnectionLevel): string {
-  return level === "account" ? t`All my projects` : t`This project`;
+  return level === "account" ? t`All my spaces` : t`This space`;
 }
 
 export function AddConnectionForm({

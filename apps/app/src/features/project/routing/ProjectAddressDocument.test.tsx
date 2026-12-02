@@ -85,7 +85,7 @@ it("names the document by the replay's file when the address resolved there", ()
 });
 
 it("settles a rejected alias repair as an error while it owns the entry", async () => {
-  const href = "/p/550e8400-e29b-41d4-a716-446655440000/editor/space/kb/before";
+  const href = "/spaces/550e8400-e29b-41d4-a716-446655440000/editor/space/kb/before";
   const navigation = navigationFixture(href, {
     replaceEntry: () => {
       throw new Error("router rejected replacement");
@@ -122,7 +122,7 @@ it("settles a rejected alias repair as an error while it owns the entry", async 
 it("keeps a review address out of the live view and repairs only its review address", async () => {
   const noWorkId = "00000000-0000-4000-8000-000000000009";
   const projectId = "550e8400-e29b-41d4-a716-446655440000";
-  const href = `/p/${projectId}/editor/space/manuscript/doc`;
+  const href = `/spaces/${projectId}/editor/space/manuscript/doc`;
   const replaceEntry = vi.fn();
   const navigation = navigationFixture(href, { replaceEntry });
   const result = documentResult("current");

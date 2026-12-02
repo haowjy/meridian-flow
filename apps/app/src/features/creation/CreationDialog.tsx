@@ -1,6 +1,6 @@
 import { t } from "@lingui/core/macro";
 import { Trans } from "@lingui/react/macro";
-import { useId, useState } from "react";
+import { type ReactNode, useId, useState } from "react";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -28,6 +28,7 @@ export function CreationDialog({
   initialName = "",
   namePlaceholder,
   details,
+  children,
   submitLabel,
   onClose,
   onCreate,
@@ -37,6 +38,7 @@ export function CreationDialog({
   initialName?: string;
   namePlaceholder: string;
   details?: { label: string; placeholder: string };
+  children?: ReactNode;
   submitLabel: string;
   onClose: () => void;
   onCreate: (values: CreationValues) => unknown;
@@ -80,6 +82,7 @@ export function CreationDialog({
                 className={fieldClass}
               />
             </div>
+            {children}
             {details ? (
               <div className="flex min-h-0 flex-1 flex-col gap-2">
                 <label htmlFor={detailsId} className={`${labelClass} shrink-0`}>

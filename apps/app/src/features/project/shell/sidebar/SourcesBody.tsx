@@ -2,7 +2,15 @@ import { t } from "@lingui/core/macro";
 import { agentsLocationOf } from "@meridian/contracts/agents";
 import type { ProjectContextTreeScheme } from "@meridian/contracts/protocol";
 import { sourceAddress, UNOWNED_SOURCE_SCHEMES } from "@meridian/contracts/protocol";
-import { Bot, Ellipsis, ListChecks, type LucideIcon, MessageSquare, Trash2 } from "lucide-react";
+import {
+  Bot,
+  Ellipsis,
+  Inbox,
+  ListChecks,
+  type LucideIcon,
+  MessageSquare,
+  Trash2,
+} from "lucide-react";
 import {
   type ComponentType,
   createContext,
@@ -113,16 +121,21 @@ function useRootDrop(scheme: TreeKey, reveal?: () => void, rootPath?: string): S
   const folder = rootPath ? (tree?.findFolder(rootPath) ?? null) : null;
   const rootId = tree?.root.entryId ?? null;
   const target = useMemo(
-    () => ({ scheme, treeRootId: rootId ?? `${scheme}:loading`, folder }),
-    [scheme, rootId, folder],
+    () => ({
+      scheme,
+      treeRootId: rootPath && !folder ? `${scheme}:missing` : (rootId ?? `${scheme}:loading`),
+      folder,
+    }),
+    [scheme, rootId, rootPath, folder],
   );
   return useTreeDropTarget(target, { reveal });
 }
 
-function treeSource(scheme: TreeKey, rootPath?: string): Source {
+function treeSource(scheme: TreeKey, options?: { rootPath?: string; icon?: LucideIcon }): Source {
+  const rootPath = options?.rootPath;
   return {
     label: () => (rootPath ? t`Unfiled` : schemeLabel(scheme)),
-    icon: schemeIcon(scheme),
+    icon: options?.icon ?? schemeIcon(scheme),
     useDrop: (reveal) => useRootDrop(scheme, reveal, rootPath),
     Body: ({ drop }) => {
       const sources = useWriteSources();
@@ -188,7 +201,7 @@ const SOURCES: Record<SourceKey, Source> = {
     },
   },
   scratch: treeSource("scratch"),
-  unfiled: treeSource("space", "/.meridian/unfiled"),
+  unfiled: treeSource("space", { rootPath: "/.meridian/unfiled", icon: Inbox }),
   trash: {
     label: () => t`Trash`,
     icon: Trash2,
@@ -239,7 +252,13 @@ function listedInAgents(scheme: TreeKey, path: string): boolean {
   return agentsLocationOf(sourceAddress(scheme, path)) !== null;
 }
 
-function sourceShowing(scheme: TreeKey, inAgents: boolean, shown: SourceKey): SourceKey {
+function listedInUnfiled(scheme: TreeKey, path: string): boolean {
+  return scheme === "space" && /^\/?\.meridian\/unfiled(?:\/|$)/.test(path);
+}
+
+function sourceShowing(scheme: TreeKey, path: string, shown: SourceKey): SourceKey {
+  if (listedInUnfiled(scheme, path)) return "unfiled";
+  const inAgents = listedInAgents(scheme, path);
   if (shown === scheme || (shown === "agents" && inAgents)) return shown;
   return inAgents ? "agents" : scheme;
 }
@@ -305,14 +324,13 @@ export function SourcesBody({
   }, [trashShown, follow]);
   const creating = useOptionalTreeCreation()?.request;
   const creatingScheme = creating && isTreeKey(creating.scheme) ? creating.scheme : null;
-  const creatingInAgents =
-    creating && creatingScheme ? listedInAgents(creatingScheme, creating.parentPath) : false;
+  const creatingPath = creating?.parentPath ?? "";
   useEffect(() => {
     if (!creatingScheme) return;
-    const source = sourceShowing(creatingScheme, creatingInAgents, shownRef.current);
+    const source = sourceShowing(creatingScheme, creatingPath, shownRef.current);
     if (isTreeTab(source)) showTab(source);
     setPicked(source);
-  }, [creatingScheme, creatingInAgents, showTab]);
+  }, [creatingScheme, creatingPath, showTab]);
   const changes = useChangesScope(projectId, chatThreadId);
   const changesShown = changes.offered || picked === "changes";
   const tabs = useMemo<readonly SourceKey[]>(
@@ -347,11 +365,10 @@ export function SourcesBody({
     mainTree && activeDocumentId
       ? (catalogs[mainTree].tree?.findDocument(activeDocumentId)?.path ?? null)
       : null;
-  const placed = mainTree !== "home" || activePath !== null;
-  const inAgents = mainTree !== null && listedInAgents(mainTree, activePath ?? "");
+  const placed = (mainTree !== "home" && mainTree !== "space") || activePath !== null;
   useEffect(() => {
-    if (mainTree && placed) follow(sourceShowing(mainTree, inAgents, shownRef.current));
-  }, [mainTree, placed, inAgents, follow]);
+    if (mainTree && placed) follow(sourceShowing(mainTree, activePath ?? "", shownRef.current));
+  }, [mainTree, placed, activePath, follow]);
   const [revealedFolder, setRevealedFolder] = useState<TreeReveal | null>(null);
   useEffect(() => subscribeTreeReveal(setRevealedFolder), []);
   useEffect(() => {
@@ -361,7 +378,7 @@ export function SourcesBody({
       const tree = catalogs[scheme].tree;
       const path = tree?.root.entryId === folderId ? "" : tree?.entry(folderId)?.path;
       if (path === undefined) continue;
-      const source = sourceShowing(scheme, listedInAgents(scheme, path), shownRef.current);
+      const source = sourceShowing(scheme, path, shownRef.current);
       if (openSidebar) {
         if (isTreeTab(source)) showTab(source);
         setPicked(source);
@@ -480,11 +497,21 @@ export function SourcesBody({
           tabIndex={-1}
           className="flex min-h-0 flex-1 flex-col outline-none"
           onKeyDown={(event) => {
-            const root = isTreeKey(source) ? catalogs[source].tree?.root.entryId : undefined;
+            const treeScheme =
+              source === "unfiled" || source === "agents"
+                ? "space"
+                : isTreeKey(source)
+                  ? source
+                  : null;
+            const root = treeScheme ? catalogs[treeScheme].tree?.root.entryId : undefined;
             if (source === "changes" && undo.handles(event)) undo.press("project");
             else if (root && undo.handles(event))
               undo.press(
-                source === "scratch" ? "scratch" : source === "home" ? "account" : "project",
+                treeScheme === "scratch"
+                  ? "scratch"
+                  : treeScheme === "home"
+                    ? "account"
+                    : "project",
               );
           }}
         >

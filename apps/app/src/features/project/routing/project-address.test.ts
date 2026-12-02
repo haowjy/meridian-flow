@@ -6,7 +6,7 @@ import {
   withoutReview,
 } from "./project-address";
 
-const P = "/p/550e8400-e29b-41d4-a716-446655440000";
+const P = "/spaces/550e8400-e29b-41d4-a716-446655440000";
 const WORK = "123e4567-e89b-42d3-a456-426614174000";
 const ROOT = "323e4567-e89b-42d3-a456-426614174000";
 
@@ -92,7 +92,11 @@ describe("readable project addresses", () => {
 
   it("round trips review identity only on an Editor document", () => {
     const href = `${P}/editor/space/manuscript/chapter.md?item=draft%2Fone`;
-    expect(parse(href.replace("/editor/space/manuscript/", "/editor/manuscript/"))).toMatchObject({
+    expect(
+      parse(
+        href.replace("/spaces/", "/p/").replace("/editor/space/manuscript/", "/editor/manuscript/"),
+      ),
+    ).toMatchObject({
       kind: "valid",
       href,
       address: { itemKey: "draft/one" },

@@ -254,7 +254,7 @@ function LevelSection({
   const [naming, setNaming] = useState<NewKind | null>(null);
   // An item that opens a name field keeps focus there: the menu must not hand it back on close.
   const fieldOpened = useRef(false);
-  const label = level === "project" ? t`Project` : t`Yours`;
+  const label = level === "project" ? t`Space` : t`Yours`;
   const address = level === "project" ? ".agents/" : "~/.agents/";
   const menu =
     writable && tree.creates ? (
@@ -382,9 +382,9 @@ function LevelSection({
         tree={tree}
         emptyLine={
           level === "project" ? (
-            <Trans>No Agents or skills in this project yet.</Trans>
+            <Trans>No Agents or skills in this space yet.</Trans>
           ) : (
-            <Trans>None of your own yet. Yours show in every project.</Trans>
+            <Trans>None of your own yet. Yours show in every space.</Trans>
           )
         }
       />

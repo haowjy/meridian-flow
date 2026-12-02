@@ -119,7 +119,7 @@ export function FollowOutcomeContent({
           {outcome.state === "checking" ? (
             <Trans>Looking…</Trans>
           ) : outcome.state === "failed" ? (
-            <Trans>Project unavailable</Trans>
+            <Trans>Space unavailable</Trans>
           ) : (
             <Trans>Not found</Trans>
           )}

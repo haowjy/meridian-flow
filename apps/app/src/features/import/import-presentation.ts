@@ -126,7 +126,7 @@ export function importPresentation(summary: ImportSummary, local: LocalUpload) {
     stop: { title: t`Stop and discard this import?`, detail: t`Nothing from it will be kept.` },
     waiting: {
       title: t`Waiting to organize ${name}`,
-      detail: t`Another import in this project is organizing.`,
+      detail: t`Another import in this space is organizing.`,
       progress: "indeterminate",
     },
     organizing: {

@@ -28,7 +28,7 @@ export function agentFileAt(
 export function levelLabel(level: AgentLevel): string {
   switch (level) {
     case "project":
-      return t`Project`;
+      return t`Space`;
     case "user":
       return t`Yours`;
     case "builtin":
@@ -39,7 +39,7 @@ export function levelLabel(level: AgentLevel): string {
 function whose(level: AgentLevel, slug: string): string {
   switch (level) {
     case "project":
-      return t`this project's ${slug}`;
+      return t`this space's ${slug}`;
     case "user":
       return t`your ${slug}`;
     case "builtin":

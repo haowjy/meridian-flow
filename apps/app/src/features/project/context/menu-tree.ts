@@ -21,7 +21,12 @@ export type MenuArea = {
 };
 
 function listChildren(tree: TreeView, parentId: string | null): DrillNode[] {
-  return tree.children(parentId ?? tree.root.entryId).map((node) => ({
+  const entries = tree.children(parentId ?? tree.root.entryId);
+  const visible =
+    parentId === null
+      ? entries.filter((node) => !/^\/\.(?:agents|meridian)(?:\/|$)/.test(node.path))
+      : entries;
+  return visible.map((node) => ({
     id: node.entryId,
     documentId: node.kind === "dir" ? undefined : node.documentId,
     name: node.name,

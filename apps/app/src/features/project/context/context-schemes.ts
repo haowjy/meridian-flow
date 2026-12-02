@@ -1,3 +1,4 @@
+import { t } from "@lingui/core/macro";
 import { agentsLocationOf } from "@meridian/contracts/agents";
 import { type ProjectContextTreeScheme, sourceAddress } from "@meridian/contracts/protocol";
 import type { LucideIcon } from "lucide-react";
@@ -12,6 +13,17 @@ export function areaOf(
   path: string,
 ): { area: string; rest: string } {
   const trimmed = path.replace(/^\/+/, "");
+  if (scheme === "space") {
+    if (trimmed === ".meridian/unfiled" || trimmed.startsWith(".meridian/unfiled/")) {
+      return {
+        area: t`Unfiled`,
+        rest: trimmed.slice(".meridian/unfiled".length).replace(/^\/+/, ""),
+      };
+    }
+    const at = agentsLocationOf(sourceAddress(scheme, trimmed));
+    if (at)
+      return { area: ".agents", rest: at.path ? trimmed.slice(trimmed.indexOf("/") + 1) : "" };
+  }
   const at = scheme === "home" ? agentsLocationOf(sourceAddress(scheme, trimmed)) : null;
   if (at)
     return { area: "~/.agents", rest: at.path ? trimmed.slice(trimmed.indexOf("/") + 1) : "" };

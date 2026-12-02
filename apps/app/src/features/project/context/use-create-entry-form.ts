@@ -14,6 +14,8 @@ import { FileCode, Folder } from "lucide-react";
 import { useDocumentSessionRegistry } from "@/client/account/account-context";
 import { scratchListOf } from "@/client/query/useProjectTree";
 import { type InlineEdit, useInlineEdit } from "@/components/ui/use-inline-edit";
+import { makeFolders } from "@/core/project-tree/tree-actions";
+import type { TreeView } from "@/core/project-tree/tree-view";
 import { writeFirstAgentText } from "@/features/agents/agent-file-template";
 import type { ContextCreateKind } from "./context-create-kind";
 import {
@@ -32,6 +34,7 @@ export type UseCreateEntryFormOptions = {
   kind: ContextCreateKind;
   parentId: string;
   parent?: string;
+  tree?: TreeView;
   onDone: () => void;
   onCancel?: () => void;
   onCreated?: (node: string) => void;
@@ -48,6 +51,7 @@ export function useCreateEntryForm({
   kind,
   parentId,
   parent = "",
+  tree,
   onDone,
   onCancel = onDone,
   onCreated,
@@ -73,14 +77,16 @@ export function useCreateEntryForm({
       const filetype = stored?.filename.filetype ?? "markdown";
       if (stored && classifyFiletype(filetype).kind !== "tracked")
         throw new Error(t`This name can't be used. Try a different one.`);
-      const made = (
+      const list =
         scheme === "scratch"
           ? actions.inList(scratchListOf(scratch?.owner ?? {}) ?? undefined)
           : scheme === "home"
             ? actions.account
-            : actions.project
-      ).create({
-        parentId,
+            : actions.project;
+      const targetParentId =
+        !parentId && parent && tree ? makeFolders(tree, list, parent) : parentId;
+      const made = list.create({
+        parentId: targetParentId,
         name: stored?.name ?? typed,
         ...(kind === "folder"
           ? { kind: "folder" as const }

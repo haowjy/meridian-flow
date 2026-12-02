@@ -312,13 +312,17 @@ export function ContextTreeBody({
   emptyLine?: ReactNode;
 }) {
   const { env, rootFolder, rootPath } = tree;
+  const creatingAtMissingRoot =
+    rootPath !== "" && !rootFolder && tree.creating?.parentPath === rootPath;
   return (
     <>
-      {env && tree.tree && (rootPath === "" || rootFolder) ? (
+      {env && tree.tree && (rootPath === "" || rootFolder || creatingAtMissingRoot) ? (
         <TreeEnvProvider value={env}>
           <div className="px-2">
             <TreeChildren
-              parentId={rootFolder?.entryId ?? tree.tree.root.entryId}
+              parentId={
+                rootFolder?.entryId ?? (creatingAtMissingRoot ? "" : tree.tree.root.entryId)
+              }
               parentPath={rootPath}
               depth={0}
               parent={
@@ -360,8 +364,16 @@ export function ContextTreePanel({
 }) {
   const full = input.treeState.tree;
   const treeForPane = useMemo(() => {
-    if (!full || input.rootPath || (input.scheme !== "space" && input.scheme !== "home"))
-      return full;
+    if (!full) return full;
+    if (input.rootPath) {
+      const prefix = `${input.rootPath}/`;
+      const inside = ({ path }: { path: string }) => path.startsWith(prefix);
+      return {
+        ...full,
+        files: () => full.files().filter(inside),
+      };
+    }
+    if (input.scheme !== "space" && input.scheme !== "home") return full;
     const visible = ({ path }: { path: string }) => !/^\/\.(?:agents|meridian)(?:\/|$)/.test(path);
     return {
       ...full,
@@ -369,6 +381,8 @@ export function ContextTreePanel({
       files: () => full.files().filter(visible),
     };
   }, [full, input.rootPath, input.scheme]);
+  const paneLabel =
+    input.rootPath === "/.meridian/unfiled" ? t`Unfiled` : schemeLabel(input.scheme);
   const tree = useContextTree({ ...input, treeState: { ...input.treeState, tree: treeForPane } });
   const { scheme, here, requestCreate, importScheme, pickImport, creating } = tree;
   const actions = tree.creates ? (
@@ -397,22 +411,19 @@ export function ContextTreePanel({
   }, [creating]);
   return (
     <SourcePane
-      label={input.rootPath === "/.meridian/unfiled" ? t`Unfiled` : schemeLabel(scheme)}
+      label={paneLabel}
       actions={actions}
       notice={tree.notices.header}
       drop={drop}
       search={
-        <SettledSearchField
-          label={t`Find in ${schemeLabel(scheme)}`}
-          value={search}
-          onSettle={setSearch}
-        />
+        <SettledSearchField label={t`Find in ${paneLabel}`} value={search} onSettle={setSearch} />
       }
     >
       {search && tree.tree ? (
         <FoundEntries
           tree={tree.tree}
           scheme={scheme}
+          rootPath={input.rootPath}
           search={search}
           activeDocumentId={input.activeDocumentId}
           onOpen={(file) => input.onSelectFile(scheme, file, { focus: true })}
@@ -432,6 +443,7 @@ export function ContextTreePanel({
 function FoundEntries({
   tree,
   scheme,
+  rootPath,
   search,
   activeDocumentId,
   onOpen,
@@ -439,13 +451,17 @@ function FoundEntries({
 }: {
   tree: TreeView;
   scheme: ProjectContextTreeScheme;
+  rootPath?: string;
   search: string;
   activeDocumentId: string | null;
   onOpen: (file: TreeFile) => void;
   onOpenFolder: (folderId: string) => void;
 }) {
+  const prefix = rootPath ? `${rootPath}/` : null;
   const found = matchFileSuggestions(
-    treeFileSuggestions([{ scheme, tree }]).filter((entry) => entry.path !== "/"),
+    treeFileSuggestions([{ scheme, tree }]).filter((entry) =>
+      prefix ? entry.path.startsWith(prefix) : entry.path !== "/",
+    ),
     search,
   );
   if (found.length === 0)

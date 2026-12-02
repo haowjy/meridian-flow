@@ -125,7 +125,7 @@ export function parseProjectAddress(pathname: string, rawSearch = ""): ParsedPro
     return { kind: "invalid", reason: "encoding" };
   }
   const projectId = uuid(parts[1]);
-  if (parts[0] !== "p" || !projectId || parts.some((part) => !part))
+  if ((parts[0] !== "spaces" && parts[0] !== "p") || !projectId || parts.some((part) => !part))
     return { kind: "invalid", reason: "path" };
   const destination = parseDestination(parts.slice(2));
   if (!destination) return { kind: "invalid", reason: "destination" };
@@ -157,7 +157,7 @@ export function parseProjectAddress(pathname: string, rawSearch = ""): ParsedPro
 }
 
 export function projectAddressHref(address: ProjectAddress): string {
-  const parts = ["p", address.projectId].map(encodeURIComponent);
+  const parts = ["spaces", address.projectId].map(encodeURIComponent);
   const push = (...segments: string[]) => parts.push(...segments.map(encodeURIComponent));
   const d = address.destination;
   switch (d.kind) {
