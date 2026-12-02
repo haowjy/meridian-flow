@@ -236,6 +236,7 @@ import { createAgentPresence } from "./agent-presence.js";
 import { resolveDebugPathsEnabled, resolveObsVerbose } from "./env.js";
 import { createGatewayFromEnv } from "./gateway/create-from-env.js";
 import { createInstrumentedGateway } from "./gateway/instrumented-gateway.js";
+import { compactionPolicyFor as catalogCompactionPolicyFor } from "./gateway/model-catalog.js";
 import {
   agentModelUnavailableReasons,
   compactionSummarizerModel,
@@ -274,6 +275,7 @@ export type AppServices = {
   liveDocuments: Pick<TreeReader, "findById">;
   gateway: ModelDiscovery;
   promptHintsFor: typeof registryPromptHintsFor;
+  compactionPolicyFor: typeof catalogCompactionPolicyFor;
   threadRepos: ThreadRepositories;
   journalReader: EventJournalReader;
   journalWriter: EventJournalWriter;
@@ -401,6 +403,8 @@ export async function createProductionApp(input: {
   const liveTestModel = environment.LIVE_TEST_MODEL || undefined;
   const promptHintsFor: AppServices["promptHintsFor"] = (id) =>
     registryPromptHintsFor(liveTestModel ?? id);
+  const compactionPolicyFor: AppServices["compactionPolicyFor"] = (id) =>
+    catalogCompactionPolicyFor(liveTestModel ?? id);
   const builtins = await readBuiltinPackages(defaultModel);
   const gateway = createInstrumentedGateway(rawGateway, {
     sink: eventSink,
@@ -1052,6 +1056,7 @@ export async function createProductionApp(input: {
         .prefixCacheStateFor,
       modelRequestDebug,
       toolRegistry,
+      compactionPolicyFor,
       config: { model: summarizerModel },
     }),
     headSeq: (id: ThreadId) => threadEventHub.headSeq(id),
@@ -1106,6 +1111,7 @@ export async function createProductionApp(input: {
     handoffBriefs: handoffBriefStopper,
     mediaResolver,
     promptHintsFor,
+    compactionPolicyFor,
   };
   const orchestrator = createOrchestrator(orchestratorDeps);
   runner = orchestrator;
@@ -1138,6 +1144,7 @@ export async function createProductionApp(input: {
     }),
     gateway,
     promptHintsFor,
+    compactionPolicyFor,
     loroGateway,
     threadRepos,
     journalReader,

@@ -1,6 +1,11 @@
 {
   "defaultModel": "deepseek-flash",
   "compactionSummarizerModel": "deepseek-flash",
+  "compaction": {
+    "budgetTokens": 400000,
+    "outputReserveCeilingTokens": 65536,
+    "wrapUpRoomFraction": 0.5
+  },
   "families": {
     "opus": {
       "maker": "anthropic",

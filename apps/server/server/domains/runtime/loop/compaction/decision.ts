@@ -1,23 +1,26 @@
 import { meridianErrorFromSystem } from "@meridian/contracts/errors";
 import type { SummaryRejectionReason } from "@meridian/contracts/runtime";
 import type { Block, Turn } from "@meridian/contracts/threads";
-import type { GenerateRequest, TokenizerFamily } from "@meridian-flow/runtime/gateway";
+import {
+  estimateRequestTokens,
+  type GenerateRequest,
+  type TokenizerFamily,
+} from "@meridian-flow/runtime/gateway";
 import {
   type CompactionFailureOutcome,
   type CompactionFailurePhase,
   type CompactionFailureReason,
   compactionFailedCopy,
+  isCompactionSummaryTurn,
 } from "../../../threads/index.js";
-import { estimateRequestTokens } from "./estimate.js";
 import { type CompactionPlan, planCompaction } from "./plan.js";
 import { type ProjectedActiveHistory, projectCompactedHistory } from "./project.js";
 
-export interface ForcedCompactionDecision {
-  kind: "compact";
-  trigger: "auto" | "manual";
-  fitLimitTokens: number;
-  knownTooLarge?: boolean;
-}
+export type CompactionMode =
+  | { kind: "auto"; wrapUpDue: boolean }
+  | { kind: "overflow" }
+  | { kind: "manual"; controlMessageId: string; instructions?: string };
+
 export type CompactionDecision =
   | { kind: "generate" }
   | {
@@ -25,10 +28,9 @@ export type CompactionDecision =
       plan: CompactionPlan;
       controlMessageId?: string;
       instructions?: string;
-      refusal?: "context_too_large" | "compaction_failed";
+      refusal?: "compaction_failed";
       requestInHand: GenerateRequest;
       trigger: "auto" | "manual";
-      fitLimitTokens: number;
       tokensBefore: number;
       knownTooLarge?: boolean;
     }
@@ -71,10 +73,6 @@ export function compactionFailureMeridianError(failure: CompactionFailureOutcome
     details: {
       reason: failure.reason,
       phase: failure.phase,
-      ...(failure.estimatedTokens === undefined
-        ? {}
-        : { estimatedTokens: failure.estimatedTokens }),
-      ...(failure.fitLimitTokens === undefined ? {} : { fitLimitTokens: failure.fitLimitTokens }),
     },
   };
 }
@@ -99,27 +97,28 @@ export function decideCompaction(input: {
   turns: Turn[];
   activeHistory: ProjectedActiveHistory;
   blocks: Block[];
-  thresholdTokens: number | null;
-  forcedDecision?: ForcedCompactionDecision;
+  triggerTokens: number;
+  tailBudgetBaseTokens: number;
+  fitLimitTokens: number;
+  mode: CompactionMode;
   pinnedRequestTurnIds?: ReadonlySet<string>;
-  controlMessageId?: string;
-  instructions?: string;
-  baseline: { inputTokens: number; messageCount: number } | null;
   tokenizer: TokenizerFamily;
+  tokensBefore: number;
 }): CompactionDecision {
-  const fitLimitTokens = input.forcedDecision?.fitLimitTokens ?? input.thresholdTokens;
-  if (fitLimitTokens === null) return { kind: "generate" };
-  const tokensBefore = estimateRequestTokens(input);
-  if (!input.forcedDecision && tokensBefore < fitLimitTokens) return { kind: "generate" };
+  const { fitLimitTokens, mode, tokensBefore } = input;
+  const isAuto = mode.kind === "auto";
+  const wrapUpDue = isAuto && mode.wrapUpDue;
+  if (isAuto && !wrapUpDue && tokensBefore < input.triggerTokens) return { kind: "generate" };
+  const autoBelowHardFit = isAuto && !wrapUpDue && tokensBefore < fitLimitTokens;
+  // Reserve a full wrap-up room below warn so the summary and next turns don't immediately re-trigger compaction.
+  const wrapUpRoom = Math.max(0, input.tailBudgetBaseTokens - input.triggerTokens);
+  const autoTargetTokens = Math.max(0, input.triggerTokens - wrapUpRoom);
   const planInput = {
     turns: input.turns,
     blocks: input.blocks,
     fitLimitTokens,
-    tailBudgetBaseTokens: Math.min(
-      input.thresholdTokens ?? fitLimitTokens,
-      fitLimitTokens,
-      tokensBefore,
-    ),
+    tailBudgetBaseTokens: Math.min(input.tailBudgetBaseTokens, fitLimitTokens, tokensBefore),
+    ...(autoBelowHardFit ? { tailLimitTokens: Math.min(autoTargetTokens, fitLimitTokens) } : {}),
     pinnedRequestTurnIds: input.pinnedRequestTurnIds,
     fixedOverheadTokens: estimateRequestTokens({
       tokenizer: input.tokenizer,
@@ -132,32 +131,41 @@ export function decideCompaction(input: {
     tokenizer: input.tokenizer,
   } satisfies Parameters<typeof planCompaction>[0];
   let plan = planCompaction(planInput);
-  if (
-    input.forcedDecision?.trigger === "manual" &&
-    (plan.outcome === "no_compaction" ||
-      projectCompactedHistory(input.activeHistory, plan).blocks.length === 0)
-  ) {
-    plan = planCompaction({ ...planInput, minimalTail: true });
+  if (mode.kind === "manual") {
+    if (
+      plan.outcome === "no_compaction" ||
+      projectCompactedHistory(input.activeHistory, plan).blocks.length === 0
+    ) {
+      plan = planCompaction({ ...planInput, minimalTail: true });
+    }
+    return {
+      kind: "compact",
+      plan,
+      requestInHand: input.request,
+      trigger: "manual",
+      tokensBefore,
+      controlMessageId: mode.controlMessageId,
+      ...(mode.instructions !== undefined ? { instructions: mode.instructions } : {}),
+      ...(plan.outcome === "no_compaction" ? { refusal: "compaction_failed" as const } : {}),
+    };
   }
-  return input.forcedDecision?.trigger === "manual" ||
-    (plan.outcome === "planned" && plan.minimalTailFits)
-    ? {
-        kind: "compact",
-        plan,
-        requestInHand: input.request,
-        trigger: input.forcedDecision?.trigger ?? "auto",
-        fitLimitTokens,
-        ...(input.forcedDecision?.knownTooLarge
-          ? { knownTooLarge: input.forcedDecision.knownTooLarge }
-          : {}),
-        tokensBefore,
-        ...(input.controlMessageId ? { controlMessageId: input.controlMessageId } : {}),
-        ...(input.instructions ? { instructions: input.instructions } : {}),
-        ...(plan.outcome === "no_compaction"
-          ? { refusal: "compaction_failed" as const }
-          : !plan.minimalTailFits
-            ? { refusal: "context_too_large" as const }
-            : {}),
-      }
-    : { kind: "too_large", plan };
+  const canCompact =
+    plan.outcome === "planned" &&
+    projectCompactedHistory(input.activeHistory, plan).turns.some(
+      (turn) => !isCompactionSummaryTurn(turn),
+    );
+  if (!canCompact) {
+    return mode.kind === "overflow" ? { kind: "too_large", plan } : { kind: "generate" };
+  }
+  if (autoBelowHardFit && plan.minimalTailTokens >= autoTargetTokens) {
+    return { kind: "generate" };
+  }
+  return {
+    kind: "compact",
+    plan,
+    requestInHand: input.request,
+    trigger: "auto",
+    ...(mode.kind === "overflow" ? { knownTooLarge: true } : {}),
+    tokensBefore,
+  };
 }

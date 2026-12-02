@@ -395,11 +395,6 @@ export function buildModelRegistry(snapshot: ModelsSnapshot): ModelRegistry {
   };
 }
 
-/** The first input size at which the writer price steps up: where a chat compacts before. */
-function inputTierTokens(price: PriceSchedule): number | undefined {
-  return price.tiers && Math.min(...price.tiers.map((step) => step.tier.size));
-}
-
 const RATE_FIELDS = ["input", "output", "cache_read", "cache_write", "cache_write_long"] as const;
 
 function scheduleProblem(label: string, schedule: PriceSchedule): string | undefined {
@@ -467,7 +462,6 @@ function toModelInfo(provider: RegisteredProvider, offering: RegisteredOffering)
     displayName: model.displayName,
     tokenizer: model.tokenizer,
     contextWindow: model.contextWindow,
-    inputTierTokens: inputTierTokens(offering.writerPrice),
     maxOutputTokens: model.maxOutputTokens,
     ...(model.projectToolSchema ? { projectToolSchema: true as const } : {}),
     ...(model.functionCallIds ? { functionCallIds: true as const } : {}),

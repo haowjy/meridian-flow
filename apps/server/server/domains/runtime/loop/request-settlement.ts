@@ -11,7 +11,7 @@ import type { GenerateResult } from "@meridian-flow/runtime/gateway";
 import { testHook } from "../../../shared/test-hooks.js";
 import { isCacheReset } from "../../threads/index.js";
 import type { ComputedModelCost } from "../costing/pricing.js";
-import { jsonContent, textContent } from "../tools/tool-content.js";
+import { jsonContent } from "../tools/tool-content.js";
 import { contentForBlockInput, localBlockFromEvent } from "./block-helpers.js";
 import { modelResponseTimingFields } from "./model-response-timing.js";
 import type { OrchestratorDeps } from "./orchestrator.js";
@@ -214,34 +214,13 @@ export async function persistToolOutcome(input: {
   threadId: ThreadId;
   turn: Turn;
   call: ReturnType<typeof collectToolCalls>[number];
-  outcome:
-    | { kind: "permission_denied"; reason: string; refusal: ToolPolicyRefusal }
-    | { kind: "notes_held" };
+  outcome: { kind: "permission_denied"; reason: string; refusal: ToolPolicyRefusal };
   blockSeq: number;
 }): Promise<{ block: Block; nextBlockSeq: number }> {
   let blockSeq = input.blockSeq;
-  const { outcome } = input;
-  const denied = outcome.kind === "permission_denied";
-  const modelResult = denied ? { error: "permission_denied", reason: outcome.reason } : null;
-  const result: JsonObject = denied
-    ? { ...modelResult, refusal: outcome.refusal }
-    : { refusal: "notes_step" };
-  const content = modelResult
-    ? jsonContent(modelResult)
-    : textContent(
-        "Not run: before compaction only Scratch operations execute. This call will not be replayed. Finish this step without tools to start the summary.",
-      );
-  const extraEvents: OrchestratorEvent[] = denied
-    ? [
-        {
-          type: "permission.denied",
-          toolCallId: input.call.id,
-          toolName: input.call.name,
-          category: "tool_denied",
-          reason: outcome.reason,
-        },
-      ]
-    : [];
+  const modelResult = { error: "permission_denied", reason: input.outcome.reason };
+  const result: JsonObject = { ...modelResult, refusal: input.outcome.refusal };
+  const content = jsonContent(modelResult);
   const persistedRejection = await input.deps.delivery.storeUnderLease(input.lease, () =>
     persistAndAppendEvents(input.deps, input.threadId, async () => {
       const block = contentForBlockInput({
@@ -252,7 +231,7 @@ export async function persistToolOutcome(input: {
           toolCallId: input.call.id,
           content,
           result,
-          isError: denied,
+          isError: true,
         },
         status: "complete",
       });
@@ -260,13 +239,19 @@ export async function persistToolOutcome(input: {
         result: localBlockFromEvent(block),
         events: [
           { type: "block.upserted", block },
-          ...extraEvents,
+          {
+            type: "permission.denied",
+            toolCallId: input.call.id,
+            toolName: input.call.name,
+            category: "tool_denied",
+            reason: input.outcome.reason,
+          },
           {
             type: "tool.result",
             toolCallId: input.call.id,
             content,
             result,
-            isError: denied,
+            isError: true,
           },
         ],
       };

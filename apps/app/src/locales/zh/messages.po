@@ -2575,8 +2575,8 @@ msgid "Earlier messages summarized"
 msgstr ""
 
 #: src/features/chat/compaction/CompactionDivider.tsx
-msgid "Earlier messages summarized automatically"
-msgstr ""
+#~ msgid "Earlier messages summarized automatically"
+#~ msgstr ""
 
 #: src/features/project/chat/ChatScratch.tsx
 #: src/features/project/context/menu-tree.ts
@@ -3663,6 +3663,10 @@ msgstr ""
 #: src/features/home/NewProjectView.tsx
 msgid "Name your project"
 msgstr ""
+
+#: src/features/chat/compaction/CompactionNotesNotice.tsx
+#~ msgid "Nearing chat limit. Summarizing earlier messages next."
+#~ msgstr ""
 
 #: src/features/connections/connection-status.ts
 msgid "Needs an https address"

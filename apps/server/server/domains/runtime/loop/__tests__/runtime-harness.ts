@@ -1,6 +1,7 @@
 import type { UserMessageBlock } from "@meridian/contracts/protocol";
 import type { Database } from "@meridian/database";
 import type { Gateway } from "@meridian-flow/runtime/gateway";
+import { compactionPolicyFor } from "../../../../lib/gateway/model-catalog.js";
 import { MODEL_REGISTRY, registryTokenRateSource } from "../../../../lib/gateway/registry.js";
 import { toProviderConfig } from "../../../../lib/gateway/registry-build.js";
 import { type DetachedWorkTracker, processDetachedWork } from "../../../../shared/detached-work.js";
@@ -139,6 +140,7 @@ export function createRuntimeHarness(
     summarizer: scriptedSummarizer(),
     gateway,
     promptHintsFor: () => [],
+    compactionPolicyFor,
     toolExecutor: overrides.toolExecutor ?? createToolExecutor(toolRegistry),
     documentRevisions: {
       async current({ documentIds }) {

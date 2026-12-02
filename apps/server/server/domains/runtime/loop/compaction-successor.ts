@@ -84,25 +84,15 @@ const NO_RESHOWN: ReshownDocuments = {
   labels: [],
 };
 
-function fittingEstimate(context: AssembledNextTurnContext) {
+function estimateContextTokens(context: AssembledNextTurnContext) {
   const tokenizer = context.resolvedModel?.tokenizer;
   if (!tokenizer)
-    throw new CompactionFailureError({ reason: "compaction_failed", phase: "initial_prepare" });
-  const fitLimitTokens = context.compactionUsableWindowTokens;
-  if (fitLimitTokens === null)
     throw new CompactionFailureError({ reason: "compaction_failed", phase: "initial_prepare" });
   const tokens = estimateRequestTokens({
     request: context.generateRequest,
     baseline: null,
     tokenizer,
   });
-  if (tokens >= fitLimitTokens)
-    throw new CompactionFailureError({
-      reason: "context_too_large",
-      phase: "initial_prepare",
-      estimatedTokens: tokens,
-      fitLimitTokens,
-    });
   return { tokens, tokenizer };
 }
 
@@ -233,12 +223,6 @@ export async function prepareCompactionSuccessor(args: {
       failure: {
         reason: decision.refusal,
         phase: "initial_prepare",
-        ...(decision.refusal === "context_too_large"
-          ? {
-              estimatedTokens: decision.tokensBefore,
-              fitLimitTokens: decision.fitLimitTokens,
-            }
-          : {}),
       },
     };
   if (outcome.kind !== "complete")
@@ -359,6 +343,7 @@ export async function prepareCompactionSuccessor(args: {
           ],
           baseTools: contextInput.baseTools,
           readReferences: false,
+          skipCompaction: true,
           mediaProjectionMode: {
             kind: "compaction",
             candidates: new Set(
@@ -389,7 +374,7 @@ export async function prepareCompactionSuccessor(args: {
     };
     let staged = stage(NO_RESHOWN);
     const base = await staged.assemble([], []);
-    const baseEstimate = fittingEstimate(base.assembled);
+    const baseEstimate = estimateContextTokens(base.assembled);
     let tokensAfter = baseEstimate.tokens;
     const reshown = await reshowImportantFiles({
       ...args,
@@ -397,13 +382,13 @@ export async function prepareCompactionSuccessor(args: {
       listedLines: parsed.listedLines,
       tokenizer: baseEstimate.tokenizer,
       budgetTokens: reshowBudgetTokens({
-        triggerTokens: base.assembled.compactionTriggerTokens,
+        triggerTokens: base.assembled.compactionTrigger?.warnThresholdTokens ?? null,
         baseTokens: tokensAfter,
       }),
     });
     if (reshown.blocks.length > 0) {
       staged = stage(reshown);
-      tokensAfter = fittingEstimate((await staged.assemble([], [])).assembled).tokens;
+      tokensAfter = estimateContextTokens((await staged.assemble([], [])).assembled).tokens;
     }
     const summaryBlock = contentForBlockInput({
       ...blockInput,
@@ -441,7 +426,7 @@ export async function prepareCompactionContext(
     turns: next.turns,
     blocks: next.blocks,
     requiresSplit: true,
-    context: { assembled: next.assembled, continuation: { kind: "ordinary" as const } },
+    context: next.assembled,
   };
 }
 

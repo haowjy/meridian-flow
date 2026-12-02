@@ -53,7 +53,7 @@
   --band-height: 2.5rem;
   --control-dense: 1.5rem;
   --strip-row: calc(var(--control-dense) + 0.625rem);
-  --write-mode-row: calc(var(--control-dense) + var(--chat-space-block) * 2);
+  --transcript-notice-row: calc(var(--control-dense) + var(--chat-space-block) * 2);
 }
 @media (pointer: coarse) {
   :root {
