@@ -9,9 +9,9 @@ import {
   useState,
 } from "react";
 import { useAccountEpochSignal, useAccountId } from "@/client/account/account-context";
-import { projectQueryKeys } from "@/client/query/project-query-keys";
 import { type TrashEntry, useDocumentTrash } from "@/client/query/useDocumentTrash";
 import { useTreeList } from "@/client/query/useProjectTree";
+import { refreshMountDraftQueries } from "@/client/query/useSpaceMounts";
 import type { GoneRow } from "@/components/app/RowWord";
 import { endTreeNotice } from "@/core/project-tree/tree-undo";
 import type { TreeDestination } from "@/core/project-tree/tree-view";
@@ -125,8 +125,7 @@ export function DocumentTrashRestoreProvider({
       markRestored(entries.map(({ ref }) => ref.id));
       if (listed.some((entry) => entry.kind === "mount" && ids.has(entry.nodeId))) {
         void projectList.session?.whenSaved(epoch).then((saved) => {
-          if (saved && !epoch.aborted)
-            void client.invalidateQueries({ queryKey: projectQueryKeys.mounts(projectId) });
+          if (saved && !epoch.aborted) refreshMountDraftQueries(client, projectId);
         });
       }
     },

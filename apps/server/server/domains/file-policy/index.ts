@@ -37,6 +37,7 @@ export {
   type FileAccessChanges,
   fileAccessChangeKey,
   memberAccessKey,
+  mountAccessKey,
   ownerAccessKey,
   projectAccessKey,
 } from "./ports/file-access-changes.js";

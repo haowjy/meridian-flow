@@ -475,7 +475,7 @@ export class ContextFS implements ContextSchemeAdapter {
     const view = this.readView;
     if (!view) return null;
     const reader = { threadId: view.threadId as ThreadId };
-    if (this.mountedMode) return { ...reader, destination: "live" };
+    if (this.mountedMode === "read") return { ...reader, destination: "live" };
     const at =
       decided ??
       view.destination ??

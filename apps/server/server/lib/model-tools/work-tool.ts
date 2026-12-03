@@ -270,7 +270,7 @@ const COMMANDS: { [C in CommandName]: CommandHandler<C> } = {
   async show(deps, thread, { work }) {
     const [threads, drafts] = await Promise.all([
       deps.threads.listRecentByWork(thread.projectId, work.id, 10, thread.userId),
-      deps.drafts.draftReview.list({ draft: thread.draftId }),
+      deps.drafts.draftReview.list({ draft: thread.draftId, accountId: thread.userId }),
     ]);
     return {
       work: modelWork(work),

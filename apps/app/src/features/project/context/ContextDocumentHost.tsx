@@ -42,14 +42,12 @@ export function ContextDocumentHost({
   presentation = DESKTOP_DOCUMENT_PRESENTATION,
   inMain = false,
 }: ContextDocumentHostProps) {
-  const mounted = sessionProjectId !== projectId;
   const accountId = useAccountId();
   const choice = useTreeVersionChoice(accountId, projectId);
   const { fileForDocument } = useDraftReview();
   const bindingKeys = useRef(new WeakMap<object, string>());
   const paint = useHostDocumentPaint();
-  // Mounted Spaces are always live (or read-only), never drafted by the current Space's Work.
-  const shownDraftId = mounted ? null : (paint?.draft?.draftId ?? null);
+  const shownDraftId = paint?.draft?.draftId ?? null;
   const draftRows = useOwnerDraftRows(projectId, shownDraftId);
   const draftRow = draftRows.rows.find((row) => row.documentId === document.documentId);
   const roomKnown = shownDraftId === null || draftRows.status !== "loading";
@@ -166,8 +164,8 @@ export function ContextDocumentHost({
     <OpenDocumentSessionBoundary
       projectId={sessionProjectId}
       documentId={document.documentId}
-      workOnly={mounted ? false : createdHere}
-      draftId={mounted ? undefined : forkDraftId}
+      workOnly={createdHere}
+      draftId={forkDraftId}
       held={!roomKnown}
       bindingOwner={presentation.bindingOwner}
     >

@@ -7,14 +7,14 @@ them, and the retention job. Its readers and ports sit below `file-policy`, `col
 
 ## Where the tree lives
 
-The project tree is a list of records in one Loro document per project (a live-only list per account
+The project tree is a list of records in one Loro document per project (a Live-only list per account
 for `~/`), stored as one `document_snapshots` row under the list's room (`tree:<list id>`). Its rows are derived from the
 list in the admitting transaction and written by nothing else:
 
 - `tree_nodes`: one row per node of the live replay (folder, document or mount), with its name,
   place, rank, location version and, for a node in Trash, the `delete` record that took it
   (`trash_record`) and when the server admitted it (`trashed_at`). A purged node has no row.
-- `draft_tree_nodes`: what a Work's view shows differently from live (a node that differs, a
+- `draft_tree_nodes`: what a draft shows differently from live on its list (a node that differs, a
   live node the Work lacks, a node only the Work has).
 - `documents`: a document's content facts (storage, size, metadata, `content_purged_at`) and
   its owner project. Its name, place and type are `tree_nodes`'.

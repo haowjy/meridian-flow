@@ -42,6 +42,10 @@ export class TreeListSession {
   private isClosed = false;
   private readonly copy: LocalRoomCopy;
   private listId: string | null = null;
+
+  get id(): string | null {
+    return this.listId;
+  }
   private transport: LoroRoomTransport | null = null;
   private stopLocal: (() => void) | null = null;
   /** Counts changes to any copy as they land: `version` publishes a microtask later, and a record appended in this one must be in the next replay. */

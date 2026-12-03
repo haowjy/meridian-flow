@@ -25,6 +25,7 @@ export function DraftFileRow({
   fault,
   active,
   canApply,
+  canDiscard,
   controller,
   touch,
   notice,
@@ -40,6 +41,7 @@ export function DraftFileRow({
   fault: LandingFault | null;
   active: boolean;
   canApply: boolean;
+  canDiscard: boolean;
   controller: WorkDraftCommands;
   touch: boolean;
   onPicked?: () => void;
@@ -52,6 +54,7 @@ export function DraftFileRow({
       {
         documentId: file.documentId,
         itemKey: file.item.itemKey,
+        listId: file.item.listId,
       },
       onCommand?.(),
     );
@@ -85,30 +88,33 @@ export function DraftFileRow({
         detail={changeSummary(file)}
         notice={notice}
         actions={
-          <ReviewActions
-            scope="document"
-            labels={{ apply: t`Apply draft of ${name}`, discard: t`Discard draft of ${name}` }}
-            density="icon"
-            row
-            touch={touch}
-            disabled={controller.dispositionLocked}
-            className={touch ? "gap-0" : "gap-0.5"}
-            onDiscard={discard}
-            onApply={
-              canApply
-                ? () => {
-                    void controller.pressDocument(
-                      "apply",
-                      {
-                        documentId: file.documentId,
-                        itemKey: file.item.itemKey,
-                      },
-                      onCommand?.(),
-                    );
-                  }
-                : undefined
-            }
-          />
+          canDiscard || canApply ? (
+            <ReviewActions
+              scope="document"
+              labels={{ apply: t`Apply draft of ${name}`, discard: t`Discard draft of ${name}` }}
+              density="icon"
+              row
+              touch={touch}
+              disabled={controller.dispositionLocked}
+              className={touch ? "gap-0" : "gap-0.5"}
+              onDiscard={canDiscard ? discard : undefined}
+              onApply={
+                canApply
+                  ? () => {
+                      void controller.pressDocument(
+                        "apply",
+                        {
+                          documentId: file.documentId,
+                          itemKey: file.item.itemKey,
+                          listId: file.item.listId,
+                        },
+                        onCommand?.(),
+                      );
+                    }
+                  : undefined
+              }
+            />
+          ) : undefined
         }
         below={
           fault ? (

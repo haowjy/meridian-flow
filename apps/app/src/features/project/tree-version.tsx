@@ -1,3 +1,4 @@
+import type { TreeListRef } from "@meridian/contracts/protocol";
 import { type Work, type WorkLifecycleState, workLifecycleState } from "@meridian/contracts/works";
 import { LIVE, pendingRecords } from "@meridian/project-tree";
 import { useQueryClient } from "@tanstack/react-query";
@@ -91,8 +92,9 @@ const NO_OWNER = "new-chat";
 export function useDraftsTreeChanges(
   projectId: string,
   versions: readonly TreeVersion[],
+  treeList?: TreeListRef | null,
 ): ReadonlyMap<string, WorkTreeChanges> {
-  const { session, snapshot } = useTreeList({ kind: "project", projectId });
+  const { session, snapshot } = useTreeList(treeList ?? { kind: "project", projectId });
   return useMemo(() => {
     const changes = new Map<string, WorkTreeChanges>();
     if (!session || !snapshot) return changes;

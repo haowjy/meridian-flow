@@ -92,6 +92,7 @@ const { createTurnReversalService } = await import("../domain/turn-reversal-serv
 const { UNSUPPORTED_THREAD_CONTEXT_REVERSAL_COMMAND_DEPS } = await import(
   "../adapters/declared-stubs.js"
 );
+const { createDraftListScopes } = await import("../adapters/drizzle-draft-list-scopes.js");
 const { createWorkDraftReviewService } = await import("../domain/work-draft-review-service.js");
 
 export function createTestDatabase(): Database {
@@ -327,8 +328,8 @@ export function createHarness(db: Database, options: CollabHarnessOptions = {}) 
   });
   const reviewItems = createDraftReviewItems({
     tree: createDrizzleDraftTreeState(db, createTreeReader(db)),
-    text: (draftId, documentIds) =>
-      durableWorkDraftPendingStore.listDraftTextChanges(draftId, documentIds),
+    text: (draftId, documentIds, lists) =>
+      durableWorkDraftPendingStore.listDraftTextChanges(draftId, documentIds, lists),
     treeActors: createDrizzleDraftTreeActors(db, treeLists),
   });
   const lookups = createDrizzleCollabLookups(db);
@@ -336,8 +337,8 @@ export function createHarness(db: Database, options: CollabHarnessOptions = {}) 
   const drafts = createWorkDraftReviewService({
     purgeDiscards: async () => 0,
     reviewItems,
-    folderIds: (draftId) => draftFolderIds(db, draftId),
-    treeCut: async () => null,
+    folderIds: (draftId, lists) => draftFolderIds(db, draftId, lists),
+    listScopes: createDraftListScopes(db, treeLists),
     pending: durableWorkDraftPendingStore,
     identity,
     commands: createDrizzleDocumentCommands(db),

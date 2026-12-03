@@ -50,8 +50,8 @@ import {
   createDrizzleDocumentDerivationStore,
 } from "./adapters/drizzle-document-derivations.js";
 import { createDrizzleDocumentPurgeDisposal } from "./adapters/drizzle-document-purge-disposal.js";
+import { createDraftListScopes } from "./adapters/drizzle-draft-list-scopes.js";
 import { createDrizzleDraftTreeActors } from "./adapters/drizzle-draft-tree-actors.js";
-import { treeCutOf } from "./adapters/drizzle-draft-tree-lists.js";
 import {
   createDrizzleDraftTreeState,
   draftFolderIds,
@@ -159,11 +159,14 @@ export function createCollabDomain(deps: CollabDomainDeps): CollabDomain {
           payload: unknownToEventPayload(error),
         }),
     }),
-    onForkPendingChanged: async (projectId, draftId) =>
-      deps.workProjectionMutation.recountAtCommit(
-        projectId,
-        await deps.workProjectionMutation.ownersOf({ drafts: [draftId] }),
-      ),
+    onForkPendingChanged: async (projectId, draftId, inOriginList) => {
+      if (inOriginList)
+        deps.workProjectionMutation.recountAtCommit(
+          projectId,
+          await deps.workProjectionMutation.ownersOf({ drafts: [draftId] }),
+        );
+      else deps.workProjectionMutation.liveChangedUnder([draftId]);
+    },
     onForkDeleted: (room) => modelEvidence.forgetFrontiers({ room: loroRoomName(room) }),
     bounds: deps.roomBounds,
   });
@@ -300,8 +303,8 @@ export function createCollabDomain(deps: CollabDomainDeps): CollabDomain {
   const draftTreeState = createDrizzleDraftTreeState(deps.db, treeReader);
   const reviewItems = createDraftReviewItems({
     tree: draftTreeState,
-    text: (draftId, documentIds) =>
-      workDraftPendingStore.listDraftTextChanges(draftId, documentIds),
+    text: (draftId, documentIds, lists) =>
+      workDraftPendingStore.listDraftTextChanges(draftId, documentIds, lists),
     treeActors: createDrizzleDraftTreeActors(deps.db, deps.treeLists),
   });
   const identity = createDraftReviewIdentity({ drafts: workDrafts, reviewItems });
@@ -325,8 +328,8 @@ export function createCollabDomain(deps: CollabDomainDeps): CollabDomain {
     identity,
     commands,
     resolveThreadTitles: lookups.resolveThreadTitles,
-    folderIds: (draftId) => draftFolderIds(deps.db, draftId),
-    treeCut: (draftId) => treeCutOf(deps.db, deps.treeLists, draftId),
+    listScopes: createDraftListScopes(deps.db, deps.treeLists),
+    folderIds: (draftId, lists) => draftFolderIds(deps.db, draftId, lists),
     pending: workDraftPendingStore,
   });
   const effectiveReader = scopeEffectiveReader(
@@ -434,6 +437,8 @@ export function createCollabDomain(deps: CollabDomainDeps): CollabDomain {
     draftResolver: {
       drafts: workDrafts,
       workDraftDisposal: createDrizzleWorkDraftDisposal({
+        db: deps.db,
+        endRooms: (ended) => rooms.endRooms(ended),
         drafts: workDrafts,
         treeLists: deps.treeLists,
       }),

@@ -1,5 +1,6 @@
-import { t } from "@lingui/core/macro";
+import { plural, t } from "@lingui/core/macro";
 import { Trans } from "@lingui/react/macro";
+import type { DraftListScope } from "@meridian/contracts/drafts";
 import type { ProjectContextTreeScheme, SpaceMountSummary } from "@meridian/contracts/protocol";
 import { Link2, Lock, Pencil, Plus, Unlink } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -13,10 +14,13 @@ import { useMountEditable, useSpaceRole } from "@/client/query/useSpaceSharing";
 import { notifyFailure } from "@/components/app/failure-toast";
 import { InlineErrorRow } from "@/components/app/InlineErrorRow";
 import { Button } from "@/components/ui/button";
+import { Chip } from "@/components/ui/chip";
 import { IconButton } from "@/components/ui/icon-button";
 import { ListLine, ListRow } from "@/components/ui/list-row";
 import type { RowMenu } from "@/components/ui/row-menu";
+import { LIVE_VERSION } from "@/core/project-tree/tree-version";
 import type { TreeFile } from "@/core/project-tree/tree-view";
+import { usePressCommands } from "@/features/draft-review/usePressCommands";
 import {
   TreeChildren,
   type TreeEnv,
@@ -31,7 +35,10 @@ import { treeFolderIds } from "../../context/tree-expansion-state";
 import type { EntryCapabilities } from "../../context/use-entry-interaction";
 import { useTreeExpansion } from "../../context/use-tree-expansion";
 import { NOWHERE, treePlace, useTreeNoticeWords } from "../../context/use-tree-notice-words";
+import { useShellTreeVersion } from "../../tree-version";
+import { useShownDraft } from "../../views";
 import { AttachSpaceDialog } from "./AttachSpaceDialog";
+import { type ChangesScope, ChangesSource, listPendingCount } from "./ChangesSource";
 import { type SourceDrop, SourcePane } from "./SourcePane";
 
 const MOUNTED_CAPABILITIES: EntryCapabilities = ["copy"];
@@ -39,20 +46,26 @@ const EMPTY_OWNER = { workId: null } as const;
 
 export function AttachedSpacesSource({
   projectId,
+  chatThreadId,
   activeDocumentId,
   activeMountAlias,
+  changes,
   onSelectFile,
+  onPicked,
   onMountedArea,
   drop,
 }: {
   projectId: string;
+  chatThreadId: string | null;
   activeDocumentId: string | null;
   activeMountAlias: string | null;
+  changes: ChangesScope;
   onSelectFile: (
     scheme: ProjectContextTreeScheme,
     file: TreeFile,
     options?: { focus?: true },
   ) => void;
+  onPicked?: () => void;
   onMountedArea: (nodeId: string, area: MoveArea | null) => void;
   drop: SourceDrop;
 }) {
@@ -60,6 +73,14 @@ export function AttachedSpacesSource({
   const { canEditSpace } = useSpaceRole(projectId);
   const [attachOpen, setAttachOpen] = useState(false);
   const openAttach = () => setAttachOpen(true);
+
+  const attachedByTarget = useMemo(() => {
+    const map = new Map<string, DraftListScope>();
+    for (const entry of changes.attached) {
+      if (entry.targetSpaceId) map.set(entry.targetSpaceId, entry);
+    }
+    return map;
+  }, [changes.attached]);
 
   return (
     <>
@@ -102,9 +123,13 @@ export function AttachedSpacesSource({
               <AttachedSpaceRow
                 key={mount.nodeId}
                 projectId={projectId}
+                chatThreadId={chatThreadId}
                 mount={mount}
+                changes={changes}
+                listScope={attachedByTarget.get(mount.targetSpaceId) ?? null}
                 activeDocumentId={activeMountAlias === mount.alias ? activeDocumentId : null}
                 onSelectFile={onSelectFile}
+                onPicked={onPicked}
                 onMountedArea={onMountedArea}
               />
             ))
@@ -125,19 +150,27 @@ export function AttachedSpacesSource({
 
 function AttachedSpaceRow({
   projectId,
+  chatThreadId,
   mount,
+  changes,
+  listScope,
   activeDocumentId,
   onSelectFile,
+  onPicked,
   onMountedArea,
 }: {
   projectId: string;
+  chatThreadId: string | null;
   mount: SpaceMountSummary;
+  changes: ChangesScope;
+  listScope: DraftListScope | null;
   activeDocumentId: string | null;
   onSelectFile: (
     scheme: ProjectContextTreeScheme,
     file: TreeFile,
     options?: { focus?: true },
   ) => void;
+  onPicked?: () => void;
   onMountedArea: (nodeId: string, area: MoveArea | null) => void;
 }) {
   const {
@@ -145,11 +178,30 @@ function AttachedSpaceRow({
     canEditSpace,
     canEditTarget,
   } = useMountEditable(projectId, mount);
-  const [open, setOpen] = useState(activeDocumentId !== null);
-  const treeState = useMountedTreeView(mount);
+  const pendingCount = listScope ? listPendingCount(listScope) : 0;
+  const [open, setOpen] = useState(activeDocumentId !== null || pendingCount > 0);
+  const shell = useShellTreeVersion();
+  const version = shell?.version ?? LIVE_VERSION;
+  const drafting = shell?.showing === "draft";
+  const treeState = useMountedTreeView(mount, { version });
   const { tree, isComplete, isError } = treeState;
   const updateMount = useUpdateSpaceMount(projectId);
   const detachMount = useDetachSpaceMount(projectId);
+  const shownDraft = useShownDraft(projectId, chatThreadId);
+  const draftIds = useMemo(() => changes.drafts.map((draft) => draft.id), [changes.drafts]);
+  const treeList = useMemo(
+    () => ({ kind: "project" as const, projectId: mount.targetSpaceId }),
+    [mount.targetSpaceId],
+  );
+  const commands = usePressCommands({
+    projectId,
+    work: changes.work,
+    drafts: draftIds,
+    surface: "changes",
+    listId: listScope?.listId ?? null,
+    treeList,
+  });
+  const listFilter = useMemo(() => ({ listId: listScope?.listId ?? null }), [listScope?.listId]);
 
   useEffect(() => {
     if (activeDocumentId) setOpen(true);
@@ -167,9 +219,26 @@ function AttachedSpaceRow({
       owner: EMPTY_OWNER,
       tree,
       writable: effectiveEditable,
+      ...(effectiveEditable && drafting && shell
+        ? {
+            view: {
+              kind: "draft" as const,
+              draft: shell.draftId,
+            },
+          }
+        : {}),
     });
     return () => onMountedArea(mount.nodeId, null);
-  }, [mount.nodeId, mount.alias, mount.targetName, effectiveEditable, tree, onMountedArea]);
+  }, [
+    mount.nodeId,
+    mount.alias,
+    mount.targetName,
+    effectiveEditable,
+    drafting,
+    shell,
+    tree,
+    onMountedArea,
+  ]);
 
   const folderIds = useMemo(() => {
     if (!tree || !isComplete) return null;
@@ -306,7 +375,22 @@ function AttachedSpaceRow({
       <ListRow
         icon={Link2}
         title={mount.targetName}
-        meta={effectiveEditable ? t`Editable` : t`Read-only`}
+        meta={
+          <span className="inline-flex items-center gap-1.5">
+            {pendingCount > 0 ? (
+              <Chip kind="count" tone="jade">
+                <span aria-hidden>{pendingCount}</span>
+                <span className="sr-only">
+                  {plural(pendingCount, {
+                    one: "# change to review",
+                    other: "# changes to review",
+                  })}
+                </span>
+              </Chip>
+            ) : null}
+            <span>{effectiveEditable ? t`Editable` : t`Read-only`}</span>
+          </span>
+        }
         onOpen={() => setOpen((was) => !was)}
         controlProps={{ "aria-expanded": open }}
         frameProps={drop.dropProps}
@@ -314,23 +398,42 @@ function AttachedSpaceRow({
         revealActions
       />
       {open ? (
-        <TreeGroup depth={1}>
-          {isError ? (
-            <InlineErrorRow message={t`You can't open these files.`} />
-          ) : !isComplete || !env || !tree ? (
-            <ListLine iconSlot status>
-              <Trans>Loading files…</Trans>
-            </ListLine>
-          ) : empty ? (
-            <ListLine iconSlot>
-              <Trans>No files yet.</Trans>
-            </ListLine>
-          ) : (
-            <TreeEnvProvider value={env}>
-              <TreeChildren parentId={tree.root.entryId} parentPath="" depth={1} />
-            </TreeEnvProvider>
-          )}
-        </TreeGroup>
+        <div className="pl-2">
+          <ChangesSource
+            key={draftIds.join()}
+            projectId={projectId}
+            scope={changes}
+            controller={commands}
+            listFilter={listFilter}
+            treeList={treeList}
+            canApply={effectiveEditable && (listScope?.canApply ?? false)}
+            canDiscard={listScope?.canDiscard ?? false}
+            nested
+            isOpen={(file) =>
+              file.documentId === activeDocumentId &&
+              shownDraft(file.documentId)?.draftId === file.item.draftId
+            }
+            onPicked={onPicked}
+            className="mt-1 mb-1"
+          />
+          <TreeGroup depth={1}>
+            {isError ? (
+              <InlineErrorRow message={t`You can't open these files.`} />
+            ) : !isComplete || !env || !tree ? (
+              <ListLine iconSlot status>
+                <Trans>Loading files…</Trans>
+              </ListLine>
+            ) : empty ? (
+              <ListLine iconSlot>
+                <Trans>No files yet.</Trans>
+              </ListLine>
+            ) : (
+              <TreeEnvProvider value={env}>
+                <TreeChildren parentId={tree.root.entryId} parentPath="" depth={1} />
+              </TreeEnvProvider>
+            )}
+          </TreeGroup>
+        </div>
       ) : null}
     </DropRegion>
   );

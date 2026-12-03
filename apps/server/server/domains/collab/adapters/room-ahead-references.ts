@@ -36,14 +36,13 @@ export function createRoomAheadCollector(input: {
     return async (
       room: DocumentRoom,
       owner: { projectId: string | null; userId: string | null },
-      draftProjectId: string | undefined,
     ) => {
       const address = await input.lastAddress(
         room.documentId,
         room.kind === "fork" ? room.draftId : undefined,
       );
       if (!address) return;
-      const projectId = draftProjectId ?? owner.projectId;
+      const { projectId } = owner;
       const holder = projectId
         ? { holderProjectId: projectId }
         : { holderUserId: owner.userId as string };

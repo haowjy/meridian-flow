@@ -105,6 +105,7 @@ export interface FileWorkFacts {
 export type FileThreadOwner = { visibility: ThreadVisibility; createdByUserId: UserId };
 
 export interface FileDraftOwnerFacts {
+  projectId?: ProjectId;
   draftId: DraftId;
   owner: DraftOwner | null;
   handle: string | null;

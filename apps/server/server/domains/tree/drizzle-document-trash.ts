@@ -41,14 +41,9 @@ import { hasSpaceRole, memberRoleSql, readSpaceRole } from "../../shared/space-m
 import { type EventSink, emitEvent } from "../observability/index.js";
 import { createObjectRelease, type ObjectStorePort } from "../storage/index.js";
 import { trashActorsOf } from "./adapters/trash-removals.js";
-import { treeListById } from "./adapters/tree-list-facts.js";
+import { keptDrafts, treeListById } from "./adapters/tree-list-facts.js";
 import type { DocumentPurgeDisposal, DocumentTrash } from "./ports/document-trash.js";
-import {
-  type TreeList,
-  type TreeListStore,
-  TreeRefusal,
-  writeKeysForLists,
-} from "./ports/tree-list-store.js";
+import { type TreeList, type TreeListStore, writeKeysForLists } from "./ports/tree-list-store.js";
 import {
   type DocumentContentEnd,
   type Released,
@@ -70,15 +65,20 @@ function projectTrashMember(userId: UserId) {
   );
 }
 
-function unsettledOn(doc: LoroDoc, nodes: ReadonlySet<string>): boolean {
+function unsettledOn(doc: LoroDoc, nodes: ReadonlySet<string>): string[] {
   const settled = settlementsOf(doc);
-  return listRecords(doc).some(
-    (record) =>
-      record.draft !== null &&
-      !settled.has(record.id) &&
-      (nodes.has(record.node) ||
-        ((record.type === "create" || record.type === "move") && nodes.has(record.parent))),
-  );
+  return [
+    ...new Set(
+      listRecords(doc).flatMap((record) =>
+        record.draft !== null &&
+        !settled.has(record.id) &&
+        (nodes.has(record.node) ||
+          ((record.type === "create" || record.type === "move") && nodes.has(record.parent)))
+          ? [record.draft]
+          : [],
+      ),
+    ),
+  ];
 }
 
 export function createDrizzleDocumentTrash(deps: {
@@ -172,22 +172,28 @@ export function createDrizzleDocumentTrash(deps: {
     if (ids.length === 0) return held;
     const pending = await currentDrizzleDb(deps.db).execute<{
       document_id: string;
-      id: string;
-      name: string;
+      id: string | null;
+      name: string | null;
     }>(sql`
       SELECT DISTINCT p.document_id::text,
-             coalesce(w.id, t.id)::text AS id, coalesce(w.name, nullif(t.title, ''), 'A chat') AS name
+             visible.id, visible.name
       FROM (${retentionHolds(ids)}) p
       JOIN drafts d ON d.id = p.draft_id
-      LEFT JOIN ${works} w ON w.id = d.work_id
-      LEFT JOIN ${threads} t ON t.draft_id = p.draft_id AND d.work_id IS NULL
-      WHERE (w.id IS NOT NULL OR t.visibility = 'space' OR t.created_by_user_id = ${userId}::uuid)
+      LEFT JOIN LATERAL (
+        SELECT coalesce(w.id, t.id)::text AS id,
+               coalesce(w.name, nullif(t.title, ''), 'A chat') AS name
+        FROM drafts readable
+        LEFT JOIN ${works} w ON w.id = readable.work_id
+        LEFT JOIN ${threads} t ON t.draft_id = readable.id AND readable.work_id IS NULL
+        WHERE readable.id = d.id AND ${memberRoleSql(sql`readable.project_id`, userId)} IS NOT NULL
+          AND (w.id IS NOT NULL OR t.visibility = 'space' OR t.created_by_user_id = ${userId}::uuid)
+      ) visible ON true
       ORDER BY p.document_id::text, 3, 2
     `);
     for (const row of pending) {
       const documentId = row.document_id as DocumentId;
       const retaining = held.get(documentId) ?? [];
-      retaining.push({ id: row.id, name: row.name });
+      if (row.id && row.name !== null) retaining.push({ id: row.id, name: row.name });
       held.set(documentId, retaining);
     }
     return held;
@@ -195,10 +201,10 @@ export function createDrizzleDocumentTrash(deps: {
 
   const retentionOf = (
     trashedAt: Date,
-    works: ReadonlyArray<{ id: string; name: string }>,
+    works: Array<{ id: string; name: string }> | undefined,
   ): DocumentTrashEntry["retention"] =>
-    works.length > 0
-      ? { kind: "held", works: [...works] }
+    works
+      ? { kind: "held", works }
       : { kind: "scheduled", purgeAt: deletionPurgeAt(trashedAt).toISOString() };
 
   const entries = async (
@@ -229,7 +235,7 @@ export function createDrizzleDocumentTrash(deps: {
             locationVersion: row.locationVersion,
           }),
           actor: actorOf(row.trashedBy),
-          retention: retentionOf(row.trashedAt, held.get(documentId) ?? []),
+          retention: retentionOf(row.trashedAt, held.get(documentId)),
         },
       ];
     });
@@ -262,11 +268,13 @@ export function createDrizzleDocumentTrash(deps: {
     );
     return roots.map((root) => {
       const trashedAt = new Date(root.trashed_at);
-      const works = new Map(
-        (documentsOf.get(root.trash_record) ?? [])
-          .flatMap((id) => held.get(id) ?? [])
-          .map((work) => [work.id, work]),
-      );
+      const holds = (documentsOf.get(root.trash_record) ?? []).flatMap((id) => {
+        const works = held.get(id);
+        return works ? [works] : [];
+      });
+      const works = holds.length
+        ? [...new Map(holds.flat().map((work) => [work.id, work])).values()]
+        : undefined;
       return {
         nodeId: root.id,
         removal: serializeRemovalIdentity({
@@ -274,7 +282,7 @@ export function createDrizzleDocumentTrash(deps: {
           locationVersion: BigInt(root.location_version),
         }),
         actor: actorOf(root.trashed_by),
-        retention: retentionOf(trashedAt, [...works.values()]),
+        retention: retentionOf(trashedAt, works),
       };
     });
   }
@@ -334,10 +342,10 @@ export function createDrizzleDocumentTrash(deps: {
               ),
             );
             if (standing) return "standing" as const;
-            if (unsettledOn(writer.doc, nodes)) return "held" as const;
             return {
               entry: { id: entry.id, node: entry.node },
               nodes: [...nodes],
+              unsettled: unsettledOn(writer.doc, nodes),
               documentIds: [...nodes].filter((id) => {
                 const kind = view.nodes.get(id)?.kind;
                 return kind === "document" || kind === "file";
@@ -346,6 +354,7 @@ export function createDrizzleDocumentTrash(deps: {
           },
         });
         if (typeof taken === "string") return taken;
+        if ((await keptDrafts(deps.db, taken.unsettled)).size) return "held";
         if ((await deps.purges.settle(taken.documentIds)) === "pending") return "held";
         await deps.tree.submit({
           lists: [list],
@@ -400,56 +409,49 @@ export function createDrizzleDocumentTrash(deps: {
   ): Promise<Released | null> {
     const writeKeys = writeKeysForLists([list]);
     const tx = () => currentDrizzleDb(deps.db);
-    try {
-      return await runInDrizzleTransaction(
-        deps.db,
-        { label: "trash.purge_unviewed", writeKeys },
-        async () => {
-          // Its owner's list holds its create (no view shows it, so nothing moved it to another
-          // list) and is the one an Undo of the Discard reshows it from: a read of what is still
-          // unsettled, under the list owner's write key.
-          await deps.tree.submit({
-            lists: [list],
-            make: (copies) => {
-              if (copies.some(({ writer }) => unsettledOn(writer.doc, new Set([documentId]))))
-                throw new TreeRefusal("held");
-            },
-          });
-          const [still] = await tx()
-            .select({ id: documents.id })
-            .from(documents)
-            .where(and(eq(documents.id, documentId), unviewedBefore(cutoff)))
-            .limit(1);
-          if (!still) return null;
-          if ((await deps.purges.settle([documentId])) === "pending") return null;
-          // The list that holds its create says the content is gone: the browsers keeping a copy
-          // of a Discarded document delete it on this record, the one fact they can trust.
-          await deps.tree.submit({
-            lists: [list],
-            make: (copies) => {
-              for (const { writer } of copies) {
-                const create = listRecords(writer.doc).find(
-                  (record) => record.type === "create" && record.node === documentId,
+    return runInDrizzleTransaction(
+      deps.db,
+      { label: "trash.purge_unviewed", writeKeys },
+      async () => {
+        // Its owner's list holds its create (no view shows it, so nothing moved it to another
+        // list) and is the one an Undo of the Discard reshows it from: a read of what is still
+        // unsettled, under the list owner's write key.
+        const { result: unsettled } = await deps.tree.submit({
+          lists: [list],
+          make: ([{ writer }]) => unsettledOn(writer.doc, new Set([documentId])),
+        });
+        if ((await keptDrafts(deps.db, unsettled)).size) return null;
+        const [still] = await tx()
+          .select({ id: documents.id })
+          .from(documents)
+          .where(and(eq(documents.id, documentId), unviewedBefore(cutoff)))
+          .limit(1);
+        if (!still) return null;
+        if ((await deps.purges.settle([documentId])) === "pending") return null;
+        // The list that holds its create says the content is gone: the browsers keeping a copy
+        // of a Discarded document delete it on this record, the one fact they can trust.
+        await deps.tree.submit({
+          lists: [list],
+          make: (copies) => {
+            for (const { writer } of copies) {
+              const create = listRecords(writer.doc).find(
+                (record) => record.type === "create" && record.node === documentId,
+              );
+              if (create)
+                writer.purge(
+                  "system",
+                  {
+                    id: lastSettlements(writer.doc).get(create.id)?.command ?? create.id,
+                    node: documentId,
+                  },
+                  [documentId],
                 );
-                if (create)
-                  writer.purge(
-                    "system",
-                    {
-                      id: lastSettlements(writer.doc).get(create.id)?.command ?? create.id,
-                      node: documentId,
-                    },
-                    [documentId],
-                  );
-              }
-            },
-          });
-          return releaseDocumentContent(deps.db, deps.collab, [documentId]);
-        },
-      );
-    } catch (cause) {
-      if (cause instanceof TreeRefusal) return null;
-      throw cause;
-    }
+            }
+          },
+        });
+        return releaseDocumentContent(deps.db, deps.collab, [documentId]);
+      },
+    );
   }
 
   function unviewedBefore(cutoff: Date) {

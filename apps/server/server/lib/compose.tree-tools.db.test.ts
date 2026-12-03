@@ -6,7 +6,7 @@ import { and, eq } from "drizzle-orm";
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
 import { writeMarkdown } from "../domains/collab/test-support/bound-writes.js";
 import { createDrizzleLinkAheadRegistry } from "../domains/context/adapters/drizzle-link-ahead-registry.js";
-import { softDeleteWork } from "../domains/projects/index.js";
+import { restoreWork, softDeleteWork } from "../domains/projects/index.js";
 import { createDrizzleThreadLock } from "../domains/runtime/adapters/drizzle-thread-lock.js";
 import { createDrizzleTreeListStore } from "../domains/tree/adapters/drizzle-tree-list-store.js";
 import { setTestHook } from "../shared/test-hooks.js";
@@ -205,6 +205,297 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
         discard: (documentId: string) => press("discard", documentId),
       };
     }
+    it("reviews and presses a shared draft one readable list at a time", async () => {
+      const bob = randomUUID();
+      const foreignSpace = randomUUID();
+      const foreignList = randomUUID();
+      await db.insert(schema.users).values(conformanceUserValues(bob, "scope-bob"));
+      await db.insert(schema.projects).values({
+        id: foreignSpace,
+        treeListId: foreignList,
+        userId: USER_ID,
+        name: "Atlas",
+      });
+      await db.insert(schema.spaceMembers).values({
+        spaceId: PROJECT_ID,
+        userId: bob,
+        role: "edit",
+      });
+      const live = await start();
+      const app = live.runtime.app;
+      const origin = { spaceId: PROJECT_ID, userId: USER_ID };
+      const { createSpaceMounts } = await import("../domains/context/space-mounts.js");
+      const { createTestRemovalDeps } = await import("../test-support/document-removal.js");
+      const mounts = createSpaceMounts(db, createTestRemovalDeps(db).treeLists);
+      const attached = await mounts.attach(origin, {
+        targetSpaceId: foreignSpace,
+        mode: "edit",
+        alias: "atlas",
+      });
+      expect(attached).not.toBeNull();
+
+      const draft = await draftOf(OTHER_WORK_ID);
+      const aliceDraft = runtimes.script(live.runtime, OTHER);
+      const put = (script: Awaited<ReturnType<typeof start>>, path: string, content: string) =>
+        script.reply(async (call) => {
+          await call("write", { command: "create", path, content });
+        });
+      await put(live, "/spaces/atlas/map", "Original");
+      await aliceDraft.reply(async (call) => {
+        await call("write", {
+          command: "replace",
+          path: "/spaces/atlas/map",
+          find: "Original",
+          content: "Revised",
+        });
+        await call("write", { command: "create", path: "/spaces/atlas/new-folder/" });
+        await call("write", { command: "create", path: "origin-note", content: "Origin note" });
+      });
+      expect(await live.text("/spaces/atlas/map")).toContain("Original");
+      expect(await aliceDraft.text("/spaces/atlas/map")).toContain("Revised");
+
+      const routes = selectDraftRouteServices(app);
+      const review = (userId = USER_ID, listId?: string) =>
+        handleDraftListRequest(routes, { draft, userId, projectId: PROJECT_ID, listId } as never);
+      const press = (userId: string, listId: string, verdict: "apply" | "discard", saw?: unknown) =>
+        handlePressRequest(routes, {
+          projectId: PROJECT_ID,
+          userId,
+          request: {
+            commandId: randomUUID(),
+            verdict,
+            listId,
+            scope: { kind: "draft", draft },
+            saw,
+          },
+        } as never);
+      const beforeRestore = await review();
+      const aliceItems = beforeRestore.items;
+      const restored = await handlePressRequest(routes, {
+        projectId: PROJECT_ID,
+        userId: USER_ID,
+        request: {
+          commandId: randomUUID(),
+          verdict: "restore",
+          scope: { kind: "turn", turn: OTHER.turnId, draft },
+        },
+      } as never);
+      expect(restored.documents).toEqual([
+        aliceItems.find(({ listId }) => listId === foreignList)?.documentId,
+      ]);
+      expect(await aliceDraft.text("/spaces/atlas/map")).toContain("Original");
+      expect((await review()).items).toEqual([]);
+      expect((await review()).folders).toEqual([]);
+
+      await handlePressUndoRequest(routes, {
+        projectId: PROJECT_ID,
+        userId: USER_ID,
+        request: { commandId: randomUUID(), pressCommandId: restored.commandId },
+      } as never);
+      expect(await aliceDraft.text("/spaces/atlas/map")).toContain("Revised");
+      expect((await review()).items.map(({ documentId }) => documentId).sort()).toEqual(
+        aliceItems.map(({ documentId }) => documentId).sort(),
+      );
+      expect((await review()).folders).toEqual(beforeRestore.folders);
+
+      const aliceReview = await review();
+      const bobReview = await review(bob);
+      expect(aliceReview.lists?.find(({ listId }) => listId === foreignList)).toMatchObject({
+        scope: "attached",
+        targetSpaceId: foreignSpace,
+        pendingDocumentCount: 1,
+        pendingFolderCount: 1,
+        canApply: true,
+      });
+      expect(bobReview.lists?.map(({ listId }) => listId)).toEqual([SOURCE_ID]);
+      expect(bobReview.items.map(({ listId }) => listId)).toEqual([SOURCE_ID]);
+      expect(bobReview.folders).toEqual([]);
+      const draftCounts = async (actor: string) =>
+        (await app.documentSync.workDrafts.list(OTHER_WORK_ID as never, actor as never)).find(
+          ({ id }) => id === draft,
+        );
+      expect(await draftCounts(USER_ID)).toMatchObject({
+        pendingDocumentCount: 2,
+        pendingFolderCount: 1,
+      });
+      expect(await draftCounts(bob)).toMatchObject({
+        pendingDocumentCount: 1,
+        pendingFolderCount: 0,
+      });
+      expect(await app.documentSync.drafts.ownerOf(draft)).toMatchObject({
+        draft: { projectId: PROJECT_ID },
+      });
+
+      await expect(
+        handleDraftListRequest(routes, {
+          draft,
+          userId: USER_ID,
+          projectId: foreignSpace,
+        } as never),
+      ).rejects.toMatchObject({ statusCode: 404 });
+
+      const foreignDoc = aliceReview.items.find(({ listId }) => listId === foreignList);
+      expect(foreignDoc).toBeDefined();
+      const fork = { kind: "draft", draftId: draft, documentId: foreignDoc?.documentId } as const;
+      expect(
+        await app.fileAccess.authorize({ accountId: USER_ID } as never, fork as never, "edit"),
+      ).toMatchObject({ destination: { kind: "draft", draftId: draft } });
+      expect(
+        await app.fileAccess.authorize({ accountId: bob } as never, fork as never, "read"),
+      ).toMatchObject({ denied: true });
+
+      await press(USER_ID, SOURCE_ID, "apply");
+      expect(await live.text("origin-note")).toContain("Origin note");
+      expect(await live.text("/spaces/atlas/map")).toContain("Original");
+      const foreign = (await review()).lists?.find(({ listId }) => listId === foreignList);
+      const applied = await press(USER_ID, foreignList, "apply", foreign?.saw);
+      expect(await live.text("/spaces/atlas/map")).toContain("Revised");
+      await handlePressUndoRequest(routes, {
+        projectId: PROJECT_ID,
+        userId: USER_ID,
+        request: { commandId: randomUUID(), pressCommandId: applied.commandId },
+      } as never);
+      expect(await live.text("/spaces/atlas/map")).toContain("Original");
+
+      await put(aliceDraft, "origin-again", "Another origin note");
+      const workCounts = async () =>
+        (
+          await app.documentSync.workDrafts.countReadableByWork([OTHER_WORK_ID as never], USER_ID)
+        ).get(OTHER_WORK_ID as never);
+      const setMount = (change: Parameters<typeof mounts.update>[2]) =>
+        mounts.update(origin, attached?.nodeId as string, change);
+
+      await setMount({ detach: true });
+      expect((await review()).lists?.map(({ listId }) => listId)).toEqual([SOURCE_ID]);
+      expect((await review()).items.map(({ listId }) => listId)).toEqual([SOURCE_ID]);
+      expect((await review()).folders).toEqual([]);
+      expect(await review(USER_ID, foreignList)).toMatchObject({
+        lists: [],
+        items: [],
+        folders: [],
+      });
+      expect(await draftCounts(USER_ID)).toMatchObject({
+        pendingDocumentCount: 1,
+        pendingFolderCount: 0,
+      });
+      expect(await workCounts()).toEqual({ pendingDocumentCount: 1, pendingFolderCount: 0 });
+      await expect(press(USER_ID, foreignList, "discard")).rejects.toMatchObject({
+        statusCode: 403,
+      });
+
+      await setMount({ restore: true, mode: "read" });
+      expect(await workCounts()).toEqual({ pendingDocumentCount: 2, pendingFolderCount: 1 });
+      expect((await review()).lists?.find(({ listId }) => listId === foreignList)).toMatchObject({
+        pendingDocumentCount: 1,
+        pendingFolderCount: 1,
+        canApply: false,
+        canDiscard: true,
+      });
+      await expect(press(USER_ID, foreignList, "apply")).rejects.toMatchObject({ statusCode: 403 });
+      await press(USER_ID, foreignList, "discard");
+      expect((await review()).items.map(({ listId }) => listId)).toEqual([SOURCE_ID]);
+      expect((await review()).folders).toEqual([]);
+
+      await setMount({ mode: "edit" });
+      await put(live, "/spaces/atlas/retention", "Keep this file");
+      await aliceDraft.reply(async (call) => {
+        await call("write", {
+          command: "replace",
+          path: "/spaces/atlas/retention",
+          find: "Keep",
+          content: "Retain",
+        });
+        await call("write", {
+          command: "move",
+          from: { path: "/spaces/atlas/retention" },
+          path: "/spaces/atlas/retained",
+        });
+        await call("write", {
+          command: "create",
+          path: "/spaces/atlas/also-staged",
+          content: "Attached and restorable",
+        });
+      });
+      await live.reply(async (call) => {
+        await call("write", { command: "delete", path: "/spaces/atlas/retention" });
+      });
+      const [trash] = await db
+        .select({ id: schema.treeNodes.id, deleteId: schema.treeNodes.trashRecord })
+        .from(schema.treeNodes)
+        .where(
+          and(eq(schema.treeNodes.listId, foreignList), eq(schema.treeNodes.name, "retention")),
+        );
+      expect(trash?.deleteId).toBeTruthy();
+      await db
+        .insert(schema.spaceMembers)
+        .values({ spaceId: foreignSpace, userId: bob, role: "edit" });
+      // A member of B who is no longer in A must not learn which Work holds B's document.
+      await db
+        .delete(schema.spaceMembers)
+        .where(
+          and(eq(schema.spaceMembers.spaceId, PROJECT_ID), eq(schema.spaceMembers.userId, bob)),
+        );
+      expect(
+        await app.documentTrash.read(foreignSpace as never, trash?.id as never, bob as never),
+      ).toMatchObject({ retention: { kind: "held", works: [] } });
+      expect(
+        await app.documentTrash.empty(
+          foreignSpace as never,
+          [{ nodeId: trash?.id as string, deleteId: trash?.deleteId as string }],
+          USER_ID as never,
+        ),
+      ).toMatchObject({ purgedNodeIds: [] });
+
+      const draftOwner = { projectId: PROJECT_ID, workId: OTHER_WORK_ID, draftId: draft } as never;
+      await app.documentSync.workDrafts.remove({
+        ...(draftOwner as object),
+        userId: USER_ID,
+      } as never);
+      expect(await app.documentSync.workDrafts.restore(draftOwner)).not.toBeNull();
+      expect((await review()).items.map(({ listId }) => listId)).toEqual(
+        expect.arrayContaining([foreignList, SOURCE_ID]),
+      );
+      await app.workRepo.archive(OTHER_WORK_ID as never, PROJECT_ID);
+      expect(await workCounts()).toBeUndefined();
+      expect((await review()).items.map(({ listId }) => listId)).toEqual(
+        expect.arrayContaining([foreignList, SOURCE_ID]),
+      );
+      await softDeleteWork(
+        { works: app.workRepo, stopThreads: app.stopThreads },
+        OTHER_WORK_ID as never,
+        PROJECT_ID,
+      );
+      expect(await workCounts()).toBeUndefined();
+      const restoration = await restoreWork(
+        { works: app.workRepo, workContextNotices: app.workContextNotices },
+        OTHER_WORK_ID as never,
+        PROJECT_ID,
+      );
+      expect(restoration.changed).toBe(true);
+      expect((await review()).items.map(({ listId }) => listId)).toEqual(
+        expect.arrayContaining([foreignList, SOURCE_ID]),
+      );
+      await softDeleteWork(
+        { works: app.workRepo, stopThreads: app.stopThreads },
+        OTHER_WORK_ID as never,
+        PROJECT_ID,
+      );
+      await setMount({ detach: true });
+      await db
+        .update(schema.works)
+        .set({ deletedAt: new Date(Date.now() - 31 * 86_400_000) })
+        .where(eq(schema.works.id, OTHER_WORK_ID));
+      expect(await app.recovery.purgeWorks()).toBe(1);
+      expect(await app.documentSync.drafts.ownerOf(draft)).toBeNull();
+      expect(
+        await app.documentTrash.empty(
+          foreignSpace as never,
+          [{ nodeId: trash?.id as string, deleteId: trash?.deleteId as string }],
+          USER_ID as never,
+        ),
+      ).toMatchObject({ purgedNodeIds: [trash?.id] });
+    });
+
     it("copies Scratch into the manuscript draft and applies only the copy", async () => {
       const script = await start();
       const drafting = runtimes.script(script.runtime, OTHER);
@@ -501,7 +792,7 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
 
     describe("one Undo history, and a name that means the node it was shown as", () => {
       const asNewDoc = (name: string) =>
-        treeSeeder(db).document(SOURCE_ID, "" + name, { actor: WRITER });
+        treeSeeder(db).document(SOURCE_ID, name, { actor: WRITER });
       const live = async (script: Awaited<ReturnType<typeof start>>) => (await script.begin()).call;
       const ls = async (call: Awaited<ReturnType<typeof live>>, path: string) =>
         text(await call("ls", { path }));

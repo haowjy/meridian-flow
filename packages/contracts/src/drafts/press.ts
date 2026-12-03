@@ -8,7 +8,7 @@ export type PressScope =
   | { kind: "work"; work: WorkId; drafts: DraftId[] };
 
 export type PressAction =
-  | { verdict: "apply" | "discard"; scope: PressScope }
+  | { verdict: "apply" | "discard"; scope: PressScope; listId?: string }
   | { verdict: "restore"; scope: { kind: "turn"; turn: TurnId; draft: DraftId } };
 
 export type PressVerdict = PressAction["verdict"];

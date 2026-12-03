@@ -86,7 +86,9 @@ export function createContextCopyPort(deps: ContextCopyPortDeps) {
           workScopeId: scheme === "scratch" ? end.workScopeId : null,
           ...(end.scratchOwner ? { scratchOwner: end.scratchOwner } : {}),
           draft:
-            !mountedMode && mountMode(sourceMount(scheme)) === "draftable" ? (draft ?? null) : null,
+            mountedMode !== "read" && mountMode(sourceMount(scheme)) === "draftable"
+              ? (draft ?? null)
+              : null,
           ...(folder
             ? { parent: { folderId: folder.folderId, createFolders: folder.createFolders ?? [] } }
             : {}),
@@ -188,7 +190,7 @@ export function createContextCopyPort(deps: ContextCopyPortDeps) {
         uri: canonical,
         copy,
         path,
-        view: adapter.mountedMode ? { kind: "live" } : (source.view ?? { kind: "live" }),
+        view: source.view ?? { kind: "live" },
         expected: source.expected,
         ...(source.copyId ? { copyId: source.copyId } : {}),
       });

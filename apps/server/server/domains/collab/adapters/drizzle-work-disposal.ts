@@ -1,12 +1,27 @@
 import type { DraftId, WorkId } from "@meridian/contracts";
+import type { DocumentRoom } from "@meridian/contracts/protocol";
+import type { Database } from "@meridian/database";
+import { documentForks } from "@meridian/database/schema";
 import { newId } from "@meridian/project-tree";
+import { inArray } from "drizzle-orm";
+import {
+  currentDrizzleDb,
+  requireWriteKeys,
+  runAfterDrizzleCommit,
+} from "../../../shared/drizzle-transaction.js";
 import type { WorkDraftDisposal } from "../../projects/index.js";
-import type { TreeListStore } from "../../tree/index.js";
+import { type TreeListStore, writeKeysForLists } from "../../tree/index.js";
 import type { Drafts } from "../domain/drafts.js";
-import { type DraftTreeList, planDraftDisposal } from "./drizzle-draft-tree-lists.js";
+import {
+  listsHoldingDraft,
+  lockDraftForPurge,
+  planDraftDisposal,
+} from "./drizzle-draft-tree-lists.js";
 import { discardTreeRecords } from "./drizzle-work-tree-discard.js";
 
 export function createDrizzleWorkDraftDisposal(deps: {
+  db: Database;
+  endRooms?(rooms: readonly DocumentRoom[]): Promise<void>;
   drafts: Pick<Drafts, "namedBy" | "readForWrite">;
   treeLists: Pick<TreeListStore, "read" | "submit">;
 }): WorkDraftDisposal {
@@ -16,17 +31,32 @@ export function createDrizzleWorkDraftDisposal(deps: {
   ): Promise<{ releasedObjects: readonly string[]; draftIds: readonly DraftId[] }> {
     const named = (await deps.drafts.namedBy({ workId, lineageRootIds })).sort();
     const draftIds: DraftId[] = [];
-    let list: DraftTreeList | undefined;
     for (const draftId of named) {
       const draft = await deps.drafts.readForWrite(draftId);
       if (!draft) continue;
-      list ??= { kind: "project", projectId: draft.projectId };
+      await lockDraftForPurge(deps.db, draftId);
+      const lists = await listsHoldingDraft(deps.db, draftId);
+      requireWriteKeys(writeKeysForLists(lists));
+      for (const list of lists) {
+        const pending = await planDraftDisposal(deps.treeLists, list, [draftId]);
+        if (pending.length) await discardTreeRecords(deps, { draftId, list, commandId: newId() });
+      }
       draftIds.push(draftId);
     }
-    if (list) {
-      const pending = await planDraftDisposal(deps.treeLists, list, draftIds);
-      for (const draftId of pending)
-        await discardTreeRecords(deps, { draftId, list, commandId: newId() });
+    if (deps.endRooms && draftIds.length) {
+      const forks = await currentDrizzleDb(deps.db)
+        .select({ draftId: documentForks.draftId, documentId: documentForks.documentId })
+        .from(documentForks)
+        .where(inArray(documentForks.draftId, draftIds));
+      runAfterDrizzleCommit(() =>
+        deps.endRooms?.(
+          forks.map((fork) => ({
+            ...fork,
+            draftId: fork.draftId as DraftId,
+            kind: "fork",
+          })),
+        ),
+      );
     }
     return { releasedObjects: [], draftIds };
   }

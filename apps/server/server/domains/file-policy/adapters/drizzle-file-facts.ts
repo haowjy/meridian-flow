@@ -19,11 +19,10 @@ import {
   ownerOfColumns,
 } from "../../../shared/draft-owner.js";
 import { currentDrizzleDb } from "../../../shared/drizzle-transaction.js";
-import { hasSpaceRole } from "../../../shared/space-membership.js";
 import { isUuid } from "../../../shared/uuid.js";
 import type { TreeOwner } from "../../tree/index.js";
 import {
-  accessibleSpace,
+  activeSpaceMounts,
   createTreeReader,
   LIVE_TREE,
   listIdOf,
@@ -61,12 +60,15 @@ export function createDrizzleFileFacts(db: Database): FileFactsPort {
     draftId ? { kind: "draft", draftId: draftId } : { kind: "live" };
   async function load(request: FileFactsRequest): Promise<FileFacts | null> {
     const target = request.target;
-    if (target.through) return loadMounted(db, request);
     const draftOwnerId = target.kind === "draft" ? target.draftId : request.draftOwner;
     const view = viewForOwner(draftOwnerId);
     let base: BaseFacts | null;
     let survivingDraft = false;
-    if (target.kind === "container") {
+    if (target.through) {
+      const found = await loadMounted(db, request, view);
+      base = found?.base ?? null;
+      survivingDraft = found?.survivingDraft ?? false;
+    } else if (target.kind === "container") {
       base = await loadContainer(db, target.mount, target.owner);
     } else {
       const found = (
@@ -82,11 +84,23 @@ export function createDrizzleFileFacts(db: Database): FileFactsPort {
     if (draftOwnerId === undefined) return facts;
     if (facts.mount.mode !== "draftable") return target.kind === "draft" ? null : facts;
     const draftOwner = await readDraftOwner(db, draftOwnerId);
+    if (draftOwner && target.through && target.through.spaceId !== draftOwner.projectId)
+      return null;
     if (
       draftOwner &&
-      (facts.owner.kind !== "project" || facts.owner.projectId !== draftOwner.projectId)
-    )
-      return null;
+      !target.through &&
+      facts.owner.kind === "project" &&
+      facts.owner.projectId !== draftOwner.projectId
+    ) {
+      const targetProjectId = facts.owner.projectId;
+      const mounts = request.accountId
+        ? await activeSpaceMounts(db, draftOwner.projectId, request.accountId)
+        : [];
+      const editable = mounts.some(
+        (mount) => mount.targetSpaceId === targetProjectId && mount.writable,
+      );
+      if (!editable) facts.mount = { ...facts.mount, mode: "read" };
+    }
     return {
       ...facts,
       draftOwner: draftOwner?.facts ?? missingOwner(draftOwnerId),
@@ -121,11 +135,6 @@ export function createDrizzleFileFacts(db: Database): FileFactsPort {
             out.set(documentId, facts);
             continue;
           }
-          if (
-            draftOwner &&
-            (facts.owner.kind !== "project" || facts.owner.projectId !== draftOwner.projectId)
-          )
-            continue;
           out.set(documentId, {
             ...facts,
             draftOwner: draftOwner?.facts ?? missingOwner(ownerId),
@@ -143,35 +152,39 @@ type BaseFacts = Omit<FileFacts, "target" | "draftOwner">;
 async function loadMounted(
   db: Database,
   { target, accountId }: FileFactsRequest,
-): Promise<FileFacts | null> {
+  view: TreeView,
+): Promise<{ base: BaseFacts; survivingDraft: boolean } | null> {
   const through = target.through;
-  if (!through || !accountId || target.kind === "draft" || !visibleMountedPath(through.path))
-    return null;
-  const [space, binding] = await Promise.all([
-    accessibleSpace(db, accountId, through.spaceId),
-    resolveSpaceMount(db, through.spaceId, accountId, through.alias),
-  ]);
-  if (!space || !binding) return null;
-  const mode = hasSpaceRole(space.role, "edit") ? binding.mode : "read";
+  if (!through || !accountId || !visibleMountedPath(through.path)) return null;
+  const binding = await resolveSpaceMount(db, through.spaceId, accountId, through.alias);
+  if (!binding) return null;
+  const mode = binding.writable ? "draftable" : "read";
   const mount = { kind: "mount", mode } as const;
   const owner = { scope: "project", projectId: binding.targetSpaceId } as const;
   if (target.kind === "container") {
     const base = await loadContainer(db, mount, owner);
-    return base && { ...base, target, mountNodeId: binding.nodeId };
+    return base && { base: { ...base, mountNodeId: binding.nodeId }, survivingDraft: false };
   }
   const tree = createTreeReader(db);
-  const found = await tree.findById(LIVE_TREE, target.documentId);
+  const found = await tree.findById(mode === "draftable" ? view : LIVE_TREE, target.documentId);
   if (found.kind !== "found" || !visibleMountedPath(found.document.path)) return null;
-  const facts = (
-    await loadDocuments(db, [target.documentId], LIVE_TREE, { includeTreeDeletion: true })
-  ).get(target.documentId)?.base;
+  const loaded = (
+    await loadDocuments(db, [target.documentId], mode === "draftable" ? view : LIVE_TREE, {
+      includeTreeDeletion: true,
+    })
+  ).get(target.documentId);
+  if (!loaded) return null;
+  const facts = loaded.base;
   if (
-    facts?.mount.kind !== "space" ||
+    facts.mount.kind !== "space" ||
     facts.owner.kind !== "project" ||
     facts.owner.projectId !== binding.targetSpaceId
   )
     return null;
-  return { ...facts, target, mount, mountNodeId: binding.nodeId };
+  return {
+    base: { ...facts, mount, mountNodeId: binding.nodeId },
+    survivingDraft: loaded.survivingDraft,
+  };
 }
 
 type SourceRow = {
@@ -450,6 +463,7 @@ async function readDraftOwner(
   const [draft] = await currentDrizzleDb(db)
     .select({
       projectId: drafts.projectId,
+      deletedAt: drafts.deletedAt,
       workId: named.workId,
       rootThreadId: named.rootThreadId,
     })
@@ -464,7 +478,15 @@ async function readDraftOwner(
     if (work)
       return {
         projectId,
-        facts: { draftId, owner, ...workFacts(work), purged: false, frozen: false },
+        facts: {
+          draftId,
+          projectId,
+          owner,
+          ...workFacts(work),
+          deleted: work.deletedAt !== null || draft.deletedAt !== null,
+          purged: false,
+          frozen: false,
+        },
       };
   }
   if (owner?.kind === "lineage") {
@@ -483,6 +505,7 @@ async function readDraftOwner(
         projectId,
         facts: {
           draftId,
+          projectId,
           owner,
           handle: root.ref,
           isNoWork: false,
@@ -498,6 +521,7 @@ async function readDraftOwner(
     projectId,
     facts: {
       draftId,
+      projectId,
       owner: null,
       handle: null,
       isNoWork: false,

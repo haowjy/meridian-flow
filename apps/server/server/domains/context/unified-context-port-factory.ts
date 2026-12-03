@@ -86,9 +86,13 @@ interface AdapterAssembly {
   owner: { projectId: string; userId: string };
 }
 
-function placementFor(assembly: AdapterAssembly, scheme: ContextScheme): ContextPlacement {
+function placementFor(
+  assembly: AdapterAssembly,
+  scheme: ContextScheme,
+  mountedMode?: "read" | "edit",
+): ContextPlacement {
   const { thread } = assembly;
-  if (!thread) return { kind: "live" };
+  if (!thread || mountedMode === "read") return { kind: "live" };
   const destination =
     thread.destination ??
     sourceDestination(thread.writeMode, mountMode(sourceMount(scheme)), thread.draftOwner);
@@ -137,7 +141,7 @@ function contextFsAdapter(
       visiblePath: deps.mountedMode ? visibleMountedPath : undefined,
     }),
     userId: assembly.owner.userId,
-    placement: deps.mountedMode ? { kind: "live" } : placementFor(assembly, deps.scheme),
+    placement: placementFor(assembly, deps.scheme, deps.mountedMode),
     documentSync: assembly.documentSync,
     links: assembly.links,
     documentCreation: assembly.documentCreation,
@@ -326,7 +330,7 @@ function buildUnifiedContextPort(input: {
           {
             scheme: "space",
             holder: { projectId: mount.targetSpaceId, authority },
-            mountedMode: mount.mode,
+            mountedMode: mount.writable ? "edit" : "read",
           },
           { kind: "project", projectId: mount.targetSpaceId },
         ),

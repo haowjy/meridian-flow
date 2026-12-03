@@ -44,6 +44,12 @@ Work-only versions, Scratch, uploads, the `.agents/` folder, Your files and docu
 counts from the existing block index, not a read of each document room, so a count follows the
 index when typing is still being saved.
 
+## Work catalog counts
+
+The Work catalog reads pending document and folder counts in one batch for active named Works.
+It counts the Work's own Space and its current attachments the writer can read. Shared stored
+counts cover only the Work's own Space.
+
 ## Work operations
 
 Archive only changes `archivedAt`; it never changes the AI-owned status text.

@@ -175,7 +175,7 @@ export function createFileAccess(deps: FileAccessDeps): FileAccess {
   async function loadFor(principal: Principal, target: FileTarget): Promise<FileFacts | null> {
     const agent = principal.agent;
     const request = { target, accountId: principal.accountId };
-    if (!agent || target.through || target.kind === "draft" || target.kind === "restore")
+    if (!agent || target.kind === "draft" || target.kind === "restore")
       return deps.facts.load(request);
     const draftRequest = { ...request, draftOwner: agent.draftOwner.draftId };
     if (agent.writeMode === "draft") return deps.facts.load(draftRequest);
