@@ -109,6 +109,16 @@ msgid "{0, plural, one {# error} other {# errors}}"
 msgstr "{0, plural, one {# error} other {# errors}}"
 
 #. placeholder {0}: changes.length
+#: src/features/agents/SaveResult.tsx
+msgid "{0, plural, one {# file added} other {# files added}}"
+msgstr "{0, plural, one {# file added} other {# files added}}"
+
+#. placeholder {0}: changes.length
+#: src/features/agents/SaveResult.tsx
+msgid "{0, plural, one {# file change} other {# file changes}}"
+msgstr "{0, plural, one {# file change} other {# file changes}}"
+
+#. placeholder {0}: changes.length
 #: src/features/agents/PackageChanges.tsx
 msgid "{0, plural, one {# file changed since the last save} other {# files changed since the last save}}"
 msgstr "{0, plural, one {# file changed since the last save} other {# files changed since the last save}}"

@@ -10,6 +10,7 @@ export interface AgentFinding {
   severity: "error" | "warning" | "info";
   path: (string | number)[];
   message: string;
+  dependencyUrl?: string;
 }
 export const agentFindingSchema = z.object({
   file: z.string(),
@@ -17,6 +18,7 @@ export const agentFindingSchema = z.object({
   severity: z.enum(["error", "warning", "info"]),
   path: z.array(z.union([z.string(), z.number()])),
   message: z.string(),
+  dependencyUrl: z.string().optional(),
 }) satisfies z.ZodType<AgentFinding>;
 
 export const shownFindings = <T extends Pick<AgentFinding, "severity">>(

@@ -1,4 +1,4 @@
-import type { ReasoningLevel } from "@meridian/contracts/agents";
+import type { AgentFinding, ReasoningLevel } from "@meridian/contracts/agents";
 import { canonicalizeJsonObject } from "../../../shared/canonical-json.js";
 import { sha256 } from "./helpers.js";
 import {
@@ -32,13 +32,7 @@ export interface AgentSourceSnapshot {
   problems?: Record<string, string>;
 }
 
-export interface PackageDiagnostic {
-  file: string;
-  code: string;
-  severity: "error" | "warning" | "info";
-  path: (string | number)[];
-  message: string;
-}
+export type PackageDiagnostic = AgentFinding;
 
 export interface NormalizedAgentMetadata {
   name?: string;
@@ -76,7 +70,7 @@ export interface CompiledPackage {
   agents: CompiledAgent[];
   skills: Array<{ slug: string; diagnostics: PackageDiagnostic[] }>;
   findings: PackageDiagnostic[];
-  dependencyNames: string[];
+  dependencies: Array<{ name: string; url?: string }>;
   importRecord?: ImportRecord;
 }
 
@@ -129,7 +123,10 @@ export function compilePackage(
     problems,
     skills: [...skills].map(([slug, diagnostics]) => ({ slug, diagnostics })),
     agents,
-    dependencyNames: verdict.missing_dependencies.map(({ name }) => name),
+    dependencies: verdict.missing_dependencies.map(({ name }) => ({
+      name,
+      url: prepared.manifest?.reading.dependencies?.[name]?.url,
+    })),
     importRecord,
     findings: distinct([
       ...manifest,
@@ -272,17 +269,18 @@ function compileManifest(
 }
 
 export function manifestFindings(pkg: CompiledPackage, held: ReadonlySet<string>) {
-  return pkg.dependencyNames
-    .filter((name) => !held.has(name))
-    .map((name) =>
-      flow(
+  return pkg.dependencies
+    .filter(({ name }) => !held.has(name))
+    .map(({ name, url }) => ({
+      ...flow(
         MANIFEST_PATH,
         "dependency-missing",
         `Dependency "${name}" isn't imported at this level`,
         "warning",
         ["dependencies", name],
       ),
-    );
+      dependencyUrl: url,
+    }));
 }
 
 function readSkills(

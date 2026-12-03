@@ -5,7 +5,7 @@ import { Button } from "@/components/ui/button";
 import { useOpenAgentFile } from "./agent-file-document";
 import { openAgentImport } from "./agent-import-store";
 import { SentenceList } from "./FindingsChip";
-import { dependencyImportUrl, findingSentence, groupedFindings } from "./findings";
+import { findingSentence, groupedFindings } from "./findings";
 import { packageLabel } from "./package-save";
 
 export function saveResultHeading(outcome: SaveOutcome): string {
@@ -30,6 +30,29 @@ function changeLine({ path, change }: AgentFileChange): string {
     case "deleted":
       return t`${path} deleted`;
   }
+}
+
+function SavedFiles({ changes }: { changes: AgentFileChange[] }) {
+  const list = (
+    <ul className="px-2 py-1 text-xs text-foreground">
+      {changes.map((change) => (
+        <li key={change.path} className="wrap-anywhere">
+          {changeLine(change)}
+        </li>
+      ))}
+    </ul>
+  );
+  if (changes.length <= 8) return list;
+  return (
+    <details className="px-2 py-1 text-xs text-foreground">
+      <summary className="focus-ring cursor-pointer rounded-sm">
+        {changes.every(({ change }) => change === "added")
+          ? plural(changes.length, { one: "# file added", other: "# files added" })
+          : plural(changes.length, { one: "# file change", other: "# file changes" })}
+      </summary>
+      {list}
+    </details>
+  );
 }
 
 export function SaveResult({
@@ -63,13 +86,7 @@ export function SaveResult({
   return (
     <>
       {outcome.outcome === "saved" && outcome.changes.length > 0 ? (
-        <ul className="px-2 py-1 text-xs text-foreground">
-          {outcome.changes.map((change) => (
-            <li key={change.path} className="break-words">
-              {changeLine(change)}
-            </li>
-          ))}
-        </ul>
+        <SavedFiles changes={outcome.changes} />
       ) : null}
       {errors.size ? (
         <ul>
@@ -102,7 +119,7 @@ export function SaveResult({
               className="flex items-start justify-between gap-2 px-2 py-1"
             >
               <span className="min-w-0 break-words">{findingSentence(finding)}</span>
-              {projectId ? (
+              {projectId && finding.dependencyUrl?.startsWith("https://github.com/") ? (
                 <Button
                   type="button"
                   variant="quiet"
@@ -110,7 +127,7 @@ export function SaveResult({
                   className="-my-0.5 shrink-0 text-jade-text"
                   onClick={() => {
                     onOpen?.();
-                    openAgentImport(projectId, outcome.level, dependencyImportUrl(finding));
+                    openAgentImport(projectId, outcome.level, finding.dependencyUrl);
                   }}
                 >
                   <Trans>Import it</Trans>

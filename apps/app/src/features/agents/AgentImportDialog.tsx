@@ -26,7 +26,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { usePhoneShell } from "@/hooks/use-phone-shell";
+import { usePhoneSheet } from "@/hooks/use-phone-shell";
 import { cn } from "@/lib/utils";
 import { useOpenAgentFile } from "./agent-file-document";
 import {
@@ -50,7 +50,7 @@ import { SaveResult, saveResultHeading } from "./SaveResult";
 
 export function AgentImportDialogHost({ projectId }: { projectId: string }) {
   const state = useAgentImportState(projectId);
-  const isPhone = usePhoneShell();
+  const useSheet = usePhoneSheet();
   const queryClient = useQueryClient();
   const accountId = useAccountId();
   const openFile = useOpenAgentFile(projectId);
@@ -127,7 +127,7 @@ export function AgentImportDialogHost({ projectId }: { projectId: string }) {
       />
     ) : null;
 
-  if (isPhone) {
+  if (useSheet) {
     return (
       <PhoneSheet
         open

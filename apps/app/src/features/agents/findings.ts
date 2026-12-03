@@ -25,10 +25,6 @@ export function findingSentence(finding: AgentFinding): string {
 export const findingsOfFile = (findings: readonly AgentFinding[], file: string) =>
   shownFindings(findings).filter((finding) => finding.file === file);
 
-export function dependencyImportUrl(finding: AgentFinding): string | undefined {
-  return /https:\/\/github\.com\/[^\s"'<>]+/.exec(finding.message)?.[0];
-}
-
 export function groupedFindings(findings: readonly AgentFinding[]) {
   const errors = new Map<string, AgentFinding[]>();
   const missingDependencies: AgentFinding[] = [];

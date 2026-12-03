@@ -113,7 +113,15 @@ export function AgentsSource({
       Boolean(levelFileMark(files, scheme, file.path)?.gone),
     [files],
   );
-  const packages = files?.packages;
+  // The tree projects Undo before the files query can report the restored package.
+  const packages = files?.packages.filter((pkg) => {
+    if (!isRemovedImport(pkg)) return true;
+    const tree = (pkg.level === "project" ? trees.agents : trees.user).tree;
+    const folder = tree?.findFolder(`/.agents/${pkg.folder}`);
+    return (
+      !folder || !tree?.descendants(folder.entryId).some((id) => tree.entry(id)?.kind === "file")
+    );
+  });
   const folderEndOf = useCallback(
     (scheme: ProjectContextTreeScheme) => (dir: TreeDirectory, open: boolean) => {
       const at = agentsLocationOf(sourceAddress(scheme, dir.path));
@@ -371,6 +379,14 @@ export function AgentsSource({
   );
 }
 
+function isRemovedImport(pkg: AgentPackageStatus): boolean {
+  return (
+    pkg.folder !== "" &&
+    (pkg.state === "removed" ||
+      (pkg.state === "saved" && pkg.savedAt === null && pkg.undoable !== null))
+  );
+}
+
 function levelFileMark(
   files: AgentFiles | null,
   scheme: ProjectContextTreeScheme,
@@ -505,13 +521,7 @@ function LevelSection({
     <PackageSave projectId={projectId} pkg={own} status={statusOf(packages, own)} />
   ) : null;
   const removed: PackageRef[] = (packages ?? [])
-    .filter(
-      (item) =>
-        item.level === level &&
-        item.folder !== "" &&
-        (item.state === "removed" ||
-          (item.state === "saved" && item.savedAt === null && item.undoable !== null)),
-    )
+    .filter((item) => item.level === level && isRemovedImport(item))
     .map(({ folder }) => ({ level, folder }));
   return (
     <section aria-label={label} className="pb-1">
