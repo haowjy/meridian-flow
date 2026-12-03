@@ -87,20 +87,6 @@ export class DraftNotices {
     return matched;
   }
 
-  clearAppliedForDocuments(projectId: string, documentIds: ReadonlySet<string>) {
-    if (documentIds.size === 0) return;
-    let cleared = false;
-    for (const notice of [...this.notices.values()]) {
-      if (notice.projectId !== projectId || notice.kind !== "applied") continue;
-      if (notice.documents.some((doc) => documentIds.has(doc.documentId))) {
-        this.notices.delete(notice.draftId);
-        this.onEnd?.(notice.draftId, notice.id);
-        cleared = true;
-      }
-    }
-    if (cleared) this.publish();
-  }
-
   forDocument(
     projectId: string,
     documentId: string | null,

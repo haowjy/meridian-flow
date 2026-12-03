@@ -2,7 +2,7 @@ import { type DraftId, draftItemKey } from "@meridian/contracts";
 import type { DraftItem, DraftItemsResponse, DraftListScope } from "@meridian/contracts/drafts";
 import type { WorksSnapshot } from "@meridian/contracts/works";
 import { type QueryClient, useQueries } from "@tanstack/react-query";
-import { useCallback, useEffect, useMemo, useRef, useSyncExternalStore } from "react";
+import { useCallback, useMemo, useRef, useSyncExternalStore } from "react";
 import { useOptionalDraftCommandOwner } from "@/client/account/account-context";
 import { listOwnerDrafts } from "@/client/api/drafts-api";
 import { useCreatedDrafts } from "./created-drafts";
@@ -161,20 +161,6 @@ export function useOwnerDraftLists(
     });
     return lists;
   }, [owners, read, created, commands, commandRevision]);
-  const pendingDocumentIds = useMemo(() => {
-    const ids = new Set<string>();
-    if (!enabled) return ids;
-    for (const list of result.values()) {
-      for (const item of list.data?.items ?? []) {
-        if (item.pending) ids.add(item.documentId);
-      }
-    }
-    return ids;
-  }, [enabled, result]);
-  useEffect(() => {
-    if (!commands || !enabled || pendingDocumentIds.size === 0) return;
-    commands.notices.clearAppliedForDocuments(projectId, pendingDocumentIds);
-  }, [commands, enabled, projectId, pendingDocumentIds]);
   return result;
 }
 
