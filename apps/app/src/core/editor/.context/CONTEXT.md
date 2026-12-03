@@ -94,8 +94,10 @@ synchronously, then drains transports and leases.
   (`extensions/loro-sync.ts`), over the session's `RoomDocs`.
 - The binding rebuilds only the blocks a remote batch touched and dispatches them as one
   transaction marked `setMeta(loroSyncKey, REMOTE_META)` and `addToHistory: false`. Code that
-  must tell a writer's move from a remote write reads that meta; `notifyChanged` (a write made
-  outside the editor, an Undo, a `writeDocument`) dispatches the same way. A peer's batch also
+  must tell a writer's move from a remote write reads that meta. An Undo or a command that writes
+  outside the editor calls `prepareLocalChange` before mutating the room and notifies with its
+  changed keys after publishing. It captures the current selection's Loro cursors before the
+  document moves, then dispatches with the same meta as a remote import. A peer's batch also
   says whose write it is: `remoteAuthors(tr)` names, by doc key, the turn that wrote everything
   the batch brought into that doc (`RoomDocs.importBatch`'s `authors`, from the commits' messages).
   A doc that took anything else (the writer's own typing, a press, a second turn) is absent, and
@@ -103,6 +105,13 @@ synchronously, then drains transports and leases.
   tab's batch (`DocumentSession.importRemote`'s source, passed on as `importRemoteUpdate`'s
   `landing`). An Apply brings a draft's commits into Live as
   they are; their messages say they were made in a draft, so a Live copy credits no turn for them.
+- A code surface can hide a prefix with the live `fold(text)` option. It returns a UTF-16
+  text offset or `null` to show the whole file. The surface owns how it reads that boundary,
+  including whether to keep it through an invalid prefix. `frontmatter-fold` keeps the full
+  file in the one code block, but its selection and edits are confined to the body. Prefix
+  controls use a replace transaction with `FIELD_WRITE_META` to preserve the mapped body
+  selection, and end the open Undo step when the writer moves between fields and the body.
+  Undo and Redo that leave the folded body unchanged do not restore or scroll to its selection.
 - `extensions/agent-edit-flash.ts` highlights, in the agent colour, the text of each block a
   turn's write landed in (the span that differs from before, or a block the batch made), and drops
   it after `FLASH_MS`. Because a block is credited only when the turn wrote all the batch brought

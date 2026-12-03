@@ -86,7 +86,8 @@ Our binding of ProseMirror to the document shape in `@meridian/document-model`. 
   same text. A local transaction with a step inside a kept block restores them (`restore`, which
   publishes) and then writes as usual; any other write leaves them removed in the docs. The head
   leaving them ends it, and `appendTransaction` reads them off the screen. A local import
-  (`notifyChanged`: an Undo, a command) keeps nothing new. Non-`TextSelection` selections
+  (an Undo or command) keeps nothing new. Call `prepareLocalChange` before writing, while
+  the editor and the docs agree on positions, then notify with the changed keys. Non-`TextSelection` selections
   (`NodeSelection`, `CellSelection`, `GapCursor`, `AllSelection`) are kept as mapped across
   `remoteTransaction` rather than reconstructed from text cursors.
 - Destroy the `EditorView` before freeing its `RoomDocs`: destroying it releases held batches into
