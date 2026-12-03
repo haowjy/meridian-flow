@@ -112,7 +112,3 @@ when the chat has no connection pins.
   the helper can access. `mcp_call` dispatches the same built-in as a direct call,
   without connection records. `mcp_run` only calls connection tools: its script calls can
   overlap and have connection receipts, unlike normal built-in dispatch.
-- **After a compaction** each connection describe emits `McpDescribeAfterCompaction` (source
-  `mcp.describe`, `responseId`, `names`, `ms`). The round trip it adds is the model response that
-  issued it, so `model_responses.latency_ms` on `responseId` gives the time to sum (owner question
-  12 waits on this number).

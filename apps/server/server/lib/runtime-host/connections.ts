@@ -158,27 +158,11 @@ export function createConnections(deps: {
     },
 
     async describe(caller, input) {
-      const startedAt = Date.now();
-      const thread = await threadOf(caller.threadId);
-      const described = await tools.describe({
+      return tools.describe({
         heldConnections: caller.connections,
         names: input.names,
         heldDeferred: input.heldDeferred,
       });
-      if (caller.afterCompaction)
-        emitEvent(deps.eventSink, {
-          level: "info",
-          source: "mcp.describe",
-          sensitivity: "safe",
-          name: "McpDescribeAfterCompaction",
-          correlation: { threadId: thread.id, turnId: caller.turnId },
-          payload: {
-            responseId: caller.modelResponseId,
-            names: input.names.length,
-            ms: Date.now() - startedAt,
-          },
-        });
-      return described;
     },
   };
 }

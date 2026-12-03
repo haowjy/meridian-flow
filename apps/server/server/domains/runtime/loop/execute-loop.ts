@@ -57,6 +57,7 @@ import { settleSummaryResponses } from "./settle-summary-responses.js";
 import { mapStreamEvent } from "./streaming.js";
 import { resolvedEffort } from "./thread-setup.js";
 import { dispatchToolCall, reduceToolBatch, type ToolDispatchOutcome } from "./tool-dispatch.js";
+import { resolveHeldTools } from "./tool-updates.js";
 import type { AssembledNextTurnContext } from "./turn-context-assembly.js";
 
 type BuiltGenerateRequest = {
@@ -66,12 +67,13 @@ type BuiltGenerateRequest = {
   thread: Thread;
   resolvedModel: AssembledNextTurnContext["resolvedModel"];
   agentContext: AssembledNextTurnContext["agentContext"];
-  held: AssembledNextTurnContext["held"];
+  held: ReturnType<typeof resolveHeldTools>;
 };
 
 function buildGenerateRequestFromAssembled(input: {
   assembled: AssembledNextTurnContext;
   runInput: RunLoopInput;
+  registry: OrchestratorDeps["toolRegistry"];
 }): BuiltGenerateRequest {
   const { assembled } = input;
   return {
@@ -80,7 +82,7 @@ function buildGenerateRequestFromAssembled(input: {
     agentSlug: assembled.agentSlug,
     resolvedModel: assembled.resolvedModel,
     agentContext: assembled.agentContext,
-    held: assembled.held,
+    held: resolveHeldTools(assembled.held, assembled.declaredTools, input.registry),
     request: {
       ...assembled.generateRequest,
       signal: input.runInput.signal,
@@ -478,6 +480,7 @@ export async function executeLoop({
           throw new Error("Request context must be prepared before assistant generation");
         const built = buildGenerateRequestFromAssembled({
           assembled: preparedContext,
+          registry: deps.toolRegistry,
           runInput: input,
         });
         const requestCreditedIds = preparedContext.creditedBlockIds;
@@ -732,26 +735,13 @@ export async function executeLoop({
         let blockSeq = allBlocks.filter(
           (b) => (b.turnId as string) === (currentTurn.id as string),
         ).length;
-        const { builtins, deferred, connectionGrant, connections: heldConnections } = built.held;
+        const { held } = built;
         const advertisedTools = request.tools ?? [];
-        const policy = new Set(
-          advertisedTools.map(({ name }) => name).filter((name) => Object.hasOwn(builtins, name)),
-        );
-        const heldTools = Object.keys(builtins).flatMap((name) => {
-          const registration = deps.toolRegistry.getRegistration(name);
-          return registration?.execution.type === "server" ? [registration.definition] : [];
-        });
-        const callableTools = advertisedTools.filter(({ name }) => policy.has(name));
-        const afterCompaction = allTurns.some(
-          (turn) => turn.role === "compaction" && turn.status === "complete",
-        );
-        const deferredNames = new Set(deferred);
-        const deferredTools = heldTools.filter(({ name }) => deferredNames.has(name));
         const persistedResponse = await persistModelResponse({
           deps,
           deferredBuiltin:
-            result.finishReason === "tool_use" && policy.has("mcp_call")
-              ? (call) => deferredBuiltinCall(call, (name) => deferredNames.has(name))
+            result.finishReason === "tool_use" && held.builtins.has("mcp_call")
+              ? (call) => deferredBuiltinCall(call, (name) => held.deferred.has(name))
               : undefined,
           runInput: input,
           currentTurn,
@@ -791,9 +781,9 @@ export async function executeLoop({
                 return cancelExit();
               }
 
-              if (!policy.has(call.name)) {
-                const ownName = connectionGrant.call
-                  ? await deps.connections?.ownNameRefusal(heldConnections, call.name)
+              if (!held.builtins.has(call.name)) {
+                const ownName = held.connections.grant.call
+                  ? await deps.connections?.ownNameRefusal(held.connections.triples, call.name)
                   : null;
                 emitWrongCall(eventSink, modelRoute, call, "unknown_tool");
                 const persistedRejection = await persistToolOutcome({
@@ -802,7 +792,7 @@ export async function executeLoop({
                   threadId: input.threadId,
                   turn: currentTurn,
                   call,
-                  outcome: toolPolicyDenial(call.name, ownName, callableTools),
+                  outcome: toolPolicyDenial(call.name, ownName, advertisedTools),
                   blockSeq,
                 });
                 blockSeq = persistedRejection.nextBlockSeq;
@@ -843,13 +833,8 @@ export async function executeLoop({
                   credited,
                   replyMutations: reply,
                   modelRoute,
-                  policy,
-                  heldConnections,
-                  connectionGrant,
-                  heldTools,
-                  afterCompaction,
-                  deferredTools,
-                  advertisedTools: callableTools,
+                  held,
+                  advertisedTools,
                   ...(built.resolvedModel ? { model: built.resolvedModel } : {}),
                 },
                 deferredBuiltins.get(call.id),

@@ -58,8 +58,9 @@ function callerOf(ctx: ToolHandlerContext, operation: "call" | "describe" | "run
     toolCallId: ctx.toolCallId,
     signal: ctx.signal,
     connections:
-      operation === "run" || ctx.connectionGrant?.[operation] ? (ctx.heldConnections ?? []) : [],
-    afterCompaction: ctx.afterCompaction ?? false,
+      ctx.held && (operation === "run" || ctx.held.connections.grant[operation])
+        ? ctx.held.connections.triples
+        : [],
   };
 }
 
@@ -71,10 +72,9 @@ async function describeTools(
   const builtin: McpDescribeResult = { items: [], text: "" };
   const external: string[] = [];
   const definitions: string[] = [];
-  const deferred = ctx.deferredTools ?? [];
-  const held = deferred.map((tool) => tool.name);
+  const held = [...(ctx.held?.deferred ?? [])];
   for (const name of names) {
-    const tool = ctx.heldTools?.find((tool) => tool.name === name);
+    const tool = ctx.held?.builtins.get(name);
     if (tool) {
       builtin.items.push({ name, kind: "tool", connection: null, tool: name });
       definitions.push(`${name} — ${tool.description}\n${renderInputSchema(tool)}`);
@@ -174,7 +174,7 @@ export function createMcpToolRegistrations(connections: ConnectionsPort): ToolRe
         type: "server",
         handler: async (input: unknown, ctx: ToolHandlerContext) => {
           const parsed = input as z.output<typeof CallInputSchema>;
-          const held = ctx.deferredTools?.map((tool) => tool.name) ?? [];
+          const held = [...(ctx.held?.deferred ?? [])];
           const { result, isError } = await connections.call(callerOf(ctx, "call"), {
             id: parsed.tool,
             heldDeferred: held,

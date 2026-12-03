@@ -27,7 +27,6 @@ export const ToolUpdatesMetadataCodec = SystemUpdateMetadataCodec.extend({
   replyTurnId: z.string(),
   surface: z.object({
     builtins: z.record(z.string(), z.string()),
-    deferred: z.array(z.string()),
     connectionGrant: z.object({ call: z.boolean(), describe: z.boolean() }),
     connections: z.array(
       z.object({

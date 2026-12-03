@@ -19,7 +19,6 @@ export interface ConnectionToolCaller {
   toolCallId: string;
   signal: AbortSignal;
   connections: readonly McpBakedConnection[];
-  afterCompaction: boolean;
 }
 
 export interface ScriptLimitsPort {

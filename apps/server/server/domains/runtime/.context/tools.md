@@ -14,10 +14,10 @@ New bakes omit `mcp_run` when there are no baked connections. The frozen
 tool array says what the model saw at the start of the epoch; the held surface
 says what it may call this run. A held built-in whose current definition is
 not in that array is deferred. This includes explicitly unadvertised tools
-such as `save_agents` and new tools announced after the bake. A new name is
-callable through the chat's declared `mcp_call`, not directly; if the chat
-didn't declare that helper, it isn't offered the new name. A changed declared
-name can still be called directly with the current schema.
+such as `save_agents` and new tools announced after the bake. Every held
+built-in can be called directly with its current schema, even if the chat
+did not declare it. If the chat holds `mcp_call`, it can also call a deferred
+built-in through that helper.
 
 New bakes list their deferred names and add both helpers if needed, without
 granting access to the writer's connections. `return_result` is registered as
@@ -97,9 +97,10 @@ allow the target, and the action policy must allow the operation.
   write mode for the next reply.
   An action-policy refusal is `permission_denied` with reason `action_denied`.
 
-The current policy forms the held snapshot at run start; the loop gates calls
-against that snapshot. Dispatch and direct
-executor calls do not silently reapply it; callers must choose the policy seam.
+The current policy forms the held snapshot at run start. The loop resolves it
+to current built-in definitions, names whose hashes differ from the bake, and
+connection grants and triples. Direct model calls are gated by that one set of
+built-ins, not by the advertised array. The executor does not reapply the gate.
 `ask_user` creates a durable question for a primary chat and ends that execution.
 One call carries one or more questions (`askUserInputSchema`), each with two or more options and an optional
 `recommended: true` on each option. A call's questions are one ask row: the writer answers the set with one

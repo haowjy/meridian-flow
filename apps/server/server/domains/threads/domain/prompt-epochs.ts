@@ -92,7 +92,6 @@ async function requireBake(deps: PromptEpochReader, id: string): Promise<PromptB
 
 export interface HeldToolSurface {
   builtins: Record<string, string>;
-  deferred: string[];
   connections: McpBakedConnection[];
   connectionGrant: McpConnectionGrant;
 }
@@ -119,7 +118,6 @@ export function bakedToolSurface(
   const deferred = bake.bakedToolAccess?.deferred ?? {};
   return {
     builtins: { ...declared, ...deferred },
-    deferred: Object.keys(deferred),
     connections: bake.bakedConnections,
     connectionGrant: bake.bakedToolAccess?.connectionGrant ?? {
       call: Object.hasOwn(declared, "mcp_call"),

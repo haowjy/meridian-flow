@@ -1,5 +1,4 @@
 import type { ResponseAuthorship } from "@meridian/contracts";
-import type { ToolPolicy } from "@meridian/contracts/agents";
 import type {
   ModelEditKey,
   ModelEditOutcome,
@@ -43,6 +42,15 @@ export interface ToolCallInput {
 
 export type ToolModelRoute = Pick<GenerateResult, "model" | "provider">;
 
+export interface ResolvedToolSurface {
+  builtins: ReadonlyMap<string, Tool>;
+  deferred: ReadonlySet<string>;
+  connections: {
+    grant: McpConnectionGrant;
+    triples: readonly McpBakedConnection[];
+  };
+}
+
 export interface ToolExecutionContext {
   threadId: ThreadId;
   turnId: TurnId;
@@ -73,12 +81,7 @@ export interface ToolExecutionContext {
   shownNames?: () => Promise<Uint8Array[]>;
   model?: ModelInfo;
   modelRoute?: ToolModelRoute;
-  policy?: ToolPolicy;
-  connectionGrant?: McpConnectionGrant;
-  heldConnections?: readonly McpBakedConnection[];
-  afterCompaction?: boolean;
-  heldTools?: readonly Tool[];
-  deferredTools?: readonly Tool[];
+  held?: ResolvedToolSurface;
   advertisedTools?: readonly Tool[];
 }
 
@@ -119,11 +122,7 @@ export interface ToolHandlerContext {
   shownNames?: () => Promise<Uint8Array[]>;
   model?: ModelInfo;
   modelEdit?: ModelEditContext;
-  connectionGrant?: McpConnectionGrant;
-  heldConnections?: readonly McpBakedConnection[];
-  afterCompaction?: boolean;
-  heldTools?: readonly Tool[];
-  deferredTools?: readonly Tool[];
+  held?: ResolvedToolSurface;
   reportWrongCall?: (kind: Extract<ToolWrongCallKind, "edit_not_found" | "edit_ambiguous">) => void;
 }
 

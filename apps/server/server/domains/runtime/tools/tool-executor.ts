@@ -361,9 +361,7 @@ export function createToolExecutor(
           errorKind,
         );
     };
-    const advertised = () =>
-      ctx.advertisedTools ??
-      registry.getDefinitions().filter(({ name }) => !ctx.policy || ctx.policy.has(name));
+    const advertised = () => ctx.advertisedTools ?? registry.getDefinitions();
     try {
       if (!registration) {
         reportWrongCall("unknown_tool");
@@ -379,7 +377,7 @@ export function createToolExecutor(
         return errorResult(call.id, meridianErrorFromTool("Client tool dispatch not implemented"));
       }
 
-      const showSchema = ctx.heldTools?.some((tool) => tool.name === call.name) ?? false;
+      const showSchema = ctx.held?.builtins.has(call.name) ?? false;
       if (call.argumentsParseError) {
         reportWrongCall("arguments_parse");
         const { raw, message } = call.argumentsParseError;
@@ -428,11 +426,7 @@ export function createToolExecutor(
         turnId: ctx.turnId as string,
         responseIdentity: ctx.responseIdentity,
         agentSlug: ctx.agentSlug,
-        connectionGrant: ctx.connectionGrant,
-        heldConnections: ctx.heldConnections,
-        heldTools: ctx.heldTools,
-        afterCompaction: ctx.afterCompaction,
-        deferredTools: ctx.deferredTools,
+        held: ctx.held,
         reportWrongCall,
         ...(ctx.frontiers ? { frontiers: ctx.frontiers } : {}),
         ...(ctx.shownNames ? { shownNames: ctx.shownNames } : {}),

@@ -111,7 +111,7 @@ export interface AssembledNextTurnContext {
   agentSlug: string | null;
   systemPrompt: string;
   livePaths?: string;
-  tools: Tool[];
+  declaredTools: Tool[];
   agentContext: NonNullable<AssembleNextTurnContextInput["agentContext"]>;
   gatewayParams: Pick<GenerateRequest, "model" | "reasoning">;
   resolvedModel: ModelInfo | null;
@@ -132,21 +132,6 @@ export interface AssembledNextTurnContext {
   activeHistory: ProjectedActiveHistory;
   creditedBlockIds: ReadonlySet<string>;
   preparationUpdates: { turns: Turn[]; blocks: Block[] };
-}
-
-function connectionAccess(
-  declared: readonly Tool[],
-  agentContext: AssembledNextTurnContext["agentContext"],
-) {
-  const canCall =
-    declared.some(({ name }) => name === "mcp_call") &&
-    agentContext.tools.some(({ name }) => name === "mcp_call");
-  return {
-    call: canCall && agentContext.connectionGrant.call,
-    describe:
-      agentContext.connectionGrant.describe &&
-      (canCall || declared.some(({ name }) => name === "mcp_describe")),
-  };
 }
 
 export async function composeLivePromptBake(
@@ -172,7 +157,7 @@ export async function composeLivePromptBake(
   const { text: workContext, current } = await input.workContext.renderForThread(
     thread.id as ThreadId,
   );
-  const connectionGrant = connectionAccess(agentContext.tools, agentContext);
+  const { connectionGrant } = agentContext;
   const connections: ConnectionBake =
     (connectionGrant.call || connectionGrant.describe) && input.connections
       ? await input.connections.bake(thread)
@@ -235,6 +220,7 @@ async function recordedConnectionCalls(
 }
 
 interface PreparedNextTurnContext extends Omit<AssembledNextTurnContext, "generateRequest"> {
+  tools: Tool[];
   recordedCalls: ReadonlyMap<string, readonly string[]>;
   promptCacheKey: ThreadId;
   eventSink?: EventSink;
@@ -320,7 +306,7 @@ export async function prepareNextTurnContext(
       tools = declaredTools(bake);
       held = heldSurfaceAt(bake, input.turns);
       if (input.allowPromptRebake) {
-        const connectionGrant = connectionAccess(tools, agentContext);
+        const { connectionGrant } = agentContext;
         const connections =
           (connectionGrant.call || connectionGrant.describe) && input.connections
             ? await input.connections.current(thread)
@@ -439,6 +425,7 @@ export async function prepareNextTurnContext(
     thread,
     agentSlug: agentContext.agentSlug,
     ...rendered,
+    declaredTools: tools,
     ...(livePaths ? { livePaths } : {}),
     workBinding: workBindingForRequest(thread, bakedWorkBinding, refreshedWorkBinding),
     recordedCalls: await recordedConnectionCalls(input.connections, thread.id, held, modelHistory),
@@ -494,12 +481,12 @@ function latestShownWorkBinding(turns: readonly Turn[], blocks: readonly Block[]
 export function renderPreparedTurnContext(
   prepared: PreparedNextTurnContext,
 ): AssembledNextTurnContext {
-  const { recordedCalls, promptCacheKey, eventSink, ...context } = prepared;
+  const { recordedCalls, promptCacheKey, eventSink, tools, ...context } = prepared;
   const built = buildContext({
     thread: context.thread,
     ...context.activeHistory,
     systemPrompt: context.systemPrompt,
-    tools: context.tools,
+    tools,
     recordedCalls,
     eventSink,
   });
@@ -534,9 +521,10 @@ export function applyPersistedBake(
   bake: PromptBake,
   refreshedWorkBinding?: ThreadWorkBinding,
 ): void {
+  assembled.declaredTools = declaredTools(bake);
   const { systemPrompt, tools } = renderPromptHints(
     withLivePaths(bake.composedSystemPrompt, assembled.livePaths),
-    declaredTools(bake),
+    assembled.declaredTools,
     assembled.promptHints,
   );
   assembled.systemPrompt = systemPrompt;
@@ -547,7 +535,6 @@ export function applyPersistedBake(
   );
   assembled.held = bakedToolSurface(bake);
   assembled.generateRequest.tools = tools.length ? tools : undefined;
-  assembled.tools = tools;
 
   const systemIndex = assembled.generateRequest.messages.findIndex(
     (message) => message.role === "system",

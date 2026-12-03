@@ -8,6 +8,7 @@ import {
   toolDefinitionHashes,
 } from "../../threads/index.js";
 import { renderInputSchema } from "../tools/invalid-arguments.js";
+import type { ResolvedToolSurface, ToolRegistry } from "../tools/types.js";
 import { contentForBlockInput } from "./block-helpers.js";
 import { createLocalTurn } from "./local-turn.js";
 
@@ -20,6 +21,27 @@ export interface PendingToolUpdate {
   addedConnections: McpBakedConnection[];
 }
 
+export function resolveHeldTools(
+  held: HeldToolSurface,
+  declared: readonly Tool[],
+  registry: ToolRegistry,
+): ResolvedToolSurface {
+  const declaredHashes = toolDefinitionHashes(declared);
+  const builtins = new Map<string, Tool>();
+  const deferred = new Set<string>();
+  for (const [name, hash] of Object.entries(held.builtins)) {
+    const registration = registry.getRegistration(name);
+    if (registration?.execution.type !== "server") continue;
+    builtins.set(name, registration.definition);
+    if (declaredHashes[name] !== hash) deferred.add(name);
+  }
+  return {
+    builtins,
+    deferred,
+    connections: { grant: held.connectionGrant, triples: held.connections },
+  };
+}
+
 export function compareToolSurface(input: {
   bakeId: PromptBake["id"];
   declared: readonly Tool[];
@@ -28,20 +50,11 @@ export function compareToolSurface(input: {
   connections: McpBakedConnection[];
   connectionGrant: HeldToolSurface["connectionGrant"];
 }): PendingToolUpdate | undefined {
-  const { declared, held, connections } = input;
+  const { declared, held, definitions, connections } = input;
   const declaredHashes = toolDefinitionHashes(declared);
-  const hasCallRoute =
-    Object.hasOwn(declaredHashes, "mcp_call") &&
-    input.definitions.some(({ name }) => name === "mcp_call");
-  const definitions = hasCallRoute
-    ? input.definitions
-    : input.definitions.filter(({ name }) => Object.hasOwn(declaredHashes, name));
   const builtinHashes = toolDefinitionHashes(definitions);
   const surface: HeldToolSurface = {
     builtins: builtinHashes,
-    deferred: definitions
-      .filter(({ name }) => builtinHashes[name] !== declaredHashes[name])
-      .map(({ name }) => name),
     connections,
     connectionGrant: input.connectionGrant,
   };
