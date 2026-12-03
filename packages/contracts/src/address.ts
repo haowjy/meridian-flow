@@ -1,3 +1,4 @@
+import { AGENTS_ROOT, canonicalAgentsPath, LEGACY_AGENTS_ROOT } from "./agents/location.js";
 import { decodeWorkHandle, parseHandle, type WorkHandle } from "./handles.js";
 import { readSegment } from "./protocol/entry-segment.js";
 
@@ -25,7 +26,7 @@ export type MountMode = "read" | "edit" | "draftable";
 const SPACE_PREFIXES = {
   manuscript: "manuscript",
   kb: "kb",
-  agents: ".agents",
+  agents: AGENTS_ROOT,
   unfiled: ".meridian/unfiled",
 } as const;
 
@@ -58,7 +59,7 @@ export function visibleMountedPath(path: string): boolean {
 export const PERSONAL_SPACE_ALIAS = "me";
 
 function isHomeFolder(top: string): boolean {
-  return top === ".meridian" || top === ".mars" || top === ".agents";
+  return top === ".meridian" || top === AGENTS_ROOT || top === LEGACY_AGENTS_ROOT;
 }
 
 function homePath(parts: string[], legacyUser = false): Address {
@@ -108,7 +109,9 @@ function segments(path: string): string[] {
 }
 
 export function makeAddress(mount: Mount, path: string): Address {
-  return { mount, path, normalized: formatAddress({ mount, path }) };
+  const canonical =
+    mount.kind === "space" || mount.kind === "home" ? canonicalAgentsPath(path) : path;
+  return { mount, path: canonical, normalized: formatAddress({ mount, path: canonical }) };
 }
 
 function readLegacy(scheme: string, parts: string[]): Address | null {

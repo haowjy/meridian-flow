@@ -312,7 +312,7 @@ of selecting placed rows.
 
 Which source shows an entry is one rule (`sourceShowing`, `SourcesBody.tsx`), used for main's
 document, a placement and a creation request: the source on screen when it lists the entry, else
-Agents for what it lists (`.agents/` and `~/.agents/`), else the entry's own tree. `Your files`
+Agents for what it lists (`.mars/` and `~/.mars/`), else the entry's own tree. `Your files`
 lists the viewer's Personal Space (`~/spaces/me/`), not the account tree list.
 
 Placement is optimistic, exactly as for Move…: the record shows at once, and the server never

@@ -347,7 +347,7 @@ const SOURCES: Record<SourceKey, Source> = {
   agents: {
     label: () => t`Agents`,
     icon: Bot,
-    useDrop: (reveal) => useRootDrop("space", reveal, "/.agents"),
+    useDrop: (reveal) => useRootDrop("space", reveal, "/.mars"),
     Body: ({ drop }) => {
       const sources = useWriteSources();
       return (

@@ -2,7 +2,7 @@
 
 The shell's one version state above a single document (`features/project/tree-version.tsx`).
 It decides which Space, attached Space, and Personal Space (`Your files`) trees the sidebar shows and acts on, and
-which version a page shows. Scratch and `~/.agents/` stay Live. Change the code and this page together.
+which version a page shows. Scratch and `~/.mars/` stay Live. Change the code and this page together.
 
 The sidebar shows it as the page's version chip (`DraftSwitcher`, drawn by `TreeVersionChip`
 beside Changes, outside the tab strip so it never scrolls away): it names the version showing,

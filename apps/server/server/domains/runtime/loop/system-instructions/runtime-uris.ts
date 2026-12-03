@@ -8,8 +8,8 @@ export const RUNTIME_URI_SYSTEM_INSTRUCTION = [
   "- `.meridian/uploads/` holds this chat's attachments (read-only). Another chat's are at `.meridian/chats/c12/uploads/…`.",
   "- `~/spaces/me/` holds the user's Personal Space (the sidebar's \"Your files\"). Like the active Space, it follows the chat's draft or auto-apply mode.",
   "- `ls ~/spaces/` lists the Personal Space and attached Spaces. Open an attachment at `~/spaces/<alias>/`.",
-  "- `~/` lists account files and `spaces/`. Account files under `~/.agents/` and `~/.meridian/` stay live.",
-  "- `.agents/` holds this project's Agent files (`.agents/agents/critic.md`) and skills (`.agents/skills/x/SKILL.md`). The user's own are under `~/.agents/`.",
+  "- `~/` lists account files and `spaces/`. Account files under `~/.mars/` and `~/.meridian/` stay live.",
+  "- `.mars/` holds this project's Agent files (`.mars/agents/critic.md`) and skills (`.mars/skills/x/SKILL.md`). The user's own are under `~/.mars/`.",
 ].join("\n");
 
 export function attachedSpacesInstruction(

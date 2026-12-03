@@ -1,4 +1,5 @@
-import { PERSONAL_SPACE_ALIAS, visibleMountedPath } from "@meridian/contracts/address";
+import { makeAddress, PERSONAL_SPACE_ALIAS, visibleMountedPath } from "@meridian/contracts/address";
+import { agentsRootOf } from "@meridian/contracts/agents";
 import { validateContextEntryPath } from "@meridian/contracts/context-entry-validation";
 import {
   isProjectContextTreeScheme,
@@ -109,7 +110,7 @@ function parseDestination(parts: string[]): ProjectDestination | null {
     ...(mount === "manuscript" || mount === "kb"
       ? [mount]
       : mount === "agents"
-        ? [".agents"]
+        ? [agentsRootOf("project").path]
         : mount === "unfiled"
           ? [".meridian", "unfiled"]
           : []),
@@ -120,7 +121,11 @@ function parseDestination(parts: string[]): ProjectDestination | null {
   if (scheme === "home" && visibleMountedPath(path)) {
     return { kind: "document", scheme: "space", mountAlias: PERSONAL_SPACE_ALIAS, path };
   }
-  return { kind: "document", scheme, path };
+  return {
+    kind: "document",
+    scheme,
+    path: scheme === "space" || scheme === "home" ? makeAddress({ kind: scheme }, path).path : path,
+  };
 }
 
 export function parseProjectAddress(pathname: string, rawSearch = ""): ParsedProjectAddress {

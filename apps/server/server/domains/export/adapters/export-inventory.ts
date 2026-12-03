@@ -1,5 +1,5 @@
 import type { ProjectId } from "@meridian/contracts";
-import { parseToolAddress } from "@meridian/contracts/address";
+import { parseToolAddress, visibleMountedPath } from "@meridian/contracts/address";
 import { documentFilenameAt } from "@meridian/contracts/protocol";
 import type { Database } from "@meridian/database";
 import { documents, threads, treeLists, works } from "@meridian/database/schema";
@@ -72,8 +72,7 @@ export async function loadLiveProjectExportEntries(
       )
       .map((row) => [row.documentId, row]),
   );
-  const exported = (path: string, mount: string) =>
-    mount !== "space" || ![".agents", ".meridian"].includes(path.split("/", 1)[0] ?? "");
+  const exported = (path: string, mount: string) => mount !== "space" || visibleMountedPath(path);
   const live = rows.flatMap((row) => {
     const address = addresses.get(row.id);
     return address && exported(address.path, address.scheme) ? [{ ...row, address }] : [];

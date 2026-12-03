@@ -82,6 +82,8 @@ Link identity is in the [Links KB page][links]. In the code:
 `~/spaces` lists mounts. The built-in `me` mount is the viewer's own Personal Space.
 The parser accepts legacy `/spaces/<alias>/path` links and sends old `~/notes`
 and `user:/notes` paths to `~/spaces/me/notes`. The account tree is limited to
-`~/.meridian/`, `~/.agents/` and the reserved `~/.mars/` prefix. To spell a
-rooted link to a folder named `spaces/` in the active Space, use `/./spaces/`.
+`~/.meridian/` and `~/.mars/`. The parser accepts the legacy `.agents/` and
+`~/.agents/` roots and prints `.mars/` and `~/.mars/`. The Space's `AGENTS.md`
+and the account's `~/.meridian/AGENTS.md` and `~/.meridian/config.toml` are
+source files, so their extensions stay in their names. To spell a rooted link to a folder named `spaces/` in the active Space, use `/./spaces/`.
 Parsing grants no access to any target.

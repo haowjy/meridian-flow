@@ -593,7 +593,7 @@ export function createContextPortRouter(deps: ContextPortRouterDeps): ContextPor
         const folders = files.filter(
           (entry) => entry.kind === "directory" && !visibleMountedPath(entry.uri.slice(2)),
         );
-        const agents = "~/.agents";
+        const agents = "~/.mars";
         if (!folders.some((entry) => entry.uri === agents))
           folders.push({ kind: "directory", uri: agents, readonly });
         return Ok({

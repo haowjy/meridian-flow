@@ -1039,7 +1039,7 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
         expect(text(moved)).toContain("the original is still at");
         const { call: liveCall } = await script.begin();
         expect(await ls(liveCall, "~/")).toContain("spaces/");
-        expect(await ls(liveCall, "~/")).toContain(".agents/");
+        expect(await ls(liveCall, "~/")).toContain(".mars/");
         expect(await ls(liveCall, "~/spaces/")).toContain("me/");
         expect(await ls(liveCall, "~/spaces/me/")).not.toContain("mine");
         expect(await ls(call, "~/spaces/me/")).toContain("mine");

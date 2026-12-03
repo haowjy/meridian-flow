@@ -42,7 +42,7 @@ the Book bootstrap to a later request.
 ## Space library counts
 
 The list counts Live documents on each Space’s own tree, including Unfiled. It leaves out Trash,
-Work-only versions, Scratch, uploads, the `.agents/` folder and documents in other Spaces. It adds the word
+Work-only versions, Scratch, uploads, the `.mars/` folder and documents in other Spaces. It adds the word
 counts from the existing block index, not a read of each document room, so a count follows the
 index when typing is still being saved.
 

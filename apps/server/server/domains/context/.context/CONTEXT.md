@@ -7,7 +7,7 @@ know before editing.
 
 ## Agents locations
 
-Agent files are documents. The Space and home mounts both use a `.agents/` prefix.
+Agent files are documents. The Space and home mounts both use a `.mars/` prefix.
 `agentsLocationOf` checks the mount and prefix, not the source slug; `agentsRootOf`
 describes the storage roots used by provisioning.
 A file created there is a `source` document (code text, `x.md` keeps its suffix), chosen once at
@@ -28,7 +28,7 @@ the document to Trash. Home's list is created with the account, not on first ope
 
 The unified `ContextPort` dispatches to Space, an attached Space, Home, Scratch or Uploads by mount kind.
 Space, Home and Scratch read paths relative to one tree list root; Uploads is flat.
-A bare name such as `notes` is a file at the Space root. `.agents/` and
+A bare name such as `notes` is a file at the Space root. `.mars/` and
 `.meridian/unfiled/` are ordinary Space folders created on the first write; moving out
 of them preserves document identity. Project creation seeds editable folders from the
 chosen template (Book by default).
@@ -47,7 +47,7 @@ The `me` alias is reserved and resolves separately for each viewer; there is no
 list. For an explicit mount, the alias is the node's live `segment` (including any
 `~id` suffix). The default is the target title's slug, with `me-space` in place of
 `me`. Editable mounts use the chat's draft or Live view; read-only mounts show Live.
-Mounts hide the target's `.meridian/`, `.agents/`, `.mars/` and mount nodes, including
+Mounts hide the target's `.meridian/`, `.mars/`, the legacy `.agents/` root and mount nodes, including
 in search and Copy. The current explicit mounts are added to each model request
 after the prompt bake.
 
