@@ -73,7 +73,9 @@ export function NewThreadComposerToolbar({
   return (
     <ComposerToolbar
       ariaLabel={t`Composer controls`}
-      model={createComposerToolbarModel(work ? [agent, mode, workControl] : [agent, workControl])}
+      model={createComposerToolbarModel(
+        [agent, work ? mode : null, workControl].filter((control) => control !== null),
+      )}
     />
   );
 }
@@ -108,14 +110,13 @@ function useProspectiveWorkControl({
       : worksStatus === "loading" || !noWork
         ? { status: "loading" as const }
         : { status: "ready" as const, works, noWork, refreshing: false };
-  const view = deriveWorkPickerViewModel(catalog, query, false);
+  const view = deriveWorkPickerViewModel(catalog, query);
 
   const unavailableLabel = selectedWorkId && !work?.isNoWork ? t`Unavailable Work` : t`None`;
   const { nameOf } = useWorks(projectId);
   const name = work ? nameOf(work) : unavailableLabel;
   const label = t`Choose Work for new chat, currently ${name}`;
   return {
-    kind: "panel",
     id: "work",
     priority: 100,
     interaction: "enabled",
@@ -134,13 +135,13 @@ function useProspectiveWorkControl({
       size: "catalog",
       focus: {
         pageId: view.status,
-        repairRevision: [query, view.enabled, ...view.enabledIds].join("\0"),
+        repairRevision: [query, ...view.works.map(({ id }) => id)].join("\0"),
         candidates:
           view.status === "ready"
             ? [
                 { key: "search", ref: searchRef },
                 { key: `selected:${selectedWorkId}`, ref: selectedRef },
-                { key: `first:${view.enabledIds[0] ?? "none"}`, ref: firstRef },
+                { key: `first:${view.works[0]?.id ?? "none"}`, ref: firstRef },
               ]
             : view.status === "error"
               ? [{ key: "retry", ref: retryRef }]
@@ -151,12 +152,7 @@ function useProspectiveWorkControl({
         <WorkPickerPanel
           purposeLabel={t`Choose Work for new chat`}
           view={view}
-          operation={{
-            currentWorkId: selectedWorkId,
-            targetId: null,
-            pending: false,
-            failure: null,
-          }}
+          currentWorkId={selectedWorkId}
           onQueryChange={setQuery}
           onChoose={(next) => {
             onWorkChange(next);

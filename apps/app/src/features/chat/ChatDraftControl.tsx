@@ -33,7 +33,6 @@ export function useChatDraftToolbarControl({
   if (!thread || !drafts || drafts.length < 2 || !current || writeMode !== "draft") return null;
   const name = workDraftName(current);
   return {
-    kind: "panel",
     id: "chat-draft",
     priority: 50,
     interaction: "enabled",

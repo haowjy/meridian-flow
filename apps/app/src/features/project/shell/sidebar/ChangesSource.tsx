@@ -12,12 +12,7 @@ import {
   listNoticeKey,
   workNoticeKey,
 } from "@/client/draft-commands/draft-notices";
-import { useDisplayedThread } from "@/client/query/useDisplayedThread";
-import {
-  type OwnerDraftListStatus,
-  useDraftLists,
-  useOwnerDrafts,
-} from "@/client/query/useOwnerDrafts";
+import { type OwnerDraftListStatus, useDraftLists } from "@/client/query/useOwnerDrafts";
 import { useSpaceMounts } from "@/client/query/useSpaceMounts";
 import { useWorks } from "@/client/query/useWorks";
 import type { ReviewFileTarget } from "@/client/query/work-draft-files";
@@ -56,7 +51,7 @@ import { fileKindIcon } from "../../context/context-file-icon";
 import { useOpenProjectDocument } from "../../context/open-project-document";
 import { type NoticePlace, useTreeNoticeWords } from "../../context/use-tree-notice-words";
 import { reviewCount, useDraftsTreeChanges, useShellTreeVersion } from "../../tree-version";
-import { useScopeDraftOwner, useWorkScope } from "../../use-work-scope";
+import { useWorkScope } from "../../use-work-scope";
 
 export const listPendingCount = (scope: DraftListScope): number =>
   scope.pendingDocumentCount + scope.pendingFolderCount;
@@ -75,18 +70,14 @@ export type ChangesScope = {
   elsewhere: { work: Work; count: number } | null;
 };
 
-export function useChangesScope(projectId: string, chatThreadId: string | null): ChangesScope {
-  const { picked, work, draftId } = useScopeDraftOwner(projectId, chatThreadId);
-  const lineageCount = useOwnerDrafts(projectId, picked ? "" : draftId, {
-    enabled: !picked,
-  }).data?.length;
+export function useChangesScope(projectId: string): ChangesScope {
   const { works } = useWorks(projectId);
   const { personalMount } = useSpaceMounts(projectId);
   const personalSpaceId = personalMount?.targetSpaceId ?? null;
-  const chatWorkId = useDisplayedThread(projectId, chatThreadId)?.workId ?? null;
   const shell = useShellTreeVersion();
-  const changed = shell?.draftId === draftId && draftId ? shell.changeCount : null;
-  const workDrafts = picked && shell?.work?.id === picked.id ? shell.workDrafts?.drafts : null;
+  const work = shell?.work ?? null;
+  const draftId = shell?.draftId ?? "";
+  const workDrafts = shell?.workDrafts?.drafts;
   const drafts = useMemo(
     () =>
       workDrafts && workDrafts.length > 1
@@ -99,7 +90,7 @@ export function useChangesScope(projectId: string, chatThreadId: string | null):
   const draftIds = useMemo(() => drafts.map((draft) => draft.id), [drafts]);
   const draftLists = useDraftLists(projectId, draftIds, { enabled: draftIds.length > 0 });
   return useMemo(() => {
-    const count = picked ? reviewCount(shell, picked) : (changed ?? lineageCount ?? 0);
+    const count = reviewCount(shell, work);
     const byList = new Map<string, DraftListScope>();
     for (const status of draftLists.values()) {
       for (const entry of status.lists ?? []) {
@@ -130,11 +121,13 @@ export function useChangesScope(projectId: string, chatThreadId: string | null):
     const spaceCount = space ? listPendingCount(space) : 0;
     const personalCount = personal ? listPendingCount(personal) : 0;
     const attachedCount = attached.reduce((sum, entry) => sum + listPendingCount(entry), 0);
-    const others = (works ?? [])
-      .filter((other) => other.id !== work?.id && !isWorkArchived(other))
-      .filter((other) => reviewCount(shell, other) > 0)
-      .sort((a, b) => Number(b.id === chatWorkId) - Number(a.id === chatWorkId));
-    const other = count === 0 ? others[0] : undefined;
+    const other =
+      count === 0
+        ? works?.find(
+            (other) =>
+              other.id !== work?.id && !isWorkArchived(other) && reviewCount(shell, other) > 0,
+          )
+        : undefined;
     const elsewhere = other ? { work: other, count: reviewCount(shell, other) } : null;
     return {
       work,
@@ -149,19 +142,7 @@ export function useChangesScope(projectId: string, chatThreadId: string | null):
       attachedCount,
       elsewhere,
     };
-  }, [
-    picked,
-    work,
-    draftId,
-    drafts,
-    draftLists,
-    lineageCount,
-    works,
-    personalSpaceId,
-    chatWorkId,
-    changed,
-    shell,
-  ]);
+  }, [work, draftId, drafts, draftLists, works, personalSpaceId, shell]);
 }
 
 type DraftSection = {
@@ -746,7 +727,7 @@ function folderSummary(folder: NonNullable<ChangeGroup<ReviewFileTarget>["folder
 function ElsewhereLink({
   projectId,
   work,
-  count,
+  count: pendingCount,
 }: {
   projectId: string;
   work: Work;
@@ -758,7 +739,7 @@ function ElsewhereLink({
       icon={Layers}
       onOpen={() => setWorkId(work.id)}
       title={<WorkName work={work} />}
-      detail={<Plural value={count} one="# document to review" other="# documents to review" />}
+      detail={<Plural value={pendingCount} one="# change to review" other="# changes to review" />}
     />
   );
 }

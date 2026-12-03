@@ -4,15 +4,13 @@ import type { ComposerControlId, PanelSession, ToolbarNavigationInput } from "./
 export type { PanelSession } from "./types";
 export type NavigationSurface =
   | { kind: "closed" }
-  | { kind: "root"; cursorId: ComposerControlId | null }
+  | { kind: "root"; cursorId: ComposerControlId }
   | { kind: "panel"; panel: PanelSession; lock: "dismissible" | "nondismissible" };
 export type FocusTarget =
   | { kind: "panel.enter" | "panel.repair"; panel: PanelSession }
   | { kind: "control.owner"; controlId: ComposerControlId }
   | { kind: "root.row"; controlId: ComposerControlId }
-  | { kind: "root.content" }
-  | { kind: "overflow.trigger" }
-  | { kind: "toolbar.fallback" };
+  | { kind: "overflow.trigger" };
 export type NavigationState = {
   input: ToolbarNavigationInput;
   layout: ComposerToolbarLayout;
@@ -56,14 +54,9 @@ export const initialNavigationState = (input: ToolbarNavigationInput): Navigatio
   nextFocusToken: 1,
 });
 const panelInput = (state: NavigationState, id: string) =>
-  state.input.controls.find(
-    (control): control is Extract<(typeof state.input.controls)[number], { kind: "panel" }> =>
-      control.id === id && control.kind === "panel",
-  );
-const interactiveOverflow = (state: NavigationState) =>
+  state.input.controls.find((control) => control.id === id);
+const overflowIds = (state: NavigationState) =>
   state.layout.overflowIds.filter((id) => panelInput(state, id));
-const allOverflow = (state: NavigationState) =>
-  state.layout.overflowIds.filter((id) => state.input.controls.some((c) => c.id === id));
 const withFocus = (state: NavigationState, target: FocusTarget): NavigationState => ({
   ...state,
   focus: { token: state.nextFocusToken, target },
@@ -137,8 +130,7 @@ function reconcileInput(state: NavigationState, input: ToolbarNavigationInput): 
 
 export function reduceNavigation(state: NavigationState, event: NavigationEvent): NavigationState {
   if (event.type === "inputs.changed") return reconcileInput(state, event.input);
-  const overflow = interactiveOverflow(state);
-  const overflowControls = allOverflow(state);
+  const overflow = overflowIds(state);
   switch (event.type) {
     case "focus.executed":
       return state.focus?.token === event.token ? { ...state, focus: null } : state;
@@ -146,16 +138,18 @@ export function reduceNavigation(state: NavigationState, event: NavigationEvent)
       return state.surface.kind === "root" && overflow.includes(event.controlId)
         ? { ...state, surface: { kind: "root", cursorId: event.controlId } }
         : state;
-    case "root.triggered":
+    case "root.triggered": {
       if (state.surface.kind === "panel")
         return state.surface.lock === "nondismissible" ? state : closePanel(state);
       if (state.surface.kind === "root")
         return withFocus({ ...state, surface: { kind: "closed" } }, { kind: "overflow.trigger" });
-      if (!overflowControls.length) return state;
+      const [first] = overflow;
+      if (!first) return state;
       return withFocus(
-        { ...state, surface: { kind: "root", cursorId: overflow[0] ?? null } },
-        overflow[0] ? { kind: "root.row", controlId: overflow[0] } : { kind: "root.content" },
+        { ...state, surface: { kind: "root", cursorId: first } },
+        { kind: "root.row", controlId: first },
       );
+    }
     case "root.dismissRequested":
       if (state.surface.kind !== "root") return state;
       return event.cause === "focus"
@@ -219,31 +213,23 @@ export function reduceNavigation(state: NavigationState, event: NavigationEvent)
         return { ...state, deferredLayout: event.layout };
       const previous = state.layout;
       const next = { ...state, layout: event.layout };
-      const nextState = { ...state, layout: event.layout };
-      const nextOverflow = interactiveOverflow(nextState);
-      const nextOverflowControls = allOverflow(nextState);
       if (state.surface.kind === "panel") {
         const id = state.surface.panel.controlId;
         if (previous.inlineIds.includes(id) !== event.layout.inlineIds.includes(id)) return next;
       } else if (state.surface.kind === "root") {
         const cursor = state.surface.cursorId;
-        if (cursor && !nextOverflow.includes(cursor) && event.layout.inlineIds.includes(cursor))
+        const nextOverflow = overflowIds(next);
+        if (nextOverflow.includes(cursor)) return next;
+        const [first] = nextOverflow;
+        if (!first || event.layout.inlineIds.includes(cursor))
           return withFocus(
             { ...next, surface: { kind: "closed" } },
             { kind: "control.owner", controlId: cursor },
           );
-        if (!nextOverflowControls.length)
-          return withFocus(
-            { ...next, surface: { kind: "closed" } },
-            cursor ? { kind: "control.owner", controlId: cursor } : { kind: "toolbar.fallback" },
-          );
-        if (cursor && !nextOverflow.includes(cursor))
-          return withFocus(
-            { ...next, surface: { kind: "root", cursorId: nextOverflow[0] ?? null } },
-            nextOverflow[0]
-              ? { kind: "root.row", controlId: nextOverflow[0] }
-              : { kind: "root.content" },
-          );
+        return withFocus(
+          { ...next, surface: { kind: "root", cursorId: first } },
+          { kind: "root.row", controlId: first },
+        );
       }
       return next;
     }

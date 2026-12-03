@@ -4,29 +4,16 @@ import { act } from "react";
 import { createRoot } from "react-dom/client";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { threadQueryKeys } from "@/client/query/thread-query-keys";
-import {
-  convergeThreadWorkBinding,
-  readStableThreadWorkBinding,
-} from "@/client/query/thread-work-binding-cache";
+import { patchThreadWorkBinding } from "@/client/query/thread-work-binding-cache";
 import { ThreadStoreProvider } from "./thread-store";
 
 (
   globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT?: boolean }
 ).IS_REACT_ACT_ENVIRONMENT = true;
 const epoch = vi.hoisted(() => ({ signal: null as AbortSignal | null }));
-const causal = vi.hoisted(() => ({ list: vi.fn(), refresh: vi.fn() }));
 vi.mock("@/client/account/account-context", () => ({
   useOptionalAccountEpochSignal: () => epoch.signal,
 }));
-vi.mock("@/client/api/projects-api", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("@/client/api/projects-api")>()),
-  listProjectThreads: (...args: unknown[]) => causal.list(...args),
-}));
-vi.mock("@/client/query/works-projection-acquisition", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("@/client/query/works-projection-acquisition")>()),
-  refreshWorksSnapshot: (...args: unknown[]) => causal.refresh(...args),
-}));
-
 function deferred<T>() {
   let resolve!: (value: T) => void;
   const promise = new Promise<T>((done) => {
@@ -80,16 +67,6 @@ describe("thread snapshot account close", () => {
       })
       .catch(() => undefined);
     expect(oldCalls).toBe(1);
-    const oldThreads = deferred<unknown>();
-    const oldWorks = deferred<unknown>();
-    causal.list.mockReturnValueOnce(oldThreads.promise);
-    causal.refresh.mockReturnValueOnce(oldWorks.promise);
-    const oldBinding = readStableThreadWorkBinding(
-      client,
-      { projectId: "project-1", threadId: "thread-1", previousWorkId: null },
-      oldA.signal,
-    ).catch(() => undefined);
-    await vi.waitFor(() => expect(causal.list).toHaveBeenCalledTimes(1));
     act(() => oldA.abort());
     expect(client.getQueryState(key)).toBeUndefined();
     expect(client.getQueryState(inactive)).toBeUndefined();
@@ -122,16 +99,6 @@ describe("thread snapshot account close", () => {
     await expect(newRequest).resolves.toBe(currentSnapshot);
     oldGate.resolve({ thread: { id: "thread-1", userId: "A", workId: "work-old" } });
     await oldRequest;
-    oldThreads.resolve([{ id: "thread-1", workId: "work-old" }]);
-    oldWorks.resolve({
-      projectId: "project-1",
-      catalogGeneration: "1",
-      authorityRevision: "1",
-      requestId: "old",
-      works: [{ id: "work-old", name: "Old", deletedAt: null }],
-      noWork: { id: "no-work", name: "No Work" },
-    });
-    await oldBinding;
     expect(client.getQueryData(key)).toBe(currentSnapshot);
   });
 
@@ -141,21 +108,12 @@ describe("thread snapshot account close", () => {
     client.setQueryData(key, { thread: { id: "thread-1", workId: null } });
     const old = new AbortController();
     old.abort();
-    const transition = {
-      source: "confirmed",
-      projectId: "project-1",
-      result: {
-        threadId: "thread-1",
-        before: { workId: null },
-        after: { workId: "work-1" },
-        changed: true,
-      },
-    } as const;
-    convergeThreadWorkBinding(client, transition as never, old.signal);
+    const binding = { projectId: "project-1", threadId: "thread-1", workId: "work-1" };
+    patchThreadWorkBinding(client, binding, old.signal);
     expect(
       (client.getQueryData(key) as { thread: { workId: string | null } }).thread.workId,
     ).toBeNull();
-    convergeThreadWorkBinding(client, transition as never, new AbortController().signal);
+    patchThreadWorkBinding(client, binding, new AbortController().signal);
     expect((client.getQueryData(key) as { thread: { workId: string | null } }).thread.workId).toBe(
       "work-1",
     );

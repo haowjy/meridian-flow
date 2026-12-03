@@ -253,8 +253,13 @@ heading), then, with no heading, the scoped Work's chats, pinned first (a pin ic
 urgent first; then "Other chats", folded by default (its open state is kept per browser tab with
 the trees' folders), holding every other Work's chats, their pinned ones first, then newest first,
 with a mark while folded when one of them waits on the writer or is working. Each chat is listed
-once, in its own Work's list, and opening it does not move it; all come from the project's thread
-list (`chat-groups.ts`). Each created row renames in place, pins or unpins from
+once, and opening it never changes which Work it belongs to; all come from the project's thread
+list (`chat-groups.ts`). The saved Work pick scopes the desktop sidebar, phone
+drawer and side chat picker. None shows None, groups unbound chats first, and
+shows no Work draft or Changes count. Opening a chat never changes the scope.
+The composer reads the chat's own binding, independent of the sidebar.
+A new chat starts with the sidebar's Work as a creation default; once created, the chat owns its binding.
+Each created row renames in place, pins or unpins from
 its ⋯ menu, and deletes with an Undo line in the list; a never-created chat acts as a ghost shell
 (delete only — no rename, pin or overrides until the server creates it). The Undo line stays on screen until it
 settles or is dismissed. Its place is the chat's home, its Work and whether it was pinned, not the

@@ -109,7 +109,7 @@ export function ReadableProjectRoute({ project, user }: ReadableProjectRouteProp
   });
   const editorScope = useWorkScopeState(projectId);
   const workId = editorScope.workId;
-  const scopeDraft = useScopeDraftOwner(projectId, null).draftId || null;
+  const scopeDraft = useScopeDraftOwner(projectId).draftId || null;
   const presented = useOptionalPresentedDocuments();
   useBlocker({
     shouldBlockFn: async () => (navigation ? !(await navigation.allowDeparture()) : false),

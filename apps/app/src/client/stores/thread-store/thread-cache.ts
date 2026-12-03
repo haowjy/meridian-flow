@@ -7,11 +7,12 @@ import {
   type ThreadListLifecyclePatch,
   upsertThreadInProject,
 } from "@/client/query/project-thread-cache";
-import { threadQueryKeys } from "@/client/query/thread-query-keys";
 import {
   invalidateThreadKeys,
   invalidateThreadProjectionDependencies,
-} from "@/client/query/thread-work-binding-cache";
+} from "@/client/query/thread-invalidation";
+import { threadQueryKeys } from "@/client/query/thread-query-keys";
+import { repairWorksSnapshot } from "@/client/query/works-projection-acquisition";
 import { afterCurrentDispatch } from "@/lib/after-current-dispatch";
 
 export interface ThreadCachePort {
@@ -47,9 +48,9 @@ export function createThreadCache(
           invalidateThreadProjectionDependencies(client, {
             threadId,
             projectId,
-            refreshLists: true,
             skipSnapshot,
           });
+          void repairWorksSnapshot(client, projectId);
         } else {
           void invalidateThreadKeys(client, threadId, skipSnapshot);
         }

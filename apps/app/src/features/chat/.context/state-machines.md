@@ -8,30 +8,35 @@ journal is in [chat-submissions](../../../client/chat-submissions/.context/state
 
 ## Composer Work binding
 
-The Work picker in the composer while the writer changes which Work a chat belongs to
-(`reduceComposerWorkBinding` in `composer-work-binding-reducer.ts`).
+The composer uses the toolbar's picker and React Query's mutation status
+(`useRebindThreadWork`). It has no separate state for the selected Work.
 
 ```mermaid
 stateDiagram-v2
-  [*] --> browsing
-  browsing --> changing: change.started
-  refused --> changing: change.started
-  changing --> browsing: change.committed, or change.superseded
-  changing --> refused: change.refused, or change.notCurrent
-  refused --> browsing: binding.observed with a Work nobody here asked for
+  [*] --> available
+  available --> sending: pick a different Work, patch the binding and close the picker
+  sending --> available: request settles, refresh the thread and chat lists
 ```
 
-- **Answers are matched by request id.** `committed`, `refused`, `notCurrent` and `superseded`
-  are ignored unless the view is `changing` with that request, so a slow answer to an older
-  request cannot move the picker.
-- **`binding.observed` during a change does not end it.** The server's projection can arrive
-  before the mutation's answer; the reducer only notes whether it was the target or another
-  Work and waits for the answer.
-- After a commit the reducer expects one observation of the new Work
-  (`expectedLocalWorkId`) and swallows it. Any other observed change is someone else's and is
-  announced.
-- Announcements are queued in `effects` and removed by `effects.consumed`; the reducer never
-  performs them.
+The composer reads the thread's own binding. The sidebar groups the patched row
+under that ID but keeps its saved Work pick, including None. The shared thread
+list and snapshot patch does not depend on the Work's title. A successful local
+move is announced. A live binding projection that changes the active chat's
+cached binding is also announced; a projection confirming the optimistic pick
+does not announce it again.
+
+A structured refusal shows “Couldn't change Work”. If the request has no usable
+answer, the next server read can restore the old binding without a message.
+While the request is pending its trigger stays focusable but the picker cannot
+reopen. There is no separate timeout: a request that never answers keeps the
+control busy until the browser ends it.
+
+The move has no durable command record. A reload or disconnect while sending can
+lose it. The patch does not cancel reads already in flight; an older read can
+briefly put the row back in its old Work. A move from another tab can also
+interrupt the local display before the next authoritative read. A message sent
+before the move lands can still use the old Work. There is no extra binding
+cursor, retry loop, or ordering handshake between the move and chat sends.
 
 ## Queued control
 
@@ -94,6 +99,8 @@ the writer already is.
 
 These read like states but have no transitions of their own; the view computes them every render:
 
+- The composer offers the Agent picker in writable primary chats. Subagent chats keep
+  their spawn binding. The handoff action depends separately on a cutoff.
 - `BriefCardState`, the card for a handoff's brief (`derivation/handoff-seed.ts`): `generating` for `pending` or `streaming`,
   `ready` for `complete`, `stopped` for `cancelled`, `failed` otherwise. A pending local Retry
   reads "Handoff brief queued" until the chat is free or the seed reaches the server.
