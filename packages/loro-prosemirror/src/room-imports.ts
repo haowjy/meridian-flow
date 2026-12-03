@@ -67,11 +67,13 @@ export function heldUpdateCount(docs: RoomDocs): number {
   return rooms.get(docs.live ?? docs)?.queued.length ?? 0;
 }
 
-export function notifyChanged(docs: RoomDocs, changed: Iterable<DocKey>) {
+export function prepareLocalChange(docs: RoomDocs): (changed: Iterable<DocKey>) => void {
   const room = roomOf(docs);
-  const keys = new Set(changed);
-  for (const listener of room.listeners.get(docs) ?? []) listener.before();
-  deliver(room, docs, keys, null);
+  capture(room, docs);
+  return (changed) => {
+    const keys = new Set(changed);
+    if (keys.size > 0) deliver(room, docs, keys, null);
+  };
 }
 
 function apply(
@@ -83,8 +85,7 @@ function apply(
 ) {
   for (const draft of room.drafts.keys()) if (draft.isFreed) room.drafts.delete(draft);
   const targets = docs.live ? [docs] : [docs, ...room.drafts.keys()];
-  for (const target of targets)
-    for (const listener of room.listeners.get(target) ?? []) listener.before();
+  for (const target of targets) capture(room, target);
   const result = docs.importBatch(batch);
   if (result.restore.length) publish(result.restore);
   const changed = new Set(result.changed);
@@ -112,8 +113,7 @@ export function forwardLocalWrite(live: RoomDocs, changed: Iterable<DocKey>) {
   if (!room || live.live) return;
   for (const draft of room.drafts.keys()) if (draft.isFreed) room.drafts.delete(draft);
   if (room.drafts.size === 0) return;
-  for (const draft of room.drafts.keys())
-    for (const listener of room.listeners.get(draft) ?? []) listener.before();
+  for (const draft of room.drafts.keys()) capture(room, draft);
   forwardInto(room, new Set(changed), EMPTY_AUTHORS);
 }
 
@@ -124,6 +124,10 @@ export function registerDraft(draft: RoomDocs, publish: PublishWrite): () => voi
   return () => {
     if (room.drafts.get(draft) === publish) room.drafts.delete(draft);
   };
+}
+
+function capture(room: Room, docs: RoomDocs): void {
+  for (const listener of room.listeners.get(docs) ?? []) listener.before();
 }
 
 function deliver(

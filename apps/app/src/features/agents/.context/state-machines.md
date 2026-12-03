@@ -92,6 +92,37 @@ stateDiagram-v2
 - **Retry after an unreached import is safe**: the server merges into one package per name in a
   level rather than creating a duplicate folder.
 
+## Definition view (Fields / Source)
+
+The view state of an open Agent or skill definition file (`definition/definition-view.ts`). One
+writer preference (`fields` or `source`, default `fields`) pairs with whether Mars reads the text
+now and whether it read when text first arrived. No remote edit ever switches views.
+
+```mermaid
+stateDiagram-v2
+  [*] --> Pending: text is empty
+  Pending --> Fields: first text, readable, prefers fields
+  Pending --> Source: first text, prefers source
+  Pending --> SourceOnOpen: first text, unreadable, prefers fields
+  Fields --> Source: toggle
+  Source --> Fields: toggle (while readable)
+  Fields --> FieldsHeld: text stops being readable
+  FieldsHeld --> Fields: readable again
+  FieldsHeld --> Source: Show Markdown, or toggle
+  SourceOnOpen --> Fields: toggle (while readable)
+  SourceOnOpen --> Fields: Add settings
+```
+
+- **Pending** holds the fields' skeleton while a new file waits for its template (`writeFirstAgentText`).
+- **FieldsHeld** keeps the last readable values read-only (never `disabled`, which would blur a focused
+  input) with an inline notice and **Show Markdown**. While errors are only `yaml.*`, the fold stays at
+  its last mapped body start so the body doesn't jump; if a fence is missing or unclosed, the full
+  text shows below the held fields.
+- **SourceOnOpen** shows raw Markdown with the notice (and **Add settings** on `frontmatter.missing`);
+  the `Markdown` toggle can switch back to fields once the text reads.
+- Draft review forces raw Markdown and locks the `Markdown` toggle button so live diff marks in the
+  frontmatter stay visible.
+
 ## Package Update
 
 What the writer's last Update or Undo update of one imported package is doing or returned

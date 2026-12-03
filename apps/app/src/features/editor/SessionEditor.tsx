@@ -23,6 +23,7 @@ import { DelayedContentSkeleton } from "@/components/app/DelayedContentSkeleton"
 import { useAfterPaintRelease, usePaintPending } from "@/components/app/PaintHold";
 import type { DocumentSession, DocumentSessionSnapshot } from "@/core/editor/document-session";
 import { editorReferenceNode } from "@/core/editor/extensions/at-reference";
+import type { FrontmatterFold } from "@/core/editor/extensions/frontmatter-fold";
 import { imageCaretTarget, openImagePicker } from "@/core/editor/images";
 import { isLinkDocumentAddress, linkAheadAddress } from "@/core/editor/links";
 import { registerLiveRangeEditor } from "@/core/editor/live-range-navigation-runtime";
@@ -36,14 +37,16 @@ import { removalAnswer } from "@/features/project/context/removal-answer";
 import { useDocumentStanding } from "@/features/project/context/use-document-standing";
 import { useCoarsePointer } from "@/hooks/use-coarse-pointer";
 import { focusIsFree } from "@/lib/focus-follow";
+import { cn } from "@/lib/utils";
 import {
   DocumentStateSlotHost,
   DocumentToolbarSlotHost,
   useToolbarTaken,
+  useToolbarTone,
 } from "./document-state-slot";
 import { EditorChromeHost } from "./EditorChromeHost";
 import { EditorSurfaceFrame } from "./EditorSurfaceFrame";
-import { editorColumnFill, editorProseClass } from "./editor-column";
+import { editorColumnChrome, editorColumnFill, editorProseClass } from "./editor-column";
 import { type EditorScope, EditorScopeProvider } from "./editor-scope";
 import { claimEditorFocus, joinMain } from "./focus-on-open";
 import { InTrashStatus } from "./InTrashStatus";
@@ -65,6 +68,11 @@ export type EditorSurfaceOptions = {
   ariaLabel?: string;
   localContentReady?: boolean;
   held?: boolean;
+  fold?: FrontmatterFold | null;
+  bodyStyle?: "source" | "reading";
+  lead?: ((editor: Editor, editable: boolean) => ReactNode) | null;
+  extraNotices?: ((editor: Editor, editable: boolean) => ReactNode) | null;
+  onEditor?: (editor: Editor | null) => void;
 };
 
 type SessionEditorProps = {
@@ -168,6 +176,11 @@ function ActiveSessionEditorView({
     active: hostActive = true,
     ariaLabel,
     held = false,
+    fold = null,
+    bodyStyle = "source",
+    lead = null,
+    extraNotices = null,
+    onEditor,
   } = surfaceOptions;
   const active = hostActive && !held;
   const accountId = useAccountId();
@@ -292,12 +305,15 @@ function ActiveSessionEditorView({
   const editorProps = useMemo<NonNullable<EditorOptions["editorProps"]>>(
     () => ({
       attributes: {
-        class: editorProseClass(showToolbar ? "docked" : "none"),
+        class: cn(
+          editorProseClass(showToolbar ? "docked" : "none"),
+          bodyStyle === "reading" && "definition-body-prose",
+        ),
         "aria-label": ariaLabel ?? t`Collaborative document editor`,
         "aria-describedby": leaveHintId,
       },
     }),
-    [ariaLabel, showToolbar, leaveHintId],
+    [ariaLabel, bodyStyle, showToolbar, leaveHintId],
   );
 
   const editor = useMountedEditor({
@@ -309,14 +325,20 @@ function ActiveSessionEditorView({
     atReferenceCatalog,
     referenceDrop,
     wikilinkPasteCatalog,
-    surface: { editable: effectiveEditable, editorProps, publishPresence: active },
+    surface: { editable: effectiveEditable, editorProps, publishPresence: active, fold },
   });
 
   usePaintPending(editor === null);
   useRefreshTurnCardsOnEdit(editor, documentId);
 
+  const onEditorRef = useRef(onEditor);
+  onEditorRef.current = onEditor;
   useEffect(() => {
     editorRef.current = editor;
+    onEditorRef.current?.(editor);
+    return () => {
+      onEditorRef.current?.(null);
+    };
   }, [editor]);
 
   const afterPaintRelease = useAfterPaintRelease();
@@ -395,7 +417,13 @@ function ActiveSessionEditorView({
         <EditorCanvas
           editor={editor}
           active={active}
-          notices={<SchemaNotices fence={snapshot.schemaFence} />}
+          notices={
+            <>
+              <SchemaNotices fence={snapshot.schemaFence} />
+              {editor && extraNotices ? extraNotices(editor, effectiveEditable) : null}
+            </>
+          }
+          lead={editor && lead ? lead(editor, effectiveEditable) : null}
           toolbar={
             showToolbar ? (
               <DocumentToolbar
@@ -456,6 +484,7 @@ function EditorCanvas({
   editor,
   active,
   notices,
+  lead,
   toolbar,
   scrollRef,
   onScroll,
@@ -463,12 +492,14 @@ function EditorCanvas({
   editor: Editor | null;
   active: boolean;
   notices?: ReactNode;
+  lead?: ReactNode;
   toolbar?: ReactNode;
   scrollRef?: RefObject<HTMLDivElement | null>;
   onScroll?: UIEventHandler<HTMLDivElement>;
 }) {
   const touch = useCoarsePointer();
   const taken = useToolbarTaken() && active;
+  const toolbarTone = useToolbarTone();
   useEffect(
     () =>
       editor && touch && scrollRef?.current
@@ -482,14 +513,21 @@ function EditorCanvas({
       notices={notices}
       toolbar={toolbar}
       toolbarHeld={taken ? <DocumentToolbarSlotHost /> : null}
+      toolbarTone={taken ? toolbarTone : null}
       toolbarTrailing={active ? <DocumentStateSlotHost /> : null}
       textCursor={editor !== null}
       scrollRef={scrollRef}
       scrollClassName="meridian-editor main-pane"
       onScroll={onScroll}
     >
+      {editor && lead ? (
+        <div className={cn(editorColumnChrome, "shrink-0 pt-5")}>{lead}</div>
+      ) : null}
       {editor ? (
-        <EditorContent editor={editor} className={editorColumnFill} />
+        <EditorContent
+          editor={editor}
+          className={lead ? "flex min-h-48 flex-1 flex-col" : editorColumnFill}
+        />
       ) : (
         <DelayedContentSkeleton />
       )}

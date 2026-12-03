@@ -77,7 +77,7 @@ import { useDeleteContextEntries } from "../../context/use-delete-context-entrie
 import { type SourceDrop, SourcePane } from "./SourcePane";
 
 type NewKind = "agent" | "skill";
-type FilterKind = "all" | "agent" | "skill";
+type FilterKind = "agent" | "skill";
 
 type CreationRequest = {
   kind: NewKind;
@@ -117,7 +117,7 @@ export function AgentsSource({
   const takeUpstream = useTakeUpstreamFile(projectId);
 
   const [search, setSearch] = useState("");
-  const [filter, setFilter] = useState<FilterKind>("all");
+  const [filter, setFilter] = useState<FilterKind>("agent");
   const [creating, setCreating] = useState<CreationRequest | null>(null);
   const [renamingKey, setRenamingKey] = useState<string | null>(null);
   const [builtin, setBuiltin] = useState<AgentFileStatus | null>(null);
@@ -182,7 +182,7 @@ export function AgentsSource({
   const visibleRows = useMemo(
     () =>
       allRows.filter((row) => {
-        if (filter !== "all" && row.kind !== filter) return false;
+        if (row.kind !== filter) return false;
         if (!trimmedSearch) return true;
         return (
           row.slug.toLowerCase().includes(trimmedSearch) ||
@@ -439,6 +439,12 @@ export function AgentsSource({
   const detailsStatus =
     detailsTarget?.kind === "package" ? statusOf(packages, detailsTarget.pkg) : undefined;
 
+  const startCreating = (kind: NewKind, level: AgentsLevel) => {
+    fieldOpened.current = true;
+    setFilter(kind);
+    setCreating({ kind, level });
+  };
+
   const isLoading = files === null && projectTree === null && userTree === null;
 
   const headerActions = writable ? (
@@ -511,41 +517,23 @@ export function AgentsSource({
         >
           <DropdownMenuItem
             disabled={!projectTree}
-            onSelect={() => {
-              fieldOpened.current = true;
-              setCreating({ kind: "agent", level: "project" });
-            }}
+            onSelect={() => startCreating("agent", "project")}
           >
             <Bot className="size-4" aria-hidden />
             <Trans>New Agent in this project</Trans>
           </DropdownMenuItem>
-          <DropdownMenuItem
-            disabled={!userTree}
-            onSelect={() => {
-              fieldOpened.current = true;
-              setCreating({ kind: "agent", level: "user" });
-            }}
-          >
+          <DropdownMenuItem disabled={!userTree} onSelect={() => startCreating("agent", "user")}>
             <Bot className="size-4" aria-hidden />
             <Trans>New Agent in all projects</Trans>
           </DropdownMenuItem>
           <DropdownMenuItem
             disabled={!projectTree}
-            onSelect={() => {
-              fieldOpened.current = true;
-              setCreating({ kind: "skill", level: "project" });
-            }}
+            onSelect={() => startCreating("skill", "project")}
           >
             <BookOpen className="size-4" aria-hidden />
             <Trans>New skill in this project</Trans>
           </DropdownMenuItem>
-          <DropdownMenuItem
-            disabled={!userTree}
-            onSelect={() => {
-              fieldOpened.current = true;
-              setCreating({ kind: "skill", level: "user" });
-            }}
-          >
+          <DropdownMenuItem disabled={!userTree} onSelect={() => startCreating("skill", "user")}>
             <BookOpen className="size-4" aria-hidden />
             <Trans>New skill in all projects</Trans>
           </DropdownMenuItem>
@@ -592,7 +580,6 @@ export function AgentsSource({
       >
         {(
           [
-            { id: "all", label: t`All`, count: allRows.length },
             { id: "agent", label: t`Agents`, count: agentCount },
             { id: "skill", label: t`Skills`, count: skillCount },
           ] as const
@@ -725,13 +712,9 @@ export function AgentsSource({
             <ListLine>
               <Trans>No Agents yet.</Trans>
             </ListLine>
-          ) : filter === "skill" ? (
-            <ListLine>
-              <Trans>No skills yet.</Trans>
-            </ListLine>
           ) : (
             <ListLine>
-              <Trans>No Agents or skills yet.</Trans>
+              <Trans>No skills yet.</Trans>
             </ListLine>
           )
         ) : (
