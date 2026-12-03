@@ -743,7 +743,7 @@ describe("in-place Agent swaps", () => {
       ],
       toolCalls: [],
       finishReason: "end_turn" as const,
-      usage: { inputTokens: 10_000, outputTokens: 100 },
+      usage: { inputTokens: 50_000, outputTokens: 100 },
       model: model.id,
       provider: model.provider,
       timing: {
@@ -838,13 +838,13 @@ describe("in-place Agent swaps", () => {
     expect(await preview({}, now + 3_600_000)).toMatchObject({
       cacheState: "cold",
       previousWarmSetup: null,
-      estimatedExtraInputCredits: 15,
+      estimatedExtraInputCredits: 75,
     });
 
     await select(critic);
     expect(await preview()).toMatchObject({
       cacheState: "cold",
-      estimatedExtraInputCredits: 15,
+      estimatedExtraInputCredits: 75,
       contextDegradation: "reasoning_dropped",
       previousWarmSetup: {
         agentSlug: original.selection.slug,

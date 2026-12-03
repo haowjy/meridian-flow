@@ -44,6 +44,8 @@ export type ThreadSwapPreviewDeps = Omit<
   rateSource: ModelTokenRateSource;
 };
 
+const COLD_CACHE_WARNING_MIN_INPUT_TOKENS = 50_000;
+
 export async function previewThreadSwap(
   deps: ThreadSwapPreviewDeps,
   thread: Thread,
@@ -191,7 +193,7 @@ export async function previewThreadSwap(
   }
   const rate = model && deps.rateSource.findRate(model.provider, model.id);
   const extraCredits =
-    cold && rate && response
+    cold && rate && response && response.inputTokens >= COLD_CACHE_WARNING_MIN_INPUT_TOKENS
       ? exactCredits(
           extraInputMillicredits(
             rate.writer,
