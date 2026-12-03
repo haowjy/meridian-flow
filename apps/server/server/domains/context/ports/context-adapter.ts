@@ -114,6 +114,7 @@ export type Landed<T> = Omit<T, "uri"> & { path: string };
 export type AdapterLocatedDocument = { documentId: string; path: string; name: string };
 
 export type TreeScope = {
+  list: string;
   writer: import("@meridian/project-tree").TreeWriter;
   view: import("@meridian/project-tree").View;
   actor: import("@meridian/project-tree").Actor;
@@ -131,7 +132,7 @@ export type TreeCommandInput<T> = {
 
 export type TreeReadInput<T> = {
   version?: "draft" | "live";
-  read: (scope: Pick<TreeScope, "writer" | "root" | "view">) => T;
+  read: (scope: Pick<TreeScope, "list" | "writer" | "root" | "view">) => T;
 };
 
 export interface ContextTreeAdapter {
