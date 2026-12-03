@@ -51,9 +51,10 @@ The view resolves selectors against the planning copy and cleans its own prefixe
 text. The core still tries exact Markdown before that cleaned quote. Whole-document writes
 use ids and Markdown without a selector.
 
-The view labels a complete `DocumentProjection` in document order. Read, echo and grep
-pick which of those labels to show. A receipt labels its deleted blocks against the
-before cut. The concurrent notice gives the view both cuts when it reports writer
+Labels, selector resolution and outline sections all use a complete `DocumentProjection`
+in document order. Read, echo and grep pick which of those labels to show. A receipt
+labels its deleted blocks against the before cut. The concurrent notice gives the view
+both cuts when it reports writer
 removals, so positional labels can use a removed block's place at the recorded version.
 Hashline keeps the notice's prefixes unique across current blocks and reported removals.
 The view also prints label lists in the receipt and concurrent notice; the engine writes

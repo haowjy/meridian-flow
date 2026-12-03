@@ -5,7 +5,7 @@ import type { Block } from "../codec-types.js";
 import type { DocumentAddress } from "../document-address.js";
 import type { WriteLinkAssigner } from "../links/assign-refs.js";
 import type { LoroBlock, LoroDocument } from "../model/loro-model.js";
-import type { ProjectedBlock } from "../model/types.js";
+import type { DocumentProjection } from "../model/types.js";
 import type { BlockScope, DocumentView, ScopeFailure } from "../view/document-view.js";
 import { alignBlocks } from "./block-alignment.js";
 import {
@@ -472,7 +472,7 @@ function planReplace(
 }
 
 interface ConcreteResolveContext extends Omit<ResolveWriteContext, "links"> {
-  projected: readonly ProjectedBlock[];
+  projected: DocumentProjection;
   blocks: readonly LoroBlock[];
   doc: LoroDocument;
 }

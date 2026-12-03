@@ -59,7 +59,7 @@ export function compileGrep(pattern: string, ignoreCase: boolean): Result<GrepMa
 export interface GrepBlock {
   blockId: string;
   body: string;
-  hash: string;
+  label: string;
   destinationFree: string;
   text: string;
   verbatim: boolean;
@@ -88,7 +88,7 @@ export async function grepBlocks(
   );
   const matches = found.map(([index, from, to]): GrepPassage => {
     const block = blocks[index] as GrepBlock;
-    const identity = { blockId: block.blockId, ...(block.hash ? { blockHash: block.hash } : {}) };
+    const identity = { blockId: block.blockId, ...(block.label ? { blockHash: block.label } : {}) };
     if (block.verbatim)
       return { excerpt: block.body, ...identity, term: block.text.slice(from, to) };
     const view = markdownTextView(block.destinationFree);

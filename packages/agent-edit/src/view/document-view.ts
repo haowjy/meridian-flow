@@ -1,5 +1,5 @@
 import type { LoroBlock } from "../model/loro-model.js";
-import type { DocumentProjection, ProjectedBlock } from "../model/types.js";
+import type { DocumentProjection } from "../model/types.js";
 
 export interface BlockScope {
   kind: "document" | "block" | "range" | "section" | "around";
@@ -55,7 +55,7 @@ export interface DocumentView {
   readonly name: string;
   readonly descriptions: DocumentViewDescriptions;
   /** Resolve against the projection from the model’s planning version, not the live room. */
-  resolve(projected: readonly ProjectedBlock[], request: ScopeRequest): ScopeResult;
+  resolve(projected: DocumentProjection, request: ScopeRequest): ScopeResult;
   cleanQuoted(text: string): string;
 
   /** Labels in document order, shared by the read, receipt and grep. */
@@ -65,7 +65,7 @@ export interface DocumentView {
     current: DocumentProjection,
     removed: { before: DocumentProjection; ids: ReadonlySet<string> },
   ): ReadonlyMap<string, string>;
-  outlineSections(projected: readonly ProjectedBlock[]): ReadonlyMap<LoroBlock, string | undefined>;
+  outlineSections(projected: DocumentProjection): ReadonlyMap<LoroBlock, string | undefined>;
   contextBody(body: string): string;
   grepExcerpt(passage: ViewPassage, verbose: boolean): { text: string; whole: boolean };
   blockLine(label: string, body: string, outline?: { section?: string }): string;

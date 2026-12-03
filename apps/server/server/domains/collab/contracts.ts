@@ -212,7 +212,7 @@ export type VersionedDocumentRead<T> = { content: T; revision: string | null };
 
 export type SearchBlock = {
   blockId: string;
-  hash: string;
+  label: string;
   body: string;
   destinationFree: string;
   text: string;
@@ -392,8 +392,8 @@ export type EffectiveDocumentReader = {
     input: { documentId: DocumentId } & EffectiveReadVersion,
   ): Promise<Result<EffectiveBlocksRead, SyncError>>;
   /**
-   * One hashline per block, and per block the ref-bearing links it spells
-   * (`spelledLinks`), computed with the same scope in the same synchronous block.
+   * Each searchable block carries its view label and the ref-bearing links it spells,
+   * computed with the same scope in the same synchronous block.
    */
   readEffectiveSearchBlocks(
     input: {

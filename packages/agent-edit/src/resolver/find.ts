@@ -6,12 +6,12 @@ import {
   markdownPlainText,
   markdownTextView,
 } from "../model/markdown-text-view.js";
-import type { ProjectedBlock } from "../model/types.js";
+import type { DocumentProjection } from "../model/types.js";
 import type { BlockScope } from "../view/document-view.js";
 
 export interface FindContext {
   codec: AgentEditCodec;
-  projected: readonly ProjectedBlock[];
+  projected: DocumentProjection;
 }
 
 interface TextFindMatch {
@@ -85,7 +85,7 @@ function matchSerializedText(
   return { ok: true, matches };
 }
 
-const documentEntriesCache = new WeakMap<readonly ProjectedBlock[], SerializedBlock[]>();
+const documentEntriesCache = new WeakMap<DocumentProjection, SerializedBlock[]>();
 
 export function documentEntries(ctx: FindContext): readonly SerializedBlock[] {
   let entries = documentEntriesCache.get(ctx.projected);

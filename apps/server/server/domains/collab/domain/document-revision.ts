@@ -34,7 +34,7 @@ export function readSearchBlocks(
   return {
     blocks: grepBlocks.map(({ block, destinationFree, text }, index) => ({
       blockId: block.key,
-      hash: labels[index],
+      label: labels[index],
       body: bodies[index].body,
       destinationFree,
       text,

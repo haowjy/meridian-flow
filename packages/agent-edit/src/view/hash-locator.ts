@@ -1,16 +1,16 @@
 import type { LoroBlock } from "../model/loro-model.js";
-import type { ProjectedBlock } from "../model/types.js";
+import type { DocumentProjection, ProjectedBlock } from "../model/types.js";
 import { fullHashForBlockId, uniqueHashPrefixes } from "./block-hash.js";
 
 export interface HashLocateContext {
-  projected: readonly ProjectedBlock[];
+  projected: DocumentProjection;
   blocks: readonly LoroBlock[];
   fullHashes?: readonly string[];
 }
 
-const contexts = new WeakMap<readonly ProjectedBlock[], HashLocateContext>();
+const contexts = new WeakMap<DocumentProjection, HashLocateContext>();
 
-export function hashLocateContext(projected: readonly ProjectedBlock[]): HashLocateContext {
+export function hashLocateContext(projected: DocumentProjection): HashLocateContext {
   let ctx = contexts.get(projected);
   if (!ctx) {
     ctx = {
@@ -63,7 +63,7 @@ export function locateBlockByHash(
 
 function ambiguousHashMessage(
   hash: string,
-  projected: readonly ProjectedBlock[],
+  projected: DocumentProjection,
   fullHashes: readonly string[],
   matches: readonly ProjectedBlock[],
 ): string {
