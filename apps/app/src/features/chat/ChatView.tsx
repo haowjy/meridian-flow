@@ -48,7 +48,6 @@ import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip
 import { useSettingsNavigation } from "@/features/account/SettingsDialog";
 import type { AgentChoice } from "@/features/agents/AgentPicker";
 import type { ComposerAgentControlProps } from "@/features/agents/ComposerAgentControl";
-import { DEFAULT_AGENT_NAME } from "@/features/agents/constants";
 import {
   boundAgentRow,
   creationAgentOf,
@@ -544,7 +543,9 @@ export function ChatView({
     storedTurns.findLast((turn) => turn.status === "complete" && !queuedWriterTurnIds.has(turn.id))
       ?.id ?? null;
   const handoffCutoff = canDerive ? latestCompleteTurnId : null;
-  const agentCatalog = useAgentCatalog(!readOnlyChat || handoffCutoff !== null, projectId);
+  const primaryChat = activeThread?.kind === "primary";
+  const canEditSetup = primaryChat && !readOnlyChat;
+  const agentCatalog = useAgentCatalog(canEditSetup || handoffCutoff !== null, projectId);
   const catalogAgents = agentCatalog.agents ?? [];
   const forkTurn = useCommittedEvent((originTurnId: string) => {
     if (!activeThread || !openThread) return;
@@ -640,7 +641,7 @@ export function ChatView({
   const boundCatalogAgent = boundAgentRow(catalogAgents, boundAgent);
   const swapPreview = useThreadSwapPreview({
     threadId,
-    enabled: !readOnlyChat && !running && latestCompleteTurnId !== null,
+    enabled: canEditSetup && !running && latestCompleteTurnId !== null,
     coldAt: chatState.coldAt,
     boundRevisionId: boundAgent.definitionRevisionId,
     candidate: {
@@ -681,25 +682,21 @@ export function ChatView({
     }
   });
   const composerAgent = useMemo<ComposerAgentControlProps>(
-    () =>
-      !readOnlyChat
-        ? {
-            mode: "chat",
-            projectId,
-            threadId,
-            bound: boundAgent,
-            overrides,
-            cold: swapCold,
-            onSetupChange: setThreadSetup,
-            onHandoff: handoffCutoff ? handoffFromLatest : undefined,
-          }
-        : { mode: "readonly", name: boundAgent.name ?? DEFAULT_AGENT_NAME, overrides },
+    () => ({
+      mode: "chat",
+      projectId,
+      threadId,
+      bound: boundAgent,
+      overrides,
+      cold: swapCold,
+      onSetupChange: setThreadSetup,
+      onHandoff: handoffCutoff ? handoffFromLatest : undefined,
+    }),
     [
       boundAgent,
       handoffCutoff,
       handoffFromLatest,
       overrides,
-      readOnlyChat,
       setThreadSetup,
       swapCold,
       projectId,
@@ -774,7 +771,7 @@ export function ChatView({
                     chatId={topChat.chatId}
                     active={active}
                     activeWork={activeWork}
-                    agent={composerAgent}
+                    agent={primaryChat ? composerAgent : null}
                     running={running}
                     stopStatus={chatStop.status}
                     generating={generating}

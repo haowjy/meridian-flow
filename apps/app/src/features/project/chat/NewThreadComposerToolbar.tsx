@@ -73,7 +73,9 @@ export function NewThreadComposerToolbar({
   return (
     <ComposerToolbar
       ariaLabel={t`Composer controls`}
-      model={createComposerToolbarModel(work ? [agent, mode, workControl] : [agent, workControl])}
+      model={createComposerToolbarModel(
+        [agent, work ? mode : null, workControl].filter((control) => control !== null),
+      )}
     />
   );
 }
@@ -115,7 +117,6 @@ function useProspectiveWorkControl({
   const name = work ? nameOf(work) : unavailableLabel;
   const label = t`Choose Work for new chat, currently ${name}`;
   return {
-    kind: "panel",
     id: "work",
     priority: 100,
     interaction: "enabled",

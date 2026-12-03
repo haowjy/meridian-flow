@@ -52,36 +52,24 @@ export type ComposerToolbarItem = {
   icon?: ReactNode;
 };
 
-type ComposerToolbarControlBase = {
+export type ComposerToolbarControl = {
   id: ComposerControlId;
   priority: number;
   item: ComposerToolbarItem;
+  interaction: "enabled" | "busy";
+  inline(context: { trigger: ComposerToolbarTriggerBinding }): ReactNode;
+  panel: ComposerToolbarPanel;
 };
 
-export type ComposerToolbarControl =
-  | (ComposerToolbarControlBase & {
-      kind: "status";
-      inline(context: { controlRef(node: HTMLElement | null): void }): ReactNode;
-    })
-  | (ComposerToolbarControlBase & {
-      kind: "panel";
-      interaction: "enabled" | "busy";
-      inline(context: { trigger: ComposerToolbarTriggerBinding }): ReactNode;
-      panel: ComposerToolbarPanel;
-    });
-
-export type ComposerToolbarControlInput =
-  | { id: ComposerControlId; kind: "status" }
-  | {
-      id: ComposerControlId;
-      kind: "panel";
-      interaction: "enabled" | "busy";
-      page: {
-        id: string;
-        repairRevision: string;
-        candidateKeys: readonly string[];
-      };
-    };
+type ComposerToolbarControlInput = {
+  id: ComposerControlId;
+  interaction: "enabled" | "busy";
+  page: {
+    id: string;
+    repairRevision: string;
+    candidateKeys: readonly string[];
+  };
+};
 
 export type ToolbarNavigationInput = {
   revision: string;
@@ -100,13 +88,11 @@ export function createToolbarNavigationInput(
   const inputControls = controls.map((control): ComposerToolbarControlInput => {
     if (ids.has(control.id)) throw new Error(`Duplicate composer control ID: ${control.id}`);
     ids.add(control.id);
-    if (control.kind === "status") return { id: control.id, kind: "status" };
     const candidateKeys = control.panel.focus.candidates.map(({ key }) => key);
     if (new Set(candidateKeys).size !== candidateKeys.length)
       throw new Error(`Duplicate focus candidate key for composer control: ${control.id}`);
     return {
       id: control.id,
-      kind: "panel",
       interaction: control.interaction,
       page: {
         id: control.panel.focus.pageId,

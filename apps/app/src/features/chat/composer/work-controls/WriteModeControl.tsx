@@ -18,7 +18,6 @@ export function useWriteModeToolbarControl({
   const directRef = useRef<HTMLButtonElement | null>(null);
   const localizedValue = value === "draft" ? t`Draft` : t`Auto-apply`;
   return {
-    kind: "panel",
     id: "write-mode",
     priority: 400,
     interaction: "enabled",

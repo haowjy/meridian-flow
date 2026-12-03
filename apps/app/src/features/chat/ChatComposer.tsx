@@ -26,7 +26,7 @@ type ChatComposerProps = {
   chatId: string;
   active: boolean;
   activeWork: Work | null;
-  agent: ComposerAgentControlProps;
+  agent: ComposerAgentControlProps | null;
   running: boolean;
   stopStatus: ChatStop["status"];
   generating: boolean;

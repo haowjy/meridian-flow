@@ -95,10 +95,7 @@ export function ComposerToolbar({
   const overflow = controls.filter((control) => state.layout.overflowIds.includes(control.id));
   const surfacePanel = state.surface.kind === "panel" ? state.surface.panel : null;
   const active = surfacePanel
-    ? controls.find(
-        (control): control is Extract<ComposerToolbarControl, { kind: "panel" }> =>
-          control.id === surfacePanel.controlId && control.kind === "panel",
-      )
+    ? controls.find((control) => control.id === surfacePanel.controlId)
     : undefined;
   const panel = active?.panel ?? null;
   const anchorHost = view.kind === "inline" ? `inline:${view.controlId}` : view.kind;
@@ -183,8 +180,7 @@ export function ComposerToolbar({
     let candidates: Array<HTMLElement | null | undefined>;
     if (target.kind === "panel.enter" || target.kind === "panel.repair") {
       const descriptor = descriptorsRef.current.find(
-        (control): control is Extract<ComposerToolbarControl, { kind: "panel" }> =>
-          control.id === target.panel.controlId && control.kind === "panel",
+        (control) => control.id === target.panel.controlId,
       );
       candidates = [
         ...(descriptor?.panel.focus.candidates.map(({ ref }) => ref.current) ?? []),
@@ -195,10 +191,7 @@ export function ComposerToolbar({
     } else if (target.kind === "control.owner") candidates = returnCandidates(target.controlId);
     else if (target.kind === "root.row")
       candidates = [rootRows.current.get(target.controlId), content.current];
-    else if (target.kind === "overflow.trigger")
-      candidates = [overflowTrigger.current, firstInlineOwner(), toolbarFallback.current];
-    else if (target.kind === "root.content") candidates = [content.current];
-    else candidates = [firstInlineOwner(), toolbarFallback.current];
+    else candidates = [overflowTrigger.current, firstInlineOwner(), toolbarFallback.current];
     for (const candidate of candidates) {
       if (!focusVerified(candidate, target.kind === "control.owner")) continue;
       dispatch({ type: "focus.executed", token: intent.token });
@@ -219,7 +212,7 @@ export function ComposerToolbar({
     else inlineOwners.current.delete(id);
   };
   const triggerBinding = (
-    control: Extract<ComposerToolbarControl, { kind: "panel" }>,
+    control: ComposerToolbarControl,
     owner: "inline" | "root-row",
   ): ComposerToolbarTriggerBinding => {
     const openForControl =
@@ -280,9 +273,7 @@ export function ComposerToolbar({
                 hidden && "pointer-events-none invisible absolute left-0 top-0",
               )}
             >
-              {control.kind === "panel"
-                ? control.inline({ trigger: triggerBinding(control, "inline") })
-                : control.inline({ controlRef: registerInline(control.id) })}
+              {control.inline({ trigger: triggerBinding(control, "inline") })}
             </span>
           );
         })}
@@ -389,26 +380,19 @@ export function ComposerToolbar({
             <ul onKeyDown={handleListKeys}>
               {overflow.map((control) => (
                 <li key={control.id}>
-                  {control.kind === "status" ? (
-                    <div className={dropdownRowVariants({ interactive: false })}>
-                      {control.item.icon}
-                      <RootRowText label={control.item.label} value={control.item.value} />
-                    </div>
-                  ) : (
-                    <Button
-                      data-list-item
-                      {...triggerBinding(control, "root-row").buttonProps}
-                      ref={triggerBinding(control, "root-row").ref}
-                      variant="ghost"
-                      className={dropdownRowVariants()}
-                      aria-label={control.item.ariaLabel}
-                      onFocus={() => dispatch({ type: "root.rowFocused", controlId: control.id })}
-                    >
-                      {control.item.icon}
-                      <RootRowText label={control.item.label} value={control.item.value} />
-                      <ChevronRight className="size-4 shrink-0" aria-hidden />
-                    </Button>
-                  )}
+                  <Button
+                    data-list-item
+                    {...triggerBinding(control, "root-row").buttonProps}
+                    ref={triggerBinding(control, "root-row").ref}
+                    variant="ghost"
+                    className={dropdownRowVariants()}
+                    aria-label={control.item.ariaLabel}
+                    onFocus={() => dispatch({ type: "root.rowFocused", controlId: control.id })}
+                  >
+                    {control.item.icon}
+                    <RootRowText label={control.item.label} value={control.item.value} />
+                    <ChevronRight className="size-4 shrink-0" aria-hidden />
+                  </Button>
                 </li>
               ))}
             </ul>

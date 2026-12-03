@@ -9,7 +9,7 @@ available, then General. AI-started chats don't inherit the writer's setup.
 | Surface | Behavior |
 |---|---|
 | New-chat composer | Interactive picker until creation is reserved. |
-| Open, writable chat | Clicking an Agent, model or reasoning level changes this chat in place and keeps the picker open. The Agent and overrides travel together in `thread_set_overrides`. Send rebakes only if the selected Agent differs from the effective bake. The picker can save setup before the first message. The separate “Start new chat” action is available only when the chat has a handoff cutoff; under a turn it hands off from that turn. Read-only chats do not mount the composer. |
+| Open, writable primary chat | Clicking an Agent, model or reasoning level changes this chat in place and keeps the picker open. The Agent and overrides travel together in `thread_set_overrides`. Send rebakes only if the selected Agent differs from the effective bake. The picker can save setup before the first message. The separate “Start new chat” action is available only when the chat has a handoff cutoff; under a turn it hands off from that turn. Read-only chats do not mount the composer. |
 | Results provenance | Inert attribution from the producing conversation's retained definition, inside the producing-thread link. |
 | Picker | Search and Agent rows on the left; the selected Agent’s details, models and reasoning on the right. Unavailable Agents can be inspected but not picked; Agents only other Agents call are left out. The selected Agent’s declared models carry their saved notes and default; other models are grouped separately, with experimental models under a disclosure. Favourites are account preferences and sort to the top of their lists without changing the selection. Pointing at a row doesn’t select it. The footer opens the import dialog. |
 | Model and reasoning override | The chat keeps its model ID and requested reasoning separately from the Agent binding. The Agent endpoint reports the next turn's effective model and effort; the picker previews an unsettled pick from the command journal. An unavailable model stays selected but turns use the Agent's choice. The reasoning row shows that model's default from the Agent's saved model entries and applies the gateway's `resolveReasoning` using the ladder from `GET /api/models`. Choosing Default clears that override. A Save invalidates the bound Agent query but doesn't replace the chat's binding. The next turn and the reasoning row keep the saved entries from that binding until it refreshes. The swap preview sends an Agent selection only while its command is in flight; otherwise it reads the chat’s binding on the server, not the new catalog revision. The composer chip shows explicit overrides only. Subagents use their own Agent settings and the spawn's overrides, not the chat's. |
@@ -18,6 +18,14 @@ available, then General. AI-started chats don't inherit the writer's setup.
 | Open file of a level | `AgentFileState` adds the open file's findings to the toolbar, with a red chip for Errors, including on `mars.toml`. For a file edited from upstream (`upstream === "edited"`), `ImportedFileHeader` offers `Compare with upstream` and, if writable, `Take upstream's` in Fields and Markdown. Other files offer the same actions from `AgentFileState`. The actions collapse under `Upstream` on narrow screens. The package's Unsaved chip opens its changed files. Save is there too. |
 | Applied draft, the AI's write | The Changes row an Apply took, and the chat's edits receipt, show the package's state and Save for each Agents package they landed in. |
 | The AI's `save_agents` | The fold row says whether anything saved. The card after the turn (`AgentSavesReceipt`) uses the same result content as the writer's Save, with Undo when a revision was published. The model gets those facts in a normal tool result, so it can fix files and save again. |
+
+Subagent chats keep the Agent selected by the spawn. The server rejects a replacement
+Agent for a child, so the composer offers no Agent picker or swap preview there.
+
+**Known creation window:** New-chat Send, fork and handoff can open a chat before the
+server creates it. A setup pick in that window is ignored: `useSetThreadSetup` does
+not write a command until the chat exists. Creation is tracked outside the command
+driver, so `thread_set_overrides` cannot wait for creation by sharing a lane.
 
 ## Agent files
 

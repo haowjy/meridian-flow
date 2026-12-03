@@ -15,7 +15,7 @@ The server normalizes the cutoff to the last settled turn at or before it. `Chat
 provides a `TurnDerivation` only for a primary chat the server already has
 (`canDeriveFrom`).
 
-The composer picker saves the Agent, model and reasoning in any writable chat,
+The composer picker saves the Agent, model and reasoning in a writable primary chat,
 even before its first message. The reread preview runs only once the chat has a
 complete turn and is not running. “Start new chat” is a separate handoff action,
 offered only when the chat supports derivation, has a cutoff and the selected
