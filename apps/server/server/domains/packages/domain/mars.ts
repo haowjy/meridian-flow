@@ -39,7 +39,7 @@ export const resolveGraph = (input: Omit<Parameters<typeof resolve>[0], "engine"
 export const selectedItems = (input: Parameters<typeof selectItems>[0]) => selectItems(input);
 
 export const MARS_VERSION = version();
-export const GRAMMAR_VERSION = `mars-${MARS_VERSION}+flow-17`;
+export const GRAMMAR_VERSION = `mars-${MARS_VERSION}+flow-19`;
 
 export const selectPackageVersion = (input: Parameters<typeof selectVersion>[0]) =>
   selectVersion(input);

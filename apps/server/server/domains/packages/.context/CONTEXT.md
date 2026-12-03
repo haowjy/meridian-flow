@@ -44,11 +44,11 @@ is in the [Agent definition][definitions] and [package][packages] pages.
   runtime uses return only those, and `readThreadBinding` throws on a bound row
   with no definition. `CatalogRevision` is the row either way, for the catalog.
 - Flow stores Mars's Agent and model-entry `sandbox` settings but does not apply them: there
-  is no shell sandbox. Author document access with `tools` instead. With no tool rules, the
-  ordinary Flow tools are available. Deny-only rules also keep Flow's defaults for unnamed tools.
-  A list of grants limits document editing to Agents with an unscoped `write` or `edit` grant
-  or a wildcard grant; a deny still wins. Flow cannot grant document editing for a path pattern.
-  Flow projects both capabilities to `write`, which also edits Work notes and Agent files.
+  is no shell sandbox. Author document access with `tools` instead. Ordinary Flow tools stay
+  available when unnamed, even if the file grants other tools. `"*": deny` opts into an allow-list;
+  then document editing needs an unscoped grant. Flow projects both `write` and `edit` to `write`,
+  which also edits Work notes and Agent files. A deny on either capability wins.
+  A path-scoped write grant is ignored with a Warning and leaves existing write access unchanged.
   The binding derives its read/edit cap from this projection. The current chain caps
   document and Work mutations. The turn also drops `write` and `save_agents` for a read chain.
 - Mars projects `tools` for `meridian-flow`; Flow fills the gaps for tools it publishes that
@@ -175,12 +175,9 @@ is in the [Agent definition][definitions] and [package][packages] pages.
   `model-invocable: false`. Model availability is checked at spawn, not while the graph is built.
   Preloads ignore both skill invocation flags; offering a model activation or a writer's slash
   invocation still checks the respective flag.
-- `save_agents` is off by default: an Agent has it only when its `tools` rules name it
-  (`tools: {write: allow, save_agents: allow}`, `OPT_IN_TOOLS`). Mars's tool vocabulary has no name for it, so
-  `tool-rules.ts` fills the gap after Mars projects the rules and writes the name into `tools`
-  (the full catalog plus it when the file has no allow-list). If those rules grant `save_agents`
-  without document editing, the Agent gets a Warning and cannot use the tool.
-  It requires `packages`; it never means "all".
+- `save_agents` is in the default tool catalog and requires `write`. An explicit allow-list
+  must grant both tools. If a rule grants `save_agents` without `write`, the Agent gets a
+  Warning and cannot use the tool. Calls must name the packages to save; there is no "all" target.
 - `files` is read from the files, not the saves: every level's Agent and skill file, winner or not,
   with its reasons (errors only), its `change` since the saved version, whether the writer picks it (`pickable`: false for a subagent or a model-only skill, which are not
   broken), what it hides and what hides it (`layerByName`), and every package's Save state. A

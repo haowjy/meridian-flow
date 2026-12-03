@@ -1,4 +1,4 @@
-import { isAgentTool, OPT_IN_TOOLS, TOOL_CATALOG } from "@meridian/contracts/agents";
+import { isAgentTool, TOOL_CATALOG } from "@meridian/contracts/agents";
 import { projectRules } from "./mars.js";
 
 type Rule = Parameters<typeof projectRules>[0][number];
@@ -44,30 +44,24 @@ function lowerRules(rules: Rule[], warn?: ToolWarning) {
 
 export function projectTools(rules: Rule[], warn: ToolWarning): ToolMetadata {
   const { grants, denies, defaultAction, scopedWrites } = lowerRules(rules, warn);
-  // A list of grants limits document access unless it grants unscoped write or a wildcard.
-  const listsGrants = rules.some(({ action }) => action !== "deny");
-  if (defaultAction === "deny" || (defaultAction !== "allow" && listsGrants)) {
-    if (!grants.has("write")) denies.add("write");
-  }
+  if (defaultAction === "deny" && !grants.has("write")) denies.add("write");
   for (const { name, index } of scopedWrites) {
+    const access = denies.has("write")
+      ? "This Agent is read-only"
+      : "This Agent can still write outside those paths";
     warn(
       "tools-unscopable",
-      denies.has("write")
-        ? `This Agent can't change documents: Flow can't limit writes to the paths in ${name}`
-        : `Tool rule ${name} is ignored; Flow can't limit writes to those paths`,
+      `Tool rule ${name} is ignored; Flow can't limit writes to those paths. ${access}`,
       index,
     );
   }
-  const optIn = OPT_IN_TOOLS.filter((name) => grants.has(name) && !denies.has(name));
-  if (optIn.includes("save_agents") && denies.has("write")) {
+  if (grants.has("save_agents") && !denies.has("save_agents") && denies.has("write")) {
     warn("tools-save-needs-write", "This Agent can't save Agent files without write");
   }
   const tools =
     defaultAction === "deny"
       ? [...grants].filter((name) => isAgentTool(name) && !denies.has(name))
-      : optIn.length
-        ? [...TOOL_CATALOG, ...optIn]
-        : undefined;
+      : undefined;
   return {
     ...(tools ? { tools } : {}),
     ...(denies.size ? { "disallowed-tools": [...denies] } : {}),
@@ -79,7 +73,7 @@ export function projectSpawnDenials(names: string[]): string[] {
     try {
       const { denies, defaultAction } = lowerRules([{ capability, action: "deny" }]);
       return defaultAction === "deny"
-        ? [...TOOL_CATALOG, ...OPT_IN_TOOLS].filter((name) => name !== "return_result")
+        ? TOOL_CATALOG.filter((name) => name !== "return_result")
         : [...denies];
     } catch (error) {
       // Unlike file rules, spawn's strings have not been parsed by Mars. One bad key can't drop other denies.
