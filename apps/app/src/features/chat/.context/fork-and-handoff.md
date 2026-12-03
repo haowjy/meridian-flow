@@ -24,7 +24,11 @@ Hand off under a turn opens the same picker in `turn` mode. It starts on the sou
 Agent, with focus in search. Agent rows choose a handoff candidate; only “Start new
 chat” carries it out. Picked model and reasoning overrides go with the handoff as
 `DerivationIntent.overrides`; otherwise the new chat uses its Agent’s own settings.
-A fork copies the source chat's overrides.
+A fork of your own chat keeps its Agent and overrides. When you fork someone
+else's shared chat, the app shows and sends General from your catalog, or the
+first usable picker Agent if General isn't available there. The fork uses that
+Agent's own settings. If the catalog has no selection to send, the server
+resolves General.
 
 ## Navigate first
 

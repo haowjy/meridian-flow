@@ -20,7 +20,7 @@ import type {
 } from "../ports/agent-revision-store.js";
 import { bindAgentNames, runsDifferently } from "./agent-binding-names.js";
 import { resolveAgentConfiguration } from "./agent-configuration.js";
-import { canStartChat } from "./agent-invocation.js";
+import { canInvokeInChat, canStartChat } from "./agent-invocation.js";
 import {
   type AgentModels,
   chooseAgentModel,
@@ -162,7 +162,7 @@ export function createBoundAgentCatalog(
         .filter(isError)
         .map((item) => (item.file === ownFile ? item.message : `${item.file}: ${item.message}`));
     }
-    if (asPrimary && !canStartChat(definition.metadata)) {
+    if (asPrimary && !canInvokeInChat(definition.metadata)) {
       return ["You can't start a chat with this Agent."];
     }
     const model = modelOf(definition);

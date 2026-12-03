@@ -1,5 +1,5 @@
 import type { DraftId } from "@meridian/contracts";
-import { type AgentSelection, DEFAULT_AGENT_SLUG } from "@meridian/contracts/agents";
+import type { AgentSelection } from "@meridian/contracts/agents";
 import type { Thread } from "@meridian/contracts/protocol";
 import type { ThreadOverrides } from "@meridian/contracts/threads";
 import type { AiWriteMode, Work } from "@meridian/contracts/works";
@@ -58,7 +58,7 @@ export interface CreateThreadForProjectArgs {
   id?: string;
   draftId?: DraftId;
   title?: string | null;
-  agentSelection?: AgentSelection;
+  agentSelection: AgentSelection;
   workId?: string | null;
   aiWriteMode?: AiWriteMode;
   overrides: ThreadOverrides;
@@ -97,10 +97,7 @@ export async function createThreadForProject(
       args.agentSelection,
       args.projectId,
     );
-    if (!resolved.ok)
-      throw new AgentSelectionError(
-        args.agentSelection?.definitionRevisionId ?? DEFAULT_AGENT_SLUG,
-      );
+    if (!resolved.ok) throw new AgentSelectionError(args.agentSelection.definitionRevisionId);
     const { revision, configuration } = resolved;
 
     thread = await createBoundConversation({

@@ -2,8 +2,8 @@ import { type CreateThreadRequest, serializeTransport } from "@meridian/contract
 import { defineEventHandler, getRouterParam, readBody } from "nitro/h3";
 import { requireAppUser } from "../../../../../lib/auth-gate.js";
 import {
-  parseOptionalAgentSelection,
   parseOptionalRequestId,
+  requireAgentSelection,
   requireRequestId,
 } from "../../../../../lib/request-id.js";
 import { createThreadForProject } from "../../../../../lib/thread-creation.js";
@@ -41,7 +41,7 @@ export default defineEventHandler(async (event) => {
         id: parseOptionalRequestId(body.id, "id"),
         draftId: parseCreationDraftId(body.draftId),
         title: parseCreationTitle(body.title),
-        agentSelection: parseOptionalAgentSelection(body.agentSelection),
+        agentSelection: requireAgentSelection(body.agentSelection),
         workId: body.workId == null ? null : parseOptionalRequestId(body.workId, "workId"),
         aiWriteMode: parseCreationAiWriteMode(body.aiWriteMode),
         overrides: parseCreationOverrides(body.overrides),

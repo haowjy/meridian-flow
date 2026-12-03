@@ -5,7 +5,7 @@ export {
   createInMemoryAgentRevisionStore,
   type InMemoryAgentRevisionStore,
 } from "./adapters/in-memory-agent-revision-store.js";
-export { canStartChat, listedForSpawn } from "./domain/agent-invocation.js";
+export { canInvokeInChat, listedForSpawn } from "./domain/agent-invocation.js";
 export type { AgentModels, OfferedModel } from "./domain/agent-model.js";
 export { resolveInvocationConfiguration } from "./domain/apply-invocation-patch.js";
 export {

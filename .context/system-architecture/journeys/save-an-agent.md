@@ -39,8 +39,9 @@ Does: picks the Agent and sends a message.
 Sees: an Agent with no `mode` appears in the chat picker and in the subagent roster
 when another Agent lists it. `mode: primary` is shown in the chat picker and
 `mode: subagent` is shown in the subagent roster. A rostered Agent can still be
-spawned by name whether or not it appears in the prompt. `user-invocable: false`
-keeps an Agent out of the picker.
+spawned by name whether or not it appears in the prompt. An Agent can also start
+a chat by name regardless of mode. `user-invocable: false` still hides it from
+the picker and prevents binding it to a chat.
 
 The chat starts on the newest usable saved version of that Agent, even from a picker
 that was open before the Save. A running chat keeps its pinned Agent and skill files
