@@ -105,8 +105,9 @@ synchronously, then drains transports and leases.
   tab's batch (`DocumentSession.importRemote`'s source, passed on as `importRemoteUpdate`'s
   `landing`). An Apply brings a draft's commits into Live as
   they are; their messages say they were made in a draft, so a Live copy credits no turn for them.
-- A code surface can hide a prefix with the live `fold(text)` option. It returns a UTF-16
-  text offset or `null` to show the whole file. The surface owns how it reads that boundary,
+- A code surface can hide a prefix with the live `fold(node, mappedPrevious)` option. It receives the
+  `code_block` node and any previous mapped offset, and returns a UTF-16 text offset or `null` to show
+  the whole file. The surface owns how it reads that boundary,
   including whether to keep it through an invalid prefix. `frontmatter-fold` keeps the full
   file in the one code block, but its selection and edits are confined to the body. Prefix
   controls use a replace transaction with `FIELD_WRITE_META` to preserve the mapped body
