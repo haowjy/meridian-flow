@@ -36,7 +36,8 @@ part of the app build or its dev tunnels. Pass a port as the last argument to
 `pnpm atlas` if 4848 is in use.
 
 Run `pnpm check:atlas` after editing; `pnpm check` runs it too. It checks links,
-coverage, service pages, state machines, solid code arrows and dependency rows.
+coverage, service pages, state machines, solid code arrows and dependency rows. Coverage includes
+each app’s top-level source directories and the feature, app core and server domain directories below them.
 [The engine README](../../tools/atlas/README.md) gives the full page and config format.
 Fix the engine in the atlas skill, then copy it here unchanged.
 
