@@ -35,6 +35,7 @@ export const packageImportCommand: CommandSpec = {
       "/api/agents/imports",
       { url, pin, level, projectId },
       {
+        timeoutMs: 120_000,
         decode: jsonResponse(importPackageResponseSchema),
       },
     );

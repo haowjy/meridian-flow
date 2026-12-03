@@ -200,12 +200,6 @@ export function createGithubPackageFetcher(
     );
   }
 
-  async function resolveTag(parsed: GithubSource, tag: string, budget: FetchBudget) {
-    const object = (await matchingRefs(parsed, "tags", tag, budget)).get(tag);
-    if (!object) throw new PackageFetchError("ref-not-found", `Tag ${tag} was not found on GitHub`);
-    return { ref: tag, commit: await peel(parsed, object, budget), path: [] };
-  }
-
   async function download(
     { owner, repo }: GithubSource,
     commit: string,
@@ -295,15 +289,41 @@ export function createGithubPackageFetcher(
 
   return {
     async listTags(url, budget) {
-      return [...(await matchingRefs(parseGithubUrl(url), "tags", "", budget)).keys()];
+      const { owner, repo } = parseGithubUrl(url);
+      const rows: { tag: string; commit: string }[] = [];
+      // This endpoint gives peeled commits without a request per annotated tag.
+      const pageSize = 100;
+      for (let page = 1; ; page++) {
+        const tags = await api<{ name: string; commit: { sha: string } }[]>(
+          `/repos/${owner}/${repo}/tags?per_page=${pageSize}&page=${page}`,
+          budget,
+        );
+        for (const tag of tags) rows.push({ tag: tag.name, commit: tag.commit.sha });
+        if (tags.length < pageSize) return rows;
+      }
     },
-    async fetchTree({ url, pin, tag }: FetchRequest, budget: FetchBudget): Promise<FetchedTree> {
+    async resolveRef(url, ref, budget) {
+      const parsed = parseGithubUrl(url);
+      const endpoint = `/repos/${parsed.owner}/${parsed.repo}`;
+      const shaRef = SHA.test(ref);
+      try {
+        const commit = await api<{ sha: string }>(
+          `${endpoint}/${shaRef ? "git/" : ""}commits/${encodeURIComponent(ref)}`,
+          budget,
+        );
+        return commit.sha;
+      } catch (error) {
+        if (!shaRef || !(error instanceof PackageFetchError) || error.code !== "not-found")
+          throw error;
+        const tag = await api<{ object: GitObject }>(`${endpoint}/git/tags/${ref}`, budget);
+        return peel(parsed, tag.object, budget);
+      }
+    },
+    async fetchTree({ url, pin }: FetchRequest, budget: FetchBudget): Promise<FetchedTree> {
       const parsed = parseGithubUrl(url);
       const resolved = pin
         ? { ref: pin.ref, commit: pin.commit, path: pin.path.split("/") }
-        : tag === undefined
-          ? await resolve(parsed, budget)
-          : await resolveTag(parsed, tag, budget);
+        : await resolve(parsed, budget);
       const path = normalizeSegments(resolved.path.join("/"), "The URL path");
       const at = resolved.commit;
       if (!SHA.test(at)) throw new PackageFetchError("bad-url", `Not a full commit SHA: ${at}`);

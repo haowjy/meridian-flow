@@ -39,6 +39,8 @@ const packageImportSchema = z.object({
   url: z.string().nullable(),
   version: z.string().nullable(),
   commit: z.string(),
+  chosen: z.boolean(),
+  requiredBy: z.array(z.string()),
 });
 
 export interface AgentPackageStatus {

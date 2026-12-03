@@ -15,15 +15,28 @@ import {
   prepare,
   project,
   read,
+  resolve,
   rewriteBlock,
   type Selection,
   type SkillFields,
   type SourceInfo,
+  selectItems,
   selectVersion,
   version,
 } from "@meridian-flow/mars-schema";
 
+export type {
+  Answer,
+  DependencyEntry,
+  LockedDependency,
+  Need,
+  ResolvedDependency,
+} from "@meridian-flow/mars-schema";
 export { rewriteBlock };
+
+export const resolveGraph = (input: Omit<Parameters<typeof resolve>[0], "engine">) =>
+  resolve({ ...input, engine: { mars: MARS_VERSION } });
+export const selectedItems = (input: Parameters<typeof selectItems>[0]) => selectItems(input);
 
 export const MARS_VERSION = version();
 export const GRAMMAR_VERSION = `mars-${MARS_VERSION}+flow-17`;

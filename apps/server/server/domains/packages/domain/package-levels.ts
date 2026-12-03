@@ -10,6 +10,7 @@ import {
   type PackageDiagnostic,
   sourceDigest,
 } from "./compile-package.js";
+import { importsByName, type LevelImport } from "./import/level-imports.js";
 import { PACKAGES_DIR, splitLevel } from "./level-packages.js";
 import { MANIFEST_PATH, readManifest } from "./mars.js";
 
@@ -29,6 +30,11 @@ export interface PackageLevel {
   level: AgentLevel;
   root: CompiledPackage | null;
   imports: Array<{ name: string; package: CompiledPackage }>;
+}
+
+export interface LivePackageLevel extends PackageLevel {
+  level: AgentsLevel;
+  held: ReadonlyMap<string, LevelImport>;
 }
 
 export const folderOf = (name: string): string => `${PACKAGES_DIR}${name}/`;
@@ -89,14 +95,20 @@ export function createPackageLevels(input: {
   type Saves = Awaited<ReturnType<typeof readSaves>>;
 
   async function fromFiles(userId: string, projectId: string | undefined) {
-    const read = async (level: AgentsLevel) =>
-      splitLevel(level, await input.levelFiles.read({ level, userId, projectId }));
-    const [user, project] = await Promise.all([read("user"), read("project")]);
-    const compileLevel = (split: typeof user) => ({
-      root: split.root ? compile(split.root) : null,
-      imports: split.imports.map((item) => ({ name: item.name, package: compile(item.source) })),
-    });
-    return levelsOf({ user: compileLevel(user), project: compileLevel(project) });
+    const read = async (level: AgentsLevel): Promise<LivePackageLevel> => {
+      const live = await input.levelFiles.read({ level, userId, projectId });
+      const split = splitLevel(level, live);
+      return {
+        level,
+        root: split.root ? compile(split.root) : null,
+        imports: split.imports.map((item) => ({ name: item.name, package: compile(item.source) })),
+        held: importsByName(
+          split.imports.map(({ name, source }) => ({ name, files: source.files })),
+          live.directories,
+        ),
+      };
+    };
+    return Promise.all([read("user"), read("project")]);
   }
 
   async function fromSaves(saves: Saves) {
@@ -107,13 +119,14 @@ export function createPackageLevels(input: {
           package: save.packageRevisionId ? await savedPackage(save.packageRevisionId) : undefined,
         })),
       );
+      const imports = packages.flatMap((item) =>
+        item.folder !== "" && item.package
+          ? [{ name: nameOf(item.folder), package: item.package }]
+          : [],
+      );
       return {
         root: packages.find((item) => item.folder === "")?.package ?? null,
-        imports: packages.flatMap((item) =>
-          item.folder !== "" && item.package
-            ? [{ name: nameOf(item.folder), package: item.package }]
-            : [],
-        ),
+        imports,
       };
     };
     const [user, project] = await Promise.all([

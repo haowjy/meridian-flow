@@ -11,6 +11,7 @@ type Review = Extract<InspectImportResponse, { ok: true }>;
 
 export async function inspect(session: Session, request: InspectImportRequest): Promise<Review> {
   const result = await session.request("POST", "/api/agents/imports/inspect", request, {
+    timeoutMs: 65_000,
     decode: jsonResponse(inspectImportResponseSchema),
   });
   if (!result.ok) throw new CliError("http_error", result.error.message, { details: result.error });

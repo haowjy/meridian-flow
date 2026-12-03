@@ -34,8 +34,9 @@ is in the [Agent definition][definitions] and [package][packages] pages.
   Info is kept in the package status and stored rows (the editor marks a key "not in effect" from
   `field.unknown`); `shownFindings` (`@meridian/contracts/agents`) drops it, and every list, chip,
   count, Save result and the `save_agents` text goes through it. Flow adds only what
-  Mars can't judge: its tool projection, model availability, unreadable files, and missing or unreadable
-  dependencies. Flow vendors no dependencies yet. Compile keeps authored skill and subagent names
+  Mars can't judge: its tool projection, model availability, unreadable files, and whether a
+  dependency name is held at the same level. A hand-made folder can stand in for that name.
+  Compile keeps authored skill and subagent names
   and discards Mars's package-local `skill-ref.*` findings. A name only gets a verdict against a
   project's catalog.
 - An unavailable Agent is stored with its diagnostics and no definition, so
@@ -68,11 +69,14 @@ is in the [Agent definition][definitions] and [package][packages] pages.
   skill's support files do not become package text. Paths in the result are relative to that
   package; the map does not include Flow's `import.toml`. That record says where the copy came
   from and names its upstream baseline by digest. Read it independently of Mars: unreadable
-  record text yields a warning, not a package error. The files query projects the live record's
-  title, URL, version and commit; it does not read a credential or require a saved revision.
+  record text yields a warning, not a package error. The files query gives the import's
+  title, URL, version, commit, whether it was chosen, and which chosen roots reach it through
+  live manifests. A removed row uses its saved import record for identity so it can still show
+  which live imports need it.
 - **Inspect and Import** are separate presses (`POST /api/agents/imports/inspect` and
   `POST /api/agents/imports`). Inspect returns a commit pin, selectable source paths, what
-  won't run or won't land, and the same package check Save uses. It writes nothing.
+  won't run or won't land, dependencies the level would gain, and the same package check Save
+  uses. It writes nothing.
   Without an explicit URL ref, Mars picks the newest version tag from `listTags`, or the default
   branch if no tag is a version. A bare marketplace URL takes its first readable local plugin;
   an explicit plugin hint selects another. The other plugins' skill trees aren't part of that
@@ -88,6 +92,21 @@ is in the [Agent definition][definitions] and [package][packages] pages.
   A broken or newer manifest lands unchanged with Save findings, not a fetch failure.
   Baselines use `AgentRevisionStore.keepSource` and `readSourceByDigest` at the `upstream`
   coordinate: just file bytes and a digest in `agent_package_revisions`, no definition rows.
+- **Dependencies live beside their requesters.** `resolve-level.ts` asks Mars to resolve a
+  manifest of the level's chosen imports, locked at each `[taken]` row and the commit just
+  reviewed. Locked trees answer from kept baselines; a GitHub subtree is fetched relative
+  to its folder but answered to Mars with repository paths. Marketplace plugins don't
+  declare Mars dependencies: they are left out of the manifest and skip resolve when imported
+  directly. If the level can't resolve, try again with just the new root and the same locks.
+  Import never moves an existing dependency to another commit. If the new root still cannot
+  bring its dependencies, its own files land and `[taken].unresolved` supplies one warning
+  on `import.toml`.
+- Mars selects items from each resolved root and Flow takes their union, mapping names back
+  to source paths. Only missing packages and dependencies reached by the new import need
+  full trees for selection: a retained baseline has the items already taken, not everything
+  a new requester might ask for. A shared dependency gains new files without replacing
+  the writer's text. Import writes and saves the whole set together. A folder the writer
+  owns with no import record can satisfy the dependency's name without a second copy.
 - **A package is used only once it is saved.** The catalog reads each package's latest Save
   (`agent_package_saves`, append-only: the row with the highest `seq` is the saved version, a null
   revision means the package was removed), never the files. `package-levels.ts` builds the three
@@ -196,7 +215,9 @@ is in the [Agent definition][definitions] and [package][packages] pages.
   never the chat override or the effective model settings it returns to the turn.
 
 - **Fetching a tree** goes through the `PackageFetcher` port (`ports/package-fetcher.ts`): `fetchTree({ url, pin? }, budget)`
-  returns the resolved commit SHA, the ref and import root the URL named, and the files as bytes under that root. A
+  returns the resolved commit SHA, the ref and import root the URL named, and the files as bytes under that root.
+  `listTags` returns tags with their peeled commits using GitHub's paginated tag list; `resolveRef` answers
+  the resolver's branch, tag or commit needs. A
   `pin` (the `commit`, `ref` and `path` an earlier fetch returned) makes the fetch read exactly that commit with no ref call, so import's second call matches inspect's and survives a deleted branch. A returned tree is read-only. `createGithubPackageFetcher`
   (wired in `lib/compose.ts` behind `createPackageFetchCache`, which keys recent trees by credential scope, URL and full pin so a repeat
   costs no download) resolves the longest leading run of URL segments that names a branch or tag (one `matching-refs` call per kind), peels annotated tags to a

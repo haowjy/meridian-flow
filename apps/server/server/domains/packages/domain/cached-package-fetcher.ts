@@ -11,6 +11,7 @@ export function createPackageFetchCache() {
   let total = 0;
   return (inner: PackageFetcher, credentialKey: string): PackageFetcher => ({
     listTags: (url, budget) => inner.listTags(url, budget),
+    resolveRef: (url, ref, budget) => inner.resolveRef(url, ref, budget),
     async fetchTree(request, budget) {
       const key = ({ commit, ref, path }: Pick<FetchedTree, "commit" | "ref" | "path">) =>
         JSON.stringify([credentialKey, request.url, commit, ref, path]);

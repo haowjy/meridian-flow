@@ -63,6 +63,7 @@ const fakeRepo = (files: Record<string, string>, tags: Record<string, string> = 
 });
 const latest = "a".repeat(40);
 const older = "b".repeat(40);
+const tagObject = "c".repeat(40);
 const skill = (name: string) => `---\nname: ${name}\ndescription: Use ${name}.\n---\n# ${name}\n`;
 const one = "skills/one/SKILL.md";
 const two = "skills/two/SKILL.md";
@@ -129,6 +130,18 @@ const fakeGithub: typeof fetch = async (input, init) => {
     const repo = repos.get(api[1]);
     if (repo) {
       if (api[2] === "commits/HEAD") return Response.json({ sha });
+      if (api[2] === `git/tags/${tagObject}`)
+        return Response.json({ object: { sha: older, type: "commit" } });
+      if (api[2].startsWith("tags?")) {
+        const params = new URLSearchParams(api[2].slice(5));
+        const size = Number(params.get("per_page"));
+        const at = (Number(params.get("page")) - 1) * size;
+        return Response.json(
+          Object.entries(repo.tags)
+            .slice(at, at + size)
+            .map(([name, sha]) => ({ name, commit: { sha } })),
+        );
+      }
       const prefix = /^git\/matching-refs\/tags(?:\/(.*))?$/.exec(api[2]);
       if (prefix) {
         return Response.json(
@@ -294,7 +307,14 @@ assert.deepEqual(
   (await catalog.files(userId, { projectId })).packages.find(
     ({ folder }) => folder === first.folder,
   )?.import,
-  { title: "tagged", url: source("tagged"), version: "v2.10.0", commit: latest },
+  {
+    title: "tagged",
+    url: source("tagged"),
+    version: "v2.10.0",
+    commit: latest,
+    chosen: true,
+    requiredBy: [],
+  },
 );
 const baseline = await store.readSourceByDigest("upstream", record.record.taken.baseline ?? "");
 assert.ok(baseline);
@@ -379,3 +399,173 @@ assert.ok(
 );
 console.log("marketplace Import scoped the tree and kept the selected plugin's own text");
 assert.equal((await inspect("missing")).ok, false);
+
+const manifest = (name: string) => `[package]\nname = "${name}"\nversion = "1.0.0"\nschema = 1\n`;
+const declares = (name: string, repo: string, range: string, skills: string[], subpath = "") =>
+  `[dependencies.${name}]\nurl = "${source(repo)}"\nversion = "${range}"\nskills = ${JSON.stringify(skills)}\n` +
+  (subpath ? `subpath = "${subpath}"\n` : "");
+const cSkill = "skills/third/SKILL.md";
+repos.set(
+  "base",
+  fakeRepo(
+    {
+      "nested/mars.toml": manifest("base"),
+      [`nested/${one}`]: skill("one"),
+      [`nested/${two}`]: skill("two"),
+    },
+    {
+      ...Object.fromEntries(Array.from({ length: 100 }, (_, index) => [`nightly-${index}`, sha])),
+      "v1.0.0": older,
+      "v2.0.0": latest,
+    },
+  ),
+);
+repos.set("spare", fakeRepo({ "mars.toml": manifest("spare"), [cSkill]: skill("third") }));
+repos.set(
+  "a",
+  fakeRepo({ "mars.toml": manifest("a") + declares("base", "base", "^1", ["one"], "nested") }),
+);
+repos.set(
+  "b",
+  fakeRepo({ "mars.toml": manifest("b") + declares("base", "base", "^1", ["two"], "nested") }),
+);
+repos.set(
+  "conflict",
+  fakeRepo({
+    "mars.toml": manifest("conflict") + declares("base", "base", "^2", ["two"], "nested"),
+  }),
+);
+repos.set(
+  "c",
+  fakeRepo({ "mars.toml": manifest("c") + declares("spare", "spare", "*", ["third"]) }),
+);
+repos.set(
+  "gone",
+  fakeRepo({ "mars.toml": manifest("gone") + declares("vanished", "vanished", "*", ["one"]) }),
+);
+
+const requests: string[] = [];
+const tracing = createGithubPackageFetcher({
+  fetch: (url, init) => {
+    requests.push(String(url));
+    return fakeGithub(url, init);
+  },
+});
+assert.equal(await tracing.resolveRef(source("base"), tagObject, createFetchBudget()), older);
+const reviewDeps = async (url: string, projectId: string) => {
+  const review = await catalog.inspectImport({
+    fetcher: tracing,
+    userId,
+    request: { projectId, url },
+  });
+  assert.ok(review.ok);
+  return review;
+};
+const depsImport = async (repo: string, projectId = "dependencies") => {
+  const url = source(repo);
+  const review = await reviewDeps(url, projectId);
+  const result = await catalog.importPackage({
+    fetcher: tracing,
+    userId,
+    request: { projectId, url, level: "project", pin: review.pin },
+    runWrite,
+  });
+  assert.ok(result.ok);
+  return { review, packages: result.packages };
+};
+const projectFiles = async (projectId = "dependencies") =>
+  (await levelFiles.read({ level: "project", userId, projectId })).files;
+const firstDeps = await depsImport("a");
+assert.deepEqual(firstDeps.review.dependencies, [{ name: "base", title: "base" }]);
+assert.deepEqual(
+  firstDeps.packages.map(({ folder }) => folder),
+  ["packages/a/", "packages/base/"],
+);
+assert.equal((await projectFiles())[`packages/base/${one}`], skill("one"));
+assert.equal((await projectFiles())[`packages/base/${two}`], undefined);
+assert.ok(requests.some((url) => url.endsWith("/base/tags?per_page=100&page=2")));
+assert.ok(
+  !firstDeps.packages[0].outcome.findings.some(({ code }) => code === "flow.dependency-missing"),
+);
+
+requests.length = 0;
+const expandedDeps = await depsImport("b");
+assert.deepEqual(expandedDeps.review.dependencies, []);
+assert.deepEqual(
+  expandedDeps.packages.map(({ folder }) => folder),
+  ["packages/b/", "packages/base/"],
+);
+assert.equal((await projectFiles())[`packages/base/${two}`], skill("two"));
+assert.ok(requests.every((url) => !url.includes("/example/a/")));
+const statuses = (await catalog.files(userId, { projectId: "dependencies" })).packages;
+assert.deepEqual(statuses.find(({ folder }) => folder === "packages/base/")?.import?.requiredBy, [
+  "a",
+  "b",
+]);
+assert.equal(statuses.find(({ folder }) => folder === "packages/base/")?.import?.chosen, false);
+assert.equal(statuses.filter(({ import: item }) => item?.title === "base").length, 1);
+console.log(
+  "A installed only Base/one from a nested repository path; B added only Base/two without fetching A",
+);
+
+const conflict = await depsImport("conflict");
+assert.deepEqual(
+  conflict.packages.map(({ folder }) => folder),
+  ["packages/conflict/"],
+);
+const conflictWarnings = conflict.packages[0].outcome.findings.filter(
+  ({ code }) => code === "flow.dependency-unresolved",
+);
+assert.equal(conflictWarnings.length, 1);
+assert.equal(conflictWarnings[0].file, "import.toml");
+assert.equal(conflictWarnings[0].severity, "warning");
+const afterConflict = await depsImport("c");
+assert.deepEqual(
+  afterConflict.packages.map(({ folder }) => folder),
+  ["packages/c/", "packages/spare/"],
+);
+assert.equal((await projectFiles())[`packages/spare/${cSkill}`], skill("third"));
+console.log(
+  "a conflicting import landed with one unresolved Warning; C still installed its unrelated dependency",
+);
+
+const gone = await depsImport("gone");
+assert.deepEqual(
+  gone.packages.map(({ folder }) => folder),
+  ["packages/gone/"],
+);
+assert.ok(
+  gone.packages[0].outcome.findings.some(({ code }) => code === "flow.dependency-unresolved"),
+);
+assert.ok(gone.packages[0].outcome.findings.some(({ code }) => code === "flow.dependency-missing"));
+console.log("a missing dependency repository left the import's own files with a Warning");
+
+const chosenBase = await depsImport("base/tree/v1.0.0/nested");
+assert.deepEqual(
+  chosenBase.packages.map(({ folder }) => folder),
+  ["packages/base/"],
+);
+assert.equal(
+  (await catalog.files(userId, { projectId: "dependencies" })).packages.find(
+    ({ folder }) => folder === "packages/base/",
+  )?.import?.chosen,
+  true,
+);
+console.log("choosing Base directly promoted the same folder");
+
+levelFiles.remove("project", "packages/base/import.toml");
+const hand = await depsImport("a");
+assert.deepEqual(
+  hand.packages.map(({ folder }) => folder),
+  ["packages/a/"],
+);
+assert.deepEqual(hand.review.dependencies, []);
+assert.ok(
+  !hand.packages[0].outcome.findings.some(({ code }) => code === "flow.dependency-missing"),
+);
+assert.equal((await projectFiles())["packages/base/mars.toml"], manifest("base"));
+assert.equal((await projectFiles())["packages/base/import.toml"], undefined);
+assert.ok(
+  Object.keys(await projectFiles()).every((path) => !path.startsWith("packages/base (2)/")),
+);
+console.log("a hand-made Base satisfied the name without being overwritten or duplicated");

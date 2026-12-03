@@ -1,6 +1,7 @@
 import type { ReasoningLevel } from "@meridian/contracts/agents";
 import { canonicalizeJsonObject } from "../../../shared/canonical-json.js";
 import { sha256 } from "./helpers.js";
+import { IMPORT_RECORD_PATH, readPackageImport } from "./import/import-record.js";
 import {
   type AgentFields,
   type AgentModelEntry,
@@ -71,6 +72,7 @@ export interface CompiledPackage {
   agents: CompiledAgent[];
   skills: Array<{ slug: string; diagnostics: PackageDiagnostic[] }>;
   findings: PackageDiagnostic[];
+  dependencyNames: string[];
 }
 
 export const isError = (item: { severity: string }): boolean => item.severity === "error";
@@ -83,7 +85,10 @@ export function compilePackage(
   const problems = input.problems ?? {};
   const prepared = readPackage(files);
   const verdict = checkFiles(files, Object.keys(problems));
-  const manifest = manifestFindings(verdict, files, problems);
+  const manifest = compileManifest(verdict, files, problems);
+  const imported = readPackageImport(files);
+  const unresolved =
+    imported && "record" in imported ? imported.record.taken.unresolved : undefined;
   const packageErrors = manifest.filter(isError);
   const skills = readSkills(prepared, verdict, problems, packageErrors);
 
@@ -120,8 +125,18 @@ export function compilePackage(
     problems,
     skills: [...skills].map(([slug, diagnostics]) => ({ slug, diagnostics })),
     agents,
+    dependencyNames: verdict.missing_dependencies.map(({ name }) => name),
     findings: distinct([
       ...manifest,
+      ...(imported && "finding" in imported ? [imported.finding] : []),
+      ...(unresolved
+        ? [
+            flow(IMPORT_RECORD_PATH, "dependency-unresolved", unresolved, "warning", [
+              "taken",
+              "unresolved",
+            ]),
+          ]
+        : []),
       ...agents.flatMap((agent) => agent.diagnostics),
       ...[...skills.values()].flat(),
       ...Object.keys(verdict.diagnostics).flatMap((file) => foundIn(verdict, file)),
@@ -237,7 +252,7 @@ const foundIn = (verdict: Check, file: string): PackageDiagnostic[] =>
     .filter((item) => !item.code.startsWith("skill-ref."))
     .map((item) => fromMars(file, item));
 
-function manifestFindings(
+function compileManifest(
   verdict: Check,
   files: SkillFiles,
   problems: Record<string, string>,
@@ -248,30 +263,21 @@ function manifestFindings(
   if (files[MANIFEST_PATH] === undefined) {
     return [flow(MANIFEST_PATH, "manifest-missing", "The package has no mars.toml")];
   }
-  const findings = foundIn(verdict, MANIFEST_PATH);
-  for (const { name } of verdict.missing_dependencies) {
-    findings.push(
+  return foundIn(verdict, MANIFEST_PATH);
+}
+
+export function manifestFindings(pkg: CompiledPackage, held: ReadonlySet<string>) {
+  return pkg.dependencyNames
+    .filter((name) => !held.has(name))
+    .map((name) =>
       flow(
         MANIFEST_PATH,
         "dependency-missing",
-        `Dependency "${name}" isn't in this package, and Flow can't fetch it`,
+        `Dependency "${name}" isn't imported at this level`,
         "warning",
         ["dependencies", name],
       ),
     );
-  }
-  for (const { name } of verdict.unreadable_dependencies) {
-    findings.push(
-      flow(
-        MANIFEST_PATH,
-        "dependency-unreadable",
-        `Dependency "${name}" can't be read`,
-        "warning",
-        ["dependencies", name],
-      ),
-    );
-  }
-  return findings;
 }
 
 function readSkills(
