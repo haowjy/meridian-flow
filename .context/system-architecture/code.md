@@ -137,7 +137,9 @@ The app and the landing site take their colours from it.
 
 The text and ProseMirror codecs, and the link rules the server and client share.
 
-MDX is the wire format and plain Markdown a subset. It never imports `agent-edit`, and every serialize takes a `DocumentLinkScope`.
+The app uses `markup` to render rich text and handle editor paste. `agent-edit` uses it for the
+model's document reads and writes. MDX is the wire format and plain Markdown a subset. `markup`
+never imports `agent-edit`, and every serialize takes a `DocumentLinkScope`.
 
 - Kind: package
 - Paths: `packages/markup/src`

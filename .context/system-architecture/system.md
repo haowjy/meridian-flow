@@ -72,7 +72,7 @@ Renders pages on the server and owns sign-in (`/login`, `/logout`, `/end-session
 
 `@meridian/server`: Nitro. REST, the thread-event socket, the Loro socket and the domains behind them.
 
-One process serves `/api/*`, the thread socket at `/api/threads/ws`, and the Loro room socket at `/ws/loro` (documents' rooms and the tree lists'). The app graph owns the thread hub and Loro gateway. The hub, rooms and model-call credit holds live in process memory, so there must be one steady-state replica. During a rolling deploy, each process sees only its own holds.
+The server owns chat, documents and files. One process serves `/api/*`, the thread socket at `/api/threads/ws`, and the Loro room socket at `/ws/loro` (documents' rooms and the tree lists'). The app graph owns the thread hub and Loro gateway. The hub, rooms and model-call credit holds live in process memory, so there must be one steady-state replica. During a rolling deploy, each process sees only its own holds.
 
 - Kind: service
 - Paths: `apps/server/nitro.config.ts`, `apps/server/server/lib/app.ts`, `apps/server/server/lib/compose.ts`, `apps/server/server/plugins/startup.ts`
