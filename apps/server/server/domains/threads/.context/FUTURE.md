@@ -17,7 +17,7 @@ and Chinese relevance set.
 
 ## More prompt epoch causes
 
-Other `beginPromptEpoch` causes are deferred: a fork with a fresh bake, a refresh when
+Other prompt epoch causes are deferred: a fork with a fresh bake, a refresh when
 the provider cache is already known cold, and a forced refresh. Each would be a named
 boundary turn ([frozen prefix][kb-frozen-prefix]).
 

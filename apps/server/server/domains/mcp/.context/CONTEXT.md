@@ -61,9 +61,9 @@ connections are prompt text, not tool definitions.
   and `baked_connections` filled, only when the thread's tool policy includes `mcp_call`: an Agent
   that denies it never reads the writer's connections or their descriptions.
 - **Which bake reads what.** A new chat, a handoff that does not reuse its source's bake, and every
-  compaction read the connections now, the project's over the account's (`resolveByName`). A
+  prompt epoch read the connections now, the project's over the account's (`resolveByName`). A
   subagent takes its parent's bake in effect, at each prompt it writes (first turn and each
-  compaction), so a connection added since is not offered to it. A fork inherits the bake. No
+  epoch), so a connection added since is not offered to it. A fork inherits a current bake. No
   network call is made while a bake is composed or saved; saving a prompt starts the checks its
   connections are due (`saved`), in the background, after the transaction that saved it commits
   (`afterCommit`), so a rolled-back bake starts none.
@@ -108,7 +108,11 @@ connections are prompt text, not tool definitions.
   journaled as `tool.connection_call` (sent, then finished) for the chat's live rows; the final
   typed result (`McpRunResult`) lists every call. Limits are `SCRIPT_LIMITS`, which the tool
   description reads.
-- **After a compaction** each `mcp_describe` emits `McpDescribeAfterCompaction` (source
+- **Deferred built-ins.** Before querying the connections port, runtime
+  `mcp_describe` resolves held deferred tool names from the built-in registry.
+  It returns their description and input schema without connection records.
+  The model calls these tools directly, never through `mcp_call` or `mcp_run`.
+- **After a compaction** each connection describe emits `McpDescribeAfterCompaction` (source
   `mcp.describe`, `responseId`, `names`, `ms`). The round trip it adds is the model response that
   issued it, so `model_responses.latency_ms` on `responseId` gives the time to sum (owner question
   12 waits on this number).

@@ -1,3 +1,4 @@
+import type { Tool } from "@meridian-flow/runtime/gateway";
 import type { ZodError, z } from "zod";
 
 export type InvalidArgumentIssue = {
@@ -28,11 +29,34 @@ export function isInvalidArgumentsResult(value: unknown): value is InvalidArgume
 export function renderInvalidArguments(
   toolName: string,
   issues: readonly InvalidArgumentIssue[],
+  definition?: Tool,
+  deferred = false,
 ): string {
+  const fields = definition ? canonicalFields(definition.inputSchema) : [];
+
   return [
     `Invalid arguments for ${toolName}:`,
     ...issues.map(({ path, message }) => `- ${path}: ${message}`),
-  ].join("\n");
+    fields.length ? `Accepted fields: ${fields.join(", ")}.` : undefined,
+    deferred && definition ? renderInputSchema(definition) : undefined,
+  ]
+    .filter(Boolean)
+    .join("\n");
+}
+
+function canonicalFields(schema: Record<string, unknown>): string[] {
+  const fields = new Set(Object.keys(schema.properties ?? {}));
+  for (const alternatives of [schema.oneOf, schema.anyOf]) {
+    if (!Array.isArray(alternatives)) continue;
+    for (const alternative of alternatives) {
+      for (const field of canonicalFields(alternative)) fields.add(field);
+    }
+  }
+  return [...fields];
+}
+
+export function renderInputSchema(tool: Tool): string {
+  return `Input schema: ${JSON.stringify(tool.inputSchema)}`;
 }
 
 export function parseToolInput<T extends z.ZodType>(

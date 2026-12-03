@@ -26,6 +26,7 @@ import type {
   ThreadMessageArgs,
   ThreadReportArgs,
   ToolCallInput,
+  ToolExecutionContext,
   ToolExecutor,
 } from "../tools/index.js";
 import { contentForBlockInput, localBlockFromEvent } from "./block-helpers.js";
@@ -54,7 +55,8 @@ export interface ToolDispatchDeps extends FrontierRecordingDeps {
   askRequests: Pick<AskService, "request">;
 }
 
-export interface ToolDispatchContext {
+export interface ToolDispatchContext
+  extends Pick<ToolExecutionContext, "policy" | "advertisedTools" | "modelRoute"> {
   workBinding?: ThreadWorkBinding;
   thread: Thread;
   lease: Lease;
@@ -351,6 +353,9 @@ export async function dispatchToolCall(
       threadId: ctx.threadId,
       turnId: ctx.currentTurn.id,
       responseIdentity: { modelResponseId: ctx.responseId },
+      policy: ctx.policy,
+      advertisedTools: ctx.advertisedTools,
+      modelRoute: ctx.modelRoute,
       workBinding: ctx.workBinding,
       commandOwner: {
         accountId: ctx.thread.userId as UserId,

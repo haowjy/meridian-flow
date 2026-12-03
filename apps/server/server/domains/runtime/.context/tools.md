@@ -10,6 +10,12 @@ tools](history-tools.md).
 the published Zod input, execution handler, capability, timeout/sequential
 flags, advertisement, typed-result renderer, and history classification.
 Composition supplies every core handler; schema-only stubs are not advertised.
+A held registration with `advertise: false` that is absent from the tool list is
+deferred, not disabled. The bake names it beside the connection catalogue. The
+model calls it directly by name; it can inspect the schema through `mcp_describe`
+if held, and an argument error includes the schema even without `mcp_describe`.
+`save_agents` is deferred. `return_result` is kept out of the base list but
+advertised explicitly to subagents that hold it.
 
 Dispatch returns both `content` (what the model saw: text parts, and media parts
 once a tool produces them) and typed `result` (including errors). A registration's
@@ -29,6 +35,11 @@ server is its own outcome and never `tool_timeout`; see the [mcp domain](../../m
 A model's call to a connection's tool by the tool's own name is refused with a fact line (`ownNameRefusal`).
 At the loop's tool policy gate, the model receives the `reason` verbatim. The settled result
 also carries a structured `refusal` for the writer's localized copy.
+A missing or unheld tool teaches a known alias when its target is advertised,
+then lists the tool names in the actual request. Schema errors keep the issue
+list and name the canonical fields. `tool.wrong_call` records the serving
+model and provider, tool name, error kind, and top-level argument keys with
+identifier syntax only. It records no argument values, parser output or prose.
 `ConnectionsPort.callsRan` is the one "these calls ran and are not undone" text: a failed `mcp_run`'s call list and the restart stub of an unfinished connection call both open with it.
 The model's skill path is read-only; `write` and `grep` refuse it. The
 canonical tool schemas live in runtime and their handlers are bound from

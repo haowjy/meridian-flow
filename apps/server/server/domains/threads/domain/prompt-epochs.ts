@@ -82,3 +82,8 @@ async function requireBake(deps: PromptEpochReader, id: string): Promise<PromptB
   if (!bake) throw new PromptBakeNotFoundError(id);
   return bake;
 }
+
+// Replaced by the legacy tool-surface check when the flat tools ship.
+export function bakeIsStale(_bake: PromptBake): boolean {
+  return false;
+}

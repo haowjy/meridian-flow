@@ -1,10 +1,12 @@
 import type { ResponseAuthorship } from "@meridian/contracts";
+import type { ToolPolicy } from "@meridian/contracts/agents";
 import type {
   ModelEditKey,
   ModelEditOutcome,
   ModelEditToolResult,
 } from "@meridian/contracts/drafts";
 import type { McpScriptCall } from "@meridian/contracts/mcp";
+import type { ToolWrongCallKind } from "@meridian/contracts/observability";
 import type { ThreadId, TurnId } from "@meridian/contracts/runtime";
 import type {
   ModelThreadReportResult,
@@ -19,7 +21,7 @@ import type {
   ToolContentPart,
 } from "@meridian/contracts/threads";
 import type { ThreadWorkBinding } from "@meridian/contracts/works";
-import type { ModelInfo, Tool } from "@meridian-flow/runtime/gateway";
+import type { GenerateResult, ModelInfo, Tool } from "@meridian-flow/runtime/gateway";
 import type { z } from "zod";
 import type { ResultEvidence } from "../../../shared/model-evidence.js";
 import type { AskRequestOutcome } from "../asks/ask-service.js";
@@ -34,6 +36,8 @@ export interface ToolCallInput {
   arguments: Record<string, unknown>;
   argumentsParseError?: { raw: string; message: string };
 }
+
+export type ToolModelRoute = Pick<GenerateResult, "model" | "provider">;
 
 export interface ToolExecutionContext {
   threadId: ThreadId;
@@ -64,6 +68,9 @@ export interface ToolExecutionContext {
   frontiers?: FrontierLookups;
   shownNames?: () => Promise<Uint8Array[]>;
   model?: ModelInfo;
+  modelRoute?: ToolModelRoute;
+  policy?: ToolPolicy;
+  advertisedTools?: readonly Tool[];
 }
 
 export interface ToolExecutionResult {
@@ -103,6 +110,8 @@ export interface ToolHandlerContext {
   shownNames?: () => Promise<Uint8Array[]>;
   model?: ModelInfo;
   modelEdit?: ModelEditContext;
+  deferredTool?: (name: string) => Tool | undefined;
+  reportWrongCall?: (kind: Extract<ToolWrongCallKind, "edit_not_found" | "edit_ambiguous">) => void;
 }
 
 export interface ModelEditContext {

@@ -11,6 +11,7 @@ import { creditsExhaustedError, type ModelCall } from "../model-call.js";
 import { MediaResolutionError } from "../ports/media-resolver.js";
 import { appendSubagentActivityForToolChangeBestEffort } from "../spawn/activity-event.js";
 import { admitRun } from "../spawn/run-admission.js";
+import { emitWrongCall } from "../tools/wrong-call.js";
 import { prepareAdoptedWriterTurn, prepareBoundaryRequest } from "./boundary-preparation.js";
 import type { CompactionDecision } from "./compaction/decision.js";
 import { hasUncompactedCompactionNotes } from "./compaction/notes-step.js";
@@ -756,6 +757,8 @@ export async function executeLoop({
               return cancelExit();
             }
 
+            const modelRoute = { model: result.model, provider: result.provider };
+            const advertisedTools = request.tools ?? [];
             const batchOutcomes: ToolDispatchOutcome[] = [];
             for (const call of toolCallsFromResult) {
               if (isCancelled()) {
@@ -766,13 +769,14 @@ export async function executeLoop({
                 const ownName = built.policy.has("mcp_call")
                   ? await deps.connections?.ownNameRefusal(thread, call.name)
                   : null;
+                emitWrongCall(eventSink, modelRoute, call, "unknown_tool");
                 const persistedRejection = await persistToolOutcome({
                   deps,
                   lease: input.lease,
                   threadId: input.threadId,
                   turn: currentTurn,
                   call,
-                  outcome: toolPolicyDenial(call.name, ownName),
+                  outcome: toolPolicyDenial(call.name, ownName, advertisedTools),
                   blockSeq,
                 });
                 blockSeq = persistedRejection.nextBlockSeq;
@@ -812,6 +816,9 @@ export async function executeLoop({
                   planningBlockIds,
                   credited,
                   replyMutations: reply,
+                  modelRoute,
+                  policy: built.policy,
+                  advertisedTools,
                   ...(built.resolvedModel ? { model: built.resolvedModel } : {}),
                 },
               );
