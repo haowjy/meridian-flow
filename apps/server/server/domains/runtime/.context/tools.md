@@ -10,8 +10,10 @@ tools](history-tools.md).
 the published Zod input, execution handler, capability, timeout/sequential
 flags, advertisement, typed-result renderer, and history classification.
 Composition supplies every core handler; schema-only stubs are not advertised.
+New bakes omit `mcp_run` when there are no baked connections.
 A held registration with `advertise: false` that is absent from the tool list is
-deferred, not disabled. The bake names it beside the connection catalogue. The
+deferred, not disabled. The bake lists its name and the first line of its tool
+description beside the connection catalogue. The
 model calls it by name, directly or through `mcp_call`, and reads its schema through
 `mcp_describe`. Holding any deferred tool adds both helpers to the callable
 policy. The connection grant comes from the Agent's original policy, before

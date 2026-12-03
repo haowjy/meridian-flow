@@ -15,7 +15,9 @@ runtime.
 
 Branch requests preserve the source request's fields (output limit, tools, tool
 choice, reasoning, cache key, cache retention) and add only the summary instruction, so the
-cached prefix doesn't change. The warm branch's retained-scope rule exempts
+cached prefix doesn't change. The keep-open instruction embeds the read schema
+only if the request doesn't already advertise `read` (the rolling path never
+advertises tools). The warm branch's retained-scope rule exempts
 `## Documents to keep open`, so documents shown only in the retained tail can be
 listed; the rolling path sees only the cut, and the server's recent-document defaults
 cover the tail there.

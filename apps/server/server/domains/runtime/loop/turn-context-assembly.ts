@@ -168,6 +168,9 @@ export async function composeLivePromptBake(
     input.connections
       ? await input.connections.bake(thread)
       : { bakedConnections: [], catalogue: null };
+  const tools = connections.bakedConnections.length
+    ? agentContext.tools
+    : agentContext.tools.filter((tool) => tool.name !== "mcp_run");
   const composedSystemPrompt = assembleComposedSystemPrompt({
     basePrompt: agentContext.agentBody,
     appendPrompt: agentContext.appendPrompt,
@@ -186,14 +189,14 @@ export async function composeLivePromptBake(
     workBinding: { workId: current.execution.scope.workId, draftId: current.execution.draftId },
     composedSystemPrompt,
     bakedSkillSlugs: availableSkills.map((skill) => skill.slug),
-    bakedTools: agentContext.tools as unknown as PromptBake["bakedTools"],
+    bakedTools: tools as unknown as PromptBake["bakedTools"],
     bakedConnections: connections.bakedConnections,
   };
   const bakeContent = {
     ...content,
     contentHash: hashPromptBakeContent(content),
   };
-  return { bakeContent, availableSkills, namedSubagents, workContext, agentContext };
+  return { bakeContent, tools, availableSkills, namedSubagents, workContext, agentContext };
 }
 
 async function recordedConnectionCalls(
@@ -294,7 +297,8 @@ export async function prepareNextTurnContext(
           : null
       : null;
     if (rebakeCause) {
-      const { bakeContent } = await composeLivePromptBake(input, agentContext);
+      const { bakeContent, tools: liveTools } = await composeLivePromptBake(input, agentContext);
+      tools = liveTools;
       pendingBake = { kind: rebakeCause, content: bakeContent };
       systemPrompt = bakeContent.composedSystemPrompt;
       bakedWorkBinding = bakeContent.workBinding;
@@ -309,7 +313,8 @@ export async function prepareNextTurnContext(
       );
     }
   } else {
-    const { bakeContent } = await composeLivePromptBake(input, agentContext);
+    const { bakeContent, tools: liveTools } = await composeLivePromptBake(input, agentContext);
+    tools = liveTools;
     if (input.persistBake && input.bakeInitialPrompt) {
       const result = await input.bakeInitialPrompt(thread.id as ThreadId, {
         ...bakeContent,

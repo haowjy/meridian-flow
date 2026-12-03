@@ -54,13 +54,8 @@ const INVERSE_COUNT = z
 
 export const DocumentVersionSchema = z
   .enum(["draft", "live"])
-  .describe(
-    "Omit for the version your writes change (the document's draft in draft mode, including `~/spaces/me/`; account files, scratch and other Works are live). `live` reads the text as the user sees it, without draft changes.",
-  );
+  .describe("Omit for the version you edit; `live` excludes drafts.");
 export type DocumentVersion = z.output<typeof DocumentVersionSchema>;
-
-export const DOCUMENT_NAMES_DESCRIPTION =
-  "Documents are named without an extension (`Chapter 13`); code and data files keep theirs (`outline.json`). Two things in one folder can have the same name: a listing shows the later one with `~` and a short id (`Kael` and `Kael~b21c`). A path uses the name shown in the listing, including its `~id` when present.";
 
 const FILE_PATH = z.string().min(1);
 
@@ -92,10 +87,7 @@ const editItemSchema = (description?: DocumentViewDescriptions) =>
       .min(1)
       .optional()
       .describe(description?.oldText ?? ""),
-    newText: z
-      .string()
-      .optional()
-      .describe('Replacement or inserted text. Use "" to remove the target.'),
+    newText: z.string().optional().describe("Replacement or inserted text."),
     in: referenceSelector(description?.editIn ?? "").optional(),
     around: z
       .string()
@@ -208,7 +200,7 @@ const readTarget = (description?: DocumentViewDescriptions) => ({
   path: z
     .string()
     .min(1)
-    .describe((description?.readPath ?? "") + DOCUMENT_NAMES_DESCRIPTION),
+    .describe(description?.readPath ?? "Document path."),
   version: DocumentVersionSchema.optional(),
 });
 export const ReadCommandSchema = readInput(ENGINE_TARGET);
@@ -305,10 +297,7 @@ export const WriteFileToolInputSchema = z.preprocess(
   z
     .strictObject({
       path: FILE_PATH.describe("Use the path shown in ls, including any ~id."),
-      content: z
-        .string()
-        .optional()
-        .describe("Whole document text. Omit only to create a folder, with / at the end of path."),
+      content: z.string().optional().describe("Whole document text; omit for a folder."),
     })
     .superRefine(({ path, content }, ctx) => {
       if (path.endsWith("/") === (content !== undefined))

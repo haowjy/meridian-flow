@@ -17,19 +17,21 @@ import type { RecordedDocuments } from "./elide.js";
 const KEEP_OPEN_HEADING = "## Documents to keep open";
 const RECENT_DOCUMENTS_COUNT = 3;
 
-export const keepOpenInstructions = (view: DocumentView) => [
-  KEEP_OPEN_HEADING,
-  "End the summary with this section: one JSON object of ordinary read arguments per line, most important first. No tool calls or code fences.",
-  "Use the read tool's arguments exactly, including path, selectors, format and version. Name only documents this conversation showed. Leave the section empty if none apply.",
-  "The read input schema is:",
-  JSON.stringify(modelToolSchema(readToolInputSchema(view.descriptions))),
-  "Failed or oversized reads are omitted, never retried with different arguments. The server replaces this list with the reads it actually re-shows.",
-  "",
-  "Example:",
-  '{"path":".meridian/scratch/plan"}',
-  '{"path":"Chapter 1#the-duel"}',
-  ...view.descriptions.pagingExamples,
-];
+export function keepOpenInstructions(view: DocumentView) {
+  const schema = JSON.stringify(modelToolSchema(readToolInputSchema(view.descriptions)));
+  return (readAdvertised: boolean) => [
+    KEEP_OPEN_HEADING,
+    "End the summary with this section: one JSON object of ordinary read arguments per line, most important first. No tool calls or code fences.",
+    "Use the read tool's arguments exactly, including path, selectors, format and version. Name only documents this conversation showed. Leave the section empty if none apply.",
+    ...(readAdvertised ? [] : ["The read input schema is:", schema]),
+    "Failed or oversized reads are omitted, never retried with different arguments. The server replaces this list with the reads it actually re-shows.",
+    "",
+    "Example:",
+    '{"path":".meridian/scratch/plan"}',
+    '{"path":"Chapter 1#the-duel"}',
+    ...view.descriptions.pagingExamples,
+  ];
+}
 
 export function parseImportantFiles(text: string): { summary: string; listedLines: string[] } {
   const summary: string[] = [];
