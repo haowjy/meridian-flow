@@ -82,10 +82,7 @@ function compactHeader(view: ResultView, result: AgentEditResultV1): string {
     tail.push(`Copied ${blocks === undefined ? "from" : `${blockCount(blocks)} from`} ${from}.`);
   }
   if (write?.removedCount) {
-    const labels = write.deletedHashes ?? [];
-    tail.push(
-      `removed: ${blockCount(write.removedCount)}${labels.length ? ` (was ${view.labelList(labels)})` : ""}.`,
-    );
+    tail.push(`removed: ${pastBlocks(view, write.deletedHashes ?? [], write.removedCount)}.`);
   }
   if (result.documentEmpty) tail.push("Document is now empty.");
   if (status === "reconciled") tail.push("Later edits were kept.");
@@ -102,12 +99,16 @@ function compactConcurrent(view: ResultView, { groups }: AgentEditConcurrentList
     const who = author === "the user" ? "user" : author;
     return [
       ...(changed?.length ? [`${who} changed ${view.labelList(changed)}.`] : []),
-      ...(removed?.length ? [`${who} removed ${view.labelList(removed)} (from your read).`] : []),
+      ...(removed?.length ? [`${who} removed ${pastBlocks(view, removed)}.`] : []),
       ...(overwritten?.length
-        ? [`${who} changed ${view.labelList(overwritten)} (removed by your edit).`]
+        ? [`${who} changed ${pastBlocks(view, overwritten)}, which your edit removed.`]
         : []),
     ];
   });
+}
+
+function pastBlocks(view: ResultView, labels: readonly string[], count = labels.length): string {
+  return `${blockCount(count)}${labels.length ? ` (was ${view.labelList(labels)})` : ""}`;
 }
 
 function leadingSentence(result: AgentEditResultV1): string {
