@@ -8,7 +8,7 @@
 
 import type { DocumentId, DraftId } from "@meridian/contracts";
 import type { ContextSiblingPosition, Filetype } from "@meridian/contracts/protocol";
-import { childAtSegment, readSegment } from "@meridian/contracts/protocol";
+import { childAtSegment, loroRoomName, readSegment } from "@meridian/contracts/protocol";
 import type { Database } from "@meridian/database";
 import { documents } from "@meridian/database/schema";
 import {
@@ -198,7 +198,10 @@ export interface SourceTree {
     make: (scope: TreeScope, fate: OwnerFate) => { result: T; refused?: boolean },
     checkClosedOwners?: boolean,
   ): Promise<T>;
-  read<T>(view: View, read: (scope: Pick<TreeScope, "writer" | "root" | "view">) => T): Promise<T>;
+  read<T>(
+    view: View,
+    read: (scope: Pick<TreeScope, "list" | "writer" | "root" | "view">) => T,
+  ): Promise<T>;
 }
 
 export function createSourceTree(deps: {
@@ -208,6 +211,7 @@ export function createSourceTree(deps: {
   visiblePath?: (path: string) => boolean;
 }): SourceTree {
   const lists = [deps.list];
+  const list = loroRoomName({ kind: "tree", list: deps.list });
   const visible = (projection: TreeProjection, id: string) =>
     deps.visiblePath?.(pathOf(projection, id).join("/")) ?? true;
 
@@ -362,7 +366,7 @@ export function createSourceTree(deps: {
         const { result } = await deps.store.submit({
           lists,
           make: ([{ writer }]) => {
-            const made = make({ writer, view: target.view, actor: target.actor, root }, fate);
+            const made = make({ list, writer, view: target.view, actor: target.actor, root }, fate);
             if (made.refused) throw new TreeRefusal(made.result);
             return made;
           },
@@ -378,7 +382,7 @@ export function createSourceTree(deps: {
       const root = ROOT;
       return deps.store.read({
         lists,
-        view: ([{ writer }]) => read({ writer, view, root }),
+        view: ([{ writer }]) => read({ list, writer, view, root }),
       });
     },
   };
