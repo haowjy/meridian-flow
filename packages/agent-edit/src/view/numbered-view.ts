@@ -126,7 +126,6 @@ export const numberedView: DocumentView = {
     }
     return lines.join("\n");
   },
-  labels: (projected) => projected.map((_, index) => String(index + 1)),
   labelList: collapseNumericRanges,
   outlineSections: (projected) => new Map(headings(projected).map(({ ref, slug }) => [ref, slug])),
   contextBody: truncateWords,
@@ -140,10 +139,10 @@ export const numberedView: DocumentView = {
     return outline?.section ? `${line}  #${outline.section}` : line;
   },
   changeLine(label, was, now, moved) {
-    return numberedView.blockLine(
-      now === undefined ? `was ${label}` : label,
-      changeBody(was, now, moved),
-    );
+    const body = changeBody(was, now, moved);
+    return label === undefined
+      ? body
+      : numberedView.blockLine(now === undefined ? `was ${label}` : label, body);
   },
 };
 

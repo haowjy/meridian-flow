@@ -8,7 +8,7 @@ export function resolveViewScope(
   labelIds?: readonly string[],
   allowGaps = false,
 ): ScopeResult {
-  const positioned = view.numbering?.resolve(labelIds ?? projected.map(({ key }) => key), request);
+  const positioned = view.numbering.resolve(labelIds ?? projected.map(({ key }) => key), request);
   if (!positioned) return view.resolve(projected, request);
   if (!positioned.ok) return positioned;
 

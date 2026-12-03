@@ -64,20 +64,18 @@ export interface DocumentNumbering {
 export interface DocumentView {
   readonly name: string;
   readonly descriptions: DocumentViewDescriptions;
-  readonly numbering?: DocumentNumbering;
+  readonly numbering: DocumentNumbering;
   /** Resolve non-positional requests against the destination cut. */
   resolve(projected: DocumentProjection, request: ScopeRequest): ScopeResult;
   cleanQuoted(text: string): string;
 
-  /** Labels in document order, shared by the read, receipt and grep. */
-  labels(projected: DocumentProjection): readonly string[];
   labelList(labels: readonly string[]): string;
   outlineSections(projected: DocumentProjection): ReadonlyMap<LoroBlock, string | undefined>;
   contextBody(body: string): string;
   grepExcerpt(passage: ViewPassage, verbose: boolean): { text: string; whole: boolean };
   blockLine(label: string, body: string, outline?: { section?: string }): string;
   changeLine(
-    label: string,
+    label: string | undefined,
     was: string | undefined,
     now: string | undefined,
     moved: boolean,

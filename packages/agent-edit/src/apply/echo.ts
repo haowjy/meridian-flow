@@ -19,22 +19,16 @@ export interface EchoInput {
   agentDeletedBlocks: readonly string[];
 }
 
-export interface DocumentSnapshot {
-  projection: DocumentProjection;
-  blocks: BlockSnapshot[];
-}
-
 export function snapshotProjected(
   projection: DocumentProjection,
   codec: AgentEditCodec,
-): DocumentSnapshot {
+): BlockSnapshot[] {
   const bodies = codec.serializeBlockBodies(projection.map((block) => block.node));
-  const blocks = projection.map(({ key, node }, index) => ({
+  return projection.map(({ key, node }, index) => ({
     key,
     node,
     body: bodies[index].body,
   }));
-  return { projection, blocks };
 }
 
 export function computeEcho(input: EchoInput): EchoHunk[] {

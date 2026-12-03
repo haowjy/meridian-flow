@@ -310,8 +310,13 @@ stateDiagram-v2
   unlabelled --> labelled: read, numbered echo, or first labelled grep
   labelled --> labelled: read or numbered echo replaces labels
   labelled --> labelled: grep keeps labels
-  labelled --> labelled: result with no paragraph labels keeps labels
+  labelled --> labelled: changes view or other unlabelled result keeps labels
 ```
+
+Every paragraph number printed either comes from the snapshot or belongs to a cut
+that will be recorded as the snapshot. A changes read keeps the snapshot: it uses
+the positions frozen for this response, including for removed paragraphs (`was N`).
+It leaves a paragraph unnumbered if the snapshot has no entry for it.
 
 The edit echo prints its changed paragraphs and neighbors; its shift hint compares those
 new labels to the snapshot frozen for the response. The current room is a fallback for

@@ -58,10 +58,7 @@ export async function recordObservation(
       advancesLabels ? "replace" : undefined,
     );
     const recorded = await observedDocument(source.recording, source.documentId);
-    const label =
-      source.view.numbering && source.planning
-        ? (await observedDocument(source.planning, source.documentId)).label
-        : recorded.label;
+    const { label } = await observedDocument(source.planning, source.documentId);
     const groups = await listing(source, { ...recorded, label }, advancesLabels);
     return groups.length
       ? { ...result, frontier, model: { ...result.model, concurrent: { groups } } }
@@ -145,14 +142,9 @@ async function listing(
   }
   if (!byAuthor.size) return [];
 
-  const projected = copy.project();
-  const currentIds = projected.map(({ key }) => key);
-  const previousIds = label?.blockIds ?? currentIds;
-  const numbering = source.view.numbering;
-  const oldLabels = numbering?.labels(previousIds);
-  const byId = numbering
-    ? numbering.labels(advancesLabels ? currentIds : previousIds)
-    : new Map(source.view.labels(projected).map((name, index) => [currentIds[index], name]));
+  const { numbering } = source.view;
+  const oldLabels = numbering.labels(label?.blockIds ?? []);
+  const byId = advancesLabels ? numbering.labels(copy.project().map(({ key }) => key)) : oldLabels;
 
   const pick = (ids: Set<string>, labels: ReadonlyMap<string, string>): string[] | undefined => {
     const found = [...ids].flatMap((id) => {
@@ -164,8 +156,8 @@ async function listing(
   const groups: AgentEditConcurrentGroup[] = [];
   for (const [author, changes] of byAuthor) {
     const changed = pick(changes.changed, byId);
-    const removed = pick(changes.removed, oldLabels ?? byId);
-    const overwritten = pick(changes.overwritten, oldLabels ?? byId);
+    const removed = pick(changes.removed, oldLabels);
+    const overwritten = pick(changes.overwritten, oldLabels);
     if (changed || removed || overwritten)
       groups.push({
         author,

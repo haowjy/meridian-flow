@@ -1,7 +1,7 @@
 import { CLOSED_OWNER_WHYS, type ReturnedWhy } from "@meridian/contracts/commands";
 import type { DocumentRemovalRecord } from "@meridian/contracts/protocol";
 import { isEmptyDocument } from "@meridian/prosemirror-schema";
-import { computeEcho, type DocumentSnapshot } from "../apply/echo.js";
+import { type BlockSnapshot, computeEcho } from "../apply/echo.js";
 import type { ShownLinkLedger } from "../links/shown.js";
 import type { DocumentView } from "../view/document-view.js";
 import type { InternalWriteResult } from "./internal-result.js";
@@ -20,12 +20,10 @@ export function renderReceipt(
   view: DocumentView,
   ledger: ShownLinkLedger,
   edit: AcceptedEdit,
-  previous: DocumentSnapshot,
-  current: DocumentSnapshot,
+  before: readonly BlockSnapshot[],
+  after: readonly BlockSnapshot[],
   outcome: Omit<ApplySuccessResponseInput, "blocks" | "deletedBlocks">,
 ): InternalWriteResult {
-  const { blocks: before } = previous;
-  const { blocks: after } = current;
   const deletedIds = new Set(edit.deletedBlocks);
   const echo = computeEcho({
     before,
@@ -35,8 +33,8 @@ export function renderReceipt(
   });
   if (!echo.length && edit.commandName === "create")
     echo.push({ mode: "truncated", blocks: [...after] });
-  const afterLabels = view.labels(current.projection);
-  const labelById = new Map(after.map(({ key }, index) => [key, afterLabels[index]]));
+  const afterIds = after.map(({ key }) => key);
+  const labelById = view.numbering.labels(afterIds);
   const blocks: AgentEditBlockGroup[] = [];
   for (const hunk of echo) {
     for (const { key, body, node } of hunk.blocks) {
@@ -52,21 +50,12 @@ export function renderReceipt(
       else blocks.push({ extent, relation, items: [item] });
     }
   }
-  const beforeLabels = !deletedIds.size
-    ? new Map<string, string>()
-    : (view.numbering?.labels(edit.labelIds ?? before.map(({ key }) => key)) ??
-      new Map(view.labels(previous.projection).map((label, index) => [before[index].key, label])));
+  const beforeLabels = view.numbering.labels(deletedIds.size ? (edit.labelIds ?? []) : []);
   return formatApplySuccess({
     ...outcome,
     blocks,
     removedCount: deletedIds.size,
-    shifts:
-      view.numbering && edit.labelIds && blocks.length
-        ? numberShifts(
-            edit.labelIds,
-            after.map(({ key }) => key),
-          )
-        : undefined,
+    shifts: edit.labelIds && blocks.length ? numberShifts(edit.labelIds, afterIds) : undefined,
     deletedBlocks: [...beforeLabels].flatMap(([key, label]) =>
       deletedIds.has(key) ? [label] : [],
     ),

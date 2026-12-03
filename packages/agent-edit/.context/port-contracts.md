@@ -53,8 +53,9 @@ quoted text. The core tries exact Markdown before that cleaned quote, then folds
 typography and finally tries the codec's canonical Markdown. Whole-document writes
 use ids and Markdown without a selector.
 
-Labels, selector resolution and outline sections all use a complete `DocumentProjection`
-in document order. Read, echo and grep pick which of those labels to show. A receipt
+Callers pass the labeller the ordered block ids of the snapshot they are keeping or recording.
+Read and echo number the cut they record; grep can seed but not replace a snapshot.
+The draft changes view numbers only paragraphs already in the planning snapshot. A receipt
 labels its deleted blocks with the snapshot from before the write. The concurrent notice also
 uses that snapshot for removed blocks; it uses the new snapshot for changed blocks when the
 result prints new labels.

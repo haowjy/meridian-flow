@@ -649,8 +649,8 @@ await host.writerEdit(
 );
 const changes19 = text(await draftCore.read({ ...file("ch15"), format: "changes" } as never, chat("thread-19", "t19").context()));
 check(
-  changes19.includes(": {>>moved<<}First.") &&
-    changes19.includes(String.raw`: plain{++ \{++odd++\} \~\~\} x \~\> y++}`),
+  changes19.includes("{>>moved<<}First.") &&
+    changes19.includes(String.raw`plain{++ \{++odd++\} \~\~\} x \~\> y++}`),
   'format "changes" marks a move and escapes delimiters',
   changes19,
 );

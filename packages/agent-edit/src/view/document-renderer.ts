@@ -83,13 +83,13 @@ export function renderRead(
   const at = new Map(projected.map((block, index) => [block, index]));
   const picked = shown.map((block) => at.get(block) as number);
   const entries = codec.serializeBlockBodies(projected.map((block) => block.node));
-  const labels = view.labels(projected);
+  const labels = view.numbering.labels(projected.map(({ key }) => key));
   const items: RenderedRead["blocks"] = shown.map((block, index) => {
     const { body, gap } = entries[picked[index]];
     ledger?.record(block.key, block.node, body);
     const beside = !outline && index > 0 && picked[index] === picked[index - 1] + 1;
     return {
-      hash: labels[picked[index]],
+      hash: labels.get(block.key) as string,
       blockId: block.key,
       body,
       ...(beside && gap.length > 1 ? { gapLine: gap.slice(1, -1) } : {}),

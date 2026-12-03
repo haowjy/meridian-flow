@@ -30,11 +30,11 @@ export function readSearchBlocks(
   const bodies = codecs
     .forScope(scope)
     .serializeBlockBodies(grepBlocks.map(({ block }) => block.node));
-  const labels = view.labels(projected);
+  const labels = view.numbering.labels(projected.map(({ key }) => key));
   return {
     blocks: grepBlocks.map(({ block, destinationFree, text }, index) => ({
       blockId: block.key,
-      label: labels[index],
+      label: labels.get(block.key) as string,
       body: bodies[index].body,
       destinationFree,
       text,

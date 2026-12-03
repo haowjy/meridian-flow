@@ -240,9 +240,14 @@ export function createEditCore<C extends WriteContext = WriteContext>(
   ): Promise<InternalWriteResult> {
     return withRoom(address.documentId, context, async (room, copy) => {
       const commandLinks = await links(address.documentId, copy, context);
+      const labelIds =
+        command.format === "changes" || command.in !== undefined || command.around !== undefined
+          ? (await observedDocument(context.frontiers?.planning, address.documentId)).label
+              ?.blockIds
+          : undefined;
       if (command.format === "changes") {
         const lines = room.docs.draft
-          ? draftChangeLines(room.docs, schema, commandLinks.codec, view)
+          ? draftChangeLines(room.docs, schema, commandLinks.codec, view, labelIds ?? [])
           : null;
         return withEvidence(commandLinks, room, copy, address.documentId, context, {
           status: "success",
@@ -256,11 +261,6 @@ export function createEditCore<C extends WriteContext = WriteContext>(
           },
         });
       }
-      const labelIds =
-        view.numbering && (command.in !== undefined || command.around !== undefined)
-          ? (await observedDocument(context.frontiers?.planning, address.documentId)).label
-              ?.blockIds
-          : undefined;
       const selection = selectReadBlocks(view, copy, command, address, labelIds);
       if (!selection.ok) {
         const failure = errorResponse(

@@ -92,7 +92,7 @@ export function createGrepHandler(deps: ToolWiringDeps) {
       files.map(async ({ documentId, matches, observe }) => {
         if (!observe || !matches.length || !ctx.frontiers) return null;
         const { label } = await observedDocument(ctx.frontiers.recording, documentId);
-        const numbering = label && deps.documentView.numbering?.labels(label.blockIds);
+        const numbering = label && deps.documentView.numbering.labels(label.blockIds);
         const shown = new Set(
           matches.flatMap((passage) => {
             const { blockId } = passage;
