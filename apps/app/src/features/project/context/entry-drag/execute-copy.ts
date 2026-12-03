@@ -4,7 +4,7 @@ import { useCallback } from "react";
 import { useDocumentSessionRegistry } from "@/client/account/account-context";
 import { useCommandDriver } from "@/client/commands/driver-context";
 import { submitCommand } from "@/client/commands/submit";
-import { COPY_KIND, type CopyBody, copyLeftOut } from "@/client/query/copy-commands";
+import { COPY_KIND, type CopyBody, copiedEntries, copyLeftOut } from "@/client/query/copy-commands";
 import { revealPlaced } from "../tree-reveal";
 import type { MoveArea, ReadyCopy } from "./move-plan";
 import { type EntrySelection, leaveSelections } from "./selection";
@@ -22,17 +22,19 @@ function ownerFields(area: Pick<MoveArea, "owner" | "scheme">) {
 }
 
 function copyRequest(copy: ReadyCopy) {
-  const { area, into, scheme } = copy;
+  const { area, into, scheme, createFolders } = copy;
   const { workId, rootThreadId } = ownerFields(area);
   const folder = into === area.tree.root.entryId ? null : area.tree.entry(into);
+  const suffix = createFolders?.length ? { createFolders } : {};
   const destination: ContextDestinationParent | undefined =
     into !== area.tree.root.entryId
-      ? { kind: "folder", folderId: into }
+      ? { kind: "folder", folderId: into, ...suffix }
       : area.mountAlias
         ? undefined
         : {
             kind: "root",
             scheme,
+            ...suffix,
             owner: { workId, ...(scheme === "scratch" ? { rootThreadId } : {}) },
           };
   return {
@@ -60,8 +62,8 @@ export function useCopyEntries(projectId: string) {
   const registry = useDocumentSessionRegistry();
   const driver = useCommandDriver();
   return useCallback(
-    (copy: ReadyCopy, selection: EntrySelection | null) => {
-      if (!driver) return;
+    async (copy: ReadyCopy, reveal?: { selection: EntrySelection | null }) => {
+      if (!driver) return false;
       const request = copyRequest(copy);
       const copies = request.sources.map(({ expected, copyId }) => ({
         kind: expected.kind,
@@ -86,12 +88,14 @@ export function useCopyEntries(projectId: string) {
         rooms,
         request,
       };
-      void submitCommand(driver, { kind: COPY_KIND, lanes: [], body }).then(async (record) => {
-        if (!record) return;
-        revealPlaced(copy.into, copies, selection);
-        const answer = await driver.whenSettled(record.id);
-        if (answer?.state !== "done" || copyLeftOut(answer).length) leaveSelections(copies);
-      });
+      const record = await submitCommand(driver, { kind: COPY_KIND, lanes: [], body });
+      if (!record) return;
+      if (reveal) revealPlaced(copy.into, copies, reveal.selection);
+      const answer = await driver.whenSettled(record.id);
+      if (answer?.state === "done" && copyLeftOut(answer).length === 0)
+        return copiedEntries(answer) ?? false;
+      leaveSelections(copies);
+      return false;
     },
     [driver, projectId, registry],
   );

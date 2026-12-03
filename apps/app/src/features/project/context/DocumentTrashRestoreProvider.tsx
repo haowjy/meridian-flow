@@ -1,3 +1,4 @@
+import type { TreeListRef } from "@meridian/contracts/protocol";
 import { useQueryClient } from "@tanstack/react-query";
 import {
   createContext,
@@ -9,9 +10,9 @@ import {
   useState,
 } from "react";
 import { useAccountEpochSignal, useAccountId } from "@/client/account/account-context";
-import { projectQueryKeys } from "@/client/query/project-query-keys";
 import { type TrashEntry, useDocumentTrash } from "@/client/query/useDocumentTrash";
 import { useTreeList } from "@/client/query/useProjectTree";
+import { refreshMountDraftQueries, useSpaceMounts } from "@/client/query/useSpaceMounts";
 import type { GoneRow } from "@/components/app/RowWord";
 import { endTreeNotice } from "@/core/project-tree/tree-undo";
 import type { TreeDestination } from "@/core/project-tree/tree-view";
@@ -19,7 +20,7 @@ import type { EntryRef } from "./entry-drag/entry";
 import { useEntryActions } from "./entry-drag/entry-actions";
 import { leaveSelections } from "./entry-drag/selection";
 
-export type Restorable = { ref: EntryRef; name: string };
+export type Restorable = { ref: EntryRef; name: string; list?: TreeListRef };
 
 export type TrashRestoreState = { kind: "restored" };
 
@@ -45,7 +46,11 @@ export function DocumentTrashRestoreProvider({
   const accountId = useAccountId();
   const epoch = useAccountEpochSignal();
   const client = useQueryClient();
+  const { personalMount } = useSpaceMounts(projectId);
   const projectList = useTreeList({ kind: "project", projectId });
+  const personalList = useTreeList(
+    personalMount ? { kind: "project", projectId: personalMount.targetSpaceId } : null,
+  );
   const accountList = useTreeList({ kind: "account", userId: accountId });
   const listed = useDocumentTrash(projectId).data?.entries ?? [];
   const [states, setStates] = useState<ReadonlyMap<string, TrashRestoreState>>(() => new Map());
@@ -80,15 +85,22 @@ export function DocumentTrashRestoreProvider({
   );
 
   useEffect(() => {
-    const sessions = [projectList.session, accountList.session];
+    const sessions = [projectList.session, personalList.session, accountList.session];
     return () => {
       for (const session of sessions) if (session) endTreeNotice(session);
     };
-  }, [projectList.session, accountList.session]);
+  }, [projectList.session, personalList.session, accountList.session]);
 
   const append = useCallback(
     (entries: readonly Restorable[], destination?: TreeDestination) => {
-      const held = entries.map((entry) => ({ entry, ...actions.holding(entry.ref.id) }));
+      const held = entries.map((entry) => {
+        const ownerList =
+          entry.list ?? listed.find((candidate) => candidate.nodeId === entry.ref.id)?.list;
+        return {
+          entry,
+          list: ownerList ? actions.inList(ownerList) : actions.holding(entry.ref.id).list,
+        };
+      });
       for (const list of new Set(held.map((item) => item.list))) {
         const mine = held.filter((item) => item.list === list);
         list.restore(
@@ -97,7 +109,7 @@ export function DocumentTrashRestoreProvider({
         );
       }
     },
-    [actions],
+    [actions, listed],
   );
 
   const restore = useCallback(
@@ -125,8 +137,7 @@ export function DocumentTrashRestoreProvider({
       markRestored(entries.map(({ ref }) => ref.id));
       if (listed.some((entry) => entry.kind === "mount" && ids.has(entry.nodeId))) {
         void projectList.session?.whenSaved(epoch).then((saved) => {
-          if (saved && !epoch.aborted)
-            void client.invalidateQueries({ queryKey: projectQueryKeys.mounts(projectId) });
+          if (saved && !epoch.aborted) refreshMountDraftQueries(client, projectId);
         });
       }
     },

@@ -42,7 +42,10 @@ export function AttachSpaceDialog({
     [attached],
   );
   const candidates = useMemo(
-    () => (projects ?? []).filter((space) => space.id !== projectId && !attachedIds.has(space.id)),
+    () =>
+      (projects ?? []).filter(
+        (space) => !space.isPersonal && space.id !== projectId && !attachedIds.has(space.id),
+      ),
     [projects, projectId, attachedIds],
   );
   const selected = candidates.find((space) => space.id === selectedId) ?? null;

@@ -4,20 +4,11 @@ import { docVersion, encodeDocVersion } from "@meridian/document-model";
 import { pendingRecords } from "@meridian/project-tree";
 import { sql } from "drizzle-orm";
 import { currentDrizzleDb, type DrizzleDb } from "../../../shared/drizzle-transaction.js";
-import type { TreeList, TreeListStore } from "../../tree/index.js";
+import type { TreeList, TreeListStore, TreeOwner } from "../../tree/index.js";
 
-export type DraftTreeList = Extract<TreeList, { kind: "project" }>;
+export type DraftTreeList = Extract<TreeOwner, { kind: "project" }>;
 
 export const treeCommand = (commandId: string, draft: DraftId) => `${commandId}_${draft}`;
-
-export async function treeListOfDraft(
-  db: DrizzleDb,
-  draftId: DraftId,
-): Promise<DraftTreeList | null> {
-  const [row] = await currentDrizzleDb(db).execute<{ project_id: string }>(sql`
-    SELECT project_id::text FROM drafts WHERE id = ${draftId}`);
-  return row ? { kind: "project", projectId: row.project_id } : null;
-}
 
 export async function planDraftDisposal(
   tree: Pick<TreeListStore, "read">,
@@ -76,13 +67,10 @@ export async function treeListsOfNodes(
  * of what committed and rows read after it are at least as new, so the only error is a record the cut
  * misses, which stays pending. A REPEATABLE READ snapshot would let the copy run ahead of rows.
  */
-export async function treeCutOf(
-  db: DrizzleDb,
+export function treeCutOf(
   treeLists: Pick<TreeListStore, "read">,
-  draftId: DraftId,
+  list: DraftTreeList,
 ): Promise<TreeSaw> {
-  const list = await treeListOfDraft(db, draftId);
-  if (!list) return null;
   return treeLists.read({
     lists: [list],
     view: ([end]) => ({
@@ -90,4 +78,19 @@ export async function treeCutOf(
       vector: Buffer.from(encodeDocVersion(docVersion(end.writer.doc))).toString("base64"),
     }),
   });
+}
+
+export async function lockDraftForPurge(db: DrizzleDb, draftId: DraftId): Promise<void> {
+  await currentDrizzleDb(db).execute(sql`SELECT id FROM drafts WHERE id = ${draftId} FOR UPDATE`);
+}
+
+export async function listsHoldingDraft(db: DrizzleDb, draftId: DraftId): Promise<DraftTreeList[]> {
+  const rows = await currentDrizzleDb(db).execute<{ project_id: string }>(sql`
+    SELECT l.project_id::text FROM tree_lists l WHERE l.project_id IS NOT NULL AND l.id IN (
+      SELECT list_id FROM draft_tree_nodes WHERE draft_id = ${draftId}
+      UNION
+      SELECT n.list_id FROM document_forks f JOIN tree_node_ids n ON n.id = f.document_id
+      WHERE f.draft_id = ${draftId}
+    )`);
+  return rows.map(({ project_id }) => ({ kind: "project", projectId: project_id }));
 }

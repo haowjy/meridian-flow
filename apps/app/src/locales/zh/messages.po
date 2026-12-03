@@ -16,12 +16,12 @@ msgstr ""
 #. js-lingui-explicit-id
 #: src/features/chat/subagent/DeliveryEventRows.tsx
 msgid "finished"
-msgstr "已完成"
+msgstr ""
 
 #. js-lingui-explicit-id
 #: src/features/chat/subagent/DeliveryEventRows.tsx
 msgid "stopped"
-msgstr "已停止"
+msgstr ""
 
 #. js-lingui-explicit-id
 #: src/features/chat/subagent/display.ts
@@ -111,6 +111,16 @@ msgid "{0, plural, one {# error} other {# errors}}"
 msgstr "{0, plural, other {# 个错误}}"
 
 #. placeholder {0}: changes.length
+#: src/features/agents/SaveResult.tsx
+msgid "{0, plural, one {# file added} other {# files added}}"
+msgstr "{0, plural, other {新增 # 个文件}}"
+
+#. placeholder {0}: changes.length
+#: src/features/agents/SaveResult.tsx
+msgid "{0, plural, one {# file change} other {# file changes}}"
+msgstr "{0, plural, other {改动了 # 个文件}}"
+
+#. placeholder {0}: changes.length
 #: src/features/agents/PackageChanges.tsx
 msgid "{0, plural, one {# file changed since the last save} other {# files changed since the last save}}"
 msgstr ""
@@ -123,6 +133,11 @@ msgstr ""
 #. placeholder {0}: subject.count
 #: src/features/draft-review/CommandNotice.tsx
 msgid "{0, plural, one {# item deleted.} other {# items deleted.}}"
+msgstr ""
+
+#. placeholder {0}: review.items.length
+#: src/features/agents/AgentImportDialog.tsx
+msgid "{0, plural, one {# item} other {# items}}"
 msgstr ""
 
 #. placeholder {0}: result.outsideLinks.count
@@ -173,6 +188,7 @@ msgid "{0, plural, one {Couldn't move your queued message.} other {Couldn't move
 msgstr ""
 
 #. placeholder {0}: files.length
+#: src/features/agents/AgentImportDialog.tsx
 #: src/features/agents/SaveResult.tsx
 msgid "{0, plural, one {In # file} other {In # files}}"
 msgstr "{0, plural, other {涉及 # 个文件}}"
@@ -232,6 +248,12 @@ msgstr ""
 #. placeholder {0}: dock.more
 #: src/features/chat/DraftDock.tsx
 msgid "{0} more in this Work"
+msgstr ""
+
+#. placeholder {0}: selected.size
+#. placeholder {1}: review.items.length
+#: src/features/agents/AgentImportDialog.tsx
+msgid "{0} of {1} selected"
 msgstr ""
 
 #. placeholder {0}: formatFixed(stats.ttftMs / 1000, i18n.locale)
@@ -570,10 +592,6 @@ msgstr ""
 msgid "{needsYou, plural, one {# needs you} other {# need you}}"
 msgstr ""
 
-#: src/features/project/shell/sidebar/WorkScopePicker.tsx
-#~ msgid "{needsYou} waiting on you"
-#~ msgstr ""
-
 #: src/features/agents/SaveResult.tsx
 msgid "{path} added"
 msgstr ""
@@ -589,6 +607,10 @@ msgstr ""
 #: src/features/project/shell/sidebar/WorkScopePicker.tsx
 msgid "{pending, plural, one {# change to review} other {# changes to review}}"
 msgstr ""
+
+#: src/features/project/shell/sidebar/AttachedSpacesSource.tsx
+msgid "{pendingCount, plural, one {# change to review} other {# changes to review}}"
+msgstr "{pendingCount, plural, other {# 项待审阅更改}}"
 
 #: src/features/chat/ask/AskTakeover.tsx
 #: src/features/draft-review/ReviewStepper.tsx
@@ -781,6 +803,10 @@ msgstr ""
 msgid "Account"
 msgstr ""
 
+#: src/lib/context-area.ts
+msgid "Account settings"
+msgstr "账户设置"
+
 #: src/features/account/PhoneSettings.tsx
 #: src/features/account/SettingsDialog.tsx
 msgid "Account settings."
@@ -895,9 +921,18 @@ msgstr ""
 msgid "Agent"
 msgstr ""
 
+#. placeholder {0}: item.name
+#: src/features/agents/AgentImportDialog.tsx
+msgid "Agent \"{0}\""
+msgstr ""
+
 #: src/features/agents/ThreadAgentDefinition.tsx
 msgid "Agent definition"
 msgstr ""
+
+#: src/features/agents/agent-import-store.ts
+msgid "Agent files kept changing. Try the import again."
+msgstr "Agent 文件一直在变更。请重试导入。"
 
 #: src/features/project/shell/sidebar/AgentsSource.tsx
 #~ msgid "Agent name"
@@ -978,6 +1013,10 @@ msgstr ""
 msgid "All chapters"
 msgstr "所有章节"
 
+#: src/features/agents/AgentImportDialog.tsx
+msgid "All my projects"
+msgstr ""
+
 #: src/features/connections/AddConnectionForm.tsx
 msgid "All my spaces"
 msgstr ""
@@ -1020,8 +1059,20 @@ msgstr ""
 msgid "Already in {0}"
 msgstr ""
 
+#: src/features/agents/AgentImportDialog.tsx
+msgid "Already in another package"
+msgstr ""
+
 #: src/features/project/context/entry-drag/drop-choice.ts
 msgid "Already there"
+msgstr ""
+
+#: src/features/agents/AgentImportDialog.tsx
+msgid "Already up to date."
+msgstr ""
+
+#: src/features/agents/AgentImportDialog.tsx
+msgid "Also brings"
 msgstr ""
 
 #: src/features/editor/surfaces/objects/object-menu-items.tsx
@@ -1178,6 +1229,10 @@ msgstr ""
 msgid "Back online (all changes saved)"
 msgstr ""
 
+#: src/features/project/shell/sidebar/SourcesBody.tsx
+msgid "Back to Agents"
+msgstr ""
+
 #: src/features/project/work/ManageWorksDialog.tsx
 msgid "Back to all Works"
 msgstr ""
@@ -1218,10 +1273,6 @@ msgstr ""
 msgid "Billing"
 msgstr ""
 
-#: src/features/home/NewProjectView.tsx
-#~ msgid "Blank"
-#~ msgstr ""
-
 #. placeholder {0}: range[0]
 #: src/features/chat/command-descriptor.ts
 msgid "Block {0}"
@@ -1253,10 +1304,6 @@ msgstr ""
 #: src/features/editor/surfaces/toolbar/toolbar-copy.ts
 msgid "Bold"
 msgstr ""
-
-#: src/features/home/NewProjectView.tsx
-#~ msgid "Book"
-#~ msgstr ""
 
 #: src/features/chat/composer/placeholders.ts
 msgid "Brainstorm away"
@@ -1416,6 +1463,7 @@ msgstr ""
 msgid "Can't restore into {destinationName}"
 msgstr ""
 
+#: src/features/agents/AgentImportDialog.tsx
 #: src/features/connections/AddConnectionForm.tsx
 #: src/features/connections/ConnectionPanel.tsx
 #: src/features/connections/ToolChooser.tsx
@@ -1465,6 +1513,10 @@ msgstr ""
 
 #: src/features/editor/surfaces/link/LinkForm.tsx
 msgid "Change"
+msgstr ""
+
+#: src/features/agents/AgentImportDialog.tsx
+msgid "Change address"
 msgstr ""
 
 #: src/features/draft-review/CommandNotice.tsx
@@ -1530,17 +1582,9 @@ msgstr ""
 msgid "Changes couldn’t load."
 msgstr ""
 
-#: src/features/project/shell/sidebar/ChangesSource.tsx
-#~ msgid "Changes in {name}"
-#~ msgstr ""
-
 #: src/features/draft-review/ReviewStepper.tsx
 msgid "Changes in this chapter"
 msgstr ""
-
-#: src/features/project/shell/sidebar/ChangesSource.tsx
-#~ msgid "Changes in this chat"
-#~ msgstr ""
 
 #: src/features/draft-review/ReviewStepper.tsx
 msgid "Changes in this draft"
@@ -1655,6 +1699,7 @@ msgstr ""
 msgid "Checking Work…"
 msgstr ""
 
+#: src/features/agents/AgentImportDialog.tsx
 #: src/features/connections/ConnectionRow.tsx
 msgid "Checking…"
 msgstr ""
@@ -1688,6 +1733,10 @@ msgstr ""
 msgid "Choose tools"
 msgstr ""
 
+#: src/features/agents/AgentImportDialog.tsx
+msgid "Choose what to import and where it goes"
+msgstr ""
+
 #: src/features/project/chat/NewThreadComposerToolbar.tsx
 msgid "Choose Work for new chat"
 msgstr ""
@@ -1716,6 +1765,7 @@ msgstr ""
 #: src/components/app/ViewerDialog.tsx
 #: src/components/ui/dialog.tsx
 #: src/components/ui/sheet.tsx
+#: src/features/agents/AgentImportDialog.tsx
 #: src/features/agents/PackageDetailsDialog.tsx
 #: src/features/draft-review/ReviewChangesButton.tsx
 #: src/features/import/ImportPanel.tsx
@@ -1782,6 +1832,10 @@ msgstr "折叠 {0}"
 msgid "Collapse message box"
 msgstr "收起输入框"
 
+#: src/features/agents/AgentImportDialog.tsx
+msgid "Collection"
+msgstr ""
+
 #: src/features/account/SettingsDialog.tsx
 msgid "Color theme"
 msgstr ""
@@ -1800,6 +1854,10 @@ msgstr ""
 
 #: src/features/chat/composer/Composer.tsx
 msgid "Commands"
+msgstr ""
+
+#: src/features/agents/agent-import-store.ts
+msgid "Commands aren't run in Flow"
 msgstr ""
 
 #: src/features/public-outputs/EditorialReader.tsx
@@ -1865,6 +1923,10 @@ msgstr "内容"
 #: src/features/public-outputs/SnapshotNavTree.tsx
 msgid "Contents"
 msgstr "目录"
+
+#: src/features/agents/AgentImportDialog.tsx
+msgid "Continue"
+msgstr ""
 
 #: src/features/import/ImportPanel.tsx
 msgid "Continue…"
@@ -2037,6 +2099,7 @@ msgstr ""
 #: src/features/outputs/OutputLinksTab.tsx
 #: src/features/project/context/CopyRows.tsx
 #: src/features/project/sharing/ShareSpaceDialog.tsx
+#: src/features/project/shell/sidebar/AgentsSource.tsx
 msgid "Couldn't copy"
 msgstr ""
 
@@ -2056,10 +2119,6 @@ msgstr "无法创建邀请"
 #: src/features/outputs/OutputLinksTab.tsx
 msgid "Couldn't create link"
 msgstr "无法创建链接"
-
-#: src/features/outputs/CreateOutputDialog.tsx
-#~ msgid "Couldn't create output"
-#~ msgstr "无法创建发布项"
 
 #: src/features/outputs/CreateOutputDialog.tsx
 msgid "Couldn't create output."
@@ -2133,6 +2192,10 @@ msgstr ""
 #: src/features/chat/command-descriptor.ts
 msgid "Couldn't finish that step"
 msgstr "这一步没能完成"
+
+#: src/features/agents/agent-import-store.ts
+msgid "Couldn't finish the import. Try again."
+msgstr ""
 
 #: src/core/editor/images/image-imports.ts
 #: src/features/import/ImportsProvider.tsx
@@ -2310,6 +2373,7 @@ msgid "Couldn't move"
 msgstr ""
 
 #: src/features/project/context/open-project-document.ts
+#: src/features/project/shell/sidebar/AgentsSource.tsx
 msgid "Couldn't open"
 msgstr ""
 
@@ -2359,6 +2423,10 @@ msgstr "无法发布"
 msgid "Couldn't queue the summary."
 msgstr ""
 
+#: src/features/agents/agent-import-store.ts
+msgid "Couldn't reach GitHub right now. Try again."
+msgstr ""
+
 #: src/features/connections/ConnectionRow.tsx
 msgid "Couldn't reach Meridian to check it."
 msgstr ""
@@ -2391,10 +2459,6 @@ msgstr "无法读取来自 {line} 的报告"
 #: src/features/chat/web-renderers.tsx
 msgid "Couldn't read that page."
 msgstr ""
-
-#: src/features/project/context/RecentDocumentsLanding.tsx
-#~ msgid "Couldn't refresh recent documents."
-#~ msgstr ""
 
 #: src/features/connections/ConnectionRow.tsx
 msgid "Couldn't remove it."
@@ -2766,6 +2830,11 @@ msgstr ""
 msgid "Deleted"
 msgstr ""
 
+#. placeholder {0}: names.join(", ")
+#: src/features/project/context/use-tree-notice-words.tsx
+msgid "Deleted {0} just now"
+msgstr ""
+
 #: src/features/project/context/use-tree-notice-words.tsx
 msgid "Deleted {count} items just now"
 msgstr ""
@@ -2879,6 +2948,10 @@ msgstr ""
 
 #: src/features/project/shell/sidebar/AttachedSpacesSource.tsx
 msgid "Detach"
+msgstr ""
+
+#: src/features/agents/AgentImportDialog.tsx
+msgid "Details"
 msgstr ""
 
 #: src/features/editor/surfaces/objects/ObjectLightbox.tsx
@@ -3052,6 +3125,12 @@ msgstr ""
 msgid "Edit"
 msgstr ""
 
+#: src/features/agents/BuiltinAgentFileDialog.tsx
+#: src/features/project/context/ContextEntryActions.tsx
+#: src/features/project/shell/sidebar/AgentsSource.tsx
+msgid "Edit a copy"
+msgstr ""
+
 #: src/features/chat/composer/ComposerReferenceMenu.tsx
 msgid "Edit display text"
 msgstr ""
@@ -3140,6 +3219,10 @@ msgstr ""
 
 #: src/features/billing/BillingPage.tsx
 msgid "Ends on {date}"
+msgstr ""
+
+#: src/features/agents/agent-import-store.ts
+msgid "Enter a GitHub repository address, like https://github.com/owner/repo."
 msgstr ""
 
 #: src/features/outputs/CreateOutputDialog.tsx
@@ -3405,6 +3488,10 @@ msgstr ""
 msgid "Flow"
 msgstr ""
 
+#: src/features/agents/AgentImportDialog.tsx
+msgid "Flow found no Agents or skills it can read here."
+msgstr ""
+
 #: src/features/editor/surfaces/slash/slash-catalog-copy.ts
 msgid "flowchart"
 msgstr ""
@@ -3445,6 +3532,18 @@ msgstr "分叉以继续"
 #: src/features/chat/subagent/DeliveryEventRows.tsx
 msgid "From {senderName}: "
 msgstr "来自 {senderName}："
+
+#: src/features/agents/agent-import-store.ts
+msgid "GitHub has no repository at that address."
+msgstr ""
+
+#: src/features/agents/AgentImportDialog.tsx
+msgid "GitHub URL"
+msgstr ""
+
+#: src/features/agents/agent-import-store.ts
+msgid "GitHub's rate limit is full right now. Try again in a few minutes."
+msgstr ""
 
 #: src/features/chat/composer/placeholders.ts
 msgid "Go ahead"
@@ -3550,6 +3649,10 @@ msgstr ""
 msgid "Hold on…"
 msgstr "等一下…"
 
+#: src/features/agents/agent-import-store.ts
+msgid "Hooks aren't run in Flow"
+msgstr ""
+
 #: src/features/account/SettingsDialog.tsx
 msgid "How much of your plan you have used this month."
 msgstr ""
@@ -3574,8 +3677,21 @@ msgstr ""
 msgid "Image couldn't be loaded."
 msgstr ""
 
+#: src/features/agents/AgentImportDialog.tsx
+msgid "Import"
+msgstr ""
+
+#: src/features/agents/AgentImportDialog.tsx
+#: src/features/agents/AgentPicker.tsx
+msgid "Import Agents and skills"
+msgstr ""
+
 #: src/features/import/ImportPanel.tsx
 msgid "Import another"
+msgstr ""
+
+#: src/features/agents/AgentImportDialog.tsx
+msgid "Import destination"
 msgstr ""
 
 #: src/features/import/import-presentation.ts
@@ -3586,6 +3702,10 @@ msgstr ""
 msgid "Import discarded"
 msgstr ""
 
+#: src/features/project/shell/sidebar/AgentsSource.tsx
+msgid "Import from GitHub"
+msgstr ""
+
 #: src/features/project/context/ContextTreeRows.tsx
 msgid "Import in progress. Show activity"
 msgstr ""
@@ -3593,6 +3713,18 @@ msgstr ""
 #. placeholder {0}: destination.name
 #: src/features/project/shell/sidebar/SourcesBody.tsx
 msgid "Import into {0}"
+msgstr ""
+
+#: src/features/agents/SaveResult.tsx
+msgid "Import it"
+msgstr ""
+
+#: src/features/agents/AgentImportDialog.tsx
+msgid "Import result"
+msgstr ""
+
+#: src/features/agents/AgentImportDialog.tsx
+msgid "Import to"
 msgstr ""
 
 #: src/features/import/ImportPanel.tsx
@@ -3612,8 +3744,17 @@ msgstr ""
 msgid "Import…"
 msgstr ""
 
+#. placeholder {0}: phase.title
+#: src/features/agents/AgentImportDialog.tsx
+msgid "Imported {0}"
+msgstr ""
+
 #: src/features/import/import-presentation.ts
 msgid "Imported {name}"
+msgstr ""
+
+#: src/features/agents/AgentImportDialog.tsx
+msgid "Importing…"
 msgstr ""
 
 #: src/features/import/ImportPanel.tsx
@@ -3775,6 +3916,10 @@ msgstr ""
 msgid "Kept while {works} have changes to it."
 msgstr ""
 
+#: src/features/project/context/TrashedDocument.tsx
+msgid "Kept while a draft has changes to it."
+msgstr "因草稿中仍有更改而保留。"
+
 #: src/features/outputs/CreateOutputDialog.tsx
 msgid "Kind"
 msgstr "类型"
@@ -3811,6 +3956,10 @@ msgstr "确定要离开此空间吗？"
 
 #: src/features/editor/surfaces/table/table-copy.ts
 msgid "Left"
+msgstr ""
+
+#: src/features/agents/AgentImportDialog.tsx
+msgid "Left out"
 msgstr ""
 
 #: src/features/agents/AgentPicker.tsx
@@ -3965,10 +4114,6 @@ msgstr ""
 msgid "Loading recent chats"
 msgstr ""
 
-#: src/features/project/context/RecentDocumentsLanding.tsx
-#~ msgid "Loading recent documents"
-#~ msgstr ""
-
 #: src/features/editor/surfaces/link/AtReferenceMenu.tsx
 msgid "Loading references…"
 msgstr ""
@@ -4102,6 +4247,10 @@ msgstr ""
 #. placeholder {0}: formatUsd(amountOptions.maxUsd)
 #: src/features/billing/ExtraUsagePicker.tsx
 msgid "Maximum is {0}."
+msgstr ""
+
+#: src/features/agents/agent-import-store.ts
+msgid "MCP servers aren't imported"
 msgstr ""
 
 #: src/features/project/shell/sidebar/AgentsSource.tsx
@@ -4631,10 +4780,6 @@ msgstr "暂无发布项"
 msgid "No outputs yet."
 msgstr "暂无发布项。"
 
-#: src/features/project/shell/sidebar/ChangesSource.tsx
-#~ msgid "No pending changes."
-#~ msgstr ""
-
 #: src/features/billing/BillingPage.tsx
 msgid "No plans available."
 msgstr ""
@@ -4705,6 +4850,10 @@ msgstr ""
 msgid "None yet"
 msgstr ""
 
+#: src/features/agents/agent-import-store.ts
+msgid "Not a text file"
+msgstr ""
+
 #: src/features/chat/tool-failure.tsx
 msgid "Not allowed"
 msgstr "不允许"
@@ -4747,6 +4896,10 @@ msgstr ""
 #. placeholder {0}: skipped.join(", ")
 #: src/features/import/ImportPanel.tsx
 msgid "Not imported: {0}"
+msgstr ""
+
+#: src/features/agents/agent-import-store.ts
+msgid "Not in this repository"
 msgstr ""
 
 #: src/features/project/context/use-tree-notice-words.tsx
@@ -4823,10 +4976,6 @@ msgstr ""
 msgid "Nothing matches “{search}”."
 msgstr ""
 
-#: src/features/project/context/RecentDocumentsLanding.tsx
-#~ msgid "Nothing opened yet"
-#~ msgstr ""
-
 #: src/features/agents/SaveResult.tsx
 msgid "Nothing saved in {label}"
 msgstr "未保存 {label} 中的任何改动"
@@ -4876,10 +5025,15 @@ msgstr ""
 msgid "Only on this device"
 msgstr ""
 
+#: src/features/agents/agent-import-store.ts
+msgid "Only public GitHub repositories (https://github.com/…) can be imported."
+msgstr ""
+
 #: src/features/chat/ThreadVisibilityToggle.tsx
 msgid "Only you can see this chat"
 msgstr "仅你可见此对话"
 
+#: src/features/agents/AgentImportDialog.tsx
 #: src/features/outputs/output-labels.ts
 #: src/features/outputs/OutputCommentsTab.tsx
 #: src/features/outputs/OutputLinksTab.tsx
@@ -4921,14 +5075,6 @@ msgstr ""
 #: src/features/home/ProjectLibrary.tsx
 msgid "Open {title}"
 msgstr ""
-
-#: src/features/project/context/RecentDocumentsLanding.tsx
-#~ msgid "Open a document or start a new one"
-#~ msgstr ""
-
-#: src/features/project/context/RecentDocumentsLanding.tsx
-#~ msgid "Open a document to read"
-#~ msgstr "打开一个文档以阅读"
 
 #: src/features/project/shell/sidebar/AgentsSource.tsx
 msgid "Open all-projects folder"
@@ -5097,6 +5243,10 @@ msgstr "输出词元"
 msgid "Outputs"
 msgstr "发布项"
 
+#: src/features/agents/agent-import-store.ts
+msgid "Over 2 MB"
+msgstr ""
+
 #: src/features/billing/UsageCard.tsx
 msgid "Over your monthly credits"
 msgstr ""
@@ -5135,6 +5285,14 @@ msgstr ""
 
 #: src/features/editor/surfaces/formatting/formatting-copy.ts
 msgid "Paste"
+msgstr ""
+
+#: src/features/agents/AgentImportDialog.tsx
+msgid "Paste a GitHub repository address to inspect its Agents and skills"
+msgstr ""
+
+#: src/features/agents/agent-import-store.ts
+msgid "Path name isn't supported"
 msgstr ""
 
 #: src/features/import/reason-copy.ts
@@ -5181,6 +5339,10 @@ msgstr ""
 #: src/features/draft-review/tree-line.ts
 msgid "Pending reorder"
 msgstr ""
+
+#: src/features/home/ProjectLibrary.tsx
+msgid "Personal"
+msgstr "个人"
 
 #: src/features/editor/surfaces/slash/slash-catalog-copy.ts
 msgid "photo"
@@ -5398,6 +5560,10 @@ msgstr "正在读取来自 {line} 的报告"
 
 #: src/features/account/SettingsDialog.tsx
 msgid "Reading text size"
+msgstr ""
+
+#: src/features/agents/agent-import-store.ts
+msgid "Reading this repository took too long. Try again."
 msgstr ""
 
 #. placeholder {0}: report.reason
@@ -5752,6 +5918,10 @@ msgstr ""
 #: src/features/project/sharing/ShareSpaceDialog.tsx
 msgid "Restrict to email (optional)"
 msgstr "限制指定邮箱（可选）"
+
+#: src/features/agents/AgentImportDialog.tsx
+msgid "Restriction not carried over"
+msgstr ""
 
 #: src/features/project/shell/sidebar/ChatsBody.tsx
 #: src/features/project/side/DocumentChoices.tsx
@@ -6341,6 +6511,11 @@ msgstr ""
 msgid "Signed in"
 msgstr "已登录"
 
+#. placeholder {0}: item.name
+#: src/features/agents/AgentImportDialog.tsx
+msgid "Skill \"{0}\""
+msgstr ""
+
 #: src/features/project/shell/sidebar/AgentsSource.tsx
 #~ msgid "Skill name"
 #~ msgstr ""
@@ -6486,10 +6661,6 @@ msgstr ""
 #: src/features/editor/SessionEditor.tsx
 msgid "Start writing…"
 msgstr ""
-
-#: src/features/home/NewProjectView.tsx
-#~ msgid "Starter template"
-#~ msgstr ""
 
 #: src/features/editor/surfaces/slash/slash-catalog-copy.ts
 msgid "stat block"
@@ -6710,6 +6881,10 @@ msgstr ""
 msgid "Switching Work…"
 msgstr ""
 
+#: src/features/agents/agent-import-store.ts
+msgid "Symbolic link"
+msgstr ""
+
 #: src/core/editor/diagrams/DiagramBody.tsx
 #: src/features/editor/surfaces/objects/ObjectLightbox.tsx
 msgid "Syntax error"
@@ -6765,8 +6940,16 @@ msgstr ""
 msgid "That address isn't public, so it can't be fetched."
 msgstr ""
 
+#: src/features/agents/agent-import-store.ts
+msgid "That address points outside the repository."
+msgstr ""
+
 #: src/features/chat/web-renderers.tsx
 msgid "That address wasn't shared in this chat, so it wasn't fetched."
+msgstr ""
+
+#: src/features/agents/agent-import-store.ts
+msgid "That branch or version wasn't found in the repository."
 msgstr ""
 
 #: src/features/chat/tool-renderers.tsx
@@ -6811,6 +6994,10 @@ msgstr ""
 
 #: src/features/project/context/use-tree-notice-words.tsx
 msgid "That folder no longer exists. Use Copy to save the name you typed."
+msgstr ""
+
+#: src/features/agents/agent-import-store.ts
+msgid "That folder wasn't found in the repository."
 msgstr ""
 
 #: src/features/links/FollowOutcomeContent.tsx
@@ -6923,6 +7110,10 @@ msgstr ""
 #: src/core/uploads/upload-store.ts
 #: src/features/chat/composer/Composer.tsx
 msgid "The upload was stopped."
+msgstr ""
+
+#: src/features/agents/AgentImportDialog.tsx
+msgid "The writing pack"
 msgstr ""
 
 #: src/features/account/SettingsDialog.tsx
@@ -7110,6 +7301,7 @@ msgstr "无法使用这个名称，请换一个。"
 msgid "This part of the message can’t hold mentions"
 msgstr ""
 
+#: src/features/agents/AgentImportDialog.tsx
 #: src/features/agents/agents-flat-list.ts
 #: src/features/agents/package-save.ts
 msgid "This project"
@@ -7121,6 +7313,14 @@ msgstr "此版本没有可阅读的文档。"
 
 #: src/features/chat/AssistantTurn.tsx
 msgid "This reply’s edits couldn’t load."
+msgstr ""
+
+#: src/features/agents/agent-import-store.ts
+msgid "This repository has too many files to import."
+msgstr ""
+
+#: src/features/agents/agent-import-store.ts
+msgid "This repository is too large to import."
 msgstr ""
 
 #: src/features/editor/surfaces/table/table-copy.ts
@@ -7665,10 +7865,6 @@ msgstr ""
 msgid "Video export"
 msgstr "视频导出包"
 
-#: src/features/home/NewProjectView.tsx
-#~ msgid "Video Series"
-#~ msgstr ""
-
 #: src/features/agents/AgentPicker.tsx
 #: src/features/agents/ThreadAgentDefinition.tsx
 msgid "View definition"
@@ -7706,10 +7902,6 @@ msgstr ""
 msgid "Waiting for your review"
 msgstr ""
 
-#: src/features/project/shell/sidebar/ChatsBody.tsx
-#~ msgid "Waiting on you"
-#~ msgstr ""
-
 #: src/features/import/import-presentation.ts
 msgid "Waiting to organize {name}"
 msgstr ""
@@ -7735,10 +7927,6 @@ msgstr ""
 msgid "Web game"
 msgstr "网页游戏"
 
-#: src/features/home/NewProjectView.tsx
-#~ msgid "Web Game"
-#~ msgstr ""
-
 #: src/features/chat/web-renderers.tsx
 msgid "Web search failed."
 msgstr ""
@@ -7761,6 +7949,10 @@ msgstr ""
 
 #: src/features/project/work/ManageWorksDialog.tsx
 msgid "What is your goal?"
+msgstr ""
+
+#: src/features/agents/AgentImportDialog.tsx
+msgid "What Save will report"
 msgstr ""
 
 #: src/features/chat/composer/placeholders.ts
@@ -7786,6 +7978,10 @@ msgstr ""
 #: src/features/chat/ask/AskReceipt.tsx
 msgid "Withdrawn"
 msgstr "已撤回"
+
+#: src/features/agents/AgentImportDialog.tsx
+msgid "Won't save"
+msgstr ""
 
 #: src/features/chat/chat-upload-display.ts
 msgid "Word document"
@@ -7951,7 +8147,10 @@ msgstr ""
 msgid "your files"
 msgstr ""
 
-#: src/lib/context-area.ts
+#: src/features/project/context/TrashedDocument.tsx
+#: src/features/project/context/use-project-menu-source.ts
+#: src/features/project/shell/sidebar/SourcesBody.tsx
+#: src/features/project/shell/sidebar/TrashSource.tsx
 msgid "Your files"
 msgstr ""
 

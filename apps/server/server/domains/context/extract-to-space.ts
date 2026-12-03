@@ -73,7 +73,7 @@ export function createExtractToSpace(deps: {
       return Err({
         code: "invalid_operation",
         uri,
-        message: "Choose a folder in the Space outside .meridian and .agents",
+        message: "Choose a folder in the Space outside .meridian and .mars",
       });
     }
     const source = spaceCopy(spaceId, userId);

@@ -15,14 +15,15 @@ import {
   documentEdits,
   draftTreeNodes,
   treeEditReceipts,
+  treeNodeIds,
 } from "@meridian/database/schema";
 import type { RoomDocs, StoredEdit } from "@meridian/document-model";
 import type { DocumentRooms } from "@meridian/document-model/rooms";
 import { newestDrafted, pendingRecords } from "@meridian/project-tree";
 import { and, desc, eq, isNotNull, type SQL, sql } from "drizzle-orm";
 import type { DrizzleDb } from "../../../shared/drizzle-transaction.js";
-import type { TreeListStore } from "../../tree/index.js";
-import { treeListOfDraft } from "./drizzle-draft-tree-lists.js";
+import { listIdOf, type TreeListStore } from "../../tree/index.js";
+import type { DraftTreeList } from "./drizzle-draft-tree-lists.js";
 
 export type RestorePart = RoomPart & {
   documentId: DocumentId;
@@ -54,14 +55,18 @@ export async function restorePlan(
   treeLists: TreeReader,
   turn: TurnId,
   draft: DraftId,
+  list: DraftTreeList,
 ): Promise<RestorePlan> {
-  const tree = await pendingOfTurn(tx, treeLists, turn, draft);
+  const listId = await listIdOf(tx, list);
+  if (!listId) return { parts: [], records: [] };
+  const tree = await pendingOfTurn(tx, treeLists, turn, draft, list, listId);
   const gone = new Set<string>(tree.created);
   const parts = (
     await standingParts(
       tx,
       and(
         eq(documentEdits.turnId, turn),
+        sql`EXISTS (SELECT 1 FROM ${treeNodeIds} n WHERE n.id = ${documentEdits.documentId} AND n.list_id = ${listId}::uuid)`,
         sql`${documentEditParts.origin}->>'draftId' = ${draft}`,
         sql`(${documentEditParts.origin}->>'kind' = 'fork' OR ${onlyInDraft(draft, documentEdits.documentId)})`,
       ),
@@ -116,6 +121,8 @@ async function pendingOfTurn(
   treeLists: TreeReader,
   turn: TurnId,
   draft: DraftId,
+  list: DraftTreeList,
+  listId: string,
 ): Promise<{ records: string[]; created: DocumentId[] }> {
   const receipts = await tx
     .select({ records: treeEditReceipts.records })
@@ -125,11 +132,11 @@ async function pendingOfTurn(
         eq(treeEditReceipts.turnId, turn),
         eq(treeEditReceipts.kind, "write"),
         eq(treeEditReceipts.draftId, draft),
+        sql`EXISTS (SELECT 1 FROM ${treeNodeIds} n WHERE n.id = ${treeEditReceipts.nodeId} AND n.list_id = ${listId}::uuid)`,
       ),
     );
   const ids = receipts.flatMap((receipt) => receipt.records.map((entry) => entry.record));
-  const list = ids.length ? await treeListOfDraft(tx, draft) : null;
-  if (!list) return { records: [], created: [] };
+  if (!ids.length) return { records: [], created: [] };
   return treeLists.read({
     lists: [list],
     view: ([{ writer }]) => {
@@ -194,6 +201,23 @@ export async function draftsTouchedByTurn(tx: DrizzleDb, turn: TurnId): Promise<
   return drafted.map(({ draft }) => draft as DraftId);
 }
 
+export async function listsTouchedByTurn(
+  tx: DrizzleDb,
+  turn: TurnId,
+  draft: DraftId,
+): Promise<DraftTreeList[]> {
+  const rows = await tx.execute<{ project_id: string }>(sql`
+    SELECT l.project_id::text FROM tree_lists l WHERE l.project_id IS NOT NULL AND l.id IN (
+      SELECT n.list_id FROM document_edits e JOIN document_edit_parts p ON p.edit_id = e.id
+        JOIN tree_node_ids n ON n.id = e.document_id
+      WHERE e.turn_id = ${turn} AND p.origin->>'draftId' = ${draft}
+      UNION
+      SELECT n.list_id FROM tree_edit_receipts r JOIN tree_node_ids n ON n.id = r.node_id
+      WHERE r.turn_id = ${turn} AND r.draft_id = ${draft} AND r.kind = 'write'
+    )`);
+  return rows.map(({ project_id }) => ({ kind: "project", projectId: project_id }));
+}
+
 export async function restoreStates(
   tx: DrizzleDb,
   rooms: Pick<DocumentRooms<DrizzleDb>, "read">,
@@ -209,8 +233,13 @@ export async function restoreStates(
       restored.push({ draft: draft, press });
       continue;
     }
-    const plan = await restorePlan(tx, treeLists, turn, draft);
-    if (plan.records.length || (await someStands(rooms, plan))) offered.push(draft);
+    for (const list of await listsTouchedByTurn(tx, turn, draft)) {
+      const plan = await restorePlan(tx, treeLists, turn, draft, list);
+      if (plan.records.length || (await someStands(rooms, plan))) {
+        offered.push(draft);
+        break;
+      }
+    }
   }
   return { offered, restored };
 }

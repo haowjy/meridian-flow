@@ -1,13 +1,7 @@
 import type { CommandId, DraftId, ThreadId, TurnId, UserId } from "@meridian/contracts";
 import type { TurnDraftState } from "@meridian/contracts/protocol";
 import type { Database } from "@meridian/database";
-import {
-  commands,
-  documents,
-  threads,
-  treeEditReceipts,
-  treeNodes,
-} from "@meridian/database/schema";
+import { commands, documents, treeEditReceipts, treeNodes } from "@meridian/database/schema";
 import {
   changeUndone,
   draftedFates,
@@ -68,9 +62,8 @@ export function createTurnTreeInverse(deps: {
   ): Promise<Record<string, TurnDraftState>> {
     const restores = new Set(restored.map(({ draft, press }) => treeCommand(press, draft)));
     const receipts = await db()
-      .select({ records: treeEditReceipts.records, projectId: threads.projectId })
+      .select({ records: treeEditReceipts.records })
       .from(treeEditReceipts)
-      .innerJoin(threads, eq(threads.id, treeEditReceipts.threadId))
       .where(
         and(
           eq(treeEditReceipts.threadId, threadId),
@@ -79,27 +72,44 @@ export function createTurnTreeInverse(deps: {
           isNotNull(treeEditReceipts.draftId),
         ),
       );
-    const projectId = receipts[0]?.projectId;
-    if (!projectId) return {};
     const entries = receipts.flatMap(({ records }) => records);
-    const entriesWithFate = await deps.treeLists.read({
-      lists: [{ kind: "project", projectId }],
-      view: ([
-        {
-          writer: { doc },
-        },
-      ]) => {
-        const ids = entries.map(({ record }) => record);
-        const settled = settledRecords(doc);
-        const newest = newestDrafted(doc, ids);
-        const fates = draftedFates(doc, ids);
-        return entries.map(({ record, node }) => ({
-          node,
-          fate: fates.get(record),
-          command: settled.get(newest.get(record)?.id ?? record)?.command,
-        }));
-      },
-    });
+    const listOf = await treeListsOfNodes(
+      deps.db,
+      entries.map(({ node }) => node),
+    );
+    const byList = new Map<string, { list: TreeList; entries: typeof entries }>();
+    for (const entry of entries) {
+      const list = listOf.get(entry.node);
+      if (!list) continue;
+      const key = JSON.stringify(list);
+      const group = byList.get(key) ?? { list, entries: [] };
+      group.entries.push(entry);
+      byList.set(key, group);
+    }
+    const entriesWithFate = (
+      await Promise.all(
+        [...byList.values()].map(({ list, entries }) =>
+          deps.treeLists.read({
+            lists: [list],
+            view: ([
+              {
+                writer: { doc },
+              },
+            ]) => {
+              const ids = entries.map(({ record }) => record);
+              const settled = settledRecords(doc);
+              const newest = newestDrafted(doc, ids);
+              const fates = draftedFates(doc, ids);
+              return entries.map(({ record, node }) => ({
+                node,
+                fate: fates.get(record),
+                command: settled.get(newest.get(record)?.id ?? record)?.command,
+              }));
+            },
+          }),
+        ),
+      )
+    ).flat();
     const reversalIds = [
       ...new Set(
         entriesWithFate.flatMap(({ fate, command }) => {

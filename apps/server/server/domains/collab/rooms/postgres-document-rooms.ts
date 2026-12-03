@@ -204,10 +204,9 @@ export function createPostgresDocumentRooms(input: {
     | ((
         room: DocumentRoom,
         owner: { projectId: string | null; userId: string | null },
-        draftProjectId: string | undefined,
       ) => Promise<void>)
     | undefined;
-  onForkPendingChanged?(projectId: string, draftId: DraftId): Promise<void>;
+  onForkPendingChanged?(projectId: string, draftId: DraftId, inOriginList: boolean): Promise<void>;
   onForkDeleted?(room: ForkRoom): Promise<void>;
   bounds?: Partial<RoomBounds>;
 }): PostgresDocumentRooms {
@@ -522,10 +521,10 @@ export function createPostgresDocumentRooms(input: {
       const [draft] = await tx
         .select({ projectId: drafts.projectId })
         .from(drafts)
-        .where(eq(drafts.id, room.draftId));
-      if (!draft || draft.projectId !== row?.projectId) return NOTHING_WRITTEN;
+        .where(eq(drafts.id, room.draftId))
+        .for("key share");
+      if (!draft || !row) return NOTHING_WRITTEN;
       draftProjectId = draft.projectId;
-      requireWriteKeys({ projects: [draftProjectId] });
     }
     const rows = [...keys].flatMap((docKey) => {
       const doc = docs.doc(docKey);
@@ -534,9 +533,13 @@ export function createPostgresDocumentRooms(input: {
     if (rows.length === 0) return NOTHING_WRITTEN;
     const register = row && browserChanges?.size && input.collectAheadRefs?.(docs, browserChanges);
     const { bytes, stored } = await writeSnapshots(tx, rows);
-    if (register) await register(room, row, draftProjectId);
+    if (register) await register(room, row);
     if (room.kind === "fork" && draftProjectId && (await markFork(tx, room, docs)))
-      await input.onForkPendingChanged?.(draftProjectId, room.draftId);
+      await input.onForkPendingChanged?.(
+        draftProjectId,
+        room.draftId,
+        row?.projectId === draftProjectId,
+      );
     await tx
       .update(documents)
       .set({
@@ -549,8 +552,7 @@ export function createPostgresDocumentRooms(input: {
   }
 
   async function roomWriteKeys(room: DocumentRoom) {
-    const keys = await documentWriteKeys(db, room.documentId);
-    return room.kind === "live" ? keys : { projects: keys.projects };
+    return documentWriteKeys(db, room.documentId);
   }
 
   async function save(loaded: Loaded, reason: string): Promise<void> {
@@ -1004,7 +1006,7 @@ export function createPostgresDocumentRooms(input: {
       for (const { draftId, documentId, projectId } of due) {
         const room: ForkRoom = { kind: "fork", draftId, documentId };
         if (rooms.has(loroRoomName(room))) continue;
-        const writeKeys = { projects: [projectId] };
+        const writeKeys = await roomWriteKeys(room);
         const gone = await runOutsideDrizzleTransaction(() =>
           runInDrizzleTransaction(db, { label: "room.retire_empty_fork", writeKeys }, async () => {
             const tx = currentDrizzleDb(db);
@@ -1018,7 +1020,11 @@ export function createPostgresDocumentRooms(input: {
             const docs = await copyInTransaction(tx, room, freshServerPeerId());
             try {
               if (await markFork(tx, room, docs))
-                await input.onForkPendingChanged?.(projectId, draftId);
+                await input.onForkPendingChanged?.(
+                  projectId,
+                  draftId,
+                  writeKeys.projects?.includes(projectId) === true,
+                );
             } finally {
               docs.free();
             }

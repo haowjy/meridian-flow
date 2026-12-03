@@ -122,6 +122,7 @@ export function DocumentIdentityBar({
           <IdentityChipSlot
             projectId={projectId}
             document={document}
+            mounted={mounted}
             show={showChip && !placementOpen}
             onChooseHome={() => setFieldOpen(true)}
           />
@@ -169,15 +170,17 @@ function MountedSpaceChip({ mounted, path }: { mounted: SpaceMountSummary; path:
 function IdentityChipSlot({
   projectId,
   document,
+  mounted,
   show,
   onChooseHome,
 }: {
   projectId: string;
   document: OpenDocument;
+  mounted: SpaceMountSummary | null;
   show: boolean;
   onChooseHome: () => void;
 }) {
-  const deviceOnly = useDeviceOnly(projectId, document);
+  const deviceOnly = useDeviceOnly(projectId, document, mounted);
   if (!deviceOnly && !show) return null;
   return (
     <>
@@ -189,12 +192,18 @@ function IdentityChipSlot({
 
 const DEVICE_ONLY_GRACE_MS = 2_000;
 
-function useDeviceOnly(projectId: string, tab: OpenDocument): boolean {
+function useDeviceOnly(
+  projectId: string,
+  tab: OpenDocument,
+  mounted: SpaceMountSummary | null,
+): boolean {
   const accountId = useAccountId();
   const list = useTreeList(
-    tab.kind !== "new" && tab.scheme === "home"
-      ? { kind: "account", userId: accountId }
-      : { kind: "project", projectId },
+    mounted
+      ? { kind: "project", projectId: mounted.targetSpaceId }
+      : tab.kind !== "new" && tab.scheme === "home"
+        ? { kind: "account", userId: accountId }
+        : { kind: "project", projectId },
   );
   const offline = list.snapshot?.status === "offline";
   const [sustained, setSustained] = useState(false);

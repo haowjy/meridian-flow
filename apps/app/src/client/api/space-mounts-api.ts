@@ -5,8 +5,8 @@ import {
   type ExtractToSpaceRequest,
   type ExtractToSpaceResponse,
   extractToSpaceResponseSchema,
-  type SpaceMountSummary,
-  spaceMountsSchema,
+  type ProjectMountsResponse,
+  projectMountsResponseSchema,
   type UpdateSpaceMountInput,
 } from "@meridian/contracts/protocol";
 import { deleteRequest, getJson, patchJson, postJson } from "./http-client";
@@ -18,10 +18,10 @@ type RequestOptions = {
 export function listSpaceMounts(
   projectId: string,
   options?: RequestOptions,
-): Promise<SpaceMountSummary[]> {
-  return getJson<SpaceMountSummary[]>(apiProjectMountsPath(projectId), {
+): Promise<ProjectMountsResponse> {
+  return getJson<ProjectMountsResponse>(apiProjectMountsPath(projectId), {
     signal: options?.signal,
-    schema: spaceMountsSchema,
+    schema: projectMountsResponseSchema,
   });
 }
 

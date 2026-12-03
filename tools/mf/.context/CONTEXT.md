@@ -134,7 +134,8 @@ means a new server route behind the debug gate (`resolveDebugPathsEnabled`,
   deletes, waits for the delete's admission, then creates (new id, drafts and history gone),
   reports `previousDocumentId`, and says the old document was already deleted if the create
   then fails. `doc rm` deletes documents, not folders. `doc read/edit --draft` find the path in
-  the draft's view of the list and open the room the editor and the model use: the draft's fork,
+  the draft's view of the Space or attached Space list and open the same room
+  as the editor and model: the draft's fork,
   or Live's room for a document only the draft holds (`TreeList.onlyInDraft`, the `draftRows`
   rule behind the server's `exists_only_in_draft`). Seed scenario names use writer spelling.
   `doc copy` stays the server's Copy route: one Copy command per run under a fresh operation
@@ -241,7 +242,7 @@ package's Nx test target is for focused runs only. Cached Nx `typecheck` and `te
 include the shared `tools/dev` helpers and the root shim as inputs.
 
 
-Document commands accept `/spaces/<alias>/path` under the selected Space.
-They resolve the alias through the Mounts API and use the target's live list
-and document rooms. A read-only mount cannot be edited through that path;
+Document commands accept `~/spaces/<alias>/path` under the selected Space.
+They resolve the alias through the Mounts API and use the target's list and document
+rooms. `~/spaces/me/` uses the selected Space directly when it is the Personal Space. A read-only mount cannot be edited through that path;
 Copy can read its files and keeps the original where it was.

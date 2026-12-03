@@ -6,11 +6,15 @@ import { requireAppUser } from "../../../../../lib/auth-gate.js";
 
 export default defineEventHandler(async (event) => {
   const { app, user } = await requireAppUser(event);
-  const { projectRepo, workRepo } = app;
+  const { projectRepo, workRepo, documentSync } = app;
   const { userId } = user;
   const projectId = getRouterParam(event, "projectId") ?? "";
   const snapshot = await listWorkCatalog(
-    { projects: projectRepo, works: workRepo },
+    {
+      projects: projectRepo,
+      works: workRepo,
+      countReadableByWork: documentSync.workDrafts.countReadableByWork,
+    },
     {
       projectId: projectId as ProjectId,
       userId: userId as UserId,

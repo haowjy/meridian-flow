@@ -5300,6 +5300,13 @@
           "primaryKey": false,
           "notNull": true
         },
+        "is_personal": {
+          "name": "is_personal",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true,
+          "default": false
+        },
         "tree_list_id": {
           "name": "tree_list_id",
           "type": "uuid",
@@ -5349,6 +5356,22 @@
         }
       },
       "indexes": {
+        "projects_user_personal": {
+          "name": "projects_user_personal",
+          "columns": [
+            {
+              "expression": "user_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": true,
+          "where": "\"projects\".\"is_personal\" = true AND \"projects\".\"deleted_at\" IS NULL",
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
         "projects_user_last_activity_active": {
           "name": "projects_user_last_activity_active",
           "columns": [
@@ -10696,6 +10719,12 @@
         "avatar_url": {
           "name": "avatar_url",
           "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "writing_pack_given_at": {
+          "name": "writing_pack_given_at",
+          "type": "timestamp with time zone",
           "primaryKey": false,
           "notNull": false
         },

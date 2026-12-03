@@ -1,4 +1,8 @@
-import type { ProjectContextTreeScheme, TrashEntryFacts } from "@meridian/contracts/protocol";
+import type {
+  ProjectContextTreeScheme,
+  TrashEntryFacts,
+  TreeListRef,
+} from "@meridian/contracts/protocol";
 import { useQuery } from "@tanstack/react-query";
 import { useEffect, useMemo } from "react";
 import { useAccountId } from "@/client/account/account-context";
@@ -7,6 +11,7 @@ import { getTrash, getTrashedDocument } from "../api/projects-api";
 import { projectQueryKeys } from "./project-query-keys";
 import { projectReadEnabled } from "./project-read-gate";
 import { useTreeList } from "./useProjectTree";
+import { useSpaceMounts } from "./useSpaceMounts";
 
 export type TrashEntry = {
   nodeId: string;
@@ -14,6 +19,8 @@ export type TrashEntry = {
   kind: "document" | "folder" | "mount";
   name: string;
   scheme: ProjectContextTreeScheme;
+  list: TreeListRef;
+  isPersonal: boolean;
   folders: readonly string[];
   documents: number;
   kept: TrashEntryFacts | null;
@@ -21,21 +28,32 @@ export type TrashEntry = {
 
 export function useTrashRows(projectId: string): readonly TrashEntry[] | null {
   const accountId = useAccountId();
+  const { personalMount, isLoading: mountsLoading } = useSpaceMounts(projectId, {
+    enabled: Boolean(projectId),
+  });
   const project = useTreeList(projectId ? { kind: "project", projectId } : null);
+  const personal = useTreeList(
+    personalMount ? { kind: "project", projectId: personalMount.targetSpaceId } : null,
+  );
   const account = useTreeList({ kind: "account", userId: accountId });
-  const versions = [project, account].map((list) => list.snapshot?.version);
+  const personalSpaceId = personalMount?.targetSpaceId ?? null;
+  const versions = [project, personal, account].map((list) => list.snapshot?.version);
   return useMemo(() => {
-    if (![project, account].every(({ session, snapshot }) => session && snapshot)) return null;
-    if (![project, account].every(({ snapshot }) => snapshot && listIsReadable(snapshot.status)))
-      return null;
+    if (mountsLoading) return null;
+    const sources = personalSpaceId ? [project, personal, account] : [project, account];
+    if (!sources.every(({ session, snapshot }) => session && snapshot)) return null;
+    if (!sources.every(({ snapshot }) => snapshot && listIsReadable(snapshot.status))) return null;
     const seen = new Set<string>();
-    return [project, account].flatMap(({ session }) => {
+    return sources.flatMap(({ session }) => {
       const projection = session?.replay();
-      if (!projection) return [];
+      if (!session || !projection) return [];
+      const list = session.list;
+      const isPersonal =
+        personalSpaceId !== null && list.kind === "project" && list.projectId === personalSpaceId;
       return [...projection.trash].reverse().flatMap((entry): TrashEntry[] => {
         const node = projection.nodes.get(entry.node);
-        const scheme = session?.list.kind === "account" ? "home" : "space";
-        if (!node || node.purged || !scheme || seen.has(node.id)) return [];
+        const scheme = list.kind === "account" ? "home" : "space";
+        if (!node || node.purged || seen.has(node.id)) return [];
         seen.add(node.id);
         return [
           {
@@ -44,6 +62,8 @@ export function useTrashRows(projectId: string): readonly TrashEntry[] | null {
             kind: node.kind === "file" ? "document" : node.kind,
             name: node.name,
             scheme,
+            list,
+            isPersonal,
             folders: foldersAbove(projection, node),
             documents:
               node.kind === "folder"
@@ -59,7 +79,7 @@ export function useTrashRows(projectId: string): readonly TrashEntry[] | null {
         ];
       });
     });
-  }, [project, account, ...versions]);
+  }, [mountsLoading, personalSpaceId, project, personal, account, ...versions]);
 }
 
 export function useDocumentTrash(projectId: string) {

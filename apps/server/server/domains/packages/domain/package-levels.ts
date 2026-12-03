@@ -10,7 +10,8 @@ import {
   type PackageDiagnostic,
   sourceDigest,
 } from "./compile-package.js";
-import { PACKAGES_DIR, splitLevel } from "./level-packages.js";
+import { type LevelImport, levelImports } from "./import/level-imports.js";
+import { PACKAGES_DIR } from "./level-packages.js";
 import { MANIFEST_PATH, readManifest } from "./mars.js";
 
 export interface AgentEntry {
@@ -28,8 +29,13 @@ export interface SkillEntry {
 export interface PackageLevel {
   level: AgentLevel;
   root: CompiledPackage | null;
-  unwritten?: ReadonlySet<string>;
   imports: Array<{ name: string; package: CompiledPackage }>;
+}
+
+export interface LivePackageLevel extends PackageLevel {
+  level: AgentsLevel;
+  held: ReadonlyMap<string, LevelImport>;
+  unwritten?: ReadonlySet<string>;
 }
 
 export const folderOf = (name: string): string => `${PACKAGES_DIR}${name}/`;
@@ -90,17 +96,22 @@ export function createPackageLevels(input: {
   type Saves = Awaited<ReturnType<typeof readSaves>>;
 
   async function fromFiles(userId: string, projectId: string | undefined) {
-    const read = async (level: AgentsLevel) => {
-      const files = await input.levelFiles.read({ level, userId, projectId });
-      const split = splitLevel(level, files);
+    const read = async (level: AgentsLevel): Promise<LivePackageLevel> => {
+      const live = await input.levelFiles.read({ level, userId, projectId });
+      const { split, held } = levelImports(level, live);
+      const imports = split.imports.map((item) => ({
+        name: item.name,
+        package: compile(item.source),
+      }));
       return {
+        level,
         root: split.root ? compile(split.root) : null,
-        imports: split.imports.map((item) => ({ name: item.name, package: compile(item.source) })),
-        unwritten: files.unwritten,
+        imports,
+        held,
+        unwritten: live.unwritten,
       };
     };
-    const [user, project] = await Promise.all([read("user"), read("project")]);
-    return levelsOf({ user, project });
+    return Promise.all([read("user"), read("project")]);
   }
 
   async function fromSaves(saves: Saves) {
@@ -111,13 +122,14 @@ export function createPackageLevels(input: {
           package: save.packageRevisionId ? await savedPackage(save.packageRevisionId) : undefined,
         })),
       );
+      const imports = packages.flatMap((item) =>
+        item.folder !== "" && item.package
+          ? [{ name: nameOf(item.folder), package: item.package }]
+          : [],
+      );
       return {
         root: packages.find((item) => item.folder === "")?.package ?? null,
-        imports: packages.flatMap((item) =>
-          item.folder !== "" && item.package
-            ? [{ name: nameOf(item.folder), package: item.package }]
-            : [],
-        ),
+        imports,
       };
     };
     const [user, project] = await Promise.all([

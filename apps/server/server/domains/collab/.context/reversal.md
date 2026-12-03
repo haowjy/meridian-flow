@@ -25,8 +25,9 @@ written in, and the one it writes in now; the planner (`createReversalPlanner`) 
 through `undoInRooms` (`@meridian/agent-edit/integration`), which groups
 them by room and runs `undoEdits` in each. The in-memory host's turn Undo and the model's undo run
 the same function. The card's Undo takes back writes without a `draftId` and live tree receipts.
-When that reply landed edits in Your files, the same command also restores what it still holds in its
-drafts ([press](press.md)). Otherwise the draft is the separate `Undo` action, a press with
+When a Draft reply also edited the Live account folders (`~/.mars/` or `~/.meridian/`), the
+same command restores what that reply still holds in its drafts ([press](press.md)).
+Edits in Your files follow the ordinary Space draft rules. Otherwise the draft is the separate `Undo` action, a press with
 its own Undo. The model's `undo` and `revert` still take a draft's parts. The card's Undo plans (`prepare` in `domain/turn-inverse-service.ts`) in step order, newest edit first, each judged on what the steps before it leave (the planner's `takeOut` takes each
 step back on private copies of the captured rooms, and the commit commits those batches). A step's receipt has one part per room, with
 the targeted parts' own `origin`. Only the batches the chat's current room holds (its own, and
@@ -162,8 +163,8 @@ chooses from the same receipts and `reverses` links the model's `undo` does (`tu
 each live list's receipts back in one walk (`takeBackAll`) in the list that holds the node, and records the reversal as a
 receipt, so the two histories are one. The model's `undo` reads the same fate (`runTreeUndo`):
 `taken` answers `reversed` and records the empty reversal, a receipt that stayed answers
-`cant_undo_changed`, the card's skip, or `purged` when what it touched is gone (the card's `purged` too). A reply that touched both a project's
-files and `~/` locks both lists; nothing moves between them, so each receipt goes back in
+`cant_undo_changed`, the card's skip, or `purged` when what it touched is gone (the card's `purged` too). A reply that touched both the active Space
+and the Personal Space locks both lists; nothing moves between them, so each receipt goes back in
 its own list. A reply that only changed the tree has a card: its documents are listed from the
 turn's tree receipts too (`readTurnTreeTargets`), its folders as well (`readTurnFolderTargets`:
 a folder has no document, so the item carries the node id with `folder: true` and no door), and
@@ -193,7 +194,7 @@ and `revert` the receipt
 the handle names. Tree records go back through the package's `takeBackAll`, which finds the live
 copy of an applied or restored change by `carries`, and takes back only what the receipt did:
 what others put in a folder it made stands and keeps it standing. The records an Undo makes name
-what they take back (`undoes`), including Undo receipts. A model `move` between a project and `~/`
+what they take back (`undoes`), including Undo receipts. A model `move` between the active Space and the Personal Space
 is a copy into the other list: its receipt is the copy's `create`, and its Undo deletes the copy.
 A model `undo` that takes tree and text steps together is one command (the tree receipts
 first, then the text engine's), so a refusal of the text half takes the tree half back with it.

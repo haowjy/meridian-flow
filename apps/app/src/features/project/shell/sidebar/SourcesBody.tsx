@@ -1,9 +1,11 @@
 import { t } from "@lingui/core/macro";
-import { agentsLocationOf } from "@meridian/contracts/agents";
-import type { ProjectContextTreeScheme } from "@meridian/contracts/protocol";
+import { PERSONAL_SPACE_ALIAS } from "@meridian/contracts/address";
+import { agentsLocationOf, agentsRootOf } from "@meridian/contracts/agents";
+import type { ProjectContextTreeScheme, SpaceMountSummary } from "@meridian/contracts/protocol";
 import { sourceAddress, UNOWNED_SOURCE_SCHEMES } from "@meridian/contracts/protocol";
 import { Bot, Inbox, Link2, type LucideIcon, MessageSquare, Trash2 } from "lucide-react";
 import {
+  type ComponentProps,
   type ComponentType,
   createContext,
   useCallback,
@@ -13,11 +15,13 @@ import {
   useRef,
   useState,
 } from "react";
+import { useAgentFiles } from "@/client/query/useAgentFiles";
 import {
   scratchListOf,
   type TreeViewResult,
   useProjectTreeViews,
 } from "@/client/query/useProjectTree";
+import { useMountedTreeView, useSpaceMounts } from "@/client/query/useSpaceMounts";
 import { useSpaceRole } from "@/client/query/useSpaceSharing";
 import { useWorks } from "@/client/query/useWorks";
 import { useWorkState } from "@/client/query/work-state";
@@ -30,6 +34,7 @@ import { tabListKeys } from "@/components/ui/tab-keys";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { LIVE_VERSION } from "@/core/project-tree/tree-version";
 import type { TreeFile as ContextFile } from "@/core/project-tree/tree-view";
+import { expandDeleteOf } from "@/features/agents/agent-entry-actions";
 import { DraftSwitcher } from "@/features/draft-review/DraftSwitcher";
 import { usePressCommands, type WorkDraftCommands } from "@/features/draft-review/usePressCommands";
 import { useWorkDraftMenu } from "@/features/draft-review/work-draft-menu";
@@ -57,6 +62,7 @@ import { AgentsSource } from "./AgentsSource";
 import { AttachedSpacesSource } from "./AttachedSpacesSource";
 import { type ChangesScope, ChangesSource, useChangesScope } from "./ChangesSource";
 import { ChatsBody } from "./ChatsBody";
+import { MountedSpaceChanges, useMountedSpaceTree } from "./mounted-space-tree";
 import type { SourceDrop } from "./SourcePane";
 import { TREE_TABS, type TreeTab, useSidebarTabs } from "./sidebar-tabs-store";
 import { TrashSource } from "./TrashSource";
@@ -86,8 +92,12 @@ type WriteSources = {
   onPicked?: () => void;
   onMountedArea: (nodeId: string, area: MoveArea | null) => void;
   showAgentFolders: boolean;
+  closeAgentFolders: () => void;
   catalogs: Record<TreeKey, TreeViewResult>;
   writable: Record<TreeKey, boolean>;
+  personalMount: SpaceMountSummary | null;
+  personalTree: TreeViewResult;
+  personalWritable: boolean;
   changes: ChangesScope;
   changesCommands: WorkDraftCommands;
 };
@@ -142,8 +152,10 @@ function treeSource(
     useDrop: (reveal) => useRootDrop(scheme, reveal, rootPath),
     Body: ({ drop }) => {
       const sources = useWriteSources();
+      const Panel =
+        scheme === "space" && sources.showAgentFolders ? RevealedAgentTree : ContextTreePanel;
       return (
-        <ContextTreePanel
+        <Panel
           scheme={scheme}
           rootPath={rootPath}
           showAgentFolders={sources.showAgentFolders}
@@ -163,16 +175,108 @@ function treeSource(
   };
 }
 
+function RevealedAgentTree(props: ComponentProps<typeof ContextTreePanel>) {
+  const files = useAgentFiles(props.projectId);
+  return (
+    <ContextTreePanel
+      {...props}
+      expandDelete={(entries) =>
+        expandDeleteOf(
+          files?.packages,
+          props.treeState.tree,
+          props.scheme === "home" ? "user" : "project",
+          entries,
+        )
+      }
+    />
+  );
+}
+
+function usePersonalRootDrop(reveal?: () => void): SourceDrop {
+  const rootId = useWriteSources().personalTree.tree?.root.entryId ?? null;
+  const target = useMemo(
+    () => ({
+      scheme: "space" as const,
+      treeRootId: rootId ?? "personal:loading",
+      folder: null,
+    }),
+    [rootId],
+  );
+  return useTreeDropTarget(target, { reveal });
+}
+
+function PersonalSpaceSource({ drop }: { drop: SourceDrop }) {
+  const {
+    projectId,
+    chatThreadId,
+    editorWorkId,
+    activeDocumentId,
+    activeMountAlias,
+    personalMount,
+    personalTree,
+    personalWritable,
+    changes,
+    onSelectFile,
+    onPicked,
+  } = useWriteSources();
+  const mounted = useMountedSpaceTree({
+    projectId,
+    areaKey: "personal",
+    mount: personalMount,
+    editable: personalWritable,
+    changes,
+    listScope: changes.personal,
+    treeState: personalTree,
+  });
+  const activePersonalDocumentId =
+    activeMountAlias === PERSONAL_SPACE_ALIAS ? activeDocumentId : null;
+  return (
+    <ContextTreePanel
+      scheme="space"
+      mountAlias={PERSONAL_SPACE_ALIAS}
+      label={t`Your files`}
+      treeState={mounted.treeState}
+      writable={personalWritable}
+      projectId={projectId}
+      editorWorkId={editorWorkId}
+      activeDocumentId={activePersonalDocumentId}
+      onSelectFile={onSelectFile}
+      onPicked={onPicked}
+      drop={drop}
+      beforeTree={
+        <MountedSpaceChanges
+          projectId={projectId}
+          chatThreadId={chatThreadId}
+          changes={changes}
+          listScope={changes.personal}
+          mounted={mounted}
+          canApply={personalWritable}
+          activeDocumentId={activePersonalDocumentId}
+          onPicked={onPicked}
+        />
+      }
+    />
+  );
+}
+
 function SpaceDraftHeader() {
   const { projectId, chatThreadId, changes, changesCommands, activeDocumentId, onPicked } =
     useWriteSources();
   const shownDraft = useShownDraft(projectId, chatThreadId);
+  const listFilter = useMemo(
+    () => ({ listId: changes.space?.listId ?? null }),
+    [changes.space?.listId],
+  );
   return (
     <ChangesSource
       key={changes.drafts.map((draft) => draft.id).join()}
       projectId={projectId}
       scope={changes}
       controller={changesCommands}
+      listFilter={listFilter}
+      canApply={changes.space?.canApply ?? false}
+      canDiscard={changes.space?.canDiscard ?? false}
+      showElsewhere
       isOpen={(file) =>
         file.documentId === activeDocumentId &&
         shownDraft(file.documentId)?.draftId === file.item.draftId
@@ -225,35 +329,75 @@ const SOURCES: Record<SourceKey, Source> = {
     },
   },
   space: treeSource("space", {
-    badge: ({ changes }) => changes.count,
+    badge: ({ changes }) => changes.spaceCount,
     BeforeTree: SpaceDraftHeader,
   }),
   attached: {
     label: () => t`Attached spaces`,
     icon: Link2,
+    badge: ({ changes }) => changes.attachedCount,
     useDrop: (reveal) => useTreeDropTarget({ revealKey: "attached-tab" }, { reveal }),
     Body: ({ drop }) => {
-      const { projectId, activeDocumentId, activeMountAlias, onSelectFile, onMountedArea } =
-        useWriteSources();
+      const {
+        projectId,
+        chatThreadId,
+        activeDocumentId,
+        activeMountAlias,
+        changes,
+        onSelectFile,
+        onPicked,
+        onMountedArea,
+      } = useWriteSources();
       return (
         <AttachedSpacesSource
           projectId={projectId}
+          chatThreadId={chatThreadId}
           activeDocumentId={activeDocumentId}
           activeMountAlias={activeMountAlias}
+          changes={changes}
           onSelectFile={onSelectFile}
+          onPicked={onPicked}
           onMountedArea={onMountedArea}
           drop={drop}
         />
       );
     },
   },
-  home: treeSource("home"),
+  personal: {
+    label: () => t`Your files`,
+    icon: schemeIcon("home"),
+    badge: ({ changes }) => changes.personalCount,
+    useDrop: (reveal) => usePersonalRootDrop(reveal),
+    Body: PersonalSpaceSource,
+  },
   agents: {
     label: () => t`Agents`,
     icon: Bot,
-    useDrop: (reveal) => useRootDrop("space", reveal, "/.agents"),
+    useDrop: (reveal) => useRootDrop("space", reveal, `/${agentsRootOf("project").path}`),
     Body: ({ drop }) => {
       const sources = useWriteSources();
+      if (sources.showAgentFolders) {
+        return (
+          <RevealedAgentTree
+            scheme="home"
+            showAgentFolders
+            label={`~/${agentsRootOf("user").path}/`}
+            treeState={sources.catalogs.home}
+            writable={sources.writable.home}
+            projectId={sources.projectId}
+            editorWorkId={sources.editorWorkId}
+            activeDocumentId={sources.activeDocumentId}
+            onSelectFile={sources.onSelectFile}
+            onPicked={sources.onPicked}
+            drop={IDLE_DROP}
+            extraActions={
+              <Button type="button" variant="quiet" size="xs" onClick={sources.closeAgentFolders}>
+                {t`Back to Agents`}
+              </Button>
+            }
+          />
+        );
+      }
       return (
         <AgentsSource
           projectId={sources.projectId}
@@ -299,9 +443,10 @@ function listedInUnfiled(scheme: TreeKey, path: string): boolean {
   return scheme === "space" && /^\/?\.meridian\/unfiled(?:\/|$)/.test(path);
 }
 
-function sourceShowing(scheme: TreeKey, path: string, shown: SourceKey): SourceKey {
+function sourceShowing(scheme: TreeKey, path: string, shown: SourceKey): SourceKey | null {
   if (listedInUnfiled(scheme, path)) return "unfiled";
   const inAgents = listedInAgents(scheme, path);
+  if (scheme === "home") return inAgents ? "agents" : null;
   if (shown === scheme || (shown === "agents" && inAgents)) return shown;
   return inAgents ? "agents" : scheme;
 }
@@ -320,17 +465,22 @@ export function SourcesBody({
   WriteSources,
   | "catalogs"
   | "writable"
+  | "personalMount"
+  | "personalTree"
+  | "personalWritable"
   | "changes"
   | "changesCommands"
   | "activeDocumentId"
   | "activeMountAlias"
   | "onMountedArea"
   | "showAgentFolders"
+  | "closeAgentFolders"
 > & {
   contextLive: boolean;
   activeScheme: ProjectContextTreeScheme | null;
   activeWorkId: string | null;
 }) {
+  const { personalMount } = useSpaceMounts(projectId);
   const scratchWorkId = useScopeScratchSource(projectId)?.owner.workId ?? null;
   const scratchWritable = useWorkState(projectId, scratchWorkId).kind !== "ended";
   const listed =
@@ -360,8 +510,10 @@ export function SourcesBody({
       ? mainChat.threadId
       : mainChat.kind
     : null;
+  const mountSource = (alias: string): SourceKey =>
+    alias === PERSONAL_SPACE_ALIAS ? (personalMount !== null ? "personal" : "space") : "attached";
   const [picked, setPicked] = useState<PickedSource>(() => ({
-    key: activeMountAlias !== null ? "attached" : mainChat ? "chat" : "space",
+    key: activeMountAlias !== null ? mountSource(activeMountAlias) : mainChat ? "chat" : "space",
   }));
   const shownRef = useRef(picked.key);
   shownRef.current = picked.key;
@@ -375,39 +527,56 @@ export function SourcesBody({
   const settle = useSidebarTabs((state) => state.settle);
   useEffect(() => {
     if (!asked) return;
-    follow(asked.source);
+    setPicked({
+      key: asked.source === "personal" && personalMount === null ? "space" : asked.source,
+    });
     settle();
-  }, [asked, follow, settle]);
+  }, [asked, settle, personalMount]);
   const trashShown = useTrashNavigation().shown;
   useEffect(() => {
     if (trashShown) follow("trash");
   }, [trashShown, follow]);
   const creating = useOptionalTreeCreation()?.request;
   const creatingScheme = creating && isTreeKey(creating.scheme) ? creating.scheme : null;
+  const creatingMountAlias = creating?.mountAlias ?? null;
   const creatingPath = creating?.parentPath ?? "";
   useEffect(() => {
+    if (creatingMountAlias === PERSONAL_SPACE_ALIAS && personalMount !== null) {
+      follow("personal");
+      return;
+    }
     if (!creatingScheme) return;
-    follow(sourceShowing(creatingScheme, creatingPath, shownRef.current));
-  }, [creatingScheme, creatingPath, follow]);
+    const next = sourceShowing(creatingScheme, creatingPath, shownRef.current);
+    if (next) follow(next);
+  }, [creatingMountAlias, creatingScheme, creatingPath, personalMount, follow]);
   const changes = useChangesScope(projectId, chatThreadId);
-  const tabs = useMemo<readonly SourceKey[]>(() => ["chat", ...TREE_TABS], []);
+  const tabs = useMemo<readonly SourceKey[]>(
+    () => [
+      "chat",
+      ...(personalMount === null ? TREE_TABS.filter((tab) => tab !== "personal") : TREE_TABS),
+    ],
+    [personalMount],
+  );
   const foot = FOOT_SOURCES.filter((key) => key !== "scratch" || scratchWorkId);
   const source =
-    picked.key === "scratch" && !scratchWorkId
+    (picked.key === "scratch" && !scratchWorkId) ||
+    (picked.key === "personal" && personalMount === null)
       ? mainChat
         ? "chat"
         : activeMountAlias !== null
-          ? "attached"
+          ? mountSource(activeMountAlias)
           : (tabs.find((key) => key === activeScheme) ?? "space")
       : picked.key;
   if (source !== picked.key) setPicked({ key: source });
   const showAgentFolders = source === picked.key && picked.showAgentFolders === true;
+  const closeAgentFolders = useCallback(() => setPicked(({ key }) => ({ key })), []);
   const changesDrafts = useMemo(() => changes.drafts.map((draft) => draft.id), [changes.drafts]);
   const changesCommands = usePressCommands({
     projectId,
     work: changes.work,
     drafts: changesDrafts,
     surface: "changes",
+    listId: changes.space?.listId ?? null,
   });
 
   const shell = useShellTreeVersion();
@@ -418,6 +587,10 @@ export function SourcesBody({
     enabled: contextLive,
     version,
   });
+  const personalTree = useMountedTreeView(personalMount, {
+    enabled: contextLive && personalMount !== null,
+    version,
+  });
   const mainTree = activeScheme && isTreeKey(activeScheme) ? activeScheme : null;
   const activePath =
     mainTree && activeDocumentId
@@ -425,39 +598,62 @@ export function SourcesBody({
       : null;
   const mountedDocumentId = activeMountAlias !== null ? activeDocumentId : null;
   useEffect(() => {
-    if (activeMountAlias !== null) follow("attached");
-  }, [activeMountAlias, mountedDocumentId, follow]);
+    if (activeMountAlias !== null) follow(mountSource(activeMountAlias));
+  }, [activeMountAlias, mountedDocumentId, personalMount, follow]);
   useEffect(() => {
     if (activeMountAlias !== null || !mainTree) return;
     if (activePath === null && (mainTree === "home" || mainTree === "space")) return;
-    follow(sourceShowing(mainTree, activePath ?? "", shownRef.current));
+    const next = sourceShowing(mainTree, activePath ?? "", shownRef.current);
+    if (next) follow(next);
   }, [activeMountAlias, mainTree, activePath, follow]);
   const [revealedFolder, setRevealedFolder] = useState<TreeReveal | null>(null);
   useEffect(() => subscribeTreeReveal(setRevealedFolder), []);
   useEffect(() => {
     if (!revealedFolder) return;
-    const { folderId, inFiles } = revealedFolder;
+    const { folderId, openSidebar, inFiles } = revealedFolder;
+    const personal = personalTree.tree;
+    if (
+      personalMount !== null &&
+      personal &&
+      (personal.root.entryId === folderId || personal.entry(folderId) !== null)
+    ) {
+      if (openSidebar) setPicked({ key: "personal" });
+      else follow("personal");
+      setRevealedFolder(null);
+      return;
+    }
     for (const scheme of TREE_SCHEMES) {
       const tree = catalogs[scheme].tree;
       const path = tree?.root.entryId === folderId ? "" : tree?.entry(folderId)?.path;
       if (path === undefined) continue;
-      if (inFiles && listedInAgents(scheme, path)) {
-        setPicked({ key: scheme, showAgentFolders: true });
+      if (inFiles && listedInAgents(scheme, path) && (scheme === "home" || scheme === "space")) {
+        setPicked({ key: scheme === "home" ? "agents" : "space", showAgentFolders: true });
       } else {
-        follow(inFiles ? scheme : sourceShowing(scheme, path, shownRef.current));
+        const next = sourceShowing(scheme, path, shownRef.current);
+        if (next) {
+          if (openSidebar) setPicked({ key: next });
+          else follow(next);
+        }
       }
       setRevealedFolder(null);
       return;
     }
-  }, [revealedFolder, catalogs, follow]);
-  const undo = useSidebarUndo(projectId, version, scratchListOf({ workId: scratchWorkId }));
+  }, [revealedFolder, catalogs, personalTree.tree, personalMount, follow]);
+  const personalRef = useMemo(
+    () =>
+      personalMount ? ({ kind: "project", projectId: personalMount.targetSpaceId } as const) : null,
+    [personalMount?.targetSpaceId],
+  );
+  const undo = useSidebarUndo(
+    projectId,
+    version,
+    scratchListOf({ workId: scratchWorkId }),
+    personalRef,
+  );
   const { openDraftFile } = useItemLauncher();
   const selectFile = useCallback<WriteSources["onSelectFile"]>(
     (scheme, file, options) => {
-      const draft =
-        scheme !== "home" && scheme !== "scratch" && drafting && shell
-          ? shell.draftOf(file.documentId)
-          : null;
+      const draft = scheme === "space" && drafting && shell ? shell.draftOf(file.documentId) : null;
       if (!draft || !shell) return onSelectFile(scheme, file, options);
       openDraftFile(draft, shell.draftId);
       onPicked?.();
@@ -466,6 +662,7 @@ export function SourcesBody({
   );
   const { canEditSpace } = useSpaceRole(projectId);
   const ended = version.ended !== undefined;
+  const personalWritable = !ended;
   const writable = useMemo(
     () =>
       Object.fromEntries(
@@ -489,7 +686,7 @@ export function SourcesBody({
                 owner: { workId: scheme === "scratch" ? scratchWorkId : editorWorkId },
                 tree,
                 writable: writable[scheme],
-                ...(scheme !== "home" && scheme !== "scratch" && drafting && shell
+                ...(scheme === "space" && drafting && shell
                   ? {
                       view: {
                         kind: "draft" as const,
@@ -501,9 +698,40 @@ export function SourcesBody({
             ]
           : [];
       }),
+      ...(personalMount && personalTree.tree
+        ? [
+            {
+              scheme: "space" as const,
+              mountAlias: personalMount.alias,
+              name: personalMount.targetName,
+              owner: { workId: null },
+              tree: personalTree.tree,
+              writable: personalWritable,
+              ...(personalWritable && drafting && shell
+                ? {
+                    view: {
+                      kind: "draft" as const,
+                      draft: shell.draftId,
+                    },
+                  }
+                : {}),
+            },
+          ]
+        : []),
       ...Object.values(mountedAreas),
     ],
-    [catalogs, editorWorkId, scratchWorkId, writable, drafting, shell, mountedAreas],
+    [
+      catalogs,
+      personalMount,
+      personalTree.tree,
+      personalWritable,
+      editorWorkId,
+      scratchWorkId,
+      writable,
+      drafting,
+      shell,
+      mountedAreas,
+    ],
   );
   const list = useEntryList({ projectId, areas });
   const dropImport = useOptionalImports()?.drop;
@@ -537,8 +765,12 @@ export function SourcesBody({
       onPicked,
       onMountedArea,
       showAgentFolders,
+      closeAgentFolders,
       catalogs,
       writable,
+      personalMount,
+      personalTree,
+      personalWritable,
       changes,
       changesCommands,
     }),
@@ -553,8 +785,12 @@ export function SourcesBody({
       onPicked,
       onMountedArea,
       showAgentFolders,
+      closeAgentFolders,
       catalogs,
       writable,
+      personalMount,
+      personalTree,
+      personalWritable,
       changes,
       changesCommands,
     ],
@@ -568,12 +804,18 @@ export function SourcesBody({
           tabIndex={-1}
           className="flex min-h-0 flex-1 flex-col outline-none"
           onKeyDown={(event) => {
+            if (source === "personal") {
+              if (personalTree.tree && undo.handles(event)) undo.press("personal");
+              return;
+            }
             const treeScheme =
-              source === "unfiled" || source === "agents"
-                ? "space"
-                : isTreeKey(source)
-                  ? source
-                  : null;
+              source === "agents" && showAgentFolders
+                ? "home"
+                : source === "unfiled" || source === "agents"
+                  ? "space"
+                  : isTreeKey(source)
+                    ? source
+                    : null;
             const root = treeScheme ? catalogs[treeScheme].tree?.root.entryId : undefined;
             if (root && undo.handles(event))
               undo.press(
@@ -585,7 +827,12 @@ export function SourcesBody({
               );
           }}
         >
-          <SourceTabs projectId={projectId} tabs={tabs} source={source} onSelect={follow} />
+          <SourceTabs
+            projectId={projectId}
+            tabs={tabs}
+            source={source}
+            onSelect={(key) => setPicked({ key })}
+          />
           <div className="flex min-h-0 flex-1 flex-col">
             <SourceView key={source} source={source} />
           </div>
@@ -642,7 +889,7 @@ function SourceTabs({
       >
         {tab("chat")}
         <span aria-hidden className="mx-1 h-4 w-px shrink-0 bg-border coarse:mx-0.5" />
-        {TREE_TABS.map(tab)}
+        {tabs.filter((key) => key !== "chat").map(tab)}
       </div>
       <TreeVersionChip projectId={projectId} />
     </div>

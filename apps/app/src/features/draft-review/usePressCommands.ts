@@ -26,7 +26,11 @@ import {
 } from "@/client/account/account-context";
 import { useCommandDriver } from "@/client/commands/driver-context";
 import type { CommandOutcome, HeldNoticeRows } from "@/client/draft-commands/draft-command-owner";
-import { type NoticeSurface, workNoticeKey } from "@/client/draft-commands/draft-notices";
+import {
+  listNoticeKey,
+  type NoticeSurface,
+  workNoticeKey,
+} from "@/client/draft-commands/draft-notices";
 import {
   type EditorHistory,
   EditorPressStep,
@@ -63,7 +67,7 @@ type Pressed = {
 type Unpressed = "failed" | "told";
 type PressTarget = { action: PressAction; documents: readonly string[] | null; whole: boolean };
 
-export type DraftItemRef = { documentId: string; itemKey: string };
+export type DraftItemRef = { documentId: string; itemKey: string; listId?: string };
 export type WorkDraftCommands = ReturnType<typeof usePressCommands>;
 
 export function usePressCommands({
@@ -72,12 +76,16 @@ export function usePressCommands({
   drafts: draftList,
   threadId = null,
   surface,
+  listId = null,
+  treeList = null,
 }: {
   projectId: string;
   work: Work | null;
   drafts: readonly string[];
   threadId?: string | null;
   surface: NoticeSurface["kind"];
+  listId?: string | null;
+  treeList?: TreeListRef | null;
 }) {
   const draftsKey = draftList.join(",");
   const owner = useDraftCommandOwner();
@@ -95,16 +103,24 @@ export function usePressCommands({
     const draftId = drafts[0] ?? "";
     const workWide = drafts.length > 1 && work !== null;
     const workKey = work ? workNoticeKey(work.id) : "";
+    const scopedNoticeId = surface === "changes" ? listId : null;
+    const keyOf = (base: string) => listNoticeKey(base, scopedNoticeId);
     const noticeOf = (scope: Scope) =>
-      scope.kind === "work"
-        ? workKey
-        : scope.kind === "draft" || scope.kind === "turn"
-          ? scope.draft
-          : (parseDraftItemKey(scope.item)?.draftId ?? draftId);
+      keyOf(
+        scope.kind === "work"
+          ? workKey
+          : scope.kind === "draft" || scope.kind === "turn"
+            ? scope.draft
+            : (parseDraftItemKey(scope.item)?.draftId ?? draftId),
+      );
     const rows = (scope?: Scope) =>
       [...new Set([...drafts, ...(scope ? pressDrafts(scope) : [])])].flatMap(
         (draft) => cachedOwnerDrafts(queryClient, projectId, draft) ?? [],
       );
+    const itemListId = (item: DraftItemRef, scope?: Scope) =>
+      item.listId ??
+      listId ??
+      rows(scope).find((row) => row.documentId === item.documentId)?.listId;
     const nameOf = (node: string) => {
       const row = rows().find((item) => item.documentId === node);
       return row?.documentName ?? documentBasename(row?.contextLocation?.path) ?? "";
@@ -150,11 +166,15 @@ export function usePressCommands({
     };
 
     const placementOf = (): Placement =>
-      treeLists ? [{ list: { kind: "project", projectId } }] : [];
+      treeLists ? [{ list: treeList ?? { kind: "project", projectId } }] : [];
 
     const folderName = (node: string): string => {
       if (!treeLists) return "";
-      for (const list of [{ kind: "project", projectId } as TreeListRef, treeLists.account])
+      const candidates: TreeListRef[] = [
+        ...(treeList ? [treeList] : []),
+        { kind: "project", projectId },
+      ];
+      for (const list of candidates)
         for (const draft of drafts) {
           const handle = treeLists.acquire(list);
           const name = handle.session.replay({ draft }).nodes.get(node)?.name;
@@ -247,8 +267,14 @@ export function usePressCommands({
       live: CommandDriver,
     ): Promise<Pressed | Unpressed> => {
       const { verdict, scope } = target.action;
+      const targetListId = target.action.verdict !== "restore" ? target.action.listId : undefined;
       const pressed = pressDrafts(scope);
-      const acknowledgements = capturePressEdits(registry, projectId, pressed, scope);
+      const acknowledgements = capturePressEdits(
+        registry,
+        treeList?.kind === "project" ? treeList.projectId : projectId,
+        pressed,
+        scope,
+      );
       const lists = pressed.flatMap((draft) => {
         const listed = queryClient.getQueryData<DraftItemsResponse>(
           projectQueryKeys.drafts(projectId, draft),
@@ -256,12 +282,16 @@ export function usePressCommands({
         return listed ? [{ draft, listed }] : [];
       });
       const all = target.documents === null;
-      const inScope = lists.flatMap(({ listed }) => listed.items);
+      const inScope = lists.flatMap(({ listed }) =>
+        listed.items.filter((item) => !targetListId || item.listId === targetListId),
+      );
       const nodes = target.documents ?? inScope.map((item) => item.documentId);
       const taken = inScope.filter((item) => all || nodes.includes(item.documentId));
       const _folders = all
         ? lists.flatMap(({ draft, listed }) =>
-            listed.folders.map((folder) => ({ draft, id: folder.id })),
+            listed.folders
+              .filter((folder) => !targetListId || folder.listId === targetListId)
+              .map((folder) => ({ draft, id: folder.id })),
           )
         : [];
       const placement = placementOf();
@@ -275,7 +305,10 @@ export function usePressCommands({
           queryClient.cancelQueries({ queryKey: projectQueryKeys.drafts(projectId, draft) }),
         ),
       );
-      const saw = lists[0]?.listed.saw;
+      const saw = targetListId
+        ? (lists[0]?.listed.lists?.find((entry) => entry.listId === targetListId)?.saw ??
+          lists[0]?.listed.saw)
+        : lists[0]?.listed.saw;
       const record = await submitPress(live, {
         projectId,
         ...target.action,
@@ -333,7 +366,7 @@ export function usePressCommands({
       const acting = pressDrafts(scope);
       if (!driver || acting.length === 0 || !acting.every(Boolean))
         return Promise.resolve("blocked");
-      for (const key of [...drafts, ...(workWide ? [workKey] : [])]) notices.end(key);
+      for (const key of [...drafts, ...(workWide ? [workKey] : [])]) notices.end(keyOf(key));
       const noticeKey = noticeOf(scope);
       const editor =
         again ??
@@ -400,10 +433,16 @@ export function usePressCommands({
     const draftScope: PressScope = workWide
       ? { kind: "work", work: work.id as WorkId, drafts: drafts as DraftId[] }
       : { kind: "draft", draft: draftId as DraftId };
-    const pressDocument = (verdict: Verdict, item: DraftItemRef, heldRows?: HeldNoticeRows) =>
-      run(
+    const pressDocument = (verdict: Verdict, item: DraftItemRef, heldRows?: HeldNoticeRows) => {
+      const scope = { kind: "document" as const, item: item.itemKey };
+      const resolvedListId = itemListId(item, scope);
+      return run(
         {
-          action: { verdict, scope: { kind: "document", item: item.itemKey } },
+          action: {
+            verdict,
+            scope,
+            ...(resolvedListId ? { listId: resolvedListId } : {}),
+          },
           documents: [item.documentId],
           whole: true,
         },
@@ -411,18 +450,30 @@ export function usePressCommands({
         undefined,
         heldRows,
       );
-    const pressChange = (verdict: Verdict, item: DraftItemRef, change: string) =>
-      run(
+    };
+    const pressChange = (verdict: Verdict, item: DraftItemRef, change: string) => {
+      const scope = { kind: "change" as const, item: item.itemKey, change };
+      const resolvedListId = itemListId(item, scope);
+      return run(
         {
-          action: { verdict, scope: { kind: "change", item: item.itemKey, change } },
+          action: {
+            verdict,
+            scope,
+            ...(resolvedListId ? { listId: resolvedListId } : {}),
+          },
           documents: [item.documentId],
           whole: false,
         },
         { documentId: item.documentId },
       );
+    };
     const pressDraft = (verdict: Verdict, name: string | null = null, heldRows?: HeldNoticeRows) =>
       run(
-        { action: { verdict, scope: draftScope }, documents: null, whole: true },
+        {
+          action: { verdict, scope: draftScope, ...(listId ? { listId } : {}) },
+          documents: null,
+          whole: true,
+        },
         {
           documentId: null,
           name,
@@ -472,7 +523,8 @@ export function usePressCommands({
       work,
       draftId,
       drafts,
-      noticeKeys: workWide ? [workKey, ...drafts] : drafts,
+      noticeKeys: (workWide ? [workKey, ...drafts] : drafts).map(keyOf),
+      listId,
       threadId,
       owner,
       dispositionLocked: locked,
@@ -498,6 +550,8 @@ export function usePressCommands({
     draftsKey,
     threadId,
     surface,
+    listId,
+    treeList,
   ]);
 }
 

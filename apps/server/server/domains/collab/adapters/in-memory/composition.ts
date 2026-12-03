@@ -117,6 +117,7 @@ export function createInMemoryCollabDomain(
     documents: {
       readForExport: runtime.markdownDocuments.readForExport,
       readAsMarkdown: runtime.markdownDocuments.readAsMarkdown,
+      readSourceText: runtime.markdownDocuments.readSourceText,
       readVersionedMarkdown: runtime.markdownDocuments.readVersionedMarkdown,
       seedFromMarkdown: runtime.markdownDocuments.seedFromMarkdown,
       async endDocumentRooms() {},
@@ -172,6 +173,7 @@ function createInMemoryDraftStub(): CollabDrafts {
     presses: { press: unsupported, undo: unsupported },
     workDrafts: {
       list: async () => [],
+      countReadableByWork: async () => new Map(),
       create: unsupported,
       rename: unsupported,
       remove: unsupported,
@@ -187,7 +189,7 @@ function createInMemoryDraftStub(): CollabDrafts {
         return [];
       },
       async listItems() {
-        return { items: [], folders: [], threadTitles: new Map(), saw: null };
+        return { items: [], folders: [], lists: [], threadTitles: new Map(), saw: null };
       },
       async pendingDocumentCount() {
         return 0;

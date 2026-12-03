@@ -1,6 +1,6 @@
 # Save an Agent
 
-A writer changes an Agent in the project's `.agents` folder or their own `~/.agents`, saves the
+A writer changes an Agent in the project's `.mars` folder or their own `~/.mars`, saves the
 package, and starts a chat that uses the saved version. The files are documents the writer and the
 AI edit like any other; a chat uses a package only once it is saved.
 
@@ -10,7 +10,8 @@ Does: opens an Agent's file in the Agents tab and types. To start a package from
 a folder under `packages/`, chooses New file in that folder and names it `mars.toml`. New file
 and Rename take the full filename; a suffix doesn't change how the editor stores the text.
 To see the package's files, chooses Open folder on the Agent row. Space files or Your files
-opens the containing folder and shows the `.agents` branch for that visit.
+opens the containing folder: Space files exposes `.mars/` for that visit, and the
+Agents tab opens a folder view for `~/.mars/`. Your files stays on Personal Space.
 
 Sees: the file autosaves like any document. Beside the Agent's name a chip reads "Unsaved", and a note says whether the file is usable and why not, in Mars's words. New chats still use the version before.
 

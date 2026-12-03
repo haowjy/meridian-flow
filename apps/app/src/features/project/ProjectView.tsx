@@ -19,6 +19,7 @@ import { useProjectThreads } from "@/client/query/useProjectThreads";
 import { useProjectWake } from "@/client/query/useProjectWake";
 import { useWorks, workFromSnapshot } from "@/client/query/useWorks";
 import { patchAccountRecentsFromDocuments } from "@/client/recents";
+import { AgentImportDialogHost } from "@/features/agents/AgentImportDialog";
 import { ChatThreadNavigationProvider } from "@/features/chat/ChatThreadNavigation";
 import { useConversationRevealRouting } from "@/features/chat/conversation-reveal";
 import { usePressCommands, type WorkDraftCommands } from "@/features/draft-review/usePressCommands";
@@ -199,6 +200,7 @@ function HydratedReviewProject(props: ResolvedProjectViewProps & ProjectIdentity
     <ReviewLaunchProvider projectId={props.projectId} openContextRoute={props.onOpenContextTarget}>
       <HydratedReviewScopes {...props} />
       <ManageWorksDialogHost projectId={props.projectId} />
+      <AgentImportDialogHost projectId={props.projectId} />
       <DragHint />
     </ReviewLaunchProvider>
   );
@@ -347,7 +349,7 @@ function HydratedReviewControllers({
     draftOwner: props.draftOwner ?? null,
     address: {
       itemKey: props.draftItemKey,
-      documentId: props.activeContextMountAlias == null ? main : undefined,
+      documentId: props.activeContextScheme === "space" ? main : undefined,
       admission: props.draftAddressAdmission,
     },
     writeItemKey: props.onSetEditorDraftItemKey,

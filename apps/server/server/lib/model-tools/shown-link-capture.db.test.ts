@@ -52,18 +52,18 @@ const TARGET = crypto.randomUUID();
 const HIDDEN = crypto.randomUUID();
 const DRAFT_ID = crypto.randomUUID();
 const DRAFT: LinkView = { kind: "draft", draftId: DRAFT_ID };
-const TARGET_URI = "~/target";
+const TARGET_URI = "~/.meridian/target";
 
 const fact = (n: number): SpelledLinkFact => ({
   ref: `doc:${String(n).padStart(8, "0")}-0000-4000-8000-000000000000`,
-  address: `~/target-${n}`,
+  address: `~/.meridian/target-${n}`,
 });
 
 function success(
   command: "read" | "insert",
   links: SpelledLinkFact[],
   view: LinkView = { kind: "live" },
-  holderUri = "~/source",
+  holderUri = "~/.meridian/source",
 ): WriteOutcome {
   return {
     status: "success",
@@ -79,7 +79,9 @@ function readOnlyStore(documents: ContextDocument[]): ContextDocumentStore {
   const found = <T>(node: T | undefined): PathResolution<T> =>
     node ? { kind: "found", node } : { kind: "not_found" };
   const at = (path: string) =>
-    documents.find((document) => document.name === path.replace(/\/$/, ""));
+    documents.find(
+      (document) => document.name === path.replace(/^\.meridian\//, "").replace(/\/$/, ""),
+    );
   return {
     transaction: (operation) => operation(),
     listId: async () => "source",
@@ -188,7 +190,7 @@ async function harness(
         }),
         revision: "r1",
         locate: (_block: unknown, range: { start: number; end: number }) => range,
-        holder: { uri: `~/${names[documentId]}`, view: { kind: "live" } },
+        holder: { uri: `~/.meridian/${names[documentId]}`, view: { kind: "live" } },
       },
     }),
     refreshDocumentProjection: async () => {},
@@ -308,7 +310,7 @@ const reference = (documentId: string, name: string) => ({
   kind: "document" as const,
   text: `@${name}`,
   documentId,
-  uri: `~/${name}`,
+  uri: `~/.meridian/${name}`,
 });
 
 async function runTurn(
@@ -421,7 +423,9 @@ const rows: Array<{
     name: "a read records what it rendered, in the view it was spelled in",
     async act(check) {
       const h = await harness();
-      const { threadId, results } = await runTurn(h, [toolCall("read", { path: "~/source" })]);
+      const { threadId, results } = await runTurn(h, [
+        toolCall("read", { path: "~/.meridian/source" }),
+      ]);
       check(JSON.stringify(results), "read output carries no host facts").not.toMatch(HOST_FACTS);
       return {
         store: h.store,
@@ -437,9 +441,9 @@ const rows: Array<{
       const { threadId, results } = await runTurn(h, [
         toolCall("write", {
           command: "insert",
-          path: "~/target",
+          path: "~/.meridian/target",
           after: "h0",
-          from: { path: "~/source" },
+          from: { path: "~/.meridian/source" },
         }),
       ]);
       check(results, "the write succeeded").toEqual([
@@ -475,8 +479,8 @@ const rows: Array<{
       const filler = "filler ".repeat(100);
       const grep = {
         entries: [
-          `h0|needle ${filler}[Secret](~/never-shown)`,
-          `h1|${"word ".repeat(22)}needle ${"word ".repeat(22)}[Cut through here](~/cut) ${filler}`,
+          `h0|needle ${filler}[Secret](~/.meridian/never-shown)`,
+          `h1|${"word ".repeat(22)}needle ${"word ".repeat(22)}[Cut through here](~/.meridian/cut) ${filler}`,
         ],
         links: [[fact(80)], [fact(81)]],
       };
@@ -487,7 +491,7 @@ const rows: Array<{
         .join("\n");
       check(output, "the left-out link is not in the output").not.toContain("never-shown");
       check(output, "the window cuts into the second link").toContain("[Cut…");
-      check(output, "its destination is cut off").not.toContain("~/cut)");
+      check(output, "its destination is cut off").not.toContain("~/.meridian/cut)");
       check(await shown(windowed.store, plain.threadId, SOURCE), "windowed").toEqual([]);
       const whole = await harness({ grep });
       const verbose = await runTurn(whole, [
@@ -558,7 +562,7 @@ const rows: Array<{
             content: {
               toolCallId,
               toolName: "write",
-              content: [{ type: "text", text: "status: success\n\n[a](~/target-1)" }],
+              content: [{ type: "text", text: "status: success\n\n[a](~/.meridian/target-1)" }],
               isError: false,
               metadata: {
                 documentRevisions: [{ documentId: TARGET, uri: TARGET_URI, revision: "r" }],
@@ -582,11 +586,15 @@ const rows: Array<{
       const paused = pausedRead();
       const h = await harness({ read: paused.wait });
       const controller = new AbortController();
-      const { threadId, results } = await runTurn(h, [toolCall("read", { path: "~/source" })], {
-        signal: controller.signal,
-        pending: paused.pending,
-        during: async () => controller.abort(),
-      });
+      const { threadId, results } = await runTurn(
+        h,
+        [toolCall("read", { path: "~/.meridian/source" })],
+        {
+          signal: controller.signal,
+          pending: paused.pending,
+          during: async () => controller.abort(),
+        },
+      );
       paused.release();
       await new Promise((resolve) => setTimeout(resolve, 0));
       check(results, "no read result was persisted").toEqual([]);
@@ -598,7 +606,9 @@ const rows: Array<{
     async act(check) {
       const paused = pausedRead();
       const h = await harness({ read: paused.wait, readTimeoutMs: 20 });
-      const { threadId, results } = await runTurn(h, [toolCall("read", { path: "~/source" })]);
+      const { threadId, results } = await runTurn(h, [
+        toolCall("read", { path: "~/.meridian/source" }),
+      ]);
       paused.release();
       await new Promise((resolve) => setTimeout(resolve, 0));
       check(
@@ -637,7 +647,7 @@ const rows: Array<{
                 shown: [
                   {
                     documentId: SOURCE,
-                    holderUri: "~/source",
+                    holderUri: "~/.meridian/source",
                     view: { kind: "live" },
                     links: [fact(93)],
                   },
@@ -711,12 +721,12 @@ const rows: Array<{
     name: "a later reference failing keeps the earlier reference's read from becoming evidence",
     async act(check) {
       const h = await harness();
-      const reader = failingAt(h, "~/target");
+      const reader = failingAt(h, "~/.meridian/target");
       const run = await runTurn(h, [], {
         userBlocks: [reference(SOURCE, "source"), reference(TARGET, "target")],
         referenceReader: reader,
       });
-      check(reader.reads, "the first reference was read").toEqual(["~/source"]);
+      check(reader.reads, "the first reference was read").toEqual(["~/.meridian/source"]);
       check(run.outcome.status, "the run failed").toBe("error");
       check(run.requests, "the model was never asked").toBe(0);
       check(JSON.stringify(run.referenceBlocks), "no read saved").not.toContain("success");
@@ -773,7 +783,7 @@ const rows: Array<{
     async act(check) {
       const paused = pausedRead();
       const h = await harness({ read: paused.wait });
-      const run = await runTurn(h, [toolCall("read", { path: "~/source" })], {
+      const run = await runTurn(h, [toolCall("read", { path: "~/.meridian/source" })], {
         pending: paused.pending,
         during: async (rig) => {
           await rig.send(rig.thread.id, "Also this", {
@@ -801,8 +811,8 @@ const rows: Array<{
     async act(check) {
       const paused = pausedRead();
       const h = await harness({ read: paused.wait });
-      const reader = failingAt(h, "~/hidden");
-      const run = await runTurn(h, [toolCall("read", { path: "~/source" })], {
+      const reader = failingAt(h, "~/.meridian/hidden");
+      const run = await runTurn(h, [toolCall("read", { path: "~/.meridian/source" })], {
         pending: paused.pending,
         referenceReader: reader,
         during: async (rig) => {
@@ -812,7 +822,7 @@ const rows: Array<{
           paused.release();
         },
       });
-      check(reader.reads, "the first adopted reference was read").toEqual(["~/target"]);
+      check(reader.reads, "the first adopted reference was read").toEqual(["~/.meridian/target"]);
       check(JSON.stringify(run.referenceBlocks), "no adopted read saved").not.toContain("success");
       return { store: h.store, threadId: run.threadId, shown: { [TARGET]: [] } };
     },

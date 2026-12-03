@@ -27,12 +27,17 @@ export const findingsOfFile = (findings: readonly AgentFinding[], file: string) 
 
 export function groupedFindings(findings: readonly AgentFinding[]) {
   const errors = new Map<string, AgentFinding[]>();
+  const missingDependencies: AgentFinding[] = [];
   const warnings = new Map<string, Set<string>>();
   for (const finding of shownFindings(findings)) {
     if (finding.severity === "error") {
       const own = errors.get(finding.file);
       if (own) own.push(finding);
       else errors.set(finding.file, [finding]);
+    } else if (finding.code === "flow.dependency-missing") {
+      if (!missingDependencies.some((item) => item.message === finding.message)) {
+        missingDependencies.push(finding);
+      }
     } else {
       const sentence = findingSentence(finding);
       const files = warnings.get(sentence);
@@ -40,7 +45,7 @@ export function groupedFindings(findings: readonly AgentFinding[]) {
       else warnings.set(sentence, new Set([finding.file]));
     }
   }
-  return { errors, warnings };
+  return { errors, missingDependencies, warnings };
 }
 
 export type FileTrouble =

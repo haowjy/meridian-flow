@@ -7,7 +7,7 @@ know before editing.
 
 ## Agents locations
 
-Agent files are documents. The Space and home mounts both use a `.agents/` prefix.
+Agent files are documents. The Space and home mounts both use a `.mars/` prefix.
 `agentsLocationOf` checks the mount and prefix, not the source slug; `agentsRootOf`
 describes the storage roots used by provisioning.
 A file created there is a `source` document (code text, `x.md` keeps its suffix), chosen once at
@@ -16,15 +16,21 @@ the project tree's `shownName` take the filetype). A client that creates a node 
 states the kind in its create record. A prose document or a stored file at an Agent path is read
 as a problem, not as an Agent (`adapters/agent-level-files.ts`, whose text cache is keyed on the
 document's `content_seq`: every save of its Live room moves it); Copy keeps the source's kind, so a
-prose document copied there reads as unavailable until phase 3 converts it. The tree entry can
-reach the server before its template, so the package status does not show findings on an empty
-Agent or skill whose Live room has never been written. Save still validates the stored text.
+prose document copied there reads as unavailable. The tree entry can reach the server
+before its template, so package status omits findings on an empty Agent or skill whose
+Live room has never been written. Save still validates the stored text.
+
+Level-file changes use the live tree even if a Work has a draft at the same
+address. Creates bind source text before the write transaction, then recheck
+each destination under the owner's write key and submit the remaining creates
+together. Deletes check the admitted text under that same key before sending
+the document to Trash. Home's list is created with the account, not on first open.
 
 ## Addresses and ownership
 
 The unified `ContextPort` dispatches to Space, an attached Space, Home, Scratch or Uploads by mount kind.
 Space, Home and Scratch read paths relative to one tree list root; Uploads is flat.
-A bare name such as `notes` is a file at the Space root. `.agents/` and
+A bare name such as `notes` is a file at the Space root. `.mars/` and
 `.meridian/unfiled/` are ordinary Space folders created on the first write; moving out
 of them preserves document identity. Project creation seeds editable folders from the
 chosen template (Book by default).
@@ -36,23 +42,27 @@ identifier. A Work handle names Work Scratch; a chat handle in a Scratch path us
 chat's lineage, while its uploads belong to the named chat only. A valid handle establishes
 syntax, not authority. Foreign and unavailable owners stay not-found.
 
-`/spaces/` lists accessible attached Spaces with their names and read or edit mode.
-The default mount name is the slug of the target Space’s title. An alias comes from the
-mounted node’s live `segment`, including any `~id` suffix.
-`/spaces/<alias>/` opens the target's live project list, never the chat's draft.
-The root hides the target's `.meridian/`, `.agents/` and mount nodes, including in
-search and Copy. A target's own attachments are not mounted from this path. The
-current attachments are added to the model request after the prompt bake, so a
-chat that already started sees an attach, detach, or mode change on its next turn.
+`ls ~/` lists account folders and the virtual `spaces/` directory. `ls ~/spaces/`
+lists readable attachments and, outside the viewer's Personal Space, `me/`.
+The `me` alias resolves separately for each viewer; there is no `space_mounts` row
+for it. In the Personal Space it resolves to the active list. New accounts get
+their Personal Space and its No Work in the user insert transaction; mount reads
+never provision either. For an explicit mount, the alias is the node's live
+`segment` (including any `~id` suffix). The default is the target title's slug.
+An attach or rename that would use `me` (in any case) settles to `me-space`. Editable mounts use the chat's draft or Live view; read-only mounts show Live.
+Mounts hide the target's `.meridian/`, `.mars/`, the legacy `.agents/` root and mount nodes, including
+in search and Copy. The current explicit mounts are added to each model request
+after the prompt bake.
 
-The Mounts API uses the consuming Space's project ID and a mount's node ID.
+The Mounts API returns explicit `mounts` and a `personalMount` for the viewer,
+which is null inside the Personal Space. Mutations use the consuming Space's project ID and a mount's node ID.
 Attach creates the live tree node and its `space_mounts` row together; PATCH
 sets its alias or mode, or restores it; DELETE records a normal tree delete.
 The row survives detach and is released when the node is purged. Copy uses
 `mountAlias` on a source or `destinationMountAlias` on a path destination
-with scheme `space`. It takes a live source cut and writes into Live at a
-mounted destination. A model Move across a mount boundary reports where the
-copy landed and where the original remains.
+with scheme `space`. A standalone Copy to a mounted destination writes to Live;
+a model Move between project lists copies to the destination's authorized view
+and reports where the original remains.
 
 
 `skills://` is model-only skill loading and has no documents. Callers resolve

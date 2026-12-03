@@ -11,9 +11,10 @@ available, then General. AI-started chats don't inherit the writer's setup.
 | New-chat composer | Interactive picker until creation is reserved. |
 | Started chat | Clicking an Agent, model or reasoning level changes this chat in place and keeps the picker open. The Agent and overrides travel together in `thread_set_overrides`. Send rebakes only if the selected Agent differs from the effective bake. The picker’s separate “Start new chat” action hands off from the last complete turn; under a turn it hands off from that turn. The composer shows read-only Agent status until it has a complete turn to derive from. |
 | Results provenance | Inert attribution from the producing conversation's retained definition, inside the producing-thread link. |
-| Picker | Search and Agent rows on the left; the selected Agent’s details, models and reasoning on the right. Unavailable Agents can be inspected but not picked; Agents only other Agents call are left out. The selected Agent’s declared models carry their saved notes and default; other models are grouped separately, with experimental models under a disclosure. Favourites are account preferences and sort to the top of their lists without changing the selection. Pointing at a row doesn’t select it. |
+| Picker | Search and Agent rows on the left; the selected Agent’s details, models and reasoning on the right. Unavailable Agents can be inspected but not picked; Agents only other Agents call are left out. The selected Agent’s declared models carry their saved notes and default; other models are grouped separately, with experimental models under a disclosure. Favourites are account preferences and sort to the top of their lists without changing the selection. Pointing at a row doesn’t select it. The footer opens the import dialog. |
 | Model and reasoning override | The chat keeps its model ID and requested reasoning separately from the Agent binding. The Agent endpoint reports the next turn's effective model and effort; the picker previews an unsettled pick from the command journal. An unavailable model stays selected but turns use the Agent's choice. The reasoning row shows that model's default from the Agent's saved model entries and applies the gateway's `resolveReasoning` using the ladder from `GET /api/models`. Choosing Default clears that override. A Save invalidates the bound Agent query but doesn't replace the chat's binding. The next turn and the reasoning row keep the saved entries from that binding until it refreshes. The swap preview sends an Agent selection only while its command is in flight; otherwise it reads the chat’s binding on the server, not the new catalog revision. The composer chip shows explicit overrides only. Subagents use their own Agent settings and the spawn's overrides, not the chat's. |
-| Agents tab (sidebar) | One flat, searchable list of Agents and skills across project, account and built-in levels (no level headings or storage folder rows), with `All / Agents / Skills` filter pills. Built-ins open read-only (`BuiltinAgentFileDialog`). Marks: jade dot for unsaved edits, amber warning (no strikethrough) for runnable last-good edits with errors, red error with strikethrough for unavailable/never-good items, and muted row for shadowed items. Collision metadata appears only when two rows share a name (file name, then `packageTitleOf`, then scope). Header offers `+` creation (`New Agent/skill in this project / all projects`) and `Save` / `Save all` plus a dirty-packages menu; removed packages stay reachable in a bottom pending-removal strip with `PackageSave`; row `...` offers `Open`, `Open folder` (shows the containing folder in Space files or Your files), `Package details` (`PackageDetailsDialog`), and `Rename` / `Delete` for editable files. Footer links to Settings → Connections for MCP servers. |
+| Agents tab (sidebar) | One flat, searchable list of Agents and skills across project, account and built-in levels (no level headings or storage folder rows), with `All / Agents / Skills` filter pills. Built-ins open read-only (`BuiltinAgentFileDialog`). Marks: jade dot for unsaved edits, amber warning (no strikethrough) for runnable last-good edits with errors, red error with strikethrough for unavailable/never-good items, and muted row for shadowed items. Collision metadata appears only when two rows share a name (file name, then `packageTitleOf`, then scope). Header offers `+` creation (`New Agent/skill in this project / all projects`) and `Save` / `Save all` plus a dirty-packages menu; removed packages stay reachable in a bottom pending-removal strip with `PackageSave`; row `...` offers `Open`, `Open folder` (shows the containing folder in Space files or, for all-projects items, the Agents tab’s folder view), `Package details` (`PackageDetailsDialog`), and `Rename` / `Delete` for editable files. Imported and all-projects rows offer `Edit a copy` into the project; built-in General offers the same action in its row menu and read-only dialog. Deleting an import folder includes its unreferenced non-chosen dependencies in the same delete, with Undo. Removed imports show what still requires them. Footer links to Settings → Connections for MCP servers. |
+| Import dialog | `AgentImportDialogHost` (dialog on wide screens, `PhoneSheet` on narrow screens or short touch screens), opened from "Import from GitHub" in the Agents tab’s + menu, "Import Agents and skills" in the Agent picker, and "Import it" on a `flow.dependency-missing` Save warning. Three steps: paste a GitHub URL (inspects on paste or Enter; offers "The writing pack" as a one-press shortcut; fetch failures render inline in plain words), review (skills first, unchecked items excluded, "Also brings" listing unresolved dependencies when present, collection switcher when a repository holds multiple plugins, "This project" / "All my projects", `field.restriction-lost` called out first, left-out files, grouped Save notes and already-taken names under "Details"), and result (`SaveResult` plus "Open" for the first imported file). Closing while an import is in flight does not cancel it; completion invalidates agent reads (`invalidateAgentReads`). |
 | Open file of a level | `AgentFileState` adds the open file's findings to the toolbar, with a red chip for Errors, including on `mars.toml`. The package's Unsaved chip opens its changed files. Save is there too. |
 | Applied draft, the AI's write | The Changes row an Apply took, and the chat's edits receipt, show the package's state and Save for each Agents package they landed in. |
 | The AI's `save_agents` | The fold row says whether anything saved. The card after the turn (`AgentSavesReceipt`) uses the same result content as the writer's Save, with Undo when a revision was published. The model gets those facts in a normal tool result, so it can fix files and save again. |
@@ -26,10 +27,10 @@ available, then General. AI-started chats don't inherit the writer's setup.
   Built-ins are no documents: their text comes from `GET /api/agents/saved-file?level=builtin` and opens in
   a dialog, as an upload does, with the same state chip as an open file (`TroubleChip`).
 - `useAgentFiles` keys on the documents both Agents trees list, so a file made, renamed or
-  deleted asks again. A text change of any Agents-level document, by any writer (the room, the
+  deleted asks again, after the tree rooms acknowledge their local updates. A text change of any Agents-level document, by any writer (the room, the
   AI, `./mf`), asks again too: the server sends the project an `agent-files-hint` 250ms after it
-  (`agent-files-hints.ts`; `~/.agents/` to every project the writer has open), and
-  `useProjectWake` re-reads the files and the picker's catalog. Without it a file's verdict was
+  (`agent-files-hints.ts`; `~/.mars/` to every project the writer has open), and
+  `useProjectWake` re-reads the files and the picker’s catalog and the slash-skill lists. Without it a file's verdict was
   read once when the tree first listed it. A hint cancels a first read still in flight so that its
   answer cannot predate the text write. Until a new Agent or skill has a first Live text write,
   the files read shows the addition without diagnosing the empty room. Save still validates
@@ -42,8 +43,8 @@ available, then General. AI-started chats don't inherit the writer's setup.
   `mode` is a subagent.
 - The picker shows no level (Project, Yours, Built-in); rows that share a name add their file
   name as a quiet meta, and the detail shows the file's address.
-- Copy spells the levels `.agents/` and `~/.agents/`. `areaOf` (`context-schemes.ts`) names a path of the writer's level
-  `~/.agents/...` wherever a location is printed.
+- Copy spells the levels `.mars/` and `~/.mars/`. `areaOf` (`context-schemes.ts`) names a path of the writer's level
+  `~/.mars/...` wherever a location is printed.
 
 ## Diff since the last save
 
@@ -62,6 +63,11 @@ available, then General. AI-started chats don't inherit the writer's setup.
 
 ## Save
 
+- The server's Inspect route reviews a GitHub commit against the chosen destination without writing files. Import of that
+  pin writes to the chosen live level and returns one Save outcome per imported package.
+  The files query includes a package's live `import.toml` summary, or null for a package with
+  no readable record. Use that summary rather than inferring a GitHub source from the folder.
+
 - A package is a level's own files (folder `""`) or one import (`packages/<name>/`). Edits land
   in files at once. Its Save state compares raw files to the saved revision and comes only from
   the files query. A rejected edit stays Unsaved; the previous usable revision of that file stays
@@ -70,14 +76,17 @@ available, then General. AI-started chats don't inherit the writer's setup.
   the Save result. "Unavailable" describes runtime problems, not a rejected edit.
 - `PackageSave` is the same action on every surface. It stays available while there are changes,
   even with Errors or a partial result. The result chip takes the place of the changed-file
-  count to leave room for the package name. It opens `SaveResult`: saved files, files not
-  saved with linked Errors and whether their previous version stays in use, then Warnings and
-  renames. The result groups Warnings by displayed sentence within each package, with links to
-  the affected files. An Error or single-file Warning puts the file link above the finding. The
+  count to leave room for the package name. It opens `SaveResult`: saved files (a count with a
+  disclosure above eight changes), files not
+  saved with linked Errors and whether their previous version stays in use, then missing-dependency
+  Warnings (`flow.dependency-missing`) first with an "Import it" action when the manifest names a
+  GitHub URL, then other Warnings grouped
+  by displayed sentence within each package with links to the affected files, and renames. An Error
+  or single-file Warning puts the file link above the finding. The
   open file’s chip stays per file. A response can say nothing saved without treating the request
   as failed. Only a request that got no usable answer offers Retry. See
   [state-machines.md](state-machines.md).
-- Name warnings come from the project catalog, even for an Agent under `~/.agents/`.
+- Name warnings come from the project catalog, even for an Agent under `~/.mars/`.
   The file's notes show warnings for its edits and label any separate warning for the saved version.
 - The Save word follows the current files; its Undo is separate and stays after typing or a hand
   revert, until another Save supersedes it. `UndoSave` uses the shared `RowWord` action on the
@@ -86,9 +95,10 @@ available, then General. AI-started chats don't inherit the writer's setup.
   the later-Save explanation. Only pending requests and retryable failures live in memory.
 - A saved removal stays in package status so its Undo survives reload too. The sidebar shows
   the missing import while its removal is unsaved or its saved removal can be undone; it does
-  not keep a separate list of removed packages in tab memory.
+  not keep a separate list of removed packages in tab memory. The projected tree overrides a
+  stale removal verdict when Undo puts the files back before the server read catches up.
 - Undo puts the package back on the version before and restores its files by a three-way
   merge, so an edit made since is kept: the package then reads Saved, or Unsaved when such an
   edit survives.
-- Save and Undo read the files and the catalog again (`invalidateAgentReads`), as an
+- Save and Undo read the files, catalog and slash-skill lists again (`invalidateAgentReads`), as an
   acknowledged edit of an open Agent file does.

@@ -16,8 +16,8 @@ The file policy returns denial reasons, not messages. An agent that can't edit
 answers `permission_denied` with a reason such as `agent_read_only`, `uploads_read_only` or `mount_read_only`; the
 [file-access tool helper](../../../lib/model-tools/file-access.ts) names what the agent
 can do instead. A `read` chain cannot edit any file, including Scratch.
-The built-in Critic, Continuity-checker and Reader-sim deny editing in
-their tool rules; the other built-ins can edit.
+General, the only built-in Agent, can edit. The writing pack's Critic,
+Continuity-checker and Reader-sim deny editing in their tool rules.
 
 A room join for an archived or deleted Work or a frozen chat is read-only.
 That restriction lives at admission (`closedOwnerWhy`), not in the file grant.
@@ -44,17 +44,17 @@ have mode `draftable` reads as `deny`, since landing it live would skip the revi
 - **Facts follow the destination.** An auto-apply chat loads live facts. Only a place whose
   destination is a draft loads the draft's view, `draftOwner` lifecycle (`loadFor`,
   `loadListFor` in `file-access.ts`), and a document only the draft holds is found there. Once live facts say draft, the draft's
-  facts are the answer, null included: a document the draft dropped is `not_found`. In Draft mode
-  the view still includes live account files, but their facts have no draft owner: Your files
-  belongs to the acting account and always lands live. A grant explicitly addressed to a
-  draft cannot act on an account file.
+  facts are the answer, null included: a document the draft dropped is `not_found`. Reading
+  or writing a fork requires access to both the draft's origin and the document.
 - **Deny.** A `deny` place caps an agent at `read` with `ai_access_denied`, a `permission_denied`
   refusal that no retry or re-read helps. A person never meets it. Production
   doesn't fill `aiAccessSettings` yet, so no model tool
   currently returns this reason.
-- **Mount modes.** Space is `draftable` (including its `.agents/` and Unfiled folders).
-  Home and Scratch are `edit`: edits land live. Uploads are `read`. An attached
-  Space is live with the mode set on its mount. The path's grant checks access
+- **Mount modes.** Space is `draftable` (including its `.mars/` and Unfiled folders).
+  Your files (`~/`) and Scratch are `edit` (always Live), and Uploads is `read`.
+  An attachment is `draftable` only in edit mode and with edit access in both Spaces. Review
+  still shows the pending changes of a readable attachment if it becomes read-only; detaching
+  hides them until reattached. The path's grant checks access
   to the consuming Space and to the target Space, using the current mount alias.
   The read cap applies to the writer and the model. Confirmation takes both
   Space write keys and checks the same mount node before changing anything.

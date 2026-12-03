@@ -144,8 +144,9 @@ and makes the new Work context authoritative on later requests; choosing the
 previous Work is an ordinary reverse rebind.
 
 A Copy request (`/context/copy`, not per scheme) carries ordered sources, each with the
-identity it expects and an optional read view, plus one destination. `lib/context-copy-route.ts`
-resolves the locators, requires read on every source root and edit on the destination (a
+identity it expects and an optional read view, plus one destination. A root or folder
+destination can name missing folders beneath it in `createFolders`; Copy creates them in the
+same write as the files. `lib/context-copy-route.ts` resolves the locators, requires read on every source root and edit on the destination (a
 folder-identity destination is rechecked under the command's locks), and hands the port
 canonical addresses; `domains/context/copy/` owns everything that writes. Like move, the route
 runs inside `withDurableIntentInterruptBoundary`, because a client must tell a

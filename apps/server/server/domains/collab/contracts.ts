@@ -240,6 +240,8 @@ export type MarkdownDocumentStore = LinkBinder & {
   ): Promise<Result<VersionedDocumentRead<string>, SyncError>>;
   /** The markdown of the document's text, even one in the trash; empty when it holds none. */
   readAsMarkdown(documentId: string): Promise<Result<string, SyncError>>;
+  /** Reads a live room the caller has already identified as a source document. */
+  readSourceText(documentId: DocumentId): Promise<string>;
   /** Writes only a document with no state yet; otherwise a no-op. */
   seedFromMarkdown(
     documentId: string,
@@ -284,10 +286,11 @@ export type ModelDraftRow = {
 
 export type DraftReviewApi = {
   purgeDiscards(): Promise<number>;
-  list(input: { draft: DraftId }): Promise<ModelDraftRow[]>;
-  listItems(input: { draft: DraftId; accountId?: UserId }): Promise<{
+  list(input: { draft: DraftId; accountId?: UserId }): Promise<ModelDraftRow[]>;
+  listItems(input: { draft: DraftId; accountId: UserId; listId?: string }): Promise<{
     items: DraftReviewItem[];
-    folders: { id: string }[];
+    folders: { id: string; listId: string }[];
+    lists: import("@meridian/contracts/drafts").DraftListScope[];
     threadTitles: ReadonlyMap<string, string>;
     saw: import("@meridian/contracts/drafts").TreeSaw;
   }>;

@@ -3,6 +3,7 @@ import type { UserId } from "@meridian/contracts/runtime";
 import {
   AccountLinkConflictError,
   type EnsureUserInput,
+  type ProvisionedUser,
   type UserRepository,
 } from "../../ports/user-repository.js";
 
@@ -20,7 +21,7 @@ export function createInMemoryUserRepository(): UserRepository {
   }
 
   return {
-    async ensureUser(input: EnsureUserInput): Promise<UserId> {
+    async ensureUser(input: EnsureUserInput): Promise<ProvisionedUser> {
       const existing = rowsByExternalId.get(input.externalId);
       const emailOwner = [...rowsByExternalId.values()].find((row) => row.email === input.email);
       if (emailOwner && emailOwner.externalId !== input.externalId) {
@@ -34,7 +35,7 @@ export function createInMemoryUserRepository(): UserRepository {
         updatedAt: timestamp,
       };
       rowsByExternalId.set(input.externalId, row);
-      return row.id;
+      return { id: row.id, writingPackGivenAt: null };
     },
   };
 }

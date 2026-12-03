@@ -13,6 +13,7 @@ export function ListSectionHeader({
   foldedMark,
   actions,
   headerProps,
+  className,
 }: {
   label: string;
   level?: 2 | 3;
@@ -21,12 +22,16 @@ export function ListSectionHeader({
   foldedMark?: ReactNode;
   actions?: ReactNode;
   headerProps?: HTMLAttributes<HTMLElement>;
+  className?: string;
 }) {
   const Heading = level === 2 ? "h2" : "h3";
   const look = level === 2 ? role.groupLabel : role.subgroupLabel;
   const name = <span className="min-w-0 truncate">{label}</span>;
   return (
-    <div {...headerProps} className="mx-2 flex min-h-7 shrink-0 items-center">
+    <div
+      {...headerProps}
+      className={cn("mx-2 flex min-h-7 shrink-0 items-center gap-1", className)}
+    >
       <Heading
         title={title}
         aria-label={fold ? undefined : title}

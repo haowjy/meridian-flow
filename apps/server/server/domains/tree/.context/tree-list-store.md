@@ -10,7 +10,7 @@ id is never the owner's id or a node's. Deleting a list deletes its claims and s
 Project and account list rows are created with the owner. A Scratch list can start empty:
 the first authorized room join or server write creates the row under the project key. A
 Work list follows its Work; there is no thread foreign key on a lineage list.
-Only a Space list replays Work drafts. Chat uploads are finalized intake rows and do not
+Only Space lists replay drafts. Chat uploads are finalized intake rows and do not
 have a list.
 
 ## One function
@@ -35,11 +35,11 @@ Under the write keys, after confirming any bound edit grants:
 
 1. bring this process's copy to the stored list: when the row's frontiers name ops the copy
    lacks (another process wrote), the copy imports the stored snapshot;
-2. for `admit`: read `Connection` (`tree-list-facts.ts`: every kept draft of a Space list) and import the update as sent. The account list has
-   no kept drafts and checks no project key for admission. Invalid Loro bytes throw.
-   Only a record that names a purged draft (or depends on a dropped create)
-   is stamped `dropped`. Closing a Work, freezing a chat, and deleting a draft do not change
-   admission. These states prevent new edits in the client; an update already on its way lands.
+2. for `admit`: read `Connection` (`tree-list-facts.ts`) and import the update as sent.
+   A draft record needs an editable origin and a list the actor can draft into: the origin's Space,
+   or an editable attachment. A record that names an unavailable draft
+   or depends on a dropped create is stamped `dropped`. Closing a Work, freezing a chat, and
+   soft-deleting a draft do not change admission for an update already on its way.
 3. claim the node ids the admitted creates name, each on its own (`claimNodeIds` returns the refused ones): one insert
    into `tree_node_ids`, whose key is the claim. An id that is not a uuid, or that a document,
    a list or another list's node has, is a failed claim: no row, no claim, and the rest of
@@ -47,8 +47,8 @@ Under the write keys, after confirming any bound edit grants:
    from the rows any node the list holds no claim on (`dropUnowned`) and any node under a
    node id that belongs to another list, so a forged id can't overwrite another's row;
 4. write the copy's snapshot to the list's row and `pg_notify('tree_list_advanced', <list id>)`;
-5. `syncRows` (`tree-list-rows.ts`): replay live and, for a Space list, every kept Work (a draft that has not
-   ended: open, archived, or deleted and restorable) with pending tree records or pending text, then the `documents` rows of created documents from the
+5. `syncRows` (`tree-list-rows.ts`): replay live and, for each draftable list, every named draft that has not
+   ended (open, archived, or deleted and restorable) and has pending tree records, then the `documents` rows of created documents from the
    replay's rows, compare with the rows last written, write the rows that differ, the
    previous locations and `location_version`. Draft pending counts commit with the rows.
    A draft file can inherit a new path from a moved Live folder without changing its own row.
@@ -56,8 +56,9 @@ Under the write keys, after confirming any bound edit grants:
    way in either order;
 6. after the outermost commit, `onCommitted` listeners get the update (the list's room is one).
 
-Draft disposal reads and updates only the project's list under the project key. A new
-pending record cannot appear while that key is held, even if it would write no rows.
+Draft disposal settles the projections on each affected list before deleting the draft. An unsettled
+record that projected no row can remain in the list history; it no longer holds Trash once its draft
+has been purged.
 
 A purge asks what holds a document (`tree/retention-holds.ts`) under the owner key
 before submitting the purge record, because that record removes the rows the question reads.

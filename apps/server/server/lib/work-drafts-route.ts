@@ -38,7 +38,7 @@ export async function handleListWorkDrafts(
   input: { workId: string | undefined; userId: UserId },
 ): Promise<WorkDraftsResponse> {
   const work = await ownedWork(app, input.workId, input.userId, "read");
-  return { drafts: await app.documentSync.workDrafts.list(work.id as WorkId) };
+  return { drafts: await app.documentSync.workDrafts.list(work.id as WorkId, input.userId) };
 }
 
 export async function runDraftCommand(

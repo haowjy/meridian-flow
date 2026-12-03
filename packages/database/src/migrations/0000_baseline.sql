@@ -542,6 +542,7 @@ CREATE TABLE "projects" (
 	"id" uuid PRIMARY KEY DEFAULT gen_random_uuid() NOT NULL,
 	"user_id" uuid NOT NULL,
 	"name" text NOT NULL,
+	"is_personal" boolean DEFAULT false NOT NULL,
 	"tree_list_id" uuid DEFAULT gen_random_uuid() NOT NULL,
 	"system_prompt" text,
 	"settings" jsonb DEFAULT '{}'::jsonb NOT NULL,
@@ -1062,6 +1063,7 @@ CREATE TABLE "users" (
 	"email" text NOT NULL,
 	"name" text,
 	"avatar_url" text,
+	"writing_pack_given_at" timestamp with time zone,
 	"stripe_customer_id" text,
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
 	"updated_at" timestamp with time zone DEFAULT now() NOT NULL,
@@ -1277,6 +1279,7 @@ CREATE INDEX "documents_user" ON "documents" USING btree ("user_id");--> stateme
 CREATE INDEX "documents_in_no_view" ON "documents" USING btree ("in_no_view_since") WHERE "documents"."in_no_view_since" IS NOT NULL AND "documents"."content_purged_at" IS NULL;--> statement-breakpoint
 CREATE INDEX "link_ahead_refs_owner_unsettled" ON "link_ahead_refs" USING btree ("project_id","user_id","mount","work_id","root_thread_id","chat_thread_id",md5("path")) WHERE "link_ahead_refs"."settled_document_id" IS NULL;--> statement-breakpoint
 CREATE INDEX "link_ahead_refs_settled_document" ON "link_ahead_refs" USING btree ("settled_document_id");--> statement-breakpoint
+CREATE UNIQUE INDEX "projects_user_personal" ON "projects" USING btree ("user_id") WHERE "projects"."is_personal" = true AND "projects"."deleted_at" IS NULL;--> statement-breakpoint
 CREATE INDEX "projects_user_last_activity_active" ON "projects" USING btree ("user_id","last_activity_at" DESC NULLS LAST) WHERE "projects"."deleted_at" IS NULL;--> statement-breakpoint
 CREATE INDEX "space_mounts_space" ON "space_mounts" USING btree ("space_id");--> statement-breakpoint
 CREATE INDEX "space_mounts_target_space" ON "space_mounts" USING btree ("target_space_id");--> statement-breakpoint

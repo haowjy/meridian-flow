@@ -1,5 +1,6 @@
 import { t } from "@lingui/core/macro";
 import { Trans } from "@lingui/react/macro";
+import { formatAddress } from "@meridian/contracts/address";
 import type {
   AgentCatalogItem,
   AgentModelDefault,
@@ -9,7 +10,7 @@ import { agentsRootOf } from "@meridian/contracts/agents";
 import type { ModelOption } from "@meridian/contracts/protocol";
 import { NO_OVERRIDES, type ThreadOverrides } from "@meridian/contracts/threads";
 import { resolveReasoning } from "@meridian-flow/runtime/gateway";
-import { AlertTriangle, ChevronRight, Settings2, Star } from "lucide-react";
+import { AlertTriangle, ChevronRight, Download, Settings2, Star } from "lucide-react";
 import {
   type RefObject,
   useCallback,
@@ -32,6 +33,7 @@ import { useSidebarTabs } from "@/features/project/shell/sidebar/sidebar-tabs-st
 import { usePhoneShell } from "@/hooks/use-phone-shell";
 import { cn } from "@/lib/utils";
 import { useOpenAgentFile } from "./agent-file-document";
+import { openAgentImport } from "./agent-import-store";
 import { type CreationAgent, creationAgentOf, isPickable as pickable } from "./creation-agent";
 import { findingSentence } from "./findings";
 import { ModelMark } from "./ModelMark";
@@ -65,6 +67,9 @@ type AgentPickerPanelProps = {
     retry: RefObject<HTMLButtonElement | null>;
   };
 };
+
+const PICKER_FOOTER_ACTION =
+  "flex h-7 w-full items-center gap-2 rounded-md px-2 text-left text-xs font-medium text-muted-foreground transition-colors hover:bg-ink-fill hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus";
 
 export function AgentPickerPanel({
   status,
@@ -410,11 +415,24 @@ export function AgentPickerPanel({
               )}
             </div>
 
-            {isPhone ? null : (
-              <div className="flex shrink-0 flex-col gap-0.5 border-t border-border-subtle px-2 py-1.5">
+            <div className="flex shrink-0 flex-col gap-0.5 border-t border-border-subtle px-2 py-1.5">
+              <button
+                type="button"
+                className={PICKER_FOOTER_ACTION}
+                onClick={() => {
+                  onClose();
+                  openAgentImport(projectId, "project");
+                }}
+              >
+                <Download aria-hidden className="size-3.5 shrink-0" />
+                <span>
+                  <Trans>Import Agents and skills</Trans>
+                </span>
+              </button>
+              {isPhone ? null : (
                 <button
                   type="button"
-                  className="flex h-7 w-full items-center gap-2 rounded-md px-2 text-left text-xs font-medium text-muted-foreground transition-colors hover:bg-ink-fill hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus"
+                  className={PICKER_FOOTER_ACTION}
                   onClick={() => {
                     onClose();
                     useSidebarTabs.getState().reveal("agents");
@@ -425,8 +443,8 @@ export function AgentPickerPanel({
                     <Trans>Manage Agents</Trans>
                   </span>
                 </button>
-              </div>
-            )}
+              )}
+            </div>
           </div>
 
           <div className="flex min-h-0 min-w-0 flex-1 flex-col bg-card">
@@ -1080,6 +1098,6 @@ function fileName(agent: AgentCatalogItem): string {
 
 function fileAddress(agent: AgentCatalogItem): string {
   if (agent.level === "builtin" || !agent.path) return fileName(agent);
-  const root = agentsRootOf(agent.level).path;
-  return root ? `~/${root}/${agent.path}` : `.agents/${agent.path}`;
+  const root = agentsRootOf(agent.level);
+  return formatAddress({ mount: { kind: root.scheme }, path: `${root.path}/${agent.path}` });
 }

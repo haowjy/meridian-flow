@@ -1,4 +1,4 @@
-import type { DocumentId } from "@meridian/contracts/runtime";
+import type { DocumentId, UserId, WorkId } from "@meridian/contracts/runtime";
 import type { Database } from "@meridian/database";
 import { drafts, threads, works } from "@meridian/database/schema";
 import { and, asc, eq, isNotNull, isNull, or, sql } from "drizzle-orm";
@@ -44,11 +44,15 @@ export function createDrizzleWorkDraftPendingStore(db: Database): WorkDraftPendi
         FROM drafts b
         LEFT JOIN (
           SELECT p.draft_id, count(DISTINCT p.document_id) AS count
-          FROM (${pendingDocuments(named)}) p GROUP BY p.draft_id
+          FROM (${pendingDocuments(named)}) p
+          JOIN tree_lists l ON l.id = p.list_id JOIN drafts origin ON origin.id = p.draft_id
+          WHERE l.project_id = origin.project_id GROUP BY p.draft_id
         ) d ON d.draft_id = b.id
         LEFT JOIN (
           SELECT p.draft_id, count(DISTINCT p.folder_id) AS count
-          FROM (${pendingFolders(named)}) p GROUP BY p.draft_id
+          FROM (${pendingFolders(named)}) p
+          JOIN tree_lists l ON l.id = p.list_id JOIN drafts origin ON origin.id = p.draft_id
+          WHERE l.project_id = origin.project_id GROUP BY p.draft_id
         ) f ON f.draft_id = b.id
         WHERE b.id IN (${named})`);
       return rows.map((row) => ({
@@ -109,7 +113,14 @@ export function createDrizzleWorkDraftPendingStore(db: Database): WorkDraftPendi
         originLabel: row.originWorkId ? (row.isNoWork ? null : row.workName) : row.rootTitle,
       }));
     },
-    async listDraftTextChanges(draftId, documentIds) {
+    async listDraftTextChanges(draftId, documentIds, lists) {
+      if (lists?.length === 0) return [];
+      const inLists = lists
+        ? sql`AND EXISTS (SELECT 1 FROM tree_node_ids n WHERE n.id = f.document_id AND n.list_id IN (${sql.join(
+            lists.map((id) => sql`${id}::uuid`),
+            sql`, `,
+          )}))`
+        : sql``;
       const only = documentIds?.length
         ? sql`AND f.document_id IN (${sql.join(
             documentIds.map((id) => sql`${id}::uuid`),
@@ -132,7 +143,7 @@ export function createDrizzleWorkDraftPendingStore(db: Database): WorkDraftPendi
             WHERE e.document_id = f.document_id AND e.thread_id IS NOT NULL
               AND p.origin->>'kind' = 'fork' AND p.origin->>'draftId' = f.draft_id) AS chats
         FROM document_forks f
-        WHERE f.draft_id = ${draftId} AND f.pending ${only}
+        WHERE f.draft_id = ${draftId} AND f.pending ${only} ${inLists}
         ORDER BY f.document_id`);
       return rows.map((row) => ({
         documentId: row.document_id as DocumentId,
@@ -144,4 +155,52 @@ export function createDrizzleWorkDraftPendingStore(db: Database): WorkDraftPendi
       }));
     },
   };
+}
+
+/** The stored rollups count the origin list only; foreign lists depend on who is asking. */
+export async function readableDraftCounts(
+  db: Database,
+  workIds: readonly WorkId[],
+  actor: UserId,
+  options: { activeOnly?: boolean } = {},
+) {
+  if (!workIds.length) return [];
+  const ids = sql.join(
+    workIds.map((id) => sql`${id}::uuid`),
+    sql`, `,
+  );
+  const named = sql`SELECT id FROM named`;
+  return currentDrizzleDb(db).execute<{
+    draft_id: string;
+    work_id: WorkId;
+    documents: number;
+    folders: number;
+  }>(sql`
+    WITH named AS (
+      SELECT d.id, d.project_id, d.work_id FROM drafts d
+      JOIN works w ON w.id = d.work_id
+      JOIN projects origin ON origin.id = d.project_id
+      JOIN space_members member ON member.space_id = origin.id AND member.user_id = ${actor}::uuid
+      WHERE d.work_id IN (${ids}) AND d.deleted_at IS NULL AND origin.deleted_at IS NULL
+      ${options.activeOnly ? sql`AND w.archived_at IS NULL AND w.deleted_at IS NULL` : sql``}
+    )
+    SELECT p.draft_id, d.work_id, sum(p.documents)::int AS documents, sum(p.folders)::int AS folders
+    FROM (
+      SELECT draft_id, list_id, count(*) AS documents, 0 AS folders
+      FROM (${pendingDocuments(named)}) docs GROUP BY draft_id, list_id
+      UNION ALL
+      SELECT draft_id, list_id, 0 AS documents, count(*) AS folders
+      FROM (${pendingFolders(named)}) dirs GROUP BY draft_id, list_id
+    ) p JOIN named d ON d.id = p.draft_id
+    JOIN tree_lists l ON l.id = p.list_id
+    JOIN projects s ON s.id = l.project_id
+    JOIN space_members member ON member.space_id = s.id AND member.user_id = ${actor}::uuid
+    WHERE s.deleted_at IS NULL AND (
+      s.id = d.project_id OR EXISTS (
+        SELECT 1 FROM space_mounts m JOIN tree_nodes n ON n.id = m.node_id
+        WHERE m.space_id = d.project_id AND m.target_space_id = s.id
+          AND n.trash_record IS NULL AND n.kind = 'mount' AND n.segment IS NOT NULL
+      )
+    )
+    GROUP BY p.draft_id, d.work_id`);
 }

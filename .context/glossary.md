@@ -22,9 +22,8 @@ is in the [knowledge base](https://github.com/haowjy/meridian-flow-docs/blob/mai
   merge.
 - **Context.** The project's files as the server and the model address them, like a file system
   with areas: `manuscript/` (Manuscript), `kb/` (reference notes, shown as Knowledge),
-  `.meridian/unfiled/` (Unfiled: documents not filed in the tree), `~/` (Your files), `.meridian/scratch/`
-  (Scratch), `.meridian/uploads/` (files attached to chats) and `.agents/` (the project's `.agents`
-  folder).
+  `.meridian/unfiled/` (Unfiled: documents not filed in the tree), `~/spaces/me/` (Your files), `.meridian/scratch/`
+  (Scratch), `.meridian/uploads/` (files attached to chats) and `.mars/` (the project's Agents and skills).
 - **Live.** A document's current shared text.
 - **Draft.** A set of pending changes across the project: tree records (creates, moves, renames,
   deletes) and fork rooms of documents' text. It is its own row (`drafts`, a 12-character id). A Work

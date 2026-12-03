@@ -36,10 +36,7 @@ import {
   resolveLocatorUri,
   throwLocatorRefusal,
 } from "./context-locator.js";
-import {
-  parseContextMutationName,
-  parseContextMutationPath,
-} from "./context-mutation-validation.js";
+import { parseContextMutationPath } from "./context-mutation-validation.js";
 import { documentTarget, requireFileGrant, withEditGrants } from "./file-access-http.js";
 import { requireRequestId } from "./request-id.js";
 
@@ -93,17 +90,19 @@ export function parseContextCopy(input: { body: unknown }): ParsedCopy {
     }
     copyIds.add(source.copyId);
   }
+  const destinationParent =
+    body.destinationParent === undefined
+      ? undefined
+      : parseDestinationParent(body.destinationParent);
   return {
     operationId:
       body.commandId === undefined
         ? requireRequestId(body.operationId, "operationId")
         : requireRequestId(body.commandId, "commandId"),
     sources,
-    destination: parseDestination(body),
+    destination: parseDestination(body, destinationParent),
     destinationView: parseView(body.destinationView),
-    ...(body.destinationParent === undefined
-      ? {}
-      : { destinationParent: parseDestinationParent(body.destinationParent) }),
+    ...(destinationParent ? { destinationParent } : {}),
     ...(body.position === undefined ? {} : { position: parseSiblingPosition(body.position) }),
   };
 }
@@ -206,33 +205,30 @@ function parseView(raw: unknown): CopyContextEntryView {
   throw createError({ statusCode: 400, message: "Source view is invalid" });
 }
 
-function parseDestination(body: Record<string, unknown>): CopyDestinationLocator {
-  const parent = body.destinationParent as Record<string, unknown> | null | undefined;
+function parseDestination(
+  body: Record<string, unknown>,
+  parent: ContextDestinationParent | undefined,
+): CopyDestinationLocator {
   if (parent?.kind === "folder") {
-    return {
-      scope: "folder",
-      folderId: requireRequestId(parent.folderId, "destinationParent.folderId"),
-      ...(Array.isArray(parent.createFolders)
-        ? {
-            createFolders: parent.createFolders.map((segment) =>
-              parseContextMutationName(segment, "destinationParent.createFolders"),
-            ),
-          }
-        : {}),
-    };
+    return { scope: "folder", folderId: parent.folderId, createFolders: parent.createFolders };
   }
-  const scheme = body.destinationScheme;
+  const scheme = parent?.scheme ?? body.destinationScheme;
   if (!isProjectContextTreeScheme(scheme)) {
     throw createError({ statusCode: 400, message: "Destination scheme is invalid" });
   }
   if (scheme === "uploads") throw uploadsOutOnly();
-  const path = parseContextMutationPath(body.destinationFolderPath, "destinationFolderPath", {
-    allowRoot: true,
-  });
-  if (body.destinationMountAlias !== undefined)
+  const path = parent
+    ? (parent.createFolders ?? []).join("/")
+    : parseContextMutationPath(body.destinationFolderPath, "destinationFolderPath", {
+        allowRoot: true,
+      });
+  if (!parent && body.destinationMountAlias !== undefined)
     return mountLocator(scheme, body.destinationMountAlias, path);
-  const workId = parseWorkId(body.destinationWorkId, "destinationWorkId");
-  if (body.destinationRootThreadId != null) {
+  const workId = parent
+    ? parent.owner.workId
+    : parseWorkId(body.destinationWorkId, "destinationWorkId");
+  const rootThreadId = parent ? parent.owner.rootThreadId : body.destinationRootThreadId;
+  if (rootThreadId != null) {
     if (scheme !== "scratch" || workId) {
       throw createError({ statusCode: 400, message: "Choose one Scratch owner" });
     }
@@ -240,7 +236,7 @@ function parseDestination(body: Record<string, unknown>): CopyDestinationLocator
       scope: "lineage",
       scheme: "scratch",
       path,
-      rootThreadId: requireRequestId(body.destinationRootThreadId, "destinationRootThreadId"),
+      rootThreadId: requireRequestId(rootThreadId, "destinationRootThreadId"),
     };
   }
   if (scheme === "scratch") {
@@ -310,8 +306,7 @@ export async function handleContextCopyRequest(
 
   const sources: ResolvedSource[] = [];
   const workIds = new Set<string>();
-  const destinationView: CopySourceView =
-    copy.destination.scope === "mount" ? { kind: "live" } : copy.destinationView;
+  const destinationView: CopySourceView = copy.destinationView;
   const destinationOwner = await draftOwner(destinationView);
   let destinationWorkId: string | null = null;
   if (destinationOwner?.kind === "work") destinationWorkId = destinationOwner.workId;
@@ -370,7 +365,7 @@ export async function handleContextCopyRequest(
           : "gone";
     const workId = resolved.scope === "work" ? resolved.authority.workId : null;
     if (workId) workIds.add(workId);
-    const view = resolved.scope === "mount" ? { kind: "live" as const } : source.view;
+    const view = source.view;
     const owner = await draftOwner(view);
     if (owner?.kind === "work") workIds.add(owner.workId);
     sources.push({

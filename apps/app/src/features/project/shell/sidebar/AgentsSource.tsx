@@ -8,6 +8,8 @@ import {
   Bot,
   ChevronDown,
   CircleX,
+  Copy,
+  Download,
   FileText,
   FolderOpen,
   Info,
@@ -17,8 +19,9 @@ import {
 } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useDocumentSessionRegistry } from "@/client/account/account-context";
-import { useAgentFiles } from "@/client/query/useAgentFiles";
+import { useAgentFiles, useSavedAgentFile } from "@/client/query/useAgentFiles";
 import type { TreeViewResult } from "@/client/query/useProjectTree";
+import { notifyFailure } from "@/components/app/failure-toast";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
@@ -36,7 +39,9 @@ import { useInlineEdit } from "@/components/ui/use-inline-edit";
 import { makeFolders, type TreeActions } from "@/core/project-tree/tree-actions";
 import type { TreeFile, TreeView } from "@/core/project-tree/tree-view";
 import { useSettingsNavigation } from "@/features/account/SettingsDialog";
-import { writeFirstAgentText } from "@/features/agents/agent-file-template";
+import { editCopyOf, isRemovedImport } from "@/features/agents/agent-entry-actions";
+import { writeFirstAgentText, writeFirstText } from "@/features/agents/agent-file-template";
+import { openAgentImport } from "@/features/agents/agent-import-store";
 import {
   buildFlatAgentRows,
   type FlatAgentRow,
@@ -59,6 +64,8 @@ import { parentContextEntryPath, validateContextEntryName } from "../../context/
 import { EntryNameField } from "../../context/EntryNameField";
 import { dragEntry } from "../../context/entry-drag/entry";
 import { useEntryActions } from "../../context/entry-drag/entry-actions";
+import { useCopyEntries } from "../../context/entry-drag/execute-copy";
+import type { ReadyCopy } from "../../context/entry-drag/move-plan";
 import { revealFolderInSidebar } from "../../context/tree-reveal";
 import { useDeleteContextEntries } from "../../context/use-delete-context-entries";
 import { type SourceDrop, SourcePane } from "./SourcePane";
@@ -73,6 +80,7 @@ type CreationRequest = {
 
 export function AgentsSource({
   projectId,
+  editorWorkId,
   activeDocumentId,
   onSelectFile,
   onPicked,
@@ -98,12 +106,18 @@ export function AgentsSource({
   const settings = useSettingsNavigation();
   const deleteEntries = useDeleteContextEntries(projectId);
   const entryActions = useEntryActions(projectId);
+  const registry = useDocumentSessionRegistry();
+  const copyEntries = useCopyEntries(projectId);
 
   const [search, setSearch] = useState("");
   const [filter, setFilter] = useState<FilterKind>("all");
   const [creating, setCreating] = useState<CreationRequest | null>(null);
   const [renamingKey, setRenamingKey] = useState<string | null>(null);
   const [builtin, setBuiltin] = useState<AgentFileStatus | null>(null);
+  const [builtinCopy, setBuiltinCopy] = useState<AgentFileStatus | null>(null);
+  const builtinCopyText = useSavedAgentFile(
+    builtinCopy ? { level: "builtin", path: builtinCopy.path, saveId: null } : null,
+  );
   const [detailsTarget, setDetailsTarget] = useState<PackageDetailsTarget | null>(null);
   const [pendingOpen, setPendingOpen] = useState<{ level: AgentsLevel; nodeId: string } | null>(
     null,
@@ -113,7 +127,19 @@ export function AgentsSource({
 
   const projectTree = trees.agents.tree;
   const userTree = trees.user.tree;
-  const packages = files?.packages;
+  const packages = useMemo(
+    () =>
+      files?.packages.filter((pkg) => {
+        if (!isRemovedImport(pkg)) return true;
+        const tree = pkg.level === "project" ? projectTree : userTree;
+        const folder = tree?.findFolder(`/${agentsRootOf(pkg.level).path}/${pkg.folder}`);
+        return (
+          !folder ||
+          !tree?.descendants(folder.entryId).some((id) => tree.entry(id)?.kind === "file")
+        );
+      }),
+    [files, projectTree, userTree],
+  );
 
   const treeFor = useCallback(
     (level: AgentsLevel) => (level === "project" ? projectTree : userTree),
@@ -159,16 +185,7 @@ export function AgentsSource({
     [packages],
   );
 
-  const removedPackages = useMemo(
-    () =>
-      (packages ?? []).filter(
-        (item) =>
-          item.folder !== "" &&
-          (item.state === "removed" ||
-            (item.state === "saved" && item.savedAt === null && item.undoable !== null)),
-      ),
-    [packages],
-  );
+  const removedPackages = useMemo(() => (packages ?? []).filter(isRemovedImport), [packages]);
 
   const activeFeedbackPackages = useMemo(() => {
     const removedKeys = new Set(removedPackages.map((item) => `${item.level}|${item.folder}`));
@@ -224,6 +241,106 @@ export function AgentsSource({
     [treeFor, deleteEntries],
   );
 
+  const editCopy = useCallback(
+    (row: FlatAgentRow) => {
+      if (!writable || !projectTree) return null;
+      if (row.level === "builtin") return () => setBuiltinCopy(row.fileStatus);
+      const sourceTree = treeFor(row.level);
+      const { treeFile, scheme } = row;
+      if (!sourceTree || !treeFile || (scheme !== "space" && scheme !== "home")) return null;
+      const target = editCopyOf(sourceTree, projectTree, scheme, treeFile);
+      if (!target) return null;
+      return () => {
+        if (target.kind === "open") {
+          if (target.file) {
+            onSelectFile("space", target.file, { focus: true });
+            onPicked?.();
+          } else {
+            notifyFailure({ key: "agent-edit-copy", title: t`Couldn't open` });
+          }
+          return;
+        }
+        const { ref, name, view } = dragEntry(target.sourceEntry);
+        const plan: ReadyCopy = {
+          kind: "ready",
+          destinationName: target.destinationName,
+          scheme: "space",
+          area: {
+            scheme: "space",
+            owner: { workId: editorWorkId },
+            tree: projectTree,
+            writable: true,
+          },
+          into: target.into,
+          createFolders: target.createFolders,
+          copies: [
+            {
+              entry: ref,
+              name,
+              view,
+              place: { scheme, owner: { workId: editorWorkId }, path: target.sourceEntry.path },
+            },
+          ],
+        };
+        void copyEntries(plan)
+          .then((copied) => {
+            if (copied === undefined) return;
+            const file =
+              copied === false
+                ? undefined
+                : copied.find(
+                    ({ kind, copiedFrom }) => kind === "file" && copiedFrom === target.openFromId,
+                  );
+            if (!file) throw new Error("Copy did not place the Agent file");
+            setPendingOpen({ level: "project", nodeId: file.id });
+          })
+          .catch((detail) => {
+            notifyFailure({ key: "agent-edit-copy", title: t`Couldn't copy`, detail });
+          });
+      };
+    },
+    [writable, projectTree, treeFor, editorWorkId, onSelectFile, onPicked, copyEntries],
+  );
+
+  const copyBuiltin = useCallback(
+    (file: AgentFileStatus, text: string) => {
+      setBuiltin(null);
+      if (!writable || !projectTree) return;
+      const at = newFilePath(file.kind, file.slug);
+      const rootPath = `/${agentsRootOf("project").path}`;
+      const existing = projectTree.findPath([rootPath, ...at.folders, at.leaf].join("/"));
+      if (existing?.kind === "file") {
+        onSelectFile("space", existing, { focus: true });
+        onPicked?.();
+        return;
+      }
+      const made = makeLevelFile(entryActions.project, projectTree, rootPath, at);
+      void writeFirstText(registry, projectId, made.node, text);
+      setPendingOpen({ level: "project", nodeId: made.node });
+    },
+    [writable, projectTree, onSelectFile, onPicked, entryActions.project, registry, projectId],
+  );
+  useEffect(() => {
+    if (!builtinCopy) return;
+    if (builtinCopyText.isError) {
+      setBuiltinCopy(null);
+      notifyFailure({
+        key: "agent-edit-copy",
+        title: t`Couldn't copy`,
+        detail: builtinCopyText.error,
+      });
+    } else if (builtinCopyText.data !== undefined) {
+      setBuiltinCopy(null);
+      copyBuiltin(builtinCopy, builtinCopyText.data);
+    }
+  }, [
+    builtinCopy,
+    builtinCopyText.data,
+    builtinCopyText.error,
+    builtinCopyText.isError,
+    copyBuiltin,
+  ]);
+
   const menuForRow = useCallback(
     (row: FlatAgentRow): RowMenu => {
       const primary: RowMenuEntry[] = [{ id: "open", label: <Trans>Open</Trans>, icon: FileText }];
@@ -240,6 +357,8 @@ export function AgentsSource({
         icon: Info,
       });
 
+      const copy = editCopy(row);
+      if (copy) primary.push({ id: "edit-copy", label: <Trans>Edit a copy</Trans>, icon: Copy });
       const groups: RowMenuEntry[][] = [primary];
       if (writable && row.level !== "builtin" && row.treeFile) {
         groups.push([
@@ -255,6 +374,8 @@ export function AgentsSource({
             openRow(row);
           } else if (id === "open-folder" && row.treeFile) {
             revealFolderInSidebar(row.treeFile.parentId, { inFiles: true });
+          } else if (id === "edit-copy") {
+            copy?.();
           } else if (id === "package-details") {
             setDetailsTarget(
               row.level === "builtin"
@@ -273,7 +394,7 @@ export function AgentsSource({
         },
       };
     },
-    [writable, openRow, deleteRow],
+    [writable, openRow, deleteRow, editCopy],
   );
 
   const detailsStatus =
@@ -390,6 +511,15 @@ export function AgentsSource({
             <Trans>New skill in all projects</Trans>
           </DropdownMenuItem>
           <DropdownMenuSeparator />
+          <DropdownMenuItem
+            onSelect={() => {
+              fieldOpened.current = true;
+              openAgentImport(projectId, "project");
+            }}
+          >
+            <Download className="size-4" aria-hidden />
+            <Trans>Import from GitHub</Trans>
+          </DropdownMenuItem>
           <DropdownMenuItem
             disabled={!projectTree?.findFolder(agentsRootOf("project").path)}
             onSelect={() => openFolderAt("project")}
@@ -590,7 +720,11 @@ export function AgentsSource({
         )}
       </div>
 
-      <BuiltinAgentFileDialog file={builtin} onClose={() => setBuiltin(null)} />
+      <BuiltinAgentFileDialog
+        file={builtin}
+        onClose={() => setBuiltin(null)}
+        onEditCopy={writable && projectTree ? copyBuiltin : undefined}
+      />
       <PackageDetailsDialog
         projectId={projectId}
         target={detailsTarget}

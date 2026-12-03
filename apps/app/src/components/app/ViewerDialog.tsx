@@ -15,6 +15,7 @@ export function ViewerDialog({
   onClose,
   title,
   titleExtra,
+  headerActions,
   description,
   children,
 }: {
@@ -22,6 +23,7 @@ export function ViewerDialog({
   onClose: () => void;
   title: string;
   titleExtra?: ReactNode;
+  headerActions?: ReactNode;
   description: string;
   children: ReactNode;
 }) {
@@ -38,6 +40,7 @@ export function ViewerDialog({
             <span className="min-w-0 truncate">{title}</span>
             {titleExtra}
           </DialogTitle>
+          {headerActions}
           <DialogClose asChild>
             <IconButton size="sm" label={t`Close`}>
               <XIcon aria-hidden />

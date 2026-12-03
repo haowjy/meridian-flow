@@ -47,6 +47,7 @@ import {
   grantOwnerIds,
   isFileAccessDenied,
   memberAccessKey,
+  mountAccessKey,
   ownerAccessKey,
   projectAccessKey,
 } from "../domains/file-policy/index.js";
@@ -595,11 +596,19 @@ function closedOwnerWhy(facts: FileFacts | null | undefined): ClosedOwnerWhy | u
 
 function accessKeys(facts: FileFacts, documentId: DocumentId, userId: UserId): string[] {
   const { workIds, lineageRootIds } = grantOwnerIds(facts);
+  const origin = facts.draftOwner?.projectId;
   return [
     ...workIds.map((workId) => ownerAccessKey({ workId })),
     ...lineageRootIds.map((rootThreadId) => ownerAccessKey({ rootThreadId })),
     ...(facts.owner.kind === "project"
       ? [projectAccessKey(facts.owner.projectId), memberAccessKey(facts.owner.projectId, userId)]
+      : []),
+    ...(origin && facts.owner.kind === "project" && origin !== facts.owner.projectId
+      ? [
+          projectAccessKey(origin),
+          memberAccessKey(origin, userId),
+          mountAccessKey(origin, facts.owner.projectId),
+        ]
       : []),
     documentAccessKey(documentId),
   ];

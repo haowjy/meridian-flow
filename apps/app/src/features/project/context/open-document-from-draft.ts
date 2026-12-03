@@ -18,6 +18,7 @@ export function openDocumentFromDraftGroup(group: {
     kind: "tracked",
     documentId: group.documentId,
     scheme,
+    ...(location.mountAlias ? { mountAlias: location.mountAlias } : {}),
     path,
     name: basename || (group.documentName ?? group.documentId),
     editable: true,

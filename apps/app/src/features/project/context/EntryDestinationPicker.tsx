@@ -213,7 +213,7 @@ function OpenPicker({
     if (!folder || !destination?.writable || refusalAt(destination)) return;
     const plan = copyPlan(destination, folder.name);
     if (!plan) return setError(unavailable);
-    copyEntries(plan, selection);
+    void copyEntries(plan, { selection });
     placedRows.current = true;
     onOpenChange(false);
   }
@@ -229,7 +229,12 @@ function OpenPicker({
               entry: row.ref,
               name: row.name,
               view: row.view,
-              place: { scheme: at.scheme, owner: at.owner, path: at.entry.path },
+              place: {
+                scheme: at.scheme,
+                ...(at.mountAlias ? { mountAlias: at.mountAlias } : {}),
+                owner: at.owner,
+                path: at.entry.path,
+              },
             },
           ]
         : [],
@@ -241,6 +246,7 @@ function OpenPicker({
       scheme: destination.scheme,
       area: {
         scheme: destination.scheme,
+        ...(destination.mountAlias ? { mountAlias: destination.mountAlias } : {}),
         owner: destination.owner,
         tree: destination.tree,
         writable: destination.writable,

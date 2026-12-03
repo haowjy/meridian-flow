@@ -1,3 +1,4 @@
+export { ensurePersonalSpace } from "../../shared/personal-space.js";
 export {
   createDrizzleProjectBootstrapRepository,
   type ProjectBootstrapRepository,
@@ -31,6 +32,7 @@ export type {
 export {
   AccountLinkConflictError,
   type EnsureUserInput,
+  type ProvisionedUser,
   type UserRepository,
 } from "./ports/user-repository.js";
 export type { WorkDraftDisposal } from "./ports/work-draft-disposal.js";

@@ -8,7 +8,7 @@ Draft chat turn's restore, its card's `Undo`. There is no folder scope.
 
 ## What a press does
 
-`PressRequest` (`@meridian/contracts/drafts`): `{ verdict, scope, saw?, liveVersions? }`, where
+`PressRequest` (`@meridian/contracts/drafts`): `{ verdict, scope, listId?, saw?, liveVersions? }`, where
 `PressAction` pairs the verdict with the scopes it takes: `apply` and `discard` take the review
 scopes below, and `restore` takes only `{ kind: "turn", turn, draft }`. The route's schema is the same
 union, so a mismatched pair does not parse. A
@@ -41,7 +41,7 @@ never makes one.
   never waits for or refuses a press over the tab's typing. A document it names no version for
   counts as never shown, so a removal there does not land.
 - **The tree half.** A `document` scope takes that node's pending records; `draft` and `work`
-  take every pending record of each draft; a `change` takes none. `saw` is the cut of the project's list
+  take every pending record of each draft; a `change` takes none. `saw` is the cut of the selected list
   the review was drawn from: records admitted after it stay pending. A `saw` past what the
   server's list holds counts what the server holds of it, as `liveVersions` counts only the Live
   the server holds: a record the tab saw that has not reached the server is not there to land, and
@@ -49,9 +49,12 @@ never makes one.
   (`createApplyTreeOperations`, the same judge, locks and `apply_command_trees` rows); Discard is
   `discardTreeRecords`. The list takes a command name once, so each draft's part is named
   `<command>_<draft>` there.
-- **The draft's records are read under the project key.** A press never reads the account list.
-  Reads for the press happen in its command;
-  the earlier walk only flushes loaded fork rooms. The command records its
+- **The draft's records are read under the selected list's write key.** Apply and Discard default
+  to the draft's owning Space list, or take a currently attached Space list. Apply and Undo of
+  Apply require an editable attachment and edit access to the target Space: Undo writes back
+  to that Space's Live copy. Discard stays available if the attachment becomes read-only, as
+  long as the writer can still read it. Detaching hides the pending changes until the Space
+  is attached again. The result keeps the list id for Undo. Before the command, the press flushes only the selected list's loaded forks. The command records its
   result, so a resend that finds the first request still running is a 503 (sent again), and an
   id stored for another body, or settled `never`, is the routes' 409 `command_conflict`
   (`storedAnswer` in `lib/draft-review-route.ts`). The driver then resolves the id: a `never`
@@ -64,8 +67,10 @@ never makes one.
 as one press: its writes into the draft's text and its tree changes still pending there. What
 the writer applied stays in the manuscript. A turn that wrote in several drafts is one press per
 draft, each in that draft's lane on the tab (`press:<draft>`), so it is ordered after an Apply or
-Discard pressed on the same draft before it. The plan (`adapters/drizzle-turn-restore.ts`,
-`restorePlan`) is read once and shared with the card (`restoreStates`): `TurnReceiptChip.restore`
+Discard pressed on the same draft before it. Within a draft, the turn's receipts identify all
+lists touched by the turn. The press restores only lists the writer can Discard from and takes
+their write keys together through the transaction runner's sorted retry. The card
+(`restoreStates`) reads the same per-list plan (`restorePlan`): `TurnReceiptChip.restore`
 offers it in the drafts where pressing would change something now (a write of the turn would go
 back, or a tree change of it is still pending), so a turn already restored or undone there is
 not offered, and `restored` names the restore in force per draft (the latest done `restore` press
@@ -98,8 +103,9 @@ in `press_changes`: one `undo` receipt per document (`actionId` and `commandId` 
 per room naming the parts it took (`targets`) and carrying the room's edit, its `origin` the room.
 So a second restore from a stale tab, the card and the model's `undo` and `revert` all find those
 parts taken, by the same `notTakenBack` / `effectiveActionIndex` rule. The plan is read inside the
-press, under the draft's key and its Work's, which a model's Undo of the same writes also holds.
-The Undo is the press's `unpress`: it takes the restore's own parts back (`restoredParts`, those no
+press, under the affected list keys and the draft owner's key, which a model's Undo of the same
+writes also holds. The Undo is the press's `unpress`: it locks the lists the restore changed
+through the same sorted retry and takes the restore's own parts back (`restoredParts`, those no
 Undo has taken since) in their rooms and records an `undo` receipt with the turn's `turn_id` and
 its edit, so the text it brings back is the turn's again, and pressing the restore again (the
 Redo) takes that receipt's parts back, never the turn's first writes, whose text now lives
@@ -110,8 +116,9 @@ card reads each tree change it took as `undone` (`TurnDraftState`), by the comma
 it.
 
 The card's Undo (`reverse_turn`, [reversal](reversal.md)) takes back the turn's live changes.
-For a reply that also landed edits in Your files, the same command runs this restore on
-each touched draft after the live inverse. That combined Undo is not a press and has no
+For a Draft reply that also edited the Live account folders (`~/.mars/` or `~/.meridian/`),
+the same command runs this restore on each touched draft after the live inverse.
+Your files is a Space list and participates in the draft. That combined Undo is not a press and has no
 `unpress`. Draft-only replies still use the restore press. Both take back each write by the
 Undo rule, never by putting a text doc back to the turn's first version: that would also
 reverse whatever came after it (half of a later split).
@@ -140,7 +147,8 @@ releases them.
 ## Work purge
 
 A Work purged for good (`drizzle-work-disposal.ts`, inside the purge's transaction) has its
-drafts' tree records discarded. Archive, delete and Trash leave a draft's records pending:
+drafts' tree records discarded from every list that holds them. The purge retries with the
+affected lists' write keys in sorted order. Archive, delete and Trash leave a draft's records pending:
 the press takes an archived Work's or a trashed chat's draft as it takes any. Arrived writes
 can still land there. Tree Undo and its preview read fate from the same owner reader as model
 writes; both leave a closed owner's Scratch in place and distinguish it from a purged owner.

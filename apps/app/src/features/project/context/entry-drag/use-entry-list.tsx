@@ -67,7 +67,7 @@ export function useEntryList({
     [actions, projectId, removal],
   );
   const runListCopy = useCallback(
-    (copy: ReadyCopy) => copyEntries(copy, latest.current.selection),
+    (copy: ReadyCopy) => void copyEntries(copy, { selection: latest.current.selection }),
     [copyEntries],
   );
 
@@ -119,6 +119,7 @@ export function useEntryList({
           const restored = plan.entries.map((entry) => ({
             ref: trashRef(entry),
             name: entry.name,
+            list: entry.list,
           }));
           restoreInto(restored, plan.destination);
           revealPlaced(

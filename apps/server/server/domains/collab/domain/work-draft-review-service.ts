@@ -1,6 +1,6 @@
-import type { DraftId } from "@meridian/contracts";
+import type { DraftId, UserId } from "@meridian/contracts";
 import { parseToolAddress } from "@meridian/contracts/address";
-import type { DraftItem, TreeSaw } from "@meridian/contracts/drafts";
+import type { DraftItem, DraftListScope } from "@meridian/contracts/drafts";
 import { sourcePathOf } from "@meridian/contracts/protocol";
 import type { CollabDrafts, ModelDraftRow } from "../contracts.js";
 import type { DocumentCommands } from "./document-commands.js";
@@ -17,9 +17,8 @@ export function createWorkDraftReviewService(input: {
     threadIds: readonly string[],
     accountId?: string,
   ): Promise<ReadonlyMap<string, string>>;
-  folderIds(draftId: DraftId): Promise<{ id: string }[]>;
-  /** The cut the draft's rows are read at: call it before reading them. */
-  treeCut(draftId: DraftId): Promise<TreeSaw>;
+  folderIds(draftId: DraftId, lists: readonly string[]): Promise<{ id: string; listId: string }[]>;
+  listScopes(draftId: DraftId, accountId: UserId, listId?: string): Promise<DraftListScope[]>;
   pending: Pick<WorkDraftPendingStore, "listDraftsChangingDocument" | "countPendingInProject">;
 }): Pick<CollabDrafts, "draftReview"> {
   async function draftItems(
@@ -32,7 +31,13 @@ export function createWorkDraftReviewService(input: {
     draftReview: {
       purgeDiscards: input.purgeDiscards,
       async list(command) {
-        const { items } = await draftItems(command.draft);
+        const scopes = command.accountId
+          ? await input.listScopes(command.draft, command.accountId)
+          : undefined;
+        const items = await input.reviewItems.list(
+          command.draft,
+          scopes?.map(({ listId }) => listId),
+        );
         return items.map(
           (item): ModelDraftRow => ({
             documentId: item.documentId,
@@ -46,14 +51,18 @@ export function createWorkDraftReviewService(input: {
         const draftId = command.draft;
         // The vector first: rows read after it are at least as new, so a press never lands what
         // its rows didn't show.
-        const saw = await input.treeCut(draftId);
-        const items = await input.reviewItems.list(draftId);
+        const lists = await input.listScopes(draftId, command.accountId, command.listId);
+        const saw = lists.find((list) => command.listId || list.scope === "space")?.saw ?? null;
+        const visible = lists.filter(({ saw }) => saw !== null).map(({ listId }) => listId);
+        const [items, folders] = await Promise.all([
+          input.reviewItems.list(draftId, visible),
+          input.folderIds(draftId, visible),
+        ]);
         const threadTitles = await input.resolveThreadTitles(
           [...new Set(items.flatMap((item) => item.actorThreadIds))],
           command.accountId,
         );
-        const folders = await input.folderIds(draftId);
-        return { items, folders, threadTitles, saw };
+        return { items, folders, threadTitles, saw, lists };
       },
       pendingDocumentCount: (projectId, accountId) =>
         input.pending.countPendingInProject(projectId, accountId),

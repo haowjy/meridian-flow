@@ -4,20 +4,41 @@ import {
   check,
   type DefinitionRead,
   type Diagnostic,
+  type Dialect,
+  type Hint,
+  type Inspection,
+  inspect,
   type ManifestRead,
   type ModelEntry,
+  normalize,
   type Prepared,
   prepare,
   project,
   read,
+  resolve,
   rewriteBlock,
+  type Selection,
   type SkillFields,
+  type SourceInfo,
+  selectItems,
+  selectVersion,
   version,
 } from "@meridian-flow/mars-schema";
 
-export { rewriteBlock };
+export type {
+  Answer,
+  DependencyEntry,
+  LockedDependency,
+  Need,
+  ResolvedDependency,
+} from "@meridian-flow/mars-schema";
+export { rewriteBlock, selectItems, selectVersion };
 
-export const GRAMMAR_VERSION = `mars-${version()}+flow-19`;
+export const resolveGraph = (input: Omit<Parameters<typeof resolve>[0], "engine">) =>
+  resolve({ ...input, engine: { mars: MARS_VERSION } });
+
+export const MARS_VERSION = version();
+export const GRAMMAR_VERSION = `mars-${MARS_VERSION}+flow-19`;
 
 const AGENT_PATH = /^agents\/([^/]+)\.md$/;
 const SKILL_PATH = /^skills\/([^/]+)\/SKILL\.md$/;
@@ -28,7 +49,7 @@ export const skillPath = (slug: string): `skills/${string}/SKILL.md` => `skills/
 export const agentSlugOf = (path: string): string | undefined => AGENT_PATH.exec(path)?.[1];
 export const skillSlugOf = (path: string): string | undefined => SKILL_PATH.exec(path)?.[1];
 
-export type { AgentFields, Check, Diagnostic, Prepared, SkillFields };
+export type { AgentFields, Check, Diagnostic, Dialect, Hint, Inspection, Prepared, SkillFields };
 export { project as projectRules };
 
 export type AgentModelEntry = Pick<
@@ -76,6 +97,20 @@ export function modelEntries(fields: AgentFields): AgentModelEntry[] {
 const encoder = new TextEncoder();
 const treeOf = (files: Record<string, string>) =>
   new Map(Object.entries(files).map(([path, text]) => [path, encoder.encode(text)]));
+export const inspectTree = (tree: Record<string, Uint8Array>, hint?: Hint): Inspection =>
+  inspect({ tree: new Map(Object.entries(tree)), ...(hint && { hint }) });
+
+export const normalizeTree = (
+  tree: Record<string, Uint8Array>,
+  { hint, source, selection }: { hint?: Hint; source?: SourceInfo; selection?: Selection } = {},
+) =>
+  normalize({
+    tree: new Map(Object.entries(tree)),
+    ...(hint && { hint }),
+    ...(source && { source }),
+    ...(selection && { selection }),
+  });
+
 export const readPackage = (files: Record<string, string>): Prepared =>
   prepare({ files: treeOf(files), context: "package" });
 export const checkFiles = (files: Record<string, string>, unreadable: string[]): Check => {

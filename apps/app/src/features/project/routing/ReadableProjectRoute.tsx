@@ -1,4 +1,5 @@
 import { parseDraftItemKey } from "@meridian/contracts";
+import { PERSONAL_SPACE_ALIAS } from "@meridian/contracts/address";
 import type { ProjectDto as Project } from "@meridian/contracts/projects";
 import {
   type ContextOwner,
@@ -191,9 +192,27 @@ export function ReadableProjectRoute({ project, user }: ReadableProjectRouteProp
       : contextOwner(scratchWork ?? null, lineage);
   const mountAlias = documentDestination?.mountAlias ?? null;
   const spaceMounts = useSpaceMounts(projectId, { enabled: mountAlias !== null });
+  const selfPersonalMount =
+    mountAlias === PERSONAL_SPACE_ALIAS &&
+    spaceMounts.isResolved &&
+    spaceMounts.personalMount === null;
+  useLayoutEffect(() => {
+    if (!selfPersonalMount || !documentDestination || !navigation) return;
+    const ticket = navigation.captureForEntry(location.state.__TSR_key ?? "");
+    if (ticket) {
+      void navigation.replaceIfCurrent(ticket, {
+        ...address,
+        destination: {
+          kind: "document",
+          scheme: "space",
+          path: documentDestination.path,
+        },
+      });
+    }
+  }, [selfPersonalMount, documentDestination, navigation, location, address]);
   const activeMount = useMemo(
-    () => (mountAlias ? (spaceMounts.mounts.find((m) => m.alias === mountAlias) ?? null) : null),
-    [mountAlias, spaceMounts.mounts],
+    () => spaceMounts.resolveMount(mountAlias),
+    [mountAlias, spaceMounts.resolveMount],
   );
   const mountedTree = useMountedTreeView(activeMount, { enabled: activeMount !== null });
   const addressSchemes = useMemo(
@@ -210,7 +229,11 @@ export function ReadableProjectRoute({ project, user }: ReadableProjectRouteProp
     : mountAlias
       ? activeMount
         ? mountedTree
-        : { tree: null, isComplete: !spaceMounts.isLoading, isError: spaceMounts.isError }
+        : {
+            tree: null,
+            isComplete: !spaceMounts.isLoading && !selfPersonalMount,
+            isError: spaceMounts.isError,
+          }
       : addressTrees[documentDestination.scheme];
   const draftOwner = addressDraftOwner(address);
   const addressKind = !address.itemKey ? "plain" : draftOwner ? "draft" : "pending";
@@ -270,38 +293,101 @@ export function ReadableProjectRoute({ project, user }: ReadableProjectRouteProp
       : undefined;
   const draftVersion = useDraftTreeVersion(draftItem?.draftId ?? null);
   const draftDeletes = draftItem?.tree?.deleted === true;
-  const draftTrees = useProjectTrees(draftVersion && !draftDeletes ? projectId : "", {
+  const draftTrees = useProjectTrees(
+    !mountAlias && draftVersion && !draftDeletes ? projectId : "",
+    {
+      version: draftVersion ?? undefined,
+    },
+  );
+  const endUndecided = draftItem === null;
+  const mountedDraftTree = useMountedTreeView(activeMount, {
+    enabled:
+      activeMount !== null &&
+      addressKind === "draft" &&
+      !endUndecided &&
+      !draftDeletes &&
+      draftVersion !== null,
     version: draftVersion ?? undefined,
   });
-  const endUndecided = draftItem === null;
+  const mountedReviewTree: TreeViewResult = activeMount
+    ? endUndecided || draftDeletes
+      ? mountedTree
+      : mountedDraftTree
+    : {
+        tree: null,
+        isComplete: !spaceMounts.isLoading && !selfPersonalMount,
+        isError: spaceMounts.isError,
+      };
   const reviewTree = endUndecided || draftDeletes ? trees : draftTrees;
   const draftAddress = useMemo((): ReplayAddress | undefined => {
     if (addressKind !== "draft") return undefined;
     if (!closingDocumentId) return { kind: "absent" };
-    const place = draftItem !== undefined ? reviewTree.find(closingDocumentId) : null;
-    if (!place) {
-      if (!reviewTree.isComplete || draftItem === undefined) return undefined;
+    if (mountAlias) {
+      if (spaceMounts.isLoading || selfPersonalMount) return undefined;
+      if (!activeMount) return { kind: "absent" };
+    }
+    const isComplete = mountAlias ? mountedReviewTree.isComplete : reviewTree.isComplete;
+    let resolved: {
+      projectId: string;
+      destination: Extract<ProjectDestination, { kind: "document" }>;
+      workId: string | null;
+      rootThreadId: string | null;
+      tree: TreeViewResult;
+    } | null = null;
+    if (draftItem !== undefined) {
+      if (mountAlias && activeMount) {
+        const file = mountedReviewTree.tree?.findDocument(closingDocumentId) ?? null;
+        if (file) {
+          resolved = {
+            projectId: activeMount.targetSpaceId,
+            destination: {
+              kind: "document",
+              scheme: "space",
+              mountAlias: activeMount.alias,
+              path: file.path,
+            },
+            workId: null,
+            rootThreadId: null,
+            tree: mountedReviewTree,
+          };
+        }
+      } else {
+        const place = reviewTree.find(closingDocumentId);
+        if (place) {
+          const owner = ownerOfSource(place.source);
+          resolved = {
+            projectId,
+            destination: {
+              kind: "document",
+              scheme: place.source.scheme,
+              path: place.file.path,
+            },
+            workId: owner.workId ?? null,
+            rootThreadId: owner.rootThreadId ?? null,
+            tree: { tree: reviewTree.tree(place.source.id), isComplete: true, isError: false },
+          };
+        }
+      }
+    }
+    if (!resolved) {
+      if (!isComplete || draftItem === undefined) return undefined;
       if (endUndecided && standing.kind !== "in-trash" && standing.kind !== "purged")
         return undefined;
       return { kind: "absent" };
     }
-    const owner = ownerOfSource(place.source);
     return resolveReplayAddress({
-      projectId,
+      ...resolved,
       accountId: user.userId,
-      destination: {
-        kind: "document",
-        scheme: place.source.scheme,
-        path: place.file.path,
-      },
-      workId: owner.workId ?? null,
-      rootThreadId: owner.rootThreadId ?? null,
-      tree: { tree: reviewTree.tree(place.source.id), isComplete: true, isError: false },
       boundDocumentId: closingDocumentId,
     });
   }, [
     addressKind,
     closingDocumentId,
+    mountAlias,
+    spaceMounts.isLoading,
+    selfPersonalMount,
+    activeMount,
+    mountedReviewTree,
     draftItem,
     reviewTree,
     endUndecided,
@@ -402,7 +488,12 @@ export function ReadableProjectRoute({ project, user }: ReadableProjectRouteProp
       );
   }, [routePlace, addressDocumentId, markedId, navigation, location]);
   const presentedDestination = routeTrashed ? null : documentDestination;
-  const addressFailed = addressKind === "plain" ? addressTree.isError : reviewTree.isError;
+  const addressFailed =
+    addressKind === "plain"
+      ? addressTree.isError
+      : mountAlias
+        ? mountedReviewTree.isError
+        : reviewTree.isError;
   const documentIssue: ProjectRouteIssue | undefined = !presentedDestination
     ? undefined
     : !documentResult

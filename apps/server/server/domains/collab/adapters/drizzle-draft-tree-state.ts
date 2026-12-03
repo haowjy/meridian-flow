@@ -8,6 +8,7 @@ import {
   type IdentityStatus,
   LIVE_TREE,
   pendingDocuments,
+  pendingFolders,
   type TreeReader,
 } from "../../tree/index.js";
 import type {
@@ -18,18 +19,26 @@ import type {
 
 type Row = {
   id: string;
+  list_id: string;
   exists_only_in_draft: boolean | null;
   deleted: boolean | null;
   live: boolean;
   binary: boolean;
 };
 
-export async function draftFolderIds(db: Database, draftId: DraftId): Promise<{ id: string }[]> {
-  if (!isDraftId(draftId)) return [];
-  const rows = await currentDrizzleDb(db).execute<{ id: string }>(sql`
-    SELECT b.id::text AS id
-    FROM draft_tree_nodes b
-    WHERE b.draft_id = ${draftId} AND b.kind = 'folder' AND b.changed`);
+export async function draftFolderIds(
+  db: Database,
+  draftId: DraftId,
+  lists: readonly string[],
+): Promise<{ id: string; listId: string }[]> {
+  if (!isDraftId(draftId) || lists.length === 0) return [];
+  const rows = await currentDrizzleDb(db).execute<{ id: string; listId: string }>(sql`
+    SELECT p.folder_id::text AS id, p.list_id::text AS "listId"
+    FROM (${pendingFolders(sql`${draftId}`)}) p
+    WHERE p.list_id IN (${sql.join(
+      lists.map((id) => sql`${id}::uuid`),
+      sql`, `,
+    )})`);
   return [...rows];
 }
 
@@ -48,8 +57,8 @@ export function createDrizzleDraftTreeState(
   tree: Pick<TreeReader, "identityStatus">,
 ): DraftTreeStateReader {
   return {
-    async read(draftId: DraftId, editedIds = [], onlyIds) {
-      if (!isDraftId(draftId)) return [];
+    async read(draftId: DraftId, editedIds = [], onlyIds, lists) {
+      if (!isDraftId(draftId) || lists?.length === 0) return [];
       const edited = editedIds.filter(isUuid);
       const only = onlyIds?.filter(isUuid);
       const tx = currentDrizzleDb(db);
@@ -59,7 +68,7 @@ export function createDrizzleDraftTreeState(
           sql`, `,
         );
       const rows = await tx.execute<Row>(sql`
-        SELECT d.id::text AS id, b.exists_only_in_draft, b.deleted,
+        SELECT d.id::text AS id, coalesce(b.list_id, t.list_id)::text AS list_id, b.exists_only_in_draft, b.deleted,
           t.id IS NOT NULL AS live, d.storage_url IS NOT NULL AS binary
         FROM documents d
           LEFT JOIN draft_tree_nodes b
@@ -68,6 +77,7 @@ export function createDrizzleDraftTreeState(
         WHERE (b.id IS NOT NULL
           OR (t.trash_record IS NULL AND t.id IS NOT NULL
             AND ${edited.length ? sql`d.id IN (${ids(edited)})` : sql`false`}))
+          ${lists ? sql`AND coalesce(b.list_id, t.list_id) IN (${ids(lists)})` : sql``}
           ${only ? (only.length ? sql`AND d.id IN (${ids(only)})` : sql`AND false`) : sql``}`);
       const found = [...rows];
       if (found.length === 0) return [];
@@ -101,6 +111,7 @@ export function createDrizzleDraftTreeState(
               : null;
         return {
           documentId: id,
+          listId: row.list_id,
           origin: created ? "created" : "edited",
           isNew: created && row.deleted === false,
           binary: row.binary,

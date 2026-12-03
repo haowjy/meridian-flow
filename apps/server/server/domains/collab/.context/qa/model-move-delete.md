@@ -64,7 +64,7 @@ the text it found or a block hash from that read.
    identity row reads "Ascension is renaming this to ch1-old." (at 390 px, "Pending rename",
    its popover the sentence); ch3 reads "Ascension is deleting this.". The prose doesn't move.
 7. **Apply, Discard, Apply all.** ch1's Draft view, Apply draft: main becomes ch1-old with
-   the text change. In the Changes tab, Apply all: ch3 goes to Trash without a prompt
+   the text change. In Space files' inline Changes, Apply all: ch3 goes to Trash without a prompt
    and the Undo notice says "(1 trashed)". ch4 → ch5 and ch5 → ch6 land in dependency order.
    Undo the press: ch3 returns to Live and its drafted delete is pending again.
    Discard ch3's pending delete: its row goes at once and ch3 stays live. Repeat with a swap: both land
@@ -117,11 +117,10 @@ counts what went to Trash.
    both. Undo each card: its row disappears from both lists, while the same active draft and
    document identity remain hidden by the draft delete fact.
 
-14. **Your files are live in Draft mode.** Use a Draft chat to edit a chapter and
-   `~/notes` in one reply, then move the chapter to `~/copy`. The move
-   copies the draft's text to a live file without moving the original. Only the chapter
-   appears in Changes. Expand the Changed card: it lists the files together at their final paths,
-   including `Your files/notes` and `Your files/copy`. Switch the sidebar between Live and Draft:
-   Your files does not change.
-   Press the receipt's Undo: the chapter's draft text and the notes' live text go back,
-   and the copy goes to Trash.
+14. **Personal Space has its own draft changes.** Use a Draft chat to edit a chapter and
+   `~/spaces/me/notes` in one reply, then move the chapter to `~/spaces/me/copy`.
+   The move copies the draft's text without moving the original. Your files shows its
+   own Changes; its Live view keeps the old note and does not show the copy.
+   Apply just Your files and check the chapter stays pending in the active Space.
+   Take back that Apply, then restore the turn: both lists lose the turn's pending
+   changes and the original chapter stays put.

@@ -12,6 +12,7 @@ import { createDrafts } from "../domain/drafts.js";
 export function createPostgresWorkDraftDisposal(db: Database): WorkDraftDisposal {
   const { treeLists } = createTestRemovalDeps(db);
   return createDrizzleWorkDraftDisposal({
+    db,
     treeLists,
     drafts: createDrafts({
       store: createDrizzleDraftStore(db),

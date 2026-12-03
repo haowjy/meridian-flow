@@ -17,18 +17,21 @@ import {
   type CompiledPackage,
   isError,
   losesRestriction,
+  manifestFindings,
   type PackageDiagnostic,
 } from "./compile-package.js";
+import { dependenciesOf, reachableDependencies } from "./import/level-imports.js";
 import { defaultManifest } from "./level-packages.js";
 import { agentPath, MANIFEST_PATH, skillSlugOf } from "./mars.js";
 import {
   agentsOf,
   folderOf,
+  type LivePackageLevel,
   type PackageLevel,
   type PackageLevels,
   winners,
 } from "./package-levels.js";
-import { nameCatalog, resolveNode } from "./resolve-agent-names.js";
+import { nameCatalog, nameFindings } from "./resolve-agent-names.js";
 
 export interface PackageSaver {
   savePackages(
@@ -114,10 +117,14 @@ export function createPackageSaver(input: {
   const savedFiles = async (save: PackageSave | null | undefined) =>
     (await savedPackageOf(save))?.files;
 
-  function findingsOf(pkg: CompiledPackage | undefined): PackageDiagnostic[] {
+  function findingsOf(
+    pkg: CompiledPackage | undefined,
+    held: ReadonlySet<string>,
+  ): PackageDiagnostic[] {
     if (!pkg) return [];
     return [
       ...pkg.findings,
+      ...manifestFindings(pkg, held),
       ...Object.entries(pkg.problems).flatMap(([file, message]): PackageDiagnostic[] =>
         pkg.findings.some((item) => item.file === file && isError(item))
           ? []
@@ -151,6 +158,7 @@ export function createPackageSaver(input: {
     saved: CompiledPackage | undefined,
     level: AgentsLevel,
     folder: string,
+    dependencyNames: ReadonlySet<string>,
   ) {
     const kept: string[] = [];
     const leftOut: string[] = [];
@@ -231,11 +239,11 @@ export function createPackageSaver(input: {
       };
     }
 
-    let findings = findingsOf(effective);
+    let findings = findingsOf(effective, dependencyNames);
     const errors = findings.filter(isError);
     if (errors.length) {
       hold(errors);
-      findings = findingsOf(effective);
+      findings = findingsOf(effective, dependencyNames);
     }
     const rejected = new Set([...kept, ...leftOut]);
     return {
@@ -246,22 +254,35 @@ export function createPackageSaver(input: {
     };
   }
 
-  async function statuses(all: PackageLevel[], saves: Saves): Promise<AgentPackageStatus[]> {
+  async function statuses(all: LivePackageLevel[], saves: Saves): Promise<AgentPackageStatus[]> {
     const result: AgentPackageStatus[] = [];
-    for (const level of WRITER_LEVELS) {
-      const current = all.find((item) => item.level === level);
+    for (const current of all) {
+      const { level, held: imports } = current;
       const here = packagesOf(current);
+      const held = new Set<string>(imports.keys());
+      const edges = new Map(
+        [...imports].map(([name, item]) => [name, Object.keys(dependenciesOf(item.files))]),
+      );
+      const requiredBy = new Map<string, string[]>();
+      for (const [name, item] of imports) {
+        if (!item.record?.url) continue;
+        for (const dep of reachableDependencies(name, (entry) => edges.get(entry) ?? [])) {
+          const roots = requiredBy.get(dep) ?? [];
+          roots.push(name);
+          requiredBy.set(dep, roots);
+        }
+      }
       const folders = new Set([...here.keys(), ...saves[level].map((save) => save.folder)]);
       for (const folder of [...folders].sort(byFolder)) {
         const pkg = here.get(folder);
         const save = saves[level].find((item) => item.folder === folder);
         const saved = save?.packageRevisionId ? save : undefined;
         const savedPackage = await savedPackageOf(saved);
-        // The tree lists a new Agent or skill before its first text reaches the Live room.
         const findings = orderedFindings(
-          findingsOf(pkg).filter(({ file }) => !current?.unwritten?.has(`${folder}${file}`)),
+          findingsOf(pkg, held).filter(({ file }) => !current.unwritten?.has(`${folder}${file}`)),
         );
         const changes = changesOf(savedPackage?.files, pkg, level, folder);
+        const record = (pkg ?? savedPackage)?.importRecord;
         const unsaved = changes.length > 0 || findings.some(isError);
         const state = !pkg && saved ? "removed" : unsaved ? "unsaved" : "saved";
         result.push({
@@ -278,6 +299,16 @@ export function createPackageSaver(input: {
           changes,
           findings,
           editDigest: pkg?.contentDigest ?? null,
+          import: record
+            ? {
+                title: record.name,
+                url: record.url ?? record.taken.url ?? null,
+                version: record.taken.version ?? null,
+                commit: record.taken.commit,
+                chosen: Boolean(record.url),
+                requiredBy: requiredBy.get(record.name) ?? [],
+              }
+            : null,
         });
       }
     }
@@ -304,13 +335,17 @@ export function createPackageSaver(input: {
       const namesOf = (all: PackageLevel[]) =>
         new Map(winners(agentsOf(all)).map((entry) => [entry.slug, entry.value !== null]));
 
+      const dependencyNames = new Map(
+        all.map((level) => [level.level, new Set(level.held.keys())]),
+      );
       const outcomes: SaveOutcome[] = [];
       let savedLevels = await levels.fromSaves(saves);
       let before = namesOf(savedLevels);
       for (const { level, folder } of targets) {
         const owner = levels.ownerOf(level, userId, projectId);
         if (!owner) continue;
-        const pkg = packagesOf(all.find((item) => item.level === level)).get(folder);
+        const current = all.find((item) => item.level === level);
+        const pkg = packagesOf(current).get(folder);
         const { value: outcome, row } = await store.settleSave<SaveOutcome | undefined>(
           owner,
           folder,
@@ -323,6 +358,7 @@ export function createPackageSaver(input: {
               savedPackage,
               level,
               folder,
+              dependencyNames.get(level) ?? new Set(),
             );
             const held = new Set([...kept, ...leftOut].map((path) => `${folder}${path}`));
             const changes = changesOf(savedPackage?.files, effective, level, folder).filter(
@@ -340,7 +376,13 @@ export function createPackageSaver(input: {
             if (changes.length === 0 && pkg) {
               return { value: { ...base, outcome: "unchanged" as const } };
             }
-            const revision = effective ? await levels.install(effective) : undefined;
+            // The install must not be cached before this transaction commits.
+            const revision = effective
+              ? await store.installSource({
+                  coordinate: effective.coordinate,
+                  files: effective.files,
+                })
+              : undefined;
             return {
               value: { ...base, outcome: "saved" as const },
               publish: { packageRevisionId: revision?.packageRevisionId ?? null, savedBy: by },
@@ -382,9 +424,7 @@ export function createPackageSaver(input: {
             outcome.folder,
           );
           if (!pkg) continue;
-          for (const agent of pkg.agents) {
-            outcome.findings.push(...resolveNode(catalog, { package: pkg, agent }).warnings);
-          }
+          outcome.findings.push(...nameFindings(catalog, pkg));
         }
       }
       return outcomes;
@@ -420,5 +460,7 @@ export function createPackageSaver(input: {
       };
     },
   };
-  return { ...saver, statuses };
+  return { ...saver, keepLastGood, statuses };
 }
+
+export type KeepLastGood = ReturnType<typeof createPackageSaver>["keepLastGood"];

@@ -1,64 +1,173 @@
-import { posix } from "node:path";
 import type { UserId } from "@meridian/contracts";
 import { agentsRootOf } from "@meridian/contracts/agents";
+import { documentFilenameAt, sourceAddress } from "@meridian/contracts/protocol";
 import type { DocumentId } from "@meridian/contracts/runtime";
 import type { Database } from "@meridian/database";
-import { isInDrizzleTransaction } from "../../../shared/drizzle-transaction.js";
+import { LIVE, userActor } from "@meridian/project-tree";
+import { isInDrizzleTransaction, requireWriteKeys } from "../../../shared/drizzle-transaction.js";
 import type { CollabDomain } from "../../collab/index.js";
-import type { ApplyFilesInput, FileChanges } from "../../packages/index.js";
-import { createProjectContextDocumentStore } from "../context-document-store.js";
-import { levelFilePaths } from "./level-file-paths.js";
+import type { ApplyFilesInput, FileChange, FileChanges } from "../../packages/index.js";
+import { type TreeList, type TreeListStore, writeKeysForLists } from "../../tree/index.js";
+import { createContextDocumentStore } from "../context-document-store.js";
+import { type BoundTree, bindTree } from "../copy/bind-tree.js";
+import type { CopySourceFile } from "../ports/context-copy.js";
+import { type CopyTreeDeps, insertPlannedTrees, planCopyTree } from "./context-fs/copy-tree.js";
+import { createSourceTree } from "./context-fs/tree-writes.js";
+import { levelTree } from "./level-tree.js";
 
 export interface ApplyLevelFilesDeps {
   db: Database;
-  documentSync: Pick<CollabDomain, "mergeCodeText" | "readAsMarkdown">;
+  documentSync: CopyTreeDeps["documentSync"] &
+    CopyTreeDeps["documentCreation"] &
+    Pick<CollabDomain, "bindStatic" | "encodeSeed" | "mergeCodeText" | "readSourceText">;
+  treeLists: Pick<TreeListStore, "read" | "submit">;
 }
 
-export function prepareLevelFiles(deps: ApplyLevelFilesDeps, input: ApplyFilesInput) {
-  const root = agentsRootOf(input.level);
-  const store = createProjectContextDocumentStore(
-    deps.db,
-    input.projectId ?? "",
-    root.scheme,
-    input.userId,
+export async function prepareLevelFiles(
+  deps: ApplyLevelFilesDeps,
+  input: ApplyFilesInput,
+): Promise<{ applyFiles(): Promise<FileChanges> }> {
+  const { db, documentSync, treeLists } = deps;
+  const { userId, projectId, level } = input;
+  if (level === "project" && !projectId) throw new Error("Agent files need a project");
+  const root = agentsRootOf(level);
+  const list: TreeList =
+    projectId && level === "project" ? { kind: "project", projectId } : { kind: "account", userId };
+  const store = createContextDocumentStore(db, list);
+  const writes = createSourceTree({ db, list, store: treeLists });
+  const holderUri = (path: string) => sourceAddress(root.scheme, path).normalized;
+  const copy: CopyTreeDeps = {
+    writes,
+    documentSync,
+    documentCreation: documentSync,
+    userId,
+    holderUri,
+    folderUri: holderUri,
+  };
+  const origin = { type: "user" as const, actorUserId: userId as UserId };
+  const entries = Object.entries(input.files).map(([path, { base, target }]) => ({
+    path,
+    address: sourceAddress(root.scheme, `${root.path}/${path}`),
+    base,
+    target,
+  }));
+  const creates = entries.flatMap((entry) =>
+    entry.base === undefined && entry.target !== undefined
+      ? [{ ...entry, target: entry.target }]
+      : [],
   );
-  return {
-    async applyFiles(): Promise<FileChanges> {
-      if (!isInDrizzleTransaction())
-        throw new Error("applyFiles requires the caller's transaction");
-      const paths = await levelFilePaths(store);
-      const results: FileChanges = {};
-      const existing = [];
-      for (const [path, change] of Object.entries(input.files)) {
-        const found = paths.classify(posix.join(root.path, path));
-        if (found.kind !== "source" || (change.base === undefined && change.target === undefined))
-          results[path] = { outcome: "skipped", clashes: found.kind === "obstructed" ? 1 : 0 };
-        else existing.push({ path, change, id: found.document.id as DocumentId });
-      }
-      for (const {
+  const bound: BoundTree[] = [];
+  const targets = new Map<string, string>();
+  if (creates.length > 0) {
+    if (isInDrizzleTransaction())
+      throw new Error("New Agent files must be prepared outside the transaction");
+    const paths = await levelTree(store, root.path);
+    const groups = new Map<string, CopySourceFile[]>();
+    for (const { path, address, target } of creates) {
+      if (paths.classify(path).kind !== "absent") continue;
+      const filename = documentFilenameAt(address);
+      if (!filename.ok) throw new Error(filename.error.message);
+      const dir = address.path.slice(0, address.path.lastIndexOf("/"));
+      const file: CopySourceFile = {
+        kind: "file",
         path,
-        change: { base, target },
-        id,
-      } of existing) {
-        if (target === undefined) {
-          results[path] = { outcome: "skipped", documentId: id, clashes: 0 };
-          continue;
+        uri: address.normalized,
+        documentId: path,
+        ...filename.value,
+        fileType: null,
+        storageUrl: null,
+        mimeType: null,
+        sizeBytes: null,
+        hasPreview: false,
+      };
+      const group = groups.get(dir);
+      if (group) group.push(file);
+      else groups.set(dir, [file]);
+      targets.set(path, target);
+    }
+    for (const [dir, roots] of groups) {
+      const plan = planCopyTree(copy, { dir: dir.split("/"), roots });
+      bound.push(
+        await bindTree(plan, (file) => ({
+          state: documentSync.encodeSeed(
+            documentSync.bindStatic(targets.get(file.source.path) as string, "source"),
+            { type: "system" },
+          ),
+        })),
+      );
+    }
+  }
+
+  return {
+    async applyFiles() {
+      requireWriteKeys(writeKeysForLists([list]));
+      const paths = await levelTree(store, root.path);
+      const results = new Map<string, FileChange>();
+      const vacant = new Set<string>();
+      const deleted: string[] = [];
+      for (const { path, base, target } of entries) {
+        const found = paths.classify(path);
+        if (found.kind === "obstructed") {
+          results.set(path, { outcome: "skipped", clashes: 1 });
+        } else if (found.kind === "absent") {
+          if (base === undefined && target !== undefined) vacant.add(path);
+          results.set(path, { outcome: "kept", clashes: 0 });
+        } else {
+          const documentId = found.document.id as DocumentId;
+          if (base === undefined) {
+            results.set(path, { outcome: "kept", documentId, clashes: 0 });
+          } else if (target === undefined) {
+            const live = await documentSync.readSourceText(documentId);
+            if (live === base) {
+              deleted.push(documentId);
+              results.set(path, { outcome: "deleted", documentId, clashes: 0 });
+            } else {
+              results.set(path, { outcome: "kept", documentId, text: live, clashes: 0 });
+            }
+          } else {
+            const merged = await documentSync.mergeCodeText({ documentId, base, target, origin });
+            if (!merged.ok) throw new Error(`Cannot merge a package file: ${merged.error.code}`);
+            results.set(path, {
+              text: merged.value.text,
+              clashes: merged.value.clashes,
+              documentId,
+              outcome: merged.value.changed ? "merged" : "unchanged",
+            });
+          }
         }
-        const merged = await deps.documentSync.mergeCodeText({
-          documentId: id,
-          base: base ?? "",
-          target,
-          origin: { type: "user", actorUserId: input.userId as UserId },
-        });
-        if (!merged.ok) throw new Error(`Cannot merge a package file: ${merged.error.code}`);
-        results[path] = {
-          text: merged.value.text,
-          clashes: merged.value.clashes,
-          documentId: id,
-          outcome: merged.value.changed ? "merged" : "unchanged",
-        };
       }
-      return results;
+
+      // These plans contain only file roots; dropping a root here never needs to rebind another file.
+      const trees = bound.flatMap(({ plan, contents }) => {
+        const documents = plan.documents.filter(({ source }) => vacant.has(source.path));
+        return documents.length
+          ? [{ plan: { ...plan, roots: documents, documents }, contents }]
+          : [];
+      });
+      if (trees.length > 0) {
+        const inserted = await insertPlannedTrees(copy, trees);
+        if (!inserted.ok || inserted.value.kind !== "copied")
+          throw new Error("Could not insert prepared Agent files");
+        for (const { plan } of trees) {
+          for (const { id, source } of plan.documents) {
+            results.set(source.path, {
+              outcome: "created",
+              documentId: id,
+              text: targets.get(source.path),
+              clashes: 0,
+            });
+          }
+        }
+      }
+      if (deleted.length > 0) {
+        await treeLists.submit({
+          lists: [list],
+          make: ([{ writer }]) => {
+            for (const id of deleted) writer.delete(LIVE, userActor(userId), id);
+          },
+        });
+      }
+      return Object.fromEntries(results);
     },
   };
 }

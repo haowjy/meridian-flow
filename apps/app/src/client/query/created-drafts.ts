@@ -12,11 +12,12 @@ export function useCreatedDrafts(
   projectId: string,
   listed: ReadonlyMap<string, readonly DraftItem[]>,
 ): ReadonlyMap<string, readonly DraftItem[]> {
-  const { snapshot } = useTreeList(projectId ? { kind: "project", projectId } : null);
+  const { session, snapshot } = useTreeList(projectId ? { kind: "project", projectId } : null);
+  const listId = session?.id;
   const treesAt = useProjectTreesAt(projectId);
   return useMemo(() => {
     const created = new Map<string, readonly DraftItem[]>();
-    if (!snapshot) return created;
+    if (!snapshot || !listId) return created;
     for (const [draftId, rows] of listed) {
       const known = new Set(rows.map((row) => row.documentId));
       const candidates = createdDocuments(snapshot.doc, draftId).filter(
@@ -31,6 +32,7 @@ export function useCreatedDrafts(
           const location = uri ? treeRouteLocation(uri) : null;
           return {
             draftId,
+            listId,
             itemKey: draftItemKey(draftId, documentId),
             documentId,
             pending: false,
@@ -51,7 +53,7 @@ export function useCreatedDrafts(
       );
     }
     return created;
-  }, [listed, snapshot, treesAt]);
+  }, [listId, listed, snapshot, treesAt]);
 }
 
 function createdDocuments(doc: LoroDoc, draftId: string): string[] {

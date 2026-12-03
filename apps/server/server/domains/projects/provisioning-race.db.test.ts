@@ -129,8 +129,15 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
 
       const rows = await db.select({ id: schema.users.id }).from(schema.users);
       expect(rows).toHaveLength(1);
-      const returnedIds = new Set(results.map((r) => (r.status === "fulfilled" ? r.value : null)));
+      const returnedIds = new Set(
+        results.map((r) => (r.status === "fulfilled" ? r.value.id : null)),
+      );
       expect(returnedIds).toEqual(new Set([rows[0]?.id]));
+      const personal = await db.select().from(schema.projects);
+      expect(personal).toMatchObject([{ userId: rows[0]?.id, name: "Personal", isPersonal: true }]);
+      expect(await db.select().from(schema.works)).toMatchObject([
+        { projectId: personal[0]?.id, isNoWork: true },
+      ]);
     });
 
     it("maps cross-principal overlap to 409 and bootstraps only the winner", async () => {
@@ -161,7 +168,9 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
         },
       ];
       const releaseAdmission = await holdEmailAdmission(email);
-      const calls = inputs.map((input) => provisionAuthenticatedUser(input, { users, projects }));
+      const calls = inputs.map((input) =>
+        provisionAuthenticatedUser(input, { users, projects, ensureWritingPack() {} }),
+      );
 
       let admissionError: unknown;
       try {
@@ -209,13 +218,13 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
 
     it("rejects an email collision across external ids without exposing or mutating either row", async () => {
       const users = createDrizzleUserRepository({ db });
-      const existingId = await users.ensureUser({
+      const { id: existingId } = await users.ensureUser({
         externalId: "user_workos_a",
         email: "claimed@example.com",
         name: "Existing User",
         avatarUrl: "https://cdn/existing.png",
       });
-      const conflictingId = await users.ensureUser({
+      const { id: conflictingId } = await users.ensureUser({
         externalId: "user_workos_b",
         email: "other@example.com",
         name: "Conflicting User",

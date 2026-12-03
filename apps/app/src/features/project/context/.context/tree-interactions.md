@@ -312,10 +312,11 @@ of selecting placed rows.
 
 Which source shows an entry is one rule (`sourceShowing`, `SourcesBody.tsx`), used for main's
 document, a placement and a creation request: the source on screen when it lists the entry, else
-Agents for what it lists, else the entry's own tree. Ordinary Space files and Your files
-hide `.agents/` and `.meridian/`. The Agents tab's Open folder command switches to the
-owning Files pane and reveals its `.agents/` branch for that visit, without exposing
-`.meridian/`.
+Agents for what it lists (`.mars/` and `~/.mars/`), else the entry's own tree (other `home`
+paths don't jump to Your files). Your files (source key `personal`) lists the viewer's
+Personal Space (`~/spaces/me/`), not the account tree. Open folder exposes the project’s
+`.mars/` branch in Space files for that visit, without exposing `.meridian/`. For
+`~/.mars/` it opens the Agents tab’s account folder view instead.
 
 Placement is optimistic, exactly as for Move…: the record shows at once, and the server never
 refuses it (a change to a Work that closed meanwhile still lands; only one into a purged place bounces on its row). Verdicts likewise resolve each
@@ -348,9 +349,9 @@ change entry, an Uploads entry, a selected Editor link. The
 hover accepts with the first thing the menu would offer and an ellipsis ("Move to
 Act 2…", or "Copy to Act 2…" when Move is disabled); the drop opens a compact menu
 at the pointer, no heading: "Move to Act 2", "Copy to Act 2", then Cancel. A drop
-between Space and Your files (the home mount), either way, offers Copy and
+between Space and Your files (the Personal Space mount at `~/spaces/me/`), either way, offers Copy and
 Cancel: those are two lists, a list is the unit of history, and nothing moves between two
-(`crossesLists` in `move-plan.ts`). A drop into Your files from anywhere else offers Copy
+(`crossesLists` in `move-plan.ts`). A drop into Your files from another list offers Copy
 only. A
 disabled item says why, tied to it with `aria-describedby` ("Can't move these from
 here" for a surface that grants Copy only, "Already there", "Some of these items
@@ -490,8 +491,8 @@ the entry's node (a document or a folder, `trashRef`). The entries route recogni
 (`entry-drag/restore-drop.ts`) judges the same targets (folder, area root, row edge) and a drop calls
 `restoreInto` on `DocumentTrashRestoreProvider` and shows the rows like a move (`revealPlaced`). It appends a `restore` record per entry and a
 `move` to the destination as one gesture (`TreeActions.restore` with its destination), one Undo step.
-A restore never crosses systems (it has no Copy): a project document onto Your files, or the reverse,
-refuses with the hint. The rows leave Trash (its entries are the replay's) and appear in the
+A restore never crosses TreeLists (it has no Copy): a project document onto Your files, or the reverse,
+refuses with the hint (`loroRoomName` match on `entry.list` vs `area.tree.list`). The rows leave Trash (its entries are the replay's) and appear in the
 destination at once from the replay. The server never refuses a restore; one into a Work that
 closed meanwhile bounces on its row ("Not restored") and the entry stays in Trash. Until the writer's next gesture,
 the restored rows say "Undo" in the tree and stay struck through in Trash with the same Undo, the

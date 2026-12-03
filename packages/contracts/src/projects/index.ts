@@ -6,6 +6,7 @@ export interface Project {
   id: ProjectId;
   userId: UserId;
   name: string;
+  isPersonal: boolean;
   systemPrompt: string | null;
   settings: ProjectSettings;
   lastActivityAt: string;

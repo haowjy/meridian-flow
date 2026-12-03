@@ -2,9 +2,11 @@ import type { UserId } from "@meridian/contracts/runtime";
 import type { Database } from "@meridian/database";
 import { users } from "@meridian/database/schema";
 import { eq, sql } from "drizzle-orm";
+import { createPersonalSpace } from "../../../../shared/personal-space.js";
 import {
   AccountLinkConflictError,
   type EnsureUserInput,
+  type ProvisionedUser,
   type UserRepository,
 } from "../../ports/user-repository.js";
 
@@ -16,7 +18,7 @@ export function createDrizzleUserRepository(deps: DrizzleUserRepositoryDeps): Us
   const { db } = deps;
 
   return {
-    async ensureUser(input: EnsureUserInput): Promise<UserId> {
+    async ensureUser(input: EnsureUserInput): Promise<ProvisionedUser> {
       // Never SET users.email on a no-change update; FOR UPDATE queues behind FK key-share locks
       const [current] = await db
         .select({
@@ -24,6 +26,7 @@ export function createDrizzleUserRepository(deps: DrizzleUserRepositoryDeps): Us
           email: users.email,
           name: users.name,
           avatarUrl: users.avatarUrl,
+          writingPackGivenAt: users.writingPackGivenAt,
         })
         .from(users)
         .where(eq(users.externalId, input.externalId))
@@ -39,7 +42,7 @@ export function createDrizzleUserRepository(deps: DrizzleUserRepositoryDeps): Us
             })
             .where(eq(users.id, current.id));
         }
-        return current.id as UserId;
+        return { id: current.id as UserId, writingPackGivenAt: current.writingPackGivenAt };
       }
 
       return db.transaction(async (tx) => {
@@ -57,29 +60,30 @@ export function createDrizzleUserRepository(deps: DrizzleUserRepositoryDeps): Us
         }
 
         const now = new Date().toISOString();
-        const [row] = await tx
+        const profile = {
+          email: input.email,
+          name: input.name,
+          avatarUrl: input.avatarUrl,
+          updatedAt: now,
+        };
+        const selection = { id: users.id, writingPackGivenAt: users.writingPackGivenAt };
+        const [created] = await tx
           .insert(users)
-          .values({
-            externalId: input.externalId,
-            email: input.email,
-            name: input.name,
-            avatarUrl: input.avatarUrl,
-            updatedAt: now,
-          })
-          .onConflictDoUpdate({
-            target: users.externalId,
-            set: {
-              email: input.email,
-              name: input.name,
-              avatarUrl: input.avatarUrl,
-              updatedAt: now,
-            },
-          })
-          .returning({ id: users.id });
-        if (!row) {
-          throw new Error("User provisioning did not return an internal user id");
+          .values({ externalId: input.externalId, ...profile })
+          .onConflictDoNothing({ target: users.externalId })
+          .returning(selection);
+        if (created) {
+          await createPersonalSpace(tx, created.id);
+          return created;
         }
-        return row.id as UserId;
+
+        const [updated] = await tx
+          .update(users)
+          .set(profile)
+          .where(eq(users.externalId, input.externalId))
+          .returning(selection);
+        if (!updated) throw new Error("User provisioning did not return an internal user id");
+        return updated;
       });
     },
   };

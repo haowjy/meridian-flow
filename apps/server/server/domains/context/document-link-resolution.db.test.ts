@@ -25,7 +25,10 @@ import { requireTreeList, treeSeeder } from "../../test-support/tree-seed.js";
 import { defaultDraftOf } from "../../test-support/work-rows.js";
 import { createLinkScopeObserver } from "../collab/index.js";
 import { createNoopEventSink } from "../observability/index.js";
-import { createDrizzleProjectWorkAuthorityResolver } from "../projects/index.js";
+import {
+  createDrizzleProjectWorkAuthorityResolver,
+  ensurePersonalSpace,
+} from "../projects/index.js";
 import { loadChatUploadRows } from "../tree/index.js";
 import { createTreeReader } from "../tree/tree-view.js";
 import { createDrizzleChatUploadsOwners } from "./adapters/chat-uploads-owners.js";
@@ -181,13 +184,22 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
           ? await accountUserSource(db, u)
           : workId
             ? (await db.insert(treeLists).values({ workId }).returning())[0].id
-            : source;
+            : scheme === "personal"
+              ? (
+                  await db
+                    .select({ id: projects.treeListId })
+                    .from(projects)
+                    .where(eq(projects.id, (await ensurePersonalSpace(db, u)).id))
+                )[0].id
+              : source;
       const path =
         scheme === "unfiled"
           ? `.meridian/unfiled/${name}`
-          : scheme === "scratch" || scheme === "user"
-            ? name
-            : `${scheme}/${name}`;
+          : scheme === "user"
+            ? `.meridian/${name}`
+            : scheme === "scratch" || scheme === "personal"
+              ? name
+              : `${scheme}/${name}`;
       return seedDocument(sourceId, path, { id: documentId, ...(filetype ? { filetype } : {}) });
     }
     it("opens all canonical mounts, explicit other Work and no-Work targets", async () => {
@@ -196,7 +208,8 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
         ["manuscript", null, "manuscript/Gate"],
         ["kb", null, "kb/Gate"],
         ["unfiled", null, ".meridian/unfiled/Gate"],
-        ["user", null, "~/Gate"],
+        ["user", null, "~/.meridian/Gate"],
+        ["personal", null, "~/spaces/me/Gate"],
         ["scratch", b, ".meridian/works/w3/scratch/Gate"],
       ] as const) {
         const id = await add(scheme, "Gate", workId);
@@ -405,7 +418,7 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
           workId: b,
         },
         { id: await add("manuscript", "chapter"), uri: "manuscript/chapter", workId: null },
-        { id: await add("user", "personal"), uri: "~/personal", workId: null },
+        { id: await add("user", "personal"), uri: "~/.meridian/personal", workId: null },
       ];
       const fileAccess: DocumentLinkRouteDeps["fileAccess"] = {
         listAccess: async (_principal, ids) => new Map(ids.map((id) => [id, {} as never])),

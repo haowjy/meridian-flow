@@ -14,6 +14,7 @@ import { useAccountId } from "@/client/account/account-context";
 import { useCachedChatTitles } from "@/client/query/project-thread-cache";
 import { useDocumentTrash, useTrashedDocument } from "@/client/query/useDocumentTrash";
 import { useProjectTreeView } from "@/client/query/useProjectTree";
+import { useMountedTreeView, useSpaceMounts } from "@/client/query/useSpaceMounts";
 import { DocumentNotice } from "@/components/app/DocumentNotice";
 import { FileCard } from "@/components/app/FileCard";
 import { InlineErrorRow } from "@/components/app/InlineErrorRow";
@@ -45,18 +46,27 @@ export function TrashedDocument({
   const { i18n } = useLingui();
   const accountId = useAccountId();
   const chats = useCachedChatTitles();
-  const standing = useDocumentStanding(projectId, documentId);
+  const { personalMount } = useSpaceMounts(projectId);
+  const listed = useDocumentTrash(projectId).data?.entries.find(
+    (entry) => entry.nodeId === documentId,
+  );
+  const ownerSpaceId = listed?.list.kind === "project" ? listed.list.projectId : projectId;
+  const standing = useDocumentStanding(ownerSpaceId, documentId);
   const trashed = standing.kind === "in-trash";
   const file = trashed && standing.node.kind === "file" ? standing.node : null;
   const details = useTrashedDetails(projectId, documentId, standing);
-  const { tree: originTree } = useProjectTreeView(projectId, details?.scheme ?? "space", {
-    workId: null,
-    enabled: details !== null,
+  const personalTree = useMountedTreeView(personalMount, {
+    enabled: Boolean(details?.isPersonal) && personalMount !== null,
   });
+  const localOriginTree = useProjectTreeView(projectId, details?.scheme ?? "space", {
+    workId: null,
+    enabled: details !== null && !details.isPersonal,
+  });
+  const originTree = details?.isPersonal ? personalTree.tree : localOriginTree.tree;
   const folderId = details ? resolveOriginFolderId(originTree, details.folders) : null;
   const { openChat } = useChatNavigation();
   const binding = useLiveDocumentBinding({
-    projectId,
+    projectId: ownerSpaceId,
     documentId: trashed && !file ? documentId : null,
     owner: "trash-view",
     trashed: true,
@@ -108,7 +118,7 @@ export function TrashedDocument({
                   variant="outline"
                   onClick={() =>
                     standing.kind === "in-trash" &&
-                    restore([{ ref: { kind: "file", id: documentId }, name }])
+                    restore([{ ref: { kind: "file", id: documentId }, name, list: listed?.list }])
                   }
                 >
                   <Trans>Restore</Trans>
@@ -173,6 +183,7 @@ function useOpenOnceLiving(projectId: string, documentId: string, living: boolea
 
 type TrashedDetails = {
   scheme: ProjectContextTreeScheme;
+  isPersonal: boolean;
   folders: readonly string[];
   actor: DocumentRemovalRecord["actor"];
   kept?: { time: string; retention: TrashRetention };
@@ -193,6 +204,7 @@ function useTrashedDetails(
   const kept = read ?? listed?.kept;
   return {
     scheme,
+    isPersonal: listed?.isPersonal ?? false,
     folders: trashed.folders,
     actor: kept?.actor ?? null,
     ...(kept ? { kept: { time: kept.removal.time, retention: kept.retention } } : {}),
@@ -222,7 +234,9 @@ function trashSentence(
     onOpenChat: (chatId: string) => void;
   },
 ): ReactNode {
-  const placeText = schemeLocation(details.scheme, details.folders);
+  const placeText = details.isPersonal
+    ? [t`Your files`, ...details.folders.filter(Boolean)].join(" / ")
+    : schemeLocation(details.scheme, details.folders);
   const place: ReactNode = links.folderId ? (
     <button
       type="button"
@@ -322,6 +336,9 @@ function deletedSentence(
 
 function retentionSentence(retention: TrashRetention, locale: string): string {
   if (retention.kind === "held") {
+    if (retention.works.length === 0) {
+      return t`Kept while a draft has changes to it.`;
+    }
     const works = new Intl.ListFormat(locale, { type: "conjunction" }).format(
       retention.works.map(({ name }) => name),
     );

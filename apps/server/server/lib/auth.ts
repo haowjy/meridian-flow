@@ -5,6 +5,7 @@ import { HTTPError } from "nitro/h3";
 import {
   AccountLinkConflictError,
   type ProjectBootstrapRepository,
+  type ProvisionedUser,
   type UserRepository,
 } from "../domains/projects/index.js";
 
@@ -42,6 +43,7 @@ export type ResolvedExternalUser = Omit<ResolvedUser, "userId">;
 export interface UserProvisioningDeps {
   users: UserRepository;
   projects: ProjectBootstrapRepository;
+  ensureWritingPack(user: ProvisionedUser): void;
 }
 
 const authkit = createAuthService({
@@ -91,9 +93,9 @@ export async function provisionAuthenticatedUser(
   user: ResolvedExternalUser,
   deps: UserProvisioningDeps,
 ): Promise<UserId> {
-  let userId: UserId;
+  let provisioned: ProvisionedUser;
   try {
-    userId = await deps.users.ensureUser({
+    provisioned = await deps.users.ensureUser({
       externalId: user.externalId,
       email: user.email,
       name: user.name,
@@ -109,7 +111,8 @@ export async function provisionAuthenticatedUser(
     });
   }
 
-  await deps.projects.ensureDefaultBootstrapReady(userId);
+  await deps.projects.ensureDefaultBootstrapReady(provisioned.id);
+  deps.ensureWritingPack(provisioned);
 
-  return userId;
+  return provisioned.id;
 }

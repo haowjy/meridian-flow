@@ -7,7 +7,11 @@ import {
   type RetainedSkillReference,
 } from "@meridian/contracts/agents";
 import { InMemoryTransactionOwner } from "../../../shared/in-memory-transaction.js";
-import { type AgentSourceSnapshot, compilePackage } from "../domain/compile-package.js";
+import {
+  type AgentSourceSnapshot,
+  compilePackage,
+  sourceDigest,
+} from "../domain/compile-package.js";
 import { agentRevisionId } from "../domain/helpers.js";
 import { GRAMMAR_VERSION } from "../domain/mars.js";
 import type {
@@ -65,6 +69,17 @@ export function createInMemoryAgentRevisionStore(input: {
           definition: row.definition,
         }
       : undefined;
+  const sourceByDigest = (coordinate: string, digest: string) =>
+    [...state().sources.entries()].find(
+      ([, record]) => record.source.coordinate === coordinate && record.digest === digest,
+    );
+  const keep = (source: AgentSourceSnapshot, digest: string) => {
+    const existing = sourceByDigest(source.coordinate, digest);
+    if (existing) return existing[0];
+    const id = randomUUID();
+    state().sources.set(id, { digest, source: copy(source) });
+    return id;
+  };
   const store: InMemoryAgentRevisionStore = {
     boundAgent(id) {
       const binding = state().bindings.get(id);
@@ -76,21 +91,22 @@ export function createInMemoryAgentRevisionStore(input: {
       return revision ? { agentDefinitionRevisionId: revision.id, agentName: revision.name } : null;
     },
     transaction: (operation) => transactionOwner.run(operation),
+    async keepSource(coordinate, files) {
+      const source = { coordinate, files };
+      const digest = sourceDigest(source);
+      keep(source, digest);
+      return digest;
+    },
+    async readSourceByDigest(coordinate, digest) {
+      return copy(sourceByDigest(coordinate, digest)?.[1].source);
+    },
     installSource(source, grammarVersion = GRAMMAR_VERSION) {
       const compiled = compilePackage(source, grammarVersion);
       return store.transaction(async () => {
-        const existing = [...state().sources.entries()].find(
-          ([, record]) =>
-            record.source.coordinate === compiled.coordinate &&
-            record.digest === compiled.contentDigest,
+        const packageRevisionId = keep(
+          { coordinate: compiled.coordinate, files: compiled.files },
+          compiled.contentDigest,
         );
-        const packageRevisionId = existing?.[0] ?? randomUUID();
-        if (!existing) {
-          state().sources.set(packageRevisionId, {
-            digest: compiled.contentDigest,
-            source: { coordinate: compiled.coordinate, files: compiled.files },
-          });
-        }
         const rows = [...state().revisions.values()].filter(
           (row) =>
             row.packageRevisionId === packageRevisionId && row.grammarVersion === grammarVersion,

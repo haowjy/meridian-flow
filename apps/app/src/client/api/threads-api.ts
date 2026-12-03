@@ -140,14 +140,22 @@ export function appendUserMessage({
 
 export function listThreadAvailableSkills(
   threadId: string,
+  signal?: AbortSignal,
 ): Promise<ThreadAvailableSkillsResponse> {
-  return getJson(apiThreadSkillsPath(threadId), { schema: threadAvailableSkillsResponseSchema });
+  return getJson(apiThreadSkillsPath(threadId), {
+    signal,
+    schema: threadAvailableSkillsResponseSchema,
+  });
 }
 
-export function listSelectionAvailableSkills(input: {
-  projectId?: string | null;
-}): Promise<ThreadAvailableSkillsResponse> {
-  return getJson(apiAvailableSkillsPath(input), { schema: threadAvailableSkillsResponseSchema });
+export function listSelectionAvailableSkills(
+  input: { projectId?: string | null },
+  signal?: AbortSignal,
+): Promise<ThreadAvailableSkillsResponse> {
+  return getJson(apiAvailableSkillsPath(input), {
+    signal,
+    schema: threadAvailableSkillsResponseSchema,
+  });
 }
 
 export function lookupUserMessageAdmission(input: {
