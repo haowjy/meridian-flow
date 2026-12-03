@@ -54,7 +54,7 @@ each of `creative-writing-skills`, `meridian-base`, and `writing-sync`. Inspect 
 the Import dialog should still need GitHub.
 
 Repeat with a new account that already has a hand-made
-`~/.agents/packages/creative-writing-skills/` folder. The hand-made files should
+`~/.mars/packages/creative-writing-skills/` folder. The hand-made files should
 survive and one numbered import should appear beside them. Remove that import and
 sign in again: it should stay removed.
 

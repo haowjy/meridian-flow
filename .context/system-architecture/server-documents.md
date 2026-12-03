@@ -31,7 +31,7 @@ flowchart LR
   context -->|"records document succession on extraction"| postgres
   note1["Every route, tool, live room and write asks file-policy before it touches a document. The built-in Critic, Continuity-checker and Reader-sim Agents may read documents but cannot edit them."]:::note
   note1 -.- file-policy
-  note2["Addresses like manuscript/ and .meridian/scratch/ resolve to documents here. A bare path starts at the Space root; /spaces/&lt;alias&gt;/ opens an attached Space live."]:::note
+  note2["Addresses like manuscript/ and .meridian/scratch/ resolve to documents here. A bare path starts at the Space root; ~/spaces/&lt;alias&gt;/ opens a mounted Space; me is the viewer’s Personal Space."]:::note
   note2 -.- context
   note3["The tree sits below file-policy, collab and context: it imports none of them, so the three can read it without a cycle."]:::note
   note3 -.- tree
@@ -49,7 +49,7 @@ Holds each document's Live text in a Loro room stored as `document_snapshots` ro
 
 ## context
 
-Address parsing and formatting live in `packages/contracts/src/address.ts`. Bare paths resolve from the current Space root; `manuscript/` and `kb/` are starter folders, not mounts. Attached Spaces use `/spaces/<alias>/`, personal files use `~/`, and Scratch and chat uploads use `.meridian/scratch/` and `.meridian/uploads/`.
+Address parsing and formatting live in `packages/contracts/src/address.ts`. Bare paths resolve from the current Space root; `manuscript/` and `kb/` are starter folders, not mounts. Mounted Spaces use `~/spaces/<alias>/`, with `~/spaces/me/` reserved for the viewer’s Personal Space, and Scratch and chat uploads use `.meridian/scratch/` and `.meridian/uploads/`.
 
 Attached Spaces use a tree node in the consuming Space and a `space_mounts` row for the target and mode. File policy checks membership in both Spaces and caps through-mount access at the mount mode.
 Extract to Space commits the copy, mount, succession and original folder's

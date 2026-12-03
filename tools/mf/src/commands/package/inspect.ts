@@ -28,7 +28,7 @@ export async function inspect(session: Session, request: InspectImportRequest): 
 export const packageLevelOptions = {
   "all-projects": {
     type: "boolean",
-    description: "Target ~/.agents/ instead of the project",
+    description: "Target ~/.mars/ instead of the project",
   },
   project: { type: "string", description: "Project ID (defaults to the oldest project)" },
 } satisfies CommandSpec["options"];

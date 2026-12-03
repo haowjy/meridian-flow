@@ -100,7 +100,7 @@ describe("outputs (postgres)", () => {
     const followup = (await seed.document(listId, "chapters/two.md")) as DocumentId;
     const predecessor = (await seed.document(listId, "old-two.md")) as DocumentId;
     const trashed = await seed.document(listId, "chapters/deleted.md");
-    const hidden = await seed.document(listId, ".agents/private.md");
+    const hidden = await seed.document(listId, ".mars/private.md");
     const unfiled = await seed.document(listId, ".meridian/unfiled/private.md");
     await seed.document(listId, "spoilers/secret.md");
     const liveKey = `tests/${randomUUID()}/map.png`;
@@ -123,7 +123,7 @@ describe("outputs (postgres)", () => {
       "",
       "[Next](./two.md#scene)",
       "[Old next](/old-two.md#old)",
-      "[Notes](/.agents/private.md)",
+      "[Notes](/.mars/private.md)",
       "[Unfiled](/.meridian/unfiled/private.md)",
       "[Spoiler](/spoilers/secret.md)",
       `![Map](asset:${asset})`,
@@ -161,7 +161,7 @@ describe("outputs (postgres)", () => {
       expect(item.markdown).toContain(`../items/${followup}#scene`);
       expect(item.markdown).toContain(`../items/${followup}#old`);
       expect(item.markdown).toContain(`../assets/${asset}`);
-      expect(item.markdown).not.toMatch(/\.agents\/|\.meridian\/|spoilers\/|asset:/);
+      expect(item.markdown).not.toMatch(/\.mars\/|\.meridian\/|spoilers\/|asset:/);
       expect(snapshot.manifest.excludedLinkCount).toBe(4);
       const copied = await app.outputs.publication.item(snapshot.id, asset, "asset");
       expect(copied.storageKey).toBe(`outputs/${snapshot.id}/${asset}`);
@@ -226,7 +226,7 @@ describe("outputs (postgres)", () => {
   it("refuses inaccessible and detached Worlds, and never follows the World's mounts", async () => {
     const worldChapter = await seed.document(worldList, "canon.md");
     await seed.document(worldList, ".meridian/private.md");
-    await seed.document(worldList, ".agents/private.md");
+    await seed.document(worldList, ".mars/private.md");
     const nestedId = randomUUID();
     await db.insert(projects).values({ id: nestedId, userId: other, name: "Nested" });
     await app.spaceMounts.attach(

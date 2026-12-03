@@ -51,7 +51,7 @@ export function expandDeleteOf(
       continue;
     }
     if (!pkg.import.requiredBy.every((name) => deletingNames.has(name))) continue;
-    const dir = tree.findFolder(`/.agents/${pkg.folder.replace(/\/$/, "")}`);
+    const dir = tree.findFolder(`/.mars/${pkg.folder.replace(/\/$/, "")}`);
     if (!dir || included.has(dir.entryId)) continue;
     included.add(dir.entryId);
     extra.push(dragEntry(dir));
@@ -109,8 +109,8 @@ function editCopyTarget(
     if (agent) {
       return {
         sourceEntry: entry,
-        destDirPath: "/.agents/agents",
-        openPath: `/.agents/agents/${agent}.md`,
+        destDirPath: "/.mars/agents",
+        openPath: `/.mars/agents/${agent}.md`,
       };
     }
     const skill = /^(?:packages\/[^/]+\/)?skills\/([^/]+)\/SKILL\.md$/.exec(at.path)?.[1];
@@ -119,8 +119,8 @@ function editCopyTarget(
       if (folder?.kind !== "dir") return null;
       return {
         sourceEntry: folder,
-        destDirPath: "/.agents/skills",
-        openPath: `/.agents/skills/${skill}`,
+        destDirPath: "/.mars/skills",
+        openPath: `/.mars/skills/${skill}`,
       };
     }
     return null;
@@ -129,7 +129,7 @@ function editCopyTarget(
   if (!skill) return null;
   return {
     sourceEntry: entry,
-    destDirPath: "/.agents/skills",
-    openPath: `/.agents/skills/${skill}`,
+    destDirPath: "/.mars/skills",
+    openPath: `/.mars/skills/${skill}`,
   };
 }

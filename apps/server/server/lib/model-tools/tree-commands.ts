@@ -97,10 +97,25 @@ export async function runTreeToolCommand(
       ),
     ),
   );
-  const list = (area: string) => {
-    const target = targets.get(area);
-    return target?.kind === "container" && !target.through ? JSON.stringify(target.owner) : area;
-  };
+  const lists = new Map<string, string>();
+  if (command.command === "move" && areas.length > 1) {
+    const { accountId } = call.principal;
+    await Promise.all(
+      [...targets].map(async ([area, target]) => {
+        if (target?.kind !== "container") return;
+        const mount =
+          target.through &&
+          (await deps.contextPorts.resolveSpaceMount(
+            target.through.spaceId,
+            accountId,
+            target.through.alias,
+          ));
+        if (!target.through || mount?.authority.kind === "contextual")
+          lists.set(area, JSON.stringify(target.owner));
+      }),
+    );
+  }
+  const list = (area: string) => lists.get(area) ?? area;
   const leaving =
     command.command === "move"
       ? command.from.filter((from) => list(areaOfPath(from)?.area ?? primary) !== list(primary))

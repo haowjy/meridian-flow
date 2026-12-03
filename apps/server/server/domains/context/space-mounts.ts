@@ -1,5 +1,7 @@
 import { randomUUID } from "node:crypto";
 import type { DocumentId, ProjectId, UserId } from "@meridian/contracts";
+import { PERSONAL_SPACE_ALIAS } from "@meridian/contracts/address";
+import { normalEntryName } from "@meridian/contracts/context-entry-validation";
 import type { AttachSpaceMountInput, UpdateSpaceMountInput } from "@meridian/contracts/protocol";
 import type { Database } from "@meridian/database";
 import { spaceMounts } from "@meridian/database/schema";
@@ -12,7 +14,12 @@ import {
 } from "../../shared/drizzle-transaction.js";
 import { isUuid } from "../../shared/uuid.js";
 import type { FileAccessChanges } from "../file-policy/index.js";
-import { accessibleSpace, activeSpaceMounts, type TreeListStore } from "../tree/index.js";
+import {
+  accessibleSpace,
+  activeSpaceMounts,
+  projectSpaceMounts,
+  type TreeListStore,
+} from "../tree/index.js";
 
 type Scope = { spaceId: string; userId: string };
 
@@ -35,6 +42,7 @@ export function createSpaceMounts(
 
   return {
     list: ({ spaceId, userId }: Scope) => activeSpaceMounts(db, spaceId, userId),
+    listForViewer: ({ spaceId, userId }: Scope) => projectSpaceMounts(db, spaceId, userId),
     async attach(scope: Scope, input: AttachSpaceMountInput) {
       if (!isUuid(input.targetSpaceId) || input.targetSpaceId === scope.spaceId) return null;
       return change(scope, [input.targetSpaceId], async () => {
@@ -42,14 +50,15 @@ export function createSpaceMounts(
           accessibleSpace(db, scope.userId, scope.spaceId, "edit"),
           accessibleSpace(db, scope.userId, input.targetSpaceId),
         ]);
-        if (!space || !target) return null;
+        if (!space || !target || target.isPersonal) return null;
         const { result: nodeId } = await tree.submit({
           lists: [{ kind: "project", projectId: scope.spaceId }],
           make: ([{ writer }]) =>
             writer.create(LIVE, userActor(scope.userId), {
               node: randomUUID(),
               parent: ROOT,
-              name: input.alias ?? defaultAlias(target.name),
+              name:
+                input.alias === undefined ? defaultAlias(target.name) : settleAlias(input.alias),
               kind: "mount",
             }).node as DocumentId,
         });
@@ -68,6 +77,7 @@ export function createSpaceMounts(
     },
     async update(scope: Scope, nodeId: string, input: UpdateSpaceMountInput & { detach?: true }) {
       if (!isUuid(nodeId)) return false;
+      const alias = input.alias === undefined ? undefined : settleAlias(input.alias);
       return change(scope, [], async () => {
         const tx = currentDrizzleDb(db);
         const where = and(
@@ -80,15 +90,15 @@ export function createSpaceMounts(
         ]);
         if (!space || !mount) return false;
         requireWriteKeys({ projects: [mount.targetSpaceId] });
-        if (input.alias !== undefined || input.detach || input.restore) {
+        if (alias !== undefined || input.detach || input.restore) {
           await tree.submit({
             lists: [{ kind: "project", projectId: scope.spaceId }],
             make: ([{ writer }]) => {
               const actor = userActor(scope.userId);
               const node = writer.view(LIVE).nodes.get(nodeId);
               if (node?.kind !== "mount" || node.purged) return;
-              if (input.alias !== undefined && node.name !== input.alias)
-                writer.rename(LIVE, actor, nodeId, input.alias);
+              if (alias !== undefined && node.name !== alias)
+                writer.rename(LIVE, actor, nodeId, alias);
               if (input.detach && !node.trashed) writer.delete(LIVE, actor, nodeId);
               if (input.restore && node.trashed) writer.restore(LIVE, actor, nodeId);
             },
@@ -103,12 +113,18 @@ export function createSpaceMounts(
 }
 
 function defaultAlias(name: string): string {
-  return (
+  const alias =
     name
       .normalize("NFKD")
       .toLowerCase()
       .replace(/\p{Mark}/gu, "")
       .replace(/[^\p{Letter}\p{Number}]+/gu, "-")
-      .replace(/^-|-$/g, "") || "space"
-  );
+      .replace(/^-|-$/g, "") || "space";
+  return settleAlias(alias);
+}
+
+function settleAlias(alias: string): string {
+  return normalEntryName("folder", alias).toLowerCase() === PERSONAL_SPACE_ALIAS
+    ? "me-space"
+    : alias;
 }

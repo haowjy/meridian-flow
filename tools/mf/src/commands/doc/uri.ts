@@ -1,6 +1,7 @@
 import {
   formatAddress,
   type Mount,
+  PERSONAL_SPACE_ALIAS,
   parseToolAddress,
   visibleMountedPath,
 } from "@meridian/contracts/address";
@@ -13,8 +14,8 @@ import {
   documentAddressSchema,
   documentFilenameAt,
   type ProjectContextTreeScheme,
+  projectMountsResponseSchema,
   sourcePathOf,
-  spaceMountsSchema,
 } from "@meridian/contracts/protocol";
 import { CliError, usageError } from "../../core/cli-error";
 import type { Session } from "../../core/session";
@@ -25,7 +26,7 @@ import { lookupPath, Trees } from "./tree-address";
 
 export type ResolvedUri = {
   scheme: ProjectContextTreeScheme;
-  spaceMount?: { targetSpaceId: string; mode: "read" | "edit" };
+  spaceMount?: { targetSpaceId: string; writable: boolean };
   mount: Mount;
   path: string;
   uri: string;
@@ -68,12 +69,22 @@ export async function resolveUri(
   if (mount.kind === "mount") {
     if (!mount.alias || !visibleMountedPath(path))
       throw new CliError("not_found", `No mounted path at ${raw}`);
-    const mounts = await session.request("GET", apiProjectMountsPath(projectId), undefined, {
-      decode: jsonResponse(spaceMountsSchema),
-    });
+    const { mounts, personalMount } = await session.request(
+      "GET",
+      apiProjectMountsPath(projectId),
+      undefined,
+      {
+        decode: jsonResponse(projectMountsResponseSchema),
+      },
+    );
     const alias = mount.alias;
-    spaceMount = mounts.find((entry) => entry.alias === alias);
-    if (!spaceMount) throw new CliError("not_found", `No Space attached at /spaces/${alias}`);
+    if (alias === PERSONAL_SPACE_ALIAS) {
+      if (personalMount) spaceMount = personalMount;
+      else mount = { kind: "space" };
+    } else {
+      spaceMount = mounts.find((entry) => entry.alias === alias);
+      if (!spaceMount) throw new CliError("not_found", `No Space attached at ~/spaces/${alias}`);
+    }
   }
   let workId: string | null = null;
   let chatRef: string | null = null;
@@ -130,7 +141,7 @@ export async function resolveUri(
 }
 
 export function requireWritableMount(target: ResolvedUri) {
-  if (target.spaceMount?.mode === "read")
+  if (target.spaceMount && !target.spaceMount.writable)
     throw new CliError("http_error", "mount_read_only", { httpStatus: 403 });
 }
 

@@ -1,6 +1,6 @@
 import { create } from "zustand";
 
-export const TREE_TABS = ["space", "attached", "home", "agents"] as const;
+export const TREE_TABS = ["space", "attached", "personal", "agents"] as const;
 export type TreeTab = (typeof TREE_TABS)[number];
 export type AskedSource = TreeTab;
 

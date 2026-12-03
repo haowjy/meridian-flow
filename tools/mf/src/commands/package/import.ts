@@ -33,7 +33,7 @@ export const packageImportCommand: CommandSpec = {
     ctx.out.result(result, ({ packages }) =>
       packages
         .flatMap(({ level, folder, outcome }) => [
-          `${level === "user" ? "~/" : ""}.agents/${folder}: ${outcome.outcome} (${outcome.changes.length} saved changes)`,
+          `${level === "user" ? "~/" : ""}.mars/${folder}: ${outcome.outcome} (${outcome.changes.length} saved changes)`,
           ...outcome.findings.map(
             ({ file, severity, message }) => `  ${severity}: ${file}: ${message}`,
           ),

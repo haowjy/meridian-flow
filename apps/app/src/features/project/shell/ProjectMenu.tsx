@@ -4,6 +4,7 @@ import { Link } from "@tanstack/react-router";
 import { ArrowLeft, MoreHorizontal, Pencil, Settings, Upload, Users } from "lucide-react";
 import { useState } from "react";
 import { useAccountEpochSignal } from "@/client/account/account-context";
+import { useProject } from "@/client/query/useProjectList";
 import { useSpaceRole } from "@/client/query/useSpaceSharing";
 import {
   DropdownMenu,
@@ -29,6 +30,7 @@ export function ProjectMenu({
 }) {
   const accountSignal = useAccountEpochSignal();
   const settings = useSettingsNavigation();
+  const isPersonal = useProject(projectId)?.isPersonal ?? false;
   const { canEditSpace } = useSpaceRole(projectId);
   const [sharing, setSharing] = useState(false);
   const [exporting, setExporting] = useState(false);
@@ -48,10 +50,12 @@ export function ProjectMenu({
               <Trans>Rename space</Trans>
             </DropdownMenuItem>
           ) : null}
-          <DropdownMenuItem onSelect={() => dispatch(() => setSharing(true))}>
-            <Users aria-hidden className="size-3.5" />
-            <Trans>Share & members…</Trans>
-          </DropdownMenuItem>
+          {!isPersonal ? (
+            <DropdownMenuItem onSelect={() => dispatch(() => setSharing(true))}>
+              <Users aria-hidden className="size-3.5" />
+              <Trans>Share & members…</Trans>
+            </DropdownMenuItem>
+          ) : null}
           <DropdownMenuItem onSelect={() => dispatch(() => setExporting(true))}>
             <Upload aria-hidden className="size-3.5" />
             <Trans>Export space…</Trans>
@@ -69,7 +73,7 @@ export function ProjectMenu({
           </DropdownMenuItem>
         </DropdownMenuContent>
       </DropdownMenu>
-      {sharing ? (
+      {sharing && !isPersonal ? (
         <ShareSpaceDialog
           key={projectId}
           projectId={projectId}

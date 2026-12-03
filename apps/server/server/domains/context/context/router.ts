@@ -588,12 +588,22 @@ export function createContextPortRouter(deps: ContextPortRouterDeps): ContextPor
           : result;
 
       const readonly = !adapter.capabilities.writable;
+      const files = result.value.map((entry) => toFileEntry(scheme, authority, entry, readonly));
+      if (scheme === "home" && !path) {
+        const folders = files.filter(
+          (entry) => entry.kind === "directory" && !visibleMountedPath(entry.uri.slice(2)),
+        );
+        const agents = "~/.mars";
+        if (!folders.some((entry) => entry.uri === agents))
+          folders.push({ kind: "directory", uri: agents, readonly });
+        return Ok({
+          uri: canonical,
+          entries: [...folders, { kind: "directory", uri: "~/spaces", readonly: false }],
+        });
+      }
       return Ok({
         uri: canonical,
-        entries: [
-          ...result.value.map((entry) => toFileEntry(scheme, authority, entry, readonly)),
-          ...(entries ?? []),
-        ],
+        entries: [...files, ...(entries ?? [])],
       });
     },
 

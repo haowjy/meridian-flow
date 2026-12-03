@@ -356,7 +356,8 @@ function RenameRow({
   depth: number;
   icon: LucideIcon;
 }) {
-  const form = useRenameEntryForm(options);
+  const env = useTreeEnv();
+  const form = useRenameEntryForm({ ...options, list: env.tree.list });
   return (
     <ListRowField depth={depth} icon={icon}>
       <EntryNameField form={form} label={t`Rename`} />

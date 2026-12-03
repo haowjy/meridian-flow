@@ -18,6 +18,7 @@ import {
   runInRootDrizzleReadSnapshot,
 } from "../../../../shared/drizzle-transaction.js";
 import { allocateHandleNumber } from "../../../../shared/handle-counter.js";
+import { insertNoWork } from "../../../../shared/insert-no-work.js";
 import { lockWorkChats } from "../../../../shared/thread-work-lock.js";
 import { isUuid } from "../../../../shared/uuid.js";
 import { WorkLifecycleUnavailableError } from "../../../../shared/work-lifecycle.js";
@@ -34,7 +35,6 @@ import type {
 import { WorkLockedError } from "../../ports/work-repository.js";
 import { cascadeDelete, cascadeRestore } from "../work-cascade.js";
 import type { WorkProjectionMutation } from "../work-projection-mutation.js";
-import { NO_WORK_NAME } from "./shared.js";
 
 const workColumns = {
   ...getTableColumns(works),
@@ -241,18 +241,7 @@ export function createDrizzleWorkRepository(deps: DrizzleWorkRepositoryDeps): Wo
             .where(eq(projects.id, projectId))
             .limit(1);
           if (!project) throw new Error(`Project not found: ${projectId}`);
-          const [row] = await activeDb
-            .insert(works)
-            .values({
-              projectId,
-              createdByUserId: project.userId,
-              name: NO_WORK_NAME,
-              handle: null,
-              isNoWork: true,
-              defaultAiWriteMode: "direct",
-            })
-            .returning();
-          if (!row) throw new Error("Failed to create No Work");
+          const row = await insertNoWork(activeDb, projectId, project.userId);
           return mapWork({ ...row, draftId: null });
         },
       );

@@ -4,8 +4,9 @@ A writer asks the model for a chapter, watches it work, then reviews what it dra
 or throws it away. In Draft mode the model's writes land in the chat's draft: its tree changes (new
 documents, renames, moves, deletes) and, per document, a fork room of the text, which the writer
 opens and edits as the draft, and a press applies to Live or discards. The draft can stage writes
-in its Space and editable attached Spaces. Each Space list is applied or discarded separately.
-Your files stays Live.
+in its Space, editable attached Spaces, and the writer's Personal Space (Your files). Each Space
+list is applied or discarded separately. The account folders `~/.mars/` and `~/.meridian/` always
+stay Live.
 
 ## Pick the Work
 
@@ -87,13 +88,12 @@ Sees: after Apply, the Work's tree changes (a move, a rename, a new document) an
 
 Does: presses Undo on the reply's receipt, the card that lists every document the reply wrote. There is no Redo: to get it back, ask the model to write it again.
 
-Sees: live edits go back. If the Draft reply touched Your files, it groups those rows under
-“Landed live in Your files” and one Undo takes back both its live and still-pending draft edits.
-The receipt stays.
+Sees: live edits go back. If a Draft reply also edited the account folders, one Undo takes back
+both its live account edits and its still-pending draft edits. The receipt stays.
 
 ## Undo turn
 
-Does: on a Draft chat's reply, presses "Undo turn" on its receipt (one per draft the reply wrote in, unless the receipt offers the combined Undo for a reply that edited Your files), or opens one of its chapters there.
+Does: on a Draft chat's reply, presses "Undo turn" on its receipt (one per draft the reply wrote in, unless the receipt offers the combined Undo for a reply that also edited the account folders), or opens one of its chapters there.
 
 Sees: a chapter opens in Review changes at the reply's edit. Undo turn takes back what the reply did in that draft across all its readable lists, by the one Undo rule: its text, and its renames, moves and deletes still waiting there; what the writer already applied stays in the manuscript, and a document the reply made in the draft goes to Trash. The button shows while the reply has something there to take back. The receipt then reads "Undone" with an Undo, in every tab and after a reload, and says nothing about what stayed; Ctrl+Z in the chapter or in the sidebar takes it back too, as for any press.
 

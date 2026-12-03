@@ -23,7 +23,7 @@ const SaveAgentsInputSchema = z
       .array(z.string().min(1))
       .min(1)
       .describe(
-        "The packages to save: `.agents` for the project's own Agent files, `~/.agents` for yours, `.agents/packages/<name>` or `~/.agents/packages/<name>` for an import. A file's path names its package.",
+        "The packages to save: `.mars` for the project's own Agent files, `~/.mars` for yours, `.mars/packages/<name>` or `~/.mars/packages/<name>` for an import. A file's path names its package.",
       ),
   })
   .strict();
@@ -39,7 +39,7 @@ function packageOf(path: string): { level: AgentsLevel; folder: string } | null 
 const agentPath = (level: AgentsLevel, path: string) =>
   formatAddress({
     mount: { kind: level === "project" ? "space" : "home" },
-    path: [".agents", path.replace(/\/$/, "")].filter(Boolean).join("/"),
+    path: [".mars", path.replace(/\/$/, "")].filter(Boolean).join("/"),
   });
 
 const line = (finding: SaveOutcome["findings"][number]) => {
@@ -128,7 +128,7 @@ export function createSaveAgentsRegistration(
           return {
             isError: true,
             output: meridianErrorFromTool(
-              `Not an Agent package: ${unknown.join(", ")}. Name .agents, ~/.agents, or an import under packages/.`,
+              `Not an Agent package: ${unknown.join(", ")}. Name .mars, ~/.mars, or an import under packages/.`,
             ),
           };
         }

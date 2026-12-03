@@ -317,9 +317,9 @@ it("classifies written links and mints ahead addresses by grammar", () => {
     ["Kb://cast/Lin%20Feng.md", null, internal("kb/cast/Lin Feng.md", "")],
     [".meridian/scratch/notes.md", "manuscript/book/ch1.md", { kind: "contextual" }],
     ["scratch://@/notes.md", "manuscript/book/ch1.md", { kind: "external" }],
-    ["manuscript/ch1.md", "~/journal/today.md", { kind: "contextual" }],
-    ["/manuscript/ch1.md", "~/journal/today.md", internal("~/manuscript/ch1.md", "")],
-    ["~/journal/old.md", "~/journal/today.md", internal("~/journal/old.md", "")],
+    ["manuscript/ch1.md", "~/.meridian/today.md", { kind: "contextual" }],
+    ["/.meridian/ch1.md", "~/.meridian/today.md", internal("~/.meridian/ch1.md", "")],
+    ["~/journal/old.md", "manuscript/ch1.md", internal("~/spaces/me/journal/old.md", "")],
     ["ch2.md", null, { kind: "external" }],
     [
       "/manuscript/book/Act%201/",

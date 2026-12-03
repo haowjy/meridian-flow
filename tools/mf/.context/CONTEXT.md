@@ -242,7 +242,7 @@ package's Nx test target is for focused runs only. Cached Nx `typecheck` and `te
 include the shared `tools/dev` helpers and the root shim as inputs.
 
 
-Document commands accept `/spaces/<alias>/path` under the selected Space.
-They resolve the alias through the Mounts API and use the target's live list
-and document rooms. A read-only mount cannot be edited through that path;
+Document commands accept `~/spaces/<alias>/path` under the selected Space.
+They resolve the alias through the Mounts API and use the target's list and document
+rooms. `~/spaces/me/` uses the selected Space directly when it is the Personal Space. A read-only mount cannot be edited through that path;
 Copy can read its files and keeps the original where it was.

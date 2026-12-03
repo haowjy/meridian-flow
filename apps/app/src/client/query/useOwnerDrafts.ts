@@ -202,11 +202,16 @@ export function useDraftLists(
       ),
     [lists],
   );
-  const { mounts } = useSpaceMounts(projectId ?? "", { enabled: enabled && hasAttached });
+  const { mounts, personalMount } = useSpaceMounts(projectId ?? "", {
+    enabled: enabled && hasAttached,
+  });
   const mountAliasByList = useMemo(() => {
     const map = new Map<string, string>();
-    if (!hasAttached || mounts.length === 0) return map;
+    if (!hasAttached) return map;
     const aliasBySpace = new Map(mounts.map((mount) => [mount.targetSpaceId, mount.alias]));
+    if (personalMount) {
+      aliasBySpace.set(personalMount.targetSpaceId, personalMount.alias);
+    }
     for (const list of lists.values()) {
       for (const scope of list.data?.lists ?? []) {
         if (scope.scope !== "attached" || !scope.targetSpaceId) continue;
@@ -215,7 +220,7 @@ export function useDraftLists(
       }
     }
     return map;
-  }, [hasAttached, lists, mounts]);
+  }, [hasAttached, lists, mounts, personalMount]);
   const schemes = useMemo(
     () => [
       ...new Set(

@@ -31,12 +31,14 @@ import {
   lte,
   notExists,
   or,
+  type SQLWrapper,
   sql,
 } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 import type { LoroDoc } from "loro-crdt";
 import { lineageHasLiveMember } from "../../shared/draft-owner.js";
 import { currentDrizzleDb, runInDrizzleTransaction } from "../../shared/drizzle-transaction.js";
+import { findPersonalSpace } from "../../shared/personal-space.js";
 import { hasSpaceRole, memberRoleSql, readSpaceRole } from "../../shared/space-membership.js";
 import { type EventSink, emitEvent } from "../observability/index.js";
 import { createObjectRelease, type ObjectStorePort } from "../storage/index.js";
@@ -58,10 +60,18 @@ const ENTRY_PAGE = 100;
 const sourceProjects = alias(projects, "document_trash_source_projects");
 const requestProjects = alias(projects, "document_trash_request_projects");
 
-function projectTrashMember(userId: UserId) {
-  return ownedByRequestSql(
-    { projectId: treeListProjectId, userId: sql`${treeLists.userId}` },
-    { projectId: sql`${requestProjects.id}`, accountId: sql`${userId}::uuid` },
+function trashMember(
+  owner: { projectId: SQLWrapper; userId: SQLWrapper },
+  projectId: SQLWrapper,
+  userId: UserId,
+  personalId: ProjectId | undefined,
+) {
+  return or(
+    ownedByRequestSql(
+      { projectId: sql`${owner.projectId}`, userId: sql`${owner.userId}` },
+      { projectId: sql`${projectId}`, accountId: sql`${userId}::uuid` },
+    ),
+    personalId ? sql`${owner.projectId} = ${personalId}::uuid` : undefined,
   );
 }
 
@@ -101,8 +111,9 @@ export function createDrizzleDocumentTrash(deps: {
     },
   });
 
-  const rows = async (projectId: ProjectId, userId: UserId, documentIds?: readonly DocumentId[]) =>
-    currentDrizzleDb(deps.db)
+  async function rows(projectId: ProjectId, userId: UserId, documentIds?: readonly DocumentId[]) {
+    const personal = await findPersonalSpace(deps.db, userId);
+    return currentDrizzleDb(deps.db)
       .select({
         documentId: treeNodes.id,
         name: treeNodes.name,
@@ -132,15 +143,22 @@ export function createDrizzleDocumentTrash(deps: {
           isNull(works.deletedAt),
           isNull(sourceProjects.deletedAt),
           isNull(requestProjects.deletedAt),
-          projectTrashMember(userId),
+          trashMember(
+            { projectId: treeListProjectId, userId: treeLists.userId },
+            requestProjects.id,
+            userId,
+            personal?.id,
+          ),
           sql`${memberRoleSql(requestProjects.id, userId)} is not null`,
           documentIds ? inArray(treeNodes.id, [...documentIds]) : undefined,
         ),
       )
       .orderBy(desc(treeNodes.trashedAt), desc(treeNodes.id));
+  }
 
-  const entryRows = (projectId: ProjectId, userId: UserId, nodeIds?: readonly string[]) =>
-    currentDrizzleDb(deps.db).execute<{
+  async function entryRows(projectId: ProjectId, userId: UserId, nodeIds?: readonly string[]) {
+    const personal = await findPersonalSpace(deps.db, userId);
+    return currentDrizzleDb(deps.db).execute<{
       id: string;
       trash_record: string;
       listId: string;
@@ -163,9 +181,10 @@ export function createDrizzleDocumentTrash(deps: {
         AND (tl.root_thread_id IS NULL OR (${lineageHasLiveMember(sql`tl.root_thread_id`)}
           AND (root.visibility = 'space' OR root.created_by_user_id = ${userId}::uuid))) AND rp.deleted_at IS NULL
         AND EXISTS (select 1 from space_members where space_id = rp.id and user_id = ${userId}::uuid)
-        AND ${ownedByRequestSql({ projectId: sql`p.id`, userId: sql`tl.user_id` }, { projectId: sql`rp.id`, accountId: sql`${userId}::uuid` })}
+        AND ${trashMember({ projectId: sql`p.id`, userId: sql`tl.user_id` }, sql`rp.id`, userId, personal?.id)}
         ${nodeIds ? sql`AND ${inArray(sql`t.id`, nodeIds)}` : sql``}
       ORDER BY t.trashed_at DESC, t.id DESC`);
+  }
 
   const holdsOf = async (ids: readonly DocumentId[], userId: UserId) => {
     const held = new Map<DocumentId, Array<{ id: string; name: string }>>();
@@ -498,6 +517,7 @@ export function createDrizzleDocumentTrash(deps: {
       return (await entries(await rows(projectId, userId, [documentId]), userId))[0] ?? null;
     },
     async wasPurged(projectId, documentId, userId): Promise<boolean> {
+      const personal = await findPersonalSpace(deps.db, userId);
       const [row] = await currentDrizzleDb(deps.db)
         .select({ id: documents.id })
         .from(documents)
@@ -508,9 +528,11 @@ export function createDrizzleDocumentTrash(deps: {
             sql`${memberRoleSql(requestProjects.id, userId)} is not null`,
             isNull(requestProjects.deletedAt),
             isNotNull(documents.contentPurgedAt),
-            ownedByRequestSql(
-              { projectId: sql`${documents.projectId}`, userId: sql`${documents.userId}` },
-              { projectId: sql`${requestProjects.id}`, accountId: sql`${userId}::uuid` },
+            trashMember(
+              { projectId: documents.projectId, userId: documents.userId },
+              requestProjects.id,
+              userId,
+              personal?.id,
             ),
           ),
         )

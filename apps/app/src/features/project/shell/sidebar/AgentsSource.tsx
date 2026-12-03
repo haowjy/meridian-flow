@@ -108,7 +108,7 @@ export function AgentsSource({
   const packages = files?.packages.filter((pkg) => {
     if (!isRemovedImport(pkg)) return true;
     const tree = (pkg.level === "project" ? trees.agents : trees.user).tree;
-    const folder = tree?.findFolder(`/.agents/${pkg.folder}`);
+    const folder = tree?.findFolder(`/.mars/${pkg.folder}`);
     return (
       !folder || !tree?.descendants(folder.entryId).some((id) => tree.entry(id)?.kind === "file")
     );
@@ -190,7 +190,7 @@ export function AgentsSource({
   const project = useContextTree({
     ...shared,
     scheme: "space",
-    rootPath: "/.agents",
+    rootPath: "/.mars",
     treeState: trees.agents,
     meta: markOf("space"),
     crossedOut: crossedOutOf("space"),
@@ -202,7 +202,7 @@ export function AgentsSource({
     ...shared,
     scheme: "home",
     treeState: trees.user,
-    rootPath: "/.agents",
+    rootPath: "/.mars",
     meta: markOf("home"),
     crossedOut: crossedOutOf("home"),
     folderEnd: folderEndOf("home"),
@@ -220,14 +220,14 @@ export function AgentsSource({
           ? { folders: ["agents"], leaf: `${file.slug}.md` }
           : { folders: ["skills", file.slug], leaf: "SKILL.md" };
       const existing = projectTree.findPath(
-        ["/.agents", ...fileSpec.folders, fileSpec.leaf].join("/"),
+        ["/.mars", ...fileSpec.folders, fileSpec.leaf].join("/"),
       );
       if (existing?.kind === "file") {
         onSelectFile("space", existing, { focus: true });
         onPicked?.();
         return;
       }
-      const made = makeLevelFile(actions.project, projectTree, "/.agents", fileSpec);
+      const made = makeLevelFile(actions.project, projectTree, "/.mars", fileSpec);
       void writeFirstText(registry, projectId, made.node, text);
       project.openWhenListed(made.node);
     },
@@ -365,7 +365,7 @@ function LevelSection({
   // An item that opens a name field keeps focus there: the menu must not hand it back on close.
   const fieldOpened = useRef(false);
   const label = level === "project" ? t`Space` : t`Yours`;
-  const address = level === "project" ? ".agents/" : "~/.agents/";
+  const address = level === "project" ? ".mars/" : "~/.mars/";
   const menu =
     writable && tree.creates ? (
       <DropdownMenu>

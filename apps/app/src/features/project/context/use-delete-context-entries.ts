@@ -13,10 +13,11 @@ export function useDeleteContextEntries(
   projectId: string,
   at: "tree" | "main" = "tree",
   version?: TreeVersion,
+  targetProjectId: string = projectId,
 ) {
-  const listed = useEntryActions(projectId, version);
+  const listed = useEntryActions(targetProjectId, version);
   const shell = useShellTreeVersion();
-  const drafted = useEntryActions(projectId, shell?.draftVersion ?? version);
+  const drafted = useEntryActions(targetProjectId, shell?.draftVersion ?? version);
   const removal = useOptionalContextRemovalCoordinator();
   const { notices } = useDraftCommandOwner();
   return useCallback(

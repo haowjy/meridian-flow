@@ -8,9 +8,12 @@ export interface AgentsLocation {
   path: string;
 }
 
+export const AGENTS_ROOT = ".mars";
+export const LEGACY_AGENTS_ROOT = ".agents";
+
 const ROOTS = {
-  user: { scheme: "home", path: ".agents" },
-  project: { scheme: "space", path: ".agents" },
+  user: { scheme: "home", path: AGENTS_ROOT },
+  project: { scheme: "space", path: AGENTS_ROOT },
 } as const satisfies Record<AgentsLevel, { scheme: "space" | "home"; path: string }>;
 
 export function agentsRootOf(level: AgentsLevel): {
@@ -20,11 +23,20 @@ export function agentsRootOf(level: AgentsLevel): {
   return ROOTS[level];
 }
 
+export function canonicalAgentsPath(path: string): string {
+  return path === LEGACY_AGENTS_ROOT || path.startsWith(`${LEGACY_AGENTS_ROOT}/`)
+    ? AGENTS_ROOT + path.slice(LEGACY_AGENTS_ROOT.length)
+    : path;
+}
+
 export function agentsLocationOf({ mount, path }: AddressParts): AgentsLocation | null {
   if (mount.kind !== "space" && mount.kind !== "home") return null;
   const level = mount.kind === "space" ? "project" : "user";
-  if (path === ".agents") return { level, path: "" };
-  return path.startsWith(".agents/") ? { level, path: path.slice(".agents/".length) } : null;
+  const canonical = canonicalAgentsPath(path);
+  if (canonical === AGENTS_ROOT) return { level, path: "" };
+  return canonical.startsWith(`${AGENTS_ROOT}/`)
+    ? { level, path: canonical.slice(AGENTS_ROOT.length + 1) }
+    : null;
 }
 
 const AGENT_FILE = /^(?:packages\/[^/]+\/)?agents\/([^/]+)\.md$/;

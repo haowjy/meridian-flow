@@ -22,7 +22,7 @@ import { currentDrizzleDb } from "../../../shared/drizzle-transaction.js";
 import { isUuid } from "../../../shared/uuid.js";
 import type { TreeOwner } from "../../tree/index.js";
 import {
-  activeSpaceMounts,
+  contextSpaceMounts,
   createTreeReader,
   LIVE_TREE,
   listIdOf,
@@ -94,7 +94,7 @@ export function createDrizzleFileFacts(db: Database): FileFactsPort {
     ) {
       const targetProjectId = facts.owner.projectId;
       const mounts = request.accountId
-        ? await activeSpaceMounts(db, draftOwner.projectId, request.accountId)
+        ? await contextSpaceMounts(db, draftOwner.projectId, request.accountId)
         : [];
       const editable = mounts.some(
         (mount) => mount.targetSpaceId === targetProjectId && mount.writable,
@@ -158,18 +158,18 @@ async function loadMounted(
   if (!through || !accountId || !visibleMountedPath(through.path)) return null;
   const binding = await resolveSpaceMount(db, through.spaceId, accountId, through.alias);
   if (!binding) return null;
-  const mode = binding.writable ? "draftable" : "read";
-  const mount = { kind: "mount", mode } as const;
+  const { fileMount: mount, nodeId: mountNodeId } = binding;
+  const mountedView = mount.mode === "draftable" ? view : LIVE_TREE;
   const owner = { scope: "project", projectId: binding.targetSpaceId } as const;
   if (target.kind === "container") {
     const base = await loadContainer(db, mount, owner);
-    return base && { base: { ...base, mountNodeId: binding.nodeId }, survivingDraft: false };
+    return base && { base: { ...base, mountNodeId }, survivingDraft: false };
   }
   const tree = createTreeReader(db);
-  const found = await tree.findById(mode === "draftable" ? view : LIVE_TREE, target.documentId);
+  const found = await tree.findById(mountedView, target.documentId);
   if (found.kind !== "found" || !visibleMountedPath(found.document.path)) return null;
   const loaded = (
-    await loadDocuments(db, [target.documentId], mode === "draftable" ? view : LIVE_TREE, {
+    await loadDocuments(db, [target.documentId], mountedView, {
       includeTreeDeletion: true,
     })
   ).get(target.documentId);
@@ -182,7 +182,7 @@ async function loadMounted(
   )
     return null;
   return {
-    base: { ...facts, mount, mountNodeId: binding.nodeId },
+    base: { ...facts, mount, mountNodeId },
     survivingDraft: loaded.survivingDraft,
   };
 }

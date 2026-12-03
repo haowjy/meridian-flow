@@ -9,6 +9,7 @@ import type { Database } from "@meridian/database";
 import { documentBlockRooms, projects, spaceMembers } from "@meridian/database/schema";
 import { LIVE, ROOT, SYSTEM_ACTOR } from "@meridian/project-tree";
 import { and, count, desc, eq, ilike, inArray, isNull, or, sql } from "drizzle-orm";
+import { createError } from "nitro/h3";
 import {
   currentDrizzleDb,
   runInDrizzleTransaction,
@@ -30,6 +31,7 @@ function mapProject(row: ProjectRow): Project {
     id: row.id,
     userId: row.userId,
     name: row.name,
+    isPersonal: row.isPersonal,
     systemPrompt: row.systemPrompt,
     settings: row.settings,
     lastActivityAt: row.lastActivityAt.toISOString(),
@@ -154,7 +156,7 @@ export function createDrizzleProjectRepository(
                 SELECT t.id, t.list_id FROM tree_nodes t
                 JOIN projects p ON p.tree_list_id = t.list_id
                 WHERE ${inArray(sql`p.id`, projectIds)} AND t.parent_id IS NULL
-                  AND t.segment = '.agents' AND t.kind = 'folder' AND t.trash_record IS NULL
+                  AND t.segment = '.mars' AND t.kind = 'folder' AND t.trash_record IS NULL
                 UNION ALL
                 SELECT t.id, t.list_id FROM tree_nodes t
                 JOIN agent_nodes a ON t.parent_id = a.id AND t.list_id = a.list_id
@@ -197,6 +199,8 @@ export function createDrizzleProjectRepository(
             .where(eq(projects.id, id))
             .limit(1);
           if (!existing) throw new Error(`Project not found: ${id}`);
+          if (existing.isPersonal)
+            throw createError({ statusCode: 409, message: "Personal Space cannot be deleted" });
           if (existing.deletedAt) return mapProject(existing);
           const now = new Date();
           const [row] = await activeDb

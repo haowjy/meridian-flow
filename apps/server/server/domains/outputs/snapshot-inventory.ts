@@ -1,3 +1,4 @@
+import { visibleMountedPath } from "@meridian/contracts/address";
 import type { OutputTargetSummary, SnapshotNavNode } from "@meridian/contracts/outputs";
 import type { DocumentId, ProjectId, UserId } from "@meridian/contracts/runtime";
 import type { Database } from "@meridian/database";
@@ -101,8 +102,7 @@ export async function captureSnapshotInventory(
     mountsAllowed: boolean,
   ): Entry[] {
     return childrenOf(projection, parent).flatMap((node): Entry[] => {
-      if (node.purged || (parent === ROOT && [".agents", ".meridian"].includes(node.name)))
-        return [];
+      if (node.purged || (parent === ROOT && !visibleMountedPath(segmentOf(node)))) return [];
       const take = included || selected.has(node.id);
       const entry = {
         id: node.id,

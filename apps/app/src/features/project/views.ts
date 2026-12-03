@@ -1,4 +1,5 @@
 import { type DocumentId, draftItemKey } from "@meridian/contracts";
+import { PERSONAL_SPACE_ALIAS } from "@meridian/contracts/address";
 import type { DraftItem } from "@meridian/contracts/drafts";
 import { contextOwner, type ProjectContextTreeScheme } from "@meridian/contracts/protocol";
 import { createContext, useCallback, useContext, useMemo } from "react";
@@ -221,9 +222,13 @@ export function useMainDocument(input: {
   const spaceMounts = useSpaceMounts(input.projectId, {
     enabled: requested && mountAlias !== null,
   });
+  const selfPersonalMount =
+    mountAlias === PERSONAL_SPACE_ALIAS &&
+    spaceMounts.isResolved &&
+    spaceMounts.personalMount === null;
   const activeMount = useMemo(
-    () => (mountAlias ? (spaceMounts.mounts.find((m) => m.alias === mountAlias) ?? null) : null),
-    [mountAlias, spaceMounts.mounts],
+    () => spaceMounts.resolveMount(mountAlias),
+    [mountAlias, spaceMounts.resolveMount],
   );
   const mountedTree = useMountedTreeView(activeMount, {
     enabled: requested && activeMount !== null,
@@ -236,7 +241,11 @@ export function useMainDocument(input: {
   const tree: TreeViewResult = mountAlias
     ? activeMount
       ? mountedTree
-      : { tree: null, isComplete: !spaceMounts.isLoading, isError: spaceMounts.isError }
+      : {
+          tree: null,
+          isComplete: !spaceMounts.isLoading && !selfPersonalMount,
+          isError: spaceMounts.isError,
+        }
     : localTree;
   return useMemo(
     () =>
