@@ -5,17 +5,30 @@ import type { Database } from "@meridian/database";
 import { spaceMounts } from "@meridian/database/schema";
 import { LIVE, ROOT, userActor } from "@meridian/project-tree";
 import { and, eq } from "drizzle-orm";
-import { currentDrizzleDb, runInDrizzleTransaction } from "../../shared/drizzle-transaction.js";
+import {
+  currentDrizzleDb,
+  requireWriteKeys,
+  runInDrizzleTransaction,
+} from "../../shared/drizzle-transaction.js";
 import { isUuid } from "../../shared/uuid.js";
+import type { FileAccessChanges } from "../file-policy/index.js";
 import { accessibleSpace, activeSpaceMounts, type TreeListStore } from "../tree/index.js";
 
 type Scope = { spaceId: string; userId: string };
 
-export function createSpaceMounts(db: Database, tree: Pick<TreeListStore, "submit">) {
+export function createSpaceMounts(
+  db: Database,
+  tree: Pick<TreeListStore, "submit">,
+  access?: Pick<FileAccessChanges, "publish">,
+) {
   function change<T>(scope: Scope, projects: string[], operation: () => Promise<T>) {
     return runInDrizzleTransaction(
       db,
-      { label: "space.mount", writeKeys: { projects: [scope.spaceId, ...projects] } },
+      {
+        label: "space.mount",
+        retryMissingWriteKeys: true,
+        writeKeys: { projects: [scope.spaceId, ...projects] },
+      },
       operation,
     );
   }
@@ -49,6 +62,7 @@ export function createSpaceMounts(db: Database, tree: Pick<TreeListStore, "submi
             mode: input.mode,
             createdBy: scope.userId as UserId,
           });
+        await access?.publish({ mountOriginId: scope.spaceId, mountTargetId: target.id });
         return { nodeId };
       });
     },
@@ -62,9 +76,10 @@ export function createSpaceMounts(db: Database, tree: Pick<TreeListStore, "submi
         );
         const [space, [mount]] = await Promise.all([
           accessibleSpace(db, scope.userId, scope.spaceId, "edit"),
-          tx.select({ nodeId: spaceMounts.nodeId }).from(spaceMounts).where(where),
+          tx.select({ targetSpaceId: spaceMounts.targetSpaceId }).from(spaceMounts).where(where),
         ]);
         if (!space || !mount) return false;
+        requireWriteKeys({ projects: [mount.targetSpaceId] });
         if (input.alias !== undefined || input.detach || input.restore) {
           await tree.submit({
             lists: [{ kind: "project", projectId: scope.spaceId }],
@@ -80,6 +95,7 @@ export function createSpaceMounts(db: Database, tree: Pick<TreeListStore, "submi
           });
         }
         if (input.mode) await tx.update(spaceMounts).set({ mode: input.mode }).where(where);
+        await access?.publish({ mountOriginId: scope.spaceId, mountTargetId: mount.targetSpaceId });
         return true;
       });
     },

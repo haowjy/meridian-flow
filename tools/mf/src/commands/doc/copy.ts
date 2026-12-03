@@ -61,6 +61,8 @@ export const docCopyCommand: CommandSpec = {
     try {
       for (const raw of ctx.positionals) {
         const target = await resolveUri(session, projectId, raw);
+        const sourceView =
+          target.scheme === "uploads" || target.scheme === "scratch" ? undefined : view;
         const upload =
           target.scheme === "uploads" ? await resolveDocument(session, projectId, target) : null;
         sources.push({
@@ -69,17 +71,11 @@ export const docCopyCommand: CommandSpec = {
           path: upload ? upload.entry.path.join("/") : target.path,
           expected: upload
             ? { kind: "file", nodeId: upload.documentId }
-            : await sourceIdentity(trees, target),
+            : await sourceIdentity(trees, target, sourceView),
           ...(target.workId ? { workId: target.workId } : {}),
           ...(target.rootThreadId ? { rootThreadId: target.rootThreadId } : {}),
           ...(target.chatRef ? { chatRef: target.chatRef } : {}),
-          ...(view &&
-          !target.spaceMount &&
-          target.scheme !== "uploads" &&
-          target.scheme !== "scratch" &&
-          target.scheme !== "home"
-            ? { view }
-            : {}),
+          ...(sourceView ? { view: sourceView } : {}),
         });
       }
     } finally {
@@ -127,9 +123,13 @@ export const docCopyCommand: CommandSpec = {
 async function sourceIdentity(
   trees: Trees,
   target: ResolvedUri,
+  view: CopyContextEntryView | undefined,
 ): Promise<{ kind: "file" | "folder"; nodeId: string }> {
   const { list } = await trees.at(target);
-  const { node } = lookupPath(list.replay(), target);
+  const { node } = lookupPath(
+    list.replay(view?.kind === "draft" ? { draft: view.draft } : undefined),
+    target,
+  );
   if (!node)
     throw new CliError("not_found", `Nothing at ${target.uri} to copy`, {
       hint: "A source is a document or a folder. Check it with `./mf doc read`.",

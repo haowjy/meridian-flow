@@ -8,7 +8,7 @@ Draft chat turn's restore, its card's `Undo`. There is no folder scope.
 
 ## What a press does
 
-`PressRequest` (`@meridian/contracts/drafts`): `{ verdict, scope, saw?, liveVersions? }`, where
+`PressRequest` (`@meridian/contracts/drafts`): `{ verdict, scope, listId?, saw?, liveVersions? }`, where
 `PressAction` pairs the verdict with the scopes it takes: `apply` and `discard` take the review
 scopes below, and `restore` takes only `{ kind: "turn", turn, draft }`. The route's schema is the same
 union, so a mismatched pair does not parse. A
@@ -41,7 +41,7 @@ never makes one.
   never waits for or refuses a press over the tab's typing. A document it names no version for
   counts as never shown, so a removal there does not land.
 - **The tree half.** A `document` scope takes that node's pending records; `draft` and `work`
-  take every pending record of each draft; a `change` takes none. `saw` is the cut of the project's list
+  take every pending record of each draft; a `change` takes none. `saw` is the cut of the selected list
   the review was drawn from: records admitted after it stay pending. A `saw` past what the
   server's list holds counts what the server holds of it, as `liveVersions` counts only the Live
   the server holds: a record the tab saw that has not reached the server is not there to land, and
@@ -49,9 +49,11 @@ never makes one.
   (`createApplyTreeOperations`, the same judge, locks and `apply_command_trees` rows); Discard is
   `discardTreeRecords`. The list takes a command name once, so each draft's part is named
   `<command>_<draft>` there.
-- **The draft's records are read under the project key.** A press never reads the account list.
-  Reads for the press happen in its command;
-  the earlier walk only flushes loaded fork rooms. The command records its
+- **The draft's records are read under the selected list's write key.** Apply and Discard default
+  to the draft's owning Space list, or take the named attached Space or Your files list. An
+  Apply or Undo of Apply checks that the attachment is still editable. Discard stays available
+  if the attachment changed or was removed, as long as the list is readable. The result keeps
+  the list id for Undo. Before the command, the press flushes only the selected list's loaded forks. The command records its
   result, so a resend that finds the first request still running is a 503 (sent again), and an
   id stored for another body, or settled `never`, is the routes' 409 `command_conflict`
   (`storedAnswer` in `lib/draft-review-route.ts`). The driver then resolves the id: a `never`

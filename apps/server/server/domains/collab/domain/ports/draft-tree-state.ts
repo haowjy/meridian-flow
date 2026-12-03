@@ -5,6 +5,7 @@ export type DraftTreeChange = "created" | "moving" | "deleting";
 
 export type DraftDocumentTree = {
   documentId: DocumentId;
+  listId?: string;
   origin: "created" | "edited";
   isNew: boolean;
   binary: boolean;

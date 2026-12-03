@@ -82,6 +82,7 @@ export type CommandSettling<R> = {
   refusal?(cause: unknown): R | undefined;
   beforeClaim?(): void;
   writeAccounts?: readonly string[];
+  writeProjects?: readonly string[];
 };
 
 export async function runCommand<R>(
@@ -95,7 +96,10 @@ export async function runCommand<R>(
     db,
     {
       label: `command.${envelope.kind}`,
-      writeKeys: { projects: [envelope.projectId], accounts: settling.writeAccounts },
+      writeKeys: {
+        projects: settling.writeProjects ?? [envelope.projectId],
+        accounts: settling.writeAccounts,
+      },
     },
     async () => {
       settling.beforeClaim?.();

@@ -45,16 +45,17 @@ have mode `draftable` reads as `deny`, since landing it live would skip the revi
   destination is a draft loads the draft's view, `draftOwner` lifecycle (`loadFor`,
   `loadListFor` in `file-access.ts`), and a document only the draft holds is found there. Once live facts say draft, the draft's
   facts are the answer, null included: a document the draft dropped is `not_found`. In Draft mode
-  the view still includes live account files, but their facts have no draft owner: Your files
-  belongs to the acting account and always lands live. A grant explicitly addressed to a
-  draft cannot act on an account file.
+  a Your files write uses the same draft as a Space write, on the acting account's own
+  list. Reading or writing a fork requires access to both the draft's origin and the document.
+  A draft grant never crosses into another account's Your files.
 - **Deny.** A `deny` place caps an agent at `read` with `ai_access_denied`, a `permission_denied`
   refusal that no retry or re-read helps. A person never meets it. Production
   doesn't fill `aiAccessSettings` yet, so no model tool
   currently returns this reason.
 - **Mount modes.** Space is `draftable` (including its `.agents/` and Unfiled folders).
-  Home and Scratch are `edit`: edits land live. Uploads are `read`. An attached
-  Space is live with the mode set on its mount. The path's grant checks access
+  Your files is `draftable`, Scratch is `edit` (always Live), and Uploads is `read`.
+  An attachment is `draftable` only in edit mode and with edit access in both Spaces. Existing
+  draft data remains readable after the attachment changes or goes away. The path's grant checks access
   to the consuming Space and to the target Space, using the current mount alias.
   The read cap applies to the writer and the model. Confirmation takes both
   Space write keys and checks the same mount node before changing anything.

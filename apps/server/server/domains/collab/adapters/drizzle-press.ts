@@ -30,6 +30,7 @@ import {
   documentForks,
   drafts,
   pressChanges,
+  treeNodeIds,
 } from "@meridian/database/schema";
 import {
   applyBlocks,
@@ -59,16 +60,18 @@ import {
   assertOutsideTransaction,
   currentDrizzleDb,
   type DrizzleDb,
+  requireWriteKeys,
 } from "../../../shared/drizzle-transaction.js";
 import type { WorkProjectionMutation } from "../../projects/index.js";
-import type { TreeListStore } from "../../tree/index.js";
+import { listIdOf, type TreeListStore, treeListById, writeKeysForLists } from "../../tree/index.js";
 import type { Drafts } from "../domain/drafts.js";
 import type { TreeCut } from "../domain/press.js";
 import { markFork } from "../rooms/postgres-document-rooms.js";
 import { createApplyTreeOperations } from "./drizzle-apply-tree.js";
 import { runDocumentCommand } from "./drizzle-document-commands.js";
 import { type ReceiptWrite, recordDocumentEdit } from "./drizzle-document-edits.js";
-import { type DraftTreeList, treeCommand } from "./drizzle-draft-tree-lists.js";
+import { scopeAccess } from "./drizzle-draft-list-scopes.js";
+import { type DraftTreeList, listsHoldingDraft, treeCommand } from "./drizzle-draft-tree-lists.js";
 import {
   draftsTouchedByTurn,
   type RestorePart,
@@ -88,6 +91,8 @@ export type PressCommand = {
     liveVersions?: ReadonlyMap<DocumentId, RoomVersion>;
   };
 };
+
+export class DraftListPressDenied extends Error {}
 
 export type PressUndoCommand = { envelope: CommandEnvelope; pressCommandId: string };
 
@@ -109,7 +114,8 @@ const ORIGIN = "server:press";
 export function createDrizzlePress(
   db: Database,
   deps: {
-    workProjection: Pick<WorkProjectionMutation, "mutate">;
+    workProjection: Pick<WorkProjectionMutation, "mutate"> &
+      Partial<Pick<WorkProjectionMutation, "liveChangedUnder">>;
     drafts: Pick<Drafts, "readForWrite">;
     rooms: DocumentRooms<DrizzleDb>;
     treeLists: Pick<TreeListStore, "read" | "submit">;
@@ -158,13 +164,16 @@ export function createDrizzlePress(
     return ids.map((draft) => ({ draft, documents: "all", change: null, tree: "all" }));
   }
 
-  async function textDocuments(part: DraftPart): Promise<DocumentId[]> {
+  async function textDocuments(part: DraftPart, listId: string | null): Promise<DocumentId[]> {
+    if (!listId) return [];
     const rows = await tx()
       .select({ documentId: documentForks.documentId })
       .from(documentForks)
+      .innerJoin(treeNodeIds, eq(treeNodeIds.id, documentForks.documentId))
       .where(
         and(
           eq(documentForks.draftId, part.draft),
+          eq(treeNodeIds.listId, listId),
           part.documents === "all"
             ? eq(documentForks.pending, true)
             : inArray(documentForks.documentId, part.documents),
@@ -188,12 +197,28 @@ export function createDrizzlePress(
    * `textDocuments` reads: a tab's first words in a draft, acknowledged just before the press, are
    * in the room but not yet in a row. The press's transaction holds the locks a save takes.
    */
-  async function saveLoadedForks(drafts: readonly string[]): Promise<void> {
+  async function saveLoadedForks(drafts: readonly string[], listId: string | null): Promise<void> {
     assertOutsideTransaction("Saving a press's loaded forks");
-    for (const name of deps.rooms.loaded()) {
+    if (!listId || drafts.length === 0) return;
+    const forks = [...deps.rooms.loaded()].flatMap((name) => {
       const room = parseLoroRoomName(name);
-      if (room?.kind === "fork" && drafts.includes(room.draftId)) await deps.rooms.flush(room);
-    }
+      return room?.kind === "fork" && drafts.includes(room.draftId) ? [room] : [];
+    });
+    if (!forks.length) return;
+    const nodes = await tx()
+      .select({ id: treeNodeIds.id })
+      .from(treeNodeIds)
+      .where(
+        and(
+          eq(treeNodeIds.listId, listId),
+          inArray(
+            treeNodeIds.id,
+            forks.map((room) => room.documentId),
+          ),
+        ),
+      );
+    const included = new Set(nodes.map(({ id }) => id));
+    for (const room of forks) if (included.has(room.documentId)) await deps.rooms.flush(room);
   }
 
   async function commitCopy(
@@ -341,10 +366,15 @@ export function createDrizzlePress(
     return deps.workProjection.mutate({ projects: [envelope.projectId], drafts }, async () => {
       for (const draftId of drafts) {
         if ((await deps.drafts.readForWrite(draftId))?.projectId !== list.projectId) continue;
-        const plan = await restorePlan(tx(), deps.treeLists, turn.turnId, draftId);
-        const result = await restoreDraft(envelope, list, draftId, plan);
-        for (const documentId of result.documents) documents.push({ documentId, draftId });
-        tree += result.had.size;
+        for (const target of await listsHoldingDraft(db, draftId)) {
+          if (!(await scopeAccess(db, envelope.projectId, envelope.accountId, target)).canDiscard)
+            continue;
+          requireWriteKeys(writeKeysForLists([target]));
+          const plan = await restorePlan(tx(), deps.treeLists, turn.turnId, draftId, target);
+          const result = await restoreDraft(envelope, target, draftId, plan);
+          for (const documentId of result.documents) documents.push({ documentId, draftId });
+          tree += result.had.size;
+        }
       }
       return { documents, tree };
     });
@@ -370,11 +400,69 @@ export function createDrizzlePress(
       : null;
   }
 
+  async function targetList(origin: string, listId: string | undefined): Promise<DraftTreeList> {
+    if (!listId) return { kind: "project", projectId: origin };
+    const list = await treeListById(tx(), listId);
+    if (!list || (list.kind !== "project" && list.kind !== "account"))
+      throw new DraftListPressDenied("Draft list not available");
+    return list;
+  }
+
+  function isOrigin(list: DraftTreeList, envelope: CommandEnvelope) {
+    return list.kind === "project" && list.projectId === envelope.projectId;
+  }
+
+  async function authorizeTarget(
+    list: DraftTreeList,
+    envelope: CommandEnvelope,
+    verdict: PressAction["verdict"],
+  ) {
+    const access = await scopeAccess(db, envelope.projectId, envelope.accountId, list);
+    if (!(verdict === "discard" ? access.canDiscard : access.canApply))
+      throw new DraftListPressDenied("Draft list not available for this action");
+  }
+
+  async function mutateList<T>(
+    list: DraftTreeList,
+    envelope: CommandEnvelope,
+    ids: readonly DraftId[],
+    run: () => Promise<T>,
+  ) {
+    if (isOrigin(list, envelope))
+      return deps.workProjection.mutate({ projects: [envelope.projectId], drafts: ids }, run);
+    const result = await run();
+    deps.workProjection.liveChangedUnder?.(ids);
+    return result;
+  }
+
+  async function livingDraft(id: DraftId, envelope: CommandEnvelope, list: DraftTreeList) {
+    if (isOrigin(list, envelope)) {
+      const draft = await deps.drafts.readForWrite(id);
+      return draft?.projectId === envelope.projectId && !draft.deletedAt;
+    }
+    const [draft] = await tx()
+      .select({ id: drafts.id })
+      .from(drafts)
+      .where(
+        and(eq(drafts.id, id), eq(drafts.projectId, envelope.projectId), isNull(drafts.deletedAt)),
+      )
+      .for("share");
+    return Boolean(draft);
+  }
+
   async function press(command: PressCommand): Promise<PressResult> {
     const { envelope, request } = command;
     const { saw: _saw, liveVersions: _shown, ...action } = request;
-    const list: DraftTreeList = { kind: "project", projectId: envelope.projectId };
-    await saveLoadedForks((await partsOf(request.scope)).map((part) => part.draft));
+    const listId = "listId" in request ? request.listId : undefined;
+    const list = await targetList(envelope.projectId, listId);
+    if (listId) await authorizeTarget(list, envelope, request.verdict);
+    if (listId && request.saw && request.saw.list !== listId)
+      throw new DraftListPressDenied("Draft list does not match the reviewed list");
+    const selectedList = listId ?? (await listIdOf(tx(), list));
+    await saveLoadedForks(
+      (await partsOf(request.scope)).map((part) => part.draft),
+      selectedList,
+    );
     const answer = (documents: Set<string>, tree: Set<string>, trashed: string[]): PressResult => ({
       status: "pressed",
       commandId: envelope.commandId as CommandId,
@@ -384,19 +472,17 @@ export function createDrizzlePress(
       ...(trashed.length > 0 ? { trashed } : {}),
     });
 
-    return runDocumentCommand(db, envelope, async () => {
-      const parts = await partsOf(request.scope);
-      const draftIds = parts.map((part) => part.draft);
-      return deps.workProjection.mutate(
-        {
-          projects: [envelope.projectId],
-          drafts: draftIds,
-        },
-        async (): Promise<PressResult> => {
+    return runDocumentCommand(
+      db,
+      envelope,
+      async () => {
+        const parts = await partsOf(request.scope);
+        const draftIds = parts.map((part) => part.draft);
+        if (listId) await authorizeTarget(list, envelope, request.verdict);
+        return mutateList(list, envelope, draftIds, async (): Promise<PressResult> => {
           const living: DraftPart[] = [];
           for (const part of parts)
-            if ((await deps.drafts.readForWrite(part.draft))?.projectId === list.projectId)
-              living.push(part);
+            if (await livingDraft(part.draft, envelope, list)) living.push(part);
           const plan = [];
           for (const part of living) {
             const restore = part.turn
@@ -417,7 +503,7 @@ export function createDrizzlePress(
               discard,
               hasDiscard,
               nodes,
-              texts: restore ? [] : await textDocuments(part),
+              texts: restore ? [] : await textDocuments(part, selectedList),
             });
           }
           const documents = new Set<string>();
@@ -462,9 +548,11 @@ export function createDrizzlePress(
             }
           }
           return answer(documents, tree, [...trashed]);
-        },
-      );
-    });
+        });
+      },
+      undefined,
+      writeKeysForLists([list]),
+    );
   }
 
   function trashedBy(doc: LoroDoc, discarded: string, trashed: readonly string[]): string[] {
@@ -490,41 +578,42 @@ export function createDrizzlePress(
       documents: [...documents].sort() as DocumentId[],
       tree: [...tree].sort(),
     });
-    return runDocumentCommand(db, envelope, async () => {
-      const stored = await storedPress(envelope, pressId);
-      const pressed = stored?.result;
-      if (!stored || !pressed) return answer(new Set(), new Set());
-      const list: DraftTreeList = { kind: "project", projectId: envelope.projectId };
-      const trees = await tx()
-        .select()
-        .from(applyCommandTrees)
-        .where(eq(applyCommandTrees.commandId, pressId));
-      const texts = await tx()
-        .select()
-        .from(pressChanges)
-        .where(eq(pressChanges.commandId, pressId));
-      const draftIds = [
-        ...new Set([
-          ...trees.map((one) => one.draftId as DraftId),
-          ...texts.map((one) => one.draftId as DraftId),
-          ...(await partsOf(pressed.scope)).map((part) => part.draft),
-        ]),
-      ]
-        .sort()
-        .reverse();
+    const original = await storedPress(envelope, pressId);
+    const action = original?.result;
+    const listId = action && "listId" in action ? action.listId : undefined;
+    const list = await targetList(envelope.projectId, listId);
+    return runDocumentCommand(
+      db,
+      envelope,
+      async () => {
+        const stored = await storedPress(envelope, pressId);
+        const pressed = stored?.result;
+        if (!stored || !pressed) return answer(new Set(), new Set());
+        if (listId) await authorizeTarget(list, envelope, pressed.verdict);
+        const trees = await tx()
+          .select()
+          .from(applyCommandTrees)
+          .where(eq(applyCommandTrees.commandId, pressId));
+        const texts = await tx()
+          .select()
+          .from(pressChanges)
+          .where(eq(pressChanges.commandId, pressId));
+        const draftIds = [
+          ...new Set([
+            ...trees.map((one) => one.draftId as DraftId),
+            ...texts.map((one) => one.draftId as DraftId),
+            ...(await partsOf(pressed.scope)).map((part) => part.draft),
+          ]),
+        ]
+          .sort()
+          .reverse();
 
-      return deps.workProjection.mutate(
-        {
-          projects: [envelope.projectId],
-          drafts: draftIds,
-        },
-        async (): Promise<PressUndoResult> => {
+        return mutateList(list, envelope, draftIds, async (): Promise<PressUndoResult> => {
           const by = userActor(envelope.accountId);
           const author = { press: envelope.commandId };
           const living = new Set<DraftId>();
           for (const draft of [...draftIds].sort())
-            if ((await deps.drafts.readForWrite(draft))?.projectId === list.projectId)
-              living.add(draft);
+            if (await livingDraft(draft, envelope, list)) living.add(draft);
           const { scope } = pressed;
           const restored =
             scope.kind === "turn" && living.has(scope.draft)
@@ -596,9 +685,11 @@ export function createDrizzlePress(
             documentIds: [...documents] as DocumentId[],
           });
           return answer(documents, tree);
-        },
-      );
-    });
+        });
+      },
+      undefined,
+      writeKeysForLists([list]),
+    );
   }
 
   return { press, undo, reverseTurnDrafts };

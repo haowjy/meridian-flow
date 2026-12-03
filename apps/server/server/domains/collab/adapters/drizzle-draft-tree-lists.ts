@@ -4,16 +4,21 @@ import { docVersion, encodeDocVersion } from "@meridian/document-model";
 import { pendingRecords } from "@meridian/project-tree";
 import { sql } from "drizzle-orm";
 import { currentDrizzleDb, type DrizzleDb } from "../../../shared/drizzle-transaction.js";
-import type { TreeList, TreeListStore } from "../../tree/index.js";
+import {
+  type TreeList,
+  type TreeListStore,
+  type TreeOwner,
+  treeListById,
+} from "../../tree/index.js";
 
-export type DraftTreeList = Extract<TreeList, { kind: "project" }>;
+export type DraftTreeList = TreeOwner;
 
 export const treeCommand = (commandId: string, draft: DraftId) => `${commandId}_${draft}`;
 
 export async function treeListOfDraft(
   db: DrizzleDb,
   draftId: DraftId,
-): Promise<DraftTreeList | null> {
+): Promise<Extract<DraftTreeList, { kind: "project" }> | null> {
   const [row] = await currentDrizzleDb(db).execute<{ project_id: string }>(sql`
     SELECT project_id::text FROM drafts WHERE id = ${draftId}`);
   return row ? { kind: "project", projectId: row.project_id } : null;
@@ -80,8 +85,9 @@ export async function treeCutOf(
   db: DrizzleDb,
   treeLists: Pick<TreeListStore, "read">,
   draftId: DraftId,
+  scope?: DraftTreeList,
 ): Promise<TreeSaw> {
-  const list = await treeListOfDraft(db, draftId);
+  const list = scope ?? (await treeListOfDraft(db, draftId));
   if (!list) return null;
   return treeLists.read({
     lists: [list],
@@ -90,4 +96,19 @@ export async function treeCutOf(
       vector: Buffer.from(encodeDocVersion(docVersion(end.writer.doc))).toString("base64"),
     }),
   });
+}
+
+export async function lockDraftForPurge(db: DrizzleDb, draftId: DraftId): Promise<void> {
+  await currentDrizzleDb(db).execute(sql`SELECT id FROM drafts WHERE id = ${draftId} FOR UPDATE`);
+}
+
+export async function listsHoldingDraft(db: DrizzleDb, draftId: DraftId): Promise<DraftTreeList[]> {
+  const rows = await currentDrizzleDb(db).execute<{ list_id: string }>(sql`
+    SELECT DISTINCT list_id::text FROM draft_tree_nodes WHERE draft_id = ${draftId}
+    UNION
+    SELECT DISTINCT n.list_id::text FROM document_forks f JOIN tree_node_ids n ON n.id = f.document_id
+    WHERE f.draft_id = ${draftId}`);
+  return (await Promise.all(rows.map(({ list_id }) => treeListById(db, list_id)))).filter(
+    (list): list is DraftTreeList => list?.kind === "project" || list?.kind === "account",
+  );
 }

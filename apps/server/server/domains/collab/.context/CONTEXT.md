@@ -102,10 +102,12 @@ The Work mutation boundary (`projects/adapters/work-projection-mutation.ts`)
 reads the Works and lineages a write names, including those that own its drafts,
 under the project key. `prepareWrite` and `mutate` check the key against the
 owners and mark them for pending-count reconciliation in the same transaction.
-Only a Space list holds drafts. Account and Scratch files are live and do not contribute
-to Work counts. Crossing from Scratch into a draft creates a new document in the draft;
-applying it never moves or removes the Scratch original.
-A changed count sends a hint after commit.
+The same draft can have forks and tree records on its Space list, attached Space lists,
+and the acting account's Your files list. Scratch is always Live. Crossing from Scratch into a
+draft creates a copy; applying it never moves or removes the Scratch original.
+The stored Work and draft counts contain only the owning Space's list. Review and the Work's
+draft-list route count the other lists for the viewer, never for the whole Work to share.
+Changes on those lists send a draft hint after commit without rewriting the owning Work.
 
 The draft is created with its Work or root chat. The model write checks its owner's
 lifecycle under the project key before executing. If it changed while the tool
@@ -127,8 +129,8 @@ the [runtime's chat lock order](../../runtime/.context/spawn.md#lineage-cancella
 Model edits register the ahead refs
 they mint on the command's connection.
 
-A fork save and the purge of its draft share the document's project key. A fork can
-only join a document and draft from the same project; a home file has no fork. A save after
+A fork save takes the document's project or account key. A draft purge finds every list holding
+its fork or projected tree rows and takes those keys before disposing of the rows. A save after
 purge finds no draft or content to write.
 
 **What reruns.** A command or an opted-in root reruns each time an effect discovers

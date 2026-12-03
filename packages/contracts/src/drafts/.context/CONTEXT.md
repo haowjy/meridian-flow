@@ -25,11 +25,17 @@ that Live does not: `changedBlocks` in `@meridian/document-model` groups them in
 - A draft id the server has not stored yet (a Work or chat whose create is still on its way)
   lists as empty, so the browser reads the draft it minted at once. A press needs the stored draft.
 
+A draft can span more than one list. `DraftItemsResponse.lists` names only the viewer's
+readable lists with pending counts, Apply availability, and one `saw` vector per list.
+Items and folders name their list; the top-level `saw` defaults to the draft's owning Space.
+A named `listId` on the list request returns just that scope.
+
 ## Commands
 
 A press (`press.ts`) is a verdict (`apply`, `discard`, or a turn's `restore`) on a scope: one
 change, a document, a draft, or the drafts of a Work; with `saw` (the tree cut) and
 `liveVersions` (the Live text the writer was shown). Every Work and root chat carries its draft
 from its creation.
-Its Undo names the press's command id. The authenticated scope and whole body are part of the
+Apply and Discard can name a `listId`; omitted means the draft’s owning Space. The result
+keeps it so Undo takes the same list. Its Undo names the press's command id. The authenticated scope and whole body are part of the
 request digest. The server side is [the press](../../../../../apps/server/server/domains/collab/.context/press.md).

@@ -50,6 +50,7 @@ import {
   createDrizzleDocumentDerivationStore,
 } from "./adapters/drizzle-document-derivations.js";
 import { createDrizzleDocumentPurgeDisposal } from "./adapters/drizzle-document-purge-disposal.js";
+import { createDraftListScopes } from "./adapters/drizzle-draft-list-scopes.js";
 import { createDrizzleDraftTreeActors } from "./adapters/drizzle-draft-tree-actors.js";
 import { treeCutOf } from "./adapters/drizzle-draft-tree-lists.js";
 import {
@@ -159,11 +160,14 @@ export function createCollabDomain(deps: CollabDomainDeps): CollabDomain {
           payload: unknownToEventPayload(error),
         }),
     }),
-    onForkPendingChanged: async (projectId, draftId) =>
-      deps.workProjectionMutation.recountAtCommit(
-        projectId,
-        await deps.workProjectionMutation.ownersOf({ drafts: [draftId] }),
-      ),
+    onForkPendingChanged: async (projectId, draftId, inOriginList) => {
+      if (inOriginList)
+        deps.workProjectionMutation.recountAtCommit(
+          projectId,
+          await deps.workProjectionMutation.ownersOf({ drafts: [draftId] }),
+        );
+      else deps.workProjectionMutation.liveChangedUnder([draftId]);
+    },
     onForkDeleted: (room) => modelEvidence.forgetFrontiers({ room: loroRoomName(room) }),
     bounds: deps.roomBounds,
   });
@@ -325,6 +329,7 @@ export function createCollabDomain(deps: CollabDomainDeps): CollabDomain {
     identity,
     commands,
     resolveThreadTitles: lookups.resolveThreadTitles,
+    listScopes: createDraftListScopes(deps.db, deps.treeLists),
     folderIds: (draftId) => draftFolderIds(deps.db, draftId),
     treeCut: (draftId) => treeCutOf(deps.db, deps.treeLists, draftId),
     pending: workDraftPendingStore,
@@ -434,6 +439,8 @@ export function createCollabDomain(deps: CollabDomainDeps): CollabDomain {
     draftResolver: {
       drafts: workDrafts,
       workDraftDisposal: createDrizzleWorkDraftDisposal({
+        db: deps.db,
+        endRooms: (ended) => rooms.endRooms(ended),
         drafts: workDrafts,
         treeLists: deps.treeLists,
       }),

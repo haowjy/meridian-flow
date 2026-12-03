@@ -310,8 +310,7 @@ export async function handleContextCopyRequest(
 
   const sources: ResolvedSource[] = [];
   const workIds = new Set<string>();
-  const destinationView: CopySourceView =
-    copy.destination.scope === "mount" ? { kind: "live" } : copy.destinationView;
+  const destinationView: CopySourceView = copy.destinationView;
   const destinationOwner = await draftOwner(destinationView);
   let destinationWorkId: string | null = null;
   if (destinationOwner?.kind === "work") destinationWorkId = destinationOwner.workId;
@@ -370,7 +369,7 @@ export async function handleContextCopyRequest(
           : "gone";
     const workId = resolved.scope === "work" ? resolved.authority.workId : null;
     if (workId) workIds.add(workId);
-    const view = resolved.scope === "mount" ? { kind: "live" as const } : source.view;
+    const view = source.view;
     const owner = await draftOwner(view);
     if (owner?.kind === "work") workIds.add(owner.workId);
     sources.push({

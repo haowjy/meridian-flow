@@ -8,6 +8,7 @@ import {
   type IdentityStatus,
   LIVE_TREE,
   pendingDocuments,
+  pendingFolders,
   type TreeReader,
 } from "../../tree/index.js";
 import type {
@@ -18,18 +19,21 @@ import type {
 
 type Row = {
   id: string;
+  list_id: string;
   exists_only_in_draft: boolean | null;
   deleted: boolean | null;
   live: boolean;
   binary: boolean;
 };
 
-export async function draftFolderIds(db: Database, draftId: DraftId): Promise<{ id: string }[]> {
+export async function draftFolderIds(
+  db: Database,
+  draftId: DraftId,
+): Promise<{ id: string; listId?: string }[]> {
   if (!isDraftId(draftId)) return [];
-  const rows = await currentDrizzleDb(db).execute<{ id: string }>(sql`
-    SELECT b.id::text AS id
-    FROM draft_tree_nodes b
-    WHERE b.draft_id = ${draftId} AND b.kind = 'folder' AND b.changed`);
+  const rows = await currentDrizzleDb(db).execute<{ id: string; listId: string }>(sql`
+    SELECT p.folder_id::text AS id, p.list_id::text AS "listId"
+    FROM (${pendingFolders(sql`${draftId}`)}) p`);
   return [...rows];
 }
 
@@ -59,7 +63,7 @@ export function createDrizzleDraftTreeState(
           sql`, `,
         );
       const rows = await tx.execute<Row>(sql`
-        SELECT d.id::text AS id, b.exists_only_in_draft, b.deleted,
+        SELECT d.id::text AS id, coalesce(b.list_id, t.list_id)::text AS list_id, b.exists_only_in_draft, b.deleted,
           t.id IS NOT NULL AS live, d.storage_url IS NOT NULL AS binary
         FROM documents d
           LEFT JOIN draft_tree_nodes b
@@ -101,6 +105,7 @@ export function createDrizzleDraftTreeState(
               : null;
         return {
           documentId: id,
+          listId: row.list_id,
           origin: created ? "created" : "edited",
           isNew: created && row.deleted === false,
           binary: row.binary,

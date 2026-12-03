@@ -8,6 +8,7 @@ export type DraftReviewItem = {
   draftId: DraftId;
   itemKey: DraftItemKey;
   documentId: DocumentId;
+  listId?: string;
   pending: boolean;
   liveVersion: string | null;
   changeCount: number;
@@ -38,7 +39,7 @@ export function createDraftReviewItems(deps: {
   ): Promise<readonly WorkDraftTextChanges[]>;
   treeActors(
     draftId: DraftId,
-    documentIds?: readonly DocumentId[],
+    documentIds: readonly DocumentId[],
   ): Promise<ReadonlyMap<DocumentId, readonly string[]>>;
 }): DraftReviewItems {
   async function items(
@@ -52,7 +53,10 @@ export function createDraftReviewItems(deps: {
       text.map((changes) => changes.documentId),
       documentIds,
     );
-    const treeActors = await deps.treeActors(draftId, documentIds);
+    const treeActors = await deps.treeActors(
+      draftId,
+      nodes.filter(({ change }) => change).map(({ documentId }) => documentId),
+    );
     const resolved = nodes.map((node) => ({
       item: toItem(
         draftId,
@@ -87,6 +91,7 @@ function toItem(
     draftId,
     itemKey: draftItemKey(draftId, node.documentId),
     documentId: node.documentId,
+    listId: node.listId,
     origin: node.origin,
     isNew: node.isNew,
     binary: node.binary,

@@ -17,23 +17,29 @@ export function createSpaceMemberGrants(db: Database): FileGrantsPort {
         return role;
       };
       return async (facts) => {
-        if (facts.owner.kind === "account") {
-          return accountId === facts.owner.userId
-            ? [{ node: ownerNode(facts.owner), level: "edit" }]
-            : [];
-        }
         const thread = facts.ownerThread;
         const draftThread = facts.draftOwner?.thread;
         const threads = [thread, draftThread].filter(
           (entry) => entry && entry.createdByUserId !== accountId,
         );
         if (threads.some((entry) => entry?.visibility === "private")) return [];
-        const role = await roleFor(facts.owner.projectId);
-        if (!role) return [];
+        const origin = facts.draftOwner?.projectId;
+        const [role, originRole] = await Promise.all([
+          facts.owner.kind === "account"
+            ? facts.owner.userId === accountId
+              ? ("owner" as const)
+              : null
+            : roleFor(facts.owner.projectId),
+          origin ? roleFor(origin) : ("owner" as const),
+        ]);
+        if (!role || !originRole) return [];
         return [
           {
             node: ownerNode(facts.owner),
-            level: threads.length === 0 && hasSpaceRole(role, "edit") ? "edit" : "read",
+            level:
+              threads.length === 0 && hasSpaceRole(role, "edit") && hasSpaceRole(originRole, "edit")
+                ? "edit"
+                : "read",
           },
         ];
       };

@@ -85,7 +85,7 @@ export function createCopyCommands(db: Database, owner: { userId: string; projec
             };
           },
           undefined,
-          writeAccounts,
+          { accounts: writeAccounts },
         );
         return settled.receipt.result as ContextOperationResult;
       } catch (cause) {

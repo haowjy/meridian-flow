@@ -87,7 +87,7 @@ export function createDrizzleModelEdits(
             refusedEvidence = cause.evidence;
             return { status: "refused" as const, toolResult: cause.toolResult };
           },
-          writesAccountFiles ? [key.accountId] : undefined,
+          writesAccountFiles ? { accounts: [key.accountId] } : undefined,
         );
         return {
           outcome: { status: documentOutcomeOf(result), result },

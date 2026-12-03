@@ -600,7 +600,7 @@ export async function createProductionApp(input: {
       },
     },
   });
-  const spaceMounts = createSpaceMounts(db, treeLists);
+  const spaceMounts = createSpaceMounts(db, treeLists, fileAccessChanges);
   const extractToSpace = createExtractToSpace({
     db,
     projects: projectRepo,

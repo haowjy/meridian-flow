@@ -434,7 +434,12 @@ export async function syncRows(
   const live = replayView(doc, LIVE);
   const liveRows = shownRows(live);
 
-  const kept = [...(await keptDrafts(tx, list))];
+  const draftable = list.kind === "project" || list.kind === "account";
+  const records = listRecords(doc);
+  const ids = draftable
+    ? [...new Set(records.flatMap((record) => (record.draft ? [record.draft] : [])))]
+    : [];
+  const kept = [...(await keptDrafts(tx, ids))];
   const works = new Map<
     string,
     { rows: Map<string, ProjectedRow>; faulted: Set<string>; pending: TreeRecord[] }
@@ -470,7 +475,7 @@ export async function syncRows(
           (id) => liveRows.has(id) || [...next.values()].some((view) => view.has(id)),
         )
       : [];
-  const actors = new Map(listRecords(doc).map((record) => [record.id, record.actor]));
+  const actors = new Map(records.map((record) => [record.id, record.actor]));
   const previousLive = await loadLive(tx, listId);
   const { changed, reassigned, arrivals } = await writeLive(
     tx,
@@ -490,7 +495,7 @@ export async function syncRows(
       .where(and(eq(treeNodeIds.listId, listId), inArray(treeNodeIds.id, batch)));
   await testHook("treeList.afterLiveRows");
 
-  const prev = list.kind === "project" ? await loadDrafts(tx, listId) : new Map();
+  const prev = draftable ? await loadDrafts(tx, listId) : new Map();
   // A draft row reads live's rows on its node and its parent (a move's place),
   // so a live change there changes the owner's list even when the draft's own rows don't.
   // `writeLive` names every node under a changed folder, so the parent covers deeper folders.
@@ -504,7 +509,7 @@ export async function syncRows(
         ),
     ),
   );
-  const holding = await draftsWithText(tx, kept, [...liveIds].filter(isUuid));
+  const holding = await draftsWithText(tx, listId, [...liveIds].filter(isUuid));
   const changedDrafts: string[] = [...holding];
   liveChangedUnder.push(...holding.filter((draftId) => !liveChangedUnder.includes(draftId)));
   const draftLinkChanges: DraftLinkChange[] = [];
@@ -555,22 +560,18 @@ export async function syncRows(
 
 async function draftsWithText(
   tx: DrizzleDb,
-  kept: readonly string[],
+  listId: string,
   documentIds: readonly string[],
 ): Promise<string[]> {
-  if (kept.length === 0 || documentIds.length === 0) return [];
-  const list = (ids: readonly string[]) =>
-    sql.join(
-      ids.map((id) => sql`${id}`),
-      sql`, `,
-    );
+  if (documentIds.length === 0) return [];
   const documents = sql.join(
     documentIds.map((id) => sql`${id}::uuid`),
     sql`, `,
   );
   const rows = await tx.execute<{ draft_id: string }>(sql`
     SELECT DISTINCT text.draft_id AS draft_id
-    FROM (${pendingText(list(kept))}) text
-    WHERE text.document_id IN (${documents})`);
+    FROM (${pendingText(sql`SELECT id FROM drafts`)}) text
+    JOIN tree_node_ids n ON n.id = text.document_id
+    WHERE n.list_id = ${listId}::uuid AND text.document_id IN (${documents})`);
   return rows.map((row) => row.draft_id);
 }

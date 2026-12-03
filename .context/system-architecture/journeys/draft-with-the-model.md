@@ -3,8 +3,8 @@
 A writer asks the model for a chapter, watches it work, then reviews what it drafted and applies it
 or throws it away. In Draft mode the model's writes land in the chat's draft: its tree changes (new
 documents, renames, moves, deletes) and, per document, a fork room of the text, which the writer
-opens and edits as the draft and a press applies to Live or discards. Your files is outside
-the Work and stays live.
+opens and edits as the draft, and a press applies to Live or discards. The draft can stage writes
+in the Space, an editable attachment, and Your files. Each list is applied or discarded separately.
 
 ## Pick the Work
 

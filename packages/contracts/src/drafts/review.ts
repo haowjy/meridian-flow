@@ -50,7 +50,18 @@ export type ModelEditCommandResult = {
   settled?: Settlement[];
 };
 
+export type DraftListScope = {
+  listId: string;
+  scope: "space" | "attached" | "home";
+  targetSpaceId: string | null;
+  pendingDocumentCount: number;
+  pendingFolderCount: number;
+  canApply: boolean;
+  saw: TreeSaw;
+};
+
 export interface DraftItem {
+  listId?: string;
   draftId: DraftId;
   itemKey: DraftItemKey;
   documentId: string;
@@ -85,7 +96,8 @@ export interface DocumentDraftHintsResponse {
 
 export interface DraftItemsResponse {
   items: DraftItem[];
-  folders: { id: string }[];
+  folders: { id: string; listId?: string }[];
+  lists?: DraftListScope[];
   saw: TreeSaw;
 }
 

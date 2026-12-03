@@ -1,4 +1,4 @@
-import type { DocumentId } from "@meridian/contracts/runtime";
+import type { DocumentId, UserId, WorkId } from "@meridian/contracts/runtime";
 import type { Database } from "@meridian/database";
 import { drafts, threads, works } from "@meridian/database/schema";
 import { and, asc, eq, isNotNull, isNull, or, sql } from "drizzle-orm";
@@ -44,11 +44,15 @@ export function createDrizzleWorkDraftPendingStore(db: Database): WorkDraftPendi
         FROM drafts b
         LEFT JOIN (
           SELECT p.draft_id, count(DISTINCT p.document_id) AS count
-          FROM (${pendingDocuments(named)}) p GROUP BY p.draft_id
+          FROM (${pendingDocuments(named)}) p
+          JOIN tree_lists l ON l.id = p.list_id JOIN drafts origin ON origin.id = p.draft_id
+          WHERE l.project_id = origin.project_id GROUP BY p.draft_id
         ) d ON d.draft_id = b.id
         LEFT JOIN (
           SELECT p.draft_id, count(DISTINCT p.folder_id) AS count
-          FROM (${pendingFolders(named)}) p GROUP BY p.draft_id
+          FROM (${pendingFolders(named)}) p
+          JOIN tree_lists l ON l.id = p.list_id JOIN drafts origin ON origin.id = p.draft_id
+          WHERE l.project_id = origin.project_id GROUP BY p.draft_id
         ) f ON f.draft_id = b.id
         WHERE b.id IN (${named})`);
       return rows.map((row) => ({
@@ -144,4 +148,25 @@ export function createDrizzleWorkDraftPendingStore(db: Database): WorkDraftPendi
       }));
     },
   };
+}
+
+/** The stored rollups count the origin list only; foreign lists depend on who is asking. */
+export async function readableDraftCounts(db: Database, workId: WorkId, actor: UserId) {
+  const named = sql`SELECT id FROM drafts WHERE work_id = ${workId}::uuid AND deleted_at IS NULL`;
+  return currentDrizzleDb(db).execute<{ draft_id: string; documents: number; folders: number }>(sql`
+    SELECT p.draft_id, sum(p.documents)::int AS documents, sum(p.folders)::int AS folders
+    FROM (
+      SELECT draft_id, list_id, count(*) AS documents, 0 AS folders
+      FROM (${pendingDocuments(named)}) docs GROUP BY draft_id, list_id
+      UNION ALL
+      SELECT draft_id, list_id, 0 AS documents, count(*) AS folders
+      FROM (${pendingFolders(named)}) dirs GROUP BY draft_id, list_id
+    ) p JOIN tree_lists l ON l.id = p.list_id
+    LEFT JOIN projects s ON s.id = l.project_id
+    WHERE l.user_id = ${actor}::uuid OR (
+      s.deleted_at IS NULL AND EXISTS (
+        SELECT 1 FROM space_members m WHERE m.space_id = s.id AND m.user_id = ${actor}::uuid
+      )
+    )
+    GROUP BY p.draft_id`);
 }

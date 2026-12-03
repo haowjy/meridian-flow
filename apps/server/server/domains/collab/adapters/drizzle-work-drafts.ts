@@ -1,4 +1,4 @@
-import type { DraftId, ThreadId, WorkId } from "@meridian/contracts";
+import type { DraftId, ThreadId, UserId, WorkId } from "@meridian/contracts";
 import { newDraftId } from "@meridian/contracts";
 import type { WorkDraft } from "@meridian/contracts/drafts";
 import type { DocumentRoom } from "@meridian/contracts/protocol";
@@ -8,15 +8,25 @@ import { documentForks, drafts, threads, threadWorks, works } from "@meridian/da
 import { newId } from "@meridian/project-tree";
 import { and, asc, desc, eq, isNotNull, isNull, lte, ne, sql } from "drizzle-orm";
 import { refreshChangedChatDrafts } from "../../../shared/draft-owner.js";
-import { currentDrizzleDb, runInDrizzleTransaction } from "../../../shared/drizzle-transaction.js";
+import {
+  currentDrizzleDb,
+  requireWriteKeys,
+  runInDrizzleTransaction,
+} from "../../../shared/drizzle-transaction.js";
 import type { WorkProjectionMutation } from "../../projects/index.js";
-import type { TreeListStore } from "../../tree/index.js";
+import { type TreeListStore, writeKeysForLists } from "../../tree/index.js";
+import {
+  listsHoldingDraft,
+  lockDraftForPurge,
+  planDraftDisposal,
+} from "./drizzle-draft-tree-lists.js";
+import { readableDraftCounts } from "./drizzle-work-draft-pending.js";
 import { discardTreeRecords } from "./drizzle-work-tree-discard.js";
 
 const DRAFT_PURGE_BATCH = 100;
 
 export type WorkDrafts = {
-  list(workId: WorkId): Promise<WorkDraft[]>;
+  list(workId: WorkId, accountId?: UserId): Promise<WorkDraft[]>;
   create(input: {
     workId: WorkId;
     projectId: string;
@@ -83,13 +93,24 @@ export function createDrizzleWorkDrafts(
     deps.workProjection.mutate({ projects: [projectId], works: [workId] }, run);
 
   return {
-    async list(workId) {
-      const rows = await tx()
-        .select(columns)
-        .from(drafts)
-        .where(and(eq(drafts.workId, workId), isNull(drafts.deletedAt)))
-        .orderBy(desc(drafts.isDefault), asc(drafts.createdAt), asc(drafts.id));
-      return rows.map(answer);
+    async list(workId, accountId) {
+      const [rows, counts] = await Promise.all([
+        tx()
+          .select(columns)
+          .from(drafts)
+          .where(and(eq(drafts.workId, workId), isNull(drafts.deletedAt)))
+          .orderBy(desc(drafts.isDefault), asc(drafts.createdAt), asc(drafts.id)),
+        accountId ? readableDraftCounts(db, workId, accountId) : undefined,
+      ]);
+      if (!counts) return rows.map(answer);
+      const byDraft = new Map(counts.map((count) => [count.draft_id, count]));
+      return rows.map((row) =>
+        answer({
+          ...row,
+          pendingDocumentCount: byDraft.get(row.id)?.documents ?? 0,
+          pendingFolderCount: byDraft.get(row.id)?.folders ?? 0,
+        }),
+      );
     },
 
     create: ({ projectId, workId, draftId, name, userId }) =>
@@ -244,6 +265,7 @@ export function createDrizzleWorkDrafts(
           db,
           {
             label: "draft.purge",
+            retryMissingWriteKeys: true,
             writeKeys: { projects: [projectId] },
           },
           () =>
@@ -252,14 +274,19 @@ export function createDrizzleWorkDrafts(
                 .select({ id: drafts.id })
                 .from(drafts)
                 .where(
-                  and(eq(drafts.id, id), isNotNull(drafts.deletedAt), ne(drafts.isDefault, true)),
+                  and(
+                    eq(drafts.id, id),
+                    lte(drafts.deletedAt, deletionPurgeCutoff(now)),
+                    ne(drafts.isDefault, true),
+                  ),
                 );
               if (!locked) return null;
-              await discardTreeRecords(deps, {
-                draftId: id,
-                list: { kind: "project", projectId },
-                commandId: newId(),
-              });
+              await lockDraftForPurge(db, id);
+              const lists = await listsHoldingDraft(db, id);
+              requireWriteKeys(writeKeysForLists(lists));
+              for (const list of lists)
+                if ((await planDraftDisposal(deps.treeLists, list, [id])).length)
+                  await discardTreeRecords(deps, { draftId: id, list, commandId: newId() });
               const rooms = await tx()
                 .select({ documentId: documentForks.documentId })
                 .from(documentForks)
