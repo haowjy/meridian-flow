@@ -333,7 +333,6 @@ export const PeerCarets = Extension.create<PeerCaretsOptions>({
             update: () => {
               publish();
               draw();
-              initialized = true;
               if (pendingRedraw) {
                 if (view.composing) scheduleAfterComposition();
                 else {
