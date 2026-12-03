@@ -59,7 +59,6 @@ export const inspectImportResponseSchema = z.discriminatedUnion("ok", [
     ok: z.literal(true),
     pin: pinSchema,
     title: z.string(),
-    suggestedName: z.string(),
     plugin: z.string().nullable(),
     plugins: z.array(z.object({ name: z.string(), description: z.string() })),
     items: z.array(itemSchema),

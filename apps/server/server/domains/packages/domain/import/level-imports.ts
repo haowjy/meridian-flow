@@ -5,7 +5,8 @@ import { MANIFEST_PATH, readManifest } from "../mars.js";
 import { IMPORT_RECORD_PATH, type ImportRecord, readPackageImport } from "./import-record.js";
 
 export function levelImports(level: AgentsLevel, live: LevelFiles) {
-  const entries = splitLevel(level, live).imports.map(({ name, source }) => ({
+  const split = splitLevel(level, live);
+  const entries = split.imports.map(({ name, source }) => ({
     name,
     files: source.files,
     record: readPackageImport(source.files).record,
@@ -15,7 +16,7 @@ export function levelImports(level: AgentsLevel, live: LevelFiles) {
     ...Object.keys(live.files),
     ...Object.keys(live.problems),
   ]);
-  return { occupied, held: importsByName(entries, live.directories) };
+  return { split, occupied, held: importsByName(entries, live.directories) };
 }
 
 function importEntry(folderName: string, files: Record<string, string>, record?: ImportRecord) {
@@ -30,9 +31,9 @@ function importEntry(folderName: string, files: Record<string, string>, record?:
 
 export type LevelImport = ReturnType<typeof importEntry>;
 
-export function importsByName(
+function importsByName(
   entries: { name: string; files: Record<string, string>; record?: ImportRecord }[],
-  directories: string[] = [],
+  directories: readonly string[],
 ) {
   const result = new Map<string, LevelImport>();
   for (const { name, files, record } of entries) {

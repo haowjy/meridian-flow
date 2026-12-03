@@ -24,11 +24,12 @@ import { sourceDigest } from "../compile-package.js";
 import { createFetchBudget } from "../fetch-budget.js";
 import { MARS_VERSION, selectVersion } from "../mars.js";
 import { folderOf } from "../package-levels.js";
-import type { createPackageSaver } from "../save-packages.js";
+import type { PackageSaver } from "../save-packages.js";
 import { parseGithubUrl } from "./github-source.js";
 import { IMPORT_RECORD_PATH, type ImportRecord, writeImportRecord } from "./import-record.js";
 import { importSource } from "./import-source.js";
 import { levelImports } from "./level-imports.js";
+import { previewImport } from "./preview-import.js";
 import { resolveLevel } from "./resolve-level.js";
 
 type RunWrite = <T>(operation: () => Promise<T>) => Promise<T>;
@@ -137,7 +138,8 @@ function writesFor(level: Level, live: LevelFiles, plans: ImportPlan[]) {
 export function createPackageImporter(deps: {
   store: AgentRevisionStore;
   levelFiles: AgentLevelFiles;
-  saver: Pick<ReturnType<typeof createPackageSaver>, "previewImport" | "savePackages">;
+  saver: Pick<PackageSaver, "savePackages">;
+  preview: Parameters<typeof previewImport>[0];
 }) {
   const { levelFiles, store, saver } = deps;
 
@@ -275,7 +277,7 @@ export function createPackageImporter(deps: {
       const live = levelImports(level, await levelFiles.read({ level, userId, projectId }));
       const { plans, dropped } = await planImport(fetcher, budget, tree, source, live);
       const [root, ...dependencies] = placePlans(live, plans);
-      const { findings, taken } = await saver.previewImport(userId, {
+      const { findings, taken } = await previewImport(deps.preview, userId, {
         projectId,
         level,
         folderName: root.folderName,
@@ -292,7 +294,6 @@ export function createPackageImporter(deps: {
         ok: true,
         pin: { commit: tree.commit, ref: tree.ref, path: tree.path },
         title: source.name,
-        suggestedName: source.name,
         plugin: source.plugin ?? null,
         plugins: source.plugins,
         items: source.items.filter(({ sourcePath }) => !absent.has(source.pathInTree(sourcePath))),

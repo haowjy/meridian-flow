@@ -1,3 +1,4 @@
+import { agentsRootOf } from "@meridian/contracts/agents";
 import type { DocumentId } from "@meridian/contracts/runtime";
 import { documents } from "@meridian/database/schema";
 import { inArray } from "drizzle-orm";
@@ -8,8 +9,10 @@ import {
   runInRootDrizzleReadSnapshot,
 } from "../../../shared/drizzle-transaction.js";
 import type { AgentLevelFiles, LevelFiles } from "../../packages/index.js";
+import { createProjectContextDocumentStore } from "../context-document-store.js";
+import type { ContextDocument } from "../ports/context-document-store.js";
 import { type ApplyLevelFilesDeps, prepareLevelFiles } from "./apply-level-files.js";
-import { type Candidate, candidatesOf } from "./level-file-candidates.js";
+import { levelTree } from "./level-tree.js";
 
 const CACHED_TEXTS = 2000;
 
@@ -48,16 +51,24 @@ export function createAgentLevelFiles(deps: ApplyLevelFilesDeps): AgentLevelFile
       const read = async () => {
         const files: Record<string, string> = {};
         const problems: Record<string, string> = {};
-        const readable: Candidate[] = [];
-        const { byPath, directories } = await candidatesOf(deps.db, input);
+        const { level, projectId, userId } = input;
+        if (level === "project" && !projectId) return { files, problems, directories: [] };
+        const root = agentsRootOf(level);
+        const store = createProjectContextDocumentStore(
+          deps.db,
+          projectId ?? "",
+          root.scheme,
+          userId,
+        );
+        const readable: { document: ContextDocument; path: string }[] = [];
+        const { byPath, directories } = await levelTree(store, root.path);
         for (const [path, group] of byPath) {
           const [only] = group;
           if (group.length > 1) problems[path] = `${group.length} documents answer to ${path}`;
-          else if (only.document.fileType !== null)
-            problems[path] = `${path} is a stored file, not text`;
-          else if (only.document.filetype !== "source")
+          else if (only.fileType !== null) problems[path] = `${path} is a stored file, not text`;
+          else if (only.filetype !== "source")
             problems[path] = `${path} is a prose document; package files are plain text`;
-          else readable.push(only);
+          else readable.push({ document: only, path });
         }
         const versions = await versionsOf(readable.map(({ document }) => document.id));
         for (let i = 0; i < readable.length; i += ROOM_READ_BATCH_SIZE) {

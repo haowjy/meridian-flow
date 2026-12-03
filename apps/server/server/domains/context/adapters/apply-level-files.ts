@@ -13,7 +13,7 @@ import { type BoundTree, bindTree } from "../copy/bind-tree.js";
 import type { CopySourceFile } from "../ports/context-copy.js";
 import { type CopyTreeDeps, insertPlannedTrees, planCopyTree } from "./context-fs/copy-tree.js";
 import { createSourceTree } from "./context-fs/tree-writes.js";
-import { levelFilePaths } from "./level-file-paths.js";
+import { levelTree } from "./level-tree.js";
 
 export interface ApplyLevelFilesDeps {
   db: Database;
@@ -61,10 +61,10 @@ export async function prepareLevelFiles(
   if (creates.length > 0) {
     if (isInDrizzleTransaction())
       throw new Error("New Agent files must be prepared outside the transaction");
-    const paths = await levelFilePaths(store);
+    const paths = await levelTree(store, root.path);
     const groups = new Map<string, CopySourceFile[]>();
     for (const { path, address, target } of creates) {
-      if (paths.classify(address.path).kind !== "absent") continue;
+      if (paths.classify(path).kind !== "absent") continue;
       const filename = documentFilenameAt(address);
       if (!filename.ok) throw new Error(filename.error.message);
       const dir = address.path.slice(0, address.path.lastIndexOf("/"));
@@ -101,12 +101,12 @@ export async function prepareLevelFiles(
   return {
     async applyFiles() {
       requireWriteKeys(writeKeysForLists([list]));
-      const paths = await levelFilePaths(store);
+      const paths = await levelTree(store, root.path);
       const results = new Map<string, FileChange>();
       const vacant = new Set<string>();
       const deleted: string[] = [];
-      for (const { path, address, base, target } of entries) {
-        const found = paths.classify(address.path);
+      for (const { path, base, target } of entries) {
+        const found = paths.classify(path);
         if (found.kind === "obstructed") {
           results.set(path, { outcome: "skipped", clashes: 1 });
         } else if (found.kind === "absent") {

@@ -35,6 +35,7 @@ import {
   cancelImportInspect,
   closeAgentImport,
   firstImportedFile,
+  type ImportReview,
   type InspectSuccess,
   inspectImportUrl,
   leftOutReason,
@@ -60,38 +61,24 @@ export function AgentImportDialogHost({ projectId }: { projectId: string }) {
   const close = () => closeAgentImport(projectId);
   const { phase } = state;
 
-  const reviewPhase =
-    phase.kind === "review" || phase.kind === "importing"
-      ? phase
-      : phase.kind === "inspecting" && phase.previous
-        ? {
-            kind: "switching" as const,
-            url: phase.url,
-            review: phase.previous.review,
-            selected: phase.previous.selected,
-            level: phase.level,
-            error: null,
-          }
-        : null;
-
   const title =
     phase.kind === "result"
       ? t`Imported ${phase.title}`
-      : reviewPhase
-        ? reviewPhase.review.title
+      : phase.kind === "review"
+        ? phase.review.title
         : t`Import Agents and skills`;
 
   const description =
     phase.kind === "result"
       ? t`Import result`
-      : reviewPhase
+      : phase.kind === "review"
         ? t`Choose what to import and where it goes`
         : t`Paste a GitHub repository address to inspect its Agents and skills`;
 
-  const canGoBack = phase.kind === "review";
+  const canGoBack = phase.kind === "review" && !phase.busy;
 
   const body =
-    phase.kind === "paste" || (phase.kind === "inspecting" && !phase.previous) ? (
+    phase.kind === "paste" || phase.kind === "inspecting" ? (
       <PasteStep
         url={phase.url}
         error={phase.kind === "paste" ? phase.error : null}
@@ -100,17 +87,11 @@ export function AgentImportDialogHost({ projectId }: { projectId: string }) {
         onSubmit={(value) => void inspectImportUrl(projectId, value)}
         onCancel={() => cancelImportInspect(projectId)}
       />
-    ) : reviewPhase ? (
+    ) : phase.kind === "review" ? (
       <ReviewStep
-        review={reviewPhase.review}
-        selected={reviewPhase.selected}
-        level={reviewPhase.level}
+        phase={phase}
         projectId={projectId}
-        error={reviewPhase.kind === "review" ? reviewPhase.error : null}
-        switching={reviewPhase.kind === "switching"}
-        changingCollection={phase.kind === "inspecting" && phase.previous?.level === phase.level}
-        importing={reviewPhase.kind === "importing"}
-        onSelectPlugin={(plugin) => void inspectImportUrl(projectId, reviewPhase.url, { plugin })}
+        onSelectPlugin={(plugin) => void inspectImportUrl(projectId, phase.url, { plugin })}
         onToggleItem={(sourcePath) => toggleImportItem(projectId, sourcePath)}
         onLevelChange={(level) => setImportLevel(projectId, level)}
         onImport={() => void runAgentImport(projectId, queryClient, accountId)}
@@ -294,34 +275,27 @@ function PasteStep({
 }
 
 function ReviewStep({
-  review,
-  selected,
-  level,
+  phase,
   projectId,
-  error,
-  switching,
-  changingCollection,
-  importing,
   onSelectPlugin,
   onToggleItem,
   onLevelChange,
   onImport,
 }: {
-  review: InspectSuccess;
-  selected: ReadonlySet<string>;
-  level: AgentsLevel;
+  phase: ImportReview;
   projectId: string;
-  error: string | null;
-  switching: boolean;
-  changingCollection: boolean;
-  importing: boolean;
   onSelectPlugin: (plugin: string) => void;
   onToggleItem: (sourcePath: string) => void;
   onLevelChange: (level: AgentsLevel) => void;
   onImport: () => void;
 }) {
   const pluginLabelId = useId();
-  const busy = switching || importing;
+  const { review, selected, busy } = phase;
+  const inspecting = busy?.kind === "inspect" ? busy : undefined;
+  const importing = busy?.kind === "import";
+  const changingCollection = inspecting !== undefined && inspecting.plugin !== review.plugin;
+  const level = inspecting?.level ?? phase.level;
+  const error = busy ? null : phase.error;
   const visibleFindings = shownFindings(review.findings);
   const restrictionLost = visibleFindings.filter(
     (finding) => finding.code === "field.restriction-lost",
@@ -331,7 +305,7 @@ function ReviewStep({
   );
   const hasDetails =
     review.leftOut.length > 0 || detailFindings.length > 0 || review.taken.length > 0;
-  const disableImport = busy || (review.items.length > 0 && selected.size === 0);
+  const disableImport = Boolean(busy) || (review.items.length > 0 && selected.size === 0);
 
   return (
     <div className="flex min-h-0 flex-1 flex-col gap-3">
@@ -343,7 +317,7 @@ function ReviewStep({
             </label>
             <Select
               value={review.plugin ?? review.plugins[0]?.name}
-              disabled={busy}
+              disabled={Boolean(busy)}
               onValueChange={onSelectPlugin}
             >
               <SelectTrigger id={pluginLabelId} className="w-full">
@@ -402,14 +376,14 @@ function ReviewStep({
             <Trans>Flow found no Agents or skills it can read here.</Trans>
           </p>
         ) : (
-          <div className={cn("flex flex-col gap-1", switching && "opacity-60")}>
+          <div className={cn("flex flex-col gap-1", inspecting && "opacity-60")}>
             <div className="flex items-center justify-between text-xs text-muted-foreground">
               <span>
                 {selected.size === review.items.length
                   ? plural(review.items.length, { one: "# item", other: "# items" })
                   : t`${selected.size} of ${review.items.length} selected`}
               </span>
-              {switching ? (
+              {inspecting ? (
                 <span className="inline-flex items-center gap-1">
                   <Loader2 aria-hidden className="size-3 animate-spin" />
                   <Trans>Checking…</Trans>
@@ -426,7 +400,7 @@ function ReviewStep({
                       <input
                         type="checkbox"
                         checked={checked}
-                        disabled={busy}
+                        disabled={Boolean(busy)}
                         onChange={() => onToggleItem(item.sourcePath)}
                         className="focus-ring mt-0.5 size-4 shrink-0 rounded accent-primary"
                       />

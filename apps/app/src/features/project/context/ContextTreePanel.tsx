@@ -111,7 +111,10 @@ export function useContextTree({
   const changed = shell?.showing === "live" && shell.offered ? shell.changed : null;
   const activeLocationPath =
     (activeDocumentId && tree?.findDocument(activeDocumentId)?.path) || null;
-  const [pendingOpenId, setPendingOpenId] = useState<string | null>(null);
+  const [pendingOpen, setPendingOpen] = useState<{ id: string; live: boolean } | null>(null);
+  const openWhenListed = useCallback((id: string, options?: { live?: true }) => {
+    setPendingOpen({ id, live: options?.live === true });
+  }, []);
   const [createdFolder, setCreatedFolder] = useState<string | null>(null);
   const [place, setPlace] = useState<{ folderPath: string; activePath: string | null } | null>(
     null,
@@ -178,10 +181,15 @@ export function useContextTree({
 
   const openCreated = useOpenCreatedDocument();
   useEffect(() => {
-    if (!pendingOpenId || !tree) return;
-    const entry = tree.entry(pendingOpenId);
+    if (!pendingOpen || !tree) return;
+    const entry = tree.entry(pendingOpen.id);
     if (entry?.kind !== "file") return;
-    setPendingOpenId(null);
+    setPendingOpen(null);
+    if (pendingOpen.live) {
+      onSelectFile(scheme, entry, { focus: true });
+      onPicked?.();
+      return;
+    }
     void openCreated(
       {
         documentId: entry.documentId,
@@ -191,7 +199,7 @@ export function useContextTree({
       async () => onSelectFile(scheme, entry, { focus: true }),
       onPicked,
     );
-  }, [pendingOpenId, tree, onSelectFile, onPicked, scheme, openCreated]);
+  }, [pendingOpen, tree, onSelectFile, onPicked, scheme, openCreated]);
 
   const owner = useMemo(() => ({ workId: editorWorkId }), [editorWorkId]);
   const deleteEntries = useDeleteContextEntries(projectId);
@@ -229,7 +237,7 @@ export function useContextTree({
                   creating,
                   request: requestCreate,
                   done: onCreateDone,
-                  createdFile: setPendingOpenId,
+                  createdFile: openWhenListed,
                   createdFolder,
                   setCreatedFolder,
                   placeAt: (folderPath) => setPlace({ folderPath, activePath: activeLocationPath }),
@@ -281,6 +289,7 @@ export function useContextTree({
       editCopy,
       onExtractToSpace,
       onCreateDone,
+      openWhenListed,
       isExpanded,
       toggleEntry,
       tree,
@@ -321,7 +330,7 @@ export function useContextTree({
     pickImport,
     openFolder,
     notices,
-    openWhenListed: setPendingOpenId,
+    openWhenListed,
   };
 }
 

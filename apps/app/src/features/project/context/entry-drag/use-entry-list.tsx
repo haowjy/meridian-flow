@@ -67,7 +67,7 @@ export function useEntryList({
     [actions, projectId, removal],
   );
   const runListCopy = useCallback(
-    (copy: ReadyCopy) => void copyEntries(copy, latest.current.selection),
+    (copy: ReadyCopy) => void copyEntries(copy, { selection: latest.current.selection }),
     [copyEntries],
   );
 

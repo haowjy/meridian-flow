@@ -10,8 +10,8 @@ import {
   type PackageDiagnostic,
   sourceDigest,
 } from "./compile-package.js";
-import { importsByName, type LevelImport } from "./import/level-imports.js";
-import { PACKAGES_DIR, splitLevel } from "./level-packages.js";
+import { type LevelImport, levelImports } from "./import/level-imports.js";
+import { PACKAGES_DIR } from "./level-packages.js";
 import { MANIFEST_PATH, readManifest } from "./mars.js";
 
 export interface AgentEntry {
@@ -97,7 +97,7 @@ export function createPackageLevels(input: {
   async function fromFiles(userId: string, projectId: string | undefined) {
     const read = async (level: AgentsLevel): Promise<LivePackageLevel> => {
       const live = await input.levelFiles.read({ level, userId, projectId });
-      const split = splitLevel(level, live);
+      const { split, held } = levelImports(level, live);
       const imports = split.imports.map((item) => ({
         name: item.name,
         package: compile(item.source),
@@ -106,14 +106,7 @@ export function createPackageLevels(input: {
         level,
         root: split.root ? compile(split.root) : null,
         imports,
-        held: importsByName(
-          imports.map(({ name, package: pkg }) => ({
-            name,
-            files: pkg.files,
-            record: pkg.importRecord,
-          })),
-          live.directories,
-        ),
+        held,
       };
     };
     return Promise.all([read("user"), read("project")]);

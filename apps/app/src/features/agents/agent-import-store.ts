@@ -14,12 +14,7 @@ export type ImportedPackage = Extract<ImportPackageResponse, { ok: true }>["pack
 
 export type AgentImportPhase =
   | { kind: "paste"; url: string; error: string | null }
-  | {
-      kind: "inspecting";
-      url: string;
-      level: AgentsLevel;
-      previous?: ImportReview;
-    }
+  | { kind: "inspecting"; url: string }
   | {
       kind: "review";
       url: string;
@@ -27,13 +22,7 @@ export type AgentImportPhase =
       selected: ReadonlySet<string>;
       level: AgentsLevel;
       error: string | null;
-    }
-  | {
-      kind: "importing";
-      url: string;
-      review: InspectSuccess;
-      selected: ReadonlySet<string>;
-      level: AgentsLevel;
+      busy?: { kind: "inspect"; level: AgentsLevel; plugin: string | null } | { kind: "import" };
     }
   | {
       kind: "result";
@@ -41,7 +30,7 @@ export type AgentImportPhase =
       packages: readonly ImportedPackage[];
     };
 
-type ImportReview = Extract<AgentImportPhase, { kind: "review" }>;
+export type ImportReview = Extract<AgentImportPhase, { kind: "review" }>;
 
 export type AgentImportState = {
   open: boolean;
@@ -166,13 +155,17 @@ export function firstImportedFile(
   return content ?? candidates[0] ?? null;
 }
 
+function isImporting(phase: AgentImportPhase) {
+  return phase.kind === "review" && phase.busy?.kind === "import";
+}
+
 export function openAgentImport(
   projectId: string,
   defaultLevel: AgentsLevel = "project",
   url?: string,
 ) {
   const current = read(projectId);
-  if (current.phase.kind === "importing" || (!url && current.phase.kind === "result")) {
+  if (isImporting(current.phase) || (!url && current.phase.kind === "result")) {
     write(projectId, { ...current, open: true, defaultLevel });
     return;
   }
@@ -187,7 +180,7 @@ export function openAgentImport(
 
 export function closeAgentImport(projectId: string) {
   const current = read(projectId);
-  if (current.phase.kind === "importing") {
+  if (isImporting(current.phase)) {
     write(projectId, { ...current, open: false });
     return;
   }
@@ -209,22 +202,23 @@ export async function inspectImportUrl(
   const url = normalizeImportUrl(rawUrl);
   if (!url) return;
   const current = read(projectId);
-  const previous =
-    current.phase.kind === "review"
-      ? current.phase
-      : current.phase.kind === "inspecting"
-        ? current.phase.previous
-        : undefined;
-  const level = options.level ?? previous?.level ?? (projectId ? current.defaultLevel : "user");
-  const plugin = options.plugin ?? previous?.review.plugin;
+  const review = current.phase.kind === "review" ? current.phase : undefined;
+  if (review?.busy?.kind === "import") return;
+  const level = options.level ?? review?.level ?? (projectId ? current.defaultLevel : "user");
+  const plugin = options.plugin ?? review?.review.plugin ?? null;
   abortInspect(projectId);
   const controller = new AbortController();
   inspectControllers.set(projectId, controller);
-  write(projectId, { ...current, phase: { kind: "inspecting", url, level, previous } });
+  write(projectId, {
+    ...current,
+    phase: review
+      ? { ...review, busy: { kind: "inspect", level, plugin } }
+      : { kind: "inspecting", url },
+  });
 
   let phase: AgentImportPhase;
   function failed(error: string): AgentImportPhase {
-    return previous ? { ...previous, error } : { kind: "paste", url: rawUrl, error };
+    return review ? { ...review, busy: undefined, error } : { kind: "paste", url: rawUrl, error };
   }
 
   try {
@@ -246,9 +240,9 @@ export async function inspectImportUrl(
             response.items
               .filter(
                 ({ sourcePath }) =>
-                  !previous ||
-                  previous.review.plugin !== response.plugin ||
-                  previous.selected.has(sourcePath),
+                  !review ||
+                  review.review.plugin !== response.plugin ||
+                  review.selected.has(sourcePath),
               )
               .map(({ sourcePath }) => sourcePath),
           ),
@@ -266,18 +260,19 @@ export async function inspectImportUrl(
 
 export function cancelImportInspect(projectId: string) {
   const current = read(projectId);
-  if (current.phase.kind !== "inspecting") return;
-  abortInspect(projectId);
-  const { url, previous } = current.phase;
-  write(projectId, {
-    ...current,
-    phase: previous ?? { kind: "paste", url, error: null },
-  });
+  const { phase } = current;
+  if (phase.kind === "inspecting") {
+    abortInspect(projectId);
+    write(projectId, { ...current, phase: { kind: "paste", url: phase.url, error: null } });
+  } else if (phase.kind === "review" && phase.busy?.kind === "inspect") {
+    abortInspect(projectId);
+    write(projectId, { ...current, phase: { ...phase, busy: undefined } });
+  }
 }
 
 export function backToImportPaste(projectId: string) {
   const current = read(projectId);
-  if (current.phase.kind !== "review") return;
+  if (current.phase.kind !== "review" || current.phase.busy) return;
   write(projectId, {
     ...current,
     phase: { kind: "paste", url: current.phase.url, error: null },
@@ -286,7 +281,7 @@ export function backToImportPaste(projectId: string) {
 
 export function toggleImportItem(projectId: string, sourcePath: string) {
   const current = read(projectId);
-  if (current.phase.kind !== "review") return;
+  if (current.phase.kind !== "review" || current.phase.busy) return;
   const next = new Set(current.phase.selected);
   if (next.has(sourcePath)) next.delete(sourcePath);
   else next.add(sourcePath);
@@ -296,17 +291,15 @@ export function toggleImportItem(projectId: string, sourcePath: string) {
 export function setImportLevel(projectId: string, level: AgentsLevel) {
   const current = read(projectId);
   const { phase } = current;
-  if (
-    (phase.kind !== "review" && phase.kind !== "inspecting") ||
-    (phase.kind === "inspecting" && !phase.previous) ||
-    phase.level === level
-  )
-    return;
-  // Toggling back can reuse the review still on screen.
-  if (phase.kind === "inspecting" && phase.previous?.level === level) {
-    cancelImportInspect(projectId);
-    return;
-  }
+  if (phase.kind !== "review" || phase.busy?.kind === "import") return;
+  if (phase.busy?.kind === "inspect") {
+    if (phase.busy.level === level || phase.busy.plugin !== phase.review.plugin) return;
+    // Toggling back can reuse the review still on screen.
+    if (phase.level === level) {
+      cancelImportInspect(projectId);
+      return;
+    }
+  } else if (phase.level === level) return;
   void inspectImportUrl(projectId, phase.url, { level });
 }
 
@@ -316,13 +309,13 @@ export async function runAgentImport(
   accountId: string,
 ) {
   const current = read(projectId);
-  if (current.phase.kind !== "review") return;
+  if (current.phase.kind !== "review" || current.phase.busy) return;
   const { url, review, selected, level } = current.phase;
   const allSelected = selected.size === review.items.length;
   const selection = review.items.length > 0 && !allSelected ? [...selected] : undefined;
   write(projectId, {
     ...current,
-    phase: { kind: "importing", url, review, selected, level },
+    phase: { ...current.phase, busy: { kind: "import" } },
   });
 
   try {
@@ -339,11 +332,7 @@ export async function runAgentImport(
       write(projectId, {
         ...latest,
         phase: {
-          kind: "review",
-          url,
-          review,
-          selected,
-          level,
+          ...current.phase,
           error:
             response.error.code === "level-changed"
               ? t`Agent files kept changing. Try the import again.`
@@ -367,11 +356,7 @@ export async function runAgentImport(
     write(projectId, {
       ...latest,
       phase: {
-        kind: "review",
-        url,
-        review,
-        selected,
-        level,
+        ...current.phase,
         error: t`Couldn't finish the import. Try again.`,
       },
     });

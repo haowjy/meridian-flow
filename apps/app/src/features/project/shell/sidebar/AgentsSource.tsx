@@ -11,10 +11,10 @@ import {
 import type { ProjectContextTreeScheme } from "@meridian/contracts/protocol";
 import { sourceAddress } from "@meridian/contracts/protocol";
 import { BookOpen, Bot, Download, FilePlus, FolderPlus, Plus } from "lucide-react";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useRef, useState } from "react";
 import { useDocumentSessionRegistry } from "@/client/account/account-context";
 import { useAgentFiles } from "@/client/query/useAgentFiles";
-import { type TreeViewResult, useTreeList } from "@/client/query/useProjectTree";
+import type { TreeViewResult } from "@/client/query/useProjectTree";
 import { notifyFailure } from "@/components/app/failure-toast";
 import { Button } from "@/components/ui/button";
 import {
@@ -37,6 +37,7 @@ import { useInlineEdit } from "@/components/ui/use-inline-edit";
 import { makeFolders, type TreeActions } from "@/core/project-tree/tree-actions";
 import type { TreeDirectory, TreeEntry, TreeFile, TreeView } from "@/core/project-tree/tree-view";
 import { agentFileAt } from "@/features/agents/AgentFileState";
+import { editCopyOf, expandDeleteOf, isRemovedImport } from "@/features/agents/agent-entry-actions";
 import { writeFirstAgentText, writeFirstText } from "@/features/agents/agent-file-template";
 import { openAgentImport } from "@/features/agents/agent-import-store";
 import { BuiltinAgentFileDialog } from "@/features/agents/BuiltinAgentFileDialog";
@@ -49,9 +50,9 @@ import {
   usePackageSaves,
 } from "@/features/agents/package-save";
 import { type ContextTree, ContextTreeBody, useContextTree } from "../../context/ContextTreePanel";
-import { parentContextEntryPath, validateContextEntryName } from "../../context/context-entry-name";
+import { validateContextEntryName } from "../../context/context-entry-name";
 import { EntryNameField } from "../../context/EntryNameField";
-import { type DragEntry, dragEntry, LIVE_VIEW } from "../../context/entry-drag/entry";
+import { dragEntry } from "../../context/entry-drag/entry";
 import { useEntryActions } from "../../context/entry-drag/entry-actions";
 import { useCopyEntries } from "../../context/entry-drag/execute-copy";
 import type { ReadyCopy } from "../../context/entry-drag/move-plan";
@@ -87,16 +88,6 @@ export function AgentsSource({
   const actions = useEntryActions(projectId);
   const registry = useDocumentSessionRegistry();
   const copyEntries = useCopyEntries(projectId);
-  const projectList = useTreeList({ kind: "project", projectId });
-  const [pendingCopyOpenPath, setPendingCopyOpenPath] = useState<string | null>(null);
-  useEffect(() => {
-    if (!pendingCopyOpenPath || !trees.agents.tree) return;
-    const entry = copyFile(trees.agents.tree, pendingCopyOpenPath);
-    if (!entry) return;
-    setPendingCopyOpenPath(null);
-    onSelectFile("space", entry, { focus: true });
-    onPicked?.();
-  }, [pendingCopyOpenPath, trees.agents.tree, onSelectFile, onPicked]);
   const markOf = useCallback(
     (scheme: ProjectContextTreeScheme) => (file: TreeFile) => {
       const mark = levelFileMark(files, scheme, file.path);
@@ -142,125 +133,59 @@ export function AgentsSource({
     },
     [projectId, files, packages, writable, saves.revision],
   );
-  const expandDeleteOf = useCallback(
-    (level: AgentsLevel, scheme: "space" | "home", tree: TreeView | null) =>
-      (entries: readonly DragEntry[]): readonly DragEntry[] => {
-        if (!tree || !packages) return entries;
-        const deletingNames = new Set<string>();
-        for (const entry of entries) {
-          if (entry.ref.kind !== "folder") continue;
-          const dir = tree.entry(entry.ref.id);
-          if (dir?.kind !== "dir") continue;
-          const at = agentsLocationOf(sourceAddress(scheme, dir.path));
-          if (!at || !/^packages\/[^/]+$/.test(at.path)) continue;
-          const status = statusOf(packages, { level, folder: `${at.path}/` });
-          if (status?.import?.title) deletingNames.add(status.import.title);
+  const editCopy =
+    (scheme: "space" | "home", sourceTree: TreeView | null) => (entry: TreeEntry) => {
+      const projectTree = trees.agents.tree;
+      if (!writable || !sourceTree || !projectTree) return null;
+      const target = editCopyOf(sourceTree, projectTree, scheme, entry);
+      if (!target) return null;
+      return () => {
+        if (target.kind === "open") {
+          if (target.file) {
+            onSelectFile("space", target.file, { focus: true });
+            onPicked?.();
+          } else {
+            notifyFailure({ key: "agent-edit-copy", title: t`Couldn't open` });
+          }
+          return;
         }
-        if (deletingNames.size === 0) return entries;
-        const included = new Set(entries.map((entry) => entry.ref.id));
-        const extra: DragEntry[] = [];
-        for (const pkg of packages) {
-          if (
-            pkg.level !== level ||
-            pkg.state === "removed" ||
-            !pkg.folder ||
-            !pkg.import ||
-            pkg.import.chosen ||
-            pkg.import.requiredBy.length === 0
-          ) {
-            continue;
-          }
-          if (
-            !pkg.import.requiredBy.some((name) => deletingNames.has(name)) ||
-            !pkg.import.requiredBy.every((name) => deletingNames.has(name))
-          ) {
-            continue;
-          }
-          const dir = tree.findFolder(`/.agents/${pkg.folder.replace(/\/$/, "")}`);
-          if (!dir || included.has(dir.entryId)) continue;
-          included.add(dir.entryId);
-          extra.push(dragEntry(dir));
-        }
-        return extra.length > 0 ? [...entries, ...extra] : entries;
-      },
-    [packages],
-  );
-  const editCopyOf = useCallback(
-    (scheme: "space" | "home", sourceTree: TreeView | null) =>
-      (entry: TreeEntry): (() => void) | null => {
-        const projectTree = trees.agents.tree;
-        if (!writable || !sourceTree || !projectTree) return null;
-        const target = editCopyTarget(scheme, entry, sourceTree);
-        if (!target || !copyFile(sourceTree, target.sourceEntry.path)) return null;
-        return () => {
-          if (projectTree.findPath(target.openPath)) {
-            const file = copyFile(projectTree, target.openPath);
-            if (file) {
-              onSelectFile("space", file, { focus: true });
-              onPicked?.();
-            } else {
-              notifyFailure({ key: "agent-edit-copy", title: t`Couldn't open` });
-            }
-            return;
-          }
-          void (async () => {
-            const existingDir = projectTree.findFolder(target.destDirPath);
-            const into =
-              existingDir?.entryId ?? makeFolders(projectTree, actions.project, target.destDirPath);
-            if (
-              !existingDir &&
-              !(await projectList.session?.whenSaved(AbortSignal.timeout(10_000)))
-            ) {
-              throw new Error("The destination folder was not saved");
-            }
-            const sourceEntry = target.sourceEntry;
-            const plan: ReadyCopy = {
-              kind: "ready",
-              destinationName: target.destDirPath.split("/").at(-1) ?? "",
-              scheme: "space",
-              area: {
-                scheme: "space",
-                owner: { workId: editorWorkId },
-                tree: projectTree,
-                writable: true,
-              },
-              into,
-              intoPath: target.destDirPath,
-              copies: [
-                {
-                  entry:
-                    sourceEntry.kind === "file"
-                      ? { kind: "file", id: sourceEntry.documentId }
-                      : { kind: "folder", id: sourceEntry.entryId },
-                  name: sourceEntry.name,
-                  view: LIVE_VIEW,
-                  place: {
-                    scheme,
-                    owner: { workId: editorWorkId },
-                    path: sourceEntry.path,
-                  },
-                },
-              ],
-            };
-            const copied = await copyEntries(plan, null);
+        const { ref, name, view } = dragEntry(target.sourceEntry);
+        const plan: ReadyCopy = {
+          kind: "ready",
+          destinationName: target.destinationName,
+          scheme: "space",
+          area: {
+            scheme: "space",
+            owner: { workId: editorWorkId },
+            tree: projectTree,
+            writable: true,
+          },
+          into: target.into,
+          createFolders: target.createFolders,
+          copies: [
+            {
+              entry: ref,
+              name,
+              view,
+              place: { scheme, owner: { workId: editorWorkId }, path: target.sourceEntry.path },
+            },
+          ],
+        };
+        void copyEntries(plan)
+          .then((copied) => {
+            if (copied === undefined) return;
             if (copied === false) throw new Error("Copy did not place the Agent files");
-            if (copied) setPendingCopyOpenPath(target.openPath);
-          })().catch((detail) => {
+            const file = copied.find(
+              ({ kind, copiedFrom }) => kind === "file" && copiedFrom === target.openFromId,
+            );
+            if (!file) throw new Error("Copy did not place the Agent file");
+            project.openWhenListed(file.id, { live: true });
+          })
+          .catch((detail) => {
             notifyFailure({ key: "agent-edit-copy", title: t`Couldn't copy`, detail });
           });
-        };
-      },
-    [
-      writable,
-      trees.agents.tree,
-      actions.project,
-      projectList.session,
-      editorWorkId,
-      copyEntries,
-      onSelectFile,
-      onPicked,
-    ],
-  );
+      };
+    };
   const shared = { writable, projectId, editorWorkId, activeDocumentId, onSelectFile, onPicked };
   const project = useContextTree({
     ...shared,
@@ -270,8 +195,8 @@ export function AgentsSource({
     meta: markOf("space"),
     crossedOut: crossedOutOf("space"),
     folderEnd: folderEndOf("space"),
-    editCopy: editCopyOf("space", trees.agents.tree),
-    expandDelete: expandDeleteOf("project", "space", trees.agents.tree),
+    editCopy: editCopy("space", trees.agents.tree),
+    expandDelete: (entries) => expandDeleteOf(packages, trees.agents.tree, "project", entries),
   });
   const user = useContextTree({
     ...shared,
@@ -281,8 +206,8 @@ export function AgentsSource({
     meta: markOf("home"),
     crossedOut: crossedOutOf("home"),
     folderEnd: folderEndOf("home"),
-    editCopy: editCopyOf("home", trees.user.tree),
-    expandDelete: expandDeleteOf("user", "home", trees.user.tree),
+    editCopy: editCopy("home", trees.user.tree),
+    expandDelete: (entries) => expandDeleteOf(packages, trees.user.tree, "user", entries),
   });
   const [builtin, setBuiltin] = useState<AgentFileStatus | null>(null);
   const handleEditBuiltinCopy = useCallback(
@@ -376,14 +301,6 @@ export function AgentsSource({
         onEditCopy={writable && trees.agents.tree ? handleEditBuiltinCopy : undefined}
       />
     </SourcePane>
-  );
-}
-
-function isRemovedImport(pkg: AgentPackageStatus): boolean {
-  return (
-    pkg.folder !== "" &&
-    (pkg.state === "removed" ||
-      (pkg.state === "saved" && pkg.savedAt === null && pkg.undoable !== null))
   );
 }
 
@@ -657,59 +574,6 @@ function NewLevelFileRow({
       <EntryNameField form={form} label={label} placeholder={label} />
     </ListRowField>
   );
-}
-
-function copyFile(tree: TreeView, path: string): TreeFile | undefined {
-  const entry = tree.findPath(path);
-  if (!entry || entry.kind === "file") return entry ?? undefined;
-  const skill = tree.findPath(`${path}/SKILL.md`);
-  if (skill?.kind === "file") return skill;
-  for (const id of tree.descendants(entry.entryId)) {
-    const child = tree.entry(id);
-    if (child?.kind === "file") return child;
-  }
-}
-
-function editCopyTarget(
-  scheme: "space" | "home",
-  entry: TreeEntry,
-  sourceTree: TreeView,
-): {
-  sourceEntry: TreeEntry;
-  destDirPath: string;
-  openPath: string;
-} | null {
-  const at = agentsLocationOf(sourceAddress(scheme, entry.path));
-  if (!at) return null;
-  if (scheme === "space" && !at.path.startsWith("packages/")) return null;
-  if (entry.kind === "file") {
-    const agent = /^(?:packages\/[^/]+\/)?agents\/([^/]+)\.md$/.exec(at.path)?.[1];
-    if (agent) {
-      return {
-        sourceEntry: entry,
-        destDirPath: "/.agents/agents",
-        openPath: `/.agents/agents/${agent}.md`,
-      };
-    }
-    const skill = /^(?:packages\/[^/]+\/)?skills\/([^/]+)\/SKILL\.md$/.exec(at.path)?.[1];
-    if (skill) {
-      const folder = sourceTree.findFolder(parentContextEntryPath(entry.path));
-      if (!folder) return null;
-      return {
-        sourceEntry: folder,
-        destDirPath: "/.agents/skills",
-        openPath: `/.agents/skills/${skill}`,
-      };
-    }
-    return null;
-  }
-  const skill = /^(?:packages\/[^/]+\/)?skills\/([^/]+)$/.exec(at.path)?.[1];
-  if (!skill) return null;
-  return {
-    sourceEntry: entry,
-    destDirPath: "/.agents/skills",
-    openPath: `/.agents/skills/${skill}`,
-  };
 }
 
 function makeLevelFile(
