@@ -90,7 +90,7 @@ export async function handleGetTurnContextPreview(
     agentSlug: assembled.agentSlug,
     systemPrompt: assembled.systemPrompt,
     baked: assembled.baked,
-    tools: assembled.tools.map((tool) => ({
+    tools: (assembled.generateRequest.tools ?? []).map((tool) => ({
       type: tool.type,
       name: tool.name,
       description: tool.description,

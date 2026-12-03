@@ -10,7 +10,8 @@ import { creditsExhaustedError, type ModelCall } from "../model-call.js";
 import { MediaResolutionError } from "../ports/media-resolver.js";
 import { appendSubagentActivityForToolChangeBestEffort } from "../spawn/activity-event.js";
 import { admitRun } from "../spawn/run-admission.js";
-import { deferredBuiltinCall } from "../tools/mcp-tools.js";
+import { wrappedBuiltinCall } from "../tools/mcp-tools.js";
+import type { ResolvedToolSurface } from "../tools/types.js";
 import { emitWrongCall } from "../tools/wrong-call.js";
 import { prepareAdoptedWriterTurn, prepareBoundaryRequest } from "./boundary-preparation.js";
 import type { CompactionDecision } from "./compaction/decision.js";
@@ -57,6 +58,7 @@ import { settleSummaryResponses } from "./settle-summary-responses.js";
 import { mapStreamEvent } from "./streaming.js";
 import { resolvedEffort } from "./thread-setup.js";
 import { dispatchToolCall, reduceToolBatch, type ToolDispatchOutcome } from "./tool-dispatch.js";
+import { resolveHeldTools } from "./tool-updates.js";
 import type { AssembledNextTurnContext } from "./turn-context-assembly.js";
 
 type BuiltGenerateRequest = {
@@ -66,11 +68,13 @@ type BuiltGenerateRequest = {
   thread: Thread;
   resolvedModel: AssembledNextTurnContext["resolvedModel"];
   agentContext: AssembledNextTurnContext["agentContext"];
+  held: ResolvedToolSurface;
 };
 
 function buildGenerateRequestFromAssembled(input: {
   assembled: AssembledNextTurnContext;
   runInput: RunLoopInput;
+  registry: OrchestratorDeps["toolRegistry"];
 }): BuiltGenerateRequest {
   const { assembled } = input;
   return {
@@ -79,6 +83,7 @@ function buildGenerateRequestFromAssembled(input: {
     agentSlug: assembled.agentSlug,
     resolvedModel: assembled.resolvedModel,
     agentContext: assembled.agentContext,
+    held: resolveHeldTools(assembled.held, assembled.declaredTools, input.registry),
     request: {
       ...assembled.generateRequest,
       signal: input.runInput.signal,
@@ -476,6 +481,7 @@ export async function executeLoop({
           throw new Error("Request context must be prepared before assistant generation");
         const built = buildGenerateRequestFromAssembled({
           assembled: preparedContext,
+          registry: deps.toolRegistry,
           runInput: input,
         });
         const requestCreditedIds = preparedContext.creditedBlockIds;
@@ -730,15 +736,12 @@ export async function executeLoop({
         let blockSeq = allBlocks.filter(
           (b) => (b.turnId as string) === (currentTurn.id as string),
         ).length;
-        const { policy, connectionGrant, deferredTools } = built.agentContext;
+        const { held } = built;
         const persistedResponse = await persistModelResponse({
           deps,
-          deferredBuiltin:
-            result.finishReason === "tool_use" && policy.has("mcp_call")
-              ? (call) =>
-                  deferredBuiltinCall(call, (name) =>
-                    deferredTools.some((tool) => tool.name === name),
-                  )
+          wrappedBuiltin:
+            result.finishReason === "tool_use" && held.builtins.has("mcp_call")
+              ? (call) => wrappedBuiltinCall(call, held.builtins)
               : undefined,
           runInput: input,
           currentTurn,
@@ -754,7 +757,7 @@ export async function executeLoop({
         currentTurn = persistedResponse.updatedTurn;
         blockSeq = persistedResponse.nextBlockSeq;
         const responseId = persistedResponse.responseId;
-        const { toolCalls: toolCallsFromResult, deferredBuiltins } = persistedResponse;
+        const { toolCalls: toolCallsFromResult, wrappedBuiltins } = persistedResponse;
         allBlocks.push(...persistedResponse.createdBlocks);
 
         if (result.finishReason === "error") {
@@ -772,16 +775,15 @@ export async function executeLoop({
             }
 
             const modelRoute = { model: result.model, provider: result.provider };
-            const advertisedTools = request.tools ?? [];
             const batchOutcomes: ToolDispatchOutcome[] = [];
             for (const call of toolCallsFromResult) {
               if (isCancelled()) {
                 return cancelExit();
               }
 
-              if (!policy.has(call.name)) {
-                const ownName = connectionGrant.call
-                  ? await deps.connections?.ownNameRefusal(thread, call.name)
+              if (!held.builtins.has(call.name)) {
+                const ownName = held.connections.grant.call
+                  ? await deps.connections?.ownNameRefusal(held.connections.triples, call.name)
                   : null;
                 emitWrongCall(eventSink, modelRoute, call, "unknown_tool");
                 const persistedRejection = await persistToolOutcome({
@@ -790,7 +792,11 @@ export async function executeLoop({
                   threadId: input.threadId,
                   turn: currentTurn,
                   call,
-                  outcome: toolPolicyDenial(call.name, ownName, advertisedTools),
+                  outcome: toolPolicyDenial(
+                    call.name,
+                    ownName,
+                    request.tools?.filter(({ name }) => held.builtins.has(name)) ?? [],
+                  ),
                   blockSeq,
                 });
                 blockSeq = persistedRejection.nextBlockSeq;
@@ -831,13 +837,10 @@ export async function executeLoop({
                   credited,
                   replyMutations: reply,
                   modelRoute,
-                  policy,
-                  connectionGrant,
-                  deferredTools,
-                  advertisedTools,
+                  held,
                   ...(built.resolvedModel ? { model: built.resolvedModel } : {}),
                 },
-                deferredBuiltins.get(call.id),
+                wrappedBuiltins.get(call.id),
               );
               blockSeq = blockSeqRef.value;
 

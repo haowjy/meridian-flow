@@ -84,24 +84,24 @@ export async function persistModelResponse(input: {
   computedCost: ComputedModelCost;
   blockSeq: number;
   inboxAckIds: string[];
-  deferredBuiltin?: (call: ToolCallInput) => ToolCallInput | undefined;
+  wrappedBuiltin?: (call: ToolCallInput) => ToolCallInput | undefined;
 }): Promise<{
   responseId: string;
   updatedTurn: Turn;
   createdBlocks: Block[];
   toolCalls: ReturnType<typeof collectToolCalls>;
-  deferredBuiltins: ReadonlyMap<string, ToolCallInput>;
+  wrappedBuiltins: ReadonlyMap<string, ToolCallInput>;
   nextBlockSeq: number;
 }> {
   const { deps, runInput, currentTurn, result, responseId, computedCost } = input;
   let blockSeq = input.blockSeq;
   const responseSeq = currentTurn.responseCount;
   const toolCalls = collectToolCalls(result);
-  const deferredBuiltins = new Map<string, ToolCallInput>();
-  if (input.deferredBuiltin) {
+  const wrappedBuiltins = new Map<string, ToolCallInput>();
+  if (input.wrappedBuiltin) {
     for (const call of toolCalls) {
-      const builtin = input.deferredBuiltin(call);
-      if (builtin) deferredBuiltins.set(call.id, builtin);
+      const builtin = input.wrappedBuiltin(call);
+      if (builtin) wrappedBuiltins.set(call.id, builtin);
     }
   }
   await testHook("response.beforeStore");
@@ -153,7 +153,7 @@ export async function persistModelResponse(input: {
             blockSeq++,
             response.id,
             result.provider,
-            part.type === "tool_use" ? deferredBuiltins.get(part.toolCallId)?.name : undefined,
+            part.type === "tool_use" ? wrappedBuiltins.get(part.toolCallId)?.name : undefined,
           );
           if (blockInput) {
             const block = contentForBlockInput(blockInput);
@@ -189,7 +189,7 @@ export async function persistModelResponse(input: {
     updatedTurn: persistedResponse.result.updatedTurn,
     createdBlocks: persistedResponse.result.createdBlocks,
     toolCalls,
-    deferredBuiltins,
+    wrappedBuiltins,
     nextBlockSeq: blockSeq,
   };
 }

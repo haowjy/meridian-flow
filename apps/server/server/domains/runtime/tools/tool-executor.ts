@@ -38,7 +38,7 @@ import type {
   ToolRegistration,
   ToolRegistry,
 } from "./types.js";
-import { emitWrongCall, teachToolName } from "./wrong-call.js";
+import { emitWrongCall } from "./wrong-call.js";
 
 export type ToolExecutorWithBatch = ToolExecutor & {
   executeTools(calls: ToolCallInput[], ctx: ToolExecutionContext): Promise<ToolExecutionResult[]>;
@@ -361,34 +361,24 @@ export function createToolExecutor(
           errorKind,
         );
     };
-    const advertised = () =>
-      ctx.advertisedTools ??
-      registry.getDefinitions().filter(({ name }) => !ctx.policy || ctx.policy.has(name));
     try {
       if (!registration) {
         reportWrongCall("unknown_tool");
-        return errorResult(
-          call.id,
-          meridianErrorFromTool(
-            teachToolName(`Tool not found: ${call.name}.`, call.name, advertised()),
-          ),
-        );
+        return errorResult(call.id, meridianErrorFromTool(`Tool not found: ${call.name}.`));
       }
 
       if (registration.execution.type === "client") {
         return errorResult(call.id, meridianErrorFromTool("Client tool dispatch not implemented"));
       }
 
-      const deferred =
-        registration.advertise === false &&
-        !ctx.advertisedTools?.some((tool) => tool.name === call.name);
+      const showSchema = ctx.held?.builtins.has(call.name) ?? false;
       if (call.argumentsParseError) {
         reportWrongCall("arguments_parse");
         const { raw, message } = call.argumentsParseError;
         const fragment = raw.length > 200 ? `${raw.slice(0, 200)}…` : raw;
         return executionErrorResult(call.id, registration, {
           kind: "arguments_parse",
-          message: `Tool arguments for "${call.name}" were not valid JSON and could not be parsed or repaired (${message}). Received: ${fragment}${deferred ? `\n${renderInputSchema(registration.definition)}` : ""}`,
+          message: `Tool arguments for "${call.name}" were not valid JSON and could not be parsed or repaired (${message}). Received: ${fragment}${showSchema ? `\n${renderInputSchema(registration.definition)}` : ""}`,
           arguments: call.arguments,
         });
       }
@@ -405,7 +395,7 @@ export function createToolExecutor(
           return {
             toolCallId: call.id,
             content: textContent(
-              renderInvalidArguments(call.name, issues, registration.definition, deferred),
+              renderInvalidArguments(call.name, issues, registration.definition, showSchema),
             ),
             result: toJsonValue(invalidArgumentsResult(issues)),
             isError: true,
@@ -430,8 +420,7 @@ export function createToolExecutor(
         turnId: ctx.turnId as string,
         responseIdentity: ctx.responseIdentity,
         agentSlug: ctx.agentSlug,
-        connectionGrant: ctx.connectionGrant,
-        deferredTools: ctx.deferredTools,
+        held: ctx.held,
         reportWrongCall,
         ...(ctx.frontiers ? { frontiers: ctx.frontiers } : {}),
         ...(ctx.shownNames ? { shownNames: ctx.shownNames } : {}),

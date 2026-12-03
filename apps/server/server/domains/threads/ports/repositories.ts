@@ -253,6 +253,7 @@ export interface PromptBakeContent {
   composedSystemPrompt: string;
   bakedSkillSlugs: string[];
   bakedTools: JsonValue;
+  bakedToolAccess?: PromptBake["bakedToolAccess"];
   bakedConnections: McpBakedConnection[];
   contentHash: string;
 }

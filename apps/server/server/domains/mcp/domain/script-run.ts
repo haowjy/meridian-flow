@@ -36,7 +36,7 @@ const MEDIA_LEFT_OUT = (count: number) =>
 
 export interface ScriptRunRequest {
   thread: { id: string; userId: UserId };
-  bake: { bakedConnections: readonly McpBakedConnection[] };
+  heldConnections: readonly McpBakedConnection[];
   code: string;
   signal: AbortSignal;
   origin: { turnId: string; modelResponseId: string; toolCallId: string };
@@ -110,7 +110,7 @@ export function createScriptRuns(deps: {
       const settled = inFlight.run(async () => {
         const call = await deps.tools.callConnectionTool({
           thread: request.thread,
-          bake: request.bake,
+          heldConnections: request.heldConnections,
           id,
           arguments: sent,
           signal,
@@ -128,13 +128,17 @@ export function createScriptRuns(deps: {
     };
 
     async function conclude(call: ConnectionCall, mine: number, id: string, sent: JsonObject) {
-      const shaped = await deps.tools.shapeCall({ id, arguments: sent, bake: request.bake }, call, {
-        schema: false,
-        reply: async (_recordId, reply) => {
-          const text = textOf(reply);
-          return { text: cut(text, ROW_REPLY_CHARS), cut: text.length > ROW_REPLY_CHARS };
+      const shaped = await deps.tools.shapeCall(
+        { id, arguments: sent, heldConnections: request.heldConnections },
+        call,
+        {
+          schema: false,
+          reply: async (_recordId, reply) => {
+            const text = textOf(reply);
+            return { text: cut(text, ROW_REPLY_CHARS), cut: text.length > ROW_REPLY_CHARS };
+          },
         },
-      });
+      );
       let { result } = shaped;
       let value: Json = null;
       let tooLarge: string | null = null;

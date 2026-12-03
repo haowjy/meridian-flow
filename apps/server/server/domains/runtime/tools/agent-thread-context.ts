@@ -5,6 +5,7 @@ import {
   type ResolvedAgentConfiguration,
   type ToolPolicy,
 } from "@meridian/contracts/agents";
+import type { McpConnectionGrant } from "@meridian/contracts/mcp";
 import type { PromptBakeAgent, Thread } from "@meridian/contracts/threads";
 import type { GenerateRequest, Tool } from "@meridian-flow/runtime/gateway";
 import type {
@@ -18,7 +19,7 @@ import { readChainPermission } from "../loop/permissions/agent-chain.js";
 import { advertiseTools } from "../loop/permissions/tool-policy.js";
 import { boundAgentIdentity } from "../loop/thread-setup.js";
 import { deferredToolDefinition } from "./tool-registry.js";
-import type { ConnectionGrant, ToolRegistry } from "./types.js";
+import type { ToolRegistry } from "./types.js";
 
 export interface AgentThreadTurnContext {
   agentSlug: string;
@@ -30,8 +31,7 @@ export interface AgentThreadTurnContext {
   appendPrompt: string | undefined;
   subagentGuidance: string | undefined;
   permissionGuidance: string | undefined;
-  policy: ToolPolicy;
-  connectionGrant: ConnectionGrant;
+  connectionGrant: McpConnectionGrant;
 }
 
 export interface ResolveAgentThreadTurnContextInput {
@@ -102,7 +102,6 @@ export async function resolveAgentThreadTurnContext(
     }),
     tools,
     deferredTools,
-    policy,
     connectionGrant,
     agentBody,
     appendPrompt: binding.invocationOverlay?.appendSystemPrompt,

@@ -208,7 +208,7 @@ else
       await projectActiveHistoryWithBakes(
         context.turns,
         context.blocks,
-        thread.ref,
+        thread,
         rig.repos.promptBakes,
       );
       const next = await (

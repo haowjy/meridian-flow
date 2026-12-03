@@ -1,25 +1,17 @@
-import type { PromptBake, Turn } from "@meridian/contracts/threads";
-import { bakeAt, type ThreadRepositories } from "../../threads/index.js";
+import type { Turn } from "@meridian/contracts/threads";
+import { readHeldSurface, type ThreadRepositories } from "../../threads/index.js";
 import type { ToolRegistry } from "../tools/types.js";
-import { isJsonObject } from "./block-helpers.js";
-
-export function bakeHasHistoryTool(bake: Pick<PromptBake, "bakedTools">): boolean {
-  return (
-    Array.isArray(bake.bakedTools) &&
-    bake.bakedTools.some((tool) => isJsonObject(tool) && tool.name === "thread_history")
-  );
-}
-
 export async function historyReadableAt(
   deps: {
     repos: Pick<ThreadRepositories, "threads" | "turns" | "promptBakes">;
     toolRegistry?: Pick<ToolRegistry, "getRegistration">;
   },
   turn: Turn,
-  knownTurns?: readonly Turn[],
 ): Promise<boolean> {
-  const bake = await bakeAt(deps.repos, turn, knownTurns);
-  return bake
-    ? bakeHasHistoryTool(bake)
+  const owner = await deps.repos.threads.findByIdIncludingDeleted(turn.threadId as never);
+  if (!owner) throw new Error(`History owner thread not found: ${turn.threadId}`);
+  const held = await readHeldSurface(deps.repos, owner, turn);
+  return held
+    ? Object.hasOwn(held.builtins, "thread_history")
     : deps.toolRegistry?.getRegistration("thread_history") !== undefined;
 }

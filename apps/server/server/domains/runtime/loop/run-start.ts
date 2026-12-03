@@ -29,7 +29,7 @@ import {
   type PreparedLoop,
   type RunLoopInput,
 } from "./run-turn-port.js";
-import { persistPreparedPromptBake } from "./turn-context-assembly.js";
+import { applyPersistedBake, persistPreparedPromptBake } from "./turn-context-assembly.js";
 import { persistWriterTurn } from "./writer-enqueue.js";
 
 export async function prepareLoop(
@@ -308,10 +308,7 @@ async function runDrainTurn(
         };
       }
       const pendingBake = preflight?.assembled.pendingBake;
-      const rebake =
-        pendingBake && pendingBake.kind !== "initial"
-          ? { cause: pendingBake.kind, content: pendingBake.content }
-          : undefined;
+      const rebake = pendingBake?.kind === "swap" ? pendingBake : undefined;
       const epochBoundary = rebake
         ? createLocalTurn({
             threadId: input.threadId,
@@ -374,9 +371,8 @@ async function runDrainTurn(
         persistPromptBake: preflight
           ? async () => {
               if (epochBoundary && rebake) {
-                await rebakeThread(deps, {
+                const bake = await rebakeThread(deps, {
                   threadId: input.threadId,
-                  reason: rebake.cause,
                   bakeContent: rebake.content,
                   boundaryTurn: epochBoundary,
                 });
@@ -384,6 +380,7 @@ async function runDrainTurn(
                 if (!saved) throw new Error("Prompt epoch did not write its boundary turn");
                 Object.assign(epochBoundary, saved);
                 preflight.assembled.pendingBake = undefined;
+                applyPersistedBake(preflight.assembled, bake, rebake.refreshedWorkBinding);
                 // The epoch was appended under the same lock, just before these planned turns.
                 for (const event of events) {
                   if (event.type === "turn.created" && event.turn.prevTurnId === prevTurnId) {
@@ -393,16 +390,25 @@ async function runDrainTurn(
                 }
                 return;
               }
-              await persistPreparedPromptBake(
-                preflight.assembled,
-                deps.repos.threads.bakeInitialPrompt.bind(deps.repos.threads),
-              );
-              deps.afterCommit(() =>
-                deps.connections?.saved(
-                  preflight.assembled.thread,
-                  preflight.assembled.bakedConnections,
-                ),
-              );
+              if (pendingBake?.kind === "initial") {
+                await persistPreparedPromptBake(
+                  preflight.assembled,
+                  deps.repos.threads.bakeInitialPrompt.bind(deps.repos.threads),
+                );
+                deps.afterCommit(() =>
+                  deps.connections?.saved(
+                    preflight.assembled.thread,
+                    preflight.assembled.held.connections,
+                  ),
+                );
+              } else if (preflight.addedConnections?.length) {
+                deps.afterCommit(() =>
+                  deps.connections?.saved(
+                    preflight.assembled.thread,
+                    preflight.addedConnections ?? [],
+                  ),
+                );
+              }
             }
           : undefined,
         admit: async () => {

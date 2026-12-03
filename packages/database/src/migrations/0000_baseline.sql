@@ -107,6 +107,7 @@ CREATE TABLE "prompt_bakes" (
 	"agent" jsonb,
 	"baked_skill_slugs" jsonb NOT NULL,
 	"baked_tools" jsonb NOT NULL,
+	"baked_tool_access" jsonb,
 	"baked_connections" jsonb DEFAULT '[]'::jsonb NOT NULL,
 	"content_hash" text NOT NULL,
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL

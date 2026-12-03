@@ -48,7 +48,7 @@ export interface ConnectionToolsDeps {
 
 export interface CallRequest {
   thread: { id: string; userId: UserId };
-  bake: { bakedConnections: readonly McpBakedConnection[] };
+  heldConnections: readonly McpBakedConnection[];
   id: string;
   arguments: JsonObject;
   signal: AbortSignal;
@@ -96,7 +96,7 @@ export function createConnectionTools(deps: ConnectionToolsDeps) {
   async function callConnectionTool(request: CallRequest): Promise<ConnectionCall> {
     const parts = splitId(request.id);
     const held = parts
-      ? request.bake.bakedConnections.find((connection) => connection.name === parts.connection)
+      ? request.heldConnections.find((connection) => connection.name === parts.connection)
       : undefined;
     const pin = held ? await deps.store.findPin(held.pinId) : null;
     const tool = parts ? pin?.pin.tools.find((candidate) => candidate.name === parts.tool) : null;
@@ -202,7 +202,7 @@ export function createConnectionTools(deps: ConnectionToolsDeps) {
   }
 
   async function shapeCall(
-    request: Pick<CallRequest, "id" | "arguments" | "bake" | "heldDeferred">,
+    request: Pick<CallRequest, "id" | "arguments" | "heldConnections" | "heldDeferred">,
     call: ConnectionCall,
     how: {
       schema: boolean;
@@ -327,8 +327,10 @@ export function createConnectionTools(deps: ConnectionToolsDeps) {
     };
   }
 
-  async function heldIds(request: Pick<CallRequest, "bake" | "heldDeferred">): Promise<string> {
-    const connections = await catalogueLines(request.bake.bakedConnections);
+  async function heldIds(
+    request: Pick<CallRequest, "heldConnections" | "heldDeferred">,
+  ): Promise<string> {
+    const connections = await catalogueLines(request.heldConnections);
     const names = [...(request.heldDeferred ?? []), ...connections];
     return names.length ? `Available tools: ${names.join(", ")}.` : "No tools are available here.";
   }
@@ -341,7 +343,7 @@ export function createConnectionTools(deps: ConnectionToolsDeps) {
   }
 
   async function describe(request: {
-    bake: { bakedConnections: readonly McpBakedConnection[] };
+    heldConnections: readonly McpBakedConnection[];
     names: readonly string[];
     heldDeferred?: readonly string[];
   }): Promise<{ result: McpDescribeResult; isError: boolean }> {
@@ -350,7 +352,7 @@ export function createConnectionTools(deps: ConnectionToolsDeps) {
     let available: string | undefined;
     for (const name of request.names) {
       const parts = splitId(name);
-      const held = request.bake.bakedConnections.find(
+      const held = request.heldConnections.find(
         (connection) => connection.name === (parts ? parts.connection : name),
       );
       const pin = held ? await deps.store.findPin(held.pinId) : null;

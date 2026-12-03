@@ -497,7 +497,7 @@ else
         return await projectActiveHistoryWithBakes(
           context.turns,
           context.blocks,
-          fork.ref,
+          fork,
           rig.repos.promptBakes,
         );
       }
@@ -1056,19 +1056,24 @@ else
         ],
       });
       const rig = await fixture({ history: "brief history", gateway });
-      rig.deps.toolExecutor.executeTool = async () => {
+      const abort = async () => {
         throw new DOMException("internal timeout", "AbortError");
       };
+      rig.deps.toolRegistry.register({
+        source: "core",
+        definition: {
+          type: "function",
+          name: "ls",
+          description: "List",
+          inputSchema: { type: "object", properties: {} },
+        },
+        input: z.object({}),
+        execution: { type: "server", handler: abort },
+      });
+      rig.deps.toolExecutor.executeTool = abort;
       const run = await rig.orchestrator.prepare({
         threadId: rig.threadId,
-        tools: [
-          {
-            type: "function",
-            name: "ls",
-            description: "List",
-            inputSchema: { type: "object", properties: {} },
-          },
-        ],
+        tools: rig.deps.toolRegistry.getDefinitions(),
         userText: "Continue.",
       });
       expect((await run.execute()).status).toBe("error");

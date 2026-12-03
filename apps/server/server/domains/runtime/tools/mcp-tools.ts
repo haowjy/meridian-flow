@@ -4,7 +4,12 @@ import { z } from "zod";
 import type { ConnectionsPort, ScriptLimitsPort } from "../ports/connections.js";
 import { renderInputSchema } from "./invalid-arguments.js";
 import { modelToolSchema } from "./model-tool-schema.js";
-import type { ToolCallInput, ToolHandlerContext, ToolRegistration } from "./types.js";
+import type {
+  ResolvedToolSurface,
+  ToolCallInput,
+  ToolHandlerContext,
+  ToolRegistration,
+} from "./types.js";
 
 const DescribeInputSchema = z
   .object({
@@ -18,18 +23,22 @@ const DescribeInputSchema = z
 
 const CallInputSchema = z
   .object({
-    tool: z.string().min(1).describe("Tool name (e.g. save_agents or notes/search_notes)."),
+    tool: z
+      .string()
+      .min(1)
+      .refine((name) => name !== "mcp_call", "mcp_call cannot call itself.")
+      .describe("Tool name (e.g. save_agents or notes/search_notes)."),
     arguments: z.record(z.string(), z.unknown()).default({}),
   })
   .strict();
 
-export function deferredBuiltinCall(
+export function wrappedBuiltinCall(
   call: ToolCallInput,
-  held: (name: string) => boolean,
+  held: ResolvedToolSurface["builtins"],
 ): ToolCallInput | undefined {
   if (call.name !== "mcp_call" || call.argumentsParseError) return;
   const input = CallInputSchema.safeParse(call.arguments);
-  if (input.success && held(input.data.tool)) {
+  if (input.success && held.has(input.data.tool)) {
     return { id: call.id, name: input.data.tool, arguments: input.data.arguments };
   }
 }
@@ -48,7 +57,7 @@ Limits: ${limits.wallMs / 1000} seconds, ${limits.maxValueBytes / 1_000_000} MB 
 
 const text = (value: string): ToolContentPart => ({ type: "text", text: value || '""' });
 
-function callerOf(ctx: ToolHandlerContext) {
+function callerOf(ctx: ToolHandlerContext, operation: "call" | "describe" | "run") {
   if (!ctx.responseIdentity || !ctx.toolCallId)
     throw new Error("A connection tool needs the model response that called it");
   return {
@@ -57,14 +66,11 @@ function callerOf(ctx: ToolHandlerContext) {
     modelResponseId: ctx.responseIdentity.modelResponseId,
     toolCallId: ctx.toolCallId,
     signal: ctx.signal,
+    connections:
+      ctx.held && (operation === "run" || ctx.held.connections.grant[operation])
+        ? ctx.held.connections.triples
+        : [],
   };
-}
-
-function unknownTool(name: string, held: readonly string[]): string {
-  const available = held.length
-    ? `Available tools: ${held.join(", ")}.`
-    : "No tools are available here.";
-  return `This chat holds no tool ${JSON.stringify(name)}. ${available}`;
 }
 
 async function describeTools(
@@ -75,16 +81,12 @@ async function describeTools(
   const builtin: McpDescribeResult = { items: [], text: "" };
   const external: string[] = [];
   const definitions: string[] = [];
-  const deferred = ctx.deferredTools ?? [];
-  const held = deferred.map((tool) => tool.name);
+  const held = [...(ctx.held?.deferred ?? [])];
   for (const name of names) {
-    const tool = deferred.find((tool) => tool.name === name);
+    const tool = ctx.held?.builtins.get(name);
     if (tool) {
       builtin.items.push({ name, kind: "tool", connection: null, tool: name });
       definitions.push(`${name} — ${tool.description}\n${renderInputSchema(tool)}`);
-    } else if (!ctx.connectionGrant?.describe) {
-      builtin.items.push({ name, kind: "unknown", connection: null, tool: null });
-      definitions.push(unknownTool(name, held));
     } else {
       external.push(name);
     }
@@ -94,7 +96,7 @@ async function describeTools(
   if (!external.length) {
     return { result: builtin, isError: builtin.items.every((item) => item.kind === "unknown") };
   }
-  const described = await connections.describe(callerOf(ctx), {
+  const described = await connections.describe(callerOf(ctx, "describe"), {
     names: external,
     heldDeferred: held,
   });
@@ -116,7 +118,7 @@ export function createMcpToolRegistrations(connections: ConnectionsPort): ToolRe
         type: "function",
         name: "mcp_describe",
         description:
-          "Read a deferred built-in or connection tool's description and input schema. Pass a connection name to list its tools.",
+          "Read a built-in or connection tool's description and input schema. Pass a connection name to list its tools.",
         inputSchema: modelToolSchema(DescribeInputSchema),
       },
       input: DescribeInputSchema,
@@ -150,7 +152,7 @@ export function createMcpToolRegistrations(connections: ConnectionsPort): ToolRe
       execution: {
         type: "server",
         handler: async (input: unknown, ctx: ToolHandlerContext) => {
-          const { result, isError } = await connections.run(callerOf(ctx), {
+          const { result, isError } = await connections.run(callerOf(ctx, "run"), {
             code: (input as z.output<typeof RunInputSchema>).code,
             emit: (event) => ctx.emitConnectionCall?.(event),
           });
@@ -164,7 +166,7 @@ export function createMcpToolRegistrations(connections: ConnectionsPort): ToolRe
         type: "function",
         name: "mcp_call",
         description:
-          "Call a deferred built-in by name or a connection tool by <connection>/<tool>. Use mcp_describe for its input schema.",
+          "Call a built-in other than mcp_call by name, or a connection tool by <connection>/<tool>. Use mcp_describe for its input schema.",
         inputSchema: modelToolSchema(CallInputSchema),
       },
       input: CallInputSchema,
@@ -181,21 +183,8 @@ export function createMcpToolRegistrations(connections: ConnectionsPort): ToolRe
         type: "server",
         handler: async (input: unknown, ctx: ToolHandlerContext) => {
           const parsed = input as z.output<typeof CallInputSchema>;
-          const held = ctx.deferredTools?.map((tool) => tool.name) ?? [];
-          if (!ctx.connectionGrant?.call) {
-            const result: McpCallResult = {
-              id: parsed.tool,
-              arguments: parsed.arguments as JsonObject,
-              connection: null,
-              tool: null,
-              recordId: null,
-              outcome: "unknown_tool",
-              code: "mcp_unknown_tool",
-              message: unknownTool(parsed.tool, held),
-            };
-            return { isError: true as const, output: result };
-          }
-          const { result, isError } = await connections.call(callerOf(ctx), {
+          const held = [...(ctx.held?.deferred ?? [])];
+          const { result, isError } = await connections.call(callerOf(ctx, "call"), {
             id: parsed.tool,
             heldDeferred: held,
             arguments: parsed.arguments as JsonObject,
