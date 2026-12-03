@@ -1,13 +1,12 @@
 import type { WriteOrdinals } from "@meridian/agent-edit/integration";
 import { editHandle } from "@meridian/agent-edit/integration";
-import type { DocumentId, ThreadId, TurnId } from "@meridian/contracts";
+import type { DocumentId, ThreadId } from "@meridian/contracts";
 import {
   type Database,
   documentEdits,
   treeEditReceiptNodes,
   treeEditReceipts,
 } from "@meridian/database";
-import { commands } from "@meridian/database/schema";
 import { and, desc, eq, inArray, isNotNull, like, or, sql } from "drizzle-orm";
 import { currentDrizzleDb } from "../../../shared/drizzle-transaction.js";
 import type { AgentTreeHistory, NodeHistory, TreeReceipt } from "../contracts.js";
@@ -37,33 +36,6 @@ export function createDrizzleTreeHistory(
     return Object.fromEntries(
       rows.flatMap((row) => (row.wId !== null && row.commandId ? [[row.wId, row.commandId]] : [])),
     );
-  };
-  const reversing = async (ids: string[]) =>
-    ids.length === 0
-      ? []
-      : await tx().select().from(treeEditReceipts).where(inArray(treeEditReceipts.reverses, ids));
-  const turnReceipts = async (threadId: ThreadId, turnId: TurnId) => {
-    const mine = await tx()
-      .select()
-      .from(treeEditReceipts)
-      .where(and(eq(treeEditReceipts.threadId, threadId), eq(treeEditReceipts.turnId, turnId)))
-      .orderBy(desc(treeEditReceipts.seq));
-    const undoneBy = await reversing(mine.map((row) => row.id));
-    const commandIds = undoneBy.flatMap((row) => (row.commandId ? [row.commandId] : []));
-    const cardCommands = new Set(
-      commandIds.length === 0
-        ? []
-        : (
-            await tx()
-              .select({ id: commands.id })
-              .from(commands)
-              .where(and(inArray(commands.id, commandIds), eq(commands.kind, "reverse_turn")))
-          ).map((row) => row.id as string),
-    );
-    const byCard = undoneBy.filter(
-      (row) => row.kind === "undo" && row.commandId !== null && cardCommands.has(row.commandId),
-    );
-    return { mine, undoneBy, byCard };
   };
   return {
     async recordAgentTreeChange(input) {
@@ -117,37 +89,6 @@ export function createDrizzleTreeHistory(
         .where(and(eq(treeEditReceipts.turnId, turnId), isNotNull(treeEditReceipts.draftId)))
         .limit(1);
       return row !== undefined;
-    },
-
-    async turnSteps(threadId, turnId) {
-      const { mine, undoneBy, byCard } = await turnReceipts(threadId, turnId);
-      const reversedIds = new Set(undoneBy.flatMap((row) => (row.reverses ? [row.reverses] : [])));
-      const undoneByCard = new Set(byCard.map((row) => row.reverses)).size;
-      const chosen = mine.filter((row) => row.kind !== "undo" && !reversedIds.has(row.id));
-      if (chosen.length === 0) return { open: [], undoneByCard };
-      const touched = await tx()
-        .select({
-          receiptId: treeEditReceiptNodes.receiptId,
-          nodeId: treeEditReceiptNodes.nodeId,
-        })
-        .from(treeEditReceiptNodes)
-        .where(
-          inArray(
-            treeEditReceiptNodes.receiptId,
-            chosen.map((row) => row.id),
-          ),
-        );
-      return {
-        open: chosen.map((row) => {
-          const own = touched.filter((node) => node.receiptId === row.id);
-          return receiptOf(
-            row,
-            own.map((node) => node.nodeId),
-            0,
-          );
-        }),
-        undoneByCard,
-      };
     },
 
     async nodeLeftAt(threadId, at, holds) {

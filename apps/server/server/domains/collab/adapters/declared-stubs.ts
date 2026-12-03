@@ -1,24 +1,4 @@
-import type { TurnReversalAccess } from "../contracts.js";
 import type { DocumentProjectionDiagnostics } from "../domain/document-projection-refresher.js";
-import type { TurnReversalServiceDeps } from "../domain/turn-reversal-service.js";
-
-function threadContextReversalUnsupported(): never {
-  throw new Error("Thread context reversal is not configured");
-}
-
-export const UNSUPPORTED_THREAD_CONTEXT_REVERSAL_COMMAND_DEPS = {
-  async listTurnTargets() {
-    return threadContextReversalUnsupported();
-  },
-  threadContext: {
-    async requireThreadOwner() {
-      return threadContextReversalUnsupported();
-    },
-  },
-} satisfies Pick<TurnReversalServiceDeps, "listTurnTargets" | "threadContext">;
-
-export const UNSUPPORTED_REVERSE_THREAD_CONTEXT: TurnReversalAccess["reverseThreadContext"] =
-  async () => threadContextReversalUnsupported();
 
 export const SILENT_DOCUMENT_PROJECTION_DIAGNOSTICS: DocumentProjectionDiagnostics = {
   failed() {},

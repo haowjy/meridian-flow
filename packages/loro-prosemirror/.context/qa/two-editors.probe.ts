@@ -1,3 +1,4 @@
+import { reverseRoomEdits } from "@meridian/document-model/test-support";
 import { createRequire } from "node:module";
 import { dirname, join } from "node:path";
 import {
@@ -16,7 +17,6 @@ import {
   STRUCTURE_KEY,
   StructureView,
   undoEdits,
-  undoPress,
 } from "@meridian/document-model";
 import { isOrderKey } from "@meridian/document-model/test-support";
 import { buildDocumentSchema } from "@meridian/prosemirror-schema";
@@ -963,8 +963,8 @@ function racedRemovals(): string[] {
           r.a.view.dispatch(r.a.view.state.tr.delete(posOf(r.a, "a") + 1, posOf(r.a, "a") + 2));
           r.a.history.endStep();
           live.importBatch(r.a.docs.exportSince(live.version()));
-          const pressed = command((cmd) => applyBlocks(cmd, "all").pressed);
-          command((cmd) => undoPress(cmd, pressed));
+          const pressed = command((cmd) => applyBlocks(cmd, "all").edits);
+          command((cmd) => reverseRoomEdits(cmd, pressed));
           send(live, r.a);
           send(live, r.b);
           if (shown(r.a) !== "irst.|Last.") return `undone press: A shows "${shown(r.a)}" before its Ctrl+Z`;
@@ -1812,7 +1812,7 @@ function racedRemovals(): string[] {
       const since = draft.shownVersion();
       edit(de);
       const stored = editSince(draft, since, draft.version().keys());
-      const pressed = command((cmd) => applyBlocks(cmd, "all").pressed);
+      const pressed = command((cmd) => applyBlocks(cmd, "all").edits);
       if (then === "nothing") {
         const applied = shown(de);
         const ran = runHistory(de, "undo");
@@ -1821,7 +1821,7 @@ function racedRemovals(): string[] {
         if (!holds(shown(de), before)) return `applied ${name}: Ctrl+Z gave "${shown(de)}", wanted "${before}"`;
         return changedBlocks(draft).length ? null : `applied ${name}: Ctrl+Z left nothing pending`;
       }
-      const undone = command((cmd) => undoPress(cmd, pressed));
+      const undone = command((cmd) => reverseRoomEdits(cmd, pressed));
       if (then === "Ctrl+Z") {
         const pending = shown(de);
         runHistory(de, "undo");

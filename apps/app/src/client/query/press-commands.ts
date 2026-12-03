@@ -54,7 +54,8 @@ const PRESS_LANE = "press:";
 
 export function pressDrafts(scope: PressScope | PressAction["scope"]): DraftId[] {
   if (scope.kind === "work") return scope.drafts;
-  if (scope.kind === "draft" || scope.kind === "turn") return [scope.draft];
+  if (scope.kind === "turn") return [];
+  if (scope.kind === "draft") return [scope.draft];
   const parsed = parseDraftItemKey(scope.item);
   return parsed ? [parsed.draftId] : [];
 }
@@ -133,7 +134,7 @@ export function pressDomain(client: QueryClient, gate: PressGate): CommandDomain
   };
   const kinds: Record<string, CommandKind> = {
     [PRESS_KIND]: {
-      version: 4,
+      version: 5,
       migrate: () => {
         throw new Error("A press from an older build");
       },
@@ -172,10 +173,14 @@ export function pressDomain(client: QueryClient, gate: PressGate): CommandDomain
   };
 }
 
-export function submitPress(driver: CommandDriver, body: PressBody) {
+export function submitPress(
+  driver: CommandDriver,
+  body: PressBody,
+  drafts = pressDrafts(body.scope),
+) {
   return submitCommand(driver, {
     kind: PRESS_KIND,
-    lanes: pressDrafts(body.scope).map((draft) => `${PRESS_LANE}${draft}`),
+    lanes: drafts.map((draft) => `${PRESS_LANE}${draft}`),
     body,
   });
 }

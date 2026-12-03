@@ -280,7 +280,7 @@ const cases: ModelEditCase[] = [
       const answers = [await second.call(undo), await second.call(undo)] as { status: string }[];
       assert.deepEqual(
         answers.map((answer) => answer.status),
-        ["reversed", "reversed"],
+        ["pressed", "pressed"],
       );
       assert.deepEqual((await state(h, thread, documentId)).doc, ["Live seed."]);
     },

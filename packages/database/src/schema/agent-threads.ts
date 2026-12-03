@@ -1,4 +1,5 @@
 import type {
+  CommandId,
   DocumentId,
   DraftId,
   EventJournalId,
@@ -45,6 +46,7 @@ import {
   uuid,
 } from "drizzle-orm/pg-core";
 import { createdAt, idColumn, jsonbDefault, softDeleteAt, updatedAt } from "./_shared";
+import { commands } from "./collab";
 import { documents, projects, works } from "./content";
 import { drafts } from "./drafts";
 import { pendingPlaceholderPredicate } from "./pending-placeholder";
@@ -325,6 +327,9 @@ export const turns = pgTable(
       .$type<ThreadId>()
       .notNull()
       .references((): PgColumn => threads.id, { onDelete: "restrict" }),
+    replyUndoCommandId: uuid("reply_undo_command_id")
+      .$type<CommandId>()
+      .references((): PgColumn => commands.id, { onDelete: "set null" }),
     parentTurnId: uuid("parent_turn_id").$type<TurnId>(),
     position: integer("position").notNull(),
     promptBakeId: uuid("prompt_bake_id")

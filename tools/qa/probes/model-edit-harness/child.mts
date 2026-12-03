@@ -2,11 +2,11 @@ import { createInterface } from "node:readline";
 import { createDb } from "@meridian/database";
 import { NoopEventSink } from "../../../../apps/server/server/domains/observability/index.ts";
 import { createProductionApp } from "../../../../apps/server/server/lib/compose.ts";
-import { reverseTurnCard } from "../../../../apps/server/server/lib/work-receipt-reversal.ts";
 import {
   setTestHook,
   type TestHookPoint,
 } from "../../../../apps/server/server/shared/test-hooks.ts";
+import { pressReply } from "../../../../apps/server/server/test-support/reply-undo.ts";
 
 const emit = (value: unknown) => process.stdout.write(`${JSON.stringify(value)}\n`);
 
@@ -104,7 +104,7 @@ async function handle(message: Op): Promise<unknown> {
         activatedSkillSlugs: [],
       });
     case "reverse":
-      return reverseTurnCard(app, message as never);
+      return pressReply(app, message as never);
     case "resolve":
       return app.documentSync.modelEdits().resolve({
         threadId: message.threadId as never,

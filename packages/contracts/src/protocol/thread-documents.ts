@@ -20,8 +20,7 @@ export interface TurnReceiptChip {
   drafts?: Record<string, TurnDraftState>;
   control: TurnReceiptControl;
   undone?: true;
-  restore?: DraftId[];
-  restored?: { draft: DraftId; press: CommandId }[];
+  redo?: CommandId;
 }
 
 export interface ListTurnLiveLineageResponse {

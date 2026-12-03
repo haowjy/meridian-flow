@@ -7,7 +7,6 @@ export type CommandBody<T extends object = object> = T & { commandId: CommandId 
 
 export const COMMAND_KINDS = [
   "model_edit",
-  "reverse_turn",
   "copy",
   "work_create",
   "work_update",

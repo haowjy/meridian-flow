@@ -2614,6 +2614,10 @@ msgstr "无法读取来自 {line} 的报告"
 msgid "Couldn't read that page."
 msgstr ""
 
+#: src/client/draft-commands/press-history.ts
+msgid "Couldn't redo"
+msgstr ""
+
 #: src/features/connections/ConnectionRow.tsx
 msgid "Couldn't remove it."
 msgstr ""
@@ -2798,7 +2802,6 @@ msgstr "无法转让所有权"
 #: src/features/chat/command-descriptor.ts
 #: src/features/chat/thread-controls/control-copy.ts
 #: src/features/chat/tool-renderers.tsx
-#: src/features/chat/TurnEditsReceipt.tsx
 #: src/features/draft-review/usePressCommands.ts
 msgid "Couldn't undo"
 msgstr ""
@@ -5931,8 +5934,8 @@ msgid "Redo"
 msgstr "重做"
 
 #: src/features/chat/UndoCell.tsx
-msgid "Redo in {name}"
-msgstr "在 {name} 中重做"
+#~ msgid "Redo in {name}"
+#~ msgstr "在 {name} 中重做"
 
 #: src/features/chat/UndoCell.tsx
 msgid "Redoing…"
@@ -8036,8 +8039,8 @@ msgid "Undo discard of {name}"
 msgstr ""
 
 #: src/features/chat/UndoCell.tsx
-msgid "Undo in {name}"
-msgstr "在 {name} 中撤销"
+#~ msgid "Undo in {name}"
+#~ msgstr "在 {name} 中撤销"
 
 #: src/features/project/context/use-tree-notice-words.tsx
 msgid "Undo move of {name}"
@@ -8092,8 +8095,8 @@ msgid "Undone"
 msgstr "已撤销"
 
 #: src/features/chat/UndoCell.tsx
-msgid "Undone in draft"
-msgstr "草稿中已撤销"
+#~ msgid "Undone in draft"
+#~ msgstr "草稿中已撤销"
 
 #: src/features/project/context/context-schemes.ts
 #: src/features/project/context/ContextTreePanel.tsx

@@ -32,9 +32,9 @@ A named `listId` on the list request returns just that scope.
 
 ## Commands
 
-A press (`press.ts`) is a verdict (`apply`, `discard`, or a turn's `restore`) on a scope: one
+A press (`press.ts`) is a verdict (`apply`, `discard`, or `undo-reply`) on a scope: one
 change, a document, a draft, or the drafts of a Work for Apply and Discard; a turn
-and draft for restore. The request identifies the scope, not the versions shown in review.
+and chat for reply Undo. The request identifies the scope, not the versions shown in review.
 Every Work and root chat carries its draft from its creation.
 Apply and Discard can name a `listId`. Without one, a draft or Work scope considers all
 its Space lists; a change or document scope still uses the owning Space. Undo names the

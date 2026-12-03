@@ -17,30 +17,25 @@ import type {
 } from "@meridian/contracts/drafts";
 import { type DocumentRoom, loroRoomName } from "@meridian/contracts/protocol";
 import type { Database } from "@meridian/database";
-import {
-  applyCommandTrees,
-  commands,
-  documentForks,
-  pressChanges,
-  treeNodeIds,
-} from "@meridian/database/schema";
+import { commands, documentForks, treeNodeIds, turns } from "@meridian/database/schema";
 import {
   applyBlocks,
   type ChangeSelection,
   type DocChange,
+  decodeEnvelope,
   discardBlocks,
   editSince,
   encodeChanges,
-  type PressedChange,
   type RoomDocs,
   type RoomVersion,
-  undoPress,
 } from "@meridian/document-model";
 import type { DocumentRooms } from "@meridian/document-model/rooms";
 import {
   discardedBy,
+  LIVE,
   listRecords,
   restoreDiscard,
+  takeBackAll,
   undoApply,
   userActor,
 } from "@meridian/project-tree";
@@ -51,33 +46,44 @@ import {
   currentDrizzleDb,
   type DrizzleDb,
   requireWriteKeys,
+  runAfterDrizzleCommit,
 } from "../../../shared/drizzle-transaction.js";
 import type { WorkProjectionMutation } from "../../projects/index.js";
-import type { TreeListStore } from "../../tree/index.js";
+import type { TreeList, TreeListStore } from "../../tree/index.js";
+import type { AgentTreeHistory } from "../contracts.js";
 import { markFork } from "../rooms/postgres-document-rooms.js";
 import { createApplyTreeOperations } from "./drizzle-apply-tree.js";
 import { runDocumentCommand } from "./drizzle-document-commands.js";
 import { type ReceiptWrite, recordDocumentEdit } from "./drizzle-document-edits.js";
-import { type DraftTreeList, treeCommand } from "./drizzle-draft-tree-lists.js";
+import { type DraftTreeList, treeCommand, treeListsOfNodes } from "./drizzle-draft-tree-lists.js";
 import { type PressPlan, planPress } from "./drizzle-press-plan.js";
 import {
+  commandParts,
   draftsTouchedByTurn,
-  type RestorePart,
-  type RestorePlan,
+  pendingOfTurn,
+  type ReceiptPart,
   readRooms,
-  restoredParts,
-  restorePlan,
-  turnHasHomeEdits,
-} from "./drizzle-turn-restore.js";
+  replyParts,
+  replyTreeParts,
+  replyUndoCommand,
+} from "./drizzle-reply-receipts.js";
 import { discardTreeRecords } from "./drizzle-work-tree-discard.js";
 import type { UsageEvents } from "./usage-events.js";
+
+type ReplyScope = Extract<PressAction["scope"], { kind: "turn" }>;
+export type PressWork = (scope: ReplyScope, redo?: readonly number[]) => Promise<number[]>;
 
 export type PressCommand = {
   envelope: CommandEnvelope;
   request: PressAction;
+  work?: PressWork;
 };
 
-export type PressUndoCommand = { envelope: CommandEnvelope; pressCommandId: string };
+export type PressUndoCommand = {
+  envelope: CommandEnvelope;
+  pressCommandId: string;
+  work?: PressWork;
+};
 
 export type PressStore = {
   press(command: PressCommand): Promise<PressResult>;
@@ -94,12 +100,13 @@ export function createDrizzlePress(
     rooms: DocumentRooms<DrizzleDb>;
     treeLists: Pick<TreeListStore, "read" | "submit">;
     onCommitted(documentId: DocumentId): Promise<void>;
+    notice?: import("../domain/reversal-notices.js").TurnInverseNoticePort;
+    treeHistory: Pick<AgentTreeHistory, "recordAgentTreeChange">;
     usage?: Pick<UsageEvents, "pressUndone">;
   },
 ) {
   const tx = () => currentDrizzleDb(db);
   const treeHalf = createApplyTreeOperations({
-    db,
     treeLists: deps.treeLists,
     onCommitted: deps.onCommitted,
   });
@@ -156,15 +163,26 @@ export function createDrizzlePress(
           : discardBlocks(copy, selection, { by });
       const committed = await commitCopy(room, pressed);
       await markFork(tx(), room, copy);
-      if (pressed.pressed.length)
-        await tx()
-          .insert(pressChanges)
-          .values({
-            commandId: envelope.commandId as CommandId,
-            draftId: draft,
-            documentId,
-            changes: pressed.pressed,
-          });
+      const receipts: ReceiptWrite["receipts"] = [
+        ...pressed.edits.live.map((edit) => ({
+          origin: { kind: "live" as const, draftId: draft },
+          write: { edit },
+        })),
+        ...pressed.edits.fork.map((edit) => ({
+          origin: { kind: "fork" as const, draftId: draft },
+          write: { edit },
+        })),
+      ];
+      if (receipts.length)
+        await recordDocumentEdit(tx(), {
+          documentId,
+          actor: "human",
+          actorUserId: envelope.accountId,
+          kind: verdict,
+          actionId: envelope.commandId,
+          commandId: envelope.commandId,
+          receipts,
+        });
       return committed;
     } finally {
       copy.free();
@@ -173,8 +191,8 @@ export function createDrizzlePress(
 
   async function takeBack(
     envelope: CommandEnvelope,
-    parts: readonly RestorePart[],
-    turn: TurnId | null,
+    parts: readonly ReceiptPart[],
+    turn: ReplyScope | null,
   ): Promise<DocumentId[]> {
     const copies = await readRooms(deps.rooms, parts);
     try {
@@ -188,22 +206,28 @@ export function createDrizzlePress(
           since: copy.shownVersion(),
         });
       }
-      const undone = undoInRooms(parts, (room) => copies.get(loroRoomName(room)) as RoomDocs, {
-        press: envelope.commandId,
-      });
-      const taken = new Map(undone.rooms.map(({ room, changes }) => [loroRoomName(room), changes]));
       const receipts = new Map<DocumentId, ReceiptWrite["receipts"]>();
-      for (const [name, { forward, since }] of rooms) {
+      const liveUpdates = new Map<DocumentId, Uint8Array>();
+      const order = [...rooms].sort(
+        ([a], [b]) => Number(copies.get(a)?.draft) - Number(copies.get(b)?.draft),
+      );
+      for (const [name, { forward, since }] of order) {
         const copy = copies.get(name) as RoomDocs;
         const here = parts.filter((part) => loroRoomName(part.room) === name);
-        const { room, documentId, origin } = here[0] as RestorePart;
-        const changes = taken.get(name) ?? [];
+        const { room, documentId, origin } = here[0] as ReceiptPart;
+        const liveUpdate = liveUpdates.get(documentId);
+        if (copy.live && liveUpdate) copy.live.importBatch(decodeEnvelope(liveUpdate));
+        const undone = undoInRooms(here, () => copy, { press: envelope.commandId });
+        const changes = undone.rooms[0]?.changes ?? [];
         const written = [...forward, ...changes];
         if (room.kind === "fork") {
           await commitCopy(room, { live: [], fork: written });
           await markFork(tx(), room, copy);
-        } else if (written.length)
-          await deps.rooms.commit(tx(), room, encodeChanges(written), ORIGIN);
+        } else if (written.length) {
+          const batch = encodeChanges(written);
+          liveUpdates.set(documentId, batch);
+          await deps.rooms.commit(tx(), room, batch, ORIGIN);
+        }
         if (!changes.length) continue;
         const went = here.filter((part) => !undone.compacted.has(part));
         receipts.set(documentId, [
@@ -220,7 +244,8 @@ export function createDrizzlePress(
           documentId,
           actor: "human",
           actorUserId: envelope.accountId as UserId,
-          turnId: turn,
+          threadId: turn?.thread,
+          turnId: turn?.turn,
           kind: "undo",
           actionId: envelope.commandId,
           commandId: envelope.commandId,
@@ -232,56 +257,122 @@ export function createDrizzlePress(
     }
   }
 
-  async function restoreDraft(
+  async function takeBackLiveTree(
     envelope: CommandEnvelope,
-    list: DraftTreeList,
-    draftId: DraftId,
-    restore: RestorePlan,
+    parts: Awaited<ReturnType<typeof replyTreeParts>>,
+    plan: PressPlan,
+    tree: Set<string>,
+    kind: "undo" | "redo",
   ) {
-    const documents = await takeBack(envelope, restore.parts, null);
-    const discarded = restore.records.length
-      ? await discardTreeRecords(deps, {
-          list,
-          draftId,
-          records: restore.records,
-          userId: envelope.accountId,
-          commandId: treeCommand(envelope.commandId, draftId),
-          trash: true,
-        })
-      : { had: new Set<DocumentId>(), trashed: [] };
-    return { documents, ...discarded };
+    const lists = await treeListsOfNodes(
+      tx(),
+      parts.map(({ nodeId }) => nodeId),
+    );
+    const byList = new Map<TreeList, typeof parts>();
+    for (const part of parts) {
+      if (!plan.liveDocuments.has(part.nodeId) || part.draftId) continue;
+      const list = lists.get(part.nodeId);
+      const target = plan.targets.find(
+        (target) => JSON.stringify(target.list) === JSON.stringify(list),
+      );
+      if (!target) continue;
+      const batch = byList.get(target.list) ?? [];
+      batch.push(part);
+      byList.set(target.list, batch);
+    }
+    const created = new Set<string>();
+    for (const [list, batch] of byList) {
+      const { result } = await deps.treeLists.submit({
+        lists: [list],
+        make: ([{ writer }]) =>
+          takeBackAll(
+            writer,
+            userActor(envelope.accountId),
+            batch.flatMap(({ records }) =>
+              records.toReversed().map(({ record }) => ({ id: record, view: LIVE })),
+            ),
+          ),
+      });
+      for (const part of batch) {
+        const records = part.records.toReversed().flatMap(({ record }) => {
+          const back = result.get(record);
+          return back && typeof back !== "string" ? [{ record: back.id, node: back.node }] : [];
+        });
+        if (!records.length) continue;
+        for (const { node } of records) {
+          tree.add(node);
+          if (part.op === "create") created.add(node);
+        }
+        await deps.treeHistory.recordAgentTreeChange({
+          subject: part.nodeId,
+          op: part.op,
+          threadId: part.threadId as ThreadId,
+          turnId: part.turnId as TurnId,
+          shownAt: part.shownAt ?? "",
+          reverses: { kind, receipt: part.id },
+          records,
+          nodes: [...new Set(records.map(({ node }) => node))].map((nodeId) => ({
+            nodeId,
+            beforeAt: null,
+            afterAt: null,
+          })),
+        });
+      }
+    }
+    return created;
   }
 
-  async function restoreTurn(envelope: CommandEnvelope, turn: TurnId, plan: PressPlan) {
-    const documents: { documentId: DocumentId; draftId: DraftId }[] = [];
+  async function undoReply(
+    envelope: CommandEnvelope,
+    scope: ReplyScope,
+    plan: PressPlan,
+    text: readonly ReceiptPart[],
+    trees: Awaited<ReturnType<typeof replyTreeParts>>,
+  ) {
     const tree = new Set<DocumentId>();
     const trashed = new Set<string>();
-    return mutateLists(plan, envelope, async () => {
-      for (const { list, drafts } of plan.targets)
-        for (const draftId of drafts) {
-          const restore = await restorePlan(tx(), deps.treeLists, turn, draftId, list);
-          const result = await restoreDraft(envelope, list, draftId, restore);
-          for (const documentId of result.documents) documents.push({ documentId, draftId });
-          for (const node of result.had) tree.add(node);
-          for (const node of result.trashed) trashed.add(node);
-        }
-      return { documents, tree, trashed };
-    });
-  }
-
-  async function reverseTurnDrafts(
-    envelope: CommandEnvelope,
-    turn: { threadId: ThreadId; turnId: TurnId },
-  ) {
-    if (!(await turnHasHomeEdits(tx(), turn, envelope.accountId)))
-      return { documents: [], tree: 0 };
-    const plan = await planPress(db, deps.rooms, envelope, {
-      kind: "restore",
-      turn: turn.turnId,
-      drafts: await draftsTouchedByTurn(tx(), turn.turnId),
-    });
-    const restored = await restoreTurn(envelope, turn.turnId, plan);
-    return { documents: restored.documents, tree: restored.tree.size };
+    const created = await takeBackLiveTree(envelope, trees, plan, tree, "undo");
+    for (const { list, id } of plan.targets) {
+      if (list.kind !== "project") continue;
+      for (const draft of plan.drafts) {
+        const pending = await pendingOfTurn(tx(), deps.treeLists, scope.turn, draft, list, id);
+        if (!pending.records.length) continue;
+        const discarded = await discardTreeRecords(deps, {
+          list,
+          draftId: draft,
+          records: pending.records,
+          userId: envelope.accountId,
+          commandId: treeCommand(envelope.commandId, draft),
+          trash: true,
+        });
+        for (const node of pending.created) created.add(node);
+        for (const node of discarded.had) tree.add(node);
+        for (const record of discarded.trashed) trashed.add(record);
+      }
+    }
+    const parts = text.filter(
+      ({ documentId, origin }) =>
+        !created.has(documentId) &&
+        (origin.draftId
+          ? plan.drafts.includes(origin.draftId) && plan.documents.has(documentId)
+          : plan.liveDocuments.has(documentId)),
+    );
+    const documents = await takeBack(envelope, parts, null);
+    for (const docId of new Set(
+      parts
+        .filter(({ origin, documentId }) => !origin.draftId && documents.includes(documentId))
+        .map(({ documentId }) => documentId),
+    ))
+      await runAfterDrizzleCommit(async () => {
+        await deps.notice?.record({
+          docId,
+          threadId: scope.thread,
+          turnId: scope.turn,
+          sweptContent: false,
+          beforeContentRef: null,
+        });
+      });
+    return { documents, tree, trashed };
   }
 
   async function storedPress(
@@ -306,7 +397,7 @@ export function createDrizzlePress(
 
   async function mutateLists<T>(plan: PressPlan, envelope: CommandEnvelope, run: () => Promise<T>) {
     requireWriteKeys(plan.writeKeys);
-    const lists = plan.targets.map(({ list }) => list);
+    const lists = plan.targets.flatMap(({ list }) => (list.kind === "project" ? [list] : []));
     const result = lists.some(({ projectId }) => projectId === envelope.projectId)
       ? await deps.workProjection.mutate(
           { projects: [envelope.projectId], drafts: plan.drafts },
@@ -319,7 +410,7 @@ export function createDrizzlePress(
   }
 
   async function press(command: PressCommand): Promise<PressResult> {
-    const { envelope, request } = command;
+    const { envelope, request, work } = command;
     const answer = (
       documents: Set<string>,
       tree: Set<string>,
@@ -335,25 +426,47 @@ export function createDrizzlePress(
       ...(skippedLists.length > 0 ? { skippedLists } : {}),
     });
 
-    if (request.verdict === "restore") {
-      const { turn, draft } = request.scope;
+    if (request.verdict === "undo-reply") {
+      const { scope } = request;
+      const [drafts, text, tree] = await Promise.all([
+        draftsTouchedByTurn(tx(), scope.turn),
+        replyParts(tx(), scope.thread, scope.turn),
+        replyTreeParts(tx(), scope),
+      ]);
       const plan = await planPress(db, deps.rooms, envelope, {
-        kind: "restore",
-        turn,
-        drafts: [draft],
+        kind: "reply",
+        nodes: [
+          ...new Set([
+            ...text.map(({ documentId }) => documentId),
+            ...tree.flatMap(({ records }) => records.map(({ node }) => node)),
+          ]),
+        ],
+        drafts,
       });
       return runDocumentCommand(
         db,
         envelope,
-        async () => {
-          const restored = await restoreTurn(envelope, turn, plan);
-          return answer(
-            new Set(restored.documents.map(({ documentId }) => documentId)),
-            restored.tree,
-            [...restored.trashed],
-            plan.skippedLists,
-          );
-        },
+        () =>
+          mutateLists(plan, envelope, async () => {
+            if (await replyUndoCommand(tx(), scope.turn))
+              return answer(new Set(), new Set(), [], []);
+            const undone = await undoReply(envelope, scope, plan, text, tree);
+            const works = await work?.(scope);
+            if (undone.documents.length || undone.tree.size || works?.length)
+              await tx()
+                .update(turns)
+                .set({ replyUndoCommandId: envelope.commandId as CommandId })
+                .where(and(eq(turns.id, scope.turn), eq(turns.threadId, scope.thread)));
+            return {
+              ...answer(
+                new Set(undone.documents),
+                undone.tree,
+                [...undone.trashed],
+                plan.skippedLists,
+              ),
+              ...(works?.length ? { works } : {}),
+            };
+          }),
         undefined,
         plan.writeKeys,
       );
@@ -374,6 +487,7 @@ export function createDrizzlePress(
           const trashed = new Set<string>();
           for (const draftId of plan.drafts) {
             for (const { list, id } of plan.targets) {
+              if (list.kind !== "project") continue;
               for (const documentId of await textDocuments(draftId, id, item?.documentId))
                 if (await pressText(envelope, verdict, draftId, documentId, selection))
                   documents.add(documentId);
@@ -387,8 +501,6 @@ export function createDrizzlePress(
               if (verdict === "apply") {
                 const applied = await treeHalf.apply({
                   ...treeInput,
-                  commandId: envelope.commandId as CommandId,
-                  treeCommand: treeInput.commandId,
                   document: item?.documentId,
                 });
                 for (const node of applied.landed) tree.add(node);
@@ -426,7 +538,7 @@ export function createDrizzlePress(
     });
   }
 
-  async function undoDiscardTree(
+  async function takeBackReviewTree(
     envelope: CommandEnvelope,
     list: DraftTreeList,
     pressId: CommandId,
@@ -438,12 +550,23 @@ export function createDrizzlePress(
       lists: [list],
       make: ([{ writer }]) => {
         const pressedHere = treeCommand(pressId, draft);
+        const command = treeCommand(envelope.commandId, draft);
+        if (!discardedBy(writer.doc, pressedHere).records.length) {
+          for (const record of undoApply(
+            writer,
+            pressedHere,
+            userActor(envelope.accountId),
+            command,
+          ).undone)
+            tree.add(record.node);
+          return;
+        }
         const restored = restoreDiscard(
           writer,
           pressedHere,
           userActor(envelope.accountId),
           draft,
-          treeCommand(envelope.commandId, draft),
+          command,
           trashedBy(writer.doc, pressedHere, trashed),
         );
         if (restored !== "already")
@@ -452,12 +575,22 @@ export function createDrizzlePress(
     });
   }
 
-  async function undo({ envelope, pressCommandId }: PressUndoCommand): Promise<PressUndoResult> {
+  async function undo({
+    envelope,
+    pressCommandId,
+    work,
+  }: PressUndoCommand): Promise<PressUndoResult> {
     const pressId = pressCommandId as CommandId;
     const original = await storedPress(envelope, pressId);
     const plan =
       original &&
-      (await planPress(db, deps.rooms, envelope, { kind: "undo", pressed: original.result }));
+      (await planPress(db, deps.rooms, envelope, {
+        kind: "undo",
+        pressed: original.result,
+        ...(original.result.verdict === "undo-reply"
+          ? { drafts: await draftsTouchedByTurn(tx(), original.result.scope.turn) }
+          : {}),
+      }));
     return runDocumentCommand(
       db,
       envelope,
@@ -475,68 +608,42 @@ export function createDrizzlePress(
         if (!original || !plan) return answer();
         const pressed = original.result;
         return mutateLists(plan, envelope, async () => {
-          if (pressed.verdict === "restore") {
-            const { draft, turn } = pressed.scope;
-            if (plan.drafts.includes(draft)) {
-              const parts = (await restoredParts(tx(), pressId)).filter(({ documentId }) =>
-                plan.documents.has(documentId),
-              );
-              for (const id of await takeBack(envelope, parts, turn)) documents.add(id);
-              for (const { list } of plan.trees)
-                await undoDiscardTree(envelope, list, pressId, draft, pressed.trashed ?? [], tree);
+          const reply = pressed.verdict === "undo-reply" ? pressed.scope : null;
+          if (reply && (await replyUndoCommand(tx(), reply.turn)) !== pressId) return answer();
+          const parts = (await commandParts(tx(), pressId)).filter(({ documentId, origin }) =>
+            reply && !origin.draftId
+              ? plan.liveDocuments.has(documentId)
+              : plan.documents.has(documentId),
+          );
+          // Work Apply can write the same Live room once for each draft. Take back each pair
+          // before undoing the preceding pair so each fork keeps its own changes.
+          const batches = new Map<string, ReceiptPart[]>();
+          for (const part of parts) {
+            const batch = batches.get(part.editId) ?? [];
+            batch.push(part);
+            batches.set(part.editId, batch);
+          }
+          for (const batch of batches.values())
+            for (const id of await takeBack(envelope, batch, reply)) documents.add(id);
+          for (const draft of [...plan.drafts].reverse()) {
+            for (const { list } of plan.trees) {
+              if (list.kind !== "project") continue;
+              await takeBackReviewTree(envelope, list, pressId, draft, pressed.trashed ?? [], tree);
             }
-          } else {
-            const by = userActor(envelope.accountId);
-            const author = { press: envelope.commandId };
-            const [trees, texts] = await Promise.all([
-              tx()
-                .select({ draftId: applyCommandTrees.draftId })
-                .from(applyCommandTrees)
-                .where(eq(applyCommandTrees.commandId, pressId)),
-              tx().select().from(pressChanges).where(eq(pressChanges.commandId, pressId)),
-            ]);
-            const appliedDrafts = new Set(trees.map(({ draftId }) => draftId));
-            for (const draft of [...plan.drafts].reverse()) {
-              for (const row of texts) {
-                if (row.draftId !== draft || !plan.documents.has(row.documentId)) continue;
-                const documentId = row.documentId as DocumentId;
-                const room = { kind: "fork" as const, draftId: draft, documentId };
-                const copy = await deps.rooms.read(room);
-                try {
-                  const changes = row.changes as PressedChange[];
-                  if (await commitCopy(room, undoPress(copy, changes, { by: author })))
-                    documents.add(documentId);
-                  await markFork(tx(), room, copy);
-                } finally {
-                  copy.free();
-                }
-              }
-              for (const { list } of plan.trees) {
-                if (pressed.verdict === "discard") {
-                  await undoDiscardTree(
-                    envelope,
-                    list,
-                    pressId,
-                    draft,
-                    pressed.trashed ?? [],
-                    tree,
-                  );
-                } else if (appliedDrafts.has(draft)) {
-                  await deps.treeLists.submit({
-                    lists: [list],
-                    make: ([{ writer }]) => {
-                      const result = undoApply(
-                        writer,
-                        treeCommand(pressId, draft),
-                        by,
-                        treeCommand(envelope.commandId, draft),
-                      );
-                      for (const record of result.undone) tree.add(record.node);
-                    },
-                  });
-                }
-              }
-            }
+          }
+          if (reply) {
+            await takeBackLiveTree(
+              envelope,
+              await replyTreeParts(tx(), { commandId: pressId }),
+              plan,
+              tree,
+              "redo",
+            );
+            if (pressed.works?.length) await work?.(reply, pressed.works);
+            await tx()
+              .update(turns)
+              .set({ replyUndoCommandId: null })
+              .where(eq(turns.id, reply.turn));
           }
           deps.usage?.pressUndone({
             projectId: envelope.projectId,
@@ -552,5 +659,5 @@ export function createDrizzlePress(
     );
   }
 
-  return { press, undo, reverseTurnDrafts };
+  return { press, undo };
 }

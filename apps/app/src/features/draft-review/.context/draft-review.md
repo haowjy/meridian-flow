@@ -180,11 +180,8 @@ items returned and why a Space was skipped; the original Undo has been used. Whe
 skips a Space and changes nothing, it still shows a brief failure pill.
 
 An Apply's Undo takes a created document out of Live too; if main shows it, main opens its plain
-draft (`openDraftFile`). After a reload nothing offers an Apply or Discard's Undo. A draft turn's restore is
-reconciled from its receipt and can still offer Redo.
+draft (`openDraftFile`). After a reload nothing offers an Apply or Discard's Undo.
 
-**A chat card's Undo** is the server's `reverse_turn` command: it takes back its own reply's
-changes outside a draft. What a Draft chat's reply did in a draft is the turn's restore instead,
-labelled `Undo`, one per draft the turn wrote, a press with scope `turn`. The card's
-`Redo` takes that press back with `unpress` ([turn receipts](../../chat/.context/turn-edit-receipts.md)); its rows open
-Review changes at the turn's first changed block.
+The chat card sends one `undo-reply` press for the reply, whether it wrote in
+Live, in drafts, or in both. Card Redo calls `unpress` with the command ID in
+the card's receipt. See [turn receipts](../../chat/.context/turn-edit-receipts.md).

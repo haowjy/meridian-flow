@@ -39,7 +39,7 @@ sequenceDiagram
 8. The notice's Undo calls that entry. Ctrl+Z in the editor or the sidebar's Undo can call the same entry.
 9. The driver sends `POST /api/projects/:projectId/press/undo`, naming the original press ID, under the affected drafts' lanes.
 10. The server loads the original result, plans the lists still available for Undo, and runs under their write keys.
-11. `undoPress` reverses the text changes without replacing later typing.
-12. `undoApply` takes back the Live tree records. For a Discard, `restoreDiscard` returns the discarded records to review instead.
+11. The press reads its command’s `document_edits` receipt and reverses the room edits without replacing later typing.
+12. The list takes back copied Live records or reopens discarded draft records, according to what the press did.
 13. The server commits and returns what it took back, with any lists it skipped.
 14. The browser refreshes and ends the entry and its history steps. A Redo from the editor presses again. See [A press's Undo](../../../apps/app/src/features/draft-review/.context/state-machines.md#a-presss-undo) for the history when a press takes nothing or the Undo never lands.

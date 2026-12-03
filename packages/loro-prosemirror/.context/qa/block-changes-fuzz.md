@@ -1,7 +1,7 @@
 # Block changes: the press, its Undo, Discard and a turn's restore press
 
 `block-changes-fuzz.probe.ts` runs seeded scripts against `@meridian/document-model`'s
-block-change model (`changedBlocks`, `applyBlocks`, `discardBlocks`, `undoPress`, `takeBack`,
+block-change model (`changedBlocks`, `applyBlocks`, `discardBlocks`, `undoEdits`, `takeBack`,
 `undoEdits` for a turn's restore press) and the Undo rule (`take-back.ts`) on the real schema, through the binding's codec, with no stack.
 Removals are the product's records, restored by its own `importBatch`.
 Run it when any of those functions, `write.ts`'s override rules, `remove`/`restore`, `importBatch`
@@ -42,7 +42,7 @@ stored as JSON and read back.
   turn's edits, newest first), half the time after the writer adds a paragraph of their own words
   inside a container the turn made (`nestIn`).
 - A press of random changes (`applyBlocks`), with unsent Live and Draft typing landing after it.
-- Its Undo (`undoPress`), with Draft typing and Live writes between.
+- Its Undo (`undoEdits`), with Draft typing and Live writes between.
 - Dependent presses: 2 to 5 presses over one block, with Live and Draft typing between, undone
   newest first and in random order.
 - Live and Draft deletions and replacements over a press's text before its Undo (the later write

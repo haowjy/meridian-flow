@@ -11,9 +11,9 @@ import { createDrizzleThreadLock } from "../domains/runtime/adapters/drizzle-thr
 import { createDrizzleTreeListStore } from "../domains/tree/adapters/drizzle-tree-list-store.js";
 import { setTestHook } from "../shared/test-hooks.js";
 import { race } from "../test-support/lock-interleave.js";
+import { pressReply } from "../test-support/reply-undo.js";
 import { requireTreeList, treeSeeder } from "../test-support/tree-seed.js";
 import { defaultDraftOf } from "../test-support/work-rows.js";
-import { reverseTurnCard } from "./work-receipt-reversal.js";
 
 const RUN_DB_TESTS = process.env.RUN_DB_TESTS === "1" || process.env.RUN_DB_TESTS === "true";
 const DATABASE_URL = process.env.DATABASE_URL;
@@ -273,8 +273,8 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
         userId: USER_ID,
         request: {
           commandId: randomUUID(),
-          verdict: "restore",
-          scope: { kind: "turn", turn: OTHER.turnId, draft },
+          verdict: "undo-reply",
+          scope: { kind: "turn", turn: OTHER.turnId, thread: OTHER.threadId },
         },
       } as never);
       expect(restored.documents).toEqual([
@@ -725,30 +725,29 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
         const sync = composed.app.documentSync;
         const chip = () =>
           sync.getDocumentAndTreeChip(OTHER.threadId as never, OTHER.turnId as never);
-        const draft = await draftOf(OTHER_WORK_ID);
-        expect(await chip()).toMatchObject({ control: "view_change", restore: [draft] });
+        expect(await chip()).toMatchObject({ control: "undo" });
         const routes = selectDraftRouteServices(script.runtime.app);
         const scope = { userId: USER_ID, projectId: PROJECT_ID } as const;
         const restored = await handlePressRequest(routes, {
           ...scope,
           request: {
             commandId: randomUUID(),
-            verdict: "restore",
-            scope: { kind: "turn", turn: OTHER.turnId, draft },
+            verdict: "undo-reply",
+            scope: { kind: "turn", turn: OTHER.turnId, thread: OTHER.threadId },
           },
         } as never);
         expect(restored.items).toEqual([{ node: CH1, tree: true }]);
         expect(await review(script).item(CH1)).toBeUndefined();
         expect(await chip()).toMatchObject({
           drafts: { [CH1]: "undone" },
-          restored: [{ draft, press: restored.commandId }],
+          redo: restored.commandId,
         });
         await handlePressUndoRequest(routes, {
           ...scope,
           request: { commandId: randomUUID(), pressCommandId: restored.commandId },
         } as never);
         expect(await review(script).item(CH1)).toBeDefined();
-        expect(await chip()).toMatchObject({ drafts: { [CH1]: "pending" }, restore: [draft] });
+        expect(await chip()).toMatchObject({ drafts: { [CH1]: "pending" }, control: "undo" });
         expect((await placement(CH1))?.parentId).toBeNull();
       });
 
@@ -923,10 +922,13 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
         );
         expect(chip).toMatchObject({ control: "undo" });
         const card = (commandId = randomUUID()) =>
-          reverseTurnCard(
+          pressReply(
             {
               ...composed.app,
-              workContextNotices: { workChanged: async () => {} },
+              workContextNotices: {
+                ...composed.app.workContextNotices,
+                workChanged: async () => {},
+              },
               stopThreads: async () => {},
             },
             {
@@ -938,7 +940,7 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
           );
         const clicked = randomUUID();
         const undone = await card(clicked);
-        expect(undone.status, JSON.stringify(undone)).toBe("reversed");
+        expect(undone.status, JSON.stringify(undone)).toBe("pressed");
         const receipts = async () => (await db.select().from(schema.treeEditReceipts)).length;
         const stored = await receipts();
         expect(await card(clicked)).toEqual(undone);
@@ -1044,8 +1046,8 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
           userId: USER_ID,
           request: {
             commandId: randomUUID(),
-            verdict: "restore",
-            scope: { kind: "turn", turn: OTHER.turnId, draft },
+            verdict: "undo-reply",
+            scope: { kind: "turn", turn: OTHER.turnId, thread: OTHER.threadId },
           },
         } as never);
         expect(undone.documents).toContain(CH1);
@@ -1114,10 +1116,10 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
         commandId = randomUUID(),
         thread = THREAD,
       ) =>
-        reverseTurnCard(
+        pressReply(
           {
             ...script.runtime.app,
-            workContextNotices: { workChanged: async () => {} },
+            workContextNotices: { ...composed.app.workContextNotices, workChanged: async () => {} },
             stopThreads: script.runtime.app.stopThreads,
           },
           {
@@ -1136,18 +1138,15 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
         )[0]?.deletedAt != null;
       const ch1 = async (script: Awaited<ReturnType<typeof start>>) => script.text("ch1", "live");
       const claims = async () =>
-        (await db.select().from(schema.commands).where(eq(schema.commands.kind, "reverse_turn")))
-          .length;
+        (await db.select().from(schema.commands).where(eq(schema.commands.kind, "press"))).length;
 
       it("takes back the document and the Work in one command, and a resend answers it", async () => {
         const script = await madeWorkAndEdited();
         expect(await ch1(script)).toContain("ONE");
         const id = randomUUID();
         const undone = await card(script, id);
-        expect(undone.workReceipts, JSON.stringify(undone)).toEqual([
-          expect.objectContaining({ workId: NEW_WORK_ID, status: "reversed" }),
-        ]);
-        expect(undone.status).toBe("reversed");
+        expect(undone.works, JSON.stringify(undone)).toEqual([0]);
+        expect(undone.status).toBe("pressed");
         expect(await workDeleted()).toBe(true);
         expect(await ch1(script)).toContain("one");
         expect(await claims()).toBe(1);
@@ -1170,7 +1169,7 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
         expect(await ch1(script)).toContain("ONE");
         expect(await claims()).toBe(0);
         const undone = await card(script, id);
-        expect(undone.workReceipts?.[0]?.status).toBe("reversed");
+        expect(undone.works).toEqual([0]);
         expect(await workDeleted()).toBe(true);
         expect(await ch1(script)).toContain("one");
       });
@@ -1190,7 +1189,7 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
               ),
           },
           "undo",
-          "inverse.beforeCommitScope",
+          "command.beforeCommit",
         );
         expect(raced.by.undo).toMatchObject({ ok: true });
         expect(raced.by.delete).toMatchObject({ ok: true });
@@ -1209,7 +1208,7 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
             inbox: () => threadLock.withThreadLock(NEW_WORK_THREAD as never, async () => "held"),
           },
           "undo",
-          "inverse.beforeCommitScope",
+          "command.beforeCommit",
         );
         expect(raced.by.undo, JSON.stringify(raced.by.undo)).toMatchObject({ ok: true });
         expect(raced.by.inbox, JSON.stringify(raced.by.inbox)).toMatchObject({ ok: true });
@@ -1223,7 +1222,7 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
           db,
           { first: () => card(script), second: () => card(script) },
           "first",
-          "inverse.beforeCommitScope",
+          "command.beforeCommit",
         );
         expect(raced.by.first).toMatchObject({ ok: true });
         expect(raced.by.second).toMatchObject({ ok: true });
@@ -1249,7 +1248,7 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
               }),
           },
           "undo",
-          "inverse.afterCaptureRead",
+          "command.beforeCommit",
         );
         expect(raced.by.undo, JSON.stringify(raced.by.undo)).toMatchObject({ ok: true });
         expect(raced.by.draft).toMatchObject({ ok: true });

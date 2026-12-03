@@ -11,10 +11,7 @@ export {
   changedBlocks,
   discardBlocks,
   type PressChanges,
-  type PressedChange,
   type PressOptions,
-  type PressUndo,
-  undoPress,
 } from "./changes.js";
 export {
   type CommitAuthor,

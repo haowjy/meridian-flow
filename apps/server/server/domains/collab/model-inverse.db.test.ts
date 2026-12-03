@@ -1,19 +1,13 @@
 import { randomUUID } from "node:crypto";
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
-import { createDrizzleDocumentCommands } from "./adapters/drizzle-document-commands.js";
-import { createDrizzleReversalLocks } from "./adapters/drizzle-reversal-locks.js";
-import { createDrizzleTurnLiveLineageStore } from "./adapters/drizzle-turn-live-lineage.js";
-import { createTurnReversalService } from "./domain/turn-reversal-service.js";
 import {
   ALPHA_ID,
   closeDatabase,
   createTestDatabase,
-  PROJECT_ID,
   resetDatabase,
   schema,
   THREAD_ID,
   TURN_ID,
-  USER_ID,
 } from "./test-support/collab-postgres-harness.js";
 import { inverseFixture } from "./test-support/turn-inverse-fixture.js";
 
@@ -25,18 +19,6 @@ describe("model document stack", () => {
   it("authorizes live model revert through card Undo, without treating stack actions as card targets", async () => {
     const { harness, view, context } = await fixture();
     try {
-      const resolveDocumentUri = async (documentId: string) =>
-        documentId === ALPHA_ID ? "manuscript/alpha.md" : null;
-      const card = createTurnReversalService({
-        turnInverse: {
-          reverseTurn: view.collab.reverseTurn,
-        },
-        lockChats: createDrizzleReversalLocks(db),
-        resolveDocumentUri,
-        listTurnTargets: createDrizzleTurnLiveLineageStore(db).listEditedDocumentIdsForTurn,
-        commands: createDrizzleDocumentCommands(db),
-        threadContext: { requireThreadOwner: async () => ({ projectId: PROJECT_ID }) },
-      });
       const core = view.collab.agentEdit();
       await core.read(
         { path: "alpha.md", documentId: ALPHA_ID },
@@ -99,14 +81,10 @@ describe("model document stack", () => {
         const turnId = await command("undo");
         const text = await harness.liveMarkdown(ALPHA_ID);
         expect(await view.collab.getDocumentAndTreeChip(THREAD_ID, turnId)).toBeNull();
-        expect(
-          await card.reverseThreadContext({
-            commandId: randomUUID(),
-            threadId: THREAD_ID,
-            turnId,
-            userId: USER_ID,
-          }),
-        ).toMatchObject({ status: "nothing_to_undo" });
+        expect(await view.collab.undoReply(THREAD_ID, turnId)).toMatchObject({
+          status: "pressed",
+          documents: [],
+        });
         expect(await harness.liveMarkdown(ALPHA_ID)).toBe(text);
       }
       const again = await core.write(
@@ -126,14 +104,10 @@ describe("model document stack", () => {
         control: "undo",
       });
       expect(await harness.liveMarkdown(ALPHA_ID)).toBe("Alpha Beta.\n\nBlue.\n");
-      expect(
-        await card.reverseThreadContext({
-          commandId: randomUUID(),
-          threadId: THREAD_ID,
-          turnId,
-          userId: USER_ID,
-        }),
-      ).toMatchObject({ status: "reversed" });
+      expect(await view.collab.undoReply(THREAD_ID, turnId)).toMatchObject({
+        status: "pressed",
+        documents: [ALPHA_ID],
+      });
       expect(await harness.liveMarkdown(ALPHA_ID)).toBe("Alpha Gamma.\n\nBlue.\n");
     } finally {
       await harness.dispose();

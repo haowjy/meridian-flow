@@ -120,15 +120,11 @@ A Meridian document as Loro docs, shared by the browser, the server and agent-ed
   or join. Reopen imports the old text of shown members into the current docs, never sets
   their old text keys. Structure keys point to the Discard that hid them; reopening that record only
   affects keys that still point to it. See [discarded changes](.context/state-machines.md#discarded-changes).
-  Run each on a
-  command's own copy, so the press's writes have peers no later write shares. Each returns, per
-  change, the edit it made in each room (`PressedChange`, JSON for `press_changes`). `undoPress`
-  takes both sides of every change back (`takeBack`), Live's first; then the fork is returned to
-  pending. A press over several drafts is undone one draft at a time, newest first.
-  A turn's restore press (its card's `Undo`) is the same rule: `undoEdits` over the turn's stored edits, newest first (the
-  server's `drizzle-turn-restore.ts`); there is no frontier restore. The hand-run fuzz is
-  [block-changes-fuzz](../loro-prosemirror/.context/qa/block-changes-fuzz.md); run it at 10,000
-  seeds after changing any of this.
+  Run each on a command copy. Each returns the stored edit for every affected room.
+  `undoEdits` takes back those edits. For Apply the caller undoes Live first; the fork
+  receipt names the text to keep when the Live inverse is forwarded, so the draft's
+  edit is pending again. The hand-run [block changes fuzz](../loro-prosemirror/.context/qa/block-changes-fuzz.md)
+  exercises the room receipts, including later typing.
 - No ProseMirror at runtime: callers pass a `ShapeSchema`, which `@meridian/loro-prosemirror`'s
   `shapeSchemaOf` builds from the schema.
 

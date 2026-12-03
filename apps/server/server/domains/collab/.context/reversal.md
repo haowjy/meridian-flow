@@ -1,167 +1,40 @@
 # Collab — reversal contracts
 
-Reversal reads what an edit recorded and writes a merge, for card actions and the model's
-Undo/Revert alike. There is no Redo: to redo, the model writes the edit again (the writer asks it
-to). An inverse is an ordinary
-recorded edit; it never rewrites a target row or marks it reversed.
+Apply, Discard, reply Undo and the model's Undo and Revert share the stored
+edit format and the document model's take-back rule. An inverse appends
+another receipt; it does not rewrite the original. The writer's unified
+command and its tree and Work effects are described in [the press](press.md).
 
 ## An AI edit is a Loro edit
 
-Every Undo of an AI write, the card's and the model's `undo` and `revert`, goes by design §2's one
-Undo rule ([undo-and-attribution]), the rule a press's Undo uses: `takeBack` (`take-back.ts`) takes the write
-back whatever was written since (`undoEdits` in `@meridian/document-model` `invert.ts`). Each AI write into the manuscript records its Loro `edit`
-(`document_edit_parts.edit`: the text docs it wrote with the ops between `before` and `after`, and
-the structure values it set, by `editSince`) beside its `delta` (the blocks it changed, as
-markdown, which the card's rows and `read(format: "edits")` excerpts read) and the room it wrote
-in (`origin`: Live, or a draft's fork; a Draft chat's write into a document only its draft holds
-is `live` with the draft's id). A part **stands** while it is not taken back and the room still
-holds its history (`holdsEdit`; `compacted` otherwise): the card's offer and every Undo use that
-one test (`unavailable` in the planner), so an Undo never takes a part the offer would not.
+A `document_edits` row names the write; each `document_edit_parts` part
+names its origin room and carries its Loro edit and any targets it took
+back. Reverse the newest edit first, using `undoInRooms`: remove what
+survives of the write and put back what it deleted, instead of restoring
+a room to its old version. Later typing stays. A part whose required
+history the room no longer holds cannot go back.
 
-Every part goes back in the room it was written in, whatever room the chat writes in now: a chat
-switched between Draft and Live still undoes and reverts the edits it made before the switch. The
-capture (`capture` in `adapters/drizzle-turn-inverse.ts`) reads each room the chat's parts were
-written in, and the one it writes in now; the planner (`createReversalPlanner`) takes parts back
-through `undoInRooms` (`@meridian/agent-edit/integration`), which groups
-them by room and runs `undoEdits` in each. The in-memory host's turn Undo and the model's undo run
-the same function. The card's Undo takes back writes without a `draftId` and live tree receipts.
-When a Draft reply also edited the Live account folders (`~/.mars/` or `~/.meridian/`), the
-same command restores what that reply still holds in its drafts ([press](press.md)).
-Edits in Your files follow the ordinary Space draft rules. Otherwise the draft is the separate `Undo` action, a press with
-its own Undo. The model's `undo` and `revert` still take a draft's parts. The card's Undo plans (`prepare` in `domain/turn-inverse-service.ts`) in step order, newest edit first, each judged on what the steps before it leave (the planner's `takeOut` takes each
-step back on private copies of the captured rooms, and the commit commits those batches). A step's receipt has one part per room, with
-the targeted parts' own `origin`. Only the batches the chat's current room holds (its own, and
-Live's in a fork) join the reply's frontier. History is read in SQL to the chat's own parts and
-every Undo and revert, and a fork part whose draft is gone is left out.
-
-A step records one receipt of kind `undo` that names the parts it took, so the card says
-"Undone". The model's `undo` and `revert` of a part in Live are the same step the card's Undo of
-one is: they differ in who asks and in what stack they count, not in how a change comes out. A
-step of the model's Undo is recorded as an edit with its own `delta`, so a later `undo` of that
-revert reads back like any other edit.
-
-```mermaid
-stateDiagram-v2
-  [*] --> live: the AI's write lands in the manuscript
-  live --> out: the card's Undo, the model's undo or revert
-```
-
-No code steps this machine: each change's state is read from the document on every read, so it
-cannot go stale.
+The model's Undo pops its own effective stack. Revert targets a named
+edit and records its inverse as another edit. `effectiveActionIndex`
+uses inverse targets to keep a model write that a writer already took
+back off the model stack. Press parts are not model writes. See
+[model edits](model-edits.md) for the model's result and attribution.
 
 ## Commands and policy
 
-`reverseThreadContext` is the whole-turn card command. Its authenticated POST
-accepts only `{ scope: "turn", target: turnId, commandId }`; the browser mints
-`commandId` for each click and each Try again. It is a `reverse_turn` row in `commands`:
-`DocumentCommands.run` claims the id and runs the whole reversal in one transaction, and stores
-its outcome, the no-op answers included (`nothing_to_undo`, `expired`); every stored answer is
-`done`. The turn's Work receipts (`reverseTurnCard`'s `alongside`,
-`lib/work-receipt-reversal.ts`) run in the same command, after the documents, so a click holds
-both halves or neither; its one stored outcome answers a resend, and another request under the id
-is `command_conflict` (409). The receipts the reversal writes carry `document_edits.command_id`.
-A closed owner does not offer a new card Undo for its text. A dispatched Undo
-still reverses eligible text in its original room, even if its owner closed
-before the server took the write key. Draft turn restore and tree receipts
-have their own rules below. Capture and commit hold the same write keys, so
-the target cannot disappear between those steps. An access denial refuses
-the whole reversal (`permission_denied`), which the card shows as a failed press.
-A tab of an older build may send `direction`; the route accepts it, and a
-`"redo"` answers 200 `{ status: "expired", documents: [] }` without running anything.
-The runner takes the project key before the claim. Under that key the command
-reads the Work receipts, then locks their Works' chats (marked ones included)
-and the turn's chat, parents first. This lets `stopThreads` re-enter the same
-chat locks if the Work step deletes a Work. Work and draft lifecycle reads need
-no separate locks. The receipt preview reads the same source lifecycles without
-taking write keys; the command makes its own plan under the keys.
-
-After selection, one admission call authorizes every content destination. The
-commit confirms those grants under the write keys. The incoming grant carries
-the caller identity only; it never chooses the inverse branch. Undo lands in
-the Work that owned the selected edit, including after the chat is rebound.
-
-An invertible active part offers Undo. One eligibility rule, in the captured planner
-(`model-reversal-planner.ts`, `taken`/`takenBy`), decides what every reversal may still take: a
-part an Undo took (the card's, a writer's revert, or the model's own undo in the same chat) is not
-available, whatever the text says. Nothing erases an Undo's receipt, so its action is the
-permanent record of what it took. The turn's restore records in this same ledger, and its press
-Undo is a new receipt taking the restore's own parts ([press](press.md)). Without the rule, an older edit's Undo that removed the text a
-newer edit's Undo restored leaves that newer edit "restorable" again: a card would take it out on
-every press, and a model `revert` of it would bring back an intermediate word. The card's Undo and
-its chip choose from one selection (`prepare`): a taken part is neither a step nor a skip. The
-model's `undo` and `revert` list a taken part as `already removed`, and `read(format: "edits")`
-offers neither for it, because the listing asks the same planner. A model's forward revert is its
-own edit: undoing it is an Undo of that edit, which leaves the original's parts untaken. Once nothing is left to undo, the chip
-(`getDocumentAndTreeChip`) reads `undone` when the writer's own Undo (`actor: "human"`) took some of
-the turn's text out, or the card's Undo took any of its tree changes (`byCard` in `adapters/drizzle-tree-history.ts`, the
-card's undo receipts, whatever has happened to the nodes since): the chip's `undone` flag. Otherwise
-it carries no word (the same rule as for tree receipts below). Effective action state is indexed per
-immutable part (`effectiveActionIndex`). A model count consumes original
-actions: once a partial model Undo reverses any surviving part of an edit, the next count
-continues to the preceding edit.
-
-The model owns one strict stack per thread/document. `write undo` accepts a count; `write revert`
-creates a new edit at the current (destination) view. Both read the part's `delta`: a part that no longer stands is skipped
-and listed by its 1-based immutable part ordinal and reason, without quoting old
-or current text. The model uses ordinary `read` for the passage;
-`read(format: "edits")` reads immutable parts through the host port; its excerpt of each edit is
-read from the part's `delta` (`deltaExcerpt`), and its state from the text as for any write
-(`live`), or `undone` when an undo receipt names the part. The listing
-shows the chat's parts in every room, each judged in its own (`too old to undo` for a part whose
-room cut its history). Model actions
-cannot use a reconstruction endpoint or reversal table. A
-multi-edit Undo is all-or-nothing on stack availability; a count beyond what is available
-refuses with the available count and changes nothing. User-actuated entries refuse model stack
-commands. A card Undo pops the turn's poppable stack prefix and writes forward reverts for its
-other text parts, including applied parts.
-A part goes back whatever was written over it since (design §2, "An Undo always runs"):
-
-- The write's characters that still stand come out, and what it deleted comes back; typing
-  beside or inside the AI's words stays, around them.
-- A part the writer deleted or retyped whole still goes back: its words are gone already, so the
-  text it deleted comes back beside the writer's.
-- A part whose room was compacted below its write can't go back, and the answer says the
-  document no longer keeps history that old (`expired` when nothing of the edit is left).
-- A model undo in a draft that takes out text an Apply already put in Live says so: the
-  manuscript still has the text, and the draft now differs from it there.
-- A part an Undo took reads `already_removed`; a card's reversal skips it and the chip reads
-  from the actions that took it.
-
-A card's reversal decides which tree steps can still act before it plans or admits any text
-(`plan` in `adapters/drizzle-turn-tree-inverse.ts`), from the package's walk (`undoReports`) as the lists
-stand (the fates are below, under tree receipts). A step that can't act is a skip and never runs, so one purged document never
-refuses the rest of the reply. The text targets and the grants come from the steps that act. A
-card never targets the text of a document created by the turn, even after the create was undone;
-the tree Undo takes the document back whole (`createdDocuments`).
-A reversal's result names a document in Trash by where it last stood.
-A turn's edit targets include its create transition even when the document is empty. A create
-that Undo removed stays addressable through that immutable target. A part's `origin` names the
-room it was written in, Live or its draft's fork, and its Undo commits there.
-
-Card authorization and change-viewer discovery share immutable edit and
-origin targets with inverse admission; room batches are never authorization lineage. Card inverse rows are writer rows
-with no turn. A model write carries a
-`ResponseAuthorship`: `response_id` keeps provider authorship. The command's id
-(`document_edits.command_id`) joins the text and tree receipts of one call.
-
-History derives its offered command from the same captured origin-resolved plan as the
-write command; an archived origin shows no action even when the chat's current destination is
-writable. Runtime context reports a card action by turn
-and document, not model handle. There are no inverse holds or blocking flags.
+The model enters the edit admission seam for the affected documents.
+A reply card targets the turn's receipts, not the chat's current write
+mode or the writer's selected document. It sends one `undo-reply` press.
+Card Redo sends `unpress` for that press, not a new model write.
 
 ## Tree changes
 
-A tree change (create, move, rename, delete, restore, folders included) is its own command
-with its records in the project's tree list, and a failed reply leaves what its tree calls did.
-A chat card's Undo of a turn takes the reply's live tree receipts back too, in the same
-`reverse_turn` command as the text (`adapters/drizzle-turn-tree-inverse.ts`, after the text
-steps, newest receipt first; a receipt the model's own `undo` reversed in the reply is part of
-what the reply did, and the card leaves it). The receipts one list holds go back in one update of that list, so a browser showing
-it redraws once for the whole Undo, not once a receipt. A create's receipt holds the folders the
-create made on the way (outermost first), so its Undo takes them back with it. It
-chooses from the same receipts and `reverses` links the model's `undo` does (`turnSteps`), takes
-each live list's receipts back in one walk (`takeBackAll`) in the list that holds the node, and records the reversal as a
-receipt, so the two histories are one. The model's `undo` reads the same fate (`runTreeUndo`):
+Pending tree records are discarded; Live records are taken back in the
+tree list. Creation is a whole item: its text stays with it in Trash.
+Reply Redo takes back the recorded Live inverses and reopens the draft
+records discarded by the reply Undo.
+
+The model's `undo` reads the same fate (`runTreeUndo`):
 `taken` answers `reversed` and records the empty reversal, a receipt that stayed answers
 `cant_undo_changed`, the card's skip, or `purged` when what it touched is gone (the card's `purged` too). A reply that touched both the active Space
 and the Personal Space locks both lists; nothing moves between them, so each receipt goes back in
@@ -208,58 +81,3 @@ with its action and its place on the history axis, taken back on the text the st
 before it leave (`takeOut` in the planner, one copy per room). A model count-N Undo records N separate
 actions. The commit runs the steps in planned order (the card merges documents newest first).
 A document removed at capture plans no live text (`document_deleted`). The commit holds the document and tree owners' write keys.
-
-## Effects and failures
-
-An inverse selects twice with one function (`TurnInverseStore.run`). First on
-the ledger alone (`InverseDocument.copies` false: no room is read, and every part not taken
-counts as standing): that selection names the rooms the command may write, which it admits
-(the grants). The project key covers the ledger and draft reads; an inverse
-that touches home files or their list also takes the account key. In the
-commit savepoint it confirms the grants, reads the rooms and runs the same
-selection on their copies. Typing can affect which parts are still present,
-not where a recorded edit landed. With nothing to take and no tree change, the
-ledger selection's answer stands. Delivery runs after commit.
-
-The card's chip and its Undo use the `prepare` plan and its `unavailable` check: one load of each
-room the chat wrote the document in, one document per turn of the loop (`setImmediate`). The model's `undo` plans one document at a time on
-the same reads.
-
-A card outcome reports committed destination per document. The reverse endpoint may return
-semantic unavailable outcomes such as `nothing_to_undo`,
-`expired` (every part is past the history cutoff) or `partial` (some are) with HTTP
-200; callers retain
-those outcomes and refresh the turn query. The outcome carries no per-part explanation: the
-card reads again and shows what is true.
-
-Each tree receipt's fate is decided once, from the walk's own answers for its records
-(`changeUndone` in `@meridian/project-tree`), and the planner, the reversal's status, the chip
-and the model's `undo` all read it. The card's planner (`drizzle-turn-tree-inverse.ts` `plan`)
-asks with `undoReports` under the write keys. Each list's receipts are walked
-in press order against the same judge the commit uses. A held record stays out
-of the replay its successors read. The same plan read without the keys offers
-the card's chip, not a promise that a later command will have anything to undo:
-- `acts`: some record would be taken back. Only these are steps the chip offers Undo for.
-- `taken`: every record's opposite already stands (the writer restored what the model
-  deleted, or deleted what it created). It counts as taken back: the Undo records an empty
-  reversal for it, the status is `reversed` when nothing else stayed, and the chip reads
-  Undone. A receipt an earlier card Undo took counts the same, so a second Undo, concurrent or
-  from a stale tab, answers `reversed` too; text an earlier card Undo took out does the same.
-- `changed_since` or `purged`: the receipt stays, and nothing is said.
-- `closed`: a Scratch edit's list owner is archived, deleted or frozen. The card and the
-  model check that Work or lineage before appending the opposite record; the edit stays as it is.
-  A lost list or purged owner is `purged`. Apply and Un-Apply never write to Scratch.
-
-The Work half (`lib/work-receipt-reversal.ts`) has fates of its own, one per Work, from where
-the turn started and ended it: `taken` when the Work stands as the turn found it (the writer
-deleted the Work the model made, or an earlier Undo did), `acts` when it stands as the turn left
-it, and `stayed` anywhere else (the writer renamed it since). A taken Work counts as reversed, so
-a second Undo answers `reversed`; a stayed one is a part the Undo left (`partial`, or `expired`
-when nothing else was taken back); only a Work step that throws is `partial_failure`. It runs
-after every document outcome, and the press's status comes from one count of the parts reversed,
-stayed and failed across documents, tree and Works (`combineWorkReversalOutcome`). The reply's
-chip is composed once (`getTurnReceiptChip` there; the collab port's `getDocumentAndTreeChip`
-knows nothing of Works, so nothing else answers the card with it):
-Undo while any part acts, `undone` once a part was taken and none acts now.
-
-[undo-and-attribution]: https://github.com/haowjy/meridian-flow-docs/blob/main/work/local-first-design/loro-build/design.md#2-drafts

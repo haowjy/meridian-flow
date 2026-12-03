@@ -1,4 +1,4 @@
-import { type DraftId, type ProjectId, parseDraftItemKey, type TurnId } from "@meridian/contracts";
+import { type DraftId, type ProjectId, parseDraftItemKey } from "@meridian/contracts";
 import type {
   PressAction,
   PressResult,
@@ -16,22 +16,21 @@ import {
   currentDrizzleDb,
   type DrizzleDb,
 } from "../../../shared/drizzle-transaction.js";
-import { writeKeysForLists } from "../../tree/index.js";
+import { type TreeList, writeKeysForLists } from "../../tree/index.js";
 import { scopeAccess } from "./drizzle-draft-list-scopes.js";
-import { type DraftTreeList, listsHoldingDrafts } from "./drizzle-draft-tree-lists.js";
-import { listsTouchedByTurn } from "./drizzle-turn-restore.js";
+import { listsHoldingDrafts, treeListsOfNodes } from "./drizzle-draft-tree-lists.js";
 
 type ReviewAction = Extract<PressAction, { scope: PressScope }>;
 type PlanInput =
   | { kind: "review"; action: ReviewAction }
-  | { kind: "restore"; turn: TurnId; drafts: readonly DraftId[] }
-  | { kind: "undo"; pressed: PressResult };
+  | { kind: "reply"; nodes: readonly string[]; drafts: readonly DraftId[] }
+  | { kind: "undo"; pressed: PressResult; drafts?: readonly DraftId[] };
 
 type List = { id: string; projectId: ProjectId | null };
 type PressTarget = {
   id: string;
-  list: DraftTreeList;
-  drafts: readonly DraftId[];
+  list: TreeList;
+  canApply: boolean;
 };
 
 export type PressPlan = {
@@ -40,12 +39,14 @@ export type PressPlan = {
   writeKeys: ReturnType<typeof writeKeysForLists>;
   skippedLists: SkippedPressList[];
   documents: Set<string>;
+  liveDocuments: Set<string>;
   trees: PressTarget[];
 };
 
 function namedDrafts(scope: PressAction["scope"]): readonly DraftId[] {
   switch (scope.kind) {
     case "turn":
+      return [];
     case "draft":
       return [scope.draft];
     case "work":
@@ -72,15 +73,17 @@ export async function planPress(
         ? input.pressed.scope
         : null;
   const ids =
-    input.kind === "restore"
+    input.kind === "reply"
       ? input.drafts
-      : namedDrafts(input.kind === "review" ? input.action.scope : input.pressed.scope);
+      : input.kind === "undo" && input.drafts
+        ? input.drafts
+        : namedDrafts(input.kind === "review" ? input.action.scope : input.pressed.scope);
   const permission =
     (input.kind === "undo"
       ? input.pressed.verdict
       : input.kind === "review"
         ? input.action.verdict
-        : "restore") === "apply"
+        : "undo-reply") === "apply"
       ? "canApply"
       : "canDiscard";
   const [access, living] = await Promise.all([
@@ -101,7 +104,6 @@ export async function planPress(
       : [],
   ]);
   const draftIds = living.map(({ id }) => id as DraftId);
-  const byProject = new Map<ProjectId, DraftId[]>();
   const nodes = new Map<string, string>();
   let candidates: List[];
   const projectLists = (projects: readonly ProjectId[]) =>
@@ -112,10 +114,16 @@ export async function planPress(
           .from(treeLists)
           .where(inArray(treeLists.projectId, projects))
           .orderBy(asc(treeLists.projectId));
-  if (input.kind === "undo") {
-    const changed = [
-      ...new Set([...input.pressed.documents, ...input.pressed.items.map(({ node }) => node)]),
-    ];
+  const changed =
+    input.kind === "reply"
+      ? input.nodes
+      : input.kind === "undo"
+        ? [...new Set([...input.pressed.documents, ...input.pressed.items.map(({ node }) => node)])]
+        : [];
+  const reply =
+    input.kind === "reply" || (input.kind === "undo" && input.pressed.verdict === "undo-reply");
+  const byId = new Map<string, TreeList>();
+  if (input.kind !== "review") {
     const rows = changed.length
       ? await tx
           .select({ node: treeNodeIds.id, id: treeLists.id, projectId: treeLists.projectId })
@@ -124,20 +132,13 @@ export async function planPress(
           .where(inArray(treeNodeIds.id, changed))
           .orderBy(asc(treeLists.id))
       : [];
-    for (const { node, id } of rows) nodes.set(node, id);
-    candidates = [...new Map(rows.map((row) => [row.id, row])).values()];
-  } else if (input.kind === "restore") {
-    const touched = await Promise.all(
-      draftIds.map((draft) => listsTouchedByTurn(tx, input.turn, draft)),
-    );
-    for (const [i, lists] of touched.entries()) {
-      for (const { projectId } of lists) {
-        const earlier = byProject.get(projectId) ?? [];
-        earlier.push(draftIds[i] as DraftId);
-        byProject.set(projectId, earlier);
-      }
+    const lists = reply ? await treeListsOfNodes(db, changed) : new Map<string, TreeList>();
+    for (const { node, id } of rows) {
+      nodes.set(node, id);
+      const list = lists.get(node);
+      if (list) byId.set(id, list);
     }
-    candidates = await projectLists([...byProject.keys()]);
+    candidates = [...new Map(rows.map((row) => [row.id, row])).values()];
   } else {
     const { listId, scope } = input.action;
     const broad = !listId && (scope.kind === "draft" || scope.kind === "work");
@@ -166,24 +167,29 @@ export async function planPress(
   const skippedLists: SkippedPressList[] = [];
   for (const { id, projectId } of candidates) {
     const rights = projectId ? access.get(projectId) : undefined;
-    if (projectId && rights?.[permission]) {
-      targets.push({
-        id,
-        list: { kind: "project", projectId },
-        drafts: byProject.get(projectId) ?? draftIds,
-      });
+    const list = projectId ? { kind: "project" as const, projectId } : byId.get(id);
+    if (!list) continue;
+    const personal =
+      list.kind === "account"
+        ? list.userId === envelope.accountId
+        : list.kind !== "project" && list.projectId === envelope.projectId;
+    if (personal || rights?.[permission]) {
+      targets.push({ id, list, canApply: personal || rights?.canApply === true });
     } else {
       skippedLists.push({ listId: id, reason: rights ? "read-only" : "unavailable" });
     }
   }
   const documents = new Set<string>();
+  const liveDocuments = new Set<string>();
+  const allowed = new Map(targets.map((target) => [target.id, target]));
+  for (const [node, id] of nodes) {
+    const target = allowed.get(id);
+    if (!target) continue;
+    documents.add(node);
+    if (target.canApply) liveDocuments.add(node);
+  }
   let trees: PressTarget[] = [];
   if (input.kind === "undo") {
-    const allowed = new Set(targets.map(({ id }) => id));
-    for (const document of input.pressed.documents) {
-      const id = nodes.get(document);
-      if (id && allowed.has(id)) documents.add(document);
-    }
     const treeIds = new Set(
       input.pressed.items.filter(({ tree }) => tree).map(({ node }) => nodes.get(node)),
     );
@@ -196,6 +202,7 @@ export async function planPress(
     writeKeys: writeKeysForLists(targets.map(({ list }) => list)),
     skippedLists,
     documents,
+    liveDocuments,
     trees,
   };
 }

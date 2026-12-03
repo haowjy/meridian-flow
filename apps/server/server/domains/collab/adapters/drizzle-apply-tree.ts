@@ -1,22 +1,18 @@
-import type { CommandId, DocumentId, DraftId, UserId } from "@meridian/contracts";
-import type { Database } from "@meridian/database";
-import { applyCommandTrees } from "@meridian/database/schema";
+import type { DocumentId, DraftId, UserId } from "@meridian/contracts";
 import { applyDraft, LIVE, pendingRecords, recordsOfItem, userActor } from "@meridian/project-tree";
-import { currentDrizzleDb, runAfterDrizzleCommit } from "../../../shared/drizzle-transaction.js";
+import { runAfterDrizzleCommit } from "../../../shared/drizzle-transaction.js";
 import type { TreeListStore } from "../../tree/index.js";
 
 import type { DraftTreeList } from "./drizzle-draft-tree-lists.js";
 
 export function createApplyTreeOperations(input: {
-  db: Database;
   treeLists: Pick<TreeListStore, "submit">;
   onCommitted(documentId: DocumentId): Promise<void>;
 }) {
   async function apply(click: {
     draftId: DraftId;
     userId: UserId;
-    commandId: CommandId;
-    treeCommand: string;
+    commandId: string;
     list: DraftTreeList;
     document?: DocumentId;
   }) {
@@ -42,7 +38,7 @@ export function createApplyTreeOperations(input: {
           [...recordsOf.values()].flatMap((records) => records.map((r) => r.id)),
         );
         if (!chosen.size) return false;
-        const { copies } = applyDraft(writer, draftId, userActor(click.userId), click.treeCommand, [
+        const { copies } = applyDraft(writer, draftId, userActor(click.userId), click.commandId, [
           ...chosen,
         ]);
         const copied = new Set(copies.map((copy) => copy.carries));
@@ -60,11 +56,6 @@ export function createApplyTreeOperations(input: {
       },
     });
     if (applied) {
-      await currentDrizzleDb(input.db)
-        .insert(applyCommandTrees)
-        .values({ commandId: click.commandId, draftId })
-        // Each list stores its own tree command; the receipt here indexes the draft once.
-        .onConflictDoNothing();
       for (const documentId of documents)
         runAfterDrizzleCommit(() => input.onCommitted(documentId));
     }

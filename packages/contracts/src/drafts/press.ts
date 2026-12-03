@@ -1,4 +1,12 @@
-import type { CommandId, DocumentId, DraftId, DraftItemKey, TurnId, WorkId } from "../ids.js";
+import type {
+  CommandId,
+  DocumentId,
+  DraftId,
+  DraftItemKey,
+  ThreadId,
+  TurnId,
+  WorkId,
+} from "../ids.js";
 
 export type PressScope =
   | { kind: "change"; item: DraftItemKey; change: string }
@@ -8,7 +16,7 @@ export type PressScope =
 
 export type PressAction =
   | { verdict: "apply" | "discard"; scope: PressScope; listId?: string }
-  | { verdict: "restore"; scope: { kind: "turn"; turn: TurnId; draft: DraftId } };
+  | { verdict: "undo-reply"; scope: { kind: "turn"; thread: ThreadId; turn: TurnId } };
 
 export type PressVerdict = PressAction["verdict"];
 
@@ -27,6 +35,7 @@ export type PressResult = PressAction & {
   documents: DocumentId[];
   items: { node: string; tree?: true }[];
   trashed?: string[];
+  works?: number[];
   skippedLists?: SkippedPressList[];
 };
 

@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { numberedView } from "@meridian/agent-edit";
 import type { WriteCommand } from "@meridian/agent-edit/integration";
 import { createAgentEditCodecFactory } from "@meridian/agent-edit/integration";
@@ -12,6 +13,7 @@ import {
   packCollabSchemaVersion,
 } from "@meridian/prosemirror-schema";
 import { createAllowAllFileAccess } from "../../../domains/file-policy/index.js";
+import { commandDigest } from "../../../shared/commands/command-record.js";
 import { confirmScopedEdits } from "../../../shared/edit-confirmation.js";
 import { createTestRemovalDeps } from "../../../test-support/document-removal.js";
 import { closeTestDatabase } from "../../../test-support/drizzle-reset.js";
@@ -29,7 +31,7 @@ import {
 import { createDrizzleMarkdownTransaction } from "../adapters/drizzle-markdown-transaction.js";
 import { createDrizzleModelEdits } from "../adapters/drizzle-model-edits.js";
 import { createDrizzleModelEvidence } from "../adapters/drizzle-model-evidence.js";
-import { createDrizzleReversalLocks } from "../adapters/drizzle-reversal-locks.js";
+import { createDrizzlePress } from "../adapters/drizzle-press.js";
 import { createDrizzleTurnInverseService } from "../adapters/drizzle-turn-inverse.js";
 import { createDrizzleWriteOrdinals } from "../adapters/drizzle-write-ordinals.js";
 import {
@@ -89,10 +91,6 @@ const { createDocumentWriteHookRunner } = await import(
   "../domain/document-projection-refresher.js"
 );
 const { createReversalNoticePort } = await import("../domain/reversal-notices.js");
-const { createTurnReversalService } = await import("../domain/turn-reversal-service.js");
-const { UNSUPPORTED_THREAD_CONTEXT_REVERSAL_COMMAND_DEPS } = await import(
-  "../adapters/declared-stubs.js"
-);
 const { createDraftListScopes } = await import("../adapters/drizzle-draft-list-scopes.js");
 const { createWorkDraftReviewService } = await import("../domain/work-draft-review-service.js");
 
@@ -311,22 +309,22 @@ export function createHarness(db: Database, options: CollabHarnessOptions = {}) 
     resolveDocumentUri,
     resolveLastDocumentUri,
     refreshDocument: (documentId) => projections.refresh({ documentId }),
-    notices: createReversalNoticePort({
-      notices,
-      resolveLastDocumentUri,
-      diagnostics: createReversalNoticeDiagnostics(eventSink),
-    }),
     workProjection: createTestWorkProjectionMutation(db),
     removals,
     fileAccess: options.fileAccess ?? createAllowAllFileAccess(),
     treeLists,
   });
-  const turnReversal = createTurnReversalService({
-    ...UNSUPPORTED_THREAD_CONTEXT_REVERSAL_COMMAND_DEPS,
-    turnInverse,
-    lockChats: createDrizzleReversalLocks(db),
-    resolveDocumentUri,
-    commands: createDrizzleDocumentCommands(db),
+  const presses = createDrizzlePress(db, {
+    workProjection: createTestWorkProjectionMutation(db),
+    rooms,
+    treeLists,
+    onCommitted: (documentId) => projections.refresh({ documentId }),
+    treeHistory: turnInverse.treeHistory,
+    notice: createReversalNoticePort({
+      notices,
+      resolveLastDocumentUri,
+      diagnostics: createReversalNoticeDiagnostics(eventSink),
+    }),
   });
   const reviewItems = createDraftReviewItems({
     tree: createDrizzleDraftTreeState(db, createTreeReader(db)),
@@ -368,7 +366,18 @@ export function createHarness(db: Database, options: CollabHarnessOptions = {}) 
   };
   const collab = {
     agentEdit: () => testAgentEdit,
-    reverseTurn: turnReversal.reverseTurn,
+    undoReply(thread: ThreadId, turn: TurnId, commandId = randomUUID()) {
+      const request = { verdict: "undo-reply", scope: { kind: "turn", thread, turn } } as const;
+      const command = { accountId: USER_ID, projectId: PROJECT_ID, kind: "press" } as const;
+      return presses.press({
+        envelope: {
+          ...command,
+          commandId,
+          digest: commandDigest({ ...command, selectors: {}, body: request }),
+        },
+        request,
+      });
+    },
     getDocumentAndTreeChip: turnInverse.getDocumentAndTreeChip,
     writeDocument: runtime.markdownDocuments.writeDocument,
     mergeCodeText: runtime.markdownDocuments.mergeCodeText,

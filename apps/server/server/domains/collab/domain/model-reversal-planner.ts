@@ -37,7 +37,6 @@ export type TakenRoom = {
 export function createReversalPlanner(document: InverseDocument, query: TurnInverseReadQuery) {
   const own = entries(document.history, query.threadId);
   const actions = inspectionActions(document.history, own);
-  const poppableByTurn = new Map<string, Set<string>>();
   type TextFailure = "draft_archived" | "document_deleted";
   type TextOmission = {
     ordinal: number;
@@ -131,31 +130,6 @@ export function createReversalPlanner(document: InverseDocument, query: TurnInve
       omissions: "partial" in selected ? selected.partial : selected.skipped,
     };
   }
-  function turnTextPlan(entry: Entry, phase: "offer" | "apply") {
-    if (document.removal) return null;
-    const actionKind = poppableForTurn(query).has(entry.id)
-      ? ("undo" as const)
-      : ("revert" as const);
-    return {
-      actionKind,
-      selection: phase === "offer" ? entry.parts.filter((part) => !closed(part)) : entry.parts,
-    };
-  }
-  function poppableForTurn(turn: TurnInverseReadQuery) {
-    const turnKey = `${turn.threadId}:${turn.turnId ?? ""}`;
-    const cached = poppableByTurn.get(turnKey);
-    if (cached) return cached;
-    const poppable = new Set<string>();
-    for (const entry of actions.stack) {
-      const belongsToTurn = entry.parts.some(
-        (part) => part.threadId === turn.threadId && part.turnId === turn.turnId,
-      );
-      if (!belongsToTurn) break;
-      poppable.add(entry.id);
-    }
-    poppableByTurn.set(turnKey, poppable);
-    return poppable;
-  }
   function revertSelection(entry: Entry) {
     const skipped: TextOmission[] = [];
     const selection: StoredInversePart[] = [];
@@ -166,7 +140,7 @@ export function createReversalPlanner(document: InverseDocument, query: TurnInve
     }
     return { selection, skipped };
   }
-  return { own, actions, textPlan, turnTextPlan, takenBy, takeOut, unavailable };
+  return { own, actions, textPlan, takeOut, unavailable };
 }
 
 const blocksIn = (docs: RoomDocs) =>

@@ -14,9 +14,9 @@ import {
   shownNamesLookup,
 } from "../domains/runtime/loop/frontier-recording.js";
 import { setTestHook } from "../shared/test-hooks.js";
+import { pressReply } from "../test-support/reply-undo.js";
 import { requireTreeList, treeSeeder } from "../test-support/tree-seed.js";
 import { defaultDraftOf } from "../test-support/work-rows.js";
-import { reverseTurnCard } from "./work-receipt-reversal.js";
 
 const RUN_DB_TESTS = process.env.RUN_DB_TESTS === "1" || process.env.RUN_DB_TESTS === "true";
 const DATABASE_URL = process.env.DATABASE_URL;
@@ -476,10 +476,10 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
         ],
       });
       expect(returned.text).toContain("the block this edit named is gone");
-      const undone = await reverseTurnCard(
+      const undone = await pressReply(
         {
           ...runtime.app,
-          workContextNotices: { workChanged: async () => {} },
+          workContextNotices: { ...runtime.app.workContextNotices, workChanged: async () => {} },
           stopThreads: async () => {},
         },
         {
@@ -489,7 +489,7 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
           commandId: randomUUID() as never,
         },
       );
-      expect(undone.status).toBe("reversed");
+      expect(undone.status).toBe("pressed");
       const now = await call("read", { path: "ch1" });
       expect(now.text).toContain("Alpha one.");
       expect(now.text).toContain("Charlie three.");

@@ -12,7 +12,7 @@ flowchart LR
   review["Review controls<br/><small>send Apply, Discard or Undo</small>"]:::group
   press["Press command<br/><small>settles a review decision</small>"]:::group
   live["Live<br/><small>holds the manuscript</small>"]:::store
-  undo["Undo ledgers<br/><small>record what changed</small>"]:::store
+  undo["Undo receipts<br/><small>record what changed</small>"]:::store
   reply["Reply card<br/><small>takes back a model reply</small>"]:::group
   model -->|"1. writes edits"| draft
   draft -->|"2. shows pending changes"| writer
@@ -92,7 +92,9 @@ Live text rooms are stored in `document_snapshots`. The Live tree is a view of t
 
 Stores the records the server needs to reverse an action.
 
-Undo uses two different text ledgers. Apply and Discard use `press_changes`; draft reply restore, Live turn reversal and model Undo use `document_edits` and its parts. Tree Undo also reads tree records and receipts. The browser remembers which command to take back, not a copy of the text.
+Every text Undo reads the same `document_edits` and `document_edit_parts`.
+Tree Undo reads tree records and receipts. The browser remembers the
+command to take back, not a copy of the text.
 
 - Kind: store
 - Paths: `packages/database/src/schema/loro.ts`, `packages/database/src/schema/collab.ts`, `packages/database/src/schema/document-edits.ts`
@@ -102,7 +104,8 @@ Undo uses two different text ledgers. Apply and Discard use `press_changes`; dra
 
 Uses the reply's receipts to undo what the model wrote.
 
-Per-draft Undo is a restore press and offers Redo. Live Undo sends `reverse_turn`. The same Live command can also reverse the draft part of a reply that edited the account folders. Neither form of `reverse_turn` has Redo.
+One Undo takes back the reply's edits in Live and drafts. Redo takes back
+that Undo.
 
 - Kind: group
 - Opens: [Undo a model reply](draft-review-reply.md)

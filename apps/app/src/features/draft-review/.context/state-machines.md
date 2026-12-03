@@ -38,9 +38,9 @@ stateDiagram-v2
 The command driver owns delivery. After settlement,
 `PressEntry` (`client/draft-commands/press-history.ts`) holds the press's command id and one step on the sidebar's Undo
 stack while it is in force (`PressStep`, `core/project-tree/tree-undo.ts`). Each way to take
-the press back calls `undo()`: the notice or row's Undo, the card's Redo for a turn restore, or
+the press back calls `undo()`: the notice or row's Undo, the card's Redo for a reply Undo, or
 Ctrl+Z in the sidebar or editor. A press while one is out hears the same answer, and `undoing`
-says one is out. The card's live Undo calls the server's `reverse_turn` instead.
+says one is out.
 
 The editor's Ctrl+Z gets its step (`EditorPressStep`) when the press is made, on every editor open
 on a pressed document, so typing after the press is undone first. Its Undo waits for the press's
@@ -50,7 +50,7 @@ answer and then is `undo()`; Redo presses again under the same step.
 stateDiagram-v2
   [*] --> sent: a press (the editor step is pushed)
   sent --> [*]: it took nothing (the editor step leaves)
-  sent --> in_force: the press applied or discarded something
+  sent --> in_force: the press changed something
   in_force --> pressed: an Undo
   pressed --> in_force: no successful unpress answer (a brief toast; the editor step comes back)
   pressed --> ended: unpress settled, including skipped lists
@@ -63,34 +63,28 @@ stateDiagram-v2
   step leaves too; one Ctrl+Z took back stays for Redo.
 - `owner.presses` holds every entry; the owner ends them when the account closes.
 
-### A turn's restore on its card
+### A reply's Undo and Redo
 
-A turn's restore in one draft (the card's `Undo`) is this press, keyed in the owner by turn and draft
-(`DraftCommandOwner.restore`), which the card reads: the slot keeps no state of its own. The
-card's read of the turn (`TurnReceiptChip.restored`) says which press is in force, so a reload or
-another tab converges on it.
+The card reads one offer for the reply, independent of where it wrote.
+Its receipt names a completed Undo that Redo can take back. The card
+reuses the tab's history entry by command ID if it exists.
 
 ```mermaid
 stateDiagram-v2
-  [*] --> offered: the card's read offers it
+  [*] --> offered: the card's read offers Undo
   offered --> sending: Undo
-  sending --> offered: it changed nothing or failed, and remains offered
-  sending --> [*]: it changed nothing, and is no longer offered
-  sending --> in_force: it took something back, and the card reads Undone in draft with Redo (also Ctrl+Z and sidebar steps)
-  offered --> in_force: a newer read names a press (another tab's, or before a reload: the card's Redo only)
-  in_force --> redoing: card Redo or another surface takes back the restore
+  sending --> offered: Undo failed or nothing changed and Undo is still offered
+  sending --> [*]: nothing changed and there is no Undo offer
+  sending --> in_force: the card reads the Undo command ID
+  [*] --> in_force: reload reads the Undo command ID
+  in_force --> redoing: Redo or another history control calls unpress
   redoing --> in_force: unpress failed
-  redoing --> offered: unpress settled and still offered
-  redoing --> [*]: unpress settled and no longer offered
-  in_force --> offered: newer read names no press but still offers Undo
-  in_force --> [*]: newer read names no press or offer
+  redoing --> offered: unpress landed and the card offers Undo
+  redoing --> [*]: unpress landed and there is no Undo offer
 ```
 
-- **One per turn and draft in a tab**: the card shows Undoing while the restore is sent, and
-  offers Redo when it is in force and shows Redoing during `unpress`. Neither state
-  offers a second restore.
-- **A read older than the entry's last change here is ignored** (`restoreChangedAt`); a press and
-  its Undo read the card again, dropping a read already out.
+Apply and Discard Undo seats are only in the original tab. Reply Redo
+survives reload because the receipt names the server command, not a seat.
 
 The pattern:
 [a command that may have landed](../../../../../../.context/state-machines/command-that-may-have-landed.md).

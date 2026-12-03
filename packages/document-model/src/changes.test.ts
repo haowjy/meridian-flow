@@ -1,5 +1,5 @@
 import { afterEach, assert, describe, expect, it } from "vitest";
-import { applyBlocks, changedBlocks, discardBlocks, undoPress } from "./changes.js";
+import { applyBlocks, changedBlocks, discardBlocks } from "./changes.js";
 import { decodeEnvelope } from "./envelope.js";
 import { inText, scoped } from "./handles.js";
 import { editSince, undoEdits } from "./invert.js";
@@ -7,6 +7,7 @@ import { freshPeerId, freshServerPeerId } from "./peer.js";
 import { readDocument } from "./read.js";
 import { RoomDocs } from "./room-docs.js";
 import type { ShapeBlock, ShapeSchema } from "./shape.js";
+import { reverseRoomEdits } from "./test-support.js";
 import { type DocChange, encodeChanges, writeDocument } from "./write.js";
 
 const shape: ShapeSchema = {
@@ -163,7 +164,7 @@ describe("Discard", () => {
       paragraph("b", "clear sky"),
     ]);
     draft.importBatch(decodeEnvelope(encodeChanges(edits)));
-    const undone = undoPress(draft, press.pressed);
+    const undone = reverseRoomEdits(draft, press.edits);
     tab.importBatch(decodeEnvelope(encodeChanges(undone.fork)));
     expect(text(draft, "a")).toMatch(/a storm/);
     expect(text(draft, "a")).toMatch(/tomorrow/);
@@ -209,7 +210,7 @@ function moveFixture(join = false) {
         pieces: [["a", "b"]],
       },
     );
-  const discard = (id: string) => press((copy) => discardBlocks(copy, [id])).pressed;
+  const discard = (id: string) => press((copy) => discardBlocks(copy, [id])).edits;
   const assertApplied = (id: string, expected: string[]) => {
     expect(paragraphsOf(draft)).toEqual(expected);
     press((copy) => applyBlocks(copy, [id]));
@@ -299,7 +300,7 @@ describe("late typing in a discarded change", () => {
     expect(paragraphsOf(f.draft)).toEqual(["alpha ", "beta right"]);
 
     if (next === "Undo") {
-      f.press((copy) => undoPress(copy, pressed));
+      f.press((copy) => reverseRoomEdits(copy, pressed));
       f.assertApplied("a", ["alpha ", "beta right"]);
     } else {
       f.discard("b");

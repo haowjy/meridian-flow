@@ -192,3 +192,7 @@ fixtures. The partial unique index allows only one owner per Space. Transfer
 changes both membership rows and the project owner pointer in one transaction.
 `projects_user_personal` permits one active Personal Space per account; this is a
 normal project and tree list, not a second account list.
+
+Apply, Discard and reply Undo use the per-room `document_edit_parts` ledger.
+A turn's `reply_undo_command_id` references the command the card can Redo;
+purging the command clears the pointer. The pointer stores no edit data.

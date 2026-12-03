@@ -65,7 +65,6 @@ import { createDrizzleMarkdownTransaction } from "./adapters/drizzle-markdown-tr
 import { createDrizzleModelEdits } from "./adapters/drizzle-model-edits.js";
 import { createDrizzleModelEvidence } from "./adapters/drizzle-model-evidence.js";
 import { createDrizzlePress } from "./adapters/drizzle-press.js";
-import { createDrizzleReversalLocks } from "./adapters/drizzle-reversal-locks.js";
 import { createDrizzleTurnInverseService } from "./adapters/drizzle-turn-inverse.js";
 import { createDrizzleTurnLiveLineageStore } from "./adapters/drizzle-turn-live-lineage.js";
 import { createDrizzleWorkDraftDisposal } from "./adapters/drizzle-work-disposal.js";
@@ -99,10 +98,6 @@ import { createModelEditWriter } from "./domain/model-edit-write.js";
 import type { AheadRefRegistrar, DocumentLinkScopes } from "./domain/ports/document-link-scope.js";
 import { createReversalNoticePort } from "./domain/reversal-notices.js";
 import { createTurnLiveLineageReadModel } from "./domain/turn-live-lineage.js";
-import {
-  createTurnReversalService,
-  type ThreadContextReversalResolver,
-} from "./domain/turn-reversal-service.js";
 import { createWorkCreates } from "./domain/work-creates.js";
 import { createWorkDraftReviewService } from "./domain/work-draft-review-service.js";
 import { createPostgresDocumentRooms, type RoomBounds } from "./rooms/postgres-document-rooms.js";
@@ -114,7 +109,6 @@ type CollabDomainDeps = {
   db: Database;
   links: DocumentLinkScopes;
   aheadRefs: AheadRefRegistrar;
-  threadContext: ThreadContextReversalResolver;
   eventSink?: EventSink;
   roomBounds?: Partial<RoomBounds>;
   notices: NoticePort;
@@ -292,11 +286,6 @@ export function createCollabDomain(deps: CollabDomainDeps): CollabDomain {
     resolveDocumentUri: documentUriResolver,
     resolveLastDocumentUri,
     refreshDocument: (documentId) => projectionRefresher.refresh({ documentId }),
-    notices: createReversalNoticePort({
-      notices: deps.notices,
-      resolveLastDocumentUri,
-      diagnostics: noticeDiagnostics,
-    }),
     workProjection: deps.workProjectionMutation,
     removals: removalRecords,
     fileAccess: deps.fileAccess,
@@ -360,15 +349,12 @@ export function createCollabDomain(deps: CollabDomainDeps): CollabDomain {
       await runDocumentWriteHook({ documentId }, "collab.press");
     },
     usage,
-  });
-  const turnReversal = createTurnReversalService({
-    turnInverse,
-    lockChats: createDrizzleReversalLocks(deps.db),
-    reverseTurnDrafts: presses.reverseTurnDrafts,
-    resolveDocumentUri: documentUriResolver,
-    listTurnTargets: lineageStore.listEditedDocumentIdsForTurn,
-    commands,
-    threadContext: deps.threadContext,
+    treeHistory: turnInverse.treeHistory,
+    notice: createReversalNoticePort({
+      notices: deps.notices,
+      resolveLastDocumentUri,
+      diagnostics: noticeDiagnostics,
+    }),
   });
   return createCollabFacade({
     importBinder: runtime.importBinder,
@@ -411,7 +397,6 @@ export function createCollabDomain(deps: CollabDomainDeps): CollabDomain {
       modelEvidence: () => modelEvidence,
       treeHistory: () => turnInverse.treeHistory,
     },
-    reversal: turnReversal,
     documents: {
       readForExport: runtime.markdownDocuments.readForExport,
       readAsMarkdown: runtime.markdownDocuments.readAsMarkdown,

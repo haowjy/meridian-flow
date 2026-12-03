@@ -2,21 +2,14 @@ import type { Settlement } from "../commands/index.js";
 import type { DraftId, DraftItemKey, ProjectId, ThreadId, UserId } from "../ids.js";
 import type { ContextOperationReceipt } from "../protocol/context-operation.js";
 import type { ProjectContextTreeScheme } from "../protocol/http-types.js";
-import type { ReversalOutcome } from "../protocol/write-reversal.js";
 import type { JsonObject, JsonValue, ToolContentPart } from "../threads/index.js";
 import type { DraftCounts } from "./work-drafts.js";
 
 export type StoredDocumentCommandResult =
   | ModelEditCommandResult
-  | ReverseTurnCommandResult
   | CopyCommandResult
   | import("./press.js").PressResult
   | import("./press.js").PressUndoResult;
-
-export type ReverseTurnCommandResult = {
-  status: "reversed";
-  outcome: ReversalOutcome;
-};
 
 export type CopyCommandResult = {
   status: "copied";
