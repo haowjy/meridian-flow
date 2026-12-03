@@ -1,24 +1,29 @@
 import { useSyncExternalStore } from "react";
 
-export const PHONE_SHELL_QUERY =
-  "(pointer: coarse) and (max-width: 767px), (pointer: coarse) and (max-height: 500px)";
+const SHORT_TOUCH = "(pointer: coarse) and (max-height: 500px)";
+const NARROW = "(max-width: 767px)";
+
+export const PHONE_SHELL_QUERY = `(pointer: coarse) and ${NARROW}, ${SHORT_TOUCH}`;
+
+function mediaQuery(query: string) {
+  return {
+    subscribe(onChange: () => void) {
+      const mql = window.matchMedia(query);
+      mql.addEventListener("change", onChange);
+      return () => mql.removeEventListener("change", onChange);
+    },
+    snapshot: () => window.matchMedia(query).matches,
+  };
+}
+
+const shell = mediaQuery(PHONE_SHELL_QUERY);
+const sheet = mediaQuery(`${NARROW}, ${SHORT_TOUCH}`);
+const serverSnapshot = () => null;
 
 export function usePhoneShell(): boolean | null {
-  return useSyncExternalStore(subscribePhoneShell, getPhoneShellSnapshot, getServerSnapshot);
+  return useSyncExternalStore(shell.subscribe, shell.snapshot, serverSnapshot);
 }
 
-function subscribePhoneShell(onStoreChange: () => void): () => void {
-  if (typeof window === "undefined") return () => {};
-  const mql = window.matchMedia(PHONE_SHELL_QUERY);
-  mql.addEventListener("change", onStoreChange);
-  return () => mql.removeEventListener("change", onStoreChange);
-}
-
-function getPhoneShellSnapshot(): boolean | null {
-  if (typeof window === "undefined") return null;
-  return window.matchMedia(PHONE_SHELL_QUERY).matches;
-}
-
-function getServerSnapshot(): null {
-  return null;
+export function usePhoneSheet(): boolean | null {
+  return useSyncExternalStore(sheet.subscribe, sheet.snapshot, serverSnapshot);
 }

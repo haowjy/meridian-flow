@@ -255,7 +255,7 @@ describe("auth principal provisioning", () => {
           name: "Conflict User",
           avatarUrl: null,
         },
-        { users, projects: bootstrap.projects },
+        { users, projects: bootstrap.projects, ensureWritingPack() {} },
       );
     });
 
@@ -289,7 +289,7 @@ describe("auth principal provisioning", () => {
           name: "Failure User",
           avatarUrl: null,
         },
-        { users, projects: bootstrap.projects },
+        { users, projects: bootstrap.projects, ensureWritingPack() {} },
       ),
     ).rejects.toBe(failure);
     expect(bootstrap.bootstrapCalls).toBe(0);
@@ -313,7 +313,7 @@ describe("auth principal provisioning", () => {
     };
 
     await expect(
-      provisionAuthenticatedUser(externalUser, { users, projects }),
+      provisionAuthenticatedUser(externalUser, { users, projects, ensureWritingPack() {} }),
     ).resolves.toBeTruthy();
   });
 });

@@ -37,6 +37,7 @@ import {
   isError,
 } from "./compile-package.js";
 import { agentRevisionId } from "./helpers.js";
+import { createPackageImporter } from "./import/import-package.js";
 import { agentPath, GRAMMAR_VERSION, skillPath } from "./mars.js";
 import {
   type AgentEntry,
@@ -128,7 +129,7 @@ export function createBoundAgentCatalog(
     levelFiles: AgentLevelFiles;
     builtins: AgentSourceSnapshot[];
   },
-): BoundAgentCatalog {
+): BoundAgentCatalog & ReturnType<typeof createPackageImporter> {
   const { store } = input;
   const levels: PackageLevels = createPackageLevels(input);
   const { builtinPackages, install } = levels;
@@ -201,7 +202,7 @@ export function createBoundAgentCatalog(
         }
       : null;
 
-  const { statuses, ...saver } = createPackageSaver({
+  const { statuses, keepLastGood, ...saver } = createPackageSaver({
     store,
     levels,
     levelFiles: input.levelFiles,
@@ -311,8 +312,14 @@ export function createBoundAgentCatalog(
     return result;
   }
 
-  const catalog: BoundAgentCatalog = {
+  const catalog: BoundAgentCatalog & ReturnType<typeof createPackageImporter> = {
     ...saver,
+    ...createPackageImporter({
+      store,
+      levelFiles: input.levelFiles,
+      saver,
+      preview: { levels, keepLastGood },
+    }),
 
     async list(userId, { projectId }) {
       const items = winners(agentsOf(await levels.saved(userId, projectId))).map(itemOf);
@@ -337,11 +344,15 @@ export function createBoundAgentCatalog(
     },
 
     async files(userId, { projectId }) {
-      const [all, saves] = await Promise.all([
+      const [live, saves] = await Promise.all([
         levels.fromFiles(userId, projectId),
         levels.readSaves(userId, projectId),
       ]);
-      const packages = await statuses(all, saves);
+      const packages = await statuses(live, saves);
+      const all: PackageLevel[] = [
+        { level: "builtin", root: null, imports: builtinPackages },
+        ...live,
+      ];
       const savedLevels = await levels.fromSaves(saves);
       const savedAgents = new Map<string, Layered<AgentEntry>>(
         agentsOf(savedLevels).flatMap((entry) =>

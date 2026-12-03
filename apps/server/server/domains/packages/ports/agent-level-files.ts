@@ -4,17 +4,19 @@ import type { SkillFiles } from "../domain/types.js";
 export interface LevelFiles {
   files: SkillFiles;
   problems: Record<string, string>;
+  directories: string[];
 }
 
 export interface ApplyFilesInput {
   level: AgentsLevel;
   userId: string;
   projectId?: string;
+  /** Keys are stored paths relative to the level root, not raw repository paths. */
   files: Record<string, { base?: string; target?: string }>;
 }
 
 export interface FileChange {
-  outcome: "merged" | "unchanged" | "skipped";
+  outcome: "merged" | "unchanged" | "created" | "deleted" | "kept" | "skipped";
   clashes: number;
   documentId?: string;
   text?: string;
@@ -28,6 +30,6 @@ export interface AgentLevelFiles {
 }
 
 export const noLevelFiles: AgentLevelFiles = {
-  read: async () => ({ files: {}, problems: {} }),
+  read: async () => ({ files: {}, problems: {}, directories: [] }),
   prepareFiles: async () => ({ applyFiles: async () => ({}) }),
 };

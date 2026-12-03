@@ -2,11 +2,16 @@ import { type AgentFiles, type AgentLevel, agentsLocationOf } from "@meridian/co
 import { sourceAddress } from "@meridian/contracts/protocol";
 import { keepPreviousData, type QueryClient, useQuery } from "@tanstack/react-query";
 import { useMemo } from "react";
-import { useAccountEpochSignal, useAccountId } from "@/client/account/account-context";
+import {
+  useAccountEpochSignal,
+  useAccountId,
+  useOptionalTreeLists,
+} from "@/client/account/account-context";
 import { listAgentFiles, readSavedAgentFile, readThreadAgent } from "@/client/api/agents-api";
 import { projectReadEnabled } from "./project-read-gate";
 import { threadQueryKeys } from "./thread-query-keys";
 import { agentCatalogQueryKey } from "./useAgentCatalog";
+import { availableSkillsKey } from "./useAvailableSkills";
 import { useProjectTreeViews } from "./useProjectTree";
 
 const AGENTS_SCHEMES = ["space", "home"] as const;
@@ -16,6 +21,7 @@ const agentFilesKey = (projectId: string) => ["projects", projectId, "agent-file
 export function useAgentFiles(projectId: string): AgentFiles | null {
   const accountId = useAccountId();
   const accountSignal = useAccountEpochSignal();
+  const registry = useOptionalTreeLists();
   const trees = useProjectTreeViews(projectId, AGENTS_SCHEMES, {});
   const project = trees.space.tree;
   const user = trees.home.tree;
@@ -35,7 +41,17 @@ export function useAgentFiles(projectId: string): AgentFiles | null {
   );
   const query = useQuery({
     queryKey: [...agentFilesKey(projectId), accountId, files],
-    queryFn: ({ signal }) => listAgentFiles(AbortSignal.any([accountSignal, signal]), projectId),
+    queryFn: async ({ signal }) => {
+      const readSignal = AbortSignal.any([accountSignal, signal]);
+      // This key can name a local tree edit the server hasn't received yet.
+      await Promise.all(
+        [project?.list, user?.list].map(
+          (list) => list && registry?.opened(list)?.whenSaved(readSignal),
+        ),
+      );
+      readSignal.throwIfAborted();
+      return listAgentFiles(readSignal, projectId);
+    },
     enabled: projectReadEnabled(Boolean(projectId)),
     placeholderData: keepPreviousData,
     staleTime: 5_000,
@@ -50,6 +66,7 @@ export async function invalidateAgentReads(
 ): Promise<void> {
   await Promise.all([
     queryClient.invalidateQueries({ queryKey: agentFilesKey(projectId) }),
+    queryClient.invalidateQueries({ queryKey: availableSkillsKey }),
     queryClient.invalidateQueries({
       queryKey: threadQueryKeys.all,
       predicate: ({ queryKey }) => queryKey[2] === "agent" && queryKey[3] === accountId,

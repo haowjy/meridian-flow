@@ -13,7 +13,7 @@ import type { UseRenameEntryFormOptions } from "./use-rename-entry-form";
 
 export type EntryCapabilities = readonly Exclude<
   EntryAction,
-  "new-file" | "new-folder" | "import-folder" | "import-files" | "extract-to-space"
+  "new-file" | "new-folder" | "import-folder" | "import-files" | "edit-copy" | "extract-to-space"
 >[];
 export type EntryCreation = (kind: ContextCreateKind, parentPath: string) => void;
 
@@ -24,8 +24,13 @@ export function entryActions(
   create?: EntryCreation,
   importHere?: ImportHere,
   canExtract?: boolean,
+  canEditCopy?: boolean,
 ): readonly EntryAction[] {
-  const manage = canExtract ? [...capabilities, "extract-to-space" as const] : capabilities;
+  const manage: EntryAction[] = [
+    ...(canEditCopy ? (["edit-copy"] as const) : []),
+    ...capabilities,
+    ...(canExtract ? (["extract-to-space"] as const) : []),
+  ];
   return create
     ? [
         "new-file",
@@ -48,6 +53,7 @@ export function useEntryInteraction({
   arriving,
   onArrived,
   importHere,
+  onEditCopy,
   onExtractToSpace,
 }: {
   projectId: string;
@@ -60,6 +66,7 @@ export function useEntryInteraction({
   arriving?: boolean;
   onArrived?: () => void;
   importHere?: ImportHere;
+  onEditCopy?: () => void;
   onExtractToSpace?: (dir: TreeDirectory) => void;
 }) {
   const [renaming, setRenaming] = useState(false);
@@ -104,11 +111,13 @@ export function useEntryInteraction({
     create,
     node.kind === "dir" ? importHere : undefined,
     node.kind === "dir" && Boolean(onExtractToSpace),
+    Boolean(onEditCopy),
   );
   const onAction = (action: EntryAction) => {
     if (!actions.includes(action)) return;
     if (action === "rename") setRenaming(true);
     else if (action === "move" || action === "copy") setPicking(action);
+    else if (action === "edit-copy") onEditCopy?.();
     else if (action === "extract-to-space" && node.kind === "dir") onExtractToSpace?.(node);
     else if (action === "import-folder") importHere?.start("folder");
     else if (action === "import-files") importHere?.start("files");

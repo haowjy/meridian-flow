@@ -51,6 +51,7 @@
     "remark-gfm": "^4.0.1",
     "remark-stringify": "^11.0.0",
     "sharp": "^0.35.6",
+    "smol-toml": "1.9.0",
     "stripe": "23.1.0",
     "undici": "8.14.0",
     "unified": "^11.0.5",

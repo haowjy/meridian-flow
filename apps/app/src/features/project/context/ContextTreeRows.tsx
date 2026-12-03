@@ -15,7 +15,7 @@ import {
 import { withGone } from "@/components/app/RowWord";
 import { contentInset, ListRow, ListRowField } from "@/components/ui/list-row";
 import { role } from "@/components/ui/roles";
-import type { TreeDirectory, TreeFile, TreeView } from "@/core/project-tree/tree-view";
+import type { TreeDirectory, TreeEntry, TreeFile, TreeView } from "@/core/project-tree/tree-view";
 import { useRevealImport } from "@/features/import/ImportProvider";
 import { type ImportedTree, type PendingRow, plainTree, rowId } from "@/features/import/tree-rows";
 import { focusWhenFree } from "@/lib/focus-follow";
@@ -60,6 +60,7 @@ export type TreeEnv = {
   onSelectFile: (scheme: ProjectContextTreeScheme, file: TreeFile) => void;
   notices: TreeNoticeWords;
   onRequestDelete: (entries: readonly DragEntry[]) => void;
+  editCopy?: (entry: TreeEntry) => (() => void) | null;
   onExtractToSpace?: (dir: TreeDirectory) => void;
   importHere?: {
     folders: boolean;
@@ -190,6 +191,7 @@ function DirRow({
     capabilities: env.capabilities,
     create: env.creation?.request,
     onRequestDelete: env.onRequestDelete,
+    onEditCopy: env.editCopy?.(dir) ?? undefined,
     onExtractToSpace:
       env.onExtractToSpace && visibleMountedPath(dir.path.replace(/^\/+/, ""))
         ? env.onExtractToSpace
@@ -302,6 +304,7 @@ function FileRow({
     scheme: env.scheme,
     capabilities: env.capabilities,
     onRequestDelete: env.onRequestDelete,
+    onEditCopy: env.editCopy?.(file) ?? undefined,
   });
   const active = file.documentId === env.activeDocumentId;
   const row = useEntryRow(interaction.entry, { active });

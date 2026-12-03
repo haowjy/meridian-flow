@@ -17,14 +17,21 @@ export interface Combined<T> {
 
 type Entry<T> = Pick<Combined<T>, "value" | "clash" | "contenders">;
 
-function withinLevel<T>(level: LevelItems<T>): Map<string, Entry<T>> {
+function withinLevel<T>(level: LevelItems<T>): {
+  active: Map<string, Entry<T>>;
+  hidden: Array<{ slug: string; value: T }>;
+} {
   const names = new Map<string, Entry<T>>();
   for (const { name, value } of level.root) names.set(name, { value });
 
+  const hidden: Array<{ slug: string; value: T }> = [];
   const bringers = new Map<string, Array<{ package: string; value: T }>>();
   for (const pkg of level.imports) {
     for (const { name, value } of pkg.items) {
-      if (names.has(name)) continue;
+      if (names.has(name)) {
+        hidden.push({ slug: name, value });
+        continue;
+      }
       bringers.set(name, [...(bringers.get(name) ?? []), { package: pkg.package, value }]);
     }
   }
@@ -53,7 +60,7 @@ function withinLevel<T>(level: LevelItems<T>): Map<string, Entry<T>> {
       );
     }
   }
-  return names;
+  return { active: names, hidden };
 }
 
 export interface Layered<T> extends Combined<T> {
@@ -64,7 +71,11 @@ export function layerByName<T>(levels: LevelItems<T>[]): Layered<T>[] {
   const all: Layered<T>[] = [];
   const top = new Map<string, Layered<T>>();
   for (const level of levels) {
-    for (const [slug, entry] of withinLevel(level)) {
+    const { active, hidden } = withinLevel(level);
+    for (const { slug, value } of hidden) {
+      all.push({ slug, level: level.level, shadows: [], value, hiddenBy: level.level });
+    }
+    for (const [slug, entry] of active) {
       const below = top.get(slug);
       if (below) below.hiddenBy = level.level;
       const layered: Layered<T> = {

@@ -1,7 +1,7 @@
 import type { ResolvedAgentNames, RetainedSkillReference } from "@meridian/contracts/agents";
 import { canonicalizeJsonObject } from "../../../shared/canonical-json.js";
 import type { Combined, Layered } from "./combine-agents.js";
-import { isError, type PackageDiagnostic } from "./compile-package.js";
+import { type CompiledPackage, isError, type PackageDiagnostic } from "./compile-package.js";
 import { agentRevisionId, sha256 } from "./helpers.js";
 import { agentPath, skillPath } from "./mars.js";
 import {
@@ -123,3 +123,6 @@ export function skillReference(
     ),
   };
 }
+
+export const nameFindings = (catalog: ReturnType<typeof nameCatalog>, pkg: CompiledPackage) =>
+  pkg.agents.flatMap((agent) => resolveNode(catalog, { package: pkg, agent }).warnings);

@@ -31,6 +31,9 @@ export function useProjectWake(projectId: string): void {
     const refreshDrafts = singleFlight<string | undefined>(async (drafts) => {
       if (active) await refreshDraftReads(queryClient, projectId, new Set(drafts));
     });
+    const refreshAgents = singleFlight(async () => {
+      if (active) await invalidateAgentReads(queryClient, projectId, accountId);
+    });
     const refreshSources = () => {
       void queryClient.invalidateQueries({ queryKey: projectQueryKeys.chatUploads(projectId) });
       bumpLinkResolutionEpoch(projectId);
@@ -41,7 +44,7 @@ export function useProjectWake(projectId: string): void {
         if (hint.recheckTabs) {
           refreshDrafts(undefined);
           refreshSources();
-          void invalidateAgentReads(queryClient, projectId, accountId);
+          refreshAgents();
           void invalidateMcpConnections(queryClient, accountId);
         }
       } else if (hint.type === "draft-hint") {
@@ -49,7 +52,7 @@ export function useProjectWake(projectId: string): void {
       } else if (hint.type === "chat-uploads-hint") {
         refreshSources();
       } else if (hint.type === "agent-files-hint") {
-        void invalidateAgentReads(queryClient, projectId, accountId);
+        refreshAgents();
       } else if (hint.type === "mcp-connections-hint") {
         void invalidateMcpConnections(queryClient, accountId);
       }

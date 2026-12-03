@@ -56,3 +56,38 @@ Save and Undo publish the same agent-files hint as document edits, including tex
   `undone: false` with `already-undone`, distinct from `later-save`.
 - Words live in memory, per package, shared by every surface that shows it (the user level's
   across projects); a reload forgets them and the state shows alone.
+
+## Agent import
+
+The import dialog's phases (`agent-import-store.ts`), kept per project outside the dialog's mount
+so closing while an import is in flight does not cancel it.
+
+```mermaid
+stateDiagram-v2
+  [*] --> paste: open
+  paste --> inspecting: paste URL or submit
+  inspecting --> review: server returns items and pin
+  inspecting --> paste: fetch error, network error, or Cancel
+  review --> review: check a new collection or destination (busy inspect)
+  review --> review: check succeeds, fails, or writer switches back
+  review --> paste: Change address
+  review --> review: Import (busy import)
+  review --> result: server writes and saves packages
+  review --> review: import fails (Retry via Import)
+  paste --> [*]: close
+  inspecting --> [*]: close (aborts inspect)
+  review --> [*]: close
+  result --> [*]: close or Open
+```
+
+- **Closing during `review.busy = { kind: "import" }` hides the dialog without aborting the request.**
+  On success, the store still invalidates agent reads and goes to `result`. Reopening shows the
+  in-flight import or its result; closing from `result` resets to `paste`.
+- **Inspect is read-only and abortable.** The first lookup uses `inspecting`. A collection or
+  destination change leaves the last successful review on screen and puts the requested collection
+  and destination in `review.busy`. Closing, canceling the first lookup, or switching back to the
+  reviewed destination aborts the request. Import waits for the check to finish. A failed check
+  leaves the last review in place with an error. A destination change keeps the collection and
+  checked items that are still available.
+- **Retry after an unreached import is safe**: the server merges into one package per name in a
+  level rather than creating a duplicate folder.

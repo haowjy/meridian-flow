@@ -185,7 +185,7 @@ export class TreeActions {
   }
 }
 
-export function makeFolders(view: TreeView, actions: TreeActions, path: string): string {
+export function folderPlacement(view: TreeView, path: string) {
   const folders = path.split("/").filter(Boolean);
   const missing: string[] = [];
   let found = view.findFolder(folders.join("/"));
@@ -193,7 +193,13 @@ export function makeFolders(view: TreeView, actions: TreeActions, path: string):
     missing.unshift(folders.pop() as string);
     found = view.findFolder(folders.join("/"));
   }
-  let parentId = found.entryId;
-  for (const name of missing) parentId = actions.create({ parentId, name, kind: "folder" }).node;
+  return { into: found.entryId, createFolders: missing };
+}
+
+export function makeFolders(view: TreeView, actions: TreeActions, path: string): string {
+  const { into, createFolders } = folderPlacement(view, path);
+  let parentId = into;
+  for (const name of createFolders)
+    parentId = actions.create({ parentId, name, kind: "folder" }).node;
   return parentId;
 }

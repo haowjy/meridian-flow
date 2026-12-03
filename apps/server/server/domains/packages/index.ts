@@ -1,4 +1,5 @@
 export { createDrizzleAgentRevisionStore } from "./adapters/drizzle-agent-revision-store.js";
+export { createWritingPackInstaller } from "./adapters/drizzle-writing-pack.js";
 export { createGithubPackageFetcher } from "./adapters/github-package-fetcher.js";
 export {
   createInMemoryAgentRevisionStore,
@@ -15,7 +16,7 @@ export {
   createBoundAgentCatalog,
   isPrimary,
 } from "./domain/bound-agent-catalog.js";
-export { createCachedPackageFetcher } from "./domain/cached-package-fetcher.js";
+export { createPackageFetchCache } from "./domain/cached-package-fetcher.js";
 export {
   AgentSourceError,
   type AgentSourceSnapshot,

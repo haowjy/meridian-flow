@@ -82,11 +82,13 @@ In progress
   drops key order, so keys follow the tool's input schema (the matching
   `oneOf` variant), with keys it doesn't name last:
 
+  For example, with a project Agent named `pacing-reviewer` and a skill named `pacing-guide`:
+
   ```text
   read({"path":"manuscript/chapter-11.md","format":"outline"}) → 5 of 62 blocks
-  edit({"path":"ch3.md","edits":[{"oldText":"The moon was","newText":"The moon hung low over the ridge"}]}) → e4, 1 replacement, version: draft (@w3)
-  read({"path":"skills://story-review/resources/pacing.md"}) → failed: document_not_found
-  spawn({"agent":"critic","prompt":"Load the story-review skill…(310 words)","name":"Pacing review"}) → p8
+  edit({"path":"ch3.md","edits":[{"oldText":"The moon was","newText":"The moon hung low over the ridge"}]}) → e4, version: draft (@w3)
+  read({"path":"skills://pacing-guide/resources/examples.md"}) → failed: document_not_found
+  spawn({"agent":"pacing-reviewer","prompt":"Load the pacing-guide skill…(310 words)","name":"Pacing review"}) → p8
   ```
 
   `spawn/history-call-line.ts` shortens long strings inside the JSON, at any
@@ -94,9 +96,9 @@ In progress
   break) and a size note, `…(212 words)` (`…(N chars)` for one word). A call
   still over 300 characters drops the prefix to 16, then 0; keys are never
   dropped. The result after the arrow comes from the typed result through the
-  registration's `historySummary` (`tools/history-summaries.ts`): a write's
-  handle, words sent and drafted Work, a read's block count, a spawn's child
-  ref, a Work. A failure is `→ failed: <status or code>`, a call still running
+  registration's `historySummary` (`tools/history-summaries.ts`): a document
+  edit's handle and outcome, a read's block count, a spawn's child ref, or a
+  Work handle. A failure is `→ failed: <status or code>`, a call still running
   `→ running`, one a settled turn never finished `→ cancelled`. With nothing
   to say there is no arrow. A child's `return_result` is written
   `return_result(…)`: its saved report stands in for its arguments.
@@ -111,7 +113,7 @@ In progress
 - **Visibility** comes from each registration's `historyKind`. Routine calls
   (`read`, `ls`, `grep`, `work` list/show, `thread_ls`, `thread_history`,
   `thread_report`, `skill`, and a child's `return_result`) are hidden and
-  counted behind a copyable `expand` call. Changes (`write`, `work` changes,
+  counted behind a copyable `expand` call. Changes (`edit`, `write`, `move`, `delete`, `undo`, `work` changes,
   `spawn`, `thread_message`) are one receipt line. Errors and calls a settled
   turn never finished always show. Thinking, system messages, the prompt and
   timestamps are opt-in.
@@ -123,7 +125,7 @@ In progress
   display order (a tool result shares its call's line), with result sizes;
   messages show up to the item cap while the expansion budget lasts.
   **`expand: "N.k"`** shows one item in full: its call line, the whole
-  arguments (a write's as a dated edit record), then the result.
+  arguments (a document change's as a dated edit record), then the result.
 - **Compaction** renders `[earlier turns summarized]` above the first turn of
   a compacted segment. Pages stop at prompt epoch boundaries; `More:` reaches
   the earlier turns. The composed prompt is opt-in, once when a cursor opens a
@@ -132,10 +134,11 @@ In progress
   is outside the stable settled-prefix cursor chain. Inherited turns name
   their source (`(from c1)`).
 
-Item expansion exposes dated edit records, not current documents. A write's
-call line quotes its (shortened) inputs, so any view that shows one carries
-the write's edit evidence with null revisions, and compaction clears it. Document copies never render: read results, search excerpts,
-reference reads and write echoes become pointers, in every view. `isError`
+Item expansion exposes dated edit records, not current documents. A document
+change's call line quotes its shortened inputs, so any view that shows one carries
+the edit evidence with null revisions, and compaction clears it. Document copies
+never render: read results, search excerpts, reference reads and edit echoes
+become pointers in every view. `isError`
 results remain verbatim. Nested history results are omitted. Missing
 call/registration evidence produces a result stub instead of an unknown copy.
 

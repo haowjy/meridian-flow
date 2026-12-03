@@ -1061,6 +1061,7 @@ CREATE TABLE "users" (
 	"email" text NOT NULL,
 	"name" text,
 	"avatar_url" text,
+	"writing_pack_given_at" timestamp with time zone,
 	"stripe_customer_id" text,
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
 	"updated_at" timestamp with time zone DEFAULT now() NOT NULL,

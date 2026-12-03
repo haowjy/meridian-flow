@@ -161,6 +161,16 @@ export function createLinkBinder(deps: LinkBinderDeps): Omit<LinkBinder, "bindMa
     },
 
     bindCopiedBlocks(input) {
+      const schemaType = schemaTypeOf(input.filetype);
+      if (schemaType === "code") {
+        const blocks = [...input.blocks];
+        return boundWrite({
+          holder: { kind: "new", uri: input.uri },
+          blocks,
+          markdown: blocks[0]?.textContent ?? "",
+          schemaType,
+        });
+      }
       const blocks = remapCopiedBlocks({
         blocks: input.blocks,
         map: input.map,
@@ -175,7 +185,7 @@ export function createLinkBinder(deps: LinkBinderDeps): Omit<LinkBinder, "bindMa
         holder: { kind: "new", uri: input.uri },
         blocks,
         markdown,
-        schemaType: schemaTypeOf(input.filetype),
+        schemaType,
       });
     },
 
