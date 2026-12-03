@@ -5,7 +5,6 @@ import {
   type CommitAuthor,
   type DocKey,
   freshServerPeerId,
-  readDocument,
   type ShapeBlock,
   STRUCTURE_KEY,
 } from "@meridian/document-model";
@@ -19,7 +18,7 @@ import {
   latestRead,
   planningFrontiers,
 } from "../frontier.js";
-import type { LoroDocument } from "../model/loro-model.js";
+import { LoroDocument } from "../model/loro-model.js";
 import type { DocumentView } from "../view/document-view.js";
 import type { InternalWriteResult } from "./internal-result.js";
 import type { AgentEditConcurrentGroup } from "./model-result.js";
@@ -65,7 +64,8 @@ async function listing(
 ): Promise<AgentEditConcurrentGroup[]> {
   const { copy } = source;
   const docs = copy.docs;
-  if (!planningFrontiers(docs, recorded, [])) return [];
+  const recordedCut = planningFrontiers(docs, recorded, []);
+  if (!recordedCut) return [];
   const changedKeys = changedSince(docs, recorded);
   if (changedKeys.size === 0) return [];
 
@@ -112,34 +112,39 @@ async function listing(
     else if (source.ownRemoved.has(id)) note(authors, "overwritten", id);
   }
 
-  const removedIds: BlockId[] = [];
+  let byId: ReadonlyMap<string, string> | undefined;
   if (changedKeys.has(STRUCTURE_KEY)) {
     const authors = await authorsOf(STRUCTURE_KEY, recorded.get(STRUCTURE_KEY));
     if (authors.size > 0) {
-      const then = docs.at(
-        new Map([[STRUCTURE_KEY, recorded.get(STRUCTURE_KEY) ?? []]]),
-        freshServerPeerId(),
-      );
-      let before: readonly ShapeBlock[];
+      const then = docs.at(recordedCut, freshServerPeerId());
       try {
-        before = readDocument(then);
+        const previous = new LoroDocument(then, copy.schema, {}, copy.codeFiletype);
+        const before = previous.top();
+        for (const id of structurallyChanged(before, top)) note(authors, "changed", id);
+        const now = new Set(top.map((block) => block.id));
+        const removed = new Set<BlockId>();
+        for (const { id } of before)
+          if (!now.has(id) && !source.ownRemoved.has(id)) {
+            note(authors, "removed", id);
+            removed.add(id);
+          }
+        if (removed.size)
+          byId = source.view.concurrentLabels(copy.project(), {
+            before: previous.project(),
+            ids: removed,
+          });
       } finally {
         then.free();
       }
-      for (const id of structurallyChanged(before, top)) note(authors, "changed", id);
-      const now = new Set(top.map((block) => block.id));
-      for (const block of before)
-        if (!now.has(block.id) && !source.ownRemoved.has(block.id)) {
-          note(authors, "removed", block.id);
-          removedIds.push(block.id);
-        }
     }
   }
   if (byAuthor.size === 0) return [];
 
-  const ids = [...top.map((block) => block.id), ...removedIds];
-  const blockLabels = source.view.labels(ids);
-  const byId = new Map(ids.map((id, index) => [id, blockLabels[index]]));
+  if (!byId) {
+    const projected = copy.project();
+    const labels = source.view.labels(projected);
+    byId = new Map(projected.map(({ key }, index) => [key, labels[index]]));
+  }
   const groups: AgentEditConcurrentGroup[] = [];
   for (const [author, changes] of byAuthor) {
     const group: AgentEditConcurrentGroup = { author };

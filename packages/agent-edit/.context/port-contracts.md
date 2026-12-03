@@ -51,8 +51,11 @@ The view resolves selectors against the planning copy and cleans its own prefixe
 text. The core still tries exact Markdown before that cleaned quote. Whole-document writes
 use ids and Markdown without a selector.
 
-The view supplies labels in document order; read, echo and grep use the same labels for the
-same cut. It controls outline targets, context clipping, draft change lines and how a block
+The view labels a complete `DocumentProjection` in document order. Read, echo and grep
+pick which of those labels to show. A receipt labels its deleted blocks against the
+before cut. The concurrent notice gives the view both cuts when it reports writer
+removals, so positional labels can use a removed block's place at the recorded version.
+Hashline keeps the notice's prefixes unique across current blocks and reported removals. It controls outline targets, context clipping, draft change lines and how a block
 line is printed. With `hashlineView`, labels are the shortest unique sibling prefixes of
 `fullHashForBlockId(id)` (at least four digits), and `hash|body` puts multiline bodies on the
 next line. The view owns the tool text that teaches those selectors.

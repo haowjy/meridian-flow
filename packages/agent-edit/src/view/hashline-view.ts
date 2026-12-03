@@ -16,7 +16,16 @@ export const hashlineView: DocumentView = {
       : resolveHeadingSection(ctx, headingOnly);
   },
   cleanQuoted: stripHashlines,
-  labels: (ids) => uniqueHashPrefixes(ids.map(fullHashForBlockId)),
+  labels: (projected) => uniqueHashPrefixes(projected.map(({ key }) => fullHashForBlockId(key))),
+  concurrentLabels(current, removed) {
+    // The concurrent list shows the current blocks and removed blocks together.
+    const ids = [
+      ...current.map(({ key }) => key),
+      ...removed.before.flatMap(({ key }) => (removed.ids.has(key) ? [key] : [])),
+    ];
+    const labels = uniqueHashPrefixes(ids.map(fullHashForBlockId));
+    return new Map(ids.map((id, index) => [id, labels[index]]));
+  },
   outlineSections: (projected) => headingSectionFragments(hashLocateContext(projected)),
   contextBody: truncateWords,
   grepExcerpt,

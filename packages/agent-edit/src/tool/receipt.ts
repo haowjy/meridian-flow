@@ -1,7 +1,7 @@
 import { CLOSED_OWNER_WHYS, type ReturnedWhy } from "@meridian/contracts/commands";
 import type { DocumentRemovalRecord } from "@meridian/contracts/protocol";
 import { isEmptyDocument } from "@meridian/prosemirror-schema";
-import { type BlockSnapshot, computeEcho } from "../apply/echo.js";
+import { computeEcho, type DocumentSnapshot } from "../apply/echo.js";
 import type { ShownLinkLedger } from "../links/shown.js";
 import type { DocumentView } from "../view/document-view.js";
 import type { InternalWriteResult } from "./internal-result.js";
@@ -21,10 +21,12 @@ export function renderReceipt(
   view: DocumentView,
   ledger: ShownLinkLedger,
   edit: AcceptedEdit,
-  before: readonly BlockSnapshot[],
-  after: readonly BlockSnapshot[],
+  previous: DocumentSnapshot,
+  current: DocumentSnapshot,
   outcome: Omit<ApplySuccessResponseInput, "blocks" | "deletedBlocks">,
 ): InternalWriteResult {
+  const { blocks: before } = previous;
+  const { blocks: after } = current;
   const deletedIds = new Set(edit.deletedBlocks);
   const echo = computeEcho({
     before,
@@ -34,7 +36,7 @@ export function renderReceipt(
   });
   if (!echo.length && edit.commandName === "create")
     echo.push({ mode: "truncated", blocks: [...after] });
-  const afterLabels = view.labels(after.map(({ key }) => key));
+  const afterLabels = view.labels(current.projection);
   const labelById = new Map(after.map(({ key }, index) => [key, afterLabels[index]]));
   const shown = new Set(echo.flatMap(({ blocks }) => blocks.map(({ key }) => key)));
   for (const block of [...before, ...after]) {
@@ -53,7 +55,7 @@ export function renderReceipt(
         ? { extent: "full", relation: "changed", items }
         : { extent: "prefix", relation: "context", items };
     });
-  const beforeLabels = deletedIds.size ? view.labels(before.map(({ key }) => key)) : [];
+  const beforeLabels = deletedIds.size ? view.labels(previous.projection) : [];
   return formatApplySuccess({
     ...outcome,
     blocks,

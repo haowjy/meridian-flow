@@ -63,7 +63,7 @@ function side(doc: LoroDocument, codec: AgentEditCodec, view: DocumentView) {
   for (const block of doc.top()) walk(block, block.id);
   const projected = doc.project();
   const entries = codec.serializeBlockBodies(projected.map((block) => block.node));
-  const labels = view.labels(projected.map((block) => block.key));
+  const labels = view.labels(projected);
   return {
     topOf,
     order: projected.map((block) => block.key),

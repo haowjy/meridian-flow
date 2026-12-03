@@ -1,6 +1,6 @@
 import type { AgentEditCodec } from "../codec-adapter.js";
 import type { Block } from "../codec-types.js";
-import type { ProjectedBlock } from "../model/types.js";
+import type { DocumentProjection } from "../model/types.js";
 export interface EchoHunk {
   mode: "truncated" | "full";
   blocks: BlockSnapshot[];
@@ -19,12 +19,22 @@ export interface EchoInput {
   agentDeletedBlocks: readonly string[];
 }
 
+export interface DocumentSnapshot {
+  projection: DocumentProjection;
+  blocks: BlockSnapshot[];
+}
+
 export function snapshotProjected(
-  projected: readonly ProjectedBlock[],
+  projection: DocumentProjection,
   codec: AgentEditCodec,
-): BlockSnapshot[] {
-  const bodies = codec.serializeBlockBodies(projected.map((block) => block.node));
-  return projected.map(({ key, node }, index) => ({ key, node, body: bodies[index].body }));
+): DocumentSnapshot {
+  const bodies = codec.serializeBlockBodies(projection.map((block) => block.node));
+  const blocks = projection.map(({ key, node }, index) => ({
+    key,
+    node,
+    body: bodies[index].body,
+  }));
+  return { projection, blocks };
 }
 
 export function computeEcho(input: EchoInput): EchoHunk[] {

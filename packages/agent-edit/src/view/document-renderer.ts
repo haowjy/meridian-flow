@@ -1,7 +1,7 @@
 import type { AgentEditCodec } from "../codec-adapter.js";
 import type { ShownLinkLedger } from "../links/shown.js";
 import type { LoroDocument } from "../model/loro-model.js";
-import type { ProjectedBlock } from "../model/types.js";
+import type { DocumentProjection, ProjectedBlock } from "../model/types.js";
 import type { AgentEditBlockItem } from "../tool/model-result.js";
 import type { ReadCommand } from "../tool/types.js";
 import type { DocumentView, ScopeResult } from "./document-view.js";
@@ -15,7 +15,7 @@ export type ReadBlockSelection =
   | {
       ok: true;
       selected: readonly ProjectedBlock[];
-      projected: readonly ProjectedBlock[];
+      projected: DocumentProjection;
     }
   | { ok: false; code: "not_found" | "invalid_write"; message: string; documentBlocks?: number };
 
@@ -74,7 +74,7 @@ export function renderRead(
   const at = new Map(projected.map((block, index) => [block, index]));
   const picked = shown.map((block) => at.get(block) as number);
   const entries = codec.serializeBlockBodies(projected.map((block) => block.node));
-  const labels = view.labels(projected.map((block) => block.key));
+  const labels = view.labels(projected);
   const items: RenderedRead["blocks"] = shown.map((block, index) => {
     const { body, gap } = entries[picked[index]];
     ledger?.record(block.key, block.node, body);

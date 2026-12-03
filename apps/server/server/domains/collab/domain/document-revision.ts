@@ -25,11 +25,12 @@ export function readSearchBlocks(
   codecs: AgentEditCodecFactory,
   verbatim: boolean,
 ): SearchBlocksRead {
-  const grepBlocks = grepBlocksOf(doc, codecs.markup, verbatim);
+  const projected = doc.project();
+  const grepBlocks = grepBlocksOf(projected, codecs.markup, verbatim);
   const bodies = codecs
     .forScope(scope)
     .serializeBlockBodies(grepBlocks.map(({ block }) => block.node));
-  const labels = view.labels(grepBlocks.map(({ block }) => block.key));
+  const labels = view.labels(projected);
   return {
     blocks: grepBlocks.map(({ block, destinationFree, text }, index) => ({
       blockId: block.key,

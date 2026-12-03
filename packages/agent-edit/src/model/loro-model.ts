@@ -20,7 +20,13 @@ import {
 import type { ParsedContent } from "@meridian/markup";
 import { newBlockId, withBlockIds, withoutBlockIds } from "@meridian/prosemirror-schema";
 import type { Node as PMNode, Schema } from "prosemirror-model";
-import type { EditOp, EditOpsResult, EditorOf, ProjectedBlock } from "./types.js";
+import type {
+  DocumentProjection,
+  EditOp,
+  EditOpsResult,
+  EditorOf,
+  ProjectedBlock,
+} from "./types.js";
 
 export class LoroDocument {
   private shapes: ShapeBlock[] | null = null;
@@ -75,14 +81,15 @@ export class LoroDocument {
     return this.top().map((block) => this.ref(block.id));
   }
 
-  project(): ProjectedBlock[] {
-    return this.top().map(
+  project(): DocumentProjection {
+    const blocks = this.top().map(
       (block): ProjectedBlock => ({
         ref: this.ref(block.id),
         key: block.id,
         node: withoutBlockIds(nodeOf(this.schema, block)),
       }),
     );
+    return blocks as unknown as DocumentProjection;
   }
 
   insertBlocks(after: LoroBlock | null, parsed: ParsedContent): LoroBlock[] {

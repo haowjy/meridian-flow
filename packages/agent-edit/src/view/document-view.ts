@@ -1,5 +1,5 @@
 import type { LoroBlock } from "../model/loro-model.js";
-import type { ProjectedBlock } from "../model/types.js";
+import type { DocumentProjection, ProjectedBlock } from "../model/types.js";
 
 export interface BlockScope {
   kind: "document" | "block" | "range" | "section" | "around";
@@ -59,7 +59,11 @@ export interface DocumentView {
   cleanQuoted(text: string): string;
 
   /** Labels in document order, shared by the read, receipt and grep. */
-  labels(blockIds: readonly string[]): readonly string[];
+  labels(projected: DocumentProjection): readonly string[];
+  concurrentLabels(
+    current: DocumentProjection,
+    removed: { before: DocumentProjection; ids: ReadonlySet<string> },
+  ): ReadonlyMap<string, string>;
   outlineSections(projected: readonly ProjectedBlock[]): ReadonlyMap<LoroBlock, string | undefined>;
   contextBody(body: string): string;
   grepExcerpt(passage: ViewPassage, verbose: boolean): { text: string; whole: boolean };

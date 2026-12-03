@@ -47,3 +47,6 @@ export interface ProjectedBlock {
   key: string;
   node: Block;
 }
+
+declare const fullProjection: unique symbol;
+export type DocumentProjection = readonly ProjectedBlock[] & { readonly [fullProjection]: true };
