@@ -14,17 +14,19 @@ boxes at most. Where a page has one main path, its arrows are numbered.
 
 - [System](system.md): what runs, and what happens when a writer sends a message.
 - [Code](code.md): the apps and packages as layers. Its arrows mean "uses" and carry no numbers.
-[Server](server.md), [App](app.md) and [www](www.md) open from their boxes on System and Code.
-  Their groups open child pages, `server-<group>.md` and `app-<group>.md`.
-
-[Journeys](journeys/index.md): what a writer does and sees, step by step, linked to the boxes and
-  state machines behind each step.
-[Flows](flows/index.md): the calls underneath a journey step, as sequence diagrams.
-[Dependencies](dependencies.md): the import rules, and where the code breaks them.
-[State machines](../state-machines/index.md): pages that sit beside the code they describe. A box
-  links each one.
 
 A box with an `Opens` line links to another level page (System before Code), tracing a path such as `System › Server › conversation`.
+
+## Beside the pages
+
+- [Server](server.md), [App](app.md) and [www](www.md) open from their boxes on System and Code.
+  Server and App groups open child pages named `server-<group>.md` and `app-<group>.md`.
+- [Journeys](journeys/index.md): what a writer does and sees, step by step, linked to the boxes and
+  state machines behind each step.
+- [Flows](flows/index.md): the calls underneath a journey step, as sequence diagrams.
+- [Dependencies](dependencies.md): the import rules, and where the code breaks them.
+- [State machines](../state-machines/index.md): pages that sit beside the code they describe. A box
+  links each one.
 
 ## Editing
 
