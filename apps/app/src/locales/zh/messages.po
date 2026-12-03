@@ -614,6 +614,10 @@ msgstr "{pendingCount, plural, other {# 项待审阅更改}}"
 msgid "{position} of {count}"
 msgstr "{position} / {count}"
 
+#: src/features/draft-review/usePressCommands.ts
+msgid "{readOnly, plural, one {# read-only Space} other {# read-only Spaces}}"
+msgstr ""
+
 #: src/features/chat/tool-result-preview.ts
 msgid "{shown} of {total}"
 msgstr ""
@@ -644,6 +648,10 @@ msgstr ""
 
 #: src/features/project/shell/sidebar/WorkScopePicker.tsx
 msgid "{toReview} to review"
+msgstr ""
+
+#: src/features/draft-review/usePressCommands.ts
+msgid "{unavailable, plural, one {# Space unavailable} other {# Spaces unavailable}}"
 msgstr ""
 
 #: src/features/billing/ExtraUsagePicker.tsx
@@ -2119,6 +2127,7 @@ msgid "Couldn't add the connection."
 msgstr ""
 
 #: src/client/draft-commands/draft-command-owner.ts
+#: src/features/draft-review/usePressCommands.ts
 msgid "Couldn't apply"
 msgstr ""
 
@@ -2220,6 +2229,7 @@ msgid "Couldn't detach"
 msgstr ""
 
 #: src/client/draft-commands/draft-command-owner.ts
+#: src/features/draft-review/usePressCommands.ts
 msgid "Couldn't discard"
 msgstr ""
 
@@ -2701,6 +2711,7 @@ msgstr "无法转让所有权"
 #: src/features/chat/thread-controls/control-copy.ts
 #: src/features/chat/tool-renderers.tsx
 #: src/features/chat/TurnEditsReceipt.tsx
+#: src/features/draft-review/usePressCommands.ts
 msgid "Couldn't undo"
 msgstr ""
 
@@ -5439,6 +5450,10 @@ msgstr ""
 msgid "Partial result"
 msgstr ""
 
+#: src/features/draft-review/usePressCommands.ts
+msgid "Partly undone"
+msgstr ""
+
 #: src/features/editor/PassageNotice.tsx
 msgid "Passage changed"
 msgstr ""
@@ -6834,6 +6849,10 @@ msgstr ""
 #: src/features/outputs/OutputsPage.tsx
 #: src/features/project/shell/sidebar/AttachSpaceDialog.tsx
 msgid "Space"
+msgstr ""
+
+#: src/features/draft-review/usePressCommands.ts
+msgid "Space access changed"
 msgstr ""
 
 #: src/features/project/shell/ProjectMenu.tsx

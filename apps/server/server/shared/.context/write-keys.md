@@ -43,7 +43,9 @@ answer and the action still commit together. Withdrawing a control takes the
 project key before it reads the control: a concurrent enqueue may have just
 admitted a write-mode switch that needs to update the Work.
 A press or draft purge holds the draft owner's key and the keys of the
-affected Space lists, including the Personal Space. Edits to account
+affected Space lists, including the Personal Space. A press and its Undo declare
+the list keys before running the command and recheck the selected lists inside it.
+Edits to account
 folders outside the Personal Space always land in Live.
 
 ContextFS declares the destination's owner before it provisions a source or

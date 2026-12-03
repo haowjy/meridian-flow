@@ -42,7 +42,8 @@ never makes one.
   counts as never shown, so a removal there does not land.
 - **The tree half.** A `document` scope takes that node's pending records; `draft` and `work`
   take every pending record of each draft; a `change` takes none. `saw` is the cut of the selected list
-  the review was drawn from: records admitted after it stay pending. A `saw` past what the
+  the review was drawn from: records admitted after it stay pending on that list. A cut for
+  another list is not used. A `saw` past what the
   server's list holds counts what the server holds of it, as `liveVersions` counts only the Live
   the server holds: a record the tab saw that has not reached the server is not there to land, and
   stays pending when it arrives. The press never waits for the tab's sync. Apply is the tree Apply
@@ -50,14 +51,16 @@ never makes one.
   `discardTreeRecords`. The list takes a command name once, so each draft's part is named
   `<command>_<draft>` there.
 - **List scope.** A press with a `listId` acts on that list only. Without one, a `draft` or
-  `work` press takes every Space list it can Apply or Discard from, including Your files;
-  an unnamed `document` or `change` press still uses the owning Space. Apply and Undo of Apply
-  require an editable attachment and edit access to the target Space: Undo writes back to that
-  Space's Live copy. Discard stays available if the attachment becomes read-only, as long as
-  the writer can still read it. Detaching hides pending changes until the Space is attached
-  again. Before entering the transaction, the press flushes loaded forks on eligible lists.
-  It takes the write keys of the selected lists that hold the draft together through the
-  transaction runner's sorted retry. One result and one Undo cover the lists changed. The command records its
+  `work` press considers all Space lists that hold those drafts, including Your files.
+  An unnamed `document` or `change` press still uses the owning Space. A press and its Undo
+  use the same permission: Apply needs an editable Space; Discard and draft turn restore need
+  a readable Space. They settle the lists still available for that action, leave the rest
+  alone, and return those lists' IDs in `skippedLists` with why (`read-only` or `unavailable`).
+  This includes an explicit list that is now unavailable. Detaching hides pending changes
+  until reattachment. Before entering the transaction, the press flushes loaded forks on
+  eligible lists. The command starts with the selected lists' write keys, then rechecks the
+  selection under those keys. It retries with more keys only if another list became eligible
+  in the meantime. One result and one Undo cover the lists changed. The command records its
   result, so a resend that finds the first request still running is a 503 (sent again), and an
   id stored for another body, or settled `never`, is the routes' 409 `command_conflict`
   (`storedAnswer` in `lib/draft-review-route.ts`). The driver then resolves the id: a `never`
@@ -72,7 +75,7 @@ the writer applied stays in the manuscript. A turn that wrote in several drafts 
 draft, each in that draft's lane on the tab (`press:<draft>`), so it is ordered after an Apply or
 Discard pressed on the same draft before it. Within a draft, the turn's receipts identify all
 lists touched by the turn. The press restores only lists the writer can Discard from and takes
-their write keys together through the transaction runner's sorted retry. The card
+their write keys together. The card
 (`restoreStates`) reads the same per-list plan (`restorePlan`): `TurnReceiptChip.restore`
 offers it in the drafts where pressing would change something now (a write of the turn would go
 back, or a tree change of it is still pending), so a turn already restored or undone there is
@@ -107,8 +110,8 @@ per room naming the parts it took (`targets`) and carrying the room's edit, its 
 So a second restore from a stale tab, the card and the model's `undo` and `revert` all find those
 parts taken, by the same `notTakenBack` / `effectiveActionIndex` rule. The plan is read inside the
 press, under the affected list keys and the draft owner's key, which a model's Undo of the same
-writes also holds. The Undo is the press's `unpress`: it locks the lists the restore changed
-through the same sorted retry and takes the restore's own parts back (`restoredParts`, those no
+writes also holds. The Undo is the press's `unpress`: it locks the usable lists the restore changed
+and takes the restore's own parts back (`restoredParts`, those no
 Undo has taken since) in their rooms and records an `undo` receipt with the turn's `turn_id` and
 its edit, so the text it brings back is the turn's again, and pressing the restore again (the
 Redo) takes that receipt's parts back, never the turn's first writes, whose text now lives
@@ -159,17 +162,16 @@ writes; both leave a closed owner's Scratch in place and distinguish it from a p
 ## Undo and Redo
 
 `unpress` takes a press back once, in the press's own project, draft by draft, newest first.
-For a press across lists, it finds the affected lists from the changed tree nodes and stored
-text edits, checks access again, and takes their keys together. Per
+It finds the affected lists from the changed tree nodes and documents, takes the usable lists'
+keys together, and checks access again. No text receipt or tree record in a skipped list is
+undone. The writer gets a brief notice when a Space was skipped. Per
 document, `undoPress` reads the press's `press_changes` rows (a restore's Undo reads its receipts
 instead, above): every change goes back, whatever
 was written since (design §2, "An Undo always runs"), each room its own, committed by the Undo's
 press (`commit-message.ts`). A change older than the room's history cutoff can't go back and is
 left as it is, silently.
 Then the tree half: `undoApply` (Apply) or `restoreDiscard` (Discard, restore) on that draft's part, with
-the Trash deletes whose nodes its creates made. A deleted draft's text comes back like any
-other's (Delete draft keeps its rows); a purged draft's forks went with it, so its text has nothing
-to come back to.
+the Trash deletes whose nodes its creates made. A draft that is deleted or purged is not restored.
 
 A document or folder a draft created is the draft's again after the
 Undo of the press that put it in Live or in Trash: pending in the Work, in no Live row and no

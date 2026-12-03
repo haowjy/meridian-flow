@@ -614,6 +614,10 @@ msgstr "{pendingCount, plural, one {# change to review} other {# changes to revi
 msgid "{position} of {count}"
 msgstr "{position} of {count}"
 
+#: src/features/draft-review/usePressCommands.ts
+msgid "{readOnly, plural, one {# read-only Space} other {# read-only Spaces}}"
+msgstr "{readOnly, plural, one {# read-only Space} other {# read-only Spaces}}"
+
 #: src/features/chat/tool-result-preview.ts
 msgid "{shown} of {total}"
 msgstr "{shown} of {total}"
@@ -645,6 +649,10 @@ msgstr "{title} restored"
 #: src/features/project/shell/sidebar/WorkScopePicker.tsx
 msgid "{toReview} to review"
 msgstr "{toReview} to review"
+
+#: src/features/draft-review/usePressCommands.ts
+msgid "{unavailable, plural, one {# Space unavailable} other {# Spaces unavailable}}"
+msgstr "{unavailable, plural, one {# Space unavailable} other {# Spaces unavailable}}"
 
 #: src/features/billing/ExtraUsagePicker.tsx
 msgid "{usd} → {credits} extra credits"
@@ -2119,6 +2127,7 @@ msgid "Couldn't add the connection."
 msgstr "Couldn't add the connection."
 
 #: src/client/draft-commands/draft-command-owner.ts
+#: src/features/draft-review/usePressCommands.ts
 msgid "Couldn't apply"
 msgstr "Couldn't apply"
 
@@ -2220,6 +2229,7 @@ msgid "Couldn't detach"
 msgstr "Couldn't detach"
 
 #: src/client/draft-commands/draft-command-owner.ts
+#: src/features/draft-review/usePressCommands.ts
 msgid "Couldn't discard"
 msgstr "Couldn't discard"
 
@@ -2701,6 +2711,7 @@ msgstr "Couldn't transfer ownership"
 #: src/features/chat/thread-controls/control-copy.ts
 #: src/features/chat/tool-renderers.tsx
 #: src/features/chat/TurnEditsReceipt.tsx
+#: src/features/draft-review/usePressCommands.ts
 msgid "Couldn't undo"
 msgstr "Couldn't undo"
 
@@ -5439,6 +5450,10 @@ msgstr "Paragraph removed elsewhere"
 msgid "Partial result"
 msgstr "Partial result"
 
+#: src/features/draft-review/usePressCommands.ts
+msgid "Partly undone"
+msgstr "Partly undone"
+
 #: src/features/editor/PassageNotice.tsx
 msgid "Passage changed"
 msgstr "Passage changed"
@@ -6835,6 +6850,10 @@ msgstr "Source"
 #: src/features/project/shell/sidebar/AttachSpaceDialog.tsx
 msgid "Space"
 msgstr "Space"
+
+#: src/features/draft-review/usePressCommands.ts
+msgid "Space access changed"
+msgstr "Space access changed"
 
 #: src/features/project/shell/ProjectMenu.tsx
 msgid "Space actions"

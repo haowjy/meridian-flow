@@ -1,3 +1,4 @@
+import { plural, t } from "@lingui/core/macro";
 import type { CommandDriver } from "@meridian/command-driver";
 import {
   type DocumentId,
@@ -12,6 +13,7 @@ import type {
   PressResult,
   PressScope,
   PressUndoResult,
+  SkippedPressList,
 } from "@meridian/contracts/drafts";
 import type { TreeListRef } from "@meridian/contracts/protocol";
 import type { Work } from "@meridian/contracts/works";
@@ -48,6 +50,7 @@ import { projectQueryKeys } from "@/client/query/project-query-keys";
 import { threadQueryKeys } from "@/client/query/thread-query-keys";
 import { cachedOwnerDrafts } from "@/client/query/useOwnerDrafts";
 import { documentBasename, projectWorkDraftFiles } from "@/client/query/work-draft-files";
+import { notifyFailure } from "@/components/app/failure-toast";
 import { dropUndoStep, type PressStep, pushUndoStep } from "@/core/project-tree/tree-undo";
 import type { TreeListSession } from "@/core/tree-list/tree-list-session";
 import { useItemLauncher } from "@/features/project/review-launch";
@@ -69,6 +72,22 @@ type PressTarget = { action: PressAction; documents: readonly string[] | null; w
 
 export type DraftItemRef = { documentId: string; itemKey: string; listId?: string };
 export type WorkDraftCommands = ReturnType<typeof usePressCommands>;
+
+function skippedNotice(key: string, title: string, skipped: readonly SkippedPressList[]) {
+  const unavailable = skipped.filter(({ reason }) => reason === "unavailable").length;
+  const readOnly = skipped.length - unavailable;
+  notifyFailure({
+    key,
+    title,
+    reason:
+      unavailable && readOnly
+        ? t`Space access changed`
+        : unavailable
+          ? plural(unavailable, { one: "# Space unavailable", other: "# Spaces unavailable" })
+          : plural(readOnly, { one: "# read-only Space", other: "# read-only Spaces" }),
+    brief: true,
+  });
+}
 
 export function usePressCommands({
   projectId,
@@ -224,8 +243,14 @@ export function usePressCommands({
         const answer = await unpress(pressed.commandId, pressed.drafts, scope);
         if (typeof answer === "string")
           return answer === "told" ? { ok: false, told: true } : { ok: false };
+        if (answer.skippedLists?.length)
+          skippedNotice(
+            `unpress:${pressed.commandId}`,
+            answer.documents.length || answer.tree.length ? t`Partly undone` : t`Couldn't undo`,
+            answer.skippedLists,
+          );
         const created = rows().find((row) => row.documentId === main && row.isNew);
-        if (verdict === "apply" && created && main && taken.includes(main))
+        if (verdict === "apply" && created && main && answer.tree.includes(main))
           for (const file of projectWorkDraftFiles([created], null))
             openDraftFile(file, created.draftId);
         return { ok: true };
@@ -306,8 +331,7 @@ export function usePressCommands({
         ),
       );
       const saw = targetListId
-        ? (lists[0]?.listed.lists?.find((entry) => entry.listId === targetListId)?.saw ??
-          lists[0]?.listed.saw)
+        ? lists[0]?.listed.lists?.find((entry) => entry.listId === targetListId)?.saw
         : lists[0]?.listed.saw;
       const record = await submitPress(live, {
         projectId,
@@ -325,6 +349,12 @@ export function usePressCommands({
       await refresh(scope);
       if (settled?.state !== "done" || settled.outcome?.status !== "done") return "failed";
       const result = settled.outcome.result as PressResult;
+      if (targetListId && result.skippedLists?.length)
+        skippedNotice(
+          `press:${record.sendId}`,
+          verdict === "apply" ? t`Couldn't apply` : t`Couldn't discard`,
+          result.skippedLists,
+        );
       return {
         commandId: record.sendId,
         drafts: pressed,
