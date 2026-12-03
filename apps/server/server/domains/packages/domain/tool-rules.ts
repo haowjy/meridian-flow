@@ -1,4 +1,4 @@
-import { isAgentTool, OPT_IN_TOOLS, TOOL_CATALOG } from "@meridian/contracts/agents";
+import { isAgentTool, TOOL_CATALOG } from "@meridian/contracts/agents";
 import { projectRules } from "./mars.js";
 
 type Rule = Parameters<typeof projectRules>[0][number];
@@ -55,16 +55,13 @@ export function projectTools(rules: Rule[], warn: ToolWarning): ToolMetadata {
       index,
     );
   }
-  const optIn = OPT_IN_TOOLS.filter((name) => grants.has(name) && !denies.has(name));
-  if (optIn.includes("save_agents") && denies.has("write")) {
+  if (grants.has("save_agents") && !denies.has("save_agents") && denies.has("write")) {
     warn("tools-save-needs-write", "This Agent can't save Agent files without write");
   }
   const tools =
     defaultAction === "deny"
       ? [...grants].filter((name) => isAgentTool(name) && !denies.has(name))
-      : optIn.length
-        ? [...TOOL_CATALOG, ...optIn]
-        : undefined;
+      : undefined;
   return {
     ...(tools ? { tools } : {}),
     ...(denies.size ? { "disallowed-tools": [...denies] } : {}),
@@ -76,7 +73,7 @@ export function projectSpawnDenials(names: string[]): string[] {
     try {
       const { denies, defaultAction } = lowerRules([{ capability, action: "deny" }]);
       return defaultAction === "deny"
-        ? [...TOOL_CATALOG, ...OPT_IN_TOOLS].filter((name) => name !== "return_result")
+        ? TOOL_CATALOG.filter((name) => name !== "return_result")
         : [...denies];
     } catch (error) {
       // Unlike file rules, spawn's strings have not been parsed by Mars. One bad key can't drop other denies.

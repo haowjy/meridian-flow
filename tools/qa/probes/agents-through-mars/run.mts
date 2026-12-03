@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { resolve } from "node:path";
-import { shownFindings } from "@meridian/contracts/agents";
+import { projectToolPolicy, shownFindings } from "@meridian/contracts/agents";
 import { createDb } from "@meridian/database";
 import { conformanceUserValues } from "@meridian/database/__test-support__/db-fixtures";
 import { runMigrations } from "@meridian/database/migration-runner";
@@ -349,7 +349,12 @@ try {
     });
   }
 
-  const toolCases: Array<{ name: string; frontmatter: string; expect: Record<string, unknown> }> = [
+  const toolCases: Array<{
+    name: string;
+    frontmatter: string;
+    expect: Record<string, unknown>;
+    canSave?: boolean;
+  }> = [
     {
       name: "sandbox does not set Flow permission",
       frontmatter: "sandbox: read-only\n",
@@ -359,6 +364,7 @@ try {
       name: "tools: write deny",
       frontmatter: "tools: {write: deny}\n",
       expect: { permission: "read", "disallowed-tools": ["write"] },
+      canSave: false,
     },
     {
       name: "tools: * deny, read allow",
@@ -374,6 +380,7 @@ try {
       name: "tools: * deny, write allow",
       frontmatter: 'tools: {"*": deny, write: allow}\n',
       expect: { permission: "edit", tools: ["write"] },
+      canSave: false,
     },
     {
       name: "tools: * deny, glob allow (Flow has no glob: met)",
@@ -396,15 +403,16 @@ try {
       expect: { tools: ["read", "grep"], "disallowed-tools": ["write"] },
     },
     {
-      name: "tools: scoped denies win over both a projected write grant and an opt-in grant",
+      name: "tools: scoped denies win over grants for write and save_agents",
       frontmatter:
         'tools: {"*": deny, read: allow, write: allow, "write(kb/**)": deny, save_agents: allow, "save_agents(x)": deny}\n',
       expect: { tools: ["read"], "disallowed-tools": ["write", "save_agents"] },
     },
     {
-      name: "tools: unmentioned write stays available",
+      name: "tools: unmentioned write and save_agents stay available",
       frontmatter: "tools: {bash: allow, read: allow}\n",
       expect: { permission: "edit" },
+      canSave: true,
     },
     {
       name: "tools: write allow, edit deny",
@@ -421,6 +429,9 @@ try {
       });
       const configuration = await resolved(slug);
       assert.partialDeepStrictEqual(configuration, entry.expect);
+      if (entry.canSave !== undefined) {
+        assert.equal(projectToolPolicy(configuration, "primary").has("save_agents"), entry.canSave);
+      }
       if (!("tools" in entry.expect)) assert.equal(configuration.tools, undefined);
       if (!("disallowed-tools" in entry.expect))
         assert.equal(configuration["disallowed-tools"], undefined);
