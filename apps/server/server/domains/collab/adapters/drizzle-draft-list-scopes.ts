@@ -4,13 +4,7 @@ import type { Database } from "@meridian/database";
 import { sql } from "drizzle-orm";
 import { currentDrizzleDb } from "../../../shared/drizzle-transaction.js";
 import { hasSpaceRole, readSpaceRole } from "../../../shared/space-membership.js";
-import {
-  contextSpaceMounts,
-  pendingDocuments,
-  pendingFolders,
-  type TreeListStore,
-} from "../../tree/index.js";
-import { type DraftTreeList, treeCutOf } from "./drizzle-draft-tree-lists.js";
+import { contextSpaceMounts, pendingDocuments, pendingFolders } from "../../tree/index.js";
 
 type ScopeAccess = Pick<DraftListScope, "scope" | "canApply" | "canDiscard">;
 
@@ -33,7 +27,7 @@ export async function scopeAccess(db: Database, origin: ProjectId, actor: UserId
   return access;
 }
 
-export function createDraftListScopes(db: Database, tree: Pick<TreeListStore, "read">) {
+export function createDraftListScopes(db: Database) {
   return async (
     draft: DraftId,
     actor: UserId,
@@ -68,24 +62,17 @@ export function createDraftListScopes(db: Database, tree: Pick<TreeListStore, "r
         FROM (${pendingFolders(sql`${draft}`)}) p WHERE p.list_id IN (${ids}) GROUP BY p.list_id
       ) counts GROUP BY list_id`);
     const byList = new Map(counts.map((c) => [c.list_id, c]));
-    return Promise.all(
-      lists.map(async ({ list_id, project_id }) => {
-        const scope = access.get(project_id) as ScopeAccess;
-        const list: DraftTreeList = { kind: "project", projectId: project_id };
-        const pendingDocumentCount = byList.get(list_id)?.documents ?? 0;
-        const pendingFolderCount = byList.get(list_id)?.folders ?? 0;
-        return {
-          ...scope,
-          listId: list_id,
-          targetSpaceId: project_id,
-          pendingDocumentCount,
-          pendingFolderCount,
-          saw:
-            requestedList || pendingDocumentCount || pendingFolderCount
-              ? await treeCutOf(tree, list)
-              : null,
-        };
-      }),
-    );
+    return lists.map(({ list_id, project_id }) => {
+      const scope = access.get(project_id) as ScopeAccess;
+      const pendingDocumentCount = byList.get(list_id)?.documents ?? 0;
+      const pendingFolderCount = byList.get(list_id)?.folders ?? 0;
+      return {
+        ...scope,
+        listId: list_id,
+        targetSpaceId: project_id,
+        pendingDocumentCount,
+        pendingFolderCount,
+      };
+    });
   };
 }

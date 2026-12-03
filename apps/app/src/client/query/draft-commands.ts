@@ -220,7 +220,6 @@ export function useWorkDrafts(projectId: string, workId: string | null): WorkDra
           items: [],
           folders: [],
           lists: [],
-          saw: null,
           readAt: Date.now(),
         });
         return send(KINDS.create, draft) ? draft.id : null;

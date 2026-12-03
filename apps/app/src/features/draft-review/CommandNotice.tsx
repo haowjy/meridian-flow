@@ -2,7 +2,10 @@ import { plural, t } from "@lingui/core/macro";
 import { useLingui } from "@lingui/react";
 import { Trans } from "@lingui/react/macro";
 import { type ReactNode, useSyncExternalStore } from "react";
-import { useDraftCommandOwner } from "@/client/account/account-context";
+import {
+  useDraftCommandOwner,
+  useOptionalDraftCommandOwner,
+} from "@/client/account/account-context";
 import type { DraftNotice } from "@/client/draft-commands/draft-notices";
 import { useProjectTrees } from "@/client/query/useProjectTrees";
 import { ActionNotice } from "@/components/app/ActionNotice";
@@ -19,13 +22,15 @@ export function useDraftNotice(draftId: string): DraftNotice | null {
   );
 }
 
+const noSubscription = () => () => {};
+
 export function useSurfaceNotice(keys: readonly string[]): DraftNotice | null {
-  const { notices } = useDraftCommandOwner();
+  const notices = useOptionalDraftCommandOwner()?.notices;
   return useSyncExternalStore(
-    notices.subscribe,
+    notices?.subscribe ?? noSubscription,
     () => {
       for (const key of keys) {
-        const notice = notices.get(key);
+        const notice = notices?.get(key);
         if (notice) return notice;
       }
       return null;
@@ -73,16 +78,29 @@ export function DraftNoticeLine({
       : (name: string) => append(sentence(name));
   };
   if (notice.kind === "restored") {
-    const sentence = notice.undo
-      ? plural(notice.count, { one: "# change undone.", other: "# changes undone." })
-      : notice.documentsOnly
-        ? plural(notice.count, { one: "# document restored.", other: "# documents restored." })
-        : plural(notice.count, { one: "# item restored.", other: "# items restored." });
+    const sentence =
+      notice.surface.kind === "reply"
+        ? notice.count === 0
+          ? skipped.map((reason) => t`${reason}.`).join(" ")
+          : notice.surface.verdict === "undo"
+            ? withSkipped(
+                plural(notice.count, { one: "# change undone.", other: "# changes undone." }),
+              )
+            : withSkipped(
+                plural(notice.count, { one: "# change redone.", other: "# changes redone." }),
+              )
+        : withSkipped(
+            notice.documentsOnly
+              ? plural(notice.count, {
+                  one: "# document restored.",
+                  other: "# documents restored.",
+                })
+              : plural(notice.count, { one: "# item restored.", other: "# items restored." }),
+          );
     return (
       <ActionNotice
         data-command-notice="restored"
-        sentence={withSkipped(sentence)}
-        action={notice.undo ? { label: <Trans>Undo</Trans>, onClick: notice.undo } : undefined}
+        sentence={sentence}
         onDismiss={notice.dismiss}
         className={className}
       />

@@ -1,4 +1,4 @@
-import { type LoroDoc, VersionVector } from "loro-crdt";
+import type { LoroDoc } from "loro-crdt";
 import { listOf } from "./list-doc.js";
 import { assertNewCommand } from "./list-index.js";
 import { type Actor, newId, ROOT, type Settlement, type TreeRecord } from "./record.js";
@@ -16,7 +16,7 @@ import { writable } from "./validate.js";
 import { LIVE, lastSettlements, listRecords, pendingRecords, viewRecords } from "./view.js";
 import type { TreeWriter } from "./writer.js";
 
-export type LeftWhy = "would_loop" | "purged" | "after_press" | "needs" | "closed";
+export type LeftWhy = "would_loop" | "purged" | "needs" | "closed";
 
 export type LeftRecord = { record: TreeRecord; why: LeftWhy };
 
@@ -163,28 +163,6 @@ const standingShape = (projection: TreeProjection) =>
     .filter((line) => !line.trimStart().startsWith("~"))
     .join("\n");
 
-export function recordsAdmittedAfter(doc: LoroDoc, saw: Uint8Array): Set<string> {
-  const own = doc.oplogVersion();
-  const have = own.toJSON();
-  own.free();
-  const seen = VersionVector.decode(saw);
-  const held = new Map<`${number}`, number>();
-  for (const [peer, counter] of seen.toJSON()) {
-    const shared = Math.min(counter, have.get(peer) ?? 0);
-    if (shared > 0) held.set(peer, shared);
-  }
-  seen.free();
-  const at = new VersionVector(held);
-  const then = doc.forkAt(doc.vvToFrontiers(at));
-  at.free();
-  try {
-    const had = new Set(listRecords(then).map((record) => record.id));
-    return new Set(listRecords(doc).flatMap((record) => (had.has(record.id) ? [] : [record.id])));
-  } finally {
-    then.free();
-  }
-}
-
 const whyNotInView = (reason: SkipReason): LeftWhy =>
   reason === "cycle" ? "would_loop" : GONE.has(reason) ? "purged" : "needs";
 
@@ -194,7 +172,6 @@ export function applyDraft(
   appliedBy: Actor,
   command: string,
   only?: readonly string[],
-  saw?: Uint8Array,
 ): ApplyResult {
   const { doc } = writer;
   assertNewCommand(doc, command);
@@ -205,9 +182,6 @@ export function applyDraft(
   const roots = new Map<string, LeftWhy>();
   for (const skip of view.skipped)
     if (pendingIds.has(skip.record)) roots.set(skip.record, whyNotInView(skip.reason));
-  if (saw)
-    for (const id of recordsAdmittedAfter(doc, saw))
-      if (pendingIds.has(id) && !roots.has(id)) roots.set(id, "after_press");
   const facts = factsIn(listRecords(doc));
   const liveNow = writer.view(LIVE);
   const waiting = new Set(

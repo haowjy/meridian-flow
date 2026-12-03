@@ -1,6 +1,6 @@
 import type { CommandDriver, CommandKind, CommandRecord } from "@meridian/command-driver";
 import { type DraftId, parseDraftItemKey } from "@meridian/contracts";
-import type { PressAction, PressRequest, PressScope } from "@meridian/contracts/drafts";
+import { type PressAction, type PressScope, pressDrafts } from "@meridian/contracts/drafts";
 import { apiProjectPath } from "@meridian/contracts/protocol";
 import type { DocumentId, ProjectId } from "@meridian/contracts/runtime";
 import type { QueryClient } from "@tanstack/react-query";
@@ -22,8 +22,16 @@ export const PRESS_UNDO_KIND = "unpress";
 
 type LocalPress = { projectId: string; acknowledgements?: readonly RoomAcknowledgement[] };
 
-export type PressBody = LocalPress &
-  (PressRequest extends infer R ? (R extends PressRequest ? Omit<R, "commandId"> : never) : never);
+export type PressBody = LocalPress & PressAction;
+
+export function reviewPressAction(
+  verdict: "apply" | "discard",
+  scope: PressScope,
+  listId: string | null,
+): PressAction {
+  return { verdict, scope, ...(listId ? { listId } : {}) };
+}
+
 export type PressUndoBody = LocalPress & { pressCommandId: string };
 
 export type PressGate = (
@@ -37,13 +45,6 @@ export type PressGate = (
  * on any of them: a Work's press after a Discard of one of its drafts' chapters, not beside it.
  */
 const PRESS_LANE = "press:";
-
-export function pressDrafts(scope: PressScope | PressAction["scope"]): DraftId[] {
-  if (scope.kind === "work") return scope.drafts;
-  if (scope.kind === "draft" || scope.kind === "turn") return [scope.draft];
-  const parsed = parseDraftItemKey(scope.item);
-  return parsed ? [parsed.draftId] : [];
-}
 
 export function pressRooms(record: CommandRecord): {
   drafts: DraftId[];
@@ -119,7 +120,7 @@ export function pressDomain(client: QueryClient, gate: PressGate): CommandDomain
   };
   const kinds: Record<string, CommandKind> = {
     [PRESS_KIND]: {
-      version: 3,
+      version: 5,
       migrate: () => {
         throw new Error("A press from an older build");
       },
@@ -158,10 +159,14 @@ export function pressDomain(client: QueryClient, gate: PressGate): CommandDomain
   };
 }
 
-export function submitPress(driver: CommandDriver, body: PressBody) {
+export function submitPress(
+  driver: CommandDriver,
+  body: PressBody,
+  drafts = pressDrafts(body.scope),
+) {
   return submitCommand(driver, {
     kind: PRESS_KIND,
-    lanes: pressDrafts(body.scope).map((draft) => `${PRESS_LANE}${draft}`),
+    lanes: drafts.map((draft) => `${PRESS_LANE}${draft}`),
     body,
   });
 }

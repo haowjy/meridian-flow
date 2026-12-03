@@ -623,16 +623,6 @@ export async function createProductionApp(input: {
     treeLists,
     removals: documentRemovals,
     liveTextHints: createAgentFilesHints({ db, backgroundTasks, wake: projectWakeHub, eventSink }),
-    threadContext: {
-      async requireThreadOwner(input) {
-        const thread = await requireThreadOwner(
-          { threads: threadRepos.threads },
-          input.threadId,
-          input.userId as never,
-        );
-        return { projectId: thread.projectId };
-      },
-    },
   });
   const spaceMounts = createSpaceMounts(db, treeLists, fileAccessChanges);
   const extractToSpace = createExtractToSpace({

@@ -83,10 +83,10 @@ Shows the document alongside the Live text it differs from.
 
 Turns a review action into a server press and attaches its history.
 
-`usePressCommands` assembles the request from cached drafts, the list's tree cut and any applicable Live versions, then refreshes draft reads after settlement. It also sets up the editor and tree steps and chooses where notices appear. Four instances own their own surface, list and tree context, but all use the same `DraftCommandOwner`.
+`reviewPressAction` builds the request from the chosen scope and Space list. A document's list ID can be supplied explicitly; otherwise the server locates it. No review snapshot travels with the request. `usePressCommands` refreshes draft reads after settlement. It chooses where notices appear; the history module attaches editor and tree steps. Four instances own their own surface, list and tree context, but all use the same `DraftCommandOwner`.
 
 - Kind: module
-- Paths: `apps/app/src/features/draft-review/usePressCommands.ts`
+- Paths: `apps/app/src/features/draft-review/usePressCommands.ts`, `apps/app/src/client/query/press-commands.ts`
 - Docs: [draft review](../../apps/app/src/features/draft-review/.context/draft-review.md)
 
 ## press-request
@@ -101,13 +101,15 @@ Each command holds a lane per draft. The driver's gate waits for scoped room ack
 
 ## command-owner
 
-Holds press entries, notices and per-turn, per-draft restores for the account.
+Holds press entries and notices for the account.
 
-The restore map distinguishes sending from an in-force press. The reply card can adopt the server's restore ID after a reload or from another tab, but only for card Redo: it cannot recreate the earlier tab's editor or tree history.
+The card reads its Redo command ID from the server and shares any local
+entry with the editor and sidebar. After reload, the card can take back
+that command without recreating the earlier tab's history.
 
 - Kind: module
 - Paths: `apps/app/src/client/draft-commands/draft-command-owner.ts`
-- Machines: [A press's Undo and a turn's restore](../../apps/app/src/features/draft-review/.context/state-machines.md#a-presss-undo)
+- Machines: [A press's Undo and a reply's Undo](../../apps/app/src/features/draft-review/.context/state-machines.md#a-presss-undo)
 
 ## press-entry
 
@@ -142,7 +144,9 @@ The controller's seat inserts the shared Undo callback when the press lands and 
 
 Show the result on the surface that started the press.
 
-A partial result names skipped Spaces; if no changes went through, a brief failure pill reports that instead. Notice and row Undo, card Redo, and editor or tree Undo share the entry, but render their controls separately.
+A partial result names skipped Spaces. A reply's notice stays on its card,
+even if nothing went through. For other presses, an all-skipped result shows
+a brief failure pill. Notice and row Undo, card Redo, and editor or tree Undo share the entry, but render their controls separately.
 
 - Kind: module
 - Paths: `apps/app/src/client/draft-commands/draft-notices.ts`, `apps/app/src/features/draft-review/CommandNotice.tsx`, `apps/app/src/features/draft-review/DraftFileRow.tsx`

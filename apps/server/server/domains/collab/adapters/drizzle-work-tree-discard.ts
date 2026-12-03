@@ -35,11 +35,6 @@ function selectedRecords(doc: LoroDoc, draftId: DraftId, selection: DiscardSelec
   };
 }
 
-export function hasDiscardableRecords(doc: LoroDoc, draftId: DraftId, selection: DiscardSelection) {
-  const { pending, only } = selectedRecords(doc, draftId, selection);
-  return only ? pending.some((record) => only.includes(record.id)) : pending.length > 0;
-}
-
 export async function discardTreeRecords(
   deps: { treeLists: Pick<TreeListStore, "submit"> },
   input: DiscardSelection & {

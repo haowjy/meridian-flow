@@ -27,17 +27,15 @@ that Live does not: `changedBlocks` in `@meridian/document-model` groups them in
 
 A draft can span its own Space and currently attached Spaces. `DraftItemsResponse.lists`
 names the Space lists the viewer can read, with pending counts, Apply and Discard availability,
-and one `saw` vector per list.
-Items and folders name their list; the top-level `saw` defaults to the draft's owning Space.
+and pending counts per list. Items and folders name their list.
 A named `listId` on the list request returns just that scope.
 
 ## Commands
 
-A press (`press.ts`) is a verdict (`apply`, `discard`, or a turn's `restore`) on a scope: one
+A press (`press.ts`) is a verdict (`apply`, `discard`, or `undo-reply`) on a scope: one
 change, a document, a draft, or the drafts of a Work for Apply and Discard; a turn
-and draft for restore. An Apply can supply `saw` (one list’s tree cut) and
-`liveVersions` (the Live text the writer was shown). Every Work and root chat carries its draft
-from its creation.
+and chat for reply Undo. The request identifies the scope, not the versions shown in review.
+Every Work and root chat carries its draft from its creation.
 Apply and Discard can name a `listId`. Without one, a draft or Work scope considers all
 its Space lists; a change or document scope still uses the owning Space. Undo names the
 press's command ID and considers only the lists the press changed. Both results name skipped

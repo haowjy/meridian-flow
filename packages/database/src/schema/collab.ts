@@ -24,7 +24,6 @@ import {
 import { byteaColumn, createdAt } from "./_shared";
 import { threads } from "./agent-threads";
 import { documents, projects, works } from "./content";
-import { draftIdColumn } from "./drafts";
 import { users } from "./users";
 
 export const pendingNotices = pgTable(
@@ -131,16 +130,4 @@ export const commands = pgTable(
     createdAt: createdAt(),
   },
   (table) => [index("commands_thread").on(table.threadId)],
-);
-
-export const applyCommandTrees = pgTable(
-  "apply_command_trees",
-  {
-    commandId: uuid("command_id")
-      .$type<CommandId>()
-      .notNull()
-      .references(() => commands.id, { onDelete: "cascade" }),
-    draftId: draftIdColumn("draft_id").notNull(),
-  },
-  (table) => [primaryKey({ columns: [table.commandId, table.draftId] })],
 );

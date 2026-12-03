@@ -5,7 +5,6 @@ import { createAllowAllFileAccess, type FileAccess } from "../../file-policy/ind
 import { createDrizzleNoticePort } from "../../notices/index.js";
 import type { EventSink } from "../../observability/index.js";
 import { createLinkScopeObserver } from "../adapters/agent-edit-observability.js";
-import { UNSUPPORTED_THREAD_CONTEXT_REVERSAL_COMMAND_DEPS } from "../adapters/declared-stubs.js";
 import { UNSUPPORTED_AHEAD_REFS } from "../adapters/in-memory/static-document-link-scopes.js";
 
 export function createTestDocumentLinkScopes(
@@ -32,6 +31,5 @@ export function testCollabDeps(db: Database) {
     aheadRefs: UNSUPPORTED_AHEAD_REFS,
     roomBounds: { debounceMs: 20, maxDebounceMs: 100 },
     notices: createDrizzleNoticePort(db),
-    threadContext: UNSUPPORTED_THREAD_CONTEXT_REVERSAL_COMMAND_DEPS.threadContext,
   };
 }

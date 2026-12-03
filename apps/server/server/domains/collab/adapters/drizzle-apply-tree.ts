@@ -1,37 +1,30 @@
-import type { CommandId, DocumentId, DraftId, UserId } from "@meridian/contracts";
-import type { Database } from "@meridian/database";
-import { applyCommandTrees } from "@meridian/database/schema";
+import type { DocumentId, DraftId, UserId } from "@meridian/contracts";
 import { applyDraft, LIVE, pendingRecords, recordsOfItem, userActor } from "@meridian/project-tree";
-import { currentDrizzleDb, runAfterDrizzleCommit } from "../../../shared/drizzle-transaction.js";
+import { runAfterDrizzleCommit } from "../../../shared/drizzle-transaction.js";
 import type { TreeListStore } from "../../tree/index.js";
-import type { TreeCut } from "../domain/press.js";
 
 import type { DraftTreeList } from "./drizzle-draft-tree-lists.js";
 
 export function createApplyTreeOperations(input: {
-  db: Database;
   treeLists: Pick<TreeListStore, "submit">;
   onCommitted(documentId: DocumentId): Promise<void>;
 }) {
   async function apply(click: {
     draftId: DraftId;
     userId: UserId;
-    commandId: CommandId;
-    treeCommand: string;
-    saw: TreeCut | null | undefined;
+    commandId: string;
     list: DraftTreeList;
-    nodes: readonly string[];
+    document?: DocumentId;
   }) {
-    const { draftId, nodes } = click;
+    const { draftId, document } = click;
     const documents = new Set<DocumentId>();
     const landed = new Set<string>();
     const trashed = new Set<string>();
     const { result: applied } = await input.treeLists.submit({
       lists: [click.list],
-      make: ([end]) => {
-        const { writer } = end;
-        const saw = click.saw?.list === end.list ? click.saw.vector : undefined;
+      make: ([{ writer }]) => {
         const pending = pendingRecords(writer.doc, draftId);
+        const nodes = document ? [document] : [...new Set(pending.map(({ node }) => node))];
         const draft = writer.view({ draft: draftId });
         const liveBefore = writer.view(LIVE);
         const recordsOf = new Map(
@@ -45,14 +38,9 @@ export function createApplyTreeOperations(input: {
           [...recordsOf.values()].flatMap((records) => records.map((r) => r.id)),
         );
         if (!chosen.size) return false;
-        const { copies } = applyDraft(
-          writer,
-          draftId,
-          userActor(click.userId),
-          click.treeCommand,
-          [...chosen],
-          saw,
-        );
+        const { copies } = applyDraft(writer, draftId, userActor(click.userId), click.commandId, [
+          ...chosen,
+        ]);
         const copied = new Set(copies.map((copy) => copy.carries));
         for (const [node, records] of recordsOf)
           if (records.some((record) => copied.has(record.carries ?? record.id))) landed.add(node);
@@ -68,11 +56,6 @@ export function createApplyTreeOperations(input: {
       },
     });
     if (applied) {
-      await currentDrizzleDb(input.db)
-        .insert(applyCommandTrees)
-        .values({ commandId: click.commandId, draftId })
-        // Each list stores its own tree command; the receipt here indexes the draft once.
-        .onConflictDoNothing();
       for (const documentId of documents)
         runAfterDrizzleCommit(() => input.onCommitted(documentId));
     }

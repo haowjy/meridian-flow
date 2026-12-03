@@ -9,7 +9,6 @@ import type {
   EffectiveDocumentReader,
   MarkdownDocumentStore,
   TurnLiveLineageAccess,
-  TurnReversalAccess,
 } from "./contracts.js";
 import type { DocumentCreationAggregate } from "./domain/document-creation.js";
 import type { ImportLinkBinder } from "./domain/link-binding.js";
@@ -18,7 +17,6 @@ export type CollabFacadeServices = {
   transport: CollabTransport;
   lifecycle: CollabLifecycle;
   agentEdit: AgentEditAccess;
-  reversal: TurnReversalAccess;
   documents: MarkdownDocumentStore;
   projections: DocumentProjectionRefresher;
   lineage: TurnLiveLineageAccess;
@@ -34,7 +32,6 @@ export function createCollabFacade(services: CollabFacadeServices): CollabDomain
     ...services.transport,
     ...services.lifecycle,
     ...services.agentEdit,
-    ...services.reversal,
     ...services.documents,
     ...services.projections,
     ...services.lineage,

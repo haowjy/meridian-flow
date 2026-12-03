@@ -83,6 +83,11 @@ msgstr "{0, plural, other {# 次调用}}"
 msgid "{0, plural, one {# change applied.} other {# changes applied.}}"
 msgstr ""
 
+#. placeholder {0}: notice.count
+#: src/features/draft-review/CommandNotice.tsx
+msgid "{0, plural, one {# change redone.} other {# changes redone.}}"
+msgstr ""
+
 #. placeholder {0}: chatState.toReview
 #: src/features/project/shell/sidebar/ChatsBody.tsx
 msgid "{0, plural, one {# change to review} other {# changes to review}}"
@@ -657,6 +662,10 @@ msgstr "{position} / {count}"
 #: src/features/draft-review/skipped-space-labels.ts
 msgid "{readOnly, plural, one {# read-only Space skipped} other {# read-only Spaces skipped}}"
 msgstr "{readOnly, plural, other {已跳过 # 个只读空间}}"
+
+#: src/features/draft-review/CommandNotice.tsx
+msgid "{reason}."
+msgstr ""
 
 #: src/features/chat/tool-result-preview.ts
 msgid "{shown} of {total}"
@@ -2618,6 +2627,10 @@ msgstr "无法读取来自 {line} 的报告"
 msgid "Couldn't read that page."
 msgstr ""
 
+#: src/client/draft-commands/press-history.ts
+msgid "Couldn't redo"
+msgstr ""
+
 #: src/features/connections/ConnectionRow.tsx
 msgid "Couldn't remove it."
 msgstr ""
@@ -2802,7 +2815,6 @@ msgstr "无法转让所有权"
 #: src/features/chat/command-descriptor.ts
 #: src/features/chat/thread-controls/control-copy.ts
 #: src/features/chat/tool-renderers.tsx
-#: src/features/chat/TurnEditsReceipt.tsx
 #: src/features/draft-review/usePressCommands.ts
 msgid "Couldn't undo"
 msgstr ""
@@ -5935,8 +5947,8 @@ msgid "Redo"
 msgstr "重做"
 
 #: src/features/chat/UndoCell.tsx
-msgid "Redo in {name}"
-msgstr "在 {name} 中重做"
+#~ msgid "Redo in {name}"
+#~ msgstr "在 {name} 中重做"
 
 #: src/features/chat/UndoCell.tsx
 msgid "Redoing…"
@@ -8044,8 +8056,8 @@ msgid "Undo discard of {name}"
 msgstr ""
 
 #: src/features/chat/UndoCell.tsx
-msgid "Undo in {name}"
-msgstr "在 {name} 中撤销"
+#~ msgid "Undo in {name}"
+#~ msgstr "在 {name} 中撤销"
 
 #: src/features/project/context/use-tree-notice-words.tsx
 msgid "Undo move of {name}"
@@ -8100,8 +8112,8 @@ msgid "Undone"
 msgstr "已撤销"
 
 #: src/features/chat/UndoCell.tsx
-msgid "Undone in draft"
-msgstr "草稿中已撤销"
+#~ msgid "Undone in draft"
+#~ msgstr "草稿中已撤销"
 
 #: src/features/project/context/context-schemes.ts
 #: src/features/project/context/ContextTreePanel.tsx

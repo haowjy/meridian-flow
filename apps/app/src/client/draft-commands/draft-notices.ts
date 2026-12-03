@@ -4,7 +4,8 @@ export type NoticeSurface =
   | { kind: "changes" }
   | { kind: "strip"; threadId: string | null }
   | { kind: "page"; documentId: string; draftId: string | null }
-  | { kind: "landing" };
+  | { kind: "landing" }
+  | { kind: "reply"; verdict: "undo" | "redo" };
 
 export const deleteNoticeKey = (projectId: string) => `delete:${projectId}`;
 
@@ -29,7 +30,6 @@ type RestoreNotice = Base & {
   kind: "restored";
   count: number;
   documentsOnly: boolean;
-  undo?(): void;
   dismiss(): void;
 };
 

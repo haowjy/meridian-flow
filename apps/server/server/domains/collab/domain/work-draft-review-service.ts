@@ -49,11 +49,8 @@ export function createWorkDraftReviewService(input: {
       },
       async listItems(command) {
         const draftId = command.draft;
-        // The vector first: rows read after it are at least as new, so a press never lands what
-        // its rows didn't show.
         const lists = await input.listScopes(draftId, command.accountId, command.listId);
-        const saw = lists.find((list) => command.listId || list.scope === "space")?.saw ?? null;
-        const visible = lists.filter(({ saw }) => saw !== null).map(({ listId }) => listId);
+        const visible = lists.map(({ listId }) => listId);
         const [items, folders] = await Promise.all([
           input.reviewItems.list(draftId, visible),
           input.folderIds(draftId, visible),
@@ -62,7 +59,7 @@ export function createWorkDraftReviewService(input: {
           [...new Set(items.flatMap((item) => item.actorThreadIds))],
           command.accountId,
         );
-        return { items, folders, threadTitles, saw, lists };
+        return { items, folders, threadTitles, lists };
       },
       pendingDocumentCount: (projectId, accountId) =>
         input.pending.countPendingInProject(projectId, accountId),

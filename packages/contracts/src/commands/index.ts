@@ -7,7 +7,6 @@ export type CommandBody<T extends object = object> = T & { commandId: CommandId 
 
 export const COMMAND_KINDS = [
   "model_edit",
-  "reverse_turn",
   "copy",
   "work_create",
   "work_update",
@@ -54,14 +53,7 @@ export type Settlement =
   | { rule: "left_out"; items: string[]; why: LeftOutWhy; tree?: boolean }
   | { rule: "restored"; documentId: string };
 
-export type LeftOutWhy =
-  | "would_loop"
-  | "purged"
-  | "after_press"
-  | "needs"
-  | "changed_since"
-  | "closed"
-  | "already";
+export type LeftOutWhy = "would_loop" | "purged" | "needs" | "changed_since" | "closed" | "already";
 
 export type ReturnedWhy = ClosedOwnerWhy | "document_removed" | "block_gone" | "purged";
 

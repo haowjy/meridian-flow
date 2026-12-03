@@ -724,22 +724,6 @@ describe("Undo of an Apply, fact by fact", () => {
     expect(undoApply(t.w, command, WRITER, cmd()).undone).not.toEqual([]);
     expect(undoApply(t.w, command, WRITER, cmd())).toEqual({ undone: [], left: [] });
   });
-
-  it("an Apply that landed only what the press saw can be undone: after_press stays pending", () => {
-    const t = start();
-    const a = t.chapter("A");
-    t.w.rename(D, CHAT, a, "Seen");
-    const saw = t.doc.oplogVersion().encode();
-    const late = t.w.rename(D, CHAT, a, "Typed after the press");
-    const result = applyDraft(t.w, "work-1", WRITER, cmd(), undefined, saw);
-    expect(result.copies.map((copy) => (copy.type === "rename" ? copy.name : null))).toEqual([
-      "Seen",
-    ]);
-    expect(result.left.map(({ record, why }) => [record.id, why])).toEqual([
-      [late.id, "after_press"],
-    ]);
-    expect(t.at(a)?.name).toBe("Seen");
-  });
 });
 
 function reorganisedOnce() {

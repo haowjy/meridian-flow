@@ -1,7 +1,14 @@
 import type { Frontiers, LoroDoc } from "loro-crdt";
 import type { CommitAuthor } from "./commit-message.js";
 import type { RoomDocs } from "./room-docs.js";
-import { blockOfText, type DocKey, STRUCTURE_KEY, type TextDocKey } from "./shape.js";
+import {
+  type BlockId,
+  blockOfText,
+  type DocKey,
+  STRUCTURE_KEY,
+  sameValue,
+  type TextDocKey,
+} from "./shape.js";
 import { StructureView } from "./structure.js";
 import { type Edit, readOf, type SetValue, takeBack, valuesOf } from "./take-back.js";
 import {
@@ -29,6 +36,7 @@ export interface StoredEdit {
   values: [string, [string, SetValue][]][];
   texts: [TextDocKey, { before: VersionJson; after: VersionJson }][];
   read: [DocKey, VersionJson][];
+  keepText?: BlockId[];
 }
 
 export function storeEdit(docs: RoomDocs, edit: Edit): StoredEdit {
@@ -120,6 +128,25 @@ export function undoEdits(
 ): { changes: DocChange[]; compacted: Set<number> } {
   const changes: DocChange[] = [];
   const compacted = new Set<number>();
+  const kept = new Map<TextDocKey, Frontiers>();
+  for (const edit of edits)
+    for (const id of edit.keepText ?? []) {
+      const own = docs.ownTextOf(id);
+      if (own) kept.set(docs.textKey(id), own.frontiers());
+    }
+  if (kept.size) {
+    // Apply imported these ops into Live. Undo keeps the fork's side of the import pending.
+    changes.push(...docs.forward().restore);
+    for (const [key, at] of kept) {
+      const doc = docs.doc(key) as LoroDoc;
+      const before = doc.frontiers();
+      if (sameValue(before, at)) continue;
+      doc.applyDiff(doc.diff(before, at, false));
+      docs.commit(doc, { by });
+      changes.push({ key, doc, before, after: doc.frontiers() });
+    }
+  }
+  const before = docs.structure.frontiers();
   let view = new StructureView(docs);
   edits.forEach((stored, index) => {
     if (!holdsEdit(docs, stored)) {
@@ -130,5 +157,6 @@ export function undoEdits(
     changes.push(...wrote);
     if (wrote.some((change) => change.key === STRUCTURE_KEY)) view = new StructureView(docs);
   });
+  changes.push(...docs.mergeRetiredTextSince(before));
   return { changes, compacted };
 }
