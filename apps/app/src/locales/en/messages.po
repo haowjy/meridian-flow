@@ -1026,7 +1026,6 @@ msgid "Alignment applies to paragraphs, headings, and tables."
 msgstr "Alignment applies to paragraphs, headings, and tables."
 
 #: src/features/outputs/OutputCommentsTab.tsx
-#: src/features/project/shell/sidebar/AgentsSource.tsx
 msgid "All"
 msgstr "All"
 
@@ -4796,10 +4795,6 @@ msgstr "No Agents match “{0}”."
 #: src/features/project/shell/sidebar/AgentsSource.tsx
 msgid "No Agents or skills match \"{0}\"."
 msgstr "No Agents or skills match \"{0}\"."
-
-#: src/features/project/shell/sidebar/AgentsSource.tsx
-msgid "No Agents or skills yet."
-msgstr "No Agents or skills yet."
 
 #: src/features/project/shell/sidebar/AgentsSource.tsx
 msgid "No Agents yet."
