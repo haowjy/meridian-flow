@@ -1,3 +1,4 @@
+import { hashlineView } from "@meridian/agent-edit";
 import type { WriteCommand } from "@meridian/agent-edit/integration";
 import { createAgentEditCodecFactory } from "@meridian/agent-edit/integration";
 import type { DraftId } from "@meridian/contracts";
@@ -267,6 +268,7 @@ export function createHarness(db: Database, options: CollabHarnessOptions = {}) 
   });
   const loroHost = createAgentEditHost({ db, rooms, carets: NO_AGENT_CARETS });
   const runtime = createAgentEditRuntime({
+    view: hashlineView,
     loro: {
       rooms: loroHost.rooms,
       ordinals,

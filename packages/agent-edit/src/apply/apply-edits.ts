@@ -29,8 +29,8 @@ type PlannedEdit =
 
 interface ApplyAccumulator {
   insertionTails: Map<object, LoroBlock>;
-  touchedHashes: Set<string>;
-  deletedHashes: Set<string>;
+  touchedIds: Set<string>;
+  deletedIds: Set<string>;
   textEnds: TextEnd[];
 }
 
@@ -50,8 +50,8 @@ export function applyEdits(
 
   const accumulator: ApplyAccumulator = {
     insertionTails: new Map(),
-    touchedHashes: new Set(),
-    deletedHashes: new Set(),
+    touchedIds: new Set(),
+    deletedIds: new Set(),
     textEnds: [],
   };
 
@@ -76,8 +76,11 @@ export function applyEdits(
 
   return {
     ok: true,
-    changedBlocks: doc.blockHashes().filter((hash) => accumulator.touchedHashes.has(hash)),
-    deletedBlocks: [...accumulator.deletedHashes],
+    changedBlocks: doc
+      .top()
+      .map((block) => block.id)
+      .filter((id) => accumulator.touchedIds.has(id)),
+    deletedBlocks: [...accumulator.deletedIds],
     textEnds: accumulator.textEnds,
   };
 }
@@ -141,7 +144,7 @@ function preflightDelete(
     plan: {
       kind: "delete",
       edit,
-      blockId: block.hash,
+      blockId: block.id,
       removesBlock: doc.blocks().length > 1,
     },
   };
@@ -159,7 +162,7 @@ function executePlan(
       accumulator.textEnds.push(...applied.textEnds);
       for (const other of plan.edit.tookFrom ?? []) doc.recordPieces(plan.edit.block, other);
       // After the write: writing into an empty document's paragraph gives it a new id.
-      accumulator.touchedHashes.add(plan.edit.block.hash);
+      accumulator.touchedIds.add(plan.edit.block.id);
       break;
     }
     case "insert": {
@@ -171,8 +174,8 @@ function executePlan(
         for (const block of inserted) doc.recordPieces(plan.edit.pieceOf, block);
       if (run && inserted.length)
         accumulator.insertionTails.set(run, inserted[inserted.length - 1]);
-      const blockIds = inserted.map((block) => block.hash);
-      for (const blockId of blockIds) accumulator.touchedHashes.add(blockId);
+      const blockIds = inserted.map((block) => block.id);
+      for (const blockId of blockIds) accumulator.touchedIds.add(blockId);
       break;
     }
     case "delete":
@@ -180,9 +183,9 @@ function executePlan(
       // After the delete: a record whose blocks show no change yet is retired as it is written.
       if (plan.edit.pieceOf) doc.recordPieces(plan.edit.pieceOf, plan.edit.block);
       if (plan.removesBlock) {
-        accumulator.deletedHashes.add(plan.blockId);
+        accumulator.deletedIds.add(plan.blockId);
       } else {
-        accumulator.touchedHashes.add(plan.blockId);
+        accumulator.touchedIds.add(plan.blockId);
       }
       break;
   }

@@ -146,7 +146,9 @@ async function reshowImportantFiles(args: {
           input: readInput,
         });
         input.signal?.throwIfAborted();
-        return read.evidence ? { ...read, text: referenceReadText(read.result) } : null;
+        return read.evidence
+          ? { ...read, text: referenceReadText(read.result, deps.documentView) }
+          : null;
       } catch (error) {
         if (input.signal?.aborted) throw error;
         emitEvent(deps.eventSink, {

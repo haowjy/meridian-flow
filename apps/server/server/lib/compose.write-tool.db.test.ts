@@ -1,4 +1,3 @@
-import { splitHashline } from "@meridian/agent-edit";
 import { type ToolContentPart, toolContentText } from "@meridian/contracts/threads";
 import { eq } from "drizzle-orm";
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
@@ -106,7 +105,7 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
       const asideLine = text(liveBefore)
         .split("\n")
         .find((line: string) => line.endsWith("|Writer aside."));
-      const liveHash = splitHashline(asideLine ?? "")?.hash;
+      const liveHash = asideLine?.split("|", 1)[0];
       expect(liveHash).toBeTruthy();
       await call("read", { path: CHAPTER });
       await call("edit", {

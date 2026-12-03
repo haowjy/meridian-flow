@@ -1,3 +1,4 @@
+import { hashlineView } from "@meridian/agent-edit";
 import type { Database } from "@meridian/database";
 import { conformanceUserValues } from "@meridian/database/__test-support__/db-fixtures";
 import { projects, threads, threadWorks, turns, users } from "@meridian/database/schema";
@@ -30,6 +31,7 @@ export function createWorkDraftFixture(db: Database) {
   const collabs: Array<{ dispose(): Promise<void> }> = [];
   const createTestCollab = (links?: ReturnType<typeof createTestDocumentLinkScopes>) => {
     const collab = createCollabDomain({
+      documentView: hashlineView,
       ...testCollabDeps(db),
       ...(links ? { links } : {}),
       fileAccess: createAllowAllFileAccess(),

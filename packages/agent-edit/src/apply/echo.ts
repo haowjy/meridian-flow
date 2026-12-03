@@ -1,14 +1,14 @@
 import type { AgentEditCodec } from "../codec-adapter.js";
 import type { Block } from "../codec-types.js";
-import { splitHashline, toHashline } from "../model/hashline.js";
 import type { ProjectedBlock } from "../model/types.js";
-import type { ApplyEchoHunk } from "./types.js";
+export interface EchoHunk {
+  mode: "truncated" | "full";
+  blocks: BlockSnapshot[];
+}
 
 export interface BlockSnapshot {
-  hash: string;
   key: string;
   body: string;
-  serialized: string;
   node: Block;
 }
 
@@ -23,25 +23,16 @@ export function snapshotProjected(
   projected: readonly ProjectedBlock[],
   codec: AgentEditCodec,
 ): BlockSnapshot[] {
-  const bodies = codec.serializeBlocks(
-    projected.map((block) => block.node),
-    projected.map((block) => block.hash),
-  );
-  return projected.map(({ key, hash, node }, index) => ({
-    hash,
-    key,
-    node,
-    body: bodies[index],
-    serialized: toHashline(hash, bodies[index]),
-  }));
+  const bodies = codec.serializeBlockBodies(projected.map((block) => block.node));
+  return projected.map(({ key, node }, index) => ({ key, node, body: bodies[index].body }));
 }
 
-export function computeEcho(input: EchoInput): ApplyEchoHunk[] {
+export function computeEcho(input: EchoInput): EchoHunk[] {
   const echoIndexes = uniqueEchoIndexes(input);
   if (echoIndexes.length === 0) return [];
 
   const beforeById = new Map(input.before.map((block) => [blockIdentity(block), block]));
-  const hunks = echoIndexes.flatMap((index): ApplyEchoHunk[] => {
+  const hunks = echoIndexes.flatMap((index): EchoHunk[] => {
     const block = input.after[index];
     if (!block) return [];
     const previous = beforeById.get(blockIdentity(block));
@@ -49,7 +40,7 @@ export function computeEcho(input: EchoInput): ApplyEchoHunk[] {
     return [
       {
         mode,
-        blocks: [mode === "full" ? block.serialized : truncateSerializedBlock(block.serialized)],
+        blocks: [block],
       },
     ];
   });
@@ -111,41 +102,17 @@ function adjacentSurvivorIndexes(
   return indexes;
 }
 
-function mergeEchoHunks(hunks: ApplyEchoHunk[]): ApplyEchoHunk[] {
-  const merged: ApplyEchoHunk[] = [];
+function mergeEchoHunks(hunks: EchoHunk[]): EchoHunk[] {
+  const merged: EchoHunk[] = [];
   for (const hunk of hunks) {
     const last = merged.at(-1);
     if (!last || last.mode !== hunk.mode) {
       merged.push({ mode: hunk.mode, blocks: [...hunk.blocks] });
       continue;
     }
-    const existing = new Set(last.blocks.map(blockHash));
-    for (const block of hunk.blocks) {
-      const hash = blockHash(block);
-      if (existing.has(hash)) continue;
-      last.blocks.push(block);
-      existing.add(hash);
-    }
+    last.blocks.push(...hunk.blocks);
   }
   return merged;
-}
-
-function blockHash(serialized: string): string {
-  return splitHashline(serialized)?.hash ?? serialized;
-}
-
-export function truncateSerializedBlock(serialized: string): string {
-  const line = splitHashline(serialized);
-  if (!line) return truncateWords(serialized);
-  return toHashline(line.hash, truncateWords(line.body.replace(/^\n/, "")));
-}
-
-function truncateWords(text: string, maxWords = 8): string {
-  const words = [...text.matchAll(/\S+/g)];
-  if (words.length <= maxWords) return text;
-  const lastWord = words[maxWords - 1];
-  const end = (lastWord?.index ?? 0) + (lastWord?.[0].length ?? 0);
-  return text.slice(0, end);
 }
 
 function blockIdentity(block: { key: string } | string): string {

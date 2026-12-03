@@ -9,7 +9,8 @@ import {
   createReplyMutations,
   createStaticDocumentLinks,
   type EditItem,
-  EditToolInputSchema,
+  editToolInputSchema,
+  hashlineView,
   toEditCommand,
   type ObservationFrontier,
   renderAgentEditResult,
@@ -67,7 +68,7 @@ function chat(threadId: string, turnId: string) {
       const blocks = shown.get(room.documentId) ?? [];
       for (const group of outcome.result.blocks ?? [])
         if (group.extent === "full")
-          for (const item of group.items) blocks.push({ hash: item.hash, body: item.body });
+          for (const item of group.items) if (item.blockId !== undefined) blocks.push({ blockId: item.blockId, body: item.body });
       shown.set(room.documentId, blocks);
       return outcome;
     },
@@ -79,6 +80,7 @@ const host = createInMemoryHost(schema);
 const coreFor = (draftId: string | null) => {
   const chatRooms = host.chat(draftId);
   return createEditCore({
+    view: hashlineView,
     rooms: chatRooms.rooms,
     ordinals: host.ordinals,
     schema,
@@ -90,7 +92,7 @@ const coreFor = (draftId: string | null) => {
 };
 const core = coreFor(null);
 const file = (documentId: string) => ({ path: `${documentId}.md`, documentId });
-const text = (outcome: WriteOutcome) => renderAgentEditResult(outcome.result);
+const text = (outcome: WriteOutcome) => renderAgentEditResult(outcome.result, hashlineView);
 const run = <T>(work: () => Promise<T>) => host.command(work);
 
 await host.seed("ch1", [
@@ -674,7 +676,7 @@ const batchChat = chat("thread-batch", "t-batch");
 async function batch(raw: unknown, context = batchChat.context()) {
   batchChat.request();
   return batchChat.record(await run(() =>
-    core.write({ ...toEditCommand(EditToolInputSchema.parse(raw)), ...file("batch") }, context),
+    core.write({ ...toEditCommand(editToolInputSchema(hashlineView.descriptions).parse(raw)), ...file("batch") }, context),
   ));
 }
 const initialRecords = host.records.length;

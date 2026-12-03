@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { splitDocumentFile } from "../document-address.js";
 import { parseEditHandle } from "../ports/write-ordinals.js";
+import type { DocumentViewDescriptions } from "../view/document-view.js";
 
 const BLOCK_SELECTOR_JSON_SCHEMA = {
   anyOf: [
@@ -16,38 +17,31 @@ const BLOCK_SELECTOR_JSON_SCHEMA = {
 
 const BlockPositionSchema = z.union([z.string().min(1), z.int().positive()]);
 
-const BLOCK_SELECTOR_DESCRIPTION =
-  "A string is a block hash (even if all digits); an integer is a 1-based block number. Or an inclusive [start, end] range of either. Not with `around` or a `#fragment`.";
-
 function blockSelector(description: string) {
   return z
     .union([BlockPositionSchema, z.tuple([BlockPositionSchema, BlockPositionSchema])])
     .meta({ description, modelJsonSchema: BLOCK_SELECTOR_JSON_SCHEMA });
 }
 
-const BlockSelectorSchema = blockSelector(BLOCK_SELECTOR_DESCRIPTION);
-
 const EDIT_HANDLE_MESSAGE = "Expected an edit handle, e.g. e5.";
 
-const READ_FIELDS = {
+const readFields = (description?: DocumentViewDescriptions) => ({
   before: z
     .string()
     .refine((value) => parseEditHandle(value) !== undefined, EDIT_HANDLE_MESSAGE)
     .optional()
     .describe("With `edits` only: list edits older than this handle."),
-  in: BlockSelectorSchema.optional(),
+  in: blockSelector(description?.readIn ?? "").optional(),
   around: z
     .string()
     .min(1)
-    .describe("Block hash to center the read on. Not with `in` or a `#fragment`.")
+    .describe(description?.readAround ?? "")
     .optional(),
   format: z
     .enum(["full", "outline", "edits", "changes"])
-    .describe(
-      "outline: headings. edits: your edit handles, newest first. changes: draft changes as CriticMarkup. edits and changes do not take in, around or version.",
-    )
+    .describe(description?.readFormat ?? "")
     .optional(),
-};
+});
 
 const WRITE_HANDLE = z
   .string()
@@ -70,54 +64,56 @@ export const DOCUMENT_NAMES_DESCRIPTION =
 
 const FILE_PATH = z.string().min(1);
 
-const HashSchema = z.preprocess(
+const BlockReferenceSchema = z.preprocess(
   (value) =>
     typeof value === "number" && Number.isSafeInteger(value) && value >= 0 ? String(value) : value,
   z.string().min(1),
 );
 
-function hashSelector(description: string) {
-  return z.union([HashSchema, z.tuple([HashSchema, HashSchema])]).describe(description);
+function referenceSelector(description: string) {
+  return z
+    .union([BlockReferenceSchema, z.tuple([BlockReferenceSchema, BlockReferenceSchema])])
+    .describe(description);
 }
 
-const CopySourceSchema = z
-  .object({
-    path: FILE_PATH.describe("Source document path; append #heading-slug for a section."),
-    in: hashSelector(
-      "Block hash or inclusive [firstHash, lastHash]. Quote hashes, even when all digits.",
-    ).optional(),
-    version: DocumentVersionSchema.optional(),
-  })
-  .strict();
+const copySourceSchema = (description?: DocumentViewDescriptions) =>
+  z
+    .object({
+      path: FILE_PATH.describe(description?.copyPath ?? ""),
+      in: referenceSelector(description?.copyIn ?? "").optional(),
+      version: DocumentVersionSchema.optional(),
+    })
+    .strict();
 
-const EditItemSchema = z.strictObject({
-  oldText: z
-    .string()
-    .min(1)
-    .optional()
-    .describe(
-      "Quote the text to replace or remove, across paragraphs if needed. Omit for block inserts or a whole section named in path.",
-    ),
-  newText: z
-    .string()
-    .optional()
-    .describe('Replacement or inserted text. Use "" to remove the target.'),
-  in: hashSelector(
-    "Block hash (quoted). Narrows the oldText search or anchors an insert with position. Use [firstHash, lastHash] to search a range.",
-  ).optional(),
-  around: z.string().min(1).optional().describe("Block hash to look near. Needs oldText."),
-  all: z.boolean().optional().describe("Edit every match of oldText."),
-  position: z
-    .enum(["before", "after"])
-    .optional()
-    .describe(
-      "Insert beside oldText or a single block named by in. Without either, insert at the start (before) or end (after) of the document or section.",
-    ),
-  from: CopySourceSchema.optional().describe(
-    "Copy blocks with position instead of supplying newText. Select source blocks with from.in or from.path#heading-slug.",
-  ),
-});
-export type EditItem = z.infer<typeof EditItemSchema>;
+const editItemSchema = (description?: DocumentViewDescriptions) =>
+  z.strictObject({
+    oldText: z
+      .string()
+      .min(1)
+      .optional()
+      .describe(description?.oldText ?? ""),
+    newText: z
+      .string()
+      .optional()
+      .describe('Replacement or inserted text. Use "" to remove the target.'),
+    in: referenceSelector(description?.editIn ?? "").optional(),
+    around: z
+      .string()
+      .min(1)
+      .optional()
+      .describe(description?.editAround ?? ""),
+    all: z.boolean().optional().describe("Edit every match of oldText."),
+    position: z
+      .enum(["before", "after"])
+      .optional()
+      .describe(
+        "Insert beside oldText or a single block named by in. Without either, insert at the start (before) or end (after) of the document or section.",
+      ),
+    from: copySourceSchema(description)
+      .optional()
+      .describe(description?.copyFrom ?? ""),
+  });
+export type EditItem = z.infer<ReturnType<typeof editItemSchema>>;
 
 function editIssues(file: string, edits: readonly EditItem[], ctx: z.RefinementCtx) {
   const hasFragment = splitDocumentFile(file).fragment !== undefined;
@@ -159,11 +155,15 @@ function editIssues(file: string, edits: readonly EditItem[], ctx: z.RefinementC
   }
 }
 
-const EDITS = z.array(EditItemSchema).min(1);
+const editsSchema = (description?: DocumentViewDescriptions) =>
+  z.array(editItemSchema(description)).min(1);
 
-function readInput<Target extends { path: z.ZodString } & z.ZodRawShape>(target: Target) {
+function readInput<Target extends { path: z.ZodString } & z.ZodRawShape>(
+  target: Target,
+  description?: DocumentViewDescriptions,
+) {
   return z
-    .object({ ...target, ...READ_FIELDS })
+    .object({ ...target, ...readFields(description) })
     .strict()
     .superRefine((value, ctx) => {
       const fields = value as {
@@ -204,20 +204,17 @@ const ENGINE_TARGET = {
   tool_use_id: z.string().optional(),
 };
 
-const READ_TARGET = {
+const readTarget = (description?: DocumentViewDescriptions) => ({
   path: z
     .string()
     .min(1)
-    .describe(
-      "Document path, e.g. `manuscript/Chapter 1`. Append `#heading-slug` for one section. " +
-        DOCUMENT_NAMES_DESCRIPTION,
-    ),
+    .describe((description?.readPath ?? "") + DOCUMENT_NAMES_DESCRIPTION),
   version: DocumentVersionSchema.optional(),
-};
+});
 export const ReadCommandSchema = readInput(ENGINE_TARGET);
 export const WriteCommandSchema = z
   .discriminatedUnion("command", [
-    z.strictObject({ ...ENGINE_TARGET, command: z.literal("edit"), edits: EDITS }),
+    z.strictObject({ ...ENGINE_TARGET, command: z.literal("edit"), edits: editsSchema() }),
     z.strictObject({
       ...ENGINE_TARGET,
       command: z.literal("create"),
@@ -285,19 +282,21 @@ function preprocessEdit(input: unknown): unknown {
   return { ...value, edits };
 }
 
-export const ReadToolInputSchema = z.preprocess(
-  (value) => applyToolInputAliases(value, PATH_ALIASES),
-  readInput(READ_TARGET),
-);
-export const EditToolInputSchema = z.preprocess(
-  preprocessEdit,
-  z
-    .strictObject({
-      path: FILE_PATH.describe("Document path; append #heading-slug for one section."),
-      edits: EDITS,
-    })
-    .superRefine(({ path, edits }, ctx) => editIssues(path, edits, ctx)),
-);
+export const readToolInputSchema = (description?: DocumentViewDescriptions) =>
+  z.preprocess(
+    (value) => applyToolInputAliases(value, PATH_ALIASES),
+    readInput(readTarget(description), description),
+  );
+export const editToolInputSchema = (description?: DocumentViewDescriptions) =>
+  z.preprocess(
+    preprocessEdit,
+    z
+      .strictObject({
+        path: FILE_PATH.describe(description?.editPath ?? ""),
+        edits: editsSchema(description),
+      })
+      .superRefine(({ path, edits }, ctx) => editIssues(path, edits, ctx)),
+  );
 export const WriteFileToolInputSchema = z.preprocess(
   (value) => applyToolInputAliases(value, PATH_ALIASES),
   z
@@ -400,8 +399,8 @@ export type WriteCommandName = WriteCommand["command"];
 export const WRITE_COMMAND_NAMES = WriteCommandSchema.options.map(
   (schema) => schema.shape.command.value,
 );
-export type ReadToolInput = z.infer<typeof ReadToolInputSchema>;
-export type EditToolInput = z.infer<typeof EditToolInputSchema>;
+export type ReadToolInput = z.infer<ReturnType<typeof readToolInputSchema>>;
+export type EditToolInput = z.infer<ReturnType<typeof editToolInputSchema>>;
 export type WriteFileToolInput = z.infer<typeof WriteFileToolInputSchema>;
 export type MoveToolInput = z.infer<typeof MoveToolInputSchema>;
 export type DeleteToolInput = z.infer<typeof DeleteToolInputSchema>;

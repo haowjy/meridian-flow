@@ -1,8 +1,8 @@
 import type { ParsedContentWithSpans } from "@meridian/markup";
 import type { Block } from "../codec-types.js";
 import type { LoroBlock } from "../model/loro-model.js";
+import type { BlockScope } from "../view/document-view.js";
 import type { SplicedGroup, TextWindow } from "./find.js";
-import type { BlockScope } from "./scope.js";
 
 export type PlannedStep =
   | { kind: "remove"; scope: BlockScope }

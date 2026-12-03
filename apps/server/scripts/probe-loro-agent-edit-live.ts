@@ -3,9 +3,10 @@ import {
   createEditCore,
   createReplyMutations,
   createStaticDocumentLinks,
-  EditToolInputSchema,
+  editToolInputSchema,
+  hashlineView,
   type ObservationFrontier,
-  ReadToolInputSchema,
+  readToolInputSchema,
   renderAgentEditResult,
   toEditCommand,
   toReadCommand,
@@ -26,6 +27,7 @@ const host = createInMemoryHost(schema);
 const coreFor = (draftId: string | null) => {
   const chat = host.chat(draftId);
   return createEditCore({
+    view: hashlineView,
     rooms: chat.rooms,
     ordinals: host.ordinals,
     schema,
@@ -45,14 +47,14 @@ const tools: Tool[] = [
     type: "function",
     name: "read",
     description: "Read a document of the project. `path` is its path, e.g. ch1.md.",
-    inputSchema: modelToolSchema(ReadToolInputSchema),
+    inputSchema: modelToolSchema(readToolInputSchema(hashlineView.descriptions)),
   },
   {
     type: "function",
     name: "edit",
     description:
       "Quote oldText to replace it with newText. Use in only to narrow the search or anchor an insert with position.",
-    inputSchema: modelToolSchema(EditToolInputSchema),
+    inputSchema: modelToolSchema(editToolInputSchema(hashlineView.descriptions)),
   },
 ];
 
@@ -113,18 +115,24 @@ async function turn(turnId: string, ask: string): Promise<WriteOutcome[]> {
       const outcome =
         use.toolName === "read"
           ? await core.read(
-              { ...toReadCommand(ReadToolInputSchema.parse(use.input)), documentId: "ch1" },
+              {
+                ...toReadCommand(readToolInputSchema(hashlineView.descriptions).parse(use.input)),
+                documentId: "ch1",
+              },
               context,
             )
           : await host.command(() =>
               core.write(
-                { ...toEditCommand(EditToolInputSchema.parse(use.input)), documentId: "ch1" },
+                {
+                  ...toEditCommand(editToolInputSchema(hashlineView.descriptions).parse(use.input)),
+                  documentId: "ch1",
+                },
                 context,
               ),
             );
       if (outcome.frontier) frontiers.set("ch1", outcome.frontier);
       outcomes.push(outcome);
-      const rendered = renderAgentEditResult(outcome.result);
+      const rendered = renderAgentEditResult(outcome.result, hashlineView);
       log.push(`--- ${turnId} ${use.toolName} ${JSON.stringify(use.input)}\n${rendered}`);
       results.push({
         type: "tool_result" as const,
@@ -184,7 +192,8 @@ if (afterUndo[0] !== "The rain hammered the tin roof. Mara waited by the door.")
 
 const t3 = await turn("t3", 'List your edits to ch1.md: read it with format "edits".');
 const edits = t3.find((outcome) => outcome.command === "read" && !outcome.isError);
-if (!edits || !/e1/.test(renderAgentEditResult(edits.result))) fail("format edits lists e1");
+if (!edits || !/e1/.test(renderAgentEditResult(edits.result, hashlineView)))
+  fail("format edits lists e1");
 
 core = coreFor("d1");
 const t4 = await turn(
@@ -201,7 +210,7 @@ const t5 = await turn(
   'Show what your draft changes in ch1.md: read it with format "changes".',
 );
 const changes = t5.find((outcome) => outcome.command === "read" && !outcome.isError);
-if (!changes || !/\{(\+\+|~~)/.test(renderAgentEditResult(changes.result)))
+if (!changes || !/\{(\+\+|~~)/.test(renderAgentEditResult(changes.result, hashlineView)))
   fail("format changes shows the draft's change as CriticMarkup");
 
 console.log(log.join("\n"));

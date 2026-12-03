@@ -19,12 +19,13 @@ import {
   latestRead,
   planningFrontiers,
 } from "../frontier.js";
-import { fullHashForBlockId, uniqueHashPrefixes } from "../model/block-hash.js";
 import type { LoroDocument } from "../model/loro-model.js";
+import type { DocumentView } from "../view/document-view.js";
 import type { InternalWriteResult } from "./internal-result.js";
 import type { AgentEditConcurrentGroup } from "./model-result.js";
 
 export interface ListingSource {
+  view: DocumentView;
   copy: LoroDocument;
   room: DocumentRoom;
   documentId: string;
@@ -136,18 +137,20 @@ async function listing(
   }
   if (byAuthor.size === 0) return [];
 
-  const hashes = hashesFor([...top.map((block) => block.id), ...removedIds]);
+  const ids = [...top.map((block) => block.id), ...removedIds];
+  const blockLabels = source.view.labels(ids);
+  const byId = new Map(ids.map((id, index) => [id, blockLabels[index]]));
   const groups: AgentEditConcurrentGroup[] = [];
   for (const [author, changes] of byAuthor) {
     const group: AgentEditConcurrentGroup = { author };
     for (const id of changes.changed) {
-      const hash = hashes.get(id) as string;
+      const hash = byId.get(id) as string;
       group.changed = [...(group.changed ?? []), hash];
     }
     for (const id of changes.removed)
-      group.removed = [...(group.removed ?? []), hashes.get(id) as string];
+      group.removed = [...(group.removed ?? []), byId.get(id) as string];
     for (const id of changes.overwritten)
-      group.overwritten = [...(group.overwritten ?? []), fullHashForBlockId(id).slice(0, 4)];
+      group.overwritten = [...(group.overwritten ?? []), source.view.overwrittenLabel(id)];
     if (group.changed || group.removed || group.overwritten) groups.push(group);
   }
   return groups;
@@ -201,9 +204,4 @@ function structurallyChanged(
         (common.has(block.id) && prevThen.get(block.id) !== prevNow.get(block.id)),
     )
     .map((block) => block.id);
-}
-
-function hashesFor(ids: readonly BlockId[]): Map<BlockId, string> {
-  const prefixes = uniqueHashPrefixes(ids.map(fullHashForBlockId));
-  return new Map(ids.map((id, index) => [id, prefixes[index]]));
 }

@@ -1,3 +1,4 @@
+import { hashlineView } from "@meridian/agent-edit";
 import type { Thread } from "@meridian/contracts/threads";
 import { toolContentText } from "@meridian/contracts/threads";
 import { createDb } from "@meridian/database";
@@ -95,6 +96,7 @@ if (!url || !["1", "true"].includes(process.env.RUN_DB_TESTS ?? "")) {
       await agentRevisions.bindThread(CHILD, null, configuration, null);
 
       const deps = {
+        documentView: hashlineView,
         threads: { findById: async (id: string) => ({ id, userId: USER }) },
         readAgentChain: async (threadId: string) => [
           {

@@ -1,9 +1,11 @@
+import type { ParsedContent } from "@meridian/markup";
 import { EDIT_FAILED_MESSAGE } from "../apply/types.js";
+import type { AgentEditCodecFactory } from "../codec-adapter.js";
 import type { DocumentAddress } from "../document-address.js";
 import { parseDocumentAddress } from "../document-address.js";
 import { isDocumentNotFoundError } from "../ports/document-rooms.js";
+import type { RenderedRead } from "../view/document-renderer.js";
 import { commandName } from "./command-schema.js";
-import type { RenderedRead } from "./document-renderer.js";
 import { documentNotFound, type InternalWriteResult } from "./internal-result.js";
 import type { AgentEditResultCommand } from "./model-result.js";
 import { status } from "./response-format.js";
@@ -83,4 +85,15 @@ export function writeSchemaError(error: {
       return `${path}${issue.message}`;
     })
     .join("; ");
+}
+
+export function parseForCommand(
+  codec: AgentEditCodecFactory,
+  content: string,
+): { ok: true; parsed: ParsedContent } | { ok: false; message: string } {
+  try {
+    return { ok: true, parsed: codec.parse(content) };
+  } catch (cause) {
+    return { ok: false, message: cause instanceof Error ? cause.message : String(cause) };
+  }
 }

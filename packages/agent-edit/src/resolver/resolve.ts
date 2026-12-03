@@ -5,6 +5,8 @@ import type { Block } from "../codec-types.js";
 import type { DocumentAddress } from "../document-address.js";
 import type { WriteLinkAssigner } from "../links/assign-refs.js";
 import type { LoroBlock, LoroDocument } from "../model/loro-model.js";
+import type { ProjectedBlock } from "../model/types.js";
+import type { BlockScope, DocumentView, ScopeFailure } from "../view/document-view.js";
 import { alignBlocks } from "./block-alignment.js";
 import {
   cutTextWindows,
@@ -16,18 +18,9 @@ import {
   spliceFindMatches,
   type TextWindow,
 } from "./find.js";
-import { type HashLocateContext, hashLocateContext } from "./hash-locator.js";
 import { landCopies } from "./land-copies.js";
 import { lowerBlock } from "./lower-block.js";
 import type { CutWindows, PlannedStep } from "./planned-step.js";
-import {
-  type BlockScope,
-  resolveHeadingSection,
-  resolveScope,
-  resolveSearchScope,
-  type ScopeFailure,
-} from "./scope.js";
-
 export type WriteCommandName = "insert" | "replace" | "remove";
 
 export interface ResolveWriteParams {
@@ -43,7 +36,6 @@ export interface ResolveWriteParams {
   around?: string;
   position?: "before" | "after";
   all?: boolean;
-  wholeDocument?: boolean;
 }
 
 export interface ResolveWriteContext {
@@ -84,14 +76,20 @@ export type WritePlan =
     }
   | ResolveWriteFailure;
 
-export function planWrite(
+export function planWholeDocument(
   ctx: Omit<ResolveWriteContext, "links">,
   params: ResolveWriteParams,
 ): WritePlan {
   const context = planningContext(ctx, params);
   if ("ok" in context) return context;
   const normalized = normalizeParams(context, params);
-  const planned = planReplace(context, normalized);
+  const { blocks } = context;
+  const planned = planReplace(context, normalized, {
+    kind: "document",
+    blocks,
+    startIndex: 0,
+    endIndex: blocks.length - 1,
+  });
   if ("ok" in planned) return planned;
   return plannedWrites(context, [
     { params: normalized, step: planned.step, index: planned.span.start.block },
@@ -129,6 +127,7 @@ const compareSpans = (a: Span, b: Span) =>
   comparePoints(a.start, b.start) || comparePoints(a.end, b.end) || a.item - b.item;
 
 export function planWrites(
+  view: DocumentView,
   ctx: Omit<ResolveWriteContext, "links">,
   edits: readonly ResolveWriteParams[],
 ): WritePlan {
@@ -153,16 +152,19 @@ export function planWrites(
     const params = normalizeParams(concreteCtx, raw);
     if (params.find !== undefined) {
       if (params.blocks) return failAt(item, error("invalid_write", COPY_WITH_FIND_MESSAGE));
-      const scope = resolveSearchScope(
-        concreteCtx,
-        params.in ?? fragmentScope(params),
-        params.around,
-        {
-          allowSlugFallback: false,
-        },
-      );
+      const scope = view.resolve(concreteCtx.projected, {
+        in: params.in ?? fragmentScope(params),
+        around: params.around,
+        allowSlugFallback: false,
+      });
       if (!scope.ok) return failAt(item, scopeError(scope));
-      const found = findTextMatches(concreteCtx, scope.scope, params.find, params.all === true);
+      const found = findTextMatches(
+        concreteCtx,
+        scope.scope,
+        params.find,
+        params.all === true,
+        view.cleanQuoted,
+      );
       if (!found.ok) return failAt(item, findError(found));
       for (const match of found.matches) {
         let { start, end } = match;
@@ -188,8 +190,8 @@ export function planWrites(
 
     const planned =
       params.command === "insert"
-        ? planInsert(concreteCtx, params)
-        : planReplace(concreteCtx, params);
+        ? planInsert(view, concreteCtx, params)
+        : planSectionReplace(view, concreteCtx, params);
     if ("ok" in planned) return failAt(item, planned);
     parts.push({ params, index: planned.span.start.block, step: planned.step });
     spans.push({ ...planned.span, item });
@@ -260,7 +262,8 @@ function planningContext(
   const doc = ctx.doc;
   if (!doc)
     return error("document_not_found", `File not found: ${params.documentAddress.filePath}`);
-  return { ...hashLocateContext(doc.project()), ...ctx, doc };
+  const projected = doc.project();
+  return { ...ctx, projected, blocks: projected.map((block) => block.ref), doc };
 }
 
 function plannedWrites(
@@ -280,11 +283,11 @@ function plannedWrites(
   };
 }
 
-export function resolveWrite(
+export function resolveWholeDocument(
   ctx: ResolveWriteContext,
   params: ResolveWriteParams,
 ): ResolveWriteResult {
-  const plan = planWrite(ctx, params);
+  const plan = planWholeDocument(ctx, params);
   return plan.ok ? plan.assign(ctx.links) : plan;
 }
 
@@ -391,10 +394,11 @@ function scopeNodes(ctx: ConcreteResolveContext, scope: BlockScope): Block[] {
 }
 
 function planInsert(
+  view: DocumentView,
   ctx: ConcreteResolveContext,
   params: NormalizedParams,
 ): PlannedWrite | ResolveWriteFailure {
-  const lowered = lowerInsertPosition(ctx, params);
+  const lowered = lowerInsertPosition(view, ctx, params);
   if (!lowered.ok) return lowered;
   let blocks: Block[];
   if (params.blocks) {
@@ -440,31 +444,36 @@ function insertEdit(
   };
 }
 
-function planReplace(
+function planSectionReplace(
+  view: DocumentView,
   ctx: ConcreteResolveContext,
   params: NormalizedParams,
 ): PlannedWrite | ResolveWriteFailure {
   const fragment = params.documentAddress.fragment;
-  const found = params.wholeDocument
-    ? resolveSearchScope(ctx)
-    : fragment
-      ? resolveHeadingSection(ctx, fragment)
-      : undefined;
-  if (!found) return error("invalid_write", "Quote oldText or give a #heading-slug in path.");
-  if (!found.ok) return scopeError(found);
-  const { scope } = found;
+  if (!fragment) return error("invalid_write", "Quote oldText or give a #heading-slug in path.");
+  const found = view.resolve(ctx.projected, { headingOnly: fragment });
+  return found.ok ? planReplace(ctx, params, found.scope) : scopeError(found);
+}
+
+function planReplace(
+  ctx: ConcreteResolveContext,
+  params: NormalizedParams,
+  scope: BlockScope,
+): PlannedWrite | ResolveWriteFailure {
   const span = {
     start: { block: scope.startIndex, offset: -1 },
     end: { block: scope.endIndex, offset: Infinity },
   };
   if (params.command === "remove" || (params.content.length === 0 && !params.parsedContent))
     return { span, step: { kind: "remove", scope } };
-  const parsed = parseAt(ctx, params, params.wholeDocument ? null : scope.startIndex);
+  const parsed = parseAt(ctx, params, scope.kind === "document" ? null : scope.startIndex);
   if (!parsed.ok) return parsed;
   return { span, step: { kind: "replace", scope, blocks: parsed.parsed.blocks } };
 }
 
-interface ConcreteResolveContext extends Omit<ResolveWriteContext, "links">, HashLocateContext {
+interface ConcreteResolveContext extends Omit<ResolveWriteContext, "links"> {
+  projected: readonly ProjectedBlock[];
+  blocks: readonly LoroBlock[];
   doc: LoroDocument;
 }
 
@@ -505,13 +514,14 @@ function openAt(ctx: ConcreteResolveContext, index: number | null): string | nul
 }
 
 function lowerInsertPosition(
+  view: DocumentView,
   ctx: ConcreteResolveContext,
   params: NormalizedParams,
 ): ResolveWriteFailure | { ok: true; after?: LoroBlock; beside: number | null; index: number } {
   const { blocks } = ctx;
   const selector = params.after ?? params.before;
   if (selector !== undefined) {
-    const located = resolveScope(ctx, selector, { allowSlugFallback: false });
+    const located = view.resolve(ctx.projected, { in: selector, allowSlugFallback: false });
     if (!located.ok) return scopeError(located);
     if (located.scope.kind !== "block")
       return error("invalid_write", "A block insert needs one block.");
@@ -521,7 +531,7 @@ function lowerInsertPosition(
   }
   const fragment = fragmentScope(params);
   if (fragment !== undefined && params.position !== undefined) {
-    const found = resolveScope(ctx, fragment, { allowSlugFallback: false });
+    const found = view.resolve(ctx.projected, { in: fragment, allowSlugFallback: false });
     if (!found.ok) return scopeError(found);
     const { scope } = found;
     const beside = params.position === "before" ? scope.startIndex : scope.endIndex;

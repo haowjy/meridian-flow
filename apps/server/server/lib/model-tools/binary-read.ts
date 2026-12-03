@@ -186,13 +186,17 @@ async function text(
         : `no text could be extracted: ${extracted.message}`,
     );
   }
-  const read = readStaticMarkdown(staticReader, extracted.markdown, {
-    path: formatDocumentFile({ filePath: file.uri, fragment }),
-    documentId: file.documentId,
-    ...(input.in !== undefined ? { in: input.in } : {}),
-    ...(input.around !== undefined ? { around: input.around } : {}),
-    ...(input.format ? { format: input.format } : {}),
-  }).result;
+  const read = readStaticMarkdown(
+    { ...staticReader, view: deps.documentView },
+    extracted.markdown,
+    {
+      path: formatDocumentFile({ filePath: file.uri, fragment }),
+      documentId: file.documentId,
+      ...(input.in !== undefined ? { in: input.in } : {}),
+      ...(input.around !== undefined ? { around: input.around } : {}),
+      ...(input.format ? { format: input.format } : {}),
+    },
+  ).result;
   if (read.status !== "success") return read;
   const note = `This is the text extracted from the ${label} ${file.name}, not the file itself. Its layout, images and formatting are not shown.`;
   return {

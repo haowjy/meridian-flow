@@ -20,12 +20,10 @@ import {
 import type { ParsedContent } from "@meridian/markup";
 import { newBlockId, withBlockIds, withoutBlockIds } from "@meridian/prosemirror-schema";
 import type { Node as PMNode, Schema } from "prosemirror-model";
-import { fullHashForBlockId, uniqueHashPrefixes } from "./block-hash.js";
 import type { EditOp, EditOpsResult, EditorOf, ProjectedBlock } from "./types.js";
 
 export class LoroDocument {
   private shapes: ShapeBlock[] | null = null;
-  private hashes: Map<BlockId, string> | null = null;
   private readonly refs = new Map<BlockId, LoroBlock>();
 
   constructor(
@@ -44,17 +42,6 @@ export class LoroDocument {
       }
     }
     return this.shapes;
-  }
-
-  hashOf(id: BlockId): string {
-    if (!this.hashes) {
-      const ids = this.top().map((block) => block.id);
-      const prefixes = uniqueHashPrefixes(ids.map(fullHashForBlockId));
-      this.hashes = new Map(ids.map((blockId, index) => [blockId, prefixes[index]]));
-    }
-    const hash = this.hashes.get(id);
-    if (hash === undefined) throw new Error(`Block ${id} is not in the document`);
-    return hash;
   }
 
   ref(id: BlockId): LoroBlock {
@@ -88,17 +75,11 @@ export class LoroDocument {
     return this.top().map((block) => this.ref(block.id));
   }
 
-  blockHashes(): string[] {
-    return this.top().map((block) => this.hashOf(block.id));
-  }
-
   project(): ProjectedBlock[] {
     return this.top().map(
       (block): ProjectedBlock => ({
         ref: this.ref(block.id),
         key: block.id,
-        hash: this.hashOf(block.id),
-        fullHash: fullHashForBlockId(block.id),
         node: withoutBlockIds(nodeOf(this.schema, block)),
       }),
     );
@@ -185,7 +166,6 @@ export class LoroDocument {
 
   forget(): void {
     this.shapes = null;
-    this.hashes = null;
   }
 }
 
@@ -194,10 +174,6 @@ export class LoroBlock {
     public id: BlockId,
     readonly document: LoroDocument,
   ) {}
-
-  get hash(): string {
-    return this.document.hashOf(this.id);
-  }
 
   isLive(): boolean {
     return this.document.shape(this.id) !== undefined;

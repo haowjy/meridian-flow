@@ -1,3 +1,4 @@
+import { hashlineView } from "@meridian/agent-edit";
 import type { Turn } from "@meridian/contracts/threads";
 import { NO_OVERRIDES } from "@meridian/contracts/threads";
 import { eq, sql } from "drizzle-orm";
@@ -206,6 +207,7 @@ else
       const context = await loadThreadConversationContext(rig.repos, thread);
       expect(context.turns.map((turn) => turn.id)).toContain(message.id);
       await projectActiveHistoryWithBakes(
+        hashlineView,
         context.turns,
         context.blocks,
         thread.ref,

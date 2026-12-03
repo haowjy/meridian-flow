@@ -1,11 +1,12 @@
 import type { LoroBlock } from "../model/loro-model.js";
-import { type HashLocateContext, locateBlockByHash } from "./hash-locator.js";
 import {
   headingSlugs,
   normalizeRequestedSlug,
   sectionEndIndex,
   sectionNotFoundMessage,
-} from "./heading-sections.js";
+} from "../resolver/heading-sections.js";
+import type { BlockScope, ScopeFailure, ScopeResult } from "./document-view.js";
+import { type HashLocateContext, locateBlockByHash } from "./hash-locator.js";
 
 const AROUND_BLOCK_RADIUS = 3;
 
@@ -16,26 +17,6 @@ export type ScopeContext = HashLocateContext;
 export interface ScopeResolveOptions {
   allowSlugFallback?: boolean;
 }
-
-export interface BlockScope {
-  kind: "document" | "block" | "range" | "section" | "around";
-  blocks: readonly LoroBlock[];
-  startIndex: number;
-  endIndex: number;
-  heading?: LoroBlock;
-  headingLevel?: number;
-}
-
-export type ScopeResult = { ok: true; scope: BlockScope } | ScopeFailure;
-
-export type ScopeFailure =
-  | {
-      ok: false;
-      code: "not_found" | "invalid_write";
-      message: string;
-      documentBlocks?: number;
-    }
-  | { ok: false; code: "ambiguous"; message: string; matches: LoroBlock[] };
 
 export function resolveSearchScope(
   ctx: ScopeContext,

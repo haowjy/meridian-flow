@@ -1,3 +1,4 @@
+import { hashlineView } from "@meridian/agent-edit";
 import { renderAgentEditResult } from "@meridian/agent-edit/integration";
 import type { Database } from "@meridian/database";
 import { LIVE, type TreeWriter } from "@meridian/project-tree";
@@ -76,6 +77,7 @@ async function fixture(
   const links = f.links;
   const effective = scopeEffectiveReader(
     createEffectiveDocumentReader({
+      view: hashlineView,
       blockText: { grepTexts: async () => new Map(), wordCounts: async () => new Map() },
       documents: f.runtime.markdownDocuments,
       codec: f.runtime.codec,
@@ -166,7 +168,7 @@ async function fixture(
         },
       },
     );
-    expect(outcome.isError, renderAgentEditResult(outcome.result)).toBe(false);
+    expect(outcome.isError, renderAgentEditResult(outcome.result, hashlineView)).toBe(false);
     return outcome;
   }
   return { ...f, core, read, current, stage, writerDelete, revisions, effective };

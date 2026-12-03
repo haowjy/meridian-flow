@@ -4,7 +4,6 @@ import type {
   PermissionDeniedReason,
   WriteStatus,
 } from "@meridian/contracts/protocol";
-import { splitHashline } from "../model/hashline.js";
 import { commandName, type DocumentCommandName } from "./command-schema.js";
 
 export const AGENT_EDIT_RESULT_SCHEMA = "meridian.agent-edit.v1" as const;
@@ -12,7 +11,9 @@ export const AGENT_EDIT_RESULT_SCHEMA = "meridian.agent-edit.v1" as const;
 export type AgentEditResultCommand = DocumentCommandName | "unknown";
 
 export interface AgentEditBlockItem {
+  /** View label, stored under the v1 field name. Never use it as block identity. */
   hash: string;
+  blockId?: string;
   body: string;
   gapLine?: string;
   section?: string;
@@ -166,13 +167,4 @@ function isWriteStatus(status: unknown): status is WriteStatus {
     default:
       return false;
   }
-}
-
-export function modelBlockItem(serialized: string): AgentEditBlockItem {
-  const line = splitHashline(serialized);
-  if (!line) return { hash: "", body: serialized };
-  return {
-    hash: line.hash,
-    body: line.body.startsWith("\n") ? line.body.slice(1) : line.body,
-  };
 }

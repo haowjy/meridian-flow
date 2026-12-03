@@ -1,3 +1,4 @@
+import type { DocumentView } from "@meridian/agent-edit";
 import { type ComponentBlockContent, parseInvocationCard } from "@meridian/contracts/components";
 import { referenceOccurrenceContent } from "@meridian/contracts/protocol";
 import type {
@@ -33,6 +34,7 @@ import { referenceReadText } from "./reference-context.js";
 import { systemUpdate } from "./system-update.js";
 
 export interface BuildContextInput {
+  documentView: DocumentView;
   thread: Thread;
   turns: Turn[];
   blocks: Block[];
@@ -97,7 +99,7 @@ export function buildContext(input: BuildContextInput): {
 
   for (const turn of orderTurnsByPosition(input.turns)) {
     const turnBlocks = blocksByTurn.get(turn.id as string) ?? [];
-    const rendered = turnContextMessages(turn, turnBlocks);
+    const rendered = turnContextMessages(turn, turnBlocks, input.documentView);
     for (const message of rendered) {
       messages.push(message);
       if (message.role === "assistant") sourceTurnByMessage.set(message, turn);
@@ -112,12 +114,16 @@ export function buildContext(input: BuildContextInput): {
   };
 }
 
-export function turnContextMessages(turn: Turn, blocks: readonly Block[]): Message[] {
+export function turnContextMessages(
+  turn: Turn,
+  blocks: readonly Block[],
+  view: DocumentView,
+): Message[] {
   const messages: Message[] = [];
   const turnBlocks = [...blocks].sort((a, b) => a.sequence - b.sequence);
   const update = SystemUpdateMetadataCodec.safeParse(turn.metadata);
   if (turn.role === "user") {
-    const parts = userTurnContentParts(turnBlocks);
+    const parts = userTurnContentParts(turnBlocks, view);
     if (parts.length > 0) {
       messages.push({
         role: "user",
@@ -306,7 +312,10 @@ function storedContentParts(
   );
 }
 
-function userTurnContentParts(blocks: readonly Block[]): (TextPart | MediaPart)[] {
+function userTurnContentParts(
+  blocks: readonly Block[],
+  view: DocumentView,
+): (TextPart | MediaPart)[] {
   const parts: (TextPart | MediaPart)[] = [];
   for (const block of blocks) {
     const part = blockToUserPart(block);
@@ -328,7 +337,7 @@ function userTurnContentParts(blocks: readonly Block[]): (TextPart | MediaPart)[
     included.add(key);
     parts.push(
       text(
-        `\n\nReference read result for ${reference.uri}:\n${referenceReadText(reference.read.result)}`,
+        `\n\nReference read result for ${reference.uri}:\n${referenceReadText(reference.read.result, view)}`,
       ),
     );
     const media = reference.read.media;

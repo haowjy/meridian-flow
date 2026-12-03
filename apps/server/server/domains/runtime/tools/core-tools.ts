@@ -6,10 +6,11 @@ import {
   DOCUMENT_NAMES_DESCRIPTION,
   type DocumentToolCommand,
   DocumentVersionSchema,
-  EditToolInputSchema,
+  type DocumentView,
+  editToolInputSchema,
   MoveToolInputSchema,
   modelResult,
-  ReadToolInputSchema,
+  readToolInputSchema,
   renderAgentEditResult,
   toDeleteCommand,
   toEditCommand,
@@ -170,55 +171,54 @@ const LsToolInputSchema = z.preprocess(
 );
 export type LsToolInput = z.output<typeof LsToolInputSchema>;
 
-const GrepToolInputSchema = z.preprocess(
-  (value) =>
-    applyToolInputAliases(value, {
-      dir_path: "path",
-      "-i": "ignoreCase",
-      output_mode: "outputMode",
-      head_limit: "limit",
-    }),
-  z
-    .object({
-      pattern: z
-        .string()
-        .min(1)
-        .max(512)
-        .describe(
-          "RE2 regular expression, ripgrep's dialect: no lookaround or backreferences. Matches each line of document text as `read` shows it; `^` and `$` anchor lines. Case-sensitive unless `ignoreCase`. Link destinations are not searched.",
-        ),
-      path: z
-        .string()
-        .min(1)
-        .describe("Path to search under, e.g. kb/, kb/protocols or a document.")
-        .optional(),
-      glob: z
-        .string()
-        .min(1)
-        .describe(
-          "Only paths below the source folder matching this glob, e.g. lore/** or *chapter-0*.",
-        )
-        .optional(),
-      outputMode: z
-        .enum(["content", "files_with_matches", "count"])
-        .describe(
-          "content (default): matching passages with block hashes. files_with_matches: file paths only. count: file paths with match counts.",
-        )
-        .optional(),
-      ignoreCase: z.boolean().describe("Ignore case.").optional(),
-      limit: z
-        .number()
-        .int()
-        .min(1)
-        .max(500)
-        .describe("Most files returned; default 50. The result says how many matched in all.")
-        .optional(),
-      verbose: z.boolean().describe("Show each matching block in full.").optional(),
-      version: DocumentVersionSchema.optional(),
-    })
-    .strict(),
-);
-export type GrepToolInput = z.output<typeof GrepToolInputSchema>;
+const grepToolInputSchema = (view: DocumentView) =>
+  z.preprocess(
+    (value) =>
+      applyToolInputAliases(value, {
+        dir_path: "path",
+        "-i": "ignoreCase",
+        output_mode: "outputMode",
+        head_limit: "limit",
+      }),
+    z
+      .object({
+        pattern: z
+          .string()
+          .min(1)
+          .max(512)
+          .describe(
+            "RE2 regular expression, ripgrep's dialect: no lookaround or backreferences. Matches each line of document text as `read` shows it; `^` and `$` anchor lines. Case-sensitive unless `ignoreCase`. Link destinations are not searched.",
+          ),
+        path: z
+          .string()
+          .min(1)
+          .describe("Path to search under, e.g. kb/, kb/protocols or a document.")
+          .optional(),
+        glob: z
+          .string()
+          .min(1)
+          .describe(
+            "Only paths below the source folder matching this glob, e.g. lore/** or *chapter-0*.",
+          )
+          .optional(),
+        outputMode: z
+          .enum(["content", "files_with_matches", "count"])
+          .describe(view.descriptions.grepOutputMode)
+          .optional(),
+        ignoreCase: z.boolean().describe("Ignore case.").optional(),
+        limit: z
+          .number()
+          .int()
+          .min(1)
+          .max(500)
+          .describe("Most files returned; default 50. The result says how many matched in all.")
+          .optional(),
+        verbose: z.boolean().describe("Show each matching block in full.").optional(),
+        version: DocumentVersionSchema.optional(),
+      })
+      .strict(),
+  );
+export type GrepToolInput = z.output<ReturnType<typeof grepToolInputSchema>>;
 
 export const CORE_TOOL_NAMES = [
   "read",
@@ -243,16 +243,16 @@ function askUser(input: unknown, ctx: RequestToolHandlerContext) {
   return ctx.request(input as QuestionAskPayload);
 }
 
-function renderDocumentResult(tool: string) {
+function renderDocumentResult(view: DocumentView, tool: string) {
   return (result: unknown): string => {
     if (typeof result === "string") return result;
     if (isInvalidArgumentsResult(result)) return renderInvalidArguments(tool, result.issues);
-    return renderAgentEditResult(result as AgentEditResultV1);
+    return renderAgentEditResult(result as AgentEditResultV1, view);
   };
 }
 
-function renderReadResult(result: unknown): ToolContentPart[] {
-  const content = textContent(renderDocumentResult("read")(result));
+function renderReadResult(view: DocumentView, result: unknown): ToolContentPart[] {
+  const content = textContent(renderDocumentResult(view, "read")(result));
   const file = (result as Partial<AgentEditResultV1> | null)?.file;
   if (file?.given !== "media") return content;
   return [
@@ -277,7 +277,13 @@ function documentExecutionError(command: (error: ToolExecutionError) => AgentEdi
     });
 }
 
-export function createCoreToolRegistrations(handlers: CoreToolHandlers): ToolRegistration[] {
+export function createCoreToolRegistrations(
+  view: DocumentView,
+  handlers: CoreToolHandlers,
+): ToolRegistration[] {
+  const readInput = readToolInputSchema(view.descriptions);
+  const editInput = editToolInputSchema(view.descriptions);
+  const grepInput = grepToolInputSchema(view);
   function mutation<S extends z.ZodType>(
     name: (typeof DOCUMENT_MUTATION_TOOLS)[number],
     description: string,
@@ -301,7 +307,7 @@ export function createCoreToolRegistrations(handlers: CoreToolHandlers): ToolReg
       documentCommand: true,
       timeoutMs: 30_000,
       formatExecutionError: documentExecutionError(resultCommand),
-      renderResult: renderAsText(renderDocumentResult(name)),
+      renderResult: renderAsText(renderDocumentResult(view, name)),
     };
   }
 
@@ -311,11 +317,10 @@ export function createCoreToolRegistrations(handlers: CoreToolHandlers): ToolReg
       definition: {
         type: "function",
         name: "read",
-        description:
-          "Read a document or section. Each paragraph has a block hash. For paging, in accepts 1-based block numbers.",
-        inputSchema: modelToolSchema(ReadToolInputSchema),
+        description: view.descriptions.read,
+        inputSchema: modelToolSchema(readInput),
       },
-      input: ReadToolInputSchema,
+      input: readInput,
       execution: { type: "server", handler: handlers.read },
       documentText: readDocumentText,
       historySummary: documentHistorySummary,
@@ -323,12 +328,12 @@ export function createCoreToolRegistrations(handlers: CoreToolHandlers): ToolReg
       sequential: true,
       timeoutMs: 30_000,
       formatExecutionError: documentExecutionError(() => "read"),
-      renderResult: renderReadResult,
+      renderResult: (result) => renderReadResult(view, result),
     },
     mutation(
       "edit",
-      'Quote oldText to replace it with newText or remove it with newText: "". Batch edits to one document. Use position to insert or copy; use path#heading-slug to replace a whole section.',
-      EditToolInputSchema,
+      view.descriptions.edit,
+      editInput,
       toEditCommand,
       () => "edit",
       editDocumentText,
@@ -402,14 +407,14 @@ export function createCoreToolRegistrations(handlers: CoreToolHandlers): ToolReg
         type: "function",
         name: "grep",
         description: `${DOCUMENT_NAMES_DESCRIPTION}\nSearch document text across all context files with a regular expression.`,
-        inputSchema: modelToolSchema(GrepToolInputSchema),
+        inputSchema: modelToolSchema(grepInput),
       },
-      input: GrepToolInputSchema,
+      input: grepInput,
       execution: { type: "server", handler: handlers.grep },
-      documentText: grepDocumentText,
+      documentText: grepDocumentText(view),
       historyKind: "routine",
       timeoutMs: 30_000,
-      renderResult: renderAsText(renderGrepResult),
+      renderResult: renderAsText((value, input) => renderGrepResult(view, value, input)),
     },
     {
       source: "core",

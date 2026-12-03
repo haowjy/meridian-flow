@@ -1,3 +1,4 @@
+import { type DocumentView, hashlineView } from "@meridian/agent-edit";
 import type {
   ImportPackageRequest,
   ImportPackageResponse,
@@ -289,6 +290,7 @@ import { createWebFromEnv } from "./web/create-from-env.js";
 import { resolveWorkMembership } from "./work-attachment.js";
 
 export type AppServices = {
+  documentView: DocumentView;
   projectExport: ProjectExport;
   outputs: Outputs;
   imports(projectId: string, userId: string): ImportService;
@@ -592,7 +594,9 @@ export async function createProductionApp(input: {
   const presence = createPresenceRelay();
   const agentPresence = createAgentPresence(presence);
   const documentRemovals = createTrashRemovals(db);
+  const documentView = hashlineView;
   const documentSync = createCollabDomain({
+    documentView,
     db,
     agentCarets: agentPresence,
     aheadRegistrations: linkAheadRegistry,
@@ -930,6 +934,7 @@ export async function createProductionApp(input: {
     objects: objectStore,
   });
   const coreToolDeps = {
+    documentView,
     threads: threadRepos.threads,
     contextPorts,
     documentSync,
@@ -993,7 +998,7 @@ export async function createProductionApp(input: {
   for (const registration of createWebToolRegistrations({
     web,
     given: givenAddresses,
-    content: createWebContent(objectStore),
+    content: createWebContent(objectStore, documentView),
     threads: threadRepos.threads,
     billing: billingUsage,
   })) {
@@ -1149,9 +1154,11 @@ export async function createProductionApp(input: {
     stop: (threadId, seedTurnId) => handoffBriefs.stop(threadId, seedTurnId),
   };
   const orchestratorDeps: Parameters<typeof createOrchestrator>[0] = {
+    documentView,
     backgroundTasks,
     shutdown,
     summarizer: createConversationSummarizer({
+      documentView,
       gateway,
       modelCall,
       eventSink,
@@ -1237,6 +1244,7 @@ export async function createProductionApp(input: {
   });
 
   const app: AppServices = {
+    documentView,
     outputs: createOutputs({
       modelCall,
       db,

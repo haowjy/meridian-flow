@@ -1,6 +1,7 @@
 import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
-import { EditToolInputSchema } from "@meridian/agent-edit/integration";
+import { hashlineView } from "@meridian/agent-edit";
+import { editToolInputSchema } from "@meridian/agent-edit/integration";
 import { effortLevels } from "@meridian-flow/mars-schema";
 import { createGateway, type GenerateRequest, user } from "@meridian-flow/runtime/gateway";
 import { expect, it } from "vitest";
@@ -133,7 +134,7 @@ it("projects the Work union for Anthropic without rewriting flat edit fields", a
     expect(inputSchema).toEqual(original);
   }
 
-  const inputSchema = modelToolSchema(EditToolInputSchema);
+  const inputSchema = modelToolSchema(editToolInputSchema(hashlineView.descriptions));
   const request = {
     promptCacheRetention: "short" as const,
     tools: [{ ...skillTool, inputSchema }],

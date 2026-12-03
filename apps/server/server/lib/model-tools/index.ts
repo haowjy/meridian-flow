@@ -15,7 +15,7 @@ export type { ToolWiringDeps } from "./tool-context.js";
 
 export function createModelToolRegistrations(deps: ToolWiringDeps): ToolRegistration[] {
   return [
-    ...createCoreToolRegistrations({
+    ...createCoreToolRegistrations(deps.documentView, {
       read: createReadHandler(deps),
       write: createWriteHandler(deps),
       work: createWorkHandler(deps),

@@ -1,5 +1,9 @@
 import { createHash } from "node:crypto";
-import { formatDocumentFile, readStaticMarkdown } from "@meridian/agent-edit/integration";
+import {
+  type DocumentView,
+  formatDocumentFile,
+  readStaticMarkdown,
+} from "@meridian/agent-edit/integration";
 import type { StoredWebMediaPart, WebFetchResult } from "@meridian/contracts/threads";
 import { buildDocumentSchema } from "@meridian/prosemirror-schema";
 import { placeMedia } from "@meridian-flow/runtime/gateway";
@@ -37,7 +41,11 @@ function decodeSnapshot(bytes: Uint8Array): WebSnapshot {
   return { ...JSON.parse(raw.slice(0, newline)), markdown: raw.slice(newline + 1) };
 }
 
-function readPage(snapshot: WebSnapshot, selection: WebSelection): WebFetchResult {
+function readPage(
+  view: DocumentView,
+  snapshot: WebSnapshot,
+  selection: WebSelection,
+): WebFetchResult {
   const { markdown } = snapshot;
   const url = "source" in snapshot ? snapshot.source.url : snapshot.file.url;
   const outline =
@@ -46,7 +54,7 @@ function readPage(snapshot: WebSnapshot, selection: WebSelection): WebFetchResul
     selection.range === undefined &&
     selection.find === undefined;
   const { result } = readStaticMarkdown(
-    { schema },
+    { schema, view },
     markdown,
     {
       path: formatDocumentFile({
@@ -87,7 +95,7 @@ function readPage(snapshot: WebSnapshot, selection: WebSelection): WebFetchResul
     : { ...snapshot.file, text: `${PDF_TEXT_NOTE}\n\n${resultText}`, outline, blocks };
 }
 
-export function createWebContent(objects: ObjectStorePort): WebContentPort {
+export function createWebContent(objects: ObjectStorePort, view: DocumentView): WebContentPort {
   return {
     async get(threadId, url, view) {
       const object = await objects.get(snapshotKey(threadId, url, view));
@@ -104,7 +112,7 @@ export function createWebContent(objects: ObjectStorePort): WebContentPort {
       );
       if (!stored.ok) throw new Error(`Web snapshot write failed: ${stored.error.code}`);
     },
-    page: readPage,
+    page: (snapshot, selection) => readPage(view, snapshot, selection),
     async file(threadId, url, file, model, selection) {
       const { mediaType, bytes, finalUrl } = file;
       const name = file.filename || new URL(finalUrl).pathname.split("/").pop() || "Web file";
@@ -178,7 +186,7 @@ export function createWebContent(objects: ObjectStorePort): WebContentPort {
           !selecting && canView(undefined, pdf.pages)
             ? mediaResult(key, pdf.pages)
             : snapshot
-              ? readPage(snapshot, selection)
+              ? readPage(view, snapshot, selection)
               : {
                   ...facts,
                   pageCount: pdf.pages,

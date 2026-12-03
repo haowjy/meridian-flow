@@ -1,3 +1,4 @@
+import { hashlineView } from "@meridian/agent-edit";
 import { NO_OVERRIDES } from "@meridian/contracts/threads";
 import { conformanceUserValues } from "@meridian/database/__test-support__/db-fixtures";
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
@@ -804,6 +805,7 @@ else
         boundThreads: () => [fixture.source.id],
       });
       const summarizer = createConversationSummarizer({
+        documentView: hashlineView,
         gateway,
         modelCall: runtime.deps.modelCall,
         eventSink: runtime.deps.eventSink,

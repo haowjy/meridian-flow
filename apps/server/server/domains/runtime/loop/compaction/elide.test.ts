@@ -1,9 +1,10 @@
+import { hashlineView } from "@meridian/agent-edit";
 import type { Block, JsonObject, Turn } from "@meridian/contracts/threads";
 import { expect, it } from "vitest";
 import { createCoreToolRegistrations } from "../../tools/core-tools.js";
 import { collectRecordedDocuments, planModelElisions } from "./elide.js";
 
-const registrations = createCoreToolRegistrations({
+const registrations = createCoreToolRegistrations(hashlineView, {
   read: async () => null,
   write: async () => null,
   work: async () => null,

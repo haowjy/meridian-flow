@@ -1,7 +1,7 @@
 # Port contracts
 
 Each port's shape and method comments are in `src/ports/`. These are what a host
-must do that the types can't say.
+must do that the types can't say. `DocumentView` lives in `src/view/`.
 
 ## `AgentEditRooms`
 
@@ -30,17 +30,32 @@ document in any of its rooms (Live or any draft's fork), as recorded, with the r
 (`ObservationFrontier.room`). "Latest" is the order the reads were recorded in, across rooms: a chat
 switches between Live and Draft, and the core decides whether the room it writes in can check that
 read out. `planningShown` takes a document id and answers every block the planning blocks showed of
-it in full, from every room, oldest first. On the server each is a per-document query over
+it in full, by block id, from every room, oldest first. Old results without block ids do not
+count as shown. On the server each is a per-document query over
 `observation_frontiers`: its rooms are the document's Live room and its fork room in every
 draft of the project (`drizzle-model-evidence.ts`).
 
 ## `AgentEditCodec`
 
-A command takes one scoped codec
-at entry and passes it to every serialization door; the package has no default
+A command takes one scoped codec at entry. The codec parses and serializes Markdown;
+it takes no block labels and records no evidence. The read and edit receipt record
+shown links beside rendering, by block id and shown body. The package has no default
 Meridian schema. The host's `codeFiletype(documentId)` tells the core which rooms are code.
 Their `LoroDocument` reads and writes the same single block as the editor binding; the core
 uses `verbatimCodec` (`@meridian/markup`) for their reads, parses and echoes, never Markdown.
+
+## `DocumentView`
+
+Pick one view for the edit core, file tool schemas, result rendering and grep projection.
+The view resolves selectors against the planning copy and cleans its own prefixes from quoted
+text. The core still tries exact Markdown before that cleaned quote. Whole-document writes
+use ids and Markdown without a selector.
+
+The view supplies labels in document order; read, echo and grep use the same labels for the
+same cut. It controls outline targets, context clipping, draft change lines and how a block
+line is printed. With `hashlineView`, labels are the shortest unique sibling prefixes of
+`fullHashForBlockId(id)` (at least four digits), and `hash|body` puts multiline bodies on the
+next line. The view owns the tool text that teaches those selectors.
 
 ## `DocumentLinksPort`
 

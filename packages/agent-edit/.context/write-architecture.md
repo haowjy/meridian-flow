@@ -19,14 +19,13 @@ View][view]; undo and revert are in [Agent Editing and Reversal][reversal].
 A block hash alone cannot replace or remove text, including when supplied as a path fragment.
 
 - Navigation targets and echo targeting store a block's id, never the displayed hash, which is
-  the shortest sibling-unique prefix and can change width. Only the rendered cut chooses the
-  display hash.
+  the shortest sibling-unique prefix and can change width. The view chooses labels for a particular cut.
 - A batch resolves every item against one snapshot. Text matches that touch the same
   blocks are spliced together before parsing and lowering; independently lowered offsets
   in one paragraph would shift under each other. Overlapping spans fail with their item
   indexes; inserts at one point follow array order. The core applies the plan and records
   one receipt, or saves nothing.
-- A text edit matches the Markdown view exactly before trying stripped hash prefixes or
+- A text edit matches the Markdown view exactly before trying the quote with its view prefixes stripped or
   folding typographic punctuation and spaces. Folding keeps the source offsets and never
   changes the replacement text. After mapping the match to source offsets, the resolver
   clips it to the first and last block bodies it actually overlaps. The blank lines that
@@ -138,8 +137,11 @@ it stands. The existing path keeps its identity; a write does not make a second 
 ## Results and lifecycle
 
 - `renderAgentEditResult` is the only path from typed result to model text. Hosts keep
-  the typed value beside the rendered text and never parse text back. Model text leads with a
-  sentence and keeps the status, handle, version and block lines as compact facts.
+  the typed value beside the rendered text and never parse text back. The result stores the
+  chosen view's labels (`hash` and `deletedHashes` in the v1 envelope), so re-rendering doesn't
+  relabel an old reference from today's document order. A block item's `blockId` is used as
+  evidence, not printed. A result leads with a sentence and keeps the status, handle, version
+  and block lines as compact facts.
 - Echo text is verbatim and exact-matchable: truncation may drop a suffix but never
   normalizes what it keeps, because a whitespace-collapsing cleanup breaks the model's
   retry on text it was just shown (find-all deletion legitimately leaves double spaces).

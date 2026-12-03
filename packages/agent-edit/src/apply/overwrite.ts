@@ -6,7 +6,7 @@ import {
   type ResolveWriteContext,
   type ResolveWriteParams,
   type ResolveWriteResult,
-  resolveWrite,
+  resolveWholeDocument,
 } from "../resolver/resolve.js";
 import { applyEdits } from "./apply-edits.js";
 
@@ -16,11 +16,11 @@ export function resolveOverwrite(
   written: Pick<ResolveWriteParams, "content" | "parsedContent">,
   empty: boolean,
 ): ResolveWriteResult {
-  return resolveWrite(
+  return resolveWholeDocument(
     ctx,
     empty
-      ? { command: "remove", documentAddress, wholeDocument: true }
-      : { command: "replace", documentAddress, ...written, wholeDocument: true },
+      ? { command: "remove", documentAddress }
+      : { command: "replace", documentAddress, ...written },
   );
 }
 

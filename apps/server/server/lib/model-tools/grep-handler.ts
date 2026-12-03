@@ -1,10 +1,10 @@
+import type { DocumentView } from "@meridian/agent-edit";
 import { parseToolAddress } from "@meridian/contracts/address";
 import type { DocumentRevisionEvidence } from "@meridian/contracts/protocol";
 import type { DocumentId } from "@meridian/contracts/runtime";
 import { compileAddressGlob, compileGrep, type GrepFile } from "../../domains/context/index.js";
 import {
   type GrepToolInput,
-  grepPassage,
   refuseSkillGrep,
   type ShownLinkShowing,
   type ToolHandlerContext,
@@ -97,7 +97,7 @@ export function createGrepHandler(deps: ToolWiringDeps) {
         ...(stopped ? { stopped } : {}),
       },
       evidence: {
-        shown: files.flatMap((file) => shownPassages(file, verbose)),
+        shown: files.flatMap((file) => shownPassages(deps.documentView, file, verbose)),
         ...namesEvidence(names),
       },
       metadata: {
@@ -111,11 +111,11 @@ export function createGrepHandler(deps: ToolWiringDeps) {
   };
 }
 
-function shownPassages(file: GrepFile, verbose: boolean): ShownLinkShowing[] {
+function shownPassages(view: DocumentView, file: GrepFile, verbose: boolean): ShownLinkShowing[] {
   const shown = file.shown;
   if (!shown) return [];
   const links = file.matches.flatMap((passage, index) =>
-    grepPassage(passage, verbose).whole ? (shown.passages[index] ?? []) : [],
+    view.grepExcerpt(passage, verbose).whole ? (shown.passages[index] ?? []) : [],
   );
   if (links.length === 0) return [];
   return [{ documentId: file.documentId, holderUri: shown.holderUri, view: shown.view, links }];

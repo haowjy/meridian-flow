@@ -1,3 +1,4 @@
+import { hashlineView } from "@meridian/agent-edit";
 import type { JsonObject } from "@meridian/contracts/threads";
 import { NO_OVERRIDES } from "@meridian/contracts/threads";
 import {
@@ -187,7 +188,7 @@ else
       for (const [name, documentText] of [
         ["read", readDocumentText],
         ["edit", editDocumentText],
-        ["grep", grepDocumentText],
+        ["grep", grepDocumentText(hashlineView)],
       ] as const)
         rig.deps.toolRegistry.register({
           source: "core",
@@ -373,6 +374,7 @@ else
       const turns = await rig.repos.turns.listByThread(rig.threadId);
       const blocks = await rig.repos.blocks.listByThread(rig.threadId);
       const rebuilt = await assembleNextTurnContext({
+        documentView: hashlineView,
         promptHintsFor: () => [],
         compactionPolicyFor: rig.deps.compactionPolicyFor,
         thread,
@@ -493,6 +495,7 @@ else
       async function projected(fork: typeof source) {
         const context = await loadThreadConversationContext(rig.repos, fork);
         return await projectActiveHistoryWithBakes(
+          hashlineView,
           context.turns,
           context.blocks,
           fork.ref,
@@ -613,6 +616,7 @@ else
       const thread = await rig.repos.threads.findById(rig.threadId);
       if (!thread) throw new Error("Missing thread");
       const rebuilt = await assembleNextTurnContext({
+        documentView: hashlineView,
         promptHintsFor: () => [],
         compactionPolicyFor: rig.deps.compactionPolicyFor,
         thread,
@@ -704,6 +708,7 @@ else
       };
       const rig = await fixture({ gateway });
       const realSummarizer = createConversationSummarizer({
+        documentView: hashlineView,
         gateway: rig.deps.gateway,
         modelCall: rig.deps.modelCall,
         eventSink: rig.deps.eventSink,
@@ -780,6 +785,7 @@ else
       const rig = await fixture({ gateway });
       rig.setThreshold(undefined);
       const real = createConversationSummarizer({
+        documentView: hashlineView,
         gateway: rig.deps.gateway,
         modelCall: rig.deps.modelCall,
         eventSink: rig.deps.eventSink,
@@ -870,6 +876,7 @@ else
         };
         rig = await fixture({ gateway });
         rig.deps.summarizer = createConversationSummarizer({
+          documentView: hashlineView,
           gateway: rig.deps.gateway,
           modelCall: rig.deps.modelCall,
           eventSink: rig.deps.eventSink,
@@ -965,6 +972,7 @@ else
         const thread = await rig.repos.threads.findById(rig.threadId);
         if (!thread) throw new Error("Missing thread");
         const rebuilt = await assembleNextTurnContext({
+          documentView: hashlineView,
           promptHintsFor: () => [],
           compactionPolicyFor: rig.deps.compactionPolicyFor,
           thread,
@@ -1681,6 +1689,7 @@ else
       const thread = await rig.repos.threads.findById(rig.threadId);
       if (!thread) throw new Error("Missing thread");
       const rebuilt = await assembleNextTurnContext({
+        documentView: hashlineView,
         promptHintsFor: () => [],
         compactionPolicyFor: rig.deps.compactionPolicyFor,
         thread,
@@ -1933,6 +1942,7 @@ else
         };
       };
       rig.deps.summarizer = createConversationSummarizer({
+        documentView: hashlineView,
         gateway: rig.deps.gateway,
         modelCall: rig.deps.modelCall,
         eventSink: rig.deps.eventSink,
@@ -2103,6 +2113,7 @@ else
           const thread = await rig.repos.threads.findById(rig.threadId);
           if (!thread) throw new Error("Missing thread");
           const rebuilt = await assembleNextTurnContext({
+            documentView: hashlineView,
             promptHintsFor: () => [],
             compactionPolicyFor: rig.deps.compactionPolicyFor,
             thread,

@@ -14,7 +14,6 @@ export {
   WorkCommandSchema,
 } from "./core-tools.js";
 export type { DocumentRef, DocumentTextPolicy } from "./document-text.js";
-export { grepPassage } from "./grep-result.js";
 export { createInspectionToolRegistrations } from "./inspection-tools.js";
 export {
   type InvalidArgumentIssue,

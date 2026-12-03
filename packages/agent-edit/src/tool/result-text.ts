@@ -1,5 +1,5 @@
 import { splitDocumentFile } from "../document-address.js";
-import { toHashline } from "../model/hashline.js";
+import type { DocumentView } from "../view/document-view.js";
 import type {
   AgentEditBlockGroup,
   AgentEditBlockItem,
@@ -8,7 +8,7 @@ import type {
   AgentEditResultV1,
 } from "./model-result.js";
 
-export function renderAgentEditResult(result: AgentEditResultV1): string {
+export function renderAgentEditResult(result: AgentEditResultV1, view: DocumentView): string {
   const groups = result.blocks ?? [];
   const sentence = leadingSentence(result);
   const sections = [
@@ -21,7 +21,7 @@ export function renderAgentEditResult(result: AgentEditResultV1): string {
     ].join("\n"),
   ];
   if (result.message && result.message !== sentence) sections.push(result.message);
-  const body = bodyLines(groups, outlineFile(result));
+  const body = bodyLines(view, groups, outlineFile(result));
   if (body.length > 0) sections.push(body.join("\n"));
   if (result.concurrent) sections.push(concurrentLines(result.concurrent).join("\n"));
   const notMoved = result.tree?.notMoved;
@@ -228,20 +228,20 @@ function outlineFile(result: AgentEditResultV1): string | undefined {
   return splitDocumentFile(result.path).filePath;
 }
 
-function bodyLines(groups: readonly AgentEditBlockGroup[], outline: string | undefined): string[] {
+function bodyLines(
+  view: DocumentView,
+  groups: readonly AgentEditBlockGroup[],
+  outline: string | undefined,
+): string[] {
   const items = groups.flatMap((group) => group.items);
   if (!outline)
     return items.flatMap((item) => [
       ...(item.gapLine === undefined ? [] : [item.gapLine]),
-      blockLine(item),
+      view.blockLine(item.hash, item.body),
     ]);
-  return items.map((item) => `${blockLine(item)}  #${item.section ?? item.hash}`);
+  return items.map((item) => view.blockLine(item.hash, item.body, { section: item.section }));
 }
 
 function documentItems(groups: readonly AgentEditBlockGroup[]): AgentEditBlockItem[] {
   return groups.filter((group) => group.relation === "document").flatMap((group) => group.items);
-}
-
-function blockLine(item: AgentEditBlockItem): string {
-  return toHashline(item.hash, item.body);
 }

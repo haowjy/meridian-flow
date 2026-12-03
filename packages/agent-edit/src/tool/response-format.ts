@@ -1,10 +1,8 @@
-import type { ApplyEchoHunk } from "../apply/types.js";
 import type { InternalWriteResult } from "./internal-result.js";
 import {
   type AgentEditBlockGroup,
   type AgentEditCopy,
   type AgentEditResultCommand,
-  modelBlockItem,
   modelResult,
 } from "./model-result.js";
 import type { WriteErrorStatus, WriteOutcome, WriteStatus } from "./types.js";
@@ -12,7 +10,7 @@ import type { WriteErrorStatus, WriteOutcome, WriteStatus } from "./types.js";
 export interface ApplySuccessResponseInput {
   revision?: string | null;
   writeId?: string;
-  echo: ApplyEchoHunk[];
+  blocks: AgentEditBlockGroup[];
   deletedBlocks?: readonly string[];
   replacements?: number;
   documentEmpty?: boolean;
@@ -28,7 +26,7 @@ export function formatUnchangedSuccess(): InternalWriteResult {
 }
 
 export function formatApplySuccess(input: ApplySuccessResponseInput): InternalWriteResult {
-  const blocks = echoGroups(input.echo);
+  const { blocks } = input;
   const deletedHashes = input.deletedBlocks ?? [];
 
   return {
@@ -80,21 +78,6 @@ export function toOutcome(
     result: modelResult({ command, status: result.status, payload }),
     status: result.status,
   };
-}
-
-function echoGroups(echo: readonly ApplyEchoHunk[]): AgentEditBlockGroup[] {
-  const groups: AgentEditBlockGroup[] = [];
-  for (const hunk of echo) {
-    const serialized = hunk.blocks.filter((block) => block.length > 0);
-    if (serialized.length === 0) continue;
-    const items = serialized.map(modelBlockItem);
-    groups.push(
-      hunk.mode === "full"
-        ? { extent: "full", relation: "changed", items }
-        : { extent: "prefix", relation: "context", items },
-    );
-  }
-  return groups;
 }
 
 export function isWriteErrorStatus(status: WriteStatus): status is WriteErrorStatus {

@@ -1,14 +1,13 @@
 import type { SerializedBlock } from "@meridian/markup";
 import type { AgentEditCodec } from "../codec-adapter.js";
 import type { SpliceCut } from "../links/find-splice.js";
-import { splitHashline } from "../model/hashline.js";
 import {
   foldTypography,
   markdownPlainText,
   markdownTextView,
 } from "../model/markdown-text-view.js";
 import type { ProjectedBlock } from "../model/types.js";
-import type { BlockScope } from "./scope.js";
+import type { BlockScope } from "../view/document-view.js";
 
 export interface FindContext {
   codec: AgentEditCodec;
@@ -42,11 +41,12 @@ export function findTextMatches(
   scope: BlockScope,
   find: string,
   all: boolean,
+  cleanQuoted: (text: string) => string,
 ): FindResult {
   if (find.length === 0) return invalid("`find` must not be empty");
   const entries = serializeScopeBlocks(ctx, scope);
   const haystack = joinEntries(entries);
-  return matchSerializedText(entries, haystack, find, all);
+  return matchSerializedText(entries, haystack, find, all, cleanQuoted);
 }
 
 function matchSerializedText(
@@ -54,11 +54,12 @@ function matchSerializedText(
   haystack: string,
   find: string,
   all: boolean,
+  cleanQuoted: (text: string) => string,
 ): FindResult {
   const view = markdownTextView(haystack);
   const needle = markdownPlainText(find);
   if (needle.length === 0) return invalid("`oldText` must not be empty");
-  const stripped = markdownPlainText(stripHashlines(find));
+  const stripped = markdownPlainText(cleanQuoted(find));
   let found = nonOverlappingMatches(view.text, needle);
   if (!found.length && stripped && stripped !== needle)
     found = nonOverlappingMatches(view.text, stripped);
@@ -82,21 +83,6 @@ function matchSerializedText(
     };
   }
   return { ok: true, matches };
-}
-
-function stripHashlines(text: string): string {
-  const body: string[] = [];
-  for (const line of text.split("\n")) {
-    const parsed = splitHashline(line);
-    if (!parsed || !/^[0-9a-f]{4,32}$/i.test(parsed.hash)) {
-      body.push(line);
-      continue;
-    }
-    // A new hash marks a block boundary, even when the model omits the blank line.
-    if (body.length && body.at(-1) !== "") body.push("");
-    if (parsed.body) body.push(parsed.body);
-  }
-  return body.join("\n");
 }
 
 const documentEntriesCache = new WeakMap<readonly ProjectedBlock[], SerializedBlock[]>();

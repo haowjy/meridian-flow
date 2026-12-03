@@ -143,6 +143,11 @@ decides whether a change lands in draft or Live. The server translates each call
 agent-edit or the tree handler and renders the shared result envelope. Old `write`
 calls with a `command` still render in history but cannot execute.
 
+Server composition chooses one `DocumentView` (`hashlineView`) for the edit core, read and
+edit descriptions, and grep's labels and passages. The view resolves document selectors
+against the version the model saw and prints those labels in the tool results. The `~id`
+suffix belongs to path identity, not to the document view.
+
 A single `edit` can replace several quoted passages against the same snapshot.
 Quote the passage in `oldText`, across paragraphs if needed (straight quotes
 can match curly dialogue). Use `newText: ""` to remove it. `in` and `around` narrow

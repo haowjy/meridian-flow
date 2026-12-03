@@ -1,3 +1,4 @@
+import { hashlineView } from "@meridian/agent-edit";
 import type { WriteOutcome } from "@meridian/agent-edit/integration";
 import type { LinkView } from "@meridian/contracts";
 import type { UserMessageBlock } from "@meridian/contracts/protocol";
@@ -172,7 +173,7 @@ async function harness(
   const documentSync = {
     readStoredGrepTexts: async () => new Map(),
     readStoredWordCounts: async () => new Map(),
-    readEffectiveHashlines: async ({ documentId }: { documentId: string }) => ({
+    readEffectiveSearchBlocks: async ({ documentId }: { documentId: string }) => ({
       ok: true,
       value: {
         blocks: (options.grep?.entries ?? grepEntries).map((entry, index) => {
@@ -244,6 +245,7 @@ async function harness(
   const { works } = createProjectWorkRepositoriesForTest(db);
   const work = await works.ensureNoWork(PROJECT);
   const deps = {
+    documentView: hashlineView,
     threads: repos.threads,
     works,
     threadWorks: repos.threadWorks,

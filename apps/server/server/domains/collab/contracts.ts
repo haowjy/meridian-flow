@@ -219,7 +219,7 @@ export type HashlineBlock = {
   links: readonly SpelledLinkFact[];
 };
 
-export type HashlineRead = {
+export type SearchBlocksRead = {
   blocks: HashlineBlock[];
   revision: string | null;
   holder: { uri: string | null; view: LinkView };
@@ -394,12 +394,12 @@ export type EffectiveDocumentReader = {
    * One hashline per block, and per block the ref-bearing links it spells
    * (`spelledLinks`), computed with the same scope in the same synchronous block.
    */
-  readEffectiveHashlines(
+  readEffectiveSearchBlocks(
     input: {
       documentId: DocumentId;
       threadId?: ThreadId | null;
     } & EffectiveReadVersion,
-  ): Promise<Result<HashlineRead, SyncError>>;
+  ): Promise<Result<SearchBlocksRead, SyncError>>;
   /**
    * A Work's copy's documents' first text, written into Live: a document a draft's create made is
    * plain Live text, and the pending create is its whole pending state.

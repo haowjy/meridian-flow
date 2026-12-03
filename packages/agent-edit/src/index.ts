@@ -1,8 +1,6 @@
 export { splitDocumentFile } from "./document-address.js";
 export { fullHashForBlockId } from "./model/block-hash.js";
 export { bodyRange, destinationFreeBlocks, grepBlockText } from "./model/grep-text.js";
-export type { Hashline } from "./model/hashline.js";
-export { splitHashline, toHashline } from "./model/hashline.js";
 export { markdownPlainText, markdownTextView } from "./model/markdown-text-view.js";
 export {
   markdownSections,
@@ -30,10 +28,10 @@ export {
   DeleteToolInputSchema,
   DOCUMENT_NAMES_DESCRIPTION,
   DocumentVersionSchema,
-  EditToolInputSchema,
+  editToolInputSchema,
   MoveToolInputSchema,
   ReadCommandSchema,
-  ReadToolInputSchema,
+  readToolInputSchema,
   toDeleteCommand,
   toEditCommand,
   toMoveCommand,
@@ -74,3 +72,11 @@ export type {
   WriteOutcome,
   WriteStatus,
 } from "./tool/types.js";
+export type {
+  BlockScope,
+  DocumentView,
+  DocumentViewDescriptions,
+  ScopeRequest,
+  ScopeResult,
+} from "./view/document-view.js";
+export { hashlineView } from "./view/hashline-view.js";

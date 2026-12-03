@@ -1,7 +1,8 @@
 import { randomUUID } from "node:crypto";
+import { hashlineView } from "@meridian/agent-edit";
 import {
-  EditToolInputSchema,
-  ReadToolInputSchema,
+  editToolInputSchema,
+  readToolInputSchema,
   WriteFileToolInputSchema,
 } from "@meridian/agent-edit/integration";
 import type { ThreadId, TurnId } from "@meridian/contracts/runtime";
@@ -59,10 +60,22 @@ async function fixture() {
   const workKind = (input: JsonObject) =>
     input.command === "list" || input.command === "show" ? "routine" : "receipt";
   for (const [name, documentText, historySummary, historyKind, schema] of [
-    ["read", readDocumentText, documentHistorySummary, "routine", ReadToolInputSchema],
+    [
+      "read",
+      readDocumentText,
+      documentHistorySummary,
+      "routine",
+      readToolInputSchema(hashlineView.descriptions),
+    ],
     ["write", writeDocumentText, documentHistorySummary, undefined, WriteFileToolInputSchema],
-    ["edit", editDocumentText, documentHistorySummary, undefined, EditToolInputSchema],
-    ["grep", grepDocumentText, undefined, "routine", undefined],
+    [
+      "edit",
+      editDocumentText,
+      documentHistorySummary,
+      undefined,
+      editToolInputSchema(hashlineView.descriptions),
+    ],
+    ["grep", grepDocumentText(hashlineView), undefined, "routine", undefined],
     ["ls", undefined, undefined, "routine", undefined],
     ["work", undefined, workHistorySummary, workKind, WorkCommandSchema],
     ["thread_history", historyDocumentText, threadHistorySummary, "routine", undefined],

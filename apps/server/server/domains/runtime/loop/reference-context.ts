@@ -1,5 +1,6 @@
 import {
   type AgentEditResultV1,
+  type DocumentView,
   type FrontierLookup,
   isAgentEditResultEnvelope,
   type ObservationFrontier,
@@ -144,10 +145,10 @@ export async function loadReferenceReads(input: {
   return { blocks: updated, evidence };
 }
 
-export function referenceReadText(result: JsonValue): string {
+export function referenceReadText(result: JsonValue, view: DocumentView): string {
   if (typeof result === "string") return result;
   return isAgentEditResultEnvelope(result)
-    ? renderAgentEditResult(result as AgentEditResultV1)
+    ? renderAgentEditResult(result as AgentEditResultV1, view)
     : JSON.stringify(result);
 }
 

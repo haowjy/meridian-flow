@@ -19,6 +19,7 @@ import {
 import { throwHttpInterruptForStatus } from "../shared/interrupt-boundary.js";
 
 export interface TurnContextPreviewRouteDeps {
+  documentView: AssembleNextTurnContextInput["documentView"];
   repos: Pick<ThreadRepositories, "threads" | "turns" | "blocks" | "promptBakes">;
   modelRequestDebug: ModelRequestDebugStore;
   agentRevisions: Pick<AgentRevisionStore, "readThreadBinding" | "readSource" | "readRevision">;
@@ -66,6 +67,7 @@ export async function handleGetTurnContextPreview(
   }
 
   const assembled = await assembleNextTurnContext({
+    documentView: deps.documentView,
     thread,
     turns: conversation.turns,
     blocks: conversation.blocks,

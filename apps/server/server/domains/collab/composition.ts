@@ -1,3 +1,4 @@
+import type { DocumentView } from "@meridian/agent-edit";
 import { LoroDocument } from "@meridian/agent-edit/integration";
 import type { DocumentId, DraftId, ThreadId } from "@meridian/contracts";
 import { loroRoomName } from "@meridian/contracts/protocol";
@@ -109,6 +110,7 @@ import { createPostgresDocumentRooms, type RoomBounds } from "./rooms/postgres-d
 export type { DocumentWriteHook } from "./contracts.js";
 
 type CollabDomainDeps = {
+  documentView: DocumentView;
   db: Database;
   links: DocumentLinkScopes;
   aheadRefs: AheadRefRegistrar;
@@ -246,6 +248,7 @@ export function createCollabDomain(deps: CollabDomainDeps): CollabDomain {
     carets: deps.agentCarets,
   });
   const runtime = createAgentEditRuntime({
+    view: deps.documentView,
     loro: {
       rooms: loroHost.rooms,
       ordinals,
@@ -334,6 +337,7 @@ export function createCollabDomain(deps: CollabDomainDeps): CollabDomain {
   });
   const effectiveReader = scopeEffectiveReader(
     createEffectiveDocumentReader({
+      view: deps.documentView,
       blockText: createDrizzleBlockText(deps.db),
       documents: runtime.markdownDocuments,
       codec: runtime.codec,

@@ -4,14 +4,15 @@ import { markdownSourceBlocks } from "@meridian/markup";
 import type { Schema } from "prosemirror-model";
 import { parseDocumentAddress } from "../document-address.js";
 import { LoroDocument } from "../model/loro-model.js";
+import { renderRead, selectReadBlocks } from "../view/document-renderer.js";
+import type { DocumentView } from "../view/document-view.js";
 import type { ReadCommand } from "./command-schema.js";
-import { renderRead, selectReadBlocks } from "./document-renderer.js";
 import { toOutcome } from "./response-format.js";
 import type { WriteOutcome } from "./types.js";
 import { errorResponse, readSuccess } from "./write-helpers.js";
 
 export function readStaticMarkdown(
-  { schema }: { schema: Schema },
+  { schema, view }: { schema: Schema; view: DocumentView },
   markdown: string,
   command: ReadCommand,
   options: { find?: string; openingChars?: number } = {},
@@ -33,7 +34,7 @@ export function readStaticMarkdown(
       ),
     );
     handle.insertBlocks(null, { blocks });
-    const selection = selectReadBlocks(handle, command, address);
+    const selection = selectReadBlocks(view, handle, command, address);
     if (!selection.ok)
       return toOutcome(
         "read",
@@ -66,16 +67,16 @@ export function readStaticMarkdown(
       selection.selected = selection.selected.filter((block) => matches.has(block));
     }
     const source = {
-      serializeSelection: (_document: unknown, _hashes: unknown, picked: readonly number[]) =>
-        picked.map((index) => ({
-          body: bodies[index],
+      serializeBlockBodies: () =>
+        bodies.map((body, index) => ({
+          body,
           open: "",
           gap: index > 0 ? markdown.slice(spans[index - 1].end, spans[index].start) : "",
         })),
     };
-    const blockNumbers = new Map(selection.projected.map(({ hash }, index) => [hash, index + 1]));
+    const blockNumbers = new Map(selection.projected.map(({ key }, index) => [key, index + 1]));
     const format = command.format === "outline" ? "outline" : "full";
-    const rendered = renderRead(selection, source, format);
+    const rendered = renderRead(view, selection, source, format);
     const { openingChars } = options;
     if (format === "outline" && openingChars !== undefined) {
       const headings = spans.flatMap(({ heading }, index) => (heading ? [index] : []));
@@ -87,14 +88,19 @@ export function readStaticMarkdown(
       });
       if (rendered.format === "outline") {
         rendered.blocks.push(
-          ...renderRead({ ...selection, selected: opening }, source, "full").blocks,
+          ...renderRead(view, { ...selection, selected: opening }, source, "full").blocks,
         );
       } else {
         rendered.format = "outline";
-        rendered.blocks = renderRead({ ...selection, selected: opening }, source, "full").blocks;
+        rendered.blocks = renderRead(
+          view,
+          { ...selection, selected: opening },
+          source,
+          "full",
+        ).blocks;
       }
     }
-    for (const block of rendered.blocks) block.number = blockNumbers.get(block.hash);
+    for (const block of rendered.blocks) block.number = blockNumbers.get(block.blockId);
     return toOutcome("read", readSuccess(rendered), command.path);
   } finally {
     docs.free();

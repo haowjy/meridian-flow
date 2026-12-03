@@ -9,6 +9,15 @@ copy and preserves mutation inputs, so the transcript itself stays unchanged.
 Compaction replaces text only where the retained prefix already breaks at position
 0, and doesn't rewrite later arrivals.
 
+## Stored labels and replay
+
+The v1 document envelope stores the view's labels under `hash`; grep results use
+`blockHash`. They are the labels from the cut the model saw, not recomputed from current
+blocks. Ordinary tool history replays stored text parts. When runtime renders a structured
+reference read or a compaction re-show, it passes the stored labels and bodies to
+`renderAgentEditResult` with the configured view. For grep elision, the registered view
+renders passages for the files not cleared. History elision omits the passages instead.
+
 ## Revision evidence
 
 Document reads, grep hits, settled writes and reference reads persist
@@ -48,6 +57,11 @@ host-only evidence beside the result and the executor strips it from serialized 
 Collab keeps the rows, keyed by the result block's id and the room with no foreign key to the
 block, so a row a crash left behind is never read: every lookup names the block ids it asks
 about (`loop/frontier-recording.ts` names the blocks the request carries).
+
+The stored result's full block items carry `blockId` and body. If the frontier cannot be checked
+out, `planningShown` reads those items and the core matches them by id to rebuild the base of
+the merge. Prefix echoes and older results without ids do not count as shown blocks. They still
+render normally.
 
 - **An edit** records its frontier, the names it showed and its shown links in its command
   transaction, under the result block's id (`modelEditIds(key).blockId`); a refused edit
