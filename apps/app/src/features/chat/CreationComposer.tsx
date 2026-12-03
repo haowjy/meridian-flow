@@ -11,7 +11,7 @@ import { useProjectThreads } from "@/client/query/useProjectThreads";
 import { useWorks, workFromSnapshot } from "@/client/query/useWorks";
 import { InlineErrorRow } from "@/components/app/InlineErrorRow";
 import { DEFAULT_AGENT_SLUG, pickableAgents } from "@/features/agents";
-import { boundAgentRow } from "@/features/agents/creation-agent";
+import { boundAgentRow, creationAgentOf } from "@/features/agents/creation-agent";
 import { Composer, type ComposerHandle } from "@/features/chat/composer";
 import { chatUploadPort } from "@/features/chat/composer/chat-upload-port";
 import { useNewChatConnectionMarks } from "@/features/connections/NewChatConnectionMarks";
@@ -93,7 +93,7 @@ export function CreationComposer({
         definitionRevisionId: newest.agentDefinitionRevisionId,
       })) ??
     pickable.find((agent) => agent.slug === DEFAULT_AGENT_SLUG);
-  const agent = choices?.agent ?? defaultAgent ?? null;
+  const agent = choices?.agent ?? (defaultAgent ? creationAgentOf(defaultAgent) : null);
   const activeOverrides =
     choices?.overrides ?? (agent ? rememberedOverrides(agent.slug) : NO_OVERRIDES);
   const availableSkills = useSelectionAvailableSkills(agent?.selection ?? null, projectId);

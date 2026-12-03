@@ -1,6 +1,6 @@
 import type { AgentSelection, ReasoningLevel } from "@meridian/contracts/agents";
 import type { ThreadSwapPreview } from "@meridian/contracts/threads";
-import { keepPreviousData, useQuery } from "@tanstack/react-query";
+import { useQuery } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import { useAccountEpochSignal, useAccountId } from "@/client/account/account-context";
 import { previewThreadSwap } from "@/client/api/threads-api";
@@ -19,14 +19,16 @@ export function useThreadSwapPreview({
   threadId,
   enabled,
   coldAt,
+  boundRevisionId,
   candidate,
   turnKey,
 }: {
   threadId: string;
   enabled: boolean;
   coldAt: string | null;
+  boundRevisionId: string | null;
   candidate: {
-    agent: AgentSelection | null;
+    agent?: AgentSelection;
     modelId: string | null;
     effort: ReasoningLevel | null;
   };
@@ -51,8 +53,8 @@ export function useThreadSwapPreview({
     queryKey: [
       ...threadQueryKeys.swapPreview(threadId),
       accountId,
-      candidate.agent?.slug ?? null,
-      candidate.agent?.definitionRevisionId ?? null,
+      boundRevisionId,
+      candidate.agent ?? null,
       candidate.modelId,
       candidate.effort,
       turnKey,
@@ -71,7 +73,6 @@ export function useThreadSwapPreview({
       ),
     enabled,
     staleTime: 10_000,
-    placeholderData: keepPreviousData,
     retry: false,
   });
 

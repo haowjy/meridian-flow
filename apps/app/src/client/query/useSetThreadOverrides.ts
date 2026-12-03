@@ -6,26 +6,25 @@ import { submitCommand } from "@/client/commands/submit";
 import { useCheckThreadCreated } from "@/client/stores";
 import type { BoundAgent, CreationAgent } from "@/features/agents/creation-agent";
 import {
-  projectThreadAgent,
-  projectThreadOverrides,
+  projectThreadSetup,
   THREAD_SET_OVERRIDES_KIND,
   type ThreadSetOverridesBody,
   threadOverridesLane,
 } from "./thread-overrides-command";
 
-export function useThreadOverrides(threadId: string, server: ThreadOverrides): ThreadOverrides {
+export function useThreadSetup(
+  threadId: string,
+  overrides: ThreadOverrides,
+  { name, definitionRevisionId }: BoundAgent,
+): ReturnType<typeof projectThreadSetup> {
   const records = useCommands();
   return useMemo(
-    () => projectThreadOverrides(records, threadId, server),
-    [records, threadId, server],
-  );
-}
-
-export function useThreadBoundAgent(threadId: string, server: BoundAgent): BoundAgent {
-  const records = useCommands();
-  return useMemo(
-    () => projectThreadAgent(records, threadId, server),
-    [records, threadId, server.name, server.definitionRevisionId],
+    () =>
+      projectThreadSetup(records, threadId, {
+        overrides,
+        boundAgent: { name, definitionRevisionId },
+      }),
+    [records, threadId, overrides, name, definitionRevisionId],
   );
 }
 

@@ -1,4 +1,5 @@
 import type { CommandDriver, CommandKind, CommandRecord } from "@meridian/command-driver";
+import type { AgentSelection } from "@meridian/contracts/agents";
 import { apiThreadOverridesPath } from "@meridian/contracts/protocol";
 import type { ThreadOverrides } from "@meridian/contracts/threads";
 import type { QueryClient } from "@tanstack/react-query";
@@ -20,11 +21,16 @@ export type ThreadSetOverridesBody = {
 
 export const threadOverridesLane = (threadId: string) => `thread-overrides:${threadId}`;
 
-export function projectThreadOverrides(
+export function projectThreadSetup(
   records: readonly CommandRecord[],
   threadId: string,
-  server: ThreadOverrides,
-): ThreadOverrides {
+  server: { overrides: ThreadOverrides; boundAgent: BoundAgent },
+): {
+  overrides: ThreadOverrides;
+  boundAgent: BoundAgent;
+  pendingAgent?: AgentSelection;
+} {
+  let overrides: ThreadOverrides | undefined;
   for (let i = records.length - 1; i >= 0; i--) {
     const record = records[i];
     if (
@@ -34,33 +40,20 @@ export function projectThreadOverrides(
     )
       continue;
     const body = record.body as ThreadSetOverridesBody;
-    if (body.threadId === threadId) return body.overrides;
-  }
-  return server;
-}
-
-export function projectThreadAgent(
-  records: readonly CommandRecord[],
-  threadId: string,
-  server: BoundAgent,
-): BoundAgent {
-  for (let i = records.length - 1; i >= 0; i--) {
-    const record = records[i];
-    if (
-      record?.kind !== THREAD_SET_OVERRIDES_KIND ||
-      record.state === "never" ||
-      (record.state === "done" && record.observed)
-    )
-      continue;
-    const body = record.body as ThreadSetOverridesBody;
-    if (body.threadId === threadId && body.agent) {
+    if (body.threadId !== threadId) continue;
+    overrides ??= body.overrides;
+    if (body.agent) {
       return {
-        name: body.agent.name,
-        definitionRevisionId: body.agent.selection.definitionRevisionId,
+        overrides,
+        boundAgent: {
+          name: body.agent.name,
+          definitionRevisionId: body.agent.selection.definitionRevisionId,
+        },
+        pendingAgent: record.state === "sending" ? body.agent.selection : undefined,
       };
     }
   }
-  return server;
+  return { ...server, overrides: overrides ?? server.overrides };
 }
 
 export function threadOverridesDomain(client: QueryClient): CommandDomain {

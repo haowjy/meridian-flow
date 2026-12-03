@@ -187,9 +187,8 @@ export function extraInputMillicredits(
 ): bigint {
   const rates = ratesAt(schedule, inputTokens);
   const cost = (rate: number) => meteredMillicredits(usdMicrosForTokens(inputTokens, rate), margin);
-  const coldRate = useLongWrite
-    ? (rates.cache_write_long ?? rates.cache_write ?? rates.input)
-    : rates.input;
+  const shortWrite = rates.cache_write ?? rates.input;
+  const coldRate = useLongWrite ? (rates.cache_write_long ?? shortWrite) : shortWrite;
   return cost(coldRate) - cost(rates.cache_read ?? rates.input);
 }
 

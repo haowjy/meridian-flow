@@ -61,23 +61,11 @@ export function useComposerAgentToolbarControl(
   const retryRef = useRef<HTMLButtonElement | null>(null);
   const agents = catalog.status === "ready" ? (catalog.agents ?? []) : [];
   const selectable = pickableAgents(agents);
-  const selectedAgent =
-    props.mode === "interactive"
-      ? props.selectedAgent
-      : props.mode === "started"
-        ? boundAgentRow(selectable, props.bound)
-        : null;
-  const startedSlug =
+  const selectedAgent = props.mode === "interactive" ? props.selectedAgent : null;
+  const currentSlug =
     props.mode === "started"
-      ? (selectedAgent?.selection.slug ??
-        agents.find(
-          (agent) =>
-            (props.bound.definitionRevisionId !== null &&
-              agent.selection?.definitionRevisionId === props.bound.definitionRevisionId) ||
-            (props.bound.name !== null && agent.name === props.bound.name),
-        )?.slug ??
-        null)
-      : null;
+      ? boundAgentRow(agents, props.bound)?.slug
+      : selectedAgent?.selection.slug;
   const name =
     props.mode === "readonly"
       ? props.name
@@ -194,7 +182,7 @@ export function useComposerAgentToolbarControl(
           focusRefs={{ search: searchRef, retry: retryRef }}
           status={catalog}
           current={{
-            slug: props.mode === "started" ? startedSlug : (selectedAgent?.selection.slug ?? null),
+            slug: currentSlug ?? null,
             overrides,
           }}
           mode={

@@ -31,11 +31,7 @@ import { useChatState } from "@/client/query/chat-state";
 import { useAgentCatalog } from "@/client/query/useAgentCatalog";
 import { useThreadAvailableSkills } from "@/client/query/useAvailableSkills";
 import { useLineage } from "@/client/query/useLineageTitle";
-import {
-  useSetThreadSetup,
-  useThreadBoundAgent,
-  useThreadOverrides,
-} from "@/client/query/useSetThreadOverrides";
+import { useSetThreadSetup, useThreadSetup } from "@/client/query/useSetThreadOverrides";
 import { useSpaceRole } from "@/client/query/useSpaceSharing";
 import { useThreadSwapPreview } from "@/client/query/useThreadSwapPreview";
 import { useTopChat } from "@/client/query/useTopChat";
@@ -52,7 +48,7 @@ import { useSettingsNavigation } from "@/features/account/SettingsDialog";
 import type { AgentChoice } from "@/features/agents/AgentPicker";
 import type { ComposerAgentControlProps } from "@/features/agents/ComposerAgentControl";
 import { DEFAULT_AGENT_NAME } from "@/features/agents/constants";
-import { creationAgentOf, isPickable } from "@/features/agents/creation-agent";
+import { boundAgentRow, creationAgentOf, isPickable } from "@/features/agents/creation-agent";
 import {
   type ComposerChatCommand,
   type ComposerHandle,
@@ -530,7 +526,14 @@ export function ChatView({
       canOpen: openThread !== null,
     });
   const inheritedView = inherited.view;
-  const overrides = useThreadOverrides(threadId, activeThread?.overrides ?? NO_OVERRIDES);
+  const { overrides, boundAgent, pendingAgent } = useThreadSetup(
+    threadId,
+    activeThread?.overrides ?? NO_OVERRIDES,
+    {
+      name: activeThread?.agentName ?? null,
+      definitionRevisionId: activeThread?.agentDefinitionRevisionId ?? null,
+    },
+  );
   const forkTurn = useCommittedEvent((originTurnId: string) => {
     if (!activeThread || !openThread) return;
     const deps: DerivationDeps = { accountId, accountSignal, threadActions: actions };
@@ -622,29 +625,17 @@ export function ChatView({
     if (handoffCutoff) handoffTurn(handoffCutoff, choice);
   });
   const setThreadSetup = useSetThreadSetup(threadId, projectId);
-  const boundAgent = useThreadBoundAgent(threadId, {
-    name: activeThread?.agentName ?? null,
-    definitionRevisionId: activeThread?.agentDefinitionRevisionId ?? null,
-  });
   const chatState = useChatState(projectId, threadId);
   const agentCatalog = useAgentCatalog(Boolean(handoffCutoff && !readOnlyChat), projectId);
   const catalogAgents = agentCatalog.agents ?? [];
-  const boundCatalogAgent = useMemo(
-    () =>
-      catalogAgents.find(
-        (agent) =>
-          (boundAgent.definitionRevisionId !== null &&
-            agent.selection?.definitionRevisionId === boundAgent.definitionRevisionId) ||
-          (boundAgent.name !== null && agent.name === boundAgent.name),
-      ) ?? null,
-    [boundAgent.definitionRevisionId, boundAgent.name, catalogAgents],
-  );
+  const boundCatalogAgent = boundAgentRow(catalogAgents, boundAgent);
   const swapPreview = useThreadSwapPreview({
     threadId,
     enabled: Boolean(handoffCutoff && !readOnlyChat && !running),
     coldAt: chatState.coldAt,
+    boundRevisionId: boundAgent.definitionRevisionId,
     candidate: {
-      agent: boundCatalogAgent?.selection ?? null,
+      agent: pendingAgent,
       modelId: overrides.model,
       effort: overrides.effort,
     },
