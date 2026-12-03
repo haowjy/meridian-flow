@@ -102,13 +102,17 @@ function matchSerializedText(
 }
 
 function stripHashlines(text: string): string {
-  const lines = text.split("\n");
-  const body = lines.map((line) => {
+  const body: string[] = [];
+  for (const line of text.split("\n")) {
     const parsed = splitHashline(line);
-    return parsed && /^[0-9a-f]{4,32}$/i.test(parsed.hash) ? parsed.body : line;
-  });
-  // A multiline hashline starts with a header containing just the hash.
-  if (body[0] === "" && lines[0] !== "") body.shift();
+    if (!parsed || !/^[0-9a-f]{4,32}$/i.test(parsed.hash)) {
+      body.push(line);
+      continue;
+    }
+    // A new hash marks a block boundary, even when the model omits the blank line.
+    if (body.length && body.at(-1) !== "") body.push("");
+    if (parsed.body) body.push(parsed.body);
+  }
   return body.join("\n");
 }
 
