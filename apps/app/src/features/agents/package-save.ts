@@ -1,3 +1,4 @@
+import { t } from "@lingui/core/macro";
 import type { AgentPackageStatus, AgentsLevel, SaveOutcome } from "@meridian/contracts/agents";
 import { notifyManager, type QueryClient, useQueryClient } from "@tanstack/react-query";
 import { useSyncExternalStore } from "react";
@@ -30,6 +31,32 @@ export function packageLabel({ level, folder }: PackageRef): string {
 }
 
 export const importName = (folder: string) => folder.replace(/^packages\//, "").replace(/\/$/, "");
+
+export type PackageImportInfo = {
+  title?: string;
+  url?: string;
+  version?: string;
+  commit?: string;
+  chosen?: boolean;
+  requiredBy?: string[];
+};
+
+export function packageImportOf(status: AgentPackageStatus | undefined): PackageImportInfo | null {
+  if (!status) return null;
+  const info = (status as AgentPackageStatus & { import?: PackageImportInfo | null }).import;
+  return info ?? null;
+}
+
+export function packageTitleOf(
+  pkg: PackageRef | AgentPackageStatus,
+  status?: AgentPackageStatus,
+): string {
+  const resolved = status ?? ("state" in pkg ? pkg : undefined);
+  const title = packageImportOf(resolved)?.title?.trim();
+  if (title) return title;
+  if (pkg.folder) return importName(pkg.folder);
+  return pkg.level === "project" ? t`This project` : t`All projects`;
+}
 
 export const statusOf = (
   packages: readonly AgentPackageStatus[] | undefined,

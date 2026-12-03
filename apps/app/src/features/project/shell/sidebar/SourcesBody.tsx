@@ -432,12 +432,12 @@ export function SourcesBody({
   useEffect(() => subscribeTreeReveal(setRevealedFolder), []);
   useEffect(() => {
     if (!revealedFolder) return;
-    const { folderId, openSidebar } = revealedFolder;
+    const { folderId, openSidebar, inFiles } = revealedFolder;
     for (const scheme of TREE_SCHEMES) {
       const tree = catalogs[scheme].tree;
       const path = tree?.root.entryId === folderId ? "" : tree?.entry(folderId)?.path;
       if (path === undefined) continue;
-      const source = sourceShowing(scheme, path, shownRef.current);
+      const source = inFiles ? scheme : sourceShowing(scheme, path, shownRef.current);
       if (openSidebar) setPicked(source);
       else follow(source);
       setRevealedFolder(null);
