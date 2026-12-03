@@ -56,3 +56,34 @@ Save and Undo publish the same agent-files hint as document edits, including tex
   `undone: false` with `already-undone`, distinct from `later-save`.
 - Words live in memory, per package, shared by every surface that shows it (the user level's
   across projects); a reload forgets them and the state shows alone.
+
+## Agent import
+
+The import dialog's phases (`agent-import-store.ts`), kept per project outside the dialog's mount
+so closing while an import is in flight does not cancel it.
+
+```mermaid
+stateDiagram-v2
+  [*] --> paste: open
+  paste --> inspecting: paste URL or submit
+  inspecting --> review: server returns items and pin
+  inspecting --> paste: fetch error, network error, or Cancel
+  review --> inspecting: pick another collection
+  inspecting --> review: collection inspect answers or fails
+  review --> paste: Change address
+  review --> importing: Import
+  importing --> result: server writes and saves packages
+  importing --> review: fetch error or unreached (Retry via Import)
+  paste --> [*]: close
+  inspecting --> [*]: close (aborts inspect)
+  review --> [*]: close
+  result --> [*]: close or Open
+```
+
+- **Closing during `importing` hides the dialog without aborting the request.** When the server
+  answers, the store still invalidates agent reads (`invalidateAgentReads`) and transitions to
+  `result`. Reopening while `importing` or `result` shows the in-flight or finished state; closing
+  from `result` resets to `paste`.
+- **Inspecting is read-only and abortable**, so closing or pressing Cancel aborts its request.
+- **Retry after an unreached import is safe**: the server merges into one package per name in a
+  level rather than creating a duplicate folder.

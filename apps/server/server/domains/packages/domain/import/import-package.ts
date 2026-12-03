@@ -284,6 +284,8 @@ export function createPackageImporter(deps: {
         pin: { commit: tree.commit, ref: tree.ref, path: tree.path },
         title: source.name,
         suggestedName: source.name,
+        plugin: source.plugin ?? null,
+        plugins: source.plugins,
         items: source.items.filter(({ sourcePath }) => !absent.has(source.pathInTree(sourcePath))),
         leftOut: [...source.leftOut, ...dropped].sort((a, b) => a.path.localeCompare(b.path)),
         findings: [...source.translationFindings, ...findings],

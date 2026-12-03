@@ -134,6 +134,10 @@ export function importSource(tree: FetchedTree, request: InspectImportRequest) {
     subpath,
     explicitRef,
     plugin: plugin?.entry.name,
+    plugins: local.map(({ entry }) => ({
+      name: entry.name,
+      description: entry.description ?? "",
+    })),
     dialect,
     items: reviewItems,
     pathInTree: atRoot,

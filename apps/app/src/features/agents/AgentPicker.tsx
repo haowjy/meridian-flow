@@ -5,7 +5,7 @@ import { agentsRootOf } from "@meridian/contracts/agents";
 import type { ModelOption } from "@meridian/contracts/protocol";
 import { NO_OVERRIDES, type ThreadOverrides } from "@meridian/contracts/threads";
 import { resolveReasoning } from "@meridian-flow/runtime/gateway";
-import { AlertTriangle, Settings2 } from "lucide-react";
+import { AlertTriangle, Download, Settings2 } from "lucide-react";
 import {
   type CSSProperties,
   type RefObject,
@@ -32,6 +32,7 @@ import { useSidebarTabs } from "@/features/project/shell/sidebar/sidebar-tabs-st
 import { usePhoneShell } from "@/hooks/use-phone-shell";
 import { cn } from "@/lib/utils";
 import { useOpenAgentFile } from "./agent-file-document";
+import { openAgentImport } from "./agent-import-store";
 import { type CreationAgent, creationAgentOf, isPickable as pickable } from "./creation-agent";
 import { ModelMark } from "./ModelMark";
 import { ThreadAgentDefinition } from "./ThreadAgentDefinition";
@@ -166,7 +167,8 @@ export function AgentPickerPanel({
     VISIBLE_ROWS,
   );
   const headings = (mode.kind === "chat" ? 1 : 0) + (mode.kind === "new" ? 0 : 1);
-  const height = SEARCH_PX + rows * ROW_PX + headings * LINE_PX + LINE_PX + 24;
+  const footerRows = isPhone ? 1 : 2;
+  const height = SEARCH_PX + rows * ROW_PX + headings * LINE_PX + footerRows * LINE_PX + 24;
 
   const overridesFor = (agent: AgentCatalogItem) =>
     handsOff(agent)
@@ -334,9 +336,22 @@ export function AgentPickerPanel({
                 {listed.map(row)}
               </PickerSection>
             </section>
-            {isPhone ? null : (
-              <ul className="shrink-0">
-                <li aria-hidden className={dropdownMenuSeparatorClass} />
+            <ul className="shrink-0">
+              <li aria-hidden className={dropdownMenuSeparatorClass} />
+              <li>
+                <ListRow
+                  density="menu"
+                  icon={Download}
+                  title={
+                    <span className="text-muted-foreground">{t`Import Agents and skills`}</span>
+                  }
+                  onOpen={() => {
+                    onClose();
+                    openAgentImport(projectId, projectId ? "project" : "user");
+                  }}
+                />
+              </li>
+              {isPhone ? null : (
                 <li>
                   <ListRow
                     density="menu"
@@ -348,8 +363,8 @@ export function AgentPickerPanel({
                     }}
                   />
                 </li>
-              </ul>
-            )}
+              )}
+            </ul>
           </div>
           <div
             onPointerEnter={() => window.clearTimeout(pointTimer.current)}
