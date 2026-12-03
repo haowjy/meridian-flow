@@ -1,56 +1,54 @@
 import { t } from "@lingui/core/macro";
 import { Trans } from "@lingui/react/macro";
-import type { AgentCatalogItem } from "@meridian/contracts/agents";
+import type {
+  AgentCatalogItem,
+  AgentModelDefault,
+  ReasoningLevel,
+} from "@meridian/contracts/agents";
 import { agentsRootOf } from "@meridian/contracts/agents";
 import type { ModelOption } from "@meridian/contracts/protocol";
 import { NO_OVERRIDES, type ThreadOverrides } from "@meridian/contracts/threads";
 import { resolveReasoning } from "@meridian-flow/runtime/gateway";
-import { AlertTriangle, Settings2 } from "lucide-react";
+import { AlertTriangle, ChevronRight, Settings2, Star } from "lucide-react";
 import {
-  type CSSProperties,
   type RefObject,
+  useCallback,
+  useEffect,
   useId,
   useLayoutEffect,
   useRef,
   useState,
 } from "react";
+import { useSharedAccountSettings } from "@/client/account/AccountSettingsProvider";
 import type { AgentCatalogStatus } from "@/client/query/useAgentCatalog";
 import { useThreadAgent } from "@/client/query/useAgentFiles";
 import type { useModelOptions } from "@/client/query/useModelOptions";
 import { InlineErrorRow } from "@/components/app/InlineErrorRow";
 import { Button } from "@/components/ui/button";
-import {
-  dropdownGroupLabelClass,
-  dropdownMenuSeparatorClass,
-  dropdownRowVariants,
-} from "@/components/ui/dropdown-presentation";
 import { handleListKeys } from "@/components/ui/list-keys";
-import { ListLine, ListRow } from "@/components/ui/list-row";
-import { DisclosureMark, LabelNote } from "@/components/ui/marks";
-import { Picker, PickerSearch, PickerSection } from "@/components/ui/picker";
+import { ListLine } from "@/components/ui/list-row";
+import { Picker, PickerSearch } from "@/components/ui/picker";
 import { useSidebarTabs } from "@/features/project/shell/sidebar/sidebar-tabs-store";
 import { usePhoneShell } from "@/hooks/use-phone-shell";
 import { cn } from "@/lib/utils";
 import { useOpenAgentFile } from "./agent-file-document";
 import { type CreationAgent, creationAgentOf, isPickable as pickable } from "./creation-agent";
+import { findingSentence } from "./findings";
 import { ModelMark } from "./ModelMark";
 import { ThreadAgentDefinition } from "./ThreadAgentDefinition";
 
 export type AgentChoice = { agent: CreationAgent; overrides: ThreadOverrides };
 
-const ROW_PX = 40;
-const LINE_PX = 32;
-const VISIBLE_ROWS = 7;
-const MIN_ROWS = 5;
-const SEARCH_PX = 44;
-const POINT_DELAY_MS = 120;
-
 export type AgentPickerMode =
-  | { kind: "new"; onChoose: (choice: AgentChoice) => void }
+  | {
+      kind: "new";
+      onChoose: (choice: AgentChoice) => void;
+      rememberedOverrides?: (slug: string) => ThreadOverrides;
+    }
   | {
       kind: "chat";
       threadId: string;
-      onChoose: (choice: AgentChoice) => void;
+      onChoose: (choice: { overrides: ThreadOverrides; agent?: CreationAgent }) => void;
       onHandoff: (choice: AgentChoice) => void;
     }
   | { kind: "turn"; onHandoff: (choice: AgentChoice) => void };
@@ -78,32 +76,37 @@ export function AgentPickerPanel({
   focusRefs,
 }: AgentPickerPanelProps) {
   const options = modelQuery.data;
-  const [pointed, setPointed] = useState<string | null>(null);
-  const [handoffDraft, setHandoffDraft] = useState<{
+  const accountSettings = useSharedAccountSettings();
+  const favAgentList = accountSettings.value.favoriteAgents ?? [];
+  const favModelList = accountSettings.value.favoriteModels ?? [];
+  const favAgents = new Set(favAgentList);
+  const favModels = new Set(favModelList);
+
+  const [inspectedSlug, setInspectedSlug] = useState<string | null>(null);
+  const [turnDraft, setTurnDraft] = useState<{
     slug: string;
     overrides: ThreadOverrides;
   } | null>(null);
   const [query, setQuery] = useState("");
-  // null until the writer toggles "Experimental models"; their choice then holds for every Agent.
   const [experimentalOpen, setExperimentalOpen] = useState<boolean | null>(null);
   const searchRef = focusRefs.search;
-  // A handoff leaves the chat, so a touch's first tap on a handoff row only shows it; its card's
-  // "Hand off to" button confirms. Decided at pointer-down: Android focuses the row on tap,
-  // which points it before the click.
-  const tapPicks = useRef(true);
-  const pointTimer = useRef<number | undefined>(undefined);
   const isPhone = usePhoneShell();
   const choicesRef = useRef<HTMLDivElement | null>(null);
   const listRef = useRef<HTMLDivElement | null>(null);
   const openAgentFile = useOpenAgentFile(projectId);
   const bound = useThreadAgent(mode.kind === "chat" ? mode.threadId : null);
+
   const currentSlug =
-    mode.kind === "chat" ? (bound.data?.selection.slug ?? current.slug) : current.slug;
-  const catalogOwn = status.agents?.find((agent) => agent.slug === currentSlug);
+    mode.kind === "chat" ? (current.slug ?? bound.data?.selection.slug ?? null) : current.slug;
+  const catalogAgents = status.agents ?? [];
+  const catalogOwn = catalogAgents.find((agent) => agent.slug === currentSlug);
+  const boundMatchesCurrent =
+    mode.kind === "chat" && bound.data && bound.data.selection.slug === currentSlug;
+
   const own: AgentCatalogItem | undefined =
     mode.kind !== "chat"
       ? undefined
-      : bound.data
+      : boundMatchesCurrent && bound.data
         ? {
             ...(catalogOwn ?? { path: null, level: "builtin", shadows: [] }),
             selection: bound.data.selection,
@@ -113,123 +116,142 @@ export function AgentPickerPanel({
             model: bound.data.defaultModel ?? bound.data.model,
             effort:
               bound.data.defaultEffort === undefined ? bound.data.effort : bound.data.defaultEffort,
-            modelDefaults: bound.data.modelDefaults,
+            modelDefaults: bound.data.modelDefaults ?? catalogOwn?.modelDefaults,
+            nameWarnings: bound.data.nameWarnings ?? catalogOwn?.nameWarnings,
             primary: true,
             unavailableReasons: bound.data.unavailableReasons,
           }
         : catalogOwn;
+
   const agents = [
     ...(own ? [own] : []),
-    ...(status.agents ?? []).filter((agent) => agent.primary && agent.slug !== own?.slug),
+    ...catalogAgents.filter((agent) => agent.primary && agent.slug !== own?.slug),
   ];
+
+  const toggleFavoriteAgent = (slug: string) => {
+    const next = favAgents.has(slug)
+      ? favAgentList.filter((item) => item !== slug)
+      : [...favAgentList, slug];
+    accountSettings.preference("favoriteAgents").change(next);
+  };
+
+  const toggleFavoriteModel = (modelId: string) => {
+    const next = favModels.has(modelId)
+      ? favModelList.filter((item) => item !== modelId)
+      : [...favModelList, modelId];
+    accountSettings.preference("favoriteModels").change(next);
+  };
+
   if (status.status !== "ready" || agents.length === 0)
     return (
       <Picker>
-        {status.status === "loading" || status.status === "disabled" ? (
-          <ListLine density="menu" status>
-            <Trans>Loading Agents…</Trans>
-          </ListLine>
-        ) : status.status === "error" ? (
-          <InlineErrorRow
-            message={t`Couldn't load Agents.`}
-            onRetry={status.refetch}
-            retryRef={focusRefs.retry}
-          />
-        ) : (
-          <ListLine density="menu">
-            <Trans>No Agents available.</Trans>
-          </ListLine>
-        )}
+        <div className="p-2">
+          {status.status === "loading" || status.status === "disabled" ? (
+            <ListLine density="menu" status>
+              <Trans>Loading Agents…</Trans>
+            </ListLine>
+          ) : status.status === "error" ? (
+            <InlineErrorRow
+              message={t`Couldn't load Agents.`}
+              onRetry={status.refetch}
+              retryRef={focusRefs.retry}
+            />
+          ) : (
+            <ListLine density="menu">
+              <Trans>No Agents available.</Trans>
+            </ListLine>
+          )}
+        </div>
       </Picker>
     );
 
   const needle = query.trim().toLowerCase();
-  const listed = agents.filter(
+  const filtered = agents.filter(
     (agent) =>
-      agent !== own &&
-      (!needle ||
-        agent.name.toLowerCase().includes(needle) ||
-        agent.description.toLowerCase().includes(needle)),
+      !needle ||
+      agent.name.toLowerCase().includes(needle) ||
+      agent.description.toLowerCase().includes(needle),
   );
+  const starredAgents = filtered.filter((agent) => favAgents.has(agent.slug));
+  const regularAgents = filtered.filter((agent) => !favAgents.has(agent.slug));
+  const orderedAgents = [...starredAgents, ...regularAgents];
+
+  const activeSlug =
+    mode.kind === "turn"
+      ? (inspectedSlug ?? turnDraft?.slug ?? currentSlug)
+      : (inspectedSlug ?? currentSlug);
   const shown =
-    [...(own ? [own] : []), ...listed].find((agent) => agent.slug === (pointed ?? currentSlug)) ??
-    own ??
-    listed[0] ??
-    agents[0];
+    agents.find((agent) => agent.slug === activeSlug) ?? orderedAgents[0] ?? own ?? agents[0];
+
   const sameName = new Set(
     agents.map((agent) => agent.name).filter((name, index, names) => names.indexOf(name) !== index),
   );
-  const handsOff = (agent: AgentCatalogItem) =>
-    mode.kind === "turn" || (mode.kind === "chat" && agent !== own);
-  const rows = Math.min(
-    Math.max(agents.length + (mode.kind === "chat" && !own ? 1 : 0), MIN_ROWS),
-    VISIBLE_ROWS,
-  );
-  const headings = (mode.kind === "chat" ? 1 : 0) + (mode.kind === "new" ? 0 : 1);
-  const height = SEARCH_PX + rows * ROW_PX + headings * LINE_PX + LINE_PX + 24;
 
-  const overridesFor = (agent: AgentCatalogItem) =>
-    handsOff(agent)
-      ? handoffDraft?.slug === agent.slug
-        ? handoffDraft.overrides
-        : NO_OVERRIDES
-      : agent.slug === currentSlug
-        ? current.overrides
-        : NO_OVERRIDES;
-  const pick = (agent: AgentCatalogItem, next = overridesFor(agent)) => {
-    if (!pickable(agent)) return;
-    const choice = { agent: creationAgentOf(agent), overrides: next };
-    if (handsOff(agent)) {
-      if (mode.kind !== "new") mode.onHandoff(choice);
-      onClose();
+  const overridesFor = (agent: AgentCatalogItem): ThreadOverrides => {
+    if (mode.kind === "turn") {
+      return turnDraft?.slug === agent.slug ? turnDraft.overrides : NO_OVERRIDES;
+    }
+    if (agent.slug === currentSlug) return current.overrides;
+    if (mode.kind === "new" && mode.rememberedOverrides) {
+      return mode.rememberedOverrides(agent.slug);
+    }
+    return NO_OVERRIDES;
+  };
+
+  const selectAgent = (agent: AgentCatalogItem) => {
+    if (mode.kind === "turn") {
+      setInspectedSlug(agent.slug);
+      setTurnDraft((prev) =>
+        prev?.slug === agent.slug ? prev : { slug: agent.slug, overrides: NO_OVERRIDES },
+      );
       return;
     }
-    if (agent.slug === currentSlug && sameOverrides(next, current.overrides)) return;
-    if (mode.kind !== "turn") mode.onChoose(choice);
+    if (!pickable(agent)) {
+      // Allow inspecting unavailable Agents to read reasons & open file without switching away.
+      setInspectedSlug(agent.slug);
+      return;
+    }
+    setInspectedSlug(null);
+    if (agent.slug === currentSlug) return;
+    if (mode.kind === "new") {
+      const nextOverrides = mode.rememberedOverrides?.(agent.slug) ?? NO_OVERRIDES;
+      mode.onChoose({ agent: creationAgentOf(agent), overrides: nextOverrides });
+      return;
+    }
+    // Started chat: swap Agent in-place cleanly (lazy rebake happens only on Send).
+    mode.onChoose({ agent: creationAgentOf(agent), overrides: NO_OVERRIDES });
   };
-  const adjust = (agent: AgentCatalogItem, next: ThreadOverrides) =>
-    handsOff(agent) ? setHandoffDraft({ slug: agent.slug, overrides: next }) : pick(agent, next);
-  const row = (agent: AgentCatalogItem) => {
-    const isCurrent = agent.slug === currentSlug;
-    return (
-      <li
-        key={agent.slug}
-        data-agent={agent.slug}
-        onPointerDown={(event) => {
-          tapPicks.current =
-            event.pointerType !== "touch" || !handsOff(agent) || agent.slug === shown.slug;
-        }}
-        onPointerEnter={(event) => {
-          if (event.pointerType === "touch") return;
-          window.clearTimeout(pointTimer.current);
-          pointTimer.current = window.setTimeout(() => setPointed(agent.slug), POINT_DELAY_MS);
-        }}
-        onPointerLeave={() => window.clearTimeout(pointTimer.current)}
-        onFocus={() => {
-          window.clearTimeout(pointTimer.current);
-          setPointed(agent.slug);
-        }}
-      >
-        <ListRow
-          density="menu"
-          current={isCurrent}
-          pointed={agent.slug === shown.slug}
-          crossedOut={!pickable(agent)}
-          onOpen={() => {
-            if (!tapPicks.current) {
-              tapPicks.current = true;
-              return setPointed(agent.slug);
-            }
-            pick(agent);
-          }}
-          title={agent.name}
-          detail={agent.description || undefined}
-          meta={sameName.has(agent.name) ? fileName(agent) : undefined}
-          describedBy={pickable(agent) ? undefined : `agent-unusable-${agent.slug}`}
-        />
-      </li>
-    );
+
+  const adjustOverrides = (agent: AgentCatalogItem, next: ThreadOverrides) => {
+    if (mode.kind === "turn") {
+      setTurnDraft({ slug: agent.slug, overrides: next });
+      return;
+    }
+    if (mode.kind === "new") {
+      if (!pickable(agent)) return;
+      if (agent.slug === currentSlug && sameOverrides(next, current.overrides)) return;
+      mode.onChoose({ agent: creationAgentOf(agent), overrides: next });
+      return;
+    }
+    // Started chat: allow editing model/effort even if the currently bound Agent is unavailable (#1626).
+    const isCurrentBound = agent.slug === currentSlug;
+    if (!isCurrentBound && !pickable(agent)) return;
+    if (isCurrentBound && sameOverrides(next, current.overrides)) return;
+    mode.onChoose({
+      overrides: next,
+      ...(!isCurrentBound && pickable(agent) ? { agent: creationAgentOf(agent) } : {}),
+    });
   };
+
+  const startNewChatWithShown = () => {
+    if (mode.kind === "new" || !pickable(shown)) return;
+    mode.onHandoff({
+      agent: creationAgentOf(shown),
+      overrides: overridesFor(shown),
+    });
+    onClose();
+  };
+
   const overrides = overridesFor(shown);
   const runsOn = overrides.model ?? shown.model;
   const option = (id: string | null) =>
@@ -244,12 +266,13 @@ export function AgentPickerPanel({
     : selected?.available
       ? selected
       : option(shown.model);
-  const defaultEffortFor = (model: ModelOption | undefined) => {
+
+  const defaultEffortFor = (model: ModelOption | undefined): ReasoningLevel | null => {
     const row = shown.modelDefaults?.find((entry) => entry.model === model?.id);
     return row ? row.effort : shown.effort;
   };
-  const awaitsBinding = shown === own && bound.isPending;
-  const bindingFailed = shown === own && bound.isError;
+  const awaitsBinding = shown === own && bound.isPending && !catalogOwn;
+  const bindingFailed = shown === own && bound.isError && !catalogOwn;
   const levels = options?.reasoningLevels ?? [];
   const ownLevel = settledReasoning(defaultEffortFor(runsOnOption), runsOnOption, levels);
   const thinksAt = settled
@@ -258,13 +281,90 @@ export function AgentPickerPanel({
       ? ownLevel
       : settledReasoning(overrides.effort, runsOnOption, levels);
 
+  const canEditModels = pickable(shown) || (mode.kind === "chat" && shown.slug === currentSlug);
+
+  const renderAgentRow = (agent: AgentCatalogItem) => {
+    const isSelected = agent.slug === shown.slug;
+    const isCurrent = agent.slug === currentSlug;
+    const fav = favAgents.has(agent.slug);
+    const firstWarning = agent.nameWarnings?.[0];
+    const unusable = !pickable(agent);
+    return (
+      <li key={agent.slug} data-agent={agent.slug} className="group/agent relative">
+        <div
+          role="option"
+          tabIndex={0}
+          data-list-item=""
+          aria-selected={isSelected}
+          aria-current={isCurrent || undefined}
+          aria-describedby={unusable ? `agent-unusable-${agent.slug}` : undefined}
+          className={cn(
+            "flex w-full cursor-pointer items-start gap-1.5 rounded-md px-2 py-1.5 text-left transition-colors outline-none focus-visible:ring-2 focus-visible:ring-focus",
+            isSelected ? "bg-ink-fill-strong" : "hover:bg-ink-fill",
+          )}
+          onClick={() => selectAgent(agent)}
+          onKeyDown={(event) => {
+            if (event.key === "Enter" || event.key === " ") {
+              event.preventDefault();
+              selectAgent(agent);
+            }
+          }}
+        >
+          <div className="min-w-0 flex-1">
+            <div className="flex items-center gap-1.5">
+              <span
+                className={cn(
+                  "truncate text-sm leading-tight font-medium text-foreground",
+                  unusable && "text-muted-foreground line-through",
+                )}
+              >
+                {agent.name}
+              </span>
+              {sameName.has(agent.name) ? (
+                <span className="truncate text-[11px] text-muted-foreground">
+                  {fileName(agent)}
+                </span>
+              ) : null}
+              {firstWarning ? (
+                <span
+                  className="size-1.5 shrink-0 rounded-full bg-warning"
+                  title={findingSentence(firstWarning)}
+                />
+              ) : null}
+            </div>
+            {agent.description ? (
+              <div className="mt-0.5 line-clamp-2 text-xs leading-snug text-muted-foreground">
+                {agent.description}
+              </div>
+            ) : null}
+          </div>
+          <button
+            type="button"
+            aria-pressed={fav}
+            aria-label={fav ? t`Remove ${agent.name} from favourites` : t`Favourite ${agent.name}`}
+            title={fav ? t`Remove favourite` : t`Favourite`}
+            className={cn(
+              "inline-flex size-5.5 shrink-0 items-center justify-center rounded-sm transition-opacity hover:bg-ink-fill-strong focus-visible:opacity-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus",
+              fav
+                ? "text-warning opacity-100"
+                : "text-muted-foreground opacity-0 group-hover/agent:opacity-100 group-focus-within/agent:opacity-100 hover:text-foreground",
+            )}
+            onClick={(event) => {
+              event.stopPropagation();
+              toggleFavoriteAgent(agent.slug);
+            }}
+          >
+            <Star aria-hidden className={cn("size-3.5", fav && "fill-current")} />
+          </button>
+        </div>
+      </li>
+    );
+  };
+
   return (
     <Picker>
-      <div
-        className="@container/agents flex min-h-0 shrink flex-col"
-        style={{ "--agents-height": `${height}px` } as CSSProperties}
-      >
-        <div className="flex h-[calc(var(--agents-height)*2)] max-h-full min-h-0 flex-col gap-2 @[28rem]/agents:h-(--agents-height) @[28rem]/agents:flex-row">
+      <div className="@container/agents flex min-h-0 shrink flex-col overflow-hidden">
+        <div className="flex h-[min(36rem,calc(100svh-8rem))] max-h-full min-h-0 flex-col @[24rem]/agents:grid @[24rem]/agents:h-[min(28.5rem,calc(100svh-10rem))] @[24rem]/agents:grid-cols-[210px_minmax(0,1fr)] @[28rem]/agents:grid-cols-[232px_minmax(0,1fr)] @[38rem]/agents:grid-cols-[264px_minmax(0,1fr)]">
           {/* biome-ignore lint/a11y/noStaticElementInteractions: routes the list's arrow keys; the rows are the controls. */}
           <div
             ref={listRef}
@@ -277,103 +377,81 @@ export function AgentPickerPanel({
               }
               handleListKeys(event);
             }}
-            className="flex min-h-0 flex-1 flex-col @[28rem]/agents:w-72 @[28rem]/agents:flex-none"
+            className="flex min-h-0 flex-1 flex-col border-b border-border-subtle bg-card @[24rem]/agents:border-r @[24rem]/agents:border-b-0"
           >
-            <div className="shrink-0 pb-1">
+            <div className="shrink-0 p-2.5 pb-2">
               <PickerSearch
                 ref={searchRef}
                 value={query}
                 onChange={(value) => {
                   setQuery(value);
-                  setPointed(null);
                 }}
                 onSubmit={() => {
-                  const first = needle ? listed.find(pickable) : undefined;
-                  if (first) pick(first);
+                  const first = needle ? orderedAgents.find(pickable) : undefined;
+                  if (first) selectAgent(first);
                 }}
                 label={t`Search Agents`}
               />
             </div>
-            {mode.kind === "chat" ? (
-              <section aria-label={t`This chat`} className="shrink-0">
-                <h3 className={dropdownGroupLabelClass}>
-                  <Trans>This chat</Trans>
-                </h3>
-                {own ? (
-                  <ul className="flex flex-col">{row(own)}</ul>
-                ) : bound.isError ? (
-                  <InlineErrorRow
-                    message={t`Couldn't load what this chat runs.`}
-                    onRetry={() => void bound.refetch()}
-                  />
-                ) : (
-                  <ListLine density="menu" status>
-                    <Trans>Loading…</Trans>
-                  </ListLine>
-                )}
-              </section>
-            ) : null}
-            <section
-              aria-label={mode.kind === "new" ? t`Agents` : t`Hand off to`}
-              className="app-scroll flex min-h-0 flex-1 flex-col"
-            >
-              {mode.kind !== "new" ? (
-                <h3 className={dropdownGroupLabelClass}>
-                  <Trans>Hand off to</Trans>
-                </h3>
-              ) : null}
-              <PickerSection
-                state={
-                  listed.length === 0 ? (
-                    <ListLine density="menu" status>
-                      {t`No Agents match “${query.trim()}”.`}
-                    </ListLine>
-                  ) : undefined
-                }
-              >
-                {listed.map(row)}
-              </PickerSection>
-            </section>
+
+            <div className="app-scroll min-h-0 flex-1 overflow-y-auto px-2 pb-2">
+              {orderedAgents.length === 0 ? (
+                <ListLine density="menu" status>
+                  {t`No Agents match “${query.trim()}”.`}
+                </ListLine>
+              ) : (
+                <ul aria-label={t`Agents`} className="flex flex-col gap-0.5">
+                  {starredAgents.map(renderAgentRow)}
+                  {starredAgents.length > 0 && regularAgents.length > 0 ? (
+                    <li aria-hidden className="mx-1.5 my-1.5 h-px bg-border-subtle" />
+                  ) : null}
+                  {regularAgents.map(renderAgentRow)}
+                </ul>
+              )}
+            </div>
+
             {isPhone ? null : (
-              <ul className="shrink-0">
-                <li aria-hidden className={dropdownMenuSeparatorClass} />
-                <li>
-                  <ListRow
-                    density="menu"
-                    icon={Settings2}
-                    title={<span className="text-muted-foreground">{t`Manage Agents`}</span>}
-                    onOpen={() => {
-                      onClose();
-                      useSidebarTabs.getState().reveal("agents");
-                    }}
-                  />
-                </li>
-              </ul>
+              <div className="flex shrink-0 flex-col gap-0.5 border-t border-border-subtle px-2 py-1.5">
+                <button
+                  type="button"
+                  className="flex h-7 w-full items-center gap-2 rounded-md px-2 text-left text-xs font-medium text-muted-foreground transition-colors hover:bg-ink-fill hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus"
+                  onClick={() => {
+                    onClose();
+                    useSidebarTabs.getState().reveal("agents");
+                  }}
+                >
+                  <Settings2 aria-hidden className="size-3.5 shrink-0" />
+                  <span>
+                    <Trans>Manage Agents</Trans>
+                  </span>
+                </button>
+              </div>
             )}
           </div>
-          <div
-            onPointerEnter={() => window.clearTimeout(pointTimer.current)}
-            className="flex min-h-0 min-w-0 flex-1 flex-col gap-2"
-          >
-            <div className="flex shrink-0 flex-col">
-              <AgentCard
-                key={shown.slug}
-                agent={shown}
-                thisChat={mode.kind === "chat" && shown === own ? mode.threadId : null}
-                action={
-                  handsOff(shown)
-                    ? { label: t`Hand off to ${shown.name}`, touchOnly: false }
-                    : shown.slug === currentSlug
-                      ? null
-                      : { label: t`Use ${shown.name}`, touchOnly: true }
-                }
-                onUse={() => pick(shown)}
-              />
-            </div>
+
+          <div className="flex min-h-0 min-w-0 flex-1 flex-col bg-card">
+            <AgentDetailHeader
+              key={shown.slug}
+              agent={shown}
+              thisChat={mode.kind === "chat" && shown === own ? mode.threadId : null}
+              showStartNewChat={mode.kind !== "new" && pickable(shown)}
+              onStartNewChat={startNewChatWithShown}
+              onOpenFile={
+                shown.path && shown.level !== "builtin"
+                  ? () => {
+                      const level = shown.level;
+                      const path = shown.path;
+                      if (level === "builtin" || !path) return;
+                      onClose();
+                      openAgentFile(level, path);
+                    }
+                  : null
+              }
+            />
+
             {/* biome-ignore lint/a11y/noStaticElementInteractions: routes the choices' arrow keys; its rows are the controls. */}
             <div
               ref={choicesRef}
-              onPointerEnter={() => window.clearTimeout(pointTimer.current)}
               onKeyDown={(event) => {
                 handleListKeys(event);
                 if (event.key === "ArrowLeft" && !event.defaultPrevented) {
@@ -390,20 +468,26 @@ export function AgentPickerPanel({
               className="flex min-h-0 min-w-0 flex-1 flex-col"
             >
               {bindingFailed ? (
-                <InlineErrorRow
-                  message={t`Couldn't load what this chat runs.`}
-                  onRetry={() => void bound.refetch()}
-                />
+                <div className="p-2.5">
+                  <InlineErrorRow
+                    message={t`Couldn't load what this chat runs.`}
+                    onRetry={() => void bound.refetch()}
+                  />
+                </div>
               ) : awaitsBinding ? (
-                <ListLine density="menu" status>
-                  <Trans>Loading models…</Trans>
-                </ListLine>
-              ) : pickable(shown) ? (
+                <div className="p-2.5">
+                  <ListLine density="menu" status>
+                    <Trans>Loading models…</Trans>
+                  </ListLine>
+                </div>
+              ) : canEditModels ? (
                 <>
                   <ModelChoices
                     agent={shown}
                     runsOn={runsOn}
                     models={options?.models ?? null}
+                    favoriteModels={favModels}
+                    onToggleFavoriteModel={toggleFavoriteModel}
                     failed={modelQuery.isError}
                     onRetry={() => void modelQuery.refetch()}
                     experimentalOpen={experimentalOpen}
@@ -413,21 +497,24 @@ export function AgentPickerPanel({
                       const effort =
                         overrides.effort && settledReasoning(overrides.effort, next, levels);
                       const model = id === shown.model ? null : id;
-                      adjust(shown, {
+                      const nextDefault =
+                        settledReasoning(defaultEffortFor(next), next, levels) ??
+                        defaultEffortOfModel(next?.efforts ?? []);
+                      adjustOverrides(shown, {
                         model,
-                        effort:
-                          effort === settledReasoning(defaultEffortFor(next), next, levels)
-                            ? null
-                            : effort,
+                        effort: effort === nextDefault ? null : (effort as ReasoningLevel | null),
                       });
                     }}
                   />
-                  <ReasoningChoices
+                  <ThinkingBar
                     model={runsOnOption}
                     own={ownLevel}
                     thinksAt={thinksAt}
                     onChoose={(level) =>
-                      adjust(shown, { ...overrides, effort: level === ownLevel ? null : level })
+                      adjustOverrides(shown, {
+                        ...overrides,
+                        effort: level as ReasoningLevel | null,
+                      })
                     }
                   />
                 </>
@@ -458,51 +545,111 @@ function focusCurrent(pane: HTMLElement | null) {
   (controls.find((control) => control.getAttribute("aria-current")) ?? controls[0])?.focus();
 }
 
-function AgentCard({
+function AgentDetailHeader({
   agent,
   thisChat,
-  action,
-  onUse,
+  showStartNewChat,
+  onStartNewChat,
+  onOpenFile,
 }: {
   agent: AgentCatalogItem;
   thisChat: string | null;
-  action: { label: string; touchOnly: boolean } | null;
-  onUse: () => void;
+  showStartNewChat: boolean;
+  onStartNewChat: () => void;
+  onOpenFile: (() => void) | null;
 }) {
+  const warnings = agent.nameWarnings ?? [];
+  const firstWarning = warnings[0];
+  const unusableBound = thisChat !== null && !pickable(agent);
+
   return (
     <div
-      className="flex h-32 flex-col gap-1 overflow-hidden rounded-lg border border-border-subtle p-3"
+      className="shrink-0 border-b border-border-subtle px-3.5 pt-3 pb-2.5"
       title={agent.path && agent.level !== "builtin" ? fileAddress(agent) : undefined}
     >
-      <div className="flex min-h-8 items-center justify-between gap-2">
-        <p className="truncate text-sm font-medium">{agent.name}</p>
-        {action && pickable(agent) ? (
+      <div className="flex items-center justify-between gap-2.5">
+        <div className="flex min-w-0 items-baseline gap-2.5">
+          <span className="truncate text-sm font-semibold text-foreground">{agent.name}</span>
+          {thisChat ? (
+            <ThreadAgentDefinition threadId={thisChat} />
+          ) : onOpenFile ? (
+            <button
+              type="button"
+              className="shrink-0 text-xs font-medium text-jade-text underline-offset-2 hover:underline"
+              onClick={onOpenFile}
+            >
+              <Trans>View definition</Trans>
+            </button>
+          ) : null}
+        </div>
+        {showStartNewChat ? (
           <Button
-            variant="secondary"
+            type="button"
+            variant="outline"
             size="sm"
-            className={cn(
-              "shrink-0",
-              action.touchOnly && "hidden [@media(hover:none)]:inline-flex coarse:inline-flex",
-            )}
-            onClick={onUse}
+            className="h-7 shrink-0 px-2.5 text-xs font-medium"
+            onClick={onStartNewChat}
           >
-            {action.label}
+            <Trans>Start new chat</Trans>
           </Button>
         ) : null}
       </div>
+
       {agent.description ? (
-        <p className="line-clamp-2 text-sm text-foreground" title={agent.description}>
+        <p className="mt-1 line-clamp-2 text-xs leading-relaxed text-muted-foreground">
           {agent.description}
         </p>
       ) : null}
-      {thisChat ? <ThreadAgentDefinition threadId={thisChat} /> : null}
+
+      {firstWarning ? (
+        <div
+          role="status"
+          className="mt-2 flex items-center justify-between gap-2 rounded-md border border-warning/35 bg-warning-tint px-2.5 py-1.5 text-xs text-warning-ink"
+          title={warnings.map(findingSentence).join("\n")}
+        >
+          <div className="flex min-w-0 items-center gap-1.5">
+            <AlertTriangle aria-hidden className="size-3.5 shrink-0" />
+            <span className="truncate">{findingSentence(firstWarning)}</span>
+          </div>
+          {onOpenFile ? (
+            <button
+              type="button"
+              className="shrink-0 text-xs font-medium text-jade-text underline-offset-2 hover:underline"
+              onClick={onOpenFile}
+            >
+              <Trans>Open file</Trans>
+            </button>
+          ) : null}
+        </div>
+      ) : null}
+
+      {unusableBound && agent.unavailableReasons.length > 0 ? (
+        <div
+          role="status"
+          className="mt-2 flex items-center justify-between gap-2 rounded-md border border-warning/35 bg-warning-tint px-2.5 py-1.5 text-xs text-warning-ink"
+        >
+          <div className="flex min-w-0 items-center gap-1.5">
+            <AlertTriangle aria-hidden className="size-3.5 shrink-0" />
+            <span className="truncate">{agent.unavailableReasons[0]}</span>
+          </div>
+          {onOpenFile ? (
+            <button
+              type="button"
+              className="shrink-0 text-xs font-medium text-jade-text underline-offset-2 hover:underline"
+              onClick={onOpenFile}
+            >
+              <Trans>Open file</Trans>
+            </button>
+          ) : null}
+        </div>
+      ) : null}
     </div>
   );
 }
 
 function Unusable({ agent, onOpenFile }: { agent: AgentCatalogItem; onOpenFile: () => void }) {
   return (
-    <div id={`agent-unusable-${agent.slug}`} className="flex flex-col gap-1 px-2 pt-1.5 text-sm">
+    <div id={`agent-unusable-${agent.slug}`} className="flex flex-col gap-1.5 px-3.5 pt-3 text-sm">
       <p className="text-muted-foreground">
         <Trans>Can't be used right now.</Trans>
       </p>
@@ -512,7 +659,11 @@ function Unusable({ agent, onOpenFile }: { agent: AgentCatalogItem; onOpenFile: 
         ))}
       </ul>
       {agent.path && agent.level !== "builtin" ? (
-        <button type="button" className="text-button self-start" onClick={onOpenFile}>
+        <button
+          type="button"
+          className="self-start text-xs font-medium text-jade-text underline-offset-2 hover:underline"
+          onClick={onOpenFile}
+        >
           {t`Open ${fileName(agent)}`}
         </button>
       ) : null}
@@ -520,10 +671,51 @@ function Unusable({ agent, onOpenFile }: { agent: AgentCatalogItem; onOpenFile: 
   );
 }
 
+type ModelEntry = {
+  option: ModelOption;
+  when: string | null;
+  isDefault: boolean;
+};
+
+function sortStarredFirst<T>(items: readonly T[], isFav: (item: T) => boolean): T[] {
+  return [...items.filter(isFav), ...items.filter((item) => !isFav(item))];
+}
+
+function buildOwnModelEntries(
+  agent: AgentCatalogItem,
+  models: readonly ModelOption[],
+): ModelEntry[] {
+  const byId = new Map(models.map((m) => [m.id, m]));
+  const rawDefaults: AgentModelDefault[] = agent.modelDefaults ?? [];
+  const entries: ModelEntry[] = [];
+  const seen = new Set<string>();
+
+  if (agent.model) {
+    const opt = byId.get(agent.model);
+    if (opt) {
+      const matching = rawDefaults.find((entry) => entry.model === agent.model);
+      entries.push({ option: opt, when: matching?.when ?? null, isDefault: true });
+      seen.add(opt.id);
+    }
+  }
+
+  for (const entry of rawDefaults) {
+    if (seen.has(entry.model)) continue;
+    const opt = byId.get(entry.model);
+    if (!opt) continue;
+    entries.push({ option: opt, when: entry.when ?? null, isDefault: entry.model === agent.model });
+    seen.add(opt.id);
+  }
+
+  return entries;
+}
+
 function ModelChoices({
   agent,
   runsOn,
   models,
+  favoriteModels,
+  onToggleFavoriteModel,
   failed,
   onRetry,
   experimentalOpen,
@@ -533,6 +725,8 @@ function ModelChoices({
   agent: AgentCatalogItem;
   runsOn: string | null;
   models: ModelOption[] | null;
+  favoriteModels: ReadonlySet<string>;
+  onToggleFavoriteModel: (id: string) => void;
   failed: boolean;
   onRetry: () => void;
   experimentalOpen: boolean | null;
@@ -540,17 +734,38 @@ function ModelChoices({
   onChoose: (id: string) => void;
 }) {
   const listRef = useRef<HTMLElement | null>(null);
-  const toggleRef = useRef<HTMLButtonElement | null>(null);
   const noteId = useId();
+  const [hasMoreBelow, setHasMoreBelow] = useState(false);
+
+  const updateScrollCue = useCallback(() => {
+    const el = listRef.current;
+    if (!el) return;
+    setHasMoreBelow(el.scrollHeight - el.clientHeight - el.scrollTop > 8);
+  }, []);
+
   useLayoutEffect(() => {
     const list = listRef.current;
     if (!list) return;
     list.scrollTop = 0;
-    list.querySelector("[aria-current]")?.scrollIntoView({ block: "nearest" });
-  }, [agent.slug, models === null]);
+    list.querySelector("[aria-selected='true']")?.scrollIntoView({ block: "nearest" });
+    updateScrollCue();
+  }, [agent.slug, models === null, updateScrollCue]);
+
+  useEffect(() => {
+    const el = listRef.current;
+    if (!el) return;
+    const frame = requestAnimationFrame(updateScrollCue);
+    const observer = new ResizeObserver(updateScrollCue);
+    observer.observe(el);
+    return () => {
+      cancelAnimationFrame(frame);
+      observer.disconnect();
+    };
+  }, [experimentalOpen, models?.length, agent.slug, updateScrollCue]);
+
   if (!models)
     return (
-      <div className="app-scroll">
+      <div className="p-2.5">
         {failed ? (
           <InlineErrorRow message={t`Couldn't load models.`} onRetry={onRetry} />
         ) : (
@@ -560,81 +775,207 @@ function ModelChoices({
         )}
       </div>
     );
-  const pinned = (option: ModelOption) => option.id === agent.model || option.id === runsOn;
-  const listed = [
-    ...models.filter((option) => option.id === agent.model),
-    ...models.filter((option) => option.id !== agent.model && (option.newest || pinned(option))),
-  ];
-  const primary = listed.filter((option) => option.tier === "primary");
-  const experimental = listed.filter((option) => option.tier === "experimental");
-  const open = experimentalOpen ?? experimental.some(pinned);
-  const row = (option: ModelOption) => (
-    <li key={option.id}>
-      <ListRow
-        density="menu"
-        disabled={!option.available}
-        current={option.id === runsOn}
-        leading={<ModelMark maker={option.maker} />}
-        title={option.name}
-        meta={option.id === agent.model ? t`Default` : undefined}
-        onOpen={() => onChoose(option.id)}
-      />
-    </li>
+
+  const ownEntries = sortStarredFirst(buildOwnModelEntries(agent, models), (entry) =>
+    favoriteModels.has(entry.option.id),
   );
-  return (
-    <section
-      ref={listRef}
-      aria-label={t`Model for ${agent.name}`}
-      className={cn("app-scroll flex flex-col", experimental.length > 0 && !open && "scroll-pb-11")}
-    >
-      {runsOn && !runsAvailable(models, runsOn) ? (
-        <p className="px-2 pb-1 text-xs text-muted-foreground">
-          {t`${modelName(models, runsOn)} isn't available now, so replies use ${agent.model ? modelName(models, agent.model) : t`the default model`}.`}
-        </p>
-      ) : null}
-      <ul className="flex flex-col">{primary.map(row)}</ul>
-      {experimental.length > 0 ? (
-        <>
-          <div className={cn("bg-card", !open && "sticky bottom-0")}>
-            <ListRow
-              ref={toggleRef}
-              density="menu"
-              leading={<DisclosureMark open={open} />}
-              title={<span className="text-muted-foreground">{t`Experimental`}</span>}
-              trailing={
-                open ? (
-                  <span
-                    id={noteId}
-                    className="flex shrink-0 items-center gap-1 rounded bg-warning-tint px-1.5 py-0.5 text-[11px] text-warning-ink"
-                  >
-                    <AlertTriangle aria-hidden className="size-3 shrink-0" />
-                    <span>{t`Less tested, less reliable`}</span>
-                  </span>
-                ) : undefined
-              }
-              controlProps={{ "aria-expanded": open }}
-              describedBy={open ? noteId : undefined}
-              onOpen={() => {
-                onExperimentalOpen(!open);
-                if (open) return;
-                requestAnimationFrame(() => {
-                  const list = listRef.current;
-                  const toggle = toggleRef.current;
-                  if (!list || !toggle) return;
-                  list.scrollTop +=
-                    toggle.getBoundingClientRect().top - list.getBoundingClientRect().top;
-                });
-              }}
-            />
+  const ownIds = new Set(ownEntries.map((entry) => entry.option.id));
+  const pinned = (option: ModelOption) => option.id === agent.model || option.id === runsOn;
+  const remaining = models.filter(
+    (option) => !ownIds.has(option.id) && (option.newest || pinned(option)),
+  );
+  const otherPrimary = sortStarredFirst(
+    remaining.filter((option) => option.tier === "primary"),
+    (option) => favoriteModels.has(option.id),
+  );
+  const experimental = sortStarredFirst(
+    remaining.filter((option) => option.tier === "experimental"),
+    (option) => favoriteModels.has(option.id),
+  );
+  const open = experimentalOpen ?? experimental.some((option) => option.id === runsOn);
+
+  const renderModelRow = (option: ModelOption, when: string | null, isDefault: boolean) => {
+    const selected = option.id === runsOn;
+    const fav = favoriteModels.has(option.id);
+    const disabled = !option.available;
+    return (
+      <li key={option.id} className="group/model">
+        <div
+          role="option"
+          tabIndex={disabled ? -1 : 0}
+          data-list-item={disabled ? undefined : ""}
+          aria-selected={selected}
+          aria-current={selected || undefined}
+          aria-disabled={disabled || undefined}
+          className={cn(
+            "flex w-full items-start gap-2 rounded-md px-2 py-1.5 text-left transition-colors outline-none focus-visible:ring-2 focus-visible:ring-focus",
+            disabled
+              ? "pointer-events-none opacity-50"
+              : selected
+                ? "cursor-pointer bg-ink-fill-strong"
+                : "cursor-pointer hover:bg-ink-fill",
+          )}
+          onClick={() => {
+            if (!disabled) onChoose(option.id);
+          }}
+          onKeyDown={(event) => {
+            if (!disabled && (event.key === "Enter" || event.key === " ")) {
+              event.preventDefault();
+              onChoose(option.id);
+            }
+          }}
+        >
+          <span className="mt-0.5 inline-flex size-4 shrink-0 items-center justify-center text-foreground">
+            <ModelMark maker={option.maker} />
+          </span>
+          <div className="min-w-0 flex-1">
+            <div className="flex items-center gap-2">
+              <span className="truncate text-sm font-medium text-foreground">{option.name}</span>
+              {isDefault ? (
+                <span className="shrink-0 text-[11px] font-medium text-jade-text">
+                  <Trans>Default</Trans>
+                </span>
+              ) : null}
+            </div>
+            {when ? (
+              <div className="mt-0.5 text-xs leading-snug text-muted-foreground">{when}</div>
+            ) : null}
           </div>
-          {open ? <ul className="flex flex-col">{experimental.map(row)}</ul> : null}
-        </>
-      ) : null}
-    </section>
+          <button
+            type="button"
+            aria-pressed={fav}
+            aria-label={
+              fav ? t`Remove ${option.name} from favourites` : t`Favourite ${option.name}`
+            }
+            title={fav ? t`Remove favourite` : t`Favourite`}
+            className={cn(
+              "inline-flex size-5.5 shrink-0 items-center justify-center rounded-sm transition-opacity hover:bg-ink-fill-strong focus-visible:opacity-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus",
+              fav
+                ? "text-warning opacity-100"
+                : "text-muted-foreground opacity-0 group-hover/model:opacity-100 group-focus-within/model:opacity-100 hover:text-foreground",
+            )}
+            onClick={(event) => {
+              event.stopPropagation();
+              onToggleFavoriteModel(option.id);
+            }}
+          >
+            <Star aria-hidden className={cn("size-3.5", fav && "fill-current")} />
+          </button>
+        </div>
+      </li>
+    );
+  };
+
+  return (
+    <div className="relative flex min-h-0 flex-1 flex-col">
+      <section
+        ref={listRef}
+        aria-label={t`Model for ${agent.name}`}
+        onScroll={updateScrollCue}
+        className="app-scroll flex min-h-0 flex-1 flex-col overflow-y-auto px-2.5 pt-2 pb-4"
+      >
+        {runsOn && !runsAvailable(models, runsOn) ? (
+          <p className="px-2 pb-1.5 text-xs text-muted-foreground">
+            {t`${modelName(models, runsOn)} isn't available now, so replies use ${agent.model ? modelName(models, agent.model) : t`the default model`}.`}
+          </p>
+        ) : null}
+
+        {ownEntries.length > 0 ? (
+          <>
+            <div className="px-2 pt-0.5 pb-1 text-[11px] font-semibold text-muted-foreground">
+              {t`${agent.name} models`}
+            </div>
+            <ul aria-label={t`${agent.name} models`} className="flex flex-col gap-0.5">
+              {ownEntries.map((entry) => renderModelRow(entry.option, entry.when, entry.isDefault))}
+            </ul>
+            {otherPrimary.length > 0 ? (
+              <>
+                <div className="px-2 pt-2.5 pb-1 text-[11px] font-semibold text-muted-foreground">
+                  <Trans>Other models</Trans>
+                </div>
+                <ul aria-label={t`Other models`} className="flex flex-col gap-0.5">
+                  {otherPrimary.map((option) => renderModelRow(option, null, false))}
+                </ul>
+              </>
+            ) : null}
+          </>
+        ) : (
+          <ul aria-label={t`Models`} className="flex flex-col gap-0.5">
+            {otherPrimary.map((option) => renderModelRow(option, null, false))}
+          </ul>
+        )}
+
+        {experimental.length > 0 ? (
+          <>
+            <button
+              type="button"
+              aria-expanded={open}
+              aria-describedby={open ? noteId : undefined}
+              className="mt-1 flex w-full items-center gap-1.5 rounded-md px-2 py-1.5 text-left text-xs font-medium text-muted-foreground transition-colors hover:bg-ink-fill hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus"
+              onClick={() => {
+                const next = !open;
+                onExperimentalOpen(next);
+                if (next) {
+                  requestAnimationFrame(() => {
+                    const el = listRef.current;
+                    if (el) el.scrollTo({ top: el.scrollHeight, behavior: "smooth" });
+                  });
+                }
+              }}
+            >
+              <ChevronRight
+                aria-hidden
+                className={cn("size-3.5 shrink-0 transition-transform", open && "rotate-90")}
+              />
+              <span>
+                <Trans>Experimental models</Trans>
+              </span>
+            </button>
+            {open ? (
+              <>
+                <div
+                  id={noteId}
+                  role="note"
+                  className="mx-1 my-1 flex items-center gap-1.5 rounded-md border border-warning/35 bg-warning-tint px-2 py-1 text-[11.5px] text-warning-ink"
+                >
+                  <AlertTriangle aria-hidden className="size-3.5 shrink-0" />
+                  <span className="truncate">
+                    <Trans>Less tested, so replies may be less reliable.</Trans>
+                  </span>
+                </div>
+                <ul aria-label={t`Experimental models`} className="flex flex-col gap-0.5">
+                  {experimental.map((option) => renderModelRow(option, null, false))}
+                </ul>
+              </>
+            ) : null}
+          </>
+        ) : null}
+      </section>
+
+      <div
+        aria-hidden
+        className={cn(
+          "pointer-events-none absolute inset-x-0 bottom-0 flex h-8 items-end justify-end bg-gradient-to-b from-transparent to-card/90 px-3 pb-1 transition-opacity",
+          hasMoreBelow ? "opacity-100" : "opacity-0",
+        )}
+      >
+        <span className="rounded-full border border-border-subtle bg-card px-2 py-0.5 text-[10.5px] font-medium text-muted-foreground shadow-raise">
+          <Trans>More models ↓</Trans>
+        </span>
+      </div>
+    </div>
   );
 }
 
-function ReasoningChoices({
+function defaultEffortOfModel(efforts: readonly string[]): string | null {
+  if (efforts.length === 0) return null;
+  if (efforts.includes("medium")) return "medium";
+  if (efforts.includes("high")) return "high";
+  const nonOff = efforts.find((level) => level !== "none");
+  return nonOff ?? efforts[0] ?? null;
+}
+
+function ThinkingBar({
   model,
   own,
   thinksAt,
@@ -646,31 +987,46 @@ function ReasoningChoices({
   onChoose: (level: string | null) => void;
 }) {
   if (!model || model.efforts.length === 0) return null;
-  const levels: (string | null)[] = [...(own === null ? [null] : []), ...model.efforts];
+  const defaultLevel = own ?? defaultEffortOfModel(model.efforts);
+  const activeLevel = thinksAt ?? defaultLevel;
+
   return (
-    <section aria-label={t`Reasoning on ${model.name}`} className="shrink-0">
-      <div aria-hidden className={dropdownMenuSeparatorClass} />
-      <p className={cn(dropdownGroupLabelClass, "pt-0.5 pb-1")}>{t`Thinking`}</p>
-      <ul data-list-row className="flex flex-wrap gap-1">
-        {levels.map((level) => (
-          <li key={level ?? "default"}>
+    <div className="flex shrink-0 items-center justify-between gap-2.5 border-t border-border-subtle bg-card px-3.5 py-2.5">
+      <span className="whitespace-nowrap text-xs font-medium text-muted-foreground">
+        <Trans>Thinking</Trans>
+      </span>
+      <fieldset
+        aria-label={t`Thinking level`}
+        className="m-0 flex flex-wrap items-center gap-1 border-0 p-0"
+      >
+        {model.efforts.map((level) => {
+          const active = level === activeLevel;
+          const isDefault = level === defaultLevel;
+          return (
             <button
+              key={level}
               type="button"
-              data-list-item={level === thinksAt || undefined}
-              aria-current={level === thinksAt || undefined}
+              data-list-item={active ? "" : undefined}
+              aria-pressed={active}
               className={cn(
-                dropdownRowVariants({ selected: level === thinksAt }),
-                "w-auto gap-1.5",
+                "inline-flex h-6.5 items-center gap-1 rounded-md px-2 text-xs font-medium whitespace-nowrap transition-colors outline-none focus-visible:ring-2 focus-visible:ring-focus",
+                active
+                  ? "bg-ink-fill-strong text-foreground"
+                  : "text-muted-foreground hover:bg-ink-fill hover:text-foreground",
               )}
-              onClick={() => onChoose(level)}
+              onClick={() => onChoose(isDefault ? null : level)}
             >
-              {level ? reasoningName(level) : t`Default`}
-              {level && level === own ? <LabelNote>{t`Default`}</LabelNote> : null}
+              <span>{reasoningName(level)}</span>
+              {isDefault ? (
+                <span className="text-[10.5px] font-medium text-jade-text">
+                  <Trans>Default</Trans>
+                </span>
+              ) : null}
             </button>
-          </li>
-        ))}
-      </ul>
-    </section>
+          );
+        })}
+      </fieldset>
+    </div>
   );
 }
 

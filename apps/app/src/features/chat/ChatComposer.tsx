@@ -33,6 +33,7 @@ type ChatComposerProps = {
   writeMode: AiWriteMode;
   onWriteModeChange: (mode: AiWriteMode) => void;
   composerStrip?: ReactNode;
+  swapBanner?: ReactNode;
   fileDropActive: boolean;
   availableSkills: ReturnType<typeof useThreadAvailableSkills>["skills"];
   referenceCatalog: ReturnType<typeof useReferenceBrowserCatalog>;
@@ -57,6 +58,7 @@ function ChatComposerComponent({
   writeMode,
   onWriteModeChange,
   composerStrip,
+  swapBanner,
   fileDropActive,
   availableSkills,
   referenceCatalog,
@@ -109,6 +111,7 @@ function ChatComposerComponent({
               </div>
             ) : null}
             <DraftDock dock={dock} />
+            {swapBanner}
           </>
         }
         running={running}

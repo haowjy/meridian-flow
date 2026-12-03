@@ -13,6 +13,7 @@ import {
   apiThreadModelRequestsDebugPath,
   apiThreadSkillsPath,
   apiThreadSnapshotPath,
+  apiThreadSwapPreviewPath,
   apiThreadTranscriptPath,
   apiThreadTurnContextPreviewDebugPath,
   apiThreadTurnRetryPath,
@@ -43,9 +44,11 @@ import {
 import type {
   EnqueueThreadControlRequest,
   EnqueueThreadControlResponse,
+  ThreadSwapPreview,
+  ThreadSwapPreviewRequest,
   WithdrawThreadControlResponse,
 } from "@meridian/contracts/threads";
-import { threadSchema, turnSchema } from "@meridian/contracts/threads";
+import { threadSchema, threadSwapPreviewSchema, turnSchema } from "@meridian/contracts/threads";
 import type { RebindThreadWorkRequest, RebindThreadWorkResponse } from "@meridian/contracts/works";
 
 import type { HttpResult } from "@meridian/thread-client";
@@ -86,6 +89,17 @@ export function handoffThread(
   request: HandoffThreadRequest,
 ): Promise<Thread> {
   return postJson(apiThreadHandoffPath(sourceThreadId), request, { schema: threadSchema });
+}
+
+export function previewThreadSwap(
+  threadId: string,
+  request: ThreadSwapPreviewRequest,
+  signal?: AbortSignal,
+): Promise<ThreadSwapPreview> {
+  return postJson(apiThreadSwapPreviewPath(threadId), request, {
+    schema: threadSwapPreviewSchema,
+    signal,
+  });
 }
 
 export function retryHandoffBrief(
