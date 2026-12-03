@@ -155,8 +155,8 @@ surfaces, and outlives them:
   [state-machines.md](state-machines.md)). Its Ctrl+Z step goes into each editor showing one of
   its documents in Live or in a draft of the press's scope that lists it (`editorsOf`), so two
   drafts on one chapter each get theirs.
-- `notices` (`DraftNotices`) holds one notice per draft: the latest Discard or Apply, each with
-  its press's one Undo (a closure the notice calls), shown only on the surface it was made on.
+- `notices` (`DraftNotices`) holds one notice per draft, shown only on the surface it was made on.
+  An Apply or Discard carries its press's one Undo (a closure the notice calls).
   A delete's notice is the same shape, its Undo the tree's own step. In the Changes list a notice is
   said on its rows (`useDraftNoticeWords`). A page has no rows: an Apply or Discard made on a
   document's page, per paragraph or the whole chapter, is a compact `ActionNotice` with Undo
@@ -166,6 +166,12 @@ surfaces, and outlives them:
   and coming back doesn't bring it back. Each host registers the page it shows
   (`DraftNotices.showPage`, from `useDocumentReview`), so a side panel opening or the chapter
   moving to the other pane keeps the notice; it never ends from a component's unmount.
+
+When a chat press skips a Space but changes something, its composer bar's result names the
+reason and keeps the press's Undo. The result gets its own line above the pending changes and
+stays until dismissed or replaced. A partial Undo replaces the press's result with how many
+items returned and why a Space was skipped; the original Undo has been used. When an action
+skips a Space and changes nothing, it still shows a brief failure pill.
 
 An Apply's Undo takes a created document out of Live too; if main shows it, main opens its plain
 draft (`openDraftFile`). After a reload nothing offers a press's Undo.

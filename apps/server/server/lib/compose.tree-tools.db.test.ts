@@ -377,8 +377,8 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
         pendingFolderCount: 0,
       });
       expect(await workCounts()).toEqual({ pendingDocumentCount: 1, pendingFolderCount: 0 });
-      await expect(press(USER_ID, foreignList, "discard")).rejects.toMatchObject({
-        statusCode: 403,
+      expect(await press(USER_ID, foreignList, "discard")).toMatchObject({
+        skippedLists: [{ listId: foreignList, reason: "unavailable" }],
       });
 
       await setMount({ restore: true, mode: "read" });
@@ -389,7 +389,9 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
         canApply: false,
         canDiscard: true,
       });
-      await expect(press(USER_ID, foreignList, "apply")).rejects.toMatchObject({ statusCode: 403 });
+      expect(await press(USER_ID, foreignList, "apply")).toMatchObject({
+        skippedLists: [{ listId: foreignList, reason: "read-only" }],
+      });
       await press(USER_ID, foreignList, "discard");
       expect((await review()).items.map(({ listId }) => listId)).toEqual([SOURCE_ID]);
       expect((await review()).folders).toEqual([]);

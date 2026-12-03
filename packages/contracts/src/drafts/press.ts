@@ -19,12 +19,18 @@ export type PressRequest = PressAction & {
   liveVersions?: { documentId: DocumentId; version: string }[];
 };
 
+export type SkippedPressList = {
+  listId: string;
+  reason: "unavailable" | "read-only";
+};
+
 export type PressResult = PressAction & {
   status: "pressed";
   commandId: CommandId;
   documents: DocumentId[];
   items: { node: string; tree?: true }[];
   trashed?: string[];
+  skippedLists?: SkippedPressList[];
 };
 
 export type PressUndoResult = {
@@ -33,4 +39,5 @@ export type PressUndoResult = {
   pressCommandId: CommandId;
   documents: DocumentId[];
   tree: string[];
+  skippedLists?: SkippedPressList[];
 };

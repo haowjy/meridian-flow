@@ -1,3 +1,4 @@
+import { t } from "@lingui/core/macro";
 import type { CommandDriver } from "@meridian/command-driver";
 import {
   type DocumentId,
@@ -12,6 +13,7 @@ import type {
   PressResult,
   PressScope,
   PressUndoResult,
+  SkippedPressList,
 } from "@meridian/contracts/drafts";
 import type { TreeListRef } from "@meridian/contracts/protocol";
 import type { Work } from "@meridian/contracts/works";
@@ -48,9 +50,11 @@ import { projectQueryKeys } from "@/client/query/project-query-keys";
 import { threadQueryKeys } from "@/client/query/thread-query-keys";
 import { cachedOwnerDrafts } from "@/client/query/useOwnerDrafts";
 import { documentBasename, projectWorkDraftFiles } from "@/client/query/work-draft-files";
+import { notifyFailure } from "@/components/app/failure-toast";
 import { dropUndoStep, type PressStep, pushUndoStep } from "@/core/project-tree/tree-undo";
 import type { TreeListSession } from "@/core/tree-list/tree-list-session";
 import { useItemLauncher } from "@/features/project/review-launch";
+import { skippedSpaceLabels } from "./skipped-space-labels";
 
 type Verdict = "apply" | "discard";
 type Scope = PressAction["scope"];
@@ -63,12 +67,32 @@ type Pressed = {
   placement: Placement;
   landed: number;
   trashed: number;
+  skippedLists?: readonly SkippedPressList[];
 };
 type Unpressed = "failed" | "told";
 type PressTarget = { action: PressAction; documents: readonly string[] | null; whole: boolean };
 
 export type DraftItemRef = { documentId: string; itemKey: string; listId?: string };
 export type WorkDraftCommands = ReturnType<typeof usePressCommands>;
+
+function reportSkippedFailure(
+  key: string,
+  action: Verdict | "undo",
+  skipped: readonly SkippedPressList[],
+) {
+  const title = {
+    apply: () => t`Couldn't apply`,
+    discard: () => t`Couldn't discard`,
+    undo: () => t`Couldn't undo`,
+  }[action]();
+  const labels = skippedSpaceLabels(skipped);
+  notifyFailure({
+    key,
+    title,
+    reason: labels.length > 1 ? t`Space access changed` : labels[0],
+    brief: true,
+  });
+}
 
 export function usePressCommands({
   projectId,
@@ -105,14 +129,12 @@ export function usePressCommands({
     const workKey = work ? workNoticeKey(work.id) : "";
     const scopedNoticeId = surface === "changes" ? listId : null;
     const keyOf = (base: string) => listNoticeKey(base, scopedNoticeId);
-    const noticeOf = (scope: Scope) =>
-      keyOf(
-        scope.kind === "work"
-          ? workKey
-          : scope.kind === "draft" || scope.kind === "turn"
-            ? scope.draft
-            : (parseDraftItemKey(scope.item)?.draftId ?? draftId),
-      );
+    const noticeOf = (scope: Scope) => {
+      if (scope.kind === "work") return keyOf(workKey);
+      if (scope.kind === "turn") return keyOf(surface === "strip" ? draftId : scope.draft);
+      if (scope.kind === "draft") return keyOf(scope.draft);
+      return keyOf(parseDraftItemKey(scope.item)?.draftId ?? draftId);
+    };
     const rows = (scope?: Scope) =>
       [...new Set([...drafts, ...(scope ? pressDrafts(scope) : [])])].flatMap(
         (draft) => cachedOwnerDrafts(queryClient, projectId, draft) ?? [],
@@ -214,18 +236,36 @@ export function usePressCommands({
       verdict: PressAction["verdict"],
       pressed: Pressed,
       editor: EditorPressStep,
+      where: NoticeSurface,
       dropped: () => void,
     ): PressEntry => {
       const taken = pressed.took;
       const { seat, place } = seatOf(taken, async () => (await entry.undo()).ok);
       place(pressed.placement);
       const undo = async (): Promise<Undone> => {
+        const noticeKey = noticeOf(scope);
+        const oldNoticeId = notices.get(noticeKey)?.id;
         const main = presented?.mainDocumentId(projectId);
         const answer = await unpress(pressed.commandId, pressed.drafts, scope);
         if (typeof answer === "string")
           return answer === "told" ? { ok: false, told: true } : { ok: false };
+        if (answer.skippedLists?.length) {
+          const restored = new Set([...answer.documents, ...answer.tree]).size;
+          if (restored === 0) {
+            reportSkippedFailure(`unpress:${pressed.commandId}`, "undo", answer.skippedLists);
+          } else if (notices.get(noticeKey)?.id === oldNoticeId) {
+            notices.showRestored({
+              projectId,
+              draftId: noticeKey,
+              surface: where,
+              count: restored,
+              documentsOnly: answer.documents.length === restored,
+              skippedLists: answer.skippedLists,
+            });
+          }
+        }
         const created = rows().find((row) => row.documentId === main && row.isNew);
-        if (verdict === "apply" && created && main && taken.includes(main))
+        if (verdict === "apply" && created && main && answer.tree.includes(main))
           for (const file of projectWorkDraftFiles([created], null))
             openDraftFile(file, created.draftId);
         return { ok: true };
@@ -254,10 +294,24 @@ export function usePressCommands({
       editor: EditorPressStep,
     ): PressEntry => {
       const { turn, draft } = scope;
-      const step: PressEntry = remember(scope, "restore", pressed, editor, () => {
+      const noticeKey = noticeOf(scope);
+      const where = noticeSurface(null, noticeKey);
+      let shown: number | null = null;
+      const step: PressEntry = remember(scope, "restore", pressed, editor, where, () => {
+        if (shown !== null) notices.end(noticeKey, shown);
         const entry = owner.restore(turn, draft);
         if (entry?.kind === "in-force" && entry.press === step) owner.setRestore(turn, draft, null);
       });
+      if (pressed.skippedLists?.length)
+        shown = notices.showRestored({
+          projectId,
+          draftId: noticeKey,
+          surface: where,
+          count: pressed.took.length,
+          documentsOnly: false,
+          skippedLists: pressed.skippedLists,
+          undo: () => void step.undo(),
+        });
       owner.setRestore(turn, draft, { kind: "in-force", press: step }, pressed.landed);
       return step;
     };
@@ -306,8 +360,7 @@ export function usePressCommands({
         ),
       );
       const saw = targetListId
-        ? (lists[0]?.listed.lists?.find((entry) => entry.listId === targetListId)?.saw ??
-          lists[0]?.listed.saw)
+        ? lists[0]?.listed.lists?.find((entry) => entry.listId === targetListId)?.saw
         : lists[0]?.listed.saw;
       const record = await submitPress(live, {
         projectId,
@@ -325,11 +378,19 @@ export function usePressCommands({
       await refresh(scope);
       if (settled?.state !== "done" || settled.outcome?.status !== "done") return "failed";
       const result = settled.outcome.result as PressResult;
+      const took = [...new Set([...result.documents, ...result.items.map((item) => item.node)])];
+      if (took.length === 0 && result.skippedLists?.length)
+        reportSkippedFailure(
+          `press:${record.sendId}`,
+          verdict === "restore" ? "undo" : verdict,
+          result.skippedLists,
+        );
       return {
         commandId: record.sendId,
         drafts: pressed,
         trashed: result.trashed?.length ?? 0,
-        took: [...new Set([...result.documents, ...result.items.map((item) => item.node)])],
+        took,
+        skippedLists: result.skippedLists,
         placement,
         landed,
       };
@@ -394,7 +455,7 @@ export function usePressCommands({
         }
         const where = noticeSurface(input.documentId, noticeKey);
         let shown: number | null = null;
-        const step = remember(scope, verdict, pressed, editor, () => {
+        const step = remember(scope, verdict, pressed, editor, where, () => {
           if (shown !== null) notices.end(noticeKey, shown);
         });
         entry = step;
@@ -403,6 +464,7 @@ export function usePressCommands({
             projectId,
             draftId: noticeKey,
             surface: where,
+            skippedLists: pressed.skippedLists,
             trashed: pressed.trashed,
             change: scope.kind === "change",
             wholeDraft: scope.kind === "draft" || scope.kind === "work",
@@ -416,6 +478,7 @@ export function usePressCommands({
             projectId,
             draftId: noticeKey,
             surface: where,
+            skippedLists: pressed.skippedLists,
             scope: scope.kind === "change" ? "change" : "draft",
             name: input.name ?? named(documentId),
             count: changed.length,

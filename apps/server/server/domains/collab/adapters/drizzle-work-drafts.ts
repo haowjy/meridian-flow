@@ -16,7 +16,7 @@ import {
 import type { WorkProjectionMutation } from "../../projects/index.js";
 import { type TreeListStore, writeKeysForLists } from "../../tree/index.js";
 import {
-  listsHoldingDraft,
+  listsHoldingDrafts,
   lockDraftForPurge,
   planDraftDisposal,
 } from "./drizzle-draft-tree-lists.js";
@@ -298,7 +298,7 @@ export function createDrizzleWorkDrafts(
                 );
               if (!locked) return null;
               await lockDraftForPurge(db, id);
-              const lists = await listsHoldingDraft(db, id);
+              const lists = await listsHoldingDrafts(db, [id]);
               requireWriteKeys(writeKeysForLists(lists));
               for (const list of lists)
                 if ((await planDraftDisposal(deps.treeLists, list, [id])).length)

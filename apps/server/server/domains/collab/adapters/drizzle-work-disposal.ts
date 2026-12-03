@@ -13,7 +13,7 @@ import type { WorkDraftDisposal } from "../../projects/index.js";
 import { type TreeListStore, writeKeysForLists } from "../../tree/index.js";
 import type { Drafts } from "../domain/drafts.js";
 import {
-  listsHoldingDraft,
+  listsHoldingDrafts,
   lockDraftForPurge,
   planDraftDisposal,
 } from "./drizzle-draft-tree-lists.js";
@@ -35,7 +35,7 @@ export function createDrizzleWorkDraftDisposal(deps: {
       const draft = await deps.drafts.readForWrite(draftId);
       if (!draft) continue;
       await lockDraftForPurge(deps.db, draftId);
-      const lists = await listsHoldingDraft(deps.db, draftId);
+      const lists = await listsHoldingDrafts(deps.db, [draftId]);
       requireWriteKeys(writeKeysForLists(lists));
       for (const list of lists) {
         const pending = await planDraftDisposal(deps.treeLists, list, [draftId]);

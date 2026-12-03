@@ -1,3 +1,5 @@
+import type { SkippedPressList } from "@meridian/contracts/drafts";
+
 export type NoticeSurface =
   | { kind: "changes" }
   | { kind: "strip"; threadId: string | null }
@@ -16,13 +18,23 @@ type Base = {
   projectId: string;
   draftId: string;
   surface: NoticeSurface;
+  skippedLists?: readonly SkippedPressList[];
 };
 
 export const workNoticeKey = (workId: string) => `work:${workId}`;
 export const listNoticeKey = (key: string, listId?: string | null) =>
   listId ? `${key}:${listId}` : key;
 
+type RestoreNotice = Base & {
+  kind: "restored";
+  count: number;
+  documentsOnly: boolean;
+  undo?(): void;
+  dismiss(): void;
+};
+
 export type DraftNotice =
+  | RestoreNotice
   | (Base & {
       kind: "discarded";
       subject: NoticeSubject;
@@ -42,10 +54,7 @@ export type DraftNotice =
       dismiss(): void;
     });
 
-type DiscardInput = {
-  projectId: string;
-  draftId: string;
-  surface: NoticeSurface;
+type DiscardInput = Omit<Base, "id"> & {
   scope: "draft" | "change" | "deleted";
   name: string;
   count?: number;
@@ -141,6 +150,21 @@ export class DraftNotices {
     this.notices.set(input.draftId, {
       ...input,
       kind: "applied",
+      id,
+      dismiss: () => this.end(input.draftId, id),
+    });
+    this.publish();
+    return id;
+  }
+
+  showRestored(input: Omit<RestoreNotice, "id" | "kind" | "dismiss">): number | null {
+    if (this.closed) return null;
+    const id = this.nextId++;
+    const previous = this.notices.get(input.draftId);
+    if (previous) this.onEnd?.(input.draftId, previous.id);
+    this.notices.set(input.draftId, {
+      ...input,
+      kind: "restored",
       id,
       dismiss: () => this.end(input.draftId, id),
     });

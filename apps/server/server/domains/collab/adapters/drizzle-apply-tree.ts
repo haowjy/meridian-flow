@@ -70,7 +70,9 @@ export function createApplyTreeOperations(input: {
     if (applied) {
       await currentDrizzleDb(input.db)
         .insert(applyCommandTrees)
-        .values({ commandId: click.commandId, draftId });
+        .values({ commandId: click.commandId, draftId })
+        // Each list stores its own tree command; the receipt here indexes the draft once.
+        .onConflictDoNothing();
       for (const documentId of documents)
         runAfterDrizzleCommit(() => input.onCommitted(documentId));
     }
