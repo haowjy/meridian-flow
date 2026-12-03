@@ -2563,7 +2563,15 @@ msgid "Create your first space"
 msgstr ""
 
 #: src/features/chat/command-descriptor.ts
+msgid "Created"
+msgstr ""
+
+#: src/features/chat/command-descriptor.ts
 msgid "Created a Work"
+msgstr ""
+
+#: src/features/chat/command-descriptor.ts
+msgid "Created file"
 msgstr ""
 
 #. js-lingui-explicit-id

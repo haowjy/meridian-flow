@@ -47,7 +47,7 @@ export function toolCommand(tool: ToolView): ToolCommand {
     case "read":
       return stringInput(toolInputObject(tool), "format") === "outline" ? "skim" : "read";
     case "write":
-      return writeCommand(toolInputObject(tool));
+      return writeCommand(tool);
     case "edit":
       return editCommand(toolInputObject(tool));
     case "move":
@@ -248,11 +248,12 @@ function workToolCommand(tool: ToolView): ToolCommand {
   }
 }
 
-function writeCommand(input: Record<string, JsonValue>): ToolCommand {
+function writeCommand(tool: ToolView): ToolCommand {
+  const input = toolInputObject(tool);
   const command = stringInput(input, "command");
   switch (command) {
     case "create":
-      return "create";
+      return settledWriteCommand(tool);
     case "copy":
       return "copy";
     case "move":
@@ -270,8 +271,19 @@ function writeCommand(input: Record<string, JsonValue>): ToolCommand {
     case "revert":
       return "undo";
     default:
-      return command ? "unknown" : "create";
+      return command ? "unknown" : settledWriteCommand(tool);
   }
+}
+
+function settledWriteCommand(tool: ToolView): ToolCommand {
+  if (tool.status !== "complete" || documentToolFailed(tool)) return "create";
+  return isCreatedWriteResult(tool.result) ? "create" : "edit";
+}
+
+function isCreatedWriteResult(result: JsonValue | null): boolean {
+  return Boolean(
+    result && typeof result === "object" && !Array.isArray(result) && result.created === true,
+  );
 }
 
 function editCommand(input: Record<string, JsonValue>): ToolCommand {

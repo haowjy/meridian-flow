@@ -620,6 +620,11 @@ export function createWriteHandler(deps: ToolWiringDeps) {
       }
       if (outcome.isError)
         return { isError: true, output: outcome.output, evidence: outcome.evidence };
+      if (creates && address.created && outcome.result.status === "success")
+        outcome = {
+          ...outcome,
+          result: { ...outcome.result, created: true },
+        };
       if (creates && reached?.kept)
         outcome = {
           ...outcome,

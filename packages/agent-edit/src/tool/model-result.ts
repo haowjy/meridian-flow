@@ -80,6 +80,7 @@ export interface AgentEditModelPayload {
   };
   blocks?: AgentEditBlockGroup[];
   concurrent?: AgentEditConcurrentListing;
+  created?: true;
   documentEmpty?: boolean;
   unchanged?: boolean;
 }

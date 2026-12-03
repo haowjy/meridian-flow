@@ -107,9 +107,9 @@ const COMMAND_DESCRIPTORS: Record<ToolCommand, CommandDescriptor> = {
   },
   create: {
     Icon: FilePlus2,
-    phrases: (tool) => documentTenses(tool, t`Writing`, t`Edited`),
+    phrases: (tool) => documentTenses(tool, t`Writing`, t`Created`),
     failureVerb: () => t`Couldn't write`,
-    pathlessTitle: () => t`Edited file`,
+    pathlessTitle: () => t`Created file`,
     expand: "submitted-content",
   },
   copy: {
