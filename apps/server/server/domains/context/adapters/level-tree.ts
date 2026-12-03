@@ -21,7 +21,7 @@ export async function levelTree(store: ContextDocumentStore, root: string) {
     return prefix;
   };
 
-  const directories: string[] = [];
+  const directoryIds = new Map<string, string>();
   const byPath = new Map<string, ContextDocument[]>();
   const blocked = new Set<string>();
   const rootBlocked = tree.documents.some(
@@ -30,7 +30,7 @@ export async function levelTree(store: ContextDocumentStore, root: string) {
   if (rootFolder) {
     for (const folder of tree.folders) {
       const prefix = prefixOf(folder.id);
-      if (prefix) directories.push(prefix.slice(0, -1));
+      if (prefix) directoryIds.set(prefix.slice(0, -1), folder.id);
     }
     for (const document of tree.documents) {
       const prefix = prefixOf(document.folderId);
@@ -46,11 +46,10 @@ export async function levelTree(store: ContextDocumentStore, root: string) {
       else byPath.set(path, [document]);
     }
   }
-  const directoryPaths = new Set(directories);
 
   return {
     byPath,
-    directories,
+    directoryIds,
     classify(path: string) {
       const obstructed = { kind: "obstructed" } as const;
       if (rootBlocked) return obstructed;
@@ -59,7 +58,7 @@ export async function levelTree(store: ContextDocumentStore, root: string) {
         const ancestor = parts.slice(0, i).join("/");
         if (byPath.has(ancestor) || blocked.has(ancestor)) return obstructed;
       }
-      if (directoryPaths.has(path) || blocked.has(path)) return obstructed;
+      if (directoryIds.has(path) || blocked.has(path)) return obstructed;
       const found = byPath.get(path);
       if (!found) return { kind: "absent" } as const;
       const [document] = found;

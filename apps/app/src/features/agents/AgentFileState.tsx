@@ -3,6 +3,7 @@ import { useLingui } from "@lingui/react";
 import {
   type AgentFileStatus,
   type AgentLevel,
+  agentsFileOf,
   agentsLocationOf,
 } from "@meridian/contracts/agents";
 import type { ProjectContextTreeScheme } from "@meridian/contracts/protocol";
@@ -13,6 +14,7 @@ import { FindingsChip, SentenceList } from "./FindingsChip";
 import { type FileTrouble, fileTrouble, findingsOfFile } from "./findings";
 import { PackageSave } from "./PackageSave";
 import { packageFolderOf, statusOf } from "./package-save";
+import { UpstreamFileActions } from "./UpstreamFileActions";
 
 export function agentFileAt(
   files: readonly AgentFileStatus[] | null,
@@ -51,33 +53,41 @@ export function AgentFileState({
   projectId,
   document,
   touch = false,
+  writable,
 }: {
   projectId: string;
   document: OpenDocument;
   touch?: boolean;
+  writable: boolean;
 }) {
   if (document.kind !== "tracked") return null;
   const at = agentsLocationOf(sourceAddress(document.scheme, document.path));
   return at ? (
     <LevelFileState
       projectId={projectId}
+      documentId={document.documentId}
       scheme={document.scheme}
       path={document.path}
       touch={touch}
+      writable={writable}
     />
   ) : null;
 }
 
 function LevelFileState({
   projectId,
+  documentId,
   scheme,
   path,
   touch,
+  writable,
 }: {
   projectId: string;
+  documentId: string;
   scheme: ProjectContextTreeScheme;
   path: string;
   touch: boolean;
+  writable: boolean;
 }) {
   useLingui();
   const files = useAgentFiles(projectId);
@@ -90,12 +100,24 @@ function LevelFileState({
     file,
     findingsOfFile(status?.findings ?? [], at.path.slice(pkg.folder.length)),
   );
+
   return (
     <span className="flex min-w-0 shrink-0 items-center gap-1" data-agent-file-state>
       {trouble ? (
         <TroubleChip
           name={file?.slug ?? at.path.split("/").at(-1) ?? at.path}
           trouble={trouble}
+          touch={touch}
+        />
+      ) : null}
+      {status?.import && file?.upstream === "edited" && !agentsFileOf(at.path) ? (
+        <UpstreamFileActions
+          projectId={projectId}
+          pkg={pkg}
+          path={at.path}
+          status={status}
+          documentId={documentId}
+          writable={writable}
           touch={touch}
         />
       ) : null}

@@ -35,6 +35,7 @@ export interface PackageLevel {
 export interface LivePackageLevel extends PackageLevel {
   level: AgentsLevel;
   held: ReadonlyMap<string, LevelImport>;
+  occupied: ReadonlySet<string>;
   unwritten?: ReadonlySet<string>;
 }
 
@@ -98,7 +99,7 @@ export function createPackageLevels(input: {
   async function fromFiles(userId: string, projectId: string | undefined) {
     const read = async (level: AgentsLevel): Promise<LivePackageLevel> => {
       const live = await input.levelFiles.read({ level, userId, projectId });
-      const { split, held } = levelImports(level, live);
+      const { split, held, occupied } = levelImports(level, live);
       const imports = split.imports.map((item) => ({
         name: item.name,
         package: compile(item.source),
@@ -108,6 +109,7 @@ export function createPackageLevels(input: {
         root: split.root ? compile(split.root) : null,
         imports,
         held,
+        occupied,
         unwritten: live.unwritten,
       };
     };

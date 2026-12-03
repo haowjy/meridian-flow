@@ -14,6 +14,7 @@ import {
   mergeVersion,
   RoomDocs,
   type RoomVersion,
+  STRUCTURE_KEY,
   versionCovers,
 } from "@meridian/document-model";
 import {
@@ -126,6 +127,7 @@ export class DocumentSession {
   private destroyPromise: Promise<void> | null = null;
   private localPersistenceSynced = false;
   private transportAcknowledged = false;
+  private transportSynced = false;
   // A batch the server sent counts too: a session let go before it is saved leaves it beyond the mark.
   private readonly unsaved = new Map<DocKey, DocVersion>();
   private tabQuietTimer: ReturnType<typeof setTimeout> | undefined;
@@ -239,6 +241,20 @@ export class DocumentSession {
     this.publishDocumentWrite(() =>
       writeCodeBlock(this.docs, text, language, { origin: UNTRACKED_ORIGIN }),
     );
+  }
+
+  async replaceCodeText(text: string, language = "source"): Promise<void> {
+    await this.whenSynced();
+    if (!this.transportSynced || !this.canDeliverUnsentEdits() || this.inert || this.schemaFence)
+      throw new Error("The document is not synced and writable");
+    this.history.steps.beforeWrite(null, { joins: false });
+    this.publishDocumentWrite(() => {
+      const changes = writeCodeBlock(this.docs, text, language, { origin: "editor" });
+      this.history.steps.record(changes.filter(({ key }) => key !== STRUCTURE_KEY));
+      this.history.steps.endStep();
+      return changes;
+    });
+    this.history.changed();
   }
 
   private publishDocumentWrite(write: () => readonly DocChange[]): void {
@@ -464,6 +480,7 @@ export class DocumentSession {
   private async watchTransportSync(provider: LoroRoomTransport): Promise<void> {
     await provider.whenSynced;
     if (this.destroyed || provider !== this.transportProvider) return;
+    this.transportSynced = true;
     this.recomputeStatus();
     await this.whenLocalPersistenceSynced();
     this.markContentInitialized();
@@ -485,6 +502,7 @@ export class DocumentSession {
     this.transportProvider = null;
     this.transportState = null;
     this.transportAcknowledged = false;
+    this.transportSynced = false;
     this.status = "detached";
     this.serverHasLocalChanges = false;
     previous.destroy();

@@ -21,7 +21,7 @@ import type {
 } from "./types.js";
 
 const SPAWN_DESCRIPTION =
-  "Run a subagent in its own thread. Omitting `agent` runs a general subagent with your model, tools and permissions but not your instructions. Background runs return immediately and notify you when they finish. A child that stops says what it was missing. A subagent's thread id (`p2`) addresses it for tools.";
+  "Run a subagent in its own thread. Other tools use its ID (`p2`). Omit `agent` for a general subagent with your model, tools and permissions, not your instructions. A child that stops says what it was missing.";
 
 const { "disallowed-tools": _authoringToolList, ...invocationPatchShape } =
   invocationPatchSchema.shape;
@@ -32,7 +32,7 @@ const SpawnOverridesSchema = z
     effort: z
       .string()
       .describe(
-        `How hard the child thinks, least to most: ${effortLevels().join(", ")}. "none" turns thinking off where the model can; a level the child's model doesn't offer runs at the nearest one it does. Omitted or unknown keeps the child's own.`,
+        `Thinking effort: ${effortLevels().join(", ")}. Nearest supported level; omitted or unknown keeps the child's own.`,
       )
       .optional(),
     permission: invocationPatchShape.permission.describe(
@@ -53,13 +53,7 @@ const SpawnOverridesSchema = z
 
 export const SpawnInputSchema = z
   .object({
-    agent: z
-      .string()
-      .min(1)
-      .describe(
-        "Roster name. Omit to run a general subagent with your model, tools and permissions but not your instructions.",
-      )
-      .optional(),
+    agent: z.string().min(1).describe("Roster name.").optional(),
     from: z
       .string()
       .min(1)
@@ -78,13 +72,15 @@ export const SpawnInputSchema = z
     mode: z
       .enum(["foreground", "background"])
       .default("foreground")
-      .describe("foreground (default) waits for the child's report; background returns at once."),
+      .describe(
+        "Foreground waits for the report; background returns at once and notifies you when done.",
+      ),
     append_system_prompt: z
       .string()
       .describe("Extra system-prompt text for this run only.")
       .optional(),
     overrides: SpawnOverridesSchema.describe(
-      "Change this run's model, effort, permission, disallowed_tools, subagents or skills; omitted keys keep the child's own.",
+      "Per-run overrides; omitted keys keep the child's own.",
     ).optional(),
   })
   .strict();

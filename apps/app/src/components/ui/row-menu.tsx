@@ -25,6 +25,7 @@ export type RowMenuItem = {
   label: ReactNode;
   icon: LucideIcon;
   destructive?: boolean;
+  disabled?: boolean;
 };
 
 export type RowMenuEntry =
@@ -107,9 +108,10 @@ function MenuEntries({
   onSelect: (id: string) => void;
 }) {
   if (menu.empty) return <Item disabled>{menu.empty}</Item>;
-  const item = ({ id, label, icon: Icon, destructive }: RowMenuItem) => (
+  const item = ({ id, label, icon: Icon, destructive, disabled }: RowMenuItem) => (
     <Item
       key={id}
+      disabled={disabled}
       data-variant={destructive ? "destructive" : "default"}
       onSelect={() => onSelect(id)}
     >

@@ -240,7 +240,7 @@ and Shift-click are taken in the capture phase (`useEntryRow().select`) before t
 browser tab, and the row's ⋯ and right-click give Move… and Delete for a filed document (the same
 `useEntryMenu`, `EntryDestinationPicker` and `useDeleteContextEntries` as the tree). An Untitled
 row, or a Scratch note (the list doesn't know its owner), grants nothing. The sidebar's sources (also the phone drawer) are one list over every
-tree they can show: Manuscript, Knowledge, Your files and Unfiled, each tree keeping its own
+tree they can show: Space files, Attached spaces, Your files and Unfiled, each tree keeping its own
 expansion. Rows join through `EntrySelectionProvider`.
 Browser routes, recents, and copy requests keep the storage scheme and the path
 within that tree. Convert at the tree boundary. For ownership, use the parsed

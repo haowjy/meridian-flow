@@ -147,7 +147,7 @@ export function createWebToolRegistrations(deps: {
         type: "function",
         name: "web_fetch",
         description:
-          "Read a public web address from the writer, web search, a fetched source, or a connection reply. Use section, range, or find to read part of a long page.",
+          "Read a public web address from the writer, web search, a fetched source, or a connection reply.",
         inputSchema: modelToolSchema(fetchInput),
       },
       input: fetchInput,

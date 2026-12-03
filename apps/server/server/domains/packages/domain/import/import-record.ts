@@ -16,18 +16,30 @@ const taken = z.object({
   unresolved: named.optional(),
 });
 
-const recordSchema = z
-  .object({
-    name: named,
-    url: named.optional(),
-    version: named.optional(),
-    subpath: named.optional(),
-    plugin: named.optional(),
-    dialect: importDialectSchema.optional(),
-    items: paths.optional(),
-    taken,
-    previous: taken
-      .extend({ update: named, replaced: paths, created: paths, deleted: paths })
+const recordFields = z.object({
+  name: named,
+  url: named.optional(),
+  version: named.optional(),
+  subpath: named.optional(),
+  plugin: named.optional(),
+  dialect: importDialectSchema.optional(),
+  items: paths.optional(),
+  taken,
+});
+
+const updateFields = z.object({
+  update: named,
+  members: paths,
+  replaced: paths,
+  created: paths,
+  deleted: paths,
+  removed: z.array(z.object({ folder: named, record: recordFields, deleted: paths })).optional(),
+});
+
+const recordSchema = recordFields
+  .extend({
+    previous: z
+      .union([taken.extend(updateFields.shape), updateFields.extend({ added: z.literal(true) })])
       .optional(),
   })
   .refine(
@@ -76,4 +88,14 @@ export function readPackageImport(files: Record<string, string>): {
 } {
   const text = files[IMPORT_RECORD_PATH];
   return text === undefined ? {} : readImportRecord(text);
+}
+
+export type ImportTaken = ImportRecord["taken"];
+export type ImportPrevious = NonNullable<ImportRecord["previous"]>;
+
+export function writeRestoredRecord(
+  record: Omit<ImportRecord, "previous">,
+  previous: ImportTaken,
+): string {
+  return writeImportRecord({ ...record, taken: taken.parse(previous) });
 }

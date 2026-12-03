@@ -90,6 +90,7 @@ export interface AgentFileStatus {
   shadows: AgentLevel[];
   hiddenBy: AgentLevel | null;
   change: "added" | "changed" | null;
+  upstream?: "same" | "edited" | "added";
 }
 export interface AgentFiles {
   files: AgentFileStatus[];
@@ -110,6 +111,7 @@ export const agentFilesSchema = z.object({
       shadows: z.array(agentLevelSchema),
       hiddenBy: agentLevelSchema.nullable(),
       change: z.enum(["added", "changed"]).nullable(),
+      upstream: z.enum(["same", "edited", "added"]).optional(),
     }),
   ),
   packages: z.array(agentPackageStatusSchema),

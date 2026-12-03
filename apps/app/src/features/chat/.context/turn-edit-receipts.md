@@ -41,7 +41,7 @@ reload show the same `Undone` and its Undo.
 What the turn did in a draft, its text and its tree changes (renames, moves, deletes,
 creates), is the turn's restore, labelled `Undo`. The live Undo (`reverse_turn`)
 takes back the turn's live writes, live tree changes and Work receipts. When a Draft reply
-landed edits in Your files, that Undo also restores the reply's pending draft changes, in
+also edited the Live account folders (`~/.mars/` or `~/.meridian/`), that Undo also restores the reply's pending draft changes, in
 one command. Otherwise a reply that wrote in both shows both actions. A tree row taken by
 either kind of draft restore reads `Undone` (`TurnDraftState`). “Restore” is the name in the code
 and on the wire (`verdict: "restore"`); “Undo” is the label.

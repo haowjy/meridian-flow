@@ -25,6 +25,7 @@ import {
   useDefinitionReading,
 } from "./definition-reading";
 import { unreadableNoticeOf, useDefinitionView } from "./definition-view";
+import { ImportedFileHeader } from "./ImportedFileHeader";
 
 export type DefinitionTarget = {
   kind: DefinitionKind;
@@ -103,6 +104,11 @@ export function DefinitionEditorView({
     [target.level, target.levelPath],
   );
   const status = statusOf(filesQuery?.packages, pkg);
+  const editedFromUpstream =
+    filesQuery?.files.some(
+      ({ level, path, upstream }) =>
+        level === target.level && path === target.levelPath && upstream === "edited",
+    ) ?? false;
   const fileFindings = useMemo(
     () => findingsOfFile(status?.findings ?? [], target.levelPath.slice(pkg.folder.length)),
     [pkg.folder.length, status?.findings, target.levelPath],
@@ -167,28 +173,45 @@ export function DefinitionEditorView({
       if (view.state.kind === "pending") {
         return view.preference === "fields" ? <DefinitionFieldsSkeleton /> : null;
       }
+      const origin = status?.import ? (
+        <ImportedFileHeader
+          projectId={projectId}
+          scheme={target.scheme}
+          path={target.treePath}
+          status={status}
+          documentId={editorProps.documentId}
+          upstreamPath={target.levelPath}
+          editedFromUpstream={editedFromUpstream}
+          pkg={pkg}
+          editable={effectiveEditable}
+        />
+      ) : null;
       if (view.state.kind === "fields" || view.state.kind === "fields-held") {
         return (
-          <DefinitionFields
-            projectId={projectId}
-            scheme={target.scheme}
-            path={target.treePath}
-            editor={mountedEditor}
-            kind={target.kind}
-            slug={target.slug}
-            reading={view.state.reading}
-            filesQuery={filesQuery}
-            status={status}
-            fileFindings={fileFindings}
-            editable={effectiveEditable}
-            held={view.state.kind === "fields-held"}
-            onRevealKey={revealKey}
-          />
+          <>
+            {origin}
+            <DefinitionFields
+              projectId={projectId}
+              editor={mountedEditor}
+              kind={target.kind}
+              slug={target.slug}
+              reading={view.state.reading}
+              filesQuery={filesQuery}
+              fileFindings={fileFindings}
+              editable={effectiveEditable}
+              held={view.state.kind === "fields-held"}
+              onRevealKey={revealKey}
+            />
+          </>
         );
       }
-      return null;
+      return origin;
     },
     [
+      editorProps.documentId,
+      editedFromUpstream,
+      pkg,
+      target.levelPath,
       fileFindings,
       filesQuery,
       inReview,

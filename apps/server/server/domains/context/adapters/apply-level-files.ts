@@ -104,7 +104,7 @@ export async function prepareLevelFiles(
       const paths = await levelTree(store, root.path);
       const results = new Map<string, FileChange>();
       const vacant = new Set<string>();
-      const deleted: string[] = [];
+      const deleted = new Set<string>();
       for (const { path, base, target } of entries) {
         const found = paths.classify(path);
         if (found.kind === "obstructed") {
@@ -119,7 +119,7 @@ export async function prepareLevelFiles(
           } else if (target === undefined) {
             const live = await documentSync.readSourceText(documentId);
             if (live === base) {
-              deleted.push(documentId);
+              deleted.add(documentId);
               results.set(path, { outcome: "deleted", documentId, clashes: 0 });
             } else {
               results.set(path, { outcome: "kept", documentId, text: live, clashes: 0 });
@@ -159,7 +159,24 @@ export async function prepareLevelFiles(
           }
         }
       }
-      if (deleted.length > 0) {
+      for (const folder of input.pruneFolders ?? []) {
+        const id = paths.directoryIds.get(folder);
+        if (!id) continue;
+        const prefix = `${folder}/`;
+        const documents = [...paths.byPath].flatMap(([path, documents]) =>
+          path.startsWith(prefix) ? documents : [],
+        );
+        if (documents.some(({ id }) => !deleted.has(id))) continue;
+        if (
+          [...results].some(
+            ([path, result]) => path.startsWith(prefix) && result.outcome === "created",
+          )
+        )
+          continue;
+        for (const document of documents) deleted.delete(document.id);
+        deleted.add(id);
+      }
+      if (deleted.size > 0) {
         await treeLists.submit({
           lists: [list],
           make: ([{ writer }]) => {

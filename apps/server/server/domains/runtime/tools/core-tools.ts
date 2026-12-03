@@ -3,7 +3,6 @@ import {
   type AgentEditResultV1,
   applyToolInputAliases,
   DeleteToolInputSchema,
-  DOCUMENT_NAMES_DESCRIPTION,
   type DocumentToolCommand,
   DocumentVersionSchema,
   type DocumentView,
@@ -85,74 +84,79 @@ const WorkGoalSchema = z.string().nullable().transform(normalizeWorkGoal);
 
 const WorkStatusSchema = z.string().nullable().transform(normalizeWorkStatus);
 
-const WorkVerboseSchema = z.boolean().describe("Add dates.").optional();
+const WORK_FIELDS = {
+  list: { optional: ["archived", "verbose"] },
+  show: { required: ["work"], optional: ["verbose"] },
+  create: { required: ["name"], optional: ["goal"] },
+  update: { required: ["work"], optional: ["name", "goal", "status"] },
+  archive: { required: ["work"], note: "chats continue; blocks switches in" },
+  unarchive: { required: ["work"] },
+  delete: { required: ["work"], note: "with chats and files; restorable 30d" },
+  switch: { optional: ["work"], note: "omit, null or none for No Work" },
+  write_mode: { required: ["mode"], note: "next reply" },
+} as const;
 
-const WorkSelectorSchema = z.object({
-  work: WorkRefSchema.describe('Work handle, e.g. "w3".'),
+const workCommands = Object.entries(WORK_FIELDS);
+const workCommandDescription = workCommands
+  .map(([command, fields]) => {
+    const required =
+      "required" in fields ? fields.required.filter((field) => field !== "work") : [];
+    const optional = "optional" in fields ? [`[${fields.optional.join(", ")}]`] : [];
+    const note = "note" in fields ? [`(${fields.note})`] : [];
+    return [command, ...required, ...optional, ...note].join(" ");
+  })
+  .join("; ");
+const commandsRequiringWork = workCommands
+  .filter(([, fields]) => "required" in fields && fields.required.some((field) => field === "work"))
+  .map(([command]) => command);
+
+const WorkInputSchema = z.strictObject({
+  command: z
+    .enum(Object.keys(WORK_FIELDS) as (keyof typeof WORK_FIELDS)[])
+    .describe(`${workCommandDescription}. Brackets = optional.`),
+  work: WorkRefSchema.nullable()
+    .optional()
+    .describe(`Work handle, e.g. "w3". Required for ${commandsRequiringWork.join(", ")}.`),
+  name: WorkNameSchema.optional(),
+  goal: WorkGoalSchema.optional().describe("Update: omit to keep, null or blank to clear."),
+  status: WorkStatusSchema.optional().describe(
+    "E.g. Drafting, Blocked, Done. Omit to keep; null or blank clears.",
+  ),
+  mode: aiWriteModeSchema.optional().describe("AI write mode."),
+  archived: z.boolean().optional().describe("List archived instead of active."),
+  verbose: z.boolean().optional().describe("Add dates."),
 });
 
-export const WorkCommandSchema = z.discriminatedUnion("command", [
-  z
-    .object({
-      command: z.literal("list"),
-      archived: z.boolean().optional(),
-      verbose: WorkVerboseSchema,
-    })
-    .strict()
-    .describe("List Works: active, or archived when archived is true."),
-  WorkSelectorSchema.extend({ command: z.literal("show"), verbose: WorkVerboseSchema })
-    .strict()
-    .describe("Show one Work."),
-  z
-    .object({
-      command: z.literal("create"),
-      name: WorkNameSchema,
-      goal: WorkGoalSchema.describe("Omit, null or blank for no goal.").optional(),
-    })
-    .strict()
-    .describe("Create a Work."),
-  WorkSelectorSchema.extend({
-    command: z.literal("update"),
-    name: WorkNameSchema.optional(),
-    goal: WorkGoalSchema.describe("Omit to keep; null or blank clears it.").optional(),
-    status: WorkStatusSchema.describe(
-      "Where the Work stands, e.g. Drafting, Blocked, Done. Omit to keep; null or blank clears it.",
-    ).optional(),
-  })
-    .strict()
-    .describe("Change a Work's name, goal or status."),
-  WorkSelectorSchema.extend({ command: z.literal("archive") })
-    .strict()
-    .describe(
-      "Archive a Work. Its chats continue, but you can't switch a chat into it until it is unarchived.",
-    ),
-  WorkSelectorSchema.extend({ command: z.literal("unarchive") })
-    .strict()
-    .describe("Unarchive a Work so chats can switch to it again."),
-  WorkSelectorSchema.extend({ command: z.literal("delete") })
-    .strict()
-    .describe("Delete a Work with its chats and files; restorable for 30 days."),
-  z
-    .object({
-      command: z.literal("switch"),
-      work: WorkRefSchema.nullable()
-        .optional()
-        .describe('Work handle, e.g. "w3"; omit, null or "none" for No Work.'),
-    })
-    .strict()
-    .describe("Move this conversation to another Work."),
-  z
-    .object({
-      command: z.literal("write_mode"),
-      mode: aiWriteModeSchema.describe("The AI write mode for this chat."),
-    })
-    .strict()
-    .describe(
-      "Change this chat's AI write mode. The current reply finishes in its starting mode; the change applies from the next reply.",
-    ),
-]);
+type WorkInput = z.output<typeof WorkInputSchema>;
+type WorkFields = Omit<WorkInput, "command">;
+type FieldNames<T, Key extends PropertyKey> =
+  T extends Record<Key, readonly (infer Field)[]> ? Extract<Field, keyof WorkFields> : never;
 
-export type WorkCommand = z.output<typeof WorkCommandSchema>;
+export type WorkCommand = {
+  [Command in WorkInput["command"]]: { command: Command } & {
+    [Field in FieldNames<(typeof WORK_FIELDS)[Command], "required">]-?: NonNullable<
+      WorkFields[Field]
+    >;
+  } & Pick<WorkFields, FieldNames<(typeof WORK_FIELDS)[Command], "optional">>;
+}[WorkInput["command"]];
+
+export const WorkCommandSchema = WorkInputSchema.superRefine(({ command, ...args }, ctx) => {
+  const fields: {
+    required?: readonly (keyof WorkFields)[];
+    optional?: readonly (keyof WorkFields)[];
+  } = WORK_FIELDS[command];
+  const { required = [], optional = [] } = fields;
+  for (const field of required) {
+    if (args[field] == null) {
+      ctx.addIssue({ code: "custom", path: [field], message: `required for ${command}` });
+    }
+  }
+  for (const field of Object.keys(args) as (keyof WorkFields)[]) {
+    if (!required.includes(field) && !optional.includes(field)) {
+      ctx.addIssue({ code: "custom", path: [field], message: `not accepted for ${command}` });
+    }
+  }
+}).transform((value) => value as WorkCommand);
 
 const LsToolInputSchema = z.preprocess(
   (value) => applyToolInputAliases(value, { dir_path: "path", pattern: "glob" }),
@@ -187,7 +191,7 @@ const grepToolInputSchema = (view: DocumentView) =>
           .min(1)
           .max(512)
           .describe(
-            "RE2 regular expression, ripgrep's dialect: no lookaround or backreferences. Matches each line of document text as `read` shows it; `^` and `$` anchor lines. Case-sensitive unless `ignoreCase`. Link destinations are not searched.",
+            "RE2 regex (no lookaround or backreferences). Matches lines as `read` shows them; skips link destinations.",
           ),
         path: z
           .string()
@@ -211,7 +215,7 @@ const grepToolInputSchema = (view: DocumentView) =>
           .int()
           .min(1)
           .max(500)
-          .describe("Most files returned; default 50. The result says how many matched in all.")
+          .describe("Max files returned (default 50).")
           .optional(),
         verbose: z.boolean().describe("Show each matching block in full.").optional(),
         version: DocumentVersionSchema.optional(),
@@ -374,8 +378,7 @@ export function createCoreToolRegistrations(
       definition: {
         type: "function",
         name: "work",
-        description:
-          "Manage the project's Works and which Work this conversation is in. A Work's handle (`w1`) addresses it for tools.",
+        description: "Manage the project's Works and which Work this chat is in.",
         inputSchema: modelToolSchema(WorkCommandSchema),
       },
       input: WorkCommandSchema,
@@ -392,7 +395,7 @@ export function createCoreToolRegistrations(
       definition: {
         type: "function",
         name: "ls",
-        description: `${DOCUMENT_NAMES_DESCRIPTION}\nList files and folders.`,
+        description: "List files and folders.",
         inputSchema: modelToolSchema(LsToolInputSchema),
       },
       input: LsToolInputSchema,
@@ -406,7 +409,7 @@ export function createCoreToolRegistrations(
       definition: {
         type: "function",
         name: "grep",
-        description: `${DOCUMENT_NAMES_DESCRIPTION}\nSearch document text across all context files with a regular expression.`,
+        description: "Search document text across all context files.",
         inputSchema: modelToolSchema(grepInput),
       },
       input: grepInput,
@@ -422,7 +425,7 @@ export function createCoreToolRegistrations(
         type: "function",
         name: "ask_user",
         description:
-          "Ask the writer one or more questions in one call. Each question has two or more options; the writer can also answer in their own words or skip a question. An option marked `recommended` is shown to the writer as the one you would pick. Asking ends your turn, and the answers arrive as this tool's result, one entry per question. The writer answers the questions in a call together. Writes do not need approval; the writer can undo them.",
+          "Ask the writer questions. Ends your turn; answers return together as this tool's result. The writer can choose an option, type an answer, or skip. Mark your pick with `recommended`. Writes do not need approval; the writer can undo them.",
         inputSchema: modelToolSchema(askUserInputSchema),
       },
       input: askUserInputSchema,

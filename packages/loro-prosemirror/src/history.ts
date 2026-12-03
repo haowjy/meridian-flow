@@ -81,7 +81,7 @@ export class UndoHistory {
   }
 
   beforeWrite(
-    state: EditorState,
+    state: EditorState | null,
     { joins, composition = null }: { joins: boolean; composition?: string | null },
   ): void {
     this.joining = joins;
@@ -94,7 +94,7 @@ export class UndoHistory {
       step = {
         id: ++this.ids,
         edit: { values: new Map(), texts: new Map(), read: new Map() },
-        selection: selectionCursors(this.docs, state),
+        selection: state ? selectionCursors(this.docs, state) : { anchor: null, head: null },
         at: now,
         composition,
       };
