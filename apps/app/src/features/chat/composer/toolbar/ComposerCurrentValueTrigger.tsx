@@ -1,4 +1,4 @@
-import { type ComponentProps, forwardRef, type ReactNode } from "react";
+import type { ReactNode } from "react";
 import { buttonVariants } from "@/components/ui/button";
 import { ChooserMark } from "@/components/ui/marks";
 import { cn } from "@/lib/utils";
@@ -8,26 +8,6 @@ const currentValueChrome = cn(
   buttonVariants({ variant: "outline", size: null }),
   "h-8 min-h-8 max-w-[11rem] min-w-0 shrink gap-1.5 px-2.5 font-medium transition-[color,background-color,border-color,box-shadow,opacity,transform] coarse:min-h-11",
 );
-
-const CurrentValueChrome = forwardRef<
-  HTMLButtonElement,
-  Omit<ComponentProps<"button">, "value"> & { value: ReactNode; chevron: boolean }
->(function CurrentValueChrome({ value, chevron, className, ...props }, ref) {
-  return (
-    <button
-      ref={ref}
-      type="button"
-      data-slot="composer-current-value"
-      className={cn(currentValueChrome, className)}
-      {...props}
-    >
-      <span data-slot="composer-current-value-label" className="min-w-0 truncate">
-        {value}
-      </span>
-      {chevron ? <ChooserMark /> : null}
-    </button>
-  );
-});
 
 export type ComposerCurrentValueTriggerProps = {
   ariaLabel: string;
@@ -43,30 +23,18 @@ export function ComposerCurrentValueTrigger({
   className,
 }: ComposerCurrentValueTriggerProps) {
   return (
-    <CurrentValueChrome
+    <button
       ref={binding.ref}
       {...binding.buttonProps}
+      type="button"
+      data-slot="composer-current-value"
+      className={cn(currentValueChrome, className)}
       aria-label={ariaLabel}
-      value={children}
-      chevron
-      className={className}
-    />
+    >
+      <span data-slot="composer-current-value-label" className="min-w-0 truncate">
+        {children}
+      </span>
+      <ChooserMark />
+    </button>
   );
 }
-
-export const ComposerCurrentValueStatus = forwardRef<
-  HTMLButtonElement,
-  { ariaLabel: string; children: ReactNode; tooltip: string }
->(function ComposerCurrentValueStatus({ ariaLabel, children, tooltip }, ref) {
-  return (
-    <CurrentValueChrome
-      ref={ref}
-      aria-disabled="true"
-      aria-label={ariaLabel}
-      title={tooltip}
-      value={children}
-      chevron={false}
-      className="cursor-default text-muted-foreground opacity-60 shadow-none hover:text-muted-foreground active:scale-100"
-    />
-  );
-});

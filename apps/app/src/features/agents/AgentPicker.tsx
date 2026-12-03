@@ -51,7 +51,7 @@ export type AgentPickerMode =
       kind: "chat";
       threadId: string;
       onChoose: (choice: { overrides: ThreadOverrides; agent?: CreationAgent }) => void;
-      onHandoff: (choice: AgentChoice) => void;
+      onHandoff?: (choice: AgentChoice) => void;
     }
   | { kind: "turn"; onHandoff: (choice: AgentChoice) => void };
 
@@ -223,7 +223,7 @@ export function AgentPickerPanel({
       mode.onChoose({ agent: creationAgentOf(agent), overrides: nextOverrides });
       return;
     }
-    // Started chat: swap Agent in-place cleanly (lazy rebake happens only on Send).
+    // Open chat: swap Agent in-place cleanly (lazy rebake happens only on Send).
     mode.onChoose({ agent: creationAgentOf(agent), overrides: NO_OVERRIDES });
   };
 
@@ -238,7 +238,7 @@ export function AgentPickerPanel({
       mode.onChoose({ agent: creationAgentOf(agent), overrides: next });
       return;
     }
-    // Started chat: allow editing model/effort even if the currently bound Agent is unavailable (#1626).
+    // Open chat: allow editing model/effort even if the currently bound Agent is unavailable (#1626).
     const isCurrentBound = agent.slug === currentSlug;
     if (!isCurrentBound && !pickable(agent)) return;
     if (isCurrentBound && sameOverrides(next, current.overrides)) return;
@@ -248,14 +248,14 @@ export function AgentPickerPanel({
     });
   };
 
-  const startNewChatWithShown = () => {
-    if (mode.kind === "new" || !pickable(shown)) return;
-    mode.onHandoff({
-      agent: creationAgentOf(shown),
-      overrides: overridesFor(shown),
-    });
-    onClose();
-  };
+  const onHandoff = mode.kind === "new" ? undefined : mode.onHandoff;
+  const startNewChatWithShown =
+    onHandoff && pickable(shown)
+      ? () => {
+          onHandoff({ agent: creationAgentOf(shown), overrides: overridesFor(shown) });
+          onClose();
+        }
+      : undefined;
 
   const overrides = overridesFor(shown);
   const runsOn = overrides.model ?? shown.model;
@@ -452,7 +452,6 @@ export function AgentPickerPanel({
               key={shown.slug}
               agent={shown}
               thisChat={mode.kind === "chat" && shown === own ? mode.threadId : null}
-              showStartNewChat={mode.kind !== "new" && pickable(shown)}
               onStartNewChat={startNewChatWithShown}
               onOpenFile={
                 shown.path && shown.level !== "builtin"
@@ -566,14 +565,12 @@ function focusCurrent(pane: HTMLElement | null) {
 function AgentDetailHeader({
   agent,
   thisChat,
-  showStartNewChat,
   onStartNewChat,
   onOpenFile,
 }: {
   agent: AgentCatalogItem;
   thisChat: string | null;
-  showStartNewChat: boolean;
-  onStartNewChat: () => void;
+  onStartNewChat: (() => void) | undefined;
   onOpenFile: (() => void) | null;
 }) {
   const warnings = agent.nameWarnings ?? [];
@@ -600,7 +597,7 @@ function AgentDetailHeader({
             </button>
           ) : null}
         </div>
-        {showStartNewChat ? (
+        {onStartNewChat ? (
           <Button
             type="button"
             variant="outline"

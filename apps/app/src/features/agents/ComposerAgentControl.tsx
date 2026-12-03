@@ -5,7 +5,6 @@ import { useRef } from "react";
 import { useAgentCatalog } from "@/client/query/useAgentCatalog";
 import { useModelOptions } from "@/client/query/useModelOptions";
 import {
-  ComposerCurrentValueStatus,
   ComposerCurrentValueTrigger,
   type ComposerToolbarControl,
 } from "@/features/chat/composer/toolbar";
@@ -35,47 +34,42 @@ export type ComposerAgentControlProps =
       onChoose: (choice: AgentChoice) => void;
     }
   | {
-      mode: "started";
+      mode: "chat";
       projectId: string;
       threadId: string;
       bound: BoundAgent;
       overrides: ThreadOverrides;
       cold?: boolean;
       onSetupChange: (next: { overrides: ThreadOverrides; agent?: CreationAgent }) => void;
-      onHandoff: (choice: AgentChoice) => void;
-    }
-  | { mode: "readonly"; name: string; overrides: ThreadOverrides };
+      onHandoff?: (choice: AgentChoice) => void;
+    };
 
 export function useComposerAgentToolbarControl(
-  props: ComposerAgentControlProps,
-): ComposerToolbarControl {
-  const catalog = useAgentCatalog(
-    props.mode !== "readonly",
-    props.mode === "readonly" ? undefined : props.projectId,
-  );
-  const overrides = props.overrides;
-  const model = overrides.model;
-  const modelQuery = useModelOptions(props.mode !== "readonly" || model !== null);
-  const models = modelQuery.data?.models ?? null;
+  props: ComposerAgentControlProps | null,
+): ComposerToolbarControl | null {
+  const catalog = useAgentCatalog(props !== null, props?.projectId);
+  const modelQuery = useModelOptions(props !== null);
   const searchRef = useRef<HTMLInputElement | null>(null);
   const retryRef = useRef<HTMLButtonElement | null>(null);
+  if (!props) return null;
+  const overrides = props.overrides;
+  const model = overrides.model;
+  const models = modelQuery.data?.models ?? null;
   const agents = catalog.status === "ready" ? (catalog.agents ?? []) : [];
   const selectable = pickableAgents(agents);
   const selectedAgent = props.mode === "interactive" ? props.selectedAgent : null;
   const currentSlug =
-    props.mode === "started"
+    props.mode === "chat"
       ? boundAgentRow(agents, props.bound)?.slug
       : selectedAgent?.selection.slug;
   const name =
-    props.mode === "readonly"
-      ? props.name
-      : props.mode === "started"
-        ? (props.bound.name ?? DEFAULT_AGENT_NAME)
-        : (selectedAgent?.name ?? DEFAULT_AGENT_NAME);
+    props.mode === "chat"
+      ? (props.bound.name ?? DEFAULT_AGENT_NAME)
+      : (selectedAgent?.name ?? DEFAULT_AGENT_NAME);
   const modelLabel = model ? modelName(models, model) : null;
   const fallsBack = Boolean(model && models && !runsAvailable(models, model));
   const effortLabel = overrides.effort ? reasoningName(overrides.effort) : null;
-  const cold = props.mode === "started" && Boolean(props.cold);
+  const cold = props.mode === "chat" && Boolean(props.cold);
   const runsAt = [modelLabel, effortLabel && t`${effortLabel} reasoning`]
     .filter(Boolean)
     .join(", ");
@@ -84,11 +78,6 @@ export function useComposerAgentToolbarControl(
     : fallsBack
       ? t`${name}; ${modelLabel ?? ""} isn't available, so it runs on its default model`
       : t`${name} on ${runsAt}`;
-  const item = {
-    ariaLabel: t`Agent: ${value}`,
-    label: t`Agent`,
-    value: [name, modelLabel, effortLabel].filter(Boolean).join(" "),
-  };
   const shown = (
     <>
       {cold ? (
@@ -124,22 +113,6 @@ export function useComposerAgentToolbarControl(
       ) : null}
     </>
   );
-  if (props.mode === "readonly")
-    return {
-      kind: "status",
-      id: "agent",
-      priority: 300,
-      item,
-      inline: ({ controlRef }) => (
-        <ComposerCurrentValueStatus
-          ref={controlRef}
-          ariaLabel={t`Agent: ${value}`}
-          tooltip={runsAt ? t`This chat uses ${name} on ${runsAt}.` : t`This chat uses ${name}.`}
-        >
-          {shown}
-        </ComposerCurrentValueStatus>
-      ),
-    };
   const pageId =
     catalog.status === "error"
       ? "error"
@@ -149,11 +122,14 @@ export function useComposerAgentToolbarControl(
           ? "empty"
           : "loading";
   return {
-    kind: "panel",
     id: "agent",
     priority: 300,
     interaction: "enabled",
-    item: { ...item, ariaLabel: t`Choose agent, currently ${value}` },
+    item: {
+      ariaLabel: t`Choose agent, currently ${value}`,
+      label: t`Agent`,
+      value: [name, modelLabel, effortLabel].filter(Boolean).join(" "),
+    },
     inline: ({ trigger }) => (
       <ComposerCurrentValueTrigger
         binding={trigger}
@@ -164,7 +140,7 @@ export function useComposerAgentToolbarControl(
       </ComposerCurrentValueTrigger>
     ),
     panel: {
-      ariaLabel: props.mode === "started" ? t`This chat's Agent` : t`Choose agent`,
+      ariaLabel: props.mode === "chat" ? t`This chat's Agent` : t`Choose agent`,
       size: "split",
       focus: {
         pageId,

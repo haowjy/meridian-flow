@@ -7621,12 +7621,12 @@ msgid "This chat now uses {0}."
 msgstr ""
 
 #: src/features/agents/ComposerAgentControl.tsx
-msgid "This chat uses {name} on {runsAt}."
-msgstr ""
+#~ msgid "This chat uses {name} on {runsAt}."
+#~ msgstr ""
 
 #: src/features/agents/ComposerAgentControl.tsx
-msgid "This chat uses {name}."
-msgstr ""
+#~ msgid "This chat uses {name}."
+#~ msgstr ""
 
 #: src/client/api/meridian-error.ts
 msgid "This chat was deleted."

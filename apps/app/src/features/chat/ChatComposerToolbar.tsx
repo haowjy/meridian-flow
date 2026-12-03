@@ -19,7 +19,7 @@ export function ChatComposerToolbar({
   projectId: string;
   threadId: string;
   work: Work;
-  agent: ComposerAgentControlProps;
+  agent: ComposerAgentControlProps | null;
   writeMode: AiWriteMode;
   onWriteModeChange(mode: AiWriteMode): void;
 }) {
@@ -31,9 +31,7 @@ export function ChatComposerToolbar({
   const workControl = useComposerWorkToolbarControl({ projectId, threadId, work });
   const draftControl = useChatDraftToolbarControl({ projectId, threadId, work, writeMode });
   const model = createComposerToolbarModel(
-    draftControl
-      ? [agent, writeModeControl, workControl, draftControl]
-      : [agent, writeModeControl, workControl],
+    [agent, writeModeControl, workControl, draftControl].filter((control) => control !== null),
   );
   return <ComposerToolbar ariaLabel="Composer controls" model={model} />;
 }

@@ -47,7 +47,6 @@ export function useComposerWorkToolbarControl({
   const noneSelected = work.isNoWork;
   const name = nameOf(work);
   return {
-    kind: "panel",
     id: "work",
     priority: 100,
     interaction: mutation.isPending ? "busy" : "enabled",
