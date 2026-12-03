@@ -72,12 +72,12 @@ write carries no ids (it writes text), so its pairing is by content only; the co
   those blocks since the read, a turn Undo of the chat's own words included), the answer says the
   text was edited since and shows it, with no instruction to write again, and the next write plans
   on it. Planning such a write on the room instead would undo edits the model never saw.
-- **A `find` names text, not blocks.** It matches the view first; when the view doesn't hold it
+- **An edit with `oldText` names text, not blocks.** A batch matches the view first; when the view doesn't hold it
   (the writer typed or restored it since, a turn Undo included) or the room no longer holds the
-  target or its restorable history, it matches the room as it is now. Text the room plainly holds is never `not_found`.
+  target or its restorable history, the whole batch matches again on the room as it is now.
 - **A frontier below the history cutoff** falls back to the transcript (`transcriptMerge`): each
   block a stored result showed in full (`{hash, body}`, latest showing wins) is the base, the
-  model's command applied to it is ours, the room now is theirs, and the three-way content merge
+  model's command (all items in a batch) applied to it is ours, the room now is theirs, and the three-way content merge
   writes the result as a whole-document replace. A block with no full showing whose writer edit
   came after the read is what the fallback loses; a block deleted since answers `not_found` with
   the current text.

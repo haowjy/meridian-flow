@@ -9,7 +9,13 @@ export type PlainEdit = Extract<ResolvedEdit, { kind: "insert" | "delete" }>;
 
 export type PlannedStep =
   | { kind: "edits"; edits: PlainEdit[] }
-  | { kind: "insert"; after: LoroBlock | undefined; blocks: Block[]; assign: boolean }
+  | {
+      kind: "insert";
+      after: LoroBlock | undefined;
+      index: number;
+      blocks: Block[];
+      assign: boolean;
+    }
   | { kind: "replace"; scope: BlockScope; blocks: Block[] }
   | {
       kind: "spliced";
@@ -19,7 +25,7 @@ export type PlannedStep =
       oldSpans: ParsedContentWithSpans["spans"];
       newText: string;
       parsed: ParsedContentWithSpans;
-      splice: SplicedGroup["splice"];
+      cuts: SplicedGroup["cuts"];
       windows: CutWindows | null;
       caret: { block: number; offset: number } | null;
     };

@@ -4,10 +4,10 @@ import {
   modelResult,
   normalizeRequestedSlug,
   type ReadToolInput,
+  type ServerWriteCommand,
   sectionNotFoundMessage,
   splitDocumentFile,
   type WriteErrorStatus,
-  type WriteToolInput,
 } from "@meridian/agent-edit/integration";
 import { documentPathKey, splitDocumentHrefSuffix } from "@meridian/contracts";
 import { meridianErrorFromTool } from "@meridian/contracts/errors";
@@ -147,7 +147,7 @@ export async function skillsRootEntries(
     : [];
 }
 
-export function refuseSkillWrite(parsed: WriteToolInput) {
+export function refuseSkillWrite(parsed: ServerWriteCommand) {
   const from = "from" in parsed ? parsed.from : undefined;
   const fromPaths = from === undefined ? [] : "paths" in from ? (from.paths ?? []) : [from.path];
   if (

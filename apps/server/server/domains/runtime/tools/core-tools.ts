@@ -7,7 +7,7 @@ import {
   modelResult,
   ReadToolInputSchema,
   renderAgentEditResult,
-  WriteToolInputSchema,
+  ServerWriteCommandSchema,
 } from "@meridian/agent-edit/integration";
 import {
   askUserInputSchema,
@@ -263,9 +263,9 @@ export function createCoreToolRegistrations(handlers: CoreToolHandlers): ToolReg
           DOCUMENT_NAMES_DESCRIPTION +
           "\n" +
           "Change documents. In draft mode changes go to the document's draft, except changes under `~/` and `.meridian/scratch/`, which land live. A list item is a block, and its indentation in the content places it.",
-        inputSchema: modelToolSchema(WriteToolInputSchema),
+        inputSchema: modelToolSchema(ServerWriteCommandSchema),
       },
-      input: WriteToolInputSchema,
+      input: ServerWriteCommandSchema,
       execution: { type: "server", handler: handlers.write },
       documentText: writeDocumentText,
       historySummary: documentHistorySummary,

@@ -25,7 +25,7 @@ What it covers:
   paragraph or three, and an insert after it. The result lists what was written: the paragraph's
   ref follows the fresh id `applyOps` stores it under (`renamed`). Then `create` writes a new
   document.
-- After the writer's turn Undo restores text the chat last saw replaced, an exact `find` of the
+- After the writer's turn Undo restores text the chat last saw replaced, an exact `oldText` of the
   restored text lands, though the chat's view still holds its own words there.
 - A read whose frontiers are below the history cutoff (the host's `compact`) plans on the
   transcript: a paragraph rewritten as read keeps the writer's deletion made since.
@@ -68,3 +68,8 @@ up per room name (the core asking under its own room, or its Live room for a for
 transcript under its own room breaks the three switch scenarios; the old "write it again" message,
 the old `changes` format, an undo that picks edits already taken back, and `applyBlocks` without
 its Live text for a created block each break their scenario.
+- Two edits in one paragraph match straight quotes against curly quotes, keep the untouched
+  punctuation and block id, and share one receipt. One Undo reverses both.
+- Overlapping spans report their item indexes and commit nothing. A missing match returns
+  current text and commits nothing.
+- Replacing one hash with three paragraphs replaces only that hash's paragraph.

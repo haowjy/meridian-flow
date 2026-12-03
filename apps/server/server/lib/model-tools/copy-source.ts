@@ -1,7 +1,7 @@
 import type {
   DocumentVersion,
+  ServerWriteCommand,
   WriteOutcome,
-  WriteToolInput,
 } from "@meridian/agent-edit/integration";
 import {
   DOCUMENT_NOT_FOUND_MESSAGE,
@@ -164,7 +164,7 @@ export function fromMessage(source: CopySource, message: string): string {
 export async function copyBinary(
   deps: ToolWiringDeps,
   context: ResolvedModelContextPort,
-  input: Extract<WriteToolInput, { command: "copy" }>,
+  input: Extract<ServerWriteCommand, { command: "copy" }>,
   source: BinaryFileRef,
   sourceGrant: FileGrant<"read">,
   ctx: Pick<ToolHandlerContext, "threadId" | "turnId" | "agentSlug">,

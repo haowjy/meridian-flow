@@ -29,7 +29,6 @@ interface WriteOutcomeBase {
   result: AgentEditResultV1;
   nodes?: readonly Block[];
   aheadSettlements?: ReadonlyMap<string, string>;
-  occupied?: true;
   showing?: LinkShowing;
   frontier?: ObservationFrontier;
 }
@@ -53,6 +52,7 @@ export interface WriteContext {
   uploadsChat?: string;
   includeNodes?: boolean;
   copiedNodes?: readonly Block[];
+  editCopies?: ReadonlyMap<number, readonly Block[]>;
   shownLinks?: (documentId: string) => Promise<readonly ShownLink[]>;
   frontiers?: FrontierLookups;
   linkView?: LinkView;

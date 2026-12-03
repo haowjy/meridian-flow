@@ -95,13 +95,72 @@ const OVERWRITE = z
   .boolean()
   .optional()
   .describe(
-    "Replace the entire document you read at `path`, preserving later edits. If there is no usable read and the document has text, a different replacement creates another document beside it.",
+    "Replace the entire document you read at `path`, preserving later edits. Without a read, replace the current text.",
   );
 
+const EditItemSchema = z.strictObject({
+  oldText: z
+    .string()
+    .min(1)
+    .optional()
+    .describe("Quote the text to change. Omit for a whole-block edit."),
+  newText: z
+    .string()
+    .optional()
+    .describe('Replacement or inserted text. Use "" to remove the target.'),
+  in: blockSelector(
+    "One hash selects one paragraph; use [first, last] for a passage. With oldText this only limits the search.",
+  ).optional(),
+  around: z.string().min(1).optional().describe("Block hash to look near. Needs oldText."),
+  all: z.boolean().optional().describe("Edit every match of oldText."),
+  position: z
+    .enum(["before", "after"])
+    .optional()
+    .describe(
+      "Insert beside oldText or a single block named by in. Without either, insert at the start (before) or end (after) of the document or section.",
+    ),
+  from: CopySourceSchema.optional().describe(
+    "Copy blocks instead of supplying newText. Select blocks with in or a #heading-slug in path.",
+  ),
+});
+export type EditItem = z.infer<typeof EditItemSchema>;
+
+function editIssues(file: string, edits: readonly EditItem[], ctx: z.RefinementCtx) {
+  for (const [index, item] of edits.entries()) {
+    const issue = (message: string, ...path: PropertyKey[]) =>
+      ctx.addIssue({ code: "custom", path: ["edits", index, ...path], message });
+    const hasFragment = splitDocumentFile(file).fragment !== undefined;
+    if ((item.newText === undefined) === (item.from === undefined))
+      issue("Give exactly one of newText or from.");
+    if (item.around !== undefined && (item.in !== undefined || hasFragment))
+      issue("in, around and a #fragment are alternatives, not together.", "around");
+    if (item.in !== undefined && hasFragment)
+      issue("in and a #fragment are alternatives, not together.", "in");
+    if (item.oldText === undefined) {
+      if (item.around !== undefined) issue("around needs oldText.", "around");
+      if (item.all !== undefined) issue("all needs oldText.", "all");
+      if (item.in === undefined && !hasFragment && item.position === undefined)
+        issue("Give oldText, in or a #heading-slug in path.");
+      if (item.position !== undefined && Array.isArray(item.in))
+        issue("For a block insert, select one block with `in`.", "in");
+    }
+    if (item.position !== undefined && item.newText === "")
+      issue("An insert needs non-empty newText.", "newText");
+    if (item.from) {
+      if (item.oldText !== undefined) issue("from copies whole blocks, not text matches.", "from");
+      if (item.from.in !== undefined && splitDocumentFile(item.from.path).fragment !== undefined)
+        issue("from.in and a #fragment in from.path are alternatives, not both.", "from", "in");
+    }
+  }
+}
+
+const EDITS = z.array(EditItemSchema).min(1);
+
 const MUTATION_BRANCHES = {
+  edit: { description: "Apply a batch of edits.", fields: { edits: EDITS } },
   create: {
     description:
-      "Create a document, or a folder when `path` ends in `/`. A folder takes no `content`. Where `path` names a document with text, this makes another document with that name; the result prints its path.",
+      "Write a document, or create a folder when `path` ends in `/`. A folder takes no `content`.",
     fields: {
       content: z.string().optional(),
       overwrite: OVERWRITE,
@@ -325,6 +384,10 @@ function namespaceBranches<Target extends z.ZodRawShape>(target: Target) {
 function refineMutation(value: unknown, ctx: z.RefinementCtx, targetKey: TargetKey): void {
   const fields = value as Parameters<typeof addSelectorIssues>[2] & { command: string };
   const command = fields.command;
+  if (command === "edit") {
+    const { edits } = value as { edits: EditItem[] };
+    editIssues(fields[targetKey] ?? "", edits, ctx);
+  }
   if (command === "insert" || command === "replace" || command === "remove") {
     addSelectorIssues(ctx, command, fields, targetKey);
   }
@@ -365,30 +428,250 @@ const WRITE_TARGET = {
 
 export const ReadCommandSchema = readInput(ENGINE_TARGET, "file");
 export const WriteCommandSchema = z
-  .discriminatedUnion("command", mutationBranches(ENGINE_TARGET))
+  .discriminatedUnion("command", [
+    branch("edit", ENGINE_TARGET, MUTATION_BRANCHES.edit),
+    ...mutationBranches(ENGINE_TARGET),
+  ])
   .superRefine((value, ctx) => refineMutation(value, ctx, "file"));
 
-export const ReadToolInputSchema = readInput(READ_TARGET, "path");
-export const WriteToolInputSchema = z
-  .discriminatedUnion("command", [
-    ...mutationBranches(WRITE_TARGET),
-    ...namespaceBranches(WRITE_TARGET),
-  ])
-  .superRefine((value, ctx) => refineMutation(value, ctx, "path"));
+function record(input: unknown): input is Record<string, unknown> {
+  return typeof input === "object" && input !== null && !Array.isArray(input);
+}
+
+function aliases(input: unknown, names: Record<string, string>): unknown {
+  if (!record(input)) return input;
+  const fields = { ...input };
+  for (const [alias, name] of Object.entries(names)) {
+    if (!(name in fields) && alias in fields) fields[name] = fields[alias];
+    delete fields[alias];
+  }
+  return fields;
+}
+
+const PATH_ALIASES = { file_path: "path" };
+const EDIT_ALIASES = { old_string: "oldText", new_string: "newText", replace_all: "all" };
+
+function preprocessEdit(input: unknown): unknown {
+  const value = aliases(input, PATH_ALIASES);
+  if (!record(value)) return value;
+  let { edits } = value;
+  if (
+    edits === undefined &&
+    ["oldText", "newText", "old_string", "new_string"].some((key) => key in value)
+  ) {
+    const fields = [
+      "oldText",
+      "newText",
+      "in",
+      "around",
+      "all",
+      "position",
+      "from",
+      ...Object.keys(EDIT_ALIASES),
+    ];
+    edits = Object.fromEntries(
+      fields.filter((key) => key in value).map((key) => [key, value[key]]),
+    );
+    for (const key of fields) delete value[key];
+  }
+  if (typeof edits === "string") {
+    try {
+      edits = JSON.parse(edits);
+    } catch {
+      return value;
+    }
+  }
+  if (record(edits)) edits = [edits];
+  if (Array.isArray(edits))
+    edits = edits.map((raw) => {
+      return aliases(raw, EDIT_ALIASES);
+    });
+  return { ...value, edits };
+}
+
+export const ReadToolInputSchema = z.preprocess(
+  (value) => aliases(value, PATH_ALIASES),
+  readInput(READ_TARGET, "path"),
+);
+export const EditToolInputSchema = z.preprocess(
+  preprocessEdit,
+  z
+    .strictObject({ path: READ_TARGET.path, edits: EDITS })
+    .superRefine(({ path, edits }, ctx) => editIssues(path, edits, ctx)),
+);
+export const WriteFileToolInputSchema = z.preprocess(
+  (value) => aliases(value, PATH_ALIASES),
+  z
+    .strictObject({
+      path: READ_TARGET.path,
+      content: z
+        .string()
+        .optional()
+        .describe("Whole document text. Omit only to create a folder, with / at the end of path."),
+    })
+    .superRefine(({ path, content }, ctx) => {
+      if (path.endsWith("/") === (content !== undefined))
+        ctx.addIssue({
+          code: "custom",
+          path: ["content"],
+          message: path.endsWith("/")
+            ? "Folders do not take content."
+            : "Give the whole document as content.",
+        });
+      if (splitDocumentFile(path).fragment !== undefined)
+        ctx.addIssue({
+          code: "custom",
+          path: ["path"],
+          message: "write takes a whole path, not a #fragment.",
+        });
+    }),
+);
+
+export const MoveToolInputSchema = z.preprocess(
+  (value) => aliases(value, { source: "from", destination: "to" }),
+  z
+    .strictObject({
+      from: z
+        .union([SOURCE_PATH, z.array(SOURCE_PATH).min(1)])
+        .describe("Source path or paths. A folder ends in /."),
+      to: SOURCE_PATH.describe("Destination path. End with / to move into a folder."),
+      copy: z.boolean().optional().describe("Copy instead of moving."),
+      position: z.enum(["start", "end"]).optional().describe("Place first or last among siblings."),
+      before: SOURCE_PATH.optional().describe("Place immediately before this sibling."),
+      after: SOURCE_PATH.optional().describe("Place immediately after this sibling."),
+    })
+    .superRefine(({ from, to, position, before, after }, ctx) => {
+      if ([position, before, after].filter((field) => field !== undefined).length > 1)
+        ctx.addIssue({
+          code: "custom",
+          path: ["position"],
+          message: "Give only one of position, before or after.",
+        });
+      for (const [key, paths] of [
+        ["from", Array.isArray(from) ? from : [from]],
+        ["to", [to]],
+        ["before", [before]],
+        ["after", [after]],
+      ] as const)
+        if (paths.some((path) => path && splitDocumentFile(path).fragment !== undefined))
+          ctx.addIssue({
+            code: "custom",
+            path: [key],
+            message: "move takes whole paths, not a #fragment.",
+          });
+      if (Array.isArray(from) && !to.endsWith("/"))
+        ctx.addIssue({
+          code: "custom",
+          path: ["to"],
+          message: "When moving several paths, end to with /.",
+        });
+    }),
+);
+
+export const DeleteToolInputSchema = z.preprocess(
+  (value) => aliases(value, PATH_ALIASES),
+  z.strictObject({
+    path: SOURCE_PATH.refine(
+      (path) => splitDocumentFile(path).fragment === undefined,
+      "delete takes a whole path, not a #fragment.",
+    ),
+  }),
+);
+export const UndoToolInputSchema = z
+  .strictObject({
+    path: READ_TARGET.path,
+    count: INVERSE_COUNT,
+    edit: WRITE_HANDLE.optional().describe(
+      "Reverse this handle instead of undoing the latest edit.",
+    ),
+  })
+  .refine(({ count, edit }) => count === undefined || edit === undefined, {
+    path: ["edit"],
+    message: "Give count or edit, not both.",
+  });
+
 export type ReadCommand = z.infer<typeof ReadCommandSchema>;
 export type WriteCommand = z.infer<typeof WriteCommandSchema>;
 export type WriteCommandName = WriteCommand["command"];
-export type ReadToolInput = z.output<typeof ReadToolInputSchema>;
-export type WriteToolInput = z.output<typeof WriteToolInputSchema>;
+export type ReadToolInput = z.infer<typeof ReadToolInputSchema>;
+export type EditToolInput = z.infer<typeof EditToolInputSchema>;
+export type WriteFileToolInput = z.infer<typeof WriteFileToolInputSchema>;
+export type MoveToolInput = z.infer<typeof MoveToolInputSchema>;
+export type DeleteToolInput = z.infer<typeof DeleteToolInputSchema>;
+export type UndoToolInput = z.infer<typeof UndoToolInputSchema>;
 
-export type NamespaceCommandName = Exclude<WriteToolInput["command"], WriteCommandName>;
+const NamespaceCommandSchema = z.discriminatedUnion("command", namespaceBranches(WRITE_TARGET));
+export type NamespaceCommand = z.infer<typeof NamespaceCommandSchema>;
+export type NamespaceCommandName = NamespaceCommand["command"];
+export type DocumentCommandName = "read" | WriteCommandName | NamespaceCommandName;
 
-export type DocumentCommandName = "read" | WriteToolInput["command"];
+export function toReadCommand({ path, version, ...fields }: ReadToolInput): ReadCommand {
+  return { file: path, ...fields };
+}
 
-export function writeCommandName(input: unknown): WriteToolInput["command"] | undefined {
-  if (typeof input !== "object" || input === null || !("command" in input)) return undefined;
-  const command = (input as { command?: unknown }).command;
-  switch (command) {
+export function toEditCommand({
+  path,
+  edits,
+}: EditToolInput): Extract<WriteCommand, { command: "edit" }> {
+  return { command: "edit", file: path, edits };
+}
+
+export function toWriteCommand({
+  path,
+  content,
+}: WriteFileToolInput): Extract<WriteCommand, { command: "create" }> {
+  return { command: "create", file: path, content };
+}
+
+export function toMoveCommand({
+  from,
+  to,
+  copy,
+  position,
+  before,
+  after,
+}: MoveToolInput): Extract<NamespaceCommand, { command: "move" }> & { copy?: boolean } {
+  return {
+    command: "move",
+    path: to,
+    from: typeof from === "string" ? { path: from } : { paths: from },
+    ...(copy === undefined ? {} : { copy }),
+    position:
+      before !== undefined
+        ? { kind: "before", sibling: before }
+        : after !== undefined
+          ? { kind: "after", sibling: after }
+          : position === undefined
+            ? undefined
+            : { kind: position },
+  };
+}
+
+export function toDeleteCommand({
+  path,
+}: DeleteToolInput): Extract<NamespaceCommand, { command: "delete" }> {
+  return { command: "delete", path };
+}
+
+export function toUndoCommand({
+  path,
+  count,
+  edit,
+}: UndoToolInput): Extract<WriteCommand, { command: "undo" | "revert" }> {
+  return edit === undefined
+    ? { command: "undo", file: path, count }
+    : { command: "revert", file: path, edit };
+}
+
+export function commandName(input: unknown): Exclude<DocumentCommandName, "read"> | undefined {
+  return record(input) && input.command === "edit" ? "edit" : writeCommandName(input);
+}
+
+export function writeCommandName(
+  input: unknown,
+): Exclude<DocumentCommandName, "read" | "edit"> | undefined {
+  if (!record(input)) return undefined;
+  switch (input.command) {
     case "create":
     case "copy":
     case "insert":
@@ -399,8 +682,17 @@ export function writeCommandName(input: unknown): WriteToolInput["command"] | un
     case "move":
     case "delete":
     case "restore":
-      return command;
+      return input.command;
     default:
       return undefined;
   }
 }
+
+// Used by the server registration until it switches to the flat tools.
+export const ServerWriteCommandSchema = z
+  .discriminatedUnion("command", [
+    ...mutationBranches(WRITE_TARGET),
+    ...namespaceBranches(WRITE_TARGET),
+  ])
+  .superRefine((value, ctx) => refineMutation(value, ctx, "path"));
+export type ServerWriteCommand = z.infer<typeof ServerWriteCommandSchema>;

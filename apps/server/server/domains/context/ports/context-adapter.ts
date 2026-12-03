@@ -28,11 +28,6 @@ export type ContextEnsureTrackedOptions = ContextWriteOptions & {
    * the folder those names find now.
    */
   into?: string;
-  /**
-   * A new document at the path even where it reaches one: the model's `create` where the document
-   * there holds text makes another document of that name (a twin) instead of refusing.
-   */
-  beside?: true;
   /** Keeps a newly created document's receipt in the same transaction as its tree placement. */
   recordCreate?: (created: CreatedDocument & { path: string }) => Promise<void>;
 };

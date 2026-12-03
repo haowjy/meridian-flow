@@ -4,9 +4,9 @@ import type {
   FrontierLookup,
   NamespaceCommandName,
   ReadToolInput,
+  ServerWriteCommand,
   WriteCommand,
   WriteOutcome,
-  WriteToolInput,
 } from "@meridian/agent-edit/integration";
 import {
   DOCUMENT_NOT_FOUND_MESSAGE,
@@ -92,7 +92,7 @@ import {
 import { runTreeToolCommand } from "./tree-commands.js";
 import { runTreeInverse } from "./tree-inverse.js";
 
-type EngineWriteInput = Exclude<WriteToolInput, { command: NamespaceCommandName }>;
+type EngineWriteInput = Exclude<ServerWriteCommand, { command: NamespaceCommandName }>;
 
 export async function resolveDocumentAddress(
   context: ResolvedModelContextPort,
@@ -106,7 +106,6 @@ export async function resolveDocumentAddress(
       import("../../domains/context/ports/context-adapter.js").ContextEnsureTrackedPortOptions["recordCreate"]
     >;
     into?: string;
-    beside?: true;
   } = {},
 ): Promise<ResolvedDocumentAddress | WriteToolErrorOutput> {
   const port = context.port;
@@ -121,7 +120,6 @@ export async function resolveDocumentAddress(
       ...(options.metadata ? { metadata: options.metadata } : {}),
       ...(options.recordCreate ? { recordCreate: options.recordCreate } : {}),
       ...(options.into ? { into: options.into } : {}),
-      ...(options.beside ? { beside: options.beside } : {}),
     };
     const ensured = await port.ensureTrackedDocument(
       basePath,
@@ -351,7 +349,6 @@ async function writeUnderGrant(
       isError: true,
       output: written.result,
       evidence,
-      ...(written.occupied ? { occupied: true as const } : {}),
     };
   const { showing: _showing, frontier: _frontier, ...outcome } = written;
   return {
@@ -491,7 +488,7 @@ export function createReadHandler(deps: ToolWiringDeps) {
 
 export function createWriteHandler(deps: ToolWiringDeps) {
   const write = async (
-    written: WriteToolInput,
+    written: ServerWriteCommand,
     ctx: ToolHandlerContext,
     planned: OwnerFate,
     edit: NonNullable<ToolHandlerContext["modelEdit"]>,
@@ -637,10 +634,9 @@ export function createWriteHandler(deps: ToolWiringDeps) {
         reached = first;
         engine = { ...engine, path: first.path } as typeof written;
       }
-      const resolveCreated = (beside: boolean) =>
+      const resolveCreated = () =>
         inContainer(deps, principal, engine.command, target, () =>
           resolveDocumentAddress(context, engine.command, engine.path, {
-            ...(beside ? { beside: true as const } : {}),
             origin: {
               type: "agent",
               agentSlug: ctx.agentSlug,
@@ -676,7 +672,7 @@ export function createWriteHandler(deps: ToolWiringDeps) {
               : {}),
           }),
         );
-      let address = existing ?? (await resolveCreated(false));
+      const address = existing ?? (await resolveCreated());
       if (isToolError(address)) return address;
 
       const placedAt = (address: ResolvedDocumentAddress) => {
@@ -715,11 +711,6 @@ export function createWriteHandler(deps: ToolWiringDeps) {
         );
 
       let outcome = await writeAt(address);
-      if (creates && outcome.isError && "occupied" in outcome && outcome.occupied) {
-        address = await resolveCreated(true);
-        if (isToolError(address)) return address;
-        outcome = await writeAt(address);
-      }
       if (isInverse && !outcome.isError && outcome.result.status === "success") {
         const located = await call.context.port.locate(address.documentId);
         const now = located.ok ? (located.value?.uri ?? null) : null;
@@ -780,7 +771,7 @@ export function createWriteHandler(deps: ToolWiringDeps) {
   return async (input: unknown, ctx: ToolHandlerContext) => {
     const edit = ctx.modelEdit;
     if (!edit) throw new Error("A write is a document command: the executor keys it");
-    const written = input as WriteToolInput;
+    const written = input as ServerWriteCommand;
     const skillRefusal = refuseSkillWrite(written);
     if (skillRefusal) return skillRefusal;
     let planned: OwnerFate = null;
@@ -809,7 +800,7 @@ function effectSettler(
   deps: ToolWiringDeps,
   ctx: ToolHandlerContext,
   edit: NonNullable<ToolHandlerContext["modelEdit"]>,
-  command: WriteToolInput["command"],
+  command: ServerWriteCommand["command"],
   planned: OwnerFate,
   destinationOwner?: DraftOwner,
 ): (effect: () => Promise<unknown>, writesAccountFiles?: boolean) => Promise<unknown> {

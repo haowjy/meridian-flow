@@ -3,6 +3,7 @@ import type { CopySummary } from "./copy-receipt.js";
 import type { InternalWriteResult } from "./internal-result.js";
 import {
   type AgentEditBlockGroup,
+  type AgentEditCopy,
   type AgentEditResultCommand,
   modelBlockItem,
   modelResult,
@@ -14,8 +15,10 @@ export interface ApplySuccessResponseInput {
   writeId?: string;
   echo: ApplyEchoHunk[];
   deletedBlocks?: readonly string[];
+  replacements?: number;
   documentEmpty?: boolean;
   copied?: { summary: CopySummary; edges: readonly string[] };
+  copiedSources?: AgentEditCopy[];
 }
 
 export function formatUnchangedSuccess(): InternalWriteResult {
@@ -38,13 +41,16 @@ export function formatApplySuccess(input: ApplySuccessResponseInput): InternalWr
         ? {
             write: {
               ...(input.writeId ? { id: input.writeId } : {}),
+              ...(input.replacements === undefined ? {} : { replacements: input.replacements }),
               ...(deletedHashes.length > 0 ? { deletedHashes: [...deletedHashes] } : {}),
             },
           }
         : {}),
       ...(input.copied
-        ? { copied: { from: input.copied.summary.from, blocks: input.copied.summary.blocks } }
-        : {}),
+        ? { copied: [{ from: input.copied.summary.from, blocks: input.copied.summary.blocks }] }
+        : input.copiedSources?.length
+          ? { copied: input.copiedSources }
+          : {}),
       ...(blocks.length > 0 ? { blocks } : {}),
       ...(input.documentEmpty ? { documentEmpty: true } : {}),
     },
@@ -77,7 +83,6 @@ export function toOutcome(
     ...(result.aheadSettlements ? { aheadSettlements: result.aheadSettlements } : {}),
     ...(result.showing ? { showing: result.showing } : {}),
     ...(result.frontier ? { frontier: result.frontier } : {}),
-    ...(result.occupied ? { occupied: true as const } : {}),
     result: modelResult({ command, status: result.status, payload }),
     status: result.status,
   };

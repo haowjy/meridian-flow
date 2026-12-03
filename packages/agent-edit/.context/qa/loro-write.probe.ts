@@ -8,6 +8,9 @@ import {
   createEditCore,
   createReplyMutations,
   createStaticDocumentLinks,
+  type EditItem,
+  EditToolInputSchema,
+  toEditCommand,
   type ObservationFrontier,
   renderAgentEditResult,
   type ShownBlock,
@@ -114,12 +117,8 @@ c1.request();
 const write1 = c1.record(
   await run(() =>
     core.write(
-      {
-        command: "replace",
-        ...file("ch1"),
-        in: hashes[0],
-        content: "The rain fell on the roof. Mara paced the hall, listening.",
-      } as never,
+      { command: "edit", ...file("ch1"), edits: [{ in: hashes[0],
+        newText: "The rain fell on the roof. Mara paced the hall, listening." }] } as never,
       c1.context(),
     ),
   ),
@@ -143,7 +142,7 @@ c1.request();
 const write2 = c1.record(
   await run(() =>
     core.write(
-      { command: "replace", ...file("ch1"), in: hashes[2], content: "By morning the road had washed away." } as never,
+      { command: "edit", ...file("ch1"), edits: [{ in: hashes[2], newText: "By morning the road had washed away." }] } as never,
       c1.context(),
     ),
   ),
@@ -183,7 +182,7 @@ c1.record(await core.read({ ...file("ch1") } as never, c1.context()));
 c1.request();
 await run(() =>
   core.write(
-    { command: "replace", ...file("ch1"), in: hashes2[1], content: "The night stayed empty." } as never,
+    { command: "edit", ...file("ch1"), edits: [{ in: hashes2[1], newText: "The night stayed empty." }] } as never,
     c2.context(),
   ),
 );
@@ -191,7 +190,7 @@ await host.writerEdit("ch1", (blocks) => blocks.filter((block) => block.attrs.id
 const write3 = c1.record(
   await run(() =>
     core.write(
-      { command: "insert", ...file("ch1"), after: hashes2[0], content: "Thunder answered." } as never,
+      { command: "edit", ...file("ch1"), edits: [{ in: hashes2[0], newText: "Thunder answered.", position: "after" }] } as never,
       c1.context(),
     ),
   ),
@@ -204,14 +203,14 @@ check(
   { groups3, text: text(write3) },
 );
 
-const intoEmpty = async (command: Record<string, unknown>, want: string, what: string) => {
+const intoEmpty = async (item: Omit<EditItem, "in">, want: string, what: string) => {
   await host.writerEdit("ch1", () => []);
   c1.request();
   const read = c1.record(await core.read({ ...file("ch1") } as never, c1.context()));
   const empty = read.result.blocks?.[0]?.items[0]?.hash;
   c1.request();
   const write = c1.record(
-    await run(() => core.write({ ...command, ...file("ch1"), [command.command === "insert" ? "after" : "in"]: empty } as never, c1.context())),
+    await run(() => core.write({ command: "edit", ...file("ch1"), edits: [{ ...item, in: empty }] }, c1.context())),
   );
   const live = texts(await host.live("ch1")).join("|");
   check(!write.isError && live === want, what, { live, result: text(write) });
@@ -222,13 +221,13 @@ const intoEmpty = async (command: Record<string, unknown>, want: string, what: s
     text(write),
   );
 };
-await intoEmpty({ command: "replace", content: "A new start." }, "A new start.", "one paragraph replaces the empty one");
+await intoEmpty({ newText: "A new start." }, "A new start.", "one paragraph replaces the empty one");
 await intoEmpty(
-  { command: "replace", content: "One.\n\nTwo.\n\nThree." },
+  { newText: "One.\n\nTwo.\n\nThree." },
   "One.|Two.|Three.",
   "three paragraphs replace the empty one",
 );
-await intoEmpty({ command: "insert", content: "After." }, "After.", "a paragraph goes after the empty one");
+await intoEmpty({ position: "after", newText: "After." }, "After.", "a paragraph goes after the empty one");
 const created = await run(() =>
   core.write({ command: "create", ...file("ch2"), content: "# Two\n\nFresh text." } as never, c1.context()),
 );
@@ -247,7 +246,7 @@ c3.request();
 const write6 = c3.record(
   await run(() =>
     core.write(
-      { command: "replace", ...file("ch3"), in: q1, content: "Alpha one. Alpha TWO." } as never,
+      { command: "edit", ...file("ch3"), edits: [{ in: q1, newText: "Alpha one. Alpha TWO." }] } as never,
       c3.context(),
     ),
   ),
@@ -267,7 +266,7 @@ c4.request();
 const write7 = c4.record(
   await run(() =>
     core.write(
-      { command: "replace", ...file("ch4"), find: "Base beta.", content: "AI beta." } as never,
+      { command: "edit", ...file("ch4"), edits: [{ oldText: "Base beta.", newText: "AI beta." }] } as never,
       c4.context(),
     ),
   ),
@@ -279,7 +278,7 @@ c4.request();
 const write8 = c4.record(
   await run(() =>
     core.write(
-      { command: "replace", ...file("ch4"), find: "Base beta.", content: "Draft beta." } as never,
+      { command: "edit", ...file("ch4"), edits: [{ oldText: "Base beta.", newText: "Draft beta." }] } as never,
       c4.context(),
     ),
   ),
@@ -301,7 +300,7 @@ await host.writerEdit("ch5", (blocks) =>
 );
 c5.request();
 const write9 = c5.record(
-  await run(() => core.write({ command: "remove", ...file("ch5"), in: target } as never, c5.context())),
+  await run(() => core.write({ command: "edit", ...file("ch5"), edits: [{ in: target, newText: "" }] } as never, c5.context())),
 );
 const ch5 = texts(await host.live("ch5"));
 const receipt = text(write9);
@@ -334,7 +333,7 @@ for (const [hash, content] of [
   [u2, "Rain fell all night."],
 ] as const) {
   const written = d9.record(
-    await run(() => draftCore.write({ command: "replace", ...file("ch6"), in: hash, content } as never, d9.context())),
+    await run(() => draftCore.write({ command: "edit", ...file("ch6"), edits: [{ in: hash, newText: content }] } as never, d9.context())),
   );
   check(!written.isError, "a Draft chat's write lands", text(written));
 }
@@ -355,7 +354,7 @@ d9.request();
 const rewrite9 = d9.record(
   await run(() =>
     draftCore.write(
-      { command: "replace", ...file("ch6"), in: u1, content: "The iron gate was shut tight." } as never,
+      { command: "edit", ...file("ch6"), edits: [{ in: u1, newText: "The iron gate was shut tight." }] } as never,
       d9.context(),
     ),
   ),
@@ -406,7 +405,7 @@ d11.request();
 const write11 = d11.record(
   await run(() =>
     draftCore.write(
-      { command: "replace", ...file("ch7"), in: v1, content: "Kade ran. The bell tolled twice." } as never,
+      { command: "edit", ...file("ch7"), edits: [{ in: v1, newText: "Kade ran. The bell tolled twice." }] } as never,
       d11.context(),
     ),
   ),
@@ -430,9 +429,9 @@ d12.request();
 const read12 = d12.record(await draftCore.read({ ...file("ch8") } as never, d12.context()));
 const [w1, w2] = read12.result.blocks?.[0]?.items.map((item) => item.hash) ?? [];
 d12.request();
-d12.record(await run(() => draftCore.write({ command: "replace", ...file("ch8"), in: w1, content: "One, said Mara." } as never, d12.context())));
+d12.record(await run(() => draftCore.write({ command: "edit", ...file("ch8"), edits: [{ in: w1, newText: "One, said Mara." }] } as never, d12.context())));
 d12.request();
-d12.record(await run(() => draftCore.write({ command: "replace", ...file("ch8"), in: w2, content: "Two, said Kade." } as never, d12.context())));
+d12.record(await run(() => draftCore.write({ command: "edit", ...file("ch8"), edits: [{ in: w2, newText: "Two, said Kade." }] } as never, d12.context())));
 await host.writerEdit(
   "ch8",
   (blocks) => blocks.map((block) => (block.attrs.id === "w1" ? paragraph("w1", "Uno.") : block)),
@@ -458,7 +457,7 @@ c13.request();
 const read13 = c13.record(await core.read({ ...file("ch9") } as never, c13.context()));
 const x1 = read13.result.blocks?.[0]?.items[0]?.hash;
 const rewrite = () =>
-  run(() => core.write({ command: "replace", ...file("ch9"), in: x1, content: "Bright line." } as never, c13.context()));
+  run(() => core.write({ command: "edit", ...file("ch9"), edits: [{ in: x1, newText: "Bright line." }] } as never, c13.context()));
 c13.request();
 c13.record(await rewrite());
 await host.undoTurn("ch9", "t13");
@@ -489,7 +488,7 @@ const empty14 = read14.result.blocks?.[0]?.items[0]?.hash;
 d14.request();
 const write14 = d14.record(
   await run(() =>
-    draftCore.write({ command: "replace", ...file("ch10"), in: empty14, content: "One.\n\nTwo.\n\nThree." } as never, d14.context()),
+    draftCore.write({ command: "edit", ...file("ch10"), edits: [{ in: empty14, newText: "One.\n\nTwo.\n\nThree." }] } as never, d14.context()),
   ),
 );
 const listed14 = (write14.result.blocks ?? []).flatMap((group) => group.items.map((item) => item.body));
@@ -512,7 +511,7 @@ await host.writerEdit("ch11", () => [paragraph("z1", "Writer opening. The bell r
 c15.request();
 const write15 = c15.record(
   await run(() =>
-    core.write({ command: "replace", ...file("ch11"), in: z1, content: "Draft opening. The bell tolled." } as never, c15.context()),
+    core.write({ command: "edit", ...file("ch11"), edits: [{ in: z1, newText: "Draft opening. The bell tolled." }] } as never, c15.context()),
   ),
 );
 check(
@@ -534,7 +533,7 @@ await host.writerEdit("ch12", (blocks) =>
 c16.request();
 const write16 = c16.record(
   await run(() =>
-    core.write({ command: "replace", ...file("ch12"), in: k1, content: "Kade ran. The bell tolled twice." } as never, c16.context()),
+    core.write({ command: "edit", ...file("ch12"), edits: [{ in: k1, newText: "Kade ran. The bell tolled twice." }] } as never, c16.context()),
   ),
 );
 check(
@@ -557,7 +556,7 @@ await host.compact("ch13");
 c17.request();
 const write17 = c17.record(
   await run(() =>
-    draftCore.write({ command: "replace", ...file("ch13"), in: g1, content: "Kade ran. The bell tolled twice." } as never, c17.context()),
+    draftCore.write({ command: "edit", ...file("ch13"), edits: [{ in: g1, newText: "Kade ran. The bell tolled twice." }] } as never, c17.context()),
   ),
 );
 check(
@@ -589,7 +588,7 @@ check(
 c18.request();
 const apply18 = c18.record(
   await run(() =>
-    draftCore.write({ command: "replace", ...file("ch14"), in: m3, content: "A crow called twice." } as never, c18.context()),
+    draftCore.write({ command: "edit", ...file("ch14"), edits: [{ in: m3, newText: "A crow called twice." }] } as never, c18.context()),
   ),
 );
 check(
@@ -603,7 +602,7 @@ check((await host.press("discard", "ch14", "d1", ["m1"])) === 1, "the writer dis
 c18.request();
 const discard18 = c18.record(
   await run(() =>
-    draftCore.write({ command: "replace", ...file("ch14"), in: m1, content: "## The old tower stood alone." } as never, c18.context()),
+    draftCore.write({ command: "edit", ...file("ch14"), edits: [{ in: m1, newText: "## The old tower stood alone." }] } as never, c18.context()),
   ),
 );
 const draft18 = await host.draft("ch14", "d1");
@@ -639,7 +638,7 @@ pressChat.request();
 const pressReceipt = pressChat.record(
   await run(() =>
     draftCore.write(
-      { command: "replace", ...file("press-attribution"), in: secondHash, content: "A cold wind." } as never,
+      { command: "edit", ...file("press-attribution"), edits: [{ in: secondHash, newText: "A cold wind." }] } as never,
       pressChat.context(),
     ),
   ),
@@ -678,9 +677,9 @@ c20.request();
 const read20 = c20.record(await core.read({ ...file("ch16") } as never, c20.context()));
 const [r1, r2] = read20.result.blocks?.[0]?.items.map((item) => item.hash) ?? [];
 c20.request();
-c20.record(await run(() => core.write({ command: "replace", ...file("ch16"), in: r1, content: "One more." } as never, c20.context())));
+c20.record(await run(() => core.write({ command: "edit", ...file("ch16"), edits: [{ in: r1, newText: "One more." }] } as never, c20.context())));
 c20.request();
-c20.record(await run(() => core.write({ command: "replace", ...file("ch16"), in: r2, content: "Two more." } as never, c20.context())));
+c20.record(await run(() => core.write({ command: "edit", ...file("ch16"), edits: [{ in: r2, newText: "Two more." }] } as never, c20.context())));
 const undo20a = await run(() => core.write({ command: "undo", ...file("ch16") } as never, c20.context()));
 const undo20b = await run(() => core.write({ command: "undo", ...file("ch16") } as never, c20.context()));
 check(
@@ -691,6 +690,58 @@ check(
   "a second undo takes back the edit before, not the one already taken back",
   { live: texts(await host.live("ch16")), first: text(undo20a), second: text(undo20b) },
 );
+
+const batchOriginal = ["“Wait,” Mara said — “not now.” Then ‘go’ turned into a sigh.", "A quiet hall.", "Last line."];
+await host.seed("batch", batchOriginal.map((body, i) => paragraph(`batch-${i}`, body)));
+const batchChat = chat("thread-batch", "t-batch");
+async function batch(raw: unknown, context = batchChat.context()) {
+  batchChat.request();
+  return batchChat.record(await run(() =>
+    core.write({ ...toEditCommand(EditToolInputSchema.parse(raw)), ...file("batch") }, context),
+  ));
+}
+const initialRecords = host.records.length;
+const result = await batch({
+  file_path: "batch",
+  edits: JSON.stringify([
+    { old_string: '"Wait,"', new_string: "“Stay,”" },
+    { oldText: "'go'", newText: "‘run’" },
+  ]),
+});
+const afterBatch = await host.live("batch");
+check(
+  !result.isError &&
+    result.writeId === "e1" &&
+    text(result).startsWith("Edited batch.md (2 replacements).") &&
+    host.records.length === initialRecords + 1 &&
+    afterBatch[0].attrs.id === "batch-0" &&
+    afterBatch[0].textContent === "“Stay,” Mara said — “not now.” Then ‘run’ turned into a sigh.",
+  "one receipt for a folded two-item edit in one paragraph, preserving untouched punctuation and block id",
+  { result: text(result), live: texts(afterBatch) },
+);
+const batchUndo = await run(() => core.write({ command: "undo", ...file("batch") }, batchChat.context()));
+check(!batchUndo.isError && JSON.stringify(texts(await host.live("batch"))) === JSON.stringify(batchOriginal),
+  "one undo reverses the entire batch", text(batchUndo));
+
+const recordsAfterUndo = host.records.length;
+for (const [second, expected] of [["Wait", "edits[0] and edits[1] overlap"], ["never here", "edits[1]: Could not find"]] as const) {
+  const rejected = await batch({
+    path: "batch",
+    edits: [{ oldText: '"Wait,"', newText: "Gone" }, { oldText: second, newText: "Changed" }],
+  });
+  check(rejected.isError && text(rejected).includes(expected) &&
+    (second === "Wait" || text(rejected).includes("A quiet hall.")) &&
+    host.records.length === recordsAfterUndo &&
+    JSON.stringify(texts(await host.live("batch"))) === JSON.stringify(batchOriginal),
+    "failed batch does not write or reserve a receipt", text(rejected));
+}
+
+const batchRead = batchChat.record(await core.read(file("batch"), batchChat.context()));
+const middleHash = batchRead.result.blocks?.[0]?.items[1]?.hash;
+const split = await batch({ path: "batch", edits: { in: middleHash, newText: "First.\n\nSecond.\n\nThird." } });
+check(!split.isError && JSON.stringify(texts(await host.live("batch"))) ===
+  JSON.stringify([batchOriginal[0], "First.", "Second.", "Third.", batchOriginal[2]]),
+  "one hash replaces one paragraph, even if newText supplies three blocks", text(split));
 
 await host.close();
 process.stdout.write(`ok: ${checks} checks\n`);

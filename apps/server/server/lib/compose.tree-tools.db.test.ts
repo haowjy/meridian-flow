@@ -636,7 +636,7 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
       });
       expect(moved.isError, text(moved)).toBeFalsy();
       expect(text(moved)).toMatch(
-        /^status: success; path: part1\/The Fall; write: e\d+; version: live\n\nconcurrent tree changes by the user:\n {2}renamed: ch1 → The Fall$/,
+        /^Moved to part1\/The Fall\.\nstatus: success; path: part1\/The Fall; handle: e\d+; version: live\n\nconcurrent tree changes by the user:\n {2}renamed: ch1 → The Fall$/,
       );
       expect(await placement(CH1)).toMatchObject({ name: "The Fall" });
     });
@@ -660,7 +660,7 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
       const script = await start();
       const { call } = await script.begin();
       expect(text(await call("write", { command: "create", path: "Arc 2/" }))).toMatch(
-        /^status: success; write: e\d+; version: live$/,
+        /^Created the folder\.\nstatus: success; handle: e\d+; version: live$/,
       );
       const moved = await call("write", {
         command: "move",
@@ -671,7 +671,7 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
       expect(text(moved)).toContain("not moved: missing (not found)");
       const deleted = await call("write", { command: "delete", path: "Arc 2/" });
       expect(text(deleted)).toMatch(
-        /^status: success; write: e\d+; version: live; deleted: 2 inside$/,
+        /^Moved to Trash\.\nstatus: success; handle: e\d+; version: live; deleted: 2 inside$/,
       );
       const { documentTrash } = script.runtime.app;
       const entries = await documentTrash.list(PROJECT_ID as ProjectId, USER_ID);

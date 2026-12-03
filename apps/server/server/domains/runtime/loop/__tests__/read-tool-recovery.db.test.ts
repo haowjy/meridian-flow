@@ -124,7 +124,7 @@ describe("document command recovery through the runtime loop", () => {
           content: [
             {
               type: "text",
-              text: "status: success; path: manuscript/chapter.md; blocks: 1\n\na1b2|Chapter text.",
+              text: "Read manuscript/chapter.md.\nstatus: success; path: manuscript/chapter.md; blocks: 1\n\na1b2|Chapter text.",
             },
           ],
           result: CHAPTER_READ,
