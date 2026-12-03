@@ -38,9 +38,8 @@ available, then General. AI-started chats don't inherit the writer's setup.
 - A file made at an Agent or skill path (`agentsFileOf`), from New Agent, New skill or a plain
   New file, starts with `agentFileTemplate` (`writeFirstAgentText`). The template writes
   through the same code block as typing, not a new block with its own id. The name goes through Mars's own emitter (`rewriteBlock`, the browser
-  build), so `123` and `[critic]` are quoted. The template must read with no Mars finding. A new
-  Agent's template says `mode: primary`: only a primary Agent starts a chat, and an Agent with no
-  `mode` is a subagent.
+  build), so `123` and `[critic]` are quoted. The template must read with no Mars finding. It leaves `mode` out
+  so the writer can start chats with the Agent and other Agents can spawn it when listed.
 - The picker shows no level (Project, Yours, Built-in); rows that share a name add their file
   name as a quiet meta, and the detail shows the file's address.
 - Copy spells the levels `.mars/` and `~/.mars/`. `areaOf` (`context-schemes.ts`) names a path of the writer's level

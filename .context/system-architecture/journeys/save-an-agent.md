@@ -36,7 +36,17 @@ A name the catalog cannot resolve or a tool name Flow does not know is a warning
 
 Does: picks the Agent and sends a message.
 
-Sees: the chat starts on the newest saved version of that Agent, even from a picker that was open before the Save. A running chat keeps its pinned Agent and skill files until compaction, when newer versions and their model settings can take over. A name still in the Agent file keeps its pin if the package is no longer saved.
+Sees: an Agent with no `mode` appears in the chat picker and in the subagent roster
+when another Agent lists it. `mode: primary` is shown in the chat picker and
+`mode: subagent` is shown in the subagent roster. A rostered Agent can still be
+spawned by name whether or not it appears in the prompt. An Agent can also start
+a chat by name regardless of mode. `user-invocable: false` still hides it from
+the picker and prevents binding it to a chat.
+
+The chat starts on the newest usable saved version of that Agent, even from a picker
+that was open before the Save. A running chat keeps its pinned Agent and skill files
+until compaction, when newer versions and their model settings can take over. A name
+still in the Agent file keeps its pin if the package is no longer saved.
 
 - Map: [chat](../app-conversation.md#chat), [packages](../server-conversation.md#packages), [runtime](../server-conversation.md#runtime)
 - Machines: [Chat submissions](../../../apps/app/src/client/chat-submissions/.context/state-machines.md)

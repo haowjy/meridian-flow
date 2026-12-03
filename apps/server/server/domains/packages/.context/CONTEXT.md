@@ -165,12 +165,18 @@ is in the [Agent definition][definitions] and [package][packages] pages.
   version also stands in when the newest one cannot run, so Send is not refused over a later Save. Definition rows
   are written when a chat binds or a skill is invoked, never when the picker lists; the picker's ids
   are computed (`agentRevisionId`) from the saved packages compiled in memory. Rows are immutable and
-  shared by every account that has the same bytes; they are not collected yet.
+  shared by every account that has the same bytes; they are not collected yet. Chat creation requires a selection. A
+  collaborator fork without a selection resolves the catalog winner for General.
 - A level owns every name it contains, readable or not (`combine-agents.ts`): project over user over
   built-in; within a level the root wins silently over its packages, and two packages bringing one
   name are both renamed `name__package` while the bare name stays as an unavailable item. Rename uses
   the name before any rename for shadowing. All of it is computed over the saved versions, so a new
   project `critic` hides nothing until it is saved, and saving one import can rename another's Agent.
+- `mode` controls where an Agent is listed. `mode: primary` appears in the chat picker;
+  `mode: subagent` appears in the subagent roster; leaving `mode` out lists it in both.
+  A chat can bind a named Agent regardless of mode, and a named spawn can resolve
+  a retained roster entry even if the prompt leaves it out. `user-invocable: false`
+  still hides an Agent from the picker and prevents binding it to a chat.
 - `resolve-agent-names.ts` walks an Agent's reachable roster through those same catalog winners.
   If two imports in one level clash, an Agent in one of them can use its own package's item
   by the bare name. Other Agents must use an alias. A missing, broken or ambiguous reference
@@ -182,7 +188,7 @@ is in the [Agent definition][definitions] and [package][packages] pages.
   must grant both tools. If a rule grants `save_agents` without `write`, the Agent gets a
   Warning and cannot use the tool. Calls must name the packages to save; there is no "all" target.
 - `files` is read from the files, not the saves: every level's Agent and skill file, winner or not,
-  with its reasons (errors only), its `change` since the saved version, whether the writer picks it (`pickable`: false for a subagent or a model-only skill, which are not
+  with its reasons (errors only), its `change` since the saved version, whether the writer picks it (`pickable`: false for an Agent the writer cannot start or a model-only skill, which are not
   broken), what it hides and what hides it (`layerByName`), and every package's Save state. A
   file's name warnings compare the files as edited to the current saved catalog in that project.
   `savedFile` reads a file's text by that path as its package's latest Save holds it, a built-in's as shipped.
