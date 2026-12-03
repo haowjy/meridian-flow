@@ -18,8 +18,10 @@ grep_case '{"pattern":"Azure Dragon Seal"}'
 ```
 
 Inspect the tool result and the expanded transcript fold. A result must name
-the matching document and passage, or say `No matches.`; a lower-bound result
-must say `N of at least M files`.
+the matching document and numbered passage, or say `No matches.`; a lower-bound result
+must say `N of at least M files`. The first labelled grep can establish paragraph
+numbers for a document. After a read has established them, grep keeps that numbering
+for paragraphs it can name; it does not replace the read's snapshot.
 
 Run the output and scope cases as separate replies, saving each result:
 

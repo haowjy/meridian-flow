@@ -55,9 +55,8 @@ the type change, or the writer is told the type stays.
 
 The model hears who changed something in two vocabularies: tree commands
 (`tree-commands/tree-commands.ts`) say "the user", "agent" or "unattributed" from the
-record's actor kind, and document reads (`packages/agent-edit/src/tool/loro-observation.ts`)
-say "the user", the other turn's agent label, or "another agent". Pick one after the
-agent-edit rewrite (#1894) settles; the wording is prompt text the DB tests pin.
+record's actor kind, and document reads (`packages/agent-edit/src/tool/observation.ts`)
+say "the user", the other turn's agent label, or "another agent". The wording is prompt text; update the DB expectations if the two use one vocabulary.
 
 ## A copy's author when an agent asks for it
 
