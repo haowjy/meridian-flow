@@ -122,16 +122,18 @@ export function AgentFields({
               },
             ]}
           />
-          {effectiveRole !== null && editable && !held ? (
+          {effectiveRole !== null && editable ? (
             <button
               type="button"
+              disabled={held}
               onClick={() => handleRoleChange(null)}
-              aria-label={t`Clear role`}
-              className="focus-ring inline-flex h-7 items-center gap-1 rounded-md px-2 text-xs text-muted-foreground transition-colors hover:bg-ink-fill hover:text-foreground max-md:min-h-11 max-md:px-2.5 coarse:min-h-11 coarse:px-2.5"
+              className="focus-ring inline-flex h-7 items-center gap-1 rounded-md px-2 text-xs text-muted-foreground transition-colors hover:bg-ink-fill hover:text-foreground disabled:cursor-not-allowed disabled:opacity-40 max-md:min-h-11 max-md:px-2.5 coarse:min-h-11 coarse:px-2.5"
             >
               <X aria-hidden className="size-3" />
               <span>
-                <Trans>Clear</Trans>
+                <Trans>
+                  Clear<span className="sr-only"> role</span>
+                </Trans>
               </span>
             </button>
           ) : effectiveRole === null ? (
@@ -192,6 +194,7 @@ export function AgentFields({
       />
 
       <AlsoInThisFile
+        editor={editor}
         reading={reading}
         ownedKeys={AGENT_OWNED_KEYS}
         findings={findings.get("other")}

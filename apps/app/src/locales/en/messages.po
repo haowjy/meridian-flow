@@ -1849,18 +1849,17 @@ msgstr "Choose Work for new chat, currently {name}"
 msgid "Chosen import"
 msgstr "Chosen import"
 
-#: src/features/agents/definition/AgentFields.tsx
 #: src/features/connections/ConnectionPanel.tsx
 msgid "Clear"
 msgstr "Clear"
 
-#: src/features/agents/definition/AgentFields.tsx
-msgid "Clear role"
-msgstr "Clear role"
-
 #: src/components/ui/search-field.tsx
 msgid "Clear search"
 msgstr "Clear search"
+
+#: src/features/agents/definition/AgentFields.tsx
+msgid "Clear<0> role</0>"
+msgstr "Clear<0> role</0>"
 
 #: src/features/editor/surfaces/formatting/formatting-copy.ts
 #: src/features/editor/surfaces/link/LinkMenu.tsx
@@ -3288,8 +3287,8 @@ msgid "Edit"
 msgstr "Edit"
 
 #: src/features/agents/definition/AlsoInThisFile.tsx
-msgid "Edit {key} in Markdown"
-msgstr "Edit {key} in Markdown"
+msgid "Edit {fieldKey} in Markdown"
+msgstr "Edit {fieldKey} in Markdown"
 
 #: src/features/agents/BuiltinAgentFileDialog.tsx
 #: src/features/agents/definition/ImportedFileHeader.tsx
@@ -3397,13 +3396,13 @@ msgstr "Enclosing folder"
 msgid "Ends on {date}"
 msgstr "Ends on {date}"
 
-#: src/features/agents/definition/AlsoInThisFile.tsx
-msgid "Enter a field name."
-msgstr "Enter a field name."
-
 #: src/features/agents/agent-import-store.ts
 msgid "Enter a GitHub repository address, like https://github.com/owner/repo."
 msgstr "Enter a GitHub repository address, like https://github.com/owner/repo."
+
+#: src/features/agents/definition/AlsoInThisFile.tsx
+msgid "Enter a number, or"
+msgstr "Enter a number, or"
 
 #: src/features/outputs/CreateOutputDialog.tsx
 #: src/features/outputs/OutputPublishTab.tsx
@@ -5950,8 +5949,8 @@ msgid "Remove {0} from favourites"
 msgstr "Remove {0} from favourites"
 
 #: src/features/agents/definition/AlsoInThisFile.tsx
-msgid "Remove {key}"
-msgstr "Remove {key}"
+msgid "Remove {fieldKey}"
+msgstr "Remove {fieldKey}"
 
 #: src/features/connections/ConnectionPanel.tsx
 msgid "Remove connection"
@@ -8319,6 +8318,10 @@ msgstr "Using a connection…"
 #: src/features/agents/definition/AlsoInThisFile.tsx
 msgid "Value"
 msgstr "Value"
+
+#: src/features/agents/definition/AlsoInThisFile.tsx
+msgid "Value of {fieldKey}"
+msgstr "Value of {fieldKey}"
 
 #: src/features/agents/PackageDetailsDialog.tsx
 msgid "Version"

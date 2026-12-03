@@ -1849,17 +1849,16 @@ msgstr ""
 msgid "Chosen import"
 msgstr ""
 
-#: src/features/agents/definition/AgentFields.tsx
 #: src/features/connections/ConnectionPanel.tsx
 msgid "Clear"
 msgstr ""
 
-#: src/features/agents/definition/AgentFields.tsx
-msgid "Clear role"
-msgstr ""
-
 #: src/components/ui/search-field.tsx
 msgid "Clear search"
+msgstr ""
+
+#: src/features/agents/definition/AgentFields.tsx
+msgid "Clear<0> role</0>"
 msgstr ""
 
 #: src/features/editor/surfaces/formatting/formatting-copy.ts
@@ -3288,7 +3287,7 @@ msgid "Edit"
 msgstr ""
 
 #: src/features/agents/definition/AlsoInThisFile.tsx
-msgid "Edit {key} in Markdown"
+msgid "Edit {fieldKey} in Markdown"
 msgstr ""
 
 #: src/features/agents/BuiltinAgentFileDialog.tsx
@@ -3397,12 +3396,12 @@ msgstr ""
 msgid "Ends on {date}"
 msgstr ""
 
-#: src/features/agents/definition/AlsoInThisFile.tsx
-msgid "Enter a field name."
-msgstr ""
-
 #: src/features/agents/agent-import-store.ts
 msgid "Enter a GitHub repository address, like https://github.com/owner/repo."
+msgstr ""
+
+#: src/features/agents/definition/AlsoInThisFile.tsx
+msgid "Enter a number, or"
 msgstr ""
 
 #: src/features/outputs/CreateOutputDialog.tsx
@@ -5950,7 +5949,7 @@ msgid "Remove {0} from favourites"
 msgstr ""
 
 #: src/features/agents/definition/AlsoInThisFile.tsx
-msgid "Remove {key}"
+msgid "Remove {fieldKey}"
 msgstr ""
 
 #: src/features/connections/ConnectionPanel.tsx
@@ -8318,6 +8317,10 @@ msgstr ""
 
 #: src/features/agents/definition/AlsoInThisFile.tsx
 msgid "Value"
+msgstr ""
+
+#: src/features/agents/definition/AlsoInThisFile.tsx
+msgid "Value of {fieldKey}"
 msgstr ""
 
 #: src/features/agents/PackageDetailsDialog.tsx

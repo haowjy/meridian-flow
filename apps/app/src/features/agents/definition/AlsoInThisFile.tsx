@@ -2,31 +2,32 @@ import { t } from "@lingui/core/macro";
 import { Trans } from "@lingui/react/macro";
 import type { AgentFinding } from "@meridian/contracts/agents";
 import type { JsonValue } from "@meridian-flow/mars-schema";
+import type { Editor } from "@tiptap/core";
 import { Plus, X } from "lucide-react";
 import { type FormEvent, type KeyboardEvent, useRef, useState } from "react";
 import { Switch } from "@/components/ui/switch";
 import { cn } from "@/lib/utils";
 import { DefinitionRow, FieldFindings, UnaddressableRowNotice } from "./DefinitionRow";
+import { DEFINITION_INPUT_BASE } from "./DefinitionTextField";
 import type { ReadableDefinitionReading } from "./definition-reading";
 import type { WriteField } from "./use-field-write";
+import { handleDefinitionUndoKeyDown, useSyncedTextField } from "./use-synced-text-field";
 
-function formatScalarValue(value: string | number | null): string {
-  return value === null ? "" : String(value);
-}
+const EXTRA_INPUT_CLASS = cn(
+  DEFINITION_INPUT_BASE,
+  "w-full min-w-0 text-xs max-md:min-h-11 coarse:min-h-11",
+);
 
-function parseScalarInput(raw: string, previous?: JsonValue): JsonValue {
+const ADD_INPUT_CLASS = cn(
+  DEFINITION_INPUT_BASE,
+  "w-full min-w-0 border-border-subtle bg-card text-xs max-md:min-h-11 coarse:min-h-11",
+);
+
+function parseNumberInput(raw: string): number | null {
   const trimmed = raw.trim();
-  if (trimmed === "") return previous === null ? null : "";
-  if (trimmed === "true") return true;
-  if (trimmed === "false") return false;
-  if (trimmed === "null") return null;
-  if (/^-?(?:0|[1-9]\d*)(?:\.\d+)?$/.test(trimmed)) {
-    const num = Number(trimmed);
-    if (Number.isFinite(num) && (!Number.isInteger(num) || Number.isSafeInteger(num))) {
-      return num;
-    }
-  }
-  return raw;
+  if (trimmed === "") return null;
+  const num = Number(trimmed);
+  return Number.isFinite(num) ? num : null;
 }
 
 function formatComplexPreview(value: JsonValue): string {
@@ -34,6 +35,7 @@ function formatComplexPreview(value: JsonValue): string {
 }
 
 export function AlsoInThisFile({
+  editor,
   reading,
   ownedKeys,
   findings,
@@ -43,6 +45,7 @@ export function AlsoInThisFile({
   write,
   onRevealKey,
 }: {
+  editor: Editor;
   reading: ReadableDefinitionReading;
   ownedKeys: ReadonlySet<string>;
   findings?: readonly AgentFinding[];
@@ -53,7 +56,6 @@ export function AlsoInThisFile({
   onRevealKey: (key: string) => void;
 }) {
   const extraEntries = reading.frontmatter.filter(([key]) => !ownedKeys.has(key));
-  const [unaddressableKey, setUnaddressableKey] = useState<string | null>(null);
   const [adding, setAdding] = useState(false);
   const [newKey, setNewKey] = useState("");
   const [newValue, setNewValue] = useState("");
@@ -64,19 +66,6 @@ export function AlsoInThisFile({
   if (extraEntries.length === 0 && !findings?.length && !editable) return null;
 
   const existingKeys = new Set(reading.frontmatter.map(([key]) => key));
-
-  const commitValue = (key: string, nextValue: JsonValue): boolean => {
-    if (held || !editable) return false;
-    const ok = write([{ path: [key], value: nextValue }]);
-    setUnaddressableKey(ok ? null : key);
-    return ok;
-  };
-
-  const handleRemove = (key: string) => {
-    if (held || !editable) return;
-    const ok = write([{ path: [key], value: undefined }]);
-    setUnaddressableKey(ok ? null : key);
-  };
 
   const cancelAdd = () => {
     setAdding(false);
@@ -90,10 +79,7 @@ export function AlsoInThisFile({
     event.preventDefault();
     if (held || !editable) return;
     const trimmedKey = newKey.trim();
-    if (!trimmedKey) {
-      setAddError(t`Enter a field name.`);
-      return;
-    }
+    if (!trimmedKey) return;
     if (ownedKeys.has(trimmedKey)) {
       setAddError(t`Already shown above.`);
       return;
@@ -102,7 +88,7 @@ export function AlsoInThisFile({
       setAddError(t`Already in this file.`);
       return;
     }
-    const ok = write([{ path: [trimmedKey], value: parseScalarInput(newValue) }]);
+    const ok = write([{ path: [trimmedKey], value: newValue }]);
     if (!ok) {
       setAddError(t`Couldn't add this field here. Edit in Markdown instead.`);
       return;
@@ -117,69 +103,16 @@ export function AlsoInThisFile({
     <DefinitionRow label={<Trans>Also in this file</Trans>} fieldId="other" flashed={flashed}>
       <div className="flex flex-col">
         {extraEntries.map(([key, value]) => (
-          <div key={key} data-extra-field={key}>
-            <div className="group grid min-h-8 grid-cols-[minmax(0,8.5rem)_minmax(0,1fr)_auto] items-center gap-2 py-0.5 max-md:min-h-11 coarse:min-h-11">
-              <button
-                type="button"
-                onClick={() => onRevealKey(key)}
-                title={t`Edit ${key} in Markdown`}
-                className="focus-ring max-w-full truncate rounded-xs text-left font-mono text-xs text-muted-foreground hover:text-foreground max-md:min-h-11 coarse:min-h-11"
-              >
-                {key}
-              </button>
-
-              {typeof value === "boolean" ? (
-                <div className="flex items-center gap-2 px-1.5">
-                  <Switch
-                    aria-label={key}
-                    checked={value}
-                    disabled={!editable || held}
-                    onCheckedChange={(checked) => commitValue(key, checked)}
-                  />
-                  <span className="font-mono text-xs text-muted-foreground">
-                    {value ? "true" : "false"}
-                  </span>
-                </div>
-              ) : value === null || typeof value === "string" || typeof value === "number" ? (
-                <ExtraScalarInput
-                  fieldKey={key}
-                  value={value}
-                  editable={editable}
-                  held={held}
-                  onCommit={(next) => commitValue(key, next)}
-                />
-              ) : (
-                <button
-                  type="button"
-                  onClick={() => onRevealKey(key)}
-                  className="focus-ring flex min-w-0 items-center justify-between gap-2 rounded-md border border-transparent px-2 py-1 text-left font-mono text-xs text-muted-foreground transition-colors hover:border-border-subtle hover:text-foreground max-md:min-h-11 coarse:min-h-11"
-                >
-                  <span className="truncate">{formatComplexPreview(value)}</span>
-                  <span className="shrink-0 font-sans text-[0.6875rem] underline decoration-border underline-offset-2">
-                    <Trans>Edit in Markdown</Trans>
-                  </span>
-                </button>
-              )}
-
-              {editable ? (
-                <button
-                  type="button"
-                  disabled={held}
-                  aria-label={t`Remove ${key}`}
-                  onClick={() => handleRemove(key)}
-                  className="focus-ring grid size-6 place-items-center rounded-md text-muted-foreground opacity-0 transition-opacity hover:bg-ink-fill hover:text-foreground focus-visible:opacity-100 group-hover:opacity-100 group-focus-within:opacity-100 disabled:cursor-not-allowed disabled:opacity-30 max-md:size-11 max-md:opacity-100 coarse:size-11 coarse:opacity-100"
-                >
-                  <X aria-hidden className="size-3.5" />
-                </button>
-              ) : (
-                <span />
-              )}
-            </div>
-
-            {unaddressableKey === key ? (
-              <UnaddressableRowNotice onReveal={() => onRevealKey(key)} />
-            ) : null}
-          </div>
+          <ExtraRow
+            key={key}
+            editor={editor}
+            fieldKey={key}
+            value={value}
+            editable={editable}
+            held={held}
+            write={write}
+            onRevealKey={onRevealKey}
+          />
         ))}
 
         {editable ? (
@@ -199,26 +132,26 @@ export function AlsoInThisFile({
                   ref={newKeyInputRef}
                   type="text"
                   value={newKey}
-                  disabled={held}
+                  readOnly={held}
                   placeholder={t`Field name`}
                   aria-label={t`Field name`}
                   onChange={(event) => {
                     setNewKey(event.target.value);
                     if (addError) setAddError(null);
                   }}
-                  className="block w-full min-w-0 rounded-md border border-border-subtle bg-card px-2 py-1 font-mono text-xs text-foreground placeholder:text-muted-foreground/70 focus:border-border focus:outline-2 focus:outline-focus focus:-outline-offset-1 disabled:cursor-not-allowed disabled:opacity-60 max-md:min-h-11 coarse:min-h-11"
+                  className={cn(ADD_INPUT_CLASS, "font-mono")}
                 />
                 <input
                   type="text"
                   value={newValue}
-                  disabled={held}
+                  readOnly={held}
                   placeholder={t`Value`}
                   aria-label={t`Field value`}
                   onChange={(event) => {
                     setNewValue(event.target.value);
                     if (addError) setAddError(null);
                   }}
-                  className="block w-full min-w-0 rounded-md border border-border-subtle bg-card px-2 py-1 text-xs text-foreground placeholder:text-muted-foreground/70 focus:border-border focus:outline-2 focus:outline-focus focus:-outline-offset-1 disabled:cursor-not-allowed disabled:opacity-60 max-md:min-h-11 coarse:min-h-11"
+                  className={ADD_INPUT_CLASS}
                 />
                 <div className="flex items-center gap-1 max-sm:justify-end">
                   <button
@@ -269,65 +202,270 @@ export function AlsoInThisFile({
   );
 }
 
-function ExtraScalarInput({
+function ExtraRow({
+  editor,
   fieldKey,
   value,
   editable,
   held,
-  onCommit,
+  write,
+  onRevealKey,
 }: {
+  editor: Editor;
   fieldKey: string;
-  value: string | number | null;
+  value: JsonValue;
   editable: boolean;
   held: boolean;
-  onCommit: (next: JsonValue) => boolean;
+  write: WriteField;
+  onRevealKey: (key: string) => void;
 }) {
-  const formatted = formatScalarValue(value);
+  const [unaddressable, setUnaddressable] = useState(false);
+  const [invalidNumber, setInvalidNumber] = useState(false);
+  const [prevValue, setPrevValue] = useState(value);
+  if (!Object.is(prevValue, value)) {
+    setPrevValue(value);
+    if (invalidNumber) setInvalidNumber(false);
+  }
+
+  const commitValue = (nextValue: JsonValue): boolean => {
+    if (held || !editable) return false;
+    const ok = write([{ path: [fieldKey], value: nextValue }]);
+    setUnaddressable(!ok);
+    return ok;
+  };
+
+  const handleRemove = () => {
+    if (held || !editable) return;
+    const ok = write([{ path: [fieldKey], value: undefined }]);
+    setUnaddressable(!ok);
+  };
+
+  return (
+    <div data-extra-field={fieldKey}>
+      <div className="group grid min-h-8 grid-cols-[minmax(0,8.5rem)_minmax(0,1fr)_auto] items-center gap-2 py-0.5 max-md:min-h-11 coarse:min-h-11">
+        <button
+          type="button"
+          onClick={() => onRevealKey(fieldKey)}
+          title={t`Edit ${fieldKey} in Markdown`}
+          className="focus-ring max-w-full truncate rounded-xs text-left font-mono text-xs text-muted-foreground hover:text-foreground max-md:min-h-11 coarse:min-h-11"
+        >
+          {fieldKey}
+        </button>
+
+        {typeof value === "boolean" ? (
+          <div className="flex items-center gap-2 px-1.5">
+            <Switch
+              aria-label={t`Value of ${fieldKey}`}
+              checked={value}
+              disabled={!editable}
+              aria-readonly={held || undefined}
+              onCheckedChange={(checked) => commitValue(checked)}
+            />
+            <span className="font-mono text-xs text-muted-foreground">
+              {value ? "true" : "false"}
+            </span>
+          </div>
+        ) : value === null || typeof value === "string" ? (
+          <ExtraStringInput
+            editor={editor}
+            fieldKey={fieldKey}
+            value={value}
+            editable={editable}
+            held={held}
+            write={write}
+            onUnaddressable={setUnaddressable}
+          />
+        ) : typeof value === "number" ? (
+          <ExtraNumberInput
+            editor={editor}
+            fieldKey={fieldKey}
+            value={value}
+            editable={editable}
+            held={held}
+            invalid={invalidNumber}
+            onInvalidChange={setInvalidNumber}
+            onCommit={commitValue}
+          />
+        ) : (
+          <button
+            type="button"
+            onClick={() => onRevealKey(fieldKey)}
+            className="focus-ring flex min-w-0 items-center justify-between gap-2 rounded-md border border-transparent px-2 py-1 text-left font-mono text-xs text-muted-foreground transition-colors hover:border-border-subtle hover:text-foreground max-md:min-h-11 coarse:min-h-11"
+          >
+            <span className="truncate">{formatComplexPreview(value)}</span>
+            <span className="shrink-0 font-sans text-[0.6875rem] underline decoration-border underline-offset-2">
+              <Trans>Edit in Markdown</Trans>
+            </span>
+          </button>
+        )}
+
+        {editable ? (
+          <button
+            type="button"
+            disabled={held}
+            aria-label={t`Remove ${fieldKey}`}
+            onClick={handleRemove}
+            className="focus-ring grid size-6 place-items-center rounded-md text-muted-foreground opacity-0 transition-opacity hover:bg-ink-fill hover:text-foreground focus-visible:opacity-100 group-hover:opacity-100 group-focus-within:opacity-100 disabled:cursor-not-allowed disabled:opacity-30 max-md:size-11 max-md:opacity-100 coarse:size-11 coarse:opacity-100"
+          >
+            <X aria-hidden className="size-3.5" />
+          </button>
+        ) : (
+          <span />
+        )}
+      </div>
+
+      {invalidNumber ? (
+        <p className="mt-1 text-xs leading-4 text-warning-ink">
+          <Trans>Enter a number, or</Trans>{" "}
+          <button
+            type="button"
+            onClick={() => onRevealKey(fieldKey)}
+            className="focus-ring rounded-xs underline underline-offset-2 hover:text-foreground"
+          >
+            <Trans>Edit in Markdown</Trans>
+          </button>
+        </p>
+      ) : unaddressable ? (
+        <UnaddressableRowNotice onReveal={() => onRevealKey(fieldKey)} />
+      ) : null}
+    </div>
+  );
+}
+
+function ExtraStringInput({
+  editor,
+  fieldKey,
+  value,
+  editable,
+  held,
+  write,
+  onUnaddressable,
+}: {
+  editor: Editor;
+  fieldKey: string;
+  value: string | null;
+  editable: boolean;
+  held: boolean;
+  write: WriteField;
+  onUnaddressable: (unaddressable: boolean) => void;
+}) {
+  const stringValue = value ?? "";
+  const handlers = useSyncedTextField<HTMLInputElement>({
+    editor,
+    read: (latest) => {
+      const current = latest.frontmatter.find(([key]) => key === fieldKey)?.[1];
+      return typeof current === "string" ? current : "";
+    },
+    changes: (latest, next) => {
+      const current = latest.frontmatter.find(([key]) => key === fieldKey)?.[1];
+      return [{ path: [fieldKey], value: current === null && next === "" ? null : next }];
+    },
+    value: stringValue,
+    write,
+    onUnaddressable,
+  });
+
+  return (
+    <input
+      {...handlers}
+      type="text"
+      defaultValue={stringValue}
+      placeholder={value === null ? "null" : undefined}
+      aria-label={t`Value of ${fieldKey}`}
+      readOnly={held}
+      disabled={!editable}
+      className={EXTRA_INPUT_CLASS}
+    />
+  );
+}
+
+function ExtraNumberInput({
+  editor,
+  fieldKey,
+  value,
+  editable,
+  held,
+  invalid,
+  onInvalidChange,
+  onCommit,
+}: {
+  editor: Editor;
+  fieldKey: string;
+  value: number;
+  editable: boolean;
+  held: boolean;
+  invalid: boolean;
+  onInvalidChange: (invalid: boolean) => void;
+  onCommit: (next: number) => boolean;
+}) {
+  const formatted = String(value);
   const [draft, setDraft] = useState(formatted);
-  const lastFormattedRef = useRef(formatted);
-  if (lastFormattedRef.current !== formatted) {
-    lastFormattedRef.current = formatted;
+  const [prevFormatted, setPrevFormatted] = useState(formatted);
+  if (prevFormatted !== formatted) {
+    setPrevFormatted(formatted);
     setDraft(formatted);
   }
 
-  const commit = () => {
+  const commit = (): boolean => {
     if (!editable || held) {
       setDraft(formatted);
-      return;
+      onInvalidChange(false);
+      return true;
     }
-    const parsed = parseScalarInput(draft, value);
+    if (draft === formatted) {
+      onInvalidChange(false);
+      return true;
+    }
+    const parsed = parseNumberInput(draft);
+    if (parsed === null) {
+      onInvalidChange(true);
+      return false;
+    }
     if (Object.is(parsed, value)) {
       setDraft(formatted);
-      return;
+      onInvalidChange(false);
+      return true;
     }
     const ok = onCommit(parsed);
+    onInvalidChange(false);
     if (!ok) setDraft(formatted);
+    return true;
   };
 
   const handleKeyDown = (event: KeyboardEvent<HTMLInputElement>) => {
     if (event.key === "Enter") {
       event.preventDefault();
-      commit();
-      event.currentTarget.blur();
-    } else if (event.key === "Escape") {
+      if (commit()) event.currentTarget.blur();
+      return;
+    }
+    if (event.key === "Escape") {
       event.preventDefault();
       setDraft(formatted);
+      onInvalidChange(false);
       event.currentTarget.blur();
+      return;
+    }
+    if (draft === formatted) {
+      handleDefinitionUndoKeyDown(editor, event, false);
     }
   };
 
   return (
     <input
       type="text"
+      inputMode="decimal"
       value={draft}
-      placeholder={value === null ? "null" : undefined}
-      aria-label={fieldKey}
+      aria-label={t`Value of ${fieldKey}`}
+      aria-invalid={invalid || undefined}
       readOnly={held}
       disabled={!editable}
-      onChange={(event) => setDraft(event.target.value)}
+      onChange={(event) => {
+        setDraft(event.target.value);
+        if (invalid) onInvalidChange(false);
+      }}
       onBlur={commit}
       onKeyDown={handleKeyDown}
-      className="block w-full min-w-0 rounded-md border border-transparent bg-transparent px-2 py-1 text-xs text-foreground placeholder:text-muted-foreground/70 hover:border-border-subtle focus:border-border focus:bg-card focus:outline-2 focus:outline-focus focus:-outline-offset-1 read-only:hover:border-transparent disabled:cursor-not-allowed disabled:opacity-60 max-md:min-h-11 coarse:min-h-11"
+      className={EXTRA_INPUT_CLASS}
     />
   );
 }

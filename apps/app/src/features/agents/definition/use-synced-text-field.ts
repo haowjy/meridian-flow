@@ -9,7 +9,7 @@ import type { WriteField } from "./use-field-write";
 const isApplePlatform = () =>
   typeof navigator !== "undefined" && /Mac|iPhone|iPad|iPod/i.test(navigator.platform);
 
-function handleDefinitionUndoKeyDown(
+export function handleDefinitionUndoKeyDown(
   editor: Editor,
   event: KeyboardEvent<HTMLElement>,
   composing: boolean,
