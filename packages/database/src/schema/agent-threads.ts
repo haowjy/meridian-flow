@@ -19,6 +19,7 @@ import type {
   PrefixCachePredictionReason,
   PrefixCachePredictionState,
   PriceSource,
+  PromptBakeAgent,
   ThreadVisibility,
 } from "@meridian/contracts/threads";
 import type { AiWriteMode, ThreadWorkBinding } from "@meridian/contracts/works";
@@ -412,6 +413,7 @@ export const promptBakes = pgTable(
       .references((): PgColumn => threads.id, { onDelete: "cascade" }),
     workBinding: jsonb("work_binding").$type<ThreadWorkBinding>(),
     composedSystemPrompt: text("composed_system_prompt").notNull(),
+    agent: jsonb("agent").$type<PromptBakeAgent>(),
     bakedSkillSlugs: jsonb("baked_skill_slugs").$type<string[]>().notNull(),
     bakedTools: jsonb("baked_tools").notNull(),
     bakedConnections: jsonb("baked_connections")
@@ -447,7 +449,7 @@ export const modelResponses = pgTable(
     costUsd: numeric("cost_usd", { precision: 12, scale: 6 }),
     millicredits: bigint("millicredits", { mode: "number" }),
     stopReason: text("stop_reason"),
-    requestParams: jsonb("request_params"),
+    requestParams: jsonb("request_params").$type<JsonValue>(),
     responseMetadata: jsonb("response_metadata"),
     latencyMs: bigint("latency_ms", { mode: "number" }),
     requestMessageCount: integer("request_message_count").notNull(),

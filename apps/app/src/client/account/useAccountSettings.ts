@@ -37,7 +37,14 @@ type Write = {
 };
 type Intent = { value: AccountSettings[SettingKey]; pending: boolean; error: SettingError | null };
 const DEFAULTS: AccountSettings = DEFAULT_ACCOUNT_APPEARANCE;
-const KEYS = Object.keys(DEFAULTS) as SettingKey[];
+const KEYS: readonly SettingKey[] = [
+  "language",
+  "theme",
+  "statsForNerds",
+  "composerSetup",
+  "favoriteAgents",
+  "favoriteModels",
+];
 
 export function useAccountSettings(
   serverValue: AccountSettings | null,

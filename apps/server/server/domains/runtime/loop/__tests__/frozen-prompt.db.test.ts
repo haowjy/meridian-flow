@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { NO_OVERRIDES } from "@meridian/contracts/threads";
+import { NO_OVERRIDES, type ThreadSwapPreviewRequest } from "@meridian/contracts/threads";
 import type {
   ContentPart,
   Gateway,
@@ -22,13 +22,17 @@ import {
   forkThreadAgent,
   type HandoffBriefLauncher,
   handoffThreadAgent,
+  isPromptEpochMetadata,
   rebindThreadWork,
   SubagentDerivationError,
   type ThreadAgentSwapDeps,
 } from "../../../threads/index.js";
 import { turnGraph } from "../../../threads/ports/turn-graph.js";
+import { createLayeredTokenRateSource } from "../../costing/pricing.js";
 import type { MediaResolverPort } from "../../ports/media-resolver.js";
 import { createReportPublisher } from "../../spawn/report-publisher.js";
+import { previewThreadSwap } from "../preview-thread-swap.js";
+import { selectThreadAgent } from "../thread-setup.js";
 import { createWorkContextReader } from "../work-context.js";
 import { bytesMedia } from "./media-test-support.js";
 import { createRuntimeHarness } from "./runtime-harness.js";
@@ -714,5 +718,165 @@ describe("frozen prompt provider requests", () => {
         agentSelection: rig.original.selection,
       }),
     ).rejects.toBeInstanceOf(SubagentDerivationError);
+  });
+});
+
+describe("in-place Agent swaps", () => {
+  it("previews a cold reread, keeps the old setup warm until send, and strips only the replay", async () => {
+    const model: ModelInfo = {
+      id: "claude-opus-5-5",
+      provider: "anthropic",
+      tokenizer: "o200k",
+      displayName: "Opus",
+      contextWindow: 100_000,
+      maxOutputTokens: 4_096,
+      promptCache: { kind: "explicit", shortTtlSeconds: 300, longTtlSeconds: 3600 },
+      reasoning: { efforts: ["low", "medium", "high"] },
+      wire: "anthropic",
+      inputModalities: ["text"],
+    };
+    const now = Date.now();
+    const reply = {
+      content: [
+        { type: "reasoning" as const, text: "Earlier thinking" },
+        { type: "text" as const, text: "Earlier answer" },
+      ],
+      toolCalls: [],
+      finishReason: "end_turn" as const,
+      usage: { inputTokens: 50_000, outputTokens: 100 },
+      model: model.id,
+      provider: model.provider,
+      timing: {
+        requestStartedAt: new Date(now).toISOString(),
+        latencyMs: null,
+        timeToFirstTokenMs: null,
+        generationMs: null,
+      },
+    };
+    const gateway = Object.assign(
+      scriptedGateway({
+        results: [reply, { ...reply, content: [{ type: "text", text: "New answer" }] }],
+      }),
+      { listModels: () => [model] },
+    );
+    const { derive, levels, repos, run, thread, original } = await fixture(
+      undefined,
+      undefined,
+      gateway,
+    );
+    const { agentCatalog, agentRevisions } = derive;
+    levels.write(
+      "user",
+      "agents/critic.md",
+      "---\nname: Critic\nmode: primary\n---\n\nCritic instructions.",
+    );
+    await agentCatalog.savePackages(thread.userId, { packages: [{ level: "user", folder: "" }] });
+    const critic = (await agentCatalog.list(thread.userId, {})).agents.find(
+      ({ slug }) => slug === "critic",
+    )?.selection;
+    expect(critic).toBeTruthy();
+    const overrides = { model: model.id, effort: null };
+    await repos.threads.setOverrides(thread.id, overrides);
+    const rateSource = createLayeredTokenRateSource({
+      pinnedRates: [
+        {
+          model: model.id,
+          provider: model.provider,
+          writer: { input: 5, output: 100, cache_read: 1, cache_write_long: 14 },
+          writerSource: "fixture",
+        },
+      ],
+    });
+    async function preview(candidate: ThreadSwapPreviewRequest = {}, nowMs = now, id = thread.id) {
+      const current = await repos.threads.findById(id);
+      if (!current) throw new Error("Missing preview thread");
+      return previewThreadSwap(
+        {
+          repos,
+          agentCatalog,
+          agentRevisions,
+          rateSource,
+          resolveDispatchModel: () => model,
+          offeredModel: () => model,
+        },
+        current,
+        candidate,
+        { nowMs },
+      );
+    }
+    const select = async (agent: ThreadSwapPreviewRequest["agent"]) => {
+      const binding = await selectThreadAgent({ agentCatalog, agentRevisions }, thread, agent);
+      await agentRevisions.replaceThreadBinding(
+        thread.id,
+        binding.revision?.id ?? null,
+        binding.configuration,
+        {},
+      );
+    };
+    const epochs = async () =>
+      (await repos.turns.listByThread(thread.id)).filter((turn) =>
+        isPromptEpochMetadata(turn.metadata),
+      );
+    expect(await preview()).toEqual({
+      cacheState: "cold",
+      estimatedExtraInputCredits: null,
+      previousWarmSetup: null,
+      contextDegradation: "none",
+    });
+    const first = await run();
+    const { thread: fork } = await forkThreadAgent(derive, {
+      id: crypto.randomUUID(),
+      threadId: thread.id,
+      userId: thread.userId,
+      originTurnId: first.executionTurnId,
+    });
+    expect((await preview({}, now, fork.id)).cacheState).toBe("warm");
+    expect(await preview({ runnerKind: "claude" })).toMatchObject({
+      cacheState: "cold",
+      contextDegradation: "history_converted",
+    });
+    expect(await preview({}, now + 3_600_000)).toMatchObject({
+      cacheState: "cold",
+      previousWarmSetup: null,
+      estimatedExtraInputCredits: 75,
+    });
+
+    await select(critic);
+    expect(await preview()).toMatchObject({
+      cacheState: "cold",
+      estimatedExtraInputCredits: 75,
+      contextDegradation: "reasoning_dropped",
+      previousWarmSetup: {
+        agentSlug: original.selection.slug,
+        definitionRevisionId: original.selection.definitionRevisionId,
+        modelId: model.id,
+      },
+    });
+    expect(await preview({ agent: original.selection })).toMatchObject({
+      cacheState: "warm",
+      estimatedExtraInputCredits: null,
+      previousWarmSetup: null,
+    });
+    await select(original.selection);
+    expect((await preview()).cacheState).toBe("warm");
+    expect(await epochs()).toHaveLength(0);
+
+    await select(critic);
+    await run();
+    expect(await epochs()).toHaveLength(1);
+    const sent = gateway.requests[1]?.messages;
+    const assistantParts = sent?.flatMap((message) =>
+      message.role === "assistant" ? message.content : [],
+    );
+    expect(assistantParts).toContainEqual({ type: "text", text: "Earlier answer" });
+    expect(assistantParts).not.toContainEqual({ type: "reasoning", text: "Earlier thinking" });
+    expect(JSON.stringify(sent)).toContain("Critic instructions.");
+    const earlier = await repos.blocks.listByTurn(first.executionTurnId);
+    expect(earlier.some((block) => block.blockType === "reasoning")).toBe(true);
+    expect(await preview()).toMatchObject({
+      cacheState: "warm",
+      previousWarmSetup: null,
+      contextDegradation: "none",
+    });
   });
 });

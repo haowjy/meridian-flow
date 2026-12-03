@@ -74,7 +74,8 @@ export type RunStartBoundary<T> = {
         completedControlIds?: string[];
         preparationFailure?: unknown;
         expectedForgetting?: ForgettingDecision;
-        persistFirstBake?: () => Promise<void>;
+        setupStillCurrent?: () => Promise<boolean>;
+        persistPromptBake?: () => Promise<void>;
         admit?: () => Promise<void>;
       })
     | { retire: readonly string[] }

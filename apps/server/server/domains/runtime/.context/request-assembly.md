@@ -13,6 +13,8 @@ cache warmth.
 A chat can run on another model and at another reasoning setting than its Agent's:
 `threads.model_override` and `threads.effort_override`, set together by the `thread_set_overrides`
 command and never part of the binding, so a compaction's binding refresh keeps them.
+The same command can select a saved Agent revision. Selection changes the bound
+Agent and overrides, not the active prompt bake.
 The Agent catalog's `effectiveBinding` supplies the next turn's model,
 effort. The runtime reuses those settings between tool steps. Tool permission
 comes from the retained binding and its spawn ancestors, not from the model.
@@ -77,21 +79,18 @@ what the model is told, not what dispatch can execute. A missing frozen tool
 returns an ordinary tool result.
 
 Compaction commits its bake with the compaction turn through `beginPromptEpoch`.
-`rebakeThread` uses the same bake writer for a tool-surface change or an Agent swap.
-It composes from the current binding under the thread lock. If the bytes changed,
-it appends a complete system turn with the new bake ID and no blocks, so neither
-the writer nor the model gets a transcript message. Earlier cutoffs keep their
-old bake, and the first request using the new bake predicts a cold prefix.
-At run start, before the next reservation captures the active leaf, Flow replaces
-a bake whose advertised `write` schema still contains `command`. A current bake,
-including one for an Agent without document edit tools, stays frozen. Preview and
-preflight do not persist bakes. There is no sweep; each affected chat pays for one
-cold prefix on its next run.
-A reservation that composes ahead of time can pass its prepared bake and pending
-boundary, then commit the epoch and its successor under the same lock. With no
-initial bake, the helper sets that pointer instead of appending a boundary. If the
-bytes match, it writes nothing. A catalog Save, a change to the model alone, and
-cache timers do not rebake.
+At run start, request preparation compares the selected Agent's slug and revision
+with the active bake and checks for the old `write` schema with a `command` field.
+Either change composes once from the selected Agent using the current tool surface.
+`rebakeThread` saves one blockless system turn with the reply reservation under the
+same thread lock. If both apply, the epoch is a swap: Anthropic requests omit
+reasoning from before the swap without removing it from stored turns. Earlier
+cutoffs keep their original bake. The replacement prefix is cold; a stale tool
+bake cannot offer a warm revert.
+
+Preview does not write a bake. Picking another Agent and switching back before Send
+does not write an epoch, unless the tool surface itself is stale. Saving an Agent
+file, picking a model or effort, and waiting out the cache do not rebake on their own.
 Mid-thread Work refreshes, notices, child results, and skill bodies are durable
 conversation turns instead.
 
@@ -122,6 +121,13 @@ that owns its cutoff turn. Prediction columns are non-null so the audited
 summarizer decision always stores one. A deploy that changes rendered hints
 costs one cold prefix per affected open chat. The durable prediction can still
 say warm on that request because the bake and model have not changed.
+
+The swap preview uses the same prefix predictor as the loop. It compares the
+effective model and resolved effort with the last assistant response, not the
+settings currently selected in the picker. On a cold read it prices the prior
+response's input at the new model's cold and warm writer rates, including margin.
+It returns no estimate under one credit. It checks reasoning only in the active
+prompt projection, which may retain a tail from before compaction.
 
 The loop places no cache breakpoints. The Anthropic adapter marks the wire
 request itself (system, and the two latest user turns) for explicit-cache

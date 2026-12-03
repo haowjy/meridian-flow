@@ -12,6 +12,7 @@ import type {
 } from "../../threads/index.js";
 import {
   bakeInEffect,
+  bakeIsStale,
   findCutoffOwnerThreadId,
   hashPromptBakeContent,
   type MediaContextBreak,
@@ -56,6 +57,7 @@ import { renderPromptHints } from "./model-hints.js";
 import { linkWindowSeconds, promptCacheRetentionFor } from "./prefix-cache-state.js";
 import type { PromptHintName } from "./prompt-hint-catalog.js";
 import { attachedSpacesInstruction } from "./system-instructions/runtime-uris.js";
+import { reasoningBeforeAgentSwap, sameAgent } from "./thread-setup.js";
 import type { WorkContextReader } from "./work-context.js";
 
 function toolsFromBakedJson(value: PromptBake["bakedTools"]): Tool[] | null {
@@ -95,6 +97,7 @@ export interface AssembleNextTurnContextInput {
   }) => Promise<{ turns: Turn[]; blocks: Block[] }>;
   baseTools?: Tool[];
   persistBake?: boolean;
+  allowPromptRebake?: boolean;
   promptBakes: Pick<PromptBakeRepository, "findById">;
   bakeInitialPrompt?: (
     threadId: ThreadId,
@@ -123,7 +126,11 @@ export interface AssembledNextTurnContext {
   baked: boolean;
   bakedConnections: McpBakedConnection[];
   compactionTrigger: CompactionTrigger | null;
-  pendingBake?: { content: PromptBakeContent; refreshedWorkBinding?: ThreadWorkBinding };
+  pendingBake?: {
+    kind: "initial" | "swap" | "tool_surface";
+    content: PromptBakeContent;
+    refreshedWorkBinding?: ThreadWorkBinding;
+  };
   generateRequest: Pick<
     GenerateRequest,
     "messages" | "tools" | "model" | "reasoning" | "promptCacheKey" | "promptCacheRetention"
@@ -175,6 +182,7 @@ export async function composeLivePromptBake(
   });
 
   const content = {
+    agent: agentContext.agent,
     workBinding: { workId: current.execution.scope.workId, draftId: current.execution.draftId },
     composedSystemPrompt,
     bakedSkillSlugs: availableSkills.map((skill) => skill.slug),
@@ -263,7 +271,7 @@ export async function prepareNextTurnContext(
   let tools = agentContext.tools;
   let systemPrompt: string;
   let bakedWorkBinding: ThreadWorkBinding | null | undefined;
-  let pendingBake: PromptBakeContent | undefined;
+  let pendingBake: AssembledNextTurnContext["pendingBake"];
   let bakedConnections: McpBakedConnection[];
   const baked = thread.initialPromptBakeId != null;
 
@@ -278,10 +286,28 @@ export async function prepareNextTurnContext(
       input.turns.filter((turn) => turn.threadId === thread.id),
     );
     if (!bake) throw new Error(`Prompt bake not found: ${thread.initialPromptBakeId}`);
-    systemPrompt = bake.composedSystemPrompt;
-    bakedWorkBinding = bake.workBinding;
-    bakedConnections = bake.bakedConnections;
-    tools = withInvokedSkillTool(toolsFromBakedJson(bake.bakedTools) ?? tools, agentContext.tools);
+    const rebakeCause = input.allowPromptRebake
+      ? !sameAgent(bake.agent, agentContext.agent)
+        ? "swap"
+        : bakeIsStale(bake)
+          ? "tool_surface"
+          : null
+      : null;
+    if (rebakeCause) {
+      const { bakeContent } = await composeLivePromptBake(input, agentContext);
+      pendingBake = { kind: rebakeCause, content: bakeContent };
+      systemPrompt = bakeContent.composedSystemPrompt;
+      bakedWorkBinding = bakeContent.workBinding;
+      bakedConnections = bakeContent.bakedConnections;
+    } else {
+      systemPrompt = bake.composedSystemPrompt;
+      bakedWorkBinding = bake.workBinding;
+      bakedConnections = bake.bakedConnections;
+      tools = withInvokedSkillTool(
+        toolsFromBakedJson(bake.bakedTools) ?? tools,
+        agentContext.tools,
+      );
+    }
   } else {
     const { bakeContent } = await composeLivePromptBake(input, agentContext);
     if (input.persistBake && input.bakeInitialPrompt) {
@@ -296,7 +322,7 @@ export async function prepareNextTurnContext(
       bakedConnections = result.bake.bakedConnections;
       tools = withInvokedSkillTool(toolsFromBakedJson(result.bake.bakedTools) ?? tools, tools);
     } else {
-      pendingBake = bakeContent;
+      pendingBake = { kind: "initial", content: bakeContent };
       systemPrompt = bakeContent.composedSystemPrompt;
       bakedWorkBinding = bakeContent.workBinding;
       bakedConnections = bakeContent.bakedConnections;
@@ -316,6 +342,12 @@ export async function prepareNextTurnContext(
     input.thread.ref,
     input.promptBakes,
   );
+  if (resolvedModel?.wire === "anthropic") {
+    const beforeSwap = reasoningBeforeAgentSwap(input.turns, pendingBake?.kind === "swap");
+    activeHistory.blocks = activeHistory.blocks.filter(
+      (block) => block.blockType !== "reasoning" || !beforeSwap.has(block.turnId),
+    );
+  }
   const savedInclusions = (await input.mediaInclusions?.findByThread(thread.id as ThreadId)) ?? [];
   const mediaProjection = await projectMediaBlocksForModel({
     thread,
@@ -388,7 +420,7 @@ export async function prepareNextTurnContext(
     baked,
     bakedConnections,
     compactionTrigger,
-    ...(pendingBake ? { pendingBake: { content: pendingBake, refreshedWorkBinding } } : {}),
+    ...(pendingBake ? { pendingBake: { ...pendingBake, refreshedWorkBinding } } : {}),
     activeHistory: modelHistory,
     creditedBlockIds: activeHistory.creditedBlockIds,
     preparationUpdates,
@@ -456,7 +488,7 @@ export async function persistPreparedPromptBake(
   bakeInitialPrompt: NonNullable<AssembleNextTurnContextInput["bakeInitialPrompt"]>,
 ): Promise<void> {
   const pendingBake = assembled.pendingBake;
-  if (!pendingBake) return;
+  if (pendingBake?.kind !== "initial") return;
 
   const result = await bakeInitialPrompt(assembled.thread.id as ThreadId, pendingBake.content);
   assembled.thread = result.thread;

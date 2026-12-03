@@ -5,7 +5,7 @@ import {
   type ResolvedAgentConfiguration,
   type ToolPolicy,
 } from "@meridian/contracts/agents";
-import type { Thread } from "@meridian/contracts/threads";
+import type { PromptBakeAgent, Thread } from "@meridian/contracts/threads";
 import type { GenerateRequest, Tool } from "@meridian-flow/runtime/gateway";
 import type {
   AgentRevisionBinding,
@@ -16,11 +16,13 @@ import type { ThreadRepository } from "../../threads/index.js";
 import { bindingNamesSkills } from "../loop/available-skills.js";
 import { readChainPermission } from "../loop/permissions/agent-chain.js";
 import { advertiseTools } from "../loop/permissions/tool-policy.js";
+import { boundAgentIdentity } from "../loop/thread-setup.js";
 import { deferredToolDefinition } from "./tool-registry.js";
 import type { ConnectionGrant, ToolRegistry } from "./types.js";
 
 export interface AgentThreadTurnContext {
   agentSlug: string;
+  agent: PromptBakeAgent | null;
   gatewayParams: Pick<GenerateRequest, "model" | "reasoning">;
   tools: Tool[];
   deferredTools: Tool[];
@@ -93,6 +95,7 @@ export async function resolveAgentThreadTurnContext(
   const agentBody = binding.revision?.definition.systemPrompt ?? GENERIC_AGENT_BODY;
   return {
     agentSlug: binding.revision?.slug ?? GENERIC_SUBAGENT_SLUG,
+    agent: boundAgentIdentity(binding),
     gatewayParams: agentGatewayMetaToGenerateParams({
       model: binding.configuration.model,
       effort: binding.configuration.effort,

@@ -10,6 +10,7 @@ import { IconButton } from "@/components/ui/icon-button";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { type AgentChoice, AgentPickerPanel } from "@/features/agents/AgentPicker";
 import { type BoundAgent, boundAgentRow, pickableAgents } from "@/features/agents/creation-agent";
+import { cn } from "@/lib/utils";
 import { TURN_ACTION_TOOLTIP_SIDE } from "../turn-action-tooltip";
 
 export type TurnDerivation = {
@@ -109,7 +110,7 @@ function HandoffPicker({
         align={align}
         {...collision}
         aria-label={t`Hand off to an Agent`}
-        className={dropdownSurfaceVariants({ measure: "split" })}
+        className={cn(dropdownSurfaceVariants({ measure: "split" }), "rounded-xl p-0")}
         onOpenAutoFocus={(event) => {
           event.preventDefault();
           contentRef.current?.focus();

@@ -12,15 +12,16 @@ import {
 import { turnGraph } from "../../threads/ports/turn-graph.js";
 import { admitRun, readContinuation } from "../spawn/run-admission.js";
 import { activatedSkillMetadata, readActivatedSkillSlugs } from "./activated-skills.js";
+import { rebakeThread } from "./begin-prompt-epoch.js";
 import { localBlockFromEvent } from "./block-helpers.js";
 import { prepareBoundaryRequest, prepareSkillBodyTurn } from "./boundary-preparation.js";
 import { executeLoop } from "./execute-loop.js";
 import { decideForgetting, loadForgettingFacts } from "./forget-failed-attempt.js";
 import { planMessageTurns } from "./inbox-context.js";
-import { currentTurnKind, reservationTurn } from "./local-turn.js";
+import { createLocalTurn, currentTurnKind, reservationTurn } from "./local-turn.js";
 import type { OrchestratorDeps } from "./orchestrator.js";
 import { recordReferenceEvidence } from "./reference-context.js";
-import { type PreparedRequest, refreshStalePromptBake } from "./request-preparation.js";
+import type { PreparedRequest } from "./request-preparation.js";
 import { asPreparationFailure, RequestPreparationError } from "./run-failure.js";
 import {
   type DrainRunLoopInput,
@@ -123,7 +124,6 @@ async function runDrainTurn(
   input: DrainRunLoopInput,
   reservedTurnId: TurnId = crypto.randomUUID(),
 ): Promise<PreparedLoop> {
-  await refreshStalePromptBake(deps, input.threadId);
   const setup = await deps.delivery.advanceBoundary({
     currentTurn: null,
     lease: input.lease,
@@ -143,7 +143,10 @@ async function runDrainTurn(
           ? null
           : (control as import("./next-inbox-work.js").ControlMessage | null);
       if (selection.next.kind === "none" && !input.replyTurnId) return null;
-      const ctx = await loadRunStartContext(deps, setupThread);
+      const [ctx, selectedBinding] = await Promise.all([
+        loadRunStartContext(deps, setupThread),
+        deps.agentRevisions.readThreadBinding(setupThread.id),
+      ]);
       let preparationError: Error | MeridianError | null = ctx.contextError;
       const forgetting = decideForgetting(
         await loadForgettingFacts(deps.repos, input.threadId, selection.activeLeafTurnId),
@@ -225,7 +228,17 @@ async function runDrainTurn(
         try {
           const previousBlocks = staysBlocks(ctx.localBlocks);
           const prepareInput = {
-            deps,
+            deps: {
+              ...deps,
+              agentRevisions: {
+                ...deps.agentRevisions,
+                readThreadBinding: (id: string) =>
+                  id === setupThread.id
+                    ? Promise.resolve(selectedBinding)
+                    : deps.agentRevisions.readThreadBinding(id),
+              },
+            },
+            allowPromptRebake: true,
             thread: setupThread,
             threadId: input.threadId,
             referenceTurnId: referenceUserTurnId,
@@ -294,6 +307,21 @@ async function runDrainTurn(
             : {}),
         };
       }
+      const pendingBake = preflight?.assembled.pendingBake;
+      const rebake =
+        pendingBake && pendingBake.kind !== "initial"
+          ? { cause: pendingBake.kind, content: pendingBake.content }
+          : undefined;
+      const epochBoundary = rebake
+        ? createLocalTurn({
+            threadId: input.threadId,
+            position: nextTurnPosition(previousTurn),
+            prevTurnId,
+            role: "system",
+            origin: "system",
+            status: "pending",
+          })
+        : null;
       const value = {
         thread: setupThread,
         preparationError,
@@ -303,7 +331,7 @@ async function runDrainTurn(
         referenceUserTurnId,
         preflight,
         messageTurns: plan.turns,
-        localTurns,
+        localTurns: epochBoundary ? [...localTurns, epochBoundary] : localTurns,
         inheritedTurns,
         inheritedBlocks,
         executionAdmitted:
@@ -331,8 +359,40 @@ async function runDrainTurn(
         ...(preparationError === null ? {} : { preparationFailure: preparationError }),
         events,
         expectedForgetting: forgetting,
-        persistFirstBake: preflight
+        setupStillCurrent: async () => {
+          const [current, binding] = await Promise.all([
+            deps.repos.threads.findById(input.threadId),
+            deps.agentRevisions.readThreadBinding(input.threadId),
+          ]);
+          return (
+            current?.overrides.model === setupThread.overrides.model &&
+            current?.overrides.effort === setupThread.overrides.effort &&
+            binding?.revision?.id === selectedBinding?.revision?.id &&
+            binding?.configuration.catalogSlug === selectedBinding?.configuration.catalogSlug
+          );
+        },
+        persistPromptBake: preflight
           ? async () => {
+              if (epochBoundary && rebake) {
+                await rebakeThread(deps, {
+                  threadId: input.threadId,
+                  reason: rebake.cause,
+                  bakeContent: rebake.content,
+                  boundaryTurn: epochBoundary,
+                });
+                const saved = await deps.repos.turns.findById(epochBoundary.id);
+                if (!saved) throw new Error("Prompt epoch did not write its boundary turn");
+                Object.assign(epochBoundary, saved);
+                preflight.assembled.pendingBake = undefined;
+                // The epoch was appended under the same lock, just before these planned turns.
+                for (const event of events) {
+                  if (event.type === "turn.created" && event.turn.prevTurnId === prevTurnId) {
+                    event.turn.prevTurnId = epochBoundary.id;
+                    event.turn.parentTurnId = epochBoundary.id;
+                  }
+                }
+                return;
+              }
               await persistPreparedPromptBake(
                 preflight.assembled,
                 deps.repos.threads.bakeInitialPrompt.bind(deps.repos.threads),

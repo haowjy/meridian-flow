@@ -115,6 +115,7 @@ export interface CreateModelResponseInput {
   finishReason?: FinishReason | null;
   latencyMs?: number | null;
   requestMessageCount: number;
+  requestParams?: JsonValue;
   requestStartedAt?: string | null;
   timeToFirstTokenMs?: number | null;
   generationMs?: number | null;
@@ -129,6 +130,7 @@ export type LatestModelResponse = Pick<
   | "sequence"
   | "model"
   | "provider"
+  | "requestParams"
   | "requestStartedAt"
   | "inputTokens"
   | "requestMessageCount"
@@ -246,6 +248,7 @@ export interface UpdateSpawnLifecycleInput {
 }
 
 export interface PromptBakeContent {
+  agent?: PromptBake["agent"];
   workBinding?: ThreadWorkBinding | null;
   composedSystemPrompt: string;
   bakedSkillSlugs: string[];

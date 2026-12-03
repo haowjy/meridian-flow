@@ -179,6 +179,19 @@ export function estimateModelMillicredits(
   return meteredMillicredits(most, margin);
 }
 
+export function extraInputMillicredits(
+  schedule: PriceSchedule,
+  inputTokens: number,
+  useLongWrite: boolean,
+  margin: CostMargin,
+): bigint {
+  const rates = ratesAt(schedule, inputTokens);
+  const cost = (rate: number) => meteredMillicredits(usdMicrosForTokens(inputTokens, rate), margin);
+  const shortWrite = rates.cache_write ?? rates.input;
+  const coldRate = useLongWrite ? (rates.cache_write_long ?? shortWrite) : shortWrite;
+  return cost(coldRate) - cost(rates.cache_read ?? rates.input);
+}
+
 function computeMissingUsageCost(input: { provider: string; model: string }): ComputedModelCost {
   return {
     costUsd: "0.000000",

@@ -16,6 +16,7 @@ The state of one turn row (`turns.status`). States and the terminal predicate ar
 stateDiagram-v2
   [*] --> pending: reserved reply, compaction turn, handoff seed
   [*] --> streaming: assistant turn written by the loop
+  [*] --> complete: system row, including a swap prompt boundary
   pending --> streaming: the reserved reply starts generating
   pending --> complete: finalizer, success
   pending --> cancelled: finalizer, cancelled

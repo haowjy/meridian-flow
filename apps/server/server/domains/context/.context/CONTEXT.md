@@ -16,7 +16,9 @@ the project tree's `shownName` take the filetype). A client that creates a node 
 states the kind in its create record. A prose document or a stored file at an Agent path is read
 as a problem, not as an Agent (`adapters/agent-level-files.ts`, whose text cache is keyed on the
 document's `content_seq`: every save of its Live room moves it); Copy keeps the source's kind, so a
-prose document copied there reads as unavailable.
+prose document copied there reads as unavailable. The tree entry can reach the server
+before its template, so package status omits findings on an empty Agent or skill whose
+Live room has never been written. Save still validates the stored text.
 
 Level-file changes use the live tree even if a Work has a draft at the same
 address. Creates bind source text before the write transaction, then recheck

@@ -3,13 +3,10 @@ import type { Block, OrchestratorEvent, Thread, Turn } from "@meridian/contracts
 import { estimateRequestTokens, mediaKind, type Tool } from "@meridian-flow/runtime/gateway";
 import {
   activeCompaction,
-  bakeInEffect,
-  bakeIsStale,
   encodeMediaInclusionMetadata,
   type MediaContextBreak,
   nextTurnPosition,
 } from "../../threads/index.js";
-import { rebakeThread } from "./begin-prompt-epoch.js";
 import { contentForBlockInput, localBlockFromEvent } from "./block-helpers.js";
 import {
   type CompactionDecision,
@@ -38,17 +35,9 @@ import {
   renderPreparedTurnContext,
 } from "./turn-context-assembly.js";
 
-// Reserve against the new leaf; preflight and context previews only read bakes.
-export async function refreshStalePromptBake(deps: OrchestratorDeps, threadId: ThreadId) {
-  const thread = await deps.repos.threads.findById(threadId);
-  if (!thread) throw new Error(`Thread not found: ${threadId}`);
-  if (!thread.initialPromptBakeId) return;
-  const bake = await bakeInEffect(deps.repos, thread);
-  if (bake && bakeIsStale(bake)) await rebakeThread(deps, { threadId, reason: "tool_surface" });
-}
-
 export type PrepareRequestInput = {
   inRunContinuation?: boolean;
+  allowPromptRebake?: boolean;
   deps: OrchestratorDeps;
   thread: Thread;
   threadId: ThreadId;
@@ -130,6 +119,7 @@ async function prepareBaseRequest(input: PrepareRequestInput): Promise<PreparedR
     baseTools: input.baseTools ?? input.deps.toolExecutor.getDefinitions?.(),
     promptBakes: input.promptBakes ?? input.deps.repos.promptBakes,
     persistBake: false,
+    allowPromptRebake: input.allowPromptRebake,
     bakeInitialPrompt: input.deps.repos.threads.bakeInitialPrompt.bind(input.deps.repos.threads),
     workContext: input.deps.workContext,
     listSpaceMounts: input.deps.listSpaceMounts,
@@ -152,7 +142,7 @@ async function prepareBaseRequest(input: PrepareRequestInput): Promise<PreparedR
   let assembled = renderPreparedTurnContext(prepared);
   const trigger = assembled.compactionTrigger;
   const baseline =
-    trigger === null || input.skipCompaction
+    trigger === null || input.skipCompaction || assembled.pendingBake !== undefined
       ? null
       : await createPrefixCacheStateService({ repos: input.deps.repos }).reusableResponseFor({
           threadId: input.threadId,
