@@ -9,14 +9,13 @@ import {
   STRUCTURE_KEY,
 } from "@meridian/document-model";
 import type { Frontiers } from "loro-crdt";
-import type { FrontierLookup } from "../frontier.js";
+import { type DocumentObservation, observeDocument } from "../document-observation.js";
 import {
   authorsSince,
-  changedSince,
-  encodeFrontierMap,
-  type FrontierMap,
-  latestRead,
-  planningFrontiers,
+  type FrontierLookup,
+  observedDocument,
+  sameFrontiers,
+  usableIn,
 } from "../frontier.js";
 import { LoroDocument } from "../model/loro-model.js";
 import type { DocumentView } from "../view/document-view.js";
@@ -29,6 +28,7 @@ export interface ListingSource {
   room: DocumentRoom;
   documentId: string;
   recording?: FrontierLookup;
+  planning?: FrontierLookup;
   ownTurn: string | null;
   ownRemoved: ReadonlySet<string>;
   authorOfTurn(turnId: string): Promise<string | null>;
@@ -40,19 +40,32 @@ export async function recordObservation(
   source: ListingSource,
 ): Promise<InternalWriteResult> {
   if (!source.recording) return result;
+  const blocks = result.model?.blocks ?? [];
+  const advancesLabels = blocks.some((group) => group.items.length > 0);
+  const shown = new Set(
+    blocks.flatMap((group) =>
+      group.extent === "full"
+        ? group.items.flatMap(({ blockId }) => (blockId ? [blockId] : []))
+        : [],
+    ),
+  );
+  let frontier: ReturnType<typeof observeDocument>;
   try {
-    const recorded = await latestRead(source.recording, source.documentId);
-    const frontier = {
-      room: loroRoomName(source.room),
-      snapshot: encodeFrontierMap(source.copy.docs.frontiers()),
-    };
-    const groups = recorded ? await listing(source, recorded) : [];
+    frontier = observeDocument(
+      source.copy,
+      loroRoomName(source.room),
+      shown,
+      advancesLabels ? "replace" : undefined,
+    );
+    const recorded = await observedDocument(source.recording, source.documentId);
+    const { label } = await observedDocument(source.planning, source.documentId);
+    const groups = await listing(source, { ...recorded, label }, advancesLabels);
     return groups.length
       ? { ...result, frontier, model: { ...result.model, concurrent: { groups } } }
       : { ...result, frontier };
   } catch (cause) {
     source.onFailed(cause);
-    return result;
+    return { ...result, frontier };
   }
 }
 
@@ -60,29 +73,20 @@ type Changes = { changed: Set<BlockId>; removed: Set<BlockId>; overwritten: Set<
 
 async function listing(
   source: ListingSource,
-  recorded: FrontierMap,
+  { seen, label }: DocumentObservation,
+  advancesLabels: boolean,
 ): Promise<AgentEditConcurrentGroup[]> {
+  if (!seen.size) return [];
   const { copy } = source;
   const docs = copy.docs;
-  const recordedCut = planningFrontiers(docs, recorded, []);
-  if (!recordedCut) return [];
-  const changedKeys = changedSince(docs, recorded);
-  if (changedKeys.size === 0) return [];
-
   const top = copy.top();
-  const topOf = new Map<BlockId, BlockId>();
-  const walk = (block: ShapeBlock, root: BlockId) => {
-    topOf.set(block.id, root);
-    if (block.kind === "container") for (const child of block.children) walk(child, root);
-  };
-  for (const block of top) walk(block, block.id);
-
+  const now = new Set(top.map(({ id }) => id));
   const byAuthor = new Map<string, Changes>();
   const labels = new Map<string, string | null>();
-  const authorsOf = async (key: DocKey, from: Frontiers | undefined): Promise<Set<string>> => {
+  const authorsOf = async (key: DocKey, from: Frontiers): Promise<Set<string>> => {
     const doc = key === STRUCTURE_KEY ? docs.structure : docs.textOf(blockOfText(key));
     const out = new Set<string>();
-    if (!doc) return out;
+    if (!doc || !usableIn(doc, from) || sameFrontiers(doc.frontiers(), from)) return out;
     for (const by of authorsSince(doc, from)) {
       const label = await labelOf(source, by, labels);
       if (label) out.add(label);
@@ -101,62 +105,66 @@ async function listing(
     }
   };
 
-  for (const key of changedKeys) {
-    if (key === STRUCTURE_KEY) continue;
-    const id = blockOfText(key);
-    if (key !== docs.shownTextKey(id)) continue;
-    const authors = await authorsOf(key, recorded.get(key));
-    if (authors.size === 0) continue;
-    const root = topOf.get(id);
-    if (root) note(authors, "changed", root);
-    else if (source.ownRemoved.has(id)) note(authors, "overwritten", id);
+  const byStructure = new Map<string, { at: Frontiers; ids: Set<BlockId> }>();
+  for (const [id, { cut, texts }] of seen) {
+    const structure = cut.get(STRUCTURE_KEY) as Frontiers;
+    const key = JSON.stringify(structure);
+    const baseline = byStructure.get(key) ?? { at: structure, ids: new Set() };
+    baseline.ids.add(id);
+    byStructure.set(key, baseline);
+    const kind = now.has(id) ? "changed" : source.ownRemoved.has(id) ? "overwritten" : null;
+    if (!kind) continue;
+    for (const key of texts) {
+      const at = cut.get(key);
+      if (at && key === docs.shownTextKey(blockOfText(key)))
+        note(await authorsOf(key, at), kind, id);
+    }
   }
 
-  let byId: ReadonlyMap<string, string> | undefined;
-  if (changedKeys.has(STRUCTURE_KEY)) {
-    const authors = await authorsOf(STRUCTURE_KEY, recorded.get(STRUCTURE_KEY));
-    if (authors.size > 0) {
-      const then = docs.at(recordedCut, freshServerPeerId());
+  if (copy.codeFiletype === null) {
+    for (const { at, ids } of byStructure.values()) {
+      const authors = await authorsOf(STRUCTURE_KEY, at);
+      if (authors.size === 0) continue;
+      const then = docs.at(new Map([[STRUCTURE_KEY, at]]), freshServerPeerId());
       try {
-        const previous = new LoroDocument(then, copy.schema, {}, copy.codeFiletype);
+        const previous = new LoroDocument(then, copy.schema);
         const before = previous.top();
-        for (const id of structurallyChanged(before, top)) note(authors, "changed", id);
-        const now = new Set(top.map((block) => block.id));
-        const removed = new Set<BlockId>();
+        for (const id of structurallyChanged(before, top))
+          if (ids.has(id)) note(authors, "changed", id);
         for (const { id } of before)
-          if (!now.has(id) && !source.ownRemoved.has(id)) {
+          if (ids.has(id) && !now.has(id) && !source.ownRemoved.has(id)) {
             note(authors, "removed", id);
-            removed.add(id);
           }
-        if (removed.size)
-          byId = source.view.concurrentLabels(copy.project(), {
-            before: previous.project(),
-            ids: removed,
-          });
       } finally {
         then.free();
       }
     }
   }
-  if (byAuthor.size === 0) return [];
+  if (!byAuthor.size) return [];
 
-  if (!byId) {
-    const projected = copy.project();
-    const labels = source.view.labels(projected);
-    byId = new Map(projected.map(({ key }, index) => [key, labels[index]]));
-  }
+  const { numbering } = source.view;
+  const oldLabels = numbering.labels(label?.blockIds ?? []);
+  const byId = advancesLabels ? numbering.labels(copy.project().map(({ key }) => key)) : oldLabels;
+
+  const pick = (ids: Set<string>, labels: ReadonlyMap<string, string>): string[] | undefined => {
+    const found = [...ids].flatMap((id) => {
+      const name = labels.get(id);
+      return name === undefined ? [] : [name];
+    });
+    return found.length ? found : undefined;
+  };
   const groups: AgentEditConcurrentGroup[] = [];
   for (const [author, changes] of byAuthor) {
-    const group: AgentEditConcurrentGroup = { author };
-    for (const id of changes.changed) {
-      const hash = byId.get(id) as string;
-      group.changed = [...(group.changed ?? []), hash];
-    }
-    for (const id of changes.removed)
-      group.removed = [...(group.removed ?? []), byId.get(id) as string];
-    for (const id of changes.overwritten)
-      group.overwritten = [...(group.overwritten ?? []), source.view.overwrittenLabel(id)];
-    if (group.changed || group.removed || group.overwritten) groups.push(group);
+    const changed = pick(changes.changed, byId);
+    const removed = pick(changes.removed, oldLabels);
+    const overwritten = pick(changes.overwritten, oldLabels);
+    if (changed || removed || overwritten)
+      groups.push({
+        author,
+        ...(changed ? { changed } : {}),
+        ...(removed ? { removed } : {}),
+        ...(overwritten ? { overwritten } : {}),
+      });
   }
   return groups;
 }

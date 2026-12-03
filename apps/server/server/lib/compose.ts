@@ -1,4 +1,4 @@
-import { hashlineView } from "@meridian/agent-edit";
+import { numberedView } from "@meridian/agent-edit";
 import type {
   ImportPackageRequest,
   ImportPackageResponse,
@@ -607,7 +607,7 @@ export async function createProductionApp(input: {
   const presence = createPresenceRelay();
   const agentPresence = createAgentPresence(presence);
   const documentRemovals = createTrashRemovals(db);
-  const documentView = hashlineView;
+  const documentView = numberedView;
   const documentSync = createCollabDomain({
     documentView,
     db,

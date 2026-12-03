@@ -1,3 +1,4 @@
+import type { ObserveCut } from "@meridian/agent-edit/integration";
 import type { DraftId, LinkView, StoredDocumentProperties } from "@meridian/contracts";
 import type {
   ContextDestinationParent,
@@ -170,6 +171,7 @@ export interface GrepShowing {
 }
 
 export interface GrepFile {
+  observe?: ObserveCut;
   documentId: string;
   revision: string | null;
   uri: string;

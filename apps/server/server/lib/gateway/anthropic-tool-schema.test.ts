@@ -1,6 +1,6 @@
 import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
-import { hashlineView } from "@meridian/agent-edit";
+import { numberedView } from "@meridian/agent-edit";
 import { editToolInputSchema } from "@meridian/agent-edit/integration";
 import { effortLevels } from "@meridian-flow/mars-schema";
 import { createGateway, type GenerateRequest, user } from "@meridian-flow/runtime/gateway";
@@ -104,7 +104,7 @@ it("projects a frozen Work union but sends flat schemas unchanged", async () => 
     type: "function" as const,
     name: "edit",
     description: "Edit a document",
-    inputSchema: modelToolSchema(editToolInputSchema(hashlineView.descriptions)),
+    inputSchema: modelToolSchema(editToolInputSchema(numberedView.descriptions)),
   };
   const request = {
     promptCacheRetention: "short" as const,

@@ -1,4 +1,4 @@
-import { hashlineView } from "@meridian/agent-edit";
+import { numberedView } from "@meridian/agent-edit";
 import type { JsonObject } from "@meridian/contracts/threads";
 import { NO_OVERRIDES } from "@meridian/contracts/threads";
 import {
@@ -706,7 +706,7 @@ else
       };
       const rig = await fixture({ gateway });
       const realSummarizer = createConversationSummarizer({
-        keepOpenInstructions: keepOpenInstructions(hashlineView),
+        keepOpenInstructions: keepOpenInstructions(numberedView),
         gateway: rig.deps.gateway,
         modelCall: rig.deps.modelCall,
         eventSink: rig.deps.eventSink,
@@ -783,7 +783,7 @@ else
       const rig = await fixture({ gateway });
       rig.setThreshold(undefined);
       const real = createConversationSummarizer({
-        keepOpenInstructions: keepOpenInstructions(hashlineView),
+        keepOpenInstructions: keepOpenInstructions(numberedView),
         gateway: rig.deps.gateway,
         modelCall: rig.deps.modelCall,
         eventSink: rig.deps.eventSink,
@@ -874,7 +874,7 @@ else
         };
         rig = await fixture({ gateway });
         rig.deps.summarizer = createConversationSummarizer({
-          keepOpenInstructions: keepOpenInstructions(hashlineView),
+          keepOpenInstructions: keepOpenInstructions(numberedView),
           gateway: rig.deps.gateway,
           modelCall: rig.deps.modelCall,
           eventSink: rig.deps.eventSink,
@@ -1943,7 +1943,7 @@ else
         };
       };
       rig.deps.summarizer = createConversationSummarizer({
-        keepOpenInstructions: keepOpenInstructions(hashlineView),
+        keepOpenInstructions: keepOpenInstructions(numberedView),
         gateway: rig.deps.gateway,
         modelCall: rig.deps.modelCall,
         eventSink: rig.deps.eventSink,

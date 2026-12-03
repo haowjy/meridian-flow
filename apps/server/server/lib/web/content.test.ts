@@ -1,4 +1,4 @@
-import { hashlineView } from "@meridian/agent-edit";
+import { numberedView } from "@meridian/agent-edit";
 import type { placeMedia } from "@meridian-flow/runtime/gateway";
 import sharp from "sharp";
 import { expect, it } from "vitest";
@@ -20,7 +20,7 @@ const snapshot = (markdown: string): WebSnapshot => ({
 });
 
 it("round-trips a chat snapshot with original GFM, and pages by section, range and find", async () => {
-  const web = createWebContent(createInMemoryObjectStore(), hashlineView);
+  const web = createWebContent(createInMemoryObjectStore(), numberedView);
   const table =
     "| Passage | Source |\n| --- | --- |\n| Example | https://example.org/Some_(Path)?A=%3a&b=2 |";
   const document = snapshot(
@@ -96,7 +96,7 @@ function onePagePdf() {
 
 it("keeps a native PDF chat copy, discovers text and annotation URLs, and falls back to text over cap", async () => {
   const objects = createInMemoryObjectStore();
-  const web = createWebContent(objects, hashlineView);
+  const web = createWebContent(objects, numberedView);
   const fetched = file("application/pdf", onePagePdf());
   const { result, addresses } = await web.file("reader", url, fetched, model, {});
   expect(result).toMatchObject({
@@ -130,7 +130,7 @@ it("converts AVIF to WebP and projects the chat copy through the existing media 
   })
     .avif()
     .toBuffer();
-  const web = createWebContent(objects, hashlineView);
+  const web = createWebContent(objects, numberedView);
   const { result } = await web.file("reader", url, file("image/avif", bytes), model, {});
   if (result.kind !== "file" || !result.media) throw new Error("No AVIF chat copy");
   const resolver = createContextMediaResolver({

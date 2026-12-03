@@ -1,7 +1,6 @@
 import type {
   FrontierLookup,
   FrontierRooms,
-  ObservationFrontier,
   ReplyMutations,
   ShownBlock,
   StoredEvidence,
@@ -9,10 +8,6 @@ import type {
 
 export interface DocumentEvidence {
   resultStored(evidence: StoredEvidence): Promise<void>;
-  latestFrontier(
-    documentId: string,
-    blockIds: readonly string[],
-  ): Promise<ObservationFrontier | null>;
   frontiersIn(rooms: FrontierRooms, blockIds: readonly string[]): Promise<RecordedFrontier[]>;
 }
 

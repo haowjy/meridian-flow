@@ -15,13 +15,15 @@ export function draftChangeLines(
   schema: Schema,
   codec: AgentEditCodec,
   view: DocumentView,
+  labelIds: readonly string[],
 ): string[] {
   const live = docs.live;
   if (!live) throw new Error("draftChangeLines needs a draft copy");
   const changes = changedBlocks(docs);
   if (changes.length === 0) return [];
-  const fork = side(new LoroDocument(docs, schema), codec, view);
-  const base = side(new LoroDocument(live, schema), codec, view);
+  const fork = side(new LoroDocument(docs, schema), codec);
+  const base = side(new LoroDocument(live, schema), codec);
+  const labels = view.numbering.labels(labelIds);
   const tops = new Set(
     changes
       .flatMap((change) => change.blocks)
@@ -48,13 +50,10 @@ export function draftChangeLines(
 
   return order
     .filter((id) => tops.has(id))
-    .map((id) => {
-      const label = (fork.labels.get(id) ?? base.labels.get(id)) as string;
-      return view.changeLine(label, base.body.get(id), fork.body.get(id), moved(id));
-    });
+    .map((id) => view.changeLine(labels.get(id), base.body.get(id), fork.body.get(id), moved(id)));
 }
 
-function side(doc: LoroDocument, codec: AgentEditCodec, view: DocumentView) {
+function side(doc: LoroDocument, codec: AgentEditCodec) {
   const topOf = new Map<BlockId, BlockId>();
   const walk = (block: ShapeBlock, root: BlockId) => {
     topOf.set(block.id, root);
@@ -63,11 +62,9 @@ function side(doc: LoroDocument, codec: AgentEditCodec, view: DocumentView) {
   for (const block of doc.top()) walk(block, block.id);
   const projected = doc.project();
   const entries = codec.serializeBlockBodies(projected.map((block) => block.node));
-  const labels = view.labels(projected);
   return {
     topOf,
     order: projected.map((block) => block.key),
     body: new Map(projected.map((block, index) => [block.key, entries[index].body])),
-    labels: new Map(projected.map((block, index) => [block.key, labels[index]])),
   };
 }

@@ -4,7 +4,7 @@ import {
   createReplyMutations,
   createStaticDocumentLinks,
   editToolInputSchema,
-  hashlineView,
+  numberedView,
   type ObservationFrontier,
   readToolInputSchema,
   renderAgentEditResult,
@@ -27,7 +27,7 @@ const host = createInMemoryHost(schema);
 const coreFor = (draftId: string | null) => {
   const chat = host.chat(draftId);
   return createEditCore({
-    view: hashlineView,
+    view: numberedView,
     rooms: chat.rooms,
     ordinals: host.ordinals,
     schema,
@@ -47,14 +47,14 @@ const tools: Tool[] = [
     type: "function",
     name: "read",
     description: "Read a document of the project. `path` is its path, e.g. ch1.md.",
-    inputSchema: modelToolSchema(readToolInputSchema(hashlineView.descriptions)),
+    inputSchema: modelToolSchema(readToolInputSchema(numberedView.descriptions)),
   },
   {
     type: "function",
     name: "edit",
     description:
       "Quote oldText to replace it with newText. Use in only to narrow the search or anchor an insert with position.",
-    inputSchema: modelToolSchema(editToolInputSchema(hashlineView.descriptions)),
+    inputSchema: modelToolSchema(editToolInputSchema(numberedView.descriptions)),
   },
 ];
 
@@ -116,7 +116,7 @@ async function turn(turnId: string, ask: string): Promise<WriteOutcome[]> {
         use.toolName === "read"
           ? await core.read(
               {
-                ...toReadCommand(readToolInputSchema(hashlineView.descriptions).parse(use.input)),
+                ...toReadCommand(readToolInputSchema(numberedView.descriptions).parse(use.input)),
                 documentId: "ch1",
               },
               context,
@@ -124,7 +124,7 @@ async function turn(turnId: string, ask: string): Promise<WriteOutcome[]> {
           : await host.command(() =>
               core.write(
                 {
-                  ...toEditCommand(editToolInputSchema(hashlineView.descriptions).parse(use.input)),
+                  ...toEditCommand(editToolInputSchema(numberedView.descriptions).parse(use.input)),
                   documentId: "ch1",
                 },
                 context,

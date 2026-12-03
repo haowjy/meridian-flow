@@ -29,16 +29,20 @@ export type FrontierRooms = { room: string } | { documentId: string };
 export interface ResultEvidence {
   shown: readonly ShownLinkShowing[];
   frontier?: ObservationFrontier;
+  documents?: readonly ObservationFrontier[];
   names?: ObservationFrontier;
 }
 
 export function evidenceFrontiers(
   blockId: string,
-  evidence: Pick<ResultEvidence, "frontier" | "names">,
+  evidence: Pick<ResultEvidence, "frontier" | "names" | "documents">,
 ): { blockId: string; frontier: ObservationFrontier }[] {
-  return [evidence.frontier, evidence.names].flatMap((frontier) =>
-    frontier ? [{ blockId, frontier }] : [],
+  const byRoom = new Map(
+    [evidence.frontier, evidence.names, ...(evidence.documents ?? [])].flatMap((frontier) =>
+      frontier ? [[frontier.room, frontier] as const] : [],
+    ),
   );
+  return [...byRoom.values()].map((frontier) => ({ blockId, frontier }));
 }
 
 export interface StoredEvidence {

@@ -7,6 +7,7 @@ import type { WriteLinkAssigner } from "../links/assign-refs.js";
 import type { LoroBlock, LoroDocument } from "../model/loro-model.js";
 import type { DocumentProjection } from "../model/types.js";
 import type { BlockScope, DocumentView, ScopeFailure } from "../view/document-view.js";
+import { resolveViewScope } from "../view/resolve-view.js";
 import { alignBlocks } from "./block-alignment.js";
 import {
   cutTextWindows,
@@ -33,7 +34,7 @@ export interface ResolveWriteParams {
   before?: string | number;
   find?: string;
   in?: unknown;
-  around?: string;
+  around?: string | number;
   position?: "before" | "after";
   all?: boolean;
 }
@@ -42,6 +43,7 @@ export interface ResolveWriteContext {
   doc: LoroDocument | null | undefined;
   codec: AgentEditCodec;
   links: WriteLinks;
+  labelIds?: readonly string[];
 }
 
 export type WriteLinks = WriteLinkAssigner | "preassigned";
@@ -152,11 +154,15 @@ export function planWrites(
     const params = normalizeParams(concreteCtx, raw);
     if (params.find !== undefined) {
       if (params.blocks) return failAt(item, error("invalid_write", COPY_WITH_FIND_MESSAGE));
-      const scope = view.resolve(concreteCtx.projected, {
-        in: params.in ?? fragmentScope(params),
-        around: params.around,
-        allowSlugFallback: false,
-      });
+      const scope = resolveViewScope(
+        view,
+        concreteCtx.projected,
+        {
+          in: params.in ?? fragmentScope(params),
+          around: params.around,
+        },
+        concreteCtx.labelIds,
+      );
       if (!scope.ok) return failAt(item, scopeError(scope));
       const found = findTextMatches(
         concreteCtx,
@@ -170,6 +176,25 @@ export function planWrites(
         let { start, end } = match;
         const first = start.block;
         const last = end.block;
+        const node = concreteCtx.projected[first].node;
+        if (
+          params.command === "insert" &&
+          first === last &&
+          node.isLeaf &&
+          start.offset === 0 &&
+          end.offset === documentEntries(concreteCtx)[first].body.length
+        ) {
+          const index = params.position === "before" ? first : first + 1;
+          const planned = planInsertAt(concreteCtx, params, {
+            after: concreteCtx.blocks[index - 1],
+            index,
+            beside: first,
+          });
+          if ("ok" in planned) return failAt(item, planned);
+          parts.push({ params, index, step: planned.step });
+          spans.push({ ...planned.span, item });
+          continue;
+        }
         let from = offsets[first] + start.offset;
         let to = offsets[last] + end.offset;
         if (params.command === "insert") {
@@ -399,7 +424,14 @@ function planInsert(
   params: NormalizedParams,
 ): PlannedWrite | ResolveWriteFailure {
   const lowered = lowerInsertPosition(view, ctx, params);
-  if (!lowered.ok) return lowered;
+  return lowered.ok ? planInsertAt(ctx, params, lowered) : lowered;
+}
+
+function planInsertAt(
+  ctx: ConcreteResolveContext,
+  params: NormalizedParams,
+  lowered: { after?: LoroBlock; beside: number | null; index: number },
+): PlannedWrite | ResolveWriteFailure {
   let blocks: Block[];
   if (params.blocks) {
     blocks = landCopies(
@@ -451,7 +483,7 @@ function planSectionReplace(
 ): PlannedWrite | ResolveWriteFailure {
   const fragment = params.documentAddress.fragment;
   if (!fragment) return error("invalid_write", "Quote oldText or give a #heading-slug in path.");
-  const found = view.resolve(ctx.projected, { headingOnly: fragment });
+  const found = resolveViewScope(view, ctx.projected, { headingOnly: fragment }, ctx.labelIds);
   return found.ok ? planReplace(ctx, params, found.scope) : scopeError(found);
 }
 
@@ -521,7 +553,7 @@ function lowerInsertPosition(
   const { blocks } = ctx;
   const selector = params.after ?? params.before;
   if (selector !== undefined) {
-    const located = view.resolve(ctx.projected, { in: selector, allowSlugFallback: false });
+    const located = resolveViewScope(view, ctx.projected, { in: selector }, ctx.labelIds);
     if (!located.ok) return scopeError(located);
     if (located.scope.kind !== "block")
       return error("invalid_write", "A block insert needs one block.");
@@ -531,7 +563,7 @@ function lowerInsertPosition(
   }
   const fragment = fragmentScope(params);
   if (fragment !== undefined && params.position !== undefined) {
-    const found = view.resolve(ctx.projected, { in: fragment, allowSlugFallback: false });
+    const found = resolveViewScope(view, ctx.projected, { in: fragment }, ctx.labelIds);
     if (!found.ok) return scopeError(found);
     const { scope } = found;
     const beside = params.position === "before" ? scope.startIndex : scope.endIndex;

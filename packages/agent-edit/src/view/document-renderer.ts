@@ -5,6 +5,7 @@ import type { DocumentProjection, ProjectedBlock } from "../model/types.js";
 import type { AgentEditBlockItem } from "../tool/model-result.js";
 import type { ReadCommand } from "../tool/types.js";
 import type { DocumentView, ScopeResult } from "./document-view.js";
+import { resolveViewScope } from "./resolve-view.js";
 
 export interface DocumentRenderAddress {
   filePath: string;
@@ -30,14 +31,15 @@ export function selectReadBlocks(
   doc: LoroDocument,
   command: ReadCommand,
   address: DocumentRenderAddress,
+  labelIds?: readonly string[],
 ): ReadBlockSelection {
   const projected = doc.project();
   const scopeSelection = (result: ScopeResult): ReadBlockSelection => {
     if (result.ok) {
-      const { startIndex, blocks } = result.scope;
+      const byRef = new Map(projected.map((block) => [block.ref, block]));
       return {
         ok: true,
-        selected: projected.slice(startIndex, startIndex + blocks.length),
+        selected: result.scope.blocks.map((ref) => byRef.get(ref) as ProjectedBlock),
         projected,
       };
     }
@@ -54,9 +56,14 @@ export function selectReadBlocks(
   if (address.fragment)
     return scopeSelection(view.resolve(projected, { in: `#${address.fragment}` }));
   if (command.around !== undefined) {
-    return scopeSelection(view.resolve(projected, { around: command.around }));
+    return scopeSelection(
+      resolveViewScope(view, projected, { around: command.around }, labelIds, "read"),
+    );
   }
-  if (command.in !== undefined) return scopeSelection(view.resolve(projected, { in: command.in }));
+  if (command.in !== undefined)
+    return scopeSelection(
+      resolveViewScope(view, projected, { in: command.in, clampRangeEnd: true }, labelIds, "read"),
+    );
   return { ok: true, selected: projected, projected };
 }
 
@@ -74,13 +81,13 @@ export function renderRead(
   const at = new Map(projected.map((block, index) => [block, index]));
   const picked = shown.map((block) => at.get(block) as number);
   const entries = codec.serializeBlockBodies(projected.map((block) => block.node));
-  const labels = view.labels(projected);
+  const labels = view.numbering.labels(projected.map(({ key }) => key));
   const items: RenderedRead["blocks"] = shown.map((block, index) => {
     const { body, gap } = entries[picked[index]];
     ledger?.record(block.key, block.node, body);
     const beside = !outline && index > 0 && picked[index] === picked[index - 1] + 1;
     return {
-      hash: labels[picked[index]],
+      hash: labels.get(block.key) as string,
       blockId: block.key,
       body,
       ...(beside && gap.length > 1 ? { gapLine: gap.slice(1, -1) } : {}),

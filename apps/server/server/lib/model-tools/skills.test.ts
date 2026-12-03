@@ -1,4 +1,4 @@
-import { hashlineView } from "@meridian/agent-edit";
+import { numberedView } from "@meridian/agent-edit";
 import { toolContentText } from "@meridian/contracts/threads";
 import { describe, expect, it } from "vitest";
 import { createAllowAllFileAccess } from "../../domains/file-policy/index.js";
@@ -31,7 +31,7 @@ async function reviewerTools() {
   if (!bound.ok) throw new Error("Fixture Reviewer definition missing");
   await agentRevisions.bindThread(THREAD_ID, bound.revision.id, bound.configuration, null);
   const deps = {
-    documentView: hashlineView,
+    documentView: numberedView,
     threads: { findById: async (id: string) => ({ id, userId: "user-1" }) },
     readAgentChain: async (threadId: string) => [
       {

@@ -31,7 +31,7 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
       await db.$client.end();
     });
 
-    it("stores the text the effective hashline read computes", async () => {
+    it("stores the text the effective read computes", async () => {
       const collab = createTestCollab();
       for (const [index, shape] of SHAPES.entries()) {
         const documentId = `00000000-0000-4000-8000-0000000008${String(index).padStart(2, "0")}`;

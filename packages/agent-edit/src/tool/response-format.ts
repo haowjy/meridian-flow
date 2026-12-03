@@ -13,6 +13,9 @@ export interface ApplySuccessResponseInput {
   blocks: AgentEditBlockGroup[];
   deletedBlocks?: readonly string[];
   replacements?: number;
+  editCount?: number;
+  removedCount?: number;
+  shifts?: NonNullable<import("./model-result.js").AgentEditModelPayload["write"]>["shifts"];
   documentEmpty?: boolean;
   copiedSources?: AgentEditCopy[];
 }
@@ -38,6 +41,9 @@ export function formatApplySuccess(input: ApplySuccessResponseInput): InternalWr
             write: {
               ...(input.writeId ? { id: input.writeId } : {}),
               ...(input.replacements === undefined ? {} : { replacements: input.replacements }),
+              ...(input.editCount === undefined ? {} : { editCount: input.editCount }),
+              ...(input.removedCount ? { removedCount: input.removedCount } : {}),
+              ...(input.shifts?.length ? { shifts: input.shifts } : {}),
               ...(deletedHashes.length > 0 ? { deletedHashes: [...deletedHashes] } : {}),
             },
           }

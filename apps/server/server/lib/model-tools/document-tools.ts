@@ -412,10 +412,17 @@ export async function readTrackedDocument(
       format,
       ...(version ? { version } : {}),
       ...(options.recordingFrontier ? { recordingFrontier: options.recordingFrontier } : {}),
+      ...(ctx.frontiers ? { planningFrontier: ctx.frontiers.planning } : {}),
     },
     ctx,
   );
-  if (outcome.isError) return { isError: true, output: outcome.result, revision: outcome.revision };
+  if (outcome.isError) {
+    return {
+      isError: true,
+      output: outcome.result,
+      revision: outcome.revision,
+    };
+  }
   const owner = await deps.contextPorts.chatFiles.notice(
     call.context.resolution.thread.projectId,
     path,

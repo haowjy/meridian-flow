@@ -19,22 +19,16 @@ export interface EchoInput {
   agentDeletedBlocks: readonly string[];
 }
 
-export interface DocumentSnapshot {
-  projection: DocumentProjection;
-  blocks: BlockSnapshot[];
-}
-
 export function snapshotProjected(
   projection: DocumentProjection,
   codec: AgentEditCodec,
-): DocumentSnapshot {
+): BlockSnapshot[] {
   const bodies = codec.serializeBlockBodies(projection.map((block) => block.node));
-  const blocks = projection.map(({ key, node }, index) => ({
+  return projection.map(({ key, node }, index) => ({
     key,
     node,
     body: bodies[index].body,
   }));
-  return { projection, blocks };
 }
 
 export function computeEcho(input: EchoInput): EchoHunk[] {
@@ -79,14 +73,15 @@ function uniqueEchoIndexes(input: EchoInput): number[] {
     const index = afterIndex.get(blockIdentity(block));
     if (index !== undefined) candidateIndexes.add(index);
   }
+  const indexes = new Set(windowOf(candidateIndexes, input.after.length));
   for (const block of input.agentDeletedBlocks) {
     const deletedIndex = beforeIndex.get(blockIdentity(block));
     if (deletedIndex === undefined) continue;
     for (const index of adjacentSurvivorIndexes(input.before, afterIndex, deletedIndex)) {
-      candidateIndexes.add(index);
+      indexes.add(index);
     }
   }
-  return windowOf(candidateIndexes, input.after.length);
+  return [...indexes].sort((a, b) => a - b);
 }
 
 function adjacentSurvivorIndexes(

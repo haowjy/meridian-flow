@@ -32,11 +32,7 @@ const readFields = (description?: DocumentViewDescriptions) => ({
     .optional()
     .describe("With `edits` only: list edits older than this handle."),
   in: blockSelector(description?.readIn ?? "").optional(),
-  around: z
-    .string()
-    .min(1)
-    .describe(description?.readAround ?? "")
-    .optional(),
+  around: BlockPositionSchema.describe(description?.readAround ?? "").optional(),
   format: z
     .enum(["full", "outline", "edits", "changes"])
     .describe(description?.readFormat ?? "")
@@ -89,11 +85,7 @@ const editItemSchema = (description?: DocumentViewDescriptions) =>
       .describe(description?.oldText ?? ""),
     newText: z.string().optional().describe("Replacement or inserted text."),
     in: referenceSelector(description?.editIn ?? "").optional(),
-    around: z
-      .string()
-      .min(1)
-      .optional()
-      .describe(description?.editAround ?? ""),
+    around: BlockPositionSchema.optional().describe(description?.editAround ?? ""),
     all: z.boolean().optional().describe("Edit every match of oldText."),
     position: z
       .enum(["before", "after"])
@@ -162,7 +154,7 @@ function readInput<Target extends { path: z.ZodString } & z.ZodRawShape>(
         path: string;
         format?: string;
         in?: unknown;
-        around?: string;
+        around?: string | number;
         version?: string;
         before?: string;
       };

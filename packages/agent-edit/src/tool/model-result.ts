@@ -23,7 +23,7 @@ export interface AgentEditBlockItem {
 export type AgentEditBlockGroup =
   | {
       extent: "full";
-      relation: "document" | "changed";
+      relation: "document" | "changed" | "context";
       items: AgentEditBlockItem[];
     }
   | {
@@ -61,6 +61,9 @@ export interface AgentEditModelPayload {
     id?: string;
     deletedHashes?: string[];
     replacements?: number;
+    editCount?: number;
+    removedCount?: number;
+    shifts?: Array<{ first: number; last?: number; by: number }>;
   };
   copied?: AgentEditCopy[] | AgentEditCopy;
   tree?: AgentEditTreeFacts;
