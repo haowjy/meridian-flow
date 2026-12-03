@@ -57,8 +57,10 @@ use ids and Markdown without a selector.
 
 Callers pass the labeller the ordered block ids of the snapshot they are keeping or recording.
 Read and echo number the cut they record; grep can seed but not replace a snapshot.
-The draft changes view numbers only paragraphs already in the planning snapshot. A receipt
-labels its deleted blocks with the snapshot from before the write. The concurrent notice also
+The draft changes view numbers only paragraphs in the latest recorded snapshot, which can come
+from an earlier tool in the same response. It does not replace that snapshot. Positional read
+selectors still resolve against the snapshot frozen for the response. A receipt labels its
+deleted blocks with the snapshot from before the write. The concurrent notice also
 uses that snapshot for removed blocks; it uses the new snapshot for changed blocks when the
 result prints new labels.
 The view writes the 1-based labels as `1: body` and collapses adjacent labels in

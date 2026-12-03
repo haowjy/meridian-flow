@@ -314,9 +314,11 @@ stateDiagram-v2
 ```
 
 Every paragraph number printed either comes from the snapshot or belongs to a cut
-that will be recorded as the snapshot. A changes read keeps the snapshot: it uses
-the positions frozen for this response, including for removed paragraphs (`was N`).
-It leaves a paragraph unnumbered if the snapshot has no entry for it.
+that will be recorded as the snapshot. A changes read uses the latest recorded snapshot,
+including any read or numbered edit echo credited earlier in the same response. It marks
+removed paragraphs `was N`, leaves paragraphs absent from that snapshot unnumbered, and
+does not replace the snapshot. Positional selectors still use the snapshot frozen for
+the current response.
 
 The edit echo prints its changed paragraphs and neighbors; its shift hint compares those
 new labels to the snapshot frozen for the response. The current room is a fallback for

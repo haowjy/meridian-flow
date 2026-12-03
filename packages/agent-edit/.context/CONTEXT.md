@@ -64,8 +64,9 @@ write carries no ids (it writes text), so its pairing is by content only; the co
   block marked `{>>moved<<}`.
   Closing delimiters in the text are escaped. On a Live chat it succeeds and says nothing waits for
   review. These change lines compare two cuts rather than showing one numbered document. They
-  label only paragraphs in the frozen snapshot, including ones removed in the draft. They do not
-  move the label snapshot or update the seen map.
+  label only paragraphs in the latest recorded snapshot, including ones removed in the draft.
+  That snapshot can include an earlier tool result from the same response. The changes view
+  does not replace it or update the seen map.
 - **A press since the read changes nothing in how a write plans.** Apply imports the draft's own
   ops into Live, so the fork reads as it did. The historical text write reaches the room like
   an offline peer's edit, including when a Discard hid the block. The room decides whether late
