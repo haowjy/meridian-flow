@@ -76,6 +76,7 @@ have it:
 | Review changes | Whether a draft page reviews its changes, against what, and the change in focus | [features/draft-review](../../apps/app/src/features/draft-review/.context/state-machines.md) |
 | A press's Undo | One Apply, Discard or turn's restore (its card's Undo turn): sent, in force, its Undo in flight, or ended; the sidebar, a notice, a turn card and the editor's Ctrl+Z each undo it once, and a restore's card reads it by turn and draft | [features/draft-review](../../apps/app/src/features/draft-review/.context/state-machines.md) |
 | Package Save word | What the last Save or Undo of one Agent package says where its state shows | [features/agents](../../apps/app/src/features/agents/.context/state-machines.md) |
+| Definition view | Fields, held fields, or Source for one open Agent or skill file | [features/agents](../../apps/app/src/features/agents/.context/state-machines.md#definition-view-fields--source) |
 | Agent import | The import dialog's phases (paste, inspecting, review, importing, result), surviving close during import | [features/agents](../../apps/app/src/features/agents/.context/state-machines.md#agent-import) |
 | Sidebar version | Whether the sidebar and its actions show live or the picked Work's tree, and sidebar Undo | [features/project](../../apps/app/src/features/project/.context/tree-version-state-machine.md) |
 | Panes | What main and the side show, and where an opened item lands | [features/project](../../apps/app/src/features/project/.context/pane-state-machine.md) |

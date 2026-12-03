@@ -51,6 +51,11 @@ export function EditorView(props: EditorViewProps) {
                 active: props.active,
                 ariaLabel: props.ariaLabel,
                 localContentReady: props.localContentReady,
+                fold: props.fold,
+                bodyStyle: props.bodyStyle,
+                lead: props.lead,
+                extraNotices: props.extraNotices,
+                onEditor: props.onEditor,
               }}
               session={session}
               focusKey={props.focusKey}

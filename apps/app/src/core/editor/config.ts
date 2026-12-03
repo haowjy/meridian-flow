@@ -16,6 +16,7 @@ import { AtReferenceExtension, type AtReferenceExtensionOptions } from "./extens
 import { AutoPairExtension } from "./extensions/auto-pair";
 import { BlockIdExtension } from "./extensions/block-id";
 import { CommentMark } from "./extensions/CommentMark";
+import { type FrontmatterFold, FrontmatterFoldExtension } from "./extensions/frontmatter-fold";
 import { KeptExtension } from "./extensions/KeptExtension";
 import { LoroSyncExtension } from "./extensions/loro-sync";
 import { MarkdownAutoformatExtension } from "./extensions/MarkdownAutoformatExtension";
@@ -74,6 +75,7 @@ export type CreateEditorExtensionsOptions = {
   history: DocumentHistory;
   schemaType?: TrackedSchemaType;
   filetype?: Filetype;
+  fold?: () => FrontmatterFold | null;
   /**
    * This client's presence, held by whatever decides when it is on the wire —
    * normally the `DocumentSession`'s (`local-presence.ts`).
@@ -242,6 +244,7 @@ export function createEditorExtensions({
   history,
   schemaType = "document",
   filetype,
+  fold,
   presence,
   user,
   assetRenderContext,
@@ -269,6 +272,7 @@ export function createEditorExtensions({
       referenceDrop,
       wikilinkPaste,
     }),
+    ...(schemaType === "code" && fold ? [FrontmatterFoldExtension.configure({ fold })] : []),
     ...collaboration,
     UndoRedoKeymapExtension.configure({ history }),
     KeptExtension,
@@ -376,6 +380,7 @@ export function createEditorConfig({
   history,
   schemaType,
   filetype,
+  fold,
   presence,
   user,
   assetRenderContext,
@@ -404,6 +409,7 @@ export function createEditorConfig({
         history,
         schemaType: resolvedSchemaType,
         filetype,
+        fold,
         presence,
         user,
         assetRenderContext,
