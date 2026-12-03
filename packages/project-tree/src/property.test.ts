@@ -31,6 +31,12 @@ const cmd = () => crypto.randomUUID();
 
 const SEEDS = Number(process.env.TREE_SEEDS ?? 40);
 const FIRST_SEED = Number(process.env.TREE_FIRST_SEED ?? 1 + Math.floor(Math.random() * 1_000_000));
+// Always cover an Undo of an applied Undo after a carried move lifted a delete.
+const PINNED_SEEDS = process.env.TREE_FIRST_SEED === undefined ? [716429] : [];
+const seeds = new Set([
+  ...PINNED_SEEDS,
+  ...Array.from({ length: SEEDS }, (_, i) => FIRST_SEED + i),
+]);
 const STEPS = Number(process.env.TREE_STEPS ?? 160);
 const REPLICAS = 4;
 const VIEWS: View[] = [LIVE, { draft: "w1" }, { draft: "w2" }];
@@ -322,14 +328,14 @@ function runSeed(seed: number): {
 }
 
 describe("file tree log under random concurrent edits", () => {
-  it(`converges to one valid tree per view across ${SEEDS} seeds`, () => {
+  it(`converges to one valid tree per view across ${seeds.size} seeds`, () => {
     let ops = 0;
     let skipped = 0;
     let kept = 0;
     let undone = 0;
     let undoneAny = 0;
     let leftPending = 0;
-    for (let seed = FIRST_SEED; seed < FIRST_SEED + SEEDS; seed += 1) {
+    for (const seed of seeds) {
       let result: ReturnType<typeof runSeed>;
       try {
         result = runSeed(seed);
@@ -353,7 +359,7 @@ describe("file tree log under random concurrent edits", () => {
       expect(undoneAny).toBeGreaterThan(0);
     }
     console.info(
-      `tree property: ${SEEDS} seeds, ${ops} live ops, ${skipped} cycle skips, ${kept} folders kept by a child, ${undone} Applies undone at once, ${undoneAny} changes undone from a random earlier record, ${leftPending} Applies that left records that could not land`,
+      `tree property: ${seeds.size} seeds, ${ops} live ops, ${skipped} cycle skips, ${kept} folders kept by a child, ${undone} Applies undone at once, ${undoneAny} changes undone from a random earlier record, ${leftPending} Applies that left records that could not land`,
     );
   }, 600_000);
 });
