@@ -343,11 +343,15 @@ export function createBoundAgentCatalog(
     },
 
     async files(userId, { projectId }) {
-      const [all, saves] = await Promise.all([
+      const [live, saves] = await Promise.all([
         levels.fromFiles(userId, projectId),
         levels.readSaves(userId, projectId),
       ]);
-      const packages = await statuses(all, saves);
+      const packages = await statuses(live, saves);
+      const all: PackageLevel[] = [
+        { level: "builtin", root: null, imports: builtinPackages },
+        ...live,
+      ];
       const savedLevels = await levels.fromSaves(saves);
       const savedAgents = new Map<string, Layered<AgentEntry>>(
         agentsOf(savedLevels).flatMap((entry) =>

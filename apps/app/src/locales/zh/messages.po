@@ -1004,6 +1004,10 @@ msgstr ""
 msgid "Already up to date."
 msgstr ""
 
+#: src/features/agents/AgentImportDialog.tsx
+msgid "Also brings"
+msgstr ""
+
 #: src/features/editor/surfaces/objects/object-menu-items.tsx
 msgid "Alt text"
 msgstr ""
@@ -2757,6 +2761,11 @@ msgstr ""
 msgid "Deleted"
 msgstr ""
 
+#. placeholder {0}: names.join(", ")
+#: src/features/project/context/use-tree-notice-words.tsx
+msgid "Deleted {0} just now"
+msgstr ""
+
 #: src/features/project/context/use-tree-notice-words.tsx
 msgid "Deleted {count} items just now"
 msgstr ""
@@ -3041,6 +3050,11 @@ msgstr ""
 
 #: src/features/chat/ChatCards.tsx
 msgid "Edit"
+msgstr ""
+
+#: src/features/agents/BuiltinAgentFileDialog.tsx
+#: src/features/project/context/ContextEntryActions.tsx
+msgid "Edit a copy"
 msgstr ""
 
 #: src/features/chat/composer/ComposerReferenceMenu.tsx
@@ -3592,6 +3606,10 @@ msgstr ""
 #. placeholder {0}: destination.name
 #: src/features/project/shell/sidebar/SourcesBody.tsx
 msgid "Import into {0}"
+msgstr ""
+
+#: src/features/agents/SaveResult.tsx
+msgid "Import it"
 msgstr ""
 
 #: src/features/agents/AgentImportDialog.tsx
@@ -5575,6 +5593,11 @@ msgstr "回复 {0}"
 msgid "Report is unavailable"
 msgstr ""
 
+#. placeholder {0}: requiredBy.join(", ")
+#: src/features/project/shell/sidebar/AgentsSource.tsx
+msgid "Required by {0}"
+msgstr ""
+
 #: src/features/public-outputs/PublicOutputRoute.tsx
 msgid "Reset"
 msgstr "重置"
@@ -6811,6 +6834,10 @@ msgstr ""
 #: src/core/uploads/upload-store.ts
 #: src/features/chat/composer/Composer.tsx
 msgid "The upload was stopped."
+msgstr ""
+
+#: src/features/agents/AgentImportDialog.tsx
+msgid "The writing pack"
 msgstr ""
 
 #: src/features/account/SettingsDialog.tsx

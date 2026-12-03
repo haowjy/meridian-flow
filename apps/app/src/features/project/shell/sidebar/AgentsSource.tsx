@@ -11,10 +11,10 @@ import {
 import type { ProjectContextTreeScheme } from "@meridian/contracts/protocol";
 import { sourceAddress } from "@meridian/contracts/protocol";
 import { BookOpen, Bot, Download, FilePlus, FolderPlus, Plus } from "lucide-react";
-import { useCallback, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useDocumentSessionRegistry } from "@/client/account/account-context";
 import { useAgentFiles } from "@/client/query/useAgentFiles";
-import type { TreeViewResult } from "@/client/query/useProjectTree";
+import { type TreeViewResult, useTreeList } from "@/client/query/useProjectTree";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
@@ -34,9 +34,9 @@ import { ListSectionHeader } from "@/components/ui/list-section";
 import { LabelNote } from "@/components/ui/marks";
 import { useInlineEdit } from "@/components/ui/use-inline-edit";
 import { makeFolders, type TreeActions } from "@/core/project-tree/tree-actions";
-import type { TreeDirectory, TreeFile, TreeView } from "@/core/project-tree/tree-view";
+import type { TreeDirectory, TreeEntry, TreeFile, TreeView } from "@/core/project-tree/tree-view";
 import { agentFileAt } from "@/features/agents/AgentFileState";
-import { writeFirstAgentText } from "@/features/agents/agent-file-template";
+import { writeFirstAgentText, writeFirstText } from "@/features/agents/agent-file-template";
 import { openAgentImport } from "@/features/agents/agent-import-store";
 import { BuiltinAgentFileDialog } from "@/features/agents/BuiltinAgentFileDialog";
 import { PackageSave } from "@/features/agents/PackageSave";
@@ -48,9 +48,12 @@ import {
   usePackageSaves,
 } from "@/features/agents/package-save";
 import { type ContextTree, ContextTreeBody, useContextTree } from "../../context/ContextTreePanel";
-import { validateContextEntryName } from "../../context/context-entry-name";
+import { parentContextEntryPath, validateContextEntryName } from "../../context/context-entry-name";
 import { EntryNameField } from "../../context/EntryNameField";
+import { type DragEntry, dragEntry, LIVE_VIEW } from "../../context/entry-drag/entry";
 import { useEntryActions } from "../../context/entry-drag/entry-actions";
+import { useCopyEntries } from "../../context/entry-drag/execute-copy";
+import type { ReadyCopy } from "../../context/entry-drag/move-plan";
 import { type SourceDrop, SourcePane } from "./SourcePane";
 
 type NewKind = "agent" | "skill";
@@ -80,6 +83,19 @@ export function AgentsSource({
 }) {
   const files = useAgentFiles(projectId);
   const saves = usePackageSaves(projectId);
+  const actions = useEntryActions(projectId);
+  const registry = useDocumentSessionRegistry();
+  const copyEntries = useCopyEntries(projectId);
+  const projectList = useTreeList({ kind: "project", projectId });
+  const [pendingCopyOpenPath, setPendingCopyOpenPath] = useState<string | null>(null);
+  useEffect(() => {
+    if (!pendingCopyOpenPath || !trees.agents.tree) return;
+    const entry = trees.agents.tree.findPath(pendingCopyOpenPath);
+    if (entry?.kind !== "file") return;
+    setPendingCopyOpenPath(null);
+    onSelectFile("space", entry, { focus: true });
+    onPicked?.();
+  }, [pendingCopyOpenPath, trees.agents.tree, onSelectFile, onPicked]);
   const markOf = useCallback(
     (scheme: ProjectContextTreeScheme) => (file: TreeFile) => {
       const mark = levelFileMark(files, scheme, file.path);
@@ -117,6 +133,127 @@ export function AgentsSource({
     },
     [projectId, files, packages, writable, saves.revision],
   );
+  const expandDeleteOf = useCallback(
+    (level: AgentsLevel, scheme: "space" | "home", tree: TreeView | null) =>
+      (entries: readonly DragEntry[]): readonly DragEntry[] => {
+        if (!tree || !packages) return entries;
+        const deletingNames = new Set<string>();
+        for (const entry of entries) {
+          if (entry.ref.kind !== "folder") continue;
+          const dir = tree.entry(entry.ref.id);
+          if (dir?.kind !== "dir") continue;
+          const at = agentsLocationOf(sourceAddress(scheme, dir.path));
+          if (!at || !/^packages\/[^/]+$/.test(at.path)) continue;
+          const status = statusOf(packages, { level, folder: `${at.path}/` });
+          if (status?.import?.title) deletingNames.add(status.import.title);
+        }
+        if (deletingNames.size === 0) return entries;
+        const included = new Set(entries.map((entry) => entry.ref.id));
+        const extra: DragEntry[] = [];
+        for (const pkg of packages) {
+          if (
+            pkg.level !== level ||
+            pkg.state === "removed" ||
+            !pkg.folder ||
+            !pkg.import ||
+            pkg.import.chosen ||
+            pkg.import.requiredBy.length === 0
+          ) {
+            continue;
+          }
+          if (
+            !pkg.import.requiredBy.some((name) => deletingNames.has(name)) ||
+            !pkg.import.requiredBy.every((name) => deletingNames.has(name))
+          ) {
+            continue;
+          }
+          const dir = tree.findFolder(`/.agents/${pkg.folder.replace(/\/$/, "")}`);
+          if (!dir || included.has(dir.entryId)) continue;
+          included.add(dir.entryId);
+          extra.push(dragEntry(dir));
+        }
+        return extra.length > 0 ? [...entries, ...extra] : entries;
+      },
+    [packages],
+  );
+  const editCopyOf = useCallback(
+    (scheme: "space" | "home", sourceTree: TreeView | null) =>
+      (entry: TreeEntry): (() => void) | null => {
+        const projectTree = trees.agents.tree;
+        if (!writable || !sourceTree || !projectTree) return null;
+        const target = editCopyTarget(scheme, entry, sourceTree);
+        if (!target) return null;
+        return () => {
+          if (target.kind === "agent") {
+            const existing = projectTree.findPath(target.openPath);
+            if (existing?.kind === "file") {
+              onSelectFile("space", existing, { focus: true });
+              onPicked?.();
+              return;
+            }
+          } else {
+            const existingFolder = projectTree.findFolder(`/.agents/skills/${target.slug}`);
+            if (existingFolder) {
+              const existingSkill = projectTree.findPath(target.openPath);
+              if (existingSkill?.kind === "file") {
+                onSelectFile("space", existingSkill, { focus: true });
+                onPicked?.();
+              }
+              return;
+            }
+          }
+          void (async () => {
+            const existingDir = projectTree.findFolder(target.destDirPath);
+            const into =
+              existingDir?.entryId ?? makeFolders(projectTree, actions.project, target.destDirPath);
+            if (!existingDir) {
+              await projectList.session?.whenSaved(AbortSignal.timeout(10_000));
+            }
+            const sourceEntry = target.sourceEntry;
+            const plan: ReadyCopy = {
+              kind: "ready",
+              destinationName: target.destDirPath.split("/").at(-1) ?? "",
+              scheme: "space",
+              area: {
+                scheme: "space",
+                owner: { workId: editorWorkId },
+                tree: projectTree,
+                writable: true,
+              },
+              into,
+              intoPath: target.destDirPath,
+              copies: [
+                {
+                  entry:
+                    sourceEntry.kind === "file"
+                      ? { kind: "file", id: sourceEntry.documentId }
+                      : { kind: "folder", id: sourceEntry.entryId },
+                  name: sourceEntry.name,
+                  view: LIVE_VIEW,
+                  place: {
+                    scheme,
+                    owner: { workId: editorWorkId },
+                    path: sourceEntry.path,
+                  },
+                },
+              ],
+            };
+            setPendingCopyOpenPath(target.openPath);
+            copyEntries(plan, null);
+          })();
+        };
+      },
+    [
+      writable,
+      trees.agents.tree,
+      actions.project,
+      projectList.session,
+      editorWorkId,
+      copyEntries,
+      onSelectFile,
+      onPicked,
+    ],
+  );
   const shared = { writable, projectId, editorWorkId, activeDocumentId, onSelectFile, onPicked };
   const project = useContextTree({
     ...shared,
@@ -126,6 +263,8 @@ export function AgentsSource({
     meta: markOf("space"),
     crossedOut: crossedOutOf("space"),
     folderEnd: folderEndOf("space"),
+    editCopy: editCopyOf("space", trees.agents.tree),
+    expandDelete: expandDeleteOf("project", "space", trees.agents.tree),
   });
   const user = useContextTree({
     ...shared,
@@ -135,8 +274,42 @@ export function AgentsSource({
     meta: markOf("home"),
     crossedOut: crossedOutOf("home"),
     folderEnd: folderEndOf("home"),
+    editCopy: editCopyOf("home", trees.user.tree),
+    expandDelete: expandDeleteOf("user", "home", trees.user.tree),
   });
   const [builtin, setBuiltin] = useState<AgentFileStatus | null>(null);
+  const handleEditBuiltinCopy = useCallback(
+    (file: AgentFileStatus, text: string) => {
+      setBuiltin(null);
+      const projectTree = trees.agents.tree;
+      if (!writable || !projectTree) return;
+      const fileSpec =
+        file.kind === "agent"
+          ? { folders: ["agents"], leaf: `${file.slug}.md` }
+          : { folders: ["skills", file.slug], leaf: "SKILL.md" };
+      const existing = projectTree.findPath(
+        ["/.agents", ...fileSpec.folders, fileSpec.leaf].join("/"),
+      );
+      if (existing?.kind === "file") {
+        onSelectFile("space", existing, { focus: true });
+        onPicked?.();
+        return;
+      }
+      const made = makeLevelFile(actions.project, projectTree, "/.agents", fileSpec);
+      void writeFirstText(registry, projectId, made.node, text);
+      project.openWhenListed(made.node);
+    },
+    [
+      writable,
+      trees.agents.tree,
+      actions.project,
+      registry,
+      projectId,
+      project.openWhenListed,
+      onSelectFile,
+      onPicked,
+    ],
+  );
   const builtins = (files?.files ?? []).filter((file) => file.level === "builtin");
   const changed = (packages ?? []).filter((item) => item.state !== "saved");
   return (
@@ -190,7 +363,11 @@ export function AgentsSource({
           ))
         )}
       </div>
-      <BuiltinAgentFileDialog file={builtin} onClose={() => setBuiltin(null)} />
+      <BuiltinAgentFileDialog
+        file={builtin}
+        onClose={() => setBuiltin(null)}
+        onEditCopy={writable && trees.agents.tree ? handleEditBuiltinCopy : undefined}
+      />
     </SourcePane>
   );
 }
@@ -355,6 +532,8 @@ function LevelSection({
         <div className="px-2">
           {removed.map((pkg) => {
             const name = importName(pkg.folder);
+            const pkgStatus = statusOf(packages, pkg);
+            const requiredBy = pkgStatus?.import?.requiredBy ?? [];
             return (
               <div
                 key={pkg.folder}
@@ -363,14 +542,19 @@ function LevelSection({
                 data-removed-package={name}
               >
                 <span className="min-w-0 flex-1">
-                  {statusOf(packages, pkg)?.state === "removed" ? (
+                  {pkgStatus?.state === "removed" ? (
                     <Trans>{name} was removed. Save to stop using it.</Trans>
                   ) : (
                     <Trans>{name} was removed.</Trans>
                   )}
+                  {requiredBy.length > 0 ? (
+                    <span className="block text-warning-ink">
+                      <Trans>Required by {requiredBy.join(", ")}</Trans>
+                    </span>
+                  ) : null}
                 </span>
                 {writable ? (
-                  <PackageSave projectId={projectId} pkg={pkg} status={statusOf(packages, pkg)} />
+                  <PackageSave projectId={projectId} pkg={pkg} status={pkgStatus} />
                 ) : null}
               </div>
             );
@@ -464,6 +648,56 @@ function NewLevelFileRow({
       <EntryNameField form={form} label={label} placeholder={label} />
     </ListRowField>
   );
+}
+
+function editCopyTarget(
+  scheme: "space" | "home",
+  entry: TreeEntry,
+  sourceTree: TreeView,
+): {
+  kind: "agent" | "skill";
+  slug: string;
+  sourceEntry: TreeEntry;
+  destDirPath: string;
+  openPath: string;
+} | null {
+  const at = agentsLocationOf(sourceAddress(scheme, entry.path));
+  if (!at) return null;
+  if (scheme === "space" && !at.path.startsWith("packages/")) return null;
+  if (entry.kind === "file") {
+    const agent = /^(?:packages\/[^/]+\/)?agents\/([^/]+)\.md$/.exec(at.path)?.[1];
+    if (agent) {
+      return {
+        kind: "agent",
+        slug: agent,
+        sourceEntry: entry,
+        destDirPath: "/.agents/agents",
+        openPath: `/.agents/agents/${agent}.md`,
+      };
+    }
+    const skill = /^(?:packages\/[^/]+\/)?skills\/([^/]+)\/SKILL\.md$/.exec(at.path)?.[1];
+    if (skill) {
+      const folder = sourceTree.findFolder(parentContextEntryPath(entry.path));
+      if (!folder) return null;
+      return {
+        kind: "skill",
+        slug: skill,
+        sourceEntry: folder,
+        destDirPath: "/.agents/skills",
+        openPath: `/.agents/skills/${skill}/SKILL.md`,
+      };
+    }
+    return null;
+  }
+  const skill = /^(?:packages\/[^/]+\/)?skills\/([^/]+)$/.exec(at.path)?.[1];
+  if (!skill) return null;
+  return {
+    kind: "skill",
+    slug: skill,
+    sourceEntry: entry,
+    destDirPath: "/.agents/skills",
+    openPath: `/.agents/skills/${skill}/SKILL.md`,
+  };
 }
 
 function makeLevelFile(

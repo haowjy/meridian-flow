@@ -46,7 +46,9 @@ function copyRequest(copy: ReadyCopy) {
       copyId: crypto.randomUUID(),
     })),
     destinationScheme: copy.scheme,
-    destinationFolderPath: folder ? withoutLeadingSlash(folder.path) : "",
+    destinationFolderPath: folder
+      ? withoutLeadingSlash(folder.path)
+      : withoutLeadingSlash(copy.intoPath ?? ""),
     ...(area.mountAlias ? { destinationMountAlias: area.mountAlias } : {}),
     destinationWorkId: workId,
     destinationRootThreadId: rootThreadId,
