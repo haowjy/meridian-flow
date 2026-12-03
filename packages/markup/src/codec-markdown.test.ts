@@ -31,6 +31,22 @@ it.each([markdownCodec({ schema }), mdxCodec({ schema })])(
   },
 );
 
+describe.each([
+  ["Markdown", markdownCodec({ schema })],
+  ["MDX", mdxCodec({ schema })],
+])("%s adjacent code spans", (_name, codec) => {
+  it.each(["`a`**`b`**", "`a`[`b`](x.md)", "**`a`**`b`", "[`a`](x.md)`b`"])(
+    "keeps both spans and their marks: %s",
+    (input) => {
+      const parsed = codec.parse(input).blocks;
+      expect(parsed[0]?.textContent).toBe("ab");
+      const wire = codec.serialize(parsed, UNSCOPED_DOCUMENT_LINKS);
+      expect(wire).toBe(`${input}\n`);
+      expect(docFrom(codec.parse(wire).blocks).toJSON()).toEqual(docFrom(parsed).toJSON());
+    },
+  );
+});
+
 describe("markdown codec round-trip corpus", () => {
   const codec = markdownCodec({ schema });
 

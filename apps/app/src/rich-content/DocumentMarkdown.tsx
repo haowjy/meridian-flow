@@ -98,13 +98,7 @@ function children(
       if (!part.marks.some((mark) => mark.eq(link))) break;
       label.push(
         <Fragment key={index}>
-          {renderDocumentNode(
-            part.mark(part.marks.filter((mark) => mark.type.name !== "link")),
-            breaks,
-            labelPresentation,
-            [...path, index],
-            openCode,
-          )}
+          {renderDocumentNode(part, breaks, labelPresentation, [...path, index], openCode)}
         </Fragment>,
       );
     }
@@ -212,8 +206,10 @@ function renderDocumentNode(
   openCode: PMNode | null = null,
 ): ReactNode {
   if (node.isText) {
+    const isCode = node.marks.some((mark) => mark.type.name === "code");
+    const isLinked = node.marks.some((mark) => mark.type.name === "link");
     const skills =
-      presentation && !node.marks.some((mark) => mark.type.name === "code")
+      presentation && !isCode
         ? skillsForRuns(
             presentation.runs.get(runKey("text", path)),
             presentation.source,
@@ -241,10 +237,9 @@ function renderDocumentNode(
     parts.push(<Fragment key="tail">{text((node.text ?? "").slice(cursor))}</Fragment>);
     let content: ReactNode = parts;
     const codeTarget =
-      node.text && node.marks.some((mark) => mark.type.name === "code")
-        ? classifyInlineCodeTarget(node.text)
-        : null;
+      node.text && isCode && !isLinked ? classifyInlineCodeTarget(node.text) : null;
     for (const mark of node.marks) {
+      if (mark.type.name === "link") continue;
       if (mark.type.name === "code" && codeTarget) {
         content = <InlineCodeReference target={codeTarget}>{content}</InlineCodeReference>;
         continue;

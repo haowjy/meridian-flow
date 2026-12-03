@@ -546,7 +546,16 @@ function inlineTokensToMdast(tokens: readonly InlineToken[], ctx: SerializeConte
     const { mark, serialize } = wrapper;
     const group: InlineToken[] = [];
     while (index < tokens.length && hasMark(tokens[index], mark)) {
-      group.push(withoutMark(tokens[index], mark));
+      const next = tokens[index];
+      if (
+        mark.type.name === "code" &&
+        next.marks.some(
+          (other) => other.type.name !== "code" && markMap.get(other.type.name)?.serialize,
+        )
+      ) {
+        break;
+      }
+      group.push(withoutMark(next, mark));
       index++;
     }
 
