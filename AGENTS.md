@@ -41,8 +41,8 @@ or is a project of its own.
 root cause, and fix the cause, not the symptom: no guard, retry or special case where the
 problem showed up. When the cause is the design, redesign it so the case can't happen, even if
 that means a different system. Several problems often share one cause; fix it once. Timing races
-and rare edge cases are notes, not blockers: name them in the docs and spend no code on them,
-unless they lose a writer's work, money or access.
+and rare edge cases are notes, not blockers: spend no code on them. One that loses a writer's
+work, money or access points to a structural cause: find and fix that.
 
 **One way to do one thing, so the app feels consistent.** The same situation behaves and
 looks the same wherever the writer meets it: an action the server hasn't answered yet, a
