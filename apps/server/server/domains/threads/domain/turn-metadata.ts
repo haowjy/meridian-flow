@@ -182,14 +182,16 @@ export const CompactionMetadataCodec = z.union([
   CompactionFailureMetadataCodec,
 ]);
 
+const PromptEpochCause = z.enum(["compaction", "tool_surface", "swap"]);
+
 export const PromptEpochMetadataCodec = z.union([
   z
     .object({
       kind: z.literal("prompt_epoch_boundary"),
-      cause: z.literal("compaction"),
+      cause: PromptEpochCause,
     })
     .passthrough(),
-  z.object({ promptEpoch: z.object({ cause: z.literal("compaction") }) }).passthrough(),
+  z.object({ promptEpoch: z.object({ cause: PromptEpochCause }) }).passthrough(),
 ]);
 
 export const SteerMetadataCodec = z.object({ delivery: z.literal("steer") }).passthrough();
@@ -421,13 +423,16 @@ export function decodeMediaInclusionMetadata(value: unknown): MediaInclusionMeta
   return parsed.success ? parsed.data : null;
 }
 
-export function promptEpochMetadata(metadata: JsonValue | null | undefined): JsonObject {
+export function promptEpochMetadata(
+  metadata: JsonValue | null | undefined,
+  cause: z.infer<typeof PromptEpochCause> = "compaction",
+): JsonObject {
   if (metadata && typeof metadata === "object" && !Array.isArray(metadata)) {
-    return { ...(metadata as JsonObject), promptEpoch: { cause: "compaction" } };
+    return { ...(metadata as JsonObject), promptEpoch: { cause } };
   }
   return {
     kind: "prompt_epoch_boundary",
-    cause: "compaction",
+    cause,
     previousMetadata: metadata ?? null,
   };
 }
