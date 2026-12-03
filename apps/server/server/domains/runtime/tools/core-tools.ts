@@ -1,6 +1,7 @@
 import {
   type AgentEditResultCommand,
   type AgentEditResultV1,
+  applyToolInputAliases,
   DeleteToolInputSchema,
   DOCUMENT_NAMES_DESCRIPTION,
   type DocumentToolCommand,
@@ -152,19 +153,8 @@ export const WorkCommandSchema = z.discriminatedUnion("command", [
 
 export type WorkCommand = z.output<typeof WorkCommandSchema>;
 
-function withAliases<T extends z.ZodType>(schema: T, aliases: Record<string, string>) {
-  return z.preprocess((input) => {
-    if (!input || typeof input !== "object" || Array.isArray(input)) return input;
-    const fields = { ...input } as Record<string, unknown>;
-    for (const [alias, canonical] of Object.entries(aliases)) {
-      if (!(canonical in fields) && alias in fields) fields[canonical] = fields[alias];
-      delete fields[alias];
-    }
-    return fields;
-  }, schema);
-}
-
-const LsToolInputSchema = withAliases(
+const LsToolInputSchema = z.preprocess(
+  (value) => applyToolInputAliases(value, { dir_path: "path", pattern: "glob" }),
   z
     .object({
       path: z
@@ -177,11 +167,17 @@ const LsToolInputSchema = withAliases(
       version: DocumentVersionSchema.optional(),
     })
     .strict(),
-  { dir_path: "path", pattern: "glob" },
 );
 export type LsToolInput = z.output<typeof LsToolInputSchema>;
 
-const GrepToolInputSchema = withAliases(
+const GrepToolInputSchema = z.preprocess(
+  (value) =>
+    applyToolInputAliases(value, {
+      dir_path: "path",
+      "-i": "ignoreCase",
+      output_mode: "outputMode",
+      head_limit: "limit",
+    }),
   z
     .object({
       pattern: z
@@ -221,7 +217,6 @@ const GrepToolInputSchema = withAliases(
       version: DocumentVersionSchema.optional(),
     })
     .strict(),
-  { dir_path: "path", "-i": "ignoreCase", output_mode: "outputMode", head_limit: "limit" },
 );
 export type GrepToolInput = z.output<typeof GrepToolInputSchema>;
 

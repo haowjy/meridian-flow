@@ -209,7 +209,7 @@ function record(input: unknown): input is Record<string, unknown> {
   return typeof input === "object" && input !== null && !Array.isArray(input);
 }
 
-function aliases(input: unknown, names: Record<string, string>): unknown {
+export function applyToolInputAliases(input: unknown, names: Record<string, string>): unknown {
   if (!record(input)) return input;
   const fields = { ...input };
   for (const [alias, name] of Object.entries(names)) {
@@ -223,7 +223,7 @@ const PATH_ALIASES = { file_path: "path" };
 const EDIT_ALIASES = { old_string: "oldText", new_string: "newText", replace_all: "all" };
 
 function preprocessEdit(input: unknown): unknown {
-  const value = aliases(input, PATH_ALIASES);
+  const value = applyToolInputAliases(input, PATH_ALIASES);
   if (!record(value)) return value;
   let { edits } = value;
   if (
@@ -255,13 +255,13 @@ function preprocessEdit(input: unknown): unknown {
   if (record(edits)) edits = [edits];
   if (Array.isArray(edits))
     edits = edits.map((raw) => {
-      return aliases(raw, EDIT_ALIASES);
+      return applyToolInputAliases(raw, EDIT_ALIASES);
     });
   return { ...value, edits };
 }
 
 export const ReadToolInputSchema = z.preprocess(
-  (value) => aliases(value, PATH_ALIASES),
+  (value) => applyToolInputAliases(value, PATH_ALIASES),
   readInput(READ_TARGET),
 );
 export const EditToolInputSchema = z.preprocess(
@@ -274,7 +274,7 @@ export const EditToolInputSchema = z.preprocess(
     .superRefine(({ path, edits }, ctx) => editIssues(path, edits, ctx)),
 );
 export const WriteFileToolInputSchema = z.preprocess(
-  (value) => aliases(value, PATH_ALIASES),
+  (value) => applyToolInputAliases(value, PATH_ALIASES),
   z
     .strictObject({
       path: FILE_PATH.describe("Use the path shown in ls, including any ~id."),
@@ -302,7 +302,7 @@ export const WriteFileToolInputSchema = z.preprocess(
 );
 
 export const MoveToolInputSchema = z.preprocess(
-  (value) => aliases(value, { source: "from", destination: "to" }),
+  (value) => applyToolInputAliases(value, { source: "from", destination: "to" }),
   z
     .strictObject({
       from: z
@@ -345,7 +345,7 @@ export const MoveToolInputSchema = z.preprocess(
 );
 
 export const DeleteToolInputSchema = z.preprocess(
-  (value) => aliases(value, PATH_ALIASES),
+  (value) => applyToolInputAliases(value, PATH_ALIASES),
   z.strictObject({
     path: FILE_PATH.refine(
       (path) => splitDocumentFile(path).fragment === undefined,
@@ -353,18 +353,21 @@ export const DeleteToolInputSchema = z.preprocess(
     ),
   }),
 );
-export const UndoToolInputSchema = z
-  .strictObject({
-    path: FILE_PATH,
-    count: INVERSE_COUNT,
-    edit: WRITE_HANDLE.optional().describe(
-      "Reverse this handle instead of undoing the latest edit.",
-    ),
-  })
-  .refine(({ count, edit }) => count === undefined || edit === undefined, {
-    path: ["edit"],
-    message: "Give count or edit, not both.",
-  });
+export const UndoToolInputSchema = z.preprocess(
+  (value) => applyToolInputAliases(value, PATH_ALIASES),
+  z
+    .strictObject({
+      path: FILE_PATH,
+      count: INVERSE_COUNT,
+      edit: WRITE_HANDLE.optional().describe(
+        "Reverse this handle instead of undoing the latest edit.",
+      ),
+    })
+    .refine(({ count, edit }) => count === undefined || edit === undefined, {
+      path: ["edit"],
+      message: "Give count or edit, not both.",
+    }),
+);
 
 export type ReadCommand = z.infer<typeof ReadCommandSchema>;
 export type WriteCommand = z.infer<typeof WriteCommandSchema>;

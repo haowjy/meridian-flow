@@ -1,4 +1,8 @@
-import { type SaveOutcome, saveOutcomeSchema } from "@meridian/contracts/agents";
+import {
+  DOCUMENT_MUTATION_TOOLS,
+  type SaveOutcome,
+  saveOutcomeSchema,
+} from "@meridian/contracts/agents";
 import { CLOSED_OWNER_WHYS, type ClosedOwnerWhy } from "@meridian/contracts/commands";
 import type { McpCallResult, McpDescribeResult, McpRunResult } from "@meridian/contracts/mcp";
 import { isDoneWriteStatus, type JsonValue } from "@meridian/contracts/protocol";
@@ -32,7 +36,7 @@ export type ToolCommand =
   | "web-fetch"
   | "unknown";
 
-const DOCUMENT_WRITE_TOOLS = new Set(["edit", "write", "move", "delete", "undo"]);
+const DOCUMENT_WRITE_TOOLS = new Set<string>(DOCUMENT_MUTATION_TOOLS);
 
 export function isDocumentWriteTool(toolName: string): boolean {
   return DOCUMENT_WRITE_TOOLS.has(toolName);

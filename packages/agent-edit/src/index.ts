@@ -26,6 +26,7 @@ export type {
   WriteFileToolInput,
 } from "./tool/command-schema.js";
 export {
+  applyToolInputAliases,
   DeleteToolInputSchema,
   DOCUMENT_NAMES_DESCRIPTION,
   DocumentVersionSchema,
