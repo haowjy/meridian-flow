@@ -9,7 +9,7 @@ import type {
   CreateCheckoutSessionResponse,
   CreatePortalSessionResponse,
 } from "@meridian/contracts/protocol";
-import { exactCredits, millicreditsToCredits } from "../../shared/credits.js";
+import { exactCredits } from "../../shared/credits.js";
 import {
   BILLING_PLANS,
   type BillingCatalogServerEntry,
@@ -28,7 +28,7 @@ import {
 import { BillingRequestError } from "./domain/errors.js";
 import { ensureFreeTier } from "./domain/free-grants.js";
 import { isFreeTierGrantReason } from "./domain/grant-identity.js";
-import { usdToMillicredits } from "./domain/money.js";
+import { millicreditsToCredits, usdToMillicredits } from "./domain/money.js";
 import { appUrl, ownReturnUrl } from "./domain/return-urls.js";
 import type { StripeBillingGateway, StripeCustomers } from "./domain/stripe.js";
 import {

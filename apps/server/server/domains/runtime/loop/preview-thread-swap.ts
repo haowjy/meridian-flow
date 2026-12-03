@@ -1,13 +1,13 @@
-import { type ResolvedAgentConfiguration, sameAgent } from "@meridian/contracts/agents";
+import { sameAgent } from "@meridian/contracts/agents";
 import type { TurnId } from "@meridian/contracts/runtime";
 import type {
-  PromptBakeAgent,
   Thread,
   ThreadSwapPreview,
   ThreadSwapPreviewRequest,
 } from "@meridian/contracts/threads";
 import type { ModelInfo } from "@meridian-flow/runtime/gateway";
 import { exactCredits } from "../../../shared/credits.js";
+import type { ThreadAgentPreviewSetup } from "../../../shared/thread-agent-preview.js";
 import {
   bakeAt,
   bakeInEffect,
@@ -40,9 +40,7 @@ export type ThreadSwapPreviewDeps = {
     thread: Thread,
     selection: ThreadSwapPreviewRequest["agent"],
     actorId: string,
-  ): Promise<
-    Pick<ResolvedAgentConfiguration, "model" | "effort"> & { agent: PromptBakeAgent | null }
-  >;
+  ): Promise<ThreadAgentPreviewSetup>;
   repos: Pick<
     ThreadRepositories,
     "threads" | "turns" | "blocks" | "promptBakes" | "modelResponses"

@@ -1,7 +1,7 @@
+import { writeCommandName } from "@meridian/agent-edit";
 import { documentPathKey, splitDocumentHrefSuffix } from "@meridian/contracts";
 import type { DocumentRevisionEvidence } from "@meridian/contracts/protocol";
 import type { JsonObject, JsonValue } from "@meridian/contracts/threads";
-import { writeCommandName } from "@meridian/contracts/threads";
 import {
   type GrepToolResult,
   isGrepResult,

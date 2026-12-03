@@ -3,8 +3,8 @@ import type {
   BillingExtraUsageEntry,
   BillingPlanEntry,
 } from "@meridian/contracts/protocol";
-import { CREDITS_PER_USD, millicreditsToCredits } from "../../../shared/credits.js";
 import { EXTRA_USAGE_CONFIG, FREE_GRANT, PLANS } from "./billing-config.js";
+import { CREDITS_PER_USD, millicreditsToCredits } from "./money.js";
 
 export interface BillingPlanCatalogEntry
   extends Omit<BillingPlanEntry, "checkoutAvailable" | "monthlyCredits"> {

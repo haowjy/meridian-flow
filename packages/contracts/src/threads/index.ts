@@ -19,7 +19,6 @@ export type {
   WorkId,
 } from "../runtime/ids.js";
 export { type ThreadWorkBinding, threadWorkBindingSchema } from "./work-binding.js";
-export { writeCommandName } from "./write-command-name.js";
 
 export type { JsonValue };
 

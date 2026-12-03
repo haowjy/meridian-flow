@@ -75,8 +75,15 @@ a row; delete it with its import.
 | `tools/agent-thread-context.ts` | `packages` |
 | `tools/core-tools.ts` | `@meridian/agent-edit` |
 | `tools/core-tools.ts` | `@meridian/contracts/works` |
+| `tools/document-text.ts` | `@meridian/agent-edit` |
 | `tools/grep-result.ts` | `@meridian/agent-edit` |
 | `tools/grep-result.ts` | `context` |
 | `tools/history-summaries.ts` | `@meridian/agent-edit` |
 | `tools/inspection-tools.ts` | `context` |
+| `tools/invalid-arguments.ts` | `@meridian/agent-edit` |
 | `tools/skill-tool.ts` | `@meridian/agent-edit` |
+
+`tools/document-text.ts` and `tools/invalid-arguments.ts` apply document-tool
+policies using the command vocabulary in agent-edit. They sit beside
+`tools/core-tools.ts`, which defines the document tools, and move with those
+tools when the runtime is split out.

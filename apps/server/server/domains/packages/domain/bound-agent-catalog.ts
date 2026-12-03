@@ -19,6 +19,7 @@ import {
   type Thread,
   type ThreadOverrides,
 } from "@meridian/contracts/threads";
+import type { ThreadAgentPreviewSetup } from "../../../shared/thread-agent-preview.js";
 import type { AgentLevelFiles } from "../ports/agent-level-files.js";
 import type {
   AgentRevision,
@@ -123,9 +124,7 @@ export interface BoundAgentCatalog extends PackageSaver {
     thread: Thread,
     selection: AgentSelection | null | undefined,
     actorId: string,
-  ): Promise<
-    Pick<ResolvedAgentConfiguration, "model" | "effort"> & { agent: PromptBakeAgent | null }
-  >;
+  ): Promise<ThreadAgentPreviewSetup>;
   files(userId: string, input: { projectId?: string }): Promise<AgentFiles>;
   refreshBinding(
     userId: string,
