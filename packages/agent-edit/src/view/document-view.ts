@@ -23,8 +23,8 @@ export type ScopeResult = { ok: true; scope: BlockScope } | ScopeFailure;
 
 export interface ScopeRequest {
   in?: unknown;
-  around?: string;
-  allowSlugFallback?: boolean;
+  around?: string | number;
+  clampRangeEnd?: boolean;
   headingOnly?: string;
 }
 
@@ -72,10 +72,6 @@ export interface DocumentView {
   /** Labels in document order, shared by the read, receipt and grep. */
   labels(projected: DocumentProjection): readonly string[];
   labelList(labels: readonly string[]): string;
-  concurrentLabels(
-    current: DocumentProjection,
-    removedIds: readonly string[],
-  ): ReadonlyMap<string, string>;
   outlineSections(projected: DocumentProjection): ReadonlyMap<LoroBlock, string | undefined>;
   contextBody(body: string): string;
   grepExcerpt(passage: ViewPassage, verbose: boolean): { text: string; whole: boolean };
@@ -86,5 +82,4 @@ export interface DocumentView {
     now: string | undefined,
     moved: boolean,
   ): string;
-  overwrittenLabel(blockId: string): string;
 }

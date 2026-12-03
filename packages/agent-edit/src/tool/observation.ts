@@ -124,7 +124,6 @@ async function listing(
     }
   }
 
-  const removedIds = new Set<BlockId>();
   if (copy.codeFiletype === null) {
     for (const { at, ids } of byStructure.values()) {
       const authors = await authorsOf(STRUCTURE_KEY, at);
@@ -138,7 +137,6 @@ async function listing(
         for (const { id } of before)
           if (ids.has(id) && !now.has(id) && !source.ownRemoved.has(id)) {
             note(authors, "removed", id);
-            removedIds.add(id);
           }
       } finally {
         then.free();
@@ -154,9 +152,7 @@ async function listing(
   const oldLabels = numbering?.labels(previousIds);
   const byId = numbering
     ? numbering.labels(advancesLabels ? currentIds : previousIds)
-    : removedIds.size
-      ? source.view.concurrentLabels(projected, [...removedIds])
-      : new Map(source.view.labels(projected).map((name, index) => [currentIds[index], name]));
+    : new Map(source.view.labels(projected).map((name, index) => [currentIds[index], name]));
 
   const pick = (ids: Set<string>, labels: ReadonlyMap<string, string>): string[] | undefined => {
     const found = [...ids].flatMap((id) => {
@@ -169,11 +165,7 @@ async function listing(
   for (const [author, changes] of byAuthor) {
     const changed = pick(changes.changed, byId);
     const removed = pick(changes.removed, oldLabels ?? byId);
-    const overwritten = oldLabels
-      ? pick(changes.overwritten, oldLabels)
-      : changes.overwritten.size
-        ? [...changes.overwritten].map(source.view.overwrittenLabel)
-        : undefined;
+    const overwritten = pick(changes.overwritten, oldLabels ?? byId);
     if (changed || removed || overwritten)
       groups.push({
         author,

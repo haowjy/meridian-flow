@@ -1,4 +1,4 @@
-import { hashlineView } from "@meridian/agent-edit";
+import { numberedView } from "@meridian/agent-edit";
 import { documentObservation, renderAgentEditResult } from "@meridian/agent-edit/integration";
 import type { Database } from "@meridian/database";
 import { LIVE, type TreeWriter } from "@meridian/project-tree";
@@ -77,7 +77,7 @@ async function fixture(
   const links = f.links;
   const effective = scopeEffectiveReader(
     createEffectiveDocumentReader({
-      view: hashlineView,
+      view: numberedView,
       blockText: { grepTexts: async () => new Map(), wordCounts: async () => new Map() },
       documents: f.runtime.markdownDocuments,
       codec: f.runtime.codec,

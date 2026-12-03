@@ -1,4 +1,4 @@
-import { hashlineView } from "@meridian/agent-edit";
+import { numberedView } from "@meridian/agent-edit";
 import { createDb, type Database } from "@meridian/database";
 import { conformanceUserValues } from "@meridian/database/__test-support__/db-fixtures";
 import {
@@ -221,7 +221,7 @@ if (!RUN) {
         await seed(db);
 
         const collab = createCollabDomain({
-          documentView: hashlineView,
+          documentView: numberedView,
           ...testCollabDeps(db),
           db: db,
           ...createTestRemovalDeps(db),

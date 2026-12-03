@@ -106,11 +106,11 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
       }
     });
 
-    async function reply(chat: typeof DRAFTING) {
+    async function reply(chat: typeof DRAFTING, body = BODY) {
       const runtime = await runtimes.compose();
       await writeMarkdown(runtime.app.documentSync, {
         documentId: CH1,
-        markdown: BODY,
+        markdown: body,
         origin: { type: "user", actorUserId: USER_ID },
         threadId: chat.threadId,
       });
@@ -156,11 +156,11 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
         .from(schema.commands)
         .where(eq(schema.commands.kind, "model_edit"))
         .orderBy(schema.commands.createdAt);
-    const hashOf = (read: string, word: string) =>
+    const numberOf = (read: string, word: string) =>
       read
         .split("\n")
         .find((line) => line.includes(word))
-        ?.split("|")[0] as string;
+        ?.match(/^(\d+): /)?.[1] as string;
     const draftRows = () => db.select({ id: schema.drafts.id }).from(schema.drafts);
     const workDraft = () => defaultDraftOf(db, WORK_ID);
     async function writerDiscards(runtime: Awaited<ReturnType<typeof reply>>["runtime"]) {
@@ -200,7 +200,7 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
       };
       const landed = await call("edit", args, replayId);
       expect(landed.isError, landed.text).toBeFalsy();
-      expect(landed.text).toContain("status: success");
+      expect(landed.text).toContain("Edited ch1 (");
       expect(landed.text).not.toMatch(/re-read|retry|read again/i);
       expect(await draftRows()).toHaveLength(earlier.length);
       const listed = await handleDraftListRequest(selectDraftRouteServices(runtime.app), {
@@ -234,13 +234,13 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
         origin: { type: "user", actorUserId: USER_ID },
         threadId: LIVE_CHAT.threadId,
       });
-      const bravo = hashOf(read.text, "Bravo");
+      const bravo = numberOf(read.text, "Bravo");
       const returned = await call("edit", {
         path: "ch1",
         edits: [{ oldText: "Bravo two.", newText: "Bravo, edited.", in: bravo }],
       });
       expect(returned.isError, returned.text).toBeFalsy();
-      expect(returned.text).toContain("status: returned");
+      expect(returned.text).toContain("the block this edit named is gone");
       expect(returned.text).toContain("Charlie three.");
       expect(returned.text).not.toContain("Bravo two.");
     });
@@ -254,14 +254,14 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
         origin: { type: "user", actorUserId: USER_ID },
         threadId: LIVE_CHAT.threadId,
       });
-      const bravo = hashOf(read.text, "Bravo");
+      const bravo = numberOf(read.text, "Bravo");
       const landed = await call("edit", {
         path: "ch1",
         edits: [{ newText: "Between them.", in: bravo, position: "after" }],
       });
       expect(landed.isError, landed.text).toBeFalsy();
       const now = await call("read", { path: "ch1" });
-      const lines = now.text.split("\n").map((line) => line.split("|").slice(1).join("|"));
+      const lines = now.text.split("\n").map((line) => line.match(/^\d+: (.*)$/)?.[1]);
       const text = lines.filter(Boolean);
       expect(text).toContain("Alpha one.");
       expect(text).toContain("Charlie three.");
@@ -269,6 +269,36 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
       expect(text).not.toContain("Bravo two.");
       expect(text.indexOf("Between them.")).toBeGreaterThan(text.indexOf("Alpha one."));
       expect(text.indexOf("Between them.")).toBeLessThan(text.indexOf("Charlie three."));
+    });
+
+    it("copies the original numbered paragraphs after the writer inserts in the source", async () => {
+      const scene = Array.from({ length: 8 }, (_, i) => `Scene paragraph ${i + 1}.`);
+      const { runtime, call } = await reply(LIVE_CHAT, scene.join("\n\n"));
+      expect((await call("read", { path: "ch1", in: [4, 7] })).text).toContain(
+        "4: Scene paragraph 4.",
+      );
+      await writeMarkdown(runtime.app.documentSync, {
+        documentId: CH1,
+        markdown: [
+          "Writer before.",
+          ...scene.slice(0, 5),
+          "Writer inside.",
+          ...scene.slice(5),
+        ].join("\n\n"),
+        origin: { type: "user", actorUserId: USER_ID },
+        threadId: LIVE_CHAT.threadId,
+      });
+      const path = ".meridian/scratch/selected";
+      await call("write", { path, content: "Copy here." });
+      const copied = await call("edit", {
+        path,
+        edits: [{ position: "after", from: { path: "ch1", in: [4, 7] } }],
+      });
+      expect(copied.isError, copied.text).toBeFalsy();
+      const destination = await call("read", { path });
+      expect(destination.text.split("\n").filter((line) => /^\d+: /.test(line))).toEqual(
+        ["Copy here.", ...scene.slice(3, 7)].map((body, i) => `${i + 1}: ${body}`),
+      );
     });
 
     it("a write after the writer deleted the document is returned, naming who, and none of it is a refusal", async () => {
@@ -361,7 +391,7 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
       });
       remove();
       expect(once.isError, once.text).toBeFalsy();
-      expect(once.text).toContain("status: success");
+      expect(once.text).toContain("Edited ch1 (");
       expect(failures).toBe(2);
       const rows = await modelEditRows();
       expect(rows).toHaveLength(1);
@@ -442,10 +472,10 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
       const returned = await call("edit", {
         path: "ch1",
         edits: [
-          { oldText: "Bravo two.", newText: "Bravo, edited.", in: hashOf(read.text, "Bravo") },
+          { oldText: "Bravo two.", newText: "Bravo, edited.", in: numberOf(read.text, "Bravo") },
         ],
       });
-      expect(returned.text).toContain("status: returned");
+      expect(returned.text).toContain("the block this edit named is gone");
       const undone = await reverseTurnCard(
         {
           ...runtime.app,

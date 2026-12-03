@@ -294,3 +294,28 @@ stateDiagram-v2
   turns before `warnThresholdTokens`. If un-cuttable context (system prompt, pinned turns,
   and minimal tail) meets or exceeds `autoTarget`, automatic compaction is skipped and
   generation stays in `ordinary` up to `hardFitLimitTokens`.
+
+## Document label snapshot
+
+One snapshot per document in credited tool results. A model response freezes the snapshot
+before its first tool runs. Finishing a read or edit can change what the next response
+will use, but cannot change what the current one meant. The seen map advances separately
+for each paragraph printed in full, even when a grep keeps the old labels.
+
+```mermaid
+stateDiagram-v2
+  state "No numbered snapshot" as unlabelled
+  state "Numbered snapshot" as labelled
+  [*] --> unlabelled
+  unlabelled --> labelled: read, numbered echo, or first labelled grep
+  labelled --> labelled: read or numbered echo replaces labels
+  labelled --> labelled: grep keeps labels
+  labelled --> labelled: result with no paragraph labels keeps labels
+```
+
+The edit echo prints its changed paragraphs and neighbors; its shift hint compares those
+new labels to the snapshot frozen for the response. The current room is a fallback for
+number resolution only when there is no snapshot. Once a number means a block id,
+history expiry may change the planning cut but never the identity of its target.
+
+See [observation frontiers](document-text.md#observation-frontiers).

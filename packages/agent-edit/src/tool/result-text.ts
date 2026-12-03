@@ -1,5 +1,3 @@
-import { splitDocumentFile } from "../document-address.js";
-import type { DocumentView } from "../view/document-view.js";
 import { documentViewForResult } from "../view/result-view.js";
 import type {
   AgentEditBlockGroup,
@@ -9,23 +7,33 @@ import type {
   AgentEditResultV1,
 } from "./model-result.js";
 
+type ResultView = ReturnType<typeof documentViewForResult>;
+
 export function renderAgentEditResult(result: AgentEditResultV1): string {
   const view = documentViewForResult(result.documentView);
   const groups = result.blocks ?? [];
-  const sentence = leadingSentence(result);
+  const compact = result.documentView === "numbered" && !result.tree && !result.file;
+  const sentence = compact ? compactHeader(view, result) : leadingSentence(result);
   const sections = [
-    [
-      sentence,
-      ...(result.notice ? [result.notice] : []),
-      ...pendingLine(result),
-      statusLine(result),
-      ...notes(view, result),
-    ].join("\n"),
+    compact
+      ? sentence
+      : [
+          sentence,
+          ...(result.notice ? [result.notice] : []),
+          ...pendingLine(result),
+          statusLine(result),
+          ...notes(view, result),
+        ].join("\n"),
   ];
   if (result.message && result.message !== sentence) sections.push(result.message);
-  const body = bodyLines(view, groups, outlineFile(result));
+  const body = bodyLines(view, groups, result.read?.format === "outline" ? "outline" : undefined);
   if (body.length > 0) sections.push(body.join("\n"));
-  if (result.concurrent) sections.push(concurrentLines(view, result.concurrent).join("\n"));
+  if (result.concurrent) {
+    const lines = compact
+      ? compactConcurrent(view, result.concurrent)
+      : concurrentLines(view, result.concurrent);
+    if (lines.length) sections.push(lines.join("\n"));
+  }
   const notMoved = result.tree?.notMoved;
   if (notMoved?.length) sections.push(`not moved: ${notMoved.join("; ")}`);
   for (const copy of result.tree?.copied ?? [])
@@ -38,6 +46,68 @@ export function renderAgentEditResult(result: AgentEditResultV1): string {
       ].join("\n"),
     );
   return sections.join("\n\n");
+}
+
+function compactHeader(view: ResultView, result: AgentEditResultV1): string {
+  const { command, path, status, write, read } = result;
+  if (status !== "success" && status !== "reversed" && status !== "reconciled")
+    return result.message ?? leadingSentence(result);
+
+  const draft = writeVersion(
+    read ? { destination: read.version, draftWork: read.draftWork } : result,
+  );
+  const target = path ?? "the document";
+  const details: string[] = [];
+  if (command === "read" && (read?.format === "full" || read?.format === "outline")) {
+    const items = documentItems(result.blocks ?? []);
+    const total = read.documentBlocks;
+    details.push(
+      read.format === "outline"
+        ? `outline, ${blockCount(items.length)}`
+        : total !== undefined && total > items.length && items.length
+          ? `${items.length === 1 ? "block" : "blocks"} ${view.labelList(items.map(({ hash }) => hash))} of ${total}`
+          : blockCount(items.length),
+    );
+  }
+  if (write?.editCount !== undefined)
+    details.push(`${write.editCount} edit${write.editCount === 1 ? "" : "s"}`);
+  if (write?.id) details.push(write.id);
+  if (draft.startsWith("draft")) details.push(draft);
+  const sent = leadingSentence(result);
+  const action =
+    command === "edit" && !result.unchanged ? `Edited ${target}` : sent.replace(/\.$/, "");
+  const header = result.notice ?? `${action}${details.length ? ` (${details.join(", ")})` : ""}.`;
+  const tail = [];
+  for (const { from, blocks } of copiedSources(result)) {
+    tail.push(`Copied ${blocks === undefined ? "from" : `${blockCount(blocks)} from`} ${from}.`);
+  }
+  if (write?.removedCount) {
+    const labels = write.deletedHashes ?? [];
+    tail.push(
+      `removed: ${blockCount(write.removedCount)}${labels.length ? ` (was ${view.labelList(labels)})` : ""}.`,
+    );
+  }
+  if (result.documentEmpty) tail.push("Document is now empty.");
+  if (status === "reconciled") tail.push("Later edits were kept.");
+  for (const { first, last, by } of write?.shifts ?? []) {
+    const span =
+      last === undefined ? `${first}+` : last === first ? String(first) : `${first}-${last}`;
+    tail.push(`${span} shifted ${by > 0 ? "+" : ""}${by}.`);
+  }
+  return [header, ...tail].join(" ");
+}
+
+function compactConcurrent(view: ResultView, { groups }: AgentEditConcurrentListing): string[] {
+  return groups.flatMap(({ author, changed, removed, overwritten }) => {
+    const who = author === "the user" ? "user" : author;
+    return [
+      ...(changed?.length ? [`${who} changed ${view.labelList(changed)}.`] : []),
+      ...(removed?.length ? [`${who} removed ${view.labelList(removed)} (from your read).`] : []),
+      ...(overwritten?.length
+        ? [`${who} changed ${view.labelList(overwritten)} (removed by your edit).`]
+        : []),
+    ];
+  });
 }
 
 function leadingSentence(result: AgentEditResultV1): string {
@@ -197,7 +267,7 @@ function writeVersion(result: Pick<AgentEditResultV1, "destination" | "draftWork
 const UNCHANGED_NOTE =
   "unchanged: nothing was written; the document as you last read it already held this content.";
 
-function notes(view: DocumentView, result: AgentEditResultV1): string[] {
+function notes(view: ResultView, result: AgentEditResultV1): string[] {
   const lines: string[] = [];
   const removed = result.write?.deletedHashes ?? [];
   if (removed.length > 0) lines.push(`removed: ${view.labelList(removed)}`);
@@ -209,7 +279,7 @@ function notes(view: DocumentView, result: AgentEditResultV1): string[] {
   return lines;
 }
 
-function concurrentLines(view: DocumentView, listing: AgentEditConcurrentListing): string[] {
+function concurrentLines(view: ResultView, listing: AgentEditConcurrentListing): string[] {
   return listing.groups.flatMap((group) => {
     const changed = group.changed ?? [];
     const did = [
@@ -227,13 +297,8 @@ function concurrentLines(view: DocumentView, listing: AgentEditConcurrentListing
   });
 }
 
-function outlineFile(result: AgentEditResultV1): string | undefined {
-  if (result.read?.format !== "outline" || !result.path) return undefined;
-  return splitDocumentFile(result.path).filePath;
-}
-
 function bodyLines(
-  view: DocumentView,
+  view: ResultView,
   groups: readonly AgentEditBlockGroup[],
   outline: string | undefined,
 ): string[] {

@@ -1,4 +1,4 @@
-import type { SerializedBlock } from "@meridian/markup";
+import { CodecParseError, type SerializedBlock } from "@meridian/markup";
 import type { AgentEditCodec } from "../codec-adapter.js";
 import type { SpliceCut } from "../links/find-splice.js";
 import {
@@ -46,10 +46,11 @@ export function findTextMatches(
   if (find.length === 0) return invalid("`find` must not be empty");
   const entries = serializeScopeBlocks(ctx, scope);
   const haystack = joinEntries(entries);
-  return matchSerializedText(entries, haystack, find, all, cleanQuoted);
+  return matchSerializedText(ctx.codec, entries, haystack, find, all, cleanQuoted);
 }
 
 function matchSerializedText(
+  codec: AgentEditCodec,
   entries: SerializedBlockEntry[],
   haystack: string,
   find: string,
@@ -59,7 +60,8 @@ function matchSerializedText(
   const view = markdownTextView(haystack);
   const needle = markdownPlainText(find);
   if (needle.length === 0) return invalid("`oldText` must not be empty");
-  const stripped = markdownPlainText(cleanQuoted(find));
+  const quote = cleanQuoted(find);
+  const stripped = markdownPlainText(quote);
   let found = nonOverlappingMatches(view.text, needle);
   if (!found.length && stripped && stripped !== needle)
     found = nonOverlappingMatches(view.text, stripped);
@@ -68,6 +70,10 @@ function matchSerializedText(
     found = nonOverlappingMatches(foldedView, foldTypography(needle));
     if (!found.length && stripped && stripped !== needle)
       found = nonOverlappingMatches(foldedView, foldTypography(stripped));
+  }
+  if (!found.length) {
+    const canonical = canonicalMarkdown(codec, quote);
+    if (canonical) found = nonOverlappingMatches(view.text, markdownPlainText(canonical));
   }
   if (found.length === 0) return notFound(`Could not find "${find}" in the selected scope`);
   const matches = found
@@ -110,6 +116,58 @@ function serializeScopeBlocks(ctx: FindContext, scope: BlockScope): SerializedBl
     cursor = start + body.length;
     return { index: scope.startIndex + bodyIndex, body, gap, start, end: cursor };
   });
+}
+
+export function canonicalMarkdown(codec: AgentEditCodec, text: string): string | undefined {
+  let parsed: ReturnType<AgentEditCodec["parse"]>;
+  try {
+    parsed = codec.parse(text);
+  } catch (cause) {
+    if (cause instanceof CodecParseError) return undefined;
+    throw cause;
+  }
+  return joinEntries(codec.serializeBlockBodies(parsed.blocks));
+}
+
+export function spellingOnlyNotice(
+  codec: AgentEditCodec,
+  items: readonly { oldText?: string; newText?: string; position?: string }[],
+  cleanQuoted: (text: string) => string,
+): string | undefined {
+  const notes = new Set<string>();
+  for (const { oldText, newText, position } of items) {
+    if (!oldText || !newText || position || oldText.trim() === newText.trim()) continue;
+    const was = cleanQuoted(oldText).trim();
+    const now = newText.trim();
+    const stored = canonicalMarkdown(codec, was)?.trim();
+    if (!stored || stored !== canonicalMarkdown(codec, now)?.trim()) continue;
+    for (const spelling of new Set([now, was])) {
+      if (spelling === stored) continue;
+      const [original, canonical] = differingLines(spelling, stored);
+      notes.add(`No change: ${codeQuote(original)} is stored as ${codeQuote(canonical)}.`);
+    }
+  }
+  return notes.size ? [...notes].join(" ") : undefined;
+}
+
+function differingLines(original: string, canonical: string): [string, string] {
+  const a = original.split("\n");
+  const b = canonical.split("\n");
+  let first = 0;
+  let last = 0;
+  while (first < Math.min(a.length, b.length) && a[first] === b[first]) first++;
+  while (first + last < Math.min(a.length, b.length) && a.at(-1 - last) === b.at(-1 - last)) last++;
+  return [
+    a.slice(first, a.length - last).join("\n") || original,
+    b.slice(first, b.length - last).join("\n") || canonical,
+  ];
+}
+
+function codeQuote(text: string): string {
+  const size = Math.max(0, ...Array.from(text.matchAll(/`+/g), ([run]) => run.length)) + 1;
+  const delimiter = "`".repeat(size);
+  const pad = text.startsWith("`") || text.endsWith("`") ? " " : "";
+  return `${delimiter}${pad}${text}${pad}${delimiter}`;
 }
 
 export function joinEntries(entries: ReadonlyArray<{ body: string; gap: string }>): string {

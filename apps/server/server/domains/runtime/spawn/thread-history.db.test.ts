@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { hashlineView } from "@meridian/agent-edit";
+import { numberedView } from "@meridian/agent-edit";
 import {
   editToolInputSchema,
   readToolInputSchema,
@@ -65,7 +65,7 @@ async function fixture() {
       readDocumentText,
       documentHistorySummary,
       "routine",
-      readToolInputSchema(hashlineView.descriptions),
+      readToolInputSchema(numberedView.descriptions),
     ],
     ["write", writeDocumentText, documentHistorySummary, undefined, WriteFileToolInputSchema],
     [
@@ -73,7 +73,7 @@ async function fixture() {
       editDocumentText,
       documentHistorySummary,
       undefined,
-      editToolInputSchema(hashlineView.descriptions),
+      editToolInputSchema(numberedView.descriptions),
     ],
     ["grep", grepDocumentText, undefined, "routine", undefined],
     ["ls", undefined, undefined, "routine", undefined],

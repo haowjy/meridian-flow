@@ -102,15 +102,12 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
       let call = first.call;
 
       const liveBefore = await call("read", { path: CHAPTER, version: "live" });
-      const asideLine = text(liveBefore)
-        .split("\n")
-        .find((line: string) => line.endsWith("|Writer aside."));
-      const liveHash = asideLine?.split("|", 1)[0];
-      expect(liveHash).toBeTruthy();
+      expect(text(liveBefore)).toContain("2: Writer aside.");
+      const aside = 2;
       await call("read", { path: CHAPTER });
       await call("edit", {
         path: CHAPTER,
-        edits: [{ oldText: "Writer aside.", newText: "", in: liveHash }],
+        edits: [{ oldText: "Writer aside.", newText: "", in: aside }],
       });
       const drafted = await call("edit", {
         path: CHAPTER,
@@ -136,7 +133,7 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
       await call("read", { path: CHAPTER });
       const stale = await call("edit", {
         path: CHAPTER,
-        edits: [{ oldText: "Writer aside.", newText: "Never lands.", in: liveHash }],
+        edits: [{ oldText: "Writer aside.", newText: "Never lands.", in: aside }],
       });
       expect(stale.isError).toBe(true);
 
@@ -494,7 +491,7 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
       const written = await call("write", { path: CHAPTER, content: "Writer live content." });
 
       expect(written.isError).toBeFalsy();
-      expect(text(written)).toContain("unchanged:");
+      expect(text(written)).toBe("Left manuscript/chapter unchanged.");
       expect((written.metadata as { stagedWrite?: unknown } | undefined)?.stagedWrite).toBe(
         undefined,
       );

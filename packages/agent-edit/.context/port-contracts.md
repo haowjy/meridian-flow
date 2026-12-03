@@ -49,7 +49,8 @@ or range names. It returns no answer for slug and other non-positional requests;
 those on the destination cut. The engine remaps positional results onto the planning copy, live
 retry or copy source; a write cannot span newly interleaved paragraphs it did not name.
 `numbering.labels` labels that same ordered set by block id. The view cleans its own prefixes from
-quoted text. The core still tries exact Markdown before that cleaned quote. Whole-document writes
+quoted text. The core tries exact Markdown before that cleaned quote, then folds
+typography and finally tries the codec's canonical Markdown. Whole-document writes
 use ids and Markdown without a selector.
 
 Labels, selector resolution and outline sections all use a complete `DocumentProjection`
@@ -57,17 +58,17 @@ in document order. Read, echo and grep pick which of those labels to show. A rec
 labels its deleted blocks with the snapshot from before the write. The concurrent notice also
 uses that snapshot for removed blocks; it uses the new snapshot for changed blocks when the
 result prints new labels.
-Hashline keeps the notice's prefixes unique across current blocks and reported removals.
-The view also prints label lists in the receipt and concurrent notice; the engine writes
-the sentences around them. It controls outline targets, context clipping, draft change lines and how a block
-line is printed. With `hashlineView`, labels are the shortest unique sibling prefixes of
-`fullHashForBlockId(id)` (at least four digits), and `hash|body` puts multiline bodies on the
-next line. Building the model-facing read or edit schema requires those descriptions.
-The engine command schemas and the keep-open read parser don't need them.
+The view writes the 1-based labels as `1: body` and collapses adjacent labels in
+notices. Edit results print changed blocks and their nearest neighbors. A shift
+hint compares the reply's frozen labels to the receipt's current labels; a
+bounded range means only those old numbers moved by that amount. The core
+credits full neighbors as seen, but not clipped neighbors.
 
-Results that show labels carry the adapter's stable name. Add adapters to
-`src/view/result-view.ts` for replay and keep entries for any format already used by
-saved results. The name doesn't select a new view for a chat; only composition does.
+Building the model-facing tool schemas requires the view's descriptions.
+The engine command schemas and the keep-open read parser don't need them.
+Saved results carry the adapter's stable name; register its renderer in
+`src/view/result-view.ts`. The legacy hashline entry can only replay saved
+text and labels; it cannot resolve a new tool call.
 
 ## `DocumentLinksPort`
 

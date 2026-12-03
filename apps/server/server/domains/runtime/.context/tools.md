@@ -145,9 +145,10 @@ decides whether a change lands in draft or Live. The server translates each call
 agent-edit or the tree handler and renders the shared result envelope. Old `write`
 calls with a `command` still render in history but cannot execute.
 
-Server composition chooses one `DocumentView` (`hashlineView`) for the edit core, read and
-edit descriptions, and grep's labels and passages. The view resolves document selectors
-against the version the model saw and prints those labels in the tool results. The `~id`
+Server composition chooses one `DocumentView` (`numberedView`) for the edit core, read and
+edit descriptions, and grep's labels and passages. The tools print `1: body`.
+Numbers address the snapshot the model saw before its response; `#heading-slug`
+always addresses a section. The `~id`
 suffix belongs to path identity, not to the document view. The summarizer receives
 the selected format's keep-open instructions, not the view. Replay looks up the
 view named by the saved result (see [document text](document-text.md)).

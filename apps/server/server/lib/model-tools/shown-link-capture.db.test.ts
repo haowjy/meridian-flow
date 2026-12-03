@@ -1,4 +1,4 @@
-import { hashlineView } from "@meridian/agent-edit";
+import { numberedView } from "@meridian/agent-edit";
 import type { WriteOutcome } from "@meridian/agent-edit/integration";
 import type { LinkView } from "@meridian/contracts";
 import type { UserMessageBlock } from "@meridian/contracts/protocol";
@@ -247,7 +247,7 @@ async function harness(
   const { works } = createProjectWorkRepositoriesForTest(db);
   const work = await works.ensureNoWork(PROJECT);
   const deps = {
-    documentView: hashlineView,
+    documentView: numberedView,
     threads: repos.threads,
     works,
     threadWorks: repos.threadWorks,

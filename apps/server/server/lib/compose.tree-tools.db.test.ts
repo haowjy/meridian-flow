@@ -827,7 +827,7 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
         const call = await live(await start());
         await call("ls", { path: "." });
         await asWriter((writer) => writer.rename(LIVE, WRITER, CH1, "NewName"));
-        expect(text(await call("read", { path: "ch1" }))).toContain("path: NewName");
+        expect(text(await call("read", { path: "ch1" }))).toContain("Read NewName (1 block).");
         await asWriter((writer) => writer.rename(LIVE, WRITER, CH1, "Third"));
         const fresh = await asNewDoc("NewName");
         const deleted = await call("delete", { path: "NewName" });

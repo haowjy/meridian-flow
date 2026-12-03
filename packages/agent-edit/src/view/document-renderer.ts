@@ -63,7 +63,9 @@ export function selectReadBlocks(
     );
   }
   if (command.in !== undefined)
-    return scopeSelection(resolveViewScope(view, projected, { in: command.in }, labelIds, true));
+    return scopeSelection(
+      resolveViewScope(view, projected, { in: command.in, clampRangeEnd: true }, labelIds, true),
+    );
   return { ok: true, selected: projected, projected };
 }
 

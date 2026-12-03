@@ -12,22 +12,24 @@ View][view]; undo and revert are in [Agent Editing and Reversal][reversal].
 
 | Change | Edit item |
 | --- | --- |
-| Replace or remove text | Quote it in `oldText` (it can span paragraphs). Give `newText`, or `newText: ""` to remove. Narrow the search with `in` (a hash or range), `around` (near a hash), or `path#heading-slug`. |
+| Replace or remove text | Quote it in `oldText` (it can span paragraphs). Give `newText`, or `newText: ""` to remove. Narrow the search with `in` (a paragraph number or range), `around` (near a paragraph number), or `path#heading-slug`. |
 | Insert new text or copy blocks | Give `position: "before"` or `"after"` and `newText` or `from`. Insert beside `oldText` (new text only) or a single block named by `in`; otherwise insert at a document or section edge. |
 | Replace or remove a whole section | Give `path#heading-slug` and `newText`, or `newText: ""` to remove. The heading bounds the replacement. |
 
-A block hash alone cannot replace or remove text, including when supplied as a path fragment.
+A paragraph number alone cannot replace or remove text. A path fragment is always a heading slug, even when it contains only digits.
 
-- Navigation targets and echo targeting store a block's id, never the displayed hash, which is
-  the shortest sibling-unique prefix and can change width. The view chooses labels for a particular cut.
+- Navigation and echo use permanent block ids. A paragraph number means the id at that position
+  in the reply's frozen label snapshot, even if another call in the reply has shifted it.
 - A batch resolves every item against one snapshot. Text matches that touch the same
   blocks are spliced together before parsing and lowering; independently lowered offsets
   in one paragraph would shift under each other. Overlapping spans fail with their item
   indexes; inserts at one point follow array order. The core applies the plan and records
   one receipt, or saves nothing.
 - A text edit matches the Markdown view exactly before trying the quote with its view prefixes stripped or
-  folding typographic punctuation and spaces. Folding keeps the source offsets and never
-  changes the replacement text. After mapping the match to source offsets, the resolver
+  folding typographic punctuation and spaces. It tries the codec's canonical Markdown last.
+  These fallbacks find source offsets; they do not change the replacement text. A spelling-only
+  no-op says how the text is stored. An insert beside a whole leaf block, such as `---`,
+  lands as a sibling instead of splicing Markdown onto the same line. After mapping the match to source offsets, the resolver
   clips it to the first and last block bodies it actually overlaps. The blank lines that
   separate blocks in the view count for matching but are not replaced when they sit at the
   match's edges; blank lines between two matched block bodies are replaced.
@@ -140,21 +142,22 @@ it stands. The existing path keeps its identity; a write does not make a second 
   the typed value beside the rendered text and never parse text back. The result stores the
   chosen view's labels (`hash` and `deletedHashes` in the v1 envelope), so re-rendering doesn't
   relabel an old reference from today's document order. A block item's `blockId` is used as
-  evidence, not printed. A result leads with a sentence and keeps the status, handle, version
-  and block lines as compact facts.
+  evidence, not printed. The numbered view puts paths, edit handles and draft status in one
+  header. An edit echoes changed paragraphs and a neighbor on each side, followed by any
+  concurrent notice. The header explains which old numbers shifted.
 - Echo text is verbatim and exact-matchable: truncation may drop a suffix but never
   normalizes what it keeps, because a whitespace-collapsing cleanup breaks the model's
   retry on text it was just shown (find-all deletion legitimately leaves double spaces).
-- A write's result names, by block hash and author, the blocks others changed after the model
-  last read them. The list never tells the model to read again or to repair a merge: the write
+- A write's result names, by paragraph number and author, the blocks others changed after the
+  model last saw them in full. It marks removed positions as historical. The list never tells the model to read again or to repair a merge: the write
   landed, and the next write plans on what the result showed. Authors come from the changes' commit messages
-  (`tool/observation.ts`), never a text diff. Every person prints as `the user`.
+  (`tool/observation.ts`), never a text diff. A writer prints as `user`.
 - A result never tells the model to read again or to retry. A write that cannot land because the
   document changed under its view answers `returned` (`returnedWriteResult`): the block it named
   is gone (`block_gone`), or the host found its Work closed or its document removed. Text edits
   to a hidden block with restorable draft history still land: the room decides what returns. The result carries the
   document as it stands, recorded as the model's latest view, so its next write plans on it. A
-  hash or number the view does not hold (`not_found`) carries the current text for the same
+  paragraph number the view does not hold (`not_found`) carries the current text for the same
   reason. An insert whose anchor block was deleted is not missing its target: it is new words,
   applied on the view, and Loro places it where the anchor was. An undo
   or revert that finds its text applied, discarded or changed since is `done` and says what was

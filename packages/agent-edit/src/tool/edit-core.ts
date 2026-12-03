@@ -34,6 +34,7 @@ import type { DocumentLinksPort } from "../ports/document-links.js";
 import type { AgentEditRooms, AgentRoomRead } from "../ports/document-rooms.js";
 import { isDocumentNotFoundError } from "../ports/document-rooms.js";
 import { editHandle, type WriteOrdinals } from "../ports/write-ordinals.js";
+import { spellingOnlyNotice } from "../resolver/find.js";
 import {
   planWholeDocument,
   planWrites,
@@ -261,13 +262,18 @@ export function createEditCore<C extends WriteContext = WriteContext>(
               ?.blockIds
           : undefined;
       const selection = selectReadBlocks(view, copy, command, address, labelIds);
-      if (!selection.ok)
-        return errorResponse(
+      if (!selection.ok) {
+        const failure = errorResponse(
           selection.code,
           selection.message,
           address.filePath,
           selection.documentBlocks,
         );
+        return selection.code === "not_found" &&
+          (command.in !== undefined || command.around !== undefined)
+          ? withCurrentText(failure, room, copy, commandLinks, address, context)
+          : failure;
+      }
       const rendered = renderRead(
         view,
         selection,
@@ -555,11 +561,13 @@ export function createEditCore<C extends WriteContext = WriteContext>(
         }
         if (resolved.edits.length === 0) {
           const unchanged = formatUnchangedSuccess();
+          const notice = spellingOnlyNotice(commandLinks.codec, command.edits, view.cleanQuoted);
+          if (notice) unchanged.model = { ...unchanged.model, notice };
           if (planDoc !== copy) {
             const now = await resolveOn(copy);
             if (now.resolved.ok && now.resolved.edits.length > 0)
               return withCurrentText(
-                { ...unchanged, model: { ...unchanged.model, message: CHANGED_SINCE_READ } },
+                { ...unchanged, model: { unchanged: true, message: CHANGED_SINCE_READ } },
                 read,
                 copy,
                 commandLinks,
@@ -759,8 +767,6 @@ export function createEditCore<C extends WriteContext = WriteContext>(
       edit.links.showing,
       {
         commandName: command.command,
-        writeId: editHandle(identity.ordinal),
-        durableWriteId: identity.durableId,
         touchedBlocks: changed,
         deletedBlocks: deletedKeys,
         labelIds: edit.labelIds,
@@ -771,6 +777,10 @@ export function createEditCore<C extends WriteContext = WriteContext>(
         revision: revision(copy, edit.links.scope),
         writeId: editHandle(identity.ordinal),
         replacements: "edits" in plan ? plan.replacements : undefined,
+        editCount:
+          command.command === "edit"
+            ? (("edits" in plan ? plan.replacements : undefined) ?? command.edits.length)
+            : undefined,
         copiedSources: edit.copiedSources,
       },
     );
@@ -861,12 +871,7 @@ export function createEditCore<C extends WriteContext = WriteContext>(
   ) {
     const ordinal = await options.ordinals.reserveWriteOrdinal(docId, threadId);
     const toolCallId = commandToolUseId ?? context.tool_use_id;
-    // Scoped to the turn so the same tool-call id in another turn is another write.
-    const durableId =
-      (toolCallId && context.turnId ? `turn:${context.turnId}:tool:${toolCallId}` : toolCallId) ??
-      globalThis.crypto?.randomUUID?.() ??
-      `${threadId}:${docId}:write-${ordinal}`;
-    return { durableId, ordinal, ...(toolCallId ? { toolCallId } : {}) };
+    return { ordinal, ...(toolCallId ? { toolCallId } : {}) };
   }
 
   function mutationActor(threadId: string, docId: string, context: WriteContext): MutationActor {

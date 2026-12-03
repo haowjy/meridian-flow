@@ -11,7 +11,7 @@ import {
   documentObservation,
   type EditItem,
   editToolInputSchema,
-  hashlineView,
+  numberedView,
   toEditCommand,
   type ObservationFrontier,
   renderAgentEditResult,
@@ -84,7 +84,7 @@ const host = createInMemoryHost(schema);
 const coreFor = (draftId: string | null) => {
   const chatRooms = host.chat(draftId);
   return createEditCore({
-    view: hashlineView,
+    view: numberedView,
     rooms: chatRooms.rooms,
     ordinals: host.ordinals,
     schema,
@@ -108,8 +108,8 @@ const c1 = chat("thread-1", "t1");
 c1.request();
 const read1 = c1.record(await core.read({ ...file("ch1") } as never, c1.context()));
 check(!read1.isError, "read succeeds", text(read1));
-const hashes = read1.result.blocks?.[0]?.items.map((item) => item.hash) ?? [];
-check(hashes.length === 3, "read shows three blocks", read1.result);
+const labels = read1.result.blocks?.[0]?.items.map((item) => item.hash) ?? [];
+check(labels.length === 3, "read shows three blocks", read1.result);
 
 await host.writerEdit("ch1", (blocks) =>
   blocks.map((block) =>
@@ -138,7 +138,7 @@ check(
 );
 const concurrent = write1.result.concurrent?.groups ?? [];
 check(
-  concurrent.some((group) => group.author === "the user" && (group.changed ?? []).includes(hashes[0])),
+  concurrent.some((group) => group.author === "the user" && (group.changed ?? []).includes(labels[0])),
   "the result names the writer's change",
   { concurrent, text: text(write1) },
 );
@@ -182,7 +182,7 @@ check(!edits.isError && /e1/.test(text(edits)) && /e2/.test(text(edits)), "edits
 const c2 = chat("thread-2", "t-other");
 c2.request();
 const read2 = c2.record(await core.read({ ...file("ch1") } as never, c2.context()));
-const hashes2 = read2.result.blocks?.[0]?.items.map((item) => item.hash) ?? [];
+const labels2 = read2.result.blocks?.[0]?.items.map((item) => item.hash) ?? [];
 c1.request();
 c1.record(await core.read({ ...file("ch1") } as never, c1.context()));
 c1.request();
@@ -196,7 +196,7 @@ await host.writerEdit("ch1", (blocks) => blocks.filter((block) => block.attrs.id
 const write3 = c1.record(
   await run(() =>
     core.write(
-      { command: "edit", ...file("ch1"), edits: [{ in: hashes2[0], newText: "Thunder answered.", position: "after" }] } as never,
+      { command: "edit", ...file("ch1"), edits: [{ in: labels2[0], newText: "Thunder answered.", position: "after" }] } as never,
       c1.context(),
     ),
   ),
@@ -204,7 +204,7 @@ const write3 = c1.record(
 const groups3 = write3.result.concurrent?.groups ?? [];
 check(
   groups3.some((group) => group.author === "agent (c7)") &&
-    groups3.some((group) => group.author === "the user" && group.removed?.includes(hashes2[2])),
+    groups3.some((group) => group.author === "the user" && group.removed?.includes(labels2[2])),
   "the listing names the other chat and the writer's removal",
   { groups3, text: text(write3) },
 );
@@ -613,7 +613,7 @@ pressChat.request();
 const pressRead = pressChat.record(
   await draftCore.read({ ...file("press-attribution") } as never, pressChat.context()),
 );
-const [headingHash] = pressRead.result.blocks?.[0]?.items.map((item) => item.hash) ?? [];
+const [headingLabel] = pressRead.result.blocks?.[0]?.items.map((item) => item.hash) ?? [];
 check(
   (await host.press("discard", "press-attribution", "d1", ["p1"])) === 1,
   "the writer discards a heading whose text was unchanged",
@@ -631,7 +631,7 @@ check(
   !pressReceipt.isError &&
     !(await host.draft("press-attribution", "d1"))[0].attrs.level &&
     (pressReceipt.result.concurrent?.groups ?? []).some(
-      (group) => group.author === "the user's Apply or Discard" && group.changed?.includes(headingHash),
+      (group) => group.author === "the user's Apply or Discard" && group.changed?.includes(headingLabel),
     ),
   "the next write receipt attributes the heading's removal to Discard",
   text(pressReceipt),
@@ -649,8 +649,8 @@ await host.writerEdit(
 );
 const changes19 = text(await draftCore.read({ ...file("ch15"), format: "changes" } as never, chat("thread-19", "t19").context()));
 check(
-  changes19.includes("|{>>moved<<}First.") &&
-    changes19.includes(String.raw`|plain{++ \{++odd++\} \~\~\} x \~\> y++}`),
+  changes19.includes(": {>>moved<<}First.") &&
+    changes19.includes(String.raw`: plain{++ \{++odd++\} \~\~\} x \~\> y++}`),
   'format "changes" marks a move and escapes delimiters',
   changes19,
 );
@@ -680,7 +680,7 @@ const batchChat = chat("thread-batch", "t-batch");
 async function batch(raw: unknown, context = batchChat.context()) {
   batchChat.request();
   return batchChat.record(await run(() =>
-    core.write({ ...toEditCommand(editToolInputSchema(hashlineView.descriptions).parse(raw)), ...file("batch") }, context),
+    core.write({ ...toEditCommand(editToolInputSchema(numberedView.descriptions).parse(raw)), ...file("batch") }, context),
   ));
 }
 const initialRecords = host.records.length;
@@ -695,7 +695,7 @@ const afterBatch = await host.live("batch");
 check(
   !result.isError &&
     result.writeId === "e1" &&
-    text(result).startsWith("Edited batch.md (2 replacements).") &&
+    text(result).startsWith("Edited batch.md (2 edits, e1).") &&
     host.records.length === initialRecords + 1 &&
     afterBatch[0].attrs.id === "batch-0" &&
     afterBatch[0].textContent === "“Stay,” Mara said — “not now.” Then ‘run’ turned into a sigh.",
@@ -724,6 +724,69 @@ const split = await batch({ path: "batch", edits: { oldText: batchOriginal[1], n
 check(!split.isError && JSON.stringify(texts(await host.live("batch"))) ===
   JSON.stringify([batchOriginal[0], "First.", "Second.", "Third.", batchOriginal[2]]),
   "the quoted paragraph is replaced by three blocks, leaving its neighbours alone", text(split));
+
+const numbered = chat("thread-numbered", "t-numbered");
+await host.seed("numbered", Array.from({ length: 12 }, (_, i) => paragraph(`p${i + 1}`, `P${i + 1}`)));
+numbered.request();
+numbered.record(await core.read(file("numbered"), numbered.context()));
+numbered.request();
+const insertNumbered = async (inNumber: number, newText: string) =>
+  numbered.record(await run(() => core.write({
+    command: "edit", ...file("numbered"), edits: [{ in: String(inNumber), position: "after", newText }],
+  }, numbered.context())));
+const first = await insertNumbered(2, "A\n\nB");
+const second = await insertNumbered(8, "C");
+numbered.request();
+const third = await insertNumbered(12, "D");
+const numberedText = texts(await host.live("numbered"));
+check(
+  !first.isError && !second.isError && !third.isError &&
+    text(first).includes("3+ shifted +2.") &&
+    text(second).includes("3-8 shifted +2. 9+ shifted +3.") &&
+    numberedText.join(" ") === "P1 P2 A B P3 P4 P5 P6 P7 P8 C P9 D P10 P11 P12",
+  "sibling inserts use frozen numbers; the next response uses the echo's new numbers",
+  { numberedText, first: text(first), second: text(second), third: text(third) },
+);
+
+await host.seed("numeric-sections", [
+  schema.nodes.paragraph.create({ id: "heading1", level: 2 }, schema.text("1")),
+  paragraph("body1", "First."),
+  schema.nodes.paragraph.create({ id: "heading2", level: 2 }, schema.text("2")),
+  paragraph("body2", "Second."),
+]);
+const section = { ...file("numeric-sections"), path: "numeric-sections.md#2" };
+numbered.request();
+const sectionBefore = await core.read(section, numbered.context());
+const sectionEdit = await run(() => core.write({
+  command: "edit", ...section, edits: [{ oldText: "Second.", newText: "Changed second." }],
+}, numbered.context()));
+const sectionAfter = await run(() => core.write({
+  command: "edit", ...section, edits: [{ newText: "## 2\n\nReplaced section." }],
+}, numbered.context()));
+check(
+  text(sectionBefore).includes("3: ## 2\n\n4: Second.") && !text(sectionBefore).includes("First.") &&
+    text(sectionEdit).includes("Changed second.") && !sectionAfter.isError &&
+    texts(await host.live("numeric-sections")).join(" ") === "1 First. 2 Replaced section.",
+  "a numeric path fragment reads and edits the same heading, with or without oldText",
+  { before: text(sectionBefore), edited: text(sectionEdit), replaced: text(sectionAfter) },
+);
+
+await host.seed("partial", Array.from({ length: 50 }, (_, i) => paragraph(`p${i + 1}`, `P${i + 1}.`)));
+numbered.request();
+const page = numbered.record(await core.read({ ...file("partial"), in: [40, 100] }, numbered.context()));
+await host.writerEdit("partial", (blocks) => blocks.map((block, index) =>
+  index < 42 ? paragraph(block.attrs.id, `Writer ${index + 1}.`) : block,
+));
+numbered.request();
+const partial = await run(() => core.write({
+  command: "edit", ...file("partial"), edits: [{ in: "50", oldText: "P50.", newText: "Ending." }],
+}, numbered.context()));
+check(
+  text(page).startsWith("Read partial.md (blocks 40-50 of 50).") &&
+    text(partial).includes("Ending.") && text(partial).split("\n").at(-1) === "user changed 40-42.",
+  "paging clamps the end and notices name only concurrently changed paragraphs shown in full",
+  { page: text(page), edit: text(partial) },
+);
 
 await host.close();
 process.stdout.write(`ok: ${checks} checks\n`);

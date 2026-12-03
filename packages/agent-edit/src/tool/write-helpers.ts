@@ -38,7 +38,7 @@ export function errorResponse(
   if (documentBlocks !== undefined) {
     return status(
       code,
-      `${message}. ${filePath} has ${documentBlocks === 1 ? "1 block" : `${documentBlocks} blocks`}.`,
+      `${message.replace(/\.$/, "")}. ${filePath} has ${documentBlocks === 1 ? "1 block" : `${documentBlocks} blocks`}.`,
     );
   }
   return status(code, message);

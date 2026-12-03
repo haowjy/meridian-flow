@@ -13,8 +13,9 @@ Compaction replaces text only where the retained prefix already breaks at positi
 
 The v1 document envelope stores labels under `hash`; grep results use `blockHash`.
 Both save the producing adapter's name in `documentView`. Structured replay looks
-up that adapter (`hashline` when the name is absent) and renders the saved labels,
-not labels from the current document. Ordinary tool history replays stored text
+up the saved renderer (`hashline` when the name is absent) and renders the saved labels,
+not labels from the current document. New calls use `numbered`; the hashline renderer
+only replays older results. Ordinary tool history replays stored text
 parts. Compaction uses the saved adapter for reference reads and any grep passages
 it keeps. The `thread_history` tool omits grep passages instead.
 
@@ -61,7 +62,9 @@ about (`loop/frontier-recording.ts` names the blocks the request carries).
 A document observation has two parts. The label snapshot holds the room's full frontier plus the
 ordered top-level block ids; only a result that prints a new set of labels replaces it, and grep
 only seeds an empty snapshot. That lookup is frozen at the start of a model response, so sibling
-writes do not change what a number in that response means. The seen delta records frontiers for
+writes do not change what a number in that response means. An edit echo's shift hint maps those
+old numbers to the labels the next response can use. See the
+[document label snapshot machine](state-machines.md#document-label-snapshot). The seen delta records frontiers for
 the paragraphs shown in full. The latest showing of each paragraph is its own baseline for
 concurrent notices. Prefix excerpts and old evidence without paragraph ids add no baseline.
 
