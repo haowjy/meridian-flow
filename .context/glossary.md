@@ -25,20 +25,21 @@ is in the [knowledge base](https://github.com/haowjy/meridian-flow-docs/blob/mai
   `.meridian/unfiled/` (Unfiled: documents not filed in the tree), `~/spaces/me/` (Your files), `.meridian/scratch/`
   (Scratch), `.meridian/uploads/` (files attached to chats) and `.mars/` (the project's Agents and skills).
 - **Live.** A document's current shared text.
-- **Draft.** A set of pending changes across the project: tree records (creates, moves, renames,
+- **Draft.** A set of pending changes across the Space lists a Work or chat can edit: tree records (creates, moves, renames,
   deletes) and fork rooms of documents' text. It is its own row (`drafts`, a 12-character id). A Work
   has several and one default (`drafts.work_id`, `is_default`); a chat with no Work has its
-  lineage's one. Every root chat names the draft it writes into (`threads.draft_id`); its forks
-  and subagents share it. The writer reviews it against Live, and nothing reaches Live until the
-  writer applies it.
-- **Apply, Discard, Undo.** **Apply** lands a draft's changes on live. **Discard** drops them.
-  **Undo** reverses what one reply wrote, wherever that text now is.
+  lineage's one. Every root chat names its draft (`threads.draft_id`); ordinary forks and subagents
+  follow that draft. The writer reviews pending draft changes against Live and applies them
+  when ready.
+- **Apply, Discard, Undo.** **Apply** lands pending changes in Live; **Discard** takes
+  them out of the draft. A reply's **Undo** takes back its changes where it wrote them.
+  An applied text edit can be undone in the draft without changing Live. **Redo** on
+  that draft receipt takes back the Undo.
 - **Write mode.** A chat's setting for where the model's writes go: **Draft** (into a draft, for
   review) or **Auto-apply** (straight to live).
 - **Receipt.** The card on a reply that lists the documents it edited and carries Undo.
-- **Room.** The server's in-memory session for one Loro document (a document's Live text, or a
-  tree list), which browsers join over the `/ws/loro` WebSocket.
-- **Tree list.** The project's tree as an append-only list of records in a Loro document. Each
+- **Room.** A sync unit (a document's Live text or draft fork, or a tree list) which browsers join over the `/ws/loro` WebSocket.
+- **Tree list.** A Space, account or Scratch tree as an append-only list of records in a Loro document. Each
   browser holds a copy and replays it into the tree the writer sees; the server stores the same
   list and writes the tree's rows from it.
 - **Import.** Bringing a folder or files into a project as one operation. The server prepares

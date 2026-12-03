@@ -41,9 +41,10 @@ never makes one.
   never waits for or refuses a press over the tab's typing. A document it names no version for
   counts as never shown, so a removal there does not land.
 - **The tree half.** A `document` scope takes that node's pending records; `draft` and `work`
-  take every pending record of each draft; a `change` takes none. `saw` is the cut of the selected list
-  the review was drawn from: records admitted after it stay pending on that list. A cut for
-  another list is not used. A `saw` past what the
+  take each draft's records in scope; a `change` takes none. Apply uses `saw` only on
+  the one list it names; records admitted after that cut stay pending on that list.
+  The unscoped client sends the owning list's cut. The other lists have no cut and
+  Apply uses their pending records at press time. Discard does not use `saw`. A `saw` past what the
   server's list holds counts what the server holds of it, as `liveVersions` counts only the Live
   the server holds: a record the tab saw that has not reached the server is not there to land, and
   stays pending when it arrives. The press never waits for the tab's sync. Apply is the tree Apply
@@ -53,8 +54,9 @@ never makes one.
 - **List scope.** A press with a `listId` acts on that list only. Without one, a `draft` or
   `work` press considers all Space lists that hold those drafts, including Your files.
   An unnamed `document` or `change` press still uses the owning Space. A press and its Undo
-  use the same permission: Apply needs an editable Space; Discard and draft turn restore need
-  a readable Space. They settle the lists still available for that action, leave the rest
+  use the same permission. Applying to the origin needs edit access there; applying to an
+  attached Space needs a writable mount. Discard and draft turn restore need edit access to
+  the draft's origin and a readable target list. `scopeAccess` owns these checks. They settle the lists still available for that action, leave the rest
   alone, and return those lists' IDs in `skippedLists` with why (`read-only` or `unavailable`).
   This includes an explicit list that is now unavailable. Detaching hides pending changes
   until reattachment. Before entering the transaction, the press flushes loaded forks on
@@ -75,12 +77,11 @@ the writer applied stays in the manuscript. A turn that wrote in several drafts 
 draft, each in that draft's lane on the tab (`press:<draft>`), so it is ordered after an Apply or
 Discard pressed on the same draft before it. Within a draft, the turn's receipts identify all
 lists touched by the turn. The press restores only lists the writer can Discard from and takes
-their write keys together. The card
-(`restoreStates`) reads the same per-list plan (`restorePlan`): `TurnReceiptChip.restore`
-offers it in the drafts where pressing would change something now (a write of the turn would go
-back, or a tree change of it is still pending), so a turn already restored or undone there is
-not offered, and `restored` names the restore in force per draft (the latest done `restore` press
-that changed something and has no done `unpress`), so every tab and a reload read the same state.
+their write keys together. The card (`restoreStates`) reads the per-list plan (`restorePlan`) to offer
+`TurnReceiptChip.restore` where something still stands. It does not check the
+current list permissions; the press does. `restored` names the latest done
+`restore` per draft that changed something and has no done `unpress`. Tabs and
+reloads read the same state.
 
 - **Rooms.** The turn's parts whose `origin` names the draft: its fork of a document, or the Live
   room of a document only the draft still holds (a Draft chat writes such a document there). A
@@ -113,9 +114,9 @@ press, under the affected list keys and the draft owner's key, which a model's U
 writes also holds. The Undo is the press's `unpress`: it locks the usable lists the restore changed
 and takes the restore's own parts back (`restoredParts`, those no
 Undo has taken since) in their rooms and records an `undo` receipt with the turn's `turn_id` and
-its edit, so the text it brings back is the turn's again, and pressing the restore again (the
-Redo) takes that receipt's parts back, never the turn's first writes, whose text now lives
-elsewhere. The model's `undo` of a write a restore took reads it taken even after the restore's
+its edit, so the text it brings back is the turn's again, so the next restore press takes that receipt's parts back, never the turn's first
+writes, whose text now lives elsewhere. The card calls `unpress` **Redo**; the
+editor's history Redo instead repeats its original press. The model's `undo` of a write a restore took reads it taken even after the restore's
 Undo: the writer brought it back, and it stays the writer's to take again. The tree changes
 come back by `restoreDiscard`. While a restore is in force, the turn
 card reads each tree change it took as `undone` (`TurnDraftState`), by the command that settled
@@ -164,7 +165,9 @@ writes; both leave a closed owner's Scratch in place and distinguish it from a p
 `unpress` takes a press back once, in the press's own project, draft by draft, newest first.
 It finds the affected lists from the changed tree nodes and documents, takes the usable lists'
 keys together, and checks access again. No text receipt or tree record in a skipped list is
-undone. The writer gets a brief notice when a Space was skipped. Per
+undone, even though the settled answer ends the original Undo offer. A partial
+result reports what changed and what was skipped; a press that skips a Space and
+changes nothing shows a brief failure pill. Per
 document, `undoPress` reads the press's `press_changes` rows (a restore's Undo reads its receipts
 instead, above): every change goes back, whatever
 was written since (design §2, "An Undo always runs"), each room its own, committed by the Undo's
