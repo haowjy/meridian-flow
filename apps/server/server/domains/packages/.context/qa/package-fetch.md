@@ -40,3 +40,25 @@ show the same folder with no new saved changes. Open a chat in the project and t
 The writing pack should save `meridian-base` and `writing-sync` alongside it. Start a
 Muse chat using the imported Agent, ask it to send a short draft to Critic, and check
 that the child finishes and returns its report.
+
+## Automatic writing pack
+
+On an owned stack, block the server's requests to GitHub and sign in as a new account.
+Send `GET /api/auth/me`, `GET /api/projects`, and `GET /api/agents` together before
+opening Home. Those requests should finish without waiting for Import. The Agent
+picker should then offer General, Muse, and Spark. General is the only built-in;
+the other Agents come from the saved account import. Check that there is one copy
+each of `creative-writing-skills`, `meridian-base`, and `writing-sync`. Inspect from
+the Import dialog should still need GitHub.
+
+Repeat with a new account that already has a hand-made
+`~/.agents/packages/creative-writing-skills/` folder. The hand-made files should
+survive and one numbered import should appear beside them. Remove that import and
+sign in again: it should stay removed.
+
+With a full pack installed, restart the server and time the first
+`GET /api/agents/files` for that account. Check the HTTP status, package folders
+and saved Agent and skill rows, not just the elapsed time.
+
+For a chat bound to the old built-in Muse, send a turn after booting a server
+without the old built-in files. The chat should still reply on its retained Agent.

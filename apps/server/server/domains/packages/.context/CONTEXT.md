@@ -205,8 +205,9 @@ is in the [Agent definition][definitions] and [package][packages] pages.
   effective binding and marks it stale when a compaction would change what runs.
 - A level root with no `mars.toml` is a package named for the level. When package-wide tool
   rules are supported, deleting that manifest drops them.
-- The adapter reads files one by one, so a multi-file Apply can be seen half done; an Agent's
-  access comes from its own file and the chain takes the minimum, so this never widens one.
+- The Agent-file adapter reads live source rooms in bounded batches in one database snapshot.
+  Source text needs no Markdown link resolution. A warm read reuses text only when its content
+  sequence still matches.
 - `effectiveConfiguration` supplies model and effort at turn start and to
   `GET /api/threads/:id/agent`. The turn keeps those settings across its tool calls. `followRemovedModel` only writes a retained replacement binding,
   never the chat override or the effective model settings it returns to the turn.
@@ -225,9 +226,18 @@ is in the [Agent definition][definitions] and [package][packages] pages.
   writer. Today everyone uses the configured `FLOW_GITHUB_TOKEN`, which goes only to api.github.com.
   Archive paths that are
   absolute, use `..` or repeat are refused; links are dropped and listed, files over 2 MB are dropped and listed, and
-  files under `node_modules/`, `.git/`, `dist/` or `build/` directories, and archives are skipped without a word. A second adapter (a pack
-  bundle answering a pinned commit) can be passed to `importPackage`; the routes use GitHub.
+  files under `node_modules/`, `.git/`, `dist/` or `build/` directories, and archives are skipped without a word.
   `./mf package inspect` and `./mf package import` call the writer routes.
+- **The writing pack** is an ordinary saved account import of `haowjy/creative-writing-skills`
+  at v0.11.1 and its selected dependencies. Regenerate the pinned archives with
+  `bun tools/dev/vendor-writing-pack.ts`; do not edit the bundle. Only the automatic grant
+  uses the offline bundle fetcher. Manual imports and Update read GitHub.
+- Auth reads `users.writing_pack_given_at` with the account row it already takes.
+  If unset, a detached task takes the account write key and checks again, then commits
+  the timestamp before importing to `~/.agents/`. A failed import does not fail sign-in
+  or retry on the next request; a writer can import it again from the Import dialog.
+  General is the only built-in. A chat bound before a built-in was removed still runs:
+  its bind installed the Agent definition and package revision rows the turn reads.
 - Callers authorize source, Project, and thread access before selecting or
   binding. Root, child, fork, handoff, and derived-primary creation bind through
   the threads domain's atomic operation.

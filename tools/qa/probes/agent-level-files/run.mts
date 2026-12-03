@@ -87,7 +87,6 @@ async function checkLevel(app: AppServices, level: AgentsLevel) {
   const files = createAgentLevelFiles({
     db,
     documentSync: app.documentSync,
-    links: app.linkScopes,
     treeLists: app.treeLists,
   });
   const txn = <T,>(run: () => Promise<T>) =>
@@ -106,11 +105,10 @@ async function checkLevel(app: AppServices, level: AgentsLevel) {
 
   const initial = await apply(creates(bulk));
   expectOutcomes(initial, Object.fromEntries(bulk.map((path) => [path, "created"])));
-  assert.deepEqual(await read(), {
-    files: Object.fromEntries(bulk.map((path) => [path, path])),
-    problems: {},
-    directories: ["packages", "packages/probe"],
-  });
+  const firstRead = await read();
+  assert.deepEqual(firstRead.files, Object.fromEntries(bulk.map((path) => [path, path])));
+  assert.deepEqual(firstRead.problems, {});
+  assert.deepEqual(new Set(firstRead.directories), new Set(["packages", "packages/probe"]));
   console.log(`${level}: 160 files in one call${level === "user" ? " before opening Home" : ""}`);
 
   const replacements = bulk.slice(0, 20);

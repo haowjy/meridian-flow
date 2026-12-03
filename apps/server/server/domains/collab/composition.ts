@@ -409,6 +409,7 @@ export function createCollabDomain(deps: CollabDomainDeps): CollabDomain {
     documents: {
       readForExport: runtime.markdownDocuments.readForExport,
       readAsMarkdown: runtime.markdownDocuments.readAsMarkdown,
+      readSourceText: runtime.markdownDocuments.readSourceText,
       readVersionedMarkdown: runtime.markdownDocuments.readVersionedMarkdown,
       seedFromMarkdown: runtime.markdownDocuments.seedFromMarkdown,
       endDocumentRooms: rooms.end,

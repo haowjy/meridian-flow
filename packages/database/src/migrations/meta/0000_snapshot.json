@@ -10693,6 +10693,12 @@
           "primaryKey": false,
           "notNull": false
         },
+        "writing_pack_given_at": {
+          "name": "writing_pack_given_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
         "stripe_customer_id": {
           "name": "stripe_customer_id",
           "type": "text",

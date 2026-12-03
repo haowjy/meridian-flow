@@ -10,6 +10,8 @@ flowchart LR
   packages["packages<br/><small>which Agent and skills a chat uses</small>"]:::domain
   browser["browser<br/><small>the writer's tab</small>"]:::context
   web["public web and search services"]:::context
+  auth["authenticated request<br/><small>provisions the account</small>"]:::context
+  bundle["writing pack<br/><small>pinned archives in the server image</small>"]:::context
   github["GitHub<br/><small>Agent and skill packages</small>"]:::context
   models["models<br/><small>the AI providers</small>"]:::context
   postgres["postgres<br/><small>the one database</small>"]:::context
@@ -33,8 +35,10 @@ flowchart LR
   runtime -->|"records given addresses by chat root"| postgres
   runtime -->|"signs links to the pictures and PDFs the model reads, and loads extracted text"| files
   browser -->|"inspects and imports a package"| packages
-  packages -->|"reads tags, resolves refs and fetches pinned trees"| github
-  packages -.->|"AgentLevelFiles: writes live package files"| documents
+  auth -->|"starts the one-time grant without waiting"| packages
+  packages -->|"reads pinned trees for the grant"| bundle
+  packages -->|"reads tags, resolves refs and fetches pinned trees for user imports"| github
+  packages -.->|"AgentLevelFiles: reads and writes live package files"| documents
   packages -->|"reuses and keeps baselines, saves revisions"| postgres
   note1["A notice is a message for the model, not the writer. runtime reads the queued ones at each model call and adds them to the thread as one trailing system turn."]:::note
   note1 -.- notices
@@ -82,7 +86,9 @@ Resolves which Agent and skills a thread uses, from the saved version of each pa
 GitHub import has two routes. `POST /api/agents/imports/inspect` reads the selected commit
 and previews the package and its dependencies without writing. `POST /api/agents/imports`
 takes that pin, resolves against the level's kept baselines, writes the package and the
-selected dependency files through `AgentLevelFiles`, and saves them together.
+selected dependency files through `AgentLevelFiles`, and saves them together. The first
+authenticated requests for an account can start a background grant. One request claims it
+under the account write key; the grant imports and saves from the bundled archives without GitHub.
 
 - Kind: domain
 - Paths: `apps/server/server/domains/packages`

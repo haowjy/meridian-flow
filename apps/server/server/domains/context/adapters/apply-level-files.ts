@@ -19,7 +19,7 @@ export interface ApplyLevelFilesDeps {
   db: Database;
   documentSync: CopyTreeDeps["documentSync"] &
     CopyTreeDeps["documentCreation"] &
-    Pick<CollabDomain, "bindStatic" | "encodeSeed" | "mergeCodeText" | "readAsMarkdown">;
+    Pick<CollabDomain, "bindStatic" | "encodeSeed" | "mergeCodeText" | "readSourceText">;
   treeLists: Pick<TreeListStore, "read" | "submit">;
 }
 
@@ -117,13 +117,12 @@ export async function prepareLevelFiles(
           if (base === undefined) {
             results.set(path, { outcome: "kept", documentId, clashes: 0 });
           } else if (target === undefined) {
-            const live = await documentSync.readAsMarkdown(documentId);
-            if (!live.ok) throw new Error(`Cannot read a package file: ${live.error.code}`);
-            if (live.value === base) {
+            const live = await documentSync.readSourceText(documentId);
+            if (live === base) {
               deleted.push(documentId);
               results.set(path, { outcome: "deleted", documentId, clashes: 0 });
             } else {
-              results.set(path, { outcome: "kept", documentId, text: live.value, clashes: 0 });
+              results.set(path, { outcome: "kept", documentId, text: live, clashes: 0 });
             }
           } else {
             const merged = await documentSync.mergeCodeText({ documentId, base, target, origin });

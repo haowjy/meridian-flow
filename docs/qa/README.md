@@ -24,7 +24,7 @@ stack.
 - [Agents through Mars](../../apps/server/server/domains/packages/.context/qa/agents-through-mars.md): an error in an Agent file leaves that Agent out of the saved version, and one in a package manifest fails the Save; a database probe and a server gate on the mock provider.
 - [Agent level files](../../apps/server/server/domains/context/.context/qa/agent-level-files.md): batched live creates, replacements, Trash, concurrent creation and Save Undo on a fresh database.
 - [Agent Save findings](../../apps/app/src/features/agents/.context/qa/save-findings.md): grouped warnings with linked files, per-file errors, and model fallbacks in the browser.
-- [Package fetch and import](../../apps/server/server/domains/packages/.context/qa/package-fetch.md): bounded GitHub fetches, pinned review, imports into both levels, concurrent presses, shared dependencies and Save outcomes.
+- [Package fetch and import](../../apps/server/server/domains/packages/.context/qa/package-fetch.md): bounded GitHub fetches, pinned review, imports into both levels, concurrent presses, shared dependencies, the automatic writing pack and Save outcomes.
 - [Signed-out redirects](../../apps/www/.context/qa/signed-out-redirects.md): the circle between the landing page, sign-in, sign-up and log out, with the auth bypass off.
 - [Rich mock provider](../../apps/server/server/lib/gateway/.context/qa/mock-provider.md): samples, large output, thinking, pacing, cancellation, tool scripts and startup defaults.
 - [The model's move and delete](../../apps/server/server/domains/collab/.context/qa/model-move-delete.md): tool rows, the turn card's lines and Undo beside a namesake, absorbed-folder Undo, and a stopped reply's rollback, in the browser on the mock model.

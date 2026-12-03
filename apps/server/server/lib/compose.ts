@@ -110,6 +110,8 @@ import {
   createDrizzleAgentRevisionStore,
   createGithubPackageFetcher,
   createPackageFetchCache,
+  createWritingPackInstaller,
+  type PackageFetcher,
   readBuiltinPackages,
 } from "../domains/packages/index.js";
 import {
@@ -129,6 +131,7 @@ import {
   type ProjectRepository,
   type ProjectWorkAuthorityResolver,
   type WorkRepository as ProjectWorkRepository,
+  type ProvisionedUser,
   type UserRepository,
 } from "../domains/projects/index.js";
 import {
@@ -318,6 +321,7 @@ export type AppServices = {
   projectRepo: ProjectRepository;
   spaceSharing: ReturnType<typeof createDrizzleSpaceSharing>;
   users: UserRepository;
+  ensureWritingPack(user: ProvisionedUser): void;
   workRepo: ProjectWorkRepository;
   workAuthorityResolver: ProjectWorkAuthorityResolver;
   workContext: WorkContextReader;
@@ -430,7 +434,7 @@ export async function createProductionApp(input: {
     registryPromptHintsFor(liveTestModel ?? id);
   const compactionPolicyFor: AppServices["compactionPolicyFor"] = (id) =>
     catalogCompactionPolicyFor(liveTestModel ?? id);
-  const builtins = await readBuiltinPackages(defaultModel);
+  const builtins = readBuiltinPackages(defaultModel);
   const gateway = createInstrumentedGateway(rawGateway, {
     sink: eventSink,
     verbose: resolveObsVerbose({
@@ -650,12 +654,7 @@ export async function createProductionApp(input: {
   });
   const agentCatalog = createBoundAgentCatalog({
     store: agentRevisions,
-    levelFiles: createAgentLevelFiles({
-      db,
-      documentSync,
-      treeLists,
-      links: linkScopes,
-    }),
+    levelFiles: createAgentLevelFiles({ db, documentSync, treeLists }),
     onSaved: (userId, projectId, level) =>
       runAfterDrizzleCommit(() => {
         if (level === "project" && projectId) {
@@ -684,32 +683,48 @@ export async function createProductionApp(input: {
     const { key, token } = githubCredentialFor(userId);
     return cachePackageFetches(createGithubPackageFetcher({ token }), key);
   };
+  const importAgentPackage = (
+    userId: string,
+    request: ImportPackageRequest,
+    fetcher: PackageFetcher,
+  ) =>
+    agentCatalog.importPackage({
+      fetcher,
+      userId,
+      request,
+      runWrite: (operation) =>
+        runInDrizzleTransaction(
+          db,
+          {
+            label: "agent.import",
+            writeKeys:
+              request.level === "project"
+                ? { projects: [request.projectId as string] }
+                : { accounts: [userId] },
+            retryMissingWriteKeys: true,
+          },
+          async () => {
+            await confirmScopedEdits();
+            return operation();
+          },
+        ),
+    });
   const agentImports: AppServices["agentImports"] = {
     inspect: (userId, request) =>
       agentCatalog.inspectImport({ fetcher: packageFetcherFor(userId), userId, request }),
-    import: (userId, request) =>
-      agentCatalog.importPackage({
-        fetcher: packageFetcherFor(userId),
-        userId,
-        request,
-        runWrite: (operation) =>
-          runInDrizzleTransaction(
-            db,
-            {
-              label: "agent.import",
-              writeKeys:
-                request.level === "project"
-                  ? { projects: [request.projectId as string] }
-                  : { accounts: [userId] },
-              retryMissingWriteKeys: true,
-            },
-            async () => {
-              await confirmScopedEdits();
-              return operation();
-            },
-          ),
-      }),
+    import: (userId, request) => importAgentPackage(userId, request, packageFetcherFor(userId)),
   };
+  const ensureWritingPack = createWritingPackInstaller({
+    db,
+    importPackage: importAgentPackage,
+    onFailure: (userId, error) =>
+      emitEvent(eventSink, {
+        level: "warn",
+        source: "agent.writing-pack",
+        name: "install.failed",
+        payload: { userId, ...unknownToEventPayload(error) },
+      }),
+  });
   const users = createDrizzleUserRepository({ db });
   const projects = createDrizzleProjectBootstrapRepository({
     db,
@@ -1291,6 +1306,7 @@ export async function createProductionApp(input: {
       changes: fileAccessChanges,
     }),
     users,
+    ensureWritingPack,
     workRepo,
     workAuthorityResolver,
     workContext,

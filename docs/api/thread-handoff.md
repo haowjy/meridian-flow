@@ -7,7 +7,7 @@
   "id": "client-minted-destination-uuid",
   "originTurnId": "selected-turn-uuid",
   "agentSelection": {
-    "slug": "critic",
+    "slug": "general",
     "definitionRevisionId": "agent-revision-uuid"
   },
   "overrides": { "model": "model-id", "effort": "high" }

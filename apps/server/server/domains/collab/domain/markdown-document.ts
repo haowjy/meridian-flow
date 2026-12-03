@@ -83,6 +83,7 @@ export type MarkdownDocumentEngine = {
     scope: DocumentLinkScope | ((links: HolderLinkScope) => DocumentLinkScope),
   ): Promise<Result<{ markdown: string; version: Uint8Array }, SyncError>>;
   readAsMarkdown(documentId: string): Promise<Result<string, SyncError>>;
+  readSourceText(documentId: DocumentId): Promise<string>;
   seedFromMarkdown(
     documentId: string,
     content: BoundWrite,
@@ -344,6 +345,9 @@ export function createMarkdownDocumentEngine<Tx>(
       const read = await readVersionedMarkdown(documentId);
       return read.ok ? Ok(read.value.content) : read;
     },
+
+    readSourceText: (id) =>
+      readFormattedRoom(liveRoom(id), "source", async (doc) => blocksOf(doc)[0]?.textContent ?? ""),
 
     readVersionedMarkdown,
 

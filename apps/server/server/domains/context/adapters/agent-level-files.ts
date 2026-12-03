@@ -7,17 +7,15 @@ import {
   isInDrizzleTransaction,
   runInRootDrizzleReadSnapshot,
 } from "../../../shared/drizzle-transaction.js";
-import type { DocumentLinkScopes } from "../../collab/index.js";
 import type { AgentLevelFiles, LevelFiles } from "../../packages/index.js";
-import type { ContextDocument } from "../ports/context-document-store.js";
 import { type ApplyLevelFilesDeps, prepareLevelFiles } from "./apply-level-files.js";
 import { type Candidate, candidatesOf } from "./level-file-candidates.js";
 
 const CACHED_TEXTS = 2000;
 
-export function createAgentLevelFiles(
-  deps: ApplyLevelFilesDeps & { links: Pick<DocumentLinkScopes, "within"> },
-): AgentLevelFiles {
+const ROOM_READ_BATCH_SIZE = 16;
+
+export function createAgentLevelFiles(deps: ApplyLevelFilesDeps): AgentLevelFiles {
   const texts = new Map<string, { version: string; text: string }>();
 
   async function versionsOf(ids: string[]): Promise<Map<string, string>> {
@@ -29,18 +27,13 @@ export function createAgentLevelFiles(
     return new Map(rows.map((row) => [row.id, String(row.seq)]));
   }
 
-  async function storedText(
-    document: ContextDocument,
-    version: string | undefined,
-    cache: boolean,
-  ) {
-    const cached = texts.get(document.id);
+  async function storedText(documentId: DocumentId, version: string | undefined, cache: boolean) {
+    const cached = texts.get(documentId);
     if (cached && version !== undefined && cached.version === version) return cached.text;
-    const read = await deps.documentSync.readAsMarkdown(document.id);
-    const text = read.ok ? read.value : "";
+    const text = await deps.documentSync.readSourceText(documentId);
     if (cache && version !== undefined) {
-      texts.delete(document.id);
-      texts.set(document.id, { version, text });
+      texts.delete(documentId);
+      texts.set(documentId, { version, text });
       if (texts.size > CACHED_TEXTS) texts.delete(texts.keys().next().value as string);
     }
     return text;
@@ -66,22 +59,25 @@ export function createAgentLevelFiles(
             problems[path] = `${path} is a prose document; package files are plain text`;
           else readable.push(only);
         }
-        const versions = await versionsOf(readable.map((candidate) => candidate.document.id));
-        const readAll = async () => {
-          for (const { document, path } of readable) {
-            const text = await storedText(document, versions.get(document.id), !inWrite);
+        const versions = await versionsOf(readable.map(({ document }) => document.id));
+        for (let i = 0; i < readable.length; i += ROOM_READ_BATCH_SIZE) {
+          const batch = await Promise.all(
+            readable.slice(i, i + ROOM_READ_BATCH_SIZE).map(async ({ document, path }) => ({
+              path,
+              text: await storedText(
+                document.id as DocumentId,
+                versions.get(document.id),
+                !inWrite,
+              ),
+            })),
+          );
+          for (const { path, text } of batch) {
             // What the documents hold is untrusted: Mars reads only well-formed UTF-8 text.
             if (text.includes("\0") || Buffer.from(text).toString("utf8") !== text)
               problems[path] = `${path} isn't plain text: it holds a NUL byte or isn't valid UTF-8`;
             else files[path] = text;
           }
-        };
-        if (input.projectId)
-          await deps.links.within(
-            { projectId: input.projectId, viewer: { accountId: input.userId } },
-            readAll,
-          );
-        else await readAll();
+        }
         return { files, problems, directories };
       };
       return inWrite ? read() : runInRootDrizzleReadSnapshot(deps.db, read);

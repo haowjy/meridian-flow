@@ -1,6 +1,4 @@
 import { Readable } from "node:stream";
-import { pipeline } from "node:stream/promises";
-import { createGunzip } from "node:zlib";
 import { type GithubSource, parseGithubUrl } from "../domain/import/github-source.js";
 import {
   type DroppedEntry,
@@ -8,40 +6,19 @@ import {
   FetchBudgetError,
   type FetchedTree,
   type FetchRequest,
-  MAX_PACKAGE_FILE_BYTES,
   PackageFetchError,
   type PackageFetcher,
 } from "../ports/package-fetcher.js";
-import { readTar } from "./tar-reader.js";
+import { normalizeSegments, readPackageArchive } from "./package-archive.js";
 
 const API_HOST = "api.github.com";
 const ALLOWED_HOSTS = new Set(["github.com", API_HOST, "codeload.github.com"]);
 const MAX_REDIRECTS = 5;
 const MAX_TAG_HOPS = 5;
 const MAX_API_BYTES = 8 * 1024 * 1024;
-const SKIPPED_DIRECTORIES = new Set(["node_modules", ".git", "dist", "build"]);
-const ARCHIVE_NAME = /\.(zip|tar(\.[a-z0-9]+)?|tgz)$/i;
 const SHA = /^[0-9a-f]{40}$/;
 
 type GitObject = { sha: string; type: string };
-
-function normalizeSegments(raw: string, what: string): string[] {
-  if (raw.startsWith("/") || raw.includes("\0")) {
-    throw new PackageFetchError("path-refused", `${what} is not a relative path: ${raw}`);
-  }
-  const segments: string[] = [];
-  for (const segment of raw.split("/")) {
-    if (segment === "..") {
-      throw new PackageFetchError("path-refused", `${what} leaves its root: ${raw}`);
-    }
-    if (segment !== "" && segment !== ".") segments.push(segment);
-  }
-  return segments;
-}
-
-const isSkipped = (segments: readonly string[]) =>
-  segments.slice(0, -1).some((segment) => SKIPPED_DIRECTORIES.has(segment)) ||
-  ARCHIVE_NAME.test(segments.at(-1) ?? "");
 
 export function createGithubPackageFetcher(
   options: { token?: string; fetch?: typeof fetch } = {},
@@ -213,78 +190,13 @@ export function createGithubPackageFetcher(
     );
     if (!response.ok || !response.body) throw await failure(response, `${owner}/${repo}@${commit}`);
 
-    const files = new Map<string, Uint8Array>();
-    const dropped: DroppedEntry[] = [];
-    let sawFile = false;
-    const seen = new Set<string>();
-
     try {
-      await pipeline(
-        Readable.fromWeb(response.body as never),
-        async function* countDownload(chunks: AsyncIterable<Buffer>) {
-          for await (const chunk of chunks) {
-            budget.download(chunk.length);
-            yield chunk;
-          }
-        },
-        createGunzip(),
-        async function* countExpanded(chunks: AsyncIterable<Buffer>) {
-          for await (const chunk of chunks) {
-            budget.expanded(chunk.length);
-            budget.checkTime();
-            yield chunk;
-          }
-        },
-        (chunks: AsyncIterable<Buffer>) =>
-          readTar(chunks, async (entry) => {
-            budget.entry();
-            // GitHub tarballs wrap entries in <owner>-<repo>-<shortsha>/; strip that first segment
-            const [, ...inRepo] = normalizeSegments(entry.name, "An archive entry");
-            const key = inRepo.join("/");
-            if (entry.type === "directory" || inRepo.length === 0) {
-              await entry.skip();
-              return;
-            }
-            if (entry.type !== "link") {
-              if (seen.has(key)) {
-                throw new PackageFetchError("path-refused", `Two archive entries are ${key}`);
-              }
-              seen.add(key);
-            }
-            if (!root.every((segment, index) => inRepo[index] === segment)) {
-              await entry.skip();
-              return;
-            }
-            const relative = inRepo.slice(root.length);
-            if (relative.length === 0) {
-              sawFile ||= entry.type === "file";
-              await entry.skip();
-              return;
-            }
-            if (isSkipped(relative) || entry.type === "other") {
-              await entry.skip();
-              return;
-            }
-            const path = relative.join("/");
-            if (entry.type === "link") {
-              dropped.push({ path, reason: "link" });
-              await entry.skip();
-              return;
-            }
-            if (entry.size > MAX_PACKAGE_FILE_BYTES) {
-              dropped.push({ path, reason: "too-large" });
-              await entry.skip();
-              return;
-            }
-            files.set(path, await entry.body());
-          }),
-      );
+      return await readPackageArchive(Readable.fromWeb(response.body as never), root, budget);
     } catch (error) {
       budget.checkTime();
       if (error instanceof FetchBudgetError || error instanceof PackageFetchError) throw error;
       throw new PackageFetchError("upstream", `Couldn't read GitHub's archive: ${String(error)}`);
     }
-    return { files, dropped, sawFile };
   }
 
   return {
