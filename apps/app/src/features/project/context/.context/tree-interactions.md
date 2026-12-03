@@ -312,9 +312,11 @@ of selecting placed rows.
 
 Which source shows an entry is one rule (`sourceShowing`, `SourcesBody.tsx`), used for main's
 document, a placement and a creation request: the source on screen when it lists the entry, else
-Agents for what it lists (`.mars/` and `~/.mars/`), else the entry's own tree (non-agent `home`
-paths return `null` so account settings don't jump to `Your files`). `Your files` (source key
-`personal`) lists the viewer's Personal Space (`~/spaces/me/`), not the account tree list.
+Agents for what it lists (`.mars/` and `~/.mars/`), else the entry's own tree (other `home`
+paths don't jump to Your files). Your files (source key `personal`) lists the viewer's
+Personal Space (`~/spaces/me/`), not the account tree. Open folder exposes the project’s
+`.mars/` branch in Space files for that visit, without exposing `.meridian/`. For
+`~/.mars/` it opens the Agents tab’s account folder view instead.
 
 Placement is optimistic, exactly as for Move…: the record shows at once, and the server never
 refuses it (a change to a Work that closed meanwhile still lands; only one into a purged place bounces on its row). Verdicts likewise resolve each

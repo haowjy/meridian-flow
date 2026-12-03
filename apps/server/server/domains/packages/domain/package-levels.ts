@@ -35,6 +35,7 @@ export interface PackageLevel {
 export interface LivePackageLevel extends PackageLevel {
   level: AgentsLevel;
   held: ReadonlyMap<string, LevelImport>;
+  unwritten?: ReadonlySet<string>;
 }
 
 export const folderOf = (name: string): string => `${PACKAGES_DIR}${name}/`;
@@ -107,6 +108,7 @@ export function createPackageLevels(input: {
         root: split.root ? compile(split.root) : null,
         imports,
         held,
+        unwritten: live.unwritten,
       };
     };
     return Promise.all([read("user"), read("project")]);

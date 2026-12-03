@@ -1,4 +1,4 @@
-import { agentsRootOf } from "@meridian/contracts/agents";
+import { agentsFileOf, agentsRootOf } from "@meridian/contracts/agents";
 import type { DocumentId } from "@meridian/contracts/runtime";
 import { documents } from "@meridian/database/schema";
 import { inArray } from "drizzle-orm";
@@ -19,18 +19,18 @@ const CACHED_TEXTS = 2000;
 const ROOM_READ_BATCH_SIZE = 16;
 
 export function createAgentLevelFiles(deps: ApplyLevelFilesDeps): AgentLevelFiles {
-  const texts = new Map<string, { version: string; text: string }>();
+  const texts = new Map<string, { version: bigint; text: string }>();
 
-  async function versionsOf(ids: string[]): Promise<Map<string, string>> {
+  async function versionsOf(ids: string[]): Promise<Map<string, bigint>> {
     if (ids.length === 0) return new Map();
     const rows = await currentDrizzleDb(deps.db)
       .select({ id: documents.id, seq: documents.contentSeq })
       .from(documents)
       .where(inArray(documents.id, ids as DocumentId[]));
-    return new Map(rows.map((row) => [row.id, String(row.seq)]));
+    return new Map(rows.map((row) => [row.id, row.seq]));
   }
 
-  async function storedText(documentId: DocumentId, version: string | undefined, cache: boolean) {
+  async function storedText(documentId: DocumentId, version: bigint | undefined, cache: boolean) {
     const cached = texts.get(documentId);
     if (cached && version !== undefined && cached.version === version) return cached.text;
     const text = await deps.documentSync.readSourceText(documentId);
@@ -51,8 +51,10 @@ export function createAgentLevelFiles(deps: ApplyLevelFilesDeps): AgentLevelFile
       const read = async () => {
         const files: Record<string, string> = {};
         const problems: Record<string, string> = {};
+        const unwritten = new Set<string>();
         const { level, projectId, userId } = input;
-        if (level === "project" && !projectId) return { files, problems, directories: [] };
+        if (level === "project" && !projectId)
+          return { files, problems, directories: [], unwritten };
         const root = agentsRootOf(level);
         const store = createProjectContextDocumentStore(
           deps.db,
@@ -75,6 +77,7 @@ export function createAgentLevelFiles(deps: ApplyLevelFilesDeps): AgentLevelFile
           const batch = await Promise.all(
             readable.slice(i, i + ROOM_READ_BATCH_SIZE).map(async ({ document, path }) => ({
               path,
+              version: versions.get(document.id),
               text: await storedText(
                 document.id as DocumentId,
                 versions.get(document.id),
@@ -82,14 +85,15 @@ export function createAgentLevelFiles(deps: ApplyLevelFilesDeps): AgentLevelFile
               ),
             })),
           );
-          for (const { path, text } of batch) {
+          for (const { path, text, version } of batch) {
+            if (version === 0n && text === "" && agentsFileOf(path)) unwritten.add(path);
             // What the documents hold is untrusted: Mars reads only well-formed UTF-8 text.
             if (text.includes("\0") || Buffer.from(text).toString("utf8") !== text)
               problems[path] = `${path} isn't plain text: it holds a NUL byte or isn't valid UTF-8`;
             else files[path] = text;
           }
         }
-        return { files, problems, directories };
+        return { files, problems, directories, unwritten };
       };
       return inWrite ? read() : runInRootDrizzleReadSnapshot(deps.db, read);
     },

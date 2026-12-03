@@ -30,6 +30,7 @@ export { BillingRequestError } from "./domain/errors.js";
 export type { FreeTierClock, FreeTierConfig } from "./domain/free-grants.js";
 export { ensureFreeTier } from "./domain/free-grants.js";
 export {
+  exactCredits,
   MILLICREDITS_PER_USD,
   millicreditsToCredits,
   millicreditsToStripeCents,

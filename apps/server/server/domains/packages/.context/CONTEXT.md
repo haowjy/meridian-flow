@@ -288,8 +288,14 @@ authored model choice with its `when` note.
 **Picker contract.** `GET /api/agents` gives each Agent's resolved default
 model and base effort. `GET /api/threads/:id/agent` gives the next turn's
 effective model and effort, the chat's overrides, and its default model and
-base effort. Both return `modelDefaults` as `{ model, effort }` rows
-for models with a matching entry. Join by the ID from `GET /api/models`.
-Each row gives the requested effort before applying the model's ladder; a
-null effort uses the model's own default. For an unmarked model, use the base
-effort.
+base effort. Both return `modelDefaults` for models with a matching entry.
+Join by the ID from `GET /api/models`. Each row gives the requested effort
+before applying the model's ladder and the first matching `when` note, if any.
+A null effort uses the model's own default. For an unmarked model, use the
+base effort.
+
+Both picker reads report `nameWarnings` from the same resolver as the Agent
+file editor. They check the selected or retained Agent definition against the
+saved catalog, not unsaved edits. A warning describes a name the catalog
+cannot resolve now; a started chat can still run a skill or Agent it pinned
+earlier.

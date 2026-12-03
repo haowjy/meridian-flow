@@ -40,7 +40,11 @@ write-once, and `turns.prompt_bake_id` marks later epoch boundaries. Database tr
 reject bake updates and deletes except owner-thread cascades, and reject pointer
 changes after the first non-null value. `findCutoffOwnerThreadId` is the only
 cutoff-owner lookup; callers don't walk parent turns themselves. Advertised tools are
-untyped `jsonb` here because the runtime owns their shape.
+untyped `jsonb` here because the runtime owns their shape. The bake's Agent
+identity belongs to that immutable row, not the selected Agent on the thread.
+Assistant responses keep the requested picker model and effort, and the effort
+resolved for their wire, so a pre-send preview can offer the setup that was
+actually sent.
 
 Raw provider causes stay in diagnostics, logs and `./mf`, while `turn.error` stores
 writer copy. A failed reply's metadata carries `reason`, the gateway's `retryable`

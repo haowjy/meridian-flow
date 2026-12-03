@@ -278,7 +278,9 @@ export function createPackageSaver(input: {
         const save = saves[level].find((item) => item.folder === folder);
         const saved = save?.packageRevisionId ? save : undefined;
         const savedPackage = await savedPackageOf(saved);
-        const findings = orderedFindings(findingsOf(pkg, held));
+        const findings = orderedFindings(
+          findingsOf(pkg, held).filter(({ file }) => !current.unwritten?.has(`${folder}${file}`)),
+        );
         const changes = changesOf(savedPackage?.files, pkg, level, folder);
         const record = (pkg ?? savedPackage)?.importRecord;
         const unsaved = changes.length > 0 || findings.some(isError);
