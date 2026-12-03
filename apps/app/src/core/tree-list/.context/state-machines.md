@@ -39,7 +39,7 @@ stateDiagram-v2
   destination is unavailable".
 - `broken` keeps the copy and the writer's records on the device; nothing connects again.
 - `denied` is final, and the project's list observer reads it as every document in the list gone.
-  So the server answers `permission-denied` only for a project or account that exists and isn't
-  this account's (or a project deleted); a project with no row yet (made in this browser, its
-  create not landed) answers `document-unknown`, and the list stays `waiting` and retries.
+  If access is denied, the server answers `permission-denied`. A list owner can be visible in
+  the browser before its create lands (a Space, Work, or chat just created here). A list whose
+  owner has no row yet answers `document-unknown`, and stays `waiting` and retries.
 

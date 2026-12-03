@@ -314,7 +314,7 @@ export function createLoroGateway(services: LoroGatewayServices) {
   ) {
     const { userId } = connection.peer;
     const opening = await services.trees.open(list, userId);
-    // A project made in the browser has its list joined before its create lands: that retries.
+    // An optimistic owner can be joined before its create lands.
     if (opening === "unknown") return refuse(LORO_JOIN_ERROR.DOCUMENT_UNKNOWN);
     if (opening === "denied") return refuse(LORO_JOIN_ERROR.PERMISSION_DENIED);
     const { listId, permission, readOnlyWhy, projectId } = opening;

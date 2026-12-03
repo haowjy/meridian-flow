@@ -117,7 +117,7 @@ export async function listAccess(
       projects.deleted_at IS NULL AS live, o.closed, o.creator, o.visibility
     FROM (${owner}) o JOIN projects ON projects.id = o.project_id
   `);
-  if (!row) return ref.kind === "lineage-scratch" ? "denied" : "unknown";
+  if (!row) return "unknown";
   if (!row.live || !row.role || (row.visibility === "private" && row.creator !== accountId))
     return "denied";
   const canWrite =
