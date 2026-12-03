@@ -89,29 +89,41 @@ const WORK_FIELDS = {
   show: { required: ["work"], optional: ["verbose"] },
   create: { required: ["name"], optional: ["goal"] },
   update: { required: ["work"], optional: ["name", "goal", "status"] },
-  archive: { required: ["work"] },
+  archive: { required: ["work"], note: "chats continue; blocks switches in" },
   unarchive: { required: ["work"] },
-  delete: { required: ["work"] },
-  switch: { optional: ["work"] },
-  write_mode: { required: ["mode"] },
+  delete: { required: ["work"], note: "with chats and files; restorable 30d" },
+  switch: { optional: ["work"], note: "omit, null or none for No Work" },
+  write_mode: { required: ["mode"], note: "next reply" },
 } as const;
+
+const workCommands = Object.entries(WORK_FIELDS);
+const workCommandDescription = workCommands
+  .map(([command, fields]) => {
+    const required =
+      "required" in fields ? fields.required.filter((field) => field !== "work") : [];
+    const optional = "optional" in fields ? [`[${fields.optional.join(", ")}]`] : [];
+    const note = "note" in fields ? [`(${fields.note})`] : [];
+    return [command, ...required, ...optional, ...note].join(" ");
+  })
+  .join("; ");
+const commandsRequiringWork = workCommands
+  .filter(([, fields]) => "required" in fields && fields.required.some((field) => field === "work"))
+  .map(([command]) => command);
 
 const WorkInputSchema = z.strictObject({
   command: z
     .enum(Object.keys(WORK_FIELDS) as (keyof typeof WORK_FIELDS)[])
-    .describe(
-      "list (active, or archived: true), show, create (name), update, archive (chats continue; blocks switches in), unarchive, delete (with chats and files; restorable 30d), switch (omit work, null or none for No Work), write_mode (mode; applies from next reply).",
-    ),
+    .describe(`${workCommandDescription}. Brackets = optional.`),
   work: WorkRefSchema.nullable()
     .optional()
-    .describe('Work handle, e.g. "w3". Required for show, update, archive, unarchive and delete.'),
+    .describe(`Work handle, e.g. "w3". Required for ${commandsRequiringWork.join(", ")}.`),
   name: WorkNameSchema.optional(),
-  goal: WorkGoalSchema.optional().describe("Omit to keep; null or blank clears."),
+  goal: WorkGoalSchema.optional().describe("Update: omit to keep, null or blank to clear."),
   status: WorkStatusSchema.optional().describe(
     "E.g. Drafting, Blocked, Done. Omit to keep; null or blank clears.",
   ),
   mode: aiWriteModeSchema.optional().describe("AI write mode."),
-  archived: z.boolean().optional(),
+  archived: z.boolean().optional().describe("List archived instead of active."),
   verbose: z.boolean().optional().describe("Add dates."),
 });
 

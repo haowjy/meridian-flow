@@ -21,7 +21,7 @@ import type {
 } from "./types.js";
 
 const SPAWN_DESCRIPTION =
-  "Run a subagent in its own thread (`p2`). Omit `agent` for a general subagent with your model, tools and permissions, not your instructions. A child that stops says what it was missing.";
+  "Run a subagent in its own thread. Other tools use its ID (`p2`). Omit `agent` for a general subagent with your model, tools and permissions, not your instructions. A child that stops says what it was missing.";
 
 const { "disallowed-tools": _authoringToolList, ...invocationPatchShape } =
   invocationPatchSchema.shape;

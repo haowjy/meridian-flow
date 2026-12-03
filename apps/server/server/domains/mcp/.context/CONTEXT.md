@@ -50,7 +50,8 @@ of this ([design](https://github.com/haowjy/meridian-flow-docs/tree/main/work/sh
 ## The tools and the bake
 
 `mcp_describe`, `mcp_call` and `mcp_run` are three fixed tools (`source: "mcp"`, in `TOOL_CATALOG`); a chat's
-connections are prompt text, not tool definitions.
+connections are prompt text, not tool definitions. New prompt bakes omit `mcp_run`
+when the chat has no connection pins.
 
 - **A thread's pins live in its prompt bake.** `prompt_bakes.baked_connections` holds, for each
   connection, the name the thread knows it by, the connection id and the pin id. It is in the bake's content hash, so a changed pin makes a new bake. The

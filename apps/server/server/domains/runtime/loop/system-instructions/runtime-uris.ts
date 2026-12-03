@@ -4,7 +4,7 @@ export const RUNTIME_URI_SYSTEM_INSTRUCTION = [
   "Paths are project-relative (e.g. `chapters/arrival`). Append `#heading-slug` for one section.",
   "- Documents have no extension (`Chapter 13`); code/data files keep theirs (`outline.json`). Don't add `.md` unless shown in `ls`. Duplicate names get a `~id` suffix (`Kael~b21c`); use the exact name from `ls`.",
   "- `.meridian/unfiled/`: unfiled documents (renaming doesn't file them).",
-  "- `.meridian/scratch/`: this Work's notes. Other notes: `.meridian/works/<w>/scratch/`, `.meridian/chats/<c>/scratch/` (list `.meridian/works/` or `.meridian/chats/`).",
+  "- `.meridian/scratch/`: temporary Work notes. Other notes: `.meridian/works/<w>/scratch/`, `.meridian/chats/<c>/scratch/` (list `.meridian/works/` or `.meridian/chats/`).",
   "- `.meridian/uploads/`: this chat's attachments (read-only); other chats: `.meridian/chats/<c>/uploads/`.",
   '- `~/spaces/me/`: Personal Space ("Your files"). `~/spaces/<alias>/`: attached Space (list `~/spaces/`).',
   "- `.mars/`: project Agents (`.mars/agents/<name>.md`) and skills (`.mars/skills/<name>/SKILL.md`). Account files stay live: `~/.mars/`, `~/.meridian/` (list `~/`).",

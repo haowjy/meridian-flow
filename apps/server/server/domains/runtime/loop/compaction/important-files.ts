@@ -1,3 +1,4 @@
+import { isDeepStrictEqual } from "node:util";
 import {
   type DocumentView,
   type ReadToolInput,
@@ -9,7 +10,11 @@ import { documentPathKey } from "@meridian/contracts";
 import { parseToolAddress } from "@meridian/contracts/address";
 import type { DocumentRevisionEvidence, ReferenceOccurrence } from "@meridian/contracts/protocol";
 import type { JsonObject } from "@meridian/contracts/threads";
-import { estimateModelPartTokens, type TokenizerFamily } from "@meridian-flow/runtime/gateway";
+import {
+  estimateModelPartTokens,
+  type GenerateRequest,
+  type TokenizerFamily,
+} from "@meridian-flow/runtime/gateway";
 import { canonicalizeJsonObject } from "../../../../shared/canonical-json.js";
 import { modelToolSchema } from "../../tools/model-tool-schema.js";
 import type { RecordedDocuments } from "./elide.js";
@@ -18,19 +23,25 @@ const KEEP_OPEN_HEADING = "## Documents to keep open";
 const RECENT_DOCUMENTS_COUNT = 3;
 
 export function keepOpenInstructions(view: DocumentView) {
-  const schema = JSON.stringify(modelToolSchema(readToolInputSchema(view.descriptions)));
-  return (readAdvertised: boolean) => [
-    KEEP_OPEN_HEADING,
-    "End the summary with this section: one JSON object of ordinary read arguments per line, most important first. No tool calls or code fences.",
-    "Use the read tool's arguments exactly, including path, selectors, format and version. Name only documents this conversation showed. Leave the section empty if none apply.",
-    ...(readAdvertised ? [] : ["The read input schema is:", schema]),
-    "Failed or oversized reads are omitted, never retried with different arguments. The server replaces this list with the reads it actually re-shows.",
-    "",
-    "Example:",
-    '{"path":".meridian/scratch/plan"}',
-    '{"path":"Chapter 1#the-duel"}',
-    ...view.descriptions.pagingExamples,
-  ];
+  const schema = modelToolSchema(readToolInputSchema(view.descriptions));
+  const schemaText = JSON.stringify(schema);
+  return (tools: GenerateRequest["tools"]) => {
+    const advertisedSchema = tools?.find((tool) => tool.name === "read")?.inputSchema;
+    return [
+      KEEP_OPEN_HEADING,
+      "End the summary with this section: one JSON object of ordinary read arguments per line, most important first. No tool calls or code fences.",
+      "Name only documents this conversation showed. Leave the section empty if none apply.",
+      ...(isDeepStrictEqual(advertisedSchema, schema)
+        ? ["Use the read tool's arguments exactly."]
+        : ["Use this read input schema:", schemaText]),
+      "Failed or oversized reads are omitted, never retried with different arguments. The server replaces this list with the reads it actually re-shows.",
+      "",
+      "Example:",
+      '{"path":".meridian/scratch/plan"}',
+      '{"path":"Chapter 1#the-duel"}',
+      ...view.descriptions.pagingExamples,
+    ];
+  };
 }
 
 export function parseImportantFiles(text: string): { summary: string; listedLines: string[] } {

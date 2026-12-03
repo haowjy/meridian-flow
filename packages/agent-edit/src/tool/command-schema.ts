@@ -297,7 +297,10 @@ export const WriteFileToolInputSchema = z.preprocess(
   z
     .strictObject({
       path: FILE_PATH.describe("Use the path shown in ls, including any ~id."),
-      content: z.string().optional().describe("Whole document text; omit for a folder."),
+      content: z
+        .string()
+        .optional()
+        .describe("Whole document text; omit for a folder path ending in /."),
     })
     .superRefine(({ path, content }, ctx) => {
       if (path.endsWith("/") === (content !== undefined))

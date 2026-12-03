@@ -23,7 +23,7 @@ import type { ToolRegistry } from "../tools/index.js";
 import { transcriptSegments } from "./transcript.js";
 
 export interface ConversationSummarizerDeps {
-  keepOpenInstructions: (readAdvertised: boolean) => readonly string[];
+  keepOpenInstructions: (tools: GenerateRequest["tools"]) => readonly string[];
   gateway: ModelDiscovery;
   modelCall: ModelCall;
   eventSink: EventSink;
@@ -157,13 +157,13 @@ export function createConversationSummarizer(
               now: Date.now(),
             });
         const promptFor = (
-          readAdvertised: boolean,
+          tools?: GenerateRequest["tools"],
           writerRowCutoff = false,
           retainedPassages: readonly string[] = [],
         ) =>
           [
             instructionText(
-              deps.keepOpenInstructions(readAdvertised),
+              deps.keepOpenInstructions(tools),
               input.instruction,
               input.incomingAgentName,
               writerRowCutoff,
@@ -288,7 +288,7 @@ export function createConversationSummarizer(
             return `${message.role}: ${JSON.stringify(opening)}`;
           });
           const branchPrompt = promptFor(
-            branchRequest.tools?.some((tool) => tool.name === "read") ?? false,
+            branchRequest.tools,
             input.instruction === "handoff" &&
               cutoffTurn?.role === "user" &&
               cutoffTurn.origin === "writer",
@@ -343,7 +343,7 @@ export function createConversationSummarizer(
 
         summarizer.path = "rolling";
         summarizer.segments = 0;
-        const prompt = promptFor(false);
+        const prompt = promptFor();
         const model = cheapModel ?? threadModel;
         const policy = deps.compactionPolicyFor(model.id);
         const { hardFitLimitTokens: fitLimit, outputReserveTokens: outputReserve } =
