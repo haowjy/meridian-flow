@@ -117,7 +117,7 @@ export function TurnEditsReceipt({
           aria-controls={panelId}
           inline
           multiline
-          className="-mx-1 min-w-[min(100%,10rem)] flex-1 px-1 coarse:min-h-11"
+          className="-mx-1 min-w-[min(100%,9rem)] flex-1 px-1 coarse:min-h-11"
         >
           <span className="min-w-0 flex-1 font-medium text-foreground">
             {hasEditedDocuments
@@ -128,10 +128,13 @@ export function TurnEditsReceipt({
         {restores.drafts.length === 1 ? restores.slot(restores.drafts[0] as DraftId, false) : null}
         {reversible || receipt?.undone || restores.drafts.length === 0 ? (
           <UndoCell
-            offer={
-              reversible ? { label: t`Undo`, pending, onPress: () => void reverseTurn() } : null
+            state={
+              receipt?.undone
+                ? { kind: "undone" }
+                : reversible
+                  ? { kind: "undo", pending, onPress: () => void reverseTurn() }
+                  : null
             }
-            undone={receipt?.undone === true}
           />
         ) : null}
       </div>
