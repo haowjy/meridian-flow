@@ -208,6 +208,7 @@ export async function runTreeToolCommand(
       return { refused: refusalOf(input, result), notMoved: result.notMoved ?? [result.message] };
 
     const payload: Parameters<typeof modelResult>[0]["payload"] = {
+      ...(command.command === "create" && result.made.length > 0 ? { created: true } : {}),
       ...(result.landed || (command.command === "move" && !command.many && result.made.length)
         ? { path: result.landedAt }
         : {}),
