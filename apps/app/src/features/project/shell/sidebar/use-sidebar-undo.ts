@@ -25,10 +25,11 @@ export function useSidebarUndo(
   projectId: string,
   version: TreeVersion,
   scratchRef: TreeListRef | null,
+  personalRef: TreeListRef | null = null,
 ) {
   const accountId = useAccountId();
   const project = useTreeList({ kind: "project", projectId });
-  const account = useTreeList({ kind: "account", userId: accountId });
+  const personal = useTreeList(personalRef);
   const scratch = useTreeList(scratchRef);
   const pressing = useRef(false);
   return useMemo(
@@ -38,14 +39,14 @@ export function useSidebarUndo(
         event.preventDefault();
         return true;
       },
-      press(list: "project" | "account" | "scratch") {
+      press(list: "project" | "personal" | "scratch") {
         const { session, snapshot } =
-          list === "scratch" ? scratch : list === "account" ? account : project;
+          list === "scratch" ? scratch : list === "personal" ? personal : project;
         if (!session || snapshot?.readOnly || pressing.current) return;
         pressing.current = true;
         const from = document.activeElement;
         const follow = from ? followFocusFrom(from) : null;
-        const { view } = list === "project" ? version : LIVE_VERSION;
+        const { view } = list === "project" || list === "personal" ? version : LIVE_VERSION;
         void undoLatest(session, view, userActor(accountId))
           .then((outcome) => {
             const [node] = outcome.kind === "undone" ? outcome.nodes : [];
@@ -56,6 +57,6 @@ export function useSidebarUndo(
           });
       },
     }),
-    [account, project, scratch, version, accountId],
+    [personal, project, scratch, version, accountId],
   );
 }

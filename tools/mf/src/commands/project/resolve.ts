@@ -15,7 +15,7 @@ export async function resolveProjectId(session: Session, raw: string | undefined
     decode: unknownJsonResponse,
   })) as ListProjectsResponse;
   const oldest = projects
-    .filter((project) => !project.deletedAt)
+    .filter((project) => !project.deletedAt && !project.isPersonal)
     .sort((a, b) => a.createdAt.localeCompare(b.createdAt))[0];
   if (!oldest) throw new CliError("not_found", "The account has no project");
   return oldest.id;

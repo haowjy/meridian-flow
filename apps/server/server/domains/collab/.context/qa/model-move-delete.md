@@ -53,8 +53,8 @@ Do not add `ask_user` to this fixture: it ends the reply and waits for an answer
 Setup: chapters `manuscript/ch1` to `ch5`; a Work "Ascension" (`w1`); a chat in it
 (`./mf thread create --work w1`) switched to draft mode, from the composer's write-mode menu or
 `./mf api POST /api/threads/<id>/controls --data '{"id":"<uuid>","control":{"kind":"write_mode","mode":"draft"}}'`.
-An `edit` in the same reply as a `read` of live ch1 lands when the draft forks, using either
-the text it found or a block hash from that read.
+An `edit` in the same reply as a `read` of live ch1 lands when the draft forks, quoting
+the text it found in `oldText`. A block hash can narrow the search.
 
 6. **Pending rows and the notice.** Script `move` ch1 → ch1-old, `delete` ch3, `move` ch5 →
    ch6, `move` ch4 → ch5, then (next reply) an `edit` in ch1-old. The live tree keeps ch1 to
@@ -117,11 +117,10 @@ counts what went to Trash.
    both. Undo each card: its row disappears from both lists, while the same active draft and
    document identity remain hidden by the draft delete fact.
 
-14. **Your files are live in Draft mode.** Use a Draft chat to edit a chapter and
-   `~/notes` in one reply, then move the chapter to `~/copy`. The move
-   copies the draft's text to a live file without moving the original. Only the chapter
-   appears in Changes. Expand the Changed card: it lists the files together at their final paths,
-   including `Your files/notes` and `Your files/copy`. Switch the sidebar between Live and Draft:
-   Your files does not change.
-   Press the receipt's Undo: the chapter's draft text and the notes' live text go back,
-   and the copy goes to Trash.
+14. **Personal Space has its own draft changes.** Use a Draft chat to edit a chapter and
+   `~/spaces/me/notes` in one reply, then move the chapter to `~/spaces/me/copy`.
+   The move copies the draft's text without moving the original. Your files shows its
+   own Changes; its Live view keeps the old note and does not show the copy.
+   Apply just Your files and check the chapter stays pending in the active Space.
+   Take back that Apply, then restore the turn: both lists lose the turn's pending
+   changes and the original chapter stays put.

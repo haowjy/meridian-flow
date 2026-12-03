@@ -83,7 +83,7 @@ try {
   });
 
   for (const [path, text] of Object.entries(agentFixture().files)) {
-    const fixturePath = `.agents/${folder}${path}`;
+    const fixturePath = `.mars/${folder}${path}`;
     mf("doc", "put", fixturePath, `--text=${text}`);
     fixturePaths.push(fixturePath);
   }
@@ -93,7 +93,7 @@ try {
 
   await check("a file with an Error is left out of the Save and no chat binds it", async () => {
     const slug = `gate-${Date.now().toString(36)}`;
-    const path = `.agents/agents/${slug}.md`;
+    const path = `.mars/agents/${slug}.md`;
     mf(
       "doc",
       "put",

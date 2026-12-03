@@ -11,6 +11,7 @@ import { fileKindIcon } from "./context-file-icon";
 export type MenuArea = {
   id: string;
   scheme: ProjectContextTreeScheme;
+  mountAlias?: string;
   owner: ContextOwner;
   name: string;
   title?: string;

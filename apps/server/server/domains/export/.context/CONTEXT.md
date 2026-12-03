@@ -8,7 +8,7 @@ One session-authenticated GET `/api/projects/:id/export.zip` with
 `scratch=0|1&uploads=0|1`. Every request rechecks document and Work file policy,
 filters chat-owned Scratch and ahead-link source names by chat visibility, freezes the paths, and streams. There is no ticket, prepared state or process
 lifetime dependency. The archive mirrors Space folders at its root, excluding
-`.agents/` and `.meridian/`. Links to included files and folders are relative disk
+`.mars/` and `.meridian/`. Links to included files and folders are relative disk
 paths. The v2 marker identifies a separate optional Works export and reports the
 number of link occurrences excluded during streaming.
 

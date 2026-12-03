@@ -78,6 +78,7 @@ describe("thread context-port resolution", () => {
 
     const calls: Array<{ workId: string; projectId: string; threadId?: string }> = [];
     const contextPorts: UnifiedContextPortFactory = {
+      resolveSpaceMount: async () => null,
       topPrimaryChats: { resolveTopPrimaryChat: async () => null },
       chats: { byRef: async () => null },
       chatFiles: emptyOwnerLookup,

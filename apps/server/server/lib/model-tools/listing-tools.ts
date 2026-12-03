@@ -73,7 +73,7 @@ export function createLsHandler(deps: ToolWiringDeps) {
     const listed = result.value.entries.filter(matches);
     const address = path ? parseToolAddress(path) : null;
     const mounted = address?.mount.kind === "mount" ? address.mount : null;
-    const at = liveListing(mounted ? "live" : version);
+    const at = liveListing(version);
     const access = await deps.fileAccess.listAccess(principal, listedDocumentIds(listed), {
       ...(at ? { destination: at } : {}),
     });

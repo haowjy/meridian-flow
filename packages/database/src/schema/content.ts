@@ -38,6 +38,7 @@ export const projects = pgTable(
       .notNull()
       .references(() => users.id, { onDelete: "cascade" }),
     name: text("name").notNull(),
+    isPersonal: boolean("is_personal").notNull().default(false),
     treeListId: uuid("tree_list_id")
       .$type<DocumentId>()
       .notNull()
@@ -51,6 +52,9 @@ export const projects = pgTable(
     deletedAt: softDeleteAt(),
   },
   (table) => [
+    uniqueIndex("projects_user_personal")
+      .on(table.userId)
+      .where(sql`${table.isPersonal} = true AND ${table.deletedAt} IS NULL`),
     index("projects_user_last_activity_active")
       .on(table.userId, table.lastActivityAt.desc())
       .where(sql`${table.deletedAt} IS NULL`),

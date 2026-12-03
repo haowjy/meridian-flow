@@ -348,7 +348,7 @@ export function createCoreToolRegistrations(
     ),
     mutation(
       "move",
-      "Move or rename whole files or folders, or restore a path from Trash. Between file lists (for example, Scratch to Space files), this copies and keeps the original. Within one list, set copy: true only if you want to keep the original.",
+      "Move or rename whole files or folders, or restore a path from Trash. Between file lists (for example, Scratch to Space files, or another Space to `~/spaces/me/`), this copies and keeps the original. Within one list, set copy: true only if you want to keep the original.",
       MoveToolInputSchema,
       toMoveCommand,
       () => "move",

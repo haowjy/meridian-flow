@@ -240,7 +240,7 @@ is in the [Agent definition][definitions] and [package][packages] pages.
   uses the offline bundle fetcher. Manual imports and Update read GitHub.
 - Auth reads `users.writing_pack_given_at` with the account row it already takes.
   If unset, a detached task takes the account write key and checks again, then commits
-  the timestamp before importing to `~/.agents/`. A failed import does not fail sign-in
+  the timestamp before importing to `~/.mars/`. A failed import does not fail sign-in
   or retry on the next request; a writer can import it again from the Import dialog.
   General is the only built-in. A chat bound before a built-in was removed still runs:
   its bind installed the Agent definition and package revision rows the turn reads.

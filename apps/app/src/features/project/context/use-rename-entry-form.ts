@@ -1,4 +1,4 @@
-import type { NamedRow } from "@meridian/contracts/protocol";
+import type { NamedRow, TreeListRef } from "@meridian/contracts/protocol";
 import { useCallback } from "react";
 import { type InlineEdit, useInlineEdit } from "@/components/ui/use-inline-edit";
 import type { ContextCreateKind } from "./context-create-kind";
@@ -15,6 +15,7 @@ export type UseRenameEntryFormOptions = {
   currentName: string;
   row?: NamedRow;
   kind: ContextCreateKind;
+  list?: TreeListRef;
   onDone: () => void;
 };
 
@@ -26,6 +27,7 @@ export function useRenameEntryForm({
   currentName,
   row,
   kind,
+  list,
   onDone,
 }: UseRenameEntryFormOptions): RenameEntryForm {
   const actions = useEntryActions(projectId);
@@ -49,7 +51,11 @@ export function useRenameEntryForm({
       if (stored && !stored.ok) throw new Error(stored.message);
       const name = stored?.name ?? typed;
       if (name !== currentName)
-        actions.holding(entryId).list.rename(entryId, name, stored?.filename.filetype ?? undefined);
+        (list ? actions.inList(list) : actions.holding(entryId).list).rename(
+          entryId,
+          name,
+          stored?.filename.filetype ?? undefined,
+        );
       onDone();
     },
     onCancel: onDone,

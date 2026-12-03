@@ -18,6 +18,7 @@ import {
   useDraftLists,
   useOwnerDrafts,
 } from "@/client/query/useOwnerDrafts";
+import { useSpaceMounts } from "@/client/query/useSpaceMounts";
 import { useWorks } from "@/client/query/useWorks";
 import type { ReviewFileTarget } from "@/client/query/work-draft-files";
 import { InlineErrorRow } from "@/components/app/InlineErrorRow";
@@ -66,8 +67,10 @@ export type ChangesScope = {
   drafts: readonly { id: string; name: string | null }[];
   count: number;
   space: DraftListScope | null;
+  personal: DraftListScope | null;
   attached: readonly DraftListScope[];
   spaceCount: number;
+  personalCount: number;
   attachedCount: number;
   elsewhere: { work: Work; count: number } | null;
 };
@@ -78,6 +81,8 @@ export function useChangesScope(projectId: string, chatThreadId: string | null):
     enabled: !picked,
   }).data?.length;
   const { works } = useWorks(projectId);
+  const { personalMount } = useSpaceMounts(projectId);
+  const personalSpaceId = personalMount?.targetSpaceId ?? null;
   const chatWorkId = useDisplayedThread(projectId, chatThreadId)?.workId ?? null;
   const shell = useShellTreeVersion();
   const changed = shell?.draftId === draftId && draftId ? shell.changeCount : null;
@@ -114,8 +119,16 @@ export function useChangesScope(projectId: string, chatThreadId: string | null):
     }
     const summaries = [...byList.values()];
     const space = summaries.find((entry) => entry.scope === "space") ?? null;
-    const attached = summaries.filter((entry) => entry.scope === "attached");
+    const personal = personalSpaceId
+      ? (summaries.find(
+          (entry) => entry.scope === "attached" && entry.targetSpaceId === personalSpaceId,
+        ) ?? null)
+      : null;
+    const attached = summaries.filter(
+      (entry) => entry.scope === "attached" && entry.targetSpaceId !== personalSpaceId,
+    );
     const spaceCount = space ? listPendingCount(space) : 0;
+    const personalCount = personal ? listPendingCount(personal) : 0;
     const attachedCount = attached.reduce((sum, entry) => sum + listPendingCount(entry), 0);
     const others = (works ?? [])
       .filter((other) => other.id !== work?.id && !isWorkArchived(other))
@@ -129,12 +142,26 @@ export function useChangesScope(projectId: string, chatThreadId: string | null):
       drafts,
       count,
       space,
+      personal,
       attached,
       spaceCount,
+      personalCount,
       attachedCount,
       elsewhere,
     };
-  }, [picked, work, draftId, drafts, draftLists, lineageCount, works, chatWorkId, changed, shell]);
+  }, [
+    picked,
+    work,
+    draftId,
+    drafts,
+    draftLists,
+    lineageCount,
+    works,
+    personalSpaceId,
+    chatWorkId,
+    changed,
+    shell,
+  ]);
 }
 
 type DraftSection = {

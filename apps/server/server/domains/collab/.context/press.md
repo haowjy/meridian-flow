@@ -116,8 +116,9 @@ card reads each tree change it took as `undone` (`TurnDraftState`), by the comma
 it.
 
 The card's Undo (`reverse_turn`, [reversal](reversal.md)) takes back the turn's live changes.
-For a reply that also landed edits in Your files, the same command runs this restore on
-each touched draft after the live inverse. That combined Undo is not a press and has no
+For a Draft reply that also edited the Live account folders (`~/.mars/` or `~/.meridian/`),
+the same command runs this restore on each touched draft after the live inverse.
+Your files is a Space list and participates in the draft. That combined Undo is not a press and has no
 `unpress`. Draft-only replies still use the restore press. Both take back each write by the
 Undo rule, never by putting a text doc back to the turn's first version: that would also
 reverse whatever came after it (half of a later split).

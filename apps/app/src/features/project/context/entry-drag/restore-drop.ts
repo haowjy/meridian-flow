@@ -1,4 +1,5 @@
 import { t } from "@lingui/core/macro";
+import { loroRoomName } from "@meridian/contracts/protocol";
 import type { TrashEntry } from "@/client/query/useDocumentTrash";
 import type { TreeDestination } from "@/core/project-tree/tree-view";
 import { schemeLabel } from "../context-schemes";
@@ -36,11 +37,16 @@ export function planRestore(
   const folder = target.folder ? area.tree.entry(target.folder.entryId) : null;
   if (target.folder && folder?.kind !== "dir") return { kind: "none" };
   const into = folder?.entryId ?? area.tree.root.entryId;
-  const destinationName = folder?.name ?? schemeLabel(area.scheme);
+  const destinationName = folder?.name ?? area.name ?? schemeLabel(area.scheme);
   const system = entrySystem(area.scheme, area.owner);
+  const targetListId = area.tree.list ? loroRoomName({ kind: "tree", list: area.tree.list }) : null;
   if (
     (system !== "project" && system !== "user") ||
-    entries.some((entry) => entrySystem(entry.scheme, {}) !== system)
+    entries.some((entry) =>
+      targetListId
+        ? loroRoomName({ kind: "tree", list: entry.list }) !== targetListId
+        : entrySystem(entry.scheme, {}) !== system,
+    )
   )
     return { kind: "refuse", label: t`Can't restore into ${destinationName}` };
   const position = target.position;

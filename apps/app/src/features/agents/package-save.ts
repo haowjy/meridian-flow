@@ -25,7 +25,7 @@ export function packageFolderOf(path: string): string {
 }
 
 export function packageLabel({ level, folder }: PackageRef): string {
-  const root = level === "project" ? ".agents/" : "~/.agents/";
+  const root = level === "project" ? ".mars/" : "~/.mars/";
   return folder ? `${root}${folder}` : root;
 }
 

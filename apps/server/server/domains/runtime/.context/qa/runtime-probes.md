@@ -19,7 +19,7 @@ T=$(jq -r .threadId "$E/thread.json")
 compact() { K=$(node -p 'crypto.randomUUID()'); ./mf api POST "/api/threads/$T/controls" --data "{\"id\":\"$K\",\"control\":{\"kind\":\"compact\"}}" --json; }
 ```
 
-An Agent is a document under the project's `.agents` folder or the account's, and a
+An Agent is a document under the project's `.mars` folder or the account's, and a
 change to one is used only once its package is Saved (`POST /api/agents/save`); a
 probe that changes an Agent does that, then reads the new `selection` back from
 `GET /api/agents`.

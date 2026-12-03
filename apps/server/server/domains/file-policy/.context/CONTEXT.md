@@ -50,8 +50,9 @@ have mode `draftable` reads as `deny`, since landing it live would skip the revi
   refusal that no retry or re-read helps. A person never meets it. Production
   doesn't fill `aiAccessSettings` yet, so no model tool
   currently returns this reason.
-- **Mount modes.** Space is `draftable` (including its `.agents/` and Unfiled folders).
-  Your files (`~/`) and Scratch are `edit` (always Live), and Uploads is `read`.
+- **Mount modes.** Space is `draftable` (including its `.mars/` and Unfiled folders).
+  Personal Space (`~/spaces/me/`, Your files) is also `draftable`. Account files under
+  `~/.mars/` and `~/.meridian/` and Scratch are `edit` (always Live); Uploads is `read`.
   An attachment is `draftable` only in edit mode and with edit access in both Spaces. Review
   still shows the pending changes of a readable attachment if it becomes read-only; detaching
   hides them until reattached. The path's grant checks access

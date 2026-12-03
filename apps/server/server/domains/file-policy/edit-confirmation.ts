@@ -69,8 +69,11 @@ async function grantsCover(
       );
       if (
         !isFileAccessDenied(found) &&
-        (container.mountNodeId
-          ? container.mountNodeId === found.facts.mountNodeId
+        (container.target.through
+          ? container.mountNodeId === found.facts.mountNodeId &&
+            container.owner.kind === "project" &&
+            found.facts.owner.kind === "project" &&
+            container.owner.projectId === found.facts.owner.projectId
           : holds(container.target, found.facts))
       ) {
         covered = true;

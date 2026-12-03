@@ -102,9 +102,10 @@ The Work mutation boundary (`projects/adapters/work-projection-mutation.ts`)
 reads the Works and lineages a write names, including those that own its drafts,
 under the project key. `prepareWrite` and `mutate` check the key against the
 owners and mark them for pending-count reconciliation in the same transaction.
-One draft can have forks and tree records on its Space list and editable attached Space lists.
-Your files (`~/`) and Scratch stay Live. Crossing from Scratch into a draft creates a copy;
-applying it never moves or removes the Scratch original.
+One draft can have forks and tree records on its Space list, editable attached Space
+lists and the viewer's Personal Space (`~/spaces/me/`). Account files and Scratch
+stay Live. Crossing from Scratch into a draft creates a copy; applying it never
+moves or removes the Scratch original.
 The stored Work and draft counts contain only the owning Space's list. Review and the Work's
 draft-list route count current attachments the viewer can read. Detaching hides pending
 changes without disposing of them.

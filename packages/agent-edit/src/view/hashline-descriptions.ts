@@ -2,7 +2,7 @@ import type { DocumentViewDescriptions } from "./document-view.js";
 
 export const hashlineDescriptions: DocumentViewDescriptions = {
   read: "Read a document or section. Each paragraph has a block hash. For paging, in accepts 1-based block numbers.",
-  edit: 'Quote oldText to replace it with newText or remove it with newText: "". Batch edits to one document. Use position to insert or copy; use path#heading-slug to replace a whole section.',
+  edit: 'Quote oldText to replace it with newText or remove it with newText: "". Batch edits to one document. Use position to insert or copy; use path#heading-slug to replace a whole section. In draft mode changes go to the document\'s draft, including in `~/spaces/me/` and editable attachments. Account files under `~/.mars/` and `~/.meridian/`, and `.meridian/scratch/`, stay live.',
   readPath: "Document path, e.g. `manuscript/Chapter 1`. Append `#heading-slug` for one section. ",
   editPath: "Document path; append #heading-slug for one section.",
   readIn:

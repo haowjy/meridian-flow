@@ -1,6 +1,6 @@
 # Save an Agent
 
-A writer changes an Agent in the project's `.agents` folder or their own `~/.agents`, saves the
+A writer changes an Agent in the project's `.mars` folder or their own `~/.mars`, saves the
 package, and starts a chat that uses the saved version. The files are documents the writer and the
 AI edit like any other; a chat uses a package only once it is saved.
 

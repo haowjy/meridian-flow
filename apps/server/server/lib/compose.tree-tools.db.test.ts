@@ -6,7 +6,7 @@ import { and, eq } from "drizzle-orm";
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
 import { writeMarkdown } from "../domains/collab/test-support/bound-writes.js";
 import { createDrizzleLinkAheadRegistry } from "../domains/context/adapters/drizzle-link-ahead-registry.js";
-import { restoreWork, softDeleteWork } from "../domains/projects/index.js";
+import { ensurePersonalSpace, restoreWork, softDeleteWork } from "../domains/projects/index.js";
 import { createDrizzleThreadLock } from "../domains/runtime/adapters/drizzle-thread-lock.js";
 import { createDrizzleTreeListStore } from "../domains/tree/adapters/drizzle-tree-list-store.js";
 import { setTestHook } from "../shared/test-hooks.js";
@@ -240,17 +240,17 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
         script.reply(async (call) => {
           await call("write", { path, content });
         });
-      await put(live, "/spaces/atlas/map", "Original");
+      await put(live, "~/spaces/atlas/map", "Original");
       await aliceDraft.reply(async (call) => {
         await call("edit", {
-          path: "/spaces/atlas/map",
+          path: "~/spaces/atlas/map",
           edits: [{ oldText: "Original", newText: "Revised" }],
         });
-        await call("write", { path: "/spaces/atlas/new-folder/" });
+        await call("write", { path: "~/spaces/atlas/new-folder/" });
         await call("write", { path: "origin-note", content: "Origin note" });
       });
-      expect(await live.text("/spaces/atlas/map")).toContain("Original");
-      expect(await aliceDraft.text("/spaces/atlas/map")).toContain("Revised");
+      expect(await live.text("~/spaces/atlas/map")).toContain("Original");
+      expect(await aliceDraft.text("~/spaces/atlas/map")).toContain("Revised");
 
       const routes = selectDraftRouteServices(app);
       const review = (userId = USER_ID, listId?: string) =>
@@ -281,7 +281,7 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
       expect(restored.documents).toEqual([
         aliceItems.find(({ listId }) => listId === foreignList)?.documentId,
       ]);
-      expect(await aliceDraft.text("/spaces/atlas/map")).toContain("Original");
+      expect(await aliceDraft.text("~/spaces/atlas/map")).toContain("Original");
       expect((await review()).items).toEqual([]);
       expect((await review()).folders).toEqual([]);
 
@@ -290,7 +290,7 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
         userId: USER_ID,
         request: { commandId: randomUUID(), pressCommandId: restored.commandId },
       } as never);
-      expect(await aliceDraft.text("/spaces/atlas/map")).toContain("Revised");
+      expect(await aliceDraft.text("~/spaces/atlas/map")).toContain("Revised");
       expect((await review()).items.map(({ documentId }) => documentId).sort()).toEqual(
         aliceItems.map(({ documentId }) => documentId).sort(),
       );
@@ -344,16 +344,16 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
 
       await press(USER_ID, SOURCE_ID, "apply");
       expect(await live.text("origin-note")).toContain("Origin note");
-      expect(await live.text("/spaces/atlas/map")).toContain("Original");
+      expect(await live.text("~/spaces/atlas/map")).toContain("Original");
       const foreign = (await review()).lists?.find(({ listId }) => listId === foreignList);
       const applied = await press(USER_ID, foreignList, "apply", foreign?.saw);
-      expect(await live.text("/spaces/atlas/map")).toContain("Revised");
+      expect(await live.text("~/spaces/atlas/map")).toContain("Revised");
       await handlePressUndoRequest(routes, {
         projectId: PROJECT_ID,
         userId: USER_ID,
         request: { commandId: randomUUID(), pressCommandId: applied.commandId },
       } as never);
-      expect(await live.text("/spaces/atlas/map")).toContain("Original");
+      expect(await live.text("~/spaces/atlas/map")).toContain("Original");
 
       await put(aliceDraft, "origin-again", "Another origin note");
       const workCounts = async () =>
@@ -395,20 +395,20 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
       expect((await review()).folders).toEqual([]);
 
       await setMount({ mode: "edit" });
-      await put(live, "/spaces/atlas/retention", "Keep this file");
+      await put(live, "~/spaces/atlas/retention", "Keep this file");
       await aliceDraft.reply(async (call) => {
         await call("edit", {
-          path: "/spaces/atlas/retention",
+          path: "~/spaces/atlas/retention",
           edits: [{ oldText: "Keep", newText: "Retain" }],
         });
-        await call("move", { from: "/spaces/atlas/retention", to: "/spaces/atlas/retained" });
+        await call("move", { from: "~/spaces/atlas/retention", to: "~/spaces/atlas/retained" });
         await call("write", {
-          path: "/spaces/atlas/also-staged",
+          path: "~/spaces/atlas/also-staged",
           content: "Attached and restorable",
         });
       });
       await live.reply(async (call) => {
-        await call("delete", { path: "/spaces/atlas/retention" });
+        await call("delete", { path: "~/spaces/atlas/retention" });
       });
       const [trash] = await db
         .select({ id: schema.treeNodes.id, deleteId: schema.treeNodes.trashRecord })
@@ -903,9 +903,10 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
       });
 
       it("a reply that only moved, copied and created has a card, and its Undo takes it back", async () => {
+        await ensurePersonalSpace(db, USER_ID);
         const script = await start();
         const { call } = await script.begin();
-        await call("move", { from: "ch1", to: "~/mine" });
+        await call("move", { from: "ch1", to: "~/spaces/me/mine" });
         await call("move", { from: "ch2", to: "part1/" });
         await call("write", { path: "fresh", content: "Hi." });
         const sync = composed.app.documentSync;
@@ -946,7 +947,7 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
         expect(await ls(after, ".")).toContain("ch1");
         expect(await ls(after, ".")).toContain("ch2");
         expect(await ls(after, ".")).not.toContain("fresh");
-        expect(await ls(after, "~/")).not.toContain("mine");
+        expect(await ls(after, "~/spaces/me/")).not.toContain("mine");
         expect(
           await sync.getDocumentAndTreeChip(THREAD.threadId as never, THREAD.turnId as never),
         ).toMatchObject({ undone: true, control: "view_change" });
@@ -986,7 +987,8 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
         expect(ran).toBe(1);
       });
 
-      it("a Draft turn copies into Your files live and its card Undo also reverses the draft", async () => {
+      it("a Draft turn copies into the Personal Space draft and turn restore reverses both lists", async () => {
+        await ensurePersonalSpace(db, USER_ID);
         const script = await start();
         const drafting = runtimes.script(script.runtime, OTHER);
         const { call } = await drafting.begin();
@@ -995,13 +997,17 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
           edits: [{ oldText: "one", newText: "ONE" }],
         });
         expect(replaced.isError, text(replaced)).toBeFalsy();
-        const moved = await call("move", { from: "ch1", to: "~/mine" });
+        const moved = await call("move", { from: "ch1", to: "~/spaces/me/mine" });
         expect(moved.isError, text(moved)).toBeFalsy();
         expect(text(moved)).toContain("the original is still at");
         const { call: liveCall } = await script.begin();
-        expect(await ls(liveCall, "~/")).toContain("mine");
+        expect(await ls(liveCall, "~/")).toContain("spaces/");
+        expect(await ls(liveCall, "~/")).toContain(".mars/");
+        expect(await ls(liveCall, "~/spaces/")).toContain("me/");
+        expect(await ls(liveCall, "~/spaces/me/")).not.toContain("mine");
+        expect(await ls(call, "~/spaces/me/")).toContain("mine");
         expect(await ls(call, ".")).toContain("ch1");
-        expect(await drafting.text("~/mine")).toContain("Chapter ONE.");
+        expect(await drafting.text("~/spaces/me/mine")).toContain("Chapter ONE.");
         expect(await script.text("ch1")).toContain("Chapter one.");
         const draftedMove = await call("move", { from: "ch1", to: "part1/ch1" });
         expect(draftedMove.isError, text(draftedMove)).toBeFalsy();
@@ -1011,31 +1017,43 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
         ).toEqual(
           expect.arrayContaining([
             expect.objectContaining({ documentId: CH1, scope: "draft" }),
-            expect.objectContaining({ uri: "~/mine", scope: "live" }),
+            expect.objectContaining({ uri: "mine", scope: "draft" }),
           ]),
         );
-        expect(
-          await sync.getDocumentAndTreeChip(OTHER.threadId as never, OTHER.turnId as never),
-        ).toMatchObject({ control: "undo" });
-        await reverseTurnCard(script.runtime.app, {
-          threadId: THREAD.threadId as never,
-          turnId: OTHER.turnId as never,
-          userId: USER_ID as never,
-          commandId: randomUUID() as never,
+        const routes = selectDraftRouteServices(script.runtime.app);
+        const draft = await draftOf(OTHER_WORK_ID);
+        const review = await handleDraftListRequest(routes, {
+          draft,
+          userId: USER_ID,
+          projectId: PROJECT_ID,
+        } as never);
+        const personal = await script.runtime.app.spaceMounts.listForViewer({
+          spaceId: PROJECT_ID,
+          userId: USER_ID,
         });
-        expect(await drafting.text("part1/ch1")).toContain("Chapter ONE.");
-        const undone = await reverseTurnCard(script.runtime.app, {
-          threadId: OTHER.threadId as never,
-          turnId: OTHER.turnId as never,
-          userId: USER_ID as never,
-          commandId: randomUUID() as never,
-        });
-        expect(undone.status, JSON.stringify(undone)).toBe("reversed");
-        expect(await ls(liveCall, "~/")).not.toContain("mine");
+        expect(review.lists).toContainEqual(
+          expect.objectContaining({
+            targetSpaceId: personal.personalMount?.targetSpaceId,
+            scope: "attached",
+            canApply: true,
+            pendingDocumentCount: 1,
+          }),
+        );
+        const undone = await handlePressRequest(routes, {
+          projectId: PROJECT_ID,
+          userId: USER_ID,
+          request: {
+            commandId: randomUUID(),
+            verdict: "restore",
+            scope: { kind: "turn", turn: OTHER.turnId, draft },
+          },
+        } as never);
+        expect(undone.documents).toContain(CH1);
+        expect(await ls(call, "~/spaces/me/")).not.toContain("mine");
         expect(await drafting.text("ch1")).toContain("Chapter one.");
         expect(
           await sync.getDocumentAndTreeChip(OTHER.threadId as never, OTHER.turnId as never),
-        ).toMatchObject({ drafts: { [CH1]: "undone" }, undone: true });
+        ).toMatchObject({ drafts: { [CH1]: "undone" } });
       });
     });
 

@@ -84,7 +84,7 @@ export function describeWriteMode(input: {
     return {
       label: "archived in draft mode",
       instructions: [
-        "This Work's drafts and .meridian/scratch/ are frozen. Changes under ~/ still land live. Use `work unarchive` to edit this Work's drafts or notes. In auto-apply, changes outside .meridian/scratch/ land live, and this Work's drafts stay frozen.",
+        "This Work's drafts and .meridian/scratch/ are frozen. Changes to account files under ~/.mars/ and ~/.meridian/ still land live. Use `work unarchive` to edit this Work's drafts or notes. In auto-apply, changes outside .meridian/scratch/ land live, and this Work's drafts stay frozen.",
       ],
     };
   }
@@ -96,7 +96,7 @@ export function describeWriteMode(input: {
   return {
     label: "draft mode",
     instructions: [
-      "Your changes wait in this chat's draft for the writer to review, except changes under ~/ and .meridian/scratch/, which land live. " +
+      "Your changes wait in this chat's draft for the writer to review, including changes in ~/spaces/me/ and editable attachments. Account files under ~/.mars/ and ~/.meridian/, and .meridian/scratch/, stay live. " +
         (input.noWork
           ? "The draft belongs to this conversation: its forks and subagents write into it too, and a handoff starts a fresh one."
           : "The writer picks which of this Work's drafts the chat writes into; other chats on the same draft write into it too."),

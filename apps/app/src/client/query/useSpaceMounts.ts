@@ -1,3 +1,4 @@
+import { PERSONAL_SPACE_ALIAS } from "@meridian/contracts/address";
 import type {
   AttachSpaceMountInput,
   ExtractToSpaceRequest,
@@ -5,7 +6,7 @@ import type {
   UpdateSpaceMountInput,
 } from "@meridian/contracts/protocol";
 import { type QueryClient, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useMemo } from "react";
+import { useCallback, useMemo } from "react";
 import {
   attachSpaceMount,
   detachSpaceMount,
@@ -73,8 +74,21 @@ export function useSpaceMounts(projectId: string, options?: { enabled?: boolean 
     enabled: Boolean(projectId) && (options?.enabled ?? true),
     staleTime: 30_000,
   });
+  const mounts = query.data?.mounts ?? EMPTY_MOUNTS;
+  const personalMount = query.data?.personalMount ?? null;
+  const resolveMount = useCallback(
+    (alias: string | null | undefined): SpaceMountSummary | null => {
+      if (!alias) return null;
+      if (alias === PERSONAL_SPACE_ALIAS) return personalMount;
+      return mounts.find((mount) => mount.alias === alias) ?? null;
+    },
+    [mounts, personalMount],
+  );
   return {
-    mounts: query.data ?? EMPTY_MOUNTS,
+    mounts,
+    personalMount,
+    resolveMount,
+    isResolved: query.isSuccess,
     isLoading: query.isLoading,
     isError: query.isError,
     refetch: query.refetch,

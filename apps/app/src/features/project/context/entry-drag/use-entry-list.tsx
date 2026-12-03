@@ -119,6 +119,7 @@ export function useEntryList({
           const restored = plan.entries.map((entry) => ({
             ref: trashRef(entry),
             name: entry.name,
+            list: entry.list,
           }));
           restoreInto(restored, plan.destination);
           revealPlaced(
