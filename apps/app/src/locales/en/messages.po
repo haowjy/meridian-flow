@@ -5451,6 +5451,14 @@ msgid "Partial result"
 msgstr "Partial result"
 
 #: src/features/draft-review/usePressCommands.ts
+msgid "Partly applied"
+msgstr "Partly applied"
+
+#: src/features/draft-review/usePressCommands.ts
+msgid "Partly discarded"
+msgstr "Partly discarded"
+
+#: src/features/draft-review/usePressCommands.ts
 msgid "Partly undone"
 msgstr "Partly undone"
 

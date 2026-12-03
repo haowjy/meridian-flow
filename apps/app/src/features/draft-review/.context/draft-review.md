@@ -167,6 +167,10 @@ surfaces, and outlives them:
   (`DraftNotices.showPage`, from `useDocumentReview`), so a side panel opening or the chapter
   moving to the other pane keeps the notice; it never ends from a component's unmount.
 
+Apply, Discard, turn Undo and Undo of any of those show the same brief Space notice when the
+result reports skipped lists. It says whether part of the action landed and why a Space was
+skipped. The normal Apply or Discard notice still offers Undo for the changes that landed.
+
 An Apply's Undo takes a created document out of Live too; if main shows it, main opens its plain
 draft (`openDraftFile`). After a reload nothing offers a press's Undo.
 

@@ -493,26 +493,23 @@ export function createDrizzlePress(
   async function reviewLists(
     envelope: CommandEnvelope,
     action: ReviewAction,
-    holding: readonly DraftId[],
+    allLists: (access: Promise<PressAccess>) => Promise<PressList[]>,
   ): Promise<ListSelection> {
-    const [access, candidates] = await Promise.all([
-      accessOf(envelope),
+    const access = accessOf(envelope);
+    const [rights, candidates] = await Promise.all([
+      access,
       action.listId
         ? explicitList(action.listId)
         : usesAllLists(action)
-          ? listsHoldingDrafts(tx(), holding).then((lists) =>
-              projectLists(lists.map(({ projectId }) => projectId)),
-            )
+          ? allLists(access)
           : projectLists([envelope.projectId]),
     ]);
-    return selectLists(candidates, access, reviewPermission(action.verdict), action.listId);
+    return selectLists(candidates, rights, reviewPermission(action.verdict), action.listId);
   }
 
-  async function forkLists(envelope: CommandEnvelope, action: ReviewAction): Promise<PressList[]> {
-    if (!usesAllLists(action)) return (await reviewLists(envelope, action, [])).targets;
-    const access = await accessOf(envelope);
-    const lists = await projectLists([...access.keys()]);
-    return selectLists(lists, access, reviewPermission(action.verdict)).targets;
+  async function reviewListsHolding(holding: readonly DraftId[]): Promise<PressList[]> {
+    const lists = await listsHoldingDrafts(tx(), holding);
+    return projectLists(lists.map(({ projectId }) => projectId));
   }
 
   async function mutateLists<T>(
@@ -583,14 +580,17 @@ export function createDrizzlePress(
       );
     }
     const { scope } = request;
-    const [parts, forks] = await Promise.all([partsOf(scope), forkLists(envelope, request)]);
+    const [parts, { targets: forks }] = await Promise.all([
+      partsOf(scope),
+      reviewLists(envelope, request, async (access) => projectLists([...(await access).keys()])),
+    ]);
     const draftIds = parts.map(({ draft }) => draft);
     await saveLoadedForks(
       draftIds,
       forks.map(({ id }) => id),
     );
     const before = usesAllLists(request)
-      ? (await reviewLists(envelope, request, draftIds)).targets
+      ? (await reviewLists(envelope, request, () => reviewListsHolding(draftIds))).targets
       : forks;
 
     return runDocumentCommand(
@@ -602,7 +602,9 @@ export function createDrizzlePress(
           parts.map(({ draft }) => draft),
           envelope,
         );
-        const { targets, skippedLists } = await reviewLists(envelope, request, [...living]);
+        const { targets, skippedLists } = await reviewLists(envelope, request, () =>
+          reviewListsHolding([...living]),
+        );
         return mutateLists(
           targets.map(({ list }) => list),
           envelope,

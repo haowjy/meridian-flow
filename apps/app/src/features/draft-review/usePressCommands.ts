@@ -73,7 +73,18 @@ type PressTarget = { action: PressAction; documents: readonly string[] | null; w
 export type DraftItemRef = { documentId: string; itemKey: string; listId?: string };
 export type WorkDraftCommands = ReturnType<typeof usePressCommands>;
 
-function skippedNotice(key: string, title: string, skipped: readonly SkippedPressList[]) {
+function showSkippedSpaces(
+  key: string,
+  action: Verdict | "undo",
+  changed: boolean,
+  skipped: readonly SkippedPressList[] | undefined,
+) {
+  if (!skipped?.length) return;
+  const title = {
+    apply: () => (changed ? t`Partly applied` : t`Couldn't apply`),
+    discard: () => (changed ? t`Partly discarded` : t`Couldn't discard`),
+    undo: () => (changed ? t`Partly undone` : t`Couldn't undo`),
+  }[action]();
   const unavailable = skipped.filter(({ reason }) => reason === "unavailable").length;
   const readOnly = skipped.length - unavailable;
   notifyFailure({
@@ -243,12 +254,12 @@ export function usePressCommands({
         const answer = await unpress(pressed.commandId, pressed.drafts, scope);
         if (typeof answer === "string")
           return answer === "told" ? { ok: false, told: true } : { ok: false };
-        if (answer.skippedLists?.length)
-          skippedNotice(
-            `unpress:${pressed.commandId}`,
-            answer.documents.length || answer.tree.length ? t`Partly undone` : t`Couldn't undo`,
-            answer.skippedLists,
-          );
+        showSkippedSpaces(
+          `unpress:${pressed.commandId}`,
+          "undo",
+          answer.documents.length > 0 || answer.tree.length > 0,
+          answer.skippedLists,
+        );
         const created = rows().find((row) => row.documentId === main && row.isNew);
         if (verdict === "apply" && created && main && answer.tree.includes(main))
           for (const file of projectWorkDraftFiles([created], null))
@@ -349,17 +360,18 @@ export function usePressCommands({
       await refresh(scope);
       if (settled?.state !== "done" || settled.outcome?.status !== "done") return "failed";
       const result = settled.outcome.result as PressResult;
-      if (targetListId && result.skippedLists?.length)
-        skippedNotice(
-          `press:${record.sendId}`,
-          verdict === "apply" ? t`Couldn't apply` : t`Couldn't discard`,
-          result.skippedLists,
-        );
+      const took = [...new Set([...result.documents, ...result.items.map((item) => item.node)])];
+      showSkippedSpaces(
+        `press:${record.sendId}`,
+        verdict === "restore" ? "undo" : verdict,
+        took.length > 0,
+        result.skippedLists,
+      );
       return {
         commandId: record.sendId,
         drafts: pressed,
         trashed: result.trashed?.length ?? 0,
-        took: [...new Set([...result.documents, ...result.items.map((item) => item.node)])],
+        took,
         placement,
         landed,
       };
