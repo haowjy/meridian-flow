@@ -58,17 +58,19 @@ export function DraftDock({ dock }: { dock: DraftDockModel }) {
             className="ml-auto flex max-w-full shrink-0 items-center justify-end"
             onClick={(event) => event.stopPropagation()}
           >
-            <ReviewActions
-              scope="document"
-              labels={{
-                apply: t`Apply this chat's draft`,
-                discard: t`Discard this chat's draft`,
-              }}
-              density="full"
-              disabled={!dock.canCommand}
-              onDiscard={dock.discard}
-              onApply={dock.canApply ? dock.apply : undefined}
-            />
+            {dock.canDiscard || dock.canApply ? (
+              <ReviewActions
+                scope="document"
+                labels={{
+                  apply: t`Apply this chat's draft`,
+                  discard: t`Discard this chat's draft`,
+                }}
+                density="full"
+                disabled={!dock.canCommand}
+                onDiscard={dock.canDiscard ? dock.discard : undefined}
+                onApply={dock.canApply ? dock.apply : undefined}
+              />
+            ) : null}
           </div>
         </div>
       ) : null}
@@ -83,7 +85,8 @@ export function DraftDock({ dock }: { dock: DraftDockModel }) {
               depth={0}
               fault={null}
               active={false}
-              canApply={hasApply(file.item)}
+              canApply={file.canApply && hasApply(file.item)}
+              canDiscard={file.canDiscard}
               controller={dock.controller}
               touch={touch}
               notice={words.word(file.documentId)}

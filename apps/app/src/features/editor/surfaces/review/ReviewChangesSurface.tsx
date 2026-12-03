@@ -44,10 +44,8 @@ export function ReviewChangesSurface({ editor }: { editor: Editor }) {
   const draftId = page?.draftId ?? null;
   const draftList = useOwnerDrafts(mode?.projectId ?? null, mode?.draftId ?? null);
   const currentFile = documentId ? draftList.fileForDocument(documentId) : null;
-  const currentListScope = currentFile?.item.listId
-    ? draftList.lists?.find((entry) => entry.listId === currentFile.item.listId)
-    : undefined;
-  const canApply = currentListScope ? currentListScope.canApply : true;
+  const canApply = currentFile?.canApply ?? false;
+  const canDiscard = currentFile?.canDiscard ?? false;
   const currentListId = currentFile?.item.listId;
   const target = mode?.target ?? "live";
   const changeId = mode?.changeId ?? null;
@@ -84,6 +82,7 @@ export function ReviewChangesSurface({ editor }: { editor: Editor }) {
       const { mode, review } = latest.current;
       if (!mode || !review || review.controller.dispositionLocked) return;
       if (verdict === "apply" && !canApply) return;
+      if (verdict === "discard" && !canDiscard) return;
       const ref = {
         documentId: mode.documentId,
         itemKey: mode.itemKey,
@@ -103,6 +102,7 @@ export function ReviewChangesSurface({ editor }: { editor: Editor }) {
       focus: changeId,
       hidden,
       canApply,
+      canDiscard,
       labels: {
         apply: t`Apply`,
         discard: t`Discard`,
@@ -158,6 +158,7 @@ export function ReviewChangesSurface({ editor }: { editor: Editor }) {
     changeId,
     hidden,
     canApply,
+    canDiscard,
     currentListId,
     surface,
     pane,

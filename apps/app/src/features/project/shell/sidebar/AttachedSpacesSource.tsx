@@ -1,5 +1,6 @@
 import { plural, t } from "@lingui/core/macro";
 import { Plural, Trans } from "@lingui/react/macro";
+import type { DraftListScope } from "@meridian/contracts/drafts";
 import type { ProjectContextTreeScheme, SpaceMountSummary } from "@meridian/contracts/protocol";
 import { Link2, Lock, Pencil, Plus, Unlink } from "lucide-react";
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
@@ -49,7 +50,7 @@ import { NOWHERE, treePlace, useTreeNoticeWords } from "../../context/use-tree-n
 import { useShellTreeVersion } from "../../tree-version";
 import { useShownDraft } from "../../views";
 import { AttachSpaceDialog } from "./AttachSpaceDialog";
-import { type ChangesScope, ChangesSource, type ScopedListSummary } from "./ChangesSource";
+import { type ChangesScope, ChangesSource, listPendingCount } from "./ChangesSource";
 import { type SourceDrop, SourcePane } from "./SourcePane";
 
 const MOUNTED_CAPABILITIES: EntryCapabilities = ["copy"];
@@ -91,43 +92,54 @@ export function AttachedSpacesSource({
     notices.snapshot,
     notices.snapshot,
   );
-  const seenDetachedRef = useRef<Map<string, ScopedListSummary>>(new Map());
   const mountedTargetIds = useMemo(
     () => new Set(mounts.map((mount) => mount.targetSpaceId)),
     [mounts],
   );
   const detachedScopes = useMemo(() => {
+    void noticeRevision;
     const noticeBases = [
       ...changes.drafts.map((draft) => draft.id),
       ...(changes.work ? [workNoticeKey(changes.work.id)] : []),
     ];
-    const hasNotice = (listId: string) =>
-      noticeBases.some((base) => notices.get(listNoticeKey(base, listId)) !== null);
-    const active = changes.attached.filter(
-      (entry) =>
+    const byId = new Map<string, DraftListScope>();
+    for (const entry of changes.attached) {
+      if (
         entry.targetSpaceId !== null &&
         !mountedTargetIds.has(entry.targetSpaceId) &&
-        (entry.count > 0 || hasNotice(entry.listId)),
-    );
-    const byId = new Map<string, ScopedListSummary>();
-    for (const entry of active) {
-      byId.set(entry.listId, entry);
-      seenDetachedRef.current.set(entry.listId, entry);
-    }
-    for (const [listId, remembered] of seenDetachedRef.current) {
-      if (byId.has(listId)) continue;
-      if (
-        remembered.targetSpaceId &&
-        !mountedTargetIds.has(remembered.targetSpaceId) &&
-        hasNotice(listId)
+        listPendingCount(entry) > 0
       ) {
-        byId.set(listId, { ...remembered, count: 0 });
-      } else {
-        seenDetachedRef.current.delete(listId);
+        byId.set(entry.listId, entry);
       }
     }
+    for (const notice of notices.forProject(projectId)) {
+      if (!notice.listId || !notice.targetSpaceId) continue;
+      if (mountedTargetIds.has(notice.targetSpaceId) || byId.has(notice.listId)) continue;
+      const matchesScope = noticeBases.some(
+        (base) => listNoticeKey(base, notice.listId) === notice.draftId,
+      );
+      if (!matchesScope) continue;
+      byId.set(notice.listId, {
+        listId: notice.listId,
+        scope: "attached",
+        targetSpaceId: notice.targetSpaceId,
+        pendingDocumentCount: 0,
+        pendingFolderCount: 0,
+        canApply: false,
+        canDiscard: false,
+        saw: null,
+      });
+    }
     return [...byId.values()];
-  }, [changes.attached, changes.drafts, changes.work, mountedTargetIds, notices, noticeRevision]);
+  }, [
+    projectId,
+    changes.attached,
+    changes.drafts,
+    changes.work,
+    mountedTargetIds,
+    notices,
+    noticeRevision,
+  ]);
 
   const { projects } = useProjectListStatus();
   const spaceNameOf = (targetSpaceId: string | null) =>
@@ -135,7 +147,7 @@ export function AttachedSpacesSource({
     t`Detached space`;
 
   const attachedByTarget = useMemo(() => {
-    const map = new Map<string, ScopedListSummary>();
+    const map = new Map<string, DraftListScope>();
     for (const entry of changes.attached) {
       if (entry.targetSpaceId) map.set(entry.targetSpaceId, entry);
     }
@@ -167,35 +179,33 @@ export function AttachedSpacesSource({
             <ListLine iconSlot status>
               <Trans>Loading…</Trans>
             </ListLine>
+          ) : mounts.length === 0 && detachedScopes.length === 0 ? (
+            <div className="px-1">
+              <ListLine>
+                <Trans>No spaces attached</Trans>
+              </ListLine>
+              {canEditSpace ? (
+                <Button variant="quiet" size="xs" onClick={openAttach}>
+                  <Trans>Attach space…</Trans>
+                </Button>
+              ) : null}
+            </div>
           ) : (
             <>
-              {mounts.length === 0 ? (
-                <div className="px-1">
-                  <ListLine>
-                    <Trans>No spaces attached</Trans>
-                  </ListLine>
-                  {canEditSpace ? (
-                    <Button variant="quiet" size="xs" onClick={openAttach}>
-                      <Trans>Attach space…</Trans>
-                    </Button>
-                  ) : null}
-                </div>
-              ) : (
-                mounts.map((mount) => (
-                  <AttachedSpaceRow
-                    key={mount.nodeId}
-                    projectId={projectId}
-                    chatThreadId={chatThreadId}
-                    mount={mount}
-                    changes={changes}
-                    listScope={attachedByTarget.get(mount.targetSpaceId) ?? null}
-                    activeDocumentId={activeMountAlias === mount.alias ? activeDocumentId : null}
-                    onSelectFile={onSelectFile}
-                    onPicked={onPicked}
-                    onMountedArea={onMountedArea}
-                  />
-                ))
-              )}
+              {mounts.map((mount) => (
+                <AttachedSpaceRow
+                  key={mount.nodeId}
+                  projectId={projectId}
+                  chatThreadId={chatThreadId}
+                  mount={mount}
+                  changes={changes}
+                  listScope={attachedByTarget.get(mount.targetSpaceId) ?? null}
+                  activeDocumentId={activeMountAlias === mount.alias ? activeDocumentId : null}
+                  onSelectFile={onSelectFile}
+                  onPicked={onPicked}
+                  onMountedArea={onMountedArea}
+                />
+              ))}
               {detachedScopes.map((entry) => (
                 <DetachedSpaceChangesRow
                   key={entry.listId}
@@ -239,7 +249,7 @@ function AttachedSpaceRow({
   chatThreadId: string | null;
   mount: SpaceMountSummary;
   changes: ChangesScope;
-  listScope: ScopedListSummary | null;
+  listScope: DraftListScope | null;
   activeDocumentId: string | null;
   onSelectFile: (
     scheme: ProjectContextTreeScheme,
@@ -254,7 +264,7 @@ function AttachedSpaceRow({
     canEditSpace,
     canEditTarget,
   } = useMountEditable(projectId, mount);
-  const pendingCount = listScope?.count ?? 0;
+  const pendingCount = listScope ? listPendingCount(listScope) : 0;
   const [open, setOpen] = useState(activeDocumentId !== null || pendingCount > 0);
   const [confirmDetach, setConfirmDetach] = useState(false);
   const shell = useShellTreeVersion();
@@ -488,7 +498,9 @@ function AttachedSpaceRow({
             controller={commands}
             listFilter={listFilter}
             treeList={treeList}
-            canApply={listScope?.canApply ?? false}
+            canApply={effectiveEditable && (listScope?.canApply ?? false)}
+            canDiscard={listScope?.canDiscard ?? false}
+            nested
             isOpen={(file) =>
               file.documentId === activeDocumentId &&
               shownDraft(file.documentId)?.draftId === file.item.draftId
@@ -570,10 +582,11 @@ function DetachedSpaceChangesRow({
   chatThreadId: string | null;
   name: string;
   changes: ChangesScope;
-  listScope: ScopedListSummary;
+  listScope: DraftListScope;
   activeDocumentId: string | null;
   onPicked?: () => void;
 }) {
+  const pendingCount = listPendingCount(listScope);
   const [open, setOpen] = useState(true);
   const shownDraft = useShownDraft(projectId, chatThreadId);
   const draftIds = useMemo(() => changes.drafts.map((draft) => draft.id), [changes.drafts]);
@@ -602,11 +615,11 @@ function DetachedSpaceChangesRow({
         title={name}
         meta={
           <span className="inline-flex items-center gap-1.5">
-            {listScope.count > 0 ? (
+            {pendingCount > 0 ? (
               <Chip kind="count" tone="jade">
-                <span aria-hidden>{listScope.count}</span>
+                <span aria-hidden>{pendingCount}</span>
                 <span className="sr-only">
-                  {plural(listScope.count, {
+                  {plural(pendingCount, {
                     one: "# change to review",
                     other: "# changes to review",
                   })}
@@ -629,6 +642,8 @@ function DetachedSpaceChangesRow({
             listFilter={listFilter}
             treeList={treeList}
             canApply={false}
+            canDiscard={listScope.canDiscard}
+            nested
             isOpen={(file) =>
               file.documentId === activeDocumentId &&
               shownDraft(file.documentId)?.draftId === file.item.draftId

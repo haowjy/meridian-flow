@@ -79,6 +79,7 @@ export function useAttachSpaceMount(projectId: string) {
     mutationFn: (input: AttachSpaceMountInput) => attachSpaceMount(projectId, input),
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: projectQueryKeys.mounts(projectId) });
+      void queryClient.invalidateQueries({ queryKey: projectQueryKeys.draftsOf(projectId) });
     },
   });
 }
@@ -90,6 +91,7 @@ export function useUpdateSpaceMount(projectId: string) {
       updateSpaceMount(projectId, nodeId, input),
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: projectQueryKeys.mounts(projectId) });
+      void queryClient.invalidateQueries({ queryKey: projectQueryKeys.draftsOf(projectId) });
     },
   });
 }
@@ -100,6 +102,7 @@ export function useDetachSpaceMount(projectId: string) {
     mutationFn: (nodeId: string) => detachSpaceMount(projectId, nodeId),
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: projectQueryKeys.mounts(projectId) });
+      void queryClient.invalidateQueries({ queryKey: projectQueryKeys.draftsOf(projectId) });
     },
   });
 }

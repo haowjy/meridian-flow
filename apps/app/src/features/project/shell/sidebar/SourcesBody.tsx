@@ -167,7 +167,7 @@ function SpaceDraftHeader() {
     useWriteSources();
   const shownDraft = useShownDraft(projectId, chatThreadId);
   const listFilter = useMemo(
-    () => ({ listId: changes.space?.listId ?? null, includeUnscoped: true }),
+    () => ({ listId: changes.space?.listId ?? null }),
     [changes.space?.listId],
   );
   return (
@@ -177,7 +177,8 @@ function SpaceDraftHeader() {
       scope={changes}
       controller={changesCommands}
       listFilter={listFilter}
-      canApply={changes.space?.canApply ?? true}
+      canApply={changes.space?.canApply ?? false}
+      canDiscard={changes.space?.canDiscard ?? false}
       showElsewhere
       isOpen={(file) =>
         file.documentId === activeDocumentId &&
@@ -209,7 +210,8 @@ function HomeDraftHeader() {
       controller={homeCommands}
       listFilter={listFilter}
       treeList={homeTreeList}
-      canApply={changes.home?.canApply ?? true}
+      canApply={changes.home?.canApply ?? false}
+      canDiscard={changes.home?.canDiscard ?? false}
       isOpen={(file) =>
         file.documentId === activeDocumentId &&
         shownDraft(file.documentId)?.draftId === file.item.draftId

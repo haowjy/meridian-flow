@@ -34,7 +34,10 @@ it("paints a document's draft only in the host that shows it", async () => {
   (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   queryClient.setQueryData(projectQueryKeys.drafts(projectId, owner), {
-    items: [{ itemKey: "item", documentId: "chapter" }],
+    items: [{ listId: "list-1", itemKey: "item", documentId: "chapter" }],
+    folders: [],
+    lists: [],
+    saw: null,
   });
   setDocumentView(accountId, projectId, "chapter", { pin: { draftId: owner, itemKey: "item" } });
   let main: DocumentReview | null = null;

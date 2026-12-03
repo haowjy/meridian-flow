@@ -1,5 +1,5 @@
 import { addressTitle } from "@meridian/contracts";
-import type { DraftItem } from "@meridian/contracts/drafts";
+import type { DraftItem, DraftListScope } from "@meridian/contracts/drafts";
 import { readSegment } from "@meridian/contracts/protocol";
 import type { TreeView } from "@/core/project-tree/tree-view";
 import type { TreeLocation } from "@/lib/tree-address";
@@ -11,12 +11,15 @@ export type ReviewFileTarget = {
   contextLocation: TreeLocation | null;
   item: DraftItem;
   draftOnly: boolean;
+  canApply: boolean;
+  canDiscard: boolean;
 };
 
 export function projectWorkDraftFiles(
   items: readonly DraftItem[],
   tree: Pick<TreeView, "findDocument"> | null,
   mountAliasByList?: ReadonlyMap<string, string>,
+  scopesByList?: ReadonlyMap<string, Pick<DraftListScope, "canApply" | "canDiscard">>,
 ): ReviewFileTarget[] {
   return sortDraftFiles(
     items.map((item) => {
@@ -30,8 +33,8 @@ export function projectWorkDraftFiles(
             ...(location.mountAlias ? { mountAlias: location.mountAlias } : {}),
           }
         : (movedFrom ?? item.contextLocation);
-      const mountAlias =
-        baseLocation?.mountAlias ?? (item.listId ? mountAliasByList?.get(item.listId) : undefined);
+      const mountAlias = baseLocation?.mountAlias ?? mountAliasByList?.get(item.listId);
+      const scope = scopesByList?.get(item.listId);
       return {
         documentId: item.documentId,
         documentName: movedFrom
@@ -44,6 +47,8 @@ export function projectWorkDraftFiles(
           : null,
         item,
         draftOnly: item.isNew,
+        canApply: scope?.canApply ?? false,
+        canDiscard: scope?.canDiscard ?? false,
       };
     }),
   );

@@ -2,7 +2,7 @@ import { type DraftId, draftItemKey } from "@meridian/contracts";
 import type { DraftItem, DraftItemsResponse, DraftListScope } from "@meridian/contracts/drafts";
 import type { WorksSnapshot } from "@meridian/contracts/works";
 import { type QueryClient, useQueries } from "@tanstack/react-query";
-import { useCallback, useMemo, useRef, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useMemo, useRef, useSyncExternalStore } from "react";
 import { useOptionalDraftCommandOwner } from "@/client/account/account-context";
 import { listOwnerDrafts } from "@/client/api/drafts-api";
 import { useCreatedDrafts } from "./created-drafts";
@@ -26,7 +26,7 @@ export type OwnerDraftListStatus = ListQueryStatus<DraftItem> & {
   fileForDocument: (documentId: string | null | undefined) => ReviewFileTarget | null;
   draftId: string | null;
   folderIds: readonly string[] | null;
-  folders: readonly { id: string; listId?: string }[] | null;
+  folders: readonly { id: string; listId: string }[] | null;
   lists: readonly DraftListScope[] | null;
 };
 
@@ -131,7 +131,7 @@ export function useOwnerDraftLists(
     return map;
   }, [owners, enabled, read]);
   const created = useCreatedDrafts(projectId, listed);
-  return useMemo(() => {
+  const result = useMemo(() => {
     const lists = new Map<string, OwnerDraftListQuery>();
     owners.forEach((owner, index) => {
       const query = latest.current[index];
@@ -140,7 +140,7 @@ export function useOwnerDraftLists(
       const data = read
         ? {
             ...read,
-            folders: (read.folders ?? []).filter(
+            folders: read.folders.filter(
               (folder) => !commands?.holds(draftItemKey(owner as DraftId, folder.id)),
             ),
           }
@@ -161,6 +161,21 @@ export function useOwnerDraftLists(
     });
     return lists;
   }, [owners, read, created, commands, commandRevision]);
+  const pendingDocumentIds = useMemo(() => {
+    const ids = new Set<string>();
+    if (!enabled) return ids;
+    for (const list of result.values()) {
+      for (const item of list.data?.items ?? []) {
+        if (item.pending) ids.add(item.documentId);
+      }
+    }
+    return ids;
+  }, [enabled, result]);
+  useEffect(() => {
+    if (!commands || !enabled || pendingDocumentIds.size === 0) return;
+    commands.notices.clearAppliedForDocuments(projectId, pendingDocumentIds);
+  }, [commands, enabled, projectId, pendingDocumentIds]);
+  return result;
 }
 
 export function useOwnerDraftList(
@@ -241,6 +256,9 @@ export function useDraftLists(
       }
       const result = unwrapListQuery({ ...query, data: query.data?.items });
       const visible = result.data;
+      const scopesByList = query.data
+        ? new Map(query.data.lists.map((scope) => [scope.listId, scope]))
+        : undefined;
       const files = visible
         ? projectWorkDraftFiles(
             visible,
@@ -251,6 +269,7 @@ export function useDraftLists(
                   .at(0) ?? null,
             },
             mountAliasByList,
+            scopesByList,
           )
         : null;
       const byDocument = new Map(files?.map((file) => [file.documentId, file]));

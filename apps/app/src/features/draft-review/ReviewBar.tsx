@@ -36,14 +36,12 @@ export function ReviewBar() {
   const focused = rows.findIndex((row) => row.id === mode.changeId);
   const locked = review.controller.dispositionLocked;
   const currentFile = files.find((file) => file.documentId === mode.documentId);
-  const currentListScope = currentFile?.item.listId
-    ? draftList.lists?.find((entry) => entry.listId === currentFile.item.listId)
-    : undefined;
-  const canApplyDocument = currentListScope ? currentListScope.canApply : true;
+  const canApplyDocument = currentFile?.canApply ?? false;
+  const canDiscardDocument = currentFile?.canDiscard ?? false;
   const ref = {
     documentId: mode.documentId,
     itemKey: mode.itemKey,
-    ...(currentFile?.item.listId ? { listId: currentFile.item.listId } : {}),
+    ...(currentFile ? { listId: currentFile.item.listId } : {}),
   };
   const deleted = currentFile?.item.tree?.deleted;
   const live = mode.target === "live";
@@ -120,7 +118,7 @@ export function ReviewBar() {
             touch={touch}
           />
         </span>
-        {live ? (
+        {live && (canDiscardDocument || canApplyDocument) ? (
           <ReviewActions
             scope="document"
             labels={{
@@ -131,7 +129,7 @@ export function ReviewBar() {
             density="icon"
             touch={touch}
             disabled={locked}
-            onDiscard={(event) => pressChapter("discard", event)}
+            onDiscard={canDiscardDocument ? (event) => pressChapter("discard", event) : undefined}
             onApply={canApplyDocument ? (event) => pressChapter("apply", event) : undefined}
           />
         ) : null}

@@ -84,8 +84,6 @@ msgid "{0, plural, one {# change applied.} other {# changes applied.}}"
 msgstr "{0, plural, one {# change applied.} other {# changes applied.}}"
 
 #. placeholder {0}: chatState.toReview
-#. placeholder {0}: listScope.count
-#: src/features/project/shell/sidebar/AttachedSpacesSource.tsx
 #: src/features/project/shell/sidebar/ChatsBody.tsx
 msgid "{0, plural, one {# change to review} other {# changes to review}}"
 msgstr "{0, plural, one {# change to review} other {# changes to review}}"

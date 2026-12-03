@@ -270,14 +270,59 @@ export function ReadableProjectRoute({ project, user }: ReadableProjectRouteProp
       : undefined;
   const draftVersion = useDraftTreeVersion(draftItem?.draftId ?? null);
   const draftDeletes = draftItem?.tree?.deleted === true;
-  const draftTrees = useProjectTrees(draftVersion && !draftDeletes ? projectId : "", {
+  const draftTrees = useProjectTrees(
+    !mountAlias && draftVersion && !draftDeletes ? projectId : "",
+    {
+      version: draftVersion ?? undefined,
+    },
+  );
+  const endUndecided = draftItem === null;
+  const mountedDraftTree = useMountedTreeView(activeMount, {
+    enabled:
+      activeMount !== null &&
+      addressKind === "draft" &&
+      !endUndecided &&
+      !draftDeletes &&
+      draftVersion !== null,
     version: draftVersion ?? undefined,
   });
-  const endUndecided = draftItem === null;
+  const mountedReviewTree: TreeViewResult = activeMount
+    ? endUndecided || draftDeletes
+      ? mountedTree
+      : mountedDraftTree
+    : { tree: null, isComplete: !spaceMounts.isLoading, isError: spaceMounts.isError };
   const reviewTree = endUndecided || draftDeletes ? trees : draftTrees;
   const draftAddress = useMemo((): ReplayAddress | undefined => {
     if (addressKind !== "draft") return undefined;
     if (!closingDocumentId) return { kind: "absent" };
+    if (mountAlias) {
+      if (spaceMounts.isLoading) return undefined;
+      if (!activeMount) return { kind: "absent" };
+      const file =
+        draftItem !== undefined
+          ? (mountedReviewTree.tree?.findDocument(closingDocumentId) ?? null)
+          : null;
+      if (!file) {
+        if (!mountedReviewTree.isComplete || draftItem === undefined) return undefined;
+        if (endUndecided && standing.kind !== "in-trash" && standing.kind !== "purged")
+          return undefined;
+        return { kind: "absent" };
+      }
+      return resolveReplayAddress({
+        projectId: activeMount.targetSpaceId,
+        accountId: user.userId,
+        destination: {
+          kind: "document",
+          scheme: "space",
+          mountAlias: activeMount.alias,
+          path: file.path,
+        },
+        workId: null,
+        rootThreadId: null,
+        tree: mountedReviewTree,
+        boundDocumentId: closingDocumentId,
+      });
+    }
     const place = draftItem !== undefined ? reviewTree.find(closingDocumentId) : null;
     if (!place) {
       if (!reviewTree.isComplete || draftItem === undefined) return undefined;
@@ -302,6 +347,10 @@ export function ReadableProjectRoute({ project, user }: ReadableProjectRouteProp
   }, [
     addressKind,
     closingDocumentId,
+    mountAlias,
+    spaceMounts.isLoading,
+    activeMount,
+    mountedReviewTree,
     draftItem,
     reviewTree,
     endUndecided,
@@ -402,7 +451,12 @@ export function ReadableProjectRoute({ project, user }: ReadableProjectRouteProp
       );
   }, [routePlace, addressDocumentId, markedId, navigation, location]);
   const presentedDestination = routeTrashed ? null : documentDestination;
-  const addressFailed = addressKind === "plain" ? addressTree.isError : reviewTree.isError;
+  const addressFailed =
+    addressKind === "plain"
+      ? addressTree.isError
+      : mountAlias
+        ? mountedReviewTree.isError
+        : reviewTree.isError;
   const documentIssue: ProjectRouteIssue | undefined = !presentedDestination
     ? undefined
     : !documentResult

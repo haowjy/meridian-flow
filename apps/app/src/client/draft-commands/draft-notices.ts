@@ -11,7 +11,14 @@ type NoticeSubject =
   | { kind: "drafts"; count: number }
   | { kind: "deletes"; count: number };
 
-type Base = { id: number; projectId: string; draftId: string; surface: NoticeSurface };
+type Base = {
+  id: number;
+  projectId: string;
+  draftId: string;
+  surface: NoticeSurface;
+  listId?: string | null;
+  targetSpaceId?: string | null;
+};
 
 export const workNoticeKey = (workId: string) => `work:${workId}`;
 export const listNoticeKey = (key: string, listId?: string | null) =>
@@ -41,6 +48,8 @@ type DiscardInput = {
   projectId: string;
   draftId: string;
   surface: NoticeSurface;
+  listId?: string | null;
+  targetSpaceId?: string | null;
   scope: "draft" | "change" | "deleted";
   name: string;
   count?: number;
@@ -68,6 +77,28 @@ export class DraftNotices {
 
   get(draftId: string): DraftNotice | null {
     return this.notices.get(draftId) ?? null;
+  }
+
+  forProject(projectId: string): DraftNotice[] {
+    const matched: DraftNotice[] = [];
+    for (const notice of this.notices.values()) {
+      if (notice.projectId === projectId) matched.push(notice);
+    }
+    return matched;
+  }
+
+  clearAppliedForDocuments(projectId: string, documentIds: ReadonlySet<string>) {
+    if (documentIds.size === 0) return;
+    let cleared = false;
+    for (const notice of [...this.notices.values()]) {
+      if (notice.projectId !== projectId || notice.kind !== "applied") continue;
+      if (notice.documents.some((doc) => documentIds.has(doc.documentId))) {
+        this.notices.delete(notice.draftId);
+        this.onEnd?.(notice.draftId, notice.id);
+        cleared = true;
+      }
+    }
+    if (cleared) this.publish();
   }
 
   forDocument(

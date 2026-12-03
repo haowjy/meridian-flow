@@ -1,5 +1,6 @@
 import { t } from "@lingui/core/macro";
 import { Plural, Trans } from "@lingui/react/macro";
+import type { DraftListScope } from "@meridian/contracts/drafts";
 import type { TreeListRef } from "@meridian/contracts/protocol";
 import type { Work } from "@meridian/contracts/works";
 import { isWorkArchived } from "@meridian/contracts/works";
@@ -56,22 +57,17 @@ import { type NoticePlace, useTreeNoticeWords } from "../../context/use-tree-not
 import { reviewCount, useDraftsTreeChanges, useShellTreeVersion } from "../../tree-version";
 import { useScopeDraftOwner, useWorkScope } from "../../use-work-scope";
 
-export type ScopedListSummary = {
-  listId: string;
-  scope: "space" | "attached" | "home";
-  targetSpaceId: string | null;
-  count: number;
-  canApply: boolean;
-};
+export const listPendingCount = (scope: DraftListScope): number =>
+  scope.pendingDocumentCount + scope.pendingFolderCount;
 
 export type ChangesScope = {
   work: Work | null;
   draftId: string;
   drafts: readonly { id: string; name: string | null }[];
   count: number;
-  space: ScopedListSummary | null;
-  home: ScopedListSummary | null;
-  attached: readonly ScopedListSummary[];
+  space: DraftListScope | null;
+  home: DraftListScope | null;
+  attached: readonly DraftListScope[];
   spaceCount: number;
   homeCount: number;
   attachedCount: number;
@@ -101,59 +97,30 @@ export function useChangesScope(projectId: string, chatThreadId: string | null):
   const draftLists = useDraftLists(projectId, draftIds, { enabled: draftIds.length > 0 });
   return useMemo(() => {
     const count = picked ? reviewCount(shell, picked) : (changed ?? lineageCount ?? 0);
-    const byList = new Map<
-      string,
-      {
-        listId: string;
-        scope: "space" | "attached" | "home";
-        targetSpaceId: string | null;
-        count: number;
-        canApply: boolean;
-      }
-    >();
-    let unscopedSpaceCount = 0;
+    const byList = new Map<string, DraftListScope>();
     for (const status of draftLists.values()) {
       for (const entry of status.lists ?? []) {
         const existing = byList.get(entry.listId);
         if (existing) {
-          existing.canApply = existing.canApply && entry.canApply;
-        } else {
           byList.set(entry.listId, {
-            listId: entry.listId,
-            scope: entry.scope,
-            targetSpaceId: entry.targetSpaceId,
-            count: 0,
-            canApply: entry.canApply,
+            ...existing,
+            pendingDocumentCount: existing.pendingDocumentCount + entry.pendingDocumentCount,
+            pendingFolderCount: existing.pendingFolderCount + entry.pendingFolderCount,
+            canApply: existing.canApply && entry.canApply,
+            canDiscard: existing.canDiscard && entry.canDiscard,
           });
-        }
-      }
-      for (const file of status.files ?? []) {
-        const listId = file.item.listId;
-        if (listId && byList.has(listId)) {
-          const entry = byList.get(listId);
-          if (entry) entry.count += 1;
-        } else if (!listId) {
-          unscopedSpaceCount += 1;
-        }
-      }
-      for (const folder of status.folders ?? []) {
-        const listId = folder.listId;
-        if (listId && byList.has(listId)) {
-          const entry = byList.get(listId);
-          if (entry) entry.count += 1;
-        } else if (!listId) {
-          unscopedSpaceCount += 1;
+        } else {
+          byList.set(entry.listId, { ...entry });
         }
       }
     }
     const summaries = [...byList.values()];
-    const rawSpace = summaries.find((entry) => entry.scope === "space") ?? null;
-    const space = rawSpace ? { ...rawSpace, count: rawSpace.count + unscopedSpaceCount } : null;
+    const space = summaries.find((entry) => entry.scope === "space") ?? null;
     const home = summaries.find((entry) => entry.scope === "home") ?? null;
     const attached = summaries.filter((entry) => entry.scope === "attached");
-    const spaceCount = space ? space.count : unscopedSpaceCount;
-    const homeCount = home?.count ?? 0;
-    const attachedCount = attached.reduce((sum, entry) => sum + entry.count, 0);
+    const spaceCount = space ? listPendingCount(space) : 0;
+    const homeCount = home ? listPendingCount(home) : 0;
+    const attachedCount = attached.reduce((sum, entry) => sum + listPendingCount(entry), 0);
     const others = (works ?? [])
       .filter((other) => other.id !== work?.id && !isWorkArchived(other))
       .filter((other) => reviewCount(shell, other) > 0)
@@ -190,7 +157,6 @@ type DraftSection = {
 
 export type ChangesListFilter = {
   listId: string | null;
-  includeUnscoped?: boolean;
 };
 
 export function ChangesSource({
@@ -201,7 +167,9 @@ export function ChangesSource({
   onPicked,
   listFilter,
   treeList,
-  canApply = true,
+  canApply = false,
+  canDiscard = false,
+  nested = false,
   showElsewhere = false,
   className,
 }: {
@@ -213,6 +181,8 @@ export function ChangesSource({
   listFilter?: ChangesListFilter;
   treeList?: TreeListRef | null;
   canApply?: boolean;
+  canDiscard?: boolean;
+  nested?: boolean;
   showElsewhere?: boolean;
   className?: string;
 }) {
@@ -341,46 +311,47 @@ export function ChangesSource({
     : sections.find((section) => section.list.status === "error")?.list;
   const [onlyFolder] = changedFolders;
   const [changesOpen, setChangesOpen] = useState(true);
-  const spaceActions = hasFiles ? (
-    <ReviewActions
-      scope="all"
-      density="full"
-      touch={touch}
-      disabled={controller.dispositionLocked}
-      onDiscard={() => {
-        void controller.pressDraft(
-          "discard",
-          files.length === 0 && changedFolders.length === 1 && onlyFolder ? onlyFolder.name : null,
-          snapshots(),
-        );
-      }}
-      onApply={
-        canApply && files.every((file) => hasApply(file.item))
-          ? () => void controller.pressDraft("apply", null, snapshots())
-          : undefined
-      }
-    />
-  ) : goneRows ? (
-    <ReviewActions
-      scope="all"
-      density="full"
-      touch={touch}
-      disabled
-      onDiscard={NOTHING}
-      onApply={canApply ? NOTHING : undefined}
-    />
-  ) : null;
+  const canApplyAll = canApply && files.every((file) => hasApply(file.item));
+  const spaceActions =
+    hasFiles && (canDiscard || canApplyAll) ? (
+      <ReviewActions
+        scope="all"
+        density="full"
+        touch={touch}
+        disabled={controller.dispositionLocked}
+        className={nested && !touch ? "gap-1" : undefined}
+        onDiscard={
+          canDiscard
+            ? () => {
+                void controller.pressDraft(
+                  "discard",
+                  files.length === 0 && changedFolders.length === 1 && onlyFolder
+                    ? onlyFolder.name
+                    : null,
+                  snapshots(),
+                );
+              }
+            : undefined
+        }
+        onApply={
+          canApplyAll ? () => void controller.pressDraft("apply", null, snapshots()) : undefined
+        }
+      />
+    ) : goneRows && (canDiscard || canApply) ? (
+      <ReviewActions
+        scope="all"
+        density="full"
+        touch={touch}
+        disabled
+        className={nested && !touch ? "gap-1" : undefined}
+        onDiscard={canDiscard ? NOTHING : undefined}
+        onApply={canApply ? NOTHING : undefined}
+      />
+    ) : null;
 
   const hasSection = hasFiles || goneRows || sections.some((section) => section.applying);
-  const loadingChanges =
-    !hasSection &&
-    status === "loading" &&
-    (!listFilter || listFilter.includeUnscoped) &&
-    scope.count > 0;
-  const loadError =
-    !hasSection && status && status !== "loading" && (!listFilter || listFilter.includeUnscoped)
-      ? status
-      : null;
+  const loadingChanges = !hasSection && status === "loading" && isOriginList && scope.count > 0;
+  const loadError = !hasSection && status && status !== "loading" && isOriginList ? status : null;
   const appliedNotice =
     notice?.kind === "applied" && notice.surface.kind === "changes" && notice.trashed > 0
       ? notice
@@ -404,6 +375,7 @@ export function ChangesSource({
           <ListSectionHeader
             level={3}
             label={t`Changes`}
+            className={nested ? "mx-0" : undefined}
             fold={{ open: changesOpen, onToggle: setChangesOpen }}
             foldedMark={
               localCount > 0 ? (
@@ -417,7 +389,9 @@ export function ChangesSource({
           {changesOpen ? (
             <>
               {touch && spaceActions ? (
-                <div className="mx-2 flex items-center justify-end pb-1">{spaceActions}</div>
+                <div className={cn("flex items-center justify-end pb-1", nested ? "mx-0" : "mx-2")}>
+                  {spaceActions}
+                </div>
               ) : null}
               {sections.map((section) => (
                 <DraftChangesSection
@@ -427,6 +401,8 @@ export function ChangesSource({
                   shown={shown.get(section.draftId) ?? []}
                   controller={controller}
                   canApply={canApply}
+                  canDiscard={canDiscard}
+                  nested={nested}
                   notice={notice}
                   wordOf={wordsOf(section)}
                   touch={touch}
@@ -480,12 +456,8 @@ function draftSection({
   applying: boolean;
   folded: (folder: string) => boolean;
 }): DraftSection {
-  const matchesList = (itemListId: string | undefined) => {
-    if (!listFilter) return true;
-    if (listFilter.listId && itemListId === listFilter.listId) return true;
-    if (!itemListId && listFilter.includeUnscoped) return true;
-    return false;
-  };
+  const matchesList = (itemListId: string) =>
+    !listFilter || (listFilter.listId !== null && itemListId === listFilter.listId);
   const listedFiles = (list.files ?? []).filter((file) => matchesList(file.item.listId));
   const visibleFolders = new Set(
     (list.folders ?? []).filter((folder) => matchesList(folder.listId)).map((folder) => folder.id),
@@ -553,6 +525,8 @@ function DraftChangesSection({
   shown,
   controller,
   canApply,
+  canDiscard,
+  nested,
   notice,
   wordOf,
   touch,
@@ -567,6 +541,8 @@ function DraftChangesSection({
   shown: readonly WithGone<ChangeItem, ChangeItem>[];
   controller: WorkDraftCommands;
   canApply: boolean;
+  canDiscard: boolean;
+  nested: boolean;
   notice: DraftNotice | null;
   wordOf: (key: string) => ReactNode;
   touch: boolean;
@@ -588,7 +564,7 @@ function DraftChangesSection({
         </h4>
       ) : null}
       {applying ? (
-        <div className="px-2">
+        <div className={nested ? "px-0" : "px-2"}>
           <ListLine iconSlot status>
             <span className="inline-flex items-center gap-1.5">
               <Loader2 className="size-3 animate-spin" aria-hidden />
@@ -598,7 +574,7 @@ function DraftChangesSection({
         </div>
       ) : null}
       {shown.length > 0 ? (
-        <ul className="flex flex-col px-2">
+        <ul className={cn("flex flex-col", nested ? "px-0" : "px-2")}>
           {shown.map(({ row: item, gone }) => {
             if (gone)
               return (
@@ -662,6 +638,7 @@ function DraftChangesSection({
                 fault={tree?.faults.get(file.documentId) ?? null}
                 active={isOpen(file)}
                 canApply={canApply && hasApply(file.item)}
+                canDiscard={canDiscard}
                 controller={controller}
                 touch={touch}
                 notice={wordOf(file.documentId)}
