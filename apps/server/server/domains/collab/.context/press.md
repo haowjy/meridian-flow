@@ -105,8 +105,10 @@ reloads read the same state.
 - The answer names only the documents and nodes the press changed, so a press that changed
   nothing names none and makes no Undo step.
 
-What a restore took back is recorded in the one ledger every Undo reads, `document_edits`, not
-in `press_changes`: one `undo` receipt per document (`actionId` and `commandId` the press), a part
+What a restore took back is recorded in `document_edits`, the ledger the model's writes, `reverse_turn`
+and the model's `undo` and `revert` read, not in `press_changes`. (Apply and Discard keep their own
+records, `press_changes` for text and `apply_command_trees` for tree changes, which their `unpress`
+reads.) A restore writes one `undo` receipt per document (`actionId` and `commandId` the press), a part
 per room naming the parts it took (`targets`) and carrying the room's edit, its `origin` the room.
 So a second restore from a stale tab, the card and the model's `undo` and `revert` all find those
 parts taken, by the same `notTakenBack` / `effectiveActionIndex` rule. The plan is read inside the
