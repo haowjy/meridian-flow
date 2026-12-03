@@ -12,6 +12,7 @@ import {
   type DependencyEntry,
   type LockedDependency,
   MANIFEST_PATH,
+  MARS_VERSION,
   type Need,
   type ResolvedDependency,
   readPackage,
@@ -34,7 +35,13 @@ type Resolved = {
 
 type SelectedRoot = { record: ImportRecord; files: Files };
 type TreeNeed = Extract<Need, { kind: "tree" }>;
-type LevelResolution = { dependencies: Resolved[]; root?: LockedDependency; unresolved?: string };
+type LevelResolution = {
+  dependencies: Resolved[];
+  root?: LockedDependency;
+  upstream?: Resolved;
+  reachable?: Set<string>;
+  unresolved?: string;
+};
 
 const githubUrl = (url: string) => (url.startsWith("https://") ? url : `https://${url}`);
 const treeKey = (url: string, commit: string, path: string | null) =>
@@ -45,16 +52,21 @@ export async function resolveLevel({
   budget,
   baseline,
   held,
-  added,
+  focus,
+  refresh,
 }: {
   fetcher: PackageFetcher;
   budget: FetchBudget;
   baseline: (record: ImportRecord) => Promise<Files | undefined>;
   held: ReadonlyMap<string, LevelImport>;
-  added: SelectedRoot;
+  focus: SelectedRoot;
+  refresh?: string[];
 }): Promise<LevelResolution> {
-  const { record } = added;
-  if (record.plugin || (Object.keys(dependenciesOf(added.files)).length === 0 && held.size === 0))
+  const { record } = focus;
+  if (
+    record.plugin ||
+    (!refresh && Object.keys(dependenciesOf(focus.files)).length === 0 && held.size === 0)
+  )
     return { dependencies: [] };
 
   const locked = new Map<string, LockedDependency>();
@@ -74,7 +86,12 @@ export async function resolveLevel({
     addLock(prior, () => baseline(prior));
     if (prior.url && !prior.plugin) retained.set(entry.name, { record: prior, files: entry.files });
   }
-  addLock(record, async () => added.files);
+  addLock(record, refresh ? () => baseline(record) : async () => focus.files);
+  const focusKey = treeKey(
+    record.taken.url ?? "",
+    record.taken.commit,
+    record.taken.subpath ?? null,
+  );
 
   const answers = new Map<string, Answer>();
   const trees = new Map<string, FetchedTree>();
@@ -86,7 +103,7 @@ export async function resolveLevel({
       const at = treeKey(need.url, need.commit, need.path);
       const local = localTrees.get(at);
       const baseline = local && (await local());
-      if (local && baseline === undefined)
+      if (local && baseline === undefined && !(refresh && at === focusKey))
         return { need, failed: "The kept baseline for this package is missing" };
       // A held package's manifest answers graph questions; item selection is separate.
       const files = baseline
@@ -159,11 +176,12 @@ export async function resolveLevel({
       const result = resolveGraph({
         root: { manifest },
         locked: Object.fromEntries(locked),
+        refresh,
         answers: [...answers.values()],
       });
       if ("failed" in result) return { unresolved: result.failed.message };
       if ("resolved" in result) {
-        if (result.resolved.lock[record.name]?.commit !== record.taken.commit)
+        if (!refresh && result.resolved.lock[record.name]?.commit !== record.taken.commit)
           return {
             unresolved: `The level's dependencies require a different version of "${record.name}" than the one reviewed.`,
           };
@@ -202,10 +220,11 @@ export async function resolveLevel({
       const prior = held.get(name)?.record;
       if (
         prior &&
+        (!refresh || conflict) &&
         treeKey(prior.taken.url ?? "", prior.taken.commit, prior.taken.subpath ?? null) !==
           treeKey(row.url, row.commit, row.subpath)
       ) {
-        // Only Update may move the copy already on disk, even after resolving a single root.
+        // A single-root resolve hasn't checked whether the other requesters accept a move.
         return {
           dependencies: [],
           unresolved:
@@ -216,12 +235,23 @@ export async function resolveLevel({
     }
     const sources = await Promise.all(
       rows.map(async ([name, row]) => {
-        if (name === record.name) return { name, files: added.files };
+        const isFocus = name === record.name;
+        if (isFocus && !refresh) return { name, files: focus.files };
         const prior = held.get(name);
         const lock = resolved.lock[name];
         if (prior && !prior.record) return { name, files: prior.files };
-        if (prior?.record && !requested.has(name))
-          return { name, files: (await baseline(prior.record)) ?? prior.files };
+        const current = prior?.record;
+        const sameTree =
+          current &&
+          treeKey(current.taken.url ?? "", current.taken.commit, current.taken.subpath ?? null) ===
+            treeKey(row.url, row.commit, row.subpath);
+        if (current && sameTree && !isFocus && !requested.has(name))
+          return { name, files: (await baseline(current)) ?? prior.files };
+        const chosen = isFocus ? record : current;
+        if (isFocus && chosen?.url && sameTree && chosen.taken.translator === MARS_VERSION) {
+          const files = await baseline(chosen);
+          if (files) return { name, files, row: lock, commit: row.commit };
+        }
 
         const from = row.content ?? row;
         const tree = await fetchAt(
@@ -230,9 +260,19 @@ export async function resolveLevel({
         );
         const source = importSource(tree, {
           url: githubUrl(from.url),
-          hint: lock.plugin && !row.content ? { plugin: lock.plugin } : undefined,
+          hint: chosen?.dialect
+            ? { dialect: chosen.dialect }
+            : lock.plugin && !row.content
+              ? { plugin: lock.plugin }
+              : undefined,
         });
-        return { name, files: source.build().files, source, row: lock, commit: row.commit };
+        return {
+          name,
+          files: source.build(chosen?.items).files,
+          source,
+          row: lock,
+          commit: row.commit,
+        };
       }),
     );
     const packages = new Map(
@@ -250,24 +290,53 @@ export async function resolveLevel({
         selected.set(name, keys);
       }
     }
+    const own = sources.find(({ name }) => name === record.name);
     return {
       root: resolved.lock[record.name],
-      dependencies: sources.flatMap(({ name, source, row, commit }) => {
-        if (!source || !row || !commit) return [];
-        const paths = source.items.flatMap(({ kind, name: slug, sourcePath }) =>
-          selected.get(name)?.has(`${kind}/${slug}`) ? [sourcePath] : [],
-        );
-        return [{ name, row, commit, title: source.name, files: source.build(paths).files }];
+      upstream:
+        own?.row && own.commit
+          ? {
+              name: record.name,
+              row: own.row,
+              commit: own.commit,
+              title: record.name,
+              files:
+                record.url || own.source === undefined
+                  ? own.files
+                  : selectedFiles(own.source, record.name),
+            }
+          : undefined,
+      reachable: new Set(rows.map(([name]) => name)),
+      dependencies: sources.flatMap(({ name, files, source, row, commit }) => {
+        if (name === record.name || !source || !row || !commit) return [];
+        return [
+          {
+            name,
+            row,
+            commit,
+            title: source.name,
+            files: held.get(name)?.record?.url ? files : selectedFiles(source, name),
+          },
+        ];
       }),
     };
+
+    function selectedFiles(source: ReturnType<typeof importSource>, name: string) {
+      const paths = source.items.flatMap(({ kind, name: slug, sourcePath }) =>
+        selected.get(name)?.has(`${kind}/${slug}`) ? [sourcePath] : [],
+      );
+      return source.build(paths).files;
+    }
   }
 
-  let roots = [...retained.values(), added];
+  const chosenRoots = [...retained.values()];
+  if (record.url) chosenRoots.push(focus);
+  let roots = chosenRoots;
   let result = await resolve(manifestFor(roots));
   let conflict: string | undefined;
-  if (result.unresolved && retained.size) {
+  if (result.unresolved && record.url && retained.size) {
     conflict = result.unresolved;
-    roots = [added];
+    roots = [focus];
     result = await resolve(manifestFor(roots));
   }
   if (!result.resolved) return { dependencies: [], unresolved: result.unresolved };

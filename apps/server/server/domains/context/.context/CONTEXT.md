@@ -22,7 +22,9 @@ Level-file changes use the live tree even if a Work has a draft at the same
 address. Creates bind source text before the write transaction, then recheck
 each destination under the owner's write key and submit the remaining creates
 together. Deletes check the admitted text under that same key before sending
-the document to Trash. Home's list is created with the account, not on first open.
+the document to Trash. Update can also send an import-owned folder to Trash if
+none of its documents would remain. An empty folder left behind would look like
+a hand-made dependency on the next resolve. Home's list is created with the account, not on first open.
 
 ## Addresses and ownership
 

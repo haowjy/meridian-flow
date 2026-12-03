@@ -2,7 +2,10 @@ import assert from "node:assert/strict";
 import { randomBytes } from "node:crypto";
 import { setTimeout as sleep } from "node:timers/promises";
 import { gzipSync } from "node:zlib";
-import { readImportRecord } from "../../../../apps/server/server/domains/packages/domain/import/import-record.js";
+import {
+  readImportRecord,
+  writeImportRecord,
+} from "../../../../apps/server/server/domains/packages/domain/import/import-record.js";
 import {
   createBoundAgentCatalog,
   createFetchBudget,
@@ -106,6 +109,7 @@ const repos = new Map([
   ],
 ]);
 let taggedDownloads = 0;
+const versions = new Map<string, Record<string, string>>();
 
 const fakeGithub: typeof fetch = async (input, init) => {
   await sleep(5);
@@ -153,11 +157,13 @@ const fakeGithub: typeof fetch = async (input, init) => {
       if (api[2].startsWith("git/matching-refs/heads/")) return Response.json([]);
     }
   }
-  const download = /^https:\/\/codeload\.github\.com\/example\/([^/]+)\/tar\.gz\//.exec(target);
+  const download = /^https:\/\/codeload\.github\.com\/example\/([^/]+)\/tar\.gz\/(.+)$/.exec(
+    target,
+  );
   const repo = download && repos.get(download[1]);
   if (repo) {
     if (download[1] === "tagged") taggedDownloads++;
-    return new Response(archive(repo.files));
+    return new Response(archive(versions.get(`${download[1]}/${download[2]}`) ?? repo.files));
   }
   return new Response("not found", { status: 404 });
 };
@@ -319,6 +325,8 @@ assert.deepEqual(
     commit: latest,
     chosen: true,
     requiredBy: [],
+    deleted: [],
+    undoable: false,
   },
 );
 const baseline = await store.readSourceByDigest("upstream", record.record.taken.baseline ?? "");
@@ -603,3 +611,293 @@ assert.ok(
   Object.keys(await projectFiles()).every((path) => !path.startsWith("packages/base (2)/")),
 );
 console.log("a hand-made Base satisfied the name without being overwritten or duplicated");
+
+const release = (repo: string, version: string, commit: string, files: Record<string, string>) => {
+  const entry = repos.get(repo) ?? fakeRepo({});
+  entry.tags[version] = commit;
+  versions.set(`${repo}/${commit}`, files);
+  repos.set(repo, entry);
+};
+const changeFiles = createInMemoryLevelFiles();
+const changeStore = createInMemoryAgentRevisionStore({ threadExists: async () => false });
+const changeCatalog = createBoundAgentCatalog({
+  store: changeStore,
+  levelFiles: changeFiles,
+  builtins: [],
+  modelFor: () => undefined,
+  offeredModels: [],
+  modelUnavailable: () => [],
+});
+const scope = { level: "project", projectId } as const;
+const read = async () => (await changeFiles.read({ ...scope, userId })).files;
+const take = async (repo: string, hint?: { plugin: string }) => {
+  const request = { ...scope, url: source(repo), hint };
+  const review = await changeCatalog.inspectImport({ fetcher: tracing, userId, request });
+  assert.ok(review.ok);
+  const result = await changeCatalog.importPackage({
+    fetcher: tracing,
+    userId,
+    request: { ...request, pin: review.pin },
+    runWrite,
+  });
+  assert.ok(result.ok);
+  return result.packages[0].folder;
+};
+const update = (folder: string) =>
+  changeCatalog.updateImport({ fetcher: tracing, userId, request: { ...scope, folder }, runWrite });
+const undo = (folder: string) =>
+  changeCatalog.undoImportUpdate({ userId, request: { ...scope, folder }, runWrite });
+const recordAt = async (folder: string) => {
+  const result = readImportRecord((await read())[`${folder}import.toml`]);
+  assert.ok("record" in result);
+  return result.record;
+};
+const packageStatus = async (folder: string) =>
+  (await changeCatalog.files(userId, { projectId })).packages.find((row) => row.folder === folder);
+
+const pathFor = (name: string) => `skills/${name}/SKILL.md`;
+const paths = Object.fromEntries(
+  [
+    "untouched",
+    "replace",
+    "edit",
+    "stay-deleted",
+    "create",
+    "create-edit",
+    "collision",
+    "delete",
+    "remove-edited",
+    "writer-only",
+  ].map((name) => [name, pathFor(name)]),
+);
+function revision(names: string[], changed: string[] = []) {
+  return Object.fromEntries(
+    names.map((name) => [
+      paths[name],
+      skill(name) + (changed.includes(name) ? "\nUpstream changed.\n" : ""),
+    ]),
+  );
+}
+const v1: Record<string, string> = {
+  "mars.toml": manifest("updating"),
+  ...revision(["untouched", "replace", "edit", "stay-deleted", "delete", "remove-edited"]),
+};
+const v2: Record<string, string> = {
+  "mars.toml": v1["mars.toml"],
+  ...revision(
+    ["untouched", "replace", "edit", "stay-deleted", "create", "create-edit", "collision"],
+    ["replace", "edit", "stay-deleted"],
+  ),
+};
+release("updating", "v1.0.0", older, v1);
+const folder = await take("updating");
+const firstRecord = await recordAt(folder);
+const savedBefore = await changeStore.readSaved({ projectId });
+const write = (path: string, text: string) => changeFiles.write(scope.level, folder + path, text);
+const remove = (path: string) => changeFiles.remove(scope.level, folder + path);
+write(paths.edit, `${v1[paths.edit]}Writer's edit\n`);
+write(paths["remove-edited"], `${v1[paths["remove-edited"]]}Keep me\n`);
+write(paths.collision, `${skill("collision")}Writer's file\n`);
+write(paths["writer-only"], skill("writer-only"));
+remove(paths["stay-deleted"]);
+const beforeUpdate = await read();
+release("updating", "v2.0.0", latest, v2);
+const updated = await update(folder);
+assert.ok(updated.ok && updated.status === "updated", JSON.stringify(updated));
+assert.deepEqual(updated.packages, [
+  {
+    folder,
+    replaced: [paths.replace],
+    created: [paths["create-edit"], paths.create],
+    deleted: [paths.delete],
+    keptEdited: [paths.edit],
+    keptDeleted: [paths["stay-deleted"]],
+    keptNewCollision: [paths.collision],
+    keptUpstreamRemoved: [paths["remove-edited"]],
+    skipped: [],
+  },
+]);
+const after = await read();
+for (const name of ["untouched", "edit", "collision", "remove-edited", "writer-only"])
+  assert.equal(after[folder + paths[name]], beforeUpdate[folder + paths[name]]);
+for (const name of ["replace", "create", "create-edit"])
+  assert.equal(after[folder + paths[name]], v2[paths[name]]);
+for (const name of ["stay-deleted", "delete"]) assert.equal(after[folder + paths[name]], undefined);
+const rows = await changeCatalog.files(userId, { projectId });
+const statusOf = (name: string) =>
+  rows.files.find(({ path }) => path === folder + paths[name])?.upstream;
+assert.equal(statusOf("replace"), "same");
+assert.equal(statusOf("edit"), "edited");
+assert.equal(statusOf("writer-only"), "added");
+assert.deepEqual((await packageStatus(folder))?.import?.deleted, [paths["stay-deleted"]]);
+assert.equal((await packageStatus(folder))?.import?.undoable, true);
+assert.equal((await packageStatus(folder))?.state, "unsaved");
+assert.deepEqual(await changeStore.readSaved({ projectId }), savedBefore);
+assert.deepEqual(
+  await changeCatalog.upstreamFile(userId, { ...scope, path: folder + paths.edit }),
+  {
+    text: v2[paths.edit],
+    commit: latest,
+    version: "v2.0.0",
+  },
+);
+assert.equal(
+  (await changeCatalog.upstreamFile(userId, { ...scope, path: folder + paths["writer-only"] }))
+    .text,
+  null,
+);
+assert.equal(
+  (await changeCatalog.upstreamFile(userId, { ...scope, path: `${folder}import.toml` })).text,
+  null,
+);
+assert.deepEqual(await update(folder), { ok: true, status: "up-to-date", packages: [] });
+assert.deepEqual(await read(), after);
+console.log(
+  "Update matched all eight file rules, exposed upstream state and wrote nothing on a second Update",
+);
+
+const replacementEdit = v2[paths.replace].replace(
+  "description: Use replace.",
+  "description: Writer changed this.",
+);
+const creationEdit = `${v2[paths["create-edit"]]}Writer edited the new file\n`;
+write(paths.replace, replacementEdit);
+write(paths["create-edit"], creationEdit);
+assert.deepEqual(await undo(folder), { ok: true, packages: [folder] });
+const undone = await read();
+assert.equal(
+  undone[folder + paths.replace],
+  v1[paths.replace].replace("description: Use replace.", "description: Writer changed this."),
+);
+assert.equal(undone[folder + paths.create], undefined);
+assert.equal(undone[folder + paths["create-edit"]], creationEdit);
+assert.equal(undone[folder + paths.delete], v1[paths.delete]);
+assert.equal(undone[folder + paths.edit], after[folder + paths.edit]);
+assert.deepEqual(await recordAt(folder), firstRecord);
+assert.equal((await packageStatus(folder))?.import?.undoable, false);
+assert.deepEqual(await changeStore.readSaved({ projectId }), savedBefore);
+assert.equal((await undo(folder)).ok, false);
+console.log("Undo restored the previous baseline and kept edits made before and after Update");
+
+write(
+  "import.toml",
+  writeImportRecord({ ...firstRecord, taken: { ...firstRecord.taken, baseline: "gone" } }),
+);
+const missingBefore = await read();
+const missing = await update(folder);
+assert.ok(missing.ok && missing.status === "updated", JSON.stringify(missing));
+for (const [file, text] of Object.entries(missingBefore)) {
+  if (file.startsWith(folder) && file !== `${folder}import.toml`)
+    assert.equal((await read())[file], text);
+}
+assert.equal((await packageStatus(folder))?.import?.undoable, false);
+const missingAfter = await read();
+assert.deepEqual(await undo(folder), {
+  ok: false,
+  error: { code: "baseline_unavailable", message: "The earlier version isn't available." },
+});
+assert.deepEqual(await read(), missingAfter);
+changeFiles.write(scope.level, "packages/z-copy/import.toml", missingAfter[`${folder}import.toml`]);
+const duplicate = await update("packages/z-copy/");
+assert.ok(!duplicate.ok && duplicate.error.code === "duplicate_import");
+changeFiles.write(scope.level, "packages/bad/import.toml", "[malformed");
+const unreadable = await update("packages/bad/");
+assert.ok(!unreadable.ok && unreadable.error.code === "import_unreadable");
+console.log(
+  "Missing baselines preserved writer text and prevented Undo; malformed and duplicate records returned errors",
+);
+
+const marketplace = repos.get("market");
+assert.ok(marketplace);
+release("market", "v1.0.0", older, marketplace.files);
+const pluginFolder = await take("market", { plugin: "here" });
+release("market", "v2.0.0", latest, {
+  ...marketplace.files,
+  "plugins/here/note.txt": "new scoped text",
+});
+assert.equal((await update(pluginFolder)).ok, true);
+assert.equal((await read())[`${pluginFolder}note.txt`], "new scoped text");
+assert.equal((await recordAt(pluginFolder)).taken.commit, latest);
+console.log("Marketplace Update picked the newer tag and kept the same plugin scope");
+
+const shared = (range: string) => declares("shared", "shared", range, ["one"]);
+release("shared", "v1.0.0", older, { "mars.toml": manifest("shared"), [one]: skill("one") });
+release("old-dep", "v1.0.0", older, {
+  "mars.toml": manifest("old-dep"),
+  [two]: skill("two"),
+  "README.md": "Old dep notes",
+});
+release("new-dep", "v1.0.0", older, { "mars.toml": manifest("new-dep"), [two]: skill("two") });
+release("requester-a", "v1.0.0", older, {
+  "mars.toml":
+    manifest("requester-a") + shared("^1") + declares("old-dep", "old-dep", "*", ["two"]),
+});
+release("requester-b", "v1.0.0", older, {
+  "mars.toml": manifest("requester-b") + shared("*"),
+});
+const requester = await take("requester-a");
+const otherRequester = await take("requester-b");
+changeFiles.write(scope.level, "packages/old-dep/README.md", "Writer's notes");
+const dependencyBefore = await read();
+release("shared", "v2.0.0", latest, {
+  "mars.toml": manifest("shared"),
+  [one]: `${skill("one")}v2\n`,
+});
+release("requester-a", "v2.0.0", latest, {
+  "mars.toml":
+    manifest("requester-a") + shared("^2") + declares("new-dep", "new-dep", "*", ["two"]),
+});
+const sharedUpdate = await update(requester);
+assert.ok(sharedUpdate.ok && sharedUpdate.status === "updated", JSON.stringify(sharedUpdate));
+assert.deepEqual(sharedUpdate.packages.map(({ folder }) => folder).sort(), [
+  "packages/new-dep/",
+  "packages/old-dep/",
+  "packages/requester-a/",
+  "packages/shared/",
+]);
+const sharedRecord = await recordAt("packages/shared/");
+assert.equal(sharedRecord.taken.commit, latest);
+assert.equal(sharedRecord.previous?.update, (await recordAt(requester)).previous?.update);
+assert.deepEqual((await packageStatus("packages/shared/"))?.import?.requiredBy, [
+  "requester-a",
+  "requester-b",
+]);
+assert.equal((await read())["packages/old-dep/import.toml"], undefined);
+assert.equal((await read())["packages/old-dep/README.md"], "Writer's notes");
+assert.equal((await read())[`packages/old-dep/${two}`], undefined);
+assert.equal((await packageStatus(otherRequester))?.state, "saved");
+const cohortUndo = await undo("packages/shared/");
+assert.ok(cohortUndo.ok);
+assert.deepEqual(
+  cohortUndo.packages.sort(),
+  sharedUpdate.packages.map(({ folder }) => folder).sort(),
+);
+assert.deepEqual(await read(), dependencyBefore);
+console.log(
+  "Updating one requester moved the shared dependency once, added and retired dependencies, and undid the whole group",
+);
+
+release("blocker", "v1.0.0", older, { "mars.toml": manifest("blocker") + shared("^2") });
+const blocker = await take("blocker");
+assert.ok(
+  (await packageStatus(blocker))?.findings.some(
+    ({ code }) => code === "flow.dependency-unresolved",
+  ),
+);
+
+release("isolated", "v1.0.0", older, { "mars.toml": manifest("isolated") });
+const isolated = await take("isolated");
+release("isolated", "v2.0.0", latest, {
+  "mars.toml": manifest("isolated") + declares("new-dep", "new-dep", "*", ["two"]),
+});
+const fallback = await update(isolated);
+assert.ok(fallback.ok && fallback.status === "updated", JSON.stringify(fallback));
+assert.deepEqual(fallback.packages.map(({ folder }) => folder).sort(), [
+  isolated,
+  "packages/new-dep/",
+]);
+assert.equal((await recordAt(isolated)).taken.unresolved, undefined);
+assert.equal((await recordAt("packages/shared/")).taken.commit, older);
+console.log(
+  "An unrelated resolver clash didn't stop Update or move the dependency locked by other requesters",
+);

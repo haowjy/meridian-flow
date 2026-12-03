@@ -1,34 +1,27 @@
 import { isDeepStrictEqual } from "node:util";
 import type {
-  ImportFetchFailure,
   ImportPackageRequest,
   ImportPackageResponse,
   InspectImportRequest,
   InspectImportResponse,
 } from "@meridian/contracts/agents";
-import { normalEntryName } from "@meridian/contracts/context-entry-validation";
 import type {
   AgentLevelFiles,
   ApplyFilesInput,
   LevelFiles,
 } from "../../ports/agent-level-files.js";
 import type { AgentRevisionStore } from "../../ports/agent-revision-store.js";
-import {
-  type FetchBudget,
-  FetchBudgetError,
-  type FetchedTree,
-  PackageFetchError,
-  type PackageFetcher,
-} from "../../ports/package-fetcher.js";
+import type { FetchBudget, FetchedTree, PackageFetcher } from "../../ports/package-fetcher.js";
 import { sourceDigest } from "../compile-package.js";
 import { createFetchBudget } from "../fetch-budget.js";
-import { MARS_VERSION, selectVersion } from "../mars.js";
+import { MARS_VERSION } from "../mars.js";
 import { folderOf } from "../package-levels.js";
 import type { PackageSaver } from "../save-packages.js";
-import { parseGithubUrl } from "./github-source.js";
+import { fetchForImport } from "./fetch-import.js";
+import { baselineReader, UPSTREAM_COORDINATE } from "./import-baseline.js";
 import { IMPORT_RECORD_PATH, type ImportRecord, writeImportRecord } from "./import-record.js";
 import { importSource } from "./import-source.js";
-import { levelImports } from "./level-imports.js";
+import { destination, levelImports } from "./level-imports.js";
 import { previewImport } from "./preview-import.js";
 import { resolveLevel } from "./resolve-level.js";
 
@@ -36,7 +29,6 @@ type RunWrite = <T>(operation: () => Promise<T>) => Promise<T>;
 type Scope = Pick<ApplyFilesInput, "level" | "userId" | "projectId">;
 type Files = Record<string, string>;
 type Level = ReturnType<typeof levelImports>;
-const UPSTREAM_COORDINATE = "upstream";
 const MAX_IMPORT_ATTEMPTS = 5;
 type ImportPlan = {
   record: ImportRecord;
@@ -45,50 +37,6 @@ type ImportPlan = {
   creates: Files;
   root?: true;
 };
-
-async function fetchForImport(
-  fetcher: PackageFetcher,
-  request: InspectImportRequest & { pin?: ImportPackageRequest["pin"] },
-  budget: FetchBudget,
-): Promise<ImportFetchFailure | { ok: true; tree: FetchedTree }> {
-  const { url } = request;
-  let { pin } = request;
-  try {
-    if (!pin && parseGithubUrl(url).segments.length === 0) {
-      const available = await fetcher.listTags(url, budget);
-      const choice = selectVersion({
-        available: available.map(({ tag }) => tag),
-        constraints: [["import", null]],
-      });
-      if ("tag" in choice) {
-        const tag = available.find(({ tag }) => tag === choice.tag);
-        if (tag) pin = { commit: tag.commit, ref: tag.tag, path: "" };
-      }
-    }
-    return { ok: true, tree: await fetcher.fetchTree({ url, pin }, budget) };
-  } catch (error) {
-    if (error instanceof PackageFetchError)
-      return { ok: false, error: { code: error.code, message: error.message } };
-    if (error instanceof FetchBudgetError)
-      return { ok: false, error: { code: error.budget, message: error.message } };
-    throw error;
-  }
-}
-
-function destination(occupied: Set<string>, label: string) {
-  const stem = normalEntryName("folder", label);
-  let name = stem;
-  for (let n = 2; occupied.has(folderOf(name).slice(0, -1)); n++) {
-    const suffix = ` (${n})`;
-    const shortened = stem
-      .slice(0, 255 - suffix.length)
-      .replace(/[\uD800-\uDBFF]$/, "")
-      .trimEnd();
-    name = shortened + suffix;
-  }
-  occupied.add(folderOf(name).slice(0, -1));
-  return name;
-}
 
 function extendSelection(prior: ImportRecord | undefined, request?: readonly string[]) {
   if (request === undefined || (prior?.url && prior.items === undefined)) return undefined;
@@ -170,17 +118,7 @@ export function createPackageImporter(deps: {
         translator: MARS_VERSION,
       },
     };
-    const baselines = new Map<string, Promise<Files | undefined>>();
-    function loadBaseline({ taken }: ImportRecord) {
-      if (!taken.baseline) return Promise.resolve(undefined);
-      const cached = baselines.get(taken.baseline);
-      if (cached) return cached;
-      const loaded = store
-        .readSourceByDigest(UPSTREAM_COORDINATE, taken.baseline)
-        .then((source) => source?.files);
-      baselines.set(taken.baseline, loaded);
-      return loaded;
-    }
+    const loadBaseline = baselineReader(store);
     async function plan(
       record: ImportRecord,
       title: string,
@@ -193,7 +131,7 @@ export function createPackageImporter(deps: {
         prior.taken.commit === record.taken.commit &&
         prior.taken.url === record.taken.url &&
         prior.taken.subpath === record.taken.subpath
-          ? await loadBaseline(prior)
+          ? await loadBaseline(prior.taken.baseline)
           : undefined;
       const baseline = { ...was, ...files };
       return {
@@ -218,9 +156,9 @@ export function createPackageImporter(deps: {
     const { dependencies, root, unresolved } = await resolveLevel({
       fetcher,
       budget,
-      baseline: loadBaseline,
+      baseline: ({ taken }) => loadBaseline(taken.baseline),
       held,
-      added: { record, files: built.files },
+      focus: { record, files: built.files },
     });
     const plans = await Promise.all([
       plan(

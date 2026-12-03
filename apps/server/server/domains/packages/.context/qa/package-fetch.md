@@ -1,4 +1,4 @@
-# Package fetch and import
+# Package fetch, import and update
 
 Run the offline probe:
 
@@ -21,6 +21,15 @@ lands with one unresolved dependency warning on its import record, and an indepe
 still brings its own dependency. A missing repository also leaves the import's files with
 a warning. Removing Base's import record makes it a hand-made folder: another Import
 neither overwrites it nor writes a second copy.
+
+The update fixture serves two versions of one repository and checks each file rule:
+unchanged, replaced, kept edited, stayed deleted, created, kept collision, removed and kept
+after upstream removal. It reads the new baseline through the catalog's two read methods,
+checks that Update left Save alone, and repeats Update without writing. Undo preserves edits
+made after Update, removes untouched creations and recreates deleted files. A missing baseline
+keeps writer text and disables Undo. The probe also covers a refreshed marketplace plugin, a
+shared dependency that moves with its requester, dependency additions and removals undone as
+one group, and an unrelated resolver clash.
 
 On a running stack with a project, run:
 

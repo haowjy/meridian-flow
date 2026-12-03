@@ -98,3 +98,54 @@ export type InspectImportRequest = z.infer<typeof inspectImportRequestSchema>;
 export type InspectImportResponse = z.infer<typeof inspectImportResponseSchema>;
 export type ImportPackageRequest = z.infer<typeof importPackageRequestSchema>;
 export type ImportPackageResponse = z.infer<typeof importPackageResponseSchema>;
+
+export const updateImportRequestSchema = z
+  .strictObject({
+    level: agentsLevelSchema,
+    projectId: agentsProjectIdSchema.optional(),
+    folder: z.string().regex(/^packages\/[^/]+\/$/),
+  })
+  .refine(({ level, projectId }) => level !== "project" || projectId !== undefined, {
+    path: ["projectId"],
+    message: "A project update needs a projectId",
+  });
+export const undoUpdateRequestSchema = updateImportRequestSchema;
+
+const packageUpdateSchema = z.object({
+  folder: z.string(),
+  replaced: z.array(z.string()),
+  created: z.array(z.string()),
+  deleted: z.array(z.string()),
+  keptEdited: z.array(z.string()),
+  keptDeleted: z.array(z.string()),
+  keptNewCollision: z.array(z.string()),
+  keptUpstreamRemoved: z.array(z.string()),
+  skipped: z.array(z.string()),
+});
+
+export const updateImportResponseSchema = z.union([
+  importFetchFailureSchema,
+  z.object({ ok: z.literal(true), status: z.literal("up-to-date"), packages: z.tuple([]) }),
+  z.object({
+    ok: z.literal(true),
+    status: z.literal("updated"),
+    packages: z.array(packageUpdateSchema),
+  }),
+]);
+
+export const undoUpdateResponseSchema = z.discriminatedUnion("ok", [
+  importFetchFailureSchema,
+  z.object({ ok: z.literal(true), packages: z.array(z.string()) }),
+]);
+
+export const upstreamFileResponseSchema = z.object({
+  text: z.string().nullable(),
+  commit: z.string().nullable(),
+  version: z.string().nullable(),
+});
+
+export type UpdateImportRequest = z.infer<typeof updateImportRequestSchema>;
+export type UpdateImportResponse = z.infer<typeof updateImportResponseSchema>;
+export type UndoUpdateRequest = z.infer<typeof undoUpdateRequestSchema>;
+export type UndoUpdateResponse = z.infer<typeof undoUpdateResponseSchema>;
+export type UpstreamFileResponse = z.infer<typeof upstreamFileResponseSchema>;

@@ -1,6 +1,7 @@
 import type {
   AgentCatalog,
   AgentCatalogItem,
+  AgentFileStatus,
   AgentFiles,
   AgentLevel,
   AgentSelection,
@@ -8,6 +9,7 @@ import type {
   ResolvedAgentConfiguration,
   RetainedSkillReference,
   ThreadAgent,
+  UpstreamFileResponse,
 } from "@meridian/contracts/agents";
 import { NO_OVERRIDES, type ThreadOverrides } from "@meridian/contracts/threads";
 import type { AgentLevelFiles } from "../ports/agent-level-files.js";
@@ -38,6 +40,8 @@ import {
 } from "./compile-package.js";
 import { agentRevisionId } from "./helpers.js";
 import { createPackageImporter } from "./import/import-package.js";
+import { fileAt } from "./import/plan-update.js";
+import { createPackageUpdater } from "./import/update-package.js";
 import { agentPath, GRAMMAR_VERSION, skillPath } from "./mars.js";
 import {
   type AgentEntry,
@@ -111,6 +115,10 @@ export interface BoundAgentCatalog extends PackageSaver {
     userId: string,
     input: { projectId?: string; level: AgentLevel; path: string },
   ): Promise<string | undefined>;
+  upstreamFile(
+    userId: string,
+    input: { projectId?: string; level: AgentsLevel; path: string },
+  ): Promise<UpstreamFileResponse>;
   userSkills(userId: string, input: { projectId?: string }): Promise<CatalogSkill[]>;
   resolveAgentSkills(
     userId: string,
@@ -129,7 +137,7 @@ export function createBoundAgentCatalog(
     levelFiles: AgentLevelFiles;
     builtins: AgentSourceSnapshot[];
   },
-): BoundAgentCatalog & ReturnType<typeof createPackageImporter> {
+) {
   const { store } = input;
   const levels: PackageLevels = createPackageLevels(input);
   const { builtinPackages, install } = levels;
@@ -312,8 +320,11 @@ export function createBoundAgentCatalog(
     return result;
   }
 
-  const catalog: BoundAgentCatalog & ReturnType<typeof createPackageImporter> = {
+  const catalog: BoundAgentCatalog &
+    ReturnType<typeof createPackageImporter> &
+    ReturnType<typeof createPackageUpdater> = {
     ...saver,
+    ...createPackageUpdater(input),
     ...createPackageImporter({
       store,
       levelFiles: input.levelFiles,
@@ -348,7 +359,7 @@ export function createBoundAgentCatalog(
         levels.fromFiles(userId, projectId),
         levels.readSaves(userId, projectId),
       ]);
-      const packages = await statuses(live, saves);
+      const { packages, baselines } = await statuses(live, saves);
       const all: PackageLevel[] = [
         { level: "builtin", root: null, imports: builtinPackages },
         ...live,
@@ -390,6 +401,17 @@ export function createBoundAgentCatalog(
         const change = changed.get(`${level}:${path}`);
         return change === "added" || change === "changed" ? change : null;
       };
+      const upstreamOf = (
+        level: AgentLevel,
+        folder: string,
+        file: string,
+        files: Record<string, string>,
+      ): AgentFileStatus["upstream"] => {
+        const baseline = baselines.get(`${level}:${folder}`);
+        if (!baseline || !Object.hasOwn(files, file)) return;
+        const upstream = fileAt(baseline, file);
+        return upstream === undefined ? "added" : upstream === files[file] ? "same" : "edited";
+      };
       const currentNames = nameCatalog(all);
       const savedNames = nameCatalog(savedLevels);
       const agents = agentsOf(all).flatMap((entry) => {
@@ -414,6 +436,7 @@ export function createBoundAgentCatalog(
             shadows: saved?.shadows ?? [],
             hiddenBy: saved?.hiddenBy ?? null,
             change: changeOf(entry.level, path),
+            upstream: upstreamOf(entry.level, entry.value.folder, file, entry.value.package.files),
           },
         ];
       });
@@ -436,6 +459,7 @@ export function createBoundAgentCatalog(
             shadows: saved?.shadows ?? [],
             hiddenBy: saved?.hiddenBy ?? null,
             change: changeOf(entry.level, path),
+            upstream: upstreamOf(entry.level, entry.value.folder, file, entry.value.package.files),
           },
         ];
       });

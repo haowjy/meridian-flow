@@ -3,6 +3,10 @@ import type {
   ImportPackageResponse,
   InspectImportRequest,
   InspectImportResponse,
+  UndoUpdateRequest,
+  UndoUpdateResponse,
+  UpdateImportRequest,
+  UpdateImportResponse,
 } from "@meridian/contracts/agents";
 import { meridianErrorFromSystem } from "@meridian/contracts/errors";
 import type { ThreadId, TurnId } from "@meridian/contracts/runtime";
@@ -332,6 +336,8 @@ export type AppServices = {
   agentImports: {
     inspect(userId: string, request: InspectImportRequest): Promise<InspectImportResponse>;
     import(userId: string, request: ImportPackageRequest): Promise<ImportPackageResponse>;
+    update(userId: string, request: UpdateImportRequest): Promise<UpdateImportResponse>;
+    undoUpdate(userId: string, request: UndoUpdateRequest): Promise<UndoUpdateResponse>;
   };
   eventSink: EventSink;
   eventQuery?: EventQuery;
@@ -683,6 +689,24 @@ export async function createProductionApp(input: {
     const { key, token } = githubCredentialFor(userId);
     return cachePackageFetches(createGithubPackageFetcher({ token }), key);
   };
+  const agentFilesWrite =
+    (label: string, userId: string, request: Pick<UpdateImportRequest, "level" | "projectId">) =>
+    <T>(operation: () => Promise<T>) =>
+      runInDrizzleTransaction(
+        db,
+        {
+          label,
+          writeKeys:
+            request.level === "project"
+              ? { projects: [request.projectId as string] }
+              : { accounts: [userId] },
+          retryMissingWriteKeys: true,
+        },
+        async () => {
+          await confirmScopedEdits();
+          return operation();
+        },
+      );
   const importAgentPackage = (
     userId: string,
     request: ImportPackageRequest,
@@ -692,27 +716,25 @@ export async function createProductionApp(input: {
       fetcher,
       userId,
       request,
-      runWrite: (operation) =>
-        runInDrizzleTransaction(
-          db,
-          {
-            label: "agent.import",
-            writeKeys:
-              request.level === "project"
-                ? { projects: [request.projectId as string] }
-                : { accounts: [userId] },
-            retryMissingWriteKeys: true,
-          },
-          async () => {
-            await confirmScopedEdits();
-            return operation();
-          },
-        ),
+      runWrite: agentFilesWrite("agent.import", userId, request),
     });
   const agentImports: AppServices["agentImports"] = {
     inspect: (userId, request) =>
       agentCatalog.inspectImport({ fetcher: packageFetcherFor(userId), userId, request }),
     import: (userId, request) => importAgentPackage(userId, request, packageFetcherFor(userId)),
+    update: (userId, request) =>
+      agentCatalog.updateImport({
+        userId,
+        request,
+        fetcher: packageFetcherFor(userId),
+        runWrite: agentFilesWrite("agent.import.update", userId, request),
+      }),
+    undoUpdate: (userId, request) =>
+      agentCatalog.undoImportUpdate({
+        userId,
+        request,
+        runWrite: agentFilesWrite("agent.import.undo-update", userId, request),
+      }),
   };
   const ensureWritingPack = createWritingPackInstaller({
     db,

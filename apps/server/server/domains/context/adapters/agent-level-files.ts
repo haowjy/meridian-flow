@@ -61,7 +61,7 @@ export function createAgentLevelFiles(deps: ApplyLevelFilesDeps): AgentLevelFile
           userId,
         );
         const readable: { document: ContextDocument; path: string }[] = [];
-        const { byPath, directories } = await levelTree(store, root.path);
+        const { byPath, directoryIds } = await levelTree(store, root.path);
         for (const [path, group] of byPath) {
           const [only] = group;
           if (group.length > 1) problems[path] = `${group.length} documents answer to ${path}`;
@@ -89,7 +89,7 @@ export function createAgentLevelFiles(deps: ApplyLevelFilesDeps): AgentLevelFile
             else files[path] = text;
           }
         }
-        return { files, problems, directories };
+        return { files, problems, directories: [...directoryIds.keys()] };
       };
       return inWrite ? read() : runInRootDrizzleReadSnapshot(deps.db, read);
     },

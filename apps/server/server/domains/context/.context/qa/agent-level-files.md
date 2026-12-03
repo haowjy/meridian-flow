@@ -2,9 +2,8 @@
 
 Run `pnpm dev:infra` and then `pnpm test:probes agent-level-files`. The
 [script](../../../../../../../tools/qa/probes/agent-level-files/run.mts)
-composes the real server over a disposable database. There is no import route
-in this slice; the script calls `AgentLevelFiles` as the route will. It calls
-the real Save and Undo code and makes no model calls.
+composes the real server over a disposable database. It calls `AgentLevelFiles`
+directly and exercises the real Save and Undo code without making model calls.
 
 The probe runs these cases at both the account and project levels:
 
@@ -22,6 +21,8 @@ The probe runs these cases at both the account and project levels:
    becomes vacant after preparation, it stays vacant.
 5. Save a package twice with two changed files, delete one, then Undo the
    second Save. The surviving file reverts; the deleted one stays gone.
+6. Retire two import folders. The folder with no remaining documents goes to
+   Trash; the one with a writer's document stays.
 
 In the project case, a draft-only document occupies a requested path. The
 create and delete affect the live tree, and the draft's document stays.
@@ -30,6 +31,6 @@ The script also times one cold-text and seven warm reads of a level with
 164 source files across 164 skill folders. It checks that every file was
 returned at each sample; the timing is not a pass threshold.
 
-When the import screen is wired, confirm in the browser that the imported
-files appear in the live tree without opening a Work or Home first, and that
-its next open in a Work leaves the Work's draft files alone.
+In the browser, check that imported files appear in the live tree without
+opening a Work or Home first, and that opening the tree in a Work leaves its
+draft files alone.
