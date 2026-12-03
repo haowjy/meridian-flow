@@ -86,16 +86,26 @@ Sees: after Apply, the Work's tree changes (a move, a rename, a new document) an
 
 ## Undo
 
-Does: presses Undo on the reply's receipt, the card that lists every document the reply wrote. There is no Redo: to get it back, ask the model to write it again.
+Does: presses Undo for a reply's Live edits on its receipt, the card that lists every document
+the reply wrote. There is no Redo for Live edits: to get them back, ask the model to write them again.
 
 Sees: live edits go back. If a Draft reply also edited the account folders, one Undo takes back
 both its live account edits and its still-pending draft edits. The receipt stays.
 
-## Undo turn
+## Undo in a draft
 
-Does: on a Draft chat's reply, presses "Undo turn" on its receipt (one per draft the reply wrote in, unless the receipt offers the combined Undo for a reply that also edited the account folders), or opens one of its chapters there.
+Does: on a Draft chat's reply, presses Undo on its receipt (one per draft the reply wrote in,
+unless the receipt offers the combined Undo for a reply that also edited the account folders),
+or opens one of its chapters there.
 
-Sees: a chapter opens in Review changes at the reply's edit. Undo turn takes back what the reply did in that draft across all its readable lists, by the one Undo rule: its text, and its renames, moves and deletes still waiting there; what the writer already applied stays in the manuscript, and a document the reply made in the draft goes to Trash. The button shows while the reply has something there to take back. The receipt then reads "Undone" with an Undo, in every tab and after a reload. If a Space was skipped and some changes went through, the composer bar's result says why and offers the same Undo. Ctrl+Z in the chapter or in the sidebar takes it back too, as for any press.
+Sees: a chapter opens in Review changes at the reply's edit. Undo takes back what the reply did
+in that draft across all its readable lists: its text and its pending renames, moves and deletes.
+What the writer already applied stays in Live, and a document the reply made in the draft goes to
+Trash. The button shows while the reply has something there to take back. The receipt then reads
+"Undone in draft" with Redo, in every tab and after a reload. Redo takes back the Undo in the
+draft without changing Live. Ctrl+Z in the chapter or Undo in the sidebar takes it back too, as
+for any press. If a Space was skipped and some changes went through, the composer bar's result
+says why and offers Undo.
 
 - Map: [chat](../app-conversation.md#chat), [draft-review](../app-documents.md#draft-review), [collab](../server-documents.md#collab), [agent-edit](../code.md#agent-edit)
 - Machines: [A press's Undo](../../../apps/app/src/features/draft-review/.context/state-machines.md)

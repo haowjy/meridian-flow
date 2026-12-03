@@ -13,10 +13,7 @@ export function UndoCell({ state, draft }: { state: CellState | null; draft?: bo
   const name = action?.name;
   return (
     <span
-      className={cn(
-        "ml-auto flex shrink-0 items-center justify-end",
-        draft ? "min-w-36" : "min-w-30",
-      )}
+      className={cn("ml-auto flex shrink-0 items-center justify-end", draft ? "w-42" : "min-w-30")}
     >
       {state?.kind === "undone" || redo ? (
         <span className="text-muted-foreground" role="status">

@@ -49,7 +49,8 @@ and on the wire (`verdict: "restore"`); “Undo” is the label.
 Each Undo uses the same cell (`UndoCell`). When the draft Undo is in force, the cell says
 `Undone in draft`: Live may still hold the reply's words if they were applied earlier.
 `Redo` takes back that Undo in the draft; it does not Apply anything to Live. The cell says
-`Undoing…` or `Redoing…` while the corresponding command is out.
+`Undoing…` or `Redoing…` while the corresponding command is out. Its width holds through every
+state, including the status and `Redoing…` together.
 
 The restore (`TurnRestoreSlot`) is a press like Apply and Discard (`usePressCommands.restoreTurn`):
 each editor open on the turn's documents in that draft gets its Ctrl+Z step and the sidebar its
@@ -83,7 +84,8 @@ header with a fixed width: Undo (`control: "undo"`) while a press would take som
 command and says nothing: no sentence for
 a held owner (a closed, archived or Trashed Work or chat): the Undo is simply absent until the
 owner reopens. Only a press that failed, or never got an answer, shows a message: the floating
-pill toast (`notifyFailure` with `brief`). An old tab that still posts a Redo gets 200 `expired`.
+pill toast (`notifyFailure` with `brief`). An old tab that still sends `direction: "redo"` to
+`POST /api/threads/:threadId/context/reverse` gets HTTP 200 with status `expired`.
 
 A reply's write rows say where its writes are now: pending in the
 Work's document drafts, or live. Draft and live writes remain one atomic command. The card takes back

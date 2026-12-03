@@ -7988,7 +7988,7 @@ msgstr ""
 
 #: src/features/chat/UndoCell.tsx
 msgid "Undo in {name}"
-msgstr ""
+msgstr "在 {name} 中撤销"
 
 #: src/features/project/context/use-tree-notice-words.tsx
 msgid "Undo move of {name}"
@@ -8034,13 +8034,13 @@ msgstr ""
 #: src/features/chat/command-descriptor.ts
 #: src/features/chat/UndoCell.tsx
 msgid "Undoing…"
-msgstr ""
+msgstr "正在撤销…"
 
 #: src/features/agents/PackageSave.tsx
 #: src/features/agents/UndoSave.tsx
 #: src/features/chat/UndoCell.tsx
 msgid "Undone"
-msgstr ""
+msgstr "已撤销"
 
 #: src/features/chat/UndoCell.tsx
 msgid "Undone in draft"

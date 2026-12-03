@@ -117,7 +117,7 @@ export function TurnEditsReceipt({
           aria-controls={panelId}
           inline
           multiline
-          className="-mx-1 min-w-[min(100%,10rem)] flex-1 px-1 coarse:min-h-11"
+          className="-mx-1 min-w-[min(100%,9rem)] flex-1 px-1 coarse:min-h-11"
         >
           <span className="min-w-0 flex-1 font-medium text-foreground">
             {hasEditedDocuments
