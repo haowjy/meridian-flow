@@ -201,6 +201,7 @@ export function resolveHref(href: string, holder: Address | null): Address | nul
     return LEGACY_PREFIX.test(trimmedStart) ? readAbsolute(trimmedStart) : null;
   if (/^\/(?:spaces(?:\/|$)|\.\/)/.test(path)) return readAbsolute(path);
   if (path.startsWith("/") && holder?.mount.kind === "mount") {
+    if (/^\/\.(?:meridian|mars|agents)(?:\/|$)/.test(path)) return readAbsolute(path);
     const parts = segments(path);
     return parts.includes("..") ? null : makeAddress(holder.mount, parts.join("/"));
   }

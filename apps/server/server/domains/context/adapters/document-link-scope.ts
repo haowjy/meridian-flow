@@ -47,6 +47,7 @@ import {
   presentListId,
   resolveCanonicalAddress,
   resolveCanonicalPath,
+  resolveSpaceMount,
   spaceAccessFor,
   type TreeView,
   UnresolvableAddressError,
@@ -531,9 +532,12 @@ export function createDrizzleDocumentLinkScopes(deps: {
         if (!source) {
           source = (async () => {
             if (mount.kind === "mount") {
-              if (!("holderProjectId" in holder)) return null;
-              const mounted = (await mountsFor(snapshot, holder.holderProjectId)).find(
-                ({ alias }) => alias === mount.alias,
+              if (!("holderProjectId" in holder) || !snapshot.viewer) return null;
+              const mounted = await resolveSpaceMount(
+                db,
+                holder.holderProjectId,
+                snapshot.viewer,
+                mount.alias,
               );
               return mounted
                 ? presentListId(db, {
