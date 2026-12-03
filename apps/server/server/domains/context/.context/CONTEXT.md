@@ -41,18 +41,19 @@ chat's lineage, while its uploads belong to the named chat only. A valid handle 
 syntax, not authority. Foreign and unavailable owners stay not-found.
 
 `ls ~/` lists account folders and the virtual `spaces/` directory. `ls ~/spaces/`
-lists readable attachments and `me/`, the signed-in viewer's Personal Space.
-The `me` alias is reserved and resolves separately for each viewer; there is no
-`space_mounts` row for it. In the Personal Space it resolves to the active project
-list. For an explicit mount, the alias is the node's live `segment` (including any
-`~id` suffix). The default is the target title's slug, with `me-space` in place of
-`me`. Editable mounts use the chat's draft or Live view; read-only mounts show Live.
+lists readable attachments and, outside the viewer's Personal Space, `me/`.
+The `me` alias resolves separately for each viewer; there is no `space_mounts` row
+for it. In the Personal Space it resolves to the active list. New accounts get
+their Personal Space and its No Work in the user insert transaction; mount reads
+never provision either. For an explicit mount, the alias is the node's live
+`segment` (including any `~id` suffix). The default is the target title's slug.
+An attach or rename that would use `me` (in any case) settles to `me-space`. Editable mounts use the chat's draft or Live view; read-only mounts show Live.
 Mounts hide the target's `.meridian/`, `.mars/`, the legacy `.agents/` root and mount nodes, including
 in search and Copy. The current explicit mounts are added to each model request
 after the prompt bake.
 
-The Mounts API returns explicit `mounts` and separate `personalSpace: { id, name }`
-for the viewer. Mutations use the consuming Space's project ID and a mount's node ID.
+The Mounts API returns explicit `mounts` and a `personalMount` for the viewer,
+which is null inside the Personal Space. Mutations use the consuming Space's project ID and a mount's node ID.
 Attach creates the live tree node and its `space_mounts` row together; PATCH
 sets its alias or mode, or restores it; DELETE records a normal tree delete.
 The row survives detach and is released when the node is purged. Copy uses

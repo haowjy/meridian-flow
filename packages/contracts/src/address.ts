@@ -200,6 +200,10 @@ export function resolveHref(href: string, holder: Address | null): Address | nul
   if (SCHEME.test(trimmedStart))
     return LEGACY_PREFIX.test(trimmedStart) ? readAbsolute(trimmedStart) : null;
   if (/^\/(?:spaces(?:\/|$)|\.\/)/.test(path)) return readAbsolute(path);
+  if (path.startsWith("/") && holder?.mount.kind === "mount") {
+    const parts = segments(path);
+    return parts.includes("..") ? null : makeAddress(holder.mount, parts.join("/"));
+  }
   if (path.startsWith("/") && holder?.mount.kind === "home") return readAbsolute(`~${path}`);
   if (path.startsWith("/") || path === "~" || path.startsWith("~/")) return readAbsolute(path);
   if (holder?.mount.kind === "home" && !path.startsWith("./") && !path.startsWith("../"))
@@ -270,7 +274,7 @@ export function spellHref(holder: Address | null, target: Address): string {
       target.mount.kind !== "home" &&
       target.mount.kind !== "mount"
     )
-      path = `/${path}`;
+      path = holder?.mount.kind === "mount" ? `/./${path}` : `/${path}`;
   }
   if (target.mount.kind === "space" && /^\/spaces(?:\/|$)/.test(path)) path = `/./${target.path}`;
   return path.replace(/%/g, "%25").replace(/#/g, "%23").replace(/\?/g, "%3F");

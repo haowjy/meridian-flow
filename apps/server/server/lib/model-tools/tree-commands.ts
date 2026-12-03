@@ -1,11 +1,7 @@
 import type { WriteToolInput } from "@meridian/agent-edit/integration";
 import { modelResult } from "@meridian/agent-edit/integration";
 import type { DraftId, ThreadId, TurnId } from "@meridian/contracts";
-import {
-  PERSONAL_SPACE_ALIAS,
-  parseToolAddress,
-  visibleMountedPath,
-} from "@meridian/contracts/address";
+import { parseToolAddress, visibleMountedPath } from "@meridian/contracts/address";
 import type { ModelEditKey } from "@meridian/contracts/drafts";
 import { contextPortForThread } from "../../domains/context/index.js";
 import type { ShownDelta } from "../../domains/context/tree-commands/names-shown.js";
@@ -101,22 +97,25 @@ export async function runTreeToolCommand(
       ),
     ),
   );
-  const personal = (areas as string[]).find(
-    (area) => targets.get(area)?.through?.alias === PERSONAL_SPACE_ALIAS,
-  );
-  const personalTarget = personal ? targets.get(personal) : null;
-  const personalRead =
-    command.command === "move" && areas.length > 1 && personalTarget
-      ? await deps.fileAccess.authorize(call.principal, personalTarget, "read")
-      : null;
-  const selfMount =
-    personalRead && !isFileAccessDenied(personalRead) && personalRead.facts.mount.kind === "space";
-  const list = (area: string) => {
-    const target = targets.get(area);
-    return target?.kind === "container" && (!target.through || (area === personal && selfMount))
-      ? JSON.stringify(target.owner)
-      : area;
-  };
+  const lists = new Map<string, string>();
+  if (command.command === "move" && areas.length > 1) {
+    const { accountId } = call.principal;
+    await Promise.all(
+      [...targets].map(async ([area, target]) => {
+        if (target?.kind !== "container") return;
+        const mount =
+          target.through &&
+          (await deps.contextPorts.resolveSpaceMount(
+            target.through.spaceId,
+            accountId,
+            target.through.alias,
+          ));
+        if (!target.through || mount?.authority.kind === "contextual")
+          lists.set(area, JSON.stringify(target.owner));
+      }),
+    );
+  }
+  const list = (area: string) => lists.get(area) ?? area;
   const leaving =
     command.command === "move"
       ? command.from.filter((from) => list(areaOfPath(from)?.area ?? primary) !== list(primary))
@@ -139,10 +138,7 @@ export async function runTreeToolCommand(
     const target = targets.get(area);
     if (!target) continue;
     if (!localAreas.has(area)) {
-      const granted =
-        area === personal && personalRead
-          ? personalRead
-          : await deps.fileAccess.authorize(call.principal, target, "read");
+      const granted = await deps.fileAccess.authorize(call.principal, target, "read");
       if (isFileAccessDenied(granted)) return fileAccessDeniedError(input.command, granted, path);
       copyViews.set(area, granted.destination);
       continue;

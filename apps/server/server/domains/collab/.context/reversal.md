@@ -25,8 +25,9 @@ written in, and the one it writes in now; the planner (`createReversalPlanner`) 
 through `undoInRooms` (`@meridian/agent-edit/integration`), which groups
 them by room and runs `undoEdits` in each. The in-memory host's turn Undo and the model's undo run
 the same function. The card's Undo takes back writes without a `draftId` and live tree receipts.
-When that reply landed edits in Your files, the same command also restores what it still holds in its
-drafts ([press](press.md)). Otherwise the draft is the separate `Undo` action, a press with
+When a Draft reply also edited the Live account folders (`~/.mars/` or `~/.meridian/`), the
+same command restores what that reply still holds in its drafts ([press](press.md)).
+Edits in Your files follow the ordinary Space draft rules. Otherwise the draft is the separate `Undo` action, a press with
 its own Undo. The model's `undo` and `revert` still take a draft's parts. The card's Undo plans (`prepare` in `domain/turn-inverse-service.ts`) in step order, newest edit first, each judged on what the steps before it leave (the planner's `takeOut` takes each
 step back on private copies of the captured rooms, and the commit commits those batches). A step's receipt has one part per room, with
 the targeted parts' own `origin`. Only the batches the chat's current room holds (its own, and

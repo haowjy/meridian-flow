@@ -1,4 +1,4 @@
-export { ensurePersonalSpace, resolvePersonalSpace } from "../../shared/personal-space.js";
+export { ensurePersonalSpace } from "../../shared/personal-space.js";
 export {
   createDrizzleProjectBootstrapRepository,
   type ProjectBootstrapRepository,

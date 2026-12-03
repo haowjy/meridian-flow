@@ -71,7 +71,12 @@ export {
   treeListProjectId,
 } from "./source-owner.js";
 export { accessibleSpace, spaceAccessFor } from "./space-access.js";
-export { activeSpaceMounts, contextSpaceMounts, resolveSpaceMount } from "./space-mounts.js";
+export {
+  activeSpaceMounts,
+  contextSpaceMounts,
+  projectSpaceMounts,
+  resolveSpaceMount,
+} from "./space-mounts.js";
 export {
   type DocumentAddressSelection,
   type DocumentCoordinates,

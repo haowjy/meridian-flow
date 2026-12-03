@@ -31,9 +31,8 @@ takes the account and new project write keys, rechecks for a live project and se
 "owns a live project" lock-free (`ensureDefaultBootstrapReady`), and only an account without one
 enters the locked bootstrap: running it on every request made the warm path pay for work it no
 longer needed. So after the writer deletes their last project, the next sign-in makes another.
-Each account also gets a private Personal Space with a No Work row at sign-in.
-The partial unique index and provisioning transaction make concurrent attempts
-converge on the same complete Space. The Personal Space cannot be deleted or
+The user insert transaction creates the account's private Personal Space and its No Work.
+A sign-in for an existing account does not look up or provision the Personal Space. The Personal Space cannot be deleted or
 shared. It does not replace the starter Book, and `./mf --project default` chooses
 the oldest live non-personal Space. The separate account list stores account
 configuration and Agents, not personal writing files. A failed Book seed leaves

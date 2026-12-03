@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import type { DocumentId, ProjectId, UserId } from "@meridian/contracts";
 import { PERSONAL_SPACE_ALIAS } from "@meridian/contracts/address";
+import { normalEntryName } from "@meridian/contracts/context-entry-validation";
 import type { AttachSpaceMountInput, UpdateSpaceMountInput } from "@meridian/contracts/protocol";
 import type { Database } from "@meridian/database";
 import { spaceMounts } from "@meridian/database/schema";
@@ -11,10 +12,14 @@ import {
   requireWriteKeys,
   runInDrizzleTransaction,
 } from "../../shared/drizzle-transaction.js";
-import { resolvePersonalSpace } from "../../shared/personal-space.js";
 import { isUuid } from "../../shared/uuid.js";
 import type { FileAccessChanges } from "../file-policy/index.js";
-import { accessibleSpace, activeSpaceMounts, type TreeListStore } from "../tree/index.js";
+import {
+  accessibleSpace,
+  activeSpaceMounts,
+  projectSpaceMounts,
+  type TreeListStore,
+} from "../tree/index.js";
 
 type Scope = { spaceId: string; userId: string };
 
@@ -37,20 +42,9 @@ export function createSpaceMounts(
 
   return {
     list: ({ spaceId, userId }: Scope) => activeSpaceMounts(db, spaceId, userId),
-    async listForViewer({ spaceId, userId }: Scope) {
-      const [mounts, personalSpace] = await Promise.all([
-        activeSpaceMounts(db, spaceId, userId),
-        resolvePersonalSpace(db, userId),
-      ]);
-      return { mounts, personalSpace };
-    },
+    listForViewer: ({ spaceId, userId }: Scope) => projectSpaceMounts(db, spaceId, userId),
     async attach(scope: Scope, input: AttachSpaceMountInput) {
-      if (
-        !isUuid(input.targetSpaceId) ||
-        input.targetSpaceId === scope.spaceId ||
-        input.alias?.normalize("NFC").trim() === PERSONAL_SPACE_ALIAS
-      )
-        return null;
+      if (!isUuid(input.targetSpaceId) || input.targetSpaceId === scope.spaceId) return null;
       return change(scope, [input.targetSpaceId], async () => {
         const [space, target] = await Promise.all([
           accessibleSpace(db, scope.userId, scope.spaceId, "edit"),
@@ -63,7 +57,8 @@ export function createSpaceMounts(
             writer.create(LIVE, userActor(scope.userId), {
               node: randomUUID(),
               parent: ROOT,
-              name: input.alias ?? defaultAlias(target.name),
+              name:
+                input.alias === undefined ? defaultAlias(target.name) : settleAlias(input.alias),
               kind: "mount",
             }).node as DocumentId,
         });
@@ -81,8 +76,8 @@ export function createSpaceMounts(
       });
     },
     async update(scope: Scope, nodeId: string, input: UpdateSpaceMountInput & { detach?: true }) {
-      if (!isUuid(nodeId) || input.alias?.normalize("NFC").trim() === PERSONAL_SPACE_ALIAS)
-        return false;
+      if (!isUuid(nodeId)) return false;
+      const alias = input.alias === undefined ? undefined : settleAlias(input.alias);
       return change(scope, [], async () => {
         const tx = currentDrizzleDb(db);
         const where = and(
@@ -95,15 +90,15 @@ export function createSpaceMounts(
         ]);
         if (!space || !mount) return false;
         requireWriteKeys({ projects: [mount.targetSpaceId] });
-        if (input.alias !== undefined || input.detach || input.restore) {
+        if (alias !== undefined || input.detach || input.restore) {
           await tree.submit({
             lists: [{ kind: "project", projectId: scope.spaceId }],
             make: ([{ writer }]) => {
               const actor = userActor(scope.userId);
               const node = writer.view(LIVE).nodes.get(nodeId);
               if (node?.kind !== "mount" || node.purged) return;
-              if (input.alias !== undefined && node.name !== input.alias)
-                writer.rename(LIVE, actor, nodeId, input.alias);
+              if (alias !== undefined && node.name !== alias)
+                writer.rename(LIVE, actor, nodeId, alias);
               if (input.detach && !node.trashed) writer.delete(LIVE, actor, nodeId);
               if (input.restore && node.trashed) writer.restore(LIVE, actor, nodeId);
             },
@@ -125,5 +120,11 @@ function defaultAlias(name: string): string {
       .replace(/\p{Mark}/gu, "")
       .replace(/[^\p{Letter}\p{Number}]+/gu, "-")
       .replace(/^-|-$/g, "") || "space";
-  return alias === PERSONAL_SPACE_ALIAS ? "me-space" : alias;
+  return settleAlias(alias);
+}
+
+function settleAlias(alias: string): string {
+  return normalEntryName("folder", alias).toLowerCase() === PERSONAL_SPACE_ALIAS
+    ? "me-space"
+    : alias;
 }

@@ -27,7 +27,7 @@ import { createLinkScopeObserver } from "../collab/index.js";
 import { createNoopEventSink } from "../observability/index.js";
 import {
   createDrizzleProjectWorkAuthorityResolver,
-  resolvePersonalSpace,
+  ensurePersonalSpace,
 } from "../projects/index.js";
 import { loadChatUploadRows } from "../tree/index.js";
 import { createTreeReader } from "../tree/tree-view.js";
@@ -189,7 +189,7 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
                   await db
                     .select({ id: projects.treeListId })
                     .from(projects)
-                    .where(eq(projects.id, (await resolvePersonalSpace(db, u)).id))
+                    .where(eq(projects.id, (await ensurePersonalSpace(db, u)).id))
                 )[0].id
               : source;
       const path =

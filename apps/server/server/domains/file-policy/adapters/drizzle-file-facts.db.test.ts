@@ -17,6 +17,7 @@ import { drizzleFileAccess } from "../../../test-support/file-grants.js";
 import { requireTreeList, treeSeeder } from "../../../test-support/tree-seed.js";
 import { insertWorks } from "../../../test-support/work-rows.js";
 import { createSpaceMounts } from "../../context/index.js";
+import { ensurePersonalSpace } from "../../projects/index.js";
 import { createDrizzleThreadRepository } from "../../threads/adapters/drizzle/thread-repository.js";
 import { requireThreadOwner } from "../../threads/index.js";
 import { createDrizzleTreeListStore } from "../../tree/adapters/drizzle-tree-list-store.js";
@@ -143,6 +144,8 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
       const other = crypto.randomUUID();
       const target = crypto.randomUUID();
       await db.insert(users).values(conformanceUserValues(other, "mount-editor"));
+      const { id: oursId } = await ensurePersonalSpace(db, u);
+      const { id: theirsId } = await ensurePersonalSpace(db, other);
       const [space] = await db
         .insert(projects)
         .values({ id: target, userId: u, name: "Me" })
@@ -155,22 +158,30 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
       });
       const mounts = createSpaceMounts(db, tree);
       const scope = { spaceId: p, userId: u };
-      await expect(
-        mounts.attach(scope, { targetSpaceId: target, alias: "me", mode: "read" }),
-      ).resolves.toBeNull();
-      const attached = await mounts.attach(scope, { targetSpaceId: target, mode: "read" });
+      const attached = await mounts.attach(scope, {
+        targetSpaceId: target,
+        alias: "ME",
+        mode: "read",
+      });
       if (!attached) throw new Error("Attachment missing");
-      await expect(mounts.update(scope, attached.nodeId, { alias: "me" })).resolves.toBe(false);
+      expect(await mounts.list(scope)).toMatchObject([{ alias: "me-space" }]);
+      await mounts.update(scope, attached.nodeId, { alias: "other" });
+      await expect(mounts.update(scope, attached.nodeId, { alias: "Me" })).resolves.toBe(true);
 
       const ours = await mounts.listForViewer(scope);
       const theirs = await mounts.listForViewer({ spaceId: p, userId: other });
       expect(ours.mounts).toMatchObject([{ alias: "me-space" }]);
       expect(theirs.mounts).toEqual([]);
-      expect(theirs.personalSpace.id).not.toBe(ours.personalSpace.id);
+      expect(ours.personalMount).toMatchObject({ targetSpaceId: oursId, writable: true });
+      expect(theirs.personalMount).toMatchObject({ targetSpaceId: theirsId, writable: true });
+      await expect(mounts.listForViewer({ spaceId: oursId, userId: u })).resolves.toEqual({
+        mounts: [],
+        personalMount: null,
+      });
       const [personal] = await db
         .select({ listId: projects.treeListId })
         .from(projects)
-        .where(eq(projects.id, ours.personalSpace.id));
+        .where(eq(projects.id, oursId));
       const privateNote = await treeSeeder(db).document(personal.listId, "notes");
       const access = drizzleFileAccess(db);
       const personalEntry = {
@@ -182,7 +193,7 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
         access.authorize({ accountId: u }, personalEntry, "edit"),
       ).resolves.toMatchObject({
         need: "edit",
-        facts: { owner: { projectId: ours.personalSpace.id } },
+        facts: { owner: { projectId: oursId } },
       });
       await expect(
         access.authorize({ accountId: other }, personalEntry, "read"),

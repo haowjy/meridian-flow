@@ -25,25 +25,22 @@ export async function findPersonalSpace(db: DrizzleDb, userId: string) {
   return row ?? null;
 }
 
+export async function createPersonalSpace(tx: DrizzleDb, userId: UserId) {
+  const [created] = await tx
+    .insert(projects)
+    .values({ userId, name: "Personal", isPersonal: true })
+    .onConflictDoNothing()
+    .returning(identity);
+  if (created) await insertNoWork(tx, created.id, userId);
+  return created;
+}
+
 export async function ensurePersonalSpace(db: Database, userId: string) {
-  const existing = await findPersonalSpace(db, userId);
-  if (existing) return existing;
   return runInDrizzleTransaction(db, async () => {
     const tx = currentDrizzleDb(db);
-    const [created] = await tx
-      .insert(projects)
-      .values({ userId: userId as UserId, name: "Personal", isPersonal: true })
-      .onConflictDoNothing()
-      .returning(identity);
-    if (created) {
-      // The project is not visible to any other writer until its No Work commits.
-      await insertNoWork(tx, created.id, userId as UserId);
-      return created;
-    }
-    const personal = await findPersonalSpace(tx, userId);
+    const personal =
+      (await createPersonalSpace(tx, userId as UserId)) ?? (await findPersonalSpace(tx, userId));
     if (!personal) throw new Error("Personal Space provisioning did not return a project");
     return personal;
   });
 }
-
-export const resolvePersonalSpace = ensurePersonalSpace;

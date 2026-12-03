@@ -20,6 +20,7 @@ import {
 import postgres from "postgres";
 import { createPostgresDocumentRooms } from "../../../../apps/server/server/domains/collab/rooms/postgres-document-rooms.ts";
 import { createNoopEventSink } from "../../../../apps/server/server/domains/observability/index.ts";
+import { ensurePersonalSpace } from "../../../../apps/server/server/domains/projects/index.ts";
 import {
   currentDrizzleDb,
   runInDrizzleTransaction,
@@ -76,6 +77,7 @@ export async function openHarness(url: string) {
     source: randomUUID(),
   };
   await raw`insert into users(id,external_id,email) values (${ids.user},${`probe-${ids.user}`},${`probe-${ids.user}@example.invalid`})`;
+  await ensurePersonalSpace(db, ids.user);
   await raw`insert into projects(id,user_id,name,tree_list_id) values (${ids.project},${ids.user},'probe',${ids.source})`;
 
   const seeds = treeSeeder(db);

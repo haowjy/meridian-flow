@@ -2,7 +2,7 @@ import type { UserId } from "@meridian/contracts/runtime";
 import type { Database } from "@meridian/database";
 import { users } from "@meridian/database/schema";
 import { eq, sql } from "drizzle-orm";
-import { ensurePersonalSpace } from "../../../../shared/personal-space.js";
+import { createPersonalSpace } from "../../../../shared/personal-space.js";
 import {
   AccountLinkConflictError,
   type EnsureUserInput,
@@ -42,11 +42,10 @@ export function createDrizzleUserRepository(deps: DrizzleUserRepositoryDeps): Us
             })
             .where(eq(users.id, current.id));
         }
-        await ensurePersonalSpace(db, current.id);
         return { id: current.id as UserId, writingPackGivenAt: current.writingPackGivenAt };
       }
 
-      const provisioned = await db.transaction(async (tx) => {
+      return db.transaction(async (tx) => {
         await tx.execute(
           sql`SELECT pg_advisory_xact_lock(hashtextextended(${`auth-email:${input.email}`}, 0))`,
         );
@@ -61,32 +60,31 @@ export function createDrizzleUserRepository(deps: DrizzleUserRepositoryDeps): Us
         }
 
         const now = new Date().toISOString();
-        const [row] = await tx
+        const profile = {
+          email: input.email,
+          name: input.name,
+          avatarUrl: input.avatarUrl,
+          updatedAt: now,
+        };
+        const selection = { id: users.id, writingPackGivenAt: users.writingPackGivenAt };
+        const [created] = await tx
           .insert(users)
-          .values({
-            externalId: input.externalId,
-            email: input.email,
-            name: input.name,
-            avatarUrl: input.avatarUrl,
-            updatedAt: now,
-          })
-          .onConflictDoUpdate({
-            target: users.externalId,
-            set: {
-              email: input.email,
-              name: input.name,
-              avatarUrl: input.avatarUrl,
-              updatedAt: now,
-            },
-          })
-          .returning({ id: users.id, writingPackGivenAt: users.writingPackGivenAt });
-        if (!row) {
-          throw new Error("User provisioning did not return an internal user id");
+          .values({ externalId: input.externalId, ...profile })
+          .onConflictDoNothing({ target: users.externalId })
+          .returning(selection);
+        if (created) {
+          await createPersonalSpace(tx, created.id);
+          return created;
         }
-        return { ...row, id: row.id as UserId };
+
+        const [updated] = await tx
+          .update(users)
+          .set(profile)
+          .where(eq(users.externalId, input.externalId))
+          .returning(selection);
+        if (!updated) throw new Error("User provisioning did not return an internal user id");
+        return updated;
       });
-      await ensurePersonalSpace(db, provisioned.id);
-      return provisioned;
     },
   };
 }

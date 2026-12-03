@@ -6,7 +6,7 @@ import { and, eq } from "drizzle-orm";
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
 import { writeMarkdown } from "../domains/collab/test-support/bound-writes.js";
 import { createDrizzleLinkAheadRegistry } from "../domains/context/adapters/drizzle-link-ahead-registry.js";
-import { restoreWork, softDeleteWork } from "../domains/projects/index.js";
+import { ensurePersonalSpace, restoreWork, softDeleteWork } from "../domains/projects/index.js";
 import { createDrizzleThreadLock } from "../domains/runtime/adapters/drizzle-thread-lock.js";
 import { createDrizzleTreeListStore } from "../domains/tree/adapters/drizzle-tree-list-store.js";
 import { setTestHook } from "../shared/test-hooks.js";
@@ -936,6 +936,7 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
       });
 
       it("a reply that only moved, copied and created has a card, and its Undo takes it back", async () => {
+        await ensurePersonalSpace(db, USER_ID);
         const script = await start();
         const { call } = await script.begin();
         await call("write", { command: "move", from: { path: "ch1" }, path: "~/spaces/me/mine" });
@@ -1020,6 +1021,7 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
       });
 
       it("a Draft turn copies into the Personal Space draft and turn restore reverses both lists", async () => {
+        await ensurePersonalSpace(db, USER_ID);
         const script = await start();
         const drafting = runtimes.script(script.runtime, OTHER);
         const { call } = await drafting.begin();
@@ -1074,7 +1076,7 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
         });
         expect(review.lists).toContainEqual(
           expect.objectContaining({
-            targetSpaceId: personal.personalSpace.id,
+            targetSpaceId: personal.personalMount?.targetSpaceId,
             scope: "attached",
             canApply: true,
             pendingDocumentCount: 1,

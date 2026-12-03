@@ -23,7 +23,6 @@ export async function scopeAccess(db: Database, origin: ProjectId, actor: UserId
   if (!role) return access;
   const canDiscard = hasSpaceRole(role, "edit");
   for (const { targetSpaceId, writable } of mounts) {
-    if (targetSpaceId === origin) continue;
     access.set(targetSpaceId, {
       scope: "attached",
       canApply: writable || (access.get(targetSpaceId)?.canApply ?? false),

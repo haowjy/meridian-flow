@@ -70,8 +70,7 @@ export function createDocumentLinkResolver({
             owner: { kind: "project", mountedSpaceId: mount.targetSpaceId },
             scheme: "space",
             path: address.path,
-            authority:
-              mount.targetSpaceId === input.projectId ? { kind: "contextual" } : address.mount,
+            authority: mount.authority,
           }
         : null;
     }

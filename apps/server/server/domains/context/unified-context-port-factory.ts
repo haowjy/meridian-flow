@@ -51,6 +51,11 @@ export interface UnifiedContextPortFactory {
   topPrimaryChats: TopPrimaryChatResolver;
   chats: ChatUploadsOwners;
   chatFiles: OwnerLookup;
+  resolveSpaceMount: (
+    spaceId: string,
+    userId: string,
+    alias: string,
+  ) => ReturnType<typeof resolveSpaceMount>;
   forProject(
     projectId: string,
     userId: string,
@@ -318,15 +323,11 @@ function buildUnifiedContextPort(input: {
   if (uploadsOwner) sources.set("uploads", chatSource(uploadsOwner));
   return createContextPortRouter({
     sources,
-    spaceMounts: () =>
-      contextSpaceMounts(input.db, scope.projectId, scope.userId, { provisionPersonal: true }),
+    spaceMounts: () => contextSpaceMounts(input.db, scope.projectId, scope.userId),
     resolveSpaceMount: async (alias) => {
       const mount = await resolveSpaceMount(input.db, scope.projectId, scope.userId, alias);
       if (!mount) return null;
-      const authority =
-        mount.targetSpaceId === scope.projectId
-          ? ({ kind: "contextual" } as const)
-          : ({ kind: "mount", alias } as const);
+      const { authority } = mount;
       return {
         authority,
         adapter: contextFsAdapter(
@@ -334,7 +335,7 @@ function buildUnifiedContextPort(input: {
           {
             scheme: "space",
             holder: { projectId: mount.targetSpaceId, authority },
-            mountedMode: mount.writable ? "edit" : "read",
+            mountedMode: mount.fileMount.mode === "draftable" ? "edit" : "read",
           },
           { kind: "project", projectId: mount.targetSpaceId },
         ),
@@ -463,6 +464,8 @@ export function createProductionUnifiedContextPortFactory(options: {
     chats: storeResolvers.chats,
     topPrimaryChats,
     chatFiles,
+    resolveSpaceMount: (spaceId, userId, alias) =>
+      resolveSpaceMount(options.db, spaceId, userId, alias),
     forProject(projectId, userId, workAuthorities, lineage, chat) {
       return buildUnifiedContextPort({
         scope: { kind: "project", projectId, userId, workAuthorities, lineage, chat },

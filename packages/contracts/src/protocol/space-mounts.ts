@@ -10,10 +10,11 @@ export const spaceMountSummarySchema = z.object({
   targetSpaceId: z.string(),
   targetName: z.string(),
   mode: spaceMountModeSchema,
+  writable: z.boolean(),
 });
 export const projectMountsResponseSchema = z.object({
   mounts: z.array(spaceMountSummarySchema),
-  personalSpace: z.object({ id: z.uuid(), name: z.string() }),
+  personalMount: spaceMountSummarySchema.nullable(),
 });
 export type ProjectMountsResponse = z.infer<typeof projectMountsResponseSchema>;
 export type SpaceMountSummary = z.infer<typeof spaceMountSummarySchema>;
