@@ -140,10 +140,10 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
         modelWrite(
           collab.modelEdits(),
           {
-            command: "insert",
+            command: "edit",
             file: "chapter.md",
             documentId: DOC_ID,
-            content: "First reused tool id.",
+            edits: [{ position: "after", newText: "First reused tool id." }],
             tool_use_id: "call_mock_write_1",
           },
           {
@@ -162,10 +162,10 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
         modelWrite(
           collab.modelEdits(),
           {
-            command: "insert",
+            command: "edit",
             file: "chapter.md",
             documentId: DOC_ID,
-            content: "Second reused tool id.",
+            edits: [{ position: "after", newText: "Second reused tool id." }],
             tool_use_id: "call_mock_write_1",
           },
           {

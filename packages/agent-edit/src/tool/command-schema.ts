@@ -1,8 +1,6 @@
 import { z } from "zod";
 import { splitDocumentFile } from "../document-address.js";
 import { parseEditHandle } from "../ports/write-ordinals.js";
-import { type CopySourceFields, copySourceIssues } from "./copy-rules.js";
-import { type SelectorCommand, type SelectorFields, selectorIssues } from "./selector-rules.js";
 
 const BLOCK_SELECTOR_JSON_SCHEMA = {
   anyOf: [
@@ -28,13 +26,6 @@ function blockSelector(description: string) {
 }
 
 const BlockSelectorSchema = blockSelector(BLOCK_SELECTOR_DESCRIPTION);
-
-const FindAroundSchema = z
-  .string()
-  .min(1)
-  .describe("Block hash; search for `find` only near this block. Needs `find`.");
-
-const FindAllSchema = z.boolean().describe("Every match of `find`. Needs `find`.");
 
 const EDIT_HANDLE_MESSAGE = "Expected an edit handle, e.g. e5.";
 
@@ -86,10 +77,6 @@ const CopySourceSchema = z
     version: DocumentVersionSchema.optional(),
   })
   .strict();
-
-const BLOCK_COPY_SOURCE = CopySourceSchema.describe(
-  "Copy these blocks instead of `content`. Give exactly one of `content` or `from`.",
-).optional();
 
 const EditItemSchema = z.strictObject({
   oldText: z
@@ -149,92 +136,32 @@ function editIssues(file: string, edits: readonly EditItem[], ctx: z.RefinementC
 
 const EDITS = z.array(EditItemSchema).min(1);
 
-const MUTATION_BRANCHES = {
-  edit: { description: "Apply a batch of edits.", fields: { edits: EDITS } },
-  create: {
-    description:
-      "Write a document, or create a folder when `path` ends in `/`. A folder takes no `content`.",
-    fields: {
-      content: z.string().optional(),
-    },
-  },
-  insert: {
-    description: "Insert content.",
-    fields: {
-      content: z.string().min(1).optional(),
-      from: BLOCK_COPY_SOURCE,
-      after: z.string().min(1).optional().describe("Block hash to insert after. Not with `find`."),
-      before: z
-        .string()
-        .min(1)
-        .optional()
-        .describe("Block hash to insert before. Not with `find`."),
-      find: z.string().min(1).optional().describe("Exact text to insert right after."),
-      in: blockSelector(`${BLOCK_SELECTOR_DESCRIPTION} Needs \`find\`.`).optional(),
-      around: FindAroundSchema.optional(),
-      all: FindAllSchema.optional(),
-    },
-  },
-  replace: {
-    description: "Replace blocks selected by in, or the exact text find.",
-    fields: {
-      content: z.string().optional(),
-      from: BLOCK_COPY_SOURCE,
-      in: BlockSelectorSchema.optional(),
-      find: z
-        .string()
-        .min(1)
-        .optional()
-        .describe("Exact text to replace; an empty `content` removes it."),
-      around: FindAroundSchema.optional(),
-      all: FindAllSchema.optional(),
-    },
-  },
-  remove: {
-    description:
-      "Remove the blocks selected by `in` or a `#heading-slug` in `path`; to delete the whole document, use `delete`.",
-    fields: { in: BlockSelectorSchema.optional() },
-  },
-  undo: {
-    description:
-      "Undo count edits (default 1) to this document, newest first. The requested count is all or nothing, but each selected edit reverses every content part that still applies. Creation, move, and delete are edits too; name a moved or deleted document by its old path. To redo an edit, write it again. In draft mode the undo waits for review, as your writes do.",
-    fields: { count: INVERSE_COUNT },
-  },
-  revert: {
-    description:
-      'Make a new edit reversing an earlier edit, named by handle from read(format: "edits") or a write result. Parts edited since stay. In draft mode it waits for review.',
-    fields: { edit: WRITE_HANDLE },
-  },
-} as const;
-
 type TargetKey = "file" | "path";
-
-function addSelectorIssues(
-  ctx: z.RefinementCtx,
-  command: SelectorCommand,
-  value: SelectorFields & Record<TargetKey, string | undefined>,
-  targetKey: TargetKey,
-): void {
-  for (const issue of selectorIssues(command, value, value[targetKey] ?? "")) {
-    const path =
-      issue.field === "arguments" ? [] : [issue.field === "target" ? targetKey : issue.field];
-    ctx.addIssue({ code: "custom", path, message: issue.message, input: value });
-  }
-}
 
 function readInput<Target extends z.ZodRawShape>(target: Target, targetKey: TargetKey) {
   return z
     .object({ ...target, ...READ_FIELDS })
     .strict()
     .superRefine((value, ctx) => {
-      addSelectorIssues(ctx, "read", value as Parameters<typeof addSelectorIssues>[2], targetKey);
       const fields = value as {
+        file?: string;
+        path?: string;
         format?: string;
         in?: unknown;
         around?: string;
         version?: string;
         before?: string;
       };
+      const fragment = splitDocumentFile(fields[targetKey] ?? "").fragment !== undefined;
+      if (
+        Number(fragment) + Number(fields.in !== undefined) + Number(fields.around !== undefined) >
+        1
+      )
+        ctx.addIssue({
+          code: "custom",
+          path: [fragment && fields.in !== undefined ? "in" : "around"],
+          message: "in, around and a #fragment are alternatives, not together",
+        });
       if (fields.format === "edits" || fields.format === "changes") {
         for (const field of ["in", "around", "version"] as const)
           if (fields[field] !== undefined)
@@ -247,50 +174,6 @@ function readInput<Target extends z.ZodRawShape>(target: Target, targetKey: Targ
       if (fields.format !== "edits" && fields.before !== undefined)
         ctx.addIssue({ code: "custom", path: ["before"], message: "before pages edits only" });
     });
-}
-
-function branch<Target extends z.ZodRawShape, Fields extends z.ZodRawShape, Command extends string>(
-  command: Command,
-  target: Target,
-  spec: { description: string; fields: Fields },
-) {
-  return z
-    .object({ command: z.literal(command), ...target, ...spec.fields })
-    .strict()
-    .describe(spec.description);
-}
-
-function mutationBranches<Target extends z.ZodRawShape>(target: Target) {
-  const of = <Command extends keyof typeof MUTATION_BRANCHES>(command: Command) =>
-    branch(command, target, {
-      description: MUTATION_BRANCHES[command].description,
-      fields: MUTATION_BRANCHES[command].fields as (typeof MUTATION_BRANCHES)[Command]["fields"],
-    });
-  return [
-    of("create"),
-    of("insert"),
-    of("replace"),
-    of("remove"),
-    of("undo"),
-    of("revert"),
-  ] as const;
-}
-
-function refineMutation(value: unknown, ctx: z.RefinementCtx, targetKey: TargetKey): void {
-  const fields = value as Parameters<typeof addSelectorIssues>[2] & { command: string };
-  const command = fields.command;
-  if (command === "edit") {
-    const { edits } = value as { edits: EditItem[] };
-    editIssues(fields[targetKey] ?? "", edits, ctx);
-  }
-  if (command === "insert" || command === "replace" || command === "remove") {
-    addSelectorIssues(ctx, command, fields, targetKey);
-  }
-  if (command === "insert" || command === "replace") {
-    for (const issue of copySourceIssues(command, fields as CopySourceFields)) {
-      ctx.addIssue({ code: "custom", path: issue.path, message: issue.message, input: value });
-    }
-  }
 }
 
 const ENGINE_TARGET = {
@@ -312,10 +195,18 @@ const READ_TARGET = {
 export const ReadCommandSchema = readInput(ENGINE_TARGET, "file");
 export const WriteCommandSchema = z
   .discriminatedUnion("command", [
-    branch("edit", ENGINE_TARGET, MUTATION_BRANCHES.edit),
-    ...mutationBranches(ENGINE_TARGET),
+    z.strictObject({ ...ENGINE_TARGET, command: z.literal("edit"), edits: EDITS }),
+    z.strictObject({
+      ...ENGINE_TARGET,
+      command: z.literal("create"),
+      content: z.string().optional(),
+    }),
+    z.strictObject({ ...ENGINE_TARGET, command: z.literal("undo"), count: INVERSE_COUNT }),
+    z.strictObject({ ...ENGINE_TARGET, command: z.literal("revert"), edit: WRITE_HANDLE }),
   ])
-  .superRefine((value, ctx) => refineMutation(value, ctx, "file"));
+  .superRefine((value, ctx) => {
+    if (value.command === "edit") editIssues(value.file, value.edits, ctx);
+  });
 
 function record(input: unknown): input is Record<string, unknown> {
   return typeof input === "object" && input !== null && !Array.isArray(input);
@@ -501,12 +392,14 @@ type NamespaceCommand =
     }
   | { command: "delete"; path: string };
 export type NamespaceCommandName = NamespaceCommand["command"];
+type LegacyWriteCommandName = "insert" | "replace" | "remove";
 export type DocumentCommandName =
   | "read"
   | WriteCommandName
   | NamespaceCommandName
   | "copy"
-  | "restore";
+  | "restore"
+  | LegacyWriteCommandName;
 
 export function toReadCommand({ path, version, ...fields }: ReadToolInput): ReadCommand {
   return { file: path, ...fields };

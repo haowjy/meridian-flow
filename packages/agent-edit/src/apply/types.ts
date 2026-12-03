@@ -52,7 +52,6 @@ export type ApplyResult =
       ok: true;
       changedBlocks: string[];
       deletedBlocks: string[];
-      insertedBlocks: string[];
       textEnds: TextEnd[];
     }
   | {

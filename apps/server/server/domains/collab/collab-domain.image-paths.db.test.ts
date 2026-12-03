@@ -65,10 +65,10 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
         modelWrite(
           collab.modelEdits(),
           {
-            command: "insert",
+            command: "edit",
             file: "chapter",
             documentId: DOC_ID,
-            content: "![Pass](assets/map.png) The pass.",
+            edits: [{ position: "after", newText: "![Pass](assets/map.png) The pass." }],
           },
           {
             threadId: THREAD_ID,

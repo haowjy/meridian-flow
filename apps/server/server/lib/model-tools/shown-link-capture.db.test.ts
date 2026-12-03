@@ -542,12 +542,12 @@ const rows: Array<{
             metadata: null,
           });
           const toolCallId = crypto.randomUUID();
-          const input = { command: "insert", path: TARGET_URI, content: "[a](b)" };
+          const input = { path: TARGET_URI, edits: [{ position: "after", newText: "[a](b)" }] };
           await repos.blocks.create({
             turnId: turn.id as TurnId,
             blockType: "tool_use",
             sequence: 0,
-            content: { toolCallId, toolName: "write", input },
+            content: { toolCallId, toolName: "edit", input },
           });
           await repos.blocks.create({
             turnId: turn.id as TurnId,
@@ -555,7 +555,7 @@ const rows: Array<{
             sequence: 1,
             content: {
               toolCallId,
-              toolName: "write",
+              toolName: "edit",
               content: [{ type: "text", text: "status: success\n\n[a](~/target-1)" }],
               isError: false,
               metadata: {

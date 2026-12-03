@@ -29,7 +29,6 @@ type PlannedEdit =
 
 interface ApplyAccumulator {
   insertionTails: Map<object, LoroBlock>;
-  insertedBlocks: string[];
   touchedHashes: Set<string>;
   deletedHashes: Set<string>;
   textEnds: TextEnd[];
@@ -51,7 +50,6 @@ export function applyEdits(
 
   const accumulator: ApplyAccumulator = {
     insertionTails: new Map(),
-    insertedBlocks: [],
     touchedHashes: new Set(),
     deletedHashes: new Set(),
     textEnds: [],
@@ -80,7 +78,6 @@ export function applyEdits(
     ok: true,
     changedBlocks: doc.blockHashes().filter((hash) => accumulator.touchedHashes.has(hash)),
     deletedBlocks: [...accumulator.deletedHashes],
-    insertedBlocks: accumulator.insertedBlocks,
     textEnds: accumulator.textEnds,
   };
 }
@@ -176,7 +173,6 @@ function executePlan(
         accumulator.insertionTails.set(run, inserted[inserted.length - 1]);
       const blockIds = inserted.map((block) => block.hash);
       for (const blockId of blockIds) accumulator.touchedHashes.add(blockId);
-      accumulator.insertedBlocks.push(...blockIds);
       break;
     }
     case "delete":

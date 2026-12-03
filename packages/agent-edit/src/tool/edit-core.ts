@@ -40,10 +40,10 @@ import {
   planWrites,
   type ResolveWriteFailure,
   type ResolveWriteParams,
+  type WritePlan,
 } from "../resolver/resolve.js";
 import { type CommandLinks, openCommandLinks } from "./command-links.js";
 import { ReadCommandSchema, WriteCommandSchema } from "./command-schema.js";
-import { copySummary } from "./copy-receipt.js";
 import { captureDelta } from "./delta.js";
 import { parseForCommand, renderRead, selectReadBlocks } from "./document-renderer.js";
 import { draftChangeLines } from "./draft-changes.js";
@@ -120,9 +120,6 @@ export function createEditCore<C extends WriteContext = WriteContext>(
         case "create":
           return create(valid, address, threadId, context);
         case "edit":
-        case "insert":
-        case "replace":
-        case "remove":
           return mutate(valid, address, threadId, context);
         case "undo":
         case "revert":
@@ -372,7 +369,7 @@ export function createEditCore<C extends WriteContext = WriteContext>(
                 copy,
                 (await context.frontiers?.planningShown?.(address.documentId)) ?? [],
                 commandLinks,
-                [mergeParams],
+                (doc) => planWrite({ doc, codec: commandLinks.codec }, mergeParams),
               )
             : null;
           if (merged !== null && typeof merged !== "string")
@@ -422,40 +419,30 @@ export function createEditCore<C extends WriteContext = WriteContext>(
   }
 
   async function mutate(
-    command: Extract<WriteCommand, { command: "edit" | "insert" | "replace" | "remove" }>,
+    command: Extract<WriteCommand, { command: "edit" }>,
     address: Address,
     threadId: string,
     context: WriteContext,
   ): Promise<InternalWriteResult> {
-    const indexed = command.command === "edit";
-    const items =
-      command.command === "edit"
-        ? command.edits.map((item, index) => ({
-            from: item.from,
-            blocks: item.from ? context.editCopies?.get(index) : undefined,
-            selectors: {
-              command: item.position ? ("insert" as const) : ("replace" as const),
-              content: item.newText,
-              find: item.oldText,
-              in: item.position && item.oldText === undefined ? undefined : item.in,
-              around: item.around,
-              all: item.all,
-              position: item.position,
-              ...(item.position && item.oldText === undefined && !Array.isArray(item.in)
-                ? { [item.position]: item.in }
-                : {}),
-            },
-          }))
-        : [
-            {
-              from: "from" in command ? command.from : undefined,
-              blocks: "from" in command && command.from ? context.copiedNodes : undefined,
-              selectors: command,
-            },
-          ];
+    const items = command.edits.map((item, index) => ({
+      from: item.from,
+      blocks: item.from ? context.editCopies?.get(index) : undefined,
+      selectors: {
+        command: item.position ? ("insert" as const) : ("replace" as const),
+        content: item.newText,
+        find: item.oldText,
+        in: item.position && item.oldText === undefined ? undefined : item.in,
+        around: item.around,
+        all: item.all,
+        position: item.position,
+        ...(item.position && item.oldText === undefined && !Array.isArray(item.in)
+          ? { [item.position]: item.in }
+          : {}),
+      },
+    }));
     for (const [index, { from, blocks }] of items.entries()) {
       if (!from) continue;
-      const prefix = indexed ? `edits[${index}]: ` : "";
+      const prefix = `edits[${index}]: `;
       if (!blocks) return status("invalid_write", prefix + MISSING_COPIED_NODES_MESSAGE);
       if (blocks.length === 0)
         return status("invalid_write", `${prefix}from selected no blocks in ${from.path}.`);
@@ -481,8 +468,7 @@ export function createEditCore<C extends WriteContext = WriteContext>(
             copy,
             (await context.frontiers?.planningShown?.(address.documentId)) ?? [],
             commandLinks,
-            params,
-            indexed,
+            (doc) => planWrites({ doc, codec: commandLinks.codec }, params),
           );
           if (typeof transcript === "string") merged = transcript;
           else if (transcript && transcript.error.code !== "not_found")
@@ -491,7 +477,7 @@ export function createEditCore<C extends WriteContext = WriteContext>(
         const resolveOn = async (doc: LoroDocument) => {
           const plan =
             merged === null
-              ? planWrites({ doc, codec: commandLinks.codec }, params, indexed)
+              ? planWrites({ doc, codec: commandLinks.codec }, params)
               : planWrite(
                   { doc, codec: commandLinks.codec },
                   {
@@ -578,15 +564,9 @@ export function createEditCore<C extends WriteContext = WriteContext>(
             ...(resolved.caret ? { caret: resolved.caret } : {}),
             replacements: resolved.replacements,
           },
-          ...(indexed
-            ? {
-                copiedSources: items.flatMap(({ from, blocks }) =>
-                  from && blocks ? [{ from: from.path, blocks: blocks.length }] : [],
-                ),
-              }
-            : items[0].from
-              ? { copied: { from: items[0].from.path, edges: true } }
-              : {}),
+          copiedSources: items.flatMap(({ from, blocks }) =>
+            from && blocks ? [{ from: from.path, blocks: blocks.length }] : [],
+          ),
         });
       } finally {
         planned.view?.free();
@@ -606,8 +586,7 @@ export function createEditCore<C extends WriteContext = WriteContext>(
     copy: LoroDocument,
     shown: readonly ShownBlock[],
     commandLinks: CommandLinks,
-    params: readonly ResolveWriteParams[],
-    indexed = false,
+    planOn: (doc: LoroDocument) => WritePlan,
   ): string | ResolveWriteFailure | null {
     const now = copy.top();
     const full = now.map((block) => ({ id: block.id, hash: fullHashForBlockId(block.id) }));
@@ -634,7 +613,7 @@ export function createEditCore<C extends WriteContext = WriteContext>(
     try {
       writeDocument(scratch, shapeBlocksOf(schema.topNodeType.create(null, base)));
       const read = new LoroDocument(scratch, schema, {}, copy.codeFiletype);
-      const plan = planWrites({ doc: read, codec: commandLinks.codec }, params, indexed);
+      const plan = planOn(read);
       const resolved = plan.ok ? plan.assign("preassigned") : plan;
       if (!resolved.ok) return resolved;
       if (resolved.edits.length > 0) {
@@ -667,7 +646,6 @@ export function createEditCore<C extends WriteContext = WriteContext>(
     actor: MutationActor;
     address: Address;
     plan: Plan;
-    copied?: { from: string; edges: boolean };
     copiedSources?: AgentEditCopy[];
   }): Promise<InternalWriteResult> {
     const { command, threadId, context, read, copy, planDoc, actor, address, plan } = edit;
@@ -687,21 +665,14 @@ export function createEditCore<C extends WriteContext = WriteContext>(
     planDoc.write = actor.kind === "agent" ? { by: { turn: actor.turnId } } : {};
     let changed: string[] = [];
     let deleted: string[] = [];
-    let inserted: string[] = [];
     let textEnds: TextEnd[] = [];
     if ("edits" in plan) {
       const applied = applyEdits(planDoc, plan.edits);
       if (!applied.ok)
         return errorResponse(applied.error.code, applied.error.message, address.filePath);
-      ({
-        changedBlocks: changed,
-        deletedBlocks: deleted,
-        insertedBlocks: inserted,
-        textEnds,
-      } = applied);
+      ({ changedBlocks: changed, deletedBlocks: deleted, textEnds } = applied);
     } else {
-      inserted = planDoc.insertBlocks(null, { blocks: [...plan.blocks] }).map((ref) => ref.hash);
-      changed = inserted;
+      changed = planDoc.insertBlocks(null, { blocks: [...plan.blocks] }).map((ref) => ref.hash);
     }
     const touchedKeys = planDoc
       .top()
@@ -773,7 +744,6 @@ export function createEditCore<C extends WriteContext = WriteContext>(
         durableWriteId: identity.durableId,
         touchedBlocks: touchedKeys,
         deletedBlocks: deletedKeys,
-        ...(edit.copied ? { copied: copySummary(edit.copied.from, inserted, edit.copied) } : {}),
       },
       planned,
       snapshotProjected(echoProjected, edit.links.codec),
@@ -901,6 +871,5 @@ function caretKind(command: WriteCommand) {
       return "remove";
     return "blocks";
   }
-  if (command.command === "remove") return "remove";
-  return "find" in command && command.find !== undefined ? "find" : "blocks";
+  return "blocks";
 }

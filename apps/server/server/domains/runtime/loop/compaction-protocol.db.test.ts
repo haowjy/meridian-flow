@@ -17,7 +17,7 @@ import {
 import { turnGraph } from "../../threads/ports/turn-graph.js";
 import { MediaResolutionError } from "../ports/media-resolver.js";
 import { createConversationSummarizer } from "../summary/conversation-summarizer.js";
-import { grepDocumentText, readDocumentText, writeDocumentText } from "../tools/document-text.js";
+import { editDocumentText, grepDocumentText, readDocumentText } from "../tools/document-text.js";
 import { jsonContent } from "../tools/tool-content.js";
 import { createCompactionFixture } from "./__tests__/compaction-db-fixture.js";
 import { bytesMedia } from "./__tests__/media-test-support.js";
@@ -186,7 +186,7 @@ else
     async function documentTail(rig: Awaited<ReturnType<typeof fixture>>, allKinds = false) {
       for (const [name, documentText] of [
         ["read", readDocumentText],
-        ["write", writeDocumentText],
+        ["edit", editDocumentText],
         ["grep", grepDocumentText],
       ] as const)
         rig.deps.toolRegistry.register({
@@ -201,10 +201,10 @@ else
         ? [
             { id: "stale-read", command: "read", revision: "old" },
             { id: "fresh-read", command: "read", revision: "new" },
-            { id: "stale-write", command: "replace", revision: "old" },
-            { id: "fresh-write", command: "replace", revision: "new" },
+            { id: "stale-write", command: "edit", revision: "old" },
+            { id: "fresh-write", command: "edit", revision: "new" },
             { id: "grep", command: "grep", revision: "old" },
-            { id: "failed-write", command: "replace", revision: "old" },
+            { id: "failed-write", command: "edit", revision: "old" },
           ]
         : [{ id: "stale-read", command: "read", revision: "old" }];
       let sequence = 1;
@@ -212,7 +212,7 @@ else
       for (const record of records) {
         const uri = "manuscript/chapter";
         const isGrep = record.command === "grep";
-        const toolName = isGrep ? "grep" : record.command === "read" ? "read" : "write";
+        const toolName = isGrep ? "grep" : record.command === "read" ? "read" : "edit";
         const staleText = `${record.id.toUpperCase()} TEXT`;
         await rig.repos.blocks.create({
           turnId: answer.id,
@@ -225,10 +225,9 @@ else
             input: isGrep
               ? { pattern: "dragon" }
               : {
-                  ...(record.command === "read" ? {} : { command: record.command }),
                   path: uri,
-                  ...(record.command === "replace"
-                    ? { content: staleText, find: staleText, in: "b41" }
+                  ...(record.command === "edit"
+                    ? { edits: [{ oldText: staleText, newText: staleText, in: "b41" }] }
                     : {}),
                 },
           },

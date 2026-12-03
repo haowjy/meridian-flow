@@ -45,11 +45,10 @@ describe("model document stack", () => {
       expect(
         await core.write(
           {
-            command: "replace",
+            command: "edit",
             documentId: ALPHA_ID,
             file: "alpha.md",
-            find: "Beta",
-            content: "Gamma",
+            edits: [{ oldText: "Beta", newText: "Gamma" }],
             tool_use_id: "original-live",
           },
           context,
@@ -112,11 +111,10 @@ describe("model document stack", () => {
       }
       const again = await core.write(
         {
-          command: "replace",
+          command: "edit",
           documentId: ALPHA_ID,
           file: "alpha.md",
-          find: "Beta",
-          content: "Gamma",
+          edits: [{ oldText: "Beta", newText: "Gamma" }],
           tool_use_id: "written-again",
         },
         context,
@@ -154,11 +152,10 @@ describe("model document stack", () => {
           expect(
             await view.collab.agentEdit().write(
               {
-                command: "replace",
+                command: "edit",
                 documentId: ALPHA_ID,
                 file: "alpha.md",
-                find,
-                content,
+                edits: [{ oldText: find, newText: content }],
                 tool_use_id: `entry-${index}`,
               },
               context,
@@ -200,9 +197,12 @@ describe("model document stack", () => {
       const address = { documentId: ALPHA_ID, file: "alpha.md" };
       const initial = context;
       await core.read(address, initial);
-      await core.write({ ...address, command: "replace", find: "Beta", content: "Gold" }, initial);
       await core.write(
-        { ...address, command: "replace", find: "Gold", content: "Silver" },
+        { ...address, command: "edit", edits: [{ oldText: "Beta", newText: "Gold" }] },
+        initial,
+      );
+      await core.write(
+        { ...address, command: "edit", edits: [{ oldText: "Gold", newText: "Silver" }] },
         initial,
       );
       const prose = () => harness.liveMarkdown(ALPHA_ID);

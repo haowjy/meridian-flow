@@ -2,7 +2,6 @@ import { CLOSED_OWNER_WHYS, type ReturnedWhy } from "@meridian/contracts/command
 import type { DocumentRemovalRecord } from "@meridian/contracts/protocol";
 import { isEmptyDocument } from "@meridian/prosemirror-schema";
 import { type BlockSnapshot, computeEcho, truncateSerializedBlock } from "../apply/echo.js";
-import { type CopySummary, copyEdgeLines } from "./copy-receipt.js";
 import type { InternalWriteResult } from "./internal-result.js";
 import { removalPhrase } from "./removal-copy.js";
 import { type ApplySuccessResponseInput, formatApplySuccess } from "./response-format.js";
@@ -14,13 +13,12 @@ interface AcceptedEdit {
   durableWriteId: string;
   touchedBlocks: readonly string[];
   deletedBlocks: readonly string[];
-  copied?: CopySummary;
 }
 export function renderReceipt(
   edit: AcceptedEdit,
   before: readonly BlockSnapshot[],
   after: readonly BlockSnapshot[],
-  outcome: Omit<ApplySuccessResponseInput, "echo" | "deletedBlocks" | "copied">,
+  outcome: Omit<ApplySuccessResponseInput, "echo" | "deletedBlocks">,
 ): InternalWriteResult {
   const deletedIds = new Set(edit.deletedBlocks);
   const echo = computeEcho({
@@ -42,9 +40,6 @@ export function renderReceipt(
           ],
     deletedBlocks: before.filter((block) => deletedIds.has(block.key)).map((block) => block.hash),
     ...(isEmptyDocument(after.map((block) => block.node)) ? { documentEmpty: true } : {}),
-    ...(edit.copied
-      ? { copied: { summary: edit.copied, edges: copyEdgeLines(edit.copied, after) } }
-      : {}),
   });
 }
 

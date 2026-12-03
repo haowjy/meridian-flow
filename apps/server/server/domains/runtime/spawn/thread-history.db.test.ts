@@ -525,13 +525,13 @@ describe("thread_history", () => {
     const t = await f.turn();
     await f.tool(
       t,
-      "write",
-      { command: "replace", path: "manuscript/chapter.md", content: "rejected edit" },
+      "edit",
+      { path: "manuscript/chapter.md", edits: [{ oldText: "before", newText: "rejected edit" }] },
       "Write did not land: ERROR SENTINEL",
       true,
     );
     expect(output(await f.read())).toContain(
-      'write({"path":"manuscript/chapter.md","content":"rejected edit","command":"replace"}) → failed\nWrite did not land: ERROR SENTINEL',
+      'edit({"path":"manuscript/chapter.md","edits":[{"oldText":"before","newText":"rejected edit"}]}) → failed\nWrite did not land: ERROR SENTINEL',
     );
     for (const result of [await f.read(), await f.read({ expand: 1 }), plain]) {
       const r = await f.turn();

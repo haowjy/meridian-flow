@@ -1,5 +1,4 @@
 import type { ApplyEchoHunk } from "../apply/types.js";
-import type { CopySummary } from "./copy-receipt.js";
 import type { InternalWriteResult } from "./internal-result.js";
 import {
   type AgentEditBlockGroup,
@@ -17,7 +16,6 @@ export interface ApplySuccessResponseInput {
   deletedBlocks?: readonly string[];
   replacements?: number;
   documentEmpty?: boolean;
-  copied?: { summary: CopySummary; edges: readonly string[] };
   copiedSources?: AgentEditCopy[];
 }
 
@@ -30,7 +28,7 @@ export function formatUnchangedSuccess(): InternalWriteResult {
 }
 
 export function formatApplySuccess(input: ApplySuccessResponseInput): InternalWriteResult {
-  const blocks = input.copied ? copiedGroups(input.copied.edges) : echoGroups(input.echo);
+  const blocks = echoGroups(input.echo);
   const deletedHashes = input.deletedBlocks ?? [];
 
   return {
@@ -46,11 +44,7 @@ export function formatApplySuccess(input: ApplySuccessResponseInput): InternalWr
             },
           }
         : {}),
-      ...(input.copied
-        ? { copied: [{ from: input.copied.summary.from, blocks: input.copied.summary.blocks }] }
-        : input.copiedSources?.length
-          ? { copied: input.copiedSources }
-          : {}),
+      ...(input.copiedSources?.length ? { copied: input.copiedSources } : {}),
       ...(blocks.length > 0 ? { blocks } : {}),
       ...(input.documentEmpty ? { documentEmpty: true } : {}),
     },
@@ -86,12 +80,6 @@ export function toOutcome(
     result: modelResult({ command, status: result.status, payload }),
     status: result.status,
   };
-}
-
-function copiedGroups(edges: readonly string[]): AgentEditBlockGroup[] {
-  return edges.length > 0
-    ? [{ extent: "prefix", relation: "copied", items: edges.map(modelBlockItem) }]
-    : [];
 }
 
 function echoGroups(echo: readonly ApplyEchoHunk[]): AgentEditBlockGroup[] {

@@ -88,7 +88,14 @@ export function planWrite(
   ctx: Omit<ResolveWriteContext, "links">,
   params: ResolveWriteParams,
 ): WritePlan {
-  return planWrites(ctx, [params], false);
+  const context = planningContext(ctx, params);
+  if ("ok" in context) return context;
+  const normalized = normalizeParams(context, params);
+  const planned = planReplace(context, normalized);
+  if ("ok" in planned) return planned;
+  return plannedWrites(context, [
+    { params: normalized, step: planned.step, index: planned.span.start.block },
+  ]);
 }
 
 interface Point {
@@ -124,26 +131,14 @@ const compareSpans = (a: Span, b: Span) =>
 export function planWrites(
   ctx: Omit<ResolveWriteContext, "links">,
   edits: readonly ResolveWriteParams[],
-  indexed = true,
 ): WritePlan {
-  const doc = ctx.doc;
-  if (!doc)
-    return error("document_not_found", `File not found: ${edits[0].documentAddress.filePath}`);
-  const concreteCtx: ConcreteResolveContext = {
-    ...hashLocateContext(doc.project()),
-    ...ctx,
-    doc,
-  };
+  const concreteCtx = planningContext(ctx, edits[0]);
+  if ("ok" in concreteCtx) return concreteCtx;
   const parts: PlannedPart[] = [];
   const spans: Span[] = [];
   const text: TextChange[] = [];
   const failAt = (item: number, result: ResolveWriteFailure): ResolveWriteFailure =>
-    indexed
-      ? {
-          ok: false,
-          error: { ...result.error, message: `edits[${item}]: ${result.error.message}` },
-        }
-      : result;
+    error(result.error.code, `edits[${item}]: ${result.error.message}`);
 
   const offsets: number[] = [];
   if (edits.some((item) => item.find !== undefined)) {
@@ -252,6 +247,31 @@ export function planWrites(
     });
   }
 
+  const plan = plannedWrites(concreteCtx, parts);
+  if (!edits.every((item) => item.find !== undefined && item.command === "replace")) return plan;
+  return {
+    ...plan,
+    assign(links) {
+      const resolved = plan.assign(links);
+      return resolved.ok ? { ...resolved, replacements: text.length } : resolved;
+    },
+  };
+}
+
+function planningContext(
+  ctx: Omit<ResolveWriteContext, "links">,
+  params: ResolveWriteParams,
+): ConcreteResolveContext | ResolveWriteFailure {
+  const doc = ctx.doc;
+  if (!doc)
+    return error("document_not_found", `File not found: ${params.documentAddress.filePath}`);
+  return { ...hashLocateContext(doc.project()), ...ctx, doc };
+}
+
+function plannedWrites(
+  ctx: ConcreteResolveContext,
+  parts: readonly PlannedPart[],
+): Extract<WritePlan, { ok: true }> {
   return {
     ok: true,
     written: parts.flatMap(({ step }) =>
@@ -261,13 +281,7 @@ export function planWrites(
           ? []
           : step.blocks,
     ),
-    assign(links) {
-      const resolved = assignPlannedWrite(concreteCtx, parts, links);
-      return resolved.ok &&
-        edits.every((item) => item.find !== undefined && item.command === "replace")
-        ? { ...resolved, replacements: text.length }
-        : resolved;
-    },
+    assign: (links) => assignPlannedWrite(ctx, parts, links),
   };
 }
 
