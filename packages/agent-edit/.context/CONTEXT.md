@@ -72,8 +72,8 @@ write carries no ids (it writes text), so its pairing is by content only; the co
   those blocks since the read, a turn Undo of the chat's own words included), the answer says the
   text was edited since and shows it, with no instruction to write again, and the next write plans
   on it. Planning such a write on the room instead would undo edits the model never saw.
-- **An edit with `oldText` names text, not blocks.** A batch matches the view first; when the view doesn't hold it
-  (the writer typed or restored it since, a turn Undo included) or the room no longer holds the
+- **An edit with `oldText` names text, not blocks.** A batch matches the view first; when the view doesn't hold some item's
+  `oldText` (the writer typed or restored it since, a turn Undo included) or the room no longer holds the
   target or its restorable history, the whole batch matches again on the room as it is now.
 - **A frontier below the history cutoff** falls back to the transcript (`transcriptMerge`): each
   block a stored result showed in full (`{hash, body}`, latest showing wins) is the base, the

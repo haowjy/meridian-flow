@@ -29,8 +29,9 @@ A block hash alone cannot replace or remove text, including when supplied as a p
 - A text edit matches the Markdown view exactly before trying stripped hash prefixes or
   folding typographic punctuation and spaces. Folding keeps the source offsets and never
   changes the replacement text. After mapping the match to source offsets, the resolver
-  clips it to the first and last block bodies it actually overlaps. Separators at the edges
-  can help find a passage but are not replaced; separators between matched bodies are.
+  clips it to the first and last block bodies it actually overlaps. The blank lines that
+  separate blocks in the view count for matching but are not replaced when they sit at the
+  match's edges; blank lines between two matched block bodies are replaced.
   The resolver reparses each spliced block group and word-diffs
   each match's window (`cutTextWindows`). A word outside the match anchors nothing and a word
   inside it that the model kept is not written. If windows can't be mapped, it word-diffs

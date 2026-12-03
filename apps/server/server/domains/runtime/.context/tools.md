@@ -14,8 +14,9 @@ A held registration with `advertise: false` that is absent from the tool list is
 deferred, not disabled. The bake names it beside the connection catalogue. The
 model calls it directly by name; it can inspect the schema through `mcp_describe`
 if held, and an argument error includes the schema even without `mcp_describe`.
-`save_agents` is deferred. `return_result` is kept out of the base list but
-advertised explicitly to subagents that hold it.
+`save_agents` is deferred. `return_result` is also registered with
+`advertise: false`, but it is not deferred: `agent-thread-context.ts` adds it to
+the advertised tools of a subagent that holds it.
 
 Dispatch returns both `content` (what the model saw: text parts, and media parts
 once a tool produces them) and typed `result` (including errors). A registration's
@@ -35,8 +36,10 @@ server is its own outcome and never `tool_timeout`; see the [mcp domain](../../m
 A model's call to a connection's tool by the tool's own name is refused with a fact line (`ownNameRefusal`).
 At the loop's tool policy gate, the model receives the `reason` verbatim. The settled result
 also carries a structured `refusal` for the writer's localized copy.
-A missing or unheld tool teaches a known alias when its target is advertised,
-then lists the tool names in the actual request. Schema errors keep the issue
+A call to a tool that doesn't exist or that the Agent doesn't hold returns an
+ordinary error result: `Use "edit" instead.` when the name is a known alias
+(`apply_patch`, `read_file`, ...) of an advertised tool, then the tool names in
+the actual request. Schema errors keep the issue
 list and name the canonical fields. `tool.wrong_call` records the serving
 model and provider, tool name, error kind, and top-level argument keys with
 identifier syntax only. It records no argument values, parser output or prose.
@@ -171,7 +174,7 @@ filenames while `skills://` exposes the document codec's names.
   `position`, `before` and `after` place nodes among siblings. Moving a path
   in Trash restores the node and its contents. A live path takes precedence if
   the model has not already seen that name refer to the trashed node.
-- A move between lists leaves the source in place. `copy: true` uses the same
+- A move between lists (a project's files and `~/` are two) leaves the source in place. `copy: true` uses the same
   Copy path within a list. The copy's receipt covers its new nodes and folders,
   so one `undo` removes them. Copied files keep their properties, aliases and
   type; copied links target corresponding copies where there is one. Undo of a
