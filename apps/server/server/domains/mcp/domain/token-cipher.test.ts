@@ -17,7 +17,12 @@ describe("token cipher", () => {
     const sealed = cipher.seal("ghp_secret", owner);
     expect(() => createTokenCipher(randomBytes(32)).open(sealed, owner)).toThrow();
     expect(() => cipher.open(sealed, { ...owner, accountId: "a2" })).toThrow();
-    expect(() => cipher.open(`${sealed.slice(0, -2)}AA`, owner)).toThrow();
+    const [head, body] = [
+      sealed.slice(0, sealed.lastIndexOf(".") + 1),
+      sealed.slice(sealed.lastIndexOf(".") + 1),
+    ];
+    const changed = `${head}${body[0] === "A" ? "B" : "A"}${body.slice(1)}`;
+    expect(() => cipher.open(changed, owner)).toThrow();
   });
 
   it("accepts only a 32 byte base64 key", () => {
