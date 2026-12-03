@@ -274,6 +274,8 @@ export function createEditCore<C extends WriteContext = WriteContext>(
           ? withCurrentText(failure, room, copy, commandLinks, address, context)
           : failure;
       }
+      if (context.includeNodes)
+        return { status: "success", nodes: selection.selected.map((block) => block.node) };
       const rendered = renderRead(
         view,
         selection,
@@ -284,7 +286,6 @@ export function createEditCore<C extends WriteContext = WriteContext>(
       return withEvidence(commandLinks, room, copy, address.documentId, context, {
         ...readSuccess(rendered),
         revision: revision(copy, commandLinks.scope),
-        ...(context.includeNodes ? { nodes: selection.selected.map((block) => block.node) } : {}),
       });
     });
   }

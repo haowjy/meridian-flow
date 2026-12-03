@@ -6,11 +6,14 @@ import {
 } from "@meridian/agent-edit/integration";
 import { contextPortForThread } from "../../domains/context/context-port-resolution.js";
 import type { ToolHandlerContext } from "../../domains/runtime/index.js";
+import type { ResultEvidence } from "../../shared/model-evidence.js";
 import { documentGrant } from "./file-access.js";
 import { type ReadSelection, readDocument } from "./read-document.js";
+import { evidenceOf } from "./shown-link-capture.js";
 import { reachShown } from "./shown-paths.js";
 import {
   contextErrorMessage,
+  documentRevisionMetadata,
   isToolError,
   operationFailed,
   type ToolCall,
@@ -29,7 +32,13 @@ export async function readCopySource(
     ToolHandlerContext,
     "threadId" | "turnId" | "responseIdentity" | "shownNames" | "frontiers"
   >,
-): Promise<{ path: string; nodes: NonNullable<WriteOutcome["nodes"]> } | WriteToolErrorOutput> {
+): Promise<
+  | { path: string; nodes: NonNullable<WriteOutcome["nodes"]> }
+  | (WriteToolErrorOutput & {
+      metadata?: ReturnType<typeof documentRevisionMetadata>;
+      evidence?: ResultEvidence;
+    })
+> {
   const command = "edit";
   const fromMessage = (message: string) => `from ${source.path}: ${message}`;
   const { resolution } = call.context;
@@ -83,7 +92,9 @@ export async function readCopySource(
       ...(source.in !== undefined ? { selection: { in: source.in } } : {}),
       ...(source.version ? { version: source.version } : {}),
       includeNodes: true,
-      ...(ctx.frontiers ? { planningFrontier: ctx.frontiers.planning } : {}),
+      ...(ctx.frontiers
+        ? { planningFrontier: ctx.frontiers.planning, recordingFrontier: ctx.frontiers.recording }
+        : {}),
     },
     // Never the write's tool call id here: it keys the write's idempotency cache
     { threadId: ctx.threadId, turnId: ctx.turnId, responseIdentity: ctx.responseIdentity },
@@ -96,6 +107,12 @@ export async function readCopySource(
         command,
         message: fromMessage(outcome.result.message ?? outcome.result.status),
       },
+      ...(outcome.result.blocks?.length
+        ? {
+            metadata: documentRevisionMetadata(address, outcome.revision),
+            evidence: evidenceOf(address.documentId, outcome),
+          }
+        : {}),
     };
   }
   return { path: formatDocumentFile(address), nodes: [...(outcome.nodes ?? [])] };

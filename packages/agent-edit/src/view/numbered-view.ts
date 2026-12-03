@@ -29,7 +29,6 @@ const numbering: DocumentNumbering = {
       ok: false,
       code: "not_found",
       message: `Paragraph "${String(value)}" was not found.`,
-      documentBlocks: length,
     });
     if (endpoints && (around !== undefined || endpoints.length !== 2)) return notFound(input);
     const first = position(endpoints ? endpoints[0] : input);
