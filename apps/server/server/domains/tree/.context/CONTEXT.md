@@ -7,7 +7,7 @@ them, and the retention job. Its readers and ports sit below `file-policy`, `col
 
 ## Where the tree lives
 
-The project tree is a list of records in one Loro document per project (a list per account
+The project tree is a list of records in one Loro document per project (a Live-only list per account
 for `~/`), stored as one `document_snapshots` row under the list's room (`tree:<list id>`). Its rows are derived from the
 list in the admitting transaction and written by nothing else:
 

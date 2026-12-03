@@ -10,7 +10,7 @@ id is never the owner's id or a node's. Deleting a list deletes its claims and s
 Project and account list rows are created with the owner. A Scratch list can start empty:
 the first authorized room join or server write creates the row under the project key. A
 Work list follows its Work; there is no thread foreign key on a lineage list.
-Space and Your files lists replay drafts. Scratch lists do not. Chat uploads are finalized intake rows and do not
+Only Space lists replay drafts. Chat uploads are finalized intake rows and do not
 have a list.
 
 ## One function
@@ -37,7 +37,7 @@ Under the write keys, after confirming any bound edit grants:
    lacks (another process wrote), the copy imports the stored snapshot;
 2. for `admit`: read `Connection` (`tree-list-facts.ts`) and import the update as sent.
    A draft record needs an editable origin and a list the actor can draft into: the origin's Space,
-   an editable attachment, or the actor's own account. A record that names an unavailable draft
+   or an editable attachment. A record that names an unavailable draft
    or depends on a dropped create is stamped `dropped`. Closing a Work, freezing a chat, and
    soft-deleting a draft do not change admission for an update already on its way.
 3. claim the node ids the admitted creates name, each on its own (`claimNodeIds` returns the refused ones): one insert

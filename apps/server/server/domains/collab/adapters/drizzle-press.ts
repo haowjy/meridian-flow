@@ -358,15 +358,14 @@ export function createDrizzlePress(
     const trashed = new Set<string>();
     if (!drafts.length) return { documents, tree, trashed };
     return deps.workProjection.mutate({ projects: [envelope.projectId], drafts }, async () => {
-      const accessFor = scopeAccess(db, envelope.projectId, envelope.accountId);
+      const access = await scopeAccess(db, envelope.projectId, envelope.accountId);
       const targets: { draftId: DraftId; list: DraftTreeList }[] = [];
       for (const draftId of drafts) {
         const draft = await deps.drafts.readForWrite(draftId);
         if (draft?.projectId !== envelope.projectId || draft.deletedAt) continue;
         const lists = await listsTouchedByTurn(tx(), turn, draftId);
-        const access = await Promise.all(lists.map(accessFor));
-        for (const [i, list] of lists.entries())
-          if (access[i]?.canDiscard) targets.push({ draftId, list });
+        for (const list of lists)
+          if (access.get(list.projectId)?.canDiscard) targets.push({ draftId, list });
       }
       requireWriteKeys(writeKeysForLists(targets.map(({ list }) => list)));
       for (const { draftId, list } of targets) {
@@ -417,13 +416,12 @@ export function createDrizzlePress(
   async function targetList(origin: string, listId: string | undefined): Promise<DraftTreeList> {
     if (!listId) return { kind: "project", projectId: origin };
     const list = await treeListById(tx(), listId);
-    if (!list || (list.kind !== "project" && list.kind !== "account"))
-      throw new DraftListPressDenied("Draft list not available");
+    if (list?.kind !== "project") throw new DraftListPressDenied("Draft list not available");
     return list;
   }
 
   function isOrigin(list: DraftTreeList, envelope: CommandEnvelope) {
-    return list.kind === "project" && list.projectId === envelope.projectId;
+    return list.projectId === envelope.projectId;
   }
 
   async function authorizeTarget(
@@ -431,8 +429,9 @@ export function createDrizzlePress(
     envelope: CommandEnvelope,
     verdict: PressAction["verdict"],
   ) {
-    const access = await scopeAccess(db, envelope.projectId, envelope.accountId)(list);
-    if (!(verdict === "discard" ? access.canDiscard : access.canApply))
+    const access = await scopeAccess(db, envelope.projectId, envelope.accountId);
+    const target = access.get(list.projectId);
+    if (!(verdict === "discard" ? target?.canDiscard : target?.canApply))
       throw new DraftListPressDenied("Draft list not available for this action");
   }
 
@@ -625,18 +624,15 @@ export function createDrizzlePress(
         const byNode = await treeListsOfNodes(tx(), [...pressed.documents, ...treeNodes]);
         const scopes = new Map<string, { list: DraftTreeList; hasTree: boolean }>();
         for (const [node, list] of byNode) {
-          if (list.kind !== "project" && list.kind !== "account") continue;
-          const key =
-            list.kind === "project" ? `project:${list.projectId}` : `account:${list.userId}`;
-          const scope = scopes.get(key);
+          if (list.kind !== "project") continue;
+          const scope = scopes.get(list.projectId);
           if (scope) scope.hasTree ||= treeNodes.has(node);
-          else scopes.set(key, { list, hasTree: treeNodes.has(node) });
+          else scopes.set(list.projectId, { list, hasTree: treeNodes.has(node) });
         }
         const lists = [...scopes.values()].map(({ list }) => list);
         requireWriteKeys(writeKeysForLists(lists));
-        const accessFor = scopeAccess(db, envelope.projectId, envelope.accountId);
-        const access = await Promise.all(lists.map(accessFor));
-        if (access.some(({ canDiscard }) => !canDiscard))
+        const access = await scopeAccess(db, envelope.projectId, envelope.accountId);
+        if (lists.some(({ projectId }) => !access.get(projectId)?.canDiscard))
           throw new DraftListPressDenied("Draft list not available for this action");
         const restored = await restoredParts(tx(), pressed.commandId);
         for (const id of await takeBack(envelope, restored, turn)) documents.add(id);

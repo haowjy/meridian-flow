@@ -4,14 +4,9 @@ import { docVersion, encodeDocVersion } from "@meridian/document-model";
 import { pendingRecords } from "@meridian/project-tree";
 import { sql } from "drizzle-orm";
 import { currentDrizzleDb, type DrizzleDb } from "../../../shared/drizzle-transaction.js";
-import {
-  type TreeList,
-  type TreeListStore,
-  type TreeOwner,
-  treeListById,
-} from "../../tree/index.js";
+import type { TreeList, TreeListStore, TreeOwner } from "../../tree/index.js";
 
-export type DraftTreeList = TreeOwner;
+export type DraftTreeList = Extract<TreeOwner, { kind: "project" }>;
 
 export const treeCommand = (commandId: string, draft: DraftId) => `${commandId}_${draft}`;
 
@@ -90,12 +85,12 @@ export async function lockDraftForPurge(db: DrizzleDb, draftId: DraftId): Promis
 }
 
 export async function listsHoldingDraft(db: DrizzleDb, draftId: DraftId): Promise<DraftTreeList[]> {
-  const rows = await currentDrizzleDb(db).execute<{ list_id: string }>(sql`
-    SELECT DISTINCT list_id::text FROM draft_tree_nodes WHERE draft_id = ${draftId}
-    UNION
-    SELECT DISTINCT n.list_id::text FROM document_forks f JOIN tree_node_ids n ON n.id = f.document_id
-    WHERE f.draft_id = ${draftId}`);
-  return (await Promise.all(rows.map(({ list_id }) => treeListById(db, list_id)))).filter(
-    (list): list is DraftTreeList => list?.kind === "project" || list?.kind === "account",
-  );
+  const rows = await currentDrizzleDb(db).execute<{ project_id: string }>(sql`
+    SELECT l.project_id::text FROM tree_lists l WHERE l.project_id IS NOT NULL AND l.id IN (
+      SELECT list_id FROM draft_tree_nodes WHERE draft_id = ${draftId}
+      UNION
+      SELECT n.list_id FROM document_forks f JOIN tree_node_ids n ON n.id = f.document_id
+      WHERE f.draft_id = ${draftId}
+    )`);
+  return rows.map(({ project_id }) => ({ kind: "project", projectId: project_id }));
 }

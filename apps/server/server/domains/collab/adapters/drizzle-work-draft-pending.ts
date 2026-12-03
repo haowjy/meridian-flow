@@ -158,19 +158,32 @@ export function createDrizzleWorkDraftPendingStore(db: Database): WorkDraftPendi
 }
 
 /** The stored rollups count the origin list only; foreign lists depend on who is asking. */
-export async function readableDraftCounts(db: Database, workIds: readonly WorkId[], actor: UserId) {
+export async function readableDraftCounts(
+  db: Database,
+  workIds: readonly WorkId[],
+  actor: UserId,
+  options: { activeOnly?: boolean } = {},
+) {
   if (!workIds.length) return [];
   const ids = sql.join(
     workIds.map((id) => sql`${id}::uuid`),
     sql`, `,
   );
-  const named = sql`SELECT id FROM drafts WHERE work_id IN (${ids}) AND deleted_at IS NULL`;
+  const named = sql`SELECT id FROM named`;
   return currentDrizzleDb(db).execute<{
     draft_id: string;
     work_id: WorkId;
     documents: number;
     folders: number;
   }>(sql`
+    WITH named AS (
+      SELECT d.id, d.project_id, d.work_id FROM drafts d
+      JOIN works w ON w.id = d.work_id
+      JOIN projects origin ON origin.id = d.project_id
+      JOIN space_members member ON member.space_id = origin.id AND member.user_id = ${actor}::uuid
+      WHERE d.work_id IN (${ids}) AND d.deleted_at IS NULL AND origin.deleted_at IS NULL
+      ${options.activeOnly ? sql`AND w.archived_at IS NULL AND w.deleted_at IS NULL` : sql``}
+    )
     SELECT p.draft_id, d.work_id, sum(p.documents)::int AS documents, sum(p.folders)::int AS folders
     FROM (
       SELECT draft_id, list_id, count(*) AS documents, 0 AS folders
@@ -178,11 +191,15 @@ export async function readableDraftCounts(db: Database, workIds: readonly WorkId
       UNION ALL
       SELECT draft_id, list_id, 0 AS documents, count(*) AS folders
       FROM (${pendingFolders(named)}) dirs GROUP BY draft_id, list_id
-    ) p JOIN drafts d ON d.id = p.draft_id JOIN tree_lists l ON l.id = p.list_id
-    LEFT JOIN projects s ON s.id = l.project_id
-    WHERE l.user_id = ${actor}::uuid OR (
-      s.deleted_at IS NULL AND EXISTS (
-        SELECT 1 FROM space_members m WHERE m.space_id = s.id AND m.user_id = ${actor}::uuid
+    ) p JOIN named d ON d.id = p.draft_id
+    JOIN tree_lists l ON l.id = p.list_id
+    JOIN projects s ON s.id = l.project_id
+    JOIN space_members member ON member.space_id = s.id AND member.user_id = ${actor}::uuid
+    WHERE s.deleted_at IS NULL AND (
+      s.id = d.project_id OR EXISTS (
+        SELECT 1 FROM space_mounts m JOIN tree_nodes n ON n.id = m.node_id
+        WHERE m.space_id = d.project_id AND m.target_space_id = s.id
+          AND n.trash_record IS NULL AND n.kind = 'mount' AND n.segment IS NOT NULL
       )
     )
     GROUP BY p.draft_id, d.work_id`);

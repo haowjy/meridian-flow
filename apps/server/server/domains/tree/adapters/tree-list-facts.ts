@@ -134,7 +134,7 @@ export async function readConnection(
   list: TreeList,
   accountId: string,
 ): Promise<Connection> {
-  if (list.kind !== "project" && list.kind !== "account") return { drafts: new Set() };
+  if (list.kind !== "project") return { drafts: new Set() };
   const rows = await currentDrizzleDb(db).execute<{ id: string }>(sql`
     SELECT d.id FROM drafts d JOIN projects p ON p.id = d.project_id
     WHERE p.deleted_at IS NULL
@@ -143,14 +143,10 @@ export async function readConnection(
         SELECT 1 FROM threads t WHERE t.draft_id = d.id AND t.root_thread_id = t.id
           AND t.created_by_user_id = ${accountId}::uuid
       ))
-      ${
-        list.kind === "project"
-          ? sql`AND (d.project_id = ${list.projectId}::uuid OR EXISTS (
+      AND (d.project_id = ${list.projectId}::uuid OR EXISTS (
         SELECT 1 FROM space_mounts m JOIN tree_nodes n ON n.id = m.node_id
         WHERE m.space_id = d.project_id AND m.target_space_id = ${list.projectId}::uuid
           AND m.mode = 'edit' AND n.trash_record IS NULL
-      ))`
-          : sql``
-      }`);
+      ))`);
   return { drafts: new Set(rows.map(({ id }) => id)) };
 }

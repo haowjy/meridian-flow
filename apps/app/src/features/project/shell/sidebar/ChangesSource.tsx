@@ -116,10 +116,8 @@ export function useChangesScope(projectId: string, chatThreadId: string | null):
     }
     const summaries = [...byList.values()];
     const space = summaries.find((entry) => entry.scope === "space") ?? null;
-    const home = summaries.find((entry) => entry.scope === "home") ?? null;
     const attached = summaries.filter((entry) => entry.scope === "attached");
     const spaceCount = space ? listPendingCount(space) : 0;
-    const homeCount = home ? listPendingCount(home) : 0;
     const attachedCount = attached.reduce((sum, entry) => sum + listPendingCount(entry), 0);
     const others = (works ?? [])
       .filter((other) => other.id !== work?.id && !isWorkArchived(other))
@@ -133,10 +131,10 @@ export function useChangesScope(projectId: string, chatThreadId: string | null):
       drafts,
       count,
       space,
-      home,
+      home: null,
       attached,
       spaceCount,
-      homeCount,
+      homeCount: 0,
       attachedCount,
       elsewhere,
     };

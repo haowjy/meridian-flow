@@ -162,7 +162,7 @@ export async function resolveDocumentRoom(
   target: ResolvedUri,
   draft?: string,
 ): Promise<{ room: DocumentRoom; filetype: string | null }> {
-  if (!draft || target.scheme === "scratch" || target.scheme === "uploads") {
+  if (!draft) {
     const { documentId, entry } = await resolveDocument(session, projectId, target);
     return {
       room: { kind: "live", documentId },

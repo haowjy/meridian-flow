@@ -46,10 +46,9 @@ index when typing is still being saved.
 
 ## Work catalog counts
 
-The Work catalog reads pending document and folder counts in one batch for the named Works.
-It includes changes in Spaces the signed-in user can read and in that user's Your files, even
-when a Space has been detached. Shared stored counts cover only the Work's own Space; they do
-not contain another person's private changes.
+The Work catalog reads pending document and folder counts in one batch for active named Works.
+It counts the Work's own Space and its current attachments the writer can read. Shared stored
+counts cover only the Work's own Space.
 
 ## Work operations
 

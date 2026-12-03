@@ -1,6 +1,6 @@
 import type { DraftId, ThreadId, UserId, WorkId } from "@meridian/contracts";
 import { newDraftId } from "@meridian/contracts";
-import type { WorkDraft } from "@meridian/contracts/drafts";
+import type { DraftCounts, WorkDraft } from "@meridian/contracts/drafts";
 import type { DocumentRoom } from "@meridian/contracts/protocol";
 import { deletionPurgeCutoff } from "@meridian/contracts/retention";
 import type { Database } from "@meridian/database";
@@ -30,7 +30,7 @@ export type WorkDrafts = {
   countReadableByWork(
     workIds: readonly WorkId[],
     actor: UserId,
-  ): Promise<ReadonlyMap<WorkId, { pendingDocumentCount: number; pendingFolderCount: number }>>;
+  ): Promise<ReadonlyMap<WorkId, DraftCounts>>;
   create(input: {
     workId: WorkId;
     projectId: string;
@@ -118,11 +118,9 @@ export function createDrizzleWorkDrafts(
     },
 
     async countReadableByWork(workIds, actor) {
-      const totals = new Map<
-        WorkId,
-        { pendingDocumentCount: number; pendingFolderCount: number }
-      >();
-      for (const { work_id, documents, folders } of await readableDraftCounts(db, workIds, actor)) {
+      const totals = new Map<WorkId, DraftCounts>();
+      const counts = await readableDraftCounts(db, workIds, actor, { activeOnly: true });
+      for (const { work_id, documents, folders } of counts) {
         const total = totals.get(work_id) ?? { pendingDocumentCount: 0, pendingFolderCount: 0 };
         total.pendingDocumentCount += documents;
         total.pendingFolderCount += folders;

@@ -38,7 +38,7 @@ export const docReadCommand: CommandSpec = {
       stringOption(ctx, "work"),
       stringOption(ctx, "chat"),
     );
-    const draft = stringOption(ctx, "draft");
+    const draft = target.scheme === "space" ? stringOption(ctx, "draft") : undefined;
     if (draft) {
       const { room, filetype } = await resolveDocumentRoom(session, projectId, target, draft);
       const content = await readMarkdown(session, room, filetype);

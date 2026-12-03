@@ -25,8 +25,8 @@ Apply, Discard, and their Undo take one list's write key. With no list in the re
 the owning Space's list. Apply to an attached Space requires an editable attachment and edit
 access in both Spaces. Undo of Apply also requires edit access in the target Space because it
 writes back to that Space's Live copy. Discard needs edit access to the draft and read access to
-the selected list. Your files are only visible to the account that owns that list. Scratch does
-not enter a draft press.
+the selected list, which must still be attached if it is not the draft's own Space. Your files
+and Scratch do not enter a draft press.
 
 Turn restore, its Undo, and Work disposal span lists. They ask the transaction runner for the
 lists' write keys together; if more are needed, it retries with the keys in sorted order.

@@ -603,13 +603,11 @@ function accessKeys(facts: FileFacts, documentId: DocumentId, userId: UserId): s
     ...(facts.owner.kind === "project"
       ? [projectAccessKey(facts.owner.projectId), memberAccessKey(facts.owner.projectId, userId)]
       : []),
-    ...(origin && (facts.owner.kind !== "project" || origin !== facts.owner.projectId)
+    ...(origin && facts.owner.kind === "project" && origin !== facts.owner.projectId
       ? [
           projectAccessKey(origin),
           memberAccessKey(origin, userId),
-          ...(facts.owner.kind === "project"
-            ? [mountAccessKey(origin, facts.owner.projectId)]
-            : []),
+          mountAccessKey(origin, facts.owner.projectId),
         ]
       : []),
     documentAccessKey(documentId),

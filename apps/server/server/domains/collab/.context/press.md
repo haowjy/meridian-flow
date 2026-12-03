@@ -50,11 +50,11 @@ never makes one.
   `discardTreeRecords`. The list takes a command name once, so each draft's part is named
   `<command>_<draft>` there.
 - **The draft's records are read under the selected list's write key.** Apply and Discard default
-  to the draft's owning Space list, or take the named attached Space or Your files list. An
-  Apply or Undo of Apply checks that the attachment is still editable and the writer can edit
-  the target Space: Undo writes back to that Space's Live copy. Discard stays available
-  if the attachment changed or was removed, as long as the list is readable. The result keeps
-  the list id for Undo. Before the command, the press flushes only the selected list's loaded forks. The command records its
+  to the draft's owning Space list, or take a currently attached Space list. Apply and Undo of
+  Apply require an editable attachment and edit access to the target Space: Undo writes back
+  to that Space's Live copy. Discard stays available if the attachment becomes read-only, as
+  long as the writer can still read it. Detaching hides the pending changes until the Space
+  is attached again. The result keeps the list id for Undo. Before the command, the press flushes only the selected list's loaded forks. The command records its
   result, so a resend that finds the first request still running is a 503 (sent again), and an
   id stored for another body, or settled `never`, is the routes' 409 `command_conflict`
   (`storedAnswer` in `lib/draft-review-route.ts`). The driver then resolves the id: a `never`

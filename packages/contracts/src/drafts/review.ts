@@ -4,6 +4,7 @@ import type { ContextOperationReceipt } from "../protocol/context-operation.js";
 import type { ProjectContextTreeScheme } from "../protocol/http-types.js";
 import type { ReversalOutcome } from "../protocol/write-reversal.js";
 import type { JsonObject, JsonValue, ToolContentPart } from "../threads/index.js";
+import type { DraftCounts } from "./work-drafts.js";
 
 export type TreeSaw = {
   list: string;
@@ -50,12 +51,10 @@ export type ModelEditCommandResult = {
   settled?: Settlement[];
 };
 
-export type DraftListScope = {
+export type DraftListScope = DraftCounts & {
   listId: string;
-  scope: "space" | "attached" | "home";
-  targetSpaceId: string | null;
-  pendingDocumentCount: number;
-  pendingFolderCount: number;
+  scope: "space" | "attached";
+  targetSpaceId: ProjectId;
   canApply: boolean;
   canDiscard: boolean;
   saw: TreeSaw;

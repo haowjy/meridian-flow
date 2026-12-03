@@ -1,3 +1,4 @@
+import type { DraftCounts } from "@meridian/contracts/drafts";
 import type { ProjectId, UserId, WorkId } from "@meridian/contracts/runtime";
 import type {
   NamedWorkCatalogEntry,
@@ -14,7 +15,7 @@ export async function listWorkCatalog(
     countReadableByWork(
       workIds: readonly WorkId[],
       actor: UserId,
-    ): Promise<ReadonlyMap<WorkId, { pendingDocumentCount: number; pendingFolderCount: number }>>;
+    ): Promise<ReadonlyMap<WorkId, DraftCounts>>;
     works: Pick<
       WorkRepository,
       "readSnapshot" | "snapshotIdentity" | "listByProject" | "findNoWork"

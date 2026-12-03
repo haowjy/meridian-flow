@@ -207,7 +207,6 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
     }
     it("reviews and presses a shared draft one readable list at a time", async () => {
       const bob = randomUUID();
-      const bobThread = { threadId: randomUUID(), turnId: randomUUID() };
       const foreignSpace = randomUUID();
       const foreignList = randomUUID();
       await db.insert(schema.users).values(conformanceUserValues(bob, "scope-bob"));
@@ -222,30 +221,13 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
         userId: bob,
         role: "edit",
       });
-      await db.insert(schema.threads).values({
-        id: bobThread.threadId,
-        rootThreadId: bobThread.threadId,
-        projectId: PROJECT_ID,
-        createdByUserId: bob,
-        title: "Bob",
-        kind: "primary",
-        aiWriteMode: "draft",
-      });
-      await db.insert(schema.turns).values(turn(bobThread.turnId, bobThread.threadId, 1));
-      await db.insert(schema.threadWorks).values({
-        threadId: bobThread.threadId,
-        projectId: PROJECT_ID,
-        workId: OTHER_WORK_ID,
-        isPrimary: true,
-      });
-
       const live = await start();
       const app = live.runtime.app;
-      const home = { spaceId: PROJECT_ID, userId: USER_ID };
+      const origin = { spaceId: PROJECT_ID, userId: USER_ID };
       const { createSpaceMounts } = await import("../domains/context/space-mounts.js");
       const { createTestRemovalDeps } = await import("../test-support/document-removal.js");
       const mounts = createSpaceMounts(db, createTestRemovalDeps(db).treeLists);
-      const attached = await mounts.attach(home, {
+      const attached = await mounts.attach(origin, {
         targetSpaceId: foreignSpace,
         mode: "edit",
         alias: "atlas",
@@ -254,7 +236,6 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
 
       const draft = await draftOf(OTHER_WORK_ID);
       const aliceDraft = runtimes.script(live.runtime, OTHER);
-      const bobDraft = runtimes.script(live.runtime, bobThread);
       const put = (script: Awaited<ReturnType<typeof start>>, path: string, content: string) =>
         script.reply(async (call) => {
           await call("write", { command: "create", path, content });
@@ -269,15 +250,13 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
         });
         await call("write", { command: "create", path: "/spaces/atlas/new-folder/" });
         await call("write", { command: "create", path: "origin-note", content: "Origin note" });
-        await call("write", { command: "create", path: "~/notes", content: "Alice only" });
       });
-      await put(bobDraft, "~/notes", "Bob only");
       expect(await live.text("/spaces/atlas/map")).toContain("Original");
       expect(await aliceDraft.text("/spaces/atlas/map")).toContain("Revised");
 
       const routes = selectDraftRouteServices(app);
-      const review = (userId = USER_ID) =>
-        handleDraftListRequest(routes, { draft, userId, projectId: PROJECT_ID } as never);
+      const review = (userId = USER_ID, listId?: string) =>
+        handleDraftListRequest(routes, { draft, userId, projectId: PROJECT_ID, listId } as never);
       const press = (userId: string, listId: string, verdict: "apply" | "discard", saw?: unknown) =>
         handlePressRequest(routes, {
           projectId: PROJECT_ID,
@@ -307,7 +286,6 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
       expect(await aliceDraft.text("/spaces/atlas/map")).toContain("Original");
       expect((await review()).items).toEqual([]);
       expect((await review()).folders).toEqual([]);
-      expect((await review(bob)).items).toHaveLength(1);
 
       await handlePressUndoRequest(routes, {
         projectId: PROJECT_ID,
@@ -322,34 +300,26 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
 
       const aliceReview = await review();
       const bobReview = await review(bob);
-      const aliceHome = aliceReview.lists?.find(({ scope }) => scope === "home");
-      const bobHome = bobReview.lists?.find(({ scope }) => scope === "home");
-      expect(aliceHome).toMatchObject({ pendingDocumentCount: 1 });
-      expect(bobHome).toMatchObject({ pendingDocumentCount: 1 });
-      expect(aliceHome?.listId).not.toBe(bobHome?.listId);
       expect(aliceReview.lists?.find(({ listId }) => listId === foreignList)).toMatchObject({
         scope: "attached",
+        targetSpaceId: foreignSpace,
         pendingDocumentCount: 1,
         pendingFolderCount: 1,
         canApply: true,
       });
-      expect(bobReview.lists?.map(({ listId }) => listId).sort()).toEqual(
-        [SOURCE_ID, bobHome?.listId].sort(),
-      );
-      expect(bobReview.items.map(({ listId }) => listId).sort()).toEqual(
-        [SOURCE_ID, bobHome?.listId].sort(),
-      );
+      expect(bobReview.lists?.map(({ listId }) => listId)).toEqual([SOURCE_ID]);
+      expect(bobReview.items.map(({ listId }) => listId)).toEqual([SOURCE_ID]);
       expect(bobReview.folders).toEqual([]);
       const draftCounts = async (actor: string) =>
         (await app.documentSync.workDrafts.list(OTHER_WORK_ID as never, actor as never)).find(
           ({ id }) => id === draft,
         );
       expect(await draftCounts(USER_ID)).toMatchObject({
-        pendingDocumentCount: 3,
+        pendingDocumentCount: 2,
         pendingFolderCount: 1,
       });
       expect(await draftCounts(bob)).toMatchObject({
-        pendingDocumentCount: 2,
+        pendingDocumentCount: 1,
         pendingFolderCount: 0,
       });
       expect(await app.documentSync.drafts.ownerOf(draft)).toMatchObject({
@@ -388,30 +358,45 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
       expect(await live.text("/spaces/atlas/map")).toContain("Original");
 
       await put(aliceDraft, "origin-again", "Another origin note");
-      for (const change of [{ mode: "read" as const }, { detach: true as const }]) {
-        await mounts.update(home, attached?.nodeId as string, change);
-        await expect(press(USER_ID, foreignList, "apply")).rejects.toMatchObject({
-          statusCode: 403,
-        });
-        expect((await review()).lists?.find(({ listId }) => listId === foreignList)).toMatchObject({
-          pendingDocumentCount: 1,
-          canApply: false,
-        });
-      }
-      await press(USER_ID, foreignList, "discard");
-      expect((await review()).items.map(({ listId }) => listId).sort()).toEqual(
-        [SOURCE_ID, aliceHome?.listId].sort(),
-      );
-      await expect(press(bob, aliceHome?.listId as string, "discard")).rejects.toMatchObject({
+      const workCounts = async () =>
+        (
+          await app.documentSync.workDrafts.countReadableByWork([OTHER_WORK_ID as never], USER_ID)
+        ).get(OTHER_WORK_ID as never);
+      const setMount = (change: Parameters<typeof mounts.update>[2]) =>
+        mounts.update(origin, attached?.nodeId as string, change);
+
+      await setMount({ detach: true });
+      expect((await review()).lists?.map(({ listId }) => listId)).toEqual([SOURCE_ID]);
+      expect((await review()).items.map(({ listId }) => listId)).toEqual([SOURCE_ID]);
+      expect((await review()).folders).toEqual([]);
+      expect(await review(USER_ID, foreignList)).toMatchObject({
+        lists: [],
+        items: [],
+        folders: [],
+      });
+      expect(await draftCounts(USER_ID)).toMatchObject({
+        pendingDocumentCount: 1,
+        pendingFolderCount: 0,
+      });
+      expect(await workCounts()).toEqual({ pendingDocumentCount: 1, pendingFolderCount: 0 });
+      await expect(press(USER_ID, foreignList, "discard")).rejects.toMatchObject({
         statusCode: 403,
       });
-      await press(USER_ID, aliceHome?.listId as string, "apply");
-      expect(await live.text("~/notes")).toContain("Alice only");
-      expect(await bobDraft.text("~/notes")).toContain("Bob only");
-      await press(bob, bobHome?.listId as string, "discard");
-      expect((await review(bob)).items.map(({ listId }) => listId)).toEqual([SOURCE_ID]);
 
-      await mounts.update(home, attached?.nodeId as string, { restore: true, mode: "edit" });
+      await setMount({ restore: true, mode: "read" });
+      expect(await workCounts()).toEqual({ pendingDocumentCount: 2, pendingFolderCount: 1 });
+      expect((await review()).lists?.find(({ listId }) => listId === foreignList)).toMatchObject({
+        pendingDocumentCount: 1,
+        pendingFolderCount: 1,
+        canApply: false,
+        canDiscard: true,
+      });
+      await expect(press(USER_ID, foreignList, "apply")).rejects.toMatchObject({ statusCode: 403 });
+      await press(USER_ID, foreignList, "discard");
+      expect((await review()).items.map(({ listId }) => listId)).toEqual([SOURCE_ID]);
+      expect((await review()).folders).toEqual([]);
+
+      await setMount({ mode: "edit" });
       await put(live, "/spaces/atlas/retention", "Keep this file");
       await aliceDraft.reply(async (call) => {
         await call("write", {
@@ -429,11 +414,6 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
           command: "create",
           path: "/spaces/atlas/also-staged",
           content: "Attached and restorable",
-        });
-        await call("write", {
-          command: "create",
-          path: "~/also-staged",
-          content: "Private and restorable",
         });
       });
       await live.reply(async (call) => {
@@ -473,17 +453,19 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
       } as never);
       expect(await app.documentSync.workDrafts.restore(draftOwner)).not.toBeNull();
       expect((await review()).items.map(({ listId }) => listId)).toEqual(
-        expect.arrayContaining([foreignList, aliceHome?.listId]),
+        expect.arrayContaining([foreignList, SOURCE_ID]),
       );
       await app.workRepo.archive(OTHER_WORK_ID as never, PROJECT_ID);
+      expect(await workCounts()).toBeUndefined();
       expect((await review()).items.map(({ listId }) => listId)).toEqual(
-        expect.arrayContaining([foreignList, aliceHome?.listId]),
+        expect.arrayContaining([foreignList, SOURCE_ID]),
       );
       await softDeleteWork(
         { works: app.workRepo, stopThreads: app.stopThreads },
         OTHER_WORK_ID as never,
         PROJECT_ID,
       );
+      expect(await workCounts()).toBeUndefined();
       const restoration = await restoreWork(
         { works: app.workRepo, workContextNotices: app.workContextNotices },
         OTHER_WORK_ID as never,
@@ -491,13 +473,14 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
       );
       expect(restoration.changed).toBe(true);
       expect((await review()).items.map(({ listId }) => listId)).toEqual(
-        expect.arrayContaining([foreignList, aliceHome?.listId]),
+        expect.arrayContaining([foreignList, SOURCE_ID]),
       );
       await softDeleteWork(
         { works: app.workRepo, stopThreads: app.stopThreads },
         OTHER_WORK_ID as never,
         PROJECT_ID,
       );
+      await setMount({ detach: true });
       await db
         .update(schema.works)
         .set({ deletedAt: new Date(Date.now() - 31 * 86_400_000) })
@@ -809,7 +792,7 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
 
     describe("one Undo history, and a name that means the node it was shown as", () => {
       const asNewDoc = (name: string) =>
-        treeSeeder(db).document(SOURCE_ID, "" + name, { actor: WRITER });
+        treeSeeder(db).document(SOURCE_ID, name, { actor: WRITER });
       const live = async (script: Awaited<ReturnType<typeof start>>) => (await script.begin()).call;
       const ls = async (call: Awaited<ReturnType<typeof live>>, path: string) =>
         text(await call("ls", { path }));
@@ -1036,7 +1019,7 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
         expect(ran).toBe(1);
       });
 
-      it("a Draft turn copies into Your files under the same draft and its card Undo reverses both lists", async () => {
+      it("a Draft turn copies into Your files live and its card Undo also reverses the draft", async () => {
         const script = await start();
         const drafting = runtimes.script(script.runtime, OTHER);
         const { call } = await drafting.begin();
@@ -1055,7 +1038,7 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
         expect(moved.isError, text(moved)).toBeFalsy();
         expect(text(moved)).toContain("the original is still at");
         const { call: liveCall } = await script.begin();
-        expect(await ls(liveCall, "~/")).not.toContain("mine");
+        expect(await ls(liveCall, "~/")).toContain("mine");
         expect(await ls(call, ".")).toContain("ch1");
         expect(await drafting.text("~/mine")).toContain("Chapter ONE.");
         expect(await script.text("ch1")).toContain("Chapter one.");
@@ -1071,12 +1054,12 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
         ).toEqual(
           expect.arrayContaining([
             expect.objectContaining({ documentId: CH1, scope: "draft" }),
-            expect.objectContaining({ uri: "~/mine", scope: "draft" }),
+            expect.objectContaining({ uri: "~/mine", scope: "live" }),
           ]),
         );
         expect(
           await sync.getDocumentAndTreeChip(OTHER.threadId as never, OTHER.turnId as never),
-        ).toMatchObject({ control: "view_change" });
+        ).toMatchObject({ control: "undo" });
         await reverseTurnCard(script.runtime.app, {
           threadId: THREAD.threadId as never,
           turnId: OTHER.turnId as never,
@@ -1091,11 +1074,11 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
           commandId: randomUUID() as never,
         });
         expect(undone.status, JSON.stringify(undone)).toBe("reversed");
-        expect(await ls(call, "~/")).not.toContain("mine");
+        expect(await ls(liveCall, "~/")).not.toContain("mine");
         expect(await drafting.text("ch1")).toContain("Chapter one.");
         expect(
           await sync.getDocumentAndTreeChip(OTHER.threadId as never, OTHER.turnId as never),
-        ).toMatchObject({ drafts: { [CH1]: "undone" } });
+        ).toMatchObject({ drafts: { [CH1]: "undone" }, undone: true });
       });
     });
 

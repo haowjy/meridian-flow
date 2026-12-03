@@ -25,8 +25,9 @@ that Live does not: `changedBlocks` in `@meridian/document-model` groups them in
 - A draft id the server has not stored yet (a Work or chat whose create is still on its way)
   lists as empty, so the browser reads the draft it minted at once. A press needs the stored draft.
 
-A draft can span more than one list. `DraftItemsResponse.lists` names only the viewer's
-readable lists with pending counts, Apply availability, and one `saw` vector per list.
+A draft can span its own Space and currently attached Spaces. `DraftItemsResponse.lists`
+names the Space lists the viewer can read, with pending counts, Apply and Discard availability,
+and one `saw` vector per list.
 Items and folders name their list; the top-level `saw` defaults to the draft's owning Space.
 A named `listId` on the list request returns just that scope.
 

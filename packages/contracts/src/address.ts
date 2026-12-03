@@ -44,7 +44,7 @@ export function isAddressRoot({ path }: AddressParts): boolean {
 
 const MOUNT_MODES = {
   space: "draftable",
-  home: "draftable",
+  home: "edit",
   scratch: "edit",
   uploads: "read",
   mount: "read",

@@ -38,7 +38,7 @@ stateDiagram-v2
 
 ## Rules
 
-- On **Draft** the sidebar's Space, attached Space, and Your files trees are the Work's view,
+- On **Draft** the sidebar's Space and attached Space trees show the Work's view,
   replayed in the browser (`TreeListSession.replay(view)`), and every `TreeActions` record carries
   the Work's draft as `draft`. On **Live** they are live. Trash restore stays live: Trash lists
   live's Trash.
@@ -89,7 +89,7 @@ stateDiagram-v2
   a lifecycle change made elsewhere at once: the
   server wakes the Works list with the Work's `draft-hint`.
 - Copy uses the destination tree shown by the toggle: on Draft it creates the copy in the
-  Work's draft on Space, editable attached Space, and Your files lists. A source in Draft reads its draft content
+  Work's draft on Space and editable attached Space lists. Your files stays Live. A source in Draft reads its draft content
   where it has any, otherwise live content.
 - The sidebar's **Ctrl+Z** takes back the latest step of the source on screen made in the view
   showing (`core/project-tree/tree-undo.ts`). It hears the press anywhere in the sidebar, which

@@ -434,7 +434,7 @@ export async function syncRows(
   const live = replayView(doc, LIVE);
   const liveRows = shownRows(live);
 
-  const draftable = list.kind === "project" || list.kind === "account";
+  const draftable = list.kind === "project";
   const records = listRecords(doc);
   const ids = draftable
     ? [...new Set(records.flatMap((record) => (record.draft ? [record.draft] : [])))]

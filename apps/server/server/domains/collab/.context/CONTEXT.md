@@ -102,11 +102,12 @@ The Work mutation boundary (`projects/adapters/work-projection-mutation.ts`)
 reads the Works and lineages a write names, including those that own its drafts,
 under the project key. `prepareWrite` and `mutate` check the key against the
 owners and mark them for pending-count reconciliation in the same transaction.
-The same draft can have forks and tree records on its Space list, attached Space lists,
-and the acting account's Your files list. Scratch is always Live. Crossing from Scratch into a
-draft creates a copy; applying it never moves or removes the Scratch original.
+One draft can have forks and tree records on its Space list and editable attached Space lists.
+Your files (`~/`) and Scratch stay Live. Crossing from Scratch into a draft creates a copy;
+applying it never moves or removes the Scratch original.
 The stored Work and draft counts contain only the owning Space's list. Review and the Work's
-draft-list route count the other lists for the viewer, never for the whole Work to share.
+draft-list route count current attachments the viewer can read. Detaching hides pending
+changes without disposing of them.
 Changes on those lists send a draft hint after commit without rewriting the owning Work.
 
 The draft is created with its Work or root chat. The model write checks its owner's
@@ -129,7 +130,7 @@ the [runtime's chat lock order](../../runtime/.context/spawn.md#lineage-cancella
 Model edits register the ahead refs
 they mint on the command's connection.
 
-A fork save takes the document's project or account key. A draft purge finds every list holding
+A fork save takes the document's Space key. A draft purge finds every Space list holding
 its fork or projected tree rows and takes those keys before disposing of the rows. A save after
 purge finds no draft or content to write.
 

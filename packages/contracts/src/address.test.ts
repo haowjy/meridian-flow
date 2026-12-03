@@ -174,7 +174,7 @@ it.each([
 
 it.each<readonly [Mount, string]>([
   [{ kind: "space" }, "draftable"],
-  [{ kind: "home" }, "draftable"],
+  [{ kind: "home" }, "edit"],
   [{ kind: "scratch" }, "edit"],
   [{ kind: "uploads" }, "read"],
 ])("uses the mode of %j", (mount, mode) => {

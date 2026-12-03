@@ -22,7 +22,7 @@ import type { DocumentRooms } from "@meridian/document-model/rooms";
 import { newestDrafted, pendingRecords } from "@meridian/project-tree";
 import { and, desc, eq, isNotNull, type SQL, sql } from "drizzle-orm";
 import type { DrizzleDb } from "../../../shared/drizzle-transaction.js";
-import { listIdOf, type TreeListStore, treeListById } from "../../tree/index.js";
+import { listIdOf, type TreeListStore } from "../../tree/index.js";
 import type { DraftTreeList } from "./drizzle-draft-tree-lists.js";
 
 export type RestorePart = RoomPart & {
@@ -206,17 +206,16 @@ export async function listsTouchedByTurn(
   turn: TurnId,
   draft: DraftId,
 ): Promise<DraftTreeList[]> {
-  const rows = await tx.execute<{ list_id: string }>(sql`
-    SELECT n.list_id::text
-    FROM document_edits e JOIN document_edit_parts p ON p.edit_id = e.id
-      JOIN tree_node_ids n ON n.id = e.document_id
-    WHERE e.turn_id = ${turn} AND p.origin->>'draftId' = ${draft}
-    UNION
-    SELECT n.list_id::text
-    FROM tree_edit_receipts r JOIN tree_node_ids n ON n.id = r.node_id
-    WHERE r.turn_id = ${turn} AND r.draft_id = ${draft} AND r.kind = 'write'`);
-  const lists = await Promise.all(rows.map(({ list_id }) => treeListById(tx, list_id)));
-  return lists.filter((list) => list?.kind === "project" || list?.kind === "account");
+  const rows = await tx.execute<{ project_id: string }>(sql`
+    SELECT l.project_id::text FROM tree_lists l WHERE l.project_id IS NOT NULL AND l.id IN (
+      SELECT n.list_id FROM document_edits e JOIN document_edit_parts p ON p.edit_id = e.id
+        JOIN tree_node_ids n ON n.id = e.document_id
+      WHERE e.turn_id = ${turn} AND p.origin->>'draftId' = ${draft}
+      UNION
+      SELECT n.list_id FROM tree_edit_receipts r JOIN tree_node_ids n ON n.id = r.node_id
+      WHERE r.turn_id = ${turn} AND r.draft_id = ${draft} AND r.kind = 'write'
+    )`);
+  return rows.map(({ project_id }) => ({ kind: "project", projectId: project_id }));
 }
 
 export async function restoreStates(

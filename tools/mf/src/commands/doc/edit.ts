@@ -34,7 +34,7 @@ export const docEditCommand: CommandSpec = {
     const find = stringOption(ctx, "find");
     const replace = stringOption(ctx, "replace");
     if (!find || replace === undefined) throw usageError("--find and --replace are required");
-    const draft = stringOption(ctx, "draft");
+    const draft = target.scheme === "space" ? stringOption(ctx, "draft") : undefined;
     const { room, filetype } = await resolveDocumentRoom(session, projectId, target, draft);
     await typeOver(session, room, filetype, find, replace);
     ctx.out.result(
