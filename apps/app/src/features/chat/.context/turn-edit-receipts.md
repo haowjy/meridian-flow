@@ -36,7 +36,7 @@ changes at the turn's edit, for a draft). The receipt's `restore` lists the draf
 the card offers, one press each in that draft's lane; a draft whose history was cut below
 the turn's start is left out, as is one whose changes were all discarded (server [press](../../../../../server/server/domains/collab/.context/press.md)).
 Its `restored` names the restore in force in each draft (its press id), so every tab and a
-reload show the same `Undone` and its Undo.
+reload show the same `Undone in draft` and `Redo`.
 
 What the turn did in a draft, its text and its tree changes (renames, moves, deletes,
 creates), is the turn's restore, labelled `Undo`. The live Undo (`reverse_turn`)
@@ -46,9 +46,11 @@ one command. Otherwise a reply that wrote in both shows both actions. A tree row
 either kind of draft restore reads `Undone` (`TurnDraftState`). “Restore” is the name in the code
 and on the wire (`verdict: "restore"`); “Undo” is the label.
 
-Every Undo on the card is one cell (`UndoCell`): its action, `Undoing…` while the command is out,
-then `Undone`, with its own Undo where one brings it back (a restore's). Its width holds through
-every state.
+Each Undo uses the same cell (`UndoCell`). When the draft Undo is in force, the cell says
+`Undone in draft`: Live may still hold the reply's words if they were applied earlier.
+`Redo` takes back that Undo in the draft; it does not Apply anything to Live. The cell says
+`Undoing…` or `Redoing…` while the corresponding command is out. Its width holds through every
+state, including the status and `Redoing…` together.
 
 The restore (`TurnRestoreSlot`) is a press like Apply and Discard (`usePressCommands.restoreTurn`):
 each editor open on the turn's documents in that draft gets its Ctrl+Z step and the sidebar its
@@ -57,7 +59,7 @@ state is the owner's, never the slot's (`DraftCommandOwner.restore`, by turn and
 force with its one `PressEntry`, so collapsing the card or switching chats loses nothing, and a
 second press of the same turn and draft is not sent while one is out or in force. The card's read
 reconciles it (`syncRestore`): a press the read names that this tab doesn't hold (another tab's, or
-one from before a reload) is taken on with the card's Undo alone, since its Ctrl+Z and sidebar steps
+one from before a reload) is taken on with the card's Redo alone, since its Ctrl+Z and sidebar steps
 belonged to that tab; one the read says ended elsewhere ends here with its steps. A read from before
 the entry last changed in this tab is out of date and ignored; a press or its Undo reads the card
 again, dropping a read already out, so the next one is current. With one draft the slot sits in the
@@ -74,15 +76,16 @@ Tree receipts identify the files a turn moved, copied or deleted. The current tr
 that view supplies each file’s address and whether it is still there. A copy names the new
 file, not its source. A file that is gone shows its last path with “(deleted)” and is not
 a door: that address can belong to another file now. Owners are named by the Work name or chat title,
-not by handle. The single Undo action calls the turn-scoped reverse endpoint. There is no Redo: to put an
-undone reply back, the writer asks the model to write it again. The card has one slot in its
+not by handle. The live Undo calls the turn-scoped reverse endpoint. It has no Redo: to put those changes
+back, the writer asks the model to write them again. The card has one slot in its
 header with a fixed width: Undo (`control: "undo"`) while a press would take something back,
 "Undoing…" while it runs, "Undone" once the card's Undo ran and nothing is left for it
 (`undone`), else empty, so a change of state moves nothing under the pointer. A press sends one
 command and says nothing: no sentence for
 a held owner (a closed, archived or Trashed Work or chat): the Undo is simply absent until the
 owner reopens. Only a press that failed, or never got an answer, shows a message: the floating
-pill toast (`notifyFailure` with `brief`). An old tab that still posts a Redo gets 200 `expired`.
+pill toast (`notifyFailure` with `brief`). An old tab that still sends `direction: "redo"` to
+`POST /api/threads/:threadId/context/reverse` gets HTTP 200 with status `expired`.
 
 A reply's write rows say where its writes are now: pending in the
 Work's document drafts, or live. Draft and live writes remain one atomic command. The card takes back

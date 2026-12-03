@@ -16,7 +16,6 @@ import { decodeRoomVersion } from "@meridian/document-model";
 import { VersionVector } from "loro-crdt";
 import { createError } from "nitro/h3";
 import { z } from "zod";
-import { DraftListPressDenied } from "../domains/collab/adapters/drizzle-press.js";
 import type { DraftReviewItem } from "../domains/collab/domain/draft-review-items.js";
 import type { DocumentDraftOrigin } from "../domains/collab/domain/ports/work-draft-pending-store.js";
 import { reviewContextLocation } from "../domains/collab/domain/work-draft-review-service.js";
@@ -279,21 +278,19 @@ export async function handlePressRequest(
   const first = await deps.documentSync.draftReview.awaitCommand(envelope);
   const recorded = storedAnswer<PressResult>(first, commandId);
   if (recorded) return recorded;
-  return checkedPress(() =>
-    presses.press({
-      envelope,
-      request: {
-        ...request,
-        ...(liveVersions
-          ? {
-              liveVersions: new Map(
-                liveVersions.map((entry) => [entry.documentId as DocumentId, entry.version]),
-              ),
-            }
-          : {}),
-      },
-    }),
-  );
+  return presses.press({
+    envelope,
+    request: {
+      ...request,
+      ...(liveVersions
+        ? {
+            liveVersions: new Map(
+              liveVersions.map((entry) => [entry.documentId as DocumentId, entry.version]),
+            ),
+          }
+        : {}),
+    },
+  });
 }
 
 async function draftNamed(deps: DraftRouteServices, scope: PressAction["scope"]): Promise<string> {
@@ -320,17 +317,7 @@ export async function handlePressUndoRequest(
   const first = await deps.documentSync.draftReview.awaitCommand(envelope);
   const recorded = storedAnswer<PressUndoResult>(first, request.commandId);
   if (recorded) return recorded;
-  return checkedPress(() => presses.undo({ envelope, pressCommandId: request.pressCommandId }));
-}
-
-async function checkedPress<T>(run: () => Promise<T>): Promise<T> {
-  try {
-    return await run();
-  } catch (cause) {
-    if (cause instanceof DraftListPressDenied)
-      throw createError({ statusCode: 403, message: cause.message });
-    throw cause;
-  }
+  return presses.undo({ envelope, pressCommandId: request.pressCommandId });
 }
 
 function pressEnvelope(

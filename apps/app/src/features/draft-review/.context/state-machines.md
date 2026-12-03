@@ -36,11 +36,10 @@ stateDiagram-v2
 
 The browser keeps no state machine for a press, Apply, Discard or a turn's restore alike.
 `PressEntry` (`client/draft-commands/press-history.ts`) holds the press's command id and one step on the sidebar's Undo
-stack while it is in force (`PressStep`, `core/project-tree/tree-undo.ts`). Every Undo of it is
-`undo()`: its notice's or row's Undo, the Undo beside a turn card's `Undone`, the sidebar's Ctrl+Z, or the
-editor's. A press while one is out hears the same answer, and `undoing` says one is out. A chat
-card's Undo is not one of them: it is the server's `reverse_turn`, for what the turn did outside
-a draft only.
+stack while it is in force (`PressStep`, `core/project-tree/tree-undo.ts`). Each way to take
+the press back calls `undo()`: the notice or row's Undo, the card's Redo for a turn restore, or
+Ctrl+Z in the sidebar or editor. A press while one is out hears the same answer, and `undoing`
+says one is out. The card's live Undo calls the server's `reverse_turn` instead.
 
 The editor's Ctrl+Z gets its step (`EditorPressStep`) when the press is made, on every editor open
 on a pressed document, so typing after the press is undone first. Its Undo waits for the press's
@@ -57,8 +56,8 @@ stateDiagram-v2
   ended --> [*]
 ```
 
-- **The Undo is the press's `unpress`**, once: the server takes back that press's records, and a
-  second Undo of the same press takes nothing.
+- **The Undo is the press's `unpress`**, once: the server takes back that press's records
+  on usable lists only. When it skips a Space, a brief notice says why and the step still ends.
 - **Ended anywhere, the steps go together**: taken back from the sidebar or a notice, the editor's
   step leaves too; one Ctrl+Z took back stays for Redo.
 - `owner.presses` holds every entry; the owner ends them when the account closes.
@@ -75,13 +74,13 @@ stateDiagram-v2
   [*] --> offered: the card's read offers it
   offered --> sending: Undo
   sending --> offered: it changed nothing, or never landed
-  sending --> in_force: it took something back, and the card reads Undone with its Undo (its Ctrl+Z and sidebar steps)
-  offered --> in_force: a newer read names a press (another tab's, or before a reload: the card's Undo only)
-  in_force --> offered: an Undo landed (card, Ctrl+Z, sidebar), or a newer read names none
+  sending --> in_force: it took something back, and the card reads Undone in draft with Redo (also Ctrl+Z and sidebar steps)
+  offered --> in_force: a newer read names a press (another tab's, or before a reload: the card's Redo only)
+  in_force --> offered: the restore was taken back (card Redo, Ctrl+Z, sidebar Undo), or a newer read names none
 ```
 
-- **One per turn and draft in a tab**: while one is sent or in force, the card offers its Undo,
-  never a second press.
+- **One per turn and draft in a tab**: the card shows Undoing while the restore is sent, and
+  offers Redo when it is in force. Neither state offers a second restore.
 - **A read older than the entry's last change here is ignored** (`restoreChangedAt`); a press and
   its Undo read the card again, dropping a read already out.
 

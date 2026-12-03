@@ -37,6 +37,9 @@ A press (`press.ts`) is a verdict (`apply`, `discard`, or a turn's `restore`) on
 change, a document, a draft, or the drafts of a Work; with `saw` (the tree cut) and
 `liveVersions` (the Live text the writer was shown). Every Work and root chat carries its draft
 from its creation.
-Apply and Discard can name a `listId`; omitted means the draft’s owning Space. The result
-keeps it so Undo takes the same list. Its Undo names the press's command id. The authenticated scope and whole body are part of the
-request digest. The server side is [the press](../../../../../apps/server/server/domains/collab/.context/press.md).
+Apply and Discard can name a `listId`. Without one, a draft or Work scope considers all
+its Space lists; a change or document scope still uses the owning Space. Undo names the
+press's command ID and considers only the lists the press changed. Both results name skipped
+lists and their reasons in `skippedLists`; changed documents and nodes exclude skipped lists.
+The authenticated scope and whole body are part of the request digest.
+The server side is [the press](../../../../../apps/server/server/domains/collab/.context/press.md).

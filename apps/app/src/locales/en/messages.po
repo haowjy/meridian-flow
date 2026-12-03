@@ -88,6 +88,11 @@ msgstr "{0, plural, one {# change applied.} other {# changes applied.}}"
 msgid "{0, plural, one {# change to review} other {# changes to review}}"
 msgstr "{0, plural, one {# change to review} other {# changes to review}}"
 
+#. placeholder {0}: notice.count
+#: src/features/draft-review/CommandNotice.tsx
+msgid "{0, plural, one {# change undone.} other {# changes undone.}}"
+msgstr "{0, plural, one {# change undone.} other {# changes undone.}}"
+
 #. placeholder {0}: subject.count
 #: src/features/draft-review/CommandNotice.tsx
 msgid "{0, plural, one {# document discarded.} other {# documents discarded.}}"
@@ -97,6 +102,11 @@ msgstr "{0, plural, one {# document discarded.} other {# documents discarded.}}"
 #: src/features/export/ExportProjectDialog.tsx
 msgid "{0, plural, one {# document has changes waiting for review; the export has its live text.} other {# documents have changes waiting for review; the export has their live text.}}"
 msgstr "{0, plural, one {# document has changes waiting for review; the export has its live text.} other {# documents have changes waiting for review; the export has their live text.}}"
+
+#. placeholder {0}: notice.count
+#: src/features/draft-review/CommandNotice.tsx
+msgid "{0, plural, one {# document restored.} other {# documents restored.}}"
+msgstr "{0, plural, one {# document restored.} other {# documents restored.}}"
 
 #. placeholder {0}: entry.documents
 #: src/features/project/shell/sidebar/TrashSource.tsx
@@ -139,6 +149,11 @@ msgstr "{0, plural, one {# file wasn't in the folder you picked} other {# files 
 #: src/features/draft-review/CommandNotice.tsx
 msgid "{0, plural, one {# item deleted.} other {# items deleted.}}"
 msgstr "{0, plural, one {# item deleted.} other {# items deleted.}}"
+
+#. placeholder {0}: notice.count
+#: src/features/draft-review/CommandNotice.tsx
+msgid "{0, plural, one {# item restored.} other {# items restored.}}"
+msgstr "{0, plural, one {# item restored.} other {# items restored.}}"
 
 #. placeholder {0}: review.items.length
 #: src/features/agents/AgentImportDialog.tsx
@@ -446,6 +461,10 @@ msgstr "{label}…"
 msgid "{left} of {total} monthly credits left"
 msgstr "{left} of {total} monthly credits left"
 
+#: src/features/draft-review/CommandNotice.tsx
+msgid "{line} {reason}."
+msgstr "{line} {reason}."
+
 #: src/features/chat/tool-result-preview.ts
 msgid "{matches} results in {inDocuments}"
 msgstr "{matches} results in {inDocuments}"
@@ -630,6 +649,14 @@ msgstr "{pendingCount, plural, one {# change to review} other {# changes to revi
 msgid "{position} of {count}"
 msgstr "{position} of {count}"
 
+#: src/features/draft-review/skipped-space-labels.ts
+msgid "{readOnly, plural, one {# read-only Space skipped} other {# read-only Spaces skipped}}"
+msgstr "{readOnly, plural, one {# read-only Space skipped} other {# read-only Spaces skipped}}"
+
+#: src/features/draft-review/usePressCommands.ts
+#~ msgid "{readOnly, plural, one {# read-only Space} other {# read-only Spaces}}"
+#~ msgstr "{readOnly, plural, one {# read-only Space} other {# read-only Spaces}}"
+
 #: src/features/chat/tool-result-preview.ts
 msgid "{shown} of {total}"
 msgstr "{shown} of {total}"
@@ -661,6 +688,10 @@ msgstr "{title} restored"
 #: src/features/project/shell/sidebar/WorkScopePicker.tsx
 msgid "{toReview} to review"
 msgstr "{toReview} to review"
+
+#: src/features/draft-review/skipped-space-labels.ts
+msgid "{unavailable, plural, one {# Space unavailable} other {# Spaces unavailable}}"
+msgstr "{unavailable, plural, one {# Space unavailable} other {# Spaces unavailable}}"
 
 #: src/features/billing/ExtraUsagePicker.tsx
 msgid "{usd} → {credits} extra credits"
@@ -2148,6 +2179,7 @@ msgid "Couldn't add the connection."
 msgstr "Couldn't add the connection."
 
 #: src/client/draft-commands/draft-command-owner.ts
+#: src/features/draft-review/usePressCommands.ts
 msgid "Couldn't apply"
 msgstr "Couldn't apply"
 
@@ -2249,6 +2281,7 @@ msgid "Couldn't detach"
 msgstr "Couldn't detach"
 
 #: src/client/draft-commands/draft-command-owner.ts
+#: src/features/draft-review/usePressCommands.ts
 msgid "Couldn't discard"
 msgstr "Couldn't discard"
 
@@ -2742,6 +2775,7 @@ msgstr "Couldn't transfer ownership"
 #: src/features/chat/thread-controls/control-copy.ts
 #: src/features/chat/tool-renderers.tsx
 #: src/features/chat/TurnEditsReceipt.tsx
+#: src/features/draft-review/usePressCommands.ts
 msgid "Couldn't undo"
 msgstr "Couldn't undo"
 
@@ -5500,6 +5534,18 @@ msgstr "Paragraph removed elsewhere"
 msgid "Partial result"
 msgstr "Partial result"
 
+#: src/features/draft-review/usePressCommands.ts
+#~ msgid "Partly applied"
+#~ msgstr "Partly applied"
+
+#: src/features/draft-review/usePressCommands.ts
+#~ msgid "Partly discarded"
+#~ msgstr "Partly discarded"
+
+#: src/features/draft-review/usePressCommands.ts
+#~ msgid "Partly undone"
+#~ msgstr "Partly undone"
+
 #: src/features/editor/PassageNotice.tsx
 msgid "Passage changed"
 msgstr "Passage changed"
@@ -5850,9 +5896,18 @@ msgstr "Reconnected"
 msgid "Reconnecting…"
 msgstr "Reconnecting…"
 
+#: src/features/chat/UndoCell.tsx
 #: src/features/editor/surfaces/toolbar/toolbar-copy.ts
 msgid "Redo"
 msgstr "Redo"
+
+#: src/features/chat/UndoCell.tsx
+msgid "Redo in {name}"
+msgstr "Redo in {name}"
+
+#: src/features/chat/UndoCell.tsx
+msgid "Redoing…"
+msgstr "Redoing…"
 
 #: src/features/chat/ChatView.tsx
 #: src/features/chat/CreationComposer.tsx
@@ -6899,6 +6954,10 @@ msgstr "Source"
 msgid "Space"
 msgstr "Space"
 
+#: src/features/draft-review/usePressCommands.ts
+msgid "Space access changed"
+msgstr "Space access changed"
+
 #: src/features/project/shell/ProjectMenu.tsx
 msgid "Space actions"
 msgstr "Space actions"
@@ -7912,8 +7971,6 @@ msgstr "Undid"
 
 #: src/features/agents/UndoSave.tsx
 #: src/features/chat/thread-controls/control-copy.ts
-#: src/features/chat/TurnEditsReceipt.tsx
-#: src/features/chat/TurnRestore.tsx
 #: src/features/chat/UndoCell.tsx
 #: src/features/connections/ConnectionRow.tsx
 #: src/features/draft-review/CommandNotice.tsx
@@ -7945,7 +8002,7 @@ msgstr "Undo discard of {count} changes"
 msgid "Undo discard of {name}"
 msgstr "Undo discard of {name}"
 
-#: src/features/chat/TurnRestore.tsx
+#: src/features/chat/UndoCell.tsx
 msgid "Undo in {name}"
 msgstr "Undo in {name}"
 
@@ -8000,6 +8057,10 @@ msgstr "Undoing…"
 #: src/features/chat/UndoCell.tsx
 msgid "Undone"
 msgstr "Undone"
+
+#: src/features/chat/UndoCell.tsx
+msgid "Undone in draft"
+msgstr "Undone in draft"
 
 #: src/features/project/context/context-schemes.ts
 #: src/features/project/context/ContextTreePanel.tsx
