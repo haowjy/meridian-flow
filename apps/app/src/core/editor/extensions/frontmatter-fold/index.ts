@@ -69,10 +69,13 @@ export const FrontmatterFoldExtension = Extension.create<{
     ) {
       // Native select-all and contenteditable replacement can remove even hidden text.
       // When the whole prefix is gone from the DOM, treat the replacement as body text.
-      const text = view.dom.textContent ?? "";
-      // Parsing bare text at the root flattens newlines; inside a pre with no code it drops it.
-      const body = view.dom.firstElementChild ? transaction.doc.textContent || text : text;
-      const tr = view.state.tr.insertText(body, range.start, range.end);
+      // Bare text at the root loses newlines when ProseMirror parses it; a <pre> without <code>
+      // parses empty, so fall back to the raw DOM text in both cases.
+      const domText = view.dom.textContent ?? "";
+      const body = view.dom.firstElementChild ? transaction.doc.textContent || domText : domText;
+      const tr = view.state.tr.insertText(body, range.start, range.end).scrollIntoView();
+      const composition = transaction.getMeta("composition");
+      if (composition !== undefined) tr.setMeta("composition", composition);
       next(tr.setSelection(TextSelection.create(tr.doc, range.start + body.length)));
       return;
     }
