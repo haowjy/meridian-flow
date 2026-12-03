@@ -46,6 +46,11 @@ text never enters event logs.
 - Run liveness is read from the lease alone, and
   the snapshot's `liveState.runState` is the chat's whole `RunState` record
   ([run state](../../runtime/.context/delivery.md#run-state)).
+- Writer-facing chat state (`{ state, reason, coldAt, toReview }`) comes from one
+  server reader (`ChatStateReader` / `deriveChatState`), carried on thread list rows,
+  the project chat feed, thread snapshots, and `thread.status` events. It reads any
+  lease row regardless of `expires_at` so a stalled run stays `working` until recovery
+  settles it.
 - The thread snapshot builder reads rows, live state, watermark and journal head in
   one root repeatable-read view. `messageFate` reads a user turn's absence from that
   snapshot as a hand-back, so a snapshot that hides turns any other way has to expose

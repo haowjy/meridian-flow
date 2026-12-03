@@ -9,6 +9,7 @@ import { getEditorChrome, hoverOwner, watchManuscriptLayout } from "../chrome";
 import { AGENT_CURSOR_COLOR } from "../collaboration-colors";
 import type { LocalPresenceFields } from "../local-presence";
 import { pointAt } from "../loro-points";
+import { FLASH_MS } from "./agent-edit-flash";
 
 const REACH = 4;
 
@@ -149,7 +150,35 @@ export const PeerCarets = Extension.create<PeerCaretsOptions>({
           layer.className = "meridian-peer-carets";
           layer.setAttribute("aria-hidden", "true");
           view.dom.after(layer);
-          const carets = new Map<string, { element: HTMLElement; head: number }>();
+          const carets = new Map<
+            string,
+            {
+              element: HTMLElement;
+              head: number;
+              flashTimer: ReturnType<typeof setTimeout> | null;
+            }
+          >();
+          const flashAgentLabel = (caret: {
+            element: HTMLElement;
+            flashTimer: ReturnType<typeof setTimeout> | null;
+          }) => {
+            if (caret.flashTimer !== null) clearTimeout(caret.flashTimer);
+            caret.element.setAttribute("data-flash", "");
+            caret.flashTimer = setTimeout(() => {
+              caret.flashTimer = null;
+              caret.element.removeAttribute("data-flash");
+            }, FLASH_MS);
+          };
+          const clearCaretFlash = (caret: {
+            element: HTMLElement;
+            flashTimer: ReturnType<typeof setTimeout> | null;
+          }) => {
+            if (caret.flashTimer !== null) {
+              clearTimeout(caret.flashTimer);
+              caret.flashTimer = null;
+            }
+            caret.element.removeAttribute("data-flash");
+          };
           let published = "";
 
           const publish = () => {
@@ -165,6 +194,7 @@ export const PeerCarets = Extension.create<PeerCaretsOptions>({
             if (editor.isDestroyed) return;
             for (const [client, caret] of carets) {
               if (heads.some((head) => head.client === client)) continue;
+              clearCaretFlash(caret);
               caret.element.remove();
               carets.delete(client);
             }
@@ -175,6 +205,8 @@ export const PeerCarets = Extension.create<PeerCaretsOptions>({
             const base = layer.getBoundingClientRect();
             for (const peer of heads) {
               let caret = carets.get(peer.client);
+              const isNew = !caret;
+              const moved = caret !== undefined && caret.head !== peer.head;
               if (!caret) {
                 const element = document.createElement("span");
                 element.className = "meridian-collab-cursor";
@@ -182,7 +214,7 @@ export const PeerCarets = Extension.create<PeerCaretsOptions>({
                 label.className = "meridian-collab-cursor__label";
                 element.append(label);
                 layer.append(element);
-                caret = { element, head: peer.head };
+                caret = { element, head: peer.head, flashTimer: null };
                 carets.set(peer.client, caret);
               }
               caret.head = peer.head;
@@ -190,6 +222,11 @@ export const PeerCarets = Extension.create<PeerCaretsOptions>({
               const { element } = caret;
               element.hidden = pannedAway(view, peer.head, at.left);
               element.toggleAttribute("data-agent", peer.user.agent === true);
+              if (peer.user.agent === true) {
+                if (isNew || moved) flashAgentLabel(caret);
+              } else {
+                clearCaretFlash(caret);
+              }
               element.style.setProperty("--caret-color", colorOf(peer.user));
               element.style.left = `${at.left - base.left}px`;
               element.style.top = `${at.top - base.top}px`;
@@ -295,6 +332,7 @@ export const PeerCarets = Extension.create<PeerCaretsOptions>({
             destroy: () => {
               currentView = null;
               clearReconcile();
+              for (const caret of carets.values()) clearCaretFlash(caret);
               stopPeers();
               view.dom.removeEventListener("blur", onBlur);
               view.dom.removeEventListener("focus", onBlur);

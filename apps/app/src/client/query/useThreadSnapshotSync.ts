@@ -16,7 +16,7 @@ export type ThreadSnapshotSyncStatus = {
   snapshot: DeserializedThreadSnapshot | null;
   thread: DeserializedThreadSnapshot["thread"] | null;
   liveState: DeserializedThreadSnapshot["liveState"] | null;
-  actionRequired: DeserializedThreadSnapshot["actionRequired"] | null;
+  chatState: DeserializedThreadSnapshot["chatState"] | null;
   nextSeq: DeserializedThreadSnapshot["nextSeq"] | null;
   settled: boolean;
   isError: boolean;
@@ -131,7 +131,7 @@ export function useThreadSnapshotSync(threadId: string): ThreadSnapshotSyncStatu
     snapshot,
     thread: snapshot?.thread ?? null,
     liveState: snapshot?.liveState ?? null,
-    actionRequired: snapshot?.actionRequired ?? null,
+    chatState: snapshot?.chatState ?? null,
     nextSeq: snapshot?.nextSeq ?? null,
     settled,
     isError,

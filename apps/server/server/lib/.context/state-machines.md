@@ -92,8 +92,9 @@ stateDiagram-v2
 - **Lifetime is a fixed 5-minute inactivity timeout.** While the run is `awake`, the caret has
   no expiry. When the run settles (`settled`), a chat with no caret is forgotten immediately; a chat
   with a caret starts a 5-minute timer (`CARET_INACTIVITY_MS`), cancelled by a subsequent request
-  (`requested`), and when it expires the caret is cleared and the `Chat` entry is removed.
-- **FUTURE:** Re-evaluate coupling caret lifetime to the model's prompt-cache TTL later.
+  (`requested`), and when it expires the caret is cleared and the `Chat` entry is removed. On screen,
+  the agent's name label shows during the write flash (1.8 s, `FLASH_MS`) and on hover, shrinking to
+  the caret square for the rest of the 5-minute window.
 - **A caret is placed only after its write commits** (`agent-edit-host.ts`, after the room's
   own after-commit import), so a tab has the batch before the caret that points into it; a
   rolled-back write places none. A write from a chat this process sent no request for places none.

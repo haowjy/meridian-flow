@@ -27,6 +27,17 @@ export {
 export { blockContentRecord } from "../threads/block-content-record.js";
 export { blockPlainText } from "../threads/block-plain-text.js";
 export type {
+  ChatNeedsYouReason,
+  ChatState,
+  ChatStateKind,
+} from "../threads/chat-state.js";
+export {
+  chatNeedsYouReasonSchema,
+  chatStateKindSchema,
+  chatStateSchema,
+  NEUTRAL_CHAT_STATE,
+} from "../threads/chat-state.js";
+export type {
   ProjectChatFeedPage,
   ProjectChatItem,
   UpdateThreadUserStateRequest,

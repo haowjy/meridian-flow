@@ -178,11 +178,19 @@ function WorkState({ work, needsYou }: { work: Work; needsYou: number }) {
   const toReview = useWorkReviewCount(work);
   if (toReview === 0 && needsYou === 0) return null;
   return (
-    <span className="inline-flex gap-2 text-jade-text tabular-nums">
-      {toReview > 0 ? <Trans>{toReview} to review</Trans> : null}
+    <span className="inline-flex gap-2 tabular-nums">
       {needsYou > 0 ? (
-        <span>
-          <Trans>{needsYou} waiting on you</Trans>
+        <span className="text-warning-ink">
+          {needsYou === 1 ? (
+            <Trans>{needsYou} needs you</Trans>
+          ) : (
+            <Trans>{needsYou} need you</Trans>
+          )}
+        </span>
+      ) : null}
+      {toReview > 0 ? (
+        <span className="text-muted-foreground">
+          <Trans>{toReview} to review</Trans>
         </span>
       ) : null}
     </span>
@@ -192,7 +200,7 @@ function WorkState({ work, needsYou }: { work: Work; needsYou: number }) {
 function countNeedsYou(threads: readonly ThreadListItem[] | null) {
   const counts = new Map<string, number>();
   for (const thread of threads ?? []) {
-    if (!thread.actionRequired || thread.workId === null) continue;
+    if (thread.chatState.state !== "needs_you" || thread.workId === null) continue;
     counts.set(thread.workId, (counts.get(thread.workId) ?? 0) + 1);
   }
   return counts;

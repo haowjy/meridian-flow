@@ -1,4 +1,5 @@
 import { z } from "zod";
+import type { ChatState } from "./chat-state.js";
 
 export interface ProjectChatItem {
   id: string;
@@ -7,7 +8,7 @@ export interface ProjectChatItem {
   agentName: string | null;
   lastMessagePreview: string | null;
   lastActivityAt: string;
-  actionRequired: boolean;
+  chatState: ChatState;
   isFavorite: boolean;
 }
 

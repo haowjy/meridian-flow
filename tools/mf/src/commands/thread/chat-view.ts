@@ -154,6 +154,7 @@ export type ChatViewEnvelope = {
     mode: string;
     switchQueued: string | null;
     actionRequired: boolean;
+    chatState: ThreadSnapshotResponse["chatState"];
   };
   inputs: ChatViewInputs;
   cards: ChatCard[];
@@ -234,7 +235,8 @@ export function projectChatView(
       runningTurnId: snapshot.liveState.runState.execution?.currentTurnId ?? null,
       pending: snapshot.liveState.runState.items.length,
       ...switchLine(snapshot.liveState),
-      actionRequired: snapshot.actionRequired,
+      actionRequired: snapshot.chatState.state === "needs_you",
+      chatState: snapshot.chatState,
     },
     inputs: {
       turns: "snapshot",

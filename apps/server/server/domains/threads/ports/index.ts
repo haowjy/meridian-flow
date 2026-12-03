@@ -10,6 +10,7 @@ export type {
 export type {
   AdmitExecutionReportInput,
   BlockRepository,
+  ChatStateReader,
   CreateBlockInput,
   CreateModelResponseInput,
   CreatePromptBakeInput,

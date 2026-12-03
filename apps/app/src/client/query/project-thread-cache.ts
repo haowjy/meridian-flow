@@ -1,4 +1,9 @@
-import type { Thread, ThreadListItem } from "@meridian/contracts/protocol";
+import {
+  type ChatState,
+  NEUTRAL_CHAT_STATE,
+  type Thread,
+  type ThreadListItem,
+} from "@meridian/contracts/protocol";
 import { type QueryClient, useQueryClient } from "@tanstack/react-query";
 import { useCallback, useSyncExternalStore } from "react";
 
@@ -40,9 +45,10 @@ export function useCachedChatTitles(): (threadId: string) => string | null {
   return useCallback((threadId: string) => cachedChatTitle(client, threadId), [client, version]);
 }
 
-export type ThreadListLifecycle = Pick<ThreadListItem, "actionRequired" | "runningTurnId">;
+export type ThreadListLifecycle = { chatState: ChatState };
+export type ThreadListLifecyclePatch = { chatState: Partial<ChatState> };
 
-const neutralLifecycle: ThreadListLifecycle = { actionRequired: false, runningTurnId: null };
+const neutralLifecycle: ThreadListLifecycle = { chatState: NEUTRAL_CHAT_STATE };
 
 function toListItem(
   thread: Thread,
@@ -88,10 +94,16 @@ export function patchThreadInProjectCaches(
 export function projectThreadLifecycleInProjectCaches(
   client: QueryClient,
   threadId: string,
-  lifecycle: ThreadListLifecycle,
+  lifecycle: ThreadListLifecyclePatch,
 ): void {
   patchChatRow(client, undefined, threadId, {
-    threadListItem: (item) => ({ ...item, ...lifecycle }),
-    projectChatItem: (item) => ({ ...item, actionRequired: lifecycle.actionRequired }),
+    threadListItem: (item) => ({
+      ...item,
+      chatState: { ...item.chatState, ...lifecycle.chatState },
+    }),
+    projectChatItem: (item) => ({
+      ...item,
+      chatState: { ...item.chatState, ...lifecycle.chatState },
+    }),
   });
 }

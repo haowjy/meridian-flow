@@ -1,13 +1,18 @@
 import { t } from "@lingui/core/macro";
 import { Trans } from "@lingui/react/macro";
-import type { ThreadListItem } from "@meridian/contracts/protocol";
-import { MessageCircleQuestion, Pencil, Pin, PinOff, Trash2 } from "lucide-react";
+import {
+  type ChatState,
+  NEUTRAL_CHAT_STATE,
+  type ThreadListItem,
+} from "@meridian/contracts/protocol";
+import { Pencil, Pin, PinOff, Trash2 } from "lucide-react";
 import { memo, type ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import { announce, announceError } from "@/client/announcements";
 import { usePinChat, useRenameChat } from "@/client/query/chat-commands";
 import { useProjectChatFeed } from "@/client/query/useProjectChatFeed";
 import { useCheckThreadCreated, useIsThreadCreated } from "@/client/stores";
 import { AskOnce } from "@/components/app/AskOnce";
+import { ChatStateMark } from "@/components/app/ChatStateMark";
 import { InlineErrorRow } from "@/components/app/InlineErrorRow";
 import { RowWord, withGone } from "@/components/app/RowWord";
 import { Button } from "@/components/ui/button";
@@ -24,7 +29,6 @@ import { useSectionFold } from "../../context/use-tree-expansion";
 import { TitleEditSlot } from "../TitleEditSlot";
 import { useChatDeleteState } from "./ChatDeleteProvider";
 import type { ChatDeleteNotice, ChatDeleteRefusal, ChatDeletes, ChatPlace } from "./chat-deletes";
-import type { RowState } from "./chat-groups";
 import { SourcePane } from "./SourcePane";
 import { useChatGroups } from "./use-chat-groups";
 
@@ -123,18 +127,24 @@ export function ChatsBody({
         ),
       }
     : null;
-  const row = (chat: RowChat, nested = false) => (
-    <ChatRow
-      key={chat.id}
-      ctx={ctx}
-      chat={chat}
-      state={groups.states.get(chat.id) ?? (nested ? "running" : "idle")}
-      replying={groups.replying.has(chat.id)}
-      pinned={pinnedIds.has(chat.id)}
-      current={chat.id === currentThreadId}
-      nested={nested}
-    />
-  );
+  const row = (chat: RowChat, nested = false) => {
+    const chatState: ChatState =
+      groups.states.get(chat.id) ??
+      chat.chatState ??
+      (nested ? { ...NEUTRAL_CHAT_STATE, state: "working" } : NEUTRAL_CHAT_STATE);
+    return (
+      <ChatRow
+        key={chat.id}
+        ctx={ctx}
+        chat={chat}
+        chatState={chatState}
+        replying={groups.replying.has(chat.id)}
+        pinned={pinnedIds.has(chat.id)}
+        current={chat.id === currentThreadId}
+        nested={nested}
+      />
+    );
+  };
   const [focusRow, setFocusRow] = useState<{ id: string; pinned?: boolean } | null>(null);
   useEffect(() => {
     if (!focusRow) return;
@@ -221,7 +231,9 @@ export function ChatsBody({
                 label={t`Other chats`}
                 fold={othersFold}
                 foldedMark={
-                  groups.othersState === "idle" ? null : <StateMark state={groups.othersState} />
+                  groups.othersState === "your_turn" ? null : (
+                    <ChatStateMark state={groups.othersState} />
+                  )
                 }
               >
                 <PagedChats
@@ -464,12 +476,13 @@ type RowChat = {
   title: string | null;
   workId?: string | null;
   work?: { id: string } | null;
+  chatState?: ChatState;
 };
 
 const ChatRow = memo(function ChatRow({
   ctx: { projectId, deletes, refused, touch, onOpenChat, onMoved },
   chat,
-  state,
+  chatState,
   replying,
   pinned,
   current,
@@ -477,7 +490,7 @@ const ChatRow = memo(function ChatRow({
 }: {
   ctx: RowContext;
   chat: RowChat;
-  state: RowState;
+  chatState: ChatState;
   replying: boolean;
   pinned: boolean;
   current: boolean;
@@ -526,7 +539,22 @@ const ChatRow = memo(function ChatRow({
             revealActions={!touch && !menuOpen}
             icon={pinned ? Pin : undefined}
             title={title}
-            trailing={state === "idle" ? null : <StateMark state={state} />}
+            trailing={
+              chatState.toReview === 0 && chatState.state === "your_turn" ? null : (
+                <span className="inline-flex items-center gap-1.5">
+                  {chatState.toReview > 0 ? (
+                    <span
+                      title={t`${chatState.toReview} changes to review`}
+                      className="text-[11px] font-medium text-muted-foreground tabular-nums"
+                    >
+                      <span aria-hidden>{chatState.toReview}</span>
+                      <span className="sr-only">{t`${chatState.toReview} changes to review`}</span>
+                    </span>
+                  ) : null}
+                  <ChatStateMark state={chatState.state} reason={chatState.reason} />
+                </span>
+              )
+            }
             notice={
               refused?.threadId === chat.id ? (
                 <RowWord
@@ -595,21 +623,3 @@ const ChatRow = memo(function ChatRow({
     </div>
   );
 });
-
-function StateMark({ state }: { state: Exclude<RowState, "idle"> }) {
-  if (state === "running")
-    return (
-      <span
-        role="img"
-        aria-label={t`Working`}
-        className="size-2.5 shrink-0 animate-spin rounded-full border-[1.5px] border-border-subtle border-t-muted-foreground motion-reduce:animate-none"
-      />
-    );
-  return (
-    <MessageCircleQuestion
-      role="img"
-      aria-label={t`Waiting on you`}
-      className="size-3.5 shrink-0 text-muted-foreground"
-    />
-  );
-}
