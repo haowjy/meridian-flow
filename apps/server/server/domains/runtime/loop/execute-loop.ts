@@ -1,8 +1,7 @@
 import { createReplyMutations } from "@meridian/agent-edit/integration";
 import { meridianErrorFromGateway } from "@meridian/contracts/errors";
 import type { ProjectId, ThreadId, TurnId } from "@meridian/contracts/runtime";
-import type { Block, Thread, Turn } from "@meridian/contracts/threads";
-import type { ThreadWorkBinding } from "@meridian/contracts/works";
+import type { Block, Thread, ThreadWorkBinding, Turn } from "@meridian/contracts/threads";
 import type { GenerateRequest, GenerateResult } from "@meridian-flow/runtime/gateway";
 import { emitEvent, unknownToEventPayload } from "../../observability/index.js";
 import { readThreadActivity, ThreadConversationContextError } from "../../threads/index.js";

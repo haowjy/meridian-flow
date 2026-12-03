@@ -50,30 +50,23 @@ a row; delete it with its import.
 | `loop/delivery/delivery-service.ts` | `notices` |
 | `loop/delivery/runtime-delivery.ts` | `notices` |
 | `loop/execute-loop.ts` | `@meridian/agent-edit` |
-| `loop/execute-loop.ts` | `@meridian/contracts/works` |
 | `loop/frontier-recording.ts` | `@meridian/agent-edit` |
 | `loop/inbox-context.ts` | `notices` |
 | `loop/orchestrator.ts` | `context` |
 | `loop/orchestrator.ts` | `packages` |
 | `loop/permissions/agent-chain.ts` | `file-policy` |
 | `loop/permissions/agent-chain.ts` | `packages` |
-| `loop/preview-thread-swap.ts` | `billing` |
-| `loop/preview-thread-swap.ts` | `packages` |
 | `loop/reference-context.ts` | `@meridian/agent-edit` |
 | `loop/run-state.ts` | `@meridian/contracts/works` |
 | `loop/skill-files.ts` | `file-policy` |
 | `loop/skill-files.ts` | `packages` |
 | `loop/thread-controls.ts` | `@meridian/contracts/works` |
-| `loop/thread-setup.ts` | `packages` |
 | `loop/tool-dispatch.ts` | `@meridian/agent-edit` |
-| `loop/tool-dispatch.ts` | `@meridian/contracts/works` |
-| `loop/turn-context-assembly.ts` | `@meridian/contracts/works` |
 | `loop/turn-context-assembly.ts` | `packages` |
 | `loop/work-context.ts` | `@meridian/contracts/works` |
 | `loop/work-context.ts` | `projects` |
 | `loop/write-mode-switch.ts` | `@meridian/contracts/works` |
 | `loop/write-mode-switch.ts` | `projects` |
-| `model-call.ts` | `billing` |
 | `spawn/child-run-coordinator.ts` | `packages` |
 | `spawn/resolve-child-invocation.ts` | `packages` |
 | `spawn/resolve-readable-thread.ts` | `context` |
@@ -89,5 +82,8 @@ a row; delete it with its import.
 | `tools/inspection-tools.ts` | `context` |
 | `tools/invalid-arguments.ts` | `@meridian/agent-edit` |
 | `tools/skill-tool.ts` | `@meridian/agent-edit` |
-| `tools/types.ts` | `@meridian/contracts/works` |
-| `tools/web-tools.ts` | `billing` |
+
+`tools/document-text.ts` and `tools/invalid-arguments.ts` apply document-tool
+policies using the command vocabulary in agent-edit. They sit beside
+`tools/core-tools.ts`, which defines the document tools, and move with those
+tools when the runtime is split out.

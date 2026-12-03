@@ -8,9 +8,9 @@ import type {
   OrchestratorEvent,
   QuestionAskPayload,
   Thread,
+  ThreadWorkBinding,
   Turn,
 } from "@meridian/contracts/threads";
-import type { ThreadWorkBinding } from "@meridian/contracts/works";
 import type { ModelInfo } from "@meridian-flow/runtime/gateway";
 import { testHook } from "../../../shared/test-hooks.js";
 import { emitEvent, unknownToEventPayload } from "../../observability/index.js";

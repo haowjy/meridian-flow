@@ -2,8 +2,9 @@
 
 Revision, shown-link and observation-frontier evidence for document copies in
 history. `write` contributes whole-file content and `edit` contributes its `edits` array.
-Both use the registry's document-text policy; the `write` entry also recognizes the
-old command names so saved calls still summarize. Tree receipts carry no document copy.
+Both use the registry's document-text policy. The `write` entry uses agent-edit's
+command names so saved calls still summarize; invalid-argument guidance uses the
+same names when the model sends an old command today. Tree receipts carry no document copy.
 Compaction replaces stale copies selectively; `thread_history` stubs every
 copy and preserves mutation inputs, so the transcript itself stays unchanged.
 Compaction replaces text only where the retained prefix already breaks at position
