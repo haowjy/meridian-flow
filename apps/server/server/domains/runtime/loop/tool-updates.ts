@@ -63,10 +63,20 @@ export function compareToolSurface(input: {
   const before = new Map(held.connections.map((connection) => [connection.name, connection]));
   const after = new Set(connections.map(({ name }) => name));
   const connectionsRemoved = held.connections.filter(({ name }) => !after.has(name));
-  const changedConnections = connections.filter(({ name, connectionId, pinId }) => {
-    const previous = before.get(name);
-    return previous?.connectionId !== connectionId || previous.pinId !== pinId;
-  });
+  const connectionChanges: Record<"added" | "replaced" | "re-pinned", McpBakedConnection[]> = {
+    added: [],
+    replaced: [],
+    "re-pinned": [],
+  };
+  for (const connection of connections) {
+    const previous = before.get(connection.name);
+    if (!previous) connectionChanges.added.push(connection);
+    else if (previous.connectionId !== connection.connectionId)
+      connectionChanges.replaced.push(connection);
+    else if (previous.pinId !== connection.pinId) connectionChanges["re-pinned"].push(connection);
+  }
+  const addedConnections = [...connectionChanges.added, ...connectionChanges.replaced];
+  const connectionsChanged = addedConnections.length || connectionChanges["re-pinned"].length;
   const grantChanged = (["call", "describe"] as const).filter(
     (kind) => held.connectionGrant[kind] !== surface.connectionGrant[kind],
   );
@@ -75,61 +85,72 @@ export function compareToolSurface(input: {
     !changes.length &&
     !removed.length &&
     !connectionsRemoved.length &&
-    !changedConnections.length
+    !connectionsChanged
   )
     return;
 
-  const canDescribe =
-    Object.hasOwn(declaredHashes, "mcp_describe") && Object.hasOwn(builtinHashes, "mcp_describe");
+  const canCall = Object.hasOwn(builtinHashes, "mcp_call");
+  const canDescribe = Object.hasOwn(builtinHashes, "mcp_describe");
   const direct = changes.filter(({ name }) => Object.hasOwn(declaredHashes, name));
   const deferred = changes.filter(({ name }) => !Object.hasOwn(declaredHashes, name));
+  const connectionNotes = Object.entries({ ...connectionChanges, removed: connectionsRemoved });
   const notes = [
     ...grantChanged.map(
       (kind) =>
         `Connection tools can ${surface.connectionGrant[kind] ? "now" : "no longer"} be ${kind === "call" ? "called with mcp_call" : "described with mcp_describe"}.`,
     ),
     ...removed.map((name) => `Built-in no longer available: ${name}.`),
-    ...changedConnections.map(({ name, connectionId }) => {
-      const previous = before.get(name);
-      const change = !previous
-        ? "added"
-        : previous.connectionId !== connectionId
-          ? "replaced"
-          : "re-pinned";
-      return `Connection ${change}: ${name}.${canDescribe ? " Use mcp_describe with the connection name for its current tools." : ""}`;
-    }),
-    ...connectionsRemoved.map(({ name }) => `Connection removed: ${name}.`),
+    ...connectionNotes.flatMap(([change, entries]) =>
+      entries.length
+        ? [`Connections ${change}: ${entries.map(({ name }) => name).join(", ")}.`]
+        : [],
+    ),
+    ...(connectionsChanged && canDescribe && input.connectionGrant.describe
+      ? ["Use mcp_describe with a connection name for its current tools."]
+      : []),
   ];
+  const canWrap = (name: string) => canCall && name !== "mcp_call";
+  const alternateRoute = (name: string) =>
+    canWrap(name) ? " You can also call it through mcp_call." : "";
+  const inputSchemaRoute = canDescribe ? " Use mcp_describe for its input schema." : "";
+  const deferredRoute = (name: string) =>
+    canWrap(name) ? " Call it directly or through mcp_call." : " Call it directly.";
+  const heading = "Tool availability changed.";
   const detailed = [
+    heading,
     ...direct.map(
       (tool) =>
-        `${tool.name}: This definition replaces the earlier one.\n${tool.description}\n${renderInputSchema(tool)}`,
+        `${tool.name}: This definition replaces the earlier one.${alternateRoute(tool.name)}\n${tool.description}\n${renderInputSchema(tool)}`,
     ),
-    ...deferred.map(
-      (tool) =>
-        `${tool.name} — ${tool.description.split("\n", 1)[0].trim()}. Call through mcp_call${canDescribe ? "; use mcp_describe for its input schema" : ""}.`,
-    ),
+    ...deferred.map((tool) => {
+      const summary = tool.description.split("\n", 1)[0].trim();
+      const punctuated = /[.!?]$/.test(summary) ? summary : `${summary}.`;
+      return `${tool.name} — ${punctuated}${deferredRoute(tool.name)}${inputSchemaRoute}`;
+    }),
     ...notes,
-  ].join("\n\n");
+  ];
+  const detail = detailed.reduce(
+    (text, entry, index) =>
+      index === 0
+        ? entry
+        : `${text}${entry.includes("\n") || detailed[index - 1].includes("\n") ? "\n\n" : "\n"}${entry}`,
+    "",
+  );
   const short = [
+    heading,
     ...direct.map(
-      ({ name }) =>
-        `Definition changed: ${name}.${canDescribe ? " Use mcp_describe for the current input schema." : ""}`,
+      ({ name }) => `Definition changed: ${name}.${alternateRoute(name)}${inputSchemaRoute}`,
     ),
     ...deferred.map(
-      ({ name }) =>
-        `Call ${name} through mcp_call.${canDescribe ? " Use mcp_describe for its input schema." : ""}`,
+      ({ name }) => `Built-in added: ${name}.${deferredRoute(name)}${inputSchemaRoute}`,
     ),
     ...notes,
   ].join("\n");
   return {
     bakeId: input.bakeId,
     surface,
-    notice:
-      `Tool availability changed.\n${Buffer.byteLength(detailed) <= NOTICE_BYTES ? detailed : short}`.trim(),
-    addedConnections: changedConnections.filter(
-      ({ name, connectionId }) => before.get(name)?.connectionId !== connectionId,
-    ),
+    notice: Buffer.byteLength(detail) <= NOTICE_BYTES ? detail : short,
+    addedConnections,
   };
 }
 
