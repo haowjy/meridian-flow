@@ -20,9 +20,9 @@ const RUN_DB_TESTS = process.env.RUN_DB_TESTS === "1" || process.env.RUN_DB_TEST
 const DATABASE_URL = process.env.DATABASE_URL;
 
 if (!RUN_DB_TESTS || !DATABASE_URL) {
-  describe.skip("collab domain reverseTurn (postgres)", () => {});
+  describe.skip("collab domain ContextFS (postgres)", () => {});
 } else {
-  describe("collab domain reverseTurn (postgres)", async () => {
+  describe("collab domain ContextFS (postgres)", async () => {
     const { createDb } = await import("@meridian/database");
     const { documentBlockRooms, documentBlocks, documentEdits, documents, modelResponses } =
       await import("@meridian/database/schema");

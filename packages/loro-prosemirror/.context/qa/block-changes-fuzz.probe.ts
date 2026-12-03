@@ -1,3 +1,4 @@
+import { reverseRoomEdits } from "@meridian/document-model/test-support";
 import {
   applyBlocks,
   blockOfText,
@@ -20,7 +21,6 @@ import {
   readOf,
   textUnits,
   undoEdits,
-  undoPress,
   valuesOf,
   versionOf,
 } from "@meridian/document-model";
@@ -217,7 +217,7 @@ export function runScript(seed, { verbose = false } = {}) {
     edits: 0, presses: 0, pressUndos: 0, discards: 0, discardUndos: 0, discardAlls: 0, discardAllUndos: 0,
     restores: 0, ctrlz: 0, liveEdits: 0, stale: 0, lateDraft: 0, unsyncedLive: 0, chains: 0, chainPresses: 0,
     chainUndosInTurn: 0, chainUndosOutOfOrder: 0, overwrites: 0, wholeChecks: 0,
-    tabVersionPresses: 0, quietUndos: 0, duplicateText: 0, twoDrafts: 0, twoDraftsMoved: 0, twoDraftsGained: 0, twoDraftsMarks: 0, structureAfter: 0, undoReapply: 0, matchingChecks: 0, tokenSplit: 0, liveTokenDeleted: 0,
+    quietUndos: 0, duplicateText: 0, twoDrafts: 0, twoDraftsMoved: 0, twoDraftsGained: 0, twoDraftsMarks: 0, structureAfter: 0, undoReapply: 0, matchingChecks: 0, tokenSplit: 0, liveTokenDeleted: 0,
     liveAfterDiscard: 0, forkAheadOfLive: 0, kinds: {},
   };
   const outcomes = [];
@@ -521,7 +521,7 @@ export function runScript(seed, { verbose = false } = {}) {
       for (const mode of ["apply", "discard"]) {
         const b = fork.fork(next());
         try {
-          if (mode === "apply") applyBlocks(b, [id], { liveVersion: b.live.version() });
+          if (mode === "apply") applyBlocks(b, [id]);
           else discardBlocks(b, [id]);
           check(!changedBlocks(b).some((c) => c.blocks.includes(id)), `undo-${mode}`, () => `${mode} after Undo left ${id} pending: live ${JSON.stringify(deltaOf(b.live.textOf(id)))} fork ${JSON.stringify(deltaOf(b.textOf(id)))}`);
         } finally {
@@ -674,14 +674,14 @@ export function runScript(seed, { verbose = false } = {}) {
     const pressed = [];
     for (const [i, d] of drafts.entries()) {
       if (i === 1 && liveTyped) typeIn(room, id, liveToken);
-      pressed.push(command(d, (cmd) => applyBlocks(cmd, "all", { by: { press: `work press ${i}` }, liveVersion: room.version() }), (r) => stored(r.pressed)));
+      pressed.push(command(d, (cmd) => applyBlocks(cmd, "all", { by: { press: `work press ${i}` } }), (r) => stored(r.edits)));
     }
     for (const d of drafts) {
       d.forward();
       check(!changedBlocks(d).length, "two-drafts", () => `a draft still pending after Apply all: ${JSON.stringify(changedBlocks(d))}`);
     }
     for (let i = drafts.length - 1; i >= 0; i--)
-      command(drafts[i], (cmd) => undoPress(cmd, pressed[i], { by: { press: `work press undo ${i}` } }));
+      command(drafts[i], (cmd) => reverseRoomEdits(cmd, pressed[i], { by: { press: `work press undo ${i}` } }));
     const liveIds = new Set(charIds(room.textOf(id)));
     for (const [i, d] of drafts.entries()) {
       d.forward();
@@ -749,12 +749,9 @@ export function runScript(seed, { verbose = false } = {}) {
     const liveToken = `y${seed}0${stats.presses}k`;
     const lateTyped = late && typeIn(late, leaf, draftToken);
     const liveTyped = leaf && g.chance(0.7) && typeIn(liveTab, leaf, liveToken);
-    const fromTab = g.chance(0.5);
-    if (fromTab) stats.tabVersionPresses++;
-    const liveVersion = fromTab ? tabLive.version() : live.version();
     const { r, written } = command(
       fork,
-      (cmd) => applyBlocks(cmd, chosen, { by: { press: `${stats.presses}` }, liveVersion }),
+      (cmd) => applyBlocks(cmd, chosen, { by: { press: `${stats.presses}` } }),
       (r) => ({ r, written: textWrites(r.live) }),
     );
     const liveKeys = [...written.keys()];
@@ -770,8 +767,8 @@ export function runScript(seed, { verbose = false } = {}) {
     for (const [id, b] of oldBlocks) if (!ids.includes(id) && newBlocks.has(id)) check(b === newBlocks.get(id), "apply", () => `unchosen block ${id} changed: ${b} -> ${newBlocks.get(id)}`);
     const again = fork.fork(next());
     try {
-      const r2 = applyBlocks(again, chosen, { liveVersion: live.version() });
-      check(r2.pressed.every((c) => !c.live && !c.fork), "apply", "applying again was not a no-op");
+      const r2 = applyBlocks(again, chosen);
+      check(!r2.edits.live.length && !r2.edits.fork.length, "apply", "applying again was not a no-op");
     } finally {
       again.free();
     }
@@ -793,7 +790,7 @@ export function runScript(seed, { verbose = false } = {}) {
       touched.add(leaf);
       toTab();
     }
-    const result = { r, beforeBlocks: oldBlocks, pressed: stored(r.pressed), liveKeys, before, fbefore, chosen, ids, liveTyped, lateTyped, liveAt: liveWrites, writesAt: writes, afterLive: blockValues(live), afterFork: blockValues(fork), written, replaced };
+    const result = { r, beforeBlocks: oldBlocks, pressed: stored(r.edits), liveKeys, before, fbefore, chosen, ids, liveTyped, lateTyped, liveAt: liveWrites, writesAt: writes, afterLive: blockValues(live), afterFork: blockValues(fork), written, replaced };
     return result;
   }
 
@@ -812,7 +809,7 @@ export function runScript(seed, { verbose = false } = {}) {
     const undone = command(
       fork,
       (cmd) => {
-        const u = undoPress(cmd, p.pressed, { by: { press: "press undo" } });
+        const u = reverseRoomEdits(cmd, p.pressed, { by: { press: "press undo" } });
         markCopies(u.fork);
         return u;
       },
@@ -1000,7 +997,7 @@ export function runScript(seed, { verbose = false } = {}) {
     const r = command(
       fork,
       (cmd) => discardBlocks(cmd, chosen, { by: { press: all ? "discard all" : "discard" } }),
-      (r) => ({ chosen: r.chosen, pressed: stored(r.pressed) }),
+      (r) => ({ chosen: r.chosen, pressed: stored(r.edits) }),
     );
     recordOrigins(fork);
     toTab();
@@ -1043,7 +1040,7 @@ export function runScript(seed, { verbose = false } = {}) {
     syncTab();
     const ids = snapshotIds(fork);
     command(fork, (cmd) => {
-      const u = undoPress(cmd, rec.r.pressed, { by: { press: `${kind} undo` } });
+      const u = reverseRoomEdits(cmd, rec.r.pressed, { by: { press: `${kind} undo` } });
       markCopies(u.fork);
       return u;
     });
@@ -1347,7 +1344,7 @@ export function runScript(seed, { verbose = false } = {}) {
         else check(false, "live-typing-lost", () => `Live token ${tok} characters missing from fork; id ${id}; live ${blockValues(live).get(id)}; fork ${blockValues(fork).get(id)}`);
       }
     }
-    command(fork, (cmd) => applyBlocks(cmd, "all", { by: { press: "apply all" }, liveVersion: live.version() }));
+    command(fork, (cmd) => applyBlocks(cmd, "all", { by: { press: "apply all" } }));
     syncTab();
     syncLive();
     toTab();

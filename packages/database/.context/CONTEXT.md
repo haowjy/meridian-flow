@@ -57,8 +57,8 @@ changes no schema.
 `doc_key`), so a save writes only the docs that changed. Rows have no foreign key, so a document's
 text can exist before its `documents` row (an import); the `*_delete_room_snapshots` triggers
 delete a room's rows with its document, fork, project or account. `document_forks` names a
-draft's fork of a document: whether it differs from Live (`pending`), Live's version under its
-removals (`live_version`) and whether the writer typed in it (`writer_wrote`), all set by each
+draft's fork of a document: whether it differs from Live (`pending`), its change count and whether
+the writer typed in it (`writer_wrote`), all set by each
 save of the fork's room, so the Changes list and the counts read rows and load no room.
 
 A stored object (`documents.storage_url`) requires a MIME type. Text documents
@@ -192,3 +192,7 @@ fixtures. The partial unique index allows only one owner per Space. Transfer
 changes both membership rows and the project owner pointer in one transaction.
 `projects_user_personal` permits one active Personal Space per account; this is a
 normal project and tree list, not a second account list.
+
+Apply, Discard and reply Undo use the per-room `document_edit_parts` ledger.
+A turn's `reply_undo_command_id` references the command the card can Redo;
+purging the command clears the pointer. The pointer stores no edit data.

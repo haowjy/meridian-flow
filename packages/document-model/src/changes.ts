@@ -1,8 +1,8 @@
-import type { Frontiers, LoroDoc } from "loro-crdt";
+import type { Frontiers } from "loro-crdt";
 import type { CommitAuthor } from "./commit-message.js";
 import { Groups } from "./groups.js";
 import { inMap } from "./handles.js";
-import { loadEdit, type StoredEdit, storeEdit } from "./invert.js";
+import { type StoredEdit, storeEdit } from "./invert.js";
 import { linkedPieces, piecesOf } from "./pieces.js";
 import type { Imported, RoomDocs } from "./room-docs.js";
 import {
@@ -12,7 +12,6 @@ import {
   type DocKey,
   membersOf,
   overrideMap,
-  STRUCTURE_KEY,
   type StructureMap,
   sameValue,
   type TextDocKey,
@@ -26,7 +25,7 @@ import {
   removalOf,
   StructureView,
 } from "./structure.js";
-import { type Edit, readOf, type TextSpan, takeBack, valuesOf } from "./take-back.js";
+import { type Edit, readOf, type TextSpan, valuesOf } from "./take-back.js";
 import {
   type DocVersion,
   docVersion,
@@ -151,52 +150,9 @@ export function selectChanges(changes: readonly BlockChange[], selection: Change
   return changes.filter((change) => change.blocks.some((id) => named.has(id)));
 }
 
-/**
- * Live's version of the text docs under the blocks the draft removes in `changes` (design §2,
- * `DraftItem.liveVersion`): what a press from a list that shows no text carries as the Live the
- * writer was shown. Empty when the draft removes nothing.
- */
-export function pendingRemovalVersion(
-  draft: RoomDocs,
-  changes: readonly BlockChange[] = changedBlocks(draft),
-): RoomVersion {
-  const live = draft.live;
-  if (!live) throw new Error("pendingRemovalVersion needs a draft copy");
-  const forkView = new StructureView(draft);
-  const liveView = new StructureView(live);
-  const out = new Map<DocKey, DocVersion>();
-  for (const change of changes)
-    for (const id of change.blocks) {
-      if (!removalOf(forkView.override("order", id))) continue;
-      for (const key of liveView.textKeysUnder(id)) {
-        const doc = live.textOf(key);
-        if (doc) out.set(live.textKey(key), docVersion(doc));
-      }
-    }
-  return out;
-}
-
-/**
- * One change a press acted on, as its Undo needs it (design §2, "For the press"): the change's
- * members (block ids) and, per room, the edit the press made
- * there, noted as the press left it. A change's Live side and fork side are one edit: its Undo
- * takes both back or neither. JSON, as `press_changes` stores it.
- */
-export interface PressedChange {
-  /** Never empty: every change has a block. */
-  members: [string, ...string[]];
-  live: StoredEdit | null;
-  fork: StoredEdit | null;
-}
-
-/** What a press changed: the changes it acted on, and each room's changed docs, committed. */
 export interface PressChanges {
   chosen: BlockChange[];
-  /**
-   * What its Undo takes back (`undoPress`), per change: the press's own writes, not the restores
-   * a forward or an import wrote on the way, which are no one's step.
-   */
-  pressed: PressedChange[];
+  edits: { live: StoredEdit[]; fork: StoredEdit[] };
   /** Live's docs: commit them to the Live room first. */
   live: DocChange[];
   /** The fork's docs, including the restore a forward wrote. */
@@ -206,16 +162,6 @@ export interface PressChanges {
 export interface PressOptions {
   /** Who its commits are by: the press. */
   by?: CommitAuthor;
-}
-
-export interface ApplyOptions extends PressOptions {
-  /**
-   * The Live version of each text doc the writer was shown (design §2, `PressRequest.liveVersions`):
-   * a block the draft removed is removed in Live with a record of it, capped at what this copy
-   * holds, so Live typing the writer was not shown brings the block back. A text doc it names no
-   * version for counts as never shown.
-   */
-  liveVersion: RoomVersion;
 }
 
 function overridesOf(view: StructureView, id: BlockId): [StructureMap, string][] {
@@ -302,17 +248,17 @@ interface Wrote {
 
 const spanOf = ({ before, after }: DocChange): TextSpan => ({ before, after });
 
-function pressedOf(
+function pressEdits(
   chosen: readonly BlockChange[],
-  rooms: (Wrote | null)[],
+  live: Wrote | null,
+  fork: Wrote,
   retired: ReadonlyMap<string, BlockId>,
-): PressedChange[] {
+): PressChanges["edits"] {
   const index = new Map<string, number>();
   chosen.forEach((change, i) => {
     for (const id of [...change.blocks, ...change.hidden]) index.set(id, i);
   });
-  const sides = rooms.map((wrote) => {
-    if (!wrote) return null;
+  const side = (wrote: Wrote, carry?: Wrote["texts"]) => {
     const edits = chosen.map(
       (_, i): Edit => ({ values: new Map(), texts: new Map(), read: new Map(wrote.read?.[i]) }),
     );
@@ -328,17 +274,19 @@ function pressedOf(
           values.set(name, into.set(key, value));
         }
     }
-    return edits.map((edit) =>
-      edit.texts.size === 0 && edit.values.size === 0
-        ? null
-        : storeEdit(wrote.docs, { ...edit, read: readOf(wrote.docs, edit, edit.read) }),
-    );
-  });
-  return chosen.map((change, i) => ({
-    members: change.blocks as PressedChange["members"],
-    live: sides[0]?.[i] ?? null,
-    fork: sides[1]?.[i] ?? null,
-  }));
+    return edits.flatMap((edit, i) => {
+      const kept =
+        carry &&
+        chosen[i]?.blocks.flatMap((id) => {
+          const liveKey = live?.docs.textKey(id);
+          return liveKey && carry.has(liveKey) && wrote.docs.ownTextOf(id) ? [id] : [];
+        });
+      if (!edit.texts.size && !edit.values.size && !kept?.length) return [];
+      const stored = storeEdit(wrote.docs, { ...edit, read: readOf(wrote.docs, edit, edit.read) });
+      return [kept?.length ? { ...stored, keepText: kept } : stored];
+    });
+  };
+  return { live: live ? side(live) : [], fork: side(fork, live?.texts) };
 }
 
 /**
@@ -346,19 +294,19 @@ function pressedOf(
  * value of each override the fork holds and delete the override in the fork, have Live import the
  * fork's text ops for the blocks the fork wrote (`importBatch`; a block the draft created becomes
  * Live's own doc). A block the draft removed is
- * removed in Live by a new record (`ApplyOptions.liveVersion`), never the fork's. A selection whose
+ * removed in Live by a new record stamped with Live's text, never the fork's record. A selection whose
  * changes are already empty changes nothing. Both copies are committed by `by`; the fork
  * is forwarded again, so it reads as before. Run it on a command's own copy, so the press's
- * writes have a peer of their own (`PressedChange`).
+ * writes have a peer of their own.
  */
 export function applyBlocks(
   draft: RoomDocs,
   selection: ChangeSelection,
-  options: ApplyOptions,
+  options: PressOptions = {},
 ): PressChanges {
   const live = draft.live;
   if (!live) throw new Error("applyBlocks needs a draft copy");
-  const result: PressChanges = { chosen: [], pressed: [], live: [], fork: [] };
+  const result: PressChanges = { chosen: [], edits: { live: [], fork: [] }, live: [], fork: [] };
   forwarded(draft, result.fork);
   result.chosen = selectChanges(changedBlocks(draft), selection);
   const blocks = result.chosen.flatMap((change) => change.blocks);
@@ -367,14 +315,12 @@ export function applyBlocks(
   const forkView = new StructureView(draft);
   const liveView = new StructureView(live);
   const liveBefore = new Map<DocKey, Frontiers>();
-  const held = new Map<TextDocKey, DocVersion>();
   const batch = new Map<TextDocKey, Uint8Array>();
   for (const id of blocks) {
     const text = draft.ownTextOf(id);
     if (!text) continue;
     const base = live.ownTextOf(id);
     const key = live.textKey(id);
-    held.set(key, base ? docVersion(base) : new Map());
     if (base) liveBefore.set(key, base.frontiers());
     batch.set(
       key,
@@ -397,22 +343,6 @@ export function applyBlocks(
     liveTexts.set(key, spanOf(change));
   }
 
-  const seenOf = (id: BlockId): DocVersion => {
-    const key = live.textKey(id);
-    const base = live.textOf(id);
-    const before = held.get(key) ?? (base ? docVersion(base) : new Map());
-    const out = new Map<string, number>();
-    for (const [peer, counter] of options.liveVersion.get(key) ?? []) {
-      const capped = Math.min(counter, before.get(peer) ?? 0);
-      if (capped > 0) out.set(peer, capped);
-    }
-    const text = draft.ownTextOf(id);
-    if (text)
-      for (const [peer, counter] of docVersion(text))
-        if (counter > (before.get(peer) ?? 0)) out.set(peer, counter);
-    return out as DocVersion;
-  };
-
   const liveStructure = live.structure.frontiers();
   const writer = new StructureWriter(live, liveView);
   for (const id of blocks)
@@ -424,8 +354,10 @@ export function applyBlocks(
         continue;
       }
       const seen = new Map<DocKey, DocVersion>();
-      for (const under of new Set([...forkView.textKeysUnder(id), ...liveView.textKeysUnder(id)]))
-        if (draft.textOf(under)) seen.set(live.textKey(under), seenOf(under));
+      for (const under of new Set([...forkView.textKeysUnder(id), ...liveView.textKeysUnder(id)])) {
+        const text = live.textOf(under);
+        if (text) seen.set(live.textKey(under), docVersion(text));
+      }
       const at = isOrderKey(liveView.baseValue("order", id))
         ? (liveView.baseValue("order", id) as string)
         : removal.at;
@@ -439,12 +371,10 @@ export function applyBlocks(
   const forkCommit = commitStructure(draft, forkStructure, { by: options.by });
   if (forkCommit) result.fork.push(forkCommit);
   forwarded(draft, result.fork);
-  result.pressed = pressedOf(
+  result.edits = pressEdits(
     result.chosen,
-    [
-      { docs: live, texts: liveTexts, structure: liveCommit },
-      { docs: draft, texts: new Map(), structure: forkCommit },
-    ],
+    { docs: live, texts: liveTexts, structure: liveCommit },
+    { docs: draft, texts: new Map(), structure: forkCommit },
     retired,
   );
   return result;
@@ -461,7 +391,7 @@ export function discardBlocks(
 ): PressChanges {
   const live = draft.live;
   if (!live) throw new Error("discardBlocks needs a draft copy");
-  const result: PressChanges = { chosen: [], pressed: [], live: [], fork: [] };
+  const result: PressChanges = { chosen: [], edits: { live: [], fork: [] }, live: [], fork: [] };
   forwarded(draft, result.fork);
   result.chosen = selectChanges(changedBlocks(draft), selection);
   if (result.chosen.length === 0) return result;
@@ -498,62 +428,11 @@ export function discardBlocks(
     for (const id of [...blocks, ...hidden]) if (!removed.has(id)) writer.discardText(id);
   const commit = commitStructure(draft, structure, { by: options.by });
   if (commit) result.fork.push(commit);
-  result.pressed = pressedOf(
+  result.edits = pressEdits(
     result.chosen,
-    [null, { docs: draft, texts: new Map(), structure: commit, read }],
+    null,
+    { docs: draft, texts: new Map(), structure: commit, read },
     retired,
   );
-  return result;
-}
-
-/** What a press's Undo changed. */
-export interface PressUndo {
-  /** Live's docs: commit them to the Live room first. */
-  live: DocChange[];
-  fork: DocChange[];
-}
-
-/**
- * The Undo of a press (Apply or Discard) on a draft copy (design §2, "An Undo always runs"):
- * forward, then Live takes back its side of every change (`takeBack`); the fork, forwarded again,
- * takes the text Live's Undo removed back as its own edit, between its own frontiers either side
- * of that forward, so what the draft typed since stays and the change is pending again; then the
- * fork takes back its own side (the overrides a press deleted, a Discard's record). Commit Live's
- * docs first. Run it on a command's own copy.
- */
-export function undoPress(
-  draft: RoomDocs,
-  pressed: readonly PressedChange[],
-  options: PressOptions = {},
-): PressUndo {
-  const live = draft.live;
-  if (!live) throw new Error("undoPress needs a draft copy");
-  const result: PressUndo = { live: [], fork: [] };
-  forwarded(draft, result.fork);
-  const sides = (side: "live" | "fork", docs: RoomDocs) =>
-    pressed.flatMap((change) => {
-      const stored = change[side];
-      return stored ? [loadEdit(docs, stored)] : [];
-    });
-  result.live = takeBack(live, sides("live", live), new StructureView(live), options.by);
-  const pending = new Map<TextDocKey, Frontiers>();
-  for (const change of result.live) {
-    if (change.key === STRUCTURE_KEY) continue;
-    const id = blockOfText(change.key);
-    const own = draft.ownTextOf(id);
-    if (own) pending.set(draft.textKey(id), own.frontiers());
-  }
-  forwarded(draft, result.fork);
-  for (const [key, at] of pending) {
-    const doc = draft.doc(key) as LoroDoc;
-    const after = doc.frontiers();
-    if (sameValue(at, after)) continue;
-    doc.applyDiff(doc.diff(after, at, false));
-    draft.commit(doc, options);
-    result.fork.push({ key, doc, before: after, after: doc.frontiers() });
-  }
-  const before = draft.structure.frontiers();
-  result.fork.push(...takeBack(draft, sides("fork", draft), new StructureView(draft), options.by));
-  result.fork.push(...draft.mergeRetiredTextSince(before));
   return result;
 }

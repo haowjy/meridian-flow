@@ -1,18 +1,7 @@
 import type { ObserveCut } from "@meridian/agent-edit/integration";
-import type { CommandId, DraftId, LinkView } from "@meridian/contracts";
-import type {
-  DocumentRemovalRecord,
-  ReversalOutcome,
-  TurnReceiptChip,
-} from "@meridian/contracts/protocol";
-import type {
-  DocumentId,
-  ProjectId,
-  ThreadId,
-  TurnId,
-  UserId,
-  WorkId,
-} from "@meridian/contracts/runtime";
+import type { DraftId, LinkView } from "@meridian/contracts";
+import type { DocumentRemovalRecord, TurnReceiptChip } from "@meridian/contracts/protocol";
+import type { DocumentId, ProjectId, ThreadId, TurnId, UserId } from "@meridian/contracts/runtime";
 import type { DocumentRooms } from "@meridian/document-model/rooms";
 import type { SpelledLinkFact } from "@meridian/markup/links";
 import type { CollabSchemaVersion } from "@meridian/prosemirror-schema";
@@ -159,15 +148,6 @@ export type AgentTreeHistory = {
   recordAgentTreeChange(input: TreeReceiptInput): Promise<{ handle: string; id: string }>;
   draftedInReply(turnId: TurnId): Promise<boolean>;
   /**
-   * What a card Undo of a reply takes: the reply's receipts that were not reversed, newest
-   * first, each with the nodes it changed, the same receipts by the same `reverses` links as
-   * the model's `undo` chooses from; and how many of the reply's receipts a card Undo took back.
-   */
-  turnSteps(
-    threadId: ThreadId,
-    turnId: TurnId,
-  ): Promise<{ open: TreeReceipt[]; undoneByCard: number }>;
-  /**
    * The node this chat's receipts took away from `at`, so an undo there finds it: the latest
    * deleted there or its create undone (the path the model wrote); else what last stood at `at`
    * and was moved or deleted from it, itself or with a folder above it, by this chat's receipts
@@ -180,33 +160,6 @@ export type AgentTreeHistory = {
     holds: (folder: string, rest: string) => boolean,
   ): Promise<{ node: string; folder: boolean } | null>;
   historyOf(threadId: ThreadId, nodeId: string, isDocument: boolean): Promise<NodeHistory>;
-};
-
-export type ReverseThreadContextInput = {
-  threadId: ThreadId;
-  userId: UserId;
-  turnId: TurnId;
-  /** Minted by the browser for each click; a resend under it answers the stored outcome. */
-  commandId: CommandId;
-  /**
-   * The click's second part (the Work receipts a turn made): run on the documents' outcome in
-   * the same command. Read the receipts under the project key before locking their chats.
-   */
-  alongside?: () => Promise<{
-    workIds: readonly WorkId[];
-    run(outcome: ReversalOutcome): Promise<ReversalOutcome>;
-  }>;
-};
-
-export type TurnReversalAccess = {
-  reverseTurn(input: {
-    projectId: string;
-    threadId: ThreadId;
-    turnId: TurnId;
-    actor: { type: "user"; userId: string } | { type: "agent" };
-    documentIds?: DocumentId[];
-  }): Promise<ReversalOutcome>;
-  reverseThreadContext(input: ReverseThreadContextInput): Promise<ReversalOutcome>;
 };
 
 export type VersionedDocumentRead<T> = { content: T; revision: string | null };
@@ -295,7 +248,6 @@ export type DraftReviewApi = {
     folders: { id: string; listId: string }[];
     lists: import("@meridian/contracts/drafts").DraftListScope[];
     threadTitles: ReadonlyMap<string, string>;
-    saw: import("@meridian/contracts/drafts").TreeSaw;
   }>;
   pendingDocumentCount(projectId: ProjectId, accountId: UserId): Promise<number>;
   /** Every draft in the project with changes to the document, oldest first. */
@@ -423,7 +375,6 @@ export type CollabLifecycle = {
 export type CollabDomain = CollabTransport &
   CollabLifecycle &
   AgentEditAccess &
-  TurnReversalAccess &
   MarkdownDocumentStore &
   DocumentProjectionRefresher &
   TurnLiveLineageAccess &

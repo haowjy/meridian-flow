@@ -49,7 +49,7 @@ export const documentEdits = pgTable(
       .$type<UserId>()
       .references(() => users.id, { onDelete: "set null" }),
     wId: integer("w_id"),
-    kind: text("kind").$type<"write" | "undo" | "revert">().notNull(),
+    kind: text("kind").$type<"write" | "undo" | "revert" | "apply" | "discard">().notNull(),
     actionId: uuid("action_id"),
     createdAt: createdAt(),
   },
@@ -59,7 +59,10 @@ export const documentEdits = pgTable(
     index("document_edits_action_idx").on(t.actionId),
     index("document_edits_command_idx").on(t.commandId),
     check("document_edits_actor_valid", sql`${t.actor} IN ('agent','human','system')`),
-    check("document_edits_kind_valid", sql`${t.kind} IN ('write','undo','revert')`),
+    check(
+      "document_edits_kind_valid",
+      sql`${t.kind} IN ('write','undo','revert','apply','discard')`,
+    ),
   ],
 );
 export type EditDeltaJson = { before: Record<string, unknown>[]; after: Record<string, unknown>[] };

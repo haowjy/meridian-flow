@@ -1,6 +1,6 @@
 import { t } from "@lingui/core/macro";
 import type { CommandRecord } from "@meridian/command-driver";
-import { type DraftId, draftItemKey, parseDraftItemKey, type TurnId } from "@meridian/contracts";
+import { type DraftId, draftItemKey, parseDraftItemKey } from "@meridian/contracts";
 import { type PressBody, pressRooms } from "@/client/query/press-commands";
 import { notifyFailure } from "@/components/app/failure-toast";
 import { DraftNotices, workNoticeKey } from "./draft-notices";
@@ -16,10 +16,6 @@ export type HeldNoticeRows = ReadonlyMap<string, readonly HeldNoticeRow<unknown>
 
 export type CommandOutcome = "done" | "settled" | "blocked";
 
-export type RestoreEntry = { kind: "sending" } | { kind: "in-force"; press: PressEntry };
-
-const restoreKey = (turn: TurnId, draft: DraftId) => `${turn}:${draft}`;
-
 export class DraftCommandOwner {
   private journal: readonly JournalHold[] = [];
   private readonly opened = Date.now();
@@ -31,7 +27,6 @@ export class DraftCommandOwner {
   readonly notices = new DraftNotices((draftId, id) => {
     this.noticeRows.delete(`${draftId}:${id}`);
   });
-  private readonly restores = new Map<string, { entry: RestoreEntry | null; at: number }>();
   subscribe = (listener: () => void) => {
     this.listeners.add(listener);
     return () => {
@@ -107,39 +102,25 @@ export class DraftCommandOwner {
     const owner =
       scope?.kind === "work"
         ? workNoticeKey(scope.work)
-        : scope?.kind === "draft" || scope?.kind === "turn"
+        : scope?.kind === "draft"
           ? scope.draft
-          : scope && parseDraftItemKey(scope.item)?.draftId;
+          : scope?.kind === "turn"
+            ? scope.turn
+            : scope && parseDraftItemKey(scope.item)?.draftId;
     notifyFailure({
       key: `press:${owner ?? record.id}`,
       title:
         verdict === "apply"
           ? t`Couldn't apply`
-          : verdict === "restore"
+          : verdict === "undo-reply"
             ? t`Couldn't undo`
             : t`Couldn't discard`,
       brief: true,
     });
   }
 
-  restore(turn: TurnId, draft: DraftId): RestoreEntry | null {
-    return this.restores.get(restoreKey(turn, draft))?.entry ?? null;
-  }
-
-  restoreChangedAt(turn: TurnId, draft: DraftId): number {
-    return this.restores.get(restoreKey(turn, draft))?.at ?? 0;
-  }
-
-  restoredDrafts(turn: TurnId): DraftId[] {
-    const prefix = `${turn}:`;
-    return [...this.restores].flatMap(([key, { entry }]) =>
-      entry && key.startsWith(prefix) ? [key.slice(prefix.length) as DraftId] : [],
-    );
-  }
-
-  setRestore(turn: TurnId, draft: DraftId, entry: RestoreEntry | null, at = Date.now()) {
-    this.restores.set(restoreKey(turn, draft), { entry, at });
-    this.changed();
+  press(id: string): PressEntry | undefined {
+    return [...this.presses].find((entry) => entry.id === id);
   }
 
   changed = () => {

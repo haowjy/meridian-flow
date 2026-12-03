@@ -28,27 +28,3 @@ export const DONE_WRITE_STATUSES = ["success", "reversed", "reconciled"] as cons
 export type DoneWriteStatus = (typeof DONE_WRITE_STATUSES)[number];
 export const isDoneWriteStatus = (status: string): status is DoneWriteStatus =>
   (DONE_WRITE_STATUSES as readonly string[]).includes(status);
-
-export interface DocumentReversalResult {
-  documentId: string;
-  uri: string;
-  destination?: { kind: "live" } | { kind: "draft"; draftId: string };
-  status: WriteStatus;
-  text?: string;
-}
-
-export interface WorkReversalResult {
-  command: "delete" | "update" | "restore";
-  projectId: string;
-  workId: string;
-  name: string;
-  status: "reversed" | "unavailable" | "failed";
-  message?: string;
-}
-
-export interface ReversalOutcome {
-  status: WriteStatus;
-  documents: DocumentReversalResult[];
-  workReceipts?: WorkReversalResult[];
-  workError?: "execution_failed";
-}

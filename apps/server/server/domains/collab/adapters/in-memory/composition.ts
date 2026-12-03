@@ -24,10 +24,7 @@ import { createDrafts } from "../../domain/drafts.js";
 import { createEffectiveDocumentReader } from "../../domain/effective-document-reader.js";
 import { createTurnLiveLineageReadModel } from "../../domain/turn-live-lineage.js";
 import { createAgentEditObservabilityOptions } from "../agent-edit-observability.js";
-import {
-  SILENT_DOCUMENT_PROJECTION_DIAGNOSTICS,
-  UNSUPPORTED_REVERSE_THREAD_CONTEXT,
-} from "../declared-stubs.js";
+import { SILENT_DOCUMENT_PROJECTION_DIAGNOSTICS } from "../declared-stubs.js";
 import {
   createInMemoryDraftStore,
   createInMemoryDraftWriteBoundary,
@@ -110,12 +107,6 @@ export function createInMemoryCollabDomain(
         throw new Error("Tree history requires the receipt-backed Postgres adapter");
       },
     },
-    reversal: {
-      reverseTurn: async () => {
-        throw new Error("Turn receipts require the durable Postgres receipt adapter");
-      },
-      reverseThreadContext: UNSUPPORTED_REVERSE_THREAD_CONTEXT,
-    },
     documents: {
       readForExport: runtime.markdownDocuments.readForExport,
       readAsMarkdown: runtime.markdownDocuments.readAsMarkdown,
@@ -192,7 +183,7 @@ function createInMemoryDraftStub(): CollabDrafts {
         return [];
       },
       async listItems() {
-        return { items: [], folders: [], lists: [], threadTitles: new Map(), saw: null };
+        return { items: [], folders: [], lists: [], threadTitles: new Map() };
       },
       async pendingDocumentCount() {
         return 0;

@@ -1,7 +1,7 @@
 # Block changes: the press, its Undo, Discard and a turn's restore press
 
 `block-changes-fuzz.probe.ts` runs seeded scripts against `@meridian/document-model`'s
-block-change model (`changedBlocks`, `applyBlocks`, `discardBlocks`, `undoPress`, `takeBack`,
+block-change model (`changedBlocks`, `applyBlocks`, `discardBlocks`, `undoEdits`, `takeBack`,
 `undoEdits` for a turn's restore press) and the Undo rule (`take-back.ts`) on the real schema, through the binding's codec, with no stack.
 Removals are the product's records, restored by its own `importBatch`.
 Run it when any of those functions, `write.ts`'s override rules, `remove`/`restore`, `importBatch`
@@ -41,10 +41,8 @@ stored as JSON and read back.
   the fork (sometimes adding a container), and the restore press of a turn (`undoEdits` over the
   turn's edits, newest first), half the time after the writer adds a paragraph of their own words
   inside a container the turn made (`nestIn`).
-- A press of random changes (`applyBlocks`), carrying as the Live version the writer was shown the
-  Live tab's (half the time) or the Changes list's (the server copy's, just read), with Live typing
-  the tab never saw and Draft typing landing after it.
-- Its Undo (`undoPress`), with Draft typing and Live writes between.
+- A press of random changes (`applyBlocks`), with unsent Live and Draft typing landing after it.
+- Its Undo (`undoEdits`), with Draft typing and Live writes between.
 - Dependent presses: 2 to 5 presses over one block, with Live and Draft typing between, undone
   newest first and in random order.
 - Live and Draft deletions and replacements over a press's text before its Undo (the later write
@@ -145,6 +143,5 @@ are open, lose no word, and fail the same on the PR's head before this round (th
   add containers.
 
 Pins implementation decisions: design §2's grouping (ancestor, `pieces` records per pair, deleted
-by the press that presses them), the apply record's `seen` from the Live version
-the writer was shown, a press's Undo of both sides of every change, a block the restore press takes
+by the press that presses them), the apply record's `seen` from the Live text it removes, a press's Undo of both sides of every change, a block the restore press takes
 away going as a removal, and a Work press undone draft by draft, newest first.

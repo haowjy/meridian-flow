@@ -179,7 +179,6 @@ try {
     const liveBase = pressLive.version();
     const forkBase = press.version();
     const result = applyBlocks(press, [openingId], {
-      liveVersion: new Map(),
       by: { press: "probe" },
     });
     await write(async (tx) => {

@@ -83,6 +83,11 @@ msgstr "{0, plural, one {# call} other {# calls}}"
 msgid "{0, plural, one {# change applied.} other {# changes applied.}}"
 msgstr "{0, plural, one {# change applied.} other {# changes applied.}}"
 
+#. placeholder {0}: notice.count
+#: src/features/draft-review/CommandNotice.tsx
+msgid "{0, plural, one {# change redone.} other {# changes redone.}}"
+msgstr "{0, plural, one {# change redone.} other {# changes redone.}}"
+
 #. placeholder {0}: chatState.toReview
 #: src/features/project/shell/sidebar/ChatsBody.tsx
 msgid "{0, plural, one {# change to review} other {# changes to review}}"
@@ -661,6 +666,10 @@ msgstr "{readOnly, plural, one {# read-only Space skipped} other {# read-only Sp
 #: src/features/draft-review/usePressCommands.ts
 #~ msgid "{readOnly, plural, one {# read-only Space} other {# read-only Spaces}}"
 #~ msgstr "{readOnly, plural, one {# read-only Space} other {# read-only Spaces}}"
+
+#: src/features/draft-review/CommandNotice.tsx
+msgid "{reason}."
+msgstr "{reason}."
 
 #: src/features/chat/tool-result-preview.ts
 msgid "{shown} of {total}"
@@ -2622,6 +2631,10 @@ msgstr "Couldn't read report from {line}"
 msgid "Couldn't read that page."
 msgstr "Couldn't read that page."
 
+#: src/client/draft-commands/press-history.ts
+msgid "Couldn't redo"
+msgstr "Couldn't redo"
+
 #: src/features/connections/ConnectionRow.tsx
 msgid "Couldn't remove it."
 msgstr "Couldn't remove it."
@@ -2806,7 +2819,6 @@ msgstr "Couldn't transfer ownership"
 #: src/features/chat/command-descriptor.ts
 #: src/features/chat/thread-controls/control-copy.ts
 #: src/features/chat/tool-renderers.tsx
-#: src/features/chat/TurnEditsReceipt.tsx
 #: src/features/draft-review/usePressCommands.ts
 msgid "Couldn't undo"
 msgstr "Couldn't undo"
@@ -5951,8 +5963,8 @@ msgid "Redo"
 msgstr "Redo"
 
 #: src/features/chat/UndoCell.tsx
-msgid "Redo in {name}"
-msgstr "Redo in {name}"
+#~ msgid "Redo in {name}"
+#~ msgstr "Redo in {name}"
 
 #: src/features/chat/UndoCell.tsx
 msgid "Redoing…"
@@ -8060,8 +8072,8 @@ msgid "Undo discard of {name}"
 msgstr "Undo discard of {name}"
 
 #: src/features/chat/UndoCell.tsx
-msgid "Undo in {name}"
-msgstr "Undo in {name}"
+#~ msgid "Undo in {name}"
+#~ msgstr "Undo in {name}"
 
 #: src/features/project/context/use-tree-notice-words.tsx
 msgid "Undo move of {name}"
@@ -8116,8 +8128,8 @@ msgid "Undone"
 msgstr "Undone"
 
 #: src/features/chat/UndoCell.tsx
-msgid "Undone in draft"
-msgstr "Undone in draft"
+#~ msgid "Undone in draft"
+#~ msgstr "Undone in draft"
 
 #: src/features/project/context/context-schemes.ts
 #: src/features/project/context/ContextTreePanel.tsx

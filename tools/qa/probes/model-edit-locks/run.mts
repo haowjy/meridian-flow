@@ -42,9 +42,9 @@ const cases: ModelEditCase[] = [
       await child.script([{ toolCalls: [insertCall("call-1", path, "Agent paragraph.")] }, reply]);
       await send(child, h, thread);
       await waitForAssistantTurn(h, thread);
-      await child.arm("inverse.afterCaptureRead", "hold");
+      await child.arm("command.beforeCommit", "hold");
       const undo = child.call(undoOf(h, thread, await lastTurn(h, thread)));
-      await child.at("inverse.afterCaptureRead");
+      await child.at("command.beforeCommit");
       try {
         const batch = await h.writerBatch(documentId, 1, " Writer keeps this.");
         await child.call({
@@ -53,7 +53,7 @@ const cases: ModelEditCase[] = [
           batch: Buffer.from(batch).toString("base64"),
         });
       } finally {
-        await child.release("inverse.afterCaptureRead");
+        await child.release("command.beforeCommit");
       }
       await undo;
       await child.call({ op: "writer-flush", documentId });
@@ -66,7 +66,7 @@ const cases: ModelEditCase[] = [
         "Live seed.",
         " Writer keeps this.",
       ]);
-      assert.equal(answer.status, "reversed");
+      assert.equal(answer.status, "pressed");
     },
   },
 ];

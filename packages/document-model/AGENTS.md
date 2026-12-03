@@ -108,8 +108,8 @@ A Meridian document as Loro docs, shared by the browser, the server and agent-ed
   and deletes them with the change. It runs on every fork save and Live batch, so it reads only
   blocks the fork holds text or an override for (a block with neither reads as Live's).
   `applyBlocks` imports the fork's text into
-  Live and writes the chosen overrides there, a removal as a new record stamped with the Live
-  version the writer was shown (`liveVersion`; a text doc it lacks counts as never shown);
+  Live and writes the chosen overrides there. A removal is a new record stamped with the Live
+  text it removes, so typing that arrives after the removal can bring it back;
   `discardBlocks` returns the fork's paragraphs to reading Live without writing text.
   Both settle the overrides they read. Discard keeps the structure of blocks not visible in Live
   under a removal record without changing their text keys. The server answers it when an unread
@@ -120,15 +120,11 @@ A Meridian document as Loro docs, shared by the browser, the server and agent-ed
   or join. Reopen imports the old text of shown members into the current docs, never sets
   their old text keys. Structure keys point to the Discard that hid them; reopening that record only
   affects keys that still point to it. See [discarded changes](.context/state-machines.md#discarded-changes).
-  Run each on a
-  command's own copy, so the press's writes have peers no later write shares. Each returns, per
-  change, the edit it made in each room (`PressedChange`, JSON for `press_changes`). `undoPress`
-  takes both sides of every change back (`takeBack`), Live's first; then the fork is returned to
-  pending. A press over several drafts is undone one draft at a time, newest first.
-  A turn's restore press (its card's `Undo`) is the same rule: `undoEdits` over the turn's stored edits, newest first (the
-  server's `drizzle-turn-restore.ts`); there is no frontier restore. The hand-run fuzz is
-  [block-changes-fuzz](../loro-prosemirror/.context/qa/block-changes-fuzz.md); run it at 10,000
-  seeds after changing any of this.
+  Run each on a command copy. Each returns the stored edit for every affected room.
+  `undoEdits` takes back those edits. For Apply the caller undoes Live first; the fork
+  receipt names the text to keep when the Live inverse is forwarded, so the draft's
+  edit is pending again. The hand-run [block changes fuzz](../loro-prosemirror/.context/qa/block-changes-fuzz.md)
+  exercises the room receipts, including later typing.
 - No ProseMirror at runtime: callers pass a `ShapeSchema`, which `@meridian/loro-prosemirror`'s
   `shapeSchemaOf` builds from the schema.
 

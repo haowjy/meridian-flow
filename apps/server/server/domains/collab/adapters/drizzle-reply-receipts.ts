@@ -10,36 +10,33 @@ import type {
 import type { DocumentRoom } from "@meridian/contracts/protocol";
 import { loroRoomName } from "@meridian/contracts/protocol";
 import {
-  commands,
   documentEditParts,
   documentEdits,
+  documents,
   draftTreeNodes,
   treeEditReceipts,
   treeNodeIds,
+  treeNodes,
+  turns,
 } from "@meridian/database/schema";
 import type { RoomDocs, StoredEdit } from "@meridian/document-model";
 import type { DocumentRooms } from "@meridian/document-model/rooms";
 import { newestDrafted, pendingRecords } from "@meridian/project-tree";
 import { and, desc, eq, isNotNull, type SQL, sql } from "drizzle-orm";
 import type { DrizzleDb } from "../../../shared/drizzle-transaction.js";
-import { listIdOf, type TreeListStore } from "../../tree/index.js";
+import type { TreeListStore } from "../../tree/index.js";
 import type { DraftTreeList } from "./drizzle-draft-tree-lists.js";
 
-export type RestorePart = RoomPart & {
+export type ReceiptPart = RoomPart & {
   documentId: DocumentId;
   editId: string;
   ordinal: number;
   origin: EditOrigin;
 };
 
-export type RestorePlan = {
-  parts: RestorePart[];
-  records: string[];
-};
-
 type TreeReader = Pick<TreeListStore, "read">;
 
-const onlyInDraft = (draft: DraftId, node: unknown) => sql`EXISTS (
+const onlyInDraft = (draft: DraftId | SQL, node: unknown) => sql`EXISTS (
   SELECT 1 FROM ${draftTreeNodes} n
   WHERE n.draft_id = ${draft} AND n.id = ${node} AND n.exists_only_in_draft)`;
 
@@ -50,40 +47,10 @@ const notTakenBack = (ownTurn?: TurnId) => sql`NOT EXISTS (
     AND u.targets @> jsonb_build_array(jsonb_build_object(
       'editId', ${documentEditParts.editId}::text, 'ordinal', ${documentEditParts.ordinal})))`;
 
-export async function restorePlan(
-  tx: DrizzleDb,
-  treeLists: TreeReader,
-  turn: TurnId,
-  draft: DraftId,
-  list: DraftTreeList,
-): Promise<RestorePlan> {
-  const listId = await listIdOf(tx, list);
-  if (!listId) return { parts: [], records: [] };
-  const tree = await pendingOfTurn(tx, treeLists, turn, draft, list, listId);
-  const gone = new Set<string>(tree.created);
-  const parts = (
-    await standingParts(
-      tx,
-      and(
-        eq(documentEdits.turnId, turn),
-        sql`EXISTS (SELECT 1 FROM ${treeNodeIds} n WHERE n.id = ${documentEdits.documentId} AND n.list_id = ${listId}::uuid)`,
-        sql`${documentEditParts.origin}->>'draftId' = ${draft}`,
-        sql`(${documentEditParts.origin}->>'kind' = 'fork' OR ${onlyInDraft(draft, documentEdits.documentId)})`,
-      ),
-      notTakenBack(turn),
-    )
-  ).filter((part) => !gone.has(part.documentId));
-  return { parts, records: tree.records };
-}
-
-export function restoredParts(tx: DrizzleDb, press: CommandId): Promise<RestorePart[]> {
+export function commandParts(tx: DrizzleDb, press: CommandId): Promise<ReceiptPart[]> {
   return standingParts(
     tx,
-    and(
-      eq(documentEdits.commandId, press),
-      eq(documentEdits.kind, "undo"),
-      eq(documentEdits.actor, "human"),
-    ),
+    and(eq(documentEdits.commandId, press), eq(documentEdits.actor, "human")),
     notTakenBack(),
   );
 }
@@ -92,7 +59,7 @@ async function standingParts(
   tx: DrizzleDb,
   where: SQL | undefined,
   stands: SQL,
-): Promise<RestorePart[]> {
+): Promise<ReceiptPart[]> {
   const rows = await tx
     .select({
       documentId: documentEdits.documentId,
@@ -116,7 +83,7 @@ async function standingParts(
   });
 }
 
-async function pendingOfTurn(
+export async function pendingOfTurn(
   tx: DrizzleDb,
   treeLists: TreeReader,
   turn: TurnId,
@@ -169,24 +136,6 @@ export async function readRooms(
   return copies;
 }
 
-export async function turnHasHomeEdits(
-  tx: DrizzleDb,
-  { threadId, turnId }: { threadId: ThreadId; turnId: TurnId },
-  userId: string,
-): Promise<boolean> {
-  const [row] = await tx.execute<{ found: boolean }>(sql`
-    SELECT EXISTS (
-      SELECT 1 FROM document_edits e JOIN documents d ON d.id = e.document_id
-      WHERE e.thread_id = ${threadId} AND e.turn_id = ${turnId} AND d.user_id = ${userId}
-      UNION ALL
-      SELECT 1 FROM tree_edit_receipts r JOIN tree_node_ids n ON n.id = r.node_id
-        JOIN users u ON u.tree_list_id = n.list_id
-      WHERE r.thread_id = ${threadId} AND r.turn_id = ${turnId}
-        AND r.kind = 'write' AND u.id = ${userId}
-    ) AS found`);
-  return row?.found === true;
-}
-
 export async function draftsTouchedByTurn(tx: DrizzleDb, turn: TurnId): Promise<DraftId[]> {
   const drafted = await tx.execute<{ draft: string }>(sql`
     SELECT DISTINCT p.origin->>'draftId' AS draft
@@ -201,90 +150,81 @@ export async function draftsTouchedByTurn(tx: DrizzleDb, turn: TurnId): Promise<
   return drafted.map(({ draft }) => draft as DraftId);
 }
 
-export async function listsTouchedByTurn(
-  tx: DrizzleDb,
-  turn: TurnId,
-  draft: DraftId,
-): Promise<DraftTreeList[]> {
-  const rows = await tx.execute<{ project_id: string }>(sql`
-    SELECT l.project_id::text FROM tree_lists l WHERE l.project_id IS NOT NULL AND l.id IN (
-      SELECT n.list_id FROM document_edits e JOIN document_edit_parts p ON p.edit_id = e.id
-        JOIN tree_node_ids n ON n.id = e.document_id
-      WHERE e.turn_id = ${turn} AND p.origin->>'draftId' = ${draft}
-      UNION
-      SELECT n.list_id FROM tree_edit_receipts r JOIN tree_node_ids n ON n.id = r.node_id
-      WHERE r.turn_id = ${turn} AND r.draft_id = ${draft} AND r.kind = 'write'
-    )`);
-  return rows.map(({ project_id }) => ({ kind: "project", projectId: project_id }));
+export function replyParts(tx: DrizzleDb, thread: ThreadId, turn: TurnId) {
+  const draft = sql`${documentEditParts.origin}->>'draftId'`;
+  return standingParts(
+    tx,
+    and(
+      eq(documentEdits.threadId, thread),
+      eq(documentEdits.turnId, turn),
+      sql`(${documentEdits.kind} <> 'undo' OR ${documentEdits.actor} = 'human' OR EXISTS (
+      SELECT 1 FROM ${documentEdits} original
+      WHERE original.turn_id = ${turn}
+        AND EXISTS (
+          SELECT 1 FROM jsonb_array_elements(${documentEditParts.targets}) target
+          WHERE target->>'editId' = original.id::text
+        )
+    ))`,
+      sql`(
+      (${draft} IS NULL
+        AND NOT EXISTS (
+          SELECT 1 FROM ${treeEditReceipts} r
+          WHERE r.turn_id = ${turn} AND r.thread_id = ${thread}
+            AND r.kind = 'write' AND r.op = 'create' AND r.node_id = ${documentEdits.documentId})
+        AND NOT EXISTS (
+          SELECT 1 FROM ${treeNodes} n WHERE n.id = ${documentEdits.documentId}
+            AND n.trash_record IS NOT NULL)
+        AND NOT EXISTS (
+          SELECT 1 FROM ${documents} d WHERE d.id = ${documentEdits.documentId}
+            AND d.content_purged_at IS NOT NULL))
+      OR (EXISTS (SELECT 1 FROM drafts d WHERE d.id = ${draft} AND d.deleted_at IS NULL) AND
+      (${documentEditParts.origin}->>'kind' = 'fork' OR ${onlyInDraft(draft, documentEdits.documentId)})))`,
+    ),
+    notTakenBack(turn),
+  );
 }
 
-export async function restoreStates(
-  tx: DrizzleDb,
-  rooms: Pick<DocumentRooms<DrizzleDb>, "read">,
-  treeLists: TreeReader,
-  turn: TurnId,
-): Promise<{ offered: DraftId[]; restored: { draft: DraftId; press: CommandId }[] }> {
-  const drafted = await draftsTouchedByTurn(tx, turn);
-  const offered: DraftId[] = [];
-  const restored: { draft: DraftId; press: CommandId }[] = [];
-  for (const draft of drafted) {
-    const press = await pressInForce(tx, turn, draft);
-    if (press) {
-      restored.push({ draft: draft, press });
-      continue;
-    }
-    for (const list of await listsTouchedByTurn(tx, turn, draft)) {
-      const plan = await restorePlan(tx, treeLists, turn, draft, list);
-      if (plan.records.length || (await someStands(rooms, plan))) {
-        offered.push(draft);
-        break;
-      }
-    }
-  }
-  return { offered, restored };
+export async function replyUndoCommand(tx: DrizzleDb, turn: TurnId) {
+  const [row] = await tx
+    .select({ commandId: turns.replyUndoCommandId })
+    .from(turns)
+    .where(eq(turns.id, turn));
+  return row?.commandId ?? null;
 }
 
-async function someStands(
+export async function replyTreeParts(
+  tx: DrizzleDb,
+  source: { turn: TurnId; thread: ThreadId } | { commandId: CommandId },
+) {
+  return tx
+    .select()
+    .from(treeEditReceipts)
+    .where(
+      "commandId" in source
+        ? and(eq(treeEditReceipts.commandId, source.commandId), eq(treeEditReceipts.kind, "undo"))
+        : and(
+            eq(treeEditReceipts.turnId, source.turn),
+            eq(treeEditReceipts.threadId, source.thread),
+            sql`${treeEditReceipts.kind} IN ('write', 'redo') AND NOT EXISTS (
+          SELECT 1 FROM ${treeEditReceipts} u WHERE u.reverses = ${treeEditReceipts.id})`,
+          ),
+    )
+    .orderBy(desc(treeEditReceipts.seq));
+}
+
+export async function replyHasText(
   rooms: Pick<DocumentRooms<DrizzleDb>, "read">,
-  plan: RestorePlan,
+  parts: readonly ReceiptPart[],
 ): Promise<boolean> {
-  if (!plan.parts.length) return false;
-  const copies = await readRooms(rooms, plan.parts);
+  const copies = await readRooms(rooms, parts);
   try {
     for (const copy of copies.values()) if (copy.live) copy.forward();
     return (
-      undoInRooms(plan.parts, (room) => copies.get(loroRoomName(room)) as RoomDocs).rooms.length > 0
+      undoInRooms(parts, (room) => copies.get(loroRoomName(room)) as RoomDocs).rooms.length > 0
     );
   } finally {
     for (const copy of copies.values()) copy.free();
   }
-}
-
-async function pressInForce(
-  tx: DrizzleDb,
-  turn: TurnId,
-  draft: DraftId,
-): Promise<CommandId | null> {
-  const [row] = await tx
-    .select({ id: commands.id })
-    .from(commands)
-    .where(
-      and(
-        eq(commands.kind, "press"),
-        sql`${commands.outcome}->>'status' = 'done'`,
-        sql`${commands.outcome}->'result'->>'verdict' = 'restore'`,
-        sql`${commands.outcome}->'result'->'scope'->>'turn' = ${turn}`,
-        sql`${commands.outcome}->'result'->'scope'->>'draft' = ${draft}`,
-        sql`(jsonb_array_length(${commands.outcome}->'result'->'documents') > 0
-          OR jsonb_array_length(${commands.outcome}->'result'->'items') > 0)`,
-        sql`NOT EXISTS (SELECT 1 FROM ${commands} u WHERE u.kind = 'unpress'
-          AND u.outcome->>'status' = 'done'
-          AND u.outcome->'result'->>'pressCommandId' = ${commands.id}::text)`,
-      ),
-    )
-    .orderBy(desc(commands.createdAt))
-    .limit(1);
-  return row?.id ?? null;
 }
 
 export const roomOfOrigin = (origin: EditOrigin, documentId: DocumentId): DocumentRoom =>

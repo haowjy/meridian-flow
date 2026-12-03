@@ -30,7 +30,6 @@ import {
   type Imported,
   isServerPeer,
   type PeerId,
-  pendingRemovalVersion,
   RoomDocs,
   type RoomVersion,
   type ShapeSchema,
@@ -138,7 +137,7 @@ type ForkRoom = Extract<DocumentRoom, { kind: "fork" }>;
 
 /**
  * Writes a fork's row, or sets what it says from a read of the fork now (`docs`, a draft copy):
- * whether it is pending, Live's version under its removals, and whether the writer typed in it.
+ * whether it is pending and whether the writer typed in it.
  * Under the draft project's write key. Answers whether the pending flag changed: the draft's count moves.
  */
 export async function markFork(tx: DrizzleDb, room: ForkRoom, docs: RoomDocs): Promise<boolean> {
@@ -150,10 +149,8 @@ export async function markFork(tx: DrizzleDb, room: ForkRoom, docs: RoomDocs): P
     .where(
       and(eq(documentForks.draftId, room.draftId), eq(documentForks.documentId, room.documentId)),
     );
-  const removals = pending ? pendingRemovalVersion(docs, changes) : new Map();
   const state = {
     pending,
-    liveVersion: removals.size > 0 ? Buffer.from(encodeRoomVersion(removals)) : null,
     writerWrote: pending && writerWrote(docs, changes),
     changeCount: changes.length,
   };

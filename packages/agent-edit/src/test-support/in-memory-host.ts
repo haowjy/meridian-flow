@@ -225,7 +225,6 @@ export function createInMemoryHost(schema: Schema): InMemoryHost {
           kind === "apply"
             ? applyBlocks(docs, selection, {
                 by,
-                liveVersion: (docs.live as RoomDocs).version(),
               })
             : discardBlocks(docs, selection, { by });
         await command(async () => {

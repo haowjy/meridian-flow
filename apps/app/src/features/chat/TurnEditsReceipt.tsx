@@ -1,6 +1,6 @@
 import { plural, t } from "@lingui/core/macro";
 import { Trans } from "@lingui/react/macro";
-import type { DraftId, TurnId } from "@meridian/contracts";
+import type { DraftId, ThreadId, TurnId } from "@meridian/contracts";
 import { parseToolAddress } from "@meridian/contracts/address";
 import { agentsLocationOf } from "@meridian/contracts/agents";
 import type {
@@ -13,12 +13,11 @@ import { isReversibleWorkReceipt } from "@meridian/contracts/works";
 import type { WorkReceipt } from "@meridian/thread-client";
 import { useId, useState, useSyncExternalStore } from "react";
 import { useOwnerDrafts } from "@/client/query/useOwnerDrafts";
-import { useReverseTurnMutation } from "@/client/query/useReverseMutation";
-import { notifyFailure } from "@/components/app/failure-toast";
 import { FoldToggle } from "@/components/ui/fold-toggle";
 import { MIDDLE_BUTTON } from "@/core/editor/links";
 import { AgentFileSave } from "@/features/agents/PackageSave";
 import { packageFolderOf, packageLabel } from "@/features/agents/package-save";
+import { DraftNoticeLine, useSurfaceNotice } from "@/features/draft-review/CommandNotice";
 import { useReferenceDrag } from "@/features/project/context/entry-drag/reference-source";
 import { useProjectDocumentNavigationProjectId } from "@/features/project/context/open-project-document";
 import { useItemLauncher } from "@/features/project/review-launch";
@@ -31,16 +30,9 @@ import {
 import { DocumentName } from "./DocumentName";
 import { documentDisplayName, writeDestinationName } from "./document-display-name";
 import { useChatWorkHandle, useOwnerNames } from "./owner-names";
-import { TurnRestoreSlot } from "./TurnRestore";
 import { useTurnCardDrafts } from "./turn-card-drafts";
 import { UndoCell } from "./UndoCell";
 import { workReceiptLine } from "./work-receipt-copy";
-
-const UNDO_FAILED: ReadonlySet<string> = new Set([
-  "partial_failure",
-  "permission_denied",
-  "internal_error",
-]);
 
 export type TurnEditDocument = TurnLiveLineageDocumentItem;
 
@@ -56,7 +48,6 @@ export type TurnEditsReceiptProps = {
   turn: Turn;
   documents: TurnEditDocument[];
   receipt: TurnReceiptChip | null;
-  receiptReadAt?: number;
   workReceipts?: readonly WorkReceipt[];
 };
 
@@ -65,7 +56,6 @@ export function TurnEditsReceipt({
   turn,
   documents,
   receipt,
-  receiptReadAt = 0,
   workReceipts = [],
 }: TurnEditsReceiptProps) {
   const panelId = useId();
@@ -73,26 +63,39 @@ export function TurnEditsReceipt({
   const canOpenContextUri = useChatContextRoutability();
   const [expanded, setExpanded] = useState(false);
   const [pending, setPending] = useState(false);
-  const turnMutation = useReverseTurnMutation(threadId);
   const projectId = useProjectDocumentNavigationProjectId();
 
   const drafts = receipt?.drafts;
-  const restores = useTurnRestores(turn, documents, receipt, receiptReadAt);
+  const cards = useTurnCardDrafts();
+  const owner = cards?.commands.owner;
+  useSyncExternalStore(
+    owner?.subscribe ?? noSubscription,
+    owner?.snapshot ?? noSnapshot,
+    owner?.snapshot ?? noSnapshot,
+  );
+  const groups = receiptGroups(documents, cards?.nameOf);
   const hasEditedDocuments = documents.length > 0;
   const names = useOwnerNames();
   const reversibleWorkReceipts = workReceipts.filter(isReversibleWorkReceipt);
+  const redo = receipt?.redo;
   const reversible = receipt?.control === "undo";
+  const busy = pending || (redo ? owner?.press(redo)?.undoing === true : false);
+  const scope = { kind: "turn" as const, thread: threadId as ThreadId, turn: turn.id as TurnId };
 
+  const notice = useSurfaceNotice([scope.turn]);
   if (!hasTurnEditsReceiptContent(documents, workReceipts)) return null;
 
-  async function reverseTurn() {
-    if (pending || !reversible) return;
+  async function changeReply() {
+    if (!cards || busy) return;
     setPending(true);
     try {
-      const outcome = await turnMutation.mutateAsync({ turnId: turn.id });
-      if (UNDO_FAILED.has(outcome.status)) throw new Error(outcome.status);
-    } catch {
-      notifyFailure({ key: `undo:${turn.id}`, title: t`Couldn't undo`, brief: true });
+      if (redo) await cards.commands.redoReply(scope, redo);
+      else
+        await cards.commands.undoReply(
+          scope.thread,
+          scope.turn,
+          documents.filter((doc) => !doc.folder).map((doc) => doc.documentId),
+        );
     } finally {
       setPending(false);
     }
@@ -125,30 +128,29 @@ export function TurnEditsReceipt({
               : workCountLabel(reversibleWorkReceipts.length)}
           </span>
         </FoldToggle>
-        {restores.drafts.length === 1 ? restores.slot(restores.drafts[0] as DraftId, false) : null}
-        {reversible || receipt?.undone || restores.drafts.length === 0 ? (
-          <UndoCell
-            state={
-              receipt?.undone
+        <UndoCell
+          state={
+            cards && (redo || reversible)
+              ? { kind: redo ? "redo" : "undo", pending: busy, onPress: () => void changeReply() }
+              : receipt?.undone
                 ? { kind: "undone" }
-                : reversible
-                  ? { kind: "undo", pending, onPress: () => void reverseTurn() }
-                  : null
-            }
-          />
-        ) : null}
+                : null
+          }
+        />
       </div>
+      {notice?.surface.kind === "reply" ? (
+        <DraftNoticeLine notice={notice} className="mx-[var(--chat-card-pad-x)] mb-1" />
+      ) : null}
       {projectId ? (
         <AgentPackagesSaveLines projectId={projectId} documents={documents} drafts={drafts} />
       ) : null}
       {expanded ? (
         <div id={panelId} className="border-border-subtle border-t">
-          {restores.groups.map((group) => (
+          {groups.map((group) => (
             <div key={group.draft ?? "live"}>
               {group.name ? (
                 <div className="flex min-h-6 items-center px-[var(--chat-card-pad-x)] text-foreground">
                   <span className="min-w-0 flex-1 truncate font-medium">{group.name}</span>
-                  {group.draft ? restores.slot(group.draft, true) : null}
                 </div>
               ) : null}
               <ul className="flex flex-col">
@@ -181,76 +183,19 @@ export function TurnEditsReceipt({
   );
 }
 
-function useTurnRestores(
-  turn: Turn,
-  documents: readonly TurnEditDocument[],
-  receipt: TurnReceiptChip | null,
-  readAt: number,
-) {
-  const cards = useTurnCardDrafts();
-  const owner = cards?.commands.owner;
-  useSyncExternalStore(
-    owner?.subscribe ?? noSubscription,
-    owner?.snapshot ?? noSnapshot,
-    owner?.snapshot ?? noSnapshot,
-  );
-  const turnId = turn.id as TurnId;
-  const offered = receipt?.restore ?? [];
-  const drafts: DraftId[] = cards
-    ? [
-        ...new Set([
-          ...offered,
-          ...(receipt?.restored ?? []).map((each) => each.draft),
-          ...(owner?.restoredDrafts(turnId) ?? []),
-        ]),
-      ]
-    : [];
-  const nameOf = (draft: string) => cards?.nameOf(draft) ?? "";
-  const written = (draft: string) =>
-    documents.filter((doc) => doc.scope === "draft" && doc.draft === draft);
-  const several = drafts.length > 1;
-  const editedHome =
-    turn.writeMode === "draft" &&
-    documents.some(
-      (doc) => doc.scope === "live" && parseToolAddress(doc.uri)?.mount.kind === "home",
-    );
-  const groups: { draft: DraftId | null; name: string | null; documents: TurnEditDocument[] }[] =
-    several
-      ? [
-          {
-            draft: null,
-            name: null,
-            documents: documents.filter(
-              (doc) => doc.scope !== "draft" || !drafts.includes(doc.draft),
-            ),
-          },
-          ...drafts.map((draft) => ({ draft, name: nameOf(draft), documents: written(draft) })),
-        ]
-      : [{ draft: null, name: null, documents: [...documents] }];
-  return {
-    drafts,
-    groups: groups.filter((group) => group.draft || group.documents.length > 0),
-    slot: (draft: DraftId, named: boolean) =>
-      cards ? (
-        <TurnRestoreSlot
-          key={draft}
-          commands={cards.commands}
-          turn={turnId}
-          draft={draft}
-          documents={written(draft)
-            .filter((doc) => !doc.folder)
-            .map((doc) => doc.documentId)}
-          name={named ? nameOf(draft) : null}
-          offered={offered.includes(draft) && !(editedHome && receipt?.control === "undo")}
-          named={
-            receipt
-              ? (receipt.restored?.find((each) => each.draft === draft)?.press ?? null)
-              : undefined
-          }
-          readAt={readAt}
-        />
-      ) : null,
-  };
+function receiptGroups(documents: TurnEditDocument[], nameOf?: (draft: DraftId) => string) {
+  const drafts = [
+    ...new Set(documents.flatMap((doc) => (doc.scope === "draft" ? [doc.draft] : []))),
+  ];
+  if (drafts.length < 2) return [{ draft: null, name: null, documents }];
+  return [
+    { draft: null, name: null, documents: documents.filter((doc) => doc.scope === "live") },
+    ...drafts.map((draft) => ({
+      draft,
+      name: nameOf?.(draft),
+      documents: documents.filter((doc) => doc.scope === "draft" && doc.draft === draft),
+    })),
+  ].filter((group) => group.documents.length > 0);
 }
 
 const noSubscription = () => () => {};

@@ -64,7 +64,7 @@ function doubling(draft: RoomDocs): number {
   for (const change of changedBlocks(draft)) {
     const copy = draft.fork(freshServerPeerId());
     const live = copy.live as RoomDocs;
-    applyBlocks(copy, [change.blocks[0]], { liveVersion: live.version() });
+    applyBlocks(copy, [change.blocks[0]]);
     const fresh = [...repeated(live)].filter((sentence) => !already.has(sentence));
     if (fresh.length > 0) {
       count++;

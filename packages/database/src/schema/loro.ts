@@ -1,4 +1,4 @@
-import type { CommandId, DocumentId } from "@meridian/contracts";
+import type { DocumentId } from "@meridian/contracts";
 import {
   boolean,
   index,
@@ -11,7 +11,6 @@ import {
   uuid,
 } from "drizzle-orm/pg-core";
 import { byteaColumn, createdAt } from "./_shared";
-import { commands } from "./collab";
 import { documents } from "./content";
 import { draftIdColumn } from "./drafts";
 
@@ -42,7 +41,6 @@ export const documentForks = pgTable(
     pending: boolean("pending").notNull().default(false),
     checkedAt: timestamp("checked_at", { withTimezone: true }).notNull().defaultNow(),
     emptySince: timestamp("empty_since", { withTimezone: true }),
-    liveVersion: byteaColumn("live_version"),
     changeCount: integer("change_count").notNull().default(0),
     writerWrote: boolean("writer_wrote").notNull().default(false),
     createdAt: createdAt(),
@@ -51,21 +49,4 @@ export const documentForks = pgTable(
     primaryKey({ columns: [table.draftId, table.documentId] }),
     index("document_forks_document").on(table.documentId),
   ],
-);
-
-export const pressChanges = pgTable(
-  "press_changes",
-  {
-    commandId: uuid("command_id")
-      .$type<CommandId>()
-      .notNull()
-      .references(() => commands.id, { onDelete: "cascade" }),
-    draftId: draftIdColumn("draft_id").notNull(),
-    documentId: uuid("document_id")
-      .$type<DocumentId>()
-      .notNull()
-      .references(() => documents.id, { onDelete: "cascade" }),
-    changes: jsonb("changes").notNull(),
-  },
-  (table) => [primaryKey({ columns: [table.commandId, table.draftId, table.documentId] })],
 );

@@ -29,88 +29,27 @@ shows the same card before and after Apply; only its words change.
 A document the reply created in a draft counts at once, and pending draft rows
 name the edited files.
 
-A row's `scope` is where the turn wrote it: `draft` (with the draft) for a Draft chat's write, in
-its fork or in a document only the draft holds, read from the write's own receipt. Its `block` is
-the first block the turn's first write there changed, where the row opens the document (Review
-changes at the turn's edit, for a draft). The receipt's `restore` lists the drafts whose `Undo`
-the card offers, one press each in that draft's lane; a draft whose history was cut below
-the turn's start is left out, as is one whose changes were all discarded (server [press](../../../../../server/server/domains/collab/.context/press.md)).
-Its `restored` names the restore in force in each draft (its press id), so every tab and a
-reload show the same `Undone in draft` and `Redo`.
+A row's `scope` is where the turn wrote it, not the current write mode. Its `block`
+opens the first changed block; a draft row opens Review changes while the draft
+still holds the file. A rename or placement change uses the current tree address.
+A deleted item shows its last path and does not open it.
 
-What the turn did in a draft, its text and its tree changes (renames, moves, deletes,
-creates), is the turn's restore, labelled `Undo`. The live Undo (`reverse_turn`)
-takes back the turn's live writes, live tree changes and Work receipts. When a Draft reply
-also edited the Live account folders (`~/.mars/` or `~/.meridian/`), that Undo also restores the reply's pending draft changes, in
-one command. Otherwise a reply that wrote in both shows both actions. A tree row taken by
-either kind of draft restore reads `Undone` (`TurnDraftState`). “Restore” is the name in the code
-and on the wire (`verdict: "restore"`); “Undo” is the label.
+The header has one `UndoCell` for the reply. Undo takes back the reply's Live and
+draft text, its tree changes, and its Work changes in one command. Text that the
+writer applied from a draft stays in Live; its fork can show a pending inverse.
+A binary copy with no edit receipt is not counted as a model edit.
 
-Each Undo uses the same cell (`UndoCell`). When the draft Undo is in force, the cell says
-`Undone in draft`: Live may still hold the reply's words if they were applied earlier.
-`Redo` takes back that Undo in the draft; it does not Apply anything to Live. The cell says
-`Undoing…` or `Redoing…` while the corresponding command is out. Its width holds through every
-state, including the status and `Redoing…` together.
+`TurnReceiptChip.redo` names the reply Undo still in force. The card shows
+“Undone” and “Redo” from that read, including after a reload. Redo calls the
+same `PressEntry.undo()` used by editor Ctrl+Z and sidebar Undo in the originating
+tab, or uses the command ID alone if the browser has no entry. Reload does not
+restore editor or sidebar history. The control shows Undoing or Redoing while
+the send is pending. A completed command refreshes the card. If any Space
+was skipped, the shared press notice on that card says why.
 
-The restore (`TurnRestoreSlot`) is a press like Apply and Discard (`usePressCommands.restoreTurn`):
-each editor open on the turn's documents in that draft gets its Ctrl+Z step and the sidebar its
-step. The card is its notice; partial results also report skipped Spaces. Its
-state is the owner's, never the slot's (`DraftCommandOwner.restore`, by turn and draft): sent, or in
-force with its one `PressEntry`, so collapsing the card or switching chats loses nothing, and a
-second press of the same turn and draft is not sent while one is out or in force. The card's read
-reconciles it (`syncRestore`): a press the read names that this tab doesn't hold (another tab's, or
-one from before a reload) is taken on with the card's Redo alone, since its Ctrl+Z and sidebar steps
-belonged to that tab; one the read says ended elsewhere ends here with its steps. A read from before
-the entry last changed in this tab is out of date and ignored; a press or its Undo reads the card
-again, dropping a read already out, so the next one is current. With one draft the slot sits in the
-header; a turn that wrote in several drafts lists each draft's rows under its name, the slot beside
-it. The chat's cards share one set of press commands and one read of the Work's drafts
-(`TurnCardDraftsProvider`, in `TurnList`).
-
-The receipt reads server lineage, never tool results. A binary copy (an upload
-such as a PDF, copied at once with no write handle) leaves no journal row, so it
-is not counted as an edit and offers no Undo. Undoing a text copy reverses it like any create (a tree entry
-plus its initial text; see the collab `reversal.md`), and the receipt shows it as undone.
-
-Tree receipts identify the files a turn moved, copied or deleted. The current tree in
-that view supplies each file’s address and whether it is still there. A copy names the new
-file, not its source. A file that is gone shows its last path with “(deleted)” and is not
-a door: that address can belong to another file now. Owners are named by the Work name or chat title,
-not by handle. The live Undo calls the turn-scoped reverse endpoint. It has no Redo: to put those changes
-back, the writer asks the model to write them again. The card has one slot in its
-header with a fixed width: Undo (`control: "undo"`) while a press would take something back,
-"Undoing…" while it runs, "Undone" once the card's Undo ran and nothing is left for it
-(`undone`), else empty, so a change of state moves nothing under the pointer. A press sends one
-command and says nothing: no sentence for
-a held owner (a closed, archived or Trashed Work or chat): the Undo is simply absent until the
-owner reopens. Only a press that failed, or never got an answer, shows a message: the floating
-pill toast (`notifyFailure` with `brief`). An old tab that still sends `direction: "redo"` to
-`POST /api/threads/:threadId/context/reverse` gets HTTP 200 with status `expired`.
-
-Undo takes back only this reply's own edits, not a whole Apply. It deletes the
-characters that still stand from those edits and puts back what they deleted,
-keeping the writer's later typing. The draft restore writes the inverse in the
-draft. If the writer already applied the text, the inverse is a new pending
-change and Live stays as it was. The card's Live Undo (`reverse_turn`) takes
-back Live changes and publishes the Live room's update after commit. A Changes
-row's Undo or Ctrl+Z on the Apply step takes back the Apply itself. An edit
-older than the room's history cutoff cannot go back. A failed command shows a
-brief pill.
-The rule is the one Undo rule (`takeBack`), the one a press's Undo uses
-(server [reversal](../../../../../server/server/domains/collab/.context/reversal.md)). The word "Undone" counts only the writer's own Undo, text and
-tree alike: an undo the model made in the reply is part of what the reply did, so the card
-offers Undo for what still stands. A Discard takes the draft's pending changes out as one
-appended update in the same room; it is not receipt Undo, and the draft stays open. Only a purge
-of its Work retires a draft's identity. Dependency and archived-Work guards still apply.
-
-The card is a record, not a draft control panel. Draft Review/Apply/Discard
-remain in the composer-attached `DraftDock`, the sidebar's Changes and the document's Review changes.
-
-Work mutation rows consume the shared structured receipt contract. The server
-supplies operation, identity, before/after facts, and a typed inverse; this
-surface maps those facts through the active Lingui catalog. Idempotent receipts
-do not claim a change. The chip's `state` covers the Work part too: a reply that made a Work
-offers Undo while that Work still stands as the reply left it, whatever its documents did.
+The card is a record, not a draft control panel. Apply and Discard are still
+in the composer strip, the sidebar's Changes and the document review page.
+Undoing a reply is distinct from Undo of the writer's Apply or Discard.
 
 ## Reveal staging
 
