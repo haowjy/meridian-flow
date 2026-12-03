@@ -1,10 +1,11 @@
 import { createHash } from "node:crypto";
 import type { McpBakedConnection } from "@meridian/contracts/mcp";
-import type { JsonValue } from "@meridian/contracts/threads";
+import type { JsonValue, PromptBakeAgent } from "@meridian/contracts/threads";
 import type { ThreadWorkBinding } from "@meridian/contracts/works";
 
 export function hashPromptBakeContent(input: {
   workBinding?: ThreadWorkBinding | null;
+  agent?: PromptBakeAgent | null;
   composedSystemPrompt: string;
   bakedSkillSlugs: string[];
   bakedTools: JsonValue;
@@ -18,6 +19,7 @@ export function hashPromptBakeContent(input: {
         input.bakedTools,
         input.bakedConnections,
         input.workBinding ?? null,
+        input.agent ?? null,
       ]),
     )
     .digest("hex");

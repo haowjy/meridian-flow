@@ -104,6 +104,7 @@ CREATE TABLE "prompt_bakes" (
 	"owner_thread_id" uuid NOT NULL,
 	"work_binding" jsonb,
 	"composed_system_prompt" text NOT NULL,
+	"agent" jsonb,
 	"baked_skill_slugs" jsonb NOT NULL,
 	"baked_tools" jsonb NOT NULL,
 	"baked_connections" jsonb DEFAULT '[]'::jsonb NOT NULL,

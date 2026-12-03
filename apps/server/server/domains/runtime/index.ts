@@ -36,6 +36,8 @@ export {
   type BeginPromptEpochInput,
   type BoundaryCompletion,
   beginPromptEpoch,
+  type RebakeThreadDeps,
+  rebakeThread,
 } from "./loop/begin-prompt-epoch.js";
 export { createCommandRecovery } from "./loop/command-recovery.js";
 export type {
@@ -92,6 +94,7 @@ export {
   type PrefixCacheStateRequest,
   type PrefixCacheStateServiceDeps,
 } from "./loop/prefix-cache-state.js";
+export { previewThreadSwap } from "./loop/preview-thread-swap.js";
 export type { ReferenceReader } from "./loop/reference-context.js";
 export {
   createRunSessions,
@@ -122,6 +125,7 @@ export { threadControlRequestSchema } from "./loop/thread-control-request.js";
 export type { ThreadControls } from "./loop/thread-controls.js";
 export { ThreadControlError } from "./loop/thread-controls.js";
 export type { ThreadLock } from "./loop/thread-lock.js";
+export { selectThreadAgent } from "./loop/thread-setup.js";
 export {
   createWorkContextReader,
   renderWorkContext,

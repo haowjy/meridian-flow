@@ -25,6 +25,9 @@ sequenceDiagram
   Note over server-routes,runtime: After commit, the response and the wake run independently.
   server-routes-->>client: 5. 202 accepted
   runtime->>packages: 6. load the Agent and its skills
+  opt Selected Agent differs from the active bake
+    runtime->>threads: 6a. save a prompt epoch with the reply reservation
+  end
   runtime->>models: 7. stream the request
   models-->>runtime: 8. text and a write tool call
   runtime->>threads: 9. save blocks, journal the events
@@ -42,7 +45,7 @@ sequenceDiagram
 3. **Admit.** The route checks the thread belongs to the writer, then calls `app.userTurnAdmission.admit` ([runtime](../server-conversation.md#runtime), `admission/user-turn-admission.ts`). A replay of the same `submissionId` returns the first answer.
 4. **Save.** In one transaction `admission/writer-turn-producer.ts` saves the writer's turn through [threads](../server-conversation.md#threads) repositories, appends the message to the thread's durable inbox, records the submission's answer and schedules a wake. After the commit, `loop/delivery/delivery-service.ts` calls `runStarter.start(threadId)`, which claims the thread and starts the run's drain; the drain creates the assistant turn. If that call is lost, the recovery scheduler's sweep (`sweepWakes`) finds threads with pending messages and starts them the same way.
 5. **Answer.** The route returns `202` with the user turn id and the event cursor. The route does not wait for the wake, and the activity stamp runs separately.
-6. **Assemble.** `loop/turn-context-assembly.ts` loads the bound Agent revision and skills from [packages](../server-conversation.md#packages) and is handed the thread's history; the pending notices from `notices` reach it as a notices turn that `loop/inbox-context.ts` builds from the drained inbox.
+6. **Assemble.** `loop/turn-context-assembly.ts` loads the bound Agent revision and skills from [packages](../server-conversation.md#packages) and is handed the thread's history; the pending notices from `notices` reach it as a notices turn that `loop/inbox-context.ts` builds from the drained inbox. If the selected Agent differs from the active bake, the reservation commits a new prompt epoch before dispatch. Picking another Agent without sending leaves the active bake intact.
 7. **Ask.** `loop/execute-loop.ts` sends the assembled request through `model-call.ts`. It holds the estimated charge against the writer's balance, dispatches to [models](../system.md#models) through the gateway, and commits the reported charge before handing the result back to the loop.
 8. **Reply.** The stream yields text and, here, a `write` tool call.
 9. **Journal.** The request loop persists each block through the threads repositories and emits `OrchestratorEvent`s; threads appends them to the event journal in Postgres and a Postgres notification wakes the thread hub.

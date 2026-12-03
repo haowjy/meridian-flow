@@ -277,6 +277,7 @@ export type ModelOption = ModelList["models"][number];
 export const setThreadOverridesRequestSchema = z.strictObject({
   commandId: z.uuid(),
   overrides: threadOverridesSchema,
+  agent: agentSelectionSchema.optional(),
 });
 export const handoffThreadRequestSchema = z.strictObject({
   id: z.uuid(),

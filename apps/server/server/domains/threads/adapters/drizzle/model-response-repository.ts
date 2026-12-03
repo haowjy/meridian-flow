@@ -4,6 +4,7 @@ import { currentDrizzleDb, type DrizzleDb } from "../../../../shared/drizzle-tra
 import type {
   CreateModelResponseInput,
   CreateModelResponseResult,
+  LatestModelResponse,
   ModelResponseRepository,
 } from "../../ports/repositories.js";
 import { mapModelResponse } from "./mappers.js";
@@ -32,7 +33,7 @@ export async function writeModelResponse(
       costUsd: input.costUsd ?? "0",
       millicredits: input.millicredits != null ? Number(input.millicredits) : null,
       stopReason: input.finishReason ?? null,
-      requestParams: null,
+      requestParams: input.requestParams ?? null,
       responseMetadata: null,
       latencyMs: input.latencyMs ?? null,
       requestMessageCount: input.requestMessageCount,
@@ -61,6 +62,29 @@ const hasMeteredUsage = or(
   gt(schema.modelResponses.outputTokens, 0),
 );
 
+const latestResponseFields = {
+  turnId: schema.modelResponses.turnId,
+  sequence: schema.modelResponses.sequence,
+  model: schema.modelResponses.model,
+  provider: schema.modelResponses.provider,
+  requestStartedAt: schema.modelResponses.requestStartedAt,
+  requestParams: schema.modelResponses.requestParams,
+  inputTokens: schema.modelResponses.inputTokens,
+  requestMessageCount: schema.modelResponses.requestMessageCount,
+};
+
+function mapLatestResponse(
+  row: Pick<typeof schema.modelResponses.$inferSelect, keyof typeof latestResponseFields>,
+): LatestModelResponse {
+  const { requestParams, ...response } = row;
+  return {
+    ...response,
+    ...(requestParams === null ? {} : { requestParams }),
+    inputTokens: response.inputTokens ?? 0,
+    requestStartedAt: response.requestStartedAt?.toISOString() ?? null,
+  };
+}
+
 export function createDrizzleModelResponseRepository(db: DrizzleDb): ModelResponseRepository {
   return {
     async create(input: CreateModelResponseInput) {
@@ -75,15 +99,7 @@ export function createDrizzleModelResponseRepository(db: DrizzleDb): ModelRespon
     },
     async findLatestByThread(threadId) {
       const [row] = await currentDrizzleDb(db)
-        .select({
-          turnId: schema.modelResponses.turnId,
-          sequence: schema.modelResponses.sequence,
-          model: schema.modelResponses.model,
-          provider: schema.modelResponses.provider,
-          requestStartedAt: schema.modelResponses.requestStartedAt,
-          inputTokens: schema.modelResponses.inputTokens,
-          requestMessageCount: schema.modelResponses.requestMessageCount,
-        })
+        .select(latestResponseFields)
         .from(schema.modelResponses)
         .innerJoin(schema.turns, eq(schema.turns.id, schema.modelResponses.turnId))
         .where(
@@ -95,26 +111,12 @@ export function createDrizzleModelResponseRepository(db: DrizzleDb): ModelRespon
         )
         .orderBy(desc(schema.turns.position), desc(schema.modelResponses.sequence))
         .limit(1);
-      return row
-        ? {
-            ...row,
-            inputTokens: row.inputTokens ?? 0,
-            requestStartedAt: row.requestStartedAt?.toISOString() ?? null,
-          }
-        : null;
+      return row ? mapLatestResponse(row) : null;
     },
     async findLatestForTurns(turnIds) {
       if (turnIds.length === 0) return null;
       const [row] = await currentDrizzleDb(db)
-        .select({
-          turnId: schema.modelResponses.turnId,
-          sequence: schema.modelResponses.sequence,
-          model: schema.modelResponses.model,
-          provider: schema.modelResponses.provider,
-          requestStartedAt: schema.modelResponses.requestStartedAt,
-          inputTokens: schema.modelResponses.inputTokens,
-          requestMessageCount: schema.modelResponses.requestMessageCount,
-        })
+        .select(latestResponseFields)
         .from(schema.modelResponses)
         .innerJoin(schema.turns, eq(schema.turns.id, schema.modelResponses.turnId))
         .where(
@@ -126,13 +128,7 @@ export function createDrizzleModelResponseRepository(db: DrizzleDb): ModelRespon
         )
         .orderBy(desc(schema.turns.position), desc(schema.modelResponses.sequence))
         .limit(1);
-      return row
-        ? {
-            ...row,
-            inputTokens: row.inputTokens ?? 0,
-            requestStartedAt: row.requestStartedAt?.toISOString() ?? null,
-          }
-        : null;
+      return row ? mapLatestResponse(row) : null;
     },
     async listByThread(threadId) {
       const rows = await currentDrizzleDb(db)

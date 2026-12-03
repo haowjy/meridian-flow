@@ -172,6 +172,7 @@ import {
   createWriterTurnProducer,
   findModelTokenRate,
   type ModelDiscovery,
+  previewThreadSwap,
   type RunClaim,
   type RunStarter,
   type RunTurnPort,
@@ -251,6 +252,7 @@ import {
   compactionSummarizerModel,
   modelFor,
   offeredModelRows,
+  registeredModels,
   promptHintsFor as registryPromptHintsFor,
   registryTokenRateSource,
 } from "./gateway/registry.js";
@@ -315,6 +317,11 @@ export type AppServices = {
   billing: BillingService;
   agentRevisions: AgentRevisionStore;
   agentCatalog: BoundAgentCatalog;
+  previewThreadSwap: (
+    thread: Parameters<typeof previewThreadSwap>[1],
+    candidate: Parameters<typeof previewThreadSwap>[2],
+    actorId: string,
+  ) => ReturnType<typeof previewThreadSwap>;
   packageFetcher: PackageFetcher;
   eventSink: EventSink;
   eventQuery?: EventQuery;
@@ -1249,6 +1256,20 @@ export async function createProductionApp(input: {
     billing,
     agentRevisions,
     agentCatalog,
+    previewThreadSwap: (thread, candidate, actorId) =>
+      previewThreadSwap(
+        {
+          repos: threadRepos,
+          agentCatalog,
+          agentRevisions,
+          resolveDispatchModel,
+          offeredModel: (id) => registeredModels.get(id),
+          rateSource,
+        },
+        thread,
+        candidate,
+        { actorId },
+      ),
     packageFetcher: createCachedPackageFetcher(
       createGithubPackageFetcher({ token: environment.FLOW_GITHUB_TOKEN }),
     ),

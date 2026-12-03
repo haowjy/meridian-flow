@@ -231,6 +231,7 @@ with the override's facts, because availability checks, compaction, media placem
 models up by the stored id. Stored bindings, Agent files and the catalog still show the model they name, and
 `getDefaultModel()` stays the real default, so seeding never records the override. Requests and the debug
 preview share a lookup from `compose.ts` that takes prompt hints from the override model. Cache prediction is the
-exception: a chat bound to another model reads cold (`model_changed`), because its stored responses name the
-routed model, so its summaries take the rolling path. Costing prices the provider and model the response
-reports. The name has no `FLOW_` prefix because it is not a provider key.
+exception for loop and summarizer diagnostics: a chat bound to another model reads cold
+(`model_changed`), because its stored responses name the routed model, so its summaries take the rolling path.
+The pre-send swap preview compares the effective dispatch route and uses that route's writer prices.
+Costing prices the provider and model the response reports. The name has no `FLOW_` prefix because it is not a provider key.
