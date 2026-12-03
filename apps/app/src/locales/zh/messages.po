@@ -857,6 +857,10 @@ msgstr ""
 msgid "Add row"
 msgstr ""
 
+#: src/features/agents/definition/DefinitionUnreadableNotice.tsx
+msgid "Add settings"
+msgstr ""
+
 #: src/features/agents/PackageChanges.tsx
 msgid "added"
 msgstr ""
@@ -915,6 +919,10 @@ msgstr ""
 #: src/features/project/shell/sidebar/AgentsSource.tsx
 #: src/features/project/shell/sidebar/SourcesBody.tsx
 msgid "Agents"
+msgstr ""
+
+#: src/features/agents/definition/SkillFields.tsx
+msgid "Agents can load it"
 msgstr ""
 
 #: src/features/chat/command-descriptor.ts
@@ -1020,6 +1028,10 @@ msgstr ""
 
 #: src/features/agents/AgentImportDialog.tsx
 msgid "Also brings"
+msgstr ""
+
+#: src/features/agents/definition/AlsoInThisFile.tsx
+msgid "Also in this file"
 msgstr ""
 
 #: src/features/editor/surfaces/objects/object-menu-items.tsx
@@ -1468,6 +1480,10 @@ msgstr ""
 
 #: src/features/chat/composer/ComposerReferenceMenu.tsx
 msgid "Change reference"
+msgstr ""
+
+#: src/features/agents/definition/DefinitionRow.tsx
+msgid "Change this in Source"
 msgstr ""
 
 #: src/features/connections/ConnectionPanel.tsx
@@ -2019,6 +2035,7 @@ msgstr ""
 msgid "Couldn’t confirm this preference saved."
 msgstr ""
 
+#: src/features/agents/definition/ImportedFileHeader.tsx
 #: src/features/chat/command-descriptor.ts
 #: src/features/editor/surfaces/objects/verb-feedback.tsx
 #: src/features/outputs/OutputLinksTab.tsx
@@ -2297,6 +2314,7 @@ msgstr ""
 msgid "Couldn't move"
 msgstr ""
 
+#: src/features/agents/definition/ImportedFileHeader.tsx
 #: src/features/project/context/open-project-document.ts
 #: src/features/project/shell/sidebar/AgentsSource.tsx
 msgid "Couldn't open"
@@ -2853,6 +2871,8 @@ msgstr "正在删除…"
 msgid "Describe this image for screen readers"
 msgstr ""
 
+#: src/features/agents/definition/AgentFields.tsx
+#: src/features/agents/definition/SkillFields.tsx
 #: src/features/outputs/OutputSettingsFields.tsx
 msgid "Description"
 msgstr "简介"
@@ -3045,6 +3065,7 @@ msgid "Edit"
 msgstr ""
 
 #: src/features/agents/BuiltinAgentFileDialog.tsx
+#: src/features/agents/definition/ImportedFileHeader.tsx
 #: src/features/project/context/ContextEntryActions.tsx
 msgid "Edit a copy"
 msgstr ""
@@ -3277,6 +3298,10 @@ msgstr ""
 msgid "fence"
 msgstr ""
 
+#: src/features/agents/definition/DefinitionViewToggle.tsx
+msgid "Fields"
+msgstr ""
+
 #: src/features/chat/chat-upload-display.ts
 msgid "File"
 msgstr ""
@@ -3415,6 +3440,10 @@ msgstr ""
 #: src/features/chat/ChatView.tsx
 msgid "Fork to continue"
 msgstr "分叉以继续"
+
+#: src/features/agents/definition/ImportedFileHeader.tsx
+msgid "From {label}"
+msgstr ""
 
 #: src/features/chat/subagent/DeliveryEventRows.tsx
 msgid "From {senderName}: "
@@ -3651,6 +3680,10 @@ msgstr ""
 msgid "In a draft"
 msgstr ""
 
+#: src/features/agents/definition/SkillFields.tsx
+msgid "In the / menu"
+msgstr ""
+
 #: src/features/import/reason-copy.ts
 msgid "In the trash folder."
 msgstr ""
@@ -3697,6 +3730,10 @@ msgstr ""
 
 #: src/features/editor/surfaces/table/table-copy.ts
 msgid "Insert row below"
+msgstr ""
+
+#: src/features/agents/definition/DefinitionFields.tsx
+msgid "Instructions"
 msgstr ""
 
 #: src/features/account/SettingsDialog.tsx
@@ -4331,6 +4368,8 @@ msgstr ""
 msgid "my-story"
 msgstr "my-story"
 
+#: src/features/agents/definition/AgentFields.tsx
+#: src/features/agents/definition/SkillFields.tsx
 #: src/features/connections/AddConnectionForm.tsx
 msgid "Name"
 msgstr ""
@@ -6188,6 +6227,7 @@ msgstr ""
 msgid "Show side by side"
 msgstr ""
 
+#: src/features/agents/definition/DefinitionUnreadableNotice.tsx
 #: src/rich-content/DocumentCodeBlock.tsx
 msgid "Show source"
 msgstr ""
@@ -6303,6 +6343,10 @@ msgstr ""
 
 #: src/features/chat/tool-renderers.tsx
 msgid "Something went wrong while reading that document."
+msgstr ""
+
+#: src/features/agents/definition/DefinitionViewToggle.tsx
+msgid "Source"
 msgstr ""
 
 #: src/features/agents/AgentFileState.tsx
@@ -6778,6 +6822,10 @@ msgstr "仍在使用上一版本。"
 
 #: src/features/chat/script-copy.ts
 msgid "the script runner failed"
+msgstr ""
+
+#: src/features/agents/definition/DefinitionUnreadableNotice.tsx
+msgid "The settings at the top can't be read."
 msgstr ""
 
 #: src/features/chat/web-renderers.tsx
@@ -7534,6 +7582,10 @@ msgstr ""
 msgid "Video export"
 msgstr "视频导出包"
 
+#: src/features/agents/definition/DefinitionViewToggle.tsx
+msgid "View"
+msgstr ""
+
 #: src/features/project/shell/WorkspaceNavBody.tsx
 msgid "View spaces"
 msgstr ""
@@ -7615,6 +7667,10 @@ msgstr ""
 msgid "What is your goal?"
 msgstr ""
 
+#: src/features/agents/definition/AgentFields.tsx
+msgid "What it does, and when to pick it"
+msgstr ""
+
 #: src/features/agents/AgentImportDialog.tsx
 msgid "What Save will report"
 msgstr ""
@@ -7626,6 +7682,10 @@ msgstr "接下来呢？"
 #: src/features/chat/composer/placeholders.ts
 msgid "What's on your mind?"
 msgstr "你在想什么？"
+
+#: src/features/agents/definition/SkillFields.tsx
+msgid "When to use this skill"
+msgstr ""
 
 #: src/features/chat/composer/placeholders.ts
 msgid "Where were we?"

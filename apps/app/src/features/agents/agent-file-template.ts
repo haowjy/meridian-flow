@@ -5,18 +5,17 @@ import type { DocumentSessionRegistryPort } from "@/core/editor/document-session
 import { roomSchema } from "@/core/editor/room-content";
 import { loadMars } from "@/lib/mars-schema";
 
-export async function agentFileTemplate(levelPath: string): Promise<string | null> {
-  const file = agentsFileOf(levelPath);
-  if (!file) return null;
+export async function agentFrontmatterTemplate(
+  kind: "agent" | "skill",
+  slug: string,
+): Promise<string> {
   const { rewriteBlock } = await loadMars();
   const describe =
-    file.kind === "agent"
-      ? `What ${file.slug} does, and when to pick it.`
-      : `When to use ${file.slug}.`;
-  const frontmatter = `---\n${rewriteBlock([
-    ["name", file.slug],
+    kind === "agent" ? `What ${slug} does, and when to pick it.` : `When to use ${slug}.`;
+  return `---\n${rewriteBlock([
+    ["name", slug],
     ["description", describe],
-    ...(file.kind === "agent"
+    ...(kind === "agent"
       ? ([
           ["mode", "primary"],
           ["models", ["sonnet"]],
@@ -24,6 +23,12 @@ export async function agentFileTemplate(levelPath: string): Promise<string | nul
         ] satisfies Parameters<typeof rewriteBlock>[0])
       : []),
   ])}---\n\n`;
+}
+
+export async function agentFileTemplate(levelPath: string): Promise<string | null> {
+  const file = agentsFileOf(levelPath);
+  if (!file) return null;
+  const frontmatter = await agentFrontmatterTemplate(file.kind, file.slug);
   return file.kind === "agent"
     ? `${frontmatter}Put this Agent’s instructions in skills.\n`
     : `${frontmatter}Write the steps of ${file.slug} here.\n`;

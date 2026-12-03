@@ -6,7 +6,7 @@ import { Decoration, DecorationSet } from "@tiptap/pm/view";
 
 export const FIELD_WRITE_META = "frontmatter-field-write";
 
-export type FrontmatterFold = (text: string) => number | null;
+export type FrontmatterFold = (text: string, mappedPrevious: number | null) => number | null;
 
 type FoldRange = { start: number; end: number; decorations: DecorationSet };
 
@@ -42,11 +42,14 @@ export const FrontmatterFoldExtension = Extension.create<{
 
   addProseMirrorPlugins() {
     const readFold = this.options.fold;
-    function read(state: Pick<EditorState, "doc">): FoldRange | null {
+    function read(
+      state: Pick<EditorState, "doc">,
+      mappedPrevious: number | null,
+    ): FoldRange | null {
       const fold = readFold();
       if (!fold) return null;
       const text = state.doc.textContent;
-      const offset = fold(text);
+      const offset = fold(text, mappedPrevious);
       if (offset === null || !Number.isInteger(offset) || offset <= 0 || offset > text.length)
         return null;
       const start = offset + 1;
@@ -71,9 +74,18 @@ export const FrontmatterFoldExtension = Extension.create<{
       new Plugin<FoldRange | null>({
         key: foldKey,
         state: {
-          init: (_config, state) => read(state),
+          init: (_config, state) => read(state, null),
           apply(tr, previous) {
-            return tr.docChanged || tr.getMeta(foldKey) ? read(tr) : previous;
+            if (!tr.docChanged && !tr.getMeta(foldKey)) return previous;
+            const mapped = previous
+              ? tr.docChanged
+                ? Math.max(
+                    0,
+                    Math.min(tr.doc.textContent.length, tr.mapping.map(previous.start, -1) - 1),
+                  )
+                : previous.start - 1
+              : null;
+            return read(tr, mapped);
           },
         },
         filterTransaction(tr, state) {

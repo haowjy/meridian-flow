@@ -81,7 +81,7 @@ export function DocumentIdentityBar({
   return (
     <>
       {mode ? (
-        <DocumentToolbarPortal>
+        <DocumentToolbarPortal tone="review">
           <ReviewBar />
         </DocumentToolbarPortal>
       ) : null}

@@ -857,6 +857,10 @@ msgstr "Add link"
 msgid "Add row"
 msgstr "Add row"
 
+#: src/features/agents/definition/DefinitionUnreadableNotice.tsx
+msgid "Add settings"
+msgstr "Add settings"
+
 #: src/features/agents/PackageChanges.tsx
 msgid "added"
 msgstr "added"
@@ -916,6 +920,10 @@ msgstr "Agent: {value}"
 #: src/features/project/shell/sidebar/SourcesBody.tsx
 msgid "Agents"
 msgstr "Agents"
+
+#: src/features/agents/definition/SkillFields.tsx
+msgid "Agents can load it"
+msgstr "Agents can load it"
 
 #: src/features/chat/command-descriptor.ts
 msgid "Agents not saved"
@@ -1021,6 +1029,10 @@ msgstr "Already up to date."
 #: src/features/agents/AgentImportDialog.tsx
 msgid "Also brings"
 msgstr "Also brings"
+
+#: src/features/agents/definition/AlsoInThisFile.tsx
+msgid "Also in this file"
+msgstr "Also in this file"
 
 #: src/features/editor/surfaces/objects/object-menu-items.tsx
 msgid "Alt text"
@@ -1469,6 +1481,10 @@ msgstr "Change position"
 #: src/features/chat/composer/ComposerReferenceMenu.tsx
 msgid "Change reference"
 msgstr "Change reference"
+
+#: src/features/agents/definition/DefinitionRow.tsx
+msgid "Change this in Source"
+msgstr "Change this in Source"
 
 #: src/features/connections/ConnectionPanel.tsx
 msgid "Change tools"
@@ -2019,6 +2035,7 @@ msgstr "Couldn't check Work"
 msgid "Couldn’t confirm this preference saved."
 msgstr "Couldn’t confirm this preference saved."
 
+#: src/features/agents/definition/ImportedFileHeader.tsx
 #: src/features/chat/command-descriptor.ts
 #: src/features/editor/surfaces/objects/verb-feedback.tsx
 #: src/features/outputs/OutputLinksTab.tsx
@@ -2297,6 +2314,7 @@ msgstr "Couldn't match a passage in {name}"
 msgid "Couldn't move"
 msgstr "Couldn't move"
 
+#: src/features/agents/definition/ImportedFileHeader.tsx
 #: src/features/project/context/open-project-document.ts
 #: src/features/project/shell/sidebar/AgentsSource.tsx
 msgid "Couldn't open"
@@ -2853,6 +2871,8 @@ msgstr "Deleting…"
 msgid "Describe this image for screen readers"
 msgstr "Describe this image for screen readers"
 
+#: src/features/agents/definition/AgentFields.tsx
+#: src/features/agents/definition/SkillFields.tsx
 #: src/features/outputs/OutputSettingsFields.tsx
 msgid "Description"
 msgstr "Description"
@@ -3045,6 +3065,7 @@ msgid "Edit"
 msgstr "Edit"
 
 #: src/features/agents/BuiltinAgentFileDialog.tsx
+#: src/features/agents/definition/ImportedFileHeader.tsx
 #: src/features/project/context/ContextEntryActions.tsx
 msgid "Edit a copy"
 msgstr "Edit a copy"
@@ -3277,6 +3298,10 @@ msgstr "Failures"
 msgid "fence"
 msgstr "fence"
 
+#: src/features/agents/definition/DefinitionViewToggle.tsx
+msgid "Fields"
+msgstr "Fields"
+
 #: src/features/chat/chat-upload-display.ts
 msgid "File"
 msgstr "File"
@@ -3415,6 +3440,10 @@ msgstr "Fork from here"
 #: src/features/chat/ChatView.tsx
 msgid "Fork to continue"
 msgstr "Fork to continue"
+
+#: src/features/agents/definition/ImportedFileHeader.tsx
+msgid "From {label}"
+msgstr "From {label}"
 
 #: src/features/chat/subagent/DeliveryEventRows.tsx
 msgid "From {senderName}: "
@@ -3651,6 +3680,10 @@ msgstr "Imports"
 msgid "In a draft"
 msgstr "In a draft"
 
+#: src/features/agents/definition/SkillFields.tsx
+msgid "In the / menu"
+msgstr "In the / menu"
+
 #: src/features/import/reason-copy.ts
 msgid "In the trash folder."
 msgstr "In the trash folder."
@@ -3698,6 +3731,10 @@ msgstr "Insert row above"
 #: src/features/editor/surfaces/table/table-copy.ts
 msgid "Insert row below"
 msgstr "Insert row below"
+
+#: src/features/agents/definition/DefinitionFields.tsx
+msgid "Instructions"
+msgstr "Instructions"
 
 #: src/features/account/SettingsDialog.tsx
 msgid "Interface language"
@@ -4331,6 +4368,8 @@ msgstr "Moving to the top"
 msgid "my-story"
 msgstr "my-story"
 
+#: src/features/agents/definition/AgentFields.tsx
+#: src/features/agents/definition/SkillFields.tsx
 #: src/features/connections/AddConnectionForm.tsx
 msgid "Name"
 msgstr "Name"
@@ -6188,6 +6227,7 @@ msgstr "Show more"
 msgid "Show side by side"
 msgstr "Show side by side"
 
+#: src/features/agents/definition/DefinitionUnreadableNotice.tsx
 #: src/rich-content/DocumentCodeBlock.tsx
 msgid "Show source"
 msgstr "Show source"
@@ -6304,6 +6344,10 @@ msgstr "Something went wrong while reading {name}."
 #: src/features/chat/tool-renderers.tsx
 msgid "Something went wrong while reading that document."
 msgstr "Something went wrong while reading that document."
+
+#: src/features/agents/definition/DefinitionViewToggle.tsx
+msgid "Source"
+msgstr "Source"
 
 #: src/features/agents/AgentFileState.tsx
 #: src/features/outputs/OutputsPage.tsx
@@ -6779,6 +6823,10 @@ msgstr "The previous version stays in use."
 #: src/features/chat/script-copy.ts
 msgid "the script runner failed"
 msgstr "the script runner failed"
+
+#: src/features/agents/definition/DefinitionUnreadableNotice.tsx
+msgid "The settings at the top can't be read."
+msgstr "The settings at the top can't be read."
 
 #: src/features/chat/web-renderers.tsx
 msgid "The site asked for a human check, so it couldn't be read."
@@ -7534,6 +7582,10 @@ msgstr "Versions"
 msgid "Video export"
 msgstr "Video export"
 
+#: src/features/agents/definition/DefinitionViewToggle.tsx
+msgid "View"
+msgstr "View"
+
 #: src/features/project/shell/WorkspaceNavBody.tsx
 msgid "View spaces"
 msgstr "View spaces"
@@ -7615,6 +7667,10 @@ msgstr "What changed in this file since it was last saved, read-only"
 msgid "What is your goal?"
 msgstr "What is your goal?"
 
+#: src/features/agents/definition/AgentFields.tsx
+msgid "What it does, and when to pick it"
+msgstr "What it does, and when to pick it"
+
 #: src/features/agents/AgentImportDialog.tsx
 msgid "What Save will report"
 msgstr "What Save will report"
@@ -7626,6 +7682,10 @@ msgstr "What's next?"
 #: src/features/chat/composer/placeholders.ts
 msgid "What's on your mind?"
 msgstr "What's on your mind?"
+
+#: src/features/agents/definition/SkillFields.tsx
+msgid "When to use this skill"
+msgstr "When to use this skill"
 
 #: src/features/chat/composer/placeholders.ts
 msgid "Where were we?"

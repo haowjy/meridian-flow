@@ -9,13 +9,15 @@ import {
 } from "react";
 import { createPortal } from "react-dom";
 
+export type DocumentToolbarTone = "default" | "review";
+
 type Slot = {
   element: HTMLElement | null;
   setElement: Dispatch<SetStateAction<HTMLElement | null>>;
   toolbar: HTMLElement | null;
   setToolbar: Dispatch<SetStateAction<HTMLElement | null>>;
-  taken: boolean;
-  setTaken: Dispatch<SetStateAction<boolean>>;
+  toolbarTone: DocumentToolbarTone | null;
+  setToolbarTone: Dispatch<SetStateAction<DocumentToolbarTone | null>>;
 };
 
 const DocumentStateSlotContext = createContext<Slot | null>(null);
@@ -23,10 +25,10 @@ const DocumentStateSlotContext = createContext<Slot | null>(null);
 export function DocumentStateSlotProvider({ children }: { children: ReactNode }) {
   const [element, setElement] = useState<HTMLElement | null>(null);
   const [toolbar, setToolbar] = useState<HTMLElement | null>(null);
-  const [taken, setTaken] = useState(false);
+  const [toolbarTone, setToolbarTone] = useState<DocumentToolbarTone | null>(null);
   return (
     <DocumentStateSlotContext.Provider
-      value={{ element, setElement, toolbar, setToolbar, taken, setTaken }}
+      value={{ element, setElement, toolbar, setToolbar, toolbarTone, setToolbarTone }}
     >
       {children}
     </DocumentStateSlotContext.Provider>
@@ -60,16 +62,26 @@ export function DocumentStatePortal({ children }: { children: ReactNode }) {
 }
 
 export function useToolbarTaken(): boolean {
-  return useContext(DocumentStateSlotContext)?.taken ?? false;
+  return useContext(DocumentStateSlotContext)?.toolbarTone != null;
 }
 
-export function DocumentToolbarPortal({ children }: { children: ReactNode }) {
+export function useToolbarTone(): DocumentToolbarTone | null {
+  return useContext(DocumentStateSlotContext)?.toolbarTone ?? null;
+}
+
+export function DocumentToolbarPortal({
+  children,
+  tone = "default",
+}: {
+  children: ReactNode;
+  tone?: DocumentToolbarTone;
+}) {
   const slot = useContext(DocumentStateSlotContext);
-  const setTaken = slot?.setTaken;
+  const setToolbarTone = slot?.setToolbarTone;
   useLayoutEffect(() => {
-    if (!setTaken) return;
-    setTaken(true);
-    return () => setTaken(false);
-  }, [setTaken]);
+    if (!setToolbarTone) return;
+    setToolbarTone(tone);
+    return () => setToolbarTone((current) => (current === tone ? null : current));
+  }, [setToolbarTone, tone]);
   return slot?.toolbar ? createPortal(children, slot.toolbar) : null;
 }
