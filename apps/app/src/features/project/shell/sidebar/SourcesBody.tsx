@@ -171,33 +171,21 @@ function treeSource(
 function SpaceDraftHeader() {
   const { projectId, chatThreadId, changes, changesCommands, activeDocumentId, onPicked } =
     useWriteSources();
-  const shell = useShellTreeVersion();
   const shownDraft = useShownDraft(projectId, chatThreadId);
-  const showVersionChip = Boolean(shell?.offered);
-  const showChanges = changes.offered || changes.count > 0;
-  if (!showVersionChip && !showChanges) return null;
+  if (!changes.offered && changes.count === 0) return null;
   return (
-    <>
-      {showVersionChip ? (
-        <div className="flex items-center px-2 pb-1.5">
-          <TreeVersionChip projectId={projectId} />
-        </div>
-      ) : null}
-      {showChanges ? (
-        <ChangesSource
-          key={changes.drafts.map((draft) => draft.id).join()}
-          projectId={projectId}
-          scope={changes}
-          controller={changesCommands}
-          inline
-          isOpen={(file) =>
-            file.documentId === activeDocumentId &&
-            shownDraft(file.documentId)?.draftId === file.item.draftId
-          }
-          onPicked={onPicked}
-        />
-      ) : null}
-    </>
+    <ChangesSource
+      key={changes.drafts.map((draft) => draft.id).join()}
+      projectId={projectId}
+      scope={changes}
+      controller={changesCommands}
+      inline
+      isOpen={(file) =>
+        file.documentId === activeDocumentId &&
+        shownDraft(file.documentId)?.draftId === file.item.draftId
+      }
+      onPicked={onPicked}
+    />
   );
 }
 
@@ -625,7 +613,7 @@ export function SourcesBody({
               );
           }}
         >
-          <SourceTabs tabs={tabs} source={source} onSelect={setPicked} />
+          <SourceTabs projectId={projectId} tabs={tabs} source={source} onSelect={setPicked} />
           <div className="flex min-h-0 flex-1 flex-col">
             <SourceView key={source} source={source} />
           </div>
@@ -652,10 +640,12 @@ function SourceView({ source }: { source: SourceKey }) {
 }
 
 function SourceTabs({
+  projectId,
   tabs,
   source,
   onSelect,
 }: {
+  projectId: string;
   tabs: readonly SourceKey[];
   source: SourceKey;
   onSelect: (key: SourceKey) => void;
@@ -682,6 +672,7 @@ function SourceTabs({
         <span aria-hidden className="mx-1 h-4 w-px shrink-0 bg-border coarse:mx-0.5" />
         {TREE_TABS.map(tab)}
       </div>
+      <TreeVersionChip projectId={projectId} />
     </div>
   );
 }
