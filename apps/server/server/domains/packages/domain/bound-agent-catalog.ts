@@ -20,7 +20,7 @@ import type {
 } from "../ports/agent-revision-store.js";
 import { bindAgentNames, runsDifferently } from "./agent-binding-names.js";
 import { resolveAgentConfiguration } from "./agent-configuration.js";
-import { canInvokeInChat, canStartChat } from "./agent-invocation.js";
+import { canStartChat, listedForChat } from "./agent-invocation.js";
 import {
   type AgentModels,
   chooseAgentModel,
@@ -162,7 +162,7 @@ export function createBoundAgentCatalog(
         .filter(isError)
         .map((item) => (item.file === ownFile ? item.message : `${item.file}: ${item.message}`));
     }
-    if (asPrimary && !canInvokeInChat(definition.metadata)) {
+    if (asPrimary && !canStartChat(definition.metadata)) {
       return ["You can't start a chat with this Agent."];
     }
     const model = modelOf(definition);
@@ -191,7 +191,7 @@ export function createBoundAgentCatalog(
       effort: metadata?.effort ?? null,
       modelDefaults: metadata && pickerModelDefaults(metadata, choice, input.offeredModels),
       nameWarnings: entry.value ? resolveNode(names, entry.value).warnings : [],
-      primary: found?.definition ? canStartChat(found.definition.metadata) : true,
+      primary: found?.definition ? listedForChat(found.definition.metadata) : true,
       level: entry.level,
       shadows: entry.shadows,
       unavailableReasons: found ? reasonsOf(found) : [entry.clash ?? "Unavailable"],
@@ -434,7 +434,7 @@ export function createBoundAgentCatalog(
             savedNameWarnings: saved?.value ? resolveNode(savedNames, saved.value).warnings : [],
             saved: saved !== undefined,
             pickable: entry.value.agent.definition
-              ? canStartChat(entry.value.agent.definition.metadata)
+              ? listedForChat(entry.value.agent.definition.metadata)
               : true,
             shadows: saved?.shadows ?? [],
             hiddenBy: saved?.hiddenBy ?? null,

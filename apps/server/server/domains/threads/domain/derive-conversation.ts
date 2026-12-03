@@ -11,7 +11,7 @@ import type {
   AgentRevisionStore,
   BoundAgentCatalog,
 } from "../../packages/index.js";
-import { AgentSelectionError, canInvokeInChat } from "../../packages/index.js";
+import { AgentSelectionError, canStartChat } from "../../packages/index.js";
 import {
   type ProjectRepository,
   requireSpaceRole,
@@ -341,7 +341,7 @@ async function resolveDerivedBinding(
   const retained = await deps.agentRevisions.readThreadBinding(source.id);
   if (!retained) throw new Error("Source thread has no Agent binding");
   if (!selection || selection.definitionRevisionId === retained.revision?.id) {
-    if (!retained.revision || !canInvokeInChat(retained.revision.definition.metadata)) {
+    if (!retained.revision || !canStartChat(retained.revision.definition.metadata)) {
       throw new AgentSelectionError(retained.revision?.id ?? "generic subagent");
     }
     return retained;
