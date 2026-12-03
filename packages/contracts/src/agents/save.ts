@@ -2,7 +2,7 @@ import { z } from "zod";
 import { isUuid } from "../request-id.js";
 import type { AgentsLevel } from "./location.js";
 
-const levelSchema = z.enum(["user", "project"]);
+export const agentsLevelSchema = z.enum(["user", "project"]);
 
 export interface AgentFinding {
   file: string;
@@ -57,7 +57,7 @@ export interface AgentPackageStatus {
   findings: AgentFinding[];
 }
 export const agentPackageStatusSchema = z.object({
-  level: levelSchema,
+  level: agentsLevelSchema,
   folder: z.string(),
   state: z.enum(["saved", "unsaved", "removed"]),
   editDigest: z.string().nullable(),
@@ -85,7 +85,7 @@ export interface SaveOutcome {
   renamed: string[];
 }
 export const saveOutcomeSchema = z.object({
-  level: levelSchema,
+  level: agentsLevelSchema,
   folder: z.string(),
   outcome: z.enum(["saved", "failed", "unchanged"]),
   saveId: z.string().optional(),
@@ -105,7 +105,7 @@ export const saveAgentsRequestSchema = z.strictObject({
   projectId: agentsProjectIdSchema.optional(),
   packages: z.union([
     z.literal("all"),
-    z.array(z.strictObject({ level: levelSchema, folder: z.string() })),
+    z.array(z.strictObject({ level: agentsLevelSchema, folder: z.string() })),
   ]),
 });
 export type SaveAgentsRequest = z.infer<typeof saveAgentsRequestSchema>;
@@ -113,7 +113,7 @@ export const saveAgentsResponseSchema = z.object({ outcomes: z.array(saveOutcome
 
 export const undoSaveRequestSchema = z.strictObject({
   projectId: agentsProjectIdSchema.optional(),
-  level: levelSchema,
+  level: agentsLevelSchema,
   saveId: z.string().refine((value): boolean => isUuid(value), "must be a canonical UUID"),
 });
 export const undoSaveResponseSchema = z.object({

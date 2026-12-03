@@ -62,8 +62,8 @@ export function useCopyEntries(projectId: string) {
   const registry = useDocumentSessionRegistry();
   const driver = useCommandDriver();
   return useCallback(
-    (copy: ReadyCopy, selection: EntrySelection | null) => {
-      if (!driver) return;
+    async (copy: ReadyCopy, selection: EntrySelection | null) => {
+      if (!driver) return false;
       const request = copyRequest(copy);
       const copies = request.sources.map(({ expected, copyId }) => ({
         kind: expected.kind,
@@ -88,12 +88,13 @@ export function useCopyEntries(projectId: string) {
         rooms,
         request,
       };
-      void submitCommand(driver, { kind: COPY_KIND, lanes: [], body }).then(async (record) => {
-        if (!record) return;
-        revealPlaced(copy.into, copies, selection);
-        const answer = await driver.whenSettled(record.id);
-        if (answer?.state !== "done" || copyLeftOut(answer).length) leaveSelections(copies);
-      });
+      const record = await submitCommand(driver, { kind: COPY_KIND, lanes: [], body });
+      if (!record) return;
+      revealPlaced(copy.into, copies, selection);
+      const answer = await driver.whenSettled(record.id);
+      const copied = answer?.state === "done" && copyLeftOut(answer).length === 0;
+      if (!copied) leaveSelections(copies);
+      return copied;
     },
     [driver, projectId, registry],
   );

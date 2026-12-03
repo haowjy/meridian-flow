@@ -885,6 +885,10 @@ msgstr ""
 msgid "Agent definition"
 msgstr ""
 
+#: src/features/agents/agent-import-store.ts
+msgid "Agent files kept changing. Try the import again."
+msgstr "Agent 文件一直在变更。请重试导入。"
+
 #: src/features/project/shell/sidebar/AgentsSource.tsx
 msgid "Agent name"
 msgstr ""
@@ -2026,6 +2030,7 @@ msgstr ""
 #: src/features/outputs/OutputLinksTab.tsx
 #: src/features/project/context/CopyRows.tsx
 #: src/features/project/sharing/ShareSpaceDialog.tsx
+#: src/features/project/shell/sidebar/AgentsSource.tsx
 msgid "Couldn't copy"
 msgstr ""
 
@@ -2303,6 +2308,7 @@ msgid "Couldn't move"
 msgstr ""
 
 #: src/features/project/context/open-project-document.ts
+#: src/features/project/shell/sidebar/AgentsSource.tsx
 msgid "Couldn't open"
 msgstr ""
 

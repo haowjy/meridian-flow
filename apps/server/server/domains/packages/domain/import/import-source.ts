@@ -6,7 +6,10 @@ import { buildImportFiles } from "./import-files.js";
 
 type Review = Extract<InspectImportResponse, { ok: true }>;
 
-export function importSource(tree: FetchedTree, request: InspectImportRequest) {
+export function importSource(
+  tree: FetchedTree,
+  request: Pick<InspectImportRequest, "url" | "hint">,
+) {
   const location = parseGithubUrl(request.url);
   const explicitRef = location.segments.length > 0 ? (tree.ref ?? undefined) : undefined;
   const dialect = request.hint && "dialect" in request.hint ? request.hint.dialect : undefined;

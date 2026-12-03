@@ -17,12 +17,8 @@ export type AgentImportPhase =
   | {
       kind: "inspecting";
       url: string;
-      plugin?: string;
-      previous?: {
-        review: InspectSuccess;
-        selected: ReadonlySet<string>;
-        level: AgentsLevel;
-      };
+      level: AgentsLevel;
+      previous?: ImportReview;
     }
   | {
       kind: "review";
@@ -44,6 +40,8 @@ export type AgentImportPhase =
       title: string;
       packages: readonly ImportedPackage[];
     };
+
+type ImportReview = Extract<AgentImportPhase, { kind: "review" }>;
 
 export type AgentImportState = {
   open: boolean;
@@ -203,89 +201,67 @@ export function setImportUrl(projectId: string, url: string) {
   write(projectId, { ...current, phase: { kind: "paste", url, error: null } });
 }
 
-export async function inspectImportUrl(projectId: string, rawUrl: string, plugin?: string) {
-  const normalized = normalizeImportUrl(rawUrl);
-  if (!normalized) return;
+export async function inspectImportUrl(
+  projectId: string,
+  rawUrl: string,
+  options: { plugin?: string; level?: AgentsLevel } = {},
+) {
+  const url = normalizeImportUrl(rawUrl);
+  if (!url) return;
   const current = read(projectId);
   const previous =
-    plugin && current.phase.kind === "review"
-      ? {
-          review: current.phase.review,
-          selected: current.phase.selected,
-          level: current.phase.level,
-        }
-      : undefined;
+    current.phase.kind === "review"
+      ? current.phase
+      : current.phase.kind === "inspecting"
+        ? current.phase.previous
+        : undefined;
+  const level = options.level ?? previous?.level ?? (projectId ? current.defaultLevel : "user");
+  const plugin = options.plugin ?? previous?.review.plugin;
   abortInspect(projectId);
   const controller = new AbortController();
   inspectControllers.set(projectId, controller);
-  write(projectId, {
-    ...current,
-    phase: { kind: "inspecting", url: normalized, plugin, previous },
-  });
+  write(projectId, { ...current, phase: { kind: "inspecting", url, level, previous } });
+
+  let phase: AgentImportPhase;
+  function failed(error: string): AgentImportPhase {
+    return previous ? { ...previous, error } : { kind: "paste", url: rawUrl, error };
+  }
 
   try {
     const response = await inspectAgentImport(
       {
-        url: normalized,
+        url,
+        level,
         ...(projectId ? { projectId } : {}),
         ...(plugin ? { hint: { plugin } } : {}),
       },
       controller.signal,
     );
-    if (inspectControllers.get(projectId) !== controller) return;
-    inspectControllers.delete(projectId);
-    const latest = read(projectId);
-    if (!response.ok) {
-      const message = importFetchErrorMessage(response.error.code);
-      write(projectId, {
-        ...latest,
-        phase: previous
-          ? {
-              kind: "review",
-              url: normalized,
-              review: previous.review,
-              selected: previous.selected,
-              level: previous.level,
-              error: message,
-            }
-          : { kind: "paste", url: rawUrl, error: message },
-      });
-      return;
-    }
-    write(projectId, {
-      ...latest,
-      phase: {
-        kind: "review",
-        url: normalized,
-        review: response,
-        selected: new Set(response.items.map((item) => item.sourcePath)),
-        level: previous?.level ?? (projectId ? latest.defaultLevel : "user"),
-        error: null,
-      },
-    });
-  } catch (error) {
-    if (controller.signal.aborted || inspectControllers.get(projectId) !== controller) return;
-    inspectControllers.delete(projectId);
-    const latest = read(projectId);
-    const message =
-      error instanceof DOMException && error.name === "AbortError"
-        ? null
-        : t`Couldn't reach GitHub right now. Try again.`;
-    if (!message) return;
-    write(projectId, {
-      ...latest,
-      phase: previous
-        ? {
-            kind: "review",
-            url: normalized,
-            review: previous.review,
-            selected: previous.selected,
-            level: previous.level,
-            error: message,
-          }
-        : { kind: "paste", url: rawUrl, error: message },
-    });
+    phase = response.ok
+      ? {
+          kind: "review",
+          url,
+          review: response,
+          selected: new Set(
+            response.items
+              .filter(
+                ({ sourcePath }) =>
+                  !previous ||
+                  previous.review.plugin !== response.plugin ||
+                  previous.selected.has(sourcePath),
+              )
+              .map(({ sourcePath }) => sourcePath),
+          ),
+          level,
+          error: null,
+        }
+      : failed(importFetchErrorMessage(response.error.code));
+  } catch {
+    phase = failed(t`Couldn't reach GitHub right now. Try again.`);
   }
+  if (inspectControllers.get(projectId) !== controller) return;
+  inspectControllers.delete(projectId);
+  write(projectId, { ...read(projectId), phase });
 }
 
 export function cancelImportInspect(projectId: string) {
@@ -295,16 +271,7 @@ export function cancelImportInspect(projectId: string) {
   const { url, previous } = current.phase;
   write(projectId, {
     ...current,
-    phase: previous
-      ? {
-          kind: "review",
-          url,
-          review: previous.review,
-          selected: previous.selected,
-          level: previous.level,
-          error: null,
-        }
-      : { kind: "paste", url, error: null },
+    phase: previous ?? { kind: "paste", url, error: null },
   });
 }
 
@@ -328,8 +295,19 @@ export function toggleImportItem(projectId: string, sourcePath: string) {
 
 export function setImportLevel(projectId: string, level: AgentsLevel) {
   const current = read(projectId);
-  if (current.phase.kind !== "review") return;
-  write(projectId, { ...current, phase: { ...current.phase, level } });
+  const { phase } = current;
+  if (
+    (phase.kind !== "review" && phase.kind !== "inspecting") ||
+    (phase.kind === "inspecting" && !phase.previous) ||
+    phase.level === level
+  )
+    return;
+  // Toggling back can reuse the review still on screen.
+  if (phase.kind === "inspecting" && phase.previous?.level === level) {
+    cancelImportInspect(projectId);
+    return;
+  }
+  void inspectImportUrl(projectId, phase.url, { level });
 }
 
 export async function runAgentImport(
@@ -366,7 +344,10 @@ export async function runAgentImport(
           review,
           selected,
           level,
-          error: importFetchErrorMessage(response.error.code),
+          error:
+            response.error.code === "level-changed"
+              ? t`Agent files kept changing. Try the import again.`
+              : importFetchErrorMessage(response.error.code),
         },
       });
       return;

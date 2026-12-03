@@ -221,7 +221,12 @@ const inspect = (repo: string, plugin?: string) =>
   catalog.inspectImport({
     fetcher: cached,
     userId,
-    request: { url: source(repo), projectId, ...(plugin && { hint: { plugin } }) },
+    request: {
+      url: source(repo),
+      level: "project",
+      projectId,
+      ...(plugin && { hint: { plugin } }),
+    },
   });
 const tagged = await inspect("tagged");
 assert.ok(tagged.ok);
@@ -405,6 +410,7 @@ const declares = (name: string, repo: string, range: string, skills: string[], s
   `[dependencies.${name}]\nurl = "${source(repo)}"\nversion = "${range}"\nskills = ${JSON.stringify(skills)}\n` +
   (subpath ? `subpath = "${subpath}"\n` : "");
 const cSkill = "skills/third/SKILL.md";
+const cOwnSkill = "skills/fourth/SKILL.md";
 repos.set(
   "base",
   fakeRepo(
@@ -437,7 +443,10 @@ repos.set(
 );
 repos.set(
   "c",
-  fakeRepo({ "mars.toml": manifest("c") + declares("spare", "spare", "*", ["third"]) }),
+  fakeRepo({
+    "mars.toml": manifest("c") + declares("spare", "spare", "*", ["third"]),
+    [cOwnSkill]: skill("fourth"),
+  }),
 );
 repos.set(
   "gone",
@@ -456,7 +465,7 @@ const reviewDeps = async (url: string, projectId: string) => {
   const review = await catalog.inspectImport({
     fetcher: tracing,
     userId,
-    request: { projectId, url },
+    request: { projectId, url, level: "project" },
   });
   assert.ok(review.ok);
   return review;
@@ -473,6 +482,31 @@ const depsImport = async (repo: string, projectId = "dependencies") => {
   assert.ok(result.ok);
   return { review, packages: result.packages };
 };
+const userReview = await reviewDeps(source("c"), "empty-project");
+assert.deepEqual(userReview.dependencies, [{ name: "spare", title: "spare" }]);
+const homeC = await catalog.importPackage({
+  fetcher: tracing,
+  userId,
+  request: { url: source("c"), level: "user", pin: userReview.pin },
+  runWrite,
+});
+assert.ok(homeC.ok);
+assert.deepEqual(
+  homeC.packages.map(({ folder }) => folder),
+  ["packages/c/", "packages/spare/"],
+);
+const recheckedHome = await catalog.inspectImport({
+  fetcher: tracing,
+  userId,
+  request: { url: source("c"), projectId: "empty-project", level: "user" },
+});
+assert.ok(recheckedHome.ok);
+assert.deepEqual(
+  { taken: recheckedHome.taken, dependencies: recheckedHome.dependencies },
+  { taken: [], dependencies: [] },
+);
+console.log("Inspect at the user level excludes its own names and dependencies already there");
+
 const projectFiles = async (projectId = "dependencies") =>
   (await levelFiles.read({ level: "project", userId, projectId })).files;
 const firstDeps = await depsImport("a");

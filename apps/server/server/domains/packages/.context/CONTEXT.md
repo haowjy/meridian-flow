@@ -75,8 +75,10 @@ is in the [Agent definition][definitions] and [package][packages] pages.
   which live imports need it.
 - **Inspect and Import** are separate presses (`POST /api/agents/imports/inspect` and
   `POST /api/agents/imports`). Inspect returns a commit pin, selectable source paths, what
-  won't run or won't land, dependencies the level would gain, and the same package check Save
-  uses. It writes nothing.
+  won't run or won't land, dependencies the requested level would gain, and the same package check Save
+  uses. The request names the level even when it includes a project ID for catalog context.
+  Inspect uses the same destination folder as Import, so the existing package in that folder
+  does not count as a name conflict with itself. It writes nothing.
   Without an explicit URL ref, Mars picks the newest version tag from `listTags`, or the default
   branch if no tag is a version. A bare marketplace URL takes its first readable local plugin;
   an explicit plugin hint selects another. The other plugins' skill trees aren't part of that
@@ -88,7 +90,8 @@ is in the [Agent definition][definitions] and [package][packages] pages.
   Re-import adds selected files without replacing existing text and remembers the union of the
   selections. Import prepares new rooms outside the level's write key, then checks the folder and
   the creation paths again under the key. If another write changed the plan, Import prepares
-  against the new tree. The file writes, `import.toml`, baseline and Save commit together.
+  against the new tree, up to five attempts. If all five plans go stale, Import asks the
+  writer to try again and writes nothing. The file writes, `import.toml`, baseline and Save commit together.
   A broken or newer manifest lands unchanged with Save findings, not a fetch failure.
   Baselines use `AgentRevisionStore.keepSource` and `readSourceByDigest` at the `upstream`
   coordinate: just file bytes and a digest in `agent_package_revisions`, no definition rows.

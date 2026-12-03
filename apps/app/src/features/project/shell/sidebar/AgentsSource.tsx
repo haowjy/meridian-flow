@@ -15,6 +15,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { useDocumentSessionRegistry } from "@/client/account/account-context";
 import { useAgentFiles } from "@/client/query/useAgentFiles";
 import { type TreeViewResult, useTreeList } from "@/client/query/useProjectTree";
+import { notifyFailure } from "@/components/app/failure-toast";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
@@ -90,8 +91,8 @@ export function AgentsSource({
   const [pendingCopyOpenPath, setPendingCopyOpenPath] = useState<string | null>(null);
   useEffect(() => {
     if (!pendingCopyOpenPath || !trees.agents.tree) return;
-    const entry = trees.agents.tree.findPath(pendingCopyOpenPath);
-    if (entry?.kind !== "file") return;
+    const entry = copyFile(trees.agents.tree, pendingCopyOpenPath);
+    if (!entry) return;
     setPendingCopyOpenPath(null);
     onSelectFile("space", entry, { focus: true });
     onPicked?.();
@@ -182,32 +183,27 @@ export function AgentsSource({
         const projectTree = trees.agents.tree;
         if (!writable || !sourceTree || !projectTree) return null;
         const target = editCopyTarget(scheme, entry, sourceTree);
-        if (!target) return null;
+        if (!target || !copyFile(sourceTree, target.sourceEntry.path)) return null;
         return () => {
-          if (target.kind === "agent") {
-            const existing = projectTree.findPath(target.openPath);
-            if (existing?.kind === "file") {
-              onSelectFile("space", existing, { focus: true });
+          if (projectTree.findPath(target.openPath)) {
+            const file = copyFile(projectTree, target.openPath);
+            if (file) {
+              onSelectFile("space", file, { focus: true });
               onPicked?.();
-              return;
+            } else {
+              notifyFailure({ key: "agent-edit-copy", title: t`Couldn't open` });
             }
-          } else {
-            const existingFolder = projectTree.findFolder(`/.agents/skills/${target.slug}`);
-            if (existingFolder) {
-              const existingSkill = projectTree.findPath(target.openPath);
-              if (existingSkill?.kind === "file") {
-                onSelectFile("space", existingSkill, { focus: true });
-                onPicked?.();
-              }
-              return;
-            }
+            return;
           }
           void (async () => {
             const existingDir = projectTree.findFolder(target.destDirPath);
             const into =
               existingDir?.entryId ?? makeFolders(projectTree, actions.project, target.destDirPath);
-            if (!existingDir) {
-              await projectList.session?.whenSaved(AbortSignal.timeout(10_000));
+            if (
+              !existingDir &&
+              !(await projectList.session?.whenSaved(AbortSignal.timeout(10_000)))
+            ) {
+              throw new Error("The destination folder was not saved");
             }
             const sourceEntry = target.sourceEntry;
             const plan: ReadyCopy = {
@@ -238,9 +234,12 @@ export function AgentsSource({
                 },
               ],
             };
-            setPendingCopyOpenPath(target.openPath);
-            copyEntries(plan, null);
-          })();
+            const copied = await copyEntries(plan, null);
+            if (copied === false) throw new Error("Copy did not place the Agent files");
+            if (copied) setPendingCopyOpenPath(target.openPath);
+          })().catch((detail) => {
+            notifyFailure({ key: "agent-edit-copy", title: t`Couldn't copy`, detail });
+          });
         };
       },
     [
@@ -650,13 +649,22 @@ function NewLevelFileRow({
   );
 }
 
+function copyFile(tree: TreeView, path: string): TreeFile | undefined {
+  const entry = tree.findPath(path);
+  if (!entry || entry.kind === "file") return entry ?? undefined;
+  const skill = tree.findPath(`${path}/SKILL.md`);
+  if (skill?.kind === "file") return skill;
+  for (const id of tree.descendants(entry.entryId)) {
+    const child = tree.entry(id);
+    if (child?.kind === "file") return child;
+  }
+}
+
 function editCopyTarget(
   scheme: "space" | "home",
   entry: TreeEntry,
   sourceTree: TreeView,
 ): {
-  kind: "agent" | "skill";
-  slug: string;
   sourceEntry: TreeEntry;
   destDirPath: string;
   openPath: string;
@@ -668,8 +676,6 @@ function editCopyTarget(
     const agent = /^(?:packages\/[^/]+\/)?agents\/([^/]+)\.md$/.exec(at.path)?.[1];
     if (agent) {
       return {
-        kind: "agent",
-        slug: agent,
         sourceEntry: entry,
         destDirPath: "/.agents/agents",
         openPath: `/.agents/agents/${agent}.md`,
@@ -680,11 +686,9 @@ function editCopyTarget(
       const folder = sourceTree.findFolder(parentContextEntryPath(entry.path));
       if (!folder) return null;
       return {
-        kind: "skill",
-        slug: skill,
         sourceEntry: folder,
         destDirPath: "/.agents/skills",
-        openPath: `/.agents/skills/${skill}/SKILL.md`,
+        openPath: `/.agents/skills/${skill}`,
       };
     }
     return null;
@@ -692,11 +696,9 @@ function editCopyTarget(
   const skill = /^(?:packages\/[^/]+\/)?skills\/([^/]+)$/.exec(at.path)?.[1];
   if (!skill) return null;
   return {
-    kind: "skill",
-    slug: skill,
     sourceEntry: entry,
     destDirPath: "/.agents/skills",
-    openPath: `/.agents/skills/${skill}/SKILL.md`,
+    openPath: `/.agents/skills/${skill}`,
   };
 }
 

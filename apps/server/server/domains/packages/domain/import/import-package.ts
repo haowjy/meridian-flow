@@ -22,7 +22,7 @@ import {
 } from "../../ports/package-fetcher.js";
 import { sourceDigest } from "../compile-package.js";
 import { createFetchBudget } from "../fetch-budget.js";
-import { MARS_VERSION, selectPackageVersion } from "../mars.js";
+import { MARS_VERSION, selectVersion } from "../mars.js";
 import { folderOf } from "../package-levels.js";
 import type { createPackageSaver } from "../save-packages.js";
 import { parseGithubUrl } from "./github-source.js";
@@ -36,6 +36,7 @@ type Scope = Pick<ApplyFilesInput, "level" | "userId" | "projectId">;
 type Files = Record<string, string>;
 type Level = ReturnType<typeof levelImports>;
 const UPSTREAM_COORDINATE = "upstream";
+const MAX_IMPORT_ATTEMPTS = 5;
 type ImportPlan = {
   record: ImportRecord;
   title: string;
@@ -54,7 +55,7 @@ async function fetchForImport(
   try {
     if (!pin && parseGithubUrl(url).segments.length === 0) {
       const available = await fetcher.listTags(url, budget);
-      const choice = selectPackageVersion({
+      const choice = selectVersion({
         available: available.map(({ tag }) => tag),
         constraints: [["import", null]],
       });
@@ -73,19 +74,19 @@ async function fetchForImport(
   }
 }
 
-function destination(occupied: Set<string>, name: string) {
-  const stem = normalEntryName("folder", name);
-  let folder = folderOf(stem);
-  for (let n = 2; occupied.has(folder.slice(0, -1)); n++) {
+function destination(occupied: Set<string>, label: string) {
+  const stem = normalEntryName("folder", label);
+  let name = stem;
+  for (let n = 2; occupied.has(folderOf(name).slice(0, -1)); n++) {
     const suffix = ` (${n})`;
     const shortened = stem
       .slice(0, 255 - suffix.length)
       .replace(/[\uD800-\uDBFF]$/, "")
       .trimEnd();
-    folder = folderOf(shortened + suffix);
+    name = shortened + suffix;
   }
-  occupied.add(folder.slice(0, -1));
-  return folder;
+  occupied.add(folderOf(name).slice(0, -1));
+  return name;
 }
 
 function extendSelection(prior: ImportRecord | undefined, request?: readonly string[]) {
@@ -96,13 +97,23 @@ function extendSelection(prior: ImportRecord | undefined, request?: readonly str
 const graphOf = ({ held }: Level) =>
   [...held.values()].map(({ name, folderName, text }) => ({ name, folderName, text }));
 
+function placePlans({ occupied, held }: Level, plans: ImportPlan[]) {
+  const used = new Set(occupied);
+  return plans.map((plan) => {
+    const prior = held.get(plan.record.name);
+    return {
+      ...plan,
+      prior,
+      folderName: prior?.record ? prior.folderName : destination(used, plan.record.name),
+    };
+  });
+}
+
 function writesFor(level: Level, live: LevelFiles, plans: ImportPlan[]) {
-  const occupied = new Set(level.occupied);
   const changes: ApplyFilesInput["files"] = {};
   const writes: Array<{ folder: string; files: Files }> = [];
-  for (const { record, baseline, creates, root } of plans) {
-    const prior = level.held.get(record.name);
-    const folder = prior?.record ? folderOf(prior.folderName) : destination(occupied, record.name);
+  for (const { record, baseline, creates, root, prior, folderName } of placePlans(level, plans)) {
+    const folder = folderOf(folderName);
     const target = writeImportRecord(record);
     let changed = false;
     for (const [path, text] of Object.entries(creates)) {
@@ -260,21 +271,19 @@ export function createPackageImporter(deps: {
       if (!fetched.ok) return fetched;
       const { tree } = fetched;
       const source = importSource(tree, request);
-      const { projectId } = request;
-      const level = projectId ? "project" : "user";
+      const { level, projectId } = request;
       const live = levelImports(level, await levelFiles.read({ level, userId, projectId }));
-      const {
-        plans: [root, ...dependencies],
-        dropped,
-      } = await planImport(fetcher, budget, tree, source, live);
+      const { plans, dropped } = await planImport(fetcher, budget, tree, source, live);
+      const [root, ...dependencies] = placePlans(live, plans);
       const { findings, taken } = await saver.previewImport(userId, {
         projectId,
-        name: source.name,
+        level,
+        folderName: root.folderName,
         files: { ...root.baseline, [IMPORT_RECORD_PATH]: writeImportRecord(root.record) },
         items: source.items,
         held: new Set([...live.held.keys(), ...dependencies.map(({ record }) => record.name)]),
-        dependencies: dependencies.map(({ record, baseline }) => ({
-          name: record.name,
+        dependencies: dependencies.map(({ folderName, baseline }) => ({
+          folderName,
           files: baseline,
         })),
       });
@@ -321,7 +330,7 @@ export function createPackageImporter(deps: {
       const source = importSource(fetched.tree, request);
       const { level, projectId } = request;
       const scope: Scope = { level, userId, projectId };
-      for (;;) {
+      for (let attempt = 0; attempt < MAX_IMPORT_ATTEMPTS; attempt++) {
         const snapshot = await levelFiles.read(scope);
         const here = levelImports(level, snapshot);
         const { plans } = await planImport(
@@ -371,6 +380,13 @@ export function createPackageImporter(deps: {
             packages: outcome.map((saved) => ({ level, folder: saved.folder, outcome: saved })),
           };
       }
+      return {
+        ok: false,
+        error: {
+          code: "level-changed",
+          message: "Agent files kept changing. Try the import again.",
+        },
+      };
     },
   };
 }

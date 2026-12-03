@@ -69,7 +69,7 @@ export function AgentImportDialogHost({ projectId }: { projectId: string }) {
             url: phase.url,
             review: phase.previous.review,
             selected: phase.previous.selected,
-            level: phase.previous.level,
+            level: phase.level,
             error: null,
           }
         : null;
@@ -108,8 +108,9 @@ export function AgentImportDialogHost({ projectId }: { projectId: string }) {
         projectId={projectId}
         error={reviewPhase.kind === "review" ? reviewPhase.error : null}
         switching={reviewPhase.kind === "switching"}
+        changingCollection={phase.kind === "inspecting" && phase.previous?.level === phase.level}
         importing={reviewPhase.kind === "importing"}
-        onSelectPlugin={(plugin) => void inspectImportUrl(projectId, reviewPhase.url, plugin)}
+        onSelectPlugin={(plugin) => void inspectImportUrl(projectId, reviewPhase.url, { plugin })}
         onToggleItem={(sourcePath) => toggleImportItem(projectId, sourcePath)}
         onLevelChange={(level) => setImportLevel(projectId, level)}
         onImport={() => void runAgentImport(projectId, queryClient, accountId)}
@@ -299,6 +300,7 @@ function ReviewStep({
   projectId,
   error,
   switching,
+  changingCollection,
   importing,
   onSelectPlugin,
   onToggleItem,
@@ -311,6 +313,7 @@ function ReviewStep({
   projectId: string;
   error: string | null;
   switching: boolean;
+  changingCollection: boolean;
   importing: boolean;
   onSelectPlugin: (plugin: string) => void;
   onToggleItem: (sourcePath: string) => void;
@@ -458,12 +461,14 @@ function ReviewStep({
         <SegmentedTabs<AgentsLevel>
           label={t`Import destination`}
           value={level}
-          onChange={(next) => {
-            if (!busy) onLevelChange(next);
-          }}
+          onChange={onLevelChange}
           options={[
-            { value: "project", label: t`This project`, disabled: busy || !projectId },
-            { value: "user", label: t`All my projects`, disabled: busy },
+            {
+              value: "project",
+              label: t`This project`,
+              disabled: importing || changingCollection || !projectId,
+            },
+            { value: "user", label: t`All my projects`, disabled: importing || changingCollection },
           ]}
         />
       </div>

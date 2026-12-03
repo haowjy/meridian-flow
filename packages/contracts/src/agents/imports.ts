@@ -1,5 +1,10 @@
 import { z } from "zod";
-import { agentFindingSchema, agentsProjectIdSchema, saveOutcomeSchema } from "./save.js";
+import {
+  agentFindingSchema,
+  agentsLevelSchema,
+  agentsProjectIdSchema,
+  saveOutcomeSchema,
+} from "./save.js";
 
 export const importDialectSchema = z.enum([
   "agent-skills",
@@ -19,23 +24,22 @@ const pinSchema = z.object({
   ref: z.string().min(1).nullable(),
   path: z.string(),
 });
-const sourceSchema = z.strictObject({
-  url: z.string().min(1),
-  hint: hintSchema.optional(),
-  projectId: agentsProjectIdSchema.optional(),
-});
-
-export const inspectImportRequestSchema = sourceSchema;
-export const importPackageRequestSchema = sourceSchema
-  .extend({
-    pin: pinSchema,
-    level: z.enum(["project", "user"]),
-    selection: z.array(z.string().min(1)).optional(),
+export const inspectImportRequestSchema = z
+  .strictObject({
+    url: z.string().min(1),
+    hint: hintSchema.optional(),
+    projectId: agentsProjectIdSchema.optional(),
+    level: agentsLevelSchema,
   })
   .refine(({ level, projectId }) => level !== "project" || projectId !== undefined, {
     path: ["projectId"],
     message: "A project import needs a projectId",
   });
+
+export const importPackageRequestSchema = inspectImportRequestSchema.safeExtend({
+  pin: pinSchema,
+  selection: z.array(z.string().min(1)).optional(),
+});
 
 export const importFetchFailureSchema = z.object({
   ok: z.literal(false),

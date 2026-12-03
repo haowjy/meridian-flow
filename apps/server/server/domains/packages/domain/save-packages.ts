@@ -20,7 +20,6 @@ import {
   manifestFindings,
   type PackageDiagnostic,
 } from "./compile-package.js";
-import { readPackageImport } from "./import/import-record.js";
 import { dependenciesOf, reachableDependencies } from "./import/level-imports.js";
 import { defaultManifest } from "./level-packages.js";
 import { agentPath, MANIFEST_PATH, skillSlugOf } from "./mars.js";
@@ -282,9 +281,7 @@ export function createPackageSaver(input: {
         const savedPackage = await savedPackageOf(saved);
         const findings = orderedFindings(findingsOf(pkg, held));
         const changes = changesOf(savedPackage?.files, pkg, level, folder);
-        const files = (pkg ?? savedPackage)?.files;
-        const read = files && readPackageImport(files);
-        const record = read && "record" in read ? read.record : undefined;
+        const record = (pkg ?? savedPackage)?.importRecord;
         const unsaved = changes.length > 0 || findings.some(isError);
         const state = !pkg && saved ? "removed" : unsaved ? "unsaved" : "saved";
         result.push({
@@ -324,21 +321,19 @@ export function createPackageSaver(input: {
     userId: string,
     input: {
       projectId?: string;
-      name: string;
+      level: AgentsLevel;
+      folderName: string;
       files: Record<string, string>;
       items: { kind: "agent" | "skill"; name: string }[];
       held: ReadonlySet<string>;
-      dependencies: Array<{ name: string; files: Record<string, string> }>;
+      dependencies: Array<{ folderName: string; files: Record<string, string> }>;
     },
   ) {
-    const level = input.projectId ? "project" : "user";
+    const { level, folderName } = input;
     const [builtin, user, project] = await levels.saved(userId, input.projectId);
     const target = level === "project" ? project : user;
-    const existing = target.imports.find(({ package: pkg }) => {
-      const read = readPackageImport(pkg.files);
-      return read && "record" in read && read.record.name === input.name;
-    });
-    const folder = folderOf(existing?.name ?? input.name);
+    const existing = target.imports.find(({ name }) => name === folderName);
+    const folder = folderOf(folderName);
     const pkg = levels.compile({
       coordinate: `${level}/${folder.slice(0, -1)}`,
       files: input.files,
@@ -369,26 +364,21 @@ export function createPackageSaver(input: {
       .filter(({ kind, name }) => names[kind].has(name))
       .map(({ kind, name }) => ({ kind, name }));
     if (effective) {
+      const dependencyFolders = new Set(input.dependencies.map(({ folderName }) => folderName));
       const after = others.map((entry) =>
         entry.level === level
           ? {
               ...entry,
               imports: [
-                ...entry.imports.filter(
-                  (item) =>
-                    !input.dependencies.some(({ name }) => {
-                      const imported = readPackageImport(item.package.files);
-                      return imported && "record" in imported && imported.record.name === name;
-                    }),
-                ),
-                ...input.dependencies.map(({ name, files }) => ({
+                ...entry.imports.filter(({ name }) => !dependencyFolders.has(name)),
+                ...input.dependencies.map(({ folderName: name, files }) => ({
                   name,
                   package: levels.compile({
                     coordinate: `${level}/${folderOf(name).slice(0, -1)}`,
                     files,
                   }),
                 })),
-                { name: existing?.name ?? input.name, package: effective },
+                { name: folderName, package: effective },
               ],
             }
           : entry,

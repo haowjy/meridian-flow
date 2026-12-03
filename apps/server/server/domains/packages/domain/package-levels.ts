@@ -98,12 +98,20 @@ export function createPackageLevels(input: {
     const read = async (level: AgentsLevel): Promise<LivePackageLevel> => {
       const live = await input.levelFiles.read({ level, userId, projectId });
       const split = splitLevel(level, live);
+      const imports = split.imports.map((item) => ({
+        name: item.name,
+        package: compile(item.source),
+      }));
       return {
         level,
         root: split.root ? compile(split.root) : null,
-        imports: split.imports.map((item) => ({ name: item.name, package: compile(item.source) })),
+        imports,
         held: importsByName(
-          split.imports.map(({ name, source }) => ({ name, files: source.files })),
+          imports.map(({ name, package: pkg }) => ({
+            name,
+            files: pkg.files,
+            record: pkg.importRecord,
+          })),
           live.directories,
         ),
       };

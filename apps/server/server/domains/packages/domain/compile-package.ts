@@ -1,7 +1,11 @@
 import type { ReasoningLevel } from "@meridian/contracts/agents";
 import { canonicalizeJsonObject } from "../../../shared/canonical-json.js";
 import { sha256 } from "./helpers.js";
-import { IMPORT_RECORD_PATH, readPackageImport } from "./import/import-record.js";
+import {
+  IMPORT_RECORD_PATH,
+  type ImportRecord,
+  readPackageImport,
+} from "./import/import-record.js";
 import {
   type AgentFields,
   type AgentModelEntry,
@@ -73,6 +77,7 @@ export interface CompiledPackage {
   skills: Array<{ slug: string; diagnostics: PackageDiagnostic[] }>;
   findings: PackageDiagnostic[];
   dependencyNames: string[];
+  importRecord?: ImportRecord;
 }
 
 export const isError = (item: { severity: string }): boolean => item.severity === "error";
@@ -86,9 +91,8 @@ export function compilePackage(
   const prepared = readPackage(files);
   const verdict = checkFiles(files, Object.keys(problems));
   const manifest = compileManifest(verdict, files, problems);
-  const imported = readPackageImport(files);
-  const unresolved =
-    imported && "record" in imported ? imported.record.taken.unresolved : undefined;
+  const { record: importRecord, finding: importFinding } = readPackageImport(files);
+  const unresolved = importRecord?.taken.unresolved;
   const packageErrors = manifest.filter(isError);
   const skills = readSkills(prepared, verdict, problems, packageErrors);
 
@@ -126,9 +130,10 @@ export function compilePackage(
     skills: [...skills].map(([slug, diagnostics]) => ({ slug, diagnostics })),
     agents,
     dependencyNames: verdict.missing_dependencies.map(({ name }) => name),
+    importRecord,
     findings: distinct([
       ...manifest,
-      ...(imported && "finding" in imported ? [imported.finding] : []),
+      ...(importFinding ? [importFinding] : []),
       ...(unresolved
         ? [
             flow(IMPORT_RECORD_PATH, "dependency-unresolved", unresolved, "warning", [

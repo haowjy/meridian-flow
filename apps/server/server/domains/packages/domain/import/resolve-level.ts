@@ -16,7 +16,7 @@ import {
   type ResolvedDependency,
   readPackage,
   resolveGraph,
-  selectedItems,
+  selectItems,
   skillSlugOf,
 } from "../mars.js";
 import type { ImportRecord } from "./import-record.js";
@@ -242,7 +242,7 @@ export async function resolveLevel({
     for (const { record } of roots) {
       const root = packages.get(record.name);
       if (!root) continue;
-      const { items } = selectedItems({ root, packages });
+      const { items } = selectItems({ root, packages });
       for (const { package: name, kind, slug } of items) {
         if (name === null) continue;
         const keys = selected.get(name) ?? new Set<string>();

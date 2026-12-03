@@ -2,12 +2,13 @@ import type { AgentsLevel } from "@meridian/contracts/agents";
 import type { LevelFiles } from "../../ports/agent-level-files.js";
 import { PACKAGES_DIR, splitLevel } from "../level-packages.js";
 import { MANIFEST_PATH, readManifest } from "../mars.js";
-import { IMPORT_RECORD_PATH, readPackageImport } from "./import-record.js";
+import { IMPORT_RECORD_PATH, type ImportRecord, readPackageImport } from "./import-record.js";
 
 export function levelImports(level: AgentsLevel, live: LevelFiles) {
   const entries = splitLevel(level, live).imports.map(({ name, source }) => ({
     name,
     files: source.files,
+    record: readPackageImport(source.files).record,
   }));
   const occupied = new Set([
     ...live.directories,
@@ -17,22 +18,25 @@ export function levelImports(level: AgentsLevel, live: LevelFiles) {
   return { occupied, held: importsByName(entries, live.directories) };
 }
 
-function importEntry(folderName: string, files: Record<string, string>) {
-  const text = files[IMPORT_RECORD_PATH];
-  const read = readPackageImport(files);
-  const record = read && "record" in read ? read.record : undefined;
-  return { name: record?.name ?? folderName, folderName, record, text, files };
+function importEntry(folderName: string, files: Record<string, string>, record?: ImportRecord) {
+  return {
+    name: record?.name ?? folderName,
+    folderName,
+    record,
+    text: files[IMPORT_RECORD_PATH],
+    files,
+  };
 }
 
 export type LevelImport = ReturnType<typeof importEntry>;
 
 export function importsByName(
-  entries: { name: string; files: Record<string, string> }[],
+  entries: { name: string; files: Record<string, string>; record?: ImportRecord }[],
   directories: string[] = [],
 ) {
   const result = new Map<string, LevelImport>();
-  for (const { name, files } of entries) {
-    const entry = importEntry(name, files);
+  for (const { name, files, record } of entries) {
+    const entry = importEntry(name, files, record);
     const previous = result.get(entry.name);
     if (!previous || (!previous.record && entry.record)) result.set(entry.name, entry);
   }

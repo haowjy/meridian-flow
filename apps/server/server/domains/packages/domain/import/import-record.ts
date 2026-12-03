@@ -70,7 +70,10 @@ export function readImportRecord(text: string): ImportRecordRead {
 
 export const writeImportRecord = (record: ImportRecord): string => stringify(record);
 
-export function readPackageImport(files: Record<string, string>): ImportRecordRead | undefined {
+export function readPackageImport(files: Record<string, string>): {
+  record?: ImportRecord;
+  finding?: AgentFinding;
+} {
   const text = files[IMPORT_RECORD_PATH];
-  return text === undefined ? undefined : readImportRecord(text);
+  return text === undefined ? {} : readImportRecord(text);
 }

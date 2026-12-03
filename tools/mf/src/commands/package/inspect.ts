@@ -3,9 +3,16 @@ import {
   type InspectImportResponse,
   inspectImportResponseSchema,
 } from "@meridian/contracts/agents";
-import { CliError } from "../../core/cli-error";
-import { type CommandSpec, flag, requirePositional, stringOption } from "../../core/command";
+import { CliError, usageError } from "../../core/cli-error";
+import {
+  type CommandContext,
+  type CommandSpec,
+  flag,
+  requirePositional,
+  stringOption,
+} from "../../core/command";
 import { jsonResponse, type Session } from "../../core/session";
+import { resolveProjectId } from "../project/resolve";
 
 type Review = Extract<InspectImportResponse, { ok: true }>;
 
@@ -16,6 +23,23 @@ export async function inspect(session: Session, request: InspectImportRequest): 
   });
   if (!result.ok) throw new CliError("http_error", result.error.message, { details: result.error });
   return result;
+}
+
+export const packageLevelOptions = {
+  "all-projects": {
+    type: "boolean",
+    description: "Target ~/.agents/ instead of the project",
+  },
+  project: { type: "string", description: "Project ID (defaults to the oldest project)" },
+} satisfies CommandSpec["options"];
+
+export async function packageScope(ctx: CommandContext, session: Session) {
+  const project = stringOption(ctx, "project");
+  if (flag(ctx, "all-projects")) {
+    if (project) throw usageError("--project cannot be used with --all-projects");
+    return { level: "user" } as const;
+  }
+  return { level: "project", projectId: await resolveProjectId(session, project) } as const;
 }
 
 function shape(files: Review["tree"]["files"], depth: number): string[] {
@@ -39,6 +63,7 @@ export const packageInspectCommand: CommandSpec = {
   args: "<url>",
   route: "POST /api/agents/imports/inspect",
   options: {
+    ...packageLevelOptions,
     depth: { type: "string", description: "Directory levels in the printed shape (default 2)" },
     files: { type: "boolean", description: "List every file" },
   },
@@ -49,7 +74,8 @@ export const packageInspectCommand: CommandSpec = {
   async run(ctx) {
     const depth = Number(stringOption(ctx, "depth") ?? 2);
     const url = requirePositional(ctx, 0, "<url>");
-    const review = await inspect(await ctx.session(), { url });
+    const session = await ctx.session();
+    const review = await inspect(session, { url, ...(await packageScope(ctx, session)) });
     ctx.out.result(
       review,
       ({ pin, title, tree: { repo, files, used }, items, leftOut, findings }) =>

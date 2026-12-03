@@ -11,7 +11,8 @@ that budget in the error before the whole archive is read. Smaller fixtures chec
 Inspect writes nothing, chooses the highest version tag instead of HEAD, uses the same
 commit for Import, and doesn't share cached trees across credentials. They also check
 that a hand-made folder survives, two Imports end in one package, adding a skill keeps
-the original one, and both Agent levels save. README-only and broken or newer manifests
+the original one, and both Agent levels save. Inspecting an existing account import from a
+project does not count its own names or already-held dependencies. README-only and broken or newer manifests
 land as files with Save findings. Unsafe destination spellings stay out.
 
 The dependency fixtures install A with one skill from a nested Base package, then B with a
@@ -25,6 +26,7 @@ On a running stack with a project, run:
 
 ```sh
 ./mf package inspect https://github.com/anthropics/skills
+./mf package inspect https://github.com/anthropics/skills --all-projects
 ./mf package import https://github.com/anthropics/skills
 ./mf package import https://github.com/mattpocock/skills
 ./mf package import https://github.com/anthropics/skills --all-projects
