@@ -23,12 +23,14 @@ lines. The synthetic result for a tool call a failed turn never finished says th
 call "did not finish", never that an error interrupted it. Requests and summary
 inputs are built from blocks, never from `turn.error`.
 
-## Guidance follows the bake
+## Guidance follows held access
 
-Model-visible guidance to call `thread_history` is frozen in prompt bytes.
-`historyReadableAt` resolves it against the held surface at that point,
-including for a compaction summary or settled handoff seed, so a later registry
-change can't rewrite an old summary's sentence.
+Handoff settlement uses `historyReadableAt` to decide whether to mention
+`thread_history` in the stored seed. It reads the held surface at the chosen
+turn, falling back to the registry if there is no bake. Compaction stores the
+summary body and generates its leading sentence when projecting history. The
+projector checks the compaction bake against the effective path’s held
+snapshot, not the live registry or the advertised tool list.
 
 [kb-connected]: https://github.com/haowjy/meridian-flow-docs/blob/main/kb/wiki/agents/conversations.md
 [kb-from]: https://github.com/haowjy/meridian-flow-docs/blob/main/kb/wiki/agents/conversations.md
