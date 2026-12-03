@@ -1,9 +1,10 @@
 import { t } from "@lingui/core/macro";
 import { type AgentsLevel, agentsRootOf } from "@meridian/contracts/agents";
 import type { DocumentId, ProjectId } from "@meridian/contracts/runtime";
-import { useCallback, useState } from "react";
+import { useCallback, useMemo, useSyncExternalStore } from "react";
 import {
   useAccountEpochSignal,
+  useAccountId,
   useDocumentSessionRegistry,
 } from "@/client/account/account-context";
 import { readUpstreamAgentFile } from "@/client/api/agents-api";
@@ -13,20 +14,47 @@ import { useEntryActions } from "@/features/project/context/entry-drag/entry-act
 import { makeLevelFile, useAgentFileDocument } from "./agent-file-document";
 import { writeFirstText } from "./agent-file-template";
 
+let pendingKeys = new Set<string>();
+const listeners = new Set<() => void>();
+
+function subscribe(listener: () => void) {
+  listeners.add(listener);
+  return () => {
+    listeners.delete(listener);
+  };
+}
+
+const snapshot = () => pendingKeys;
+
+function setPending(key: string, pending: boolean) {
+  const next = new Set(pendingKeys);
+  if (pending) next.add(key);
+  else next.delete(key);
+  pendingKeys = next;
+  for (const listener of listeners) listener();
+}
+
 const AGENTS_SCHEMES = ["space", "home"] as const;
 
 export function useTakeUpstreamFile(projectId: string) {
   const accountSignal = useAccountEpochSignal();
+  const accountId = useAccountId();
   const registry = useDocumentSessionRegistry();
   const entryActions = useEntryActions(projectId);
   const trees = useProjectTreeViews(projectId, AGENTS_SCHEMES, {});
   const documentOf = useAgentFileDocument(projectId);
-  const [pendingKey, setPendingKey] = useState<string | null>(null);
+  const pending = useSyncExternalStore(subscribe, snapshot, snapshot);
+  const keyOf = useCallback(
+    (level: AgentsLevel, path: string) =>
+      JSON.stringify([accountId, level, level === "project" ? projectId : null, path]),
+    [accountId, projectId],
+  );
 
   const take = useCallback(
     async ({ level, path }: { level: AgentsLevel; path: string }): Promise<boolean> => {
-      const key = `${level}:${path}`;
-      setPendingKey(key);
+      const key = keyOf(level, path);
+      if (pendingKeys.has(key)) return false;
+      setPending(key, true);
       try {
         const upstream = await readUpstreamAgentFile(accountSignal, {
           level,
@@ -47,8 +75,7 @@ export function useTakeUpstreamFile(projectId: string) {
           registry.retain(owner, [lease]);
           try {
             const session = registry.get(lease);
-            await session.whenLocalPersistenceSynced();
-            session.replaceCodeText(upstream.text, "source");
+            await session.replaceCodeText(upstream.text);
           } finally {
             registry.release(owner);
           }
@@ -79,7 +106,7 @@ export function useTakeUpstreamFile(projectId: string) {
         });
         return false;
       } finally {
-        setPendingKey((current) => (current === key ? null : current));
+        setPending(key, false);
       }
     },
     [
@@ -87,6 +114,7 @@ export function useTakeUpstreamFile(projectId: string) {
       documentOf,
       entryActions.account,
       entryActions.project,
+      keyOf,
       projectId,
       registry,
       trees.home.tree,
@@ -94,8 +122,11 @@ export function useTakeUpstreamFile(projectId: string) {
     ],
   );
 
-  return {
-    take,
-    isPending: (level: AgentsLevel, path: string) => pendingKey === `${level}:${path}`,
-  };
+  return useMemo(
+    () => ({
+      take,
+      isPending: (level: AgentsLevel, path: string) => pending.has(keyOf(level, path)),
+    }),
+    [take, pending, keyOf],
+  );
 }

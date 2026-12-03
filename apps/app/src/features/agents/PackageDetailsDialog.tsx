@@ -77,7 +77,7 @@ export function PackageDetailsDialog({
     status?.state !== "removed" &&
     !hasDuplicateImport &&
     (importInfo !== null || hasUnreadableImport);
-  const updateState = pkg ? updates.stateOf(pkg) : null;
+  const updateState = pkg ? updates.stateOf(pkg, status) : null;
   const undoable = writable && pkg !== null && Boolean(importInfo?.undoable);
   const deletedUpstream = importInfo?.deleted ?? [];
   const changes = status?.changes ?? [];

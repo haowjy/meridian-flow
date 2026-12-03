@@ -263,7 +263,7 @@ export function createPackageSaver(input: {
     const result: AgentPackageStatus[] = [];
     for (const current of all) {
       const { level, held: imports } = current;
-      const history = updateHistory(imports, load);
+      const history = updateHistory(current, load);
       const here = packagesOf(current);
       const held = new Set<string>(imports.keys());
       const edges = new Map(

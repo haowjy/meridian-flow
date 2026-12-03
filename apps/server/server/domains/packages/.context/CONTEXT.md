@@ -116,15 +116,21 @@ is in the [Agent definition][definitions] and [package][packages] pages.
   imports use the same GitHub tag or ref selection as Inspect and keep the selected plugin.
   Update compares the kept baseline, the new upstream files and Live. It replaces or removes
   untouched text, creates absent new files and leaves edits and deletions alone. If the old
-  baseline is missing, it only creates missing upstream files. A dependency no longer reached
+  baseline is missing, it only creates missing upstream files and keeps all existing text. Undo
+  stays unavailable without the old baseline. A dependency no longer reached
   by any chosen import loses its import record and untouched files. Its folder goes to Trash
   only if no writer files remain.
   Up to date writes nothing. The files query gives Agent and skill rows their upstream
   comparison and the import its missing baseline paths. `GET /api/agents/upstream-file`
   reads a package-relative file from that same kept baseline, not the saved version or GitHub.
+- Import, Update, and Undo prepare new rooms outside the level write key, then recheck the
+  import records and the parts of the dependency graph or placement that the plan used. A
+  changed graph replans; typing in a normal file does not. The file writer merges or keeps
+  concurrent edits, and Update records what actually changed for Undo.
 - **Undo update uses the same live write key.** `POST /api/agents/imports/update/undo`
   reads the whole update group named in `[previous]` before writing. An incomplete group or
-  missing snapshot leaves Live alone. Undo merges a replacement back to its earlier text,
+  missing snapshot leaves Live alone, as does a retired dependency whose name or import record
+  path is already occupied. The files query uses the same Undo eligibility check. Undo merges a replacement back to its earlier text,
   removes a creation only if untouched and recreates a deletion only if still absent.
   An added dependency's record marks that it had no prior version. The requested package
   holds the records and deleted paths of retired dependencies so Undo can restore them without

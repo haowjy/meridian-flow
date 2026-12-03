@@ -126,7 +126,11 @@ export function DocumentIdentityBar({
             show={showChip && !placementOpen}
             onChooseHome={() => setFieldOpen(true)}
           />
-          <AgentFileState projectId={projectId} document={document} />
+          <AgentFileState
+            projectId={projectId}
+            document={document}
+            writable={!readOnly && !draftItemKey}
+          />
           <ReviewChangesButton document={document} />
           <DocumentVersionMenu projectId={projectId} document={document} />
         </div>

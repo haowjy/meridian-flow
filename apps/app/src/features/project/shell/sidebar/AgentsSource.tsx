@@ -382,10 +382,12 @@ export function AgentsSource({
           },
         ];
         if (writable) {
+          const taking = takeUpstream.isPending(row.level, row.path);
           upstreamGroup.push({
             id: "take-upstream",
-            label: <Trans>Take upstream's</Trans>,
+            label: taking ? <Trans>Taking…</Trans> : <Trans>Take upstream's</Trans>,
             icon: RotateCcw,
+            disabled: taking,
           });
         }
         groups.push(upstreamGroup);

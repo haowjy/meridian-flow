@@ -668,6 +668,8 @@ const paths = Object.fromEntries(
     "delete",
     "remove-edited",
     "writer-only",
+    "matches-next",
+    "matches-new",
   ].map((name) => [name, pathFor(name)]),
 );
 function revision(names: string[], changed: string[] = []) {
@@ -680,13 +682,31 @@ function revision(names: string[], changed: string[] = []) {
 }
 const v1: Record<string, string> = {
   "mars.toml": manifest("updating"),
-  ...revision(["untouched", "replace", "edit", "stay-deleted", "delete", "remove-edited"]),
+  ...revision([
+    "untouched",
+    "replace",
+    "edit",
+    "stay-deleted",
+    "delete",
+    "remove-edited",
+    "matches-next",
+  ]),
 };
 const v2: Record<string, string> = {
   "mars.toml": v1["mars.toml"],
   ...revision(
-    ["untouched", "replace", "edit", "stay-deleted", "create", "create-edit", "collision"],
-    ["replace", "edit", "stay-deleted"],
+    [
+      "untouched",
+      "replace",
+      "edit",
+      "stay-deleted",
+      "create",
+      "create-edit",
+      "collision",
+      "matches-next",
+      "matches-new",
+    ],
+    ["replace", "edit", "stay-deleted", "matches-next"],
   ),
 };
 release("updating", "v1.0.0", older, v1);
@@ -699,6 +719,8 @@ write(paths.edit, `${v1[paths.edit]}Writer's edit\n`);
 write(paths["remove-edited"], `${v1[paths["remove-edited"]]}Keep me\n`);
 write(paths.collision, `${skill("collision")}Writer's file\n`);
 write(paths["writer-only"], skill("writer-only"));
+write(paths["matches-next"], v2[paths["matches-next"]]);
+write(paths["matches-new"], v2[paths["matches-new"]]);
 remove(paths["stay-deleted"]);
 const beforeUpdate = await read();
 release("updating", "v2.0.0", latest, v2);
@@ -718,7 +740,15 @@ assert.deepEqual(updated.packages, [
   },
 ]);
 const after = await read();
-for (const name of ["untouched", "edit", "collision", "remove-edited", "writer-only"])
+for (const name of [
+  "untouched",
+  "edit",
+  "collision",
+  "remove-edited",
+  "writer-only",
+  "matches-next",
+  "matches-new",
+])
   assert.equal(after[folder + paths[name]], beforeUpdate[folder + paths[name]]);
 for (const name of ["replace", "create", "create-edit"])
   assert.equal(after[folder + paths[name]], v2[paths[name]]);
@@ -807,6 +837,65 @@ console.log(
   "Missing baselines preserved writer text and prevented Undo; malformed and duplicate records returned errors",
 );
 
+release("typing", "v1.0.0", older, {
+  "mars.toml": manifest("typing"),
+  [one]: "The old opening.\nThe old ending.\n",
+});
+const typingFolder = await take("typing");
+release("typing", "v2.0.0", latest, {
+  "mars.toml": manifest("typing"),
+  [one]: "The old opening.\nA new ending.\n",
+});
+let typingAttempts = 0;
+const typingUpdate = await changeCatalog.updateImport({
+  fetcher: tracing,
+  userId,
+  request: { ...scope, folder: typingFolder },
+  runWrite: (operation) =>
+    runWrite(async () => {
+      if (++typingAttempts === 1) {
+        changeFiles.write(scope.level, "agents/unrelated.md", "An unrelated edit.\n");
+        changeFiles.write(
+          scope.level,
+          typingFolder + one,
+          "A writer's opening.\nThe old ending.\n",
+        );
+      }
+      return operation();
+    }),
+});
+assert.ok(typingUpdate.ok && typingUpdate.status === "updated", JSON.stringify(typingUpdate));
+assert.equal(typingAttempts, 1);
+assert.equal((await read())["agents/unrelated.md"], "An unrelated edit.\n");
+assert.equal((await read())[typingFolder + one], "A writer's opening.\nA new ending.\n");
+assert.deepEqual((await recordAt(typingFolder)).previous?.replaced, [one]);
+assert.ok((await undo(typingFolder)).ok);
+assert.equal((await read())[typingFolder + one], "A writer's opening.\nThe old ending.\n");
+console.log("Update merged typing at the write boundary and Undo kept it");
+
+let graphAttempts = 0;
+const graphUpdate = await changeCatalog.updateImport({
+  fetcher: tracing,
+  userId,
+  request: { ...scope, folder: typingFolder },
+  runWrite: (operation) =>
+    runWrite(async () => {
+      if (++graphAttempts === 1) {
+        const path = typingFolder + "import.toml";
+        changeFiles.write(
+          scope.level,
+          path,
+          `# Writer edited the import record\n${(await read())[path]}`,
+        );
+      }
+      return operation();
+    }),
+});
+assert.ok(graphUpdate.ok && graphUpdate.status === "updated", JSON.stringify(graphUpdate));
+assert.equal(graphAttempts, 2);
+assert.equal((await recordAt(typingFolder)).taken.commit, latest);
+console.log("Update replanned when an import record changed at the write boundary");
+
 const marketplace = repos.get("market");
 assert.ok(marketplace);
 release("market", "v1.0.0", older, marketplace.files);
@@ -866,6 +955,17 @@ assert.equal((await read())["packages/old-dep/import.toml"], undefined);
 assert.equal((await read())["packages/old-dep/README.md"], "Writer's notes");
 assert.equal((await read())[`packages/old-dep/${two}`], undefined);
 assert.equal((await packageStatus(otherRequester))?.state, "saved");
+const retiredRecordPath = "packages/old-dep/import.toml";
+changeFiles.write(scope.level, retiredRecordPath, "[malformed");
+assert.equal((await packageStatus(requester))?.import?.undoable, false);
+assert.equal((await packageStatus("packages/shared/"))?.import?.undoable, false);
+assert.deepEqual(await undo("packages/shared/"), {
+  ok: false,
+  error: { code: "nothing_to_undo", message: "There is no update to undo." },
+});
+assert.equal((await read())[retiredRecordPath], "[malformed");
+changeFiles.remove(scope.level, retiredRecordPath);
+assert.equal((await packageStatus(requester))?.import?.undoable, true);
 const cohortUndo = await undo("packages/shared/");
 assert.ok(cohortUndo.ok);
 assert.deepEqual(

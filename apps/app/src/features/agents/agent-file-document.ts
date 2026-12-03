@@ -1,4 +1,5 @@
 import { type AgentsLevel, agentsRootOf } from "@meridian/contracts/agents";
+import { useCallback } from "react";
 import { useProjectTreeViews } from "@/client/query/useProjectTree";
 import { makeFolders, type TreeActions } from "@/core/project-tree/tree-actions";
 import type { TreeView } from "@/core/project-tree/tree-view";
@@ -16,12 +17,19 @@ export function makeLevelFile(
 
 export function useAgentFileDocument(projectId: string) {
   const trees = useProjectTreeViews(projectId, AGENTS_SCHEMES, {});
-  return (level: AgentsLevel, path: string): string | null => {
-    const root = agentsRootOf(level);
-    const tree = root.scheme === "home" ? trees.home.tree : trees.space.tree;
-    const entry = tree?.findPath(`/${[root.path, path].filter(Boolean).join("/")}`);
-    return entry?.kind === "file" ? entry.documentId : null;
-  };
+  const {
+    space: { tree: space },
+    home: { tree: home },
+  } = trees;
+  return useCallback(
+    (level: AgentsLevel, path: string): string | null => {
+      const root = agentsRootOf(level);
+      const tree = root.scheme === "home" ? home : space;
+      const entry = tree?.findPath(`/${[root.path, path].filter(Boolean).join("/")}`);
+      return entry?.kind === "file" ? entry.documentId : null;
+    },
+    [home, space],
+  );
 }
 
 export function useOpenAgentFile(projectId: string) {

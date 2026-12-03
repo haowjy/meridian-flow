@@ -38,11 +38,12 @@ export function planUpdate({
     const old = baseline === null ? undefined : fileAt(baseline, path);
     const next = fileAt(upstream, path);
     const text = fileAt(live, path);
+    if (text === next) continue;
     if (baseline === null) {
-      if (text === undefined && next !== undefined) {
+      if (text === undefined) {
         applyFiles[path] = { target: next };
         plan.created.push(path);
-      } else if (text !== next) {
+      } else {
         plan.keptEdited.push(path);
       }
     } else if (old !== next) {

@@ -1,11 +1,11 @@
 import { t } from "@lingui/core/macro";
-import type { UpdateImportResponse } from "@meridian/contracts/agents";
+import type { AgentPackageStatus, UpdateImportResponse } from "@meridian/contracts/agents";
 import { type QueryClient, useQueryClient } from "@tanstack/react-query";
 import { useSyncExternalStore } from "react";
 import { useAccountId } from "@/client/account/account-context";
 import { undoAgentUpdate, updateAgentImport } from "@/client/api/agents-api";
-import { invalidateAgentReads } from "@/client/query/useAgentFiles";
-import type { PackageRef } from "./package-save";
+import { invalidateAgentReads, latestAgentFiles } from "@/client/query/useAgentFiles";
+import { type PackageRef, statusOf } from "./package-save";
 
 export type PackageUpdateEntry = Extract<
   UpdateImportResponse,
@@ -15,11 +15,14 @@ export type PackageUpdateEntry = Extract<
 export type PackageUpdateState =
   | { kind: "updating" }
   | { kind: "up-to-date" }
-  | { kind: "updated"; packages: PackageUpdateEntry[] }
+  | { kind: "updated"; packages: PackageUpdateEntry[]; basis: string }
   | { kind: "failed"; message: string }
   | { kind: "undoing" }
   | { kind: "undone"; packages: string[] }
   | { kind: "undo-failed"; message: string };
+
+const signature = (status: AgentPackageStatus | undefined) =>
+  JSON.stringify([status?.editDigest, status?.import?.commit, status?.saveId]);
 
 const states = new Map<string, PackageUpdateState>();
 const listeners = new Set<() => void>();
@@ -67,9 +70,10 @@ async function runUpdate(
       publish();
       return;
     }
-    states.set(key, { kind: "updated", packages: response.packages });
-    publish();
     await invalidateAgentReads(queryClient, projectId, accountId);
+    const status = statusOf(latestAgentFiles(queryClient, projectId)?.packages, ref);
+    states.set(key, { kind: "updated", packages: response.packages, basis: signature(status) });
+    publish();
   } catch {
     states.set(key, { kind: "failed", message: t`Couldn't reach the server. Try again.` });
     publish();
@@ -121,12 +125,15 @@ export function usePackageUpdates(projectId: string) {
   );
   return {
     revision: seen,
-    stateOf: (ref: PackageRef): PackageUpdateState | null =>
-      states.get(keyOf(projectId, ref)) ?? null,
+    stateOf: (
+      ref: PackageRef,
+      status: AgentPackageStatus | undefined,
+    ): PackageUpdateState | null => {
+      const state = states.get(keyOf(projectId, ref));
+      if (state?.kind === "updated" && state.basis !== signature(status)) return null;
+      return state ?? null;
+    },
     update: (ref: PackageRef) => runUpdate(queryClient, accountId, projectId, ref),
     undo: (ref: PackageRef) => runUndo(queryClient, accountId, projectId, ref),
-    clear: (ref: PackageRef) => {
-      if (states.delete(keyOf(projectId, ref))) publish();
-    },
   };
 }

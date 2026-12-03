@@ -1967,7 +1967,7 @@ msgstr ""
 msgid "Compare with"
 msgstr ""
 
-#: src/features/agents/AgentFileState.tsx
+#: src/features/agents/UpstreamFileActions.tsx
 #: src/features/project/shell/sidebar/AgentsSource.tsx
 msgid "Compare with upstream"
 msgstr ""
@@ -7204,13 +7204,14 @@ msgstr ""
 msgid "Take"
 msgstr ""
 
-#: src/features/agents/AgentFileState.tsx
 #: src/features/agents/PackageDetailsDialog.tsx
+#: src/features/agents/UpstreamFileActions.tsx
 #: src/features/project/shell/sidebar/AgentsSource.tsx
 msgid "Take upstream's"
 msgstr ""
 
-#: src/features/agents/AgentFileState.tsx
+#: src/features/agents/UpstreamFileActions.tsx
+#: src/features/project/shell/sidebar/AgentsSource.tsx
 msgid "Taking…"
 msgstr ""
 
@@ -8145,8 +8146,8 @@ msgstr ""
 msgid "Uploads for {name}"
 msgstr ""
 
-#: src/features/agents/AgentFileState.tsx
 #: src/features/agents/SavedDiffDialog.tsx
+#: src/features/agents/UpstreamFileActions.tsx
 msgid "Upstream"
 msgstr ""
 
@@ -8154,7 +8155,7 @@ msgstr ""
 msgid "Upstream ({upstreamRef})"
 msgstr ""
 
-#: src/features/agents/AgentFileState.tsx
+#: src/features/agents/UpstreamFileActions.tsx
 msgid "Upstream actions"
 msgstr ""
 

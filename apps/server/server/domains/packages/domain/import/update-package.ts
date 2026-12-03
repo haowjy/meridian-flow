@@ -10,7 +10,6 @@ import type {
   AgentLevelFiles,
   ApplyFilesInput,
   FileChanges,
-  LevelFiles,
 } from "../../ports/agent-level-files.js";
 import type { AgentRevisionStore } from "../../ports/agent-revision-store.js";
 import type { PackageFetcher } from "../../ports/package-fetcher.js";
@@ -38,22 +37,20 @@ import {
 import { fileAt, planUndoUpdate, planUpdate } from "./plan-update.js";
 import { resolveLevel } from "./resolve-level.js";
 import { hasPrevious, updateHistory } from "./update-history.js";
+import {
+  failImport as fail,
+  type ImportLevel as Here,
+  type RunWrite,
+  type ImportScope as Scope,
+  writeImportLevel,
+} from "./write-import-level.js";
 
 type Files = Record<string, string>;
 type Edits = ApplyFilesInput["files"];
-type RunWrite = <T>(operation: () => Promise<T>) => Promise<T>;
-type Scope = Pick<ApplyFilesInput, "level" | "userId" | "projectId">;
 type Args = { userId: string; request: UpdateImportRequest; runWrite: RunWrite };
-type Here = ReturnType<typeof levelImports>;
 
-const fail = (code: string, message: string) => ({ ok: false as const, error: { code, message } });
 const unavailable = () => fail("baseline_unavailable", "The earlier version isn't available.");
 const noUndo = () => fail("nothing_to_undo", "There is no update to undo.");
-const levelChanged = () => fail("level-changed", "Agent files changed. Try again.");
-const importRecords = (here: Here) =>
-  [...here.byFolder.values()]
-    .filter(({ text }) => text !== undefined)
-    .map(({ folderName, text }) => [folderName, text]);
 const inFolder = (folder: string, files: Edits): Edits =>
   Object.fromEntries(Object.entries(files).map(([path, edit]) => [folder + path, edit]));
 
@@ -98,26 +95,6 @@ export function createPackageUpdater({
   store: AgentRevisionStore;
   levelFiles: AgentLevelFiles;
 }) {
-  const snapshot = async (scope: Scope) => {
-    const live = await levelFiles.read(scope);
-    return { live, here: levelImports(scope.level, live) };
-  };
-
-  async function apply<T>(
-    scope: Scope,
-    unchanged: (current: LevelFiles) => boolean,
-    runWrite: RunWrite,
-    edits: Pick<ApplyFilesInput, "files" | "pruneFolders">,
-    finish: (result: FileChanges) => Promise<T>,
-  ) {
-    const prepared = await levelFiles.prepareFiles({ ...scope, ...edits });
-    return runWrite(async () => {
-      // Rooms for new files must be bound before taking the level write key.
-      if (!unchanged(await levelFiles.read(scope))) return levelChanged();
-      return finish(await prepared.applyFiles());
-    });
-  }
-
   return {
     async updateImport({
       fetcher,
@@ -126,296 +103,320 @@ export function createPackageUpdater({
       runWrite,
     }: Args & { fetcher: PackageFetcher }): Promise<UpdateImportResponse> {
       const { folder, ...scope } = { ...request, userId };
-      const { here: initial } = await snapshot(scope);
-      const target = requestedImport(initial, folder);
-      if (!target.ok) return target;
-      const { record } = target;
-      const source = sourceOf(record);
-      if (!source) return fail("import_unreadable", "import.toml doesn't name an upstream source.");
       const load = baselineReader(store);
-      const old = await load(record.taken.baseline);
       const budget = createFetchBudget();
-      const resolved = record.plugin
-        ? { dependencies: [] }
-        : await resolveLevel({
-            fetcher,
-            budget,
-            baseline: ({ taken }) => load(taken.baseline),
-            held: initial.held,
-            focus: { record, files: old ?? target.entry.files },
-            refresh: [record.name],
-          });
-
-      let upstream: Files;
-      let taken: ImportTaken;
-      if (resolved.upstream) {
-        const { row, files, commit } = resolved.upstream;
-        upstream = files;
-        taken = {
-          url: row.url,
-          version: row.version ?? undefined,
-          commit,
-          subpath: row.subpath ?? undefined,
-          translator: MARS_VERSION,
-          unresolved: resolved.unresolved,
-        };
-      } else {
-        if (!record.url)
-          return fail(
-            "dependency_unresolved",
-            resolved.unresolved ?? "No chosen import reaches this dependency.",
-          );
-        // A graph error must not stop the chosen import's own files from updating.
-        const fetched = await fetchForImport(fetcher, source, budget);
-        if (!fetched.ok) return fetched;
-        const translated = importSource(fetched.tree, source);
-        if (record.plugin && translated.plugin !== record.plugin)
-          return fail("plugin_not_found", "The selected plugin is no longer in this repository.");
-        upstream = translated.build(record.items).files;
-        taken = {
-          url: translated.upstream,
-          version: fetched.tree.ref ?? undefined,
-          commit: fetched.tree.commit,
-          subpath: translated.subpath,
-          translator: MARS_VERSION,
-          unresolved: resolved.unresolved,
-        };
-      }
-
-      const { live, here } = await snapshot(scope);
-      if (!isDeepStrictEqual(importRecords(initial), importRecords(here))) return levelChanged();
-      const update = randomUUID();
-      const members: string[] = [];
-      const occupied = new Set(here.occupied);
-      async function plan(name: string, next: ImportTaken, upstream: Files, recordOnly = false) {
-        const prior = here.held.get(name);
-        const current = prior?.record;
-        const baseline = await load(current?.taken.baseline);
-        const moved =
-          !current ||
-          current.taken.commit !== next.commit ||
-          current.taken.translator !== next.translator ||
-          current.taken.unresolved !== next.unresolved;
-        if (!recordOnly && !moved && (!baseline || isDeepStrictEqual(baseline, upstream))) return;
-        const edits = planUpdate({
-          baseline: recordOnly ? upstream : current ? (baseline ?? null) : {},
-          upstream,
-          live: prior?.files ?? {},
-        });
-        const previous: ImportPrevious = {
-          ...(current ? current.taken : { added: true as const }),
-          update,
-          members,
-          replaced: edits.replaced,
-          created: edits.created,
-          deleted: edits.deleted,
-        };
-        const record: ImportRecord = {
-          ...current,
-          name,
-          taken: {
-            ...next,
-            baseline: sourceDigest({ coordinate: UPSTREAM_COORDINATE, files: upstream }),
-          },
-          previous,
-        };
-        return {
-          record,
-          previous,
-          edits,
-          upstream,
-          folder: folderOf(prior?.folderName ?? destination(occupied, name)),
-          base: prior?.text,
-        };
-      }
-
-      const plans = (
-        await Promise.all([
-          plan(record.name, taken, upstream),
-          ...resolved.dependencies.map(({ name, row, files, commit }) =>
-            plan(
-              name,
-              {
-                url: row.url,
-                version: row.version ?? undefined,
-                commit,
-                subpath: row.subpath ?? undefined,
-                translator: MARS_VERSION,
-                unresolved: here.held.get(name)?.record?.taken.unresolved,
-              },
-              files,
-            ),
-          ),
-        ])
-      ).filter((item) => item !== undefined);
-      const reachable = resolved.reachable;
-      if (reachable) {
-        const manifests = new Map(
-          plans.flatMap(({ record, edits }) =>
-            Object.hasOwn(edits.applyFiles, MANIFEST_PATH)
-              ? [[record.name, edits.applyFiles[MANIFEST_PATH].target] as const]
-              : [],
-          ),
-        );
-        const children = (name: string) => {
-          const text = manifests.has(name)
-            ? manifests.get(name)
-            : here.held.get(name)?.files[MANIFEST_PATH];
-          return text === undefined ? [] : Object.keys(dependenciesOf({ [MANIFEST_PATH]: text }));
-        };
-        for (const { name, record } of here.held.values()) {
-          if (!record?.url) continue;
-          for (const used of reachableDependencies(name, children)) reachable.add(used);
-        }
-      }
-      const removals = reachable
-        ? await Promise.all(
-            [...here.held.values()].flatMap((entry) => {
-              const record = entry.record;
-              if (!record || record.url || reachable.has(record.name)) return [];
-              return [
-                load(record.taken.baseline).then((baseline) => ({
-                  folder: folderOf(entry.folderName),
-                  folderName: entry.folderName,
-                  base: entry.text,
-                  record,
-                  edits: planUpdate({
-                    baseline: baseline ?? null,
-                    upstream: {},
-                    live: entry.files,
-                  }),
-                })),
-              ];
-            }),
-          )
-        : [];
-      // When only dependencies changed, the requested package still carries the group's Undo.
-      if (
-        !plans.some((plan) => plan.record.name === record.name) &&
-        (plans.length || removals.length)
-      ) {
-        const metadata = await plan(record.name, taken, upstream, true);
-        if (metadata) plans.unshift(metadata);
-      }
-      if (!plans.length) return { ok: true, status: "up-to-date", packages: [] };
-
-      members.push(...plans.map(({ record }) => record.name));
-      const owner = plans.find((plan) => plan.record.name === record.name);
-      if (owner && removals.length) {
-        owner.previous.removed = removals.map(
-          ({ folderName, record: { previous: _, ...record }, edits }) => ({
-            folder: folderName,
-            record,
-            deleted: edits.deleted,
-          }),
-        );
-      }
-
-      const files: Edits = {};
-      for (const change of [...plans, ...removals]) {
-        Object.assign(files, inFolder(change.folder, change.edits.applyFiles));
-        files[change.folder + IMPORT_RECORD_PATH] = {
-          base: change.base,
-          target: "previous" in change ? writeImportRecord(change.record) : undefined,
-        };
-      }
-      return apply(
+      return writeImportLevel<UpdateImportResponse>(
+        levelFiles,
         scope,
-        (current) => isDeepStrictEqual(live, current),
         runWrite,
-        {
-          files,
-          pruneFolders: removals.map(({ folderName }) => `${PACKAGES_DIR}${folderName}`),
-        },
-        async (result) => {
-          await Promise.all(
-            plans.map(({ upstream }) => store.keepSource(UPSTREAM_COORDINATE, upstream)),
-          );
-          const packages = [...plans, ...removals].map(({ folder, edits }) => {
-            const { applyFiles: _, ...lists } = edits;
+        async (here) => {
+          const target = requestedImport(here, folder);
+          if (!target.ok) return { answer: target };
+          const { record } = target;
+          const source = sourceOf(record);
+          if (!source)
             return {
-              folder,
-              ...lists,
-              ...actualPaths(result, folder, edits),
-              skipped: Object.keys(edits.applyFiles).filter((path) => {
-                const outcome = result[folder + path]?.outcome;
-                return outcome === "skipped" || outcome === "kept";
-              }),
+              answer: fail("import_unreadable", "import.toml doesn't name an upstream source."),
             };
-          });
-          const corrections: Edits = {};
-          for (const { record, previous, folder, edits } of plans) {
-            const base = files[folder + IMPORT_RECORD_PATH].target;
-            const target = writeImportRecord({
-              ...record,
-              previous: {
-                ...previous,
-                ...actualPaths(result, folder, edits),
-                removed: previous.removed?.map((item) => ({
-                  ...item,
-                  deleted: item.deleted.filter(
-                    (path) => result[folderOf(item.folder) + path]?.outcome === "deleted",
-                  ),
-                })),
-              },
-            });
-            if (base !== target) corrections[folder + IMPORT_RECORD_PATH] = { base, target };
+          const old = await load(record.taken.baseline);
+          const resolved = record.plugin
+            ? { dependencies: [] }
+            : await resolveLevel({
+                fetcher,
+                budget,
+                baseline: ({ taken }) => load(taken.baseline),
+                held: here.held,
+                focus: { record, files: old ?? target.entry.files },
+                refresh: [record.name],
+              });
+
+          let upstream: Files;
+          let taken: ImportTaken;
+          if (resolved.upstream) {
+            const { row, files, commit } = resolved.upstream;
+            upstream = files;
+            taken = {
+              url: row.url,
+              version: row.version ?? undefined,
+              commit,
+              subpath: row.subpath ?? undefined,
+              translator: MARS_VERSION,
+              unresolved: resolved.unresolved,
+            };
+          } else {
+            if (!record.url)
+              return {
+                answer: fail(
+                  "dependency_unresolved",
+                  resolved.unresolved ?? "No chosen import reaches this dependency.",
+                ),
+              };
+            // A graph error must not stop the chosen import's own files from updating.
+            const fetched = await fetchForImport(fetcher, source, budget);
+            if (!fetched.ok) return { answer: fetched };
+            const translated = importSource(fetched.tree, source);
+            if (record.plugin && translated.plugin !== record.plugin)
+              return {
+                answer: fail(
+                  "plugin_not_found",
+                  "The selected plugin is no longer in this repository.",
+                ),
+              };
+            upstream = translated.build(record.items).files;
+            taken = {
+              url: translated.upstream,
+              version: fetched.tree.ref ?? undefined,
+              commit: fetched.tree.commit,
+              subpath: translated.subpath,
+              translator: MARS_VERSION,
+              unresolved: resolved.unresolved,
+            };
           }
-          if (Object.keys(corrections).length)
-            await (await levelFiles.prepareFiles({ ...scope, files: corrections })).applyFiles();
-          return { ok: true as const, status: "updated" as const, packages };
+
+          const update = randomUUID();
+          const members: string[] = [];
+          const occupied = new Set(here.occupied);
+          async function plan(
+            name: string,
+            next: ImportTaken,
+            upstream: Files,
+            recordOnly = false,
+          ) {
+            const prior = here.held.get(name);
+            const current = prior?.record;
+            const baseline = await load(current?.taken.baseline);
+            const moved =
+              !current ||
+              current.taken.commit !== next.commit ||
+              current.taken.translator !== next.translator ||
+              current.taken.unresolved !== next.unresolved;
+            if (!recordOnly && !moved && (!baseline || isDeepStrictEqual(baseline, upstream)))
+              return;
+            const edits = planUpdate({
+              baseline: recordOnly ? upstream : current ? (baseline ?? null) : {},
+              upstream,
+              live: prior?.files ?? {},
+            });
+            const previous: ImportPrevious = {
+              ...(current ? current.taken : { added: true as const }),
+              update,
+              members,
+              replaced: edits.replaced,
+              created: edits.created,
+              deleted: edits.deleted,
+            };
+            const record: ImportRecord = {
+              ...current,
+              name,
+              taken: {
+                ...next,
+                baseline: sourceDigest({ coordinate: UPSTREAM_COORDINATE, files: upstream }),
+              },
+              previous,
+            };
+            return {
+              record,
+              previous,
+              edits,
+              upstream,
+              folder: folderOf(current && prior ? prior.folderName : destination(occupied, name)),
+              newFolder: !current,
+              base: current ? prior?.text : undefined,
+            };
+          }
+
+          const plans = (
+            await Promise.all([
+              plan(record.name, taken, upstream),
+              ...resolved.dependencies.map(({ name, row, files, commit }) =>
+                plan(
+                  name,
+                  {
+                    url: row.url,
+                    version: row.version ?? undefined,
+                    commit,
+                    subpath: row.subpath ?? undefined,
+                    translator: MARS_VERSION,
+                    unresolved: here.held.get(name)?.record?.taken.unresolved,
+                  },
+                  files,
+                ),
+              ),
+            ])
+          ).filter((item) => item !== undefined);
+          const reachable = resolved.reachable;
+          if (reachable) {
+            const manifests = new Map(
+              plans.flatMap(({ record, edits }) =>
+                Object.hasOwn(edits.applyFiles, MANIFEST_PATH)
+                  ? [[record.name, edits.applyFiles[MANIFEST_PATH].target] as const]
+                  : [],
+              ),
+            );
+            const children = (name: string) => {
+              const text = manifests.has(name)
+                ? manifests.get(name)
+                : here.held.get(name)?.files[MANIFEST_PATH];
+              return text === undefined
+                ? []
+                : Object.keys(dependenciesOf({ [MANIFEST_PATH]: text }));
+            };
+            for (const { name, record } of here.held.values()) {
+              if (!record?.url) continue;
+              for (const used of reachableDependencies(name, children)) reachable.add(used);
+            }
+          }
+          const removals = reachable
+            ? await Promise.all(
+                [...here.held.values()].flatMap((entry) => {
+                  const record = entry.record;
+                  if (!record || record.url || reachable.has(record.name)) return [];
+                  return [
+                    load(record.taken.baseline).then((baseline) => ({
+                      folder: folderOf(entry.folderName),
+                      folderName: entry.folderName,
+                      base: entry.text,
+                      record,
+                      edits: planUpdate({
+                        baseline: baseline ?? null,
+                        upstream: {},
+                        live: entry.files,
+                      }),
+                    })),
+                  ];
+                }),
+              )
+            : [];
+          // When only dependencies changed, the requested package still carries the group's Undo.
+          if (
+            !plans.some((plan) => plan.record.name === record.name) &&
+            (plans.length || removals.length)
+          ) {
+            const metadata = await plan(record.name, taken, upstream, true);
+            if (metadata) plans.unshift(metadata);
+          }
+          if (!plans.length) return { answer: { ok: true, status: "up-to-date", packages: [] } };
+
+          members.push(...plans.map(({ record }) => record.name));
+          const owner = plans.find((plan) => plan.record.name === record.name);
+          if (owner && removals.length) {
+            owner.previous.removed = removals.map(
+              ({ folderName, record: { previous: _, ...record }, edits }) => ({
+                folder: folderName,
+                record,
+                deleted: edits.deleted,
+              }),
+            );
+          }
+
+          const files: Edits = {};
+          for (const change of [...plans, ...removals]) {
+            Object.assign(files, inFolder(change.folder, change.edits.applyFiles));
+            files[change.folder + IMPORT_RECORD_PATH] = {
+              base: change.base,
+              target: "previous" in change ? writeImportRecord(change.record) : undefined,
+            };
+          }
+          return {
+            files,
+            pruneFolders: removals.map(({ folderName }) => `${PACKAGES_DIR}${folderName}`),
+            recheck: (current) =>
+              plans.every(
+                ({ folder, newFolder }) => !newFolder || !current.occupied.has(folder.slice(0, -1)),
+              ),
+            finish: async (result) => {
+              await Promise.all(
+                plans.map(({ upstream }) => store.keepSource(UPSTREAM_COORDINATE, upstream)),
+              );
+              const packages = [...plans, ...removals].map(({ folder, edits }) => {
+                const { applyFiles: _, ...lists } = edits;
+                return {
+                  folder,
+                  ...lists,
+                  ...actualPaths(result, folder, edits),
+                  skipped: Object.keys(edits.applyFiles).filter((path) => {
+                    const outcome = result[folder + path]?.outcome;
+                    return outcome === "skipped" || outcome === "kept";
+                  }),
+                };
+              });
+              const corrections: Edits = {};
+              for (const { record, previous, folder, edits } of plans) {
+                const base = files[folder + IMPORT_RECORD_PATH].target;
+                const target = writeImportRecord({
+                  ...record,
+                  previous: {
+                    ...previous,
+                    ...actualPaths(result, folder, edits),
+                    removed: previous.removed?.map((item) => ({
+                      ...item,
+                      deleted: item.deleted.filter(
+                        (path) => result[folderOf(item.folder) + path]?.outcome === "deleted",
+                      ),
+                    })),
+                  },
+                });
+                if (base !== target) corrections[folder + IMPORT_RECORD_PATH] = { base, target };
+              }
+              if (Object.keys(corrections).length)
+                await (
+                  await levelFiles.prepareFiles({ ...scope, files: corrections })
+                ).applyFiles();
+              return { ok: true as const, status: "updated" as const, packages };
+            },
+          };
         },
+        { dependencies: true },
       );
     },
 
     async undoImportUpdate({ userId, request, runWrite }: Args): Promise<UndoUpdateResponse> {
       const { folder, ...scope } = { ...request, userId };
-      const { here } = await snapshot(scope);
-      const target = requestedImport(here, folder);
-      if (!target.ok) return target.error.code === "import_not_found" ? noUndo() : target;
-      if (!hasPrevious(target.record)) return noUndo();
-      const history = await updateHistory(here.held, baselineReader(store))(target.record.previous);
-      if (history.status !== "ready")
-        return history.status === "incomplete" ? noUndo() : unavailable();
-      const files: Edits = {};
-      const packages: string[] = [];
-      const pruneFolders: string[] = [];
-      for (const { entry, record, oldBaseline, newBaseline, removed } of history.members) {
-        if ("added" in record.previous) pruneFolders.push(`${PACKAGES_DIR}${entry.folderName}`);
-        const folder = folderOf(entry.folderName);
-        packages.push(folder);
-        Object.assign(
-          files,
-          inFolder(
-            folder,
-            planUndoUpdate({
-              previous: record.previous,
-              oldBaseline,
-              newBaseline,
-              live: entry.files,
-            }),
-          ),
-        );
-        for (const item of removed) {
-          const folder = folderOf(item.folder);
-          if (
-            here.occupied.has(folder + IMPORT_RECORD_PATH) ||
-            here.held.get(item.record.name)?.record
-          )
-            return noUndo();
+      const load = baselineReader(store);
+      return writeImportLevel<UndoUpdateResponse>(levelFiles, scope, runWrite, async (here) => {
+        const target = requestedImport(here, folder);
+        if (!target.ok)
+          return { answer: target.error.code === "import_not_found" ? noUndo() : target };
+        if (!hasPrevious(target.record)) return { answer: noUndo() };
+        const { previous } = target.record;
+        const history = await updateHistory(here, load)(previous);
+        if (history.status !== "ready")
+          return { answer: history.status === "incomplete" ? noUndo() : unavailable() };
+        const files: Edits = {};
+        const packages: string[] = [];
+        const pruneFolders: string[] = [];
+        for (const { entry, record, oldBaseline, newBaseline, removed } of history.members) {
+          if ("added" in record.previous) pruneFolders.push(`${PACKAGES_DIR}${entry.folderName}`);
+          const folder = folderOf(entry.folderName);
           packages.push(folder);
-          files[folder + IMPORT_RECORD_PATH] = { target: writeImportRecord(item.record) };
-          for (const path of item.deleted) files[folder + path] = { target: item.baseline?.[path] };
+          Object.assign(
+            files,
+            inFolder(
+              folder,
+              planUndoUpdate({
+                previous: record.previous,
+                oldBaseline,
+                newBaseline,
+                live: entry.files,
+              }),
+            ),
+          );
+          for (const item of removed) {
+            const folder = folderOf(item.folder);
+            packages.push(folder);
+            files[folder + IMPORT_RECORD_PATH] = { target: writeImportRecord(item.record) };
+            for (const path of item.deleted)
+              files[folder + path] = { target: item.baseline?.[path] };
+          }
         }
-      }
-      return apply(
-        scope,
-        (current) =>
-          isDeepStrictEqual(importRecords(here), importRecords(levelImports(scope.level, current))),
-        runWrite,
-        { files, pruneFolders },
-        async () => ({ ok: true as const, packages }),
-      );
+        return {
+          files,
+          pruneFolders,
+          recheck: async (current) =>
+            (await updateHistory(current, load)(previous)).status === "ready",
+          finish: async () => ({ ok: true, packages }),
+        };
+      });
     },
 
     async upstreamFile(
@@ -424,7 +425,7 @@ export function createPackageUpdater({
     ): Promise<UpstreamFileResponse> {
       const folder = /^packages\/[^/]+\//.exec(path)?.[0];
       if (!folder) return { text: null, commit: null, version: null };
-      const { here } = await snapshot({ ...scope, userId });
+      const here = levelImports(scope.level, await levelFiles.read({ ...scope, userId }));
       const record = here.byFolder.get(folder.slice(PACKAGES_DIR.length, -1))?.record;
       const file = path.slice(folder.length);
       const baseline = await baselineReader(store)(record?.taken.baseline);

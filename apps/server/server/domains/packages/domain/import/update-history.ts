@@ -1,4 +1,5 @@
 import { normalEntryName } from "@meridian/contracts/context-entry-validation";
+import { folderOf } from "../package-levels.js";
 import type { baselineReader } from "./import-baseline.js";
 import { IMPORT_RECORD_PATH, type ImportPrevious, type ImportRecord } from "./import-record.js";
 import type { LevelImport } from "./level-imports.js";
@@ -11,7 +12,7 @@ export function hasPrevious(record: ImportRecord | undefined): record is WithPre
 }
 
 export function updateHistory(
-  held: ReadonlyMap<string, LevelImport>,
+  { held, occupied }: { held: ReadonlyMap<string, LevelImport>; occupied: ReadonlySet<string> },
   load: ReturnType<typeof baselineReader>,
 ) {
   const groups = new Map<string, Set<string>>();
@@ -31,6 +32,17 @@ export function updateHistory(
       previous.members.some((name) => !group.has(name))
     )
       return { status: "incomplete" } as const;
+
+    for (const name of group) {
+      const removed = held.get(name)?.record?.previous?.removed ?? [];
+      if (
+        removed.some(
+          ({ folder, record }) =>
+            occupied.has(folderOf(folder) + IMPORT_RECORD_PATH) || held.get(record.name)?.record,
+        )
+      )
+        return { status: "incomplete" } as const;
+    }
 
     const members = await Promise.all(
       [...group].map(async (name) => {

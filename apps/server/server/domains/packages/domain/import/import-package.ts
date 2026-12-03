@@ -25,11 +25,14 @@ import { destination, levelImports } from "./level-imports.js";
 import { previewImport } from "./preview-import.js";
 import { resolveLevel } from "./resolve-level.js";
 
-type RunWrite = <T>(operation: () => Promise<T>) => Promise<T>;
-type Scope = Pick<ApplyFilesInput, "level" | "userId" | "projectId">;
+import {
+  type ImportScope,
+  type ImportLevel as Level,
+  type RunWrite,
+  writeImportLevel,
+} from "./write-import-level.js";
+
 type Files = Record<string, string>;
-type Level = ReturnType<typeof levelImports>;
-const MAX_IMPORT_ATTEMPTS = 5;
 type ImportPlan = {
   record: ImportRecord;
   title: string;
@@ -42,9 +45,6 @@ function extendSelection(prior: ImportRecord | undefined, request?: readonly str
   if (request === undefined || (prior?.url && prior.items === undefined)) return undefined;
   return [...new Set([...(prior?.items ?? []), ...request])].sort();
 }
-
-const graphOf = ({ held }: Level) =>
-  [...held.values()].map(({ name, folderName, text }) => ({ name, folderName, text }));
 
 function placePlans({ occupied, held }: Level, plans: ImportPlan[]) {
   const used = new Set(occupied);
@@ -268,64 +268,60 @@ export function createPackageImporter(deps: {
       if (!fetched.ok) return fetched;
       const source = importSource(fetched.tree, request);
       const { level, projectId } = request;
-      const scope: Scope = { level, userId, projectId };
-      for (let attempt = 0; attempt < MAX_IMPORT_ATTEMPTS; attempt++) {
-        const snapshot = await levelFiles.read(scope);
-        const here = levelImports(level, snapshot);
-        const { plans } = await planImport(
-          fetcher,
-          budget,
-          fetched.tree,
-          source,
-          here,
-          request.selection,
-        );
-        const { changes, writes } = writesFor(here, snapshot, plans);
-        const prepared = await levelFiles.prepareFiles({ ...scope, files: changes });
-        const outcome = await runWrite(async () => {
-          // Preparing rooms and fetching dependencies run outside the write lock.
-          const live = await levelFiles.read(scope);
-          const current = levelImports(level, live);
-          if (!isDeepStrictEqual(graphOf(here), graphOf(current))) return;
-          const rechecked = writesFor(current, live, plans);
-          if (!isDeepStrictEqual({ changes, writes }, rechecked)) return;
-          await Promise.all(
-            writes.map(({ files }) => store.keepSource(UPSTREAM_COORDINATE, files)),
+      const scope: ImportScope = { level, userId, projectId };
+      return writeImportLevel<ImportPackageResponse>(
+        levelFiles,
+        scope,
+        runWrite,
+        async (here, live) => {
+          const { plans } = await planImport(
+            fetcher,
+            budget,
+            fetched.tree,
+            source,
+            here,
+            request.selection,
           );
-          const written = await prepared.applyFiles();
-          const outcomes = await saver.savePackages(userId, {
-            projectId,
-            packages: writes.map(({ folder }) => ({ level, folder })),
-          });
-          for (const saved of outcomes) {
-            for (const [path, change] of Object.entries(written)) {
-              if (change.outcome !== "skipped" || !path.startsWith(saved.folder)) continue;
-              const file = path.slice(saved.folder.length);
-              saved.leftOut.push(file);
-              saved.findings.push({
-                file,
-                code: "flow.import-path-occupied",
-                severity: "warning",
-                path: [],
-                message: `${file} is already occupied; Import kept what's there.`,
-              });
-            }
-          }
-          return outcomes;
-        });
-        if (outcome)
+          const { changes, writes } = writesFor(here, live, plans);
           return {
-            ok: true,
-            packages: outcome.map((saved) => ({ level, folder: saved.folder, outcome: saved })),
+            files: changes,
+            recheck: (current, live) =>
+              isDeepStrictEqual({ changes, writes }, writesFor(current, live, plans)),
+            finish: async (written) => {
+              await Promise.all(
+                writes.map(({ files }) => store.keepSource(UPSTREAM_COORDINATE, files)),
+              );
+              const outcomes = await saver.savePackages(userId, {
+                projectId,
+                packages: writes.map(({ folder }) => ({ level, folder })),
+              });
+              for (const saved of outcomes) {
+                for (const [path, change] of Object.entries(written)) {
+                  if (change.outcome !== "skipped" || !path.startsWith(saved.folder)) continue;
+                  const file = path.slice(saved.folder.length);
+                  saved.leftOut.push(file);
+                  saved.findings.push({
+                    file,
+                    code: "flow.import-path-occupied",
+                    severity: "warning",
+                    path: [],
+                    message: `${file} is already occupied; Import kept what's there.`,
+                  });
+                }
+              }
+              return {
+                ok: true,
+                packages: outcomes.map((saved) => ({
+                  level,
+                  folder: saved.folder,
+                  outcome: saved,
+                })),
+              };
+            },
           };
-      }
-      return {
-        ok: false,
-        error: {
-          code: "level-changed",
-          message: "Agent files kept changing. Try the import again.",
         },
-      };
+        { dependencies: true },
+      );
     },
   };
 }
