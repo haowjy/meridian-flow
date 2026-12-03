@@ -8,7 +8,7 @@ Draft chat turn's restore, its card's `Undo`. There is no folder scope.
 
 ## What a press does
 
-`PressRequest` (`@meridian/contracts/drafts`): `{ verdict, scope, listId?, saw?, liveVersions? }`, where
+`PressRequest` (`@meridian/contracts/drafts`): `{ verdict, scope, listId? }`, where
 `PressAction` pairs the verdict with the scopes it takes: `apply` and `discard` take the review
 scopes below, and `restore` takes only `{ kind: "turn", turn, draft }`. The route's schema is the same
 union, so a mismatched pair does not parse. A
@@ -37,18 +37,9 @@ never makes one.
   recorded change to review, without creating another press. It reveals only the overrides
   that still point to that Discard, so newer structure edits stand. See
   [text generations](../../../../../../packages/document-model/.context/state-machines.md).
-- **`liveVersions`** stamps the record of a removal the press applies, nothing else: the server
-  never waits for or refuses a press over the tab's typing. A document it names no version for
-  counts as never shown, so a removal there does not land.
 - **The tree half.** A `document` scope takes that node's pending records; `draft` and `work`
-  take each draft's records in scope; a `change` takes none. Apply uses `saw` only on
-  the one list it names; records admitted after that cut stay pending on that list.
-  The unscoped client sends the owning list's cut. The other lists have no cut and
-  Apply uses their pending records at press time. Discard does not use `saw`. A `saw` past what the
-  server's list holds counts what the server holds of it, as `liveVersions` counts only the Live
-  the server holds: a record the tab saw that has not reached the server is not there to land, and
-  stays pending when it arrives. The press never waits for the tab's sync. Apply is the tree Apply
-  (`createApplyTreeOperations`, the same judge, locks and `apply_command_trees` rows); Discard is
+  take each draft's pending records in scope; a `change` takes none. Apply runs
+  `createApplyTreeOperations` (the tree judge and `apply_command_trees` rows); Discard runs
   `discardTreeRecords`. The list takes a command name once, so each draft's part is named
   `<command>_<draft>` there.
 - **List scope.** A press with a `listId` acts on that list only. Without one, a `draft` or
@@ -58,16 +49,29 @@ never makes one.
   attached Space needs a writable mount. Discard and draft turn restore need edit access to
   the draft's origin and a readable target list. `scopeAccess` owns these checks. They settle the lists still available for that action, leave the rest
   alone, and return those lists' IDs in `skippedLists` with why (`read-only` or `unavailable`).
-  This includes an explicit list that is now unavailable. Detaching hides pending changes
-  until reattachment. Before entering the transaction, the press flushes loaded forks on
-  eligible lists. The command starts with the selected lists' write keys, then rechecks the
-  selection under those keys. It retries with more keys only if another list became eligible
-  in the meantime. One result and one Undo cover the lists changed. The command records its
-  result, so a resend that finds the first request still running is a 503 (sent again), and an
+  `planPress` resolves the drafts, candidate lists, access, and write keys once for Apply,
+  Discard, restore, and unpress. Apply and Discard flush loaded forks on eligible lists before
+  resolving which lists hold the drafts. The command runs under those keys with the plan; one
+  result and one Undo cover the lists changed. The command records its
+  answer, so a resend that finds the first request still running is a 503 (sent again), and an
   id stored for another body, or settled `never`, is the routes' 409 `command_conflict`
   (`storedAnswer` in `lib/draft-review-route.ts`). The driver then resolves the id: a `never`
   settles as never-ran, but an id that holds another body's `done` resolves to that body's result,
   since resolve reads the id alone. Every command route shares this; only a client bug reaches it.
+
+### When the draft or its Spaces change
+
+A press names intent, not a review snapshot. On selected lists it takes what is pending when
+it runs. A model edit before Apply can land even if a row did not show it; one that arrives
+afterwards stays pending. Apply stamps a Live removal with the text it actually removes, not
+with the tab's last view. The document model's removal rule still handles text that arrives
+after the removal.
+
+A Space can be detached, a permission can change, or the draft can gain changes in a new Space
+between planning and writing. The press does not rebuild the plan in the transaction; press
+again for pending changes on lists it did not plan. A missing explicit list has no target;
+a list that still exists but is inaccessible is reported as skipped. Undo looks up a settled
+press once rather than waiting for a press still in flight.
 
 ## Restore: the draft turn card's Undo
 
@@ -111,9 +115,8 @@ records, `press_changes` for text and `apply_command_trees` for tree changes, wh
 reads.) A restore writes one `undo` receipt per document (`actionId` and `commandId` the press), a part
 per room naming the parts it took (`targets`) and carrying the room's edit, its `origin` the room.
 So a second restore from a stale tab, the card and the model's `undo` and `revert` all find those
-parts taken, by the same `notTakenBack` / `effectiveActionIndex` rule. The plan is read inside the
-press, under the affected list keys and the draft owner's key, which a model's Undo of the same
-writes also holds. The Undo is the press's `unpress`: it locks the usable lists the restore changed
+parts taken, by the same `notTakenBack` / `effectiveActionIndex` rule. The standing receipts are read inside the press, under the planned list keys and the draft
+owner's key, which a model's Undo of the same writes also holds. The Undo is the press's `unpress`: it locks the usable lists the restore changed
 and takes the restore's own parts back (`restoredParts`, those no
 Undo has taken since) in their rooms and records an `undo` receipt with the turn's `turn_id` and
 its edit, so the text it brings back is the turn's again, so the next restore press takes that receipt's parts back, never the turn's first
@@ -166,7 +169,7 @@ writes; both leave a closed owner's Scratch in place and distinguish it from a p
 
 `unpress` takes a press back once, in the press's own project, draft by draft, newest first.
 It finds the affected lists from the changed tree nodes and documents, takes the usable lists'
-keys together, and checks access again. No text receipt or tree record in a skipped list is
+keys together, and uses the access `planPress` resolved for the Undo. No text receipt or tree record in a skipped list is
 undone, even though the settled answer ends the original Undo offer. A partial
 result reports what changed and what was skipped; a press that skips a Space and
 changes nothing shows a brief failure pill. Per

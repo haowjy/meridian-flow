@@ -12,8 +12,6 @@ import type {
 } from "@meridian/contracts/drafts";
 import type { SpaceRole } from "@meridian/contracts/projects";
 import type { DocumentId, ProjectId, UserId } from "@meridian/contracts/runtime";
-import { decodeRoomVersion } from "@meridian/document-model";
-import { VersionVector } from "loro-crdt";
 import { createError } from "nitro/h3";
 import { z } from "zod";
 import type { DraftReviewItem } from "../domains/collab/domain/draft-review-items.js";
@@ -75,36 +73,9 @@ async function draftOfProject(
   return { draft: input.draft, stored: found !== null };
 }
 
-const VectorBody = z.base64().transform((value, context) => {
-  const bytes = new Uint8Array(Buffer.from(value, "base64"));
-  try {
-    VersionVector.decode(bytes).free();
-    return bytes;
-  } catch {
-    context.addIssue({ code: "custom", message: "Invalid version vector" });
-    return z.NEVER;
-  }
-});
-const SawBody = z.strictObject({ list: z.string().min(1).max(128), vector: VectorBody }).nullable();
-const RoomVersionBody = z.base64().transform((value, context) => {
-  try {
-    return decodeRoomVersion(new Uint8Array(Buffer.from(value, "base64")));
-  } catch {
-    context.addIssue({ code: "custom", message: "Invalid version" });
-    return z.NEVER;
-  }
-});
-const pressFields = {
-  commandId: CommandIdSchema,
-  saw: SawBody.optional(),
-  liveVersions: z
-    .array(z.strictObject({ documentId: z.string().uuid(), version: RoomVersionBody }))
-    .max(2000)
-    .optional(),
-};
 const PressBody = z.union([
   z.strictObject({
-    ...pressFields,
+    commandId: CommandIdSchema,
     listId: z.uuid().optional(),
     verdict: z.enum(["apply", "discard"]),
     scope: z.discriminatedUnion("kind", [
@@ -123,7 +94,7 @@ const PressBody = z.union([
     ]),
   }),
   z.strictObject({
-    ...pressFields,
+    commandId: CommandIdSchema,
     verdict: z.literal("restore"),
     scope: z.strictObject({
       kind: z.literal("turn"),
@@ -147,7 +118,7 @@ export async function handleDraftListRequest(
   input: { projectId: ProjectId; draft: string; userId: UserId; listId?: string },
 ): Promise<DraftItemsResponse> {
   const { draft, stored } = await draftOfProject(deps, input);
-  if (!stored) return { items: [], folders: [], lists: [], saw: null };
+  if (!stored) return { items: [], folders: [], lists: [] };
   const listed = await deps.documentSync.draftReview.listItems({
     draft,
     accountId: input.userId,
@@ -174,7 +145,6 @@ export async function handleDraftListRequest(
   return {
     items: visible.map((item) => toWireItem(item, listed.threadTitles)),
     folders: listed.folders,
-    saw: listed.saw,
     lists: listed.lists,
   };
 }
@@ -234,7 +204,6 @@ export function toWireItem(
     itemKey: item.itemKey,
     documentId: item.documentId,
     pending: item.pending,
-    liveVersion: item.liveVersion,
     changeCount: item.changeCount,
     origin: item.origin,
     isNew: item.isNew,
@@ -264,7 +233,7 @@ export async function handlePressRequest(
   input: { projectId: ProjectId; userId: UserId; request: unknown },
 ): Promise<PressResult> {
   const { presses } = deps.documentSync;
-  const { commandId, liveVersions, ...request } = parseBody(PressBody, input.request, "press");
+  const { commandId, ...request } = parseBody(PressBody, input.request, "press");
   const { stored } = await draftOfProject(
     deps,
     {
@@ -278,19 +247,7 @@ export async function handlePressRequest(
   const first = await deps.documentSync.draftReview.awaitCommand(envelope);
   const recorded = storedAnswer<PressResult>(first, commandId);
   if (recorded) return recorded;
-  return presses.press({
-    envelope,
-    request: {
-      ...request,
-      ...(liveVersions
-        ? {
-            liveVersions: new Map(
-              liveVersions.map((entry) => [entry.documentId as DocumentId, entry.version]),
-            ),
-          }
-        : {}),
-    },
-  });
+  return presses.press({ envelope, request });
 }
 
 async function draftNamed(deps: DraftRouteServices, scope: PressAction["scope"]): Promise<string> {

@@ -340,7 +340,7 @@ export function createHarness(db: Database, options: CollabHarnessOptions = {}) 
     purgeDiscards: async () => 0,
     reviewItems,
     folderIds: (draftId, lists) => draftFolderIds(db, draftId, lists),
-    listScopes: createDraftListScopes(db, treeLists),
+    listScopes: createDraftListScopes(db),
     pending: durableWorkDraftPendingStore,
     identity,
     commands: createDrizzleDocumentCommands(db),

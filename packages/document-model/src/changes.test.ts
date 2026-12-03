@@ -72,7 +72,7 @@ const chars = (docs: RoomDocs, id: string) =>
 const pending = (docs: RoomDocs) => changedBlocks(docs).flatMap(({ blocks }) => blocks);
 function apply(draft: RoomDocs) {
   assert(draft.live);
-  return applyBlocks(draft, "all", { liveVersion: draft.live.version() });
+  return applyBlocks(draft, "all");
 }
 
 describe("Discard", () => {
@@ -212,7 +212,7 @@ function moveFixture(join = false) {
   const discard = (id: string) => press((copy) => discardBlocks(copy, [id])).pressed;
   const assertApplied = (id: string, expected: string[]) => {
     expect(paragraphsOf(draft)).toEqual(expected);
-    press((copy) => applyBlocks(copy, [id], { liveVersion: live.version() }));
+    press((copy) => applyBlocks(copy, [id]));
     expect(paragraphsOf(live)).toEqual(expected);
     expect(pending(draft)).toEqual([]);
   };
@@ -357,7 +357,7 @@ it.each([
   typeInto(c.docs, "c", "gamma C");
   const tabs = { b, c } as const;
   for (const id of [first, second]) deliver(tabs[id as keyof typeof tabs]);
-  press((copy) => applyBlocks(copy, "all", { liveVersion: live.version() }));
+  press((copy) => applyBlocks(copy, "all"));
   expect(paragraphsOf(live)).toEqual(["alpha ", "beta gamma B", "gamma C"]);
   expect(pending(draft)).toEqual([]);
 });

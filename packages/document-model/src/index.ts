@@ -5,7 +5,6 @@ export {
   type ShapeOp,
 } from "./apply-ops.js";
 export {
-  type ApplyOptions,
   applyBlocks,
   type BlockChange,
   type ChangeSelection,
@@ -15,7 +14,6 @@ export {
   type PressedChange,
   type PressOptions,
   type PressUndo,
-  pendingRemovalVersion,
   undoPress,
 } from "./changes.js";
 export {

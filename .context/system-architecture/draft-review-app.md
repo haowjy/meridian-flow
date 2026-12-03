@@ -83,10 +83,10 @@ Shows the document alongside the Live text it differs from.
 
 Turns a review action into a server press and attaches its history.
 
-`usePressCommands` assembles the request from cached drafts, the list's tree cut and any applicable Live versions, then refreshes draft reads after settlement. It also sets up the editor and tree steps and chooses where notices appear. Four instances own their own surface, list and tree context, but all use the same `DraftCommandOwner`.
+`reviewPressAction` builds the request from the chosen scope and Space list. The listing can supply a document's list ID, but no version or tree cut travels with the request. `usePressCommands` refreshes draft reads after settlement. It also sets up the editor and tree steps and chooses where notices appear. Four instances own their own surface, list and tree context, but all use the same `DraftCommandOwner`.
 
 - Kind: module
-- Paths: `apps/app/src/features/draft-review/usePressCommands.ts`
+- Paths: `apps/app/src/features/draft-review/usePressCommands.ts`, `apps/app/src/client/query/press-commands.ts`
 - Docs: [draft review](../../apps/app/src/features/draft-review/.context/draft-review.md)
 
 ## press-request

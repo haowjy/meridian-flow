@@ -36,7 +36,6 @@ export function useCreatedDrafts(
             itemKey: draftItemKey(draftId, documentId),
             documentId,
             pending: false,
-            liveVersion: null,
             changeCount: 0,
             origin: "created",
             isNew: true,

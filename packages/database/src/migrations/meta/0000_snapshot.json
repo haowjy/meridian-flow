@@ -7279,12 +7279,6 @@
           "primaryKey": false,
           "notNull": false
         },
-        "live_version": {
-          "name": "live_version",
-          "type": "bytea",
-          "primaryKey": false,
-          "notNull": false
-        },
         "change_count": {
           "name": "change_count",
           "type": "integer",

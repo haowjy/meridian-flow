@@ -963,7 +963,7 @@ function racedRemovals(): string[] {
           r.a.view.dispatch(r.a.view.state.tr.delete(posOf(r.a, "a") + 1, posOf(r.a, "a") + 2));
           r.a.history.endStep();
           live.importBatch(r.a.docs.exportSince(live.version()));
-          const pressed = command((cmd) => applyBlocks(cmd, "all", { liveVersion: live.version() }).pressed);
+          const pressed = command((cmd) => applyBlocks(cmd, "all").pressed);
           command((cmd) => undoPress(cmd, pressed));
           send(live, r.a);
           send(live, r.b);
@@ -1812,7 +1812,7 @@ function racedRemovals(): string[] {
       const since = draft.shownVersion();
       edit(de);
       const stored = editSince(draft, since, draft.version().keys());
-      const pressed = command((cmd) => applyBlocks(cmd, "all", { liveVersion: live.version() }).pressed);
+      const pressed = command((cmd) => applyBlocks(cmd, "all").pressed);
       if (then === "nothing") {
         const applied = shown(de);
         const ran = runHistory(de, "undo");

@@ -8,7 +8,6 @@ import {
   type WorkId,
 } from "@meridian/contracts";
 import type {
-  DraftItemsResponse,
   PressAction,
   PressResult,
   PressScope,
@@ -43,6 +42,7 @@ import {
 import {
   capturePressEdits,
   pressDrafts,
+  reviewPressAction,
   submitPress,
   submitPressUndo,
 } from "@/client/query/press-commands";
@@ -139,10 +139,6 @@ export function usePressCommands({
       [...new Set([...drafts, ...(scope ? pressDrafts(scope) : [])])].flatMap(
         (draft) => cachedOwnerDrafts(queryClient, projectId, draft) ?? [],
       );
-    const itemListId = (item: DraftItemRef, scope?: Scope) =>
-      item.listId ??
-      listId ??
-      rows(scope).find((row) => row.documentId === item.documentId)?.listId;
     const nameOf = (node: string) => {
       const row = rows().find((item) => item.documentId === node);
       return row?.documentName ?? documentBasename(row?.contextLocation?.path) ?? "";
@@ -321,7 +317,6 @@ export function usePressCommands({
       live: CommandDriver,
     ): Promise<Pressed | Unpressed> => {
       const { verdict, scope } = target.action;
-      const targetListId = target.action.verdict !== "restore" ? target.action.listId : undefined;
       const pressed = pressDrafts(scope);
       const acknowledgements = capturePressEdits(
         registry,
@@ -329,45 +324,16 @@ export function usePressCommands({
         pressed,
         scope,
       );
-      const lists = pressed.flatMap((draft) => {
-        const listed = queryClient.getQueryData<DraftItemsResponse>(
-          projectQueryKeys.drafts(projectId, draft),
-        );
-        return listed ? [{ draft, listed }] : [];
-      });
-      const all = target.documents === null;
-      const inScope = lists.flatMap(({ listed }) =>
-        listed.items.filter((item) => !targetListId || item.listId === targetListId),
-      );
-      const nodes = target.documents ?? inScope.map((item) => item.documentId);
-      const taken = inScope.filter((item) => all || nodes.includes(item.documentId));
-      const _folders = all
-        ? lists.flatMap(({ draft, listed }) =>
-            listed.folders
-              .filter((folder) => !targetListId || folder.listId === targetListId)
-              .map((folder) => ({ draft, id: folder.id })),
-          )
-        : [];
       const placement = placementOf();
-      const liveVersions = taken.flatMap((item) =>
-        item.liveVersion
-          ? [{ documentId: item.documentId as DocumentId, version: item.liveVersion }]
-          : [],
-      );
       await Promise.all(
         pressed.map((draft) =>
           queryClient.cancelQueries({ queryKey: projectQueryKeys.drafts(projectId, draft) }),
         ),
       );
-      const saw = targetListId
-        ? lists[0]?.listed.lists?.find((entry) => entry.listId === targetListId)?.saw
-        : lists[0]?.listed.saw;
       const record = await submitPress(live, {
         projectId,
         ...target.action,
         acknowledgements,
-        ...(saw ? { saw } : {}),
-        ...(verdict === "apply" && liveVersions.length ? { liveVersions } : {}),
       });
       if (!record) {
         await refresh(scope);
@@ -498,14 +464,9 @@ export function usePressCommands({
       : { kind: "draft", draft: draftId as DraftId };
     const pressDocument = (verdict: Verdict, item: DraftItemRef, heldRows?: HeldNoticeRows) => {
       const scope = { kind: "document" as const, item: item.itemKey };
-      const resolvedListId = itemListId(item, scope);
       return run(
         {
-          action: {
-            verdict,
-            scope,
-            ...(resolvedListId ? { listId: resolvedListId } : {}),
-          },
+          action: reviewPressAction(verdict, scope, item.listId ?? listId, rows(scope)),
           documents: [item.documentId],
           whole: true,
         },
@@ -516,14 +477,9 @@ export function usePressCommands({
     };
     const pressChange = (verdict: Verdict, item: DraftItemRef, change: string) => {
       const scope = { kind: "change" as const, item: item.itemKey, change };
-      const resolvedListId = itemListId(item, scope);
       return run(
         {
-          action: {
-            verdict,
-            scope,
-            ...(resolvedListId ? { listId: resolvedListId } : {}),
-          },
+          action: reviewPressAction(verdict, scope, item.listId ?? listId, rows(scope)),
           documents: [item.documentId],
           whole: false,
         },
@@ -533,7 +489,7 @@ export function usePressCommands({
     const pressDraft = (verdict: Verdict, name: string | null = null, heldRows?: HeldNoticeRows) =>
       run(
         {
-          action: { verdict, scope: draftScope, ...(listId ? { listId } : {}) },
+          action: reviewPressAction(verdict, draftScope, listId),
           documents: null,
           whole: true,
         },

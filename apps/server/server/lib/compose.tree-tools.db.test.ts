@@ -255,7 +255,7 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
       const routes = selectDraftRouteServices(app);
       const review = (userId = USER_ID, listId?: string) =>
         handleDraftListRequest(routes, { draft, userId, projectId: PROJECT_ID, listId } as never);
-      const press = (userId: string, listId: string, verdict: "apply" | "discard", saw?: unknown) =>
+      const press = (userId: string, listId: string, verdict: "apply" | "discard") =>
         handlePressRequest(routes, {
           projectId: PROJECT_ID,
           userId,
@@ -264,7 +264,6 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
             verdict,
             listId,
             scope: { kind: "draft", draft },
-            saw,
           },
         } as never);
       const beforeRestore = await review();
@@ -345,8 +344,7 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
       await press(USER_ID, SOURCE_ID, "apply");
       expect(await live.text("origin-note")).toContain("Origin note");
       expect(await live.text("~/spaces/atlas/map")).toContain("Original");
-      const foreign = (await review()).lists?.find(({ listId }) => listId === foreignList);
-      const applied = await press(USER_ID, foreignList, "apply", foreign?.saw);
+      const applied = await press(USER_ID, foreignList, "apply");
       expect(await live.text("~/spaces/atlas/map")).toContain("Revised");
       await handlePressUndoRequest(routes, {
         projectId: PROJECT_ID,

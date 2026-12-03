@@ -295,7 +295,6 @@ export type DraftReviewApi = {
     folders: { id: string; listId: string }[];
     lists: import("@meridian/contracts/drafts").DraftListScope[];
     threadTitles: ReadonlyMap<string, string>;
-    saw: import("@meridian/contracts/drafts").TreeSaw;
   }>;
   pendingDocumentCount(projectId: ProjectId, accountId: UserId): Promise<number>;
   /** Every draft in the project with changes to the document, oldest first. */

@@ -1,5 +1,4 @@
 import type { CommandId, DocumentId, DraftId, DraftItemKey, TurnId, WorkId } from "../ids.js";
-import type { TreeSaw } from "./review.js";
 
 export type PressScope =
   | { kind: "change"; item: DraftItemKey; change: string }
@@ -15,8 +14,6 @@ export type PressVerdict = PressAction["verdict"];
 
 export type PressRequest = PressAction & {
   commandId: CommandId;
-  saw?: TreeSaw;
-  liveVersions?: { documentId: DocumentId; version: string }[];
 };
 
 export type SkippedPressList = {

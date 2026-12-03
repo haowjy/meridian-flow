@@ -54,14 +54,7 @@ export type Settlement =
   | { rule: "left_out"; items: string[]; why: LeftOutWhy; tree?: boolean }
   | { rule: "restored"; documentId: string };
 
-export type LeftOutWhy =
-  | "would_loop"
-  | "purged"
-  | "after_press"
-  | "needs"
-  | "changed_since"
-  | "closed"
-  | "already";
+export type LeftOutWhy = "would_loop" | "purged" | "needs" | "changed_since" | "closed" | "already";
 
 export type ReturnedWhy = ClosedOwnerWhy | "document_removed" | "block_gone" | "purged";
 

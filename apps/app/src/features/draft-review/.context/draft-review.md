@@ -94,7 +94,11 @@ server: each draft's forks (only the named document's for a change or document) 
 rooms. A copy with unsent words that the tab has no session for (after a reload) is opened so its
 Join sends them. A stuck room of another draft does not hold the press.
 
-A press body is version 3. An unsent press from an older build is never read: the driver settles
+`reviewPressAction` takes the scope and, for a document or change, can get its Space list
+from the listing. It sends no snapshot of the pending rows. The server settles what's pending
+when it runs on the selected lists; a change can arrive after the list was read.
+
+A press body is version 4. An unsent press from an older build is never read: the driver settles
 it `never`, "Couldn't apply", and its rows come back.
 
 The Changes list, the chat strip and a page read the owner's draft list (`useOwnerDrafts`). It is

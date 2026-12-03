@@ -331,7 +331,7 @@ export function createCollabDomain(deps: CollabDomainDeps): CollabDomain {
     identity,
     commands,
     resolveThreadTitles: lookups.resolveThreadTitles,
-    listScopes: createDraftListScopes(deps.db, deps.treeLists),
+    listScopes: createDraftListScopes(deps.db),
     folderIds: (draftId, lists) => draftFolderIds(deps.db, draftId, lists),
     pending: workDraftPendingStore,
   });

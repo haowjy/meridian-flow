@@ -734,7 +734,6 @@ CREATE TABLE "document_forks" (
 	"pending" boolean DEFAULT false NOT NULL,
 	"checked_at" timestamp with time zone DEFAULT now() NOT NULL,
 	"empty_since" timestamp with time zone,
-	"live_version" "bytea",
 	"change_count" integer DEFAULT 0 NOT NULL,
 	"writer_wrote" boolean DEFAULT false NOT NULL,
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL,

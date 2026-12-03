@@ -3,7 +3,8 @@
 An Apply or Discard of a change, a document, the draft or the Work is a press
 (`usePressCommands`, `client/query/press-commands.ts`): one command sent through the command
 driver, which waits until the rooms have this tab's edits and then resends it under the same id
-until the server answers. How it fits review is in [draft-review.md](draft-review.md).
+until the server answers. The listing supplies the action's scope, not a snapshot; the
+server acts on the pending changes in the planned lists. How it fits review is in [draft-review.md](draft-review.md).
 
 ## Review changes
 

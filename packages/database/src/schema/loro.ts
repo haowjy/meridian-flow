@@ -42,7 +42,6 @@ export const documentForks = pgTable(
     pending: boolean("pending").notNull().default(false),
     checkedAt: timestamp("checked_at", { withTimezone: true }).notNull().defaultNow(),
     emptySince: timestamp("empty_since", { withTimezone: true }),
-    liveVersion: byteaColumn("live_version"),
     changeCount: integer("change_count").notNull().default(0),
     writerWrote: boolean("writer_wrote").notNull().default(false),
     createdAt: createdAt(),

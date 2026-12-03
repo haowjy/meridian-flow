@@ -30,7 +30,6 @@ import {
   type Imported,
   isServerPeer,
   type PeerId,
-  pendingRemovalVersion,
   RoomDocs,
   type RoomVersion,
   type ShapeSchema,
@@ -150,10 +149,8 @@ export async function markFork(tx: DrizzleDb, room: ForkRoom, docs: RoomDocs): P
     .where(
       and(eq(documentForks.draftId, room.draftId), eq(documentForks.documentId, room.documentId)),
     );
-  const removals = pending ? pendingRemovalVersion(docs, changes) : new Map();
   const state = {
     pending,
-    liveVersion: removals.size > 0 ? Buffer.from(encodeRoomVersion(removals)) : null,
     writerWrote: pending && writerWrote(docs, changes),
     changeCount: changes.length,
   };

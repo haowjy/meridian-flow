@@ -1,6 +1,4 @@
 import type { DraftId } from "@meridian/contracts";
-import type { TreeSaw } from "@meridian/contracts/drafts";
-import { docVersion, encodeDocVersion } from "@meridian/document-model";
 import { pendingRecords } from "@meridian/project-tree";
 import { sql } from "drizzle-orm";
 import { currentDrizzleDb, type DrizzleDb } from "../../../shared/drizzle-transaction.js";
@@ -60,24 +58,6 @@ export async function treeListsOfNodes(
       return [[row.id, { kind: "project", projectId }]];
     }),
   );
-}
-
-/**
- * Read the project's list before the review rows, at READ COMMITTED: the copy is never ahead
- * of what committed and rows read after it are at least as new, so the only error is a record the cut
- * misses, which stays pending. A REPEATABLE READ snapshot would let the copy run ahead of rows.
- */
-export function treeCutOf(
-  treeLists: Pick<TreeListStore, "read">,
-  list: DraftTreeList,
-): Promise<TreeSaw> {
-  return treeLists.read({
-    lists: [list],
-    view: ([end]) => ({
-      list: end.list,
-      vector: Buffer.from(encodeDocVersion(docVersion(end.writer.doc))).toString("base64"),
-    }),
-  });
 }
 
 export async function lockDraftForPurge(db: DrizzleDb, draftId: DraftId): Promise<void> {

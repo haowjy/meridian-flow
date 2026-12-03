@@ -41,9 +41,7 @@ stored as JSON and read back.
   the fork (sometimes adding a container), and the restore press of a turn (`undoEdits` over the
   turn's edits, newest first), half the time after the writer adds a paragraph of their own words
   inside a container the turn made (`nestIn`).
-- A press of random changes (`applyBlocks`), carrying as the Live version the writer was shown the
-  Live tab's (half the time) or the Changes list's (the server copy's, just read), with Live typing
-  the tab never saw and Draft typing landing after it.
+- A press of random changes (`applyBlocks`), with unsent Live and Draft typing landing after it.
 - Its Undo (`undoPress`), with Draft typing and Live writes between.
 - Dependent presses: 2 to 5 presses over one block, with Live and Draft typing between, undone
   newest first and in random order.
@@ -145,6 +143,5 @@ are open, lose no word, and fail the same on the PR's head before this round (th
   add containers.
 
 Pins implementation decisions: design §2's grouping (ancestor, `pieces` records per pair, deleted
-by the press that presses them), the apply record's `seen` from the Live version
-the writer was shown, a press's Undo of both sides of every change, a block the restore press takes
+by the press that presses them), the apply record's `seen` from the Live text it removes, a press's Undo of both sides of every change, a block the restore press takes
 away going as a removal, and a Work press undone draft by draft, newest first.

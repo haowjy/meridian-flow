@@ -10,7 +10,6 @@ export type DraftReviewItem = {
   documentId: DocumentId;
   listId: string;
   pending: boolean;
-  liveVersion: string | null;
   changeCount: number;
   origin: "created" | "edited";
   isNew: boolean;
@@ -109,7 +108,6 @@ function toItem(
         }
       : null,
     pending: text !== undefined,
-    liveVersion: text?.liveVersion ?? null,
     changeCount: text?.changeCount ?? 0,
     documentName: addressTitle(path),
     path,

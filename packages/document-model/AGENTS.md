@@ -108,8 +108,8 @@ A Meridian document as Loro docs, shared by the browser, the server and agent-ed
   and deletes them with the change. It runs on every fork save and Live batch, so it reads only
   blocks the fork holds text or an override for (a block with neither reads as Live's).
   `applyBlocks` imports the fork's text into
-  Live and writes the chosen overrides there, a removal as a new record stamped with the Live
-  version the writer was shown (`liveVersion`; a text doc it lacks counts as never shown);
+  Live and writes the chosen overrides there. A removal is a new record stamped with the Live
+  text it removes, so typing that arrives after the removal can bring it back;
   `discardBlocks` returns the fork's paragraphs to reading Live without writing text.
   Both settle the overrides they read. Discard keeps the structure of blocks not visible in Live
   under a removal record without changing their text keys. The server answers it when an unread

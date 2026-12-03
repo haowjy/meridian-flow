@@ -4,7 +4,6 @@ import { applyCommandTrees } from "@meridian/database/schema";
 import { applyDraft, LIVE, pendingRecords, recordsOfItem, userActor } from "@meridian/project-tree";
 import { currentDrizzleDb, runAfterDrizzleCommit } from "../../../shared/drizzle-transaction.js";
 import type { TreeListStore } from "../../tree/index.js";
-import type { TreeCut } from "../domain/press.js";
 
 import type { DraftTreeList } from "./drizzle-draft-tree-lists.js";
 
@@ -18,20 +17,18 @@ export function createApplyTreeOperations(input: {
     userId: UserId;
     commandId: CommandId;
     treeCommand: string;
-    saw: TreeCut | null | undefined;
     list: DraftTreeList;
-    nodes: readonly string[];
+    document?: DocumentId;
   }) {
-    const { draftId, nodes } = click;
+    const { draftId, document } = click;
     const documents = new Set<DocumentId>();
     const landed = new Set<string>();
     const trashed = new Set<string>();
     const { result: applied } = await input.treeLists.submit({
       lists: [click.list],
-      make: ([end]) => {
-        const { writer } = end;
-        const saw = click.saw?.list === end.list ? click.saw.vector : undefined;
+      make: ([{ writer }]) => {
         const pending = pendingRecords(writer.doc, draftId);
+        const nodes = document ? [document] : [...new Set(pending.map(({ node }) => node))];
         const draft = writer.view({ draft: draftId });
         const liveBefore = writer.view(LIVE);
         const recordsOf = new Map(
@@ -45,14 +42,9 @@ export function createApplyTreeOperations(input: {
           [...recordsOf.values()].flatMap((records) => records.map((r) => r.id)),
         );
         if (!chosen.size) return false;
-        const { copies } = applyDraft(
-          writer,
-          draftId,
-          userActor(click.userId),
-          click.treeCommand,
-          [...chosen],
-          saw,
-        );
+        const { copies } = applyDraft(writer, draftId, userActor(click.userId), click.treeCommand, [
+          ...chosen,
+        ]);
         const copied = new Set(copies.map((copy) => copy.carries));
         for (const [node, records] of recordsOf)
           if (records.some((record) => copied.has(record.carries ?? record.id))) landed.add(node);
