@@ -2,7 +2,7 @@ import { EDIT_FAILED_MESSAGE } from "../apply/types.js";
 import type { DocumentAddress } from "../document-address.js";
 import { parseDocumentAddress } from "../document-address.js";
 import { isDocumentNotFoundError } from "../ports/document-rooms.js";
-import { writeCommandName } from "./command-schema.js";
+import { commandName } from "./command-schema.js";
 import type { RenderedRead } from "./document-renderer.js";
 import { documentNotFound, type InternalWriteResult } from "./internal-result.js";
 import type { AgentEditResultCommand } from "./model-result.js";
@@ -71,7 +71,7 @@ export function errorMessage(cause: unknown): string {
 }
 
 export function fallbackCommandName(command: unknown): AgentEditResultCommand {
-  return writeCommandName(command) ?? "unknown";
+  return commandName(command) ?? "unknown";
 }
 
 export function writeSchemaError(error: {

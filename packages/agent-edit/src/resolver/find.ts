@@ -1,8 +1,13 @@
 import type { SerializedBlock } from "@meridian/markup";
 import type { AgentEditCodec } from "../codec-adapter.js";
-import type { FindSplice } from "../links/find-splice.js";
+import type { SpliceCut } from "../links/find-splice.js";
+import { splitHashline } from "../model/hashline.js";
 import type { LoroBlock } from "../model/loro-model.js";
-import { markdownPlainText, markdownTextView } from "../model/markdown-text-view.js";
+import {
+  foldTypography,
+  markdownPlainText,
+  markdownTextView,
+} from "../model/markdown-text-view.js";
 import type { ProjectedBlock } from "../model/types.js";
 import type { BlockScope } from "./scope.js";
 
@@ -61,7 +66,18 @@ function matchSerializedText(
 ): FindResult {
   const view = markdownTextView(haystack);
   const needle = markdownPlainText(find);
-  const matches = nonOverlappingMatches(view.text, needle).map((match) => ({
+  if (needle.length === 0) return invalid("`oldText` must not be empty");
+  const stripped = markdownPlainText(stripHashlines(find));
+  let found = nonOverlappingMatches(view.text, needle);
+  if (!found.length && stripped && stripped !== needle)
+    found = nonOverlappingMatches(view.text, stripped);
+  if (!found.length) {
+    const foldedView = foldTypography(view.text);
+    found = nonOverlappingMatches(foldedView, foldTypography(needle));
+    if (!found.length && stripped && stripped !== needle)
+      found = nonOverlappingMatches(foldedView, foldTypography(stripped));
+  }
+  const matches = found.map((match) => ({
     start: view.start[match.start],
     end: view.end[match.end - 1],
   }));
@@ -83,6 +99,17 @@ function matchSerializedText(
     ok: true,
     matches: resolved.filter((match): match is TextFindMatch => match !== null),
   };
+}
+
+function stripHashlines(text: string): string {
+  const lines = text.split("\n");
+  const body = lines.map((line) => {
+    const parsed = splitHashline(line);
+    return parsed && /^[0-9a-f]{4,32}$/i.test(parsed.hash) ? parsed.body : line;
+  });
+  // A multiline hashline starts with a header containing just the hash.
+  if (body[0] === "" && lines[0] !== "") body.shift();
+  return body.join("\n");
 }
 
 const documentEntriesCache = new WeakMap<readonly ProjectedBlock[], SerializedBlock[]>();
@@ -185,28 +212,17 @@ function invalid(message: string): FindResult {
 
 export interface SplicedGroup {
   text: string;
-  splice: FindSplice;
   cuts: SpliceCut[];
-}
-
-export interface SpliceCut {
-  old: { start: number; end: number };
-  new: { start: number; end: number };
 }
 
 export function spliceFindMatches(
   source: string,
-  matches: readonly TextFindMatch[],
-  rangeStart: number,
-  content: string,
-  command: "insert" | "replace" | "remove",
+  changes: readonly { start: number; end: number; content: string }[],
 ): SplicedGroup {
   let text = "";
   let cursor = 0;
   const cuts: SpliceCut[] = [];
-  for (const match of matches) {
-    const end = match.rangeStart + match.matchEnd - rangeStart;
-    const start = command === "insert" ? end : match.rangeStart + match.matchStart - rangeStart;
+  for (const { start, end, content } of changes) {
     text += source.slice(cursor, start);
     cuts.push({
       old: { start, end },
@@ -216,17 +232,7 @@ export function spliceFindMatches(
     cursor = end;
   }
   text += source.slice(cursor);
-  const first = cuts[0];
-  const last = cuts.at(-1);
-  return {
-    text,
-    splice: {
-      start: first?.old.start ?? source.length,
-      oldEnd: last?.old.end ?? 0,
-      newEnd: (last?.old.end ?? 0) + text.length - source.length,
-    },
-    cuts,
-  };
+  return { text, cuts };
 }
 
 export interface TextWindow {

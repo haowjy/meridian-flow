@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { ReadToolInputSchema, WriteToolInputSchema } from "@meridian/agent-edit/integration";
+import { ReadToolInputSchema, ServerWriteCommandSchema } from "@meridian/agent-edit/integration";
 import type { ThreadId, TurnId } from "@meridian/contracts/runtime";
 import type { Block, JsonObject, JsonValue, Turn } from "@meridian/contracts/threads";
 import { NO_OVERRIDES } from "@meridian/contracts/threads";
@@ -55,7 +55,7 @@ async function fixture() {
     input.command === "list" || input.command === "show" ? "routine" : "receipt";
   for (const [name, documentText, historySummary, historyKind, schema] of [
     ["read", readDocumentText, documentHistorySummary, "routine", ReadToolInputSchema],
-    ["write", writeDocumentText, documentHistorySummary, undefined, WriteToolInputSchema],
+    ["write", writeDocumentText, documentHistorySummary, undefined, ServerWriteCommandSchema],
     ["grep", grepDocumentText, undefined, "routine", undefined],
     ["ls", undefined, undefined, "routine", undefined],
     ["work", undefined, workHistorySummary, workKind, WorkCommandSchema],

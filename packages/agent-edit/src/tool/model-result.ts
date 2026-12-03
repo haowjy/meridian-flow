@@ -5,7 +5,7 @@ import type {
   WriteStatus,
 } from "@meridian/contracts/protocol";
 import { splitHashline } from "../model/hashline.js";
-import { type DocumentCommandName, writeCommandName } from "./command-schema.js";
+import { commandName, type DocumentCommandName } from "./command-schema.js";
 
 export const AGENT_EDIT_RESULT_SCHEMA = "meridian.agent-edit.v1" as const;
 
@@ -42,6 +42,11 @@ export interface AgentEditConcurrentListing {
   groups: AgentEditConcurrentGroup[];
 }
 
+export interface AgentEditCopy {
+  from: string;
+  blocks?: number;
+}
+
 export interface AgentEditModelPayload {
   path?: string;
   destination?: "live" | "draft";
@@ -54,11 +59,9 @@ export interface AgentEditModelPayload {
   write?: {
     id?: string;
     deletedHashes?: string[];
+    replacements?: number;
   };
-  copied?: {
-    from: string;
-    blocks?: number;
-  };
+  copied?: AgentEditCopy[] | AgentEditCopy;
   tree?: AgentEditTreeFacts;
   file?: {
     documentId: string;
@@ -117,7 +120,7 @@ export function modelResult(input: ModelResultInput): AgentEditResultV1 {
 }
 
 export function agentEditResultCommand(input: unknown): AgentEditResultCommand {
-  return writeCommandName(input) ?? "unknown";
+  return commandName(input) ?? "unknown";
 }
 
 type AgentEditResultEnvelope = Record<string, unknown> & {
@@ -133,7 +136,7 @@ export function isAgentEditResultEnvelope(input: unknown): input is AgentEditRes
     result.schema === AGENT_EDIT_RESULT_SCHEMA &&
     (result.command === "unknown" ||
       result.command === "read" ||
-      writeCommandName(result) !== undefined) &&
+      commandName(result) !== undefined) &&
     isWriteStatus(result.status)
   );
 }

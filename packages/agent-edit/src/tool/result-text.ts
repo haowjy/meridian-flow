@@ -4,20 +4,23 @@ import type {
   AgentEditBlockGroup,
   AgentEditBlockItem,
   AgentEditConcurrentListing,
+  AgentEditCopy,
   AgentEditResultV1,
 } from "./model-result.js";
 
 export function renderAgentEditResult(result: AgentEditResultV1): string {
   const groups = result.blocks ?? [];
+  const sentence = leadingSentence(result);
   const sections = [
     [
+      sentence,
       ...(result.notice ? [result.notice] : []),
       ...pendingLine(result),
       statusLine(result),
       ...notes(result),
     ].join("\n"),
   ];
-  if (result.message) sections.push(result.message);
+  if (result.message && result.message !== sentence) sections.push(result.message);
   const body = bodyLines(groups, outlineFile(result));
   if (body.length > 0) sections.push(body.join("\n"));
   if (result.concurrent) sections.push(concurrentLines(result.concurrent).join("\n"));
@@ -35,21 +38,65 @@ export function renderAgentEditResult(result: AgentEditResultV1): string {
   return sections.join("\n\n");
 }
 
+function leadingSentence(result: AgentEditResultV1): string {
+  const { command, path, status, message } = result;
+  if (status !== "success" && status !== "reversed" && status !== "reconciled") {
+    if (message && /^[A-Z][^\n]*[.!?]$/.test(message)) return message;
+    return `The ${command === "unknown" ? "document" : command} command ${status === "partial" ? "completed in part" : "did not complete"}.`;
+  }
+  if (result.unchanged) return path ? `Left ${path} unchanged.` : "Nothing changed.";
+  if (result.tree?.already) return path ? `Left ${path} unchanged.` : "Nothing changed.";
+  const target = path ?? "the document";
+  switch (command) {
+    case "read":
+      if (result.read?.format === "edits") return `Listed edits to ${target}.`;
+      if (result.read?.format === "changes") return `Read changes to ${target}.`;
+      return `Read ${target}.`;
+    case "edit":
+    case "replace":
+    case "insert":
+    case "remove": {
+      const count = result.write?.replacements;
+      const detail = count === undefined ? "" : ` (${count} replacement${count === 1 ? "" : "s"})`;
+      return `Edited ${target}${detail}.`;
+    }
+    case "create":
+      return path ? `Wrote ${path}.` : "Created the folder.";
+    case "copy": {
+      const [source] = copiedSources(result);
+      return source ? `Copied ${source.from} to ${target}.` : `Copied to ${target}.`;
+    }
+    case "move": {
+      const copied = result.tree?.copied;
+      if (copied?.length === 1 && !result.tree?.moved)
+        return `Copied ${copied[0].from} to ${copied[0].to}.`;
+      if (path) return `Moved to ${path}.`;
+      return "Moved the requested files.";
+    }
+    case "delete":
+      return path ? `Deleted ${path}.` : "Moved to Trash.";
+    case "restore":
+      return path ? `Restored ${path}.` : "Restored from Trash.";
+    case "undo":
+    case "revert":
+      if (message && /^[A-Z][^\n]*[.!?]$/.test(message)) return message;
+      return `${command === "undo" ? "Undid an edit" : "Reverted an edit"} in ${target}.`;
+    default:
+      return "The document command completed.";
+  }
+}
+
 function statusLine(result: AgentEditResultV1): string {
   const facts = [`status: ${result.status}`];
   if (result.reason) facts.push(`reason: ${result.reason}`);
   if (result.path) facts.push(`path: ${result.path}${result.owner ? ` (${result.owner})` : ""}`);
-  if (result.write?.id) facts.push(`write: ${result.write.id}`);
+  if (result.write?.id) facts.push(`handle: ${result.write.id}`);
   const version = writeVersion(result);
   if (version) facts.push(`version: ${version}`);
-  if (result.copied) {
-    const count = result.copied.blocks;
+  for (const { from, blocks } of copiedSources(result))
     facts.push(
-      count === undefined
-        ? `copied from ${result.copied.from}`
-        : `copied: ${blockCount(count)} from ${result.copied.from}`,
+      blocks === undefined ? `copied from ${from}` : `copied: ${blockCount(blocks)} from ${from}`,
     );
-  }
   if (result.tree) facts.push(...treeFacts(result.tree));
   if (result.read) {
     const count = documentItems(result.blocks ?? []).length;
@@ -106,6 +153,11 @@ function treeFacts(tree: NonNullable<AgentEditResultV1["tree"]>): string[] {
   return facts;
 }
 
+function copiedSources(result: AgentEditResultV1): AgentEditCopy[] {
+  const { copied } = result;
+  return Array.isArray(copied) ? copied : copied ? [copied] : [];
+}
+
 function blockCount(count: number): string {
   return count === 1 ? "1 block" : `${count} blocks`;
 }
@@ -118,7 +170,11 @@ export function agentEditResultSummary(result: AgentEditResultV1, words?: number
     facts.push(`${words.toLocaleString("en-US")} ${words === 1 ? "word" : "words"}`);
   if (result.destination === "draft" && result.draftWork !== undefined)
     facts.push(`version: ${writeVersion(result)}`);
-  if (result.copied?.blocks !== undefined) facts.push(`copied ${blockCount(result.copied.blocks)}`);
+  const copies = copiedSources(result);
+  if (copies.length && copies.every(({ blocks }) => blocks !== undefined))
+    facts.push(
+      `copied ${blockCount(copies.reduce((count, source) => count + (source.blocks ?? 0), 0))}`,
+    );
   if (result.read) {
     const count = documentItems(result.blocks ?? []).length;
     const total = result.read.documentBlocks;

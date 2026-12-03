@@ -1,4 +1,4 @@
-import type { WriteToolInput } from "@meridian/agent-edit/integration";
+import type { NamespaceCommand, ServerWriteCommand } from "@meridian/agent-edit/integration";
 import { modelResult } from "@meridian/agent-edit/integration";
 import type { DraftId, ThreadId, TurnId } from "@meridian/contracts";
 import { parseToolAddress, visibleMountedPath } from "@meridian/contracts/address";
@@ -31,10 +31,10 @@ import {
 } from "./tool-context.js";
 import { prepareCopies, recordCopies } from "./tree-copy-across.js";
 
-type MoveInput = Extract<WriteToolInput, { command: "move" }>;
-type DeleteInput = Extract<WriteToolInput, { command: "delete" }>;
-type RestoreInput = Extract<WriteToolInput, { command: "restore" }>;
-type CreateInput = Extract<WriteToolInput, { command: "create" }>;
+type MoveInput = Extract<NamespaceCommand, { command: "move" }>;
+type DeleteInput = Extract<NamespaceCommand, { command: "delete" }>;
+type RestoreInput = Extract<NamespaceCommand, { command: "restore" }>;
+type CreateInput = Extract<ServerWriteCommand, { command: "create" }>;
 export type TreeToolInput = MoveInput | DeleteInput | RestoreInput | CreateInput;
 
 function commandOf(input: TreeToolInput): TreeCommand | WriteToolErrorOutput {

@@ -224,9 +224,9 @@ read-back. Only records that create new nodes claim ids. Each submission keeps t
   twin (rule 14), and the answer's URI is the path it landed at (`Landed`, spelled by the router),
   a twin's leaf with its `~id`. A `~id` segment that reaches no node reads as its name, for writers
   and readers alike (`childAtSegment`, the SQL walk), so a create there lands under the name. The
-  model's `create` reuses the empty document its path reaches; one with text makes a twin
-  (agent-edit marks the write `occupied`, and the host ensures again with `beside`). A text document created in a
-  Work's version needs nothing more: its Live room starts empty, and its text lands there.
+  model's whole-document write reuses the document its path reaches, empty or not. A text
+  document created in a Work's version needs nothing more: its Live room starts empty, and
+  its text lands there.
 - **Move and rename.** Within a list a move, rename or reorder is a record of a tree command
   (`port.treeCommand`; the model's `move`, the browser's own records). A move writes no document
   bytes. Each Space, account, Work Scratch and lineage Scratch has its own list.

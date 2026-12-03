@@ -70,7 +70,7 @@ describe("skills:// at the model tools", () => {
       "skills://fixture-review/../fixture-draft/SKILL.md",
     ]) {
       expect(await call("read", { path })).toBe(
-        `status: document_not_found; path: ${path.replace(/\.md$/, "")}\n\nFile not found.`,
+        `File not found.\nstatus: document_not_found; path: ${path.replace(/\.md$/, "")}`,
       );
     }
     expect(await call("ls", { path: "skills://fixture-draft" })).toBe(

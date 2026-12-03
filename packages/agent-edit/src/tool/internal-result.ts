@@ -16,7 +16,6 @@ interface InternalWriteResultBase {
   aheadSettlements?: ReadonlyMap<string, string>;
   model?: AgentEditModelPayload;
   writeId?: string;
-  occupied?: true;
 }
 
 export function documentNotFound(cause?: { removal?: DocumentRemovalRecord }): InternalWriteResult {
