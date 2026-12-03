@@ -14,6 +14,8 @@ export interface ApplyFilesInput {
   projectId?: string;
   /** Keys are stored paths relative to the level root, not raw repository paths. */
   files: Record<string, { base?: string; target?: string }>;
+  /** Level-relative folders the operation owns; kept if any document remains within them. */
+  pruneFolders?: readonly string[];
 }
 
 export interface FileChange {

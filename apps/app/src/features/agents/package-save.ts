@@ -32,19 +32,10 @@ export function packageLabel({ level, folder }: PackageRef): string {
 
 export const importName = (folder: string) => folder.replace(/^packages\//, "").replace(/\/$/, "");
 
-export type PackageImportInfo = {
-  title?: string;
-  url?: string;
-  version?: string;
-  commit?: string;
-  chosen?: boolean;
-  requiredBy?: string[];
-};
+export type PackageImportInfo = NonNullable<AgentPackageStatus["import"]>;
 
 export function packageImportOf(status: AgentPackageStatus | undefined): PackageImportInfo | null {
-  if (!status) return null;
-  const info = (status as AgentPackageStatus & { import?: PackageImportInfo | null }).import;
-  return info ?? null;
+  return status?.import ?? null;
 }
 
 export function packageTitleOf(

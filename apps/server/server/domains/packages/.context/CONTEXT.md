@@ -111,6 +111,31 @@ is in the [Agent definition][definitions] and [package][packages] pages.
   a new requester might ask for. A shared dependency gains new files without replacing
   the writer's text. Import writes and saves the whole set together. A folder the writer
   owns with no import record can satisfy the dependency's name without a second copy.
+- **Update writes Live; Save still publishes.** `POST /api/agents/imports/update` refreshes
+  the target in Mars without refreshing the other roots. A successful level resolve can move
+  a shared dependency; a single-root fallback keeps the other copies locked. Marketplace
+  imports use the same GitHub tag or ref selection as Inspect and keep the selected plugin.
+  Update compares the kept baseline, the new upstream files and Live. It replaces or removes
+  untouched text, creates absent new files and leaves edits and deletions alone. If the old
+  baseline is missing, it only creates missing upstream files and keeps all existing text. Undo
+  stays unavailable without the old baseline. A dependency no longer reached
+  by any chosen import loses its import record and untouched files. Its folder goes to Trash
+  only if no writer files remain.
+  Up to date writes nothing. The files query gives Agent and skill rows their upstream
+  comparison and the import its missing baseline paths. `GET /api/agents/upstream-file`
+  reads a package-relative file from that same kept baseline, not the saved version or GitHub.
+- Import, Update, and Undo prepare new rooms outside the level write key, then recheck the
+  import records and the parts of the dependency graph or placement that the plan used. A
+  changed graph replans; typing in a normal file does not. The file writer merges or keeps
+  concurrent edits, and Update records what actually changed for Undo.
+- **Undo update uses the same live write key.** `POST /api/agents/imports/update/undo`
+  reads the whole update group named in `[previous]` before writing. An incomplete group or
+  missing snapshot leaves Live alone, as does a retired dependency whose name or import record
+  path is already occupied. The files query uses the same Undo eligibility check. Undo merges a replacement back to its earlier text,
+  removes a creation only if untouched and recreates a deletion only if still absent.
+  An added dependency's record marks that it had no prior version. The requested package
+  holds the records and deleted paths of retired dependencies so Undo can restore them without
+  leaving a live import behind. Undo clears `[previous]` and does not Save.
 - **A package is used only once it is saved.** The catalog reads each package's latest Save
   (`agent_package_saves`, append-only: the row with the highest `seq` is the saved version, a null
   revision means the package was removed), never the files. `package-levels.ts` builds the three
@@ -191,8 +216,9 @@ is in the [Agent definition][definitions] and [package][packages] pages.
   a Warning and the Agent cannot use the tool. Calls must name the packages to save;
   there is no "all" target.
 - `files` is read from the files, not the saves: every level's Agent and skill file, winner or not,
-  with its reasons (errors only), its `change` since the saved version, whether the writer picks it (`pickable`: false for an Agent the writer cannot start or a model-only skill, which are not
-  broken), what it hides and what hides it (`layerByName`), and every package's Save state. A
+  with its reasons (errors only), its `change` since the saved version, whether it is listed for the
+  writer (`pickable`: chat picker for Agents, slash picker for skills), what it hides and what hides
+  it (`layerByName`), and every package's Save state. A
   file's name warnings compare the files as edited to the current saved catalog in that project.
   `savedFile` reads a file's text by that path as its package's latest Save holds it, a built-in's as shipped.
   Routes: `GET /api/agents/files`, `GET /api/agents/saved-file`.

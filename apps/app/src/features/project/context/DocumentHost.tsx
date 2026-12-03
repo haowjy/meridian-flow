@@ -337,7 +337,12 @@ function PhoneEditor({
     <DocumentStateSlotProvider>
       {review?.documentId === document.documentId ? null : (
         <DocumentStatePortal>
-          <AgentFileState projectId={projectId} document={document} touch />
+          <AgentFileState
+            projectId={projectId}
+            document={document}
+            writable={freeze === null && !spaceReadOnly}
+            touch
+          />
           <DocumentVersionMenu projectId={projectId} document={document} touch />
         </DocumentStatePortal>
       )}

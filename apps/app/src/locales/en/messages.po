@@ -125,6 +125,11 @@ msgstr "{0, plural, one {# file change} other {# file changes}}"
 msgid "{0, plural, one {# file changed since the last save} other {# files changed since the last save}}"
 msgstr "{0, plural, one {# file changed since the last save} other {# files changed since the last save}}"
 
+#. placeholder {0}: changes.length
+#: src/features/agents/UpdateResult.tsx
+msgid "{0, plural, one {# file updated} other {# files updated}}"
+msgstr "{0, plural, one {# file updated} other {# files updated}}"
+
 #. placeholder {0}: local.missing?.length ?? 0
 #: src/features/import/import-presentation.ts
 msgid "{0, plural, one {# file wasn't in the folder you picked} other {# files weren't in the folder you picked}}"
@@ -207,6 +212,11 @@ msgstr "{0, plural, one {Review # change} other {Review # changes}}"
 #: src/features/agents/SavedDiffDialog.tsx
 msgid "{0, plural, one {Show # unchanged line} other {Show # unchanged lines}}"
 msgstr "{0, plural, one {Show # unchanged line} other {Show # unchanged lines}}"
+
+#. placeholder {0}: state.packages.length
+#: src/features/agents/UpdateResult.tsx
+msgid "{0, plural, one {Update undone in # package.} other {Update undone in # packages.}}"
+msgstr "{0, plural, one {Update undone in # package.} other {Update undone in # packages.}}"
 
 #. placeholder {0}: list( entries.map( ({ name, outcome }) => `${name} ${outcome === "succeeded" ? i18n._("finished") : i18n._("stopped")}`, ), )
 #: src/features/chat/subagent/DeliveryEventRows.tsx
@@ -590,6 +600,7 @@ msgid "{needsYou, plural, one {# needs you} other {# need you}}"
 msgstr "{needsYou, plural, one {# needs you} other {# need you}}"
 
 #: src/features/agents/SaveResult.tsx
+#: src/features/agents/UpdateResult.tsx
 msgid "{path} added"
 msgstr "{path} added"
 
@@ -598,8 +609,13 @@ msgid "{path} changed"
 msgstr "{path} changed"
 
 #: src/features/agents/SaveResult.tsx
+#: src/features/agents/UpdateResult.tsx
 msgid "{path} deleted"
 msgstr "{path} deleted"
+
+#: src/features/agents/UpdateResult.tsx
+msgid "{path} updated"
+msgstr "{path} updated"
 
 #: src/features/project/shell/sidebar/WorkScopePicker.tsx
 msgid "{pending, plural, one {# change to review} other {# changes to review}}"
@@ -1747,6 +1763,10 @@ msgstr "Checking {name}…"
 msgid "Checking <0>{name}</0>…"
 msgstr "Checking <0>{name}</0>…"
 
+#: src/features/agents/UpdateResult.tsx
+msgid "Checking for updates…"
+msgstr "Checking for updates…"
+
 #: src/features/export/ExportProjectDialog.tsx
 msgid "Checking links…"
 msgstr "Checking links…"
@@ -1939,9 +1959,18 @@ msgstr "Commenter"
 msgid "Comments"
 msgstr "Comments"
 
+#: src/features/agents/UpdateResult.tsx
+msgid "Compare"
+msgstr "Compare"
+
 #: src/features/draft-review/ReviewTargetPicker.tsx
 msgid "Compare with"
 msgstr "Compare with"
+
+#: src/features/agents/UpstreamFileActions.tsx
+#: src/features/project/shell/sidebar/AgentsSource.tsx
+msgid "Compare with upstream"
+msgstr "Compare with upstream"
 
 #: src/features/project/chat/NewThreadComposerToolbar.tsx
 msgid "Composer controls"
@@ -2503,6 +2532,10 @@ msgstr "Couldn't reach that site."
 msgid "Couldn't reach the server"
 msgstr "Couldn't reach the server"
 
+#: src/features/agents/package-update.ts
+msgid "Couldn't reach the server. Try again."
+msgstr "Couldn't reach the server. Try again."
+
 #: src/features/chat/command-descriptor.ts
 #: src/features/import/reason-copy.ts
 msgid "Couldn't read"
@@ -2553,6 +2586,10 @@ msgstr "Couldn’t restore {name}"
 #: src/features/project/shell/sidebar/chat-deletes.ts
 msgid "Couldn't restore {title}"
 msgstr "Couldn't restore {title}"
+
+#: src/features/agents/take-upstream-file.ts
+msgid "Couldn't restore file"
+msgstr "Couldn't restore file"
 
 #: src/features/project/work/WorkCommandFailureRow.tsx
 msgid "Couldn’t restore this Work"
@@ -2690,6 +2727,10 @@ msgstr "Couldn't switch to draft mode."
 msgid "Couldn't switch Work"
 msgstr "Couldn't switch Work"
 
+#: src/features/agents/take-upstream-file.ts
+msgid "Couldn't take upstream's version"
+msgstr "Couldn't take upstream's version"
+
 #: src/features/project/sharing/ShareSpaceDialog.tsx
 msgid "Couldn't transfer ownership"
 msgstr "Couldn't transfer ownership"
@@ -2703,6 +2744,10 @@ msgstr "Couldn't transfer ownership"
 #: src/features/chat/TurnEditsReceipt.tsx
 msgid "Couldn't undo"
 msgstr "Couldn't undo"
+
+#: src/features/agents/UpdateResult.tsx
+msgid "Couldn't undo update"
+msgstr "Couldn't undo update"
 
 #: src/features/project/shell/sidebar/ChatsBody.tsx
 msgid "Couldn’t unpin {title}"
@@ -2824,6 +2869,10 @@ msgstr "Credits"
 #: src/features/agents/SavedDiffDialog.tsx
 msgid "CRLF line ending"
 msgstr "CRLF line ending"
+
+#: src/features/agents/SavedDiffDialog.tsx
+msgid "Current"
+msgstr "Current"
 
 #: src/features/billing/BillingPage.tsx
 msgid "Current plan"
@@ -2964,6 +3013,10 @@ msgstr "Deleted from {place} on {deleted}."
 #: src/features/project/context/TrashedDocument.tsx
 msgid "Deleted from {place}."
 msgstr "Deleted from {place}."
+
+#: src/features/agents/PackageDetailsDialog.tsx
+msgid "Deleted from this import"
+msgstr "Deleted from this import"
 
 #: src/features/draft-review/ReviewTreeRow.tsx
 msgid "Deleted in this draft"
@@ -4036,6 +4089,10 @@ msgstr "Kept while {works} have changes to it."
 msgid "Kept while a draft has changes to it."
 msgstr "Kept while a draft has changes to it."
 
+#: src/features/agents/UpdateResult.tsx
+msgid "Kept your edit"
+msgstr "Kept your edit"
+
 #: src/features/outputs/CreateOutputDialog.tsx
 msgid "Kind"
 msgstr "Kind"
@@ -4855,6 +4912,10 @@ msgstr "No comments on this chapter yet."
 #: src/features/agents/SavedDiffDialog.tsx
 msgid "No differences from the saved version"
 msgstr "No differences from the saved version"
+
+#: src/features/agents/SavedDiffDialog.tsx
+msgid "No differences from upstream"
+msgstr "No differences from upstream"
 
 #: src/features/project/side/DocumentChoices.tsx
 msgid "No documents match “{search}”."
@@ -6118,6 +6179,7 @@ msgstr "Restoring"
 msgid "Restoring chat…"
 msgstr "Restoring chat…"
 
+#: src/features/agents/PackageDetailsDialog.tsx
 #: src/features/chat/command-descriptor.ts
 msgid "Restoring…"
 msgstr "Restoring…"
@@ -6782,6 +6844,7 @@ msgstr "Skip"
 msgid "Skip all"
 msgstr "Skip all"
 
+#: src/features/agents/UpdateResult.tsx
 #: src/features/chat/ask/AskReceipt.tsx
 msgid "Skipped"
 msgstr "Skipped"
@@ -6914,6 +6977,10 @@ msgstr "Status"
 #: src/features/chat/subagent/SubagentMark.tsx
 msgid "Status unknown"
 msgstr "Status unknown"
+
+#: src/features/agents/UpdateResult.tsx
+msgid "Stayed deleted"
+msgstr "Stayed deleted"
 
 #: src/features/chat/compaction/CompactionDivider.tsx
 #: src/features/chat/composer/Composer.tsx
@@ -7155,6 +7222,17 @@ msgstr "Table placement"
 #: src/features/editor/surfaces/review/ReviewChangesSurface.tsx
 msgid "Take"
 msgstr "Take"
+
+#: src/features/agents/PackageDetailsDialog.tsx
+#: src/features/agents/UpstreamFileActions.tsx
+#: src/features/project/shell/sidebar/AgentsSource.tsx
+msgid "Take upstream's"
+msgstr "Take upstream's"
+
+#: src/features/agents/UpstreamFileActions.tsx
+#: src/features/project/shell/sidebar/AgentsSource.tsx
+msgid "Taking…"
+msgstr "Taking…"
 
 #: src/features/chat/composer/placeholders.ts
 msgid "Talk it out"
@@ -7900,6 +7978,18 @@ msgstr "Undo switch to auto-apply"
 msgid "Undo switch to draft mode"
 msgstr "Undo switch to draft mode"
 
+#: src/features/agents/UpdateResult.tsx
+msgid "Undo update"
+msgstr "Undo update"
+
+#: src/features/agents/UpdateResult.tsx
+msgid "Undo update of {label}"
+msgstr "Undo update of {label}"
+
+#: src/features/agents/UpdateResult.tsx
+msgid "Undoing update…"
+msgstr "Undoing update…"
+
 #: src/features/chat/command-descriptor.ts
 #: src/features/chat/UndoCell.tsx
 msgid "Undoing…"
@@ -7981,13 +8071,26 @@ msgstr "Untitled draft"
 msgid "Untitled space"
 msgstr "Untitled space"
 
+#: src/features/agents/UpdateResult.tsx
+msgid "Up to date"
+msgstr "Up to date"
+
 #: src/components/app/AppStatus.tsx
+#: src/features/agents/PackageDetailsDialog.tsx
 msgid "Update"
 msgstr "Update"
 
 #: src/features/connections/connection-status.ts
 msgid "Update the token"
 msgstr "Update the token"
+
+#: src/features/agents/UpdateResult.tsx
+msgid "Update undone."
+msgstr "Update undone."
+
+#: src/features/agents/UpdateResult.tsx
+msgid "Updated"
+msgstr "Updated"
 
 #: src/features/chat/command-descriptor.ts
 msgid "Updated a Work"
@@ -8001,6 +8104,10 @@ msgstr "Updated Work {name}"
 #: src/features/chat/command-descriptor.ts
 msgid "Updating a Work…"
 msgstr "Updating a Work…"
+
+#: src/features/agents/PackageDetailsDialog.tsx
+msgid "Updating…"
+msgstr "Updating…"
 
 #: src/features/editor/surfaces/slash/slash-catalog-copy.ts
 msgid "upload"
@@ -8073,6 +8180,31 @@ msgstr "Uploads"
 #: src/features/chat/document-display-name.ts
 msgid "Uploads for {name}"
 msgstr "Uploads for {name}"
+
+#: src/features/agents/SavedDiffDialog.tsx
+#: src/features/agents/UpstreamFileActions.tsx
+msgid "Upstream"
+msgstr "Upstream"
+
+#: src/features/agents/SavedDiffDialog.tsx
+msgid "Upstream ({upstreamRef})"
+msgstr "Upstream ({upstreamRef})"
+
+#: src/features/agents/UpstreamFileActions.tsx
+msgid "Upstream actions"
+msgstr "Upstream actions"
+
+#: src/features/agents/take-upstream-file.ts
+msgid "Upstream file isn't available"
+msgstr "Upstream file isn't available"
+
+#: src/features/agents/UpdateResult.tsx
+msgid "Upstream removed this"
+msgstr "Upstream removed this"
+
+#: src/features/agents/SavedDiffDialog.tsx
+msgid "Upstream version isn't available."
+msgstr "Upstream version isn't available."
 
 #: src/features/agents/definition/AgentModelsField.tsx
 msgid "Use {model} when"
@@ -8227,6 +8359,10 @@ msgstr "Web serial"
 #: src/features/project/work/ManageWorksDialog.tsx
 msgid "What are you working on?"
 msgstr "What are you working on?"
+
+#: src/features/agents/SavedDiffDialog.tsx
+msgid "What changed in this file compared with upstream, read-only"
+msgstr "What changed in this file compared with upstream, read-only"
 
 #: src/features/agents/SavedDiffDialog.tsx
 msgid "What changed in this file since it was last saved, read-only"

@@ -9,18 +9,28 @@ import { useCopyEntries } from "@/features/project/context/entry-drag/execute-co
 import type { ReadyCopy } from "@/features/project/context/entry-drag/move-plan";
 import { useOpenDocumentInEditor } from "@/features/project/routing/use-open-document-in-editor";
 import { editCopyOf } from "../agent-entry-actions";
+import type { PackageRef } from "../package-save";
+import { UpstreamFileActions } from "../UpstreamFileActions";
 
 export function ImportedFileHeader({
   projectId,
   scheme,
   path,
   status,
+  documentId,
+  upstreamPath,
+  editedFromUpstream,
+  pkg,
   editable,
 }: {
   projectId: string;
   scheme: "space" | "home";
   path: string;
   status: AgentPackageStatus | undefined;
+  documentId: string;
+  upstreamPath: string;
+  editedFromUpstream: boolean;
+  pkg: PackageRef;
   editable: boolean;
 }) {
   const { noWork } = useWorks(projectId);
@@ -97,7 +107,7 @@ export function ImportedFileHeader({
   const label = summary.version ? `${summary.title} ${summary.version}` : summary.title;
 
   return (
-    <p
+    <div
       data-definition-origin=""
       className="mb-4 flex flex-wrap items-baseline gap-x-3 gap-y-1 text-xs text-muted-foreground"
     >
@@ -113,6 +123,16 @@ export function ImportedFileHeader({
           <Trans>Edit a copy</Trans>
         </button>
       ) : null}
-    </p>
+      {editedFromUpstream ? (
+        <UpstreamFileActions
+          projectId={projectId}
+          pkg={pkg}
+          path={upstreamPath}
+          status={status}
+          documentId={documentId}
+          writable={editable}
+        />
+      ) : null}
+    </div>
   );
 }

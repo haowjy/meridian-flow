@@ -20,7 +20,10 @@ import {
   manifestFindings,
   type PackageDiagnostic,
 } from "./compile-package.js";
+import { baselineReader } from "./import/import-baseline.js";
+import { IMPORT_RECORD_PATH } from "./import/import-record.js";
 import { dependenciesOf, reachableDependencies } from "./import/level-imports.js";
+import { hasPrevious, updateHistory } from "./import/update-history.js";
 import { defaultManifest } from "./level-packages.js";
 import { agentPath, MANIFEST_PATH, skillSlugOf } from "./mars.js";
 import {
@@ -254,10 +257,13 @@ export function createPackageSaver(input: {
     };
   }
 
-  async function statuses(all: LivePackageLevel[], saves: Saves): Promise<AgentPackageStatus[]> {
+  async function statuses(all: LivePackageLevel[], saves: Saves) {
+    const load = baselineReader(store);
+    const baselines = new Map<string, Record<string, string>>();
     const result: AgentPackageStatus[] = [];
     for (const current of all) {
       const { level, held: imports } = current;
+      const history = updateHistory(current, load);
       const here = packagesOf(current);
       const held = new Set<string>(imports.keys());
       const edges = new Map(
@@ -273,46 +279,77 @@ export function createPackageSaver(input: {
         }
       }
       const folders = new Set([...here.keys(), ...saves[level].map((save) => save.folder)]);
-      for (const folder of [...folders].sort(byFolder)) {
-        const pkg = here.get(folder);
-        const save = saves[level].find((item) => item.folder === folder);
-        const saved = save?.packageRevisionId ? save : undefined;
-        const savedPackage = await savedPackageOf(saved);
-        const findings = orderedFindings(
-          findingsOf(pkg, held).filter(({ file }) => !current.unwritten?.has(`${folder}${file}`)),
-        );
-        const changes = changesOf(savedPackage?.files, pkg, level, folder);
-        const record = (pkg ?? savedPackage)?.importRecord;
-        const unsaved = changes.length > 0 || findings.some(isError);
-        const state = !pkg && saved ? "removed" : unsaved ? "unsaved" : "saved";
-        result.push({
-          level,
-          folder,
-          state,
-          savedAt: saved ? saved.createdAt.toISOString() : null,
-          saveId: save?.id ?? null,
-          undoneSaveIds: save?.undoneSaveIds ?? [],
-          undoable:
-            save?.hasPrevious && !save.undoneSaveId
-              ? { saveId: save.id, at: save.createdAt.toISOString(), by: save.savedBy }
+      const rows = await Promise.all(
+        [...folders].sort(byFolder).map(async (folder): Promise<AgentPackageStatus> => {
+          const pkg = here.get(folder);
+          const save = saves[level].find((item) => item.folder === folder);
+          const saved = save?.packageRevisionId ? save : undefined;
+          const liveRecord = pkg?.importRecord;
+          const owner = liveRecord && imports.get(liveRecord.name);
+          const owns = owner && folderOf(owner.folderName) === folder;
+          const [savedPackage, baseline, previous] = await Promise.all([
+            savedPackageOf(saved),
+            load(liveRecord?.taken.baseline),
+            owns && hasPrevious(liveRecord) ? history(liveRecord.previous) : undefined,
+          ]);
+          if (baseline) baselines.set(`${level}:${folder}`, baseline);
+          const findings = findingsOf(pkg, held).filter(
+            ({ file }) => !current.unwritten?.has(`${folder}${file}`),
+          );
+          if (owner && !owns)
+            findings.push({
+              file: IMPORT_RECORD_PATH,
+              code: "flow.import-duplicate",
+              severity: "warning",
+              path: [],
+              message: `Another folder already holds the "${liveRecord?.name}" import.`,
+            });
+          const changes = changesOf(savedPackage?.files, pkg, level, folder);
+          const record = (pkg ?? savedPackage)?.importRecord;
+          const unsaved = changes.length > 0 || findings.some(isError);
+          const state = !pkg && saved ? "removed" : unsaved ? "unsaved" : "saved";
+          return {
+            level,
+            folder,
+            state,
+            savedAt: saved ? saved.createdAt.toISOString() : null,
+            saveId: save?.id ?? null,
+            undoneSaveIds: save?.undoneSaveIds ?? [],
+            undoable:
+              save?.hasPrevious && !save.undoneSaveId
+                ? { saveId: save.id, at: save.createdAt.toISOString(), by: save.savedBy }
+                : null,
+            changes,
+            findings: orderedFindings(findings),
+            editDigest: pkg?.contentDigest ?? null,
+            import: record
+              ? {
+                  title: record.name,
+                  url: record.url ?? record.taken.url ?? null,
+                  version: record.taken.version ?? null,
+                  commit: record.taken.commit,
+                  chosen: Boolean(record.url),
+                  requiredBy: requiredBy.get(record.name) ?? [],
+                  deleted: baseline
+                    ? Object.keys(baseline)
+                        .filter(
+                          (path) =>
+                            path !== IMPORT_RECORD_PATH &&
+                            pkg &&
+                            !Object.hasOwn(pkg.files, path) &&
+                            !Object.hasOwn(pkg.problems ?? {}, path),
+                        )
+                        .sort()
+                    : [],
+                  undoable: previous?.status === "ready",
+                }
               : null,
-          changes,
-          findings,
-          editDigest: pkg?.contentDigest ?? null,
-          import: record
-            ? {
-                title: record.name,
-                url: record.url ?? record.taken.url ?? null,
-                version: record.taken.version ?? null,
-                commit: record.taken.commit,
-                chosen: Boolean(record.url),
-                requiredBy: requiredBy.get(record.name) ?? [],
-              }
-            : null,
-        });
-      }
+          };
+        }),
+      );
+      result.push(...rows);
     }
-    return result;
+    return { packages: result, baselines };
   }
 
   const saver: PackageSaver = {

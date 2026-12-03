@@ -83,11 +83,13 @@ Agent definitions and skills, loaded from packages.
 
 Resolves which Agent and skills a thread uses, from the saved version of each package (the writer's Save, or the AI's `save_agents`, checks a package's files and publishes them; a package is used only once saved), compiled into revisions that never change. A chat pins named skills and subagents from the project catalog in its binding, including names from other saved packages. Bad references and unknown tool rules warn and drop out without stopping the Agent. An Agent or skill whose file has an error keeps its last saved version in use; a new chat binds the newest saved Agent of the picked name.
 
-GitHub import has two routes. `POST /api/agents/imports/inspect` reads the selected commit
+GitHub import separates review from writing. `POST /api/agents/imports/inspect` reads the selected commit
 and previews the package and its dependencies for the requested destination without writing. `POST /api/agents/imports`
 takes that pin, resolves against the level's kept baselines, writes the package and the
-selected dependency files through `AgentLevelFiles`, and saves them together. The first
-authenticated requests for an account can start a background grant. One request claims it
+selected dependency files through `AgentLevelFiles`, and saves them together.
+`POST /api/agents/imports/update` and `POST /api/agents/imports/update/undo` use the same live write path
+but leave the files Unsaved. `GET /api/agents/upstream-file` reads the kept upstream version for comparison.
+The first authenticated requests for an account can start a background grant. One request claims it
 under the account write key; the grant imports and saves from the bundled archives without GitHub.
 
 - Kind: domain
@@ -96,7 +98,7 @@ under the account write key; the grant imports and saves from the bundled archiv
 
 ## github
 
-The GitHub adapter lists tags and fetches a commit archive for Inspect and Import.
+The GitHub adapter lists tags and fetches commit archives for Inspect, Import and Update.
 The archive receives no credential; the configured credential goes only to GitHub's API.
 
 - Kind: context

@@ -95,8 +95,10 @@ async function checkLevel(app: AppServices, level: AgentsLevel) {
       { label: "probe.level_files", writeKeys: writeKeysForLists([list]) },
       run,
     );
-  const prepare = (changes: Changes) => files.prepareFiles({ ...scope, files: changes });
-  const apply = async (changes: Changes) => txn((await prepare(changes)).applyFiles);
+  const prepare = (changes: Changes, pruneFolders?: string[]) =>
+    files.prepareFiles({ ...scope, files: changes, pruneFolders });
+  const apply = async (changes: Changes, pruneFolders?: string[]) =>
+    txn((await prepare(changes, pruneFolders)).applyFiles);
   const tree = () =>
     app.treeLists.read({ lists: [list], view: ([{ writer }]) => writer.view(LIVE) });
   const read = () => files.read(scope);
@@ -293,6 +295,24 @@ async function checkLevel(app: AppServices, level: AgentsLevel) {
   assert.equal(afterUndo.files[undoPaths[1]], fixture[undoPaths[1]]);
   console.log(
     `${level}: real Save Undo keeps the deleted file in Trash and restores the other file`,
+  );
+
+  const retired = "packages/retired";
+  const kept = "packages/kept";
+  const retiredPaths = [`${retired}/import.toml`, `${retired}/nested/upstream.txt`];
+  const keptPath = `${kept}/import.toml`;
+  const writerPath = `${kept}/nested/writer.txt`;
+  await apply(creates([...retiredPaths, keptPath, writerPath]));
+  await apply(
+    Object.fromEntries([...retiredPaths, keptPath].map((path) => [path, { base: path }])),
+    [retired, kept],
+  );
+  const pruned = await read();
+  assert.ok(!pruned.directories.some((dir) => dir === retired || dir.startsWith(`${retired}/`)));
+  assert.equal(pruned.files[writerPath], writerPath);
+  assert.ok(pruned.directories.includes(kept));
+  console.log(
+    `${level}: retiring an empty import folder leaves no placeholder for later imports; writer files keep their folders`,
   );
 
   const timing = Array.from(

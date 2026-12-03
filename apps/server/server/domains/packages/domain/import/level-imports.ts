@@ -1,4 +1,5 @@
 import type { AgentsLevel } from "@meridian/contracts/agents";
+import { normalEntryName } from "@meridian/contracts/context-entry-validation";
 import type { LevelFiles } from "../../ports/agent-level-files.js";
 import { PACKAGES_DIR, splitLevel } from "../level-packages.js";
 import { MANIFEST_PATH, readManifest } from "../mars.js";
@@ -6,17 +7,20 @@ import { IMPORT_RECORD_PATH, type ImportRecord, readPackageImport } from "./impo
 
 export function levelImports(level: AgentsLevel, live: LevelFiles) {
   const split = splitLevel(level, live);
-  const entries = split.imports.map(({ name, source }) => ({
-    name,
-    files: source.files,
-    record: readPackageImport(source.files).record,
-  }));
+  const entries = split.imports.map(({ name, source }) =>
+    importEntry(name, source.files, readPackageImport(source.files).record),
+  );
   const occupied = new Set([
     ...live.directories,
     ...Object.keys(live.files),
     ...Object.keys(live.problems),
   ]);
-  return { split, occupied, held: importsByName(entries, live.directories) };
+  return {
+    split,
+    occupied,
+    held: importsByName(entries, live.directories),
+    byFolder: new Map(entries.map((entry) => [entry.folderName, entry])),
+  };
 }
 
 function importEntry(folderName: string, files: Record<string, string>, record?: ImportRecord) {
@@ -31,17 +35,13 @@ function importEntry(folderName: string, files: Record<string, string>, record?:
 
 export type LevelImport = ReturnType<typeof importEntry>;
 
-function importsByName(
-  entries: { name: string; files: Record<string, string>; record?: ImportRecord }[],
-  directories: readonly string[],
-) {
+function importsByName(entries: LevelImport[], directories: readonly string[]) {
   const result = new Map<string, LevelImport>();
-  for (const { name, files, record } of entries) {
-    const entry = importEntry(name, files, record);
+  for (const entry of entries) {
     const previous = result.get(entry.name);
     if (!previous || (!previous.record && entry.record)) result.set(entry.name, entry);
   }
-  const occupied = new Set(entries.map(({ name }) => name));
+  const occupied = new Set(entries.map(({ folderName }) => folderName));
   for (const path of directories) {
     if (!path.startsWith(PACKAGES_DIR)) continue;
     const name = path.slice(PACKAGES_DIR.length);
@@ -64,4 +64,19 @@ export function reachableDependencies(
   }
   visited.delete(name);
   return visited;
+}
+
+export function destination(occupied: Set<string>, label: string) {
+  const stem = normalEntryName("folder", label);
+  let name = stem;
+  for (let n = 2; occupied.has(PACKAGES_DIR + name); n++) {
+    const suffix = ` (${n})`;
+    const shortened = stem
+      .slice(0, 255 - suffix.length)
+      .replace(/[\uD800-\uDBFF]$/, "")
+      .trimEnd();
+    name = shortened + suffix;
+  }
+  occupied.add(PACKAGES_DIR + name);
+  return name;
 }

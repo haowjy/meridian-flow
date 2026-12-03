@@ -30,7 +30,7 @@ export function createInMemoryLevelFiles(): InMemoryLevelFiles {
         directories: [...folders[level]],
       };
     },
-    async prepareFiles({ level, files }) {
+    async prepareFiles({ level, files, pruneFolders }) {
       const entries = Object.entries(files);
       const prepared = new Set(
         entries.flatMap(([path, { base, target }]) =>
@@ -44,7 +44,7 @@ export function createInMemoryLevelFiles(): InMemoryLevelFiles {
       );
       return {
         async applyFiles() {
-          return Object.fromEntries(
+          const result = Object.fromEntries(
             entries.map(([path, { base, target }]): [string, FileChange] => {
               const live = levels[level].get(path);
               if (obstructed(level, path)) return [path, { outcome: "skipped", clashes: 1 }];
@@ -71,6 +71,14 @@ export function createInMemoryLevelFiles(): InMemoryLevelFiles {
               return [path, { outcome: "kept", clashes: 0 }];
             }),
           );
+          for (const folder of pruneFolders ?? []) {
+            const prefix = `${folder}/`;
+            if ([...levels[level].keys()].some((path) => path.startsWith(prefix))) continue;
+            for (const path of folders[level]) {
+              if (path === folder || path.startsWith(prefix)) folders[level].delete(path);
+            }
+          }
+          return result;
         },
       };
     },
