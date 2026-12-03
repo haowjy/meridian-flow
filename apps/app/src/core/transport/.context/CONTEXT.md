@@ -102,7 +102,7 @@ membership at commit, and a document can move into the folder while the command 
   `loro-protocol` carries `appCode` only on an `AppError`, so an `AuthFailed` refusal
   (`permission-denied`, `bad-auth`, `account-changed`) is read from `message`;
   any other app code (`document-unknown`: the server hasn't seen this browser's `create` yet, a
-  document's or a new project's for its list, or
+  document's, or a list owner's (a new project, Work or chat), or
   the draft is gone for good) closes and rejoins with backoff.
 - `RoomError` `document-deleted` resets the room. `RejoinSuggested` rejoins: for an access
   change (`access-changed:<why>` names the cause) the room shows read-only at once and the new
