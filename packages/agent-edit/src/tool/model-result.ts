@@ -101,6 +101,7 @@ export interface AgentEditTreeFacts {
 }
 
 interface AgentEditResultBase extends AgentEditModelPayload {
+  documentView?: string;
   schema: typeof AGENT_EDIT_RESULT_SCHEMA;
   command: AgentEditResultCommand;
 }
@@ -108,6 +109,7 @@ interface AgentEditResultBase extends AgentEditModelPayload {
 export type AgentEditResultV1 = AgentEditResultBase & { status: WriteStatus };
 
 type ModelResultInput = {
+  documentView?: string;
   command: AgentEditResultCommand;
   payload?: AgentEditModelPayload;
   status: WriteStatus;
@@ -117,6 +119,7 @@ export function modelResult(input: ModelResultInput): AgentEditResultV1 {
   return {
     ...input.payload,
     schema: AGENT_EDIT_RESULT_SCHEMA,
+    ...(input.documentView === undefined ? {} : { documentView: input.documentView }),
     command: input.command,
     status: input.status,
   };

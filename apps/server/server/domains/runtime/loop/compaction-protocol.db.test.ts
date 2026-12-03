@@ -24,6 +24,7 @@ import { createCompactionFixture } from "./__tests__/compaction-db-fixture.js";
 import { bytesMedia } from "./__tests__/media-test-support.js";
 import { scriptedSummarizer } from "./__tests__/scripted-summarizer.js";
 import { scriptedGateway } from "./__tests__/test-gateway.js";
+import { keepOpenInstructions } from "./compaction/important-files.js";
 import { projectActiveHistoryWithBakes } from "./compaction/project.js";
 import type { DeliveryBoundary, RunStartBoundary } from "./delivery/runtime-delivery.js";
 import { createOrchestrator } from "./orchestrator.js";
@@ -188,7 +189,7 @@ else
       for (const [name, documentText] of [
         ["read", readDocumentText],
         ["edit", editDocumentText],
-        ["grep", grepDocumentText(hashlineView)],
+        ["grep", grepDocumentText],
       ] as const)
         rig.deps.toolRegistry.register({
           source: "core",
@@ -374,7 +375,6 @@ else
       const turns = await rig.repos.turns.listByThread(rig.threadId);
       const blocks = await rig.repos.blocks.listByThread(rig.threadId);
       const rebuilt = await assembleNextTurnContext({
-        documentView: hashlineView,
         promptHintsFor: () => [],
         compactionPolicyFor: rig.deps.compactionPolicyFor,
         thread,
@@ -495,7 +495,6 @@ else
       async function projected(fork: typeof source) {
         const context = await loadThreadConversationContext(rig.repos, fork);
         return await projectActiveHistoryWithBakes(
-          hashlineView,
           context.turns,
           context.blocks,
           fork.ref,
@@ -616,7 +615,6 @@ else
       const thread = await rig.repos.threads.findById(rig.threadId);
       if (!thread) throw new Error("Missing thread");
       const rebuilt = await assembleNextTurnContext({
-        documentView: hashlineView,
         promptHintsFor: () => [],
         compactionPolicyFor: rig.deps.compactionPolicyFor,
         thread,
@@ -708,7 +706,7 @@ else
       };
       const rig = await fixture({ gateway });
       const realSummarizer = createConversationSummarizer({
-        documentView: hashlineView,
+        keepOpenInstructions: keepOpenInstructions(hashlineView),
         gateway: rig.deps.gateway,
         modelCall: rig.deps.modelCall,
         eventSink: rig.deps.eventSink,
@@ -785,7 +783,7 @@ else
       const rig = await fixture({ gateway });
       rig.setThreshold(undefined);
       const real = createConversationSummarizer({
-        documentView: hashlineView,
+        keepOpenInstructions: keepOpenInstructions(hashlineView),
         gateway: rig.deps.gateway,
         modelCall: rig.deps.modelCall,
         eventSink: rig.deps.eventSink,
@@ -876,7 +874,7 @@ else
         };
         rig = await fixture({ gateway });
         rig.deps.summarizer = createConversationSummarizer({
-          documentView: hashlineView,
+          keepOpenInstructions: keepOpenInstructions(hashlineView),
           gateway: rig.deps.gateway,
           modelCall: rig.deps.modelCall,
           eventSink: rig.deps.eventSink,
@@ -972,7 +970,6 @@ else
         const thread = await rig.repos.threads.findById(rig.threadId);
         if (!thread) throw new Error("Missing thread");
         const rebuilt = await assembleNextTurnContext({
-          documentView: hashlineView,
           promptHintsFor: () => [],
           compactionPolicyFor: rig.deps.compactionPolicyFor,
           thread,
@@ -1689,7 +1686,6 @@ else
       const thread = await rig.repos.threads.findById(rig.threadId);
       if (!thread) throw new Error("Missing thread");
       const rebuilt = await assembleNextTurnContext({
-        documentView: hashlineView,
         promptHintsFor: () => [],
         compactionPolicyFor: rig.deps.compactionPolicyFor,
         thread,
@@ -1942,7 +1938,7 @@ else
         };
       };
       rig.deps.summarizer = createConversationSummarizer({
-        documentView: hashlineView,
+        keepOpenInstructions: keepOpenInstructions(hashlineView),
         gateway: rig.deps.gateway,
         modelCall: rig.deps.modelCall,
         eventSink: rig.deps.eventSink,
@@ -2113,7 +2109,6 @@ else
           const thread = await rig.repos.threads.findById(rig.threadId);
           if (!thread) throw new Error("Missing thread");
           const rebuilt = await assembleNextTurnContext({
-            documentView: hashlineView,
             promptHintsFor: () => [],
             compactionPolicyFor: rig.deps.compactionPolicyFor,
             thread,

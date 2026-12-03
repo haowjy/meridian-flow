@@ -1,4 +1,4 @@
-import { type DocumentView, hashlineView } from "@meridian/agent-edit";
+import { hashlineView } from "@meridian/agent-edit";
 import type {
   ImportPackageRequest,
   ImportPackageResponse,
@@ -180,6 +180,7 @@ import {
   createWriteModeSwitchPort,
   createWriterTurnProducer,
   findModelTokenRate,
+  keepOpenInstructions,
   type ModelDiscovery,
   type RunClaim,
   type RunStarter,
@@ -290,7 +291,6 @@ import { createWebFromEnv } from "./web/create-from-env.js";
 import { resolveWorkMembership } from "./work-attachment.js";
 
 export type AppServices = {
-  documentView: DocumentView;
   projectExport: ProjectExport;
   outputs: Outputs;
   imports(projectId: string, userId: string): ImportService;
@@ -1154,11 +1154,10 @@ export async function createProductionApp(input: {
     stop: (threadId, seedTurnId) => handoffBriefs.stop(threadId, seedTurnId),
   };
   const orchestratorDeps: Parameters<typeof createOrchestrator>[0] = {
-    documentView,
     backgroundTasks,
     shutdown,
     summarizer: createConversationSummarizer({
-      documentView,
+      keepOpenInstructions: keepOpenInstructions(documentView),
       gateway,
       modelCall,
       eventSink,
@@ -1244,7 +1243,6 @@ export async function createProductionApp(input: {
   });
 
   const app: AppServices = {
-    documentView,
     outputs: createOutputs({
       modelCall,
       db,

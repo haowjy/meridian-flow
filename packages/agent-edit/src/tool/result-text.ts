@@ -1,5 +1,6 @@
 import { splitDocumentFile } from "../document-address.js";
 import type { DocumentView } from "../view/document-view.js";
+import { documentViewForResult } from "../view/result-view.js";
 import type {
   AgentEditBlockGroup,
   AgentEditBlockItem,
@@ -8,7 +9,8 @@ import type {
   AgentEditResultV1,
 } from "./model-result.js";
 
-export function renderAgentEditResult(result: AgentEditResultV1, view: DocumentView): string {
+export function renderAgentEditResult(result: AgentEditResultV1): string {
+  const view = documentViewForResult(result.documentView);
   const groups = result.blocks ?? [];
   const sentence = leadingSentence(result);
   const sections = [

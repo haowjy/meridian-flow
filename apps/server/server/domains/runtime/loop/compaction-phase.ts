@@ -48,7 +48,6 @@ export async function executeCompaction({
   settleResponses: (rows: SummaryResponse[]) => Promise<void>;
 }) {
   const projection = await projectActiveHistoryWithBakes(
-    deps.documentView,
     allTurns,
     allBlocks,
     thread.ref,
@@ -101,7 +100,6 @@ export async function executeCompaction({
                     block.turnId === turn.id &&
                     blocks.some((retained) => retained.sequence === block.sequence),
                 ),
-                deps.documentView,
               ),
             ),
             projection: projectCompactedHistory(projection, decision.plan),

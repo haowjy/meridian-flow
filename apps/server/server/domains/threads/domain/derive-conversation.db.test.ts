@@ -6,6 +6,7 @@ import { createInMemoryLevelFiles } from "../../../test-support/in-memory-level-
 import { createQuietDrizzleJournalWriter } from "../../../test-support/journal-writer.js";
 import { waitForWrite } from "../../../test-support/lock-interleave.js";
 import { createProjectRepositoryForTest } from "../../projects/test-support/project-repository.js";
+import { keepOpenInstructions } from "../../runtime/index.js";
 import { turnGraph } from "../ports/turn-graph.js";
 import {
   resetThreadWorkRaceFixture,
@@ -805,7 +806,7 @@ else
         boundThreads: () => [fixture.source.id],
       });
       const summarizer = createConversationSummarizer({
-        documentView: hashlineView,
+        keepOpenInstructions: keepOpenInstructions(hashlineView),
         gateway,
         modelCall: runtime.deps.modelCall,
         eventSink: runtime.deps.eventSink,

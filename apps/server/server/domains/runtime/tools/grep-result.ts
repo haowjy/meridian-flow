@@ -1,4 +1,4 @@
-import type { DocumentView } from "@meridian/agent-edit";
+import { documentViewForResult } from "@meridian/agent-edit";
 import type { JsonObject, JsonValue } from "@meridian/contracts/threads";
 import type { GrepPassage } from "../../context/index.js";
 
@@ -10,6 +10,7 @@ export interface GrepHit {
 }
 
 export interface GrepToolResult {
+  documentView?: string;
   files: GrepHit[];
   totalFiles: number;
   exact: boolean;
@@ -36,19 +37,19 @@ export function isGrepResult(value: JsonValue | undefined): value is JsonObject 
   );
 }
 
-export function renderGrepResult(view: DocumentView, value: JsonValue, input: JsonObject): string {
+export function renderGrepResult(value: JsonValue, input: JsonObject): string {
   if (!isGrepResult(value)) return JSON.stringify(value);
-  return renderGrepFiles(view, value as unknown as GrepToolResult, input);
+  return renderGrepFiles(value as unknown as GrepToolResult, input);
 }
 
 export function renderGrepFiles(
-  view: DocumentView,
-  { files, totalFiles, exact, stopped }: GrepToolResult,
+  { documentView, files, totalFiles, exact, stopped }: GrepToolResult,
   input: JsonObject,
   cleared: (hit: GrepHit) => boolean = () => false,
 ): string {
   if (files.length === 0)
     return exact ? "No matches." : "No matches found before the search stopped.";
+  const view = documentViewForResult(documentView);
   const verbose = input.verbose === true;
   const mode = input.outputMode ?? input.output_mode;
   const lines = files.map((hit) => {

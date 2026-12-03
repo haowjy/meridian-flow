@@ -1,4 +1,3 @@
-import { hashlineView } from "@meridian/agent-edit";
 import {
   buildInvocationCardContent,
   type InvocationCardProps,
@@ -119,7 +118,6 @@ describe("buildContext system-turn history projection", () => {
     });
 
     const { messages } = buildContext({
-      documentView: hashlineView,
       thread: thread(),
       turns: [turn("system")],
       blocks: [customBlock(content)],

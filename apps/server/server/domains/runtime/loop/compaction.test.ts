@@ -1,4 +1,3 @@
-import { hashlineView } from "@meridian/agent-edit";
 import type { ThreadId } from "@meridian/contracts/runtime";
 import type { Block, JsonObject, Thread, Turn } from "@meridian/contracts/threads";
 import { describe, expect, it } from "vitest";
@@ -197,7 +196,6 @@ describe("decideCompaction repeated-compaction guard", () => {
     ];
     const generateRequest = {
       ...buildContext({
-        documentView: hashlineView,
         thread: thread(),
         turns,
         blocks,
@@ -476,17 +474,12 @@ describe("planCompaction", () => {
       plan.pinnedRequests.at(-1)?.id ?? turns.at(-2)?.id ?? oldRequest.id,
     );
     const projected = await projectActiveHistoryWithBakes(
-      hashlineView,
       [...turns, compaction],
       [...blocks, compactionBlock("summary", compaction.id)],
       "c20",
       noPromptBakes,
     );
-    const context = buildContext({
-      documentView: hashlineView,
-      thread: thread("c20"),
-      ...projected,
-    });
+    const context = buildContext({ thread: thread("c20"), ...projected });
     expect(context.messages.at(-1)?.role).toBe("assistant");
     expect(
       context.messages.every(
@@ -565,7 +558,6 @@ describe("planCompaction", () => {
     );
     await expect(
       projectActiveHistoryWithBakes(
-        hashlineView,
         [...turns, secondCompaction],
         [...blocks, compactionBlock("second-summary", secondCompaction.id)],
         "c100",
@@ -582,7 +574,6 @@ describe("projectActiveHistoryWithBakes", () => {
     });
     await expect(
       projectActiveHistoryWithBakes(
-        hashlineView,
         [malformed],
         [compactionBlock("bad-props", malformed.id)],
         "c12",
@@ -596,13 +587,7 @@ describe("projectActiveHistoryWithBakes", () => {
       props: { summary: "missing fields" },
     });
     await expect(
-      projectActiveHistoryWithBakes(
-        hashlineView,
-        [validMetadata],
-        [badProps],
-        "c12",
-        noPromptBakes,
-      ),
+      projectActiveHistoryWithBakes([validMetadata], [badProps], "c12", noPromptBakes),
     ).rejects.toThrow();
   });
 
@@ -612,7 +597,6 @@ describe("projectActiveHistoryWithBakes", () => {
     const compaction = compactionTurn("c", 4, "gone", "gone", "complete", { prevTurnId: "gone" });
     const after = turn("after", 5, "user");
     const projected = await projectActiveHistoryWithBakes(
-      hashlineView,
       [earlier, answer, compaction, after],
       [compactionBlock("summary", compaction.id)],
       "c12",
@@ -625,7 +609,6 @@ describe("projectActiveHistoryWithBakes", () => {
 
     const alone = compactionTurn("c2", 4, "gone", "gone", "complete", { prevTurnId: "gone" });
     const emptied = await projectActiveHistoryWithBakes(
-      hashlineView,
       [alone, turn("after2", 5, "user")],
       [compactionBlock("summary2", alone.id)],
       "c12",
@@ -678,7 +661,6 @@ describe("compaction-owned elisions", () => {
       { ...block("reshown", c.id, 1, "text", reshown), textContent: "manuscript/chapter" },
     ];
     const projected = await projectActiveHistoryWithBakes(
-      hashlineView,
       [old, pin, reply, c, late],
       blocks,
       "c1",
@@ -688,18 +670,13 @@ describe("compaction-owned elisions", () => {
     expect(projected.blocks.find((b) => b.id === "late-read")?.content).toEqual(raw);
     expect([...projected.creditedBlockIds].sort()).toEqual(["late-read", "reshown"]);
     expect(projected.blocks.find((b) => b.id === "reshown")?.turnId).toBe("c:summary");
-    expect(
-      JSON.stringify(
-        buildContext({ documentView: hashlineView, thread: thread("c1"), ...projected }).messages,
-      ),
-    ).toContain(
+    expect(JSON.stringify(buildContext({ thread: thread("c1"), ...projected }).messages)).toContain(
       JSON.stringify(
         'Read result for {"path":"manuscript/chapter"}, re-shown after the summary:\nCURRENT CHAPTER',
       ).slice(1, -1),
     );
     for (const status of ["pending", "error", "cancelled"] as const) {
       const uncompacted = await projectActiveHistoryWithBakes(
-        hashlineView,
         [old, pin, reply, { ...c, status }, late],
         blocks,
         "c1",
@@ -712,7 +689,6 @@ describe("compaction-owned elisions", () => {
     expect(
       (
         await projectActiveHistoryWithBakes(
-          hashlineView,
           [old, pin, reply, c, late, next],
           [...blocks, compactionBlock("next-summary", next.id, "Next summary")],
           "c1",

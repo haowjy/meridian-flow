@@ -9,6 +9,7 @@ import type {
 } from "@meridian-flow/runtime/gateway";
 import { describe, expect, it, vi } from "vitest";
 import { createInMemoryEventSink } from "../../observability/index.js";
+import { keepOpenInstructions } from "../loop/compaction/important-files.js";
 import { estimateRequestTokens } from "../loop/compaction/index.js";
 import { createModelCall } from "../model-call.js";
 import { createInMemoryModelRequestDebugStore } from "../model-request-debug/index.js";
@@ -85,7 +86,7 @@ function setup(
   const modelRequestDebug = createInMemoryModelRequestDebugStore();
   const eventSink = createInMemoryEventSink();
   const service = createConversationSummarizer({
-    documentView: hashlineView,
+    keepOpenInstructions: keepOpenInstructions(hashlineView),
     gateway,
     modelCall: createModelCall({
       gateway,

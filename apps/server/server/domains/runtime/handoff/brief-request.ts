@@ -29,7 +29,6 @@ export async function generateHandoffBrief(
   if (!source) throw new Error("Handoff source is missing");
   const context = await loadThreadConversationContext(deps.repos, source, metadata.cutoffTurnId);
   const projection = await projectActiveHistoryWithBakes(
-    deps.documentView,
     context.turns,
     context.blocks,
     source.ref,

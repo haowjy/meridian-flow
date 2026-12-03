@@ -1,4 +1,4 @@
-import { type DocumentView, writeCommandName } from "@meridian/agent-edit";
+import { writeCommandName } from "@meridian/agent-edit";
 import { documentPathKey, splitDocumentHrefSuffix } from "@meridian/contracts";
 import type { DocumentRevisionEvidence } from "@meridian/contracts/protocol";
 import type { JsonObject, JsonValue } from "@meridian/contracts/threads";
@@ -105,26 +105,19 @@ export const writeDocumentText = mutationDocumentText("write");
 export const editDocumentText = mutationDocumentText("edit");
 export const undoDocumentText = mutationDocumentText("undo");
 
-export function grepDocumentText(view: DocumentView): DocumentTextPolicy {
-  return {
-    kind: "read",
-    elide({ input = {}, result }, changed, treatment) {
-      if (!isGrepResult(result))
-        return { text: `[Cleared at compaction: grep results; grep again for current text]` };
-      const grepped = result as unknown as GrepToolResult;
-      if (treatment === "history") return { text: renderGrepFileList(grepped) };
-      const uris = new Set(changed.map((ref) => ref.uri));
-      return {
-        text: renderGrepFiles(
-          view,
-          grepped,
-          input,
-          (hit) => changed.length === 0 || uris.has(hit.uri),
-        ),
-      };
-    },
-  };
-}
+export const grepDocumentText: DocumentTextPolicy = {
+  kind: "read",
+  elide({ input = {}, result }, changed, treatment) {
+    if (!isGrepResult(result))
+      return { text: `[Cleared at compaction: grep results; grep again for current text]` };
+    const grepped = result as unknown as GrepToolResult;
+    if (treatment === "history") return { text: renderGrepFileList(grepped) };
+    const uris = new Set(changed.map((ref) => ref.uri));
+    return {
+      text: renderGrepFiles(grepped, input, (hit) => changed.length === 0 || uris.has(hit.uri)),
+    };
+  },
+};
 
 export function historyReadStub(documents: string): string {
   return `[omitted: ${documents}]`;

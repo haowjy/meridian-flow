@@ -52,6 +52,7 @@ export interface ViewPassage {
 }
 
 export interface DocumentView {
+  readonly name: string;
   readonly descriptions: DocumentViewDescriptions;
   /** Resolve against the projection from the model’s planning version, not the live room. */
   resolve(projected: readonly ProjectedBlock[], request: ScopeRequest): ScopeResult;

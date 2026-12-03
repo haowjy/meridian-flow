@@ -133,7 +133,11 @@ export function createEditCore<C extends WriteContext = WriteContext>(
   return { read, write };
 
   function invalidCommand(commandName: AgentEditResultCommand, error: z.ZodError): WriteOutcome {
-    return toOutcome(commandName, status("invalid_write", writeSchemaError(error)));
+    return toOutcome(
+      options.view.name,
+      commandName,
+      status("invalid_write", writeSchemaError(error)),
+    );
   }
 
   async function execute<
@@ -163,7 +167,7 @@ export function createEditCore<C extends WriteContext = WriteContext>(
         });
       result = writeError(cause);
     }
-    return toOutcome(commandName, result, command.path);
+    return toOutcome(options.view.name, commandName, result, command.path);
   }
 
   function threadOf(context: WriteContext): string {

@@ -1,4 +1,3 @@
-import type { DocumentView } from "@meridian/agent-edit";
 import { isMeridianError } from "@meridian/contracts/errors";
 import type { ThreadId, TurnId } from "@meridian/contracts/runtime";
 import type { DetachedWorkTracker } from "../../../shared/detached-work.js";
@@ -58,7 +57,6 @@ export interface OrchestratorRepositories {
 }
 
 export interface OrchestratorDeps {
-  documentView: DocumentView;
   backgroundTasks: DetachedWorkTracker;
   shutdown: { started: boolean };
   summarizer: ConversationSummarizer;

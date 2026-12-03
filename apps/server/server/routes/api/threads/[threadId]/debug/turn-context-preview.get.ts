@@ -8,7 +8,6 @@ export default defineEventHandler(async (event) => {
 
   return handleGetTurnContextPreview(
     {
-      documentView: app.documentView,
       repos: app.threadRepos,
       modelRequestDebug: app.modelRequestDebug,
       agentRevisions: app.agentRevisions,

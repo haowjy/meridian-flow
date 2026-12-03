@@ -79,3 +79,4 @@ export type {
   ScopeResult,
 } from "./view/document-view.js";
 export { hashlineView } from "./view/hashline-view.js";
+export { documentViewForResult } from "./view/result-view.js";

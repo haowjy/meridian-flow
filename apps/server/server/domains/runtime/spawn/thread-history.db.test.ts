@@ -75,7 +75,7 @@ async function fixture() {
       undefined,
       editToolInputSchema(hashlineView.descriptions),
     ],
-    ["grep", grepDocumentText(hashlineView), undefined, "routine", undefined],
+    ["grep", grepDocumentText, undefined, "routine", undefined],
     ["ls", undefined, undefined, "routine", undefined],
     ["work", undefined, workHistorySummary, workKind, WorkCommandSchema],
     ["thread_history", historyDocumentText, threadHistorySummary, "routine", undefined],

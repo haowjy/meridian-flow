@@ -243,16 +243,16 @@ function askUser(input: unknown, ctx: RequestToolHandlerContext) {
   return ctx.request(input as QuestionAskPayload);
 }
 
-function renderDocumentResult(view: DocumentView, tool: string) {
+function renderDocumentResult(tool: string) {
   return (result: unknown): string => {
     if (typeof result === "string") return result;
     if (isInvalidArgumentsResult(result)) return renderInvalidArguments(tool, result.issues);
-    return renderAgentEditResult(result as AgentEditResultV1, view);
+    return renderAgentEditResult(result as AgentEditResultV1);
   };
 }
 
-function renderReadResult(view: DocumentView, result: unknown): ToolContentPart[] {
-  const content = textContent(renderDocumentResult(view, "read")(result));
+function renderReadResult(result: unknown): ToolContentPart[] {
+  const content = textContent(renderDocumentResult("read")(result));
   const file = (result as Partial<AgentEditResultV1> | null)?.file;
   if (file?.given !== "media") return content;
   return [
@@ -307,7 +307,7 @@ export function createCoreToolRegistrations(
       documentCommand: true,
       timeoutMs: 30_000,
       formatExecutionError: documentExecutionError(resultCommand),
-      renderResult: renderAsText(renderDocumentResult(view, name)),
+      renderResult: renderAsText(renderDocumentResult(name)),
     };
   }
 
@@ -328,7 +328,7 @@ export function createCoreToolRegistrations(
       sequential: true,
       timeoutMs: 30_000,
       formatExecutionError: documentExecutionError(() => "read"),
-      renderResult: (result) => renderReadResult(view, result),
+      renderResult: renderReadResult,
     },
     mutation(
       "edit",
@@ -411,10 +411,10 @@ export function createCoreToolRegistrations(
       },
       input: grepInput,
       execution: { type: "server", handler: handlers.grep },
-      documentText: grepDocumentText(view),
+      documentText: grepDocumentText,
       historyKind: "routine",
       timeoutMs: 30_000,
-      renderResult: renderAsText((value, input) => renderGrepResult(view, value, input)),
+      renderResult: renderAsText((value, input) => renderGrepResult(value, input)),
     },
     {
       source: "core",

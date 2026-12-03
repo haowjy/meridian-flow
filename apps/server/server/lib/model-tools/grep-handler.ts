@@ -89,6 +89,7 @@ export function createGrepHandler(deps: ToolWiringDeps) {
     };
     return {
       output: {
+        documentView: deps.documentView.name,
         files: files.map(
           ({ documentId: _id, revision: _revision, shown: _shown, ...file }) => file,
         ),

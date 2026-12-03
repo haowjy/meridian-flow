@@ -19,7 +19,11 @@ export function readStaticMarkdown(
 ): WriteOutcome {
   const address = parseDocumentAddress(command.path, command.documentId);
   if (!address.ok)
-    return toOutcome("read", errorResponse("invalid_write", address.message, command.path));
+    return toOutcome(
+      view.name,
+      "read",
+      errorResponse("invalid_write", address.message, command.path),
+    );
   const docs = RoomDocs.create(shapeSchemaOf(schema), freshPeerId());
   try {
     const handle = new LoroDocument(docs, schema);
@@ -37,6 +41,7 @@ export function readStaticMarkdown(
     const selection = selectReadBlocks(view, handle, command, address);
     if (!selection.ok)
       return toOutcome(
+        view.name,
         "read",
         errorResponse(
           selection.code,
@@ -55,6 +60,7 @@ export function readStaticMarkdown(
       );
       if (!matches.size)
         return toOutcome(
+          view.name,
           "read",
           errorResponse(
             "not_found",
@@ -101,7 +107,7 @@ export function readStaticMarkdown(
       }
     }
     for (const block of rendered.blocks) block.number = blockNumbers.get(block.blockId);
-    return toOutcome("read", readSuccess(rendered), command.path);
+    return toOutcome(view.name, "read", readSuccess(rendered), command.path);
   } finally {
     docs.free();
   }

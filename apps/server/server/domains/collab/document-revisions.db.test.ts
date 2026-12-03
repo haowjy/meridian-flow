@@ -168,7 +168,7 @@ async function fixture(
         },
       },
     );
-    expect(outcome.isError, renderAgentEditResult(outcome.result, hashlineView)).toBe(false);
+    expect(outcome.isError, renderAgentEditResult(outcome.result)).toBe(false);
     return outcome;
   }
   return { ...f, core, read, current, stage, writerDelete, revisions, effective };

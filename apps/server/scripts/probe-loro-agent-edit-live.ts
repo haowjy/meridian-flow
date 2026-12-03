@@ -132,7 +132,7 @@ async function turn(turnId: string, ask: string): Promise<WriteOutcome[]> {
             );
       if (outcome.frontier) frontiers.set("ch1", outcome.frontier);
       outcomes.push(outcome);
-      const rendered = renderAgentEditResult(outcome.result, hashlineView);
+      const rendered = renderAgentEditResult(outcome.result);
       log.push(`--- ${turnId} ${use.toolName} ${JSON.stringify(use.input)}\n${rendered}`);
       results.push({
         type: "tool_result" as const,
@@ -192,8 +192,7 @@ if (afterUndo[0] !== "The rain hammered the tin roof. Mara waited by the door.")
 
 const t3 = await turn("t3", 'List your edits to ch1.md: read it with format "edits".');
 const edits = t3.find((outcome) => outcome.command === "read" && !outcome.isError);
-if (!edits || !/e1/.test(renderAgentEditResult(edits.result, hashlineView)))
-  fail("format edits lists e1");
+if (!edits || !/e1/.test(renderAgentEditResult(edits.result))) fail("format edits lists e1");
 
 core = coreFor("d1");
 const t4 = await turn(
@@ -210,7 +209,7 @@ const t5 = await turn(
   'Show what your draft changes in ch1.md: read it with format "changes".',
 );
 const changes = t5.find((outcome) => outcome.command === "read" && !outcome.isError);
-if (!changes || !/\{(\+\+|~~)/.test(renderAgentEditResult(changes.result, hashlineView)))
+if (!changes || !/\{(\+\+|~~)/.test(renderAgentEditResult(changes.result)))
   fail("format changes shows the draft's change as CriticMarkup");
 
 console.log(log.join("\n"));

@@ -1,4 +1,3 @@
-import type { DocumentView } from "@meridian/agent-edit";
 import type { McpBakedConnection } from "@meridian/contracts/mcp";
 import type { ThreadId, TurnId } from "@meridian/contracts/runtime";
 import type { Block, PromptBake, Thread, Turn } from "@meridian/contracts/threads";
@@ -71,7 +70,6 @@ function withInvokedSkillTool(baked: Tool[], live: Tool[]): Tool[] {
 }
 
 export interface AssembleNextTurnContextInput {
-  documentView: DocumentView;
   thread: Thread;
   turns: Turn[];
   blocks: Block[];
@@ -211,7 +209,6 @@ async function recordedConnectionCalls(
 }
 
 interface PreparedNextTurnContext extends Omit<AssembledNextTurnContext, "generateRequest"> {
-  documentView: DocumentView;
   recordedCalls: ReadonlyMap<string, readonly string[]>;
   promptCacheKey: ThreadId;
   eventSink?: EventSink;
@@ -314,7 +311,6 @@ export async function prepareNextTurnContext(
   );
   const rendered = renderPromptHints(withLivePaths(systemPrompt, livePaths), tools, promptHints);
   const activeHistory = await projectActiveHistoryWithBakes(
-    input.documentView,
     input.turns,
     input.blocks,
     input.thread.ref,
@@ -384,7 +380,6 @@ export async function prepareNextTurnContext(
     workBinding: workBindingForRequest(thread, bakedWorkBinding, refreshedWorkBinding),
     recordedCalls: await recordedConnectionCalls(input.connections, thread.id, modelHistory),
     promptCacheKey: cacheKeyOwner,
-    documentView: input.documentView,
     eventSink: input.eventSink,
     agentContext,
     gatewayParams,
@@ -435,11 +430,10 @@ function latestShownWorkBinding(turns: readonly Turn[], blocks: readonly Block[]
 export function renderPreparedTurnContext(
   prepared: PreparedNextTurnContext,
 ): AssembledNextTurnContext {
-  const { recordedCalls, promptCacheKey, eventSink, documentView, ...context } = prepared;
+  const { recordedCalls, promptCacheKey, eventSink, ...context } = prepared;
   const built = buildContext({
     thread: context.thread,
     ...context.activeHistory,
-    documentView,
     systemPrompt: context.systemPrompt,
     tools: context.tools,
     recordedCalls,

@@ -1,4 +1,3 @@
-import type { DocumentView } from "@meridian/agent-edit";
 import { referenceOccurrenceContent } from "@meridian/contracts/protocol";
 import type { Block, JsonObject, PromptBake, Turn } from "@meridian/contracts/threads";
 import { z } from "zod";
@@ -114,8 +113,7 @@ function projectActiveHistory(
   effectiveTurns: readonly Turn[],
   effectiveBlocks: readonly Block[],
   threadRef: string | null,
-  compactionBake: Pick<PromptBake, "id" | "bakedTools"> | null,
-  view: DocumentView,
+  compactionBake?: Pick<PromptBake, "id" | "bakedTools"> | null,
 ): ActiveHistoryProjection {
   const uncompacted = (): ActiveHistoryProjection => ({
     turns: [...effectiveTurns],
@@ -185,7 +183,7 @@ function projectActiveHistory(
       if (reference?.kind !== "document" || !reference.read) return [];
       const textContent = importantFileText(
         reference.read.input ?? { path: reference.uri },
-        referenceReadText(reference.read.result, view),
+        referenceReadText(reference.read.result),
       );
       return [{ ...block, turnId: synthetic.turn.id, textContent, content: textContent }];
     })
@@ -229,7 +227,6 @@ export function projectCompactedHistory(
 }
 
 export async function projectActiveHistoryWithBakes(
-  view: DocumentView,
   turns: readonly Turn[],
   blocks: readonly Block[],
   threadRef: string | null,
@@ -239,5 +236,5 @@ export async function projectActiveHistoryWithBakes(
   const bake = compaction?.promptBakeId
     ? await promptBakes.findById(compaction.promptBakeId)
     : null;
-  return projectActiveHistory(turns, blocks, threadRef, bake, view);
+  return projectActiveHistory(turns, blocks, threadRef, bake);
 }

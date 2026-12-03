@@ -1,4 +1,3 @@
-import type { DocumentView } from "@meridian/agent-edit";
 import {
   type CompactionPolicy,
   estimateModelJsonTokens,
@@ -8,7 +7,6 @@ import {
   resolveCompactionTrigger,
 } from "@meridian-flow/runtime/gateway";
 import { type EventSink, emitEvent, unknownToEventPayload } from "../../observability/index.js";
-import { keepOpenInstructions } from "../loop/compaction/important-files.js";
 import { modelResponseTimingFields } from "../loop/model-response-timing.js";
 import type { PrefixCacheState, PrefixCacheStateRequest } from "../loop/prefix-cache-state.js";
 import { systemUpdate } from "../loop/system-update.js";
@@ -25,7 +23,7 @@ import type { ToolRegistry } from "../tools/index.js";
 import { transcriptSegments } from "./transcript.js";
 
 export interface ConversationSummarizerDeps {
-  documentView: DocumentView;
+  keepOpenInstructions: readonly string[];
   gateway: ModelDiscovery;
   modelCall: ModelCall;
   eventSink: EventSink;
@@ -37,7 +35,7 @@ export interface ConversationSummarizerDeps {
 }
 
 function instructionText(
-  view: DocumentView,
+  keepOpenInstructions: readonly string[],
   instruction: "compaction" | "handoff",
   incomingAgentName?: string,
   writerRowCutoff = false,
@@ -98,7 +96,7 @@ function instructionText(
               ]
             : []),
           "",
-          ...keepOpenInstructions(view),
+          ...keepOpenInstructions,
         ]
       : []),
   ].join("\n");
@@ -161,7 +159,7 @@ export function createConversationSummarizer(
         const promptFor = (writerRowCutoff = false, retainedPassages: readonly string[] = []) =>
           [
             instructionText(
-              deps.documentView,
+              deps.keepOpenInstructions,
               input.instruction,
               input.incomingAgentName,
               writerRowCutoff,
@@ -378,12 +376,7 @@ export function createConversationSummarizer(
           estimateModelJsonTokens("Prior context (running summary):", model.tokenizer) +
           Math.min(outputReserve, Math.floor(Math.max(0, fitLimit - overhead) / 2));
         const segmentBudget = fitLimit - overhead - runningReserve;
-        const turns = transcriptSegments(
-          input.projection,
-          segmentBudget,
-          model.tokenizer,
-          deps.documentView,
-        );
+        const turns = transcriptSegments(input.projection, segmentBudget, model.tokenizer);
         const turnTokens = turns.map((turn) =>
           estimateModelJsonTokens(`\n\n${turn}`, model.tokenizer),
         );

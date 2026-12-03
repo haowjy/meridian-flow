@@ -46,7 +46,7 @@ uses `verbatimCodec` (`@meridian/markup`) for their reads, parses and echoes, ne
 
 ## `DocumentView`
 
-Pick one view for the edit core, file tool schemas, result rendering and grep projection.
+Server composition picks one view for new reads, writes, tool schemas, and grep projection.
 The view resolves selectors against the planning copy and cleans its own prefixes from quoted
 text. The core still tries exact Markdown before that cleaned quote. Whole-document writes
 use ids and Markdown without a selector.
@@ -56,6 +56,10 @@ same cut. It controls outline targets, context clipping, draft change lines and 
 line is printed. With `hashlineView`, labels are the shortest unique sibling prefixes of
 `fullHashForBlockId(id)` (at least four digits), and `hash|body` puts multiline bodies on the
 next line. The view owns the tool text that teaches those selectors.
+
+Results that show labels carry the adapter's stable name. Add adapters to
+`src/view/result-view.ts` for replay and keep entries for any format already used by
+saved results. The name doesn't select a new view for a chat; only composition does.
 
 ## `DocumentLinksPort`
 

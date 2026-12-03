@@ -92,7 +92,7 @@ const coreFor = (draftId: string | null) => {
 };
 const core = coreFor(null);
 const file = (documentId: string) => ({ path: `${documentId}.md`, documentId });
-const text = (outcome: WriteOutcome) => renderAgentEditResult(outcome.result, hashlineView);
+const text = (outcome: WriteOutcome) => renderAgentEditResult(outcome.result);
 const run = <T>(work: () => Promise<T>) => host.command(work);
 
 await host.seed("ch1", [

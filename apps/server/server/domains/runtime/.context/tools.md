@@ -146,7 +146,9 @@ calls with a `command` still render in history but cannot execute.
 Server composition chooses one `DocumentView` (`hashlineView`) for the edit core, read and
 edit descriptions, and grep's labels and passages. The view resolves document selectors
 against the version the model saw and prints those labels in the tool results. The `~id`
-suffix belongs to path identity, not to the document view.
+suffix belongs to path identity, not to the document view. The summarizer receives
+the selected format's keep-open instructions, not the view. Replay looks up the
+view named by the saved result (see [document text](document-text.md)).
 
 A single `edit` can replace several quoted passages against the same snapshot.
 Quote the passage in `oldText`, across paragraphs if needed (straight quotes

@@ -61,6 +61,7 @@ export function status(
 }
 
 export function toOutcome(
+  documentView: string,
   command: AgentEditResultCommand,
   result: InternalWriteResult,
   path?: string,
@@ -75,7 +76,7 @@ export function toOutcome(
     ...(result.aheadSettlements ? { aheadSettlements: result.aheadSettlements } : {}),
     ...(result.showing ? { showing: result.showing } : {}),
     ...(result.frontier ? { frontier: result.frontier } : {}),
-    result: modelResult({ command, status: result.status, payload }),
+    result: modelResult({ documentView, command, status: result.status, payload }),
     status: result.status,
   };
 }

@@ -1,4 +1,3 @@
-import { hashlineView } from "@meridian/agent-edit";
 import { describe, expect, it } from "vitest";
 import { compactionPolicyFor } from "../../../lib/gateway/model-catalog.js";
 import { useRollbackTestDatabase } from "../../../test-support/drizzle-reset.js";
@@ -65,7 +64,6 @@ describe("assembleNextTurnContext invoked skill tool", () => {
       const current = await repos.threads.findById(thread.id);
       if (!current) throw new Error("Thread missing");
       return assembleNextTurnContext({
-        documentView: hashlineView,
         promptHintsFor: () => [],
         compactionPolicyFor,
         thread: current,
@@ -156,7 +154,6 @@ describe("assembleNextTurnContext agentless overlay freeze", () => {
       const current = await repos.threads.findById(threadId);
       if (!current) throw new Error("Thread missing");
       return assembleNextTurnContext({
-        documentView: hashlineView,
         promptHintsFor: () => [],
         compactionPolicyFor,
         thread: current,

@@ -1,4 +1,3 @@
-import { hashlineView } from "@meridian/agent-edit";
 import type { UserMessageBlock } from "@meridian/contracts/protocol";
 import type { Database } from "@meridian/database";
 import type { Gateway } from "@meridian-flow/runtime/gateway";
@@ -137,7 +136,6 @@ export function createRuntimeHarness(
     });
   let wakeIfRunnable!: (threadId: string) => Promise<void>;
   const deps: OrchestratorDeps & { creditLedger: CreditLedger } = {
-    documentView: hashlineView,
     creditLedger,
     summarizer: scriptedSummarizer(),
     gateway,

@@ -11,12 +11,12 @@ Compaction replaces text only where the retained prefix already breaks at positi
 
 ## Stored labels and replay
 
-The v1 document envelope stores the view's labels under `hash`; grep results use
-`blockHash`. They are the labels from the cut the model saw, not recomputed from current
-blocks. Ordinary tool history replays stored text parts. When runtime renders a structured
-reference read or a compaction re-show, it passes the stored labels and bodies to
-`renderAgentEditResult` with the configured view. For grep elision, the registered view
-renders passages for the files not cleared. History elision omits the passages instead.
+The v1 document envelope stores labels under `hash`; grep results use `blockHash`.
+Both save the producing adapter's name in `documentView`. Structured replay looks
+up that adapter (`hashline` when the name is absent) and renders the saved labels,
+not labels from the current document. Ordinary tool history replays stored text
+parts. Compaction uses the saved adapter for reference reads and any grep passages
+it keeps. The `thread_history` tool omits grep passages instead.
 
 ## Revision evidence
 

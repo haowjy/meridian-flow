@@ -92,7 +92,6 @@ async function prepareBaseRequest(input: PrepareRequestInput): Promise<PreparedR
   let creditedIds: Promise<string[]> | undefined;
   const requestCreditedIds = () =>
     (creditedIds ??= projectActiveHistoryWithBakes(
-      input.deps.documentView,
       input.turns,
       input.blocks,
       input.thread.ref,
@@ -112,7 +111,6 @@ async function prepareBaseRequest(input: PrepareRequestInput): Promise<PreparedR
           signal: input.signal,
         });
   const assemblyInput: AssembleNextTurnContextInput = {
-    documentView: input.deps.documentView,
     thread: input.thread,
     turns: input.turns,
     blocks,

@@ -7,6 +7,7 @@ import { hashlineDescriptions } from "./hashline-descriptions.js";
 import { headingSectionFragments, resolveHeadingSection, resolveSearchScope } from "./scope.js";
 
 export const hashlineView: DocumentView = {
+  name: "hashline",
   descriptions: hashlineDescriptions,
   resolve(projected, { in: selector, around, headingOnly, allowSlugFallback }) {
     const ctx = hashLocateContext(projected);
