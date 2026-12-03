@@ -61,6 +61,11 @@ revisions.
 
 ## Save
 
+- The server's Inspect route reviews a GitHub commit without writing files. Import of that
+  pin writes to the chosen live level and returns one Save outcome per imported package.
+  The files query includes a package's live `import.toml` summary, or null for a package with
+  no readable record. Use that summary rather than inferring a GitHub source from the folder.
+
 - A package is a level's own files (folder `""`) or one import (`packages/<name>/`). Edits land
   in files at once. Its Save state compares raw files to the saved revision and comes only from
   the files query. A rejected edit stays Unsaved; the previous usable revision of that file stays

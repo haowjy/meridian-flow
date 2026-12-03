@@ -24,7 +24,11 @@ export function createInMemoryLevelFiles(): InMemoryLevelFiles {
 
   return {
     async read({ level }) {
-      return { files: Object.fromEntries(levels[level]), problems: {} };
+      return {
+        files: Object.fromEntries(levels[level]),
+        problems: {},
+        directories: [...folders[level]],
+      };
     },
     async prepareFiles({ level, files }) {
       const entries = Object.entries(files);

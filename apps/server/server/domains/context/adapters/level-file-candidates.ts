@@ -13,10 +13,11 @@ export interface Candidate {
 export async function candidatesOf(
   db: Database,
   input: { level: AgentsLevel; userId: string; projectId?: string },
-): Promise<Map<string, Candidate[]>> {
+): Promise<{ byPath: Map<string, Candidate[]>; directories: string[] }> {
   const root = agentsRootOf(input.level);
   const byPath = new Map<string, Candidate[]>();
-  if (input.level === "project" && !input.projectId) return byPath;
+  const directories: string[] = [];
+  if (input.level === "project" && !input.projectId) return { byPath, directories };
   const store = createProjectContextDocumentStore(
     db,
     input.projectId ?? "",
@@ -27,7 +28,7 @@ export async function candidatesOf(
   const rootFolder = tree.folders.find(
     (folder) => folder.parentId === null && folder.segment === root.path,
   );
-  if (!rootFolder) return byPath;
+  if (!rootFolder) return { byPath, directories };
 
   const folders = new Map(tree.folders.map((folder) => [folder.id, folder]));
   const prefixes = new Map<string, string | null>([[rootFolder.id, ""]]);
@@ -42,6 +43,10 @@ export async function candidatesOf(
     prefixes.set(id, prefix);
     return prefix;
   };
+  for (const folder of tree.folders) {
+    const prefix = prefixOf(folder.id);
+    if (prefix) directories.push(prefix.slice(0, -1));
+  }
   for (const document of tree.documents) {
     const prefix = prefixOf(document.folderId);
     if (prefix === null) continue;
@@ -53,5 +58,5 @@ export async function candidatesOf(
     if (group) group.push({ document, path });
     else byPath.set(path, [{ document, path }]);
   }
-  return byPath;
+  return { byPath, directories };
 }

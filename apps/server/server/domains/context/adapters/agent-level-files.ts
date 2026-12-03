@@ -4,6 +4,7 @@ import { inArray } from "drizzle-orm";
 import {
   assertOutsideCommandTransaction,
   currentDrizzleDb,
+  isInDrizzleTransaction,
   runInRootDrizzleReadSnapshot,
 } from "../../../shared/drizzle-transaction.js";
 import type { DocumentLinkScopes } from "../../collab/index.js";
@@ -28,12 +29,16 @@ export function createAgentLevelFiles(
     return new Map(rows.map((row) => [row.id, String(row.seq)]));
   }
 
-  async function storedText(document: ContextDocument, version: string | undefined) {
+  async function storedText(
+    document: ContextDocument,
+    version: string | undefined,
+    cache: boolean,
+  ) {
     const cached = texts.get(document.id);
     if (cached && version !== undefined && cached.version === version) return cached.text;
     const read = await deps.documentSync.readAsMarkdown(document.id);
     const text = read.ok ? read.value : "";
-    if (version !== undefined) {
+    if (cache && version !== undefined) {
       texts.delete(document.id);
       texts.set(document.id, { version, text });
       if (texts.size > CACHED_TEXTS) texts.delete(texts.keys().next().value as string);
@@ -46,11 +51,13 @@ export function createAgentLevelFiles(
 
     read(input): Promise<LevelFiles> {
       assertOutsideCommandTransaction("An Agent files read");
-      return runInRootDrizzleReadSnapshot(deps.db, async () => {
+      const inWrite = isInDrizzleTransaction();
+      const read = async () => {
         const files: Record<string, string> = {};
         const problems: Record<string, string> = {};
         const readable: Candidate[] = [];
-        for (const [path, group] of await candidatesOf(deps.db, input)) {
+        const { byPath, directories } = await candidatesOf(deps.db, input);
+        for (const [path, group] of byPath) {
           const [only] = group;
           if (group.length > 1) problems[path] = `${group.length} documents answer to ${path}`;
           else if (only.document.fileType !== null)
@@ -62,7 +69,7 @@ export function createAgentLevelFiles(
         const versions = await versionsOf(readable.map((candidate) => candidate.document.id));
         const readAll = async () => {
           for (const { document, path } of readable) {
-            const text = await storedText(document, versions.get(document.id));
+            const text = await storedText(document, versions.get(document.id), !inWrite);
             // What the documents hold is untrusted: Mars reads only well-formed UTF-8 text.
             if (text.includes("\0") || Buffer.from(text).toString("utf8") !== text)
               problems[path] = `${path} isn't plain text: it holds a NUL byte or isn't valid UTF-8`;
@@ -75,8 +82,9 @@ export function createAgentLevelFiles(
             readAll,
           );
         else await readAll();
-        return { files, problems };
-      });
+        return { files, problems, directories };
+      };
+      return inWrite ? read() : runInRootDrizzleReadSnapshot(deps.db, read);
     },
   };
 }

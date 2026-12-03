@@ -15,8 +15,8 @@ export interface LevelPackages {
 }
 
 export function splitLevel(level: AgentsLevel, read: LevelFiles): LevelPackages {
-  const rootFiles: SkillFiles = {};
-  const rootProblems: Record<string, string> = {};
+  const rootFiles: SkillFiles = Object.create(null);
+  const rootProblems: Record<string, string> = Object.create(null);
   const imports = new Map<string, { files: SkillFiles; problems: Record<string, string> }>();
   const place = (
     path: string,
@@ -27,7 +27,10 @@ export function splitLevel(level: AgentsLevel, read: LevelFiles): LevelPackages 
     const slash = inside.indexOf("/");
     if (slash <= 0) return;
     const name = inside.slice(0, slash);
-    const entry = imports.get(name) ?? { files: {}, problems: {} };
+    const entry = imports.get(name) ?? {
+      files: Object.create(null),
+      problems: Object.create(null),
+    };
     imports.set(name, entry);
     put(entry.files, entry.problems, inside.slice(slash + 1));
   };

@@ -2,13 +2,18 @@ import assert from "node:assert/strict";
 import { randomBytes } from "node:crypto";
 import { setTimeout as sleep } from "node:timers/promises";
 import { gzipSync } from "node:zlib";
+import { readImportRecord } from "../../../../apps/server/server/domains/packages/domain/import/import-record.js";
 import {
+  createBoundAgentCatalog,
   createFetchBudget,
   createGithubPackageFetcher,
+  createInMemoryAgentRevisionStore,
+  createPackageFetchCache,
   FETCH_LIMITS,
   FetchBudgetError,
   type FetchLimits,
 } from "../../../../apps/server/server/domains/packages/index.js";
+import { createInMemoryLevelFiles } from "../../../../apps/server/server/test-support/in-memory-level-files.js";
 
 const sha = "0123456789abcdef0123456789abcdef01234567";
 const url = "https://github.com/example/pack";
@@ -35,15 +40,71 @@ function header(name: string, size: number, type: "0" | "5"): Buffer {
   return block;
 }
 
-const root = `pack-${sha}/`;
-const parts: Buffer[] = [header(root, 0, "5")];
-for (let index = 0; index < FILES; index += 1) {
-  const body = randomBytes(FILE_BYTES);
-  parts.push(header(`${root}skills/s${index}.md`, body.length, "0"), body);
-  parts.push(Buffer.alloc((512 - (body.length % 512)) % 512));
+function archive(files: Record<string, Buffer | string>) {
+  const root = `pack-${sha}/`;
+  const parts = [header(root, 0, "5")];
+  for (const [path, text] of Object.entries(files)) {
+    const body = Buffer.from(text);
+    parts.push(header(root + path, body.length, "0"), body);
+    parts.push(Buffer.alloc((512 - (body.length % 512)) % 512));
+  }
+  parts.push(Buffer.alloc(1024));
+  return gzipSync(Buffer.concat(parts));
 }
-parts.push(Buffer.alloc(1024));
-const tarball = gzipSync(Buffer.concat(parts));
+
+const tarball = archive(
+  Object.fromEntries(
+    Array.from({ length: FILES }, (_, index) => [`skills/s${index}.md`, randomBytes(FILE_BYTES)]),
+  ),
+);
+const fakeRepo = (files: Record<string, string>, tags: Record<string, string> = {}) => ({
+  files,
+  tags,
+});
+const latest = "a".repeat(40);
+const older = "b".repeat(40);
+const skill = (name: string) => `---\nname: ${name}\ndescription: Use ${name}.\n---\n# ${name}\n`;
+const one = "skills/one/SKILL.md";
+const two = "skills/two/SKILL.md";
+const readme = "# Just a README\n";
+const newer = '[package]\nname = "later"\nversion = "1.0.0"\nschema = 99\n';
+const broken = "[package\n";
+const repos = new Map([
+  [
+    "tagged",
+    fakeRepo(
+      {
+        [one]: skill("one"),
+        [two]: skill("two"),
+        "skills/two/extra.txt": "payload",
+        "trailing /keep.txt": "not a stable path",
+        "name~abcde": "not a stable path",
+        "r@live/x": "not a stable path",
+      },
+      { "v2.9.0": older, nightly: sha, "v2.10.0": latest },
+    ),
+  ],
+  ["readme", fakeRepo({ "README.md": readme })],
+  ["later", fakeRepo({ "mars.toml": newer })],
+  ["broken", fakeRepo({ "mars.toml": broken })],
+  ["other", fakeRepo({ [one]: skill("one") })],
+  [
+    "market",
+    fakeRepo({
+      ".claude-plugin/marketplace.json": JSON.stringify({
+        name: "market",
+        plugins: [
+          { name: "here", source: "./plugins/here" },
+          { name: "there", source: "./plugins/there" },
+        ],
+      }),
+      "plugins/here/skills/one/SKILL.md": skill("one"),
+      "plugins/here/note.txt": "package's own text",
+      "plugins/there/skills/two/SKILL.md": skill("two"),
+    }),
+  ],
+]);
+let taggedDownloads = 0;
 
 const fakeGithub: typeof fetch = async (input, init) => {
   await sleep(5);
@@ -62,6 +123,28 @@ const fakeGithub: typeof fetch = async (input, init) => {
       },
     });
     return new Response(body, { headers: { "content-type": "application/x-gzip" } });
+  }
+  const api = /^https:\/\/api\.github\.com\/repos\/example\/([^/]+)\/(.*)$/.exec(target);
+  if (api) {
+    const repo = repos.get(api[1]);
+    if (repo) {
+      if (api[2] === "commits/HEAD") return Response.json({ sha });
+      const prefix = /^git\/matching-refs\/tags(?:\/(.*))?$/.exec(api[2]);
+      if (prefix) {
+        return Response.json(
+          Object.entries(repo.tags)
+            .filter(([ref]) => !prefix[1] || ref.startsWith(decodeURIComponent(prefix[1])))
+            .map(([ref, sha]) => ({ ref: `refs/tags/${ref}`, object: { sha, type: "commit" } })),
+        );
+      }
+      if (api[2].startsWith("git/matching-refs/heads/")) return Response.json([]);
+    }
+  }
+  const download = /^https:\/\/codeload\.github\.com\/example\/([^/]+)\/tar\.gz\//.exec(target);
+  const repo = download && repos.get(download[1]);
+  if (repo) {
+    if (download[1] === "tagged") taggedDownloads++;
+    return new Response(archive(repo.files));
   }
   return new Response("not found", { status: 404 });
 };
@@ -104,3 +187,195 @@ for (const [name, limits] of trips) {
   assert.ok(used.downloadBytes < tarball.length, `${name}: read the whole archive first`);
   console.log(`${name}: ${error.message}`, used);
 }
+
+const levelFiles = createInMemoryLevelFiles();
+const store = createInMemoryAgentRevisionStore({ threadExists: async () => false });
+const catalog = createBoundAgentCatalog({
+  store,
+  levelFiles,
+  builtins: [],
+  modelFor: () => undefined,
+  offeredModels: [],
+  modelUnavailable: () => [],
+});
+const cache = createPackageFetchCache();
+const cached = cache(fetcher, "writer-one");
+const userId = "writer";
+const projectId = "project";
+const source = (repo: string) => `https://github.com/example/${repo}`;
+const before = await levelFiles.read({ level: "project", userId, projectId });
+const inspect = (repo: string, plugin?: string) =>
+  catalog.inspectImport({
+    fetcher: cached,
+    userId,
+    request: { url: source(repo), projectId, ...(plugin && { hint: { plugin } }) },
+  });
+const tagged = await inspect("tagged");
+assert.ok(tagged.ok);
+assert.deepEqual(tagged.pin, { commit: latest, ref: "v2.10.0", path: "" });
+assert.deepEqual(
+  tagged.items.map(({ sourcePath }) => sourcePath),
+  [one, two],
+);
+assert.deepEqual(
+  tagged.leftOut.map(({ path, reason }) => [path, reason]),
+  [
+    ["name~abcde", "unstable-path"],
+    ["r@live/x", "unstable-path"],
+    ["trailing /keep.txt", "unstable-path"],
+  ],
+);
+assert.deepEqual(await levelFiles.read({ level: "project", userId, projectId }), before);
+assert.equal((await store.readSaved({ projectId })).length, 0);
+
+let writes = Promise.resolve();
+const runWrite = <T,>(operation: () => Promise<T>) => {
+  const next = writes.then(operation);
+  writes = next.then(
+    () => undefined,
+    () => undefined,
+  );
+  return next;
+};
+async function bring(
+  repo: string,
+  review: Extract<Awaited<ReturnType<typeof inspect>>, { ok: true }>,
+  level: "project" | "user",
+  selection?: string[],
+  plugin?: string,
+) {
+  const result = await catalog.importPackage({
+    fetcher: cached,
+    userId,
+    request: {
+      url: source(repo),
+      pin: review.pin,
+      level,
+      selection,
+      ...(level === "project" && { projectId }),
+      ...(plugin && { hint: { plugin } }),
+    },
+    runWrite,
+  });
+  assert.ok(result.ok);
+  assert.equal(result.packages.length, 1);
+  return result.packages[0];
+}
+
+levelFiles.write("project", "packages/tagged/handmade.md", "Writer's file");
+const first = await bring("tagged", tagged, "project", [one]);
+assert.equal(first.folder, "packages/tagged (2)/");
+assert.equal(first.outcome.outcome, "saved");
+const savedFirst = await levelFiles.read({ level: "project", userId, projectId });
+assert.equal(savedFirst.files[first.folder + one], skill("one"));
+assert.equal(savedFirst.files[first.folder + two], undefined);
+assert.equal(savedFirst.files[`${first.folder}skills/two/extra.txt`], undefined);
+assert.equal(savedFirst.files["packages/tagged/handmade.md"], "Writer's file");
+
+const [again, expanded] = await Promise.all([
+  bring("tagged", tagged, "project", [one]),
+  bring("tagged", tagged, "project", [two]),
+]);
+assert.equal(again.folder, first.folder);
+assert.equal(expanded.folder, first.folder);
+const final = await levelFiles.read({ level: "project", userId, projectId });
+assert.equal(final.files[first.folder + two], skill("two"));
+assert.equal(final.files[`${first.folder}skills/two/extra.txt`], "payload");
+const record = readImportRecord(final.files[`${first.folder}import.toml`]);
+assert.ok("record" in record);
+assert.deepEqual(record.record.items, [one, two]);
+assert.equal(record.record.version, undefined);
+assert.equal(record.record.taken.version, "v2.10.0");
+assert.deepEqual(
+  (await store.readSaved({ projectId })).map(({ folder }) => folder),
+  [first.folder],
+);
+assert.deepEqual(
+  (await catalog.files(userId, { projectId })).packages.find(
+    ({ folder }) => folder === first.folder,
+  )?.import,
+  { title: "tagged", url: source("tagged"), version: "v2.10.0", commit: latest },
+);
+const baseline = await store.readSourceByDigest("upstream", record.record.taken.baseline ?? "");
+assert.ok(baseline);
+assert.deepEqual(
+  baseline.files,
+  Object.fromEntries(
+    Object.entries(final.files)
+      .filter(([path]) => path.startsWith(first.folder) && !path.endsWith("/import.toml"))
+      .map(([path, text]) => [path.slice(first.folder.length), text]),
+  ),
+);
+assert.equal(taggedDownloads, 1);
+await cache(fetcher, "writer-two").fetchTree(
+  { url: source("tagged"), pin: tagged.pin },
+  createFetchBudget(),
+);
+assert.equal(taggedDownloads, 2);
+console.log(
+  "inspect selected v2.10.0 without writes; pinned Import reused the credential's cached tree",
+);
+console.log(
+  "project Import kept a hand-made folder, converged on one package, and added the second skill",
+);
+
+const other = await inspect("other");
+assert.ok(other.ok);
+assert.deepEqual(other.taken, [{ kind: "skill", name: "one" }]);
+const homeImports = await Promise.all([
+  bring("tagged", tagged, "user", [one]),
+  bring("tagged", tagged, "user", [two]),
+]);
+assert.deepEqual(
+  homeImports.map(({ folder }) => folder),
+  ["packages/tagged/", "packages/tagged/"],
+);
+assert.deepEqual(
+  (await store.readSaved({ userId })).map(({ folder }) => folder),
+  ["packages/tagged/"],
+);
+assert.deepEqual((await catalog.userSkills(userId, {})).map(({ slug }) => slug).sort(), [
+  "one",
+  "two",
+]);
+console.log("two concurrent first Imports into Home published one package with both skills");
+
+for (const [repo, path, text] of [
+  ["readme", "README.md", readme],
+  ["later", "mars.toml", newer],
+  ["broken", "mars.toml", broken],
+]) {
+  const review = await inspect(repo);
+  assert.ok(review.ok);
+  assert.deepEqual(review.items, []);
+  assert.ok(
+    review.findings.some(({ severity, file }) => severity === "error" && file === "mars.toml"),
+  );
+  const result = await bring(repo, review, "user");
+  const live = await levelFiles.read({ level: "user", userId });
+  assert.equal(live.files[result.folder + path], text);
+  assert.equal(result.outcome.outcome, "unchanged");
+  assert.deepEqual(
+    result.outcome.findings.filter(({ file }) => file === "mars.toml"),
+    review.findings.filter(({ file }) => file === "mars.toml"),
+  );
+}
+console.log(
+  "README-only, newer-schema and broken-manifest packages landed unsaved with Save findings",
+);
+
+const market = await inspect("market", "here");
+assert.ok(market.ok);
+assert.deepEqual(
+  market.items.map(({ sourcePath }) => sourcePath),
+  [one],
+);
+const marketResult = await bring("market", market, "user", undefined, "here");
+const marketFiles = (await levelFiles.read({ level: "user", userId })).files;
+assert.equal(marketFiles[`${marketResult.folder}note.txt`], "package's own text");
+assert.equal(marketFiles[marketResult.folder + one], skill("one"));
+assert.ok(
+  Object.keys(marketFiles).every((path) => !path.startsWith(`${marketResult.folder}plugins/`)),
+);
+console.log("marketplace Import scoped the tree and kept the selected plugin's own text");
+assert.equal((await inspect("missing")).ok, false);

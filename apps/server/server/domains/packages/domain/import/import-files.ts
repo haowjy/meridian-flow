@@ -1,4 +1,6 @@
+import { normalEntryName } from "@meridian/contracts/context-entry-validation";
 import { MAX_PACKAGE_FILE_BYTES } from "../../ports/package-fetcher.js";
+import { isPackagePath } from "../compile-package.js";
 import type { Inspection, Prepared } from "../mars.js";
 import { IMPORT_RECORD_PATH } from "./import-record.js";
 
@@ -33,7 +35,17 @@ export function buildImportFiles({ tree, inspection, normalized, selection }: Im
     return roots.get("");
   };
 
-  const dropped: { path: string; reason: "non-text" | "too-large" }[] = [];
+  const dropped: { path: string; reason: "non-text" | "too-large" | "unstable-path" }[] = [];
+  const usablePath = (path: string, source: string) => {
+    if (
+      isPackagePath(path) &&
+      path.split("/").every((segment) => normalEntryName("folder", segment) === segment)
+    ) {
+      return true;
+    }
+    dropped.push({ path: source, reason: "unstable-path" });
+    return false;
+  };
   const textOf = (path: string, bytes: Uint8Array): string | undefined => {
     if (bytes.length > MAX_PACKAGE_FILE_BYTES) {
       dropped.push({ path, reason: "too-large" });
@@ -66,7 +78,7 @@ export function buildImportFiles({ tree, inspection, normalized, selection }: Im
     return occupied.has(path) || directories.has(path) ? path.length : -1;
   };
   const renamedDirectories = new Map<string, string>();
-  const putNumbered = (path: string, text: string) => {
+  const putNumbered = (path: string, text: string, source: string) => {
     const end = blockedAt(path);
     const blocked = path.slice(0, end);
     const isDirectory = end < path.length;
@@ -80,7 +92,8 @@ export function buildImportFiles({ tree, inspection, normalized, selection }: Im
       } while (blockedAt(renamed) !== -1);
       if (isDirectory) renamedDirectories.set(blocked, renamed);
     }
-    put(renamed + path.slice(end), text);
+    const destination = renamed + path.slice(end);
+    if (usablePath(destination, source)) put(destination, text);
   };
 
   const replaced = new Set<string>();
@@ -99,7 +112,9 @@ export function buildImportFiles({ tree, inspection, normalized, selection }: Im
       }
     }
     const text = textOf(source ?? file.output_path, file.normalized_bytes);
-    if (text !== undefined) put(file.output_path, text);
+    if (text !== undefined && usablePath(file.output_path, source ?? file.output_path)) {
+      put(file.output_path, text);
+    }
   }
   for (const file of translations) {
     if (file.kind === "skill") {
@@ -107,7 +122,7 @@ export function buildImportFiles({ tree, inspection, normalized, selection }: Im
     }
   }
 
-  const moved: { path: string; text: string }[] = [];
+  const moved: { path: string; text: string; source: string }[] = [];
   const raw: typeof moved = [];
   for (const source of Object.keys(tree).sort()) {
     const owner = ownerOf(source);
@@ -117,9 +132,10 @@ export function buildImportFiles({ tree, inspection, normalized, selection }: Im
     const root = owner === undefined ? undefined : items.get(owner)?.skill_root;
     const destination = owner === undefined ? undefined : relocated.get(owner);
     if (root !== undefined && destination !== undefined && root !== destination) {
-      moved.push({ path: `${destination}/${root ? source.slice(root.length + 1) : source}`, text });
-    } else {
-      raw.push({ path: source, text });
+      const path = `${destination}/${root ? source.slice(root.length + 1) : source}`;
+      if (usablePath(path, source)) moved.push({ path, text, source });
+    } else if (usablePath(source, source)) {
+      raw.push({ path: source, text, source });
     }
   }
 
@@ -128,7 +144,7 @@ export function buildImportFiles({ tree, inspection, normalized, selection }: Im
     if (blockedAt(entry.path) === -1) put(entry.path, entry.text);
     else displaced.push(entry);
   }
-  for (const { path, text } of displaced) putNumbered(path, text);
+  for (const { path, text, source } of displaced) putNumbered(path, text, source);
 
   return {
     files: Object.fromEntries(files),

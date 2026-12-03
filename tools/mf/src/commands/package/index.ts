@@ -1,8 +1,9 @@
 import type { CommandGroup } from "../../core/command";
-import { packageFetchCommand } from "./fetch";
+import { packageImportCommand } from "./import";
+import { packageInspectCommand } from "./inspect";
 
 export const packageGroup: CommandGroup = {
   name: "package",
-  summary: "Fetch a GitHub tree through the server's package port",
-  commands: [packageFetchCommand],
+  summary: "Review and import GitHub Agent and skill packages",
+  commands: [packageInspectCommand, packageImportCommand],
 };

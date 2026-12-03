@@ -16,14 +16,20 @@ import {
   project,
   read,
   rewriteBlock,
+  type Selection,
   type SkillFields,
   type SourceInfo,
+  selectVersion,
   version,
 } from "@meridian-flow/mars-schema";
 
 export { rewriteBlock };
 
-export const GRAMMAR_VERSION = `mars-${version()}+flow-17`;
+export const MARS_VERSION = version();
+export const GRAMMAR_VERSION = `mars-${MARS_VERSION}+flow-17`;
+
+export const selectPackageVersion = (input: Parameters<typeof selectVersion>[0]) =>
+  selectVersion(input);
 
 const AGENT_PATH = /^agents\/([^/]+)\.md$/;
 const SKILL_PATH = /^skills\/([^/]+)\/SKILL\.md$/;
@@ -87,12 +93,13 @@ export const inspectTree = (tree: Record<string, Uint8Array>, hint?: Hint): Insp
 
 export const normalizeTree = (
   tree: Record<string, Uint8Array>,
-  { hint, source }: { hint?: Hint; source?: SourceInfo } = {},
+  { hint, source, selection }: { hint?: Hint; source?: SourceInfo; selection?: Selection } = {},
 ) =>
   normalize({
     tree: new Map(Object.entries(tree)),
     ...(hint && { hint }),
     ...(source && { source }),
+    ...(selection && { selection }),
   });
 
 export const readPackage = (files: Record<string, string>): Prepared =>

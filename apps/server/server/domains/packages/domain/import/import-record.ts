@@ -1,21 +1,11 @@
-import type { AgentFinding } from "@meridian/contracts/agents";
+import { type AgentFinding, importDialectSchema } from "@meridian/contracts/agents";
 import { parse, stringify } from "smol-toml";
 import { z } from "zod";
-import type { Dialect } from "../mars.js";
 
 export const IMPORT_RECORD_PATH = "import.toml";
 
 const named = z.string().min(1);
 const paths = z.array(named);
-const dialects = {
-  "agent-skills": "agent-skills",
-  claude: "claude",
-  codex: "codex",
-  cursor: "cursor",
-  "mars-native": "mars-native",
-  opencode: "opencode",
-} satisfies Record<Dialect, Dialect>;
-
 const taken = z.object({
   url: named.optional(),
   version: named.optional(),
@@ -33,7 +23,7 @@ const recordSchema = z
     version: named.optional(),
     subpath: named.optional(),
     plugin: named.optional(),
-    dialect: z.enum(dialects).optional(),
+    dialect: importDialectSchema.optional(),
     items: paths.optional(),
     taken,
     previous: taken
@@ -79,3 +69,8 @@ export function readImportRecord(text: string): ImportRecordRead {
 }
 
 export const writeImportRecord = (record: ImportRecord): string => stringify(record);
+
+export function readPackageImport(files: Record<string, string>): ImportRecordRead | undefined {
+  const text = files[IMPORT_RECORD_PATH];
+  return text === undefined ? undefined : readImportRecord(text);
+}

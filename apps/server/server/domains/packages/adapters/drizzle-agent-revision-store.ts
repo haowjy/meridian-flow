@@ -12,6 +12,7 @@ import {
   type CompiledAgentDefinition,
   compilePackage,
   type PackageDiagnostic,
+  sourceDigest,
 } from "../domain/compile-package.js";
 import { agentRevisionId } from "../domain/helpers.js";
 import { GRAMMAR_VERSION } from "../domain/mars.js";
@@ -89,27 +90,43 @@ export function createDrizzleAgentRevisionStore(database: Database): AgentRevisi
     return row.digest;
   };
 
+  const keep = (coordinate: string, contentDigest: string, files: SkillFiles) =>
+    db()
+      .insert(agentPackageRevisions)
+      .values({ coordinate, contentDigest, source: { files } })
+      .onConflictDoNothing();
+  const sourceByDigest = async (coordinate: string, digest: string) => {
+    const [row] = await db()
+      .select()
+      .from(agentPackageRevisions)
+      .where(
+        and(
+          eq(agentPackageRevisions.coordinate, coordinate),
+          eq(agentPackageRevisions.contentDigest, digest),
+        ),
+      );
+    return row;
+  };
+  const snapshotOf = (row: typeof agentPackageRevisions.$inferSelect) => ({
+    coordinate: row.coordinate,
+    files: (row.source as { files: SkillFiles }).files,
+  });
   const store: AgentRevisionStore = {
+    async keepSource(coordinate, files) {
+      const digest = sourceDigest({ coordinate, files });
+      await keep(coordinate, digest, files);
+      return digest;
+    },
+    async readSourceByDigest(coordinate, digest) {
+      const row = await sourceByDigest(coordinate, digest);
+      return row && snapshotOf(row);
+    },
     async installSource(input, grammarVersion = GRAMMAR_VERSION) {
       const compiled = compilePackage(input, grammarVersion);
+      const { coordinate, contentDigest, files } = compiled;
       return runInDrizzleTransaction(database, async () => {
-        await db()
-          .insert(agentPackageRevisions)
-          .values({
-            coordinate: compiled.coordinate,
-            contentDigest: compiled.contentDigest,
-            source: { files: compiled.files },
-          })
-          .onConflictDoNothing();
-        const [source] = await db()
-          .select()
-          .from(agentPackageRevisions)
-          .where(
-            and(
-              eq(agentPackageRevisions.coordinate, compiled.coordinate),
-              eq(agentPackageRevisions.contentDigest, compiled.contentDigest),
-            ),
-          );
+        await keep(coordinate, contentDigest, files);
+        const source = await sourceByDigest(coordinate, contentDigest);
         if (compiled.agents.length) {
           await db()
             .insert(agentDefinitionRevisions)
@@ -273,8 +290,7 @@ export function createDrizzleAgentRevisionStore(database: Database): AgentRevisi
         .select()
         .from(agentPackageRevisions)
         .where(eq(agentPackageRevisions.id, id));
-      if (!row) return undefined;
-      return { coordinate: row.coordinate, files: (row.source as { files: SkillFiles }).files };
+      return row && snapshotOf(row);
     },
     async readCatalogRevision(id) {
       const [row] = await db()

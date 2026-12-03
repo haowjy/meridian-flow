@@ -1,9 +1,11 @@
 import { Readable } from "node:stream";
 import { pipeline } from "node:stream/promises";
 import { createGunzip } from "node:zlib";
+import { type GithubSource, parseGithubUrl } from "../domain/import/github-source.js";
 import {
   type DroppedEntry,
   type FetchBudget,
+  FetchBudgetError,
   type FetchedTree,
   type FetchRequest,
   MAX_PACKAGE_FILE_BYTES,
@@ -20,41 +22,8 @@ const MAX_API_BYTES = 8 * 1024 * 1024;
 const SKIPPED_DIRECTORIES = new Set(["node_modules", ".git", "dist", "build"]);
 const ARCHIVE_NAME = /\.(zip|tar(\.[a-z0-9]+)?|tgz)$/i;
 const SHA = /^[0-9a-f]{40}$/;
-const NAME = /^[A-Za-z0-9._-]+$/;
 
 type GitObject = { sha: string; type: string };
-type ParsedUrl = { owner: string; repo: string; segments: string[] };
-
-function parseGithubUrl(raw: string): ParsedUrl {
-  let url: URL;
-  try {
-    url = new URL(raw.trim());
-  } catch {
-    throw new PackageFetchError("bad-url", `Not a URL: ${raw}`);
-  }
-  if (url.protocol !== "https:" || url.hostname !== "github.com") {
-    throw new PackageFetchError("host-refused", "Only https://github.com URLs can be imported");
-  }
-  const parts = url.pathname
-    .split("/")
-    .filter(Boolean)
-    .map((part) => {
-      try {
-        return decodeURIComponent(part);
-      } catch {
-        throw new PackageFetchError("bad-url", `Malformed percent-escape in ${part}`);
-      }
-    });
-  const [owner, repoPart, kind, ...segments] = parts;
-  const repo = repoPart?.replace(/\.git$/, "");
-  if (!owner || !repo || !NAME.test(owner) || !NAME.test(repo)) {
-    throw new PackageFetchError("bad-url", "Expected https://github.com/<owner>/<repo>");
-  }
-  if (kind !== undefined && (kind !== "tree" || segments.length === 0)) {
-    throw new PackageFetchError("bad-url", "Expected a repository, or /tree/<ref>[/<path>]");
-  }
-  return { owner, repo, segments };
-}
 
 function normalizeSegments(raw: string, what: string): string[] {
   if (raw.startsWith("/") || raw.includes("\0")) {
@@ -134,7 +103,13 @@ export function createGithubPackageFetcher(
       "application/vnd.github+json",
     );
     if (!response.ok) throw await failure(response, path);
-    return JSON.parse(await readCapped(response, budget)) as T;
+    try {
+      return JSON.parse(await readCapped(response, budget)) as T;
+    } catch (error) {
+      budget.checkTime();
+      if (error instanceof FetchBudgetError || error instanceof PackageFetchError) throw error;
+      throw new PackageFetchError("upstream", `Couldn't read GitHub's answer for ${path}`);
+    }
   }
 
   async function readCapped(response: Response, budget: FetchBudget): Promise<string> {
@@ -159,13 +134,13 @@ export function createGithubPackageFetcher(
   }
 
   async function matchingRefs(
-    { owner, repo }: ParsedUrl,
+    { owner, repo }: GithubSource,
     kind: "heads" | "tags",
     prefix: string,
     budget: FetchBudget,
   ): Promise<Map<string, GitObject>> {
     const refs = await api<{ ref: string; object: GitObject }[]>(
-      `/repos/${owner}/${repo}/git/matching-refs/${kind}/${encodeURIComponent(prefix)}`,
+      `/repos/${owner}/${repo}/git/matching-refs/${kind}${prefix ? `/${encodeURIComponent(prefix)}` : ""}`,
       budget,
     );
     const found = new Map<string, GitObject>();
@@ -173,7 +148,11 @@ export function createGithubPackageFetcher(
     return found;
   }
 
-  async function peel(parsed: ParsedUrl, object: GitObject, budget: FetchBudget): Promise<string> {
+  async function peel(
+    parsed: GithubSource,
+    object: GitObject,
+    budget: FetchBudget,
+  ): Promise<string> {
     let current = object;
     for (let hop = 0; hop < MAX_TAG_HOPS && current.type === "tag"; hop += 1) {
       const tag = await api<{ object: GitObject }>(
@@ -192,7 +171,7 @@ export function createGithubPackageFetcher(
   }
 
   async function resolve(
-    parsed: ParsedUrl,
+    parsed: GithubSource,
     budget: FetchBudget,
   ): Promise<{ ref: string | null; commit: string; path: string[] }> {
     const { owner, repo, segments } = parsed;
@@ -214,15 +193,21 @@ export function createGithubPackageFetcher(
         };
       }
     }
-    if (SHA.test(first)) return { ref: null, commit: first, path: segments.slice(1) };
+    if (SHA.test(first)) return { ref: first, commit: first, path: segments.slice(1) };
     throw new PackageFetchError(
       "ref-not-found",
       `No branch or tag of ${owner}/${repo} starts the path ${segments.join("/")}`,
     );
   }
 
+  async function resolveTag(parsed: GithubSource, tag: string, budget: FetchBudget) {
+    const object = (await matchingRefs(parsed, "tags", tag, budget)).get(tag);
+    if (!object) throw new PackageFetchError("ref-not-found", `Tag ${tag} was not found on GitHub`);
+    return { ref: tag, commit: await peel(parsed, object, budget), path: [] };
+  }
+
   async function download(
-    { owner, repo }: ParsedUrl,
+    { owner, repo }: GithubSource,
     commit: string,
     root: readonly string[],
     budget: FetchBudget,
@@ -302,17 +287,23 @@ export function createGithubPackageFetcher(
       );
     } catch (error) {
       budget.checkTime();
-      throw error;
+      if (error instanceof FetchBudgetError || error instanceof PackageFetchError) throw error;
+      throw new PackageFetchError("upstream", `Couldn't read GitHub's archive: ${String(error)}`);
     }
     return { files, dropped, sawFile };
   }
 
   return {
-    async fetchTree({ url, pin }: FetchRequest, budget: FetchBudget): Promise<FetchedTree> {
+    async listTags(url, budget) {
+      return [...(await matchingRefs(parseGithubUrl(url), "tags", "", budget)).keys()];
+    },
+    async fetchTree({ url, pin, tag }: FetchRequest, budget: FetchBudget): Promise<FetchedTree> {
       const parsed = parseGithubUrl(url);
       const resolved = pin
         ? { ref: pin.ref, commit: pin.commit, path: pin.path.split("/") }
-        : await resolve(parsed, budget);
+        : tag === undefined
+          ? await resolve(parsed, budget)
+          : await resolveTag(parsed, tag, budget);
       const path = normalizeSegments(resolved.path.join("/"), "The URL path");
       const at = resolved.commit;
       if (!SHA.test(at)) throw new PackageFetchError("bad-url", `Not a full commit SHA: ${at}`);

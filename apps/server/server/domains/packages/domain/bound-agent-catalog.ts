@@ -37,6 +37,7 @@ import {
   isError,
 } from "./compile-package.js";
 import { agentRevisionId } from "./helpers.js";
+import { createPackageImporter } from "./import/import-package.js";
 import { agentPath, GRAMMAR_VERSION, skillPath } from "./mars.js";
 import {
   type AgentEntry,
@@ -128,7 +129,7 @@ export function createBoundAgentCatalog(
     levelFiles: AgentLevelFiles;
     builtins: AgentSourceSnapshot[];
   },
-): BoundAgentCatalog {
+): BoundAgentCatalog & ReturnType<typeof createPackageImporter> {
   const { store } = input;
   const levels: PackageLevels = createPackageLevels(input);
   const { builtinPackages, install } = levels;
@@ -201,7 +202,7 @@ export function createBoundAgentCatalog(
         }
       : null;
 
-  const { statuses, ...saver } = createPackageSaver({
+  const { statuses, previewImport, ...saver } = createPackageSaver({
     store,
     levels,
     levelFiles: input.levelFiles,
@@ -311,8 +312,13 @@ export function createBoundAgentCatalog(
     return result;
   }
 
-  const catalog: BoundAgentCatalog = {
+  const catalog: BoundAgentCatalog & ReturnType<typeof createPackageImporter> = {
     ...saver,
+    ...createPackageImporter({
+      store,
+      levelFiles: input.levelFiles,
+      saver: { ...saver, previewImport },
+    }),
 
     async list(userId, { projectId }) {
       const items = winners(agentsOf(await levels.saved(userId, projectId))).map(itemOf);

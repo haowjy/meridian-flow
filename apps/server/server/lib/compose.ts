@@ -1,3 +1,9 @@
+import type {
+  ImportPackageRequest,
+  ImportPackageResponse,
+  InspectImportRequest,
+  InspectImportResponse,
+} from "@meridian/contracts/agents";
 import { meridianErrorFromSystem } from "@meridian/contracts/errors";
 import type { ThreadId, TurnId } from "@meridian/contracts/runtime";
 import type { ThreadKind } from "@meridian/contracts/threads";
@@ -101,10 +107,9 @@ import {
   type AgentRevisionStore,
   type BoundAgentCatalog,
   createBoundAgentCatalog,
-  createCachedPackageFetcher,
   createDrizzleAgentRevisionStore,
   createGithubPackageFetcher,
-  type PackageFetcher,
+  createPackageFetchCache,
   readBuiltinPackages,
 } from "../domains/packages/index.js";
 import {
@@ -239,7 +244,12 @@ import {
 } from "../domains/tree/index.js";
 import { type CommandStore, createCommandStore } from "../shared/commands/drizzle-commands.js";
 import { processDetachedWork } from "../shared/detached-work.js";
-import { runAfterDrizzleCommit, runInDrizzleSavepoint } from "../shared/drizzle-transaction.js";
+import {
+  runAfterDrizzleCommit,
+  runInDrizzleSavepoint,
+  runInDrizzleTransaction,
+} from "../shared/drizzle-transaction.js";
+import { confirmScopedEdits } from "../shared/edit-confirmation.js";
 import { addressesInReply } from "../shared/web-address.js";
 import { createAgentPresence } from "./agent-presence.js";
 import { resolveDebugPathsEnabled, resolveObsVerbose } from "./env.js";
@@ -315,7 +325,10 @@ export type AppServices = {
   billing: BillingService;
   agentRevisions: AgentRevisionStore;
   agentCatalog: BoundAgentCatalog;
-  packageFetcher: PackageFetcher;
+  agentImports: {
+    inspect(userId: string, request: InspectImportRequest): Promise<InspectImportResponse>;
+    import(userId: string, request: ImportPackageRequest): Promise<ImportPackageResponse>;
+  };
   eventSink: EventSink;
   eventQuery?: EventQuery;
   accountSettings: AccountSettingsRepository;
@@ -662,6 +675,41 @@ export async function createProductionApp(input: {
     offeredModels: offeredModelRows(gateway),
     modelUnavailable: (model) => agentModelUnavailableReasons(gateway, model),
   });
+  const cachePackageFetches = createPackageFetchCache();
+  const githubCredentialFor = (_userId: string) => ({
+    key: "flow",
+    token: environment.FLOW_GITHUB_TOKEN,
+  });
+  const packageFetcherFor = (userId: string) => {
+    const { key, token } = githubCredentialFor(userId);
+    return cachePackageFetches(createGithubPackageFetcher({ token }), key);
+  };
+  const agentImports: AppServices["agentImports"] = {
+    inspect: (userId, request) =>
+      agentCatalog.inspectImport({ fetcher: packageFetcherFor(userId), userId, request }),
+    import: (userId, request) =>
+      agentCatalog.importPackage({
+        fetcher: packageFetcherFor(userId),
+        userId,
+        request,
+        runWrite: (operation) =>
+          runInDrizzleTransaction(
+            db,
+            {
+              label: "agent.import",
+              writeKeys:
+                request.level === "project"
+                  ? { projects: [request.projectId as string] }
+                  : { accounts: [userId] },
+              retryMissingWriteKeys: true,
+            },
+            async () => {
+              await confirmScopedEdits();
+              return operation();
+            },
+          ),
+      }),
+  };
   const users = createDrizzleUserRepository({ db });
   const projects = createDrizzleProjectBootstrapRepository({
     db,
@@ -1250,9 +1298,7 @@ export async function createProductionApp(input: {
     billing,
     agentRevisions,
     agentCatalog,
-    packageFetcher: createCachedPackageFetcher(
-      createGithubPackageFetcher({ token: environment.FLOW_GITHUB_TOKEN }),
-    ),
+    agentImports,
     eventSink,
     eventQuery: input.eventQuery,
     accountSettings,

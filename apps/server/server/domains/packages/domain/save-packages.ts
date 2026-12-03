@@ -19,6 +19,7 @@ import {
   losesRestriction,
   type PackageDiagnostic,
 } from "./compile-package.js";
+import { readPackageImport } from "./import/import-record.js";
 import { defaultManifest } from "./level-packages.js";
 import { agentPath, MANIFEST_PATH, skillSlugOf } from "./mars.js";
 import {
@@ -26,6 +27,7 @@ import {
   folderOf,
   type PackageLevel,
   type PackageLevels,
+  skillsOf,
   winners,
 } from "./package-levels.js";
 import { nameCatalog, resolveNode } from "./resolve-agent-names.js";
@@ -116,8 +118,10 @@ export function createPackageSaver(input: {
 
   function findingsOf(pkg: CompiledPackage | undefined): PackageDiagnostic[] {
     if (!pkg) return [];
+    const record = readPackageImport(pkg.files);
     return [
       ...pkg.findings,
+      ...(record && "finding" in record ? [record.finding] : []),
       ...Object.entries(pkg.problems).flatMap(([file, message]): PackageDiagnostic[] =>
         pkg.findings.some((item) => item.file === file && isError(item))
           ? []
@@ -258,6 +262,8 @@ export function createPackageSaver(input: {
         const savedPackage = await savedPackageOf(saved);
         const findings = orderedFindings(findingsOf(pkg));
         const changes = changesOf(savedPackage?.files, pkg, level, folder);
+        const read = pkg && readPackageImport(pkg.files);
+        const record = read && "record" in read ? read.record : undefined;
         const unsaved = changes.length > 0 || findings.some(isError);
         const state = !pkg && saved ? "removed" : unsaved ? "unsaved" : "saved";
         result.push({
@@ -274,10 +280,84 @@ export function createPackageSaver(input: {
           changes,
           findings,
           editDigest: pkg?.contentDigest ?? null,
+          import: record
+            ? {
+                title: record.name,
+                url: record.url ?? record.taken.url ?? null,
+                version: record.taken.version ?? null,
+                commit: record.taken.commit,
+              }
+            : null,
         });
       }
     }
     return result;
+  }
+
+  const nameFindings = (catalog: ReturnType<typeof nameCatalog>, pkg: CompiledPackage) =>
+    pkg.agents.flatMap((agent) => resolveNode(catalog, { package: pkg, agent }).warnings);
+
+  async function previewImport(
+    userId: string,
+    input: {
+      projectId?: string;
+      name: string;
+      files: Record<string, string>;
+      items: { kind: "agent" | "skill"; name: string }[];
+    },
+  ) {
+    const level = input.projectId ? "project" : "user";
+    const [builtin, user, project] = await levels.saved(userId, input.projectId);
+    const target = level === "project" ? project : user;
+    const existing = target.imports.find(({ package: pkg }) => {
+      const read = readPackageImport(pkg.files);
+      return read && "record" in read && read.record.name === input.name;
+    });
+    const folder = folderOf(existing?.name ?? input.name);
+    const pkg = levels.compile({
+      coordinate: `${level}/${folder.slice(0, -1)}`,
+      files: input.files,
+    });
+    const { effective, findings } = keepLastGood(pkg, existing?.package, level, folder);
+    const others = [builtin, user, project].map((entry) =>
+      entry === target
+        ? { ...entry, imports: entry.imports.filter((item) => item !== existing) }
+        : entry,
+    );
+    const names = {
+      agent: new Set(
+        agentsOf(others).flatMap(({ value, contenders }) =>
+          (value ? [value] : (contenders ?? []))
+            .filter(({ agent }) => agent.definition)
+            .map(({ agent }) => agent.slug),
+        ),
+      ),
+      skill: new Set(
+        skillsOf(others).flatMap(({ value, contenders }) =>
+          (value ? [value] : (contenders ?? []))
+            .filter(({ diagnostics }) => !diagnostics.some(isError))
+            .map(({ slug }) => slug),
+        ),
+      ),
+    };
+    const taken = input.items
+      .filter(({ kind, name }) => names[kind].has(name))
+      .map(({ kind, name }) => ({ kind, name }));
+    if (effective) {
+      const after = others.map((entry) =>
+        entry.level === level
+          ? {
+              ...entry,
+              imports: [
+                ...entry.imports,
+                { name: existing?.name ?? input.name, package: effective },
+              ],
+            }
+          : entry,
+      );
+      findings.push(...nameFindings(nameCatalog(after), effective));
+    }
+    return { taken, findings: shownFindings(findings) };
   }
 
   const saver: PackageSaver = {
@@ -336,7 +416,12 @@ export function createPackageSaver(input: {
             if (changes.length === 0 && pkg) {
               return { value: { ...base, outcome: "unchanged" as const } };
             }
-            const revision = effective ? await levels.install(effective) : undefined;
+            const revision = effective
+              ? await store.installSource({
+                  coordinate: effective.coordinate,
+                  files: effective.files,
+                })
+              : undefined;
             return {
               value: { ...base, outcome: "saved" as const },
               publish: { packageRevisionId: revision?.packageRevisionId ?? null, savedBy: by },
@@ -378,9 +463,7 @@ export function createPackageSaver(input: {
             outcome.folder,
           );
           if (!pkg) continue;
-          for (const agent of pkg.agents) {
-            outcome.findings.push(...resolveNode(catalog, { package: pkg, agent }).warnings);
-          }
+          outcome.findings.push(...nameFindings(catalog, pkg));
         }
       }
       return outcomes;
@@ -416,5 +499,5 @@ export function createPackageSaver(input: {
       };
     },
   };
-  return { ...saver, statuses };
+  return { ...saver, previewImport, statuses };
 }

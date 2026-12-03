@@ -4,6 +4,7 @@ import type { SkillFiles } from "../domain/types.js";
 export interface LevelFiles {
   files: SkillFiles;
   problems: Record<string, string>;
+  directories: string[];
 }
 
 export interface ApplyFilesInput {
@@ -29,6 +30,6 @@ export interface AgentLevelFiles {
 }
 
 export const noLevelFiles: AgentLevelFiles = {
-  read: async () => ({ files: {}, problems: {} }),
+  read: async () => ({ files: {}, problems: {}, directories: [] }),
   prepareFiles: async () => ({ applyFiles: async () => ({}) }),
 };

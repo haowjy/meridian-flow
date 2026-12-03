@@ -3,6 +3,7 @@ export const MAX_PACKAGE_FILE_BYTES = 2 * 1024 * 1024;
 export type FetchRequest = {
   url: string;
   pin?: Pick<FetchedTree, "commit" | "ref" | "path">;
+  tag?: string;
 };
 
 export type DroppedEntry = {
@@ -29,6 +30,7 @@ export interface FetchBudget {
 }
 
 export interface PackageFetcher {
+  listTags(url: string, budget: FetchBudget): Promise<string[]>;
   fetchTree(request: FetchRequest, budget: FetchBudget): Promise<FetchedTree>;
 }
 

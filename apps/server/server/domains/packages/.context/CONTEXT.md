@@ -68,7 +68,26 @@ is in the [Agent definition][definitions] and [package][packages] pages.
   skill's support files do not become package text. Paths in the result are relative to that
   package; the map does not include Flow's `import.toml`. That record says where the copy came
   from and names its upstream baseline by digest. Read it independently of Mars: unreadable
-  record text yields a finding, not a package error.
+  record text yields a warning, not a package error. The files query projects the live record's
+  title, URL, version and commit; it does not read a credential or require a saved revision.
+- **Inspect and Import** are separate presses (`POST /api/agents/imports/inspect` and
+  `POST /api/agents/imports`). Inspect returns a commit pin, selectable source paths, what
+  won't run or won't land, and the same package check Save uses. It writes nothing.
+  Without an explicit URL ref, Mars picks the newest version tag from `listTags`, or the default
+  branch if no tag is a version. A bare marketplace URL takes its first readable local plugin;
+  an explicit plugin hint selects another. The other plugins' skill trees aren't part of that
+  package, even when their roots overlap. Review includes the full fetched tree inventory for
+  `./mf package inspect`, while selection paths are relative to the reviewed package.
+  Paths that tree replay wouldn't store as spelled are left out and named in the review.
+- **One live import per name per level.** `import-package.ts` finds the first folder with a
+  matching `import.toml` name, or numbers the folder if the writer already uses that name.
+  Re-import adds selected files without replacing existing text and remembers the union of the
+  selections. Import prepares new rooms outside the level's write key, then checks the folder and
+  the creation paths again under the key. If another write changed the plan, Import prepares
+  against the new tree. The file writes, `import.toml`, baseline and Save commit together.
+  A broken or newer manifest lands unchanged with Save findings, not a fetch failure.
+  Baselines use `AgentRevisionStore.keepSource` and `readSourceByDigest` at the `upstream`
+  coordinate: just file bytes and a digest in `agent_package_revisions`, no definition rows.
 - **A package is used only once it is saved.** The catalog reads each package's latest Save
   (`agent_package_saves`, append-only: the row with the highest `seq` is the saved version, a null
   revision means the package was removed), never the files. `package-levels.ts` builds the three
@@ -86,7 +105,8 @@ is in the [Agent definition][definitions] and [package][packages] pages.
   Save reports name warnings against the resulting saved catalog, after every package has settled.
   Findings leave the server attached to their files, including in the tool result. The app groups
   repeated Warnings for display without changing which file owns each finding.
-  Save reads one repeatable-read cut of the tree and its admitted document text. It publishes
+  A standalone Save reads a repeatable-read cut of the tree and its admitted document text.
+  Import saves its own writes under the level write key. Save publishes
   one revision per changed package, and otherwise answers `unchanged`. Both outcomes name the
   files that saved and those that did not, with reasons, in a normal response. Saves and Undos
   take the level's project or account write key.
@@ -178,16 +198,18 @@ is in the [Agent definition][definitions] and [package][packages] pages.
 - **Fetching a tree** goes through the `PackageFetcher` port (`ports/package-fetcher.ts`): `fetchTree({ url, pin? }, budget)`
   returns the resolved commit SHA, the ref and import root the URL named, and the files as bytes under that root. A
   `pin` (the `commit`, `ref` and `path` an earlier fetch returned) makes the fetch read exactly that commit with no ref call, so import's second call matches inspect's and survives a deleted branch. A returned tree is read-only. `createGithubPackageFetcher`
-  (wired in `lib/compose.ts` behind `createCachedPackageFetcher`, which keeps recent trees by URL and commit so a repeat
+  (wired in `lib/compose.ts` behind `createPackageFetchCache`, which keys recent trees by credential scope, URL and full pin so a repeat
   costs no download) resolves the longest leading run of URL segments that names a branch or tag (one `matching-refs` call per kind), peels annotated tags to a
   commit, and streams `codeload.github.com`'s tarball through gunzip and a tar reader. One `FetchBudget` per import
   (`createFetchBudget`, limits in `FETCH_LIMITS`) is counted as bytes arrive; crossing one throws
   `FetchBudgetError` naming it (`download`, `expanded`, `entries`, `wall-time`). Every request hop must be on github.com,
-  api.github.com or codeload.github.com, and `FLOW_GITHUB_TOKEN` goes only to api.github.com. Archive paths that are
+  api.github.com or codeload.github.com. Composition picks a credential and its cache scope for each
+  writer. Today everyone uses the configured `FLOW_GITHUB_TOKEN`, which goes only to api.github.com.
+  Archive paths that are
   absolute, use `..` or repeat are refused; links are dropped and listed, files over 2 MB are dropped and listed, and
   files under `node_modules/`, `.git/`, `dist/` or `build/` directories, and archives are skipped without a word. A second adapter (a pack
-  bundle answering a pinned commit) goes behind a wrapper that picks by URL; callers don't change. `./mf package fetch`
-  reaches it through `GET /api/debug/package-fetch`.
+  bundle answering a pinned commit) can be passed to `importPackage`; the routes use GitHub.
+  `./mf package inspect` and `./mf package import` call the writer routes.
 - Callers authorize source, Project, and thread access before selecting or
   binding. Root, child, fork, handoff, and derived-primary creation bind through
   the threads domain's atomic operation.

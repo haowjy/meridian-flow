@@ -15,7 +15,7 @@ export {
   createBoundAgentCatalog,
   isPrimary,
 } from "./domain/bound-agent-catalog.js";
-export { createCachedPackageFetcher } from "./domain/cached-package-fetcher.js";
+export { createPackageFetchCache } from "./domain/cached-package-fetcher.js";
 export {
   AgentSourceError,
   type AgentSourceSnapshot,

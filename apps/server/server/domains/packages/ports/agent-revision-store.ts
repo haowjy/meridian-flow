@@ -8,6 +8,7 @@ import type {
   CompiledAgentDefinition,
   PackageDiagnostic,
 } from "../domain/compile-package.js";
+import type { SkillFiles } from "../domain/types.js";
 
 export type SaveOwner = { userId: string } | { projectId: string };
 
@@ -50,6 +51,8 @@ export interface AgentRevisionBinding {
   invokedSkills: Readonly<Record<string, RetainedSkillReference>>;
 }
 export interface AgentRevisionStore {
+  keepSource(coordinate: string, files: SkillFiles): Promise<string>;
+  readSourceByDigest(coordinate: string, digest: string): Promise<AgentSourceSnapshot | undefined>;
   installSource(
     source: AgentSourceSnapshot,
     grammarVersion?: string,

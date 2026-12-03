@@ -109,6 +109,7 @@ async function checkLevel(app: AppServices, level: AgentsLevel) {
   assert.deepEqual(await read(), {
     files: Object.fromEntries(bulk.map((path) => [path, path])),
     problems: {},
+    directories: ["packages", "packages/probe"],
   });
   console.log(`${level}: 160 files in one call${level === "user" ? " before opening Home" : ""}`);
 
