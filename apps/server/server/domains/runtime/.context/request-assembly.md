@@ -50,14 +50,16 @@ automatic compaction in the middle of a long reply continues that reply as the
 successor (`continuingTask`), so the rest of the reply runs on the new
 definition: prompt, tools, permission and model can change partway through
 what the writer sees as one reply. Forks keep the
-source cutoff bake when they keep its Agent. A handoff to a different Agent starts
-unbaked.
+source binding and cutoff bake. A handoff that changes the Agent, or a fork or
+handoff whose inherited bake is stale, starts unbaked.
 
 The composed prompt layers the Agent body, additive overlay, frozen Work
 context, available skills/descriptions, preloaded skill bodies, named spawn
 roster (each subagent's model choices and `when` notes), the connections' catalogue (only when the thread's policy has `mcp_call`; its
 connections are saved in the bake as `bakedConnections`, and a subagent takes its parent's bake in
-effect), document dialect, plain-path guidance, and the subagent report
+effect), tools held but not advertised (the bake lists them by name and advertises
+`mcp_describe` and `mcp_call` even without connections; see [deferred tools](tools.md#registry-and-result-boundary)),
+document dialect, plain-path guidance, and the subagent report
 instruction last. Bound `skills.load` bodies are baked into the first prompt;
 model-invocable availability controls `skills://` visibility, not preloading.
 Slash inventory is separate from the bound Agent package and includes eligible
@@ -76,19 +78,21 @@ bake. Live policy still gates execution each turn; freezing pins
 what the model is told, not what dispatch can execute. A missing frozen tool
 returns an ordinary tool result.
 
-A bake records the Agent slug and revision it came from. At run start, request
-preparation compares that identity with the selected Agent. If they differ, it
-composes a new prompt and commits a blockless swap epoch with the reply
-reservation, under the same thread lock. Selecting another Agent and then
-switching back before sending doesn't write a boundary. An Agent swap removes
-older reasoning from Anthropic request projection, not from the stored turns.
-Saving an Agent file, picking a model or effort, deploying, and waiting out
-the cache never write an epoch on their own.
+Compaction commits its bake with the compaction turn through `beginPromptEpoch`.
+At run start, request preparation compares the selected Agent's slug and revision
+with the active bake and checks for the old `write` schema with a `command` field.
+Either change composes once from the selected Agent using the current tool surface.
+`rebakeThread` saves one blockless system turn with the reply reservation under the
+same thread lock. If both apply, the epoch is a swap: Anthropic requests omit
+reasoning from before the swap without removing it from stored turns. Earlier
+cutoffs keep their original bake. The replacement prefix is cold; a stale tool
+bake cannot offer a warm revert.
 
-The compaction successor completes its boundary with `beginPromptEpoch`;
-`rebakeThread` uses the same bake writer and appends a blockless boundary.
-Mid-thread Work refreshes, notices, child results and skill bodies use their own
-conversation turns.
+Preview does not write a bake. Picking another Agent and switching back before Send
+does not write an epoch, unless the tool surface itself is stale. Saving an Agent
+file, picking a model or effort, and waiting out the cache do not rebake on their own.
+Mid-thread Work refreshes, notices, child results, and skill bodies are durable
+conversation turns instead.
 
 Request preparation loads Agent, prefix, history and reference state once, then
 can render the prepared context again with the optional Scratch-update marker.

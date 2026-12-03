@@ -1,10 +1,22 @@
 # Document text in history
 
 Revision, shown-link and observation-frontier evidence for document copies in
-history. Compaction replaces stale copies selectively; `thread_history` stubs every
+history. `write` contributes whole-file content and `edit` contributes its `edits` array.
+Both use the registry's document-text policy; the `write` entry also recognizes the
+old command names so saved calls still summarize. Tree receipts carry no document copy.
+Compaction replaces stale copies selectively; `thread_history` stubs every
 copy and preserves mutation inputs, so the transcript itself stays unchanged.
 Compaction replaces text only where the retained prefix already breaks at position
 0, and doesn't rewrite later arrivals.
+
+## Stored labels and replay
+
+The v1 document envelope stores labels under `hash`; grep results use `blockHash`.
+Both save the producing adapter's name in `documentView`. Structured replay looks
+up that adapter (`hashline` when the name is absent) and renders the saved labels,
+not labels from the current document. Ordinary tool history replays stored text
+parts. Compaction uses the saved adapter for reference reads and any grep passages
+it keeps. The `thread_history` tool omits grep passages instead.
 
 ## Revision evidence
 
@@ -45,6 +57,11 @@ host-only evidence beside the result and the executor strips it from serialized 
 Collab keeps the rows, keyed by the result block's id and the room with no foreign key to the
 block, so a row a crash left behind is never read: every lookup names the block ids it asks
 about (`loop/frontier-recording.ts` names the blocks the request carries).
+
+The stored result's full block items carry `blockId` and body. If the frontier cannot be checked
+out, `planningShown` reads those items and the core matches them by id to rebuild the base of
+the merge. Prefix echoes and older results without ids do not count as shown blocks. They still
+render normally.
 
 - **An edit** records its frontier, the names it showed and its shown links in its command
   transaction, under the result block's id (`modelEditIds(key).blockId`); a refused edit

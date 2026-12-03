@@ -17,11 +17,9 @@ import {
   listRecords,
   type MovePlace,
   type NodeKind,
-  ROOT,
   readActor,
   segmentOf,
   settledRecords,
-  type TrashEntry,
   type TreeNode,
   type TreeProjection,
   type TreeRecord,
@@ -33,7 +31,6 @@ import type { ClosedSource } from "../../tree/index.js";
 import { joinPath } from "../context/paths.js";
 import type { TreeScope } from "../ports/context-adapter.js";
 import {
-  candidates,
   changeDelta,
   type NamesShown,
   pathNames,
@@ -53,8 +50,7 @@ export type Placement =
 export type TreeCommand =
   | { command: "create"; path: string }
   | { command: "move"; from: readonly string[]; path: string; position?: Placement; many: boolean }
-  | { command: "delete"; path: string }
-  | { command: "restore"; path: string };
+  | { command: "delete"; path: string };
 
 export type MadeRecord = { record: string; node: string };
 
@@ -79,6 +75,7 @@ export type Done = {
   moved?: { made: number; of: number };
   notMoved: string[];
   deleted?: number;
+  restored?: number;
   kept?: string;
   placedAtEnd?: string;
   already?: "deleted" | "at_destination" | "live";
@@ -597,6 +594,7 @@ function landed(
     landedAt,
     ...(landedAt !== item.toUri ? { landed: landedAt } : {}),
     ...(item.kept ? { kept: item.kept } : {}),
+    ...(item.node.trashed ? { restored: 1 } : {}),
     notMoved: [],
     concurrent: [],
     taken: [],
@@ -660,8 +658,10 @@ export function folderHolds(
   shown: NamesShown,
 ): (folder: string, rest: string) => boolean {
   const projection = scope.writer.view(scope.view);
-  return (folder, rest) =>
-    resolveShown(scope.list, projection, shown, folder, splitSegments(rest)).kind === "node";
+  return (folder, rest) => {
+    const found = resolveShown(scope.list, projection, shown, folder, splitSegments(rest));
+    return found.kind === "node" && found.trashed.length === 0;
+  };
 }
 
 function keptStanding(
@@ -679,25 +679,6 @@ function keptStanding(
   return `${nodeUri(cx, after, holder)} with ${kept
     .map((id) => nodeUri(cx, after, after.nodes.get(id) as TreeNode))
     .join(", ")}, added by ${labelOf(placer)} after you last listed it`;
-}
-
-function pathMatches(
-  projection: TreeProjection,
-  node: TreeNode,
-  path: { segments: readonly string[]; folder: boolean },
-): boolean {
-  if ((node.kind === "folder") !== path.folder) return false;
-  const names = pathNames(projection, node.id);
-  return (
-    names.length === path.segments.length &&
-    names.every((name, at) =>
-      candidates(
-        path.segments[at] as string,
-        at === path.segments.length - 1,
-        path.folder,
-      ).includes(name),
-    )
-  );
 }
 
 export function runTreeCommand(
@@ -895,6 +876,7 @@ export function runTreeCommand(
           notMoved: none,
         };
       }
+      const restored = decided.filter((item) => item.node.trashed).length;
       const kept = keptTrashed(cx, projection, folder.destination.trashed);
       const after = cx.scope.writer.view(cx.scope.view);
       const movedNode = decided[0]?.node.id as string;
@@ -908,6 +890,7 @@ export function runTreeCommand(
         shownAt: landedAt,
         landedAt,
         moved: { made, of: command.from.length },
+        ...(restored ? { restored } : {}),
         notMoved,
         ...(leftOut.length > 0 ? { leftOut } : {}),
         ...(kept ? { kept } : {}),
@@ -984,69 +967,6 @@ export function runTreeCommand(
         taken: took,
         touched: [],
         delta: changeDelta(cx.scope.list, [{ folder: node.parent, name: segmentOf(node) }], []),
-      });
-    }
-
-    case "restore": {
-      const path = pathFrom(cx, command.path);
-      let target: TreeNode | undefined;
-      let entry: TrashEntry | undefined;
-      for (const candidate of [...projection.trash].reverse()) {
-        const hit = [candidate.node, ...candidate.cascade]
-          .map((id) => projection.nodes.get(id))
-          .find((node) => node && pathMatches(projection, node, path));
-        if (hit) {
-          target = hit;
-          entry = candidate.node === hit.id ? candidate : undefined;
-          break;
-        }
-      }
-      if (!target) {
-        const live = resolveInArea(cx, path.area, projection, path.root, path);
-        return live.kind === "node"
-          ? finish(nothingDone(live.node.id, command.path, { already: "live", notMoved: [] }))
-          : refuse("document_not_found", command.path, "Nothing in Trash had that path.");
-      }
-      const node = target;
-      const wasTrashedAbove: TreeNode[] = [];
-      for (
-        let at = projection.nodes.get(node.parent);
-        at;
-        at = at.parent === ROOT ? undefined : projection.nodes.get(at.parent)
-      )
-        if (at.trashed) wasTrashedAbove.push(at);
-      const record = entry
-        ? scope.writer.restoreEntry(scope.view, scope.actor, entry.from ?? entry.id)
-        : scope.writer.restore(scope.view, scope.actor, node.id);
-      if (record === "unknown") throw new Error(`restore: no delete in force for ${node.id}`);
-      remember(cx, record.id, node.id);
-      const after = scope.writer.view(scope.view);
-      const landedNode = after.nodes.get(node.id) as TreeNode;
-      const landedAt = nodeUri(cx, after, landedNode);
-      const keptFolders = wasTrashedAbove.filter(
-        (folder) => after.nodes.get(folder.id)?.keptByChild,
-      );
-      return finish({
-        ok: true,
-        subject: node.id,
-        made: [],
-        shownAt: command.path,
-        landedAt,
-        ...(landedAt !== uriOfPath(cx, command.path) ? { landed: landedAt } : {}),
-        ...(keptFolders.length > 0
-          ? {
-              kept: keptFolders.map((folder) => nodeUri(cx, after, folder)).join(", "),
-            }
-          : {}),
-        notMoved: [],
-        concurrent: [],
-        taken: [],
-        touched: [],
-        delta: changeDelta(
-          cx.area,
-          [],
-          [{ folder: landedNode.parent, name: segmentOf(landedNode), node: node.id }],
-        ),
       });
     }
   }
@@ -1130,7 +1050,7 @@ export function runTreeUndo(
     ...(standing[0] ? { kept: keptStanding(cx, after, standing[0].id, standing[0].children) } : {}),
     touched,
     delta: changeDelta(
-      cx.area,
+      scope.list,
       touched.flatMap((t) => {
         const was = before.nodes.get(t.node);
         return was ? [{ folder: was.parent, name: segmentOf(was) }] : [];

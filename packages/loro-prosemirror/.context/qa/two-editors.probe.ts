@@ -26,7 +26,7 @@ import {
   importRemoteUpdate,
   loroSyncKey,
   loroSyncPlugin,
-  notifyChanged,
+  prepareLocalChange,
   readProseMirror,
   resolveCursor,
   shapeSchemaOf,
@@ -136,14 +136,12 @@ let redeleted = 0;
 let overPeers = 0;
 let shownTwice = 0;
 function runHistory(e: Editor, direction: "undo" | "redo"): boolean {
+  const notify = prepareLocalChange(e.docs);
   const ran = direction === "undo" ? e.history.undo(e.view.state) : e.history.redo(e.view.state);
   wroteText = ran?.changes.some((change) => change.key !== STRUCTURE_KEY) ?? false;
   const selection = ran?.selection;
   if (!ran || !selection) return false;
-  notifyChanged(
-    e.docs,
-    ran.changes.map((change) => change.key),
-  );
+  notify(ran.changes.map((change) => change.key));
   const { doc } = e.view.state;
   const at = (end: typeof selection.anchor) => end && resolveCursor(e.docs, doc, end);
   const anchor = at(selection.anchor);
@@ -1763,8 +1761,9 @@ function racedRemovals(): string[] {
       move(de, "x", "a");
       if (!runHistory(de, "undo")) return "draft case: Undo did not run";
       move(le, "x", "c");
+      const notify = prepareLocalChange(draft);
       const forwarded = draft.forward();
-      notifyChanged(draft, forwarded.changed);
+      notify(forwarded.changed);
       const beforeRedo = shown(de);
       if (!beforeRedo.startsWith("First.|Cell one."))
         return `draft case: forwarding Live's later move showed "${beforeRedo}"`;
@@ -1800,8 +1799,9 @@ function racedRemovals(): string[] {
       try {
         const out = run(cmd);
         live.importBatch((cmd.live as RoomDocs).exportSince(live.version()));
+        const notify = prepareLocalChange(draft);
         const got = draft.importBatch(cmd.exportSince(draft.version()));
-        notifyChanged(draft, [...got.changed, ...draft.forward().changed]);
+        notify([...got.changed, ...draft.forward().changed]);
         return out;
       } finally {
         cmd.free();

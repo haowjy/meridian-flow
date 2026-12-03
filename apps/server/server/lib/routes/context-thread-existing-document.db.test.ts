@@ -81,12 +81,10 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
           },
         );
       };
-      const callWrite = (input: Record<string, unknown>) => callTool("write", input);
       return {
         collab: app.documentSync,
         contextPorts: app.contextPorts,
         routeDeps,
-        callWrite,
         callTool,
       };
     }
@@ -203,12 +201,7 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
         "create overwrite",
         fixture.callTool(
           "write",
-          {
-            command: "create",
-            path: "manuscript/target.md",
-            content: "Created over.",
-            overwrite: true,
-          },
+          { path: "manuscript/target.md", content: "Created over." },
           { ...frontiers, planning: async (id) => (id === existingId ? observed : null) },
         ),
       );
@@ -239,10 +232,9 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
             async authorize(...args) {
               const grant = await routeDeps.fileAccess.authorize(...args);
               expect(
-                await fixture.callWrite({
-                  command: "move",
-                  from: { path: "manuscript/target.md" },
-                  path: "manuscript/renamed.md",
+                await fixture.callTool("move", {
+                  from: "manuscript/target.md",
+                  to: "manuscript/renamed.md",
                 }),
               ).toMatchObject(succeeded);
               replacement = await seedExisting(fixture, "target.md");

@@ -14,8 +14,8 @@ import json, sys
 out, path, *pairs = sys.argv[1:]
 steps = [{"text": "Reading.", "toolCalls": [{"name": "read", "args": {"path": path}}]}]
 for find, content in zip(pairs[::2], pairs[1::2]):
-    steps.append({"text": "Writing.", "toolCalls": [{"name": "write", "args": {
-        "command": "replace", "path": path, "find": find, "content": content}}]})
+    steps.append({"text": "Writing.", "toolCalls": [{"name": "edit", "args": {
+        "path": path, "edits": [{"oldText": find, "newText": content}]}}]})
 steps.append({"text": "Done."})
 json.dump({"steps": steps}, open(out, "w"))
 PY
@@ -23,7 +23,7 @@ PY
 tool() {
   python3 - "$1" "$2" <<'PY'
 import json, sys
-json.dump({"steps": [{"text": "Writing.", "toolCalls": [{"name": "write", "args": json.loads(sys.argv[2])}]},
+json.dump({"steps": [{"text": "Writing.", "toolCalls": [{"name": "edit", "args": json.loads(sys.argv[2])}]},
   {"text": "Done."}]}, open(sys.argv[1], "w"))
 PY
 }
@@ -120,7 +120,7 @@ PY
 send "$switcher" "$tmp/e-read.json"
 ./mf doc edit "manuscript/$five" --find "ran." --replace "ran fast." >/dev/null
 ./mf api POST "/api/threads/$switcher/controls" --data "{\"id\":\"$(uuid)\",\"control\":{\"kind\":\"write_mode\",\"mode\":\"direct\"}}" --json >/dev/null
-tool "$tmp/e-write.json" "{\"command\":\"replace\",\"path\":\"manuscript/$five\",\"find\":\"Kade ran. The bell rang.\",\"content\":\"Kade ran. The bell tolled.\"}"
+tool "$tmp/e-write.json" "{\"path\":\"manuscript/$five\",\"edits\":[{\"oldText\":\"Kade ran. The bell rang.\",\"newText\":\"Kade ran. The bell tolled.\"}]}"
 send "$switcher" "$tmp/e-write.json"
 check "$(live "$five")" "Kade ran fast. The bell tolled.|" "E: the write lands on the Draft read and keeps the writer's Live typing"
 

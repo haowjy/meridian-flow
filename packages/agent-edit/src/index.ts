@@ -1,31 +1,48 @@
 export { splitDocumentFile } from "./document-address.js";
-export { fullHashForBlockId } from "./model/block-hash.js";
 export { bodyRange, destinationFreeBlocks, grepBlockText } from "./model/grep-text.js";
-export type { Hashline } from "./model/hashline.js";
-export { splitHashline, toHashline } from "./model/hashline.js";
 export { markdownPlainText, markdownTextView } from "./model/markdown-text-view.js";
+export type { DocumentProjection, ProjectedBlock } from "./model/types.js";
 export {
   markdownSections,
   normalizeRequestedSlug,
   sectionNotFoundMessage,
 } from "./resolver/heading-sections.js";
 export type {
+  DeleteToolInput,
   DocumentCommandName,
+  DocumentToolCommand,
   DocumentVersion,
+  EditItem,
+  EditToolInput,
+  MoveToolInput,
   NamespaceCommandName,
   ReadCommand,
   ReadToolInput,
+  UndoToolInput,
   WriteCommand,
   WriteCommandName,
-  WriteToolInput,
+  WriteFileToolInput,
 } from "./tool/command-schema.js";
 export {
+  applyToolInputAliases,
+  DeleteToolInputSchema,
   DOCUMENT_NAMES_DESCRIPTION,
   DocumentVersionSchema,
+  editToolInputSchema,
+  MoveToolInputSchema,
   ReadCommandSchema,
-  ReadToolInputSchema,
+  ReadToolInputParser,
+  readToolInputSchema,
+  toDeleteCommand,
+  toEditCommand,
+  toMoveCommand,
+  toReadCommand,
+  toUndoCommand,
+  toWriteCommand,
+  UndoToolInputSchema,
+  WRITE_COMMAND_NAMES,
   WriteCommandSchema,
-  WriteToolInputSchema,
+  WriteFileToolInputSchema,
   writeCommandName,
 } from "./tool/command-schema.js";
 export { DOCUMENT_NOT_FOUND_MESSAGE } from "./tool/internal-result.js";
@@ -39,7 +56,6 @@ export type {
 export {
   AGENT_EDIT_RESULT_SCHEMA,
   type AgentEditTreeFacts,
-  agentEditResultCommand,
   isAgentEditResultEnvelope,
   modelResult,
 } from "./tool/model-result.js";
@@ -57,3 +73,12 @@ export type {
   WriteOutcome,
   WriteStatus,
 } from "./tool/types.js";
+export type {
+  BlockScope,
+  DocumentView,
+  DocumentViewDescriptions,
+  ScopeRequest,
+  ScopeResult,
+} from "./view/document-view.js";
+export { hashlineView } from "./view/hashline-view.js";
+export { documentViewForResult } from "./view/result-view.js";

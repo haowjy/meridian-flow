@@ -51,3 +51,11 @@ function decodeUnit(unit: string, hex: string | undefined, decimal: string | und
     codePoint > 0 && codePoint <= 0x10ffff && (codePoint < 0xd800 || codePoint > 0xdfff);
   return valid ? String.fromCodePoint(codePoint) : unit;
 }
+
+export function foldTypography(text: string): string {
+  return text
+    .replace(/[“”„‟″]/g, '"')
+    .replace(/[‘’‚‛′]/g, "'")
+    .replace(/[–—‒―−]/g, "-")
+    .replace(/\p{Zs}/gu, " ");
+}

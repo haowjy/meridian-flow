@@ -1,4 +1,4 @@
-import { toHashline } from "@meridian/agent-edit";
+import { documentViewForResult } from "@meridian/agent-edit";
 import type { JsonObject, JsonValue } from "@meridian/contracts/threads";
 import type { GrepPassage } from "../../context/index.js";
 
@@ -10,14 +10,12 @@ export interface GrepHit {
 }
 
 export interface GrepToolResult {
+  documentView?: string;
   files: GrepHit[];
   totalFiles: number;
   exact: boolean;
   stopped?: true;
 }
-
-const WINDOW = 120;
-const SLACK = 24;
 
 const CLEARED_GREP_PASSAGES = "[Cleared at compaction: changed since this grep]";
 
@@ -45,14 +43,15 @@ export function renderGrepResult(value: JsonValue, input: JsonObject): string {
 }
 
 export function renderGrepFiles(
-  { files, totalFiles, exact, stopped }: GrepToolResult,
+  { documentView, files, totalFiles, exact, stopped }: GrepToolResult,
   input: JsonObject,
   cleared: (hit: GrepHit) => boolean = () => false,
 ): string {
   if (files.length === 0)
     return exact ? "No matches." : "No matches found before the search stopped.";
+  const view = documentViewForResult(documentView);
   const verbose = input.verbose === true;
-  const mode = input.output_mode;
+  const mode = input.outputMode ?? input.output_mode;
   const lines = files.map((hit) => {
     const readonly = hit.readonly ? "read-only" : undefined;
     const notes = [
@@ -67,8 +66,8 @@ export function renderGrepFiles(
     if (mode === "files_with_matches" || mode === "count") return head;
     if (cleared(hit)) return `${head}\n${CLEARED_GREP_PASSAGES}`;
     const passages = hit.matches.map((passage) => {
-      const { text } = grepPassage(passage, verbose);
-      return passage.blockHash ? toHashline(passage.blockHash, text) : text;
+      const { text } = view.grepExcerpt(passage, verbose);
+      return passage.blockHash ? view.blockLine(passage.blockHash, text) : text;
     });
     return [head, ...passages].join("\n");
   });
@@ -90,35 +89,4 @@ export function renderGrepFileList({ files }: GrepToolResult): string {
 
 function matches(count: number): string {
   return count === 1 ? "1 match" : `${count} matches`;
-}
-
-export function grepPassage(
-  passage: GrepPassage,
-  verbose: boolean,
-): { text: string; whole: boolean } {
-  return verbose ? { text: passage.excerpt, whole: true } : around(passage);
-}
-
-function around({ excerpt, anchor }: GrepPassage): { text: string; whole: boolean } {
-  const flat = excerpt.replace(/\s+/gu, " ").trim();
-  const flatOffset = (offset: number) =>
-    excerpt.slice(0, offset).replace(/\s+/gu, " ").trimStart().length;
-  const at = anchor ? Math.min(flatOffset(anchor.start), flat.length) : 0;
-  const length = anchor ? Math.max(flatOffset(anchor.end) - at, 0) : 0;
-  let start = at - WINDOW > SLACK ? at - WINDOW : 0;
-  let end = flat.length - (at + length + WINDOW) > SLACK ? at + length + WINDOW : flat.length;
-  if (start > 0) {
-    const space = flat.indexOf(" ", start);
-    if (space >= 0 && space < at) start = space + 1;
-  }
-  if (end < flat.length) {
-    const space = flat.lastIndexOf(" ", end);
-    if (space > at + length) end = space;
-  }
-  const cutStart = start > 0;
-  const cutEnd = end < flat.length;
-  return {
-    text: `${cutStart ? "…" : ""}${flat.slice(start, end)}${cutEnd ? "…" : ""}`,
-    whole: !cutStart && !cutEnd,
-  };
 }

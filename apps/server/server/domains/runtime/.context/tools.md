@@ -10,6 +10,18 @@ tools](history-tools.md).
 the published Zod input, execution handler, capability, timeout/sequential
 flags, advertisement, typed-result renderer, and history classification.
 Composition supplies every core handler; schema-only stubs are not advertised.
+A held registration with `advertise: false` that is absent from the tool list is
+deferred, not disabled. The bake names it beside the connection catalogue. The
+model calls it by name, directly or through `mcp_call`, and reads its schema through
+`mcp_describe`. Holding any deferred tool adds both helpers to the callable
+policy. The connection grant comes from the Agent's original policy, before
+adding helpers. Both call forms use the same dispatcher and executor; an
+argument error includes the built-in's schema. The tool use keeps the provider's
+call name for replay and records the resolved built-in for chat and thread
+history. The live event carries that name when execution starts.
+`save_agents` is deferred. `return_result` is also registered with
+`advertise: false`, but it is not deferred: `agent-thread-context.ts` adds it to
+the advertised tools of a subagent that holds it.
 
 Dispatch returns both `content` (what the model saw: text parts, and media parts
 once a tool produces them) and typed `result` (including errors). A registration's
@@ -22,16 +34,23 @@ renderers and retain details on the typed result. Executor-owned timeout/abort/
 throw failures use a registration formatter when one exists. Document handlers
 keep the typed `meridian.agent-edit.v1` envelope for these failures.
 
-Tools are grouped by owner: core `read`/`write`/`work` and listing/`grep`,
+Tools are grouped by owner: core file tools, `work` and `ask_user`,
 spawn/history tools, the `skill` adapter for retained `skills://` files, and `mcp_describe`
 `mcp_call` and `mcp_run` (`source: "mcp"`, no `timeoutMs`; `mcp_run` is `sequential`: the handler's limit goes to the client, so a slow
 server is its own outcome and never `tool_timeout`; see the [mcp domain](../../mcp/.context/CONTEXT.md)).
 A model's call to a connection's tool by the tool's own name is refused with a fact line (`ownNameRefusal`).
 At the loop's tool policy gate, the model receives the `reason` verbatim. The settled result
 also carries a structured `refusal` for the writer's localized copy.
+A call to a tool that doesn't exist or that the Agent doesn't hold returns an
+ordinary error result: `Use "edit" instead.` when the name is a known alias
+(`apply_patch`, `read_file`, ...) of an advertised tool, then the tool names in
+the actual request. Schema errors keep the issue
+list and name the canonical fields. `tool.wrong_call` records the serving
+model and provider, tool name, error kind, and top-level argument keys with
+identifier syntax only. It records no argument values, parser output or prose.
 `ConnectionsPort.callsRan` is the one "these calls ran and are not undone" text: a failed `mcp_run`'s call list and the restart stub of an unfinished connection call both open with it.
-The model's skill path is read-only; `write` and `grep` refuse it. The
-canonical tool schemas live in runtime and their handlers are bound from
+The model's skill path is read-only; the file mutation tools and `grep` refuse it. The
+document tool schemas live in agent-edit, other core schemas in runtime, and their handlers are bound from
 `lib/model-tools`.
 
 ## Facts and hints
@@ -64,7 +83,9 @@ allow the target, and the action policy must allow the operation.
   allow-list and denials, adding `return_result` unless explicitly denied and dropping
   `ask_user` for a subagent (a turn also drops `skill` when the binding names no skills).
   Unknown names never grant or deny a tool. Child tools must be a subset of the parent.
-  The chain's current read cap removes `write` and, with it, `save_agents` from dispatch.
+  Any of `edit`, `write`, `move`, `delete`, `undo` or `edit_documents` in an allow or deny
+  list controls the entire document edit capability. A read cap removes all five tools, and
+  `save_agents` requires that capability.
 - Agent `permission` (`read` or `edit`) is monotone through the delegation
   chain and feeds file-policy per call. A read chain cannot write any file.
 - `actionPolicy` gates non-file actions. Work changes are denied to read chains;
@@ -116,26 +137,38 @@ not an arrived change to a Work the chat already holds.
 
 ## Document and cost boundaries
 
-`read` is non-mutating; `write`'s text commands mutate through agent-edit (`move` and
-`delete` are host commands, below), and every result renders through it. Source
-text for copy/insert/replace is read as nodes and never passes through model
-text. File destinations and grants come from file-policy, and all document
-results use the typed agent-edit contract. `ls`, `grep`, and `work` return
-contract-shaped values with model-facing renderers that omit internal IDs and
-add detail only for explicit `verbose` requests. A Work has no write mode of its
-own: the chat's mode is in its work context.
+The file tools take flat arguments. `read` observes text; `edit` changes passages in
+one document and `write` creates or overwrites its whole text. The request's file grant
+decides whether a change lands in draft or Live. The server translates each call to
+agent-edit or the tree handler and renders the shared result envelope. Old `write`
+calls with a `command` still render in history but cannot execute.
 
-Document inverse commands use `write undo` and `write revert`; there is no `redo`
-command — to redo an edit, the model writes it again. Model-only
-handles select edits, and the command is all-or-nothing. The tree commands
-(`write move`, `delete`, `restore`, and `create` of a folder) are host commands
-(`lib/model-tools/tree-commands.ts`, the core in `domains/context/tree-commands/tree-commands.ts`).
+Server composition chooses one `DocumentView` (`hashlineView`) for the edit core, read and
+edit descriptions, and grep's labels and passages. The view resolves document selectors
+against the version the model saw and prints those labels in the tool results. The `~id`
+suffix belongs to path identity, not to the document view. The summarizer receives
+the selected format's keep-open instructions, not the view. Replay looks up the
+view named by the saved result (see [document text](document-text.md)).
+
+A single `edit` can replace several quoted passages against the same snapshot.
+Quote the passage in `oldText`, across paragraphs if needed (straight quotes
+can match curly dialogue). Use `newText: ""` to remove it. `in` and `around` narrow
+the search; without `oldText`, `in` only anchors an insert with `position`.
+Use `position` with `from` to copy blocks without passing their text through the
+model. A `path#heading-slug` also lets `newText` replace or remove the whole section.
+`write` creates a folder when its path ends with `/` and omits content.
+`move` and `delete` run through the tree handler. `undo` walks both text and
+tree receipts, newest first; pass `edit: "e5"` to reverse a particular handle instead.
+`ls`, `grep`, and `work` omit internal IDs and show detail only on request.
+
 Each call is one document command (`commands`, `collab/.context/model-edits.md`) with
 its records admitted at the call; nothing waits for the reply's save, and a failed reply leaves
 what its calls did. A path resolves through the
 names the model was shown: `ls` and every tree result record, per chat, which name meant
 which node (host-only evidence, `observation_frontiers` room `tree`, never shown to the
-model), so a stale path reaches the node the model meant, wherever it is now (the call says in
+model). Evidence is keyed by tree list and folder, not by the mount spelling, so root listings
+in one Space do not change path lookup in another. A stale path reaches the node the model
+meant, wherever it is now (the call says in
 `concurrent` what others did to it), and a call's end that is already true is `already`.
 A name shown in the other view and reused in this one names nothing. Every tool that prints a path
 records exactly the names it printed, from the nodes that produced them (`printedDelta`), and
@@ -150,17 +183,16 @@ and upload content stays live while its placement can be drafted
 (`collab/.context/press.md`). Skills retain Mars
 filenames while `skills://` exposes the document codec's names.
 
-Command details the model sees:
-
-- Block `replace` with empty content refuses and points to `remove`, because
-  the codec parses `""`, `"\n"` and `" "` alike into one empty paragraph;
-  `replace(find, content="")` still deletes text.
-- Block copy (`from` on `insert` or `replace`) copies ProseMirror nodes and
-  positions with `after`/`before` or `in`/`#fragment`, never `find`; copies are
-  AI-marked and leave comments, authorship and hashes behind. Document copy
-  keeps the source's type; a binary copy duplicates its storage object live,
-  with no write handle, and refuses an existing destination.
-- `move`: a `path` that names an existing folder (always, for a document; for a folder, one that is not the folder moved) is the folder the node goes into under its own name; any other `path` is where the node itself ends up, name included, and the same `path` with `position` is a reorder. `position.sibling` is looked up by name in the destination folder. Moves into a folder deleted since are made and the folder stands (`kept:`). A source in the other list (a project's files and `~/` are two) is copied instead and stays where it is: the writer's Copy (`port.copy`, `lib/model-tools/tree-copy-across.ts`), with `path` read by the same rule (`movesInto`; a copy that lands at `path` is copied into its parent and renamed), one answer for the call with `copied to …; the original is still at …` per copy, and one `create` receipt for the call, holding every copy and the folders made to reach its destination, so one `undo` takes them away; the answer's handle is the copy's, so `revert` of it takes back only the copy. A Draft-mode chat's copy into a drafted source lands in the Work's draft, with a draft create receipt for Undo. A source in the destination's list moves in the same call. A move or rename of a node in Trash restores it (replay rule 9); a move that would put a folder inside itself, or of a node deleted for good, is a success that made nothing and says `left out` (`would_loop`, `purged`); a path with `/` in a name is tried as the name with `∕` where the split path names nothing.
+- `move` accepts one `from` path or several paths going into a folder. `to`
+  either names that folder (ending in `/`) or the final path under its parent.
+  `position`, `before` and `after` place nodes among siblings. Moving a path
+  in Trash restores the node and its contents. A live path takes precedence if
+  the model has not already seen that name refer to the trashed node.
+- A move between file lists (for example, Scratch to Space files) leaves the source in place. `copy: true` uses the same
+  Copy path within a list. The copy's receipt covers its new nodes and folders,
+  so one `undo` removes them. Copied files keep their properties, aliases and
+  type; copied links target corresponding copies where there is one. Undo of a
+  same-list move leaves document bytes and link identities unchanged.
 - When a deleted document and a moved one both left a path, `undo` on that path
   picks the deleted one, so moving a blocker aside never makes `undo` pick the
   blocker.

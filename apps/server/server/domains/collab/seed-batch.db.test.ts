@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import { hashlineView } from "@meridian/agent-edit";
 import type { DocumentId, UserId } from "@meridian/contracts/runtime";
 import { createDb } from "@meridian/database";
 import { conformanceUserValues } from "@meridian/database/__test-support__/db-fixtures";
@@ -39,6 +40,7 @@ describe.skipIf(!enabled || !process.env.DATABASE_URL)("batch initial states (po
 
   it("a document seeded in a batch reads, opens and edits like one seeded singly", async () => {
     const collab = createCollabDomain({
+      documentView: hashlineView,
       db,
       ...testCollabDeps(db),
       ...createTestRemovalDeps(db),

@@ -11,19 +11,12 @@ import type {
 import {
   bakeInEffect,
   hashPromptBakeContent,
-  nextTurnPosition,
   type PromptBakeContent,
   promptEpochMetadata,
   type ThreadRepositories,
 } from "../../threads/index.js";
-import { resolveAgentThreadTurnContext } from "../tools/agent-thread-context.js";
-import { createLocalTurn } from "./local-turn.js";
 import type { OrchestratorDeps } from "./orchestrator.js";
 import { type PersistenceDeps, persistAndAppendEvents } from "./persistence.js";
-import {
-  type AssembleNextTurnContextInput,
-  composeLivePromptBake,
-} from "./turn-context-assembly.js";
 
 type ComposePromptBake = Omit<PromptBakeContent, "contentHash">;
 
@@ -93,78 +86,40 @@ export async function beginPromptEpoch(
   return result;
 }
 
-export type RebakeThreadDeps = BeginPromptEpochDeps &
-  Pick<OrchestratorDeps, "afterCommit"> &
-  Pick<
-    AssembleNextTurnContextInput,
-    "agentCatalog" | "agentRevisions" | "connections" | "toolRegistry" | "workContext"
-  >;
+type RebakeThreadDeps = BeginPromptEpochDeps &
+  Pick<OrchestratorDeps, "afterCommit" | "connections">;
 
-export interface RebakeThreadInput {
+interface RebakeThreadInput {
   threadId: ThreadId;
   reason: "tool_surface" | "swap";
-  prepared?: { bakeContent: PromptBakeContent; boundaryTurn?: Turn };
+  bakeContent: PromptBakeContent;
+  boundaryTurn: Turn;
 }
 
-// Standalone calls append to the active leaf. A reservation can precompute the boundary
-// to link the next turn to it, then commit both under the same thread lock.
 export async function rebakeThread(
   deps: RebakeThreadDeps,
   input: RebakeThreadInput,
 ): Promise<{ bakeId: PromptBakeId }> {
-  const { threadId, reason, prepared } = input;
+  const { threadId, reason, bakeContent, boundaryTurn } = input;
   const { result } = await persistAndAppendEvents(deps, threadId, async () => {
     const thread = await lockThread(deps, threadId);
-    const bakeContent = prepared?.bakeContent ?? (await composeRebake(deps, thread));
-    const preparedBoundary = prepared?.boundaryTurn;
-    const saved = () =>
-      deps.afterCommit(() => deps.connections?.saved(thread, bakeContent.bakedConnections));
-    if (!thread.initialPromptBakeId) {
-      if (preparedBoundary) throw new Error("An initial bake does not take a boundary turn");
-      const { bake } = await deps.repos.threads.bakeInitialPrompt(threadId, bakeContent);
-      saved();
-      return { result: { bakeId: bake.id }, events: [] };
-    }
-
     const { bake, changed } = await resolveBake(deps, thread, bakeContent);
     const result = { bakeId: bake.id };
     if (!changed) return { result, events: [] };
 
     const prevTurnId = (thread.activeLeafTurnId ??
       (thread.originType === "fork" ? thread.originTurnId : null)) as TurnId | null;
-    const boundary = preparedBoundary
-      ? requirePreparedBoundary(preparedBoundary, threadId, prevTurnId)
-      : createLocalTurn({
-          threadId,
-          prevTurnId,
-          position: nextTurnPosition(
-            prevTurnId ? await deps.repos.turns.findById(prevTurnId) : null,
-          ),
-          role: "system",
-          origin: "system",
-          status: "pending",
-        });
+    const boundary = requirePreparedBoundary(boundaryTurn, threadId, prevTurnId);
     const turn: Turn = {
       ...boundary,
       status: "complete",
       metadata: promptEpochMetadata(boundary.metadata, reason),
       promptBakeId: bake.id,
     };
-    saved();
+    deps.afterCommit(() => deps.connections?.saved(thread, bakeContent.bakedConnections));
     return { result, events: [{ type: "turn.created", turn }] };
   });
   return result;
-}
-
-async function composeRebake(deps: RebakeThreadDeps, thread: Thread): Promise<PromptBakeContent> {
-  const context = {
-    ...deps,
-    thread,
-    threads: deps.repos.threads,
-    baseTools: deps.toolRegistry.getDefinitions(),
-  };
-  const agentContext = await resolveAgentThreadTurnContext(context);
-  return (await composeLivePromptBake(context, agentContext)).bakeContent;
 }
 
 function requirePreparedBoundary(

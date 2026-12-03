@@ -2,7 +2,7 @@ import { serializeTransport } from "@meridian/contracts/protocol";
 import { effortLevels } from "@meridian-flow/mars-schema";
 import { defineEventHandler } from "nitro/h3";
 import { requireAppUser } from "../../lib/auth-gate.js";
-import { registeredModels as registered } from "../../lib/gateway/registry.js";
+import { modelAliases, registeredModels as registered } from "../../lib/gateway/registry.js";
 
 export default defineEventHandler(async (event) => {
   const { app } = await requireAppUser(event);
@@ -24,5 +24,9 @@ export default defineEventHandler(async (event) => {
       newest: entry?.newest ?? true,
     };
   });
-  return serializeTransport({ models, reasoningLevels: effortLevels() });
+  return serializeTransport({
+    models,
+    reasoningLevels: effortLevels(),
+    aliases: modelAliases(gatewayModels),
+  });
 });

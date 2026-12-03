@@ -43,7 +43,7 @@ flowchart LR
 
 Chat turns: admitting a message, the run with the model, the saved thread.
 
-`runtime`, `threads`, `notices` and `packages`. A message is admitted, a run asks the model with tools, and the threads domain journals the events and pushes them to the browser. `lib/model-tools` binds the model's `read` and `write` tools to the documents group.
+`runtime`, `threads`, `notices` and `packages`. A message is admitted, a run asks the model with tools, and the threads domain journals the events and pushes them to the browser. `lib/model-tools` binds the model's file tools to the documents group.
 
 - Kind: group
 - Opens: [Conversation](server-conversation.md)

@@ -1,11 +1,20 @@
 import type { DraftId, ThreadId, TurnId } from "@meridian/contracts";
 import { parseToolAddress } from "@meridian/contracts/address";
-import { canonicalLeaf, entryExtension, storedFilename } from "@meridian/contracts/protocol";
+import {
+  type ContextSiblingPosition,
+  canonicalLeaf,
+  entryExtension,
+  storedFilename,
+} from "@meridian/contracts/protocol";
 import { descendantsOf, listRecords, segmentOf } from "@meridian/project-tree";
 import type { TreeScope } from "../../domains/context/ports/context-adapter.js";
 import type { ContextPort, PreparedContextCopy } from "../../domains/context/ports/context-port.js";
 import type { ShownDelta } from "../../domains/context/tree-commands/names-shown.js";
-import { movesInto, reachPath } from "../../domains/context/tree-commands/tree-commands.js";
+import {
+  movesInto,
+  type Placement,
+  reachPath,
+} from "../../domains/context/tree-commands/tree-commands.js";
 import type { FileDestination } from "../../domains/file-policy/index.js";
 import { agentDraftOwner } from "../../domains/file-policy/index.js";
 import type { ToolHandlerContext } from "../../domains/runtime/index.js";
@@ -29,7 +38,7 @@ type CopiedAcross = {
 export async function prepareCopies(
   call: ToolCall,
   ctx: ToolHandlerContext,
-  command: { from: readonly string[]; path: string; many: boolean },
+  command: { from: readonly string[]; path: string; many: boolean; position?: Placement },
   views: ReadonlyMap<string, FileDestination>,
   destination?: FileDestination,
 ): Promise<{ refused: unknown } | PreparedCopies> {
@@ -86,7 +95,27 @@ export async function prepareCopies(
     })());
   const at = to.rest.replace(/\/+$/, "");
   const into = intoFolder ? to.rest : folderPart(at);
+  let position: ContextSiblingPosition | undefined;
+  if (command.position) {
+    const place = command.position;
+    if (place.kind === "before" || place.kind === "after") {
+      const sibling = areaOfPath(place.sibling);
+      const found =
+        sibling?.area === to.area
+          ? await call.context.port.readTree(to.area, {
+              version: destination?.kind === "draft" ? "draft" : "live",
+              read: (scope) => reachPath(scope, to.area, shown, sibling.rest),
+            })
+          : null;
+      position =
+        found?.ok && found.value.kind === "node"
+          ? { kind: place.kind, siblingId: found.value.node.id }
+          : { kind: "end" };
+    } else position = place;
+  }
   const done = await call.context.port.prepareCopy({
+    ...(position ? { position } : {}),
+
     sources: sources.map((source) => ({
       uri: source.uri,
       expected: { kind: source.kind, nodeId: source.nodeId },

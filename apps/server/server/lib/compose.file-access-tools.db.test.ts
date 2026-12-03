@@ -187,7 +187,9 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
         toolRegistry: script.runtime.app.toolRegistry,
         baseTools: script.runtime.app.toolExecutor.getDefinitions?.(),
       });
-      expect(context.tools.map((tool) => tool.name)).not.toContain("write");
+      for (const tool of ["edit", "write", "move", "delete", "undo", "save_agents"]) {
+        expect(context.tools.map(({ name }) => name)).not.toContain(tool);
+      }
       const { call } = await script.begin();
 
       const archive = await call("work", { command: "archive", work: "w1" });
@@ -217,11 +219,9 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
       );
 
       await call("read", { path: "manuscript/chapter" });
-      const refused = await call("write", {
-        command: "replace",
+      const refused = await call("edit", {
         path: "manuscript/chapter",
-        find: "Writer chapter.",
-        content: "Agent chapter.",
+        edits: [{ oldText: "Writer chapter.", newText: "Agent chapter." }],
       });
       expect(refused.isError).toBe(true);
       expect(refused.result).toMatchObject({
@@ -233,7 +233,6 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
       );
 
       const notes = await call("write", {
-        command: "create",
         path: ".meridian/scratch/ideas",
         content: "Agent ideas.",
       });

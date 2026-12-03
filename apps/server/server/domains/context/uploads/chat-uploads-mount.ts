@@ -162,7 +162,7 @@ export function createChatUploadsMount(input: {
             headLimit: query.headLimit,
             signal: query.signal,
             read: async (id) => {
-              const read = await documentSync.readEffectiveHashlines({
+              const read = await documentSync.readEffectiveSearchBlocks({
                 ...readVersion,
                 documentId: id as DocumentId,
               });

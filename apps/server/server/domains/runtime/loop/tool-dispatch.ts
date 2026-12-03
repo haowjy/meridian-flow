@@ -26,6 +26,7 @@ import type {
   ThreadMessageArgs,
   ThreadReportArgs,
   ToolCallInput,
+  ToolExecutionContext,
   ToolExecutor,
 } from "../tools/index.js";
 import { contentForBlockInput, localBlockFromEvent } from "./block-helpers.js";
@@ -54,7 +55,11 @@ export interface ToolDispatchDeps extends FrontierRecordingDeps {
   askRequests: Pick<AskService, "request">;
 }
 
-export interface ToolDispatchContext {
+export interface ToolDispatchContext
+  extends Pick<
+    ToolExecutionContext,
+    "policy" | "connectionGrant" | "deferredTools" | "advertisedTools" | "modelRoute"
+  > {
   workBinding?: ThreadWorkBinding;
   thread: Thread;
   lease: Lease;
@@ -108,14 +113,17 @@ export function reduceToolBatch(outcomes: readonly ToolDispatchOutcome[]): Batch
 
 export async function dispatchToolCall(
   deps: ToolDispatchDeps,
-  call: ToolCallInput,
+  requested: ToolCallInput,
   ctx: ToolDispatchContext,
+  builtin?: ToolCallInput,
 ): Promise<ToolDispatchResult> {
+  const call = builtin ?? requested;
   await deps.persistenceDeps.eventWriter.appendEvents(ctx.threadId, [
     {
       type: "tool.executing",
       toolCallId: call.id,
-      name: call.name,
+      name: requested.name,
+      ...(builtin ? { deferredTool: builtin.name } : {}),
     },
   ]);
   if (ctx.signal?.aborted) {
@@ -351,6 +359,11 @@ export async function dispatchToolCall(
       threadId: ctx.threadId,
       turnId: ctx.currentTurn.id,
       responseIdentity: { modelResponseId: ctx.responseId },
+      policy: ctx.policy,
+      connectionGrant: ctx.connectionGrant,
+      deferredTools: ctx.deferredTools,
+      advertisedTools: ctx.advertisedTools,
+      modelRoute: ctx.modelRoute,
       workBinding: ctx.workBinding,
       commandOwner: {
         accountId: ctx.thread.userId as UserId,

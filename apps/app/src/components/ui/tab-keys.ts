@@ -2,14 +2,20 @@ import type { KeyboardEvent } from "react";
 
 export function tabListKeys<T extends string>(
   values: readonly T[],
-  value: T,
+  value: T | null,
   onChange: (value: T) => void,
 ) {
-  const tabStop = values.includes(value) ? value : values[0];
+  const tabStop = value !== null && values.includes(value) ? value : values[0];
   return {
     tabIndex: (tab: T) => (tab === tabStop ? 0 : -1),
     onKeyDown: (event: KeyboardEvent<HTMLElement>) => {
-      const at = values.indexOf(value);
+      const focusedValue = (event.target as HTMLElement | null)?.getAttribute("data-tab-value");
+      const at =
+        value !== null
+          ? values.indexOf(value)
+          : focusedValue !== null && focusedValue !== undefined
+            ? values.indexOf(focusedValue as T)
+            : -1;
       const last = values.length - 1;
       const next =
         event.key === "ArrowRight"

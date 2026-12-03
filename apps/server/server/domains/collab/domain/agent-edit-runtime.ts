@@ -1,3 +1,4 @@
+import type { DocumentView } from "@meridian/agent-edit";
 import {
   type AgentEditRooms,
   createAgentEditCodecFactory,
@@ -26,6 +27,7 @@ type AgentEditObservability = Pick<
 >;
 
 export function createAgentEditRuntime<Tx>(input: {
+  view: DocumentView;
   loro: {
     rooms: AgentEditRooms;
     ordinals: WriteOrdinals;
@@ -55,6 +57,7 @@ export function createAgentEditRuntime<Tx>(input: {
     ordinals: input.loro.ordinals,
     schema,
     codec,
+    view: input.view,
     codeFiletype,
     links: createScopedDocumentLinks({ scopes: input.links, registrar: input.aheadRefs }),
     documentEdits: input.loro.documentEdits,

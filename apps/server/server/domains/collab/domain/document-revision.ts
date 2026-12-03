@@ -1,11 +1,11 @@
-import { bodyRange } from "@meridian/agent-edit";
+import { bodyRange, type DocumentView } from "@meridian/agent-edit";
 import {
   type AgentEditCodecFactory,
   cutRevision,
   type LoroDocument,
 } from "@meridian/agent-edit/integration";
 import { spelledLinks } from "@meridian/markup/links";
-import type { HashlineRead } from "../contracts.js";
+import type { SearchBlocksRead } from "../contracts.js";
 import { grepBlocksOf } from "./grep-blocks.js";
 import type { HolderLinkScope } from "./ports/document-link-scope.js";
 
@@ -17,22 +17,25 @@ export function inView<T extends { revision: string | null }>(read: T, draft: st
   return draft && read.revision ? { ...read, revision: viewRevision(read.revision, draft) } : read;
 }
 
-export function readHashlines(
+export function readSearchBlocks(
+  view: DocumentView,
   doc: LoroDocument,
   version: Uint8Array,
   scope: HolderLinkScope,
   codecs: AgentEditCodecFactory,
   verbatim: boolean,
-): HashlineRead {
-  const grepBlocks = grepBlocksOf(doc, codecs.markup, verbatim);
-  const bodies = codecs.forScope(scope).serializeBlocks(
-    grepBlocks.map(({ block }) => block.node),
-    grepBlocks.map(({ block }) => block.hash),
-  );
+): SearchBlocksRead {
+  const projected = doc.project();
+  const grepBlocks = grepBlocksOf(projected, codecs.markup, verbatim);
+  const bodies = codecs
+    .forScope(scope)
+    .serializeBlockBodies(grepBlocks.map(({ block }) => block.node));
+  const labels = view.labels(projected);
   return {
     blocks: grepBlocks.map(({ block, destinationFree, text }, index) => ({
-      hash: block.hash,
-      body: bodies[index] as string,
+      blockId: block.key,
+      label: labels[index],
+      body: bodies[index].body,
       destinationFree,
       text,
       verbatim,

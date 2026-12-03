@@ -28,8 +28,8 @@ export {
 export {
   forwardLocalWrite,
   importRemoteUpdate,
-  notifyChanged,
   type PublishWrite,
+  prepareLocalChange,
   type RemoteAuthors,
   registerDraft,
 } from "./room-imports.js";

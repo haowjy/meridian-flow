@@ -2,6 +2,7 @@ import { parseToolAddress } from "@meridian/contracts/address";
 import { isNotesStepHeldResult } from "@meridian/contracts/threads";
 import type { ToolView } from "./group-delivery-segments";
 import {
+  documentTarget,
   documentToolFailed,
   type ReturnedWriteNotice,
   returnedWriteNotice,
@@ -46,7 +47,7 @@ export function countFoldTools(tools: readonly ToolView[]): FoldToolCounts {
       steps++;
       continue;
     }
-    const path = stringInput(toolInputObject(tool), "path");
+    const path = documentTarget(toolInputObject(tool));
     const command = toolCommand(tool);
     const skill = stringInput(toolInputObject(tool), "name");
 
@@ -76,6 +77,7 @@ function isEditCommand(command: ToolCommand): boolean {
     command === "create" ||
     command === "copy" ||
     command === "move" ||
+    command === "restore" ||
     command === "delete" ||
     command === "edit" ||
     command === "undo"

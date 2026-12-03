@@ -21,7 +21,7 @@ import {
 } from "loro-crdt";
 
 export interface ShownBlock {
-  hash: string;
+  blockId: string;
   body: string;
 }
 

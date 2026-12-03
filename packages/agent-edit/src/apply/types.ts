@@ -42,17 +42,11 @@ export const EDIT_FAILED_MESSAGE = "The edit did not land: the server failed whi
 
 export type ApplyErrorCode = EditResolutionErrorCode | "partial_failure" | "internal_error";
 
-export interface ApplyEchoHunk {
-  mode: "suppressed" | "truncated" | "full";
-  blocks: string[];
-}
-
 export type ApplyResult =
   | {
       ok: true;
       changedBlocks: string[];
       deletedBlocks: string[];
-      insertedBlocks: string[];
       textEnds: TextEnd[];
     }
   | {

@@ -24,7 +24,7 @@ it("a document in no view (deleted after its edit) does not stop another documen
   try {
     const betaContext = { ...context, grant: testFileGrant({ kind: "live" }, BETA_ID) };
     await view.collab.agentEdit().read(
-      { file: "beta.md", documentId: BETA_ID },
+      { path: "beta.md", documentId: BETA_ID },
       {
         ...betaContext,
         responseIdentity: undefined,
@@ -35,12 +35,16 @@ it("a document in no view (deleted after its edit) does not stop another documen
       [BETA_ID, "beta.md", betaContext],
     ] as const)
       expect(
-        await view.collab
-          .agentEdit()
-          .write(
-            { command: "insert", documentId, file, content: "Agent.", tool_use_id: file },
-            ctx,
-          ),
+        await view.collab.agentEdit().write(
+          {
+            command: "edit",
+            documentId,
+            path: file,
+            edits: [{ position: "after", newText: "Agent." }],
+            tool_use_id: file,
+          },
+          ctx,
+        ),
       ).toMatchObject({ status: "success" });
     await treeSeeder(db).store.submit({
       lists: [await requireTreeList(db, SOURCE_ID)],

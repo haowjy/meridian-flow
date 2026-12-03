@@ -1,8 +1,8 @@
-import { fullHashForBlockId } from "@meridian/agent-edit";
 import type { Editor } from "@tiptap/core";
-import type { Node } from "@tiptap/pm/model";
 import type { DocumentSession } from "./document-session";
-import { resolvePassage, type TextRange } from "./passage-resolution";
+import { findBlock } from "./loro-points";
+import type { PassageAnchor } from "./passage-navigation";
+import { resolvePassage } from "./passage-resolution";
 
 export type LiveEditorTarget = {
   editor: Editor;
@@ -76,32 +76,17 @@ export async function whenLiveEditor(
 
 export function showPassageInTarget(
   target: LiveEditorTarget,
-  passage: { blockHash: string; term: string },
+  passage: PassageAnchor,
 ): { outcome: "landed" | "stale" } | null {
   if (target.signal.aborted || target.editor.isDestroyed) return null;
   const { doc } = target.editor.state;
-  const resolution = resolvePassage(doc, blockRangeForHash(doc, passage.blockHash), passage.term);
+  const block = findBlock(doc, passage.blockId);
+  const range = block ? { from: block.pos, to: block.pos + block.node.nodeSize } : null;
+  const resolution = resolvePassage(doc, range, passage.term);
   if (resolution.kind === "stale") return { outcome: "stale" };
   return target.editor.commands.showPassageMatches(resolution.ranges)
     ? { outcome: "landed" }
     : null;
-}
-
-function blockRangeForHash(doc: Node, hash: string): TextRange | null {
-  const prefix = hash.trim().toLowerCase();
-  if (!prefix) return null;
-  let found: TextRange | null = null;
-  let matches = 0;
-  doc.descendants((node, pos) => {
-    if (matches > 1) return false;
-    const id = node.attrs.id;
-    if (typeof id === "string" && fullHashForBlockId(id).startsWith(prefix)) {
-      matches += 1;
-      found = { from: pos, to: pos + node.nodeSize };
-    }
-    return !node.isTextblock;
-  });
-  return matches === 1 ? found : null;
 }
 
 export function waitForLiveRangeRetry(signal: AbortSignal, delayMs = 25): Promise<void> {

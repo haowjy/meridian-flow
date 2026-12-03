@@ -1,6 +1,6 @@
 # Model revert by identity
 
-Checks `write {command: "revert", edit: "e1"}`. Revert takes the edit's write back by design §2's
+Checks `undo {path, edit: "e1"}`. Revert takes the edit's write back by design §2's
 Undo rule ([reversal](../reversal.md)), in the room it was written in, whatever was written over
 it since: the write's characters that still stand come out and what it deleted comes back. One
 write is one part. A part that can't go back (its room cut the history below it) is listed by its

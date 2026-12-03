@@ -1,5 +1,10 @@
 import { randomUUID } from "node:crypto";
-import { ReadToolInputSchema, WriteToolInputSchema } from "@meridian/agent-edit/integration";
+import { hashlineView } from "@meridian/agent-edit";
+import {
+  editToolInputSchema,
+  readToolInputSchema,
+  WriteFileToolInputSchema,
+} from "@meridian/agent-edit/integration";
 import type { ThreadId, TurnId } from "@meridian/contracts/runtime";
 import type { Block, JsonObject, JsonValue, Turn } from "@meridian/contracts/threads";
 import { NO_OVERRIDES } from "@meridian/contracts/threads";
@@ -13,6 +18,7 @@ import { turnGraph } from "../../threads/ports/turn-graph.js";
 import { collectRecordedDocuments, planModelElisions } from "../loop/compaction/elide.js";
 import { WorkCommandSchema } from "../tools/core-tools.js";
 import {
+  editDocumentText,
   grepDocumentText,
   historyDocumentText,
   readDocumentText,
@@ -54,8 +60,21 @@ async function fixture() {
   const workKind = (input: JsonObject) =>
     input.command === "list" || input.command === "show" ? "routine" : "receipt";
   for (const [name, documentText, historySummary, historyKind, schema] of [
-    ["read", readDocumentText, documentHistorySummary, "routine", ReadToolInputSchema],
-    ["write", writeDocumentText, documentHistorySummary, undefined, WriteToolInputSchema],
+    [
+      "read",
+      readDocumentText,
+      documentHistorySummary,
+      "routine",
+      readToolInputSchema(hashlineView.descriptions),
+    ],
+    ["write", writeDocumentText, documentHistorySummary, undefined, WriteFileToolInputSchema],
+    [
+      "edit",
+      editDocumentText,
+      documentHistorySummary,
+      undefined,
+      editToolInputSchema(hashlineView.descriptions),
+    ],
     ["grep", grepDocumentText, undefined, "routine", undefined],
     ["ls", undefined, undefined, "routine", undefined],
     ["work", undefined, workHistorySummary, workKind, WorkCommandSchema],
@@ -469,13 +488,8 @@ describe("thread_history", () => {
       );
       await f.tool(
         t,
-        "write",
-        {
-          command: "replace",
-          path: "manuscript/chapter.md",
-          find: "old",
-          content: "EDIT SENTINEL",
-        },
+        "edit",
+        { path: "manuscript/chapter.md", edits: [{ oldText: "old", newText: "EDIT SENTINEL" }] },
         "COPY SENTINEL",
       );
       const writer = await f.turn("user", null, "complete", "writer");
@@ -493,7 +507,7 @@ describe("thread_history", () => {
       expect(text).not.toContain("y2:");
       expect(text).not.toContain('"revision"');
       expect(text).toContain(
-        'write({"command":"replace","path":"manuscript/chapter.md","content":"EDIT SENTINEL","find":"old"})',
+        'edit({"path":"manuscript/chapter.md","edits":[{"oldText":"old","newText":"EDIT SENTINEL"}]})',
       );
       expect(text).not.toContain("edit record from");
       expect(result).toMatchObject({
@@ -524,13 +538,13 @@ describe("thread_history", () => {
     const t = await f.turn();
     await f.tool(
       t,
-      "write",
-      { command: "replace", content: "rejected edit", path: "manuscript/chapter.md" },
+      "edit",
+      { path: "manuscript/chapter.md", edits: [{ oldText: "before", newText: "rejected edit" }] },
       "Write did not land: ERROR SENTINEL",
       true,
     );
     expect(output(await f.read())).toContain(
-      'write({"command":"replace","path":"manuscript/chapter.md","content":"rejected edit"}) → failed\nWrite did not land: ERROR SENTINEL',
+      'edit({"path":"manuscript/chapter.md","edits":[{"oldText":"before","newText":"rejected edit"}]}) → failed\nWrite did not land: ERROR SENTINEL',
     );
     for (const result of [await f.read(), await f.read({ expand: 1 }), plain]) {
       const r = await f.turn();

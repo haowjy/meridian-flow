@@ -16,7 +16,7 @@ export function isPickable(agent: AgentCatalogItem): agent is PickableAgent {
 }
 
 export function pickableAgents(agents: readonly AgentCatalogItem[]): PickableAgent[] {
-  return agents.filter(isPickable);
+  return agents.filter((agent): agent is PickableAgent => agent.primary && isPickable(agent));
 }
 
 export type BoundAgent = { name: string | null; definitionRevisionId: string | null };

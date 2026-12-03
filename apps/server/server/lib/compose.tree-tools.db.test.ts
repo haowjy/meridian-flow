@@ -170,7 +170,7 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
       await treeSeeder(db).folder(SOURCE_ID, "ch1.md");
       const script = await start();
       const { call } = await script.begin();
-      const deleted = await call("write", { command: "delete", path: "ch1.md" });
+      const deleted = await call("delete", { path: "ch1.md" });
       expect(deleted.isError, text(deleted)).toBeFalsy();
       expect(text(deleted)).toContain("deleted: 0 inside");
       expect((await placement(CH1))?.deletedAt).toBeNull();
@@ -238,18 +238,16 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
       const aliceDraft = runtimes.script(live.runtime, OTHER);
       const put = (script: Awaited<ReturnType<typeof start>>, path: string, content: string) =>
         script.reply(async (call) => {
-          await call("write", { command: "create", path, content });
+          await call("write", { path, content });
         });
       await put(live, "~/spaces/atlas/map", "Original");
       await aliceDraft.reply(async (call) => {
-        await call("write", {
-          command: "replace",
+        await call("edit", {
           path: "~/spaces/atlas/map",
-          find: "Original",
-          content: "Revised",
+          edits: [{ oldText: "Original", newText: "Revised" }],
         });
-        await call("write", { command: "create", path: "~/spaces/atlas/new-folder/" });
-        await call("write", { command: "create", path: "origin-note", content: "Origin note" });
+        await call("write", { path: "~/spaces/atlas/new-folder/" });
+        await call("write", { path: "origin-note", content: "Origin note" });
       });
       expect(await live.text("~/spaces/atlas/map")).toContain("Original");
       expect(await aliceDraft.text("~/spaces/atlas/map")).toContain("Revised");
@@ -399,25 +397,18 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
       await setMount({ mode: "edit" });
       await put(live, "~/spaces/atlas/retention", "Keep this file");
       await aliceDraft.reply(async (call) => {
-        await call("write", {
-          command: "replace",
+        await call("edit", {
           path: "~/spaces/atlas/retention",
-          find: "Keep",
-          content: "Retain",
+          edits: [{ oldText: "Keep", newText: "Retain" }],
         });
+        await call("move", { from: "~/spaces/atlas/retention", to: "~/spaces/atlas/retained" });
         await call("write", {
-          command: "move",
-          from: { path: "~/spaces/atlas/retention" },
-          path: "~/spaces/atlas/retained",
-        });
-        await call("write", {
-          command: "create",
           path: "~/spaces/atlas/also-staged",
           content: "Attached and restorable",
         });
       });
       await live.reply(async (call) => {
-        await call("write", { command: "delete", path: "~/spaces/atlas/retention" });
+        await call("delete", { path: "~/spaces/atlas/retention" });
       });
       const [trash] = await db
         .select({ id: schema.treeNodes.id, deleteId: schema.treeNodes.trashRecord })
@@ -501,10 +492,9 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
       const drafting = runtimes.script(script.runtime, OTHER);
       let result = "";
       await drafting.reply(async (edit) => {
-        result = await edit("write", {
-          command: "move",
-          from: { path: ".meridian/works/w2/scratch/sect-notes" },
-          path: "sect-notes",
+        result = await edit("move", {
+          from: ".meridian/works/w2/scratch/sect-notes",
+          to: "sect-notes",
         });
       });
 
@@ -545,8 +535,8 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
       const drafting = runtimes.script(script.runtime, OTHER);
       const writer = review(script);
       await drafting.reply(async (edit) => {
-        await edit("write", { command: "replace", path: "ch1", find: "one", content: "ONE" });
-        await edit("write", { command: "move", from: { path: "ch1" }, path: "part1/ch1-moved" });
+        await edit("edit", { path: "ch1", edits: [{ oldText: "one", newText: "ONE" }] });
+        await edit("move", { from: "ch1", to: "part1/ch1-moved" });
       });
       const seen = await writer.item(CH1);
       expect(seen).toMatchObject({ tree: { movedFrom: { path: "/ch1" } } });
@@ -562,22 +552,22 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
     it("a move of a document live deleted waits for its restore; Discard drops a move and its text", async () => {
       const script = await start();
       const drafting = runtimes.script(script.runtime, OTHER);
-      const draft = (args: Record<string, unknown>) =>
+      const draft = (tool: string, args: Record<string, unknown>) =>
         drafting.reply(async (edit) => {
-          await edit("write", args);
+          await edit(tool, args);
         });
       const writer = review(script);
 
-      await draft({ command: "move", from: { path: "ch1" }, path: "part1/ch1-moved" });
+      await draft("move", { from: "ch1", to: "part1/ch1-moved" });
       await script.reply(async (edit) => {
-        await edit("write", { command: "delete", path: "ch1" });
-        await edit("write", { command: "create", path: "ch1", content: "New." });
+        await edit("delete", { path: "ch1" });
+        await edit("write", { path: "new-ch1", content: "New." });
       });
       expect(await writer.item(CH1)).toBeUndefined();
       expect(await writer.apply(CH1)).toMatchObject({ status: "pressed", items: [] });
       expect((await placement(CH1))?.deletedAt).not.toBeNull();
       await script.reply(async (edit) => {
-        await edit("write", { command: "restore", path: "ch1" });
+        await edit("move", { from: "ch1", to: "ch1" });
       });
       expect(await writer.apply(CH1)).toMatchObject({
         status: "pressed",
@@ -585,16 +575,16 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
       });
       expect(await placement(CH1)).toMatchObject({ name: "ch1-moved", deletedAt: null });
 
-      await draft({ command: "delete", path: "ch2" });
+      await draft("delete", { path: "ch2" });
       expect(await writer.item(CH2)).toMatchObject({ tree: expect.anything() });
       await script.reply(async (edit) => {
-        await edit("write", { command: "delete", path: "ch2" });
+        await edit("delete", { path: "ch2" });
       });
       expect(await writer.item(CH2)).toBeUndefined();
       expect((await placement(CH2))?.deletedAt).not.toBeNull();
 
-      await draft({ command: "replace", path: "part1/ch1-moved", find: "one", content: "ONE" });
-      await draft({ command: "move", from: { path: "part1/ch1-moved" }, path: "ch1-final" });
+      await draft("edit", { path: "part1/ch1-moved", edits: [{ oldText: "one", newText: "ONE" }] });
+      await draft("move", { from: "part1/ch1-moved", to: "ch1-final" });
       expect(await writer.discard(CH1)).toMatchObject({
         status: "pressed",
         documents: [CH1],
@@ -603,7 +593,7 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
       expect(await writer.item(CH1)).toBeUndefined();
       expect(await drafting.text("part1/ch1-moved")).not.toContain("ONE");
 
-      await draft({ command: "move", from: { path: "part1/ch1-moved" }, path: "ch1-c" });
+      await draft("move", { from: "part1/ch1-moved", to: "ch1-c" });
       expect(await writer.apply(CH1)).toMatchObject({ status: "pressed" });
       expect(await placement(CH1)).toMatchObject({ name: "ch1-c", deletedAt: null });
     });
@@ -629,14 +619,10 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
       const { call } = await script.begin();
       await call("ls", { path: "." });
       await asWriter((writer) => writer.rename(LIVE, WRITER, CH1, "The Fall"));
-      const moved = await call("write", {
-        command: "move",
-        from: { path: "ch1" },
-        path: "part1/ch1",
-      });
+      const moved = await call("move", { from: "ch1", to: "part1/ch1" });
       expect(moved.isError, text(moved)).toBeFalsy();
       expect(text(moved)).toMatch(
-        /^status: success; path: part1\/The Fall; write: e\d+; version: live\n\nconcurrent tree changes by the user:\n {2}renamed: ch1 → The Fall$/,
+        /^Moved ch1 to part1\/The Fall\.\nstatus: success; path: part1\/The Fall; handle: e\d+; version: live\n\nconcurrent tree changes by the user:\n {2}renamed: ch1 → The Fall$/,
       );
       expect(await placement(CH1)).toMatchObject({ name: "The Fall" });
     });
@@ -647,41 +633,37 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
       await call("ls", { path: "." });
       await asWriter((writer) => writer.rename(LIVE, WRITER, CH1, "The Fall"));
       const fresh = await treeSeeder(db).document(SOURCE_ID, "ch1", { actor: WRITER });
-      const deleted = await call("write", { command: "delete", path: "ch1" });
+      const deleted = await call("delete", { path: "ch1" });
       expect(deleted.isError, text(deleted)).toBeFalsy();
       expect(text(deleted)).toContain("renamed: ch1 → The Fall");
       expect((await placement(CH1))?.deletedAt).not.toBeNull();
       expect((await placement(fresh))?.deletedAt).toBeNull();
-      const again = await call("write", { command: "delete", path: "ch1" });
+      const again = await call("delete", { path: "ch1" });
       expect(text(again)).toContain("already deleted");
     });
 
     it("moves several into a folder, deletes it with what is inside, and restores it whole", async () => {
       const script = await start();
       const { call } = await script.begin();
-      expect(text(await call("write", { command: "create", path: "Arc 2/" }))).toMatch(
-        /^status: success; write: e\d+; version: live$/,
+      expect(text(await call("write", { path: "Arc 2/" }))).toMatch(
+        /^Created the folder\.\nstatus: success; handle: e\d+; version: live$/,
       );
-      const moved = await call("write", {
-        command: "move",
-        from: { paths: ["ch1", "ch2", "missing"] },
-        path: "Arc 2/",
-      });
+      const moved = await call("move", { from: ["ch1", "ch2", "missing"], to: "Arc 2/" });
       expect(text(moved)).toContain("moved: 2 of 3");
       expect(text(moved)).toContain("not moved: missing (not found)");
-      const deleted = await call("write", { command: "delete", path: "Arc 2/" });
+      const deleted = await call("delete", { path: "Arc 2/" });
       expect(text(deleted)).toMatch(
-        /^status: success; write: e\d+; version: live; deleted: 2 inside$/,
+        /^Moved to Trash\.\nstatus: success; handle: e\d+; version: live; deleted: 2 inside$/,
       );
       const { documentTrash } = script.runtime.app;
       const entries = await documentTrash.list(PROJECT_ID as ProjectId, USER_ID);
       expect(entries).toHaveLength(1);
-      const restored = await call("write", { command: "restore", path: "Arc 2/" });
+      const restored = await call("move", { from: "Arc 2/", to: "Arc 2/" });
       expect(restored.isError, text(restored)).toBeFalsy();
       expect(await documentTrash.list(PROJECT_ID as ProjectId, USER_ID)).toEqual([]);
       expect((await placement(CH2))?.deletedAt).toBeNull();
-      await call("write", { command: "delete", path: "Arc 2/" });
-      const undone = await call("write", { command: "undo", path: "Arc 2/" });
+      await call("delete", { path: "Arc 2/" });
+      const undone = await call("undo", { path: "Arc 2/" });
       expect(text(undone), text(undone)).toContain("status: reversed");
       expect((await placement(CH2))?.deletedAt).toBeNull();
     });
@@ -689,17 +671,10 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
     it("a draft can create, rename, reorder and delete folders; live stays as it was", async () => {
       const script = await start();
       await drafting(script).reply(async (edit) => {
-        expect(await edit("write", { command: "create", path: "Arc 3/" })).toContain(
-          "not applied yet",
-        );
-        await edit("write", { command: "move", from: { paths: ["ch1", "ch2"] }, path: "Arc 3/" });
-        await edit("write", { command: "move", from: { path: "Arc 3/" }, path: "Part Three/" });
-        await edit("write", {
-          command: "move",
-          from: { path: "Part Three/" },
-          path: "Part Three/",
-          position: { kind: "start" },
-        });
+        expect(await edit("write", { path: "Arc 3/" })).toContain("not applied yet");
+        await edit("move", { from: ["ch1", "ch2"], to: "Arc 3/" });
+        await edit("move", { from: "Arc 3/", to: "Part Three/" });
+        await edit("move", { from: "Part Three/", to: "Part Three/", position: "start" });
       });
       const draft = await draftOf(OTHER_WORK_ID);
       const live = await store().read({
@@ -716,7 +691,7 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
       expect(work).not.toContain("Arc 3");
       expect((await placement(CH1))?.name).toBe("ch1");
       await drafting(script).reply(async (edit) => {
-        await edit("write", { command: "delete", path: "Part Three/" });
+        await edit("delete", { path: "Part Three/" });
       });
     });
 
@@ -724,8 +699,8 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
       it("takes back a live move", async () => {
         const script = await start();
         const { call } = await script.begin();
-        await call("write", { command: "move", from: { path: "ch1" }, path: "part1/ch1" });
-        const undone = await call("write", { command: "undo", path: "part1/ch1" });
+        await call("move", { from: "ch1", to: "part1/ch1" });
+        const undone = await call("undo", { path: "part1/ch1" });
         expect(text(undone), text(undone)).toContain("status: reversed; path: ch1");
         expect(await placement(CH1)).toMatchObject({ name: "ch1" });
       });
@@ -733,11 +708,11 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
       it("still takes back a drafted move after its Apply landed it", async () => {
         const script = await start();
         await drafting(script).reply(async (edit) => {
-          await edit("write", { command: "move", from: { path: "ch1" }, path: "part1/ch1" });
+          await edit("move", { from: "ch1", to: "part1/ch1" });
         });
         expect(await review(script).apply(CH1)).toMatchObject({ status: "pressed" });
         const { call } = await drafting(script).begin();
-        const undone = await call("write", { command: "undo", path: "part1/ch1" });
+        const undone = await call("undo", { path: "part1/ch1" });
         expect(text(undone), text(undone)).toContain("status: reversed");
         expect((await placement(CH1))?.name).toBe("ch1");
       });
@@ -745,7 +720,7 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
       it("a drafted move is the turn's restore's: it takes the move back, its Undo brings it back, the card offers no Undo", async () => {
         const script = await start();
         await drafting(script).reply(async (edit) => {
-          await edit("write", { command: "move", from: { path: "ch1" }, path: "part1/ch1" });
+          await edit("move", { from: "ch1", to: "part1/ch1" });
         });
         const sync = composed.app.documentSync;
         const chip = () =>
@@ -780,11 +755,11 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
       it("says nothing can be undone once the Work discarded the change", async () => {
         const script = await start();
         await drafting(script).reply(async (edit) => {
-          await edit("write", { command: "move", from: { path: "ch1" }, path: "part1/ch1" });
+          await edit("move", { from: "ch1", to: "part1/ch1" });
         });
         await review(script).discard(CH1);
         const { call } = await drafting(script).begin();
-        const undone = await call("write", { command: "undo", path: "ch1" });
+        const undone = await call("undo", { path: "ch1" });
         expect(undone.isError).toBeFalsy();
         expect(text(undone)).toContain("status: cant_undo_changed");
       });
@@ -800,31 +775,31 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
       it("undo reaches a move by any moved document's path, and by count across text and tree", async () => {
         const script = await start();
         let { call } = await script.begin();
-        await call("write", { command: "move", from: { paths: ["ch1", "ch2"] }, path: "part1/" });
-        await call("write", { command: "replace", path: "part1/ch1", find: "one", content: "ONE" });
+        await call("move", { from: ["ch1", "ch2"], to: "part1/" });
+        await call("edit", { path: "part1/ch1", edits: [{ oldText: "one", newText: "ONE" }] });
         ({ call } = await script.begin());
-        const first = await call("write", { command: "undo", path: "part1/ch1" });
+        const first = await call("undo", { path: "part1/ch1" });
         expect(text(first), text(first)).toContain("undone: e");
-        const second = await call("write", { command: "undo", path: "part1/ch2" });
+        const second = await call("undo", { path: "part1/ch2" });
         expect(second.isError, text(second)).toBeFalsy();
         expect(text(second)).toContain("status: reversed; path: ch2");
         expect(await ls(call, ".")).toContain("\n  ch1");
-        await call("write", { command: "move", from: { path: "ch1" }, path: "part1/ch1" });
-        await call("write", { command: "replace", path: "part1/ch1", find: "one", content: "1" });
+        await call("move", { from: "ch1", to: "part1/ch1" });
+        await call("edit", { path: "part1/ch1", edits: [{ oldText: "one", newText: "1" }] });
         ({ call } = await script.begin());
-        const both = await call("write", { command: "undo", path: "part1/ch1", count: 2 });
+        const both = await call("undo", { path: "part1/ch1", count: 2 });
         expect(both.isError, text(both)).toBeFalsy();
         expect(await ls(call, ".")).toContain("\n  ch1");
         call = await live(await start());
-        await call("write", { command: "create", path: "born", content: "Fresh." });
-        const gone = await call("write", { command: "undo", path: "born" });
+        await call("write", { path: "born", content: "Fresh." });
+        const gone = await call("undo", { path: "born" });
         expect(gone.isError, text(gone)).toBeFalsy();
         expect(await ls(call, ".")).not.toContain("born");
       });
 
       it("undoing a folder create leaves what the writer put in it, and the folder standing", async () => {
         const call = await live(await start());
-        await call("write", { command: "create", path: "newfolder/" });
+        await call("write", { path: "newfolder/" });
         await asWriter((writer) => {
           const folder = [...writer.view(LIVE).nodes.values()].find((n) => n.name === "newfolder");
           writer.create(LIVE, WRITER, {
@@ -834,7 +809,7 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
             parent: folder?.id as string,
           });
         });
-        const undone = await call("write", { command: "undo", path: "newfolder/" });
+        const undone = await call("undo", { path: "newfolder/" });
         expect(text(undone), text(undone)).toContain(
           "kept: newfolder/ with newfolder/another, added by the user",
         );
@@ -843,11 +818,7 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
 
       it("a refused move stores nothing", async () => {
         const call = await live(await start());
-        const refused = await call("write", {
-          command: "move",
-          from: { path: "part1/" },
-          path: "part1/new/part1/",
-        });
+        const refused = await call("move", { from: "part1/", to: "part1/new/part1/" });
         expect(text(refused)).toContain("inside itself");
         expect(await ls(call, "part1/")).not.toContain("new/");
       });
@@ -859,7 +830,7 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
         expect(text(await call("read", { path: "ch1" }))).toContain("path: NewName");
         await asWriter((writer) => writer.rename(LIVE, WRITER, CH1, "Third"));
         const fresh = await asNewDoc("NewName");
-        const deleted = await call("write", { command: "delete", path: "NewName" });
+        const deleted = await call("delete", { path: "NewName" });
         expect(deleted.isError, text(deleted)).toBeFalsy();
         expect((await placement(CH1))?.deletedAt).not.toBeNull();
         expect((await placement(fresh))?.deletedAt).toBeNull();
@@ -870,7 +841,7 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
         expect(text(await call("grep", { pattern: "Chapter one", path: "." }))).toContain("ch1");
         await asWriter((writer) => writer.rename(LIVE, WRITER, CH1, "Moved"));
         const fresh = await asNewDoc("ch1");
-        const deleted = await call("write", { command: "delete", path: "ch1" });
+        const deleted = await call("delete", { path: "ch1" });
         expect(deleted.isError, text(deleted)).toBeFalsy();
         expect((await placement(CH1))?.deletedAt).not.toBeNull();
         expect((await placement(fresh))?.deletedAt).toBeNull();
@@ -880,7 +851,7 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
         const script = await start();
         const shared = drafting(script);
         const draftEdit = await shared.begin();
-        await draftEdit.call("write", { command: "create", path: "private/" });
+        await draftEdit.call("write", { path: "private/" });
         await asWriter((writer) =>
           writer.create(LIVE, WRITER, {
             kind: "folder",
@@ -893,7 +864,7 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
           .set({ aiWriteMode: "direct" })
           .where(eq(schema.threads.id, OTHER.threadId));
         const now = await shared.begin();
-        const refused = await now.call("write", { command: "delete", path: "private/" });
+        const refused = await now.call("delete", { path: "private/" });
         expect(text(refused), text(refused)).toContain("status: document_not_found");
         expect((await placementsNamed("private")).every((row) => row.deletedAt === null)).toBe(
           true,
@@ -908,30 +879,26 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
           const folder = [...writer.view(LIVE).nodes.values()].find((n) => n.name === "part1");
           writer.delete(LIVE, WRITER, folder?.id as string);
         });
-        const moved = await call("write", {
-          command: "move",
-          from: { path: "ch1" },
-          path: "part1/ch1",
-        });
+        const moved = await call("move", { from: "ch1", to: "part1/ch1" });
         expect(moved.isError, text(moved)).toBeFalsy();
         expect(text(moved)).toContain("kept: part1/, deleted by the user after you last listed it");
         expect((await placement(CH1))?.deletedAt).toBeNull();
       });
 
-      it("restore reaches the Trash of its own source, and again brings the older one", async () => {
+      it("move restores a trashed path only when no live node holds it", async () => {
         const call = await live(await start());
-        await call("write", { command: "delete", path: "ch1" });
-        await call("write", { command: "delete", path: ".meridian/works/w2/scratch/sect-notes" });
-        const refused = await call("write", { command: "restore", path: "sect-notes" });
+        await call("delete", { path: "ch1" });
+        await call("delete", { path: ".meridian/works/w2/scratch/sect-notes" });
+        const refused = await call("move", { from: "sect-notes", to: "sect-notes" });
         expect((await placement(SCRATCH_NOTE))?.deletedAt).not.toBeNull();
         expect(text(refused)).not.toContain("status: success");
-        const second = await asNewDoc("ch1");
-        await asWriter((writer) => writer.delete(LIVE, WRITER, second));
-        const first = await call("write", { command: "restore", path: "ch1" });
-        expect(first.isError, text(first)).toBeFalsy();
-        expect((await placement(second))?.deletedAt).toBeNull();
-        const next = await call("write", { command: "restore", path: "ch1" });
-        expect(next.isError, text(next)).toBeFalsy();
+        const blocker = await asNewDoc("ch1");
+        const moved = await call("move", { from: "ch1", to: "blocker" });
+        expect(moved.isError, text(moved)).toBeFalsy();
+        expect((await placement(blocker))?.name).toBe("blocker");
+        expect((await placement(CH1))?.deletedAt).not.toBeNull();
+        const restored = await call("move", { from: "ch1", to: "ch1" });
+        expect(restored.result).toMatchObject({ tree: { restored: 1 } });
         expect((await placement(CH1))?.deletedAt).toBeNull();
       });
 
@@ -939,9 +906,9 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
         await ensurePersonalSpace(db, USER_ID);
         const script = await start();
         const { call } = await script.begin();
-        await call("write", { command: "move", from: { path: "ch1" }, path: "~/spaces/me/mine" });
-        await call("write", { command: "move", from: { path: "ch2" }, path: "part1/" });
-        await call("write", { command: "create", path: "fresh", content: "Hi." });
+        await call("move", { from: "ch1", to: "~/spaces/me/mine" });
+        await call("move", { from: "ch2", to: "part1/" });
+        await call("write", { path: "fresh", content: "Hi." });
         const sync = composed.app.documentSync;
         const listed = await sync.listEditedDocumentsForTurn(
           THREAD.threadId as never,
@@ -1025,18 +992,12 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
         const script = await start();
         const drafting = runtimes.script(script.runtime, OTHER);
         const { call } = await drafting.begin();
-        const replaced = await call("write", {
-          command: "replace",
+        const replaced = await call("edit", {
           path: "ch1",
-          find: "one",
-          content: "ONE",
+          edits: [{ oldText: "one", newText: "ONE" }],
         });
         expect(replaced.isError, text(replaced)).toBeFalsy();
-        const moved = await call("write", {
-          command: "move",
-          from: { path: "ch1" },
-          path: "~/spaces/me/mine",
-        });
+        const moved = await call("move", { from: "ch1", to: "~/spaces/me/mine" });
         expect(moved.isError, text(moved)).toBeFalsy();
         expect(text(moved)).toContain("the original is still at");
         const { call: liveCall } = await script.begin();
@@ -1048,11 +1009,7 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
         expect(await ls(call, ".")).toContain("ch1");
         expect(await drafting.text("~/spaces/me/mine")).toContain("Chapter ONE.");
         expect(await script.text("ch1")).toContain("Chapter one.");
-        const draftedMove = await call("write", {
-          command: "move",
-          from: { path: "ch1" },
-          path: "part1/ch1",
-        });
+        const draftedMove = await call("move", { from: "ch1", to: "part1/ch1" });
         expect(draftedMove.isError, text(draftedMove)).toBeFalsy();
         const sync = script.runtime.app.documentSync;
         expect(
@@ -1060,7 +1017,7 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
         ).toEqual(
           expect.arrayContaining([
             expect.objectContaining({ documentId: CH1, scope: "draft" }),
-            expect.objectContaining({ uri: "mine", scope: "draft" }),
+            expect.objectContaining({ uri: "~/spaces/me/mine", scope: "draft" }),
           ]),
         );
         const routes = selectDraftRouteServices(script.runtime.app);
@@ -1148,7 +1105,7 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
           },
         } as never);
         await script.reply(async (edit) => {
-          await edit("write", { command: "replace", path: "ch1", find: "one", content: "ONE" });
+          await edit("edit", { path: "ch1", edits: [{ oldText: "one", newText: "ONE" }] });
         });
         return script;
       }
@@ -1285,11 +1242,9 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
             undo: () => card(script),
             draft: () =>
               other.reply(async (edit) => {
-                await edit("write", {
-                  command: "replace",
+                await edit("edit", {
                   path: "ch1",
-                  find: "Chapter",
-                  content: "Part",
+                  edits: [{ oldText: "Chapter", newText: "Part" }],
                 });
               }),
           },

@@ -126,6 +126,7 @@ export function createConnections(deps: {
         thread: { id: thread.id, userId: thread.userId as UserId },
         bake: (await bakeOf(thread)) ?? { bakedConnections: [] },
         id: input.id,
+        heldDeferred: input.heldDeferred,
         arguments: input.arguments,
         signal: caller.signal,
         origin: {
@@ -160,6 +161,7 @@ export function createConnections(deps: {
       const described = await tools.describe({
         bake: bake ?? { bakedConnections: [] },
         names: input.names,
+        heldDeferred: input.heldDeferred,
       });
       if (bake && bake.id !== thread.initialPromptBakeId)
         emitEvent(deps.eventSink, {

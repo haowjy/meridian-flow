@@ -1,12 +1,13 @@
 import type {
   AgentEditResultV1,
   DocumentCommandName,
+  DocumentToolCommand,
   FrontierLookup,
   NamespaceCommandName,
   ReadToolInput,
   WriteCommand,
+  WriteContext,
   WriteOutcome,
-  WriteToolInput,
 } from "@meridian/agent-edit/integration";
 import {
   DOCUMENT_NOT_FOUND_MESSAGE,
@@ -22,13 +23,9 @@ import type { DocumentId, DraftOwner, ThreadId } from "@meridian/contracts";
 import { parseToolAddress } from "@meridian/contracts/address";
 import type { ClosedOwnerWhy, ReturnedWhy } from "@meridian/contracts/commands";
 import type { DocumentRemovalRecord } from "@meridian/contracts/protocol";
-import { parseDocumentFilename, readSegment, sourcePathOf } from "@meridian/contracts/protocol";
+import { sourcePathOf } from "@meridian/contracts/protocol";
 import type { ModelInfo } from "@meridian-flow/runtime/gateway";
-import {
-  createCopyIdentityMap,
-  ModelEditRefusal,
-  remapCopiedBlocks,
-} from "../../domains/collab/index.js";
+import { ModelEditRefusal } from "../../domains/collab/index.js";
 import {
   type FileAccessDenied,
   type FileDestination,
@@ -45,18 +42,10 @@ import {
   refuseSkillWrite,
   type ToolHandlerContext,
 } from "../../domains/runtime/index.js";
-import type { DocumentCreationMetadata } from "../../domains/tree/document-metadata.js";
 import type { OwnerFate } from "../../shared/draft-owner.js";
 import { documentTarget, threadContainerTarget } from "../file-targets.js";
 import { type ReadPlacement, readBinaryFile } from "./binary-read.js";
-import {
-  type CopiedSource,
-  copyBinary,
-  fromMessage,
-  readCopySource,
-  readTrackedCopySource,
-  resolveCopySource,
-} from "./copy-source.js";
+import { readCopySource } from "./copy-source.js";
 import {
   documentGrant,
   documentNotFoundError,
@@ -92,36 +81,28 @@ import {
 import { runTreeToolCommand } from "./tree-commands.js";
 import { runTreeInverse } from "./tree-inverse.js";
 
-type EngineWriteInput = Exclude<WriteToolInput, { command: NamespaceCommandName }>;
+type EngineWriteInput = Exclude<DocumentToolCommand, { command: NamespaceCommandName }>;
 
 export async function resolveDocumentAddress(
   context: ResolvedModelContextPort,
   command: DocumentCommandName,
   path: string,
   options: {
-    sourceExtension?: string;
-    metadata?: DocumentCreationMetadata;
     origin?: import("../../domains/context/index.js").WriteProvenance;
     recordCreate?: NonNullable<
       import("../../domains/context/ports/context-adapter.js").ContextEnsureTrackedPortOptions["recordCreate"]
     >;
     into?: string;
-    beside?: true;
   } = {},
 ): Promise<ResolvedDocumentAddress | WriteToolErrorOutput> {
   const port = context.port;
   const { filePath: basePath, fragment } = splitDocumentFile(path);
-  if (command === "create" || command === "copy") {
+  if (command === "create") {
     if (fragment) return writeToolError(command, `${command} does not accept a #fragment in path`);
     const ensureOptions = {
-      ...(options.sourceExtension !== undefined
-        ? { sourceExtension: options.sourceExtension }
-        : {}),
       ...(options.origin ? { origin: options.origin } : {}),
-      ...(options.metadata ? { metadata: options.metadata } : {}),
       ...(options.recordCreate ? { recordCreate: options.recordCreate } : {}),
       ...(options.into ? { into: options.into } : {}),
-      ...(options.beside ? { beside: options.beside } : {}),
     };
     const ensured = await port.ensureTrackedDocument(
       basePath,
@@ -180,24 +161,11 @@ function buildAgentWriteCommand(
   input: EngineWriteInput,
   address: ResolvedDocumentAddress,
   toolUseId: string | undefined,
-  copied?: CopiedSource,
 ): WriteCommand {
-  const { path: _path, ...command } = input;
   return {
-    ...command,
-    ...("from" in command && command.from && copied
-      ? {
-          from: {
-            ...command.from,
-            path: formatDocumentFile({
-              filePath: copied.copiedFrom.uri,
-              fragment: splitDocumentFile(command.from.path).fragment,
-            }),
-          },
-        }
-      : {}),
+    ...input,
     documentId: address.documentId,
-    file: formatDocumentFile(address),
+    path: formatDocumentFile(address),
     tool_use_id: toolUseId,
   };
 }
@@ -219,8 +187,7 @@ function withDestination(
   };
 }
 
-const isTextEdit = (command: string) =>
-  command === "insert" || command === "replace" || command === "remove";
+const isTextEdit = (command: string) => command === "edit";
 const isInverseCommand = (command: string) => command === "undo" || command === "revert";
 const settlesOnRemoval = (command: string) => isTextEdit(command) || isInverseCommand(command);
 
@@ -284,7 +251,7 @@ async function writeUnderGrant(
   principal: Principal,
   parsed: EngineWriteInput,
   address: ResolvedDocumentAddress,
-  copied: CopiedSource | undefined,
+  editCopies: WriteContext["editCopies"],
   ctx: ToolHandlerContext,
   uploadsChat: string | null | undefined,
   given?: FileGrant<"edit">,
@@ -313,7 +280,7 @@ async function writeUnderGrant(
   try {
     written = await deps.documentSync
       .modelEdits()
-      .write(buildAgentWriteCommand(parsed, address, ctx.toolCallId, copied), {
+      .write(buildAgentWriteCommand(parsed, address, ctx.toolCallId), {
         threadId: ctx.threadId,
         turnId: ctx.turnId,
         responseIdentity: ctx.responseIdentity,
@@ -322,7 +289,7 @@ async function writeUnderGrant(
         grant,
         shownLinks: threadShownLinks(deps, ctx.threadId),
         ...(ctx.frontiers ? { frontiers: ctx.frontiers } : {}),
-        ...(copied ? { copiedNodes: copied.nodes } : {}),
+        editCopies,
       });
   } catch (cause) {
     if (isDocumentNotFoundError(cause)) {
@@ -351,7 +318,6 @@ async function writeUnderGrant(
       isError: true,
       output: written.result,
       evidence,
-      ...(written.occupied ? { occupied: true as const } : {}),
     };
   const { showing: _showing, frontier: _frontier, ...outcome } = written;
   return {
@@ -491,7 +457,7 @@ export function createReadHandler(deps: ToolWiringDeps) {
 
 export function createWriteHandler(deps: ToolWiringDeps) {
   const write = async (
-    written: WriteToolInput,
+    written: DocumentToolCommand,
     ctx: ToolHandlerContext,
     planned: OwnerFate,
     edit: NonNullable<ToolHandlerContext["modelEdit"]>,
@@ -529,13 +495,12 @@ export function createWriteHandler(deps: ToolWiringDeps) {
     if (
       written.command === "move" ||
       written.command === "delete" ||
-      written.command === "restore" ||
       (written.command === "create" && written.path.endsWith("/"))
     )
       return runTreeToolCommand(deps, call, written, ctx, edit.key, settle);
     const { context, principal } = call;
     const isInverse = isInverseCommand(written.command);
-    const creates = written.command === "create" || written.command === "copy";
+    const creates = written.command === "create";
     let reached: Reached | undefined;
     let parsed = written;
     if (!isInverse) {
@@ -551,58 +516,22 @@ export function createWriteHandler(deps: ToolWiringDeps) {
     }
     const target = creates ? await threadContainerTarget(context.resolution, parsed.path) : null;
 
-    let copied: CopiedSource | undefined;
-    if (parsed.command === "copy") {
-      const source = await resolveCopySource(deps, call, parsed.command, parsed.from, ctx);
-      if (isToolError(source)) return source;
-      if (source.ref.kind === "binary") {
-        if (source.address.fragment !== undefined || parsed.from.in !== undefined) {
-          return writeToolError(
-            "copy",
-            fromMessage(parsed.from, operationFailed("copy", "binary_file_selection")),
-            "binary_file",
-          );
-        }
-        const binary = source.ref;
-        const sourceGrant = await documentGrant(
-          deps,
-          principal,
-          parsed.command,
-          source.address,
-          "read",
-        );
-        if (isToolError(sourceGrant)) {
-          return writeToolError(
-            parsed.command,
-            fromMessage(parsed.from, sourceGrant.output.message ?? ""),
-          );
-        }
-        return settle(
-          () =>
-            inContainer(deps, principal, parsed.command, target, () =>
-              copyBinary(deps, context, parsed, binary, sourceGrant, ctx),
-            ),
-          parseToolAddress(parsed.path)?.mount.kind === "home",
-        );
-      }
-      const read = await readTrackedCopySource(
-        deps,
-        principal,
-        parsed.command,
-        parsed.from,
-        source.address,
-        ctx,
+    let editCopies: WriteContext["editCopies"];
+    if (parsed.command === "edit") {
+      const copies = await Promise.all(
+        parsed.edits.map(({ from }) => (from ? readCopySource(deps, call, from, ctx) : undefined)),
       );
-      if (isToolError(read)) return read;
-      const { properties, aliases } = source.ref;
-      copied = {
-        ...read,
-        inherited: { ...(properties ? { properties } : {}), ...(aliases ? { aliases } : {}) },
-      };
-    } else if ((parsed.command === "insert" || parsed.command === "replace") && parsed.from) {
-      const read = await readCopySource(deps, call, parsed.command, parsed.from, ctx);
-      if (isToolError(read)) return read;
-      copied = read;
+      const nodes = new Map<number, NonNullable<WriteOutcome["nodes"]>>();
+      const edits = [...parsed.edits];
+      for (const [index, source] of copies.entries()) {
+        if (!source) continue;
+        if (isToolError(source)) return source;
+        const item = edits[index];
+        if (item?.from) edits[index] = { ...item, from: { ...item.from, path: source.path } };
+        nodes.set(index, source.nodes);
+      }
+      parsed = { ...parsed, edits };
+      if (nodes.size) editCopies = nodes;
     }
 
     let existing: ResolvedDocumentAddress | undefined;
@@ -637,22 +566,15 @@ export function createWriteHandler(deps: ToolWiringDeps) {
         reached = first;
         engine = { ...engine, path: first.path } as typeof written;
       }
-      const resolveCreated = (beside: boolean) =>
+      const resolveCreated = () =>
         inContainer(deps, principal, engine.command, target, () =>
           resolveDocumentAddress(context, engine.command, engine.path, {
-            ...(beside ? { beside: true as const } : {}),
             origin: {
               type: "agent",
               agentSlug: ctx.agentSlug,
               threadId: ctx.threadId,
               turnId: ctx.turnId,
             },
-            ...(engine.command === "copy" && copied
-              ? {
-                  metadata: { copiedFrom: copied.copiedFrom, ...copied.inherited },
-                  sourceExtension: sourceExtension(copied.copiedFrom.uri),
-                }
-              : {}),
             ...(creates && reached?.node?.kind === "folder" ? { into: reached.node.id } : {}),
             ...(creates
               ? {
@@ -676,50 +598,18 @@ export function createWriteHandler(deps: ToolWiringDeps) {
               : {}),
           }),
         );
-      let address = existing ?? (await resolveCreated(false));
+      const address = existing ?? (await resolveCreated());
       if (isToolError(address)) return address;
 
-      const placedAt = (address: ResolvedDocumentAddress) => {
-        if (engine.command !== "copy" || !copied) return copied;
-        return {
-          ...copied,
-          nodes: remapCopiedBlocks({
-            blocks: copied.nodes,
-            sourceHolderUri: copied.copiedFrom.uri,
-            aheadSettlements: copied.aheadSettlements,
-            map: createCopyIdentityMap({
-              documents: copied.wholeDocument
-                ? [
-                    {
-                      sourceDocumentId: copied.sourceDocumentId,
-                      sourceUri: copied.copiedFrom.uri,
-                      documentId: address.documentId,
-                      uri: address.uri,
-                    },
-                  ]
-                : [],
-              folders: [],
-            }),
-          }),
-        };
-      };
-      const writeAt = (at: ResolvedDocumentAddress) =>
-        writeUnderGrant(
-          deps,
-          principal,
-          engine,
-          at,
-          placedAt(at),
-          ctx,
-          context.resolution.uploadsOwner?.chatRef,
-        );
-
-      let outcome = await writeAt(address);
-      if (creates && outcome.isError && "occupied" in outcome && outcome.occupied) {
-        address = await resolveCreated(true);
-        if (isToolError(address)) return address;
-        outcome = await writeAt(address);
-      }
+      let outcome = await writeUnderGrant(
+        deps,
+        principal,
+        engine,
+        address,
+        editCopies,
+        ctx,
+        context.resolution.uploadsOwner?.chatRef,
+      );
       if (isInverse && !outcome.isError && outcome.result.status === "success") {
         const located = await call.context.port.locate(address.documentId);
         const now = located.ok ? (located.value?.uri ?? null) : null;
@@ -730,6 +620,11 @@ export function createWriteHandler(deps: ToolWiringDeps) {
       }
       if (outcome.isError)
         return { isError: true, output: outcome.output, evidence: outcome.evidence };
+      if (creates && address.created && outcome.result.status === "success")
+        outcome = {
+          ...outcome,
+          result: { ...outcome.result, created: true },
+        };
       if (creates && reached?.kept)
         outcome = {
           ...outcome,
@@ -777,10 +672,9 @@ export function createWriteHandler(deps: ToolWiringDeps) {
       });
     return result;
   };
-  return async (input: unknown, ctx: ToolHandlerContext) => {
+  return async (written: DocumentToolCommand, ctx: ToolHandlerContext) => {
     const edit = ctx.modelEdit;
     if (!edit) throw new Error("A write is a document command: the executor keys it");
-    const written = input as WriteToolInput;
     const skillRefusal = refuseSkillWrite(written);
     if (skillRefusal) return skillRefusal;
     let planned: OwnerFate = null;
@@ -788,7 +682,18 @@ export function createWriteHandler(deps: ToolWiringDeps) {
       const settle = effectSettler(deps, ctx, edit, written.command, planned);
       try {
         const answer = await write(written, ctx, planned, edit);
-        return isToolError(answer) ? await settle(async () => answer) : answer;
+        const result = isToolError(answer) ? await settle(async () => answer) : answer;
+        if (
+          written.command === "edit" &&
+          isCommandResult(result) &&
+          result.modelEdit.status !== "never"
+        ) {
+          const status = (result.modelEdit.result.toolResult.result as Partial<AgentEditResultV1>)
+            ?.status;
+          if (status === "not_found") ctx.reportWrongCall?.("edit_not_found");
+          if (status === "ambiguous_match") ctx.reportWrongCall?.("edit_ambiguous");
+        }
+        return result;
       } catch (cause) {
         if (!(cause instanceof ModelWriteOwnerChanged)) throw cause;
         planned = cause.why;
@@ -809,7 +714,7 @@ function effectSettler(
   deps: ToolWiringDeps,
   ctx: ToolHandlerContext,
   edit: NonNullable<ToolHandlerContext["modelEdit"]>,
-  command: WriteToolInput["command"],
+  command: DocumentToolCommand["command"],
   planned: OwnerFate,
   destinationOwner?: DraftOwner,
 ): (effect: () => Promise<unknown>, writesAccountFiles?: boolean) => Promise<unknown> {
@@ -943,9 +848,4 @@ function isErrorOutput(value: unknown): boolean {
 
 function isCommandResult(value: unknown): value is ModelEditHandlerResult {
   return typeof value === "object" && value !== null && "modelEdit" in value;
-}
-
-function sourceExtension(uri: string): string {
-  const parsed = parseDocumentFilename(readSegment(uri.slice(uri.lastIndexOf("/") + 1)).name);
-  return parsed.ok ? parsed.value.extension : "";
 }

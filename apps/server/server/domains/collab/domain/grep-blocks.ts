@@ -10,11 +10,10 @@ export type GrepBlock = {
 };
 
 export function grepBlocksOf(
-  doc: LoroDocument,
+  blocks: ReturnType<LoroDocument["project"]>,
   markup: AgentEditCodecFactory["markup"],
   verbatim: boolean,
 ): GrepBlock[] {
-  const blocks = doc.project();
   const free = destinationFreeBlocks(
     markup,
     blocks.map((block) => block.node),

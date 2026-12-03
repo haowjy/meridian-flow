@@ -86,7 +86,7 @@ export interface ContextFSDeps {
     Pick<
       EffectiveDocumentReader,
       | "writeWorkCreatedContent"
-      | "readEffectiveHashlines"
+      | "readEffectiveSearchBlocks"
       | "readEffectiveMarkdown"
       | "readStoredGrepTexts"
       | "readStoredWordCounts"
@@ -501,7 +501,7 @@ export class ContextFS implements ContextSchemeAdapter {
     documentId: string,
     view: { threadId?: ThreadId } & EffectiveReadVersion,
   ): Promise<{ ok: true; value: GrepRead<GrepShowing> } | { ok: false; error: SyncError }> {
-    const read = await this.documentSync.readEffectiveHashlines({
+    const read = await this.documentSync.readEffectiveSearchBlocks({
       ...view,
       documentId: documentId as DocumentId,
     });

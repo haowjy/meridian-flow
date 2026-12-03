@@ -2,13 +2,14 @@ import { t } from "@lingui/core/macro";
 import { isToolNotRunResult, type JsonValue } from "@meridian/contracts/protocol";
 import type { ToolView } from "@meridian/thread-client";
 import {
+  documentTarget,
   documentToolFailed,
   documentToolReturned,
   mcpCallFailed,
   mcpRunFailed,
   returnedWriteNotice,
   sourcePath,
-  stringInput,
+  submittedDocumentContent,
   toolCommand,
   toolInputObject,
   webFetchFailed,
@@ -28,6 +29,7 @@ import {
   descriptorFor,
   failureOrReturnedVerb,
   humanizeToolName,
+  isWholeDocumentCopy,
   movedTo,
   settledDocumentPath,
   type ToolActivityPhrase,
@@ -233,13 +235,17 @@ function copySource(tool: ToolView): string | null {
 }
 
 function copyNotFoundCopy(tool: ToolView, source: string, destination: string | null): string {
-  if (stringInput(inputObject(tool), "command") === "copy") return t`Couldn't find ${source}.`;
+  if (isWholeDocumentCopy(tool)) return t`Couldn't find ${source}.`;
   return destination ? t`Couldn't find ${source} or ${destination}.` : t`Couldn't find ${source}.`;
 }
 
 function documentFailureDocumentName(tool: ToolView): string | null {
   const input = inputObject(tool);
-  const path = toolCommand(tool) === "move" ? sourcePath(input) : asString(input.path);
+  const command = toolCommand(tool);
+  const path =
+    command === "move" || command === "restore"
+      ? (sourcePath(input) ?? documentTarget(input))
+      : documentTarget(input);
   if (!path) return null;
   return documentDisplayName(path);
 }
@@ -328,18 +334,21 @@ function DocumentToolTitle({ tool }: { tool: ToolView }) {
   const names = useOwnerNames();
   const workHandle = useChatWorkHandle();
   const input = inputObject(tool);
-  const path =
-    toolCommand(tool) === "move"
-      ? movedTo(tool)
-      : (settledDocumentPath(tool) ?? asString(input.path));
-  const descriptor = descriptorFor(tool);
   const command = toolCommand(tool);
+  const path =
+    command === "move" || command === "restore" || isWholeDocumentCopy(tool)
+      ? movedTo(tool)
+      : (settledDocumentPath(tool) ?? documentTarget(input));
+  const descriptor = descriptorFor(tool);
 
   if (documentToolFailed(tool)) {
     const notice = returnedWriteNotice(tool);
     if (notice) return returnedWriteNoticeCopy(notice);
     const verb = failureOrReturnedVerb(tool);
-    const subject = command === "move" ? (sourcePath(input) ?? path) : path;
+    const subject =
+      command === "move" || command === "restore" || isWholeDocumentCopy(tool)
+        ? (sourcePath(input) ?? path)
+        : path;
     return subject ? (
       <CommandTitle verb={verb} parameter={<DocumentName path={subject} />} />
     ) : (
@@ -421,7 +430,7 @@ function DocumentFailureText({ tool }: { tool: ToolView }) {
 }
 
 function readPath(tool: ToolView): string | undefined {
-  return asString(inputObject(tool).path);
+  return documentTarget(inputObject(tool));
 }
 
 function resultPreview(tool: ToolView): ToolExpand | null {
@@ -439,7 +448,7 @@ function resultOutline(tool: ToolView): ToolExpand | null {
 }
 
 function submittedContent(tool: ToolView): ToolExpand | null {
-  const content = asString(inputObject(tool).content);
+  const content = submittedDocumentContent(inputObject(tool));
   if (!content) return null;
   const path = readPath(tool);
   return () => (
@@ -524,6 +533,10 @@ const DOCUMENT_TOOL_RENDERER: ToolRenderer = {
 const RENDERERS: Record<string, ToolRenderer> = {
   read: DOCUMENT_TOOL_RENDERER,
   write: DOCUMENT_TOOL_RENDERER,
+  edit: DOCUMENT_TOOL_RENDERER,
+  move: DOCUMENT_TOOL_RENDERER,
+  delete: DOCUMENT_TOOL_RENDERER,
+  undo: DOCUMENT_TOOL_RENDERER,
   ls: {
     title: phraseTitle,
     expand: listingOrNothing,

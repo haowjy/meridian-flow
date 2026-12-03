@@ -1,3 +1,4 @@
+import { deferredCallTarget } from "@meridian/contracts/mcp";
 import { type Block, blockContentRecord, type JsonValue } from "@meridian/contracts/protocol";
 
 import { isToolDeliveryBlock } from "./block-kind";
@@ -33,9 +34,9 @@ type ToolFields = {
   metadata: Record<string, JsonValue> | null;
 };
 
-export function groupDeliverySegments(blocks: Block[]): DeliverySegment[] {
+export function groupDeliverySegments(blocks: Block[], turnRunning = false): DeliverySegment[] {
   const segments: DeliverySegment[] = [];
-  const views = pairToolViews(blocks);
+  const views = pairToolViews(blocks, turnRunning);
   let run: ToolView[] = [];
   const flush = () => {
     const only = run[0];
@@ -56,15 +57,21 @@ export function groupDeliverySegments(blocks: Block[]): DeliverySegment[] {
   return segments;
 }
 
-function toToolView(block: Block): ToolView {
-  const fields = readToolFields(blockContentRecord(block));
+function toToolView(block: Block, turnRunning: boolean): ToolView {
+  const content = blockContentRecord(block);
+  const fields = readToolFields(content);
+  const name = fields.toolName ?? "tool";
+  const target = deferredCallTarget(name, fields.input, content.deferredTool);
 
   return {
     toolCallId: fields.toolCallId,
-    toolName: fields.toolName ?? "tool",
-    input: fields.input,
+    toolName: target?.name ?? name,
+    input: target?.arguments ?? fields.input,
     result: fields.result,
-    status: fields.isError || block.status !== "partial" ? "complete" : "partial",
+    status:
+      fields.isError || fields.result !== null || (!turnRunning && block.status !== "partial")
+        ? "complete"
+        : "partial",
     isError: fields.isError,
     message: fields.message,
     streamedOutput: fields.streamedOutput,
@@ -74,14 +81,14 @@ function toToolView(block: Block): ToolView {
   };
 }
 
-function pairToolViews(blocks: Block[]): Map<Block, ToolView> {
+function pairToolViews(blocks: Block[], turnRunning: boolean): Map<Block, ToolView> {
   const viewsByUseBlock = new Map<Block, ToolView>();
   const firstViewByToolCallId = new Map<string, ToolView>();
   const pairedResults = new Set<Block>();
 
   for (const block of blocks) {
     if (block.blockType !== "tool_use") continue;
-    const view = toToolView(block);
+    const view = toToolView(block, turnRunning);
     viewsByUseBlock.set(block, view);
     if (view.toolCallId && !firstViewByToolCallId.has(view.toolCallId)) {
       firstViewByToolCallId.set(view.toolCallId, view);

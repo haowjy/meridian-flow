@@ -4,15 +4,16 @@ import type {
   PermissionDeniedReason,
   WriteStatus,
 } from "@meridian/contracts/protocol";
-import { splitHashline } from "../model/hashline.js";
-import { type DocumentCommandName, writeCommandName } from "./command-schema.js";
+import { commandName, type DocumentCommandName } from "./command-schema.js";
 
 export const AGENT_EDIT_RESULT_SCHEMA = "meridian.agent-edit.v1" as const;
 
 export type AgentEditResultCommand = DocumentCommandName | "unknown";
 
 export interface AgentEditBlockItem {
+  /** View label, stored under the v1 field name. Never use it as block identity. */
   hash: string;
+  blockId?: string;
   body: string;
   gapLine?: string;
   section?: string;
@@ -42,6 +43,11 @@ export interface AgentEditConcurrentListing {
   groups: AgentEditConcurrentGroup[];
 }
 
+export interface AgentEditCopy {
+  from: string;
+  blocks?: number;
+}
+
 export interface AgentEditModelPayload {
   path?: string;
   destination?: "live" | "draft";
@@ -54,11 +60,9 @@ export interface AgentEditModelPayload {
   write?: {
     id?: string;
     deletedHashes?: string[];
+    replacements?: number;
   };
-  copied?: {
-    from: string;
-    blocks?: number;
-  };
+  copied?: AgentEditCopy[] | AgentEditCopy;
   tree?: AgentEditTreeFacts;
   file?: {
     documentId: string;
@@ -77,6 +81,7 @@ export interface AgentEditModelPayload {
   };
   blocks?: AgentEditBlockGroup[];
   concurrent?: AgentEditConcurrentListing;
+  created?: true;
   documentEmpty?: boolean;
   unchanged?: boolean;
 }
@@ -86,6 +91,7 @@ export interface AgentEditTreeFacts {
   notMoved?: string[];
   copied?: Array<{ from: string; to: string }>;
   deleted?: number;
+  restored?: number;
   kept?: string;
   placedAtEnd?: string;
   already?: "deleted" | "at_destination" | "live";
@@ -95,6 +101,7 @@ export interface AgentEditTreeFacts {
 }
 
 interface AgentEditResultBase extends AgentEditModelPayload {
+  documentView?: string;
   schema: typeof AGENT_EDIT_RESULT_SCHEMA;
   command: AgentEditResultCommand;
 }
@@ -102,6 +109,7 @@ interface AgentEditResultBase extends AgentEditModelPayload {
 export type AgentEditResultV1 = AgentEditResultBase & { status: WriteStatus };
 
 type ModelResultInput = {
+  documentView?: string;
   command: AgentEditResultCommand;
   payload?: AgentEditModelPayload;
   status: WriteStatus;
@@ -111,13 +119,10 @@ export function modelResult(input: ModelResultInput): AgentEditResultV1 {
   return {
     ...input.payload,
     schema: AGENT_EDIT_RESULT_SCHEMA,
+    ...(input.documentView === undefined ? {} : { documentView: input.documentView }),
     command: input.command,
     status: input.status,
   };
-}
-
-export function agentEditResultCommand(input: unknown): AgentEditResultCommand {
-  return writeCommandName(input) ?? "unknown";
 }
 
 type AgentEditResultEnvelope = Record<string, unknown> & {
@@ -133,7 +138,7 @@ export function isAgentEditResultEnvelope(input: unknown): input is AgentEditRes
     result.schema === AGENT_EDIT_RESULT_SCHEMA &&
     (result.command === "unknown" ||
       result.command === "read" ||
-      writeCommandName(result) !== undefined) &&
+      commandName(result) !== undefined) &&
     isWriteStatus(result.status)
   );
 }
@@ -165,13 +170,4 @@ function isWriteStatus(status: unknown): status is WriteStatus {
     default:
       return false;
   }
-}
-
-export function modelBlockItem(serialized: string): AgentEditBlockItem {
-  const line = splitHashline(serialized);
-  if (!line) return { hash: "", body: serialized };
-  return {
-    hash: line.hash,
-    body: line.body.startsWith("\n") ? line.body.slice(1) : line.body,
-  };
 }

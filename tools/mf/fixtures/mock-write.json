@@ -6,7 +6,6 @@
         {
           "name": "write",
           "args": {
-            "command": "create",
             "path": "manuscript/Scene",
             "content": "# Scene\n\nRain beat on the jade steps of the Azure Peak sect."
           }

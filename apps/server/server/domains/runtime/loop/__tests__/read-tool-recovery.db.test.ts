@@ -1,3 +1,4 @@
+import { hashlineView } from "@meridian/agent-edit";
 import { modelResult } from "@meridian/agent-edit/integration";
 import type { ToolContentPart } from "@meridian/contracts/threads";
 import type { ContentPart, GenerateResult } from "@meridian-flow/runtime/gateway";
@@ -66,10 +67,12 @@ function documentToolRegistry(dispatched: Array<{ tool: string; input: unknown }
     grep: async () => ({ ok: true }),
   };
   return createToolRegistry({
-    registrations: createCoreToolRegistrations(handlers).filter(
+    registrations: createCoreToolRegistrations(hashlineView, handlers).filter(
       (registration) =>
         registration.definition.type === "function" &&
-        (registration.definition.name === "read" || registration.definition.name === "write"),
+        (registration.definition.name === "read" ||
+          registration.definition.name === "write" ||
+          registration.definition.name === "edit"),
     ),
   });
 }
@@ -110,12 +113,12 @@ describe("document command recovery through the runtime loop", () => {
           content: [
             {
               type: "text",
-              text: expect.stringContaining("Invalid arguments for write:\n- command:"),
+              text: expect.stringContaining("Use read with path, without command."),
             },
           ],
           result: {
             error: "invalid_arguments",
-            issues: [expect.objectContaining({ path: "command" })],
+            issues: expect.arrayContaining([expect.objectContaining({ path: "command" })]),
           },
           isError: true,
         }),
@@ -124,7 +127,7 @@ describe("document command recovery through the runtime loop", () => {
           content: [
             {
               type: "text",
-              text: "status: success; path: manuscript/chapter.md; blocks: 1\n\na1b2|Chapter text.",
+              text: "Read manuscript/chapter.md.\nstatus: success; path: manuscript/chapter.md; blocks: 1\n\na1b2|Chapter text.",
             },
           ],
           result: CHAPTER_READ,
@@ -155,7 +158,7 @@ describe("document command recovery through the runtime loop", () => {
     expect(events.some((event) => event.type === "turn.completed")).toBe(true);
   });
 
-  it("refuses write for an agent without edit and still dispatches read", async () => {
+  it("refuses edit for an agent without edit and still dispatches read", async () => {
     const dispatched: Array<{ tool: string; input: unknown }> = [];
     const toolRegistry = documentToolRegistry(dispatched);
     const results = [
@@ -164,8 +167,8 @@ describe("document command recovery through the runtime loop", () => {
           {
             type: "tool_use" as const,
             toolCallId: "edit-denied",
-            toolName: "write",
-            input: { command: "replace", path: "manuscript/chapter.md", in: 1, content: "x" },
+            toolName: "edit",
+            input: { path: "manuscript/chapter.md", edits: [{ oldText: "y", newText: "x" }] },
           },
           {
             type: "tool_use" as const,

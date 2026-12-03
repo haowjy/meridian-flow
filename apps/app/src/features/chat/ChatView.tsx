@@ -1,6 +1,7 @@
 import { t } from "@lingui/core/macro";
 import { Trans } from "@lingui/react/macro";
 import { newDraftId, type ProjectId, type UserId } from "@meridian/contracts";
+import { DEFAULT_AGENT_SLUG } from "@meridian/contracts/agents";
 import type { Thread, ThreadLiveState, Turn, Work } from "@meridian/contracts/protocol";
 import {
   answeredControlIds,
@@ -48,7 +49,12 @@ import { useSettingsNavigation } from "@/features/account/SettingsDialog";
 import type { AgentChoice } from "@/features/agents/AgentPicker";
 import type { ComposerAgentControlProps } from "@/features/agents/ComposerAgentControl";
 import { DEFAULT_AGENT_NAME } from "@/features/agents/constants";
-import { boundAgentRow, creationAgentOf, isPickable } from "@/features/agents/creation-agent";
+import {
+  boundAgentRow,
+  creationAgentOf,
+  isPickable,
+  pickableAgents,
+} from "@/features/agents/creation-agent";
 import {
   type ComposerChatCommand,
   type ComposerHandle,
@@ -534,8 +540,17 @@ export function ChatView({
       definitionRevisionId: activeThread?.agentDefinitionRevisionId ?? null,
     },
   );
+  const latestCompleteTurnId =
+    storedTurns.findLast((turn) => turn.status === "complete" && !queuedWriterTurnIds.has(turn.id))
+      ?.id ?? null;
+  const handoffCutoff = canDerive ? latestCompleteTurnId : null;
+  const agentCatalog = useAgentCatalog(Boolean(handoffCutoff), projectId);
+  const catalogAgents = agentCatalog.agents ?? [];
   const forkTurn = useCommittedEvent((originTurnId: string) => {
     if (!activeThread || !openThread) return;
+    const pickable = isSharedReadOnly ? pickableAgents(catalogAgents) : [];
+    const selected = pickable.find((agent) => agent.slug === DEFAULT_AGENT_SLUG) ?? pickable[0];
+    const agent = selected ? creationAgentOf(selected) : null;
     const deps: DerivationDeps = { accountId, accountSignal, threadActions: actions };
     const base = {
       projectId,
@@ -550,9 +565,9 @@ export function ChatView({
         kind: "fork",
         draftId: activeThread.draftId,
         originTurnId,
-        agent: null,
-        agentName: activeThread.agentName,
-        overrides,
+        agent,
+        agentName: isSharedReadOnly ? (agent?.name ?? null) : activeThread.agentName,
+        overrides: isSharedReadOnly ? NO_OVERRIDES : overrides,
       },
       {
         ...deps,
@@ -614,10 +629,6 @@ export function ChatView({
     projectId,
   ]);
 
-  const latestCompleteTurnId =
-    storedTurns.findLast((turn) => turn.status === "complete" && !queuedWriterTurnIds.has(turn.id))
-      ?.id ?? null;
-  const handoffCutoff = canDerive ? latestCompleteTurnId : null;
   const forkFromLatest = useCommittedEvent(() => {
     if (latestCompleteTurnId) forkTurn(latestCompleteTurnId);
   });
@@ -626,8 +637,6 @@ export function ChatView({
   });
   const setThreadSetup = useSetThreadSetup(threadId, projectId);
   const chatState = useChatState(projectId, threadId);
-  const agentCatalog = useAgentCatalog(Boolean(handoffCutoff && !readOnlyChat), projectId);
-  const catalogAgents = agentCatalog.agents ?? [];
   const boundCatalogAgent = boundAgentRow(catalogAgents, boundAgent);
   const swapPreview = useThreadSwapPreview({
     threadId,

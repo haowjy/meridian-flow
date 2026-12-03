@@ -1,3 +1,4 @@
+import { hashlineView } from "@meridian/agent-edit";
 import type { WriteOutcome } from "@meridian/agent-edit/integration";
 import type { LinkView } from "@meridian/contracts";
 import type { UserMessageBlock } from "@meridian/contracts/protocol";
@@ -174,7 +175,7 @@ async function harness(
   const documentSync = {
     readStoredGrepTexts: async () => new Map(),
     readStoredWordCounts: async () => new Map(),
-    readEffectiveHashlines: async ({ documentId }: { documentId: string }) => ({
+    readEffectiveSearchBlocks: async ({ documentId }: { documentId: string }) => ({
       ok: true,
       value: {
         blocks: (options.grep?.entries ?? grepEntries).map((entry, index) => {
@@ -246,6 +247,7 @@ async function harness(
   const { works } = createProjectWorkRepositoriesForTest(db);
   const work = await works.ensureNoWork(PROJECT);
   const deps = {
+    documentView: hashlineView,
     threads: repos.threads,
     works,
     threadWorks: repos.threadWorks,
@@ -439,11 +441,9 @@ const rows: Array<{
     async act(check) {
       const h = await harness();
       const { threadId, results } = await runTurn(h, [
-        toolCall("write", {
-          command: "insert",
+        toolCall("edit", {
           path: "~/.meridian/target",
-          after: "h0",
-          from: { path: "~/.meridian/source" },
+          edits: [{ in: "h0", from: { path: "~/.meridian/source" }, position: "after" }],
         }),
       ]);
       check(results, "the write succeeded").toEqual([
@@ -548,12 +548,12 @@ const rows: Array<{
             metadata: null,
           });
           const toolCallId = crypto.randomUUID();
-          const input = { command: "insert", path: TARGET_URI, content: "[a](b)" };
+          const input = { path: TARGET_URI, edits: [{ position: "after", newText: "[a](b)" }] };
           await repos.blocks.create({
             turnId: turn.id as TurnId,
             blockType: "tool_use",
             sequence: 0,
-            content: { toolCallId, toolName: "write", input },
+            content: { toolCallId, toolName: "edit", input },
           });
           await repos.blocks.create({
             turnId: turn.id as TurnId,
@@ -561,7 +561,7 @@ const rows: Array<{
             sequence: 1,
             content: {
               toolCallId,
-              toolName: "write",
+              toolName: "edit",
               content: [{ type: "text", text: "status: success\n\n[a](~/.meridian/target-1)" }],
               isError: false,
               metadata: {

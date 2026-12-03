@@ -6,7 +6,7 @@ import type { AgentEditBlockItem, AgentEditModelPayload } from "../tool/model-re
 export type { SpelledLinkFact };
 
 export interface ShownLinkLedger {
-  record(blocks: readonly PMNode[], hashes: readonly string[], bodies: readonly string[]): void;
+  record(blockId: string, block: PMNode, body: string): void;
   shownLinks(items: readonly AgentEditBlockItem[]): SpelledLinkFact[];
 }
 
@@ -20,7 +20,7 @@ export function createShownLinkLedger(
   scope: DocumentLinkScope,
   parser: { parseWithSpans(text: string): ParsedContentWithSpans },
 ): ShownLinkLedger {
-  const byHash = new Map<string, Rendered[]>();
+  const byId = new Map<string, Rendered[]>();
 
   const spansOf = (rendered: Rendered) => {
     if (rendered.spans === undefined) {
@@ -46,25 +46,21 @@ export function createShownLinkLedger(
   };
 
   return {
-    record(blocks, hashes, bodies) {
-      blocks.forEach((block, index) => {
-        const hash = hashes[index];
-        const body = bodies[index];
-        if (hash === undefined || body === undefined) return;
-        const occurrences = walkLinkOccurrences([block]);
-        if (occurrences.length === 0) return;
-        const facts = occurrences.map((occurrence) => spelledFact(occurrence, scope));
-        const entries = byHash.get(hash) ?? [];
-        if (!entries.some((entry) => entry.body === body && sameFacts(entry.facts, facts)))
-          entries.push({ body, facts });
-        byHash.set(hash, entries);
-      });
+    record(blockId, block, body) {
+      const occurrences = walkLinkOccurrences([block]);
+      if (occurrences.length === 0) return;
+      const facts = occurrences.map((occurrence) => spelledFact(occurrence, scope));
+      const entries = byId.get(blockId) ?? [];
+      if (!entries.some((entry) => entry.body === body && sameFacts(entry.facts, facts)))
+        entries.push({ body, facts });
+      byId.set(blockId, entries);
     },
     shownLinks(items) {
       const facts = new Map<string, SpelledLinkFact>();
       for (const item of items) {
+        if (item.blockId === undefined) continue;
         const shown = item.body.replace(/^\n/, "");
-        const renders = (byHash.get(item.hash) ?? []).filter((entry) =>
+        const renders = (byId.get(item.blockId) ?? []).filter((entry) =>
           entry.body.startsWith(shown),
         );
         let common: Map<string, SpelledLinkFact> | undefined;
@@ -95,7 +91,7 @@ export interface LinkShowing {
 }
 
 interface ShownCommandLinks {
-  codec: Pick<ShownLinkLedger, "shownLinks">;
+  showing: ShownLinkLedger;
   scope: { holder: { uri: string | null; view: LinkView } };
 }
 
@@ -105,7 +101,7 @@ export function shownEvidence(
 ): { showing?: LinkShowing } {
   const { uri, view } = links.scope.holder;
   if (uri === null) return {};
-  const shown = links.codec.shownLinks(items);
+  const shown = links.showing.shownLinks(items);
   return shown.length > 0 ? { showing: { holderUri: uri, view, links: shown } } : {};
 }
 

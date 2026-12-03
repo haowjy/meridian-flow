@@ -1,5 +1,4 @@
 import { createReplyMutations } from "@meridian/agent-edit/integration";
-import type { ToolPolicy } from "@meridian/contracts/agents";
 import { meridianErrorFromGateway } from "@meridian/contracts/errors";
 import type { ProjectId, ThreadId, TurnId } from "@meridian/contracts/runtime";
 import type { Block, Thread, Turn } from "@meridian/contracts/threads";
@@ -11,6 +10,8 @@ import { creditsExhaustedError, type ModelCall } from "../model-call.js";
 import { MediaResolutionError } from "../ports/media-resolver.js";
 import { appendSubagentActivityForToolChangeBestEffort } from "../spawn/activity-event.js";
 import { admitRun } from "../spawn/run-admission.js";
+import { deferredBuiltinCall } from "../tools/mcp-tools.js";
+import { emitWrongCall } from "../tools/wrong-call.js";
 import { prepareAdoptedWriterTurn, prepareBoundaryRequest } from "./boundary-preparation.js";
 import type { CompactionDecision } from "./compaction/decision.js";
 import { hasUncompactedCompactionNotes } from "./compaction/notes-step.js";
@@ -64,7 +65,7 @@ type BuiltGenerateRequest = {
   agentSlug: string | null;
   thread: Thread;
   resolvedModel: AssembledNextTurnContext["resolvedModel"];
-  policy: ToolPolicy;
+  agentContext: AssembledNextTurnContext["agentContext"];
 };
 
 function buildGenerateRequestFromAssembled(input: {
@@ -77,7 +78,7 @@ function buildGenerateRequestFromAssembled(input: {
     workBinding: assembled.workBinding,
     agentSlug: assembled.agentSlug,
     resolvedModel: assembled.resolvedModel,
-    policy: assembled.policy,
+    agentContext: assembled.agentContext,
     request: {
       ...assembled.generateRequest,
       signal: input.runInput.signal,
@@ -729,8 +730,16 @@ export async function executeLoop({
         let blockSeq = allBlocks.filter(
           (b) => (b.turnId as string) === (currentTurn.id as string),
         ).length;
+        const { policy, connectionGrant, deferredTools } = built.agentContext;
         const persistedResponse = await persistModelResponse({
           deps,
+          deferredBuiltin:
+            result.finishReason === "tool_use" && policy.has("mcp_call")
+              ? (call) =>
+                  deferredBuiltinCall(call, (name) =>
+                    deferredTools.some((tool) => tool.name === name),
+                  )
+              : undefined,
           runInput: input,
           currentTurn,
           result,
@@ -745,7 +754,7 @@ export async function executeLoop({
         currentTurn = persistedResponse.updatedTurn;
         blockSeq = persistedResponse.nextBlockSeq;
         const responseId = persistedResponse.responseId;
-        const toolCallsFromResult = persistedResponse.toolCalls;
+        const { toolCalls: toolCallsFromResult, deferredBuiltins } = persistedResponse;
         allBlocks.push(...persistedResponse.createdBlocks);
 
         if (result.finishReason === "error") {
@@ -762,23 +771,26 @@ export async function executeLoop({
               return cancelExit();
             }
 
+            const modelRoute = { model: result.model, provider: result.provider };
+            const advertisedTools = request.tools ?? [];
             const batchOutcomes: ToolDispatchOutcome[] = [];
             for (const call of toolCallsFromResult) {
               if (isCancelled()) {
                 return cancelExit();
               }
 
-              if (!built.policy.has(call.name)) {
-                const ownName = built.policy.has("mcp_call")
+              if (!policy.has(call.name)) {
+                const ownName = connectionGrant.call
                   ? await deps.connections?.ownNameRefusal(thread, call.name)
                   : null;
+                emitWrongCall(eventSink, modelRoute, call, "unknown_tool");
                 const persistedRejection = await persistToolOutcome({
                   deps,
                   lease: input.lease,
                   threadId: input.threadId,
                   turn: currentTurn,
                   call,
-                  outcome: toolPolicyDenial(call.name, ownName),
+                  outcome: toolPolicyDenial(call.name, ownName, advertisedTools),
                   blockSeq,
                 });
                 blockSeq = persistedRejection.nextBlockSeq;
@@ -818,8 +830,14 @@ export async function executeLoop({
                   planningBlockIds,
                   credited,
                   replyMutations: reply,
+                  modelRoute,
+                  policy,
+                  connectionGrant,
+                  deferredTools,
+                  advertisedTools,
                   ...(built.resolvedModel ? { model: built.resolvedModel } : {}),
                 },
+                deferredBuiltins.get(call.id),
               );
               blockSeq = blockSeqRef.value;
 

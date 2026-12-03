@@ -9,7 +9,6 @@ export * from "./contracts.js";
 export {
   type CopyIdentityMap,
   createCopyIdentityMap,
-  remapCopiedBlocks,
 } from "./domain/copied-blocks.js";
 export { createDocumentCreationAggregate } from "./domain/document-creation.js";
 export type { Drafts } from "./domain/drafts.js";

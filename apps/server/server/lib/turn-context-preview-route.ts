@@ -79,7 +79,7 @@ export async function handleGetTurnContextPreview(
     baseTools: deps.toolExecutor.getDefinitions?.(),
     promptBakes: deps.repos.promptBakes,
     persistBake: false,
-    allowAgentSwap: true,
+    allowPromptRebake: true,
     workContext: deps.workContext,
     listSpaceMounts: deps.listSpaceMounts,
     connections: deps.connections,

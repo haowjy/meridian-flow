@@ -2,13 +2,14 @@ import type { DocChange, RoomDocs } from "@meridian/document-model";
 import {
   type HistoryRun,
   loroSyncKey,
-  notifyChanged,
   type OutsideStep,
+  prepareLocalChange,
   resolveCursor,
   UndoHistory,
 } from "@meridian/loro-prosemirror";
 import type { Editor } from "@tiptap/core";
 import { type EditorState, TextSelection } from "@tiptap/pm/state";
+import { foldedBody } from "./extensions/frontmatter-fold";
 
 const HISTORY_META = "meridian-editor-history";
 
@@ -88,17 +89,16 @@ export class DocumentHistory {
 
   run(direction: "undo" | "redo", editor: Editor): HistoryRun | null {
     if (this.docs.isFreed) return null;
+    const body = foldedBody(editor.state);
+    const notify = prepareLocalChange(this.docs);
     const ran =
       direction === "undo" ? this.steps.undo(editor.state) : this.steps.redo(editor.state);
     if (ran && ran.changes.length > 0) {
       this.publish(ran.changes);
-      notifyChanged(
-        this.docs,
-        ran.changes.map((change) => change.key),
-      );
+      notify(ran.changes.map((change) => change.key));
     }
     const selection = ran?.selection;
-    if (selection) {
+    if (selection && (body === null || foldedBody(editor.state) !== body)) {
       const { doc } = editor.state;
       const at = (end: typeof selection.anchor) => end && resolveCursor(this.docs, doc, end);
       const anchor = at(selection.anchor);
