@@ -98,8 +98,6 @@ export function blockedReasonMessage(
       return t`Can't format this block.`;
     case "mixed-selection":
       return blockTypeReasonMessage(reason);
-    case "inline-code":
-      return control === "link" ? t`Can't add links in code.` : t`Can't format inline code.`;
     case "no-alignable-block":
       return t`Alignment applies to paragraphs, headings, and tables.`;
     case "empty-history":

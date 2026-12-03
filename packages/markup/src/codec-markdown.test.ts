@@ -12,6 +12,25 @@ import {
 } from "./codec-test-support.js";
 import { markdownCodec, mdxCodec, UNSCOPED_DOCUMENT_LINKS } from "./index.js";
 
+it.each([markdownCodec({ schema }), mdxCodec({ schema })])(
+  "preserves a link around code and a bold run spanning code",
+  (codec) => {
+    const input = "[`file[1].md`](chapter.md) **Full `classDef` with fill**\n\n[` `](space.md)";
+    const blocks = [
+      paragraph(
+        t("file[1].md", [m("code"), m("link", { href: "chapter.md" })]),
+        t(" "),
+        t("Full ", [m("strong")]),
+        t("classDef", [m("strong"), m("code")]),
+        t(" with fill", [m("strong")]),
+      ),
+      paragraph(t(" ", [m("code"), m("link", { href: "space.md" })])),
+    ];
+    expect(codec.serialize(codec.parse(input).blocks, UNSCOPED_DOCUMENT_LINKS)).toBe(`${input}\n`);
+    expect(docFrom(codec.parse(input).blocks).toJSON()).toEqual(docFrom(blocks).toJSON());
+  },
+);
+
 describe("markdown codec round-trip corpus", () => {
   const codec = markdownCodec({ schema });
 

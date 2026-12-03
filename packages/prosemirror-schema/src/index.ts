@@ -153,11 +153,7 @@ const basicMarkDefaults = {
 } satisfies Record<string, MarkSpec>;
 
 const customMarks = {
-  // Code mark needs excludes: _ to match TipTap's Code extension
-  code: {
-    ...specOnly(basicMarks.code),
-    excludes: "_",
-  },
+  code: { ...specOnly(basicMarks.code), excludes: "code" },
 
   // Link href needs a default, not basic schema's validate: string
   link: {
@@ -171,7 +167,7 @@ const customMarks = {
 
   strike: {},
 
-  comment: { attrs: { id: { default: null } }, inclusive: false, excludes: "", markdown: false },
+  comment: { attrs: { id: { default: null } }, inclusive: false, excludes: "" },
 } satisfies Record<string, MarkSpec>;
 
 export * from "./block-id.js";

@@ -44,7 +44,6 @@ export type ToolbarBlockedReason =
   | "code-block"
   | "embedded-block"
   | "mixed-selection"
-  | "inline-code"
   | "no-alignable-block"
   | "empty-history"
   | "code-document"
@@ -399,7 +398,7 @@ function markBlocker(editor: Editor, mark: ToolbarMarkName | "link"): ToolbarBlo
   if (noProse) return noProse;
 
   if (isMarkActive(editor, mark)) return null;
-  return editor.can().setMark(mark) ? null : "inline-code";
+  return editor.can().setMark(mark) ? null : "object-selection";
 }
 
 function noProseToMark(editor: Editor): BlockTypeRefusalReason | null {

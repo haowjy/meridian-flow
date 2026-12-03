@@ -3,7 +3,6 @@ import {
   inlineContentToMdast,
   isParagraph,
   isSentinelParagraph,
-  isWhitespaceOnlyParagraph,
   type MdastHeading,
   type MdastParagraph,
   parseInlineChildren,
@@ -23,9 +22,12 @@ export const paragraphCodec: BlockCodec<MdastParagraph | MdastHeading> = {
         children: inlineContentToMdast(node, ctx),
       });
     }
-    const paragraph: MdastParagraph = isWhitespaceOnlyParagraph(node)
-      ? { type: "paragraph", children: [{ type: "text", value: EMPTY_PARAGRAPH_SENTINEL }] }
-      : { type: "paragraph", children: inlineContentToMdast(node, ctx) };
+    const paragraph: MdastParagraph = {
+      type: "paragraph",
+      children: inlineContentToMdast(node, ctx),
+    };
+    if (isSentinelParagraph(paragraph))
+      paragraph.children = [{ type: "text", value: EMPTY_PARAGRAPH_SENTINEL }];
     if (ctx.leadsQuote) markQuoteLead(paragraph.children[0]);
     return stringifyBlock(ctx, paragraph);
   },

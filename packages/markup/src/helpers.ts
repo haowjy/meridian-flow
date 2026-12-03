@@ -27,7 +27,7 @@ import { HARD_BREAK_TAG } from "./markdown/blocks/hard-break.js";
 import { imageHtmlTag, imageWireAttributes } from "./markdown/blocks/image-html.js";
 import { sourceRange, textSourceRange } from "./presentation-source-map.js";
 import { getRuntime } from "./runtime.js";
-import type { ParseContext, SerializeContext, SourceRange } from "./types.js";
+import type { MarkCodec, ParseContext, SerializeContext, SourceRange } from "./types.js";
 
 export type {
   JsonValue,
@@ -307,23 +307,10 @@ export function parseInlineChildren(
   return out;
 }
 
-export function isWhitespaceOnlyText(value: string): boolean {
-  return value.length > 0 && /^\s+$/.test(value);
-}
-
-export function isWhitespaceOnlyParagraph(node: PMNode): boolean {
-  if (node.childCount === 0) return true;
-  return isWhitespaceOnlyText(node.textContent);
-}
-
 export function isSentinelParagraph(node: MdastParagraph): boolean {
-  if (node.children.length === 0) return true;
-  if (node.children.length !== 1) return false;
-  const only = node.children[0];
-  return (
-    only.type === "text" &&
-    typeof only.value === "string" &&
-    (only.value === EMPTY_PARAGRAPH_SENTINEL || isWhitespaceOnlyText(only.value))
+  return node.children.every(
+    (child) =>
+      child.type === "text" && typeof child.value === "string" && /^\s*$/.test(child.value),
   );
 }
 
@@ -545,48 +532,40 @@ type InlineToken =
 
 function inlineTokensToMdast(tokens: readonly InlineToken[], ctx: SerializeContext): MdastInline[] {
   const out: MdastInline[] = [];
+  const { markMap } = getRuntime(ctx);
 
   for (let index = 0; index < tokens.length; ) {
     const token = tokens[index];
-    const mark = firstMark(token.marks);
-    if (!mark) {
+    const wrapper = firstMark(token.marks, markMap);
+    if (!wrapper) {
       out.push(tokenToMdast(token));
       index++;
       continue;
     }
 
+    const { mark, serialize } = wrapper;
     const group: InlineToken[] = [];
     while (index < tokens.length && hasMark(tokens[index], mark)) {
       group.push(withoutMark(tokens[index], mark));
       index++;
     }
 
-    const codec = getRuntime(ctx).markMap.get(mark.type.name);
-    if (!codec) throw new Error(`pm->mdast: missing mark codec "${mark.type.name}"`);
-
-    const inner =
-      mark.type.name === "code"
-        ? plainText(group)
-        : encodeLineEndings(inlineMdastToMarkdown(group, ctx));
-    // Nothing to wrap (text that is only a line ending): bare delimiters would read as a rule.
-    if (inner === "") out.push(...inlineTokensToMdast(group, ctx));
-    else out.push(...inlineMarkdownToMdast(codec.serialize(inner, mark.attrs, ctx), ctx));
+    out.push(...serialize(inlineTokensToMdast(group, ctx), mark.attrs, ctx));
   }
 
   return out;
 }
 
-/**
- * A line ending at the start of a mark's text stops the delimiter opening, and
- * a blank line ends the paragraph; both lose or break the mark. A character
- * reference reads back as the same text.
- */
-function encodeLineEndings(markdown: string): string {
-  return markdown.replace(/^\n+|\n(?=\n)/g, (run) => "&#xA;".repeat(run.length));
-}
-
-function firstMark(marks: readonly Mark[]): Mark | null {
-  return marks[0] ?? null;
+function firstMark(marks: readonly Mark[], markMap: ReturnType<typeof getRuntime>["markMap"]) {
+  let code: { mark: Mark; serialize: NonNullable<MarkCodec["serialize"]> } | undefined;
+  for (const mark of marks) {
+    const serialize = markMap.get(mark.type.name)?.serialize;
+    if (!serialize) continue;
+    if (mark.type.name !== "code") return { mark, serialize };
+    // Code spans are literal text, so all other wire marks must wrap them.
+    code = { mark, serialize };
+  }
+  return code;
 }
 
 function hasMark(token: InlineToken, mark: Mark): boolean {
@@ -600,44 +579,6 @@ function withoutMark<T extends InlineToken>(token: T, mark: Mark): T {
 function tokenToMdast(token: InlineToken): MdastInline {
   const { marks: _marks, ...ast } = token;
   return ast;
-}
-
-function inlineMdastToMarkdown(tokens: readonly InlineToken[], ctx: SerializeContext): string {
-  return trimOneTrailingNewline(
-    getRuntime(ctx).stringifyMarkdown({
-      type: "root",
-      children: [{ type: "paragraph", children: inlineTokensToMdast(tokens, ctx) }],
-    }),
-  );
-}
-
-export function inlineMarkdownToMdast(markdown: string, ctx: SerializeContext): MdastInline[] {
-  if (markdown.length === 0) return [];
-  const root = getRuntime(ctx).parseMarkdown(markdown);
-  const paragraph = root.children[0];
-  if (root.children.length !== 1 || !isParagraph(paragraph)) {
-    throw new Error(`mark codec produced non-inline markdown: ${markdown}`);
-  }
-  return paragraph.children;
-}
-
-function plainText(tokens: readonly InlineToken[]): string {
-  return tokens
-    .map((token) => {
-      switch (token.type) {
-        case "text":
-          return token.value;
-        case "break":
-          return "\n";
-        case "image":
-          return token.alt ?? "";
-        case "html":
-          return token.value;
-        default:
-          return "";
-      }
-    })
-    .join("");
 }
 
 function addRegisteredMark(
@@ -679,10 +620,6 @@ function inlineCodeValue(ast: unknown): string | null {
   const record = asRecord(ast);
   if (record?.type !== "inlineCode") return null;
   return typeof record.value === "string" ? record.value : "";
-}
-
-function trimOneTrailingNewline(value: string): string {
-  return value.endsWith("\n") ? value.slice(0, -1) : value;
 }
 
 function parseAttributeValue(

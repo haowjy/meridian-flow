@@ -80,7 +80,7 @@ export function patchStyles(
   for (let i = 0; i < units.length; i++) {
     const unit = units[i];
     if (unit.ch !== wanted[i]?.ch) throw new Error("text differs from the wanted text");
-    const patch = stylePatch(unit, wanted[i].style, rules);
+    const patch = stylePatch(unit, wanted[i].style, rules.rule);
     if (!patch) continue;
     const last = delta.at(-1);
     if (last?.attributes && cursor === unit.pos && sameValue(last.attributes, patch))
@@ -97,7 +97,7 @@ export function patchStyles(
 function stylePatch(
   unit: TextUnit,
   want: Readonly<Record<string, unknown>>,
-  { rule, shape }: TextRules,
+  rule: NodeRule,
 ): Record<string, unknown> | null {
   const stored: Record<string, unknown> = { ...unit.stored };
   if (unit.inline) stored[INLINE_STYLE] = { type: unit.inline.node, attrs: unit.inline.attrs };
@@ -105,13 +105,7 @@ function stylePatch(
   for (const [key, value] of Object.entries(want))
     if (!sameValue(stored[key], value)) patch[key] = value;
   if (unit.inline && !(INLINE_STYLE in want)) patch[INLINE_STYLE] = null;
-  for (let cleared = true; cleared; ) {
-    cleared = false;
-    for (const key of Object.keys(normalizeMarks({ ...stored, ...patch }, rule, shape)))
-      if (!(key in want)) {
-        patch[key] = null;
-        cleared = true;
-      }
-  }
+  for (const key of Object.keys(normalizeMarks(stored, rule)))
+    if (!(key in want)) patch[key] = null;
   return Object.keys(patch).length > 0 ? patch : null;
 }
