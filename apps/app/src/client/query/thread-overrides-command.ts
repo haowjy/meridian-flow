@@ -7,7 +7,7 @@ import type { QueryClient } from "@tanstack/react-query";
 import type { CommandDomain } from "@/client/commands/driver-context";
 import type { BoundAgent, CreationAgent } from "@/features/agents/creation-agent";
 import { projectQueryKeys } from "./project-query-keys";
-import { threadQueryKeys } from "./thread-query-keys";
+import { threadSetupQueryKeys } from "./thread-query-keys";
 import { rereadThenObserve } from "./when-read";
 
 export const THREAD_SET_OVERRIDES_KIND = "thread_set_overrides";
@@ -72,10 +72,11 @@ export function threadOverridesDomain(client: QueryClient): CommandDomain {
       },
       onSettled: (record) => {
         const { threadId, projectId, agent } = record.body as ThreadSetOverridesBody;
-        void client.invalidateQueries({ queryKey: threadQueryKeys.swapPreview(threadId) });
+        const [snapshot, binding, preview] = threadSetupQueryKeys(threadId);
+        void client.invalidateQueries({ queryKey: preview });
         const reads: { queryKey: readonly unknown[]; exact?: boolean }[] = [
-          { queryKey: threadQueryKeys.snapshot(threadId) },
-          { queryKey: threadQueryKeys.agent(threadId) },
+          { queryKey: snapshot },
+          { queryKey: binding },
         ];
         if (projectId && agent) {
           reads.push({ queryKey: projectQueryKeys.threads(projectId), exact: true });

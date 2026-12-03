@@ -68,6 +68,7 @@ type TreeKey = (typeof TREE_SCHEMES)[number];
 const UNFILED_PATH = "/.meridian/unfiled";
 
 type SourceKey = "chat" | TreeTab | "scratch" | "unfiled" | "trash";
+type PickedSource = { key: SourceKey; showAgentFolders?: true };
 const FOOT_SOURCES = ["scratch", "unfiled", "trash"] as const satisfies readonly SourceKey[];
 
 type WriteSources = {
@@ -84,6 +85,7 @@ type WriteSources = {
   ) => void;
   onPicked?: () => void;
   onMountedArea: (nodeId: string, area: MoveArea | null) => void;
+  showAgentFolders: boolean;
   catalogs: Record<TreeKey, TreeViewResult>;
   writable: Record<TreeKey, boolean>;
   changes: ChangesScope;
@@ -144,6 +146,7 @@ function treeSource(
         <ContextTreePanel
           scheme={scheme}
           rootPath={rootPath}
+          showAgentFolders={sources.showAgentFolders}
           treeState={sources.catalogs[scheme]}
           writable={sources.writable[scheme]}
           projectId={sources.projectId}
@@ -322,6 +325,7 @@ export function SourcesBody({
   | "activeDocumentId"
   | "activeMountAlias"
   | "onMountedArea"
+  | "showAgentFolders"
 > & {
   contextLive: boolean;
   activeScheme: ProjectContextTreeScheme | null;
@@ -356,13 +360,13 @@ export function SourcesBody({
       ? mainChat.threadId
       : mainChat.kind
     : null;
-  const [picked, setPicked] = useState<SourceKey>(
-    activeMountAlias !== null ? "attached" : mainChat ? "chat" : "space",
-  );
-  const shownRef = useRef(picked);
-  shownRef.current = picked;
-  const follow = useCallback((source: SourceKey) => {
-    setPicked(source);
+  const [picked, setPicked] = useState<PickedSource>(() => ({
+    key: activeMountAlias !== null ? "attached" : mainChat ? "chat" : "space",
+  }));
+  const shownRef = useRef(picked.key);
+  shownRef.current = picked.key;
+  const follow = useCallback((key: SourceKey) => {
+    setPicked((current) => (current.key === key ? current : { key }));
   }, []);
   useEffect(() => {
     if (mainChatKey) follow("chat");
@@ -371,9 +375,9 @@ export function SourcesBody({
   const settle = useSidebarTabs((state) => state.settle);
   useEffect(() => {
     if (!asked) return;
-    setPicked(asked.source);
+    follow(asked.source);
     settle();
-  }, [asked, settle]);
+  }, [asked, follow, settle]);
   const trashShown = useTrashNavigation().shown;
   useEffect(() => {
     if (trashShown) follow("trash");
@@ -383,21 +387,21 @@ export function SourcesBody({
   const creatingPath = creating?.parentPath ?? "";
   useEffect(() => {
     if (!creatingScheme) return;
-    const source = sourceShowing(creatingScheme, creatingPath, shownRef.current);
-    setPicked(source);
-  }, [creatingScheme, creatingPath]);
+    follow(sourceShowing(creatingScheme, creatingPath, shownRef.current));
+  }, [creatingScheme, creatingPath, follow]);
   const changes = useChangesScope(projectId, chatThreadId);
   const tabs = useMemo<readonly SourceKey[]>(() => ["chat", ...TREE_TABS], []);
   const foot = FOOT_SOURCES.filter((key) => key !== "scratch" || scratchWorkId);
   const source =
-    picked === "scratch" && !scratchWorkId
+    picked.key === "scratch" && !scratchWorkId
       ? mainChat
         ? "chat"
         : activeMountAlias !== null
           ? "attached"
           : (tabs.find((key) => key === activeScheme) ?? "space")
-      : picked;
-  if (source !== picked) setPicked(source);
+      : picked.key;
+  if (source !== picked.key) setPicked({ key: source });
+  const showAgentFolders = source === picked.key && picked.showAgentFolders === true;
   const changesDrafts = useMemo(() => changes.drafts.map((draft) => draft.id), [changes.drafts]);
   const changesCommands = usePressCommands({
     projectId,
@@ -432,14 +436,16 @@ export function SourcesBody({
   useEffect(() => subscribeTreeReveal(setRevealedFolder), []);
   useEffect(() => {
     if (!revealedFolder) return;
-    const { folderId, openSidebar, inFiles } = revealedFolder;
+    const { folderId, inFiles } = revealedFolder;
     for (const scheme of TREE_SCHEMES) {
       const tree = catalogs[scheme].tree;
       const path = tree?.root.entryId === folderId ? "" : tree?.entry(folderId)?.path;
       if (path === undefined) continue;
-      const source = inFiles ? scheme : sourceShowing(scheme, path, shownRef.current);
-      if (openSidebar) setPicked(source);
-      else follow(source);
+      if (inFiles && listedInAgents(scheme, path)) {
+        setPicked({ key: scheme, showAgentFolders: true });
+      } else {
+        follow(inFiles ? scheme : sourceShowing(scheme, path, shownRef.current));
+      }
       setRevealedFolder(null);
       return;
     }
@@ -530,6 +536,7 @@ export function SourcesBody({
       onSelectFile: selectFile,
       onPicked,
       onMountedArea,
+      showAgentFolders,
       catalogs,
       writable,
       changes,
@@ -545,6 +552,7 @@ export function SourcesBody({
       selectFile,
       onPicked,
       onMountedArea,
+      showAgentFolders,
       catalogs,
       writable,
       changes,
@@ -577,7 +585,7 @@ export function SourcesBody({
               );
           }}
         >
-          <SourceTabs projectId={projectId} tabs={tabs} source={source} onSelect={setPicked} />
+          <SourceTabs projectId={projectId} tabs={tabs} source={source} onSelect={follow} />
           <div className="flex min-h-0 flex-1 flex-col">
             <SourceView key={source} source={source} />
           </div>
@@ -587,7 +595,7 @@ export function SourcesBody({
                 key={key}
                 source={key}
                 current={key === source}
-                onSelect={() => setPicked(key)}
+                onSelect={() => follow(key)}
               />
             ))}
           </div>

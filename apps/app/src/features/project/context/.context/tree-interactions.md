@@ -312,8 +312,10 @@ of selecting placed rows.
 
 Which source shows an entry is one rule (`sourceShowing`, `SourcesBody.tsx`), used for main's
 document, a placement and a creation request: the source on screen when it lists the entry, else
-Agents for what it lists, else the entry's own tree. Agents and Your files both list `~/.agents/`,
-so a placement inside the pane on screen never switches it.
+Agents for what it lists, else the entry's own tree. Ordinary Space files and Your files
+hide `.agents/` and `.meridian/`. The Agents tab's Open folder command switches to the
+owning Files pane and reveals its `.agents/` branch for that visit, without exposing
+`.meridian/`.
 
 Placement is optimistic, exactly as for Move…: the record shows at once, and the server never
 refuses it (a change to a Work that closed meanwhile still lands; only one into a purged place bounces on its row). Verdicts likewise resolve each

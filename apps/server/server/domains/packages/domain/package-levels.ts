@@ -28,6 +28,7 @@ export interface SkillEntry {
 export interface PackageLevel {
   level: AgentLevel;
   root: CompiledPackage | null;
+  unwritten?: ReadonlySet<string>;
   imports: Array<{ name: string; package: CompiledPackage }>;
 }
 
@@ -89,14 +90,17 @@ export function createPackageLevels(input: {
   type Saves = Awaited<ReturnType<typeof readSaves>>;
 
   async function fromFiles(userId: string, projectId: string | undefined) {
-    const read = async (level: AgentsLevel) =>
-      splitLevel(level, await input.levelFiles.read({ level, userId, projectId }));
+    const read = async (level: AgentsLevel) => {
+      const files = await input.levelFiles.read({ level, userId, projectId });
+      const split = splitLevel(level, files);
+      return {
+        root: split.root ? compile(split.root) : null,
+        imports: split.imports.map((item) => ({ name: item.name, package: compile(item.source) })),
+        unwritten: files.unwritten,
+      };
+    };
     const [user, project] = await Promise.all([read("user"), read("project")]);
-    const compileLevel = (split: typeof user) => ({
-      root: split.root ? compile(split.root) : null,
-      imports: split.imports.map((item) => ({ name: item.name, package: compile(item.source) })),
-    });
-    return levelsOf({ user: compileLevel(user), project: compileLevel(project) });
+    return levelsOf({ user, project });
   }
 
   async function fromSaves(saves: Saves) {

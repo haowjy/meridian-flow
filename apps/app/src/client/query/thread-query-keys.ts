@@ -11,3 +11,11 @@ export const threadQueryKeys = {
   workProjectionCursor: (threadId: string) =>
     ["threads", threadId, "work-projection-cursor"] as const,
 };
+
+export function threadSetupQueryKeys(threadId: string) {
+  return [
+    threadQueryKeys.snapshot(threadId),
+    threadQueryKeys.agent(threadId),
+    threadQueryKeys.swapPreview(threadId),
+  ] as const;
+}

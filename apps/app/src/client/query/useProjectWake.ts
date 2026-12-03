@@ -5,9 +5,11 @@ import { useOptionalThreadTransport } from "@/client/providers/TransportProvider
 import { singleFlight } from "@/lib/single-flight";
 import { bumpLinkResolutionEpoch } from "./link-resolution-epoch";
 import { projectQueryKeys } from "./project-query-keys";
+import { threadSetupQueryKeys } from "./thread-query-keys";
 import { invalidateAgentReads } from "./useAgentFiles";
 import { invalidateMcpConnections } from "./useMcpConnections";
 import { refreshDraftReads } from "./useOwnerDrafts";
+import { invalidateAfterWrite } from "./when-read";
 
 export function useProjectWake(projectId: string): void {
   const queryClient = useQueryClient();
@@ -38,6 +40,13 @@ export function useProjectWake(projectId: string): void {
     const unsubscribe = transport.subscribeCatalog(projectId, (hint) => {
       if (hint.type === "project-chats-hint") {
         refreshChats();
+        if (hint.threadSetupChanged) {
+          const [snapshot, binding, preview] = threadSetupQueryKeys(hint.threadSetupChanged);
+          // The snapshot does not refetch on mount, even when invalidated.
+          void invalidateAfterWrite(queryClient, { queryKey: snapshot, refetchType: "all" });
+          void invalidateAfterWrite(queryClient, { queryKey: binding });
+          void invalidateAfterWrite(queryClient, { queryKey: preview });
+        }
         if (hint.recheckTabs) {
           refreshDrafts(undefined);
           refreshSources();

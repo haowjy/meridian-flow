@@ -1,7 +1,11 @@
 import { t } from "@lingui/core/macro";
 import { Trans } from "@lingui/react/macro";
-import type { ProjectContextTreeScheme } from "@meridian/contracts/protocol";
-import { isUnownedSource } from "@meridian/contracts/protocol";
+import { agentsLocationOf } from "@meridian/contracts/agents";
+import {
+  isUnownedSource,
+  type ProjectContextTreeScheme,
+  sourceAddress,
+} from "@meridian/contracts/protocol";
 import { FilePlus, Folder, FolderPlus } from "lucide-react";
 import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { TreeViewResult } from "@/client/query/useProjectTree";
@@ -137,9 +141,8 @@ export function useContextTree({
       const entry = tree?.entry(folderId);
       if (entry?.kind !== "dir") return;
       revealPath(entry.path);
-      setExpandedEntryIds((current) => ({ ...current, [entry.entryId]: true }));
     },
-    [tree, revealPath, setExpandedEntryIds],
+    [tree, revealPath],
   );
 
   const onReveal = useRef<(event: TreeReveal) => void>(() => undefined);
@@ -366,14 +369,17 @@ export function ContextTreePanel({
   drop,
   extraActions,
   beforeTree,
+  showAgentFolders = false,
   ...input
 }: Omit<ContextTreeInput, "meta" | "folderEnd" | "crossedOut" | "onExtractToSpace"> & {
   drop: SourceDrop;
   extraActions?: ReactNode;
   beforeTree?: ReactNode;
+  showAgentFolders?: boolean;
 }) {
   const [extractingFolder, setExtractingFolder] = useState<TreeDirectory | null>(null);
   const full = input.treeState.tree;
+  const { scheme: paneScheme } = input;
   const treeForPane = useMemo(() => {
     if (!full) return full;
     if (input.rootPath) {
@@ -384,9 +390,14 @@ export function ContextTreePanel({
         files: () => full.files().filter(inside),
       };
     }
-    if (input.scheme !== "space" && input.scheme !== "home") return full;
-    return withoutSystemPaths(full);
-  }, [full, input.rootPath, input.scheme]);
+    if (paneScheme !== "space" && paneScheme !== "home") return full;
+    return withoutSystemPaths(
+      full,
+      showAgentFolders
+        ? (path) => agentsLocationOf(sourceAddress(paneScheme, path)) !== null
+        : undefined,
+    );
+  }, [full, input.rootPath, paneScheme, showAgentFolders]);
   const paneLabel =
     input.rootPath === "/.meridian/unfiled" ? t`Unfiled` : schemeLabel(input.scheme);
   const canExtract = input.writable && input.scheme === "space" && !input.rootPath;
@@ -418,8 +429,8 @@ export function ContextTreePanel({
 
   const [search, setSearch] = useState<string | null>(null);
   useEffect(() => {
-    if (creating) setSearch(null);
-  }, [creating]);
+    if (creating || showAgentFolders) setSearch(null);
+  }, [creating, showAgentFolders]);
   return (
     <SourcePane
       label={paneLabel}

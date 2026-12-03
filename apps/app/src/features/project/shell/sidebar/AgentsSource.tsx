@@ -190,13 +190,6 @@ export function AgentsSource({
         revealFolderInSidebar(direct.entryId, { inFiles: true });
         return;
       }
-      const parent = tree.findFolder(parentContextEntryPath(fullPath));
-      if (parent) {
-        revealFolderInSidebar(parent.entryId, { inFiles: true });
-        return;
-      }
-      const agentsRoot = tree.findFolder(rootPath);
-      revealFolderInSidebar(agentsRoot?.entryId ?? tree.root.entryId, { inFiles: true });
     },
     [treeFor],
   );
@@ -213,15 +206,6 @@ export function AgentsSource({
       }
     },
     [onSelectFile, onPicked],
-  );
-
-  const openRowFolder = useCallback(
-    (row: FlatAgentRow) => {
-      if (row.level === "builtin") return;
-      const parentRel = parentContextEntryPath(row.path);
-      openFolderAt(row.level, parentRel);
-    },
-    [openFolderAt],
   );
 
   const deleteRow = useCallback(
@@ -243,7 +227,7 @@ export function AgentsSource({
   const menuForRow = useCallback(
     (row: FlatAgentRow): RowMenu => {
       const primary: RowMenuEntry[] = [{ id: "open", label: <Trans>Open</Trans>, icon: FileText }];
-      if (row.level !== "builtin") {
+      if (row.treeFile) {
         primary.push({
           id: "open-folder",
           label: <Trans>Open folder</Trans>,
@@ -269,8 +253,8 @@ export function AgentsSource({
         onSelect: (id) => {
           if (id === "open") {
             openRow(row);
-          } else if (id === "open-folder") {
-            openRowFolder(row);
+          } else if (id === "open-folder" && row.treeFile) {
+            revealFolderInSidebar(row.treeFile.parentId, { inFiles: true });
           } else if (id === "package-details") {
             setDetailsTarget(
               row.level === "builtin"
@@ -289,7 +273,7 @@ export function AgentsSource({
         },
       };
     },
-    [writable, openRow, openRowFolder, deleteRow],
+    [writable, openRow, deleteRow],
   );
 
   const detailsStatus =
@@ -406,11 +390,17 @@ export function AgentsSource({
             <Trans>New skill in all projects</Trans>
           </DropdownMenuItem>
           <DropdownMenuSeparator />
-          <DropdownMenuItem disabled={!projectTree} onSelect={() => openFolderAt("project")}>
+          <DropdownMenuItem
+            disabled={!projectTree?.findFolder(agentsRootOf("project").path)}
+            onSelect={() => openFolderAt("project")}
+          >
             <FolderOpen className="size-4" aria-hidden />
             <Trans>Open project folder</Trans>
           </DropdownMenuItem>
-          <DropdownMenuItem disabled={!userTree} onSelect={() => openFolderAt("user")}>
+          <DropdownMenuItem
+            disabled={!userTree?.findFolder(agentsRootOf("user").path)}
+            onSelect={() => openFolderAt("user")}
+          >
             <FolderOpen className="size-4" aria-hidden />
             <Trans>Open all-projects folder</Trans>
           </DropdownMenuItem>

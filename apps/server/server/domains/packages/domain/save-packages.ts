@@ -249,14 +249,18 @@ export function createPackageSaver(input: {
   async function statuses(all: PackageLevel[], saves: Saves): Promise<AgentPackageStatus[]> {
     const result: AgentPackageStatus[] = [];
     for (const level of WRITER_LEVELS) {
-      const here = packagesOf(all.find((item) => item.level === level));
+      const current = all.find((item) => item.level === level);
+      const here = packagesOf(current);
       const folders = new Set([...here.keys(), ...saves[level].map((save) => save.folder)]);
       for (const folder of [...folders].sort(byFolder)) {
         const pkg = here.get(folder);
         const save = saves[level].find((item) => item.folder === folder);
         const saved = save?.packageRevisionId ? save : undefined;
         const savedPackage = await savedPackageOf(saved);
-        const findings = orderedFindings(findingsOf(pkg));
+        // The tree lists a new Agent or skill before its first text reaches the Live room.
+        const findings = orderedFindings(
+          findingsOf(pkg).filter(({ file }) => !current?.unwritten?.has(`${folder}${file}`)),
+        );
         const changes = changesOf(savedPackage?.files, pkg, level, folder);
         const unsaved = changes.length > 0 || findings.some(isError);
         const state = !pkg && saved ? "removed" : unsaved ? "unsaved" : "saved";

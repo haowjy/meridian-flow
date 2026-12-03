@@ -4,6 +4,7 @@ import type { SkillFiles } from "../domain/types.js";
 export interface LevelFiles {
   files: SkillFiles;
   problems: Record<string, string>;
+  unwritten?: ReadonlySet<string>;
 }
 
 export interface ApplyFilesInput {

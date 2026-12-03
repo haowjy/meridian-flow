@@ -607,9 +607,9 @@ function AgentDetailHeader({
           className="mt-2 flex items-center justify-between gap-2 rounded-md border border-warning/35 bg-warning-tint px-2.5 py-1.5 text-xs text-warning-ink"
           title={warnings.map(findingSentence).join("\n")}
         >
-          <div className="flex min-w-0 items-center gap-1.5">
-            <AlertTriangle aria-hidden className="size-3.5 shrink-0" />
-            <span className="truncate">{findingSentence(firstWarning)}</span>
+          <div className="flex min-w-0 items-start gap-1.5">
+            <AlertTriangle aria-hidden className="mt-px size-3.5 shrink-0" />
+            <span className="min-w-0 break-words">{findingSentence(firstWarning)}</span>
           </div>
           {onOpenFile ? (
             <button
@@ -867,7 +867,7 @@ function ModelChoices({
   };
 
   return (
-    <div className="relative flex min-h-0 flex-1 flex-col">
+    <div className="flex min-h-0 flex-1 flex-col">
       <section
         ref={listRef}
         aria-label={t`Model for ${agent.name}`}
@@ -955,7 +955,7 @@ function ModelChoices({
       <div
         aria-hidden
         className={cn(
-          "pointer-events-none absolute inset-x-0 bottom-0 flex h-8 items-end justify-end bg-gradient-to-b from-transparent to-card/90 px-3 pb-1 transition-opacity",
+          "pointer-events-none flex shrink-0 justify-end px-3 pb-1 transition-opacity",
           hasMoreBelow ? "opacity-100" : "opacity-0",
         )}
       >

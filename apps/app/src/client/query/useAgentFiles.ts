@@ -8,6 +8,7 @@ import { projectReadEnabled } from "./project-read-gate";
 import { threadQueryKeys } from "./thread-query-keys";
 import { agentCatalogQueryKey } from "./useAgentCatalog";
 import { useProjectTreeViews } from "./useProjectTree";
+import { invalidateAfterWrite } from "./when-read";
 
 const AGENTS_SCHEMES = ["space", "home"] as const;
 
@@ -49,7 +50,7 @@ export async function invalidateAgentReads(
   accountId: string,
 ): Promise<void> {
   await Promise.all([
-    queryClient.invalidateQueries({ queryKey: agentFilesKey(projectId) }),
+    invalidateAfterWrite(queryClient, { queryKey: agentFilesKey(projectId) }),
     queryClient.invalidateQueries({
       queryKey: threadQueryKeys.all,
       predicate: ({ queryKey }) => queryKey[2] === "agent" && queryKey[3] === accountId,

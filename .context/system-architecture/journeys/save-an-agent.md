@@ -9,6 +9,8 @@ AI edit like any other; a chat uses a package only once it is saved.
 Does: opens an Agent's file in the Agents tab and types. To start a package from scratch, makes
 a folder under `packages/`, chooses New file in that folder and names it `mars.toml`. New file
 and Rename take the full filename; a suffix doesn't change how the editor stores the text.
+To see the package's files, chooses Open folder on the Agent row. Space files or Your files
+opens the containing folder and shows the `.agents` branch for that visit.
 
 Sees: the file autosaves like any document. Beside the Agent's name a chip reads "Unsaved", and a note says whether the file is usable and why not, in Mars's words. New chats still use the version before.
 

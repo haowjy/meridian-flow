@@ -285,6 +285,7 @@ export const wsServerMessageSchema: z.ZodType<WsServerMessage> = z.discriminated
     type: z.literal("project-chats-hint"),
     projectId: z.string().min(1),
     removedChatIds: z.array(z.string().min(1)).optional(),
+    threadSetupChanged: z.string().min(1).optional(),
     recheckTabs: z.literal(true).optional(),
   }),
   z.object({
