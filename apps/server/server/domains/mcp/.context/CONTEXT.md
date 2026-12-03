@@ -112,3 +112,7 @@ when the chat has no connection pins.
   the helper can access. `mcp_call` dispatches the same built-in as a direct call,
   without connection records. `mcp_run` only calls connection tools: its script calls can
   overlap and have connection receipts, unlike normal built-in dispatch.
+- **After a prompt rebake**, a connection describe emits `McpDescribeAfterCompaction`
+  (source `mcp.describe`, `responseId`, `names`, `ms`). The emitter compares the
+  current bake ID with the initial bake ID, so Agent swaps count too. Sum
+  `model_responses.latency_ms` by response ID to measure the cost in model time.

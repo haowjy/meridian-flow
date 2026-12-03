@@ -1,5 +1,6 @@
 import type { UserId } from "@meridian/contracts";
 import type { McpBakedConnection } from "@meridian/contracts/mcp";
+import type { ThreadId } from "@meridian/contracts/runtime";
 import type { Thread } from "@meridian/contracts/threads";
 import type { McpClient } from "@meridian-flow/runtime/mcp";
 import type { ScriptRunner } from "@meridian-flow/runtime/script";
@@ -20,7 +21,11 @@ import {
 } from "../../domains/observability/index.js";
 import type { ConnectionsPort } from "../../domains/runtime/index.js";
 import { chatMediaPrefix, type ObjectStorePort } from "../../domains/storage/index.js";
-import { readHeldSurface, type ThreadRepositories } from "../../domains/threads/index.js";
+import {
+  bakeIdInEffect,
+  readHeldSurface,
+  type ThreadRepositories,
+} from "../../domains/threads/index.js";
 
 export function createConnections(deps: {
   service: Pick<McpConnections, "resolve" | "checks" | "serverFor">;
@@ -158,11 +163,31 @@ export function createConnections(deps: {
     },
 
     async describe(caller, input) {
-      return tools.describe({
-        heldConnections: caller.connections,
-        names: input.names,
-        heldDeferred: input.heldDeferred,
-      });
+      const startedAt = Date.now();
+      const [described, thread, turns] = await Promise.all([
+        tools.describe({
+          heldConnections: caller.connections,
+          names: input.names,
+          heldDeferred: input.heldDeferred,
+        }),
+        threadOf(caller.threadId),
+        deps.repos.turns.listByThread(caller.threadId as ThreadId),
+      ]);
+      const bakeId = bakeIdInEffect(thread, turns);
+      if (bakeId && bakeId !== thread.initialPromptBakeId)
+        emitEvent(deps.eventSink, {
+          level: "info",
+          source: "mcp.describe",
+          sensitivity: "safe",
+          name: "McpDescribeAfterCompaction",
+          correlation: { threadId: thread.id, turnId: caller.turnId },
+          payload: {
+            responseId: caller.modelResponseId,
+            names: input.names.length,
+            ms: Date.now() - startedAt,
+          },
+        });
+      return described;
     },
   };
 }
