@@ -99,9 +99,12 @@ is in the [Agent definition][definitions] and [package][packages] pages.
 - **Dependencies live beside their requesters.** `resolve-level.ts` asks Mars to resolve a
   manifest of the level's chosen imports, locked at each `[taken]` row and the commit just
   reviewed. Locked trees answer from kept baselines; a GitHub subtree is fetched relative
-  to its folder but answered to Mars with repository paths. Marketplace plugins don't
-  declare Mars dependencies: they are left out of the manifest and skip resolve when imported
-  directly. If the level can't resolve, try again with just the new root and the same locks.
+  to its folder but answered to Mars with repository paths. A marketplace import names its
+  plugin in the manifest and records the plugin's content tree in `[taken.content]`, separate
+  from the marketplace checkout. Mars reads a kept plugin's manifest from that baseline.
+  Refresh reads the marketplace listing again; an older record without a content tree also
+  needs the listing until the import is rewritten. If the level can't resolve, try again with
+  just the new root and the same locks.
   Import never moves an existing dependency to another commit. If the new root still cannot
   bring its dependencies, its own files land and `[taken].unresolved` supplies one warning
   on `import.toml`.

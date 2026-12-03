@@ -15,7 +15,7 @@
   "dependencies": {
     "@aws-sdk/client-s3": "^3.1179.0",
     "@aws-sdk/s3-request-presigner": "^3.1179.0",
-    "@meridian-flow/mars-schema": "0.45.0",
+    "@meridian-flow/mars-schema": "catalog:",
     "@meridian-flow/runtime": "catalog:",
     "@meridian/agent-edit": "workspace:*",
     "@meridian/contracts": "workspace:*",
