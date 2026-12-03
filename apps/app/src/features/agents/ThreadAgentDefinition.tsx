@@ -12,10 +12,10 @@ export function ThreadAgentDefinition({ threadId }: { threadId: string }) {
     <>
       <button
         type="button"
-        className="self-start text-sm font-medium text-jade-text underline-offset-2 hover:underline"
+        className="shrink-0 text-xs font-medium text-jade-text underline-offset-2 hover:underline"
         onClick={() => setOpen(true)}
       >
-        <Trans>View this chat's Agent definition</Trans>
+        <Trans>View definition</Trans>
       </button>
       <AgentFileDialog
         open={open}

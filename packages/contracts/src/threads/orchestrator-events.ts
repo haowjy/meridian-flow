@@ -41,6 +41,7 @@ export interface ModelResponseReceivedRow {
   finishReason?: FinishReason | null;
   latencyMs?: number | null;
   requestMessageCount: number;
+  requestParams?: JsonValue;
   requestStartedAt?: string | null;
   timeToFirstTokenMs?: number | null;
   generationMs?: number | null;

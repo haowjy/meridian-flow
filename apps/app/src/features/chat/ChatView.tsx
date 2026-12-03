@@ -27,10 +27,13 @@ import {
 import { type ReactNode, useCallback, useLayoutEffect, useMemo, useReducer, useRef } from "react";
 import { useAccountEpochSignal, useAccountId } from "@/client/account/account-context";
 import { useMeridianAgent } from "@/client/copilot/MeridianCopilotProvider";
+import { useChatState } from "@/client/query/chat-state";
+import { useAgentCatalog } from "@/client/query/useAgentCatalog";
 import { useThreadAvailableSkills } from "@/client/query/useAvailableSkills";
 import { useLineage } from "@/client/query/useLineageTitle";
-import { useSetThreadOverrides, useThreadOverrides } from "@/client/query/useSetThreadOverrides";
+import { useSetThreadSetup, useThreadSetup } from "@/client/query/useSetThreadOverrides";
 import { useSpaceRole } from "@/client/query/useSpaceSharing";
+import { useThreadSwapPreview } from "@/client/query/useThreadSwapPreview";
 import { useTopChat } from "@/client/query/useTopChat";
 import {
   useIsThreadPendingCreation,
@@ -45,6 +48,7 @@ import { useSettingsNavigation } from "@/features/account/SettingsDialog";
 import type { AgentChoice } from "@/features/agents/AgentPicker";
 import type { ComposerAgentControlProps } from "@/features/agents/ComposerAgentControl";
 import { DEFAULT_AGENT_NAME } from "@/features/agents/constants";
+import { boundAgentRow, creationAgentOf, isPickable } from "@/features/agents/creation-agent";
 import {
   type ComposerChatCommand,
   type ComposerHandle,
@@ -57,6 +61,7 @@ import { useChatNavigation } from "@/features/project/routing/chat-navigation";
 import { displayThreadTitle } from "@/lib/thread-title";
 import { prewarmMarkdownStreaming } from "@/rich-content/markdown-stream-service";
 import { TranscriptLinkNavigationContext } from "@/rich-content/TranscriptReference";
+import { AdaptiveSwapBanner, isSwapBannerVisible } from "./AdaptiveSwapBanner";
 import { type ChatCardHandlers, ChatCardsProvider, sameChatCards } from "./ChatCards";
 import { ChatComposer } from "./ChatComposer";
 import { ChatContextNavigationProvider } from "./ChatContextNavigation";
@@ -521,7 +526,14 @@ export function ChatView({
       canOpen: openThread !== null,
     });
   const inheritedView = inherited.view;
-  const overrides = useThreadOverrides(threadId, activeThread?.overrides ?? NO_OVERRIDES);
+  const { overrides, boundAgent, pendingAgent } = useThreadSetup(
+    threadId,
+    activeThread?.overrides ?? NO_OVERRIDES,
+    {
+      name: activeThread?.agentName ?? null,
+      definitionRevisionId: activeThread?.agentDefinitionRevisionId ?? null,
+    },
+  );
   const forkTurn = useCommittedEvent((originTurnId: string) => {
     if (!activeThread || !openThread) return;
     const deps: DerivationDeps = { accountId, accountSignal, threadActions: actions };
@@ -612,9 +624,54 @@ export function ChatView({
   const handoffFromLatest = useCommittedEvent((choice: AgentChoice) => {
     if (handoffCutoff) handoffTurn(handoffCutoff, choice);
   });
-  const setOverrides = useSetThreadOverrides(threadId);
-  const agentName = activeThread?.agentName ?? null;
-  const agentRevisionId = activeThread?.agentDefinitionRevisionId ?? null;
+  const setThreadSetup = useSetThreadSetup(threadId, projectId);
+  const chatState = useChatState(projectId, threadId);
+  const agentCatalog = useAgentCatalog(Boolean(handoffCutoff && !readOnlyChat), projectId);
+  const catalogAgents = agentCatalog.agents ?? [];
+  const boundCatalogAgent = boundAgentRow(catalogAgents, boundAgent);
+  const swapPreview = useThreadSwapPreview({
+    threadId,
+    enabled: Boolean(handoffCutoff && !readOnlyChat && !running),
+    coldAt: chatState.coldAt,
+    boundRevisionId: boundAgent.definitionRevisionId,
+    candidate: {
+      agent: pendingAgent,
+      modelId: overrides.model,
+      effort: overrides.effort,
+    },
+    turnKey: latestCompleteTurnId,
+  });
+  const swapCold = isSwapBannerVisible(swapPreview);
+  const handleRevertWarmSetup = useCommittedEvent(
+    (prev: NonNullable<NonNullable<typeof swapPreview>["previousWarmSetup"]>) => {
+      const prevCatalogAgent = catalogAgents.find((agent) => agent.slug === prev.agentSlug);
+      const prevDefaultModel = prevCatalogAgent?.model ?? null;
+      const prevDefaultEffort =
+        prevCatalogAgent?.modelDefaults?.find((entry) => entry.model === prev.modelId)?.effort ??
+        prevCatalogAgent?.effort ??
+        null;
+      setThreadSetup({
+        agent: {
+          selection: {
+            slug: prev.agentSlug,
+            definitionRevisionId: prev.definitionRevisionId,
+          },
+          slug: prev.agentSlug,
+          name: prev.agentName,
+        },
+        overrides: {
+          model: prev.modelId === prevDefaultModel ? null : prev.modelId,
+          effort: prev.effort === prevDefaultEffort ? null : prev.effort,
+        },
+      });
+    },
+  );
+  const handleStartNewChatFromBanner = useCommittedEvent(() => {
+    if (!handoffCutoff) return;
+    if (boundCatalogAgent && isPickable(boundCatalogAgent)) {
+      handoffFromLatest({ agent: creationAgentOf(boundCatalogAgent), overrides });
+    }
+  });
   const composerAgent = useMemo<ComposerAgentControlProps>(
     () =>
       handoffCutoff
@@ -622,19 +679,20 @@ export function ChatView({
             mode: "started",
             projectId,
             threadId,
-            bound: { name: agentName, definitionRevisionId: agentRevisionId },
+            bound: boundAgent,
             overrides,
-            onOverridesChange: setOverrides,
+            cold: swapCold,
+            onSetupChange: setThreadSetup,
             onHandoff: handoffFromLatest,
           }
-        : { mode: "readonly", name: agentName ?? DEFAULT_AGENT_NAME, overrides },
+        : { mode: "readonly", name: boundAgent.name ?? DEFAULT_AGENT_NAME, overrides },
     [
-      agentName,
-      agentRevisionId,
+      boundAgent,
       handoffCutoff,
       handoffFromLatest,
       overrides,
-      setOverrides,
+      setThreadSetup,
+      swapCold,
       projectId,
       threadId,
     ],
@@ -714,6 +772,21 @@ export function ChatView({
                     writeMode={controls.writeMode}
                     onWriteModeChange={handleWriteModeChange}
                     composerStrip={composerStrip}
+                    swapBanner={
+                      swapCold ? (
+                        <AdaptiveSwapBanner
+                          preview={swapPreview}
+                          currentAgentSlug={boundCatalogAgent?.slug ?? null}
+                          currentModelId={overrides.model ?? boundCatalogAgent?.model ?? null}
+                          onRevert={handleRevertWarmSetup}
+                          onStartNewChat={
+                            boundCatalogAgent && isPickable(boundCatalogAgent)
+                              ? handleStartNewChatFromBanner
+                              : undefined
+                          }
+                        />
+                      ) : undefined
+                    }
                     fileDropActive={fileDrop.over}
                     availableSkills={availableSkills.skills}
                     referenceCatalog={referenceCatalog}

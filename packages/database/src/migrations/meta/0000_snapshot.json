@@ -983,6 +983,12 @@
           "primaryKey": false,
           "notNull": true
         },
+        "agent": {
+          "name": "agent",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": false
+        },
         "baked_skill_slugs": {
           "name": "baked_skill_slugs",
           "type": "jsonb",

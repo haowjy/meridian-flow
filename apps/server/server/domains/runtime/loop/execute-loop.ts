@@ -54,6 +54,7 @@ import { errorTerminal, RequestPreparationError } from "./run-failure.js";
 import type { RunLoopInput } from "./run-turn-port.js";
 import { settleSummaryResponses } from "./settle-summary-responses.js";
 import { mapStreamEvent } from "./streaming.js";
+import { resolvedEffort } from "./thread-setup.js";
 import { dispatchToolCall, reduceToolBatch, type ToolDispatchOutcome } from "./tool-dispatch.js";
 import type { AssembledNextTurnContext } from "./turn-context-assembly.js";
 
@@ -483,6 +484,16 @@ export async function executeLoop({
         const planningBlockIds = credited.ids();
         thread = built.thread;
         const request = built.request;
+        const mediaLinkWindowSeconds = requestCarriesMediaLink(request)
+          ? linkWindowSeconds(built.resolvedModel, thread.kind, deps.mediaLinkWindowSeconds)
+          : undefined;
+        const requestParams = {
+          mediaLinkWindowSeconds: mediaLinkWindowSeconds ?? null,
+          modelId: request.model ?? deps.gateway.getDefaultModel() ?? null,
+          effort: request.reasoning ?? null,
+          wire: built.resolvedModel?.wire ?? null,
+          resolvedEffort: resolvedEffort(built.resolvedModel ?? undefined, request.reasoning),
+        };
         const gatewayCallId = crypto.randomUUID();
         request.correlation = {
           gatewayCallId,
@@ -500,15 +511,7 @@ export async function executeLoop({
             model: built.resolvedModel,
             now: Date.now(),
             knownLocalTurns: allTurns,
-            ...(requestCarriesMediaLink(request)
-              ? {
-                  mediaLinkWindowSeconds: linkWindowSeconds(
-                    built.resolvedModel,
-                    thread.kind,
-                    deps.mediaLinkWindowSeconds,
-                  ),
-                }
-              : {}),
+            mediaLinkWindowSeconds,
           });
         } catch (cause) {
           predictedCacheState = { state: "cold", reason: "facts_unavailable" };
@@ -673,6 +676,7 @@ export async function executeLoop({
                 computedCost: call.cost,
                 result: { ...result, content: [], toolCalls: [], finishReason: "error" },
                 requestMessageCount: request.messages.length,
+                requestParams,
                 predictedCacheState,
                 blockSeq: 0,
                 inboxAckIds: [],
@@ -711,6 +715,7 @@ export async function executeLoop({
               responseId: call.responseId,
               computedCost: call.cost,
               requestMessageCount: request.messages.length,
+              requestParams,
               predictedCacheState,
             });
           }
@@ -732,6 +737,7 @@ export async function executeLoop({
           responseId: call.responseId,
           computedCost: call.cost,
           requestMessageCount: request.messages.length,
+          requestParams,
           predictedCacheState,
           blockSeq,
           inboxAckIds,

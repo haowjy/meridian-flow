@@ -13,6 +13,8 @@ cache warmth.
 A chat can run on another model and at another reasoning setting than its Agent's:
 `threads.model_override` and `threads.effort_override`, set together by the `thread_set_overrides`
 command and never part of the binding, so a compaction's binding refresh keeps them.
+The same command can select a saved Agent revision. Selection changes the bound
+Agent and overrides, not the active prompt bake.
 The Agent catalog's `effectiveBinding` supplies the next turn's model,
 effort. The runtime reuses those settings between tool steps. Tool permission
 comes from the retained binding and its spawn ancestors, not from the model.
@@ -48,8 +50,8 @@ automatic compaction in the middle of a long reply continues that reply as the
 successor (`continuingTask`), so the rest of the reply runs on the new
 definition: prompt, tools, permission and model can change partway through
 what the writer sees as one reply. Forks keep the
-source binding and cutoff bake; only handoff selects a different Agent and
-starts unbaked.
+source cutoff bake when they keep its Agent. A handoff to a different Agent starts
+unbaked.
 
 The composed prompt layers the Agent body, additive overlay, frozen Work
 context, available skills/descriptions, preloaded skill bodies, named spawn
@@ -74,11 +76,19 @@ bake. Live policy still gates execution each turn; freezing pins
 what the model is told, not what dispatch can execute. A missing frozen tool
 returns an ordinary tool result.
 
-`beginPromptEpoch` is the named transactional rebake operation, used by the
-compaction successor. It hashes live parts, reuses the row when bytes match,
-and commits the epoch with the turn. Deploys, Agent revision changes, model
-changes, and cache timers never rebake a live thread. Mid-thread Work refreshes,
-notices, child results, and skill bodies are durable conversation turns instead.
+A bake records the Agent slug and revision it came from. At run start, request
+preparation compares that identity with the selected Agent. If they differ, it
+composes a new prompt and commits a blockless swap epoch with the reply
+reservation, under the same thread lock. Selecting another Agent and then
+switching back before sending doesn't write a boundary. An Agent swap removes
+older reasoning from Anthropic request projection, not from the stored turns.
+Saving an Agent file, picking a model or effort, deploying, and waiting out
+the cache never write an epoch on their own.
+
+The compaction successor completes its boundary with `beginPromptEpoch`;
+`rebakeThread` uses the same bake writer and appends a blockless boundary.
+Mid-thread Work refreshes, notices, child results and skill bodies use their own
+conversation turns.
 
 Request preparation loads Agent, prefix, history and reference state once, then
 can render the prepared context again with the optional Scratch-update marker.
@@ -107,6 +117,13 @@ that owns its cutoff turn. Prediction columns are non-null so the audited
 summarizer decision always stores one. A deploy that changes rendered hints
 costs one cold prefix per affected open chat. The durable prediction can still
 say warm on that request because the bake and model have not changed.
+
+The swap preview uses the same prefix predictor as the loop. It compares the
+effective model and resolved effort with the last assistant response, not the
+settings currently selected in the picker. On a cold read it prices the prior
+response's input at the new model's cold and warm writer rates, including margin.
+It returns no estimate under one credit. It checks reasoning only in the active
+prompt projection, which may retain a tail from before compaction.
 
 The loop places no cache breakpoints. The Anthropic adapter marks the wire
 request itself (system, and the two latest user turns) for explicit-cache

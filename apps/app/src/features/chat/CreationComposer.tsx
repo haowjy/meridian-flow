@@ -1,8 +1,9 @@
 import { t } from "@lingui/core/macro";
 import type { ThreadListItem } from "@meridian/contracts/protocol";
-import { NO_OVERRIDES } from "@meridian/contracts/threads";
+import { NO_OVERRIDES, type ThreadOverrides } from "@meridian/contracts/threads";
 import { isWorkArchived, type Work } from "@meridian/contracts/works";
-import { useEffect, useMemo, useRef } from "react";
+import { useCallback, useEffect, useMemo, useRef } from "react";
+import { useSharedAccountSettings } from "@/client/account/AccountSettingsProvider";
 import { workClosedSentence } from "@/client/query/owner-fate-copy";
 import { useAgentCatalog } from "@/client/query/useAgentCatalog";
 import { useSelectionAvailableSkills } from "@/client/query/useAvailableSkills";
@@ -10,7 +11,7 @@ import { useProjectThreads } from "@/client/query/useProjectThreads";
 import { useWorks, workFromSnapshot } from "@/client/query/useWorks";
 import { InlineErrorRow } from "@/components/app/InlineErrorRow";
 import { DEFAULT_AGENT_SLUG, pickableAgents } from "@/features/agents";
-import { boundAgentRow } from "@/features/agents/creation-agent";
+import { boundAgentRow, creationAgentOf } from "@/features/agents/creation-agent";
 import { Composer, type ComposerHandle } from "@/features/chat/composer";
 import { chatUploadPort } from "@/features/chat/composer/chat-upload-port";
 import { useNewChatConnectionMarks } from "@/features/connections/NewChatConnectionMarks";
@@ -50,18 +51,51 @@ export function CreationComposer({
   const works = useWorks(projectId);
   const connectionMarks = useNewChatConnectionMarks(projectId);
   const agents = useAgentCatalog(true, projectId);
+  const accountSettings = useSharedAccountSettings();
+  const composerSetup = accountSettings.value.composerSetup;
+  const rememberedOverrides = useCallback(
+    (slug: string): ThreadOverrides => {
+      const saved = composerSetup?.perAgent?.[slug];
+      return {
+        model: saved?.model ?? null,
+        effort: saved?.effort ?? null,
+      };
+    },
+    [composerSetup],
+  );
+  const persistComposerSetup = useCallback(
+    (slug: string, nextOverrides: ThreadOverrides) => {
+      const nextPerAgent = { ...(composerSetup?.perAgent ?? {}) };
+      if (nextOverrides.model === null && nextOverrides.effort === null) {
+        delete nextPerAgent[slug];
+      } else {
+        nextPerAgent[slug] = { model: nextOverrides.model, effort: nextOverrides.effort };
+      }
+      accountSettings.preference("composerSetup").change({
+        lastAgentSlug: slug,
+        perAgent: nextPerAgent,
+      });
+    },
+    [accountSettings, composerSetup],
+  );
   const choices = creation.choices;
   const pickable = pickableAgents(agents.agents ?? []);
   const { threads } = useProjectThreads(projectId);
   const newest = newestPrimaryThread(threads);
+  const rememberedAgent = composerSetup?.lastAgentSlug
+    ? (pickable.find((item) => item.slug === composerSetup.lastAgentSlug) ?? null)
+    : null;
   const defaultAgent =
+    rememberedAgent ??
     (newest &&
       boundAgentRow(pickable, {
         name: newest.agentName,
         definitionRevisionId: newest.agentDefinitionRevisionId,
       })) ??
     pickable.find((agent) => agent.slug === DEFAULT_AGENT_SLUG);
-  const agent = choices?.agent ?? defaultAgent ?? null;
+  const agent = choices?.agent ?? (defaultAgent ? creationAgentOf(defaultAgent) : null);
+  const activeOverrides =
+    choices?.overrides ?? (agent ? rememberedOverrides(agent.slug) : NO_OVERRIDES);
   const availableSkills = useSelectionAvailableSkills(agent?.selection ?? null, projectId);
   const scope = useWorkScope(projectId);
   const workId = choices?.workId ?? scope.workId;
@@ -99,7 +133,7 @@ export function CreationComposer({
           workDraftId: work.isNoWork ? null : shownDraft(work),
           ...(choices?.aiWriteMode ? { aiWriteMode: choices.aiWriteMode } : {}),
           agent,
-          overrides: choices?.overrides ?? NO_OVERRIDES,
+          overrides: activeOverrides,
         }
       : undefined;
   const unavailableWork =
@@ -141,9 +175,14 @@ export function CreationComposer({
         externalChange={creation.draft.externalChange}
         ref={composerRef}
         autoFocus={false}
-        onSubmit={async (envelope) =>
-          Boolean(choicesReady && context && creation.submit(envelope, context))
-        }
+        onSubmit={async (envelope) => {
+          if (!choicesReady || !context) return false;
+          const sent = creation.submit(envelope, context);
+          if (sent && context.agent.slug !== composerSetup?.lastAgentSlug) {
+            persistComposerSetup(context.agent.slug, context.overrides);
+          }
+          return sent;
+        }}
         onDraftChange={creation.draft.updateDraft}
         referenceCatalog={references}
         availableSkills={availableSkills.skills}
@@ -172,11 +211,13 @@ export function CreationComposer({
             noWork={works.noWork}
             worksStatus={works.isError ? "error" : worksReady ? "ready" : "loading"}
             agent={agent}
-            overrides={choices?.overrides ?? NO_OVERRIDES}
+            overrides={activeOverrides}
+            rememberedOverrides={rememberedOverrides}
             writeMode={writeMode}
-            onAgentChange={(next) =>
-              creation.updateChoices({ agent: next.agent, overrides: next.overrides })
-            }
+            onAgentChange={(next) => {
+              creation.updateChoices({ agent: next.agent, overrides: next.overrides });
+              persistComposerSetup(next.agent.slug, next.overrides);
+            }}
             onWorkChange={(selected) =>
               creation.updateChoices({ workId: selected.id, aiWriteMode: writeMode })
             }

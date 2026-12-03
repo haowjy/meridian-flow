@@ -647,7 +647,7 @@ export const Composer = forwardRef<ComposerHandle, ComposerProps>(function Compo
         </div>
       ) : null}
       {takeover ? <div>{takeover}</div> : null}
-      <div className={cn(takeover && "hidden")}>
+      <div data-composer-wrap="" className={cn(takeover && "hidden")}>
         {attached}
         <div
           data-composer=""
