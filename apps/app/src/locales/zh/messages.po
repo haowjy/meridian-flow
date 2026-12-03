@@ -1518,8 +1518,8 @@ msgid "Can't format code blocks."
 msgstr ""
 
 #: src/features/editor/surfaces/toolbar/toolbar-copy.ts
-msgid "Can't format inline code."
-msgstr ""
+#~ msgid "Can't format inline code."
+#~ msgstr ""
 
 #: src/features/editor/surfaces/toolbar/toolbar-copy.ts
 msgid "Can't format this block."

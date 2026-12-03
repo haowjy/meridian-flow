@@ -14,17 +14,19 @@ boxes at most. Where a page has one main path, its arrows are numbered.
 
 - [System](system.md): what runs, and what happens when a writer sends a message.
 - [Code](code.md): the apps and packages as layers. Its arrows mean "uses" and carry no numbers.
-[Server](server.md), [App](app.md) and [www](www.md) open from their boxes on System and Code.
-  Their groups open child pages, `server-<group>.md` and `app-<group>.md`.
-
-[Journeys](journeys/index.md): what a writer does and sees, step by step, linked to the boxes and
-  state machines behind each step.
-[Flows](flows/index.md): the calls underneath a journey step, as sequence diagrams.
-[Dependencies](dependencies.md): the import rules, and where the code breaks them.
-[State machines](../state-machines/index.md): pages that sit beside the code they describe. A box
-  links each one.
 
 A box with an `Opens` line links to another level page (System before Code), tracing a path such as `System › Server › conversation`.
+
+## Beside the pages
+
+- [Server](server.md), [App](app.md) and [www](www.md) open from their boxes on System and Code.
+  Server and App groups open child pages named `server-<group>.md` and `app-<group>.md`.
+- [Journeys](journeys/index.md): what a writer does and sees, step by step, linked to the boxes and
+  state machines behind each step.
+- [Flows](flows/index.md): the calls underneath a journey step, as sequence diagrams.
+- [Dependencies](dependencies.md): the import rules, and where the code breaks them.
+- [State machines](../state-machines/index.md): pages that sit beside the code they describe. A box
+  links each one.
 
 ## Editing
 
@@ -34,7 +36,8 @@ part of the app build or its dev tunnels. Pass a port as the last argument to
 `pnpm atlas` if 4848 is in use.
 
 Run `pnpm check:atlas` after editing; `pnpm check` runs it too. It checks links,
-coverage, service pages, state machines, solid code arrows and dependency rows.
+coverage, service pages, state machines, solid code arrows and dependency rows. Coverage includes
+each app’s top-level source directories and the feature, app core and server domain directories below them.
 [The engine README](../../tools/atlas/README.md) gives the full page and config format.
 Fix the engine in the atlas skill, then copy it here unchanged.
 
@@ -45,7 +48,7 @@ Fix the engine in the atlas skill, then copy it here unchanged.
   line, and one page named after the app (`apps/worker` → `worker.md`) whose boxes cover its code;
   its groups' pages are `worker-<group>.md`. `tools/` holds no services and is outside this rule.
 - **A change that changes a writer journey updates that journey in the same commit.**
-- **A change that adds a runtime tie listed in `dependencies.md` is a regression**; one that removes a tie deletes its row. The domain rules need no row: `pnpm check:domains` enforces them.
+- **A new runtime tie is a regression.** Never add a runtime row to `dependencies.md`; delete it with its import. The domain rules need no row: `pnpm check:domains` enforces them.
 - **Keep words and arrows true at run time:** read the box you touched and ask whether its words
   and its arrows still match the code.
 
@@ -135,7 +138,8 @@ The numbered steps under the diagram link to boxes and state machines, and
 The rules in prose, then a table with one row per break: `| from | to | rule | example file |`.
 `from` and `to` are named by their last path segment (`runtime`, `lib`, `contracts`, `server`).
 `rule` names one of the rules written in prose in [dependencies.md](dependencies.md). Only value
-imports count: a type-only import is not run-time coupling.
+imports count for package-to-app breaks. The runtime table lists individual files and counts type-only
+imports too.
 
 ### A journey page
 

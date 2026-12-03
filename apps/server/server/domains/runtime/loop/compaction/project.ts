@@ -1,15 +1,12 @@
 import { referenceOccurrenceContent } from "@meridian/contracts/protocol";
-import type { Block, JsonObject, PromptBake, Thread, Turn } from "@meridian/contracts/threads";
+import type { Block, JsonObject, Thread, Turn } from "@meridian/contracts/threads";
 import { z } from "zod";
-import type { PromptBakeRepository } from "../../../threads/index.js";
 import {
-  activeCompaction,
   bakeIdInEffect,
   type CompactionPlanMetadata,
   CompactionPlanMetadataCodec,
   classifyHistoryItem,
   compactionSummaryMetadata,
-  heldSurfaceAt,
   inactiveToolUpdateIds,
   isToolUpdateTurn,
   orderTurnsByPosition,
@@ -113,12 +110,18 @@ function summaryTurn(
   };
 }
 
-function projectActiveHistory(
+export function projectActiveHistory(
   effectiveTurns: readonly Turn[],
   effectiveBlocks: readonly Block[],
-  threadRef: string | null,
-  compactionBake?: PromptBake | null,
+  thread: Pick<Thread, "id" | "initialPromptBakeId" | "ref">,
+  { startsNewEpoch = false } = {},
 ): ActiveHistoryProjection {
+  const bakeId = startsNewEpoch ? null : bakeIdInEffect(thread, effectiveTurns);
+  const unseen = inactiveToolUpdateIds(effectiveTurns, bakeId);
+  if (unseen.size > 0) {
+    effectiveTurns = effectiveTurns.filter((turn) => !unseen.has(turn.id));
+    effectiveBlocks = effectiveBlocks.filter((block) => !unseen.has(block.turnId));
+  }
   const uncompacted = (): ActiveHistoryProjection => ({
     turns: [...effectiveTurns],
     blocks: [...effectiveBlocks],
@@ -143,7 +146,7 @@ function projectActiveHistory(
     }));
   const activeCompaction = completeCompactions.at(-1);
   if (!activeCompaction) return uncompacted();
-  if (!threadRef)
+  if (!thread.ref)
     throw new Error(`Thread ${activeCompaction.turn.threadId} has no ref for compaction summary`);
 
   const { turn: compaction, metadata, props } = activeCompaction;
@@ -176,10 +179,7 @@ function projectActiveHistory(
     canRetain: (turn) => retainable.get(turn.id) ?? true,
   });
   const afterCompaction = turns.filter((turn) => turn.position > compaction.position);
-  const historyReadable =
-    compactionBake?.id === compaction.promptBakeId &&
-    Object.hasOwn(heldSurfaceAt(compactionBake, turns).builtins, "thread_history");
-  const synthetic = summaryTurn(compaction, props.summary, historyReadable);
+  const synthetic = summaryTurn(compaction, props.summary, metadata.historyReadable ?? false);
   const projectedTurns = [synthetic.turn, ...tail.map(({ turn }) => turn), ...afterCompaction].map(
     (turn, position) => ({ ...turn, position }),
   );
@@ -232,24 +232,4 @@ export function projectCompactedHistory(
   );
   const included = new Set(blocks.map((block) => block.turnId));
   return { turns: projection.turns.filter((turn) => included.has(turn.id)), blocks };
-}
-
-export async function projectActiveHistoryWithBakes(
-  turns: readonly Turn[],
-  blocks: readonly Block[],
-  thread: Pick<Thread, "id" | "ref" | "initialPromptBakeId">,
-  promptBakes: Pick<PromptBakeRepository, "findById">,
-  { startsNewEpoch = false } = {},
-): Promise<ActiveHistoryProjection> {
-  const activeBakeId = startsNewEpoch ? null : bakeIdInEffect(thread, turns);
-  const unseen = inactiveToolUpdateIds(turns, activeBakeId);
-  if (unseen.size) {
-    turns = turns.filter((turn) => !unseen.has(turn.id));
-    blocks = blocks.filter((block) => !unseen.has(block.turnId));
-  }
-  const compaction = activeCompaction(turns);
-  const bake = compaction?.promptBakeId
-    ? await promptBakes.findById(compaction.promptBakeId)
-    : null;
-  return projectActiveHistory(turns, blocks, thread.ref, bake);
 }

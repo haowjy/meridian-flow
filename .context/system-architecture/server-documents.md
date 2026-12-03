@@ -46,6 +46,7 @@ Holds each document's Live text in a Loro room stored as `document_snapshots` ro
 - Kind: domain
 - Paths: `apps/server/server/domains/collab`
 - Docs: [CONTEXT](../../apps/server/server/domains/collab/.context/CONTEXT.md), [AGENTS](../../apps/server/server/domains/collab/AGENTS.md)
+- Opens: [Drafts: Apply, Discard, Undo](draft-review.md)
 
 ## context
 

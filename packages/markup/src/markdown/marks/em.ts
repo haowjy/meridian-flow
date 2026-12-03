@@ -3,8 +3,8 @@ import type { MarkCodec } from "../../types.js";
 export const emMarkCodec: MarkCodec<{ type: string }> = {
   name: "em",
 
-  serialize(text) {
-    return `*${text}*`;
+  serialize(children) {
+    return [{ type: "emphasis", children }];
   },
 
   parse(ast) {

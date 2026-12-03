@@ -36,6 +36,7 @@ have it:
 | Connection status | Whether a writer's MCP connection works: no result, connected, unreachable, needs sign-in | [mcp](../../apps/server/server/domains/mcp/.context/state-machines.md) |
 | Connection tool pin | Whether the current address still needs a listing, has a pin, or has no pin | [mcp](../../apps/server/server/domains/mcp/.context/state-machines.md#tool-selection-and-pin) |
 | Thread trash | Whether a chat is in the Trash | [threads](../../apps/server/server/domains/threads/.context/state-machines.md) |
+| Lineage draft | Whether a No Work draft and Scratch are live or frozen | [threads](../../apps/server/server/domains/threads/.context/state-machines.md#lineage-draft) |
 | Work archive, Work delete | Whether a Work is available | [projects](../../apps/server/server/domains/projects/.context/state-machines.md) |
 | Stripe refund | The furthest status the ledger has seen for one refund | [billing](../../apps/server/server/domains/billing/.context/state-machines.md) |
 | Import, import entry | An import job and each file in it | [import](../../apps/server/server/domains/import/.context/state-machines.md) |
@@ -67,6 +68,7 @@ have it:
 | Tree list connection | One tab's view of its list's connection: waiting, synced, offline, denied, unauthenticated or broken | [core/tree-list](../../apps/app/src/core/tree-list/.context/state-machines.md) |
 | Sync pill outage phase | Whether the pill is awaiting or confirming an outage | [features/editor](../../apps/app/src/features/editor/.context/state-machines.md) |
 | Upload store | One file being sent from the editor or composer, plus server-status checks for foreign tokens | [core/uploads](../../apps/app/src/core/uploads/.context/state-machines.md) |
+| Foreign upload status | What an editor learns about an upload token owned elsewhere | [core/uploads](../../apps/app/src/core/uploads/.context/state-machines.md#foreign-token-server-check) |
 | Chat submission | One sent message, from the journal to the server's answer | [client/chat-submissions](../../apps/app/src/client/chat-submissions/.context/state-machines.md) |
 | Composer toolbar | Which toolbar surface is open, and whether it is locked | [composer-toolbar](../../apps/app/src/features/chat/composer/toolbar/.context/state-machines.md) |
 | Composer Work binding | The Work picker while a chat changes Work | [features/chat](../../apps/app/src/features/chat/.context/state-machines.md) |
@@ -74,9 +76,12 @@ have it:
 | Fork and handoff creation | A chat created from another, before the server has it | [features/chat](../../apps/app/src/features/chat/.context/state-machines.md) |
 | Import creation, local upload phase | This tab's part in an import | [features/import](../../apps/app/src/features/import/.context/state-machines.md) |
 | Draft paragraph text | Whether a draft paragraph reads Live or its own text doc | [document model](../../packages/document-model/.context/state-machines.md) |
+| Discarded change | A change held by a Discard record until Undo, an unread draft write, or fork retirement | [document model](../../packages/document-model/.context/state-machines.md#discarded-changes) |
 | Review changes | Whether a draft page reviews its changes, against what, and the change in focus | [features/draft-review](../../apps/app/src/features/draft-review/.context/state-machines.md) |
-| A press's Undo | One Apply, Discard or turn's restore (its card's Undo): sent, in force, being undone, or ended; the sidebar, a notice and the editor's Ctrl+Z offer Undo, and a restore's card offers Redo and reads it by turn and draft | [features/draft-review](../../apps/app/src/features/draft-review/.context/state-machines.md) |
+| A press's Undo | One Apply, Discard or restore: sent, in force, being undone or ended; a notice, the sidebar and the editor share its Undo | [features/draft-review](../../apps/app/src/features/draft-review/.context/state-machines.md#a-presss-undo) |
+| A turn’s draft Undo and Redo | What one receipt offers for a turn and draft; the stored restore id lets other tabs and reloads offer Redo | [features/draft-review](../../apps/app/src/features/draft-review/.context/state-machines.md#a-turns-restore-on-its-card) |
 | Package Save word | What the last Save or Undo of one Agent package says where its state shows | [features/agents](../../apps/app/src/features/agents/.context/state-machines.md) |
+| Save Undo | One package Save’s Undo offer and its settlement | [features/agents](../../apps/app/src/features/agents/.context/state-machines.md#save-undo) |
 | Definition view | Fields, held fields, or Source for one open Agent or skill file | [features/agents](../../apps/app/src/features/agents/.context/state-machines.md#definition-view-fields--source) |
 | Agent import | The import dialog's phases (paste, inspecting, review, importing, result), surviving close during import | [features/agents](../../apps/app/src/features/agents/.context/state-machines.md#agent-import) |
 | Package Update | One import package's in-flight Update or Undo update and its last result, surviving dialog close | [features/agents](../../apps/app/src/features/agents/.context/state-machines.md#package-update) |

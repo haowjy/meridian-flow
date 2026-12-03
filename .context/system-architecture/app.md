@@ -120,7 +120,7 @@ The editor core: document sessions, the socket to the server, the tree list.
 
 Shared UI, helpers and rich text.
 
-`components` (UI primitives and the composer), `hooks`, `lib` (utils, i18n and formatting) and `rich-content` (Markdown through the markup codec).
+`components` (UI primitives, link chips and notices), `hooks`, `lib` (utils, i18n and formatting) and `rich-content` (Markdown through the markup codec).
 
 - Kind: group
 - Opens: [Shared](app-shared.md)

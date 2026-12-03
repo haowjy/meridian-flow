@@ -108,7 +108,7 @@ membership at commit, and a document can move into the folder while the command 
   change (`access-changed:<why>` names the cause) the room shows read-only at once and the new
   `JoinResponseOk` permission decides; for a server error the rejoin sends what the server lacks.
   Any other `RoomError` ends the room `terminal`. A read permission sends no `DocUpdate`.
-- Close code `PERMISSION_DENIED` ends the room `unauthorized`. `AUTH_FAILED` makes it
+- Close code `AUTH_FAILED` makes the room
   `signed-out`, which retries like any other close: with backoff (`RETRY_MS`), at once for a
   `rejoin` close or a retry-now hint. It stays `signed-out` across the retries' other closes until
   a Join is answered.

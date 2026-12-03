@@ -14,8 +14,7 @@ of this ([design](https://github.com/haowjy/meridian-flow-docs/tree/main/work/sh
   transport-tagged `spec`, the writer’s selected tool names, the current pin and whether a listing is needed, a **settings version**, soft delete, and the status
   columns ([state machine](state-machines.md)). Removal is soft so Undo brings back the selection, the pin and the token. A sweep on the recovery scheduler (`mcp-removed-purge`) deletes a connection removed
   more than 30 days ago, with its pins and token; its `mcp_calls` rows stay with their chats.
-- `mcp_pins`: insert-only (a trigger, as for `prompt_bakes`); a re-pin is a new row. A thread's
-  bake will hold pin ids, so a pin's bytes never change.
+- `mcp_pins`: insert-only (a trigger, as for `prompt_bakes`); a re-pin is a new row. Bakes and tool updates can name the same pin id, so a pin's bytes never change.
 - `mcp_connection_tokens`: keyed on (connection, account), AES-256-GCM under `MCP_TOKEN_KEY`
   (`domain/token-cipher.ts`). The ciphertext is bound to its connection and account. A token is
   never sent to the app (the list says "set" or "not set") and never logged. A 401 is worded from what was sent (`signInReason` in `domain/connection-checks.ts`): no token, a refused token, or a token that could not be opened; the app offers Add a token or Update the token from `tokenSet`. A key that no longer
@@ -43,7 +42,8 @@ of this ([design](https://github.com/haowjy/meridian-flow-docs/tree/main/work/sh
   what the old address listed, so the connection is absent from new chats until the new address
   lists matching tools. A stale or failed reachability check alone never hides a pin. On the first
   successful listing for the edited settings, pin the available subset and stop recovering,
-  even if none matched. A chat that already holds a pin keeps its snapshot.
+  even if none matched. A running reply keeps its held pin; the next run of
+  an open chat can announce a changed or missing pin without replacing the bake.
   See [the recovery states](state-machines.md#tool-selection-and-pin).
 - **Starting a chat never waits for a check**, and a check runs no tool.
 

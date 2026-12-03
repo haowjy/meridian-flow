@@ -40,7 +40,8 @@ ProseMirror's commands run over every range.
   un-fencing a diagram is the same loss as converting one to a heading.
 - **Marks** land per node, so they refuse only when nothing in the selection can take them. A table cell is prose: it
   refuses to become a heading and takes bold, which matters most for a selected table. Availability comes from
-  `editor.can().setMark`, so the matrix can't advertise what dispatch refuses.
+  `editor.can().setMark`, so the matrix can't advertise what dispatch refuses. A selection can cross prose blocks
+  without covering any markable content, such as when it spans only a paragraph break or empty table cells.
 
 `turnIntoBlockType` is a true toggle: choosing the current type returns the block to a paragraph. Heading levels
 are the schema's `HEADING_LEVELS`; Turn into, the toolbar's heading menu and slash all run the paragraph's

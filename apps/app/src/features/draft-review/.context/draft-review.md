@@ -38,7 +38,7 @@ fields in its stored slot (`ShownDocument`). `useHostReviewMode` reads whichever
   named by one of its members, which a press takes; a link may name any member (`members`). It publishes the rows to the host's `ReviewSurface` for the review bar and "Review N changes". The layout
   (Inline or Side by side) is a device preference, not in the address; Side by side gives every
   row both columns, an empty cell where one side has nothing.
-- **A row's pair** presses that change (`startChange`, scope `change`). The row hides at once, the
+- **A row's pair** presses that change (`pressChange`, scope `change`). The row hides at once, the
   focus moves to the next row.
 - **Against another draft or file** (`ReviewTargetPicker`, `useReviewReference`): the page holds
   the other room open for as long as it compares (another draft's fork of this document; the other
@@ -119,8 +119,9 @@ Work's notice (`workNoticeKey`) speaks on every section. Apply all sends once on
 items to Trash, the inline Changes section and chat strip report how many with the same press's Undo. The
 count comes from the server's tree replay, not from the rows that were pending at click time.
 
-A press's Undo always runs, whatever was written since: every row it pressed comes
-back pending.
+A press's Undo takes back its own changes on the lists still usable for that action. It
+leaves skipped lists alone. If no record is still undoable (for example, the room's
+history was cut), Undo does not reconstruct it.
 
 ## A Work's drafts
 
@@ -132,9 +133,10 @@ has it. The draft the shell shows is remembered per tab (`useShownWorkDraft`); D
 Live, and its notice is the project's delete notice (`deleteNoticeKey`) on main's document or
 Recently opened, whose Undo changes nothing on screen. With several drafts the Changes list has a
 heading per draft and its `Discard all` · `Apply all` presses the Work. The tab reads every draft's
-list itself (`useDraftLists`, `useDraftsTreeChanges`) and its sections only draw, so Apply all
-takes exactly the rows on screen. The chat's draft dock lists its own draft's files with the same
-rows (`DraftFileRow`), presses that draft, and counts what the Work's other drafts change.
+list itself (`useDraftLists`, `useDraftsTreeChanges`) and its sections only draw. A sidebar press names the Space list it shows; an unnamed draft or
+Work press considers all lists with changes in the named drafts, not only the lists
+represented by cached rows. The chat's draft dock lists its draft's files with the same
+rows (`DraftFileRow`) and presses that draft across Spaces, including Your files.
 
 A chat in Draft mode whose Work has several drafts has a `Writes into` control in its composer
 toolbar (`ChatDraftControl`), which points its lineage at another draft (`chat_draft`, laid over
@@ -174,9 +176,11 @@ items returned and why a Space was skipped; the original Undo has been used. Whe
 skips a Space and changes nothing, it still shows a brief failure pill.
 
 An Apply's Undo takes a created document out of Live too; if main shows it, main opens its plain
-draft (`openDraftFile`). After a reload nothing offers a press's Undo.
+draft (`openDraftFile`). After a reload nothing offers an Apply or Discard's Undo. A draft turn's restore is
+reconciled from its receipt and can still offer Redo.
 
 **A chat card's Undo** is the server's `reverse_turn` command: it takes back its own reply's
 changes outside a draft. What a Draft chat's reply did in a draft is the turn's restore instead,
-labelled `Undo`, one per draft the turn wrote, a press with scope `turn` ([turn receipts](../../chat/.context/turn-edit-receipts.md)); its rows open
+labelled `Undo`, one per draft the turn wrote, a press with scope `turn`. The card's
+`Redo` takes that press back with `unpress` ([turn receipts](../../chat/.context/turn-edit-receipts.md)); its rows open
 Review changes at the turn's first changed block.

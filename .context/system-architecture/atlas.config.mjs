@@ -29,9 +29,12 @@ export default {
   coverage: [
     { glob: "apps/*", needs: "package.json" },
     { glob: "packages/*", needs: "package.json" },
+    { glob: "apps/app/src/*" },
     { glob: "apps/app/src/features/*" },
     { glob: "apps/app/src/core/*" },
+    { glob: "apps/www/src/*" },
     { glob: "apps/www/src/features/*" },
+    { glob: "apps/server/server/*" },
     { glob: "apps/server/server/domains/*" },
   ],
   imports: {

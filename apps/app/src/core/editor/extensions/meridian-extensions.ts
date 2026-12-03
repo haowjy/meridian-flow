@@ -1,4 +1,9 @@
-import { HEADING_LEVELS, type HeadingLevel, isNested } from "@meridian/prosemirror-schema";
+import {
+  documentMarks,
+  HEADING_LEVELS,
+  type HeadingLevel,
+  isNested,
+} from "@meridian/prosemirror-schema";
 import {
   getAttributesFromExtensions,
   getRenderedAttributes,
@@ -132,6 +137,7 @@ export const MeridianEm = Italic.extend({
 
 export const MeridianCode = Code.extend({
   name: "code",
+  excludes: documentMarks.code.excludes,
 });
 
 export const MeridianHardBreak = HardBreak.extend({

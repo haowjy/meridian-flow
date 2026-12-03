@@ -47,8 +47,9 @@ At the loop's tool policy gate, the model receives the `reason` verbatim. The se
 also carries a structured `refusal` for the writer's localized copy.
 A call to a tool that doesn't exist or that the Agent doesn't hold returns an
 ordinary error result: `Use "edit" instead.` when the name is a known alias
-(`apply_patch`, `read_file`, ...) of an advertised tool, then the tool names in
-the actual request. Schema errors keep the issue
+(`apply_patch`, `read_file`, ...) of an advertised tool that is still held, then the advertised names that are still held.
+A removed tool may remain in the frozen declaration array but is not offered
+as a correction. Schema errors keep the issue
 list and name the canonical fields. `tool.wrong_call` records the serving
 model and provider, tool name, error kind, and top-level argument keys with
 identifier syntax only. It records no argument values, parser output or prose.

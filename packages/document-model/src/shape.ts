@@ -77,7 +77,6 @@ export type StyleExpand = "before" | "after" | "both" | "none";
 export interface ShapeSchema {
   node(name: string): NodeRule | undefined;
   root: string;
-  exclusiveMarks: ReadonlySet<string>;
   styles: Readonly<Record<string, { expand: StyleExpand }>>;
 }
 

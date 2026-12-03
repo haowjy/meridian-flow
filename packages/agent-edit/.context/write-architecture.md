@@ -19,7 +19,8 @@ View][view]; undo and revert are in [Agent Editing and Reversal][reversal].
 A paragraph number alone cannot replace or remove text. A path fragment is always a heading slug, even when it contains only digits.
 
 - Navigation and echo use permanent block ids. A paragraph number means the id at that position
-  in the reply's frozen label snapshot, even if another call in the reply has shifted it.
+  in the snapshot frozen for that model response, even if a sibling call has
+  shifted it. The next response can use the labels shown by earlier calls.
 - A batch resolves every item against one snapshot. Text matches that touch the same
   blocks are spliced together before parsing and lowering; independently lowered offsets
   in one paragraph would shift under each other. Overlapping spans fail with their item
@@ -96,7 +97,7 @@ A paragraph number alone cannot replace or remove text. A path fragment is alway
   not write (`uploadToken`) is never set: the model's node is compared with what the codec
   shows of the node it saw (a round trip of the top-level block, read where it sits), so a model edit to a
   paragraph leaves an image whose upload is in flight alone.
-- Block ids (`id` on every block): the model's Markdown has none, so `projectBlocks` hands the
+- Block ids (`id` on every block): the model's Markdown has none, so `LoroDocument.project()` hands the
   resolver nodes with ids removed, and a block it leaves alone still compares equal to its own
   Markdown. A block edited by operations keeps its id; an inserted block, and a node inserted
   inside it, take fresh ids (`withBlockIds` in `applyOps`).

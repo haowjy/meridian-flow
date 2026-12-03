@@ -14,14 +14,20 @@ stateDiagram-v2
   waiting --> synced: the Join's catch-up is handed to the copy
   synced --> offline: the socket closes
   offline --> synced: it rejoins
+  waiting --> waiting: document-unknown Join error, retry
+  offline --> offline: document-unknown Join error, retry
   waiting --> denied: a permission-denied Join error
+  offline --> denied: permission-denied on rejoin
+  unauthenticated --> denied: permission-denied on rejoin
   waiting --> unauthenticated: close 4401
   synced --> unauthenticated: close 4401
   offline --> unauthenticated: close 4401
-  unauthenticated --> synced: it rejoins once the writer has signed in again
+  unauthenticated --> synced: it rejoins and has caught up
+  unauthenticated --> waiting: first Join accepted, catch-up not yet in
   waiting --> broken: a bad-auth or account-changed Join error ends the room
   synced --> broken: the server ended the room (a corrupt update)
-  offline --> broken: the same, on rejoining
+  offline --> broken: a terminal Join error on rejoin
+  unauthenticated --> broken: a terminal Join error on rejoin
   denied --> [*]
   broken --> [*]
 ```
@@ -41,5 +47,6 @@ stateDiagram-v2
 - `denied` is final, and the project's list observer reads it as every document in the list gone.
   If access is denied, the server answers `permission-denied`. A list owner can be visible in
   the browser before its create lands (a Space, Work, or chat just created here). A list whose
-  owner has no row yet answers `document-unknown`, and stays `waiting` and retries.
+  owner has no row yet answers `document-unknown` and retries. A fresh session stays
+  `waiting` unless it is still signed out; one that has synced keeps its offline copy.
 

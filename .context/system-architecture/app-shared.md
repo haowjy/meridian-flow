@@ -8,6 +8,7 @@ flowchart LR
   hooks["hooks<br/><small>small shared React hooks</small>"]:::module
   lib["lib<br/><small>utils, i18n and formatting</small>"]:::module
   rich-content["rich-content<br/><small>Markdown through the markup codec</small>"]:::module
+  test-support["test-support<br/><small>shared fixtures for app tests</small>"]:::module
   conversation["conversation<br/><small>chat</small>"]:::context
   core["core<br/><small>the editor core</small>"]:::context
   conversation -->|"1. renders a message with"| rich-content
@@ -20,10 +21,10 @@ flowchart LR
 
 Shared UI: primitives, link chips and notices.
 
-`ui/` holds the primitives (buttons, menus, lists and rows, pickers, the phone shell); `app/` holds link chips, notices and the failure toast.
+`ui/` holds the primitives (buttons, menus, lists and rows, pickers, the phone shell); `app/` holds link chips, notices and the failure toast. Shared CSS lives in `styles/`: app-wide styles and document styles.
 
 - Kind: module
-- Paths: `apps/app/src/components`
+- Paths: `apps/app/src/components`, `apps/app/src/styles`
 - Docs: [app CONTEXT](../../apps/app/.context/CONTEXT.md)
 - Drift: No written dependency rule covers the app's layers, and imports run both ways between them: `client` imports `features/project` and `features/chat`, `core/editor` imports `components` and `client`, and `rich-content` imports `features/project`.
 
@@ -41,11 +42,11 @@ Pointer type, the phone shell, text size, theme, a ticking clock (`useClock`) an
 
 Helpers: utils, i18n and formatting.
 
-Mount addresses (`packages/contracts/src/address.ts`), document links and thread titles.
+Mount addresses (`packages/contracts/src/address.ts`), document links and thread titles. `i18n.ts` loads the English and Chinese catalogs from `locales/`.
 
 - Kind: module
-- Paths: `apps/app/src/lib`
-- Docs: [app CONTEXT](../../apps/app/.context/CONTEXT.md)
+- Paths: `apps/app/src/lib`, `apps/app/src/locales`
+- Docs: [app CONTEXT](../../apps/app/.context/CONTEXT.md), [locale catalogs](../../apps/app/src/locales/README.md)
 
 ## rich-content
 
@@ -56,6 +57,14 @@ Chat messages, the text viewer and the model-request inspector render through it
 - Kind: module
 - Paths: `apps/app/src/rich-content`
 - Docs: [CONTEXT](../../apps/app/src/rich-content/.context/CONTEXT.md), [AGENTS](../../apps/app/src/rich-content/AGENTS.md)
+
+## test-support
+
+Shared fixtures for app tests, including standalone and collaborating editors.
+
+- Kind: module
+- Paths: `apps/app/src/test-support`
+- Docs: [app test support](../../apps/app/src/test-support/AGENTS.md)
 
 ## conversation
 

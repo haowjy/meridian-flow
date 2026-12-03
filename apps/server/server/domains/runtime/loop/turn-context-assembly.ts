@@ -42,7 +42,7 @@ import {
   type CompactionPolicy,
   type CompactionTrigger,
   type ProjectedActiveHistory,
-  projectActiveHistoryWithBakes,
+  projectActiveHistory,
   resolveCompactionTrigger,
 } from "./compaction/index.js";
 import {
@@ -355,13 +355,9 @@ export async function prepareNextTurnContext(
     (await input.listSpaceMounts?.({ spaceId: thread.projectId, userId: thread.userId })) ?? [],
   );
   const rendered = renderPromptHints(withLivePaths(systemPrompt, livePaths), tools, promptHints);
-  const activeHistory = await projectActiveHistoryWithBakes(
-    input.turns,
-    input.blocks,
-    thread,
-    input.promptBakes,
-    { startsNewEpoch: pendingBake !== undefined },
-  );
+  const activeHistory = projectActiveHistory(input.turns, input.blocks, thread, {
+    startsNewEpoch: pendingBake !== undefined,
+  });
   if (resolvedModel?.wire === "anthropic") {
     const beforeSwap = reasoningBeforeAgentSwap(input.turns, pendingBake?.kind === "swap");
     activeHistory.blocks = activeHistory.blocks.filter(

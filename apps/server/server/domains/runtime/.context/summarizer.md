@@ -10,7 +10,7 @@ caller-selected path.
 The owner supplies the billed account and the turn that receives the response rows;
 the source is the thread and optional cutoff being summarized. Compaction owns C and uses
 its thread; handoff owns S and uses the cutoff owner's thread. Both project through
-`projectActiveHistoryWithBakes`, so the summary reads the same frozen history as the
+`projectActiveHistory`, so the summary reads the same frozen history as the
 runtime.
 
 Branch requests preserve the source request's fields (output limit, tools, tool

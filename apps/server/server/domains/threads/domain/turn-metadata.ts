@@ -159,6 +159,7 @@ const compactionFailureMetadataFields = {
 
 const compactionMetadataFields = {
   elisions: modelElisionsCodec.optional(),
+  historyReadable: z.boolean().optional(),
   trigger: z.enum(["auto", "manual"]).optional(),
   controlMessageId: z.string().min(1).optional(),
   instructions: z.string().min(1).optional(),
