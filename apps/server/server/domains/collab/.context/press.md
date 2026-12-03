@@ -21,7 +21,7 @@ never makes one.
 
 - **The text half** runs first, per document of the draft in scope that has a fork row (a
   `draft` or `work` scope takes the forks flagged pending). A loaded fork writes its row and flag
-  only when it saves, on a 2 s debounce, so the press first saves its drafts' loaded forks
+  only when it saves, on a 2 s debounce, so the press first saves its drafts' loaded forks on eligible lists
   (`saveLoadedForks`, outside its transaction): a tab's first words in a draft, acknowledged just
   before the press (always the case for a press made while away, whose typing arrives with the
   Join), would otherwise have no row yet and be skipped. It reads the fork room as a command
@@ -49,12 +49,15 @@ never makes one.
   (`createApplyTreeOperations`, the same judge, locks and `apply_command_trees` rows); Discard is
   `discardTreeRecords`. The list takes a command name once, so each draft's part is named
   `<command>_<draft>` there.
-- **The draft's records are read under the selected list's write key.** Apply and Discard default
-  to the draft's owning Space list, or take a currently attached Space list. Apply and Undo of
-  Apply require an editable attachment and edit access to the target Space: Undo writes back
-  to that Space's Live copy. Discard stays available if the attachment becomes read-only, as
-  long as the writer can still read it. Detaching hides the pending changes until the Space
-  is attached again. The result keeps the list id for Undo. Before the command, the press flushes only the selected list's loaded forks. The command records its
+- **List scope.** A press with a `listId` acts on that list only. Without one, a `draft` or
+  `work` press takes every Space list it can Apply or Discard from, including Your files;
+  an unnamed `document` or `change` press still uses the owning Space. Apply and Undo of Apply
+  require an editable attachment and edit access to the target Space: Undo writes back to that
+  Space's Live copy. Discard stays available if the attachment becomes read-only, as long as
+  the writer can still read it. Detaching hides pending changes until the Space is attached
+  again. Before entering the transaction, the press flushes loaded forks on eligible lists.
+  It takes the write keys of the selected lists that hold the draft together through the
+  transaction runner's sorted retry. One result and one Undo cover the lists changed. The command records its
   result, so a resend that finds the first request still running is a 503 (sent again), and an
   id stored for another body, or settled `never`, is the routes' 409 `command_conflict`
   (`storedAnswer` in `lib/draft-review-route.ts`). The driver then resolves the id: a `never`
@@ -155,7 +158,9 @@ writes; both leave a closed owner's Scratch in place and distinguish it from a p
 
 ## Undo and Redo
 
-`unpress` takes a press back once, in the press's own project, draft by draft, newest first. Per
+`unpress` takes a press back once, in the press's own project, draft by draft, newest first.
+For a press across lists, it finds the affected lists from the changed tree nodes and stored
+text edits, checks access again, and takes their keys together. Per
 document, `undoPress` reads the press's `press_changes` rows (a restore's Undo reads its receipts
 instead, above): every change goes back, whatever
 was written since (design §2, "An Undo always runs"), each room its own, committed by the Undo's
