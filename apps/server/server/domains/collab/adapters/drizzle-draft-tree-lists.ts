@@ -15,15 +15,6 @@ export type DraftTreeList = TreeOwner;
 
 export const treeCommand = (commandId: string, draft: DraftId) => `${commandId}_${draft}`;
 
-export async function treeListOfDraft(
-  db: DrizzleDb,
-  draftId: DraftId,
-): Promise<Extract<DraftTreeList, { kind: "project" }> | null> {
-  const [row] = await currentDrizzleDb(db).execute<{ project_id: string }>(sql`
-    SELECT project_id::text FROM drafts WHERE id = ${draftId}`);
-  return row ? { kind: "project", projectId: row.project_id } : null;
-}
-
 export async function planDraftDisposal(
   tree: Pick<TreeListStore, "read">,
   list: DraftTreeList,
@@ -81,14 +72,10 @@ export async function treeListsOfNodes(
  * of what committed and rows read after it are at least as new, so the only error is a record the cut
  * misses, which stays pending. A REPEATABLE READ snapshot would let the copy run ahead of rows.
  */
-export async function treeCutOf(
-  db: DrizzleDb,
+export function treeCutOf(
   treeLists: Pick<TreeListStore, "read">,
-  draftId: DraftId,
-  scope?: DraftTreeList,
+  list: DraftTreeList,
 ): Promise<TreeSaw> {
-  const list = scope ?? (await treeListOfDraft(db, draftId));
-  if (!list) return null;
   return treeLists.read({
     lists: [list],
     view: ([end]) => ({

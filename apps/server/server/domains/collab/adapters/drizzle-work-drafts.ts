@@ -27,6 +27,10 @@ const DRAFT_PURGE_BATCH = 100;
 
 export type WorkDrafts = {
   list(workId: WorkId, accountId?: UserId): Promise<WorkDraft[]>;
+  countReadableByWork(
+    workIds: readonly WorkId[],
+    actor: UserId,
+  ): Promise<ReadonlyMap<WorkId, { pendingDocumentCount: number; pendingFolderCount: number }>>;
   create(input: {
     workId: WorkId;
     projectId: string;
@@ -100,7 +104,7 @@ export function createDrizzleWorkDrafts(
           .from(drafts)
           .where(and(eq(drafts.workId, workId), isNull(drafts.deletedAt)))
           .orderBy(desc(drafts.isDefault), asc(drafts.createdAt), asc(drafts.id)),
-        accountId ? readableDraftCounts(db, workId, accountId) : undefined,
+        accountId ? readableDraftCounts(db, [workId], accountId) : undefined,
       ]);
       if (!counts) return rows.map(answer);
       const byDraft = new Map(counts.map((count) => [count.draft_id, count]));
@@ -111,6 +115,20 @@ export function createDrizzleWorkDrafts(
           pendingFolderCount: byDraft.get(row.id)?.folders ?? 0,
         }),
       );
+    },
+
+    async countReadableByWork(workIds, actor) {
+      const totals = new Map<
+        WorkId,
+        { pendingDocumentCount: number; pendingFolderCount: number }
+      >();
+      for (const { work_id, documents, folders } of await readableDraftCounts(db, workIds, actor)) {
+        const total = totals.get(work_id) ?? { pendingDocumentCount: 0, pendingFolderCount: 0 };
+        total.pendingDocumentCount += documents;
+        total.pendingFolderCount += folders;
+        totals.set(work_id, total);
+      }
+      return totals;
     },
 
     create: ({ projectId, workId, draftId, name, userId }) =>

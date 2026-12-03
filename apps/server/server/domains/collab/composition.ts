@@ -52,7 +52,6 @@ import {
 import { createDrizzleDocumentPurgeDisposal } from "./adapters/drizzle-document-purge-disposal.js";
 import { createDraftListScopes } from "./adapters/drizzle-draft-list-scopes.js";
 import { createDrizzleDraftTreeActors } from "./adapters/drizzle-draft-tree-actors.js";
-import { treeCutOf } from "./adapters/drizzle-draft-tree-lists.js";
 import {
   createDrizzleDraftTreeState,
   draftFolderIds,
@@ -304,8 +303,8 @@ export function createCollabDomain(deps: CollabDomainDeps): CollabDomain {
   const draftTreeState = createDrizzleDraftTreeState(deps.db, treeReader);
   const reviewItems = createDraftReviewItems({
     tree: draftTreeState,
-    text: (draftId, documentIds) =>
-      workDraftPendingStore.listDraftTextChanges(draftId, documentIds),
+    text: (draftId, documentIds, lists) =>
+      workDraftPendingStore.listDraftTextChanges(draftId, documentIds, lists),
     treeActors: createDrizzleDraftTreeActors(deps.db, deps.treeLists),
   });
   const identity = createDraftReviewIdentity({ drafts: workDrafts, reviewItems });
@@ -330,8 +329,7 @@ export function createCollabDomain(deps: CollabDomainDeps): CollabDomain {
     commands,
     resolveThreadTitles: lookups.resolveThreadTitles,
     listScopes: createDraftListScopes(deps.db, deps.treeLists),
-    folderIds: (draftId) => draftFolderIds(deps.db, draftId),
-    treeCut: (draftId) => treeCutOf(deps.db, deps.treeLists, draftId),
+    folderIds: (draftId, lists) => draftFolderIds(deps.db, draftId, lists),
     pending: workDraftPendingStore,
   });
   const effectiveReader = scopeEffectiveReader(

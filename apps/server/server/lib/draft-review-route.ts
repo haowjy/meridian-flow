@@ -148,7 +148,7 @@ export async function handleDraftListRequest(
   input: { projectId: ProjectId; draft: string; userId: UserId; listId?: string },
 ): Promise<DraftItemsResponse> {
   const { draft, stored } = await draftOfProject(deps, input);
-  if (!stored) return { items: [], folders: [], saw: null };
+  if (!stored) return { items: [], folders: [], lists: [], saw: null };
   const listed = await deps.documentSync.draftReview.listItems({
     draft,
     accountId: input.userId,
@@ -176,7 +176,7 @@ export async function handleDraftListRequest(
     items: visible.map((item) => toWireItem(item, listed.threadTitles)),
     folders: listed.folders,
     saw: listed.saw,
-    ...(listed.lists ? { lists: listed.lists } : {}),
+    lists: listed.lists,
   };
 }
 
@@ -231,7 +231,7 @@ export function toWireItem(
 ): DraftItem {
   return {
     draftId: item.draftId,
-    ...(item.listId ? { listId: item.listId } : {}),
+    listId: item.listId,
     itemKey: item.itemKey,
     documentId: item.documentId,
     pending: item.pending,

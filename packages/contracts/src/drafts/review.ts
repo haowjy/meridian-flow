@@ -57,11 +57,12 @@ export type DraftListScope = {
   pendingDocumentCount: number;
   pendingFolderCount: number;
   canApply: boolean;
+  canDiscard: boolean;
   saw: TreeSaw;
 };
 
 export interface DraftItem {
-  listId?: string;
+  listId: string;
   draftId: DraftId;
   itemKey: DraftItemKey;
   documentId: string;
@@ -96,8 +97,8 @@ export interface DocumentDraftHintsResponse {
 
 export interface DraftItemsResponse {
   items: DraftItem[];
-  folders: { id: string; listId?: string }[];
-  lists?: DraftListScope[];
+  folders: { id: string; listId: string }[];
+  lists: DraftListScope[];
   saw: TreeSaw;
 }
 

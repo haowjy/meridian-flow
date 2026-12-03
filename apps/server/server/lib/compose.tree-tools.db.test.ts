@@ -290,6 +290,36 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
             saw,
           },
         } as never);
+      const beforeRestore = await review();
+      const aliceItems = beforeRestore.items;
+      const restored = await handlePressRequest(routes, {
+        projectId: PROJECT_ID,
+        userId: USER_ID,
+        request: {
+          commandId: randomUUID(),
+          verdict: "restore",
+          scope: { kind: "turn", turn: OTHER.turnId, draft },
+        },
+      } as never);
+      expect(restored.documents).toEqual([
+        aliceItems.find(({ listId }) => listId === foreignList)?.documentId,
+      ]);
+      expect(await aliceDraft.text("/spaces/atlas/map")).toContain("Original");
+      expect((await review()).items).toEqual([]);
+      expect((await review()).folders).toEqual([]);
+      expect((await review(bob)).items).toHaveLength(1);
+
+      await handlePressUndoRequest(routes, {
+        projectId: PROJECT_ID,
+        userId: USER_ID,
+        request: { commandId: randomUUID(), pressCommandId: restored.commandId },
+      } as never);
+      expect(await aliceDraft.text("/spaces/atlas/map")).toContain("Revised");
+      expect((await review()).items.map(({ documentId }) => documentId).sort()).toEqual(
+        aliceItems.map(({ documentId }) => documentId).sort(),
+      );
+      expect((await review()).folders).toEqual(beforeRestore.folders);
+
       const aliceReview = await review();
       const bobReview = await review(bob);
       const aliceHome = aliceReview.lists?.find(({ scope }) => scope === "home");

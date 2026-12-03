@@ -72,8 +72,7 @@ export function refreshDraftReads(
     }),
   );
   const works = queryClient.getQueryData<WorksSnapshot>(projectQueryKeys.works(projectId));
-  if (all || named.some((draft) => works?.works.some((work) => work.draftId === draft)))
-    reads.push(refreshWorksSnapshotSince(queryClient, projectId, since));
+  if (all || works) reads.push(refreshWorksSnapshotSince(queryClient, projectId, since));
   reads.push(
     queryClient.invalidateQueries({ queryKey: projectQueryKeys.documentDraftHintsOf(projectId) }),
     queryClient.invalidateQueries({ queryKey: projectQueryKeys.workDraftsOf(projectId) }),

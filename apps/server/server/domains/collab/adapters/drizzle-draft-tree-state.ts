@@ -29,11 +29,16 @@ type Row = {
 export async function draftFolderIds(
   db: Database,
   draftId: DraftId,
-): Promise<{ id: string; listId?: string }[]> {
-  if (!isDraftId(draftId)) return [];
+  lists: readonly string[],
+): Promise<{ id: string; listId: string }[]> {
+  if (!isDraftId(draftId) || lists.length === 0) return [];
   const rows = await currentDrizzleDb(db).execute<{ id: string; listId: string }>(sql`
     SELECT p.folder_id::text AS id, p.list_id::text AS "listId"
-    FROM (${pendingFolders(sql`${draftId}`)}) p`);
+    FROM (${pendingFolders(sql`${draftId}`)}) p
+    WHERE p.list_id IN (${sql.join(
+      lists.map((id) => sql`${id}::uuid`),
+      sql`, `,
+    )})`);
   return [...rows];
 }
 
@@ -52,8 +57,8 @@ export function createDrizzleDraftTreeState(
   tree: Pick<TreeReader, "identityStatus">,
 ): DraftTreeStateReader {
   return {
-    async read(draftId: DraftId, editedIds = [], onlyIds) {
-      if (!isDraftId(draftId)) return [];
+    async read(draftId: DraftId, editedIds = [], onlyIds, lists) {
+      if (!isDraftId(draftId) || lists?.length === 0) return [];
       const edited = editedIds.filter(isUuid);
       const only = onlyIds?.filter(isUuid);
       const tx = currentDrizzleDb(db);
@@ -72,6 +77,7 @@ export function createDrizzleDraftTreeState(
         WHERE (b.id IS NOT NULL
           OR (t.trash_record IS NULL AND t.id IS NOT NULL
             AND ${edited.length ? sql`d.id IN (${ids(edited)})` : sql`false`}))
+          ${lists ? sql`AND coalesce(b.list_id, t.list_id) IN (${ids(lists)})` : sql``}
           ${only ? (only.length ? sql`AND d.id IN (${ids(only)})` : sql`AND false`) : sql``}`);
       const found = [...rows];
       if (found.length === 0) return [];

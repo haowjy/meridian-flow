@@ -285,10 +285,10 @@ export type ModelDraftRow = {
 export type DraftReviewApi = {
   purgeDiscards(): Promise<number>;
   list(input: { draft: DraftId; accountId?: UserId }): Promise<ModelDraftRow[]>;
-  listItems(input: { draft: DraftId; accountId?: UserId; listId?: string }): Promise<{
+  listItems(input: { draft: DraftId; accountId: UserId; listId?: string }): Promise<{
     items: DraftReviewItem[];
-    folders: { id: string; listId?: string }[];
-    lists?: import("@meridian/contracts/drafts").DraftListScope[];
+    folders: { id: string; listId: string }[];
+    lists: import("@meridian/contracts/drafts").DraftListScope[];
     threadTitles: ReadonlyMap<string, string>;
     saw: import("@meridian/contracts/drafts").TreeSaw;
   }>;

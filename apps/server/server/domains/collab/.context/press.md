@@ -51,7 +51,8 @@ never makes one.
   `<command>_<draft>` there.
 - **The draft's records are read under the selected list's write key.** Apply and Discard default
   to the draft's owning Space list, or take the named attached Space or Your files list. An
-  Apply or Undo of Apply checks that the attachment is still editable. Discard stays available
+  Apply or Undo of Apply checks that the attachment is still editable and the writer can edit
+  the target Space: Undo writes back to that Space's Live copy. Discard stays available
   if the attachment changed or was removed, as long as the list is readable. The result keeps
   the list id for Undo. Before the command, the press flushes only the selected list's loaded forks. The command records its
   result, so a resend that finds the first request still running is a 503 (sent again), and an
@@ -66,8 +67,10 @@ never makes one.
 as one press: its writes into the draft's text and its tree changes still pending there. What
 the writer applied stays in the manuscript. A turn that wrote in several drafts is one press per
 draft, each in that draft's lane on the tab (`press:<draft>`), so it is ordered after an Apply or
-Discard pressed on the same draft before it. The plan (`adapters/drizzle-turn-restore.ts`,
-`restorePlan`) is read once and shared with the card (`restoreStates`): `TurnReceiptChip.restore`
+Discard pressed on the same draft before it. Within a draft, the turn's receipts identify all
+lists touched by the turn. The press restores only lists the writer can Discard from and takes
+their write keys together through the transaction runner's sorted retry. The card
+(`restoreStates`) reads the same per-list plan (`restorePlan`): `TurnReceiptChip.restore`
 offers it in the drafts where pressing would change something now (a write of the turn would go
 back, or a tree change of it is still pending), so a turn already restored or undone there is
 not offered, and `restored` names the restore in force per draft (the latest done `restore` press
@@ -100,8 +103,9 @@ in `press_changes`: one `undo` receipt per document (`actionId` and `commandId` 
 per room naming the parts it took (`targets`) and carrying the room's edit, its `origin` the room.
 So a second restore from a stale tab, the card and the model's `undo` and `revert` all find those
 parts taken, by the same `notTakenBack` / `effectiveActionIndex` rule. The plan is read inside the
-press, under the draft's key and its Work's, which a model's Undo of the same writes also holds.
-The Undo is the press's `unpress`: it takes the restore's own parts back (`restoredParts`, those no
+press, under the affected list keys and the draft owner's key, which a model's Undo of the same
+writes also holds. The Undo is the press's `unpress`: it locks the lists the restore changed
+through the same sorted retry and takes the restore's own parts back (`restoredParts`, those no
 Undo has taken since) in their rooms and records an `undo` receipt with the turn's `turn_id` and
 its edit, so the text it brings back is the turn's again, and pressing the restore again (the
 Redo) takes that receipt's parts back, never the turn's first writes, whose text now lives
@@ -142,7 +146,8 @@ releases them.
 ## Work purge
 
 A Work purged for good (`drizzle-work-disposal.ts`, inside the purge's transaction) has its
-drafts' tree records discarded. Archive, delete and Trash leave a draft's records pending:
+drafts' tree records discarded from every list that holds them. The purge retries with the
+affected lists' write keys in sorted order. Archive, delete and Trash leave a draft's records pending:
 the press takes an archived Work's or a trashed chat's draft as it takes any. Arrived writes
 can still land there. Tree Undo and its preview read fate from the same owner reader as model
 writes; both leave a closed owner's Scratch in place and distinguish it from a purged owner.

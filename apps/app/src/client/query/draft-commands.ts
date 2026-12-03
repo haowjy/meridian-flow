@@ -219,6 +219,7 @@ export function useWorkDrafts(projectId: string, workId: string | null): WorkDra
         queryClient.setQueryData(projectQueryKeys.drafts(projectId, draft.id), {
           items: [],
           folders: [],
+          lists: [],
           saw: null,
           readAt: Date.now(),
         });

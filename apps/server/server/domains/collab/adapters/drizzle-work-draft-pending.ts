@@ -113,7 +113,14 @@ export function createDrizzleWorkDraftPendingStore(db: Database): WorkDraftPendi
         originLabel: row.originWorkId ? (row.isNoWork ? null : row.workName) : row.rootTitle,
       }));
     },
-    async listDraftTextChanges(draftId, documentIds) {
+    async listDraftTextChanges(draftId, documentIds, lists) {
+      if (lists?.length === 0) return [];
+      const inLists = lists
+        ? sql`AND EXISTS (SELECT 1 FROM tree_node_ids n WHERE n.id = f.document_id AND n.list_id IN (${sql.join(
+            lists.map((id) => sql`${id}::uuid`),
+            sql`, `,
+          )}))`
+        : sql``;
       const only = documentIds?.length
         ? sql`AND f.document_id IN (${sql.join(
             documentIds.map((id) => sql`${id}::uuid`),
@@ -136,7 +143,7 @@ export function createDrizzleWorkDraftPendingStore(db: Database): WorkDraftPendi
             WHERE e.document_id = f.document_id AND e.thread_id IS NOT NULL
               AND p.origin->>'kind' = 'fork' AND p.origin->>'draftId' = f.draft_id) AS chats
         FROM document_forks f
-        WHERE f.draft_id = ${draftId} AND f.pending ${only}
+        WHERE f.draft_id = ${draftId} AND f.pending ${only} ${inLists}
         ORDER BY f.document_id`);
       return rows.map((row) => ({
         documentId: row.document_id as DocumentId,
@@ -151,22 +158,32 @@ export function createDrizzleWorkDraftPendingStore(db: Database): WorkDraftPendi
 }
 
 /** The stored rollups count the origin list only; foreign lists depend on who is asking. */
-export async function readableDraftCounts(db: Database, workId: WorkId, actor: UserId) {
-  const named = sql`SELECT id FROM drafts WHERE work_id = ${workId}::uuid AND deleted_at IS NULL`;
-  return currentDrizzleDb(db).execute<{ draft_id: string; documents: number; folders: number }>(sql`
-    SELECT p.draft_id, sum(p.documents)::int AS documents, sum(p.folders)::int AS folders
+export async function readableDraftCounts(db: Database, workIds: readonly WorkId[], actor: UserId) {
+  if (!workIds.length) return [];
+  const ids = sql.join(
+    workIds.map((id) => sql`${id}::uuid`),
+    sql`, `,
+  );
+  const named = sql`SELECT id FROM drafts WHERE work_id IN (${ids}) AND deleted_at IS NULL`;
+  return currentDrizzleDb(db).execute<{
+    draft_id: string;
+    work_id: WorkId;
+    documents: number;
+    folders: number;
+  }>(sql`
+    SELECT p.draft_id, d.work_id, sum(p.documents)::int AS documents, sum(p.folders)::int AS folders
     FROM (
       SELECT draft_id, list_id, count(*) AS documents, 0 AS folders
       FROM (${pendingDocuments(named)}) docs GROUP BY draft_id, list_id
       UNION ALL
       SELECT draft_id, list_id, 0 AS documents, count(*) AS folders
       FROM (${pendingFolders(named)}) dirs GROUP BY draft_id, list_id
-    ) p JOIN tree_lists l ON l.id = p.list_id
+    ) p JOIN drafts d ON d.id = p.draft_id JOIN tree_lists l ON l.id = p.list_id
     LEFT JOIN projects s ON s.id = l.project_id
     WHERE l.user_id = ${actor}::uuid OR (
       s.deleted_at IS NULL AND EXISTS (
         SELECT 1 FROM space_members m WHERE m.space_id = s.id AND m.user_id = ${actor}::uuid
       )
     )
-    GROUP BY p.draft_id`);
+    GROUP BY p.draft_id, d.work_id`);
 }
