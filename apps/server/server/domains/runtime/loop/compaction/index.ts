@@ -23,6 +23,6 @@ export type {
 export {
   CompactionBlockContentCodec,
   CompactionPropsCodec,
-  projectActiveHistoryWithBakes,
+  projectActiveHistory,
   projectCompactedHistory,
 } from "./project.js";

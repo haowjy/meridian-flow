@@ -27,10 +27,10 @@ inputs are built from blocks, never from `turn.error`.
 
 Handoff settlement uses `historyReadableAt` to decide whether to mention
 `thread_history` in the stored seed. It reads the held surface at the chosen
-turn, falling back to the registry if there is no bake. Compaction stores the
-summary body and generates its leading sentence when projecting history. The
-projector checks the compaction bake against the effective path’s held
-snapshot, not the live registry or the advertised tool list.
+turn, falling back to the registry if there is no bake. A compaction summary
+instead uses the [access recorded at compaction](compaction.md#projection).
+Later tool notices report access changes in their own turns, not by rewriting
+the summary heading.
 
 [kb-connected]: https://github.com/haowjy/meridian-flow-docs/blob/main/kb/wiki/agents/conversations.md
 [kb-from]: https://github.com/haowjy/meridian-flow-docs/blob/main/kb/wiki/agents/conversations.md
