@@ -6,7 +6,7 @@ import type { TurnInverseService } from "./turn-inverse-service.js";
 export function createModelDocumentEdits(input: {
   service(): TurnInverseService;
 }): DocumentEdits<AgentCallContext> {
-  function query(request: DocumentEditRequest<AgentCallContext> & { command: { file: string } }) {
+  function query(request: DocumentEditRequest<AgentCallContext> & { command: { path: string } }) {
     const { context } = request;
     const { agent } = context.grant.principal;
     if (!agent) throw new Error("A model inverse requires an agent principal");
@@ -15,7 +15,7 @@ export function createModelDocumentEdits(input: {
       model: true as const,
       documentIds: [request.documentId as DocumentId],
       threadId: request.threadId as ThreadId,
-      path: request.command.file,
+      path: request.command.path,
       turnId: context.turnId as TurnId | undefined,
       responseIdentity: context.responseIdentity,
       toolCallId: context.tool_use_id,

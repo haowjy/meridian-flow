@@ -1,9 +1,11 @@
 import { CLOSED_OWNER_WHYS, type ReturnedWhy } from "@meridian/contracts/commands";
 import type { DocumentRemovalRecord } from "@meridian/contracts/protocol";
 import { isEmptyDocument } from "@meridian/prosemirror-schema";
-import { type BlockSnapshot, computeEcho, truncateSerializedBlock } from "../apply/echo.js";
-import { type CopySummary, copyEdgeLines } from "./copy-receipt.js";
+import { computeEcho, type DocumentSnapshot } from "../apply/echo.js";
+import type { ShownLinkLedger } from "../links/shown.js";
+import type { DocumentView } from "../view/document-view.js";
 import type { InternalWriteResult } from "./internal-result.js";
+import type { AgentEditBlockGroup } from "./model-result.js";
 import { removalPhrase } from "./removal-copy.js";
 import { type ApplySuccessResponseInput, formatApplySuccess } from "./response-format.js";
 import type { DocumentCommandName } from "./types.js";
@@ -14,14 +16,17 @@ interface AcceptedEdit {
   durableWriteId: string;
   touchedBlocks: readonly string[];
   deletedBlocks: readonly string[];
-  copied?: CopySummary;
 }
 export function renderReceipt(
+  view: DocumentView,
+  ledger: ShownLinkLedger,
   edit: AcceptedEdit,
-  before: readonly BlockSnapshot[],
-  after: readonly BlockSnapshot[],
-  outcome: Omit<ApplySuccessResponseInput, "echo" | "deletedBlocks" | "copied">,
+  previous: DocumentSnapshot,
+  current: DocumentSnapshot,
+  outcome: Omit<ApplySuccessResponseInput, "blocks" | "deletedBlocks">,
 ): InternalWriteResult {
+  const { blocks: before } = previous;
+  const { blocks: after } = current;
   const deletedIds = new Set(edit.deletedBlocks);
   const echo = computeEcho({
     before,
@@ -29,22 +34,35 @@ export function renderReceipt(
     agentTouchedBlocks: edit.touchedBlocks,
     agentDeletedBlocks: edit.deletedBlocks,
   });
+  if (!echo.length && edit.commandName === "create")
+    echo.push({ mode: "truncated", blocks: [...after] });
+  const afterLabels = view.labels(current.projection);
+  const labelById = new Map(after.map(({ key }, index) => [key, afterLabels[index]]));
+  const shown = new Set(echo.flatMap(({ blocks }) => blocks.map(({ key }) => key)));
+  for (const block of [...before, ...after]) {
+    if (shown.has(block.key)) ledger.record(block.key, block.node, block.body);
+  }
+  const blocks: AgentEditBlockGroup[] = echo
+    .filter((hunk) => hunk.blocks.length)
+    .map((hunk) => {
+      const full = hunk.mode === "full";
+      const items = hunk.blocks.map(({ key, body }) => ({
+        blockId: key,
+        hash: labelById.get(key) as string,
+        body: full ? body : view.contextBody(body),
+      }));
+      return full
+        ? { extent: "full", relation: "changed", items }
+        : { extent: "prefix", relation: "context", items };
+    });
+  const beforeLabels = deletedIds.size ? view.labels(previous.projection) : [];
   return formatApplySuccess({
     ...outcome,
-    echo:
-      echo.length || edit.commandName !== "create"
-        ? echo
-        : [
-            {
-              mode: "truncated",
-              blocks: after.map((block) => truncateSerializedBlock(block.serialized)),
-            },
-          ],
-    deletedBlocks: before.filter((block) => deletedIds.has(block.key)).map((block) => block.hash),
+    blocks,
+    deletedBlocks: before.flatMap(({ key }, index) =>
+      deletedIds.has(key) ? [beforeLabels[index]] : [],
+    ),
     ...(isEmptyDocument(after.map((block) => block.node)) ? { documentEmpty: true } : {}),
-    ...(edit.copied
-      ? { copied: { summary: edit.copied, edges: copyEdgeLines(edit.copied, after) } }
-      : {}),
   });
 }
 

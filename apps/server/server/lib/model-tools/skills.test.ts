@@ -1,3 +1,4 @@
+import { hashlineView } from "@meridian/agent-edit";
 import { toolContentText } from "@meridian/contracts/threads";
 import { describe, expect, it } from "vitest";
 import { createAllowAllFileAccess } from "../../domains/file-policy/index.js";
@@ -30,6 +31,7 @@ async function reviewerTools() {
   if (!bound.ok) throw new Error("Fixture Reviewer definition missing");
   await agentRevisions.bindThread(THREAD_ID, bound.revision.id, bound.configuration, null);
   const deps = {
+    documentView: hashlineView,
     threads: { findById: async (id: string) => ({ id, userId: "user-1" }) },
     readAgentChain: async (threadId: string) => [
       {
@@ -70,7 +72,7 @@ describe("skills:// at the model tools", () => {
       "skills://fixture-review/../fixture-draft/SKILL.md",
     ]) {
       expect(await call("read", { path })).toBe(
-        `status: document_not_found; path: ${path.replace(/\.md$/, "")}\n\nFile not found.`,
+        `File not found.\nstatus: document_not_found; path: ${path.replace(/\.md$/, "")}`,
       );
     }
     expect(await call("ls", { path: "skills://fixture-draft" })).toBe(
@@ -94,11 +96,7 @@ describe("skills:// at the model tools", () => {
   it("refuses writes to skills://", async () => {
     const call = await reviewerTools();
     expect(
-      await call("write", {
-        command: "create",
-        path: "skills://fixture-review/notes.md",
-        content: "x",
-      }),
+      await call("write", { path: "skills://fixture-review/notes.md", content: "x" }),
     ).toContain("Files under skills:// can only be read.");
   });
 });

@@ -13,13 +13,14 @@ import {
 const reply = { text: "done" };
 type Harness = Parameters<typeof state>[0];
 
-const write = (id: string, args: Record<string, unknown>) => ({ id, name: "write", args });
+const call = (id: string, name: string, args: Record<string, unknown>) => ({ id, name, args });
 
 function killed(
   name: string,
   expected: string,
   point: string,
-  command: (path: string, tag: string) => Record<string, unknown>,
+  tool: string,
+  args: (path: string, tag: string) => Record<string, unknown>,
   check: (h: Harness, tag: string) => Promise<void>,
 ): ModelEditCase {
   return {
@@ -30,7 +31,7 @@ function killed(
       const { thread, documentId, path } = await seedCase(h, tag, "direct");
       const first = await start();
       await first.arm(point, "kill");
-      await first.script([{ toolCalls: [write("call-1", command(path, tag))] }, reply]);
+      await first.script([{ toolCalls: [call("call-1", tool, args(path, tag))] }, reply]);
       await send(first, h, thread);
       assert.equal(await first.died(), "SIGKILL");
       const second = await start();
@@ -50,7 +51,8 @@ const cases: ModelEditCase[] = [
     "cross-list move killed after commit, before its block",
     "the copy and the move result both commit on the first commit",
     "command.afterCommit",
-    (path, tag) => ({ command: "move", from: { path }, path: `~/spaces/me/${tag}-copied` }),
+    "move",
+    (path, tag) => ({ from: path, to: `~/spaces/me/${tag}-copied` }),
     async (h, tag) => {
       assert.equal((await documentsNamed(h, tag)).length, 1);
       const [copy] = await h.raw<{ id: string }[]>`
@@ -65,7 +67,8 @@ const cases: ModelEditCase[] = [
     "move killed after commit, before its block",
     "the document is renamed once and the block is the move's result",
     "command.afterCommit",
-    (path, tag) => ({ command: "move", from: { path }, path: `manuscript/${tag}-moved` }),
+    "move",
+    (path, tag) => ({ from: path, to: `manuscript/${tag}-moved` }),
     async (h, tag) => {
       const found = await documentsNamed(h, tag);
       assert.deepEqual(
@@ -78,7 +81,8 @@ const cases: ModelEditCase[] = [
     "delete killed after commit, before its block",
     "the document is deleted once and the block is the delete's result",
     "block.beforeStore",
-    (path) => ({ command: "delete", path }),
+    "delete",
+    (path) => ({ path }),
     async (h, tag) => {
       assert.deepEqual(
         (await documentsNamed(h, tag)).map((d) => d.deleted),
@@ -90,7 +94,8 @@ const cases: ModelEditCase[] = [
     "create with content killed after commit, before its block",
     "the new document exists once with its text, and the block is the create's result",
     "command.afterCommit",
-    (_path, tag) => ({ command: "create", path: `manuscript/${tag}-new`, content: "Fresh." }),
+    "write",
+    (_path, tag) => ({ path: `manuscript/${tag}-new`, content: "Fresh." }),
     async (h, tag) => {
       const found = await documentsNamed(h, `${tag}-new`);
       assert.equal(found.length, 1);
@@ -102,7 +107,8 @@ const cases: ModelEditCase[] = [
     "copy killed after commit, before its block",
     "the copy exists once and the original is unchanged",
     "block.beforeStore",
-    (path, tag) => ({ command: "copy", from: { path }, path: `manuscript/${tag}-copy` }),
+    "move",
+    (path, tag) => ({ from: path, copy: true, to: `manuscript/${tag}-copy` }),
     async (h, tag) => {
       const found = await documentsNamed(h, tag);
       assert.deepEqual(
@@ -122,10 +128,9 @@ const cases: ModelEditCase[] = [
       await child.script([
         {
           toolCalls: [
-            write("call-1", {
-              command: "move",
-              from: { path: `manuscript/${tag}-missing` },
-              path: `manuscript/${tag}-moved`,
+            call("call-1", "move", {
+              from: `manuscript/${tag}-missing`,
+              to: `manuscript/${tag}-moved`,
             }),
           ],
         },
@@ -149,9 +154,9 @@ const cases: ModelEditCase[] = [
       const child = await start();
       const born = `manuscript/${tag}-born`;
       await child.script([
-        { toolCalls: [write("call-1", { command: "create", path: born, content: "Fresh." })] },
+        { toolCalls: [call("call-1", "write", { path: born, content: "Fresh." })] },
         reply,
-        { toolCalls: [write("call-2", { command: "undo", path: born })] },
+        { toolCalls: [call("call-2", "undo", { path: born })] },
         reply,
       ]);
       await send(child, h, thread);
@@ -178,7 +183,7 @@ const cases: ModelEditCase[] = [
       await first.script([
         { toolCalls: [insertCall("call-1", path, "Added.")] },
         reply,
-        { toolCalls: [write("call-2", { command: "undo", path })] },
+        { toolCalls: [call("call-2", "undo", { path })] },
         reply,
       ]);
       await send(first, h, thread);
@@ -207,10 +212,10 @@ const cases: ModelEditCase[] = [
       await child.script([
         {
           toolCalls: [
-            write("call-1", { command: "copy", from: { path }, path: `manuscript/${tag}-copy` }),
-            write("call-2", { command: "create", path: `manuscript/${tag}-new`, content: "N." }),
-            write("call-3", { command: "move", from: { path }, path: `manuscript/${tag}-moved` }),
-            write("call-4", { command: "delete", path: `manuscript/${tag}-copy` }),
+            call("call-1", "move", { copy: true, from: path, to: `manuscript/${tag}-copy` }),
+            call("call-2", "write", { path: `manuscript/${tag}-new`, content: "N." }),
+            call("call-3", "move", { from: path, to: `manuscript/${tag}-moved` }),
+            call("call-4", "delete", { path: `manuscript/${tag}-copy` }),
           ],
         },
         reply,
@@ -265,8 +270,7 @@ const cases: ModelEditCase[] = [
       await child.script([
         {
           toolCalls: [
-            write("call-1", {
-              command: "create",
+            call("call-1", "write", {
               path: `manuscript/${tag}-aborted`,
               content: "Never.",
             }),

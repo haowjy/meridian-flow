@@ -13,7 +13,7 @@ closing the pool.
 ## Agent package fixture
 
 Use [agentFixture](../agent-fixture.ts) rather than relying on which writing Agents ship with Flow.
-The writer names a read-only reviewer as a subagent. The reviewer uses `mode: primary` so tests can
+The writer names a read-only reviewer as a subagent. The reviewer leaves out `mode` so tests can
 check the same permission in a direct chat and in a spawned child. Both Agents grant
 `fixture-review`, which has a resource. Only the writer grants `fixture-draft`, so the tool tests
 can check that the reviewer's chat cannot read a skill it hasn't bound.

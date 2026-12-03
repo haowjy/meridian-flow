@@ -9,6 +9,7 @@ import { BILLING_MARGIN, exactCredits } from "../../billing/index.js";
 import type { BoundAgentCatalog } from "../../packages/index.js";
 import {
   bakeAt,
+  bakeIsStale,
   loadThreadConversationContext,
   type ThreadRepositories,
 } from "../../threads/index.js";
@@ -103,6 +104,7 @@ export async function previewThreadSwap(
     : undefined;
   const previousWarm =
     previousModel &&
+    !(lastBake && bakeIsStale(lastBake)) &&
     previousModel.id === response?.model &&
     previousModel.provider === response.provider &&
     !("state" in facts) &&

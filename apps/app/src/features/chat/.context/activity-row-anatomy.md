@@ -53,9 +53,9 @@ A fixed-width command column is the escalation if type isn't enough. It costs
 ## Verbs and tense
 
 `command-descriptor.ts` also feeds `useLiveTurnAnnouncements`, so the visible row
-and the announced string can't drift. Tense comes from protocol state
-(`status === "complete"`), never timing. A partial write names no document, because
-its path hasn't settled.
+and the announced string can't drift. A tool call without a result stays active
+while the turn streams, even after a snapshot has its full arguments. A partial
+write names no document, because its path hasn't settled.
 
 ## Expands
 

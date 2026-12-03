@@ -46,11 +46,12 @@ is in the [Agent definition][definitions] and [package][packages] pages.
 - Flow stores Mars's Agent and model-entry `sandbox` settings but does not apply them: there
   is no shell sandbox. Author document access with `tools` instead. Ordinary Flow tools stay
   available when unnamed, even if the file grants other tools. `"*": deny` opts into an allow-list;
-  then document editing needs an unscoped grant. Flow projects both `write` and `edit` to `write`,
-  which also edits Work notes and Agent files. A deny on either capability wins.
+  then document editing needs an unscoped grant. Flow projects `edit`, `write`, `move`, `delete`, `undo` and `edit_documents` to
+  the single `edit_documents` capability,
+  which also edits Work notes and Agent files. A deny under any of those names wins.
   A path-scoped write grant is ignored with a Warning and leaves existing write access unchanged.
   The binding derives its read/edit cap from this projection. The current chain caps
-  document and Work mutations. The turn also drops `write` and `save_agents` for a read chain.
+  document and Work mutations. A read chain drops all five document mutation tools and `save_agents`.
 - Mars projects `tools` for `meridian-flow`; Flow fills the gaps for tools it publishes that
   Mars doesn't map. A tool neither recognizes is ignored with a Warning. A deny that cannot be
   scoped is broadened to a whole-tool deny with a Warning; an unscopable grant is not applied.
@@ -190,12 +191,18 @@ is in the [Agent definition][definitions] and [package][packages] pages.
   version also stands in when the newest one cannot run, so Send is not refused over a later Save. Definition rows
   are written when a chat binds or a skill is invoked, never when the picker lists; the picker's ids
   are computed (`agentRevisionId`) from the saved packages compiled in memory. Rows are immutable and
-  shared by every account that has the same bytes; they are not collected yet.
+  shared by every account that has the same bytes; they are not collected yet. Chat creation requires a selection. A
+  collaborator fork without a selection resolves the catalog winner for General.
 - A level owns every name it contains, readable or not (`combine-agents.ts`): project over user over
   built-in; within a level the root wins silently over its packages, and two packages bringing one
   name are both renamed `name__package` while the bare name stays as an unavailable item. Rename uses
   the name before any rename for shadowing. All of it is computed over the saved versions, so a new
   project `critic` hides nothing until it is saved, and saving one import can rename another's Agent.
+- `mode` controls where an Agent is listed. `mode: primary` appears in the chat picker;
+  `mode: subagent` appears in the subagent roster; leaving `mode` out lists it in both.
+  A chat can bind a named Agent regardless of mode, and a named spawn can resolve
+  a retained roster entry even if the prompt leaves it out. `user-invocable: false`
+  still hides an Agent from the picker and prevents binding it to a chat.
 - `resolve-agent-names.ts` walks an Agent's reachable roster through those same catalog winners.
   If two imports in one level clash, an Agent in one of them can use its own package's item
   by the bare name. Other Agents must use an alias. A missing, broken or ambiguous reference
@@ -203,12 +210,15 @@ is in the [Agent definition][definitions] and [package][packages] pages.
   `model-invocable: false`. Model availability is checked at spawn, not while the graph is built.
   Preloads ignore both skill invocation flags; offering a model activation or a writer's slash
   invocation still checks the respective flag.
-- `save_agents` is in the default tool catalog and requires `write`. An explicit allow-list
-  must grant both tools. If a rule grants `save_agents` without `write`, the Agent gets a
-  Warning and cannot use the tool. Calls must name the packages to save; there is no "all" target.
+- `save_agents` is in the default tool catalog. When granted, the prompt lists it by name
+  without advertising its schema. It requires the document edit capability; an explicit
+  allow-list must grant both. A rule granting `save_agents` without `edit_documents` gets
+  a Warning and the Agent cannot use the tool. Calls must name the packages to save;
+  there is no "all" target.
 - `files` is read from the files, not the saves: every level's Agent and skill file, winner or not,
-  with its reasons (errors only), its `change` since the saved version, whether the writer picks it (`pickable`: false for a subagent or a model-only skill, which are not
-  broken), what it hides and what hides it (`layerByName`), and every package's Save state. A
+  with its reasons (errors only), its `change` since the saved version, whether it is listed for the
+  writer (`pickable`: chat picker for Agents, slash picker for skills), what it hides and what hides
+  it (`layerByName`), and every package's Save state. A
   file's name warnings compare the files as edited to the current saved catalog in that project.
   `savedFile` reads a file's text by that path as its package's latest Save holds it, a built-in's as shipped.
   Routes: `GET /api/agents/files`, `GET /api/agents/saved-file`.

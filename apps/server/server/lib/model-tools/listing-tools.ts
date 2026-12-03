@@ -2,6 +2,7 @@ import { parseToolAddress } from "@meridian/contracts/address";
 import type { DocumentId } from "@meridian/contracts/runtime";
 import { segmentOf } from "@meridian/project-tree";
 import type { ContextFileEntry } from "../../domains/context/index.js";
+import { compileAddressGlob } from "../../domains/context/index.js";
 import { listingDelta } from "../../domains/context/tree-commands/names-shown.js";
 import {
   isSkillsUri,
@@ -35,10 +36,14 @@ export function createLsHandler(deps: ToolWiringDeps) {
     input: unknown,
     ctx: ToolHandlerContext,
   ): Promise<LsResult | (ToolErrorOutput & { evidence?: ResultEvidence })> => {
-    const { path, verbose = false, version } = input as LsToolInput;
+    const { path, glob, verbose = false, version } = input as LsToolInput;
+    const filter = glob === undefined ? undefined : compileAddressGlob(glob);
+    if (filter && !filter.ok)
+      return toolError({ code: "invalid_arguments", message: `Invalid glob: ${filter.error}` });
+    const matches = (entry: { uri: string }) => !filter || filter.value(entry.uri);
     if (path && isSkillsUri(path)) {
       const skills = await listSkillDir(deps, ctx.threadId, path);
-      return { uri: skills.uri, entries: sortLsEntries(skills.entries) };
+      return { uri: skills.uri, entries: sortLsEntries(skills.entries.filter(matches)) };
     }
     const call = await resolveToolCall(deps, "ls", ctx, version);
     if (isToolError(call)) return call;
@@ -65,7 +70,7 @@ export function createLsHandler(deps: ToolWiringDeps) {
           : undefined,
       );
     }
-    const listed = result.value.entries;
+    const listed = result.value.entries.filter(matches);
     const address = path ? parseToolAddress(path) : null;
     const mounted = address?.mount.kind === "mount" ? address.mount : null;
     const at = liveListing(version);
@@ -106,7 +111,10 @@ export function createLsHandler(deps: ToolWiringDeps) {
         ...(names ? { evidence: { shown: [], ...names } } : {}),
       };
     }
-    return { uri: null, entries: [...listing, ...(await skillsRootEntries(deps, ctx.threadId))] };
+    return {
+      uri: null,
+      entries: [...listing, ...(await skillsRootEntries(deps, ctx.threadId)).filter(matches)],
+    };
   };
 }
 

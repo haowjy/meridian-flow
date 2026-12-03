@@ -17,18 +17,21 @@ import { bindingNamesSkills } from "../loop/available-skills.js";
 import { readChainPermission } from "../loop/permissions/agent-chain.js";
 import { advertiseTools } from "../loop/permissions/tool-policy.js";
 import { boundAgentIdentity } from "../loop/thread-setup.js";
-import type { ToolRegistry } from "./types.js";
+import { deferredToolDefinition } from "./tool-registry.js";
+import type { ConnectionGrant, ToolRegistry } from "./types.js";
 
 export interface AgentThreadTurnContext {
   agentSlug: string;
   agent: PromptBakeAgent | null;
   gatewayParams: Pick<GenerateRequest, "model" | "reasoning">;
   tools: Tool[];
+  deferredTools: Tool[];
   agentBody: string;
   appendPrompt: string | undefined;
   subagentGuidance: string | undefined;
   permissionGuidance: string | undefined;
   policy: ToolPolicy;
+  connectionGrant: ConnectionGrant;
 }
 
 export interface ResolveAgentThreadTurnContextInput {
@@ -75,12 +78,19 @@ export async function resolveAgentThreadTurnContext(
   const permission = (await chainIsReadOnly(input, binding.configuration.permission))
     ? "read"
     : "edit";
-  const policy = withoutSkillToolWhenNoSkills(
+  const held = withoutSkillToolWhenNoSkills(
     projectToolPolicy(binding.configuration, input.thread.kind, permission),
     binding,
   );
   const returnResult = input.toolRegistry.getRegistration("return_result");
   const report = returnResult?.definition;
+  const connectionGrant = { call: held.has("mcp_call"), describe: held.has("mcp_describe") };
+  const deferredTools = [...held].flatMap((name) => {
+    const tool =
+      name === report?.name ? undefined : deferredToolDefinition(input.toolRegistry, name);
+    return tool ? [tool] : [];
+  });
+  const policy = deferredTools.length ? new Set([...held, "mcp_call", "mcp_describe"]) : held;
   const tools = advertiseTools([...(input.baseTools ?? []), ...(report ? [report] : [])], policy);
   const agentBody = binding.revision?.definition.systemPrompt ?? GENERIC_AGENT_BODY;
   return {
@@ -91,7 +101,9 @@ export async function resolveAgentThreadTurnContext(
       effort: binding.configuration.effort,
     }),
     tools,
+    deferredTools,
     policy,
+    connectionGrant,
     agentBody,
     appendPrompt: binding.invocationOverlay?.appendSystemPrompt,
     subagentGuidance: policy.has("return_result") ? SUBAGENT_GUIDANCE : undefined,

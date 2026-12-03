@@ -5,6 +5,8 @@ import type { Block } from "../codec-types.js";
 import type { DocumentAddress } from "../document-address.js";
 import type { WriteLinkAssigner } from "../links/assign-refs.js";
 import type { LoroBlock, LoroDocument } from "../model/loro-model.js";
+import type { DocumentProjection } from "../model/types.js";
+import type { BlockScope, DocumentView, ScopeFailure } from "../view/document-view.js";
 import { alignBlocks } from "./block-alignment.js";
 import {
   cutTextWindows,
@@ -14,21 +16,11 @@ import {
   joinEntries,
   type SplicedGroup,
   spliceFindMatches,
-  type TextFindMatch,
   type TextWindow,
 } from "./find.js";
-import { type HashLocateContext, hashLocateContext, locateBlockByHash } from "./hash-locator.js";
 import { landCopies } from "./land-copies.js";
 import { lowerBlock } from "./lower-block.js";
-import type { CutWindows, PlainEdit, PlannedStep } from "./planned-step.js";
-import {
-  type BlockScope,
-  resolveScope,
-  resolveSearchScope,
-  type ScopeFailure,
-  type ScopeResult,
-} from "./scope.js";
-
+import type { CutWindows, PlannedStep } from "./planned-step.js";
 export type WriteCommandName = "insert" | "replace" | "remove";
 
 export interface ResolveWriteParams {
@@ -37,13 +29,13 @@ export interface ResolveWriteParams {
   content?: string;
   parsedContent?: ParsedContent;
   blocks?: readonly Block[];
-  after?: string;
-  before?: string;
+  after?: string | number;
+  before?: string | number;
   find?: string;
   in?: unknown;
   around?: string;
+  position?: "before" | "after";
   all?: boolean;
-  wholeDocument?: boolean;
 }
 
 export interface ResolveWriteContext {
@@ -59,6 +51,7 @@ export type ResolveWriteResult =
       ok: true;
       edits: ResolvedEdit[];
       caret?: { block: number; offset: number };
+      replacements?: number;
     }
   | {
       ok: false;
@@ -69,7 +62,7 @@ export type ResolveWriteResult =
       };
     };
 
-type ResolveWriteFailure = Extract<ResolveWriteResult, { ok: false }>;
+export type ResolveWriteFailure = Extract<ResolveWriteResult, { ok: false }>;
 
 interface NormalizedParams extends ResolveWriteParams {
   content: string;
@@ -83,69 +76,229 @@ export type WritePlan =
     }
   | ResolveWriteFailure;
 
-export function planWrite(
+export function planWholeDocument(
   ctx: Omit<ResolveWriteContext, "links">,
   params: ResolveWriteParams,
 ): WritePlan {
-  if (!ctx.doc)
-    return error("document_not_found", `File not found: ${params.documentAddress.filePath}`);
-  const doc = ctx.doc;
-  const projected = doc.project();
-  const concreteCtx: ConcreteResolveContext = {
-    ...hashLocateContext(projected),
-    ...ctx,
-    doc,
-  };
-  const normalized = normalizeParams(concreteCtx, params);
+  const context = planningContext(ctx, params);
+  if ("ok" in context) return context;
+  const normalized = normalizeParams(context, params);
+  const { blocks } = context;
+  const planned = planReplace(context, normalized, {
+    kind: "document",
+    blocks,
+    startIndex: 0,
+    endIndex: blocks.length - 1,
+  });
+  if ("ok" in planned) return planned;
+  return plannedWrites(context, [
+    { params: normalized, step: planned.step, index: planned.span.start.block },
+  ]);
+}
 
-  const planned = planCommand(concreteCtx, normalized);
-  if (!("steps" in planned)) return planned;
-  const steps = planned.steps;
+interface Point {
+  block: number;
+  offset: number;
+}
+
+interface Span {
+  item: number;
+  start: Point;
+  end: Point;
+}
+
+interface TextChange extends Span {
+  first: number;
+  last: number;
+  from: number;
+  to: number;
+  content: string;
+}
+
+interface PlannedPart {
+  params: NormalizedParams;
+  index: number;
+  step: PlannedStep;
+}
+
+const comparePoints = (a: Point, b: Point) =>
+  a.block - b.block || (a.offset === b.offset ? 0 : a.offset - b.offset);
+const compareSpans = (a: Span, b: Span) =>
+  comparePoints(a.start, b.start) || comparePoints(a.end, b.end) || a.item - b.item;
+
+export function planWrites(
+  view: DocumentView,
+  ctx: Omit<ResolveWriteContext, "links">,
+  edits: readonly ResolveWriteParams[],
+): WritePlan {
+  const concreteCtx = planningContext(ctx, edits[0]);
+  if ("ok" in concreteCtx) return concreteCtx;
+  const parts: PlannedPart[] = [];
+  const spans: Span[] = [];
+  const text: TextChange[] = [];
+  const failAt = (item: number, result: ResolveWriteFailure): ResolveWriteFailure =>
+    error(result.error.code, `edits[${item}]: ${result.error.message}`);
+
+  const offsets: number[] = [];
+  if (edits.some((item) => item.find !== undefined)) {
+    let at = 0;
+    for (const entry of documentEntries(concreteCtx)) {
+      at += entry.gap.length;
+      offsets.push(at);
+      at += entry.body.length;
+    }
+  }
+  for (const [item, raw] of edits.entries()) {
+    const params = normalizeParams(concreteCtx, raw);
+    if (params.find !== undefined) {
+      if (params.blocks) return failAt(item, error("invalid_write", COPY_WITH_FIND_MESSAGE));
+      const scope = view.resolve(concreteCtx.projected, {
+        in: params.in ?? fragmentScope(params),
+        around: params.around,
+        allowSlugFallback: false,
+      });
+      if (!scope.ok) return failAt(item, scopeError(scope));
+      const found = findTextMatches(
+        concreteCtx,
+        scope.scope,
+        params.find,
+        params.all === true,
+        view.cleanQuoted,
+      );
+      if (!found.ok) return failAt(item, findError(found));
+      for (const match of found.matches) {
+        let { start, end } = match;
+        const first = start.block;
+        const last = end.block;
+        let from = offsets[first] + start.offset;
+        let to = offsets[last] + end.offset;
+        if (params.command === "insert") {
+          if (params.position === "before") {
+            end = start;
+            to = from;
+          } else {
+            start = end;
+            from = to;
+          }
+        }
+        const change = { item, start, end, first, last, from, to, content: params.content };
+        text.push(change);
+        spans.push(change);
+      }
+      continue;
+    }
+
+    const planned =
+      params.command === "insert"
+        ? planInsert(view, concreteCtx, params)
+        : planSectionReplace(view, concreteCtx, params);
+    if ("ok" in planned) return failAt(item, planned);
+    parts.push({ params, index: planned.span.start.block, step: planned.step });
+    spans.push({ ...planned.span, item });
+  }
+
+  spans.sort(compareSpans);
+  let active: Span | undefined;
+  for (const span of spans) {
+    if (active && active.item !== span.item && comparePoints(span.start, active.end) < 0) {
+      const [first, second] = [active.item, span.item].sort((a, b) => a - b);
+      return error("invalid_write", `edits[${first}] and edits[${second}] overlap: merge them.`);
+    }
+    if (!active || comparePoints(span.end, active.end) > 0) active = span;
+  }
+
+  const textGroups: { first: number; last: number; changes: TextChange[] }[] = [];
+  for (const change of text.sort((a, b) => a.first - b.first || compareSpans(a, b))) {
+    const group = textGroups.at(-1);
+    if (group && change.first <= group.last) {
+      group.last = Math.max(group.last, change.last);
+      group.changes.push(change);
+    } else {
+      textGroups.push({ first: change.first, last: change.last, changes: [change] });
+    }
+  }
+  for (const { first, last, changes } of textGroups.reverse()) {
+    const source = joinEntries(documentBodies(concreteCtx, first, last));
+    const spliced = spliceFindMatches(
+      source,
+      changes
+        .sort((a, b) => a.from - b.from || a.to - b.to || a.item - b.item)
+        .map(({ from, to, content }) => ({
+          start: from - offsets[first],
+          end: to - offsets[first],
+          content,
+        })),
+    );
+    const scope: BlockScope = {
+      kind: "range",
+      blocks: concreteCtx.blocks.slice(first, last + 1),
+      startIndex: first,
+      endIndex: last,
+    };
+    const step = planSplicedGroup(concreteCtx, scope, source, spliced, openAt(concreteCtx, first));
+    if ("ok" in step) return failAt(changes[0].item, step);
+    parts.push({
+      params: normalizeParams(concreteCtx, edits[changes[0].item]),
+      index: first,
+      step,
+    });
+  }
+
+  const plan = plannedWrites(concreteCtx, parts);
+  if (!edits.every((item) => item.find !== undefined && item.command === "replace")) return plan;
   return {
-    ok: true,
-    written: steps.flatMap((step) =>
-      step.kind === "spliced"
-        ? step.parsed.blocks
-        : step.kind === "edits" || (step.kind === "insert" && !step.assign)
-          ? []
-          : step.blocks,
-    ),
+    ...plan,
     assign(links) {
-      return assignPlannedWrite(concreteCtx, normalized, steps, links);
+      const resolved = plan.assign(links);
+      return resolved.ok ? { ...resolved, replacements: text.length } : resolved;
     },
   };
 }
 
-function planCommand(
-  ctx: ConcreteResolveContext,
-  params: NormalizedParams,
-): PlannedWrite | ResolveWriteFailure {
-  switch (params.command) {
-    case "insert":
-      return planInsert(ctx, params);
-    case "replace":
-      return planReplace(ctx, params);
-    case "remove":
-      return planRemove(ctx, params);
-  }
+function planningContext(
+  ctx: Omit<ResolveWriteContext, "links">,
+  params: ResolveWriteParams,
+): ConcreteResolveContext | ResolveWriteFailure {
+  const doc = ctx.doc;
+  if (!doc)
+    return error("document_not_found", `File not found: ${params.documentAddress.filePath}`);
+  const projected = doc.project();
+  return { ...ctx, projected, blocks: projected.map((block) => block.ref), doc };
 }
 
-export function resolveWrite(
+function plannedWrites(
+  ctx: ConcreteResolveContext,
+  parts: readonly PlannedPart[],
+): Extract<WritePlan, { ok: true }> {
+  return {
+    ok: true,
+    written: parts.flatMap(({ step }) =>
+      step.kind === "spliced"
+        ? step.parsed.blocks
+        : step.kind === "remove" || (step.kind === "insert" && !step.assign)
+          ? []
+          : step.blocks,
+    ),
+    assign: (links) => assignPlannedWrite(ctx, parts, links),
+  };
+}
+
+export function resolveWholeDocument(
   ctx: ResolveWriteContext,
   params: ResolveWriteParams,
 ): ResolveWriteResult {
-  const plan = planWrite(ctx, params);
+  const plan = planWholeDocument(ctx, params);
   return plan.ok ? plan.assign(ctx.links) : plan;
 }
 
 interface PlannedWrite {
-  steps: PlannedStep[];
+  step: PlannedStep;
+  span: Omit<Span, "item">;
 }
 
 function assignPlannedWrite(
   ctx: ConcreteResolveContext,
-  params: NormalizedParams,
-  steps: readonly PlannedStep[],
+  parts: readonly PlannedPart[],
   links: WriteLinks,
 ): ResolveWriteResult {
   const edits: ResolvedEdit[] = [];
@@ -155,14 +308,29 @@ function assignPlannedWrite(
     offset: number;
   }[] = [];
   const replacements: { start: number; shift: number }[] = [];
-  for (const step of steps) {
+  // Keep the anchor live until every insert beside it has landed.
+  const runs = new Map<LoroBlock | undefined, object>();
+  const inserts = parts.filter(({ step }) => step.kind === "insert");
+  const rest = parts.filter(({ step }) => step.kind !== "insert").sort((a, b) => b.index - a.index);
+  for (const { params, step, index } of [...inserts, ...rest]) {
+    const anchor = ctx.blocks[index - 1];
+    const preserveBoundary = (edit: ResolvedEdit): ResolvedEdit => {
+      const run = runs.get(anchor);
+      return run && edit.kind === "insert" && edit.after === anchor
+        ? { ...edit, insertionRun: run }
+        : edit;
+    };
     switch (step.kind) {
-      case "edits":
-        edits.push(...step.edits);
+      case "remove":
+        edits.push(...deleteEdits(params, step.scope));
+        replacements.push({ start: index, shift: -step.scope.blocks.length });
         break;
       case "insert": {
         const blocks = step.assign ? assignSpan(links, [], step.blocks) : step.blocks;
-        edits.push(insertEdit(params, step.after, blocks));
+        const insertionRun = runs.get(step.after) ?? {};
+        runs.set(step.after, insertionRun);
+        edits.push({ ...insertEdit(params, step.after, blocks), insertionRun });
+        replacements.push({ start: step.index - 0.5, shift: blocks.length });
         break;
       }
       case "replace":
@@ -175,7 +343,7 @@ function assignPlannedWrite(
             step.scope,
             blocks,
             step.kind === "spliced" ? step.windows : null,
-          ),
+          ).map(preserveBoundary),
         );
         replacements.push({
           start: step.scope.startIndex,
@@ -215,7 +383,7 @@ function assignScope(
     oldSpans: step.oldSpans,
     newText: step.newText,
     parsed: step.parsed,
-    splice: step.splice,
+    cuts: step.cuts,
   });
 }
 
@@ -226,21 +394,11 @@ function scopeNodes(ctx: ConcreteResolveContext, scope: BlockScope): Block[] {
 }
 
 function planInsert(
+  view: DocumentView,
   ctx: ConcreteResolveContext,
   params: NormalizedParams,
 ): PlannedWrite | ResolveWriteFailure {
-  if (params.find !== undefined) {
-    if (params.blocks) return error("invalid_write", COPY_WITH_FIND_MESSAGE);
-    const scope = resolveSearchScope(ctx, params.in ?? fragmentScope(params), params.around, {
-      allowSlugFallback: false,
-    });
-    if (!scope.ok) return scopeError(scope);
-    const found = findTextMatches(ctx, scope.scope, params.find, params.all === true);
-    if (!found.ok) return findError(found);
-    return planFindMatches(ctx, params, found.matches, "insert");
-  }
-
-  const lowered = lowerInsertPosition(ctx, params);
+  const lowered = lowerInsertPosition(view, ctx, params);
   if (!lowered.ok) return lowered;
   let blocks: Block[];
   if (params.blocks) {
@@ -254,7 +412,17 @@ function planInsert(
     blocks = parsed.parsed.blocks;
   }
   return {
-    steps: [{ kind: "insert", after: lowered.after, blocks, assign: !params.blocks }],
+    step: {
+      kind: "insert",
+      after: lowered.after,
+      blocks,
+      assign: !params.blocks,
+      index: lowered.index,
+    },
+    span: {
+      start: { block: lowered.index, offset: -2 },
+      end: { block: lowered.index, offset: -2 },
+    },
   };
 }
 
@@ -276,75 +444,36 @@ function insertEdit(
   };
 }
 
-function replaceScopeWithCopies(
+function planSectionReplace(
+  view: DocumentView,
   ctx: ConcreteResolveContext,
   params: NormalizedParams,
-  scope: BlockScope,
-  copies: readonly Block[],
-): PlannedWrite {
-  const anchor = scope.startIndex > 0 ? ctx.projected[scope.startIndex - 1]?.ref : undefined;
-  const landed = landCopies(
-    copies,
-    params.wholeDocument ? null : ctx.projected[scope.startIndex].node,
-  );
-  return {
-    steps: [
-      { kind: "edits", edits: [insertEdit(params, anchor, landed), ...deleteEdits(params, scope)] },
-    ],
-  };
+): PlannedWrite | ResolveWriteFailure {
+  const fragment = params.documentAddress.fragment;
+  if (!fragment) return error("invalid_write", "Quote oldText or give a #heading-slug in path.");
+  const found = view.resolve(ctx.projected, { headingOnly: fragment });
+  return found.ok ? planReplace(ctx, params, found.scope) : scopeError(found);
 }
 
 function planReplace(
   ctx: ConcreteResolveContext,
   params: NormalizedParams,
+  scope: BlockScope,
 ): PlannedWrite | ResolveWriteFailure {
-  if (params.find !== undefined) {
-    if (params.blocks) return error("invalid_write", COPY_WITH_FIND_MESSAGE);
-    const scope = resolveSearchScope(ctx, params.in ?? fragmentScope(params), params.around, {
-      allowSlugFallback: false,
-    });
-    if (!scope.ok) return scopeError(scope);
-    const found = findTextMatches(ctx, scope.scope, params.find, params.all === true);
-    if (!found.ok) return findError(found);
-    return planFindMatches(ctx, params, found.matches, "replace");
-  }
-
-  const target = params.in ?? fragmentScope(params);
-  if (target === undefined && !params.wholeDocument) {
-    return error("invalid_write", "replace needs `in`, `find` or a #heading-slug in path");
-  }
-  const scope = writeScope(ctx, params, target);
-  if (!scope.ok) return scopeError(scope);
-  if (params.blocks) {
-    if (params.blocks.length === 0) return error("invalid_write", "from selected no blocks");
-    return replaceScopeWithCopies(ctx, params, scope.scope, params.blocks);
-  }
-  if (params.content.length === 0 && !params.parsedContent) return planRemove(ctx, params);
-  const parsed = parseAt(ctx, params, params.wholeDocument ? null : scope.scope.startIndex);
+  const span = {
+    start: { block: scope.startIndex, offset: -1 },
+    end: { block: scope.endIndex, offset: Infinity },
+  };
+  if (params.command === "remove" || (params.content.length === 0 && !params.parsedContent))
+    return { span, step: { kind: "remove", scope } };
+  const parsed = parseAt(ctx, params, scope.kind === "document" ? null : scope.startIndex);
   if (!parsed.ok) return parsed;
-  return { steps: [{ kind: "replace", scope: scope.scope, blocks: parsed.parsed.blocks }] };
+  return { span, step: { kind: "replace", scope, blocks: parsed.parsed.blocks } };
 }
 
-function planRemove(
-  ctx: ConcreteResolveContext,
-  params: NormalizedParams,
-): PlannedWrite | ResolveWriteFailure {
-  const scope = writeScope(ctx, params, params.in ?? fragmentScope(params));
-  if (!scope.ok) return scopeError(scope);
-  return { steps: [{ kind: "edits", edits: deleteEdits(params, scope.scope) }] };
-}
-
-function writeScope(
-  ctx: ConcreteResolveContext,
-  params: NormalizedParams,
-  target: unknown,
-): ScopeResult {
-  return params.wholeDocument
-    ? resolveSearchScope(ctx)
-    : resolveScope(ctx, target, { allowSlugFallback: false });
-}
-
-interface ConcreteResolveContext extends Omit<ResolveWriteContext, "links">, HashLocateContext {
+interface ConcreteResolveContext extends Omit<ResolveWriteContext, "links"> {
+  projected: DocumentProjection;
+  blocks: readonly LoroBlock[];
   doc: LoroDocument;
 }
 
@@ -385,96 +514,46 @@ function openAt(ctx: ConcreteResolveContext, index: number | null): string | nul
 }
 
 function lowerInsertPosition(
+  view: DocumentView,
   ctx: ConcreteResolveContext,
   params: NormalizedParams,
-): ResolveWriteFailure | { ok: true; after?: LoroBlock; beside: number | null } {
+): ResolveWriteFailure | { ok: true; after?: LoroBlock; beside: number | null; index: number } {
   const { blocks } = ctx;
-  if (params.after) {
-    const located = locateBlockByHash(ctx, params.after);
+  const selector = params.after ?? params.before;
+  if (selector !== undefined) {
+    const located = view.resolve(ctx.projected, { in: selector, allowSlugFallback: false });
     if (!located.ok) return scopeError(located);
-    return { ok: true, after: located.block, beside: located.index };
+    if (located.scope.kind !== "block")
+      return error("invalid_write", "A block insert needs one block.");
+    const beside = located.scope.startIndex;
+    const index = params.after !== undefined ? beside + 1 : beside;
+    return { ok: true, after: blocks[index - 1], beside, index };
   }
-  if (params.before) {
-    const located = locateBlockByHash(ctx, params.before);
-    if (!located.ok) return scopeError(located);
-    return located.index === 0
-      ? { ok: true, beside: located.index }
-      : { ok: true, after: blocks[located.index - 1], beside: located.index };
+  const fragment = fragmentScope(params);
+  if (fragment !== undefined && params.position !== undefined) {
+    const found = view.resolve(ctx.projected, { in: fragment, allowSlugFallback: false });
+    if (!found.ok) return scopeError(found);
+    const { scope } = found;
+    const beside = params.position === "before" ? scope.startIndex : scope.endIndex;
+    const index = params.position === "before" && scope.kind !== "section" ? beside : beside + 1;
+    return { ok: true, after: blocks[index - 1], beside, index };
   }
-  const last = blocks.at(-1);
-  return last ? { ok: true, after: last, beside: blocks.length - 1 } : { ok: true, beside: null };
+  if (params.position === "before") return { ok: true, beside: null, index: 0 };
+  return {
+    ok: true,
+    after: blocks.at(-1),
+    beside: params.position === "after" ? null : blocks.length ? blocks.length - 1 : null,
+    index: blocks.length,
+  };
 }
 
-function deleteEdits(params: NormalizedParams, scope: BlockScope): PlainEdit[] {
+function deleteEdits(params: NormalizedParams, scope: BlockScope): ResolvedEdit[] {
   return scope.blocks.map((element) => ({
     documentId: params.documentAddress.documentId,
     file: params.documentAddress.filePath,
     kind: "delete",
     block: element,
   }));
-}
-
-interface FindMatchGroup {
-  elements: LoroBlock[];
-  startIndex: number;
-  endIndex: number;
-  rangeStart: number;
-  matches: TextFindMatch[];
-}
-
-function planFindMatches(
-  ctx: ConcreteResolveContext,
-  params: NormalizedParams,
-  matches: readonly TextFindMatch[],
-  command: WriteCommandName,
-): PlannedWrite | ResolveWriteFailure {
-  const steps: PlannedStep[] = [];
-  for (const group of groupFindMatches(matches).reverse()) {
-    const groupSource = joinEntries(documentBodies(ctx, group.startIndex, group.endIndex));
-    const spliced = spliceFindMatches(
-      groupSource,
-      group.matches,
-      group.rangeStart,
-      params.content,
-      command,
-    );
-    const scope: BlockScope = {
-      kind: "range",
-      blocks: group.elements,
-      startIndex: group.startIndex,
-      endIndex: group.endIndex,
-    };
-    const step = planSplicedGroup(ctx, scope, groupSource, spliced, openAt(ctx, group.startIndex));
-    if ("ok" in step) return step;
-    steps.push(step);
-  }
-  return { steps };
-}
-
-function groupFindMatches(matches: readonly TextFindMatch[]): FindMatchGroup[] {
-  const groups: FindMatchGroup[] = [];
-  for (const match of matches) {
-    const last = groups.at(-1);
-    if (last && match.startIndex <= last.endIndex) {
-      const known = new Set(last.elements);
-      for (const element of match.elements) {
-        if (!known.has(element)) last.elements.push(element);
-      }
-      last.startIndex = Math.min(last.startIndex, match.startIndex);
-      last.endIndex = Math.max(last.endIndex, match.endIndex);
-      last.rangeStart = Math.min(last.rangeStart, match.rangeStart);
-      last.matches.push(match);
-      continue;
-    }
-    groups.push({
-      elements: [...match.elements],
-      startIndex: match.startIndex,
-      endIndex: match.endIndex,
-      rangeStart: match.rangeStart,
-      matches: [match],
-    });
-  }
-  return groups;
 }
 
 function planSplicedGroup(
@@ -511,7 +590,7 @@ function planSplicedGroup(
       oldSpans: ctx.codec.parseWithSpans(oldText, { within }).spans,
       newText: spliced.text,
       parsed,
-      splice: spliced.splice,
+      cuts: spliced.cuts,
       windows: oldWindows && newWindows ? { old: oldWindows, new: newWindows } : null,
       caret:
         caretIn(newWindows) ??

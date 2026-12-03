@@ -5,6 +5,7 @@ export {
   createInMemoryAgentRevisionStore,
   type InMemoryAgentRevisionStore,
 } from "./adapters/in-memory-agent-revision-store.js";
+export { canStartChat, listedForSpawn } from "./domain/agent-invocation.js";
 export type { AgentModels, OfferedModel } from "./domain/agent-model.js";
 export { resolveInvocationConfiguration } from "./domain/apply-invocation-patch.js";
 export {
@@ -14,7 +15,6 @@ export {
   type BoundAgentCatalogItem,
   type CatalogSkill,
   createBoundAgentCatalog,
-  isPrimary,
 } from "./domain/bound-agent-catalog.js";
 export { createPackageFetchCache } from "./domain/cached-package-fetcher.js";
 export {

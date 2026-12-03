@@ -1,6 +1,7 @@
 import type {
   DocumentAddress,
   DocumentVersion,
+  DocumentView,
   WriteErrorStatus,
 } from "@meridian/agent-edit/integration";
 import { modelResult, splitDocumentFile } from "@meridian/agent-edit/integration";
@@ -61,6 +62,7 @@ import type { DocumentTrash } from "../../domains/tree/ports/document-trash.js";
 import { agentPrincipal } from "./file-access.js";
 
 export interface ToolWiringDeps {
+  documentView: DocumentView;
   threads: ThreadRepository;
   contextPorts: UnifiedContextPortFactory;
   documentSync: AgentEditAccess & DocumentProjectionRefresher;

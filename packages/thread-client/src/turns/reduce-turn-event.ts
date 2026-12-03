@@ -200,6 +200,7 @@ export function createTurnReducer(options: TurnReducerOptions): TurnReducer {
     toolCallId: string;
     toolName: string;
     input?: JsonValue;
+    deferredTool?: string;
     status: "complete" | "partial";
     result?: JsonValue;
     message?: string | null;
@@ -218,6 +219,7 @@ export function createTurnReducer(options: TurnReducerOptions): TurnReducer {
         toolCallId: args.toolCallId,
         toolName: args.toolName,
         input: args.input ?? null,
+        ...(args.deferredTool ? { deferredTool: args.deferredTool } : {}),
         result: args.result ?? null,
         message: typeof args.message === "string" ? args.message : null,
         isError: args.isError ?? false,
@@ -237,6 +239,7 @@ export function createTurnReducer(options: TurnReducerOptions): TurnReducer {
 
   function preservedToolFields(content: Record<string, JsonValue>): {
     input: JsonValue;
+    deferredTool: string | undefined;
     result: JsonValue;
     message: string | null;
     isError: boolean;
@@ -246,6 +249,7 @@ export function createTurnReducer(options: TurnReducerOptions): TurnReducer {
   } {
     return {
       input: content.input ?? null,
+      deferredTool: readString(content.deferredTool),
       result: content.result ?? null,
       message: typeof content.message === "string" ? content.message : null,
       isError: toolIsErrorFromContent(content),
@@ -696,6 +700,21 @@ export function createTurnReducer(options: TurnReducerOptions): TurnReducer {
                 patch: (event as Record<string, unknown>).patch ?? null,
                 delta: (event as Record<string, unknown>).delta ?? null,
               } as JsonValue);
+
+        if (event.activityType === "tool.executing") {
+          const block = blockById(turn, `tool-${event.messageId}`);
+          const deferredTool =
+            content && typeof content === "object" && !Array.isArray(content)
+              ? readString(content.deferredTool)
+              : null;
+          if (block?.blockType === "tool_use" && deferredTool) {
+            store.upsertAssistantBlock(threadId, turn.id, {
+              ...block,
+              content: { ...blockContentRecord(block), deferredTool },
+            });
+            return;
+          }
+        }
 
         if (event.activityType === "tool.progress") {
           const existingTool = event.messageId ? blockById(turn, `tool-${event.messageId}`) : null;

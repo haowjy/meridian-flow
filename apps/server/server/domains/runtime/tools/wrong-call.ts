@@ -1,0 +1,67 @@
+import type { ToolWrongCallKind } from "@meridian/contracts/observability";
+import type { Tool } from "@meridian-flow/runtime/gateway";
+import { type EventSink, emitEvent } from "../../observability/index.js";
+import type { ToolCallInput, ToolModelRoute } from "./types.js";
+
+const aliases = new Map([
+  ["read_file", "read"],
+  ["replace", "edit"],
+  ["apply_patch", "edit"],
+  ["str_replace", "edit"],
+  ["edit_file", "edit"],
+  ["glob", "ls"],
+  ["find", "ls"],
+  ["grep_search", "grep"],
+  ["create_file", "write"],
+  ["move_file", "move"],
+  ["rename_file", "move"],
+  ["delete_file", "delete"],
+  ["remove_file", "delete"],
+  ["undo_edit", "undo"],
+]);
+
+export function teachToolName(
+  reason: string,
+  name: string,
+  advertised: readonly Tool[],
+  connectionRefusal = false,
+): string {
+  const names = advertised.map((tool) => tool.name);
+  const alias = aliases.get(name);
+  const hint = connectionRefusal
+    ? undefined
+    : name === "bash" || name === "shell"
+      ? "There is no shell here."
+      : alias && names.includes(alias)
+        ? `Use "${alias}" instead.`
+        : undefined;
+  return [
+    reason,
+    hint,
+    names.length ? `Advertised tools: ${names.join(", ")}.` : "No tools are advertised.",
+  ]
+    .filter(Boolean)
+    .join(" ");
+}
+
+const identifier = /^[-a-zA-Z0-9_]{1,128}$/;
+
+export function emitWrongCall(
+  sink: EventSink,
+  route: ToolModelRoute | undefined,
+  call: Pick<ToolCallInput, "name" | "arguments">,
+  errorKind: ToolWrongCallKind,
+): void {
+  emitEvent(sink, {
+    level: "info",
+    source: "runtime.tool",
+    name: "tool.wrong_call",
+    payload: {
+      model: route?.model ?? null,
+      provider: route?.provider ?? null,
+      toolName: identifier.test(call.name) ? call.name : "invalid-name",
+      errorKind,
+      providedKeys: Object.keys(call.arguments).filter((key) => identifier.test(key)),
+    },
+  });
+}

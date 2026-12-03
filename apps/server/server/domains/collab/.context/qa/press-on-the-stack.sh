@@ -14,8 +14,8 @@ import json, sys
 out, path, find, content = sys.argv[1:]
 json.dump({"steps": [
   {"text": "Reading.", "toolCalls": [{"name": "read", "args": {"path": path}}]},
-  {"text": "Writing.", "toolCalls": [{"name": "write", "args": {
-    "command": "replace", "path": path, "find": find, "content": content}}]},
+  {"text": "Writing.", "toolCalls": [{"name": "edit", "args": {
+    "path": path, "edits": [{"oldText": find, "newText": content}]}}]},
   {"text": "Done."}]}, open(out, "w"))
 PY
 }

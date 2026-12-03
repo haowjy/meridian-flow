@@ -37,7 +37,7 @@ server only). The browser's Copy has its own recipe, [Copy in the tree](../../..
    row). The source's links are unchanged.
 2. **Hidden occupant.** A draft-mode chat creates `kb/Hidden/Sheet` and
    `kb/Hidden/Vault/Note` (`./mf thread send <chat> go --mock @script.json`, a
-   `write` create each). Copy a live `Sheet` and a live `Vault` folder into
+   `write` each). Copy a live `Sheet` and a live `Vault` folder into
    `kb/Hidden`: the copies take the names `Sheet` and `Vault` (a hidden node never
    vetoes a visible one), and the hidden rows stay hidden; in the draft both keep their
    names as twins (`Sheet~…`, `Vault~…`), still holding the draft's text. The same copy where
@@ -79,21 +79,21 @@ server only). The browser's Copy has its own recipe, [Copy in the tree](../../..
     Work's Scratch, and a chat lineage Scratch note out. A Work note's link to the
     project keeps its target; its link to a sibling copied with it names the sibling's
     copy.
-11. **The model's copy.** Send `write` `{command: "copy", path, from: {path}}` on the
+11. **The model's copy.** Send `move` `{from, to, copy: true}` on the
     mock model for a document that links to itself: the copy's own link names the
     copy, and its other links keep their targets. The turn's live lineage gives the
     copy `tree: {op: "copy", from, to}`, which the chat receipt reads as
     `Copied <source> to <name>`. The model names the exact path, so a path another
-    entry holds with text makes a twin there, and the result prints its `~id` path; one
-    that holds an empty document fills it.
+    entry holds makes a twin there, and the result prints its `~id` path.
 12. **Arrival.** Write a link to an address that does not exist yet, then copy a
     document to that address: `link_ahead_refs.settled_document_id` is the copy.
 13. **Nested selection.** `./mf doc copy "manuscript/Book" "manuscript/Book/Ch1"
     --to kb/Nested` (and the child first, and a root named twice): one `Book` copy
     holds `Ch1`, no stray `Nested/Ch1` exists, and a sibling's link to `Ch1` names the
     copy inside the folder. Two roots that do not nest still copy separately.
-14. **The model's excerpt.** Send `write` `{command: "copy", path: "…/Excerpt", from:
-    {path: "…/Src#part-a"}}` for a source that links to itself: the excerpt's links
+14. **The model's excerpt.** Create an empty `…/Excerpt` with `write`, then call
+    `edit {path: "…/Excerpt", edits: [{position: "after", from: {path: "…/Src#part-a"}}]}`
+    for a source that links to itself: the excerpt's links
     still name `Src`. Copying the whole document names the copy (step 11).
 15. **A big tree.** Copy 200 chapters of about 1,500 words, each linked to its
     neighbours, into a new folder while a script puts a document into the destination

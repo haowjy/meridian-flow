@@ -2574,6 +2574,7 @@ msgstr "Couldn't rename this chat"
 msgid "Couldn’t rename this Work"
 msgstr "Couldn’t rename this Work"
 
+#: src/features/chat/command-descriptor.ts
 #: src/features/project/shell/sidebar/ChatsBody.tsx
 msgid "Couldn't restore"
 msgstr "Couldn't restore"
@@ -2826,8 +2827,16 @@ msgid "Create your first space"
 msgstr "Create your first space"
 
 #: src/features/chat/command-descriptor.ts
+msgid "Created"
+msgstr "Created"
+
+#: src/features/chat/command-descriptor.ts
 msgid "Created a Work"
 msgstr "Created a Work"
+
+#: src/features/chat/command-descriptor.ts
+msgid "Created file"
+msgstr "Created file"
 
 #. js-lingui-explicit-id
 #: src/features/chat/work-receipt-copy.ts
@@ -6145,14 +6154,23 @@ msgstr "Restore this chapter"
 msgid "Restore to {destinationName}"
 msgstr "Restore to {destinationName}"
 
+#: src/features/chat/command-descriptor.ts
+msgid "Restored"
+msgstr "Restored"
+
 #: src/features/project/context/use-tree-notice-words.tsx
 msgid "Restored {count} items from Trash just now"
 msgstr "Restored {count} items from Trash just now"
+
+#: src/features/chat/command-descriptor.ts
+msgid "Restored a document"
+msgstr "Restored a document"
 
 #: src/features/project/context/use-tree-notice-words.tsx
 msgid "Restored from Trash just now"
 msgstr "Restored from Trash just now"
 
+#: src/features/chat/command-descriptor.ts
 #: src/features/project/work/WorkCollection.tsx
 msgid "Restoring"
 msgstr "Restoring"
@@ -6162,6 +6180,7 @@ msgid "Restoring chat…"
 msgstr "Restoring chat…"
 
 #: src/features/agents/PackageDetailsDialog.tsx
+#: src/features/chat/command-descriptor.ts
 msgid "Restoring…"
 msgstr "Restoring…"
 
@@ -7454,8 +7473,24 @@ msgid "This agent doesn't have that tool."
 msgstr "This agent doesn't have that tool."
 
 #: src/features/chat/tool-failure.tsx
+msgid "This agent doesn't have the delete tool."
+msgstr "This agent doesn't have the delete tool."
+
+#: src/features/chat/tool-failure.tsx
+msgid "This agent doesn't have the edit tool."
+msgstr "This agent doesn't have the edit tool."
+
+#: src/features/chat/tool-failure.tsx
+msgid "This agent doesn't have the move tool."
+msgstr "This agent doesn't have the move tool."
+
+#: src/features/chat/tool-failure.tsx
 msgid "This agent doesn't have the read tool."
 msgstr "This agent doesn't have the read tool."
+
+#: src/features/chat/tool-failure.tsx
+msgid "This agent doesn't have the undo tool."
+msgstr "This agent doesn't have the undo tool."
 
 #: src/features/chat/tool-failure.tsx
 msgid "This agent doesn't have the write tool."

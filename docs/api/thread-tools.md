@@ -86,7 +86,7 @@ In progress
 
   ```text
   read({"path":"manuscript/chapter-11.md","format":"outline"}) → 5 of 62 blocks
-  write({"command":"replace","path":"ch3.md","content":"The moon was low over the ridge…(212 words)","find":"The moon was"}) → e4, 212 words, version: draft (@w3)
+  edit({"path":"ch3.md","edits":[{"oldText":"The moon was","newText":"The moon hung low over the ridge"}]}) → e4, version: draft (@w3)
   read({"path":"skills://pacing-guide/resources/examples.md"}) → failed: document_not_found
   spawn({"agent":"pacing-reviewer","prompt":"Load the pacing-guide skill…(310 words)","name":"Pacing review"}) → p8
   ```
@@ -96,12 +96,17 @@ In progress
   break) and a size note, `…(212 words)` (`…(N chars)` for one word). A call
   still over 300 characters drops the prefix to 16, then 0; keys are never
   dropped. The result after the arrow comes from the typed result through the
-  registration's `historySummary` (`tools/history-summaries.ts`): a write's
-  handle, words sent and drafted Work, a read's block count, a spawn's child
-  ref, a Work. A failure is `→ failed: <status or code>`, a call still running
+  registration's `historySummary` (`tools/history-summaries.ts`): a document
+  edit's handle and outcome, a read's block count, a spawn's child ref, or a
+  Work handle. A failure is `→ failed: <status or code>`, a call still running
   `→ running`, one a settled turn never finished `→ cancelled`. With nothing
   to say there is no arrow. A child's `return_result` is written
   `return_result(…)`: its saved report stands in for its arguments.
+
+  An `edit` quotes the passage in `oldText` to replace or remove it. A block
+  hash in `in` narrows that search or anchors an insert or copy with `position`;
+  the hash alone does not name text to replace. To replace or remove a whole
+  section, use `path#heading-slug` with `newText`.
 
 - **Turn numbers** count conversation turns only (writer and agent requests
   and assistant replies), from 1, with no gaps. One count query gives
@@ -113,7 +118,7 @@ In progress
 - **Visibility** comes from each registration's `historyKind`. Routine calls
   (`read`, `ls`, `grep`, `work` list/show, `thread_ls`, `thread_history`,
   `thread_report`, `skill`, and a child's `return_result`) are hidden and
-  counted behind a copyable `expand` call. Changes (`write`, `work` changes,
+  counted behind a copyable `expand` call. Changes (`edit`, `write`, `move`, `delete`, `undo`, `work` changes,
   `spawn`, `thread_message`) are one receipt line. Errors and calls a settled
   turn never finished always show. Thinking, system messages, the prompt and
   timestamps are opt-in.
@@ -125,7 +130,7 @@ In progress
   display order (a tool result shares its call's line), with result sizes;
   messages show up to the item cap while the expansion budget lasts.
   **`expand: "N.k"`** shows one item in full: its call line, the whole
-  arguments (a write's as a dated edit record), then the result.
+  arguments (a document change's as a dated edit record), then the result.
 - **Compaction** renders `[earlier turns summarized]` above the first turn of
   a compacted segment. Pages stop at prompt epoch boundaries; `More:` reaches
   the earlier turns. The composed prompt is opt-in, once when a cursor opens a
@@ -134,10 +139,11 @@ In progress
   is outside the stable settled-prefix cursor chain. Inherited turns name
   their source (`(from c1)`).
 
-Item expansion exposes dated edit records, not current documents. A write's
-call line quotes its (shortened) inputs, so any view that shows one carries
-the write's edit evidence with null revisions, and compaction clears it. Document copies never render: read results, search excerpts,
-reference reads and write echoes become pointers, in every view. `isError`
+Item expansion exposes dated edit records, not current documents. A document
+change's call line quotes its shortened inputs, so any view that shows one carries
+the edit evidence with null revisions, and compaction clears it. Document copies
+never render: read results, search excerpts, reference reads and edit echoes
+become pointers in every view. `isError`
 results remain verbatim. Nested history results are omitted. Missing
 call/registration evidence produces a result stub instead of an unknown copy.
 

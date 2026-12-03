@@ -238,14 +238,15 @@ read-back. Only records that create new nodes claim ids. Each submission keeps t
   twin (rule 14), and the answer's URI is the path it landed at (`Landed`, spelled by the router),
   a twin's leaf with its `~id`. A `~id` segment that reaches no node reads as its name, for writers
   and readers alike (`childAtSegment`, the SQL walk), so a create there lands under the name. The
-  model's `create` reuses the empty document its path reaches; one with text makes a twin
-  (agent-edit marks the write `occupied`, and the host ensures again with `beside`). A text document created in a
-  Work's version needs nothing more: its Live room starts empty, and its text lands there.
+  model's whole-document write reuses the document its path reaches, empty or not. A text
+  document created in a Work's version needs nothing more: its Live room starts empty, and
+  its text lands there.
 - **Move and rename.** Within a list a move, rename or reorder is a record of a tree command
   (`port.treeCommand`; the model's `move`, the browser's own records). A move writes no document
   bytes. Each Space, account, Work Scratch and lineage Scratch has its own list.
   Across lists the action is Copy (`port.copy`), which leaves the original intact.
-  The model's `move` also copies out of the read-only uploads mount.
+  The model's `move` uses that same Copy path when `copy: true`, including
+  from the read-only uploads mount. A same-list move can restore a path from Trash.
 - **Delete.** Files in a tree are deleted with tree records. Chat uploads do not enter Trash.
 - **Edit history.** The model's tree entry (`recordAgentTreeChange`) is written in the same
   transaction through `inTransaction` / `afterWrite`.
@@ -311,10 +312,8 @@ one source's tree contributes.
   so one old→new map binds links between roots through `collab/domain/copied-blocks.ts`: links inside the copied set name
   the copies (a settled `ahead:` ref, an unsettled one whose address now holds a copied
   folder, and an image or link to a copied binary included),
-  everything else keeps its target. The model's `copy` tool calls the same
-  `remapCopiedBlocks`, with the same settled-ahead map read from the same cut, so a document
-  it copies and a document a writer copies point their links alike. The model remaps a
-  document onto its own copy only when it copied the whole document, never an excerpt.
+  everything else keeps its target. A model's whole-file copy uses this same path.
+  An `edit` item with `from` copies blocks, not file identities.
   Under the lock `copyInto` re-reads the parent and confirms the roots would take the same
   names; if a concurrent write took one, it inserts nothing and answers `replan`, and the
   command plans and binds again under the lock (a second plan cannot move).

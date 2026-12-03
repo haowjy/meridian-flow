@@ -61,6 +61,7 @@ export function contentPartToBlockInput(
   sequence: number,
   responseId: string,
   provider: string,
+  deferredTool?: string,
 ): Parameters<BlockRepository["create"]>[0] | null {
   switch (part.type) {
     case "text":
@@ -97,6 +98,7 @@ export function contentPartToBlockInput(
           toolCallId: part.toolCallId,
           toolName: part.toolName,
           input: toJsonValue(part.input),
+          ...(deferredTool ? { deferredTool } : {}),
         },
         provider,
         status: "complete",

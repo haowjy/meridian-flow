@@ -5,6 +5,7 @@ import { type ProjectContextTreeScheme, sourceAddress } from "@meridian/contract
 export function canonicalDoorUri(
   target: {
     scheme: ProjectContextTreeScheme;
+    mountAlias?: string;
     path: string;
     workId: string | null;
     rootThreadId?: string;
@@ -14,7 +15,13 @@ export function canonicalDoorUri(
     workHandle?: string | null;
   },
 ): string | null {
-  const address = sourceAddress(target.scheme, target.path);
+  const address = sourceAddress(
+    target.scheme,
+    target.path,
+    target.scheme === "space" && target.mountAlias
+      ? { kind: "mount", alias: target.mountAlias }
+      : undefined,
+  );
   if (address.mount.kind === "uploads") return null;
   if (address.mount.kind !== "scratch") return address.normalized;
   let owner: ScratchOwner;

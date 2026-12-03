@@ -238,7 +238,7 @@ async function runDrainTurn(
                     : deps.agentRevisions.readThreadBinding(id),
               },
             },
-            allowAgentSwap: true,
+            allowPromptRebake: true,
             thread: setupThread,
             threadId: input.threadId,
             referenceTurnId: referenceUserTurnId,
@@ -307,9 +307,12 @@ async function runDrainTurn(
             : {}),
         };
       }
-      const preparedBake = preflight?.assembled.pendingBake;
-      const swapContent = preparedBake?.kind === "swap" ? preparedBake.content : null;
-      const swapBoundary = swapContent
+      const pendingBake = preflight?.assembled.pendingBake;
+      const rebake =
+        pendingBake && pendingBake.kind !== "initial"
+          ? { cause: pendingBake.kind, content: pendingBake.content }
+          : undefined;
+      const epochBoundary = rebake
         ? createLocalTurn({
             threadId: input.threadId,
             position: nextTurnPosition(previousTurn),
@@ -328,7 +331,7 @@ async function runDrainTurn(
         referenceUserTurnId,
         preflight,
         messageTurns: plan.turns,
-        localTurns: swapBoundary ? [...localTurns, swapBoundary] : localTurns,
+        localTurns: epochBoundary ? [...localTurns, epochBoundary] : localTurns,
         inheritedTurns,
         inheritedBlocks,
         executionAdmitted:
@@ -370,21 +373,22 @@ async function runDrainTurn(
         },
         persistPromptBake: preflight
           ? async () => {
-              if (swapBoundary && swapContent) {
+              if (epochBoundary && rebake) {
                 await rebakeThread(deps, {
                   threadId: input.threadId,
-                  reason: "swap",
-                  prepared: { bakeContent: swapContent, boundaryTurn: swapBoundary },
+                  reason: rebake.cause,
+                  bakeContent: rebake.content,
+                  boundaryTurn: epochBoundary,
                 });
-                const saved = await deps.repos.turns.findById(swapBoundary.id);
-                if (!saved) throw new Error("Swap prompt epoch did not write its boundary turn");
-                Object.assign(swapBoundary, saved);
+                const saved = await deps.repos.turns.findById(epochBoundary.id);
+                if (!saved) throw new Error("Prompt epoch did not write its boundary turn");
+                Object.assign(epochBoundary, saved);
                 preflight.assembled.pendingBake = undefined;
                 // The epoch was appended under the same lock, just before these planned turns.
                 for (const event of events) {
                   if (event.type === "turn.created" && event.turn.prevTurnId === prevTurnId) {
-                    event.turn.prevTurnId = swapBoundary.id;
-                    event.turn.parentTurnId = swapBoundary.id;
+                    event.turn.prevTurnId = epochBoundary.id;
+                    event.turn.parentTurnId = epochBoundary.id;
                   }
                 }
                 return;

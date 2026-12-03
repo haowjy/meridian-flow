@@ -1,8 +1,15 @@
 import type { AgentPermission, ResolvedAgentConfiguration } from "./execution-knobs.js";
 
+export const DOCUMENT_EDIT_CAPABILITY = "edit_documents";
+export const DOCUMENT_MUTATION_TOOLS = ["edit", "write", "move", "delete", "undo"] as const;
+const documentTools = new Set<string>(DOCUMENT_MUTATION_TOOLS);
+
+export const isDocumentEditCapability = (name: string): boolean =>
+  name === DOCUMENT_EDIT_CAPABILITY || documentTools.has(name);
+
 export const TOOL_CATALOG = [
   "read",
-  "write",
+  ...DOCUMENT_MUTATION_TOOLS,
   "save_agents",
   "work",
   "ls",
@@ -31,19 +38,25 @@ export type ToolPolicyRefusal = { kind: "missing_tool"; tool: string } | { kind:
 
 const SUBAGENT_REPORT = "return_result";
 
+function expandDocumentTools(names: readonly string[]): string[] {
+  return names.flatMap((name) =>
+    isDocumentEditCapability(name) ? DOCUMENT_MUTATION_TOOLS : [name],
+  );
+}
+
 export function projectToolPolicy(
   configuration: Pick<ResolvedAgentConfiguration, "tools" | "disallowed-tools">,
   kind: "primary" | "subagent",
   cap?: AgentPermission,
 ): ToolPolicy {
-  const denied = new Set(configuration["disallowed-tools"] ?? []);
+  const denied = new Set(expandDocumentTools(configuration["disallowed-tools"] ?? []));
   const tools = new Set(
-    (configuration.tools ?? TOOL_CATALOG).filter(
+    expandDocumentTools(configuration.tools ?? TOOL_CATALOG).filter(
       (name) => isAgentTool(name) && !denied.has(name) && name !== SUBAGENT_REPORT,
     ),
   );
-  if (cap === "read") tools.delete("write");
-  if (!tools.has("write")) tools.delete("save_agents");
+  if (cap === "read") for (const tool of DOCUMENT_MUTATION_TOOLS) tools.delete(tool);
+  if (!hasDocumentEditTools(tools)) tools.delete("save_agents");
   if (kind === "subagent") {
     tools.delete("ask_user");
     if (!denied.has(SUBAGENT_REPORT)) tools.add(SUBAGENT_REPORT);
@@ -51,10 +64,14 @@ export function projectToolPolicy(
   return tools;
 }
 
+function hasDocumentEditTools(tools: ToolPolicy): boolean {
+  return DOCUMENT_MUTATION_TOOLS.some((tool) => tools.has(tool));
+}
+
 export function permissionForTools(
   configuration: Pick<ResolvedAgentConfiguration, "tools" | "disallowed-tools">,
 ): AgentPermission {
-  return projectToolPolicy(configuration, "primary").has("write") ? "edit" : "read";
+  return hasDocumentEditTools(projectToolPolicy(configuration, "primary")) ? "edit" : "read";
 }
 
 export function toolsBeyond(

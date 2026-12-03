@@ -65,10 +65,10 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
         modelWrite(
           collab.modelEdits(),
           {
-            command: "insert",
-            file: "chapter",
+            command: "edit",
+            path: "chapter",
             documentId: DOC_ID,
-            content: "![Pass](assets/map.png) The pass.",
+            edits: [{ position: "after", newText: "![Pass](assets/map.png) The pass." }],
           },
           {
             threadId: THREAD_ID,
@@ -133,8 +133,8 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
             await moveImage();
             return read;
           },
-          async readEffectiveHashlines(command) {
-            const read = await collab.readEffectiveHashlines(command);
+          async readEffectiveSearchBlocks(command) {
+            const read = await collab.readEffectiveSearchBlocks(command);
             await moveImage();
             return read;
           },
@@ -166,7 +166,7 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
 
       const grant = testFileGrant({ kind: "live" }, secondDocumentId);
       const read = await collab.agentEdit().read(
-        { file: "chapter-two", documentId: secondDocumentId },
+        { path: "chapter-two", documentId: secondDocumentId },
         {
           threadId: THREAD_ID,
           turnId: TURN_ID,

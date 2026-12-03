@@ -1,4 +1,5 @@
 import { t } from "@lingui/core/macro";
+import { DEFAULT_AGENT_SLUG } from "@meridian/contracts/agents";
 import type { ThreadListItem } from "@meridian/contracts/protocol";
 import { NO_OVERRIDES, type ThreadOverrides } from "@meridian/contracts/threads";
 import { isWorkArchived, type Work } from "@meridian/contracts/works";
@@ -10,7 +11,7 @@ import { useSelectionAvailableSkills } from "@/client/query/useAvailableSkills";
 import { useProjectThreads } from "@/client/query/useProjectThreads";
 import { useWorks, workFromSnapshot } from "@/client/query/useWorks";
 import { InlineErrorRow } from "@/components/app/InlineErrorRow";
-import { DEFAULT_AGENT_SLUG, pickableAgents } from "@/features/agents";
+import { pickableAgents } from "@/features/agents";
 import { boundAgentRow, creationAgentOf } from "@/features/agents/creation-agent";
 import { Composer, type ComposerHandle } from "@/features/chat/composer";
 import { chatUploadPort } from "@/features/chat/composer/chat-upload-port";

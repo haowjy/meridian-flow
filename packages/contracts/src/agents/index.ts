@@ -19,6 +19,8 @@ export * from "./location.js";
 export * from "./save.js";
 export * from "./tool-policy.js";
 
+export const DEFAULT_AGENT_SLUG = "general";
+
 export const agentSelectionSchema = z.strictObject({
   slug: z.string().min(1),
   definitionRevisionId: z

@@ -1,3 +1,4 @@
+import { hashlineView } from "@meridian/agent-edit";
 import type {
   ImportPackageRequest,
   ImportPackageResponse,
@@ -183,6 +184,7 @@ import {
   createWriteModeSwitchPort,
   createWriterTurnProducer,
   findModelTokenRate,
+  keepOpenInstructions,
   type ModelDiscovery,
   previewThreadSwap,
   type RunClaim,
@@ -605,7 +607,9 @@ export async function createProductionApp(input: {
   const presence = createPresenceRelay();
   const agentPresence = createAgentPresence(presence);
   const documentRemovals = createTrashRemovals(db);
+  const documentView = hashlineView;
   const documentSync = createCollabDomain({
+    documentView,
     db,
     agentCarets: agentPresence,
     aheadRegistrations: linkAheadRegistry,
@@ -959,6 +963,7 @@ export async function createProductionApp(input: {
     objects: objectStore,
   });
   const coreToolDeps = {
+    documentView,
     threads: threadRepos.threads,
     contextPorts,
     documentSync,
@@ -1022,13 +1027,13 @@ export async function createProductionApp(input: {
   for (const registration of createWebToolRegistrations({
     web,
     given: givenAddresses,
-    content: createWebContent(objectStore),
+    content: createWebContent(objectStore, documentView),
     threads: threadRepos.threads,
     billing: billingUsage,
   })) {
     toolRegistry.register(registration);
   }
-  const toolExecutor = createToolExecutor(toolRegistry, commandResolver);
+  const toolExecutor = createToolExecutor(toolRegistry, commandResolver, eventSink);
   const readActivity = (threadId: ThreadId) =>
     readThreadActivity(
       {
@@ -1181,6 +1186,7 @@ export async function createProductionApp(input: {
     backgroundTasks,
     shutdown,
     summarizer: createConversationSummarizer({
+      keepOpenInstructions: keepOpenInstructions(documentView),
       gateway,
       modelCall,
       eventSink,

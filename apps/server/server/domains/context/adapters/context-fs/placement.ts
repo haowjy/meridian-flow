@@ -75,7 +75,7 @@ export function createPlacement(
     run,
     createTrackedDocument(path: string, markdown: string, options?: ContextWriteOptions) {
       return run(options?.origin, async (target, view) => {
-        const at = resolveCreateTarget(scheme, path, options);
+        const at = resolveCreateTarget(scheme, path);
         if (!at.ok) return at;
         const created = await createTracked(target, at.value, options);
         if (!created.ok) return created;
@@ -103,12 +103,10 @@ export function createPlacement(
           const resolved = resolveCreateTarget(scheme, path, options);
           if (!resolved.ok) return resolved;
           const at = resolved.value;
-          if (!options?.beside) {
-            const leaf = entrySegment(renderFilename(at.name, at.extension), at.suffix);
-            const existing = await tree.find(target, at.dir, leaf, options?.into);
-            if (existing?.kind === "document")
-              return Ok({ documentId: existing.id, path: existing.path, created: false });
-          }
+          const leaf = entrySegment(renderFilename(at.name, at.extension), at.suffix);
+          const existing = await tree.find(target, at.dir, leaf, options?.into);
+          if (existing?.kind === "document")
+            return Ok({ documentId: existing.id, path: existing.path, created: false });
           const created = await createTracked(target, at, options, options?.into);
           if (!created.ok) return created;
           const { id: documentId, record, folders } = created.value;

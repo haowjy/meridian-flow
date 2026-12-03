@@ -1,4 +1,3 @@
-import { splitHashline } from "@meridian/agent-edit";
 import { type ToolContentPart, toolContentText } from "@meridian/contracts/threads";
 import { eq } from "drizzle-orm";
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
@@ -106,25 +105,21 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
       const asideLine = text(liveBefore)
         .split("\n")
         .find((line: string) => line.endsWith("|Writer aside."));
-      const liveHash = splitHashline(asideLine ?? "")?.hash;
+      const liveHash = asideLine?.split("|", 1)[0];
       expect(liveHash).toBeTruthy();
       await call("read", { path: CHAPTER });
-      await call("write", { command: "remove", path: CHAPTER, in: liveHash });
-      const drafted = await call("write", {
-        command: "replace",
+      await call("edit", {
         path: CHAPTER,
-        find: "Writer live content.",
-        content: "Model draft content.",
+        edits: [{ oldText: "Writer aside.", newText: "", in: liveHash }],
+      });
+      const drafted = await call("edit", {
+        path: CHAPTER,
+        edits: [{ oldText: "Writer live content.", newText: "Model draft content." }],
       });
       expect(drafted.result).toMatchObject({ destination: "draft" });
-      const lore = await call("write", {
-        command: "create",
-        path: "kb/lore",
-        content: "Drafted lore needle.",
-      });
+      const lore = await call("write", { path: "kb/lore", content: "Drafted lore needle." });
       expect(lore.result).toMatchObject({ destination: "draft" });
       const notes = await call("write", {
-        command: "create",
         path: ".meridian/scratch/notes",
         content: "Scratch needle notes.",
       });
@@ -139,11 +134,9 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
       expect(toolContentText(liveRead.content)).not.toContain("Model draft content.");
 
       await call("read", { path: CHAPTER });
-      const stale = await call("write", {
-        command: "replace",
+      const stale = await call("edit", {
         path: CHAPTER,
-        in: liveHash,
-        content: "Never lands.",
+        edits: [{ oldText: "Writer aside.", newText: "Never lands.", in: liveHash }],
       });
       expect(stale.isError).toBe(true);
 
@@ -158,11 +151,9 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
       const script = await startWithChapter("Writer live content.");
       const first = await script.begin();
       await first.call("read", { path: CHAPTER });
-      await first.call("write", {
-        command: "replace",
+      await first.call("edit", {
         path: CHAPTER,
-        find: "Writer live content.",
-        content: "Kept draft content.",
+        edits: [{ oldText: "Writer live content.", newText: "Kept draft content." }],
       });
       await db
         .update(schema.threads)
@@ -176,11 +167,7 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
       const destination = await call("read", { path: CHAPTER });
       expect(destination.result).toMatchObject({ read: { version: "live" } });
       expect(toolContentText(destination.content)).toContain("Writer live content.");
-      const notes = await call("write", {
-        command: "create",
-        path: ".meridian/scratch/notes",
-        content: "Notes.",
-      });
+      const notes = await call("write", { path: ".meridian/scratch/notes", content: "Notes." });
       expect(notes.isError).toBeFalsy();
       const noDraft = await call("read", { path: ".meridian/scratch/notes", version: "draft" });
       expect(noDraft.result).toMatchObject({ read: { version: "live" } });
@@ -216,7 +203,7 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
             .where(eq(schema.threads.id, threadId))
         )[0]?.mode;
       const create = (call: ToolCall, name: string) =>
-        call("write", { command: "create", path: `manuscript/${name}.md`, content: name });
+        call("write", { path: `manuscript/${name}.md`, content: name });
 
       beforeEach(async () => {
         await db
@@ -400,11 +387,7 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
       const { call } = await runtimes.script(runtime, { threadId: child.id, turnId }).begin();
 
       const path = "kb/child-note";
-      const write = await call("write", {
-        command: "create",
-        path,
-        content: "A note from the child.",
-      });
+      const write = await call("write", { path, content: "A note from the child." });
       expect(write.result).toMatchObject({ status: "success", destination: "draft" });
       expect(await runtimes.script(runtime, THREAD).text(path)).toContain("A note from the child.");
     });
@@ -417,24 +400,28 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
         .where(eq(schema.works.id, WORK_ID));
       const { call } = await script.begin();
 
-      for (const [args, content] of [
+      for (const [tool, args, path, content] of [
         [
-          { command: "create", path: "manuscript/new", content: "Kept in the draft." },
+          "write",
+          { path: "manuscript/new", content: "Kept in the draft." },
+          "manuscript/new",
           "Kept in the draft.",
         ],
         [
-          { command: "copy", from: { path: CHAPTER }, path: "manuscript/copy" },
+          "move",
+          { from: CHAPTER, to: "manuscript/copy", copy: true },
+          "manuscript/copy",
           "Writer live content.",
         ],
       ] as const) {
-        const returned = await call("write", args);
+        const returned = await call(tool, args);
         expect(returned.isError).toBeFalsy();
         expect(returned.result).toMatchObject({
           status: "returned",
           returned: { why: "work_archived" },
           destination: "draft",
         });
-        expect(text(await call("read", { path: args.path }))).toContain(content);
+        expect(text(await call("read", { path }))).toContain(content);
       }
     });
 
@@ -443,10 +430,11 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
         "# Opening\n\nDawn.\n\n# The Midnight Duel\n\nSteel rang.\n\n# Aftermath\n\nQuiet.",
       );
       const first = await script.begin();
-      const bySection = await first.call("write", {
-        command: "copy",
-        from: { path: `${CHAPTER}.md#the-midnight-duel` },
-        path: ".meridian/scratch/duel",
+      const path = ".meridian/scratch/duel";
+      await first.call("write", { path, content: "" });
+      const bySection = await first.call("edit", {
+        path,
+        edits: [{ position: "after", from: { path: `${CHAPTER}.md#the-midnight-duel` } }],
       });
       expect(bySection.isError).toBeFalsy();
       expect(text(bySection)).toContain(`${CHAPTER}#the-midnight-duel`);
@@ -480,11 +468,7 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
         expect(text(seen)).not.toContain("kept as written");
       }
 
-      const copied = await call("write", {
-        command: "copy",
-        from: { path: CHAPTER },
-        path: "manuscript/gate-copy",
-      });
+      const copied = await call("move", { from: CHAPTER, to: "manuscript/gate-copy", copy: true });
 
       expect(copied.isError).toBeFalsy();
       const [copy] = await db
@@ -507,12 +491,7 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
       const script = await startWithChapter("Writer live content.");
       const { call } = await script.begin();
 
-      const written = await call("write", {
-        command: "create",
-        path: CHAPTER,
-        overwrite: true,
-        content: "Writer live content.",
-      });
+      const written = await call("write", { path: CHAPTER, content: "Writer live content." });
 
       expect(written.isError).toBeFalsy();
       expect(text(written)).toContain("unchanged:");
@@ -541,10 +520,10 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
       if (!written.ok) throw new Error(JSON.stringify(written.error));
 
       const { call } = await runtimes.script(runtime, THREAD).begin();
-      const copied = await call("write", {
-        command: "copy",
-        from: { path: "manuscript/scan.pdf" },
-        path: "kb/scan-copy.pdf",
+      const copied = await call("move", {
+        from: "manuscript/scan.pdf",
+        to: "kb/scan-copy.pdf",
+        copy: true,
       });
 
       expect(copied.result).toMatchObject({ status: "success", destination: "draft" });

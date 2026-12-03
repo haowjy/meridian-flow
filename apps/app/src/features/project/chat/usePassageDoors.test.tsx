@@ -12,7 +12,7 @@ vi.mock("@/core/editor/passage-navigation", () => ({
 }));
 
 const OPEN = () => Promise.resolve({ kind: "committed" as const, documentId: "doc-2" });
-const ANCHOR = { blockHash: "79b9", term: "elara" };
+const ANCHOR = { blockId: "paragraph-1", term: "elara" };
 
 async function withDoors(
   run: (open: PassageDoors, noticeFor: () => boolean) => Promise<void>,

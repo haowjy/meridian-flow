@@ -126,7 +126,7 @@ export function resolveShown(
     let width = 1;
     let name = segments[at] as string;
     const allowed = (node: TreeNode) => node.kind !== "mount" && (visible?.(node) ?? true);
-    const kids = childrenOf(projection, folder).filter(allowed);
+    const kids = childrenOf(projection, folder, true).filter(allowed);
     for (; at + width <= segments.length && !node; width += 1) {
       const written =
         width === 1
@@ -143,8 +143,8 @@ export function resolveShown(
         const meant = previous && allowed(previous) ? previous : undefined;
         if (was && !meant && now) return { kind: "other_version", folder, name };
         if (meant?.purged) return { kind: "purged", node: meant };
-        if (meant?.trashed) trashed.push(meant);
         node = meant ?? now;
+        if (node?.trashed) trashed.push(node);
         if (node) break;
       }
     }

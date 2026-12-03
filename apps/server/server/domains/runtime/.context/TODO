@@ -3,3 +3,7 @@
 - Measure `anthropic` and `gemini` live with `apps/server/scripts/probe-compaction-estimates.ts` when working API keys are available, then tighten their provisional CJK rates.
 - Move Work-notice production and its background sweep out of `adapters/runtime-delivery.ts` as one owner (`workCursor`, `threadChanged`, `workChanged`, `sweepWorkNotices`, idle materialization), leaving a narrow callback for locked prefix materialization; batch selection stays with delivery.
 - When primary chats gain regenerate, edit-an-earlier-message, or branch operations, cancel an open ask without a tool result when its asking turn leaves the active lineage.
+
+- Remove the `tool_surface` rebake trigger and `bakeIsStale` once no open thread points
+  to a legacy tool bake. Until then, run preparation and the cold-cache preview check
+  the bake; fork and handoff skip inheriting a stale bake.

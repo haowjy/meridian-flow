@@ -26,9 +26,22 @@ export function toolPolicyFailureText(result: ToolView["result"]): string | null
     !Array.isArray(refusal) &&
     refusal.kind === "missing_tool"
   ) {
-    if (refusal.tool === "read") return t`This agent doesn't have the read tool.`;
-    if (refusal.tool === "write") return t`This agent doesn't have the write tool.`;
-    return t`This agent doesn't have that tool.`;
+    switch (refusal.tool) {
+      case "read":
+        return t`This agent doesn't have the read tool.`;
+      case "write":
+        return t`This agent doesn't have the write tool.`;
+      case "edit":
+        return t`This agent doesn't have the edit tool.`;
+      case "move":
+        return t`This agent doesn't have the move tool.`;
+      case "delete":
+        return t`This agent doesn't have the delete tool.`;
+      case "undo":
+        return t`This agent doesn't have the undo tool.`;
+      default:
+        return t`This agent doesn't have that tool.`;
+    }
   }
   return t`Not allowed`;
 }

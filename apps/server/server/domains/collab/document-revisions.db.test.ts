@@ -1,3 +1,4 @@
+import { hashlineView } from "@meridian/agent-edit";
 import { renderAgentEditResult } from "@meridian/agent-edit/integration";
 import type { Database } from "@meridian/database";
 import { LIVE, type TreeWriter } from "@meridian/project-tree";
@@ -76,6 +77,7 @@ async function fixture(
   const links = f.links;
   const effective = scopeEffectiveReader(
     createEffectiveDocumentReader({
+      view: hashlineView,
       blockText: { grepTexts: async () => new Map(), wordCounts: async () => new Map() },
       documents: f.runtime.markdownDocuments,
       codec: f.runtime.codec,
@@ -123,7 +125,7 @@ async function fixture(
   };
   const read = (responseId?: string, destination?: TestDestination) =>
     core.read(
-      { file: "alpha.md", documentId: ALPHA_ID },
+      { path: "alpha.md", documentId: ALPHA_ID },
       {
         ...context,
         ...(responseId ? { responseIdentity: identity(responseId) } : {}),
@@ -146,16 +148,15 @@ async function fixture(
     });
 
     const observed = await core.read(
-      { file: "alpha.md", documentId: ALPHA_ID },
+      { path: "alpha.md", documentId: ALPHA_ID },
       { ...context, frontiers: { recording: async () => null } },
     );
     if (!observed.frontier) throw new Error("Expected a model read frontier");
     const outcome = await core.write(
       {
         command: "create",
-        file: "alpha.md",
+        path: "alpha.md",
         documentId: ALPHA_ID,
-        overwrite: true,
         content: "Agent revision.",
       },
       {

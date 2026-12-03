@@ -1,6 +1,6 @@
 import type { DraftId } from "@meridian/contracts";
 import { formatAddress } from "@meridian/contracts/address";
-import type { AgentSelection } from "@meridian/contracts/agents";
+import { type AgentSelection, DEFAULT_AGENT_SLUG } from "@meridian/contracts/agents";
 import type { Thread } from "@meridian/contracts/protocol";
 import type { ThreadId, TurnId, WorkId } from "@meridian/contracts/runtime";
 import type { ThreadOverrides } from "@meridian/contracts/threads";
@@ -11,7 +11,7 @@ import type {
   AgentRevisionStore,
   BoundAgentCatalog,
 } from "../../packages/index.js";
-import { AgentSelectionError, isPrimary } from "../../packages/index.js";
+import { AgentSelectionError, canStartChat } from "../../packages/index.js";
 import {
   type ProjectRepository,
   requireSpaceRole,
@@ -22,7 +22,7 @@ import type { EventJournalWriter } from "../ports/event-journal.js";
 import type { HandoffBriefLauncher } from "../ports/handoff-brief-launcher.js";
 import type { InternalThreadRepositories, ThreadMediaInclusion } from "../ports/repositories.js";
 import { createBoundConversation } from "./bound-conversation.js";
-import { bakeAt, bakeInEffect } from "./prompt-epochs.js";
+import { bakeAt, bakeInEffect, bakeIsStale } from "./prompt-epochs.js";
 import { projectMediaInclusionDecision } from "./read-model-projector.js";
 import { loadThreadConversationContext } from "./thread-conversation-context.js";
 import { derivationSeedMetadata, handoffSeedMetadata } from "./turn-metadata.js";
@@ -163,7 +163,8 @@ export async function handoffThreadAgent(
           workId,
           aiWriteMode: await deps.effectiveWriteMode(lockedSource.id as ThreadId),
           source: owner,
-          initialPromptBakeId: inheritedBake?.id ?? null,
+          initialPromptBakeId:
+            inheritedBake && !bakeIsStale(inheritedBake) ? inheritedBake.id : null,
           originType: "handoff",
           ...(input.draftId ? { draftId: input.draftId } : {}),
           overrides: input.overrides,
@@ -275,7 +276,7 @@ export async function forkThreadAgent(
         overrides: own ? lockedSource.overrides : NO_OVERRIDES,
         originTurnId: cutoff.turn.id as TurnId,
         title: `Fork from ${lockedSource.title ?? "thread"}`,
-        initialPromptBakeId: inheritedBake?.id ?? null,
+        initialPromptBakeId: inheritedBake && !bakeIsStale(inheritedBake) ? inheritedBake.id : null,
       });
       if (!result.created) {
         return {
@@ -341,7 +342,7 @@ async function resolveDerivedBinding(
   const retained = await deps.agentRevisions.readThreadBinding(source.id);
   if (!retained) throw new Error("Source thread has no Agent binding");
   if (!selection || selection.definitionRevisionId === retained.revision?.id) {
-    if (!retained.revision || !isPrimary(retained.revision.definition)) {
+    if (!retained.revision || !canStartChat(retained.revision.definition.metadata)) {
       throw new AgentSelectionError(retained.revision?.id ?? "generic subagent");
     }
     return retained;
@@ -506,14 +507,9 @@ async function resolveCollaboratorBinding(
   projectId: string,
   selection?: AgentSelection,
 ): Promise<AgentRevisionBinding> {
-  const chosen =
-    selection ??
-    (await deps.agentCatalog.list(userId, { projectId })).agents.find(
-      (item) => item.primary && item.selection && !item.unavailableReasons.length,
-    )?.selection;
-  if (!chosen) throw new AgentSelectionError("No available Agent");
-  const selected = await deps.agentCatalog.resolvePrimary(userId, chosen, projectId);
-  if (!selected.ok) throw new AgentSelectionError(chosen.definitionRevisionId);
+  const selected = await deps.agentCatalog.resolvePrimary(userId, selection, projectId);
+  if (!selected.ok)
+    throw new AgentSelectionError(selection?.definitionRevisionId ?? DEFAULT_AGENT_SLUG);
   return {
     revision: selected.revision,
     configuration: selected.configuration,

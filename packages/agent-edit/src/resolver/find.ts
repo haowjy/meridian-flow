@@ -1,27 +1,23 @@
 import type { SerializedBlock } from "@meridian/markup";
 import type { AgentEditCodec } from "../codec-adapter.js";
-import type { FindSplice } from "../links/find-splice.js";
-import type { LoroBlock } from "../model/loro-model.js";
-import { markdownPlainText, markdownTextView } from "../model/markdown-text-view.js";
-import type { ProjectedBlock } from "../model/types.js";
-import type { BlockScope } from "./scope.js";
+import type { SpliceCut } from "../links/find-splice.js";
+import {
+  foldTypography,
+  markdownPlainText,
+  markdownTextView,
+} from "../model/markdown-text-view.js";
+import type { DocumentProjection } from "../model/types.js";
+import type { BlockScope } from "../view/document-view.js";
 
 export interface FindContext {
   codec: AgentEditCodec;
-  projected: readonly ProjectedBlock[];
+  projected: DocumentProjection;
 }
 
-export interface FindMatch {
-  elements: LoroBlock[];
-  startIndex: number;
-  endIndex: number;
-  rangeSource: string;
-  rangeStart: number;
-  matchStart: number;
-  matchEnd: number;
+interface TextFindMatch {
+  start: { block: number; offset: number };
+  end: { block: number; offset: number };
 }
-
-export type TextFindMatch = FindMatch;
 
 export type FindResult =
   | { ok: true; matches: TextFindMatch[] }
@@ -33,7 +29,6 @@ export type FindResult =
     };
 
 interface SerializedBlockEntry {
-  block: LoroBlock;
   index: number;
   body: string;
   gap: string;
@@ -46,11 +41,12 @@ export function findTextMatches(
   scope: BlockScope,
   find: string,
   all: boolean,
+  cleanQuoted: (text: string) => string,
 ): FindResult {
   if (find.length === 0) return invalid("`find` must not be empty");
   const entries = serializeScopeBlocks(ctx, scope);
   const haystack = joinEntries(entries);
-  return matchSerializedText(entries, haystack, find, all);
+  return matchSerializedText(entries, haystack, find, all, cleanQuoted);
 }
 
 function matchSerializedText(
@@ -58,14 +54,26 @@ function matchSerializedText(
   haystack: string,
   find: string,
   all: boolean,
+  cleanQuoted: (text: string) => string,
 ): FindResult {
   const view = markdownTextView(haystack);
   const needle = markdownPlainText(find);
-  const matches = nonOverlappingMatches(view.text, needle).map((match) => ({
-    start: view.start[match.start],
-    end: view.end[match.end - 1],
-  }));
-  if (matches.length === 0) return notFound(`Could not find "${find}" in the selected scope`);
+  if (needle.length === 0) return invalid("`oldText` must not be empty");
+  const stripped = markdownPlainText(cleanQuoted(find));
+  let found = nonOverlappingMatches(view.text, needle);
+  if (!found.length && stripped && stripped !== needle)
+    found = nonOverlappingMatches(view.text, stripped);
+  if (!found.length) {
+    const foldedView = foldTypography(view.text);
+    found = nonOverlappingMatches(foldedView, foldTypography(needle));
+    if (!found.length && stripped && stripped !== needle)
+      found = nonOverlappingMatches(foldedView, foldTypography(stripped));
+  }
+  if (found.length === 0) return notFound(`Could not find "${find}" in the selected scope`);
+  const matches = found
+    .map(({ start, end }) => resolveMatch(entries, view.start[start], view.end[end - 1]))
+    .filter((match) => match !== null);
+  if (matches.length === 0) return invalid("`oldText` must match text inside a block");
   if (matches.length > 1 && !all) {
     return {
       ok: false,
@@ -74,18 +82,10 @@ function matchSerializedText(
       count: matches.length,
     };
   }
-
-  const resolved = matches.map((match) => resolveMatch(entries, match.start, match.end));
-  if (resolved.some((match) => match === null)) {
-    return invalid("Could not map find match to editable block range");
-  }
-  return {
-    ok: true,
-    matches: resolved.filter((match): match is TextFindMatch => match !== null),
-  };
+  return { ok: true, matches };
 }
 
-const documentEntriesCache = new WeakMap<readonly ProjectedBlock[], SerializedBlock[]>();
+const documentEntriesCache = new WeakMap<DocumentProjection, SerializedBlock[]>();
 
 export function documentEntries(ctx: FindContext): readonly SerializedBlock[] {
   let entries = documentEntriesCache.get(ctx.projected);
@@ -103,14 +103,12 @@ export function documentBodies(ctx: FindContext, from: number, to: number): Seri
 }
 
 function serializeScopeBlocks(ctx: FindContext, scope: BlockScope): SerializedBlockEntry[] {
-  const selected = ctx.projected.slice(scope.startIndex, scope.startIndex + scope.blocks.length);
   const bodies = documentBodies(ctx, scope.startIndex, scope.startIndex + scope.blocks.length - 1);
   let cursor = 0;
-  return selected.map((block, bodyIndex) => {
-    const { body, gap } = bodies[bodyIndex] ?? { body: "", gap: "" };
+  return bodies.map(({ body, gap }, bodyIndex) => {
     const start = cursor + gap.length;
     cursor = start + body.length;
-    return { block: block.ref, index: scope.startIndex + bodyIndex, body, gap, start, end: cursor };
+    return { index: scope.startIndex + bodyIndex, body, gap, start, end: cursor };
   });
 }
 
@@ -138,41 +136,17 @@ function resolveMatch(
   start: number,
   end: number,
 ): TextFindMatch | null {
-  const firstIndex = entries.findIndex((entry) => start <= entry.end && end > entry.start);
-  const lastIndex = findLastIndex(entries, (entry) => start < entry.end && end >= entry.start);
-  if (firstIndex < 0 || lastIndex < firstIndex) return null;
-  return resolveRangeMatch(entries.slice(firstIndex, lastIndex + 1), start, end);
-}
-
-function resolveRangeMatch(
-  entries: readonly SerializedBlockEntry[],
-  start: number,
-  end: number,
-): TextFindMatch | null {
-  const first = entries[0];
-  const last = entries.at(-1);
+  const overlapsBody = (entry: SerializedBlockEntry) =>
+    entry.start < entry.end && start < entry.end && end > entry.start;
+  const first = entries.find(overlapsBody);
+  const last = entries.findLast(overlapsBody);
   if (!first || !last) return null;
-  const rangeSource = joinEntries(entries).slice(first.gap.length);
-  const matchStart = start - first.start;
-  const matchEnd = end - first.start;
-  if (matchStart < 0 || matchEnd < matchStart || matchEnd > rangeSource.length) return null;
 
+  // Quoted separators can identify a match, but only separators inside it are editable.
   return {
-    elements: entries.map((entry) => entry.block),
-    startIndex: first.index,
-    endIndex: last.index,
-    rangeSource,
-    rangeStart: first.start,
-    matchStart,
-    matchEnd,
+    start: { block: first.index, offset: Math.max(start - first.start, 0) },
+    end: { block: last.index, offset: Math.min(end, last.end) - last.start },
   };
-}
-
-function findLastIndex<T>(items: readonly T[], predicate: (item: T) => boolean): number {
-  for (let index = items.length - 1; index >= 0; index -= 1) {
-    if (predicate(items[index])) return index;
-  }
-  return -1;
 }
 
 function notFound(message: string): FindResult {
@@ -185,28 +159,17 @@ function invalid(message: string): FindResult {
 
 export interface SplicedGroup {
   text: string;
-  splice: FindSplice;
   cuts: SpliceCut[];
-}
-
-export interface SpliceCut {
-  old: { start: number; end: number };
-  new: { start: number; end: number };
 }
 
 export function spliceFindMatches(
   source: string,
-  matches: readonly TextFindMatch[],
-  rangeStart: number,
-  content: string,
-  command: "insert" | "replace" | "remove",
+  changes: readonly { start: number; end: number; content: string }[],
 ): SplicedGroup {
   let text = "";
   let cursor = 0;
   const cuts: SpliceCut[] = [];
-  for (const match of matches) {
-    const end = match.rangeStart + match.matchEnd - rangeStart;
-    const start = command === "insert" ? end : match.rangeStart + match.matchStart - rangeStart;
+  for (const { start, end, content } of changes) {
     text += source.slice(cursor, start);
     cuts.push({
       old: { start, end },
@@ -216,17 +179,7 @@ export function spliceFindMatches(
     cursor = end;
   }
   text += source.slice(cursor);
-  const first = cuts[0];
-  const last = cuts.at(-1);
-  return {
-    text,
-    splice: {
-      start: first?.old.start ?? source.length,
-      oldEnd: last?.old.end ?? 0,
-      newEnd: (last?.old.end ?? 0) + text.length - source.length,
-    },
-    cuts,
-  };
+  return { text, cuts };
 }
 
 export interface TextWindow {

@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { agentCatalogSchema } from "@meridian/contracts/agents";
+import { agentCatalogSchema, DEFAULT_AGENT_SLUG } from "@meridian/contracts/agents";
 import { API_THREADS_PATH, type CreateThreadRequest } from "@meridian/contracts/protocol";
 import { NO_OVERRIDES, type Thread, threadSchema } from "@meridian/contracts/threads";
 import { type AiWriteMode, aiWriteModeSchema } from "@meridian/contracts/works";
@@ -8,8 +8,6 @@ import { type CommandSpec, stringOption } from "../../core/command";
 import type { Session } from "../../core/session";
 import { jsonResponse } from "../../core/session";
 import { resolveProjectId, resolveWorkId } from "../project/resolve";
-
-const DEFAULT_AGENT_SLUG = "general";
 
 async function resolveAgentSelection(session: Session, projectId: string, slug: string) {
   const catalog = await session.request(

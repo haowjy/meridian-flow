@@ -38,9 +38,8 @@ available, then General. AI-started chats don't inherit the writer's setup.
 - A file made at an Agent or skill path (`agentsFileOf`), from New Agent, New skill or a plain
   New file, starts with `agentFileTemplate` (`writeFirstAgentText`). The template writes
   through the same code block as typing, not a new block with its own id. The name goes through Mars's own emitter (`rewriteBlock`, the browser
-  build), so `123` and `[critic]` are quoted. The template must read with no Mars finding. A new
-  Agent's template says `mode: primary`: only a primary Agent starts a chat, and an Agent with no
-  `mode` is a subagent.
+  build), so `123` and `[critic]` are quoted. The template must read with no Mars finding. It leaves `mode` out
+  so the writer can start chats with the Agent and other Agents can spawn it when listed.
 - The picker shows no level (Project, Yours, Built-in); rows that share a name add their file
   name as a quiet meta, and the detail shows the file's address.
 - Copy spells the levels `.mars/` and `~/.mars/`. `areaOf` (`context-schemes.ts`) names a path of the writer's level
@@ -118,7 +117,7 @@ reading at dispatch, not the reading that first drew the control.
   in files at once. Its Save state compares raw files to the saved revision and comes only from
   the files query. A rejected edit stays Unsaved; the previous usable revision of that file stays
   in use, if it has one. Only Errors stop a file from saving. Warnings, such as a model list
-  that falls through to Flow's default or `save_agents` without `write`, appear in the editor and
+  that falls through to Flow's default or `save_agents` without document edit access, appear in the editor and
   the Save result. "Unavailable" describes runtime problems, not a rejected edit.
 - `PackageSave` is the same action on every surface. It stays available while there are changes,
   even with Errors or a partial result. The result chip takes the place of the changed-file

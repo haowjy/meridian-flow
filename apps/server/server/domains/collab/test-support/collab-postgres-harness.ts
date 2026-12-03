@@ -1,3 +1,4 @@
+import { hashlineView } from "@meridian/agent-edit";
 import type { WriteCommand } from "@meridian/agent-edit/integration";
 import { createAgentEditCodecFactory } from "@meridian/agent-edit/integration";
 import type { DraftId } from "@meridian/contracts";
@@ -267,6 +268,7 @@ export function createHarness(db: Database, options: CollabHarnessOptions = {}) 
   });
   const loroHost = createAgentEditHost({ db, rooms, carets: NO_AGENT_CARETS });
   const runtime = createAgentEditRuntime({
+    view: hashlineView,
     loro: {
       rooms: loroHost.rooms,
       ordinals,
@@ -377,7 +379,7 @@ export function createHarness(db: Database, options: CollabHarnessOptions = {}) 
   async function seedWriterDocument(markdown: string, responseId: string): Promise<void> {
     await writeLiveMarkdown(rooms, ALPHA_ID, markdown);
     await collab.agentEdit().read(
-      { file: "alpha.md", documentId: ALPHA_ID },
+      { path: "alpha.md", documentId: ALPHA_ID },
       {
         grant: testFileGrant({ kind: "live" }, ALPHA_ID),
         threadId: THREAD_ID,

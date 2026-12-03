@@ -44,3 +44,10 @@ export function createToolRegistry(options: CreateToolRegistryOptions = {}): Too
     },
   };
 }
+
+export function deferredToolDefinition(registry: ToolRegistry, name: string): Tool | undefined {
+  const registration = registry.getRegistration(name);
+  if (registration?.advertise === false && registration.execution.type === "server") {
+    return registration.definition;
+  }
+}

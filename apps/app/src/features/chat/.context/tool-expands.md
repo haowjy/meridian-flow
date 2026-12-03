@@ -26,7 +26,7 @@ The caller knows the tool, so it calls that tool's normalizer.
 | Intent | What did it look at, or mean to write? | Row expands | Tool input and the typed read result |
 | Outcome | What changed in my manuscript? | Turn edits receipt | Lineage and inverse receipts |
 
-A write expand reads `tool.input.content`, never the content: the content is what the model
+A write expand reads the submitted text (`tool.input.content`, or `edits[].newText` for `edit`), never the result content: the content is what the model
 saw, the typed result is a receipt, and a write can succeed as a tool call and still be
 superseded downstream. Rendering its output as a change would assert something that may
 not have landed.
@@ -36,9 +36,9 @@ Intent and outcome are told apart by material, not a label.
 
 ## Contents
 
-A copy, `move`, `delete`, `remove` and `undo` have no expand; the title carries
+A copy, `move`, `restore`, `delete`, `remove` and `undo` have no expand; the title carries
 the source. `delete`'s title has no door, since the old address may hold another document.
-`read` shows the passage that came back, `create`/`insert`/`replace` the submitted
+`read` shows the passage that came back, `write`/`edit` (and legacy `create`/`insert`/`replace`) the submitted
 content, and `ls` a record of what the model received: the tree panel already browses, so
 folders carry no affordance.
 
@@ -73,7 +73,8 @@ set gets one contained surface, with a rule between documents.
   grows inline, with no nested scrollport.
 - The matched term carries the door's underline and hover, and the whole row is the click
   target: one button per passage, never a control inside a control.
-- A passage with no anchor isn't a door: non-manuscript schemes carry no block hash. The
+- A passage without a match anchor or a block ID is plain text. Older grep results
+  saved without IDs still link to the document, not to an individual passage. The
   door doesn't pre-check that its passage survived; `core/editor/passage-navigation.ts`
   lands on the block or a single re-found occurrence, or says it changed. It never guesses
   among duplicates.
@@ -81,8 +82,8 @@ set gets one contained surface, with a rule between documents.
   behind them. Ownership advances at the door boundary
   (`features/project/chat/usePassageDoors.ts`), not per passage row.
 
-Hashes travel in their own field and excerpts arrive as prose, so no renderer parses the
-hashline format.
+The model label travels separately from the block ID and prose excerpt. The browser
+uses the ID, so the model format can change without changing navigation.
 
 ## Bounds
 

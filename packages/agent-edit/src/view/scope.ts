@@ -1,11 +1,12 @@
 import type { LoroBlock } from "../model/loro-model.js";
-import { type HashLocateContext, locateBlockByHash } from "./hash-locator.js";
 import {
   headingSlugs,
   normalizeRequestedSlug,
   sectionEndIndex,
   sectionNotFoundMessage,
-} from "./heading-sections.js";
+} from "../resolver/heading-sections.js";
+import type { BlockScope, ScopeFailure, ScopeResult } from "./document-view.js";
+import { type HashLocateContext, locateBlockByHash } from "./hash-locator.js";
 
 const AROUND_BLOCK_RADIUS = 3;
 
@@ -16,26 +17,6 @@ export type ScopeContext = HashLocateContext;
 export interface ScopeResolveOptions {
   allowSlugFallback?: boolean;
 }
-
-export interface BlockScope {
-  kind: "document" | "block" | "range" | "section" | "around";
-  blocks: readonly LoroBlock[];
-  startIndex: number;
-  endIndex: number;
-  heading?: LoroBlock;
-  headingLevel?: number;
-}
-
-export type ScopeResult = { ok: true; scope: BlockScope } | ScopeFailure;
-
-export type ScopeFailure =
-  | {
-      ok: false;
-      code: "not_found" | "invalid_write";
-      message: string;
-      documentBlocks?: number;
-    }
-  | { ok: false; code: "ambiguous"; message: string; matches: LoroBlock[] };
 
 export function resolveSearchScope(
   ctx: ScopeContext,
@@ -87,9 +68,9 @@ function resolveFragment(
     if (byHash.code === "ambiguous") return byHash;
     if (byHash.code !== "not_found") return byHash;
     if (options.allowSlugFallback === false) return byHash;
-    return resolveSlug(ctx, fragment);
+    return resolveHeadingSection(ctx, fragment);
   }
-  const bySlug = resolveSlug(ctx, fragment);
+  const bySlug = resolveHeadingSection(ctx, fragment);
   if (bySlug.ok) return bySlug;
   const byHash = resolveHashAsBlockOrSection(ctx, fragment);
   return byHash.ok || byHash.code !== "not_found" ? byHash : bySlug;
@@ -193,7 +174,7 @@ function blockIndexForHash(ctx: ScopeContext, hash: string): BlockIndexResult {
   return located.ok ? { ok: true, index: located.index } : { ok: false, error: located };
 }
 
-function resolveSlug(ctx: ScopeContext, slug: string): ScopeResult {
+export function resolveHeadingSection(ctx: ScopeContext, slug: string): ScopeResult {
   const headings = headingSlugEntries(ctx);
   const wanted = normalizeRequestedSlug(slug);
   const found = headings.find((entry) => entry.slug === wanted);

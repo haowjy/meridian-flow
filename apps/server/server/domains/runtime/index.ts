@@ -36,10 +36,9 @@ export {
   type BeginPromptEpochInput,
   type BoundaryCompletion,
   beginPromptEpoch,
-  type RebakeThreadDeps,
-  rebakeThread,
 } from "./loop/begin-prompt-epoch.js";
 export { createCommandRecovery } from "./loop/command-recovery.js";
+export { keepOpenInstructions } from "./loop/compaction/important-files.js";
 export type {
   CompactedThrough,
   CompactionBlockContent,

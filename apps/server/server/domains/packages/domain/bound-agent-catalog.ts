@@ -1,15 +1,16 @@
-import type {
-  AgentCatalog,
-  AgentCatalogItem,
-  AgentFileStatus,
-  AgentFiles,
-  AgentLevel,
-  AgentSelection,
-  AgentsLevel,
-  ResolvedAgentConfiguration,
-  RetainedSkillReference,
-  ThreadAgent,
-  UpstreamFileResponse,
+import {
+  type AgentCatalog,
+  type AgentCatalogItem,
+  type AgentFileStatus,
+  type AgentFiles,
+  type AgentLevel,
+  type AgentSelection,
+  type AgentsLevel,
+  DEFAULT_AGENT_SLUG,
+  type ResolvedAgentConfiguration,
+  type RetainedSkillReference,
+  type ThreadAgent,
+  type UpstreamFileResponse,
 } from "@meridian/contracts/agents";
 import { NO_OVERRIDES, type ThreadOverrides } from "@meridian/contracts/threads";
 import type { AgentLevelFiles } from "../ports/agent-level-files.js";
@@ -21,6 +22,7 @@ import type {
 } from "../ports/agent-revision-store.js";
 import { bindAgentNames, runsDifferently } from "./agent-binding-names.js";
 import { resolveAgentConfiguration } from "./agent-configuration.js";
+import { canStartChat, listedForChat } from "./agent-invocation.js";
 import {
   type AgentModels,
   chooseAgentModel,
@@ -88,7 +90,7 @@ export interface BoundAgentCatalog extends PackageSaver {
   list(userId: string, input: { projectId?: string }): Promise<AgentCatalog>;
   resolvePrimary(
     userId: string,
-    selection: AgentSelection,
+    selection: AgentSelection | undefined,
     projectId?: string,
     revision?: "selected",
   ): Promise<
@@ -168,8 +170,8 @@ export function createBoundAgentCatalog(
         .filter(isError)
         .map((item) => (item.file === ownFile ? item.message : `${item.file}: ${item.message}`));
     }
-    if (asPrimary && !isPrimary(definition)) {
-      return ["This Agent is unavailable for primary conversations"];
+    if (asPrimary && !canStartChat(definition.metadata)) {
+      return ["You can't start a chat with this Agent."];
     }
     const model = modelOf(definition);
     if (!model) return ["No configured default model is available."];
@@ -197,7 +199,7 @@ export function createBoundAgentCatalog(
       effort: metadata?.effort ?? null,
       modelDefaults: metadata && pickerModelDefaults(metadata, choice, input.offeredModels),
       nameWarnings: entry.value ? resolveNode(names, entry.value).warnings : [],
-      primary: found?.definition ? isPrimary(found.definition) : true,
+      primary: found?.definition ? listedForChat(found.definition.metadata) : true,
       level: entry.level,
       shadows: entry.shadows,
       unavailableReasons: found ? reasonsOf(found) : [entry.clash ?? "Unavailable"],
@@ -230,25 +232,28 @@ export function createBoundAgentCatalog(
   const primaryIn = async (
     saved: SavedLevels,
     userId: string,
-    selection: AgentSelection,
+    selection: AgentSelection | undefined,
     projectId: string | undefined,
     previous?: AgentRevisionBinding,
     exact?: "selected",
   ): ReturnType<BoundAgentCatalog["resolvePrimary"]> => {
-    const current = winnerIn(saved, selection.slug);
+    const slug = selection?.slug ?? DEFAULT_AGENT_SLUG;
+    const current = winnerIn(saved, slug);
     const newest = current ? await rowOf(current.package, current.agent.slug) : undefined;
-    const builtin = builtinShown.get(selection.definitionRevisionId);
-    const shown = async () =>
-      builtin
+    const shown = async () => {
+      if (!selection) return;
+      const builtin = builtinShown.get(selection.definitionRevisionId);
+      return builtin
         ? rowOf(builtin.package, builtin.slug)
         : store.readSavedRevision(userId, projectId, selection.definitionRevisionId);
+    };
     const runs = (candidate: CatalogRevision | undefined) =>
       Boolean(candidate?.definition) && reasonsOf(candidate as CatalogRevision).length === 0;
     let row = exact ? await shown() : newest;
-    if (exact && row?.slug !== selection.slug && newest?.id !== row?.id) {
+    if (exact && row?.slug !== slug && newest?.id !== row?.id) {
       return { ok: false, reason: "not-found", details: [] };
     }
-    if (!exact && !runs(row)) {
+    if (selection && !exact && !runs(row)) {
       const fallback = await shown();
       row = runs(fallback) ? fallback : (row ?? fallback);
     }
@@ -276,7 +281,7 @@ export function createBoundAgentCatalog(
           names: await namesIn(saved, revision, previous),
         }),
         ...modelSettings(revision.definition.metadata, model),
-        catalogSlug: selection.slug,
+        catalogSlug: slug,
       },
     };
   };
@@ -450,7 +455,9 @@ export function createBoundAgentCatalog(
             nameWarnings: resolveNode(currentNames, entry.value).warnings,
             savedNameWarnings: saved?.value ? resolveNode(savedNames, saved.value).warnings : [],
             saved: saved !== undefined,
-            pickable: entry.value.agent.definition ? isPrimary(entry.value.agent.definition) : true,
+            pickable: entry.value.agent.definition
+              ? listedForChat(entry.value.agent.definition.metadata)
+              : true,
             shadows: saved?.shadows ?? [],
             hiddenBy: saved?.hiddenBy ?? null,
             change: changeOf(entry.level, path),
@@ -706,10 +713,6 @@ export function createBoundAgentCatalog(
     return { ...bound, configuration: resolved.configuration };
   }
   return catalog;
-}
-
-export function isPrimary(definition: CompiledAgentDefinition): boolean {
-  return definition.metadata.mode === "primary" && definition.metadata["user-invocable"] !== false;
 }
 
 function availableRevision(row: CatalogRevision): AgentRevision | null {

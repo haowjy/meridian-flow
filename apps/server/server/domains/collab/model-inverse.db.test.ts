@@ -39,17 +39,16 @@ describe("model document stack", () => {
       });
       const core = view.collab.agentEdit();
       await core.read(
-        { file: "alpha.md", documentId: ALPHA_ID },
+        { path: "alpha.md", documentId: ALPHA_ID },
         { ...context, responseIdentity: undefined },
       );
       expect(
         await core.write(
           {
-            command: "replace",
+            command: "edit",
             documentId: ALPHA_ID,
-            file: "alpha.md",
-            find: "Beta",
-            content: "Gamma",
+            path: "alpha.md",
+            edits: [{ oldText: "Beta", newText: "Gamma" }],
             tool_use_id: "original-live",
           },
           context,
@@ -84,7 +83,7 @@ describe("model document stack", () => {
             {
               ...(kind === "revert" ? { command: kind, edit: editHandle } : { command: kind }),
               documentId: ALPHA_ID,
-              file: "alpha.md",
+              path: "alpha.md",
               tool_use_id: `model-${kind}`,
             },
             {
@@ -112,11 +111,10 @@ describe("model document stack", () => {
       }
       const again = await core.write(
         {
-          command: "replace",
+          command: "edit",
           documentId: ALPHA_ID,
-          file: "alpha.md",
-          find: "Beta",
-          content: "Gamma",
+          path: "alpha.md",
+          edits: [{ oldText: "Beta", newText: "Gamma" }],
           tool_use_id: "written-again",
         },
         context,
@@ -154,11 +152,10 @@ describe("model document stack", () => {
           expect(
             await view.collab.agentEdit().write(
               {
-                command: "replace",
+                command: "edit",
                 documentId: ALPHA_ID,
-                file: "alpha.md",
-                find,
-                content,
+                path: "alpha.md",
+                edits: [{ oldText: find, newText: content }],
                 tool_use_id: `entry-${index}`,
               },
               context,
@@ -170,7 +167,7 @@ describe("model document stack", () => {
             {
               command: "undo",
               documentId: ALPHA_ID,
-              file: "alpha.md",
+              path: "alpha.md",
               ...(count ? { count } : {}),
               tool_use_id: `inverse-${++call}`,
             },
@@ -197,12 +194,15 @@ describe("model document stack", () => {
     const { harness, view, context, responseId } = await fixture();
     try {
       const core = view.collab.agentEdit();
-      const address = { documentId: ALPHA_ID, file: "alpha.md" };
+      const address = { documentId: ALPHA_ID, path: "alpha.md" };
       const initial = context;
       await core.read(address, initial);
-      await core.write({ ...address, command: "replace", find: "Beta", content: "Gold" }, initial);
       await core.write(
-        { ...address, command: "replace", find: "Gold", content: "Silver" },
+        { ...address, command: "edit", edits: [{ oldText: "Beta", newText: "Gold" }] },
+        initial,
+      );
+      await core.write(
+        { ...address, command: "edit", edits: [{ oldText: "Gold", newText: "Silver" }] },
         initial,
       );
       const prose = () => harness.liveMarkdown(ALPHA_ID);

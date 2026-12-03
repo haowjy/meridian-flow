@@ -1,7 +1,12 @@
+import { DOCUMENT_MUTATION_TOOLS } from "@meridian/contracts/agents";
 import type { JsonValue } from "@meridian/contracts/threads";
 
 const ACTIVITY_FIELDS: Record<string, readonly string[]> = {
-  write: ["command", "path"],
+  edit: ["path"],
+  write: ["path"],
+  move: ["from", "to"],
+  delete: ["path"],
+  undo: ["path"],
   read: ["path"],
   grep: ["pattern"],
   spawn: ["agent"],
@@ -112,8 +117,12 @@ export function hasPartialToolActivityTarget(
     keys.some((key) => typeof input[key] === "string" && input[key].trim().length > 0);
 
   switch (toolName) {
+    case "move":
+      return hasText("to");
+    case "edit":
     case "write":
-      return hasText("command") && hasText("path");
+    case "delete":
+    case "undo":
     case "read":
       return hasText("path");
     case "grep":
@@ -126,5 +135,5 @@ export function hasPartialToolActivityTarget(
 }
 
 export function showsPartialToolActivityBeforeTarget(toolName: string): boolean {
-  return toolName !== "write";
+  return !DOCUMENT_MUTATION_TOOLS.some((tool) => tool === toolName);
 }

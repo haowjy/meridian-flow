@@ -53,6 +53,7 @@ export interface CallRequest {
   arguments: JsonObject;
   signal: AbortSignal;
   opened?: (recordId: string) => void;
+  heldDeferred?: readonly string[];
   origin: { turnId: string; modelResponseId: string; toolCallId: string; sequence: number };
 }
 
@@ -201,7 +202,7 @@ export function createConnectionTools(deps: ConnectionToolsDeps) {
   }
 
   async function shapeCall(
-    request: Pick<CallRequest, "id" | "arguments" | "bake">,
+    request: Pick<CallRequest, "id" | "arguments" | "bake" | "heldDeferred">,
     call: ConnectionCall,
     how: {
       schema: boolean;
@@ -326,11 +327,10 @@ export function createConnectionTools(deps: ConnectionToolsDeps) {
     };
   }
 
-  async function heldIds(request: Pick<CallRequest, "bake">): Promise<string> {
-    const lines = await catalogueLines(request.bake.bakedConnections);
-    return lines.length
-      ? `The tools it holds: ${lines.join(", ")}. A tool is called by its id, <connection>/<tool>.`
-      : "It holds no connection tools.";
+  async function heldIds(request: Pick<CallRequest, "bake" | "heldDeferred">): Promise<string> {
+    const connections = await catalogueLines(request.bake.bakedConnections);
+    const names = [...(request.heldDeferred ?? []), ...connections];
+    return names.length ? `Available tools: ${names.join(", ")}.` : "No tools are available here.";
   }
 
   async function catalogueLines(baked: readonly McpBakedConnection[]): Promise<string[]> {
@@ -343,9 +343,11 @@ export function createConnectionTools(deps: ConnectionToolsDeps) {
   async function describe(request: {
     bake: { bakedConnections: readonly McpBakedConnection[] };
     names: readonly string[];
+    heldDeferred?: readonly string[];
   }): Promise<{ result: McpDescribeResult; isError: boolean }> {
     const items: McpDescribedItem[] = [];
     const texts: string[] = [];
+    let available: string | undefined;
     for (const name of request.names) {
       const parts = splitId(name);
       const held = request.bake.bakedConnections.find(
@@ -367,13 +369,12 @@ export function createConnectionTools(deps: ConnectionToolsDeps) {
         texts.push(connectionCatalogue(held.name, pin.pin) || `${name} has no tools.`);
       } else {
         items.push({ name, kind: "unknown", connection: held?.name ?? null, tool: null });
-        texts.push(
-          `This chat holds no ${parts ? "tool" : "connection"} ${JSON.stringify(name)}. ${await heldIds(request)}`,
-        );
+        available ??= await heldIds(request);
+        texts.push(`This chat holds no tool or connection ${JSON.stringify(name)}. ${available}`);
       }
     }
     return {
-      isError: items.some((item) => item.kind === "unknown"),
+      isError: items.every((item) => item.kind === "unknown"),
       result: { items, text: texts.join("\n\n---\n\n") },
     };
   }

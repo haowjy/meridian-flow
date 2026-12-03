@@ -1,6 +1,7 @@
 import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
-import { WriteToolInputSchema } from "@meridian/agent-edit/integration";
+import { hashlineView } from "@meridian/agent-edit";
+import { editToolInputSchema } from "@meridian/agent-edit/integration";
 import { effortLevels } from "@meridian-flow/mars-schema";
 import { createGateway, type GenerateRequest, user } from "@meridian-flow/runtime/gateway";
 import { expect, it } from "vitest";
@@ -79,9 +80,9 @@ async function wireTools(
   }
 }
 
-it("preserves real Work and Write command instructions only when projecting for Anthropic", async () => {
-  for (const input of [WorkCommandSchema, WriteToolInputSchema]) {
-    const inputSchema = modelToolSchema(input);
+it("projects the Work union for Anthropic without rewriting flat edit fields", async () => {
+  {
+    const inputSchema = modelToolSchema(WorkCommandSchema);
     const original = structuredClone(inputSchema);
     const request = {
       promptCacheRetention: "short" as const,
@@ -132,4 +133,17 @@ it("preserves real Work and Write command instructions only when projecting for 
     expect(deepseekTools[0]).toHaveProperty("input_schema", original);
     expect(inputSchema).toEqual(original);
   }
+
+  const inputSchema = modelToolSchema(editToolInputSchema(hashlineView.descriptions));
+  const request = {
+    promptCacheRetention: "short" as const,
+    tools: [{ ...skillTool, inputSchema }],
+  };
+  const tools = await wireTools(
+    request,
+    { id: "claude-sonnet-5-5", maxOutputTokens: 128_000 },
+    "anthropic",
+  );
+  expect(tools[0]).toHaveProperty("input_schema", inputSchema);
+  expect(Object.keys(tools[0].input_schema.properties)).toEqual(["path", "edits"]);
 });

@@ -77,7 +77,7 @@ export type OrchestratorEvent =
       toolName?: string;
       argumentsDelta?: string;
     }
-  | { type: "tool.executing"; toolCallId: string; name: string }
+  | { type: "tool.executing"; toolCallId: string; name: string; deferredTool?: string }
   | { type: "ask.updated"; ask: ThreadAsk }
   | {
       type: "tool.output_delta";
