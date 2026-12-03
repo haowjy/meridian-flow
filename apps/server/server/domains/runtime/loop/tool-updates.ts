@@ -99,7 +99,7 @@ export function compareToolSurface(input: {
       (kind) =>
         `Connection tools can ${surface.connectionGrant[kind] ? "now" : "no longer"} be ${kind === "call" ? "called with mcp_call" : "described with mcp_describe"}.`,
     ),
-    ...removed.map((name) => `Built-in no longer available: ${name}.`),
+    ...(removed.length ? [`Built-ins no longer available: ${removed.join(", ")}.`] : []),
     ...connectionNotes.flatMap(([change, entries]) =>
       entries.length
         ? [`Connections ${change}: ${entries.map(({ name }) => name).join(", ")}.`]
@@ -109,24 +109,33 @@ export function compareToolSurface(input: {
       ? ["Use mcp_describe with a connection name for its current tools."]
       : []),
   ];
-  const canWrap = (name: string) => canCall && name !== "mcp_call";
-  const alternateRoute = (name: string) =>
-    canWrap(name) ? " You can also call it through mcp_call." : "";
-  const inputSchemaRoute = canDescribe ? " Use mcp_describe for its input schema." : "";
-  const deferredRoute = (name: string) =>
-    canWrap(name) ? " Call it directly or through mcp_call." : " Call it directly.";
+  const callRoute = changes.length
+    ? [
+        canCall && changes.some(({ name }) => name !== "mcp_call")
+          ? `Call these built-ins directly or through mcp_call${changes.some(({ name }) => name === "mcp_call") ? " (except mcp_call itself)" : ""}.`
+          : "Call these built-ins directly.",
+      ]
+    : [];
+  const schemaRoute = (withoutSchema: readonly Tool[]) =>
+    canDescribe && withoutSchema.some(({ name }) => name !== "mcp_describe")
+      ? [
+          `Use mcp_describe for input schemas not shown here${withoutSchema.some(({ name }) => name === "mcp_describe") ? ", except its own" : ""}.`,
+        ]
+      : [];
   const heading = "Tool availability changed.";
   const detailed = [
     heading,
     ...direct.map(
       (tool) =>
-        `${tool.name}: This definition replaces the earlier one.${alternateRoute(tool.name)}\n${tool.description}\n${renderInputSchema(tool)}`,
+        `${tool.name}: This definition replaces the earlier one.\n${tool.description}\n${renderInputSchema(tool)}`,
     ),
     ...deferred.map((tool) => {
       const summary = tool.description.split("\n", 1)[0].trim();
       const punctuated = /[.!?]$/.test(summary) ? summary : `${summary}.`;
-      return `${tool.name} — ${punctuated}${deferredRoute(tool.name)}${inputSchemaRoute}`;
+      return `${tool.name} — ${punctuated}`;
     }),
+    ...callRoute,
+    ...schemaRoute(deferred),
     ...notes,
   ];
   const detail = detailed.reduce(
@@ -138,12 +147,14 @@ export function compareToolSurface(input: {
   );
   const short = [
     heading,
-    ...direct.map(
-      ({ name }) => `Definition changed: ${name}.${alternateRoute(name)}${inputSchemaRoute}`,
-    ),
-    ...deferred.map(
-      ({ name }) => `Built-in added: ${name}.${deferredRoute(name)}${inputSchemaRoute}`,
-    ),
+    ...(direct.length
+      ? [`Definitions changed: ${direct.map(({ name }) => name).join(", ")}.`]
+      : []),
+    ...(deferred.length
+      ? [`Built-ins added: ${deferred.map(({ name }) => name).join(", ")}.`]
+      : []),
+    ...callRoute,
+    ...schemaRoute(changes),
     ...notes,
   ].join("\n");
   return {
