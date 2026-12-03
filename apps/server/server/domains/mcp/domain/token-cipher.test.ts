@@ -17,10 +17,8 @@ describe("token cipher", () => {
     const sealed = cipher.seal("ghp_secret", owner);
     expect(() => createTokenCipher(randomBytes(32)).open(sealed, owner)).toThrow();
     expect(() => cipher.open(sealed, { ...owner, accountId: "a2" })).toThrow();
-    const [head, body] = [
-      sealed.slice(0, sealed.lastIndexOf(".") + 1),
-      sealed.slice(sealed.lastIndexOf(".") + 1),
-    ];
+    const cut = sealed.lastIndexOf(".") + 1;
+    const [head, body] = [sealed.slice(0, cut), sealed.slice(cut)];
     const changed = `${head}${body[0] === "A" ? "B" : "A"}${body.slice(1)}`;
     expect(() => cipher.open(changed, owner)).toThrow();
   });
