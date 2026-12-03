@@ -35,14 +35,14 @@ export type ComposerAgentControlProps =
       onChoose: (choice: AgentChoice) => void;
     }
   | {
-      mode: "started";
+      mode: "chat";
       projectId: string;
       threadId: string;
       bound: BoundAgent;
       overrides: ThreadOverrides;
       cold?: boolean;
       onSetupChange: (next: { overrides: ThreadOverrides; agent?: CreationAgent }) => void;
-      onHandoff: (choice: AgentChoice) => void;
+      onHandoff?: (choice: AgentChoice) => void;
     }
   | { mode: "readonly"; name: string; overrides: ThreadOverrides };
 
@@ -63,19 +63,19 @@ export function useComposerAgentToolbarControl(
   const selectable = pickableAgents(agents);
   const selectedAgent = props.mode === "interactive" ? props.selectedAgent : null;
   const currentSlug =
-    props.mode === "started"
+    props.mode === "chat"
       ? boundAgentRow(agents, props.bound)?.slug
       : selectedAgent?.selection.slug;
   const name =
     props.mode === "readonly"
       ? props.name
-      : props.mode === "started"
+      : props.mode === "chat"
         ? (props.bound.name ?? DEFAULT_AGENT_NAME)
         : (selectedAgent?.name ?? DEFAULT_AGENT_NAME);
   const modelLabel = model ? modelName(models, model) : null;
   const fallsBack = Boolean(model && models && !runsAvailable(models, model));
   const effortLabel = overrides.effort ? reasoningName(overrides.effort) : null;
-  const cold = props.mode === "started" && Boolean(props.cold);
+  const cold = props.mode === "chat" && Boolean(props.cold);
   const runsAt = [modelLabel, effortLabel && t`${effortLabel} reasoning`]
     .filter(Boolean)
     .join(", ");
@@ -164,7 +164,7 @@ export function useComposerAgentToolbarControl(
       </ComposerCurrentValueTrigger>
     ),
     panel: {
-      ariaLabel: props.mode === "started" ? t`This chat's Agent` : t`Choose agent`,
+      ariaLabel: props.mode === "chat" ? t`This chat's Agent` : t`Choose agent`,
       size: "split",
       focus: {
         pageId,

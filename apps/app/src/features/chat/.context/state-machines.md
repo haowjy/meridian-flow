@@ -94,6 +94,8 @@ the writer already is.
 
 These read like states but have no transitions of their own; the view computes them every render:
 
+- The composer Agent picker is editable wherever the writer can write in the chat. The
+  handoff action depends separately on a cutoff, not on whether the picker is editable.
 - `BriefCardState`, the card for a handoff's brief (`derivation/handoff-seed.ts`): `generating` for `pending` or `streaming`,
   `ready` for `complete`, `stopped` for `cancelled`, `failed` otherwise. A pending local Retry
   reads "Handoff brief queued" until the chat is free or the seed reaches the server.

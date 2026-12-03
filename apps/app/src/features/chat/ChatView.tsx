@@ -544,7 +544,7 @@ export function ChatView({
     storedTurns.findLast((turn) => turn.status === "complete" && !queuedWriterTurnIds.has(turn.id))
       ?.id ?? null;
   const handoffCutoff = canDerive ? latestCompleteTurnId : null;
-  const agentCatalog = useAgentCatalog(Boolean(handoffCutoff), projectId);
+  const agentCatalog = useAgentCatalog(!readOnlyChat || handoffCutoff !== null, projectId);
   const catalogAgents = agentCatalog.agents ?? [];
   const forkTurn = useCommittedEvent((originTurnId: string) => {
     if (!activeThread || !openThread) return;
@@ -640,7 +640,7 @@ export function ChatView({
   const boundCatalogAgent = boundAgentRow(catalogAgents, boundAgent);
   const swapPreview = useThreadSwapPreview({
     threadId,
-    enabled: Boolean(handoffCutoff && !readOnlyChat && !running),
+    enabled: !readOnlyChat && !running && latestCompleteTurnId !== null,
     coldAt: chatState.coldAt,
     boundRevisionId: boundAgent.definitionRevisionId,
     candidate: {
@@ -676,23 +676,22 @@ export function ChatView({
     },
   );
   const handleStartNewChatFromBanner = useCommittedEvent(() => {
-    if (!handoffCutoff) return;
     if (boundCatalogAgent && isPickable(boundCatalogAgent)) {
       handoffFromLatest({ agent: creationAgentOf(boundCatalogAgent), overrides });
     }
   });
   const composerAgent = useMemo<ComposerAgentControlProps>(
     () =>
-      handoffCutoff
+      !readOnlyChat
         ? {
-            mode: "started",
+            mode: "chat",
             projectId,
             threadId,
             bound: boundAgent,
             overrides,
             cold: swapCold,
             onSetupChange: setThreadSetup,
-            onHandoff: handoffFromLatest,
+            onHandoff: handoffCutoff ? handoffFromLatest : undefined,
           }
         : { mode: "readonly", name: boundAgent.name ?? DEFAULT_AGENT_NAME, overrides },
     [
@@ -700,6 +699,7 @@ export function ChatView({
       handoffCutoff,
       handoffFromLatest,
       overrides,
+      readOnlyChat,
       setThreadSetup,
       swapCold,
       projectId,
@@ -789,7 +789,7 @@ export function ChatView({
                           currentModelId={overrides.model ?? boundCatalogAgent?.model ?? null}
                           onRevert={handleRevertWarmSetup}
                           onStartNewChat={
-                            boundCatalogAgent && isPickable(boundCatalogAgent)
+                            handoffCutoff && boundCatalogAgent && isPickable(boundCatalogAgent)
                               ? handleStartNewChatFromBanner
                               : undefined
                           }
