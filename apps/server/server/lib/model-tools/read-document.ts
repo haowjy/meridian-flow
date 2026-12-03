@@ -28,7 +28,7 @@ export async function readDocument(
     {
       ...options.selection,
       ...(options.format ? { format: options.format } : {}),
-      file: formatDocumentFile(address),
+      path: formatDocumentFile(address),
       documentId: address.documentId,
     },
     {

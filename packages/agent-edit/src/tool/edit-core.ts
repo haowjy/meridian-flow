@@ -135,7 +135,7 @@ export function createEditCore<C extends WriteContext = WriteContext>(
   }
 
   async function execute<
-    Command extends { file: string; documentId?: string; tool_use_id?: string },
+    Command extends { path: string; documentId?: string; tool_use_id?: string },
   >(
     commandName: DocumentCommandName,
     command: Command,
@@ -161,7 +161,7 @@ export function createEditCore<C extends WriteContext = WriteContext>(
         });
       result = writeError(cause);
     }
-    return toOutcome(commandName, result, command.file);
+    return toOutcome(commandName, result, command.path);
   }
 
   function threadOf(context: WriteContext): string {
@@ -791,7 +791,7 @@ export function createEditCore<C extends WriteContext = WriteContext>(
     address: Address,
     context: WriteContext,
   ): Promise<InternalWriteResult> {
-    const selection = selectReadBlocks(copy, { file: address.filePath }, address);
+    const selection = selectReadBlocks(copy, { path: address.filePath }, address);
     if (!selection.ok) return Promise.resolve(result);
     const { model: payload } = readSuccess(renderRead(selection, commandLinks.codec, "full"));
     return withEvidence(commandLinks, read, copy, address.documentId, context, {

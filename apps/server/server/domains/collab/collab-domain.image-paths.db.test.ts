@@ -66,7 +66,7 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
           collab.modelEdits(),
           {
             command: "edit",
-            file: "chapter",
+            path: "chapter",
             documentId: DOC_ID,
             edits: [{ position: "after", newText: "![Pass](assets/map.png) The pass." }],
           },
@@ -166,7 +166,7 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
 
       const grant = testFileGrant({ kind: "live" }, secondDocumentId);
       const read = await collab.agentEdit().read(
-        { file: "chapter-two", documentId: secondDocumentId },
+        { path: "chapter-two", documentId: secondDocumentId },
         {
           threadId: THREAD_ID,
           turnId: TURN_ID,

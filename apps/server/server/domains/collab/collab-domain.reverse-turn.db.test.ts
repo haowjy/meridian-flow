@@ -141,7 +141,7 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
           collab.modelEdits(),
           {
             command: "edit",
-            file: "chapter.md",
+            path: "chapter.md",
             documentId: DOC_ID,
             edits: [{ position: "after", newText: "First reused tool id." }],
             tool_use_id: "call_mock_write_1",
@@ -163,7 +163,7 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
           collab.modelEdits(),
           {
             command: "edit",
-            file: "chapter.md",
+            path: "chapter.md",
             documentId: DOC_ID,
             edits: [{ position: "after", newText: "Second reused tool id." }],
             tool_use_id: "call_mock_write_1",

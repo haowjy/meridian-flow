@@ -5,7 +5,6 @@ import {
   DOCUMENT_NAMES_DESCRIPTION,
   type DocumentToolCommand,
   DocumentVersionSchema,
-  documentToolCommand,
   EditToolInputSchema,
   MoveToolInputSchema,
   modelResult,
@@ -288,7 +287,7 @@ export function createCoreToolRegistrations(handlers: CoreToolHandlers): ToolReg
     name: (typeof DOCUMENT_MUTATION_TOOLS)[number],
     description: string,
     input: S,
-    translate: (input: z.output<S>) => Parameters<typeof documentToolCommand>[0],
+    translate: (input: z.output<S>) => DocumentToolCommand,
     resultCommand: (error: ToolExecutionError) => AgentEditResultCommand,
     documentText?: ToolRegistration["documentText"],
   ): ToolRegistration {
@@ -299,7 +298,7 @@ export function createCoreToolRegistrations(handlers: CoreToolHandlers): ToolReg
       execution: {
         type: "server",
         handler: (args: unknown, ctx: ToolHandlerContext) =>
-          handlers.write(documentToolCommand(translate(args as z.output<S>)), ctx),
+          handlers.write(translate(args as z.output<S>), ctx),
       },
       ...(documentText ? { documentText } : {}),
       historySummary: documentHistorySummary,

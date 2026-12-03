@@ -377,7 +377,7 @@ export function createHarness(db: Database, options: CollabHarnessOptions = {}) 
   async function seedWriterDocument(markdown: string, responseId: string): Promise<void> {
     await writeLiveMarkdown(rooms, ALPHA_ID, markdown);
     await collab.agentEdit().read(
-      { file: "alpha.md", documentId: ALPHA_ID },
+      { path: "alpha.md", documentId: ALPHA_ID },
       {
         grant: testFileGrant({ kind: "live" }, ALPHA_ID),
         threadId: THREAD_ID,

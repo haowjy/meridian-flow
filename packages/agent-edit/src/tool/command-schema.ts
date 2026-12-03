@@ -136,23 +136,20 @@ function editIssues(file: string, edits: readonly EditItem[], ctx: z.RefinementC
 
 const EDITS = z.array(EditItemSchema).min(1);
 
-type TargetKey = "file" | "path";
-
-function readInput<Target extends z.ZodRawShape>(target: Target, targetKey: TargetKey) {
+function readInput<Target extends { path: z.ZodString } & z.ZodRawShape>(target: Target) {
   return z
     .object({ ...target, ...READ_FIELDS })
     .strict()
     .superRefine((value, ctx) => {
       const fields = value as {
-        file?: string;
-        path?: string;
+        path: string;
         format?: string;
         in?: unknown;
         around?: string;
         version?: string;
         before?: string;
       };
-      const fragment = splitDocumentFile(fields[targetKey] ?? "").fragment !== undefined;
+      const fragment = splitDocumentFile(fields.path).fragment !== undefined;
       if (
         Number(fragment) + Number(fields.in !== undefined) + Number(fields.around !== undefined) >
         1
@@ -177,7 +174,7 @@ function readInput<Target extends z.ZodRawShape>(target: Target, targetKey: Targ
 }
 
 const ENGINE_TARGET = {
-  file: z.string().describe("Document path."),
+  path: z.string().describe("Document path."),
   documentId: z.string().optional(),
   tool_use_id: z.string().optional(),
 };
@@ -192,7 +189,7 @@ const READ_TARGET = {
     ),
   version: DocumentVersionSchema.optional(),
 };
-export const ReadCommandSchema = readInput(ENGINE_TARGET, "file");
+export const ReadCommandSchema = readInput(ENGINE_TARGET);
 export const WriteCommandSchema = z
   .discriminatedUnion("command", [
     z.strictObject({ ...ENGINE_TARGET, command: z.literal("edit"), edits: EDITS }),
@@ -205,7 +202,7 @@ export const WriteCommandSchema = z
     z.strictObject({ ...ENGINE_TARGET, command: z.literal("revert"), edit: WRITE_HANDLE }),
   ])
   .superRefine((value, ctx) => {
-    if (value.command === "edit") editIssues(value.file, value.edits, ctx);
+    if (value.command === "edit") editIssues(value.path, value.edits, ctx);
   });
 
 function record(input: unknown): input is Record<string, unknown> {
@@ -265,7 +262,7 @@ function preprocessEdit(input: unknown): unknown {
 
 export const ReadToolInputSchema = z.preprocess(
   (value) => aliases(value, PATH_ALIASES),
-  readInput(READ_TARGET, "path"),
+  readInput(READ_TARGET),
 );
 export const EditToolInputSchema = z.preprocess(
   preprocessEdit,
@@ -372,6 +369,9 @@ export const UndoToolInputSchema = z
 export type ReadCommand = z.infer<typeof ReadCommandSchema>;
 export type WriteCommand = z.infer<typeof WriteCommandSchema>;
 export type WriteCommandName = WriteCommand["command"];
+export const WRITE_COMMAND_NAMES = WriteCommandSchema.options.map(
+  (schema) => schema.shape.command.value,
+);
 export type ReadToolInput = z.infer<typeof ReadToolInputSchema>;
 export type EditToolInput = z.infer<typeof EditToolInputSchema>;
 export type WriteFileToolInput = z.infer<typeof WriteFileToolInputSchema>;
@@ -402,21 +402,21 @@ export type DocumentCommandName =
   | LegacyWriteCommandName;
 
 export function toReadCommand({ path, version, ...fields }: ReadToolInput): ReadCommand {
-  return { file: path, ...fields };
+  return { path, ...fields };
 }
 
 export function toEditCommand({
   path,
   edits,
 }: EditToolInput): Extract<WriteCommand, { command: "edit" }> {
-  return { command: "edit", file: path, edits };
+  return { command: "edit", path, edits };
 }
 
 export function toWriteCommand({
   path,
   content,
 }: WriteFileToolInput): Extract<WriteCommand, { command: "create" }> {
-  return { command: "create", file: path, content };
+  return { command: "create", path, content };
 }
 
 export function toMoveCommand({
@@ -454,26 +454,10 @@ export function toUndoCommand({
   count,
   edit,
 }: UndoToolInput): Extract<WriteCommand, { command: "undo" | "revert" }> {
-  return edit === undefined
-    ? { command: "undo", file: path, count }
-    : { command: "revert", file: path, edit };
+  return edit === undefined ? { command: "undo", path, count } : { command: "revert", path, edit };
 }
 
-type PathCommand<T> = T extends { file: string } ? Omit<T, "file"> & { path: string } : T;
-type TranslatedCommand = ReturnType<
-  | typeof toEditCommand
-  | typeof toWriteCommand
-  | typeof toMoveCommand
-  | typeof toDeleteCommand
-  | typeof toUndoCommand
->;
-export type DocumentToolCommand = PathCommand<TranslatedCommand>;
-
-export function documentToolCommand(command: TranslatedCommand): DocumentToolCommand {
-  if (!("file" in command)) return command;
-  const { file: path, ...fields } = command;
-  return { ...fields, path };
-}
+export type DocumentToolCommand = WriteCommand | NamespaceCommand;
 
 export function commandName(input: unknown): Exclude<DocumentCommandName, "read"> | undefined {
   return record(input) && input.command === "edit" ? "edit" : writeCommandName(input);

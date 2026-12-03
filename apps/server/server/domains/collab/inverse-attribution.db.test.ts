@@ -26,7 +26,7 @@ it("records model undo and revert with model provenance", async () => {
   const { harness, view, responseId, context } = await fixture();
   try {
     const core = view.collab.agentEdit();
-    const address = { documentId: ALPHA_ID, file: "alpha.md" };
+    const address = { documentId: ALPHA_ID, path: "alpha.md" };
     expect(
       await core.write(
         {
@@ -111,7 +111,7 @@ it("records writer card undo with the writer's user identity", async () => {
         {
           command: "edit",
           documentId: ALPHA_ID,
-          file: "alpha.md",
+          path: "alpha.md",
           edits: [{ oldText: "Beta", newText: "Gamma" }],
           tool_use_id: "write",
         },
@@ -190,7 +190,7 @@ it("an already-connected live room sees the write and its Undo", async () => {
         {
           command: "edit",
           documentId: ALPHA_ID,
-          file: "alpha.md",
+          path: "alpha.md",
           edits: [{ oldText: "Beta", newText: "Gamma" }],
           tool_use_id: "immediate",
         },

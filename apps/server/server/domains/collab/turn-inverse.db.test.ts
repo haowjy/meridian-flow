@@ -24,7 +24,7 @@ it("a document in no view (deleted after its edit) does not stop another documen
   try {
     const betaContext = { ...context, grant: testFileGrant({ kind: "live" }, BETA_ID) };
     await view.collab.agentEdit().read(
-      { file: "beta.md", documentId: BETA_ID },
+      { path: "beta.md", documentId: BETA_ID },
       {
         ...betaContext,
         responseIdentity: undefined,
@@ -39,7 +39,7 @@ it("a document in no view (deleted after its edit) does not stop another documen
           {
             command: "edit",
             documentId,
-            file,
+            path: file,
             edits: [{ position: "after", newText: "Agent." }],
             tool_use_id: file,
           },

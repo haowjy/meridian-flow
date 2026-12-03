@@ -49,7 +49,7 @@ function readPage(snapshot: WebSnapshot, selection: WebSelection): WebFetchResul
     { schema },
     markdown,
     {
-      file: formatDocumentFile({
+      path: formatDocumentFile({
         filePath: "web-snapshot",
         ...(selection.section ? { fragment: selection.section } : {}),
       }),

@@ -162,11 +162,10 @@ function buildAgentWriteCommand(
   address: ResolvedDocumentAddress,
   toolUseId: string | undefined,
 ): WriteCommand {
-  const { path: _path, ...command } = input;
   return {
-    ...command,
+    ...input,
     documentId: address.documentId,
-    file: formatDocumentFile(address),
+    path: formatDocumentFile(address),
     tool_use_id: toolUseId,
   };
 }

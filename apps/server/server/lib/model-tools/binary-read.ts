@@ -187,7 +187,7 @@ async function text(
     );
   }
   const read = readStaticMarkdown(staticReader, extracted.markdown, {
-    file: formatDocumentFile({ filePath: file.uri, fragment }),
+    path: formatDocumentFile({ filePath: file.uri, fragment }),
     documentId: file.documentId,
     ...(input.in !== undefined ? { in: input.in } : {}),
     ...(input.around !== undefined ? { around: input.around } : {}),

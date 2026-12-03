@@ -123,7 +123,7 @@ async function fixture(
   };
   const read = (responseId?: string, destination?: TestDestination) =>
     core.read(
-      { file: "alpha.md", documentId: ALPHA_ID },
+      { path: "alpha.md", documentId: ALPHA_ID },
       {
         ...context,
         ...(responseId ? { responseIdentity: identity(responseId) } : {}),
@@ -146,14 +146,14 @@ async function fixture(
     });
 
     const observed = await core.read(
-      { file: "alpha.md", documentId: ALPHA_ID },
+      { path: "alpha.md", documentId: ALPHA_ID },
       { ...context, frontiers: { recording: async () => null } },
     );
     if (!observed.frontier) throw new Error("Expected a model read frontier");
     const outcome = await core.write(
       {
         command: "create",
-        file: "alpha.md",
+        path: "alpha.md",
         documentId: ALPHA_ID,
         content: "Agent revision.",
       },

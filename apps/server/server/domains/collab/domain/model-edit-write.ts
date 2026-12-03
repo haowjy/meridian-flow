@@ -48,7 +48,7 @@ export function createModelEditWriter(deps: ModelEditWriteDeps): ModelEdits["wri
   };
 }
 
-function documentIdFromCommand(command: { file: string; documentId?: string }): DocumentId | null {
-  const address = parseDocumentAddress(command.file, command.documentId);
+function documentIdFromCommand(command: { path: string; documentId?: string }): DocumentId | null {
+  const address = parseDocumentAddress(command.path, command.documentId);
   return address.ok ? (address.documentId as DocumentId) : null;
 }

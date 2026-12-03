@@ -21,10 +21,10 @@ export function createAutoTurnIdNonce(): string {
 }
 
 export function parseFileAddress(command: {
-  file: string;
+  path: string;
   documentId?: string;
 }): ({ ok: true } & DocumentAddress) | { ok: false; message: string } {
-  return parseDocumentAddress(command.file, command.documentId);
+  return parseDocumentAddress(command.path, command.documentId);
 }
 
 export function errorResponse(
