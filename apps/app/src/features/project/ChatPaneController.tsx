@@ -1,7 +1,9 @@
 import { t } from "@lingui/core/macro";
 import { MessageSquare } from "lucide-react";
+import { useSpaceRole } from "@/client/query/useSpaceSharing";
 import { ChatFilesMenu } from "@/features/chat/ChatFilesMenu";
 import { SubagentHeader } from "@/features/chat/SubagentHeader";
+import { ThreadVisibilityToggle } from "@/features/chat/ThreadVisibilityToggle";
 import { useThreadActivity } from "@/features/chat/useThreadActivity";
 import { useChatNavigation } from "./routing/chat-navigation";
 import type { OpenContextRoute } from "./routing/ProjectNavigationContext";
@@ -25,6 +27,7 @@ export function ChatPaneController({
   contextToggle,
 }: ChatPaneControllerProps) {
   const chat = useChatNavigation();
+  const { canEditSpace } = useSpaceRole(projectId);
   const tabCommands = useMainTabCommands({
     projectId,
     kind: "chat",
@@ -47,13 +50,14 @@ export function ChatPaneController({
         ) : undefined
       }
       keepMain={threadId === null}
-      onNew={() => void chat.openNewChat()}
+      onNew={canEditSpace ? () => void chat.openNewChat() : undefined}
       onShowRecents={() => void chat.openChatRecents()}
       sidebarToggle={sidebarToggle}
       sideToggle={contextToggle}
       actions={
         threadId ? (
           <>
+            <ThreadVisibilityToggle projectId={projectId} threadId={threadId} />
             <ChatFilesMenu projectId={projectId} threadId={threadId} />
             <SubagentHeader threadId={threadId} nodes={activity.activity.children} />
           </>

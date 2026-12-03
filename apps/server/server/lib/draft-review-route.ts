@@ -10,6 +10,7 @@ import type {
   PressResult,
   PressUndoResult,
 } from "@meridian/contracts/drafts";
+import type { SpaceRole } from "@meridian/contracts/projects";
 import type { DocumentId, ProjectId, UserId } from "@meridian/contracts/runtime";
 import { decodeRoomVersion } from "@meridian/document-model";
 import { VersionVector } from "loro-crdt";
@@ -18,6 +19,7 @@ import { z } from "zod";
 import type { DraftReviewItem } from "../domains/collab/domain/draft-review-items.js";
 import type { DocumentDraftOrigin } from "../domains/collab/domain/ports/work-draft-pending-store.js";
 import { reviewContextLocation } from "../domains/collab/domain/work-draft-review-service.js";
+import { requireSpaceRole } from "../domains/projects/index.js";
 import {
   type CommandEnvelope,
   type CommandLookup,
@@ -28,7 +30,8 @@ import type { AppServices } from "./app.js";
 import { throwCommandConflict } from "./command-route.js";
 
 type DraftRouteServices = {
-  projects: Pick<AppServices["projectRepo"], "findById">;
+  projects: Pick<AppServices["projectRepo"], "findForMember">;
+  threads: Pick<AppServices["threadRepos"]["threads"], "findByIdIncludingDeleted">;
   fileAccess: Pick<AppServices["fileAccess"], "listAccess">;
   documentSync: Pick<
     AppServices["documentSync"],
@@ -39,29 +42,35 @@ type DraftRouteServices = {
 export function selectDraftRouteServices(app: AppServices): DraftRouteServices {
   return {
     projects: app.projectRepo,
+    threads: app.threadRepos.threads,
     fileAccess: app.fileAccess,
     documentSync: app.documentSync,
   };
 }
 
-async function requireProjectOwned(
-  deps: Pick<DraftRouteServices, "projects">,
+async function draftVisible(
+  deps: DraftRouteServices,
+  found: NonNullable<Awaited<ReturnType<DraftRouteServices["documentSync"]["drafts"]["ownerOf"]>>>,
   input: { projectId: ProjectId; userId: UserId },
-): Promise<void> {
-  const project = await deps.projects.findById(input.projectId);
-  if (!project || project.userId !== input.userId || project.deletedAt) {
-    throw createError({ statusCode: 404, message: "Draft not found" });
-  }
+  minimum: SpaceRole,
+) {
+  if (found.draft.projectId !== input.projectId) return false;
+  if (found.owner?.kind !== "lineage") return true;
+  const root = await deps.threads.findByIdIncludingDeleted(found.owner.rootThreadId);
+  return (
+    root && (root.userId === input.userId || (minimum === "read" && root.visibility === "space"))
+  );
 }
 
 async function draftOfProject(
-  deps: Pick<DraftRouteServices, "projects" | "documentSync">,
+  deps: DraftRouteServices,
   input: { projectId: ProjectId; draft: string; userId: UserId },
+  minimum: SpaceRole = "read",
 ): Promise<{ draft: DraftId; stored: boolean }> {
-  await requireProjectOwned(deps, input);
+  await requireSpaceRole(deps, input.projectId, input.userId, minimum);
   if (!isDraftId(input.draft)) throw createError({ statusCode: 400, message: "Invalid draft" });
   const found = await deps.documentSync.drafts.ownerOf(input.draft);
-  if (found && found.draft.projectId !== input.projectId)
+  if (found && !(await draftVisible(deps, found, input, minimum)))
     throw createError({ statusCode: 404, message: "Draft not found" });
   return { draft: input.draft, stored: found !== null };
 }
@@ -138,7 +147,7 @@ export async function handleDraftListRequest(
 ): Promise<DraftItemsResponse> {
   const { draft, stored } = await draftOfProject(deps, input);
   if (!stored) return { items: [], folders: [], saw: null };
-  const listed = await deps.documentSync.draftReview.listItems({ draft });
+  const listed = await deps.documentSync.draftReview.listItems({ draft, accountId: input.userId });
   const readable = await deps.fileAccess.listAccess(
     { accountId: input.userId },
     listed.items.map((item) => item.documentId),
@@ -168,15 +177,20 @@ export async function handleDocumentDraftHintsRequest(
   deps: DraftRouteServices,
   input: { projectId: ProjectId; documentId: DocumentId; userId: UserId },
 ): Promise<DocumentDraftHintsResponse> {
-  const project = await deps.projects.findById(input.projectId);
-  if (!project || project.userId !== input.userId || project.deletedAt) {
-    throw createError({ statusCode: 404, message: "Document not found" });
-  }
+  await requireSpaceRole(deps, input.projectId, input.userId, "read");
   const readable = await deps.fileAccess.listAccess({ accountId: input.userId }, [
     input.documentId,
   ]);
   if (!readable.has(input.documentId)) return { items: [] };
-  const drafts = await deps.documentSync.draftReview.draftsChangingDocument(input);
+  const candidates = await deps.documentSync.draftReview.draftsChangingDocument(input);
+  const drafts = (
+    await Promise.all(
+      candidates.map(async (candidate) => {
+        const found = await deps.documentSync.drafts.ownerOf(candidate.draftId);
+        return found && (await draftVisible(deps, found, input, "read")) ? candidate : null;
+      }),
+    )
+  ).filter((draft) => draft !== null);
   return {
     items: await Promise.all(
       drafts.map(async (draft) => ({
@@ -229,10 +243,10 @@ export function toWireItem(
       : null,
     documentName: item.documentName,
     contextLocation: reviewContextLocation(item.path),
-    actorThreads: item.actorThreadIds.map((threadId) => ({
-      threadId,
-      title: threadTitles.get(threadId) ?? null,
-    })),
+    actorThreads: item.actorThreadIds.flatMap((threadId) => {
+      const title = threadTitles.get(threadId);
+      return title === undefined ? [] : [{ threadId, title: title || null }];
+    }),
     unattributed: item.unattributed,
     updatedAt: item.updatedAt.toISOString(),
   };
@@ -244,10 +258,14 @@ export async function handlePressRequest(
 ): Promise<PressResult> {
   const { presses } = deps.documentSync;
   const { commandId, liveVersions, ...request } = parseBody(PressBody, input.request, "press");
-  const { stored } = await draftOfProject(deps, {
-    ...input,
-    draft: await draftNamed(deps, request.scope),
-  });
+  const { stored } = await draftOfProject(
+    deps,
+    {
+      ...input,
+      draft: await draftNamed(deps, request.scope),
+    },
+    "edit",
+  );
   if (!stored) throw createError({ statusCode: 404, message: "Draft not found" });
   const envelope = pressEnvelope(input, "press", commandId, input.request);
   const first = await deps.documentSync.draftReview.awaitCommand(envelope);
@@ -286,7 +304,7 @@ export async function handlePressUndoRequest(
   input: { projectId: ProjectId; userId: UserId; request: unknown },
 ): Promise<PressUndoResult> {
   const { presses } = deps.documentSync;
-  await requireProjectOwned(deps, input);
+  await requireSpaceRole(deps, input.projectId, input.userId, "edit");
   const request = parseBody(PressUndoBody, input.request, "Undo");
   const envelope = pressEnvelope(input, "unpress", request.commandId, request);
   const first = await deps.documentSync.draftReview.awaitCommand(envelope);

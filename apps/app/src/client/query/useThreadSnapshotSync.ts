@@ -57,7 +57,10 @@ export function useThreadSnapshotSync(threadId: string): ThreadSnapshotSyncStatu
     ...threadSnapshotQueryOptions(threadId, {
       accountSignal,
       accept(snapshot) {
-        if (snapshot.thread.id !== threadId || snapshot.thread.userId !== accountId) {
+        if (
+          snapshot.thread.id !== threadId ||
+          (snapshot.thread.userId !== accountId && snapshot.thread.visibility !== "space")
+        ) {
           throw new Error("Thread snapshot identity mismatch");
         }
         if (binding.sync.receive(snapshot) === "stale") {

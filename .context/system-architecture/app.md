@@ -13,7 +13,7 @@ flowchart LR
   project["project<br/><small>the workspace: main and side panes, tabs, Works</small>"]:::feature
   conversation["conversation<br/><small>chat and the Agent picker</small>"]:::group
   documents["documents<br/><small>the editor, draft review, links</small>"]:::group
-  library["library<br/><small>project list, import, export, account</small>"]:::group
+  library["library<br/><small>Spaces list, outputs, import, export, account</small>"]:::group
   debug["debug<br/><small>the debug overlay</small>"]:::feature
   client["client<br/><small>talks to the server: HTTP, queries, thread store, the account</small>"]:::module
   core["core<br/><small>document sessions, sockets, the tree list</small>"]:::group
@@ -49,7 +49,7 @@ The `_authenticated` layout mounts one provider tree for every route, `AccountCo
 
 The workspace shell: main and side panes, tabs, Works and routing.
 
-Two panes always hold different kinds: main shows a document or a chat (the Write | Chat switch picks which), and the side shows the other kind. Main keeps one row of tabs per kind. The sidebar strip holds Chats, Space files, Attached spaces, Your files and Agents, plus Changes while there are drafts to review. The Live/Draft chip switches the Space tree between Live and the Work's draft. Scratch (under a named Work), Unfiled and Trash sit in the footer.
+Two panes always hold different kinds: main shows a document or a chat (the Write | Chat switch picks which), and the side shows the other kind. Main keeps one row of tabs per kind. The sidebar strip holds Chats, Space files (with an inline collapsible Changes section while there are drafts to review), Attached spaces, Your files and Agents. The Live/Draft chip switches the Space tree between Live and the Work's draft. Scratch (under a named Work), Unfiled and Trash sit in the footer.
 
 `shell` draws the sidebar and main's band, `side` the other pane, `routing` turns a Space address into what main shows, `context` hosts documents and the file tree, `work` manages Works, and `mobile` is the phone layout. The pane page says where an item opens.
 
@@ -81,9 +81,9 @@ Writing and reviewing documents.
 
 ## library
 
-The project list, project creation, import, export and the account pages.
+The Spaces list, creation, publishing, public outputs, import, export and the account pages.
 
-`home`, `creation`, `import`, `export`, `account`, `billing` and `connections`: the screens around the workspace.
+`home`, `creation`, `outputs`, `public-outputs`, `import`, `export`, `account`, `billing` and `connections`: the screens around the workspace and the public reader/player routes.
 
 - Kind: group
 - Opens: [Library](app-library.md)

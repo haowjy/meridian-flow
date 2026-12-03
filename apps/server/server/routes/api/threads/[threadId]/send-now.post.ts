@@ -7,7 +7,7 @@ import { requireRequestId } from "../../../../lib/request-id.js";
 export default defineEventHandler(async (event) => {
   const { app, user } = await requireAppUser(event, "spend");
   const threadId = requireRequestId(getRouterParam(event, "threadId"), "threadId");
-  await app.threadRuntime.requireOwnedThread(threadId, user.userId);
+  await app.threadRuntime.requireOwnedThread(threadId, user.userId, { send: true });
   const parsed = sendNowRequestSchema.safeParse(await readBody(event));
   if (!parsed.success) throw createError({ statusCode: 400, message: "invalid_send_now" });
   const request: SendNowRequest = parsed.data;

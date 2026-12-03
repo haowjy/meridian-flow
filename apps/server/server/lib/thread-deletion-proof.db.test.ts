@@ -260,9 +260,8 @@ describe("root creation policy shared by POST /api/threads and POST /api/project
   it("conceals an id whose creator owns no part of its project", async () => {
     const { create } = await fixture();
     await database.current
-      .update(schema.projects)
-      .set({ userId: OTHER })
-      .where(eq(schema.projects.id, PROJECT));
+      .delete(schema.spaceMembers)
+      .where(eq(schema.spaceMembers.spaceId, PROJECT));
     const live = JSON.stringify(await failure(() => create()));
     await deleteFixture("thread");
     expect(JSON.stringify(await failure(() => create()))).toBe(live);

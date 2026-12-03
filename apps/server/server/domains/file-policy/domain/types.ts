@@ -11,6 +11,7 @@ import type {
   UserId,
   WorkId,
 } from "@meridian/contracts/runtime";
+import type { ThreadVisibility } from "@meridian/contracts/threads";
 import type { AiWriteMode } from "@meridian/contracts/works";
 import type { OwnerIds } from "../../../shared/draft-owner.js";
 import type { TreeOwner } from "../../tree/index.js";
@@ -101,6 +102,8 @@ export interface FileWorkFacts {
   deleted: boolean;
 }
 
+export type FileThreadOwner = { visibility: ThreadVisibility; createdByUserId: UserId };
+
 export interface FileDraftOwnerFacts {
   draftId: DraftId;
   owner: DraftOwner | null;
@@ -110,15 +113,16 @@ export interface FileDraftOwnerFacts {
   deleted: boolean;
   purged: boolean;
   frozen: boolean;
+  thread?: FileThreadOwner;
 }
 
 export interface FileFacts {
   target: FileTarget;
   owner: TreeOwner;
-  ownerAccountId: UserId;
   projectDeleted: boolean;
   ownerWork: FileWorkFacts | null;
   ownerRootThreadId?: ThreadId | null;
+  ownerThread?: FileThreadOwner;
   ownerChatThreadId?: ThreadId | null;
   deleted: boolean;
   sourceHidden?: boolean;

@@ -42,15 +42,6 @@ export function DraftChipFace({
 }) {
   return (
     <Chip tone={TONE[state]} className={cn(RESPONSE[state], touch && "h-8 px-2.5 text-sm")}>
-      {state === "live" ? null : (
-        <span
-          aria-hidden
-          className={cn(
-            "size-1.5 rounded-full",
-            state === "failed" ? "bg-destructive" : "bg-primary",
-          )}
-        />
-      )}
       <span>{children}</span>
       {menu ? <ChooserMark className="-mr-0.5" /> : null}
     </Chip>

@@ -9,6 +9,7 @@ import {
   type DrizzleDb,
   runInRootDrizzleReadSnapshot,
 } from "../../../shared/drizzle-transaction.js";
+import { spaceAccessFor } from "../../../shared/space-membership.js";
 import type { DocumentAddressStore } from "../ports/document-address.js";
 import type { AheadHolder } from "../ports/link-ahead-registry.js";
 import type { TreeOwner } from "../ports/tree-list-store.js";
@@ -219,13 +220,7 @@ export function createDrizzleDocumentAddressStore(db: Database): DocumentAddress
         const [project] = await tx
           .select({ id: projects.id })
           .from(projects)
-          .where(
-            and(
-              eq(projects.id, input.projectId),
-              eq(projects.userId, input.userId),
-              isNull(projects.deletedAt),
-            ),
-          )
+          .where(and(eq(projects.id, input.projectId), spaceAccessFor(input.userId)))
           .limit(1);
         if (!project) return null;
         if (input.rootThreadId && (input.workId || input.scheme !== "scratch")) return null;
@@ -241,7 +236,10 @@ export function createDrizzleDocumentAddressStore(db: Database): DocumentAddress
             chatId: input.chatThreadId,
             path: input.path,
           });
-          return row && !row.hidden && !row.contentPurgedAt
+          return row &&
+            (row.visibility === "space" || row.createdByUserId === input.userId) &&
+            !row.hidden &&
+            !row.contentPurgedAt
             ? { kind: "current", documentId: row.documentId }
             : null;
         }

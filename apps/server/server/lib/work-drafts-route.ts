@@ -11,11 +11,17 @@ import { throwWorkMutationHttpError } from "./work-http.js";
 
 type Services = Pick<AppServices, "workRepo" | "projectRepo" | "commands" | "documentSync">;
 
-async function ownedWork(app: Services, workId: string | undefined, userId: UserId) {
+async function ownedWork(
+  app: Services,
+  workId: string | undefined,
+  userId: UserId,
+  minimum: "read" | "edit",
+) {
   const id = requireRequestId(workId, "workId") as WorkId;
   try {
     return await requireWorkOwner({ works: app.workRepo, projects: app.projectRepo }, id, userId, {
       includeSoftDeleted: true,
+      minimum,
     });
   } catch (error) {
     return throwWorkMutationHttpError(error);
@@ -31,7 +37,7 @@ export async function handleListWorkDrafts(
   app: Services,
   input: { workId: string | undefined; userId: UserId },
 ): Promise<WorkDraftsResponse> {
-  const work = await ownedWork(app, input.workId, input.userId);
+  const work = await ownedWork(app, input.workId, input.userId, "read");
   return { drafts: await app.documentSync.workDrafts.list(work.id as WorkId) };
 }
 
@@ -49,7 +55,7 @@ export async function runDraftCommand(
     body: Record<string, unknown>,
   ) => Promise<WorkDraft | null>,
 ): Promise<DraftCommandResult> {
-  const work = await ownedWork(app, input.workId, input.userId);
+  const work = await ownedWork(app, input.workId, input.userId, "edit");
   const { commandId, body } = splitCommandBody(input.rawBody);
   return runRouteCommand<DraftCommandResult>(
     app.commands,

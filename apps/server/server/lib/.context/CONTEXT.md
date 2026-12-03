@@ -44,9 +44,11 @@ bindable proxy exists. Detached work uses the shared tracker.
 
 `auth-gate.ts` composes WorkOS session validation, user provisioning, and app
 services. Route code authenticates first, then uses domain-owned
-`requireProjectOwner`/`requireThreadOwner`; document routes and Loro rooms ask
+`requireSpaceRole`/`requireThreadOwner`; document routes and Loro rooms ask
 file-policy for the per-resource grant. `lib` adapts these contracts but does
-not own authorization.
+not own authorization. Room access changes for a member use the Space and
+account together as the revocation key. Catalog hints for a private chat
+reach only its creator.
 
 Runtime tool definitions and policy live in `domains/runtime`; `lib/model-tools`
 binds context, collab, file-policy, and thread services. Document writes pass

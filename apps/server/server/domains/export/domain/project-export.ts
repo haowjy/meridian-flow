@@ -1,4 +1,3 @@
-import { Readable } from "node:stream";
 import {
   type DocumentId,
   EXPORT_MARKER_FILENAME,
@@ -10,13 +9,14 @@ import {
   type UserId,
 } from "@meridian/contracts";
 import { parseToolAddress } from "@meridian/contracts/address";
-import { Zip, ZipPassThrough } from "fflate";
+import { portableName } from "../../../shared/zip-paths.js";
+import { streamZipEntries, type ZipEntry, zipTooLarge } from "../../../shared/zip-stream.js";
 import { exportFilename } from "../../context/index.js";
 import type { FileAccess } from "../../file-policy/index.js";
 import { type ObjectStorePort, objectStoreKeyFromStorageUrl } from "../../storage/index.js";
 import type { ExportDocumentReader } from "../ports/export-documents.js";
 import type { ExportDocument, ExportSnapshotStore } from "../ports/export-snapshot.js";
-import { buildExportLayout, portableName } from "./export-layout.js";
+import { buildExportLayout } from "./export-layout.js";
 import { ExportLinkScope } from "./export-link-scope.js";
 
 export class ExportReadError extends Error {
@@ -34,25 +34,9 @@ export class ExportReadError extends Error {
   }
 }
 
-// Info-ZIP unzip, macOS's /usr/bin/unzip, ignores the UTF-8 flag and decodes names from an
-// MS-DOS entry (fflate's default) as code page 437, so a non-ASCII name fails to extract.
-function zipEntry(name: string, attrs: number): ZipPassThrough {
-  const entry = new ZipPassThrough(name);
-  entry.os = 3;
-  entry.attrs = attrs;
-  return entry;
-}
-const FILE_ATTRS = 0o100644 << 16;
-const MSDOS_DIRECTORY = 0x10;
-const FOLDER_ATTRS = (0o40755 << 16) | MSDOS_DIRECTORY;
-
-// Fflate has no ZIP64; refuse archives over 4 GiB
-const ZIP_LIMIT_BYTES = 4 * 1024 ** 3;
-const ZIP_HEADROOM_BYTES = 64 * 1024 ** 2;
-
 export function createProjectExport(deps: {
   snapshot: ExportSnapshotStore;
-  pendingDocuments: { count(projectId: string): Promise<number> };
+  pendingDocuments: { count(projectId: string, accountId: string): Promise<number> };
   documents: ExportDocumentReader;
   files: Pick<FileAccess, "listAccess">;
   objects: Pick<ObjectStorePort, "getStream">;
@@ -63,7 +47,7 @@ export function createProjectExport(deps: {
       folders,
       sources,
       settlements,
-    } = await deps.snapshot.read(projectId);
+    } = await deps.snapshot.read(projectId, accountId);
     const access = await deps.files.listAccess(
       { accountId: accountId as UserId },
       inventory.map((doc) => doc.id as DocumentId),
@@ -152,86 +136,48 @@ export function createProjectExport(deps: {
         chunks: [new TextEncoder().encode(frontmatter + text)],
       };
     }
-    function stream(projectName: string): Readable {
-      return Readable.from(
-        (async function* () {
+    function stream(projectName: string) {
+      const root = portableName(projectName);
+      const encoder = new TextEncoder();
+      return streamZipEntries(
+        (async function* (): AsyncGenerator<ZipEntry> {
           let excludedLinks = 0;
-          const chunks: Uint8Array[] = [];
-          let failure: Error | null = null;
-          const zip = new Zip((error, bytes) => {
-            if (error) failure = error;
-            else chunks.push(bytes);
-          });
-          const root = portableName(projectName);
-          const drain = function* () {
-            if (failure) throw failure;
-            while (chunks.length) yield chunks.shift() as Uint8Array;
-          };
-          try {
-            const missing: string[] = [];
-            for (const [id, path] of paths) {
-              let opened: Awaited<ReturnType<typeof read>>;
-              try {
-                opened = await read(id);
-              } catch (error) {
-                if (!(error instanceof ExportReadError && error.code === "not_found")) throw error;
-                missing.push(path);
-                continue;
-              }
-              const entry = zipEntry(`${root}/${path}`, FILE_ATTRS);
-              zip.add(entry);
-              yield* drain();
-              const { chunks: content, excludedLinks: excluded } = opened;
-              excludedLinks += excluded;
-              for await (const chunk of content) {
-                for (let offset = 0; offset < chunk.length; offset += 65536) {
-                  entry.push(chunk.subarray(offset, offset + 65536), false);
-                  yield* drain();
-                }
-              }
-              entry.push(new Uint8Array(), true);
-              yield* drain();
+          const missing: string[] = [];
+          for (const [id, path] of paths) {
+            let opened: Awaited<ReturnType<typeof read>>;
+            try {
+              opened = await read(id);
+            } catch (error) {
+              if (!(error instanceof ExportReadError && error.code === "not_found")) throw error;
+              missing.push(path);
+              continue;
             }
-            if (missing.length) {
-              const note = zipEntry(`${root}/Missing files.txt`, FILE_ATTRS);
-              zip.add(note);
-              note.push(
-                new TextEncoder().encode(
+            excludedLinks += opened.excludedLinks;
+            yield { name: `${root}/${path}`, chunks: opened.chunks };
+          }
+          if (missing.length)
+            yield {
+              name: `${root}/Missing files.txt`,
+              chunks: [
+                encoder.encode(
                   `These files could not be read from storage and are not in this export:\n\n${missing.join("\n")}\n`,
                 ),
-                true,
-              );
-              yield* drain();
-            }
-            for (const path of emptyFolders) {
-              const folder = zipEntry(`${root}/${path}/`, FOLDER_ATTRS);
-              zip.add(folder);
-              folder.push(new Uint8Array(), true);
-              yield* drain();
-            }
-            const marker = zipEntry(`${root}/${EXPORT_MARKER_FILENAME}`, FILE_ATTRS);
-            zip.add(marker);
-            marker.push(
-              new TextEncoder().encode(
+              ],
+            };
+          for (const path of emptyFolders) yield { name: `${root}/${path}/` };
+          yield {
+            name: `${root}/${EXPORT_MARKER_FILENAME}`,
+            chunks: [
+              encoder.encode(
                 JSON.stringify(
-                  {
-                    formatVersion: 2,
-                    works: hasWorks,
-                    excludedLinks,
-                  } satisfies ExportMarker,
+                  { formatVersion: 2, works: hasWorks, excludedLinks } satisfies ExportMarker,
                   null,
                   2,
                 ),
               ),
-              true,
-            );
-            zip.end();
-            yield* drain();
-          } finally {
-            zip.terminate();
-          }
+            ],
+          };
         })(),
-        { objectMode: false, highWaterMark: 65536 },
       );
     }
     async function summarize(signal?: AbortSignal) {
@@ -251,8 +197,8 @@ export function createProjectExport(deps: {
     let storedBytes = 0;
     for (const id of paths.keys()) storedBytes += byId.get(id)?.sizeBytes ?? 0;
     function refusal() {
-      return storedBytes > ZIP_LIMIT_BYTES - ZIP_HEADROOM_BYTES
-        ? "This project's files add up to more than 4 GiB, which is more than one export can hold. Turn off scratch or uploads in the export options, or export in parts."
+      return zipTooLarge(storedBytes, paths.size + emptyFolders.length + 2)
+        ? "This project exceeds the size or file count one ZIP can hold. Turn off scratch or uploads in the export options, or export in parts."
         : undefined;
     }
     return { paths, read, stream, summarize, refusal };
@@ -269,7 +215,7 @@ export function createProjectExport(deps: {
       signal?.throwIfAborted();
       const [outsideLinks, pendingDocuments] = await Promise.all([
         scope.summarize(signal),
-        deps.pendingDocuments.count(projectId),
+        deps.pendingDocuments.count(projectId, accountId),
       ]);
       return { outsideLinks, pendingDocuments, refusal: scope.refusal() };
     },

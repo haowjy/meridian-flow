@@ -365,10 +365,12 @@ export function ContextTreeBody({
 export function ContextTreePanel({
   drop,
   extraActions,
+  beforeTree,
   ...input
 }: Omit<ContextTreeInput, "meta" | "folderEnd" | "crossedOut" | "onExtractToSpace"> & {
   drop: SourceDrop;
   extraActions?: ReactNode;
+  beforeTree?: ReactNode;
 }) {
   const [extractingFolder, setExtractingFolder] = useState<TreeDirectory | null>(null);
   const full = input.treeState.tree;
@@ -448,7 +450,10 @@ export function ContextTreePanel({
           }}
         />
       ) : (
-        <ContextTreeBody tree={tree} />
+        <>
+          {beforeTree}
+          <ContextTreeBody tree={tree} />
+        </>
       )}
       <ExtractToSpaceDialog
         projectId={input.projectId}

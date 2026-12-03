@@ -285,13 +285,13 @@ export type ModelDraftRow = {
 export type DraftReviewApi = {
   purgeDiscards(): Promise<number>;
   list(input: { draft: DraftId }): Promise<ModelDraftRow[]>;
-  listItems(input: { draft: DraftId }): Promise<{
+  listItems(input: { draft: DraftId; accountId?: UserId }): Promise<{
     items: DraftReviewItem[];
     folders: { id: string }[];
     threadTitles: ReadonlyMap<string, string>;
     saw: import("@meridian/contracts/drafts").TreeSaw;
   }>;
-  pendingDocumentCount(projectId: ProjectId): Promise<number>;
+  pendingDocumentCount(projectId: ProjectId, accountId: UserId): Promise<number>;
   /** Every draft in the project with changes to the document, oldest first. */
   draftsChangingDocument(input: {
     projectId: ProjectId;

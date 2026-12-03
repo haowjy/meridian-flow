@@ -78,7 +78,7 @@ export function createExtractToSpace(deps: {
     }
     const source = spaceCopy(spaceId, userId);
     const canExtract = async () => {
-      if (!(await accessibleSpace(db, userId, spaceId))) return false;
+      if (!(await accessibleSpace(db, userId, spaceId, "edit"))) return false;
       const grant = await deps.fileAccess.authorize(
         { accountId: userId },
         {

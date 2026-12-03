@@ -1,6 +1,6 @@
 import { serializeTransport } from "@meridian/contracts/protocol";
 import { createError, defineEventHandler, getQuery, getRouterParam } from "nitro/h3";
-import { requireProjectOwner } from "../../../../domains/projects/index.js";
+import { requireSpaceRole } from "../../../../domains/projects/index.js";
 import {
   getProjectChatFeedPage,
   ProjectChatFeedWorkUnavailableError,
@@ -30,7 +30,7 @@ export default defineEventHandler(async (event) => {
     throw createError({ statusCode: 400, statusMessage: "Invalid chat feed cursor" });
   }
   try {
-    await requireProjectOwner({ projects: app.projectRepo }, projectId, user.userId);
+    await requireSpaceRole({ projects: app.projectRepo }, projectId, user.userId, "read");
     return serializeTransport(
       await getProjectChatFeedPage({
         repository: app.threadRepos.chatFeed,

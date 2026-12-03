@@ -1,7 +1,7 @@
 import type { DraftId } from "@meridian/contracts";
 import type { ArtifactRef } from "@meridian/contracts/artifacts";
 import type { McpBakedConnection } from "@meridian/contracts/mcp";
-import type { Project } from "@meridian/contracts/projects";
+import type { Project, SpaceRole } from "@meridian/contracts/projects";
 import type { ThreadDocumentRelationship } from "@meridian/contracts/protocol";
 import type {
   ProjectId,
@@ -269,14 +269,20 @@ export interface ThreadRepository {
   findById(id: ThreadId): Promise<Thread | null>;
   findByIdIncludingDeleted(
     id: ThreadId,
-  ): Promise<(Thread & { project: Pick<Project, "userId" | "deletedAt"> | null }) | null>;
+    actorUserId?: UserId,
+  ): Promise<
+    | (Thread & {
+        project: (Pick<Project, "userId" | "deletedAt"> & { role?: SpaceRole | null }) | null;
+      })
+    | null
+  >;
   findLiveByProjectRef(projectId: ProjectId, ref: string): Promise<Thread | null>;
   findProjectIdByIdIncludingDeleted(id: ThreadId): Promise<ProjectId | null>;
   lockByIdIncludingDeleted(
     id: ThreadId,
   ): Promise<(Thread & { deletedByWorkId: WorkId | null }) | null>;
   listByUser(userId: UserId): Promise<Thread[]>;
-  listByProject(projectId: ProjectId): Promise<ThreadListItem[]>;
+  listByProject(projectId: ProjectId, actorUserId: UserId): Promise<ThreadListItem[]>;
   listChildren(threadId: ThreadId): Promise<ThreadChild[]>;
   listSubtreeIds(threadId: ThreadId, spawnedByTurnId?: TurnId): Promise<ThreadId[]>;
   cancelRunningSpawns(threadIds: readonly ThreadId[]): Promise<void>;
@@ -290,6 +296,7 @@ export interface ThreadRepository {
     projectId: ProjectId,
     workId: WorkId,
     limit: number,
+    actorUserId: UserId,
   ): Promise<WorkThreadSummary[]>;
   updateTitle(id: ThreadId, title: string): Promise<Thread>;
   setOverrides(id: ThreadId, overrides: ThreadOverrides): Promise<Thread>;

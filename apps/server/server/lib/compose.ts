@@ -67,8 +67,8 @@ import type { ExportDocumentReader } from "../domains/export/ports/export-docume
 import {
   createDrizzleFileFacts,
   createFileAccess,
-  createOwnerFileGrants,
   createPgFileAccessChanges,
+  createSpaceMemberGrants,
   type FileAccess,
   type FileAccessChanges,
   type PgFileAccessChanges,
@@ -96,6 +96,7 @@ import {
   emitEvent,
   unknownToEventPayload,
 } from "../domains/observability/index.js";
+import { createOutputs, type Outputs } from "../domains/outputs/index.js";
 import {
   type AgentRevisionStore,
   type BoundAgentCatalog,
@@ -115,6 +116,7 @@ import {
   createDrizzleProjectRepository,
   createDrizzleProjectWorkAuthorityResolver,
   createDrizzleProjectWorkRepository,
+  createDrizzleSpaceSharing,
   createDrizzleUserRepository,
   createDrizzleWorkPurger,
   createWorkProjectionMutation,
@@ -275,6 +277,7 @@ import { resolveWorkMembership } from "./work-attachment.js";
 
 export type AppServices = {
   projectExport: ProjectExport;
+  outputs: Outputs;
   imports(projectId: string, userId: string): ImportService;
   openImports(userId: string): Promise<import("@meridian/contracts").ImportSummary[]>;
   importOrganizer: ImportOrganizer;
@@ -303,6 +306,7 @@ export type AppServices = {
   linkScopes: DocumentLinkScopes;
   projects: ProjectBootstrapRepository;
   projectRepo: ProjectRepository;
+  spaceSharing: ReturnType<typeof createDrizzleSpaceSharing>;
   users: UserRepository;
   workRepo: ProjectWorkRepository;
   workAuthorityResolver: ProjectWorkAuthorityResolver;
@@ -426,7 +430,7 @@ export async function createProductionApp(input: {
   const givenAddresses = createDrizzleGivenAddresses(db);
   const backgroundTasks = processDetachedWork;
   const threadWorkContextChanged = createDrizzleWorkContextRefreshPublisher(db);
-  const projectWakeHub = createProjectWakeHub();
+  const projectWakeHub = createProjectWakeHub(db);
   const projectContextAvailability = createDrizzleProjectContextAvailability(db, eventSink);
   const projectHints = createProjectHints(projectWakeHub);
   const workProjectionMutation = createWorkProjectionMutation({
@@ -548,7 +552,7 @@ export async function createProductionApp(input: {
   const readPermission = (threadId: ThreadId) => readChainPermission(chainDeps, threadId);
   const fileAccess = createFileAccess({
     facts: createDrizzleFileFacts(db),
-    grants: createOwnerFileGrants(),
+    grants: createSpaceMemberGrants(db),
     readAgentChain: readChain,
   });
   const objectRelease = createObjectRelease({
@@ -763,10 +767,13 @@ export async function createProductionApp(input: {
           .findById(threadId)
           .then((thread) => {
             if (thread)
-              projectWakeHub.publish({
-                type: "project-chats-hint",
-                projectId: thread.projectId,
-              });
+              return projectWakeHub.publish(
+                {
+                  type: "project-chats-hint",
+                  projectId: thread.projectId,
+                },
+                thread.visibility === "space" ? undefined : thread.userId,
+              );
           })
           .catch((error) =>
             emitEvent(eventSink, {
@@ -1027,8 +1034,9 @@ export async function createProductionApp(input: {
     chatMedia,
     records: admissionRecords,
     availability: projectContextAvailability,
-    async threadProject(threadId) {
-      return (await threadRepos.threads.findById(threadId as never))?.projectId ?? null;
+    async threadProject(threadId, actorUserId) {
+      return (await requireThreadOwner(threadRepos, threadId, actorUserId, { send: true }))
+        .projectId;
     },
     verifyChatUpload: createChatUploadVerifier({
       identities: uploadIdentity,
@@ -1165,10 +1173,19 @@ export async function createProductionApp(input: {
   });
 
   const app: AppServices = {
+    outputs: createOutputs({
+      modelCall,
+      db,
+      projects: projectRepo,
+      tree: treeLists,
+      collab: documentSync,
+      objects: objectStore,
+    }),
     projectExport: createProjectExport({
       snapshot: createDrizzleExportSnapshotStore(db),
       pendingDocuments: {
-        count: (projectId) => documentSync.draftReview.pendingDocumentCount(projectId),
+        count: (projectId, accountId) =>
+          documentSync.draftReview.pendingDocumentCount(projectId, accountId),
       },
       documents: exportDocumentsFrom(documentSync),
       files: fileAccess,
@@ -1219,6 +1236,11 @@ export async function createProductionApp(input: {
     linkScopes,
     projects,
     projectRepo,
+    spaceSharing: createDrizzleSpaceSharing({
+      db,
+      projects: projectRepo,
+      changes: fileAccessChanges,
+    }),
     users,
     workRepo,
     workAuthorityResolver,
@@ -1307,6 +1329,9 @@ export async function createProductionApp(input: {
 
 function exportDocumentsFrom(documents: Pick<CollabDomain, "readForExport">): ExportDocumentReader {
   return {
-    readForExport: (documentId, scope) => documents.readForExport(documentId, scope),
+    async readForExport(documentId, scope) {
+      const result = await documents.readForExport(documentId, scope);
+      return result.ok ? { ok: true, value: result.value.markdown } : result;
+    },
   };
 }

@@ -4,6 +4,7 @@ import type { ThreadListItem } from "@meridian/contracts/protocol";
 import type { Work } from "@meridian/contracts/works";
 import { useMemo } from "react";
 import { useProjectThreads } from "@/client/query/useProjectThreads";
+import { useSpaceRole } from "@/client/query/useSpaceSharing";
 import { useWorks } from "@/client/query/useWorks";
 import { workStateIn } from "@/client/query/work-state";
 import { WorkIdentity } from "@/components/app/WorkIdentity";
@@ -41,6 +42,7 @@ export function WorkScopePicker({
   onManage: () => void;
 }) {
   const { works, deleted, noWork, nameOf } = useWorks(projectId);
+  const { canEditSpace } = useSpaceRole(projectId);
   const bringBack = useBringWorkBack(projectId);
   const { threads } = useProjectThreads(projectId);
   const needsYou = useMemo(() => countNeedsYou(threads), [threads]);
@@ -101,7 +103,7 @@ export function WorkScopePicker({
         className="w-[var(--radix-dropdown-menu-trigger-width)]"
         onCloseAutoFocus={onCloseAutoFocus}
       >
-        {ended ? (
+        {ended && canEditSpace ? (
           <>
             <DropdownMenuItem onSelect={() => void bringBack(ended.work)}>
               {ended.deleted ? (
@@ -130,7 +132,7 @@ export function WorkScopePicker({
             ))}
           </>
         ) : null}
-        <DropdownMenuSeparator />
+        {archived.length > 0 || canEditSpace ? <DropdownMenuSeparator /> : null}
         {archived.length > 0 ? (
           <DropdownMenuSub>
             <DropdownMenuSubTrigger>
@@ -148,9 +150,11 @@ export function WorkScopePicker({
             </DropdownMenuSubContent>
           </DropdownMenuSub>
         ) : null}
-        <DropdownMenuItem onSelect={() => dispatch(onManage)}>
-          <Trans>Manage Works…</Trans>
-        </DropdownMenuItem>
+        {canEditSpace ? (
+          <DropdownMenuItem onSelect={() => dispatch(onManage)}>
+            <Trans>Manage Works…</Trans>
+          </DropdownMenuItem>
+        ) : null}
       </DropdownMenuContent>
     </DropdownMenu>
   );

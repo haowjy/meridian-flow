@@ -1,3 +1,4 @@
+import { useSpaceRole } from "@/client/query/useSpaceSharing";
 import { DraftNoticeLine, useDocumentNotice } from "@/features/draft-review/CommandNotice";
 import { focusMain } from "@/features/editor/focus-on-open";
 import { MainSurface } from "@/features/editor/MainSurface";
@@ -16,6 +17,7 @@ export function RecentDocumentsLanding({
   onNewDocument,
 }: RecentDocumentsLandingProps) {
   const openDocument = useOpenProjectDocument(projectId);
+  const { canEditSpace } = useSpaceRole(projectId);
   const discarded = useDocumentNotice(projectId, null);
 
   return (
@@ -28,7 +30,7 @@ export function RecentDocumentsLanding({
           editableOnly={false}
           showOpenTabs={false}
           recentLinks
-          onNewDocument={onNewDocument}
+          onNewDocument={canEditSpace ? onNewDocument : undefined}
           choose={(documentId) => {
             focusMain();
             void openDocument({

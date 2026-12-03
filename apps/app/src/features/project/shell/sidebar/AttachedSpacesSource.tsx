@@ -9,6 +9,7 @@ import {
   useSpaceMounts,
   useUpdateSpaceMount,
 } from "@/client/query/useSpaceMounts";
+import { useMountEditable, useSpaceRole } from "@/client/query/useSpaceSharing";
 import { notifyFailure } from "@/components/app/failure-toast";
 import { InlineErrorRow } from "@/components/app/InlineErrorRow";
 import { Button } from "@/components/ui/button";
@@ -56,6 +57,7 @@ export function AttachedSpacesSource({
   drop: SourceDrop;
 }) {
   const { mounts, isLoading, isError } = useSpaceMounts(projectId);
+  const { canEditSpace } = useSpaceRole(projectId);
   const [attachOpen, setAttachOpen] = useState(false);
   const openAttach = () => setAttachOpen(true);
 
@@ -65,9 +67,16 @@ export function AttachedSpacesSource({
         label={t`Attached spaces`}
         drop={drop}
         actions={
-          <IconButton size="sm" label={t`Attach space…`} tooltipSide="bottom" onClick={openAttach}>
-            <Plus aria-hidden />
-          </IconButton>
+          canEditSpace ? (
+            <IconButton
+              size="sm"
+              label={t`Attach space…`}
+              tooltipSide="bottom"
+              onClick={openAttach}
+            >
+              <Plus aria-hidden />
+            </IconButton>
+          ) : undefined
         }
       >
         <div className="px-2">
@@ -82,9 +91,11 @@ export function AttachedSpacesSource({
               <ListLine>
                 <Trans>No spaces attached</Trans>
               </ListLine>
-              <Button variant="quiet" size="xs" onClick={openAttach}>
-                <Trans>Attach space…</Trans>
-              </Button>
+              {canEditSpace ? (
+                <Button variant="quiet" size="xs" onClick={openAttach}>
+                  <Trans>Attach space…</Trans>
+                </Button>
+              ) : null}
             </div>
           ) : (
             mounts.map((mount) => (
@@ -100,12 +111,14 @@ export function AttachedSpacesSource({
           )}
         </div>
       </SourcePane>
-      <AttachSpaceDialog
-        projectId={projectId}
-        attached={mounts}
-        open={attachOpen}
-        onOpenChange={setAttachOpen}
-      />
+      {canEditSpace ? (
+        <AttachSpaceDialog
+          projectId={projectId}
+          attached={mounts}
+          open={attachOpen}
+          onOpenChange={setAttachOpen}
+        />
+      ) : null}
     </>
   );
 }
@@ -127,6 +140,11 @@ function AttachedSpaceRow({
   ) => void;
   onMountedArea: (nodeId: string, area: MoveArea | null) => void;
 }) {
+  const {
+    editable: effectiveEditable,
+    canEditSpace,
+    canEditTarget,
+  } = useMountEditable(projectId, mount);
   const [open, setOpen] = useState(activeDocumentId !== null);
   const treeState = useMountedTreeView(mount);
   const { tree, isComplete, isError } = treeState;
@@ -148,10 +166,10 @@ function AttachedSpaceRow({
       name: mount.targetName,
       owner: EMPTY_OWNER,
       tree,
-      writable: mount.mode === "edit",
+      writable: effectiveEditable,
     });
     return () => onMountedArea(mount.nodeId, null);
-  }, [mount.nodeId, mount.alias, mount.targetName, mount.mode, tree, onMountedArea]);
+  }, [mount.nodeId, mount.alias, mount.targetName, effectiveEditable, tree, onMountedArea]);
 
   const folderIds = useMemo(() => {
     if (!tree || !isComplete) return null;
@@ -231,44 +249,55 @@ function AttachedSpaceRow({
     reveal: () => setOpen(true),
   });
 
-  const menu: RowMenu = {
-    groups: [
-      [
-        {
-          id: "toggle-mode",
-          label:
-            mount.mode === "read" ? <Trans>Allow editing</Trans> : <Trans>Make read-only</Trans>,
-          icon: mount.mode === "read" ? Pencil : Lock,
+  const canToggleMode = mount.mode === "edit" || canEditTarget;
+  const menu: RowMenu | undefined = canEditSpace
+    ? {
+        groups: [
+          [
+            ...(canToggleMode
+              ? [
+                  {
+                    id: "toggle-mode",
+                    label:
+                      mount.mode === "read" ? (
+                        <Trans>Allow editing</Trans>
+                      ) : (
+                        <Trans>Make read-only</Trans>
+                      ),
+                    icon: mount.mode === "read" ? Pencil : Lock,
+                  },
+                ]
+              : []),
+            {
+              id: "detach",
+              label: <Trans>Detach</Trans>,
+              icon: Unlink,
+              destructive: true,
+            },
+          ],
+        ],
+        onSelect(id) {
+          if (id === "toggle-mode") {
+            const nextMode = mount.mode === "read" ? "edit" : "read";
+            void updateMount.mutateAsync({ nodeId: mount.nodeId, mode: nextMode }).catch((error) =>
+              notifyFailure({
+                key: `mount-update:${mount.nodeId}`,
+                title: t`Couldn't update`,
+                detail: error,
+              }),
+            );
+          } else if (id === "detach") {
+            void detachMount.mutateAsync(mount.nodeId).catch((error) =>
+              notifyFailure({
+                key: `mount-detach:${mount.nodeId}`,
+                title: t`Couldn't detach`,
+                detail: error,
+              }),
+            );
+          }
         },
-        {
-          id: "detach",
-          label: <Trans>Detach</Trans>,
-          icon: Unlink,
-          destructive: true,
-        },
-      ],
-    ],
-    onSelect(id) {
-      if (id === "toggle-mode") {
-        const nextMode = mount.mode === "read" ? "edit" : "read";
-        void updateMount.mutateAsync({ nodeId: mount.nodeId, mode: nextMode }).catch((error) =>
-          notifyFailure({
-            key: `mount-update:${mount.nodeId}`,
-            title: t`Couldn't update`,
-            detail: error,
-          }),
-        );
-      } else if (id === "detach") {
-        void detachMount.mutateAsync(mount.nodeId).catch((error) =>
-          notifyFailure({
-            key: `mount-detach:${mount.nodeId}`,
-            title: t`Couldn't detach`,
-            detail: error,
-          }),
-        );
       }
-    },
-  };
+    : undefined;
 
   const empty = Boolean(tree && isComplete && tree.children(tree.root.entryId).length === 0);
 
@@ -277,7 +306,7 @@ function AttachedSpaceRow({
       <ListRow
         icon={Link2}
         title={mount.targetName}
-        meta={mount.mode === "edit" ? t`Editable` : t`Read-only`}
+        meta={effectiveEditable ? t`Editable` : t`Read-only`}
         onOpen={() => setOpen((was) => !was)}
         controlProps={{ "aria-expanded": open }}
         frameProps={drop.dropProps}

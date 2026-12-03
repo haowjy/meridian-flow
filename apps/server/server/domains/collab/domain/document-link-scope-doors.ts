@@ -17,7 +17,9 @@ export function scopeMarkdownEngine(
     readVersionedMarkdown: (documentId) =>
       scopes.within(by(documentId), () => engine.readVersionedMarkdown(documentId)),
     readForExport: (documentId, scope) =>
-      scopes.within(by(documentId), () => engine.readForExport(documentId, scope)),
+      typeof scope === "function"
+        ? scopes.within(by(documentId), () => engine.readForExport(documentId, scope))
+        : engine.readForExport(documentId, scope),
     readAsMarkdown: (documentId) =>
       scopes.within(by(documentId), () => engine.readAsMarkdown(documentId)),
     seedFromMarkdown: (documentId, content, origin) =>

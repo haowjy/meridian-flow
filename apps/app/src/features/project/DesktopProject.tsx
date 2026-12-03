@@ -5,6 +5,7 @@ import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } fro
 import { useShownDocuments } from "@/client/account/account-context";
 import { useLiveTabs } from "@/client/project-shell/live-tabs";
 import { mainTabKey } from "@/client/project-shell/main-tabs";
+import { useSpaceRole } from "@/client/query/useSpaceSharing";
 import type { OpenDocument } from "@/client/stores";
 import { ignoreFieldEscape } from "@/components/ui/field-escape";
 import { WorkDraftCommandsBoundary } from "@/features/draft-review/usePressCommands";
@@ -132,7 +133,9 @@ export function DesktopProject(props: ReviewScopedProjectProps) {
 
   const open = props.onOpenContextTarget;
   const openInMain = useOpenInMain(projectId, open);
-  const onNewDocument = useNewDocument(projectId, props.contextLive ? open : null);
+  const { canEditSpace } = useSpaceRole(projectId);
+  const createDocument = useNewDocument(projectId, props.contextLive ? open : null);
+  const onNewDocument = canEditSpace ? createDocument : undefined;
   const showDocumentRecents = () => void props.routeCommands.showEditorRecents({ replace: false });
   const mainKey = mainTab ? mainTabKey({ kind: "document", document: mainTab }) : null;
   const tabCommands = useMainTabCommands({ projectId, kind: "document", open, mainKey });
@@ -268,7 +271,7 @@ export function DesktopProject(props: ReviewScopedProjectProps) {
               open={open}
               landing
               onShowRecents={() => void chat.openChatRecents()}
-              onNew={() => void chat.openNewChat()}
+              onNew={canEditSpace ? () => void chat.openNewChat() : undefined}
               sidebarToggle={sidebarToggle}
               sideToggle={sideToggle}
             />

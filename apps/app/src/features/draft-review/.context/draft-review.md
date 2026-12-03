@@ -113,10 +113,10 @@ follower also shows the "Couldn't apply" pill, once, for a press settled
 `never` since the tab opened, in a tab showing that press's project, so a press that fails after a
 reload still says so.
 
-In the Changes tab a draft's notice speaks only on its own section's rows: two drafts can hold one
+In the inline Changes section inside Space files, a draft's notice speaks only on its own section's rows: two drafts can hold one
 chapter, and applying one draft's leaves the other's row pending, without the first one's Undo. A
 Work's notice (`workNoticeKey`) speaks on every section. Apply all sends once on press; if it moves
-items to Trash, the Changes tab and chat strip report how many with the same press's Undo. The
+items to Trash, the inline Changes section and chat strip report how many with the same press's Undo. The
 count comes from the server's tree replay, not from the rows that were pending at click time.
 
 A press's Undo always runs, whatever was written since: every row it pressed comes

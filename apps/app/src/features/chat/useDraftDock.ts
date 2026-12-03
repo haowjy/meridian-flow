@@ -62,7 +62,7 @@ export function useDraftDock({
     more,
     showChanges: () => {
       if (work) setWorkId(work.id);
-      useSidebarTabs.getState().reveal("changes");
+      useSidebarTabs.getState().reveal("space");
     },
     canApply: applicable.length > 0,
     canCommand: files.length > 0 && !generating && !controller.dispositionLocked,

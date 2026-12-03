@@ -2,15 +2,7 @@ import { t } from "@lingui/core/macro";
 import { agentsLocationOf } from "@meridian/contracts/agents";
 import type { ProjectContextTreeScheme } from "@meridian/contracts/protocol";
 import { sourceAddress, UNOWNED_SOURCE_SCHEMES } from "@meridian/contracts/protocol";
-import {
-  Bot,
-  Inbox,
-  Link2,
-  ListChecks,
-  type LucideIcon,
-  MessageSquare,
-  Trash2,
-} from "lucide-react";
+import { Bot, Inbox, Link2, type LucideIcon, MessageSquare, Trash2 } from "lucide-react";
 import {
   type ComponentType,
   createContext,
@@ -26,6 +18,7 @@ import {
   type TreeViewResult,
   useProjectTreeViews,
 } from "@/client/query/useProjectTree";
+import { useSpaceRole } from "@/client/query/useSpaceSharing";
 import { useWorks } from "@/client/query/useWorks";
 import { useWorkState } from "@/client/query/work-state";
 import { WorkIdentity } from "@/components/app/WorkIdentity";
@@ -74,7 +67,7 @@ const TREE_SCHEMES = [...UNOWNED_SOURCE_SCHEMES, "scratch"] as const;
 type TreeKey = (typeof TREE_SCHEMES)[number];
 const UNFILED_PATH = "/.meridian/unfiled";
 
-type SourceKey = "chat" | TreeTab | "scratch" | "unfiled" | "trash" | "changes";
+type SourceKey = "chat" | TreeTab | "scratch" | "unfiled" | "trash";
 const FOOT_SOURCES = ["scratch", "unfiled", "trash"] as const satisfies readonly SourceKey[];
 
 type WriteSources = {
@@ -134,13 +127,16 @@ function treeSource(
   options?: {
     rootPath?: string;
     icon?: LucideIcon;
+    badge?: Source["badge"];
     ExtraActions?: ComponentType;
+    BeforeTree?: ComponentType;
   },
 ): Source {
-  const { rootPath, ExtraActions } = options ?? {};
+  const { rootPath, badge, ExtraActions, BeforeTree } = options ?? {};
   return {
     label: () => (rootPath ? t`Unfiled` : schemeLabel(scheme)),
     icon: options?.icon ?? schemeIcon(scheme),
+    badge,
     useDrop: (reveal) => useRootDrop(scheme, reveal, rootPath),
     Body: ({ drop }) => {
       const sources = useWriteSources();
@@ -157,10 +153,30 @@ function treeSource(
           onPicked={sources.onPicked}
           drop={drop}
           extraActions={ExtraActions ? <ExtraActions /> : undefined}
+          beforeTree={BeforeTree ? <BeforeTree /> : undefined}
         />
       );
     },
   };
+}
+
+function SpaceDraftHeader() {
+  const { projectId, chatThreadId, changes, changesCommands, activeDocumentId, onPicked } =
+    useWriteSources();
+  const shownDraft = useShownDraft(projectId, chatThreadId);
+  return (
+    <ChangesSource
+      key={changes.drafts.map((draft) => draft.id).join()}
+      projectId={projectId}
+      scope={changes}
+      controller={changesCommands}
+      isOpen={(file) =>
+        file.documentId === activeDocumentId &&
+        shownDraft(file.documentId)?.draftId === file.item.draftId
+      }
+      onPicked={onPicked}
+    />
+  );
 }
 
 function UnfiledActions() {
@@ -205,7 +221,10 @@ const SOURCES: Record<SourceKey, Source> = {
       );
     },
   },
-  space: treeSource("space"),
+  space: treeSource("space", {
+    badge: ({ changes }) => changes.count,
+    BeforeTree: SpaceDraftHeader,
+  }),
   attached: {
     label: () => t`Attached spaces`,
     icon: Link2,
@@ -259,31 +278,6 @@ const SOURCES: Record<SourceKey, Source> = {
     Body: ({ drop }) => {
       const { projectId, onPicked } = useWriteSources();
       return <TrashSource projectId={projectId} onPicked={onPicked} drop={drop} />;
-    },
-  },
-  changes: {
-    label: () => t`Changes`,
-    title: ({ changes }) => changes.heading,
-    badge: ({ changes }) => changes.count,
-    icon: ListChecks,
-    useDrop: () => IDLE_DROP,
-    Body: () => {
-      const { projectId, chatThreadId, changes, changesCommands, activeDocumentId, onPicked } =
-        useWriteSources();
-      const shownDraft = useShownDraft(projectId, chatThreadId);
-      return (
-        <ChangesSource
-          key={changes.drafts.map((draft) => draft.id).join()}
-          projectId={projectId}
-          scope={changes}
-          controller={changesCommands}
-          isOpen={(file) =>
-            file.documentId === activeDocumentId &&
-            shownDraft(file.documentId)?.draftId === file.item.draftId
-          }
-          onPicked={onPicked}
-        />
-      );
     },
   },
 };
@@ -368,7 +362,7 @@ export function SourcesBody({
   const shownRef = useRef(picked);
   shownRef.current = picked;
   const follow = useCallback((source: SourceKey) => {
-    setPicked((current) => (current === "changes" ? current : source));
+    setPicked(source);
   }, []);
   useEffect(() => {
     if (mainChatKey) follow("chat");
@@ -393,11 +387,7 @@ export function SourcesBody({
     setPicked(source);
   }, [creatingScheme, creatingPath]);
   const changes = useChangesScope(projectId, chatThreadId);
-  const changesShown = changes.offered || picked === "changes";
-  const tabs = useMemo<readonly SourceKey[]>(
-    () => ["chat", ...TREE_TABS, ...(changesShown ? ["changes" as const] : [])],
-    [changesShown],
-  );
+  const tabs = useMemo<readonly SourceKey[]>(() => ["chat", ...TREE_TABS], []);
   const foot = FOOT_SOURCES.filter((key) => key !== "scratch" || scratchWorkId);
   const source =
     picked === "scratch" && !scratchWorkId
@@ -468,6 +458,7 @@ export function SourcesBody({
     },
     [drafting, shell, onSelectFile, openDraftFile, onPicked],
   );
+  const { canEditSpace } = useSpaceRole(projectId);
   const ended = version.ended !== undefined;
   const writable = useMemo(
     () =>
@@ -475,11 +466,11 @@ export function SourcesBody({
         TREE_SCHEMES.map((scheme) => [
           scheme,
           scheme === "scratch"
-            ? scratchWritable && !catalogs.scratch.readOnly
-            : scheme === "home" || !ended,
+            ? canEditSpace && scratchWritable && !catalogs.scratch.readOnly
+            : scheme === "home" || (canEditSpace && !ended),
         ]),
       ) as Record<TreeKey, boolean>,
-    [scratchWritable, catalogs.scratch.readOnly, ended],
+    [canEditSpace, scratchWritable, catalogs.scratch.readOnly, ended],
   );
   const areas = useMemo<MoveArea[]>(
     () => [
@@ -514,19 +505,19 @@ export function SourcesBody({
   const files = useMemo<FilesRoute>(
     () => ({
       verdict: (target) => {
-        if (target.treeRootId !== spaceRootId) return null;
+        if (!canEditSpace || target.treeRootId !== spaceRootId) return null;
         const destination = destinationOf(target.scheme, target.folder);
         return destination ? { kind: "accept", label: t`Import into ${destination.name}` } : null;
       },
       drop: (target, items) => {
-        if (target.treeRootId !== spaceRootId) return;
+        if (!canEditSpace || target.treeRootId !== spaceRootId) return;
         const destination = destinationOf(target.scheme, target.folder);
         if (!destination || !dropImport) return;
         dropImport(destination, items);
         revealPlaced(target.folder?.entryId ?? target.treeRootId, [], null);
       },
     }),
-    [dropImport, spaceRootId],
+    [canEditSpace, dropImport, spaceRootId],
   );
   const value = useMemo<WriteSources>(
     () => ({
@@ -576,8 +567,7 @@ export function SourcesBody({
                   ? source
                   : null;
             const root = treeScheme ? catalogs[treeScheme].tree?.root.entryId : undefined;
-            if (source === "changes" && undo.handles(event)) undo.press("project");
-            else if (root && undo.handles(event))
+            if (root && undo.handles(event))
               undo.press(
                 treeScheme === "scratch"
                   ? "scratch"
@@ -588,12 +578,7 @@ export function SourcesBody({
           }}
         >
           <SourceTabs projectId={projectId} tabs={tabs} source={source} onSelect={setPicked} />
-          <div
-            className={cn(
-              "flex min-h-0 flex-1 flex-col",
-              drafting && isTreeKey(source) && "bg-review",
-            )}
-          >
+          <div className="flex min-h-0 flex-1 flex-col">
             <SourceView key={source} source={source} />
           </div>
           <div className="shrink-0 border-t border-border-subtle px-2 py-1">
@@ -650,7 +635,6 @@ function SourceTabs({
         {tab("chat")}
         <span aria-hidden className="mx-1 h-4 w-px shrink-0 bg-border coarse:mx-0.5" />
         {TREE_TABS.map(tab)}
-        {tabs.includes("changes") ? <span className="ml-auto">{tab("changes")}</span> : null}
       </div>
       <TreeVersionChip projectId={projectId} />
     </div>

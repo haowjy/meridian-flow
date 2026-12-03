@@ -51,7 +51,7 @@ Holds each document's Live text in a Loro room stored as `document_snapshots` ro
 
 Address parsing and formatting live in `packages/contracts/src/address.ts`. Bare paths resolve from the current Space root; `manuscript/` and `kb/` are starter folders, not mounts. Attached Spaces use `/spaces/<alias>/`, personal files use `~/`, and Scratch and chat uploads use `.meridian/scratch/` and `.meridian/uploads/`.
 
-Attached Spaces use a tree node in the consuming Space and a `space_mounts` row for the target and mode. File policy checks the target before allowing any read or edit through a mount.
+Attached Spaces use a tree node in the consuming Space and a `space_mounts` row for the target and mode. File policy checks membership in both Spaces and caps through-mount access at the mount mode.
 Extract to Space commits the copy, mount, succession and original folder's
 Trash record together. The context link resolver follows succession at read time.
 
@@ -67,7 +67,7 @@ and object storage. They have no tree nodes. The context domain also owns Copy a
 
 The question every route, tool, room and write asks before touching a document.
 
-Answers who may read or write a document, and why not. A route asks `requireFileGrant` before a read and wraps a write in `withEditGrants`. A file of an Agents level is an ordinary place: its setting decides whether an AI's write lands live or as a draft.
+Answers who may read or write a document using Space membership, personal Home ownership, and chat visibility. A route asks `requireFileGrant` before a read and wraps a write in `withEditGrants`. A file of an Agents level is an ordinary place: its setting decides whether an AI's write lands live or as a draft.
 
 - Kind: domain
 - Paths: `apps/server/server/domains/file-policy`
@@ -105,7 +105,7 @@ The group of `projects` and `recent-documents`.
 
 Import, export, uploads and bytes.
 
-The group of `import`, `export`, `file-intake` and `storage`.
+The group of `import`, `export`, `outputs`, `file-intake` and `storage`.
 
 - Kind: context
 - See: [files](server.md#files)

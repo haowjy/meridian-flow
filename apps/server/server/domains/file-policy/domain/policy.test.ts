@@ -41,7 +41,6 @@ function file(
   return {
     target: { kind: "document", documentId: "doc" },
     owner: { kind: "project", projectId: PROJECT },
-    ownerAccountId: OWNER,
     projectDeleted: false,
     ownerWork,
     deleted: false,

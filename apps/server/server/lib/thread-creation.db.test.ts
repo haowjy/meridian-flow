@@ -161,7 +161,9 @@ describe("exact thread creation", () => {
       createThreadForProject(deps, args),
     ]);
     expect(second).toEqual(first);
-    expect((await app.threadRepos.threads.listByProject(args.projectId)).length).toBe(1);
+    expect((await app.threadRepos.threads.listByProject(args.projectId, args.userId)).length).toBe(
+      1,
+    );
     expect((await app.agentRevisions.readThreadBinding(args.id))?.revision?.slug).toBe("general");
   });
 

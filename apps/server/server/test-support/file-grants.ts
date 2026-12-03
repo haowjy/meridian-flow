@@ -4,7 +4,7 @@ import type { Database } from "@meridian/database";
 import {
   createDrizzleFileFacts,
   createFileAccess,
-  createOwnerFileGrants,
+  createSpaceMemberGrants,
   type FileAccess,
   type FileDestination,
   type FileFacts,
@@ -46,7 +46,6 @@ export function testFileGrant(
     facts: {
       target,
       owner: { kind: "project", projectId: "test-project" },
-      ownerAccountId: "test-user" as UserId,
       projectDeleted: false,
       ownerWork: null,
       deleted: false,
@@ -76,7 +75,7 @@ export function testFileGrant(
 export function drizzleFileAccess(db: Database): FileAccess {
   return createFileAccess({
     facts: createDrizzleFileFacts(db),
-    grants: createOwnerFileGrants(),
+    grants: createSpaceMemberGrants(db),
     readAgentChain: async () => {
       throw new Error("This test's file access has no agent chains");
     },
@@ -104,7 +103,6 @@ export function grantInProject<G extends FileGrant>(
     facts: {
       ...grant.facts,
       owner: { kind: "project", projectId },
-      ...(accountId ? { ownerAccountId: accountId as UserId } : {}),
     },
   };
 }

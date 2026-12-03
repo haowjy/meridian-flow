@@ -11,6 +11,7 @@ import { ArrowUpRight, Link2 } from "lucide-react";
 import { useEffect, useState } from "react";
 import { useAccountId } from "@/client/account/account-context";
 import { useTreeList } from "@/client/query/useProjectTree";
+import { useMountEditable, useSpaceRole } from "@/client/query/useSpaceSharing";
 import type { OpenDocument } from "@/client/stores";
 import { Chip } from "@/components/ui/chip";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
@@ -58,6 +59,8 @@ export function DocumentIdentityBar({
   onOpenExisting,
 }: DocumentIdentityBarProps) {
   const workEnded = useTreeVersion().ended !== undefined;
+  const { role: spaceRole } = useSpaceRole(projectId);
+  const { editable: mountedEditable } = useMountEditable(projectId, mounted);
   const location = tabLocation(document);
   const readOnly = readOnlyDocument || (!mounted && location.scheme !== "home" && workEnded);
   const [fieldOpen, setFieldOpen] = useState(false);
@@ -106,10 +109,14 @@ export function DocumentIdentityBar({
           {mounted ? (
             <>
               <MountedSpaceChip mounted={mounted} path={location.path} />
-              <Chip kind="state" tone={mounted.mode === "edit" ? "jade" : "neutral"}>
-                {mounted.mode === "edit" ? <Trans>Editable</Trans> : <Trans>Read-only</Trans>}
+              <Chip kind="state" tone={mountedEditable ? "jade" : "neutral"}>
+                {mountedEditable ? <Trans>Editable</Trans> : <Trans>Read-only</Trans>}
               </Chip>
             </>
+          ) : location.scheme !== "home" && (spaceRole === "read" || spaceRole === "comment") ? (
+            <Chip kind="state" tone="neutral">
+              {spaceRole === "comment" ? <Trans>Comment only</Trans> : <Trans>Read-only</Trans>}
+            </Chip>
           ) : null}
           <ManuscriptStateSlot state={manuscriptState} />
           <IdentityChipSlot

@@ -45,6 +45,9 @@ The shipped route surface covers:
   (sources, trash, chat uploads, copy); account settings carry language, theme and
   Reply details.
 - Project export as a ZIP, with its advisory preview.
+- [Outputs](../server/domains/outputs/.context/CONTEXT.md): author routes check
+  Space roles; public routes check the slug or bearer token and serve only
+  the published snapshot.
 - Global thread list/create, snapshot, delete/restore, turn cancel, model-request debug,
   turn-context preview, and owner-gated favorite/read desired-state mutation.
 - Writer-message routes authenticate and delegate replay, exact block/reference
@@ -62,7 +65,7 @@ The shipped route surface covers:
 - Builtin agent catalog, readiness, and unknown
   route handling.
 
-Project-scoped handlers gate through `requireProjectOwner`
+Project-scoped handlers gate through `requireSpaceRole` or `requireProjectOwner`
 (`server/domains/projects/project-access.ts`) before reading or mutating
 project-owned data, then ask the
 [file policy](../server/domains/file-policy/.context/CONTEXT.md) for each
@@ -105,9 +108,9 @@ Costly routes charge a per-account quota where they resolve the signed-in user:
 `requireAppUser(event, "spend")` for turn sends and the billing routes that call Stripe, `"upload"` for uploads and
 imports (`server/lib/rate-limit.ts` holds the numbers). Counters are in-process fixed
 windows (one replica, no shared store); a request over quota is a 429 with `Retry-After`.
-There is no per-address limit here: the app's SSR calls reach this server from one
-address, and a forwarded-address header is only as good as every hop that sets it.
-Per-address flood control belongs to Cloudflare, which sees the real client. The WorkOS
+Public output comments and Play Sessions have client IP and token quotas. Only the private
+deployed server trusts the client address set by locked ingress; local runs
+use the socket peer. General per-address flood control belongs to Cloudflare. The WorkOS
 callback belongs to the app (`api-route-ownership.ts`), so this server cannot limit it.
 
 `/healthz` reports the release id and needs nothing else. `/readyz` answers 503 with a

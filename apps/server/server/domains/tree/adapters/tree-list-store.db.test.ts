@@ -8,6 +8,7 @@ import {
   documents,
   draftTreeNodes,
   projects,
+  spaceMembers,
   treeNodeIds,
   treeNodes,
   users,
@@ -103,6 +104,26 @@ describe("the tree list store (postgres)", () => {
       },
     };
   }
+
+  it("does not admit a tree write from a commenting member", async () => {
+    const store = newStore();
+    await db.insert(spaceMembers).values({ spaceId: PROJECT, userId: STRANGER, role: "comment" });
+    expect(await store.open({ list, accountId: STRANGER })).toMatchObject({ permission: "read" });
+    const commenter = client(userActor(STRANGER));
+    try {
+      commenter.writer.create(LIVE, commenter.actor, {
+        kind: "folder",
+        name: "Refused",
+        parent: ROOT,
+      });
+      await expect(
+        store.admit({ list, accountId: STRANGER, update: commenter.send() }),
+      ).rejects.toThrow("cannot write");
+      expect(await storedList()).toBeNull();
+    } finally {
+      commenter.doc.free();
+    }
+  });
 
   async function storedList(listId = LIST): Promise<LoroDoc | null> {
     const [row] = await db

@@ -1,14 +1,19 @@
-import type { ThreadAvailabilityCode } from "@meridian/contracts/threads";
+import type { SpaceRole } from "@meridian/contracts/projects";
+import type { Thread, ThreadAvailabilityCode } from "@meridian/contracts/threads";
+import { hasSpaceRole } from "../../../shared/space-membership.js";
 
-type OwnerRow = { userId: string; deletedAt: string | Date | null };
+type ProjectAccess = { role?: SpaceRole | null; deletedAt: string | null };
 
 export function threadAvailabilityCode(
-  thread: OwnerRow | null | undefined,
-  project: OwnerRow | null | undefined,
+  thread: Pick<Thread, "userId" | "visibility" | "deletedAt"> | null | undefined,
+  project: ProjectAccess | null | undefined,
   userId: string,
+  mode: "read" | "edit" = "edit",
 ): ThreadAvailabilityCode | null {
-  if (!thread || !project || thread.userId !== userId || project.userId !== userId) {
+  if (!thread || !project?.role) return "thread_not_found";
+  if (thread.userId !== userId && (mode !== "read" || thread.visibility !== "space"))
     return "thread_not_found";
-  }
-  return thread.deletedAt || project.deletedAt ? "thread_deleted" : null;
+  if (thread.deletedAt || project.deletedAt) return "thread_deleted";
+  if (!hasSpaceRole(project.role, mode)) return "thread_not_found";
+  return null;
 }

@@ -15,6 +15,7 @@
     "./components": "./src/components/index.ts",
     "./threads": "./src/threads/index.ts",
     "./test-support": "./src/threads/golden/index.ts",
+    "./outputs": "./src/outputs/index.ts",
     "./projects": "./src/projects/index.ts",
     "./works": "./src/works/index.ts",
     "./spawn": "./src/spawn/index.ts",

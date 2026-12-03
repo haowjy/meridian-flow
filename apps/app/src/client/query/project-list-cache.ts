@@ -9,6 +9,12 @@ export function upsertProjectInList(client: QueryClient, project: Project): void
     if (list.some((p) => p.id === project.id)) {
       return list.map((entry) => (entry.id === project.id ? { ...entry, ...project } : entry));
     }
-    return [{ ...project, documentCount: 0, wordCount: 0 }, ...list];
+    return [{ ...project, role: "owner", documentCount: 0, wordCount: 0 }, ...list];
   });
+}
+
+export function removeProjectFromList(client: QueryClient, projectId: string): void {
+  client.setQueryData<ProjectListItem[] | null>(projectQueryKeys.list, (prev) =>
+    prev ? prev.filter((entry) => entry.id !== projectId) : prev,
+  );
 }

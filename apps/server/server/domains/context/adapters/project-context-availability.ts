@@ -21,6 +21,7 @@ import {
   currentDrizzleDb,
   runInRootDrizzleTransaction,
 } from "../../../shared/drizzle-transaction.js";
+import { memberRoleSql } from "../../../shared/space-membership.js";
 import { isUuid } from "../../../shared/uuid.js";
 import { type EventSink, emitEvent } from "../../observability/index.js";
 import {
@@ -173,6 +174,10 @@ type SourceFacts = {
   sourceProject: typeof projects.$inferSelect | null;
   work: typeof works.$inferSelect | null;
   ownerThreadRef: string | null;
+  ownerThread: {
+    visibility: typeof threads.$inferSelect.visibility;
+    createdByUserId: string;
+  } | null;
   lineageLive: boolean | null;
 };
 
@@ -188,6 +193,7 @@ async function loadSourceFacts(
       sourceProject: projects,
       work: works,
       ownerThreadRef: threads.ref,
+      ownerThread: { visibility: threads.visibility, createdByUserId: threads.createdByUserId },
       lineageLive: sql<boolean>`CASE WHEN ${treeLists.rootThreadId} IS NOT NULL THEN ${lineageHasLiveMember(treeLists.rootThreadId)} END`,
     })
     .from(treeLists)
@@ -317,17 +323,23 @@ async function readPlacedNodes(
     async () => {
       const tx = currentDrizzleDb(db) as Database;
       const [requestProject] = await tx
-        .select({ userId: projects.userId, deletedAt: projects.deletedAt })
+        .select({ role: memberRoleSql(projects.id, actor.userId), deletedAt: projects.deletedAt })
         .from(projects)
         .where(eq(projects.id, input.projectId))
         .limit(1);
-      if (!requestProject || requestProject.userId !== actor.userId) {
+      if (!requestProject?.role) {
         throw new Error("Project not found");
       }
       if (requestProject.deletedAt || documentIds.length + folderIds.length === 0) return out;
 
       for (const row of await loadChatUploadRows(tx, { ids: documentIds })) {
-        if (row.projectId !== input.projectId || row.hidden || row.contentPurgedAt) continue;
+        if (
+          row.projectId !== input.projectId ||
+          row.hidden ||
+          row.contentPurgedAt ||
+          (row.visibility === "private" && row.createdByUserId !== actor.userId)
+        )
+          continue;
         const scope = { kind: "chat" as const, projectId: row.projectId, chatId: row.chatId };
         out.documents.set(row.documentId, {
           authority: { ...scope, chatRef: row.chatRef },
@@ -384,7 +396,11 @@ async function readPlacedNodes(
         ).map((folder) => [folder.id, folder]),
       );
       const live = (row: SourceFacts) =>
-        row.lineageLive !== false && !row.work?.deletedAt && !row.sourceProject?.deletedAt;
+        (row.ownerThread?.visibility !== "private" ||
+          row.ownerThread.createdByUserId === actor.userId) &&
+        row.lineageLive !== false &&
+        !row.work?.deletedAt &&
+        !row.sourceProject?.deletedAt;
       const classify = (row: SourceFacts, parentId: string | null) =>
         classifySourceIdentity({
           row: { ...row, node: { parentId, deleted: false } },
@@ -514,12 +530,21 @@ async function resolveHeldContextNode(input: {
   view?: TreeView;
 }): Promise<HeldContextNode | null> {
   const view = input.view ?? LIVE_TREE;
-  if (!isUuid(input.node.id)) return null;
+  if (!isUuid(input.node.id) || !isUuid(input.projectId)) return null;
   const tx = currentDrizzleDb(input.db) as Database;
+  const [project] = await tx
+    .select({ role: memberRoleSql(projects.id, input.userId) })
+    .from(projects)
+    .where(eq(projects.id, input.projectId));
+  if (!project?.role) return null;
   if (input.node.kind === "document") {
     const [upload] = await loadChatUploadRows(tx, { ids: [input.node.id] });
     if (upload) {
-      if (upload.projectId !== input.projectId || upload.accountId !== input.userId) return null;
+      if (
+        upload.projectId !== input.projectId ||
+        (upload.visibility === "private" && upload.createdByUserId !== input.userId)
+      )
+        return null;
       if (upload.hidden || upload.projectDeletedAt || upload.contentPurgedAt)
         return { kind: "unreachable" };
       return {
@@ -552,7 +577,12 @@ async function resolveHeldContextNode(input: {
           parentId: row.folder.parentId,
           deleted: row.folder.deleted,
         }))[0];
-  if (!found) return null;
+  if (
+    !found ||
+    (found.ownerThread?.visibility === "private" &&
+      found.ownerThread.createdByUserId !== input.userId)
+  )
+    return null;
   const foldersById = new Map(
     (await loadIdentityFolderClosure(tx, view, found.parentId ? [found.parentId] : [])).map(
       (folder) => [folder.id, folder],

@@ -5,7 +5,7 @@ import { fileRefOfVisible, type ProjectContextAvailabilityPort } from "../domain
 import { fileRefOfChatUpload } from "../domains/context/uploads/index.js";
 import type { FileAccess } from "../domains/file-policy/index.js";
 import { type EventSink, emitEvent } from "../domains/observability/index.js";
-import { type ProjectRepository, requireProjectOwner } from "../domains/projects/index.js";
+import { type ProjectRepository, requireSpaceRole } from "../domains/projects/index.js";
 import {
   drawObjectKey,
   type ObjectStorePort,
@@ -31,7 +31,7 @@ export async function handleContextReadRequest(
   deps: ContextReadRouteDeps,
   input: { projectId: string; userId: string; documentId: string },
 ): Promise<ContextReadResponse> {
-  await requireProjectOwner({ projects: deps.projectRepo }, input.projectId, input.userId);
+  await requireSpaceRole({ projects: deps.projectRepo }, input.projectId, input.userId, "read");
   const held = await deps.availability.held(
     {
       projectId: input.projectId as ProjectId,

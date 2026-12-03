@@ -2,7 +2,7 @@ import type { CommandId } from "@meridian/contracts";
 import type { ProjectDto } from "@meridian/contracts/projects";
 import { serializeTransport } from "@meridian/contracts/protocol";
 import { createError, defineEventHandler, getRouterParam, readBody } from "nitro/h3";
-import { requireProjectOwner } from "../../../../domains/projects/index.js";
+import { requireSpaceRole } from "../../../../domains/projects/index.js";
 import { requireAppUser } from "../../../../lib/auth-gate.js";
 import { runRouteCommand, splitCommandBody } from "../../../../lib/command-route.js";
 import { projectDto } from "../../../../lib/project-dto.js";
@@ -17,11 +17,11 @@ export default defineEventHandler(async (event) => {
     throw createError({ statusCode: 400, message: "title is required" });
   }
 
-  const project = await requireProjectOwner(
+  const project = await requireSpaceRole(
     { projects: projectRepo },
     getRouterParam(event, "projectId") ?? "",
     userId,
-    { includeSoftDeleted: true },
+    "edit",
   );
   const result = await runRouteCommand<{ status: "done"; project: ProjectDto }>(
     app.commands,

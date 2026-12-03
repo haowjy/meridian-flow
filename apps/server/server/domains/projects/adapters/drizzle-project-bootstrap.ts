@@ -4,8 +4,8 @@ import type { DocumentId, ProjectId, UserId } from "@meridian/contracts/runtime"
 import type { Database } from "@meridian/database";
 import { projects } from "@meridian/database";
 import { childrenOf, LIVE, ROOT, SYSTEM_ACTOR } from "@meridian/project-tree";
-import { and, eq, isNull } from "drizzle-orm";
 import { currentDrizzleDb, runInDrizzleTransaction } from "../../../shared/drizzle-transaction.js";
+import { spaceAccessFor } from "../../../shared/space-membership.js";
 import type { DocumentCreationAggregate, MarkdownDocumentStore } from "../../collab/index.js";
 import type { TreeListStore } from "../../tree/index.js";
 import type { ProjectRepository } from "../ports/project-repository.js";
@@ -46,7 +46,7 @@ export function createDrizzleProjectBootstrapRepository(deps: {
     const [existing] = await tx
       .select({ id: projects.id })
       .from(projects)
-      .where(and(eq(projects.userId, userId), isNull(projects.deletedAt)))
+      .where(spaceAccessFor(userId, "owner"))
       .limit(1);
     return existing !== undefined;
   }

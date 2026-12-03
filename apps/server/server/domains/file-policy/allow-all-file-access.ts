@@ -1,4 +1,4 @@
-import type { DocumentId, ProjectId, UserId } from "@meridian/contracts/runtime";
+import type { DocumentId, ProjectId } from "@meridian/contracts/runtime";
 import { type FileFacts, ownerNode } from "./domain/types.js";
 import { createFileAccess, type FileAccess } from "./file-access.js";
 import type { FileFactsRequest } from "./ports/file-facts.js";
@@ -12,7 +12,6 @@ function openFacts(request: FileFactsRequest): FileFacts {
   return {
     target,
     owner: { kind: "project", projectId: OPEN_PROJECT },
-    ownerAccountId: "" as UserId,
     projectDeleted: false,
     ownerWork: null,
     deleted: false,
@@ -55,9 +54,7 @@ export function createAllowAllFileAccess(): FileAccess {
       },
     },
     grants: {
-      async personGrants(_accountId, facts) {
-        return [{ node: ownerNode(facts.owner), level: "edit" }];
-      },
+      forPerson: () => async (facts) => [{ node: ownerNode(facts.owner), level: "edit" }],
     },
     readAgentChain: async () => [],
   });

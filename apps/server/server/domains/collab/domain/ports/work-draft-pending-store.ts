@@ -37,6 +37,6 @@ export type WorkDraftPendingStore = {
     projectId: ProjectId;
     documentId: DocumentId;
   }): Promise<DocumentDraftOrigin[]>;
-  countPendingInProject(projectId: ProjectId): Promise<number>;
+  countPendingInProject(projectId: ProjectId, accountId: string): Promise<number>;
   countPendingByOwners: WorkDraftPendingCounts["countPendingByOwners"];
 };

@@ -103,8 +103,8 @@ stateDiagram-v2
   one step in either view (`PressStep`): the press sends that press's own Undo, the same one its
   notice and an open editor's Ctrl+Z send (`PressEntry`), and is spent once the
   server answered, so it never falls through to an older step; one that didn't reach the server
-  toasts and stays. On the Changes tab a press takes the latest step of any source; in a source's
-  list on the project, a step whose documents or folders showed there in the
+  toasts and stays. In a source's
+  list on the project, a press takes a step whose documents or folders showed there in the
   Work's tree when it was pressed. It leaves the stack once the press is taken back in this tab,
   and an editor's Redo of an Apply puts it back where the new press landed. One taken back in
   another tab stays, and its Ctrl+Z takes nothing.

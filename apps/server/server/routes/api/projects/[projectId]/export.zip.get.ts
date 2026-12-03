@@ -1,17 +1,18 @@
 import type { Readable } from "node:stream";
 import { createError, defineEventHandler, getQuery, getRouterParam, setHeader } from "nitro/h3";
 import { ExportReadError } from "../../../../domains/export/domain/project-export.js";
-import { requireProjectOwner } from "../../../../domains/projects/project-access.js";
+import { requireSpaceRole } from "../../../../domains/projects/project-access.js";
 import { attachmentDisposition } from "../../../../lib/attachment-disposition.js";
 import { requireAppUser } from "../../../../lib/auth-gate.js";
 import { exportOptions } from "../../../../lib/export-options.js";
 import { requireRequestId } from "../../../../lib/request-id.js";
 export default defineEventHandler(async (event) => {
   const { app, user } = await requireAppUser(event);
-  const project = await requireProjectOwner(
+  const project = await requireSpaceRole(
     { projects: app.projectRepo },
     requireRequestId(getRouterParam(event, "projectId"), "projectId"),
     user.userId,
+    "read",
   );
   let stream: Readable;
   try {

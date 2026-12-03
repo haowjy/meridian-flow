@@ -14,13 +14,24 @@ export function InlineProjectTitle({
   className,
   inputClassName,
   showRenameHint = false,
+  readOnly = false,
 }: ProjectTitleEdit & {
   editRef?: Ref<TitleEditHandle>;
   title: string;
   className?: string;
   inputClassName?: string;
   showRenameHint?: boolean;
+  readOnly?: boolean;
 }) {
+  if (readOnly) {
+    return (
+      <div className="relative flex min-w-0 flex-1 items-center">
+        <span title={title} className={className}>
+          <span className="min-w-0 flex-1 truncate">{title}</span>
+        </span>
+      </div>
+    );
+  }
   return (
     <div className="relative flex min-w-0 flex-1 items-center">
       <TitleEditSlot

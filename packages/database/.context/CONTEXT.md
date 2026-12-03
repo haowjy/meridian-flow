@@ -184,3 +184,9 @@ Each Space, account, Work Scratch and lineage Scratch has its own `tree_lists` i
 Nodes and previous locations use `list_id` to put a path inside that list. A null parent is
 the list root; a non-null live parent belongs to the same list. A waiting link is keyed by
 owner, mount and path, so paths such as `kb/note` are not coupled to a precreated folder.
+
+## Space membership
+
+The project insert trigger creates the owner membership atomically, including for
+fixtures. The partial unique index allows only one owner per Space. Transfer
+changes both membership rows and the project owner pointer in one transaction.

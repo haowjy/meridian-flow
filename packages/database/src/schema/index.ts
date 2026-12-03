@@ -8,8 +8,10 @@ export * from "./imports";
 export * from "./loro";
 export * from "./mcp";
 export * from "./model-evidence";
+export * from "./outputs";
 export * from "./recent-documents";
 export * from "./results";
+export * from "./space-sharing";
 export * from "./thread-asks";
 export * from "./tree-nodes";
 export * from "./user";
@@ -26,8 +28,10 @@ import * as imports from "./imports";
 import * as loro from "./loro";
 import * as mcp from "./mcp";
 import * as modelEvidence from "./model-evidence";
+import * as outputs from "./outputs";
 import * as recentDocuments from "./recent-documents";
 import * as results from "./results";
+import * as spaceSharing from "./space-sharing";
 import * as threadAsks from "./thread-asks";
 import * as treeNodes from "./tree-nodes";
 import * as user from "./user";
@@ -45,7 +49,9 @@ export const schema = {
   ...treeNodes,
   ...agentDefinitionRevisions,
   ...recentDocuments,
+  ...outputs,
   ...results,
+  ...spaceSharing,
   ...user,
   ...collab,
   ...loro,

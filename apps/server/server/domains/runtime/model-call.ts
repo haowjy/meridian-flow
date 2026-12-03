@@ -8,6 +8,7 @@ import {
   type ModelInfo,
   type StreamEvent,
 } from "@meridian-flow/runtime/gateway";
+import type { ModelUsageOwner } from "../billing/index.js";
 import {
   type CostMargin,
   computeModelCost,
@@ -27,7 +28,7 @@ export interface ModelCallOwner {
 
 export interface ModelCallCredits {
   reserve(
-    owner: ModelCallOwner & { usageEventId: string },
+    owner: ModelUsageOwner & { usageEventId: string },
     estimate: bigint,
     signal?: AbortSignal,
   ): Promise<((millicredits: string) => Promise<void>) | null>;
@@ -49,7 +50,7 @@ interface ModelCallDeps {
 
 export function createModelCall(deps: ModelCallDeps) {
   return async (input: {
-    owner: ModelCallOwner;
+    owner: ModelUsageOwner;
     request: GenerateRequest;
     responseId: string;
     beforeDispatch?: () => Promise<void>;

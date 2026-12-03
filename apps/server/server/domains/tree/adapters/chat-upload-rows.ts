@@ -18,10 +18,11 @@ export async function loadChatUploadRows(
       projectId: uploadIntakes.projectId,
       chatId: sql<string>`${uploadIntakes.ownerThreadId}`,
       chatRef: threads.ref,
+      visibility: threads.visibility,
+      createdByUserId: threads.createdByUserId,
       hidden: sql<boolean>`${threads.deletedAt} IS NOT NULL`,
       path: sql<string>`${uploadIntakes.finalPath}`,
       filetype: sql<Filetype>`${uploadIntakes.fileType}`,
-      accountId: projects.userId,
       projectDeletedAt: projects.deletedAt,
       attachedAt: uploadIntakes.updatedAt,
       updatedAt: documents.updatedAt,
@@ -41,7 +42,7 @@ export async function loadChatUploadRows(
       ),
     )
     .innerJoin(projects, eq(projects.id, uploadIntakes.projectId))
-    .leftJoin(
+    .innerJoin(
       threads,
       and(
         eq(threads.id, uploadIntakes.ownerThreadId),

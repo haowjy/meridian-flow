@@ -5,6 +5,7 @@ import {
 } from "@meridian/contracts/protocol";
 import type { ThreadId, UserId } from "@meridian/contracts/runtime";
 import { describe, expect, it } from "vitest";
+import { createLocalFileAccessChanges } from "../domains/file-policy/index.js";
 import { createNoopEventSink } from "../domains/observability/index.js";
 import {
   type SequencedEventInternal,
@@ -233,7 +234,7 @@ describe("thread WS handler request ids", () => {
     const { session, frames } = createRequestHarness({
       liveState: async () => LIVE_STATE,
       projectRepo: {
-        findById: async () => {
+        findForMember: async () => {
           throw new Error("db down");
         },
       },
@@ -290,7 +291,7 @@ it.each(["close", "unsubscribe"])(
     let listeners = 0;
     const { session } = createRequestHarness({
       liveState: async () => LIVE_STATE,
-      projectRepo: { findById: () => ownership },
+      projectRepo: { findForMember: () => ownership },
       projectWakeHub: {
         subscribe: () => {
           listeners++;
@@ -318,3 +319,113 @@ it.each(["close", "unsubscribe"])(
     }
   },
 );
+
+it("keeps readable subscriptions across role changes and only revokes lost access", async () => {
+  const projectId = "00000000-0000-4000-8000-000000000777";
+  const otherThread = "00000000-0000-4000-8000-000000000902" as ThreadId;
+  const changes = createLocalFileAccessChanges();
+  let role: "edit" | "comment" | null = "edit";
+  let shared = true;
+  const streams = new Map<ThreadId, (event: SequencedEventInternal) => void>();
+  let catalog: (() => void) | undefined;
+  const app = {
+    fileAccessChanges: changes,
+    eventSink: createNoopEventSink(),
+    projectRepo: {
+      findForMember: async () => (role ? { role } : null),
+    },
+    projectWakeHub: {
+      subscribe({ listener }: { listener: (hint: WsServerMessage) => void }) {
+        catalog = () => listener({ type: "chat-uploads-hint", projectId });
+        return () => {
+          catalog = undefined;
+        };
+      },
+    },
+    threadRuntime: {
+      async requireOwnedThread(threadId: ThreadId) {
+        if (!role || (threadId === otherThread && !shared))
+          throwHttpInterrupt(
+            {
+              code: "thread_not_found",
+              message: "Thread not found",
+              retryable: false,
+              source: "system",
+            },
+            404,
+          );
+        return { projectId };
+      },
+      async liveState(threadId: ThreadId) {
+        return { ...LIVE_STATE, threadId };
+      },
+    },
+    threadEventHub: {
+      async catchupAndSubscribe(
+        threadId: ThreadId,
+        _seq: bigint,
+        listener: (event: SequencedEventInternal) => void,
+      ) {
+        streams.set(threadId, listener);
+        return { catchup: [], unsubscribe: () => streams.delete(threadId) };
+      },
+    },
+  } as unknown as AppServices;
+  const frames: WsServerMessage[] = [];
+  const session = createThreadWebSocketSession({
+    request: new Request("https://app.localhost/api/threads/ws"),
+    context: { app, userId: USER_ID, traceId: "access-test" },
+    send: (data) => frames.push(JSON.parse(data) as WsServerMessage),
+    close() {},
+  });
+  const changeAccess = async (change: Parameters<typeof changes.publish>[0]) => {
+    await changes.publish(change);
+    await new Promise<void>((done) => setImmediate(done));
+  };
+  const deliver = (seq: bigint) => {
+    catalog?.();
+    for (const stream of streams.values())
+      stream({ seq, event: { type: EventType.RAW, event: {} } });
+  };
+  session.open();
+  try {
+    await session.onMessage(
+      JSON.stringify({ type: "catalog.subscribe", requestId: "r1", projectId }),
+    );
+    for (const [i, threadId] of [THREAD_ID, otherThread].entries())
+      await session.onMessage(
+        JSON.stringify({ type: "subscribe", requestId: `r${i + 2}`, threadId, lastSeq: "0" }),
+      );
+    frames.length = 0;
+
+    role = "comment";
+    await changeAccess({ projectId, userId: USER_ID });
+    deliver(1n);
+    expect(frames).toMatchObject([
+      { type: "chat-uploads-hint", projectId },
+      { type: "event", threadId: THREAD_ID },
+      { type: "event", threadId: otherThread },
+    ]);
+    frames.length = 0;
+
+    shared = false;
+    await changeAccess({ rootThreadId: otherThread });
+    deliver(2n);
+    expect(frames).toMatchObject([
+      { type: "error", threadId: otherThread, error: { code: "not_found" } },
+      { type: "chat-uploads-hint", projectId },
+      { type: "event", threadId: THREAD_ID },
+    ]);
+    frames.length = 0;
+
+    role = null;
+    await changeAccess({ projectId, userId: USER_ID });
+    deliver(3n);
+    expect(frames).toMatchObject([
+      { type: "project-chats-hint", projectId, recheckTabs: true },
+      { type: "error", threadId: THREAD_ID, error: { code: "not_found" } },
+    ]);
+  } finally {
+    session.onClose();
+  }
+});

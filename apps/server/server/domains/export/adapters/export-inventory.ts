@@ -4,7 +4,7 @@ import { documentFilenameAt } from "@meridian/contracts/protocol";
 import type { Database } from "@meridian/database";
 import { documents, threads, treeLists, works } from "@meridian/database/schema";
 import { compareCatalogSiblings } from "@meridian/project-tree";
-import { eq } from "drizzle-orm";
+import { and, eq, isNull, or } from "drizzle-orm";
 import { currentDrizzleDb } from "../../../shared/drizzle-transaction.js";
 import {
   LIVE_TREE,
@@ -33,8 +33,17 @@ type ExportFolderRow = {
   chatTitle: string | null;
 };
 
-export async function loadLiveProjectExportEntries(db: Database, projectId: string) {
+export async function loadLiveProjectExportEntries(
+  db: Database,
+  projectId: string,
+  accountId: string,
+) {
   const tx = currentDrizzleDb(db);
+  const visibleSource = or(
+    isNull(treeLists.rootThreadId),
+    eq(threads.visibility, "space"),
+    eq(threads.createdByUserId, accountId),
+  );
   const vd = visibleDocuments(LIVE_TREE);
   const rows = await tx
     .select({
@@ -55,7 +64,7 @@ export async function loadLiveProjectExportEntries(db: Database, projectId: stri
     .innerJoin(treeLists, eq(vd.listId, treeLists.id))
     .leftJoin(works, eq(treeLists.workId, works.id))
     .leftJoin(threads, eq(treeLists.rootThreadId, threads.id))
-    .where(eq(documents.projectId, projectId as ProjectId));
+    .where(and(eq(documents.projectId, projectId as ProjectId), visibleSource));
   const addresses = new Map(
     (await loadDocumentAddresses(db, { ids: rows.map((row) => row.id) }))
       .filter(
@@ -85,7 +94,7 @@ export async function loadLiveProjectExportEntries(db: Database, projectId: stri
     .innerJoin(treeLists, eq(vf.listId, treeLists.id))
     .leftJoin(works, eq(treeLists.workId, works.id))
     .leftJoin(threads, eq(treeLists.rootThreadId, threads.id))
-    .where(eq(treeListProjectId, projectId));
+    .where(and(eq(treeListProjectId, projectId), visibleSource));
   const folderAddresses = new Map(
     (
       await loadFolderAddresses(

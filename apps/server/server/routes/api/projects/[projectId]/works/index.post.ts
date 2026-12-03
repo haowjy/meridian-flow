@@ -4,7 +4,7 @@ import type { CreateWorkRequest } from "@meridian/contracts/works";
 import { createError, defineEventHandler, getRouterParam, readBody } from "nitro/h3";
 import {
   createWork,
-  requireProjectOwner,
+  requireSpaceRole,
   WorkNameRequiredError,
 } from "../../../../../domains/projects/index.js";
 import { requireAppUser } from "../../../../../lib/auth-gate.js";
@@ -27,7 +27,7 @@ export default defineEventHandler(async (event) => {
   if (body.draftId !== undefined && !isDraftId(body.draftId)) {
     throw createError({ statusCode: 400, message: "draftId must be a draft id" });
   }
-  await requireProjectOwner({ projects: app.projectRepo }, projectId, user.userId);
+  await requireSpaceRole({ projects: app.projectRepo }, projectId, user.userId, "edit");
   const work = await runWorkCommand(
     app.commands,
     { commandId, userId: user.userId, projectId, kind: "work_create", body },

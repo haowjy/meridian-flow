@@ -142,3 +142,7 @@ session is refused.
 `canceled` and `incomplete_expired`. A writer with one gets the portal, never a second
 checkout, whatever its status. Ports for Stripe live in `domain/stripe.ts`; adapters import
 them from there, never from `service.ts`.
+
+Roleplay uses the same model-call hold and settlement as chats. Its usage
+metadata names a `playSessionId` instead of a thread and root thread, and the
+player's account pays. Thread spend queries still select by thread ID.

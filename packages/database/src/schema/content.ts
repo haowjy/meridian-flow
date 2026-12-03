@@ -239,6 +239,7 @@ export const documentSuccessions = pgTable(
     createdAt: createdAt(),
   },
   (table) => [
+    index("document_successions_new").on(table.newDocumentId),
     check("document_successions_distinct", sql`${table.oldDocumentId} <> ${table.newDocumentId}`),
   ],
 );

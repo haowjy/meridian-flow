@@ -4,6 +4,19 @@ Owns durable threads, turns, blocks, model responses, and the event journal that
 feeds AG-UI clients. Threads use `thread_works` for Work membership: exactly one
 primary membership is active, and No Work is a real Work row.
 
+## Chat visibility
+
+Chat lineages start private. A Space member can read their own lineage or one
+shared with the Space. Only the creator can share it; either the creator or
+the Space owner can unshare it. Sharing changes every chat in the lineage
+together because they use the same Scratch, and in No Work, the same draft.
+Only the creator can send turns, and they still need Space edit access.
+Forking a shared chat always starts a private lineage, even for the creator.
+A collaborator takes the settled transcript prefix into a chat under their
+own account, with their own Agent binding and a fresh prompt bake. They do not inherit the source chat's
+Scratch, pins, or editing targets. A source chat's journal does not announce
+private derivations to Space members.
+
 ## Creation and derivation
 
 Policy is in [fork and handoff][kb-derivation]. `SubagentThreadFactory` is the only
@@ -17,8 +30,8 @@ subagent creation boundary.
   fork or handoff still inherits.
 - The cutoff owner is the chat a fork's `origin_turn_id` points at
   (`findCutoffOwnerThreadId`), never the spawn parent. The chat the writer acted on is
-  recorded beside it: as the handoff seed turn's `metadata.sourceThreadId`, and on the
-  fork's `agent.fork` event.
+  recorded beside it: as the handoff seed turn's `metadata.sourceThreadId`, and on a private
+  source chat's `agent.fork` event.
 
 ## Prompt lifetime
 
@@ -112,7 +125,8 @@ the turn and the chat's own activity are already committed.
   the delete transaction, before taking the thread row lock (`stopThreads`, see
   [spawn](../../runtime/.context/spawn.md)).
 - `rootThreadId` is non-null and authoritative. Organic primaries and handoffs root at
-  themselves; spawn and fork copy the source root. A missing root is an integrity
+  themselves, as do forks of shared chats. Spawn and private forks copy the
+  source root. A missing root is an integrity
   error, not a mapper fallback: one stale descendant breaks `thread_ls`
   (`listLineageChildren`), `thread_message` authorization, Work purge's dependent-root
   retention and trash restore's root-primary check, and the

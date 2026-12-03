@@ -57,7 +57,11 @@ const limiter = createRateLimiter();
 
 // Called where a route has resolved its signed-in user, so the quota is per account
 export function limitUser(limit: UserLimit, userId: string): void {
-  const decision = limiter.hit(USER_LIMITS[limit], userId);
+  enforceRateLimit(USER_LIMITS[limit], userId);
+}
+
+function enforceRateLimit(policy: RateLimitPolicy, subject: string) {
+  const decision = limiter.hit(policy, subject);
   if (decision.allowed) return;
   throw new HTTPError({
     status: 429,
@@ -65,4 +69,49 @@ export function limitUser(limit: UserLimit, userId: string): void {
     data: { code: "rate_limited" },
     headers: { "Retry-After": String(decision.retryAfterSeconds) },
   });
+}
+
+type CommentAction = "list" | "create";
+
+const commentLimits = {
+  list: { ip: 180, token: 120 },
+  create: { ip: 30, token: 15 },
+};
+
+export function limitOutputCommentIp(action: CommentAction, ip: string | undefined) {
+  enforceRateLimit(
+    { name: `outputs-comment-${action}-ip`, limit: commentLimits[action].ip, windowMs: MINUTE },
+    ip ?? "unknown",
+  );
+}
+
+export function limitOutputCommentToken(action: CommentAction, tokenId: string | undefined) {
+  if (tokenId)
+    enforceRateLimit(
+      {
+        name: `outputs-comment-${action}-token`,
+        limit: commentLimits[action].token,
+        windowMs: MINUTE,
+      },
+      tokenId,
+    );
+}
+
+export type PlayAction = "create" | "read" | "write" | "turn";
+const playLimits = {
+  create: { ip: 60, output: 60, player: 60 },
+  read: { ip: 240, output: 240, player: 120 },
+  write: { ip: 120, output: 120, player: 60 },
+  turn: { ip: 60, output: 60, player: 30 },
+};
+
+export function limitOutputPlay(
+  action: PlayAction,
+  scope: "ip" | "output" | "player",
+  subject: string,
+) {
+  enforceRateLimit(
+    { name: `outputs-play-${action}-${scope}`, limit: playLimits[action][scope], windowMs: MINUTE },
+    subject,
+  );
 }

@@ -327,7 +327,7 @@ export function activatedSkillAuthorizer(
 export function createUserTurnAdmission(deps: {
   records: AdmissionRecordPort;
   availability: ProjectContextAvailabilityPort;
-  threadProject(threadId: string): Promise<string | null>;
+  threadProject(threadId: string, actorUserId: string): Promise<string | null>;
   chatMedia: ChatMediaPort;
   verifyChatUpload?(
     reference: Extract<SubmittedReference, { kind: "document" }> & { intakeId: string },
@@ -345,6 +345,8 @@ export function createUserTurnAdmission(deps: {
     },
     retire: (request) => deps.records.retire(request),
     async admit(input) {
+      const projectId = await deps.threadProject(input.threadId, input.actorUserId);
+      if (!projectId) throw new Error(`Thread project is unavailable: ${input.threadId}`);
       const blocks = parseUserMessageBlocks(input.blocks);
       const references = parseSubmittedReferences(input.references);
       validateReferenceMembership(blocks, references);
@@ -368,13 +370,6 @@ export function createUserTurnAdmission(deps: {
         });
       }
 
-      const media = new Map<string, Awaited<ReturnType<ChatMediaPort["admit"]>>>();
-      for (const block of blocks)
-        if (block.type === "image" && !media.has(block.documentId))
-          media.set(block.documentId, await deps.chatMedia.admit(input.threadId, block.documentId));
-
-      const projectId = await deps.threadProject(input.threadId);
-      if (!projectId) throw new Error(`Thread project is unavailable: ${input.threadId}`);
       const documentIds = [
         ...new Set([
           ...references.flatMap((reference) =>
@@ -457,11 +452,14 @@ export function createUserTurnAdmission(deps: {
         ];
       });
       const storedBlocks: AdmittedMessageBlock[] = [];
+      const media = new Map<string, Awaited<ReturnType<ChatMediaPort["admit"]>>>();
       for (const block of admittedBlocks) {
         if (block.type !== "image") {
           storedBlocks.push(block);
           continue;
         }
+        if (!media.has(block.documentId))
+          media.set(block.documentId, await deps.chatMedia.admit(input.threadId, block.documentId));
         const sent = media.get(block.documentId);
         if (!sent) throw attachmentFailed();
         storedBlocks.push({ ...block, ...sent });

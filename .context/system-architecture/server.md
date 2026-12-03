@@ -1,6 +1,6 @@
 # Server
 
-One Nitro process. Its 18 domains are grouped by the writer work they serve, and a group opens a
+One Nitro process. Its 19 domains are grouped by the writer work they serve, and a group opens a
 page of its domains. Follow the numbers for one chat turn: the message arrives (1), a route admits
 it (2), conversation asks the model for a reply (3), the model's tool calls read and edit documents
 (4), the edit is saved in Postgres (5), and the reply (6) and the edit (7) stream back to the
@@ -14,8 +14,8 @@ flowchart LR
   lib["lib<br/><small>builds every domain and hands it to the routes</small>"]:::module
   conversation["conversation<br/><small>chat turns and the model</small>"]:::group
   documents["documents<br/><small>live documents, drafts, who may edit</small>"]:::group
-  workspace["workspace<br/><small>projects, Works, what was open</small>"]:::group
-  files["files<br/><small>import, export, uploads, bytes</small>"]:::group
+  workspace["workspace<br/><small>Space membership, Works, what was open</small>"]:::group
+  files["files<br/><small>import, export, outputs, uploads, bytes</small>"]:::group
   account["account<br/><small>credits, settings, safe logging</small>"]:::group
   models["models<br/><small>the AI providers</small>"]:::context
   postgres["postgres<br/><small>the one database</small>"]:::context
@@ -59,18 +59,18 @@ The writer's documents: live Loro rooms, drafts, the context filesystem and who 
 
 ## workspace
 
-Projects and Works: who owns what, and what the writer had open.
+Spaces and Works: membership, invites, Works, and what the writer had open.
 
-`projects` and `recent-documents`. A Work is a task-scoped editing context in a project; these domains gate writes on it and remember what the writer opened lately.
+`projects` and `recent-documents`. A Work is a task-scoped editing context in a Space; these domains manage `space_members` and `space_invites`, check role gates, gate writes on Works, and remember what each writer opened lately.
 
 - Kind: group
 - Opens: [Workspace](server-workspace.md)
 
 ## files
 
-Bytes in and out: import, export, uploads and the object store.
+Bytes in and out, and published releases: import, export, outputs, uploads and the object store.
 
-`import`, `export`, `file-intake` and `storage`. A writer imports a folder, exports a ZIP, or attaches an image; these domains classify, move and keep the bytes.
+`import`, `export`, `outputs`, `file-intake` and `storage`. A writer imports a folder, exports a ZIP, publishes a frozen snapshot release, or attaches an image; these domains classify, copy, move and keep the bytes.
 
 - Kind: group
 - Opens: [Files](server-files.md)

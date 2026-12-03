@@ -383,11 +383,11 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
         /^status: success; write: e\d+; version: live; deleted: 2 inside$/,
       );
       const { documentTrash } = script.runtime.app;
-      const entries = await documentTrash.list(PROJECT_ID as ProjectId);
+      const entries = await documentTrash.list(PROJECT_ID as ProjectId, USER_ID);
       expect(entries).toHaveLength(1);
       const restored = await call("write", { command: "restore", path: "Arc 2/" });
       expect(restored.isError, text(restored)).toBeFalsy();
-      expect(await documentTrash.list(PROJECT_ID as ProjectId)).toEqual([]);
+      expect(await documentTrash.list(PROJECT_ID as ProjectId, USER_ID)).toEqual([]);
       expect((await placement(CH2))?.deletedAt).toBeNull();
       await call("write", { command: "delete", path: "Arc 2/" });
       const undone = await call("write", { command: "undo", path: "Arc 2/" });

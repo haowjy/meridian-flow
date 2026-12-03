@@ -16,9 +16,9 @@ stateDiagram-v2
   pending --> flushing: catch-up read and the subscribed frame sent
   flushing --> active: buffered events delivered
   active --> flushing: a live event arrives
-  pending --> disposed: replay gap, read failure, newer request, unsubscribe, close
-  flushing --> disposed: unsubscribe, replacement, close, send failure
-  active --> disposed: unsubscribe, replacement, close, send failure
+  pending --> disposed: replay gap, read failure, newer request, unsubscribe, close, access lost
+  flushing --> disposed: unsubscribe, replacement, close, send failure, access lost
+  active --> disposed: unsubscribe, replacement, close, send failure, access lost
   disposed --> [*]
 ```
 
@@ -28,6 +28,9 @@ stateDiagram-v2
   the new request is authorized; a `pending` one is replaced at once.
 - `disposeLease` unsubscribes from the event hub and clears the buffer. A replay gap sends the
   client a `gap` frame; any other read failure is the one retryable subscribe error.
+- An access change rechecks Space membership and thread read access, keeping leases
+  that remain readable. Losing Space membership also ends the catalog subscription
+  and sends a catalog hint so the client refreshes the now-inaccessible project.
 
 ## A joined `/ws/loro` room
 

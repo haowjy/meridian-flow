@@ -42,10 +42,13 @@ export default defineEventHandler(async (event) => {
     },
     () => undefined,
   );
-  app.projectWakeHub.publish({
-    type: "project-chats-hint",
-    projectId,
-    removedChatIds: [threadId],
-  });
+  await app.projectWakeHub.publish(
+    {
+      type: "project-chats-hint",
+      projectId,
+      removedChatIds: [threadId],
+    },
+    thread?.visibility === "space" ? undefined : user.userId,
+  );
   setResponseStatus(event, 204);
 });

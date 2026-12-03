@@ -6,6 +6,12 @@ permission][agent-permission].
 
 ## Policy
 
+A Space member's role caps file access: read and comment can read, edit and
+owner can write. Home belongs to its account. Private chat uploads, lineage
+Scratch and lineage drafts are visible only to the chat creator; a shared
+chat's files are read-only for other members. A Space role never grants access
+to another account's Home.
+
 The file policy returns denial reasons, not messages. An agent that can't edit
 answers `permission_denied` with a reason such as `agent_read_only`, `uploads_read_only` or `mount_read_only`; the
 [file-access tool helper](../../../lib/model-tools/file-access.ts) names what the agent

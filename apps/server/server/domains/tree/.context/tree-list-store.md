@@ -116,11 +116,16 @@ readers' walks with the `LATERAL`.
 
 `lib/loro-tree-rooms.ts`, joined on `/ws/loro` beside the document rooms (`lib/loro-ws-handler.ts`,
 each using one of `tree:project:<id>`, `tree:account:<id>`, `tree:work-scratch:<workId>`
-or `tree:lineage-scratch:<rootThreadId>`), with one doc key `s`. Open checks the owner before
-provisioning an empty list. The join carries the database list id (`extra.list`) so a client
+or `tree:lineage-scratch:<rootThreadId>`), with one doc key `s`. Open checks access before provisioning an empty list: Home checks its account,
+and Space and Scratch check current membership. Private lineage Scratch
+requires its creator; shared lineage Scratch allows other members to read. The join carries the database list id (`extra.list`) so a client
 with another copy drops it and joins without a version. It also carries the permission:
-archived Work Scratch joins read-only. Work lifecycle changes end the socket's room so it
-can join again with the current permission. An update admitted before the change still lands.
+read and comment members join read-only, as do non-creators in shared lineage
+Scratch. Archived Work Scratch joins read-only for lifecycle reasons. The
+store checks write permission again under the list's key before importing an
+update. Membership and lifecycle notifications end the affected rooms. The
+same project list syncs to every member; mount bindings and private chat rooms
+are authorized separately.
 
 What a change must keep:
 

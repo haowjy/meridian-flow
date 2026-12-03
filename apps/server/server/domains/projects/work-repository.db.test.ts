@@ -706,7 +706,7 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
       });
       await expect(threadRepos.chatFeed.queryPage(feedInput)).resolves.toHaveLength(1);
       await expect(
-        threadRepos.threads.listRecentByWork(PROJECT_ID as never, work.id, 10),
+        threadRepos.threads.listRecentByWork(PROJECT_ID as never, work.id, 10, USER_ID),
       ).resolves.toHaveLength(1);
       await expect(
         db
@@ -743,7 +743,7 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
       await expect(threadRepos.threads.findById(childThreadId as never)).resolves.toBeNull();
       await expect(threadRepos.chatFeed.queryPage(feedInput)).resolves.toEqual([]);
       await expect(
-        threadRepos.threads.listRecentByWork(PROJECT_ID as never, work.id, 10),
+        threadRepos.threads.listRecentByWork(PROJECT_ID as never, work.id, 10, USER_ID),
       ).resolves.toEqual([]);
       await expect(
         db
@@ -761,8 +761,8 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
       const threadTrashDeps = {
         repos: threadRepos,
         projects: {
-          async findById() {
-            return { id: PROJECT_ID, userId: USER_ID, deletedAt: null } as never;
+          async findForMember() {
+            return { id: PROJECT_ID, userId: USER_ID, role: "owner", deletedAt: null } as never;
           },
         },
         workContextNotices: {
@@ -896,8 +896,8 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
           {
             repos: threadRepos,
             projects: {
-              async findById() {
-                return { id: PROJECT_ID, userId: USER_ID, deletedAt: null } as never;
+              async findForMember() {
+                return { id: PROJECT_ID, userId: USER_ID, role: "owner", deletedAt: null } as never;
               },
             },
             workContextNotices: {
