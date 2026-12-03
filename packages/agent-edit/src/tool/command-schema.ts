@@ -95,7 +95,9 @@ const EditItemSchema = z.strictObject({
     .string()
     .min(1)
     .optional()
-    .describe("Quote the text to change. Omit for a whole-block edit."),
+    .describe(
+      "Quote the text to change. A block break at either edge can help find the text but isn't replaced. Omit for a whole-block edit.",
+    ),
   newText: z
     .string()
     .optional()

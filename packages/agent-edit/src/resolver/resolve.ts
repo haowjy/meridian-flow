@@ -164,17 +164,12 @@ export function planWrites(
       if (!scope.ok) return failAt(item, scopeError(scope));
       const found = findTextMatches(concreteCtx, scope.scope, params.find, params.all === true);
       if (!found.ok) return failAt(item, findError(found));
-      const entries = documentEntries(concreteCtx);
       for (const match of found.matches) {
-        const first = match.startIndex;
-        const last = match.endIndex;
-        let start = { block: first, offset: match.matchStart };
-        let end = {
-          block: last,
-          offset: match.matchEnd - (match.rangeSource.length - entries[last].body.length),
-        };
-        let from = offsets[first] + match.matchStart;
-        let to = offsets[first] + match.matchEnd;
+        let { start, end } = match;
+        const first = start.block;
+        const last = end.block;
+        let from = offsets[first] + start.offset;
+        let to = offsets[last] + end.offset;
         if (params.command === "insert") {
           if (params.position === "before") {
             end = start;

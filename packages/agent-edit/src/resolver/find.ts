@@ -2,7 +2,6 @@ import type { SerializedBlock } from "@meridian/markup";
 import type { AgentEditCodec } from "../codec-adapter.js";
 import type { SpliceCut } from "../links/find-splice.js";
 import { splitHashline } from "../model/hashline.js";
-import type { LoroBlock } from "../model/loro-model.js";
 import {
   foldTypography,
   markdownPlainText,
@@ -16,17 +15,10 @@ export interface FindContext {
   projected: readonly ProjectedBlock[];
 }
 
-export interface FindMatch {
-  elements: LoroBlock[];
-  startIndex: number;
-  endIndex: number;
-  rangeSource: string;
-  rangeStart: number;
-  matchStart: number;
-  matchEnd: number;
+interface TextFindMatch {
+  start: { block: number; offset: number };
+  end: { block: number; offset: number };
 }
-
-export type TextFindMatch = FindMatch;
 
 export type FindResult =
   | { ok: true; matches: TextFindMatch[] }
@@ -38,7 +30,6 @@ export type FindResult =
     };
 
 interface SerializedBlockEntry {
-  block: LoroBlock;
   index: number;
   body: string;
   gap: string;
@@ -77,11 +68,11 @@ function matchSerializedText(
     if (!found.length && stripped && stripped !== needle)
       found = nonOverlappingMatches(foldedView, foldTypography(stripped));
   }
-  const matches = found.map((match) => ({
-    start: view.start[match.start],
-    end: view.end[match.end - 1],
-  }));
-  if (matches.length === 0) return notFound(`Could not find "${find}" in the selected scope`);
+  if (found.length === 0) return notFound(`Could not find "${find}" in the selected scope`);
+  const matches = found
+    .map(({ start, end }) => resolveMatch(entries, view.start[start], view.end[end - 1]))
+    .filter((match) => match !== null);
+  if (matches.length === 0) return invalid("`oldText` must match text inside a block");
   if (matches.length > 1 && !all) {
     return {
       ok: false,
@@ -90,15 +81,7 @@ function matchSerializedText(
       count: matches.length,
     };
   }
-
-  const resolved = matches.map((match) => resolveMatch(entries, match.start, match.end));
-  if (resolved.some((match) => match === null)) {
-    return invalid("Could not map find match to editable block range");
-  }
-  return {
-    ok: true,
-    matches: resolved.filter((match): match is TextFindMatch => match !== null),
-  };
+  return { ok: true, matches };
 }
 
 function stripHashlines(text: string): string {
@@ -134,14 +117,12 @@ export function documentBodies(ctx: FindContext, from: number, to: number): Seri
 }
 
 function serializeScopeBlocks(ctx: FindContext, scope: BlockScope): SerializedBlockEntry[] {
-  const selected = ctx.projected.slice(scope.startIndex, scope.startIndex + scope.blocks.length);
   const bodies = documentBodies(ctx, scope.startIndex, scope.startIndex + scope.blocks.length - 1);
   let cursor = 0;
-  return selected.map((block, bodyIndex) => {
-    const { body, gap } = bodies[bodyIndex] ?? { body: "", gap: "" };
+  return bodies.map(({ body, gap }, bodyIndex) => {
     const start = cursor + gap.length;
     cursor = start + body.length;
-    return { block: block.ref, index: scope.startIndex + bodyIndex, body, gap, start, end: cursor };
+    return { index: scope.startIndex + bodyIndex, body, gap, start, end: cursor };
   });
 }
 
@@ -169,41 +150,17 @@ function resolveMatch(
   start: number,
   end: number,
 ): TextFindMatch | null {
-  const firstIndex = entries.findIndex((entry) => start <= entry.end && end > entry.start);
-  const lastIndex = findLastIndex(entries, (entry) => start < entry.end && end >= entry.start);
-  if (firstIndex < 0 || lastIndex < firstIndex) return null;
-  return resolveRangeMatch(entries.slice(firstIndex, lastIndex + 1), start, end);
-}
-
-function resolveRangeMatch(
-  entries: readonly SerializedBlockEntry[],
-  start: number,
-  end: number,
-): TextFindMatch | null {
-  const first = entries[0];
-  const last = entries.at(-1);
+  const overlapsBody = (entry: SerializedBlockEntry) =>
+    entry.start < entry.end && start < entry.end && end > entry.start;
+  const first = entries.find(overlapsBody);
+  const last = entries.findLast(overlapsBody);
   if (!first || !last) return null;
-  const rangeSource = joinEntries(entries).slice(first.gap.length);
-  const matchStart = start - first.start;
-  const matchEnd = end - first.start;
-  if (matchStart < 0 || matchEnd < matchStart || matchEnd > rangeSource.length) return null;
 
+  // Quoted separators can identify a match, but only separators inside it are editable.
   return {
-    elements: entries.map((entry) => entry.block),
-    startIndex: first.index,
-    endIndex: last.index,
-    rangeSource,
-    rangeStart: first.start,
-    matchStart,
-    matchEnd,
+    start: { block: first.index, offset: Math.max(start - first.start, 0) },
+    end: { block: last.index, offset: Math.min(end, last.end) - last.start },
   };
-}
-
-function findLastIndex<T>(items: readonly T[], predicate: (item: T) => boolean): number {
-  for (let index = items.length - 1; index >= 0; index -= 1) {
-    if (predicate(items[index])) return index;
-  }
-  return -1;
 }
 
 function notFound(message: string): FindResult {

@@ -20,7 +20,10 @@ View][view]; undo and revert are in [Agent Editing and Reversal][reversal].
   one receipt, or saves nothing.
 - A text edit matches the Markdown view exactly before trying stripped hash prefixes or
   folding typographic punctuation and spaces. Folding keeps the source offsets and never
-  changes the replacement text. The resolver reparses each spliced block group and word-diffs
+  changes the replacement text. After mapping the match to source offsets, the resolver
+  clips it to the first and last block bodies it actually overlaps. Separators at the edges
+  can help find a passage but are not replaced; separators between matched bodies are.
+  The resolver reparses each spliced block group and word-diffs
   each match's window (`cutTextWindows`). A word outside the match anchors nothing and a word
   inside it that the model kept is not written. If windows can't be mapped, it word-diffs
   the whole block.
