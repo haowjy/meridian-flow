@@ -150,8 +150,9 @@ it stands. The existing path keeps its identity; a write does not make a second 
 - Copies pass nodes from host read results rather than reading source documents inside
   the kernel, so whitespace and blank paragraphs survive and copied blocks receive fresh
   identities. The host passes each batch copy under the index of the item that names it.
-- `move`, `delete` and `restore` are internal namespace commands, not `WriteCommandSchema`
-  branches. The host runs them and reports through the same envelope.
+- The engine accepts `edit`, `create`, `undo` and `revert`. The host handles the
+  namespace commands `move` (including from Trash) and `delete` and reports
+  through the same envelope.
 
 [view]: https://github.com/haowjy/meridian-flow-docs/blob/main/kb/wiki/collaboration/model-view.md
 [reversal]: https://github.com/haowjy/meridian-flow-docs/blob/main/kb/wiki/collaboration/agent-editing-and-reversal.md

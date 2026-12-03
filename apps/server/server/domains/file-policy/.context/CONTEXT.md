@@ -81,10 +81,9 @@ Discard, Undo of a Discard or Copy there. It uses the same grants and agent term
 as `level` but can act on a document in Trash, where ordinary reads and edits
 cannot. Commands that need a lifecycle outcome settle under the write key.
 
-A `restore` target reads through Trash, so an undo by an old path is authorized where the
-document actually returns, not at the path it was shown at. A document in no view has no
-source and no facts: a restore of one (a purged Work's create) is refused here. A press's
-Discard puts the Work's created documents in live's Trash, so they restore as any other.
+The internal `restore` target lets turn Undo and room access look up file grants
+through Trash. It is not a model tool: `move` from Trash uses the tree command's
+source and destination grants. A document in no view has no source and no facts.
 
 Facts come from the view's relations (`TreeReader.lineages`): the source and folders the view
 places the document in, and `deleted` from live's Trash or the source. `survivingDraft` is a

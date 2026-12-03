@@ -278,9 +278,8 @@ from the source holder and either remapped or written absolute, an unsettled ahe
 address now holds a copied folder names that folder (an ahead ref settles only on documents),
 and everything else keeps its target. It resolves no catalog and mints no ahead ref, so it is
 safe inside the copy's transaction — the one whole-document door that binds there rather than
-before it. The
-model's `copy` tool runs the same `remapCopiedBlocks` over its own read's blocks, with the
-settlements from the same cut.
+before it. A model's whole-file copy (`move` with `copy: true`, or across mounts)
+uses the same Copy path as a writer's copy.
 
 A result's concurrent attribution reads only the changes after its stored observation frontier
 through the rendered cut. There is no preflight or second recheck.

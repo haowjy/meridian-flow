@@ -298,10 +298,8 @@ one source's tree contributes.
   so one old→new map binds links between roots through `collab/domain/copied-blocks.ts`: links inside the copied set name
   the copies (a settled `ahead:` ref, an unsettled one whose address now holds a copied
   folder, and an image or link to a copied binary included),
-  everything else keeps its target. The model's `copy` tool calls the same
-  `remapCopiedBlocks`, with the same settled-ahead map read from the same cut, so a document
-  it copies and a document a writer copies point their links alike. The model remaps a
-  document onto its own copy only when it copied the whole document, never an excerpt.
+  everything else keeps its target. A model's whole-file copy uses this same path.
+  An `edit` item with `from` copies blocks, not file identities.
   Under the lock `copyInto` re-reads the parent and confirms the roots would take the same
   names; if a concurrent write took one, it inserts nothing and answers `replan`, and the
   command plans and binds again under the lock (a second plan cannot move).
