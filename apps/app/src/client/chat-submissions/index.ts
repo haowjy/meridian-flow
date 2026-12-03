@@ -56,6 +56,10 @@ export function getChatSubmissionEpoch(): number {
   return browserJournal()?.epoch ?? 0;
 }
 
+export function getChatSubmissionRevision(): number {
+  return browserJournal()?.revision ?? 0;
+}
+
 export function readChatSubmissions(accountId: string): ChatSubmission[] {
   const current = browserJournal();
   if (!current || current.accountId !== accountId) return [];

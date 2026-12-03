@@ -1,5 +1,5 @@
 import { GENERIC_SUBAGENT_NAME } from "@meridian/contracts/agents";
-import type { ProjectChatItem } from "@meridian/contracts/threads";
+import type { ChatState, ProjectChatItem } from "@meridian/contracts/threads";
 import { type SQL, type SQLWrapper, sql } from "drizzle-orm";
 
 export type ProjectChatSqlRow = {
@@ -10,13 +10,12 @@ export type ProjectChatSqlRow = {
   agent_name: string | null;
   last_message_preview: string | null;
   last_activity_at_exact: string;
-  action_required: boolean;
   is_favorite: boolean;
 };
 
 const MAX_ACTIVE_LINEAGE_DEPTH = 10_000;
 
-export function mapProjectChatRow(row: ProjectChatSqlRow): ProjectChatItem {
+export function mapProjectChatRow(row: ProjectChatSqlRow, chatState: ChatState): ProjectChatItem {
   return {
     id: row.thread_id,
     title: row.title,
@@ -24,7 +23,7 @@ export function mapProjectChatRow(row: ProjectChatSqlRow): ProjectChatItem {
     agentName: row.agent_name,
     lastMessagePreview: row.last_message_preview,
     lastActivityAt: row.last_activity_at_exact,
-    actionRequired: row.action_required,
+    chatState,
     isFavorite: row.is_favorite,
   };
 }
@@ -71,9 +70,6 @@ export function chatFeedRowsSql(input: { candidates: SQL; userId: string }): SQL
     WITH candidates AS (${input.candidates})
     SELECT t.id AS thread_id, t.title,
       primary_work.work_id, primary_work.work_title, agent.agent_name,
-      ${threadActionRequiredSql({
-        activeLeafTurnId: sql`t.active_leaf_turn_id`,
-      })} AS action_required,
       COALESCE(tus.is_favorite, false) AS is_favorite,
       conversation_preview.last_message_preview,
       ${exactUtcTimestampSql(sql`t.last_activity_at`)} AS last_activity_at_exact

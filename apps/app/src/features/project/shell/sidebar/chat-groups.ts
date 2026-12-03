@@ -1,25 +1,29 @@
-import type { ThreadListItem } from "@meridian/contracts/protocol";
-
-export type RowState = "needs-you" | "running" | "idle";
+import type { ChatState, ChatStateKind, ThreadListItem } from "@meridian/contracts/protocol";
+import { effectiveChatState } from "@/client/query/chat-state";
 
 export type ChatGroups = {
   pinned: ThreadListItem[];
   scoped: ThreadListItem[];
   othersPinned: ThreadListItem[];
   others: ThreadListItem[];
-  othersState: RowState;
+  othersState: ChatStateKind;
   helpers: Map<string, ThreadListItem[]>;
-  states: Map<string, RowState>;
-  replying: Set<string>;
+  states: Map<string, ChatState>;
 };
 
-const URGENCY: Record<RowState, number> = { "needs-you": 0, running: 1, idle: 2 };
+const EMPTY_PENDING: ReadonlySet<string> = new Set();
+const ROLLUP_RANK: Record<ChatStateKind, number> = {
+  needs_you: 0,
+  working: 1,
+  your_turn: 2,
+};
 
 export function groupChats(
   threads: readonly ThreadListItem[],
   scopeWorkId: string | null,
   noWorkId: string | null,
   pinnedIds: ReadonlySet<string>,
+  pendingSends: ReadonlySet<string> = EMPTY_PENDING,
 ): ChatGroups {
   const inScope = (thread: ThreadListItem) => (thread.workId ?? noWorkId) === scopeWorkId;
   const helpers = new Map<string, ThreadListItem[]>();
@@ -33,35 +37,29 @@ export function groupChats(
   const recent = threads
     .filter((thread) => thread.kind === "primary")
     .sort((a, b) => b.lastActivityAt.localeCompare(a.lastActivityAt));
-  const states = new Map<string, RowState>();
-  const replying = new Set<string>();
+  const states = new Map<string, ChatState>();
   const pinned: ThreadListItem[] = [];
   const scoped: ThreadListItem[] = [];
   const others: ThreadListItem[] = [];
   const othersPinned: ThreadListItem[] = [];
-  let othersState: RowState = "idle";
+  let othersState: ChatStateKind = "your_turn";
   for (const thread of recent) {
-    const busy = thread.runningTurnId !== null;
-    if (busy) replying.add(thread.id);
-    const state: RowState = thread.actionRequired ? "needs-you" : busy ? "running" : "idle";
+    const state = effectiveChatState(thread.chatState, pendingSends.has(thread.id));
     states.set(thread.id, state);
     const pin = pinnedIds.has(thread.id);
     if (inScope(thread)) (pin ? pinned : scoped).push(thread);
     else {
       (pin ? othersPinned : others).push(thread);
-      if (URGENCY[state] < URGENCY[othersState]) othersState = state;
+      if (ROLLUP_RANK[state.state] < ROLLUP_RANK[othersState]) othersState = state.state;
     }
   }
-  const byUrgency = (a: ThreadListItem, b: ThreadListItem) =>
-    URGENCY[states.get(a.id) ?? "idle"] - URGENCY[states.get(b.id) ?? "idle"];
   return {
-    pinned: pinned.sort(byUrgency),
-    scoped: scoped.sort(byUrgency),
-    othersPinned: othersPinned.sort(byUrgency),
+    pinned,
+    scoped,
+    othersPinned,
     others,
     othersState,
     helpers,
     states,
-    replying,
   };
 }

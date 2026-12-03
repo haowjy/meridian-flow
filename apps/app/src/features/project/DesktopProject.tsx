@@ -1,7 +1,7 @@
 import { t } from "@lingui/core/macro";
 import { FileQuestion, Trash2 } from "lucide-react";
 import { DismissableLayer } from "radix-ui/internal";
-import { type ReactNode, useCallback, useEffect, useRef, useState } from "react";
+import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useShownDocuments } from "@/client/account/account-context";
 import { useLiveTabs } from "@/client/project-shell/live-tabs";
 import { mainTabKey } from "@/client/project-shell/main-tabs";
@@ -15,7 +15,6 @@ import { ChatPaneController } from "./ChatPaneController";
 import { ChatSurface } from "./chat/ChatSurface";
 import { RecentChatsLanding } from "./chat/RecentChatsLanding";
 import { DocumentHost, MainDocumentStatus } from "./context/DocumentHost";
-import { RecentDocumentsLanding } from "./context/RecentDocumentsLanding";
 import { TrashedDocument } from "./context/TrashedDocument";
 import { TreeCreationProvider } from "./context/TreeCreationProvider";
 import { subscribeTreeReveal } from "./context/tree-reveal";
@@ -30,6 +29,7 @@ import {
 } from "./layout";
 import { pathLeafName } from "./mobile/context-location";
 import type { ReviewScopedProjectProps } from "./ProjectView";
+import { RecentDocumentsLanding } from "./RecentDocumentsLanding";
 import { useChatNavigation } from "./routing/chat-navigation";
 import { useTrashNavigation } from "./routing/ProjectNavigationContext";
 import { isProjectRouteMasked, ProjectRouteBoundary } from "./routing/ProjectRouteBoundary";
@@ -328,7 +328,13 @@ export function DesktopProject(props: ReviewScopedProjectProps) {
     hosts.push({
       key: "side-empty",
       slot: "side",
-      children: <SideEmpty projectId={projectId} />,
+      children: (
+        <SideEmpty
+          projectId={projectId}
+          contextLive={props.contextLive}
+          onOpenInMain={showDocumentRecents}
+        />
+      ),
     });
 
   return (
@@ -344,21 +350,42 @@ export function DesktopProject(props: ReviewScopedProjectProps) {
   );
 }
 
-function SideEmpty({ projectId }: { projectId: string }) {
+function SideEmpty({
+  projectId,
+  contextLive,
+  onOpenInMain,
+}: {
+  projectId: string;
+  contextLive: boolean;
+  onOpenInMain: () => void;
+}) {
   const { pending, failed } = useSideItem();
   const browseFolder = useBrowseFolder();
   const place = usePlace();
+  const openInSide = useCallback(
+    (documentId: string) => {
+      place({ kind: "document", documentId });
+    },
+    [place],
+  );
+  const sideOpener = useMemo(
+    () => (contextLive ? { kind: "side" as const, openInSide } : null),
+    [contextLive, openInSide],
+  );
+  const onNewDocument = useNewDocument(projectId, sideOpener);
   return (
     <div className="flex min-h-0 flex-1 flex-col">
-      <SideEmptyHeader projectId={projectId} />
+      <SideEmptyHeader onOpenInMain={onOpenInMain} />
       <div className={cn(pageSheetClass(true, true), "flex min-h-0 flex-1")}>
         {pending || failed ? null : (
-          <div className="flex min-h-0 min-w-0 flex-1 p-1.5">
+          <div className="flex min-h-0 min-w-0 flex-1 p-2">
             <DocumentChoices
               projectId={projectId}
               current={null}
+              showOpenTabs={false}
               targetFolder={browseFolder}
-              choose={(documentId) => place({ kind: "document", documentId })}
+              choose={openInSide}
+              onNewDocument={onNewDocument}
             />
           </div>
         )}

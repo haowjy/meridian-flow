@@ -7,16 +7,16 @@ import { useProjectChatFeed } from "@/client/query/useProjectChatFeed";
 import { InlineErrorRow } from "@/components/app/InlineErrorRow";
 import { WorkName } from "@/components/app/WorkName";
 import { Button } from "@/components/ui/button";
+import { IconButton } from "@/components/ui/icon-button";
 import { ListLine, ListRow } from "@/components/ui/list-row";
+import { Picker } from "@/components/ui/picker";
 import { role } from "@/components/ui/roles";
 import { SettledSearchField } from "@/components/ui/search-field";
 import { Skeleton } from "@/components/ui/skeleton";
-import { editorColumnChrome } from "@/features/editor/editor-column";
 import { focusMain } from "@/features/editor/focus-on-open";
 import { MainSurface } from "@/features/editor/MainSurface";
 import { useClock } from "@/hooks/use-clock";
 import { displayThreadTitle } from "@/lib/thread-title";
-import { cn } from "@/lib/utils";
 import { RecencyGroupedList } from "../RecencyGroupedList";
 import { relativeTime } from "../relative-time";
 import { useChatNavigation } from "../routing/chat-navigation";
@@ -58,19 +58,26 @@ function ChatsLanding({ projectId }: { projectId: string }) {
 
   return (
     <div className="min-h-0 flex-1 overflow-y-auto">
-      <div className={cn(editorColumnChrome, "pt-8 pb-16")}>
-        <div className="flex flex-wrap items-end justify-between gap-x-4 gap-y-3">
-          <h2 className={role.sectionHeading}>
-            <Trans>Recent chats</Trans>
-          </h2>
-          <SettledSearchField
-            label={t`Find a chat`}
-            value={search}
-            onSettle={setSearch}
-            className="w-full sm:w-64"
-          />
-        </div>
-        <div className="mt-5" aria-busy={feed.isFetching || undefined}>
+      <div className="mx-auto flex w-full max-w-2xl flex-col p-4 pb-16 sm:p-6">
+        <Picker busy={feed.isFetching}>
+          <div className="flex items-center gap-2">
+            <SettledSearchField
+              label={t`Find a chat`}
+              value={search}
+              onSettle={setSearch}
+              listItem
+              className="min-w-0 flex-1"
+            />
+            <IconButton
+              variant="default"
+              size="sm"
+              label={t`New chat`}
+              onClick={startChat}
+              className="shrink-0"
+            >
+              <MessageSquarePlus aria-hidden />
+            </IconButton>
+          </div>
           <RecentChats
             projectId={projectId}
             feed={feed}
@@ -81,7 +88,7 @@ function ChatsLanding({ projectId }: { projectId: string }) {
               void chat.openChat(chatId);
             }}
           />
-        </div>
+        </Picker>
       </div>
     </div>
   );
@@ -107,7 +114,7 @@ function RecentChats({
           <Trans>Loading recent chats</Trans>
         </span>
         {[0, 1, 2].map((row) => (
-          <Skeleton key={row} className="h-11 w-full motion-reduce:animate-none" />
+          <Skeleton key={row} className="h-8 w-full motion-reduce:animate-none" />
         ))}
       </div>
     );
@@ -120,7 +127,7 @@ function RecentChats({
     );
   if (search && feed.items.length === 0 && !feed.hasNextPage && !feed.isPlaceholderData)
     return (
-      <ListLine>
+      <ListLine density="menu">
         <Trans>No chats match “{search}”.</Trans>
       </ListLine>
     );
@@ -147,8 +154,9 @@ function RecentChats({
           </button>
         </p>
       ) : feed.hasNextPage ? (
-        <div className="-mx-1.5 mt-2">
+        <div className="mt-1">
           <ListRow
+            density="menu"
             onOpen={() => void feed.fetchNextPage()}
             disabled={feed.isFetchingNextPage}
             title={
@@ -175,24 +183,29 @@ function RecentChatRow({
   onOpen: (chatId: string) => void;
 }) {
   return (
-    <div className="-mx-1.5">
-      <ListRow
-        href={projectAddressHref({ projectId, destination: { kind: "chat", chatId: item.id } })}
-        onOpen={() => onOpen(item.id)}
-        icon={MessageSquare}
-        title={displayThreadTitle(item.title)}
-        detail={
-          item.work ? <WorkName work={{ ...item.work, name: item.work.title, projectId }} /> : null
-        }
-        trailing={
-          <span
-            aria-hidden
-            className="shrink-0 text-xs font-normal tabular-nums text-muted-foreground"
-          >
+    <ListRow
+      density="menu"
+      href={projectAddressHref({ projectId, destination: { kind: "chat", chatId: item.id } })}
+      onOpen={() => onOpen(item.id)}
+      icon={MessageSquare}
+      title={displayThreadTitle(item.title)}
+      meta={
+        item.work ? (
+          <span className="inline-flex max-w-full min-w-0 items-baseline gap-1">
+            <WorkName work={{ ...item.work, name: item.work.title, projectId }} />
+            <span aria-hidden className="shrink-0">
+              ·
+            </span>
+            <span aria-hidden className="shrink-0 tabular-nums">
+              {relativeTime(item.lastActivityAt, now)}
+            </span>
+          </span>
+        ) : (
+          <span aria-hidden className="shrink-0 tabular-nums">
             {relativeTime(item.lastActivityAt, now)}
           </span>
-        }
-      />
-    </div>
+        )
+      }
+    />
   );
 }

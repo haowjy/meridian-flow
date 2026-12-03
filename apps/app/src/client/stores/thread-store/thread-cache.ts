@@ -4,6 +4,7 @@ import type { QueryClient } from "@tanstack/react-query";
 import {
   projectThreadLifecycleInProjectCaches,
   type ThreadListLifecycle,
+  type ThreadListLifecyclePatch,
   upsertThreadInProject,
 } from "@/client/query/project-thread-cache";
 import { threadQueryKeys } from "@/client/query/thread-query-keys";
@@ -15,7 +16,7 @@ import { afterCurrentDispatch } from "@/lib/after-current-dispatch";
 
 export interface ThreadCachePort {
   upsertThread(thread: Thread, lifecycle?: ThreadListLifecycle): void;
-  patchThread(threadId: string, lifecycle: ThreadListLifecycle): void;
+  patchThread(threadId: string, lifecycle: ThreadListLifecyclePatch): void;
   invalidateThread(
     threadId: string,
     projectId: string | null,

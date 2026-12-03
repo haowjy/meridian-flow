@@ -1,9 +1,4 @@
-import type {
-  ThreadListItem,
-  ThreadSnapshotResponse,
-  Turn,
-  TurnStatus,
-} from "@meridian/contracts/protocol";
+import type { ThreadSnapshotResponse, Turn, TurnStatus } from "@meridian/contracts/protocol";
 import { isTerminalTurnStatus } from "@meridian/contracts/threads";
 import {
   type AskReceipt,
@@ -65,24 +60,16 @@ type ThreadStoreConfig = {
 
 type ThreadStoreApi = StoreApi<ThreadStoreSlice>;
 
-type ThreadListLifecyclePatch = Pick<ThreadListItem, "actionRequired" | "runningTurnId">;
-
-function liveThreadListPatchForTurnStatus(
-  turnId: string,
-  status: TurnStatus,
-): ThreadListLifecyclePatch {
+function liveThreadListPatchForTurnStatus(status: TurnStatus) {
   if (status === "awaiting_answer") {
-    return { actionRequired: true, runningTurnId: null };
+    return { chatState: { state: "needs_you" as const, reason: "ask" as const } };
   }
 
   if (status === "pending" || status === "streaming") {
-    return { actionRequired: false, runningTurnId: turnId };
+    return { chatState: { state: "working" as const, reason: null } };
   }
 
-  return {
-    actionRequired: false,
-    runningTurnId: null,
-  };
+  return null;
 }
 
 function selectThreadActions(state: ThreadStoreSlice): ThreadStoreActions {
@@ -125,11 +112,12 @@ export function createThreadStore(config: ThreadStoreConfig): ThreadStoreApi {
 
         const turnChanged = (
           threadId: string,
-          turnId: string,
+          _turnId: string,
           status: TurnStatus,
           options: { snapshot: boolean },
         ) => {
-          threadCache.patchThread(threadId, liveThreadListPatchForTurnStatus(turnId, status));
+          const patch = liveThreadListPatchForTurnStatus(status);
+          if (patch) threadCache.patchThread(threadId, patch);
           if (!isTerminalTurnStatus(status)) return;
           const state = get();
           threadCache.invalidateThread(
@@ -140,8 +128,7 @@ export function createThreadStore(config: ThreadStoreConfig): ThreadStoreApi {
         };
         const readApplied = (_threadId: string, read: ThreadSnapshotResponse) => {
           threadCache.upsertThread(read.thread, {
-            actionRequired: read.actionRequired,
-            runningTurnId: read.liveState.runState.execution?.currentTurnId ?? null,
+            chatState: read.chatState,
           });
         };
         const observe = (threadId: string, observation: SyncObservation) => {

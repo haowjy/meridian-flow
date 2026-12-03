@@ -83,6 +83,11 @@ msgstr "{0, plural, other {# 次调用}}"
 msgid "{0, plural, one {# change applied.} other {# changes applied.}}"
 msgstr ""
 
+#. placeholder {0}: chatState.toReview
+#: src/features/project/shell/sidebar/ChatsBody.tsx
+msgid "{0, plural, one {# change to review} other {# changes to review}}"
+msgstr ""
+
 #. placeholder {0}: subject.count
 #: src/features/draft-review/CommandNotice.tsx
 msgid "{0, plural, one {# document discarded.} other {# documents discarded.}}"
@@ -544,8 +549,12 @@ msgid "{needsLook, plural, one {# needs review} other {# need review}}"
 msgstr ""
 
 #: src/features/project/shell/sidebar/WorkScopePicker.tsx
-msgid "{needsYou} waiting on you"
+msgid "{needsYou, plural, one {# needs you} other {# need you}}"
 msgstr ""
+
+#: src/features/project/shell/sidebar/WorkScopePicker.tsx
+#~ msgid "{needsYou} waiting on you"
+#~ msgstr ""
 
 #: src/features/agents/SaveResult.tsx
 msgid "{path} added"
@@ -1049,6 +1058,10 @@ msgstr ""
 msgid "Asking the server for its tools…"
 msgstr ""
 
+#: src/components/app/ChatStateMark.tsx
+msgid "Asking you a question"
+msgstr ""
+
 #: src/features/chat/useLiveTurnAnnouncements.ts
 msgid "Assistant is thinking"
 msgstr "助手正在思考"
@@ -1200,6 +1213,7 @@ msgstr "一起头脑风暴吧"
 msgid "Breadcrumb"
 msgstr ""
 
+#: src/features/project/shell/MainHeader.tsx
 #: src/features/project/side/SideHeader.tsx
 msgid "Browse files"
 msgstr ""
@@ -2148,7 +2162,6 @@ msgstr ""
 msgid "Couldn't load properties."
 msgstr ""
 
-#: src/features/project/context/RecentDocumentsLanding.tsx
 #: src/features/project/side/DocumentChoices.tsx
 msgid "Couldn't load recent documents."
 msgstr ""
@@ -2313,8 +2326,8 @@ msgid "Couldn't read that page."
 msgstr ""
 
 #: src/features/project/context/RecentDocumentsLanding.tsx
-msgid "Couldn't refresh recent documents."
-msgstr ""
+#~ msgid "Couldn't refresh recent documents."
+#~ msgstr ""
 
 #: src/features/connections/ConnectionRow.tsx
 msgid "Couldn't remove it."
@@ -3215,6 +3228,8 @@ msgid "File too large (limit: {limit})"
 msgstr "文件过大（上限：{limit}）"
 
 #: src/features/chat/ChatFilesMenu.tsx
+#: src/features/project/side/DocumentChoices.tsx
+#: src/features/project/side/SideExplorer.tsx
 #: src/features/project/side/SidePicker.tsx
 #: src/features/public-outputs/PublicOutputRoute.tsx
 #: src/features/public-outputs/WebGamePlayer.tsx
@@ -3300,6 +3315,10 @@ msgstr ""
 
 #: src/features/import/reason-copy.ts
 msgid "Folder not found"
+msgstr ""
+
+#: src/features/project/side/SideExplorer.tsx
+msgid "Folder path"
 msgstr ""
 
 #: src/features/import/ImportPanel.tsx
@@ -3840,8 +3859,8 @@ msgid "Loading recent chats"
 msgstr ""
 
 #: src/features/project/context/RecentDocumentsLanding.tsx
-msgid "Loading recent documents"
-msgstr ""
+#~ msgid "Loading recent documents"
+#~ msgstr ""
 
 #: src/features/editor/surfaces/link/AtReferenceMenu.tsx
 msgid "Loading references…"
@@ -4208,6 +4227,10 @@ msgstr ""
 msgid "Needs sign-in"
 msgstr ""
 
+#: src/components/app/ChatStateMark.tsx
+msgid "Needs you"
+msgstr ""
+
 #: src/features/outputs/OutputLinksTab.tsx
 msgid "Never"
 msgstr "永不过期"
@@ -4234,8 +4257,8 @@ msgstr ""
 msgid "New chat"
 msgstr "新对话"
 
-#: src/features/project/context/RecentDocumentsLanding.tsx
 #: src/features/project/shell/MainTabStrip.tsx
+#: src/features/project/side/DocumentChoices.tsx
 msgid "New document"
 msgstr ""
 
@@ -4636,8 +4659,8 @@ msgid "Nothing matches “{search}”."
 msgstr ""
 
 #: src/features/project/context/RecentDocumentsLanding.tsx
-msgid "Nothing opened yet"
-msgstr ""
+#~ msgid "Nothing opened yet"
+#~ msgstr ""
 
 #: src/features/agents/SaveResult.tsx
 msgid "Nothing saved in {label}"
@@ -4734,12 +4757,12 @@ msgid "Open {title}"
 msgstr ""
 
 #: src/features/project/context/RecentDocumentsLanding.tsx
-msgid "Open a document or start a new one"
-msgstr ""
+#~ msgid "Open a document or start a new one"
+#~ msgstr ""
 
 #: src/features/project/context/RecentDocumentsLanding.tsx
-msgid "Open a document to read"
-msgstr "打开一个文档以阅读"
+#~ msgid "Open a document to read"
+#~ msgstr "打开一个文档以阅读"
 
 #: src/features/public-outputs/VideoExportView.tsx
 msgid "Open asset"
@@ -4858,6 +4881,7 @@ msgstr ""
 msgid "Other…"
 msgstr ""
 
+#: src/components/app/ChatStateMark.tsx
 #: src/features/chat/chat-card-copy.ts
 msgid "Out of credits"
 msgstr ""
@@ -5191,14 +5215,11 @@ msgstr ""
 msgid "Recent activity"
 msgstr ""
 
-#: src/features/project/chat/RecentChatsLanding.tsx
 #: src/features/project/mobile/ChatBreadcrumb.tsx
 #: src/features/project/shell/MainHeader.tsx
 msgid "Recent chats"
 msgstr ""
 
-#: src/features/project/context/RecentDocumentsLanding.tsx
-#: src/features/project/shell/MainHeader.tsx
 #: src/features/project/side/DocumentChoices.tsx
 msgid "Recently opened"
 msgstr ""
@@ -5506,7 +5527,6 @@ msgstr ""
 #: src/features/project/context/ContextDocumentHost.tsx
 #: src/features/project/context/CopyRows.tsx
 #: src/features/project/context/open-project-document.ts
-#: src/features/project/context/RecentDocumentsLanding.tsx
 #: src/features/project/ProjectCreationNotice.tsx
 #: src/features/project/routing/ProjectRouteBoundary.tsx
 #: src/features/project/shell/sidebar/ChatsBody.tsx
@@ -7359,8 +7379,8 @@ msgid "Waiting for your review"
 msgstr ""
 
 #: src/features/project/shell/sidebar/ChatsBody.tsx
-msgid "Waiting on you"
-msgstr ""
+#~ msgid "Waiting on you"
+#~ msgstr ""
 
 #: src/features/import/import-presentation.ts
 msgid "Waiting to organize {name}"
@@ -7493,8 +7513,8 @@ msgstr ""
 msgid "Work was closed"
 msgstr ""
 
+#: src/components/app/ChatStateMark.tsx
 #: src/features/chat/SpawnReportCard.tsx
-#: src/features/project/shell/sidebar/ChatsBody.tsx
 msgid "Working"
 msgstr "处理中"
 

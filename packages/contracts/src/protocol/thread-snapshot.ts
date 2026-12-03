@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { threadAskSchema } from "../threads/asks.js";
+import { chatStateSchema } from "../threads/chat-state.js";
 import { threadSchema } from "../threads/thread.js";
 import { turnSchema } from "../threads/turn.js";
 import { threadLiveStateSchema } from "./ws-protocol.js";
@@ -13,7 +14,7 @@ export const threadSnapshotSchema = z.object({
     resumeAfterSeq: z.string().regex(/^(0|[1-9]\d*)$/),
   }),
   nextSeq: z.string().regex(/^(0|[1-9]\d*)$/),
-  actionRequired: z.boolean(),
+  chatState: chatStateSchema,
   threadUsage: z.object({
     inputTokens: z.number(),
     cacheReadTokens: z.number(),

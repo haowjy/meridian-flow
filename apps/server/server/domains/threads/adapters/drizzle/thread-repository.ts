@@ -1,7 +1,13 @@
 import { GENERIC_SUBAGENT_NAME } from "@meridian/contracts/agents";
 import type { ProjectId, ThreadId, UserId, WorkId } from "@meridian/contracts/runtime";
-import type { PromptBake, SpawnStatus, Thread, ThreadKind } from "@meridian/contracts/threads";
-import { formatThreadRef } from "@meridian/contracts/threads";
+import type {
+  ChatState,
+  PromptBake,
+  SpawnStatus,
+  Thread,
+  ThreadKind,
+} from "@meridian/contracts/threads";
+import { formatThreadRef, NEUTRAL_CHAT_STATE } from "@meridian/contracts/threads";
 import type { AiWriteMode } from "@meridian/contracts/works";
 import * as schema from "@meridian/database/schema";
 import {
@@ -32,17 +38,17 @@ import { buildDerivedPrimaryThreadRow } from "../../domain/thread-create-derived
 import { buildSubagentThreadRow } from "../../domain/thread-create-subagent.js";
 import { toThreadListItem } from "../../domain/thread-list-projection.js";
 import type {
+  ChatStateReader,
   CreateThreadInput,
   DerivedPrimaryThreadFactory,
   PromptBakeContent,
   SubagentThreadFactory,
   ThreadChild,
   ThreadRepository,
-  ThreadStatusReader,
   UpdateSpawnLifecycleInput,
 } from "../../ports/repositories.js";
+import { createDrizzleChatStateReader } from "./chat-state-reader.js";
 import { mapPromptBake, mapThread } from "./mappers.js";
-import { threadActionRequiredSql } from "./visible-conversation-sql.js";
 import { workAssociationCandidatesSql } from "./work-association-candidates-sql.js";
 
 // Drizzle strips table qualifiers in RETURNING; use sql.identifier for the outer table reference
@@ -91,15 +97,13 @@ type ThreadListRow = typeof schema.threads.$inferSelect & {
   chatDraftId: string;
   workId: string | null;
   workTitle: string | null;
-  actionRequired: boolean;
 };
 
-function mapThreadListRow(row: ThreadListRow, runningTurnId: string | null) {
+function mapThreadListRow(row: ThreadListRow, chatState: ChatState) {
   return toThreadListItem({
     thread: mapThread(row),
     workTitle: row.workTitle,
-    actionRequired: row.actionRequired,
-    runningTurnId,
+    chatState,
   });
 }
 
@@ -108,7 +112,6 @@ function threadListSelect() {
     ...threadColumns,
     workId: schema.threadWorks.workId,
     workTitle: schema.works.name,
-    actionRequired: threadActionRequiredSql({ activeLeafTurnId: schema.threads.activeLeafTurnId }),
   };
 }
 
@@ -189,9 +192,9 @@ async function insertThreadRow(
 
 export function createDrizzleThreadRepository(
   db: DrizzleDatabase,
-  options: { statusReader?: ThreadStatusReader; lineageScratch: LineageScratchLifecycle },
+  options: { chatStateReader?: ChatStateReader; lineageScratch: LineageScratchLifecycle },
 ): ThreadRepository & SubagentThreadFactory & DerivedPrimaryThreadFactory {
-  const statusReader = options.statusReader;
+  const chatStateReader = options.chatStateReader ?? createDrizzleChatStateReader(db);
   const lineageScratch = options.lineageScratch;
   return {
     async create(input: CreateThreadInput) {
@@ -418,12 +421,12 @@ export function createDrizzleThreadRepository(
           ),
         )
         .orderBy(desc(schema.threads.updatedAt));
-      const leaseStates =
-        statusReader && rows.length > 0
-          ? await statusReader.readMany(rows.map((row) => row.id as ThreadId))
+      const chatStates =
+        rows.length > 0
+          ? await chatStateReader.readMany(rows.map((row) => row.id as ThreadId))
           : null;
       return rows.map((row) =>
-        mapThreadListRow(row, leaseStates?.get(row.id as ThreadId)?.runningTurnId ?? null),
+        mapThreadListRow(row, chatStates?.get(row.id as ThreadId) ?? NEUTRAL_CHAT_STATE),
       );
     },
     async listLineageChildren({ rootThreadId, parentIds, limit, after }) {

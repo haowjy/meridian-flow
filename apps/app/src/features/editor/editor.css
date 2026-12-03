@@ -426,7 +426,7 @@
 }
 
 .meridian-collab-cursor[data-hovered] .meridian-collab-cursor__label,
-.meridian-collab-cursor[data-agent] .meridian-collab-cursor__label {
+.meridian-collab-cursor[data-agent][data-flash] .meridian-collab-cursor__label {
   display: block;
 }
 

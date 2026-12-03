@@ -1,8 +1,7 @@
 import type { Block, JsonValue, ThreadSnapshotResponse, Turn } from "@meridian/contracts/protocol";
-import type { ThreadId, TurnId } from "@meridian/contracts/runtime";
+import type { ThreadId } from "@meridian/contracts/runtime";
 import { threadAsk } from "./domain/ask.js";
 import { readThreadActivity } from "./domain/thread-activity.js";
-import { isThreadActionRequired } from "./domain/visible-conversation-policy.js";
 import type {
   BlockRepository,
   ModelResponseRepository,
@@ -17,6 +16,7 @@ import type { ThreadEventHub } from "./thread-event-hub.js";
 
 export interface ThreadSnapshotRepositories extends Pick<ThreadRepositories, "readSnapshot"> {
   asks: ThreadRepositories["asks"];
+  chatStates: ThreadRepositories["chatStates"];
   threads: ThreadRepository;
   turns: TurnRepository;
   blocks: BlockRepository;
@@ -93,6 +93,7 @@ export async function buildThreadSnapshot(
       runState,
       threadUsage,
       status,
+      chatState,
     ] = await Promise.all([
       hub.headSeq(threadId),
       turnGraph(repos.turns).listByThread(threadId),
@@ -108,6 +109,7 @@ export async function buildThreadSnapshot(
       statusReader.readRunState(threadId),
       repos.modelResponses.sumUsageByThread(threadId),
       statusReader.read(threadId),
+      repos.chatStates.read(threadId),
     ]);
     // Expose handedBackIds if a snapshot hides turns any other way; absence means hand-back to messageFate
     const turns = graph.filter((turn) => !handedBack.has(turn.id));
@@ -145,25 +147,8 @@ export async function buildThreadSnapshot(
         runState,
         resumeAfterSeq,
       },
-      actionRequired: snapshotActionRequired(thread.activeLeafTurnId, graph, handedBack),
+      chatState,
       nextSeq,
     };
   });
-}
-
-function snapshotActionRequired(
-  activeLeafTurnId: TurnId | null,
-  turns: Turn[],
-  handedBack: ReadonlySet<string>,
-): boolean {
-  let turn = turns.find((candidate) => candidate.id === activeLeafTurnId);
-  const visited = new Set<string>();
-  const activeLineage: Array<Pick<Turn, "role" | "status">> = [];
-  while (turn && !visited.has(turn.id)) {
-    visited.add(turn.id);
-    if (!handedBack.has(turn.id) && !turn.forgottenBy)
-      activeLineage.push({ role: turn.role, status: turn.status });
-    turn = turns.find((candidate) => candidate.id === turn?.prevTurnId);
-  }
-  return isThreadActionRequired({ activeLineage });
 }

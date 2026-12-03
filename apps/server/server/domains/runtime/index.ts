@@ -82,6 +82,7 @@ export type {
 } from "./loop/ports.js";
 export { DEFAULT_LEASE_TTL_MS } from "./loop/ports.js";
 export {
+  cacheColdAt,
   createPrefixCacheStateService,
   type DerivePrefixCacheStateInput,
   derivePrefixCacheState,

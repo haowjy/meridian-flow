@@ -69,7 +69,7 @@ it("a warm switch joins from the cached snapshot without rewinding the list row"
       turns: [],
       asks: [],
       nextSeq: "5",
-      actionRequired: false,
+      chatState: { state: "your_turn", reason: null, coldAt: null, toReview: 0 },
       liveState: { runningTurnId: null, resumeAfterSeq: "5", runState: idle },
     }) as never;
   const requests: string[] = [];

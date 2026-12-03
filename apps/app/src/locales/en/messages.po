@@ -83,6 +83,11 @@ msgstr "{0, plural, one {# call} other {# calls}}"
 msgid "{0, plural, one {# change applied.} other {# changes applied.}}"
 msgstr "{0, plural, one {# change applied.} other {# changes applied.}}"
 
+#. placeholder {0}: chatState.toReview
+#: src/features/project/shell/sidebar/ChatsBody.tsx
+msgid "{0, plural, one {# change to review} other {# changes to review}}"
+msgstr "{0, plural, one {# change to review} other {# changes to review}}"
+
 #. placeholder {0}: subject.count
 #: src/features/draft-review/CommandNotice.tsx
 msgid "{0, plural, one {# document discarded.} other {# documents discarded.}}"
@@ -544,8 +549,12 @@ msgid "{needsLook, plural, one {# needs review} other {# need review}}"
 msgstr "{needsLook, plural, one {# needs review} other {# need review}}"
 
 #: src/features/project/shell/sidebar/WorkScopePicker.tsx
-msgid "{needsYou} waiting on you"
-msgstr "{needsYou} waiting on you"
+msgid "{needsYou, plural, one {# needs you} other {# need you}}"
+msgstr "{needsYou, plural, one {# needs you} other {# need you}}"
+
+#: src/features/project/shell/sidebar/WorkScopePicker.tsx
+#~ msgid "{needsYou} waiting on you"
+#~ msgstr "{needsYou} waiting on you"
 
 #: src/features/agents/SaveResult.tsx
 msgid "{path} added"
@@ -1049,6 +1058,10 @@ msgstr "Archived Work {name}"
 msgid "Asking the server for its tools…"
 msgstr "Asking the server for its tools…"
 
+#: src/components/app/ChatStateMark.tsx
+msgid "Asking you a question"
+msgstr "Asking you a question"
+
 #: src/features/chat/useLiveTurnAnnouncements.ts
 msgid "Assistant is thinking"
 msgstr "Assistant is thinking"
@@ -1200,6 +1213,7 @@ msgstr "Brainstorm away"
 msgid "Breadcrumb"
 msgstr "Breadcrumb"
 
+#: src/features/project/shell/MainHeader.tsx
 #: src/features/project/side/SideHeader.tsx
 msgid "Browse files"
 msgstr "Browse files"
@@ -2148,7 +2162,6 @@ msgstr "Couldn’t load plans."
 msgid "Couldn't load properties."
 msgstr "Couldn't load properties."
 
-#: src/features/project/context/RecentDocumentsLanding.tsx
 #: src/features/project/side/DocumentChoices.tsx
 msgid "Couldn't load recent documents."
 msgstr "Couldn't load recent documents."
@@ -2313,8 +2326,8 @@ msgid "Couldn't read that page."
 msgstr "Couldn't read that page."
 
 #: src/features/project/context/RecentDocumentsLanding.tsx
-msgid "Couldn't refresh recent documents."
-msgstr "Couldn't refresh recent documents."
+#~ msgid "Couldn't refresh recent documents."
+#~ msgstr "Couldn't refresh recent documents."
 
 #: src/features/connections/ConnectionRow.tsx
 msgid "Couldn't remove it."
@@ -3215,6 +3228,8 @@ msgid "File too large (limit: {limit})"
 msgstr "File too large (limit: {limit})"
 
 #: src/features/chat/ChatFilesMenu.tsx
+#: src/features/project/side/DocumentChoices.tsx
+#: src/features/project/side/SideExplorer.tsx
 #: src/features/project/side/SidePicker.tsx
 #: src/features/public-outputs/PublicOutputRoute.tsx
 #: src/features/public-outputs/WebGamePlayer.tsx
@@ -3301,6 +3316,10 @@ msgstr "Folder name"
 #: src/features/import/reason-copy.ts
 msgid "Folder not found"
 msgstr "Folder not found"
+
+#: src/features/project/side/SideExplorer.tsx
+msgid "Folder path"
+msgstr "Folder path"
 
 #: src/features/import/ImportPanel.tsx
 #: src/features/project/context/ContextEntryActions.tsx
@@ -3840,8 +3859,8 @@ msgid "Loading recent chats"
 msgstr "Loading recent chats"
 
 #: src/features/project/context/RecentDocumentsLanding.tsx
-msgid "Loading recent documents"
-msgstr "Loading recent documents"
+#~ msgid "Loading recent documents"
+#~ msgstr "Loading recent documents"
 
 #: src/features/editor/surfaces/link/AtReferenceMenu.tsx
 msgid "Loading references…"
@@ -4208,6 +4227,10 @@ msgstr "Needs port 443"
 msgid "Needs sign-in"
 msgstr "Needs sign-in"
 
+#: src/components/app/ChatStateMark.tsx
+msgid "Needs you"
+msgstr "Needs you"
+
 #: src/features/outputs/OutputLinksTab.tsx
 msgid "Never"
 msgstr "Never"
@@ -4234,8 +4257,8 @@ msgstr "New Agent"
 msgid "New chat"
 msgstr "New chat"
 
-#: src/features/project/context/RecentDocumentsLanding.tsx
 #: src/features/project/shell/MainTabStrip.tsx
+#: src/features/project/side/DocumentChoices.tsx
 msgid "New document"
 msgstr "New document"
 
@@ -4636,8 +4659,8 @@ msgid "Nothing matches “{search}”."
 msgstr "Nothing matches “{search}”."
 
 #: src/features/project/context/RecentDocumentsLanding.tsx
-msgid "Nothing opened yet"
-msgstr "Nothing opened yet"
+#~ msgid "Nothing opened yet"
+#~ msgstr "Nothing opened yet"
 
 #: src/features/agents/SaveResult.tsx
 msgid "Nothing saved in {label}"
@@ -4734,12 +4757,12 @@ msgid "Open {title}"
 msgstr "Open {title}"
 
 #: src/features/project/context/RecentDocumentsLanding.tsx
-msgid "Open a document or start a new one"
-msgstr "Open a document or start a new one"
+#~ msgid "Open a document or start a new one"
+#~ msgstr "Open a document or start a new one"
 
 #: src/features/project/context/RecentDocumentsLanding.tsx
-msgid "Open a document to read"
-msgstr "Open a document to read"
+#~ msgid "Open a document to read"
+#~ msgstr "Open a document to read"
 
 #: src/features/public-outputs/VideoExportView.tsx
 msgid "Open asset"
@@ -4858,6 +4881,7 @@ msgstr "Other drafts"
 msgid "Other…"
 msgstr "Other…"
 
+#: src/components/app/ChatStateMark.tsx
 #: src/features/chat/chat-card-copy.ts
 msgid "Out of credits"
 msgstr "Out of credits"
@@ -5191,14 +5215,11 @@ msgstr "Reasoning on {0}"
 msgid "Recent activity"
 msgstr "Recent activity"
 
-#: src/features/project/chat/RecentChatsLanding.tsx
 #: src/features/project/mobile/ChatBreadcrumb.tsx
 #: src/features/project/shell/MainHeader.tsx
 msgid "Recent chats"
 msgstr "Recent chats"
 
-#: src/features/project/context/RecentDocumentsLanding.tsx
-#: src/features/project/shell/MainHeader.tsx
 #: src/features/project/side/DocumentChoices.tsx
 msgid "Recently opened"
 msgstr "Recently opened"
@@ -5506,7 +5527,6 @@ msgstr "Results"
 #: src/features/project/context/ContextDocumentHost.tsx
 #: src/features/project/context/CopyRows.tsx
 #: src/features/project/context/open-project-document.ts
-#: src/features/project/context/RecentDocumentsLanding.tsx
 #: src/features/project/ProjectCreationNotice.tsx
 #: src/features/project/routing/ProjectRouteBoundary.tsx
 #: src/features/project/shell/sidebar/ChatsBody.tsx
@@ -7359,8 +7379,8 @@ msgid "Waiting for your review"
 msgstr "Waiting for your review"
 
 #: src/features/project/shell/sidebar/ChatsBody.tsx
-msgid "Waiting on you"
-msgstr "Waiting on you"
+#~ msgid "Waiting on you"
+#~ msgstr "Waiting on you"
 
 #: src/features/import/import-presentation.ts
 msgid "Waiting to organize {name}"
@@ -7493,8 +7513,8 @@ msgstr "Work unavailable"
 msgid "Work was closed"
 msgstr "Work was closed"
 
+#: src/components/app/ChatStateMark.tsx
 #: src/features/chat/SpawnReportCard.tsx
-#: src/features/project/shell/sidebar/ChatsBody.tsx
 msgid "Working"
 msgstr "Working"
 

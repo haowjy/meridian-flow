@@ -163,7 +163,7 @@ export function snapshotOf(
       runState: recordOf({ version: seq, ...o.record }),
       resumeAfterSeq: seq,
     },
-    actionRequired: false,
+    chatState: { state: "your_turn", reason: null, coldAt: null, toReview: 0 },
     nextSeq: String(Number(seq) + 1),
     ancestors: [],
   };

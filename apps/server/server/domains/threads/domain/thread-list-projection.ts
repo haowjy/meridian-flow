@@ -1,10 +1,9 @@
-import type { Thread, ThreadListItem } from "@meridian/contracts/threads";
+import type { ChatState, Thread, ThreadListItem } from "@meridian/contracts/threads";
 
 export interface ThreadListProjectionInput {
   thread: Thread;
   workTitle: string | null;
-  actionRequired: boolean;
-  runningTurnId: string | null;
+  chatState: ChatState;
 }
 
 export function toThreadListItem(input: ThreadListProjectionInput): ThreadListItem {
@@ -14,7 +13,6 @@ export function toThreadListItem(input: ThreadListProjectionInput): ThreadListIt
       input.thread.workId && input.workTitle
         ? { id: input.thread.workId, title: input.workTitle }
         : null,
-    actionRequired: input.actionRequired,
-    runningTurnId: input.runningTurnId,
+    chatState: input.chatState,
   };
 }
