@@ -66,10 +66,8 @@ export type ChangesScope = {
   drafts: readonly { id: string; name: string | null }[];
   count: number;
   space: DraftListScope | null;
-  home: DraftListScope | null;
   attached: readonly DraftListScope[];
   spaceCount: number;
-  homeCount: number;
   attachedCount: number;
   elsewhere: { work: Work; count: number } | null;
 };
@@ -131,10 +129,8 @@ export function useChangesScope(projectId: string, chatThreadId: string | null):
       drafts,
       count,
       space,
-      home: null,
       attached,
       spaceCount,
-      homeCount: 0,
       attachedCount,
       elsewhere,
     };

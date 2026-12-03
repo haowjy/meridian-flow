@@ -552,10 +552,6 @@ msgstr "{needsLook, plural, one {# needs review} other {# need review}}"
 msgid "{needsYou, plural, one {# needs you} other {# need you}}"
 msgstr "{needsYou, plural, one {# needs you} other {# need you}}"
 
-#: src/features/project/shell/sidebar/WorkScopePicker.tsx
-#~ msgid "{needsYou} waiting on you"
-#~ msgstr "{needsYou} waiting on you"
-
 #: src/features/agents/SaveResult.tsx
 msgid "{path} added"
 msgstr "{path} added"
@@ -575,10 +571,6 @@ msgstr "{pending, plural, one {# change to review} other {# changes to review}}"
 #: src/features/project/shell/sidebar/AttachedSpacesSource.tsx
 msgid "{pendingCount, plural, one {# change to review} other {# changes to review}}"
 msgstr "{pendingCount, plural, one {# change to review} other {# changes to review}}"
-
-#: src/features/project/shell/sidebar/AttachedSpacesSource.tsx
-msgid "{pendingCount, plural, one {This space has # pending draft change. After detaching, it can't be applied and will remain discardable here.} other {This space has # pending draft changes. After detaching, they can't be applied and will remain discardable here.}}"
-msgstr "{pendingCount, plural, one {This space has # pending draft change. After detaching, it can't be applied and will remain discardable here.} other {This space has # pending draft changes. After detaching, they can't be applied and will remain discardable here.}}"
 
 #: src/features/chat/ask/AskTakeover.tsx
 #: src/features/draft-review/ReviewStepper.tsx
@@ -1173,10 +1165,6 @@ msgstr "Between {0} and {1}."
 msgid "Billing"
 msgstr "Billing"
 
-#: src/features/home/NewProjectView.tsx
-#~ msgid "Blank"
-#~ msgstr "Blank"
-
 #. placeholder {0}: range[0]
 #: src/features/chat/command-descriptor.ts
 msgid "Block {0}"
@@ -1208,10 +1196,6 @@ msgstr "Blog"
 #: src/features/editor/surfaces/toolbar/toolbar-copy.ts
 msgid "Bold"
 msgstr "Bold"
-
-#: src/features/home/NewProjectView.tsx
-#~ msgid "Book"
-#~ msgstr "Book"
 
 #: src/features/chat/composer/placeholders.ts
 msgid "Brainstorm away"
@@ -1379,7 +1363,6 @@ msgstr "Can't restore into {destinationName}"
 #: src/features/project/context/entry-drag/DropChoiceMenu.tsx
 #: src/features/project/context/ExtractToSpaceDialog.tsx
 #: src/features/project/sharing/ShareSpaceDialog.tsx
-#: src/features/project/shell/sidebar/AttachedSpacesSource.tsx
 #: src/features/project/shell/sidebar/AttachSpaceDialog.tsx
 #: src/features/project/shell/sidebar/TrashSource.tsx
 #: src/features/public-outputs/PublicOutputRoute.tsx
@@ -1481,17 +1464,9 @@ msgstr "Changes"
 msgid "Changes couldn’t load."
 msgstr "Changes couldn’t load."
 
-#: src/features/project/shell/sidebar/ChangesSource.tsx
-#~ msgid "Changes in {name}"
-#~ msgstr "Changes in {name}"
-
 #: src/features/draft-review/ReviewStepper.tsx
 msgid "Changes in this chapter"
 msgstr "Changes in this chapter"
-
-#: src/features/project/shell/sidebar/ChangesSource.tsx
-#~ msgid "Changes in this chat"
-#~ msgstr "Changes in this chat"
 
 #: src/features/draft-review/ReviewStepper.tsx
 msgid "Changes in this draft"
@@ -2000,10 +1975,6 @@ msgid "Couldn't create link"
 msgstr "Couldn't create link"
 
 #: src/features/outputs/CreateOutputDialog.tsx
-#~ msgid "Couldn't create output"
-#~ msgstr "Couldn't create output"
-
-#: src/features/outputs/CreateOutputDialog.tsx
 msgid "Couldn't create output."
 msgstr "Couldn't create output."
 
@@ -2333,10 +2304,6 @@ msgstr "Couldn't read report from {line}"
 #: src/features/chat/web-renderers.tsx
 msgid "Couldn't read that page."
 msgstr "Couldn't read that page."
-
-#: src/features/project/context/RecentDocumentsLanding.tsx
-#~ msgid "Couldn't refresh recent documents."
-#~ msgstr "Couldn't refresh recent documents."
 
 #: src/features/connections/ConnectionRow.tsx
 msgid "Couldn't remove it."
@@ -2816,19 +2783,6 @@ msgstr "Destination deleted"
 #: src/features/project/shell/sidebar/AttachedSpacesSource.tsx
 msgid "Detach"
 msgstr "Detach"
-
-#. placeholder {0}: mount.targetName
-#: src/features/project/shell/sidebar/AttachedSpacesSource.tsx
-msgid "Detach {0}?"
-msgstr "Detach {0}?"
-
-#: src/features/project/shell/sidebar/AttachedSpacesSource.tsx
-msgid "Detached"
-msgstr "Detached"
-
-#: src/features/project/shell/sidebar/AttachedSpacesSource.tsx
-msgid "Detached space"
-msgstr "Detached space"
 
 #: src/features/editor/surfaces/objects/ObjectLightbox.tsx
 #: src/features/editor/surfaces/slash/slash-catalog-copy.ts
@@ -3884,10 +3838,6 @@ msgstr "Loading preview…"
 msgid "Loading recent chats"
 msgstr "Loading recent chats"
 
-#: src/features/project/context/RecentDocumentsLanding.tsx
-#~ msgid "Loading recent documents"
-#~ msgstr "Loading recent documents"
-
 #: src/features/editor/surfaces/link/AtReferenceMenu.tsx
 msgid "Loading references…"
 msgstr "Loading references…"
@@ -4496,10 +4446,6 @@ msgstr "No outputs yet"
 msgid "No outputs yet."
 msgstr "No outputs yet."
 
-#: src/features/project/shell/sidebar/ChangesSource.tsx
-#~ msgid "No pending changes."
-#~ msgstr "No pending changes."
-
 #: src/features/billing/BillingPage.tsx
 msgid "No plans available."
 msgstr "No plans available."
@@ -4684,10 +4630,6 @@ msgstr "Nothing in the trash."
 msgid "Nothing matches “{search}”."
 msgstr "Nothing matches “{search}”."
 
-#: src/features/project/context/RecentDocumentsLanding.tsx
-#~ msgid "Nothing opened yet"
-#~ msgstr "Nothing opened yet"
-
 #: src/features/agents/SaveResult.tsx
 msgid "Nothing saved in {label}"
 msgstr "Nothing saved in {label}"
@@ -4781,14 +4723,6 @@ msgstr "Open {named} ({0})"
 #: src/features/home/ProjectLibrary.tsx
 msgid "Open {title}"
 msgstr "Open {title}"
-
-#: src/features/project/context/RecentDocumentsLanding.tsx
-#~ msgid "Open a document or start a new one"
-#~ msgstr "Open a document or start a new one"
-
-#: src/features/project/context/RecentDocumentsLanding.tsx
-#~ msgid "Open a document to read"
-#~ msgstr "Open a document to read"
 
 #: src/features/public-outputs/VideoExportView.tsx
 msgid "Open asset"
@@ -6232,10 +6166,6 @@ msgstr "Start new"
 msgid "Start writing…"
 msgstr "Start writing…"
 
-#: src/features/home/NewProjectView.tsx
-#~ msgid "Starter template"
-#~ msgstr "Starter template"
-
 #: src/features/editor/surfaces/slash/slash-catalog-copy.ts
 msgid "stat block"
 msgstr "stat block"
@@ -7368,10 +7298,6 @@ msgstr "Versions"
 msgid "Video export"
 msgstr "Video export"
 
-#: src/features/home/NewProjectView.tsx
-#~ msgid "Video Series"
-#~ msgstr "Video Series"
-
 #: src/features/project/shell/WorkspaceNavBody.tsx
 msgid "View spaces"
 msgstr "View spaces"
@@ -7404,10 +7330,6 @@ msgstr "Waiting for review in the deleted Work. Restore it to review the change.
 msgid "Waiting for your review"
 msgstr "Waiting for your review"
 
-#: src/features/project/shell/sidebar/ChatsBody.tsx
-#~ msgid "Waiting on you"
-#~ msgstr "Waiting on you"
-
 #: src/features/import/import-presentation.ts
 msgid "Waiting to organize {name}"
 msgstr "Waiting to organize {name}"
@@ -7432,10 +7354,6 @@ msgstr "Was {was}"
 #: src/features/outputs/output-labels.ts
 msgid "Web game"
 msgstr "Web game"
-
-#: src/features/home/NewProjectView.tsx
-#~ msgid "Web Game"
-#~ msgstr "Web Game"
 
 #: src/features/chat/web-renderers.tsx
 msgid "Web search failed."
@@ -7552,10 +7470,6 @@ msgstr "Works couldn’t load"
 #: src/features/project/shell/LeftSidebar.tsx
 msgid "Workspace navigation"
 msgstr "Workspace navigation"
-
-#: src/features/home/NewProjectView.tsx
-#~ msgid "World"
-#~ msgstr "World"
 
 #: src/features/editor/surfaces/objects/fence-menu-items.tsx
 msgid "Wrap lines"

@@ -78,7 +78,6 @@ export function usePressCommands({
   surface,
   listId = null,
   treeList = null,
-  targetSpaceId = null,
 }: {
   projectId: string;
   work: Work | null;
@@ -87,7 +86,6 @@ export function usePressCommands({
   surface: NoticeSurface["kind"];
   listId?: string | null;
   treeList?: TreeListRef | null;
-  targetSpaceId?: string | null;
 }) {
   const draftsKey = draftList.join(",");
   const owner = useDraftCommandOwner();
@@ -175,7 +173,6 @@ export function usePressCommands({
       const candidates: TreeListRef[] = [
         ...(treeList ? [treeList] : []),
         { kind: "project", projectId },
-        treeLists.account,
       ];
       for (const list of candidates)
         for (const draft of drafts) {
@@ -274,7 +271,7 @@ export function usePressCommands({
       const pressed = pressDrafts(scope);
       const acknowledgements = capturePressEdits(
         registry,
-        targetSpaceId ?? projectId,
+        treeList?.kind === "project" ? treeList.projectId : projectId,
         pressed,
         scope,
       );
@@ -406,8 +403,6 @@ export function usePressCommands({
             projectId,
             draftId: noticeKey,
             surface: where,
-            listId: scopedNoticeId,
-            targetSpaceId,
             trashed: pressed.trashed,
             change: scope.kind === "change",
             wholeDraft: scope.kind === "draft" || scope.kind === "work",
@@ -421,8 +416,6 @@ export function usePressCommands({
             projectId,
             draftId: noticeKey,
             surface: where,
-            listId: scopedNoticeId,
-            targetSpaceId,
             scope: scope.kind === "change" ? "change" : "draft",
             name: input.name ?? named(documentId),
             count: changed.length,
@@ -559,7 +552,6 @@ export function usePressCommands({
     surface,
     listId,
     treeList,
-    targetSpaceId,
   ]);
 }
 

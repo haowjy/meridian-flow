@@ -552,10 +552,6 @@ msgstr ""
 msgid "{needsYou, plural, one {# needs you} other {# need you}}"
 msgstr ""
 
-#: src/features/project/shell/sidebar/WorkScopePicker.tsx
-#~ msgid "{needsYou} waiting on you"
-#~ msgstr ""
-
 #: src/features/agents/SaveResult.tsx
 msgid "{path} added"
 msgstr ""
@@ -575,10 +571,6 @@ msgstr ""
 #: src/features/project/shell/sidebar/AttachedSpacesSource.tsx
 msgid "{pendingCount, plural, one {# change to review} other {# changes to review}}"
 msgstr "{pendingCount, plural, other {# 项待审阅更改}}"
-
-#: src/features/project/shell/sidebar/AttachedSpacesSource.tsx
-msgid "{pendingCount, plural, one {This space has # pending draft change. After detaching, it can't be applied and will remain discardable here.} other {This space has # pending draft changes. After detaching, they can't be applied and will remain discardable here.}}"
-msgstr "{pendingCount, plural, other {此空间有 # 项待审阅草稿更改。取消关联后将无法应用，但仍可在此舍弃。}}"
 
 #: src/features/chat/ask/AskTakeover.tsx
 #: src/features/draft-review/ReviewStepper.tsx
@@ -1173,10 +1165,6 @@ msgstr ""
 msgid "Billing"
 msgstr ""
 
-#: src/features/home/NewProjectView.tsx
-#~ msgid "Blank"
-#~ msgstr ""
-
 #. placeholder {0}: range[0]
 #: src/features/chat/command-descriptor.ts
 msgid "Block {0}"
@@ -1208,10 +1196,6 @@ msgstr ""
 #: src/features/editor/surfaces/toolbar/toolbar-copy.ts
 msgid "Bold"
 msgstr ""
-
-#: src/features/home/NewProjectView.tsx
-#~ msgid "Book"
-#~ msgstr ""
 
 #: src/features/chat/composer/placeholders.ts
 msgid "Brainstorm away"
@@ -1379,7 +1363,6 @@ msgstr ""
 #: src/features/project/context/entry-drag/DropChoiceMenu.tsx
 #: src/features/project/context/ExtractToSpaceDialog.tsx
 #: src/features/project/sharing/ShareSpaceDialog.tsx
-#: src/features/project/shell/sidebar/AttachedSpacesSource.tsx
 #: src/features/project/shell/sidebar/AttachSpaceDialog.tsx
 #: src/features/project/shell/sidebar/TrashSource.tsx
 #: src/features/public-outputs/PublicOutputRoute.tsx
@@ -1481,17 +1464,9 @@ msgstr ""
 msgid "Changes couldn’t load."
 msgstr ""
 
-#: src/features/project/shell/sidebar/ChangesSource.tsx
-#~ msgid "Changes in {name}"
-#~ msgstr ""
-
 #: src/features/draft-review/ReviewStepper.tsx
 msgid "Changes in this chapter"
 msgstr ""
-
-#: src/features/project/shell/sidebar/ChangesSource.tsx
-#~ msgid "Changes in this chat"
-#~ msgstr ""
 
 #: src/features/draft-review/ReviewStepper.tsx
 msgid "Changes in this draft"
@@ -2000,10 +1975,6 @@ msgid "Couldn't create link"
 msgstr "无法创建链接"
 
 #: src/features/outputs/CreateOutputDialog.tsx
-#~ msgid "Couldn't create output"
-#~ msgstr "无法创建发布项"
-
-#: src/features/outputs/CreateOutputDialog.tsx
 msgid "Couldn't create output."
 msgstr "无法创建发布项。"
 
@@ -2333,10 +2304,6 @@ msgstr "无法读取来自 {line} 的报告"
 #: src/features/chat/web-renderers.tsx
 msgid "Couldn't read that page."
 msgstr ""
-
-#: src/features/project/context/RecentDocumentsLanding.tsx
-#~ msgid "Couldn't refresh recent documents."
-#~ msgstr ""
 
 #: src/features/connections/ConnectionRow.tsx
 msgid "Couldn't remove it."
@@ -2816,19 +2783,6 @@ msgstr ""
 #: src/features/project/shell/sidebar/AttachedSpacesSource.tsx
 msgid "Detach"
 msgstr ""
-
-#. placeholder {0}: mount.targetName
-#: src/features/project/shell/sidebar/AttachedSpacesSource.tsx
-msgid "Detach {0}?"
-msgstr "取消关联 {0}？"
-
-#: src/features/project/shell/sidebar/AttachedSpacesSource.tsx
-msgid "Detached"
-msgstr "已取消关联"
-
-#: src/features/project/shell/sidebar/AttachedSpacesSource.tsx
-msgid "Detached space"
-msgstr "已取消关联的空间"
 
 #: src/features/editor/surfaces/objects/ObjectLightbox.tsx
 #: src/features/editor/surfaces/slash/slash-catalog-copy.ts
@@ -3884,10 +3838,6 @@ msgstr ""
 msgid "Loading recent chats"
 msgstr ""
 
-#: src/features/project/context/RecentDocumentsLanding.tsx
-#~ msgid "Loading recent documents"
-#~ msgstr ""
-
 #: src/features/editor/surfaces/link/AtReferenceMenu.tsx
 msgid "Loading references…"
 msgstr ""
@@ -4496,10 +4446,6 @@ msgstr "暂无发布项"
 msgid "No outputs yet."
 msgstr "暂无发布项。"
 
-#: src/features/project/shell/sidebar/ChangesSource.tsx
-#~ msgid "No pending changes."
-#~ msgstr ""
-
 #: src/features/billing/BillingPage.tsx
 msgid "No plans available."
 msgstr ""
@@ -4684,10 +4630,6 @@ msgstr ""
 msgid "Nothing matches “{search}”."
 msgstr ""
 
-#: src/features/project/context/RecentDocumentsLanding.tsx
-#~ msgid "Nothing opened yet"
-#~ msgstr ""
-
 #: src/features/agents/SaveResult.tsx
 msgid "Nothing saved in {label}"
 msgstr "未保存 {label} 中的任何改动"
@@ -4781,14 +4723,6 @@ msgstr ""
 #: src/features/home/ProjectLibrary.tsx
 msgid "Open {title}"
 msgstr ""
-
-#: src/features/project/context/RecentDocumentsLanding.tsx
-#~ msgid "Open a document or start a new one"
-#~ msgstr ""
-
-#: src/features/project/context/RecentDocumentsLanding.tsx
-#~ msgid "Open a document to read"
-#~ msgstr "打开一个文档以阅读"
 
 #: src/features/public-outputs/VideoExportView.tsx
 msgid "Open asset"
@@ -6232,10 +6166,6 @@ msgstr "开始新会话"
 msgid "Start writing…"
 msgstr ""
 
-#: src/features/home/NewProjectView.tsx
-#~ msgid "Starter template"
-#~ msgstr ""
-
 #: src/features/editor/surfaces/slash/slash-catalog-copy.ts
 msgid "stat block"
 msgstr ""
@@ -7368,10 +7298,6 @@ msgstr ""
 msgid "Video export"
 msgstr "视频导出包"
 
-#: src/features/home/NewProjectView.tsx
-#~ msgid "Video Series"
-#~ msgstr ""
-
 #: src/features/project/shell/WorkspaceNavBody.tsx
 msgid "View spaces"
 msgstr ""
@@ -7404,10 +7330,6 @@ msgstr ""
 msgid "Waiting for your review"
 msgstr ""
 
-#: src/features/project/shell/sidebar/ChatsBody.tsx
-#~ msgid "Waiting on you"
-#~ msgstr ""
-
 #: src/features/import/import-presentation.ts
 msgid "Waiting to organize {name}"
 msgstr ""
@@ -7432,10 +7354,6 @@ msgstr ""
 #: src/features/outputs/output-labels.ts
 msgid "Web game"
 msgstr "网页游戏"
-
-#: src/features/home/NewProjectView.tsx
-#~ msgid "Web Game"
-#~ msgstr ""
 
 #: src/features/chat/web-renderers.tsx
 msgid "Web search failed."
@@ -7552,10 +7470,6 @@ msgstr ""
 #: src/features/project/shell/LeftSidebar.tsx
 msgid "Workspace navigation"
 msgstr ""
-
-#: src/features/home/NewProjectView.tsx
-#~ msgid "World"
-#~ msgstr ""
 
 #: src/features/editor/surfaces/objects/fence-menu-items.tsx
 msgid "Wrap lines"

@@ -298,50 +298,59 @@ export function ReadableProjectRoute({ project, user }: ReadableProjectRouteProp
     if (mountAlias) {
       if (spaceMounts.isLoading) return undefined;
       if (!activeMount) return { kind: "absent" };
-      const file =
-        draftItem !== undefined
-          ? (mountedReviewTree.tree?.findDocument(closingDocumentId) ?? null)
-          : null;
-      if (!file) {
-        if (!mountedReviewTree.isComplete || draftItem === undefined) return undefined;
-        if (endUndecided && standing.kind !== "in-trash" && standing.kind !== "purged")
-          return undefined;
-        return { kind: "absent" };
-      }
-      return resolveReplayAddress({
-        projectId: activeMount.targetSpaceId,
-        accountId: user.userId,
-        destination: {
-          kind: "document",
-          scheme: "space",
-          mountAlias: activeMount.alias,
-          path: file.path,
-        },
-        workId: null,
-        rootThreadId: null,
-        tree: mountedReviewTree,
-        boundDocumentId: closingDocumentId,
-      });
     }
-    const place = draftItem !== undefined ? reviewTree.find(closingDocumentId) : null;
-    if (!place) {
-      if (!reviewTree.isComplete || draftItem === undefined) return undefined;
+    const isComplete = mountAlias ? mountedReviewTree.isComplete : reviewTree.isComplete;
+    let resolved: {
+      projectId: string;
+      destination: Extract<ProjectDestination, { kind: "document" }>;
+      workId: string | null;
+      rootThreadId: string | null;
+      tree: TreeViewResult;
+    } | null = null;
+    if (draftItem !== undefined) {
+      if (mountAlias && activeMount) {
+        const file = mountedReviewTree.tree?.findDocument(closingDocumentId) ?? null;
+        if (file) {
+          resolved = {
+            projectId: activeMount.targetSpaceId,
+            destination: {
+              kind: "document",
+              scheme: "space",
+              mountAlias: activeMount.alias,
+              path: file.path,
+            },
+            workId: null,
+            rootThreadId: null,
+            tree: mountedReviewTree,
+          };
+        }
+      } else {
+        const place = reviewTree.find(closingDocumentId);
+        if (place) {
+          const owner = ownerOfSource(place.source);
+          resolved = {
+            projectId,
+            destination: {
+              kind: "document",
+              scheme: place.source.scheme,
+              path: place.file.path,
+            },
+            workId: owner.workId ?? null,
+            rootThreadId: owner.rootThreadId ?? null,
+            tree: { tree: reviewTree.tree(place.source.id), isComplete: true, isError: false },
+          };
+        }
+      }
+    }
+    if (!resolved) {
+      if (!isComplete || draftItem === undefined) return undefined;
       if (endUndecided && standing.kind !== "in-trash" && standing.kind !== "purged")
         return undefined;
       return { kind: "absent" };
     }
-    const owner = ownerOfSource(place.source);
     return resolveReplayAddress({
-      projectId,
+      ...resolved,
       accountId: user.userId,
-      destination: {
-        kind: "document",
-        scheme: place.source.scheme,
-        path: place.file.path,
-      },
-      workId: owner.workId ?? null,
-      rootThreadId: owner.rootThreadId ?? null,
-      tree: { tree: reviewTree.tree(place.source.id), isComplete: true, isError: false },
       boundDocumentId: closingDocumentId,
     });
   }, [

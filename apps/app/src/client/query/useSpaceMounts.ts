@@ -4,7 +4,7 @@ import type {
   SpaceMountSummary,
   UpdateSpaceMountInput,
 } from "@meridian/contracts/protocol";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { type QueryClient, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useMemo } from "react";
 import {
   attachSpaceMount,
@@ -18,6 +18,14 @@ import { buildTreeView, withoutSystemPaths } from "@/core/project-tree/tree-view
 import { listIsReadable } from "@/core/tree-list/standing";
 import { projectQueryKeys } from "./project-query-keys";
 import { type TreeViewResult, treeRootId, useTreeList } from "./useProjectTree";
+import { refreshWorksSnapshot } from "./works-projection-acquisition";
+
+export function refreshMountDraftQueries(queryClient: QueryClient, projectId: string) {
+  void queryClient.invalidateQueries({ queryKey: projectQueryKeys.mounts(projectId) });
+  void queryClient.invalidateQueries({ queryKey: projectQueryKeys.draftsOf(projectId) });
+  void queryClient.invalidateQueries({ queryKey: projectQueryKeys.workDraftsOf(projectId) });
+  void refreshWorksSnapshot(queryClient, projectId).catch(() => undefined);
+}
 
 const EMPTY_MOUNTS: readonly SpaceMountSummary[] = [];
 
@@ -78,8 +86,7 @@ export function useAttachSpaceMount(projectId: string) {
   return useMutation({
     mutationFn: (input: AttachSpaceMountInput) => attachSpaceMount(projectId, input),
     onSuccess: () => {
-      void queryClient.invalidateQueries({ queryKey: projectQueryKeys.mounts(projectId) });
-      void queryClient.invalidateQueries({ queryKey: projectQueryKeys.draftsOf(projectId) });
+      refreshMountDraftQueries(queryClient, projectId);
     },
   });
 }
@@ -90,8 +97,7 @@ export function useUpdateSpaceMount(projectId: string) {
     mutationFn: ({ nodeId, ...input }: UpdateSpaceMountInput & { nodeId: string }) =>
       updateSpaceMount(projectId, nodeId, input),
     onSuccess: () => {
-      void queryClient.invalidateQueries({ queryKey: projectQueryKeys.mounts(projectId) });
-      void queryClient.invalidateQueries({ queryKey: projectQueryKeys.draftsOf(projectId) });
+      refreshMountDraftQueries(queryClient, projectId);
     },
   });
 }
@@ -101,8 +107,7 @@ export function useDetachSpaceMount(projectId: string) {
   return useMutation({
     mutationFn: (nodeId: string) => detachSpaceMount(projectId, nodeId),
     onSuccess: () => {
-      void queryClient.invalidateQueries({ queryKey: projectQueryKeys.mounts(projectId) });
-      void queryClient.invalidateQueries({ queryKey: projectQueryKeys.draftsOf(projectId) });
+      refreshMountDraftQueries(queryClient, projectId);
     },
   });
 }

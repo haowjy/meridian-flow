@@ -1,8 +1,8 @@
 # Sidebar version: the Live/Draft chip
 
 The shell's one version state above a single document (`features/project/tree-version.tsx`).
-It decides which Space, attached Space, and Your files trees the sidebar shows and acts on, and
-which version a page shows. Scratch stays Live. Change the code and this page together.
+It decides which Space and attached Space trees the sidebar shows and acts on, and
+which version a page shows. Your files and Scratch stay Live. Change the code and this page together.
 
 The sidebar shows it as the page's version chip (`DraftSwitcher`, drawn by `TreeVersionChip`
 beside Changes, outside the tab strip so it never scrolls away): it names the version showing,
@@ -25,7 +25,7 @@ Work's draft. "The toggle" below means this state, whichever chip sets it.
 ```mermaid
 stateDiagram-v2
     [*] --> Live
-    note right of Live: Toggle affects Space, attached Spaces, and Your files; Scratch stays Live
+    note right of Live: Toggle affects Space and attached Spaces; Your files and Scratch stay Live
     Live --> Draft: the Work's draft picked in a chip, or one of its drafts opened
     Live --> Draft: scope's draft owner changes (Work pick, chat switch, new chat), it has pending changes, the chat is not Auto-apply
     Live --> ShownLive: scope's draft owner changes, nothing pending in the new scope

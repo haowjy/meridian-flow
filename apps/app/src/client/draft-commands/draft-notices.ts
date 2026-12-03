@@ -16,8 +16,6 @@ type Base = {
   projectId: string;
   draftId: string;
   surface: NoticeSurface;
-  listId?: string | null;
-  targetSpaceId?: string | null;
 };
 
 export const workNoticeKey = (workId: string) => `work:${workId}`;
@@ -48,8 +46,6 @@ type DiscardInput = {
   projectId: string;
   draftId: string;
   surface: NoticeSurface;
-  listId?: string | null;
-  targetSpaceId?: string | null;
   scope: "draft" | "change" | "deleted";
   name: string;
   count?: number;
@@ -77,14 +73,6 @@ export class DraftNotices {
 
   get(draftId: string): DraftNotice | null {
     return this.notices.get(draftId) ?? null;
-  }
-
-  forProject(projectId: string): DraftNotice[] {
-    const matched: DraftNotice[] = [];
-    for (const notice of this.notices.values()) {
-      if (notice.projectId === projectId) matched.push(notice);
-    }
-    return matched;
   }
 
   forDocument(

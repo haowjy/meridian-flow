@@ -13,7 +13,6 @@ import {
   useRef,
   useState,
 } from "react";
-import { useAccountId } from "@/client/account/account-context";
 import {
   scratchListOf,
   type TreeViewResult,
@@ -89,7 +88,6 @@ type WriteSources = {
   writable: Record<TreeKey, boolean>;
   changes: ChangesScope;
   changesCommands: WorkDraftCommands;
-  homeCommands: WorkDraftCommands;
 };
 
 const WriteSourcesContext = createContext<WriteSources | null>(null);
@@ -189,38 +187,6 @@ function SpaceDraftHeader() {
   );
 }
 
-function HomeDraftHeader() {
-  const accountId = useAccountId();
-  const { projectId, chatThreadId, changes, homeCommands, activeDocumentId, onPicked } =
-    useWriteSources();
-  const shownDraft = useShownDraft(projectId, chatThreadId);
-  const homeTreeList = useMemo(
-    () => ({ kind: "account" as const, userId: accountId }),
-    [accountId],
-  );
-  const listFilter = useMemo(
-    () => ({ listId: changes.home?.listId ?? null }),
-    [changes.home?.listId],
-  );
-  return (
-    <ChangesSource
-      key={changes.drafts.map((draft) => draft.id).join()}
-      projectId={projectId}
-      scope={changes}
-      controller={homeCommands}
-      listFilter={listFilter}
-      treeList={homeTreeList}
-      canApply={changes.home?.canApply ?? false}
-      canDiscard={changes.home?.canDiscard ?? false}
-      isOpen={(file) =>
-        file.documentId === activeDocumentId &&
-        shownDraft(file.documentId)?.draftId === file.item.draftId
-      }
-      onPicked={onPicked}
-    />
-  );
-}
-
 function UnfiledActions() {
   const { catalogs, writable, projectId } = useWriteSources();
   const trash = useDeleteContextEntries(projectId);
@@ -298,10 +264,7 @@ const SOURCES: Record<SourceKey, Source> = {
       );
     },
   },
-  home: treeSource("home", {
-    badge: ({ changes }) => changes.homeCount,
-    BeforeTree: HomeDraftHeader,
-  }),
+  home: treeSource("home"),
   agents: {
     label: () => t`Agents`,
     icon: Bot,
@@ -376,7 +339,6 @@ export function SourcesBody({
   | "writable"
   | "changes"
   | "changesCommands"
-  | "homeCommands"
   | "activeDocumentId"
   | "activeMountAlias"
   | "onMountedArea"
@@ -456,11 +418,6 @@ export function SourcesBody({
           : (tabs.find((key) => key === activeScheme) ?? "space")
       : picked;
   if (source !== picked) setPicked(source);
-  const accountId = useAccountId();
-  const homeTreeList = useMemo(
-    () => ({ kind: "account" as const, userId: accountId }),
-    [accountId],
-  );
   const changesDrafts = useMemo(() => changes.drafts.map((draft) => draft.id), [changes.drafts]);
   const changesCommands = usePressCommands({
     projectId,
@@ -468,14 +425,6 @@ export function SourcesBody({
     drafts: changesDrafts,
     surface: "changes",
     listId: changes.space?.listId ?? null,
-  });
-  const homeCommands = usePressCommands({
-    projectId,
-    work: changes.work,
-    drafts: changesDrafts,
-    surface: "changes",
-    listId: changes.home?.listId ?? null,
-    treeList: homeTreeList,
   });
 
   const shell = useShellTreeVersion();
@@ -520,8 +469,7 @@ export function SourcesBody({
   const { openDraftFile } = useItemLauncher();
   const selectFile = useCallback<WriteSources["onSelectFile"]>(
     (scheme, file, options) => {
-      const draft =
-        scheme !== "scratch" && drafting && shell ? shell.draftOf(file.documentId) : null;
+      const draft = scheme === "space" && drafting && shell ? shell.draftOf(file.documentId) : null;
       if (!draft || !shell) return onSelectFile(scheme, file, options);
       openDraftFile(draft, shell.draftId);
       onPicked?.();
@@ -553,7 +501,7 @@ export function SourcesBody({
                 owner: { workId: scheme === "scratch" ? scratchWorkId : editorWorkId },
                 tree,
                 writable: writable[scheme],
-                ...(scheme !== "scratch" && drafting && shell
+                ...(scheme === "space" && drafting && shell
                   ? {
                       view: {
                         kind: "draft" as const,
@@ -604,7 +552,6 @@ export function SourcesBody({
       writable,
       changes,
       changesCommands,
-      homeCommands,
     }),
     [
       projectId,
@@ -620,7 +567,6 @@ export function SourcesBody({
       writable,
       changes,
       changesCommands,
-      homeCommands,
     ],
   );
 
