@@ -356,8 +356,9 @@ export function exitFence(tr: Transaction): boolean {
   const fence = $head.parent;
   const above = $head.node(-1);
   const after = $head.indexAfter(-1);
-  const line = above.contentMatchAt(after).defaultType?.createAndFill();
-  if (!line || !above.canReplaceWith(after, after, line.type)) return false;
+  const paragraph = tr.doc.type.schema.nodes.paragraph;
+  if (!paragraph || !above.canReplaceWith(after, after, paragraph)) return false;
+  const line = paragraph.create();
   const pos = $head.after();
   tr.insert(pos, landAt([line], fence));
   tr.setSelection(Selection.near(tr.doc.resolve(pos + 1))).scrollIntoView();

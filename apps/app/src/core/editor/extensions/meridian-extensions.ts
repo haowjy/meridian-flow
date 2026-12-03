@@ -342,7 +342,7 @@ export const MeridianParagraph = Paragraph.extend({
   },
 });
 
-// One node view for every fence. A fence whose language a diagram provider
+// A manuscript fence whose language a diagram provider
 // claims renders as a diagram and hides its own `<pre>` (the catalog decides
 // which, `../diagrams/diagram-providers.ts`); every other language is the fence
 // itself, lowlight and all. The hazard that once kept this unregistered — a
@@ -352,7 +352,8 @@ export const MeridianCodeBlockLowlight = CodeBlockLowlight.extend({
   name: "code_block",
 
   addNodeView() {
-    return ReactNodeViewRenderer(CodeBlockNodeView);
+    // In a source document, ProseMirror must see replacement of the entire code DOM.
+    return this.editor.schema.nodes.paragraph ? ReactNodeViewRenderer(CodeBlockNodeView) : null;
   },
 
   addCommands() {
@@ -363,10 +364,19 @@ export const MeridianCodeBlockLowlight = CodeBlockLowlight.extend({
           setBlockType(tr, tr.selection.from, tr.selection.to, this.type, attributes),
       toggleCodeBlock:
         (attributes) =>
-        ({ tr, editor }) =>
-          editor.isActive(this.name)
-            ? setBlockType(tr, tr.selection.from, tr.selection.to, editor.schema.nodes.paragraph)
-            : setBlockType(tr, tr.selection.from, tr.selection.to, this.type, attributes),
+        ({ tr, editor }) => {
+          const type = editor.isActive(this.name) ? editor.schema.nodes.paragraph : this.type;
+          return (
+            !!type &&
+            setBlockType(
+              tr,
+              tr.selection.from,
+              tr.selection.to,
+              type,
+              type === this.type ? attributes : undefined,
+            )
+          );
+        },
     };
   },
 
@@ -388,8 +398,9 @@ export const MeridianCodeBlockLowlight = CodeBlockLowlight.extend({
         const atEnd = $from.parentOffset === $from.parent.content.size;
         if (!atEnd || !$from.parent.textContent.endsWith("\n\n")) return false;
         return editor.commands.command(({ tr }) => {
+          if (!exitFence(tr)) return false;
           tr.delete($from.pos - 2, $from.pos);
-          return exitFence(tr);
+          return true;
         });
       },
       ArrowDown: ({ editor }) => {
