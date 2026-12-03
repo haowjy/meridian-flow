@@ -14,7 +14,7 @@ ordinary imports between apps, packages and features, is not listed anywhere.
 - **The app's layers (`routes`, features, `client`, `components`, `core`, `lib`) have no written rule**, and imports run both ways between them, so a feature importing another feature is not a break.
 - **The agent runtime (`domains/runtime`) does not import document, billing or Work code.** Its ties are listed [below](#the-runtimes-ties-to-document-billing-and-work-code).
 
-A new domain import of `lib/`, a cycle edge or a deep import is a regression: remove the import. Prefer deleting a runtime row below to adding one.
+A new domain import of `lib/`, a cycle edge or a deep import is a regression: remove the import.
 
 ## Package-to-app imports
 
@@ -33,8 +33,8 @@ file and counts type-only imports (the runtime can't be lifted out while it need
 compile). Files are under `apps/server/server/domains/runtime/`; a domain is named by its last segment. Test files and test support (`*.test.*`, `__tests__`, `tests`, `fixtures`, `test-support`) don't count.
 The modules are the packages `@meridian/agent-edit` and `@meridian/markup`, the subpath
 `@meridian/contracts/works`, and the server domains `context`, `tree`, `projects`, `file-policy`,
-`packages`, `notices`, `billing` and `storage`. The rows record ties already in main; remove a
-row with its import rather than growing the list.
+`packages`, `notices`, `billing` and `storage`. The rows record ties already in main. Never add
+a row; delete it with its import.
 
 | file | imports |
 |---|---|
