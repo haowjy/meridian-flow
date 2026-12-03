@@ -20,6 +20,8 @@ import {
   transferSpaceOwnership,
   updateSpaceMemberRole,
 } from "@/client/api/space-sharing-api";
+import { useCommands } from "@/client/commands/driver-context";
+import { projectCreationOf } from "./project-commands";
 import { removeProjectFromList } from "./project-list-cache";
 import { projectQueryKeys } from "./project-query-keys";
 import { threadQueryKeys } from "./thread-query-keys";
@@ -38,17 +40,24 @@ export function canCommentSpaceRole(role: SpaceRole | null | undefined): boolean
 
 export function useSpaceRole(projectId: string) {
   const { projects } = useProjectListStatus();
+  const records = useCommands();
   return useMemo(() => {
     const project = projects?.find((entry) => entry.id === projectId) ?? null;
-    const role: SpaceRole | null = project?.role ?? null;
+    const creating =
+      project === null &&
+      records.some((record) => {
+        const creation = projectCreationOf(record);
+        return creation?.projectId === projectId && creation.code === null;
+      });
+    const role: SpaceRole | null = project?.role ?? (creating ? "owner" : null);
     return {
       role,
-      isLoaded: projects !== null,
+      isLoaded: projects !== null || creating,
       isOwner: role === "owner",
       canEditSpace: canEditSpaceRole(role),
       canCommentSpace: canCommentSpaceRole(role),
     };
-  }, [projects, projectId]);
+  }, [projects, records, projectId]);
 }
 
 export function useMountEditable(

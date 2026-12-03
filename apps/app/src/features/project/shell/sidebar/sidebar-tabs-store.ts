@@ -2,7 +2,7 @@ import { create } from "zustand";
 
 export const TREE_TABS = ["space", "attached", "home", "agents"] as const;
 export type TreeTab = (typeof TREE_TABS)[number];
-export type AskedSource = TreeTab | "changes";
+export type AskedSource = TreeTab;
 
 type SidebarTabs = {
   asked: { source: AskedSource } | null;

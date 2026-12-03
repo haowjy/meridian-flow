@@ -12,7 +12,6 @@ import {
   useDraftLists,
   useOwnerDrafts,
 } from "@/client/query/useOwnerDrafts";
-import { useProject } from "@/client/query/useProjectList";
 import { useWorks } from "@/client/query/useWorks";
 import type { ReviewFileTarget } from "@/client/query/work-draft-files";
 import { InlineErrorRow } from "@/components/app/InlineErrorRow";
@@ -51,15 +50,12 @@ import { useOpenProjectDocument } from "../../context/open-project-document";
 import { type NoticePlace, useTreeNoticeWords } from "../../context/use-tree-notice-words";
 import { reviewCount, useDraftsTreeChanges, useShellTreeVersion } from "../../tree-version";
 import { useScopeDraftOwner, useWorkScope } from "../../use-work-scope";
-import { SourcePane } from "./SourcePane";
 
 export type ChangesScope = {
   work: Work | null;
   draftId: string;
   drafts: readonly { id: string; name: string | null }[];
-  heading: string;
   count: number;
-  offered: boolean;
   elsewhere: { work: Work; count: number } | null;
 };
 
@@ -68,7 +64,7 @@ export function useChangesScope(projectId: string, chatThreadId: string | null):
   const lineageCount = useOwnerDrafts(projectId, picked ? "" : draftId, {
     enabled: !picked,
   }).data?.length;
-  const { works, nameOf } = useWorks(projectId);
+  const { works } = useWorks(projectId);
   const chatWorkId = useDisplayedThread(projectId, chatThreadId)?.workId ?? null;
   const shell = useShellTreeVersion();
   const changed = shell?.draftId === draftId && draftId ? shell.changeCount : null;
@@ -87,29 +83,14 @@ export function useChangesScope(projectId: string, chatThreadId: string | null):
       .sort((a, b) => Number(b.id === chatWorkId) - Number(a.id === chatWorkId));
     const other = count === 0 ? others[0] : undefined;
     const elsewhere = other ? { work: other, count: reviewCount(shell, other) } : null;
-    const named = picked ?? (work && !work.isNoWork ? work : null);
-    if (named) {
-      const name = nameOf(named);
-      return {
-        work,
-        draftId,
-        drafts,
-        heading: t`Changes in ${name}`,
-        count,
-        offered: Boolean(picked) || count > 0,
-        elsewhere,
-      };
-    }
     return {
       work,
       draftId,
       drafts,
-      heading: t`Changes in this chat`,
       count,
-      offered: Boolean(draftId) && count > 0,
       elsewhere,
     };
-  }, [picked, work, draftId, workDrafts, lineageCount, works, nameOf, chatWorkId, changed, shell]);
+  }, [picked, work, draftId, workDrafts, lineageCount, works, chatWorkId, changed, shell]);
 }
 
 type DraftSection = {
@@ -130,14 +111,12 @@ export function ChangesSource({
   controller,
   isOpen,
   onPicked,
-  inline = false,
 }: {
   projectId: string;
   scope: ChangesScope;
   controller: WorkDraftCommands;
   isOpen: (file: ReviewFileTarget) => boolean;
   onPicked?: () => void;
-  inline?: boolean;
 }) {
   useSyncExternalStore(
     controller.owner.subscribe,
@@ -145,7 +124,6 @@ export function ChangesSource({
     controller.owner.snapshot,
   );
   const touch = useCoarsePointer();
-  const spaceName = useProject(projectId)?.title ?? t`Space`;
   const several = scope.drafts.length > 1;
   const draftsKey = scope.drafts.map((draft) => draft.id).join();
   const draftIds = useMemo(() => (draftsKey ? draftsKey.split(",") : []), [draftsKey]);
@@ -291,92 +269,84 @@ export function ChangesSource({
   ) : null;
 
   const hasSection = hasFiles || goneRows || sections.some((section) => section.applying);
-  const spaceSection = hasSection ? (
-    <section
-      data-space-changes={projectId}
-      aria-label={inline ? t`Changes` : spaceName}
-      className={inline ? "mb-2 border-b border-border-subtle pb-2" : undefined}
-    >
-      <ListSectionHeader
-        level={3}
-        label={inline ? t`Changes` : spaceName}
-        fold={inline ? { open: changesOpen, onToggle: setChangesOpen } : undefined}
-        foldedMark={
-          inline && scope.count > 0 ? (
-            <span className="ml-1 text-xs font-normal text-muted-foreground">({scope.count})</span>
-          ) : undefined
-        }
-        actions={touch ? undefined : spaceActions}
-      />
-      {!inline || changesOpen ? (
-        <>
-          {touch && spaceActions ? (
-            <div className="mx-2 flex items-center justify-end pb-1">{spaceActions}</div>
-          ) : null}
-          {sections.map((section) => (
-            <DraftChangesSection
-              key={section.draftId}
-              projectId={projectId}
-              section={section}
-              shown={shown.get(section.draftId) ?? []}
-              controller={controller}
-              notice={notice}
-              wordOf={wordsOf(section)}
-              touch={touch}
-              isOpen={isOpen}
-              onPicked={onPicked}
-              folded={(folder) => folded.has(`${section.draftId}/${folder}`)}
-              onFold={(folder) => fold(section.draftId, folder)}
-              onCommand={() => snapshots(section)}
-            />
-          ))}
-        </>
-      ) : null}
-    </section>
-  ) : null;
+  const loadingChanges = !hasSection && status === "loading" && scope.count > 0;
+  const loadError = !hasSection && status && status !== "loading" ? status : null;
+  const appliedNotice =
+    notice?.kind === "applied" && notice.surface.kind === "changes" && notice.trashed > 0
+      ? notice
+      : null;
+  const elsewhere = !hasSection && !loadingChanges && !loadError ? scope.elsewhere : null;
 
-  if (inline) {
-    if (!hasSection && !(notice?.kind === "applied" && notice.surface.kind === "changes")) {
-      return null;
-    }
-    return (
-      <div ref={listRef} className="contents">
-        {notice?.kind === "applied" && notice.surface.kind === "changes" && notice.trashed > 0 ? (
-          <DraftNoticeLine notice={notice} />
-        ) : null}
-        {spaceSection}
-      </div>
-    );
+  if (!hasSection && !loadingChanges && !loadError && !appliedNotice && !elsewhere) {
+    return null;
   }
 
   return (
     <div ref={listRef} className="contents">
-      <SourcePane label={scope.heading} notice={treeWords.header}>
-        {notice?.kind === "applied" && notice.surface.kind === "changes" && notice.trashed > 0 ? (
-          <DraftNoticeLine notice={notice} />
-        ) : null}
-        {spaceSection}
-        {hasFiles || goneRows ? null : status === "loading" ? (
-          <div className="px-2">
-            <ListLine iconSlot status>
-              <Trans>Loading changes…</Trans>
-            </ListLine>
-          </div>
-        ) : status ? (
-          <InlineErrorRow
-            message={t`Changes couldn’t load.`}
-            onRetry={status.refetch}
-            actionLabel={t`Retry changes`}
+      {appliedNotice ? <DraftNoticeLine notice={appliedNotice} /> : null}
+      {hasSection || loadingChanges || loadError ? (
+        <section
+          data-space-changes={projectId}
+          aria-label={t`Changes`}
+          className="mb-2 border-b border-border-subtle pb-2"
+        >
+          <ListSectionHeader
+            level={3}
+            label={t`Changes`}
+            fold={{ open: changesOpen, onToggle: setChangesOpen }}
+            foldedMark={
+              scope.count > 0 ? (
+                <span className="ml-1 text-xs font-normal text-muted-foreground">
+                  ({scope.count})
+                </span>
+              ) : undefined
+            }
+            actions={touch ? undefined : spaceActions}
           />
-        ) : sections.length < scope.drafts.length ? null : (
-          <div className="px-2">
-            <ListLine iconSlot>
-              <Trans>No pending changes.</Trans>
-            </ListLine>
-            {scope.elsewhere ? <ElsewhereLink projectId={projectId} {...scope.elsewhere} /> : null}
-          </div>
-        )}
-      </SourcePane>
+          {changesOpen ? (
+            <>
+              {touch && spaceActions ? (
+                <div className="mx-2 flex items-center justify-end pb-1">{spaceActions}</div>
+              ) : null}
+              {sections.map((section) => (
+                <DraftChangesSection
+                  key={section.draftId}
+                  projectId={projectId}
+                  section={section}
+                  shown={shown.get(section.draftId) ?? []}
+                  controller={controller}
+                  notice={notice}
+                  wordOf={wordsOf(section)}
+                  touch={touch}
+                  isOpen={isOpen}
+                  onPicked={onPicked}
+                  folded={(folder) => folded.has(`${section.draftId}/${folder}`)}
+                  onFold={(folder) => fold(section.draftId, folder)}
+                  onCommand={() => snapshots(section)}
+                />
+              ))}
+              {loadingChanges ? (
+                <div className="px-2">
+                  <ListLine iconSlot status>
+                    <Trans>Loading changes…</Trans>
+                  </ListLine>
+                </div>
+              ) : loadError ? (
+                <InlineErrorRow
+                  message={t`Changes couldn’t load.`}
+                  onRetry={loadError.refetch}
+                  actionLabel={t`Retry changes`}
+                />
+              ) : null}
+            </>
+          ) : null}
+        </section>
+      ) : null}
+      {elsewhere ? (
+        <div className="mb-2 border-b border-border-subtle px-2 pb-2">
+          <ElsewhereLink projectId={projectId} {...elsewhere} />
+        </div>
+      ) : null}
     </div>
   );
 }

@@ -2,15 +2,7 @@ import { t } from "@lingui/core/macro";
 import { agentsLocationOf } from "@meridian/contracts/agents";
 import type { ProjectContextTreeScheme } from "@meridian/contracts/protocol";
 import { sourceAddress, UNOWNED_SOURCE_SCHEMES } from "@meridian/contracts/protocol";
-import {
-  Bot,
-  Inbox,
-  Link2,
-  ListChecks,
-  type LucideIcon,
-  MessageSquare,
-  Trash2,
-} from "lucide-react";
+import { Bot, Inbox, Link2, type LucideIcon, MessageSquare, Trash2 } from "lucide-react";
 import {
   type ComponentType,
   createContext,
@@ -75,7 +67,7 @@ const TREE_SCHEMES = [...UNOWNED_SOURCE_SCHEMES, "scratch"] as const;
 type TreeKey = (typeof TREE_SCHEMES)[number];
 const UNFILED_PATH = "/.meridian/unfiled";
 
-type SourceKey = "chat" | TreeTab | "scratch" | "unfiled" | "trash" | "changes";
+type SourceKey = "chat" | TreeTab | "scratch" | "unfiled" | "trash";
 const FOOT_SOURCES = ["scratch", "unfiled", "trash"] as const satisfies readonly SourceKey[];
 
 type WriteSources = {
@@ -172,14 +164,12 @@ function SpaceDraftHeader() {
   const { projectId, chatThreadId, changes, changesCommands, activeDocumentId, onPicked } =
     useWriteSources();
   const shownDraft = useShownDraft(projectId, chatThreadId);
-  if (!changes.offered && changes.count === 0) return null;
   return (
     <ChangesSource
       key={changes.drafts.map((draft) => draft.id).join()}
       projectId={projectId}
       scope={changes}
       controller={changesCommands}
-      inline
       isOpen={(file) =>
         file.documentId === activeDocumentId &&
         shownDraft(file.documentId)?.draftId === file.item.draftId
@@ -290,31 +280,6 @@ const SOURCES: Record<SourceKey, Source> = {
       return <TrashSource projectId={projectId} onPicked={onPicked} drop={drop} />;
     },
   },
-  changes: {
-    label: () => t`Changes`,
-    title: ({ changes }) => changes.heading,
-    badge: ({ changes }) => changes.count,
-    icon: ListChecks,
-    useDrop: () => IDLE_DROP,
-    Body: () => {
-      const { projectId, chatThreadId, changes, changesCommands, activeDocumentId, onPicked } =
-        useWriteSources();
-      const shownDraft = useShownDraft(projectId, chatThreadId);
-      return (
-        <ChangesSource
-          key={changes.drafts.map((draft) => draft.id).join()}
-          projectId={projectId}
-          scope={changes}
-          controller={changesCommands}
-          isOpen={(file) =>
-            file.documentId === activeDocumentId &&
-            shownDraft(file.documentId)?.draftId === file.item.draftId
-          }
-          onPicked={onPicked}
-        />
-      );
-    },
-  },
 };
 
 const IDLE_DROP: SourceDrop = { dropProps: {}, dropState: "idle" };
@@ -397,7 +362,7 @@ export function SourcesBody({
   const shownRef = useRef(picked);
   shownRef.current = picked;
   const follow = useCallback((source: SourceKey) => {
-    setPicked((current) => (current === "changes" ? current : source));
+    setPicked(source);
   }, []);
   useEffect(() => {
     if (mainChatKey) follow("chat");
@@ -406,7 +371,7 @@ export function SourcesBody({
   const settle = useSidebarTabs((state) => state.settle);
   useEffect(() => {
     if (!asked) return;
-    setPicked(asked.source === "changes" ? "space" : asked.source);
+    setPicked(asked.source);
     settle();
   }, [asked, settle]);
   const trashShown = useTrashNavigation().shown;
@@ -602,8 +567,7 @@ export function SourcesBody({
                   ? source
                   : null;
             const root = treeScheme ? catalogs[treeScheme].tree?.root.entryId : undefined;
-            if (source === "changes" && undo.handles(event)) undo.press("project");
-            else if (root && undo.handles(event))
+            if (root && undo.handles(event))
               undo.press(
                 treeScheme === "scratch"
                   ? "scratch"

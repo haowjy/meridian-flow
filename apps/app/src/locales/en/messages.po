@@ -1451,7 +1451,6 @@ msgid "Changed the position of {source}"
 msgstr "Changed the position of {source}"
 
 #: src/features/project/shell/sidebar/ChangesSource.tsx
-#: src/features/project/shell/sidebar/SourcesBody.tsx
 msgid "Changes"
 msgstr "Changes"
 
@@ -1460,16 +1459,16 @@ msgid "Changes couldn’t load."
 msgstr "Changes couldn’t load."
 
 #: src/features/project/shell/sidebar/ChangesSource.tsx
-msgid "Changes in {name}"
-msgstr "Changes in {name}"
+#~ msgid "Changes in {name}"
+#~ msgstr "Changes in {name}"
 
 #: src/features/draft-review/ReviewStepper.tsx
 msgid "Changes in this chapter"
 msgstr "Changes in this chapter"
 
 #: src/features/project/shell/sidebar/ChangesSource.tsx
-msgid "Changes in this chat"
-msgstr "Changes in this chat"
+#~ msgid "Changes in this chat"
+#~ msgstr "Changes in this chat"
 
 #: src/features/draft-review/ReviewStepper.tsx
 msgid "Changes in this draft"
@@ -4449,8 +4448,8 @@ msgid "No outputs yet."
 msgstr "No outputs yet."
 
 #: src/features/project/shell/sidebar/ChangesSource.tsx
-msgid "No pending changes."
-msgstr "No pending changes."
+#~ msgid "No pending changes."
+#~ msgstr "No pending changes."
 
 #: src/features/billing/BillingPage.tsx
 msgid "No plans available."
@@ -6126,7 +6125,6 @@ msgstr "Something went wrong while reading that document."
 #: src/features/outputs/OutputsPage.tsx
 #: src/features/project/shell/sidebar/AgentsSource.tsx
 #: src/features/project/shell/sidebar/AttachSpaceDialog.tsx
-#: src/features/project/shell/sidebar/ChangesSource.tsx
 msgid "Space"
 msgstr "Space"
 
