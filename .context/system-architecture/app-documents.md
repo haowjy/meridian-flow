@@ -48,6 +48,7 @@ editor. Apply and Discard are server presses. A chat-bar press can act across el
 - Paths: `apps/app/src/features/draft-review`
 - Docs: [AGENTS](../../apps/app/src/features/draft-review/AGENTS.md), [runtime](../../apps/app/src/features/draft-review/.context/draft-review.md)
 - Machines: [draft-review](../../apps/app/src/features/draft-review/.context/state-machines.md)
+- Opens: [Drafts: Apply, Discard, Undo](draft-review.md)
 
 ## links
 
