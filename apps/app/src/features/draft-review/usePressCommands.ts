@@ -423,7 +423,7 @@ export function usePressCommands({
       const scope = { kind: "document" as const, item: item.itemKey };
       return run(
         {
-          action: reviewPressAction(verdict, scope, item.listId ?? listId, rows(scope)),
+          action: reviewPressAction(verdict, scope, item.listId ?? listId),
           documents: [item.documentId],
           whole: true,
         },
@@ -436,7 +436,7 @@ export function usePressCommands({
       const scope = { kind: "change" as const, item: item.itemKey, change };
       return run(
         {
-          action: reviewPressAction(verdict, scope, item.listId ?? listId, rows(scope)),
+          action: reviewPressAction(verdict, scope, item.listId ?? listId),
           documents: [item.documentId],
           whole: false,
         },

@@ -15,9 +15,9 @@ import type {
   PressUndoResult,
   SkippedPressList,
 } from "@meridian/contracts/drafts";
-import { type DocumentRoom, loroRoomName } from "@meridian/contracts/protocol";
+import { type DocumentRoom, loroRoomName, parseLoroRoomName } from "@meridian/contracts/protocol";
 import type { Database } from "@meridian/database";
-import { commands, documentForks, treeNodeIds, turns } from "@meridian/database/schema";
+import { commands, documentForks, treeLists, treeNodeIds, turns } from "@meridian/database/schema";
 import {
   applyBlocks,
   type ChangeSelection,
@@ -39,10 +39,11 @@ import {
   undoApply,
   userActor,
 } from "@meridian/project-tree";
-import { and, eq } from "drizzle-orm";
+import { and, eq, inArray } from "drizzle-orm";
 import type { LoroDoc } from "loro-crdt";
 import type { CommandEnvelope } from "../../../shared/commands/command-record.js";
 import {
+  assertOutsideTransaction,
   currentDrizzleDb,
   type DrizzleDb,
   requireWriteKeys,
@@ -55,8 +56,9 @@ import { markFork } from "../rooms/postgres-document-rooms.js";
 import { createApplyTreeOperations } from "./drizzle-apply-tree.js";
 import { runDocumentCommand } from "./drizzle-document-commands.js";
 import { type ReceiptWrite, recordDocumentEdit } from "./drizzle-document-edits.js";
+import { scopeAccess } from "./drizzle-draft-list-scopes.js";
 import { type DraftTreeList, treeCommand, treeListsOfNodes } from "./drizzle-draft-tree-lists.js";
-import { type PressPlan, planPress } from "./drizzle-press-plan.js";
+import { namedDrafts, type PressPlan, planPress, type ReviewAction } from "./drizzle-press-plan.js";
 import {
   commandParts,
   draftsTouchedByTurn,
@@ -409,8 +411,52 @@ export function createDrizzlePress(
     return result;
   }
 
+  // A fork saves on a debounce. An acknowledged write can still have no pending row.
+  async function saveLoadedForks(
+    action: ReviewAction,
+    access: Awaited<ReturnType<typeof scopeAccess>>,
+  ) {
+    assertOutsideTransaction("Saving a press's loaded forks");
+    const draftIds = namedDrafts(action.scope);
+    const permission = action.verdict === "apply" ? "canApply" : "canDiscard";
+    const projects = [...access]
+      .filter(([, rights]) => rights[permission])
+      .map(([project]) => project);
+    const item =
+      action.scope.kind === "document" || action.scope.kind === "change"
+        ? parseDraftItemKey(action.scope.item)
+        : null;
+    if (!projects.length || !draftIds.length) return;
+    const forks = [...deps.rooms.loaded()].flatMap((name) => {
+      const room = parseLoroRoomName(name);
+      return room?.kind === "fork" &&
+        draftIds.includes(room.draftId) &&
+        (!item || item.documentId === room.documentId)
+        ? [room]
+        : [];
+    });
+    if (!forks.length) return;
+    const nodes = await tx()
+      .select({ id: treeNodeIds.id })
+      .from(treeNodeIds)
+      .innerJoin(treeLists, eq(treeLists.id, treeNodeIds.listId))
+      .where(
+        and(
+          inArray(treeLists.projectId, projects),
+          action.listId ? eq(treeLists.id, action.listId) : undefined,
+          inArray(
+            treeNodeIds.id,
+            forks.map(({ documentId }) => documentId),
+          ),
+        ),
+      );
+    const included = new Set(nodes.map(({ id }) => id));
+    for (const room of forks) if (included.has(room.documentId)) await deps.rooms.flush(room);
+  }
+
   async function press(command: PressCommand): Promise<PressResult> {
     const { envelope, request, work } = command;
+    const access = await scopeAccess(db, envelope.projectId, envelope.accountId);
     const answer = (
       documents: Set<string>,
       tree: Set<string>,
@@ -433,16 +479,21 @@ export function createDrizzlePress(
         replyParts(tx(), scope.thread, scope.turn),
         replyTreeParts(tx(), scope),
       ]);
-      const plan = await planPress(db, deps.rooms, envelope, {
-        kind: "reply",
-        nodes: [
-          ...new Set([
-            ...text.map(({ documentId }) => documentId),
-            ...tree.flatMap(({ records }) => records.map(({ node }) => node)),
-          ]),
-        ],
-        drafts,
-      });
+      const plan = await planPress(
+        db,
+        envelope,
+        {
+          kind: "reply",
+          nodes: [
+            ...new Set([
+              ...text.map(({ documentId }) => documentId),
+              ...tree.flatMap(({ records }) => records.map(({ node }) => node)),
+            ]),
+          ],
+          drafts,
+        },
+        access,
+      );
       return runDocumentCommand(
         db,
         envelope,
@@ -472,7 +523,8 @@ export function createDrizzlePress(
       );
     }
 
-    const plan = await planPress(db, deps.rooms, envelope, { kind: "review", action: request });
+    await saveLoadedForks(request, access);
+    const plan = await planPress(db, envelope, { kind: "review", action: request }, access);
     const { scope, verdict } = request;
     const item =
       scope.kind === "change" || scope.kind === "document" ? parseDraftItemKey(scope.item) : null;
@@ -584,13 +636,18 @@ export function createDrizzlePress(
     const original = await storedPress(envelope, pressId);
     const plan =
       original &&
-      (await planPress(db, deps.rooms, envelope, {
-        kind: "undo",
-        pressed: original.result,
-        ...(original.result.verdict === "undo-reply"
-          ? { drafts: await draftsTouchedByTurn(tx(), original.result.scope.turn) }
-          : {}),
-      }));
+      (await planPress(
+        db,
+        envelope,
+        {
+          kind: "undo",
+          pressed: original.result,
+          ...(original.result.verdict === "undo-reply"
+            ? { drafts: await draftsTouchedByTurn(tx(), original.result.scope.turn) }
+            : {}),
+        },
+        await scopeAccess(db, envelope.projectId, envelope.accountId),
+      ));
     return runDocumentCommand(
       db,
       envelope,

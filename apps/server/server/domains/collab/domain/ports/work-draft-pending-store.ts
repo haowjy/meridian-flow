@@ -15,7 +15,6 @@ export type WorkDraftTextChanges = {
   documentId: DocumentId;
   draftId: DraftId;
   updatedAt: Date;
-  /** Live's version under the fork's removals, base64 (`DraftItem.liveVersion`); null when it removes none. */
   /** The chats that wrote them, and whether one is no chat's (the writer's typing). */
   writers: { threadIds: string[]; unattributed: boolean };
   /** How many changes the fork has, `changedBlocks`' groups (`document_forks.change_count`). */

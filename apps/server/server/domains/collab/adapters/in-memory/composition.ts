@@ -183,7 +183,7 @@ function createInMemoryDraftStub(): CollabDrafts {
         return [];
       },
       async listItems() {
-        return { items: [], folders: [], lists: [], threadTitles: new Map(), saw: null };
+        return { items: [], folders: [], lists: [], threadTitles: new Map() };
       },
       async pendingDocumentCount() {
         return 0;

@@ -5,22 +5,16 @@ import type {
   PressScope,
   SkippedPressList,
 } from "@meridian/contracts/drafts";
-import { parseLoroRoomName } from "@meridian/contracts/protocol";
 import type { Database } from "@meridian/database";
 import { drafts, treeLists, treeNodeIds } from "@meridian/database/schema";
-import type { DocumentRooms } from "@meridian/document-model/rooms";
 import { and, asc, eq, inArray, isNull } from "drizzle-orm";
 import type { CommandEnvelope } from "../../../shared/commands/command-record.js";
-import {
-  assertOutsideTransaction,
-  currentDrizzleDb,
-  type DrizzleDb,
-} from "../../../shared/drizzle-transaction.js";
+import { currentDrizzleDb } from "../../../shared/drizzle-transaction.js";
 import { type TreeList, writeKeysForLists } from "../../tree/index.js";
-import { scopeAccess } from "./drizzle-draft-list-scopes.js";
+import type { scopeAccess } from "./drizzle-draft-list-scopes.js";
 import { listsHoldingDrafts, treeListsOfNodes } from "./drizzle-draft-tree-lists.js";
 
-type ReviewAction = Extract<PressAction, { scope: PressScope }>;
+export type ReviewAction = Extract<PressAction, { scope: PressScope }>;
 type PlanInput =
   | { kind: "review"; action: ReviewAction }
   | { kind: "reply"; nodes: readonly string[]; drafts: readonly DraftId[] }
@@ -43,7 +37,7 @@ export type PressPlan = {
   trees: PressTarget[];
 };
 
-function namedDrafts(scope: PressAction["scope"]): readonly DraftId[] {
+export function namedDrafts(scope: PressAction["scope"]): readonly DraftId[] {
   switch (scope.kind) {
     case "turn":
       return [];
@@ -61,9 +55,9 @@ function namedDrafts(scope: PressAction["scope"]): readonly DraftId[] {
 
 export async function planPress(
   db: Database,
-  rooms: Pick<DocumentRooms<DrizzleDb>, "loaded" | "flush">,
   envelope: CommandEnvelope,
   input: PlanInput,
+  access: Awaited<ReturnType<typeof scopeAccess>>,
 ): Promise<PressPlan> {
   const tx = currentDrizzleDb(db);
   const scope =
@@ -86,23 +80,20 @@ export async function planPress(
         : "undo-reply") === "apply"
       ? "canApply"
       : "canDiscard";
-  const [access, living] = await Promise.all([
-    scopeAccess(db, envelope.projectId, envelope.accountId),
-    ids.length
-      ? tx
-          .select({ id: drafts.id })
-          .from(drafts)
-          .where(
-            and(
-              inArray(drafts.id, ids),
-              eq(drafts.projectId, envelope.projectId),
-              isNull(drafts.deletedAt),
-              scope?.kind === "work" ? eq(drafts.workId, scope.work) : undefined,
-            ),
-          )
-          .orderBy(asc(drafts.id))
-      : [],
-  ]);
+  const living = ids.length
+    ? await tx
+        .select({ id: drafts.id })
+        .from(drafts)
+        .where(
+          and(
+            inArray(drafts.id, ids),
+            eq(drafts.projectId, envelope.projectId),
+            isNull(drafts.deletedAt),
+            scope?.kind === "work" ? eq(drafts.workId, scope.work) : undefined,
+          ),
+        )
+        .orderBy(asc(drafts.id))
+    : [];
   const draftIds = living.map(({ id }) => id as DraftId);
   const nodes = new Map<string, string>();
   let candidates: List[];
@@ -114,16 +105,20 @@ export async function planPress(
           .from(treeLists)
           .where(inArray(treeLists.projectId, projects))
           .orderBy(asc(treeLists.projectId));
+  const item =
+    scope?.kind === "document" || scope?.kind === "change" ? parseDraftItemKey(scope.item) : null;
   const changed =
     input.kind === "reply"
       ? input.nodes
       : input.kind === "undo"
         ? [...new Set([...input.pressed.documents, ...input.pressed.items.map(({ node }) => node)])]
-        : [];
+        : item && !input.action.listId
+          ? [item.documentId]
+          : [];
   const reply =
     input.kind === "reply" || (input.kind === "undo" && input.pressed.verdict === "undo-reply");
   const byId = new Map<string, TreeList>();
-  if (input.kind !== "review") {
+  if (input.kind !== "review" || (item && !input.action.listId)) {
     const rows = changed.length
       ? await tx
           .select({ node: treeNodeIds.id, id: treeLists.id, projectId: treeLists.projectId })
@@ -140,27 +135,14 @@ export async function planPress(
     }
     candidates = [...new Map(rows.map((row) => [row.id, row])).values()];
   } else {
-    const { listId, scope } = input.action;
-    const broad = !listId && (scope.kind === "draft" || scope.kind === "work");
-    const projects = broad ? [...access.keys()] : [envelope.projectId];
-    await saveLoadedForks(
-      tx,
-      rooms,
-      draftIds,
-      [...access].flatMap(([project, rights]) =>
-        rights[permission] && (listId || projects.includes(project)) ? [project] : [],
-      ),
-      listId,
-    );
+    const { listId } = input.action;
     candidates = listId
       ? await tx
           .select({ id: treeLists.id, projectId: treeLists.projectId })
           .from(treeLists)
           .where(eq(treeLists.id, listId))
       : await projectLists(
-          broad
-            ? (await listsHoldingDrafts(tx, draftIds)).map(({ projectId }) => projectId)
-            : projects,
+          (await listsHoldingDrafts(tx, draftIds)).map(({ projectId }) => projectId),
         );
   }
   const targets: PressTarget[] = [];
@@ -205,38 +187,4 @@ export async function planPress(
     liveDocuments,
     trees,
   };
-}
-
-// A loaded fork saves on a debounce. Flush it before finding the lists that hold these drafts:
-// typing the room already acknowledged can be waiting for its first pending row.
-async function saveLoadedForks(
-  tx: DrizzleDb,
-  rooms: Pick<DocumentRooms<DrizzleDb>, "loaded" | "flush">,
-  drafts: readonly DraftId[],
-  projects: readonly ProjectId[],
-  listId: string | undefined,
-) {
-  assertOutsideTransaction("Saving a press's loaded forks");
-  if (!projects.length || !drafts.length) return;
-  const forks = [...rooms.loaded()].flatMap((name) => {
-    const room = parseLoroRoomName(name);
-    return room?.kind === "fork" && drafts.includes(room.draftId) ? [room] : [];
-  });
-  if (!forks.length) return;
-  const nodes = await tx
-    .select({ id: treeNodeIds.id })
-    .from(treeNodeIds)
-    .innerJoin(treeLists, eq(treeLists.id, treeNodeIds.listId))
-    .where(
-      and(
-        inArray(treeLists.projectId, projects),
-        listId ? eq(treeLists.id, listId) : undefined,
-        inArray(
-          treeNodeIds.id,
-          forks.map(({ documentId }) => documentId),
-        ),
-      ),
-    );
-  const included = new Set(nodes.map(({ id }) => id));
-  for (const room of forks) if (included.has(room.documentId)) await rooms.flush(room);
 }

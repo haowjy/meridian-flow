@@ -37,7 +37,6 @@ it("paints a document's draft only in the host that shows it", async () => {
     items: [{ listId: "list-1", itemKey: "item", documentId: "chapter" }],
     folders: [],
     lists: [],
-    saw: null,
   });
   setDocumentView(accountId, projectId, "chapter", { pin: { draftId: owner, itemKey: "item" } });
   let main: DocumentReview | null = null;

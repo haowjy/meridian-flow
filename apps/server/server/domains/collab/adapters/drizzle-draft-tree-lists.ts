@@ -75,10 +75,10 @@ export async function listsHoldingDrafts(
   );
   const rows = await currentDrizzleDb(db).execute<{ project_id: string }>(sql`
     SELECT l.project_id::text FROM tree_lists l WHERE l.project_id IS NOT NULL AND l.id IN (
-      SELECT list_id FROM draft_tree_nodes WHERE draft_id IN (${ids})
+      SELECT list_id FROM draft_tree_nodes WHERE draft_id IN (${ids}) AND changed
       UNION
       SELECT n.list_id FROM document_forks f JOIN tree_node_ids n ON n.id = f.document_id
-      WHERE f.draft_id IN (${ids})
+      WHERE f.draft_id IN (${ids}) AND f.pending
     )`);
   return rows.map(({ project_id }) => ({ kind: "project", projectId: project_id }));
 }

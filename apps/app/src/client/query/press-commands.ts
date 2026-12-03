@@ -1,6 +1,6 @@
 import type { CommandDriver, CommandKind, CommandRecord } from "@meridian/command-driver";
 import { type DraftId, parseDraftItemKey } from "@meridian/contracts";
-import type { DraftItem, PressAction, PressScope } from "@meridian/contracts/drafts";
+import type { PressAction, PressScope } from "@meridian/contracts/drafts";
 import { apiProjectPath } from "@meridian/contracts/protocol";
 import type { DocumentId, ProjectId } from "@meridian/contracts/runtime";
 import type { QueryClient } from "@tanstack/react-query";
@@ -28,14 +28,8 @@ export function reviewPressAction(
   verdict: "apply" | "discard",
   scope: PressScope,
   listId: string | null,
-  listed: readonly Pick<DraftItem, "itemKey" | "listId">[] = [],
 ): PressAction {
-  const target =
-    listId ??
-    (scope.kind === "document" || scope.kind === "change"
-      ? listed.find((item) => item.itemKey === scope.item)?.listId
-      : undefined);
-  return { verdict, scope, ...(target ? { listId: target } : {}) };
+  return { verdict, scope, ...(listId ? { listId } : {}) };
 }
 
 export type PressUndoBody = LocalPress & { pressCommandId: string };
