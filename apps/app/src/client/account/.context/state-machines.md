@@ -131,7 +131,7 @@ stateDiagram-v2
   `/api/auth/me`, which is how a tab learns the account. Server-side loaders run with no lifetime
   and send none: they render for the request's cookie, which is the account the page then mounts.
   A chat message refused this way stays in the account's chat journal unanswered, not rejected
-  (`classifyWriteFailure`), so it is posted when that account's next lifetime drives its chat,
+  so it is posted when that account's next lifetime drives its chat,
   and never as another account; a command stays in the account's command journal, paused.
 - **A full `localStorage` degrades the signal, not the app.** A count or record that can't be
   written is reported and skipped: a tab that misses it keeps its lifetime, and the server's

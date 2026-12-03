@@ -25,7 +25,8 @@ stateDiagram-v2
   the browser retries, with backoff, until its create is admitted. A fork whose draft is gone for
   good (purged) gets the same answer, since nothing tells it from a draft not created yet. A
   document that lives where the account can reach neither it nor the draft asked for is refused
-  `permission-denied` (terminal): it will never become known to this account.
+  `permission-denied` (terminal for this room instance): do not retry it
+  as if a create were still on its way.
 - **Held** is not a state: it blocks release from either `in_trash` or `in_no_view`. A document is held while any
   kept view shows it (a `draft_tree_nodes` row), an unsettled record for a kept Work names it
   in the list, or a draft not yet purged has a pending fork of it

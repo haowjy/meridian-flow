@@ -14,8 +14,9 @@ A chat can run on another model and at another reasoning setting than its Agent'
 command and never part of the binding, so a compaction's binding refresh keeps them.
 The same command can select a saved Agent revision. Selection changes the bound
 Agent and overrides, not the active prompt bake.
-The Agent catalog's `effectiveBinding` supplies the next turn's model,
-effort. The runtime reuses those settings between tool steps. Tool permission
+`followedThreadBinding` reads the retained binding and applies
+`agentCatalog.followRemovedModel` for the next turn's model and effort.
+The runtime reuses those settings between tool steps. Tool permission
 comes from the retained binding and its spawn ancestors, not from the model.
 A chat override applies while its row is offered; an
 unavailable override stays stored and the Agent's choice runs. A chat effort
