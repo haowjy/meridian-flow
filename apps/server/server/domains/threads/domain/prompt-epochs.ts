@@ -1,10 +1,17 @@
-import type { ThreadId } from "@meridian/contracts/runtime";
-import type { JsonObject, JsonValue, PromptBake, Thread, Turn } from "@meridian/contracts/threads";
+import { createHash } from "node:crypto";
+import type { McpBakedConnection, McpConnectionGrant } from "@meridian/contracts/mcp";
+import type { ThreadId, TurnId } from "@meridian/contracts/runtime";
+import type { PromptBake, Thread, Turn } from "@meridian/contracts/threads";
+import type { Tool } from "@meridian-flow/runtime/gateway";
+import { canonicalizeJsonObject } from "../../../shared/canonical-json.js";
+import { orderTurnsByPosition } from "../order-turns.js";
 import type {
   PromptBakeRepository,
   ThreadRepository,
   TurnRepository,
 } from "../ports/repositories.js";
+import { loadThreadConversationTurns } from "./thread-conversation-context.js";
+import { ToolUpdatesMetadataCodec } from "./turn-metadata.js";
 
 export interface PromptEpochReader {
   threads: Pick<ThreadRepository, "findByIdIncludingDeleted">;
@@ -83,25 +90,112 @@ async function requireBake(deps: PromptEpochReader, id: string): Promise<PromptB
   return bake;
 }
 
-function isObject(value: JsonValue | undefined): value is JsonObject {
-  return (
-    value !== undefined && value !== null && typeof value === "object" && !Array.isArray(value)
+export interface HeldToolSurface {
+  builtins: Record<string, string>;
+  deferred: string[];
+  connections: McpBakedConnection[];
+  connectionGrant: McpConnectionGrant;
+}
+
+export function toolDefinitionHashes(tools: readonly Tool[]): Record<string, string> {
+  return Object.fromEntries(
+    tools.map((tool) => [
+      tool.name,
+      createHash("sha256")
+        .update(JSON.stringify(canonicalizeJsonObject({ ...tool })))
+        .digest("hex"),
+    ]),
   );
 }
 
-function hasCommandProperty(schema: JsonValue | undefined): boolean {
-  if (!isObject(schema)) return false;
-  if (isObject(schema.properties) && "command" in schema.properties) return true;
-  return [schema.oneOf, schema.anyOf].some(
-    (branches) => Array.isArray(branches) && branches.some(hasCommandProperty),
+export function declaredTools(bake: Pick<PromptBake, "bakedTools">): Tool[] {
+  return Array.isArray(bake.bakedTools) ? (bake.bakedTools as unknown as Tool[]) : [];
+}
+
+export function bakedToolSurface(
+  bake: Pick<PromptBake, "bakedTools" | "bakedToolAccess" | "bakedConnections">,
+): HeldToolSurface {
+  const declared = toolDefinitionHashes(declaredTools(bake));
+  const deferred = bake.bakedToolAccess?.deferred ?? {};
+  return {
+    builtins: { ...declared, ...deferred },
+    deferred: Object.keys(deferred),
+    connections: bake.bakedConnections,
+    connectionGrant: bake.bakedToolAccess?.connectionGrant ?? {
+      call: Object.hasOwn(declared, "mcp_call"),
+      describe: Object.hasOwn(declared, "mcp_describe"),
+    },
+  };
+}
+
+export function heldSurfaceAt(bake: PromptBake, activePath: readonly Turn[]): HeldToolSurface {
+  let replies: ReplyStatuses | undefined;
+  for (const turn of orderTurnsByPosition(activePath).reverse()) {
+    if (turn.status !== "complete") continue;
+    if (turn.promptBakeId) break;
+    if (!isToolUpdateTurn(turn)) continue;
+    const metadata = ToolUpdatesMetadataCodec.parse(turn.metadata);
+    if (metadata.bakeId !== bake.id) continue;
+    replies ??= replyStatuses(activePath);
+    if (updateWasShown(metadata, replies)) return metadata.surface;
+  }
+  return bakedToolSurface(bake);
+}
+
+type ReplyStatuses = ReadonlyMap<string, Turn["status"]>;
+function replyStatuses(path: readonly Turn[]): ReplyStatuses {
+  return new Map(
+    path.filter(({ role }) => role === "assistant").map(({ id, status }) => [id, status]),
   );
 }
 
-export function bakeIsStale(bake: PromptBake): boolean {
+function updateWasShown(metadata: { replyTurnId: string }, replies: ReplyStatuses): boolean {
+  const status = replies.get(metadata.replyTurnId);
+  return status != null && status !== "error" && status !== "cancelled";
+}
+
+export function inactiveToolUpdateIds(
+  activePath: readonly Turn[],
+  bakeId?: PromptBake["id"] | null,
+): Set<string> {
+  let replies: ReplyStatuses | undefined;
+  const unseen = new Set<string>();
+  for (const turn of activePath) {
+    if (!isToolUpdateTurn(turn)) continue;
+    replies ??= replyStatuses(activePath);
+    const metadata = ToolUpdatesMetadataCodec.parse(turn.metadata);
+    if ((bakeId !== undefined && metadata.bakeId !== bakeId) || !updateWasShown(metadata, replies))
+      unseen.add(turn.id);
+  }
+  return unseen;
+}
+
+export function isToolUpdateTurn(turn: Pick<Turn, "role" | "metadata">): boolean {
+  const metadata = turn.metadata;
   return (
-    Array.isArray(bake.bakedTools) &&
-    bake.bakedTools.some(
-      (tool) => isObject(tool) && tool.name === "write" && hasCommandProperty(tool.inputSchema),
-    )
+    turn.role === "system" &&
+    metadata !== null &&
+    typeof metadata === "object" &&
+    !Array.isArray(metadata) &&
+    metadata.kind === "system_update" &&
+    metadata.section === "tool_updates"
   );
+}
+
+type HeldSurfaceReader = Omit<PromptEpochReader, "turns"> & {
+  turns: Parameters<typeof loadThreadConversationTurns>[0]["turns"];
+};
+
+export async function readHeldSurface(
+  deps: HeldSurfaceReader,
+  thread: Thread,
+  cutoff?: Turn,
+): Promise<HeldToolSurface | null> {
+  const path = await loadThreadConversationTurns(deps, thread, cutoff?.id as TurnId | undefined);
+  const bake = await bakeInEffect(
+    deps,
+    thread,
+    path.filter((turn) => turn.threadId === thread.id),
+  );
+  return bake ? heldSurfaceAt(bake, path) : null;
 }

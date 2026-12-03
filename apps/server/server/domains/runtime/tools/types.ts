@@ -5,7 +5,11 @@ import type {
   ModelEditOutcome,
   ModelEditToolResult,
 } from "@meridian/contracts/drafts";
-import type { McpScriptCall } from "@meridian/contracts/mcp";
+import type {
+  McpBakedConnection,
+  McpConnectionGrant,
+  McpScriptCall,
+} from "@meridian/contracts/mcp";
 import type { ToolWrongCallKind } from "@meridian/contracts/observability";
 import type { ThreadId, TurnId } from "@meridian/contracts/runtime";
 import type {
@@ -39,8 +43,6 @@ export interface ToolCallInput {
 
 export type ToolModelRoute = Pick<GenerateResult, "model" | "provider">;
 
-export type ConnectionGrant = { call: boolean; describe: boolean };
-
 export interface ToolExecutionContext {
   threadId: ThreadId;
   turnId: TurnId;
@@ -72,7 +74,10 @@ export interface ToolExecutionContext {
   model?: ModelInfo;
   modelRoute?: ToolModelRoute;
   policy?: ToolPolicy;
-  connectionGrant?: ConnectionGrant;
+  connectionGrant?: McpConnectionGrant;
+  heldConnections?: readonly McpBakedConnection[];
+  afterCompaction?: boolean;
+  heldTools?: readonly Tool[];
   deferredTools?: readonly Tool[];
   advertisedTools?: readonly Tool[];
 }
@@ -114,7 +119,10 @@ export interface ToolHandlerContext {
   shownNames?: () => Promise<Uint8Array[]>;
   model?: ModelInfo;
   modelEdit?: ModelEditContext;
-  connectionGrant?: ConnectionGrant;
+  connectionGrant?: McpConnectionGrant;
+  heldConnections?: readonly McpBakedConnection[];
+  afterCompaction?: boolean;
+  heldTools?: readonly Tool[];
   deferredTools?: readonly Tool[];
   reportWrongCall?: (kind: Extract<ToolWrongCallKind, "edit_not_found" | "edit_ambiguous">) => void;
 }

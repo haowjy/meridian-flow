@@ -379,16 +379,14 @@ export function createToolExecutor(
         return errorResult(call.id, meridianErrorFromTool("Client tool dispatch not implemented"));
       }
 
-      const deferred =
-        registration.advertise === false &&
-        !ctx.advertisedTools?.some((tool) => tool.name === call.name);
+      const showSchema = ctx.heldTools?.some((tool) => tool.name === call.name) ?? false;
       if (call.argumentsParseError) {
         reportWrongCall("arguments_parse");
         const { raw, message } = call.argumentsParseError;
         const fragment = raw.length > 200 ? `${raw.slice(0, 200)}…` : raw;
         return executionErrorResult(call.id, registration, {
           kind: "arguments_parse",
-          message: `Tool arguments for "${call.name}" were not valid JSON and could not be parsed or repaired (${message}). Received: ${fragment}${deferred ? `\n${renderInputSchema(registration.definition)}` : ""}`,
+          message: `Tool arguments for "${call.name}" were not valid JSON and could not be parsed or repaired (${message}). Received: ${fragment}${showSchema ? `\n${renderInputSchema(registration.definition)}` : ""}`,
           arguments: call.arguments,
         });
       }
@@ -405,7 +403,7 @@ export function createToolExecutor(
           return {
             toolCallId: call.id,
             content: textContent(
-              renderInvalidArguments(call.name, issues, registration.definition, deferred),
+              renderInvalidArguments(call.name, issues, registration.definition, showSchema),
             ),
             result: toJsonValue(invalidArgumentsResult(issues)),
             isError: true,
@@ -431,6 +429,9 @@ export function createToolExecutor(
         responseIdentity: ctx.responseIdentity,
         agentSlug: ctx.agentSlug,
         connectionGrant: ctx.connectionGrant,
+        heldConnections: ctx.heldConnections,
+        heldTools: ctx.heldTools,
+        afterCompaction: ctx.afterCompaction,
         deferredTools: ctx.deferredTools,
         reportWrongCall,
         ...(ctx.frontiers ? { frontiers: ctx.frontiers } : {}),

@@ -44,7 +44,7 @@ function deferredToolsSection(tools?: readonly Tool[]): string | undefined {
   if (!tools?.length) return undefined;
   return [
     "Tools you can call by name",
-    "Use mcp_call with the tool name and arguments, or call it directly. Use mcp_describe for its input schema.",
+    "Use mcp_call with the tool name and arguments. Use mcp_describe for its input schema.",
     ...tools.map((tool) => `${tool.name} — ${tool.description.split("\n", 1)[0].trim()}`),
   ].join("\n");
 }

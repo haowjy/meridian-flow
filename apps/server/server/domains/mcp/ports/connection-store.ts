@@ -1,5 +1,6 @@
 import type { ProjectId, UserId } from "@meridian/contracts";
 import type {
+  McpBakedConnection,
   McpConnectionId,
   McpConnectionSpec,
   McpConnectionStatus,
@@ -52,6 +53,13 @@ export interface PinWrite {
 }
 
 export interface ConnectionStore {
+  listLivePins(
+    accountId: UserId,
+    projectId: ProjectId | null,
+  ): Promise<{
+    account: (Omit<McpBakedConnection, "pinId"> & { pinId: McpPinId | null })[];
+    project: (Omit<McpBakedConnection, "pinId"> & { pinId: McpPinId | null })[];
+  }>;
   listLive(
     accountId: UserId,
     projectId: ProjectId | null,

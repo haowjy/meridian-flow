@@ -58,7 +58,14 @@ export interface ToolDispatchDeps extends FrontierRecordingDeps {
 export interface ToolDispatchContext
   extends Pick<
     ToolExecutionContext,
-    "policy" | "connectionGrant" | "deferredTools" | "advertisedTools" | "modelRoute"
+    | "policy"
+    | "connectionGrant"
+    | "heldConnections"
+    | "heldTools"
+    | "afterCompaction"
+    | "deferredTools"
+    | "advertisedTools"
+    | "modelRoute"
   > {
   workBinding?: ThreadWorkBinding;
   thread: Thread;
@@ -361,6 +368,9 @@ export async function dispatchToolCall(
       responseIdentity: { modelResponseId: ctx.responseId },
       policy: ctx.policy,
       connectionGrant: ctx.connectionGrant,
+      heldConnections: ctx.heldConnections,
+      heldTools: ctx.heldTools,
+      afterCompaction: ctx.afterCompaction,
       deferredTools: ctx.deferredTools,
       advertisedTools: ctx.advertisedTools,
       modelRoute: ctx.modelRoute,

@@ -8,9 +8,12 @@ import {
   CompactionPlanMetadataCodec,
   classifyHistoryItem,
   compactionSummaryMetadata,
+  heldSurfaceAt,
+  inactiveToolUpdateIds,
+  isToolUpdateTurn,
   orderTurnsByPosition,
 } from "../../../threads/index.js";
-import { bakeHasHistoryTool } from "../history-tool-availability.js";
+
 import { referenceReadText } from "../reference-context.js";
 import { importantFileText } from "./important-files.js";
 import type { CompactionPlan } from "./plan.js";
@@ -113,7 +116,7 @@ function projectActiveHistory(
   effectiveTurns: readonly Turn[],
   effectiveBlocks: readonly Block[],
   threadRef: string | null,
-  compactionBake?: Pick<PromptBake, "id" | "bakedTools"> | null,
+  compactionBake?: PromptBake | null,
 ): ActiveHistoryProjection {
   const uncompacted = (): ActiveHistoryProjection => ({
     turns: [...effectiveTurns],
@@ -159,7 +162,10 @@ function projectActiveHistory(
   if (!cut) throw new Error(`Complete compaction ${compaction.id} has an invalid cut turn`);
   const retainable = new Map<string, boolean>();
   for (const turn of beforeCompaction) {
-    retainable.set(turn.id, isRetainableAfterCompaction(classifyHistoryItem(turn).kind));
+    retainable.set(
+      turn.id,
+      !isToolUpdateTurn(turn) && isRetainableAfterCompaction(classifyHistoryItem(turn).kind),
+    );
   }
   const tail = retainedTail({
     turns: beforeCompaction,
@@ -170,7 +176,8 @@ function projectActiveHistory(
   });
   const afterCompaction = turns.filter((turn) => turn.position > compaction.position);
   const historyReadable =
-    compactionBake?.id === compaction.promptBakeId && bakeHasHistoryTool(compactionBake);
+    compactionBake?.id === compaction.promptBakeId &&
+    Object.hasOwn(heldSurfaceAt(compactionBake, turns).builtins, "thread_history");
   const synthetic = summaryTurn(compaction, props.summary, historyReadable);
   const projectedTurns = [synthetic.turn, ...tail.map(({ turn }) => turn), ...afterCompaction].map(
     (turn, position) => ({ ...turn, position }),
@@ -231,7 +238,13 @@ export async function projectActiveHistoryWithBakes(
   blocks: readonly Block[],
   threadRef: string | null,
   promptBakes: Pick<PromptBakeRepository, "findById">,
+  activeBakeId?: PromptBake["id"] | null,
 ): Promise<ActiveHistoryProjection> {
+  const unseen = inactiveToolUpdateIds(turns, activeBakeId);
+  if (unseen.size) {
+    turns = turns.filter((turn) => !unseen.has(turn.id));
+    blocks = blocks.filter((block) => !unseen.has(block.turnId));
+  }
   const compaction = activeCompaction(turns);
   const bake = compaction?.promptBakeId
     ? await promptBakes.findById(compaction.promptBakeId)

@@ -1,4 +1,5 @@
 import type { TypedFailureReason } from "@meridian/contracts/failures";
+import type { McpConnectionId, McpPinId } from "@meridian/contracts/mcp";
 import { SummaryRejectionReasonCodec } from "@meridian/contracts/runtime";
 import type {
   JsonObject,
@@ -19,6 +20,24 @@ export const SystemUpdateMetadataCodec = z
     section: z.string().min(1),
   })
   .passthrough();
+
+export const ToolUpdatesMetadataCodec = SystemUpdateMetadataCodec.extend({
+  section: z.literal("tool_updates"),
+  bakeId: z.string(),
+  replyTurnId: z.string(),
+  surface: z.object({
+    builtins: z.record(z.string(), z.string()),
+    deferred: z.array(z.string()),
+    connectionGrant: z.object({ call: z.boolean(), describe: z.boolean() }),
+    connections: z.array(
+      z.object({
+        name: z.string(),
+        connectionId: z.custom<McpConnectionId>((value) => typeof value === "string"),
+        pinId: z.custom<McpPinId>((value) => typeof value === "string"),
+      }),
+    ),
+  }),
+});
 
 export const SavedSubagentReportMetadataCodec = SystemUpdateMetadataCodec.extend({
   section: z.literal("saved_subagent_report"),
@@ -182,7 +201,7 @@ export const CompactionMetadataCodec = z.union([
   CompactionFailureMetadataCodec,
 ]);
 
-const PromptEpochCause = z.enum(["compaction", "tool_surface", "swap"]);
+const PromptEpochCause = z.enum(["compaction", "swap"]);
 
 export const PromptEpochMetadataCodec = z.union([
   z

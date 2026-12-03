@@ -20,11 +20,11 @@ import {
 } from "../../domains/observability/index.js";
 import type { ConnectionsPort } from "../../domains/runtime/index.js";
 import { chatMediaPrefix, type ObjectStorePort } from "../../domains/storage/index.js";
-import { bakeInEffect, type ThreadRepositories } from "../../domains/threads/index.js";
+import { readHeldSurface, type ThreadRepositories } from "../../domains/threads/index.js";
 
 export function createConnections(deps: {
   service: Pick<McpConnections, "resolve" | "checks" | "serverFor">;
-  store: Pick<ConnectionStore, "find" | "findPin">;
+  store: Pick<ConnectionStore, "find" | "findPin" | "listLivePins">;
   calls: CallStore;
   client: McpClient;
   runner: ScriptRunner;
@@ -64,8 +64,11 @@ export function createConnections(deps: {
 
   const scripts = createScriptRuns({ runner: deps.runner, tools });
 
-  const bakeOf = (thread: Pick<Thread, "id" | "initialPromptBakeId">) =>
-    bakeInEffect(deps.repos, thread);
+  async function inherited(thread: Thread): Promise<McpBakedConnection[]> {
+    if (!thread.parentThreadId) return [];
+    const parent = await deps.repos.threads.findByIdIncludingDeleted(thread.parentThreadId);
+    return parent ? ((await readHeldSurface(deps.repos, parent))?.connections ?? []) : [];
+  }
 
   async function threadOf(threadId: string) {
     const thread = await deps.repos.threads.findById(threadId as never);
@@ -78,11 +81,13 @@ export function createConnections(deps: {
 
     async bake(thread) {
       if (!thread.parentThreadId) return baker.forWriter(thread.userId as UserId, thread.projectId);
-      const parent = await deps.repos.threads.findByIdIncludingDeleted(thread.parentThreadId);
-      const held: readonly McpBakedConnection[] = parent
-        ? ((await bakeOf(parent))?.bakedConnections ?? [])
-        : [];
-      return baker.fromHeld(thread.userId as UserId, held);
+      return baker.fromHeld(await inherited(thread));
+    },
+
+    current(thread) {
+      return thread.parentThreadId
+        ? inherited(thread)
+        : baker.current(thread.userId as UserId, thread.projectId);
     },
 
     saved(thread, baked) {
@@ -97,9 +102,8 @@ export function createConnections(deps: {
       );
     },
 
-    async ownNameRefusal(thread, name) {
-      const bake = await bakeOf(thread);
-      for (const held of bake?.bakedConnections ?? []) {
+    async ownNameRefusal(connections, name) {
+      for (const held of connections) {
         const pin = await deps.store.findPin(held.pinId);
         for (const tool of pin?.pin.tools ?? []) {
           const own = [
@@ -115,16 +119,15 @@ export function createConnections(deps: {
 
     callsRan: CALLS_RAN,
 
-    async recordedCalls(threadId, turnIds) {
-      const bake = await bakeOf(await threadOf(threadId));
-      return tools.recordedCalls(threadId, turnIds, bake?.bakedConnections ?? []);
+    async recordedCalls(threadId, turnIds, held) {
+      return tools.recordedCalls(threadId, turnIds, held);
     },
 
     async call(caller, input) {
       const thread = await threadOf(caller.threadId);
       return tools.mcpCall({
         thread: { id: thread.id, userId: thread.userId as UserId },
-        bake: (await bakeOf(thread)) ?? { bakedConnections: [] },
+        heldConnections: caller.connections,
         id: input.id,
         heldDeferred: input.heldDeferred,
         arguments: input.arguments,
@@ -142,7 +145,7 @@ export function createConnections(deps: {
       const thread = await threadOf(caller.threadId);
       return scripts.run({
         thread: { id: thread.id, userId: thread.userId as UserId },
-        bake: (await bakeOf(thread)) ?? { bakedConnections: [] },
+        heldConnections: caller.connections,
         code: input.code,
         signal: caller.signal,
         origin: {
@@ -157,13 +160,12 @@ export function createConnections(deps: {
     async describe(caller, input) {
       const startedAt = Date.now();
       const thread = await threadOf(caller.threadId);
-      const bake = await bakeOf(thread);
       const described = await tools.describe({
-        bake: bake ?? { bakedConnections: [] },
+        heldConnections: caller.connections,
         names: input.names,
         heldDeferred: input.heldDeferred,
       });
-      if (bake && bake.id !== thread.initialPromptBakeId)
+      if (caller.afterCompaction)
         emitEvent(deps.eventSink, {
           level: "info",
           source: "mcp.describe",

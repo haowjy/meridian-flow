@@ -10,20 +10,22 @@ tools](history-tools.md).
 the published Zod input, execution handler, capability, timeout/sequential
 flags, advertisement, typed-result renderer, and history classification.
 Composition supplies every core handler; schema-only stubs are not advertised.
-New bakes omit `mcp_run` when there are no baked connections.
-A held registration with `advertise: false` that is absent from the tool list is
-deferred, not disabled. The bake lists its name and the first line of its tool
-description beside the connection catalogue. The
-model calls it by name, directly or through `mcp_call`, and reads its schema through
-`mcp_describe`. Holding any deferred tool adds both helpers to the callable
-policy. The connection grant comes from the Agent's original policy, before
-adding helpers. Both call forms use the same dispatcher and executor; an
-argument error includes the built-in's schema. The tool use keeps the provider's
-call name for replay and records the resolved built-in for chat and thread
-history. The live event carries that name when execution starts.
-`save_agents` is deferred. `return_result` is also registered with
-`advertise: false`, but it is not deferred: `agent-thread-context.ts` adds it to
-the advertised tools of a subagent that holds it.
+New bakes omit `mcp_run` when there are no baked connections. The frozen
+tool array says what the model saw at the start of the epoch; the held surface
+says what it may call this run. A held built-in whose current definition is
+not in that array is deferred. This includes explicitly unadvertised tools
+such as `save_agents` and new tools announced after the bake. A new name is
+callable through the chat's declared `mcp_call`, not directly; if the chat
+didn't declare that helper, it isn't offered the new name. A changed declared
+name can still be called directly with the current schema.
+
+New bakes list their deferred names and add both helpers if needed, without
+granting access to the writer's connections. `return_result` is registered as
+unadvertised, but a subagent that holds it declares it explicitly.
+`mcp_describe` and invalid-argument replies give the current schemas of held
+built-ins. A deferred call keeps the provider's `mcp_call` name for replay and
+records the resolved built-in for chat and thread history. The live event
+carries the resolved name when execution starts.
 
 Dispatch returns both `content` (what the model saw: text parts, and media parts
 once a tool produces them) and typed `result` (including errors). A registration's
@@ -62,7 +64,7 @@ reminder for a repeated mistake observed on a model. The catalogue
 (`loop/prompt-hint-catalog.ts`) owns the text, placement and order. No models have
 hints by default. At request time, `loop/model-hints.ts` appends one `Hints:` block
 to the system prompt or to the description of each advertised tool that has an
-assigned hint. This includes the live `skill` tool only after advertisement. Hints
+assigned hint. Hints
 never change which tools are advertised or what their schemas accept. Neither
 the bake nor stored history carries hint assignments.
 
@@ -95,7 +97,8 @@ allow the target, and the action policy must allow the operation.
   write mode for the next reply.
   An action-policy refusal is `permission_denied` with reason `action_denied`.
 
-Advertisement and the per-turn gate use this policy. Dispatch and direct
+The current policy forms the held snapshot at run start; the loop gates calls
+against that snapshot. Dispatch and direct
 executor calls do not silently reapply it; callers must choose the policy seam.
 `ask_user` creates a durable question for a primary chat and ends that execution.
 One call carries one or more questions (`askUserInputSchema`), each with two or more options and an optional

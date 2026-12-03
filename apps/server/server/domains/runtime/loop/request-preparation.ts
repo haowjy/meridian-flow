@@ -1,3 +1,4 @@
+import type { McpBakedConnection } from "@meridian/contracts/mcp";
 import type { ThreadId, TurnId } from "@meridian/contracts/runtime";
 import type { Block, OrchestratorEvent, Thread, Turn } from "@meridian/contracts/threads";
 import { estimateRequestTokens, mediaKind, type Tool } from "@meridian-flow/runtime/gateway";
@@ -27,6 +28,7 @@ import {
   NO_REFERENCE_EVIDENCE,
   type ReferenceEvidence,
 } from "./reference-context.js";
+import { toolUpdateTurn } from "./tool-updates.js";
 import {
   type AssembledNextTurnContext,
   type AssembleNextTurnContextInput,
@@ -65,6 +67,7 @@ export type PreparedRequest = {
   events: OrchestratorEvent[];
   compaction: CompactionDecision;
   evidence: ReferenceEvidence;
+  addedConnections?: McpBakedConnection[];
 };
 
 export async function prepareRequestContext(input: PrepareRequestInput): Promise<PreparedRequest> {
@@ -231,8 +234,34 @@ async function prepareBaseRequest(input: PrepareRequestInput): Promise<PreparedR
     }
   }
 
+  const update = assembled.pendingToolUpdate;
+  if (update && compaction.kind === "generate") {
+    const { turn, block } = toolUpdateTurn(
+      input.threadId,
+      input.currentTurnId,
+      assembled.preparationUpdates.turns.at(-1) ?? input.turns.at(-1) ?? null,
+      update,
+    );
+    const localBlock = localBlockFromEvent(block);
+    assembled = renderPreparedTurnContext({
+      ...prepared,
+      held: update.surface,
+      pendingToolUpdate: undefined,
+      activeHistory: {
+        turns: [...assembled.activeHistory.turns, turn],
+        blocks: [...assembled.activeHistory.blocks, localBlock],
+      },
+      preparationUpdates: {
+        turns: [...assembled.preparationUpdates.turns, turn],
+        blocks: [...assembled.preparationUpdates.blocks, localBlock],
+      },
+    });
+    events.push({ type: "turn.created", turn }, { type: "block.upserted", block });
+  }
+
   return {
     ...assembled.preparationUpdates,
+    addedConnections: compaction.kind === "generate" ? update?.addedConnections : undefined,
     assembled,
     events,
     compaction,

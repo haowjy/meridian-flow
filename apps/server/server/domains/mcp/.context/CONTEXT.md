@@ -53,24 +53,20 @@ of this ([design](https://github.com/haowjy/meridian-flow-docs/tree/main/work/sh
 connections are prompt text, not tool definitions. New prompt bakes omit `mcp_run`
 when the chat has no connection pins.
 
-- **A thread's pins live in its prompt bake.** `prompt_bakes.baked_connections` holds, for each
-  connection, the name the thread knows it by, the connection id and the pin id. It is in the bake's content hash, so a changed pin makes a new bake. The
-  catalogue is one section of the composed system prompt: `connectionCatalogue`
-  (`domain/connection-bake.ts`) builds it into the bake, and
-  `assembleComposedSystemPrompt` (`domains/runtime/loop/composed-system-prompt.ts`) splices it
-  in between the named subagents and the document dialect. It is written,
-  and `baked_connections` filled, only when the thread's tool policy includes `mcp_call`: an Agent
-  that denies it never reads the writer's connections or their descriptions.
-- **Which bake reads what.** A new chat, a handoff that does not reuse its source's bake, and every
-  prompt epoch read the connections now, the project's over the account's (`resolveByName`). A
-  subagent takes its parent's bake in effect, at each prompt it writes (first turn and each
-  epoch), so a connection added since is not offered to it. A fork inherits a current bake. No
-  network call is made while a bake is composed or saved; saving a prompt starts the checks its
-  connections are due (`saved`), in the background, after the transaction that saved it commits
-  (`afterCommit`), so a rolled-back bake starts none.
-- **Switched-on connections.** Every connection with a pin is included, regardless of its last status. Held pins keep the catalogue stable across status changes; deleted connections and missing pins are dropped. Call failures give the reason and say if the call may have run; a 401 instead says the connection needs the writer to sign in again in Connections.
+- **Declared and held pins.** The bake stores connection name, id and pin id,
+  plus their catalogue in the system prompt. Tool updates store the latest
+  held triples without rebuilding that catalogue. Dispatch reads only the held
+  triples for the run. The Agent's original `mcp_call` and `mcp_describe`
+  grants are independent of the helpers added to reach deferred built-ins.
+- **Resolve at run start.** Primary chats take project-over-account name
+  winners (`resolveByName`), regardless of connection health. Only pinned
+  winners are held. Comparing connections reads IDs, not pin bodies; a
+  connection renamed or replaced is compared by both name and id. Re-pinning
+  changes the held triple for the next run. Subagents follow their parent's
+  held set, including updates, never the account-wide list. A saved bake or
+  update that adds a connection starts due health checks after commit.
 - **`callConnectionTool`** (`domain/connection-tools.ts`) is the one function that calls a
-  connection's tool, and each call of an `mcp_run` script goes through it too. It reads the pin through the bake, writes
+  connection's tool, and each call of an `mcp_run` script goes through it too. It reads the held pin, writes
   the `mcp_calls` row on the plain `db` (never the ambient transaction) before the client is
   called, completes it after, keeps the full reply in the chat's storage prefix
   (`chat-media/<thread>/mcp/`, which the Work purge clears), and feeds the connection's status
@@ -89,7 +85,7 @@ when the chat has no connection pins.
   thread does not hold, and a connection removed since, are made without calling the client.
 - **Restart.** The request-time stub for a connection call with no stored result opens with
   `CALLS_RAN`, the text a failed script's list opens with too, and lists its records: each
-  call as the id `mcp_call` takes (`<connection>/<tool>`, the name from the thread's bake), what
+  call as the id `mcp_call` takes (`<connection>/<tool>`, the name from the chat's held connections), what
   was sent, and how it ended with the kept reply read back from the chat's storage (cut as a
   failed script's list cuts it, by the same line builder in `domain/call-list.ts`, and capped the
   same way). A reply not kept, or one that cannot be read, says so on its line; an end not
@@ -109,8 +105,8 @@ when the chat has no connection pins.
   journaled as `tool.connection_call` (sent, then finished) for the chat's live rows; the final
   typed result (`McpRunResult`) lists every call. Limits are `SCRIPT_LIMITS`, which the tool
   description reads.
-- **Deferred built-ins.** `mcp_describe` and `mcp_call` resolve held deferred tool
-  names in the runtime before they look at connections. `mcp_describe` returns
+- **Deferred built-ins.** `mcp_describe` reads held built-ins; `mcp_call` dispatches
+  held deferred names before looking at connections. `mcp_describe` returns
   the definitions it finds and names any misses; the result fails only if it
   found nothing. Refusals list held deferred tools and the connection tool IDs
   the helper can access. `mcp_call` dispatches the same built-in as a direct call,

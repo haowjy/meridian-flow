@@ -66,6 +66,7 @@ type BuiltGenerateRequest = {
   thread: Thread;
   resolvedModel: AssembledNextTurnContext["resolvedModel"];
   agentContext: AssembledNextTurnContext["agentContext"];
+  held: AssembledNextTurnContext["held"];
 };
 
 function buildGenerateRequestFromAssembled(input: {
@@ -79,6 +80,7 @@ function buildGenerateRequestFromAssembled(input: {
     agentSlug: assembled.agentSlug,
     resolvedModel: assembled.resolvedModel,
     agentContext: assembled.agentContext,
+    held: assembled.held,
     request: {
       ...assembled.generateRequest,
       signal: input.runInput.signal,
@@ -730,15 +732,26 @@ export async function executeLoop({
         let blockSeq = allBlocks.filter(
           (b) => (b.turnId as string) === (currentTurn.id as string),
         ).length;
-        const { policy, connectionGrant, deferredTools } = built.agentContext;
+        const { builtins, deferred, connectionGrant, connections: heldConnections } = built.held;
+        const advertisedTools = request.tools ?? [];
+        const policy = new Set(
+          advertisedTools.map(({ name }) => name).filter((name) => Object.hasOwn(builtins, name)),
+        );
+        const heldTools = Object.keys(builtins).flatMap((name) => {
+          const registration = deps.toolRegistry.getRegistration(name);
+          return registration?.execution.type === "server" ? [registration.definition] : [];
+        });
+        const callableTools = advertisedTools.filter(({ name }) => policy.has(name));
+        const afterCompaction = allTurns.some(
+          (turn) => turn.role === "compaction" && turn.status === "complete",
+        );
+        const deferredNames = new Set(deferred);
+        const deferredTools = heldTools.filter(({ name }) => deferredNames.has(name));
         const persistedResponse = await persistModelResponse({
           deps,
           deferredBuiltin:
             result.finishReason === "tool_use" && policy.has("mcp_call")
-              ? (call) =>
-                  deferredBuiltinCall(call, (name) =>
-                    deferredTools.some((tool) => tool.name === name),
-                  )
+              ? (call) => deferredBuiltinCall(call, (name) => deferredNames.has(name))
               : undefined,
           runInput: input,
           currentTurn,
@@ -772,7 +785,6 @@ export async function executeLoop({
             }
 
             const modelRoute = { model: result.model, provider: result.provider };
-            const advertisedTools = request.tools ?? [];
             const batchOutcomes: ToolDispatchOutcome[] = [];
             for (const call of toolCallsFromResult) {
               if (isCancelled()) {
@@ -781,7 +793,7 @@ export async function executeLoop({
 
               if (!policy.has(call.name)) {
                 const ownName = connectionGrant.call
-                  ? await deps.connections?.ownNameRefusal(thread, call.name)
+                  ? await deps.connections?.ownNameRefusal(heldConnections, call.name)
                   : null;
                 emitWrongCall(eventSink, modelRoute, call, "unknown_tool");
                 const persistedRejection = await persistToolOutcome({
@@ -790,7 +802,7 @@ export async function executeLoop({
                   threadId: input.threadId,
                   turn: currentTurn,
                   call,
-                  outcome: toolPolicyDenial(call.name, ownName, advertisedTools),
+                  outcome: toolPolicyDenial(call.name, ownName, callableTools),
                   blockSeq,
                 });
                 blockSeq = persistedRejection.nextBlockSeq;
@@ -832,9 +844,12 @@ export async function executeLoop({
                   replyMutations: reply,
                   modelRoute,
                   policy,
+                  heldConnections,
                   connectionGrant,
+                  heldTools,
+                  afterCompaction,
                   deferredTools,
-                  advertisedTools,
+                  advertisedTools: callableTools,
                   ...(built.resolvedModel ? { model: built.resolvedModel } : {}),
                 },
                 deferredBuiltins.get(call.id),

@@ -18,6 +18,8 @@ export interface ConnectionToolCaller {
   modelResponseId: string;
   toolCallId: string;
   signal: AbortSignal;
+  connections: readonly McpBakedConnection[];
+  afterCompaction: boolean;
 }
 
 export interface ScriptLimitsPort {
@@ -28,12 +30,14 @@ export interface ScriptLimitsPort {
 export interface ConnectionsPort {
   scriptLimits: ScriptLimitsPort;
   bake(thread: Thread): Promise<ConnectionBake>;
+  current(thread: Thread): Promise<McpBakedConnection[]>;
   saved(thread: Thread, baked: readonly McpBakedConnection[]): void;
-  ownNameRefusal(thread: Thread, name: string): Promise<string | null>;
+  ownNameRefusal(connections: readonly McpBakedConnection[], name: string): Promise<string | null>;
   callsRan: string;
   recordedCalls(
     threadId: string,
     turnIds: readonly string[],
+    held: readonly McpBakedConnection[],
   ): Promise<{ turnId: string; toolCallId: string; line: string }[]>;
   call(
     caller: ConnectionToolCaller,

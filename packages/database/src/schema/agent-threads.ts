@@ -14,6 +14,7 @@ import type {
 import type { ReasoningLevel } from "@meridian/contracts/agents";
 import type { McpBakedConnection } from "@meridian/contracts/mcp";
 import type {
+  BakedToolAccess,
   CurrentToolCall,
   JsonValue,
   PrefixCachePredictionReason,
@@ -416,6 +417,7 @@ export const promptBakes = pgTable(
     agent: jsonb("agent").$type<PromptBakeAgent>(),
     bakedSkillSlugs: jsonb("baked_skill_slugs").$type<string[]>().notNull(),
     bakedTools: jsonb("baked_tools").notNull(),
+    bakedToolAccess: jsonb("baked_tool_access").$type<BakedToolAccess>(),
     bakedConnections: jsonb("baked_connections")
       .$type<McpBakedConnection[]>()
       .notNull()

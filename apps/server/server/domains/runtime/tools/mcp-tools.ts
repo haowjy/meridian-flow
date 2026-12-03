@@ -48,7 +48,7 @@ Limits: ${limits.wallMs / 1000} seconds, ${limits.maxValueBytes / 1_000_000} MB 
 
 const text = (value: string): ToolContentPart => ({ type: "text", text: value || '""' });
 
-function callerOf(ctx: ToolHandlerContext) {
+function callerOf(ctx: ToolHandlerContext, operation: "call" | "describe" | "run") {
   if (!ctx.responseIdentity || !ctx.toolCallId)
     throw new Error("A connection tool needs the model response that called it");
   return {
@@ -57,14 +57,10 @@ function callerOf(ctx: ToolHandlerContext) {
     modelResponseId: ctx.responseIdentity.modelResponseId,
     toolCallId: ctx.toolCallId,
     signal: ctx.signal,
+    connections:
+      operation === "run" || ctx.connectionGrant?.[operation] ? (ctx.heldConnections ?? []) : [],
+    afterCompaction: ctx.afterCompaction ?? false,
   };
-}
-
-function unknownTool(name: string, held: readonly string[]): string {
-  const available = held.length
-    ? `Available tools: ${held.join(", ")}.`
-    : "No tools are available here.";
-  return `This chat holds no tool ${JSON.stringify(name)}. ${available}`;
 }
 
 async function describeTools(
@@ -78,13 +74,10 @@ async function describeTools(
   const deferred = ctx.deferredTools ?? [];
   const held = deferred.map((tool) => tool.name);
   for (const name of names) {
-    const tool = deferred.find((tool) => tool.name === name);
+    const tool = ctx.heldTools?.find((tool) => tool.name === name);
     if (tool) {
       builtin.items.push({ name, kind: "tool", connection: null, tool: name });
       definitions.push(`${name} — ${tool.description}\n${renderInputSchema(tool)}`);
-    } else if (!ctx.connectionGrant?.describe) {
-      builtin.items.push({ name, kind: "unknown", connection: null, tool: null });
-      definitions.push(unknownTool(name, held));
     } else {
       external.push(name);
     }
@@ -94,7 +87,7 @@ async function describeTools(
   if (!external.length) {
     return { result: builtin, isError: builtin.items.every((item) => item.kind === "unknown") };
   }
-  const described = await connections.describe(callerOf(ctx), {
+  const described = await connections.describe(callerOf(ctx, "describe"), {
     names: external,
     heldDeferred: held,
   });
@@ -116,7 +109,7 @@ export function createMcpToolRegistrations(connections: ConnectionsPort): ToolRe
         type: "function",
         name: "mcp_describe",
         description:
-          "Read a deferred built-in or connection tool's description and input schema. Pass a connection name to list its tools.",
+          "Read a built-in or connection tool's description and input schema. Pass a connection name to list its tools.",
         inputSchema: modelToolSchema(DescribeInputSchema),
       },
       input: DescribeInputSchema,
@@ -150,7 +143,7 @@ export function createMcpToolRegistrations(connections: ConnectionsPort): ToolRe
       execution: {
         type: "server",
         handler: async (input: unknown, ctx: ToolHandlerContext) => {
-          const { result, isError } = await connections.run(callerOf(ctx), {
+          const { result, isError } = await connections.run(callerOf(ctx, "run"), {
             code: (input as z.output<typeof RunInputSchema>).code,
             emit: (event) => ctx.emitConnectionCall?.(event),
           });
@@ -182,20 +175,7 @@ export function createMcpToolRegistrations(connections: ConnectionsPort): ToolRe
         handler: async (input: unknown, ctx: ToolHandlerContext) => {
           const parsed = input as z.output<typeof CallInputSchema>;
           const held = ctx.deferredTools?.map((tool) => tool.name) ?? [];
-          if (!ctx.connectionGrant?.call) {
-            const result: McpCallResult = {
-              id: parsed.tool,
-              arguments: parsed.arguments as JsonObject,
-              connection: null,
-              tool: null,
-              recordId: null,
-              outcome: "unknown_tool",
-              code: "mcp_unknown_tool",
-              message: unknownTool(parsed.tool, held),
-            };
-            return { isError: true as const, output: result };
-          }
-          const { result, isError } = await connections.call(callerOf(ctx), {
+          const { result, isError } = await connections.call(callerOf(ctx, "call"), {
             id: parsed.tool,
             heldDeferred: held,
             arguments: parsed.arguments as JsonObject,

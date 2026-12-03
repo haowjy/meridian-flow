@@ -1,5 +1,5 @@
 import type { JsonValue, ProviderErrorResponse } from "@meridian-flow/runtime/gateway/shapes";
-import type { McpBakedConnection } from "../mcp/index.js";
+import type { McpBakedConnection, McpConnectionGrant } from "../mcp/index.js";
 import type { PromptBakeId, ThreadId } from "../runtime/ids.js";
 import type { ThreadWorkBinding } from "../works/index.js";
 
@@ -212,6 +212,11 @@ export interface PromptBakeAgent {
   name: string;
 }
 
+export interface BakedToolAccess {
+  deferred: Record<string, string>;
+  connectionGrant: McpConnectionGrant;
+}
+
 export interface PromptBake {
   agent?: PromptBakeAgent | null;
   id: PromptBakeId;
@@ -220,6 +225,7 @@ export interface PromptBake {
   composedSystemPrompt: string;
   bakedSkillSlugs: string[];
   bakedTools: JsonValue;
+  bakedToolAccess?: BakedToolAccess | null;
   bakedConnections: McpBakedConnection[];
   contentHash: string;
   createdAt: string;
