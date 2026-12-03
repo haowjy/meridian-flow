@@ -11,7 +11,9 @@ Compaction replaces text only where the retained prefix already breaks at positi
 
 ## Stored labels and replay
 
-The v1 document envelope stores labels under `hash`; grep results use `blockHash`.
+The v1 document envelope stores labels under `hash` and `deletedHashes`; grep results
+use `blockHash`. New results store paragraph numbers in those fields. The field
+names are unchanged so saved results still replay.
 Both save the producing adapter's name in `documentView`. Structured replay looks
 up the saved renderer (`hashline` when the name is absent) and renders the saved labels,
 not labels from the current document. New calls use `numbered`; the hashline renderer
