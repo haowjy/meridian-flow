@@ -119,6 +119,10 @@ export function apiThreadOverridesPath(threadId: string): string {
   return `${apiThreadPath(threadId)}/overrides`;
 }
 
+export function apiThreadSwapPreviewPath(threadId: string): string {
+  return `${apiThreadPath(threadId)}/swap-preview`;
+}
+
 export function apiThreadWorkPath(threadId: string): string {
   return `${apiThreadPath(threadId)}/work`;
 }
