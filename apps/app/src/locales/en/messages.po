@@ -894,6 +894,10 @@ msgstr "Active Work"
 msgid "Actually…"
 msgstr "Actually…"
 
+#: src/features/agents/definition/AlsoInThisFile.tsx
+msgid "Add"
+msgstr "Add"
+
 #: src/features/chat/ChatFilesMenu.tsx
 msgid "Add {name} to your message"
 msgstr "Add {name} to your message"
@@ -938,6 +942,10 @@ msgstr "Add connection"
 #: src/features/chat/ChatCards.tsx
 msgid "Add credits"
 msgstr "Add credits"
+
+#: src/features/agents/definition/AlsoInThisFile.tsx
+msgid "Add field"
+msgstr "Add field"
 
 #: src/features/editor/surfaces/formatting/formatting-copy.ts
 msgid "Add link"
@@ -1141,6 +1149,14 @@ msgstr "Already in {0}"
 #: src/features/agents/AgentImportDialog.tsx
 msgid "Already in another package"
 msgstr "Already in another package"
+
+#: src/features/agents/definition/AlsoInThisFile.tsx
+msgid "Already in this file."
+msgstr "Already in this file."
+
+#: src/features/agents/definition/AlsoInThisFile.tsx
+msgid "Already shown above."
+msgstr "Already shown above."
 
 #: src/features/project/context/entry-drag/drop-choice.ts
 msgid "Already there"
@@ -1589,6 +1605,10 @@ msgstr "Can't restore into {destinationName}"
 msgid "Cancel"
 msgstr "Cancel"
 
+#: src/features/agents/definition/AlsoInThisFile.tsx
+msgid "Cancel adding field"
+msgstr "Cancel adding field"
+
 #: src/features/project/context/IdentityPlacementField.tsx
 msgid "Cancel editing"
 msgstr "Cancel editing"
@@ -1867,6 +1887,10 @@ msgstr "Clear"
 #: src/components/ui/search-field.tsx
 msgid "Clear search"
 msgstr "Clear search"
+
+#: src/features/agents/definition/AgentFields.tsx
+msgid "Clear<0> role</0>"
+msgstr "Clear<0> role</0>"
 
 #: src/features/editor/surfaces/formatting/formatting-copy.ts
 #: src/features/editor/surfaces/link/LinkMenu.tsx
@@ -2177,6 +2201,10 @@ msgstr "Couldn’t accept invite."
 #: src/features/connections/ConnectionsSection.tsx
 msgid "Couldn't add the connection."
 msgstr "Couldn't add the connection."
+
+#: src/features/agents/definition/AlsoInThisFile.tsx
+msgid "Couldn't add this field here. Edit in Markdown instead."
+msgstr "Couldn't add this field here. Edit in Markdown instead."
 
 #: src/client/draft-commands/draft-command-owner.ts
 #: src/features/draft-review/usePressCommands.ts
@@ -3292,6 +3320,10 @@ msgstr "Earlier notes"
 msgid "Edit"
 msgstr "Edit"
 
+#: src/features/agents/definition/AlsoInThisFile.tsx
+msgid "Edit {fieldKey} in Markdown"
+msgstr "Edit {fieldKey} in Markdown"
+
 #: src/features/agents/BuiltinAgentFileDialog.tsx
 #: src/features/agents/definition/ImportedFileHeader.tsx
 #: src/features/project/context/ContextEntryActions.tsx
@@ -3311,6 +3343,7 @@ msgstr "Edit files"
 msgid "Edit goal"
 msgstr "Edit goal"
 
+#: src/features/agents/definition/AlsoInThisFile.tsx
 #: src/features/agents/definition/DefinitionRow.tsx
 msgid "Edit in Markdown"
 msgstr "Edit in Markdown"
@@ -3400,6 +3433,10 @@ msgstr "Ends on {date}"
 #: src/features/agents/agent-import-store.ts
 msgid "Enter a GitHub repository address, like https://github.com/owner/repo."
 msgstr "Enter a GitHub repository address, like https://github.com/owner/repo."
+
+#: src/features/agents/definition/AlsoInThisFile.tsx
+msgid "Enter a number, or"
+msgstr "Enter a number, or"
 
 #: src/features/outputs/CreateOutputDialog.tsx
 #: src/features/outputs/OutputPublishTab.tsx
@@ -3568,6 +3605,14 @@ msgstr "fence"
 #: src/features/agents/definition/AgentToolsField.tsx
 msgid "Fetch a web page"
 msgstr "Fetch a web page"
+
+#: src/features/agents/definition/AlsoInThisFile.tsx
+msgid "Field name"
+msgstr "Field name"
+
+#: src/features/agents/definition/AlsoInThisFile.tsx
+msgid "Field value"
+msgstr "Field value"
 
 #: src/features/chat/chat-upload-display.ts
 msgid "File"
@@ -5958,6 +6003,10 @@ msgstr "Remove “Use when”"
 msgid "Remove {0} from favourites"
 msgstr "Remove {0} from favourites"
 
+#: src/features/agents/definition/AlsoInThisFile.tsx
+msgid "Remove {fieldKey}"
+msgstr "Remove {fieldKey}"
+
 #: src/features/connections/ConnectionPanel.tsx
 msgid "Remove connection"
 msgstr "Remove connection"
@@ -8326,6 +8375,14 @@ msgstr "used more than {seconds} seconds of its own running time"
 #: src/features/chat/command-descriptor.ts
 msgid "Using a connection…"
 msgstr "Using a connection…"
+
+#: src/features/agents/definition/AlsoInThisFile.tsx
+msgid "Value"
+msgstr "Value"
+
+#: src/features/agents/definition/AlsoInThisFile.tsx
+msgid "Value of {fieldKey}"
+msgstr "Value of {fieldKey}"
 
 #: src/features/agents/PackageDetailsDialog.tsx
 msgid "Version"

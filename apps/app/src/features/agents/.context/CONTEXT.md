@@ -59,11 +59,14 @@ reading at dispatch, not the reading that first drew the control.
   [state-machines.md](state-machines.md#definition-view-fields--source)). Structured fields fold
   `[0, bodyStart)` inside the editor (`frontmatter-fold`) and render controls in `EditorCanvas`'s
   `lead` slot above the live reading-typeface body: Name, Description, Role (`Primary` /
-  `Subagent`, clearable — neither selected means `mode` is unset so the Agent is in the chat picker
-  and available to other Agents; clicking the active option removes `mode`, and switching to
+  `Subagent`, clearable via re-clicking the active option or its Clear button — neither selected means `mode` is unset so the Agent is in the chat picker
+  and available to other Agents; switching to
   `Primary` or unset clears `user-invocable: false`), Models (`models` / lone `model`, resolved via `GET /api/models`'s `aliases`,
   keyed by name + occurrence), Reasoning (`effort`), Skills (`skills.load` / `skills.available`),
-  Can call (`subagents`), Tools (`tools`), and **Also in this file** for unowned keys. Skills show
+  Can call (`subagents`), Tools (`tools`), and **Also in this file** for unowned keys (inline-editable
+  while preserving each value's type: strings and `null` via `useSyncedTextField`, numbers as finite
+  numbers, booleans via switch, complex values via Markdown; plus adding new string keys and removing
+  keys). Skills show
   Name, Description, `model-invocable`, `user-invocable`, and **Also in this file**. Server
   findings anchor to row/token identities when a findings batch arrives; unaddressable YAML writes
   offer **Edit in Markdown** on that row; remote edits flash affected rows with the agent

@@ -8,8 +8,10 @@ import { useSyncedTextField } from "./use-synced-text-field";
 
 const FLASH_STYLE = { "--agent-flash-ms": `${FLASH_MS}ms` } as CSSProperties;
 
-const INPUT_BASE =
-  "block w-[calc(100%+1rem)] -ml-2 rounded-md border border-transparent bg-transparent px-2 py-1 text-foreground placeholder:text-muted-foreground/70 hover:border-border-subtle focus:border-border focus:bg-card focus:outline-2 focus:outline-focus focus:-outline-offset-1 read-only:hover:border-transparent disabled:cursor-not-allowed disabled:opacity-60 disabled:hover:border-transparent";
+export const DEFINITION_INPUT_BASE =
+  "block rounded-md border border-transparent bg-transparent px-2 py-1 text-foreground placeholder:text-muted-foreground/70 hover:border-border-subtle focus:border-border focus:bg-card focus:outline-2 focus:outline-focus focus:-outline-offset-1 read-only:hover:border-transparent disabled:cursor-not-allowed disabled:opacity-60 disabled:hover:border-transparent";
+
+const INPUT_BASE = cn(DEFINITION_INPUT_BASE, "w-[calc(100%+1rem)] -ml-2");
 
 export function DefinitionNameInput({
   editor,

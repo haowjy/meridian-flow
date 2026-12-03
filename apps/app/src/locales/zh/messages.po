@@ -890,6 +890,10 @@ msgstr ""
 msgid "Actually…"
 msgstr "其实…"
 
+#: src/features/agents/definition/AlsoInThisFile.tsx
+msgid "Add"
+msgstr ""
+
 #: src/features/chat/ChatFilesMenu.tsx
 msgid "Add {name} to your message"
 msgstr ""
@@ -933,6 +937,10 @@ msgstr ""
 
 #: src/features/chat/ChatCards.tsx
 msgid "Add credits"
+msgstr ""
+
+#: src/features/agents/definition/AlsoInThisFile.tsx
+msgid "Add field"
 msgstr ""
 
 #: src/features/editor/surfaces/formatting/formatting-copy.ts
@@ -1136,6 +1144,14 @@ msgstr ""
 
 #: src/features/agents/AgentImportDialog.tsx
 msgid "Already in another package"
+msgstr ""
+
+#: src/features/agents/definition/AlsoInThisFile.tsx
+msgid "Already in this file."
+msgstr ""
+
+#: src/features/agents/definition/AlsoInThisFile.tsx
+msgid "Already shown above."
 msgstr ""
 
 #: src/features/project/context/entry-drag/drop-choice.ts
@@ -1585,6 +1601,10 @@ msgstr ""
 msgid "Cancel"
 msgstr ""
 
+#: src/features/agents/definition/AlsoInThisFile.tsx
+msgid "Cancel adding field"
+msgstr ""
+
 #: src/features/project/context/IdentityPlacementField.tsx
 msgid "Cancel editing"
 msgstr ""
@@ -1862,6 +1882,10 @@ msgstr ""
 
 #: src/components/ui/search-field.tsx
 msgid "Clear search"
+msgstr ""
+
+#: src/features/agents/definition/AgentFields.tsx
+msgid "Clear<0> role</0>"
 msgstr ""
 
 #: src/features/editor/surfaces/formatting/formatting-copy.ts
@@ -2172,6 +2196,10 @@ msgstr "无法接受邀请。"
 
 #: src/features/connections/ConnectionsSection.tsx
 msgid "Couldn't add the connection."
+msgstr ""
+
+#: src/features/agents/definition/AlsoInThisFile.tsx
+msgid "Couldn't add this field here. Edit in Markdown instead."
 msgstr ""
 
 #: src/client/draft-commands/draft-command-owner.ts
@@ -3288,6 +3316,10 @@ msgstr ""
 msgid "Edit"
 msgstr ""
 
+#: src/features/agents/definition/AlsoInThisFile.tsx
+msgid "Edit {fieldKey} in Markdown"
+msgstr ""
+
 #: src/features/agents/BuiltinAgentFileDialog.tsx
 #: src/features/agents/definition/ImportedFileHeader.tsx
 #: src/features/project/context/ContextEntryActions.tsx
@@ -3307,6 +3339,7 @@ msgstr ""
 msgid "Edit goal"
 msgstr ""
 
+#: src/features/agents/definition/AlsoInThisFile.tsx
 #: src/features/agents/definition/DefinitionRow.tsx
 msgid "Edit in Markdown"
 msgstr ""
@@ -3395,6 +3428,10 @@ msgstr ""
 
 #: src/features/agents/agent-import-store.ts
 msgid "Enter a GitHub repository address, like https://github.com/owner/repo."
+msgstr ""
+
+#: src/features/agents/definition/AlsoInThisFile.tsx
+msgid "Enter a number, or"
 msgstr ""
 
 #: src/features/outputs/CreateOutputDialog.tsx
@@ -3563,6 +3600,14 @@ msgstr ""
 
 #: src/features/agents/definition/AgentToolsField.tsx
 msgid "Fetch a web page"
+msgstr ""
+
+#: src/features/agents/definition/AlsoInThisFile.tsx
+msgid "Field name"
+msgstr ""
+
+#: src/features/agents/definition/AlsoInThisFile.tsx
+msgid "Field value"
 msgstr ""
 
 #: src/features/chat/chat-upload-display.ts
@@ -5942,6 +5987,10 @@ msgstr ""
 msgid "Remove {0} from favourites"
 msgstr ""
 
+#: src/features/agents/definition/AlsoInThisFile.tsx
+msgid "Remove {fieldKey}"
+msgstr ""
+
 #: src/features/connections/ConnectionPanel.tsx
 msgid "Remove connection"
 msgstr ""
@@ -8309,6 +8358,14 @@ msgstr ""
 
 #: src/features/chat/command-descriptor.ts
 msgid "Using a connection…"
+msgstr ""
+
+#: src/features/agents/definition/AlsoInThisFile.tsx
+msgid "Value"
+msgstr ""
+
+#: src/features/agents/definition/AlsoInThisFile.tsx
+msgid "Value of {fieldKey}"
 msgstr ""
 
 #: src/features/agents/PackageDetailsDialog.tsx

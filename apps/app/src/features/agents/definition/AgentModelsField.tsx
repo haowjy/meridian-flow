@@ -13,6 +13,13 @@ import { useModelOptions } from "@/client/query/useModelOptions";
 import { InlineErrorRow } from "@/components/app/InlineErrorRow";
 import { ListLine, ListRow } from "@/components/ui/list-row";
 import { DisclosureMark } from "@/components/ui/marks";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 import { cn } from "@/lib/utils";
 import { reasoningName } from "../AgentPicker";
 import { ModelMark } from "../ModelMark";
@@ -23,6 +30,8 @@ import type { ReadableDefinitionReading } from "./definition-reading";
 import type { FieldChange } from "./field-write";
 import type { WriteField } from "./use-field-write";
 import { useSyncedTextField } from "./use-synced-text-field";
+
+const DEFAULT_EFFORT_SENTINEL = "__default__";
 
 type NormalizedModelEntry = Record<string, JsonValue | undefined> & {
   model: string;
@@ -150,7 +159,7 @@ export function AgentModelsField({
   const [effortUnaddressable, setEffortUnaddressable] = useState(false);
   const [showReasoningRow, setShowReasoningRow] = useState(false);
   const [pendingFocusWhenKey, setPendingFocusWhenKey] = useState<string | null>(null);
-  const reasoningSelectRef = useRef<HTMLSelectElement | null>(null);
+  const reasoningSelectRef = useRef<HTMLButtonElement | null>(null);
   const reasoningId = useId();
   const experimentalNoteId = useId();
 
@@ -397,12 +406,11 @@ export function AgentModelsField({
                     </div>
                   </div>
 
-                  <select
-                    aria-label={t`Reasoning for ${entry.model}`}
-                    value={currentEffort}
+                  <Select
+                    value={currentEffort || DEFAULT_EFFORT_SENTINEL}
                     disabled={!canEditEffort}
-                    onChange={(event) => {
-                      const nextEffort = event.target.value;
+                    onValueChange={(nextValue) => {
+                      const nextEffort = nextValue === DEFAULT_EFFORT_SENTINEL ? "" : nextValue;
                       mutateModels((current) => {
                         const idx = findEntryIndex(current, entry.model, occurrence);
                         if (idx < 0) return null;
@@ -414,23 +422,31 @@ export function AgentModelsField({
                         return next;
                       });
                     }}
-                    className="focus-ring h-6 max-w-36 rounded-md border border-border-subtle bg-transparent px-1.5 text-xs text-muted-foreground disabled:cursor-not-allowed disabled:opacity-50 max-md:h-11 coarse:h-11"
                   >
-                    <option value="">
-                      {hasAgentEffort ? t`Same as the Agent` : t`The model's own`}
-                    </option>
-                    {hasAgentEffort || currentEffort === "auto" ? (
-                      <option value="auto">{t`The model's own`}</option>
-                    ) : null}
-                    {efforts.map((level) => (
-                      <option key={level} value={level}>
-                        {reasoningName(level)}
-                      </option>
-                    ))}
-                    {hasUnknownEffort ? (
-                      <option value={currentEffort}>{currentEffort}</option>
-                    ) : null}
-                  </select>
+                    <SelectTrigger
+                      size="sm"
+                      aria-label={t`Reasoning for ${entry.model}`}
+                      className="max-w-36 gap-1.5 border-border-subtle px-2 py-0 text-xs text-muted-foreground data-[size=sm]:h-6 max-md:data-[size=sm]:h-11 coarse:data-[size=sm]:h-11 [&_svg:not([class*='size-'])]:size-3.5"
+                    >
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent align="end">
+                      <SelectItem value={DEFAULT_EFFORT_SENTINEL}>
+                        {hasAgentEffort ? t`Same as the Agent` : t`The model's own`}
+                      </SelectItem>
+                      {hasAgentEffort || currentEffort === "auto" ? (
+                        <SelectItem value="auto">{t`The model's own`}</SelectItem>
+                      ) : null}
+                      {efforts.map((level) => (
+                        <SelectItem key={level} value={level}>
+                          {reasoningName(level)}
+                        </SelectItem>
+                      ))}
+                      {hasUnknownEffort ? (
+                        <SelectItem value={currentEffort}>{currentEffort}</SelectItem>
+                      ) : null}
+                    </SelectContent>
+                  </Select>
 
                   <ResponsiveActionMenu
                     title={entry.model}
@@ -579,25 +595,34 @@ export function AgentModelsField({
           htmlFor={reasoningId}
           flashed={effortFlashed}
         >
-          <select
-            ref={reasoningSelectRef}
-            id={reasoningId}
-            aria-label={t`Reasoning`}
-            value={agentEffortValue}
+          <Select
+            value={agentEffortValue || DEFAULT_EFFORT_SENTINEL}
             disabled={!editable || held}
-            onChange={(event) => handleAgentEffortChange(event.target.value)}
-            className="focus-ring h-7 rounded-md border border-border-subtle bg-transparent px-2 text-xs text-foreground disabled:cursor-not-allowed disabled:opacity-50 max-md:h-11 coarse:h-11"
+            onValueChange={(nextValue) =>
+              handleAgentEffortChange(nextValue === DEFAULT_EFFORT_SENTINEL ? "" : nextValue)
+            }
           >
-            <option value="">{t`The model's own`}</option>
-            {reasoningLevels.map((level) => (
-              <option key={level} value={level}>
-                {reasoningName(level)}
-              </option>
-            ))}
-            {agentEffortValue && !reasoningLevels.includes(agentEffortValue) ? (
-              <option value={agentEffortValue}>{agentEffortValue}</option>
-            ) : null}
-          </select>
+            <SelectTrigger
+              ref={reasoningSelectRef}
+              id={reasoningId}
+              size="sm"
+              aria-label={t`Reasoning`}
+              className="gap-1.5 border-border-subtle px-2.5 py-0 text-xs text-foreground data-[size=sm]:h-7 max-md:data-[size=sm]:h-11 coarse:data-[size=sm]:h-11 [&_svg:not([class*='size-'])]:size-3.5"
+            >
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent align="start">
+              <SelectItem value={DEFAULT_EFFORT_SENTINEL}>{t`The model's own`}</SelectItem>
+              {reasoningLevels.map((level) => (
+                <SelectItem key={level} value={level}>
+                  {reasoningName(level)}
+                </SelectItem>
+              ))}
+              {agentEffortValue && !reasoningLevels.includes(agentEffortValue) ? (
+                <SelectItem value={agentEffortValue}>{agentEffortValue}</SelectItem>
+              ) : null}
+            </SelectContent>
+          </Select>
           {effortUnaddressable ? (
             <UnaddressableRowNotice onReveal={() => onRevealKey("effort")} />
           ) : null}
