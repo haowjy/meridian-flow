@@ -118,6 +118,9 @@ build fails, naming the models, on two offerings with the same name.
 An entry in an Agent file's `models` may be a picker name: `resolveModelName` turns a family alias into its newest available
 model and an "alias version" into that model; an id stays as written. `modelFor(gateway)` resolves
 a supplied name without substituting the default. With no argument it returns the host default.
+`GET /api/models` sends an `aliases` object mapping those picker names (including versioned names)
+to IDs. Only offered models resolve by name; an unavailable model can still have a row in `models`
+but does not appear in `aliases`.
 `chooseAgentModel` in the packages domain decides when to use that default: after the eligible names in the Agent's list. If there is no fallback, an unavailable
 name still gets a reason. Chat creation, the catalog and spawn use the same selection rule. A
 binding stores the id and keeps the name used to choose it for entry matching; a picker override stays on the selected ID

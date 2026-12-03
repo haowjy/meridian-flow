@@ -19,7 +19,7 @@ import {
 import {
   forwardLocalWrite,
   importRemoteUpdate,
-  notifyChanged,
+  prepareLocalChange,
   registerDraft,
   UNTRACKED_ORIGIN,
   writeCodeBlock,
@@ -231,22 +231,21 @@ export class DocumentSession {
 
   writeDocument(doc: Node): void {
     if (this.destroyed || this.docs.isFreed) return;
-    this.publishDocumentWrite(writeProseMirror(this.docs, doc, { origin: UNTRACKED_ORIGIN }));
+    this.publishDocumentWrite(() => writeProseMirror(this.docs, doc, { origin: UNTRACKED_ORIGIN }));
   }
 
   writeCodeText(text: string, language: string): void {
     if (this.destroyed || this.docs.isFreed) return;
-    this.publishDocumentWrite(
+    this.publishDocumentWrite(() =>
       writeCodeBlock(this.docs, text, language, { origin: UNTRACKED_ORIGIN }),
     );
   }
 
-  private publishDocumentWrite(changes: readonly DocChange[]): void {
+  private publishDocumentWrite(write: () => readonly DocChange[]): void {
+    const notify = prepareLocalChange(this.docs);
+    const changes = write();
     this.publish(changes);
-    notifyChanged(
-      this.docs,
-      changes.map((change) => change.key),
-    );
+    notify(changes.map((change) => change.key));
   }
 
   private publishBatch(batch: Uint8Array): void {
@@ -319,9 +318,10 @@ export class DocumentSession {
 
   private forwardFromLive(): void {
     if (!this.docs.live || this.docs.isFreed) return;
+    const notify = prepareLocalChange(this.docs);
     const forwarded = this.docs.forward();
     if (forwarded.restore.length) this.publish(forwarded.restore);
-    if (forwarded.changed.length > 0) notifyChanged(this.docs, forwarded.changed);
+    notify(forwarded.changed);
   }
 
   private startTabs(): void {

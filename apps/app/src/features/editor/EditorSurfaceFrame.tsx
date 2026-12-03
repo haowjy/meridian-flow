@@ -8,6 +8,7 @@ export type EditorSurfaceFrameProps = {
   notices?: ReactNode;
   toolbar?: ReactNode;
   toolbarHeld?: ReactNode;
+  toolbarTone?: "default" | "review" | null;
   toolbarTrailing?: ReactNode;
   children: ReactNode;
   textCursor?: boolean;
@@ -20,6 +21,7 @@ export function EditorSurfaceFrame({
   notices,
   toolbar,
   toolbarHeld,
+  toolbarTone,
   toolbarTrailing,
   children,
   textCursor,
@@ -36,11 +38,16 @@ export function EditorSurfaceFrame({
       ) : null}
       {toolbar || toolbarHeld ? (
         <div
-          className={cn("flex h-8 shrink-0 items-center coarse:h-11", toolbarHeld && "bg-review")}
+          className={cn(
+            "flex min-h-8 shrink-0 items-center coarse:min-h-11",
+            toolbarHeld && toolbarTone === "review" && "bg-review",
+          )}
         >
           <div className="min-w-0 flex-1 basis-0" />
           {toolbarHeld ? (
-            <div className={cn(editorColumnChrome, "flex h-full min-w-0")}>{toolbarHeld}</div>
+            <div className={cn(editorColumnChrome, "flex h-full min-w-0 items-center")}>
+              {toolbarHeld}
+            </div>
           ) : (
             <ToolbarScroller>{toolbar}</ToolbarScroller>
           )}

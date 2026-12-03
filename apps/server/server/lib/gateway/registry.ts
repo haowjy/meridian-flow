@@ -34,21 +34,32 @@ export const registeredModels = new Map(
   ),
 );
 
+function pickerModel<T extends { id: string; displayName?: string }>(model: T) {
+  return registeredModels.get(model.id) ?? model;
+}
+
 export function offeredModelRows(gateway: {
   listModels(): readonly { id: string; displayName: string }[];
 }) {
-  return gateway.listModels().map((model) => registeredModels.get(model.id) ?? model);
+  return gateway.listModels().map(pickerModel);
+}
+
+export function modelAliases(
+  available: readonly { id: string; displayName: string }[],
+): Record<string, string> {
+  const aliases = new Map<string, string>();
+  for (const model of available) {
+    const { displayName, id } = pickerModel(model);
+    if (displayName !== id && !aliases.has(displayName)) aliases.set(displayName, id);
+  }
+  return Object.fromEntries(aliases);
 }
 
 export function resolveModelName(
   name: string,
   available: readonly { id: string; displayName?: string }[],
 ): string {
-  return (
-    available.find(
-      (model) => (registeredModels.get(model.id)?.displayName ?? model.displayName) === name,
-    )?.id ?? name
-  );
+  return available.find((model) => pickerModel(model).displayName === name)?.id ?? name;
 }
 
 export function promptHintsFor(modelId: string | undefined) {
