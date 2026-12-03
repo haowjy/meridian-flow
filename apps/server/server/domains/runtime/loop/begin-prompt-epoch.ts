@@ -91,7 +91,6 @@ type RebakeThreadDeps = BeginPromptEpochDeps &
 
 interface RebakeThreadInput {
   threadId: ThreadId;
-  reason: "tool_surface" | "swap";
   bakeContent: PromptBakeContent;
   boundaryTurn: Turn;
 }
@@ -99,12 +98,12 @@ interface RebakeThreadInput {
 export async function rebakeThread(
   deps: RebakeThreadDeps,
   input: RebakeThreadInput,
-): Promise<{ bakeId: PromptBakeId }> {
-  const { threadId, reason, bakeContent, boundaryTurn } = input;
+): Promise<PromptBake> {
+  const { threadId, bakeContent, boundaryTurn } = input;
   const { result } = await persistAndAppendEvents(deps, threadId, async () => {
     const thread = await lockThread(deps, threadId);
     const { bake, changed } = await resolveBake(deps, thread, bakeContent);
-    const result = { bakeId: bake.id };
+    const result = bake;
     if (!changed) return { result, events: [] };
 
     const prevTurnId = (thread.activeLeafTurnId ??
@@ -113,7 +112,7 @@ export async function rebakeThread(
     const turn: Turn = {
       ...boundary,
       status: "complete",
-      metadata: promptEpochMetadata(boundary.metadata, reason),
+      metadata: promptEpochMetadata(boundary.metadata, "swap"),
       promptBakeId: bake.id,
     };
     deps.afterCommit(() => deps.connections?.saved(thread, bakeContent.bakedConnections));

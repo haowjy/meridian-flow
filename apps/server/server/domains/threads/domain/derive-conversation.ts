@@ -22,7 +22,7 @@ import type { EventJournalWriter } from "../ports/event-journal.js";
 import type { HandoffBriefLauncher } from "../ports/handoff-brief-launcher.js";
 import type { InternalThreadRepositories, ThreadMediaInclusion } from "../ports/repositories.js";
 import { createBoundConversation } from "./bound-conversation.js";
-import { bakeAt, bakeInEffect, bakeIsStale } from "./prompt-epochs.js";
+import { bakeAt, bakeInEffect } from "./prompt-epochs.js";
 import { projectMediaInclusionDecision } from "./read-model-projector.js";
 import { loadThreadConversationContext } from "./thread-conversation-context.js";
 import { derivationSeedMetadata, handoffSeedMetadata } from "./turn-metadata.js";
@@ -163,8 +163,7 @@ export async function handoffThreadAgent(
           workId,
           aiWriteMode: await deps.effectiveWriteMode(lockedSource.id as ThreadId),
           source: owner,
-          initialPromptBakeId:
-            inheritedBake && !bakeIsStale(inheritedBake) ? inheritedBake.id : null,
+          initialPromptBakeId: inheritedBake?.id ?? null,
           originType: "handoff",
           ...(input.draftId ? { draftId: input.draftId } : {}),
           overrides: input.overrides,
@@ -276,7 +275,7 @@ export async function forkThreadAgent(
         overrides: own ? lockedSource.overrides : NO_OVERRIDES,
         originTurnId: cutoff.turn.id as TurnId,
         title: `Fork from ${lockedSource.title ?? "thread"}`,
-        initialPromptBakeId: inheritedBake && !bakeIsStale(inheritedBake) ? inheritedBake.id : null,
+        initialPromptBakeId: inheritedBake?.id ?? null,
       });
       if (!result.created) {
         return {

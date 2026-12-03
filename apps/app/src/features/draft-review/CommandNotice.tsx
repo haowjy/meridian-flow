@@ -8,6 +8,7 @@ import { useProjectTrees } from "@/client/query/useProjectTrees";
 import { ActionNotice } from "@/components/app/ActionNotice";
 import { RowWord } from "@/components/app/RowWord";
 import { documentDisplayName } from "@/features/chat/document-display-name";
+import { skippedSpaceLabels } from "./skipped-space-labels";
 
 export function useDraftNotice(draftId: string): DraftNotice | null {
   const { notices } = useDraftCommandOwner();
@@ -63,6 +64,30 @@ export function DraftNoticeLine({
   className?: string;
 }) {
   useLingui();
+  const skipped = skippedSpaceLabels(notice.skippedLists ?? []);
+  const withSkipped = (sentence: string | ((name: string) => string)) => {
+    if (skipped.length === 0) return sentence;
+    const append = (text: string) => skipped.reduce((line, reason) => t`${line} ${reason}.`, text);
+    return typeof sentence === "string"
+      ? append(sentence)
+      : (name: string) => append(sentence(name));
+  };
+  if (notice.kind === "restored") {
+    const sentence = notice.undo
+      ? plural(notice.count, { one: "# change undone.", other: "# changes undone." })
+      : notice.documentsOnly
+        ? plural(notice.count, { one: "# document restored.", other: "# documents restored." })
+        : plural(notice.count, { one: "# item restored.", other: "# items restored." });
+    return (
+      <ActionNotice
+        data-command-notice="restored"
+        sentence={withSkipped(sentence)}
+        action={notice.undo ? { label: <Trans>Undo</Trans>, onClick: notice.undo } : undefined}
+        onDismiss={notice.dismiss}
+        className={className}
+      />
+    );
+  }
   if (notice.kind === "applied") {
     const [first] = notice.documents;
     if (!first) return null;
@@ -89,7 +114,7 @@ export function DraftNoticeLine({
     return (
       <ActionNotice
         data-command-notice="applied"
-        sentence={sentence}
+        sentence={withSkipped(sentence)}
         name={name}
         action={{ label: <Trans>Undo</Trans>, onClick: notice.undo }}
         onDismiss={notice.dismiss}
@@ -111,7 +136,7 @@ export function DraftNoticeLine({
   return (
     <ActionNotice
       data-command-notice="discarded"
-      sentence={sentence}
+      sentence={withSkipped(sentence)}
       name={"name" in subject ? subject.name : null}
       action={{
         label: <Trans>Undo</Trans>,
@@ -135,7 +160,7 @@ const takeOnce = (id: number) => !focused.has(id) && Boolean(focused.add(id));
 export function useDraftNoticeWords(notice: DraftNotice | null): DraftNoticeWords {
   useLingui();
   const trees = useProjectTrees(notice?.projectId ?? "");
-  if (!notice) return { held: () => false, word: () => null };
+  if (!notice || notice.kind === "restored") return { held: () => false, word: () => null };
   if (notice.kind === "applied") {
     const visible = notice.wholeDraft ? notice.documents.slice(0, 1) : notice.documents;
     const documentOf = (id: string) => visible.find((each) => each.documentId === id);

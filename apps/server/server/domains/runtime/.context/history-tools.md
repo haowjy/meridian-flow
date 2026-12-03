@@ -26,7 +26,7 @@ inputs are built from blocks, never from `turn.error`.
 ## Guidance follows the bake
 
 Model-visible guidance to call `thread_history` is frozen in prompt bytes.
-`bakeHasHistoryTool` and `historyReadableAt` resolve it against the bake in effect,
+`historyReadableAt` resolves it against the held surface at that point,
 including for a compaction summary or settled handoff seed, so a later registry
 change can't rewrite an old summary's sentence.
 

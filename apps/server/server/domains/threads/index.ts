@@ -35,12 +35,20 @@ export {
 export { hashPromptBakeContent } from "./domain/prompt-bake-hash.js";
 export {
   bakeAt,
+  bakedToolSurface,
   bakeIdAt,
+  bakeIdInEffect,
   bakeInEffect,
-  bakeIsStale,
+  declaredTools,
+  type HeldToolSurface,
+  heldSurfaceAt,
+  inactiveToolUpdateIds,
+  isToolUpdateTurn,
   PromptBakeNotFoundError,
   PromptBakeTurnNotFoundError,
   type PromptEpochReader,
+  readHeldSurface,
+  toolDefinitionHashes,
 } from "./domain/prompt-epochs.js";
 export { projectReadModelEvent } from "./domain/read-model-projector.js";
 export {

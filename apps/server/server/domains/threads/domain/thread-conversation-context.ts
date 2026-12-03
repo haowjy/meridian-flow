@@ -73,8 +73,20 @@ export async function loadThreadConversationContext(
   };
 }
 
+export async function loadThreadConversationTurns(
+  deps: Omit<ThreadConversationContextDeps, "blocks">,
+  thread: Thread,
+  throughTurnId?: TurnId,
+): Promise<Turn[]> {
+  const { inherited, local, hidden } = await loadGraph(deps, thread, throughTurnId, new Set());
+  return orderTurnsByPosition(
+    [...inherited.turns, ...local.turns].filter((turn) => !hidden.has(turn.id)),
+  );
+}
+
 async function loadGraph(
-  deps: ThreadConversationContextDeps,
+  deps: Omit<ThreadConversationContextDeps, "blocks"> &
+    Partial<Pick<ThreadConversationContextDeps, "blocks">>,
   thread: Thread,
   throughTurnId: TurnId | undefined,
   visiting: ReadonlySet<ThreadId>,
@@ -87,11 +99,13 @@ async function loadGraph(
 
   const nextVisiting = new Set(visiting);
   nextVisiting.add(threadId);
-  const local: Part = {
-    turns: orderTurnsByPosition(await turnGraph(deps.turns).listByThread(threadId)),
-    blocks: await deps.blocks.listByThread(threadId),
-  };
-  const hidden = new Set(await deps.turns.listHandedBackIds(threadId));
+  const [turns, blocks, handedBack] = await Promise.all([
+    turnGraph(deps.turns).listByThread(threadId),
+    deps.blocks?.listByThread(threadId),
+    deps.turns.listHandedBackIds(threadId),
+  ]);
+  const local: Part = { turns: orderTurnsByPosition(turns), blocks: blocks ?? [] };
+  const hidden = new Set(handedBack);
   const cutoff = throughTurnId ? local.turns.find((turn) => turn.id === throughTurnId) : undefined;
   const throughPosition = Math.min(stampsThrough, cutoff?.position ?? Number.POSITIVE_INFINITY);
   const positionById = new Map(local.turns.map((turn) => [turn.id as string, turn.position]));

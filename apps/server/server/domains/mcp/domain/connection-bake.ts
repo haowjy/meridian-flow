@@ -3,7 +3,7 @@ import type { McpBakedConnection } from "@meridian/contracts/mcp";
 import { type Pin, toCatalogue } from "@meridian-flow/runtime/mcp";
 import type { ConnectionStore } from "../ports/connection-store.js";
 import type { McpConnections } from "./connection-service.js";
-import { winners } from "./resolve-connections.js";
+import { resolveByName, winners } from "./resolve-connections.js";
 
 export interface ConnectionBake {
   bakedConnections: McpBakedConnection[];
@@ -28,7 +28,7 @@ export const connectionCatalogue = (name: string, pin: Pin): string =>
 
 export interface ConnectionBakeDeps {
   service: Pick<McpConnections, "resolve" | "checks">;
-  store: Pick<ConnectionStore, "find" | "findPin">;
+  store: Pick<ConnectionStore, "find" | "findPin" | "listLivePins">;
 }
 
 export function createConnectionBake(deps: ConnectionBakeDeps) {
@@ -51,34 +51,25 @@ export function createConnectionBake(deps: ConnectionBakeDeps) {
       };
     },
 
-    async fromHeld(
-      accountId: UserId,
-      held: readonly McpBakedConnection[],
-    ): Promise<ConnectionBake> {
-      const entries = (
-        await Promise.all(
-          held.map(async (connection) => {
-            const [pin, stored] = await Promise.all([
-              deps.store.findPin(connection.pinId),
-              deps.store.find(accountId, connection.connectionId),
-            ]);
-            if (!pin || !stored || stored.row.deletedAt) return [];
-            return [
-              {
-                baked: {
-                  name: connection.name,
-                  connectionId: connection.connectionId,
-                  pinId: connection.pinId,
-                },
-                pin: pin.pin,
-              },
-            ];
-          }),
-        )
-      ).flat();
+    async current(accountId: UserId, projectId: ProjectId | null): Promise<McpBakedConnection[]> {
+      const levels = await deps.store.listLivePins(accountId, projectId);
+      return winners(
+        resolveByName(levels, ({ connectionId, name }) => ({ id: connectionId, name })),
+      ).flatMap(({ item: { name, connectionId, pinId } }) =>
+        pinId ? [{ name, connectionId, pinId }] : [],
+      );
+    },
+
+    async fromHeld(held: readonly McpBakedConnection[]): Promise<ConnectionBake> {
+      const entries = await Promise.all(
+        held.map(async (baked) => {
+          const pin = await deps.store.findPin(baked.pinId);
+          return pin ? [{ baked, pin: pin.pin }] : [];
+        }),
+      );
       return {
-        bakedConnections: entries.map((entry) => entry.baked),
-        catalogue: catalogueOf(entries),
+        bakedConnections: [...held],
+        catalogue: catalogueOf(entries.flat()),
       };
     },
 

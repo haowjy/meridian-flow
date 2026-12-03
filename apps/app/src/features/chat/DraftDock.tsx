@@ -31,6 +31,12 @@ export function DraftDock({ dock }: { dock: DraftDockModel }) {
       className="@container/dock -mb-3 rounded-t-lg bg-review pb-3"
       data-draft-dock="settled"
     >
+      {dock.notice ? (
+        <DraftNoticeLine
+          notice={dock.notice}
+          className={count > 0 ? "border-b border-border-subtle" : undefined}
+        />
+      ) : null}
       {count > 0 ? (
         // biome-ignore lint/a11y/useKeyWithClickEvents: the FoldToggle inside is the keyboard toggle; the row's click is a mouse convenience.
         // biome-ignore lint/a11y/noStaticElementInteractions: same: a mouse convenience over the FoldToggle.
@@ -105,7 +111,6 @@ export function DraftDock({ dock }: { dock: DraftDockModel }) {
           </button>
         </div>
       ) : null}
-      {dock.notice ? <DraftNoticeLine notice={dock.notice} /> : null}
     </div>
   );
 }

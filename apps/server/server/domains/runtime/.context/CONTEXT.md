@@ -12,7 +12,7 @@ use, persists every side effect through the threads repositories, and emits
 | [request-assembly.md](request-assembly.md) | The bound Agent, composed system prompt, frozen prefix, history rendering, cache state. |
 | [tools.md](tools.md) | Tool registry and executor, per-turn permissions, cost. |
 | [spawn.md](spawn.md) | Lineage cancellation, the wake fence, multi-thread lock order. |
-| [history-tools.md](history-tools.md) | `thread_history` failure rendering and bake-gated history guidance. |
+| [history-tools.md](history-tools.md) | `thread_history` failure rendering and held-tool history guidance. |
 | [document-text.md](document-text.md) | Document evidence in history and how compaction and `thread_history` replace copies. |
 | [compaction.md](compaction.md) | The compaction transitions, projection authority, and late arrivals. |
 | [controls.md](controls.md) | Queue order, the yield, applying a write-mode switch. |

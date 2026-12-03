@@ -2,9 +2,8 @@
 
 This context covers the Agent, system prompt, history, and cache hints sent to a
 model. A thread's cached prefix (system prompt, advertised tools, and history)
-changes at named prompt epochs, image-removal breaks, the one `skill` tool join
-after a user's first `/skill`, and when a model switch or deploy changes its live
-hints.
+changes at named prompt epochs, image-removal breaks, and when a model switch
+or deploy changes its live hints.
 Rationale: the [frozen prefix][kb-frozen-prefix], which also covers
 cache warmth.
 
@@ -56,8 +55,7 @@ handoff whose inherited bake is stale, starts unbaked.
 The composed prompt layers the Agent body, additive overlay, frozen Work
 context, available skills/descriptions, preloaded skill bodies, named spawn
 roster (each subagent's model choices and `when` notes), the connections' catalogue (only when the thread's policy has `mcp_call`; its
-connections are saved in the bake as `bakedConnections`, and a subagent takes its parent's bake in
-effect), tools held but not advertised (the bake lists them by name and advertises
+connections are saved in the bake as `bakedConnections`, and a subagent takes its parent's held connections), tools held but not advertised (the bake lists them by name and advertises
 `mcp_describe` and `mcp_call` even without connections; see [deferred tools](tools.md#registry-and-result-boundary)),
 document dialect, plain-path guidance, and the subagent report
 instruction last. Bound `skills.load` bodies are baked into the first prompt;
@@ -70,29 +68,30 @@ system/owner package files plus account installs.
 The first assembly writes an immutable `prompt_bakes` row and wins the thread's
 write-once `initialPromptBakeId` under the row lock. A later gateway failure or
 cancellation does not remove it. The first bake commits with a successfully
-prepared run start before the model call. Later turns reuse the baked system
-facts and plain tool definitions, including permission guidance from the binding. The live `skill` tool may be appended once
-after its first invocation. [Model hints](tools.md#facts-and-hints) follow the
-resolved model and are applied after tool advertisement, never stored in the
-bake. Live policy still gates execution each turn; freezing pins
-what the model is told, not what dispatch can execute. A missing frozen tool
-returns an ordinary tool result.
+prepared run start before the model call. Later requests reuse the baked system
+prompt and tool definitions. [Model hints](tools.md#facts-and-hints) follow the
+resolved model and are applied after tool advertisement; they never count as
+tool changes.
 
-Compaction commits its bake with the compaction turn through `beginPromptEpoch`.
-At run start, request preparation compares the selected Agent's slug and revision
-with the active bake and checks for the old `write` schema with a `command` field.
-Either change composes once from the selected Agent using the current tool surface.
-`rebakeThread` saves one blockless system turn with the reply reservation under the
-same thread lock. If both apply, the epoch is a swap: Anthropic requests omit
-reasoning from before the swap without removing it from stored turns. Earlier
-cutoffs keep their original bake. The replacement prefix is cold; a stale tool
-bake cannot offer a warm revert.
+Only an Agent swap or compaction starts a new epoch. `rebakeThread` saves the
+swap boundary with the reply reservation; Anthropic requests omit reasoning
+from before that boundary without removing it from stored turns. Compaction
+commits its bake with the compaction turn through `beginPromptEpoch`.
+Earlier cutoffs keep their original bake. The replacement prefix is cold.
+Selecting an Agent in preview does not write an epoch; neither does saving an
+Agent file, picking a model or effort, or waiting out the cache.
 
-Preview does not write a bake. Picking another Agent and switching back before Send
-does not write an epoch, unless the tool surface itself is stale. Saving an Agent
-file, picking a model or effort, and waiting out the cache do not rebake on their own.
-Mid-thread Work refreshes, notices, child results, and skill bodies are durable
-conversation turns instead.
+On a run start that reuses a bake, request preparation compares the current
+tool definitions and connection pins against what the chat holds. If changed,
+it appends a hidden `tool_updates` system turn to the reply reservation. The
+model gets the delta in conversation, not in the prefix. Dispatch uses the
+turn's full snapshot for that run. Later requests use the latest snapshot after
+the bake on the active path. A failed or stopped reply does not carry its
+announcement forward. A fork takes the snapshot through its cutoff; a handoff
+takes just the bake and announces the delta on its first run. History
+projection keeps notices only for the effective bake. A pending Agent swap
+drops all old notices in both preview and request assembly; a completed
+compaction or swap does the same for its new bake.
 
 Request preparation loads Agent, prefix, history and reference state once, then
 can render the prepared context again with the optional Scratch-update marker.
