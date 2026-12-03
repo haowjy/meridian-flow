@@ -1450,6 +1450,7 @@ msgstr "Changed 1 Work"
 msgid "Changed the position of {source}"
 msgstr "Changed the position of {source}"
 
+#: src/features/project/shell/sidebar/ChangesSource.tsx
 #: src/features/project/shell/sidebar/SourcesBody.tsx
 msgid "Changes"
 msgstr "Changes"

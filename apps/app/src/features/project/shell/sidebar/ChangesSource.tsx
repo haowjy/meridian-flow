@@ -130,12 +130,14 @@ export function ChangesSource({
   controller,
   isOpen,
   onPicked,
+  inline = false,
 }: {
   projectId: string;
   scope: ChangesScope;
   controller: WorkDraftCommands;
   isOpen: (file: ReviewFileTarget) => boolean;
   onPicked?: () => void;
+  inline?: boolean;
 }) {
   useSyncExternalStore(
     controller.owner.subscribe,
@@ -257,6 +259,7 @@ export function ChangesSource({
     ? "loading"
     : sections.find((section) => section.list.status === "error")?.list;
   const [onlyFolder] = changedFolders;
+  const [changesOpen, setChangesOpen] = useState(true);
   const spaceActions = hasFiles ? (
     <ReviewActions
       scope="all"
@@ -287,41 +290,72 @@ export function ChangesSource({
     />
   ) : null;
 
+  const hasSection = hasFiles || goneRows || sections.some((section) => section.applying);
+  const spaceSection = hasSection ? (
+    <section
+      data-space-changes={projectId}
+      aria-label={inline ? t`Changes` : spaceName}
+      className={inline ? "mb-2 border-b border-border-subtle pb-2" : undefined}
+    >
+      <ListSectionHeader
+        level={3}
+        label={inline ? t`Changes` : spaceName}
+        fold={inline ? { open: changesOpen, onToggle: setChangesOpen } : undefined}
+        foldedMark={
+          inline && scope.count > 0 ? (
+            <span className="ml-1 text-xs font-normal text-muted-foreground">({scope.count})</span>
+          ) : undefined
+        }
+        actions={touch ? undefined : spaceActions}
+      />
+      {!inline || changesOpen ? (
+        <>
+          {touch && spaceActions ? (
+            <div className="mx-2 flex items-center justify-end pb-1">{spaceActions}</div>
+          ) : null}
+          {sections.map((section) => (
+            <DraftChangesSection
+              key={section.draftId}
+              projectId={projectId}
+              section={section}
+              shown={shown.get(section.draftId) ?? []}
+              controller={controller}
+              notice={notice}
+              wordOf={wordsOf(section)}
+              touch={touch}
+              isOpen={isOpen}
+              onPicked={onPicked}
+              folded={(folder) => folded.has(`${section.draftId}/${folder}`)}
+              onFold={(folder) => fold(section.draftId, folder)}
+              onCommand={() => snapshots(section)}
+            />
+          ))}
+        </>
+      ) : null}
+    </section>
+  ) : null;
+
+  if (inline) {
+    if (!hasSection && !(notice?.kind === "applied" && notice.surface.kind === "changes")) {
+      return null;
+    }
+    return (
+      <div ref={listRef} className="contents">
+        {notice?.kind === "applied" && notice.surface.kind === "changes" && notice.trashed > 0 ? (
+          <DraftNoticeLine notice={notice} />
+        ) : null}
+        {spaceSection}
+      </div>
+    );
+  }
+
   return (
     <div ref={listRef} className="contents">
       <SourcePane label={scope.heading} notice={treeWords.header}>
         {notice?.kind === "applied" && notice.surface.kind === "changes" && notice.trashed > 0 ? (
           <DraftNoticeLine notice={notice} />
         ) : null}
-        {hasFiles || goneRows || sections.some((section) => section.applying) ? (
-          <section data-space-changes={projectId} aria-label={spaceName}>
-            <ListSectionHeader
-              level={3}
-              label={spaceName}
-              actions={touch ? undefined : spaceActions}
-            />
-            {touch && spaceActions ? (
-              <div className="mx-2 flex items-center justify-end pb-1">{spaceActions}</div>
-            ) : null}
-            {sections.map((section) => (
-              <DraftChangesSection
-                key={section.draftId}
-                projectId={projectId}
-                section={section}
-                shown={shown.get(section.draftId) ?? []}
-                controller={controller}
-                notice={notice}
-                wordOf={wordsOf(section)}
-                touch={touch}
-                isOpen={isOpen}
-                onPicked={onPicked}
-                folded={(folder) => folded.has(`${section.draftId}/${folder}`)}
-                onFold={(folder) => fold(section.draftId, folder)}
-                onCommand={() => snapshots(section)}
-              />
-            ))}
-          </section>
-        ) : null}
+        {spaceSection}
         {hasFiles || goneRows ? null : status === "loading" ? (
           <div className="px-2">
             <ListLine iconSlot status>

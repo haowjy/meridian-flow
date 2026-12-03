@@ -135,13 +135,16 @@ function treeSource(
   options?: {
     rootPath?: string;
     icon?: LucideIcon;
+    badge?: Source["badge"];
     ExtraActions?: ComponentType;
+    BeforeTree?: ComponentType;
   },
 ): Source {
-  const { rootPath, ExtraActions } = options ?? {};
+  const { rootPath, badge, ExtraActions, BeforeTree } = options ?? {};
   return {
     label: () => (rootPath ? t`Unfiled` : schemeLabel(scheme)),
     icon: options?.icon ?? schemeIcon(scheme),
+    badge,
     useDrop: (reveal) => useRootDrop(scheme, reveal, rootPath),
     Body: ({ drop }) => {
       const sources = useWriteSources();
@@ -158,10 +161,44 @@ function treeSource(
           onPicked={sources.onPicked}
           drop={drop}
           extraActions={ExtraActions ? <ExtraActions /> : undefined}
+          beforeTree={BeforeTree ? <BeforeTree /> : undefined}
         />
       );
     },
   };
+}
+
+function SpaceDraftHeader() {
+  const { projectId, chatThreadId, changes, changesCommands, activeDocumentId, onPicked } =
+    useWriteSources();
+  const shell = useShellTreeVersion();
+  const shownDraft = useShownDraft(projectId, chatThreadId);
+  const showVersionChip = Boolean(shell?.offered);
+  const showChanges = changes.offered || changes.count > 0;
+  if (!showVersionChip && !showChanges) return null;
+  return (
+    <>
+      {showVersionChip ? (
+        <div className="flex items-center px-2 pb-1.5">
+          <TreeVersionChip projectId={projectId} />
+        </div>
+      ) : null}
+      {showChanges ? (
+        <ChangesSource
+          key={changes.drafts.map((draft) => draft.id).join()}
+          projectId={projectId}
+          scope={changes}
+          controller={changesCommands}
+          inline
+          isOpen={(file) =>
+            file.documentId === activeDocumentId &&
+            shownDraft(file.documentId)?.draftId === file.item.draftId
+          }
+          onPicked={onPicked}
+        />
+      ) : null}
+    </>
+  );
 }
 
 function UnfiledActions() {
@@ -206,7 +243,10 @@ const SOURCES: Record<SourceKey, Source> = {
       );
     },
   },
-  space: treeSource("space"),
+  space: treeSource("space", {
+    badge: ({ changes }) => changes.count,
+    BeforeTree: SpaceDraftHeader,
+  }),
   attached: {
     label: () => t`Attached spaces`,
     icon: Link2,
@@ -378,7 +418,7 @@ export function SourcesBody({
   const settle = useSidebarTabs((state) => state.settle);
   useEffect(() => {
     if (!asked) return;
-    setPicked(asked.source);
+    setPicked(asked.source === "changes" ? "space" : asked.source);
     settle();
   }, [asked, settle]);
   const trashShown = useTrashNavigation().shown;
@@ -394,11 +434,7 @@ export function SourcesBody({
     setPicked(source);
   }, [creatingScheme, creatingPath]);
   const changes = useChangesScope(projectId, chatThreadId);
-  const changesShown = changes.offered || picked === "changes";
-  const tabs = useMemo<readonly SourceKey[]>(
-    () => ["chat", ...TREE_TABS, ...(changesShown ? ["changes" as const] : [])],
-    [changesShown],
-  );
+  const tabs = useMemo<readonly SourceKey[]>(() => ["chat", ...TREE_TABS], []);
   const foot = FOOT_SOURCES.filter((key) => key !== "scratch" || scratchWorkId);
   const source =
     picked === "scratch" && !scratchWorkId
@@ -589,13 +625,8 @@ export function SourcesBody({
               );
           }}
         >
-          <SourceTabs projectId={projectId} tabs={tabs} source={source} onSelect={setPicked} />
-          <div
-            className={cn(
-              "flex min-h-0 flex-1 flex-col",
-              drafting && isTreeKey(source) && "bg-review",
-            )}
-          >
+          <SourceTabs tabs={tabs} source={source} onSelect={setPicked} />
+          <div className="flex min-h-0 flex-1 flex-col">
             <SourceView key={source} source={source} />
           </div>
           <div className="shrink-0 border-t border-border-subtle px-2 py-1">
@@ -621,12 +652,10 @@ function SourceView({ source }: { source: SourceKey }) {
 }
 
 function SourceTabs({
-  projectId,
   tabs,
   source,
   onSelect,
 }: {
-  projectId: string;
   tabs: readonly SourceKey[];
   source: SourceKey;
   onSelect: (key: SourceKey) => void;
@@ -652,9 +681,7 @@ function SourceTabs({
         {tab("chat")}
         <span aria-hidden className="mx-1 h-4 w-px shrink-0 bg-border coarse:mx-0.5" />
         {TREE_TABS.map(tab)}
-        {tabs.includes("changes") ? <span className="ml-auto">{tab("changes")}</span> : null}
       </div>
-      <TreeVersionChip projectId={projectId} />
     </div>
   );
 }
