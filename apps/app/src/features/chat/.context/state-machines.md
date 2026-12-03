@@ -94,6 +94,8 @@ the writer already is.
 
 These read like states but have no transitions of their own; the view computes them every render:
 
+- The composer offers the Agent picker in writable primary chats. Subagent chats keep
+  their spawn binding. The handoff action depends separately on a cutoff.
 - `BriefCardState`, the card for a handoff's brief (`derivation/handoff-seed.ts`): `generating` for `pending` or `streaming`,
   `ready` for `complete`, `stopped` for `cancelled`, `failed` otherwise. A pending local Retry
   reads "Handoff brief queued" until the chat is free or the seed reaches the server.
