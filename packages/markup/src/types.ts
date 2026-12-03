@@ -2,7 +2,7 @@ import type { SpelledHref } from "@meridian/contracts";
 import type { Node as PMNode, Schema } from "prosemirror-model";
 import type { PluggableList } from "unified";
 
-import type { MdastRoot } from "./ast.js";
+import type { MdastInline, MdastRoot } from "./ast.js";
 import type { CodecParseErrorLocation } from "./error.js";
 import type { PreparedSource } from "./prepared-source.js";
 import type { SerializedBlock } from "./serialize-nested.js";
@@ -70,7 +70,7 @@ export interface BlockCodec<ASTNode = unknown> {
 export interface MarkCodec<ASTNode = unknown> {
   name: string;
 
-  serialize(text: string, attrs: MarkAttrs, ctx: SerializeContext): string;
+  serialize?(children: MdastInline[], attrs: MarkAttrs, ctx: SerializeContext): MdastInline[];
 
   parse(ast: ASTNode, ctx: ParseContext): MarkAttrs | null;
 }

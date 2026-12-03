@@ -6,13 +6,19 @@ type LinkAst = { type: string; url?: string; title?: string | null };
 export const linkMarkCodec: MarkCodec<LinkAst> = {
   name: "link",
 
-  serialize(text, attrs, ctx) {
+  serialize(children, attrs, ctx) {
     const { href } = ctx.links.spellLink({
       href: String(attrs.href ?? ""),
       ref: storedLinkRef(attrs.ref),
     });
-    const title = attrs.title == null ? "" : ` "${String(attrs.title).replaceAll('"', '\\"')}"`;
-    return `[${text.replaceAll("]", "\\]")}](${markdownLinkDestination(href)}${title})`;
+    return [
+      {
+        type: "link",
+        url: href.replace(/\r/g, "%0D").replace(/\n/g, "%0A"),
+        title: attrs.title == null ? null : String(attrs.title),
+        children,
+      },
+    ];
   },
 
   parse(ast) {

@@ -131,6 +131,10 @@
     font-size: 0.875em;
   }
 
+  & :is(a, [role="link"]) code {
+    color: inherit;
+  }
+
   & pre code {
     white-space: pre;
     overflow-wrap: normal;

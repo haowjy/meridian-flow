@@ -20,7 +20,7 @@ The root `@meridian/markup` exports:
   comparing stored bytes and for tests; no reader is ever spelled through it.
 - `formatMarkdownLink(label, href)`: a plain-text `[label](destination)` for
   surfaces that spell a link without serializing a document (a chat
-  reference, a clipboard fallback). It shares the link mark's destination rule.
+  reference, a clipboard fallback).
 - Codec author helpers for converting between ProseMirror nodes and mdast/MDX
   AST nodes.
 - Codec and AST types, `CodecParseError`, and MDX component registry types.
@@ -363,6 +363,13 @@ reference (`Li&#x6E;~~&#x20;Feng~~`). The encoding is
 copied from `mdast-util-to-markdown`'s private `encodeInfo`; recheck it when
 that dependency moves.
 
+A code span is the innermost wire mark: links, bold, italic and strike wrap
+the code span rather than becoming literal characters inside it. Mark codecs
+build inline AST nodes directly, so a bracket inside code stays literal even
+in a link label. A whitespace-only code span is still content, not an empty
+paragraph. The table codec uses the same mark tree for HTML cells.
+Comments stay in the document but do not create or split wire runs.
+
 ## Links
 
 A link is a standard Markdown link, `[text](destination "title")`, in both
@@ -371,15 +378,12 @@ and serializes with its openers escaped (`\[\[name]]`), so it reads back as the
 same text. Images are `![alt](src)`; uploaded pictures keep their
 `asset:<id>` identity inside the editor and travel as scope-spelled paths.
 
-The link mark spells its destination so the parser reads it back exactly
-(`markdownLinkDestination`): bare when it can be, else enclosed in `<…>` with
-backslashes and angle brackets escaped. Neither form may span lines, so a line
+The link mark gives the scope-spelled destination to the Markdown stringifier.
+A destination with spaces goes out enclosed (`[x](<chapter 1.md>)`). A line
 ending travels percent-encoded, which the document href resolver
-(`@meridian/contracts` `resolveDocumentHref`) decodes back. The final bytes are
-the Markdown stringifier's: a destination with spaces goes out enclosed
-(`[x](<chapter 1.md>)`). Resolution never occurs in the codec: the scope
-it is handed spells the destination, and a no-ref destination round-trips
-unchanged.
+(`@meridian/contracts` `resolveDocumentHref`) decodes back. Resolution never
+occurs in the codec: the scope it is handed spells the destination, and a
+no-ref destination round-trips unchanged.
 
 Wire recognition does not authorize creating a Context file at a destination.
 The app's shared Context entry-name validator owns filename policy separately.

@@ -36,6 +36,12 @@ the editor's structural surface.
   `writeDocument` (`@meridian/document-model`) keys each block's text doc by its id. `block-id.ts` holds the generator and walkers.
   Rows and content blocks gained IDs in collab schema 3.0.0; cells gained them in 3.1.0.
 
+- Inline code excludes only itself in both schemas. A text run can keep its link,
+  formatting and comments when it becomes code. Before this change, Loro's
+  `stylePatch` did not clear stored bold or link styles hidden by exclusive code.
+  Those styles can now show through in pre-launch documents. The stored shape
+  is unchanged, so there is no pre-launch schema version bump or migration.
+
 - A draft is a fork room of the document, outside the schema: no mark or attribute says who
   changed what. `comment` marks may overlap (`excludes: ""`), so the Loro model stores each under
   its own key (`comment_<id>`), a plain style: no comment body is stored, and nothing in the app

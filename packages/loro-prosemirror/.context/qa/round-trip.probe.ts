@@ -243,11 +243,10 @@ function sameBytes(a: Uint8Array, b: Uint8Array) {
   const nodes = readProseMirror(live, schema).child(0);
   const first = nodes.child(0);
   check("U+FFFC without inline style reads as text", first.isText && (first.text ?? "").startsWith("￼"));
-  let codeAlone = true;
-  nodes.forEach((n) => {
-    if (n.marks.some((m) => m.type.name === "code") && n.marks.length > 1) codeAlone = false;
-  });
-  check("code shows alone", codeAlone);
+  const codeRuns = nodes.content.content.filter((node) => schema.marks.code.isInSet(node.marks));
+  const boldCode = codeRuns.filter((node) => schema.marks.strong.isInSet(node.marks));
+  check("code covers its whole run", codeRuns.map((node) => node.text).join("") === "plain");
+  check("bold still shows on the overlapping code", boldCode.map((node) => node.text).join("") === "pla");
   check("inline style off the sentinel is ignored", !nodes.content.content.some((n) => n.type.name === "image"));
   const v = live.textOf(p.id)?.oplogVersion();
   writeProseMirror(live, readProseMirror(live, schema));

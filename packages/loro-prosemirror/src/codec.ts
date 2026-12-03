@@ -43,16 +43,13 @@ export function shapeSchemaOf(schema: Schema): ShapeSchema {
     });
   }
   const styles: Record<string, { expand: StyleExpand }> = {};
-  const exclusive = new Set<string>();
   for (const [name, type] of Object.entries(schema.marks)) {
-    if (type.spec.excludes === "_") exclusive.add(name);
     if (name !== COMMENT_MARK)
       styles[name] = { expand: type.spec.inclusive === false ? "none" : "after" };
   }
   const shape: ShapeSchema = {
     node: (name) => rules.get(name),
     root: schema.topNodeType.name,
-    exclusiveMarks: exclusive,
     styles,
   };
   shapes.set(schema, shape);

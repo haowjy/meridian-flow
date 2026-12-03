@@ -3,11 +3,19 @@ import type { MarkCodec } from "../../types.js";
 export const codeMarkCodec: MarkCodec<{ type: string }> = {
   name: "code",
 
-  serialize(text) {
-    const longestRun = Math.max(0, ...Array.from(text.matchAll(/`+/g), (match) => match[0].length));
-    const fence = "`".repeat(longestRun + 1);
-    const needsPadding = text.startsWith("`") || text.endsWith("`");
-    return needsPadding ? `${fence} ${text} ${fence}` : `${fence}${text}${fence}`;
+  serialize(children) {
+    const value = children
+      .map((child) => {
+        if ("children" in child) {
+          throw new Error(`Cannot serialize inline code with a nested ${child.type} node`);
+        }
+        if (child.type === "break") return "\n";
+        if (child.type === "image" && "alt" in child) return child.alt ?? "";
+        if ("value" in child && typeof child.value === "string") return child.value;
+        throw new Error(`Cannot serialize inline code with a ${child.type} node`);
+      })
+      .join("");
+    return [{ type: "inlineCode", value }];
   },
 
   parse(ast) {

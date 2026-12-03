@@ -415,10 +415,11 @@ keyboard, pointer, drop, or recovery answer.
   The hint beside the pointer is `landing/drag-hint-store.ts`, drawn by
   `DragHint` in the project feature.
 - **Snapping.** The walk takes the nearer side of a chip under the pointer.
-  Each door then snaps further on its own (`landing/inline-snap.ts`): a tree
-  row moves out of a code span, a chip (an atom or a link naming a file), then
-  a word; a picture moves out of a code span only; a slice stays where the walk
-  put it, so text dropped in inline code stays in the span. A diagram that is
+  A tree row, file, picture or slice carrying an inline object snaps outside
+  code spans and chips (`landing/inline-snap.ts`). If a code span and a chip
+  overlap, the drop lands outside both. A tree row also
+  snaps to a word edge. Plain text stays where the walk put it, so text dropped
+  in inline code stays in the span. A diagram that is
   not open is one object: a drop beside it lands at the seam before or after
   it. A diagram is open when the editor is focused (`editor.isFocused`, the
   answer the walk and the diagram's node view both read), the selection is not
