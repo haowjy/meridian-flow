@@ -76,21 +76,6 @@ export function upsertThreadInProject(
   );
 }
 
-export function patchThreadInProjectCaches(
-  client: QueryClient,
-  id: string,
-  patch: Partial<ThreadListItem>,
-): void {
-  for (const query of client.getQueryCache().findAll({ queryKey: projectQueryKeys.all })) {
-    const [, , scope] = query.queryKey;
-    if (scope !== "threads") continue;
-    client.setQueryData<ThreadListItem[] | null>(query.queryKey, (prev) => {
-      if (!prev) return prev;
-      return prev.map((t) => (t.id === id ? { ...t, ...patch } : t));
-    });
-  }
-}
-
 export function projectThreadLifecycleInProjectCaches(
   client: QueryClient,
   threadId: string,

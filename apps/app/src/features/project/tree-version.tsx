@@ -59,7 +59,8 @@ export function useShellTreeVersion(): ShellTreeVersion | null {
   return useContext(ShellTreeVersionContext);
 }
 
-export function reviewCount(shell: ShellTreeVersion | null, work: Work): number {
+export function reviewCount(shell: ShellTreeVersion | null, work: Work | null): number {
+  if (!work) return 0;
   const drafts = shell?.work?.id === work.id ? shell.workDrafts?.drafts : null;
   if (shell && drafts)
     return drafts.reduce(
@@ -76,7 +77,7 @@ export function reviewCount(shell: ShellTreeVersion | null, work: Work): number 
     : work.pendingDocumentCount + work.pendingFolderCount;
 }
 
-export function useWorkReviewCount(work: Work): number {
+export function useWorkReviewCount(work: Work | null): number {
   return reviewCount(useShellTreeVersion(), work);
 }
 
@@ -87,7 +88,7 @@ export function useDraftTreeVersion(
   return draftId ? draftTreeVersion(draftId, lifecycle) : null;
 }
 
-const NO_OWNER = "new-chat";
+const NO_OWNER = "none";
 
 export function useDraftsTreeChanges(
   projectId: string,
@@ -116,26 +117,20 @@ export function useDraftsTreeChanges(
 
 export function TreeVersionProvider({
   projectId,
-  chatThreadId,
-  newChat,
   children,
 }: {
   projectId: string;
-  chatThreadId: string | null;
-  newChat: boolean;
   children: ReactNode;
 }) {
   const accountId = useAccountId();
-  const { draftId, work, picked, known, workDrafts, writesLive } = useScopeDraftOwner(
-    projectId,
-    chatThreadId,
-  );
+  const { draftId, work, known, workDrafts } = useScopeDraftOwner(projectId);
+  const writesLive = work?.defaultAiWriteMode !== "draft";
   const queryClient = useQueryClient();
-  const ownerKey = known ? draftId || (chatThreadId === null || newChat ? NO_OWNER : "") : "";
-  const pickedId = picked?.id ?? null;
+  const ownerKey = known ? draftId || NO_OWNER : "";
+  const pickedId = work?.id ?? null;
   const owner = useRef({ key: ownerKey, work: pickedId, writesLive });
   useLayoutEffect(() => {
-    if (!ownerKey || writesLive === null) return;
+    if (!ownerKey) return;
     const before = owner.current;
     const enters = writesLive ? "live" : "draft";
     if (before.key && before.key !== ownerKey)
@@ -146,7 +141,7 @@ export function TreeVersionProvider({
         ownerKey === NO_OWNER ? null : ownerKey,
         pickedId !== null && before.work === pickedId ? null : enters,
       );
-    else if (before.key && before.writesLive !== null && before.writesLive !== writesLive)
+    else if (before.key && before.writesLive !== writesLive)
       writeTreeVersionChoice(accountId, projectId, enters);
     owner.current = { key: ownerKey, work: pickedId, writesLive };
   }, [queryClient, accountId, projectId, ownerKey, pickedId, writesLive]);
@@ -206,8 +201,7 @@ export function TreeVersionProvider({
   }, [accountId, projectId]);
 
   const { nameOf } = useWorks(projectId);
-  const named = work && !work.isNoWork ? work : null;
-  const name = named ? nameOf(named) : null;
+  const name = work ? nameOf(work) : null;
   const state = useMemo<ShellTreeVersion>(
     () => ({
       version,
@@ -218,7 +212,7 @@ export function TreeVersionProvider({
       workDrafts: workDrafts.drafts ? workDrafts : null,
       pick,
       leave,
-      work: named,
+      work,
       name,
       changed,
       changeCount,
@@ -237,7 +231,7 @@ export function TreeVersionProvider({
       workDrafts,
       pick,
       leave,
-      named,
+      work,
       name,
       changed,
       changeCount,

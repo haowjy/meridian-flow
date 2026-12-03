@@ -42,7 +42,6 @@ const EMPTY_OWNER = { workId: null } as const;
 
 export function AttachedSpacesSource({
   projectId,
-  chatThreadId,
   activeDocumentId,
   activeMountAlias,
   changes,
@@ -52,7 +51,6 @@ export function AttachedSpacesSource({
   drop,
 }: {
   projectId: string;
-  chatThreadId: string | null;
   activeDocumentId: string | null;
   activeMountAlias: string | null;
   changes: ChangesScope;
@@ -119,7 +117,6 @@ export function AttachedSpacesSource({
               <AttachedSpaceRow
                 key={mount.nodeId}
                 projectId={projectId}
-                chatThreadId={chatThreadId}
                 mount={mount}
                 changes={changes}
                 listScope={attachedByTarget.get(mount.targetSpaceId) ?? null}
@@ -146,7 +143,6 @@ export function AttachedSpacesSource({
 
 function AttachedSpaceRow({
   projectId,
-  chatThreadId,
   mount,
   changes,
   listScope,
@@ -156,7 +152,6 @@ function AttachedSpaceRow({
   onMountedArea,
 }: {
   projectId: string;
-  chatThreadId: string | null;
   mount: SpaceMountSummary;
   changes: ChangesScope;
   listScope: DraftListScope | null;
@@ -354,7 +349,6 @@ function AttachedSpaceRow({
         <div className="pl-2">
           <MountedSpaceChanges
             projectId={projectId}
-            chatThreadId={chatThreadId}
             changes={changes}
             listScope={listScope}
             mounted={mounted}

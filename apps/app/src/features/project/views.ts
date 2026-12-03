@@ -24,7 +24,6 @@ import { useMountedTreeView, useSpaceMounts } from "@/client/query/useSpaceMount
 import type { OpenDocument } from "@/client/stores";
 import { type AddressedDocument, resolveRouteDocumentOwner } from "./context/route-document-owner";
 import type { ProjectRouteIssue } from "./routing/ProjectRouteBoundary";
-import { useOptionalChatOnScreen } from "./side/SideView";
 import { useScopeDraftOwner } from "./use-work-scope";
 
 export type DocumentPaint = {
@@ -66,12 +65,9 @@ export function shownDraft(input: {
   return { draftId: scopeDraftId, itemKey };
 }
 
-export function useShownDraft(
-  projectId: string,
-  chatThreadId: string | null,
-): (documentId: string) => DraftPin | undefined {
+export function useShownDraft(projectId: string): (documentId: string) => DraftPin | undefined {
   const accountId = useAccountId();
-  const scopeDraftId = useScopeDraftOwner(projectId, chatThreadId).draftId || null;
+  const scopeDraftId = useScopeDraftOwner(projectId).draftId || null;
   // Re-made when the toggle moves, and reads it when called: an address's arrival writes the
   // toggle in the same commit as the follow that calls this.
   const choice = useTreeVersionChoice(accountId, projectId);
@@ -91,7 +87,7 @@ export function useDocumentPaint(projectId: string, document: OpenDocument | nul
   const accountId = useAccountId();
   const documentId = document?.documentId ?? null;
   const stored = useDocumentView(accountId, projectId, documentId);
-  const owner = useScopeDraftOwner(projectId, useOptionalChatOnScreen());
+  const owner = useScopeDraftOwner(projectId);
   const liveOnly =
     document?.kind !== "new" && (document?.scheme === "scratch" || document?.scheme === "home");
   const scopeDraftId = liveOnly ? null : owner.draftId || null;

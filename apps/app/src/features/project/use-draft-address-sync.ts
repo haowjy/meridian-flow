@@ -43,14 +43,12 @@ function arrivalOf(history: RouterHistory, key: string): string {
 
 export function useDraftAddressSync({
   projectId,
-  chatThreadId,
   locationKey: entryKey,
   draftOwner,
   address,
   writeItemKey,
 }: {
   projectId: string;
-  chatThreadId: string | null;
   locationKey: string | undefined;
   draftOwner: string | null;
   address: {
@@ -68,9 +66,9 @@ export function useDraftAddressSync({
       ? undefined
       : JSON.stringify([arrivalOf(history, entryKey), documentId]);
   const arrived = useRef<string | undefined>(undefined);
-  const shownOf = useShownDraft(projectId, chatThreadId);
+  const shownOf = useShownDraft(projectId);
   const stored = useDocumentView(accountId, projectId, documentId ?? null);
-  const scopeDraftId = useScopeDraftOwner(projectId, chatThreadId).draftId || null;
+  const scopeDraftId = useScopeDraftOwner(projectId).draftId || null;
 
   useLayoutEffect(() => {
     if (locationKey === undefined || !documentId || arrived.current === locationKey) return;

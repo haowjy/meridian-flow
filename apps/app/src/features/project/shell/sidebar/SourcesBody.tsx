@@ -208,7 +208,6 @@ function usePersonalRootDrop(reveal?: () => void): SourceDrop {
 function PersonalSpaceSource({ drop }: { drop: SourceDrop }) {
   const {
     projectId,
-    chatThreadId,
     editorWorkId,
     activeDocumentId,
     activeMountAlias,
@@ -246,7 +245,6 @@ function PersonalSpaceSource({ drop }: { drop: SourceDrop }) {
       beforeTree={
         <MountedSpaceChanges
           projectId={projectId}
-          chatThreadId={chatThreadId}
           changes={changes}
           listScope={changes.personal}
           mounted={mounted}
@@ -260,9 +258,8 @@ function PersonalSpaceSource({ drop }: { drop: SourceDrop }) {
 }
 
 function SpaceDraftHeader() {
-  const { projectId, chatThreadId, changes, changesCommands, activeDocumentId, onPicked } =
-    useWriteSources();
-  const shownDraft = useShownDraft(projectId, chatThreadId);
+  const { projectId, changes, changesCommands, activeDocumentId, onPicked } = useWriteSources();
+  const shownDraft = useShownDraft(projectId);
   const listFilter = useMemo(
     () => ({ listId: changes.space?.listId ?? null }),
     [changes.space?.listId],
@@ -340,7 +337,6 @@ const SOURCES: Record<SourceKey, Source> = {
     Body: ({ drop }) => {
       const {
         projectId,
-        chatThreadId,
         activeDocumentId,
         activeMountAlias,
         changes,
@@ -351,7 +347,6 @@ const SOURCES: Record<SourceKey, Source> = {
       return (
         <AttachedSpacesSource
           projectId={projectId}
-          chatThreadId={chatThreadId}
           activeDocumentId={activeDocumentId}
           activeMountAlias={activeMountAlias}
           changes={changes}
@@ -549,7 +544,7 @@ export function SourcesBody({
     const next = sourceShowing(creatingScheme, creatingPath, shownRef.current);
     if (next) follow(next);
   }, [creatingMountAlias, creatingScheme, creatingPath, personalMount, follow]);
-  const changes = useChangesScope(projectId, chatThreadId);
+  const changes = useChangesScope(projectId);
   const tabs = useMemo<readonly SourceKey[]>(
     () => [
       "chat",

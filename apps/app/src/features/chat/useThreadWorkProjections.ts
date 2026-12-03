@@ -1,28 +1,23 @@
+import { t } from "@lingui/core/macro";
 import { EventType } from "@meridian/contracts/protocol";
-import {
-  decodeWorkHandle,
-  parseWorkReceipt,
-  WORK_CONTEXT_PROJECTION_EVENT,
-  type WorkContextProjectionSignal,
-} from "@meridian/contracts/works";
+import { parseWorkReceipt, WORK_CONTEXT_PROJECTION_EVENT } from "@meridian/contracts/works";
 import { useQueryClient } from "@tanstack/react-query";
 import { useEffect } from "react";
 import { useOptionalAccountEpochSignal } from "@/client/account/account-context";
+import { announce } from "@/client/announcements";
 import { useThreadTransport } from "@/client/providers/TransportProvider";
-import {
-  convergeThreadWorkBinding,
-  readStableThreadWorkBinding,
-} from "@/client/query/thread-work-binding-cache";
+import { invalidateThreadProjectionDependencies } from "@/client/query/thread-invalidation";
+import { threadQueryKeys } from "@/client/query/thread-query-keys";
+import type { DeserializedThreadSnapshot } from "@/client/query/thread-snapshot-query";
+import { patchThreadWorkBinding } from "@/client/query/thread-work-binding-cache";
 import { convergeWorkProjection } from "@/client/query/work-projection-cache";
 import { repairWorksSnapshot } from "@/client/query/works-projection-acquisition";
 import { useIsThreadPendingCreation } from "@/client/stores";
-import { singleFlight } from "@/lib/single-flight";
 
 function decodeWorkProjection(
   threadId: string,
-  seq: string,
   event: { type: string; name?: string; value?: unknown },
-): { seq: string; signal: WorkContextProjectionSignal } | null {
+) {
   if (event.type !== EventType.CUSTOM || event.name !== WORK_CONTEXT_PROJECTION_EVENT) return null;
   const value = event.value;
   if (!value || typeof value !== "object") return null;
@@ -35,25 +30,8 @@ function decodeWorkProjection(
   ) {
     return null;
   }
-  const parsedScope = scope as Record<string, unknown>;
-  if (typeof parsedScope.workId !== "string") return null;
-  if (parsedScope.workHandle === null) {
-    return {
-      seq,
-      signal: { threadId, projectId, scope: { workId: parsedScope.workId, workHandle: null } },
-    };
-  }
-  const workHandle = decodeWorkHandle(parsedScope.workHandle);
-  return workHandle
-    ? {
-        seq,
-        signal: {
-          threadId,
-          projectId,
-          scope: { workId: parsedScope.workId, workHandle },
-        },
-      }
-    : null;
+  const { workId } = scope as Record<string, unknown>;
+  return typeof workId === "string" ? { threadId, projectId, workId } : null;
 }
 
 function decodeWorkReceipt(event: { type: string; metadata?: unknown }) {
@@ -66,62 +44,43 @@ function decodeWorkReceipt(event: { type: string; metadata?: unknown }) {
 export function useThreadWorkProjections({
   threadId,
   projectId,
+  active,
 }: {
   threadId: string;
   projectId: string | null;
+  active: boolean;
 }) {
   const transport = useThreadTransport();
   const isPendingCreation = useIsThreadPendingCreation(threadId);
-  const queryClient = useQueryClient();
+  const client = useQueryClient();
   const accountSignal = useOptionalAccountEpochSignal();
   useEffect(() => {
     if (isPendingCreation) return;
-    let active = true;
-    const resyncBinding = singleFlight(async () => {
-      if (!projectId || !active) return;
-      try {
-        await readStableThreadWorkBinding(
-          queryClient,
-          { projectId, threadId, previousWorkId: null },
-          accountSignal ?? undefined,
-        );
-      } catch {
-        // Best effort: the next acknowledgment or gap re-runs the resync.
-      }
-    });
-    const unsubscribe = transport.subscribe(threadId, {
-      onLiveState: () => {
-        if (accountSignal?.aborted) return;
-        resyncBinding();
-      },
-      onEvent: ({ seq, event }) => {
+    const refresh = () => {
+      if (!projectId || accountSignal?.aborted) return;
+      invalidateThreadProjectionDependencies(client, { threadId, projectId });
+      void repairWorksSnapshot(client, projectId);
+    };
+    return transport.subscribe(threadId, {
+      onLiveState: refresh,
+      onGap: refresh,
+      onEvent: ({ event }) => {
         if (accountSignal?.aborted) return;
         const receipt = decodeWorkReceipt(event);
         if (projectId && receipt?.changed) {
-          convergeWorkProjection(queryClient, {
-            kind: "entity",
-            projectId,
-            operation: receipt.operation,
-          });
-          void repairWorksSnapshot(queryClient, projectId);
+          convergeWorkProjection(client, { projectId, operation: receipt.operation });
+          void repairWorksSnapshot(client, projectId);
         }
-        const projection = decodeWorkProjection(threadId, seq, event);
-        if (projection) {
-          convergeThreadWorkBinding(
-            queryClient,
-            { source: "projected", ...projection },
-            accountSignal ?? undefined,
-          );
-        }
-      },
-      onGap: () => {
-        if (accountSignal?.aborted) return;
-        resyncBinding();
+        const binding = decodeWorkProjection(threadId, event);
+        if (!binding) return;
+        const thread = client.getQueryData<DeserializedThreadSnapshot>(
+          threadQueryKeys.snapshot(threadId),
+        )?.thread;
+        patchThreadWorkBinding(client, binding, accountSignal);
+        if (active && thread && thread.workId !== binding.workId)
+          announce(t`This chat's Work changed.`);
+        invalidateThreadProjectionDependencies(client, binding);
       },
     });
-    return () => {
-      active = false;
-      unsubscribe();
-    };
-  }, [accountSignal, projectId, queryClient, threadId, transport, isPendingCreation]);
+  }, [accountSignal, projectId, client, threadId, transport, isPendingCreation, active]);
 }

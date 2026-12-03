@@ -3,7 +3,6 @@ import { Trans } from "@lingui/react/macro";
 import type { ThreadListItem } from "@meridian/contracts/protocol";
 import { MessageSquare, MessageSquarePlus, Pin } from "lucide-react";
 import { type ReactNode, useCallback, useMemo, useRef, useState } from "react";
-import { useWorks } from "@/client/query/useWorks";
 import { InlineErrorRow } from "@/components/app/InlineErrorRow";
 import { useDensityPopoverCollisionProps } from "@/components/ui/density-popover-collision";
 import { dropdownSurfaceVariants } from "@/components/ui/dropdown-presentation";
@@ -135,13 +134,8 @@ function ChatChoices({
 }) {
   const [query, setQuery] = useState("");
   const shown = useSideItem().item;
-  const { workId } = useWorkScope(projectId);
-  const { noWork } = useWorks(projectId);
-  const { threads, failed, groups, pinnedIds } = useChatGroups(
-    projectId,
-    workId,
-    noWork?.id ?? null,
-  );
+  const { workId, noWorkId } = useWorkScope(projectId);
+  const { threads, failed, groups, pinnedIds } = useChatGroups(projectId, workId, noWorkId);
   const search = query.trim();
   const found = search
     ? filterThreadsByTitle(

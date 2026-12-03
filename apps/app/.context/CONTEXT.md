@@ -78,8 +78,9 @@ ports, not adapter internals:
   `chat_restore`); `useProjectThreads`, `useProjectChatFeed` and `useProjectList` show the
   unsettled change over what the server last returned.
 - `useRebindThreadWork` is the one explicit composer-only Work rebind adapter.
-  Work management and navigation never invoke it. Its cache convergence and
-  durable transport owners remain separate.
+  Work management and navigation never invoke it. The local choice and a live
+  Work-context signal use the same cache patch for the thread list and snapshot.
+  The catalog supplies a name, never permission to publish the bound ID.
 - React Query owns project/thread/Work lists and HTTP snapshots. Passive readers
   share the host query options with `enabled: false`; never replace a live
   query function with `skipToken`. `prefetchQuery` and `fetchQuery` ignore

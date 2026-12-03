@@ -343,6 +343,10 @@ msgstr "{count, plural, one {# call} other {# calls}}"
 msgid "{count, plural, one {# change applied. ({trashed} trashed)} other {# changes applied. ({trashed} trashed)}}"
 msgstr "{count, plural, one {# change applied. ({trashed} trashed)} other {# changes applied. ({trashed} trashed)}}"
 
+#: src/features/project/shell/sidebar/ChangesSource.tsx
+#~ msgid "{count, plural, one {# change to review} other {# changes to review}}"
+#~ msgstr "{count, plural, one {# change to review} other {# changes to review}}"
+
 #: src/features/project/shell/sidebar/AgentsSource.tsx
 msgid "{count, plural, one {# change} other {# changes}}"
 msgstr "{count, plural, one {# change} other {# changes}}"
@@ -352,8 +356,8 @@ msgid "{count, plural, one {# document changed} other {# documents changed}}"
 msgstr "{count, plural, one {# document changed} other {# documents changed}}"
 
 #: src/features/project/shell/sidebar/ChangesSource.tsx
-msgid "{count, plural, one {# document to review} other {# documents to review}}"
-msgstr "{count, plural, one {# document to review} other {# documents to review}}"
+#~ msgid "{count, plural, one {# document to review} other {# documents to review}}"
+#~ msgstr "{count, plural, one {# document to review} other {# documents to review}}"
 
 #: src/features/chat/TurnEditsReceipt.tsx
 msgid "{count, plural, one {# document} other {# documents}}"
@@ -641,6 +645,7 @@ msgid "{pending, plural, one {# change to review} other {# changes to review}}"
 msgstr "{pending, plural, one {# change to review} other {# changes to review}}"
 
 #: src/features/project/shell/sidebar/AttachedSpacesSource.tsx
+#: src/features/project/shell/sidebar/ChangesSource.tsx
 msgid "{pendingCount, plural, one {# change to review} other {# changes to review}}"
 msgstr "{pendingCount, plural, one {# change to review} other {# changes to review}}"
 
@@ -1730,13 +1735,13 @@ msgid "Changing the position of {source}…"
 msgstr "Changing the position of {source}…"
 
 #: src/features/chat/composer/work-controls/WorkPickerPanel.tsx
-msgid "Changing work"
-msgstr "Changing work"
+#~ msgid "Changing work"
+#~ msgstr "Changing work"
 
 #. placeholder {0}: naming.current(target)
 #: src/features/chat/useComposerWorkBinding.ts
-msgid "Changing work to {0}"
-msgstr "Changing work to {0}"
+#~ msgid "Changing work to {0}"
+#~ msgstr "Changing work to {0}"
 
 #: src/features/public-outputs/EditorialReader.tsx
 msgid "Chapter navigation"
@@ -2227,8 +2232,7 @@ msgstr "Couldn't be read"
 msgid "Couldn't bring it back."
 msgstr "Couldn't bring it back."
 
-#: src/features/chat/composer/work-controls/WorkPickerPanel.tsx
-#: src/features/chat/useComposerWorkBinding.ts
+#: src/features/chat/ComposerWorkControl.tsx
 msgid "Couldn't change Work"
 msgstr "Couldn't change Work"
 
@@ -3804,8 +3808,8 @@ msgstr "Goal"
 
 #. placeholder {0}: work.goal
 #: src/features/chat/composer/work-controls/WorkPickerPanel.tsx
-msgid "Goal: {0}. "
-msgstr "Goal: {0}. "
+#~ msgid "Goal: {0}. "
+#~ msgstr "Goal: {0}. "
 
 #: src/features/project/work/GoneWord.tsx
 #: src/features/project/work/WorkCommandFailureRow.tsx
@@ -5109,8 +5113,8 @@ msgid "No tools chosen"
 msgstr "No tools chosen"
 
 #: src/features/chat/composer/work-controls/WorkPickerPanel.tsx
-msgid "No Work yet."
-msgstr "No Work yet."
+#~ msgid "No Work yet."
+#~ msgstr "No Work yet."
 
 #: src/features/chat/composer/work-controls/WorkPickerPanel.tsx
 msgid "No Works match “{query}”."
@@ -7632,8 +7636,8 @@ msgstr "This chat"
 msgid "This chat continues without a brief."
 msgstr "This chat continues without a brief."
 
-#. placeholder {0}: naming.current(commit.work)
-#: src/features/chat/useComposerWorkBinding.ts
+#. placeholder {0}: nameOf(target)
+#: src/features/chat/ComposerWorkControl.tsx
 msgid "This chat now uses {0}."
 msgstr "This chat now uses {0}."
 
@@ -7660,8 +7664,12 @@ msgstr "This chat's Agent"
 #. placeholder {0}: naming.current(outcome.currentWork)
 #. placeholder {0}: naming.current(work)
 #: src/features/chat/useComposerWorkBinding.ts
-msgid "This chat's Work changed to {0}"
-msgstr "This chat's Work changed to {0}"
+#~ msgid "This chat's Work changed to {0}"
+#~ msgstr "This chat's Work changed to {0}"
+
+#: src/features/chat/useThreadWorkProjections.ts
+msgid "This chat's Work changed."
+msgstr "This chat's Work changed."
 
 #: src/features/editor/surfaces/table/table-copy.ts
 msgid "This column is already at the edge."
@@ -8573,12 +8581,12 @@ msgid "Work deleted"
 msgstr "Work deleted"
 
 #: src/features/chat/composer/work-controls/WorkPickerPanel.tsx
-msgid "Work not found"
-msgstr "Work not found"
+#~ msgid "Work not found"
+#~ msgstr "Work not found"
 
 #: src/features/chat/composer/work-controls/WorkPickerPanel.tsx
-msgid "Work unavailable"
-msgstr "Work unavailable"
+#~ msgid "Work unavailable"
+#~ msgstr "Work unavailable"
 
 #: src/components/app/WorkClosedChip.tsx
 msgid "Work was closed"
