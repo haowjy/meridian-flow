@@ -10,7 +10,7 @@ import {
 } from "@meridian/contracts/agents";
 import type { ProjectContextTreeScheme } from "@meridian/contracts/protocol";
 import { sourceAddress } from "@meridian/contracts/protocol";
-import { BookOpen, Bot, FilePlus, FolderPlus, Plus } from "lucide-react";
+import { BookOpen, Bot, Download, FilePlus, FolderPlus, Plus } from "lucide-react";
 import { useCallback, useRef, useState } from "react";
 import { useDocumentSessionRegistry } from "@/client/account/account-context";
 import { useAgentFiles } from "@/client/query/useAgentFiles";
@@ -37,6 +37,7 @@ import { makeFolders, type TreeActions } from "@/core/project-tree/tree-actions"
 import type { TreeDirectory, TreeFile, TreeView } from "@/core/project-tree/tree-view";
 import { agentFileAt } from "@/features/agents/AgentFileState";
 import { writeFirstAgentText } from "@/features/agents/agent-file-template";
+import { openAgentImport } from "@/features/agents/agent-import-store";
 import { BuiltinAgentFileDialog } from "@/features/agents/BuiltinAgentFileDialog";
 import { PackageSave } from "@/features/agents/PackageSave";
 import {
@@ -289,6 +290,15 @@ function LevelSection({
           >
             <BookOpen className="size-4" aria-hidden />
             <Trans>New skill</Trans>
+          </DropdownMenuItem>
+          <DropdownMenuItem
+            onSelect={() => {
+              fieldOpened.current = true;
+              openAgentImport(projectId, level);
+            }}
+          >
+            <Download className="size-4" aria-hidden />
+            <Trans>Import</Trans>
           </DropdownMenuItem>
           {tree.rootPath === "" || tree.rootFolder ? (
             <>
