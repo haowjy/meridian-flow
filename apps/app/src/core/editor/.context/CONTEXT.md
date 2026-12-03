@@ -243,9 +243,7 @@ identity in anchors or holds.
   refuses ambiguous fallback. It acquires one exact container registration; hiding, holding, replacing, or
   destroying that editor revokes the target and ends the jump without
   reacquiring another editor.
-- Search-passage navigation lands by block hash (a prefix of
-  `fullHashForBlockId(id)` from `@meridian/agent-edit`, which must match exactly one block) plus
-  the matched term, in three outcomes: the live block still holds
+- Search-passage navigation uses the saved block ID and the matched term, in three outcomes: the live block still holds
   the term (mark it there), the term occurs exactly once in the document (mark
   that), or `stale`, which shows a notice. Never land on a choice among
   duplicates: a nearby-but-wrong paragraph is worse than saying nothing was

@@ -157,6 +157,7 @@ export type FileRef = TrackedFileRef | BinaryFileRef;
 
 export interface GrepPassage {
   excerpt: string;
+  blockId?: string;
   blockHash?: string;
   anchor?: { start: number; end: number };
   term?: string;

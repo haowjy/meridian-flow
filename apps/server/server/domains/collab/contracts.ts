@@ -210,7 +210,8 @@ export type TurnReversalAccess = {
 
 export type VersionedDocumentRead<T> = { content: T; revision: string | null };
 
-export type HashlineBlock = {
+export type SearchBlock = {
+  blockId: string;
   hash: string;
   body: string;
   destinationFree: string;
@@ -220,11 +221,11 @@ export type HashlineBlock = {
 };
 
 export type SearchBlocksRead = {
-  blocks: HashlineBlock[];
+  blocks: SearchBlock[];
   revision: string | null;
   holder: { uri: string | null; view: LinkView };
   locate(
-    block: Pick<HashlineBlock, "body" | "destinationFree">,
+    block: Pick<SearchBlock, "body" | "destinationFree">,
     range: { start: number; end: number },
   ): { start: number; end: number } | null;
 };

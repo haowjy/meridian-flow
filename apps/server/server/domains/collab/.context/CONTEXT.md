@@ -227,7 +227,7 @@ second reader.
 
 One function, `grepBlocksOf` (`domain/grep-blocks.ts`), projects a doc into blocks with their
 destination-free markdown and grep text. The derivation hashes and stores it; `readSearchBlocks`
-adds Markdown bodies, links and labels from the selected document view. The stored grep text
+adds block IDs, Markdown bodies, links and labels from the selected document view. The stored grep text
 contains no view labels. That shared path is why the stored and room-copy texts agree.
 
 `document_hash` is the ordered block `content_hash` list plus the link facts Live reads;

@@ -32,6 +32,7 @@ export function readSearchBlocks(
   const labels = view.labels(grepBlocks.map(({ block }) => block.key));
   return {
     blocks: grepBlocks.map(({ block, destinationFree, text }, index) => ({
+      blockId: block.key,
       hash: labels[index],
       body: bodies[index].body,
       destinationFree,
