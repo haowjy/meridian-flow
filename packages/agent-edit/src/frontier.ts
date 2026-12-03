@@ -4,21 +4,15 @@ import {
   type DocVersion,
   decodeEnvelope,
   docVersion,
-  encodeEnvelope,
   plainVersion,
   type RoomDocs,
   readCommitMessage,
-  STRUCTURE_KEY,
   updateEnd,
   withVector,
 } from "@meridian/document-model";
-import {
-  decodeFrontiers,
-  encodeFrontiers,
-  type Frontiers,
-  type LoroDoc,
-  type PeerID,
-} from "loro-crdt";
+import type { Frontiers, LoroDoc, PeerID } from "loro-crdt";
+
+import { type DocumentObservation, documentObservation } from "./document-observation.js";
 
 export interface ShownBlock {
   blockId: string;
@@ -30,10 +24,10 @@ export interface ObservationFrontier {
   snapshot: Uint8Array;
 }
 
-export type FrontierLookup = (documentId: string) => Promise<ObservationFrontier | null>;
+export type FrontierLookup = (documentId: string) => Promise<DocumentObservation | null>;
 
 export interface FrontierLookups {
-  recording: FrontierLookup;
+  recording?: FrontierLookup;
   planning?: FrontierLookup;
   planningShown?: (documentId: string) => Promise<readonly ShownBlock[]>;
   reply?: ReplyMutations;
@@ -77,20 +71,6 @@ export function createReplyMutations(): ReplyMutations {
 
 export type FrontierMap = ReadonlyMap<DocKey, Frontiers>;
 
-export function encodeFrontierMap(frontiers: FrontierMap): Uint8Array {
-  return encodeEnvelope(new Map([...frontiers].map(([key, at]) => [key, encodeFrontiers(at)])));
-}
-
-function decodeFrontierMap(bytes: Uint8Array): Map<DocKey, Frontiers> | null {
-  try {
-    const map = new Map<DocKey, Frontiers>();
-    for (const [key, at] of decodeEnvelope(bytes)) map.set(key, decodeFrontiers(at));
-    return map.has(STRUCTURE_KEY) ? map : null;
-  } catch {
-    return null;
-  }
-}
-
 type Vector = Map<PeerID, number>;
 
 const vectorOf = (doc: LoroDoc, at: Frontiers): Vector =>
@@ -106,7 +86,7 @@ function merged(into: Vector, from: DocVersion): Vector {
  * lies below a shallow doc's cutoff (design §5's first check, made explicitly: a diff from below
  * the cutoff sometimes answers instead of throwing, loro#1294).
  */
-function usableIn(doc: LoroDoc, at: Frontiers): boolean {
+export function usableIn(doc: LoroDoc, at: Frontiers): boolean {
   const have = docVersion(doc);
   if (at.some((id) => (have.get(id.peer) ?? 0) <= id.counter)) return false;
   if (!doc.isShallow()) return true;
@@ -147,26 +127,14 @@ export function planningFrontiers(
   return out;
 }
 
-export async function latestRead(
-  lookup: FrontierLookup,
+export async function observedDocument(
+  lookup: FrontierLookup | undefined,
   documentId: string,
-): Promise<FrontierMap | null> {
-  const frontier = await lookup(documentId);
-  return frontier ? decodeFrontierMap(frontier.snapshot) : null;
+): Promise<DocumentObservation> {
+  return (await lookup?.(documentId)) ?? documentObservation([]);
 }
 
-export function changedSince(docs: RoomDocs, recorded: FrontierMap): Set<DocKey> {
-  const now = docs.frontiers();
-  const changed = new Set<DocKey>();
-  for (const [key, at] of now) {
-    const then = recorded.get(key);
-    if (!then || !sameFrontiers(then, at)) changed.add(key);
-  }
-  for (const key of recorded.keys()) if (!now.has(key)) changed.add(key);
-  return changed;
-}
-
-function sameFrontiers(a: Frontiers, b: Frontiers): boolean {
+export function sameFrontiers(a: Frontiers, b: Frontiers): boolean {
   if (a.length !== b.length) return false;
   return a.every((id) => b.some((other) => other.peer === id.peer && other.counter === id.counter));
 }

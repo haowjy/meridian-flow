@@ -25,7 +25,10 @@ export async function readCopySource(
   deps: ToolWiringDeps,
   call: ToolCall,
   source: CopySource,
-  ctx: Pick<ToolHandlerContext, "threadId" | "turnId" | "responseIdentity" | "shownNames">,
+  ctx: Pick<
+    ToolHandlerContext,
+    "threadId" | "turnId" | "responseIdentity" | "shownNames" | "frontiers"
+  >,
 ): Promise<{ path: string; nodes: NonNullable<WriteOutcome["nodes"]> } | WriteToolErrorOutput> {
   const command = "edit";
   const fromMessage = (message: string) => `from ${source.path}: ${message}`;
@@ -80,6 +83,7 @@ export async function readCopySource(
       ...(source.in !== undefined ? { selection: { in: source.in } } : {}),
       ...(source.version ? { version: source.version } : {}),
       includeNodes: true,
+      ...(ctx.frontiers ? { planningFrontier: ctx.frontiers.planning } : {}),
     },
     // Never the write's tool call id here: it keys the write's idempotency cache
     { threadId: ctx.threadId, turnId: ctx.turnId, responseIdentity: ctx.responseIdentity },

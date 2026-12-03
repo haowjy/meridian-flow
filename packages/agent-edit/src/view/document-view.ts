@@ -51,10 +51,21 @@ export interface ViewPassage {
   anchor?: { start: number; end: number };
 }
 
+export type PositionalScope =
+  | { ok: true; kind: "block" | "range" | "around"; blockIds: readonly string[] }
+  | Exclude<ScopeFailure, { code: "ambiguous" }>;
+
+export interface DocumentNumbering {
+  /** Return undefined for requests that do not use paragraph numbers (including heading slugs). */
+  resolve(blockIds: readonly string[], request: ScopeRequest): PositionalScope | undefined;
+  labels(blockIds: readonly string[]): ReadonlyMap<string, string>;
+}
+
 export interface DocumentView {
   readonly name: string;
   readonly descriptions: DocumentViewDescriptions;
-  /** Resolve against the projection from the model’s planning version, not the live room. */
+  readonly numbering?: DocumentNumbering;
+  /** Resolve non-positional requests against the destination cut. */
   resolve(projected: DocumentProjection, request: ScopeRequest): ScopeResult;
   cleanQuoted(text: string): string;
 
@@ -63,7 +74,7 @@ export interface DocumentView {
   labelList(labels: readonly string[]): string;
   concurrentLabels(
     current: DocumentProjection,
-    removed: { before: DocumentProjection; ids: ReadonlySet<string> },
+    removedIds: readonly string[],
   ): ReadonlyMap<string, string>;
   outlineSections(projected: DocumentProjection): ReadonlyMap<LoroBlock, string | undefined>;
   contextBody(body: string): string;

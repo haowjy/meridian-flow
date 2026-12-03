@@ -50,7 +50,7 @@ when the thread is deleted (`forgetThreads`).
 Room `tree` of the same table is not text: it holds the names the model was shown per chat
 (`TREE_NAMES_ROOM`, `shownNames` on the tool context), which tree commands resolve paths
 through (`domains/context/tree-commands/names-shown.ts`). Its key is the block and the room, so a
-result holds a row for the document it showed and one for the names.
+result holds one row per document it showed and one for the names.
 
 [The Model's View][kb-model-view] is the current implementation. A handler returns
 host-only evidence beside the result and the executor strips it from serialized output.
@@ -58,22 +58,26 @@ Collab keeps the rows, keyed by the result block's id and the room with no forei
 block, so a row a crash left behind is never read: every lookup names the block ids it asks
 about (`loop/frontier-recording.ts` names the blocks the request carries).
 
-The stored result's full block items carry `blockId` and body. If the frontier cannot be checked
-out, `planningShown` reads those items and the core matches them by id to rebuild the base of
-the merge. Prefix echoes and older results without ids do not count as shown blocks. They still
-render normally.
+A document observation has two parts. The label snapshot holds the room's full frontier plus the
+ordered top-level block ids; only a result that prints a new set of labels replaces it, and grep
+only seeds an empty snapshot. That lookup is frozen at the start of a model response, so sibling
+writes do not change what a number in that response means. The seen delta records frontiers for
+the paragraphs shown in full. The latest showing of each paragraph is its own baseline for
+concurrent notices. Prefix excerpts and old evidence without paragraph ids add no baseline.
+
+The stored result's full block items carry `blockId` and body. If the label snapshot cannot be
+checked out, `planningShown` uses those bodies by id to rebuild the base for transcript merge.
+Ordered ids still give selectors their original meanings on the live retry.
 
 - **An edit** records its frontier, the names it showed and its shown links in its command
   transaction, under the result block's id (`modelEditIds(key).blockId`); a refused edit
   records none, and what its refusal showed is handed over like a read's. A crash after the
   commit loses nothing.
-- **A read** returns its evidence beside its result; once the block is stored,
+- **A read or grep** returns its evidence beside its result; once the block is stored,
   `recordStoredResult` calls `resultStored`. Only a returned value is handed on, so a handler
   that outlived its timeout attaches nothing. A failed hand-over logs
   `observation_frontier.record_failed` and the block keeps no frontier; a crash between the
-  two loses that read's evidence, and the model's next write plans on its previous frontier
-  (Loro still merges; the report of concurrent changes can name too much).
-- Inverse echoes record a frontier without the concurrent-change lookup.
+  two loses that result's evidence, and the model's next write uses its previous snapshot.
 
 ## Tool policy and elision
 

@@ -105,20 +105,6 @@ export function createDrizzleModelEvidence(db: DrizzleDatabase): ModelEvidence {
       }
     },
 
-    async latestFrontier(documentId, blockIds) {
-      if (blockIds.length === 0) return null;
-      // Inside a transaction a savepoint, so a failed lookup leaves the caller's usable.
-      const [row] = await runIsolatedFromAmbientTransaction(db, () =>
-        db_()
-          .select({ room: frontiers.roomKey, snapshot: frontiers.snapshot })
-          .from(frontiers)
-          .where(and(inRooms({ documentId }), amongBlocks(blockIds)))
-          .orderBy(sql`${frontiers.recordedSeq} DESC NULLS LAST`)
-          .limit(1),
-      );
-      return row ? { room: row.room, snapshot: new Uint8Array(row.snapshot) } : null;
-    },
-
     async frontiersIn(rooms, blockIds) {
       if (blockIds.length === 0) return [];
       const rows = await runIsolatedFromAmbientTransaction(db, () =>

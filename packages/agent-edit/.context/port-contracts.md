@@ -25,15 +25,12 @@ Live chat or a document only the draft holds.
 
 ## `FrontierLookups`
 
-`planning` and `recording` take a document id and answer the chat's latest recorded read of that
-document in any of its rooms (Live or any draft's fork), as recorded, with the room it read
-(`ObservationFrontier.room`). "Latest" is the order the reads were recorded in, across rooms: a chat
-switches between Live and Draft, and the core decides whether the room it writes in can check that
-read out. `planningShown` takes a document id and answers every block the planning blocks showed of
-it in full, by block id, from every room, oldest first. Old results without block ids do not
-count as shown. On the server each is a per-document query over
-`observation_frontiers`: its rooms are the document's Live room and its fork room in every
-draft of the project (`drizzle-model-evidence.ts`).
+`planning` and `recording` both replay per-document evidence across rooms. `planning` uses
+only the results the model saw before this response; `recording` includes newly credited results
+for notices. A chat switches between Live and Draft; the core decides whether its destination
+room can check out the label snapshot. The ordered block ids still resolve numbers when the
+frontiers cannot be checked out. `planningShown` reads the bodies of full block showings for
+transcript merge, oldest first. Older result items without a block id do not count.
 
 ## `AgentEditCodec`
 
@@ -47,15 +44,19 @@ uses `verbatimCodec` (`@meridian/markup`) for their reads, parses and echoes, ne
 ## `DocumentView`
 
 Server composition picks one view for new reads, writes, tool schemas, and grep projection.
-The view resolves selectors against the planning copy and cleans its own prefixes from quoted
-text. The core still tries exact Markdown before that cleaned quote. Whole-document writes
+`numbering.resolve` takes the label snapshot's ordered block ids and returns the exact ids a number
+or range names. It returns no answer for slug and other non-positional requests; `resolve` handles
+those on the destination cut. The engine remaps positional results onto the planning copy, live
+retry or copy source; a write cannot span newly interleaved paragraphs it did not name.
+`numbering.labels` labels that same ordered set by block id. The view cleans its own prefixes from
+quoted text. The core still tries exact Markdown before that cleaned quote. Whole-document writes
 use ids and Markdown without a selector.
 
 Labels, selector resolution and outline sections all use a complete `DocumentProjection`
 in document order. Read, echo and grep pick which of those labels to show. A receipt
-labels its deleted blocks against the before cut. The concurrent notice gives the view
-both cuts when it reports writer
-removals, so positional labels can use a removed block's place at the recorded version.
+labels its deleted blocks with the snapshot from before the write. The concurrent notice also
+uses that snapshot for removed blocks; it uses the new snapshot for changed blocks when the
+result prints new labels.
 Hashline keeps the notice's prefixes unique across current blocks and reported removals.
 The view also prints label lists in the receipt and concurrent notice; the engine writes
 the sentences around them. It controls outline targets, context clipping, draft change lines and how a block

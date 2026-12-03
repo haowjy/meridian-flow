@@ -412,6 +412,7 @@ export async function readTrackedDocument(
       format,
       ...(version ? { version } : {}),
       ...(options.recordingFrontier ? { recordingFrontier: options.recordingFrontier } : {}),
+      ...(ctx.frontiers ? { planningFrontier: ctx.frontiers.planning } : {}),
     },
     ctx,
   );

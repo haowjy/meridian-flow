@@ -8,6 +8,7 @@ import {
   createEditCore,
   createReplyMutations,
   createStaticDocumentLinks,
+  documentObservation,
   type EditItem,
   editToolInputSchema,
   hashlineView,
@@ -38,18 +39,18 @@ const paragraph = (id: string, text: string) =>
 const texts = (blocks: readonly PMNode[]) => blocks.map((block) => block.textContent);
 
 function chat(threadId: string, turnId: string) {
-  const frontiers = new Map<string, ObservationFrontier>();
+  const frontiers = new Map<string, ObservationFrontier[]>();
   const shown = new Map<string, ShownBlock[]>();
   const reply = createReplyMutations();
-  let planning = new Map<string, ObservationFrontier>();
+  let planning = new Map<string, ObservationFrontier[]>();
   let planningShown = new Map<string, ShownBlock[]>();
   const context = (): WriteContext => ({
     threadId,
     turnId,
     responseIdentity: { modelResponseId: `${turnId}-response`, providerResponseId: null },
     frontiers: {
-      recording: async (documentId) => frontiers.get(documentId) ?? null,
-      planning: async (documentId) => planning.get(documentId) ?? null,
+      recording: async (documentId) => documentObservation(frontiers.get(documentId) ?? []),
+      planning: async (documentId) => documentObservation(planning.get(documentId) ?? []),
       planningShown: async (documentId) => planningShown.get(documentId) ?? [],
       reply,
     },
@@ -64,7 +65,10 @@ function chat(threadId: string, turnId: string) {
     record(outcome: WriteOutcome) {
       const room = outcome.frontier && parseLoroRoomName(outcome.frontier.room);
       if (!room || room.kind === "tree") return outcome;
-      frontiers.set(room.documentId, outcome.frontier as ObservationFrontier);
+      frontiers.set(room.documentId, [
+        ...(frontiers.get(room.documentId) ?? []),
+        outcome.frontier as ObservationFrontier,
+      ]);
       const blocks = shown.get(room.documentId) ?? [];
       for (const group of outcome.result.blocks ?? [])
         if (group.extent === "full")

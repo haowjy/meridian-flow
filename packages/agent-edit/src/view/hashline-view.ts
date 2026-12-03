@@ -18,12 +18,8 @@ export const hashlineView: DocumentView = {
   cleanQuoted: stripHashlines,
   labels: (projected) => uniqueHashPrefixes(projected.map(({ key }) => fullHashForBlockId(key))),
   labelList: (labels) => labels.join(", "),
-  concurrentLabels(current, removed) {
-    // The concurrent list shows the current blocks and removed blocks together.
-    const ids = [
-      ...current.map(({ key }) => key),
-      ...removed.before.flatMap(({ key }) => (removed.ids.has(key) ? [key] : [])),
-    ];
+  concurrentLabels(current, removedIds) {
+    const ids = [...current.map(({ key }) => key), ...removedIds];
     const labels = uniqueHashPrefixes(ids.map(fullHashForBlockId));
     return new Map(ids.map((id, index) => [id, labels[index]]));
   },

@@ -42,8 +42,10 @@ write carries no ids (it writes text), so its pairing is by content only; the co
   id through apply, echo selection and shown-link recording. The selected `DocumentView` gives
   blocks their model-facing labels. Those labels are not identity.
 - **A write plans on what the model read**, so a word the writer deleted after that read stays
-  deleted. The read's frontier is a per-doc map (`frontier.ts`, `encodeFrontierMap`), the
-  reply's own batches merged in by their end version; the write plans on `docs.at(frontiers)`,
+  deleted. The label snapshot holds the full room's frontiers and the top-level block ids in order.
+  A labelled read or edit receipt replaces it; only the first grep can seed it. The host freezes
+  the lookup before a model response. The reply's own batches join the frontier for text planning,
+  not the label snapshot. The write plans on `docs.at(frontiers)`,
   exports one batch (`exportSince(writeVersion())`) by its turn (`commitMessage`, `{by: {turn}}`) and
   saves it through `rooms.save` with an `AgentWriteRecord`: its `edit` (`editSince` in
   `@meridian/document-model`) is what Undo judges and takes back, and its `delta` (`captureDelta`)
@@ -52,7 +54,7 @@ write carries no ids (it writes text), so its pairing is by content only; the co
   `roomFor`) from its first read; nothing in the core branches on Live or fork beyond `format:
   "changes"`. The host's lookups answer by document: the chat's latest read of it in any of its
   rooms (`FrontierLookup`). A write plans on that read when its room can check it out
-  (`latestRead`, `planningFrontiers`): a Live read can be checked out in the fork, since a fork
+  (`observedDocument`, `planningFrontiers`): a Live read can be checked out in the fork, since a fork
   holds every Live op, and a fork read in Live only while the draft has written nothing there.
   Otherwise the write is `uncomparable` and plans on the transcript, the document's shown blocks
   from every room. An earlier read is never used in place of the latest: the model works from the
@@ -61,7 +63,8 @@ write carries no ids (it writes text), so its pairing is by content only; the co
   (`changedBlocks`, what Review changes lists) as CriticMarkup of Live's text to the draft's, a moved
   block marked `{>>moved<<}`.
   Closing delimiters in the text are escaped. On a Live chat it succeeds and says nothing waits for
-  review. It records the read's frontier like any read.
+  review. These change lines compare two cuts rather than showing one numbered document; they do not
+  move the label snapshot or update the seen map.
 - **A press since the read changes nothing in how a write plans.** Apply imports the draft's own
   ops into Live, so the fork reads as it did. The historical text write reaches the room like
   an offline peer's edit, including when a Discard hid the block. The room decides whether late
@@ -82,12 +85,13 @@ write carries no ids (it writes text), so its pairing is by content only; the co
   came after the read is what the fallback loses; a block deleted since answers `not_found` with
   the current text.
 - **Who changed what** (`tool/observation.ts`) comes from the docs that changed since the
-  recorded frontier and who their commit messages say wrote them (`authorsSince`, by
+  last full showing of each paragraph and who their commit messages say wrote them (`authorsSince`, by
   `readCommitMessage`): a turn is a chat (`authorOfTurn`), the reader's own turn is skipped, a
   press is the writer's Apply or Discard, and a commit by no one (typing, a tab's Undo) is the
   user. A structure change credits every
-  author of the structure doc since the read with every structural change: coarse, never wrong
-  about who touched the document.
+  author of the structure doc since the showing with every structural change to that paragraph. An
+  unseen paragraph has no baseline. A text frontier below the history cutoff is skipped without
+  dropping any other paragraph's notice.
 - Write handles (`e<N>`) come from the host's `WriteOrdinals` (`ports/write-ordinals.ts`), one
   counter per chat and document.
 

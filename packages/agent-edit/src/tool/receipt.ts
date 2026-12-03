@@ -16,6 +16,7 @@ interface AcceptedEdit {
   durableWriteId: string;
   touchedBlocks: readonly string[];
   deletedBlocks: readonly string[];
+  labelIds?: readonly string[];
 }
 export function renderReceipt(
   view: DocumentView,
@@ -55,12 +56,15 @@ export function renderReceipt(
         ? { extent: "full", relation: "changed", items }
         : { extent: "prefix", relation: "context", items };
     });
-  const beforeLabels = deletedIds.size ? view.labels(previous.projection) : [];
+  const beforeLabels = !deletedIds.size
+    ? new Map<string, string>()
+    : (view.numbering?.labels(edit.labelIds ?? before.map(({ key }) => key)) ??
+      new Map(view.labels(previous.projection).map((label, index) => [before[index].key, label])));
   return formatApplySuccess({
     ...outcome,
     blocks,
-    deletedBlocks: before.flatMap(({ key }, index) =>
-      deletedIds.has(key) ? [beforeLabels[index]] : [],
+    deletedBlocks: [...beforeLabels].flatMap(([key, label]) =>
+      deletedIds.has(key) ? [label] : [],
     ),
     ...(isEmptyDocument(after.map((block) => block.node)) ? { documentEmpty: true } : {}),
   });

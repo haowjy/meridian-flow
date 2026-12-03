@@ -1,5 +1,5 @@
 import { hashlineView } from "@meridian/agent-edit";
-import { renderAgentEditResult } from "@meridian/agent-edit/integration";
+import { documentObservation, renderAgentEditResult } from "@meridian/agent-edit/integration";
 import type { Database } from "@meridian/database";
 import { LIVE, type TreeWriter } from "@meridian/project-tree";
 import { buildDocumentSchema } from "@meridian/prosemirror-schema";
@@ -151,7 +151,8 @@ async function fixture(
       { path: "alpha.md", documentId: ALPHA_ID },
       { ...context, frontiers: { recording: async () => null } },
     );
-    if (!observed.frontier) throw new Error("Expected a model read frontier");
+    const frontier = observed.frontier;
+    if (!frontier) throw new Error("Expected a model read frontier");
     const outcome = await core.write(
       {
         command: "create",
@@ -164,7 +165,7 @@ async function fixture(
         responseIdentity: identity(responseId),
         frontiers: {
           recording: async () => null,
-          planning: async () => observed.frontier ?? null,
+          planning: async () => documentObservation([frontier]),
         },
       },
     );

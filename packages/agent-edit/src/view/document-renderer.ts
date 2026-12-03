@@ -5,6 +5,7 @@ import type { DocumentProjection, ProjectedBlock } from "../model/types.js";
 import type { AgentEditBlockItem } from "../tool/model-result.js";
 import type { ReadCommand } from "../tool/types.js";
 import type { DocumentView, ScopeResult } from "./document-view.js";
+import { resolveViewScope } from "./resolve-view.js";
 
 export interface DocumentRenderAddress {
   filePath: string;
@@ -30,14 +31,15 @@ export function selectReadBlocks(
   doc: LoroDocument,
   command: ReadCommand,
   address: DocumentRenderAddress,
+  labelIds?: readonly string[],
 ): ReadBlockSelection {
   const projected = doc.project();
   const scopeSelection = (result: ScopeResult): ReadBlockSelection => {
     if (result.ok) {
-      const { startIndex, blocks } = result.scope;
+      const byRef = new Map(projected.map((block) => [block.ref, block]));
       return {
         ok: true,
-        selected: projected.slice(startIndex, startIndex + blocks.length),
+        selected: result.scope.blocks.map((ref) => byRef.get(ref) as ProjectedBlock),
         projected,
       };
     }
@@ -52,11 +54,16 @@ export function selectReadBlocks(
     return result;
   };
   if (address.fragment)
-    return scopeSelection(view.resolve(projected, { in: `#${address.fragment}` }));
+    return scopeSelection(
+      resolveViewScope(view, projected, { in: `#${address.fragment}` }, labelIds, true),
+    );
   if (command.around !== undefined) {
-    return scopeSelection(view.resolve(projected, { around: command.around }));
+    return scopeSelection(
+      resolveViewScope(view, projected, { around: command.around }, labelIds, true),
+    );
   }
-  if (command.in !== undefined) return scopeSelection(view.resolve(projected, { in: command.in }));
+  if (command.in !== undefined)
+    return scopeSelection(resolveViewScope(view, projected, { in: command.in }, labelIds, true));
   return { ok: true, selected: projected, projected };
 }
 

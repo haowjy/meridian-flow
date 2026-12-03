@@ -22,7 +22,7 @@ import { type AgentEditCodecFactory, createAgentEditCodecFactory } from "../code
 import type { Block } from "../codec-types.js";
 import { contentMerge } from "../content-merge/merge.js";
 import type { ShownBlock } from "../frontier.js";
-import { latestRead, planningFrontiers } from "../frontier.js";
+import { observedDocument, planningFrontiers } from "../frontier.js";
 import { createWriteLinkAssigner, type WriteLinkAssigner } from "../links/assign-refs.js";
 import { cutRevision } from "../links/cut-revision.js";
 import type { SpliceFallback } from "../links/find-splice.js";
@@ -255,7 +255,12 @@ export function createEditCore<C extends WriteContext = WriteContext>(
           },
         });
       }
-      const selection = selectReadBlocks(view, copy, command, address);
+      const labelIds =
+        view.numbering && (command.in !== undefined || command.around !== undefined)
+          ? (await observedDocument(context.frontiers?.planning, address.documentId)).label
+              ?.blockIds
+          : undefined;
+      const selection = selectReadBlocks(view, copy, command, address, labelIds);
       if (!selection.ok)
         return errorResponse(
           selection.code,
@@ -320,21 +325,28 @@ export function createEditCore<C extends WriteContext = WriteContext>(
     documentId: string,
     context: WriteContext,
     actor: MutationActor,
-  ): Promise<{ doc: LoroDocument; view: RoomDocs | null; uncomparable?: true }> {
+  ): Promise<{
+    doc: LoroDocument;
+    view: RoomDocs | null;
+    labelIds?: readonly string[];
+    uncomparable?: true;
+  }> {
     const lookups = context.frontiers;
     if (!lookups?.planning) {
       if (lookups && context.responseIdentity && actor.kind === "agent")
         throw new Error(`A reply's write to ${documentId} carries no planning frontier`);
       return { doc: copy, view: null };
     }
-    const recorded = await latestRead(lookups.planning, documentId);
+    const { label } = await observedDocument(lookups.planning, documentId);
+    const labelIds = label?.blockIds;
     const own = lookups.reply?.updates(documentId) ?? [];
-    const at = recorded ? planningFrontiers(read.docs, recorded, own) : null;
+    const at = label ? planningFrontiers(read.docs, label.cut, own) : null;
     const created = !at && Boolean(lookups.reply?.created(documentId));
     const frontiers = at ?? (created ? new Map([["s", []]]) : null);
-    if (!frontiers) return { doc: copy, view: null, ...(recorded ? { uncomparable: true } : {}) };
+    if (!frontiers)
+      return { doc: copy, view: null, labelIds, ...(label ? { uncomparable: true } : {}) };
     const view = read.docs.at(frontiers, freshServerPeerId());
-    return { doc: new LoroDocument(view, schema, {}, copy.codeFiletype), view };
+    return { doc: new LoroDocument(view, schema, {}, copy.codeFiletype), view, labelIds };
   }
 
   function emptyDocument(doc: LoroDocument): boolean {
@@ -410,6 +422,7 @@ export function createEditCore<C extends WriteContext = WriteContext>(
           read,
           copy,
           planDoc: planned.doc,
+          labelIds: planned.labelIds,
           assigner,
           links: commandLinks,
           actor,
@@ -475,7 +488,12 @@ export function createEditCore<C extends WriteContext = WriteContext>(
             copy,
             (await context.frontiers?.planningShown?.(address.documentId)) ?? [],
             commandLinks,
-            (doc) => planWrites(view, { doc, codec: commandLinks.codec }, params),
+            (doc) =>
+              planWrites(
+                view,
+                { doc, codec: commandLinks.codec, labelIds: planned.labelIds },
+                params,
+              ),
           );
           if (typeof transcript === "string") merged = transcript;
           else if (transcript && transcript.error.code !== "not_found")
@@ -484,7 +502,11 @@ export function createEditCore<C extends WriteContext = WriteContext>(
         const resolveOn = async (doc: LoroDocument) => {
           const plan =
             merged === null
-              ? planWrites(view, { doc, codec: commandLinks.codec }, params)
+              ? planWrites(
+                  view,
+                  { doc, codec: commandLinks.codec, labelIds: planned.labelIds },
+                  params,
+                )
               : planWholeDocument(
                   { doc, codec: commandLinks.codec },
                   {
@@ -561,6 +583,7 @@ export function createEditCore<C extends WriteContext = WriteContext>(
           read,
           copy,
           planDoc,
+          labelIds: planned.labelIds,
           assigner,
           links: commandLinks,
           actor,
@@ -641,6 +664,7 @@ export function createEditCore<C extends WriteContext = WriteContext>(
     read: AgentRoomRead;
     copy: LoroDocument;
     planDoc: LoroDocument;
+    labelIds?: readonly string[];
     assigner: WriteLinkAssigner;
     links: CommandLinks;
     actor: MutationActor;
@@ -739,6 +763,7 @@ export function createEditCore<C extends WriteContext = WriteContext>(
         durableWriteId: identity.durableId,
         touchedBlocks: changed,
         deletedBlocks: deletedKeys,
+        labelIds: edit.labelIds,
       },
       planned,
       snapshotProjected(echoProjected, edit.links.codec),
@@ -769,6 +794,7 @@ export function createEditCore<C extends WriteContext = WriteContext>(
       room: read.room,
       documentId,
       recording: context.frontiers?.recording,
+      planning: context.frontiers?.planning,
       ownTurn: context.turnId ?? null,
       ownRemoved: own.ownRemoved ?? new Set(),
       authorOfTurn: options.authorOfTurn,

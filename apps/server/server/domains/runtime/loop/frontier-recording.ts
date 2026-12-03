@@ -1,11 +1,13 @@
 import {
   type AgentEditResultV1,
+  documentObservation,
   type FrontierLookup,
   isAgentEditResultEnvelope,
   type ShownBlock,
 } from "@meridian/agent-edit/integration";
 import type { ProjectId, TurnBlockId } from "@meridian/contracts";
-import type { Block } from "@meridian/contracts/threads";
+import type { DocumentRevisionEvidence } from "@meridian/contracts/protocol";
+import type { Block, JsonValue } from "@meridian/contracts/threads";
 import {
   evidenceFrontiers,
   type ResultEvidence,
@@ -13,6 +15,8 @@ import {
 } from "../../../shared/model-evidence.js";
 import { type EventSink, emitEvent, unknownToEventPayload } from "../../observability/index.js";
 import type { DocumentEvidence, RecordedFrontier } from "../ports/document-evidence.js";
+
+import { type GrepToolResult, isGrepResult } from "../tools/grep-result.js";
 
 export interface FrontierRecordingDeps {
   documentEvidence: DocumentEvidence;
@@ -104,7 +108,9 @@ export function frontierLookup(
 ): FrontierLookup {
   return async (documentId) => {
     try {
-      return await deps.documentEvidence.latestFrontier(documentId, await blockIds());
+      return documentObservation(
+        await deps.documentEvidence.frontiersIn({ documentId }, await blockIds()),
+      );
     } catch (error) {
       emitEvent(deps.eventSink, {
         level: "warn",
@@ -128,7 +134,7 @@ export function shownLookup(
     try {
       const rows = await deps.documentEvidence.frontiersIn({ documentId }, await blockIds());
       const byId = new Map(blocks().map((block) => [block.id as string, block]));
-      return rows.flatMap((row) => shownIn(byId.get(row.blockId)));
+      return rows.flatMap((row) => shownIn(byId.get(row.blockId), row, documentId));
     } catch (error) {
       emitEvent(deps.eventSink, {
         level: "warn",
@@ -142,8 +148,35 @@ export function shownLookup(
   };
 }
 
-function shownIn(block: Block | undefined): ShownBlock[] {
-  const content = block?.content as { result?: unknown; read?: { result?: unknown } } | undefined;
+function shownIn(
+  block: Block | undefined,
+  row: RecordedFrontier,
+  documentId: string,
+): ShownBlock[] {
+  const content = block?.content as
+    | {
+        result?: JsonValue;
+        read?: { result?: JsonValue };
+        metadata?: { documentRevisions?: readonly DocumentRevisionEvidence[] };
+      }
+    | undefined;
+  if (isGrepResult(content?.result)) {
+    const { seen } = documentObservation([row]);
+    if (!seen.size) return [];
+    const matchingUris = new Set(
+      content?.metadata?.documentRevisions?.flatMap((ref) =>
+        ref.documentId === documentId ? [ref.uri] : [],
+      ),
+    );
+    const grep = content?.result as unknown as GrepToolResult;
+    return grep.files.flatMap(({ uri, matches }) =>
+      matchingUris.has(uri)
+        ? matches.flatMap(({ blockId, excerpt }) =>
+            blockId && seen.has(blockId) ? [{ blockId, body: excerpt }] : [],
+          )
+        : [],
+    );
+  }
   const result = [content?.result, content?.read?.result].find(isAgentEditResultEnvelope) as
     | AgentEditResultV1
     | undefined;
