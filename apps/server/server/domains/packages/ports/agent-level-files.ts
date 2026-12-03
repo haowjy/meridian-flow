@@ -5,6 +5,7 @@ export interface LevelFiles {
   files: SkillFiles;
   problems: Record<string, string>;
   directories: string[];
+  unwritten?: ReadonlySet<string>;
 }
 
 export interface ApplyFilesInput {

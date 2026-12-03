@@ -88,6 +88,7 @@ export type ProjectChatsHint = {
   type: "project-chats-hint";
   projectId: ProjectId;
   removedChatIds?: string[];
+  threadSetupChanged?: string;
   recheckTabs?: true;
 };
 

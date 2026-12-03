@@ -184,6 +184,7 @@ import {
   createWriterTurnProducer,
   findModelTokenRate,
   type ModelDiscovery,
+  previewThreadSwap,
   type RunClaim,
   type RunStarter,
   type RunTurnPort,
@@ -268,6 +269,7 @@ import {
   compactionSummarizerModel,
   modelFor,
   offeredModelRows,
+  registeredModels,
   promptHintsFor as registryPromptHintsFor,
   registryTokenRateSource,
 } from "./gateway/registry.js";
@@ -333,6 +335,11 @@ export type AppServices = {
   billing: BillingService;
   agentRevisions: AgentRevisionStore;
   agentCatalog: BoundAgentCatalog;
+  previewThreadSwap: (
+    thread: Parameters<typeof previewThreadSwap>[1],
+    candidate: Parameters<typeof previewThreadSwap>[2],
+    actorId: string,
+  ) => ReturnType<typeof previewThreadSwap>;
   agentImports: {
     inspect(userId: string, request: InspectImportRequest): Promise<InspectImportResponse>;
     import(userId: string, request: ImportPackageRequest): Promise<ImportPackageResponse>;
@@ -1336,6 +1343,26 @@ export async function createProductionApp(input: {
     billing,
     agentRevisions,
     agentCatalog,
+    previewThreadSwap: (thread, candidate, actorId) => {
+      const minTokensRaw = environment.FLOW_COLD_CACHE_WARNING_MIN_TOKENS;
+      const minTokensParsed = minTokensRaw !== undefined ? Number(minTokensRaw) : Number.NaN;
+      const coldCacheWarningMinInputTokens =
+        Number.isInteger(minTokensParsed) && minTokensParsed >= 0 ? minTokensParsed : undefined;
+      return previewThreadSwap(
+        {
+          repos: threadRepos,
+          agentCatalog,
+          agentRevisions,
+          resolveDispatchModel,
+          offeredModel: (id) => registeredModels.get(id),
+          rateSource,
+          coldCacheWarningMinInputTokens,
+        },
+        thread,
+        candidate,
+        { actorId },
+      );
+    },
     agentImports,
     eventSink,
     eventQuery: input.eventQuery,

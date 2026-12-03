@@ -293,7 +293,9 @@ export function createPackageSaver(input: {
             owns && hasPrevious(liveRecord) ? history(liveRecord.previous) : undefined,
           ]);
           if (baseline) baselines.set(`${level}:${folder}`, baseline);
-          const findings = findingsOf(pkg, held);
+          const findings = findingsOf(pkg, held).filter(
+            ({ file }) => !current.unwritten?.has(`${folder}${file}`),
+          );
           if (owner && !owns)
             findings.push({
               file: IMPORT_RECORD_PATH,

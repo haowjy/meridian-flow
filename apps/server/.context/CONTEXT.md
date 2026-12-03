@@ -42,8 +42,11 @@ The shipped route surface covers:
 - Project CRUD, the works list, the Work routes (archive, unarchive, delete, restore,
   its drafts), work threads, project thread list/create, the flat project chat
   feed, presses, imports, document-link resolution, and the context queries
-  (sources, trash, chat uploads, copy); account settings carry language, theme and
-  Reply details.
+  (sources, trash, chat uploads, copy).
+- Account settings store appearance, remembered composer setup and favorites. A PATCH
+  replaces each field it names, including the whole `composerSetup` or favorites list,
+  and leaves omitted fields alone. The setup is a writer preference, not a thread
+  default: handoffs and spawns never read or write it.
 - Project export as a ZIP, with its advisory preview.
 - [Outputs](../server/domains/outputs/.context/CONTEXT.md): author routes check
   Space roles; public routes check the slug or bearer token and serve only

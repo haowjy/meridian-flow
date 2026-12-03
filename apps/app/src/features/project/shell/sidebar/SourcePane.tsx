@@ -15,6 +15,8 @@ export function SourcePane({
   title,
   actions,
   search,
+  beforeList,
+  footer,
   notice,
   drop,
   children,
@@ -23,6 +25,8 @@ export function SourcePane({
   title?: string;
   actions?: ReactNode;
   search?: ReactNode;
+  beforeList?: ReactNode;
+  footer?: ReactNode;
   notice?: ReactNode;
   drop?: SourceDrop;
   children: ReactNode;
@@ -44,7 +48,9 @@ export function SourcePane({
             ) : undefined
           }
         />
+        {beforeList ? <div className="shrink-0">{beforeList}</div> : null}
         <SidebarScroll>{children}</SidebarScroll>
+        {footer ? <div className="shrink-0">{footer}</div> : null}
       </div>
     </DropRegion>
   );

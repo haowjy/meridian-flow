@@ -1,5 +1,5 @@
 import type { UserId } from "@meridian/contracts";
-import type { AccountAppearancePreferences } from "@meridian/contracts/preferences";
+import type { AccountSettings } from "@meridian/contracts/preferences";
 import { pgTable, uuid } from "drizzle-orm/pg-core";
 import { createdAt, jsonbDefault, updatedAt } from "./_shared";
 import { users } from "./users";
@@ -9,7 +9,7 @@ export const userPreferences = pgTable("user_preferences", {
     .$type<UserId>()
     .primaryKey()
     .references(() => users.id, { onDelete: "cascade" }),
-  preferences: jsonbDefault("preferences").$type<Partial<AccountAppearancePreferences>>(),
+  preferences: jsonbDefault("preferences").$type<Partial<AccountSettings>>(),
   createdAt: createdAt(),
   updatedAt: updatedAt(),
 });

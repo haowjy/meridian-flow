@@ -186,7 +186,7 @@ export function isProjectContextTreeScheme(value: unknown): value is ProjectCont
   );
 }
 
-export type AccountSettings = import("../preferences/index.js").AccountAppearancePreferences;
+export type { AccountSettings } from "../preferences/index.js";
 
 export type AuthenticatedUser = {
   userId: UserId;
@@ -278,6 +278,7 @@ export type ModelOption = ModelList["models"][number];
 export const setThreadOverridesRequestSchema = z.strictObject({
   commandId: z.uuid(),
   overrides: threadOverridesSchema,
+  agent: agentSelectionSchema.optional(),
 });
 export const handoffThreadRequestSchema = z.strictObject({
   id: z.uuid(),

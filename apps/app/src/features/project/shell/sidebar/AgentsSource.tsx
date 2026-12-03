@@ -1,19 +1,25 @@
 import { plural, t } from "@lingui/core/macro";
 import { Trans } from "@lingui/react/macro";
-import {
-  type AgentFileStatus,
-  type AgentFiles,
-  type AgentPackageStatus,
-  type AgentsLevel,
-  type AgentsLocation,
-  agentsLocationOf,
-} from "@meridian/contracts/agents";
+import { type AgentFileStatus, type AgentsLevel, agentsRootOf } from "@meridian/contracts/agents";
 import type { ProjectContextTreeScheme } from "@meridian/contracts/protocol";
-import { sourceAddress } from "@meridian/contracts/protocol";
-import { BookOpen, Bot, Download, FilePlus, FolderPlus, Plus } from "lucide-react";
-import { useCallback, useRef, useState } from "react";
+import {
+  AlertTriangle,
+  BookOpen,
+  Bot,
+  ChevronDown,
+  CircleX,
+  Copy,
+  Download,
+  FileText,
+  FolderOpen,
+  Info,
+  Pencil,
+  Plus,
+  Trash2,
+} from "lucide-react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useDocumentSessionRegistry } from "@/client/account/account-context";
-import { useAgentFiles } from "@/client/query/useAgentFiles";
+import { useAgentFiles, useSavedAgentFile } from "@/client/query/useAgentFiles";
 import type { TreeViewResult } from "@/client/query/useProjectTree";
 import { notifyFailure } from "@/components/app/failure-toast";
 import { Button } from "@/components/ui/button";
@@ -21,44 +27,56 @@ import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
+  DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { IconButton } from "@/components/ui/icon-button";
-import {
-  contentInset,
-  ICON_SLOT_PX,
-  ListLine,
-  ListRow,
-  ListRowField,
-} from "@/components/ui/list-row";
-import { ListSectionHeader } from "@/components/ui/list-section";
-import { LabelNote } from "@/components/ui/marks";
+import { ListLine, ListRow, ListRowField } from "@/components/ui/list-row";
+import type { RowMenu, RowMenuEntry } from "@/components/ui/row-menu";
+import { SearchField } from "@/components/ui/search-field";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { useInlineEdit } from "@/components/ui/use-inline-edit";
 import { makeFolders, type TreeActions } from "@/core/project-tree/tree-actions";
-import type { TreeDirectory, TreeEntry, TreeFile, TreeView } from "@/core/project-tree/tree-view";
-import { agentFileAt } from "@/features/agents/AgentFileState";
-import { editCopyOf, expandDeleteOf, isRemovedImport } from "@/features/agents/agent-entry-actions";
+import type { TreeFile, TreeView } from "@/core/project-tree/tree-view";
+import { useSettingsNavigation } from "@/features/account/SettingsDialog";
+import { editCopyOf, isRemovedImport } from "@/features/agents/agent-entry-actions";
 import { writeFirstAgentText, writeFirstText } from "@/features/agents/agent-file-template";
 import { openAgentImport } from "@/features/agents/agent-import-store";
+import {
+  buildFlatAgentRows,
+  type FlatAgentRow,
+  hiddenBySentence,
+} from "@/features/agents/agents-flat-list";
 import { BuiltinAgentFileDialog } from "@/features/agents/BuiltinAgentFileDialog";
+import {
+  PackageDetailsDialog,
+  type PackageDetailsTarget,
+} from "@/features/agents/PackageDetailsDialog";
 import { PackageSave } from "@/features/agents/PackageSave";
 import {
-  importName,
-  type PackageRef,
-  packageFolderOf,
+  packageImportOf,
+  packageTitleOf,
   statusOf,
   usePackageSaves,
 } from "@/features/agents/package-save";
-import { type ContextTree, ContextTreeBody, useContextTree } from "../../context/ContextTreePanel";
-import { validateContextEntryName } from "../../context/context-entry-name";
+import { cn } from "@/lib/utils";
+import { parentContextEntryPath, validateContextEntryName } from "../../context/context-entry-name";
 import { EntryNameField } from "../../context/EntryNameField";
 import { dragEntry } from "../../context/entry-drag/entry";
 import { useEntryActions } from "../../context/entry-drag/entry-actions";
 import { useCopyEntries } from "../../context/entry-drag/execute-copy";
 import type { ReadyCopy } from "../../context/entry-drag/move-plan";
+import { revealFolderInSidebar } from "../../context/tree-reveal";
+import { useDeleteContextEntries } from "../../context/use-delete-context-entries";
 import { type SourceDrop, SourcePane } from "./SourcePane";
 
 type NewKind = "agent" | "skill";
+type FilterKind = "all" | "agent" | "skill";
+
+type CreationRequest = {
+  kind: NewKind;
+  level: AgentsLevel;
+};
 
 export function AgentsSource({
   projectId,
@@ -85,59 +103,152 @@ export function AgentsSource({
 }) {
   const files = useAgentFiles(projectId);
   const saves = usePackageSaves(projectId);
-  const actions = useEntryActions(projectId);
+  const settings = useSettingsNavigation();
+  const deleteEntries = useDeleteContextEntries(projectId);
+  const entryActions = useEntryActions(projectId);
   const registry = useDocumentSessionRegistry();
   const copyEntries = useCopyEntries(projectId);
-  const markOf = useCallback(
-    (scheme: ProjectContextTreeScheme) => (file: TreeFile) => {
-      const mark = levelFileMark(files, scheme, file.path);
-      return mark ? (
-        <span className={mark.gone ? "text-destructive" : "text-muted-foreground"}>
-          {mark.word}
-        </span>
-      ) : null;
+
+  const [search, setSearch] = useState("");
+  const [filter, setFilter] = useState<FilterKind>("all");
+  const [creating, setCreating] = useState<CreationRequest | null>(null);
+  const [renamingKey, setRenamingKey] = useState<string | null>(null);
+  const [builtin, setBuiltin] = useState<AgentFileStatus | null>(null);
+  const [builtinCopy, setBuiltinCopy] = useState<AgentFileStatus | null>(null);
+  const builtinCopyText = useSavedAgentFile(
+    builtinCopy ? { level: "builtin", path: builtinCopy.path, saveId: null } : null,
+  );
+  const [detailsTarget, setDetailsTarget] = useState<PackageDetailsTarget | null>(null);
+  const [pendingOpen, setPendingOpen] = useState<{ level: AgentsLevel; nodeId: string } | null>(
+    null,
+  );
+  // Opening an inline input from a dropdown menu must not let the menu steal focus back on close.
+  const fieldOpened = useRef(false);
+
+  const projectTree = trees.agents.tree;
+  const userTree = trees.user.tree;
+  const packages = useMemo(
+    () =>
+      files?.packages.filter((pkg) => {
+        if (!isRemovedImport(pkg)) return true;
+        const tree = pkg.level === "project" ? projectTree : userTree;
+        const folder = tree?.findFolder(`/${agentsRootOf(pkg.level).path}/${pkg.folder}`);
+        return (
+          !folder ||
+          !tree?.descendants(folder.entryId).some((id) => tree.entry(id)?.kind === "file")
+        );
+      }),
+    [files, projectTree, userTree],
+  );
+
+  const treeFor = useCallback(
+    (level: AgentsLevel) => (level === "project" ? projectTree : userTree),
+    [projectTree, userTree],
+  );
+
+  useEffect(() => {
+    if (!pendingOpen) return;
+    const tree = treeFor(pendingOpen.level);
+    const entry = tree?.entry(pendingOpen.nodeId);
+    if (entry?.kind !== "file") return;
+    const { scheme } = agentsRootOf(pendingOpen.level);
+    onSelectFile(scheme, entry, { focus: true });
+    onPicked?.();
+    setPendingOpen(null);
+  }, [pendingOpen, treeFor, onSelectFile, onPicked]);
+
+  const allRows = useMemo(
+    () => buildFlatAgentRows({ files, projectTree, userTree }),
+    [files, projectTree, userTree],
+  );
+
+  const agentCount = useMemo(() => allRows.filter((row) => row.kind === "agent").length, [allRows]);
+  const skillCount = useMemo(() => allRows.filter((row) => row.kind === "skill").length, [allRows]);
+
+  const trimmedSearch = search.trim().toLowerCase();
+  const visibleRows = useMemo(
+    () =>
+      allRows.filter((row) => {
+        if (filter !== "all" && row.kind !== filter) return false;
+        if (!trimmedSearch) return true;
+        return (
+          row.slug.toLowerCase().includes(trimmedSearch) ||
+          row.path.toLowerCase().includes(trimmedSearch) ||
+          row.packageTitle.toLowerCase().includes(trimmedSearch)
+        );
+      }),
+    [allRows, filter, trimmedSearch],
+  );
+
+  const dirtyPackages = useMemo(
+    () => (packages ?? []).filter((item) => item.state !== "saved"),
+    [packages],
+  );
+
+  const removedPackages = useMemo(() => (packages ?? []).filter(isRemovedImport), [packages]);
+
+  const activeFeedbackPackages = useMemo(() => {
+    const removedKeys = new Set(removedPackages.map((item) => `${item.level}|${item.folder}`));
+    return (packages ?? []).filter((item) => {
+      if (removedKeys.has(`${item.level}|${item.folder}`)) return false;
+      return saves.wordOf(item, item) !== null;
+    });
+  }, [packages, removedPackages, saves]);
+
+  const openFolderAt = useCallback(
+    (level: AgentsLevel, relativePath?: string) => {
+      const tree = treeFor(level);
+      if (!tree) return;
+      const root = agentsRootOf(level);
+      const rootPath = `/${root.path}`;
+      const fullPath = relativePath ? `${rootPath}/${relativePath.replace(/\/+$/, "")}` : rootPath;
+      const direct = tree.findFolder(fullPath);
+      if (direct) {
+        revealFolderInSidebar(direct.entryId, { inFiles: true });
+        return;
+      }
     },
-    [files],
+    [treeFor],
   );
-  const crossedOutOf = useCallback(
-    (scheme: ProjectContextTreeScheme) => (file: TreeFile) =>
-      Boolean(levelFileMark(files, scheme, file.path)?.gone),
-    [files],
-  );
-  // The tree projects Undo before the files query can report the restored package.
-  const packages = files?.packages.filter((pkg) => {
-    if (!isRemovedImport(pkg)) return true;
-    const tree = (pkg.level === "project" ? trees.agents : trees.user).tree;
-    const folder = tree?.findFolder(`/.mars/${pkg.folder}`);
-    return (
-      !folder || !tree?.descendants(folder.entryId).some((id) => tree.entry(id)?.kind === "file")
-    );
-  });
-  const folderEndOf = useCallback(
-    (scheme: ProjectContextTreeScheme) => (dir: TreeDirectory, open: boolean) => {
-      const at = agentsLocationOf(sourceAddress(scheme, dir.path));
-      if (!at) return null;
-      const pkg = /^packages\/[^/]+$/.test(at.path)
-        ? { level: at.level, folder: `${at.path}/` }
-        : null;
-      const status = pkg ? statusOf(packages, pkg) : undefined;
-      const inside = open ? 0 : unavailableInside(files, at);
-      const save = writable && pkg && saves.shows(pkg, status) ? pkg : null;
-      if (!inside && !save) return null;
-      return (
-        <span className="flex min-w-0 shrink-0 items-center gap-1">
-          {inside > 0 && !save ? <UnavailableCount count={inside} /> : null}
-          {save ? <PackageSave projectId={projectId} pkg={save} status={status} /> : null}
-        </span>
-      );
+
+  const openRow = useCallback(
+    (row: FlatAgentRow) => {
+      if (row.level === "builtin") {
+        if (row.fileStatus) setBuiltin(row.fileStatus);
+        return;
+      }
+      if (row.treeFile && row.scheme) {
+        onSelectFile(row.scheme, row.treeFile, { focus: true });
+        onPicked?.();
+      }
     },
-    [projectId, files, packages, writable, saves.revision],
+    [onSelectFile, onPicked],
   );
-  const editCopy =
-    (scheme: "space" | "home", sourceTree: TreeView | null) => (entry: TreeEntry) => {
-      const projectTree = trees.agents.tree;
-      if (!writable || !sourceTree || !projectTree) return null;
-      const target = editCopyOf(sourceTree, projectTree, scheme, entry);
+
+  const deleteRow = useCallback(
+    (row: FlatAgentRow) => {
+      if (row.level === "builtin" || !row.treeFile) return;
+      const tree = treeFor(row.level);
+      if (row.kind === "skill" && tree) {
+        const skillFolder = tree.findFolder(parentContextEntryPath(row.treeFile.path));
+        if (skillFolder) {
+          deleteEntries([dragEntry(skillFolder)]);
+          return;
+        }
+      }
+      deleteEntries([dragEntry(row.treeFile)]);
+    },
+    [treeFor, deleteEntries],
+  );
+
+  const editCopy = useCallback(
+    (row: FlatAgentRow) => {
+      if (!writable || !projectTree) return null;
+      if (row.level === "builtin") return () => setBuiltinCopy(row.fileStatus);
+      const sourceTree = treeFor(row.level);
+      const { treeFile, scheme } = row;
+      if (!sourceTree || !treeFile || (scheme !== "space" && scheme !== "home")) return null;
+      const target = editCopyOf(sourceTree, projectTree, scheme, treeFile);
       if (!target) return null;
       return () => {
         if (target.kind === "open") {
@@ -174,341 +285,559 @@ export function AgentsSource({
         void copyEntries(plan)
           .then((copied) => {
             if (copied === undefined) return;
-            if (copied === false) throw new Error("Copy did not place the Agent files");
-            const file = copied.find(
-              ({ kind, copiedFrom }) => kind === "file" && copiedFrom === target.openFromId,
-            );
+            const file =
+              copied === false
+                ? undefined
+                : copied.find(
+                    ({ kind, copiedFrom }) => kind === "file" && copiedFrom === target.openFromId,
+                  );
             if (!file) throw new Error("Copy did not place the Agent file");
-            project.openWhenListed(file.id, { live: true });
+            setPendingOpen({ level: "project", nodeId: file.id });
           })
           .catch((detail) => {
             notifyFailure({ key: "agent-edit-copy", title: t`Couldn't copy`, detail });
           });
       };
-    };
-  const shared = { writable, projectId, editorWorkId, activeDocumentId, onSelectFile, onPicked };
-  const project = useContextTree({
-    ...shared,
-    scheme: "space",
-    rootPath: "/.mars",
-    treeState: trees.agents,
-    meta: markOf("space"),
-    crossedOut: crossedOutOf("space"),
-    folderEnd: folderEndOf("space"),
-    editCopy: editCopy("space", trees.agents.tree),
-    expandDelete: (entries) => expandDeleteOf(packages, trees.agents.tree, "project", entries),
-  });
-  const user = useContextTree({
-    ...shared,
-    scheme: "home",
-    treeState: trees.user,
-    rootPath: "/.mars",
-    meta: markOf("home"),
-    crossedOut: crossedOutOf("home"),
-    folderEnd: folderEndOf("home"),
-    editCopy: editCopy("home", trees.user.tree),
-    expandDelete: (entries) => expandDeleteOf(packages, trees.user.tree, "user", entries),
-  });
-  const [builtin, setBuiltin] = useState<AgentFileStatus | null>(null);
-  const handleEditBuiltinCopy = useCallback(
+    },
+    [writable, projectTree, treeFor, editorWorkId, onSelectFile, onPicked, copyEntries],
+  );
+
+  const copyBuiltin = useCallback(
     (file: AgentFileStatus, text: string) => {
       setBuiltin(null);
-      const projectTree = trees.agents.tree;
       if (!writable || !projectTree) return;
-      const fileSpec =
-        file.kind === "agent"
-          ? { folders: ["agents"], leaf: `${file.slug}.md` }
-          : { folders: ["skills", file.slug], leaf: "SKILL.md" };
-      const existing = projectTree.findPath(
-        ["/.mars", ...fileSpec.folders, fileSpec.leaf].join("/"),
-      );
+      const at = newFilePath(file.kind, file.slug);
+      const rootPath = `/${agentsRootOf("project").path}`;
+      const existing = projectTree.findPath([rootPath, ...at.folders, at.leaf].join("/"));
       if (existing?.kind === "file") {
         onSelectFile("space", existing, { focus: true });
         onPicked?.();
         return;
       }
-      const made = makeLevelFile(actions.project, projectTree, "/.mars", fileSpec);
+      const made = makeLevelFile(entryActions.project, projectTree, rootPath, at);
       void writeFirstText(registry, projectId, made.node, text);
-      project.openWhenListed(made.node);
+      setPendingOpen({ level: "project", nodeId: made.node });
     },
-    [
-      writable,
-      trees.agents.tree,
-      actions.project,
-      registry,
-      projectId,
-      project.openWhenListed,
-      onSelectFile,
-      onPicked,
-    ],
+    [writable, projectTree, onSelectFile, onPicked, entryActions.project, registry, projectId],
   );
-  const builtins = (files?.files ?? []).filter((file) => file.level === "builtin");
-  const changed = (packages ?? []).filter((item) => item.state !== "saved");
-  return (
-    <SourcePane
-      label={t`Agents`}
-      drop={drop}
-      notice={project.notices.header ?? user.notices.header}
-      actions={
-        writable && changed.length >= 2 ? (
+  useEffect(() => {
+    if (!builtinCopy) return;
+    if (builtinCopyText.isError) {
+      setBuiltinCopy(null);
+      notifyFailure({
+        key: "agent-edit-copy",
+        title: t`Couldn't copy`,
+        detail: builtinCopyText.error,
+      });
+    } else if (builtinCopyText.data !== undefined) {
+      setBuiltinCopy(null);
+      copyBuiltin(builtinCopy, builtinCopyText.data);
+    }
+  }, [
+    builtinCopy,
+    builtinCopyText.data,
+    builtinCopyText.error,
+    builtinCopyText.isError,
+    copyBuiltin,
+  ]);
+
+  const menuForRow = useCallback(
+    (row: FlatAgentRow): RowMenu => {
+      const primary: RowMenuEntry[] = [{ id: "open", label: <Trans>Open</Trans>, icon: FileText }];
+      if (row.treeFile) {
+        primary.push({
+          id: "open-folder",
+          label: <Trans>Open folder</Trans>,
+          icon: FolderOpen,
+        });
+      }
+      primary.push({
+        id: "package-details",
+        label: <Trans>Package details</Trans>,
+        icon: Info,
+      });
+
+      const copy = editCopy(row);
+      if (copy) primary.push({ id: "edit-copy", label: <Trans>Edit a copy</Trans>, icon: Copy });
+      const groups: RowMenuEntry[][] = [primary];
+      if (writable && row.level !== "builtin" && row.treeFile) {
+        groups.push([
+          { id: "rename", label: <Trans>Rename</Trans>, icon: Pencil },
+          { id: "delete", label: <Trans>Delete</Trans>, icon: Trash2, destructive: true },
+        ]);
+      }
+
+      return {
+        groups,
+        onSelect: (id) => {
+          if (id === "open") {
+            openRow(row);
+          } else if (id === "open-folder" && row.treeFile) {
+            revealFolderInSidebar(row.treeFile.parentId, { inFiles: true });
+          } else if (id === "edit-copy") {
+            copy?.();
+          } else if (id === "package-details") {
+            setDetailsTarget(
+              row.level === "builtin"
+                ? { kind: "builtin", path: row.path }
+                : {
+                    kind: "package",
+                    pkg: { level: row.level, folder: row.folder },
+                    itemPath: row.path,
+                  },
+            );
+          } else if (id === "rename") {
+            setRenamingKey(row.key);
+          } else if (id === "delete") {
+            deleteRow(row);
+          }
+        },
+      };
+    },
+    [writable, openRow, deleteRow, editCopy],
+  );
+
+  const detailsStatus =
+    detailsTarget?.kind === "package" ? statusOf(packages, detailsTarget.pkg) : undefined;
+
+  const isLoading = files === null && projectTree === null && userTree === null;
+
+  const headerActions = writable ? (
+    <>
+      {dirtyPackages.length > 0 ? (
+        <span className="inline-flex items-center">
           <Button
             type="button"
             variant="quiet"
             size="meta"
             className="text-jade-text"
-            onClick={() => void saves.save(changed)}
+            onClick={() => void saves.save(dirtyPackages)}
           >
-            <Trans>Save all</Trans>
+            {dirtyPackages.length >= 2 ? (
+              <Trans>Save all ({dirtyPackages.length})</Trans>
+            ) : (
+              <Trans>Save</Trans>
+            )}
           </Button>
-        ) : undefined
-      }
-    >
-      <LevelSection
-        level="project"
-        tree={project}
-        writable={writable}
-        projectId={projectId}
-        packages={packages}
-      />
-      <LevelSection
-        level="user"
-        tree={user}
-        writable={writable}
-        projectId={projectId}
-        packages={packages}
-      />
-      <ListSectionHeader label={t`Built-in`} />
-      <div className="px-2">
-        {files === null ? (
-          <ListLine iconSlot status>
-            <Trans>Loading Agents…</Trans>
-          </ListLine>
-        ) : (
-          builtins.map((file) => (
-            <ListRow
-              key={file.path}
-              icon={file.kind === "agent" ? Bot : BookOpen}
-              title={file.slug}
-              meta={file.hiddenBy ? t`Hidden` : undefined}
-              onOpen={() => setBuiltin(file)}
-            />
-          ))
-        )}
-      </div>
-      <BuiltinAgentFileDialog
-        file={builtin}
-        onClose={() => setBuiltin(null)}
-        onEditCopy={writable && trees.agents.tree ? handleEditBuiltinCopy : undefined}
-      />
-    </SourcePane>
-  );
-}
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <IconButton size="sm" label={t`Packages with changes to save`}>
+                <ChevronDown aria-hidden className="size-3.5" />
+              </IconButton>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end" className="w-56">
+              {dirtyPackages.map((pkg) => {
+                const title = packageTitleOf(pkg);
+                const count = pkg.changes.length;
+                return (
+                  <DropdownMenuItem
+                    key={`${pkg.level}|${pkg.folder}`}
+                    className="flex items-center justify-between gap-2"
+                    onSelect={() =>
+                      setDetailsTarget({
+                        kind: "package",
+                        pkg: { level: pkg.level, folder: pkg.folder },
+                      })
+                    }
+                  >
+                    <span className="min-w-0 flex-1 truncate">{title}</span>
+                    <span className="shrink-0 text-xs text-muted-foreground tabular-nums">
+                      {pkg.state === "removed"
+                        ? t`Removed`
+                        : count > 0
+                          ? plural(count, { one: "# change", other: "# changes" })
+                          : t`Unsaved`}
+                    </span>
+                  </DropdownMenuItem>
+                );
+              })}
+            </DropdownMenuContent>
+          </DropdownMenu>
+        </span>
+      ) : null}
 
-function levelFileMark(
-  files: AgentFiles | null,
-  scheme: ProjectContextTreeScheme,
-  treePath: string,
-): { word: string; gone: boolean } | null {
-  const at = agentsLocationOf(sourceAddress(scheme, treePath));
-  if (!at || !files) return null;
-  const folder = packageFolderOf(at.path);
-  const status = statusOf(files.packages, { level: at.level, folder });
-  const verdict = agentFileAt(files.files, scheme, treePath);
-  if (
-    status?.changes.some((change) => change.path === at.path && change.change !== "deleted") ||
-    status?.findings.some(
-      (finding) => finding.severity === "error" && folder + finding.file === at.path,
-    )
-  ) {
-    return { word: t`Unsaved`, gone: false };
-  }
-  if (verdict?.unavailableReasons.length) return { word: t`Unavailable`, gone: true };
-  return verdict?.hiddenBy ? { word: t`Hidden`, gone: false } : null;
-}
-
-function unavailableInside(files: AgentFiles | null, at: AgentsLocation): number {
-  const prefix = at.path ? `${at.path}/` : "";
-  return (
-    files?.files.filter(
-      (file) =>
-        file.level === at.level &&
-        file.path.startsWith(prefix) &&
-        !file.change &&
-        file.unavailableReasons.length,
-    ).length ?? 0
-  );
-}
-
-function UnavailableCount({ count }: { count: number }) {
-  return (
-    <LabelNote className="shrink-0 px-1">
-      {plural(count, { one: "# unavailable", other: "# unavailable" })}
-    </LabelNote>
-  );
-}
-
-function LevelSection({
-  level,
-  tree,
-  writable,
-  projectId,
-  packages,
-}: {
-  level: AgentsLevel;
-  tree: ContextTree;
-  writable: boolean;
-  projectId: string;
-  packages: readonly AgentPackageStatus[] | undefined;
-}) {
-  const own = { level, folder: "" };
-  const [naming, setNaming] = useState<NewKind | null>(null);
-  // An item that opens a name field keeps focus there: the menu must not hand it back on close.
-  const fieldOpened = useRef(false);
-  const label = level === "project" ? t`Space` : t`Yours`;
-  const address = level === "project" ? ".mars/" : "~/.mars/";
-  const menu =
-    writable && tree.creates ? (
       <DropdownMenu>
         <DropdownMenuTrigger asChild>
-          <IconButton size="sm" label={t`New in ${address}`}>
+          <IconButton size="sm" label={t`New Agent or skill`}>
             <Plus aria-hidden />
           </IconButton>
         </DropdownMenuTrigger>
         <DropdownMenuContent
           align="end"
-          className="w-44"
+          className="w-56"
           onCloseAutoFocus={(event) => {
             if (fieldOpened.current) event.preventDefault();
             fieldOpened.current = false;
           }}
         >
           <DropdownMenuItem
+            disabled={!projectTree}
             onSelect={() => {
               fieldOpened.current = true;
-              setNaming("agent");
+              setCreating({ kind: "agent", level: "project" });
             }}
           >
             <Bot className="size-4" aria-hidden />
-            <Trans>New Agent</Trans>
+            <Trans>New Agent in this project</Trans>
           </DropdownMenuItem>
           <DropdownMenuItem
+            disabled={!userTree}
             onSelect={() => {
               fieldOpened.current = true;
-              setNaming("skill");
+              setCreating({ kind: "agent", level: "user" });
+            }}
+          >
+            <Bot className="size-4" aria-hidden />
+            <Trans>New Agent in all projects</Trans>
+          </DropdownMenuItem>
+          <DropdownMenuItem
+            disabled={!projectTree}
+            onSelect={() => {
+              fieldOpened.current = true;
+              setCreating({ kind: "skill", level: "project" });
             }}
           >
             <BookOpen className="size-4" aria-hidden />
-            <Trans>New skill</Trans>
+            <Trans>New skill in this project</Trans>
           </DropdownMenuItem>
+          <DropdownMenuItem
+            disabled={!userTree}
+            onSelect={() => {
+              fieldOpened.current = true;
+              setCreating({ kind: "skill", level: "user" });
+            }}
+          >
+            <BookOpen className="size-4" aria-hidden />
+            <Trans>New skill in all projects</Trans>
+          </DropdownMenuItem>
+          <DropdownMenuSeparator />
           <DropdownMenuItem
             onSelect={() => {
               fieldOpened.current = true;
-              openAgentImport(projectId, level);
+              openAgentImport(projectId, "project");
             }}
           >
             <Download className="size-4" aria-hidden />
-            <Trans>Import</Trans>
+            <Trans>Import from GitHub</Trans>
           </DropdownMenuItem>
-          {tree.rootPath === "" || tree.rootFolder ? (
-            <>
-              <DropdownMenuItem
-                onSelect={() => {
-                  fieldOpened.current = true;
-                  tree.requestCreate("file", tree.here);
-                }}
-              >
-                <FilePlus className="size-4" aria-hidden />
-                <Trans>New file</Trans>
-              </DropdownMenuItem>
-              <DropdownMenuItem
-                onSelect={() => {
-                  fieldOpened.current = true;
-                  tree.requestCreate("folder", tree.here);
-                }}
-              >
-                <FolderPlus className="size-4" aria-hidden />
-                <Trans>New folder</Trans>
-              </DropdownMenuItem>
-            </>
-          ) : null}
+          <DropdownMenuItem
+            disabled={!projectTree?.findFolder(agentsRootOf("project").path)}
+            onSelect={() => openFolderAt("project")}
+          >
+            <FolderOpen className="size-4" aria-hidden />
+            <Trans>Open project folder</Trans>
+          </DropdownMenuItem>
+          <DropdownMenuItem
+            disabled={!userTree?.findFolder(agentsRootOf("user").path)}
+            onSelect={() => openFolderAt("user")}
+          >
+            <FolderOpen className="size-4" aria-hidden />
+            <Trans>Open all-projects folder</Trans>
+          </DropdownMenuItem>
         </DropdownMenuContent>
       </DropdownMenu>
-    ) : null;
-  const state = writable ? (
-    <PackageSave projectId={projectId} pkg={own} status={statusOf(packages, own)} />
-  ) : null;
-  const removed: PackageRef[] = (packages ?? [])
-    .filter((item) => item.level === level && isRemovedImport(item))
-    .map(({ folder }) => ({ level, folder }));
-  return (
-    <section aria-label={label} className="pb-1">
-      <ListSectionHeader
-        label={label}
-        title={address}
-        actions={
-          state || menu ? (
-            <>
-              {state}
-              {menu}
-            </>
-          ) : undefined
-        }
+    </>
+  ) : undefined;
+
+  const beforeList = (
+    <div className="flex flex-col gap-1.5 px-2 pb-1.5">
+      <SearchField
+        value={search}
+        onChange={setSearch}
+        label={t`Search Agents and skills`}
+        className="bg-card"
       />
-      {removed.length > 0 ? (
-        <div className="px-2">
-          {removed.map((pkg) => {
-            const name = importName(pkg.folder);
-            const pkgStatus = statusOf(packages, pkg);
-            const requiredBy = pkgStatus?.import?.requiredBy ?? [];
+      <fieldset
+        aria-label={t`Filter by type`}
+        className="m-0 flex items-center gap-1 rounded-md border-0 bg-ink-fill p-0.5"
+      >
+        {(
+          [
+            { id: "all", label: t`All`, count: allRows.length },
+            { id: "agent", label: t`Agents`, count: agentCount },
+            { id: "skill", label: t`Skills`, count: skillCount },
+          ] as const
+        ).map((pill) => {
+          const active = filter === pill.id;
+          return (
+            <button
+              key={pill.id}
+              type="button"
+              aria-pressed={active}
+              onClick={() => setFilter(pill.id)}
+              className={cn(
+                "focus-ring flex h-6 flex-1 items-center justify-center gap-1 rounded-sm px-1.5 text-xs font-medium transition-colors",
+                active
+                  ? "bg-card text-foreground shadow-xs"
+                  : "text-muted-foreground hover:bg-ink-fill hover:text-foreground",
+              )}
+            >
+              <span>{pill.label}</span>
+              <span className="text-[11px] font-normal text-muted-foreground tabular-nums">
+                {pill.count}
+              </span>
+            </button>
+          );
+        })}
+      </fieldset>
+    </div>
+  );
+
+  const footer = (
+    <>
+      {removedPackages.length > 0 ? (
+        <div className="flex flex-col gap-1.5 border-t border-border-subtle bg-warning-tint/60 px-2.5 py-2">
+          {removedPackages.map((pkg) => {
+            const title = packageTitleOf(pkg);
+            const requiredBy = packageImportOf(pkg)?.requiredBy;
             return (
               <div
-                key={pkg.folder}
-                className="flex min-h-7 items-center gap-2 pr-1.5 text-xs text-muted-foreground"
-                style={{ paddingLeft: contentInset(0) + ICON_SLOT_PX }}
-                data-removed-package={name}
+                key={`${pkg.level}|${pkg.folder}`}
+                className="flex items-center justify-between gap-2 text-xs"
+                data-removed-package={title}
               >
-                <span className="min-w-0 flex-1">
-                  {pkgStatus?.state === "removed" ? (
-                    <Trans>{name} was removed. Save to stop using it.</Trans>
-                  ) : (
-                    <Trans>{name} was removed.</Trans>
-                  )}
-                  {requiredBy.length > 0 ? (
-                    <span className="block text-warning-ink">
-                      <Trans>Required by {requiredBy.join(", ")}</Trans>
-                    </span>
-                  ) : null}
-                </span>
-                {writable ? (
-                  <PackageSave projectId={projectId} pkg={pkg} status={pkgStatus} />
-                ) : null}
+                <div className="min-w-0 flex-1">
+                  <div className="truncate font-medium text-foreground">
+                    <Trans>Removed: {title}</Trans>
+                  </div>
+                  <div className="truncate text-[11px] text-muted-foreground">
+                    {requiredBy?.length ? (
+                      t`Required by ${requiredBy.join(", ")}`
+                    ) : pkg.state === "removed" ? (
+                      <Trans>Save to stop using it</Trans>
+                    ) : (
+                      <Trans>Removed</Trans>
+                    )}
+                  </div>
+                </div>
+                {writable ? <PackageSave projectId={projectId} pkg={pkg} status={pkg} /> : null}
               </div>
             );
           })}
         </div>
       ) : null}
-      {naming && tree.tree ? (
-        <div className="px-2">
-          <NewLevelFileRow
-            kind={naming}
-            level={level}
-            tree={tree}
-            view={tree.tree}
-            onDone={() => setNaming(null)}
-          />
+
+      {writable && activeFeedbackPackages.length > 0 ? (
+        <div className="flex flex-col gap-1 border-t border-border-subtle bg-chrome px-2.5 py-1.5">
+          {activeFeedbackPackages.map((pkg) => (
+            <div
+              key={`${pkg.level}|${pkg.folder}`}
+              className="flex items-center justify-between gap-2 text-xs"
+            >
+              <span className="min-w-0 flex-1 truncate text-muted-foreground">
+                {packageTitleOf(pkg)}
+              </span>
+              <PackageSave projectId={projectId} pkg={pkg} status={pkg} />
+            </div>
+          ))}
         </div>
       ) : null}
-      <ContextTreeBody
-        tree={tree}
-        emptyLine={
-          level === "project" ? (
-            <Trans>No Agents or skills in this space yet.</Trans>
+
+      <div className="border-t border-border-subtle px-3 py-2">
+        <button
+          type="button"
+          onClick={() => settings.open("connections")}
+          className="focus-ring group/mcp w-full rounded-sm text-left text-[11px] leading-snug text-muted-foreground"
+        >
+          <Trans>
+            MCP servers live in{" "}
+            <span className="font-medium text-foreground group-hover/mcp:text-jade-text group-hover/mcp:underline">
+              Settings → Connections
+            </span>
+          </Trans>
+        </button>
+      </div>
+    </>
+  );
+
+  return (
+    <SourcePane
+      label={t`Agents`}
+      drop={drop}
+      actions={headerActions}
+      beforeList={beforeList}
+      footer={footer}
+    >
+      <div className="px-2">
+        {creating && treeFor(creating.level) ? (
+          <NewLevelFileRow
+            kind={creating.kind}
+            level={creating.level}
+            projectId={projectId}
+            view={treeFor(creating.level) as TreeView}
+            onCreated={(nodeId) => {
+              setPendingOpen({ level: creating.level, nodeId });
+              setCreating(null);
+            }}
+            onDone={() => setCreating(null)}
+          />
+        ) : null}
+
+        {isLoading ? (
+          <ListLine iconSlot status>
+            <Trans>Loading Agents…</Trans>
+          </ListLine>
+        ) : visibleRows.length === 0 ? (
+          trimmedSearch ? (
+            <ListLine>
+              <Trans>No Agents or skills match "{search.trim()}".</Trans>
+            </ListLine>
+          ) : filter === "agent" ? (
+            <ListLine>
+              <Trans>No Agents yet.</Trans>
+            </ListLine>
+          ) : filter === "skill" ? (
+            <ListLine>
+              <Trans>No skills yet.</Trans>
+            </ListLine>
           ) : (
-            <Trans>None of your own yet. Yours show in every space.</Trans>
+            <ListLine>
+              <Trans>No Agents or skills yet.</Trans>
+            </ListLine>
           )
-        }
+        ) : (
+          visibleRows.map((row) =>
+            renamingKey === row.key && row.level !== "builtin" && row.treeFile ? (
+              <RenameFlatRow
+                key={row.key}
+                row={row}
+                level={row.level}
+                file={row.treeFile}
+                view={treeFor(row.level)}
+                actions={row.level === "user" ? entryActions.account : entryActions.project}
+                onDone={() => setRenamingKey(null)}
+              />
+            ) : (
+              <FlatAgentListRow
+                key={row.key}
+                row={row}
+                current={row.treeFile ? row.treeFile.documentId === activeDocumentId : false}
+                menu={menuForRow(row)}
+                onOpen={() => openRow(row)}
+              />
+            ),
+          )
+        )}
+      </div>
+
+      <BuiltinAgentFileDialog
+        file={builtin}
+        onClose={() => setBuiltin(null)}
+        onEditCopy={writable && projectTree ? copyBuiltin : undefined}
       />
-    </section>
+      <PackageDetailsDialog
+        projectId={projectId}
+        target={detailsTarget}
+        status={detailsStatus}
+        writable={writable}
+        onOpenFolder={
+          detailsTarget?.kind === "package"
+            ? () =>
+                openFolderAt(
+                  detailsTarget.pkg.level,
+                  detailsTarget.itemPath
+                    ? parentContextEntryPath(detailsTarget.itemPath)
+                    : detailsTarget.pkg.folder,
+                )
+            : undefined
+        }
+        onClose={() => setDetailsTarget(null)}
+      />
+    </SourcePane>
+  );
+}
+
+function FlatAgentListRow({
+  row,
+  current,
+  menu,
+  onOpen,
+}: {
+  row: FlatAgentRow;
+  current: boolean;
+  menu: RowMenu;
+  onOpen: () => void;
+}) {
+  const hiddenHint =
+    row.state === "hidden" && row.hiddenBy ? hiddenBySentence(row.slug, row.hiddenBy) : undefined;
+  const marks = <RowMarks row={row} />;
+  const hasMarks = row.unsaved || row.state === "last-good-error" || row.state === "unavailable";
+  const content = (
+    <ListRow
+      icon={row.kind === "agent" ? Bot : BookOpen}
+      title={row.slug}
+      meta={row.collisionLabel ?? undefined}
+      current={current}
+      crossedOut={row.state === "unavailable"}
+      trailing={hasMarks ? marks : undefined}
+      revealActions
+      menu={menu}
+      onOpen={onOpen}
+      controlProps={hiddenHint ? { title: hiddenHint } : undefined}
+      frameProps={{
+        "data-agent-row": row.slug,
+        "data-agent-state": row.state,
+      }}
+    />
+  );
+
+  if (row.state === "hidden") {
+    return <div className="text-muted-foreground opacity-75">{content}</div>;
+  }
+  return content;
+}
+
+function RowMarks({ row }: { row: FlatAgentRow }) {
+  const errorTooltip =
+    row.kind === "skill"
+      ? t`Fix these errors and save to use this skill`
+      : t`Fix these errors and save to use this Agent`;
+  const lastGoodTooltip = t`Your latest edit has errors; chats use the saved version`;
+  const unsavedTooltip = t`Changes to save`;
+
+  return (
+    <span className="flex shrink-0 items-center gap-1">
+      {row.state === "last-good-error" ? (
+        <Tooltip>
+          <TooltipTrigger asChild>
+            <span
+              role="img"
+              aria-label={lastGoodTooltip}
+              className="pointer-events-auto inline-flex items-center text-warning"
+            >
+              <AlertTriangle aria-hidden className="size-3" />
+            </span>
+          </TooltipTrigger>
+          <TooltipContent side="right">{lastGoodTooltip}</TooltipContent>
+        </Tooltip>
+      ) : null}
+      {row.state === "unavailable" ? (
+        <Tooltip>
+          <TooltipTrigger asChild>
+            <span
+              role="img"
+              aria-label={errorTooltip}
+              className="pointer-events-auto inline-flex items-center text-destructive"
+            >
+              <CircleX aria-hidden className="size-3" />
+            </span>
+          </TooltipTrigger>
+          <TooltipContent side="right">{errorTooltip}</TooltipContent>
+        </Tooltip>
+      ) : null}
+      {row.unsaved ? (
+        <Tooltip>
+          <TooltipTrigger asChild>
+            <span
+              role="img"
+              aria-label={unsavedTooltip}
+              className="pointer-events-auto inline-block size-1.5 rounded-full bg-primary"
+            />
+          </TooltipTrigger>
+          <TooltipContent side="right">{unsavedTooltip}</TooltipContent>
+        </Tooltip>
+      ) : null}
+    </span>
   );
 }
 
@@ -521,20 +850,22 @@ function newFilePath(kind: NewKind, name: string): { folders: string[]; leaf: st
 function NewLevelFileRow({
   kind,
   level,
-  tree,
+  projectId,
   view,
+  onCreated,
   onDone,
 }: {
   kind: NewKind;
   level: AgentsLevel;
-  tree: ContextTree;
+  projectId: string;
   view: TreeView;
+  onCreated: (nodeId: string) => void;
   onDone: () => void;
 }) {
-  const projectId = tree.env?.projectId ?? "";
   const actions = useEntryActions(projectId);
   const registry = useDocumentSessionRegistry();
   const list = level === "user" ? actions.account : actions.project;
+  const rootPath = `/${agentsRootOf(level).path}`;
   const form = useInlineEdit({
     initial: "",
     validate: (draft) => {
@@ -543,7 +874,7 @@ function NewLevelFileRow({
       const named = validateContextEntryName(name, "folder");
       if (named?.level === "error") return named;
       const { folders, leaf } = newFilePath(kind, name);
-      return view.findPath([tree.rootPath, ...folders, leaf].join("/"))
+      return view.findPath([rootPath, ...folders, leaf].join("/"))
         ? {
             level: "error",
             message:
@@ -555,22 +886,83 @@ function NewLevelFileRow({
     },
     onCommit: (typed) => {
       const name = typed.trim();
-      const made = makeLevelFile(list, view, tree.rootPath, newFilePath(kind, name));
       const file = newFilePath(kind, name);
+      const made = makeLevelFile(list, view, rootPath, file);
       void writeFirstAgentText(
         registry,
         projectId,
         made.node,
         [...file.folders, file.leaf].join("/"),
       );
-      tree.openWhenListed(made.node);
+      onCreated(made.node);
+    },
+    onCancel: onDone,
+  });
+  const label =
+    kind === "agent"
+      ? level === "project"
+        ? t`Agent name (this project)`
+        : t`Agent name (all projects)`
+      : level === "project"
+        ? t`Skill name (this project)`
+        : t`Skill name (all projects)`;
+  return (
+    <ListRowField icon={kind === "agent" ? Bot : BookOpen}>
+      <EntryNameField form={form} label={label} placeholder={label} />
+    </ListRowField>
+  );
+}
+
+function RenameFlatRow({
+  row,
+  file,
+  view,
+  actions,
+  onDone,
+}: {
+  row: FlatAgentRow;
+  level: AgentsLevel;
+  file: TreeFile;
+  view: TreeView | null;
+  actions: TreeActions;
+  onDone: () => void;
+}) {
+  const isSkill = row.kind === "skill";
+  const targetDir = isSkill && view ? view.findFolder(parentContextEntryPath(file.path)) : null;
+  const targetId = targetDir ? targetDir.entryId : file.entryId;
+  const parentPath = parentContextEntryPath(targetDir ? targetDir.path : file.path);
+
+  const form = useInlineEdit({
+    initial: row.slug,
+    validate: (draft) => {
+      const name = draft.trim();
+      if (!name || name === row.slug) return null;
+      const named = validateContextEntryName(name, "folder");
+      if (named?.level === "error") return named;
+      const nextName = isSkill ? name : `${name}.md`;
+      const siblingPath = parentPath ? `${parentPath}/${nextName}` : `/${nextName}`;
+      return view?.findPath(siblingPath)
+        ? {
+            level: "error",
+            message: isSkill
+              ? t`A skill named ${name} is already here.`
+              : t`An Agent named ${name} is already here.`,
+          }
+        : null;
+    },
+    onCommit: (typed) => {
+      const name = typed.trim();
+      if (name && name !== row.slug) {
+        actions.rename(targetId, isSkill ? name : `${name}.md`);
+      }
       onDone();
     },
     onCancel: onDone,
   });
-  const label = kind === "agent" ? t`Agent name` : t`Skill name`;
+
+  const label = isSkill ? t`Rename skill` : t`Rename Agent`;
   return (
-    <ListRowField icon={kind === "agent" ? Bot : BookOpen}>
+    <ListRowField icon={isSkill ? BookOpen : Bot}>
       <EntryNameField form={form} label={label} placeholder={label} />
     </ListRowField>
   );

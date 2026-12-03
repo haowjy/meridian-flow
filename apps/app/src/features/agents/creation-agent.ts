@@ -21,17 +21,15 @@ export function pickableAgents(agents: readonly AgentCatalogItem[]): PickableAge
 
 export type BoundAgent = { name: string | null; definitionRevisionId: string | null };
 
-export function boundAgentRow(
-  agents: readonly PickableAgent[],
+export function boundAgentRow<T extends AgentCatalogItem>(
+  agents: readonly T[],
   bound: BoundAgent,
-): CreationAgent | null {
-  const row =
-    agents.find(
-      (agent) =>
-        bound.definitionRevisionId !== null &&
-        agent.selection.definitionRevisionId === bound.definitionRevisionId,
-    ) ?? agents.find((agent) => bound.name !== null && agent.name === bound.name);
-  return row ? creationAgentOf(row) : null;
+): T | null {
+  return (
+    agents.find((agent) => agent.selection?.definitionRevisionId === bound.definitionRevisionId) ??
+    agents.find((agent) => agent.name === bound.name) ??
+    null
+  );
 }
 
 export function creationAgentOf(agent: PickableAgent): CreationAgent {

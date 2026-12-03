@@ -1,7 +1,7 @@
 import type { EntryRef } from "./entry-drag/entry";
 import { type EntrySelection, selectRows } from "./entry-drag/selection";
 
-export type TreeReveal = { folderId: string; openSidebar?: boolean };
+export type TreeReveal = { folderId: string; openSidebar?: boolean; inFiles?: boolean };
 type Listener = (event: TreeReveal) => void;
 
 const FRESH_MS = 2000;
@@ -31,6 +31,6 @@ export function subscribeTreeReveal(listener: Listener) {
   };
 }
 
-export function revealFolderInSidebar(folderId: string) {
-  reveal({ folderId, openSidebar: true });
+export function revealFolderInSidebar(folderId: string, options?: { inFiles?: boolean }) {
+  reveal({ folderId, openSidebar: true, inFiles: options?.inFiles });
 }

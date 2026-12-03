@@ -31,6 +31,7 @@ export type ComposerAgentControlProps =
       projectId?: string;
       selectedAgent: CreationAgent | null;
       overrides: ThreadOverrides;
+      rememberedOverrides?: (slug: string) => ThreadOverrides;
       onChoose: (choice: AgentChoice) => void;
     }
   | {
@@ -39,7 +40,8 @@ export type ComposerAgentControlProps =
       threadId: string;
       bound: BoundAgent;
       overrides: ThreadOverrides;
-      onOverridesChange: (overrides: ThreadOverrides) => void;
+      cold?: boolean;
+      onSetupChange: (next: { overrides: ThreadOverrides; agent?: CreationAgent }) => void;
       onHandoff: (choice: AgentChoice) => void;
     }
   | { mode: "readonly"; name: string; overrides: ThreadOverrides };
@@ -59,12 +61,11 @@ export function useComposerAgentToolbarControl(
   const retryRef = useRef<HTMLButtonElement | null>(null);
   const agents = catalog.status === "ready" ? (catalog.agents ?? []) : [];
   const selectable = pickableAgents(agents);
-  const selectedAgent =
-    props.mode === "interactive"
-      ? props.selectedAgent
-      : props.mode === "started"
-        ? boundAgentRow(selectable, props.bound)
-        : null;
+  const selectedAgent = props.mode === "interactive" ? props.selectedAgent : null;
+  const currentSlug =
+    props.mode === "started"
+      ? boundAgentRow(agents, props.bound)?.slug
+      : selectedAgent?.selection.slug;
   const name =
     props.mode === "readonly"
       ? props.name
@@ -74,6 +75,7 @@ export function useComposerAgentToolbarControl(
   const modelLabel = model ? modelName(models, model) : null;
   const fallsBack = Boolean(model && models && !runsAvailable(models, model));
   const effortLabel = overrides.effort ? reasoningName(overrides.effort) : null;
+  const cold = props.mode === "started" && Boolean(props.cold);
   const runsAt = [modelLabel, effortLabel && t`${effortLabel} reasoning`]
     .filter(Boolean)
     .join(", ");
@@ -89,6 +91,13 @@ export function useComposerAgentToolbarControl(
   };
   const shown = (
     <>
+      {cold ? (
+        <span
+          aria-hidden
+          title={t`Next message will reread this chat`}
+          className="mr-1.5 inline-block size-1.5 shrink-0 rounded-full bg-warning align-middle"
+        />
+      ) : null}
       {name}
       {modelLabel || effortLabel ? (
         <>
@@ -172,15 +181,22 @@ export function useComposerAgentToolbarControl(
         <AgentPickerPanel
           focusRefs={{ search: searchRef, retry: retryRef }}
           status={catalog}
-          current={{ slug: selectedAgent?.selection.slug ?? null, overrides }}
+          current={{
+            slug: currentSlug ?? null,
+            overrides,
+          }}
           mode={
             props.mode === "interactive"
-              ? { kind: "new", onChoose: props.onChoose }
+              ? {
+                  kind: "new",
+                  onChoose: props.onChoose,
+                  rememberedOverrides: props.rememberedOverrides,
+                }
               : {
                   kind: "chat",
                   threadId: props.threadId,
-                  onChoose: (next) => props.onOverridesChange(next.overrides),
-                  onHandoff: (next) => props.onHandoff(next),
+                  onChoose: props.onSetupChange,
+                  onHandoff: props.onHandoff,
                 }
           }
           modelQuery={modelQuery}

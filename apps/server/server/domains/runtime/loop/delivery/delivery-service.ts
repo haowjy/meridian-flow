@@ -171,6 +171,7 @@ export function createRuntimeDelivery(
       work: Awaited<ReturnType<typeof workBatch>>,
     ) => Promise<TPrepared>;
     hasPreparationFailure: (prepared: TPrepared) => boolean;
+    preparedStillCurrent?: (prepared: TPrepared) => Promise<boolean>;
     commit: (
       selection: TSelection,
       work: Awaited<ReturnType<typeof workBatch>>,
@@ -191,7 +192,11 @@ export function createRuntimeDelivery(
         input.signal?.throwIfAborted();
         const result = await threadLock.withThreadLock(threadId, async () => {
           input.signal?.throwIfAborted();
-          if (!(await selectionStillCurrent(threadId, selected))) return { retry: true as const };
+          if (
+            !(await selectionStillCurrent(threadId, selected)) ||
+            (input.preparedStillCurrent && !(await input.preparedStillCurrent(prepared)))
+          )
+            return { retry: true as const };
           return { retry: false as const, value: await commitSelected(selected, prepared) };
         });
         if (!result.retry) return result.value;
@@ -470,7 +475,7 @@ export function createRuntimeDelivery(
         | {
             kind: "start";
             expectedForgetting?: import("../forget-failed-attempt.js").ForgettingDecision;
-            persistFirstBake?: () => Promise<void>;
+            persistPromptBake?: () => Promise<void>;
             admit?: () => Promise<void>;
             workIds: string[];
             controlIds: string[];
@@ -490,7 +495,7 @@ export function createRuntimeDelivery(
       lease.threadId,
       expectedLeaf,
       async () => {
-        if (reservation.kind === "start") await reservation.persistFirstBake?.();
+        if (reservation.kind === "start") await reservation.persistPromptBake?.();
         return { result: undefined, events: reservation.events };
       },
       reservation.kind === "start"
@@ -757,6 +762,8 @@ export function createRuntimeDelivery(
       select: (lockHeld) => selectRunStart(lease.threadId, input.retryOf, lockHeld),
       signal: input.signal,
       prepare: input.prepare,
+      preparedStillCurrent: async (prepared) =>
+        !prepared || "retire" in prepared || ((await prepared.setupStillCurrent?.()) ?? true),
       hasPreparationFailure: (prepared) =>
         !prepared || "retire" in prepared || prepared.preparationFailure !== undefined,
       commit: async (selection, work, prepared) => {

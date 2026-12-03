@@ -77,6 +77,7 @@ export async function persistModelResponse(input: {
   currentTurn: Turn;
   result: GenerateResult;
   requestMessageCount: number;
+  requestParams: JsonObject;
   predictedCacheState: PrefixCacheState;
   responseId: string;
   computedCost: ComputedModelCost;
@@ -127,6 +128,7 @@ export async function persistModelResponse(input: {
           ...modelResponseTimingFields(result),
           rawUsage: toJsonValue(result.usage),
           requestMessageCount: input.requestMessageCount,
+          requestParams: input.requestParams,
           predictedCacheState: input.predictedCacheState.state,
           predictedCacheReason: input.predictedCacheState.reason,
         };
@@ -190,6 +192,7 @@ export async function settleCancelledResponse(input: {
   allBlocks: Block[];
   result: GenerateResult;
   requestMessageCount: number;
+  requestParams: JsonObject;
   predictedCacheState: PrefixCacheState;
 }): Promise<Turn> {
   const persistedResponse = await persistModelResponse({
@@ -198,6 +201,7 @@ export async function settleCancelledResponse(input: {
     currentTurn: input.currentTurn,
     result: input.result,
     requestMessageCount: input.requestMessageCount,
+    requestParams: input.requestParams,
     predictedCacheState: input.predictedCacheState,
     responseId: input.responseId,
     computedCost: input.computedCost,
