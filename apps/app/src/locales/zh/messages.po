@@ -5129,6 +5129,10 @@ msgstr ""
 msgid "Pending reorder"
 msgstr ""
 
+#: src/features/home/ProjectLibrary.tsx
+msgid "Personal"
+msgstr "个人"
+
 #: src/features/editor/surfaces/slash/slash-catalog-copy.ts
 msgid "photo"
 msgstr ""

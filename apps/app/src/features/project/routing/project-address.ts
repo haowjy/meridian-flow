@@ -1,3 +1,4 @@
+import { PERSONAL_SPACE_ALIAS, visibleMountedPath } from "@meridian/contracts/address";
 import { validateContextEntryPath } from "@meridian/contracts/context-entry-validation";
 import {
   isProjectContextTreeScheme,
@@ -116,6 +117,9 @@ function parseDestination(parts: string[]): ProjectDestination | null {
   ].join("/");
   const validated = validateContextEntryPath(path, { allowRoot: false });
   if (!validated.ok || validated.value !== path) return null;
+  if (scheme === "home" && visibleMountedPath(path)) {
+    return { kind: "document", scheme: "space", mountAlias: PERSONAL_SPACE_ALIAS, path };
+  }
   return { kind: "document", scheme, path };
 }
 

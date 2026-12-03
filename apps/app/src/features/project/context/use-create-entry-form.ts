@@ -77,8 +77,9 @@ export function useCreateEntryForm({
       const filetype = stored?.filename.filetype ?? "markdown";
       if (stored && classifyFiletype(filetype).kind !== "tracked")
         throw new Error(t`This name can't be used. Try a different one.`);
-      const list =
-        scheme === "scratch"
+      const list = tree
+        ? actions.inList(tree.list)
+        : scheme === "scratch"
           ? actions.inList(scratchListOf(scratch?.owner ?? {}) ?? undefined)
           : scheme === "home"
             ? actions.account

@@ -192,8 +192,8 @@ export function ReadableProjectRoute({ project, user }: ReadableProjectRouteProp
   const mountAlias = documentDestination?.mountAlias ?? null;
   const spaceMounts = useSpaceMounts(projectId, { enabled: mountAlias !== null });
   const activeMount = useMemo(
-    () => (mountAlias ? (spaceMounts.mounts.find((m) => m.alias === mountAlias) ?? null) : null),
-    [mountAlias, spaceMounts.mounts],
+    () => spaceMounts.resolveMount(mountAlias),
+    [mountAlias, spaceMounts.resolveMount],
   );
   const mountedTree = useMountedTreeView(activeMount, { enabled: activeMount !== null });
   const addressSchemes = useMemo(

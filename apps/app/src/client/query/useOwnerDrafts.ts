@@ -1,4 +1,5 @@
 import { type DraftId, draftItemKey } from "@meridian/contracts";
+import { PERSONAL_SPACE_ALIAS } from "@meridian/contracts/address";
 import type { DraftItem, DraftItemsResponse, DraftListScope } from "@meridian/contracts/drafts";
 import type { WorksSnapshot } from "@meridian/contracts/works";
 import { type QueryClient, useQueries } from "@tanstack/react-query";
@@ -202,11 +203,16 @@ export function useDraftLists(
       ),
     [lists],
   );
-  const { mounts } = useSpaceMounts(projectId ?? "", { enabled: enabled && hasAttached });
+  const { mounts, personalSpace } = useSpaceMounts(projectId ?? "", {
+    enabled: enabled && hasAttached,
+  });
   const mountAliasByList = useMemo(() => {
     const map = new Map<string, string>();
-    if (!hasAttached || mounts.length === 0) return map;
+    if (!hasAttached) return map;
     const aliasBySpace = new Map(mounts.map((mount) => [mount.targetSpaceId, mount.alias]));
+    if (personalSpace && personalSpace.id !== projectId) {
+      aliasBySpace.set(personalSpace.id, PERSONAL_SPACE_ALIAS);
+    }
     for (const list of lists.values()) {
       for (const scope of list.data?.lists ?? []) {
         if (scope.scope !== "attached" || !scope.targetSpaceId) continue;
@@ -215,7 +221,7 @@ export function useDraftLists(
       }
     }
     return map;
-  }, [hasAttached, lists, mounts]);
+  }, [hasAttached, lists, mounts, personalSpace, projectId]);
   const schemes = useMemo(
     () => [
       ...new Set(

@@ -1,4 +1,3 @@
-import { parseToolAddress } from "@meridian/contracts/address";
 import type { Editor } from "@tiptap/core";
 import { useLayoutEffect, useMemo } from "react";
 
@@ -21,11 +20,9 @@ export function ImageIngressRuntime({
   projectId: string | undefined;
   holderUri: string | null;
 }) {
-  const parsed = holderUri ? parseToolAddress(holderUri) : null;
-  const scheme = parsed ? (parsed.mount.kind === "home" ? "home" : "space") : null;
   const upload = useMemo<ImageUploadPort | null>(
-    () => (projectId && scheme ? pictureUploadPort(projectId, scheme) : null),
-    [projectId, scheme],
+    () => (projectId && holderUri ? pictureUploadPort(projectId) : null),
+    [projectId, holderUri],
   );
   const checkStatus = useMemo<UploadStatusCheck | null>(
     () =>
@@ -48,11 +45,11 @@ export function ImageIngressRuntime({
   return null;
 }
 
-function pictureUploadPort(projectId: string, scheme: "home" | "space"): ImageUploadPort {
+function pictureUploadPort(projectId: string): ImageUploadPort {
   return async ({ id, file, alt, signal, onProgress }) => {
     const stored = await uploadContextFile({
       projectId,
-      scheme,
+      scheme: "space",
       query: {},
       intakeId: id,
       file,

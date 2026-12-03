@@ -1,9 +1,10 @@
 import { t } from "@lingui/core/macro";
+import { PERSONAL_SPACE_ALIAS } from "@meridian/contracts/address";
 import type { ContextOwner, ProjectContextTreeScheme } from "@meridian/contracts/protocol";
-import { UNOWNED_SOURCE_SCHEMES } from "@meridian/contracts/protocol";
 import { useMemo } from "react";
 import { useLineageTitle } from "@/client/query/useLineageTitle";
-import { useProjectTreeView, useProjectTreeViews } from "@/client/query/useProjectTree";
+import { useProjectTreeView } from "@/client/query/useProjectTree";
+import { useMountedTreeView, useSpaceMounts } from "@/client/query/useSpaceMounts";
 import { useWorks } from "@/client/query/useWorks";
 import { useWorkState } from "@/client/query/work-state";
 import type { ServerOpenDocument } from "@/client/stores";
@@ -28,12 +29,14 @@ export type ProjectMenuSource = {
   loadState(trail: readonly DrillNode[]): "ready" | "loading" | "failed";
   locate(id: string): {
     scheme: ProjectContextTreeScheme;
+    mountAlias?: string;
     owner: ContextOwner;
     tree: TreeView;
     entry: TreeEntry;
   } | null;
   folderFor(rowId: string): {
     scheme: ProjectContextTreeScheme;
+    mountAlias?: string;
     owner: ContextOwner;
     path: string;
     tree: TreeView;
@@ -66,8 +69,11 @@ export function useProjectMenuSource({
   } | null;
 }): ProjectMenuSource {
   const version = useTreeVersion();
-  const projectViews = useProjectTreeViews(projectId, UNOWNED_SOURCE_SCHEMES, {
-    workId: null,
+  const spaceView = useProjectTreeView(projectId, "space", { workId: null, version });
+  const { personalSpace, personalMount } = useSpaceMounts(projectId);
+  const activePersonalMount = personalSpace?.id === projectId ? null : personalMount;
+  const personalView = useMountedTreeView(activePersonalMount, {
+    enabled: activePersonalMount !== null,
     version,
   });
   const { primary, earlier } = useScratchTrees(projectId, scratch);
@@ -105,9 +111,7 @@ export function useProjectMenuSource({
       ? scratch.owner.rootThreadId === documentOwner.rootThreadId
       : documentOwner.rootThreadId === undefined &&
         (scratch.owner.workId ?? null) === (documentOwner.workId ?? null));
-  const sameAsProject =
-    documentScheme !== null &&
-    (UNOWNED_SOURCE_SCHEMES as readonly string[]).includes(documentScheme);
+  const sameAsProject = documentScheme === "space";
   const hiddenNeeded = documentScheme !== null && !sameAsScratch && !sameAsProject;
   const hidden = useProjectTreeView(projectId, documentScheme ?? "scratch", {
     ...documentOwner,
@@ -115,20 +119,37 @@ export function useProjectMenuSource({
     version,
   });
   const hiddenWritable =
-    useWorkState(projectId, documentScheme === "scratch" ? documentOwner?.workId : undefined)
-      .kind !== "ended" && open;
+    documentScheme === "home" ||
+    (useWorkState(projectId, documentScheme === "scratch" ? documentOwner?.workId : undefined)
+      .kind !== "ended" &&
+      open);
 
   const areas = useMemo(() => {
-    const list: MenuArea[] = UNOWNED_SOURCE_SCHEMES.map((scheme) => ({
-      id: `area:${scheme}`,
-      scheme,
-      owner: {},
-      name: schemeLabel(scheme),
-      icon: schemeIcon(scheme),
-      tree: projectViews[scheme]?.tree ?? null,
-      listed: true,
-      writable: scheme === "home" || open,
-    }));
+    const list: MenuArea[] = [
+      {
+        id: "area:space",
+        scheme: "space",
+        owner: {},
+        name: schemeLabel("space"),
+        icon: schemeIcon("space"),
+        tree: spaceView.tree,
+        listed: true,
+        writable: open,
+      },
+    ];
+    if (activePersonalMount) {
+      list.push({
+        id: "area:personal",
+        scheme: "space",
+        mountAlias: PERSONAL_SPACE_ALIAS,
+        owner: {},
+        name: schemeLabel("home"),
+        icon: schemeIcon("home"),
+        tree: personalView.tree,
+        listed: true,
+        writable: open,
+      });
+    }
     if (scratchArea) list.push(scratchArea);
     if (hiddenNeeded && documentScheme && documentOwner)
       list.push({
@@ -144,7 +165,9 @@ export function useProjectMenuSource({
       });
     return list;
   }, [
-    projectViews,
+    spaceView.tree,
+    activePersonalMount,
+    personalView.tree,
     scratchArea,
     hiddenNeeded,
     documentScheme,
@@ -161,7 +184,7 @@ export function useProjectMenuSource({
     : sameAsScratch
       ? scratchArea
       : documentScheme
-        ? areas.find((area) => area.scheme === documentScheme)
+        ? areas.find((area) => area.scheme === documentScheme && !area.mountAlias)
         : undefined;
   return {
     tree,
@@ -175,14 +198,24 @@ export function useProjectMenuSource({
             : primary
           : areaId === "area:document"
             ? hidden
-            : projectViews[areaId?.replace("area:", "") as keyof typeof projectViews];
+            : areaId === "area:personal"
+              ? personalView
+              : areaId === "area:space"
+                ? spaceView
+                : undefined;
       return !view || view.tree ? "ready" : view.isError ? "failed" : "loading";
     },
     locate: (id) => {
       for (const area of areas) {
         const entry = area.tree?.entry(id);
         if (area.tree && entry)
-          return { scheme: area.scheme, owner: area.owner, tree: area.tree, entry };
+          return {
+            scheme: area.scheme,
+            ...(area.mountAlias ? { mountAlias: area.mountAlias } : {}),
+            owner: area.owner,
+            tree: area.tree,
+            entry,
+          };
       }
       return null;
     },
@@ -193,6 +226,7 @@ export function useProjectMenuSource({
         if (rowId === area.id)
           return {
             scheme: area.scheme,
+            ...(area.mountAlias ? { mountAlias: area.mountAlias } : {}),
             owner: area.owner,
             path: "/",
             tree,
@@ -203,6 +237,7 @@ export function useProjectMenuSource({
         if (folder?.kind === "dir")
           return {
             scheme: area.scheme,
+            ...(area.mountAlias ? { mountAlias: area.mountAlias } : {}),
             owner: area.owner,
             path: folder.path,
             tree,

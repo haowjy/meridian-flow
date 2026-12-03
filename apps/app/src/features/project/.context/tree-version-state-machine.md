@@ -1,8 +1,8 @@
 # Sidebar version: the Live/Draft chip
 
 The shell's one version state above a single document (`features/project/tree-version.tsx`).
-It decides which Space and attached Space trees the sidebar shows and acts on, and
-which version a page shows. Your files and Scratch stay Live. Change the code and this page together.
+It decides which Space, attached Space, and Personal Space (`Your files`) trees the sidebar shows and acts on, and
+which version a page shows. Scratch and `~/.agents/` stay Live. Change the code and this page together.
 
 The sidebar shows it as the page's version chip (`DraftSwitcher`, drawn by `TreeVersionChip`
 beside Changes, outside the tab strip so it never scrolls away): it names the version showing,
@@ -25,7 +25,7 @@ Work's draft. "The toggle" below means this state, whichever chip sets it.
 ```mermaid
 stateDiagram-v2
     [*] --> Live
-    note right of Live: Toggle affects Space and attached Spaces; Your files and Scratch stay Live
+    note right of Live: Toggle affects Space, attached Spaces, and Your files (~/spaces/me); Scratch stays Live
     Live --> Draft: the Work's draft picked in a chip, or one of its drafts opened
     Live --> Draft: scope's draft owner changes (Work pick, chat switch, new chat), it has pending changes, the chat is not Auto-apply
     Live --> ShownLive: scope's draft owner changes, nothing pending in the new scope
@@ -38,7 +38,7 @@ stateDiagram-v2
 
 ## Rules
 
-- On **Draft** the sidebar's Space and attached Space trees show the Work's view,
+- On **Draft** the sidebar's Space, attached Space, and Personal Space (`Your files`) trees show the Work's view,
   replayed in the browser (`TreeListSession.replay(view)`), and every `TreeActions` record carries
   the Work's draft as `draft`. On **Live** they are live. Trash restore stays live: Trash lists
   live's Trash.
@@ -89,7 +89,7 @@ stateDiagram-v2
   a lifecycle change made elsewhere at once: the
   server wakes the Works list with the Work's `draft-hint`.
 - Copy uses the destination tree shown by the toggle: on Draft it creates the copy in the
-  Work's draft on Space and editable attached Space lists. Your files stays Live. A source in Draft reads its draft content
+  Work's draft on Space, Personal Space (`Your files`), and editable attached Space lists. A source in Draft reads its draft content
   where it has any, otherwise live content.
 - The sidebar's **Ctrl+Z** takes back the latest step of the source on screen made in the view
   showing (`core/project-tree/tree-undo.ts`). It hears the press anywhere in the sidebar, which

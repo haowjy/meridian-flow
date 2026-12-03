@@ -157,6 +157,10 @@ function ProjectGrid({ projects, now }: { projects: readonly ProjectListItem[]; 
                     <Chip kind="state" tone="neutral">
                       {spaceRoleLabel(sharedRole)}
                     </Chip>
+                  ) : project.isPersonal ? (
+                    <Chip kind="state" tone="neutral">
+                      <Trans>Personal</Trans>
+                    </Chip>
                   ) : (
                     <span aria-hidden className="h-px w-8 bg-border-subtle" />
                   )}
