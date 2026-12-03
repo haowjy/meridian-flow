@@ -15,7 +15,6 @@ export function SourcePane({
   title,
   actions,
   search,
-  bar,
   notice,
   drop,
   children,
@@ -24,7 +23,6 @@ export function SourcePane({
   title?: string;
   actions?: ReactNode;
   search?: ReactNode;
-  bar?: ReactNode;
   notice?: ReactNode;
   drop?: SourceDrop;
   children: ReactNode;
@@ -46,7 +44,6 @@ export function SourcePane({
             ) : undefined
           }
         />
-        {bar ? <div className="mx-2 flex shrink-0 items-center justify-end pb-1">{bar}</div> : null}
         <SidebarScroll>{children}</SidebarScroll>
       </div>
     </DropRegion>

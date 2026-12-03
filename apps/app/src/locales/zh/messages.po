@@ -6129,6 +6129,7 @@ msgstr ""
 #: src/features/outputs/OutputsPage.tsx
 #: src/features/project/shell/sidebar/AgentsSource.tsx
 #: src/features/project/shell/sidebar/AttachSpaceDialog.tsx
+#: src/features/project/shell/sidebar/ChangesSource.tsx
 msgid "Space"
 msgstr ""
 

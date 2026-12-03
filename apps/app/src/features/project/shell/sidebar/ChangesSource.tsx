@@ -12,12 +12,14 @@ import {
   useDraftLists,
   useOwnerDrafts,
 } from "@/client/query/useOwnerDrafts";
+import { useProject } from "@/client/query/useProjectList";
 import { useWorks } from "@/client/query/useWorks";
 import type { ReviewFileTarget } from "@/client/query/work-draft-files";
 import { InlineErrorRow } from "@/components/app/InlineErrorRow";
 import { type WithGone, withGone } from "@/components/app/RowWord";
 import { WorkName } from "@/components/app/WorkName";
 import { contentInset, ICON_SLOT_PX, ListLine, ListRow } from "@/components/ui/list-row";
+import { ListSectionHeader } from "@/components/ui/list-section";
 import { DisclosureMark } from "@/components/ui/marks";
 import { draftTreeVersion } from "@/core/project-tree/tree-version";
 import { AgentFileSave } from "@/features/agents/PackageSave";
@@ -141,6 +143,7 @@ export function ChangesSource({
     controller.owner.snapshot,
   );
   const touch = useCoarsePointer();
+  const spaceName = useProject(projectId)?.title ?? t`Space`;
   const several = scope.drafts.length > 1;
   const draftsKey = scope.drafts.map((draft) => draft.id).join();
   const draftIds = useMemo(() => (draftsKey ? draftsKey.split(",") : []), [draftsKey]);
@@ -254,66 +257,71 @@ export function ChangesSource({
     ? "loading"
     : sections.find((section) => section.list.status === "error")?.list;
   const [onlyFolder] = changedFolders;
+  const spaceActions = hasFiles ? (
+    <ReviewActions
+      scope="all"
+      density="full"
+      touch={touch}
+      disabled={controller.dispositionLocked}
+      onDiscard={() => {
+        void controller.pressDraft(
+          "discard",
+          files.length === 0 && changedFolders.length === 1 && onlyFolder ? onlyFolder.name : null,
+          snapshots(),
+        );
+      }}
+      onApply={
+        files.every((file) => hasApply(file.item))
+          ? () => void controller.pressDraft("apply", null, snapshots())
+          : undefined
+      }
+    />
+  ) : goneRows ? (
+    <ReviewActions
+      scope="all"
+      density="full"
+      touch={touch}
+      disabled
+      onDiscard={NOTHING}
+      onApply={NOTHING}
+    />
+  ) : null;
 
   return (
     <div ref={listRef} className="contents">
-      <SourcePane
-        label={scope.heading}
-        notice={treeWords.header}
-        bar={
-          hasFiles ? (
-            <ReviewActions
-              scope="all"
-              density="full"
-              touch={touch}
-              disabled={controller.dispositionLocked}
-              onDiscard={() => {
-                void controller.pressDraft(
-                  "discard",
-                  files.length === 0 && changedFolders.length === 1 && onlyFolder
-                    ? onlyFolder.name
-                    : null,
-                  snapshots(),
-                );
-              }}
-              onApply={
-                files.every((file) => hasApply(file.item))
-                  ? () => void controller.pressDraft("apply", null, snapshots())
-                  : undefined
-              }
-            />
-          ) : goneRows ? (
-            <ReviewActions
-              scope="all"
-              density="full"
-              touch={touch}
-              disabled
-              onDiscard={NOTHING}
-              onApply={NOTHING}
-            />
-          ) : null
-        }
-      >
+      <SourcePane label={scope.heading} notice={treeWords.header}>
         {notice?.kind === "applied" && notice.surface.kind === "changes" && notice.trashed > 0 ? (
           <DraftNoticeLine notice={notice} />
         ) : null}
-        {sections.map((section) => (
-          <DraftChangesSection
-            key={section.draftId}
-            projectId={projectId}
-            section={section}
-            shown={shown.get(section.draftId) ?? []}
-            controller={controller}
-            notice={notice}
-            wordOf={wordsOf(section)}
-            touch={touch}
-            isOpen={isOpen}
-            onPicked={onPicked}
-            folded={(folder) => folded.has(`${section.draftId}/${folder}`)}
-            onFold={(folder) => fold(section.draftId, folder)}
-            onCommand={() => snapshots(section)}
-          />
-        ))}
+        {hasFiles || goneRows || sections.some((section) => section.applying) ? (
+          <section data-space-changes={projectId} aria-label={spaceName}>
+            <ListSectionHeader
+              level={3}
+              label={spaceName}
+              actions={touch ? undefined : spaceActions}
+            />
+            {touch && spaceActions ? (
+              <div className="mx-2 flex items-center justify-end pb-1">{spaceActions}</div>
+            ) : null}
+            {sections.map((section) => (
+              <DraftChangesSection
+                key={section.draftId}
+                projectId={projectId}
+                section={section}
+                shown={shown.get(section.draftId) ?? []}
+                controller={controller}
+                notice={notice}
+                wordOf={wordsOf(section)}
+                touch={touch}
+                isOpen={isOpen}
+                onPicked={onPicked}
+                folded={(folder) => folded.has(`${section.draftId}/${folder}`)}
+                onFold={(folder) => fold(section.draftId, folder)}
+                onCommand={() => snapshots(section)}
+              />
+            ))}
+          </section>
+        ) : null}
         {hasFiles || goneRows ? null : status === "loading" ? (
           <div className="px-2">
             <ListLine iconSlot status>
@@ -447,9 +455,9 @@ function DraftChangesSection({
   return (
     <section aria-label={heading ?? undefined} data-draft-changes={draftId}>
       {heading ? (
-        <h3 className="truncate px-4 pt-2 pb-0.5 text-xs font-medium text-muted-foreground">
+        <h4 className="truncate px-4 pt-2 pb-0.5 text-xs font-medium text-muted-foreground">
           {heading}
-        </h3>
+        </h4>
       ) : null}
       {applying ? (
         <div className="px-2">
