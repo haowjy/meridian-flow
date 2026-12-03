@@ -361,14 +361,13 @@ export function createToolExecutor(
           errorKind,
         );
     };
-    const advertised = () => ctx.advertisedTools ?? registry.getDefinitions();
     try {
       if (!registration) {
         reportWrongCall("unknown_tool");
         return errorResult(
           call.id,
           meridianErrorFromTool(
-            teachToolName(`Tool not found: ${call.name}.`, call.name, advertised()),
+            teachToolName(`Tool not found: ${call.name}.`, call.name, registry.getDefinitions()),
           ),
         );
       }

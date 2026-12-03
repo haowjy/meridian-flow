@@ -82,7 +82,6 @@ export interface ToolExecutionContext {
   model?: ModelInfo;
   modelRoute?: ToolModelRoute;
   held?: ResolvedToolSurface;
-  advertisedTools?: readonly Tool[];
 }
 
 export interface ToolExecutionResult {

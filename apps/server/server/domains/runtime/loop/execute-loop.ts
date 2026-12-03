@@ -736,7 +736,6 @@ export async function executeLoop({
           (b) => (b.turnId as string) === (currentTurn.id as string),
         ).length;
         const { held } = built;
-        const advertisedTools = request.tools ?? [];
         const persistedResponse = await persistModelResponse({
           deps,
           deferredBuiltin:
@@ -792,7 +791,11 @@ export async function executeLoop({
                   threadId: input.threadId,
                   turn: currentTurn,
                   call,
-                  outcome: toolPolicyDenial(call.name, ownName, advertisedTools),
+                  outcome: toolPolicyDenial(
+                    call.name,
+                    ownName,
+                    request.tools?.filter(({ name }) => held.builtins.has(name)) ?? [],
+                  ),
                   blockSeq,
                 });
                 blockSeq = persistedRejection.nextBlockSeq;
@@ -834,7 +837,6 @@ export async function executeLoop({
                   replyMutations: reply,
                   modelRoute,
                   held,
-                  advertisedTools,
                   ...(built.resolvedModel ? { model: built.resolvedModel } : {}),
                 },
                 deferredBuiltins.get(call.id),

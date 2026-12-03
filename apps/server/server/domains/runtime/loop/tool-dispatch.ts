@@ -55,8 +55,7 @@ export interface ToolDispatchDeps extends FrontierRecordingDeps {
   askRequests: Pick<AskService, "request">;
 }
 
-export interface ToolDispatchContext
-  extends Pick<ToolExecutionContext, "advertisedTools" | "modelRoute"> {
+export interface ToolDispatchContext extends Pick<ToolExecutionContext, "modelRoute"> {
   held: NonNullable<ToolExecutionContext["held"]>;
   workBinding?: ThreadWorkBinding;
   thread: Thread;
@@ -358,7 +357,6 @@ export async function dispatchToolCall(
       turnId: ctx.currentTurn.id,
       responseIdentity: { modelResponseId: ctx.responseId },
       held: ctx.held,
-      advertisedTools: ctx.advertisedTools,
       modelRoute: ctx.modelRoute,
       workBinding: ctx.workBinding,
       commandOwner: {
