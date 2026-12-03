@@ -19,13 +19,13 @@ export function renderAgentEditResult(result: AgentEditResultV1): string {
       ...(result.notice ? [result.notice] : []),
       ...pendingLine(result),
       statusLine(result),
-      ...notes(result),
+      ...notes(view, result),
     ].join("\n"),
   ];
   if (result.message && result.message !== sentence) sections.push(result.message);
   const body = bodyLines(view, groups, outlineFile(result));
   if (body.length > 0) sections.push(body.join("\n"));
-  if (result.concurrent) sections.push(concurrentLines(result.concurrent).join("\n"));
+  if (result.concurrent) sections.push(concurrentLines(view, result.concurrent).join("\n"));
   const notMoved = result.tree?.notMoved;
   if (notMoved?.length) sections.push(`not moved: ${notMoved.join("; ")}`);
   for (const copy of result.tree?.copied ?? [])
@@ -197,10 +197,10 @@ function writeVersion(result: Pick<AgentEditResultV1, "destination" | "draftWork
 const UNCHANGED_NOTE =
   "unchanged: nothing was written; the document as you last read it already held this content.";
 
-function notes(result: AgentEditResultV1): string[] {
+function notes(view: DocumentView, result: AgentEditResultV1): string[] {
   const lines: string[] = [];
   const removed = result.write?.deletedHashes ?? [];
-  if (removed.length > 0) lines.push(`removed: ${removed.join(", ")}`);
+  if (removed.length > 0) lines.push(`removed: ${view.labelList(removed)}`);
   if (result.status === "reconciled") {
     lines.push("later edits were kept.");
   }
@@ -209,17 +209,19 @@ function notes(result: AgentEditResultV1): string[] {
   return lines;
 }
 
-function concurrentLines(listing: AgentEditConcurrentListing): string[] {
+function concurrentLines(view: DocumentView, listing: AgentEditConcurrentListing): string[] {
   return listing.groups.flatMap((group) => {
     const changed = group.changed ?? [];
     const did = [
-      ...(changed.length ? [`changed ${changed.join(", ")}`] : []),
-      ...(group.removed?.length ? [`removed ${group.removed.join(", ")}`] : []),
+      ...(changed.length ? [`changed ${view.labelList(changed)}`] : []),
+      ...(group.removed?.length ? [`removed ${view.labelList(group.removed)}`] : []),
     ];
     return [
       ...(did.length ? [`${group.author} ${did.join(" and ")} after you last read it.`] : []),
       ...(group.overwritten?.length
-        ? [`${group.author} changed ${group.overwritten.join(", ")}, which your write removed.`]
+        ? [
+            `${group.author} changed ${view.labelList(group.overwritten)}, which your write removed.`,
+          ]
         : []),
     ];
   });

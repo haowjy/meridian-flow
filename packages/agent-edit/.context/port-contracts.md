@@ -55,7 +55,9 @@ The view labels a complete `DocumentProjection` in document order. Read, echo an
 pick which of those labels to show. A receipt labels its deleted blocks against the
 before cut. The concurrent notice gives the view both cuts when it reports writer
 removals, so positional labels can use a removed block's place at the recorded version.
-Hashline keeps the notice's prefixes unique across current blocks and reported removals. It controls outline targets, context clipping, draft change lines and how a block
+Hashline keeps the notice's prefixes unique across current blocks and reported removals.
+The view also prints label lists in the receipt and concurrent notice; the engine writes
+the sentences around them. It controls outline targets, context clipping, draft change lines and how a block
 line is printed. With `hashlineView`, labels are the shortest unique sibling prefixes of
 `fullHashForBlockId(id)` (at least four digits), and `hash|body` puts multiline bodies on the
 next line. Building the model-facing read or edit schema requires those descriptions.

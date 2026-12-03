@@ -60,6 +60,7 @@ export interface DocumentView {
 
   /** Labels in document order, shared by the read, receipt and grep. */
   labels(projected: DocumentProjection): readonly string[];
+  labelList(labels: readonly string[]): string;
   concurrentLabels(
     current: DocumentProjection,
     removed: { before: DocumentProjection; ids: ReadonlySet<string> },

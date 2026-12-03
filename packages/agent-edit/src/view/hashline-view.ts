@@ -17,6 +17,7 @@ export const hashlineView: DocumentView = {
   },
   cleanQuoted: stripHashlines,
   labels: (projected) => uniqueHashPrefixes(projected.map(({ key }) => fullHashForBlockId(key))),
+  labelList: (labels) => labels.join(", "),
   concurrentLabels(current, removed) {
     // The concurrent list shows the current blocks and removed blocks together.
     const ids = [
