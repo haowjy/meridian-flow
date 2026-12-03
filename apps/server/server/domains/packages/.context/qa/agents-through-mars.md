@@ -18,7 +18,10 @@ and runs the real Drizzle store and catalog over it. It checks:
   no diagnostics. Fixture Reviewer binds read-only both directly and as Fixture Writer's named target;
 - Agent files with Errors are left out (an Error in package findings, unbindable); a missing or
   invalid manifest fails Save; missing references, unscopable tool rules and ignored harness overrides do not prevent the Agent from running;
-- files that must resolve with exactly the permission or tool lists their rules give (an allow-list is `tools`, `deny` is `disallowed-tools`, `ask` runs as allow, a rule on a tool Flow lacks is met; sandbox has no effect on Flow permission);
+- files that must resolve with exactly the permission or tool lists their rules give. Ordinary
+  tools stay available if unnamed; `"*": deny` creates an allow-list. An explicit `write` or
+  `edit` deny keeps an Agent read-only. `ask` runs as allow, a rule on a tool Flow lacks is met,
+  and sandbox has no effect on Flow permission;
 - one broken Agent left out while the rest of its package saves, a broken manifest keeping the previous version, and fixing a broken Agent by editing the file and saving;
 - a chat keeping its revision when the file is edited and saved, and a new chat binding the newest save by name;
 - a reader bump: a second reader version's rows, a held old selection reaching the entry's current revision (or refused as unavailable when that revision is), a bound chat's
