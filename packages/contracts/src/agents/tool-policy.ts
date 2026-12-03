@@ -3,6 +3,7 @@ import type { AgentPermission, ResolvedAgentConfiguration } from "./execution-kn
 export const TOOL_CATALOG = [
   "read",
   "write",
+  "save_agents",
   "work",
   "ls",
   "grep",
@@ -21,9 +22,7 @@ export const TOOL_CATALOG = [
   "web_fetch",
 ] as const;
 
-export const OPT_IN_TOOLS = ["save_agents"] as const;
-
-const publishedTools = new Set<string>([...TOOL_CATALOG, ...OPT_IN_TOOLS]);
+const publishedTools = new Set<string>(TOOL_CATALOG);
 export const isAgentTool = (name: string): boolean => publishedTools.has(name);
 
 export type ToolPolicy = ReadonlySet<string>;

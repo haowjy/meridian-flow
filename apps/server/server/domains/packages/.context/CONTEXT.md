@@ -126,12 +126,9 @@ is in the [Agent definition][definitions] and [package][packages] pages.
   `model-invocable: false`. Model availability is checked at spawn, not while the graph is built.
   Preloads ignore both skill invocation flags; offering a model activation or a writer's slash
   invocation still checks the respective flag.
-- `save_agents` is off by default: an Agent has it only when its `tools` rules name it
-  (`tools: {save_agents: allow}`, `OPT_IN_TOOLS`). Mars's tool vocabulary has no name for it, so
-  `tool-rules.ts` fills the gap after Mars projects the rules and writes the name into `tools`
-  (the full catalog plus it when the file has no allow-list). If those rules grant `save_agents`
-  without document editing, the Agent gets a Warning and cannot use the tool.
-  It requires `packages`; it never means "all".
+- `save_agents` is in the default tool catalog and requires `write`. An explicit allow-list
+  must grant both tools. If a rule grants `save_agents` without `write`, the Agent gets a
+  Warning and cannot use the tool. Calls must name the packages to save; there is no "all" target.
 - `files` is read from the files, not the saves: every level's Agent and skill file, winner or not,
   with its reasons (errors only), its `change` since the saved version, whether the writer picks it (`pickable`: false for a subagent or a model-only skill, which are not
   broken), what it hides and what hides it (`layerByName`), and every package's Save state. A

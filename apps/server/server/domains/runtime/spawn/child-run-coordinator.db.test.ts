@@ -405,7 +405,7 @@ describe("ChildRunCoordinator invocation overlay", () => {
     if (!("status" in narrowed) || narrowed.status !== "completed")
       throw new Error("Expected a run");
     const binding = await revisions.readThreadBinding(narrowed.report.threadId);
-    expect(binding?.configuration["disallowed-tools"]).toEqual(["write"]);
+    expect(binding?.configuration["disallowed-tools"]).toEqual(["write", "save_agents"]);
   });
 
   it("lets overrides.permission lower to read and refuses a raise as invalid arguments", async () => {

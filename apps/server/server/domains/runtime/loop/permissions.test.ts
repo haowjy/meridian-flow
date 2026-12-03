@@ -100,6 +100,7 @@ __mergedSuite("tool-policy.test.ts", () => {
     "mcp_describe",
     "read",
     "grep",
+    "save_agents",
     "skill",
     "spawn",
     "thread_history",
@@ -121,13 +122,13 @@ __mergedSuite("tool-policy.test.ts", () => {
       ["return_result on a primary", { tools: ["read", "return_result"] }, "primary", ["read"]],
       [
         "a child honors an explicit denial of return_result",
-        { "disallowed-tools": ["write", "spawn", "return_result"] },
+        { "disallowed-tools": ["return_result"] },
         "subagent",
-        PRIMARY_DEFAULT.filter((n) => n !== "write" && n !== "spawn" && n !== "ask_user").sort(),
+        PRIMARY_DEFAULT.filter((n) => n !== "ask_user").sort(),
       ],
       [
-        "a denial inside the allow-list",
-        { tools: ["read", "write"], "disallowed-tools": ["write"] },
+        "denying write also removes save_agents from the allow-list",
+        { tools: ["read", "write", "save_agents"], "disallowed-tools": ["write"] },
         "primary",
         ["read"],
       ],
@@ -155,7 +156,7 @@ __mergedSuite("tool-policy.test.ts", () => {
   __mergedSuite("toolsBeyondParent", () => {
     it("names the child's tools its parent lacks, never return_result", () => {
       const parent = config({ "disallowed-tools": ["write", "spawn"] });
-      expect(toolsBeyond(parent, config())).toEqual(["write", "spawn"]);
+      expect(toolsBeyond(parent, config())).toEqual(["write", "save_agents", "spawn"]);
       expect(toolsBeyond(parent, config({ tools: ["read", "return_result"] }))).toEqual([]);
     });
   });
