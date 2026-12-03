@@ -1,7 +1,7 @@
 import { t } from "@lingui/core/macro";
 import { Trans } from "@lingui/react/macro";
 import { Link } from "@tanstack/react-router";
-import { ArrowLeft, Globe, MoreHorizontal, Pencil, Settings, Upload, Users } from "lucide-react";
+import { ArrowLeft, MoreHorizontal, Pencil, Settings, Upload, Users } from "lucide-react";
 import { useState } from "react";
 import { useAccountEpochSignal } from "@/client/account/account-context";
 import { useSpaceRole } from "@/client/query/useSpaceSharing";
@@ -29,7 +29,7 @@ export function ProjectMenu({
 }) {
   const accountSignal = useAccountEpochSignal();
   const settings = useSettingsNavigation();
-  const { canEditSpace, canCommentSpace } = useSpaceRole(projectId);
+  const { canEditSpace } = useSpaceRole(projectId);
   const [sharing, setSharing] = useState(false);
   const [exporting, setExporting] = useState(false);
   const { dispatch, onCloseAutoFocus } = useMenuActionDispatch();
@@ -52,14 +52,6 @@ export function ProjectMenu({
             <Users aria-hidden className="size-3.5" />
             <Trans>Share & members…</Trans>
           </DropdownMenuItem>
-          {canCommentSpace ? (
-            <DropdownMenuItem asChild>
-              <Link to="/spaces/$projectId/outputs" params={{ projectId }}>
-                <Globe aria-hidden className="size-3.5" />
-                <Trans>Outputs</Trans>
-              </Link>
-            </DropdownMenuItem>
-          ) : null}
           <DropdownMenuItem onSelect={() => dispatch(() => setExporting(true))}>
             <Upload aria-hidden className="size-3.5" />
             <Trans>Export space…</Trans>

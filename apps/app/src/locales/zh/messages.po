@@ -1153,8 +1153,8 @@ msgid "Billing"
 msgstr ""
 
 #: src/features/home/NewProjectView.tsx
-msgid "Blank"
-msgstr ""
+#~ msgid "Blank"
+#~ msgstr ""
 
 #. placeholder {0}: range[0]
 #: src/features/chat/command-descriptor.ts
@@ -1179,7 +1179,6 @@ msgstr ""
 msgid "Blocks {0}–{1}"
 msgstr ""
 
-#: src/features/home/NewProjectView.tsx
 #: src/features/outputs/output-labels.ts
 msgid "Blog"
 msgstr ""
@@ -1190,8 +1189,8 @@ msgid "Bold"
 msgstr ""
 
 #: src/features/home/NewProjectView.tsx
-msgid "Book"
-msgstr ""
+#~ msgid "Book"
+#~ msgstr ""
 
 #: src/features/chat/composer/placeholders.ts
 msgid "Brainstorm away"
@@ -3040,7 +3039,6 @@ msgstr "邮箱"
 msgid "Emptied from Trash"
 msgstr ""
 
-#: src/features/home/NewProjectView.tsx
 #: src/features/home/ProjectLibrary.tsx
 #: src/features/project/context/DocumentPropertyValue.tsx
 msgid "Empty"
@@ -4885,7 +4883,6 @@ msgid "Output tokens"
 msgstr "输出词元"
 
 #: src/features/outputs/OutputsPage.tsx
-#: src/features/project/shell/ProjectMenu.tsx
 msgid "Outputs"
 msgstr "发布项"
 
@@ -5595,7 +5592,6 @@ msgstr "角色"
 msgid "Role for {0}"
 msgstr "{0} 的角色"
 
-#: src/features/home/NewProjectView.tsx
 #: src/features/outputs/output-labels.ts
 msgid "Roleplay"
 msgstr ""
@@ -6192,8 +6188,8 @@ msgid "Start writing…"
 msgstr ""
 
 #: src/features/home/NewProjectView.tsx
-msgid "Starter template"
-msgstr ""
+#~ msgid "Starter template"
+#~ msgstr ""
 
 #: src/features/editor/surfaces/slash/slash-catalog-copy.ts
 msgid "stat block"
@@ -7328,8 +7324,8 @@ msgid "Video export"
 msgstr "视频导出包"
 
 #: src/features/home/NewProjectView.tsx
-msgid "Video Series"
-msgstr ""
+#~ msgid "Video Series"
+#~ msgstr ""
 
 #: src/features/project/shell/WorkspaceNavBody.tsx
 msgid "View spaces"
@@ -7393,8 +7389,8 @@ msgid "Web game"
 msgstr "网页游戏"
 
 #: src/features/home/NewProjectView.tsx
-msgid "Web Game"
-msgstr ""
+#~ msgid "Web Game"
+#~ msgstr ""
 
 #: src/features/chat/web-renderers.tsx
 msgid "Web search failed."
@@ -7513,8 +7509,8 @@ msgid "Workspace navigation"
 msgstr ""
 
 #: src/features/home/NewProjectView.tsx
-msgid "World"
-msgstr ""
+#~ msgid "World"
+#~ msgstr ""
 
 #: src/features/editor/surfaces/objects/fence-menu-items.tsx
 msgid "Wrap lines"

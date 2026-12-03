@@ -1153,8 +1153,8 @@ msgid "Billing"
 msgstr "Billing"
 
 #: src/features/home/NewProjectView.tsx
-msgid "Blank"
-msgstr "Blank"
+#~ msgid "Blank"
+#~ msgstr "Blank"
 
 #. placeholder {0}: range[0]
 #: src/features/chat/command-descriptor.ts
@@ -1179,7 +1179,6 @@ msgstr "blockquote"
 msgid "Blocks {0}–{1}"
 msgstr "Blocks {0}–{1}"
 
-#: src/features/home/NewProjectView.tsx
 #: src/features/outputs/output-labels.ts
 msgid "Blog"
 msgstr "Blog"
@@ -1190,8 +1189,8 @@ msgid "Bold"
 msgstr "Bold"
 
 #: src/features/home/NewProjectView.tsx
-msgid "Book"
-msgstr "Book"
+#~ msgid "Book"
+#~ msgstr "Book"
 
 #: src/features/chat/composer/placeholders.ts
 msgid "Brainstorm away"
@@ -3040,7 +3039,6 @@ msgstr "Email"
 msgid "Emptied from Trash"
 msgstr "Emptied from Trash"
 
-#: src/features/home/NewProjectView.tsx
 #: src/features/home/ProjectLibrary.tsx
 #: src/features/project/context/DocumentPropertyValue.tsx
 msgid "Empty"
@@ -4885,7 +4883,6 @@ msgid "Output tokens"
 msgstr "Output tokens"
 
 #: src/features/outputs/OutputsPage.tsx
-#: src/features/project/shell/ProjectMenu.tsx
 msgid "Outputs"
 msgstr "Outputs"
 
@@ -5595,7 +5592,6 @@ msgstr "Role"
 msgid "Role for {0}"
 msgstr "Role for {0}"
 
-#: src/features/home/NewProjectView.tsx
 #: src/features/outputs/output-labels.ts
 msgid "Roleplay"
 msgstr "Roleplay"
@@ -6192,8 +6188,8 @@ msgid "Start writing…"
 msgstr "Start writing…"
 
 #: src/features/home/NewProjectView.tsx
-msgid "Starter template"
-msgstr "Starter template"
+#~ msgid "Starter template"
+#~ msgstr "Starter template"
 
 #: src/features/editor/surfaces/slash/slash-catalog-copy.ts
 msgid "stat block"
@@ -7328,8 +7324,8 @@ msgid "Video export"
 msgstr "Video export"
 
 #: src/features/home/NewProjectView.tsx
-msgid "Video Series"
-msgstr "Video Series"
+#~ msgid "Video Series"
+#~ msgstr "Video Series"
 
 #: src/features/project/shell/WorkspaceNavBody.tsx
 msgid "View spaces"
@@ -7393,8 +7389,8 @@ msgid "Web game"
 msgstr "Web game"
 
 #: src/features/home/NewProjectView.tsx
-msgid "Web Game"
-msgstr "Web Game"
+#~ msgid "Web Game"
+#~ msgstr "Web Game"
 
 #: src/features/chat/web-renderers.tsx
 msgid "Web search failed."
@@ -7513,8 +7509,8 @@ msgid "Workspace navigation"
 msgstr "Workspace navigation"
 
 #: src/features/home/NewProjectView.tsx
-msgid "World"
-msgstr "World"
+#~ msgid "World"
+#~ msgstr "World"
 
 #: src/features/editor/surfaces/objects/fence-menu-items.tsx
 msgid "Wrap lines"
