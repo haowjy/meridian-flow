@@ -72,6 +72,7 @@ export function importSource(
     : tree.files;
   const upstream = `github.com/${tree.repo}`;
   const subpath = tree.path || undefined;
+  const contentPath = [subpath, root].filter(Boolean).join("/");
   const source = {
     name: location.repo,
     url: upstream,
@@ -136,7 +137,14 @@ export function importSource(
     upstream,
     subpath,
     explicitRef,
-    plugin: plugin?.entry.name,
+    plugin: plugin && {
+      name: plugin.entry.name,
+      content: {
+        url: upstream,
+        commit: tree.commit,
+        ...(contentPath && { subpath: contentPath }),
+      },
+    },
     plugins: local.map(({ entry }) => ({
       name: entry.name,
       description: entry.description ?? "",

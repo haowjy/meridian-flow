@@ -23,7 +23,7 @@ import { IMPORT_RECORD_PATH, type ImportRecord, writeImportRecord } from "./impo
 import { importSource } from "./import-source.js";
 import { destination, levelImports } from "./level-imports.js";
 import { previewImport } from "./preview-import.js";
-import { resolveLevel } from "./resolve-level.js";
+import { resolvedContent, resolveLevel } from "./resolve-level.js";
 
 import {
   type ImportScope,
@@ -107,7 +107,7 @@ export function createPackageImporter(deps: {
       url: `https://${source.upstream}`,
       version: source.explicitRef,
       subpath: source.plugin ? undefined : source.subpath,
-      plugin: source.plugin,
+      plugin: source.plugin?.name,
       dialect: source.plugin ? undefined : source.dialect,
       items,
       taken: {
@@ -115,6 +115,7 @@ export function createPackageImporter(deps: {
         version: tree.ref ?? undefined,
         commit: tree.commit,
         subpath: source.subpath,
+        content: source.plugin?.content,
         translator: MARS_VERSION,
       },
     };
@@ -180,11 +181,13 @@ export function createPackageImporter(deps: {
           {
             ...prior,
             name,
+            plugin: prior?.plugin ?? row.plugin,
             taken: prior?.taken ?? {
               url: row.url,
               version: row.version,
               commit,
               subpath: row.subpath,
+              content: resolvedContent(row),
               translator: MARS_VERSION,
             },
           },
@@ -232,7 +235,7 @@ export function createPackageImporter(deps: {
         ok: true,
         pin: { commit: tree.commit, ref: tree.ref, path: tree.path },
         title: source.name,
-        plugin: source.plugin ?? null,
+        plugin: source.plugin?.name ?? null,
         plugins: source.plugins,
         items: source.items.filter(({ sourcePath }) => !absent.has(source.pathInTree(sourcePath))),
         leftOut: [...source.leftOut, ...dropped].sort((a, b) => a.path.localeCompare(b.path)),
