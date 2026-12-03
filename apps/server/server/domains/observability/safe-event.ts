@@ -1,3 +1,4 @@
+import { WRITE_COMMAND_NAMES } from "@meridian/agent-edit";
 import { TOOL_WRONG_CALL_KINDS } from "@meridian/contracts/observability";
 import type { EventRecord } from "./ports/event-sink.js";
 
@@ -68,7 +69,7 @@ const SAFE_PAYLOAD_ENUM_VALUES: Readonly<Record<string, ReadonlySet<string>>> = 
   category: new Set(["command", "reply", "unavailable", "usage"]),
   errorKind: new Set(TOOL_WRONG_CALL_KINDS),
   end: new Set(["dismissed", "forgotten", "moot", "moved_on", "resolved", "retried"]),
-  command: new Set(["copy", "create", "insert", "read", "remove", "replace", "undo"]),
+  command: new Set(["read", ...WRITE_COMMAND_NAMES]),
   direction: new Set(["undo"]),
   finishReason: new Set(["end_turn", "error", "max_tokens", "stop_sequence", "tool_use"]),
   kind: new Set([
