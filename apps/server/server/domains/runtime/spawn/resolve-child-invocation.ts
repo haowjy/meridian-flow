@@ -12,7 +12,6 @@ import {
   type AgentRevision,
   type AgentRevisionBinding,
   type AgentRevisionStore,
-  namedSpawnRestriction,
   resolveInvocationConfiguration,
 } from "../../packages/index.js";
 import {
@@ -79,16 +78,6 @@ export async function resolveChildInvocation(
         error: meridianErrorFromSystem(
           "spawn_agent_not_found",
           `Agent "${requestedSlug}" is unavailable in the caller's retained graph`,
-        ),
-      };
-    }
-    const restriction = namedSpawnRestriction(childAgent.definition.metadata);
-    if (restriction) {
-      return {
-        ok: false,
-        error: meridianErrorFromSystem(
-          "spawn_agent_not_allowed",
-          `Cannot spawn Agent "${requestedSlug}". ${restriction}`,
         ),
       };
     }

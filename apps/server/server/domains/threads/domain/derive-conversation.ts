@@ -1,6 +1,6 @@
 import type { DraftId } from "@meridian/contracts";
 import { formatAddress } from "@meridian/contracts/address";
-import type { AgentSelection } from "@meridian/contracts/agents";
+import { type AgentSelection, DEFAULT_AGENT_SLUG } from "@meridian/contracts/agents";
 import type { Thread } from "@meridian/contracts/protocol";
 import type { ThreadId, TurnId, WorkId } from "@meridian/contracts/runtime";
 import type { ThreadOverrides } from "@meridian/contracts/threads";
@@ -506,14 +506,9 @@ async function resolveCollaboratorBinding(
   projectId: string,
   selection?: AgentSelection,
 ): Promise<AgentRevisionBinding> {
-  const chosen =
-    selection ??
-    (await deps.agentCatalog.list(userId, { projectId })).agents.find(
-      (item) => item.primary && item.selection && !item.unavailableReasons.length,
-    )?.selection;
-  if (!chosen) throw new AgentSelectionError("No available Agent");
-  const selected = await deps.agentCatalog.resolvePrimary(userId, chosen, projectId);
-  if (!selected.ok) throw new AgentSelectionError(chosen.definitionRevisionId);
+  const selected = await deps.agentCatalog.resolvePrimary(userId, selection, projectId);
+  if (!selected.ok)
+    throw new AgentSelectionError(selection?.definitionRevisionId ?? DEFAULT_AGENT_SLUG);
   return {
     revision: selected.revision,
     configuration: selected.configuration,

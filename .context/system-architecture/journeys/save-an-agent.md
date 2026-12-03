@@ -36,10 +36,11 @@ A name the catalog cannot resolve or a tool name Flow does not know is a warning
 
 Does: picks the Agent and sends a message.
 
-Sees: a saved Agent with no `mode` appears in the picker, and another Agent can spawn it
-if it names it in its roster. `mode: subagent` keeps the Agent out of the picker;
-`mode: primary` lets the writer pick it but prevents other Agents from spawning it.
-`user-invocable: false` also keeps it out of the picker.
+Sees: an Agent with no `mode` appears in the chat picker and in the subagent roster
+when another Agent lists it. `mode: primary` is shown in the chat picker and
+`mode: subagent` is shown in the subagent roster. A rostered Agent can still be
+spawned by name whether or not it appears in the prompt. `user-invocable: false`
+keeps an Agent out of the picker.
 
 The chat starts on the newest usable saved version of that Agent, even from a picker
 that was open before the Save. A running chat keeps its pinned Agent and skill files

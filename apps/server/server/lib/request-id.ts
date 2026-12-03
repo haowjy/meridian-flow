@@ -12,11 +12,12 @@ export function parseOptionalRequestId(value: unknown, field: string): ParsedReq
   return value === undefined ? undefined : requireRequestId(value, field);
 }
 
-export function requireAgentSelection(value: unknown): AgentSelection {
+export function parseOptionalAgentSelection(value: unknown): AgentSelection | undefined {
+  if (value === undefined) return undefined;
   const parsed = agentSelectionSchema.safeParse(value);
   if (parsed.success) return parsed.data;
   throw createError({
     statusCode: 400,
-    message: "`agentSelection` must contain canonical catalog and revision UUIDs",
+    message: "`agentSelection` must contain a slug and a canonical revision UUID",
   });
 }

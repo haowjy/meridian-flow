@@ -240,7 +240,7 @@ export type CreateThreadRequest = {
   draftId?: DraftId;
   projectId: string;
   title?: string;
-  agentSelection: AgentSelection;
+  agentSelection?: AgentSelection;
   workId?: WorkId | null;
   aiWriteMode?: AiWriteMode;
   overrides: ThreadOverrides;

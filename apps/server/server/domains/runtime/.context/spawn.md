@@ -12,11 +12,9 @@ and can't gate the run.
 ## Invocation
 
 A named spawn resolves only the parent's retained roster, including names
-explicitly listed with `model-invocable: false`. An Agent with no `mode` or
-with `mode: subagent` can be spawned. A `mode: primary` target is omitted from
-the model's roster; if called by its retained name, the tool explains the
-restriction before creating a child, even if an older prompt bake still lists
-the name. An unnamed spawn uses the generic child, not another saved Agent. Spawn overrides use the same deny
+explicitly listed with `model-invocable: false`. The prompt roster omits
+`mode: primary` entries; their retained names still resolve when called. An
+unnamed spawn uses the generic child, not another saved Agent. Spawn overrides use the same deny
 projection as Agent files: Mars capabilities and Flow tool names both work,
 and denies Flow cannot scope cover the whole tool. Unknown names add nothing.
 An effort off the Mars ladder leaves the child's own effort alone.

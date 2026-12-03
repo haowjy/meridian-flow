@@ -105,7 +105,7 @@ export function createSaveAgentsRegistration(
       type: "function",
       name: "save_agents",
       description:
-        "Save Agent packages so new chats use them. Edits to Agent files are not used until saved. A file with an error is not saved. The other files save, the rejected file's previous version stays in use if there is one, and the result tells you what to fix before saving again. Warnings do not stop a Save. Chats already running keep the version they started with. Leave `mode` out to allow both chats and spawns. Use `mode: primary` for chats only or `mode: subagent` for spawns only.",
+        "Save Agent packages so new chats use them. Edits to Agent files are not used until saved. A file with an error is not saved. The other files save, the rejected file's previous version stays in use if there is one, and the result tells you what to fix before saving again. Warnings do not stop a Save. Chats already running keep the version they started with. List an Agent in the chat picker with `mode: primary`, in the subagent roster with `mode: subagent`, or in both by leaving `mode` out.",
       inputSchema: modelToolSchema(SaveAgentsInputSchema),
     },
     input: SaveAgentsInputSchema,

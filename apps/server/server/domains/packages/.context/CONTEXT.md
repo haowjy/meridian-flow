@@ -165,17 +165,18 @@ is in the [Agent definition][definitions] and [package][packages] pages.
   version also stands in when the newest one cannot run, so Send is not refused over a later Save. Definition rows
   are written when a chat binds or a skill is invoked, never when the picker lists; the picker's ids
   are computed (`agentRevisionId`) from the saved packages compiled in memory. Rows are immutable and
-  shared by every account that has the same bytes; they are not collected yet.
+  shared by every account that has the same bytes; they are not collected yet. A chat create or
+  collaborator fork without a selection resolves the catalog winner for the same default slug as
+  the new-chat picker (General), not the first available Agent.
 - A level owns every name it contains, readable or not (`combine-agents.ts`): project over user over
   built-in; within a level the root wins silently over its packages, and two packages bringing one
   name are both renamed `name__package` while the bare name stays as an unavailable item. Rename uses
   the name before any rename for shadowing. All of it is computed over the saved versions, so a new
   project `critic` hides nothing until it is saved, and saving one import can rename another's Agent.
-- An Agent with no `mode` can start a chat or run as a subagent, depending on
-  how it starts. `mode: primary` allows chats only; `mode: subagent` allows
-  spawns only. `user-invocable: false` keeps an Agent out of writer selection.
-  `agent-invocation.ts` owns the role checks for selection, spawn, and the
-  roster shown to the model.
+- `mode` controls where an Agent is listed. `mode: primary` appears in the chat picker;
+  `mode: subagent` appears in the subagent roster; leaving `mode` out lists it in both.
+  `user-invocable: false` also keeps an Agent out of writer selection. A named spawn can
+  resolve any retained roster entry, including one not shown in the prompt.
 - `resolve-agent-names.ts` walks an Agent's reachable roster through those same catalog winners.
   If two imports in one level clash, an Agent in one of them can use its own package's item
   by the bare name. Other Agents must use an alias. A missing, broken or ambiguous reference
