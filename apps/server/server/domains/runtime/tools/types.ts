@@ -39,6 +39,8 @@ export interface ToolCallInput {
 
 export type ToolModelRoute = Pick<GenerateResult, "model" | "provider">;
 
+export type ConnectionGrant = { call: boolean; describe: boolean };
+
 export interface ToolExecutionContext {
   threadId: ThreadId;
   turnId: TurnId;
@@ -70,6 +72,8 @@ export interface ToolExecutionContext {
   model?: ModelInfo;
   modelRoute?: ToolModelRoute;
   policy?: ToolPolicy;
+  connectionGrant?: ConnectionGrant;
+  deferredTools?: readonly Tool[];
   advertisedTools?: readonly Tool[];
 }
 
@@ -110,8 +114,8 @@ export interface ToolHandlerContext {
   shownNames?: () => Promise<Uint8Array[]>;
   model?: ModelInfo;
   modelEdit?: ModelEditContext;
-  connectionToolAllowed?: boolean;
-  deferredTool?: (name: string) => Tool | undefined;
+  connectionGrant?: ConnectionGrant;
+  deferredTools?: readonly Tool[];
   reportWrongCall?: (kind: Extract<ToolWrongCallKind, "edit_not_found" | "edit_ambiguous">) => void;
 }
 

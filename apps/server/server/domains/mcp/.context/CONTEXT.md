@@ -109,9 +109,11 @@ connections are prompt text, not tool definitions.
   typed result (`McpRunResult`) lists every call. Limits are `SCRIPT_LIMITS`, which the tool
   description reads.
 - **Deferred built-ins.** `mcp_describe` and `mcp_call` resolve held deferred tool
-  names in the runtime before they look at connections. `mcp_describe` returns the
-  definition. `mcp_call` dispatches the same built-in as a direct call, without
-  connection records. `mcp_run` only calls connection tools: its script calls can
+  names in the runtime before they look at connections. `mcp_describe` returns
+  the definitions it finds and names any misses; the result fails only if it
+  found nothing. Refusals list held deferred tools and the connection tool IDs
+  the helper can access. `mcp_call` dispatches the same built-in as a direct call,
+  without connection records. `mcp_run` only calls connection tools: its script calls can
   overlap and have connection receipts, unlike normal built-in dispatch.
 - **After a compaction** each connection describe emits `McpDescribeAfterCompaction` (source
   `mcp.describe`, `responseId`, `names`, `ms`). The round trip it adds is the model response that

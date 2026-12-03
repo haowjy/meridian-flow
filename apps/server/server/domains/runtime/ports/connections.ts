@@ -37,7 +37,7 @@ export interface ConnectionsPort {
   ): Promise<{ turnId: string; toolCallId: string; line: string }[]>;
   call(
     caller: ConnectionToolCaller,
-    input: { id: string; arguments: JsonObject },
+    input: { id: string; arguments: JsonObject; heldDeferred: readonly string[] },
   ): Promise<{ result: McpCallResult; isError: boolean }>;
   run(
     caller: ConnectionToolCaller,
@@ -53,6 +53,6 @@ export interface ConnectionsPort {
   ): Promise<{ result: McpRunResult; isError: boolean }>;
   describe(
     caller: ConnectionToolCaller,
-    input: { names: string[] },
+    input: { names: string[]; heldDeferred: readonly string[] },
   ): Promise<{ result: McpDescribeResult; isError: boolean }>;
 }

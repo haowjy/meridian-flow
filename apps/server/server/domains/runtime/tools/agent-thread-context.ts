@@ -16,9 +16,8 @@ import type { ThreadRepository } from "../../threads/index.js";
 import { bindingNamesSkills } from "../loop/available-skills.js";
 import { readChainPermission } from "../loop/permissions/agent-chain.js";
 import { advertiseTools } from "../loop/permissions/tool-policy.js";
-import { isDeferredToolHelper } from "./mcp-tools.js";
 import { deferredToolDefinition } from "./tool-registry.js";
-import type { ToolRegistry } from "./types.js";
+import type { ConnectionGrant, ToolRegistry } from "./types.js";
 
 export interface AgentThreadTurnContext {
   agentSlug: string;
@@ -30,6 +29,7 @@ export interface AgentThreadTurnContext {
   subagentGuidance: string | undefined;
   permissionGuidance: string | undefined;
   policy: ToolPolicy;
+  connectionGrant: ConnectionGrant;
 }
 
 export interface ResolveAgentThreadTurnContextInput {
@@ -76,22 +76,20 @@ export async function resolveAgentThreadTurnContext(
   const permission = (await chainIsReadOnly(input, binding.configuration.permission))
     ? "read"
     : "edit";
-  const policy = withoutSkillToolWhenNoSkills(
+  const held = withoutSkillToolWhenNoSkills(
     projectToolPolicy(binding.configuration, input.thread.kind, permission),
     binding,
   );
   const returnResult = input.toolRegistry.getRegistration("return_result");
   const report = returnResult?.definition;
-  const tools = advertiseTools([...(input.baseTools ?? []), ...(report ? [report] : [])], policy);
-  const deferredTools = [...policy].flatMap((name) => {
-    const tool = deferredToolDefinition(input.toolRegistry, policy, tools, name);
+  const connectionGrant = { call: held.has("mcp_call"), describe: held.has("mcp_describe") };
+  const deferredTools = [...held].flatMap((name) => {
+    const tool =
+      name === report?.name ? undefined : deferredToolDefinition(input.toolRegistry, name);
     return tool ? [tool] : [];
   });
-  if (deferredTools.length) {
-    for (const tool of input.baseTools ?? []) {
-      if (isDeferredToolHelper(tool.name) && !policy.has(tool.name)) tools.push(tool);
-    }
-  }
+  const policy = deferredTools.length ? new Set([...held, "mcp_call", "mcp_describe"]) : held;
+  const tools = advertiseTools([...(input.baseTools ?? []), ...(report ? [report] : [])], policy);
   const agentBody = binding.revision?.definition.systemPrompt ?? GENERIC_AGENT_BODY;
   return {
     agentSlug: binding.revision?.slug ?? GENERIC_SUBAGENT_SLUG,
@@ -102,6 +100,7 @@ export async function resolveAgentThreadTurnContext(
     tools,
     deferredTools,
     policy,
+    connectionGrant,
     agentBody,
     appendPrompt: binding.invocationOverlay?.appendSystemPrompt,
     subagentGuidance: policy.has("return_result") ? SUBAGENT_GUIDANCE : undefined,

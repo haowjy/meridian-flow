@@ -1,4 +1,3 @@
-import type { ToolPolicy } from "@meridian/contracts/agents";
 import type { Tool } from "@meridian-flow/runtime/gateway";
 import type { ToolRegistration, ToolRegistry } from "./types.js";
 
@@ -46,13 +45,7 @@ export function createToolRegistry(options: CreateToolRegistryOptions = {}): Too
   };
 }
 
-export function deferredToolDefinition(
-  registry: ToolRegistry,
-  policy: ToolPolicy | undefined,
-  advertised: readonly Tool[],
-  name: string,
-): Tool | undefined {
-  if (!policy?.has(name) || advertised.some((tool) => tool.name === name)) return undefined;
+export function deferredToolDefinition(registry: ToolRegistry, name: string): Tool | undefined {
   const registration = registry.getRegistration(name);
   if (registration?.advertise === false && registration.execution.type === "server") {
     return registration.definition;

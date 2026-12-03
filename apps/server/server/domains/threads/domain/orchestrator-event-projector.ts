@@ -297,7 +297,10 @@ export function createOrchestratorEventProjector() {
             type: EventType.ACTIVITY_SNAPSHOT,
             activityType: "tool.executing",
             messageId: event.toolCallId,
-            content: { toolName: event.name },
+            content: {
+              toolName: event.name,
+              ...(event.deferredTool ? { deferredTool: event.deferredTool } : {}),
+            },
           }),
         ];
 

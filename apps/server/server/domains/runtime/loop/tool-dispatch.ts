@@ -56,7 +56,10 @@ export interface ToolDispatchDeps extends FrontierRecordingDeps {
 }
 
 export interface ToolDispatchContext
-  extends Pick<ToolExecutionContext, "policy" | "advertisedTools" | "modelRoute"> {
+  extends Pick<
+    ToolExecutionContext,
+    "policy" | "connectionGrant" | "deferredTools" | "advertisedTools" | "modelRoute"
+  > {
   workBinding?: ThreadWorkBinding;
   thread: Thread;
   lease: Lease;
@@ -120,6 +123,7 @@ export async function dispatchToolCall(
       type: "tool.executing",
       toolCallId: call.id,
       name: requested.name,
+      ...(builtin ? { deferredTool: builtin.name } : {}),
     },
   ]);
   if (ctx.signal?.aborted) {
@@ -356,6 +360,8 @@ export async function dispatchToolCall(
       turnId: ctx.currentTurn.id,
       responseIdentity: { modelResponseId: ctx.responseId },
       policy: ctx.policy,
+      connectionGrant: ctx.connectionGrant,
+      deferredTools: ctx.deferredTools,
       advertisedTools: ctx.advertisedTools,
       modelRoute: ctx.modelRoute,
       workBinding: ctx.workBinding,
@@ -414,9 +420,7 @@ export async function dispatchToolCall(
   }
   const persistedContent = execResult.content;
   const persistedIsError = execResult.isError;
-  const persistedMetadata = builtin
-    ? { ...execResult.metadata, deferredTool: builtin.name }
-    : execResult.metadata;
+  const persistedMetadata = execResult.metadata;
   const persistedResult = execResult.result;
 
   await testHook("block.beforeStore");

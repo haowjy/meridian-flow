@@ -21,7 +21,6 @@ import {
 } from "./invalid-arguments.js";
 import { isMeridianErrorValue, renderRefusal } from "./refusal.js";
 import { jsonContent, textContent } from "./tool-content.js";
-import { deferredToolDefinition } from "./tool-registry.js";
 import type {
   ModelEditHandlerResult,
   RequestToolHandlerContext,
@@ -431,8 +430,8 @@ export function createToolExecutor(
         turnId: ctx.turnId as string,
         responseIdentity: ctx.responseIdentity,
         agentSlug: ctx.agentSlug,
-        connectionToolAllowed: ctx.policy?.has(call.name),
-        deferredTool: (name) => deferredToolDefinition(registry, ctx.policy, advertised(), name),
+        connectionGrant: ctx.connectionGrant,
+        deferredTools: ctx.deferredTools,
         reportWrongCall,
         ...(ctx.frontiers ? { frontiers: ctx.frontiers } : {}),
         ...(ctx.shownNames ? { shownNames: ctx.shownNames } : {}),

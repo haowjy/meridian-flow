@@ -99,10 +99,9 @@ function hasCommandProperty(schema: JsonValue | undefined): boolean {
 
 export function bakeIsStale(bake: PromptBake): boolean {
   return (
-    bake.composedSystemPrompt.includes("Tools you can call by name\nCall these tools directly.") ||
-    (Array.isArray(bake.bakedTools) &&
-      bake.bakedTools.some(
-        (tool) => isObject(tool) && tool.name === "write" && hasCommandProperty(tool.inputSchema),
-      ))
+    Array.isArray(bake.bakedTools) &&
+    bake.bakedTools.some(
+      (tool) => isObject(tool) && tool.name === "write" && hasCommandProperty(tool.inputSchema),
+    )
   );
 }

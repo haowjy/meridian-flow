@@ -1,4 +1,3 @@
-import type { ToolPolicy } from "@meridian/contracts/agents";
 import type { McpBakedConnection } from "@meridian/contracts/mcp";
 import type { ThreadId, TurnId } from "@meridian/contracts/runtime";
 import type { Block, PromptBake, Thread, Turn } from "@meridian/contracts/threads";
@@ -117,7 +116,6 @@ export interface AssembledNextTurnContext {
   systemPrompt: string;
   livePaths?: string;
   tools: Tool[];
-  policy: ToolPolicy;
   agentContext: NonNullable<AssembleNextTurnContextInput["agentContext"]>;
   gatewayParams: Pick<GenerateRequest, "model" | "reasoning">;
   resolvedModel: ModelInfo | null;
@@ -159,7 +157,8 @@ export async function composeLivePromptBake(
     thread.id as ThreadId,
   );
   const connections: ConnectionBake =
-    agentContext.policy.has("mcp_call") && input.connections
+    (agentContext.connectionGrant.call || agentContext.connectionGrant.describe) &&
+    input.connections
       ? await input.connections.bake(thread)
       : { bakedConnections: [], catalogue: null };
   const composedSystemPrompt = assembleComposedSystemPrompt({
@@ -382,7 +381,6 @@ export async function prepareNextTurnContext(
     recordedCalls: await recordedConnectionCalls(input.connections, thread.id, modelHistory),
     promptCacheKey: cacheKeyOwner,
     eventSink: input.eventSink,
-    policy: agentContext.policy,
     agentContext,
     gatewayParams,
     resolvedModel: resolvedModel ?? null,

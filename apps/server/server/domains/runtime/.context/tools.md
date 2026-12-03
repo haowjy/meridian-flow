@@ -13,10 +13,12 @@ Composition supplies every core handler; schema-only stubs are not advertised.
 A held registration with `advertise: false` that is absent from the tool list is
 deferred, not disabled. The bake names it beside the connection catalogue. The
 model calls it by name, directly or through `mcp_call`, and reads its schema through
-`mcp_describe`. Holding any deferred tool advertises both helpers without granting
-access to connections. Both call forms use the same dispatcher and executor; an
-argument error includes the built-in's schema. Stored results keep the provider's
-call name for model replay and identify the built-in for chat and thread history.
+`mcp_describe`. Holding any deferred tool adds both helpers to the callable
+policy. The connection grant comes from the Agent's original policy, before
+adding helpers. Both call forms use the same dispatcher and executor; an
+argument error includes the built-in's schema. The tool use keeps the provider's
+call name for replay and records the resolved built-in for chat and thread
+history. The live event carries that name when execution starts.
 `save_agents` is deferred. `return_result` is also registered with
 `advertise: false`, but it is not deferred: `agent-thread-context.ts` adds it to
 the advertised tools of a subagent that holds it.

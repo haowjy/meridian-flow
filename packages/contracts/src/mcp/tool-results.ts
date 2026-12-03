@@ -3,12 +3,19 @@ import type { JsonObject, JsonValue, StoredDocumentMediaPart } from "../threads/
 export function deferredCallTarget(
   name: string,
   input: JsonValue | undefined,
-  metadata: JsonValue | undefined,
+  deferredTool: JsonValue | undefined,
 ): { name: string; arguments: JsonObject } | undefined {
-  if (name !== "mcp_call" || !record(metadata) || !record(input)) return;
-  const target = metadata.deferredTool;
-  if (typeof target !== "string" || input.tool !== target) return;
-  return { name: target, arguments: record(input.arguments) ? input.arguments : {} };
+  if (name !== "mcp_call" || typeof deferredTool !== "string") return;
+  let wrapper = input;
+  if (typeof wrapper === "string") {
+    try {
+      wrapper = JSON.parse(wrapper) as JsonValue;
+    } catch {
+      return;
+    }
+  }
+  if (!record(wrapper) || wrapper.tool !== deferredTool) return;
+  return { name: deferredTool, arguments: record(wrapper.arguments) ? wrapper.arguments : {} };
 }
 
 function record(value: JsonValue | undefined): value is JsonObject {

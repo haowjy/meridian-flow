@@ -141,7 +141,7 @@ export function describeBlock(input: {
       | JsonObject
       | undefined;
     const wireName = String(content.toolName ?? result?.toolName ?? "unknown");
-    const target = deferredCallTarget(wireName, call?.input, result?.metadata);
+    const target = deferredCallTarget(wireName, call?.input, call?.deferredTool);
     const name = target?.name ?? wireName;
     const registration = registry.getRegistration(name);
     const args = orderLikeSchema(

@@ -33,10 +33,6 @@ const CallInputSchema = z
   })
   .strict();
 
-export function isDeferredToolHelper(name: string): boolean {
-  return name === "mcp_call" || name === "mcp_describe";
-}
-
 export function deferredBuiltinCall(
   call: ToolCallInput,
   held: (name: string) => boolean,
@@ -82,6 +78,13 @@ function callerOf(ctx: ToolHandlerContext) {
   };
 }
 
+function unknownTool(name: string, held: readonly string[]): string {
+  const available = held.length
+    ? `Available tools: ${held.join(", ")}.`
+    : "No tools are available here.";
+  return `This chat holds no tool ${JSON.stringify(name)}. ${available}`;
+}
+
 async function describeTools(
   connections: ConnectionsPort,
   ctx: ToolHandlerContext,
@@ -90,14 +93,16 @@ async function describeTools(
   const builtin: McpDescribeResult = { items: [], text: "" };
   const external: string[] = [];
   const definitions: string[] = [];
+  const deferred = ctx.deferredTools ?? [];
+  const held = deferred.map((tool) => tool.name);
   for (const name of names) {
-    const tool = ctx.deferredTool?.(name);
+    const tool = deferred.find((tool) => tool.name === name);
     if (tool) {
       builtin.items.push({ name, kind: "tool", connection: null, tool: name });
       definitions.push(`${name} — ${tool.description}\n${renderInputSchema(tool)}`);
-    } else if (ctx.connectionToolAllowed === false) {
+    } else if (!ctx.connectionGrant?.describe) {
       builtin.items.push({ name, kind: "unknown", connection: null, tool: null });
-      definitions.push(`This chat holds no deferred tool ${JSON.stringify(name)}.`);
+      definitions.push(unknownTool(name, held));
     } else {
       external.push(name);
     }
@@ -105,12 +110,15 @@ async function describeTools(
 
   builtin.text = definitions.join("\n\n---\n\n");
   if (!external.length) {
-    return { result: builtin, isError: builtin.items.some((item) => item.kind === "unknown") };
+    return { result: builtin, isError: builtin.items.every((item) => item.kind === "unknown") };
   }
-  const described = await connections.describe(callerOf(ctx), { names: external });
+  const described = await connections.describe(callerOf(ctx), {
+    names: external,
+    heldDeferred: held,
+  });
   if (!builtin.items.length) return described;
   return {
-    isError: described.isError,
+    isError: false,
     result: {
       items: [...builtin.items, ...described.result.items],
       text: [builtin.text, described.result.text].join("\n\n---\n\n"),
@@ -191,16 +199,23 @@ export function createMcpToolRegistrations(connections: ConnectionsPort): ToolRe
         type: "server",
         handler: async (input: unknown, ctx: ToolHandlerContext) => {
           const parsed = input as z.output<typeof CallInputSchema>;
-          if (ctx.connectionToolAllowed === false) {
-            return {
-              isError: true as const,
-              output: {
-                message: `This chat holds no deferred tool ${JSON.stringify(parsed.tool)}.`,
-              },
+          const held = ctx.deferredTools?.map((tool) => tool.name) ?? [];
+          if (!ctx.connectionGrant?.call) {
+            const result: McpCallResult = {
+              id: parsed.tool,
+              arguments: parsed.arguments as JsonObject,
+              connection: null,
+              tool: null,
+              recordId: null,
+              outcome: "unknown_tool",
+              code: "mcp_unknown_tool",
+              message: unknownTool(parsed.tool, held),
             };
+            return { isError: true as const, output: result };
           }
           const { result, isError } = await connections.call(callerOf(ctx), {
             id: parsed.tool,
+            heldDeferred: held,
             arguments: parsed.arguments as JsonObject,
           });
           return isError ? { isError: true as const, output: result } : result;

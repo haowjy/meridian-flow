@@ -61,7 +61,7 @@ export function viewAssistantTurn(turn: Pick<Turn, "blocks" | "status">): Assist
   if (cached?.status === turn.status) return cached.view;
   const blocks = [...turn.blocks].sort((a, b) => a.sequence - b.sequence);
   const direct = directResultsForTurn(blocks);
-  const segments = groupDeliverySegments(blocks);
+  const segments = groupDeliverySegments(blocks, turn.status === "streaming");
   const tools = segments.flatMap((segment) =>
     segment.kind === "tool" ? [segment.tool] : segment.kind === "tool-run" ? segment.tools : [],
   );

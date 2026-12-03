@@ -83,8 +83,7 @@ it appends a complete system turn with the new bake ID and no blocks, so neither
 the writer nor the model gets a transcript message. Earlier cutoffs keep their
 old bake, and the first request using the new bake predicts a cold prefix.
 At run start, before the next reservation captures the active leaf, Flow replaces
-a bake whose advertised `write` schema still contains `command` or whose deferred
-tool section only tells the model to call tools directly. A current bake,
+a bake whose advertised `write` schema still contains `command`. A current bake,
 including one for an Agent without document edit tools, stays frozen. Preview and
 preflight do not persist bakes. There is no sweep; each affected chat pays for one
 cold prefix on its next run.
