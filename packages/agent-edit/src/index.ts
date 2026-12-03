@@ -26,7 +26,6 @@ export type {
 export {
   applyToolInputAliases,
   DeleteToolInputSchema,
-  DOCUMENT_NAMES_DESCRIPTION,
   DocumentVersionSchema,
   editToolInputSchema,
   MoveToolInputSchema,

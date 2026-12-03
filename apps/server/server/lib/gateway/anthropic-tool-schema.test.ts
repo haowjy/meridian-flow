@@ -8,12 +8,6 @@ import { expect, it } from "vitest";
 import { WorkCommandSchema } from "../../domains/runtime/tools/core-tools.js";
 import { modelToolSchema } from "../../domains/runtime/tools/model-tool-schema.js";
 
-const skillTool = {
-  type: "function" as const,
-  name: "skill",
-  description: "Load a skill",
-};
-
 type WireTool = { input_schema: { properties: Record<string, { description: string }> } };
 
 async function wireTools(
@@ -80,70 +74,68 @@ async function wireTools(
   }
 }
 
-it("projects the Work union for Anthropic without rewriting flat edit fields", async () => {
-  {
-    const inputSchema = modelToolSchema(WorkCommandSchema);
-    const original = structuredClone(inputSchema);
-    const request = {
-      promptCacheRetention: "short" as const,
-      tools: [{ ...skillTool, inputSchema }],
-    };
-    const tools = await wireTools(
-      request,
-      { id: "claude-sonnet-5-5", maxOutputTokens: 128_000 },
-      "anthropic",
-    );
-    const advertised = tools[0];
-    const branches = inputSchema.oneOf as Array<{
-      description: string;
-      required: string[];
-      properties: Record<string, { const?: string; description?: string }>;
-    }>;
-    for (const branch of branches) {
-      const command = branch.properties.command.const;
-      const guidance = advertised.input_schema.properties.command.description;
-      expect(guidance).toContain(`${command}: ${branch.description}`);
-      expect(guidance).toContain(`Required fields: ${branch.required.join(", ")}.`);
-      expect(guidance).toContain(`Allowed fields: ${Object.keys(branch.properties).join(", ")}.`);
-      for (const [field, schema] of Object.entries(branch.properties)) {
-        expect(advertised.input_schema.properties[field].description).toContain(`[${command}]`);
-        if (schema.description)
-          expect(advertised.input_schema.properties[field].description).toContain(
-            schema.description,
-          );
-      }
-    }
-    expect(advertised.input_schema).not.toHaveProperty("oneOf");
-    const { oneOf, ...root } = inputSchema;
-    const anyOfRequest = {
-      ...request,
-      tools: [{ ...skillTool, inputSchema: { ...root, anyOf: oneOf } }],
-    };
-    const anyOfTools = await wireTools(
-      anyOfRequest,
-      { id: "claude-sonnet-5-5", maxOutputTokens: 128_000 },
-      "anthropic",
-    );
-    expect(anyOfTools[0]).toHaveProperty("input_schema", advertised.input_schema);
-    const deepseekTools = await wireTools(
-      request,
-      { id: "deepseek-flash", maxOutputTokens: 65_536 },
-      "deepseek",
-    );
-    expect(deepseekTools[0]).toHaveProperty("input_schema", original);
-    expect(inputSchema).toEqual(original);
-  }
-
-  const inputSchema = modelToolSchema(editToolInputSchema(hashlineView.descriptions));
+it("projects a frozen Work union but sends flat schemas unchanged", async () => {
+  const branches = [
+    {
+      type: "object",
+      additionalProperties: false,
+      description: "List Works.",
+      required: ["command"],
+      properties: { command: { const: "list" }, archived: { type: "boolean" } },
+    },
+    {
+      type: "object",
+      additionalProperties: false,
+      description: "Show one Work.",
+      required: ["command", "work"],
+      properties: {
+        command: { const: "show" },
+        work: { type: "string", description: "Work handle." },
+      },
+    },
+  ];
+  const work = {
+    type: "function" as const,
+    name: "work",
+    description: "Manage Works",
+    inputSchema: modelToolSchema(WorkCommandSchema),
+  };
+  const edit = {
+    type: "function" as const,
+    name: "edit",
+    description: "Edit a document",
+    inputSchema: modelToolSchema(editToolInputSchema(hashlineView.descriptions)),
+  };
   const request = {
     promptCacheRetention: "short" as const,
-    tools: [{ ...skillTool, inputSchema }],
+    tools: [{ ...work, name: "old_work", inputSchema: { oneOf: branches } }, work, edit],
   };
-  const tools = await wireTools(
-    request,
-    { id: "claude-sonnet-5-5", maxOutputTokens: 128_000 },
+  const model = { id: "claude-sonnet-5-5", maxOutputTokens: 128_000 };
+  const [frozen, flatWork, flatEdit] = await wireTools(request, model, "anthropic");
+  const guidance = frozen.input_schema.properties.command.description;
+  expect(guidance).toContain("list: List Works.");
+  expect(guidance).toContain("show: Show one Work.");
+  expect(guidance).toContain("Required fields: command, work.");
+  expect(guidance).toContain("Allowed fields: command, archived.");
+  expect(frozen.input_schema.properties.work.description).toContain("[show]");
+  expect(frozen.input_schema.properties.work.description).toContain("Work handle.");
+  expect(frozen.input_schema).not.toHaveProperty("oneOf");
+  expect(flatWork.input_schema).toEqual(work.inputSchema);
+  expect(flatWork.input_schema).not.toHaveProperty("oneOf");
+  expect(flatEdit.input_schema).toEqual(edit.inputSchema);
+
+  const anyOfTools = await wireTools(
+    { ...request, tools: [{ ...work, inputSchema: { anyOf: branches } }] },
+    model,
     "anthropic",
   );
-  expect(tools[0]).toHaveProperty("input_schema", inputSchema);
-  expect(Object.keys(tools[0].input_schema.properties)).toEqual(["path", "edits"]);
+  expect(anyOfTools[0].input_schema).toEqual(frozen.input_schema);
+  const deepseekTools = await wireTools(
+    request,
+    { id: "deepseek-flash", maxOutputTokens: 65_536 },
+    "deepseek",
+  );
+  expect(deepseekTools.map((tool) => tool.input_schema)).toEqual(
+    request.tools.map((tool) => tool.inputSchema),
+  );
 });

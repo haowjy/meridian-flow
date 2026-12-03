@@ -12,24 +12,14 @@ const DescribeInputSchema = z
       .array(z.string().min(1))
       .min(1)
       .max(20)
-      .describe(
-        "A built-in name like save_agents, a connection tool id like notes/search_notes, or a connection name to list its tools.",
-      ),
+      .describe("Names (e.g. save_agents, notes/search_notes, notes)."),
   })
   .strict();
 
 const CallInputSchema = z
   .object({
-    tool: z
-      .string()
-      .min(1)
-      .describe(
-        "A deferred built-in name like save_agents, or a connection tool id like notes/search_notes.",
-      ),
-    arguments: z
-      .record(z.string(), z.unknown())
-      .default({})
-      .describe("The tool's arguments, as its input schema says."),
+    tool: z.string().min(1).describe("Tool name (e.g. save_agents or notes/search_notes)."),
+    arguments: z.record(z.string(), z.unknown()).default({}),
   })
   .strict();
 
@@ -46,23 +36,15 @@ export function deferredBuiltinCall(
 
 const RunInputSchema = z
   .object({
-    code: z.string().min(1).describe("The JavaScript to run: the body of an async function."),
+    code: z.string().min(1),
   })
   .strict();
 
 const runDescription = (limits: ScriptLimitsPort) =>
-  `Run JavaScript that calls connection tools. For deferred built-ins, use mcp_call instead. The code is the body of an async function: use await, and return the value you want back, as JSON.
-
-Call a tool with: await call("<connection>/<tool>", { ...arguments })
-A call gives back the tool's result, already parsed: an object, an array or text. A wrong field name gives an empty result, not an error. A call that fails throws an Error with the server's message.
-
-Nothing else exists: no import, require, fetch, timers or files. console.log is kept and shown after the result. Type annotations are allowed.
-Limits: ${limits.wallMs / 1000} seconds, ${limits.maxValueBytes / 1_000_000} MB returned.
-
-Example:
-const found = await call("pubmed/pubmed_search_articles", { query: "CRISPR base editing", maxResults: 200 });
-const full = await call("pubmed/pubmed_fetch_articles", { pmids: found.pmids });
-return full.articles.filter(a => a.abstractText?.includes("off-target")).map(a => ({ pmid: a.pmid, title: a.title }));`;
+  `Run an async JavaScript function body; return JSON. Use mcp_call for deferred built-ins.
+await call("<connection>/<tool>", { ...args }) returns a parsed object, array or text. A wrong field name gives an empty result, not an error. Failed calls throw the server's error.
+No imports, fetch, timers or files. Type annotations are allowed. console.log follows the result.
+Limits: ${limits.wallMs / 1000} seconds, ${limits.maxValueBytes / 1_000_000} MB returned.`;
 
 const text = (value: string): ToolContentPart => ({ type: "text", text: value || '""' });
 
