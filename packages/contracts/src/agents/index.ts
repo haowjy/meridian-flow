@@ -30,6 +30,7 @@ export type AgentLevel = "builtin" | "user" | "project";
 const agentModelDefaultSchema = z.object({
   model: z.string(),
   effort: reasoningLevelSchema.nullable(),
+  when: z.string().nullable().optional(),
 });
 export type AgentModelDefault = z.infer<typeof agentModelDefaultSchema>;
 
@@ -42,6 +43,7 @@ export interface AgentCatalogItem {
   model: string | null;
   effort: ReasoningLevel | null;
   modelDefaults?: AgentModelDefault[];
+  nameWarnings?: AgentFinding[];
   primary: boolean;
   level: AgentLevel;
   shadows: AgentLevel[];
@@ -63,6 +65,7 @@ export const agentCatalogSchema = z.object({
       model: z.string().nullable(),
       effort: reasoningLevelSchema.nullable(),
       modelDefaults: z.array(agentModelDefaultSchema).optional(),
+      nameWarnings: z.array(agentFindingSchema).optional(),
       primary: z.boolean(),
       level: agentLevelSchema,
       shadows: z.array(agentLevelSchema),
@@ -123,6 +126,7 @@ export const threadAgentSchema = z.object({
   defaultModel: z.string().optional(),
   defaultEffort: reasoningLevelSchema.nullable().optional(),
   modelDefaults: z.array(agentModelDefaultSchema).optional(),
+  nameWarnings: z.array(agentFindingSchema).optional(),
   unavailableReasons: z.array(z.string()),
 });
 export type ThreadAgent = z.infer<typeof threadAgentSchema>;

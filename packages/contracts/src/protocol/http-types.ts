@@ -185,7 +185,7 @@ export function isProjectContextTreeScheme(value: unknown): value is ProjectCont
   );
 }
 
-export type AccountSettings = import("../preferences/index.js").AccountAppearancePreferences;
+export type { AccountSettings } from "../preferences/index.js";
 
 export type AuthenticatedUser = {
   userId: UserId;
