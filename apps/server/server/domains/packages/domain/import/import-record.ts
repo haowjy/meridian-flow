@@ -11,6 +11,7 @@ const taken = z.object({
   version: named.optional(),
   subpath: named.optional(),
   commit: named,
+  content: z.object({ url: named, commit: named, subpath: named.optional() }).optional(),
   translator: named,
   baseline: named.optional(),
   unresolved: named.optional(),

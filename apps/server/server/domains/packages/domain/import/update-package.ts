@@ -35,7 +35,7 @@ import {
   reachableDependencies,
 } from "./level-imports.js";
 import { fileAt, planUndoUpdate, planUpdate } from "./plan-update.js";
-import { resolveLevel } from "./resolve-level.js";
+import { resolvedContent, resolveLevel } from "./resolve-level.js";
 import { hasPrevious, updateHistory } from "./update-history.js";
 import {
   failImport as fail,
@@ -119,16 +119,14 @@ export function createPackageUpdater({
               answer: fail("import_unreadable", "import.toml doesn't name an upstream source."),
             };
           const old = await load(record.taken.baseline);
-          const resolved = record.plugin
-            ? { dependencies: [] }
-            : await resolveLevel({
-                fetcher,
-                budget,
-                baseline: ({ taken }) => load(taken.baseline),
-                held: here.held,
-                focus: { record, files: old ?? target.entry.files },
-                refresh: [record.name],
-              });
+          const resolved = await resolveLevel({
+            fetcher,
+            budget,
+            baseline: ({ taken }) => load(taken.baseline),
+            held: here.held,
+            focus: { record, files: old ?? target.entry.files },
+            refresh: [record.name],
+          });
 
           let upstream: Files;
           let taken: ImportTaken;
@@ -140,6 +138,7 @@ export function createPackageUpdater({
               version: row.version ?? undefined,
               commit,
               subpath: row.subpath ?? undefined,
+              content: resolvedContent(row),
               translator: MARS_VERSION,
               unresolved: resolved.unresolved,
             };
@@ -155,7 +154,7 @@ export function createPackageUpdater({
             const fetched = await fetchForImport(fetcher, source, budget);
             if (!fetched.ok) return { answer: fetched };
             const translated = importSource(fetched.tree, source);
-            if (record.plugin && translated.plugin !== record.plugin)
+            if (record.plugin && translated.plugin?.name !== record.plugin)
               return {
                 answer: fail(
                   "plugin_not_found",
@@ -168,6 +167,7 @@ export function createPackageUpdater({
               version: fetched.tree.ref ?? undefined,
               commit: fetched.tree.commit,
               subpath: translated.subpath,
+              content: translated.plugin?.content,
               translator: MARS_VERSION,
               unresolved: resolved.unresolved,
             };
@@ -188,6 +188,7 @@ export function createPackageUpdater({
             const moved =
               !current ||
               current.taken.commit !== next.commit ||
+              !isDeepStrictEqual(current.taken.content, next.content) ||
               current.taken.translator !== next.translator ||
               current.taken.unresolved !== next.unresolved;
             if (!recordOnly && !moved && (!baseline || isDeepStrictEqual(baseline, upstream)))
@@ -236,6 +237,7 @@ export function createPackageUpdater({
                     version: row.version ?? undefined,
                     commit,
                     subpath: row.subpath ?? undefined,
+                    content: resolvedContent(row),
                     translator: MARS_VERSION,
                     unresolved: here.held.get(name)?.record?.taken.unresolved,
                   },
