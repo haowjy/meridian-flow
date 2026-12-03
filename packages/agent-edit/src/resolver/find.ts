@@ -118,7 +118,7 @@ function serializeScopeBlocks(ctx: FindContext, scope: BlockScope): SerializedBl
   });
 }
 
-export function canonicalMarkdown(codec: AgentEditCodec, text: string): string | undefined {
+function canonicalMarkdown(codec: AgentEditCodec, text: string): string | undefined {
   let parsed: ReturnType<AgentEditCodec["parse"]>;
   try {
     parsed = codec.parse(text);

@@ -74,10 +74,8 @@ export type {
 } from "./tool/types.js";
 export type {
   BlockScope,
-  DocumentNumbering,
   DocumentView,
   DocumentViewDescriptions,
-  PositionalScope,
   ScopeRequest,
   ScopeResult,
 } from "./view/document-view.js";

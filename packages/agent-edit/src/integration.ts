@@ -9,7 +9,6 @@ export {
   documentObservation,
   type ObserveCut,
   observeCut,
-  observeDocument,
 } from "./document-observation.js";
 export type {
   FrontierLookup,
