@@ -44,25 +44,35 @@ export const encodeDelta = (delta: ShownDelta): Uint8Array =>
 export const decodeDelta = (bytes: Uint8Array): ShownDelta =>
   JSON.parse(new TextDecoder().decode(bytes)) as ShownDelta;
 
-function shownAt(shown: NamesShown, folder: string, name: string): string | null | undefined {
-  const names = shown.names.get(folder);
+const folderKey = (list: string, folder: string): string => `${list}\0${folder}`;
+
+function shownAt(
+  shown: NamesShown,
+  list: string,
+  folder: string,
+  name: string,
+): string | null | undefined {
+  const key = folderKey(list, folder);
+  const names = shown.names.get(key);
   if (names?.has(name)) return names.get(name);
-  return shown.whole.has(folder) ? null : undefined;
+  return shown.whole.has(key) ? null : undefined;
 }
 
 export function listingDelta(
+  list: string,
   projection: TreeProjection,
   folder: string,
   visible: (node: TreeNode) => boolean = () => true,
 ): ShownDelta {
-  const above = printedDelta(projection, [folder]);
+  const above = printedDelta(list, projection, [folder]);
+  const key = folderKey(list, folder);
   return {
-    whole: [folder],
+    whole: [key],
     names: [
       ...above.names,
       ...childrenOf(projection, folder)
         .filter(visible)
-        .map((node): [string, string, string] => [folder, segmentOf(node), node.id]),
+        .map((node): [string, string, string] => [key, segmentOf(node), node.id]),
     ],
   };
 }
@@ -98,6 +108,7 @@ export type Resolution =
   | { kind: "not_a_folder"; node: TreeNode; at: number };
 
 export function resolveShown(
+  list: string,
   projection: TreeProjection,
   shown: NamesShown,
   root: string,
@@ -127,7 +138,7 @@ export function resolveShown(
       for (name of candidates(written, last, path.folder)) {
         const now =
           childAtSegment(kids, name, last ? undefined : "folder") ?? inTrashAt(kids, name);
-        const was = shownAt(shown, folder, name);
+        const was = shownAt(shown, list, folder, name);
         const previous = was ? projection.nodes.get(was) : undefined;
         const meant = previous && allowed(previous) ? previous : undefined;
         if (was && !meant && now) return { kind: "other_version", folder, name };
@@ -150,7 +161,11 @@ export function resolveShown(
   return { kind: "node", node, along, parent: folder, trashed };
 }
 
-export function printedDelta(projection: TreeProjection, ids: Iterable<string>): ShownDelta {
+export function printedDelta(
+  list: string,
+  projection: TreeProjection,
+  ids: Iterable<string>,
+): ShownDelta {
   const names: Array<[string, string, string | null]> = [];
   const seen = new Set<string>();
   for (const id of ids)
@@ -160,20 +175,29 @@ export function printedDelta(projection: TreeProjection, ids: Iterable<string>):
       node = node.parent === ROOT ? undefined : projection.nodes.get(node.parent)
     ) {
       seen.add(node.id);
-      names.push([node.parent, segmentOf(node), node.id]);
+      names.push([folderKey(list, node.parent), segmentOf(node), node.id]);
     }
   return { whole: [], names };
 }
 
 export function changeDelta(
+  list: string,
   emptied: ReadonlyArray<{ folder: string; name: string }>,
   filled: ReadonlyArray<{ folder: string; name: string; node: string }>,
 ): ShownDelta {
   return {
     whole: [],
     names: [
-      ...emptied.map(({ folder, name }): [string, string, null] => [folder, name, null]),
-      ...filled.map(({ folder, name, node }): [string, string, string] => [folder, name, node]),
+      ...emptied.map(({ folder, name }): [string, string, null] => [
+        folderKey(list, folder),
+        name,
+        null,
+      ]),
+      ...filled.map(({ folder, name, node }): [string, string, string] => [
+        folderKey(list, folder),
+        name,
+        node,
+      ]),
     ],
   };
 }

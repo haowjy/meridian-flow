@@ -166,7 +166,9 @@ its records admitted at the call; nothing waits for the reply's save, and a fail
 what its calls did. A path resolves through the
 names the model was shown: `ls` and every tree result record, per chat, which name meant
 which node (host-only evidence, `observation_frontiers` room `tree`, never shown to the
-model), so a stale path reaches the node the model meant, wherever it is now (the call says in
+model). Evidence is keyed by tree list and folder, not by the mount spelling, so root listings
+in one Space do not change path lookup in another. A stale path reaches the node the model
+meant, wherever it is now (the call says in
 `concurrent` what others did to it), and a call's end that is already true is `already`.
 A name shown in the other view and reused in this one names nothing. Every tool that prints a path
 records exactly the names it printed, from the nodes that produced them (`printedDelta`), and

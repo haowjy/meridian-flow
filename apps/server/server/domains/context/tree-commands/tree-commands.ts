@@ -128,16 +128,17 @@ const nodeUri = (cx: Context, projection: TreeProjection, node: TreeNode) =>
   uriOf(cx.area, pathNames(projection, node.id), node.kind === "folder");
 
 function resolveInArea(
+  cx: Pick<Context, "scope" | "shown">,
   area: string,
   projection: TreeProjection,
-  shown: NamesShown,
   root: string,
   path: { segments: readonly string[]; folder: boolean },
 ): Resolution {
   const mounted = parseToolAddress(area)?.mount.kind === "mount";
   return resolveShown(
+    cx.scope.list,
     projection,
-    shown,
+    cx.shown,
     root,
     path,
     mounted ? (node) => visibleMountedPath(pathNames(projection, node.id).join("/")) : undefined,
@@ -308,7 +309,7 @@ function destinationParent(
       kind: "found",
       destination: { parent: to.root, missing: [], trashed: [], through: [] },
     };
-  const found = resolveInArea(to.area, projection, cx.shown, to.root, {
+  const found = resolveInArea(cx, to.area, projection, to.root, {
     segments: folders,
     folder: true,
   });
@@ -381,7 +382,7 @@ function placeFor(
   const sibling =
     name === undefined
       ? undefined
-      : resolveInArea(cx.area, projection, cx.shown, parent, {
+      : resolveInArea(cx, cx.area, projection, parent, {
           segments: [name],
           folder: written.folder,
         });
@@ -469,7 +470,7 @@ function decideMove(
   const { scope } = cx;
   const projection = scope.writer.view(scope.view);
   const source = pathFrom(cx, from);
-  const found = resolveInArea(source.area, projection, cx.shown, source.root, source);
+  const found = resolveInArea(cx, source.area, projection, source.root, source);
   const fromUri = uriOfPath(cx, from);
   if (found.kind === "purged")
     return {
@@ -614,7 +615,7 @@ export type PathReach =
   | { kind: "unresolved" };
 
 export function reachPath(
-  scope: Pick<TreeScope, "writer" | "view" | "root">,
+  scope: Pick<TreeScope, "list" | "writer" | "view" | "root">,
   area: string,
   shown: NamesShown,
   path: string,
@@ -630,7 +631,7 @@ export function reachPath(
     concurrent: new Map(),
   };
   const projection = scope.writer.view(scope.view);
-  const found = resolveInArea(area, projection, shown, scope.root, pathFrom(cx, path));
+  const found = resolveInArea(cx, area, projection, scope.root, pathFrom(cx, path));
   if (found.kind === "purged" || found.kind === "other_version")
     return options.destination ? { kind: "unresolved" } : { kind: "gone", why: found.kind };
   if (found.kind !== "node" || found.node.kind === "mount") return { kind: "unresolved" };
@@ -647,18 +648,18 @@ export function reachPath(
       entries: childrenOf(projection, found.node.id).length,
     },
     uri: nodeUri(cx, projection, found.node),
-    delta: printedDelta(projection, [found.node.id]),
+    delta: printedDelta(scope.list, projection, [found.node.id]),
     ...(kept ? { kept } : {}),
   };
 }
 
 export function folderHolds(
-  scope: Pick<TreeScope, "writer" | "view">,
+  scope: Pick<TreeScope, "list" | "writer" | "view">,
   shown: NamesShown,
 ): (folder: string, rest: string) => boolean {
   const projection = scope.writer.view(scope.view);
   return (folder, rest) => {
-    const found = resolveShown(projection, shown, folder, splitSegments(rest));
+    const found = resolveShown(scope.list, projection, shown, folder, splitSegments(rest));
     return found.kind === "node" && found.trashed.length === 0;
   };
 }
@@ -714,7 +715,7 @@ export function runTreeCommand(
       const leaf = path.segments.at(-1);
       if (leaf === undefined)
         return refuse("invalid_write", command.path, "A folder needs a name.");
-      const found = resolveInArea(path.area, projection, shown, path.root, path);
+      const found = resolveInArea(cx, path.area, projection, path.root, path);
       if (found.kind === "node" && found.node.kind === "folder" && !found.node.trashed)
         return finish(nothingDone(found.node.id, command.path, { already: "live", notMoved: [] }));
       const parent = destinationParent(cx, path, path.segments.slice(0, -1));
@@ -743,7 +744,7 @@ export function runTreeCommand(
         concurrent: [],
         taken: [],
         touched: [],
-        delta: changeDelta([], filled),
+        delta: changeDelta(cx.scope.list, [], filled),
       });
     }
 
@@ -754,8 +755,8 @@ export function runTreeCommand(
         const from = command.from[0] as string;
         const fromPath = pathFrom(cx, from);
         const into = movesInto(command.path, fromPath.folder, () => {
-          const there = resolveInArea(to.area, projection, shown, to.root, to);
-          const self = resolveInArea(fromPath.area, projection, shown, fromPath.root, fromPath);
+          const there = resolveInArea(cx, to.area, projection, to.root, to);
+          const self = resolveInArea(cx, fromPath.area, projection, fromPath.root, fromPath);
           return (
             there.kind === "node" &&
             there.node.kind === "folder" &&
@@ -794,7 +795,7 @@ export function runTreeCommand(
         return finish({
           ...landed(cx, moved.go, filled, emptied),
           ...(atEnd ? { placedAtEnd: atEnd } : {}),
-          delta: changeDelta(emptied, filled),
+          delta: changeDelta(cx.scope.list, emptied, filled),
         });
       }
       const folder = destinationParent(cx, to, to.segments);
@@ -897,13 +898,13 @@ export function runTreeCommand(
         concurrent: [],
         taken: [],
         touched: [],
-        delta: changeDelta(emptied, filled),
+        delta: changeDelta(cx.scope.list, emptied, filled),
       });
     }
 
     case "delete": {
       const path = pathFrom(cx, command.path);
-      const found = resolveInArea(path.area, projection, shown, path.root, path);
+      const found = resolveInArea(cx, path.area, projection, path.root, path);
       if (found.kind === "purged")
         return finish(
           nothingDone(found.node.id, command.path, {
@@ -965,7 +966,7 @@ export function runTreeCommand(
         concurrent: [],
         taken: took,
         touched: [],
-        delta: changeDelta([{ folder: node.parent, name: segmentOf(node) }], []),
+        delta: changeDelta(cx.scope.list, [{ folder: node.parent, name: segmentOf(node) }], []),
       });
     }
   }
@@ -1048,19 +1049,19 @@ export function runTreeUndo(
     landedAt: here && !here.trashed ? nodeUri(cx, after, here) : asked,
     ...(standing[0] ? { kept: keptStanding(cx, after, standing[0].id, standing[0].children) } : {}),
     touched,
-    delta: {
-      whole: [],
-      names: [
-        ...touched.flatMap((t): Array<[string, string, string | null]> => {
-          const was = before.nodes.get(t.node);
-          return was ? [[was.parent, segmentOf(was), null]] : [];
-        }),
-        ...touched.flatMap((t): Array<[string, string, string | null]> => {
-          const now = after.nodes.get(t.node);
-          return now && !now.trashed ? [[now.parent, segmentOf(now), t.node]] : [];
-        }),
-      ],
-    },
+    delta: changeDelta(
+      scope.list,
+      touched.flatMap((t) => {
+        const was = before.nodes.get(t.node);
+        return was ? [{ folder: was.parent, name: segmentOf(was) }] : [];
+      }),
+      touched.flatMap((t) => {
+        const now = after.nodes.get(t.node);
+        return now && !now.trashed
+          ? [{ folder: now.parent, name: segmentOf(now), node: t.node }]
+          : [];
+      }),
+    ),
   };
 }
 
