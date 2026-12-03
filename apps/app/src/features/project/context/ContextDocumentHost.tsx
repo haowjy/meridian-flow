@@ -12,8 +12,12 @@ import { PaintCapture } from "@/components/app/PaintHold";
 import { Button } from "@/components/ui/button";
 import type { DocumentSession, DocumentSessionSnapshot } from "@/core/editor/document-session";
 import type { RoomAccess } from "@/core/transport/loro-room-transport";
+import {
+  DefinitionEditorView,
+  definitionTargetOf,
+} from "@/features/agents/definition/DefinitionDocumentHost";
 import { useDraftReview } from "@/features/draft-review/DraftReviewProvider";
-import { EditorView } from "@/features/editor/EditorView";
+import { EditorView, type EditorViewProps } from "@/features/editor/EditorView";
 import { MainSurface } from "@/features/editor/MainSurface";
 import { useHostDocumentPaint } from "../DocumentReview";
 import { useOwnerDraftRows } from "../views";
@@ -95,6 +99,30 @@ export function ContextDocumentHost({
         bindingKeys.current.set(session, bindingKey);
       }
     }
+    const definition =
+      document.kind === "tracked" && document.schemaType === "code"
+        ? definitionTargetOf(document.scheme, document.path)
+        : null;
+    const editorViewProps: EditorViewProps = {
+      projectId: sessionProjectId,
+      mountAlias: document.kind === "tracked" ? document.mountAlias : undefined,
+      draftId: shownDraftId,
+      documentId: document.documentId,
+      focusKey: document.documentId,
+      inMain,
+      session: session ?? undefined,
+      bindingKey,
+      // A warm editor is hidden, not gone. Its chrome portals to
+      // the body, where `hidden` on an ancestor means nothing.
+      active,
+      editable,
+      showToolbar: editable,
+      detached: document.kind === "new",
+      localContentReady,
+      schemaType: document.kind === "tracked" ? document.schemaType : "document",
+      filetype: document.kind === "tracked" ? document.filetype : undefined,
+      showCollaborationDecorations: presentation.collaborationDecorations,
+    };
     return (
       <>
         <PaintCapture surface={surface} state={surface} />
@@ -134,26 +162,16 @@ export function ContextDocumentHost({
                   readOnly={readOnly}
                 />
               ) : null}
-              <EditorView
-                projectId={sessionProjectId}
-                mountAlias={document.kind === "tracked" ? document.mountAlias : undefined}
-                draftId={shownDraftId}
-                documentId={document.documentId}
-                focusKey={document.documentId}
-                inMain={inMain}
-                session={session ?? undefined}
-                bindingKey={bindingKey}
-                // A warm editor is hidden, not gone. Its chrome portals to
-                // the body, where `hidden` on an ancestor means nothing.
-                active={active}
-                editable={editable}
-                showToolbar={editable}
-                detached={document.kind === "new"}
-                localContentReady={localContentReady}
-                schemaType={document.kind === "tracked" ? document.schemaType : "document"}
-                filetype={document.kind === "tracked" ? document.filetype : undefined}
-                showCollaborationDecorations={presentation.collaborationDecorations}
-              />
+              {definition ? (
+                <DefinitionEditorView
+                  key={document.documentId}
+                  projectId={projectId}
+                  target={definition}
+                  editorProps={editorViewProps}
+                />
+              ) : (
+                <EditorView {...editorViewProps} />
+              )}
             </>
           )}
         </div>

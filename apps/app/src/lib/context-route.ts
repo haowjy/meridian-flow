@@ -1,6 +1,5 @@
 import { parseToolAddress } from "@meridian/contracts/address";
-import { sourcePathOf } from "@meridian/contracts/protocol";
-import type { TreeLocation } from "./tree-address";
+import { type TreeLocation, treeRouteLocation } from "./tree-address";
 
 export type ContextRouteTarget = TreeLocation & {
   workId: string | null;
@@ -34,9 +33,9 @@ export function contextRouteTargetFromUri(
 ): ContextRouteTarget | null {
   const address = parseToolAddress(uri);
   if (!address || address.mount.kind === "uploads") return null;
-  const location = sourcePathOf(address);
+  const location = treeRouteLocation(uri);
   if (!location) return null;
-  const target = { ...location, path: `/${location.path}`, workId: null };
+  const target = { ...location, workId: null };
   if (address.mount.kind !== "scratch") return target;
 
   const { owner } = address.mount;

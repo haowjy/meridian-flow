@@ -43,6 +43,7 @@ export type TurnLiveLineageDocumentStore = {
   listEditedDocumentIdsForTurn(threadId: ThreadId, turnId: TurnId): Promise<TurnEditedDocumentId[]>;
   listFolderTargetsForTurn(threadId: ThreadId, turnId: TurnId): Promise<TurnFolderTarget[]>;
   placesOf(
+    threadId: ThreadId,
     kind: "document" | "folder",
     nodes: readonly { nodeId: string; draft: DraftId | null }[],
   ): Promise<Map<string, TreePlace>>;
@@ -69,7 +70,7 @@ export function createTurnLiveLineageReadModel(deps: {
         draft: target.scope === "draft" ? target.draft : null,
       }));
       const [places, entries] = await Promise.all([
-        store.placesOf("document", nodes),
+        store.placesOf(threadId, "document", nodes),
         store.listTreeAddressesForTurn(threadId, turnId),
       ]);
       const historical = new Map(entries.map((entry) => [treePlaceKey(entry), entry.at]));
@@ -84,7 +85,7 @@ export function createTurnLiveLineageReadModel(deps: {
 
     async listFoldersForTurn(threadId, turnId) {
       const folders = await store.listFolderTargetsForTurn(threadId, turnId);
-      const places = await store.placesOf("folder", folders);
+      const places = await store.placesOf(threadId, "folder", folders);
       return folders.flatMap(({ at, ...folder }) => {
         const location = rowLocation(places.get(treePlaceKey(folder)), at);
         return location ? [{ ...folder, ...location, tree: true }] : [];

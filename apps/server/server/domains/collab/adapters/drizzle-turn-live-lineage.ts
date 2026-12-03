@@ -1,13 +1,16 @@
-import type { DraftId } from "@meridian/contracts";
+import type { DraftId, ProjectId, UserId } from "@meridian/contracts";
+import { formatAddress } from "@meridian/contracts/address";
 import { type Database, treeEditReceiptNodes, treeEditReceipts } from "@meridian/database";
-import { drafts } from "@meridian/database/schema";
+import { drafts, threads } from "@meridian/database/schema";
 import { and, eq, sql } from "drizzle-orm";
 import { currentDrizzleDb } from "../../../shared/drizzle-transaction.js";
 import {
+  contextSpaceMounts,
   LIVE_TREE,
   loadDocumentAddresses,
   loadFolderAddresses,
   placedNodesSql,
+  type TreeOwner,
   type TreeView,
 } from "../../tree/index.js";
 import {
@@ -32,7 +35,7 @@ export function createDrizzleTurnLiveLineageStore(db: Database): TurnLiveLineage
         await readTurnEditTargets(tx, { threadId, turnId }),
       );
     },
-    async placesOf(kind, nodes) {
+    async placesOf(threadId, kind, nodes) {
       const out = new Map<string, TreePlace>();
       const byView = new Map<DraftId | null, string[]>();
       for (const { nodeId, draft } of nodes) {
@@ -40,6 +43,24 @@ export function createDrizzleTurnLiveLineageStore(db: Database): TurnLiveLineage
         if (ids) ids.push(nodeId);
         else byView.set(draft, [nodeId]);
       }
+      const [thread] = await currentDrizzleDb(db)
+        .select({ projectId: threads.projectId, userId: threads.createdByUserId })
+        .from(threads)
+        .where(eq(threads.id, threadId))
+        .limit(1);
+      let mountAliasBySpace: Map<string, string> | null = null;
+      const mountAliasOf = async (targetSpaceId: string): Promise<string | undefined> => {
+        if (!thread) return undefined;
+        if (!mountAliasBySpace) {
+          const mounts = await contextSpaceMounts(
+            db,
+            thread.projectId as ProjectId,
+            thread.userId as UserId,
+          );
+          mountAliasBySpace = new Map(mounts.map((mount) => [mount.targetSpaceId, mount.alias]));
+        }
+        return mountAliasBySpace.get(targetSpaceId);
+      };
       await Promise.all(
         [...byView].map(async ([draft, ids]) => {
           const view: TreeView = draft ? { kind: "draft", draftId: draft } : LIVE_TREE;
@@ -64,7 +85,10 @@ export function createDrizzleTurnLiveLineageStore(db: Database): TurnLiveLineage
               ? loadFolderAddresses(db, ids, view)
               : loadDocumentAddresses(db, { ids }, view),
           ]);
-          const byId = new Map<string, { uri: string; deleted: boolean }>(
+          const byId = new Map<
+            string,
+            { owner: TreeOwner; path: string; uri: string; deleted: boolean }
+          >(
             addresses.map((address) => [
               "folderId" in address ? address.folderId : address.documentId,
               address,
@@ -72,12 +96,22 @@ export function createDrizzleTurnLiveLineageStore(db: Database): TurnLiveLineage
           );
           for (const row of rows) {
             const address = byId.get(row.start);
-            if (address)
-              out.set(treePlaceKey({ nodeId: row.start, draft }), {
-                placement: [row.source, ...row.path],
-                uri: address.uri,
-                deleted: address.deleted,
-              });
+            if (!address) continue;
+            let uri = address.uri;
+            if (
+              thread &&
+              address.owner.kind === "project" &&
+              address.owner.projectId !== thread.projectId
+            ) {
+              const alias = await mountAliasOf(address.owner.projectId);
+              if (!alias) continue;
+              uri = formatAddress({ mount: { kind: "mount", alias }, path: address.path });
+            }
+            out.set(treePlaceKey({ nodeId: row.start, draft }), {
+              placement: [row.source, ...row.path],
+              uri,
+              deleted: address.deleted,
+            });
           }
         }),
       );
