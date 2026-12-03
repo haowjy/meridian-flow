@@ -2,7 +2,13 @@ import { loroSyncKey, REMOTE_META } from "@meridian/loro-prosemirror";
 import { type Editor, Extension } from "@tiptap/core";
 import { keydownHandler } from "@tiptap/pm/keymap";
 import type { Node } from "@tiptap/pm/model";
-import { type EditorState, Plugin, PluginKey, TextSelection } from "@tiptap/pm/state";
+import {
+  type EditorState,
+  Plugin,
+  PluginKey,
+  TextSelection,
+  type Transaction,
+} from "@tiptap/pm/state";
 import { Decoration, DecorationSet } from "@tiptap/pm/view";
 
 export const FIELD_WRITE_META = "frontmatter-field-write";
@@ -29,6 +35,18 @@ const selectBody = keydownHandler({
   },
 });
 
+function editsOnlyBody(tr: Transaction, { start }: FoldRange): boolean {
+  if (!tr.docChanged || tr.getMeta(FIELD_WRITE_META)) return true;
+  if (tr.getMeta(loroSyncKey) === REMOTE_META) return true;
+  return tr.steps.every((step) => {
+    let allowed = true;
+    step.getMap().forEach((from) => {
+      if (from < start) allowed = false;
+    });
+    return allowed;
+  });
+}
+
 function bodyBoundary(): HTMLElement {
   const span = document.createElement("span");
   span.setAttribute("aria-hidden", "true");
@@ -40,6 +58,26 @@ export const FrontmatterFoldExtension = Extension.create<{
 }>({
   name: "frontmatterFold",
   addOptions: () => ({ fold: () => null }),
+
+  dispatchTransaction({ transaction, next }) {
+    const { view } = this.editor;
+    const range = foldKey.getState(view.state);
+    if (
+      range &&
+      !editsOnlyBody(transaction, range) &&
+      !view.dom.querySelector("[data-fold-prefix]")
+    ) {
+      // Native select-all and contenteditable replacement can remove even hidden text.
+      // When the whole prefix is gone from the DOM, treat the replacement as body text.
+      const text = view.dom.textContent ?? "";
+      // Parsing bare text at the root flattens newlines; inside a pre with no code it drops it.
+      const body = view.dom.firstElementChild ? transaction.doc.textContent || text : text;
+      const tr = view.state.tr.insertText(body, range.start, range.end);
+      next(tr.setSelection(TextSelection.create(tr.doc, range.start + body.length)));
+      return;
+    }
+    next(transaction);
+  },
 
   addProseMirrorPlugins() {
     const readFold = this.options.fold;
@@ -62,7 +100,7 @@ export const FrontmatterFoldExtension = Extension.create<{
           Decoration.inline(
             1,
             start,
-            { style: "display: none", "aria-hidden": "true" },
+            { style: "display: none", "aria-hidden": "true", "data-fold-prefix": "" },
             { inclusiveEnd: false },
           ),
           // Put the native caret after an atomic DOM boundary, not in hidden text.
@@ -95,15 +133,7 @@ export const FrontmatterFoldExtension = Extension.create<{
         },
         filterTransaction(tr, state) {
           const range = foldKey.getState(state);
-          if (!range || !tr.docChanged || tr.getMeta(FIELD_WRITE_META)) return true;
-          if (tr.getMeta(loroSyncKey) === REMOTE_META) return true;
-          return tr.steps.every((step) => {
-            let allowed = true;
-            step.getMap().forEach((from) => {
-              if (from < range.start) allowed = false;
-            });
-            return allowed;
-          });
+          return !range || editsOnlyBody(tr, range);
         },
         appendTransaction(_trs, _oldState, state) {
           const range = foldKey.getState(state);

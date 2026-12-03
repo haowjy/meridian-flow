@@ -29,7 +29,7 @@ export async function agentFileTemplate(levelPath: string): Promise<string | nul
   if (!file) return null;
   const frontmatter = await agentFrontmatterTemplate(file.kind, file.slug);
   return file.kind === "agent"
-    ? `${frontmatter}Put this Agent’s instructions in skills.\n`
+    ? frontmatter
     : `${frontmatter}Write the steps of ${file.slug} here.\n`;
 }
 
