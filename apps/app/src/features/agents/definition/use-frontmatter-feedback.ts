@@ -1,11 +1,16 @@
-import { loroSyncKey, REMOTE_META } from "@meridian/loro-prosemirror";
+import { remoteAuthors } from "@meridian/loro-prosemirror";
 import type { Editor } from "@tiptap/core";
 import { type RefObject, useCallback, useEffect, useRef, useState } from "react";
 import { isMap, isScalar, parseDocument } from "yaml";
 import { FLASH_MS } from "@/core/editor/extensions/agent-edit-flash";
 import type { TextRange } from "@/core/editor/passage-resolution";
 import { AGENT_OWNED_KEYS, SKILL_OWNED_KEYS } from "./anchored-findings";
-import { type DefinitionKind, definitionReading, isReadableReading } from "./definition-reading";
+import {
+  type DefinitionKind,
+  definitionReading,
+  frontmatterBlock,
+  isReadableReading,
+} from "./definition-reading";
 
 const PASSAGE_META = "passage-highlight";
 
@@ -21,16 +26,9 @@ function fieldIdForKey(key: string, kind: DefinitionKind): string {
 
 function keyAtFrontmatterOffset(text: string, bodyStart: number, offset: number): string | null {
   if (offset < 0 || offset >= bodyStart) return null;
-  const frontmatter = text.slice(0, bodyStart);
-  const start = frontmatter.indexOf("\n") + 1;
-  const end =
-    frontmatter.lastIndexOf(
-      "\n",
-      frontmatter.endsWith("\n") ? frontmatter.length - 2 : frontmatter.length - 1,
-    ) + 1;
-  if (start <= 0 || end < start) return null;
+  const { start, end, block } = frontmatterBlock(text, bodyStart);
+  if (offset < start || offset >= end) return null;
   const local = offset - start;
-  const block = frontmatter.slice(start, end);
   const doc = parseDocument(block, { keepSourceTokens: true });
   if (!doc.contents || !isMap(doc.contents)) return null;
   for (const pair of doc.contents.items) {
@@ -113,7 +111,7 @@ export function useFrontmatterFeedback({
       const afterReading = definitionReading(kind, slug, afterNode);
 
       // 1. Remote edit flash
-      if (tr.docChanged && tr.getMeta(loroSyncKey) === REMOTE_META) {
+      if (tr.docChanged && remoteAuthors(tr) !== null) {
         const beforeNode = tr.before.firstChild;
         if (beforeNode?.type.name === "code_block" && isReadableReading(afterReading)) {
           const beforeReading = definitionReading(kind, slug, beforeNode);

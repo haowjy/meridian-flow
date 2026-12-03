@@ -8,35 +8,21 @@ import type {
 } from "@meridian-flow/mars-schema";
 import type { Editor } from "@tiptap/core";
 import { AlertTriangle, ChevronDown, Plus } from "lucide-react";
-import {
-  type CompositionEvent,
-  type KeyboardEvent,
-  useCallback,
-  useId,
-  useLayoutEffect,
-  useRef,
-  useState,
-} from "react";
+import { useCallback, useId, useLayoutEffect, useRef, useState } from "react";
 import { useModelOptions } from "@/client/query/useModelOptions";
 import { InlineErrorRow } from "@/components/app/InlineErrorRow";
 import { ListLine, ListRow } from "@/components/ui/list-row";
 import { DisclosureMark } from "@/components/ui/marks";
-import { endUndoStep } from "@/core/editor/editor-history";
 import { cn } from "@/lib/utils";
 import { reasoningName } from "../AgentPicker";
 import { ModelMark } from "../ModelMark";
 import type { AnchoredFindings } from "./anchored-findings";
 import { type ActionMenuItem, ResponsiveActionMenu, ResponsivePicker } from "./DefinitionMenu";
 import { DefinitionRow, FieldFindings, UnaddressableRowNotice } from "./DefinitionRow";
-import { handleDefinitionUndoKeyDown } from "./DefinitionTextField";
-import {
-  definitionReading,
-  isReadableReading,
-  type ReadableDefinitionReading,
-} from "./definition-reading";
+import type { ReadableDefinitionReading } from "./definition-reading";
 import type { FieldChange } from "./field-write";
-import { applyTextSplice } from "./text-splice";
 import type { WriteField } from "./use-field-write";
+import { useSyncedTextField } from "./use-synced-text-field";
 
 type NormalizedModelEntry = Record<string, JsonValue | undefined> & {
   model: string;
@@ -134,7 +120,6 @@ function preferredWrittenName(option: ModelOption, aliases: Record<string, strin
 
 export function AgentModelsField({
   editor,
-  slug,
   reading,
   findings,
   editable,
@@ -145,7 +130,6 @@ export function AgentModelsField({
   onRevealKey,
 }: {
   editor: Editor;
-  slug: string;
   reading: ReadableDefinitionReading;
   findings: AnchoredFindings;
   editable: boolean;
@@ -468,7 +452,6 @@ export function AgentModelsField({
                 {"when" in entry ? (
                   <ModelWhenInput
                     editor={editor}
-                    slug={slug}
                     model={entry.model}
                     occurrence={occurrence}
                     value={typeof entry.when === "string" ? entry.when : ""}
@@ -627,7 +610,6 @@ export function AgentModelsField({
 
 function ModelWhenInput({
   editor,
-  slug,
   model,
   occurrence,
   value,
@@ -639,7 +621,6 @@ function ModelWhenInput({
   onUnaddressable,
 }: {
   editor: Editor;
-  slug: string;
   model: string;
   occurrence: number;
   value: string;
@@ -650,101 +631,43 @@ function ModelWhenInput({
   write: WriteField;
   onUnaddressable: (value: boolean) => void;
 }) {
-  const ref = useRef<HTMLInputElement | null>(null);
-  const lastShownRef = useRef(value);
-  const composingRef = useRef(false);
-  const compositionStartRef = useRef(value);
+  const handlers = useSyncedTextField<HTMLInputElement>({
+    editor,
+    read: (latest) => {
+      const entries = readModelEntries(latest);
+      const when = entries[findEntryIndex(entries, model, occurrence)]?.when;
+      return typeof when === "string" ? when : "";
+    },
+    changes: (latest, next) => {
+      const entries = readModelEntries(latest);
+      const index = findEntryIndex(entries, model, occurrence);
+      if (index < 0) return [];
+      entries[index] = { ...entries[index], when: next };
+      return buildModelsWriteChanges(latest, entries);
+    },
+    value,
+    write,
+    onUnaddressable,
+  });
+  const { ref } = handlers;
 
   useLayoutEffect(() => {
     if (autoFocus && ref.current) {
       ref.current.focus();
       onAutoFocused();
     }
-  }, [autoFocus, onAutoFocused]);
-
-  useLayoutEffect(() => {
-    const el = ref.current;
-    if (!el || composingRef.current) return;
-    if (el.value !== value) el.value = value;
-    lastShownRef.current = value;
-  }, [value]);
-
-  const commit = useCallback(
-    (base: string) => {
-      const el = ref.current;
-      if (!el || held || !editable) return;
-      const inputValue = el.value;
-      const ok = write(
-        (latest) => {
-          const current = readModelEntries(latest);
-          const idx = findEntryIndex(current, model, occurrence);
-          if (idx < 0) return [];
-          const latestWhen = typeof current[idx].when === "string" ? current[idx].when : "";
-          const nextWhen = applyTextSplice(base, inputValue, latestWhen);
-          const next = [...current];
-          next[idx] = { ...next[idx], when: nextWhen };
-          return buildModelsWriteChanges(latest, next);
-        },
-        { discrete: false },
-      );
-      if (!ok) {
-        el.value = lastShownRef.current;
-        onUnaddressable(true);
-        return;
-      }
-      onUnaddressable(false);
-      const node = editor.state.doc.firstChild;
-      const reading =
-        node?.type.name === "code_block" ? definitionReading("agent", slug, node) : null;
-      if (isReadableReading(reading)) {
-        const current = readModelEntries(reading);
-        const idx = findEntryIndex(current, model, occurrence);
-        const actual =
-          idx >= 0 && typeof current[idx].when === "string" ? current[idx].when : inputValue;
-        lastShownRef.current = actual;
-      } else {
-        lastShownRef.current = inputValue;
-      }
-    },
-    [editable, editor, held, model, occurrence, onUnaddressable, slug, write],
-  );
-
-  const onCompositionStart = (_event: CompositionEvent<HTMLInputElement>) => {
-    composingRef.current = true;
-    compositionStartRef.current = lastShownRef.current;
-  };
-
-  const onCompositionEnd = (_event: CompositionEvent<HTMLInputElement>) => {
-    composingRef.current = false;
-    commit(compositionStartRef.current);
-  };
-
-  const onKeyDown = (event: KeyboardEvent<HTMLInputElement>) => {
-    handleDefinitionUndoKeyDown(editor, event, composingRef.current);
-  };
+  }, [autoFocus, onAutoFocused, ref]);
 
   return (
     <div className="mb-1 pl-6">
       <input
-        ref={ref}
+        {...handlers}
         type="text"
         defaultValue={value}
         placeholder={t`Use when…`}
         aria-label={t`Use ${model} when`}
         readOnly={held}
         disabled={!editable}
-        onChange={() => {
-          if (!composingRef.current) commit(lastShownRef.current);
-        }}
-        onCompositionStart={onCompositionStart}
-        onCompositionEnd={onCompositionEnd}
-        onKeyDown={onKeyDown}
-        onFocus={() => {
-          if (!editor.isDestroyed) endUndoStep(editor.state);
-        }}
-        onBlur={() => {
-          if (!editor.isDestroyed) endUndoStep(editor.state);
-        }}
         className="block w-full rounded-md border border-transparent bg-transparent px-2 py-1 text-xs text-muted-foreground placeholder:text-muted-foreground/70 hover:border-border-subtle focus:border-border focus:bg-card focus:text-foreground focus:outline-2 focus:outline-focus focus:-outline-offset-1 read-only:hover:border-transparent disabled:cursor-not-allowed disabled:opacity-60 max-md:min-h-11 coarse:min-h-11"
       />
     </div>

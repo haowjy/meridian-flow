@@ -3,6 +3,7 @@ import { isMap, isScalar, isSeq, type Node, parseDocument, type YAMLMap } from "
 import {
   type DefinitionPath,
   type DefinitionReading,
+  frontmatterBlock,
   isReadableReading,
   readDefinition,
 } from "./definition-reading";
@@ -43,15 +44,7 @@ export function fieldWrite(
   const expected = JSON.stringify([...wanted]);
   if (expected === JSON.stringify(before.frontmatter)) return [];
 
-  // Mars has already found both fences. Drop the first and last lines of its prefix.
-  const frontmatter = text.slice(0, before.bodyStart);
-  const start = frontmatter.indexOf("\n") + 1;
-  const end =
-    frontmatter.lastIndexOf(
-      "\n",
-      frontmatter.endsWith("\n") ? frontmatter.length - 2 : frontmatter.length - 1,
-    ) + 1;
-  const block = frontmatter.slice(start, end);
+  const { start, end, block } = frontmatterBlock(text, before.bodyStart);
   const doc = parseDocument(block, { keepSourceTokens: true });
   if (doc.errors.length !== 0 || (doc.contents && (!isMap(doc.contents) || doc.contents.flow))) {
     return null;

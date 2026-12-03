@@ -1,12 +1,13 @@
 import { loroSyncKey, REMOTE_META } from "@meridian/loro-prosemirror";
 import { type Editor, Extension } from "@tiptap/core";
 import { keydownHandler } from "@tiptap/pm/keymap";
+import type { Node } from "@tiptap/pm/model";
 import { type EditorState, Plugin, PluginKey, TextSelection } from "@tiptap/pm/state";
 import { Decoration, DecorationSet } from "@tiptap/pm/view";
 
 export const FIELD_WRITE_META = "frontmatter-field-write";
 
-export type FrontmatterFold = (text: string, mappedPrevious: number | null) => number | null;
+export type FrontmatterFold = (node: Node, mappedPrevious: number | null) => number | null;
 
 type FoldRange = { start: number; end: number; decorations: DecorationSet };
 
@@ -47,15 +48,16 @@ export const FrontmatterFoldExtension = Extension.create<{
       mappedPrevious: number | null,
     ): FoldRange | null {
       const fold = readFold();
-      if (!fold) return null;
-      const text = state.doc.textContent;
-      const offset = fold(text, mappedPrevious);
-      if (offset === null || !Number.isInteger(offset) || offset <= 0 || offset > text.length)
+      const node = state.doc.firstChild;
+      if (!fold || node?.type.name !== "code_block") return null;
+      const length = node.content.size;
+      const offset = fold(node, mappedPrevious);
+      if (offset === null || !Number.isInteger(offset) || offset <= 0 || offset > length)
         return null;
       const start = offset + 1;
       return {
         start,
-        end: text.length + 1,
+        end: length + 1,
         decorations: DecorationSet.create(state.doc, [
           Decoration.inline(
             1,
@@ -81,7 +83,10 @@ export const FrontmatterFoldExtension = Extension.create<{
               ? tr.docChanged
                 ? Math.max(
                     0,
-                    Math.min(tr.doc.textContent.length, tr.mapping.map(previous.start, -1) - 1),
+                    Math.min(
+                      tr.doc.firstChild?.content.size ?? 0,
+                      tr.mapping.map(previous.start, -1) - 1,
+                    ),
                   )
                 : previous.start - 1
               : null;

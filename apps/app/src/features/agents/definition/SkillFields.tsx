@@ -52,8 +52,6 @@ export function SkillFields({
     <>
       <DefinitionNameInput
         editor={editor}
-        kind="skill"
-        slug={slug}
         value={fields.name ?? ""}
         placeholder={slug}
         ariaLabel={t`Name`}
@@ -67,8 +65,6 @@ export function SkillFields({
 
       <DefinitionDescriptionInput
         editor={editor}
-        kind="skill"
-        slug={slug}
         value={fields.description ?? ""}
         placeholder={t`When to use this skill`}
         ariaLabel={t`Description`}

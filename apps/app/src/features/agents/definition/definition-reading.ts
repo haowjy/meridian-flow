@@ -1,6 +1,7 @@
 import type {
   AgentFields,
   DefinitionRead,
+  Diagnostic,
   ModelEntry,
   SkillFields,
 } from "@meridian-flow/mars-schema";
@@ -41,12 +42,23 @@ export function readDefinition(
   };
 }
 
+// Mars finds the fences; the YAML parser receives only the lines between them.
+export function frontmatterBlock(text: string, bodyStart: number) {
+  const start = text.indexOf("\n") + 1;
+  const end = text.lastIndexOf("\n", bodyStart - (text[bodyStart - 1] === "\n" ? 2 : 1)) + 1;
+  return { start, end, block: text.slice(start, end) };
+}
+
 const unreadable = new Set([
   "frontmatter.missing",
   "frontmatter.unclosed",
   "frontmatter.too-large",
   "frontmatter.too-deep",
 ]);
+
+export function isBlockingDiagnostic({ code, severity }: Diagnostic): boolean {
+  return severity === "error" && (code.startsWith("yaml.") || unreadable.has(code));
+}
 
 export function isReadableReading(
   reading: DefinitionReading | null,
@@ -55,10 +67,7 @@ export function isReadableReading(
     reading !== null &&
     reading.bodyStart !== null &&
     reading.fields !== null &&
-    !reading.diagnostics.some(
-      ({ code, severity }) =>
-        severity === "error" && (code.startsWith("yaml.") || unreadable.has(code)),
-    )
+    !reading.diagnostics.some(isBlockingDiagnostic)
   );
 }
 
@@ -105,7 +114,7 @@ export function useDefinitionReading(
   );
   const snapshot = () => {
     const node = editor?.state.doc.firstChild;
-    return node ? definitionReading(kind, slug, node) : null;
+    return node?.type.name === "code_block" ? definitionReading(kind, slug, node) : null;
   };
   return useSyncExternalStore(subscribe, snapshot, pending);
 }

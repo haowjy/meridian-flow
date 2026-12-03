@@ -6,11 +6,12 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { isMap, isScalar, parseDocument } from "yaml";
 import { useAccountId } from "@/client/account/account-context";
 import { useAgentFiles } from "@/client/query/useAgentFiles";
+import { endUndoStep } from "@/core/editor/editor-history";
 import { FIELD_WRITE_META } from "@/core/editor/extensions/frontmatter-fold";
 import { useReviewMode } from "@/features/draft-review/review-mode";
 import { DocumentToolbarPortal } from "@/features/editor/document-state-slot";
 import { EditorView, type EditorViewProps } from "@/features/editor/EditorView";
-import { loadedMars, loadMars } from "@/lib/mars-schema";
+import { loadMars } from "@/lib/mars-schema";
 import { agentFrontmatterTemplate } from "../agent-file-template";
 import { findingsOfFile } from "../findings";
 import { packageFolderOf, statusOf } from "../package-save";
@@ -19,8 +20,8 @@ import { DefinitionUnreadableNotice } from "./DefinitionUnreadableNotice";
 import { DefinitionViewToggle } from "./DefinitionViewToggle";
 import {
   type DefinitionKind,
-  definitionPath,
-  readDefinition,
+  definitionReading,
+  frontmatterBlock,
   useDefinitionReading,
 } from "./definition-reading";
 import { unreadableNoticeOf, useDefinitionView } from "./definition-view";
@@ -50,13 +51,8 @@ export function definitionTargetOf(scheme: string, path: string): DefinitionTarg
   };
 }
 
-function findFrontmatterKeyOffset(text: string, key: string): number | null {
-  const firstNewline = text.indexOf("\n");
-  if (firstNewline === -1) return null;
-  const start = firstNewline + 1;
-  const closeMatch = /\r?\n---(?:\r?\n|$)/.exec(text.slice(firstNewline));
-  const end = closeMatch ? firstNewline + closeMatch.index + 1 : text.length;
-  const block = text.slice(start, end);
+function findFrontmatterKeyOffset(text: string, bodyStart: number, key: string): number | null {
+  const { start, block } = frontmatterBlock(text, bodyStart);
   const doc = parseDocument(block, { keepSourceTokens: true });
   if (doc.contents && isMap(doc.contents)) {
     for (const pair of doc.contents.items) {
@@ -94,7 +90,6 @@ export function DefinitionEditorView({
 
   const view = useDefinitionView({
     accountId,
-    documentKey: editorProps.documentId,
     kind: target.kind,
     slug: target.slug,
     text,
@@ -118,14 +113,21 @@ export function DefinitionEditorView({
     const key = pendingRevealKeyRef.current;
     if (!key || !editor || editor.isDestroyed || view.fold !== null) return;
     pendingRevealKeyRef.current = null;
-    const offset = findFrontmatterKeyOffset(editor.state.doc.textContent, key);
+    const node = editor.state.doc.firstChild;
+    if (node?.type.name !== "code_block") return;
+    const current = definitionReading(target.kind, target.slug, node);
+    if (current?.bodyStart == null || current.bodyStart === 0) {
+      editor.view.focus();
+      return;
+    }
+    const offset = findFrontmatterKeyOffset(node.textContent, current.bodyStart, key);
     if (offset === null) return;
     const pos = Math.min(editor.state.doc.content.size, offset + 1);
     editor.view.dispatch(
       editor.state.tr.setSelection(TextSelection.create(editor.state.doc, pos)).scrollIntoView(),
     );
     editor.view.focus();
-  }, [editor, view.fold]);
+  }, [editor, target.kind, target.slug, view.fold]);
 
   const revealKey = useCallback(
     (key: string) => {
@@ -139,19 +141,20 @@ export function DefinitionEditorView({
     if (!editor || editor.isDestroyed || !editor.isEditable) return;
     const frontmatter = await agentFrontmatterTemplate(target.kind, target.slug);
     if (editor.isDestroyed || !editor.isEditable) return;
+    const node = editor.state.doc.firstChild;
+    if (node?.type.name !== "code_block") return;
+    const current = definitionReading(target.kind, target.slug, node);
+    if (!unreadableNoticeOf(current)?.missingFrontmatter) return;
+    endUndoStep(editor.state);
     editor.view.dispatch(
       editor.state.tr.insertText(frontmatter, 1).setMeta(FIELD_WRITE_META, true),
     );
-    const mars = loadedMars();
-    if (mars && view.state.kind === "source-on-open") {
-      const nextReading = readDefinition(
-        mars,
-        definitionPath(target.kind, target.slug),
-        editor.state.doc.textContent,
-      );
-      view.enterFieldsIfReadable(nextReading);
+    endUndoStep(editor.state);
+    const updated = editor.state.doc.firstChild;
+    if (updated) {
+      view.enterFieldsIfReadable(definitionReading(target.kind, target.slug, updated));
     }
-  }, [editor, target.kind, target.slug, view.enterFieldsIfReadable, view.state.kind]);
+  }, [editor, target.kind, target.slug, view.enterFieldsIfReadable]);
 
   const notice =
     !inReview && view.state.kind !== "pending" && text.length > 0

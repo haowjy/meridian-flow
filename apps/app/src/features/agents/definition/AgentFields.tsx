@@ -73,8 +73,6 @@ export function AgentFields({
     <>
       <DefinitionNameInput
         editor={editor}
-        kind="agent"
-        slug={slug}
         value={fields.name ?? ""}
         placeholder={slug}
         ariaLabel={t`Name`}
@@ -88,8 +86,6 @@ export function AgentFields({
 
       <DefinitionDescriptionInput
         editor={editor}
-        kind="agent"
-        slug={slug}
         value={fields.description ?? ""}
         placeholder={t`What it does, and when to pick it`}
         ariaLabel={t`Description`}
@@ -121,7 +117,6 @@ export function AgentFields({
 
       <AgentModelsField
         editor={editor}
-        slug={slug}
         reading={reading}
         findings={findings}
         editable={editable}

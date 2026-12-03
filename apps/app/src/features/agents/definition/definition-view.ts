@@ -1,14 +1,13 @@
-import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { useCallback, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
 import { browserRecord } from "@/client/storage/browser-record";
 import type { FrontmatterFold } from "@/core/editor/extensions/frontmatter-fold";
-import { loadedMars } from "@/lib/mars-schema";
 import {
   type DefinitionKind,
   type DefinitionReading,
-  definitionPath,
+  definitionReading,
+  isBlockingDiagnostic,
   isReadableReading,
   type ReadableDefinitionReading,
-  readDefinition,
 } from "./definition-reading";
 
 export type DefinitionViewPreference = "fields" | "source";
@@ -71,21 +70,9 @@ export function useDefinitionViewPreference(accountId: string): DefinitionViewPr
   );
 }
 
-const UNREADABLE_FENCE_CODES = new Set([
-  "frontmatter.missing",
-  "frontmatter.unclosed",
-  "frontmatter.too-large",
-  "frontmatter.too-deep",
-]);
-
-export function isYamlOnlyUnreadable(reading: DefinitionReading): boolean {
-  let hasYamlError = false;
-  for (const { code, severity } of reading.diagnostics) {
-    if (severity !== "error") continue;
-    if (UNREADABLE_FENCE_CODES.has(code)) return false;
-    if (code.startsWith("yaml.")) hasYamlError = true;
-  }
-  return hasYamlError;
+function isYamlOnlyUnreadable(reading: DefinitionReading): boolean {
+  const blocking = reading.diagnostics.filter(isBlockingDiagnostic);
+  return blocking.length > 0 && blocking.every(({ code }) => code.startsWith("yaml."));
 }
 
 export function safeFoldOffset(text: string, bodyStart: number | null): number | null {
@@ -110,10 +97,7 @@ export type UnreadableNoticeInfo = {
 
 export function unreadableNoticeOf(reading: DefinitionReading | null): UnreadableNoticeInfo | null {
   if (!reading) return null;
-  const diagnostic = reading.diagnostics.find(
-    ({ code, severity }) =>
-      severity === "error" && (code.startsWith("yaml.") || UNREADABLE_FENCE_CODES.has(code)),
-  );
+  const diagnostic = reading.diagnostics.find(isBlockingDiagnostic);
   if (!diagnostic) return null;
   const detail = diagnostic.code.startsWith("yaml.")
     ? diagnostic.message.replace(/\bline (\d+)\b/g, (_, line) => `line ${Number(line) + 1}`)
@@ -128,46 +112,14 @@ export function unreadableNoticeOf(reading: DefinitionReading | null): Unreadabl
 export type DefinitionViewState =
   | { kind: "pending" }
   | { kind: "fields"; reading: ReadableDefinitionReading }
-  | { kind: "fields-held"; reading: ReadableDefinitionReading; current: DefinitionReading }
+  | { kind: "fields-held"; reading: ReadableDefinitionReading }
   | { kind: "source" }
   | { kind: "source-on-open" };
 
-export function nextDefinitionViewState(
-  prev: DefinitionViewState,
-  text: string,
-  reading: DefinitionReading | null,
-  preference: DefinitionViewPreference,
-): DefinitionViewState {
-  switch (prev.kind) {
-    case "pending": {
-      if (!text || !reading) return prev;
-      if (preference === "source") return { kind: "source" };
-      if (isReadableReading(reading)) return { kind: "fields", reading };
-      return { kind: "source-on-open" };
-    }
-    case "fields": {
-      if (!reading) return prev;
-      if (isReadableReading(reading)) {
-        return reading === prev.reading ? prev : { kind: "fields", reading };
-      }
-      return { kind: "fields-held", reading: prev.reading, current: reading };
-    }
-    case "fields-held": {
-      if (!reading) return prev;
-      if (isReadableReading(reading)) return { kind: "fields", reading };
-      return reading === prev.current
-        ? prev
-        : { kind: "fields-held", reading: prev.reading, current: reading };
-    }
-    case "source":
-    case "source-on-open":
-      return prev;
-  }
-}
+type ViewChoice = DefinitionViewPreference | "source-on-open";
 
 export function useDefinitionView({
   accountId,
-  documentKey,
   kind,
   slug,
   text,
@@ -175,7 +127,6 @@ export function useDefinitionView({
   inReview,
 }: {
   accountId: string;
-  documentKey: string;
   kind: DefinitionKind;
   slug: string;
   text: string;
@@ -183,59 +134,57 @@ export function useDefinitionView({
   inReview: boolean;
 }) {
   const preference = useDefinitionViewPreference(accountId);
-  const [rawState, setRawState] = useState<DefinitionViewState>({ kind: "pending" });
-  const prevDocKeyRef = useRef(documentKey);
-
-  // Reset to Pending when switching to a different document.
-  const baseState: DefinitionViewState =
-    prevDocKeyRef.current === documentKey ? rawState : { kind: "pending" };
-  const state = nextDefinitionViewState(baseState, text, reading, preference);
-
-  useEffect(() => {
-    prevDocKeyRef.current = documentKey;
-    if (state !== rawState) setRawState(state);
-  }, [documentKey, rawState, state]);
-
+  const [choice, setChoice] = useState<ViewChoice | null>(null);
+  const lastReadable = useRef<ReadableDefinitionReading | null>(null);
   const readable = isReadableReading(reading);
+
+  if (choice === null && text && reading) {
+    setChoice(preference === "fields" && !readable ? "source-on-open" : preference);
+  }
+
+  useLayoutEffect(() => {
+    if (readable) lastReadable.current = reading;
+  }, [readable, reading]);
+
+  let state: DefinitionViewState;
+  if (choice === "fields") {
+    if (readable) state = { kind: "fields", reading };
+    else if (lastReadable.current) state = { kind: "fields-held", reading: lastReadable.current };
+    else state = { kind: "pending" };
+  } else {
+    state = { kind: choice ?? "pending" };
+  }
 
   const selectView = useCallback(
     (target: DefinitionViewPreference) => {
-      if (target === "fields") {
-        if (!isReadableReading(reading)) return;
-        setDefinitionViewPreference(accountId, "fields");
-        setRawState({ kind: "fields", reading });
-      } else {
-        setDefinitionViewPreference(accountId, "source");
-        setRawState({ kind: "source" });
-      }
+      if (target === "fields" && !readable) return;
+      setDefinitionViewPreference(accountId, target);
+      setChoice(target);
     },
-    [accountId, reading],
+    [accountId, readable],
   );
 
-  const showSource = useCallback(() => {
-    setRawState({ kind: "source" });
-  }, []);
+  const showSource = useCallback(() => setChoice("source"), []);
 
   const enterFieldsIfReadable = useCallback((nextReading: DefinitionReading | null) => {
     if (isReadableReading(nextReading)) {
-      setRawState({ kind: "fields", reading: nextReading });
+      lastReadable.current = nextReading;
+      setChoice((previous) => (previous === "source-on-open" ? "fields" : previous));
     }
   }, []);
 
   const effectiveKind = inReview ? "source" : state.kind;
   const shouldFold = effectiveKind === "fields" || effectiveKind === "fields-held";
-  const path = definitionPath(kind, slug);
 
   const fold = useCallback<FrontmatterFold>(
-    (docText, mappedPrevious) => {
-      const mars = loadedMars();
-      if (!mars) return null;
-      const current = readDefinition(mars, path, docText);
-      if (isReadableReading(current)) return safeFoldOffset(docText, current.bodyStart);
-      if (isYamlOnlyUnreadable(current)) return safeFoldOffset(docText, mappedPrevious);
+    (node, mappedPrevious) => {
+      const current = definitionReading(kind, slug, node);
+      if (!current) return null;
+      if (isReadableReading(current)) return safeFoldOffset(node.textContent, current.bodyStart);
+      if (isYamlOnlyUnreadable(current)) return safeFoldOffset(node.textContent, mappedPrevious);
       return null;
     },
-    [path],
+    [kind, slug],
   );
 
   return {

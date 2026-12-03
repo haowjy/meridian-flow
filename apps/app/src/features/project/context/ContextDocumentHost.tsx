@@ -164,6 +164,7 @@ export function ContextDocumentHost({
               ) : null}
               {definition ? (
                 <DefinitionEditorView
+                  key={document.documentId}
                   projectId={projectId}
                   target={definition}
                   editorProps={editorViewProps}

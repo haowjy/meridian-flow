@@ -110,6 +110,7 @@ stateDiagram-v2
   FieldsHeld --> Fields: readable again
   FieldsHeld --> Source: Show source, or toggle
   SourceOnOpen --> Fields: toggle (while readable)
+  SourceOnOpen --> Fields: Add settings
 ```
 
 - **Pending** holds the fields' skeleton while a new file waits for its template (`writeFirstAgentText`).
