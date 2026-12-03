@@ -1,47 +1,45 @@
 import { t } from "@lingui/core/macro";
 import { Trans } from "@lingui/react/macro";
-import type { MouseEvent } from "react";
 import { Button } from "@/components/ui/button";
+import { cn } from "@/lib/utils";
 
-type CellAction = { label: string; ariaLabel?: string; pending: boolean; onPress: () => void };
+type CellState =
+  | { kind: "undo" | "redo"; name?: string | null; pending: boolean; onPress: () => void }
+  | { kind: "undone" };
 
-export function UndoCell({
-  offer,
-  undone,
-  undoUndone,
-}: {
-  offer: CellAction | null;
-  undone: boolean;
-  undoUndone?: Omit<CellAction, "label">;
-}) {
-  const fenced = (act: () => void) => (event: MouseEvent) => {
-    event.stopPropagation();
-    act();
-  };
-  const button = (action: CellAction) => (
-    <Button
-      type="button"
-      variant="quiet"
-      size="meta"
-      disabled={action.pending}
-      aria-label={action.ariaLabel}
-      onClick={fenced(action.onPress)}
-      className="text-jade-text"
-    >
-      {action.pending ? t`Undoing…` : action.label}
-    </Button>
-  );
+export function UndoCell({ state, draft }: { state: CellState | null; draft?: boolean }) {
+  const action = state?.kind === "undo" || state?.kind === "redo" ? state : null;
+  const redo = action?.kind === "redo";
+  const name = action?.name;
   return (
-    <span className="ml-auto flex min-w-[7.5rem] shrink-0 items-center justify-end">
-      {undone ? (
-        <>
-          <span className="text-muted-foreground" role="status">
-            <Trans>Undone</Trans>
-          </span>
-          {undoUndone ? button({ ...undoUndone, label: t`Undo` }) : null}
-        </>
-      ) : offer ? (
-        button(offer)
+    <span
+      className={cn(
+        "ml-auto flex shrink-0 items-center justify-end",
+        draft ? "min-w-36" : "min-w-30",
+      )}
+    >
+      {state?.kind === "undone" || redo ? (
+        <span className="text-muted-foreground" role="status">
+          {redo ? <Trans>Undone in draft</Trans> : <Trans>Undone</Trans>}
+        </span>
+      ) : null}
+      {action ? (
+        <Button
+          type="button"
+          variant="quiet"
+          size="meta"
+          disabled={action.pending}
+          aria-label={
+            name && !action.pending ? (redo ? t`Redo in ${name}` : t`Undo in ${name}`) : undefined
+          }
+          onClick={(event) => {
+            event.stopPropagation();
+            action.onPress();
+          }}
+          className="text-jade-text"
+        >
+          {redo ? (action.pending ? t`Redoing…` : t`Redo`) : action.pending ? t`Undoing…` : t`Undo`}
+        </Button>
       ) : null}
     </span>
   );

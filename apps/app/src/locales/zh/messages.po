@@ -5880,9 +5880,18 @@ msgstr ""
 msgid "Reconnecting…"
 msgstr ""
 
+#: src/features/chat/UndoCell.tsx
 #: src/features/editor/surfaces/toolbar/toolbar-copy.ts
 msgid "Redo"
-msgstr ""
+msgstr "重做"
+
+#: src/features/chat/UndoCell.tsx
+msgid "Redo in {name}"
+msgstr "在 {name} 中重做"
+
+#: src/features/chat/UndoCell.tsx
+msgid "Redoing…"
+msgstr "正在重做…"
 
 #: src/features/chat/ChatView.tsx
 #: src/features/chat/CreationComposer.tsx
@@ -7946,8 +7955,6 @@ msgstr ""
 
 #: src/features/agents/UndoSave.tsx
 #: src/features/chat/thread-controls/control-copy.ts
-#: src/features/chat/TurnEditsReceipt.tsx
-#: src/features/chat/TurnRestore.tsx
 #: src/features/chat/UndoCell.tsx
 #: src/features/connections/ConnectionRow.tsx
 #: src/features/draft-review/CommandNotice.tsx
@@ -7979,7 +7986,7 @@ msgstr ""
 msgid "Undo discard of {name}"
 msgstr ""
 
-#: src/features/chat/TurnRestore.tsx
+#: src/features/chat/UndoCell.tsx
 msgid "Undo in {name}"
 msgstr ""
 
@@ -8034,6 +8041,10 @@ msgstr ""
 #: src/features/chat/UndoCell.tsx
 msgid "Undone"
 msgstr ""
+
+#: src/features/chat/UndoCell.tsx
+msgid "Undone in draft"
+msgstr "草稿中已撤销"
 
 #: src/features/project/context/context-schemes.ts
 #: src/features/project/context/ContextTreePanel.tsx

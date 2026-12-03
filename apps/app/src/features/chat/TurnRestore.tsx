@@ -1,4 +1,3 @@
-import { t } from "@lingui/core/macro";
 import type { DraftId, TurnId } from "@meridian/contracts";
 import { useEffect, useSyncExternalStore } from "react";
 import type { WorkDraftCommands } from "@/features/draft-review/usePressCommands";
@@ -31,25 +30,23 @@ export function TurnRestoreSlot({
   );
   const entry = owner.restore(turn, draft);
   if (!entry && !offered) return null;
-  const inForce = entry?.kind === "in-force" ? entry : null;
-  const ariaLabel = name ? t`Undo in ${name}` : undefined;
   return (
     <UndoCell
-      offer={{
-        label: t`Undo`,
-        ariaLabel,
-        pending: entry?.kind === "sending",
-        onPress: () => commands.restoreTurn(turn, draft, documents),
-      }}
-      undone={inForce !== null}
-      undoUndone={
-        inForce
+      draft
+      state={
+        entry?.kind === "in-force"
           ? {
-              ariaLabel,
-              pending: inForce.press.undoing,
+              kind: "redo",
+              name,
+              pending: entry.press.undoing,
               onPress: () => commands.undoRestore(turn, draft),
             }
-          : undefined
+          : {
+              kind: "undo",
+              name,
+              pending: entry?.kind === "sending",
+              onPress: () => commands.restoreTurn(turn, draft, documents),
+            }
       }
     />
   );

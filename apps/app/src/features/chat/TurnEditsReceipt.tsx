@@ -128,10 +128,13 @@ export function TurnEditsReceipt({
         {restores.drafts.length === 1 ? restores.slot(restores.drafts[0] as DraftId, false) : null}
         {reversible || receipt?.undone || restores.drafts.length === 0 ? (
           <UndoCell
-            offer={
-              reversible ? { label: t`Undo`, pending, onPress: () => void reverseTurn() } : null
+            state={
+              receipt?.undone
+                ? { kind: "undone" }
+                : reversible
+                  ? { kind: "undo", pending, onPress: () => void reverseTurn() }
+                  : null
             }
-            undone={receipt?.undone === true}
           />
         ) : null}
       </div>
