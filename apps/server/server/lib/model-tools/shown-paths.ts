@@ -37,7 +37,7 @@ export async function printedNames(
   if (ids.length === 0) return undefined;
   const read = await call.context.port.readTree(area, {
     ...(version ? { version } : {}),
-    read: (scope) => printedDelta(scope.writer.view(scope.view), ids),
+    read: (scope) => printedDelta(area, scope.writer.view(scope.view), ids),
   });
   return read.ok ? read.value : undefined;
 }

@@ -100,7 +100,7 @@ export async function runTreeInverse(
   const read = await call.context.port.readTree(parts.area, {
     read: (scope) => ({
       reached: reachPath(scope, parts.area, shown, parts.rest, { deleted: true }),
-      holds: folderHolds(scope, shown),
+      holds: folderHolds(scope, parts.area, shown),
     }),
   });
   const treeHistory = deps.documentSync.treeHistory();

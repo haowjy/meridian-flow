@@ -128,7 +128,7 @@ async function listedNames(
           entry.uri.replace(/\/$/, "").slice(entry.uri.replace(/\/$/, "").lastIndexOf("/") + 1),
         ),
       );
-      return listingDelta(scope.writer.view(scope.view), folder, (node) =>
+      return listingDelta(parts.area, scope.writer.view(scope.view), folder, (node) =>
         listed.has(segmentOf(node)),
       );
     },
