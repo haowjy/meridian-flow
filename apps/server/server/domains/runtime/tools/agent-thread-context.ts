@@ -16,12 +16,15 @@ import type { ThreadRepository } from "../../threads/index.js";
 import { bindingNamesSkills } from "../loop/available-skills.js";
 import { readChainPermission } from "../loop/permissions/agent-chain.js";
 import { advertiseTools } from "../loop/permissions/tool-policy.js";
+import { isDeferredToolHelper } from "./mcp-tools.js";
+import { deferredToolDefinition } from "./tool-registry.js";
 import type { ToolRegistry } from "./types.js";
 
 export interface AgentThreadTurnContext {
   agentSlug: string;
   gatewayParams: Pick<GenerateRequest, "model" | "reasoning">;
   tools: Tool[];
+  deferredTools: Tool[];
   agentBody: string;
   appendPrompt: string | undefined;
   subagentGuidance: string | undefined;
@@ -80,6 +83,15 @@ export async function resolveAgentThreadTurnContext(
   const returnResult = input.toolRegistry.getRegistration("return_result");
   const report = returnResult?.definition;
   const tools = advertiseTools([...(input.baseTools ?? []), ...(report ? [report] : [])], policy);
+  const deferredTools = [...policy].flatMap((name) => {
+    const tool = deferredToolDefinition(input.toolRegistry, policy, tools, name);
+    return tool ? [tool] : [];
+  });
+  if (deferredTools.length) {
+    for (const tool of input.baseTools ?? []) {
+      if (isDeferredToolHelper(tool.name) && !policy.has(tool.name)) tools.push(tool);
+    }
+  }
   const agentBody = binding.revision?.definition.systemPrompt ?? GENERIC_AGENT_BODY;
   return {
     agentSlug: binding.revision?.slug ?? GENERIC_SUBAGENT_SLUG,
@@ -88,6 +100,7 @@ export async function resolveAgentThreadTurnContext(
       effort: binding.configuration.effort,
     }),
     tools,
+    deferredTools,
     policy,
     agentBody,
     appendPrompt: binding.invocationOverlay?.appendSystemPrompt,

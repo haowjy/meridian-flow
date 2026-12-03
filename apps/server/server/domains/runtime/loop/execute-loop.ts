@@ -11,6 +11,8 @@ import { creditsExhaustedError, type ModelCall } from "../model-call.js";
 import { MediaResolutionError } from "../ports/media-resolver.js";
 import { appendSubagentActivityForToolChangeBestEffort } from "../spawn/activity-event.js";
 import { admitRun } from "../spawn/run-admission.js";
+import { deferredBuiltinCall, isDeferredToolHelper } from "../tools/mcp-tools.js";
+import { deferredToolDefinition } from "../tools/tool-registry.js";
 import { emitWrongCall } from "../tools/wrong-call.js";
 import { prepareAdoptedWriterTurn, prepareBoundaryRequest } from "./boundary-preparation.js";
 import type { CompactionDecision } from "./compaction/decision.js";
@@ -65,6 +67,7 @@ type BuiltGenerateRequest = {
   thread: Thread;
   resolvedModel: AssembledNextTurnContext["resolvedModel"];
   policy: ToolPolicy;
+  hasDeferredTools: boolean;
 };
 
 function buildGenerateRequestFromAssembled(input: {
@@ -78,6 +81,7 @@ function buildGenerateRequestFromAssembled(input: {
     agentSlug: assembled.agentSlug,
     resolvedModel: assembled.resolvedModel,
     policy: assembled.policy,
+    hasDeferredTools: assembled.agentContext.deferredTools.length > 0,
     request: {
       ...assembled.generateRequest,
       signal: input.runInput.signal,
@@ -765,7 +769,11 @@ export async function executeLoop({
                 return cancelExit();
               }
 
-              if (!built.policy.has(call.name)) {
+              // A built-in can bring its helpers without granting access to connections.
+              if (
+                !built.policy.has(call.name) &&
+                !(built.hasDeferredTools && isDeferredToolHelper(call.name))
+              ) {
                 const ownName = built.policy.has("mcp_call")
                   ? await deps.connections?.ownNameRefusal(thread, call.name)
                   : null;
@@ -785,6 +793,11 @@ export async function executeLoop({
                 continue;
               }
 
+              const builtin = deferredBuiltinCall(call, (name) =>
+                Boolean(
+                  deferredToolDefinition(deps.toolRegistry, built.policy, advertisedTools, name),
+                ),
+              );
               await publishPhase("waiting");
               const blockSeqRef = { value: blockSeq };
               const dispatched = await dispatchToolCall(
@@ -821,6 +834,7 @@ export async function executeLoop({
                   advertisedTools,
                   ...(built.resolvedModel ? { model: built.resolvedModel } : {}),
                 },
+                builtin,
               );
               blockSeq = blockSeqRef.value;
 

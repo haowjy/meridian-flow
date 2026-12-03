@@ -55,7 +55,8 @@ The composed prompt layers the Agent body, additive overlay, frozen Work
 context, available skills/descriptions, preloaded skill bodies, named spawn
 roster (each subagent's model choices and `when` notes), the connections' catalogue (only when the thread's policy has `mcp_call`; its
 connections are saved in the bake as `bakedConnections`, and a subagent takes its parent's bake in
-effect), tools held but not advertised (see [deferred tools](tools.md#registry-and-result-boundary)),
+effect), tools held but not advertised (the bake lists them by name and advertises
+`mcp_describe` and `mcp_call` even without connections; see [deferred tools](tools.md#registry-and-result-boundary)),
 document dialect, plain-path guidance, and the subagent report
 instruction last. Bound `skills.load` bodies are baked into the first prompt;
 model-invocable availability controls `skills://` visibility, not preloading.
@@ -82,7 +83,8 @@ it appends a complete system turn with the new bake ID and no blocks, so neither
 the writer nor the model gets a transcript message. Earlier cutoffs keep their
 old bake, and the first request using the new bake predicts a cold prefix.
 At run start, before the next reservation captures the active leaf, Flow replaces
-a bake whose advertised `write` schema still contains `command`. A current bake,
+a bake whose advertised `write` schema still contains `command` or whose deferred
+tool section only tells the model to call tools directly. A current bake,
 including one for an Agent without document edit tools, stays frozen. Preview and
 preflight do not persist bakes. There is no sweep; each affected chat pays for one
 cold prefix on its next run.

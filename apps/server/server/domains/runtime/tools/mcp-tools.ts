@@ -4,7 +4,7 @@ import { z } from "zod";
 import type { ConnectionsPort, ScriptLimitsPort } from "../ports/connections.js";
 import { renderInputSchema } from "./invalid-arguments.js";
 import { modelToolSchema } from "./model-tool-schema.js";
-import type { ToolHandlerContext, ToolRegistration } from "./types.js";
+import type { ToolCallInput, ToolHandlerContext, ToolRegistration } from "./types.js";
 
 const DescribeInputSchema = z
   .object({
@@ -20,13 +20,33 @@ const DescribeInputSchema = z
 
 const CallInputSchema = z
   .object({
-    tool: z.string().min(1).describe("A tool's id from the Connections list: <connection>/<tool>."),
+    tool: z
+      .string()
+      .min(1)
+      .describe(
+        "A deferred built-in name like save_agents, or a connection tool id like notes/search_notes.",
+      ),
     arguments: z
       .record(z.string(), z.unknown())
       .default({})
       .describe("The tool's arguments, as its input schema says."),
   })
   .strict();
+
+export function isDeferredToolHelper(name: string): boolean {
+  return name === "mcp_call" || name === "mcp_describe";
+}
+
+export function deferredBuiltinCall(
+  call: ToolCallInput,
+  held: (name: string) => boolean,
+): ToolCallInput | undefined {
+  if (call.name !== "mcp_call" || call.argumentsParseError) return;
+  const input = CallInputSchema.safeParse(call.arguments);
+  if (input.success && held(input.data.tool)) {
+    return { id: call.id, name: input.data.tool, arguments: input.data.arguments };
+  }
+}
 
 const RunInputSchema = z
   .object({
@@ -35,7 +55,7 @@ const RunInputSchema = z
   .strict();
 
 const runDescription = (limits: ScriptLimitsPort) =>
-  `Run JavaScript that calls connection tools. The code is the body of an async function: use await, and return the value you want back, as JSON.
+  `Run JavaScript that calls connection tools. For deferred built-ins, use mcp_call instead. The code is the body of an async function: use await, and return the value you want back, as JSON.
 
 Call a tool with: await call("<connection>/<tool>", { ...arguments })
 A call gives back the tool's result, already parsed: an object, an array or text. A wrong field name gives an empty result, not an error. A call that fails throws an Error with the server's message.
@@ -75,13 +95,18 @@ async function describeTools(
     if (tool) {
       builtin.items.push({ name, kind: "tool", connection: null, tool: name });
       definitions.push(`${name} — ${tool.description}\n${renderInputSchema(tool)}`);
+    } else if (ctx.connectionToolAllowed === false) {
+      builtin.items.push({ name, kind: "unknown", connection: null, tool: null });
+      definitions.push(`This chat holds no deferred tool ${JSON.stringify(name)}.`);
     } else {
       external.push(name);
     }
   }
 
   builtin.text = definitions.join("\n\n---\n\n");
-  if (!external.length) return { result: builtin, isError: false };
+  if (!external.length) {
+    return { result: builtin, isError: builtin.items.some((item) => item.kind === "unknown") };
+  }
   const described = await connections.describe(callerOf(ctx), { names: external });
   if (!builtin.items.length) return described;
   return {
@@ -101,7 +126,7 @@ export function createMcpToolRegistrations(connections: ConnectionsPort): ToolRe
         type: "function",
         name: "mcp_describe",
         description:
-          "Read the description and input schema of a tool listed in the system prompt, or list a connection's tools by its name.",
+          "Read a deferred built-in or connection tool's description and input schema. Pass a connection name to list its tools.",
         inputSchema: modelToolSchema(DescribeInputSchema),
       },
       input: DescribeInputSchema,
@@ -149,7 +174,7 @@ export function createMcpToolRegistrations(connections: ConnectionsPort): ToolRe
         type: "function",
         name: "mcp_call",
         description:
-          "Call a tool listed under Connections and get its reply. A failed call comes back with the tool's schema.",
+          "Call a deferred built-in by name or a connection tool by <connection>/<tool>. Use mcp_describe for its input schema.",
         inputSchema: modelToolSchema(CallInputSchema),
       },
       input: CallInputSchema,
@@ -166,6 +191,14 @@ export function createMcpToolRegistrations(connections: ConnectionsPort): ToolRe
         type: "server",
         handler: async (input: unknown, ctx: ToolHandlerContext) => {
           const parsed = input as z.output<typeof CallInputSchema>;
+          if (ctx.connectionToolAllowed === false) {
+            return {
+              isError: true as const,
+              output: {
+                message: `This chat holds no deferred tool ${JSON.stringify(parsed.tool)}.`,
+              },
+            };
+          }
           const { result, isError } = await connections.call(callerOf(ctx), {
             id: parsed.tool,
             arguments: parsed.arguments as JsonObject,

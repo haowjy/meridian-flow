@@ -108,10 +108,11 @@ connections are prompt text, not tool definitions.
   journaled as `tool.connection_call` (sent, then finished) for the chat's live rows; the final
   typed result (`McpRunResult`) lists every call. Limits are `SCRIPT_LIMITS`, which the tool
   description reads.
-- **Deferred built-ins.** Before querying the connections port, runtime
-  `mcp_describe` resolves held deferred tool names from the built-in registry.
-  It returns their description and input schema without connection records.
-  The model calls these tools directly, never through `mcp_call` or `mcp_run`.
+- **Deferred built-ins.** `mcp_describe` and `mcp_call` resolve held deferred tool
+  names in the runtime before they look at connections. `mcp_describe` returns the
+  definition. `mcp_call` dispatches the same built-in as a direct call, without
+  connection records. `mcp_run` only calls connection tools: its script calls can
+  overlap and have connection receipts, unlike normal built-in dispatch.
 - **After a compaction** each connection describe emits `McpDescribeAfterCompaction` (source
   `mcp.describe`, `responseId`, `names`, `ms`). The round trip it adds is the model response that
   issued it, so `model_responses.latency_ms` on `responseId` gives the time to sum (owner question

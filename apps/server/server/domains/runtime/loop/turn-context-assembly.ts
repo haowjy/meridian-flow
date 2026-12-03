@@ -25,7 +25,6 @@ import {
   type ResolveAgentThreadTurnContextInput,
   resolveAgentThreadTurnContext,
 } from "../tools/agent-thread-context.js";
-import { deferredToolDefinition } from "../tools/tool-registry.js";
 import {
   resolveThreadModelAvailableSkills,
   resolveThreadPreloadedSkills,
@@ -139,7 +138,7 @@ export interface AssembledNextTurnContext {
 export async function composeLivePromptBake(
   input: Pick<
     AssembleNextTurnContextInput,
-    "thread" | "agentRevisions" | "workContext" | "connections" | "toolRegistry"
+    "thread" | "agentRevisions" | "workContext" | "connections"
   >,
   agentContext: Awaited<ReturnType<typeof resolveAgentThreadTurnContext>>,
 ) {
@@ -172,16 +171,7 @@ export async function composeLivePromptBake(
     preloadedSkills,
     namedSubagents,
     connectionCatalogue: connections.catalogue,
-    deferredTools: [...agentContext.policy].flatMap((name) => {
-      const tool = deferredToolDefinition(
-        input.toolRegistry,
-        agentContext.policy,
-        agentContext.tools,
-        name,
-      );
-      return tool ? [tool] : [];
-    }),
-    canDescribeTools: agentContext.tools.some((tool) => tool.name === "mcp_describe"),
+    deferredTools: agentContext.deferredTools,
     subagentGuidance: agentContext.subagentGuidance,
   });
 

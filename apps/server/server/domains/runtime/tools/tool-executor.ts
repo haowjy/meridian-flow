@@ -431,6 +431,7 @@ export function createToolExecutor(
         turnId: ctx.turnId as string,
         responseIdentity: ctx.responseIdentity,
         agentSlug: ctx.agentSlug,
+        connectionToolAllowed: ctx.policy?.has(call.name),
         deferredTool: (name) => deferredToolDefinition(registry, ctx.policy, advertised(), name),
         reportWrongCall,
         ...(ctx.frontiers ? { frontiers: ctx.frontiers } : {}),

@@ -1,3 +1,4 @@
+import { deferredCallTarget } from "@meridian/contracts/mcp";
 import { type Block, blockContentRecord, type JsonValue } from "@meridian/contracts/protocol";
 
 import { isToolDeliveryBlock } from "./block-kind";
@@ -124,6 +125,11 @@ function mergeToolResult(view: ToolView, resultBlock: Block): void {
   }
   if (fields.connectionCalls) view.connectionCalls = fields.connectionCalls;
   if (fields.metadata) view.metadata = fields.metadata;
+  const target = deferredCallTarget(view.toolName, view.input, fields.metadata);
+  if (target) {
+    view.toolName = target.name;
+    view.input = target.arguments;
+  }
 }
 
 function toolResultOnlyView(block: Block): ToolView {

@@ -12,8 +12,11 @@ flags, advertisement, typed-result renderer, and history classification.
 Composition supplies every core handler; schema-only stubs are not advertised.
 A held registration with `advertise: false` that is absent from the tool list is
 deferred, not disabled. The bake names it beside the connection catalogue. The
-model calls it directly by name; it can inspect the schema through `mcp_describe`
-if held, and an argument error includes the schema even without `mcp_describe`.
+model calls it by name, directly or through `mcp_call`, and reads its schema through
+`mcp_describe`. Holding any deferred tool advertises both helpers without granting
+access to connections. Both call forms use the same dispatcher and executor; an
+argument error includes the built-in's schema. Stored results keep the provider's
+call name for model replay and identify the built-in for chat and thread history.
 `save_agents` is deferred. `return_result` is also registered with
 `advertise: false`, but it is not deferred: `agent-thread-context.ts` adds it to
 the advertised tools of a subagent that holds it.
@@ -174,7 +177,7 @@ filenames while `skills://` exposes the document codec's names.
   `position`, `before` and `after` place nodes among siblings. Moving a path
   in Trash restores the node and its contents. A live path takes precedence if
   the model has not already seen that name refer to the trashed node.
-- A move between lists (a project's files and `~/` are two) leaves the source in place. `copy: true` uses the same
+- A move between file lists (for example, Scratch to Space files) leaves the source in place. `copy: true` uses the same
   Copy path within a list. The copy's receipt covers its new nodes and folders,
   so one `undo` removes them. Copied files keep their properties, aliases and
   type; copied links target corresponding copies where there is one. Undo of a

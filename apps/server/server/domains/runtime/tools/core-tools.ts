@@ -343,7 +343,7 @@ export function createCoreToolRegistrations(handlers: CoreToolHandlers): ToolReg
     ),
     mutation(
       "move",
-      "Move or rename whole files or folders. A move can restore a path from Trash. Between mounts the source stays; set copy to keep it on the same mount too.",
+      "Move or rename whole files or folders, or restore a path from Trash. Between file lists (for example, Scratch to Space files), this copies and keeps the original. Within one list, set copy: true only if you want to keep the original.",
       MoveToolInputSchema,
       toMoveCommand,
       () => "move",

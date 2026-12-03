@@ -110,14 +110,16 @@ export function reduceToolBatch(outcomes: readonly ToolDispatchOutcome[]): Batch
 
 export async function dispatchToolCall(
   deps: ToolDispatchDeps,
-  call: ToolCallInput,
+  requested: ToolCallInput,
   ctx: ToolDispatchContext,
+  builtin?: ToolCallInput,
 ): Promise<ToolDispatchResult> {
+  const call = builtin ?? requested;
   await deps.persistenceDeps.eventWriter.appendEvents(ctx.threadId, [
     {
       type: "tool.executing",
       toolCallId: call.id,
-      name: call.name,
+      name: requested.name,
     },
   ]);
   if (ctx.signal?.aborted) {
@@ -412,7 +414,9 @@ export async function dispatchToolCall(
   }
   const persistedContent = execResult.content;
   const persistedIsError = execResult.isError;
-  const persistedMetadata = execResult.metadata;
+  const persistedMetadata = builtin
+    ? { ...execResult.metadata, deferredTool: builtin.name }
+    : execResult.metadata;
   const persistedResult = execResult.result;
 
   await testHook("block.beforeStore");

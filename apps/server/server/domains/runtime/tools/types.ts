@@ -110,6 +110,7 @@ export interface ToolHandlerContext {
   shownNames?: () => Promise<Uint8Array[]>;
   model?: ModelInfo;
   modelEdit?: ModelEditContext;
+  connectionToolAllowed?: boolean;
   deferredTool?: (name: string) => Tool | undefined;
   reportWrongCall?: (kind: Extract<ToolWrongCallKind, "edit_not_found" | "edit_ambiguous">) => void;
 }
