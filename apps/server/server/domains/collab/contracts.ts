@@ -148,11 +148,6 @@ export type AgentTreeHistory = {
   recordAgentTreeChange(input: TreeReceiptInput): Promise<{ handle: string; id: string }>;
   draftedInReply(turnId: TurnId): Promise<boolean>;
   /**
-   * What a card Undo of a reply takes: the reply's receipts that were not reversed, newest
-   * first, each with the nodes it changed, the same receipts by the same `reverses` links as
-   * the model's `undo` chooses from; and how many of the reply's receipts a card Undo took back.
-   */
-  /**
    * The node this chat's receipts took away from `at`, so an undo there finds it: the latest
    * deleted there or its create undone (the path the model wrote); else what last stood at `at`
    * and was moved or deleted from it, itself or with a folder above it, by this chat's receipts

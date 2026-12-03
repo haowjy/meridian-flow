@@ -83,6 +83,9 @@ stateDiagram-v2
   redoing --> [*]: unpress landed and there is no Undo offer
 ```
 
+Skipped Spaces do not change these transitions. The card shows the
+shared result notice for Undo or Redo, even when every list was skipped.
+
 Apply and Discard Undo seats are only in the original tab. Reply Redo
 survives reload because the receipt names the server command, not a seat.
 

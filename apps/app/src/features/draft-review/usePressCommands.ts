@@ -8,12 +8,13 @@ import {
   type TurnId,
   type WorkId,
 } from "@meridian/contracts";
-import type {
-  PressAction,
-  PressResult,
-  PressScope,
-  PressUndoResult,
-  SkippedPressList,
+import {
+  type PressAction,
+  type PressResult,
+  type PressScope,
+  type PressUndoResult,
+  pressDrafts,
+  type SkippedPressList,
 } from "@meridian/contracts/drafts";
 import type { TreeListRef } from "@meridian/contracts/protocol";
 import type { Work } from "@meridian/contracts/works";
@@ -42,7 +43,6 @@ import {
 } from "@/client/draft-commands/press-history";
 import {
   capturePressEdits,
-  pressDrafts,
   reviewPressAction,
   submitPress,
   submitPressUndo,
@@ -106,7 +106,7 @@ export function usePressCommands({
   work: Work | null;
   drafts: readonly string[];
   threadId?: string | null;
-  surface: NoticeSurface["kind"];
+  surface: Exclude<NoticeSurface["kind"], "reply">;
   listId?: string | null;
   treeList?: TreeListRef | null;
 }) {
@@ -130,7 +130,7 @@ export function usePressCommands({
     const keyOf = (base: string) => listNoticeKey(base, scopedNoticeId);
     const noticeOf = (scope: Scope) => {
       if (scope.kind === "work") return keyOf(workKey);
-      if (scope.kind === "turn") return keyOf(scope.turn);
+      if (scope.kind === "turn") return scope.turn;
       if (scope.kind === "draft") return keyOf(scope.draft);
       return keyOf(parseDraftItemKey(scope.item)?.draftId ?? draftId);
     };
@@ -222,8 +222,12 @@ export function usePressCommands({
         const answer = await unpress(pressed.commandId, pressed.drafts, scope);
         if (typeof answer === "string")
           return answer === "told" ? { ok: false, told: true } : { ok: false };
-        if (answer.skippedLists?.length) {
-          const restored = new Set([...answer.documents, ...answer.tree]).size;
+        const restored = new Set([...answer.documents, ...answer.tree]).size;
+        if (scope.kind === "turn") {
+          if (answer.skippedLists?.length)
+            showReplySkip(scope, "redo", restored, answer.skippedLists);
+          else notices.end(noticeKey, oldNoticeId);
+        } else if (answer.skippedLists?.length) {
           if (restored === 0) {
             reportSkippedFailure(`unpress:${pressed.commandId}`, "undo", answer.skippedLists);
           } else if (notices.get(noticeKey)?.id === oldNoticeId) {
@@ -293,12 +297,8 @@ export function usePressCommands({
       if (settled?.state !== "done" || settled.outcome?.status !== "done") return "failed";
       const result = settled.outcome.result as PressResult;
       const took = [...new Set([...result.documents, ...result.items.map((item) => item.node)])];
-      if (took.length === 0 && result.skippedLists?.length)
-        reportSkippedFailure(
-          `press:${record.sendId}`,
-          verdict === "undo-reply" ? "undo" : verdict,
-          result.skippedLists,
-        );
+      if (verdict !== "undo-reply" && took.length === 0 && result.skippedLists?.length)
+        reportSkippedFailure(`press:${record.sendId}`, verdict, result.skippedLists);
       return {
         commandId: record.sendId,
         drafts: pressed,
@@ -331,6 +331,21 @@ export function usePressCommands({
       });
     };
 
+    const showReplySkip = (
+      scope: TurnScope,
+      verdict: "undo" | "redo",
+      count: number,
+      skippedLists: readonly SkippedPressList[],
+    ) =>
+      notices.showRestored({
+        projectId,
+        draftId: noticeOf(scope),
+        surface: { kind: "reply", verdict },
+        count,
+        documentsOnly: false,
+        skippedLists,
+      });
+
     const run = (
       target: PressTarget,
       input: { documentId: string | null; name?: string | null },
@@ -343,6 +358,7 @@ export function usePressCommands({
         return Promise.resolve("blocked");
       for (const key of [...drafts, ...(workWide ? [workKey] : [])]) notices.end(keyOf(key));
       const noticeKey = noticeOf(scope);
+      if (scope.kind === "turn") notices.end(noticeKey);
       const editor =
         again ??
         new EditorPressStep(
@@ -362,6 +378,8 @@ export function usePressCommands({
       const outcome = press(target, driver).then((pressed): CommandOutcome => {
         if (typeof pressed === "string") return "blocked";
         const changed = pressed.took;
+        if (scope.kind === "turn" && pressed.skippedLists?.length)
+          showReplySkip(scope, "undo", changed.length, pressed.skippedLists);
         if (!changed.length && !pressed.workChanged) return "settled";
         const where = noticeSurface(input.documentId, noticeKey);
         let shown: number | null = null;
@@ -369,19 +387,7 @@ export function usePressCommands({
           if (shown !== null) notices.end(noticeKey, shown);
         });
         entry = step;
-        if (verdict === "undo-reply") {
-          if (pressed.skippedLists?.length)
-            shown = notices.showRestored({
-              projectId,
-              draftId: noticeKey,
-              surface: where,
-              count: changed.length,
-              documentsOnly: false,
-              skippedLists: pressed.skippedLists,
-              undo: () => void step.undo(),
-            });
-          return "done";
-        }
+        if (verdict === "undo-reply") return "done";
         if (verdict === "apply")
           shown = notices.showApplied({
             projectId,

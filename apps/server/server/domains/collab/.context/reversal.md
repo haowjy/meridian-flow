@@ -47,13 +47,13 @@ folder's name where the change left it (a clash's " (2)" included), the rows in 
 order (by section, then rank and id at each level of the view that shows the row: `placesOf`; a
 folder row at its address there now), and the same
 words after the card's Undo (a change leaves the card only when the newest reversal in its chain
-is the model's own undo). A drafted change says each half: `drafts` the text, from the turn's
-parts, and `trees` the tree, from `draftedFates` in `@meridian/project-tree` over the receipt's
-records (it follows a restored Discard's copies, and a record a later change landed over reads
-`replaced`); per node, pending, else applied, else undone (a turn restore or combined Undo took it),
-else discarded. The card's label and row word read both. Its edit grants are the documents' own, a live restore its own grant.
-A turn's text on a document the same turn deleted is not a card target while the document is in
-Trash: the card's Undo restores the document, and a second Undo takes the text. The model's tree call
+is the model's own undo). The chip has one `drafts` map for row labels. It reads `draftedFates`
+from the turn's tree receipts, follows a Discard's reopened copies, and
+reports pending, applied, undone by this reply's Undo, or discarded, in
+that order. The chip's Undo offer also checks standing text and Live
+tree receipts. The same [Live text selection](press.md#reply-undo-and-redo)
+keeps the contents of trashed documents out of the card's Undo; taking
+back a deletion does not rewrite the restored text. The model's tree call
 keeps a receipt (`tree_edit_receipts`: the record ids, the Work's draft) and one
 `tree_edit_receipt_nodes` row for every node it changed, each with a write ordinal reserved on
 that node's counter (`agent_edit_wid_counters`), the sequence the node's text edits take. The
@@ -75,9 +75,9 @@ The receipts carry the command's id (`tree_edit_receipts.command_id`), as the te
 and Undo counts by it: the steps of one command (a create with content is a node and its text)
 are one step, taken together; `revert` names a handle and takes that receipt only.
 
-Every text inverse (model undo and revert, and the card) is one ordered
-stream of text steps (`domain/inverse-stream.ts`): each selected original edit is one step,
-with its action and its place on the history axis, taken back on the text the steps
-before it leave (`takeOut` in the planner, one copy per room). A model count-N Undo records N separate
-actions. The commit runs the steps in planned order (the card merges documents newest first).
-A document removed at capture plans no live text (`document_deleted`). The commit holds the document and tree owners' write keys.
+The model's Undo and Revert plan an ordered stream of text steps
+(`domain/inverse-stream.ts`): each selected original edit is one step,
+taken back on the text the earlier steps leave. A model count-N Undo
+records N separate actions. A document removed at capture plans no Live
+text (`document_deleted`). The commit holds the document and tree owners'
+write keys. The card uses the [press](press.md#reply-undo-and-redo) instead.

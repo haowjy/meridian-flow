@@ -1,6 +1,6 @@
 import type { CommandDriver, CommandKind, CommandRecord } from "@meridian/command-driver";
 import { type DraftId, parseDraftItemKey } from "@meridian/contracts";
-import type { PressAction, PressScope } from "@meridian/contracts/drafts";
+import { type PressAction, type PressScope, pressDrafts } from "@meridian/contracts/drafts";
 import { apiProjectPath } from "@meridian/contracts/protocol";
 import type { DocumentId, ProjectId } from "@meridian/contracts/runtime";
 import type { QueryClient } from "@tanstack/react-query";
@@ -45,14 +45,6 @@ export type PressGate = (
  * on any of them: a Work's press after a Discard of one of its drafts' chapters, not beside it.
  */
 const PRESS_LANE = "press:";
-
-export function pressDrafts(scope: PressScope | PressAction["scope"]): DraftId[] {
-  if (scope.kind === "work") return scope.drafts;
-  if (scope.kind === "turn") return [];
-  if (scope.kind === "draft") return [scope.draft];
-  const parsed = parseDraftItemKey(scope.item);
-  return parsed ? [parsed.draftId] : [];
-}
 
 export function pressRooms(record: CommandRecord): {
   drafts: DraftId[];

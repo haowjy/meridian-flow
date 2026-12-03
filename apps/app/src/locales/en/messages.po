@@ -83,6 +83,11 @@ msgstr "{0, plural, one {# call} other {# calls}}"
 msgid "{0, plural, one {# change applied.} other {# changes applied.}}"
 msgstr "{0, plural, one {# change applied.} other {# changes applied.}}"
 
+#. placeholder {0}: notice.count
+#: src/features/draft-review/CommandNotice.tsx
+msgid "{0, plural, one {# change redone.} other {# changes redone.}}"
+msgstr "{0, plural, one {# change redone.} other {# changes redone.}}"
+
 #. placeholder {0}: chatState.toReview
 #: src/features/project/shell/sidebar/ChatsBody.tsx
 msgid "{0, plural, one {# change to review} other {# changes to review}}"
@@ -656,6 +661,10 @@ msgstr "{readOnly, plural, one {# read-only Space skipped} other {# read-only Sp
 #: src/features/draft-review/usePressCommands.ts
 #~ msgid "{readOnly, plural, one {# read-only Space} other {# read-only Spaces}}"
 #~ msgstr "{readOnly, plural, one {# read-only Space} other {# read-only Spaces}}"
+
+#: src/features/draft-review/CommandNotice.tsx
+msgid "{reason}."
+msgstr "{reason}."
 
 #: src/features/chat/tool-result-preview.ts
 msgid "{shown} of {total}"

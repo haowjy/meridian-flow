@@ -9,11 +9,12 @@ import type {
   UserId,
 } from "@meridian/contracts";
 import { parseDraftItemKey } from "@meridian/contracts";
-import type {
-  PressAction,
-  PressResult,
-  PressUndoResult,
-  SkippedPressList,
+import {
+  type PressAction,
+  type PressResult,
+  type PressUndoResult,
+  pressDrafts,
+  type SkippedPressList,
 } from "@meridian/contracts/drafts";
 import { type DocumentRoom, loroRoomName, parseLoroRoomName } from "@meridian/contracts/protocol";
 import type { Database } from "@meridian/database";
@@ -57,8 +58,18 @@ import { createApplyTreeOperations } from "./drizzle-apply-tree.js";
 import { runDocumentCommand } from "./drizzle-document-commands.js";
 import { type ReceiptWrite, recordDocumentEdit } from "./drizzle-document-edits.js";
 import { scopeAccess } from "./drizzle-draft-list-scopes.js";
-import { type DraftTreeList, treeCommand, treeListsOfNodes } from "./drizzle-draft-tree-lists.js";
-import { namedDrafts, type PressPlan, planPress, type ReviewAction } from "./drizzle-press-plan.js";
+import {
+  type DraftTreeList,
+  treeCommand,
+  treeListLocationsOfNodes,
+} from "./drizzle-draft-tree-lists.js";
+import {
+  admit,
+  livingDrafts,
+  type PressPlan,
+  type ReviewAction,
+  reviewLists,
+} from "./drizzle-press-plan.js";
 import {
   commandParts,
   draftsTouchedByTurn,
@@ -261,29 +272,21 @@ export function createDrizzlePress(
 
   async function takeBackLiveTree(
     envelope: CommandEnvelope,
-    parts: Awaited<ReturnType<typeof replyTreeParts>>,
+    parts: ReplyTreeParts,
     plan: PressPlan,
     tree: Set<string>,
     kind: "undo" | "redo",
   ) {
-    const lists = await treeListsOfNodes(
-      tx(),
-      parts.map(({ nodeId }) => nodeId),
-    );
-    const byList = new Map<TreeList, typeof parts>();
+    const byList = new Map<string, { list: TreeList; batch: ReplyTreeParts[number][] }>();
     for (const part of parts) {
-      if (!plan.liveDocuments.has(part.nodeId) || part.draftId) continue;
-      const list = lists.get(part.nodeId);
-      const target = plan.targets.find(
-        (target) => JSON.stringify(target.list) === JSON.stringify(list),
-      );
+      if (part.draftId) continue;
+      const target = plan.nodes.get(part.nodeId);
       if (!target) continue;
-      const batch = byList.get(target.list) ?? [];
-      batch.push(part);
-      byList.set(target.list, batch);
+      const group = byList.get(target.id) ?? { list: target.list, batch: [] };
+      group.batch.push(part);
+      byList.set(target.id, group);
     }
-    const created = new Set<string>();
-    for (const [list, batch] of byList) {
+    for (const { list, batch } of byList.values()) {
       const { result } = await deps.treeLists.submit({
         lists: [list],
         make: ([{ writer }]) =>
@@ -301,10 +304,7 @@ export function createDrizzlePress(
           return back && typeof back !== "string" ? [{ record: back.id, node: back.node }] : [];
         });
         if (!records.length) continue;
-        for (const { node } of records) {
-          tree.add(node);
-          if (part.op === "create") created.add(node);
-        }
+        for (const { node } of records) tree.add(node);
         await deps.treeHistory.recordAgentTreeChange({
           subject: part.nodeId,
           op: part.op,
@@ -321,7 +321,6 @@ export function createDrizzlePress(
         });
       }
     }
-    return created;
   }
 
   async function undoReply(
@@ -333,7 +332,8 @@ export function createDrizzlePress(
   ) {
     const tree = new Set<DocumentId>();
     const trashed = new Set<string>();
-    const created = await takeBackLiveTree(envelope, trees, plan, tree, "undo");
+    const created = new Set<string>();
+    await takeBackLiveTree(envelope, trees, plan, tree, "undo");
     for (const { list, id } of plan.targets) {
       if (list.kind !== "project") continue;
       for (const draft of plan.drafts) {
@@ -355,9 +355,8 @@ export function createDrizzlePress(
     const parts = text.filter(
       ({ documentId, origin }) =>
         !created.has(documentId) &&
-        (origin.draftId
-          ? plan.drafts.includes(origin.draftId) && plan.documents.has(documentId)
-          : plan.liveDocuments.has(documentId)),
+        plan.nodes.has(documentId) &&
+        (!origin.draftId || plan.drafts.includes(origin.draftId)),
     );
     const documents = await takeBack(envelope, parts, null);
     for (const docId of new Set(
@@ -417,7 +416,7 @@ export function createDrizzlePress(
     access: Awaited<ReturnType<typeof scopeAccess>>,
   ) {
     assertOutsideTransaction("Saving a press's loaded forks");
-    const draftIds = namedDrafts(action.scope);
+    const draftIds = pressDrafts(action.scope);
     const permission = action.verdict === "apply" ? "canApply" : "canDiscard";
     const projects = [...access]
       .filter(([, rights]) => rights[permission])
@@ -479,20 +478,21 @@ export function createDrizzlePress(
         replyParts(tx(), scope.thread, scope.turn),
         replyTreeParts(tx(), scope),
       ]);
-      const plan = await planPress(
-        db,
+      const live = [
+        ...text.filter(({ origin }) => !origin.draftId).map(({ documentId }) => documentId),
+        ...liveTreeNodes(tree),
+      ];
+      const nodes = await treeListLocationsOfNodes(tx(), [
+        ...text.map(({ documentId }) => documentId),
+        ...treeNodesOf(tree),
+      ]);
+      const plan = admit(
         envelope,
-        {
-          kind: "reply",
-          nodes: [
-            ...new Set([
-              ...text.map(({ documentId }) => documentId),
-              ...tree.flatMap(({ records }) => records.map(({ node }) => node)),
-            ]),
-          ],
-          drafts,
-        },
         access,
+        await livingDrafts(tx(), envelope, drafts),
+        nodes.values(),
+        permissionOf(nodes, live),
+        nodes,
       );
       return runDocumentCommand(
         db,
@@ -524,10 +524,24 @@ export function createDrizzlePress(
     }
 
     await saveLoadedForks(request, access);
-    const plan = await planPress(db, envelope, { kind: "review", action: request }, access);
     const { scope, verdict } = request;
     const item =
       scope.kind === "change" || scope.kind === "document" ? parseDraftItemKey(scope.item) : null;
+    const drafts = await livingDrafts(
+      tx(),
+      envelope,
+      pressDrafts(scope),
+      scope.kind === "work" ? scope.work : undefined,
+    );
+    const candidates =
+      item && !request.listId
+        ? [...(await treeListLocationsOfNodes(tx(), [item.documentId])).values()].filter(
+            ({ list }) => list.kind === "project",
+          )
+        : await reviewLists(tx(), drafts, request.listId);
+    const plan = admit(envelope, access, drafts, candidates, () =>
+      verdict === "apply" ? "canApply" : "canDiscard",
+    );
     const selection: ChangeSelection = scope.kind === "change" ? [scope.change] : "all";
     return runDocumentCommand(
       db,
@@ -634,20 +648,41 @@ export function createDrizzlePress(
   }: PressUndoCommand): Promise<PressUndoResult> {
     const pressId = pressCommandId as CommandId;
     const original = await storedPress(envelope, pressId);
+    const pressed = original?.result;
+    const reply = pressed?.verdict === "undo-reply" ? pressed.scope : null;
+    const [replyText, liveTree] = reply
+      ? await Promise.all([
+          commandParts(tx(), pressId),
+          replyTreeParts(tx(), { commandId: pressId }),
+        ])
+      : ([null, []] as const);
+    const nodes = await treeListLocationsOfNodes(
+      tx(),
+      pressed
+        ? [...pressed.documents, ...pressed.items.map(({ node }) => node), ...treeNodesOf(liveTree)]
+        : [],
+    );
+    const live = [
+      ...(replyText ?? [])
+        .filter(({ origin }) => !origin.draftId)
+        .map(({ documentId }) => documentId),
+      ...liveTreeNodes(liveTree),
+    ];
     const plan =
-      original &&
-      (await planPress(
-        db,
+      pressed &&
+      admit(
         envelope,
-        {
-          kind: "undo",
-          pressed: original.result,
-          ...(original.result.verdict === "undo-reply"
-            ? { drafts: await draftsTouchedByTurn(tx(), original.result.scope.turn) }
-            : {}),
-        },
         await scopeAccess(db, envelope.projectId, envelope.accountId),
-      ));
+        await livingDrafts(
+          tx(),
+          envelope,
+          reply ? await draftsTouchedByTurn(tx(), reply.turn) : pressDrafts(pressed.scope),
+          pressed.scope.kind === "work" ? pressed.scope.work : undefined,
+        ),
+        nodes.values(),
+        pressed.verdict === "apply" ? () => "canApply" : permissionOf(nodes, live),
+        nodes,
+      );
     return runDocumentCommand(
       db,
       envelope,
@@ -662,15 +697,11 @@ export function createDrizzlePress(
           tree: [...tree].sort(),
           ...(skippedLists.length > 0 ? { skippedLists } : {}),
         });
-        if (!original || !plan) return answer();
-        const pressed = original.result;
+        if (!original || !pressed || !plan) return answer();
         return mutateLists(plan, envelope, async () => {
-          const reply = pressed.verdict === "undo-reply" ? pressed.scope : null;
           if (reply && (await replyUndoCommand(tx(), reply.turn)) !== pressId) return answer();
-          const parts = (await commandParts(tx(), pressId)).filter(({ documentId, origin }) =>
-            reply && !origin.draftId
-              ? plan.liveDocuments.has(documentId)
-              : plan.documents.has(documentId),
+          const parts = (replyText ?? (await commandParts(tx(), pressId))).filter(
+            ({ documentId }) => plan.nodes.has(documentId),
           );
           // Work Apply can write the same Live room once for each draft. Take back each pair
           // before undoing the preceding pair so each fork keeps its own changes.
@@ -682,20 +713,21 @@ export function createDrizzlePress(
           }
           for (const batch of batches.values())
             for (const id of await takeBack(envelope, batch, reply)) documents.add(id);
-          for (const draft of [...plan.drafts].reverse()) {
-            for (const { list } of plan.trees) {
+          const treeLists = new Set(
+            pressed.items.flatMap(({ node, tree }) => {
+              const target = tree ? plan.nodes.get(node) : undefined;
+              return target ? [target.id] : [];
+            }),
+          );
+          for (const draft of plan.drafts.toReversed()) {
+            for (const { list, id } of plan.targets) {
+              if (!treeLists.has(id)) continue;
               if (list.kind !== "project") continue;
               await takeBackReviewTree(envelope, list, pressId, draft, pressed.trashed ?? [], tree);
             }
           }
           if (reply) {
-            await takeBackLiveTree(
-              envelope,
-              await replyTreeParts(tx(), { commandId: pressId }),
-              plan,
-              tree,
-              "redo",
-            );
+            await takeBackLiveTree(envelope, liveTree, plan, tree, "redo");
             if (pressed.works?.length) await work?.(reply, pressed.works);
             await tx()
               .update(turns)
@@ -717,4 +749,22 @@ export function createDrizzlePress(
   }
 
   return { press, undo };
+}
+
+type ReplyTreeParts = Readonly<Awaited<ReturnType<typeof replyTreeParts>>>;
+
+function treeNodesOf(parts: ReplyTreeParts) {
+  return parts.flatMap(({ nodeId, records }) => [nodeId, ...records.map(({ node }) => node)]);
+}
+
+function liveTreeNodes(parts: ReplyTreeParts) {
+  return treeNodesOf(parts.filter(({ draftId }) => !draftId));
+}
+
+function permissionOf(
+  nodes: Awaited<ReturnType<typeof treeListLocationsOfNodes>>,
+  live: readonly string[],
+) {
+  const lists = new Set(live.map((node) => nodes.get(node)?.id));
+  return (id: string) => (lists.has(id) ? ("canApply" as const) : ("canDiscard" as const));
 }

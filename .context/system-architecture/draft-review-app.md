@@ -144,7 +144,9 @@ The controller's seat inserts the shared Undo callback when the press lands and 
 
 Show the result on the surface that started the press.
 
-A partial result names skipped Spaces; if no changes went through, a brief failure pill reports that instead. Notice and row Undo, card Redo, and editor or tree Undo share the entry, but render their controls separately.
+A partial result names skipped Spaces. A reply's notice stays on its card,
+even if nothing went through. For other presses, an all-skipped result shows
+a brief failure pill. Notice and row Undo, card Redo, and editor or tree Undo share the entry, but render their controls separately.
 
 - Kind: module
 - Paths: `apps/app/src/client/draft-commands/draft-notices.ts`, `apps/app/src/features/draft-review/CommandNotice.tsx`, `apps/app/src/features/draft-review/DraftFileRow.tsx`

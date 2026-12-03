@@ -1140,7 +1140,7 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
       const claims = async () =>
         (await db.select().from(schema.commands).where(eq(schema.commands.kind, "press"))).length;
 
-      it("takes back the document and the Work in one command, and a resend answers it", async () => {
+      it("takes back and redoes the document and Work, and a resend answers the Undo", async () => {
         const script = await madeWorkAndEdited();
         expect(await ch1(script)).toContain("ONE");
         const id = randomUUID();
@@ -1152,6 +1152,17 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
         expect(await claims()).toBe(1);
         expect(await card(script, id)).toEqual(undone);
         expect(await claims()).toBe(1);
+        const app = {
+          ...script.runtime.app,
+          workContextNotices: { ...composed.app.workContextNotices, workChanged: async () => {} },
+        };
+        await handlePressUndoRequest(selectDraftRouteServices(app), {
+          projectId: PROJECT_ID,
+          userId: USER_ID,
+          request: { commandId: randomUUID(), pressCommandId: id },
+        } as never);
+        expect(await workDeleted()).toBe(false);
+        expect(await ch1(script)).toContain("ONE");
       });
 
       it("a crash after the documents and before the commit leaves neither half", async () => {

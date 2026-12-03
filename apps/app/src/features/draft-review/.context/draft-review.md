@@ -94,11 +94,12 @@ server: each draft's forks (only the named document's for a change or document) 
 rooms. A copy with unsent words that the tab has no session for (after a reload) is opened so its
 Join sends them. A stuck room of another draft does not hold the press.
 
-`reviewPressAction` takes the scope and, for a document or change, can get its Space list
-from the listing. It sends no snapshot of the pending rows. The server settles what's pending
+`reviewPressAction` takes the scope and an optional Space list ID. For a
+document or change without a list ID, the server finds its Space. The
+request sends no snapshot of the pending rows. The server settles what's pending
 when it runs on the selected lists; a change can arrive after the list was read.
 
-A press body is version 4. An unsent press from an older build is never read: the driver settles
+A press body is version 5. An unsent press from an older build is never read: the driver settles
 it `never`, "Couldn't apply", and its rows come back.
 
 The Changes list, the chat strip and a page read the owner's draft list (`useOwnerDrafts`). It is
@@ -161,7 +162,10 @@ surfaces, and outlives them:
   [state-machines.md](state-machines.md)). Its Ctrl+Z step goes into each editor showing one of
   its documents in Live or in a draft of the press's scope that lists it (`editorsOf`), so two
   drafts on one chapter each get theirs.
-- `notices` (`DraftNotices`) holds one notice per draft, shown only on the surface it was made on.
+- `notices` (`DraftNotices`) holds notices keyed to their source. A reply
+  Undo or Redo that skips Spaces shows the shared `DraftNoticeLine` on its
+  own card, even when no changes went through. It does not add an Undo
+  button to that notice; the card already has one control.
   An Apply or Discard carries its press's one Undo (a closure the notice calls).
   A delete's notice is the same shape, its Undo the tree's own step. In the Changes list a notice is
   said on its rows (`useDraftNoticeWords`). A page has no rows: an Apply or Discard made on a
@@ -173,11 +177,14 @@ surfaces, and outlives them:
   (`DraftNotices.showPage`, from `useDocumentReview`), so a side panel opening or the chapter
   moving to the other pane keeps the notice; it never ends from a component's unmount.
 
-When a chat press skips a Space but changes something, its composer bar's result names the
-reason and keeps the press's Undo. The result gets its own line above the pending changes and
+When Apply or Discard from the composer skips a Space but changes something,
+its result names the reason and keeps the press's Undo. The result gets its own line above the pending changes and
 stays until dismissed or replaced. A partial Undo replaces the press's result with how many
 items returned and why a Space was skipped; the original Undo has been used. When an action
-skips a Space and changes nothing, it still shows a brief failure pill.
+skips a Space and changes nothing, it shows a brief failure pill instead.
+Reply Undo follows the same lifecycle for older composer notices: starting it
+closes the open Apply or Discard notice. The earlier press is still on the
+editor and sidebar Undo stacks.
 
 An Apply's Undo takes a created document out of Live too; if main shows it, main opens its plain
 draft (`openDraftFile`). After a reload nothing offers an Apply or Discard's Undo.

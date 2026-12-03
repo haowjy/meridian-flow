@@ -12,8 +12,10 @@ a broad press considers the lists with pending changes in the named drafts. A Wo
 press names its drafts so the browser can queue it behind earlier presses on any
 of them.
 
-`planPress` finds targets and write keys. Apply needs edit access; Discard needs
-edit access to the draft's origin and a readable target list. Ineligible lists
+Apply, Discard, reply Undo and `unpress` each select their candidates. One
+`admit` filters the lists and collects their write keys. Apply needs edit
+access; Discard needs edit access to the draft's origin and a readable target
+list. Ineligible lists
 are skipped and reported in the result. Before planning a review press, the
 server saves its loaded forks: an acknowledged room write may still be waiting
 for its debounced save and otherwise have no pending row.
@@ -48,9 +50,13 @@ returns its stored outcome; a different body under the same command ID conflicts
 The card sends `undo-reply` with the chat and turn, not a draft or the current
 write mode. It takes back the reply's standing parts in Live and every draft
 it wrote, along with its tree and Work changes. Tree records still pending are
-discarded; Live records are taken back by `takeBackAll`. A creation being taken
-back goes to Trash with its text, so the press does not separately undo that
-text. Already-applied draft tree records stay in Live. An applied fork edit
+discarded; Live records are taken back by `takeBackAll`. The card and the
+press select the same Live text parts: a document the reply created or a
+document already in Trash contributes none. The tree step can still take
+back a creation as a whole, with the text intact in Trash. A list with any
+Live part needs edit access; a list with only draft parts needs the same
+access as Discard. The card names skipped Spaces even if nothing changed.
+Already-applied draft tree records stay in Live. An applied fork edit
 can become a pending inverse in the fork without changing the manuscript.
 
 Text Undo commits the inverse and records the exact parts it targeted. The
@@ -59,7 +65,9 @@ original write twice. Card Redo calls `unpress`; it takes back the Undo's
 own text and Live tree receipts, reopens its pending records, and redoes
 the Work changes the Undo made. The text Redo is a writer's edit tagged to
 the reply so the card can take it back again; it does not put the original
-write back on the model's stack.
+write back on the model's stack: `effectiveActionIndex` still counts the
+writer's Undo target. Live tree Redo does put a tree step back on the model's
+stack.
 
 `turns.reply_undo_command_id` names the effective reply Undo for the card,
 including replies that changed only tree records or Works. It is a pointer,
@@ -72,7 +80,9 @@ a draft purged, a mount detached, or a new write lands during planning, some
 of the operation can no longer run or may not have been selected. A second
 tab may display a stale offer until its next read. No retry tries to recover
 the old selection. Redo does not replay Work changes against a new Work
-history; it is for the state immediately after Undo.
+history; it is for the state immediately after Undo. If a Space loses edit
+access between Undo and Redo, Redo skips that Space but clears the pointer;
+the card does not keep a Redo for the skipped parts.
 
 ## Discard, and what goes to Trash
 

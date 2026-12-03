@@ -29,33 +29,50 @@ export async function treeListsOfNodes(
   db: DrizzleDb,
   nodeIds: readonly string[],
 ): Promise<Map<string, TreeList>> {
+  const locations = await treeListLocationsOfNodes(db, nodeIds);
+  return new Map([...locations].map(([node, { list }]) => [node, list]));
+}
+
+export type TreeListLocation = { id: string; list: TreeList };
+
+export async function treeListLocationsOfNodes(
+  db: DrizzleDb,
+  nodeIds: readonly string[],
+): Promise<Map<string, TreeListLocation>> {
   if (nodeIds.length === 0) return new Map();
   const rows = await currentDrizzleDb(db).execute<{
+    node: string;
     id: string;
     project_id: string | null;
     user_id: string | null;
     work_id: string | null;
     root_thread_id: string | null;
   }>(sql`
-    SELECT n.id::text AS id, coalesce(l.project_id, w.project_id, t.project_id)::text AS project_id,
+    SELECT n.id::text AS node, l.id::text AS id,
+      coalesce(l.project_id, w.project_id, t.project_id)::text AS project_id,
       l.user_id::text, l.work_id::text, l.root_thread_id::text
     FROM tree_node_ids n
       JOIN tree_lists l ON l.id = n.list_id
       LEFT JOIN works w ON w.id = l.work_id
       LEFT JOIN threads t ON t.id = l.root_thread_id
     WHERE n.id IN (${sql.join(
-      nodeIds.map((id) => sql`${id}::uuid`),
+      [...new Set(nodeIds)].map((id) => sql`${id}::uuid`),
       sql`, `,
-    )})`);
+    )})
+    ORDER BY l.id`);
+  const listOf = (row: (typeof rows)[number]): TreeList | null => {
+    if (row.user_id) return { kind: "account", userId: row.user_id };
+    const projectId = row.project_id;
+    if (!projectId) return null;
+    if (row.work_id) return { kind: "work-scratch", workId: row.work_id, projectId };
+    if (row.root_thread_id)
+      return { kind: "lineage-scratch", rootThreadId: row.root_thread_id, projectId };
+    return { kind: "project", projectId };
+  };
   return new Map(
-    rows.flatMap((row): [string, TreeList][] => {
-      if (row.user_id) return [[row.id, { kind: "account", userId: row.user_id }]];
-      const projectId = row.project_id;
-      if (!projectId) return [];
-      if (row.work_id) return [[row.id, { kind: "work-scratch", workId: row.work_id, projectId }]];
-      if (row.root_thread_id)
-        return [[row.id, { kind: "lineage-scratch", rootThreadId: row.root_thread_id, projectId }]];
-      return [[row.id, { kind: "project", projectId }]];
+    rows.flatMap((row) => {
+      const list = listOf(row);
+      return list ? [[row.node, { id: row.id, list }]] : [];
     }),
   );
 }

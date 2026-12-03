@@ -44,8 +44,8 @@ A binary copy with no edit receipt is not counted as a model edit.
 same `PressEntry.undo()` used by editor Ctrl+Z and sidebar Undo in the originating
 tab, or uses the command ID alone if the browser has no entry. Reload does not
 restore editor or sidebar history. The control shows Undoing or Redoing while
-the send is pending. A completed command refreshes the card; partial settlement
-reports skipped Spaces.
+the send is pending. A completed command refreshes the card. If any Space
+was skipped, the shared press notice on that card says why.
 
 The card is a record, not a draft control panel. Apply and Discard are still
 in the composer strip, the sidebar's Changes and the document review page.

@@ -17,6 +17,7 @@ import { FoldToggle } from "@/components/ui/fold-toggle";
 import { MIDDLE_BUTTON } from "@/core/editor/links";
 import { AgentFileSave } from "@/features/agents/PackageSave";
 import { packageFolderOf, packageLabel } from "@/features/agents/package-save";
+import { DraftNoticeLine, useSurfaceNotice } from "@/features/draft-review/CommandNotice";
 import { useReferenceDrag } from "@/features/project/context/entry-drag/reference-source";
 import { useProjectDocumentNavigationProjectId } from "@/features/project/context/open-project-document";
 import { useItemLauncher } from "@/features/project/review-launch";
@@ -81,6 +82,7 @@ export function TurnEditsReceipt({
   const busy = pending || (redo ? owner?.press(redo)?.undoing === true : false);
   const scope = { kind: "turn" as const, thread: threadId as ThreadId, turn: turn.id as TurnId };
 
+  const notice = useSurfaceNotice([scope.turn]);
   if (!hasTurnEditsReceiptContent(documents, workReceipts)) return null;
 
   async function changeReply() {
@@ -136,6 +138,9 @@ export function TurnEditsReceipt({
           }
         />
       </div>
+      {notice?.surface.kind === "reply" ? (
+        <DraftNoticeLine notice={notice} className="mx-[var(--chat-card-pad-x)] mb-1" />
+      ) : null}
       {projectId ? (
         <AgentPackagesSaveLines projectId={projectId} documents={documents} drafts={drafts} />
       ) : null}

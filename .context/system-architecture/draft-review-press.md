@@ -8,7 +8,7 @@ Apply and Discard use one command, `press`. The server selects the target lists,
 flowchart LR
   review["Browser<br/><small>sends a scoped decision</small>"]:::context
   press-command["press / unpress<br/><small>runs and records one command</small>"]:::module
-  list-selection["planPress<br/><small>resolves drafts, lists and write keys</small>"]:::module
+  list-selection["admit<br/><small>filters candidates and gathers write keys</small>"]:::module
   skipped["Skipped Spaces<br/><small>stay unchanged</small>"]:::context
   text-half["Text half<br/><small>replays changes between text rooms</small>"]:::package
   tree-half["Tree half<br/><small>settles pending tree records</small>"]:::package
@@ -58,7 +58,8 @@ Undo posts the original press ID to `/press/undo`. The server plans the Undo fro
 
 ## list-selection
 
-Finds the Space lists this action can reach.
+Each action picks its candidate lists and the access it needs. `admit`
+keeps the eligible lists and gathers their write keys.
 
 A supplied `listId` limits the action to one list. A draft or Work action without one considers all Space lists holding the drafts, including Your files; a document or change without one still uses the document's owning Space. Apply and taking back Live writes need edit access; Discard and taking back draft writes need a readable list and edit access to the draft’s origin.
 

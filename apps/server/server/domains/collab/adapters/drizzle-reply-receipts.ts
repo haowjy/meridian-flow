@@ -12,9 +12,11 @@ import { loroRoomName } from "@meridian/contracts/protocol";
 import {
   documentEditParts,
   documentEdits,
+  documents,
   draftTreeNodes,
   treeEditReceipts,
   treeNodeIds,
+  treeNodes,
   turns,
 } from "@meridian/database/schema";
 import type { RoomDocs, StoredEdit } from "@meridian/document-model";
@@ -163,8 +165,19 @@ export function replyParts(tx: DrizzleDb, thread: ThreadId, turn: TurnId) {
           WHERE target->>'editId' = original.id::text
         )
     ))`,
-      sql`(${draft} IS NULL OR (
-      EXISTS (SELECT 1 FROM drafts d WHERE d.id = ${draft} AND d.deleted_at IS NULL) AND
+      sql`(
+      (${draft} IS NULL
+        AND NOT EXISTS (
+          SELECT 1 FROM ${treeEditReceipts} r
+          WHERE r.turn_id = ${turn} AND r.thread_id = ${thread}
+            AND r.kind = 'write' AND r.op = 'create' AND r.node_id = ${documentEdits.documentId})
+        AND NOT EXISTS (
+          SELECT 1 FROM ${treeNodes} n WHERE n.id = ${documentEdits.documentId}
+            AND n.trash_record IS NOT NULL)
+        AND NOT EXISTS (
+          SELECT 1 FROM ${documents} d WHERE d.id = ${documentEdits.documentId}
+            AND d.content_purged_at IS NOT NULL))
+      OR (EXISTS (SELECT 1 FROM drafts d WHERE d.id = ${draft} AND d.deleted_at IS NULL) AND
       (${documentEditParts.origin}->>'kind' = 'fork' OR ${onlyInDraft(draft, documentEdits.documentId)})))`,
     ),
     notTakenBack(turn),

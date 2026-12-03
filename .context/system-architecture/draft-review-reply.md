@@ -17,6 +17,7 @@ flowchart LR
   reply-press -.->|"3. reverses Work effects"| work-inverse
   reply-press -->|"4. sets or clears command ID"| reply-state
   reply-state -->|"5. refreshes the control"| reply-card
+  reply-press -->|"reports skipped Spaces"| reply-card
   %% at reply-card 0 0
   %% at reply-press 300 0
   %% at reply-receipts 610 0
@@ -31,7 +32,8 @@ Shows the documents the reply edited, with one Undo control for the reply.
 `TurnEditsReceipt` uses the same press history as Apply and Discard.
 Redone edits return to the rooms the reply actually wrote. The server
 receipt lets the card offer Redo after reload, without restoring the
-tab's editor or sidebar history.
+tab's editor or sidebar history. The card renders the shared press
+notice for skipped Spaces.
 
 - Kind: client
 - Paths: `apps/app/src/features/chat/TurnEditsReceipt.tsx`, `apps/app/src/features/draft-review/usePressCommands.ts`
@@ -41,7 +43,9 @@ tab's editor or sidebar history.
 
 Runs `press` with verdict `undo-reply` over the turn's recorded origins.
 
-The text inverse takes back standing edits. The tree discards pending
+The text inverse takes back standing edits. Documents created by the reply
+or already in Trash contribute no Live text parts. A list carrying Live
+parts needs edit access; a draft-only list uses Discard access. The tree discards pending
 records and takes back Live records. Work receipts take back Work changes
 in the same command. Card Redo sends `unpress` for that command.
 

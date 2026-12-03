@@ -7,6 +7,7 @@ import type {
   TurnId,
   WorkId,
 } from "../ids.js";
+import { parseDraftItemKey } from "../ids.js";
 
 export type PressScope =
   | { kind: "change"; item: DraftItemKey; change: string }
@@ -17,6 +18,22 @@ export type PressScope =
 export type PressAction =
   | { verdict: "apply" | "discard"; scope: PressScope; listId?: string }
   | { verdict: "undo-reply"; scope: { kind: "turn"; thread: ThreadId; turn: TurnId } };
+
+export function pressDrafts(scope: PressAction["scope"]): DraftId[] {
+  switch (scope.kind) {
+    case "turn":
+      return [];
+    case "draft":
+      return [scope.draft];
+    case "work":
+      return scope.drafts;
+    case "change":
+    case "document": {
+      const item = parseDraftItemKey(scope.item);
+      return item ? [item.draftId] : [];
+    }
+  }
+}
 
 export type PressVerdict = PressAction["verdict"];
 
