@@ -20,11 +20,20 @@ import {
   selectItems,
   skillSlugOf,
 } from "../mars.js";
-import type { ImportRecord } from "./import-record.js";
+import type { ImportRecord, ImportTaken } from "./import-record.js";
 import { importSource } from "./import-source.js";
 import { dependenciesOf, type LevelImport, reachableDependencies } from "./level-imports.js";
 
 type Files = Record<string, string>;
+
+export function resolvedContent({ content }: LockedDependency): ImportTaken["content"] {
+  if (content?.url && content.commit)
+    return {
+      url: content.url,
+      commit: content.commit,
+      ...(content.subpath && { subpath: content.subpath }),
+    };
+}
 type Resolved = {
   name: string;
   row: LockedDependency;
@@ -47,6 +56,18 @@ const githubUrl = (url: string) => (url.startsWith("https://") ? url : `https://
 const treeKey = (url: string, commit: string, path: string | null) =>
   JSON.stringify([githubUrl(url), commit, path || null]);
 
+function sameTree(taken: ImportTaken, row: ResolvedDependency) {
+  const content = taken.content;
+  return (
+    treeKey(taken.url ?? "", taken.commit, taken.subpath ?? null) ===
+      treeKey(row.url, row.commit, row.subpath) &&
+    (!content ||
+      (row.content &&
+        treeKey(content.url, content.commit, content.subpath ?? null) ===
+          treeKey(row.content.url, row.content.commit, row.content.subpath)))
+  );
+}
+
 export async function resolveLevel({
   fetcher,
   budget,
@@ -64,8 +85,10 @@ export async function resolveLevel({
 }): Promise<LevelResolution> {
   const { record } = focus;
   if (
-    record.plugin ||
-    (!refresh && Object.keys(dependenciesOf(focus.files)).length === 0 && held.size === 0)
+    !record.plugin &&
+    !refresh &&
+    Object.keys(dependenciesOf(focus.files)).length === 0 &&
+    held.size === 0
   )
     return { dependencies: [] };
 
@@ -73,18 +96,25 @@ export async function resolveLevel({
   const retained = new Map<string, SelectedRoot>();
   const localTrees = new Map<string, () => Promise<Files | undefined>>();
   const encoder = new TextEncoder();
+  const listingRepos = new Set<string>();
 
   function addLock(entry: ImportRecord, files: () => Promise<Files | undefined>) {
-    const { url, version, subpath, commit } = entry.taken;
-    if (!url || entry.plugin) return;
-    locked.set(entry.name, { url, version, subpath, commit });
-    localTrees.set(treeKey(url, commit, subpath ?? null), files);
+    const { taken, plugin } = entry;
+    const { url, version, subpath, commit, content } = taken;
+    if (!url) return;
+    locked.set(entry.name, { url, version, subpath, commit, plugin, content });
+    if (plugin && (!content || refresh?.includes(entry.name))) {
+      listingRepos.add(githubUrl(url));
+      return;
+    }
+    const tree = content ?? { url, commit, subpath };
+    localTrees.set(treeKey(tree.url, tree.commit, tree.subpath ?? null), files);
   }
   for (const entry of held.values()) {
     if (!entry.record || entry.name === record.name) continue;
     const prior = entry.record;
     addLock(prior, () => baseline(prior));
-    if (prior.url && !prior.plugin) retained.set(entry.name, { record: prior, files: entry.files });
+    if (prior.url) retained.set(entry.name, { record: prior, files: entry.files });
   }
   addLock(record, refresh ? () => baseline(record) : async () => focus.files);
   const focusKey = treeKey(
@@ -101,7 +131,12 @@ export async function resolveLevel({
       if (need.kind === "ref")
         return { need, commit: await fetcher.resolveRef(need.url, need.ref, budget) };
       const at = treeKey(need.url, need.commit, need.path);
-      const local = localTrees.get(at);
+      // A listing and a root plugin can share a tree key. Answer with the listing
+      // when Mars may need to locate a refreshed or previously unrecorded plugin.
+      const local =
+        need.path === null && listingRepos.has(githubUrl(need.url))
+          ? undefined
+          : localTrees.get(at);
       const baseline = local && (await local());
       if (local && baseline === undefined && !(refresh && at === focusKey))
         return { need, failed: "The kept baseline for this package is missing" };
@@ -161,6 +196,7 @@ export async function resolveLevel({
     subpath: record.subpath,
     version: record.version,
     dialect: record.dialect,
+    plugin: record.plugin,
     ...(record.items !== undefined && {
       agents: Object.keys(files).flatMap((path) => agentSlugOf(path) ?? []),
       skills: Object.keys(files).flatMap((path) => skillSlugOf(path) ?? []),
@@ -218,12 +254,7 @@ export async function resolveLevel({
     for (const [name, row] of rows) {
       if (name === record.name) continue;
       const prior = held.get(name)?.record;
-      if (
-        prior &&
-        (!refresh || conflict) &&
-        treeKey(prior.taken.url ?? "", prior.taken.commit, prior.taken.subpath ?? null) !==
-          treeKey(row.url, row.commit, row.subpath)
-      ) {
+      if (prior && (!refresh || conflict) && !sameTree(prior.taken, row)) {
         // A single-root resolve hasn't checked whether the other requesters accept a move.
         return {
           dependencies: [],
@@ -241,30 +272,26 @@ export async function resolveLevel({
         const lock = resolved.lock[name];
         if (prior && !prior.record) return { name, files: prior.files };
         const current = prior?.record;
-        const sameTree =
-          current &&
-          treeKey(current.taken.url ?? "", current.taken.commit, current.taken.subpath ?? null) ===
-            treeKey(row.url, row.commit, row.subpath);
-        if (current && sameTree && !isFocus && !requested.has(name))
+        const unchanged = current && sameTree(current.taken, row);
+        if (current && unchanged && !isFocus && !requested.has(name))
           return { name, files: (await baseline(current)) ?? prior.files };
         const chosen = isFocus ? record : current;
-        if (isFocus && chosen?.url && sameTree && chosen.taken.translator === MARS_VERSION) {
+        if (isFocus && chosen?.url && unchanged && chosen.taken.translator === MARS_VERSION) {
           const files = await baseline(chosen);
           if (files) return { name, files, row: lock, commit: row.commit };
         }
 
-        const from = row.content ?? row;
+        // The kept content answers the graph. Translating a selected marketplace
+        // plugin still needs its listing, which carries the component selection.
+        const plugin = chosen?.url && chosen.plugin;
+        const from = plugin ? row : (row.content ?? row);
         const tree = await fetchAt(
           { kind: "tree", url: githubUrl(from.url), commit: from.commit, path: from.subpath },
           row.version,
         );
         const source = importSource(tree, {
           url: githubUrl(from.url),
-          hint: chosen?.dialect
-            ? { dialect: chosen.dialect }
-            : lock.plugin && !row.content
-              ? { plugin: lock.plugin }
-              : undefined,
+          hint: chosen?.dialect ? { dialect: chosen.dialect } : plugin ? { plugin } : undefined,
         });
         return {
           name,

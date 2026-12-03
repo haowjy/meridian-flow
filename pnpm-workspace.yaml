@@ -10,6 +10,7 @@ allowBuilds:
   protobufjs: false
 
 catalog:
+  '@meridian-flow/mars-schema': 0.45.2
   '@meridian-flow/runtime': ^0.11.1
   '@types/node': ^26.6.11
   '@types/react': ^19.3.3
