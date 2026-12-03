@@ -31,12 +31,15 @@ export type NoticePlace = {
   open: (folder: string) => boolean;
 };
 
-export function treePlace(tree: TreeView, isExpanded: (folder: string) => boolean): NoticePlace {
-  const root = tree.root.entryId;
+export function treePlace(
+  tree: TreeView,
+  isExpanded: (folder: string) => boolean,
+  rootId: string = tree.root.entryId,
+): NoticePlace {
   return {
-    holds: (node) => node === root || tree.entry(node) !== null,
-    parent: (node) => (node === root ? null : (tree.entry(node)?.parentId ?? null)),
-    open: (folder) => folder === root || isExpanded(folder),
+    holds: (node) => node === rootId || tree.entry(node) !== null,
+    parent: (node) => (node === rootId ? null : (tree.entry(node)?.parentId ?? null)),
+    open: (folder) => folder === rootId || isExpanded(folder),
   };
 }
 
@@ -218,8 +221,13 @@ function stepSentence(step: TreeStep, node: string): string {
   const count = step.nodes.length;
   const was = step.was.get(node);
   switch (step.gesture) {
-    case "delete":
-      return count > 1 ? t`Deleted ${count} items just now` : t`Deleted just now`;
+    case "delete": {
+      if (count <= 1) return t`Deleted just now`;
+      const names = step.nodes.map((id) => step.was.get(id)?.name).filter(Boolean);
+      return names.length === count && names.length <= 4
+        ? t`Deleted ${names.join(", ")} just now`
+        : t`Deleted ${count} items just now`;
+    }
     case "rename": {
       const name = was?.name ?? "";
       return t`Renamed from ${name} just now`;

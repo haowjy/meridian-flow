@@ -6,7 +6,7 @@ import { listSelectionAvailableSkills, listThreadAvailableSkills } from "@/clien
 import { useIsThreadPendingCreation } from "@/client/stores";
 
 import { type ListQueryStatus, unwrapListQuery } from "./list-query";
-import { threadQueryKeys } from "./thread-query-keys";
+export const availableSkillsKey = ["available-skills"] as const;
 
 export type AvailableSkillsStatus = ListQueryStatus<ThreadAvailableSkill> & {
   skills: ThreadAvailableSkill[] | null;
@@ -17,8 +17,9 @@ export function useThreadAvailableSkills(threadId: string | null): AvailableSkil
   const enabled = Boolean(threadId) && !isPendingCreation;
   const result = unwrapListQuery(
     useQuery({
-      queryKey: threadQueryKeys.skills(threadId ?? ""),
-      queryFn: async () => (await listThreadAvailableSkills(threadId as string)).skills,
+      queryKey: [...availableSkillsKey, "thread", threadId],
+      queryFn: async ({ signal }) =>
+        (await listThreadAvailableSkills(threadId as string, signal)).skills,
       staleTime: 15_000,
       enabled,
     }),
@@ -36,8 +37,9 @@ export function useSelectionAvailableSkills(
   const enabled = selection !== null;
   const result = unwrapListQuery(
     useQuery({
-      queryKey: ["available-skills", projectId ?? null],
-      queryFn: async () => (await listSelectionAvailableSkills({ projectId })).skills,
+      queryKey: [...availableSkillsKey, "project", projectId ?? null],
+      queryFn: async ({ signal }) =>
+        (await listSelectionAvailableSkills({ projectId }, signal)).skills,
       staleTime: 15_000,
       enabled,
     }),

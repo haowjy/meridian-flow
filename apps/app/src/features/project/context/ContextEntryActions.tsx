@@ -3,6 +3,7 @@ import { Trans } from "@lingui/react/macro";
 import {
   ArchiveRestore,
   Copy,
+  CopyPlus,
   FilePlus,
   Files,
   Folder,
@@ -31,6 +32,7 @@ export type EntryAction =
   | "import-files"
   | "rename"
   | "move"
+  | "edit-copy"
   | "copy"
   | "extract-to-space"
   | "delete"
@@ -64,6 +66,7 @@ const ENTRY_ACTIONS: readonly EntryActionSpec[] = [
   },
   { action: "rename", label: <Trans>Rename</Trans>, icon: Pencil, group: "manage" },
   { action: "move", label: <Trans>Move…</Trans>, icon: FolderInput, group: "manage" },
+  { action: "edit-copy", label: <Trans>Edit a copy</Trans>, icon: CopyPlus, group: "manage" },
   { action: "copy", label: <Trans>Copy to…</Trans>, icon: Copy, group: "manage" },
   {
     action: "extract-to-space",

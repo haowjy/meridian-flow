@@ -16,8 +16,8 @@ The file policy returns denial reasons, not messages. An agent that can't edit
 answers `permission_denied` with a reason such as `agent_read_only`, `uploads_read_only` or `mount_read_only`; the
 [file-access tool helper](../../../lib/model-tools/file-access.ts) names what the agent
 can do instead. A `read` chain cannot edit any file, including Scratch.
-The built-in Critic, Continuity-checker and Reader-sim deny editing in
-their tool rules; the other built-ins can edit.
+General, the only built-in Agent, can edit. The writing pack's Critic,
+Continuity-checker and Reader-sim deny editing in their tool rules.
 
 A room join for an archived or deleted Work or a frozen chat is read-only.
 That restriction lives at admission (`closedOwnerWhy`), not in the file grant.

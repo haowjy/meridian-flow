@@ -34,8 +34,9 @@ is in the [Agent definition][definitions] and [package][packages] pages.
   Info is kept in the package status and stored rows (the editor marks a key "not in effect" from
   `field.unknown`); `shownFindings` (`@meridian/contracts/agents`) drops it, and every list, chip,
   count, Save result and the `save_agents` text goes through it. Flow adds only what
-  Mars can't judge: its tool projection, model availability, unreadable files, and missing or unreadable
-  dependencies. Flow vendors no dependencies yet. Compile keeps authored skill and subagent names
+  Mars can't judge: its tool projection, model availability, unreadable files, and whether a
+  dependency name is held at the same level. A hand-made folder can stand in for that name.
+  Compile keeps authored skill and subagent names
   and discards Mars's package-local `skill-ref.*` findings. A name only gets a verdict against a
   project's catalog.
 - An unavailable Agent is stored with its diagnostics and no definition, so
@@ -61,7 +62,54 @@ is in the [Agent definition][definitions] and [package][packages] pages.
   `flow-N`). Whoever changes the availability table or the tool projection bumps
   `flow-N`. A revision an older reader compiled is read again with the running reader
   when something selects it; a binding keeps its revision. Compile decides file validity, not name resolution.
-- Package files are UTF-8 text only (`Record<string, string>`).
+- Package files are UTF-8 text only (`Record<string, string>`). Import review and writes use the
+  same `buildImportFiles` map: give it the raw tree for one package, and `inspectTree` and
+  `normalizeTree` (`mars.ts`) results from that same root. Scope subpaths and marketplace plugins
+  before building the map. Inspect the whole package before applying the selection so an unchecked
+  skill's support files do not become package text. Paths in the result are relative to that
+  package; the map does not include Flow's `import.toml`. That record says where the copy came
+  from and names its upstream baseline by digest. Read it independently of Mars: unreadable
+  record text yields a warning, not a package error. The files query gives the import's
+  title, URL, version, commit, whether it was chosen, and which chosen roots reach it through
+  live manifests. A removed row uses its saved import record for identity so it can still show
+  which live imports need it.
+- **Inspect and Import** are separate presses (`POST /api/agents/imports/inspect` and
+  `POST /api/agents/imports`). Inspect returns a commit pin, selectable source paths, what
+  won't run or won't land, dependencies the requested level would gain, and the same package check Save
+  uses. The request names the level even when it includes a project ID for catalog context.
+  Inspect uses the same destination folder as Import, so the existing package in that folder
+  does not count as a name conflict with itself. It writes nothing.
+  Without an explicit URL ref, Mars picks the newest version tag from `listTags`, or the default
+  branch if no tag is a version. A bare marketplace URL takes its first readable local plugin;
+  an explicit plugin hint selects another. The other plugins' skill trees aren't part of that
+  package, even when their roots overlap. Review includes the full fetched tree inventory for
+  `./mf package inspect`, while selection paths are relative to the reviewed package.
+  Paths that tree replay wouldn't store as spelled are left out and named in the review.
+- **One live import per name per level.** `import-package.ts` finds the first folder with a
+  matching `import.toml` name, or numbers the folder if the writer already uses that name.
+  Re-import adds selected files without replacing existing text and remembers the union of the
+  selections. Import prepares new rooms outside the level's write key, then checks the folder and
+  the creation paths again under the key. If another write changed the plan, Import prepares
+  against the new tree, up to five attempts. If all five plans go stale, Import asks the
+  writer to try again and writes nothing. The file writes, `import.toml`, baseline and Save commit together.
+  A broken or newer manifest lands unchanged with Save findings, not a fetch failure.
+  Baselines use `AgentRevisionStore.keepSource` and `readSourceByDigest` at the `upstream`
+  coordinate: just file bytes and a digest in `agent_package_revisions`, no definition rows.
+- **Dependencies live beside their requesters.** `resolve-level.ts` asks Mars to resolve a
+  manifest of the level's chosen imports, locked at each `[taken]` row and the commit just
+  reviewed. Locked trees answer from kept baselines; a GitHub subtree is fetched relative
+  to its folder but answered to Mars with repository paths. Marketplace plugins don't
+  declare Mars dependencies: they are left out of the manifest and skip resolve when imported
+  directly. If the level can't resolve, try again with just the new root and the same locks.
+  Import never moves an existing dependency to another commit. If the new root still cannot
+  bring its dependencies, its own files land and `[taken].unresolved` supplies one warning
+  on `import.toml`.
+- Mars selects items from each resolved root and Flow takes their union, mapping names back
+  to source paths. Only missing packages and dependencies reached by the new import need
+  full trees for selection: a retained baseline has the items already taken, not everything
+  a new requester might ask for. A shared dependency gains new files without replacing
+  the writer's text. Import writes and saves the whole set together. A folder the writer
+  owns with no import record can satisfy the dependency's name without a second copy.
 - **A package is used only once it is saved.** The catalog reads each package's latest Save
   (`agent_package_saves`, append-only: the row with the highest `seq` is the saved version, a null
   revision means the package was removed), never the files. `package-levels.ts` builds the three
@@ -79,7 +127,8 @@ is in the [Agent definition][definitions] and [package][packages] pages.
   Save reports name warnings against the resulting saved catalog, after every package has settled.
   Findings leave the server attached to their files, including in the tool result. The app groups
   repeated Warnings for display without changing which file owns each finding.
-  Save reads one repeatable-read cut of the tree and its admitted document text. It publishes
+  A standalone Save reads a repeatable-read cut of the tree and its admitted document text.
+  Import saves its own writes under the level write key. Save publishes
   one revision per changed package, and otherwise answers `unchanged`. Both outcomes name the
   files that saved and those that did not, with reasons, in a normal response. Saves and Undos
   take the level's project or account write key.
@@ -96,10 +145,13 @@ is in the [Agent definition][definitions] and [package][packages] pages.
   offers Undo only for a latest non-Undo row with a predecessor. A first Save has no Undo.
   Save and Undo publish an agent-files hint after commit, even without document changes. Undo never creates or deletes a file. The user level's
   documents resolve from the account, not from `projectId`.
-  `prepareFiles` returns an `applyFiles` that joins the keyed transaction. A path
-  with no document, or an obstructed one (a folder, blocked ancestor, prose or binary document),
-  is `skipped` and keeps its occupant. Results carry each file's outcome, resulting text,
-  document identity and clash count.
+  `applyFiles` reads the live tree under the level's write key. With both a base and a
+  target, it merges into a text document or keeps a missing file missing. With only a
+  target it creates a file only if the path was vacant when prepared and is still
+  vacant. With only a base, it sends to Trash only a document that still holds that
+  text. A folder, blocked ancestor, prose document or stored file is skipped. Only
+  requests for new files must call `prepareFiles` outside the transaction; Undo of a
+  Save still prepares inside its transaction.
   The files query compares the raw files to the latest Save, not what `keepLastGood` would
   publish. Its `changes` list only added, edited or deleted text. An unreadable file is a finding,
   not a deletion. A package with changes or Errors is `unsaved`, even if the text matches the
@@ -156,25 +208,39 @@ is in the [Agent definition][definitions] and [package][packages] pages.
   effective binding and marks it stale when a compaction would change what runs.
 - A level root with no `mars.toml` is a package named for the level. When package-wide tool
   rules are supported, deleting that manifest drops them.
-- The adapter reads files one by one, so a multi-file Apply can be seen half done; an Agent's
-  access comes from its own file and the chain takes the minimum, so this never widens one.
+- The Agent-file adapter reads live source rooms in bounded batches in one database snapshot.
+  Source text needs no Markdown link resolution. A warm read reuses text only when its content
+  sequence still matches.
 - `effectiveConfiguration` supplies model and effort at turn start and to
   `GET /api/threads/:id/agent`. The turn keeps those settings across its tool calls. `followRemovedModel` only writes a retained replacement binding,
   never the chat override or the effective model settings it returns to the turn.
 
 - **Fetching a tree** goes through the `PackageFetcher` port (`ports/package-fetcher.ts`): `fetchTree({ url, pin? }, budget)`
-  returns the resolved commit SHA, the ref and import root the URL named, and the files as bytes under that root. A
+  returns the resolved commit SHA, the ref and import root the URL named, and the files as bytes under that root.
+  `listTags` returns tags with their peeled commits using GitHub's paginated tag list; `resolveRef` answers
+  the resolver's branch, tag or commit needs. A
   `pin` (the `commit`, `ref` and `path` an earlier fetch returned) makes the fetch read exactly that commit with no ref call, so import's second call matches inspect's and survives a deleted branch. A returned tree is read-only. `createGithubPackageFetcher`
-  (wired in `lib/compose.ts` behind `createCachedPackageFetcher`, which keeps recent trees by URL and commit so a repeat
+  (wired in `lib/compose.ts` behind `createPackageFetchCache`, which keys recent trees by credential scope, URL and full pin so a repeat
   costs no download) resolves the longest leading run of URL segments that names a branch or tag (one `matching-refs` call per kind), peels annotated tags to a
   commit, and streams `codeload.github.com`'s tarball through gunzip and a tar reader. One `FetchBudget` per import
   (`createFetchBudget`, limits in `FETCH_LIMITS`) is counted as bytes arrive; crossing one throws
   `FetchBudgetError` naming it (`download`, `expanded`, `entries`, `wall-time`). Every request hop must be on github.com,
-  api.github.com or codeload.github.com, and `FLOW_GITHUB_TOKEN` goes only to api.github.com. Archive paths that are
+  api.github.com or codeload.github.com. Composition picks a credential and its cache scope for each
+  writer. Today everyone uses the configured `FLOW_GITHUB_TOKEN`, which goes only to api.github.com.
+  Archive paths that are
   absolute, use `..` or repeat are refused; links are dropped and listed, files over 2 MB are dropped and listed, and
-  files under `node_modules/`, `.git/`, `dist/` or `build/` directories, and archives are skipped without a word. A second adapter (a pack
-  bundle answering a pinned commit) goes behind a wrapper that picks by URL; callers don't change. `./mf package fetch`
-  reaches it through `GET /api/debug/package-fetch`.
+  files under `node_modules/`, `.git/`, `dist/` or `build/` directories, and archives are skipped without a word.
+  `./mf package inspect` and `./mf package import` call the writer routes.
+- **The writing pack** is an ordinary saved account import of `haowjy/creative-writing-skills`
+  at v0.11.1 and its selected dependencies. Regenerate the pinned archives with
+  `bun tools/dev/vendor-writing-pack.ts`; do not edit the bundle. Only the automatic grant
+  uses the offline bundle fetcher. Manual imports and Update read GitHub.
+- Auth reads `users.writing_pack_given_at` with the account row it already takes.
+  If unset, a detached task takes the account write key and checks again, then commits
+  the timestamp before importing to `~/.agents/`. A failed import does not fail sign-in
+  or retry on the next request; a writer can import it again from the Import dialog.
+  General is the only built-in. A chat bound before a built-in was removed still runs:
+  its bind installed the Agent definition and package revision rows the turn reads.
 - Callers authorize source, Project, and thread access before selecting or
   binding. Root, child, fork, handoff, and derived-primary creation bind through
   the threads domain's atomic operation.

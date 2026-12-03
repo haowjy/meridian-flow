@@ -44,6 +44,7 @@ export async function requireAppUserFromRequest(request: Request): Promise<AppUs
   const userId = await provisionAuthenticatedUser(externalUser, {
     users: app.users,
     projects: app.projects,
+    ensureWritingPack: app.ensureWritingPack,
   });
   return { app, user: { ...externalUser, userId } };
 }

@@ -213,7 +213,7 @@ function OpenPicker({
     if (!folder || !destination?.writable || refusalAt(destination)) return;
     const plan = copyPlan(destination, folder.name);
     if (!plan) return setError(unavailable);
-    copyEntries(plan, selection);
+    void copyEntries(plan, { selection });
     placedRows.current = true;
     onOpenChange(false);
   }

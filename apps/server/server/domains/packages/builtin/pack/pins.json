@@ -1,0 +1,22 @@
+{
+  "root": {
+    "repo": "haowjy/creative-writing-skills",
+    "tag": "v0.11.1",
+    "commit": "0ffb394569bc039fa78c6c5796676650ae3e758c",
+    "archive": "creative-writing-skills.tar.gz"
+  },
+  "dependencies": [
+    {
+      "repo": "haowjy/meridian-base",
+      "tag": "v0.19.0",
+      "commit": "b3810ca8e9bf046eeca329e4dda79df628ef79f7",
+      "archive": "meridian-base.tar.gz"
+    },
+    {
+      "repo": "haowjy/writing-sync",
+      "tag": "v0.2.1",
+      "commit": "cbfb17cc9c233df62e3de7ac3d9137bcc2fea0d5",
+      "archive": "writing-sync.tar.gz"
+    }
+  ]
+}

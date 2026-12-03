@@ -6,17 +6,21 @@ const MAX_BYTES = 64 * 1024 * 1024;
 const treeBytes = (tree: FetchedTree) =>
   Object.values(tree.files).reduce((sum, file) => sum + file.byteLength, 0);
 
-export function createCachedPackageFetcher(inner: PackageFetcher): PackageFetcher {
+export function createPackageFetchCache() {
   const trees = new Map<string, { tree: FetchedTree; bytes: number }>();
   let total = 0;
-  return {
+  return (inner: PackageFetcher, credentialKey: string): PackageFetcher => ({
+    listTags: (url, budget) => inner.listTags(url, budget),
+    resolveRef: (url, ref, budget) => inner.resolveRef(url, ref, budget),
     async fetchTree(request, budget) {
-      const key = (commit: string) => `${request.url}\n${commit}`;
+      const key = ({ commit, ref, path }: Pick<FetchedTree, "commit" | "ref" | "path">) =>
+        JSON.stringify([credentialKey, request.url, commit, ref, path]);
       if (request.pin) {
-        const hit = trees.get(key(request.pin.commit));
+        const pinned = key(request.pin);
+        const hit = trees.get(pinned);
         if (hit) {
-          trees.delete(key(request.pin.commit));
-          trees.set(key(request.pin.commit), hit);
+          trees.delete(pinned);
+          trees.set(pinned, hit);
           return hit.tree;
         }
       }
@@ -26,10 +30,11 @@ export function createCachedPackageFetcher(inner: PackageFetcher): PackageFetche
       Object.freeze(tree);
       const bytes = treeBytes(tree);
       if (bytes <= MAX_BYTES) {
-        const replaced = trees.get(key(tree.commit));
+        const at = key(tree);
+        const replaced = trees.get(at);
         if (replaced) total -= replaced.bytes;
-        trees.delete(key(tree.commit));
-        trees.set(key(tree.commit), { tree, bytes });
+        trees.delete(at);
+        trees.set(at, { tree, bytes });
         total += bytes;
         for (const [oldest, entry] of trees) {
           if (trees.size <= MAX_TREES && total <= MAX_BYTES) break;
@@ -39,5 +44,5 @@ export function createCachedPackageFetcher(inner: PackageFetcher): PackageFetche
       }
       return tree;
     },
-  };
+  });
 }

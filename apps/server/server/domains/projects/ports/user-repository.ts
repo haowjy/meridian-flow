@@ -15,6 +15,11 @@ export class AccountLinkConflictError extends Error {
   }
 }
 
+export interface ProvisionedUser {
+  id: UserId;
+  writingPackGivenAt: string | null;
+}
+
 export interface UserRepository {
-  ensureUser(input: EnsureUserInput): Promise<UserId>;
+  ensureUser(input: EnsureUserInput): Promise<ProvisionedUser>;
 }

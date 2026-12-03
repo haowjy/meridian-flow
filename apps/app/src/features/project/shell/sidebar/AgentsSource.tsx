@@ -10,11 +10,12 @@ import {
 } from "@meridian/contracts/agents";
 import type { ProjectContextTreeScheme } from "@meridian/contracts/protocol";
 import { sourceAddress } from "@meridian/contracts/protocol";
-import { BookOpen, Bot, FilePlus, FolderPlus, Plus } from "lucide-react";
+import { BookOpen, Bot, Download, FilePlus, FolderPlus, Plus } from "lucide-react";
 import { useCallback, useRef, useState } from "react";
 import { useDocumentSessionRegistry } from "@/client/account/account-context";
 import { useAgentFiles } from "@/client/query/useAgentFiles";
 import type { TreeViewResult } from "@/client/query/useProjectTree";
+import { notifyFailure } from "@/components/app/failure-toast";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
@@ -34,9 +35,11 @@ import { ListSectionHeader } from "@/components/ui/list-section";
 import { LabelNote } from "@/components/ui/marks";
 import { useInlineEdit } from "@/components/ui/use-inline-edit";
 import { makeFolders, type TreeActions } from "@/core/project-tree/tree-actions";
-import type { TreeDirectory, TreeFile, TreeView } from "@/core/project-tree/tree-view";
+import type { TreeDirectory, TreeEntry, TreeFile, TreeView } from "@/core/project-tree/tree-view";
 import { agentFileAt } from "@/features/agents/AgentFileState";
-import { writeFirstAgentText } from "@/features/agents/agent-file-template";
+import { editCopyOf, expandDeleteOf, isRemovedImport } from "@/features/agents/agent-entry-actions";
+import { writeFirstAgentText, writeFirstText } from "@/features/agents/agent-file-template";
+import { openAgentImport } from "@/features/agents/agent-import-store";
 import { BuiltinAgentFileDialog } from "@/features/agents/BuiltinAgentFileDialog";
 import { PackageSave } from "@/features/agents/PackageSave";
 import {
@@ -49,7 +52,10 @@ import {
 import { type ContextTree, ContextTreeBody, useContextTree } from "../../context/ContextTreePanel";
 import { validateContextEntryName } from "../../context/context-entry-name";
 import { EntryNameField } from "../../context/EntryNameField";
+import { dragEntry } from "../../context/entry-drag/entry";
 import { useEntryActions } from "../../context/entry-drag/entry-actions";
+import { useCopyEntries } from "../../context/entry-drag/execute-copy";
+import type { ReadyCopy } from "../../context/entry-drag/move-plan";
 import { type SourceDrop, SourcePane } from "./SourcePane";
 
 type NewKind = "agent" | "skill";
@@ -79,6 +85,9 @@ export function AgentsSource({
 }) {
   const files = useAgentFiles(projectId);
   const saves = usePackageSaves(projectId);
+  const actions = useEntryActions(projectId);
+  const registry = useDocumentSessionRegistry();
+  const copyEntries = useCopyEntries(projectId);
   const markOf = useCallback(
     (scheme: ProjectContextTreeScheme) => (file: TreeFile) => {
       const mark = levelFileMark(files, scheme, file.path);
@@ -95,7 +104,15 @@ export function AgentsSource({
       Boolean(levelFileMark(files, scheme, file.path)?.gone),
     [files],
   );
-  const packages = files?.packages;
+  // The tree projects Undo before the files query can report the restored package.
+  const packages = files?.packages.filter((pkg) => {
+    if (!isRemovedImport(pkg)) return true;
+    const tree = (pkg.level === "project" ? trees.agents : trees.user).tree;
+    const folder = tree?.findFolder(`/.agents/${pkg.folder}`);
+    return (
+      !folder || !tree?.descendants(folder.entryId).some((id) => tree.entry(id)?.kind === "file")
+    );
+  });
   const folderEndOf = useCallback(
     (scheme: ProjectContextTreeScheme) => (dir: TreeDirectory, open: boolean) => {
       const at = agentsLocationOf(sourceAddress(scheme, dir.path));
@@ -116,6 +133,59 @@ export function AgentsSource({
     },
     [projectId, files, packages, writable, saves.revision],
   );
+  const editCopy =
+    (scheme: "space" | "home", sourceTree: TreeView | null) => (entry: TreeEntry) => {
+      const projectTree = trees.agents.tree;
+      if (!writable || !sourceTree || !projectTree) return null;
+      const target = editCopyOf(sourceTree, projectTree, scheme, entry);
+      if (!target) return null;
+      return () => {
+        if (target.kind === "open") {
+          if (target.file) {
+            onSelectFile("space", target.file, { focus: true });
+            onPicked?.();
+          } else {
+            notifyFailure({ key: "agent-edit-copy", title: t`Couldn't open` });
+          }
+          return;
+        }
+        const { ref, name, view } = dragEntry(target.sourceEntry);
+        const plan: ReadyCopy = {
+          kind: "ready",
+          destinationName: target.destinationName,
+          scheme: "space",
+          area: {
+            scheme: "space",
+            owner: { workId: editorWorkId },
+            tree: projectTree,
+            writable: true,
+          },
+          into: target.into,
+          createFolders: target.createFolders,
+          copies: [
+            {
+              entry: ref,
+              name,
+              view,
+              place: { scheme, owner: { workId: editorWorkId }, path: target.sourceEntry.path },
+            },
+          ],
+        };
+        void copyEntries(plan)
+          .then((copied) => {
+            if (copied === undefined) return;
+            if (copied === false) throw new Error("Copy did not place the Agent files");
+            const file = copied.find(
+              ({ kind, copiedFrom }) => kind === "file" && copiedFrom === target.openFromId,
+            );
+            if (!file) throw new Error("Copy did not place the Agent file");
+            project.openWhenListed(file.id, { live: true });
+          })
+          .catch((detail) => {
+            notifyFailure({ key: "agent-edit-copy", title: t`Couldn't copy`, detail });
+          });
+      };
+    };
   const shared = { writable, projectId, editorWorkId, activeDocumentId, onSelectFile, onPicked };
   const project = useContextTree({
     ...shared,
@@ -125,6 +195,8 @@ export function AgentsSource({
     meta: markOf("space"),
     crossedOut: crossedOutOf("space"),
     folderEnd: folderEndOf("space"),
+    editCopy: editCopy("space", trees.agents.tree),
+    expandDelete: (entries) => expandDeleteOf(packages, trees.agents.tree, "project", entries),
   });
   const user = useContextTree({
     ...shared,
@@ -134,8 +206,42 @@ export function AgentsSource({
     meta: markOf("home"),
     crossedOut: crossedOutOf("home"),
     folderEnd: folderEndOf("home"),
+    editCopy: editCopy("home", trees.user.tree),
+    expandDelete: (entries) => expandDeleteOf(packages, trees.user.tree, "user", entries),
   });
   const [builtin, setBuiltin] = useState<AgentFileStatus | null>(null);
+  const handleEditBuiltinCopy = useCallback(
+    (file: AgentFileStatus, text: string) => {
+      setBuiltin(null);
+      const projectTree = trees.agents.tree;
+      if (!writable || !projectTree) return;
+      const fileSpec =
+        file.kind === "agent"
+          ? { folders: ["agents"], leaf: `${file.slug}.md` }
+          : { folders: ["skills", file.slug], leaf: "SKILL.md" };
+      const existing = projectTree.findPath(
+        ["/.agents", ...fileSpec.folders, fileSpec.leaf].join("/"),
+      );
+      if (existing?.kind === "file") {
+        onSelectFile("space", existing, { focus: true });
+        onPicked?.();
+        return;
+      }
+      const made = makeLevelFile(actions.project, projectTree, "/.agents", fileSpec);
+      void writeFirstText(registry, projectId, made.node, text);
+      project.openWhenListed(made.node);
+    },
+    [
+      writable,
+      trees.agents.tree,
+      actions.project,
+      registry,
+      projectId,
+      project.openWhenListed,
+      onSelectFile,
+      onPicked,
+    ],
+  );
   const builtins = (files?.files ?? []).filter((file) => file.level === "builtin");
   const changed = (packages ?? []).filter((item) => item.state !== "saved");
   return (
@@ -189,7 +295,11 @@ export function AgentsSource({
           ))
         )}
       </div>
-      <BuiltinAgentFileDialog file={builtin} onClose={() => setBuiltin(null)} />
+      <BuiltinAgentFileDialog
+        file={builtin}
+        onClose={() => setBuiltin(null)}
+        onEditCopy={writable && trees.agents.tree ? handleEditBuiltinCopy : undefined}
+      />
     </SourcePane>
   );
 }
@@ -290,6 +400,15 @@ function LevelSection({
             <BookOpen className="size-4" aria-hidden />
             <Trans>New skill</Trans>
           </DropdownMenuItem>
+          <DropdownMenuItem
+            onSelect={() => {
+              fieldOpened.current = true;
+              openAgentImport(projectId, level);
+            }}
+          >
+            <Download className="size-4" aria-hidden />
+            <Trans>Import</Trans>
+          </DropdownMenuItem>
           {tree.rootPath === "" || tree.rootFolder ? (
             <>
               <DropdownMenuItem
@@ -319,13 +438,7 @@ function LevelSection({
     <PackageSave projectId={projectId} pkg={own} status={statusOf(packages, own)} />
   ) : null;
   const removed: PackageRef[] = (packages ?? [])
-    .filter(
-      (item) =>
-        item.level === level &&
-        item.folder !== "" &&
-        (item.state === "removed" ||
-          (item.state === "saved" && item.savedAt === null && item.undoable !== null)),
-    )
+    .filter((item) => item.level === level && isRemovedImport(item))
     .map(({ folder }) => ({ level, folder }));
   return (
     <section aria-label={label} className="pb-1">
@@ -345,6 +458,8 @@ function LevelSection({
         <div className="px-2">
           {removed.map((pkg) => {
             const name = importName(pkg.folder);
+            const pkgStatus = statusOf(packages, pkg);
+            const requiredBy = pkgStatus?.import?.requiredBy ?? [];
             return (
               <div
                 key={pkg.folder}
@@ -353,14 +468,19 @@ function LevelSection({
                 data-removed-package={name}
               >
                 <span className="min-w-0 flex-1">
-                  {statusOf(packages, pkg)?.state === "removed" ? (
+                  {pkgStatus?.state === "removed" ? (
                     <Trans>{name} was removed. Save to stop using it.</Trans>
                   ) : (
                     <Trans>{name} was removed.</Trans>
                   )}
+                  {requiredBy.length > 0 ? (
+                    <span className="block text-warning-ink">
+                      <Trans>Required by {requiredBy.join(", ")}</Trans>
+                    </span>
+                  ) : null}
                 </span>
                 {writable ? (
-                  <PackageSave projectId={projectId} pkg={pkg} status={statusOf(packages, pkg)} />
+                  <PackageSave projectId={projectId} pkg={pkg} status={pkgStatus} />
                 ) : null}
               </div>
             );

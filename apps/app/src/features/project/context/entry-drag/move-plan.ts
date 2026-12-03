@@ -211,6 +211,7 @@ export type CopyPlan =
       scheme: ProjectContextTreeScheme;
       area: MoveArea;
       into: string;
+      createFolders?: string[];
       position?: ContextSiblingPosition;
       copies: readonly CopyRow[];
     };

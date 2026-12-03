@@ -10,6 +10,9 @@ flowchart LR
   packages["packages<br/><small>which Agent and skills a chat uses</small>"]:::domain
   browser["browser<br/><small>the writer's tab</small>"]:::context
   web["public web and search services"]:::context
+  auth["authenticated request<br/><small>provisions the account</small>"]:::context
+  bundle["writing pack<br/><small>pinned archives in the server image</small>"]:::context
+  github["GitHub<br/><small>Agent and skill packages</small>"]:::context
   models["models<br/><small>the AI providers</small>"]:::context
   postgres["postgres<br/><small>the one database</small>"]:::context
   documents["documents<br/><small>the writer's documents</small>"]:::context
@@ -31,6 +34,12 @@ flowchart LR
   runtime -->|"searches and fetches given addresses through lib/web"| web
   runtime -->|"records given addresses by chat root"| postgres
   runtime -->|"signs links to the pictures and PDFs the model reads, and loads extracted text"| files
+  browser -->|"inspects and imports a package"| packages
+  auth -->|"starts the one-time grant without waiting"| packages
+  packages -->|"reads pinned trees for the grant"| bundle
+  packages -->|"reads tags, resolves refs and fetches pinned trees for user imports"| github
+  packages -.->|"AgentLevelFiles: reads and writes live package files"| documents
+  packages -->|"reuses and keeps baselines, saves revisions"| postgres
   note1["A notice is a message for the model, not the writer. runtime reads the queued ones at each model call and adds them to the thread as one trailing system turn."]:::note
   note1 -.- notices
 ```
@@ -74,9 +83,23 @@ Agent definitions and skills, loaded from packages.
 
 Resolves which Agent and skills a thread uses, from the saved version of each package (the writer's Save, or the AI's `save_agents`, checks a package's files and publishes them; a package is used only once saved), compiled into revisions that never change. A chat pins named skills and subagents from the project catalog in its binding, including names from other saved packages. Bad references and unknown tool rules warn and drop out without stopping the Agent. An Agent or skill whose file has an error keeps its last saved version in use; a new chat binds the newest saved Agent of the picked name.
 
+GitHub import has two routes. `POST /api/agents/imports/inspect` reads the selected commit
+and previews the package and its dependencies for the requested destination without writing. `POST /api/agents/imports`
+takes that pin, resolves against the level's kept baselines, writes the package and the
+selected dependency files through `AgentLevelFiles`, and saves them together. The first
+authenticated requests for an account can start a background grant. One request claims it
+under the account write key; the grant imports and saves from the bundled archives without GitHub.
+
 - Kind: domain
 - Paths: `apps/server/server/domains/packages`
 - Docs: [CONTEXT](../../apps/server/server/domains/packages/.context/CONTEXT.md)
+
+## github
+
+The GitHub adapter lists tags and fetches a commit archive for Inspect and Import.
+The archive receives no credential; the configured credential goes only to GitHub's API.
+
+- Kind: context
 
 ## browser
 

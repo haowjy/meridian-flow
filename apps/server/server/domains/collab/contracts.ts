@@ -240,6 +240,8 @@ export type MarkdownDocumentStore = LinkBinder & {
   ): Promise<Result<VersionedDocumentRead<string>, SyncError>>;
   /** The markdown of the document's text, even one in the trash; empty when it holds none. */
   readAsMarkdown(documentId: string): Promise<Result<string, SyncError>>;
+  /** Reads a live room the caller has already identified as a source document. */
+  readSourceText(documentId: DocumentId): Promise<string>;
   /** Writes only a document with no state yet; otherwise a no-op. */
   seedFromMarkdown(
     documentId: string,

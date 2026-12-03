@@ -16,7 +16,13 @@ the project tree's `shownName` take the filetype). A client that creates a node 
 states the kind in its create record. A prose document or a stored file at an Agent path is read
 as a problem, not as an Agent (`adapters/agent-level-files.ts`, whose text cache is keyed on the
 document's `content_seq`: every save of its Live room moves it); Copy keeps the source's kind, so a
-prose document copied there reads as unavailable until phase 3 converts it.
+prose document copied there reads as unavailable.
+
+Level-file changes use the live tree even if a Work has a draft at the same
+address. Creates bind source text before the write transaction, then recheck
+each destination under the owner's write key and submit the remaining creates
+together. Deletes check the admitted text under that same key before sending
+the document to Trash. Home's list is created with the account, not on first open.
 
 ## Addresses and ownership
 

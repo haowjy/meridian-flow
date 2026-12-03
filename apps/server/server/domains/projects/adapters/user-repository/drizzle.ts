@@ -5,6 +5,7 @@ import { eq, sql } from "drizzle-orm";
 import {
   AccountLinkConflictError,
   type EnsureUserInput,
+  type ProvisionedUser,
   type UserRepository,
 } from "../../ports/user-repository.js";
 
@@ -16,7 +17,7 @@ export function createDrizzleUserRepository(deps: DrizzleUserRepositoryDeps): Us
   const { db } = deps;
 
   return {
-    async ensureUser(input: EnsureUserInput): Promise<UserId> {
+    async ensureUser(input: EnsureUserInput): Promise<ProvisionedUser> {
       // Never SET users.email on a no-change update; FOR UPDATE queues behind FK key-share locks
       const [current] = await db
         .select({
@@ -24,6 +25,7 @@ export function createDrizzleUserRepository(deps: DrizzleUserRepositoryDeps): Us
           email: users.email,
           name: users.name,
           avatarUrl: users.avatarUrl,
+          writingPackGivenAt: users.writingPackGivenAt,
         })
         .from(users)
         .where(eq(users.externalId, input.externalId))
@@ -39,7 +41,7 @@ export function createDrizzleUserRepository(deps: DrizzleUserRepositoryDeps): Us
             })
             .where(eq(users.id, current.id));
         }
-        return current.id as UserId;
+        return { id: current.id as UserId, writingPackGivenAt: current.writingPackGivenAt };
       }
 
       return db.transaction(async (tx) => {
@@ -75,11 +77,11 @@ export function createDrizzleUserRepository(deps: DrizzleUserRepositoryDeps): Us
               updatedAt: now,
             },
           })
-          .returning({ id: users.id });
+          .returning({ id: users.id, writingPackGivenAt: users.writingPackGivenAt });
         if (!row) {
           throw new Error("User provisioning did not return an internal user id");
         }
-        return row.id as UserId;
+        return { ...row, id: row.id as UserId };
       });
     },
   };

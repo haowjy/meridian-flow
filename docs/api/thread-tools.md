@@ -82,11 +82,13 @@ In progress
   drops key order, so keys follow the tool's input schema (the matching
   `oneOf` variant), with keys it doesn't name last:
 
+  For example, with a project Agent named `pacing-reviewer` and a skill named `pacing-guide`:
+
   ```text
   read({"path":"manuscript/chapter-11.md","format":"outline"}) → 5 of 62 blocks
   write({"command":"replace","path":"ch3.md","content":"The moon was low over the ridge…(212 words)","find":"The moon was"}) → e4, 212 words, version: draft (@w3)
-  read({"path":"skills://story-review/resources/pacing.md"}) → failed: document_not_found
-  spawn({"agent":"critic","prompt":"Load the story-review skill…(310 words)","name":"Pacing review"}) → p8
+  read({"path":"skills://pacing-guide/resources/examples.md"}) → failed: document_not_found
+  spawn({"agent":"pacing-reviewer","prompt":"Load the pacing-guide skill…(310 words)","name":"Pacing review"}) → p8
   ```
 
   `spawn/history-call-line.ts` shortens long strings inside the JSON, at any

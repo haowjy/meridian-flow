@@ -10,6 +10,7 @@ export function AgentFileDialog({
   onClose,
   title,
   titleExtra,
+  headerActions,
   description,
   text,
 }: {
@@ -17,6 +18,7 @@ export function AgentFileDialog({
   onClose: () => void;
   title: string;
   titleExtra?: ReactNode;
+  headerActions?: ReactNode;
   description: string;
   text: { isError: boolean; data: string | undefined };
 }) {
@@ -26,6 +28,7 @@ export function AgentFileDialog({
       onClose={onClose}
       title={title}
       titleExtra={titleExtra}
+      headerActions={headerActions}
       description={description}
     >
       <div className="min-h-0 flex-1 overflow-auto px-4 py-3">

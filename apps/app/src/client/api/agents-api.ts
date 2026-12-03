@@ -3,6 +3,10 @@ import type {
   AgentFiles,
   AgentLevel,
   AgentsLevel,
+  ImportPackageRequest,
+  ImportPackageResponse,
+  InspectImportRequest,
+  InspectImportResponse,
   SaveAgentsRequest,
   SaveOutcome,
   ThreadAgent,
@@ -10,6 +14,8 @@ import type {
 import {
   agentCatalogSchema,
   agentFilesSchema,
+  importPackageResponseSchema,
+  inspectImportResponseSchema,
   saveAgentsResponseSchema,
   savedAgentFileSchema,
   threadAgentSchema,
@@ -60,4 +66,18 @@ export async function readSavedAgentFile(
 
 export function readThreadAgent(signal: AbortSignal, threadId: string): Promise<ThreadAgent> {
   return getJson(apiThreadAgentPath(threadId), { signal, schema: threadAgentSchema });
+}
+
+export function inspectAgentImport(
+  request: InspectImportRequest,
+  signal?: AbortSignal,
+): Promise<InspectImportResponse> {
+  return postJson("/api/agents/imports/inspect", request, {
+    signal,
+    schema: inspectImportResponseSchema,
+  });
+}
+
+export function importAgentPackage(request: ImportPackageRequest): Promise<ImportPackageResponse> {
+  return postJson("/api/agents/imports", request, { schema: importPackageResponseSchema });
 }
