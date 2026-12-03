@@ -16,7 +16,7 @@ import type { ReadableDefinitionReading } from "./definition-reading";
 import type { FieldChange } from "./field-write";
 import type { WriteField } from "./use-field-write";
 
-type RoleValue = "both" | "primary" | "subagent";
+type RoleValue = "primary" | "subagent";
 
 export function AgentFields({
   projectId,
@@ -46,17 +46,15 @@ export function AgentFields({
   const fields = reading.fields as MarsAgentFields;
   const [roleUnaddressable, setRoleUnaddressable] = useState(false);
 
-  const effectiveRole: RoleValue =
-    fields.mode === "primary" ? "primary" : fields.mode === "subagent" ? "subagent" : "both";
+  const effectiveRole: RoleValue | null =
+    fields.mode === "primary" ? "primary" : fields.mode === "subagent" ? "subagent" : null;
 
-  const handleRoleChange = (nextRole: RoleValue) => {
+  const handleRoleChange = (nextRole: RoleValue | null) => {
     if (held || !editable || nextRole === effectiveRole) return;
     const ok = write((latest) => {
-      const changes: FieldChange[] = [
-        { path: ["mode"], value: nextRole === "both" ? undefined : nextRole },
-      ];
+      const changes: FieldChange[] = [{ path: ["mode"], value: nextRole ?? undefined }];
       if (
-        (nextRole === "primary" || nextRole === "both") &&
+        (nextRole === "primary" || nextRole === null) &&
         latest.frontmatter.some(([key, value]) => key === "user-invocable" && value === false)
       ) {
         changes.push({ path: ["user-invocable"], value: undefined });
@@ -102,32 +100,32 @@ export function AgentFields({
       <div className="h-2.5" />
 
       <DefinitionRow label={<Trans>Role</Trans>} fieldId="mode" flashed={flashedFields.has("mode")}>
-        <div className="inline-flex max-w-full">
+        <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1">
           <SegmentedTabs
             label={t`Role`}
             value={effectiveRole}
             onChange={handleRoleChange}
+            allowDeselect
             options={[
-              {
-                value: "both",
-                label: t`Both`,
-                tooltip: t`You can start a chat with it, and other Agents can call it.`,
-                disabled: !editable,
-              },
               {
                 value: "primary",
                 label: t`Primary`,
-                tooltip: t`Only you start chats with it.`,
+                tooltip: t`Listed in the chat picker (not in other Agents' subagent roster). Click again to clear.`,
                 disabled: !editable,
               },
               {
                 value: "subagent",
                 label: t`Subagent`,
-                tooltip: t`Only other Agents call it; not in the picker.`,
+                tooltip: t`Listed in other Agents' subagent roster (not in the chat picker). Click again to clear.`,
                 disabled: !editable,
               },
             ]}
           />
+          {effectiveRole === null ? (
+            <span className="text-xs text-muted-foreground">
+              <Trans>Not set — in the chat picker and available to other Agents</Trans>
+            </span>
+          ) : null}
         </div>
         {roleUnaddressable ? <UnaddressableRowNotice onReveal={() => onRevealKey("mode")} /> : null}
         <FieldFindings findings={roleFindings} />

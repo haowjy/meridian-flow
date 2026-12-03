@@ -57,9 +57,10 @@ reading at dispatch, not the reading that first drew the control.
   `Markdown` toggle button, persisted as writer preference; see
   [state-machines.md](state-machines.md#definition-view-fields--source)). Structured fields fold
   `[0, bodyStart)` inside the editor (`frontmatter-fold`) and render controls in `EditorCanvas`'s
-  `lead` slot above the live reading-typeface body: Name, Description, Role (`Both` / `Primary` /
-  `Subagent`, omitting `mode` for `Both` and clearing `user-invocable: false` when switching to
-  `Both` or `Primary`), Models (`models` / lone `model`, resolved via `GET /api/models`'s `aliases`,
+  `lead` slot above the live reading-typeface body: Name, Description, Role (`Primary` /
+  `Subagent`, clearable — neither selected means `mode` is unset so the Agent is in the chat picker
+  and available to other Agents; clicking the active option removes `mode`, and switching to
+  `Primary` or unset clears `user-invocable: false`), Models (`models` / lone `model`, resolved via `GET /api/models`'s `aliases`,
   keyed by name + occurrence), Reasoning (`effort`), Skills (`skills.load` / `skills.available`),
   Can call (`subagents`), Tools (`tools`), and **Also in this file** for unowned keys. Skills show
   Name, Description, `model-invocable`, `user-invocable`, and **Also in this file**. Server

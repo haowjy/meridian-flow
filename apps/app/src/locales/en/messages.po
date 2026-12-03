@@ -1313,10 +1313,6 @@ msgstr "Blog"
 msgid "Bold"
 msgstr "Bold"
 
-#: src/features/agents/definition/AgentFields.tsx
-msgid "Both"
-msgstr "Both"
-
 #: src/features/chat/composer/placeholders.ts
 msgid "Brainstorm away"
 msgstr "Brainstorm away"
@@ -4047,6 +4043,14 @@ msgstr "List chats"
 msgid "List files"
 msgstr "List files"
 
+#: src/features/agents/definition/AgentFields.tsx
+msgid "Listed in other Agents' subagent roster (not in the chat picker). Click again to clear."
+msgstr "Listed in other Agents' subagent roster (not in the chat picker). Click again to clear."
+
+#: src/features/agents/definition/AgentFields.tsx
+msgid "Listed in the chat picker (not in other Agents' subagent roster). Click again to clear."
+msgstr "Listed in the chat picker (not in other Agents' subagent roster). Click again to clear."
+
 #: src/features/editor/surfaces/slash/slash-catalog-copy.ts
 msgid "litrpg"
 msgstr "litrpg"
@@ -4955,6 +4959,10 @@ msgstr "Not sent"
 msgid "Not sent. Log in"
 msgstr "Not sent. Log in"
 
+#: src/features/agents/definition/AgentFields.tsx
+msgid "Not set — in the chat picker and available to other Agents"
+msgstr "Not set — in the chat picker and available to other Agents"
+
 #. placeholder {0}: whose(trouble.by, name)
 #: src/features/agents/AgentFileState.tsx
 msgid "Not used: {0} hides it"
@@ -5041,10 +5049,6 @@ msgstr "Only in draft"
 msgid "Only on this device"
 msgstr "Only on this device"
 
-#: src/features/agents/definition/AgentFields.tsx
-msgid "Only other Agents call it; not in the picker."
-msgstr "Only other Agents call it; not in the picker."
-
 #: src/features/agents/agent-import-store.ts
 msgid "Only public GitHub repositories (https://github.com/…) can be imported."
 msgstr "Only public GitHub repositories (https://github.com/…) can be imported."
@@ -5056,10 +5060,6 @@ msgstr "Only when asked for"
 #: src/features/chat/ThreadVisibilityToggle.tsx
 msgid "Only you can see this chat"
 msgstr "Only you can see this chat"
-
-#: src/features/agents/definition/AgentFields.tsx
-msgid "Only you start chats with it."
-msgstr "Only you start chats with it."
 
 #: src/features/agents/AgentImportDialog.tsx
 #: src/features/outputs/output-labels.ts
@@ -8120,10 +8120,6 @@ msgstr "you"
 #: src/core/editor/extensions/peer-carets.ts
 msgid "You"
 msgstr "You"
-
-#: src/features/agents/definition/AgentFields.tsx
-msgid "You can start a chat with it, and other Agents can call it."
-msgstr "You can start a chat with it, and other Agents can call it."
 
 #: src/features/project/context/ContextTreePanel.tsx
 #: src/features/project/shell/sidebar/AttachedSpacesSource.tsx

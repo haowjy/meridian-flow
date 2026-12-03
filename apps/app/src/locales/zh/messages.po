@@ -1313,10 +1313,6 @@ msgstr ""
 msgid "Bold"
 msgstr ""
 
-#: src/features/agents/definition/AgentFields.tsx
-msgid "Both"
-msgstr ""
-
 #: src/features/chat/composer/placeholders.ts
 msgid "Brainstorm away"
 msgstr "一起头脑风暴吧"
@@ -4047,6 +4043,14 @@ msgstr ""
 msgid "List files"
 msgstr ""
 
+#: src/features/agents/definition/AgentFields.tsx
+msgid "Listed in other Agents' subagent roster (not in the chat picker). Click again to clear."
+msgstr ""
+
+#: src/features/agents/definition/AgentFields.tsx
+msgid "Listed in the chat picker (not in other Agents' subagent roster). Click again to clear."
+msgstr ""
+
 #: src/features/editor/surfaces/slash/slash-catalog-copy.ts
 msgid "litrpg"
 msgstr ""
@@ -4955,6 +4959,10 @@ msgstr ""
 msgid "Not sent. Log in"
 msgstr ""
 
+#: src/features/agents/definition/AgentFields.tsx
+msgid "Not set — in the chat picker and available to other Agents"
+msgstr ""
+
 #. placeholder {0}: whose(trouble.by, name)
 #: src/features/agents/AgentFileState.tsx
 msgid "Not used: {0} hides it"
@@ -5041,10 +5049,6 @@ msgstr ""
 msgid "Only on this device"
 msgstr ""
 
-#: src/features/agents/definition/AgentFields.tsx
-msgid "Only other Agents call it; not in the picker."
-msgstr ""
-
 #: src/features/agents/agent-import-store.ts
 msgid "Only public GitHub repositories (https://github.com/…) can be imported."
 msgstr ""
@@ -5056,10 +5060,6 @@ msgstr ""
 #: src/features/chat/ThreadVisibilityToggle.tsx
 msgid "Only you can see this chat"
 msgstr "仅你可见此对话"
-
-#: src/features/agents/definition/AgentFields.tsx
-msgid "Only you start chats with it."
-msgstr ""
 
 #: src/features/agents/AgentImportDialog.tsx
 #: src/features/outputs/output-labels.ts
@@ -8119,10 +8119,6 @@ msgstr "你"
 
 #: src/core/editor/extensions/peer-carets.ts
 msgid "You"
-msgstr ""
-
-#: src/features/agents/definition/AgentFields.tsx
-msgid "You can start a chat with it, and other Agents can call it."
 msgstr ""
 
 #: src/features/project/context/ContextTreePanel.tsx
