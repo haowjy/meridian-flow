@@ -58,7 +58,6 @@ type SideView = {
   side: SideItem;
   main: MainForSide;
   chatOnScreen: string | null;
-  newChatOnScreen: boolean;
   hostChatId: string | null;
   revealed: number;
   browseFolder: BrowseFolderTarget | null;
@@ -82,15 +81,11 @@ type Descriptions = {
 type NodeState = "shown" | "gone" | "waiting";
 const SYNCED = new Set<string>(["synced", "offline", "broken"]);
 
-function useDescriptions(
-  projectId: string,
-  mainChatId: string | null,
-  documentId: string | null,
-): Descriptions {
+function useDescriptions(projectId: string, documentId: string | null): Descriptions {
   const describeLive = useDescribeProjectDocument(projectId);
   const accountId = useAccountId();
   const queryClient = useQueryClient();
-  const shownOf = useShownDraft(projectId, mainChatId);
+  const shownOf = useShownDraft(projectId);
   // shownOf reads the store without subscribing: this keeps a foreign pin's change re-rendering.
   const { pin: storedPin } = useDocumentView(accountId, projectId, documentId);
   const describeDocument = useCallback(
@@ -239,11 +234,7 @@ export function SideViewProvider({
   const accountId = useAccountId();
   const lastShownChatId = useLastShownChat(accountId, projectId);
   const documentSlot = useLastShownDocument(accountId, projectId);
-  const descriptions = useDescriptions(
-    projectId,
-    main.kind === "chat" ? main.chatId : null,
-    documentSlot?.documentId ?? null,
-  );
+  const descriptions = useDescriptions(projectId, documentSlot?.documentId ?? null);
   const resolution = resolveSide({
     main,
     chatSlot: lastShownChatId,
@@ -336,7 +327,6 @@ export function SideViewProvider({
       side,
       main,
       chatOnScreen,
-      newChatOnScreen: showing === null,
       hostChatId,
       revealed,
       browseFolder,
@@ -394,10 +384,6 @@ export function useMainForSide(): MainForSide {
 
 export function useChatOnScreen(): string | null {
   return useSideView().chatOnScreen;
-}
-
-export function useNewChatOnScreen(): boolean {
-  return useSideView().newChatOnScreen;
 }
 
 export function useOptionalChatOnScreen(): string | null {

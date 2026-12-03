@@ -95,7 +95,6 @@ export function useMountedSpaceTree({
 
 export function MountedSpaceChanges({
   projectId,
-  chatThreadId,
   changes,
   listScope,
   mounted,
@@ -106,7 +105,6 @@ export function MountedSpaceChanges({
   className,
 }: {
   projectId: string;
-  chatThreadId: string | null;
   changes: ChangesScope;
   listScope: DraftListScope | null;
   mounted: Pick<MountedSpaceTree, "draftIds" | "commands" | "listFilter" | "treeList">;
@@ -116,7 +114,7 @@ export function MountedSpaceChanges({
   nested?: boolean;
   className?: string;
 }) {
-  const shownDraft = useShownDraft(projectId, chatThreadId);
+  const shownDraft = useShownDraft(projectId);
   return (
     <ChangesSource
       key={mounted.draftIds.join()}

@@ -10,8 +10,8 @@ import {
   writeProjectScope,
 } from "@/client/project-shell/store";
 import { useWorkDrafts, type WorkDraftsState } from "@/client/query/draft-commands";
-import { useDisplayedThread } from "@/client/query/useDisplayedThread";
-import { useWorks, workFromSnapshot } from "@/client/query/useWorks";
+import { useWorks } from "@/client/query/useWorks";
+import { workStateIn } from "@/client/query/work-state";
 
 export type WorkScope =
   | { status: "ready"; workId: string }
@@ -47,8 +47,8 @@ export function useWorkScope(projectId: string) {
   const setWorkId = useCallback(
     (id: string) => {
       if (id === workId) return;
-      const draft = id === noWorkId ? null : workDraftId(works, id);
-      enterScope(queryClient, accountId, projectId, draft, null);
+      const draftId = id === noWorkId ? null : workDraftId(works, id);
+      enterScope(queryClient, accountId, projectId, draftId, null);
       writeProjectScope(accountId, projectId, id === noWorkId ? NO_SCOPE : id);
     },
     [queryClient, accountId, projectId, noWorkId, workId, works],
@@ -56,63 +56,31 @@ export function useWorkScope(projectId: string) {
   return useMemo(() => ({ workId, noWorkId, setWorkId }), [workId, noWorkId, setWorkId]);
 }
 
-export function useSidebarWorkScope(projectId: string, chatThreadId: string | null) {
-  const { workId: pickedWorkId, noWorkId, setWorkId } = useWorkScope(projectId);
-  const thread = useDisplayedThread(projectId, chatThreadId);
-  const effectiveWorkId = pickedWorkId === noWorkId ? (thread?.workId ?? noWorkId) : pickedWorkId;
-  return { effectiveWorkId, pickedWorkId, noWorkId, setWorkId };
-}
-
-export function useScopeDraftOwner(
-  projectId: string,
-  chatThreadId: string | null,
-): {
-  picked: Work | null;
+export function useScopeDraftOwner(projectId: string): {
   work: Work | null;
   draftId: string;
   known: boolean;
   workDrafts: WorkDraftsState;
-  writesLive: boolean | null;
 } {
   const accountId = useAccountId();
-  const { workId } = useWorkScope(projectId);
+  const { workId } = useWorkScopeState(projectId);
   const catalog = useWorks(projectId);
-  const { works, deleted, noWork } = catalog;
-  const thread = useDisplayedThread(projectId, chatThreadId);
-  const snapshot = noWork ? { works: works ?? [], noWork } : null;
-  const picked =
-    workId && workId !== noWork?.id
-      ? (workFromSnapshot(snapshot, workId) ?? deleted.find((work) => work.id === workId) ?? null)
-      : null;
+  const state = workStateIn(catalog, workId);
+  const work = state.kind !== "unknown" && !state.work.isNoWork ? state.work : null;
   const shown = useShownWorkDraft(accountId, projectId);
-  const workDrafts = useWorkDrafts(projectId, picked?.id ?? null);
+  const workDrafts = useWorkDrafts(projectId, work?.id ?? null);
   const { drafts } = workDrafts;
-  const pickedDraft =
-    picked &&
-    shown?.workId === picked.id &&
+  const draftId =
+    work &&
+    shown?.workId === work.id &&
     (drafts === null || drafts.some((draft) => draft.id === shown.draftId))
       ? shown.draftId
-      : (drafts?.find((draft) => draft.isDefault)?.id ?? picked?.draftId ?? "");
-  const creating = !picked && workId ? catalog.creations.get(workId)?.work.draftId : undefined;
-  const chatWork = thread?.workId ? workFromSnapshot(snapshot, thread.workId) : null;
-  const chatKey = picked || creating || !chatWork || !thread ? "" : thread.draftId;
+      : (drafts?.find((draft) => draft.isDefault)?.id ??
+        work?.draftId ??
+        (workId ? catalog.creations.get(workId)?.work.draftId : undefined) ??
+        "");
   const known = workId !== null;
-  const scopeWork = picked ?? (creating ? null : chatKey ? chatWork : null);
-  const writesLive =
-    chatThreadId !== null && !thread
-      ? null
-      : (thread?.effectiveAiWriteMode ?? scopeWork?.defaultAiWriteMode ?? "direct") === "direct";
-  return useMemo(
-    () => ({
-      picked,
-      work: scopeWork,
-      draftId: picked ? pickedDraft : (creating ?? chatKey),
-      known,
-      workDrafts,
-      writesLive,
-    }),
-    [picked, scopeWork, pickedDraft, creating, chatKey, known, workDrafts, writesLive],
-  );
+  return useMemo(() => ({ work, draftId, known, workDrafts }), [work, draftId, known, workDrafts]);
 }
 
 function workDraftId(works: ReturnType<typeof useWorks>, id: string): string | null {

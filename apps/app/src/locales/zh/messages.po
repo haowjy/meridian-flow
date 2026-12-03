@@ -343,6 +343,10 @@ msgstr ""
 msgid "{count, plural, one {# change applied. ({trashed} trashed)} other {# changes applied. ({trashed} trashed)}}"
 msgstr ""
 
+#: src/features/project/shell/sidebar/ChangesSource.tsx
+#~ msgid "{count, plural, one {# change to review} other {# changes to review}}"
+#~ msgstr ""
+
 #: src/features/project/shell/sidebar/AgentsSource.tsx
 msgid "{count, plural, one {# change} other {# changes}}"
 msgstr ""
@@ -352,8 +356,8 @@ msgid "{count, plural, one {# document changed} other {# documents changed}}"
 msgstr ""
 
 #: src/features/project/shell/sidebar/ChangesSource.tsx
-msgid "{count, plural, one {# document to review} other {# documents to review}}"
-msgstr ""
+#~ msgid "{count, plural, one {# document to review} other {# documents to review}}"
+#~ msgstr ""
 
 #: src/features/chat/TurnEditsReceipt.tsx
 msgid "{count, plural, one {# document} other {# documents}}"
@@ -641,6 +645,7 @@ msgid "{pending, plural, one {# change to review} other {# changes to review}}"
 msgstr ""
 
 #: src/features/project/shell/sidebar/AttachedSpacesSource.tsx
+#: src/features/project/shell/sidebar/ChangesSource.tsx
 msgid "{pendingCount, plural, one {# change to review} other {# changes to review}}"
 msgstr "{pendingCount, plural, other {# 项待审阅更改}}"
 
@@ -7645,6 +7650,10 @@ msgstr ""
 #: src/features/chat/useComposerWorkBinding.ts
 #~ msgid "This chat's Work changed to {0}"
 #~ msgstr ""
+
+#: src/features/chat/useThreadWorkProjections.ts
+msgid "This chat's Work changed."
+msgstr "此对话的工作已更改。"
 
 #: src/features/editor/surfaces/table/table-copy.ts
 msgid "This column is already at the edge."

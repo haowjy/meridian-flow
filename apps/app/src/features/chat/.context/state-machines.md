@@ -18,16 +18,25 @@ stateDiagram-v2
   sending --> available: request settles, refresh the thread and chat lists
 ```
 
-A structured refusal shows “Couldn't change Work”. No usable answer is not a
-refusal: refresh what the server has, without guessing or resending the move.
-The picker trigger stays focusable while the request is pending. The shared
-thread list and snapshot patch does not depend on the Work's title.
+The composer reads the thread's own binding. The sidebar groups the patched row
+under that ID but keeps its saved Work pick, including None. The shared thread
+list and snapshot patch does not depend on the Work's title. A successful local
+move is announced. A live binding projection that changes the active chat's
+cached binding is also announced; a projection confirming the optimistic pick
+does not announce it again.
+
+A structured refusal shows “Couldn't change Work”. If the request has no usable
+answer, the next server read can restore the old binding without a message.
+While the request is pending its trigger stays focusable but the picker cannot
+reopen. There is no separate timeout: a request that never answers keeps the
+control busy until the browser ends it.
 
 The move has no durable command record. A reload or disconnect while sending can
-lose it. An older read or a move from another tab can interrupt the local display
-before the next authoritative read. A message sent before the move lands can
-still use the old Work. There is no extra binding cursor, retry loop, or
-ordering handshake between the move and chat sends.
+lose it. The patch does not cancel reads already in flight; an older read can
+briefly put the row back in its old Work. A move from another tab can also
+interrupt the local display before the next authoritative read. A message sent
+before the move lands can still use the old Work. There is no extra binding
+cursor, retry loop, or ordering handshake between the move and chat sends.
 
 ## Queued control
 

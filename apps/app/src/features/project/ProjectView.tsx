@@ -14,8 +14,8 @@ import {
   type ProjectRouteCommands,
 } from "@/client/project-shell/project-route";
 import { useRenameProject } from "@/client/query/project-commands";
+import { useDisplayedThread } from "@/client/query/useDisplayedThread";
 import { useProject } from "@/client/query/useProjectList";
-import { useProjectThreads } from "@/client/query/useProjectThreads";
 import { useProjectWake } from "@/client/query/useProjectWake";
 import { useWorks, workFromSnapshot } from "@/client/query/useWorks";
 import { patchAccountRecentsFromDocuments } from "@/client/recents";
@@ -42,12 +42,7 @@ import type { ProjectRouteIssue, ProjectRouteMask } from "./routing/ProjectRoute
 import type { ReviewTarget } from "./routing/project-address";
 import type { ProjectTitleEdit } from "./shell/InlineProjectTitle";
 import { ChatDeleteProvider } from "./shell/sidebar/ChatDeleteProvider";
-import {
-  SideViewProvider,
-  useChatOnScreen,
-  useNewChatOnScreen,
-  usePlaceChat,
-} from "./side/SideView";
+import { SideViewProvider, useChatOnScreen, usePlaceChat } from "./side/SideView";
 import type { MainForSide } from "./side/side-item";
 import { TreeVersionProvider } from "./tree-version";
 import { useDraftAddressSync } from "./use-draft-address-sync";
@@ -321,12 +316,10 @@ function HydratedReviewControllers({
   retainEditorWhileLoading?: boolean;
 }) {
   const chatThreadId = useChatOnScreen();
-  const newChat = useNewChatOnScreen();
   const openThread = usePlaceChat();
   useConversationRevealRouting(openThread);
-  const { threads: projectThreads } = useProjectThreads(props.projectId);
   const { works, noWork } = useWorks(props.projectId);
-  const chatThread = projectThreads?.find((thread) => thread.id === chatThreadId);
+  const chatThread = useDisplayedThread(props.projectId, chatThreadId);
   const chatWork = chatThread?.workId
     ? workFromSnapshot(noWork ? { works: works ?? [], noWork } : null, chatThread.workId)
     : null;
@@ -344,7 +337,6 @@ function HydratedReviewControllers({
   const main = props.chatDisplay === null ? props.mainAddressDocumentId : undefined;
   useDraftAddressSync({
     projectId: props.projectId,
-    chatThreadId,
     locationKey: props.routeLocationKey,
     draftOwner: props.draftOwner ?? null,
     address: {
@@ -377,11 +369,7 @@ function HydratedReviewControllers({
     <ChatThreadNavigationProvider onOpenThread={openThread}>
       <MainReviewAddressContext.Provider value={main ? mainAddress : null}>
         <LiveTabsProvider projectId={props.projectId}>
-          <TreeVersionProvider
-            projectId={props.projectId}
-            chatThreadId={chatThreadId}
-            newChat={newChat}
-          >
+          <TreeVersionProvider projectId={props.projectId}>
             {usePhone ? <MobileProject {...scopedProps} /> : <DesktopProject {...scopedProps} />}
           </TreeVersionProvider>
         </LiveTabsProvider>

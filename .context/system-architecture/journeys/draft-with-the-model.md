@@ -12,13 +12,13 @@ stay Live.
 
 Does: chooses a Work, the task this session belongs to, from the picker under the project name. "None" is the row for no Work.
 
-Sees: a named Work pick decides which chats and drafts the sidebar shows. Under
-None, the picker label and chat list follow the on-screen chat's Work without
-saving a new pick. Changing the Work in the open chat's composer moves its row at
-once without taking the writer out of the chat. The picker counts pending changes
-the writer can read across the Work’s Space and its current attachments, even
-before they pick that Work. A new chat's composer has its own Work control; if
-that Work becomes unavailable the composer says "Selected Work unavailable."
+Sees: the sidebar names the picked Work and shows its chats and drafts. With
+None picked it shows chats with no Work first. Opening a chat under Other chats
+leaves it there. Changing the Work in its composer regroups the row at once,
+without leaving the chat or changing the sidebar pick. The Work menu counts
+pending changes across each Work's Space and its current attachments. The
+new-chat composer defaults to the sidebar pick and has its own Work control.
+If that Work becomes unavailable the composer says "Selected Work unavailable."
 
 - Map: [project](../app.md#project), [projects](../server-workspace.md#projects)
 - Machines: [Work archive and delete](../../../apps/server/server/domains/projects/.context/state-machines.md), [Composer Work binding](../../../apps/app/src/features/chat/.context/state-machines.md#composer-work-binding)
@@ -58,7 +58,7 @@ frozen chat lineage works the same way: restore a chat to see the change. A new 
 
 Does: opens Space files in the sidebar, where a collapsible Changes section appears above the folder tree while there are drafts to review (the Space files tab icon shows the pending count badge).
 
-Sees: the Work's drafted documents with "Apply all" and "Discard all" on the Changes header, and the same two on each row. A folder the Work changes heads the documents under it ("New", "Was Arc 2", "Moving into Book One"); a new document's row says where it lands ("New in Manuscript/Arc 3"); a change that cannot land says why in a red line, and still does after Apply. Under None it lists the drafts of the open chat only. When the picked Work has nothing to review and another Work does, a quiet row above the tree names that Work and its count, and picking it switches the sidebar to it.
+Sees: the Work's drafted documents with "Apply all" and "Discard all" on the Changes header, and the same two on each row. A folder the Work changes heads the documents under it ("New", "Was Arc 2", "Moving into Book One"); a new document's row says where it lands ("New in Manuscript/Arc 3"); a change that cannot land says why in a red line, and still does after Apply. Under None no Work is in scope; the chat’s dock still shows its own draft. When the picked Work has nothing to review and another Work does, a quiet row above the tree names that Work and its count, and picking it switches the sidebar to it.
 
 - Map: [draft](../draft-review.md#draft), [sidebar Changes](../draft-review-app.md#changes), [mounted Space Changes](../draft-review-app.md#attached)
 - Machines: [Draft review](../../../apps/app/src/features/draft-review/.context/state-machines.md)

@@ -26,20 +26,15 @@ import { role } from "@/components/ui/roles";
 import { cn } from "@/lib/utils";
 import { useWorkReviewCount } from "../../tree-version";
 import { useBringWorkBack } from "../../work/EndedWorkNotice";
-import { useChangesScope } from "./ChangesSource";
 
 export function WorkScopePicker({
   projectId,
-  chatThreadId,
   workId,
-  pickedWorkId,
   onPick,
   onManage,
 }: {
   projectId: string;
-  chatThreadId: string | null;
   workId: string | null;
-  pickedWorkId: string | null;
   onPick: (workId: string) => void;
   onManage: () => void;
 }) {
@@ -54,8 +49,7 @@ export function WorkScopePicker({
   const scoped = state.kind === "unknown" ? null : state.work;
   const ended = state.kind === "ended" ? state : null;
   const scopedName = ended ? nameOf(ended.work) : "";
-  const changes = useChangesScope(projectId, chatThreadId);
-  const pending = changes.count;
+  const pending = useWorkReviewCount(scoped?.isNoWork ? null : scoped);
   const { dispatch, onCloseAutoFocus } = useMenuActionDispatch();
 
   return (
@@ -118,7 +112,7 @@ export function WorkScopePicker({
         {noWork ? (
           <PickRow
             name={t`None`}
-            selected={pickedWorkId === noWork.id}
+            selected={workId === noWork.id}
             onSelect={() => onPick(noWork.id)}
           />
         ) : null}
@@ -129,7 +123,7 @@ export function WorkScopePicker({
               <PickRow
                 key={work.id}
                 name={<WorkName work={work} />}
-                selected={work.id === pickedWorkId}
+                selected={work.id === workId}
                 onSelect={() => onPick(work.id)}
                 note={<WorkState work={work} needsYou={needsYou.get(work.id) ?? 0} />}
               />
@@ -147,7 +141,7 @@ export function WorkScopePicker({
                 <PickRow
                   key={work.id}
                   name={<WorkName work={work} />}
-                  selected={work.id === pickedWorkId}
+                  selected={work.id === workId}
                   onSelect={() => onPick(work.id)}
                 />
               ))}

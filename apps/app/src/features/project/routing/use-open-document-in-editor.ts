@@ -6,7 +6,6 @@ import {
   type NavigationSettlement,
 } from "@/client/project-shell/project-route";
 import { isEditorOpenDocument, type OpenDocument } from "@/client/stores";
-import { useOptionalChatOnScreen } from "../side/SideView";
 import { useShownDraft } from "../views";
 import { type OpenContextRoute, useOpenContextRoute } from "./ProjectNavigationContext";
 
@@ -52,7 +51,7 @@ export function useOpenInMain(
   projectId: string,
   open: OpenContextRoute,
 ): (tab: OpenDocument, options?: { replace?: boolean }) => Promise<NavigationSettlement> {
-  const shownOf = useShownDraft(projectId, useOptionalChatOnScreen());
+  const shownOf = useShownDraft(projectId);
   return useCallback(
     (tab, options) =>
       openDocumentInEditor(open, tab, { review: shownOf(tab.documentId), ...options }),
