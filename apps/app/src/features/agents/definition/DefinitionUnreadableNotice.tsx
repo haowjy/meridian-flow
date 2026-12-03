@@ -57,7 +57,7 @@ export function DefinitionUnreadableNotice({
           className={ACTION_CLASS}
           onClick={onShowSource}
         >
-          <Trans>Show source</Trans>
+          <Trans>Show Markdown</Trans>
         </Button>
       ) : null}
     </div>

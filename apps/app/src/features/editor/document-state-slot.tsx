@@ -40,7 +40,7 @@ export function DocumentStateSlotHost() {
 }
 
 export function DocumentToolbarSlotHost() {
-  return <SlotHost which="toolbar" className="flex min-w-0 flex-1 items-center" />;
+  return <SlotHost which="toolbar" className="flex min-w-0 flex-1 items-center gap-2" />;
 }
 
 function SlotHost({ which, className }: { which: "element" | "toolbar"; className: string }) {

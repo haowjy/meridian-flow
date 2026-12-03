@@ -1369,8 +1369,8 @@ msgid "Call other Agents"
 msgstr "Call other Agents"
 
 #: src/features/agents/definition/AgentFields.tsx
-msgid "Called by other Agents"
-msgstr "Called by other Agents"
+msgid "Called by other Agents to do focused work"
+msgstr "Called by other Agents to do focused work"
 
 #: src/features/chat/AssistantTurnActions.tsx
 #: src/features/chat/mcp-renderers.tsx
@@ -1554,10 +1554,6 @@ msgstr "Change position"
 #: src/features/chat/composer/ComposerReferenceMenu.tsx
 msgid "Change reference"
 msgstr "Change reference"
-
-#: src/features/agents/definition/DefinitionRow.tsx
-msgid "Change this in Source"
-msgstr "Change this in Source"
 
 #: src/features/connections/ConnectionPanel.tsx
 msgid "Change tools"
@@ -3162,6 +3158,10 @@ msgstr "Edit files"
 msgid "Edit goal"
 msgstr "Edit goal"
 
+#: src/features/agents/definition/DefinitionRow.tsx
+msgid "Edit in Markdown"
+msgstr "Edit in Markdown"
+
 #: src/features/chat/UserTurn.tsx
 msgid "Edit in the message box"
 msgstr "Edit in the message box"
@@ -3402,10 +3402,6 @@ msgstr "fence"
 #: src/features/agents/definition/AgentToolsField.tsx
 msgid "Fetch a web page"
 msgstr "Fetch a web page"
-
-#: src/features/agents/definition/DefinitionViewToggle.tsx
-msgid "Fields"
-msgstr "Fields"
 
 #: src/features/chat/chat-upload-display.ts
 msgid "File"
@@ -4272,6 +4268,7 @@ msgstr "Manage Works and review their changes"
 msgid "Manage Works…"
 msgstr "Manage Works…"
 
+#: src/features/agents/definition/DefinitionViewToggle.tsx
 #: src/features/chat/chat-upload-display.ts
 msgid "Markdown"
 msgstr "Markdown"
@@ -5397,6 +5394,10 @@ msgstr "Preferences"
 msgid "Previous change"
 msgstr "Previous change"
 
+#: src/features/agents/definition/AgentFields.tsx
+msgid "Primary"
+msgstr "Primary"
+
 #: src/features/chat/mcp-renderers.tsx
 msgid "Printed"
 msgstr "Printed"
@@ -5481,6 +5482,10 @@ msgstr "Ran a script"
 #: src/features/chat/script-copy.ts
 msgid "Ran a script:"
 msgstr "Ran a script:"
+
+#: src/features/agents/definition/DefinitionViewToggle.tsx
+msgid "Raw Markdown is shown while reviewing AI changes"
+msgstr "Raw Markdown is shown while reviewing AI changes"
 
 #: src/features/chat/command-descriptor.ts
 #: src/features/chat/compaction/CompactionDivider.tsx
@@ -6448,6 +6453,10 @@ msgstr "Show inline"
 msgid "Show less"
 msgstr "Show less"
 
+#: src/features/agents/definition/DefinitionUnreadableNotice.tsx
+msgid "Show Markdown"
+msgstr "Show Markdown"
+
 #: src/features/chat/mcp-renderers.tsx
 #: src/features/project/chat/RecentChatsLanding.tsx
 #: src/features/project/shell/sidebar/ChatsBody.tsx
@@ -6460,7 +6469,6 @@ msgstr "Show more"
 msgid "Show side by side"
 msgstr "Show side by side"
 
-#: src/features/agents/definition/DefinitionUnreadableNotice.tsx
 #: src/rich-content/DocumentCodeBlock.tsx
 msgid "Show source"
 msgstr "Show source"
@@ -6583,10 +6591,6 @@ msgstr "Something went wrong while reading {name}."
 msgid "Something went wrong while reading that document."
 msgstr "Something went wrong while reading that document."
 
-#: src/features/agents/definition/DefinitionViewToggle.tsx
-msgid "Source"
-msgstr "Source"
-
 #: src/features/agents/AgentFileState.tsx
 #: src/features/outputs/OutputsPage.tsx
 #: src/features/project/shell/sidebar/AgentsSource.tsx
@@ -6653,8 +6657,8 @@ msgid "Start writing…"
 msgstr "Start writing…"
 
 #: src/features/agents/definition/AgentFields.tsx
-msgid "Starts chats"
-msgstr "Starts chats"
+msgid "Starts chats you talk to directly"
+msgstr "Starts chats you talk to directly"
 
 #: src/features/editor/surfaces/slash/slash-catalog-copy.ts
 msgid "stat block"
@@ -6763,6 +6767,10 @@ msgstr "Strikethrough"
 #: src/features/editor/surfaces/review/ReviewChangesSurface.tsx
 msgid "Style"
 msgstr "Style"
+
+#: src/features/agents/definition/AgentFields.tsx
+msgid "Subagent"
+msgstr "Subagent"
 
 #: src/features/project/chat/SubagentPathRow.tsx
 msgid "Subagent chat path"
@@ -7854,8 +7862,8 @@ msgid "Video export"
 msgstr "Video export"
 
 #: src/features/agents/definition/DefinitionViewToggle.tsx
-msgid "View"
-msgstr "View"
+msgid "View and edit the underlying Markdown file (YAML settings and instructions)"
+msgstr "View and edit the underlying Markdown file (YAML settings and instructions)"
 
 #: src/features/project/shell/WorkspaceNavBody.tsx
 msgid "View spaces"

@@ -1,27 +1,57 @@
 import { t } from "@lingui/core/macro";
 import { useLingui } from "@lingui/react";
-import { SegmentedTabs } from "@/components/ui/segmented-tabs";
-import type { DefinitionViewPreference } from "./definition-view";
+import { Code2 } from "lucide-react";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
+import { cn } from "@/lib/utils";
 
 export function DefinitionViewToggle({
-  value,
-  fieldsDisabled,
-  onChange,
+  inSource,
+  canReturnToFields,
+  draftReview = false,
+  onToggle,
 }: {
-  value: DefinitionViewPreference;
-  fieldsDisabled: boolean;
-  onChange: (next: DefinitionViewPreference) => void;
+  inSource: boolean;
+  canReturnToFields: boolean;
+  draftReview?: boolean;
+  onToggle: () => void;
 }) {
   useLingui();
+  const pressed = draftReview || inSource;
+  const locked = draftReview || (inSource && !canReturnToFields);
+  const tooltip = draftReview
+    ? t`Raw Markdown is shown while reviewing AI changes`
+    : t`View and edit the underlying Markdown file (YAML settings and instructions)`;
+
   return (
-    <SegmentedTabs
-      label={t`View`}
-      value={value}
-      onChange={onChange}
-      options={[
-        { value: "fields", label: t`Fields`, disabled: fieldsDisabled },
-        { value: "source", label: t`Source` },
-      ]}
-    />
+    <Tooltip>
+      <TooltipTrigger asChild>
+        <button
+          type="button"
+          data-definition-view-toggle=""
+          aria-pressed={pressed}
+          aria-disabled={locked || undefined}
+          onClick={(event) => {
+            if (locked) {
+              event.preventDefault();
+              return;
+            }
+            onToggle();
+          }}
+          className={cn(
+            "focus-ring inline-flex h-7 shrink-0 items-center gap-1.5 rounded-md px-2 text-xs transition-colors coarse:h-11 coarse:px-3",
+            pressed
+              ? "bg-ink-fill-strong font-medium text-foreground"
+              : "text-muted-foreground hover:bg-ink-fill hover:text-foreground",
+            locked && "cursor-not-allowed opacity-60",
+          )}
+        >
+          <Code2 aria-hidden className="size-3.5 shrink-0" />
+          <span>{t`Markdown`}</span>
+        </button>
+      </TooltipTrigger>
+      <TooltipContent side="bottom" className="max-w-64">
+        {tooltip}
+      </TooltipContent>
+    </Tooltip>
   );
 }

@@ -106,8 +106,18 @@ export function AgentFields({
             value={effectiveRole}
             onChange={handleRoleChange}
             options={[
-              { value: "primary", label: t`Starts chats`, disabled: !editable },
-              { value: "subagent", label: t`Called by other Agents`, disabled: !editable },
+              {
+                value: "primary",
+                label: t`Primary`,
+                tooltip: t`Starts chats you talk to directly`,
+                disabled: !editable,
+              },
+              {
+                value: "subagent",
+                label: t`Subagent`,
+                tooltip: t`Called by other Agents to do focused work`,
+                disabled: !editable,
+              },
             ]}
           />
         </div>

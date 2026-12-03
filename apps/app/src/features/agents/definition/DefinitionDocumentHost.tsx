@@ -221,24 +221,24 @@ export function DefinitionEditorView({
     [addSettings, notice, view.showSource, view.state.kind],
   );
 
-  const toggleValue =
+  const inSource = !(
     view.effectiveKind === "fields" ||
     view.effectiveKind === "fields-held" ||
     (view.effectiveKind === "pending" && view.preference === "fields")
-      ? "fields"
-      : "source";
+  );
 
   const bodyStyle =
     view.effectiveKind === "fields" || view.effectiveKind === "fields-held" ? "reading" : "source";
 
   return (
     <>
-      {editorProps.active && !inReview ? (
-        <DocumentToolbarPortal>
+      {editorProps.active ? (
+        <DocumentToolbarPortal tone={inReview ? "review" : "default"}>
           <DefinitionViewToggle
-            value={toggleValue}
-            fieldsDisabled={!view.readable}
-            onChange={view.selectView}
+            inSource={inSource}
+            canReturnToFields={view.readable}
+            draftReview={inReview}
+            onToggle={() => view.selectView(inSource ? "fields" : "source")}
           />
         </DocumentToolbarPortal>
       ) : null}

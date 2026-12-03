@@ -80,7 +80,7 @@ export function UnaddressableRowNotice({ onReveal }: { onReveal: () => void }) {
         onClick={onReveal}
         className="focus-ring rounded-xs underline underline-offset-2 hover:text-foreground"
       >
-        <Trans>Change this in Source</Trans>
+        <Trans>Edit in Markdown</Trans>
       </button>
     </p>
   );

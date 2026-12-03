@@ -3,12 +3,14 @@ import type { ReactNode } from "react";
 
 import { role } from "@/components/ui/roles";
 import { tabListKeys } from "@/components/ui/tab-keys";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { cn } from "@/lib/utils";
 
 export type SegmentedTabOption<T extends string> = {
   value: T;
   label: ReactNode;
   icon?: LucideIcon;
+  tooltip?: ReactNode;
   disabled?: boolean;
 };
 
@@ -47,9 +49,9 @@ export function SegmentedTabs<T extends string>({
       {options.map((option) => {
         const active = option.value === value;
         const Icon = option.icon;
-        return (
+        const button = (
           <button
-            key={option.value}
+            key={option.tooltip ? undefined : option.value}
             type="button"
             role="tab"
             data-tab-value={option.value}
@@ -70,6 +72,19 @@ export function SegmentedTabs<T extends string>({
             {Icon ? <Icon aria-hidden className="size-3.5" /> : null}
             {option.label}
           </button>
+        );
+        if (!option.tooltip) return button;
+        return (
+          <Tooltip key={option.value}>
+            <TooltipTrigger asChild>
+              {option.disabled ? (
+                <span className={cn("inline-flex", fill && "flex-1")}>{button}</span>
+              ) : (
+                button
+              )}
+            </TooltipTrigger>
+            <TooltipContent side="bottom">{option.tooltip}</TooltipContent>
+          </Tooltip>
         );
       })}
     </div>

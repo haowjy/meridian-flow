@@ -108,16 +108,17 @@ stateDiagram-v2
   Source --> Fields: toggle (while readable)
   Fields --> FieldsHeld: text stops being readable
   FieldsHeld --> Fields: readable again
-  FieldsHeld --> Source: Show source, or toggle
+  FieldsHeld --> Source: Show Markdown, or toggle
   SourceOnOpen --> Fields: toggle (while readable)
   SourceOnOpen --> Fields: Add settings
 ```
 
 - **Pending** holds the fields' skeleton while a new file waits for its template (`writeFirstAgentText`).
 - **FieldsHeld** keeps the last readable values read-only (never `disabled`, which would blur a focused
-  input) with an inline notice and **Show source**. While errors are only `yaml.*`, the fold stays at
+  input) with an inline notice and **Show Markdown**. While errors are only `yaml.*`, the fold stays at
   its last mapped body start so the body doesn't jump; if a fence is missing or unclosed, the full
   text shows below the held fields.
-- **SourceOnOpen** shows Source with the notice (and **Add settings** on `frontmatter.missing`);
-  Fields becomes selectable once the text reads.
-- Draft review forces Source so live diff marks in the frontmatter stay visible.
+- **SourceOnOpen** shows raw Markdown with the notice (and **Add settings** on `frontmatter.missing`);
+  the `Markdown` toggle can switch back to fields once the text reads.
+- Draft review forces raw Markdown and locks the `Markdown` toggle button so live diff marks in the
+  frontmatter stay visible.

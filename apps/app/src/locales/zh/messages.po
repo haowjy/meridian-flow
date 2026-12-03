@@ -1369,7 +1369,7 @@ msgid "Call other Agents"
 msgstr ""
 
 #: src/features/agents/definition/AgentFields.tsx
-msgid "Called by other Agents"
+msgid "Called by other Agents to do focused work"
 msgstr ""
 
 #: src/features/chat/AssistantTurnActions.tsx
@@ -1553,10 +1553,6 @@ msgstr ""
 
 #: src/features/chat/composer/ComposerReferenceMenu.tsx
 msgid "Change reference"
-msgstr ""
-
-#: src/features/agents/definition/DefinitionRow.tsx
-msgid "Change this in Source"
 msgstr ""
 
 #: src/features/connections/ConnectionPanel.tsx
@@ -3162,6 +3158,10 @@ msgstr ""
 msgid "Edit goal"
 msgstr ""
 
+#: src/features/agents/definition/DefinitionRow.tsx
+msgid "Edit in Markdown"
+msgstr ""
+
 #: src/features/chat/UserTurn.tsx
 msgid "Edit in the message box"
 msgstr ""
@@ -3401,10 +3401,6 @@ msgstr ""
 
 #: src/features/agents/definition/AgentToolsField.tsx
 msgid "Fetch a web page"
-msgstr ""
-
-#: src/features/agents/definition/DefinitionViewToggle.tsx
-msgid "Fields"
 msgstr ""
 
 #: src/features/chat/chat-upload-display.ts
@@ -4272,6 +4268,7 @@ msgstr ""
 msgid "Manage Works…"
 msgstr ""
 
+#: src/features/agents/definition/DefinitionViewToggle.tsx
 #: src/features/chat/chat-upload-display.ts
 msgid "Markdown"
 msgstr ""
@@ -5397,6 +5394,10 @@ msgstr ""
 msgid "Previous change"
 msgstr ""
 
+#: src/features/agents/definition/AgentFields.tsx
+msgid "Primary"
+msgstr ""
+
 #: src/features/chat/mcp-renderers.tsx
 msgid "Printed"
 msgstr ""
@@ -5480,6 +5481,10 @@ msgstr ""
 
 #: src/features/chat/script-copy.ts
 msgid "Ran a script:"
+msgstr ""
+
+#: src/features/agents/definition/DefinitionViewToggle.tsx
+msgid "Raw Markdown is shown while reviewing AI changes"
 msgstr ""
 
 #: src/features/chat/command-descriptor.ts
@@ -6448,6 +6453,10 @@ msgstr ""
 msgid "Show less"
 msgstr ""
 
+#: src/features/agents/definition/DefinitionUnreadableNotice.tsx
+msgid "Show Markdown"
+msgstr ""
+
 #: src/features/chat/mcp-renderers.tsx
 #: src/features/project/chat/RecentChatsLanding.tsx
 #: src/features/project/shell/sidebar/ChatsBody.tsx
@@ -6460,7 +6469,6 @@ msgstr ""
 msgid "Show side by side"
 msgstr ""
 
-#: src/features/agents/definition/DefinitionUnreadableNotice.tsx
 #: src/rich-content/DocumentCodeBlock.tsx
 msgid "Show source"
 msgstr ""
@@ -6583,10 +6591,6 @@ msgstr ""
 msgid "Something went wrong while reading that document."
 msgstr ""
 
-#: src/features/agents/definition/DefinitionViewToggle.tsx
-msgid "Source"
-msgstr ""
-
 #: src/features/agents/AgentFileState.tsx
 #: src/features/outputs/OutputsPage.tsx
 #: src/features/project/shell/sidebar/AgentsSource.tsx
@@ -6653,7 +6657,7 @@ msgid "Start writing…"
 msgstr ""
 
 #: src/features/agents/definition/AgentFields.tsx
-msgid "Starts chats"
+msgid "Starts chats you talk to directly"
 msgstr ""
 
 #: src/features/editor/surfaces/slash/slash-catalog-copy.ts
@@ -6762,6 +6766,10 @@ msgstr ""
 
 #: src/features/editor/surfaces/review/ReviewChangesSurface.tsx
 msgid "Style"
+msgstr ""
+
+#: src/features/agents/definition/AgentFields.tsx
+msgid "Subagent"
 msgstr ""
 
 #: src/features/project/chat/SubagentPathRow.tsx
@@ -7854,7 +7862,7 @@ msgid "Video export"
 msgstr "视频导出包"
 
 #: src/features/agents/definition/DefinitionViewToggle.tsx
-msgid "View"
+msgid "View and edit the underlying Markdown file (YAML settings and instructions)"
 msgstr ""
 
 #: src/features/project/shell/WorkspaceNavBody.tsx
