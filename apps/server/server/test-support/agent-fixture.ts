@@ -17,7 +17,6 @@ Write a scene.
 `,
       "agents/fixture-reviewer.md": `---
 name: Fixture Reviewer
-mode: primary
 tools: { edit: deny }
 skills:
   available: [fixture-review]

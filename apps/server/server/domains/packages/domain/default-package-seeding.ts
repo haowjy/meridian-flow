@@ -9,7 +9,6 @@ export function generalAgentSource(model: string): AgentSourceSnapshot {
   const frontmatter = rewriteBlock([
     ["name", "General"],
     ["description", "General-purpose assistant."],
-    ["mode", "primary"],
     ["model", model],
   ]);
   return {

@@ -19,6 +19,7 @@ import type {
 } from "../ports/agent-revision-store.js";
 import { bindAgentNames, runsDifferently } from "./agent-binding-names.js";
 import { resolveAgentConfiguration } from "./agent-configuration.js";
+import { canStartChat } from "./agent-invocation.js";
 import {
   type AgentModels,
   chooseAgentModel,
@@ -158,7 +159,7 @@ export function createBoundAgentCatalog(
         .filter(isError)
         .map((item) => (item.file === ownFile ? item.message : `${item.file}: ${item.message}`));
     }
-    if (asPrimary && !isPrimary(definition)) {
+    if (asPrimary && !canStartChat(definition.metadata)) {
       return ["This Agent is unavailable for primary conversations"];
     }
     const model = modelOf(definition);
@@ -183,7 +184,7 @@ export function createBoundAgentCatalog(
       model: choice?.model ?? null,
       effort: metadata?.effort ?? null,
       modelDefaults: metadata && pickerModelDefaults(metadata, choice, input.offeredModels),
-      primary: found?.definition ? isPrimary(found.definition) : true,
+      primary: found?.definition ? canStartChat(found.definition.metadata) : true,
       level: entry.level,
       shadows: entry.shadows,
       unavailableReasons: found ? reasonsOf(found) : [entry.clash ?? "Unavailable"],
@@ -410,7 +411,9 @@ export function createBoundAgentCatalog(
             nameWarnings: resolveNode(currentNames, entry.value).warnings,
             savedNameWarnings: saved?.value ? resolveNode(savedNames, saved.value).warnings : [],
             saved: saved !== undefined,
-            pickable: entry.value.agent.definition ? isPrimary(entry.value.agent.definition) : true,
+            pickable: entry.value.agent.definition
+              ? canStartChat(entry.value.agent.definition.metadata)
+              : true,
             shadows: saved?.shadows ?? [],
             hiddenBy: saved?.hiddenBy ?? null,
             change: changeOf(entry.level, path),
@@ -656,10 +659,6 @@ export function createBoundAgentCatalog(
     return { ...bound, configuration: resolved.configuration };
   }
   return catalog;
-}
-
-export function isPrimary(definition: CompiledAgentDefinition): boolean {
-  return definition.metadata.mode === "primary" && definition.metadata["user-invocable"] !== false;
 }
 
 function availableRevision(row: CatalogRevision): AgentRevision | null {

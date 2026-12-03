@@ -171,6 +171,11 @@ is in the [Agent definition][definitions] and [package][packages] pages.
   name are both renamed `name__package` while the bare name stays as an unavailable item. Rename uses
   the name before any rename for shadowing. All of it is computed over the saved versions, so a new
   project `critic` hides nothing until it is saved, and saving one import can rename another's Agent.
+- An Agent with no `mode` can start a chat or run as a subagent, depending on
+  how it starts. `mode: primary` allows chats only; `mode: subagent` allows
+  spawns only. `user-invocable: false` keeps an Agent out of writer selection.
+  `agent-invocation.ts` owns the role checks for selection, spawn, and the
+  roster shown to the model.
 - `resolve-agent-names.ts` walks an Agent's reachable roster through those same catalog winners.
   If two imports in one level clash, an Agent in one of them can use its own package's item
   by the bare name. Other Agents must use an alias. A missing, broken or ambiguous reference
@@ -182,7 +187,7 @@ is in the [Agent definition][definitions] and [package][packages] pages.
   must grant both tools. If a rule grants `save_agents` without `write`, the Agent gets a
   Warning and cannot use the tool. Calls must name the packages to save; there is no "all" target.
 - `files` is read from the files, not the saves: every level's Agent and skill file, winner or not,
-  with its reasons (errors only), its `change` since the saved version, whether the writer picks it (`pickable`: false for a subagent or a model-only skill, which are not
+  with its reasons (errors only), its `change` since the saved version, whether the writer picks it (`pickable`: false for an Agent the writer cannot start or a model-only skill, which are not
   broken), what it hides and what hides it (`layerByName`), and every package's Save state. A
   file's name warnings compare the files as edited to the current saved catalog in that project.
   `savedFile` reads a file's text by that path as its package's latest Save holds it, a built-in's as shipped.
