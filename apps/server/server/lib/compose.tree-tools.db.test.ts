@@ -1017,7 +1017,7 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
         ).toEqual(
           expect.arrayContaining([
             expect.objectContaining({ documentId: CH1, scope: "draft" }),
-            expect.objectContaining({ uri: "mine", scope: "draft" }),
+            expect.objectContaining({ uri: "~/spaces/me/mine", scope: "draft" }),
           ]),
         );
         const routes = selectDraftRouteServices(script.runtime.app);

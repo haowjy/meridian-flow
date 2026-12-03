@@ -17,6 +17,6 @@ export function requireAgentSelection(value: unknown): AgentSelection {
   if (parsed.success) return parsed.data;
   throw createError({
     statusCode: 400,
-    message: "`agentSelection` must contain canonical catalog and revision UUIDs",
+    message: "`agentSelection` must contain a slug and a canonical revision UUID",
   });
 }

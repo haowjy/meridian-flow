@@ -1,9 +1,9 @@
 import { parseToolAddress } from "@meridian/contracts/address";
 import type {
   ListTurnLiveLineageResponse,
+  ProjectContextTreeScheme,
   TurnLiveLineageDocumentItem,
 } from "@meridian/contracts/protocol";
-import { type ProjectContextTreeScheme, sourcePathOf } from "@meridian/contracts/protocol";
 import type { ThreadId, TurnId, UserId } from "@meridian/contracts/runtime";
 import { createError } from "nitro/h3";
 import {
@@ -100,8 +100,7 @@ function serializeLineageRow(
   row: TurnEditedDocument | TurnTreeFolder,
 ): TurnLiveLineageDocumentItem {
   const parsed = parseToolAddress(row.uri);
-  const source = parsed && sourcePathOf(parsed);
-  if (!parsed || !source) {
+  if (!parsed) {
     throw createError({ statusCode: 500, message: "Live-lineage URI is invalid" });
   }
   const folder = "nodeId" in row;
@@ -109,7 +108,7 @@ function serializeLineageRow(
   return {
     documentId: folder ? row.nodeId : row.documentId,
     uri: parsed.normalized,
-    path: `/${source.path}`,
+    path: `/${parsed.path}`,
     ...(folder ? { folder: true } : row.block ? { block: row.block } : {}),
     ...(draft ? { scope: "draft", draft } : { scope: "live" }),
     ...(row.tree ? { tree: true } : {}),
@@ -122,8 +121,10 @@ const SECTIONS: readonly ProjectContextTreeScheme[] = ["space", "home", "scratch
 function inTreeOrder<Row extends { placement?: TreePlacement; uri: string }>(rows: Row[]): Row[] {
   const section = (row: Row) => {
     const parsed = parseToolAddress(row.uri);
-    const source = parsed && sourcePathOf(parsed);
-    return source ? SECTIONS.indexOf(source.scheme) : SECTIONS.length;
+    if (!parsed) return SECTIONS.length;
+    const scheme: ProjectContextTreeScheme =
+      parsed.mount.kind === "mount" ? "space" : parsed.mount.kind;
+    return SECTIONS.indexOf(scheme);
   };
   return [...rows].sort((a, b) => {
     if (!a.placement || !b.placement) return a.placement ? -1 : b.placement ? 1 : 0;

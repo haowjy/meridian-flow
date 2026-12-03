@@ -17,7 +17,6 @@ export async function agentFrontmatterTemplate(
     ["description", describe],
     ...(kind === "agent"
       ? ([
-          ["mode", "primary"],
           ["models", ["sonnet"]],
           ["skills", { load: [], available: [] }],
         ] satisfies Parameters<typeof rewriteBlock>[0])

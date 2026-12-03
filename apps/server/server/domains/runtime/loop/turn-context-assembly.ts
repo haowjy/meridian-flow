@@ -4,7 +4,7 @@ import type { Block, PromptBake, Thread, Turn } from "@meridian/contracts/thread
 import type { ThreadWorkBinding } from "@meridian/contracts/works";
 import type { Gateway, GenerateRequest, ModelInfo, Tool } from "@meridian-flow/runtime/gateway";
 import type { EventSink } from "../../observability/index.js";
-import type { AgentRevisionStore } from "../../packages/index.js";
+import { type AgentRevisionStore, listedForSpawn } from "../../packages/index.js";
 import type {
   PromptBakeContent,
   PromptBakeRepository,
@@ -533,12 +533,13 @@ async function resolveNamedSubagentListings(input: {
   const listings: NamedSubagentListing[] = [];
   for (const target of binding.configuration.namedTargets) {
     const revision = await input.agentRevisions.readRevision(target.definitionRevisionId);
-    const metadata = revision?.definition.metadata;
+    if (!revision || !listedForSpawn(revision.definition.metadata)) continue;
+    const { metadata } = revision.definition;
     listings.push({
       slug: target.name,
-      name: metadata?.name ?? target.name,
-      description: metadata?.description ?? "",
-      modelOptions: metadata?.models?.flatMap((entry) => {
+      name: metadata.name ?? target.name,
+      description: metadata.description ?? "",
+      modelOptions: metadata.models?.flatMap((entry) => {
         if (entry.match === "glob") return [];
         const details = [
           entry.effort ? `effort: ${entry.effort}` : undefined,
