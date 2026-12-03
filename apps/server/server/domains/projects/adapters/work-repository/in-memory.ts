@@ -6,6 +6,7 @@ import {
   type Work,
   type WorkHandle,
 } from "@meridian/contracts/works";
+import { NO_WORK_NAME } from "../../../../shared/insert-no-work.js";
 import { WorkLifecycleUnavailableError } from "../../../../shared/work-lifecycle.js";
 import { decideWorkRestore } from "../../domain/work-restore.js";
 import type {
@@ -16,7 +17,6 @@ import type {
   WorkRestoration,
 } from "../../ports/work-repository.js";
 import { WorkLockedError } from "../../ports/work-repository.js";
-import { NO_WORK_NAME } from "./shared.js";
 
 export function createInMemoryWorkRepository(options: { now?: () => Date } = {}): WorkRepository {
   const rows = new Map<string, Work>();

@@ -15,7 +15,7 @@ import type { DocumentCreationAggregate, Drafts } from "../collab/index.js";
 import { sourceDestination } from "../file-policy/index.js";
 import type { TopPrimaryChatResolver } from "../threads/index.js";
 import type { ScratchLineage, ScratchLineages, TreeList, TreeListStore } from "../tree/index.js";
-import { activeSpaceMounts, resolveSpaceMount } from "../tree/index.js";
+import { contextSpaceMounts, resolveSpaceMount } from "../tree/index.js";
 import { createDrizzleChatUploadsOwners } from "./adapters/chat-uploads-owners.js";
 import { ContextFS, type ContextFSDeps } from "./adapters/context-fs/context-fs.js";
 import type { ContextPlacement } from "./adapters/context-fs/placement.js";
@@ -318,11 +318,15 @@ function buildUnifiedContextPort(input: {
   if (uploadsOwner) sources.set("uploads", chatSource(uploadsOwner));
   return createContextPortRouter({
     sources,
-    spaceMounts: () => activeSpaceMounts(input.db, scope.projectId, scope.userId),
+    spaceMounts: () =>
+      contextSpaceMounts(input.db, scope.projectId, scope.userId, { provisionPersonal: true }),
     resolveSpaceMount: async (alias) => {
       const mount = await resolveSpaceMount(input.db, scope.projectId, scope.userId, alias);
       if (!mount) return null;
-      const authority = { kind: "mount", alias } as const;
+      const authority =
+        mount.targetSpaceId === scope.projectId
+          ? ({ kind: "contextual" } as const)
+          : ({ kind: "mount", alias } as const);
       return {
         authority,
         adapter: contextFsAdapter(

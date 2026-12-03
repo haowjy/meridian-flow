@@ -142,7 +142,9 @@ export function createDrizzleSpaceSharing(deps: {
       },
     ) {
       return write(spaceId, "space.invite.create", async () => {
-        await requireSpaceRole(deps, spaceId, actor, "owner");
+        const space = await requireSpaceRole(deps, spaceId, actor, "owner");
+        if (space.isPersonal)
+          throw createError({ statusCode: 409, message: "Personal Space cannot be shared" });
         const token = randomBytes(32).toString("base64url");
         const [invite] = await tx()
           .insert(spaceInvites)
@@ -182,7 +184,7 @@ export function createDrizzleSpaceSharing(deps: {
           isNull(spaceInvites.acceptedAt),
           isNull(spaceInvites.revokedAt),
           or(isNull(spaceInvites.expiresAt), sql`${spaceInvites.expiresAt} > now()`),
-          sql`exists (select 1 from ${projects} where ${projects.id} = ${spaceId} and ${projects.deletedAt} is null)`,
+          sql`exists (select 1 from ${projects} where ${projects.id} = ${spaceId} and ${projects.deletedAt} is null and not ${projects.isPersonal})`,
         );
         const acceptorEmail = sql`(select lower(${users.email}) from ${users} where ${users.id} = ${userId})`;
         const [invite] = await tx()

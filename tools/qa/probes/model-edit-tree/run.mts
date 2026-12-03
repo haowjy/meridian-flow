@@ -50,12 +50,13 @@ const cases: ModelEditCase[] = [
     "cross-list move killed after commit, before its block",
     "the copy and the move result both commit on the first commit",
     "command.afterCommit",
-    (path, tag) => ({ command: "move", from: { path }, path: `~/${tag}-copied` }),
+    (path, tag) => ({ command: "move", from: { path }, path: `~/spaces/me/${tag}-copied` }),
     async (h, tag) => {
       assert.equal((await documentsNamed(h, tag)).length, 1);
       const [copy] = await h.raw<{ id: string }[]>`
-        select n.id from tree_nodes n join tree_lists s on s.id = n.list_id
-        where s.user_id = ${h.ids.user} and n.name = ${`${tag}-copied`} and n.trashed_at is null`;
+        select n.id from tree_nodes n join projects p on p.tree_list_id = n.list_id
+        where p.user_id = ${h.ids.user} and p.is_personal
+          and n.name = ${`${tag}-copied`} and n.trashed_at is null`;
       assert.ok(copy);
       assert.deepEqual(await h.liveParagraphs(copy.id), ["Live seed."]);
     },

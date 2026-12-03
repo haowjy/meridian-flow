@@ -262,7 +262,7 @@ export function createCoreToolRegistrations(handlers: CoreToolHandlers): ToolReg
         description:
           DOCUMENT_NAMES_DESCRIPTION +
           "\n" +
-          "Change documents. In draft mode changes go to the document's draft, except changes under `~/` and `.meridian/scratch/`, which land live. A list item is a block, and its indentation in the content places it.",
+          "Change documents. In draft mode changes go to the document's draft, including in `~/spaces/me/` and editable attachments. Account files under `~/.agents/` and `~/.meridian/`, and `.meridian/scratch/`, stay live. A list item is a block, and its indentation in the content places it.",
         inputSchema: modelToolSchema(WriteToolInputSchema),
       },
       input: WriteToolInputSchema,

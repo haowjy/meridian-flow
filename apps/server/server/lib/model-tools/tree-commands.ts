@@ -1,7 +1,11 @@
 import type { WriteToolInput } from "@meridian/agent-edit/integration";
 import { modelResult } from "@meridian/agent-edit/integration";
 import type { DraftId, ThreadId, TurnId } from "@meridian/contracts";
-import { parseToolAddress, visibleMountedPath } from "@meridian/contracts/address";
+import {
+  PERSONAL_SPACE_ALIAS,
+  parseToolAddress,
+  visibleMountedPath,
+} from "@meridian/contracts/address";
 import type { ModelEditKey } from "@meridian/contracts/drafts";
 import { contextPortForThread } from "../../domains/context/index.js";
 import type { ShownDelta } from "../../domains/context/tree-commands/names-shown.js";
@@ -97,9 +101,21 @@ export async function runTreeToolCommand(
       ),
     ),
   );
+  const personal = (areas as string[]).find(
+    (area) => targets.get(area)?.through?.alias === PERSONAL_SPACE_ALIAS,
+  );
+  const personalTarget = personal ? targets.get(personal) : null;
+  const personalRead =
+    command.command === "move" && areas.length > 1 && personalTarget
+      ? await deps.fileAccess.authorize(call.principal, personalTarget, "read")
+      : null;
+  const selfMount =
+    personalRead && !isFileAccessDenied(personalRead) && personalRead.facts.mount.kind === "space";
   const list = (area: string) => {
     const target = targets.get(area);
-    return target?.kind === "container" && !target.through ? JSON.stringify(target.owner) : area;
+    return target?.kind === "container" && (!target.through || (area === personal && selfMount))
+      ? JSON.stringify(target.owner)
+      : area;
   };
   const leaving =
     command.command === "move"
@@ -123,7 +139,10 @@ export async function runTreeToolCommand(
     const target = targets.get(area);
     if (!target) continue;
     if (!localAreas.has(area)) {
-      const granted = await deps.fileAccess.authorize(call.principal, target, "read");
+      const granted =
+        area === personal && personalRead
+          ? personalRead
+          : await deps.fileAccess.authorize(call.principal, target, "read");
       if (isFileAccessDenied(granted)) return fileAccessDeniedError(input.command, granted, path);
       copyViews.set(area, granted.destination);
       continue;

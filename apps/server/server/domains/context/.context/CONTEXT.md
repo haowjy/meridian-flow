@@ -40,23 +40,26 @@ identifier. A Work handle names Work Scratch; a chat handle in a Scratch path us
 chat's lineage, while its uploads belong to the named chat only. A valid handle establishes
 syntax, not authority. Foreign and unavailable owners stay not-found.
 
-`/spaces/` lists accessible attached Spaces with their names and read or edit mode.
-The default mount name is the slug of the target Space’s title. An alias comes from the
-mounted node’s live `segment`, including any `~id` suffix.
-`/spaces/<alias>/` opens the target's live project list, never the chat's draft.
-The root hides the target's `.meridian/`, `.agents/` and mount nodes, including in
-search and Copy. A target's own attachments are not mounted from this path. The
-current attachments are added to the model request after the prompt bake, so a
-chat that already started sees an attach, detach, or mode change on its next turn.
+`ls ~/` lists account folders and the virtual `spaces/` directory. `ls ~/spaces/`
+lists readable attachments and `me/`, the signed-in viewer's Personal Space.
+The `me` alias is reserved and resolves separately for each viewer; there is no
+`space_mounts` row for it. In the Personal Space it resolves to the active project
+list. For an explicit mount, the alias is the node's live `segment` (including any
+`~id` suffix). The default is the target title's slug, with `me-space` in place of
+`me`. Editable mounts use the chat's draft or Live view; read-only mounts show Live.
+Mounts hide the target's `.meridian/`, `.agents/`, `.mars/` and mount nodes, including
+in search and Copy. The current explicit mounts are added to each model request
+after the prompt bake.
 
-The Mounts API uses the consuming Space's project ID and a mount's node ID.
+The Mounts API returns explicit `mounts` and separate `personalSpace: { id, name }`
+for the viewer. Mutations use the consuming Space's project ID and a mount's node ID.
 Attach creates the live tree node and its `space_mounts` row together; PATCH
 sets its alias or mode, or restores it; DELETE records a normal tree delete.
 The row survives detach and is released when the node is purged. Copy uses
 `mountAlias` on a source or `destinationMountAlias` on a path destination
-with scheme `space`. It takes a live source cut and writes into Live at a
-mounted destination. A model Move across a mount boundary reports where the
-copy landed and where the original remains.
+with scheme `space`. A standalone Copy to a mounted destination writes to Live;
+a model Move between project lists copies to the destination's authorized view
+and reports where the original remains.
 
 
 `skills://` is model-only skill loading and has no documents. Callers resolve

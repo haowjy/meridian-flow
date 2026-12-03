@@ -16,7 +16,12 @@ export async function accessibleSpace(
 ) {
   if (!isUuid(spaceId)) return null;
   const [space] = await currentDrizzleDb(db)
-    .select({ id: projects.id, name: projects.name, role: memberRoleSql(projects.id, userId) })
+    .select({
+      id: projects.id,
+      name: projects.name,
+      isPersonal: projects.isPersonal,
+      role: memberRoleSql(projects.id, userId),
+    })
     .from(projects)
     .where(and(eq(projects.id, spaceId), spaceAccessFor(userId, minimum)));
   return space ?? null;

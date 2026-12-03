@@ -70,7 +70,7 @@ const INVERSE_COUNT = z
 export const DocumentVersionSchema = z
   .enum(["draft", "live"])
   .describe(
-    "Omit for the version your writes change (the document's draft in draft mode; `~/`, scratch and other Works are live). `live` reads the text as the user sees it, without draft changes.",
+    "Omit for the version your writes change (the document's draft in draft mode, including `~/spaces/me/`; account files, scratch and other Works are live). `live` reads the text as the user sees it, without draft changes.",
   );
 export type DocumentVersion = z.output<typeof DocumentVersionSchema>;
 
@@ -168,7 +168,7 @@ const MUTATION_BRANCHES = {
 const NAMESPACE_BRANCHES = {
   move: {
     description:
-      "Move or rename a document or folder: from `from.path` to `path` (a folder ends in `/`). Its identity, content and history stay the same. Links to a moved document follow it. A `path` that ends in `/` and names another existing folder (or any folder, for a document) is the folder it goes into, under its own name; otherwise `path` is where the node itself ends up, its name included. To reorder, give the node's own `path` with `position`. `from.paths` moves several into the folder `path` at once. A move from a project's files to `~/`, or back, copies instead: the original stays where it is. A drafted move waits for the user's review.",
+      "Move or rename a document or folder: from `from.path` to `path` (a folder ends in `/`). Its identity, content and history stay the same. Links to a moved document follow it. A `path` that ends in `/` and names another existing folder (or any folder, for a document) is the folder it goes into, under its own name; otherwise `path` is where the node itself ends up, its name included. To reorder, give the node's own `path` with `position`. `from.paths` moves several into the folder `path` at once. A move between Spaces (including `~/spaces/me/` when it is not the active Space), or between a Space and account files, copies instead: the original stays where it is. A drafted move waits for the user's review.",
     fields: {
       from: z
         .object({

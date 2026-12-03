@@ -1,6 +1,7 @@
 import {
   formatAddress,
   type Mount,
+  PERSONAL_SPACE_ALIAS,
   parseToolAddress,
   visibleMountedPath,
 } from "@meridian/contracts/address";
@@ -13,8 +14,8 @@ import {
   documentAddressSchema,
   documentFilenameAt,
   type ProjectContextTreeScheme,
+  projectMountsResponseSchema,
   sourcePathOf,
-  spaceMountsSchema,
 } from "@meridian/contracts/protocol";
 import { CliError, usageError } from "../../core/cli-error";
 import type { Session } from "../../core/session";
@@ -68,12 +69,22 @@ export async function resolveUri(
   if (mount.kind === "mount") {
     if (!mount.alias || !visibleMountedPath(path))
       throw new CliError("not_found", `No mounted path at ${raw}`);
-    const mounts = await session.request("GET", apiProjectMountsPath(projectId), undefined, {
-      decode: jsonResponse(spaceMountsSchema),
-    });
+    const { mounts, personalSpace } = await session.request(
+      "GET",
+      apiProjectMountsPath(projectId),
+      undefined,
+      {
+        decode: jsonResponse(projectMountsResponseSchema),
+      },
+    );
     const alias = mount.alias;
-    spaceMount = mounts.find((entry) => entry.alias === alias);
-    if (!spaceMount) throw new CliError("not_found", `No Space attached at /spaces/${alias}`);
+    if (alias === PERSONAL_SPACE_ALIAS) {
+      if (personalSpace.id === projectId) mount = { kind: "space" };
+      else spaceMount = { targetSpaceId: personalSpace.id, mode: "edit" };
+    } else {
+      spaceMount = mounts.find((entry) => entry.alias === alias);
+      if (!spaceMount) throw new CliError("not_found", `No Space attached at ~/spaces/${alias}`);
+    }
   }
   let workId: string | null = null;
   let chatRef: string | null = null;

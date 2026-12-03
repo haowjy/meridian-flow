@@ -145,7 +145,7 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
       await db.insert(users).values(conformanceUserValues(other, "mount-editor"));
       const [space] = await db
         .insert(projects)
-        .values({ id: target, userId: u, name: "World" })
+        .values({ id: target, userId: u, name: "Me" })
         .returning();
       const source = await treeSeeder(db).document(space.treeListId, "notes");
       await db.insert(spaceMembers).values({ spaceId: p, userId: other, role: "edit" });
@@ -154,12 +154,42 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
         arrivals: { settleArrivals: async () => 0, settleDraftChanges: async () => {} },
       });
       const mounts = createSpaceMounts(db, tree);
-      await mounts.attach(
-        { spaceId: p, userId: u },
-        { targetSpaceId: target, alias: "world", mode: "read" },
-      );
+      const scope = { spaceId: p, userId: u };
+      await expect(
+        mounts.attach(scope, { targetSpaceId: target, alias: "me", mode: "read" }),
+      ).resolves.toBeNull();
+      const attached = await mounts.attach(scope, { targetSpaceId: target, mode: "read" });
+      if (!attached) throw new Error("Attachment missing");
+      await expect(mounts.update(scope, attached.nodeId, { alias: "me" })).resolves.toBe(false);
+
+      const ours = await mounts.listForViewer(scope);
+      const theirs = await mounts.listForViewer({ spaceId: p, userId: other });
+      expect(ours.mounts).toMatchObject([{ alias: "me-space" }]);
+      expect(theirs.mounts).toEqual([]);
+      expect(theirs.personalSpace.id).not.toBe(ours.personalSpace.id);
+      const [personal] = await db
+        .select({ listId: projects.treeListId })
+        .from(projects)
+        .where(eq(projects.id, ours.personalSpace.id));
+      const privateNote = await treeSeeder(db).document(personal.listId, "notes");
       const access = drizzleFileAccess(db);
-      const through = { spaceId: p, alias: "world", path: "notes" };
+      const personalEntry = {
+        kind: "document" as const,
+        documentId: privateNote,
+        through: { spaceId: p, alias: "me", path: "notes" },
+      };
+      await expect(
+        access.authorize({ accountId: u }, personalEntry, "edit"),
+      ).resolves.toMatchObject({
+        need: "edit",
+        facts: { owner: { projectId: ours.personalSpace.id } },
+      });
+      await expect(
+        access.authorize({ accountId: other }, personalEntry, "read"),
+      ).resolves.toMatchObject({
+        denied: true,
+      });
+      const through = { spaceId: p, alias: "me-space", path: "notes" };
       const entry = { kind: "document" as const, documentId: source, through };
       expect(await mounts.list({ spaceId: p, userId: other })).toEqual([]);
       await expect(access.authorize({ accountId: other }, entry, "read")).resolves.toMatchObject({

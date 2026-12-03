@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 import type { DocumentId, ProjectId, UserId } from "@meridian/contracts";
+import { PERSONAL_SPACE_ALIAS } from "@meridian/contracts/address";
 import type { AttachSpaceMountInput, UpdateSpaceMountInput } from "@meridian/contracts/protocol";
 import type { Database } from "@meridian/database";
 import { spaceMounts } from "@meridian/database/schema";
@@ -10,6 +11,7 @@ import {
   requireWriteKeys,
   runInDrizzleTransaction,
 } from "../../shared/drizzle-transaction.js";
+import { resolvePersonalSpace } from "../../shared/personal-space.js";
 import { isUuid } from "../../shared/uuid.js";
 import type { FileAccessChanges } from "../file-policy/index.js";
 import { accessibleSpace, activeSpaceMounts, type TreeListStore } from "../tree/index.js";
@@ -35,14 +37,26 @@ export function createSpaceMounts(
 
   return {
     list: ({ spaceId, userId }: Scope) => activeSpaceMounts(db, spaceId, userId),
+    async listForViewer({ spaceId, userId }: Scope) {
+      const [mounts, personalSpace] = await Promise.all([
+        activeSpaceMounts(db, spaceId, userId),
+        resolvePersonalSpace(db, userId),
+      ]);
+      return { mounts, personalSpace };
+    },
     async attach(scope: Scope, input: AttachSpaceMountInput) {
-      if (!isUuid(input.targetSpaceId) || input.targetSpaceId === scope.spaceId) return null;
+      if (
+        !isUuid(input.targetSpaceId) ||
+        input.targetSpaceId === scope.spaceId ||
+        input.alias?.normalize("NFC").trim() === PERSONAL_SPACE_ALIAS
+      )
+        return null;
       return change(scope, [input.targetSpaceId], async () => {
         const [space, target] = await Promise.all([
           accessibleSpace(db, scope.userId, scope.spaceId, "edit"),
           accessibleSpace(db, scope.userId, input.targetSpaceId),
         ]);
-        if (!space || !target) return null;
+        if (!space || !target || target.isPersonal) return null;
         const { result: nodeId } = await tree.submit({
           lists: [{ kind: "project", projectId: scope.spaceId }],
           make: ([{ writer }]) =>
@@ -67,7 +81,8 @@ export function createSpaceMounts(
       });
     },
     async update(scope: Scope, nodeId: string, input: UpdateSpaceMountInput & { detach?: true }) {
-      if (!isUuid(nodeId)) return false;
+      if (!isUuid(nodeId) || input.alias?.normalize("NFC").trim() === PERSONAL_SPACE_ALIAS)
+        return false;
       return change(scope, [], async () => {
         const tx = currentDrizzleDb(db);
         const where = and(
@@ -103,12 +118,12 @@ export function createSpaceMounts(
 }
 
 function defaultAlias(name: string): string {
-  return (
+  const alias =
     name
       .normalize("NFKD")
       .toLowerCase()
       .replace(/\p{Mark}/gu, "")
       .replace(/[^\p{Letter}\p{Number}]+/gu, "-")
-      .replace(/^-|-$/g, "") || "space"
-  );
+      .replace(/^-|-$/g, "") || "space";
+  return alias === PERSONAL_SPACE_ALIAS ? "me-space" : alias;
 }

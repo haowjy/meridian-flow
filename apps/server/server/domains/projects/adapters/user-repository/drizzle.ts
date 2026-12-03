@@ -2,6 +2,7 @@ import type { UserId } from "@meridian/contracts/runtime";
 import type { Database } from "@meridian/database";
 import { users } from "@meridian/database/schema";
 import { eq, sql } from "drizzle-orm";
+import { ensurePersonalSpace } from "../../../../shared/personal-space.js";
 import {
   AccountLinkConflictError,
   type EnsureUserInput,
@@ -41,10 +42,11 @@ export function createDrizzleUserRepository(deps: DrizzleUserRepositoryDeps): Us
             })
             .where(eq(users.id, current.id));
         }
+        await ensurePersonalSpace(db, current.id);
         return { id: current.id as UserId, writingPackGivenAt: current.writingPackGivenAt };
       }
 
-      return db.transaction(async (tx) => {
+      const provisioned = await db.transaction(async (tx) => {
         await tx.execute(
           sql`SELECT pg_advisory_xact_lock(hashtextextended(${`auth-email:${input.email}`}, 0))`,
         );
@@ -83,6 +85,8 @@ export function createDrizzleUserRepository(deps: DrizzleUserRepositoryDeps): Us
         }
         return { ...row, id: row.id as UserId };
       });
+      await ensurePersonalSpace(db, provisioned.id);
+      return provisioned;
     },
   };
 }

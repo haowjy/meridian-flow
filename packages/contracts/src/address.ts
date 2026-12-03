@@ -52,7 +52,24 @@ const MOUNT_MODES = {
 
 export function visibleMountedPath(path: string): boolean {
   const top = readSegment(path.split("/", 1)[0] ?? "").name;
-  return top !== ".meridian" && top !== ".agents";
+  return !isHomeFolder(top);
+}
+
+export const PERSONAL_SPACE_ALIAS = "me";
+
+function isHomeFolder(top: string): boolean {
+  return top === ".meridian" || top === ".mars" || top === ".agents";
+}
+
+function homePath(parts: string[], legacyUser = false): Address {
+  const [top, alias = "", ...rest] = parts;
+  if (!legacyUser && top === "spaces") return makeAddress({ kind: "mount", alias }, rest.join("/"));
+  return makeAddress(
+    (!legacyUser && top === undefined) || isHomeFolder(readSegment(top ?? "").name)
+      ? { kind: "home" }
+      : { kind: "mount", alias: PERSONAL_SPACE_ALIAS },
+    parts.join("/"),
+  );
 }
 
 export function mountMode(mount: Mount): MountMode {
@@ -102,7 +119,7 @@ function readLegacy(scheme: string, parts: string[]): Address | null {
     case "unfiled":
       return spaceAddress(scheme, parts.join("/"));
     case "user":
-      return makeAddress({ kind: "home" }, parts.join("/"));
+      return homePath(parts, true);
     case "scratch":
     case "uploads": {
       const first = parts[0];
@@ -156,9 +173,7 @@ function readAbsolute(path: string): Address | null {
     const [, alias = "", ...rest] = parts;
     return makeAddress({ kind: "mount", alias }, rest.join("/"));
   }
-  return !rooted && parts[0] === "~"
-    ? makeAddress({ kind: "home" }, parts.slice(1).join("/"))
-    : readSpacePath(parts);
+  return !rooted && parts[0] === "~" ? homePath(parts.slice(1)) : readSpacePath(parts);
 }
 
 export function parseToolAddress(raw: string): Address | null {
@@ -181,7 +196,7 @@ export function resolveHref(href: string, holder: Address | null): Address | nul
   const trimmedStart = path.trimStart();
   if (SCHEME.test(trimmedStart))
     return LEGACY_PREFIX.test(trimmedStart) ? readAbsolute(trimmedStart) : null;
-  if (/^\/spaces(?:\/|$)/.test(path)) return readAbsolute(path);
+  if (/^\/(?:spaces(?:\/|$)|\.\/)/.test(path)) return readAbsolute(path);
   if (path.startsWith("/") && holder?.mount.kind === "home") return readAbsolute(`~${path}`);
   if (path.startsWith("/") || path === "~" || path.startsWith("~/")) return readAbsolute(path);
   if (holder?.mount.kind === "home" && !path.startsWith("./") && !path.startsWith("../"))
@@ -196,9 +211,9 @@ export function resolveHref(href: string, holder: Address | null): Address | nul
     if (part !== "..") parts.push(part);
     else if (parts.pop() === undefined) return null;
   }
-  return holder.mount.kind === "space"
-    ? readSpacePath(parts)
-    : makeAddress(holder.mount, parts.join("/"));
+  if (holder.mount.kind === "space") return readSpacePath(parts);
+  if (holder.mount.kind === "home") return homePath(parts);
+  return makeAddress(holder.mount, parts.join("/"));
 }
 
 export function formatAddress({ mount, path }: AddressParts): string {
@@ -206,7 +221,7 @@ export function formatAddress({ mount, path }: AddressParts): string {
     case "space":
       return path;
     case "mount":
-      return ["/spaces", mount.alias, path].filter(Boolean).join("/");
+      return ["~/spaces", mount.alias, path].filter(Boolean).join("/");
     case "home":
       return `~/${path}`;
     case "scratch": {

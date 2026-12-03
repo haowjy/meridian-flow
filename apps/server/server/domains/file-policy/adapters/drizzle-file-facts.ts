@@ -22,7 +22,7 @@ import { currentDrizzleDb } from "../../../shared/drizzle-transaction.js";
 import { isUuid } from "../../../shared/uuid.js";
 import type { TreeOwner } from "../../tree/index.js";
 import {
-  activeSpaceMounts,
+  contextSpaceMounts,
   createTreeReader,
   LIVE_TREE,
   listIdOf,
@@ -94,7 +94,7 @@ export function createDrizzleFileFacts(db: Database): FileFactsPort {
     ) {
       const targetProjectId = facts.owner.projectId;
       const mounts = request.accountId
-        ? await activeSpaceMounts(db, draftOwner.projectId, request.accountId)
+        ? await contextSpaceMounts(db, draftOwner.projectId, request.accountId)
         : [];
       const editable = mounts.some(
         (mount) => mount.targetSpaceId === targetProjectId && mount.writable,
@@ -159,7 +159,10 @@ async function loadMounted(
   const binding = await resolveSpaceMount(db, through.spaceId, accountId, through.alias);
   if (!binding) return null;
   const mode = binding.writable ? "draftable" : "read";
-  const mount = { kind: "mount", mode } as const;
+  const mount = {
+    kind: binding.targetSpaceId === through.spaceId ? "space" : "mount",
+    mode,
+  } as const;
   const owner = { scope: "project", projectId: binding.targetSpaceId } as const;
   if (target.kind === "container") {
     const base = await loadContainer(db, mount, owner);

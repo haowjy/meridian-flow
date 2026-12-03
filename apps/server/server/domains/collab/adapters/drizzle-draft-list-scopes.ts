@@ -5,7 +5,7 @@ import { sql } from "drizzle-orm";
 import { currentDrizzleDb } from "../../../shared/drizzle-transaction.js";
 import { hasSpaceRole, readSpaceRole } from "../../../shared/space-membership.js";
 import {
-  activeSpaceMounts,
+  contextSpaceMounts,
   pendingDocuments,
   pendingFolders,
   type TreeListStore,
@@ -17,12 +17,13 @@ type ScopeAccess = Pick<DraftListScope, "scope" | "canApply" | "canDiscard">;
 export async function scopeAccess(db: Database, origin: ProjectId, actor: UserId) {
   const [role, mounts] = await Promise.all([
     readSpaceRole(db, origin, actor),
-    activeSpaceMounts(db, origin, actor),
+    contextSpaceMounts(db, origin, actor),
   ]);
   const access = new Map<ProjectId, ScopeAccess>();
   if (!role) return access;
   const canDiscard = hasSpaceRole(role, "edit");
   for (const { targetSpaceId, writable } of mounts) {
+    if (targetSpaceId === origin) continue;
     access.set(targetSpaceId, {
       scope: "attached",
       canApply: writable || (access.get(targetSpaceId)?.canApply ?? false),

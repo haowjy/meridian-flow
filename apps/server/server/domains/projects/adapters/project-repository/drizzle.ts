@@ -9,6 +9,7 @@ import type { Database } from "@meridian/database";
 import { documentBlockRooms, projects, spaceMembers } from "@meridian/database/schema";
 import { LIVE, ROOT, SYSTEM_ACTOR } from "@meridian/project-tree";
 import { and, count, desc, eq, ilike, inArray, isNull, or, sql } from "drizzle-orm";
+import { createError } from "nitro/h3";
 import {
   currentDrizzleDb,
   runInDrizzleTransaction,
@@ -30,6 +31,7 @@ function mapProject(row: ProjectRow): Project {
     id: row.id,
     userId: row.userId,
     name: row.name,
+    isPersonal: row.isPersonal,
     systemPrompt: row.systemPrompt,
     settings: row.settings,
     lastActivityAt: row.lastActivityAt.toISOString(),
@@ -197,6 +199,8 @@ export function createDrizzleProjectRepository(
             .where(eq(projects.id, id))
             .limit(1);
           if (!existing) throw new Error(`Project not found: ${id}`);
+          if (existing.isPersonal)
+            throw createError({ statusCode: 409, message: "Personal Space cannot be deleted" });
           if (existing.deletedAt) return mapProject(existing);
           const now = new Date();
           const [row] = await activeDb

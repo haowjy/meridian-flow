@@ -133,6 +133,11 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
         results.map((r) => (r.status === "fulfilled" ? r.value.id : null)),
       );
       expect(returnedIds).toEqual(new Set([rows[0]?.id]));
+      const personal = await db.select().from(schema.projects);
+      expect(personal).toMatchObject([{ userId: rows[0]?.id, name: "Personal", isPersonal: true }]);
+      expect(await db.select().from(schema.works)).toMatchObject([
+        { projectId: personal[0]?.id, isNoWork: true },
+      ]);
     });
 
     it("maps cross-principal overlap to 409 and bootstraps only the winner", async () => {

@@ -23,7 +23,7 @@ survives acceptance.
 
 ## New-account bootstrap
 
-An account that owns no live project gets one at sign-in: the project, its locked No Work, its
+An account that owns no live non-personal Space gets one at sign-in: the project, its locked No Work, its
 starter folders and its first `Chapter 1` commit in one transaction. The bootstrap
 (`adapters/drizzle-project-bootstrap.ts`) makes the project through the project repository's
 `create` without a title so it gets the same default title as any untitled project. Bootstrap
@@ -31,16 +31,18 @@ takes the account and new project write keys, rechecks for a live project and se
 "owns a live project" lock-free (`ensureDefaultBootstrapReady`), and only an account without one
 enters the locked bootstrap: running it on every request made the warm path pay for work it no
 longer needed. So after the writer deletes their last project, the next sign-in makes another.
-No project is special: the home folder (`~/`) is the account's own tree, made with
-the account by a trigger, not part of the first Space. A failed seed leaves the account
-without a project for a later attempt and doesn't fail the request that found it. `./mf
---project default` reads the oldest live project from `GET /api/projects` and has no route that
-re-enters the bootstrap.
+Each account also gets a private Personal Space with a No Work row at sign-in.
+The partial unique index and provisioning transaction make concurrent attempts
+converge on the same complete Space. The Personal Space cannot be deleted or
+shared. It does not replace the starter Book, and `./mf --project default` chooses
+the oldest live non-personal Space. The separate account list stores account
+configuration and Agents, not personal writing files. A failed Book seed leaves
+the Book bootstrap to a later request.
 
 ## Space library counts
 
 The list counts Live documents on each Space’s own tree, including Unfiled. It leaves out Trash,
-Work-only versions, Scratch, uploads, the `.agents/` folder, Your files and documents in attached Spaces. It adds the word
+Work-only versions, Scratch, uploads, the `.agents/` folder and documents in other Spaces. It adds the word
 counts from the existing block index, not a read of each document room, so a count follows the
 index when typing is still being saved.
 
