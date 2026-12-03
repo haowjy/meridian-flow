@@ -109,7 +109,10 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
       const liveHash = splitHashline(asideLine ?? "")?.hash;
       expect(liveHash).toBeTruthy();
       await call("read", { path: CHAPTER });
-      await call("edit", { path: CHAPTER, edits: [{ newText: "", in: liveHash }] });
+      await call("edit", {
+        path: CHAPTER,
+        edits: [{ oldText: "Writer aside.", newText: "", in: liveHash }],
+      });
       const drafted = await call("edit", {
         path: CHAPTER,
         edits: [{ oldText: "Writer live content.", newText: "Model draft content." }],
@@ -134,7 +137,7 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
       await call("read", { path: CHAPTER });
       const stale = await call("edit", {
         path: CHAPTER,
-        edits: [{ newText: "Never lands.", in: liveHash }],
+        edits: [{ oldText: "Writer aside.", newText: "Never lands.", in: liveHash }],
       });
       expect(stale.isError).toBe(true);
 

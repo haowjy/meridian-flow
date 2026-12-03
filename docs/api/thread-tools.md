@@ -103,6 +103,11 @@ In progress
   to say there is no arrow. A child's `return_result` is written
   `return_result(…)`: its saved report stands in for its arguments.
 
+  An `edit` quotes the passage in `oldText` to replace or remove it. A block
+  hash in `in` narrows that search or anchors an insert or copy with `position`;
+  the hash alone does not name text to replace. To replace or remove a whole
+  section, use `path#heading-slug` with `newText`.
+
 - **Turn numbers** count conversation turns only (writer and agent requests
   and assistant replies), from 1, with no gaps. One count query gives
   the page's first number; the walk numbers the rest by the same rule. A

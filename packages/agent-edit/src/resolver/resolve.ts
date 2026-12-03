@@ -19,13 +19,13 @@ import {
 import { type HashLocateContext, hashLocateContext } from "./hash-locator.js";
 import { landCopies } from "./land-copies.js";
 import { lowerBlock } from "./lower-block.js";
-import type { CutWindows, PlainEdit, PlannedStep } from "./planned-step.js";
+import type { CutWindows, PlannedStep } from "./planned-step.js";
 import {
   type BlockScope,
+  resolveHeadingSection,
   resolveScope,
   resolveSearchScope,
   type ScopeFailure,
-  type ScopeResult,
 } from "./scope.js";
 
 export type WriteCommandName = "insert" | "replace" | "remove";
@@ -272,7 +272,7 @@ function plannedWrites(
     written: parts.flatMap(({ step }) =>
       step.kind === "spliced"
         ? step.parsed.blocks
-        : step.kind === "edits" || (step.kind === "insert" && !step.assign)
+        : step.kind === "remove" || (step.kind === "insert" && !step.assign)
           ? []
           : step.blocks,
     ),
@@ -318,15 +318,9 @@ function assignPlannedWrite(
         : edit;
     };
     switch (step.kind) {
-      case "edits":
-        edits.push(...step.edits.map(preserveBoundary));
-        replacements.push({
-          start: index,
-          shift: step.edits.reduce(
-            (shift, edit) => shift + (edit.kind === "insert" ? edit.blocks.length : -1),
-            0,
-          ),
-        });
+      case "remove":
+        edits.push(...deleteEdits(params, step.scope));
+        replacements.push({ start: index, shift: -step.scope.blocks.length });
         break;
       case "insert": {
         const blocks = step.assign ? assignSpan(links, [], step.blocks) : step.blocks;
@@ -450,47 +444,24 @@ function planReplace(
   ctx: ConcreteResolveContext,
   params: NormalizedParams,
 ): PlannedWrite | ResolveWriteFailure {
-  const target = params.in ?? fragmentScope(params);
-  if (target === undefined && !params.wholeDocument) {
-    return error("invalid_write", "edit needs `in`, `oldText` or a #heading-slug in path");
-  }
-  const found = writeScope(ctx, params, target);
+  const fragment = params.documentAddress.fragment;
+  const found = params.wholeDocument
+    ? resolveSearchScope(ctx)
+    : fragment
+      ? resolveHeadingSection(ctx, fragment)
+      : undefined;
+  if (!found) return error("invalid_write", "Quote oldText or give a #heading-slug in path.");
   if (!found.ok) return scopeError(found);
   const { scope } = found;
   const span = {
     start: { block: scope.startIndex, offset: -1 },
     end: { block: scope.endIndex, offset: Infinity },
   };
-  if (params.blocks) {
-    if (params.blocks.length === 0) return error("invalid_write", "from selected no blocks");
-    const anchor = scope.startIndex > 0 ? ctx.projected[scope.startIndex - 1]?.ref : undefined;
-    const landed = landCopies(
-      params.blocks,
-      params.wholeDocument ? null : ctx.projected[scope.startIndex].node,
-    );
-    return {
-      span,
-      step: {
-        kind: "edits",
-        edits: [insertEdit(params, anchor, landed), ...deleteEdits(params, scope)],
-      },
-    };
-  }
   if (params.command === "remove" || (params.content.length === 0 && !params.parsedContent))
-    return { span, step: { kind: "edits", edits: deleteEdits(params, scope) } };
+    return { span, step: { kind: "remove", scope } };
   const parsed = parseAt(ctx, params, params.wholeDocument ? null : scope.startIndex);
   if (!parsed.ok) return parsed;
   return { span, step: { kind: "replace", scope, blocks: parsed.parsed.blocks } };
-}
-
-function writeScope(
-  ctx: ConcreteResolveContext,
-  params: NormalizedParams,
-  target: unknown,
-): ScopeResult {
-  return params.wholeDocument
-    ? resolveSearchScope(ctx)
-    : resolveScope(ctx, target, { allowSlugFallback: false });
 }
 
 interface ConcreteResolveContext extends Omit<ResolveWriteContext, "links">, HashLocateContext {
@@ -566,7 +537,7 @@ function lowerInsertPosition(
   };
 }
 
-function deleteEdits(params: NormalizedParams, scope: BlockScope): PlainEdit[] {
+function deleteEdits(params: NormalizedParams, scope: BlockScope): ResolvedEdit[] {
   return scope.blocks.map((element) => ({
     documentId: params.documentAddress.documentId,
     file: params.documentAddress.filePath,
