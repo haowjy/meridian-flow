@@ -85,9 +85,11 @@ export { type FoldDigest, foldDigest } from "./view/thinking-digest";
 export { threadMessageRow } from "./view/thread-message-result";
 export {
   agentsSaved,
+  documentTarget,
   documentToolFailed,
   documentToolReturned,
   humanizeSkillSlug,
+  isDocumentWriteTool,
   type McpCallView,
   type McpRunView,
   mcpCall,
@@ -100,6 +102,7 @@ export {
   skillFile,
   sourcePath,
   stringInput,
+  submittedDocumentContent,
   type ToolCommand,
   toolCommand,
   toolInputObject,

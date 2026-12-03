@@ -12,6 +12,7 @@ export type ToolCommand =
   | "create"
   | "copy"
   | "move"
+  | "restore"
   | "delete"
   | "edit"
   | "undo"
@@ -31,12 +32,26 @@ export type ToolCommand =
   | "web-fetch"
   | "unknown";
 
+const DOCUMENT_WRITE_TOOLS = new Set(["edit", "write", "move", "delete", "undo"]);
+
+export function isDocumentWriteTool(toolName: string): boolean {
+  return DOCUMENT_WRITE_TOOLS.has(toolName);
+}
+
 export function toolCommand(tool: ToolView): ToolCommand {
   switch (tool.toolName) {
     case "read":
       return stringInput(toolInputObject(tool), "format") === "outline" ? "skim" : "read";
     case "write":
       return writeCommand(toolInputObject(tool));
+    case "edit":
+      return editCommand(toolInputObject(tool));
+    case "move":
+      return moveCommand(tool);
+    case "delete":
+      return "delete";
+    case "undo":
+      return "undo";
     case "grep":
       return "grep";
     case "ls":
@@ -238,6 +253,8 @@ function writeCommand(input: Record<string, JsonValue>): ToolCommand {
       return "copy";
     case "move":
       return "move";
+    case "restore":
+      return "restore";
     case "delete":
       return "delete";
     case "insert":
@@ -246,16 +263,110 @@ function writeCommand(input: Record<string, JsonValue>): ToolCommand {
     case "remove":
       return "edit";
     case "undo":
+    case "revert":
       return "undo";
     default:
       return command ? "unknown" : "create";
   }
 }
 
+function editCommand(input: Record<string, JsonValue>): ToolCommand {
+  const items = editInputItems(input);
+  if (items.length === 1 && items[0] && sourcePathFromObject(items[0].from)) return "copy";
+  if (items.length === 0 && sourcePathFromObject(input.from)) return "copy";
+  return "edit";
+}
+
+function moveCommand(tool: ToolView): ToolCommand {
+  if (toolInputObject(tool).copy === true) return "copy";
+  if (tool.status === "complete" && isRestoredMoveResult(tool.result)) return "restore";
+  return "move";
+}
+
+function isRestoredMoveResult(result: JsonValue | null): boolean {
+  if (!result || typeof result !== "object" || Array.isArray(result)) return false;
+  const tree = result.tree;
+  if (!tree || typeof tree !== "object" || Array.isArray(tree)) return false;
+  return Array.isArray(tree.restored) ? tree.restored.length > 0 : Boolean(tree.restored);
+}
+
+function editInputItems(input: Record<string, JsonValue>): Record<string, JsonValue>[] {
+  let raw: JsonValue | undefined = input.edits;
+  if (typeof raw === "string") {
+    try {
+      raw = JSON.parse(raw) as JsonValue;
+    } catch {
+      return [];
+    }
+  }
+  if (raw && typeof raw === "object" && !Array.isArray(raw)) {
+    return [raw as Record<string, JsonValue>];
+  }
+  if (!Array.isArray(raw)) return [];
+  return raw.filter(
+    (item): item is Record<string, JsonValue> =>
+      Boolean(item) && typeof item === "object" && !Array.isArray(item),
+  );
+}
+
+function sourcePathFromObject(from: JsonValue | undefined): string | undefined {
+  if (!from || typeof from !== "object" || Array.isArray(from)) return undefined;
+  const record = from as Record<string, JsonValue>;
+  const direct = stringInput(record, "path");
+  if (direct) return direct;
+  if (
+    Array.isArray(record.paths) &&
+    record.paths.length === 1 &&
+    typeof record.paths[0] === "string"
+  ) {
+    return record.paths[0].length > 0 ? record.paths[0] : undefined;
+  }
+  return undefined;
+}
+
 export function sourcePath(input: Record<string, JsonValue>): string | undefined {
   const from = input.from;
-  if (!from || typeof from !== "object" || Array.isArray(from)) return undefined;
-  return stringInput(from as Record<string, JsonValue>, "path");
+  if (typeof from === "string" && from.length > 0) return from;
+  if (
+    Array.isArray(from) &&
+    from.length === 1 &&
+    typeof from[0] === "string" &&
+    from[0].length > 0
+  ) {
+    return from[0];
+  }
+  const fromObject = sourcePathFromObject(from);
+  if (fromObject) return fromObject;
+  const shimmed = stringInput(input, "source");
+  if (shimmed) return shimmed;
+  const items = editInputItems(input);
+  if (items.length === 1 && items[0]) return sourcePathFromObject(items[0].from);
+  return undefined;
+}
+
+export function documentTarget(input: Record<string, JsonValue>): string | undefined {
+  return (
+    stringInput(input, "path") ??
+    stringInput(input, "to") ??
+    stringInput(input, "file_path") ??
+    stringInput(input, "destination") ??
+    stringInput(input, "uri") ??
+    stringInput(input, "file")
+  );
+}
+
+export function submittedDocumentContent(input: Record<string, JsonValue>): string | undefined {
+  const content = stringInput(input, "content");
+  if (content) return content;
+  const items = editInputItems(input);
+  if (items.length > 0) {
+    const parts = items.flatMap((item) => {
+      const text = stringInput(item, "newText") ?? stringInput(item, "new_string");
+      return text ? [text] : [];
+    });
+    if (parts.length > 0) return parts.join("\n\n");
+  }
+  return stringInput(input, "newText") ?? stringInput(input, "new_string");
 }
 
 export function toolInputObject(tool: ToolView): Record<string, JsonValue> {
@@ -299,7 +410,10 @@ export function humanizeSkillSlug(slug: string): string {
 
 export function documentToolFailed(tool: ToolView): boolean {
   if (tool.isError) return true;
-  if (tool.status !== "complete" || (tool.toolName !== "write" && tool.toolName !== "read"))
+  if (
+    tool.status !== "complete" ||
+    (!isDocumentWriteTool(tool.toolName) && tool.toolName !== "read")
+  )
     return false;
   const result = tool.result;
   if (!result || typeof result !== "object" || Array.isArray(result)) return false;
@@ -307,7 +421,8 @@ export function documentToolFailed(tool: ToolView): boolean {
 }
 
 export function documentToolReturned(tool: ToolView): boolean {
-  if (tool.isError || tool.status !== "complete" || tool.toolName !== "write") return false;
+  if (tool.isError || tool.status !== "complete" || !isDocumentWriteTool(tool.toolName))
+    return false;
   const result = tool.result;
   return (
     !!result && typeof result === "object" && !Array.isArray(result) && result.status === "returned"
