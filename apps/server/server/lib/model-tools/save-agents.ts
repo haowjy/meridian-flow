@@ -105,8 +105,11 @@ export function createSaveAgentsRegistration(
     definition: {
       type: "function",
       name: "save_agents",
-      description:
-        "Save Agent packages so new chats use them. Pass an array of package paths in `packages`. Edits to Agent files are not used until saved. A file with an error is not saved. The other files save, the rejected file's previous version stays in use if there is one, and the result tells you what to fix before saving again. Warnings do not stop a Save. Chats already running keep the version they started with. List an Agent in the chat picker with `mode: primary`, in the subagent roster with `mode: subagent`, or in both by leaving `mode` out.",
+      description: [
+        "Save edited Agent packages (`.mars/`, `~/.mars/`) so new chats use them.",
+        "Pass package paths in `packages`. Edits are not used until saved. A file with an error keeps its last save, if any; other files still save. Fix the reported error and save again. Warnings do not block a Save. Running chats keep their version.",
+        "List an Agent in the chat picker with `mode: primary`, in the subagent roster with `mode: subagent`, or in both by leaving `mode` out.",
+      ].join("\n"),
       inputSchema: modelToolSchema(SaveAgentsInputSchema),
     },
     input: SaveAgentsInputSchema,
