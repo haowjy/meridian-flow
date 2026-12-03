@@ -136,9 +136,11 @@ agent-edit or the tree handler and renders the shared result envelope. Old `writ
 calls with a `command` still render in history but cannot execute.
 
 A single `edit` can replace several quoted passages against the same snapshot.
-`oldText` selects text (straight quotes can match curly dialogue); `in` selects one
-paragraph or an inclusive range of paragraphs. `newText: ""` removes the target.
-An edit item's `from` copies blocks without passing their text through the model.
+Quote the passage in `oldText`, across paragraphs if needed (straight quotes
+can match curly dialogue). Use `newText: ""` to remove it. `in` and `around` narrow
+the search; without `oldText`, `in` only anchors an insert with `position`.
+Use `position` with `from` to copy blocks without passing their text through the
+model. A `path#heading-slug` also lets `newText` replace or remove the whole section.
 `write` creates a folder when its path ends with `/` and omits content.
 `move` and `delete` run through the tree handler. `undo` walks both text and
 tree receipts, newest first; pass `edit: "e5"` to reverse a particular handle instead.

@@ -237,7 +237,7 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
       const bravo = hashOf(read.text, "Bravo");
       const returned = await call("edit", {
         path: "ch1",
-        edits: [{ newText: "Bravo, edited.", in: bravo }],
+        edits: [{ oldText: "Bravo two.", newText: "Bravo, edited.", in: bravo }],
       });
       expect(returned.isError, returned.text).toBeFalsy();
       expect(returned.text).toContain("status: returned");
@@ -441,7 +441,9 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
       });
       const returned = await call("edit", {
         path: "ch1",
-        edits: [{ newText: "Bravo, edited.", in: hashOf(read.text, "Bravo") }],
+        edits: [
+          { oldText: "Bravo two.", newText: "Bravo, edited.", in: hashOf(read.text, "Bravo") },
+        ],
       });
       expect(returned.text).toContain("status: returned");
       const undone = await reverseTurnCard(

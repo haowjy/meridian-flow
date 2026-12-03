@@ -327,7 +327,7 @@ export function createCoreToolRegistrations(handlers: CoreToolHandlers): ToolReg
     },
     mutation(
       "edit",
-      "Quote oldText and give newText to change a passage. Batch changes to one document in edits; in takes block hashes, not block numbers.",
+      'Quote oldText to replace it with newText or remove it with newText: "". Batch edits to one document. Use position to insert or copy; use path#heading-slug to replace a whole section.',
       EditToolInputSchema,
       toEditCommand,
       () => "edit",

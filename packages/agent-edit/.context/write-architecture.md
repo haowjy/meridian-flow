@@ -10,6 +10,14 @@ View][view]; undo and revert are in [Agent Editing and Reversal][reversal].
 
 ## Identity and targeting
 
+| Change | Edit item |
+| --- | --- |
+| Replace or remove text | Quote it in `oldText` (it can span paragraphs). Give `newText`, or `newText: ""` to remove. Narrow the search with `in` (a hash or range), `around` (near a hash), or `path#heading-slug`. |
+| Insert new text or copy blocks | Give `position: "before"` or `"after"` and `newText` or `from`. Insert beside `oldText` (new text only) or a single block named by `in`; otherwise insert at a document or section edge. |
+| Replace or remove a whole section | Give `path#heading-slug` and `newText`, or `newText: ""` to remove. The heading bounds the replacement. |
+
+A block hash alone cannot replace or remove text, including when supplied as a path fragment.
+
 - Navigation targets and echo targeting store a block's id, never the displayed hash, which is
   the shortest sibling-unique prefix and can change width. Only the rendered cut chooses the
   display hash.

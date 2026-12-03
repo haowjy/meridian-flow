@@ -21,8 +21,7 @@ What it covers:
 - `read` with `format: "edits"` lists the chat's writes by handle.
 - Another chat's change is named by its chat (`authorOfTurn`), and a block the writer removed is
   listed as removed.
-- Writes into an emptied document (the unstored `/empty` paragraph) land: a replace with one
-  paragraph or three, and an insert after it. The result lists what was written: the paragraph's
+- Single- and multi-paragraph inserts after the unstored `/empty` paragraph land. The result lists what was written: the paragraph's
   ref follows the fresh id `applyOps` stores it under (`renamed`). Then `create` writes a new
   document.
 - After the writer's turn Undo restores text the chat last saw replaced, an exact `oldText` of the
@@ -32,9 +31,8 @@ What it covers:
 - The writer types in a paragraph after the chat read it, and the chat removes it as read: the
   removal did not read the typing, so the paragraph comes back (design §1, "Removed blocks"), and
   the receipt does not list it as removed.
-- After the writer's turn Undo, the chat's rewrite by hash of its own words (which its view still
-  holds) lands nothing, says the text was edited since and shows it with no instruction to write
-  again, and the same rewrite asked after it lands.
+- After the writer's turn Undo in Live, quoting the restored text finds it in the room and
+  reapplies the edit.
 - A Draft chat (`host.chat("d1")`) reads its fork room before the draft has written there, writes
   two paragraphs into the draft only, the writer applies one, and the chat's next write to it plans
   on the fork (no duplicate, Live keeps the applied text); `format: "changes"` shows the pending
@@ -63,7 +61,7 @@ The scenarios fail on the old code paths they guard: planning on the room copy i
 breaks the first, skipping the transcript merge breaks the cutoff scenario, resolving a `find`
 only on the view breaks the Undo one, importing the write into the room copy without answering its
 removals breaks the removal one, looking the read up only under the fork's own name breaks the Live
-to Draft switch, and answering a plain `unchanged` breaks the rewrite after the Undo. Looking reads
+to Draft switch. Looking reads
 up per room name (the core asking under its own room, or its Live room for a fork) and the
 transcript under its own room breaks the three switch scenarios; the old "write it again" message,
 the old `changes` format, an undo that picks edits already taken back, and `applyBlocks` without
@@ -72,4 +70,4 @@ its Live text for a created block each break their scenario.
   punctuation and block id, and share one receipt. One Undo reverses both.
 - Overlapping spans report their item indexes and commit nothing. A missing match returns
   current text and commits nothing.
-- Replacing one hash with three paragraphs replaces only that hash's paragraph.
+- Replacing one quoted paragraph with three leaves the paragraphs on either side alone.

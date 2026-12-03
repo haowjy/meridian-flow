@@ -87,9 +87,9 @@ function resolveFragment(
     if (byHash.code === "ambiguous") return byHash;
     if (byHash.code !== "not_found") return byHash;
     if (options.allowSlugFallback === false) return byHash;
-    return resolveSlug(ctx, fragment);
+    return resolveHeadingSection(ctx, fragment);
   }
-  const bySlug = resolveSlug(ctx, fragment);
+  const bySlug = resolveHeadingSection(ctx, fragment);
   if (bySlug.ok) return bySlug;
   const byHash = resolveHashAsBlockOrSection(ctx, fragment);
   return byHash.ok || byHash.code !== "not_found" ? byHash : bySlug;
@@ -193,7 +193,7 @@ function blockIndexForHash(ctx: ScopeContext, hash: string): BlockIndexResult {
   return located.ok ? { ok: true, index: located.index } : { ok: false, error: located };
 }
 
-function resolveSlug(ctx: ScopeContext, slug: string): ScopeResult {
+export function resolveHeadingSection(ctx: ScopeContext, slug: string): ScopeResult {
   const headings = headingSlugEntries(ctx);
   const wanted = normalizeRequestedSlug(slug);
   const found = headings.find((entry) => entry.slug === wanted);

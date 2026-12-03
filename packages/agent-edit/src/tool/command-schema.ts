@@ -96,14 +96,14 @@ const EditItemSchema = z.strictObject({
     .min(1)
     .optional()
     .describe(
-      "Quote the text to change. A block break at either edge can help find the text but isn't replaced. Omit for a whole-block edit.",
+      "Quote the text to replace or remove, across paragraphs if needed. Omit for block inserts or a whole section named in path.",
     ),
   newText: z
     .string()
     .optional()
     .describe('Replacement or inserted text. Use "" to remove the target.'),
   in: hashSelector(
-    "Block hash or inclusive [firstHash, lastHash]. Quote hashes, even when all digits. With oldText this only limits the search.",
+    "Block hash (quoted). Narrows the oldText search or anchors an insert with position. Use [firstHash, lastHash] to search a range.",
   ).optional(),
   around: z.string().min(1).optional().describe("Block hash to look near. Needs oldText."),
   all: z.boolean().optional().describe("Edit every match of oldText."),
@@ -114,16 +114,16 @@ const EditItemSchema = z.strictObject({
       "Insert beside oldText or a single block named by in. Without either, insert at the start (before) or end (after) of the document or section.",
     ),
   from: CopySourceSchema.optional().describe(
-    "Copy blocks instead of supplying newText. Select blocks with in or a #heading-slug in path.",
+    "Copy blocks with position instead of supplying newText. Select source blocks with from.in or from.path#heading-slug.",
   ),
 });
 export type EditItem = z.infer<typeof EditItemSchema>;
 
 function editIssues(file: string, edits: readonly EditItem[], ctx: z.RefinementCtx) {
+  const hasFragment = splitDocumentFile(file).fragment !== undefined;
   for (const [index, item] of edits.entries()) {
     const issue = (message: string, ...path: PropertyKey[]) =>
       ctx.addIssue({ code: "custom", path: ["edits", index, ...path], message });
-    const hasFragment = splitDocumentFile(file).fragment !== undefined;
     if ((item.newText === undefined) === (item.from === undefined))
       issue("Give exactly one of newText or from.");
     if (item.around !== undefined && (item.in !== undefined || hasFragment))
@@ -133,8 +133,19 @@ function editIssues(file: string, edits: readonly EditItem[], ctx: z.RefinementC
     if (item.oldText === undefined) {
       if (item.around !== undefined) issue("around needs oldText.", "around");
       if (item.all !== undefined) issue("all needs oldText.", "all");
-      if (item.in === undefined && !hasFragment && item.position === undefined)
-        issue("Give oldText, in or a #heading-slug in path.");
+      if (item.position === undefined) {
+        if (item.from !== undefined)
+          issue('To copy blocks, add position: "before" or "after".', "position");
+        else if (item.in !== undefined)
+          issue(
+            'Quote the text to replace or remove in oldText, or add position: "before" or "after" to insert beside the block.',
+            "in",
+          );
+        else if (!hasFragment)
+          issue(
+            "Quote the text to replace or remove in oldText, add position to insert, or use path#heading-slug to change a whole section.",
+          );
+      }
       if (item.position !== undefined && Array.isArray(item.in))
         issue("For a block insert, select one block with `in`.", "in");
     }

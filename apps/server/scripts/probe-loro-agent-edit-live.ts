@@ -50,7 +50,8 @@ const tools: Tool[] = [
   {
     type: "function",
     name: "edit",
-    description: "Change quoted oldText to newText. One block hash selects one paragraph.",
+    description:
+      "Quote oldText to replace it with newText. Use in only to narrow the search or anchor an insert with position.",
     inputSchema: modelToolSchema(EditToolInputSchema),
   },
 ];
