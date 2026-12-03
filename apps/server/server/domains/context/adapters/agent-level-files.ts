@@ -42,7 +42,7 @@ export function createAgentLevelFiles(
   }
 
   return {
-    prepareFiles: async (input) => prepareLevelFiles(deps, input),
+    prepareFiles: (input) => prepareLevelFiles(deps, input),
 
     read(input): Promise<LevelFiles> {
       assertOutsideCommandTransaction("An Agent files read");

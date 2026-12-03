@@ -23,27 +23,35 @@ export async function candidatesOf(
     root.scheme,
     input.userId,
   );
-  const rootFolder =
-    root.path === ""
-      ? { kind: "found" as const, node: null }
-      : await store.resolveFolderAt(LIVE_TREE, root.path);
-  if (rootFolder.kind !== "found") return byPath;
-  const pending: Array<{ folderId: string | null; prefix: string }> = [
-    { folderId: rootFolder.node?.id ?? null, prefix: "" },
-  ];
-  for (let next = pending.pop(); next; next = pending.pop()) {
-    const { folderId, prefix } = next;
-    for (const folder of await store.listFolders(LIVE_TREE, folderId)) {
-      pending.push({ folderId: folder.id, prefix: `${prefix}${folder.segment}/` });
-    }
-    for (const document of await store.listDocuments(LIVE_TREE, folderId)) {
-      const name = document.extension ? `${document.name}.${document.extension}` : document.name;
-      const prose =
-        document.fileType === null && document.filetype !== "source" && !document.extension;
-      const { suffix } = readSegment(document.segment);
-      const path = `${prefix}${entrySegment(prose ? `${name}.md` : name, suffix)}`;
-      byPath.set(path, [...(byPath.get(path) ?? []), { document, path }]);
-    }
+  const tree = await store.listTree(LIVE_TREE);
+  const rootFolder = tree.folders.find(
+    (folder) => folder.parentId === null && folder.segment === root.path,
+  );
+  if (!rootFolder) return byPath;
+
+  const folders = new Map(tree.folders.map((folder) => [folder.id, folder]));
+  const prefixes = new Map<string, string | null>([[rootFolder.id, ""]]);
+  const prefixOf = (id: string | null): string | null => {
+    if (id === null) return null;
+    const known = prefixes.get(id);
+    if (known !== undefined) return known;
+    const folder = folders.get(id);
+    if (!folder) throw new Error(`Missing Agent folder ${id}`);
+    const parent = prefixOf(folder.parentId);
+    const prefix = parent === null ? null : `${parent}${folder.segment}/`;
+    prefixes.set(id, prefix);
+    return prefix;
+  };
+  for (const document of tree.documents) {
+    const prefix = prefixOf(document.folderId);
+    if (prefix === null) continue;
+    const prose =
+      document.fileType === null && document.filetype !== "source" && !document.extension;
+    const { name, suffix } = readSegment(document.segment);
+    const path = `${prefix}${entrySegment(prose ? `${name}.md` : name, suffix)}`;
+    const group = byPath.get(path);
+    if (group) group.push({ document, path });
+    else byPath.set(path, [{ document, path }]);
   }
   return byPath;
 }

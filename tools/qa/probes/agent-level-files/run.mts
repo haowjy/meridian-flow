@@ -1,0 +1,316 @@
+import assert from "node:assert/strict";
+import { randomUUID } from "node:crypto";
+import { resolve } from "node:path";
+import type { AgentsLevel } from "@meridian/contracts/agents";
+import { createDb } from "@meridian/database";
+import { conformanceUserValues } from "@meridian/database/__test-support__/db-fixtures";
+import { runMigrations } from "@meridian/database/migration-runner";
+import { projects, users } from "@meridian/database/schema";
+import { createAgentLevelFiles } from "../../../../apps/server/server/domains/context/index.js";
+import { createNoopEventSink } from "../../../../apps/server/server/domains/observability/index.js";
+import type { ApplyFilesInput } from "../../../../apps/server/server/domains/packages/index.js";
+import {
+  type TreeList,
+  writeKeysForLists,
+} from "../../../../apps/server/server/domains/tree/index.js";
+import {
+  type AppServices,
+  createProductionApp,
+} from "../../../../apps/server/server/lib/compose.js";
+import { runInDrizzleTransaction } from "../../../../apps/server/server/shared/drizzle-transaction.js";
+import { agentFixture } from "../../../../apps/server/server/test-support/agent-fixture.js";
+import { insertWorks } from "../../../../apps/server/server/test-support/work-rows.js";
+import { LIVE, userActor } from "../../../../packages/project-tree/src/index.ts";
+import {
+  dropDatabaseForUrl,
+  ensureDatabaseForUrl,
+  isCiRunnerPostgres,
+  LOCAL_DEV_POSTGRES_PORT,
+} from "../../../dev/lib/dev-db.ts";
+import { resolveCurrentRepoRoot } from "../../../dev/lib/dev-env.ts";
+
+const url = new URL(
+  process.env.DATABASE_URL && isCiRunnerPostgres(process.env.DATABASE_URL)
+    ? process.env.DATABASE_URL
+    : `postgresql://postgres:postgres@127.0.0.1:${LOCAL_DEV_POSTGRES_PORT}/postgres`,
+);
+url.pathname = `/level_files_probe_${process.pid}`;
+
+const userId = randomUUID();
+const projectId = randomUUID();
+const actor = userActor(userId);
+const folder = "packages/probe/";
+const bulk = Array.from({ length: 160 }, (_, i) => `${folder}file-${i}.TXT`);
+type Changes = ApplyFilesInput["files"];
+const creates = (paths: readonly string[]) =>
+  Object.fromEntries(paths.map((path) => [path, { target: path }]));
+
+function expectOutcomes(
+  receipt: Record<string, { outcome: string }>,
+  expected: Record<string, string>,
+) {
+  assert.deepEqual(
+    Object.fromEntries(Object.entries(receipt).map(([path, entry]) => [path, entry.outcome])),
+    expected,
+  );
+}
+
+await ensureDatabaseForUrl(url.href);
+const db = createDb(url.href, { max: 8 });
+try {
+  await runMigrations({
+    databaseUrl: url.href,
+    migrationsDirectory: resolve(resolveCurrentRepoRoot(), "packages/database/src/migrations"),
+  });
+  const { app } = await createProductionApp({
+    db,
+    eventSink: createNoopEventSink(),
+    environment: { FLOW_OPENAI_API_KEY: "sk-unused" },
+  });
+  try {
+    await db.insert(users).values(conformanceUserValues(userId, "level-files-probe"));
+    await db.insert(projects).values({ id: projectId, userId, name: "Level files probe" });
+    await checkLevel(app, "user");
+    await checkLevel(app, "project");
+  } finally {
+    await app.shutdown();
+  }
+} finally {
+  await db.close();
+  await dropDatabaseForUrl(url.href, []);
+}
+
+async function checkLevel(app: AppServices, level: AgentsLevel) {
+  const list: TreeList =
+    level === "project" ? { kind: "project", projectId } : { kind: "account", userId };
+  const scope = { level, userId, ...(level === "project" ? { projectId } : {}) };
+  const files = createAgentLevelFiles({
+    db,
+    documentSync: app.documentSync,
+    links: app.linkScopes,
+    treeLists: app.treeLists,
+  });
+  const txn = <T,>(run: () => Promise<T>) =>
+    runInDrizzleTransaction(
+      db,
+      { label: "probe.level_files", writeKeys: writeKeysForLists([list]) },
+      run,
+    );
+  const prepare = (changes: Changes) => files.prepareFiles({ ...scope, files: changes });
+  const apply = async (changes: Changes) => txn((await prepare(changes)).applyFiles);
+  const tree = () =>
+    app.treeLists.read({ lists: [list], view: ([{ writer }]) => writer.view(LIVE) });
+  const read = () => files.read(scope);
+  const trash = (id: string) =>
+    app.treeLists.submit({ lists: [list], make: ([{ writer }]) => writer.delete(LIVE, actor, id) });
+
+  const initial = await apply(creates(bulk));
+  expectOutcomes(initial, Object.fromEntries(bulk.map((path) => [path, "created"])));
+  assert.deepEqual(await read(), {
+    files: Object.fromEntries(bulk.map((path) => [path, path])),
+    problems: {},
+  });
+  console.log(`${level}: 160 files in one call${level === "user" ? " before opening Home" : ""}`);
+
+  const replacements = bulk.slice(0, 20);
+  const changed = await apply(
+    Object.fromEntries(
+      replacements.map((path) => [path, { base: path, target: `updated ${path}` }]),
+    ),
+  );
+  expectOutcomes(changed, Object.fromEntries(replacements.map((path) => [path, "merged"])));
+  const afterReplace = await read();
+  for (const path of replacements) {
+    assert.equal(afterReplace.files[path], `updated ${path}`);
+    assert.equal(changed[path].documentId, initial[path].documentId);
+  }
+  const unchanged = await apply({
+    [bulk[0]]: { base: `updated ${bulk[0]}`, target: `updated ${bulk[0]}` },
+  });
+  expectOutcomes(unchanged, { [bulk[0]]: "unchanged" });
+
+  const removals = bulk.slice(20, 25);
+  const edited = bulk[0];
+  const removed = await apply(
+    Object.fromEntries([...removals, edited].map((path) => [path, { base: path }])),
+  );
+  expectOutcomes(removed, {
+    ...Object.fromEntries(removals.map((path) => [path, "deleted"])),
+    [edited]: "kept",
+  });
+  const afterDelete = await tree();
+  for (const path of removals)
+    assert.equal(afterDelete.nodes.get(initial[path].documentId as string)?.trashed, true);
+  assert.equal(afterDelete.nodes.get(initial[edited].documentId as string)?.trashed, false);
+
+  const nested = `${folder}nested/`;
+  const prose = `${folder}prose.md`;
+  const binary = `${folder}binary.pdf`;
+  const folderId = (await tree()).nodes.get(initial[edited].documentId as string)?.parent;
+  assert.ok(folderId);
+  await app.treeLists.submit({
+    lists: [list],
+    make: ([{ writer }]) => {
+      writer.create(LIVE, actor, { kind: "folder", parent: folderId, name: "nested" });
+      writer.create(LIVE, actor, {
+        kind: "document",
+        parent: folderId,
+        name: "prose",
+        filetype: "markdown",
+      });
+      writer.create(LIVE, actor, {
+        kind: "file",
+        parent: folderId,
+        name: "binary.pdf",
+        blob: { storageKey: "probe", mime: "application/pdf", size: 1 },
+      });
+    },
+  });
+  const blocked = await apply({
+    [edited]: { target: "do not overwrite" },
+    [removals[0]]: { base: removals[0], target: "do not resurrect" },
+    [nested.slice(0, -1)]: { target: "do not replace a folder" },
+    [prose]: { base: "", target: "do not replace prose" },
+    [binary]: { base: "" },
+    [`${edited}/child.txt`]: { target: "do not create through a document" },
+  });
+  expectOutcomes(blocked, {
+    [edited]: "kept",
+    [removals[0]]: "kept",
+    [nested.slice(0, -1)]: "skipped",
+    [prose]: "skipped",
+    [binary]: "skipped",
+    [`${edited}/child.txt`]: "skipped",
+  });
+
+  const race = [`${nested}race/a.txt`, `${nested}race/b.txt`];
+  const extra = `${nested}race/c.txt`;
+  const [first, second, partial] = await Promise.all([
+    prepare(creates(race)),
+    prepare(creates(race)),
+    prepare(creates([...race, extra])),
+  ]);
+  const simultaneous = await Promise.all([txn(first.applyFiles), txn(second.applyFiles)]);
+  simultaneous.sort((a, b) => a[race[0]].outcome.localeCompare(b[race[0]].outcome));
+  expectOutcomes(simultaneous[0], Object.fromEntries(race.map((path) => [path, "created"])));
+  expectOutcomes(simultaneous[1], Object.fromEntries(race.map((path) => [path, "kept"])));
+  expectOutcomes(await txn(partial.applyFiles), {
+    [race[0]]: "kept",
+    [race[1]]: "kept",
+    [extra]: "created",
+  });
+  const resurrect = bulk[25];
+  const unbound = await prepare({ [resurrect]: { target: "do not create in the transaction" } });
+  await trash(initial[resurrect].documentId as string);
+  expectOutcomes(await txn(unbound.applyFiles), { [resurrect]: "kept" });
+  const afterRace = await read();
+  assert.deepEqual(
+    Object.keys(afterRace.files)
+      .filter((path) => path.startsWith(nested))
+      .sort(),
+    [...race, extra],
+  );
+  assert.equal(afterRace.files[edited], `updated ${edited}`);
+  for (const path of [...removals, resurrect]) assert.equal(afterRace.files[path], undefined);
+  assert.match(afterRace.problems[prose], /prose document/);
+  assert.match(afterRace.problems[binary], /stored file/);
+  console.log(
+    `${level}: replacement, unchanged, Trash, kept edits/missing/unbound, obstructions, two prepared creates with no twins`,
+  );
+
+  if (level === "project") {
+    const draftId = "levelprobe01";
+    const draft = { draft: draftId };
+    await insertWorks(db, {
+      id: randomUUID(),
+      projectId,
+      createdByUserId: userId,
+      name: "Drafting",
+      handle: "w1",
+      draftId,
+    });
+    const path = `${folder}live-only.txt`;
+    const draftDoc = randomUUID();
+    await app.treeLists.submit({
+      lists: [list],
+      make: ([{ writer }]) => {
+        writer.create(draft, actor, {
+          kind: "document",
+          node: draftDoc,
+          parent: folderId,
+          name: "live-only.txt",
+          filetype: "source",
+        });
+      },
+    });
+    const live = await apply({ [path]: { target: "live content" } });
+    expectOutcomes(live, { [path]: "created" });
+    assert.equal((await read()).files[path], "live content");
+    expectOutcomes(await apply({ [path]: { base: "live content" } }), { [path]: "deleted" });
+    assert.equal((await read()).files[path], undefined);
+    const draftTree = await app.treeLists.read({
+      lists: [list],
+      view: ([{ writer }]) => writer.view(draft),
+    });
+    assert.equal(draftTree.nodes.get(draftDoc)?.trashed, false);
+    console.log("project: new file and Trash are live even with a draft-only namesake");
+  }
+
+  const undoFolder = "packages/undo-probe/";
+  const fixture = Object.fromEntries(
+    Object.entries(agentFixture().files).map(([path, text]) => [undoFolder + path, text]),
+  );
+  const undoFiles = await apply(
+    Object.fromEntries(Object.entries(fixture).map(([path, text]) => [path, { target: text }])),
+  );
+  const save = async () => {
+    const [saved] = await app.agentCatalog.savePackages(userId, {
+      ...scope,
+      packages: [{ level, folder: undoFolder }],
+    });
+    assert.equal(saved.outcome, "saved", JSON.stringify(saved.findings));
+    assert.ok(saved.saveId);
+    return saved.saveId;
+  };
+  await save();
+  const undoPaths = [
+    `${undoFolder}agents/fixture-writer.md`,
+    `${undoFolder}agents/fixture-reviewer.md`,
+  ];
+  await apply(
+    Object.fromEntries(
+      undoPaths.map((path) => [
+        path,
+        { base: fixture[path], target: `${fixture[path]}\nAdded after first Save.\n` },
+      ]),
+    ),
+  );
+  const saveId = await save();
+  await trash(undoFiles[undoPaths[0]].documentId as string);
+  const undone = await app.agentCatalog.undoSave(userId, { ...scope, saveId });
+  assert.deepEqual(undone, { undone: true, reason: null });
+  const afterUndo = await read();
+  assert.equal(afterUndo.files[undoPaths[0]], undefined);
+  assert.equal(afterUndo.files[undoPaths[1]], fixture[undoPaths[1]]);
+  console.log(
+    `${level}: real Save Undo keeps the deleted file in Trash and restores the other file`,
+  );
+
+  const timing = Array.from(
+    { length: 164 },
+    (_, i) => `packages/timing/skills/skill-${i}/SKILL.md`,
+  );
+  // Keep the measured level at 164 live text files; cover folder round trips, not just many siblings.
+  const live = (await read()).files;
+  await apply(Object.fromEntries(Object.entries(live).map(([path, base]) => [path, { base }])));
+  await apply(creates(timing));
+  for (let i = 0; i < 8; i++) {
+    const begin = performance.now();
+    const result = await read();
+    const elapsed = performance.now() - begin;
+    assert.deepEqual(result.files, Object.fromEntries(timing.map((path) => [path, path])));
+    console.log(
+      `${level}: read 164 files: ${elapsed.toFixed(1)} ms (${i === 0 ? "cold texts" : "warm"})`,
+    );
+  }
+}

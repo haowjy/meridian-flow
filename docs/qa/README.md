@@ -22,6 +22,7 @@ server, or a reused database, produces regressions that vanish on a clean
 stack.
 
 - [Agents through Mars](../../apps/server/server/domains/packages/.context/qa/agents-through-mars.md): an error in an Agent file leaves that Agent out of the saved version, and one in a package manifest fails the Save; a database probe and a server gate on the mock provider.
+- [Agent level files](../../apps/server/server/domains/context/.context/qa/agent-level-files.md): batched live creates, replacements, Trash, concurrent creation and Save Undo on a fresh database.
 - [Agent Save findings](../../apps/app/src/features/agents/.context/qa/save-findings.md): grouped warnings with linked files, per-file errors, and model fallbacks in the browser.
 - [Package fetch budgets](../../apps/server/server/domains/packages/.context/qa/package-fetch.md): each shared fetch budget aborts with its own name when lowered; a probe against live GitHub.
 - [Signed-out redirects](../../apps/www/.context/qa/signed-out-redirects.md): the circle between the landing page, sign-in, sign-up and log out, with the auth bypass off.

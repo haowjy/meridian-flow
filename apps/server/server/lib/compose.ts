@@ -640,6 +640,7 @@ export async function createProductionApp(input: {
     levelFiles: createAgentLevelFiles({
       db,
       documentSync,
+      treeLists,
       links: linkScopes,
     }),
     onSaved: (userId, projectId, level) =>

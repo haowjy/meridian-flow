@@ -1,3 +1,4 @@
+import { readSegment } from "@meridian/contracts/protocol";
 import { LIVE_TREE } from "../../tree/index.js";
 import type { ContextDocument, ContextDocumentStore } from "../ports/context-document-store.js";
 
@@ -20,12 +21,14 @@ export async function levelFilePaths(store: ContextDocumentStore) {
   const occupants = new Map<string, Occupant[]>();
   const add = (dir: string, name: string, occupant: Occupant) => {
     const path = [dir, name].filter(Boolean).join("/");
-    occupants.set(path, [...(occupants.get(path) ?? []), occupant]);
+    const group = occupants.get(path);
+    if (group) group.push(occupant);
+    else occupants.set(path, [occupant]);
   };
   for (const folder of tree.folders)
     add(folderPath(folder.parentId), folder.name, { kind: "folder" });
   for (const document of tree.documents) {
-    const name = document.extension ? `${document.name}.${document.extension}` : document.name;
+    const { name } = readSegment(document.segment);
     const occupant = { kind: "document" as const, document };
     const dir = folderPath(document.folderId);
     add(dir, name, occupant);

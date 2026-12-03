@@ -1,42 +1,78 @@
 import type { AgentsLevel } from "@meridian/contracts/agents";
 import { mergeCodeText } from "../domains/collab/domain/code-merge.js";
-import type { AgentLevelFiles } from "../domains/packages/index.js";
-import type { FileChanges } from "../domains/packages/ports/agent-level-files.js";
+import type { AgentLevelFiles, FileChange } from "../domains/packages/index.js";
 
 export interface InMemoryLevelFiles extends AgentLevelFiles {
   write(level: AgentsLevel, path: string, text: string): void;
   remove(level: AgentsLevel, path: string): void;
 }
 
+function parentPaths(path: string) {
+  const parts = path.split("/");
+  return parts.slice(1).map((_, i) => parts.slice(0, i + 1).join("/"));
+}
+
 export function createInMemoryLevelFiles(): InMemoryLevelFiles {
-  const levels: Record<AgentsLevel, Record<string, string>> = { user: {}, project: {} };
+  const levels = { user: new Map<string, string>(), project: new Map<string, string>() };
+  const folders = { user: new Set<string>(), project: new Set<string>() };
+  const obstructed = (level: AgentsLevel, path: string) =>
+    folders[level].has(path) || parentPaths(path).some((parent) => levels[level].has(parent));
+  const write = (level: AgentsLevel, path: string, text: string) => {
+    for (const parent of parentPaths(path)) folders[level].add(parent);
+    levels[level].set(path, text);
+  };
+
   return {
     async read({ level }) {
-      return { files: { ...levels[level] }, problems: {} };
+      return { files: Object.fromEntries(levels[level]), problems: {} };
     },
     async prepareFiles({ level, files }) {
+      const entries = Object.entries(files);
+      const prepared = new Set(
+        entries.flatMap(([path, { base, target }]) =>
+          base === undefined &&
+          target !== undefined &&
+          !obstructed(level, path) &&
+          !levels[level].has(path)
+            ? [path]
+            : [],
+        ),
+      );
       return {
         async applyFiles() {
-          const results: FileChanges = {};
-          for (const [path, { base, target }] of Object.entries(files)) {
-            const live = levels[level][path];
-            if (live === undefined || target === undefined) {
-              results[path] = { outcome: "skipped", clashes: 0 };
-              continue;
-            }
-            const merged = mergeCodeText({ base: base ?? "", live, target });
-            levels[level][path] = merged.text;
-            results[path] = { ...merged, outcome: merged.text === live ? "unchanged" : "merged" };
-          }
-          return results;
+          return Object.fromEntries(
+            entries.map(([path, { base, target }]): [string, FileChange] => {
+              const live = levels[level].get(path);
+              if (obstructed(level, path)) return [path, { outcome: "skipped", clashes: 1 }];
+              if (live === undefined) {
+                if (target !== undefined && prepared.has(path)) {
+                  write(level, path, target);
+                  return [path, { outcome: "created", text: target, clashes: 0 }];
+                }
+              } else if (base !== undefined) {
+                if (target !== undefined) {
+                  const merged = mergeCodeText({ base, live, target });
+                  write(level, path, merged.text);
+                  return [
+                    path,
+                    { ...merged, outcome: merged.text === live ? "unchanged" : "merged" },
+                  ];
+                }
+                if (live === base) {
+                  levels[level].delete(path);
+                  return [path, { outcome: "deleted", clashes: 0 }];
+                }
+                return [path, { outcome: "kept", text: live, clashes: 0 }];
+              }
+              return [path, { outcome: "kept", clashes: 0 }];
+            }),
+          );
         },
       };
     },
-    write(level, path, text) {
-      levels[level][path] = text;
-    },
+    write,
     remove(level, path) {
-      delete levels[level][path];
+      levels[level].delete(path);
     },
   };
 }

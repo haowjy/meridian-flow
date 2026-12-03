@@ -103,10 +103,13 @@ is in the [Agent definition][definitions] and [package][packages] pages.
   offers Undo only for a latest non-Undo row with a predecessor. A first Save has no Undo.
   Save and Undo publish an agent-files hint after commit, even without document changes. Undo never creates or deletes a file. The user level's
   documents resolve from the account, not from `projectId`.
-  `prepareFiles` returns an `applyFiles` that joins the keyed transaction. A path
-  with no document, or an obstructed one (a folder, blocked ancestor, prose or binary document),
-  is `skipped` and keeps its occupant. Results carry each file's outcome, resulting text,
-  document identity and clash count.
+  `applyFiles` reads the live tree under the level's write key. With both a base and a
+  target, it merges into a text document or keeps a missing file missing. With only a
+  target it creates a file only if the path was vacant when prepared and is still
+  vacant. With only a base, it sends to Trash only a document that still holds that
+  text. A folder, blocked ancestor, prose document or stored file is skipped. Only
+  requests for new files must call `prepareFiles` outside the transaction; Undo of a
+  Save still prepares inside its transaction.
   The files query compares the raw files to the latest Save, not what `keepLastGood` would
   publish. Its `changes` list only added, edited or deleted text. An unreadable file is a finding,
   not a deletion. A package with changes or Errors is `unsaved`, even if the text matches the
