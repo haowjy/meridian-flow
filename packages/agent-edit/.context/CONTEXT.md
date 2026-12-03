@@ -38,9 +38,9 @@ write carries no ids (it writes text), so its pairing is by content only; the co
 `tool/edit-core.ts` (`createEditCore`) runs `read` and `write` on a room's Loro docs
 (`AgentEditRooms.readRoom`, one `RoomDocs` per call, freed at the call's end).
 
-- **Block identity is the block id.** Hashes are `fullHashForBlockId(id)`'s unique prefixes, and
-  `ProjectedBlock.key` / `BlockSnapshot.key` carry the id, so echo, receipts and links share one
-  path.
+- **Block identity is the block id.** `ProjectedBlock.key` and `BlockSnapshot.key` carry that
+  id through apply, echo selection and shown-link recording. The selected `DocumentView` gives
+  blocks their model-facing labels. Those labels are not identity.
 - **A write plans on what the model read**, so a word the writer deleted after that read stays
   deleted. The read's frontier is a per-doc map (`frontier.ts`, `encodeFrontierMap`), the
   reply's own batches merged in by their end version; the write plans on `docs.at(frontiers)`,
@@ -57,7 +57,7 @@ write carries no ids (it writes text), so its pairing is by content only; the co
   Otherwise the write is `uncomparable` and plans on the transcript, the document's shown blocks
   from every room. An earlier read is never used in place of the latest: the model works from the
   latest text it saw.
-- **`format: "changes"`** (`tool/draft-changes.ts`) shows each top-level block with a pending change
+- **`format: "changes"`** (`view/draft-changes.ts`) shows each top-level block with a pending change
   (`changedBlocks`, what Review changes lists) as CriticMarkup of Live's text to the draft's, a moved
   block marked `{>>moved<<}`.
   Closing delimiters in the text are escaped. On a Live chat it succeeds and says nothing waits for
@@ -72,13 +72,13 @@ write carries no ids (it writes text), so its pairing is by content only; the co
   those blocks since the read, a turn Undo of the chat's own words included), the answer says the
   text was edited since and shows it, with no instruction to write again, and the next write plans
   on it. Planning such a write on the room instead would undo edits the model never saw.
-- **A `find` names text, not blocks.** It matches the view first; when the view doesn't hold it
-  (the writer typed or restored it since, a turn Undo included) or the room no longer holds the
-  target or its restorable history, it matches the room as it is now. Text the room plainly holds is never `not_found`.
+- **An edit with `oldText` names text, not blocks.** A batch matches the view first; when the view doesn't hold some item's
+  `oldText` (the writer typed or restored it since, a turn Undo included) or the room no longer holds the
+  target or its restorable history, the whole batch matches again on the room as it is now.
 - **A frontier below the history cutoff** falls back to the transcript (`transcriptMerge`): each
-  block a stored result showed in full (`{hash, body}`, latest showing wins) is the base, the
-  model's command applied to it is ours, the room now is theirs, and the three-way content merge
-  writes the result as a whole-document replace. A block with no full showing whose writer edit
+  block a stored result showed in full (`{blockId, body}`, latest showing wins) is the base, the
+  model's command (all items in a batch) applied to it is ours, the room now is theirs, and the three-way content merge
+  writes the result as a whole-document replace. Stored blocks without ids do not count as shown. A block with no full showing whose writer edit
   came after the read is what the fallback loses; a block deleted since answers `not_found` with
   the current text.
 - **Who changed what** (`tool/observation.ts`) comes from the docs that changed since the

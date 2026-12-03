@@ -122,7 +122,7 @@ async function deriveDocumentOutputs(
 export function createCutReader(deps: { codec(): AgentEditCodecFactory }): ReadCut {
   return async (_documentId, doc) => {
     const verbatim = doc.codeFiletype !== null;
-    const read = grepBlocksOf(doc, deps.codec().markup, verbatim);
+    const read = grepBlocksOf(doc.project(), deps.codec().markup, verbatim);
     return {
       blocks: read.map(({ block, destinationFree, text }) => ({
         id: block.key,

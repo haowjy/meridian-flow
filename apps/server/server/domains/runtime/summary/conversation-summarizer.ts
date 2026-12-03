@@ -7,7 +7,6 @@ import {
   resolveCompactionTrigger,
 } from "@meridian-flow/runtime/gateway";
 import { type EventSink, emitEvent, unknownToEventPayload } from "../../observability/index.js";
-import { KEEP_OPEN_INSTRUCTION_LINES } from "../loop/compaction/important-files.js";
 import { modelResponseTimingFields } from "../loop/model-response-timing.js";
 import type { PrefixCacheState, PrefixCacheStateRequest } from "../loop/prefix-cache-state.js";
 import { systemUpdate } from "../loop/system-update.js";
@@ -24,6 +23,7 @@ import type { ToolRegistry } from "../tools/index.js";
 import { transcriptSegments } from "./transcript.js";
 
 export interface ConversationSummarizerDeps {
+  keepOpenInstructions: readonly string[];
   gateway: ModelDiscovery;
   modelCall: ModelCall;
   eventSink: EventSink;
@@ -35,6 +35,7 @@ export interface ConversationSummarizerDeps {
 }
 
 function instructionText(
+  keepOpenInstructions: readonly string[],
   instruction: "compaction" | "handoff",
   incomingAgentName?: string,
   writerRowCutoff = false,
@@ -95,7 +96,7 @@ function instructionText(
               ]
             : []),
           "",
-          ...KEEP_OPEN_INSTRUCTION_LINES,
+          ...keepOpenInstructions,
         ]
       : []),
   ].join("\n");
@@ -158,6 +159,7 @@ export function createConversationSummarizer(
         const promptFor = (writerRowCutoff = false, retainedPassages: readonly string[] = []) =>
           [
             instructionText(
+              deps.keepOpenInstructions,
               input.instruction,
               input.incomingAgentName,
               writerRowCutoff,

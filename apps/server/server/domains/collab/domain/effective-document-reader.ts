@@ -1,3 +1,4 @@
+import type { DocumentView } from "@meridian/agent-edit";
 import {
   type AgentEditCodecFactory,
   cutRevision,
@@ -14,10 +15,10 @@ import type {
   EffectiveBlocksRead,
   EffectiveDocumentReader,
   EffectiveReadVersion,
-  HashlineRead,
+  SearchBlocksRead,
   SyncError,
 } from "../contracts.js";
-import { inView, readHashlines, viewRevision } from "./document-revision.js";
+import { inView, readSearchBlocks, viewRevision } from "./document-revision.js";
 import type { MarkdownDocumentEngine } from "./markdown-document.js";
 import type { BlockText } from "./ports/block-text.js";
 import type { DocumentLinkScopes } from "./ports/document-link-scope.js";
@@ -31,6 +32,7 @@ export function createEffectiveDocumentReader(input: {
   blockText: BlockText;
   documents: Pick<MarkdownDocumentEngine, "readRoom" | "serializeVersionedDocument">;
   codec: AgentEditCodecFactory;
+  view: DocumentView;
   links: DocumentLinkScopes;
 }): Omit<EffectiveDocumentReader, "writeWorkCreatedContent"> {
   function viewOf(command: EffectiveReadInput): LinkView {
@@ -118,11 +120,18 @@ export function createEffectiveDocumentReader(input: {
         command.destination === "draft" ? command.draft : null,
       );
     },
-    readEffectiveHashlines(command) {
-      return readEffective(command, async (doc, view): Promise<HashlineRead> => {
+    readEffectiveSearchBlocks(command) {
+      return readEffective(command, async (doc, view): Promise<SearchBlocksRead> => {
         const scope = await spelling(command, doc);
         return inView(
-          readHashlines(doc, versionOf(doc), scope, input.codec, doc.codeFiletype !== null),
+          readSearchBlocks(
+            input.view,
+            doc,
+            versionOf(doc),
+            scope,
+            input.codec,
+            doc.codeFiletype !== null,
+          ),
           view,
         );
       });

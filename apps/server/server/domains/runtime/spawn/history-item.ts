@@ -1,4 +1,5 @@
 import type { ComponentBlockContent } from "@meridian/contracts/components";
+import { deferredCallTarget } from "@meridian/contracts/mcp";
 import {
   type DocumentRevisionEvidence,
   referenceOccurrenceContent,
@@ -139,10 +140,12 @@ export function describeBlock(input: {
     const result = (block.blockType === "tool_result" ? content : pair?.content) as
       | JsonObject
       | undefined;
-    const name = String(content.toolName ?? result?.toolName ?? "unknown");
+    const wireName = String(content.toolName ?? result?.toolName ?? "unknown");
+    const target = deferredCallTarget(wireName, call?.input, call?.deferredTool);
+    const name = target?.name ?? wireName;
     const registration = registry.getRegistration(name);
     const args = orderLikeSchema(
-      (call?.input ?? {}) as JsonObject,
+      (target?.arguments ?? call?.input ?? {}) as JsonObject,
       registration?.definition.inputSchema,
     ) as JsonObject;
     const policy = registration?.documentText;
@@ -169,7 +172,7 @@ export function describeBlock(input: {
       open: !result,
       isError,
       args,
-      write: !held && policy?.kind === "write",
+      write: !held && (registration?.documentCommand === true || policy?.kind === "write"),
       documents,
       ...(result
         ? {

@@ -360,34 +360,34 @@ try {
     {
       name: "tools: write deny",
       frontmatter: "tools: {write: deny}\n",
-      expect: { permission: "read", "disallowed-tools": ["write"] },
+      expect: { permission: "read", "disallowed-tools": ["edit_documents"] },
       canSave: false,
     },
     {
       name: "tools: * deny, read allow",
       frontmatter: 'tools: {"*": deny, read: allow}\n',
-      expect: { permission: "read", tools: ["read"], "disallowed-tools": ["write"] },
+      expect: { permission: "read", tools: ["read"], "disallowed-tools": ["edit_documents"] },
     },
     {
       name: "tools: * deny",
       frontmatter: 'tools: {"*": deny}\n',
-      expect: { tools: [], "disallowed-tools": ["write"] },
+      expect: { tools: [], "disallowed-tools": ["edit_documents"] },
     },
     {
       name: "tools: * deny, write allow",
       frontmatter: 'tools: {"*": deny, write: allow}\n',
-      expect: { permission: "edit", tools: ["write"] },
+      expect: { permission: "edit", tools: ["edit_documents"] },
       canSave: false,
     },
     {
       name: "tools: * deny, glob allow (Flow has no glob: met)",
       frontmatter: 'tools: {"*": deny, glob: allow}\n',
-      expect: { tools: [], "disallowed-tools": ["write"] },
+      expect: { tools: [], "disallowed-tools": ["edit_documents"] },
     },
     {
       name: "tools: * deny, bash allow (Flow has no bash: met)",
       frontmatter: 'tools: {"*": deny, bash: allow}\n',
-      expect: { tools: [], "disallowed-tools": ["write"] },
+      expect: { tools: [], "disallowed-tools": ["edit_documents"] },
     },
     {
       name: "tools: scoped mcp grant leaves the default tools available",
@@ -397,13 +397,13 @@ try {
     {
       name: "tools: * deny, read allow, grep ask (ask runs as allow)",
       frontmatter: 'tools: {"*": deny, read: allow, grep: ask}\n',
-      expect: { tools: ["read", "grep"], "disallowed-tools": ["write"] },
+      expect: { tools: ["read", "grep"], "disallowed-tools": ["edit_documents"] },
     },
     {
       name: "tools: scoped denies win over grants for write and save_agents",
       frontmatter:
         'tools: {"*": deny, read: allow, write: allow, "write(kb/**)": deny, save_agents: allow, "save_agents(x)": deny}\n',
-      expect: { tools: ["read"], "disallowed-tools": ["write", "save_agents"] },
+      expect: { tools: ["read"], "disallowed-tools": ["edit_documents", "save_agents"] },
     },
     {
       name: "tools: unmentioned write and save_agents stay available",
@@ -414,7 +414,7 @@ try {
     {
       name: "tools: write allow, edit deny",
       frontmatter: "tools: {write: allow, edit: deny}\n",
-      expect: { permission: "read", "disallowed-tools": ["write"] },
+      expect: { permission: "read", "disallowed-tools": ["edit_documents"] },
     },
   ];
   for (const [index, entry] of toolCases.entries()) {
@@ -455,9 +455,9 @@ try {
         "agents/pt2.md": agent("Own", "tools: {write: allow}\n"),
         "agents/pt3.md": agent("Other", "tools: {edit: deny}\n"),
       });
-      assert.deepEqual((await resolved("pt1"))["disallowed-tools"], ["write"]);
+      assert.deepEqual((await resolved("pt1"))["disallowed-tools"], ["edit_documents"]);
       assert.equal((await resolved("pt2"))["disallowed-tools"], undefined);
-      assert.deepEqual((await resolved("pt3"))["disallowed-tools"], ["write"]);
+      assert.deepEqual((await resolved("pt3"))["disallowed-tools"], ["edit_documents"]);
     },
   );
 

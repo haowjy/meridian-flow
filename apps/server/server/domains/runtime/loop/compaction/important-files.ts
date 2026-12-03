@@ -1,6 +1,8 @@
 import {
+  type DocumentView,
   type ReadToolInput,
-  ReadToolInputSchema,
+  ReadToolInputParser,
+  readToolInputSchema,
   splitDocumentFile,
 } from "@meridian/agent-edit/integration";
 import { documentPathKey } from "@meridian/contracts";
@@ -15,19 +17,18 @@ import type { RecordedDocuments } from "./elide.js";
 const KEEP_OPEN_HEADING = "## Documents to keep open";
 const RECENT_DOCUMENTS_COUNT = 3;
 
-export const KEEP_OPEN_INSTRUCTION_LINES = [
+export const keepOpenInstructions = (view: DocumentView) => [
   KEEP_OPEN_HEADING,
   "End the summary with this section: one JSON object of ordinary read arguments per line, most important first. No tool calls or code fences.",
   "Use the read tool's arguments exactly, including path, selectors, format and version. Name only documents this conversation showed. Leave the section empty if none apply.",
   "The read input schema is:",
-  JSON.stringify(modelToolSchema(ReadToolInputSchema)),
+  JSON.stringify(modelToolSchema(readToolInputSchema(view.descriptions))),
   "Failed or oversized reads are omitted, never retried with different arguments. The server replaces this list with the reads it actually re-shows.",
   "",
   "Example:",
   '{"path":".meridian/scratch/plan"}',
   '{"path":"Chapter 1#the-duel"}',
-  '{"path":"manuscript/Chapter 2","in":"2194"}',
-  '{"path":"manuscript/Chapter 3","in":[40,95]}',
+  ...view.descriptions.pagingExamples,
 ];
 
 export function parseImportantFiles(text: string): { summary: string; listedLines: string[] } {
@@ -125,7 +126,7 @@ export function importantFileCandidates(
     }
     const duplicate = seen.has(ref.documentId);
     seen.add(ref.documentId);
-    const parsed = ReadToolInputSchema.safeParse(value);
+    const parsed = ReadToolInputParser.safeParse(value);
     if (!parsed.success) {
       unknownUriCount++;
       continue;

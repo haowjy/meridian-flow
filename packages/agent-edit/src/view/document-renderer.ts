@@ -1,16 +1,10 @@
-import type { ParsedContent } from "@meridian/markup";
-import type { AgentEditCodec, AgentEditCodecFactory } from "../codec-adapter.js";
+import type { AgentEditCodec } from "../codec-adapter.js";
+import type { ShownLinkLedger } from "../links/shown.js";
 import type { LoroDocument } from "../model/loro-model.js";
-import type { ProjectedBlock } from "../model/types.js";
-import { hashLocateContext } from "../resolver/hash-locator.js";
-import {
-  headingSectionFragments,
-  resolveScope,
-  resolveSearchScope,
-  type ScopeResult,
-} from "../resolver/scope.js";
-import type { AgentEditBlockItem } from "./model-result.js";
-import type { ReadCommand } from "./types.js";
+import type { DocumentProjection, ProjectedBlock } from "../model/types.js";
+import type { AgentEditBlockItem } from "../tool/model-result.js";
+import type { ReadCommand } from "../tool/types.js";
+import type { DocumentView, ScopeResult } from "./document-view.js";
 
 export interface DocumentRenderAddress {
   filePath: string;
@@ -21,27 +15,23 @@ export type ReadBlockSelection =
   | {
       ok: true;
       selected: readonly ProjectedBlock[];
-      projected: readonly ProjectedBlock[];
+      projected: DocumentProjection;
     }
   | { ok: false; code: "not_found" | "invalid_write"; message: string; documentBlocks?: number };
 
 export interface RenderedRead {
   format: "full" | "outline";
-  blocks: AgentEditBlockItem[];
+  blocks: (AgentEditBlockItem & { blockId: string })[];
   documentBlocks: number;
 }
 
-export type ParseForCommandResult =
-  | { ok: true; parsed: ParsedContent }
-  | { ok: false; message: string };
-
 export function selectReadBlocks(
+  view: DocumentView,
   doc: LoroDocument,
   command: ReadCommand,
   address: DocumentRenderAddress,
 ): ReadBlockSelection {
   const projected = doc.project();
-  const scopeContext = hashLocateContext(projected);
   const scopeSelection = (result: ScopeResult): ReadBlockSelection => {
     if (result.ok) {
       const { startIndex, blocks } = result.scope;
@@ -61,18 +51,21 @@ export function selectReadBlocks(
     }
     return result;
   };
-  if (address.fragment) return scopeSelection(resolveScope(scopeContext, `#${address.fragment}`));
+  if (address.fragment)
+    return scopeSelection(view.resolve(projected, { in: `#${address.fragment}` }));
   if (command.around !== undefined) {
-    return scopeSelection(resolveSearchScope(scopeContext, undefined, command.around));
+    return scopeSelection(view.resolve(projected, { around: command.around }));
   }
-  if (command.in !== undefined) return scopeSelection(resolveScope(scopeContext, command.in));
+  if (command.in !== undefined) return scopeSelection(view.resolve(projected, { in: command.in }));
   return { ok: true, selected: projected, projected };
 }
 
 export function renderRead(
+  view: DocumentView,
   { selected, projected }: Extract<ReadBlockSelection, { ok: true }>,
-  codec: Pick<AgentEditCodec, "serializeSelection">,
+  codec: Pick<AgentEditCodec, "serializeBlockBodies">,
   format: "full" | "outline",
+  ledger?: ShownLinkLedger,
 ): RenderedRead {
   const headingBlocks =
     format === "outline" ? selected.filter((block) => block.ref.headingLevel() !== undefined) : [];
@@ -80,22 +73,21 @@ export function renderRead(
   const shown = outline ? headingBlocks : selected;
   const at = new Map(projected.map((block, index) => [block, index]));
   const picked = shown.map((block) => at.get(block) as number);
-  const entries = codec.serializeSelection(
-    projected.map((block) => block.node),
-    projected.map((block) => block.hash),
-    picked,
-  );
+  const entries = codec.serializeBlockBodies(projected.map((block) => block.node));
+  const labels = view.labels(projected);
   const items: RenderedRead["blocks"] = shown.map((block, index) => {
-    const { body, gap } = entries[index];
+    const { body, gap } = entries[picked[index]];
+    ledger?.record(block.key, block.node, body);
     const beside = !outline && index > 0 && picked[index] === picked[index - 1] + 1;
     return {
-      hash: block.hash,
+      hash: labels[picked[index]],
+      blockId: block.key,
       body,
       ...(beside && gap.length > 1 ? { gapLine: gap.slice(1, -1) } : {}),
     };
   });
   if (outline) {
-    const fragments = headingSectionFragments(hashLocateContext(projected));
+    const fragments = view.outlineSections(projected);
     items.forEach((item, index) => {
       const section = fragments.get(shown[index].ref);
       if (section !== undefined) item.section = section;
@@ -106,15 +98,4 @@ export function renderRead(
     blocks: items,
     documentBlocks: projected.length,
   };
-}
-
-export function parseForCommand(
-  codec: AgentEditCodecFactory,
-  content: string,
-): ParseForCommandResult {
-  try {
-    return { ok: true, parsed: codec.parse(content) };
-  } catch (cause) {
-    return { ok: false, message: cause instanceof Error ? cause.message : String(cause) };
-  }
 }

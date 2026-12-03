@@ -12,9 +12,8 @@
  *
  * **A document reports several passages, not one.** The list is capped because
  * a result is a way in, not the document itself; the count beside it stays
- * honest about everything the cap left out. The hash leaves through its own
- * field, never inside the excerpt, so nothing downstream has to know the
- * hashline format to show a sentence to a writer.
+ * honest about everything the cap left out. The document view’s label travels separately from the excerpt and is rendered
+ * only for the model.
  */
 import { markdownTextView } from "@meridian/agent-edit";
 import { RE2JS } from "re2js";
@@ -58,8 +57,9 @@ export function compileGrep(pattern: string, ignoreCase: boolean): Result<GrepMa
 }
 
 export interface GrepBlock {
+  blockId: string;
   body: string;
-  hash: string;
+  label: string;
   destinationFree: string;
   text: string;
   verbatim: boolean;
@@ -88,15 +88,16 @@ export async function grepBlocks(
   );
   const matches = found.map(([index, from, to]): GrepPassage => {
     const block = blocks[index] as GrepBlock;
-    const hash = block.hash ? { blockHash: block.hash } : {};
-    if (block.verbatim) return { excerpt: block.body, ...hash, term: block.text.slice(from, to) };
+    const identity = { blockId: block.blockId, ...(block.label ? { blockHash: block.label } : {}) };
+    if (block.verbatim)
+      return { excerpt: block.body, ...identity, term: block.text.slice(from, to) };
     const view = markdownTextView(block.destinationFree);
     const start = view.start[from] ?? 0;
     const end = view.end[Math.max(to, from + 1) - 1] ?? start;
     const anchor = locate(block, { start, end });
     return {
       excerpt: block.body,
-      ...hash,
+      ...identity,
       ...(anchor ? { anchor } : {}),
       term: view.text.slice(from, to),
     };

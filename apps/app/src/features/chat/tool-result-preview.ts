@@ -105,10 +105,10 @@ function grepHit(row: Record<string, JsonValue>): GrepHitRow | null {
     const anchor = matchAnchor(match);
     passages.push({
       excerpt: excerptAround(match.excerpt, anchor),
-      ...(typeof match.blockHash === "string" && match.blockHash && anchor
+      ...(typeof match.blockId === "string" && match.blockId && anchor
         ? {
             passage: {
-              blockHash: match.blockHash,
+              blockId: match.blockId,
               term: typeof match.term === "string" ? match.term : "",
             },
           }

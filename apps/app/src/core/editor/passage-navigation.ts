@@ -6,7 +6,7 @@ import {
 } from "./live-range-navigation-runtime";
 import { claimDocumentTarget } from "./reading-position-navigation";
 
-export type PassageAnchor = { blockHash: string; term: string };
+export type PassageAnchor = { blockId: string; term: string };
 
 export type PassageNavigationResult =
   | { kind: "landed" }

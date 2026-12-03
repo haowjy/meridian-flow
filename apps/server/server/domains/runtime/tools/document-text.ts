@@ -1,3 +1,4 @@
+import { writeCommandName } from "@meridian/agent-edit";
 import { documentPathKey, splitDocumentHrefSuffix } from "@meridian/contracts";
 import type { DocumentRevisionEvidence } from "@meridian/contracts/protocol";
 import type { JsonObject, JsonValue } from "@meridian/contracts/threads";
@@ -28,7 +29,9 @@ export function staleReadStub(documents: string): string {
 }
 
 function documentsLabel(changed: readonly DocumentRef[], input: JsonObject): string {
-  const { path, suffix } = splitDocumentHrefSuffix(String(input.path ?? "This document"));
+  const { path, suffix } = splitDocumentHrefSuffix(
+    String(input.path ?? input.file_path ?? "This document"),
+  );
   return (
     changed.map((ref) => ref.uri ?? ref.documentId).join(", ") || documentPathKey(path) + suffix
   );
@@ -55,30 +58,52 @@ export function showsDocumentText(result: JsonValue | undefined): boolean {
   return result.status === "returned" || (result.status === "not_found" && "blocks" in result);
 }
 
-export const writeDocumentText: DocumentTextPolicy = {
-  kind: "write",
-  elide({ input = {}, result }, changed, treatment) {
-    const documents = documentsLabel(changed, input);
-    if (showsDocumentText(result)) {
-      const { content: _content, find: _find, around: _around, ...kept } = input;
+function mutationDocumentText(tool: "edit" | "write" | "undo"): DocumentTextPolicy {
+  return {
+    kind: "write",
+    elide({ input = {}, result }, changed, treatment) {
+      const documents = documentsLabel(changed, input);
+      if (tool === "write" && input.command === "read")
+        return readDocumentText.elide({ input, result }, changed, treatment);
+      const legacy = tool === "write" ? writeCommandName(input) : undefined;
+      const command = legacy ?? tool;
+      const {
+        content: _content,
+        find: _find,
+        around: _around,
+        edits: _edits,
+        oldText: _oldText,
+        newText: _newText,
+        old_string: _oldString,
+        new_string: _newString,
+        ...kept
+      } = input;
+      const redact =
+        (!legacy && tool !== "undo") ||
+        legacy === "create" ||
+        legacy === "insert" ||
+        legacy === "replace";
+      if (showsDocumentText(result)) {
+        return {
+          ...(redact ? { input: kept } : {}),
+          text: `[edit not applied to ${documents} (${command})]`,
+        };
+      }
+      if (treatment === "history") return { text: `[edit applied to ${documents} (${command})]` };
       return {
-        ...(["create", "insert", "replace"].includes(String(input.command)) ? { input: kept } : {}),
-        text: `[edit not applied to ${documents} (${input.command})]`,
+        ...(redact ? { input: kept } : {}),
+        text:
+          treatment === "reshown"
+            ? `[Cleared at compaction: you edited ${documents} here (${command}); its current text is shown after the summary.]`
+            : `[Cleared at compaction: you edited ${documents} here (${command}); it has changed since.]`,
       };
-    }
-    if (treatment === "history") {
-      return { text: `[edit applied to ${documents} (${input.command})]` };
-    }
-    const { content: _content, find: _find, around: _around, ...kept } = input;
-    return {
-      ...(["create", "insert", "replace"].includes(String(input.command)) ? { input: kept } : {}),
-      text:
-        treatment === "reshown"
-          ? `[Cleared at compaction: you edited ${documents} here (${input.command}); its current text is shown after the summary.]`
-          : `[Cleared at compaction: you edited ${documents} here (${input.command}); it has changed since.]`,
-    };
-  },
-};
+    },
+  };
+}
+
+export const writeDocumentText = mutationDocumentText("write");
+export const editDocumentText = mutationDocumentText("edit");
+export const undoDocumentText = mutationDocumentText("undo");
 
 export const grepDocumentText: DocumentTextPolicy = {
   kind: "read",

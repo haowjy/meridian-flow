@@ -150,7 +150,9 @@ function shownIn(block: Block | undefined): ShownBlock[] {
   if (!result?.blocks) return [];
   return result.blocks.flatMap((group) =>
     group.extent === "full"
-      ? group.items.map((item) => ({ hash: item.hash, body: item.body }))
+      ? group.items.flatMap(({ blockId, body }) =>
+          typeof blockId === "string" ? [{ blockId, body }] : [],
+        )
       : [],
   );
 }

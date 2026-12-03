@@ -100,7 +100,7 @@ export function scopeEffectiveReader(
     readEffectiveBlocks: (command) =>
       scopes.within(by(command), () => access.readEffectiveBlocks(command)),
     ...created,
-    readEffectiveHashlines: (command) =>
-      scopes.within(by(command), () => access.readEffectiveHashlines(command)),
+    readEffectiveSearchBlocks: (command) =>
+      scopes.within(by(command), () => access.readEffectiveSearchBlocks(command)),
   };
 }

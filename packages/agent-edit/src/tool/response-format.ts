@@ -1,10 +1,8 @@
-import type { ApplyEchoHunk } from "../apply/types.js";
-import type { CopySummary } from "./copy-receipt.js";
 import type { InternalWriteResult } from "./internal-result.js";
 import {
   type AgentEditBlockGroup,
+  type AgentEditCopy,
   type AgentEditResultCommand,
-  modelBlockItem,
   modelResult,
 } from "./model-result.js";
 import type { WriteErrorStatus, WriteOutcome, WriteStatus } from "./types.js";
@@ -12,10 +10,11 @@ import type { WriteErrorStatus, WriteOutcome, WriteStatus } from "./types.js";
 export interface ApplySuccessResponseInput {
   revision?: string | null;
   writeId?: string;
-  echo: ApplyEchoHunk[];
+  blocks: AgentEditBlockGroup[];
   deletedBlocks?: readonly string[];
+  replacements?: number;
   documentEmpty?: boolean;
-  copied?: { summary: CopySummary; edges: readonly string[] };
+  copiedSources?: AgentEditCopy[];
 }
 
 export function formatUnchangedSuccess(): InternalWriteResult {
@@ -27,7 +26,7 @@ export function formatUnchangedSuccess(): InternalWriteResult {
 }
 
 export function formatApplySuccess(input: ApplySuccessResponseInput): InternalWriteResult {
-  const blocks = input.copied ? copiedGroups(input.copied.edges) : echoGroups(input.echo);
+  const { blocks } = input;
   const deletedHashes = input.deletedBlocks ?? [];
 
   return {
@@ -38,13 +37,12 @@ export function formatApplySuccess(input: ApplySuccessResponseInput): InternalWr
         ? {
             write: {
               ...(input.writeId ? { id: input.writeId } : {}),
+              ...(input.replacements === undefined ? {} : { replacements: input.replacements }),
               ...(deletedHashes.length > 0 ? { deletedHashes: [...deletedHashes] } : {}),
             },
           }
         : {}),
-      ...(input.copied
-        ? { copied: { from: input.copied.summary.from, blocks: input.copied.summary.blocks } }
-        : {}),
+      ...(input.copiedSources?.length ? { copied: input.copiedSources } : {}),
       ...(blocks.length > 0 ? { blocks } : {}),
       ...(input.documentEmpty ? { documentEmpty: true } : {}),
     },
@@ -63,6 +61,7 @@ export function status(
 }
 
 export function toOutcome(
+  documentView: string,
   command: AgentEditResultCommand,
   result: InternalWriteResult,
   path?: string,
@@ -77,31 +76,9 @@ export function toOutcome(
     ...(result.aheadSettlements ? { aheadSettlements: result.aheadSettlements } : {}),
     ...(result.showing ? { showing: result.showing } : {}),
     ...(result.frontier ? { frontier: result.frontier } : {}),
-    ...(result.occupied ? { occupied: true as const } : {}),
-    result: modelResult({ command, status: result.status, payload }),
+    result: modelResult({ documentView, command, status: result.status, payload }),
     status: result.status,
   };
-}
-
-function copiedGroups(edges: readonly string[]): AgentEditBlockGroup[] {
-  return edges.length > 0
-    ? [{ extent: "prefix", relation: "copied", items: edges.map(modelBlockItem) }]
-    : [];
-}
-
-function echoGroups(echo: readonly ApplyEchoHunk[]): AgentEditBlockGroup[] {
-  const groups: AgentEditBlockGroup[] = [];
-  for (const hunk of echo) {
-    const serialized = hunk.blocks.filter((block) => block.length > 0);
-    if (serialized.length === 0) continue;
-    const items = serialized.map(modelBlockItem);
-    groups.push(
-      hunk.mode === "full"
-        ? { extent: "full", relation: "changed", items }
-        : { extent: "prefix", relation: "context", items },
-    );
-  }
-  return groups;
 }
 
 export function isWriteErrorStatus(status: WriteStatus): status is WriteErrorStatus {

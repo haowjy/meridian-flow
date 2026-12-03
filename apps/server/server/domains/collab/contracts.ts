@@ -210,8 +210,9 @@ export type TurnReversalAccess = {
 
 export type VersionedDocumentRead<T> = { content: T; revision: string | null };
 
-export type HashlineBlock = {
-  hash: string;
+export type SearchBlock = {
+  blockId: string;
+  label: string;
   body: string;
   destinationFree: string;
   text: string;
@@ -219,12 +220,12 @@ export type HashlineBlock = {
   links: readonly SpelledLinkFact[];
 };
 
-export type HashlineRead = {
-  blocks: HashlineBlock[];
+export type SearchBlocksRead = {
+  blocks: SearchBlock[];
   revision: string | null;
   holder: { uri: string | null; view: LinkView };
   locate(
-    block: Pick<HashlineBlock, "body" | "destinationFree">,
+    block: Pick<SearchBlock, "body" | "destinationFree">,
     range: { start: number; end: number },
   ): { start: number; end: number } | null;
 };
@@ -391,15 +392,15 @@ export type EffectiveDocumentReader = {
     input: { documentId: DocumentId } & EffectiveReadVersion,
   ): Promise<Result<EffectiveBlocksRead, SyncError>>;
   /**
-   * One hashline per block, and per block the ref-bearing links it spells
-   * (`spelledLinks`), computed with the same scope in the same synchronous block.
+   * Each searchable block carries its view label and the ref-bearing links it spells,
+   * computed with the same scope in the same synchronous block.
    */
-  readEffectiveHashlines(
+  readEffectiveSearchBlocks(
     input: {
       documentId: DocumentId;
       threadId?: ThreadId | null;
     } & EffectiveReadVersion,
-  ): Promise<Result<HashlineRead, SyncError>>;
+  ): Promise<Result<SearchBlocksRead, SyncError>>;
   /**
    * A Work's copy's documents' first text, written into Live: a document a draft's create made is
    * plain Live text, and the pending create is its whole pending state.

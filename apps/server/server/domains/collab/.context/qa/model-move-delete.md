@@ -1,6 +1,6 @@
 # The model's create, move and delete
 
-Browser checks for the model's `write` `create`, `copy`, `move` and `delete`: in an auto-apply chat, tool rows,
+Browser checks for the model's `write`, `move` (including `copy: true`) and `delete`: in an auto-apply chat, tool rows,
 the turn card and its Undo (steps 1 to 5); in a draft-mode chat,
 the pending rows, the Work notice on the live document, Apply, Discard and the model's undo
 (steps 6 to 13). Run the stack with `MODEL_PROVIDER=mock` so `./mf mock script` drives the
@@ -14,14 +14,14 @@ model.
    auto-apply).
 2. Another Work with a draft of ch2: create the Work (`POST /api/projects/:id/works`), a chat in
    it with `./mf thread create --work w1`, switch that chat to Draft in the browser, then
-   `./mf thread send` it a mock `read` of ch2 and, in a second step, a `replace` (`"in": 2`).
+   `./mf thread send` it a mock `read` of ch2 and, in a second step, an `edit` with `oldText` and `newText` in one edit item.
    One step holding both returns "Got the latest text of".
 3. Queue each reply with `./mf mock script '<steps>' --match '<message>'` and send the
    message from the browser composer.
 
 ## Steps
 
-1. **Rename.** Script `move` `{ from: { path: "manuscript/ch1" }, path:
+1. **Rename.** Script `move` `{ from: "manuscript/ch1", to:
    "manuscript/ch1-awakening" }`. The tree shows ch1-awakening, the row reads "Moved ch1 to
    ch1-awakening", and the card "Changed 1 document" lists one row, "ch1-awakening". Open
    ch3 and activate its link (Enter on the focused chip): ch1-awakening opens. A copy into
@@ -53,11 +53,11 @@ Do not add `ask_user` to this fixture: it ends the reply and waits for an answer
 Setup: chapters `manuscript/ch1` to `ch5`; a Work "Ascension" (`w1`); a chat in it
 (`./mf thread create --work w1`) switched to draft mode, from the composer's write-mode menu or
 `./mf api POST /api/threads/<id>/controls --data '{"id":"<uuid>","control":{"kind":"write_mode","mode":"draft"}}'`.
-A `replace` in the same reply as a `read` of live ch1 lands when the draft forks, using either
-the text it found or a block hash from that read.
+An `edit` in the same reply as a `read` of live ch1 lands when the draft forks, quoting
+the text it found in `oldText`. A block hash can narrow the search.
 
 6. **Pending rows and the notice.** Script `move` ch1 → ch1-old, `delete` ch3, `move` ch5 →
-   ch6, `move` ch4 → ch5, then (next reply) a `replace` in ch1-old. The live tree keeps ch1 to
+   ch6, `move` ch4 → ch5, then (next reply) an `edit` in ch1-old. The live tree keeps ch1 to
    ch5. The dock and Work page Files list "ch1: renaming to ch1-old" with the text change
    under it, "ch3: Deleted", "ch4: renaming to ch5", and "ch5: renaming to ch6", each with
    Discard and Apply. Open live ch1: the
@@ -82,14 +82,14 @@ the text it found or a block hash from that read.
    leaves live unchanged. Script `undo` for the applied move: "Couldn't undo ch1-old"; the model
    reads `cant_undo_applied`. Script `undo` for the applied delete: it restores the same document.
    Apply another drafted delete, then use the turn card's Undo; it restores
-   the document. `write edits` lists each applied delete once. Moves and renames remain applied and cannot be
+   the document. `read` with `format: "edits"` lists each applied delete once. Moves and renames remain applied and cannot be
    undone.
 
 With more than one file, the dock's Apply sends without a prompt. The Undo notice
 counts what went to Trash.
 
 10. **One queue per item; one Discard per item.** Draft a move with a text change of ch1, ch2,
-   ch3 and ch6 (moves first, then a `read` and a `replace` of each new path in later steps), a
+   ch3 and ch6 (moves first, then a `read` and an `edit` of each new path in later steps), a
    move-only ch4 and a delete of ch5. In the browser, wrap `fetch` to delay an Apply POST with
    text groups by 3 s and log each send. The dock's ch4 line Apply moves it with no room.
    ch3's text Apply then at once its line Apply: the line's request goes out only after the
@@ -106,14 +106,14 @@ counts what went to Trash.
    `arc2`: the dock still reads "ch2: renaming to arc2/ch2". The card's Undo moves it back and
    the card expands with its draft outcome. Then script `move` ch4 → ch4b, press the card's
    Undo, and Discard all of the Work.
-12. **Create is one reversible change.** In an auto-apply chat, script `create` of
+12. **Create is one reversible change.** In an auto-apply chat, script `write` of
    `manuscript/new-chapter` with prose. The card counts the new document. Its Undo removes the
    document. Restore it from Trash and check that its prose remains. Then script a whole-document
-   `copy` and, in a later model step, `undo` the copy's path. One Undo removes the copy rather
+   copy with `move` and `copy: true`, then `undo` the copy's path in a later model step. One Undo removes the copy rather
    than leaving an empty document. Repeat after the writer replaces one of the copy's paragraphs:
    Undo reports the skipped text part and removes the document as the same edit.
-13. **Draft create is one pending item.** In a draft-mode chat, script a nonempty `create`, then
-   an empty `create`. Each turn card counts its created document, and the dock and Work Files list
+13. **Draft create is one pending item.** In a draft-mode chat, script `write` with nonempty `content`, then
+   `write` to another path with `content: ""`. Each turn card counts its created document, and the dock and Work Files list
    both. Undo each card: its row disappears from both lists, while the same active draft and
    document identity remain hidden by the draft delete fact.
 

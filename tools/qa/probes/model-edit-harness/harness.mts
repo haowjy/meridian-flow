@@ -304,8 +304,8 @@ export async function waitForKeyWaiter(h: Harness, timeoutMs = 10_000) {
 
 export const insertCall = (id: string, path: string, content: string) => ({
   id,
-  name: "write",
-  args: { command: "insert", path, content },
+  name: "edit",
+  args: { path, edits: [{ newText: content, position: "after" }] },
 });
 
 export type CaseContext = {

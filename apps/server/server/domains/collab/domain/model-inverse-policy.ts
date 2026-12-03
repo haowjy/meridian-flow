@@ -206,7 +206,7 @@ export function createModelInversePolicy(store: TurnInverseStore) {
       topEntry &&
       plan(document, query, {
         command: "undo",
-        file: document.uri,
+        path: document.uri,
         documentId: document.documentId,
       }).status === "planned";
     const lines = rows.map(

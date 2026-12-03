@@ -1,5 +1,29 @@
 import type { JsonObject, JsonValue, StoredDocumentMediaPart } from "../threads/index.js";
 
+export function deferredCallTarget(
+  name: string,
+  input: JsonValue | undefined,
+  deferredTool: JsonValue | undefined,
+): { name: string; arguments: JsonObject } | undefined {
+  if (name !== "mcp_call" || typeof deferredTool !== "string") return;
+  let wrapper = input;
+  if (typeof wrapper === "string") {
+    try {
+      wrapper = JSON.parse(wrapper) as JsonValue;
+    } catch {
+      return;
+    }
+  }
+  if (!record(wrapper) || wrapper.tool !== deferredTool) return;
+  return { name: deferredTool, arguments: record(wrapper.arguments) ? wrapper.arguments : {} };
+}
+
+function record(value: JsonValue | undefined): value is JsonObject {
+  return (
+    value !== undefined && value !== null && typeof value === "object" && !Array.isArray(value)
+  );
+}
+
 export type McpCallOutcome =
   | "answered"
   | "tool_error"

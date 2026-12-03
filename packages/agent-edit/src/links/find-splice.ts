@@ -4,10 +4,9 @@ import { walkLinkOccurrences } from "@meridian/markup/links";
 import type { OccurrenceAttrs } from "./occurrences.js";
 import { rebuildOccurrences } from "./occurrences.js";
 
-export interface FindSplice {
-  start: number;
-  oldEnd: number;
-  newEnd: number;
+export interface SpliceCut {
+  old: { start: number; end: number };
+  new: { start: number; end: number };
 }
 
 export interface SpliceRestoreInput {
@@ -16,7 +15,7 @@ export interface SpliceRestoreInput {
   oldSpans: ParsedContentWithSpans["spans"];
   newText: string;
   parsed: ParsedContentWithSpans;
-  splice: FindSplice;
+  cuts: readonly SpliceCut[];
   assignOccurrences(
     old: readonly LinkOccurrence[],
     written: readonly LinkOccurrence[],
@@ -28,7 +27,6 @@ export type SpliceFallback = "misaligned" | "coarse-spans" | "surroundings-repar
 export function restoreOutsideSplice(
   input: SpliceRestoreInput,
 ): { nodes: PMNode[] } | { fallback: SpliceFallback } {
-  const { splice } = input;
   const oldOccurrences = walkLinkOccurrences(input.oldGroup);
   const { oldSpans, parsed } = input;
   const { newText } = input;
@@ -39,49 +37,62 @@ export function restoreOutsideSplice(
   if (coarse(oldSpans, input.oldText) || coarse(parsed.spans, newText))
     return { fallback: "coarse-spans" };
 
-  const oldPrefix = countWhile(oldSpans, (span) => span.end <= splice.start);
-  const newPrefix = countWhile(parsed.spans, (span) => span.end <= splice.start);
-  const oldSuffix = countFromEnd(oldSpans, (span) => span.start >= splice.oldEnd);
-  const newSuffix = countFromEnd(parsed.spans, (span) => span.start >= splice.newEnd);
-  if (
-    oldPrefix !== newPrefix ||
-    oldSuffix !== newSuffix ||
-    oldPrefix + oldSuffix > oldOccurrences.length ||
-    newPrefix + newSuffix > newOccurrences.length
-  )
-    return { fallback: "surroundings-reparsed" };
-
   const attrs: (OccurrenceAttrs | null)[] = newOccurrences.map(() => null);
-  const twins: Array<[LinkOccurrence | undefined, number]> = [];
-  for (let index = 0; index < newPrefix; index += 1) twins.push([oldOccurrences[index], index]);
-  for (let offset = 1; offset <= newSuffix; offset += 1)
-    twins.push([oldOccurrences[oldOccurrences.length - offset], newOccurrences.length - offset]);
-  for (const [old, index] of twins) {
-    const next = newOccurrences[index];
-    if (!old || !next || old.kind !== next.kind) return { fallback: "surroundings-reparsed" };
-    attrs[index] = old.attrs;
+  const insideOld: LinkOccurrence[] = [];
+  const insideWritten: LinkOccurrence[] = [];
+  const writtenIndexes: number[] = [];
+  const oldWindows = unchangedWindows(
+    oldSpans,
+    input.cuts.map((cut) => cut.old),
+  );
+  const newWindows = unchangedWindows(
+    parsed.spans,
+    input.cuts.map((cut) => cut.new),
+  );
+
+  let oldIndex = 0;
+  let newIndex = 0;
+  while (oldIndex < oldOccurrences.length || newIndex < newOccurrences.length) {
+    const old = oldWindows[oldIndex];
+    const next = newWindows[newIndex];
+    if (old === null) {
+      insideOld.push(oldOccurrences[oldIndex++]);
+    } else if (next === null) {
+      insideWritten.push(newOccurrences[newIndex]);
+      writtenIndexes.push(newIndex++);
+    } else {
+      if (
+        !old ||
+        !next ||
+        old.window !== next.window ||
+        old.start !== next.start ||
+        old.end !== next.end ||
+        oldOccurrences[oldIndex].kind !== newOccurrences[newIndex].kind
+      )
+        return { fallback: "surroundings-reparsed" };
+      attrs[newIndex++] = oldOccurrences[oldIndex++].attrs;
+    }
   }
-  const insideOld = oldOccurrences.slice(oldPrefix, oldOccurrences.length - oldSuffix);
-  const insideWritten = newOccurrences.slice(newPrefix, newOccurrences.length - newSuffix);
   const assigned = input.assignOccurrences(insideOld, insideWritten);
   assigned.forEach((value, offset) => {
-    attrs[newPrefix + offset] = value;
+    attrs[writtenIndexes[offset]] = value;
   });
   return { nodes: rebuildOccurrences(blocks, newOccurrences, attrs) };
 }
 
+function unchangedWindows(
+  spans: readonly { start: number; end: number }[],
+  cuts: readonly { start: number; end: number }[],
+): ({ window: number; start: number; end: number } | null)[] {
+  let window = 0;
+  return spans.map(({ start, end }) => {
+    while (window < cuts.length && cuts[window].end <= start) window++;
+    if (window < cuts.length && cuts[window].start < end) return null;
+    const base = cuts[window - 1]?.end ?? 0;
+    return { window, start: start - base, end: end - base };
+  });
+}
+
 function coarse(spans: readonly { start: number; end: number }[], text: string): boolean {
   return spans.length > 0 && spans.every((span) => span.start === 0 && span.end === text.length);
-}
-
-function countWhile<T>(items: readonly T[], predicate: (item: T) => boolean): number {
-  let count = 0;
-  while (count < items.length && predicate(items[count] as T)) count += 1;
-  return count;
-}
-
-function countFromEnd<T>(items: readonly T[], predicate: (item: T) => boolean): number {
-  let count = 0;
-  while (count < items.length && predicate(items[items.length - 1 - count] as T)) count += 1;
-  return count;
 }

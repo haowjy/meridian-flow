@@ -26,10 +26,15 @@ it("records model undo and revert with model provenance", async () => {
   const { harness, view, responseId, context } = await fixture();
   try {
     const core = view.collab.agentEdit();
-    const address = { documentId: ALPHA_ID, file: "alpha.md" };
+    const address = { documentId: ALPHA_ID, path: "alpha.md" };
     expect(
       await core.write(
-        { ...address, command: "replace", find: "Beta", content: "Gamma", tool_use_id: "write" },
+        {
+          ...address,
+          command: "edit",
+          edits: [{ oldText: "Beta", newText: "Gamma" }],
+          tool_use_id: "write",
+        },
         context,
       ),
     ).toMatchObject({ status: "success" });
@@ -38,7 +43,12 @@ it("records model undo and revert with model provenance", async () => {
       status: "success",
     });
     const again = await core.write(
-      { ...address, command: "replace", find: "Beta", content: "Gamma", tool_use_id: "again" },
+      {
+        ...address,
+        command: "edit",
+        edits: [{ oldText: "Beta", newText: "Gamma" }],
+        tool_use_id: "again",
+      },
       context,
     );
     expect(again).toMatchObject({ status: "success" });
@@ -99,11 +109,10 @@ it("records writer card undo with the writer's user identity", async () => {
     expect(
       await view.collab.agentEdit().write(
         {
-          command: "replace",
+          command: "edit",
           documentId: ALPHA_ID,
-          file: "alpha.md",
-          find: "Beta",
-          content: "Gamma",
+          path: "alpha.md",
+          edits: [{ oldText: "Beta", newText: "Gamma" }],
           tool_use_id: "write",
         },
         context,
@@ -179,11 +188,10 @@ it("an already-connected live room sees the write and its Undo", async () => {
     expect(
       await view.collab.agentEdit().write(
         {
-          command: "replace",
+          command: "edit",
           documentId: ALPHA_ID,
-          file: "alpha.md",
-          find: "Beta",
-          content: "Gamma",
+          path: "alpha.md",
+          edits: [{ oldText: "Beta", newText: "Gamma" }],
           tool_use_id: "immediate",
         },
         immediate,

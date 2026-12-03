@@ -258,7 +258,11 @@ const cases: ModelEditCase[] = [
       const { thread, documentId, path } = await seedCase(h, "invalid-input", "direct");
       const child = await start();
       await child.script([
-        { toolCalls: [{ id: "call-1", name: "write", args: { command: "insert", path } }] },
+        {
+          toolCalls: [
+            { id: "call-1", name: "edit", args: { path, edits: [{ position: "after" }] } },
+          ],
+        },
         reply,
       ]);
       await send(child, h, thread);
@@ -296,7 +300,7 @@ const cases: ModelEditCase[] = [
     async run({ h, start }) {
       const { thread, documentId, path } = await seedCase(h, "timeout-before", "direct");
       const child = await start();
-      await child.timeout("write", 1000);
+      await child.timeout("edit", 1000);
       await child.arm("command.beforeClaim", "hold");
       await child.script(oneCall(path));
       await send(child, h, thread);
@@ -319,7 +323,7 @@ const cases: ModelEditCase[] = [
     async run({ h, start }) {
       const { thread, documentId, path } = await seedCase(h, "timeout-after", "direct");
       const child = await start();
-      await child.timeout("write", 1000);
+      await child.timeout("edit", 1000);
       await child.arm("command.afterClaim", "hold");
       await child.script(oneCall(path));
       await send(child, h, thread);

@@ -12,6 +12,7 @@ import { testHook } from "../../../shared/test-hooks.js";
 import { isCacheReset } from "../../threads/index.js";
 import type { ComputedModelCost } from "../costing/pricing.js";
 import { jsonContent } from "../tools/tool-content.js";
+import type { ToolCallInput } from "../tools/types.js";
 import { contentForBlockInput, localBlockFromEvent } from "./block-helpers.js";
 import { modelResponseTimingFields } from "./model-response-timing.js";
 import type { OrchestratorDeps } from "./orchestrator.js";
@@ -83,17 +84,26 @@ export async function persistModelResponse(input: {
   computedCost: ComputedModelCost;
   blockSeq: number;
   inboxAckIds: string[];
+  deferredBuiltin?: (call: ToolCallInput) => ToolCallInput | undefined;
 }): Promise<{
   responseId: string;
   updatedTurn: Turn;
   createdBlocks: Block[];
   toolCalls: ReturnType<typeof collectToolCalls>;
+  deferredBuiltins: ReadonlyMap<string, ToolCallInput>;
   nextBlockSeq: number;
 }> {
   const { deps, runInput, currentTurn, result, responseId, computedCost } = input;
   let blockSeq = input.blockSeq;
   const responseSeq = currentTurn.responseCount;
   const toolCalls = collectToolCalls(result);
+  const deferredBuiltins = new Map<string, ToolCallInput>();
+  if (input.deferredBuiltin) {
+    for (const call of toolCalls) {
+      const builtin = input.deferredBuiltin(call);
+      if (builtin) deferredBuiltins.set(call.id, builtin);
+    }
+  }
   await testHook("response.beforeStore");
   const persistedResponse = await deps.delivery.ackWithResponse(
     runInput.lease,
@@ -143,6 +153,7 @@ export async function persistModelResponse(input: {
             blockSeq++,
             response.id,
             result.provider,
+            part.type === "tool_use" ? deferredBuiltins.get(part.toolCallId)?.name : undefined,
           );
           if (blockInput) {
             const block = contentForBlockInput(blockInput);
@@ -178,6 +189,7 @@ export async function persistModelResponse(input: {
     updatedTurn: persistedResponse.result.updatedTurn,
     createdBlocks: persistedResponse.result.createdBlocks,
     toolCalls,
+    deferredBuiltins,
     nextBlockSeq: blockSeq,
   };
 }

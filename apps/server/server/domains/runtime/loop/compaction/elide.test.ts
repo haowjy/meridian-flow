@@ -1,9 +1,10 @@
+import { hashlineView } from "@meridian/agent-edit";
 import type { Block, JsonObject, Turn } from "@meridian/contracts/threads";
 import { expect, it } from "vitest";
 import { createCoreToolRegistrations } from "../../tools/core-tools.js";
 import { collectRecordedDocuments, planModelElisions } from "./elide.js";
 
-const registrations = createCoreToolRegistrations({
+const registrations = createCoreToolRegistrations(hashlineView, {
   read: async () => null,
   write: async () => null,
   work: async () => null,
@@ -30,12 +31,12 @@ function readPair(metadata: JsonObject) {
   return [
     block("call", "tool_use", {
       toolCallId: "call-id",
-      toolName: "write",
-      input: { command: "read", path: "manuscript/chapter.md" },
+      toolName: "read",
+      input: { path: "manuscript/chapter.md" },
     }),
     block("result", "tool_result", {
       toolCallId: "call-id",
-      toolName: "write",
+      toolName: "read",
       content: [{ type: "text", text: "OLD DOCUMENT" }],
       metadata,
     }),

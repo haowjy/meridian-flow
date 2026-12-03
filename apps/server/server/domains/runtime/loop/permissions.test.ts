@@ -94,6 +94,10 @@ __mergedSuite("agent-chain.test.ts", () => {
 __mergedSuite("tool-policy.test.ts", () => {
   const PRIMARY_DEFAULT = [
     "ask_user",
+    "delete",
+    "edit",
+    "move",
+    "undo",
     "ls",
     "mcp_call",
     "mcp_run",
@@ -156,7 +160,15 @@ __mergedSuite("tool-policy.test.ts", () => {
   __mergedSuite("toolsBeyondParent", () => {
     it("names the child's tools its parent lacks, never return_result", () => {
       const parent = config({ "disallowed-tools": ["write", "spawn"] });
-      expect(toolsBeyond(parent, config())).toEqual(["write", "save_agents", "spawn"]);
+      expect(toolsBeyond(parent, config())).toEqual([
+        "edit",
+        "write",
+        "move",
+        "delete",
+        "undo",
+        "save_agents",
+        "spawn",
+      ]);
       expect(toolsBeyond(parent, config({ tools: ["read", "return_result"] }))).toEqual([]);
     });
   });

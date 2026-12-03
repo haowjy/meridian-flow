@@ -10,13 +10,30 @@ View][view]; undo and revert are in [Agent Editing and Reversal][reversal].
 
 ## Identity and targeting
 
+| Change | Edit item |
+| --- | --- |
+| Replace or remove text | Quote it in `oldText` (it can span paragraphs). Give `newText`, or `newText: ""` to remove. Narrow the search with `in` (a hash or range), `around` (near a hash), or `path#heading-slug`. |
+| Insert new text or copy blocks | Give `position: "before"` or `"after"` and `newText` or `from`. Insert beside `oldText` (new text only) or a single block named by `in`; otherwise insert at a document or section edge. |
+| Replace or remove a whole section | Give `path#heading-slug` and `newText`, or `newText: ""` to remove. The heading bounds the replacement. |
+
+A block hash alone cannot replace or remove text, including when supplied as a path fragment.
+
 - Navigation targets and echo targeting store a block's id, never the displayed hash, which is
-  the shortest sibling-unique prefix and can change width. Only the rendered cut chooses the
-  display hash.
-- A find write rewrites only its matches. It splices the content into the serialized
-  block group, reparses it, and word-diffs each match's text window on its own
-  (`cutTextWindows`), so a word outside the match anchors nothing and a word inside it that
-  the model kept is not written; a find whose windows can't be mapped is word-diffed over
+  the shortest sibling-unique prefix and can change width. The view chooses labels for a particular cut.
+- A batch resolves every item against one snapshot. Text matches that touch the same
+  blocks are spliced together before parsing and lowering; independently lowered offsets
+  in one paragraph would shift under each other. Overlapping spans fail with their item
+  indexes; inserts at one point follow array order. The core applies the plan and records
+  one receipt, or saves nothing.
+- A text edit matches the Markdown view exactly before trying the quote with its view prefixes stripped or
+  folding typographic punctuation and spaces. Folding keeps the source offsets and never
+  changes the replacement text. After mapping the match to source offsets, the resolver
+  clips it to the first and last block bodies it actually overlaps. The blank lines that
+  separate blocks in the view count for matching but are not replaced when they sit at the
+  match's edges; blank lines between two matched block bodies are replaced.
+  The resolver reparses each spliced block group and word-diffs
+  each match's window (`cutTextWindows`). A word outside the match anchors nothing and a word
+  inside it that the model kept is not written. If windows can't be mapped, it word-diffs
   the whole block.
 - The model's text is parsed where it lands, never alone. Every parse of it (a write's
   content, a find's spliced group and the windows cut in it, `shownNode`'s round trip) takes
@@ -106,11 +123,9 @@ View][view]; undo and revert are in [Agent Editing and Reversal][reversal].
 - Equal serialized content does not preserve CRDT identity or history, so rebuilding an
   existing copy from Markdown as a merge path loses both.
 
-A model's whole-file `create` or `copy` with `overwrite` plans against the
-same observed cut as other text commands. Without a usable cut, an identical
-replacement can answer unchanged, but a different replacement to a nonempty
-document uses the existing create-beside rule. The command reports the new
-address instead of deleting text the model could not have seen.
+A whole-file write uses the model's comparable read, or merges against fully shown
+blocks when that read can't be checked out. Without either, it replaces the document as
+it stands. The existing path keeps its identity; a write does not make a second document.
 
 ## Room copies
 
@@ -122,7 +137,11 @@ address instead of deleting text the model could not have seen.
 ## Results and lifecycle
 
 - `renderAgentEditResult` is the only path from typed result to model text. Hosts keep
-  the typed value beside the rendered text and never parse text back.
+  the typed value beside the rendered text and never parse text back. The result stores the
+  chosen view's labels (`hash` and `deletedHashes` in the v1 envelope), so re-rendering doesn't
+  relabel an old reference from today's document order. A block item's `blockId` is used as
+  evidence, not printed. A result leads with a sentence and keeps the status, handle, version
+  and block lines as compact facts.
 - Echo text is verbatim and exact-matchable: truncation may drop a suffix but never
   normalizes what it keeps, because a whitespace-collapsing cleanup breaks the model's
   retry on text it was just shown (find-all deletion legitimately leaves double spaces).
@@ -144,10 +163,10 @@ address instead of deleting text the model could not have seen.
   a later response reusing an ID is a new attempt. The package keeps no idempotency of its own.
 - Copies pass nodes from host read results rather than reading source documents inside
   the kernel, so whitespace and blank paragraphs survive and copied blocks receive fresh
-  identities.
-- `move`, `delete` and `restore` are on `WriteToolInputSchema` but not `WriteCommandSchema`: they
-  change where a document lives, so the host runs them and reports through the same
-  envelope.
+  identities. The host passes each batch copy under the index of the item that names it.
+- The engine accepts `edit`, `create`, `undo` and `revert`. The host handles the
+  namespace commands `move` (including from Trash) and `delete` and reports
+  through the same envelope.
 
 [view]: https://github.com/haowjy/meridian-flow-docs/blob/main/kb/wiki/collaboration/model-view.md
 [reversal]: https://github.com/haowjy/meridian-flow-docs/blob/main/kb/wiki/collaboration/agent-editing-and-reversal.md

@@ -45,7 +45,8 @@ export type EditorOf = (unit: number) => string | undefined;
 export interface ProjectedBlock {
   ref: LoroBlock;
   key: string;
-  hash: string;
-  fullHash: string;
   node: Block;
 }
+
+declare const fullProjection: unique symbol;
+export type DocumentProjection = readonly ProjectedBlock[] & { readonly [fullProjection]: true };

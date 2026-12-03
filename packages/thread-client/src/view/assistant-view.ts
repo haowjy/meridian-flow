@@ -19,7 +19,7 @@ import {
   visibleReasoningText,
 } from "./partition-turn";
 import { type FoldDigest, foldDigest } from "./thinking-digest";
-import { agentsSaved, workReceipt } from "./tool-command";
+import { agentsSaved, isDocumentWriteTool, workReceipt } from "./tool-command";
 import { isToolViewVisible } from "./tool-view-visibility";
 
 export type ViewRun =
@@ -61,7 +61,7 @@ export function viewAssistantTurn(turn: Pick<Turn, "blocks" | "status">): Assist
   if (cached?.status === turn.status) return cached.view;
   const blocks = [...turn.blocks].sort((a, b) => a.sequence - b.sequence);
   const direct = directResultsForTurn(blocks);
-  const segments = groupDeliverySegments(blocks);
+  const segments = groupDeliverySegments(blocks, turn.status === "streaming");
   const tools = segments.flatMap((segment) =>
     segment.kind === "tool" ? [segment.tool] : segment.kind === "tool-run" ? segment.tools : [],
   );
@@ -77,7 +77,7 @@ export function viewAssistantTurn(turn: Pick<Turn, "blocks" | "status">): Assist
       const receipt = workReceipt(tool);
       return receipt ? [receipt] : [];
     }),
-    wroteDocuments: tools.some((tool) => tool.toolName === "write"),
+    wroteDocuments: tools.some((tool) => isDocumentWriteTool(tool.toolName)),
     agentsSaved: tools.flatMap(agentsSaved),
   };
   cache.set(turn.blocks, { status: turn.status, view });

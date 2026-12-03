@@ -50,7 +50,7 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
           documentIds: [documentId as never],
           destination: "live",
         });
-        const read = await collab.readEffectiveHashlines({
+        const read = await collab.readEffectiveSearchBlocks({
           documentId: documentId as never,
           threadId: THREAD_ID as never,
           destination: "live",

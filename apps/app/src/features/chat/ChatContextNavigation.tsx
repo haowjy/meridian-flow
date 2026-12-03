@@ -2,7 +2,7 @@ import { createContext, type ReactNode, useContext } from "react";
 import type { LinkTarget } from "@/core/editor/links";
 import type { FollowPolicy } from "@/features/links";
 
-export type ContextPassageAnchor = { blockHash: string; term: string };
+export type ContextPassageAnchor = { blockId: string; term: string };
 
 export type OpenContextUri = (uri: string, passage?: ContextPassageAnchor) => void;
 export type CanOpenContextUri = (uri: string) => boolean;
