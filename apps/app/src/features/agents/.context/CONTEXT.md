@@ -45,6 +45,13 @@ revisions.
 - Copy spells the levels `.agents/` and `~/.agents/`. `areaOf` (`context-schemes.ts`) names a path of the writer's level
   `~/.agents/...` wherever a location is printed.
 
+A definition reading uses the same one code block as Source. Mars gives the body boundary and
+writes YAML values; the second parser supplies ranges only. Verify both the expected frontmatter
+and the unchanged body before dispatch. For two keys, dispatch the later range first as two
+single-step transactions in one Undo step: the Loro writer otherwise replaces the unchanged
+text between the edits. A field control derives list changes and rebases text input against the
+reading at dispatch, not the reading that first drew the control.
+
 ## Diff since the last save
 
 - `PackageChanges` is the one list of a package's files added, changed and deleted since its last

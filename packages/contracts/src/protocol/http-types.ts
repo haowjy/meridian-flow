@@ -259,6 +259,7 @@ export const forkThreadRequestSchema = z
 export const modelTierSchema = z.enum(["primary", "experimental"]);
 
 export const modelListSchema = z.object({
+  aliases: z.record(z.string(), z.string()),
   reasoningLevels: z.array(z.string()),
   models: z.array(
     z.object({
