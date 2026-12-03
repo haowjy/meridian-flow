@@ -11,6 +11,7 @@ import { MediaResolutionError } from "../ports/media-resolver.js";
 import { appendSubagentActivityForToolChangeBestEffort } from "../spawn/activity-event.js";
 import { admitRun } from "../spawn/run-admission.js";
 import { wrappedBuiltinCall } from "../tools/mcp-tools.js";
+import type { ResolvedToolSurface } from "../tools/types.js";
 import { emitWrongCall } from "../tools/wrong-call.js";
 import { prepareAdoptedWriterTurn, prepareBoundaryRequest } from "./boundary-preparation.js";
 import type { CompactionDecision } from "./compaction/decision.js";
@@ -67,7 +68,7 @@ type BuiltGenerateRequest = {
   thread: Thread;
   resolvedModel: AssembledNextTurnContext["resolvedModel"];
   agentContext: AssembledNextTurnContext["agentContext"];
-  held: ReturnType<typeof resolveHeldTools>;
+  held: ResolvedToolSurface;
 };
 
 function buildGenerateRequestFromAssembled(input: {
