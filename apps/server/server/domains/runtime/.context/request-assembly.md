@@ -2,9 +2,8 @@
 
 This context covers the Agent, system prompt, history, and cache hints sent to a
 model. A thread's cached prefix (system prompt, advertised tools, and history)
-changes at named prompt epochs, image-removal breaks, the one `skill` tool join
-after a user's first `/skill`, and when a model switch or deploy changes its live
-hints.
+changes at named prompt epochs, image-removal breaks, and when a model switch
+or deploy changes its live hints.
 Rationale: the [frozen prefix][kb-frozen-prefix], which also covers
 cache warmth.
 
@@ -56,8 +55,7 @@ handoff whose inherited bake is stale, starts unbaked.
 The composed prompt layers the Agent body, additive overlay, frozen Work
 context, available skills/descriptions, preloaded skill bodies, named spawn
 roster (each subagent's model choices and `when` notes), the connections' catalogue (only when the thread's policy has `mcp_call`; its
-connections are saved in the bake as `bakedConnections`, and a subagent takes its parent's bake in
-effect), tools held but not advertised (the bake lists them by name and advertises
+connections are saved in the bake as `bakedConnections`, and a subagent takes its parent's held connections), tools held but not advertised (the bake lists them by name and advertises
 `mcp_describe` and `mcp_call` even without connections; see [deferred tools](tools.md#registry-and-result-boundary)),
 document dialect, plain-path guidance, and the subagent report
 instruction last. Bound `skills.load` bodies are baked into the first prompt;
@@ -90,8 +88,10 @@ model gets the delta in conversation, not in the prefix. Dispatch uses the
 turn's full snapshot for that run. Later requests use the latest snapshot after
 the bake on the active path. A failed or stopped reply does not carry its
 announcement forward. A fork takes the snapshot through its cutoff; a handoff
-takes just the bake and announces the delta on its first run. Compaction takes
-a fresh bake and drops old notices from the retained tail.
+takes just the bake and announces the delta on its first run. History
+projection keeps notices only for the effective bake. A pending Agent swap
+drops all old notices in both preview and request assembly; a completed
+compaction or swap does the same for its new bake.
 
 Request preparation loads Agent, prefix, history and reference state once, then
 can render the prepared context again with the optional Scratch-update marker.

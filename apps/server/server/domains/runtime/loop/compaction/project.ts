@@ -1,9 +1,10 @@
 import { referenceOccurrenceContent } from "@meridian/contracts/protocol";
-import type { Block, JsonObject, PromptBake, Turn } from "@meridian/contracts/threads";
+import type { Block, JsonObject, PromptBake, Thread, Turn } from "@meridian/contracts/threads";
 import { z } from "zod";
 import type { PromptBakeRepository } from "../../../threads/index.js";
 import {
   activeCompaction,
+  bakeIdInEffect,
   type CompactionPlanMetadata,
   CompactionPlanMetadataCodec,
   classifyHistoryItem,
@@ -236,10 +237,11 @@ export function projectCompactedHistory(
 export async function projectActiveHistoryWithBakes(
   turns: readonly Turn[],
   blocks: readonly Block[],
-  threadRef: string | null,
+  thread: Pick<Thread, "id" | "ref" | "initialPromptBakeId">,
   promptBakes: Pick<PromptBakeRepository, "findById">,
-  activeBakeId?: PromptBake["id"] | null,
+  { startsNewEpoch = false } = {},
 ): Promise<ActiveHistoryProjection> {
+  const activeBakeId = startsNewEpoch ? null : bakeIdInEffect(thread, turns);
   const unseen = inactiveToolUpdateIds(turns, activeBakeId);
   if (unseen.size) {
     turns = turns.filter((turn) => !unseen.has(turn.id));
@@ -249,5 +251,5 @@ export async function projectActiveHistoryWithBakes(
   const bake = compaction?.promptBakeId
     ? await promptBakes.findById(compaction.promptBakeId)
     : null;
-  return projectActiveHistory(turns, blocks, threadRef, bake);
+  return projectActiveHistory(turns, blocks, thread.ref, bake);
 }

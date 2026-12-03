@@ -497,7 +497,7 @@ else
         return await projectActiveHistoryWithBakes(
           context.turns,
           context.blocks,
-          fork.ref,
+          fork,
           rig.repos.promptBakes,
         );
       }

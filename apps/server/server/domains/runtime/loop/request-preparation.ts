@@ -86,7 +86,7 @@ async function prepareBaseRequest(input: PrepareRequestInput): Promise<PreparedR
     (creditedIds ??= projectActiveHistoryWithBakes(
       input.turns,
       input.blocks,
-      input.thread.ref,
+      input.thread,
       input.promptBakes ?? input.deps.repos.promptBakes,
     ).then((projection) => [...projection.creditedBlockIds]));
   const { blocks, events, evidence } =

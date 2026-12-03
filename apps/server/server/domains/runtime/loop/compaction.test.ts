@@ -476,7 +476,7 @@ describe("planCompaction", () => {
     const projected = await projectActiveHistoryWithBakes(
       [...turns, compaction],
       [...blocks, compactionBlock("summary", compaction.id)],
-      "c20",
+      thread("c20"),
       noPromptBakes,
     );
     const context = buildContext({ thread: thread("c20"), ...projected });
@@ -560,7 +560,7 @@ describe("planCompaction", () => {
       projectActiveHistoryWithBakes(
         [...turns, secondCompaction],
         [...blocks, compactionBlock("second-summary", secondCompaction.id)],
-        "c100",
+        thread("c100"),
         noPromptBakes,
       ),
     ).resolves.toHaveProperty("turns");
@@ -576,7 +576,7 @@ describe("projectActiveHistoryWithBakes", () => {
       projectActiveHistoryWithBakes(
         [malformed],
         [compactionBlock("bad-props", malformed.id)],
-        "c12",
+        thread("c12"),
         noPromptBakes,
       ),
     ).rejects.toThrow();
@@ -587,7 +587,7 @@ describe("projectActiveHistoryWithBakes", () => {
       props: { summary: "missing fields" },
     });
     await expect(
-      projectActiveHistoryWithBakes([validMetadata], [badProps], "c12", noPromptBakes),
+      projectActiveHistoryWithBakes([validMetadata], [badProps], thread("c12"), noPromptBakes),
     ).rejects.toThrow();
   });
 
@@ -599,7 +599,7 @@ describe("projectActiveHistoryWithBakes", () => {
     const projected = await projectActiveHistoryWithBakes(
       [earlier, answer, compaction, after],
       [compactionBlock("summary", compaction.id)],
-      "c12",
+      thread("c12"),
       noPromptBakes,
     );
     expect(projected.turns.map((projectedTurn) => projectedTurn.id)).toEqual([
@@ -611,7 +611,7 @@ describe("projectActiveHistoryWithBakes", () => {
     const emptied = await projectActiveHistoryWithBakes(
       [alone, turn("after2", 5, "user")],
       [compactionBlock("summary2", alone.id)],
-      "c12",
+      thread("c12"),
       noPromptBakes,
     );
     expect(emptied.turns.map((projectedTurn) => projectedTurn.id)).toEqual([
@@ -663,7 +663,7 @@ describe("compaction-owned elisions", () => {
     const projected = await projectActiveHistoryWithBakes(
       [old, pin, reply, c, late],
       blocks,
-      "c1",
+      thread("c1"),
       noPromptBakes,
     );
     expect(projected.blocks.find((b) => b.id === "read")?.content).toEqual(replacement);
@@ -679,7 +679,7 @@ describe("compaction-owned elisions", () => {
       const uncompacted = await projectActiveHistoryWithBakes(
         [old, pin, reply, { ...c, status }, late],
         blocks,
-        "c1",
+        thread("c1"),
         noPromptBakes,
       );
       expect(uncompacted.blocks).toEqual(blocks);
@@ -691,7 +691,7 @@ describe("compaction-owned elisions", () => {
         await projectActiveHistoryWithBakes(
           [old, pin, reply, c, late, next],
           [...blocks, compactionBlock("next-summary", next.id, "Next summary")],
-          "c1",
+          thread("c1"),
           noPromptBakes,
         )
       ).blocks.find((b) => b.id === "read")?.content,

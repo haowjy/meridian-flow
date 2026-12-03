@@ -65,19 +65,30 @@ export async function bakeAt(
   return bakeById(deps, bakeId);
 }
 
+export function bakeIdInEffect(
+  thread: Pick<Thread, "id" | "initialPromptBakeId">,
+  path: readonly Turn[],
+): PromptBake["id"] | null {
+  let boundary: Turn | undefined;
+  for (const turn of path) {
+    if (
+      turn.threadId === thread.id &&
+      turn.status === "complete" &&
+      turn.promptBakeId &&
+      (!boundary || turn.position > boundary.position)
+    )
+      boundary = turn;
+  }
+  return boundary?.promptBakeId ?? thread.initialPromptBakeId ?? null;
+}
+
 export async function bakeInEffect(
   deps: PromptEpochReader,
   thread: Pick<Thread, "id" | "initialPromptBakeId">,
   knownLocalTurns?: readonly Turn[],
 ): Promise<PromptBake | null> {
   const localTurns = knownLocalTurns ?? (await deps.turns.listByThread(thread.id as ThreadId));
-  const latestLocalTurn = [...localTurns]
-    .sort((left, right) => left.position - right.position)
-    .at(-1);
-  const bakeId = latestLocalTurn
-    ? bakeIdAt(localTurns, latestLocalTurn.id, thread.initialPromptBakeId ?? null)
-    : (thread.initialPromptBakeId ?? null);
-  return bakeById(deps, bakeId);
+  return bakeById(deps, bakeIdInEffect(thread, localTurns));
 }
 
 async function bakeById(deps: PromptEpochReader, id: string | null): Promise<PromptBake | null> {
@@ -154,7 +165,7 @@ function updateWasShown(metadata: { replyTurnId: string }, replies: ReplyStatuse
 
 export function inactiveToolUpdateIds(
   activePath: readonly Turn[],
-  bakeId?: PromptBake["id"] | null,
+  bakeId: PromptBake["id"] | null,
 ): Set<string> {
   let replies: ReplyStatuses | undefined;
   const unseen = new Set<string>();
@@ -162,8 +173,7 @@ export function inactiveToolUpdateIds(
     if (!isToolUpdateTurn(turn)) continue;
     replies ??= replyStatuses(activePath);
     const metadata = ToolUpdatesMetadataCodec.parse(turn.metadata);
-    if ((bakeId !== undefined && metadata.bakeId !== bakeId) || !updateWasShown(metadata, replies))
-      unseen.add(turn.id);
+    if (metadata.bakeId !== bakeId || !updateWasShown(metadata, replies)) unseen.add(turn.id);
   }
   return unseen;
 }
@@ -190,10 +200,6 @@ export async function readHeldSurface(
   cutoff?: Turn,
 ): Promise<HeldToolSurface | null> {
   const path = await loadThreadConversationTurns(deps, thread, cutoff?.id as TurnId | undefined);
-  const bake = await bakeInEffect(
-    deps,
-    thread,
-    path.filter((turn) => turn.threadId === thread.id),
-  );
+  const bake = await bakeInEffect(deps, thread, path);
   return bake ? heldSurfaceAt(bake, path) : null;
 }

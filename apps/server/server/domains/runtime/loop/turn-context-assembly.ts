@@ -278,7 +278,6 @@ export async function prepareNextTurnContext(
   let pendingBake: AssembledNextTurnContext["pendingBake"];
   let held: HeldToolSurface;
   let pendingToolUpdate: PendingToolUpdate | undefined;
-  let activeBakeId: PromptBake["id"] | null = null;
   const baked = thread.initialPromptBakeId != null;
 
   if (isThreadPromptFrozen(thread)) {
@@ -289,7 +288,7 @@ export async function prepareNextTurnContext(
         promptBakes: input.promptBakes,
       },
       thread,
-      input.turns.filter((turn) => turn.threadId === thread.id),
+      input.turns,
     );
     if (!bake) throw new Error(`Prompt bake not found: ${thread.initialPromptBakeId}`);
     if (input.allowPromptRebake && !sameAgent(bake.agent, agentContext.agent)) {
@@ -300,7 +299,6 @@ export async function prepareNextTurnContext(
       bakedWorkBinding = bakeContent.workBinding;
       held = bakedToolSurface(bakeContent);
     } else {
-      activeBakeId = bake.id;
       systemPrompt = bake.composedSystemPrompt;
       bakedWorkBinding = bake.workBinding;
       tools = declaredTools(bake);
@@ -332,7 +330,6 @@ export async function prepareNextTurnContext(
       thread = result.thread;
       if (!isThreadPromptFrozen(thread))
         throw new Error("Thread prompt freeze returned an unfrozen thread");
-      activeBakeId = result.bake.id;
       systemPrompt = result.bake.composedSystemPrompt;
       bakedWorkBinding = result.bake.workBinding;
       held = bakedToolSurface(result.bake);
@@ -355,9 +352,9 @@ export async function prepareNextTurnContext(
   const activeHistory = await projectActiveHistoryWithBakes(
     input.turns,
     input.blocks,
-    input.thread.ref,
+    thread,
     input.promptBakes,
-    activeBakeId,
+    { startsNewEpoch: pendingBake !== undefined },
   );
   if (resolvedModel?.wire === "anthropic") {
     const beforeSwap = reasoningBeforeAgentSwap(input.turns, pendingBake?.kind === "swap");

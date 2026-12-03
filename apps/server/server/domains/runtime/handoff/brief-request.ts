@@ -31,7 +31,7 @@ export async function generateHandoffBrief(
   const projection = await projectActiveHistoryWithBakes(
     context.turns,
     context.blocks,
-    source.ref,
+    source,
     deps.repos.promptBakes,
   );
   let requestInHand: GenerateRequest;

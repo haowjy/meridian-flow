@@ -51,7 +51,7 @@ export async function executeCompaction({
   const projection = await projectActiveHistoryWithBakes(
     allTurns,
     allBlocks,
-    thread.ref,
+    thread,
     deps.repos.promptBakes,
   );
   const changed = await changedDocumentUris({

@@ -37,6 +37,7 @@ export {
   bakeAt,
   bakedToolSurface,
   bakeIdAt,
+  bakeIdInEffect,
   bakeInEffect,
   declaredTools,
   type HeldToolSurface,
