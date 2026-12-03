@@ -9,14 +9,12 @@ import {
   CJK_CODE_POINT_TOKEN_RATES,
   estimateRequestTokens,
   planCompaction,
-  projectActiveHistoryWithBakes,
+  projectActiveHistory,
   resolveCompactionTrigger,
 } from "./compaction/index.js";
 import { buildContext } from "./context-builder.js";
 import { messageTurnFor } from "./inbox-context.js";
 import type { InboxMessage } from "./ports.js";
-
-const noPromptBakes = { findById: async () => null };
 
 const THREAD_ID = "thread-1" as ThreadId;
 
@@ -404,7 +402,7 @@ describe("planCompaction", () => {
     expect(plan.minimalTailTokens).toBeGreaterThanOrEqual(30);
   });
 
-  it("does not let an old tool group make forty later chat exchanges too large", async () => {
+  it("does not let an old tool group make forty later chat exchanges too large", () => {
     const turns: Turn[] = [];
     const blocks: Block[] = [];
     const oldRequest = messageTurnFor(
@@ -473,11 +471,10 @@ describe("planCompaction", () => {
       plan.compactedThrough?.turnId ?? oldAnswer.id,
       plan.pinnedRequests.at(-1)?.id ?? turns.at(-2)?.id ?? oldRequest.id,
     );
-    const projected = await projectActiveHistoryWithBakes(
+    const projected = projectActiveHistory(
       [...turns, compaction],
       [...blocks, compactionBlock("summary", compaction.id)],
       thread("c20"),
-      noPromptBakes,
     );
     const context = buildContext({ thread: thread("c20"), ...projected });
     expect(context.messages.at(-1)?.role).toBe("assistant");
@@ -518,7 +515,7 @@ describe("planCompaction", () => {
     expect(plan.pinnedRequests.at(-1)?.id).toBe("turn-1998");
   });
 
-  it("plans a second compaction only after the active compaction cut", async () => {
+  it("plans a second compaction only after the active compaction cut", () => {
     const firstRequest = turn("first-request", 1, "user");
     const firstAnswer = turn("first-answer", 2, "assistant");
     const secondRequest = turn("second-request", 3, "user");
@@ -556,51 +553,46 @@ describe("planCompaction", () => {
       plan.compactedThrough.turnId,
       (plan.pinnedRequests.at(-1) as Turn).id,
     );
-    await expect(
-      projectActiveHistoryWithBakes(
+    expect(
+      projectActiveHistory(
         [...turns, secondCompaction],
         [...blocks, compactionBlock("second-summary", secondCompaction.id)],
         thread("c100"),
-        noPromptBakes,
       ),
-    ).resolves.toHaveProperty("turns");
+    ).toHaveProperty("turns");
   });
 });
 
-describe("projectActiveHistoryWithBakes", () => {
-  it("throws instead of hiding malformed completed compactions", async () => {
+describe("projectActiveHistory", () => {
+  it("throws instead of hiding malformed completed compactions", () => {
     const malformed = compactionTurn("broken", 3, "request", "request", "complete", {
       metadata: { malformed: true } as JsonObject,
     });
-    await expect(
-      projectActiveHistoryWithBakes(
+    expect(() =>
+      projectActiveHistory(
         [malformed],
         [compactionBlock("bad-props", malformed.id)],
         thread("c12"),
-        noPromptBakes,
       ),
-    ).rejects.toThrow();
+    ).toThrow();
 
     const validMetadata = compactionTurn("bad-block", 3, "request", "request");
     const badProps = block("bad-props", validMetadata.id, 0, "custom", {
       kind: "compaction",
       props: { summary: "missing fields" },
     });
-    await expect(
-      projectActiveHistoryWithBakes([validMetadata], [badProps], thread("c12"), noPromptBakes),
-    ).rejects.toThrow();
+    expect(() => projectActiveHistory([validMetadata], [badProps], thread("c12"))).toThrow();
   });
 
-  it("projects a compaction whose pin and cut were handed back", async () => {
+  it("projects a compaction whose pin and cut were handed back", () => {
     const earlier = turn("earlier", 1, "user");
     const answer = turn("answer", 2, "assistant");
     const compaction = compactionTurn("c", 4, "gone", "gone", "complete", { prevTurnId: "gone" });
     const after = turn("after", 5, "user");
-    const projected = await projectActiveHistoryWithBakes(
+    const projected = projectActiveHistory(
       [earlier, answer, compaction, after],
       [compactionBlock("summary", compaction.id)],
       thread("c12"),
-      noPromptBakes,
     );
     expect(projected.turns.map((projectedTurn) => projectedTurn.id)).toEqual([
       "c:summary",
@@ -608,11 +600,10 @@ describe("projectActiveHistoryWithBakes", () => {
     ]);
 
     const alone = compactionTurn("c2", 4, "gone", "gone", "complete", { prevTurnId: "gone" });
-    const emptied = await projectActiveHistoryWithBakes(
+    const emptied = projectActiveHistory(
       [alone, turn("after2", 5, "user")],
       [compactionBlock("summary2", alone.id)],
       thread("c12"),
-      noPromptBakes,
     );
     expect(emptied.turns.map((projectedTurn) => projectedTurn.id)).toEqual([
       "c2:summary",
@@ -622,7 +613,7 @@ describe("projectActiveHistoryWithBakes", () => {
 });
 
 describe("compaction-owned elisions", () => {
-  it("substitutes only the active complete C retained tail, never later blocks", async () => {
+  it("substitutes only the active complete C retained tail, never later blocks", () => {
     const old = turn("old", 0, "user");
     const pin = turn("pin", 1, "user");
     const reply = turn("reply", 2, "assistant");
@@ -660,12 +651,7 @@ describe("compaction-owned elisions", () => {
       compactionBlock("summary", c.id, "Summary"),
       { ...block("reshown", c.id, 1, "text", reshown), textContent: "manuscript/chapter" },
     ];
-    const projected = await projectActiveHistoryWithBakes(
-      [old, pin, reply, c, late],
-      blocks,
-      thread("c1"),
-      noPromptBakes,
-    );
+    const projected = projectActiveHistory([old, pin, reply, c, late], blocks, thread("c1"));
     expect(projected.blocks.find((b) => b.id === "read")?.content).toEqual(replacement);
     expect(projected.blocks.find((b) => b.id === "late-read")?.content).toEqual(raw);
     expect([...projected.creditedBlockIds].sort()).toEqual(["late-read", "reshown"]);
@@ -676,24 +662,20 @@ describe("compaction-owned elisions", () => {
       ).slice(1, -1),
     );
     for (const status of ["pending", "error", "cancelled"] as const) {
-      const uncompacted = await projectActiveHistoryWithBakes(
+      const uncompacted = projectActiveHistory(
         [old, pin, reply, { ...c, status }, late],
         blocks,
         thread("c1"),
-        noPromptBakes,
       );
       expect(uncompacted.blocks).toEqual(blocks);
       expect(uncompacted.creditedBlockIds).toEqual(new Set(blocks.map((b) => b.id)));
     }
     const next = compactionTurn("next", 6, "old", "pin");
     expect(
-      (
-        await projectActiveHistoryWithBakes(
-          [old, pin, reply, c, late, next],
-          [...blocks, compactionBlock("next-summary", next.id, "Next summary")],
-          thread("c1"),
-          noPromptBakes,
-        )
+      projectActiveHistory(
+        [old, pin, reply, c, late, next],
+        [...blocks, compactionBlock("next-summary", next.id, "Next summary")],
+        thread("c1"),
       ).blocks.find((b) => b.id === "read")?.content,
     ).toEqual(raw);
   });

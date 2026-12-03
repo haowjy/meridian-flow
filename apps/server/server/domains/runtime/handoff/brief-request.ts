@@ -6,7 +6,7 @@ import {
   HandoffSeedMetadataCodec,
   loadThreadConversationContext,
 } from "../../threads/index.js";
-import { projectActiveHistoryWithBakes } from "../loop/compaction/index.js";
+import { projectActiveHistory } from "../loop/compaction/index.js";
 import { changedDocumentUris } from "../loop/compaction-revisions.js";
 import type { OrchestratorDeps } from "../loop/orchestrator.js";
 import { prepareRequestContext } from "../loop/request-preparation.js";
@@ -28,12 +28,7 @@ export async function generateHandoffBrief(
   const source = await deps.repos.threads.findByIdIncludingDeleted(metadata.sourceThreadId);
   if (!source) throw new Error("Handoff source is missing");
   const context = await loadThreadConversationContext(deps.repos, source, metadata.cutoffTurnId);
-  const projection = await projectActiveHistoryWithBakes(
-    context.turns,
-    context.blocks,
-    source,
-    deps.repos.promptBakes,
-  );
+  const projection = projectActiveHistory(context.turns, context.blocks, source);
   let requestInHand: GenerateRequest;
   try {
     const prepared = await prepareRequestContext({

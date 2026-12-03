@@ -14,7 +14,7 @@ import {
   type ThreadRepositories,
 } from "../../threads/index.js";
 import { extraInputMillicredits, type ModelTokenRateSource } from "../costing/pricing.js";
-import { projectActiveHistoryWithBakes } from "./compaction/index.js";
+import { projectActiveHistory } from "./compaction/index.js";
 import {
   createPrefixCacheStateService,
   derivePrefixCacheState,
@@ -174,15 +174,9 @@ export async function previewThreadSwap(
       contextDegradation = "history_converted";
     } else if (reasoningMayDrop) {
       const effectiveBake = await bakeInEffect(repos, thread, context.turns);
-      const active = await projectActiveHistoryWithBakes(
-        context.turns,
-        context.blocks,
-        thread,
-        repos.promptBakes,
-        {
-          startsNewEpoch: effectiveBake !== null && !sameAgent(effectiveBake.agent, candidateAgent),
-        },
-      );
+      const active = projectActiveHistory(context.turns, context.blocks, thread, {
+        startsNewEpoch: effectiveBake !== null && !sameAgent(effectiveBake.agent, candidateAgent),
+      });
       const previouslyStripped =
         (lastSetup?.wire ?? previousModel?.wire) === "anthropic"
           ? reasoningBeforeAgentSwap(context.turns, false)

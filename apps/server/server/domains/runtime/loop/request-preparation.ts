@@ -15,7 +15,7 @@ import {
   CompactionPreparationError,
   decideCompaction,
 } from "./compaction/decision.js";
-import { projectActiveHistoryWithBakes } from "./compaction/index.js";
+import { projectActiveHistory } from "./compaction/index.js";
 import { hasUncompactedCompactionNotes, prepareCompactionNotes } from "./compaction/notes-step.js";
 import { frontierLookup } from "./frontier-recording.js";
 import { createLocalTurn } from "./local-turn.js";
@@ -81,14 +81,11 @@ export async function prepareRequestContext(input: PrepareRequestInput): Promise
 }
 
 async function prepareBaseRequest(input: PrepareRequestInput): Promise<PreparedRequest> {
-  let creditedIds: Promise<string[]> | undefined;
+  let creditedIds: string[] | undefined;
   const requestCreditedIds = () =>
-    (creditedIds ??= projectActiveHistoryWithBakes(
-      input.turns,
-      input.blocks,
-      input.thread,
-      input.promptBakes ?? input.deps.repos.promptBakes,
-    ).then((projection) => [...projection.creditedBlockIds]));
+    (creditedIds ??= [
+      ...projectActiveHistory(input.turns, input.blocks, input.thread).creditedBlockIds,
+    ]);
   const { blocks, events, evidence } =
     input.readReferences === false
       ? { blocks: input.blocks, events: [], evidence: NO_REFERENCE_EVIDENCE }

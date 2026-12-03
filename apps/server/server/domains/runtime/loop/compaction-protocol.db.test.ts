@@ -25,7 +25,7 @@ import { bytesMedia } from "./__tests__/media-test-support.js";
 import { scriptedSummarizer } from "./__tests__/scripted-summarizer.js";
 import { scriptedGateway } from "./__tests__/test-gateway.js";
 import { keepOpenInstructions } from "./compaction/important-files.js";
-import { projectActiveHistoryWithBakes } from "./compaction/project.js";
+import { projectActiveHistory } from "./compaction/project.js";
 import type { DeliveryBoundary, RunStartBoundary } from "./delivery/runtime-delivery.js";
 import { createOrchestrator } from "./orchestrator.js";
 import { createPrefixCacheStateService } from "./prefix-cache-state.js";
@@ -321,7 +321,14 @@ else
       });
       const run = await rig.orchestrator.prepare({
         threadId: rig.threadId,
-        tools: [],
+        tools: [
+          {
+            type: "function",
+            name: "thread_history",
+            description: "Read earlier turns.",
+            inputSchema: { type: "object", properties: {} },
+          },
+        ],
         userText: "Continue Chapter",
         userBlocks: [
           { type: "text", text: "Continue " },
@@ -341,19 +348,20 @@ else
         "manuscript/chapter",
       ]);
       const c = await rig.repos.turns.findById(run.executionTurnId);
+      if (!c) throw new Error("Expected the completed compaction turn");
       expect(c).toMatchObject({
         role: "compaction",
         status: "complete",
         metadata: { elisions: expect.any(Array) },
       });
-      expect(c!.promptBakeId).not.toBeNull();
-      expect((c!.metadata as JsonObject).elisions).toHaveLength(5);
+      expect(c.promptBakeId).not.toBeNull();
+      expect((c.metadata as JsonObject).elisions).toHaveLength(5);
       const first = rig.gateway.requests[0];
       const before = rig.summarizer.calls[0].requestInHand!;
       expect(first.messages[0]).toEqual(before.messages[0]);
       expect(first.messages[1]).not.toEqual(before.messages[1]);
       expect(JSON.stringify(first.messages[1])).toContain(
-        "Summary of this conversation's earlier turns",
+        "Summary of this conversation's earlier turns (still readable with thread_history)",
       );
       const bytes = promptBytes(first);
       for (const text of [
@@ -378,8 +386,8 @@ else
         promptHintsFor: () => [],
         compactionPolicyFor: rig.deps.compactionPolicyFor,
         thread,
-        turns: turns.filter((t) => t.position <= c!.position),
-        blocks: blocks.filter((b) => turns.find((t) => t.id === b.turnId)!.position <= c!.position),
+        turns: turns.filter((t) => t.position <= c.position),
+        blocks: blocks.filter((b) => turns.find((t) => t.id === b.turnId)!.position <= c.position),
         agentRevisions: rig.deps.agentRevisions,
         agentCatalog: { followRemovedModel: async (_userId, _projectId, _thread, bound) => bound },
         threads: rig.repos.threads,
@@ -406,6 +414,14 @@ else
         JSON.stringify(first.messages),
       );
       expect(promptBytes(rig.gateway.requests[1])).not.toContain("STALE-READ TEXT");
+      expect(promptBytes(rig.gateway.requests[1])).toContain(
+        "Built-ins no longer available: thread_history.",
+      );
+      const afterToolUpdate = await loadThreadConversationContext(rig.repos, thread);
+      const projected = projectActiveHistory(afterToolUpdate.turns, afterToolUpdate.blocks, thread);
+      expect(projected.blocks.find((b) => b.turnId === `${c.id}:summary`)?.textContent).toContain(
+        "Summary of this conversation's earlier turns (still readable with thread_history)",
+      );
       rig.setThreshold(12_000);
       rig.deps.documentRevisions.current = async ({ documentIds }) =>
         new Map(documentIds.map((id) => [id, "newer"]));
@@ -494,12 +510,7 @@ else
       });
       async function projected(fork: typeof source) {
         const context = await loadThreadConversationContext(rig.repos, fork);
-        return await projectActiveHistoryWithBakes(
-          context.turns,
-          context.blocks,
-          fork,
-          rig.repos.promptBakes,
-        );
+        return projectActiveHistory(context.turns, context.blocks, fork);
       }
       const before = JSON.stringify(await projected(forkBefore));
       rig.deps.documentRevisions.current = async ({ documentIds }) =>

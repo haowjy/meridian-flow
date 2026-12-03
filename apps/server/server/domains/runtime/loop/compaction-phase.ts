@@ -8,7 +8,7 @@ import {
   CompactionFailureError,
   CompactionPreparationError,
 } from "./compaction/decision.js";
-import { projectActiveHistoryWithBakes, projectCompactedHistory } from "./compaction/index.js";
+import { projectActiveHistory, projectCompactedHistory } from "./compaction/index.js";
 import { changedDocumentUris } from "./compaction-revisions.js";
 import {
   completeCompactionCurrent,
@@ -48,12 +48,7 @@ export async function executeCompaction({
   recordResponses: (rows: SummaryResponse[], summarizer: SummaryOutcome["summarizer"]) => void;
   settleResponses: (rows: SummaryResponse[]) => Promise<void>;
 }) {
-  const projection = await projectActiveHistoryWithBakes(
-    allTurns,
-    allBlocks,
-    thread,
-    deps.repos.promptBakes,
-  );
+  const projection = projectActiveHistory(allTurns, allBlocks, thread);
   const changed = await changedDocumentUris({
     threadId: input.threadId,
     projection,
