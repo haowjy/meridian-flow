@@ -3,6 +3,7 @@ import type { JsonValue } from "@meridian/contracts/protocol";
 import type { ToolView } from "@meridian/thread-client";
 import {
   agentsSaved,
+  documentTarget,
   documentToolFailed,
   documentToolReturned,
   humanizeSkillSlug,
@@ -123,6 +124,13 @@ const COMMAND_DESCRIPTORS: Record<ToolCommand, CommandDescriptor> = {
     phrases: moveTenses,
     failureVerb: () => t`Couldn't move`,
     pathlessTitle: () => t`Moved a document`,
+    expand: "none",
+  },
+  restore: {
+    Icon: Undo2,
+    phrases: restoreTenses,
+    failureVerb: () => t`Couldn't restore`,
+    pathlessTitle: () => t`Restored a document`,
     expand: "none",
   },
   delete: {
@@ -375,13 +383,23 @@ function documentTenses(
   };
 }
 
+export function isWholeDocumentCopy(tool: ToolView): boolean {
+  const input = toolInputObject(tool);
+  return (
+    (tool.toolName === "write" && stringInput(input, "command") === "copy") ||
+    (tool.toolName === "move" && input.copy === true)
+  );
+}
+
 function copyTenses(tool: ToolView): ToolActivityVocabulary {
   const input = toolInputObject(tool);
   const from = sourcePath(input);
-  const destination = documentTarget(input);
+  const wholeDocument = isWholeDocumentCopy(tool);
+  const destination = wholeDocument
+    ? movedTo(tool)
+    : (settledDocumentPath(tool) ?? documentTarget(input));
   if (!from) return documentTenses(tool, t`Copying`, t`Copied`);
   const source = documentDisplayName(from);
-  const wholeDocument = stringInput(input, "command") === "copy";
   const active = wholeDocument ? t`Copying ${source} to` : t`Copying from ${source} into`;
   const complete = wholeDocument ? t`Copied ${source} to` : t`Copied from ${source} into`;
   if (!destination) return tenses(`${active}…`, complete);
@@ -392,12 +410,23 @@ function copyTenses(tool: ToolView): ToolActivityVocabulary {
   };
 }
 
+function restoreTenses(tool: ToolView): ToolActivityVocabulary {
+  const file = movedTo(tool) ?? sourcePath(toolInputObject(tool));
+  if (!file) return tenses(t`Restoring…`, t`Restored`);
+  const name = documentDisplayName(file);
+  return {
+    active: { verb: t`Restoring`, parameter: `${name}…` },
+    complete: { verb: t`Restored`, parameter: name },
+  };
+}
+
 export function settledDocumentPath(tool: ToolView): string | undefined {
   const command = toolCommand(tool);
   if (
     tool.status !== "complete" ||
     (command !== "undo" &&
       command !== "move" &&
+      command !== "restore" &&
       command !== "create" &&
       command !== "edit" &&
       command !== "copy")
@@ -447,10 +476,6 @@ function copiedOnly(tool: ToolView): boolean {
       ? moved.made
       : 0;
   return Array.isArray(tree.copied) && tree.copied.length > 0 && made === 0;
-}
-
-function documentTarget(input: Record<string, JsonValue>): string | undefined {
-  return stringInput(input, "path") ?? stringInput(input, "uri") ?? stringInput(input, "file");
 }
 
 export function failureOrReturnedVerb(tool: ToolView): string {

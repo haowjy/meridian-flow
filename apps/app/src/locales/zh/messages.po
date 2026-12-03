@@ -2322,6 +2322,7 @@ msgstr ""
 msgid "Couldn’t rename this Work"
 msgstr ""
 
+#: src/features/chat/command-descriptor.ts
 #: src/features/project/shell/sidebar/ChatsBody.tsx
 msgid "Couldn't restore"
 msgstr ""
@@ -5447,20 +5448,33 @@ msgstr ""
 msgid "Restore to {destinationName}"
 msgstr ""
 
+#: src/features/chat/command-descriptor.ts
+msgid "Restored"
+msgstr ""
+
 #: src/features/project/context/use-tree-notice-words.tsx
 msgid "Restored {count} items from Trash just now"
+msgstr ""
+
+#: src/features/chat/command-descriptor.ts
+msgid "Restored a document"
 msgstr ""
 
 #: src/features/project/context/use-tree-notice-words.tsx
 msgid "Restored from Trash just now"
 msgstr ""
 
+#: src/features/chat/command-descriptor.ts
 #: src/features/project/work/WorkCollection.tsx
 msgid "Restoring"
 msgstr ""
 
 #: src/features/project/chat/ChatScreen.tsx
 msgid "Restoring chat…"
+msgstr ""
+
+#: src/features/chat/command-descriptor.ts
+msgid "Restoring…"
 msgstr ""
 
 #: src/features/project/sharing/ShareSpaceDialog.tsx
@@ -6614,8 +6628,24 @@ msgid "This agent doesn't have that tool."
 msgstr "这个智能体没有该工具。"
 
 #: src/features/chat/tool-failure.tsx
+msgid "This agent doesn't have the delete tool."
+msgstr ""
+
+#: src/features/chat/tool-failure.tsx
+msgid "This agent doesn't have the edit tool."
+msgstr ""
+
+#: src/features/chat/tool-failure.tsx
+msgid "This agent doesn't have the move tool."
+msgstr ""
+
+#: src/features/chat/tool-failure.tsx
 msgid "This agent doesn't have the read tool."
 msgstr "这个智能体没有读取工具。"
+
+#: src/features/chat/tool-failure.tsx
+msgid "This agent doesn't have the undo tool."
+msgstr ""
 
 #: src/features/chat/tool-failure.tsx
 msgid "This agent doesn't have the write tool."

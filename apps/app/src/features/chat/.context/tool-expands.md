@@ -26,7 +26,7 @@ The caller knows the tool, so it calls that tool's normalizer.
 | Intent | What did it look at, or mean to write? | Row expands | Tool input and the typed read result |
 | Outcome | What changed in my manuscript? | Turn edits receipt | Lineage and inverse receipts |
 
-A write expand reads `tool.input.content`, never the content: the content is what the model
+A write expand reads the submitted text (`tool.input.content`, or `edits[].newText` for `edit`), never the result content: the content is what the model
 saw, the typed result is a receipt, and a write can succeed as a tool call and still be
 superseded downstream. Rendering its output as a change would assert something that may
 not have landed.
@@ -36,9 +36,9 @@ Intent and outcome are told apart by material, not a label.
 
 ## Contents
 
-A copy, `move`, `delete`, `remove` and `undo` have no expand; the title carries
+A copy, `move`, `restore`, `delete`, `remove` and `undo` have no expand; the title carries
 the source. `delete`'s title has no door, since the old address may hold another document.
-`read` shows the passage that came back, `create`/`insert`/`replace` the submitted
+`read` shows the passage that came back, `write`/`edit` (and legacy `create`/`insert`/`replace`) the submitted
 content, and `ls` a record of what the model received: the tree panel already browses, so
 folders carry no affordance.
 
