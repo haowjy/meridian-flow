@@ -3,6 +3,7 @@ import { Trans } from "@lingui/react/macro";
 import type { AgentFiles } from "@meridian/contracts/agents";
 import type { AgentFields as MarsAgentFields } from "@meridian-flow/mars-schema";
 import type { Editor } from "@tiptap/core";
+import { X } from "lucide-react";
 import { useState } from "react";
 import { SegmentedTabs } from "@/components/ui/segmented-tabs";
 import { AgentModelsField } from "./AgentModelsField";
@@ -121,7 +122,19 @@ export function AgentFields({
               },
             ]}
           />
-          {effectiveRole === null ? (
+          {effectiveRole !== null && editable && !held ? (
+            <button
+              type="button"
+              onClick={() => handleRoleChange(null)}
+              aria-label={t`Clear role`}
+              className="focus-ring inline-flex h-7 items-center gap-1 rounded-md px-2 text-xs text-muted-foreground transition-colors hover:bg-ink-fill hover:text-foreground max-md:min-h-11 max-md:px-2.5 coarse:min-h-11 coarse:px-2.5"
+            >
+              <X aria-hidden className="size-3" />
+              <span>
+                <Trans>Clear</Trans>
+              </span>
+            </button>
+          ) : effectiveRole === null ? (
             <span className="text-xs text-muted-foreground">
               <Trans>Not set — in the chat picker and available to other Agents</Trans>
             </span>
@@ -182,7 +195,10 @@ export function AgentFields({
         reading={reading}
         ownedKeys={AGENT_OWNED_KEYS}
         findings={findings.get("other")}
+        editable={editable}
+        held={held}
         flashed={flashedFields.has("other")}
+        write={write}
         onRevealKey={onRevealKey}
       />
     </>

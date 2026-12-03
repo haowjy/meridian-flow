@@ -128,7 +128,10 @@ export function SkillFields({
         reading={reading}
         ownedKeys={SKILL_OWNED_KEYS}
         findings={findings.get("other")}
+        editable={editable}
+        held={held}
         flashed={flashedFields.has("other")}
+        write={write}
         onRevealKey={onRevealKey}
       />
     </>
