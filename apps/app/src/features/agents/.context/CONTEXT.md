@@ -65,7 +65,7 @@ revisions.
   in files at once. Its Save state compares raw files to the saved revision and comes only from
   the files query. A rejected edit stays Unsaved; the previous usable revision of that file stays
   in use, if it has one. Only Errors stop a file from saving. Warnings, such as a model list
-  that falls through to Flow's default or `save_agents` without `write`, appear in the editor and
+  that falls through to Flow's default or `save_agents` without document edit access, appear in the editor and
   the Save result. "Unavailable" describes runtime problems, not a rejected edit.
 - `PackageSave` is the same action on every surface. It stays available while there are changes,
   even with Errors or a partial result. The result chip takes the place of the changed-file

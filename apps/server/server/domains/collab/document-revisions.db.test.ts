@@ -155,7 +155,6 @@ async function fixture(
         command: "create",
         file: "alpha.md",
         documentId: ALPHA_ID,
-        overwrite: true,
         content: "Agent revision.",
       },
       {

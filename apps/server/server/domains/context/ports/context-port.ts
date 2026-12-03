@@ -236,7 +236,6 @@ export type WriteProvenance =
   | { type: "system" };
 
 export interface ContextWriteOptions {
-  sourceExtension?: string;
   origin?: WriteProvenance;
   documentId?: string;
   metadata?: DocumentCreationMetadata;

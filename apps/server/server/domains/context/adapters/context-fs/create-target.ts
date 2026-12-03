@@ -20,9 +20,8 @@ export type CreateTarget = {
   suffix?: string;
 };
 
-export type CreateTargetInput = {
+type CreateTargetInput = {
   parsedFilename?: ParsedDocumentFilename;
-  sourceExtension?: string;
 };
 
 function parseTarget(
@@ -33,9 +32,7 @@ function parseTarget(
   const { dir, filename } = splitPath(path);
   if (!filename) return Err({ code: "io_error", message: "Cannot create source root" });
   if (input.parsedFilename) return Ok({ dir, parsed: input.parsedFilename });
-  const parsed = documentFilenameAt(sourceAddress(scheme, path), {
-    sourceExtension: input.sourceExtension,
-  });
+  const parsed = documentFilenameAt(sourceAddress(scheme, path));
   return parsed.ok ? Ok({ dir, parsed: parsed.value }) : Err(parsed.error);
 }
 

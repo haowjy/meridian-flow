@@ -1,6 +1,6 @@
 # The model's create, move and delete
 
-Browser checks for the model's `write` `create`, `copy`, `move` and `delete`: in an auto-apply chat, tool rows,
+Browser checks for the model's `write`, `move` (including `copy: true`) and `delete`: in an auto-apply chat, tool rows,
 the turn card and its Undo (steps 1 to 5); in a draft-mode chat,
 the pending rows, the Work notice on the live document, Apply, Discard and the model's undo
 (steps 6 to 13). Run the stack with `MODEL_PROVIDER=mock` so `./mf mock script` drives the
@@ -82,7 +82,7 @@ the text it found or a block hash from that read.
    leaves live unchanged. Script `undo` for the applied move: "Couldn't undo ch1-old"; the model
    reads `cant_undo_applied`. Script `undo` for the applied delete: it restores the same document.
    Apply another drafted delete, then use the turn card's Undo; it restores
-   the document. `write edits` lists each applied delete once. Moves and renames remain applied and cannot be
+   the document. `read` with `format: "edits"` lists each applied delete once. Moves and renames remain applied and cannot be
    undone.
 
 With more than one file, the dock's Apply sends without a prompt. The Undo notice

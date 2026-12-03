@@ -45,11 +45,12 @@ is in the [Agent definition][definitions] and [package][packages] pages.
 - Flow stores Mars's Agent and model-entry `sandbox` settings but does not apply them: there
   is no shell sandbox. Author document access with `tools` instead. Ordinary Flow tools stay
   available when unnamed, even if the file grants other tools. `"*": deny` opts into an allow-list;
-  then document editing needs an unscoped grant. Flow projects both `write` and `edit` to `write`,
+  then document editing needs an unscoped grant. Flow projects `edit`, `write`, `move`, `delete`, `undo` and `edit_documents` to
+  the single `edit_documents` capability,
   which also edits Work notes and Agent files. A deny on either capability wins.
   A path-scoped write grant is ignored with a Warning and leaves existing write access unchanged.
   The binding derives its read/edit cap from this projection. The current chain caps
-  document and Work mutations. The turn also drops `write` and `save_agents` for a read chain.
+  document and Work mutations. A read chain drops all five document mutation tools and `save_agents`.
 - Mars projects `tools` for `meridian-flow`; Flow fills the gaps for tools it publishes that
   Mars doesn't map. A tool neither recognizes is ignored with a Warning. A deny that cannot be
   scoped is broadened to a whole-tool deny with a Warning; an unscopable grant is not applied.
@@ -126,8 +127,8 @@ is in the [Agent definition][definitions] and [package][packages] pages.
   `model-invocable: false`. Model availability is checked at spawn, not while the graph is built.
   Preloads ignore both skill invocation flags; offering a model activation or a writer's slash
   invocation still checks the respective flag.
-- `save_agents` is in the default tool catalog and requires `write`. An explicit allow-list
-  must grant both tools. If a rule grants `save_agents` without `write`, the Agent gets a
+- `save_agents` is in the default tool catalog and requires the document edit capability. An explicit allow-list
+  must grant both. If a rule grants `save_agents` without `edit_documents`, the Agent gets a
   Warning and cannot use the tool. Calls must name the packages to save; there is no "all" target.
 - `files` is read from the files, not the saves: every level's Agent and skill file, winner or not,
   with its reasons (errors only), its `change` since the saved version, whether the writer picks it (`pickable`: false for a subagent or a model-only skill, which are not

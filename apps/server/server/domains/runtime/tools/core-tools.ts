@@ -1,14 +1,25 @@
 import {
   type AgentEditResultCommand,
   type AgentEditResultV1,
-  agentEditResultCommand,
+  DeleteToolInputSchema,
   DOCUMENT_NAMES_DESCRIPTION,
+  type DocumentToolCommand,
   DocumentVersionSchema,
+  documentToolCommand,
+  EditToolInputSchema,
+  MoveToolInputSchema,
   modelResult,
   ReadToolInputSchema,
   renderAgentEditResult,
-  ServerWriteCommandSchema,
+  toDeleteCommand,
+  toEditCommand,
+  toMoveCommand,
+  toUndoCommand,
+  toWriteCommand,
+  UndoToolInputSchema,
+  WriteFileToolInputSchema,
 } from "@meridian/agent-edit/integration";
+import { DOCUMENT_MUTATION_TOOLS } from "@meridian/contracts/agents";
 import {
   askUserInputSchema,
   type QuestionAskPayload,
@@ -22,14 +33,26 @@ import {
   normalizeWorkStatus,
 } from "@meridian/contracts/works";
 import { z } from "zod";
-import { grepDocumentText, readDocumentText, writeDocumentText } from "./document-text.js";
+import {
+  editDocumentText,
+  grepDocumentText,
+  readDocumentText,
+  undoDocumentText,
+  writeDocumentText,
+} from "./document-text.js";
 import { renderGrepResult } from "./grep-result.js";
 import { documentHistorySummary, workHistorySummary } from "./history-summaries.js";
 import { isInvalidArgumentsResult, renderInvalidArguments } from "./invalid-arguments.js";
 import { renderLsResult } from "./ls-result.js";
 import { modelToolSchema } from "./model-tool-schema.js";
 import { renderAsText, textContent } from "./tool-content.js";
-import type { RequestToolHandlerContext, ToolExecutionError, ToolRegistration } from "./types.js";
+import type {
+  RequestToolHandlerContext,
+  ToolExecutionError,
+  ToolHandler,
+  ToolHandlerContext,
+  ToolRegistration,
+} from "./types.js";
 import { renderWorkResult } from "./work-result.js";
 
 const WorkRefSchema = z
@@ -130,74 +153,103 @@ export const WorkCommandSchema = z.discriminatedUnion("command", [
 
 export type WorkCommand = z.output<typeof WorkCommandSchema>;
 
-const LsToolInputSchema = z
-  .object({
-    path: z
-      .string()
-      .min(1)
-      .describe("Folder path, e.g. `/` or `manuscript/`; omit to list all available roots.")
-      .optional(),
-    verbose: z.boolean().describe("Add each file's size and when it was last edited.").optional(),
-    version: DocumentVersionSchema.optional(),
-  })
-  .strict();
+function withAliases<T extends z.ZodType>(schema: T, aliases: Record<string, string>) {
+  return z.preprocess((input) => {
+    if (!input || typeof input !== "object" || Array.isArray(input)) return input;
+    const fields = { ...input } as Record<string, unknown>;
+    for (const [alias, canonical] of Object.entries(aliases)) {
+      if (!(canonical in fields) && alias in fields) fields[canonical] = fields[alias];
+      delete fields[alias];
+    }
+    return fields;
+  }, schema);
+}
+
+const LsToolInputSchema = withAliases(
+  z
+    .object({
+      path: z
+        .string()
+        .min(1)
+        .describe("Folder path, e.g. `/` or `manuscript/`; omit to list all available roots.")
+        .optional(),
+      glob: z.string().min(1).describe("Only paths matching this glob.").optional(),
+      verbose: z.boolean().describe("Add each file's size and when it was last edited.").optional(),
+      version: DocumentVersionSchema.optional(),
+    })
+    .strict(),
+  { dir_path: "path", pattern: "glob" },
+);
 export type LsToolInput = z.output<typeof LsToolInputSchema>;
 
-const GrepToolInputSchema = z
-  .object({
-    pattern: z
-      .string()
-      .min(1)
-      .max(512)
-      .describe(
-        "RE2 regular expression, ripgrep's dialect: no lookaround or backreferences. Matches each line of document text as `read` shows it; `^` and `$` anchor lines. Case-sensitive unless `-i`. Link destinations are not searched.",
-      ),
-    path: z
-      .string()
-      .min(1)
-      .describe("Path to search under, e.g. kb/, kb/protocols or a document.")
-      .optional(),
-    glob: z
-      .string()
-      .min(1)
-      .describe(
-        "Only paths below the source folder matching this glob, e.g. lore/** or *chapter-0*.",
-      )
-      .optional(),
-    output_mode: z
-      .enum(["content", "files_with_matches", "count"])
-      .describe(
-        "content (default): matching passages with block hashes. files_with_matches: file paths only. count: file paths with match counts.",
-      )
-      .optional(),
-    "-i": z.boolean().describe("Ignore case.").optional(),
-    head_limit: z
-      .number()
-      .int()
-      .min(1)
-      .max(500)
-      .describe("Most files returned; default 50. The result says how many matched in all.")
-      .optional(),
-    verbose: z.boolean().describe("Show each matching block in full.").optional(),
-    version: DocumentVersionSchema.optional(),
-  })
-  .strict();
+const GrepToolInputSchema = withAliases(
+  z
+    .object({
+      pattern: z
+        .string()
+        .min(1)
+        .max(512)
+        .describe(
+          "RE2 regular expression, ripgrep's dialect: no lookaround or backreferences. Matches each line of document text as `read` shows it; `^` and `$` anchor lines. Case-sensitive unless `ignoreCase`. Link destinations are not searched.",
+        ),
+      path: z
+        .string()
+        .min(1)
+        .describe("Path to search under, e.g. kb/, kb/protocols or a document.")
+        .optional(),
+      glob: z
+        .string()
+        .min(1)
+        .describe(
+          "Only paths below the source folder matching this glob, e.g. lore/** or *chapter-0*.",
+        )
+        .optional(),
+      outputMode: z
+        .enum(["content", "files_with_matches", "count"])
+        .describe(
+          "content (default): matching passages with block hashes. files_with_matches: file paths only. count: file paths with match counts.",
+        )
+        .optional(),
+      ignoreCase: z.boolean().describe("Ignore case.").optional(),
+      limit: z
+        .number()
+        .int()
+        .min(1)
+        .max(500)
+        .describe("Most files returned; default 50. The result says how many matched in all.")
+        .optional(),
+      verbose: z.boolean().describe("Show each matching block in full.").optional(),
+      version: DocumentVersionSchema.optional(),
+    })
+    .strict(),
+  { dir_path: "path", "-i": "ignoreCase", output_mode: "outputMode", head_limit: "limit" },
+);
 export type GrepToolInput = z.output<typeof GrepToolInputSchema>;
 
-export const CORE_TOOL_NAMES = ["read", "write", "work", "ls", "grep", "ask_user"] as const;
+export const CORE_TOOL_NAMES = [
+  "read",
+  ...DOCUMENT_MUTATION_TOOLS,
+  "work",
+  "ls",
+  "grep",
+  "ask_user",
+] as const;
 
 export type CoreToolName = (typeof CORE_TOOL_NAMES)[number];
-type ServerToolHandler = Extract<ToolRegistration["execution"], { type: "server" }>["handler"];
+type ServerToolHandler = ToolHandler;
 
 export type CoreToolHandlers = {
-  [Name in Exclude<CoreToolName, "ask_user">]: ServerToolHandler;
-};
+  [Name in Exclude<
+    CoreToolName,
+    "ask_user" | (typeof DOCUMENT_MUTATION_TOOLS)[number]
+  >]: ServerToolHandler;
+} & { write: (command: DocumentToolCommand, context: ToolHandlerContext) => Promise<unknown> };
 
 function askUser(input: unknown, ctx: RequestToolHandlerContext) {
   return ctx.request(input as QuestionAskPayload);
 }
 
-function renderDocumentResult(tool: "read" | "write") {
+function renderDocumentResult(tool: string) {
   return (result: unknown): string => {
     if (typeof result === "string") return result;
     if (isInvalidArgumentsResult(result)) return renderInvalidArguments(tool, result.issues);
@@ -232,16 +284,40 @@ function documentExecutionError(command: (error: ToolExecutionError) => AgentEdi
 }
 
 export function createCoreToolRegistrations(handlers: CoreToolHandlers): ToolRegistration[] {
+  function mutation<S extends z.ZodType>(
+    name: (typeof DOCUMENT_MUTATION_TOOLS)[number],
+    description: string,
+    input: S,
+    translate: (input: z.output<S>) => Parameters<typeof documentToolCommand>[0],
+    resultCommand: (error: ToolExecutionError) => AgentEditResultCommand,
+    documentText?: ToolRegistration["documentText"],
+  ): ToolRegistration {
+    return {
+      source: "core",
+      definition: { type: "function", name, description, inputSchema: modelToolSchema(input) },
+      input,
+      execution: {
+        type: "server",
+        handler: (args: unknown, ctx: ToolHandlerContext) =>
+          handlers.write(documentToolCommand(translate(args as z.output<S>)), ctx),
+      },
+      ...(documentText ? { documentText } : {}),
+      historySummary: documentHistorySummary,
+      sequential: true,
+      documentCommand: true,
+      timeoutMs: 30_000,
+      formatExecutionError: documentExecutionError(resultCommand),
+      renderResult: renderAsText(renderDocumentResult(name)),
+    };
+  }
+
   return [
     {
       source: "core",
       definition: {
         type: "function",
         name: "read",
-        description:
-          DOCUMENT_NAMES_DESCRIPTION +
-          "\n" +
-          "Read a document, or part of it. Results show a block hash before each block; use hashes to target `read` and `write`. `format: edits` lists your edits newest first with undo or revert availability. `before` pages older edits.",
+        description: "Read a document or section. Each paragraph has a block hash.",
         inputSchema: modelToolSchema(ReadToolInputSchema),
       },
       input: ReadToolInputSchema,
@@ -254,29 +330,45 @@ export function createCoreToolRegistrations(handlers: CoreToolHandlers): ToolReg
       formatExecutionError: documentExecutionError(() => "read"),
       renderResult: renderReadResult,
     },
-    {
-      source: "core",
-      definition: {
-        type: "function",
-        name: "write",
-        description:
-          DOCUMENT_NAMES_DESCRIPTION +
-          "\n" +
-          "Change documents. In draft mode changes go to the document's draft, except changes under `~/` and `.meridian/scratch/`, which land live. A list item is a block, and its indentation in the content places it.",
-        inputSchema: modelToolSchema(ServerWriteCommandSchema),
-      },
-      input: ServerWriteCommandSchema,
-      execution: { type: "server", handler: handlers.write },
-      documentText: writeDocumentText,
-      historySummary: documentHistorySummary,
-      sequential: true,
-      documentCommand: true,
-      timeoutMs: 30_000,
-      formatExecutionError: documentExecutionError((error) =>
-        agentEditResultCommand(error.arguments),
-      ),
-      renderResult: renderAsText(renderDocumentResult("write")),
-    },
+    mutation(
+      "edit",
+      "Quote oldText and give newText to change a passage. Batch changes to one document in edits; each hash in an in selector names one paragraph.",
+      EditToolInputSchema,
+      toEditCommand,
+      () => "edit",
+      editDocumentText,
+    ),
+    mutation(
+      "write",
+      "Create or replace a whole document. End path with / to create a folder.",
+      WriteFileToolInputSchema,
+      toWriteCommand,
+      () => "create",
+      writeDocumentText,
+    ),
+    mutation(
+      "move",
+      "Move or rename whole files or folders. A move can restore a path from Trash. Between mounts the source stays; set copy to keep it on the same mount too.",
+      MoveToolInputSchema,
+      toMoveCommand,
+      () => "move",
+    ),
+    mutation(
+      "delete",
+      "Send a file or folder to Trash. Use edit to remove part of a document.",
+      DeleteToolInputSchema,
+      toDeleteCommand,
+      () => "delete",
+    ),
+    mutation(
+      "undo",
+      "Undo your latest edit at path, or reverse a specific edit handle. Use the old path for a moved or deleted file.",
+      UndoToolInputSchema,
+      toUndoCommand,
+      (error) =>
+        (error.arguments as { edit?: string } | null)?.edit === undefined ? "undo" : "revert",
+      undoDocumentText,
+    ),
     {
       source: "core",
       definition: {

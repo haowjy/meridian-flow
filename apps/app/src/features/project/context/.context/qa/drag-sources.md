@@ -16,7 +16,7 @@ tree's own drag is [Row selection and drag](../../../../../../../../docs/qa/row-
    `[the prologue](</manuscript/Book/Act 1/Prologue>)`. Open Chapter 2, then Prologue (main shows Prologue).
 2. A Work (`w1`) and a chat in it in draft mode (`./mf thread create --work w1`, then the
    `write_mode` control as in [Model move and delete](../../../../../../../server/server/domains/collab/.context/qa/model-move-delete.md)). Seed
-   `manuscript/Book/Draftdoc`; send `--mock` with a `read` then a `write` `replace` (`in: 1`) of its only
+   `manuscript/Book/Draftdoc`; send `--mock` with a `read` then a `edit` with an item `{in: 1, newText: "..."}` of its only
    block. An upload: `POST .../context/uploads/upload?chatId=<chat>` with JSON
    `{intakeId, filename, sizeBytes, mimeType}`, `PUT` the bytes to the returned `put.url` with
    `put.headers`, then `POST .../upload/finish?chatId=<chat>` with `{intakeId}` (the dev login

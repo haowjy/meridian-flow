@@ -133,7 +133,7 @@ try {
       const path = `manuscript/agent-gate-${randomUUID()}`;
       const script = JSON.stringify({
         steps: [
-          { toolCalls: [{ name: "write", args: { command: "create", path, content: "Scene." } }] },
+          { toolCalls: [{ name: "write", args: { path, content: "Scene." } }] },
           { text: "Write attempt complete." },
         ],
       });

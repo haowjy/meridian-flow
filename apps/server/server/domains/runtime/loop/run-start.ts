@@ -20,7 +20,7 @@ import { planMessageTurns } from "./inbox-context.js";
 import { currentTurnKind, reservationTurn } from "./local-turn.js";
 import type { OrchestratorDeps } from "./orchestrator.js";
 import { recordReferenceEvidence } from "./reference-context.js";
-import type { PreparedRequest } from "./request-preparation.js";
+import { type PreparedRequest, refreshStalePromptBake } from "./request-preparation.js";
 import { asPreparationFailure, RequestPreparationError } from "./run-failure.js";
 import {
   type DrainRunLoopInput,
@@ -123,6 +123,7 @@ async function runDrainTurn(
   input: DrainRunLoopInput,
   reservedTurnId: TurnId = crypto.randomUUID(),
 ): Promise<PreparedLoop> {
+  await refreshStalePromptBake(deps, input.threadId);
   const setup = await deps.delivery.advanceBoundary({
     currentTurn: null,
     lease: input.lease,

@@ -159,9 +159,7 @@ export function draftTreeCommands(
       },
       async create(path, text) {
         const turn = await reply();
-        const created = await succeed(
-          await turn.call("write", { command: "create", path: uri(path), content: text }),
-        );
+        const created = await succeed(await turn.call("write", { path: uri(path), content: text }));
         const documentId = (created.metadata as { documentId?: unknown } | undefined)?.documentId;
         if (typeof documentId === "string") return documentId as DocumentId;
         const stat = await view(work).stat(path);
@@ -171,7 +169,7 @@ export function draftTreeCommands(
       async copy(from, to) {
         const turn = await reply();
         const copied = await succeed(
-          await turn.call("write", { command: "copy", from: { path: uri(from) }, path: uri(to) }),
+          await turn.call("move", { from: uri(from), to: uri(to), copy: true }),
         );
         return copied;
       },
@@ -179,7 +177,10 @@ export function draftTreeCommands(
         const turn = await reply();
         await succeed(await turn.call("read", { path: uri(path) }));
         await succeed(
-          await turn.call("write", { command: "replace", path: uri(path), find, content }),
+          await turn.call("edit", {
+            path: uri(path),
+            edits: [{ oldText: find, newText: content }],
+          }),
         );
       },
     };

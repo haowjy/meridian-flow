@@ -197,7 +197,7 @@ holder and target, read the holder through a model tool, then move the target:
 ```bash
 ./mf doc put manuscript/rp12-holder.md --text '[Target](rp12-target) waits.' --json
 ./mf doc put manuscript/rp12-target.md --text 'Target.' --json
-./mf thread send "$T" 'Read the holder and move the target' --mock '[{"toolCalls":[{"name":"read","args":{"path":"manuscript/rp12-holder.md"}},{"name":"write","args":{"command":"move","from":{"path":"manuscript/rp12-target.md"},"path":"manuscript/rp12-renamed.md"}}]},{"toolCalls":[{"name":"read","args":{"path":"manuscript/rp12-holder.md"}},{"name":"read","args":{"path":"manuscript/rp12-renamed.md"}}]},{"text":"Done."}]' --json
+./mf thread send "$T" 'Read the holder and move the target' --mock '[{"toolCalls":[{"name":"read","args":{"path":"manuscript/rp12-holder.md"}},{"name":"move","args":{"from":"manuscript/rp12-target.md","to":"manuscript/rp12-renamed.md"}}]},{"toolCalls":[{"name":"read","args":{"path":"manuscript/rp12-holder.md"}},{"name":"read","args":{"path":"manuscript/rp12-renamed.md"}}]},{"text":"Done."}]' --json
 ```
 
 Repeat with a stale old path, a deleted target and a new document at the old
@@ -309,7 +309,7 @@ scripted replace based on the old text. Repeat in a draft Work, after a partial
 read, and from a second chat editing another block:
 
 ```bash
-./mf thread send "$T" 'Change the paragraph' --mock '[{"toolCalls":[{"name":"write","args":{"command":"replace","path":"manuscript/rp19.md","find":"Two.","replace":"Two becomes three."}}]},{"text":"Written."}]' --json
+./mf thread send "$T" 'Change the paragraph' --mock '[{"toolCalls":[{"name":"edit","args":{"path":"manuscript/rp19.md","edits":[{"oldText":"Two.","newText":"Two becomes three."}]}}]},{"text":"Written."}]' --json
 ./mf thread context "$T" --all --view raw --json
 ```
 

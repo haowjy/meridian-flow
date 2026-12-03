@@ -67,6 +67,7 @@ function leadingSentence(result: AgentEditResultV1): string {
       return source ? `Copied ${source.from} to ${target}.` : `Copied to ${target}.`;
     }
     case "move": {
+      if (message) return message;
       const copied = result.tree?.copied;
       if (copied?.length === 1 && !result.tree?.moved)
         return `Copied ${copied[0].from} to ${copied[0].to}.`;

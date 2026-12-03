@@ -231,7 +231,8 @@ read-back. Only records that create new nodes claim ids. Each submission keeps t
   (`port.treeCommand`; the model's `move`, the browser's own records). A move writes no document
   bytes. Each Space, account, Work Scratch and lineage Scratch has its own list.
   Across lists the action is Copy (`port.copy`), which leaves the original intact.
-  The model's `move` also copies out of the read-only uploads mount.
+  The model's `move` uses that same Copy path when `copy: true`, including
+  from the read-only uploads mount. A same-list move can restore a path from Trash.
 - **Delete.** Files in a tree are deleted with tree records. Chat uploads do not enter Trash.
 - **Edit history.** The model's tree entry (`recordAgentTreeChange`) is written in the same
   transaction through `inTransaction` / `afterWrite`.

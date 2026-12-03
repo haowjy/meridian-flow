@@ -75,7 +75,7 @@ changes nothing still reports the changes since the frontier and records its own
 reads its room fresh through agent-edit's `readRoom`, a copy of the loaded room taken without a write key. A frontier is keyed by its room's name (`loroRoomName`: `live:<document>` or
 `fork:<draft>:<document>`).
 
-A call whose caller passes `frontiers` (the read and write tools, and reference reads, which
+A call whose caller passes `frontiers` (the document tools and reference reads, which
 pass `recording` only) records an observation frontier in the room its result rendered from. A
 write plans on the `planning` lookup when usable, otherwise on the current room; neither path
 refuses concurrent text. An undo or revert records none: the batches its inverse committed into the chat's room join the
@@ -147,8 +147,7 @@ command (REST writes and creates, upload finish) fail, and the context port answ
   attempt, and its after-rollback callbacks run before the next one;
 - what an effect keeps outside the transaction is reset per attempt: the reply's own updates
   (`effectSettler`), the closures a body fills (`refusedEvidence` in model edits, the tree tool's
-  history `handle`), and object-store copies made inside the attempt, which a rollback releases
-  (`copyBinaryDocument`);
+  history `handle`);
 - Copy puts its objects once, before the command, and keeps them only if the committed attempt
   wrote them (an after-commit flag), releasing them otherwise;
 - a catch that turns errors into an answer (`callAdapter`, a bound write, a collab markdown write,

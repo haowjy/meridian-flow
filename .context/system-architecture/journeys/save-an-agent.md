@@ -22,7 +22,7 @@ Does: presses Save on the package's heading or on the open file, or Save all.
 Sees: which files saved and what stopped the others. An edit with an Error stays Unsaved with
 its error in the editor; an earlier saved version still runs, if there was one. This also applies
 to `mars.toml`. Warnings, such as a model Flow doesn't offer or an Agent that grants
-`save_agents` without `write`, appear in the editor and the result without stopping the Save.
+`save_agents` without `edit`, appear in the editor and the result without stopping the Save.
 Undo is offered when Save published a revision. An Agent can name skills or subagents from any saved package in the project catalog.
 A name the catalog cannot resolve or a tool name Flow does not know is a warning.
 

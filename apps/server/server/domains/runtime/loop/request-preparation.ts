@@ -3,10 +3,13 @@ import type { Block, OrchestratorEvent, Thread, Turn } from "@meridian/contracts
 import { estimateRequestTokens, mediaKind, type Tool } from "@meridian-flow/runtime/gateway";
 import {
   activeCompaction,
+  bakeInEffect,
+  bakeIsStale,
   encodeMediaInclusionMetadata,
   type MediaContextBreak,
   nextTurnPosition,
 } from "../../threads/index.js";
+import { rebakeThread } from "./begin-prompt-epoch.js";
 import { contentForBlockInput, localBlockFromEvent } from "./block-helpers.js";
 import {
   type CompactionDecision,
@@ -34,6 +37,15 @@ import {
   prepareNextTurnContext,
   renderPreparedTurnContext,
 } from "./turn-context-assembly.js";
+
+// Reserve against the new leaf; preflight and context previews only read bakes.
+export async function refreshStalePromptBake(deps: OrchestratorDeps, threadId: ThreadId) {
+  const thread = await deps.repos.threads.findById(threadId);
+  if (!thread) throw new Error(`Thread not found: ${threadId}`);
+  if (!thread.initialPromptBakeId) return;
+  const bake = await bakeInEffect(deps.repos, thread);
+  if (bake && bakeIsStale(bake)) await rebakeThread(deps, { threadId, reason: "tool_surface" });
+}
 
 export type PrepareRequestInput = {
   inRunContinuation?: boolean;

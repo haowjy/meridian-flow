@@ -28,9 +28,9 @@ export function createGrepHandler(deps: ToolWiringDeps) {
       pattern,
       path,
       glob,
-      output_mode: mode = "content",
-      "-i": ignoreCase = false,
-      head_limit: headLimit = DEFAULT_HEAD_LIMIT,
+      outputMode: mode = "content",
+      ignoreCase = false,
+      limit: headLimit = DEFAULT_HEAD_LIMIT,
       verbose = false,
       version,
     } = input as GrepToolInput;

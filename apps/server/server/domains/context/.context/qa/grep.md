@@ -65,7 +65,7 @@ For a write's visibility, script a write and grep in one model reply, then repea
 from a draft-mode Work and a No Work chat:
 
 ```bash
-./mf thread send "$T" 'Write then search' --mock '[{"toolCalls":[{"name":"write","args":{"command":"create","path":"manuscript/grep-written.md","content":"GREPPABLE_WRITTEN_TOKEN"}},{"name":"grep","args":{"pattern":"GREPPABLE_WRITTEN_TOKEN"}}]},{"text":"done"}]' --json
+./mf thread send "$T" 'Write then search' --mock '[{"toolCalls":[{"name":"write","args":{"path":"manuscript/grep-written.md","content":"GREPPABLE_WRITTEN_TOKEN"}},{"name":"grep","args":{"pattern":"GREPPABLE_WRITTEN_TOKEN"}}]},{"text":"done"}]' --json
 grep_case '{"pattern":"GREPPABLE_WRITTEN_TOKEN","version":"live"}'
 ```
 

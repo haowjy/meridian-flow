@@ -26,10 +26,10 @@ sequenceDiagram
   server-routes-->>client: 5. 202 accepted
   runtime->>packages: 6. load the Agent and its skills
   runtime->>models: 7. stream the request
-  models-->>runtime: 8. text and a write tool call
+  models-->>runtime: 8. text and an edit tool call
   runtime->>threads: 9. save blocks, journal the events
   threads-->>client: 10. events over the thread socket
-  runtime->>context: 11. write tool: resolve the path
+  runtime->>context: 11. edit tool: resolve the path
   runtime->>file-policy: 12. may this chat edit it?
   runtime->>collab: 13. under the project key, check the owner and write under the grant
   collab->>postgres: 14. save the room's rows, the receipt and the result

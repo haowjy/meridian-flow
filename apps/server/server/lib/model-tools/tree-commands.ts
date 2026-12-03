@@ -1,4 +1,4 @@
-import type { NamespaceCommand, ServerWriteCommand } from "@meridian/agent-edit/integration";
+import type { DocumentToolCommand } from "@meridian/agent-edit/integration";
 import { modelResult } from "@meridian/agent-edit/integration";
 import type { DraftId, ThreadId, TurnId } from "@meridian/contracts";
 import { parseToolAddress, visibleMountedPath } from "@meridian/contracts/address";
@@ -22,26 +22,19 @@ import { fileAccessDeniedError, firstRefusal } from "./file-access.js";
 import { areaOfPath, namesEvidence, shownNamesOf } from "./shown-paths.js";
 import {
   contextErrorMessage,
-  isToolError,
   operationFailed,
   type ToolCall,
   type ToolWiringDeps,
-  type WriteToolErrorOutput,
   writeToolError,
 } from "./tool-context.js";
 import { prepareCopies, recordCopies } from "./tree-copy-across.js";
 
-type MoveInput = Extract<NamespaceCommand, { command: "move" }>;
-type DeleteInput = Extract<NamespaceCommand, { command: "delete" }>;
-type RestoreInput = Extract<NamespaceCommand, { command: "restore" }>;
-type CreateInput = Extract<ServerWriteCommand, { command: "create" }>;
-export type TreeToolInput = MoveInput | DeleteInput | RestoreInput | CreateInput;
+type TreeToolInput = Extract<DocumentToolCommand, { command: "move" | "delete" | "create" }>;
 
-function commandOf(input: TreeToolInput): TreeCommand | WriteToolErrorOutput {
+function commandOf(input: TreeToolInput): TreeCommand {
   switch (input.command) {
     case "create":
     case "delete":
-    case "restore":
       return { command: input.command, path: input.path };
     case "move": {
       const from = input.from.paths ?? (input.from.path === undefined ? [] : [input.from.path]);
@@ -76,7 +69,6 @@ export async function runTreeToolCommand(
   settle: (effect: () => Promise<unknown>, writesAccountFiles?: boolean) => Promise<unknown>,
 ): Promise<unknown> {
   const command = commandOf(input);
-  if (isToolError(command)) return command;
   const paths = command.command === "move" ? [...command.from, command.path] : [command.path];
   if (
     paths.some((path) => {
@@ -103,7 +95,11 @@ export async function runTreeToolCommand(
   };
   const leaving =
     command.command === "move"
-      ? command.from.filter((from) => list(areaOfPath(from)?.area ?? primary) !== list(primary))
+      ? command.from.filter(
+          (from) =>
+            (input.command === "move" && input.copy === true) ||
+            list(areaOfPath(from)?.area ?? primary) !== list(primary),
+        )
       : [];
   const across = command.command === "move" && leaving.length > 0 ? command : undefined;
   if (across) {
@@ -114,6 +110,7 @@ export async function runTreeToolCommand(
   const localAreas = new Set(
     across ? [primary, ...staying.map((path) => areaOfPath(path)?.area)] : areas,
   );
+  const sourceAreas = new Set(leaving.map((path) => areaOfPath(path)?.area));
   const roots = new Map<string, string>();
   const copyViews = new Map<string, FileGrant<"read">["destination"]>();
   const grants: FileGrant<"edit">[] = [];
@@ -122,12 +119,12 @@ export async function runTreeToolCommand(
     const path = paths.find((candidate) => areaOfPath(candidate)?.area === area) as string;
     const target = targets.get(area);
     if (!target) continue;
-    if (!localAreas.has(area)) {
+    if (sourceAreas.has(area)) {
       const granted = await deps.fileAccess.authorize(call.principal, target, "read");
       if (isFileAccessDenied(granted)) return fileAccessDeniedError(input.command, granted, path);
       copyViews.set(area, granted.destination);
-      continue;
     }
+    if (!localAreas.has(area)) continue;
     const granted = await deps.fileAccess.authorize(call.principal, target, "edit");
     if (isFileAccessDenied(granted)) return fileAccessDeniedError(input.command, granted, path);
     grants.push(granted);
@@ -211,7 +208,20 @@ export async function runTreeToolCommand(
       return { refused: refusalOf(input, result), notMoved: result.notMoved ?? [result.message] };
 
     const payload: Parameters<typeof modelResult>[0]["payload"] = {
-      ...(result.landed ? { path: result.landed } : {}),
+      ...(result.landed || (command.command === "move" && !command.many && result.made.length)
+        ? { path: result.landedAt }
+        : {}),
+      ...(result.restored
+        ? {
+            message: result.moved
+              ? `Restored ${result.restored} from Trash to ${result.landedAt}.`
+              : `Restored ${areaOfPath(result.shownAt)?.uri ?? result.shownAt} from Trash to ${result.landedAt}.`,
+          }
+        : command.command === "move" && !command.many && result.made.length
+          ? {
+              message: `Moved ${areaOfPath(result.shownAt)?.uri ?? result.shownAt} to ${result.landedAt}.`,
+            }
+          : {}),
       ...(destination ? { destination: destination.kind } : {}),
       ...(destination?.kind === "draft" ? { draftWork: destination.ownerHandle ?? "/" } : {}),
       ...(handle ? { write: { id: handle } } : {}),
@@ -219,6 +229,7 @@ export async function runTreeToolCommand(
         ...(result.moved ? { moved: result.moved } : {}),
         ...(result.notMoved.length > 0 ? { notMoved: result.notMoved } : {}),
         ...(result.deleted !== undefined ? { deleted: result.deleted } : {}),
+        ...(result.restored ? { restored: result.restored } : {}),
         ...(result.kept ? { kept: result.kept } : {}),
         ...(result.placedAtEnd ? { placedAtEnd: result.placedAtEnd } : {}),
         ...(result.already ? { already: result.already } : {}),
@@ -247,55 +258,58 @@ export async function runTreeToolCommand(
   );
   if ("refused" in copies) return copies.refused;
   try {
-    return await settle(async () => {
-      const stayed = staying.length > 0 ? await withinList() : undefined;
-      const copiedRun = await runWithEditGrants(deps.fileAccess, grants, () =>
-        recordCopies(deps, call, ctx, port, copies, primaryDestination?.kind === "draft"),
-      );
-      if (!copiedRun.ok)
-        return fileAccessDeniedError(input.command, firstRefusal(copiedRun.refusal), across.path);
-      const copied = copiedRun.value;
-      if ("refused" in copied) return copied.refused;
-      const notMoved = [
-        ...(stayed === undefined
-          ? []
-          : "refused" in stayed
-            ? stayed.notMoved
-            : (stayed.payload.tree?.notMoved ?? [])),
-        ...copied.notCopied,
-      ];
-      const kept = stayed && "payload" in stayed ? stayed : undefined;
-      const moved = kept?.payload.tree?.moved?.made ?? (kept ? 1 : 0);
-      if (moved === 0 && copied.landed.length === 0)
-        return {
-          isError: true,
-          output: modelResult({
-            command: "move",
-            status: "invalid_write",
-            payload: { tree: { notMoved } },
-          }),
-        };
-      const handle = copied.handle ?? kept?.payload.write?.id;
-      return answerOf(
-        "move",
-        {
-          ...(kept?.payload ?? {}),
-          ...(!across.many && copied.landed[0] ? { path: copied.landed[0].to } : {}),
-          destination: primaryDestination?.kind ?? "live",
-          ...(handle ? { write: { id: handle } } : {}),
-          tree: {
-            ...(kept?.payload.tree ?? {}),
-            ...(across.many ? { moved: { made: moved, of: staying.length } } : {}),
-            copied: copied.landed,
-            ...(notMoved.length > 0 ? { notMoved } : {}),
+    return await settle(
+      async () => {
+        const stayed = staying.length > 0 ? await withinList() : undefined;
+        const copiedRun = await runWithEditGrants(deps.fileAccess, grants, () =>
+          recordCopies(deps, call, ctx, port, copies, primaryDestination?.kind === "draft"),
+        );
+        if (!copiedRun.ok)
+          return fileAccessDeniedError(input.command, firstRefusal(copiedRun.refusal), across.path);
+        const copied = copiedRun.value;
+        if ("refused" in copied) return copied.refused;
+        const notMoved = [
+          ...(stayed === undefined
+            ? []
+            : "refused" in stayed
+              ? stayed.notMoved
+              : (stayed.payload.tree?.notMoved ?? [])),
+          ...copied.notCopied,
+        ];
+        const kept = stayed && "payload" in stayed ? stayed : undefined;
+        const moved = kept?.payload.tree?.moved?.made ?? (kept ? 1 : 0);
+        if (moved === 0 && copied.landed.length === 0)
+          return {
+            isError: true,
+            output: modelResult({
+              command: "move",
+              status: "invalid_write",
+              payload: { tree: { notMoved } },
+            }),
+          };
+        const handle = copied.handle ?? kept?.payload.write?.id;
+        return answerOf(
+          "move",
+          {
+            ...(kept?.payload ?? {}),
+            ...(!across.many && copied.landed[0] ? { path: copied.landed[0].to } : {}),
+            destination: primaryDestination?.kind ?? "live",
+            ...(handle ? { write: { id: handle } } : {}),
+            tree: {
+              ...(kept?.payload.tree ?? {}),
+              ...(across.many ? { moved: { made: moved, of: staying.length } } : {}),
+              copied: copied.landed,
+              ...(notMoved.length > 0 ? { notMoved } : {}),
+            },
           },
-        },
-        {
-          whole: [...(kept?.delta?.whole ?? []), ...(copied.names?.whole ?? [])],
-          names: [...(kept?.delta?.names ?? []), ...(copied.names?.names ?? [])],
-        },
-      );
-    }, true);
+          {
+            whole: [...(kept?.delta?.whole ?? []), ...(copied.names?.whole ?? [])],
+            names: [...(kept?.delta?.names ?? []), ...(copied.names?.names ?? [])],
+          },
+        );
+      },
+      paths.some((path) => parseToolAddress(path)?.mount.kind === "home"),
+    );
   } finally {
     await copies.copy?.release();
   }

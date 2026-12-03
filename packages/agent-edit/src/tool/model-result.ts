@@ -89,6 +89,7 @@ export interface AgentEditTreeFacts {
   notMoved?: string[];
   copied?: Array<{ from: string; to: string }>;
   deleted?: number;
+  restored?: number;
   kept?: string;
   placedAtEnd?: string;
   already?: "deleted" | "at_destination" | "live";
@@ -117,10 +118,6 @@ export function modelResult(input: ModelResultInput): AgentEditResultV1 {
     command: input.command,
     status: input.status,
   };
-}
-
-export function agentEditResultCommand(input: unknown): AgentEditResultCommand {
-  return commandName(input) ?? "unknown";
 }
 
 type AgentEditResultEnvelope = Record<string, unknown> & {

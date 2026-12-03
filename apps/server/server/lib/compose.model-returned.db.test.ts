@@ -185,11 +185,9 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
     it("the writer discards the draft mid-round: the next edit lands in the same draft", async () => {
       const { runtime, call } = await reply(DRAFTING);
       const read = await call("read", { path: "ch1" });
-      const first = await call("write", {
-        command: "replace",
+      const first = await call("edit", {
         path: "ch1",
-        find: "Bravo two.",
-        content: "Bravo, edited.",
+        edits: [{ oldText: "Bravo two.", newText: "Bravo, edited." }],
       });
       expect(first.isError, first.text).toBeFalsy();
       await writerDiscards(runtime);
@@ -197,12 +195,10 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
 
       const replayId = randomUUID();
       const args = {
-        command: "replace",
         path: "ch1",
-        find: "Charlie three.",
-        content: "Charlie, edited.",
+        edits: [{ oldText: "Charlie three.", newText: "Charlie, edited." }],
       };
-      const landed = await call("write", args, replayId);
+      const landed = await call("edit", args, replayId);
       expect(landed.isError, landed.text).toBeFalsy();
       expect(landed.text).toContain("status: success");
       expect(landed.text).not.toMatch(/re-read|retry|read again/i);
@@ -223,7 +219,7 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
       expect(last.status).toBe("done");
       expect(last.result.settled).toBeUndefined();
 
-      const replayed = await call("write", args, replayId);
+      const replayed = await call("edit", args, replayId);
       expect(replayed.text).toBe(landed.text);
       expect((await modelEditRows()).length).toBe(rows.length);
       expect(read.text).toContain("Alpha one.");
@@ -239,11 +235,9 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
         threadId: LIVE_CHAT.threadId,
       });
       const bravo = hashOf(read.text, "Bravo");
-      const returned = await call("write", {
-        command: "replace",
+      const returned = await call("edit", {
         path: "ch1",
-        in: bravo,
-        content: "Bravo, edited.",
+        edits: [{ newText: "Bravo, edited.", in: bravo }],
       });
       expect(returned.isError, returned.text).toBeFalsy();
       expect(returned.text).toContain("status: returned");
@@ -261,11 +255,9 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
         threadId: LIVE_CHAT.threadId,
       });
       const bravo = hashOf(read.text, "Bravo");
-      const landed = await call("write", {
-        command: "insert",
+      const landed = await call("edit", {
         path: "ch1",
-        after: bravo,
-        content: "Between them.",
+        edits: [{ newText: "Between them.", in: bravo, position: "after" }],
       });
       expect(landed.isError, landed.text).toBeFalsy();
       const now = await call("read", { path: "ch1" });
@@ -287,13 +279,13 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
         make: ([{ writer }]) => writer.delete(LIVE, userActor(USER_ID), CH1),
       });
       for (const args of [
-        { command: "replace", path: "ch1", find: "Alpha one.", content: "Alpha, edited." },
-        { command: "insert", path: "ch1", after: "Alpha one.", content: "More." },
+        { path: "ch1", edits: [{ oldText: "Alpha one.", newText: "Alpha, edited." }] },
+        { path: "ch1", edits: [{ oldText: "Alpha one.", position: "after", newText: "More." }] },
       ]) {
-        const answer = await call("write", args);
-        expect(answer.isError, `${args.command}: ${answer.text}`).toBeFalsy();
-        expect(answer.text, args.command).toContain("status: returned");
-        expect(answer.text, args.command).toContain("deleted by Ana");
+        const answer = await call("edit", args);
+        expect(answer.isError, `${answer.text}`).toBeFalsy();
+        expect(answer.text).toContain("status: returned");
+        expect(answer.text).toContain("deleted by Ana");
       }
       expect(JSON.stringify((await modelEditRows()).slice(-1))).toContain("document_removed");
     });
@@ -315,16 +307,19 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
         lists: [await requireTreeList(db, SOURCE_ID)],
         make: ([{ writer }]) => writer.delete(LIVE, userActor(USER_ID), part),
       });
-      for (const args of [
-        { command: "replace", path: "Part/ch2", find: "Delta four.", content: "Delta, edited." },
-        { command: "undo", path: "Part/ch2" },
-        { command: "revert", path: "Part/ch2", edit: "e1" },
-      ]) {
-        const answer = await call("write", args);
-        expect(answer.isError, `${args.command}: ${answer.text}`).toBeFalsy();
-        expect(answer.text, args.command).toContain("status: returned");
-        expect(answer.text, args.command).toContain("deleted by Ana");
-        expect(answer.text, args.command).not.toContain("File not found");
+      for (const [tool, args] of [
+        [
+          "edit",
+          { path: "Part/ch2", edits: [{ oldText: "Delta four.", newText: "Delta, edited." }] },
+        ],
+        ["undo", { path: "Part/ch2" }],
+        ["undo", { path: "Part/ch2", edit: "e1" }],
+      ] as const) {
+        const answer = await call(tool, args);
+        expect(answer.isError, `${answer.text}`).toBeFalsy();
+        expect(answer.text).toContain("status: returned");
+        expect(answer.text).toContain("deleted by Ana");
+        expect(answer.text).not.toContain("File not found");
       }
     });
 
@@ -340,11 +335,9 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
           make: ([{ writer }]) => writer.delete(LIVE, userActor(USER_ID), CH1),
         });
       });
-      const returned = await call("write", {
-        command: "replace",
+      const returned = await call("edit", {
         path: "ch1",
-        find: "Alpha one.",
-        content: "Alpha, edited.",
+        edits: [{ oldText: "Alpha one.", newText: "Alpha, edited." }],
       });
       remove();
       expect(returned.isError, returned.text).toBeFalsy();
@@ -362,11 +355,9 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
         failures += 1;
         if (failures === 1) throw new Error("transient");
       });
-      const once = await call("write", {
-        command: "replace",
+      const once = await call("edit", {
         path: "ch1",
-        find: "Alpha one.",
-        content: "Alpha, edited.",
+        edits: [{ oldText: "Alpha one.", newText: "Alpha, edited." }],
       });
       remove();
       expect(once.isError, once.text).toBeFalsy();
@@ -380,11 +371,9 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
         attempts += 1;
         if (attempts <= 2) throw new Error("down");
       });
-      const twice = await call("write", {
-        command: "replace",
+      const twice = await call("edit", {
         path: "ch1",
-        find: "Bravo two.",
-        content: "Bravo, edited.",
+        edits: [{ oldText: "Bravo two.", newText: "Bravo, edited." }],
       });
       always();
       expect(twice.isError).toBe(true);
@@ -406,15 +395,11 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
         failures += 1;
         if (failures === 1) throw new Error("transient");
       });
-      const copied = await call("write", { command: "copy", from: { path: "ch1" }, path: "copy" });
+      const copied = await call("move", { from: "ch1", to: "copy", copy: true });
       remove();
       expect(copied.isError, copied.text).toBeFalsy();
       expect(failures).toBe(2);
-      const moved = await call("write", {
-        command: "move",
-        from: { path: "copy" },
-        path: "renamed",
-      });
+      const moved = await call("move", { from: "copy", to: "renamed" });
       expect(moved.isError, moved.text).toBeFalsy();
       const now = await call("read", { path: "renamed" });
       expect(now.text).toContain("[Self](renamed)");
@@ -423,36 +408,29 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
     it("undo and revert on a document the writer deleted are returned, naming who", async () => {
       const { call } = await reply(LIVE_CHAT);
       await call("read", { path: "ch1" });
-      const landed = await call("write", {
-        command: "replace",
+      const landed = await call("edit", {
         path: "ch1",
-        find: "Alpha one.",
-        content: "Alpha, edited.",
+        edits: [{ oldText: "Alpha one.", newText: "Alpha, edited." }],
       });
       expect(landed.isError, landed.text).toBeFalsy();
       await treeSeeder(db).store.submit({
         lists: [await requireTreeList(db, SOURCE_ID)],
         make: ([{ writer }]) => writer.delete(LIVE, userActor(USER_ID), CH1),
       });
-      for (const args of [
-        { command: "undo", path: "ch1" },
-        { command: "revert", path: "ch1", edit: "e1" },
-      ]) {
-        const answer = await call("write", args);
-        expect(answer.isError, `${args.command}: ${answer.text}`).toBeFalsy();
-        expect(answer.text, args.command).toContain("status: returned");
-        expect(answer.text, args.command).toContain("deleted by Ana");
+      for (const args of [{ path: "ch1" }, { path: "ch1", edit: "e1" }]) {
+        const answer = await call("undo", args);
+        expect(answer.isError, `${answer.text}`).toBeFalsy();
+        expect(answer.text).toContain("status: returned");
+        expect(answer.text).toContain("deleted by Ana");
       }
     });
 
     it("the turn's Undo takes back what landed and leaves the returned edit out cleanly", async () => {
       const { runtime, call } = await reply(LIVE_CHAT);
       const read = await call("read", { path: "ch1" });
-      const landed = await call("write", {
-        command: "replace",
+      const landed = await call("edit", {
         path: "ch1",
-        find: "Alpha one.",
-        content: "Alpha, edited.",
+        edits: [{ oldText: "Alpha one.", newText: "Alpha, edited." }],
       });
       expect(landed.isError, landed.text).toBeFalsy();
       await writeMarkdown(runtime.app.documentSync, {
@@ -461,11 +439,9 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
         origin: { type: "user", actorUserId: USER_ID },
         threadId: LIVE_CHAT.threadId,
       });
-      const returned = await call("write", {
-        command: "replace",
+      const returned = await call("edit", {
         path: "ch1",
-        in: hashOf(read.text, "Bravo"),
-        content: "Bravo, edited.",
+        edits: [{ newText: "Bravo, edited.", in: hashOf(read.text, "Bravo") }],
       });
       expect(returned.text).toContain("status: returned");
       const undone = await reverseTurnCard(
