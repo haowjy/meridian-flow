@@ -109,7 +109,10 @@ synchronously, then drains transports and leases.
   `code_block` node and any previous mapped offset, and returns a UTF-16 text offset or `null` to show
   the whole file. The surface owns how it reads that boundary,
   including whether to keep it through an invalid prefix. `frontmatter-fold` keeps the full
-  file in the one code block, but its selection and edits are confined to the body. Prefix
+  file in the one code block, but its selection and edits are confined to the body. Source blocks use
+  ProseMirror's own code DOM so it can observe and redraw a replacement of the entire block. When
+  native input removes the entire folded prefix from the DOM, the replacement becomes body text;
+  an edit to only part of the hidden prefix is rejected and ProseMirror redraws it. Prefix
   controls use a replace transaction with `FIELD_WRITE_META` to preserve the mapped body
   selection, and end the open Undo step when the writer moves between fields and the body.
   Undo and Redo that leave the folded body unchanged do not restore or scroll to its selection.
