@@ -87,16 +87,15 @@ owner reopens. Only a press that failed, or never got an answer, shows a message
 pill toast (`notifyFailure` with `brief`). An old tab that still sends `direction: "redo"` to
 `POST /api/threads/:threadId/context/reverse` gets HTTP 200 with status `expired`.
 
-A reply's write rows say where its writes are now: pending in the
-Work's document drafts, or live. Draft and live writes remain one atomic command. The card takes back
-only this reply's own changes, applied ones included, and sends nothing else: the server takes back each of the
-reply's writes in the room it was written in (Live or the draft's fork), whatever was written
-since: it deletes what still stands of the write's characters
-and puts back what it deleted, so the writer's words stay. The card never takes back a whole
-Apply; a Changes row's Undo and Ctrl+Z do. Undo is offered while the turn's writes stand: not
-taken back, and still in the history (a write older than the history cutoff can't go back, and
-the answer is `partial` or `expired`). The receipt immediately shows Undoing while the command runs;
-the Live room publishes the edit after durable commit and a failure shows as a brief pill.
+Undo takes back only this reply's own edits, not a whole Apply. It deletes the
+characters that still stand from those edits and puts back what they deleted,
+keeping the writer's later typing. The draft restore writes the inverse in the
+draft. If the writer already applied the text, the inverse is a new pending
+change and Live stays as it was. The card's Live Undo (`reverse_turn`) takes
+back Live changes and publishes the Live room's update after commit. A Changes
+row's Undo or Ctrl+Z on the Apply step takes back the Apply itself. An edit
+older than the room's history cutoff cannot go back. A failed command shows a
+brief pill.
 The rule is the one Undo rule (`takeBack`), the one a press's Undo uses
 (server [reversal](../../../../../server/server/domains/collab/.context/reversal.md)). The word "Undone" counts only the writer's own Undo, text and
 tree alike: an undo the model made in the reply is part of what the reply did, so the card
