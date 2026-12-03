@@ -3,6 +3,7 @@ import { useLayoutEffect, useMemo } from "react";
 
 import { getContextUploadStatus, uploadContextFile } from "@/client/api/context-upload-api";
 import { apiFetch } from "@/client/api/http-client";
+import { useSpaceMounts } from "@/client/query/useSpaceMounts";
 import {
   type ImageBytesPort,
   type ImageUploadPort,
@@ -10,6 +11,7 @@ import {
   registerImageUploadStatusCheck,
 } from "@/core/editor/images";
 import type { UploadStatusCheck } from "@/core/uploads/upload-store";
+import { useEditorScope } from "../../editor-scope";
 
 export function ImageIngressRuntime({
   editor,
@@ -20,16 +22,24 @@ export function ImageIngressRuntime({
   projectId: string | undefined;
   holderUri: string | null;
 }) {
+  const { mountAlias } = useEditorScope();
+  const { resolveMount } = useSpaceMounts(projectId ?? "", {
+    enabled: Boolean(projectId && mountAlias),
+  });
+  const uploadSpaceId = mountAlias
+    ? (resolveMount(mountAlias)?.targetSpaceId ?? null)
+    : (projectId ?? null);
   const upload = useMemo<ImageUploadPort | null>(
-    () => (projectId && holderUri ? pictureUploadPort(projectId) : null),
-    [projectId, holderUri],
+    () => (uploadSpaceId && holderUri ? pictureUploadPort(uploadSpaceId) : null),
+    [uploadSpaceId, holderUri],
   );
   const checkStatus = useMemo<UploadStatusCheck | null>(
     () =>
-      projectId
-        ? ({ id, signal }) => getContextUploadStatus({ projectId, intakeId: id, signal })
+      uploadSpaceId
+        ? ({ id, signal }) =>
+            getContextUploadStatus({ projectId: uploadSpaceId, intakeId: id, signal })
         : null,
-    [projectId],
+    [uploadSpaceId],
   );
 
   useLayoutEffect(() => {

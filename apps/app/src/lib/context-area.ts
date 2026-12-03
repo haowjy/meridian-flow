@@ -11,7 +11,7 @@ export function schemeLabel(scheme: ProjectContextTreeScheme | null | undefined)
     case "space":
       return t`Space files`;
     case "home":
-      return t`Your files`;
+      return t`Account settings`;
     case "scratch":
       return t`Scratch`;
     case "uploads":

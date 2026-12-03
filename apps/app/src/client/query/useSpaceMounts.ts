@@ -75,21 +75,7 @@ export function useSpaceMounts(projectId: string, options?: { enabled?: boolean 
     staleTime: 30_000,
   });
   const mounts = query.data?.mounts ?? EMPTY_MOUNTS;
-  const personalSpace = query.data?.personalSpace ?? null;
-  const personalMount = useMemo<SpaceMountSummary | null>(
-    () =>
-      personalSpace
-        ? {
-            nodeId: `personal:${personalSpace.id}`,
-            alias: PERSONAL_SPACE_ALIAS,
-            name: personalSpace.name,
-            targetSpaceId: personalSpace.id,
-            targetName: personalSpace.name,
-            mode: "edit",
-          }
-        : null,
-    [personalSpace],
-  );
+  const personalMount = query.data?.personalMount ?? null;
   const resolveMount = useCallback(
     (alias: string | null | undefined): SpaceMountSummary | null => {
       if (!alias) return null;
@@ -100,9 +86,9 @@ export function useSpaceMounts(projectId: string, options?: { enabled?: boolean 
   );
   return {
     mounts,
-    personalSpace,
     personalMount,
     resolveMount,
+    isResolved: query.isSuccess,
     isLoading: query.isLoading,
     isError: query.isError,
     refetch: query.refetch,

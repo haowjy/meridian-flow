@@ -70,10 +70,9 @@ export function useProjectMenuSource({
 }): ProjectMenuSource {
   const version = useTreeVersion();
   const spaceView = useProjectTreeView(projectId, "space", { workId: null, version });
-  const { personalSpace, personalMount } = useSpaceMounts(projectId);
-  const activePersonalMount = personalSpace?.id === projectId ? null : personalMount;
-  const personalView = useMountedTreeView(activePersonalMount, {
-    enabled: activePersonalMount !== null,
+  const { personalMount } = useSpaceMounts(projectId);
+  const personalView = useMountedTreeView(personalMount, {
+    enabled: personalMount !== null,
     version,
   });
   const { primary, earlier } = useScratchTrees(projectId, scratch);
@@ -137,13 +136,13 @@ export function useProjectMenuSource({
         writable: open,
       },
     ];
-    if (activePersonalMount) {
+    if (personalMount) {
       list.push({
         id: "area:personal",
         scheme: "space",
         mountAlias: PERSONAL_SPACE_ALIAS,
         owner: {},
-        name: schemeLabel("home"),
+        name: t`Your files`,
         icon: schemeIcon("home"),
         tree: personalView.tree,
         listed: true,
@@ -166,7 +165,7 @@ export function useProjectMenuSource({
     return list;
   }, [
     spaceView.tree,
-    activePersonalMount,
+    personalMount,
     personalView.tree,
     scratchArea,
     hiddenNeeded,

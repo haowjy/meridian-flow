@@ -1,4 +1,5 @@
 import { parseDraftItemKey } from "@meridian/contracts";
+import { PERSONAL_SPACE_ALIAS } from "@meridian/contracts/address";
 import type { ProjectDto as Project } from "@meridian/contracts/projects";
 import {
   type ContextOwner,
@@ -191,6 +192,24 @@ export function ReadableProjectRoute({ project, user }: ReadableProjectRouteProp
       : contextOwner(scratchWork ?? null, lineage);
   const mountAlias = documentDestination?.mountAlias ?? null;
   const spaceMounts = useSpaceMounts(projectId, { enabled: mountAlias !== null });
+  const selfPersonalMount =
+    mountAlias === PERSONAL_SPACE_ALIAS &&
+    spaceMounts.isResolved &&
+    spaceMounts.personalMount === null;
+  useLayoutEffect(() => {
+    if (!selfPersonalMount || !documentDestination || !navigation) return;
+    const ticket = navigation.captureForEntry(location.state.__TSR_key ?? "");
+    if (ticket) {
+      void navigation.replaceIfCurrent(ticket, {
+        ...address,
+        destination: {
+          kind: "document",
+          scheme: "space",
+          path: documentDestination.path,
+        },
+      });
+    }
+  }, [selfPersonalMount, documentDestination, navigation, location, address]);
   const activeMount = useMemo(
     () => spaceMounts.resolveMount(mountAlias),
     [mountAlias, spaceMounts.resolveMount],
@@ -210,7 +229,11 @@ export function ReadableProjectRoute({ project, user }: ReadableProjectRouteProp
     : mountAlias
       ? activeMount
         ? mountedTree
-        : { tree: null, isComplete: !spaceMounts.isLoading, isError: spaceMounts.isError }
+        : {
+            tree: null,
+            isComplete: !spaceMounts.isLoading && !selfPersonalMount,
+            isError: spaceMounts.isError,
+          }
       : addressTrees[documentDestination.scheme];
   const draftOwner = addressDraftOwner(address);
   const addressKind = !address.itemKey ? "plain" : draftOwner ? "draft" : "pending";
@@ -290,13 +313,17 @@ export function ReadableProjectRoute({ project, user }: ReadableProjectRouteProp
     ? endUndecided || draftDeletes
       ? mountedTree
       : mountedDraftTree
-    : { tree: null, isComplete: !spaceMounts.isLoading, isError: spaceMounts.isError };
+    : {
+        tree: null,
+        isComplete: !spaceMounts.isLoading && !selfPersonalMount,
+        isError: spaceMounts.isError,
+      };
   const reviewTree = endUndecided || draftDeletes ? trees : draftTrees;
   const draftAddress = useMemo((): ReplayAddress | undefined => {
     if (addressKind !== "draft") return undefined;
     if (!closingDocumentId) return { kind: "absent" };
     if (mountAlias) {
-      if (spaceMounts.isLoading) return undefined;
+      if (spaceMounts.isLoading || selfPersonalMount) return undefined;
       if (!activeMount) return { kind: "absent" };
     }
     const isComplete = mountAlias ? mountedReviewTree.isComplete : reviewTree.isComplete;
@@ -358,6 +385,7 @@ export function ReadableProjectRoute({ project, user }: ReadableProjectRouteProp
     closingDocumentId,
     mountAlias,
     spaceMounts.isLoading,
+    selfPersonalMount,
     activeMount,
     mountedReviewTree,
     draftItem,

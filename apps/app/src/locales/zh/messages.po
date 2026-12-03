@@ -773,6 +773,10 @@ msgstr ""
 msgid "Account"
 msgstr ""
 
+#: src/lib/context-area.ts
+msgid "Account settings"
+msgstr "账户设置"
+
 #: src/features/account/PhoneSettings.tsx
 #: src/features/account/SettingsDialog.tsx
 msgid "Account settings."
@@ -7811,7 +7815,10 @@ msgstr ""
 msgid "your files"
 msgstr ""
 
-#: src/lib/context-area.ts
+#: src/features/project/context/TrashedDocument.tsx
+#: src/features/project/context/use-project-menu-source.ts
+#: src/features/project/shell/sidebar/SourcesBody.tsx
+#: src/features/project/shell/sidebar/TrashSource.tsx
 msgid "Your files"
 msgstr ""
 

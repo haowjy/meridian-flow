@@ -208,7 +208,7 @@ function PersonalSpaceSource({ drop }: { drop: SourceDrop }) {
     <ContextTreePanel
       scheme="space"
       mountAlias={PERSONAL_SPACE_ALIAS}
-      label={schemeLabel("home")}
+      label={t`Your files`}
       treeState={mounted.treeState}
       writable={personalWritable}
       projectId={projectId}
@@ -337,8 +337,8 @@ const SOURCES: Record<SourceKey, Source> = {
       );
     },
   },
-  home: {
-    label: () => schemeLabel("home"),
+  personal: {
+    label: () => t`Your files`,
     icon: schemeIcon("home"),
     badge: ({ changes }) => changes.personalCount,
     useDrop: (reveal) => usePersonalRootDrop(reveal),
@@ -395,9 +395,10 @@ function listedInUnfiled(scheme: TreeKey, path: string): boolean {
   return scheme === "space" && /^\/?\.meridian\/unfiled(?:\/|$)/.test(path);
 }
 
-function sourceShowing(scheme: TreeKey, path: string, shown: SourceKey): SourceKey {
+function sourceShowing(scheme: TreeKey, path: string, shown: SourceKey): SourceKey | null {
   if (listedInUnfiled(scheme, path)) return "unfiled";
   const inAgents = listedInAgents(scheme, path);
+  if (scheme === "home") return inAgents ? "agents" : null;
   if (shown === scheme || (shown === "agents" && inAgents)) return shown;
   return inAgents ? "agents" : scheme;
 }
@@ -429,9 +430,7 @@ export function SourcesBody({
   activeScheme: ProjectContextTreeScheme | null;
   activeWorkId: string | null;
 }) {
-  const { personalSpace, personalMount } = useSpaceMounts(projectId);
-  const isPersonalSpace = personalSpace?.id === projectId;
-  const activePersonalMount = isPersonalSpace ? null : personalMount;
+  const { personalMount } = useSpaceMounts(projectId);
   const scratchWorkId = useScopeScratchSource(projectId)?.owner.workId ?? null;
   const scratchWritable = useWorkState(projectId, scratchWorkId).kind !== "ended";
   const listed =
@@ -462,7 +461,7 @@ export function SourcesBody({
       : mainChat.kind
     : null;
   const mountSource = (alias: string): SourceKey =>
-    alias === PERSONAL_SPACE_ALIAS && !isPersonalSpace ? "home" : "attached";
+    alias === PERSONAL_SPACE_ALIAS ? (personalMount !== null ? "personal" : "space") : "attached";
   const [picked, setPicked] = useState<SourceKey>(
     activeMountAlias !== null ? mountSource(activeMountAlias) : mainChat ? "chat" : "space",
   );
@@ -478,9 +477,9 @@ export function SourcesBody({
   const settle = useSidebarTabs((state) => state.settle);
   useEffect(() => {
     if (!asked) return;
-    setPicked(asked.source === "home" && isPersonalSpace ? "space" : asked.source);
+    setPicked(asked.source === "personal" && personalMount === null ? "space" : asked.source);
     settle();
-  }, [asked, settle, isPersonalSpace]);
+  }, [asked, settle, personalMount]);
   const trashShown = useTrashNavigation().shown;
   useEffect(() => {
     if (trashShown) follow("trash");
@@ -490,22 +489,25 @@ export function SourcesBody({
   const creatingMountAlias = creating?.mountAlias ?? null;
   const creatingPath = creating?.parentPath ?? "";
   useEffect(() => {
-    if (creatingMountAlias === PERSONAL_SPACE_ALIAS && !isPersonalSpace) {
-      setPicked("home");
+    if (creatingMountAlias === PERSONAL_SPACE_ALIAS && personalMount !== null) {
+      setPicked("personal");
       return;
     }
     if (!creatingScheme) return;
-    const source = sourceShowing(creatingScheme, creatingPath, shownRef.current);
-    setPicked(source);
-  }, [creatingMountAlias, creatingScheme, creatingPath, isPersonalSpace]);
+    const next = sourceShowing(creatingScheme, creatingPath, shownRef.current);
+    if (next) setPicked(next);
+  }, [creatingMountAlias, creatingScheme, creatingPath, personalMount]);
   const changes = useChangesScope(projectId, chatThreadId);
   const tabs = useMemo<readonly SourceKey[]>(
-    () => ["chat", ...(isPersonalSpace ? TREE_TABS.filter((tab) => tab !== "home") : TREE_TABS)],
-    [isPersonalSpace],
+    () => [
+      "chat",
+      ...(personalMount === null ? TREE_TABS.filter((tab) => tab !== "personal") : TREE_TABS),
+    ],
+    [personalMount],
   );
   const foot = FOOT_SOURCES.filter((key) => key !== "scratch" || scratchWorkId);
   const source =
-    (picked === "scratch" && !scratchWorkId) || (picked === "home" && isPersonalSpace)
+    (picked === "scratch" && !scratchWorkId) || (picked === "personal" && personalMount === null)
       ? mainChat
         ? "chat"
         : activeMountAlias !== null
@@ -530,8 +532,8 @@ export function SourcesBody({
     enabled: contextLive,
     version,
   });
-  const personalTree = useMountedTreeView(activePersonalMount, {
-    enabled: contextLive && activePersonalMount !== null,
+  const personalTree = useMountedTreeView(personalMount, {
+    enabled: contextLive && personalMount !== null,
     version,
   });
   const mainTree = activeScheme && isTreeKey(activeScheme) ? activeScheme : null;
@@ -542,11 +544,12 @@ export function SourcesBody({
   const mountedDocumentId = activeMountAlias !== null ? activeDocumentId : null;
   useEffect(() => {
     if (activeMountAlias !== null) follow(mountSource(activeMountAlias));
-  }, [activeMountAlias, mountedDocumentId, isPersonalSpace, follow]);
+  }, [activeMountAlias, mountedDocumentId, personalMount, follow]);
   useEffect(() => {
     if (activeMountAlias !== null || !mainTree) return;
     if (activePath === null && (mainTree === "home" || mainTree === "space")) return;
-    follow(sourceShowing(mainTree, activePath ?? "", shownRef.current));
+    const next = sourceShowing(mainTree, activePath ?? "", shownRef.current);
+    if (next) follow(next);
   }, [activeMountAlias, mainTree, activePath, follow]);
   const [revealedFolder, setRevealedFolder] = useState<TreeReveal | null>(null);
   useEffect(() => subscribeTreeReveal(setRevealedFolder), []);
@@ -555,12 +558,12 @@ export function SourcesBody({
     const { folderId, openSidebar } = revealedFolder;
     const personal = personalTree.tree;
     if (
-      !isPersonalSpace &&
+      personalMount !== null &&
       personal &&
       (personal.root.entryId === folderId || personal.entry(folderId) !== null)
     ) {
-      if (openSidebar) setPicked("home");
-      else follow("home");
+      if (openSidebar) setPicked("personal");
+      else follow("personal");
       setRevealedFolder(null);
       return;
     }
@@ -568,19 +571,19 @@ export function SourcesBody({
       const tree = catalogs[scheme].tree;
       const path = tree?.root.entryId === folderId ? "" : tree?.entry(folderId)?.path;
       if (path === undefined) continue;
-      const source = sourceShowing(scheme, path, shownRef.current);
-      if (openSidebar) setPicked(source);
-      else follow(source);
+      const next = sourceShowing(scheme, path, shownRef.current);
+      if (next) {
+        if (openSidebar) setPicked(next);
+        else follow(next);
+      }
       setRevealedFolder(null);
       return;
     }
-  }, [revealedFolder, catalogs, personalTree.tree, isPersonalSpace, follow]);
+  }, [revealedFolder, catalogs, personalTree.tree, personalMount, follow]);
   const personalRef = useMemo(
     () =>
-      activePersonalMount
-        ? ({ kind: "project", projectId: activePersonalMount.targetSpaceId } as const)
-        : null,
-    [activePersonalMount?.targetSpaceId],
+      personalMount ? ({ kind: "project", projectId: personalMount.targetSpaceId } as const) : null,
+    [personalMount?.targetSpaceId],
   );
   const undo = useSidebarUndo(
     projectId,
@@ -636,12 +639,12 @@ export function SourcesBody({
             ]
           : [];
       }),
-      ...(activePersonalMount && personalTree.tree
+      ...(personalMount && personalTree.tree
         ? [
             {
               scheme: "space" as const,
-              mountAlias: activePersonalMount.alias,
-              name: activePersonalMount.targetName,
+              mountAlias: personalMount.alias,
+              name: personalMount.targetName,
               owner: { workId: null },
               tree: personalTree.tree,
               writable: personalWritable,
@@ -660,7 +663,7 @@ export function SourcesBody({
     ],
     [
       catalogs,
-      activePersonalMount,
+      personalMount,
       personalTree.tree,
       personalWritable,
       editorWorkId,
@@ -704,7 +707,7 @@ export function SourcesBody({
       onMountedArea,
       catalogs,
       writable,
-      personalMount: activePersonalMount,
+      personalMount,
       personalTree,
       personalWritable,
       changes,
@@ -722,7 +725,7 @@ export function SourcesBody({
       onMountedArea,
       catalogs,
       writable,
-      activePersonalMount,
+      personalMount,
       personalTree,
       personalWritable,
       changes,
@@ -738,7 +741,7 @@ export function SourcesBody({
           tabIndex={-1}
           className="flex min-h-0 flex-1 flex-col outline-none"
           onKeyDown={(event) => {
-            if (source === "home") {
+            if (source === "personal") {
               if (personalTree.tree && undo.handles(event)) undo.press("personal");
               return;
             }

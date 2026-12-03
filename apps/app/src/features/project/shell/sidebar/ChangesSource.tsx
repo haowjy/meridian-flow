@@ -81,8 +81,8 @@ export function useChangesScope(projectId: string, chatThreadId: string | null):
     enabled: !picked,
   }).data?.length;
   const { works } = useWorks(projectId);
-  const { personalSpace } = useSpaceMounts(projectId);
-  const personalSpaceId = personalSpace && personalSpace.id !== projectId ? personalSpace.id : null;
+  const { personalMount } = useSpaceMounts(projectId);
+  const personalSpaceId = personalMount?.targetSpaceId ?? null;
   const chatWorkId = useDisplayedThread(projectId, chatThreadId)?.workId ?? null;
   const shell = useShellTreeVersion();
   const changed = shell?.draftId === draftId && draftId ? shell.changeCount : null;
