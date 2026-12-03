@@ -44,6 +44,7 @@ type ContextTreeInput = {
   projectId: string;
   editorWorkId: string | null;
   scheme: ProjectContextTreeScheme;
+  mountAlias?: string;
   activeDocumentId: string | null;
   onSelectFile: (
     scheme: ProjectContextTreeScheme,
@@ -68,6 +69,7 @@ export function useContextTree({
   projectId,
   editorWorkId,
   scheme,
+  mountAlias,
   activeDocumentId,
   onSelectFile,
   onPicked,
@@ -84,10 +86,12 @@ export function useContextTree({
   const request = controller.request;
   const creating = useMemo(
     () =>
-      request?.scheme === scheme && (rootPath === "" || request.parentPath.startsWith(rootPath))
+      request?.scheme === scheme &&
+      (request.mountAlias ?? null) === (mountAlias ?? null) &&
+      (rootPath === "" || request.parentPath.startsWith(rootPath))
         ? { kind: request.kind, parentPath: request.parentPath }
         : null,
-    [request, scheme, rootPath],
+    [request, scheme, mountAlias, rootPath],
   );
   const { requestCreate: requestTreeCreate, completeCreate: onCreateDone } = controller;
   const { tree, isComplete, isError } = treeState;
@@ -104,7 +108,9 @@ export function useContextTree({
   }, [importedTree, isComplete]);
   const { isExpanded, toggleEntry, setExpandedEntryIds } = useTreeExpansion(
     projectId,
-    `editor:${scheme}:${scheme === "scratch" ? editorWorkId : "project"}`,
+    mountAlias
+      ? `editor:mount:${mountAlias}`
+      : `editor:${scheme}:${scheme === "scratch" ? editorWorkId : "project"}`,
     folderIds,
   );
   const shell = useShellTreeVersion();
@@ -175,8 +181,8 @@ export function useContextTree({
 
   const requestCreate = useCallback(
     (kind: ContextCreateKind, parentPath: string) =>
-      requestTreeCreate({ scheme, kind, parentPath }),
-    [requestTreeCreate, scheme],
+      requestTreeCreate({ scheme, kind, parentPath, ...(mountAlias ? { mountAlias } : {}) }),
+    [requestTreeCreate, scheme, mountAlias],
   );
 
   const openCreated = useOpenCreatedDocument();
@@ -193,18 +199,21 @@ export function useContextTree({
     void openCreated(
       {
         documentId: entry.documentId,
-        contextLocation: { scheme, path: entry.path },
+        contextLocation: { scheme, ...(mountAlias ? { mountAlias } : {}), path: entry.path },
         documentName: entry.name,
       },
       async () => onSelectFile(scheme, entry, { focus: true }),
       onPicked,
     );
-  }, [pendingOpen, tree, onSelectFile, onPicked, scheme, openCreated]);
+  }, [pendingOpen, tree, onSelectFile, onPicked, scheme, mountAlias, openCreated]);
 
   const owner = useMemo(() => ({ workId: editorWorkId }), [editorWorkId]);
-  const deleteEntries = useDeleteContextEntries(projectId);
+  const targetProjectId = tree?.list?.kind === "project" ? tree.list.projectId : projectId;
+  const deleteEntries = useDeleteContextEntries(projectId, "tree", undefined, targetProjectId);
   const importScheme =
-    writable && imports !== null && rootPath === "" && isImportScheme(scheme) ? scheme : null;
+    writable && imports !== null && rootPath === "" && !mountAlias && isImportScheme(scheme)
+      ? scheme
+      : null;
   const creates = writable && isUnownedSource(scheme);
   const importable = importScheme !== null;
   const pickImport = imports?.pick;
@@ -388,6 +397,7 @@ export function ContextTreeBody({
 
 export function ContextTreePanel({
   drop,
+  label,
   extraActions,
   beforeTree,
   ...input
@@ -396,6 +406,7 @@ export function ContextTreePanel({
   "meta" | "folderEnd" | "crossedOut" | "editCopy" | "expandDelete" | "onExtractToSpace"
 > & {
   drop: SourceDrop;
+  label?: string;
   extraActions?: ReactNode;
   beforeTree?: ReactNode;
 }) {
@@ -411,12 +422,13 @@ export function ContextTreePanel({
         files: () => full.files().filter(inside),
       };
     }
-    if (input.scheme !== "space" && input.scheme !== "home") return full;
+    if (input.scheme !== "space") return full;
     return withoutSystemPaths(full);
   }, [full, input.rootPath, input.scheme]);
   const paneLabel =
-    input.rootPath === "/.meridian/unfiled" ? t`Unfiled` : schemeLabel(input.scheme);
-  const canExtract = input.writable && input.scheme === "space" && !input.rootPath;
+    label ?? (input.rootPath === "/.meridian/unfiled" ? t`Unfiled` : schemeLabel(input.scheme));
+  const canExtract =
+    input.writable && input.scheme === "space" && !input.rootPath && !input.mountAlias;
   const tree = useContextTree({
     ...input,
     treeState: { ...input.treeState, tree: treeForPane },

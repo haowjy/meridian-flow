@@ -277,7 +277,7 @@ the replay uses them (package `AGENTS.md`).
 
 ## Attached Space nodes
 
-A `mount` is a leaf at `ROOT`. Its name is the alias in `/spaces/<alias>/`;
+A `mount` is a leaf at `ROOT`. Its name is the alias in `~/spaces/<alias>/`;
 mount nodes settle twin names among themselves, independently of files and
 folders. The projection keeps a distinct `mount` row kind with no filetype.
 The target and access mode live outside replay. A tree reader for ordinary

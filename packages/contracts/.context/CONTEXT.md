@@ -45,7 +45,7 @@ pass the source extension explicitly, never infer it from filetype.
 A tool path starts at the Space root: `notes` and `AGENTS.md` name files there.
 A written href starts at its holder. A leading `/` starts at Home for a Home holder and
 at the Space otherwise. From Home, use `./` or `../` for a relative href; a bare href is
-contextual to the active Space. `~/` explicitly names Home from any holder.
+contextual to the active Space. `~/` names the account root, not a writing Space.
 
 - A wire address is a string. Parse it into an Address where its mount or path is
   needed. Print plain paths with `formatAddress`. The reader in `src/address.ts` still
@@ -63,7 +63,7 @@ Link identity is in the [Links KB page][links]. In the code:
 - Build ref-bearing hrefs with `storedHref({ kind, uri }, suffix)`, not string concatenation:
   `#`, `?` and `%` in filenames are data. Addresses are decoded plain paths; stored `href`
   and `src` values are escaped and rooted (e.g. `/kb/Kael`, `/.meridian/unfiled/idea`,
-  `~/notes`).
+  `~/spaces/me/notes`).
 - `document-ref.ts` preserves malformed present refs so they resolve as gone instead of
   falling back to the link's address.
 - A catalog that supports document succession answers a missing or deleted
@@ -78,7 +78,15 @@ Link identity is in the [Links KB page][links]. In the code:
 [links]: https://github.com/haowjy/meridian-flow-docs/blob/main/kb/wiki/documents/links.md#stored-identity-and-spelling
 
 
-`/spaces/<alias>/path` parses as an attached Space in tool paths and hrefs.
-The absolute prefix distinguishes it from a folder called `spaces/` in the
-current Space. `/spaces/` names the attachment directory; an empty alias is
-not an attachment. Address parsing grants no access to the target.
+`~/spaces/<alias>/path` names a mounted Space in tool paths and hrefs.
+`~/spaces` lists mounts. A `~/spaces/me/` link resolves to the reader's Personal
+Space, not the author's. In a mounted document, a root link like `/notes.md`
+starts at that mount's root. Use `/./notes.md` to address the viewing Space;
+legacy `/spaces/<alias>/` still names a mount.
+The parser accepts legacy `/spaces/<alias>/path` links and sends old `~/notes`
+and `user:/notes` paths to `~/spaces/me/notes`. The account tree is limited to
+`~/.meridian/` and `~/.mars/`. The parser rewrites legacy `.agents/...` and
+`~/.agents/...` to `.mars/...` and `~/.mars/...`. The Space's `AGENTS.md`
+and the account's `~/.meridian/AGENTS.md` and `~/.meridian/config.toml` are
+source files, so their extensions stay in their names. To spell a rooted link to a folder named `spaces/` in the active Space, use `/./spaces/`.
+Parsing grants no access to any target.

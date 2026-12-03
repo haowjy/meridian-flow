@@ -12,8 +12,6 @@ import {
   contextOwner,
   type ProjectContextTreeScheme,
   type ResolvedContextOwner,
-  type SpaceMountSummary,
-  sourcePathOf,
 } from "@meridian/contracts/protocol";
 import type { DocumentId, ProjectId, UserId } from "@meridian/contracts/runtime";
 import type { Database } from "@meridian/database";
@@ -35,8 +33,8 @@ import type {
 import type { FileAccess } from "../../file-policy/index.js";
 import type { AheadHolder, TreeOwner } from "../../tree/index.js";
 import {
-  activeSpaceMounts,
   chatUploadUri,
+  contextSpaceMounts,
   createTreeReader,
   type DocumentAddressSelection,
   type DocumentCoordinates,
@@ -49,6 +47,7 @@ import {
   presentListId,
   resolveCanonicalAddress,
   resolveCanonicalPath,
+  resolveSpaceMount,
   spaceAccessFor,
   type TreeView,
   UnresolvableAddressError,
@@ -95,7 +94,7 @@ type Snapshot = {
   readable: Map<string, boolean>;
   successions: Map<string, string | null>;
   spaceNames: Map<string, string>;
-  spaceMounts: Map<string, readonly SpaceMountSummary[]>;
+  spaceMounts: Map<string, Awaited<ReturnType<typeof contextSpaceMounts>>>;
   views: Map<string, ViewIndex>;
 };
 
@@ -294,17 +293,16 @@ export function createDrizzleDocumentLinkScopes(deps: {
       for (const space of spaces) snapshot.spaceNames.set(space.id, space.name);
     }
     if (snapshot.spaceNames.size === 0) return;
-    await Promise.all(
-      [...holderSpaces].flatMap((id) =>
-        id && !snapshot.spaceMounts.has(id)
-          ? [
-              activeSpaceMounts(db, id, viewer).then((mounts) =>
-                snapshot.spaceMounts.set(id, mounts),
-              ),
-            ]
-          : [],
-      ),
-    );
+    await Promise.all([...holderSpaces].flatMap((id) => (id ? [mountsFor(snapshot, id)] : [])));
+  }
+
+  async function mountsFor(snapshot: Snapshot, projectId: string) {
+    if (!snapshot.viewer) return [];
+    const existing = snapshot.spaceMounts.get(projectId);
+    if (existing) return existing;
+    const mounts = await contextSpaceMounts(db, projectId, snapshot.viewer);
+    snapshot.spaceMounts.set(projectId, mounts);
+    return mounts;
   }
 
   async function loadFolders(
@@ -320,7 +318,11 @@ export function createDrizzleDocumentLinkScopes(deps: {
       const byId = snapshot.foldersByView.get(viewKey(view)) ?? new Map();
       const atAddress = snapshot.foldersAtByView.get(viewKey(view)) ?? new Map();
       const wanted = [...snapshot.folderAddresses].filter((uri) => !atAddress.has(uri));
-      const places = await placesOf({ holderProjectId: snapshot.projectId as ProjectId }, wanted);
+      const places = await placesOf(
+        snapshot,
+        { holderProjectId: snapshot.projectId as ProjectId },
+        wanted,
+      );
       const found = await tree.folderIdsAt(
         treeViewOf(view),
         places.flatMap((place) => (place.listId ? [place as PathQuery] : [])),
@@ -479,6 +481,7 @@ export function createDrizzleDocumentLinkScopes(deps: {
     }
     const places = (
       await placesOf(
+        snapshot,
         holder,
         uris.filter((uri) => parseToolAddress(uri)?.mount.kind !== "uploads"),
       )
@@ -507,18 +510,43 @@ export function createDrizzleDocumentLinkScopes(deps: {
     for (const row of await loadRows({ ids: [...named] }, views)) remember(snapshot, row);
   }
 
-  async function placesOf(holder: AheadHolder, uris: readonly string[]): Promise<Place[]> {
+  async function placesOf(
+    snapshot: Snapshot,
+    holder: AheadHolder,
+    uris: readonly string[],
+  ): Promise<Place[]> {
     const sources = new Map<string, Promise<TreeListId | null>>();
     return Promise.all(
       uris.map(async (uri) => {
         const parsed = parseToolAddress(uri);
-        const at = parsed && sourcePathOf(parsed);
-        if (!at || parsed?.normalized !== uri) return { uri, listId: null, path: "" };
-        const { scheme, path } = at;
+        if (
+          !parsed ||
+          parsed.normalized !== uri ||
+          (parsed.mount.kind === "mount" && !visibleMountedPath(parsed.path))
+        )
+          return { uri, listId: null, path: "" };
+        const { path, mount } = parsed;
+        const scheme = mount.kind === "mount" ? "space" : mount.kind;
         const key = JSON.stringify([scheme, parsed.mount]);
         let source = sources.get(key);
         if (!source) {
           source = (async () => {
+            if (mount.kind === "mount") {
+              if (!("holderProjectId" in holder) || !snapshot.viewer) return null;
+              const mounted = await resolveSpaceMount(
+                db,
+                holder.holderProjectId,
+                snapshot.viewer,
+                mount.alias,
+              );
+              return mounted
+                ? presentListId(db, {
+                    scheme: "space",
+                    workId: null,
+                    owner: { kind: "project", projectId: mounted.targetSpaceId },
+                  })
+                : null;
+            }
             try {
               const coordinates = await resolveCanonicalPath(db, { ...holder, address: uri });
               return await presentListId(db, {
@@ -887,7 +915,12 @@ function snapshotCatalog(
     const row = id === null ? null : snapshot.rows.get(id);
     if (row === undefined) return undefined;
     const document = row === null ? null : toDocument(row);
-    return document === UNLOADED ? undefined : document;
+    if (document === UNLOADED) return undefined;
+    if (document && row && parseToolAddress(uri)?.mount.kind === "mount") {
+      const at = crossSpace(row, parseToolAddress(uri)?.path ?? "");
+      return { ...document, ...(at ?? {}), nameable: true };
+    }
+    return document;
   };
   const images = (uri: string) => {
     const found: { row: Row; kind: IdentityStatus["kind"] }[] = [];

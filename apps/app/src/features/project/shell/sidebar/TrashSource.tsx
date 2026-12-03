@@ -11,6 +11,7 @@ import {
 import { emptyTrash } from "@/client/api/projects-api";
 import { projectQueryKeys } from "@/client/query/project-query-keys";
 import { type TrashEntry, useDocumentTrash } from "@/client/query/useDocumentTrash";
+import { useSpaceMounts } from "@/client/query/useSpaceMounts";
 import { notifyFailure } from "@/components/app/failure-toast";
 import { InlineErrorRow } from "@/components/app/InlineErrorRow";
 import { withGone } from "@/components/app/RowWord";
@@ -52,6 +53,7 @@ export function TrashSource({
   drop: SourceDrop;
 }) {
   const query = useDocumentTrash(projectId);
+  const { personalMount } = useSpaceMounts(projectId);
   const client = useQueryClient();
   const accountId = useAccountId();
   const epoch = useAccountEpochSignal();
@@ -60,12 +62,16 @@ export function TrashSource({
   const deletion = useMutation({
     mutationFn: async (entries: readonly TrashEntry[]) => {
       const project = lists.acquire({ kind: "project", projectId });
+      const personal = personalMount
+        ? lists.acquire({ kind: "project", projectId: personalMount.targetSpaceId })
+        : null;
       const account = lists.acquire({ kind: "account", userId: accountId });
       try {
         // A local Restore must land before the server decides which entries to purge.
         const signal = AbortSignal.any([epoch, AbortSignal.timeout(10_000)]);
         const saved = await Promise.all([
           project.session.whenSaved(signal),
+          ...(personal ? [personal.session.whenSaved(signal)] : []),
           account.session.whenSaved(signal),
         ]);
         if (saved.some((done) => !done)) throw new Error("The tree lists didn't sync");
@@ -76,6 +82,7 @@ export function TrashSource({
         );
       } finally {
         project.release();
+        personal?.release();
         account.release();
       }
     },
@@ -148,7 +155,7 @@ export function TrashSource({
                 </DialogTitle>
                 <DialogDescription>
                   <Trans>This can't be undone.</Trans>{" "}
-                  {confirmed?.some((entry) => entry.scheme === "home") ? (
+                  {confirmed?.some((entry) => entry.isPersonal || entry.scheme === "home") ? (
                     <Trans>
                       This includes items from Your files, which are shared across Spaces.
                     </Trans>
@@ -183,7 +190,7 @@ export function TrashSource({
               <ListRow
                 key={entry.nodeId}
                 gone
-                detail={deletedFrom(entry, schemeLocation(entry.scheme, entry.folders))}
+                detail={deletedFrom(entry, trashLocation(entry))}
                 icon={trashIcon(entry)}
                 title={entry.name}
                 notice={notices.word(entry.nodeId, true)}
@@ -205,7 +212,7 @@ export function TrashSource({
                   restore(
                     entries
                       .filter(({ nodeId }) => ids.includes(nodeId))
-                      .map((each) => ({ ref: trashRef(each), name: each.name })),
+                      .map((each) => ({ ref: trashRef(each), name: each.name, list: each.list })),
                   )
                 }
               />
@@ -256,7 +263,7 @@ function TrashRow({
   onOpen: () => void;
   onRestore: (nodeIds: readonly string[]) => void;
 }) {
-  const location = schemeLocation(entry.scheme, entry.folders);
+  const location = trashLocation(entry);
   const dragged = useMemo(() => trashDragEntry(entry), [entry]);
   const row = useEntryRow(dragged, { active, draggable: entry.kind !== "mount", source: "trash" });
   const menu = useEntryMenu(
@@ -289,6 +296,13 @@ function TrashRow({
 }
 
 const RESTORE = ["restore"] as const;
+
+function trashLocation(entry: Pick<TrashEntry, "scheme" | "isPersonal" | "folders">): string {
+  if (entry.isPersonal) {
+    return [t`Your files`, ...entry.folders.filter(Boolean)].join(" / ");
+  }
+  return schemeLocation(entry.scheme, entry.folders);
+}
 
 function deletedFrom(entry: TrashEntry, location: string): string {
   if (entry.documents === 0) return t`Deleted from ${location}`;

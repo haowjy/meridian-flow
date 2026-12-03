@@ -62,7 +62,7 @@ export const docCopyCommand: CommandSpec = {
       for (const raw of ctx.positionals) {
         const target = await resolveUri(session, projectId, raw);
         const sourceView =
-          target.scheme === "space" && target.spaceMount?.mode !== "read" ? view : undefined;
+          target.scheme === "space" && (target.spaceMount?.writable ?? true) ? view : undefined;
         const upload =
           target.scheme === "uploads" ? await resolveDocument(session, projectId, target) : null;
         sources.push({

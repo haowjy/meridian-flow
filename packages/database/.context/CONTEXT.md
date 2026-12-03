@@ -190,3 +190,5 @@ owner, mount and path, so paths such as `kb/note` are not coupled to a precreate
 The project insert trigger creates the owner membership atomically, including for
 fixtures. The partial unique index allows only one owner per Space. Transfer
 changes both membership rows and the project owner pointer in one transaction.
+`projects_user_personal` permits one active Personal Space per account; this is a
+normal project and tree list, not a second account list.

@@ -415,10 +415,8 @@ function useDocumentReadOnly(
 function useMountedDocumentSpace(projectId: string, document: OpenDocument) {
   const mountAlias = document.kind !== "new" ? document.mountAlias : undefined;
   const isMountedDoc = Boolean(mountAlias);
-  const { mounts, isLoading } = useSpaceMounts(projectId, { enabled: isMountedDoc });
-  const mounted = isMountedDoc
-    ? (mounts.find((mount) => mount.alias === mountAlias) ?? null)
-    : null;
+  const { resolveMount, isLoading } = useSpaceMounts(projectId, { enabled: isMountedDoc });
+  const mounted = isMountedDoc ? resolveMount(mountAlias) : null;
   const blocked = isMountedDoc && !mounted ? (isLoading ? "loading" : "unavailable") : null;
   return { mounted, blocked };
 }

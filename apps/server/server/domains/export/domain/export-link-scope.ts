@@ -5,7 +5,7 @@ import {
   type SpelledHref,
   splitDocumentHrefSuffix,
 } from "@meridian/contracts";
-import { parseToolAddress } from "@meridian/contracts/address";
+import { parseToolAddress, visibleMountedPath } from "@meridian/contracts/address";
 import { documentFilenameAt, readSegment, sourcePathOf } from "@meridian/contracts/protocol";
 import type { DocumentLinkScope } from "@meridian/markup";
 import type { HolderLinkScope } from "@meridian/markup/links";
@@ -120,10 +120,7 @@ export class ExportLinkScope implements DocumentLinkScope {
     const filename = documentFilenameAt(parsed);
     if (!filename.ok) return undefined;
     const root = source.scheme === "space" ? "" : joinPath(sourceRootOf(parsed), "");
-    if (
-      source.scheme === "home" ||
-      (source.scheme === "space" && /^(?:\.agents|\.meridian)(?:\/|$)/.test(source.path))
-    )
+    if (source.scheme === "home" || (source.scheme === "space" && !visibleMountedPath(source.path)))
       return undefined;
     let prefix = source.scheme === "space" ? [] : this.roots.get(root)?.split("/");
     let matched = prefix ? 0 : -1;

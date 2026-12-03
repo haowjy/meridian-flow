@@ -54,7 +54,8 @@ One window (`deletionPurgeCutoff`) for both kinds.
   its documents (`pending-documents.ts`, checked under the project or account write key).
   **Delete all** uses the same purge without waiting for the window. The request names the nodes
   and their delete records at confirmation. A restored or re-trashed node no longer matches.
-  The sidebar covers the Space and the account's Your files. Purging a mount removes the
+  Trash covers the open Space, the viewer's Personal Space and the viewer's account list.
+  Opening the Personal Space does not show its entries twice. Purging a mount removes the
   attachment, not any documents in its target Space. A folder blocked by a
   separately deleted child can go once that entry does. An unexpected failure on one entry is
   reported without stopping the other entries.

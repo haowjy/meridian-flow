@@ -7,7 +7,7 @@ describe("schemeLabel", () => {
   it("names each area with its writer-facing label", () => {
     expect(PROJECT_CONTEXT_TREE_SCHEMES.map(schemeLabel)).toEqual([
       "Space files",
-      "Your files",
+      "Account settings",
       "Scratch",
       "Uploads",
     ]);

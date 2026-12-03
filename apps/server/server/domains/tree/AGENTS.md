@@ -16,11 +16,11 @@ What the model's tree commands, import and export read stays in `context/tree/`.
 - A node's `name` is its filename as shown, extension included. Never build a filename with
   `renderFilename(name, extension)`; the stem and extension of a name come from
   `parseDocumentFilename` where a caller needs them (export).
-- A document's owner is a project or, in the home folder, the account (`documents.project_id` or
-  `user_id`, exactly one; `ownerOfDocument`). The list's owner comes from `source-owner.ts`: an account list has no project. Whether a row
-  belongs to a request is `ownedByRequest` (its project, or its account's home folder). Its list,
-  folder, name and type come from a view's relations; `loadDocumentPlacement` reads them from
-  any row that places it.
+- Your files belongs to a Personal Space like any other project list. Only `~/.mars/` and
+  `~/.meridian/` belong to the account list. A document has exactly one owner
+  (`documents.project_id` or `user_id`; `ownerOfDocument`). List owners and direct request
+  ownership (`ownedByRequest`) come from `source-owner.ts`. A document's list, folder, name and
+  type come from the view that places it (`loadDocumentPlacement`).
 - Path walks go one level at a time with `LATERAL ... OFFSET 0` probes (`nodesAt` in
   `tree-view.ts`); a folder chain is `loadFolderChains(db, ids, view)`.
 - A document in no view (in Trash, or its drafted create was discarded) is readable by the server

@@ -6,6 +6,7 @@ export type TreeCreationRequest = {
   scheme: ProjectContextTreeScheme;
   kind: ContextCreateKind;
   parentPath: string;
+  mountAlias?: string;
 };
 type TreeCreationController = {
   request: TreeCreationRequest | null;

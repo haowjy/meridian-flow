@@ -26,15 +26,16 @@ export function useEntryActions(projectId: string, version?: TreeVersion): Entry
   const accountList = useTreeList({ kind: "account", userId: accountId });
   const { view } = acting;
   return useMemo(() => {
-    const scratch = new WeakMap<NonNullable<typeof projectList.session>, TreeActions>();
+    const dynamic = new WeakMap<NonNullable<typeof projectList.session>, TreeActions>();
     const actionsOf = (session: NonNullable<typeof projectList.session>) => {
-      let actions = scratch.get(session);
+      let actions = dynamic.get(session);
       if (!actions) {
         actions = new TreeActions(
           () => registry?.opened(session.list) ?? null,
           userActor(accountId),
+          session.list.kind === "project" ? () => acting : undefined,
         );
-        scratch.set(session, actions);
+        dynamic.set(session, actions);
       }
       return actions;
     };
@@ -42,10 +43,10 @@ export function useEntryActions(projectId: string, version?: TreeVersion): Entry
       project,
       account,
       inList(ref) {
-        if (!ref || ref.kind === "project") return project;
+        if (!ref || (ref.kind === "project" && ref.projectId === projectId)) return project;
         if (ref.kind === "account") return account;
         const session = registry?.opened(ref);
-        if (!session) throw new Error("Scratch must be open to edit it");
+        if (!session) throw new Error("Tree list must be open to edit it");
         return actionsOf(session);
       },
       holding(node) {
@@ -58,5 +59,15 @@ export function useEntryActions(projectId: string, version?: TreeVersion): Entry
         return { list: project, replay: projectList.session?.replay(view) ?? null };
       },
     };
-  }, [project, account, projectList.session, accountList.session, view, registry, accountId]);
+  }, [
+    project,
+    account,
+    projectId,
+    projectList.session,
+    accountList.session,
+    acting,
+    view,
+    registry,
+    accountId,
+  ]);
 }

@@ -1,7 +1,7 @@
 import { t } from "@lingui/core/macro";
 import { Trans } from "@lingui/react/macro";
-import type { AgentCatalogItem } from "@meridian/contracts/agents";
-import { agentsRootOf } from "@meridian/contracts/agents";
+import { formatAddress } from "@meridian/contracts/address";
+import { type AgentCatalogItem, agentsRootOf } from "@meridian/contracts/agents";
 import type { ModelOption } from "@meridian/contracts/protocol";
 import { NO_OVERRIDES, type ThreadOverrides } from "@meridian/contracts/threads";
 import { resolveReasoning } from "@meridian-flow/runtime/gateway";
@@ -739,6 +739,6 @@ function fileName(agent: AgentCatalogItem): string {
 
 function fileAddress(agent: AgentCatalogItem): string {
   if (agent.level === "builtin" || !agent.path) return fileName(agent);
-  const root = agentsRootOf(agent.level).path;
-  return root ? `~/${root}/${agent.path}` : `.agents/${agent.path}`;
+  const root = agentsRootOf(agent.level);
+  return formatAddress({ mount: { kind: root.scheme }, path: `${root.path}/${agent.path}` });
 }

@@ -66,6 +66,18 @@ describe("readable project addresses", () => {
     expect(parse(href).kind).toBe("invalid");
   });
 
+  it.each([
+    ["space/.agents", "space"],
+    ["agents", "space"],
+    ["home/.agents", "home"],
+  ])("canonicalizes old Agent editor URLs (%s)", (legacy, scheme) => {
+    expect(parse(`${P}/editor/${legacy}/agents/critic.md?item=draft-one`)).toMatchObject({
+      kind: "valid",
+      address: { destination: { scheme, path: ".mars/agents/critic.md" }, itemKey: "draft-one" },
+      href: `${P}/editor/${scheme}/.mars/agents/critic.md?item=draft-one`,
+    });
+  });
+
   it("a Scratch document requires its owner", () => {
     expect(parse(`${P}/editor/scratch/notes.md`)).toMatchObject({
       kind: "invalid",

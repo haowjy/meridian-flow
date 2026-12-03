@@ -85,8 +85,8 @@ export function ImportedFileHeader({
         if (!file) throw new Error("Copy did not place the Agent file");
         const destPath =
           copyTarget.sourceEntry.kind === "dir"
-            ? `/.agents/skills/${copyTarget.sourceEntry.name}/SKILL.md`
-            : `/.agents/agents/${copyTarget.sourceEntry.name}`;
+            ? `/.mars/skills/${copyTarget.sourceEntry.name}/SKILL.md`
+            : `/.mars/agents/${copyTarget.sourceEntry.name}`;
         openDocument({ scheme: "space", path: destPath });
       })
       .catch((detail) => {

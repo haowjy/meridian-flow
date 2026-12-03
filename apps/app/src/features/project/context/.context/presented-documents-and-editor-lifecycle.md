@@ -25,7 +25,7 @@ never walks or caches a second recursive tree and never adds a server-search pat
 schemes and file/directory kinds, then mount the presentation-only list.
 
 Desktop scheme/query orchestration lives in `useContextTree` (`ContextTreePanel.tsx`): one
-source's rows from its top or from a folder (`rootPath`, as the Agents tab shows `~/.agents/`),
+source's rows from its top or from a folder (`rootPath`, as the Agents tab shows `~/.mars/`),
 rendered by `ContextTreeBody`. `ContextTreePanel` is that plus the pane's heading and search;
 the Agents tab stacks two of them. `ContextTreeRows`
 selects each expanded row's direct children by stable parent ID through one

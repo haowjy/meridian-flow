@@ -1,3 +1,4 @@
+import { PERSONAL_SPACE_ALIAS } from "@meridian/contracts/address";
 import type {
   SpaceInviteSummary,
   SpaceMemberSummary,
@@ -62,11 +63,17 @@ export function useSpaceRole(projectId: string) {
 
 export function useMountEditable(
   projectId: string,
-  mount: Pick<SpaceMountSummary, "targetSpaceId" | "mode"> | null | undefined,
+  mount:
+    | (Pick<SpaceMountSummary, "targetSpaceId" | "mode"> & { alias?: string })
+    | null
+    | undefined,
 ) {
   const { canEditSpace } = useSpaceRole(projectId);
   const { projects } = useProjectListStatus();
   return useMemo(() => {
+    if (mount?.alias === PERSONAL_SPACE_ALIAS) {
+      return { editable: true, canEditSpace, canEditTarget: true };
+    }
     const targetRole = mount
       ? (projects?.find((entry) => entry.id === mount.targetSpaceId)?.role ?? null)
       : null;

@@ -6,7 +6,6 @@ import { Link2, Lock, Pencil, Plus, Unlink } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
   useDetachSpaceMount,
-  useMountedTreeView,
   useSpaceMounts,
   useUpdateSpaceMount,
 } from "@/client/query/useSpaceMounts";
@@ -18,9 +17,7 @@ import { Chip } from "@/components/ui/chip";
 import { IconButton } from "@/components/ui/icon-button";
 import { ListLine, ListRow } from "@/components/ui/list-row";
 import type { RowMenu } from "@/components/ui/row-menu";
-import { LIVE_VERSION } from "@/core/project-tree/tree-version";
 import type { TreeFile } from "@/core/project-tree/tree-view";
-import { usePressCommands } from "@/features/draft-review/usePressCommands";
 import {
   TreeChildren,
   type TreeEnv,
@@ -35,10 +32,9 @@ import { treeFolderIds } from "../../context/tree-expansion-state";
 import type { EntryCapabilities } from "../../context/use-entry-interaction";
 import { useTreeExpansion } from "../../context/use-tree-expansion";
 import { NOWHERE, treePlace, useTreeNoticeWords } from "../../context/use-tree-notice-words";
-import { useShellTreeVersion } from "../../tree-version";
-import { useShownDraft } from "../../views";
 import { AttachSpaceDialog } from "./AttachSpaceDialog";
-import { type ChangesScope, ChangesSource, listPendingCount } from "./ChangesSource";
+import { type ChangesScope, listPendingCount } from "./ChangesSource";
+import { MountedSpaceChanges, useMountedSpaceTree } from "./mounted-space-tree";
 import { type SourceDrop, SourcePane } from "./SourcePane";
 
 const MOUNTED_CAPABILITIES: EntryCapabilities = ["copy"];
@@ -180,65 +176,22 @@ function AttachedSpaceRow({
   } = useMountEditable(projectId, mount);
   const pendingCount = listScope ? listPendingCount(listScope) : 0;
   const [open, setOpen] = useState(activeDocumentId !== null || pendingCount > 0);
-  const shell = useShellTreeVersion();
-  const version = shell?.version ?? LIVE_VERSION;
-  const drafting = shell?.showing === "draft";
-  const treeState = useMountedTreeView(mount, { version });
-  const { tree, isComplete, isError } = treeState;
+  const mounted = useMountedSpaceTree({
+    projectId,
+    areaKey: mount.nodeId,
+    mount,
+    editable: effectiveEditable,
+    changes,
+    listScope,
+    onMountedArea,
+  });
+  const { tree, isComplete, isError } = mounted.treeState;
   const updateMount = useUpdateSpaceMount(projectId);
   const detachMount = useDetachSpaceMount(projectId);
-  const shownDraft = useShownDraft(projectId, chatThreadId);
-  const draftIds = useMemo(() => changes.drafts.map((draft) => draft.id), [changes.drafts]);
-  const treeList = useMemo(
-    () => ({ kind: "project" as const, projectId: mount.targetSpaceId }),
-    [mount.targetSpaceId],
-  );
-  const commands = usePressCommands({
-    projectId,
-    work: changes.work,
-    drafts: draftIds,
-    surface: "changes",
-    listId: listScope?.listId ?? null,
-    treeList,
-  });
-  const listFilter = useMemo(() => ({ listId: listScope?.listId ?? null }), [listScope?.listId]);
 
   useEffect(() => {
     if (activeDocumentId) setOpen(true);
   }, [activeDocumentId]);
-
-  useEffect(() => {
-    if (!tree) {
-      onMountedArea(mount.nodeId, null);
-      return;
-    }
-    onMountedArea(mount.nodeId, {
-      scheme: "space",
-      mountAlias: mount.alias,
-      name: mount.targetName,
-      owner: EMPTY_OWNER,
-      tree,
-      writable: effectiveEditable,
-      ...(effectiveEditable && drafting && shell
-        ? {
-            view: {
-              kind: "draft" as const,
-              draft: shell.draftId,
-            },
-          }
-        : {}),
-    });
-    return () => onMountedArea(mount.nodeId, null);
-  }, [
-    mount.nodeId,
-    mount.alias,
-    mount.targetName,
-    effectiveEditable,
-    drafting,
-    shell,
-    tree,
-    onMountedArea,
-  ]);
 
   const folderIds = useMemo(() => {
     if (!tree || !isComplete) return null;
@@ -399,21 +352,16 @@ function AttachedSpaceRow({
       />
       {open ? (
         <div className="pl-2">
-          <ChangesSource
-            key={draftIds.join()}
+          <MountedSpaceChanges
             projectId={projectId}
-            scope={changes}
-            controller={commands}
-            listFilter={listFilter}
-            treeList={treeList}
-            canApply={effectiveEditable && (listScope?.canApply ?? false)}
-            canDiscard={listScope?.canDiscard ?? false}
-            nested
-            isOpen={(file) =>
-              file.documentId === activeDocumentId &&
-              shownDraft(file.documentId)?.draftId === file.item.draftId
-            }
+            chatThreadId={chatThreadId}
+            changes={changes}
+            listScope={listScope}
+            mounted={mounted}
+            canApply={effectiveEditable}
+            activeDocumentId={activeDocumentId}
             onPicked={onPicked}
+            nested
             className="mt-1 mb-1"
           />
           <TreeGroup depth={1}>
