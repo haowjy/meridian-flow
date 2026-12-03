@@ -1,3 +1,4 @@
+import type { ObserveCut } from "@meridian/agent-edit/integration";
 import {
   type DocumentMatch,
   type GrepBlock,
@@ -11,6 +12,7 @@ import type { GrepMode } from "../../ports/context-port.js";
 const STORED_SLICE = 50;
 
 export interface GrepRead<Shown> {
+  observe?: ObserveCut;
   blocks: readonly GrepBlock[];
   revision: string | null;
   locate: GrepLocate;
@@ -23,6 +25,7 @@ export interface ScanDocument {
 }
 
 export interface ScanHit<Shown> {
+  observe?: ObserveCut;
   document: ScanDocument;
   match: DocumentMatch | null;
   matchCount: number;
@@ -110,6 +113,7 @@ export async function scanDocuments<Shown, Fault>(input: {
         match,
         matchCount,
         revision: read.revision,
+        ...(read.observe ? { observe: read.observe } : {}),
         ...(shown ? { shown } : {}),
       });
     }

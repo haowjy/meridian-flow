@@ -1,7 +1,7 @@
 import { CLOSED_OWNER_WHYS, type ReturnedWhy } from "@meridian/contracts/commands";
 import type { DocumentRemovalRecord } from "@meridian/contracts/protocol";
 import { isEmptyDocument } from "@meridian/prosemirror-schema";
-import { computeEcho, type DocumentSnapshot } from "../apply/echo.js";
+import { type BlockSnapshot, computeEcho } from "../apply/echo.js";
 import type { ShownLinkLedger } from "../links/shown.js";
 import type { DocumentView } from "../view/document-view.js";
 import type { InternalWriteResult } from "./internal-result.js";
@@ -12,21 +12,18 @@ import type { DocumentCommandName } from "./types.js";
 
 interface AcceptedEdit {
   commandName: DocumentCommandName;
-  writeId: string;
-  durableWriteId: string;
   touchedBlocks: readonly string[];
   deletedBlocks: readonly string[];
+  labelIds?: readonly string[];
 }
 export function renderReceipt(
   view: DocumentView,
   ledger: ShownLinkLedger,
   edit: AcceptedEdit,
-  previous: DocumentSnapshot,
-  current: DocumentSnapshot,
+  before: readonly BlockSnapshot[],
+  after: readonly BlockSnapshot[],
   outcome: Omit<ApplySuccessResponseInput, "blocks" | "deletedBlocks">,
 ): InternalWriteResult {
-  const { blocks: before } = previous;
-  const { blocks: after } = current;
   const deletedIds = new Set(edit.deletedBlocks);
   const echo = computeEcho({
     before,
@@ -36,34 +33,51 @@ export function renderReceipt(
   });
   if (!echo.length && edit.commandName === "create")
     echo.push({ mode: "truncated", blocks: [...after] });
-  const afterLabels = view.labels(current.projection);
-  const labelById = new Map(after.map(({ key }, index) => [key, afterLabels[index]]));
-  const shown = new Set(echo.flatMap(({ blocks }) => blocks.map(({ key }) => key)));
-  for (const block of [...before, ...after]) {
-    if (shown.has(block.key)) ledger.record(block.key, block.node, block.body);
+  const afterIds = after.map(({ key }) => key);
+  const labelById = view.numbering.labels(afterIds);
+  const blocks: AgentEditBlockGroup[] = [];
+  for (const hunk of echo) {
+    for (const { key, body, node } of hunk.blocks) {
+      ledger.record(key, node, body);
+      const changed = hunk.mode === "full";
+      const shown = changed ? body : view.contextBody(body);
+      const extent = shown === body ? "full" : "prefix";
+      const relation = changed ? "changed" : "context";
+      const item = { blockId: key, hash: labelById.get(key) as string, body: shown };
+      const last = blocks.at(-1);
+      if (last?.extent === extent && last.relation === relation) last.items.push(item);
+      else if (extent === "prefix") blocks.push({ extent, relation: "context", items: [item] });
+      else blocks.push({ extent, relation, items: [item] });
+    }
   }
-  const blocks: AgentEditBlockGroup[] = echo
-    .filter((hunk) => hunk.blocks.length)
-    .map((hunk) => {
-      const full = hunk.mode === "full";
-      const items = hunk.blocks.map(({ key, body }) => ({
-        blockId: key,
-        hash: labelById.get(key) as string,
-        body: full ? body : view.contextBody(body),
-      }));
-      return full
-        ? { extent: "full", relation: "changed", items }
-        : { extent: "prefix", relation: "context", items };
-    });
-  const beforeLabels = deletedIds.size ? view.labels(previous.projection) : [];
+  const beforeLabels = view.numbering.labels(deletedIds.size ? (edit.labelIds ?? []) : []);
   return formatApplySuccess({
     ...outcome,
     blocks,
-    deletedBlocks: before.flatMap(({ key }, index) =>
-      deletedIds.has(key) ? [beforeLabels[index]] : [],
+    removedCount: deletedIds.size,
+    shifts: edit.labelIds && blocks.length ? numberShifts(edit.labelIds, afterIds) : undefined,
+    deletedBlocks: [...beforeLabels].flatMap(([key, label]) =>
+      deletedIds.has(key) ? [label] : [],
     ),
     ...(isEmptyDocument(after.map((block) => block.node)) ? { documentEmpty: true } : {}),
   });
+}
+
+function numberShifts(before: readonly string[], after: readonly string[]) {
+  const positions = new Map(after.map((id, index) => [id, index]));
+  const shifts: { first: number; last: number; by: number }[] = [];
+  before.forEach((id, index) => {
+    const position = positions.get(id);
+    if (position === undefined || position === index) return;
+    const by = position - index;
+    const number = index + 1;
+    const last = shifts.at(-1);
+    if (last?.by === by && last.last === index) last.last = number;
+    else shifts.push({ first: number, last: number, by });
+  });
+  return shifts.map(({ first, last, by }) =>
+    last === before.length ? { first, by } : { first, last, by },
+  );
 }
 
 export function returnedWriteResult(

@@ -70,7 +70,7 @@ export function renderInvalidArguments(
   toolName: string,
   issues: readonly InvalidArgumentIssue[],
   definition?: Tool,
-  deferred = false,
+  showSchema = false,
 ): string {
   const fields = definition ? canonicalFields(definition.inputSchema) : [];
 
@@ -78,7 +78,7 @@ export function renderInvalidArguments(
     `Invalid arguments for ${toolName}:`,
     ...issues.map(({ path, message }) => `- ${path}: ${message}`),
     fields.length ? `Accepted fields: ${fields.join(", ")}.` : undefined,
-    deferred && definition ? renderInputSchema(definition) : undefined,
+    showSchema && definition ? renderInputSchema(definition) : undefined,
   ]
     .filter(Boolean)
     .join("\n");

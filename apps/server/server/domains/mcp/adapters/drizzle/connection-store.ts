@@ -43,6 +43,15 @@ const toPin = (row: PinRecordRow): PinRecord => ({
   createdAt: row.createdAt,
 });
 
+const liveInScope = (accountId: UserId, projectId: ProjectId | null) =>
+  and(
+    eq(mcpConnections.accountId, accountId),
+    isNull(mcpConnections.deletedAt),
+    projectId
+      ? or(isNull(mcpConnections.projectId), eq(mcpConnections.projectId, projectId))
+      : isNull(mcpConnections.projectId),
+  );
+
 export function createDrizzleConnectionStore({ db }: { db: Database }): ConnectionStore {
   async function hydrate(conn: DrizzleDb, rows: ConnectionRecord[]): Promise<StoredConnection[]> {
     if (rows.length === 0) return [];
@@ -98,19 +107,27 @@ export function createDrizzleConnectionStore({ db }: { db: Database }): Connecti
   }
 
   return {
+    async listLivePins(accountId, projectId) {
+      const rows = await db
+        .select({
+          connectionId: mcpConnections.id,
+          name: mcpConnections.name,
+          pinId: mcpConnections.currentPinId,
+          projectId: mcpConnections.projectId,
+        })
+        .from(mcpConnections)
+        .where(liveInScope(accountId, projectId));
+      return {
+        account: rows.filter((row) => row.projectId === null),
+        project: rows.filter((row) => row.projectId !== null),
+      };
+    },
+
     async listLive(accountId, projectId) {
       const rows = await db
         .select()
         .from(mcpConnections)
-        .where(
-          and(
-            eq(mcpConnections.accountId, accountId),
-            isNull(mcpConnections.deletedAt),
-            projectId
-              ? or(isNull(mcpConnections.projectId), eq(mcpConnections.projectId, projectId))
-              : isNull(mcpConnections.projectId),
-          ),
-        )
+        .where(liveInScope(accountId, projectId))
         .orderBy(mcpConnections.name);
       const stored = await hydrate(db, rows);
       return {

@@ -1,4 +1,4 @@
-import { hashlineView } from "@meridian/agent-edit";
+import { numberedView } from "@meridian/agent-edit";
 import { beforeEach, describe, expect, it } from "vitest";
 import { createAllowAllFileAccess } from "../../domains/file-policy/index.js";
 import { createTestRemovalDeps } from "../../test-support/document-removal.js";
@@ -37,7 +37,7 @@ else
     });
     function collab() {
       const domain = createCollabDomain({
-        documentView: hashlineView,
+        documentView: numberedView,
         ...testCollabDeps(db),
         fileAccess: createAllowAllFileAccess(),
         db,

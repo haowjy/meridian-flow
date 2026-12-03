@@ -1,4 +1,3 @@
-import type { ObservationFrontier } from "@meridian/agent-edit/integration";
 import type { ThreadId, UserId } from "@meridian/contracts/runtime";
 import type { FrontierRooms, ShownLink, StoredEvidence } from "../../../shared/model-evidence.js";
 
@@ -15,10 +14,6 @@ export type ForgottenRooms =
  */
 export interface ModelEvidence {
   resultStored(evidence: StoredEvidence): Promise<void>;
-  latestFrontier(
-    documentId: string,
-    blockIds: readonly string[],
-  ): Promise<ObservationFrontier | null>;
   frontiersIn(
     rooms: FrontierRooms,
     blockIds: readonly string[],

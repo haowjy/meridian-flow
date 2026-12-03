@@ -167,11 +167,12 @@ export function createChatUploadsMount(input: {
                 documentId: id as DocumentId,
               });
               if (!read.ok) return Err(syncFault(read.error));
-              const { blocks, holder, locate, revision } = read.value;
+              const { blocks, holder, locate, revision, observe } = read.value;
               return Ok({
                 blocks,
                 revision,
                 locate,
+                ...(observe ? { observe } : {}),
                 shownOf: ({ blocks: indices }) => {
                   const passages = indices.map((index) => blocks[index]?.links ?? []);
                   return holder.uri && passages.some((links) => links.length > 0)
@@ -187,7 +188,7 @@ export function createChatUploadsMount(input: {
             ...summary,
             ...(stopped ? { stopped: true as const } : {}),
             files: hits.map(
-              ({ document, match, matchCount, revision, shown }): AdapterGrepFile => ({
+              ({ document, match, matchCount, revision, shown, observe }): AdapterGrepFile => ({
                 path: document.path,
                 documentId: document.id,
                 revision,
@@ -195,6 +196,7 @@ export function createChatUploadsMount(input: {
                 matches: query.mode === "content" && match ? match.matches : [],
                 ...(query.mode === "files_with_matches" ? {} : { matchCount }),
                 ...(shown ? { shown } : {}),
+                ...(observe ? { observe } : {}),
               }),
             ),
           });

@@ -54,7 +54,7 @@ Setup: chapters `manuscript/ch1` to `ch5`; a Work "Ascension" (`w1`); a chat in 
 (`./mf thread create --work w1`) switched to draft mode, from the composer's write-mode menu or
 `./mf api POST /api/threads/<id>/controls --data '{"id":"<uuid>","control":{"kind":"write_mode","mode":"draft"}}'`.
 An `edit` in the same reply as a `read` of live ch1 lands when the draft forks, quoting
-the text it found in `oldText`. A block hash can narrow the search.
+the text it found in `oldText`. A paragraph number can narrow the search.
 
 6. **Pending rows and the notice.** Script `move` ch1 → ch1-old, `delete` ch3, `move` ch5 →
    ch6, `move` ch4 → ch5, then (next reply) an `edit` in ch1-old. The live tree keeps ch1 to

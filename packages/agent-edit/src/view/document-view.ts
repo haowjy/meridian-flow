@@ -23,8 +23,8 @@ export type ScopeResult = { ok: true; scope: BlockScope } | ScopeFailure;
 
 export interface ScopeRequest {
   in?: unknown;
-  around?: string;
-  allowSlugFallback?: boolean;
+  around?: string | number;
+  clampRangeEnd?: boolean;
   headingOnly?: string;
 }
 
@@ -51,29 +51,36 @@ export interface ViewPassage {
   anchor?: { start: number; end: number };
 }
 
+export type PositionalScope =
+  | ({ ok: true; blockIds: readonly string[] } & (
+      | { kind: "block" | "range" }
+      | { kind: "around"; centerId: string }
+    ))
+  | Exclude<ScopeFailure, { code: "ambiguous" }>;
+
+export interface DocumentNumbering {
+  /** Return undefined for requests that do not use paragraph numbers (including heading slugs). */
+  resolve(blockIds: readonly string[], request: ScopeRequest): PositionalScope | undefined;
+  labels(blockIds: readonly string[]): ReadonlyMap<string, string>;
+}
+
 export interface DocumentView {
   readonly name: string;
   readonly descriptions: DocumentViewDescriptions;
-  /** Resolve against the projection from the model’s planning version, not the live room. */
+  readonly numbering: DocumentNumbering;
+  /** Resolve non-positional requests against the destination cut. */
   resolve(projected: DocumentProjection, request: ScopeRequest): ScopeResult;
   cleanQuoted(text: string): string;
 
-  /** Labels in document order, shared by the read, receipt and grep. */
-  labels(projected: DocumentProjection): readonly string[];
   labelList(labels: readonly string[]): string;
-  concurrentLabels(
-    current: DocumentProjection,
-    removed: { before: DocumentProjection; ids: ReadonlySet<string> },
-  ): ReadonlyMap<string, string>;
   outlineSections(projected: DocumentProjection): ReadonlyMap<LoroBlock, string | undefined>;
   contextBody(body: string): string;
   grepExcerpt(passage: ViewPassage, verbose: boolean): { text: string; whole: boolean };
   blockLine(label: string, body: string, outline?: { section?: string }): string;
   changeLine(
-    label: string,
+    label: string | undefined,
     was: string | undefined,
     now: string | undefined,
     moved: boolean,
   ): string;
-  overwrittenLabel(blockId: string): string;
 }

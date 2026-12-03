@@ -1,4 +1,4 @@
-import { hashlineView } from "@meridian/agent-edit";
+import { numberedView } from "@meridian/agent-edit";
 import {
   agentEditRooms,
   type DocumentEdits,
@@ -56,7 +56,7 @@ export function createInMemoryCollabDomain(
       ? { kind: "fork", documentId, draftId: view.draftId as DraftId }
       : { kind: "live", documentId };
   const runtime = createAgentEditRuntime({
-    view: hashlineView,
+    view: numberedView,
     loro: {
       rooms: agentEditRooms(serverRooms, {
         roomFor: (documentId, context) => roomFor(documentId, context.linkView ?? { kind: "live" }),
@@ -146,7 +146,7 @@ export function createInMemoryCollabDomain(
     lineage,
     effectiveReader: {
       ...createEffectiveDocumentReader({
-        view: hashlineView,
+        view: numberedView,
         blockText: { grepTexts: async () => new Map(), wordCounts: async () => new Map() },
         documents: runtime.markdownDocuments,
         codec: runtime.codec,

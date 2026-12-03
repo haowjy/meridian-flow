@@ -88,6 +88,11 @@ msgstr ""
 msgid "{0, plural, one {# change to review} other {# changes to review}}"
 msgstr ""
 
+#. placeholder {0}: notice.count
+#: src/features/draft-review/CommandNotice.tsx
+msgid "{0, plural, one {# change undone.} other {# changes undone.}}"
+msgstr "{0, plural, other {已撤销 # 项更改。}}"
+
 #. placeholder {0}: subject.count
 #: src/features/draft-review/CommandNotice.tsx
 msgid "{0, plural, one {# document discarded.} other {# documents discarded.}}"
@@ -97,6 +102,11 @@ msgstr ""
 #: src/features/export/ExportProjectDialog.tsx
 msgid "{0, plural, one {# document has changes waiting for review; the export has its live text.} other {# documents have changes waiting for review; the export has their live text.}}"
 msgstr ""
+
+#. placeholder {0}: notice.count
+#: src/features/draft-review/CommandNotice.tsx
+msgid "{0, plural, one {# document restored.} other {# documents restored.}}"
+msgstr "{0, plural, other {已恢复 # 份文档。}}"
 
 #. placeholder {0}: entry.documents
 #: src/features/project/shell/sidebar/TrashSource.tsx
@@ -139,6 +149,11 @@ msgstr ""
 #: src/features/draft-review/CommandNotice.tsx
 msgid "{0, plural, one {# item deleted.} other {# items deleted.}}"
 msgstr ""
+
+#. placeholder {0}: notice.count
+#: src/features/draft-review/CommandNotice.tsx
+msgid "{0, plural, one {# item restored.} other {# items restored.}}"
+msgstr "{0, plural, other {已恢复 # 个项目。}}"
 
 #. placeholder {0}: review.items.length
 #: src/features/agents/AgentImportDialog.tsx
@@ -446,6 +461,10 @@ msgstr ""
 msgid "{left} of {total} monthly credits left"
 msgstr ""
 
+#: src/features/draft-review/CommandNotice.tsx
+msgid "{line} {reason}."
+msgstr "{line}{reason}。"
+
 #: src/features/chat/tool-result-preview.ts
 msgid "{matches} results in {inDocuments}"
 msgstr ""
@@ -630,6 +649,10 @@ msgstr "{pendingCount, plural, other {# 项待审阅更改}}"
 msgid "{position} of {count}"
 msgstr "{position} / {count}"
 
+#: src/features/draft-review/skipped-space-labels.ts
+msgid "{readOnly, plural, one {# read-only Space skipped} other {# read-only Spaces skipped}}"
+msgstr "{readOnly, plural, other {已跳过 # 个只读空间}}"
+
 #: src/features/chat/tool-result-preview.ts
 msgid "{shown} of {total}"
 msgstr ""
@@ -661,6 +684,10 @@ msgstr ""
 #: src/features/project/shell/sidebar/WorkScopePicker.tsx
 msgid "{toReview} to review"
 msgstr ""
+
+#: src/features/draft-review/skipped-space-labels.ts
+msgid "{unavailable, plural, one {# Space unavailable} other {# Spaces unavailable}}"
+msgstr "{unavailable, plural, other {有 # 个空间不可用}}"
 
 #: src/features/billing/ExtraUsagePicker.tsx
 msgid "{usd} → {credits} extra credits"
@@ -2176,6 +2203,7 @@ msgid "Couldn't add this field here. Edit in Markdown instead."
 msgstr ""
 
 #: src/client/draft-commands/draft-command-owner.ts
+#: src/features/draft-review/usePressCommands.ts
 msgid "Couldn't apply"
 msgstr ""
 
@@ -2277,6 +2305,7 @@ msgid "Couldn't detach"
 msgstr ""
 
 #: src/client/draft-commands/draft-command-owner.ts
+#: src/features/draft-review/usePressCommands.ts
 msgid "Couldn't discard"
 msgstr ""
 
@@ -2770,6 +2799,7 @@ msgstr "无法转让所有权"
 #: src/features/chat/thread-controls/control-copy.ts
 #: src/features/chat/tool-renderers.tsx
 #: src/features/chat/TurnEditsReceipt.tsx
+#: src/features/draft-review/usePressCommands.ts
 msgid "Couldn't undo"
 msgstr ""
 
@@ -5895,9 +5925,18 @@ msgstr ""
 msgid "Reconnecting…"
 msgstr ""
 
+#: src/features/chat/UndoCell.tsx
 #: src/features/editor/surfaces/toolbar/toolbar-copy.ts
 msgid "Redo"
-msgstr ""
+msgstr "重做"
+
+#: src/features/chat/UndoCell.tsx
+msgid "Redo in {name}"
+msgstr "在 {name} 中重做"
+
+#: src/features/chat/UndoCell.tsx
+msgid "Redoing…"
+msgstr "正在重做…"
 
 #: src/features/chat/ChatView.tsx
 #: src/features/chat/CreationComposer.tsx
@@ -6948,6 +6987,10 @@ msgstr ""
 msgid "Space"
 msgstr ""
 
+#: src/features/draft-review/usePressCommands.ts
+msgid "Space access changed"
+msgstr ""
+
 #: src/features/project/shell/ProjectMenu.tsx
 msgid "Space actions"
 msgstr ""
@@ -7961,8 +8004,6 @@ msgstr ""
 
 #: src/features/agents/UndoSave.tsx
 #: src/features/chat/thread-controls/control-copy.ts
-#: src/features/chat/TurnEditsReceipt.tsx
-#: src/features/chat/TurnRestore.tsx
 #: src/features/chat/UndoCell.tsx
 #: src/features/connections/ConnectionRow.tsx
 #: src/features/draft-review/CommandNotice.tsx
@@ -7994,9 +8035,9 @@ msgstr ""
 msgid "Undo discard of {name}"
 msgstr ""
 
-#: src/features/chat/TurnRestore.tsx
+#: src/features/chat/UndoCell.tsx
 msgid "Undo in {name}"
-msgstr ""
+msgstr "在 {name} 中撤销"
 
 #: src/features/project/context/use-tree-notice-words.tsx
 msgid "Undo move of {name}"
@@ -8042,13 +8083,17 @@ msgstr ""
 #: src/features/chat/command-descriptor.ts
 #: src/features/chat/UndoCell.tsx
 msgid "Undoing…"
-msgstr ""
+msgstr "正在撤销…"
 
 #: src/features/agents/PackageSave.tsx
 #: src/features/agents/UndoSave.tsx
 #: src/features/chat/UndoCell.tsx
 msgid "Undone"
-msgstr ""
+msgstr "已撤销"
+
+#: src/features/chat/UndoCell.tsx
+msgid "Undone in draft"
+msgstr "草稿中已撤销"
 
 #: src/features/project/context/context-schemes.ts
 #: src/features/project/context/ContextTreePanel.tsx

@@ -23,6 +23,7 @@ import type { OrchestratorDeps } from "./orchestrator.js";
 import type { PersistenceDeps } from "./persistence.js";
 import { prepareRequestContext } from "./request-preparation.js";
 import type { RunLoopInput } from "./run-turn-port.js";
+import { applyPersistedBake } from "./turn-context-assembly.js";
 
 export async function executeCompaction({
   deps,
@@ -50,7 +51,7 @@ export async function executeCompaction({
   const projection = await projectActiveHistoryWithBakes(
     allTurns,
     allBlocks,
-    thread.ref,
+    thread,
     deps.repos.promptBakes,
   );
   const changed = await changedDocumentUris({
@@ -187,6 +188,11 @@ export async function executeCompaction({
     },
   };
   const successor = await deps.delivery.advanceBoundary(successorBoundary);
+  if (successor.context && successor.completed?.promptBakeId) {
+    const bake = await deps.repos.promptBakes.findById(successor.completed.promptBakeId);
+    if (!bake) throw new Error(`Missing compaction bake: ${successor.completed.promptBakeId}`);
+    applyPersistedBake(successor.context, bake, successor.context.workBinding);
+  }
   return { successor };
 }
 

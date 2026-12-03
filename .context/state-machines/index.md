@@ -43,6 +43,7 @@ have it:
 | Document content | Whether a document is shown, in Trash, in no view, or its content released | [context](../../apps/server/server/domains/context/.context/state-machines.md) |
 | Thread subscription, server half | One subscription on one WebSocket peer | [lib](../../apps/server/server/lib/.context/state-machines.md) |
 | A joined `/ws/loro` room | One room a socket joined (a document's Live or fork, or a tree list): join, batches, how it ends | [lib](../../apps/server/server/lib/.context/state-machines.md) |
+| Document label snapshot | What paragraph numbers a model response can use, and when results replace them | [runtime](../../apps/server/server/domains/runtime/.context/state-machines.md#document-label-snapshot) |
 | An agent's caret | One chat's agent shown as a peer where it last wrote: awake, idle, gone | [lib](../../apps/server/server/lib/.context/state-machines.md) |
 
 ## Packages
@@ -74,7 +75,7 @@ have it:
 | Import creation, local upload phase | This tab's part in an import | [features/import](../../apps/app/src/features/import/.context/state-machines.md) |
 | Draft paragraph text | Whether a draft paragraph reads Live or its own text doc | [document model](../../packages/document-model/.context/state-machines.md) |
 | Review changes | Whether a draft page reviews its changes, against what, and the change in focus | [features/draft-review](../../apps/app/src/features/draft-review/.context/state-machines.md) |
-| A press's Undo | One Apply, Discard or turn's restore (its card's Undo turn): sent, in force, its Undo in flight, or ended; the sidebar, a notice, a turn card and the editor's Ctrl+Z each undo it once, and a restore's card reads it by turn and draft | [features/draft-review](../../apps/app/src/features/draft-review/.context/state-machines.md) |
+| A press's Undo | One Apply, Discard or turn's restore (its card's Undo): sent, in force, being undone, or ended; the sidebar, a notice and the editor's Ctrl+Z offer Undo, and a restore's card offers Redo and reads it by turn and draft | [features/draft-review](../../apps/app/src/features/draft-review/.context/state-machines.md) |
 | Package Save word | What the last Save or Undo of one Agent package says where its state shows | [features/agents](../../apps/app/src/features/agents/.context/state-machines.md) |
 | Definition view | Fields, held fields, or Source for one open Agent or skill file | [features/agents](../../apps/app/src/features/agents/.context/state-machines.md#definition-view-fields--source) |
 | Agent import | The import dialog's phases (paste, inspecting, review, importing, result), surviving close during import | [features/agents](../../apps/app/src/features/agents/.context/state-machines.md#agent-import) |

@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { hashlineView } from "@meridian/agent-edit";
+import { numberedView } from "@meridian/agent-edit";
 import type { DocumentId, UserId } from "@meridian/contracts/runtime";
 import { createDb } from "@meridian/database";
 import { conformanceUserValues } from "@meridian/database/__test-support__/db-fixtures";
@@ -40,7 +40,7 @@ describe.skipIf(!enabled || !process.env.DATABASE_URL)("batch initial states (po
 
   it("a document seeded in a batch reads, opens and edits like one seeded singly", async () => {
     const collab = createCollabDomain({
-      documentView: hashlineView,
+      documentView: numberedView,
       db,
       ...testCollabDeps(db),
       ...createTestRemovalDeps(db),
@@ -53,7 +53,7 @@ describe.skipIf(!enabled || !process.env.DATABASE_URL)("batch initial states (po
     const batch = [randomUUID(), randomUUID()] as DocumentId[];
     const seed = treeSeeder(db);
     for (const [index, id] of [single, ...batch].entries())
-      await seed.document(sourceId, "kb/" + `doc-${index}`, { id });
+      await seed.document(sourceId, `kb/doc-${index}`, { id });
     const origin = { type: "system" } as const;
     const text = "# Chapter\n\nOnce upon a time.\n";
     const store = collab;

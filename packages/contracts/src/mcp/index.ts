@@ -24,6 +24,11 @@ export function nextFreeName(taken: ReadonlySet<string>, wanted: string): string
   }
 }
 
+export type McpConnectionGrant = {
+  call: boolean;
+  describe: boolean;
+};
+
 export type McpBakedConnection = {
   name: string;
   connectionId: McpConnectionId;

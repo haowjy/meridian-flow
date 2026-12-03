@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { createReplyMutations } from "@meridian/agent-edit/integration";
+import { createReplyMutations, documentObservation } from "@meridian/agent-edit/integration";
 import type { ThreadId, UserId } from "@meridian/contracts/runtime";
 import { eq } from "drizzle-orm";
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
@@ -202,7 +202,10 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
         fixture.callTool(
           "write",
           { path: "manuscript/target.md", content: "Created over." },
-          { ...frontiers, planning: async (id) => (id === existingId ? observed : null) },
+          {
+            ...frontiers,
+            planning: async (id) => (id === existingId ? documentObservation([observed]) : null),
+          },
         ),
       );
       expect(created).toMatchObject(succeeded);

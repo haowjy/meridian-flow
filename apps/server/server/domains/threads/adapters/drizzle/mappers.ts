@@ -121,6 +121,7 @@ export function mapPromptBake(row: typeof schema.promptBakes.$inferSelect): Prom
     bakedSkillSlugs: row.bakedSkillSlugs,
     bakedTools: row.bakedTools as PromptBake["bakedTools"],
     bakedConnections: row.bakedConnections,
+    bakedToolAccess: row.bakedToolAccess,
     contentHash: row.contentHash,
     createdAt: toIsoString(row.createdAt),
   };

@@ -5,6 +5,11 @@ export { createAgentEditCodecFactory } from "./codec-adapter.js";
 export type { Block, Span } from "./codec-types.js";
 export type { DocumentAddress, ParseDocumentAddressResult } from "./document-address.js";
 export { formatDocumentFile, parseDocumentAddress } from "./document-address.js";
+export {
+  documentObservation,
+  type ObserveCut,
+  observeCut,
+} from "./document-observation.js";
 export type {
   FrontierLookup,
   FrontierLookups,
@@ -12,7 +17,7 @@ export type {
   ReplyMutations,
   ShownBlock,
 } from "./frontier.js";
-export { createReplyMutations, encodeFrontierMap } from "./frontier.js";
+export { createReplyMutations, observedDocument } from "./frontier.js";
 export * from "./index.js";
 export type { AssignInput, AssignResult } from "./links/assign-refs.js";
 export { assignLinkRefs, assignOccurrences } from "./links/assign-refs.js";

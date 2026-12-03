@@ -96,11 +96,10 @@ export function describeWriteMode(input: {
   return {
     label: "draft mode",
     instructions: [
-      "Your changes wait in this chat's draft for the writer to review, including changes in ~/spaces/me/ and editable attachments. Account files under ~/.mars/ and ~/.meridian/, and .meridian/scratch/, stay live. " +
+      "Changes wait in this chat's draft (including ~/spaces/me/ and editable attachments) until the writer applies or discards them. ~/.mars/, ~/.meridian/, and .meridian/scratch/ stay live. " +
         (input.noWork
-          ? "The draft belongs to this conversation: its forks and subagents write into it too, and a handoff starts a fresh one."
-          : "The writer picks which of this Work's drafts the chat writes into; other chats on the same draft write into it too."),
-      "The writer can type in the draft, and applies or discards each change; until then only chats on this draft see its changes.",
+          ? "Forks and subagents share this draft; handoff starts a new one."
+          : "Only chats on this draft share and see its changes."),
     ],
   };
 }

@@ -22,7 +22,7 @@ import { type AgentEditCodecFactory, createAgentEditCodecFactory } from "../code
 import type { Block } from "../codec-types.js";
 import { contentMerge } from "../content-merge/merge.js";
 import type { ShownBlock } from "../frontier.js";
-import { latestRead, planningFrontiers } from "../frontier.js";
+import { observedDocument, planningFrontiers } from "../frontier.js";
 import { createWriteLinkAssigner, type WriteLinkAssigner } from "../links/assign-refs.js";
 import { cutRevision } from "../links/cut-revision.js";
 import type { SpliceFallback } from "../links/find-splice.js";
@@ -34,6 +34,7 @@ import type { DocumentLinksPort } from "../ports/document-links.js";
 import type { AgentEditRooms, AgentRoomRead } from "../ports/document-rooms.js";
 import { isDocumentNotFoundError } from "../ports/document-rooms.js";
 import { editHandle, type WriteOrdinals } from "../ports/write-ordinals.js";
+import { spellingOnlyNotice } from "../resolver/find.js";
 import {
   planWholeDocument,
   planWrites,
@@ -238,10 +239,11 @@ export function createEditCore<C extends WriteContext = WriteContext>(
     context: WriteContext,
   ): Promise<InternalWriteResult> {
     return withRoom(address.documentId, context, async (room, copy) => {
-      const commandLinks = await links(address.documentId, copy, context);
       if (command.format === "changes") {
+        const { label } = await observedDocument(context.frontiers?.recording, address.documentId);
+        const commandLinks = await links(address.documentId, copy, context);
         const lines = room.docs.draft
-          ? draftChangeLines(room.docs, schema, commandLinks.codec, view)
+          ? draftChangeLines(room.docs, schema, commandLinks.codec, view, label?.blockIds ?? [])
           : null;
         return withEvidence(commandLinks, room, copy, address.documentId, context, {
           status: "success",
@@ -255,7 +257,12 @@ export function createEditCore<C extends WriteContext = WriteContext>(
           },
         });
       }
-      const selection = selectReadBlocks(view, copy, command, address);
+      const labelIds =
+        command.in !== undefined || command.around !== undefined
+          ? (await observedDocument(context.frontiers?.planning, address.documentId)).label
+              ?.blockIds
+          : undefined;
+      const selection = selectReadBlocks(view, copy, command, address, labelIds);
       if (!selection.ok)
         return errorResponse(
           selection.code,
@@ -263,6 +270,9 @@ export function createEditCore<C extends WriteContext = WriteContext>(
           address.filePath,
           selection.documentBlocks,
         );
+      if (context.includeNodes)
+        return { status: "success", nodes: selection.selected.map((block) => block.node) };
+      const commandLinks = await links(address.documentId, copy, context);
       const rendered = renderRead(
         view,
         selection,
@@ -273,7 +283,6 @@ export function createEditCore<C extends WriteContext = WriteContext>(
       return withEvidence(commandLinks, room, copy, address.documentId, context, {
         ...readSuccess(rendered),
         revision: revision(copy, commandLinks.scope),
-        ...(context.includeNodes ? { nodes: selection.selected.map((block) => block.node) } : {}),
       });
     });
   }
@@ -320,21 +329,28 @@ export function createEditCore<C extends WriteContext = WriteContext>(
     documentId: string,
     context: WriteContext,
     actor: MutationActor,
-  ): Promise<{ doc: LoroDocument; view: RoomDocs | null; uncomparable?: true }> {
+  ): Promise<{
+    doc: LoroDocument;
+    view: RoomDocs | null;
+    labelIds?: readonly string[];
+    uncomparable?: true;
+  }> {
     const lookups = context.frontiers;
     if (!lookups?.planning) {
       if (lookups && context.responseIdentity && actor.kind === "agent")
         throw new Error(`A reply's write to ${documentId} carries no planning frontier`);
       return { doc: copy, view: null };
     }
-    const recorded = await latestRead(lookups.planning, documentId);
+    const { label } = await observedDocument(lookups.planning, documentId);
+    const labelIds = label?.blockIds;
     const own = lookups.reply?.updates(documentId) ?? [];
-    const at = recorded ? planningFrontiers(read.docs, recorded, own) : null;
+    const at = label ? planningFrontiers(read.docs, label.cut, own) : null;
     const created = !at && Boolean(lookups.reply?.created(documentId));
     const frontiers = at ?? (created ? new Map([["s", []]]) : null);
-    if (!frontiers) return { doc: copy, view: null, ...(recorded ? { uncomparable: true } : {}) };
+    if (!frontiers)
+      return { doc: copy, view: null, labelIds, ...(label ? { uncomparable: true } : {}) };
     const view = read.docs.at(frontiers, freshServerPeerId());
-    return { doc: new LoroDocument(view, schema, {}, copy.codeFiletype), view };
+    return { doc: new LoroDocument(view, schema, {}, copy.codeFiletype), view, labelIds };
   }
 
   function emptyDocument(doc: LoroDocument): boolean {
@@ -410,6 +426,7 @@ export function createEditCore<C extends WriteContext = WriteContext>(
           read,
           copy,
           planDoc: planned.doc,
+          labelIds: planned.labelIds,
           assigner,
           links: commandLinks,
           actor,
@@ -475,7 +492,12 @@ export function createEditCore<C extends WriteContext = WriteContext>(
             copy,
             (await context.frontiers?.planningShown?.(address.documentId)) ?? [],
             commandLinks,
-            (doc) => planWrites(view, { doc, codec: commandLinks.codec }, params),
+            (doc) =>
+              planWrites(
+                view,
+                { doc, codec: commandLinks.codec, labelIds: planned.labelIds },
+                params,
+              ),
           );
           if (typeof transcript === "string") merged = transcript;
           else if (transcript && transcript.error.code !== "not_found")
@@ -484,7 +506,11 @@ export function createEditCore<C extends WriteContext = WriteContext>(
         const resolveOn = async (doc: LoroDocument) => {
           const plan =
             merged === null
-              ? planWrites(view, { doc, codec: commandLinks.codec }, params)
+              ? planWrites(
+                  view,
+                  { doc, codec: commandLinks.codec, labelIds: planned.labelIds },
+                  params,
+                )
               : planWholeDocument(
                   { doc, codec: commandLinks.codec },
                   {
@@ -533,11 +559,13 @@ export function createEditCore<C extends WriteContext = WriteContext>(
         }
         if (resolved.edits.length === 0) {
           const unchanged = formatUnchangedSuccess();
+          const notice = spellingOnlyNotice(commandLinks.codec, command.edits, view.cleanQuoted);
+          if (notice) unchanged.model = { ...unchanged.model, notice };
           if (planDoc !== copy) {
             const now = await resolveOn(copy);
             if (now.resolved.ok && now.resolved.edits.length > 0)
               return withCurrentText(
-                { ...unchanged, model: { ...unchanged.model, message: CHANGED_SINCE_READ } },
+                { ...unchanged, model: { unchanged: true, message: CHANGED_SINCE_READ } },
                 read,
                 copy,
                 commandLinks,
@@ -561,6 +589,7 @@ export function createEditCore<C extends WriteContext = WriteContext>(
           read,
           copy,
           planDoc,
+          labelIds: planned.labelIds,
           assigner,
           links: commandLinks,
           actor,
@@ -641,6 +670,7 @@ export function createEditCore<C extends WriteContext = WriteContext>(
     read: AgentRoomRead;
     copy: LoroDocument;
     planDoc: LoroDocument;
+    labelIds?: readonly string[];
     assigner: WriteLinkAssigner;
     links: CommandLinks;
     actor: MutationActor;
@@ -735,10 +765,9 @@ export function createEditCore<C extends WriteContext = WriteContext>(
       edit.links.showing,
       {
         commandName: command.command,
-        writeId: editHandle(identity.ordinal),
-        durableWriteId: identity.durableId,
         touchedBlocks: changed,
         deletedBlocks: deletedKeys,
+        labelIds: edit.labelIds,
       },
       planned,
       snapshotProjected(echoProjected, edit.links.codec),
@@ -746,6 +775,10 @@ export function createEditCore<C extends WriteContext = WriteContext>(
         revision: revision(copy, edit.links.scope),
         writeId: editHandle(identity.ordinal),
         replacements: "edits" in plan ? plan.replacements : undefined,
+        editCount:
+          command.command === "edit"
+            ? (("edits" in plan ? plan.replacements : undefined) ?? command.edits.length)
+            : undefined,
         copiedSources: edit.copiedSources,
       },
     );
@@ -769,6 +802,7 @@ export function createEditCore<C extends WriteContext = WriteContext>(
       room: read.room,
       documentId,
       recording: context.frontiers?.recording,
+      planning: context.frontiers?.planning,
       ownTurn: context.turnId ?? null,
       ownRemoved: own.ownRemoved ?? new Set(),
       authorOfTurn: options.authorOfTurn,
@@ -835,12 +869,7 @@ export function createEditCore<C extends WriteContext = WriteContext>(
   ) {
     const ordinal = await options.ordinals.reserveWriteOrdinal(docId, threadId);
     const toolCallId = commandToolUseId ?? context.tool_use_id;
-    // Scoped to the turn so the same tool-call id in another turn is another write.
-    const durableId =
-      (toolCallId && context.turnId ? `turn:${context.turnId}:tool:${toolCallId}` : toolCallId) ??
-      globalThis.crypto?.randomUUID?.() ??
-      `${threadId}:${docId}:write-${ordinal}`;
-    return { durableId, ordinal, ...(toolCallId ? { toolCallId } : {}) };
+    return { ordinal, ...(toolCallId ? { toolCallId } : {}) };
   }
 
   function mutationActor(threadId: string, docId: string, context: WriteContext): MutationActor {

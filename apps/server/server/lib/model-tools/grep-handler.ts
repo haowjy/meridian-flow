@@ -1,4 +1,5 @@
 import type { DocumentView } from "@meridian/agent-edit";
+import { observedDocument } from "@meridian/agent-edit/integration";
 import { parseToolAddress } from "@meridian/contracts/address";
 import type { DocumentRevisionEvidence } from "@meridian/contracts/protocol";
 import type { DocumentId } from "@meridian/contracts/runtime";
@@ -87,17 +88,40 @@ export function createGrepHandler(deps: ToolWiringDeps) {
       whole: [],
       names: shownNames.flatMap((delta) => delta?.names ?? []),
     };
+    const observations = await Promise.all(
+      files.map(async ({ documentId, matches, observe }) => {
+        if (!observe || !matches.length || !ctx.frontiers) return null;
+        const { label } = await observedDocument(ctx.frontiers.recording, documentId);
+        const numbering = label && deps.documentView.numbering.labels(label.blockIds);
+        const shown = new Set(
+          matches.flatMap((passage) => {
+            const { blockId } = passage;
+            if (!blockId) return [];
+            if (numbering) {
+              const name = numbering.get(blockId);
+              if (name === undefined) delete passage.blockHash;
+              else passage.blockHash = name;
+            }
+            const { text, whole } = deps.documentView.grepExcerpt(passage, verbose);
+            return whole && text === passage.excerpt ? [blockId] : [];
+          }),
+        );
+        return observe(shown, label ? undefined : "seed");
+      }),
+    );
     return {
       output: {
         documentView: deps.documentView.name,
         files: files.map(
-          ({ documentId: _id, revision: _revision, shown: _shown, ...file }) => file,
+          ({ documentId: _id, revision: _revision, shown: _shown, observe: _observe, ...file }) =>
+            file,
         ),
         totalFiles,
         exact,
         ...(stopped ? { stopped } : {}),
       },
       evidence: {
+        documents: observations.flatMap((frontier) => (frontier ? [frontier] : [])),
         shown: files.flatMap((file) => shownPassages(deps.documentView, file, verbose)),
         ...namesEvidence(names),
       },

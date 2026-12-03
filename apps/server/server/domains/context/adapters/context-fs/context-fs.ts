@@ -454,7 +454,7 @@ export class ContextFS implements ContextSchemeAdapter {
         if (!scanned.ok) return scanned;
         const { hits, totalFiles, exact, stopped } = scanned.value;
         const files = hits.map(
-          ({ document, match, matchCount, revision, shown }): AdapterGrepFile => ({
+          ({ document, match, matchCount, revision, shown, observe }): AdapterGrepFile => ({
             path: document.path,
             documentId: document.id,
             revision,
@@ -462,6 +462,7 @@ export class ContextFS implements ContextSchemeAdapter {
             matches: query.mode === "content" && match ? match.matches : [],
             ...(query.mode === "files_with_matches" ? {} : { matchCount }),
             ...(shown ? { shown } : {}),
+            ...(observe ? { observe } : {}),
           }),
         );
         return Ok({ files, totalFiles, exact, ...(stopped ? { stopped } : {}) });
@@ -506,11 +507,12 @@ export class ContextFS implements ContextSchemeAdapter {
       documentId: documentId as DocumentId,
     });
     if (!read.ok) return read;
-    const { blocks, holder, revision, locate } = read.value;
+    const { blocks, holder, revision, locate, observe } = read.value;
     return Ok({
       blocks,
       revision,
       locate,
+      ...(observe ? { observe } : {}),
       shownOf: ({ blocks: passageBlocks }) => {
         const passages = passageBlocks.map((block) => blocks[block]?.links ?? []);
         return holder.uri && passages.some((facts) => facts.length > 0)

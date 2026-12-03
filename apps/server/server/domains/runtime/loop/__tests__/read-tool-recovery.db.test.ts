@@ -1,4 +1,4 @@
-import { hashlineView } from "@meridian/agent-edit";
+import { numberedView } from "@meridian/agent-edit";
 import { modelResult } from "@meridian/agent-edit/integration";
 import type { ToolContentPart } from "@meridian/contracts/threads";
 import type { ContentPart, GenerateResult } from "@meridian-flow/runtime/gateway";
@@ -67,7 +67,7 @@ function documentToolRegistry(dispatched: Array<{ tool: string; input: unknown }
     grep: async () => ({ ok: true }),
   };
   return createToolRegistry({
-    registrations: createCoreToolRegistrations(hashlineView, handlers).filter(
+    registrations: createCoreToolRegistrations(numberedView, handlers).filter(
       (registration) =>
         registration.definition.type === "function" &&
         (registration.definition.name === "read" ||

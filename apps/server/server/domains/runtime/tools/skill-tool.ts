@@ -39,7 +39,7 @@ const SKILL_WRITE = "Files under skills:// can only be read.";
 const SKILL_GREP = "grep doesn't cover skills://.";
 
 function blockSelectorRefusal(field: "in" | "around"): string {
-  return `skills:// files have no block hashes, so ${field} doesn't work here.`;
+  return `skills:// files have no paragraph numbers, so ${field} doesn't work here.`;
 }
 
 const NOT_MARKDOWN = "only markdown files under skills:// have headings.";

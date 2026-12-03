@@ -10,9 +10,7 @@ import { createScriptRuns, SCRIPT_LIMITS } from "./script-run.js";
 
 const request = {
   thread: { id: "t1", userId: "u1" as never },
-  bake: {
-    bakedConnections: [{ name: "art", connectionId: "c1", pinId: "p1" }],
-  },
+  heldConnections: [{ name: "art", connectionId: "c1", pinId: "p1" }],
   id: "art/draw",
   arguments: {},
   signal: new AbortController().signal,

@@ -26,7 +26,6 @@ export type {
 export {
   applyToolInputAliases,
   DeleteToolInputSchema,
-  DOCUMENT_NAMES_DESCRIPTION,
   DocumentVersionSchema,
   editToolInputSchema,
   MoveToolInputSchema,
@@ -80,5 +79,5 @@ export type {
   ScopeRequest,
   ScopeResult,
 } from "./view/document-view.js";
-export { hashlineView } from "./view/hashline-view.js";
+export { numberedView } from "./view/numbered-view.js";
 export { documentViewForResult } from "./view/result-view.js";

@@ -1,15 +1,13 @@
 export const RUNTIME_URI_SYSTEM_INSTRUCTION = [
   "# Paths",
   "",
-  "Paths are relative to the project's root. For example, `notes` names a file at the root and `chapters/arrival` names a file inside the `chapters/` folder.",
-  "- Append `#heading-slug` to a path to target one section. Never add a `.md` extension that the listing doesn't show.",
-  "- `.meridian/unfiled/` holds project documents not yet filed anywhere; renaming one does not file it.",
-  "- `.meridian/scratch/` holds temporary notes and shared work in progress for this chat's Work. Another Work's notes are at `.meridian/works/w3/scratch/…`, another chat lineage's at `.meridian/chats/c12/scratch/…`; `ls .meridian/works/` lists Works and `ls .meridian/chats/` lists chats. Move notes into a project folder to keep them for the project.",
-  "- `.meridian/uploads/` holds this chat's attachments (read-only). Another chat's are at `.meridian/chats/c12/uploads/…`.",
-  "- `~/spaces/me/` holds the user's Personal Space (the sidebar's \"Your files\"). Like the active Space, it follows the chat's draft or auto-apply mode.",
-  "- `ls ~/spaces/` lists the Personal Space and attached Spaces. Open an attachment at `~/spaces/<alias>/`.",
-  "- `~/` lists account files and `spaces/`. Account files under `~/.mars/` and `~/.meridian/` stay live.",
-  "- `.mars/` holds this project's Agent files (`.mars/agents/critic.md`) and skills (`.mars/skills/x/SKILL.md`). The user's own are under `~/.mars/`.",
+  "Paths are project-relative (e.g. `chapters/arrival`). Append `#heading-slug` for one section.",
+  "- Documents have no extension (`Chapter 13`); code/data files keep theirs (`outline.json`). Don't add `.md` unless shown in `ls`. Duplicate names get a `~id` suffix (`Kael~b21c`); use the exact name from `ls`.",
+  "- `.meridian/unfiled/`: unfiled documents (renaming doesn't file them).",
+  "- `.meridian/scratch/`: temporary Work notes. Other notes: `.meridian/works/<w>/scratch/`, `.meridian/chats/<c>/scratch/` (list `.meridian/works/` or `.meridian/chats/`).",
+  "- `.meridian/uploads/`: this chat's attachments (read-only); other chats: `.meridian/chats/<c>/uploads/`.",
+  '- `~/spaces/me/`: Personal Space ("Your files"). `~/spaces/<alias>/`: attached Space (list `~/spaces/`).',
+  "- `.mars/`: project Agents (`.mars/agents/<name>.md`) and skills (`.mars/skills/<name>/SKILL.md`). Account files stay live: `~/.mars/`, `~/.meridian/` (list `~/`).",
 ].join("\n");
 
 export function attachedSpacesInstruction(

@@ -10,18 +10,22 @@ tools](history-tools.md).
 the published Zod input, execution handler, capability, timeout/sequential
 flags, advertisement, typed-result renderer, and history classification.
 Composition supplies every core handler; schema-only stubs are not advertised.
-A held registration with `advertise: false` that is absent from the tool list is
-deferred, not disabled. The bake names it beside the connection catalogue. The
-model calls it by name, directly or through `mcp_call`, and reads its schema through
-`mcp_describe`. Holding any deferred tool adds both helpers to the callable
-policy. The connection grant comes from the Agent's original policy, before
-adding helpers. Both call forms use the same dispatcher and executor; an
-argument error includes the built-in's schema. The tool use keeps the provider's
-call name for replay and records the resolved built-in for chat and thread
-history. The live event carries that name when execution starts.
-`save_agents` is deferred. `return_result` is also registered with
-`advertise: false`, but it is not deferred: `agent-thread-context.ts` adds it to
-the advertised tools of a subagent that holds it.
+New bakes omit `mcp_run` when there are no baked connections. The frozen
+tool array says what the model saw at the start of the epoch; the held surface
+says what it may call this run. A held built-in whose current definition is
+not in that array is deferred. This includes explicitly unadvertised tools
+such as `save_agents` and new tools announced after the bake. Every held
+built-in can be called directly with its current schema, even if the chat
+did not declare it. If the chat holds `mcp_call`, it can also call any other held
+built-in through that helper.
+
+New bakes list their deferred names and add both helpers if needed, without
+granting access to the writer's connections. `return_result` is registered as
+unadvertised, but a subagent that holds it declares it explicitly.
+`mcp_describe` and invalid-argument replies give the current schemas of held
+built-ins. A wrapped built-in call keeps the provider's `mcp_call` name for replay and
+records the resolved built-in for chat and thread history. The live event
+carries the resolved name when execution starts.
 
 Dispatch returns both `content` (what the model saw: text parts, and media parts
 once a tool produces them) and typed `result` (including errors). A registration's
@@ -60,7 +64,7 @@ reminder for a repeated mistake observed on a model. The catalogue
 (`loop/prompt-hint-catalog.ts`) owns the text, placement and order. No models have
 hints by default. At request time, `loop/model-hints.ts` appends one `Hints:` block
 to the system prompt or to the description of each advertised tool that has an
-assigned hint. This includes the live `skill` tool only after advertisement. Hints
+assigned hint. Hints
 never change which tools are advertised or what their schemas accept. Neither
 the bake nor stored history carries hint assignments.
 
@@ -93,8 +97,10 @@ allow the target, and the action policy must allow the operation.
   write mode for the next reply.
   An action-policy refusal is `permission_denied` with reason `action_denied`.
 
-Advertisement and the per-turn gate use this policy. Dispatch and direct
-executor calls do not silently reapply it; callers must choose the policy seam.
+The current policy forms the held snapshot at run start. The loop resolves it
+to current built-in definitions, names whose hashes differ from the bake, and
+connection grants and triples. Direct and wrapped model calls are gated by
+that one set of built-ins, not by the advertised array. The executor does not reapply the gate.
 `ask_user` creates a durable question for a primary chat and ends that execution.
 One call carries one or more questions (`askUserInputSchema`), each with two or more options and an optional
 `recommended: true` on each option. A call's questions are one ask row: the writer answers the set with one
@@ -143,9 +149,10 @@ decides whether a change lands in draft or Live. The server translates each call
 agent-edit or the tree handler and renders the shared result envelope. Old `write`
 calls with a `command` still render in history but cannot execute.
 
-Server composition chooses one `DocumentView` (`hashlineView`) for the edit core, read and
-edit descriptions, and grep's labels and passages. The view resolves document selectors
-against the version the model saw and prints those labels in the tool results. The `~id`
+Server composition chooses one `DocumentView` (`numberedView`) for the edit core, read and
+edit descriptions, and grep's labels and passages. The tools print `1: body`.
+Numbers address the snapshot the model saw before its response; `#heading-slug`
+always addresses a section. The `~id`
 suffix belongs to path identity, not to the document view. The summarizer receives
 the selected format's keep-open instructions, not the view. Replay looks up the
 view named by the saved result (see [document text](document-text.md)).

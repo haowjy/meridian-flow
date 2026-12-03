@@ -44,7 +44,7 @@ turn id; this is an indicator, not a lease. Orphan repair writes an unavailable
 card, interrupted recovery metadata, and the history read line. A settled seed
 appends `handoffSeedBlock`, whose source line says `continuesFromLine(sourceRef)`
 and adds "Read the full conversation with `thread_history({ref})`" only when the
-handoff's bake advertises `thread_history` (`historyReadableAt`); source history is
+handoff holds `thread_history` (`historyReadableAt`); source history is
 never copied. A spawn's child seed is the other shape: it appends
 `threadReferenceBlock` (`thread-reference.ts`) unconditionally, with no bake gate.
 

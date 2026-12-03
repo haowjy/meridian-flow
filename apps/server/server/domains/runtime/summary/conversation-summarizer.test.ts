@@ -1,4 +1,4 @@
-import { hashlineView } from "@meridian/agent-edit";
+import { numberedView } from "@meridian/agent-edit";
 import type { Block, Turn } from "@meridian/contracts/threads";
 import type {
   Gateway,
@@ -86,7 +86,7 @@ function setup(
   const modelRequestDebug = createInMemoryModelRequestDebugStore();
   const eventSink = createInMemoryEventSink();
   const service = createConversationSummarizer({
-    keepOpenInstructions: keepOpenInstructions(hashlineView),
+    keepOpenInstructions: keepOpenInstructions(numberedView),
     gateway,
     modelCall: createModelCall({
       gateway,

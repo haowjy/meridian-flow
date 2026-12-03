@@ -9,7 +9,7 @@ import { BILLING_MARGIN, exactCredits } from "../../billing/index.js";
 import type { BoundAgentCatalog } from "../../packages/index.js";
 import {
   bakeAt,
-  bakeIsStale,
+  bakeInEffect,
   loadThreadConversationContext,
   type ThreadRepositories,
 } from "../../threads/index.js";
@@ -104,7 +104,6 @@ export async function previewThreadSwap(
     : undefined;
   const previousWarm =
     previousModel &&
-    !(lastBake && bakeIsStale(lastBake)) &&
     previousModel.id === response?.model &&
     previousModel.provider === response.provider &&
     !("state" in facts) &&
@@ -174,11 +173,15 @@ export async function previewThreadSwap(
     ) {
       contextDegradation = "history_converted";
     } else if (reasoningMayDrop) {
+      const effectiveBake = await bakeInEffect(repos, thread, context.turns);
       const active = await projectActiveHistoryWithBakes(
         context.turns,
         context.blocks,
-        thread.ref,
+        thread,
         repos.promptBakes,
+        {
+          startsNewEpoch: effectiveBake !== null && !sameAgent(effectiveBake.agent, candidateAgent),
+        },
       );
       const previouslyStripped =
         (lastSetup?.wire ?? previousModel?.wire) === "anthropic"

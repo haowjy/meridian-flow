@@ -21,6 +21,7 @@ export async function readDocument(
     version?: DocumentVersion;
     includeNodes?: boolean;
     recordingFrontier?: FrontierLookup;
+    planningFrontier?: FrontierLookup;
   },
   ctx: Pick<ToolHandlerContext, "threadId" | "turnId" | "responseIdentity" | "toolCallId">,
 ): Promise<WriteOutcome> {
@@ -37,7 +38,11 @@ export async function readDocument(
       grant,
       ...(options.version === "live" ? { liveVersion: true } : {}),
       ...(options.includeNodes ? { includeNodes: true } : {}),
-      ...(options.recordingFrontier ? { frontiers: { recording: options.recordingFrontier } } : {}),
+      ...(options.recordingFrontier || options.planningFrontier
+        ? {
+            frontiers: { recording: options.recordingFrontier, planning: options.planningFrontier },
+          }
+        : {}),
       ...(ctx.toolCallId ? { tool_use_id: ctx.toolCallId } : {}),
     },
   );

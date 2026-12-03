@@ -4,9 +4,10 @@ import {
   cutRevision,
   isDocumentNotFoundError,
   type LoroDocument,
+  observeCut,
 } from "@meridian/agent-edit/integration";
 import type { DraftId, LinkView } from "@meridian/contracts";
-import type { DocumentRoom } from "@meridian/contracts/protocol";
+import { type DocumentRoom, loroRoomName } from "@meridian/contracts/protocol";
 import type { DocumentId, ThreadId } from "@meridian/contracts/runtime";
 import { encodeRoomVersion } from "@meridian/document-model";
 import { settledAheads } from "@meridian/markup/links";
@@ -50,13 +51,13 @@ export function createEffectiveDocumentReader(input: {
 
   async function readEffective<T>(
     command: EffectiveReadInput,
-    read: (doc: LoroDocument, draft: string | null) => Promise<T>,
+    read: (doc: LoroDocument, draft: string | null, room: DocumentRoom) => Promise<T>,
     draft: DraftId | null = command.destination === "draft" ? command.draft : null,
   ): Promise<Result<T, SyncError>> {
     const room: DocumentRoom = draft
       ? { kind: "fork", draftId: draft, documentId: command.documentId }
       : { kind: "live", documentId: command.documentId };
-    return Ok(await input.documents.readRoom(room, (doc) => read(doc, draft)));
+    return Ok(await input.documents.readRoom(room, (doc) => read(doc, draft, room)));
   }
 
   const versionOf = (doc: LoroDocument) => encodeRoomVersion(doc.docs.shownVersion());
@@ -121,19 +122,22 @@ export function createEffectiveDocumentReader(input: {
       );
     },
     readEffectiveSearchBlocks(command) {
-      return readEffective(command, async (doc, view): Promise<SearchBlocksRead> => {
+      return readEffective(command, async (doc, view, room): Promise<SearchBlocksRead> => {
         const scope = await spelling(command, doc);
-        return inView(
-          readSearchBlocks(
-            input.view,
-            doc,
-            versionOf(doc),
-            scope,
-            input.codec,
-            doc.codeFiletype !== null,
+        return {
+          ...inView(
+            readSearchBlocks(
+              input.view,
+              doc,
+              versionOf(doc),
+              scope,
+              input.codec,
+              doc.codeFiletype !== null,
+            ),
+            view,
           ),
-          view,
-        );
+          observe: observeCut(doc, loroRoomName(room)),
+        };
       });
     },
   };

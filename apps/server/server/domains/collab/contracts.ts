@@ -1,3 +1,4 @@
+import type { ObserveCut } from "@meridian/agent-edit/integration";
 import type { CommandId, DraftId, LinkView } from "@meridian/contracts";
 import type {
   DocumentRemovalRecord,
@@ -221,6 +222,7 @@ export type SearchBlock = {
 };
 
 export type SearchBlocksRead = {
+  observe?: ObserveCut;
   blocks: SearchBlock[];
   revision: string | null;
   holder: { uri: string | null; view: LinkView };

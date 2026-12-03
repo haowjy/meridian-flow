@@ -43,6 +43,11 @@ changes after the first non-null value. `findCutoffOwnerThreadId` is the only
 cutoff-owner lookup; callers don't walk parent turns themselves. Advertised tools are
 untyped `jsonb` here because the runtime owns their shape. The bake's Agent
 identity belongs to that immutable row, not the selected Agent on the thread.
+`baked_tool_access` records deferred definition hashes and connection grants
+that cannot be inferred from the advertised array. A hidden `tool_updates`
+turn replaces the held snapshot, not the bake. `heldSurfaceAt` starts at the
+active bake and uses only updates on the effective path; an update tied to a
+failed or stopped reply is not considered shown.
 Assistant responses keep the requested picker model and effort, and the effort
 resolved for their wire, so a pre-send preview can offer the setup that was
 actually sent.
