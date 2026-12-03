@@ -81,9 +81,14 @@ records them; a retried successor preparation reads again.
 
 ## Projection
 
-`projectActiveHistoryWithBakes` is the only public active-history projector, used
-by request assembly, summary preparation and handoff. The synchronous one stays
-private because it can drop the sentence that depends on C's own bake.
+`projectActiveHistory` is the only public active-history projector, used
+by request assembly, summary preparation and handoff. It drops tool notices
+outside the effective bake before projecting C and its tail. When C completes,
+it stores `historyReadable` in its turn metadata, based on whether its new bake
+holds `thread_history` (declared or deferred). The projector uses that fact for
+the summary heading without loading the bake. A later tool notice can change
+access without rewriting the heading in the cached prefix. Compactions written
+without the field omit the `thread_history` hint; no backfill is needed.
 
 A compaction led by a Retry pins the messages the retry keeps
 (`pinnedRequestTurnIds` is the outstanding messages plus `retryReservedFor`), and

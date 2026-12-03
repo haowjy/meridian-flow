@@ -52,13 +52,13 @@ write carries no ids (it writes text), so its pairing is by content only; the co
   the blocks before and after, which the card's rows and the edit listing show.
 - **A Draft chat reads and writes its draft's fork room** (`AgentEditRooms.readRoom`, the host's
   `roomFor`) from its first read; nothing in the core branches on Live or fork beyond `format:
-  "changes"`. The host's lookups answer by document: the chat's latest read of it in any of its
-  rooms (`FrontierLookup`). A write plans on that read when its room can check it out
+  "changes"`. The host's lookups answer by document: the chat's label snapshot across the document's rooms
+  (`FrontierLookup`). A write plans on that snapshot when its room can check it out
   (`observedDocument`, `planningFrontiers`): a Live read can be checked out in the fork, since a fork
   holds every Live op, and a fork read in Live only while the draft has written nothing there.
   Otherwise the write is `uncomparable` and plans on the transcript, the document's shown blocks
-  from every room. An earlier read is never used in place of the latest: the model works from the
-  latest text it saw.
+  from every room. It does not look for an older label snapshot the destination can check out: that
+  would change what the model's numbers mean.
 - **`format: "changes"`** (`view/draft-changes.ts`) shows each top-level block with a pending change
   (`changedBlocks`, what Review changes lists) as CriticMarkup of Live's text to the draft's, a moved
   block marked `{>>moved<<}`.
@@ -77,7 +77,9 @@ write carries no ids (it writes text), so its pairing is by content only; the co
   those blocks since the read, a turn Undo of the chat's own words included), the answer says the
   text was edited since and shows it, with no instruction to write again, and the next write plans
   on it. Planning such a write on the room instead would undo edits the model never saw.
-- **An edit with `oldText` names text, not blocks.** A batch matches the view first; when the view doesn't hold some item's
+- **`oldText` matches text within the selected scope.** A numeric scope keeps its
+  block ids on the retry; a quote without a numeric scope can match different blocks.
+  A batch matches the view first; when the view doesn't hold some item's
   `oldText` (the writer typed or restored it since, a turn Undo included) or the room no longer holds the
   target or its restorable history, the whole batch matches again on the room as it is now.
 - **A frontier below the history cutoff** falls back to the transcript (`transcriptMerge`): each

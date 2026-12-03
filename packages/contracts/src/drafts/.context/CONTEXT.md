@@ -34,7 +34,8 @@ A named `listId` on the list request returns just that scope.
 ## Commands
 
 A press (`press.ts`) is a verdict (`apply`, `discard`, or a turn's `restore`) on a scope: one
-change, a document, a draft, or the drafts of a Work; with `saw` (the tree cut) and
+change, a document, a draft, or the drafts of a Work for Apply and Discard; a turn
+and draft for restore. An Apply can supply `saw` (one list’s tree cut) and
 `liveVersions` (the Live text the writer was shown). Every Work and root chat carries its draft
 from its creation.
 Apply and Discard can name a `listId`. Without one, a draft or Work scope considers all

@@ -38,16 +38,17 @@ stateDiagram-v2
 3. Local persistence not yet replayed: `syncing`.
 4. Otherwise the transport's state and `synced` go through `syncStatusOf`
    (`core/transport/sync-status.ts`), the derivation the tree list uses too: `connected` after the
-   first server sync is `synced`; before it, any non-ended state is `syncing`; after it,
-   `connecting` and `disconnected` are `offline`; `terminal` and `signed-out` are always `offline`.
+   first server sync is `synced`. Before that first sync, `connecting`, `disconnected` and
+   `connected` are `syncing`; after it, `connecting` and `disconnected` are `offline`.
+   `terminal` and `signed-out` are `offline` once local replay has finished.
 
-- **The terminal checks come before the first-sync gate** (steps 2 and 4 before 5). After a
+- **The terminal checks come before the first-sync gate**. After a
   permanent denial the first sync never completes, and with the order reversed the document would
   show "syncing" forever.
 - **`access-lost` comes before the local-persistence gate** (step 2 before 3), so the status alone
   says the room's access ended: callers read `status === "access-lost"`, never the transport's
   `unauthorized`.
-- **`connecting` is `syncing`, not `offline`.** `offline` means edits are only being kept
+- **Before first sync, `connecting` is `syncing`, not `offline`.** `offline` means edits are only being kept
   locally; the pill the writer sees is built on that difference
   ([sync status](../../../features/editor/.context/state-machines.md)).
 - **`synced` does not mean the server has every local edit.** That is

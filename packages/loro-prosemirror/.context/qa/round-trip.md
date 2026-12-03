@@ -21,7 +21,7 @@ What it covers:
   edit, leave Live and its base maps alone, and drop every override once written back to Live's
   content.
 - Merged states: a concurrent move and retype, an emptied cell's derived empty paragraph, `code`
-  shown alone, U+FFFC without its style, with write-backs that write nothing.
+  overlapping bold, and U+FFFC without its style, with write-backs that write nothing.
 - `applyOps`: a splice with an inline node, a format, an attribute set, an insert, a delete, the
   commit message, and a refused out-of-range splice.
 - The sync plugin with a stand-in view: typing on the fast path (one op, no style op inside bold),

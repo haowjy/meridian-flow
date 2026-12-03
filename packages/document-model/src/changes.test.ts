@@ -23,7 +23,6 @@ const shape: ShapeSchema = {
         }
       : undefined,
   styles: { bold: { expand: "after" } },
-  exclusiveMarks: new Set(),
 };
 
 const rooms: RoomDocs[] = [];

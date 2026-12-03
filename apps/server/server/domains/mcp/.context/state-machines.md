@@ -60,7 +60,7 @@ skip it, a new token starts from no result, **Try again** (`POST …/check`) run
 `startDue` runs a check in the background when there is no result, or the last one finished more
 than a minute ago (`CHECK_INTERVAL_MS`), and the connection is not `needs_sign_in`. Callers: the
 list route (app open, return after being away, new chat, settings open, and once a minute while
-a screen shows an unreachable connection: the app asks again), and a prompt being saved. Adding or editing a connection and Try again
+a screen shows an unreachable connection: the app asks again), and a committed bake or tool update that adds a connection. Adding or editing a connection and Try again
 check at once. Within one process a second request joins the check already running. A status that
 changes publishes `mcp-connections-hint` to the account's open projects (`publishToUser`), and the
 app asks again.
@@ -69,7 +69,8 @@ app asks again.
 
 The selected names record what the writer wants. The pin records the tool definitions that
 chats can use. Losing contact does not clear either; editing the address clears the pin, not
-the names. A new chat only reads the pin, and a held pin does not change.
+the names. Each run reads the pin; a new selection or address can change the next run’s
+held surface, but never the pin bytes a running reply already holds.
 
 ```mermaid
 stateDiagram-v2

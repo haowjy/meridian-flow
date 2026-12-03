@@ -23,9 +23,11 @@ stateDiagram-v2
   connected --> signed_out: close 4401
   signed_out --> connected: JoinResponseOk, once the writer has signed in again
   signed_out --> unauthorized: JoinError permission-denied
+  signed_out --> terminal: JoinError bad-auth or account-changed
+  signed_out --> reset: JoinError document-deleted or a schema code
   state "signed-out" as signed_out
   connecting --> terminal: JoinError bad-auth or account-changed
-  connected --> terminal: any other RoomError (history-cutoff)
+  connected --> terminal: RoomError other than document-deleted or RejoinSuggested
   reset --> [*]
   unauthorized --> [*]
   terminal --> [*]
@@ -43,8 +45,7 @@ stateDiagram-v2
   `signed-out`, and the room keeps retrying on the backoff and on retry-now hints. `signed-out`
   lasts until a Join is answered: a retry doesn't pass through `connecting`, and a retry that
   closes with any other code (the network dropped too, or the browser went offline) stays
-  `signed-out`, so the sign-in prompt goes only on a rejoin and doesn't flicker. Only a `permission-denied`
-  Join error ends it. `whenSentAcknowledged` waiters stay pending, so a press or Copy waits for
+  `signed-out`, so the sign-in prompt goes only on a rejoin and doesn't flicker. A terminal Join error still ends it. `whenSentAcknowledged` waiters stay pending, so a press or Copy waits for
   the writer to sign in (in any tab: the cookie is shared) and leaves once the Join's batch, which
   carries the typing, is acknowledged. `DocumentSession` reads it as `offline`, `TreeListSession`
   as `unauthenticated`. Signing in from the prompt reloads the page, and a journaled press or Copy that has not sent waits
@@ -52,8 +53,8 @@ stateDiagram-v2
 - **A rejoin is a close and a connect.** A `RejoinSuggested` (an access change, or a server
   error) and `onJoined` asking for a rejoin close the socket with reason `rejoin`, which reconnects
   at once; any other close waits `RETRY_MS[attempt]`. A `JoinError` for a document the server
-  doesn't know (its create not landed yet, or a draft gone for good) is a refusal, not a
-  suggestion: it closes with `join-refused` and backs off like any other close, so a refusal that
+  doesn't know (including a list whose Space, Work or root-chat owner has not committed)
+  is a refusal, not a suggestion: it closes with `join-refused` and backs off like any other close, so a refusal that
   never ends costs one Join every 10 s instead of hammering the server. `attempt` resets to 0 on `JoinResponseOk`, so the backoff
   grows only across connections that never joined.
 - **`connected` comes after the Join's batch is sent.** `whenSentAcknowledged` takes the batches

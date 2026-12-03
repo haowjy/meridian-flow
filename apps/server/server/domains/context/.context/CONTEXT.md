@@ -249,7 +249,7 @@ read-back. Only records that create new nodes claim ids. Each submission keeps t
   from the read-only uploads mount. A same-list move can restore a path from Trash.
 - **Delete.** Files in a tree are deleted with tree records. Chat uploads do not enter Trash.
 - **Edit history.** The model's tree entry (`recordAgentTreeChange`) is written in the same
-  transaction through `inTransaction` / `afterWrite`.
+  transaction in the tree command's `afterWrite` callback.
 
 - Copy's `commands` row (`kind: "copy"`, `copy/copy-commands.ts`; its outcome holds the
   receipt) owns the transaction: the claim is its first write, every answer it stores is `done` (a
@@ -448,8 +448,8 @@ hold the scope rules.
 
 Zero or multiple matches resolve to `null`; resolution never guesses. An
 archived or deleted Work still resolves as authority and lists its files until
-its purge (`ProjectWorkAuthorityResolver`, `presentSourceId`, availability's
-`placed` and `held`). New room joins are read-only. Already-arrived writes still land: a
+its purge (`ProjectWorkAuthorityResolver` and the document availability
+reader). New room joins are read-only. Already-arrived writes still land: a
 model manuscript edit goes into its Work's draft, and an authorized Scratch edit lands even
 when the chat is bound to a different Work. A person writing through a retained chat address
 can still reach its Scratch. A tab's tree update uses any kept draft.

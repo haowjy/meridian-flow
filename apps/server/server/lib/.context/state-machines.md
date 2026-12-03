@@ -36,13 +36,14 @@ stateDiagram-v2
 
 One room a socket has joined on `/ws/loro` (`loro-ws-handler.ts`; its state is the socket's
 `Joined` entry): a document's `live:<doc>` or `fork:<draft>:<doc>`, or a tree list's
-`tree:project:<id>` / `tree:account:<id>` (`loro-tree-rooms.ts`). One socket holds many rooms, and
+`tree:project:<id>`, `tree:account:<id>`, `tree:work-scratch:<id>` or
+`tree:lineage-scratch:<id>` (`loroRoomName` in contracts). One socket holds many rooms, and
 a refusal or an end is a frame for that room, never a socket close.
 
 ```mermaid
 stateDiagram-v2
   [*] --> joining: JoinRequest
-  joining --> refused: JoinError (bad auth, permission, unknown or deleted document, schema)
+  joining --> refused: JoinError (auth, permission, unknown room, deleted document, schema)
   joining --> joined: JoinResponseOk, then the catch-up batch, then batches held while joining
   joined --> joined: DocUpdate imported (or admitted, for a tree) and acked; another copy's batch forwarded
   joined --> ended: RoomError (access changed, document deleted, corrupt bytes, history cutoff, server error)
@@ -61,10 +62,14 @@ stateDiagram-v2
   update below a shallow cutoff (`history-cutoff`) end the room; a failure of the server's own is
   `server-error`, which the client rejoins on, and the Join resends what the room lacks.
 - **Access is decided at Join and ends by access key.** A document room registers under its Work
-  and lineage owners, its project and its document; a tree room under its own name, which is its
-  project's access key. A change publishes under one of them and ends the room with
+  and lineage owners, its project and its document. A tree room registers under its own
+  name, its Scratch owner if applicable, and its Space and member keys if applicable.
+  A change publishes under one of them and ends the room with
   `access-changed` (`access-changed:<why>` for a closed owner), and the client rejoins at the new
   access. A change between the first check and the registration is caught by asking again.
+- **An unknown list owner is retryable.** If a Space, Work or root chat has not committed,
+  `TreeListStore.open` returns `unknown` and the Join answers `document-unknown`.
+  A denied owner answers `permission-denied`.
 - **A tree room's answer names its list** (`JoinResponseOk.extra.list`): a client whose stored
   copy is of another list (a reset database, a recreated account list) drops it and joins again
   with no version.

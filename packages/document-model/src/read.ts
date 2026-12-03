@@ -94,8 +94,7 @@ export interface ReadSince {
  * Loro merges concurrent ops into states the schema forbids, and this is the one place they read
  * as something valid:
  *
- * - a run carrying an exclusive mark (`code`) shows it alone; a mark the block's node type does
- *   not allow is dropped;
+ * - a mark the block's node type does not allow is dropped;
  * - `inline` on any character but U+FFFC is ignored, a U+FFFC without it is text, and an inline
  *   node the block's type does not allow is not shown;
  * - structure: `StructureView`'s parent, cycle and empty-container rules, and a fillable container
@@ -215,7 +214,7 @@ export function readInline(
     if (unit.hidden) continue;
     if (unit.stored !== stored) {
       stored = unit.stored;
-      marks = normalizeMarks(stored, rule, shape);
+      marks = normalizeMarks(stored, rule);
     }
     if (unit.inline)
       out.push({ kind: "inline", node: unit.inline.node, attrs: unit.inline.attrs, marks });
@@ -224,21 +223,11 @@ export function readInline(
   return out;
 }
 
-export function normalizeMarks(
-  stored: Readonly<Record<string, unknown>>,
-  rule: NodeRule,
-  shape: ShapeSchema,
-): Marks {
-  const keys = Object.keys(stored).filter(
-    (key) =>
-      key !== INLINE_STYLE &&
-      stored[key] !== null &&
-      stored[key] !== undefined &&
-      rule.allowsMark(markNameOf(key)),
-  );
-  const exclusive = keys.find((key) => shape.exclusiveMarks.has(key));
+export function normalizeMarks(stored: Readonly<Record<string, unknown>>, rule: NodeRule): Marks {
   const out: Record<string, unknown> = {};
-  for (const key of exclusive ? [exclusive] : keys) out[key] = stored[key];
+  for (const [key, value] of Object.entries(stored)) {
+    if (key !== INLINE_STYLE && value != null && rule.allowsMark(markNameOf(key))) out[key] = value;
+  }
   return out;
 }
 

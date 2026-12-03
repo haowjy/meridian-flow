@@ -19,7 +19,7 @@ import {
   createTestOrphanRepair,
 } from "./__tests__/test-drizzle-delivery.js";
 import { scriptedGateway } from "./__tests__/test-gateway.js";
-import { projectActiveHistoryWithBakes } from "./compaction/project.js";
+import { projectActiveHistory } from "./compaction/project.js";
 import type { DeliveryBoundary, RunStartBoundary } from "./delivery/runtime-delivery.js";
 import { createOrchestrator } from "./orchestrator.js";
 import { createRunStarter } from "./run-starter.js";
@@ -205,12 +205,7 @@ else
       if (!thread) throw new Error("Expected the thread");
       const context = await loadThreadConversationContext(rig.repos, thread);
       expect(context.turns.map((turn) => turn.id)).toContain(message.id);
-      await projectActiveHistoryWithBakes(
-        context.turns,
-        context.blocks,
-        thread,
-        rig.repos.promptBakes,
-      );
+      projectActiveHistory(context.turns, context.blocks, thread);
       const next = await (
         await rig.orchestrator.prepare({ threadId: rig.threadId, tools: [], userText: "Go on." })
       ).execute();

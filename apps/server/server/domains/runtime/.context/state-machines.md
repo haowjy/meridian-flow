@@ -307,8 +307,8 @@ stateDiagram-v2
   state "No numbered snapshot" as unlabelled
   state "Numbered snapshot" as labelled
   [*] --> unlabelled
-  unlabelled --> labelled: read, numbered echo, or first labelled grep
-  labelled --> labelled: read or numbered echo replaces labels
+  unlabelled --> labelled: numbered read, edit result with current text, or first labelled grep
+  labelled --> labelled: numbered read or edit result with current text replaces labels
   labelled --> labelled: grep keeps labels
   labelled --> labelled: changes view or other unlabelled result keeps labels
 ```
@@ -316,7 +316,8 @@ stateDiagram-v2
 Every paragraph number printed either comes from the snapshot or belongs to a cut
 that will be recorded as the snapshot. A changes read uses the latest recorded snapshot,
 including any read or numbered edit echo credited earlier in the same response. It marks
-removed paragraphs `was N`, leaves paragraphs absent from that snapshot unnumbered, and
+removed paragraphs `was N` if they were in that snapshot, leaves other paragraphs
+unnumbered, and
 does not replace the snapshot. Positional selectors still use the snapshot frozen for
 the current response.
 

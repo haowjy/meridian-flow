@@ -13,8 +13,10 @@ one Undo (`unpress`).
   (`PressEntry`); Ctrl+Z there, a row's Undo or its notice's Undo takes it back once, and Redo
   presses the same items again.
 - `ReviewBar.pressChapter` presses the document whole: its text and tree changes are one press.
-- A Discard is not in Trash: its Undo is the press's, as Apply's is, and a reload ends the offer.
-- A press that fails (Apply, Undo, Redo, Discard) is a brief pill (`notifyFailure`),
-  never a line in the row or bar the writer pressed.
+- Discard's changes go back through the press's Undo, which a reload drops. A discarded
+  create goes to Trash as a whole node; restoring it from Trash puts it in Live, not
+  back in the draft.
+- A failed press shows a brief pill (`notifyFailure`). A partial press keeps its Undo
+  and reports the skipped Spaces with the result.
 
 Read [the runtime reference](.context/draft-review.md) before changing ownership.

@@ -79,8 +79,10 @@ Ordered ids still give selectors their original meanings on the live retry.
   records none, and what its refusal showed is handed over like a read's. A crash after the
   commit loses nothing.
 - **A read or grep** returns its evidence beside its result. A failed positional read
-  or copy-source lookup returns only an error, not the current text. A successful copy
-  shows the destination receipt, not the source. Once the block is stored,
+  or copy-source lookup returns no current text and does not change the labels.
+  A successful copy shows the destination receipt without crediting the source.
+  An unsuccessful write can show current numbered text and seed the next
+  response with its labels. Once the block is stored,
   `recordStoredResult` calls `resultStored`. Only a returned value is handed on, so a handler
   that outlived its timeout attaches nothing. A failed hand-over logs
   `observation_frontier.record_failed` and the block keeps no frontier; a crash between the

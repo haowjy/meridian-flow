@@ -14,8 +14,9 @@ A chat can run on another model and at another reasoning setting than its Agent'
 command and never part of the binding, so a compaction's binding refresh keeps them.
 The same command can select a saved Agent revision. Selection changes the bound
 Agent and overrides, not the active prompt bake.
-The Agent catalog's `effectiveBinding` supplies the next turn's model,
-effort. The runtime reuses those settings between tool steps. Tool permission
+`followedThreadBinding` reads the retained binding and applies
+`agentCatalog.followRemovedModel` for the next turn's model and effort.
+The runtime reuses those settings between tool steps. Tool permission
 comes from the retained binding and its spawn ancestors, not from the model.
 A chat override applies while its row is offered; an
 unavailable override stays stored and the Agent's choice runs. A chat effort
@@ -48,13 +49,14 @@ the frozen prompt is not rebaked just for a model change. An
 automatic compaction in the middle of a long reply continues that reply as the
 successor (`continuingTask`), so the rest of the reply runs on the new
 definition: prompt, tools, permission and model can change partway through
-what the writer sees as one reply. Forks keep the
-source binding and cutoff bake. A handoff that changes the Agent, or a fork or
-handoff whose inherited bake is stale, starts unbaked.
+what the writer sees as one reply. A writer’s own fork keeps the source binding
+and the bake at the cutoff; a collaborator’s fork starts unbaked. A handoff
+with the same Agent revision takes the source chat’s active bake, not the bake
+at the summary cutoff. A handoff with a different Agent revision starts unbaked.
 
 The composed prompt layers the Agent body, additive overlay, frozen Work
 context, available skills/descriptions, preloaded skill bodies, named spawn
-roster (each subagent's model choices and `when` notes), the connections' catalogue (only when the thread's policy has `mcp_call`; its
+roster (each subagent's model choices and `when` notes), the connections' catalogue (when the thread's policy has `mcp_call` or `mcp_describe`; its
 connections are saved in the bake as `bakedConnections`, and a subagent takes its parent's held connections), tools held but not advertised (the bake lists them by name and advertises
 `mcp_describe` and `mcp_call` even without connections; see [deferred tools](tools.md#registry-and-result-boundary)),
 document dialect, plain-path guidance, and the subagent report

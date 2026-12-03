@@ -6,51 +6,43 @@ import type { Geometry, Point } from "./point-landing";
 
 type Run = { start: number; end: number };
 
-type RunKey = (node: PMNode) => Mark | true | null;
-
-function sameKey(a: Mark | true, b: Mark | true): boolean {
-  return a === b || (a !== true && b !== true && a.eq(b));
-}
-
-function runAround(doc: PMNode, pos: number, key: RunKey): Run | null {
+function runAround<Key>(
+  doc: PMNode,
+  pos: number,
+  keyOf: (node: PMNode) => Key | null,
+  joins: (previous: Key, current: Key) => boolean,
+): Run | null {
   const $pos = doc.resolve(pos);
   if (!$pos.parent.isTextblock) return null;
   const at = $pos.parentOffset;
   const base = pos - at;
-  const hits: Run[] = [];
-  let run: (Run & { key: Mark | true }) | null = null;
-  const close = () => {
-    if (run && at > run.start && at < run.end)
-      hits.push({ start: base + run.start, end: base + run.end });
-    run = null;
-  };
-  $pos.parent.forEach((node, offset) => {
-    const k = key(node);
-    if (k === null) {
-      close();
-      return;
+  let start = 0;
+  let end = 0;
+  let previous: Key | null = null;
+  for (let index = 0; index < $pos.parent.childCount; index++) {
+    const node = $pos.parent.child(index);
+    const key = keyOf(node);
+    if (key === null || previous === null || !joins(previous, key)) {
+      if (previous !== null && at > start && at < end)
+        return { start: base + start, end: base + end };
+      if (end >= at) return null;
+      start = end;
     }
-    if (run && sameKey(run.key, k)) {
-      run.end = offset + node.nodeSize;
-      return;
-    }
-    close();
-    run = { start: offset, end: offset + node.nodeSize, key: k };
-  });
-  close();
-  return hits[0] ?? null;
+    end += node.nodeSize;
+    previous = key;
+  }
+  return previous !== null && at > start && at < end
+    ? { start: base + start, end: base + end }
+    : null;
 }
 
 function nearerEdge(pos: number, { start, end }: Run): number {
   return pos - start <= end - pos ? start : end;
 }
 
-function snapOutOf(doc: PMNode, pos: number, key: RunKey): number {
-  const run = runAround(doc, pos, key);
-  return run ? nearerEdge(pos, run) : pos;
+function codeMark(node: PMNode): Mark | null {
+  return node.marks.find((mark) => mark.type.name === "code") ?? null;
 }
-
-const codeMark: RunKey = (node) => node.marks.find((mark) => mark.type.name === "code") ?? null;
 
 function chipLink(node: PMNode): Mark | null {
   return (
@@ -58,16 +50,21 @@ function chipLink(node: PMNode): Mark | null {
   );
 }
 
-export function snapOutOfCode(doc: PMNode, pos: number): number {
-  return snapOutOf(doc, pos, codeMark);
-}
-
-export function snapOutOfChip(doc: PMNode, pos: number): number {
-  return snapOutOf(doc, pos, chipLink);
-}
-
 export function snapOutOfUnits(doc: PMNode, pos: number): number {
-  return snapOutOfChip(doc, snapOutOfCode(doc, pos));
+  const run = runAround(
+    doc,
+    pos,
+    (node) => {
+      const code = codeMark(node);
+      const chip = chipLink(node);
+      return code || chip ? { code, chip } : null;
+    },
+    // Overlapping spans form one unit; touching spans keep a valid edge between them.
+    (before, after) =>
+      (before.code !== null && after.code !== null && before.code.eq(after.code)) ||
+      (before.chip !== null && after.chip !== null && before.chip.eq(after.chip)),
+  );
+  return run ? nearerEdge(pos, run) : pos;
 }
 
 export function inlineLanding(
@@ -141,8 +138,11 @@ function isWordCharacter(character: string): boolean {
 }
 
 export function snapToWordEdge(doc: PMNode, pos: number): number {
-  const run = runAround(doc, pos, (node) =>
-    node.isText && !chipLink(node) && !codeMark(node) ? true : null,
+  const run = runAround(
+    doc,
+    pos,
+    (node) => (node.isText && !chipLink(node) && !codeMark(node) ? true : null),
+    () => true,
   );
   if (!run) return pos;
   const { start, end } = run;

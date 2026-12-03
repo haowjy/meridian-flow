@@ -4,6 +4,7 @@ import type { Block, JsonObject, Thread, Turn } from "@meridian/contracts/thread
 import type { TokenizerFamily } from "@meridian-flow/runtime/gateway";
 import { emitEvent, unknownToEventPayload } from "../../observability/index.js";
 import {
+  bakedToolSurface,
   compactionFailureMetadata,
   orderTurnsByPosition,
   promptEpochMetadata,
@@ -55,7 +56,6 @@ export type PreparedCompaction =
   | {
       kind: "usable";
       metadata: JsonObject;
-      provisionalBakeId: string;
       composition: Awaited<ReturnType<typeof composeLivePromptBake>>;
       refreshedBinding: Awaited<ReturnType<OrchestratorDeps["agentCatalog"]["refreshBinding"]>>;
       summaryBlock: ReturnType<typeof contentForBlockInput>;
@@ -279,6 +279,10 @@ export async function prepareCompactionSuccessor(args: {
     };
     const agentContext = await resolveAgentThreadTurnContext(contextInput);
     const composition = await composeLivePromptBake(contextInput, agentContext);
+    const historyReadable = Object.hasOwn(
+      bakedToolSurface(composition.bakeContent).builtins,
+      "thread_history",
+    );
     const provisionalBakeId = crypto.randomUUID();
     const blockInput = {
       turnId: placeholder.id,
@@ -313,7 +317,7 @@ export async function prepareCompactionSuccessor(args: {
         reshown: reshown.fullyReshownDocumentIds,
         policies,
       });
-      const metadata = { ...(placeholder.metadata as JsonObject), elisions };
+      const metadata = { ...(placeholder.metadata as JsonObject), elisions, historyReadable };
       const provisional = {
         ...placeholder,
         status: "complete" as const,
@@ -397,7 +401,6 @@ export async function prepareCompactionSuccessor(args: {
     return {
       kind: "usable",
       metadata: staged.metadata,
-      provisionalBakeId,
       composition,
       refreshedBinding,
       summaryBlock,

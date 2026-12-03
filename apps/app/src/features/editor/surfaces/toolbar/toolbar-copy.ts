@@ -63,6 +63,10 @@ function isBlockTypeControl(control: BlockedSubject): boolean {
   );
 }
 
+function selectTextMessage(control: BlockedSubject): string {
+  return control === "link" ? t`Select text to add a link.` : t`Select text to format it.`;
+}
+
 export function blockTypeReasonMessage(reason: BlockTypeRefusalReason): string {
   switch (reason) {
     case "object-selection":
@@ -85,9 +89,10 @@ export function blockedReasonMessage(
     case "document-read-only":
       return t`This document is read only right now.`;
     case "object-selection":
-      if (control === "link") return t`Select text to add a link.`;
       if (isBlockTypeControl(control)) return blockTypeReasonMessage(reason);
-      return t`Select text to format it.`;
+      return selectTextMessage(control);
+    case "no-markable-text":
+      return selectTextMessage(control);
     case "code-block":
       if (isBlockTypeControl(control)) return blockTypeReasonMessage(reason);
       if (control === "link") return t`Can't add links in code.`;
@@ -98,8 +103,6 @@ export function blockedReasonMessage(
       return t`Can't format this block.`;
     case "mixed-selection":
       return blockTypeReasonMessage(reason);
-    case "inline-code":
-      return control === "link" ? t`Can't add links in code.` : t`Can't format inline code.`;
     case "no-alignable-block":
       return t`Alignment applies to paragraphs, headings, and tables.`;
     case "empty-history":

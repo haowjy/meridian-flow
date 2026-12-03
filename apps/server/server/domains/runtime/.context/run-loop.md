@@ -36,7 +36,7 @@ foreign key, and both occur in one transaction. Tool dispatch persists typed
 `tool_result` values and delegates policy to the per-turn gate. return-result
 settlement remains spawn-owned.
 
-Live deltas use one `DeltaJournal` per model request or tool call. The first
+Live deltas use one journal (`createDeltaJournal`) per model request or tool call. The first
 delta starts a write immediately; deltas arriving behind that write merge by
 live block and commit in batches of at most 256 rows. At 256 KiB of admitted,
 unjournaled data the model loop stops pulling until a commit frees capacity,

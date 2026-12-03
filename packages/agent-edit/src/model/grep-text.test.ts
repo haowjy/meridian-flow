@@ -17,7 +17,7 @@ const cases: Array<[name: string, markdown: string, target: string, inBody?: str
   [
     "match spanning the link",
     '[the hall](/kb/a "Title") then TARGET',
-    'hall]("Title") then',
+    'hall](<> "Title") then',
     'hall](/kb/a "Title") then',
   ],
   ["escaped text", "LIVE\\_ONLY [x](/kb/a) and LIVE\\_ONLY", "LIVE_ONLY"],
