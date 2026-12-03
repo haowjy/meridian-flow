@@ -38,6 +38,7 @@ const numbering: DocumentNumbering = {
       return {
         ok: true,
         kind: "around",
+        centerId: ids[first - 1],
         blockIds: ids.slice(Math.max(0, first - 1 - AROUND_RADIUS), first + AROUND_RADIUS),
       };
     }

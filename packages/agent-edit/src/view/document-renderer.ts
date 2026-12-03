@@ -54,17 +54,15 @@ export function selectReadBlocks(
     return result;
   };
   if (address.fragment)
-    return scopeSelection(
-      resolveViewScope(view, projected, { in: `#${address.fragment}` }, labelIds, true),
-    );
+    return scopeSelection(view.resolve(projected, { in: `#${address.fragment}` }));
   if (command.around !== undefined) {
     return scopeSelection(
-      resolveViewScope(view, projected, { around: command.around }, labelIds, true),
+      resolveViewScope(view, projected, { around: command.around }, labelIds, "read"),
     );
   }
   if (command.in !== undefined)
     return scopeSelection(
-      resolveViewScope(view, projected, { in: command.in, clampRangeEnd: true }, labelIds, true),
+      resolveViewScope(view, projected, { in: command.in, clampRangeEnd: true }, labelIds, "read"),
     );
   return { ok: true, selected: projected, projected };
 }

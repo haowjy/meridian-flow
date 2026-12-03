@@ -76,9 +76,9 @@ Ordered ids still give selectors their original meanings on the live retry.
   transaction, under the result block's id (`modelEditIds(key).blockId`); a refused edit
   records none, and what its refusal showed is handed over like a read's. A crash after the
   commit loses nothing.
-- **A read or grep** returns its evidence beside its result, including current text
-  shown to recover from a bad paragraph selector. A copy-source lookup only
-  shows and credits the source on such a failure. Once the block is stored,
+- **A read or grep** returns its evidence beside its result. A failed positional read
+  or copy-source lookup returns only an error, not the current text. A successful copy
+  shows the destination receipt, not the source. Once the block is stored,
   `recordStoredResult` calls `resultStored`. Only a returned value is handed on, so a handler
   that outlived its timeout attaches nothing. A failed hand-over logs
   `observation_frontier.record_failed` and the block keeps no frontier; a crash between the

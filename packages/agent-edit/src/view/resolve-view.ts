@@ -6,32 +6,45 @@ export function resolveViewScope(
   projected: DocumentProjection,
   request: ScopeRequest,
   labelIds?: readonly string[],
-  allowGaps = false,
+  mode: "read" | "write" = "write",
 ): ScopeResult {
-  const positioned = view.numbering.resolve(labelIds ?? projected.map(({ key }) => key), request);
+  const ids = labelIds ?? projected.map(({ key }) => key);
+  const positioned = view.numbering.resolve(ids, request);
   if (!positioned) return view.resolve(projected, request);
   if (!positioned.ok) return positioned;
 
   const index = new Map(projected.map(({ key }, index) => [key, index]));
   const indexes = positioned.blockIds.map((id) => index.get(id));
-  const startIndex = indexes[0];
+  const survivors = indexes.filter((at) => at !== undefined);
+  const startIndex = survivors[0];
+  const center = positioned.kind === "around" ? positioned.centerId : undefined;
+  const missingCenter = center !== undefined && !index.has(center);
   if (
     startIndex === undefined ||
-    indexes.some((at, offset) => at === undefined || (!allowGaps && at !== startIndex + offset))
+    missingCenter ||
+    (mode === "write" && indexes.some((at, offset) => at !== startIndex + offset))
   ) {
+    const labels = view.numbering.labels(ids);
+    const selected = mode === "read" && missingCenter ? [center] : positioned.blockIds;
+    const span = view.labelList(selected.map((id) => labels.get(id) as string));
+    const single = selected.length === 1;
+    const subject = `${single ? "Paragraph" : "Paragraphs"} ${span}`;
     return {
       ok: false,
       code: "not_found",
-      message: "The selected blocks no longer form the requested span.",
+      message:
+        mode === "write"
+          ? `${subject} ${single ? "has" : "have"} changed since you read ${single ? "it" : "them"}.`
+          : `${subject} ${single ? "is" : "are"} no longer in the document.`,
     };
   }
   return {
     ok: true,
     scope: {
       kind: positioned.kind,
-      blocks: indexes.map((at) => projected[at as number].ref),
+      blocks: survivors.map((at) => projected[at].ref),
       startIndex,
-      endIndex: indexes.at(-1) as number,
+      endIndex: survivors[survivors.length - 1],
     },
   };
 }

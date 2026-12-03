@@ -421,15 +421,6 @@ export async function readTrackedDocument(
       isError: true,
       output: outcome.result,
       revision: outcome.revision,
-      ...(outcome.result.blocks?.length
-        ? {
-            metadata: documentRevisionMetadata(address, outcome.revision),
-            evidence: {
-              ...evidenceOf(address.documentId, outcome),
-              ...namesEvidence(await printedOf(call, address, reached, version)),
-            },
-          }
-        : {}),
     };
   }
   const owner = await deps.contextPorts.chatFiles.notice(

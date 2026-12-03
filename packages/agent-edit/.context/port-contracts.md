@@ -47,7 +47,9 @@ Server composition picks one view for new reads, writes, tool schemas, and grep 
 `numbering.resolve` takes the label snapshot's ordered block ids and returns the exact ids a number
 or range names. It returns no answer for slug and other non-positional requests; `resolve` handles
 those on the destination cut. The engine remaps positional results onto the planning copy, live
-retry or copy source; a write cannot span newly interleaved paragraphs it did not name.
+retry or copy source. Reads and copies skip missing ids, but an `around` read needs its
+center and any positional read needs at least one survivor. A write needs every selected
+paragraph in order and cannot span newly interleaved paragraphs it did not name.
 `numbering.labels` labels that same ordered set by block id. The view cleans its own prefixes from
 quoted text. The core tries exact Markdown before that cleaned quote, then folds
 typography and finally tries the codec's canonical Markdown. Whole-document writes

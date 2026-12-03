@@ -52,7 +52,10 @@ export interface ViewPassage {
 }
 
 export type PositionalScope =
-  | { ok: true; kind: "block" | "range" | "around"; blockIds: readonly string[] }
+  | ({ ok: true; blockIds: readonly string[] } & (
+      | { kind: "block" | "range" }
+      | { kind: "around"; centerId: string }
+    ))
   | Exclude<ScopeFailure, { code: "ambiguous" }>;
 
 export interface DocumentNumbering {
