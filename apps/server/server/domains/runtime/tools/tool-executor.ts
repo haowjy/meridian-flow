@@ -38,7 +38,7 @@ import type {
   ToolRegistration,
   ToolRegistry,
 } from "./types.js";
-import { emitWrongCall, teachToolName } from "./wrong-call.js";
+import { emitWrongCall } from "./wrong-call.js";
 
 export type ToolExecutorWithBatch = ToolExecutor & {
   executeTools(calls: ToolCallInput[], ctx: ToolExecutionContext): Promise<ToolExecutionResult[]>;
@@ -364,12 +364,7 @@ export function createToolExecutor(
     try {
       if (!registration) {
         reportWrongCall("unknown_tool");
-        return errorResult(
-          call.id,
-          meridianErrorFromTool(
-            teachToolName(`Tool not found: ${call.name}.`, call.name, registry.getDefinitions()),
-          ),
-        );
+        return errorResult(call.id, meridianErrorFromTool(`Tool not found: ${call.name}.`));
       }
 
       if (registration.execution.type === "client") {
