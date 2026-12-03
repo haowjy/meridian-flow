@@ -98,21 +98,25 @@ export type RebakeThreadDeps = BeginPromptEpochDeps &
   Pick<
     AssembleNextTurnContextInput,
     "agentCatalog" | "agentRevisions" | "connections" | "toolRegistry" | "workContext"
-  > & {
-    prepared?: { bakeContent: PromptBakeContent; boundaryTurn?: Turn };
-  };
+  >;
+
+export interface RebakeThreadInput {
+  threadId: ThreadId;
+  reason: "tool_surface" | "swap";
+  prepared?: { bakeContent: PromptBakeContent; boundaryTurn?: Turn };
+}
 
 // Standalone calls append to the active leaf. A reservation can precompute the boundary
 // to link the next turn to it, then commit both under the same thread lock.
 export async function rebakeThread(
   deps: RebakeThreadDeps,
-  input: { threadId: ThreadId; reason: "tool_surface" | "swap" },
+  input: RebakeThreadInput,
 ): Promise<{ bakeId: PromptBakeId }> {
-  const { threadId, reason } = input;
+  const { threadId, reason, prepared } = input;
   const { result } = await persistAndAppendEvents(deps, threadId, async () => {
     const thread = await lockThread(deps, threadId);
-    const bakeContent = deps.prepared?.bakeContent ?? (await composeRebake(deps, thread));
-    const preparedBoundary = deps.prepared?.boundaryTurn;
+    const bakeContent = prepared?.bakeContent ?? (await composeRebake(deps, thread));
+    const preparedBoundary = prepared?.boundaryTurn;
     const saved = () =>
       deps.afterCommit(() => deps.connections?.saved(thread, bakeContent.bakedConnections));
     if (!thread.initialPromptBakeId) {
