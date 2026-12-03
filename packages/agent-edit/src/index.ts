@@ -42,7 +42,6 @@ export {
   WRITE_COMMAND_NAMES,
   WriteCommandSchema,
   WriteFileToolInputSchema,
-  writeCommandName,
 } from "./tool/command-schema.js";
 export { DOCUMENT_NOT_FOUND_MESSAGE } from "./tool/internal-result.js";
 export type {

@@ -1,19 +1,24 @@
+import { type ResolvedAgentConfiguration, sameAgent } from "@meridian/contracts/agents";
 import type { TurnId } from "@meridian/contracts/runtime";
 import type {
+  PromptBakeAgent,
   Thread,
   ThreadSwapPreview,
   ThreadSwapPreviewRequest,
 } from "@meridian/contracts/threads";
 import type { ModelInfo } from "@meridian-flow/runtime/gateway";
-import { BILLING_MARGIN, exactCredits } from "../../billing/index.js";
-import type { BoundAgentCatalog } from "../../packages/index.js";
+import { exactCredits } from "../../../shared/credits.js";
 import {
   bakeAt,
   bakeInEffect,
   loadThreadConversationContext,
   type ThreadRepositories,
 } from "../../threads/index.js";
-import { extraInputMillicredits, type ModelTokenRateSource } from "../costing/pricing.js";
+import {
+  type CostMargin,
+  extraInputMillicredits,
+  type ModelTokenRateSource,
+} from "../costing/pricing.js";
 import { projectActiveHistoryWithBakes } from "./compaction/index.js";
 import {
   createPrefixCacheStateService,
@@ -22,22 +27,22 @@ import {
   promptCacheRetentionFor,
 } from "./prefix-cache-state.js";
 import {
-  boundAgentIdentity,
   LOOP_RUNNER,
   reasoningBeforeAgentSwap,
   resolvedEffort,
-  sameAgent,
-  selectThreadAgent,
   sentModelSetupSchema,
 } from "./thread-setup.js";
 
 export const DEFAULT_COLD_CACHE_WARNING_MIN_INPUT_TOKENS = 50_000;
 
-export type ThreadSwapPreviewDeps = Omit<
-  Parameters<typeof selectThreadAgent>[0],
-  "agentCatalog"
-> & {
-  agentCatalog: Pick<BoundAgentCatalog, "resolvePrimary" | "followRemovedModel">;
+export type ThreadSwapPreviewDeps = {
+  resolveCandidateSetup(
+    thread: Thread,
+    selection: ThreadSwapPreviewRequest["agent"],
+    actorId: string,
+  ): Promise<
+    Pick<ResolvedAgentConfiguration, "model" | "effort"> & { agent: PromptBakeAgent | null }
+  >;
   repos: Pick<
     ThreadRepositories,
     "threads" | "turns" | "blocks" | "promptBakes" | "modelResponses"
@@ -45,6 +50,7 @@ export type ThreadSwapPreviewDeps = Omit<
   resolveDispatchModel: (id: string | undefined) => ModelInfo | undefined;
   offeredModel: (id: string) => Pick<ModelInfo, "displayName"> | undefined;
   rateSource: ModelTokenRateSource;
+  margin: CostMargin;
   coldCacheWarningMinInputTokens?: number;
 };
 
@@ -63,20 +69,13 @@ export async function previewThreadSwap(
       effort: candidate.effort === undefined ? thread.overrides.effort : candidate.effort,
     },
   };
-  const [selected, facts] = await Promise.all([
-    selectThreadAgent(deps, thread, candidate.agent, actorId),
+  const [setup, facts] = await Promise.all([
+    deps.resolveCandidateSetup(candidateThread, candidate.agent, actorId),
     createPrefixCacheStateService({ repos }).readHistory({ threadId }),
   ]);
-  const binding = await deps.agentCatalog.followRemovedModel(
-    thread.userId,
-    thread.projectId,
-    candidateThread,
-    selected,
-    { persist: false },
-  );
-  const candidateAgent = boundAgentIdentity(binding);
-  const model = deps.resolveDispatchModel(binding.configuration.model);
-  const effort = resolvedEffort(model, binding.configuration.effort);
+  const candidateAgent = setup.agent;
+  const model = deps.resolveDispatchModel(setup.model);
+  const effort = resolvedEffort(model, setup.effort);
   const runner = candidate.runnerKind ?? LOOP_RUNNER;
   const localLast = "state" in facts ? null : lastPrefixResponse(facts.history);
   const forkLast =
@@ -136,8 +135,7 @@ export async function previewThreadSwap(
     effortChanged ||
     runnerChanged ||
     (!!lastSetup &&
-      (binding.configuration.model !== lastSetup.modelId ||
-        (binding.configuration.effort ?? null) !== lastSetup.effort));
+      (setup.model !== lastSetup.modelId || (setup.effort ?? null) !== lastSetup.effort));
   const previousWarmSetup =
     previousWarm && candidateDiffers && lastBake?.agent && previousModel
       ? {
@@ -207,7 +205,7 @@ export async function previewThreadSwap(
             rate.writer,
             response.inputTokens,
             promptCacheRetentionFor(thread.kind) === "long",
-            BILLING_MARGIN,
+            deps.margin,
           ).toString(),
         )
       : 0;

@@ -9,10 +9,16 @@ import {
   DEFAULT_AGENT_SLUG,
   type ResolvedAgentConfiguration,
   type RetainedSkillReference,
+  sameAgent,
   type ThreadAgent,
   type UpstreamFileResponse,
 } from "@meridian/contracts/agents";
-import { NO_OVERRIDES, type ThreadOverrides } from "@meridian/contracts/threads";
+import {
+  NO_OVERRIDES,
+  type PromptBakeAgent,
+  type Thread,
+  type ThreadOverrides,
+} from "@meridian/contracts/threads";
 import type { AgentLevelFiles } from "../ports/agent-level-files.js";
 import type {
   AgentRevision,
@@ -82,6 +88,17 @@ export class AgentSelectionError extends Error {
   }
 }
 
+export function boundAgentIdentity(binding: AgentRevisionBinding): PromptBakeAgent | null {
+  const { revision, configuration } = binding;
+  return revision
+    ? {
+        slug: configuration.catalogSlug ?? revision.slug,
+        definitionRevisionId: revision.id,
+        name: revision.definition.metadata.name ?? revision.slug,
+      }
+    : null;
+}
+
 export interface CatalogSkill extends SkillListing {
   level: AgentLevel;
 }
@@ -96,6 +113,18 @@ export interface BoundAgentCatalog extends PackageSaver {
   ): Promise<
     | { ok: true; revision: AgentRevision; configuration: ResolvedAgentConfiguration }
     | { ok: false; reason: "not-found" | "unavailable"; details: string[] }
+  >;
+  selectThreadAgent(
+    thread: Thread,
+    selection?: AgentSelection | null,
+    actorId?: string,
+  ): Promise<AgentRevisionBinding>;
+  previewThreadAgent(
+    thread: Thread,
+    selection: AgentSelection | null | undefined,
+    actorId: string,
+  ): Promise<
+    Pick<ResolvedAgentConfiguration, "model" | "effort"> & { agent: PromptBakeAgent | null }
   >;
   files(userId: string, input: { projectId?: string }): Promise<AgentFiles>;
   refreshBinding(
@@ -375,6 +404,30 @@ export function createBoundAgentCatalog(
         undefined,
         exact,
       );
+    },
+
+    async selectThreadAgent(thread, selection, actorId = thread.userId) {
+      const retained = await store.readThreadBinding(thread.id);
+      if (!retained) throw new Error("Conversation has no retained Agent binding");
+      if (!selection || sameAgent(selection, boundAgentIdentity(retained))) return retained;
+
+      if (thread.kind !== "primary") throw new AgentSelectionError(selection.definitionRevisionId);
+      const next = await catalog.resolvePrimary(actorId, selection, thread.projectId, "selected");
+      if (!next.ok) throw new AgentSelectionError(selection.definitionRevisionId);
+      return { ...retained, revision: next.revision, configuration: next.configuration };
+    },
+
+    async previewThreadAgent(thread, selection, actorId) {
+      const selected = await catalog.selectThreadAgent(thread, selection, actorId);
+      const binding = await catalog.followRemovedModel(
+        thread.userId,
+        thread.projectId,
+        thread,
+        selected,
+        { persist: false },
+      );
+      const { model, effort } = binding.configuration;
+      return { agent: boundAgentIdentity(binding), model, effort };
     },
 
     async files(userId, { projectId }) {

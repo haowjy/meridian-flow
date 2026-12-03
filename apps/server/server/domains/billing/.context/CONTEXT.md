@@ -1,8 +1,10 @@
 # domains/billing — Stripe gateway and FIFO credit ledger
 
 Runtime owns model token rates; billing receives metered millicredits. Billing owns the
-charge margin, and `lib/compose.ts` hands it to runtime as `margin`, an exact
-numerator/denominator, so `runtime/costing` never imports billing.
+charge margin, and `lib/compose.ts` hands the same exact fraction to model calls
+and chat swap previews. Web search uses the same holds as model calls, but billing
+owns the fixed search price. The tool reports whether it completed the search and
+recorded the returned addresses; only then does billing debit the search charge.
 
 ## Model-call holds
 

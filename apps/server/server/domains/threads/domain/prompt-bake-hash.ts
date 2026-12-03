@@ -1,7 +1,11 @@
 import { createHash } from "node:crypto";
 import type { McpBakedConnection } from "@meridian/contracts/mcp";
-import type { JsonValue, PromptBake, PromptBakeAgent } from "@meridian/contracts/threads";
-import type { ThreadWorkBinding } from "@meridian/contracts/works";
+import type {
+  JsonValue,
+  PromptBake,
+  PromptBakeAgent,
+  ThreadWorkBinding,
+} from "@meridian/contracts/threads";
 
 export function hashPromptBakeContent(input: {
   workBinding?: ThreadWorkBinding | null;

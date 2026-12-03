@@ -1,4 +1,4 @@
-import { writeCommandName } from "@meridian/agent-edit";
+import { writeCommandName } from "@meridian/contracts/threads";
 import type { Tool } from "@meridian-flow/runtime/gateway";
 import type { ZodError, z } from "zod";
 

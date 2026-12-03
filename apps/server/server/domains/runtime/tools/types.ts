@@ -21,9 +21,9 @@ import type {
   JsonObject,
   JsonValue,
   QuestionAskPayload,
+  ThreadWorkBinding,
   ToolContentPart,
 } from "@meridian/contracts/threads";
-import type { ThreadWorkBinding } from "@meridian/contracts/works";
 import type { GenerateResult, ModelInfo, Tool } from "@meridian-flow/runtime/gateway";
 import type { z } from "zod";
 import type { ResultEvidence } from "../../../shared/model-evidence.js";

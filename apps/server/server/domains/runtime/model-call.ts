@@ -1,5 +1,5 @@
 import { meridianErrorFromSystem } from "@meridian/contracts/errors";
-import type { ThreadId, TurnId, Usage } from "@meridian/contracts/runtime";
+import type { Usage } from "@meridian/contracts/runtime";
 import {
   estimateRequestTokens,
   type Gateway,
@@ -8,7 +8,7 @@ import {
   type ModelInfo,
   type StreamEvent,
 } from "@meridian-flow/runtime/gateway";
-import type { ModelUsageOwner } from "../billing/index.js";
+import type { ModelUsageOwner } from "../../shared/usage-owner.js";
 import {
   type CostMargin,
   computeModelCost,
@@ -18,13 +18,6 @@ import {
 } from "./costing/pricing.js";
 
 export type ModelDiscovery = Pick<Gateway, "getDefaultModel" | "listModels">;
-
-export interface ModelCallOwner {
-  userId: string;
-  rootThreadId: string;
-  threadId: ThreadId;
-  turnId: TurnId;
-}
 
 export interface ModelCallCredits {
   reserve(

@@ -3,7 +3,6 @@ import { serializeTransport, setThreadOverridesRequestSchema } from "@meridian/c
 import type { ThreadOverrides } from "@meridian/contracts/threads";
 import { createError, defineEventHandler, getRouterParam, readBody } from "nitro/h3";
 import { AgentSelectionError } from "../../../../domains/packages/index.js";
-import { selectThreadAgent } from "../../../../domains/runtime/index.js";
 import { requireThreadOwner } from "../../../../domains/threads/index.js";
 import { requireAppUser } from "../../../../lib/auth-gate.js";
 import { runRouteCommand, splitCommandBody } from "../../../../lib/command-route.js";
@@ -44,11 +43,13 @@ export default defineEventHandler(async (event) => {
       if (!locked || locked.deletedAt)
         throw createError({ statusCode: 404, statusMessage: "Thread not found" });
       if (parsed.data.agent) {
-        const binding = await selectThreadAgent(app, locked, parsed.data.agent).catch((cause) => {
-          if (cause instanceof AgentSelectionError)
-            throw createError({ statusCode: 400, statusMessage: cause.message });
-          throw cause;
-        });
+        const binding = await app.agentCatalog
+          .selectThreadAgent(locked, parsed.data.agent)
+          .catch((cause) => {
+            if (cause instanceof AgentSelectionError)
+              throw createError({ statusCode: 400, statusMessage: cause.message });
+            throw cause;
+          });
         const replaced = await app.agentRevisions.replaceThreadBinding(
           locked.id,
           binding.revision?.id ?? null,

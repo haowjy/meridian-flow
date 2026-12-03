@@ -1,3 +1,4 @@
+import { writeCommandName } from "@meridian/contracts/threads";
 import { z } from "zod";
 import { splitDocumentFile } from "../document-address.js";
 import { parseEditHandle } from "../ports/write-ordinals.js";
@@ -475,25 +476,4 @@ export type DocumentToolCommand = WriteCommand | NamespaceCommand;
 
 export function commandName(input: unknown): Exclude<DocumentCommandName, "read"> | undefined {
   return record(input) && input.command === "edit" ? "edit" : writeCommandName(input);
-}
-
-export function writeCommandName(
-  input: unknown,
-): Exclude<DocumentCommandName, "read" | "edit"> | undefined {
-  if (!record(input)) return undefined;
-  switch (input.command) {
-    case "create":
-    case "copy":
-    case "insert":
-    case "replace":
-    case "remove":
-    case "undo":
-    case "revert":
-    case "move":
-    case "delete":
-    case "restore":
-      return input.command;
-    default:
-      return undefined;
-  }
 }

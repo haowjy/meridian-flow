@@ -1,17 +1,15 @@
 import type { TypedFailureReason } from "@meridian/contracts/failures";
 import type { McpConnectionId, McpPinId } from "@meridian/contracts/mcp";
 import { SummaryRejectionReasonCodec } from "@meridian/contracts/runtime";
-import type {
-  JsonObject,
-  JsonValue,
-  ProviderErrorResponse,
-  Turn,
-} from "@meridian/contracts/threads";
 import {
-  aiWriteModeSchema,
+  type JsonObject,
+  type JsonValue,
+  type ProviderErrorResponse,
   type ThreadWorkBinding,
+  type Turn,
   threadWorkBindingSchema,
-} from "@meridian/contracts/works";
+} from "@meridian/contracts/threads";
+import { aiWriteModeSchema } from "@meridian/contracts/works";
 import { z } from "zod";
 
 export const SystemUpdateMetadataCodec = z

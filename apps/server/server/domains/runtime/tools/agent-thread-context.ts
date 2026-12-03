@@ -8,16 +8,16 @@ import {
 import type { McpConnectionGrant } from "@meridian/contracts/mcp";
 import type { PromptBakeAgent, Thread } from "@meridian/contracts/threads";
 import type { GenerateRequest, Tool } from "@meridian-flow/runtime/gateway";
-import type {
-  AgentRevisionBinding,
-  AgentRevisionStore,
-  BoundAgentCatalog,
+import {
+  type AgentRevisionBinding,
+  type AgentRevisionStore,
+  type BoundAgentCatalog,
+  boundAgentIdentity,
 } from "../../packages/index.js";
 import type { ThreadRepository } from "../../threads/index.js";
 import { bindingNamesSkills } from "../loop/available-skills.js";
 import { readChainPermission } from "../loop/permissions/agent-chain.js";
 import { advertiseTools } from "../loop/permissions/tool-policy.js";
-import { boundAgentIdentity } from "../loop/thread-setup.js";
 import { deferredToolDefinition } from "./tool-registry.js";
 import type { ToolRegistry } from "./types.js";
 

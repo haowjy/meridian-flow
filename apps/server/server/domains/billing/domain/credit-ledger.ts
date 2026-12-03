@@ -1,3 +1,4 @@
+import type { ModelUsageOwner } from "../../../shared/usage-owner.js";
 export type CreditGrantSource = "manual" | "stripe" | "subscription" | "free";
 
 export interface CreditGrantInput {
@@ -40,11 +41,6 @@ export interface CreditGrantResult {
   transactionId: string;
   created: boolean;
 }
-
-export type ModelUsageOwner = { userId: string; turnId: string } & (
-  | { rootThreadId: string; threadId: string }
-  | { playSessionId: string }
-);
 
 export type CreditDebitInput = ModelUsageOwner & {
   millicredits: string;

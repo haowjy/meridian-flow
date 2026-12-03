@@ -31,6 +31,8 @@ does not confer permission to run the chat.
   empty while the upload is pending. Signed URLs are render-time details only, never stored.
 - Blocks describe the writer transcript. Model-only document-text elisions belong in
   compaction metadata, never in transcript block lifecycle fields.
+- The thread contract owns the Work binding carried by a prompt bake: it records
+  Work and draft identity, not how to look them up or change them.
 - Thread snapshots compose the canonical `threadSchema` and `turnSchema`. Identity lookups
   are explicit projections and cannot stand in for full DTO validation.
 

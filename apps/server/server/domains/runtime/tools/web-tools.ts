@@ -1,8 +1,8 @@
 import type { ThreadId } from "@meridian/contracts/runtime";
 import type { WebFetchResult, WebSearchResult } from "@meridian/contracts/threads";
 import { z } from "zod";
+import type { ThreadUsageOwner } from "../../../shared/usage-owner.js";
 import { canonicalWebAddress } from "../../../shared/web-address.js";
-import { type BillingUsagePolicy, WEB_SEARCH_MILLICREDITS } from "../../billing/index.js";
 import type { ThreadRepository } from "../../threads/index.js";
 import type { GivenAddresses, WebContentPort, WebPort } from "../ports/web.js";
 import { modelToolSchema } from "./model-tool-schema.js";
@@ -65,7 +65,10 @@ export function createWebToolRegistrations(deps: {
   given: GivenAddresses;
   content: WebContentPort;
   threads: Pick<ThreadRepository, "findById">;
-  billing: Pick<BillingUsagePolicy, "reserve">;
+  reserveSearch(
+    owner: ThreadUsageOwner & { usageEventId: string },
+    signal: AbortSignal,
+  ): Promise<((succeeded: boolean) => Promise<void>) | null>;
 }): ToolRegistration[] {
   return [
     {
@@ -96,7 +99,7 @@ export function createWebToolRegistrations(deps: {
             throw new Error("A web search needs the model response that called it");
           const thread = await deps.threads.findById(ctx.threadId as ThreadId);
           if (!thread) throw new Error(`Thread not found: ${ctx.threadId}`);
-          const settle = await deps.billing.reserve(
+          const settle = await deps.reserveSearch(
             {
               userId: thread.userId,
               rootThreadId: thread.rootThreadId,
@@ -104,7 +107,6 @@ export function createWebToolRegistrations(deps: {
               turnId: ctx.turnId,
               usageEventId: `web-search:${responseIdentity.modelResponseId}:${toolCallId}`,
             },
-            BigInt(WEB_SEARCH_MILLICREDITS),
             ctx.signal,
           );
           if (!settle)
@@ -113,7 +115,7 @@ export function createWebToolRegistrations(deps: {
               message: "Your credits are used up; add credits before searching the web.",
             });
 
-          let charge = "0";
+          let succeeded = false;
           try {
             const outcome = await deps.web.search({ ...request, count: 10 }, ctx.signal);
             if (outcome.kind === "unavailable")
@@ -133,10 +135,10 @@ export function createWebToolRegistrations(deps: {
               thread.id,
               results.map(({ url }) => url),
             );
-            charge = WEB_SEARCH_MILLICREDITS;
+            succeeded = true;
             return { kind: "found", query: request.query, results } satisfies WebSearchResult;
           } finally {
-            await settle(charge);
+            await settle(succeeded);
           }
         },
       },

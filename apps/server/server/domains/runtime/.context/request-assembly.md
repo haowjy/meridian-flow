@@ -121,9 +121,9 @@ summarizer decision always stores one. A deploy that changes rendered hints
 costs one cold prefix per affected open chat. The durable prediction can still
 say warm on that request because the bake and model have not changed.
 
-The swap preview uses the same prefix predictor as the loop. It compares the
-effective model and resolved effort with the last assistant response, not the
-settings currently selected in the picker. On a cold read it prices the prior
+The swap preview uses the same prefix predictor as the loop. The Agent catalog
+resolves the candidate settings without persisting a binding refresh; runtime
+compares that effective model and resolved effort with the last assistant response. On a cold read it prices the prior
 response's input at the new model's cold and warm writer rates, including margin.
 It returns no estimate under one credit. It checks reasoning only in the active
 prompt projection, which may retain a tail from before compaction.
