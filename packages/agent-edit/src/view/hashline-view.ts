@@ -1,8 +1,8 @@
 import { wordDiff } from "../diff/tokens.js";
-import { fullHashForBlockId, uniqueHashPrefixes } from "../model/block-hash.js";
-import { splitHashline, toHashline } from "../model/hashline.js";
+import { fullHashForBlockId, uniqueHashPrefixes } from "./block-hash.js";
 import type { DocumentView, ViewPassage } from "./document-view.js";
 import { hashLocateContext } from "./hash-locator.js";
+import { splitHashline, toHashline } from "./hashline.js";
 import { hashlineDescriptions } from "./hashline-descriptions.js";
 import { headingSectionFragments, resolveHeadingSection, resolveSearchScope } from "./scope.js";
 

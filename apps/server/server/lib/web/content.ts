@@ -95,7 +95,10 @@ function readPage(
     : { ...snapshot.file, text: `${PDF_TEXT_NOTE}\n\n${resultText}`, outline, blocks };
 }
 
-export function createWebContent(objects: ObjectStorePort, view: DocumentView): WebContentPort {
+export function createWebContent(
+  objects: ObjectStorePort,
+  documentView: DocumentView,
+): WebContentPort {
   return {
     async get(threadId, url, view) {
       const object = await objects.get(snapshotKey(threadId, url, view));
@@ -112,7 +115,7 @@ export function createWebContent(objects: ObjectStorePort, view: DocumentView): 
       );
       if (!stored.ok) throw new Error(`Web snapshot write failed: ${stored.error.code}`);
     },
-    page: (snapshot, selection) => readPage(view, snapshot, selection),
+    page: (snapshot, selection) => readPage(documentView, snapshot, selection),
     async file(threadId, url, file, model, selection) {
       const { mediaType, bytes, finalUrl } = file;
       const name = file.filename || new URL(finalUrl).pathname.split("/").pop() || "Web file";
@@ -186,7 +189,7 @@ export function createWebContent(objects: ObjectStorePort, view: DocumentView): 
           !selecting && canView(undefined, pdf.pages)
             ? mediaResult(key, pdf.pages)
             : snapshot
-              ? readPage(view, snapshot, selection)
+              ? readPage(documentView, snapshot, selection)
               : {
                   ...facts,
                   pageCount: pdf.pages,

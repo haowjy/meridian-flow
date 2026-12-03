@@ -1,6 +1,6 @@
-import { fullHashForBlockId, uniqueHashPrefixes } from "../model/block-hash.js";
 import type { LoroBlock } from "../model/loro-model.js";
 import type { ProjectedBlock } from "../model/types.js";
+import { fullHashForBlockId, uniqueHashPrefixes } from "./block-hash.js";
 
 export interface HashLocateContext {
   projected: readonly ProjectedBlock[];
