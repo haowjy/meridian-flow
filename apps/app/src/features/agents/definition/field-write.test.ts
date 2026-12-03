@@ -117,6 +117,15 @@ describe("fieldWrite", () => {
     ).toBeNull();
   });
 
+  it("removes mode cleanly when set to undefined", () => {
+    const path = "agents/muse.md";
+    const text = pack(path);
+    const { next, fields } = write(path, text, { path: ["mode"], value: undefined });
+    expect(next).toBe(text.replace("mode: primary\n", ""));
+    expect("mode" in fields).toBe(false);
+    expect(mars.read(path, next).fields?.mode).toBeNull();
+  });
+
   it("keeps muse's flow list, unknown keys and comments outside edited values", () => {
     const path = "agents/muse.md";
     const text = pack(path).replace(

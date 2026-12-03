@@ -1313,6 +1313,10 @@ msgstr "Blog"
 msgid "Bold"
 msgstr "Bold"
 
+#: src/features/agents/definition/AgentFields.tsx
+msgid "Both"
+msgstr "Both"
+
 #: src/features/chat/composer/placeholders.ts
 msgid "Brainstorm away"
 msgstr "Brainstorm away"
@@ -1367,10 +1371,6 @@ msgstr "Call a connection"
 #: src/features/agents/definition/AgentToolsField.tsx
 msgid "Call other Agents"
 msgstr "Call other Agents"
-
-#: src/features/agents/definition/AgentFields.tsx
-msgid "Called by other Agents to do focused work"
-msgstr "Called by other Agents to do focused work"
 
 #: src/features/chat/AssistantTurnActions.tsx
 #: src/features/chat/mcp-renderers.tsx
@@ -5041,6 +5041,10 @@ msgstr "Only in draft"
 msgid "Only on this device"
 msgstr "Only on this device"
 
+#: src/features/agents/definition/AgentFields.tsx
+msgid "Only other Agents call it; not in the picker."
+msgstr "Only other Agents call it; not in the picker."
+
 #: src/features/agents/agent-import-store.ts
 msgid "Only public GitHub repositories (https://github.com/…) can be imported."
 msgstr "Only public GitHub repositories (https://github.com/…) can be imported."
@@ -5052,6 +5056,10 @@ msgstr "Only when asked for"
 #: src/features/chat/ThreadVisibilityToggle.tsx
 msgid "Only you can see this chat"
 msgstr "Only you can see this chat"
+
+#: src/features/agents/definition/AgentFields.tsx
+msgid "Only you start chats with it."
+msgstr "Only you start chats with it."
 
 #: src/features/agents/AgentImportDialog.tsx
 #: src/features/outputs/output-labels.ts
@@ -6656,10 +6664,6 @@ msgstr "Start new"
 msgid "Start writing…"
 msgstr "Start writing…"
 
-#: src/features/agents/definition/AgentFields.tsx
-msgid "Starts chats you talk to directly"
-msgstr "Starts chats you talk to directly"
-
 #: src/features/editor/surfaces/slash/slash-catalog-copy.ts
 msgid "stat block"
 msgstr "stat block"
@@ -8116,6 +8120,10 @@ msgstr "you"
 #: src/core/editor/extensions/peer-carets.ts
 msgid "You"
 msgstr "You"
+
+#: src/features/agents/definition/AgentFields.tsx
+msgid "You can start a chat with it, and other Agents can call it."
+msgstr "You can start a chat with it, and other Agents can call it."
 
 #: src/features/project/context/ContextTreePanel.tsx
 #: src/features/project/shell/sidebar/AttachedSpacesSource.tsx

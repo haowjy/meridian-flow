@@ -1313,6 +1313,10 @@ msgstr ""
 msgid "Bold"
 msgstr ""
 
+#: src/features/agents/definition/AgentFields.tsx
+msgid "Both"
+msgstr ""
+
 #: src/features/chat/composer/placeholders.ts
 msgid "Brainstorm away"
 msgstr "一起头脑风暴吧"
@@ -1366,10 +1370,6 @@ msgstr ""
 
 #: src/features/agents/definition/AgentToolsField.tsx
 msgid "Call other Agents"
-msgstr ""
-
-#: src/features/agents/definition/AgentFields.tsx
-msgid "Called by other Agents to do focused work"
 msgstr ""
 
 #: src/features/chat/AssistantTurnActions.tsx
@@ -5041,6 +5041,10 @@ msgstr ""
 msgid "Only on this device"
 msgstr ""
 
+#: src/features/agents/definition/AgentFields.tsx
+msgid "Only other Agents call it; not in the picker."
+msgstr ""
+
 #: src/features/agents/agent-import-store.ts
 msgid "Only public GitHub repositories (https://github.com/…) can be imported."
 msgstr ""
@@ -5052,6 +5056,10 @@ msgstr ""
 #: src/features/chat/ThreadVisibilityToggle.tsx
 msgid "Only you can see this chat"
 msgstr "仅你可见此对话"
+
+#: src/features/agents/definition/AgentFields.tsx
+msgid "Only you start chats with it."
+msgstr ""
 
 #: src/features/agents/AgentImportDialog.tsx
 #: src/features/outputs/output-labels.ts
@@ -6656,10 +6664,6 @@ msgstr "开始新会话"
 msgid "Start writing…"
 msgstr ""
 
-#: src/features/agents/definition/AgentFields.tsx
-msgid "Starts chats you talk to directly"
-msgstr ""
-
 #: src/features/editor/surfaces/slash/slash-catalog-copy.ts
 msgid "stat block"
 msgstr ""
@@ -8115,6 +8119,10 @@ msgstr "你"
 
 #: src/core/editor/extensions/peer-carets.ts
 msgid "You"
+msgstr ""
+
+#: src/features/agents/definition/AgentFields.tsx
+msgid "You can start a chat with it, and other Agents can call it."
 msgstr ""
 
 #: src/features/project/context/ContextTreePanel.tsx
