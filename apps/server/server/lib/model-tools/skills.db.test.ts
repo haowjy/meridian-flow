@@ -139,7 +139,7 @@ if (!url || !["1", "true"].includes(process.env.RUN_DB_TESTS ?? "")) {
       );
 
       expect(await call(CHILD, "read", { path: RESOURCE })).toBe(
-        `status: document_not_found; path: ${RESOURCE}\n\nFile not found.`,
+        `File not found.\nstatus: document_not_found; path: ${RESOURCE}`,
       );
       expect(await call(CHILD, "skill", { name: "fixture-review" })).toBe(
         'Skill "fixture-review" isn\'t available. This agent has no skills. (not_found)',
