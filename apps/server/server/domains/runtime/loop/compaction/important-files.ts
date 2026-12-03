@@ -1,6 +1,7 @@
 import {
   type DocumentView,
   type ReadToolInput,
+  ReadToolInputParser,
   readToolInputSchema,
   splitDocumentFile,
 } from "@meridian/agent-edit/integration";
@@ -15,8 +16,6 @@ import type { RecordedDocuments } from "./elide.js";
 
 const KEEP_OPEN_HEADING = "## Documents to keep open";
 const RECENT_DOCUMENTS_COUNT = 3;
-
-const readInput = readToolInputSchema();
 
 export const keepOpenInstructions = (view: DocumentView) => [
   KEEP_OPEN_HEADING,
@@ -127,7 +126,7 @@ export function importantFileCandidates(
     }
     const duplicate = seen.has(ref.documentId);
     seen.add(ref.documentId);
-    const parsed = readInput.safeParse(value);
+    const parsed = ReadToolInputParser.safeParse(value);
     if (!parsed.success) {
       unknownUriCount++;
       continue;

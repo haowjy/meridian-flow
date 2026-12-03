@@ -31,6 +31,7 @@ export {
   editToolInputSchema,
   MoveToolInputSchema,
   ReadCommandSchema,
+  ReadToolInputParser,
   readToolInputSchema,
   toDeleteCommand,
   toEditCommand,

@@ -58,7 +58,8 @@ removals, so positional labels can use a removed block's place at the recorded v
 Hashline keeps the notice's prefixes unique across current blocks and reported removals. It controls outline targets, context clipping, draft change lines and how a block
 line is printed. With `hashlineView`, labels are the shortest unique sibling prefixes of
 `fullHashForBlockId(id)` (at least four digits), and `hash|body` puts multiline bodies on the
-next line. The view owns the tool text that teaches those selectors.
+next line. Building the model-facing read or edit schema requires those descriptions.
+The engine command schemas and the keep-open read parser don't need them.
 
 Results that show labels carry the adapter's stable name. Add adapters to
 `src/view/result-view.ts` for replay and keep entries for any format already used by

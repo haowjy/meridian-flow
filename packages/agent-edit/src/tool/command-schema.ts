@@ -282,17 +282,20 @@ function preprocessEdit(input: unknown): unknown {
   return { ...value, edits };
 }
 
-export const readToolInputSchema = (description?: DocumentViewDescriptions) =>
+const buildReadToolInputSchema = (description?: DocumentViewDescriptions) =>
   z.preprocess(
     (value) => applyToolInputAliases(value, PATH_ALIASES),
     readInput(readTarget(description), description),
   );
-export const editToolInputSchema = (description?: DocumentViewDescriptions) =>
+export const ReadToolInputParser = buildReadToolInputSchema();
+export const readToolInputSchema = (description: DocumentViewDescriptions) =>
+  buildReadToolInputSchema(description);
+export const editToolInputSchema = (description: DocumentViewDescriptions) =>
   z.preprocess(
     preprocessEdit,
     z
       .strictObject({
-        path: FILE_PATH.describe(description?.editPath ?? ""),
+        path: FILE_PATH.describe(description.editPath),
         edits: editsSchema(description),
       })
       .superRefine(({ path, edits }, ctx) => editIssues(path, edits, ctx)),
