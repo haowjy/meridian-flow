@@ -935,7 +935,7 @@ export async function createProductionApp(input: {
   })) {
     toolRegistry.register(registration);
   }
-  const toolExecutor = createToolExecutor(toolRegistry, commandResolver);
+  const toolExecutor = createToolExecutor(toolRegistry, commandResolver, eventSink);
   const readActivity = (threadId: ThreadId) =>
     readThreadActivity(
       {

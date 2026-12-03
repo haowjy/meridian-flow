@@ -37,6 +37,7 @@ export {
   bakeAt,
   bakeIdAt,
   bakeInEffect,
+  bakeIsStale,
   PromptBakeNotFoundError,
   PromptBakeTurnNotFoundError,
   type PromptEpochReader,

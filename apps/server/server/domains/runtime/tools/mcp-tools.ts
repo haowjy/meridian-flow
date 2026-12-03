@@ -2,6 +2,7 @@ import type { McpCallResult, McpDescribeResult, McpRunResult } from "@meridian/c
 import type { JsonObject, ToolContentPart } from "@meridian/contracts/threads";
 import { z } from "zod";
 import type { ConnectionsPort, ScriptLimitsPort } from "../ports/connections.js";
+import { renderInputSchema } from "./invalid-arguments.js";
 import { modelToolSchema } from "./model-tool-schema.js";
 import type { ToolHandlerContext, ToolRegistration } from "./types.js";
 
@@ -12,7 +13,7 @@ const DescribeInputSchema = z
       .min(1)
       .max(20)
       .describe(
-        "Tool ids from the Connections list, like notes/search_notes, or a connection's name to list its tools.",
+        "A built-in name like save_agents, a connection tool id like notes/search_notes, or a connection name to list its tools.",
       ),
   })
   .strict();
@@ -61,6 +62,37 @@ function callerOf(ctx: ToolHandlerContext) {
   };
 }
 
+async function describeTools(
+  connections: ConnectionsPort,
+  ctx: ToolHandlerContext,
+  names: string[],
+): Promise<{ result: McpDescribeResult; isError: boolean }> {
+  const builtin: McpDescribeResult = { items: [], text: "" };
+  const external: string[] = [];
+  const definitions: string[] = [];
+  for (const name of names) {
+    const tool = ctx.deferredTool?.(name);
+    if (tool) {
+      builtin.items.push({ name, kind: "tool", connection: null, tool: name });
+      definitions.push(`${name} — ${tool.description}\n${renderInputSchema(tool)}`);
+    } else {
+      external.push(name);
+    }
+  }
+
+  builtin.text = definitions.join("\n\n---\n\n");
+  if (!external.length) return { result: builtin, isError: false };
+  const described = await connections.describe(callerOf(ctx), { names: external });
+  if (!builtin.items.length) return described;
+  return {
+    isError: described.isError,
+    result: {
+      items: [...builtin.items, ...described.result.items],
+      text: [builtin.text, described.result.text].join("\n\n---\n\n"),
+    },
+  };
+}
+
 export function createMcpToolRegistrations(connections: ConnectionsPort): ToolRegistration[] {
   return [
     {
@@ -69,7 +101,7 @@ export function createMcpToolRegistrations(connections: ConnectionsPort): ToolRe
         type: "function",
         name: "mcp_describe",
         description:
-          "Read the description and input schema of tools listed under Connections, or list a connection's tools by its name.",
+          "Read the description and input schema of a tool listed in the system prompt, or list a connection's tools by its name.",
         inputSchema: modelToolSchema(DescribeInputSchema),
       },
       input: DescribeInputSchema,
@@ -79,9 +111,11 @@ export function createMcpToolRegistrations(connections: ConnectionsPort): ToolRe
       execution: {
         type: "server",
         handler: async (input: unknown, ctx: ToolHandlerContext) => {
-          const { result, isError } = await connections.describe(callerOf(ctx), {
-            names: (input as z.output<typeof DescribeInputSchema>).tools,
-          });
+          const { result, isError } = await describeTools(
+            connections,
+            ctx,
+            (input as z.output<typeof DescribeInputSchema>).tools,
+          );
           return isError ? { isError: true as const, output: result } : result;
         },
       },

@@ -1,3 +1,4 @@
+import { TOOL_WRONG_CALL_KINDS } from "@meridian/contracts/observability";
 import type { EventRecord } from "./ports/event-sink.js";
 
 const SENSITIVE_KEY_PATTERN =
@@ -38,6 +39,7 @@ const SAFE_PAYLOAD_IDENTIFIER_KEYS = new Set([
   "model",
   "occurrenceId",
   "projectId",
+  "providedKeys",
   "provider",
   "requestId",
   "responseId",
@@ -64,6 +66,7 @@ const DIAGNOSTIC_CODE_ENUMS: Readonly<Record<string, ReadonlySet<string>>> = {
 const SAFE_PAYLOAD_ENUM_VALUES: Readonly<Record<string, ReadonlySet<string>>> = {
   action: new Set(["flush_then_exit", "logged_continue"]),
   category: new Set(["command", "reply", "unavailable", "usage"]),
+  errorKind: new Set(TOOL_WRONG_CALL_KINDS),
   end: new Set(["dismissed", "forgotten", "moot", "moved_on", "resolved", "retried"]),
   command: new Set(["copy", "create", "insert", "read", "remove", "replace", "undo"]),
   direction: new Set(["undo"]),

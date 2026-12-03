@@ -48,14 +48,15 @@ automatic compaction in the middle of a long reply continues that reply as the
 successor (`continuingTask`), so the rest of the reply runs on the new
 definition: prompt, tools, permission and model can change partway through
 what the writer sees as one reply. Forks keep the
-source binding and cutoff bake; only handoff selects a different Agent and
-starts unbaked.
+source binding and cutoff bake. A handoff that changes the Agent, or a fork or
+handoff whose inherited bake is stale, starts unbaked.
 
 The composed prompt layers the Agent body, additive overlay, frozen Work
 context, available skills/descriptions, preloaded skill bodies, named spawn
 roster (each subagent's model choices and `when` notes), the connections' catalogue (only when the thread's policy has `mcp_call`; its
 connections are saved in the bake as `bakedConnections`, and a subagent takes its parent's bake in
-effect), document dialect, plain-path guidance, and the subagent report
+effect), tools held but not advertised (see [deferred tools](tools.md#registry-and-result-boundary)),
+document dialect, plain-path guidance, and the subagent report
 instruction last. Bound `skills.load` bodies are baked into the first prompt;
 model-invocable availability controls `skills://` visibility, not preloading.
 Slash inventory is separate from the bound Agent package and includes eligible
@@ -74,11 +75,20 @@ bake. Live policy still gates execution each turn; freezing pins
 what the model is told, not what dispatch can execute. A missing frozen tool
 returns an ordinary tool result.
 
-`beginPromptEpoch` is the named transactional rebake operation, used by the
-compaction successor. It hashes live parts, reuses the row when bytes match,
-and commits the epoch with the turn. Deploys, Agent revision changes, model
-changes, and cache timers never rebake a live thread. Mid-thread Work refreshes,
-notices, child results, and skill bodies are durable conversation turns instead.
+Compaction commits its bake with the compaction turn through `beginPromptEpoch`.
+`rebakeThread` uses the same bake writer for a tool-surface change or an Agent swap.
+It composes from the current binding under the thread lock. If the bytes changed,
+it appends a complete system turn with the new bake ID and no blocks, so neither
+the writer nor the model gets a transcript message. Earlier cutoffs keep their
+old bake, and the first request using the new bake predicts a cold prefix.
+A standalone call runs before the next reservation captures the active leaf.
+A reservation that composes ahead of time can pass its prepared bake and pending
+boundary, then commit the epoch and its successor under the same lock. With no
+initial bake, the helper sets that pointer instead of appending a boundary. If the
+bytes match, it writes nothing. A catalog Save, a change to the model alone, and
+cache timers do not rebake.
+Mid-thread Work refreshes, notices, child results, and skill bodies are durable
+conversation turns instead.
 
 Request preparation loads Agent, prefix, history and reference state once, then
 can render the prepared context again with the optional Scratch-update marker.

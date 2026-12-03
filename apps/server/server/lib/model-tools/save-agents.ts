@@ -101,11 +101,12 @@ export function createSaveAgentsRegistration(
 ): ToolRegistration {
   return {
     source: "core",
+    advertise: false,
     definition: {
       type: "function",
       name: "save_agents",
       description:
-        "Save Agent packages so new chats use them. Edits to Agent files are not used until saved. A file with an error is not saved. The other files save, the rejected file's previous version stays in use if there is one, and the result tells you what to fix before saving again. Warnings do not stop a Save. Chats already running keep the version they started with. Only an Agent whose frontmatter says `mode: primary` can start a chat; leave `mode` out, or write `mode: subagent`, for one other Agents call.",
+        "Save Agent packages so new chats use them. Pass an array of package paths in `packages`. Edits to Agent files are not used until saved. A file with an error is not saved. The other files save, the rejected file's previous version stays in use if there is one, and the result tells you what to fix before saving again. Warnings do not stop a Save. Chats already running keep the version they started with. Only an Agent whose frontmatter says `mode: primary` can start a chat; leave `mode` out, or write `mode: subagent`, for one other Agents call.",
       inputSchema: modelToolSchema(SaveAgentsInputSchema),
     },
     input: SaveAgentsInputSchema,

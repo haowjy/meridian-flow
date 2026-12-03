@@ -50,3 +50,12 @@ export interface EventRecord {
   stream?: TraceStreamRef;
   payload: Record<string, unknown>;
 }
+
+export const TOOL_WRONG_CALL_KINDS = [
+  "unknown_tool",
+  "arguments_parse",
+  "invalid_arguments",
+  "edit_not_found",
+  "edit_ambiguous",
+] as const;
+export type ToolWrongCallKind = (typeof TOOL_WRONG_CALL_KINDS)[number];
