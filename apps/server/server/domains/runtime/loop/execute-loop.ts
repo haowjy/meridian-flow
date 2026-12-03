@@ -10,7 +10,7 @@ import { creditsExhaustedError, type ModelCall } from "../model-call.js";
 import { MediaResolutionError } from "../ports/media-resolver.js";
 import { appendSubagentActivityForToolChangeBestEffort } from "../spawn/activity-event.js";
 import { admitRun } from "../spawn/run-admission.js";
-import { deferredBuiltinCall } from "../tools/mcp-tools.js";
+import { wrappedBuiltinCall } from "../tools/mcp-tools.js";
 import { emitWrongCall } from "../tools/wrong-call.js";
 import { prepareAdoptedWriterTurn, prepareBoundaryRequest } from "./boundary-preparation.js";
 import type { CompactionDecision } from "./compaction/decision.js";
@@ -738,9 +738,9 @@ export async function executeLoop({
         const { held } = built;
         const persistedResponse = await persistModelResponse({
           deps,
-          deferredBuiltin:
+          wrappedBuiltin:
             result.finishReason === "tool_use" && held.builtins.has("mcp_call")
-              ? (call) => deferredBuiltinCall(call, (name) => held.deferred.has(name))
+              ? (call) => wrappedBuiltinCall(call, held.builtins)
               : undefined,
           runInput: input,
           currentTurn,
@@ -756,7 +756,7 @@ export async function executeLoop({
         currentTurn = persistedResponse.updatedTurn;
         blockSeq = persistedResponse.nextBlockSeq;
         const responseId = persistedResponse.responseId;
-        const { toolCalls: toolCallsFromResult, deferredBuiltins } = persistedResponse;
+        const { toolCalls: toolCallsFromResult, wrappedBuiltins } = persistedResponse;
         allBlocks.push(...persistedResponse.createdBlocks);
 
         if (result.finishReason === "error") {
@@ -839,7 +839,7 @@ export async function executeLoop({
                   held,
                   ...(built.resolvedModel ? { model: built.resolvedModel } : {}),
                 },
-                deferredBuiltins.get(call.id),
+                wrappedBuiltins.get(call.id),
               );
               blockSeq = blockSeqRef.value;
 

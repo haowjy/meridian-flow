@@ -4,7 +4,12 @@ import { z } from "zod";
 import type { ConnectionsPort, ScriptLimitsPort } from "../ports/connections.js";
 import { renderInputSchema } from "./invalid-arguments.js";
 import { modelToolSchema } from "./model-tool-schema.js";
-import type { ToolCallInput, ToolHandlerContext, ToolRegistration } from "./types.js";
+import type {
+  ResolvedToolSurface,
+  ToolCallInput,
+  ToolHandlerContext,
+  ToolRegistration,
+} from "./types.js";
 
 const DescribeInputSchema = z
   .object({
@@ -18,18 +23,22 @@ const DescribeInputSchema = z
 
 const CallInputSchema = z
   .object({
-    tool: z.string().min(1).describe("Tool name (e.g. save_agents or notes/search_notes)."),
+    tool: z
+      .string()
+      .min(1)
+      .refine((name) => name !== "mcp_call", "mcp_call cannot call itself.")
+      .describe("Tool name (e.g. save_agents or notes/search_notes)."),
     arguments: z.record(z.string(), z.unknown()).default({}),
   })
   .strict();
 
-export function deferredBuiltinCall(
+export function wrappedBuiltinCall(
   call: ToolCallInput,
-  held: (name: string) => boolean,
+  held: ResolvedToolSurface["builtins"],
 ): ToolCallInput | undefined {
   if (call.name !== "mcp_call" || call.argumentsParseError) return;
   const input = CallInputSchema.safeParse(call.arguments);
-  if (input.success && held(input.data.tool)) {
+  if (input.success && held.has(input.data.tool)) {
     return { id: call.id, name: input.data.tool, arguments: input.data.arguments };
   }
 }
@@ -157,7 +166,7 @@ export function createMcpToolRegistrations(connections: ConnectionsPort): ToolRe
         type: "function",
         name: "mcp_call",
         description:
-          "Call a deferred built-in by name or a connection tool by <connection>/<tool>. Use mcp_describe for its input schema.",
+          "Call a built-in other than mcp_call by name, or a connection tool by <connection>/<tool>. Use mcp_describe for its input schema.",
         inputSchema: modelToolSchema(CallInputSchema),
       },
       input: CallInputSchema,

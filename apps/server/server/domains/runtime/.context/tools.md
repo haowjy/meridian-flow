@@ -16,14 +16,14 @@ says what it may call this run. A held built-in whose current definition is
 not in that array is deferred. This includes explicitly unadvertised tools
 such as `save_agents` and new tools announced after the bake. Every held
 built-in can be called directly with its current schema, even if the chat
-did not declare it. If the chat holds `mcp_call`, it can also call a deferred
+did not declare it. If the chat holds `mcp_call`, it can also call any other held
 built-in through that helper.
 
 New bakes list their deferred names and add both helpers if needed, without
 granting access to the writer's connections. `return_result` is registered as
 unadvertised, but a subagent that holds it declares it explicitly.
 `mcp_describe` and invalid-argument replies give the current schemas of held
-built-ins. A deferred call keeps the provider's `mcp_call` name for replay and
+built-ins. A wrapped built-in call keeps the provider's `mcp_call` name for replay and
 records the resolved built-in for chat and thread history. The live event
 carries the resolved name when execution starts.
 
@@ -99,8 +99,8 @@ allow the target, and the action policy must allow the operation.
 
 The current policy forms the held snapshot at run start. The loop resolves it
 to current built-in definitions, names whose hashes differ from the bake, and
-connection grants and triples. Direct model calls are gated by that one set of
-built-ins, not by the advertised array. The executor does not reapply the gate.
+connection grants and triples. Direct and wrapped model calls are gated by
+that one set of built-ins, not by the advertised array. The executor does not reapply the gate.
 `ask_user` creates a durable question for a primary chat and ends that execution.
 One call carries one or more questions (`askUserInputSchema`), each with two or more options and an optional
 `recommended: true` on each option. A call's questions are one ask row: the writer answers the set with one

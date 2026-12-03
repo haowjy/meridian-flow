@@ -105,8 +105,8 @@ when the chat has no connection pins.
   journaled as `tool.connection_call` (sent, then finished) for the chat's live rows; the final
   typed result (`McpRunResult`) lists every call. Limits are `SCRIPT_LIMITS`, which the tool
   description reads.
-- **Deferred built-ins.** `mcp_describe` reads held built-ins; `mcp_call` dispatches
-  held deferred names before looking at connections. `mcp_describe` returns
+- **Built-ins.** `mcp_describe` reads held built-ins; `mcp_call` dispatches any
+  held built-in except itself before looking at connections. `mcp_describe` returns
   the definitions it finds and names any misses; the result fails only if it
   found nothing. Refusals list held deferred tools and the connection tool IDs
   the helper can access. `mcp_call` dispatches the same built-in as a direct call,
