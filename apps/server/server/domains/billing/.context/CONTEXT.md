@@ -1,8 +1,10 @@
 # domains/billing — Stripe gateway and FIFO credit ledger
 
 Runtime owns model token rates; billing receives metered millicredits. Billing owns the
-charge margin, and `lib/compose.ts` hands it to runtime as `margin`, an exact
-numerator/denominator, so `runtime/costing` never imports billing.
+charge margin, and `lib/compose.ts` hands the same exact fraction to model calls
+and chat swap previews. Web search uses the same holds as model calls, but billing
+owns the fixed search price. The tool reports whether it completed the search and
+recorded the returned addresses; only then does billing debit the search charge.
 
 ## Model-call holds
 
@@ -28,8 +30,10 @@ the committed balance is spent.
 ## Writers see credits
 
 The ledger's unit is the millicredit (100,000 per dollar); a writer's unit is the credit, 1,000
-millicredits or one cent. The service converts once at the response (`millicreditsToCredits`, rounded
-toward zero so a balance never reads higher than it is) and the app formats a number. `balance` returns
+millicredits or one cent. Billing owns the dollar and Stripe cent scales; it shares
+only the credit unit and exact credit conversion with runtime. The service converts once at the
+response (`millicreditsToCredits`, rounded toward zero so a balance never reads higher than it is)
+and the app formats a number. `balance` returns
 `extraCredits` and `monthlyCredits` (`remaining`, `allowance`, `overBudget`), projected from the ledger's lots
 in spend order with debt drawn across them first (`spendableAfterDebt`), so the two numbers never sum to more
 than the ledger can spend; `overBudget` means debt is left after every lot. `transactions` lists only what

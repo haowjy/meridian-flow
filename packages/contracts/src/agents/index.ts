@@ -29,6 +29,14 @@ export const agentSelectionSchema = z.strictObject({
     .toLowerCase(),
 });
 export type AgentSelection = z.infer<typeof agentSelectionSchema>;
+
+export function sameAgent(
+  left: AgentSelection | null | undefined,
+  right: AgentSelection | null | undefined,
+): boolean {
+  return left?.definitionRevisionId === right?.definitionRevisionId && left?.slug === right?.slug;
+}
+
 export type AgentLevel = "builtin" | "user" | "project";
 const agentModelDefaultSchema = z.object({
   model: z.string(),

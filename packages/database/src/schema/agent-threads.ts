@@ -23,8 +23,9 @@ import type {
   PriceSource,
   PromptBakeAgent,
   ThreadVisibility,
+  ThreadWorkBinding,
 } from "@meridian/contracts/threads";
-import type { AiWriteMode, ThreadWorkBinding } from "@meridian/contracts/works";
+import type { AiWriteMode } from "@meridian/contracts/works";
 import { sql } from "drizzle-orm";
 import {
   bigint,

@@ -13,6 +13,7 @@ export {
   AgentSelectionError,
   type BoundAgentCatalog,
   type BoundAgentCatalogItem,
+  boundAgentIdentity,
   type CatalogSkill,
   createBoundAgentCatalog,
 } from "./domain/bound-agent-catalog.js";

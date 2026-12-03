@@ -1,8 +1,8 @@
 import type { SummaryRejectionReason, ThreadId, TurnId } from "@meridian/contracts/runtime";
 import type { ModelResponseReceivedRow } from "@meridian/contracts/threads";
 import type { GenerateRequest, Message } from "@meridian-flow/runtime/gateway";
+import type { ThreadUsageOwner } from "../../../shared/usage-owner.js";
 import type { ProjectedActiveHistory } from "../loop/compaction/index.js";
-import type { ModelCallOwner } from "../model-call.js";
 
 export type SummaryResponse = ModelResponseReceivedRow;
 export type { SummaryRejectionReason } from "@meridian/contracts/runtime";
@@ -16,7 +16,7 @@ export type SummaryOutcome = {
 );
 export interface ConversationSummarizer {
   summarize(input: {
-    owner: ModelCallOwner;
+    owner: ThreadUsageOwner;
     beforeDispatch?: () => Promise<void>;
     source: { threadId: ThreadId; throughTurnId?: TurnId };
     instruction: "compaction" | "handoff";

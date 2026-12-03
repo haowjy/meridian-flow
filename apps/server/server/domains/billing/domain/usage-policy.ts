@@ -1,8 +1,14 @@
 import { assertOutsideTransaction } from "../../../shared/drizzle-transaction.js";
-import type { CreditLedger, ModelUsageOwner } from "./credit-ledger.js";
+import type { ModelUsageOwner, ThreadUsageOwner } from "../../../shared/usage-owner.js";
+import { WEB_SEARCH_MILLICREDITS } from "./billing-config.js";
+import type { CreditLedger } from "./credit-ledger.js";
 import { ensureFreeTier } from "./free-grants.js";
 
 export interface BillingUsagePolicy {
+  reserveWebSearch(
+    owner: ThreadUsageOwner & { usageEventId: string },
+    signal: AbortSignal,
+  ): Promise<((succeeded: boolean) => Promise<void>) | null>;
   canStartTurn(userId: string): Promise<boolean>;
   reserve(
     owner: ModelUsageOwner & { usageEventId: string },
@@ -43,7 +49,11 @@ function waitForRelease(state: AccountHolds, signal?: AbortSignal): Promise<void
 
 export function createBillingUsagePolicy(ledger: CreditLedger): BillingUsagePolicy {
   const accounts = new Map<string, AccountHolds>();
-  return {
+  const policy: BillingUsagePolicy = {
+    async reserveWebSearch(owner, signal) {
+      const settle = await policy.reserve(owner, BigInt(WEB_SEARCH_MILLICREDITS), signal);
+      return settle && ((succeeded) => settle(succeeded ? WEB_SEARCH_MILLICREDITS : "0"));
+    },
     async canStartTurn(userId) {
       return (await balanceAfterEntitlement(ledger, userId)) > 0n;
     },
@@ -100,4 +110,5 @@ export function createBillingUsagePolicy(ledger: CreditLedger): BillingUsagePoli
       }
     },
   };
+  return policy;
 }

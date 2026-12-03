@@ -12,6 +12,7 @@ import { useCommittedThreadDatabase } from "../../../../test-support/drizzle-res
 import { createInMemoryLevelFiles } from "../../../../test-support/in-memory-level-files.js";
 import { seedThreadProject } from "../../../../test-support/thread-fixtures.js";
 import { createDrizzleRepositoriesForTest } from "../../../../test-support/thread-repositories.js";
+import { BILLING_MARGIN } from "../../../billing/index.js";
 import {
   createBoundAgentCatalog,
   createDrizzleAgentRevisionStore,
@@ -32,7 +33,6 @@ import { createLayeredTokenRateSource } from "../../costing/pricing.js";
 import type { MediaResolverPort } from "../../ports/media-resolver.js";
 import { createReportPublisher } from "../../spawn/report-publisher.js";
 import { previewThreadSwap } from "../preview-thread-swap.js";
-import { selectThreadAgent } from "../thread-setup.js";
 import { createWorkContextReader } from "../work-context.js";
 import { bytesMedia } from "./media-test-support.js";
 import { createRuntimeHarness } from "./runtime-harness.js";
@@ -793,11 +793,11 @@ describe("in-place Agent swaps", () => {
       return previewThreadSwap(
         {
           repos,
-          agentCatalog,
-          agentRevisions,
+          resolveCandidateSetup: agentCatalog.previewThreadAgent,
           rateSource,
           resolveDispatchModel: () => model,
           offeredModel: () => model,
+          margin: BILLING_MARGIN,
         },
         current,
         candidate,
@@ -805,7 +805,7 @@ describe("in-place Agent swaps", () => {
       );
     }
     const select = async (agent: ThreadSwapPreviewRequest["agent"]) => {
-      const binding = await selectThreadAgent({ agentCatalog, agentRevisions }, thread, agent);
+      const binding = await agentCatalog.selectThreadAgent(thread, agent);
       await agentRevisions.replaceThreadBinding(
         thread.id,
         binding.revision?.id ?? null,

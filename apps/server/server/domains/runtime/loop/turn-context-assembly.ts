@@ -1,6 +1,12 @@
+import { sameAgent } from "@meridian/contracts/agents";
 import type { ThreadId, TurnId } from "@meridian/contracts/runtime";
-import type { Block, PromptBake, Thread, Turn } from "@meridian/contracts/threads";
-import type { ThreadWorkBinding } from "@meridian/contracts/works";
+import type {
+  Block,
+  PromptBake,
+  Thread,
+  ThreadWorkBinding,
+  Turn,
+} from "@meridian/contracts/threads";
 import type { Gateway, GenerateRequest, ModelInfo, Tool } from "@meridian-flow/runtime/gateway";
 import type { EventSink } from "../../observability/index.js";
 import { type AgentRevisionStore, listedForSpawn } from "../../packages/index.js";
@@ -60,7 +66,7 @@ import { renderPromptHints } from "./model-hints.js";
 import { linkWindowSeconds, promptCacheRetentionFor } from "./prefix-cache-state.js";
 import type { PromptHintName } from "./prompt-hint-catalog.js";
 import { attachedSpacesInstruction } from "./system-instructions/runtime-uris.js";
-import { reasoningBeforeAgentSwap, sameAgent } from "./thread-setup.js";
+import { reasoningBeforeAgentSwap } from "./thread-setup.js";
 import { compareToolSurface, type PendingToolUpdate } from "./tool-updates.js";
 import type { WorkContextReader } from "./work-context.js";
 

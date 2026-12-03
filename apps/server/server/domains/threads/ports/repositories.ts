@@ -39,6 +39,7 @@ import type {
   ThreadListItem,
   ThreadOverrides,
   ThreadStatus,
+  ThreadWorkBinding,
   Turn,
   TurnDelivery,
   TurnOrigin,
@@ -46,7 +47,7 @@ import type {
   TurnStatus,
   UpdateThreadUserStateResponse,
 } from "@meridian/contracts/threads";
-import type { AiWriteMode, ThreadWorkBinding } from "@meridian/contracts/works";
+import type { AiWriteMode } from "@meridian/contracts/works";
 import type { CreateDerivedPrimaryThreadInput } from "../domain/thread-create-derived-primary.js";
 import type { CreateSubagentThreadInput } from "../domain/thread-create-subagent.js";
 import type { AskRepository } from "./ask-repository.js";

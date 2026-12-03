@@ -1019,7 +1019,7 @@ export async function createProductionApp(input: {
     given: givenAddresses,
     content: createWebContent(objectStore, documentView),
     threads: threadRepos.threads,
-    billing: billingUsage,
+    reserveSearch: billingUsage.reserveWebSearch,
   })) {
     toolRegistry.register(registration);
   }
@@ -1347,11 +1347,11 @@ export async function createProductionApp(input: {
       return previewThreadSwap(
         {
           repos: threadRepos,
-          agentCatalog,
-          agentRevisions,
+          resolveCandidateSetup: agentCatalog.previewThreadAgent,
           resolveDispatchModel,
           offeredModel: (id) => registeredModels.get(id),
           rateSource,
+          margin: BILLING_MARGIN,
           coldCacheWarningMinInputTokens,
         },
         thread,

@@ -111,7 +111,7 @@ it("charges found searches once, including empty results, but does not charge un
       },
     },
     threads: { findById: async () => thread },
-    billing: createBillingUsagePolicy(ledger),
+    reserveSearch: createBillingUsagePolicy(ledger).reserveWebSearch,
   }))
     executor.register(registration);
   const tools = createToolExecutor(executor);

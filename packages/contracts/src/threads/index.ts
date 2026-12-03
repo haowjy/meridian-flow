@@ -1,12 +1,12 @@
 import type { JsonValue, ProviderErrorResponse } from "@meridian-flow/runtime/gateway/shapes";
 import type { McpBakedConnection, McpConnectionGrant } from "../mcp/index.js";
 import type { PromptBakeId, ThreadId } from "../runtime/ids.js";
-import type { ThreadWorkBinding } from "../works/index.js";
 
 import type { ControlBody } from "./control-body.js";
 import type { RunState } from "./run-state.js";
 import type { Thread } from "./thread.js";
 import type { Block, ModelResponse, Turn } from "./turn.js";
+import type { ThreadWorkBinding } from "./work-binding.js";
 
 export type {
   ArtifactId,
@@ -18,6 +18,7 @@ export type {
   UserId,
   WorkId,
 } from "../runtime/ids.js";
+export { type ThreadWorkBinding, threadWorkBindingSchema } from "./work-binding.js";
 
 export type { JsonValue };
 

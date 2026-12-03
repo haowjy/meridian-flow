@@ -1,20 +1,15 @@
+import { MILLICREDITS_PER_CREDIT } from "../../../shared/credits.js";
 import { BillingRequestError } from "./errors.js";
 
-export const MILLICREDITS_PER_USD = 100_000n;
-const MILLICREDITS_PER_STRIPE_CENT = 1_000n;
-
-const MILLICREDITS_PER_CREDIT = 1_000n;
+const MILLICREDITS_PER_USD = 100_000n;
+const STRIPE_CENTS_PER_USD = 100n;
+const MILLICREDITS_PER_STRIPE_CENT = MILLICREDITS_PER_USD / STRIPE_CENTS_PER_USD;
 export const CREDITS_PER_USD = Number(MILLICREDITS_PER_USD / MILLICREDITS_PER_CREDIT);
 
 /** Whole credits, rounded toward zero so a balance never reads higher than it is. */
 export function millicreditsToCredits(value: string | bigint): number {
   const raw = typeof value === "bigint" ? value : BigInt(value);
   return Number(raw / MILLICREDITS_PER_CREDIT);
-}
-
-/** A signed amount to the millicredit (up to three decimals), for a row that must never read as zero. */
-export function exactCredits(value: string): number {
-  return Number(value) / Number(MILLICREDITS_PER_CREDIT);
 }
 
 export function usdToMillicredits(usd: string): bigint {
@@ -24,7 +19,7 @@ export function usdToMillicredits(usd: string): bigint {
     );
   }
   const [whole, fraction = ""] = usd.split(".");
-  const cents = BigInt(whole) * 100n + BigInt(fraction.padEnd(2, "0"));
+  const cents = BigInt(whole) * STRIPE_CENTS_PER_USD + BigInt(fraction.padEnd(2, "0"));
   if (cents <= 0n) throw new BillingRequestError("amountUsd must be positive");
   return cents * MILLICREDITS_PER_STRIPE_CENT;
 }

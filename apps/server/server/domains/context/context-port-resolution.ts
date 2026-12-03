@@ -1,12 +1,7 @@
 import type { DocumentVersion } from "@meridian/agent-edit";
 import type { ProjectId, ThreadId } from "@meridian/contracts/runtime";
-import type { Thread } from "@meridian/contracts/threads";
-import type {
-  ResolvedWorkAuthority,
-  ThreadWorkBinding,
-  Work,
-  WorkHandle,
-} from "@meridian/contracts/works";
+import type { Thread, ThreadWorkBinding } from "@meridian/contracts/threads";
+import type { ResolvedWorkAuthority, Work, WorkHandle } from "@meridian/contracts/works";
 import { chatOwner } from "../../shared/draft-owner.js";
 import type { FileDestination } from "../file-policy/index.js";
 import type { ProjectWorkAuthorityResolver, WorkRepository } from "../projects/index.js";

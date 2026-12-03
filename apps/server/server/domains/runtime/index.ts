@@ -124,7 +124,6 @@ export { threadControlRequestSchema } from "./loop/thread-control-request.js";
 export type { ThreadControls } from "./loop/thread-controls.js";
 export { ThreadControlError } from "./loop/thread-controls.js";
 export type { ThreadLock } from "./loop/thread-lock.js";
-export { selectThreadAgent } from "./loop/thread-setup.js";
 export {
   createWorkContextReader,
   renderWorkContext,
