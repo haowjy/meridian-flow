@@ -1,21 +1,21 @@
 # Server: workspace
 
-The domains about the writer's project and what they were doing in it. Opening a project: `projects` checks the writer owns it (1), and `recent-documents` lists what was opened lately from the document catalog (2). Archiving or deleting a Work reaches into the documents group and the object store. Back to the [server](server.md).
+The domains about the writer's Space and what they were doing in it. Opening a Space: `projects` checks the writer's Space membership and role (1), and `recent-documents` lists what was opened lately from the document catalog (2). Archiving or deleting a Work reaches into the documents group and the object store. Back to the [server](server.md).
 
 ```mermaid
 flowchart LR
-  projects["projects<br/><small>projects, Works and who owns them</small>"]:::domain
+  projects["projects<br/><small>Spaces, membership, invites and Works</small>"]:::domain
   recent-documents["recent-documents<br/><small>what the writer opened lately</small>"]:::domain
   browser["browser<br/><small>the writer's tab</small>"]:::context
   conversation["conversation<br/><small>the chat's Work</small>"]:::context
   documents["documents<br/><small>the writer's documents</small>"]:::context
   postgres["postgres<br/><small>the one database</small>"]:::context
   objectstore["objectstore<br/><small>file bytes</small>"]:::context
-  browser -->|"1. opens a project"| projects
+  browser -->|"1. opens a Space or manages members"| projects
   browser -->|"2. asks for recent documents"| recent-documents
   projects -->|"archives and deletes a Work's documents"| documents
   conversation -->|"gates each write on the chat's Work"| projects
-  projects -->|"keeps projects and Works"| postgres
+  projects -->|"keeps Spaces, members, invites and Works"| postgres
   projects -->|"purges a deleted Work's bytes"| objectstore
   note1["Archiving or deleting a Work reaches into the documents group and the object store, which is why projects has arrows out of this group."]:::note
   note1 -.- projects
@@ -23,9 +23,9 @@ flowchart LR
 
 ## projects
 
-Projects and Works: ownership gates, bootstrap and the Work lifecycle.
+Spaces, membership, invites, bootstrap and the Work lifecycle.
 
-`requireProjectOwner` is the ownership gate. Writes read Work lifecycle under the project key, which also covers archive and delete.
+Manages `space_members` (`read`, `comment`, `edit`, `owner`, with one owner per Space) and single-use `space_invites`. Role gates check membership before reads and writes, and revoking a member publishes an access change that drops their live rooms and subscriptions. Writes read Work lifecycle under the project key, which also covers archive and delete.
 
 - Kind: domain
 - Paths: `apps/server/server/domains/projects`

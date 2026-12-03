@@ -105,7 +105,7 @@ The group of `projects` and `recent-documents`.
 
 Import, export, uploads and bytes.
 
-The group of `import`, `export`, `file-intake` and `storage`.
+The group of `import`, `export`, `outputs`, `file-intake` and `storage`.
 
 - Kind: context
 - See: [files](server.md#files)

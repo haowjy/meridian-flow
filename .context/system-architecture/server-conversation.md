@@ -51,7 +51,7 @@ A run takes a writer message, calls the model with tools, saves the turns and em
 
 Durable threads, turns, blocks and the event journal.
 
-Owns the event hub, the projector to AG-UI events and each thread's Work. Postgres notifications only wake the hub; they never carry the event. Cold replay reads the whole history.
+Owns the event hub, the projector to AG-UI events, each thread's Work, and chat visibility (`private` by default, or `space` for read-only sharing with Space members who can fork to continue). Postgres notifications only wake the hub; they never carry the event. Cold replay reads the whole history.
 
 - Kind: domain
 - Paths: `apps/server/server/domains/threads`
@@ -140,7 +140,7 @@ The group of `billing`, `preferences`, `mcp` and `observability`.
 
 Import, export, uploads and bytes.
 
-The group of `import`, `export`, `file-intake` and `storage`.
+The group of `import`, `export`, `outputs`, `file-intake` and `storage`.
 
 - Kind: context
 - See: [files](server.md#files)

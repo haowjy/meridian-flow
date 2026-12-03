@@ -1,11 +1,13 @@
 # App: library
 
-The screens around the workspace. The route mounts the project list (1); the writer opens the new-project dialog (2) and the client creates the project, showing it before the server answers (3). Import and export are opened from the workspace; they send the files or ask for the ZIP through the client. Back to the [app](app.md).
+The screens around the workspace and the public output routes. The route mounts the Spaces list (1); the writer opens the new-Space dialog (2) and the client creates the Space, showing it before the server answers (3). Import, export and Outputs authoring open from the workspace; public output links (`/o/$slugOrToken`, `/r/$token`) mount `public-outputs` directly. Back to the [app](app.md).
 
 ```mermaid
 flowchart LR
-  home["home<br/><small>the project library</small>"]:::feature
-  creation["creation<br/><small>the new-project dialog</small>"]:::feature
+  home["home<br/><small>Spaces list and invites</small>"]:::feature
+  creation["creation<br/><small>the new-Space dialog</small>"]:::feature
+  outputs["outputs<br/><small>publishing, releases, links, comments</small>"]:::feature
+  public-outputs["public-outputs<br/><small>reader, web game, roleplay, video</small>"]:::feature
   import["import<br/><small>pick files, upload, follow the import</small>"]:::feature
   export["export<br/><small>the project ZIP dialog</small>"]:::feature
   account["account<br/><small>the account menu and settings</small>"]:::feature
@@ -15,10 +17,12 @@ flowchart LR
   project["project<br/><small>the workspace shell</small>"]:::context
   client["client<br/><small>HTTP clients</small>"]:::context
   server["server<br/><small>HTTP</small>"]:::context
-  routes -->|"1. mounts the project list"| home
-  home -->|"2. opens the new-project dialog"| creation
-  home -->|"3. creates the project through"| client
+  routes -->|"1. mounts the Spaces list"| home
+  home -->|"2. opens the new-Space dialog"| creation
+  home -->|"3. creates the Space through"| client
   client -->|"asks the server to create it"| server
+  routes -->|"mounts Space publishing"| outputs
+  routes -->|"mounts public and token links"| public-outputs
   project -->|"opens the import menu"| import
   project -->|"opens the export dialog"| export
   home -->|"shows the account menu from"| account
@@ -30,21 +34,39 @@ flowchart LR
 
 ## home
 
-The project library and the new-project entry.
+The Spaces library, invite acceptance, and the new-Space entry.
 
-The root screen after sign-in: the project list and the new-project view.
+The root screen after sign-in: lists the writer's Spaces (`Yours` and `Shared with me` once shared Spaces exist, with role chips on shared cards) and handles `/invites/$token`.
 
 - Kind: feature
 - Paths: `apps/app/src/features/home`
 
 ## creation
 
-The dialog for creating a project.
+The dialog for creating a Space.
 
 The command that lets the app open a new project before the server answers is the driver's `project_create` kind (`client/query/project-commands.ts`). Renaming it is `project_rename` in the same file. A chat's model and reasoning overrides are the `thread_set_overrides` kind (`client/query/thread-overrides-command.ts`), and renaming, pinning, deleting and restoring a chat are `chat_rename`, `chat_favorite`, `chat_delete` and `chat_restore` (`client/query/chat-commands.ts`). Undo of a chat delete opens its route once the restore is journaled, then mounts the chat and its update stream after restore settles.
 
 - Kind: feature
 - Paths: `apps/app/src/features/creation`
+
+## outputs
+
+Authoring and managing published Outputs for a Space (`/spaces/$projectId/outputs`).
+
+Creates output targets (Editorial, Web Game, Roleplay, Video), selects source folders/files (including mounted Spaces), publishes immutable releases, manages revocable links, and triages reader comments across releases.
+
+- Kind: feature
+- Paths: `apps/app/src/features/outputs`
+
+## public-outputs
+
+Public, unlisted, and invite-only consumption routes (`/o/$slugOrToken`, `/r/$token`).
+
+Renders Editorial readers (sanitized Markdown, nav tree, RSS, current-release comments), runs Web Games inside `<iframe sandbox="allow-scripts">` with a `postMessage` save bridge, runs actor-pays Roleplay sessions, and downloads Video bundles. Sets `referrerPolicy="no-referrer"` on bearer-token pages.
+
+- Kind: feature
+- Paths: `apps/app/src/features/public-outputs`
 
 ## import
 

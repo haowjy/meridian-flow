@@ -13,7 +13,7 @@ flowchart LR
   project["project<br/><small>the workspace: main and side panes, tabs, Works</small>"]:::feature
   conversation["conversation<br/><small>chat and the Agent picker</small>"]:::group
   documents["documents<br/><small>the editor, draft review, links</small>"]:::group
-  library["library<br/><small>project list, import, export, account</small>"]:::group
+  library["library<br/><small>Spaces list, outputs, import, export, account</small>"]:::group
   debug["debug<br/><small>the debug overlay</small>"]:::feature
   client["client<br/><small>talks to the server: HTTP, queries, thread store, the account</small>"]:::module
   core["core<br/><small>document sessions, sockets, the tree list</small>"]:::group
@@ -81,9 +81,9 @@ Writing and reviewing documents.
 
 ## library
 
-The project list, project creation, import, export and the account pages.
+The Spaces list, creation, publishing, public outputs, import, export and the account pages.
 
-`home`, `creation`, `import`, `export`, `account`, `billing` and `connections`: the screens around the workspace.
+`home`, `creation`, `outputs`, `public-outputs`, `import`, `export`, `account`, `billing` and `connections`: the screens around the workspace and the public reader/player routes.
 
 - Kind: group
 - Opens: [Library](app-library.md)

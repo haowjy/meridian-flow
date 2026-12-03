@@ -66,15 +66,23 @@ Video bundles stream frozen bytes as a ZIP.
 - Paths: `apps/server/server/domains/outputs`
 - Docs: [CONTEXT](../../apps/server/server/domains/outputs/.context/CONTEXT.md)
 
-## play sessions
+## play
 
-One account or guest's play state. Bound to the release it started on, even if
-the author republishes. See [outputs](#outputs).
+One account or guest's play state, bound to the release it started on.
+
+Per-player saves (capped at 64 KiB) and roleplay turns stay pinned to their snapshot even if the author republishes, and never touch Live documents.
+
+- Kind: context
+- See: [outputs](#outputs)
 
 ## gateway
 
-The shared model and billing path. Roleplay pays from the player's account,
-not the account that published the release.
+The shared model and billing path for roleplay turns.
+
+Roleplay calls run through the model gateway and pay from the player's account, never the account that published the release.
+
+- Kind: context
+- See: [models](system.md#models)
 
 ## file-intake
 
