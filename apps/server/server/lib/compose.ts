@@ -453,16 +453,13 @@ export async function createProductionApp(input: {
     hints: projectHints,
   });
   const modelsByProviderAndId = new Map<string, ModelInfo>();
-  const modelsById = new Map<string, ModelInfo>();
   for (const model of gateway.listModels()) {
     modelsByProviderAndId.set(`${model.provider}:${model.id}`, model);
-    if (!modelsById.has(model.id)) modelsById.set(model.id, model);
   }
   const chatStateReader = createDrizzleChatStateReader(
     db,
     (modelId, provider, kind: ThreadKind, requestStartMs) => {
-      const model =
-        modelsByProviderAndId.get(`${provider}:${modelId}`) ?? modelsById.get(modelId) ?? null;
+      const model = modelsByProviderAndId.get(`${provider}:${modelId}`) ?? null;
       const coldMs = cacheColdAt(model, kind, requestStartMs);
       return coldMs === null ? null : new Date(coldMs).toISOString();
     },
@@ -804,17 +801,15 @@ export async function createProductionApp(input: {
   let runner: TurnRunner;
   const runStarter = createRunStarter({ startDrain: (id) => runner.startDrain(id) }, eventSink);
   const publishThreadStatus = async (threadId: ThreadId) => {
-    const [status, runningTurnId, chatState] = await Promise.all([
+    const [status, runningTurnId] = await Promise.all([
       statusReader.read(threadId),
       statusReader.readRunningTurnId(threadId),
-      chatStateReader.read(threadId),
     ]);
     await threadEventHub.appendEvent(threadId, {
       type: "thread.status",
       threadId,
       status,
       runningTurnId,
-      chatState,
     });
   };
   let publishReport:

@@ -3,6 +3,7 @@ import { NEUTRAL_CHAT_STATE } from "@meridian/contracts/threads";
 import { sql } from "drizzle-orm";
 import { currentDrizzleDb, type DrizzleDatabase } from "../../../../shared/drizzle-transaction.js";
 import type { ChatStateReader, ProjectChatFeedRepository } from "../../ports/repositories.js";
+import { createDrizzleChatStateReader } from "./chat-state-reader.js";
 import {
   chatFeedRowsSql,
   mapProjectChatRow,
@@ -11,7 +12,7 @@ import {
 
 export function createDrizzleProjectChatFeedRepository(
   db: DrizzleDatabase,
-  chatStateReader?: ChatStateReader,
+  chatStateReader: ChatStateReader = createDrizzleChatStateReader(db),
 ): ProjectChatFeedRepository {
   return {
     async queryPage(input) {
@@ -47,7 +48,7 @@ export function createDrizzleProjectChatFeedRepository(
         )) as unknown as Iterable<ProjectChatSqlRow>,
       );
       const chatStates =
-        chatStateReader && rawRows.length > 0
+        rawRows.length > 0
           ? await chatStateReader.readMany(rawRows.map((row) => row.thread_id as ThreadId))
           : null;
       return rawRows.map((row) =>

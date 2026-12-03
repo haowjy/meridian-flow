@@ -1,11 +1,7 @@
 import { type ChatState, NEUTRAL_CHAT_STATE } from "@meridian/contracts/protocol";
 import { useMemo, useSyncExternalStore } from "react";
 import { useAccountId } from "@/client/account/account-context";
-import {
-  getChatSubmissionEpoch,
-  readChatSubmissions,
-  subscribeChatSubmissions,
-} from "@/client/chat-submissions";
+import { readChatSubmissionSnapshot, subscribeChatSubmissions } from "@/client/chat-submissions";
 import { useProjectThreads } from "./useProjectThreads";
 
 const EMPTY_SET: ReadonlySet<string> = new Set();
@@ -23,15 +19,13 @@ export function effectiveChatState(
 
 export function usePendingSendThreadIds(): ReadonlySet<string> {
   const accountId = useAccountId();
-  const epoch = useSyncExternalStore(
+  const entries = useSyncExternalStore(
     subscribeChatSubmissions,
-    getChatSubmissionEpoch,
-    getChatSubmissionEpoch,
+    () => (accountId ? readChatSubmissionSnapshot(accountId) : null),
+    () => null,
   );
   return useMemo(() => {
-    void epoch;
-    if (!accountId) return EMPTY_SET;
-    const entries = readChatSubmissions(accountId);
+    if (!entries || entries.length === 0) return EMPTY_SET;
     let ids: Set<string> | null = null;
     for (const entry of entries) {
       if (entry.posted || entry.state === "rejected" || entry.control) continue;
@@ -39,7 +33,7 @@ export function usePendingSendThreadIds(): ReadonlySet<string> {
       ids.add(entry.threadId);
     }
     return ids ?? EMPTY_SET;
-  }, [accountId, epoch]);
+  }, [entries]);
 }
 
 export function useChatState(projectId: string, chatId: string | null): ChatState {

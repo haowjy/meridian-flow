@@ -1,4 +1,4 @@
-import { t } from "@lingui/core/macro";
+import { plural, t } from "@lingui/core/macro";
 import { Trans } from "@lingui/react/macro";
 import {
   type ChatState,
@@ -12,7 +12,7 @@ import { usePinChat, useRenameChat } from "@/client/query/chat-commands";
 import { useProjectChatFeed } from "@/client/query/useProjectChatFeed";
 import { useCheckThreadCreated, useIsThreadCreated } from "@/client/stores";
 import { AskOnce } from "@/components/app/AskOnce";
-import { ChatStateMark } from "@/components/app/ChatStateMark";
+import { ChatStateMark, needsYouLabel } from "@/components/app/ChatStateMark";
 import { InlineErrorRow } from "@/components/app/InlineErrorRow";
 import { RowWord, withGone } from "@/components/app/RowWord";
 import { Button } from "@/components/ui/button";
@@ -128,17 +128,14 @@ export function ChatsBody({
       }
     : null;
   const row = (chat: RowChat, nested = false) => {
-    const chatState: ChatState =
-      groups.states.get(chat.id) ??
-      chat.chatState ??
-      (nested ? { ...NEUTRAL_CHAT_STATE, state: "working" } : NEUTRAL_CHAT_STATE);
+    const chatState: ChatState = groups.states.get(chat.id) ?? chat.chatState ?? NEUTRAL_CHAT_STATE;
     return (
       <ChatRow
         key={chat.id}
         ctx={ctx}
         chat={chat}
         chatState={chatState}
-        replying={groups.replying.has(chat.id)}
+        replying={chatState.state === "working"}
         pinned={pinnedIds.has(chat.id)}
         current={chat.id === currentThreadId}
         nested={nested}
@@ -539,16 +536,29 @@ const ChatRow = memo(function ChatRow({
             revealActions={!touch && !menuOpen}
             icon={pinned ? Pin : undefined}
             title={title}
+            controlProps={
+              chatState.state === "needs_you"
+                ? { title: needsYouLabel(chatState.reason) }
+                : undefined
+            }
             trailing={
               chatState.toReview === 0 && chatState.state === "your_turn" ? null : (
                 <span className="inline-flex items-center gap-1.5">
                   {chatState.toReview > 0 ? (
                     <span
-                      title={t`${chatState.toReview} changes to review`}
+                      title={plural(chatState.toReview, {
+                        one: "# change to review",
+                        other: "# changes to review",
+                      })}
                       className="text-[11px] font-medium text-muted-foreground tabular-nums"
                     >
                       <span aria-hidden>{chatState.toReview}</span>
-                      <span className="sr-only">{t`${chatState.toReview} changes to review`}</span>
+                      <span className="sr-only">
+                        {plural(chatState.toReview, {
+                          one: "# change to review",
+                          other: "# changes to review",
+                        })}
+                      </span>
                     </span>
                   ) : null}
                   <ChatStateMark state={chatState.state} reason={chatState.reason} />

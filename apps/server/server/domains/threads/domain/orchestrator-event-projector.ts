@@ -446,7 +446,6 @@ export function createOrchestratorEventProjector() {
               threadId: event.threadId,
               status: event.status,
               runningTurnId: event.runningTurnId,
-              ...(event.chatState ? { chatState: event.chatState } : {}),
             },
           }),
         ];

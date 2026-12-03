@@ -4,7 +4,6 @@ import type { McpScriptCall } from "../mcp/tool-results.js";
 import type { AgentReport, SavedOutcome, SpawnResult } from "../spawn/index.js";
 import type { WorkContextProjectionSignal } from "../works/index.js";
 import type { ThreadAsk } from "./asks.js";
-import type { ChatState } from "./chat-state.js";
 import type {
   BlockStatus,
   BlockType,
@@ -187,7 +186,6 @@ export type OrchestratorEvent =
       threadId: string;
       status: ThreadStatus;
       runningTurnId: string | null;
-      chatState?: ChatState;
     }
   | {
       type: "background.started";

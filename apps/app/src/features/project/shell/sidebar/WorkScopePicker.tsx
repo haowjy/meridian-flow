@@ -1,5 +1,5 @@
 import { plural, t } from "@lingui/core/macro";
-import { Trans } from "@lingui/react/macro";
+import { Plural, Trans } from "@lingui/react/macro";
 import type { ThreadListItem } from "@meridian/contracts/protocol";
 import type { Work } from "@meridian/contracts/works";
 import { useMemo } from "react";
@@ -181,11 +181,7 @@ function WorkState({ work, needsYou }: { work: Work; needsYou: number }) {
     <span className="inline-flex gap-2 tabular-nums">
       {needsYou > 0 ? (
         <span className="text-warning-ink">
-          {needsYou === 1 ? (
-            <Trans>{needsYou} needs you</Trans>
-          ) : (
-            <Trans>{needsYou} need you</Trans>
-          )}
+          <Plural value={needsYou} one="# needs you" other="# need you" />
         </span>
       ) : null}
       {toReview > 0 ? (

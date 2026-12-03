@@ -31,7 +31,14 @@ function wireCursor(docs: RoomDocs, state: EditorState) {
   return anchor && head ? { anchor: encodePoint(anchor), head: encodePoint(head) } : null;
 }
 
-type PeerCaret = { client: string; head: number; from: number; to: number; user: PeerUser };
+type PeerCaret = {
+  client: string;
+  cursorKey: string;
+  head: number;
+  from: number;
+  to: number;
+  user: PeerUser;
+};
 
 function peerCarets(docs: RoomDocs, presence: LocalPresenceFields, doc: Node): PeerCaret[] {
   if (docs.isFreed) return [];
@@ -45,6 +52,7 @@ function peerCarets(docs: RoomDocs, presence: LocalPresenceFields, doc: Node): P
     if (head == null || anchor == null) continue;
     out.push({
       client,
+      cursorKey: JSON.stringify(cursor?.head ?? null),
       head,
       from: Math.min(anchor, head),
       to: Math.max(anchor, head),
@@ -154,10 +162,12 @@ export const PeerCarets = Extension.create<PeerCaretsOptions>({
             string,
             {
               element: HTMLElement;
+              cursorKey: string;
               head: number;
               flashTimer: ReturnType<typeof setTimeout> | null;
             }
           >();
+          let initialized = false;
           const flashAgentLabel = (caret: {
             element: HTMLElement;
             flashTimer: ReturnType<typeof setTimeout> | null;
@@ -206,7 +216,7 @@ export const PeerCarets = Extension.create<PeerCaretsOptions>({
             for (const peer of heads) {
               let caret = carets.get(peer.client);
               const isNew = !caret;
-              const moved = caret !== undefined && caret.head !== peer.head;
+              const moved = caret !== undefined && caret.cursorKey !== peer.cursorKey;
               if (!caret) {
                 const element = document.createElement("span");
                 element.className = "meridian-collab-cursor";
@@ -214,16 +224,17 @@ export const PeerCarets = Extension.create<PeerCaretsOptions>({
                 label.className = "meridian-collab-cursor__label";
                 element.append(label);
                 layer.append(element);
-                caret = { element, head: peer.head, flashTimer: null };
+                caret = { element, cursorKey: peer.cursorKey, head: peer.head, flashTimer: null };
                 carets.set(peer.client, caret);
               }
+              caret.cursorKey = peer.cursorKey;
               caret.head = peer.head;
               const at = view.coordsAtPos(peer.head);
               const { element } = caret;
               element.hidden = pannedAway(view, peer.head, at.left);
               element.toggleAttribute("data-agent", peer.user.agent === true);
               if (peer.user.agent === true) {
-                if (isNew || moved) flashAgentLabel(caret);
+                if ((isNew && initialized) || moved) flashAgentLabel(caret);
               } else {
                 clearCaretFlash(caret);
               }
@@ -317,10 +328,12 @@ export const PeerCarets = Extension.create<PeerCaretsOptions>({
           });
 
           draw();
+          initialized = true;
           return {
             update: () => {
               publish();
               draw();
+              initialized = true;
               if (pendingRedraw) {
                 if (view.composing) scheduleAfterComposition();
                 else {

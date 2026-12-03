@@ -78,6 +78,11 @@ msgstr "{0, plural, one {# call} other {# calls}}"
 msgid "{0, plural, one {# change applied.} other {# changes applied.}}"
 msgstr "{0, plural, one {# change applied.} other {# changes applied.}}"
 
+#. placeholder {0}: chatState.toReview
+#: src/features/project/shell/sidebar/ChatsBody.tsx
+msgid "{0, plural, one {# change to review} other {# changes to review}}"
+msgstr "{0, plural, one {# change to review} other {# changes to review}}"
+
 #. placeholder {0}: subject.count
 #: src/features/draft-review/CommandNotice.tsx
 msgid "{0, plural, one {# document discarded.} other {# documents discarded.}}"
@@ -181,8 +186,8 @@ msgstr "{0} background tasks finished ({1} stopped)"
 
 #. placeholder {0}: chatState.toReview
 #: src/features/project/shell/sidebar/ChatsBody.tsx
-msgid "{0} changes to review"
-msgstr "{0} changes to review"
+#~ msgid "{0} changes to review"
+#~ msgstr "{0} changes to review"
 
 #. placeholder {0}: list(names)
 #: src/features/chat/subagent/DeliveryEventRows.tsx
@@ -534,12 +539,16 @@ msgid "{needsLook, plural, one {# needs review} other {# need review}}"
 msgstr "{needsLook, plural, one {# needs review} other {# need review}}"
 
 #: src/features/project/shell/sidebar/WorkScopePicker.tsx
-msgid "{needsYou} need you"
-msgstr "{needsYou} need you"
+msgid "{needsYou, plural, one {# needs you} other {# need you}}"
+msgstr "{needsYou, plural, one {# needs you} other {# need you}}"
 
 #: src/features/project/shell/sidebar/WorkScopePicker.tsx
-msgid "{needsYou} needs you"
-msgstr "{needsYou} needs you"
+#~ msgid "{needsYou} need you"
+#~ msgstr "{needsYou} need you"
+
+#: src/features/project/shell/sidebar/WorkScopePicker.tsx
+#~ msgid "{needsYou} needs you"
+#~ msgstr "{needsYou} needs you"
 
 #: src/features/project/shell/sidebar/WorkScopePicker.tsx
 #~ msgid "{needsYou} waiting on you"

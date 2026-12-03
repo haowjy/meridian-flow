@@ -46,7 +46,6 @@ export function useProjectWake(projectId: string): void {
         }
       } else if (hint.type === "draft-hint") {
         refreshDrafts(hint.draft);
-        refreshChats();
       } else if (hint.type === "chat-uploads-hint") {
         refreshSources();
       } else if (hint.type === "agent-files-hint") {

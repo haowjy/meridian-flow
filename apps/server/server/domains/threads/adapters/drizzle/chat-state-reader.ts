@@ -76,6 +76,7 @@ export function createDrizzleChatStateReader(
             and(
               inArray(schema.threadInboxMessages.threadId, ids),
               isNull(schema.threadInboxMessages.deliveredAt),
+              sql`COALESCE(${schema.threadInboxMessages.body}->>'kind', '') <> 'work_context_refresh'`,
             ),
           ),
 
@@ -95,20 +96,22 @@ export function createDrizzleChatStateReader(
           thread_id: string;
           model: string;
           provider: string;
-          started_at: Date | string;
+          started_at: Date | string | null;
         }>(sql`
           SELECT DISTINCT ON (tr.thread_id)
             tr.thread_id,
             mr.model,
             mr.provider,
-            COALESCE(mr.request_started_at, mr.created_at) AS started_at
+            mr.request_started_at AS started_at
           FROM model_responses mr
           JOIN turns tr ON tr.id = mr.turn_id
           WHERE tr.thread_id IN (${sql.join(
             ids.map((id) => sql`${id}::uuid`),
             sql`, `,
           )})
-          ORDER BY tr.thread_id, mr.created_at DESC, mr.sequence DESC
+            AND tr.role = 'assistant'
+            AND (mr.input_tokens > 0 OR mr.output_tokens > 0)
+          ORDER BY tr.thread_id, tr.position DESC, mr.sequence DESC
         `),
       ]);
 
@@ -126,8 +129,9 @@ export function createDrizzleChatStateReader(
       thread_id: string;
       model: string;
       provider: string;
-      started_at: Date | string;
+      started_at: Date | string | null;
     }>) {
+      if (row.started_at === null) continue;
       const startedAtMs =
         row.started_at instanceof Date
           ? row.started_at.getTime()

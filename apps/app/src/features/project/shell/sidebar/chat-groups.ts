@@ -9,7 +9,6 @@ export type ChatGroups = {
   othersState: ChatStateKind;
   helpers: Map<string, ThreadListItem[]>;
   states: Map<string, ChatState>;
-  replying: Set<string>;
 };
 
 const EMPTY_PENDING: ReadonlySet<string> = new Set();
@@ -39,7 +38,6 @@ export function groupChats(
     .filter((thread) => thread.kind === "primary")
     .sort((a, b) => b.lastActivityAt.localeCompare(a.lastActivityAt));
   const states = new Map<string, ChatState>();
-  const replying = new Set<string>();
   const pinned: ThreadListItem[] = [];
   const scoped: ThreadListItem[] = [];
   const others: ThreadListItem[] = [];
@@ -47,7 +45,6 @@ export function groupChats(
   let othersState: ChatStateKind = "your_turn";
   for (const thread of recent) {
     const state = effectiveChatState(thread.chatState, pendingSends.has(thread.id));
-    if (state.state === "working") replying.add(thread.id);
     states.set(thread.id, state);
     const pin = pinnedIds.has(thread.id);
     if (inScope(thread)) (pin ? pinned : scoped).push(thread);
@@ -64,6 +61,5 @@ export function groupChats(
     othersState,
     helpers,
     states,
-    replying,
   };
 }

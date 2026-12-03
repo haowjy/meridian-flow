@@ -78,6 +78,11 @@ msgstr "{0, plural, other {# 次调用}}"
 msgid "{0, plural, one {# change applied.} other {# changes applied.}}"
 msgstr ""
 
+#. placeholder {0}: chatState.toReview
+#: src/features/project/shell/sidebar/ChatsBody.tsx
+msgid "{0, plural, one {# change to review} other {# changes to review}}"
+msgstr ""
+
 #. placeholder {0}: subject.count
 #: src/features/draft-review/CommandNotice.tsx
 msgid "{0, plural, one {# document discarded.} other {# documents discarded.}}"
@@ -181,8 +186,8 @@ msgstr "{0} 个后台任务已完成（{1} 个已停止）"
 
 #. placeholder {0}: chatState.toReview
 #: src/features/project/shell/sidebar/ChatsBody.tsx
-msgid "{0} changes to review"
-msgstr ""
+#~ msgid "{0} changes to review"
+#~ msgstr ""
 
 #. placeholder {0}: list(names)
 #: src/features/chat/subagent/DeliveryEventRows.tsx
@@ -534,12 +539,16 @@ msgid "{needsLook, plural, one {# needs review} other {# need review}}"
 msgstr ""
 
 #: src/features/project/shell/sidebar/WorkScopePicker.tsx
-msgid "{needsYou} need you"
+msgid "{needsYou, plural, one {# needs you} other {# need you}}"
 msgstr ""
 
 #: src/features/project/shell/sidebar/WorkScopePicker.tsx
-msgid "{needsYou} needs you"
-msgstr ""
+#~ msgid "{needsYou} need you"
+#~ msgstr ""
+
+#: src/features/project/shell/sidebar/WorkScopePicker.tsx
+#~ msgid "{needsYou} needs you"
+#~ msgstr ""
 
 #: src/features/project/shell/sidebar/WorkScopePicker.tsx
 #~ msgid "{needsYou} waiting on you"

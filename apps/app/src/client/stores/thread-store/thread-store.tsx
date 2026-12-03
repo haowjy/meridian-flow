@@ -69,9 +69,7 @@ function liveThreadListPatchForTurnStatus(status: TurnStatus) {
     return { chatState: { state: "working" as const, reason: null } };
   }
 
-  return {
-    chatState: { state: "your_turn" as const, reason: null },
-  };
+  return null;
 }
 
 function selectThreadActions(state: ThreadStoreSlice): ThreadStoreActions {
@@ -118,7 +116,8 @@ export function createThreadStore(config: ThreadStoreConfig): ThreadStoreApi {
           status: TurnStatus,
           options: { snapshot: boolean },
         ) => {
-          threadCache.patchThread(threadId, liveThreadListPatchForTurnStatus(status));
+          const patch = liveThreadListPatchForTurnStatus(status);
+          if (patch) threadCache.patchThread(threadId, patch);
           if (!isTerminalTurnStatus(status)) return;
           const state = get();
           threadCache.invalidateThread(

@@ -35,6 +35,7 @@ import type {
   ThreadRepository,
   UpdateSpawnLifecycleInput,
 } from "../../ports/repositories.js";
+import { createDrizzleChatStateReader } from "./chat-state-reader.js";
 import { mapPromptBake, mapThread } from "./mappers.js";
 import { workAssociationCandidatesSql } from "./work-association-candidates-sql.js";
 
@@ -176,7 +177,7 @@ export function createDrizzleThreadRepository(
   db: DrizzleDatabase,
   options: { chatStateReader?: ChatStateReader; lineageScratch: LineageScratchLifecycle },
 ): ThreadRepository & SubagentThreadFactory & DerivedPrimaryThreadFactory {
-  const chatStateReader = options.chatStateReader;
+  const chatStateReader = options.chatStateReader ?? createDrizzleChatStateReader(db);
   const lineageScratch = options.lineageScratch;
   return {
     async create(input: CreateThreadInput) {
@@ -395,7 +396,7 @@ export function createDrizzleThreadRepository(
         )
         .orderBy(desc(schema.threads.updatedAt));
       const chatStates =
-        chatStateReader && rows.length > 0
+        rows.length > 0
           ? await chatStateReader.readMany(rows.map((row) => row.id as ThreadId))
           : null;
       return rows.map((row) =>
