@@ -30,6 +30,8 @@ import {
   sentModelSetupSchema,
 } from "./thread-setup.js";
 
+export const DEFAULT_COLD_CACHE_WARNING_MIN_INPUT_TOKENS = 50_000;
+
 export type ThreadSwapPreviewDeps = Omit<
   Parameters<typeof selectThreadAgent>[0],
   "agentCatalog"
@@ -42,9 +44,8 @@ export type ThreadSwapPreviewDeps = Omit<
   resolveDispatchModel: (id: string | undefined) => ModelInfo | undefined;
   offeredModel: (id: string) => Pick<ModelInfo, "displayName"> | undefined;
   rateSource: ModelTokenRateSource;
+  coldCacheWarningMinInputTokens?: number;
 };
-
-const COLD_CACHE_WARNING_MIN_INPUT_TOKENS = 50_000;
 
 export async function previewThreadSwap(
   deps: ThreadSwapPreviewDeps,
@@ -192,8 +193,10 @@ export async function previewThreadSwap(
     }
   }
   const rate = model && deps.rateSource.findRate(model.provider, model.id);
+  const minInputTokens =
+    deps.coldCacheWarningMinInputTokens ?? DEFAULT_COLD_CACHE_WARNING_MIN_INPUT_TOKENS;
   const extraCredits =
-    cold && rate && response && response.inputTokens >= COLD_CACHE_WARNING_MIN_INPUT_TOKENS
+    cold && rate && response && response.inputTokens >= minInputTokens
       ? exactCredits(
           extraInputMillicredits(
             rate.writer,

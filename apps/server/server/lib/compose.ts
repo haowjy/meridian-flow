@@ -1256,8 +1256,12 @@ export async function createProductionApp(input: {
     billing,
     agentRevisions,
     agentCatalog,
-    previewThreadSwap: (thread, candidate, actorId) =>
-      previewThreadSwap(
+    previewThreadSwap: (thread, candidate, actorId) => {
+      const minTokensRaw = environment.FLOW_COLD_CACHE_WARNING_MIN_TOKENS;
+      const minTokensParsed = minTokensRaw !== undefined ? Number(minTokensRaw) : Number.NaN;
+      const coldCacheWarningMinInputTokens =
+        Number.isInteger(minTokensParsed) && minTokensParsed >= 0 ? minTokensParsed : undefined;
+      return previewThreadSwap(
         {
           repos: threadRepos,
           agentCatalog,
@@ -1265,11 +1269,13 @@ export async function createProductionApp(input: {
           resolveDispatchModel,
           offeredModel: (id) => registeredModels.get(id),
           rateSource,
+          coldCacheWarningMinInputTokens,
         },
         thread,
         candidate,
         { actorId },
-      ),
+      );
+    },
     packageFetcher: createCachedPackageFetcher(
       createGithubPackageFetcher({ token: environment.FLOW_GITHUB_TOKEN }),
     ),
