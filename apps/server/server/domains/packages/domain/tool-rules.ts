@@ -44,17 +44,14 @@ function lowerRules(rules: Rule[], warn?: ToolWarning) {
 
 export function projectTools(rules: Rule[], warn: ToolWarning): ToolMetadata {
   const { grants, denies, defaultAction, scopedWrites } = lowerRules(rules, warn);
-  // A list of grants limits document access unless it grants unscoped write or a wildcard.
-  const listsGrants = rules.some(({ action }) => action !== "deny");
-  if (defaultAction === "deny" || (defaultAction !== "allow" && listsGrants)) {
-    if (!grants.has("write")) denies.add("write");
-  }
+  if (defaultAction === "deny" && !grants.has("write")) denies.add("write");
   for (const { name, index } of scopedWrites) {
+    const access = denies.has("write")
+      ? "This Agent is read-only"
+      : "This Agent can still write outside those paths";
     warn(
       "tools-unscopable",
-      denies.has("write")
-        ? `This Agent can't change documents: Flow can't limit writes to the paths in ${name}`
-        : `Tool rule ${name} is ignored; Flow can't limit writes to those paths`,
+      `Tool rule ${name} is ignored; Flow can't limit writes to those paths. ${access}`,
       index,
     );
   }

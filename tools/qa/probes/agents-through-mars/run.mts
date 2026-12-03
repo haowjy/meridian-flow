@@ -349,7 +349,7 @@ try {
     });
   }
 
-  const never: Array<{ name: string; frontmatter: string; expect: Record<string, unknown> }> = [
+  const toolCases: Array<{ name: string; frontmatter: string; expect: Record<string, unknown> }> = [
     {
       name: "sandbox does not set Flow permission",
       frontmatter: "sandbox: read-only\n",
@@ -358,17 +358,22 @@ try {
     {
       name: "tools: write deny",
       frontmatter: "tools: {write: deny}\n",
-      expect: { "disallowed-tools": ["write"] },
+      expect: { permission: "read", "disallowed-tools": ["write"] },
     },
     {
       name: "tools: * deny, read allow",
       frontmatter: 'tools: {"*": deny, read: allow}\n',
-      expect: { tools: ["read"], "disallowed-tools": ["write"] },
+      expect: { permission: "read", tools: ["read"], "disallowed-tools": ["write"] },
     },
     {
       name: "tools: * deny",
       frontmatter: 'tools: {"*": deny}\n',
       expect: { tools: [], "disallowed-tools": ["write"] },
+    },
+    {
+      name: "tools: * deny, write allow",
+      frontmatter: 'tools: {"*": deny, write: allow}\n',
+      expect: { permission: "edit", tools: ["write"] },
     },
     {
       name: "tools: * deny, glob allow (Flow has no glob: met)",
@@ -381,9 +386,9 @@ try {
       expect: { tools: [], "disallowed-tools": ["write"] },
     },
     {
-      name: "tools: mcp(github) allow (Flow has no MCP: met, no allow-list)",
+      name: "tools: scoped mcp grant leaves the default tools available",
       frontmatter: 'tools: {"mcp(github)": allow}\n',
-      expect: { permission: "read", "disallowed-tools": ["write"] },
+      expect: { permission: "edit" },
     },
     {
       name: "tools: * deny, read allow, grep ask (ask runs as allow)",
@@ -397,18 +402,18 @@ try {
       expect: { tools: ["read"], "disallowed-tools": ["write", "save_agents"] },
     },
     {
-      name: "tools: read allow does not grant edit",
-      frontmatter: "tools: {read: allow}\n",
-      expect: { permission: "read", "disallowed-tools": ["write"] },
+      name: "tools: unmentioned write stays available",
+      frontmatter: "tools: {bash: allow, read: allow}\n",
+      expect: { permission: "edit" },
     },
     {
       name: "tools: write allow, edit deny",
       frontmatter: "tools: {write: allow, edit: deny}\n",
-      expect: { "disallowed-tools": ["write"] },
+      expect: { permission: "read", "disallowed-tools": ["write"] },
     },
   ];
-  for (const [index, entry] of never.entries()) {
-    await check(`never wider: ${entry.name}`, async () => {
+  for (const [index, entry] of toolCases.entries()) {
+    await check(entry.name, async () => {
       const slug = `n${index}`;
       await publishSaved({
         "mars.toml": MANIFEST,
