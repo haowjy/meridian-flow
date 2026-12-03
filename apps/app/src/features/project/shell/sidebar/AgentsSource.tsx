@@ -10,11 +10,13 @@ import {
   CircleX,
   Copy,
   Download,
+  FileDiff,
   FileText,
   FolderOpen,
   Info,
   Pencil,
   Plus,
+  RotateCcw,
   Trash2,
 } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -36,10 +38,11 @@ import type { RowMenu, RowMenuEntry } from "@/components/ui/row-menu";
 import { SearchField } from "@/components/ui/search-field";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { useInlineEdit } from "@/components/ui/use-inline-edit";
-import { makeFolders, type TreeActions } from "@/core/project-tree/tree-actions";
+import type { TreeActions } from "@/core/project-tree/tree-actions";
 import type { TreeFile, TreeView } from "@/core/project-tree/tree-view";
 import { useSettingsNavigation } from "@/features/account/SettingsDialog";
 import { editCopyOf, isRemovedImport } from "@/features/agents/agent-entry-actions";
+import { makeLevelFile } from "@/features/agents/agent-file-document";
 import { writeFirstAgentText, writeFirstText } from "@/features/agents/agent-file-template";
 import { openAgentImport } from "@/features/agents/agent-import-store";
 import {
@@ -54,11 +57,14 @@ import {
 } from "@/features/agents/PackageDetailsDialog";
 import { PackageSave } from "@/features/agents/PackageSave";
 import {
+  type PackageRef,
   packageImportOf,
   packageTitleOf,
   statusOf,
   usePackageSaves,
 } from "@/features/agents/package-save";
+import { SavedDiffDialog } from "@/features/agents/SavedDiffDialog";
+import { useTakeUpstreamFile } from "@/features/agents/take-upstream-file";
 import { cn } from "@/lib/utils";
 import { parentContextEntryPath, validateContextEntryName } from "../../context/context-entry-name";
 import { EntryNameField } from "../../context/EntryNameField";
@@ -108,6 +114,7 @@ export function AgentsSource({
   const entryActions = useEntryActions(projectId);
   const registry = useDocumentSessionRegistry();
   const copyEntries = useCopyEntries(projectId);
+  const takeUpstream = useTakeUpstreamFile(projectId);
 
   const [search, setSearch] = useState("");
   const [filter, setFilter] = useState<FilterKind>("all");
@@ -119,6 +126,12 @@ export function AgentsSource({
     builtinCopy ? { level: "builtin", path: builtinCopy.path, saveId: null } : null,
   );
   const [detailsTarget, setDetailsTarget] = useState<PackageDetailsTarget | null>(null);
+  const [upstreamDiff, setUpstreamDiff] = useState<{
+    pkg: PackageRef;
+    path: string;
+    documentId: string | null;
+    commit: string | null;
+  } | null>(null);
   const [pendingOpen, setPendingOpen] = useState<{ level: AgentsLevel; nodeId: string } | null>(
     null,
   );
@@ -360,6 +373,23 @@ export function AgentsSource({
       const copy = editCopy(row);
       if (copy) primary.push({ id: "edit-copy", label: <Trans>Edit a copy</Trans>, icon: Copy });
       const groups: RowMenuEntry[][] = [primary];
+      if (row.level !== "builtin" && row.fileStatus?.upstream === "edited") {
+        const upstreamGroup: RowMenuEntry[] = [
+          {
+            id: "compare-upstream",
+            label: <Trans>Compare with upstream</Trans>,
+            icon: FileDiff,
+          },
+        ];
+        if (writable) {
+          upstreamGroup.push({
+            id: "take-upstream",
+            label: <Trans>Take upstream's</Trans>,
+            icon: RotateCcw,
+          });
+        }
+        groups.push(upstreamGroup);
+      }
       if (writable && row.level !== "builtin" && row.treeFile) {
         groups.push([
           { id: "rename", label: <Trans>Rename</Trans>, icon: Pencil },
@@ -376,6 +406,15 @@ export function AgentsSource({
             revealFolderInSidebar(row.treeFile.parentId, { inFiles: true });
           } else if (id === "edit-copy") {
             copy?.();
+          } else if (id === "compare-upstream" && row.level !== "builtin") {
+            setUpstreamDiff({
+              pkg: { level: row.level, folder: row.folder },
+              path: row.path,
+              documentId: row.treeFile?.documentId ?? null,
+              commit: row.pkgStatus?.import?.commit ?? null,
+            });
+          } else if (id === "take-upstream" && row.level !== "builtin") {
+            void takeUpstream.take({ level: row.level, path: row.path });
           } else if (id === "package-details") {
             setDetailsTarget(
               row.level === "builtin"
@@ -394,7 +433,7 @@ export function AgentsSource({
         },
       };
     },
-    [writable, openRow, deleteRow, editCopy],
+    [writable, openRow, deleteRow, editCopy, takeUpstream],
   );
 
   const detailsStatus =
@@ -743,6 +782,18 @@ export function AgentsSource({
         }
         onClose={() => setDetailsTarget(null)}
       />
+      {upstreamDiff ? (
+        <SavedDiffDialog
+          projectId={projectId}
+          pkg={upstreamDiff.pkg}
+          saveId={null}
+          change={{ path: upstreamDiff.path, change: "changed" }}
+          documentId={upstreamDiff.documentId}
+          compareWith="upstream"
+          upstreamCommit={upstreamDiff.commit}
+          onClose={() => setUpstreamDiff(null)}
+        />
+      ) : null}
     </SourcePane>
   );
 }
@@ -966,14 +1017,4 @@ function RenameFlatRow({
       <EntryNameField form={form} label={label} placeholder={label} />
     </ListRowField>
   );
-}
-
-function makeLevelFile(
-  list: TreeActions,
-  view: TreeView,
-  rootPath: string,
-  at: { folders: string[]; leaf: string },
-): { node: string } {
-  const parentId = makeFolders(view, list, [rootPath, ...at.folders].join("/"));
-  return list.create({ parentId, kind: "document", name: at.leaf, filetype: "source" });
 }

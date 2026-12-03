@@ -14,6 +14,7 @@ import {
   mergeVersion,
   RoomDocs,
   type RoomVersion,
+  STRUCTURE_KEY,
   versionCovers,
 } from "@meridian/document-model";
 import {
@@ -239,6 +240,16 @@ export class DocumentSession {
     this.publishDocumentWrite(
       writeCodeBlock(this.docs, text, language, { origin: UNTRACKED_ORIGIN }),
     );
+  }
+
+  replaceCodeText(text: string, language = "source"): void {
+    if (this.destroyed || this.docs.isFreed) return;
+    this.history.steps.beforeWrite(null, { joins: false });
+    const changes = writeCodeBlock(this.docs, text, language, { origin: "editor" });
+    this.history.steps.record(changes.filter(({ key }) => key !== STRUCTURE_KEY));
+    this.history.steps.endStep();
+    this.publishDocumentWrite(changes);
+    this.history.changed();
   }
 
   private publishDocumentWrite(changes: readonly DocChange[]): void {

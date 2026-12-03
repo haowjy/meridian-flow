@@ -5,7 +5,7 @@ import {
   type AgentPackageStatus,
   agentsRootOf,
 } from "@meridian/contracts/agents";
-import { FolderOpen } from "lucide-react";
+import { FolderOpen, RefreshCw } from "lucide-react";
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import {
@@ -18,17 +18,26 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { cn } from "@/lib/utils";
-import { useAgentFileDocument } from "./agent-file-document";
+import { useAgentFileDocument, useOpenAgentFile } from "./agent-file-document";
 import { scopeLabelOf } from "./agents-flat-list";
 import { SentenceList } from "./FindingsChip";
 import { findingSentence } from "./findings";
 import { PackageSave } from "./PackageSave";
 import { type PackageRef, packageImportOf, packageTitleOf } from "./package-save";
+import { usePackageUpdates } from "./package-update";
 import { SavedDiffDialog } from "./SavedDiffDialog";
+import { useTakeUpstreamFile } from "./take-upstream-file";
+import { UndoUpdate, UpdateResult } from "./UpdateResult";
 
 export type PackageDetailsTarget =
   | { kind: "builtin"; path: string }
   | { kind: "package"; pkg: PackageRef; itemPath?: string };
+
+type DiffTarget = {
+  pkg: PackageRef;
+  change: AgentFileChange;
+  compareWith: "saved" | "upstream";
+};
 
 export function PackageDetailsDialog({
   projectId,
@@ -47,14 +56,30 @@ export function PackageDetailsDialog({
 }) {
   const [shown, setShown] = useState<PackageDetailsTarget | null>(target);
   if (target && target !== shown) setShown(target);
-  const [diffChange, setDiffChange] = useState<AgentFileChange | null>(null);
+  const [diffTarget, setDiffTarget] = useState<DiffTarget | null>(null);
   const documentOf = useAgentFileDocument(projectId);
+  const openFile = useOpenAgentFile(projectId);
+  const updates = usePackageUpdates(projectId);
+  const takeUpstream = useTakeUpstreamFile(projectId);
 
   const isBuiltin = shown?.kind === "builtin";
   const pkg = shown?.kind === "package" ? shown.pkg : null;
   const title = isBuiltin ? t`Flow` : pkg ? packageTitleOf(pkg, status) : "";
   const scopeLabel = isBuiltin ? t`Built-in` : pkg ? scopeLabelOf(pkg.level) : "";
   const importInfo = pkg ? packageImportOf(status) : null;
+  const hasUnreadableImport =
+    status?.findings.some((finding) => finding.code === "flow.import-record-unreadable") ?? false;
+  const hasDuplicateImport =
+    status?.findings.some((finding) => finding.code === "flow.import-duplicate") ?? false;
+  const canUpdate =
+    writable &&
+    pkg !== null &&
+    status?.state !== "removed" &&
+    !hasDuplicateImport &&
+    (importInfo !== null || hasUnreadableImport);
+  const updateState = pkg ? updates.stateOf(pkg) : null;
+  const undoable = writable && pkg !== null && Boolean(importInfo?.undoable);
+  const deletedUpstream = importInfo?.deleted ?? [];
   const changes = status?.changes ?? [];
   const errors = (status?.findings ?? [])
     .filter((finding) => finding.severity === "error")
@@ -114,8 +139,14 @@ export function PackageDetailsDialog({
                   <dt className="text-muted-foreground">
                     <Trans>Version</Trans>
                   </dt>
-                  <dd className="font-mono text-foreground">
-                    {[importInfo.version, importInfo.commit ? `(${importInfo.commit})` : null]
+                  <dd
+                    className="break-all font-mono text-foreground"
+                    title={importInfo.commit || undefined}
+                  >
+                    {[
+                      importInfo.version,
+                      importInfo.commit ? `(${importInfo.commit.slice(0, 7)})` : null,
+                    ]
                       .filter(Boolean)
                       .join(" ")}
                   </dd>
@@ -162,6 +193,26 @@ export function PackageDetailsDialog({
               </dd>
             </dl>
 
+            {pkg && updateState ? (
+              <UpdateResult
+                pkg={pkg}
+                state={updateState}
+                undoable={undoable}
+                onUndo={() => void updates.undo(pkg)}
+                onOpenFile={(levelPath) => {
+                  onClose();
+                  openFile(pkg.level, levelPath);
+                }}
+                onCompareFile={(folder, levelPath) =>
+                  setDiffTarget({
+                    pkg: { level: pkg.level, folder },
+                    change: { path: levelPath, change: "changed" },
+                    compareWith: "upstream",
+                  })
+                }
+              />
+            ) : null}
+
             {changes.length > 0 && pkg ? (
               <div className="flex flex-col gap-1.5">
                 <p className="text-xs font-medium text-muted-foreground">
@@ -173,7 +224,7 @@ export function PackageDetailsDialog({
                       <button
                         type="button"
                         className="focus-ring flex w-full min-w-0 items-baseline gap-2 rounded-sm px-2 py-1 text-left text-xs hover:bg-ink-fill"
-                        onClick={() => setDiffChange(change)}
+                        onClick={() => setDiffTarget({ pkg, change, compareWith: "saved" })}
                       >
                         <span
                           className={cn(
@@ -206,6 +257,44 @@ export function PackageDetailsDialog({
               </div>
             ) : null}
 
+            {deletedUpstream.length > 0 && pkg ? (
+              <div className="flex flex-col gap-1.5">
+                <p className="text-xs font-medium text-muted-foreground">
+                  <Trans>Deleted from this import</Trans>
+                </p>
+                <ul className="flex max-h-40 flex-col overflow-y-auto rounded-md border border-border-subtle bg-chrome p-1">
+                  {deletedUpstream.map((file) => {
+                    const levelPath = `${pkg.folder}${file}`;
+                    const pending = takeUpstream.isPending(pkg.level, levelPath);
+                    return (
+                      <li
+                        key={file}
+                        className="flex items-center justify-between gap-2 px-2 py-1 text-xs"
+                      >
+                        <span className="min-w-0 flex-1 truncate font-mono text-muted-foreground line-through">
+                          {file}
+                        </span>
+                        {writable ? (
+                          <Button
+                            type="button"
+                            variant="quiet"
+                            size="meta"
+                            className="shrink-0"
+                            disabled={pending}
+                            onClick={() =>
+                              void takeUpstream.take({ level: pkg.level, path: levelPath })
+                            }
+                          >
+                            {pending ? <Trans>Restoring…</Trans> : <Trans>Take upstream's</Trans>}
+                          </Button>
+                        ) : null}
+                      </li>
+                    );
+                  })}
+                </ul>
+              </div>
+            ) : null}
+
             {errors.length > 0 ? (
               <div className="flex flex-col gap-1 rounded-md border border-destructive/30 bg-destructive-tint p-2.5 text-xs text-destructive">
                 <p className="font-medium">
@@ -224,7 +313,7 @@ export function PackageDetailsDialog({
               </div>
             ) : null}
           </DialogBody>
-          <DialogFooter className="flex items-center justify-between gap-2 sm:justify-between">
+          <DialogFooter className="flex flex-wrap items-center justify-between gap-2 sm:justify-between">
             <div>
               {!isBuiltin && onOpenFolder ? (
                 <Button
@@ -241,7 +330,41 @@ export function PackageDetailsDialog({
                 </Button>
               ) : null}
             </div>
-            <div className="flex items-center gap-2">
+            <div className="flex flex-wrap items-center gap-2">
+              {undoable && updateState?.kind !== "updated" ? (
+                <UndoUpdate
+                  pkg={pkg}
+                  pending={updateState?.kind === "undoing"}
+                  failed={updateState?.kind === "undo-failed"}
+                  onUndo={() => void updates.undo(pkg)}
+                />
+              ) : null}
+              {canUpdate ? (
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  disabled={updateState?.kind === "updating" || updateState?.kind === "undoing"}
+                  onClick={() => {
+                    if (hasUnreadableImport) {
+                      onClose();
+                      openFile(pkg.level, `${pkg.folder}import.toml`);
+                      return;
+                    }
+                    void updates.update(pkg);
+                  }}
+                >
+                  <RefreshCw
+                    aria-hidden
+                    className={cn("size-3.5", updateState?.kind === "updating" && "animate-spin")}
+                  />
+                  {updateState?.kind === "updating" ? (
+                    <Trans>Updating…</Trans>
+                  ) : (
+                    <Trans>Update</Trans>
+                  )}
+                </Button>
+              ) : null}
               {writable && pkg ? (
                 <PackageSave projectId={projectId} pkg={pkg} status={status} />
               ) : null}
@@ -253,14 +376,16 @@ export function PackageDetailsDialog({
         </DialogContent>
       </Dialog>
 
-      {pkg ? (
+      {diffTarget ? (
         <SavedDiffDialog
           projectId={projectId}
-          pkg={pkg}
+          pkg={diffTarget.pkg}
           saveId={status?.saveId ?? null}
-          change={diffChange}
-          documentId={diffChange ? documentOf(pkg.level, diffChange.path) : null}
-          onClose={() => setDiffChange(null)}
+          change={diffTarget.change}
+          documentId={documentOf(diffTarget.pkg.level, diffTarget.change.path)}
+          compareWith={diffTarget.compareWith}
+          upstreamCommit={importInfo?.commit ?? null}
+          onClose={() => setDiffTarget(null)}
         />
       ) : null}
     </>

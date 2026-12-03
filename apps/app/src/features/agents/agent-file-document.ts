@@ -1,6 +1,18 @@
 import { type AgentsLevel, agentsRootOf } from "@meridian/contracts/agents";
 import { useProjectTreeViews } from "@/client/query/useProjectTree";
+import { makeFolders, type TreeActions } from "@/core/project-tree/tree-actions";
+import type { TreeView } from "@/core/project-tree/tree-view";
 import { useOpenProjectDocument } from "@/features/project/context/open-project-document";
+
+export function makeLevelFile(
+  list: TreeActions,
+  view: TreeView,
+  rootPath: string,
+  at: { folders: string[]; leaf: string },
+): { node: string } {
+  const parentId = makeFolders(view, list, [rootPath, ...at.folders].join("/"));
+  return list.create({ parentId, kind: "document", name: at.leaf, filetype: "source" });
+}
 
 export function useAgentFileDocument(projectId: string) {
   const trees = useProjectTreeViews(projectId, AGENTS_SCHEMES, {});

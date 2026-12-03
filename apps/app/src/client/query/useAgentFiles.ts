@@ -1,4 +1,9 @@
-import { type AgentFiles, type AgentLevel, agentsLocationOf } from "@meridian/contracts/agents";
+import {
+  type AgentFiles,
+  type AgentLevel,
+  type AgentsLevel,
+  agentsLocationOf,
+} from "@meridian/contracts/agents";
 import { sourceAddress } from "@meridian/contracts/protocol";
 import { keepPreviousData, type QueryClient, useQuery } from "@tanstack/react-query";
 import { useMemo } from "react";
@@ -7,7 +12,12 @@ import {
   useAccountId,
   useOptionalTreeLists,
 } from "@/client/account/account-context";
-import { listAgentFiles, readSavedAgentFile, readThreadAgent } from "@/client/api/agents-api";
+import {
+  listAgentFiles,
+  readSavedAgentFile,
+  readThreadAgent,
+  readUpstreamAgentFile,
+} from "@/client/api/agents-api";
 import { projectReadEnabled } from "./project-read-gate";
 import { threadQueryKeys } from "./thread-query-keys";
 import { agentCatalogQueryKey } from "./useAgentCatalog";
@@ -74,6 +84,7 @@ export async function invalidateAgentReads(
     }),
     queryClient.invalidateQueries({ queryKey: agentCatalogQueryKey(accountId, projectId) }),
     queryClient.invalidateQueries({ queryKey: agentCatalogQueryKey(accountId) }),
+    queryClient.invalidateQueries({ queryKey: ["agent-upstream-file", accountId] }),
   ]);
 }
 
@@ -100,6 +111,29 @@ export function useSavedAgentFile(
       ),
     enabled: file !== null,
     staleTime: Number.POSITIVE_INFINITY,
+  });
+}
+
+export function useUpstreamAgentFile(
+  file: { projectId?: string; level: AgentsLevel; path: string; commit?: string | null } | null,
+) {
+  const accountSignal = useAccountEpochSignal();
+  const accountId = useAccountId();
+  return useQuery({
+    queryKey: ["agent-upstream-file", accountId, file],
+    queryFn: ({ signal }) =>
+      readUpstreamAgentFile(
+        AbortSignal.any([accountSignal, signal]),
+        file
+          ? {
+              level: file.level,
+              path: file.path,
+              projectId: file.level === "project" ? file.projectId : undefined,
+            }
+          : { level: "user", path: "" },
+      ),
+    enabled: file !== null,
+    staleTime: 30_000,
   });
 }
 

@@ -13,9 +13,9 @@ available, then General. AI-started chats don't inherit the writer's setup.
 | Results provenance | Inert attribution from the producing conversation's retained definition, inside the producing-thread link. |
 | Picker | Search and Agent rows on the left; the selected Agent’s details, models and reasoning on the right. Unavailable Agents can be inspected but not picked; Agents only other Agents call are left out. The selected Agent’s declared models carry their saved notes and default; other models are grouped separately, with experimental models under a disclosure. Favourites are account preferences and sort to the top of their lists without changing the selection. Pointing at a row doesn’t select it. The footer opens the import dialog. |
 | Model and reasoning override | The chat keeps its model ID and requested reasoning separately from the Agent binding. The Agent endpoint reports the next turn's effective model and effort; the picker previews an unsettled pick from the command journal. An unavailable model stays selected but turns use the Agent's choice. The reasoning row shows that model's default from the Agent's saved model entries and applies the gateway's `resolveReasoning` using the ladder from `GET /api/models`. Choosing Default clears that override. A Save invalidates the bound Agent query but doesn't replace the chat's binding. The next turn and the reasoning row keep the saved entries from that binding until it refreshes. The swap preview sends an Agent selection only while its command is in flight; otherwise it reads the chat’s binding on the server, not the new catalog revision. The composer chip shows explicit overrides only. Subagents use their own Agent settings and the spawn's overrides, not the chat's. |
-| Agents tab (sidebar) | One flat, searchable list of Agents and skills across project, account and built-in levels (no level headings or storage folder rows), with `All / Agents / Skills` filter pills. Built-ins open read-only (`BuiltinAgentFileDialog`). Marks: jade dot for unsaved edits, amber warning (no strikethrough) for runnable last-good edits with errors, red error with strikethrough for unavailable/never-good items, and muted row for shadowed items. Collision metadata appears only when two rows share a name (file name, then `packageTitleOf`, then scope). Header offers `+` creation (`New Agent/skill in this project / all projects`) and `Save` / `Save all` plus a dirty-packages menu; removed packages stay reachable in a bottom pending-removal strip with `PackageSave`; row `...` offers `Open`, `Open folder` (shows the containing folder in Space files or, for all-projects items, the Agents tab’s folder view), `Package details` (`PackageDetailsDialog`), and `Rename` / `Delete` for editable files. Imported and all-projects rows offer `Edit a copy` into the project; built-in General offers the same action in its row menu and read-only dialog. Deleting an import folder includes its unreferenced non-chosen dependencies in the same delete, with Undo. Removed imports show what still requires them. Footer links to Settings → Connections for MCP servers. |
+| Agents tab (sidebar) | One flat, searchable list of Agents and skills across project, account and built-in levels (no level headings or storage folder rows), with `All / Agents / Skills` filter pills. Built-ins open read-only (`BuiltinAgentFileDialog`). Marks: jade dot for unsaved edits, amber warning (no strikethrough) for runnable last-good edits with errors, red error with strikethrough for unavailable/never-good items, and muted row for shadowed items. Collision metadata appears only when two rows share a name (file name, then `packageTitleOf`, then scope). Header offers `+` creation (`New Agent/skill in this project / all projects`) and `Save` / `Save all` plus a dirty-packages menu; removed packages stay reachable in a bottom pending-removal strip with `PackageSave`; row `...` offers `Open`, `Open folder` (shows the containing folder in Space files or, for all-projects items, the Agents tab’s folder view), `Package details` (`PackageDetailsDialog`), `Compare with upstream` / `Take upstream's` when an imported file differs from its upstream baseline (`upstream === "edited"`), and `Rename` / `Delete` for editable files. Imported and all-projects rows offer `Edit a copy` into the project; built-in General offers the same action in its row menu and read-only dialog. Deleting an import folder includes its unreferenced non-chosen dependencies in the same delete, with Undo. Removed imports show what still requires them. Footer links to Settings → Connections for MCP servers. |
 | Import dialog | `AgentImportDialogHost` (dialog on wide screens, `PhoneSheet` on narrow screens or short touch screens), opened from "Import from GitHub" in the Agents tab’s + menu, "Import Agents and skills" in the Agent picker, and "Import it" on a `flow.dependency-missing` Save warning. Three steps: paste a GitHub URL (inspects on paste or Enter; offers "The writing pack" as a one-press shortcut; fetch failures render inline in plain words), review (skills first, unchecked items excluded, "Also brings" listing unresolved dependencies when present, collection switcher when a repository holds multiple plugins, "This project" / "All my projects", `field.restriction-lost` called out first, left-out files, grouped Save notes and already-taken names under "Details"), and result (`SaveResult` plus "Open" for the first imported file). Closing while an import is in flight does not cancel it; completion invalidates agent reads (`invalidateAgentReads`). |
-| Open file of a level | `AgentFileState` adds the open file's findings to the toolbar, with a red chip for Errors, including on `mars.toml`. The package's Unsaved chip opens its changed files. Save is there too. |
+| Open file of a level | `AgentFileState` adds the open file's findings to the toolbar, with a red chip for Errors, including on `mars.toml`. For an imported file edited from its upstream baseline (`upstream === "edited"`), it offers `Compare with upstream` and `Take upstream's` (inline on desktop, collapsed under an `Upstream` menu on narrow/touch screens). The package's Unsaved chip opens its changed files. Save is there too. |
 | Applied draft, the AI's write | The Changes row an Apply took, and the chat's edits receipt, show the package's state and Save for each Agents package they landed in. |
 | The AI's `save_agents` | The fold row says whether anything saved. The card after the turn (`AgentSavesReceipt`) uses the same result content as the writer's Save, with Undo when a revision was published. The model gets those facts in a normal tool result, so it can fix files and save again. |
 
@@ -46,20 +46,40 @@ available, then General. AI-started chats don't inherit the writer's setup.
 - Copy spells the levels `.mars/` and `~/.mars/`. `areaOf` (`context-schemes.ts`) names a path of the writer's level
   `~/.mars/...` wherever a location is printed.
 
-## Diff since the last save
+## Diff since the last save or upstream
 
 - `PackageChanges` is the one list of a package's files added, changed and deleted since its last
   save (`AgentPackageStatus.changes`): an open file's `Unsaved` opens it, and elsewhere a count
   does. If only Errors keep the package Unsaved, the label has no diff to open; the editor's
   error chip shows the findings. Each file in the list opens
-  `SavedDiffDialog`: the saved text (`GET /api/agents/saved-file`, keyed by the package's latest
-  Save, which never changes) against the document's text now (the context read), two columns
-  from `sm` up and stacked below it. An added file shows only the new side, a deleted one only
-  the saved side. Stacked changed lines each name their side (Saved or Now); colour
-  is not the only cue.
+  `SavedDiffDialog`: by default (`compareWith = "saved"`), it compares the saved text
+  (`GET /api/agents/saved-file`, keyed by the package's latest Save, which never changes) against
+  the document's text now (the context read), two columns from `sm` up and stacked below it.
+  With `compareWith = "upstream"`, `SavedDiffDialog` reads `GET /api/agents/upstream-file` and
+  labels the left side `Upstream` (with version or short commit when available) against `Current`.
+  An added file shows only the new side, a deleted one only the left side. Stacked changed lines
+  each name their side; colour is not the only cue.
 - The line diff is `diffKeys` over lines, and a paired changed line marks its words with
   `wordDiff`, both from `@meridian/agent-edit/diff` (`saved-diff.ts`). Unchanged stretches fold
   to three lines of context each side.
+- `useTakeUpstreamFile` (`take-upstream-file.ts`) fetches `GET /api/agents/upstream-file` and
+  replaces an existing document through `session.replaceCodeText` (recorded in the document's
+  `UndoHistory` so editor Undo takes it back), or recreates a deleted upstream file with
+  `makeLevelFile` + `writeFirstText`.
+
+## Package update
+
+- `PackageDetailsDialog` offers `Update` for any import package (when `import.toml` has
+  `flow.import-record-unreadable`, clicking `Update` opens `import.toml` instead of calling the
+  server; duplicate imports have no Update). Results render in place via `UpdateResult` ("Up to
+  date", per-package updated/added/deleted lists, "Kept your edit" with Open and Compare links,
+  "Upstream removed this", and plain errors).
+- `UndoUpdate` uses `RowWord` (matching `UndoSave`) and appears inline beside an updated result
+  and in the dialog footer whenever `status.import.undoable` is true (surviving reloads).
+- Deleted upstream paths (`status.import.deleted`) appear in `PackageDetailsDialog` with a
+  `Take upstream's` restore action per file.
+- Update and Undo state lives per package in `package-update.ts` outside the dialog mount; see
+  [state-machines.md](state-machines.md#package-update).
 
 ## Save
 

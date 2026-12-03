@@ -1,5 +1,6 @@
 import { plural, t } from "@lingui/core/macro";
 import { useLingui } from "@lingui/react";
+import { Trans } from "@lingui/react/macro";
 import {
   type AgentFileStatus,
   type AgentLevel,
@@ -7,12 +8,25 @@ import {
 } from "@meridian/contracts/agents";
 import type { ProjectContextTreeScheme } from "@meridian/contracts/protocol";
 import { sourceAddress } from "@meridian/contracts/protocol";
+import { FileDiff, RotateCcw } from "lucide-react";
+import { useState } from "react";
 import { useAgentFiles } from "@/client/query/useAgentFiles";
 import type { OpenDocument } from "@/client/stores";
+import { Button } from "@/components/ui/button";
+import { Chip } from "@/components/ui/chip";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
+import { cn } from "@/lib/utils";
 import { FindingsChip, SentenceList } from "./FindingsChip";
 import { type FileTrouble, fileTrouble, findingsOfFile } from "./findings";
 import { PackageSave } from "./PackageSave";
 import { packageFolderOf, statusOf } from "./package-save";
+import { SavedDiffDialog } from "./SavedDiffDialog";
+import { useTakeUpstreamFile } from "./take-upstream-file";
 
 export function agentFileAt(
   files: readonly AgentFileStatus[] | null,
@@ -61,6 +75,7 @@ export function AgentFileState({
   return at ? (
     <LevelFileState
       projectId={projectId}
+      documentId={document.documentId}
       scheme={document.scheme}
       path={document.path}
       touch={touch}
@@ -70,17 +85,21 @@ export function AgentFileState({
 
 function LevelFileState({
   projectId,
+  documentId,
   scheme,
   path,
   touch,
 }: {
   projectId: string;
+  documentId: string;
   scheme: ProjectContextTreeScheme;
   path: string;
   touch: boolean;
 }) {
   useLingui();
   const files = useAgentFiles(projectId);
+  const takeUpstream = useTakeUpstreamFile(projectId);
+  const [compareOpen, setCompareOpen] = useState(false);
   const at = agentsLocationOf(sourceAddress(scheme, path));
   const file = agentFileAt(files?.files ?? null, scheme, path);
   if (!at || !files) return null;
@@ -90,17 +109,90 @@ function LevelFileState({
     file,
     findingsOfFile(status?.findings ?? [], at.path.slice(pkg.folder.length)),
   );
+  const editedFromUpstream = Boolean(status?.import && file?.upstream === "edited");
+  const takingUpstream = takeUpstream.isPending(at.level, at.path);
+
   return (
-    <span className="flex min-w-0 shrink-0 items-center gap-1" data-agent-file-state>
-      {trouble ? (
-        <TroubleChip
-          name={file?.slug ?? at.path.split("/").at(-1) ?? at.path}
-          trouble={trouble}
-          touch={touch}
+    <>
+      <span className="flex min-w-0 shrink-0 items-center gap-1" data-agent-file-state>
+        {trouble ? (
+          <TroubleChip
+            name={file?.slug ?? at.path.split("/").at(-1) ?? at.path}
+            trouble={trouble}
+            touch={touch}
+          />
+        ) : null}
+        {editedFromUpstream ? (
+          <>
+            {!touch ? (
+              <span className="hidden items-center gap-1 sm:inline-flex">
+                <Button
+                  type="button"
+                  variant="quiet"
+                  size="meta"
+                  className="-my-1"
+                  onClick={() => setCompareOpen(true)}
+                >
+                  <Trans>Compare with upstream</Trans>
+                </Button>
+                <Button
+                  type="button"
+                  variant="quiet"
+                  size="meta"
+                  className="-my-1"
+                  disabled={takingUpstream}
+                  onClick={() => void takeUpstream.take({ level: at.level, path: at.path })}
+                >
+                  {takingUpstream ? <Trans>Taking…</Trans> : <Trans>Take upstream's</Trans>}
+                </Button>
+              </span>
+            ) : null}
+            <span className={touch ? "inline-flex" : "inline-flex sm:hidden"}>
+              <DropdownMenu>
+                <DropdownMenuTrigger asChild>
+                  <Chip
+                    asChild
+                    tone="neutral"
+                    className={cn("focus-ring cursor-pointer", touch ? "h-11" : "coarse:h-11")}
+                  >
+                    <button type="button" aria-label={t`Upstream actions`}>
+                      <FileDiff aria-hidden className="size-3" />
+                      <Trans>Upstream</Trans>
+                    </button>
+                  </Chip>
+                </DropdownMenuTrigger>
+                <DropdownMenuContent align="end">
+                  <DropdownMenuItem onSelect={() => setCompareOpen(true)}>
+                    <FileDiff aria-hidden className="size-4" />
+                    <Trans>Compare with upstream</Trans>
+                  </DropdownMenuItem>
+                  <DropdownMenuItem
+                    disabled={takingUpstream}
+                    onSelect={() => void takeUpstream.take({ level: at.level, path: at.path })}
+                  >
+                    <RotateCcw aria-hidden className="size-4" />
+                    <Trans>Take upstream's</Trans>
+                  </DropdownMenuItem>
+                </DropdownMenuContent>
+              </DropdownMenu>
+            </span>
+          </>
+        ) : null}
+        <PackageSave projectId={projectId} pkg={pkg} status={status} look="file" />
+      </span>
+      {editedFromUpstream ? (
+        <SavedDiffDialog
+          projectId={projectId}
+          pkg={pkg}
+          saveId={status?.saveId ?? null}
+          change={compareOpen ? { path: at.path, change: "changed" } : null}
+          documentId={documentId}
+          compareWith="upstream"
+          upstreamCommit={status?.import?.commit ?? null}
+          onClose={() => setCompareOpen(false)}
         />
       ) : null}
-      <PackageSave projectId={projectId} pkg={pkg} status={status} look="file" />
-    </span>
+    </>
   );
 }
 

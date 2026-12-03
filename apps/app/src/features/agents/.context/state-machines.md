@@ -91,3 +91,32 @@ stateDiagram-v2
   checked items that are still available.
 - **Retry after an unreached import is safe**: the server merges into one package per name in a
   level rather than creating a duplicate folder.
+
+## Package Update
+
+What the writer's last Update or Undo update of one imported package is doing or returned
+(`package-update.ts`), kept per package outside `PackageDetailsDialog`'s mount so closing while
+an update or undo is in flight does not drop the request or its result.
+
+```mermaid
+stateDiagram-v2
+  [*] --> updating: Update
+  updating --> upToDate: server answers up-to-date
+  updating --> updated: server writes new upstream files (invalidates agent reads)
+  updating --> failed: fetch or network error
+  upToDate --> updating: Update
+  failed --> updating: Update (Retry)
+  updated --> updating: Update
+  updated --> undoing: Undo update
+  [*] --> undoing: Undo update (when status.import.undoable after reload)
+  undoing --> undone: server restores previous version (invalidates agent reads)
+  undoing --> undoFailed: baseline unavailable or network error
+  undone --> updating: Update
+  undoFailed --> undoing: Retry Undo update
+  undoFailed --> updating: Update
+```
+
+- **Undo availability comes from the files query (`status.import.undoable`)**, so the offer
+  survives reloads. Only the in-flight request and last result live in memory.
+- **Undoing an update that moved shared dependencies** clears any stale `updated` result on the
+  other folders the server reports undone, and invalidates agent reads so every package refreshes.

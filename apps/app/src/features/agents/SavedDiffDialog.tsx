@@ -2,7 +2,7 @@ import { plural, t } from "@lingui/core/macro";
 import { Trans } from "@lingui/react/macro";
 import type { AgentFileChange } from "@meridian/contracts/agents";
 import { Fragment, useMemo, useState } from "react";
-import { useSavedAgentFile } from "@/client/query/useAgentFiles";
+import { useSavedAgentFile, useUpstreamAgentFile } from "@/client/query/useAgentFiles";
 import { useProjectContextRead } from "@/client/query/useProjectContextRead";
 import { InlineErrorRow } from "@/components/app/InlineErrorRow";
 import { ViewerDialog } from "@/components/app/ViewerDialog";
@@ -18,6 +18,8 @@ export function SavedDiffDialog({
   saveId,
   change,
   documentId,
+  compareWith = "saved",
+  upstreamCommit,
   onClose,
 }: {
   projectId: string;
@@ -25,38 +27,78 @@ export function SavedDiffDialog({
   saveId: string | null;
   change: AgentFileChange | null;
   documentId: string | null;
+  compareWith?: "saved" | "upstream";
+  upstreamCommit?: string | null;
   onClose: () => void;
 }) {
   const [shown, setShown] = useState(change);
   if (change && change !== shown) setShown(change);
+  const isUpstream = compareWith === "upstream";
   const saved = useSavedAgentFile(
-    shown && shown.change !== "added"
+    !isUpstream && shown && shown.change !== "added"
       ? { projectId, level: pkg.level, path: shown.path, saveId }
+      : null,
+  );
+  const upstream = useUpstreamAgentFile(
+    isUpstream && shown && shown.change !== "added"
+      ? { projectId, level: pkg.level, path: shown.path, commit: upstreamCommit }
       : null,
   );
   const now = useProjectContextRead(projectId, shown?.change === "deleted" ? null : documentId);
   const nowText = now.data?.kind === "tracked" ? now.data.content : undefined;
-  const savedSide = shown?.change === "added" ? null : saved.data;
+  const missingUpstream =
+    isUpstream &&
+    shown?.change !== "added" &&
+    upstream.data !== undefined &&
+    upstream.data.text === null;
+  const savedSide =
+    shown?.change === "added" ? null : isUpstream ? (upstream.data?.text ?? undefined) : saved.data;
   const nowSide = shown?.change === "deleted" ? null : nowText;
   const failed =
-    (shown?.change !== "added" && saved.isError) ||
+    (shown?.change !== "added" && (isUpstream ? upstream.isError : saved.isError)) ||
     (shown?.change !== "deleted" && (now.isError || documentId === null));
+
+  const upstreamRef =
+    upstream.data?.version ?? (upstream.data?.commit ? upstream.data.commit.slice(0, 7) : null);
+  const leftLabel = isUpstream
+    ? upstreamRef
+      ? t`Upstream (${upstreamRef})`
+      : t`Upstream`
+    : t`Saved`;
+  const leftNarrowLabel = isUpstream ? t`Upstream` : t`Saved`;
+  const rightLabel = isUpstream ? t`Current` : t`Now`;
+
   return (
     <ViewerDialog
       open={change !== null}
       onClose={onClose}
       title={shown?.path ?? ""}
       titleExtra={shown ? <ChangeChip change={shown.change} /> : null}
-      description={t`What changed in this file since it was last saved, read-only`}
+      description={
+        isUpstream
+          ? t`What changed in this file compared with upstream, read-only`
+          : t`What changed in this file since it was last saved, read-only`
+      }
     >
-      {failed ? (
+      {missingUpstream ? (
+        <InlineErrorRow message={t`Upstream version isn't available.`} className="px-4 py-3" />
+      ) : failed ? (
         <InlineErrorRow message={t`Couldn't load this file.`} className="px-4 py-3" />
       ) : savedSide === undefined || nowSide === undefined ? (
         <p role="status" className={cn(role.emptyLine, "px-4 py-3")}>
           <Trans>Loading…</Trans>
         </p>
       ) : (
-        <DiffView saved={savedSide} now={nowSide} />
+        <DiffView
+          saved={savedSide}
+          now={nowSide}
+          leftLabel={leftLabel}
+          leftNarrowLabel={leftNarrowLabel}
+          rightLabel={rightLabel}
+          sameMessage={
+            isUpstream ? t`No differences from upstream` : t`No differences from the saved version`
+          }
+        />
       )}
     </ViewerDialog>
   );
@@ -85,14 +127,28 @@ function ChangeChip({ change }: { change: AgentFileChange["change"] }) {
   }
 }
 
-function DiffView({ saved, now }: { saved: string | null; now: string | null }) {
+function DiffView({
+  saved,
+  now,
+  leftLabel,
+  leftNarrowLabel,
+  rightLabel,
+  sameMessage,
+}: {
+  saved: string | null;
+  now: string | null;
+  leftLabel: string;
+  leftNarrowLabel: string;
+  rightLabel: string;
+  sameMessage: string;
+}) {
   const blocks = useMemo(() => foldRows(diffRows(saved, now)), [saved, now]);
   const [opened, setOpened] = useState<ReadonlySet<number>>(new Set());
   const both = saved !== null && now !== null;
   if (both && saved === now)
     return (
       <p role="status" className={cn(role.emptyLine, "px-4 py-3")}>
-        <Trans>No differences from the saved version</Trans>
+        {sameMessage}
       </p>
     );
   const sides = { saved: saved !== null, now: now !== null };
@@ -118,14 +174,10 @@ function DiffView({ saved, now }: { saved: string | null; now: string | null }) 
             both && "max-sm:hidden",
           )}
         >
-          {sides.saved ? (
-            <span className="col-span-2 px-3 py-1.5">
-              <Trans>Saved</Trans>
-            </span>
-          ) : null}
+          {sides.saved ? <span className="col-span-2 px-3 py-1.5">{leftLabel}</span> : null}
           {sides.now ? (
             <span className={cn("col-span-2 px-3 py-1.5", both && "border-border-subtle border-l")}>
-              <Trans>Now</Trans>
+              {rightLabel}
             </span>
           ) : null}
         </div>
@@ -145,7 +197,13 @@ function DiffView({ saved, now }: { saved: string | null; now: string | null }) 
           ) : (
             <Fragment key={block.kind === "fold" ? `fold-${block.start}` : rowKey(block.rows[0])}>
               {block.rows.map((row) => (
-                <Row key={rowKey(row)} row={row} sides={sides} />
+                <Row
+                  key={rowKey(row)}
+                  row={row}
+                  sides={sides}
+                  leftLabel={leftNarrowLabel}
+                  rightLabel={rightLabel}
+                />
               ))}
             </Fragment>
           ),
@@ -157,7 +215,17 @@ function DiffView({ saved, now }: { saved: string | null; now: string | null }) 
 
 const rowKey = (row: DiffRow) => `${row.saved?.n ?? "-"}:${row.now?.n ?? "-"}`;
 
-function Row({ row, sides }: { row: DiffRow; sides: { saved: boolean; now: boolean } }) {
+function Row({
+  row,
+  sides,
+  leftLabel,
+  rightLabel,
+}: {
+  row: DiffRow;
+  sides: { saved: boolean; now: boolean };
+  leftLabel: string;
+  rightLabel: string;
+}) {
   const both = sides.saved && sides.now;
   const same = row.kind === "same";
   return (
@@ -165,7 +233,7 @@ function Row({ row, sides }: { row: DiffRow; sides: { saved: boolean; now: boole
       {sides.saved ? (
         <Cell
           cell={row.saved}
-          labelNarrow={both}
+          labelNarrow={both ? leftLabel : null}
           tone={same ? null : "removed"}
           hideNarrow={both && (same || row.saved === null)}
         />
@@ -173,7 +241,7 @@ function Row({ row, sides }: { row: DiffRow; sides: { saved: boolean; now: boole
       {sides.now ? (
         <Cell
           cell={row.now}
-          labelNarrow={both}
+          labelNarrow={both ? rightLabel : null}
           tone={same ? null : "added"}
           divider={both}
           hideNarrow={both && row.now === null}
@@ -194,7 +262,7 @@ function Cell({
   tone: "added" | "removed" | null;
   divider?: boolean;
   hideNarrow: boolean;
-  labelNarrow: boolean;
+  labelNarrow: string | null;
 }) {
   const tint =
     cell === null
@@ -226,9 +294,7 @@ function Cell({
         )}
       >
         {labelNarrow && cell && tone !== null ? (
-          <span className="block font-sans text-muted-foreground sm:hidden">
-            {tone === "added" ? <Trans>Now</Trans> : <Trans>Saved</Trans>}
-          </span>
+          <span className="block font-sans text-muted-foreground sm:hidden">{labelNarrow}</span>
         ) : null}
         {cell?.empty ? (
           <Trans>Empty file</Trans>

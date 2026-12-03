@@ -10,6 +10,11 @@ import type {
   SaveAgentsRequest,
   SaveOutcome,
   ThreadAgent,
+  UndoUpdateRequest,
+  UndoUpdateResponse,
+  UpdateImportRequest,
+  UpdateImportResponse,
+  UpstreamFileResponse,
 } from "@meridian/contracts/agents";
 import {
   agentCatalogSchema,
@@ -20,6 +25,9 @@ import {
   savedAgentFileSchema,
   threadAgentSchema,
   undoSaveResponseSchema,
+  undoUpdateResponseSchema,
+  updateImportResponseSchema,
+  upstreamFileResponseSchema,
 } from "@meridian/contracts/agents";
 import { apiThreadAgentPath } from "@meridian/contracts/protocol";
 import { getJson, postJson } from "./http-client";
@@ -80,4 +88,24 @@ export function inspectAgentImport(
 
 export function importAgentPackage(request: ImportPackageRequest): Promise<ImportPackageResponse> {
   return postJson("/api/agents/imports", request, { schema: importPackageResponseSchema });
+}
+
+export function updateAgentImport(request: UpdateImportRequest): Promise<UpdateImportResponse> {
+  return postJson("/api/agents/imports/update", request, { schema: updateImportResponseSchema });
+}
+
+export function undoAgentUpdate(request: UndoUpdateRequest): Promise<UndoUpdateResponse> {
+  return postJson("/api/agents/imports/update/undo", request, { schema: undoUpdateResponseSchema });
+}
+
+export function readUpstreamAgentFile(
+  signal: AbortSignal,
+  file: { projectId?: string; level: AgentsLevel; path: string },
+): Promise<UpstreamFileResponse> {
+  const { projectId, level, path } = file;
+  const query = new URLSearchParams({ level, path, ...(projectId ? { projectId } : {}) });
+  return getJson(`/api/agents/upstream-file?${query}`, {
+    signal,
+    schema: upstreamFileResponseSchema,
+  });
 }
