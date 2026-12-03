@@ -40,14 +40,14 @@ There is no per-run resume. The first accepted snapshot joins the stream from it
 the subscription. A first send keeps the subscriber inactive while the chat is pending
 creation.
 
-Activity and durable-projection subscribers without a cursor start at the server's
-current head. `useThreadWorkProjections` reads the Work binding on each acknowledgment, because
-events between mount and head sampling are omitted from replay, and because a rebind made in
-another window or on another device pushes no hint. The read is always fresh (thread list and
-Works, no reuse of a cached list), and both land in their caches, so the list is fresh for the
-sidebar's own mount refetch (30 s) after it. It converges (patches the snapshot, invalidates
-Work-derived keys) only when the row's `workId` differs from the one the snapshot holds. A gap
-reads the same way.
+Activity and Work-projection subscribers without a cursor start at the server's
+current head. On that acknowledgment and on a gap, `useThreadWorkProjections`
+refreshes the thread, project chat lists and Works. These reads cover changes
+before the join and moves made elsewhere that sent no live hint to this tab.
+A `meridian.work_context.changed` frame updates the Work ID through the same cache
+patch as a local pick, then refreshes the thread and chat lists. Its Work need
+not be in the catalog yet. The transport owns event ordering; the Work binding
+does not keep a separate cursor.
 
 ## Live CUSTOM events
 

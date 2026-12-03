@@ -19,7 +19,6 @@ export function useReverseTurnMutation(threadId: string) {
       if (reversals.length === 0) return;
       for (const { command, projectId } of reversals) {
         convergeWorkProjection(queryClient, {
-          kind: "entity",
           projectId,
           operation: command,
         });

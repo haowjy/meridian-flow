@@ -12,10 +12,16 @@ stay Live.
 
 Does: chooses a Work, the task this session belongs to, from the picker under the project name. "None" is the row for no Work.
 
-Sees: the picker keeps the choice, which decides which chats and drafts the sidebar shows. The picker counts pending changes the writer can read across the Work’s Space and its current attachments, even before they pick that Work. A new chat's composer has its own Work control; if that Work becomes unavailable the composer says "Selected Work unavailable."
+Sees: a named Work pick decides which chats and drafts the sidebar shows. Under
+None, the picker label and chat list follow the on-screen chat's Work without
+saving a new pick. Changing the Work in the open chat's composer moves its row at
+once without taking the writer out of the chat. The picker counts pending changes
+the writer can read across the Work’s Space and its current attachments, even
+before they pick that Work. A new chat's composer has its own Work control; if
+that Work becomes unavailable the composer says "Selected Work unavailable."
 
 - Map: [project](../app.md#project), [projects](../server-workspace.md#projects)
-- Machines: [Work archive and delete](../../../apps/server/server/domains/projects/.context/state-machines.md)
+- Machines: [Work archive and delete](../../../apps/server/server/domains/projects/.context/state-machines.md), [Composer Work binding](../../../apps/app/src/features/chat/.context/state-machines.md#composer-work-binding)
 
 ## Open a chapter in Write mode
 

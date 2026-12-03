@@ -48,7 +48,10 @@ No instance follows every rule. Before copying one, check what it does:
 
 Not on the driver yet, each with its own request id, attempts and failure state, in memory:
 Send now, reply retry, and the handoff brief's Stop. Each is a driver kind still to build, on the
-chat's lane `chat:<id>` that chat rename, pin and delete use.
+chat's lane `chat:<id>` that chat rename, pin and delete use. The
+[composer's Work change](../../apps/app/src/features/chat/.context/state-machines.md#composer-work-binding)
+also has no command record. It reads the server's binding after the request
+ends and does not retry an unanswered move.
 
 Four keep the command in memory only, so a reload forgets it while the server may keep its
 effect. Two also break the second rule. A creation record that gets no answer and whose one

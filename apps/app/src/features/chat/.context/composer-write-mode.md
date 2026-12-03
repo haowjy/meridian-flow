@@ -13,6 +13,10 @@ first/default-Work fallback.
 Only the writer rebinds, through `ComposerWorkControl`; Work management, navigation
 and the model's `work switch` never call this path
 ([rule](../../../../../server/server/domains/runtime/.context/tools.md#permissions)).
+The Work picker closes on selection. The new Work ID goes into the project thread
+list and the thread snapshot together, even if the Works catalog has no title
+for it. The composer and sidebar read the list; the server's next read settles
+the binding and any carried draft. See [the binding lifecycle](state-machines.md).
 
 The toolbar's placement and focus are in the
 [composer-toolbar contracts](../composer/toolbar/.context/CONTEXT.md).

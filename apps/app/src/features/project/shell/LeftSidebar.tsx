@@ -8,7 +8,7 @@ import type { TreeFile as ContextFile } from "@/core/project-tree/tree-view";
 import { AccountMenu } from "@/features/account/AccountMenu";
 import { cn } from "@/lib/utils";
 import { useOpenProjectDocument } from "../context/open-project-document";
-import { useWorkScope } from "../use-work-scope";
+import { useSidebarWorkScope } from "../use-work-scope";
 import { useManageWorks } from "../work/ManageWorksDialog";
 import { InlineProjectTitle, type ProjectTitleEdit } from "./InlineProjectTitle";
 import { MainModeSwitch } from "./MainModeSwitch";
@@ -40,7 +40,7 @@ export function LeftSidebar({
   const manageWorks = useManageWorks();
   const titleEditor = useRef<TitleEditHandle>(null);
   const openDocument = useOpenProjectDocument(projectId);
-  const scope = useWorkScope(projectId);
+  const scope = useSidebarWorkScope(projectId, chatThreadId);
   const { canEditSpace } = useSpaceRole(projectId);
 
   const handleSelectFile = (
@@ -91,7 +91,8 @@ export function LeftSidebar({
       <WorkScopePicker
         projectId={projectId}
         chatThreadId={chatThreadId}
-        workId={scope.workId}
+        workId={scope.effectiveWorkId}
+        pickedWorkId={scope.pickedWorkId}
         onPick={scope.setWorkId}
         onManage={() => manageWorks?.open()}
       />
@@ -105,7 +106,7 @@ export function LeftSidebar({
           activeScheme={treeActiveScheme}
           activeWorkId={activeDocument?.kind === "new" ? null : (activeDocument?.workId ?? null)}
           onSelectFile={handleSelectFile}
-          scopeWorkId={scope.workId}
+          scopeWorkId={scope.effectiveWorkId}
         />
         <div className="shrink-0 border-t border-border-subtle px-2 pt-1">
           <AccountMenu variant="row" />

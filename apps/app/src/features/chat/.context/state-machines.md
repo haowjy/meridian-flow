@@ -8,30 +8,26 @@ journal is in [chat-submissions](../../../client/chat-submissions/.context/state
 
 ## Composer Work binding
 
-The Work picker in the composer while the writer changes which Work a chat belongs to
-(`reduceComposerWorkBinding` in `composer-work-binding-reducer.ts`).
+The composer uses the toolbar's picker and React Query's mutation status
+(`useRebindThreadWork`). It has no separate state for the selected Work.
 
 ```mermaid
 stateDiagram-v2
-  [*] --> browsing
-  browsing --> changing: change.started
-  refused --> changing: change.started
-  changing --> browsing: change.committed, or change.superseded
-  changing --> refused: change.refused, or change.notCurrent
-  refused --> browsing: binding.observed with a Work nobody here asked for
+  [*] --> available
+  available --> sending: pick a different Work, patch the binding and close the picker
+  sending --> available: request settles, refresh the thread and chat lists
 ```
 
-- **Answers are matched by request id.** `committed`, `refused`, `notCurrent` and `superseded`
-  are ignored unless the view is `changing` with that request, so a slow answer to an older
-  request cannot move the picker.
-- **`binding.observed` during a change does not end it.** The server's projection can arrive
-  before the mutation's answer; the reducer only notes whether it was the target or another
-  Work and waits for the answer.
-- After a commit the reducer expects one observation of the new Work
-  (`expectedLocalWorkId`) and swallows it. Any other observed change is someone else's and is
-  announced.
-- Announcements are queued in `effects` and removed by `effects.consumed`; the reducer never
-  performs them.
+A structured refusal shows “Couldn't change Work”. No usable answer is not a
+refusal: refresh what the server has, without guessing or resending the move.
+The picker trigger stays focusable while the request is pending. The shared
+thread list and snapshot patch does not depend on the Work's title.
+
+The move has no durable command record. A reload or disconnect while sending can
+lose it. An older read or a move from another tab can interrupt the local display
+before the next authoritative read. A message sent before the move lands can
+still use the old Work. There is no extra binding cursor, retry loop, or
+ordering handshake between the move and chat sends.
 
 ## Queued control
 

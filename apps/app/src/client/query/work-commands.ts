@@ -217,7 +217,7 @@ export function workDomain(client: QueryClient): CommandDomain {
     const { projectId } = record.body as WorkCommandBody;
     const since = record.settledAt ?? Date.now();
     void refreshWorksSnapshotSince(client, projectId, since);
-    if (since > opened) convergeWorkProjection(client, { kind: "entity", projectId, operation });
+    if (since > opened) convergeWorkProjection(client, { projectId, operation });
     else refreshRouteThreadsSince(client, projectId, since);
   };
   const kinds: Record<string, CommandKind> = {};

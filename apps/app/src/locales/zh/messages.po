@@ -1726,13 +1726,13 @@ msgid "Changing the position of {source}…"
 msgstr ""
 
 #: src/features/chat/composer/work-controls/WorkPickerPanel.tsx
-msgid "Changing work"
-msgstr ""
+#~ msgid "Changing work"
+#~ msgstr ""
 
 #. placeholder {0}: naming.current(target)
 #: src/features/chat/useComposerWorkBinding.ts
-msgid "Changing work to {0}"
-msgstr ""
+#~ msgid "Changing work to {0}"
+#~ msgstr ""
 
 #: src/features/public-outputs/EditorialReader.tsx
 msgid "Chapter navigation"
@@ -2223,8 +2223,7 @@ msgstr ""
 msgid "Couldn't bring it back."
 msgstr ""
 
-#: src/features/chat/composer/work-controls/WorkPickerPanel.tsx
-#: src/features/chat/useComposerWorkBinding.ts
+#: src/features/chat/ComposerWorkControl.tsx
 msgid "Couldn't change Work"
 msgstr ""
 
@@ -3800,8 +3799,8 @@ msgstr ""
 
 #. placeholder {0}: work.goal
 #: src/features/chat/composer/work-controls/WorkPickerPanel.tsx
-msgid "Goal: {0}. "
-msgstr ""
+#~ msgid "Goal: {0}. "
+#~ msgstr ""
 
 #: src/features/project/work/GoneWord.tsx
 #: src/features/project/work/WorkCommandFailureRow.tsx
@@ -5105,8 +5104,8 @@ msgid "No tools chosen"
 msgstr ""
 
 #: src/features/chat/composer/work-controls/WorkPickerPanel.tsx
-msgid "No Work yet."
-msgstr ""
+#~ msgid "No Work yet."
+#~ msgstr ""
 
 #: src/features/chat/composer/work-controls/WorkPickerPanel.tsx
 msgid "No Works match “{query}”."
@@ -7616,8 +7615,8 @@ msgstr ""
 msgid "This chat continues without a brief."
 msgstr ""
 
-#. placeholder {0}: naming.current(commit.work)
-#: src/features/chat/useComposerWorkBinding.ts
+#. placeholder {0}: nameOf(target)
+#: src/features/chat/ComposerWorkControl.tsx
 msgid "This chat now uses {0}."
 msgstr ""
 
@@ -7644,8 +7643,8 @@ msgstr ""
 #. placeholder {0}: naming.current(outcome.currentWork)
 #. placeholder {0}: naming.current(work)
 #: src/features/chat/useComposerWorkBinding.ts
-msgid "This chat's Work changed to {0}"
-msgstr ""
+#~ msgid "This chat's Work changed to {0}"
+#~ msgstr ""
 
 #: src/features/editor/surfaces/table/table-copy.ts
 msgid "This column is already at the edge."
@@ -8557,12 +8556,12 @@ msgid "Work deleted"
 msgstr ""
 
 #: src/features/chat/composer/work-controls/WorkPickerPanel.tsx
-msgid "Work not found"
-msgstr ""
+#~ msgid "Work not found"
+#~ msgstr ""
 
 #: src/features/chat/composer/work-controls/WorkPickerPanel.tsx
-msgid "Work unavailable"
-msgstr ""
+#~ msgid "Work unavailable"
+#~ msgstr ""
 
 #: src/components/app/WorkClosedChip.tsx
 msgid "Work was closed"

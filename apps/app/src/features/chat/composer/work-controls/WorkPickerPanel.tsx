@@ -1,50 +1,17 @@
 import { t } from "@lingui/core/macro";
 import { Trans } from "@lingui/react/macro";
 import { isWorkArchived, type Work } from "@meridian/contracts/works";
-import { LoaderCircle } from "lucide-react";
 import type { RefObject } from "react";
 import { InlineErrorRow } from "@/components/app/InlineErrorRow";
 import { WorkName } from "@/components/app/WorkName";
 import { ListLine, ListRow } from "@/components/ui/list-row";
 import { Picker, PickerResults, PickerSearch, PickerSection } from "@/components/ui/picker";
 
-export type WorkPickerFailure =
-  | { kind: "work_unavailable" }
-  | { kind: "current_work_missing" }
-  | { kind: "reconciled_not_current" }
-  | { kind: "unconfirmed" };
-
 export type WorkCatalogView =
   | { status: "loading" }
   | { status: "error"; retry: () => void }
-  | { status: "empty" }
   | { status: "ready"; works: Work[]; noWork: Work; refreshing: boolean };
-export type WorkPickerOperation = {
-  currentWorkId: string | null;
-  targetId: string | null;
-  pending: boolean;
-  failure: WorkPickerFailure | null;
-};
-
-type WorkPickerRows = {
-  query: string;
-  works: Work[];
-  enabled: boolean;
-  enabledIds: string[];
-};
-export type WorkPickerViewModel = WorkPickerRows &
-  (
-    | { status: "loading" }
-    | { status: "error"; retry: () => void }
-    | { status: "empty" }
-    | { status: "ready"; noWork: Work; refreshing: boolean }
-  );
-
-export function deriveWorkPickerViewModel(
-  catalog: WorkCatalogView,
-  query: string,
-  pending: boolean,
-): WorkPickerViewModel {
+export function deriveWorkPickerViewModel(catalog: WorkCatalogView, query: string) {
   const needle = query.trim().toLocaleLowerCase();
   const works =
     catalog.status === "ready"
@@ -56,42 +23,21 @@ export function deriveWorkPickerViewModel(
               .includes(needle),
         )
       : [];
-  const rows = {
-    query,
-    works,
-    enabled: catalog.status === "ready" && !pending,
-    enabledIds: catalog.status === "ready" && !pending ? works.map(({ id }) => id) : [],
-  };
-  if (catalog.status === "ready")
-    return { ...rows, status: "ready", noWork: catalog.noWork, refreshing: catalog.refreshing };
-  if (catalog.status === "error") return { ...rows, status: "error", retry: catalog.retry };
-  return { ...rows, status: catalog.status };
+  return { ...catalog, query, works };
 }
-
-export const workFailureCopy = (failure: WorkPickerFailure) => {
-  switch (failure.kind) {
-    case "work_unavailable":
-      return t`Work unavailable`;
-    case "current_work_missing":
-      return t`Work not found`;
-    case "reconciled_not_current":
-    case "unconfirmed":
-      return t`Couldn't change Work`;
-  }
-};
 
 export function WorkPickerPanel({
   purposeLabel = t`Change work for this chat`,
   view,
-  operation,
+  currentWorkId,
   onQueryChange,
   onChoose,
   searchRef,
   focusRefs,
 }: {
   purposeLabel?: string;
-  view: WorkPickerViewModel;
-  operation: WorkPickerOperation;
+  view: ReturnType<typeof deriveWorkPickerViewModel>;
+  currentWorkId: string | null;
   onQueryChange: (query: string) => void;
   onChoose: (work: Work) => void;
   searchRef?: RefObject<HTMLInputElement | null>;
@@ -101,13 +47,10 @@ export function WorkPickerPanel({
     retry: RefObject<HTMLButtonElement | null>;
   };
 }) {
-  const noneCurrent = view.status === "ready" && operation.currentWorkId === view.noWork.id;
+  const noneCurrent = view.status === "ready" && currentWorkId === view.noWork.id;
   const query = view.query.trim();
   return (
-    <Picker
-      label={purposeLabel}
-      busy={(view.status === "ready" && view.refreshing) || operation.pending}
-    >
+    <Picker label={purposeLabel} busy={view.status === "ready" && view.refreshing}>
       <PickerSearch
         ref={searchRef}
         value={view.query}
@@ -123,7 +66,6 @@ export function WorkPickerPanel({
                 density="menu"
                 ref={noneCurrent ? focusRefs?.selected : undefined}
                 current={noneCurrent}
-                disabled={!view.enabled}
                 onOpen={() => onChoose(view.noWork)}
                 title={<Trans>None</Trans>}
               />
@@ -142,20 +84,11 @@ export function WorkPickerPanel({
             retryRef={focusRefs?.retry}
           />
         ) : null}
-        {view.status === "empty" ? (
-          <ListLine density="menu">
-            <Trans>No Work yet.</Trans>
-          </ListLine>
-        ) : null}
         {view.works.length ? (
           <PickerSection label={t`Active Work`}>
             {view.works.map((work) => {
-              const current = work.id === operation.currentWorkId;
-              const changing = work.id === operation.targetId && operation.pending;
-              const error = work.id === operation.targetId ? operation.failure : null;
-              const errorId = `${work.id}-work-error`;
+              const current = work.id === currentWorkId;
               const helpId = `${work.id}-work-help`;
-              const hasHelp = Boolean((changing && work.goal) || current);
               return (
                 <li key={work.id}>
                   <ListRow
@@ -168,34 +101,15 @@ export function WorkPickerPanel({
                           : undefined
                     }
                     current={current}
-                    disabled={!view.enabled}
-                    describedBy={
-                      [hasHelp ? helpId : null, error ? errorId : null].filter(Boolean).join(" ") ||
-                      undefined
-                    }
+                    describedBy={current ? helpId : undefined}
                     onOpen={() => onChoose(work)}
                     title={<WorkName work={work} />}
-                    detail={changing ? <Trans>Changing work</Trans> : work.goal}
+                    detail={work.goal}
                     trailing={
-                      <>
-                        {changing ? (
-                          <LoaderCircle className="size-4 animate-spin" aria-hidden />
-                        ) : null}
-                        {hasHelp ? (
-                          <span id={helpId} className="sr-only">
-                            {changing && work.goal ? t`Goal: ${work.goal}. ` : null}
-                            {current ? <Trans>Current Work for this chat.</Trans> : null}
-                          </span>
-                        ) : null}
-                      </>
-                    }
-                    below={
-                      error ? (
-                        <InlineErrorRow
-                          id={errorId}
-                          message={workFailureCopy(error)}
-                          className="px-[var(--chat-card-pad-x)] pt-[var(--chat-card-pad-y)] pb-0"
-                        />
+                      current ? (
+                        <span id={helpId} className="sr-only">
+                          <Trans>Current Work for this chat.</Trans>
+                        </span>
                       ) : null
                     }
                   />

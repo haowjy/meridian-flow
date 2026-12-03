@@ -1,15 +1,23 @@
 import { t } from "@lingui/core/macro";
 import { Trans } from "@lingui/react/macro";
 import type { Work } from "@meridian/contracts/works";
-import { useRef } from "react";
+import { useRef, useState } from "react";
+import { useAccountEpochSignal } from "@/client/account/account-context";
+import { announce } from "@/client/announcements";
+import { isMeridianApiError } from "@/client/api/http-client";
+import { useRebindThreadWork } from "@/client/query/useRebindThreadWork";
 import { useWorks } from "@/client/query/useWorks";
+import { notifyFailure } from "@/components/app/failure-toast";
 import { WorkIdentity } from "@/components/app/WorkIdentity";
 import {
   ComposerCurrentValueTrigger,
   type ComposerToolbarControl,
 } from "@/features/chat/composer/toolbar";
-import { deriveWorkPickerViewModel, WorkPickerPanel } from "@/features/chat/composer/work-controls";
-import { useComposerWorkBinding } from "./useComposerWorkBinding";
+import {
+  deriveWorkPickerViewModel,
+  type WorkCatalogView,
+  WorkPickerPanel,
+} from "@/features/chat/composer/work-controls";
 
 export function useComposerWorkToolbarControl({
   projectId,
@@ -20,21 +28,29 @@ export function useComposerWorkToolbarControl({
   threadId: string;
   work: Work;
 }): ComposerToolbarControl {
-  const controller = useComposerWorkBinding({ projectId, threadId, work });
+  const [query, setQuery] = useState("");
+  const { works, noWork, nameOf, status, isFetching, refetch } = useWorks(projectId);
+  const mutation = useRebindThreadWork(projectId, threadId);
+  const accountSignal = useAccountEpochSignal();
   const searchRef = useRef<HTMLInputElement | null>(null);
   const selectedRef = useRef<HTMLButtonElement | null>(null);
   const firstRef = useRef<HTMLButtonElement | null>(null);
   const retryRef = useRef<HTMLButtonElement | null>(null);
-  const query = controller.state.view.query;
-  const view = deriveWorkPickerViewModel(controller.catalog, query, controller.busy);
+  const catalog: WorkCatalogView =
+    status === "error"
+      ? { status: "error", retry: refetch }
+      : noWork
+        ? { status: "ready", works: works ?? [], noWork, refreshing: isFetching }
+        : { status: "loading" };
+  const view = deriveWorkPickerViewModel(catalog, query);
   const pageId = view.status;
   const noneSelected = work.isNoWork;
-  const name = useWorks(projectId).nameOf(work);
+  const name = nameOf(work);
   return {
     kind: "panel",
     id: "work",
     priority: 100,
-    interaction: controller.busy ? "busy" : "enabled",
+    interaction: mutation.isPending ? "busy" : "enabled",
     item: {
       ariaLabel: t`Change work for this chat, currently ${name}`,
       label: <Trans>Work</Trans>,
@@ -53,31 +69,46 @@ export function useComposerWorkToolbarControl({
       size: "catalog",
       focus: {
         pageId,
-        repairRevision: [query, view.enabled, ...view.enabledIds].join("\0"),
+        repairRevision: [query, ...view.works.map(({ id }) => id)].join("\0"),
         candidates:
           pageId === "ready"
             ? [
                 { key: "search", ref: searchRef },
-                ...(!controller.busy
-                  ? [
-                      { key: `selected:${noneSelected ? "none" : work.id}`, ref: selectedRef },
-                      { key: `first:${view.enabledIds[0] ?? "none"}`, ref: firstRef },
-                    ]
-                  : []),
+                { key: `selected:${noneSelected ? "none" : work.id}`, ref: selectedRef },
+                { key: `first:${view.works[0]?.id ?? "none"}`, ref: firstRef },
               ]
             : pageId === "error"
               ? [{ key: "retry", ref: retryRef }]
               : [],
         fallback: "content",
       },
-      render: ({ beginBlocking }) => (
+      render: ({ terminalClose }) => (
         <WorkPickerPanel
           view={view}
-          operation={controller.operation}
-          onQueryChange={controller.changeQuery}
+          currentWorkId={work.id}
+          onQueryChange={setQuery}
           onChoose={(target) => {
-            const lock = beginBlocking();
-            if (lock.kind === "started") void controller.choose(target).then(lock.settle);
+            terminalClose();
+            setQuery("");
+            if (target.id === work.id) return;
+            mutation.mutate(target, {
+              onSuccess: () => {
+                if (!accountSignal.aborted) announce(t`This chat now uses ${nameOf(target)}.`);
+              },
+              onError: (error) => {
+                if (
+                  accountSignal.aborted ||
+                  !isMeridianApiError(error) ||
+                  (error.status ?? 500) >= 500
+                )
+                  return;
+                notifyFailure({
+                  key: `thread-work:${threadId}`,
+                  title: t`Couldn't change Work`,
+                  detail: error,
+                });
+              },
+            });
           }}
           searchRef={searchRef}
           focusRefs={{ selected: selectedRef, first: firstRef, retry: retryRef }}

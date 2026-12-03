@@ -253,8 +253,12 @@ heading), then, with no heading, the scoped Work's chats, pinned first (a pin ic
 urgent first; then "Other chats", folded by default (its open state is kept per browser tab with
 the trees' folders), holding every other Work's chats, their pinned ones first, then newest first,
 with a mark while folded when one of them waits on the writer or is working. Each chat is listed
-once, in its own Work's list, and opening it does not move it; all come from the project's thread
-list (`chat-groups.ts`). Each created row renames in place, pins or unpins from
+once, and opening it never changes which Work it belongs to; all come from the project's thread
+list (`chat-groups.ts`). The desktop sidebar and phone drawer pass one effective
+Work ID to the picker label and chat groups: the picked Work, or the on-screen
+chat's Work when the saved pick is None. The side's chat picker uses the same
+rule. The fallback does not save a pick or change the editor's draft scope.
+Each created row renames in place, pins or unpins from
 its ⋯ menu, and deletes with an Undo line in the list; a never-created chat acts as a ghost shell
 (delete only — no rename, pin or overrides until the server creates it). The Undo line stays on screen until it
 settles or is dismissed. Its place is the chat's home, its Work and whether it was pinned, not the

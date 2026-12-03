@@ -11,7 +11,7 @@ import { InlineProjectTitle, type ProjectTitleEdit } from "../shell/InlineProjec
 import { SourcesBody } from "../shell/sidebar/SourcesBody";
 import { WorkScopePicker } from "../shell/sidebar/WorkScopePicker";
 import { WorkspaceNavBody } from "../shell/WorkspaceNavBody";
-import { useWorkScope } from "../use-work-scope";
+import { useSidebarWorkScope } from "../use-work-scope";
 import { useManageWorks } from "../work/ManageWorksDialog";
 
 const keepOpen = () => {};
@@ -42,7 +42,7 @@ export function NavigationDrawer({
   chatThreadId,
 }: NavigationDrawerProps) {
   const openDocument = useOpenProjectDocument(projectId);
-  const scope = useWorkScope(projectId);
+  const scope = useSidebarWorkScope(projectId, chatThreadId);
   const manageWorks = useManageWorks();
   const { canEditSpace } = useSpaceRole(projectId);
   const dismissal = useDismissalFocus(
@@ -111,7 +111,8 @@ export function NavigationDrawer({
                   <WorkScopePicker
                     projectId={projectId}
                     chatThreadId={chatThreadId}
-                    workId={scope.workId}
+                    workId={scope.effectiveWorkId}
+                    pickedWorkId={scope.pickedWorkId}
                     onPick={scope.setWorkId}
                     onManage={() => {
                       manageWorks?.open();
@@ -127,7 +128,7 @@ export function NavigationDrawer({
                   activeScheme={activeContextScheme}
                   activeWorkId={activeContextWork}
                   onSelectFile={handleSelectFile}
-                  scopeWorkId={scope.workId}
+                  scopeWorkId={scope.effectiveWorkId}
                   onPicked={() => onOpenChange(false)}
                 />
               </TreeCreationProvider>

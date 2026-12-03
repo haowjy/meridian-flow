@@ -61,8 +61,8 @@ stateDiagram-v2
 - **On Live** each row the Work changes carries a jade dot, and so does the chip of a page any
   chat drafts: the chip's menu lists the drafts and what each does to the page. Nothing is said
   above the page. A page the draft created stays on its draft; its chip reads Draft.
-- **The Work chip** under None names the chat's Work when its drafts drive the toggle, with the
-  count Changes shows; the pick itself stays None.
+- **The Work chip** under None names the on-screen chat's Work, which also scopes
+  the chat list. Its count still comes from Changes, and the saved pick stays None.
 - **A change of the scope's draft owner** (a Work pick, or under None another chat on screen
   whose drafts are another owner's, or a new chat's composer, which has none) puts the toggle on
   Draft, or on Live when the scope writes Live (below), so pages follow the new owner's choice

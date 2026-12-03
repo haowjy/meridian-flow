@@ -38,10 +38,7 @@ export function useWorkScopeState(projectId: string): WorkScope & { retry: () =>
   }, [ready, noWorkId, known, stored, works.status, refetch]);
 }
 
-export function useWorkScope(projectId: string): {
-  workId: string | null;
-  setWorkId(id: string): void;
-} {
+export function useWorkScope(projectId: string) {
   const accountId = useAccountId();
   const queryClient = useQueryClient();
   const works = useWorks(projectId);
@@ -56,7 +53,14 @@ export function useWorkScope(projectId: string): {
     },
     [queryClient, accountId, projectId, noWorkId, workId, works],
   );
-  return useMemo(() => ({ workId, setWorkId }), [workId, setWorkId]);
+  return useMemo(() => ({ workId, noWorkId, setWorkId }), [workId, noWorkId, setWorkId]);
+}
+
+export function useSidebarWorkScope(projectId: string, chatThreadId: string | null) {
+  const { workId: pickedWorkId, noWorkId, setWorkId } = useWorkScope(projectId);
+  const thread = useDisplayedThread(projectId, chatThreadId);
+  const effectiveWorkId = pickedWorkId === noWorkId ? (thread?.workId ?? noWorkId) : pickedWorkId;
+  return { effectiveWorkId, pickedWorkId, noWorkId, setWorkId };
 }
 
 export function useScopeDraftOwner(

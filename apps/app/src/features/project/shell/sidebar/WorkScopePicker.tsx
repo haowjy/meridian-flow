@@ -32,12 +32,14 @@ export function WorkScopePicker({
   projectId,
   chatThreadId,
   workId,
+  pickedWorkId,
   onPick,
   onManage,
 }: {
   projectId: string;
   chatThreadId: string | null;
   workId: string | null;
+  pickedWorkId: string | null;
   onPick: (workId: string) => void;
   onManage: () => void;
 }) {
@@ -48,14 +50,12 @@ export function WorkScopePicker({
   const needsYou = useMemo(() => countNeedsYou(threads), [threads]);
   const active = works?.filter((work) => work.archivedAt === null) ?? [];
   const archived = works?.filter((work) => work.archivedAt !== null) ?? [];
-  const state = workStateIn({ works, deleted }, workId);
+  const state = workStateIn({ works, deleted, noWork }, workId);
   const scoped = state.kind === "unknown" ? null : state.work;
   const ended = state.kind === "ended" ? state : null;
   const scopedName = ended ? nameOf(ended.work) : "";
-  const noWorkScoped = workId !== null && workId === noWork?.id;
   const changes = useChangesScope(projectId, chatThreadId);
   const pending = changes.count;
-  const shown = changes.work && !changes.work.isNoWork ? changes.work : scoped;
   const { dispatch, onCloseAutoFocus } = useMenuActionDispatch();
 
   return (
@@ -69,14 +69,14 @@ export function WorkScopePicker({
             role.selected,
           )}
         >
-          {shown || noWorkScoped ? (
+          {scoped ? (
             <span className="flex min-w-0 flex-1 items-center gap-1.5">
               <WorkIdentity
-                work={shown ?? noWork}
+                work={scoped}
                 unavailableLabel={t`None`}
                 className="min-w-0 font-medium"
               />
-              {ended && shown === ended.work ? (
+              {ended ? (
                 <LabelNote className="shrink-0">
                   {ended.deleted ? <Trans>Deleted</Trans> : <Trans>Archived</Trans>}
                 </LabelNote>
@@ -116,7 +116,11 @@ export function WorkScopePicker({
           </>
         ) : null}
         {noWork ? (
-          <PickRow name={t`None`} selected={noWorkScoped} onSelect={() => onPick(noWork.id)} />
+          <PickRow
+            name={t`None`}
+            selected={pickedWorkId === noWork.id}
+            onSelect={() => onPick(noWork.id)}
+          />
         ) : null}
         {active.length > 0 ? (
           <>
@@ -125,7 +129,7 @@ export function WorkScopePicker({
               <PickRow
                 key={work.id}
                 name={<WorkName work={work} />}
-                selected={work.id === scoped?.id}
+                selected={work.id === pickedWorkId}
                 onSelect={() => onPick(work.id)}
                 note={<WorkState work={work} needsYou={needsYou.get(work.id) ?? 0} />}
               />
@@ -143,7 +147,7 @@ export function WorkScopePicker({
                 <PickRow
                   key={work.id}
                   name={<WorkName work={work} />}
-                  selected={work.id === scoped?.id}
+                  selected={work.id === pickedWorkId}
                   onSelect={() => onPick(work.id)}
                 />
               ))}

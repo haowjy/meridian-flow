@@ -3,7 +3,6 @@ import { Trans } from "@lingui/react/macro";
 import type { ThreadListItem } from "@meridian/contracts/protocol";
 import { MessageSquare, MessageSquarePlus, Pin } from "lucide-react";
 import { type ReactNode, useCallback, useMemo, useRef, useState } from "react";
-import { useWorks } from "@/client/query/useWorks";
 import { InlineErrorRow } from "@/components/app/InlineErrorRow";
 import { useDensityPopoverCollisionProps } from "@/components/ui/density-popover-collision";
 import { dropdownSurfaceVariants } from "@/components/ui/dropdown-presentation";
@@ -19,9 +18,15 @@ import { cn } from "@/lib/utils";
 import { useNewDocument } from "../context/use-new-document";
 import { useChatGroups } from "../shell/sidebar/use-chat-groups";
 import { titleChipClass } from "../shell/tab-chip";
-import { useWorkScope } from "../use-work-scope";
+import { useSidebarWorkScope } from "../use-work-scope";
 import { DocumentChoices } from "./DocumentChoices";
-import { type PlacedItem, useMainForSide, usePlace, useSideItem } from "./SideView";
+import {
+  type PlacedItem,
+  useChatOnScreen,
+  useMainForSide,
+  usePlace,
+  useSideItem,
+} from "./SideView";
 import { mainMode } from "./side-item";
 
 const PAGE = 20;
@@ -135,12 +140,11 @@ function ChatChoices({
 }) {
   const [query, setQuery] = useState("");
   const shown = useSideItem().item;
-  const { workId } = useWorkScope(projectId);
-  const { noWork } = useWorks(projectId);
+  const { effectiveWorkId, noWorkId } = useSidebarWorkScope(projectId, useChatOnScreen());
   const { threads, failed, groups, pinnedIds } = useChatGroups(
     projectId,
-    workId,
-    noWork?.id ?? null,
+    effectiveWorkId,
+    noWorkId,
   );
   const search = query.trim();
   const found = search
