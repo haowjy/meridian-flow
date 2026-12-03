@@ -1,5 +1,6 @@
 import type { ClosedOwnerWhy } from "@meridian/contracts/commands";
 import type { DocumentId, ThreadId } from "@meridian/contracts/runtime";
+import { requireWriteKeys } from "../../shared/drizzle-transaction.js";
 import type { TreeView } from "../tree/index.js";
 import { decide, destinationFor, levelAt, personLevel } from "./domain/policy.js";
 import {
@@ -56,7 +57,7 @@ export interface FileAccess {
 
 export function createFileAccess(deps: FileAccessDeps): FileAccess {
   async function decision(principal: Principal, facts: FileFacts): Promise<FileDecision> {
-    return decide(principal, facts, await deps.grants.personGrants(principal.accountId, facts));
+    return decide(principal, facts, await deps.grants.forPerson(principal.accountId)(facts));
   }
 
   return {
@@ -83,10 +84,11 @@ export function createFileAccess(deps: FileAccessDeps): FileAccess {
     async authorizeAt(principal, target, destination, need) {
       const facts = await deps.facts.load({
         target,
+        accountId: principal.accountId,
         ...(destination.kind === "draft" ? { draftOwner: destination.draftId } : {}),
       });
-      if (!facts) return notFound(target);
-      const grants = await deps.grants.personGrants(principal.accountId, facts);
+      if (!facts || !atDestination(facts, destination)) return notFound(target);
+      const grants = await deps.grants.forPerson(principal.accountId)(facts);
       const result = levelAt(principal, facts, grants, destination);
       const asked: FileNeed = need ?? "edit";
       if (!allows(result, asked)) return denied(facts, result);
@@ -94,10 +96,15 @@ export function createFileAccess(deps: FileAccessDeps): FileAccess {
     },
 
     async confirmEdit(grants) {
+      for (const { facts } of grants) {
+        if (facts.target.through && facts.owner.kind === "project")
+          requireWriteKeys({ projects: [facts.target.through.spaceId, facts.owner.projectId] });
+      }
       const fresh = await Promise.all(
-        grants.map(({ facts, destination }) =>
+        grants.map(({ facts, destination, principal }) =>
           deps.facts.load({
             target: facts.target,
+            accountId: principal.accountId,
             ...(destination.kind === "draft" ? { draftOwner: destination.draftId } : {}),
           }),
         ),
@@ -111,15 +118,25 @@ export function createFileAccess(deps: FileAccessDeps): FileAccess {
         }
         return chain;
       };
+      const grantsFor = new Map<Principal["accountId"], ReturnType<FileGrantsPort["forPerson"]>>();
       const refused: FileAccessDenied[] = [];
       for (const [index, grant] of grants.entries()) {
         const facts = fresh[index];
-        if (!facts) {
+        if (
+          !facts ||
+          facts.mountNodeId !== grant.facts.mountNodeId ||
+          !atDestination(facts, grant.destination)
+        ) {
           refused.push(notFound(grant.facts.target));
           continue;
         }
         const principal = await refreshPrincipal(grant.principal, freshChain);
-        const personGrants = await deps.grants.personGrants(principal.accountId, facts);
+        let readGrants = grantsFor.get(principal.accountId);
+        if (!readGrants) {
+          readGrants = deps.grants.forPerson(principal.accountId);
+          grantsFor.set(principal.accountId, readGrants);
+        }
+        const personGrants = await readGrants(facts);
         const at = levelAt(principal, facts, personGrants, grant.destination);
         if (!allows(at, grant.need)) refused.push(denied(facts, at));
       }
@@ -129,7 +146,7 @@ export function createFileAccess(deps: FileAccessDeps): FileAccess {
     async historyAccess(principal, documentId) {
       const facts = await deps.facts.load({ target: { kind: "document", documentId } });
       if (!facts || facts.projectDeleted) return null;
-      const grants = await deps.grants.personGrants(principal.accountId, facts);
+      const grants = await deps.grants.forPerson(principal.accountId)(facts);
       if (!atLeast(personLevel(facts, grants), "read")) return null;
       return facts.deleted || facts.sourceHidden ? "deleted" : "available";
     },
@@ -144,10 +161,11 @@ export function createFileAccess(deps: FileAccessDeps): FileAccess {
           )
         : await loadListFor(principal, documentIds, options?.draftViews);
       const out = new Map<DocumentId, FileDecision>();
+      const readGrants = deps.grants.forPerson(principal.accountId);
       for (const [documentId, fact] of facts) {
-        const result = at
-          ? levelAt(principal, fact, await deps.grants.personGrants(principal.accountId, fact), at)
-          : await decision(principal, fact);
+        if (at && !atDestination(fact, at)) continue;
+        const grants = await readGrants(fact);
+        const result = at ? levelAt(principal, fact, grants, at) : decide(principal, fact, grants);
         if (atLeast(result.level, "read")) out.set(documentId, result);
       }
       return out;
@@ -156,11 +174,12 @@ export function createFileAccess(deps: FileAccessDeps): FileAccess {
 
   async function loadFor(principal: Principal, target: FileTarget): Promise<FileFacts | null> {
     const agent = principal.agent;
-    if (!agent || target.kind === "draft" || target.kind === "restore")
-      return deps.facts.load({ target });
-    const draftRequest = { target, draftOwner: agent.draftOwner.draftId };
+    const request = { target, accountId: principal.accountId };
+    if (!agent || target.through || target.kind === "draft" || target.kind === "restore")
+      return deps.facts.load(request);
+    const draftRequest = { ...request, draftOwner: agent.draftOwner.draftId };
     if (agent.writeMode === "draft") return deps.facts.load(draftRequest);
-    const live = await deps.facts.load({ target });
+    const live = await deps.facts.load(request);
     if (live)
       return destinationFor(principal, live).kind === "live" ? live : deps.facts.load(draftRequest);
     const drafted = await deps.facts.load(draftRequest);
@@ -197,6 +216,10 @@ export function createFileAccess(deps: FileAccessDeps): FileAccess {
     }
     return facts;
   }
+}
+
+function atDestination(facts: FileFacts, destination: FileDestination): boolean {
+  return destination.kind === "live" || facts.draftOwner?.draftId === destination.draftId;
 }
 
 async function refreshPrincipal(

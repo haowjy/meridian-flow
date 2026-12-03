@@ -1,12 +1,13 @@
 import { t } from "@lingui/core/macro";
 import { Trans } from "@lingui/react/macro";
 import type { ThreadListItem } from "@meridian/contracts/protocol";
-import { MessageSquare, Pin, Plus } from "lucide-react";
-import { type ReactNode, useRef, useState } from "react";
+import { MessageSquare, MessageSquarePlus, Pin } from "lucide-react";
+import { type ReactNode, useCallback, useMemo, useRef, useState } from "react";
 import { useWorks } from "@/client/query/useWorks";
 import { InlineErrorRow } from "@/components/app/InlineErrorRow";
 import { useDensityPopoverCollisionProps } from "@/components/ui/density-popover-collision";
 import { dropdownSurfaceVariants } from "@/components/ui/dropdown-presentation";
+import { IconButton } from "@/components/ui/icon-button";
 import { ListLine, ListRow } from "@/components/ui/list-row";
 import { ChooserMark } from "@/components/ui/marks";
 import { Picker, PickerResults, PickerSearch, PickerSection } from "@/components/ui/picker";
@@ -15,6 +16,7 @@ import { role } from "@/components/ui/roles";
 import { filterThreadsByTitle } from "@/features/chat/thread-switcher";
 import { displayThreadTitle } from "@/lib/thread-title";
 import { cn } from "@/lib/utils";
+import { useNewDocument } from "../context/use-new-document";
 import { useChatGroups } from "../shell/sidebar/use-chat-groups";
 import { titleChipClass } from "../shell/tab-chip";
 import { useWorkScope } from "../use-work-scope";
@@ -29,10 +31,12 @@ export function SidePicker({
   projectId,
   name,
   icon,
+  flushStart = false,
 }: {
   projectId: string;
   name: string | null;
   icon: ReactNode;
+  flushStart?: boolean;
 }) {
   const densityPopoverCollisionProps = useDensityPopoverCollisionProps();
   const [open, setOpen] = useState(false);
@@ -45,6 +49,7 @@ export function SidePicker({
           aria-label={name === null ? t`Open in side panel` : t`Side panel, ${name}`}
           aria-expanded={open}
           aria-haspopup="dialog"
+          data-flush-start={flushStart && name ? "" : undefined}
           className={cn("focus-ring min-w-0 text-left", titleChipClass(name ? "tab" : "quiet"))}
         >
           {icon}
@@ -88,16 +93,29 @@ function SidePickerLists({
   const main = useMainForSide();
   const place = usePlace();
   const shown = useSideItem().item;
-  const choose = (item: PlacedItem) => {
-    place(item);
-    onDone();
-  };
+  const choose = useCallback(
+    (item: PlacedItem) => {
+      place(item);
+      onDone();
+    },
+    [place, onDone],
+  );
+  const openDocumentInSide = useCallback(
+    (documentId: string) => choose({ kind: "document", documentId }),
+    [choose],
+  );
+  const sideOpener = useMemo(
+    () => ({ kind: "side" as const, openInSide: openDocumentInSide }),
+    [openDocumentInSide],
+  );
+  const onNewDocument = useNewDocument(projectId, sideOpener);
   return mainMode(main) === "chat" ? (
     <DocumentChoices
       projectId={projectId}
       current={shown?.kind === "document" ? shown.documentId : null}
       searchRef={searchRef}
-      choose={(documentId) => choose({ kind: "document", documentId })}
+      choose={openDocumentInSide}
+      onNewDocument={onNewDocument}
     />
   ) : (
     <ChatChoices projectId={projectId} searchRef={searchRef} choose={choose} />
@@ -166,6 +184,17 @@ function ChatChoices({
           if (first) choose(chatItem(first.id));
         }}
         label={t`Find a chat`}
+        action={
+          <IconButton
+            variant="default"
+            size="sm"
+            label={t`New chat`}
+            onClick={() => choose({ kind: "chat", chatId: null })}
+            className="shrink-0"
+          >
+            <MessageSquarePlus aria-hidden />
+          </IconButton>
+        }
       />
       <PickerResults bound="fill">
         {search ? (
@@ -183,18 +212,6 @@ function ChatChoices({
           </PickerSection>
         ) : (
           <>
-            <PickerSection>
-              <li>
-                <ListRow
-                  density="menu"
-                  current={shown?.kind === "chat" && shown.chatId === null}
-                  onOpen={() => choose({ kind: "chat", chatId: null })}
-                  leading={<Plus className="size-4 shrink-0 text-muted-foreground" aria-hidden />}
-                  title={t`New chat`}
-                />
-              </li>
-            </PickerSection>
-            <div aria-hidden className="my-1 h-px bg-border-subtle" />
             <PickerSection state={state}>
               <PagedChats pinned={groups.pinned} chats={groups.scoped} row={row} />
             </PickerSection>

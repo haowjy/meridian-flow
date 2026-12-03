@@ -6,6 +6,7 @@ import {
   agentsLocationOf,
 } from "@meridian/contracts/agents";
 import type { ProjectContextTreeScheme } from "@meridian/contracts/protocol";
+import { sourceAddress } from "@meridian/contracts/protocol";
 import { useAgentFiles } from "@/client/query/useAgentFiles";
 import type { OpenDocument } from "@/client/stores";
 import { FindingsChip, SentenceList } from "./FindingsChip";
@@ -18,7 +19,7 @@ export function agentFileAt(
   scheme: ProjectContextTreeScheme,
   treePath: string,
 ): AgentFileStatus | null | undefined {
-  const at = agentsLocationOf(scheme, treePath.replace(/^\//, ""));
+  const at = agentsLocationOf(sourceAddress(scheme, treePath));
   if (!at) return null;
   if (!files) return undefined;
   return files.find((file) => file.level === at.level && file.path === at.path) ?? null;
@@ -27,7 +28,7 @@ export function agentFileAt(
 export function levelLabel(level: AgentLevel): string {
   switch (level) {
     case "project":
-      return t`Project`;
+      return t`Space`;
     case "user":
       return t`Yours`;
     case "builtin":
@@ -38,7 +39,7 @@ export function levelLabel(level: AgentLevel): string {
 function whose(level: AgentLevel, slug: string): string {
   switch (level) {
     case "project":
-      return t`this project's ${slug}`;
+      return t`this space's ${slug}`;
     case "user":
       return t`your ${slug}`;
     case "builtin":
@@ -56,7 +57,7 @@ export function AgentFileState({
   touch?: boolean;
 }) {
   if (document.kind !== "tracked") return null;
-  const at = agentsLocationOf(document.scheme, document.path.replace(/^\//, ""));
+  const at = agentsLocationOf(sourceAddress(document.scheme, document.path));
   return at ? (
     <LevelFileState
       projectId={projectId}
@@ -80,7 +81,7 @@ function LevelFileState({
 }) {
   useLingui();
   const files = useAgentFiles(projectId);
-  const at = agentsLocationOf(scheme, path.replace(/^\//, ""));
+  const at = agentsLocationOf(sourceAddress(scheme, path));
   const file = agentFileAt(files?.files ?? null, scheme, path);
   if (!at || !files) return null;
   const pkg = { level: at.level, folder: packageFolderOf(at.path) };

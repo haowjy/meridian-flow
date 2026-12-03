@@ -1,5 +1,5 @@
 import { t } from "@lingui/core/macro";
-import { parseContextUri } from "@meridian/contracts";
+import { parseToolAddress } from "@meridian/contracts/address";
 import { readSegment, type UploadIntakeResult } from "@meridian/contracts/protocol";
 import { imageCapable } from "@meridian/thread-client";
 import type { Node as PMNode, Schema } from "@tiptap/pm/model";
@@ -12,7 +12,7 @@ import {
   useEditorState,
 } from "@tiptap/react";
 import StarterKit from "@tiptap/starter-kit";
-import { ArrowUp, Paperclip } from "lucide-react";
+import { ArrowUp, Maximize2, Minimize2, Paperclip } from "lucide-react";
 import {
   forwardRef,
   type ReactNode,
@@ -28,7 +28,6 @@ import {
   type ComposerDraftChange,
   type ComposerDraftSnapshot,
   type ComposerPendingUploadAttrs,
-  type ComposerReferenceAttrs,
   ComposerReferenceNode,
   ComposerSkillNode,
   type ComposerSubmitEnvelope,
@@ -81,13 +80,12 @@ function authorityForUpload(
   scope: ComposerUploadScope,
   uri: UploadIntakeResult["uri"],
 ): StableReferenceAuthority {
-  const parsed = parseContextUri(uri);
+  const parsed = parseToolAddress(uri);
   return {
     kind: "chat",
     projectId: scope.projectId,
     chatId: scope.chatId,
-    chatRef:
-      parsed.ok && parsed.value.authority.kind === "chat" ? parsed.value.authority.chatRef : null,
+    chatRef: parsed?.mount.kind === "uploads" ? (parsed.mount.chatRef ?? null) : null,
   };
 }
 
@@ -109,9 +107,9 @@ function uploadChips(editor: Editor): Map<string, number> {
 }
 
 function uploadLabel(uri: UploadIntakeResult["uri"], fallback: string): string {
-  const parsed = parseContextUri(uri);
-  if (!parsed.ok) return fallback;
-  const name = readSegment(parsed.value.path.split("/").at(-1) ?? "").name;
+  const parsed = parseToolAddress(uri);
+  if (!parsed) return fallback;
+  const name = readSegment(parsed.path.split("/").at(-1) ?? "").name;
   return name || fallback;
 }
 export type ComposerUploadPort = Readonly<{
@@ -153,13 +151,7 @@ export type ComposerProps = {
 export type ComposerHandle = {
   focus: () => void;
   insertReference: (reference: DocumentReference, fileKind: "document" | "asset") => void;
-  startWith: (
-    reference: DocumentReference,
-    fileKind: "document" | "asset",
-    replaces: string | null,
-  ) => boolean;
   attachFiles: (entries: readonly DroppedEntry[]) => void;
-  removeReferences: (documentId: string) => void;
   getDraft: () => string;
   hasContent: () => boolean;
   snapshot: () => ComposerDraftSnapshot;
@@ -214,10 +206,16 @@ export const Composer = forwardRef<ComposerHandle, ComposerProps>(function Compo
   const suppressDraftChangeRef = useRef(false);
   const [holder] = useState(() => crypto.randomUUID());
   const [submitFailure, setSubmitFailure] = useState(false);
+  const [expanded, setExpanded] = useState(false);
+  const [multiline, setMultiline] = useState(false);
   const [hasContent, setHasContent] = useState(() => {
     if (!initialDraft) return false;
     const projection = serializeComposerDraft(initialDraft.doc);
-    return projection.text.length > 0 || projection.references.length > 0;
+    return (
+      projection.text.trim().length > 0 ||
+      projection.references.length > 0 ||
+      projection.activatedSkillSlugs.length > 0
+    );
   });
   const disabledReasonId = useId();
   const fileRef = useRef<HTMLInputElement>(null);
@@ -336,7 +334,11 @@ export const Composer = forwardRef<ComposerHandle, ComposerProps>(function Compo
         revision.current,
         composerSelection(current.state.selection),
       );
-      setHasContent(envelope.text.length > 0 || envelope.references.length > 0);
+      setHasContent(
+        envelope.text.trim().length > 0 ||
+          envelope.references.length > 0 ||
+          envelope.activatedSkillSlugs.length > 0,
+      );
       setSubmitFailure(false);
       if (!suppressDraftChangeRef.current)
         onDraftChange?.({ text: envelope.text, snapshot: envelope.draft });
@@ -344,7 +346,13 @@ export const Composer = forwardRef<ComposerHandle, ComposerProps>(function Compo
   });
   const editorEmpty = useEditorState({
     editor,
-    selector: ({ editor }) => editor?.isEmpty ?? false,
+    selector: ({ editor }) => {
+      if (!editor || editor.view.composing) return false;
+      const { doc, storedMarks } = editor.state;
+      if (storedMarks && storedMarks.length > 0) return false;
+      const only = doc.childCount === 1 ? doc.firstChild : null;
+      return only?.type.name === "paragraph" && only.childCount === 0;
+    },
   });
   useLiveReferences(editor, initialDraft, referenceCatalog);
   const inMain = useOptionalPanePlace() === "main";
@@ -421,65 +429,7 @@ export const Composer = forwardRef<ComposerHandle, ComposerProps>(function Compo
           });
         }
       },
-      startWith: (reference, fileKind, replaces) => {
-        if (!editor || editor.isDestroyed) return false;
-        const fits = () => {
-          const doc = editor.state.doc;
-          const only = doc.childCount === 1 ? doc.firstChild : null;
-          const chip =
-            only?.type.name === "paragraph" &&
-            only.childCount === 1 &&
-            only.firstChild?.type.name === "composerReference"
-              ? (only.firstChild.attrs.reference as ComposerReferenceAttrs)
-              : null;
-          const chipOf = chip?.kind === "document" && !chip.upload ? chip.documentId : null;
-          if (chipOf === reference.documentId) return "already";
-          // Editor.isEmpty counts an upload-only paragraph as empty; check childCount instead
-          const empty = only?.type.name === "paragraph" && only.childCount === 0;
-          return empty || (chipOf !== null && chipOf === replaces) ? "fits" : "taken";
-        };
-        const now = fits();
-        if (now !== "fits") return now === "already";
-        // Microtask keeps Tiptap's React node view out of a commit; setContent selects the draft, so place the caret after the chip
-        queueMicrotask(() => {
-          if (editor.isDestroyed || fits() !== "fits") return;
-          editor
-            .chain()
-            .setContent({
-              type: "doc",
-              content: [
-                {
-                  type: "paragraph",
-                  content: [composerReferenceContent(pickedReferenceAttrs(reference, fileKind))],
-                },
-              ],
-            })
-            .command(({ tr }) => {
-              tr.setSelection(TextSelection.atEnd(tr.doc));
-              return true;
-            })
-            .run();
-        });
-        return true;
-      },
       attachFiles: (entries) => attachFilesRef.current(entries),
-      removeReferences: (documentId) => {
-        if (!editor || editor.isDestroyed) return;
-        const ranges: { from: number; to: number }[] = [];
-        editor.state.doc.descendants((node, pos) => {
-          const reference = node.attrs.reference as ComposerReferenceAttrs;
-          if (
-            node.type.name === "composerReference" &&
-            reference.kind === "document" &&
-            reference.documentId === documentId
-          )
-            ranges.push({ from: pos, to: pos + node.nodeSize });
-        });
-        if (ranges.length === 0) return;
-        const tr = editor.state.tr;
-        for (const { from, to } of ranges.reverse()) tr.delete(from, to);
-        editor.view.dispatch(tr);
-      },
       getDraft: () =>
         editor && !editor.isDestroyed ? serializeComposerDraft(editor.getJSON()).text : "",
       hasContent: () => hasContent,
@@ -550,6 +500,7 @@ export const Composer = forwardRef<ComposerHandle, ComposerProps>(function Compo
       suppressDraftChangeRef.current = true;
       editor.commands.clearContent(true);
       suppressDraftChangeRef.current = false;
+      setExpanded(false);
     }
     editor.commands.focus(undefined, { scrollIntoView: false });
   }
@@ -608,6 +559,38 @@ export const Composer = forwardRef<ComposerHandle, ComposerProps>(function Compo
     enabled: Boolean(resolvedUploadPort && uploadScope),
     onDrop: attachFiles,
   });
+  useEffect(() => {
+    const dom = editor?.view.dom;
+    if (!dom) return;
+    const measure = () => {
+      if (!editor || editor.isDestroyed) return;
+      const doc = editor.state.doc;
+      let hasBreak = doc.childCount > 1;
+      if (!hasBreak) {
+        doc.descendants((node) => {
+          if (node.type.name === "hardBreak") {
+            hasBreak = true;
+            return false;
+          }
+          return true;
+        });
+      }
+      const style = getComputedStyle(dom);
+      const lineHeight = Number.parseFloat(style.lineHeight) || 24;
+      const padY =
+        (Number.parseFloat(style.paddingTop) || 0) + (Number.parseFloat(style.paddingBottom) || 0);
+      setMultiline(hasBreak || dom.scrollHeight > lineHeight * 1.6 + padY);
+    };
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(dom);
+    editor.on("update", measure);
+    return () => {
+      observer.disconnect();
+      editor.off("update", measure);
+    };
+  }, [editor]);
+
   const submitRef = useRef(submit);
   submitRef.current = submit;
   useEffect(() => {
@@ -620,12 +603,14 @@ export const Composer = forwardRef<ComposerHandle, ComposerProps>(function Compo
     return chrome.registerKeymap({
       id: "composer-submit",
       scope: "document",
-      bindings: {
-        Enter: send,
-        "Mod-Enter": send,
-      },
+      bindings: expanded
+        ? { "Mod-Enter": send }
+        : {
+            Enter: send,
+            "Mod-Enter": send,
+          },
     });
-  }, [editor]);
+  }, [editor, expanded]);
 
   const showStop = !askOpen && (running || stopStatus !== "idle") && !hasContent;
   const stopInProgress = stopStatus === "pending" || stopStatus === "stopping";
@@ -666,6 +651,8 @@ export const Composer = forwardRef<ComposerHandle, ComposerProps>(function Compo
         {attached}
         <div
           data-composer=""
+          data-expanded={expanded ? "" : undefined}
+          data-multiline={multiline ? "" : undefined}
           {...fileDrop.dropProps}
           className={cn(
             "border border-border bg-card px-[var(--chat-card-pad-x)] pt-[var(--chat-card-pad-y)] pb-[var(--chat-card-pad-y)] focus-within:border-focus",
@@ -674,18 +661,35 @@ export const Composer = forwardRef<ComposerHandle, ComposerProps>(function Compo
           )}
           aria-busy={busy || uploadsHeld === "sending" || undefined}
         >
-          <EditorContent
-            editor={editor}
-            data-placeholder={
-              editorEmpty
-                ? askOpen
-                  ? t`Reply in chat instead`
-                  : (placeholder ?? rotatingPlaceholder)
-                : undefined
-            }
-            className="relative before:pointer-events-none before:absolute before:inset-x-[var(--chat-space-inline)] before:top-[var(--chat-space-inline)] before:truncate before:text-base before:leading-relaxed before:text-muted-foreground before:content-[attr(data-placeholder)] md:before:text-[calc(1rem*var(--text-scale))]"
-            onKeyDownCapture={keyDown}
-          />
+          <div className="relative">
+            {multiline || expanded ? (
+              <IconButton
+                type="button"
+                variant="ghost"
+                size="sm"
+                className="absolute top-0.5 right-0.5 z-10 text-muted-foreground"
+                label={expanded ? t`Collapse message box` : t`Expand message box`}
+                onClick={() => {
+                  setExpanded((current) => !current);
+                  editor?.commands.focus(undefined, { scrollIntoView: false });
+                }}
+              >
+                {expanded ? <Minimize2 /> : <Maximize2 />}
+              </IconButton>
+            ) : null}
+            <EditorContent
+              editor={editor}
+              data-placeholder={
+                editorEmpty
+                  ? askOpen
+                    ? t`Reply in chat instead`
+                    : (placeholder ?? rotatingPlaceholder)
+                  : undefined
+              }
+              className="relative before:pointer-events-none before:absolute before:inset-x-[var(--chat-space-inline)] before:top-[var(--chat-space-inline)] before:truncate before:text-base before:leading-relaxed before:text-muted-foreground before:content-[attr(data-placeholder)] md:before:text-[calc(1rem*var(--text-scale))]"
+              onKeyDownCapture={keyDown}
+            />
+          </div>
           {editor ? <AtReferenceMenu editor={editor} /> : null}
           {editor ? <ComposerCommandMenu editor={editor} /> : null}
           <ConnectionLine />

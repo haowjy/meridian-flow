@@ -111,7 +111,7 @@ async function prepareBrief(input: { userCutoff: boolean; previousTooLarge?: boo
     content: {
       toolCallId: "chapter-read",
       toolName: "read",
-      input: { path: "manuscript://chapter-12.md" },
+      input: { path: "manuscript/chapter-12.md" },
     },
     status: "complete",
   });
@@ -127,7 +127,7 @@ async function prepareBrief(input: { userCutoff: boolean; previousTooLarge?: boo
         documentRevisions: [
           {
             documentId: "11111111-1111-4111-8111-111111111111",
-            uri: "manuscript://chapter-12.md",
+            uri: "manuscript/chapter-12.md",
             revision: "revision-1",
           },
         ],
@@ -248,7 +248,7 @@ it.each([true])(
     expect(call).toMatchObject({
       instruction: "handoff",
       source: { threadId: source.id },
-      changedDocuments: ["manuscript://chapter-12.md"],
+      changedDocuments: ["manuscript/chapter-12.md"],
     });
     expect(request?.model).toBe(model.id);
     expect(request?.tools).toEqual([bakedTool]);

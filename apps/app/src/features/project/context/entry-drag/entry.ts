@@ -1,9 +1,9 @@
-import { isProjectScopedScheme } from "@meridian/contracts/context-uri";
 import type {
   ContextOwner,
   CopyContextEntryView,
   ProjectContextTreeScheme,
 } from "@meridian/contracts/protocol";
+import { sourceMount } from "@meridian/contracts/protocol";
 import type { TrashEntry } from "@/client/query/useDocumentTrash";
 import type { TreeEntry } from "@/core/project-tree/tree-view";
 
@@ -11,7 +11,19 @@ export type EntryRef = { kind: "file" | "folder"; id: string };
 
 export const entryKey = (ref: EntryRef): string => `${ref.kind}:${ref.id}`;
 
-export type DragEntry = { ref: EntryRef; name: string; view: CopyContextEntryView };
+export type CopyPlace = {
+  scheme: ProjectContextTreeScheme;
+  mountAlias?: string;
+  owner: ContextOwner;
+  path: string;
+};
+
+export type DragEntry = {
+  ref: EntryRef;
+  name: string;
+  view: CopyContextEntryView;
+  copyFrom?: CopyPlace;
+};
 
 export type DragSource = "list-row" | "reference" | "trash";
 
@@ -27,19 +39,20 @@ export function trashRef(entry: Pick<TrashEntry, "nodeId" | "kind">): EntryRef {
 
 export const LIVE_VIEW: CopyContextEntryView = { kind: "live" };
 
-export function dragEntry(node: TreeEntry): DragEntry {
+export function dragEntry(node: TreeEntry, draft?: string): DragEntry {
   return {
     ref:
       node.kind === "file"
         ? { kind: "file", id: node.documentId }
         : { kind: "folder", id: node.entryId },
     name: node.name,
-    view: LIVE_VIEW,
+    view: draft === undefined ? LIVE_VIEW : { kind: "draft", draft },
   };
 }
 
 export function entrySystem(scheme: ProjectContextTreeScheme, owner: ContextOwner): string {
-  if (scheme === "user") return "user";
-  if (isProjectScopedScheme(scheme)) return "project";
+  const { kind } = sourceMount(scheme);
+  if (kind === "home") return "user";
+  if (kind === "space") return "project";
   return `${scheme}:${owner.chatThreadId ?? owner.rootThreadId ?? owner.workId ?? ""}`;
 }

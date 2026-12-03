@@ -9,8 +9,12 @@ export const threadOverridesSchema = z.strictObject({
 export type ThreadOverrides = z.infer<typeof threadOverridesSchema>;
 export const NO_OVERRIDES: ThreadOverrides = { model: null, effort: null };
 
+export const threadVisibilitySchema = z.enum(["private", "space"]);
+export type ThreadVisibility = z.infer<typeof threadVisibilitySchema>;
+
 export const threadSchema = z.object({
   id: z.string().min(1),
+  visibility: threadVisibilitySchema.optional(),
   projectId: z.string().min(1),
   workId: z.string().nullable(),
   aiWriteMode: aiWriteModeSchema,

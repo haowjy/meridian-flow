@@ -1,17 +1,19 @@
 import { t } from "@lingui/core/macro";
+import { Trans } from "@lingui/react/macro";
 import type { Thread, Work } from "@meridian/contracts/protocol";
 import { isWorkArchived } from "@meridian/contracts/works";
 import { useAccountEpochSignal, useAccountId } from "@/client/account/account-context";
 import type { ContextRouteRequest } from "@/client/project-shell/project-route";
 import { useIsChatRestoring } from "@/client/query/chat-commands";
 import { useProjectThreads } from "@/client/query/useProjectThreads";
+import { useSpaceRole } from "@/client/query/useSpaceSharing";
 import { useThreadSnapshotSync } from "@/client/query/useThreadSnapshotSync";
 import { topChatOf } from "@/client/query/useTopChat";
 import { useThreadActions } from "@/client/stores";
 import { InlineErrorRow } from "@/components/app/InlineErrorRow";
 import { ChatSurface as ChatFrame } from "@/features/chat/ChatSurface";
 import { ChatView } from "@/features/chat/ChatView";
-import { CreationComposer, type NewChatAbout } from "@/features/chat/CreationComposer";
+import { CreationComposer } from "@/features/chat/CreationComposer";
 import {
   type DerivationDeps,
   derivationFailureCopy,
@@ -29,8 +31,6 @@ import { SubagentPathRow } from "./SubagentPathRow";
 export type ChatScreenProps = {
   projectId: string;
   threadId: string | null;
-  about?: string | null;
-  onAboutChange?: (about: NewChatAbout) => void;
   activeWork: Work | null;
   availableWorks: readonly Work[];
   onOpenContextTarget?: (target: ContextRouteRequest) => void;
@@ -40,28 +40,34 @@ export type ChatScreenProps = {
 export function ChatScreen({
   projectId,
   threadId,
-  about = null,
-  onAboutChange,
   activeWork,
   availableWorks,
   onOpenContextTarget,
   visible = true,
 }: ChatScreenProps) {
   const { threads: projectThreads } = useProjectThreads(projectId);
+  const { canEditSpace } = useSpaceRole(projectId);
   const { openChat, newChatFocusRequestId, consumeNewChatFocusRequest } = useChatNavigation();
   const derivationDeps = useDerivationDeps();
   const resumingDerivation = useDerivationResume(threadId, derivationDeps);
   const restoring = useIsChatRestoring(threadId);
 
   if (threadId === null) {
+    if (!canEditSpace) {
+      return (
+        <ChatFrame title={t`Chat`}>
+          <div className="grid h-full place-items-center px-6 text-center text-sm text-muted-foreground">
+            <Trans>Read-only space. Select a shared chat to read.</Trans>
+          </div>
+        </ChatFrame>
+      );
+    }
     return (
       <ChatFrame
         title={t`New chat`}
         footer={
           <CreationComposer
             projectId={projectId}
-            about={about}
-            onAboutChange={onAboutChange}
             newChatFocusRequestId={newChatFocusRequestId}
             onNewChatFocusHandled={consumeNewChatFocusRequest}
           />

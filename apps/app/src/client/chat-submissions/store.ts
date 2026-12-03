@@ -203,6 +203,7 @@ function awaitingCreationIdsFrom(entries: readonly ChatSubmission[]): ReadonlySe
 export class DeviceChatSubmissionJournal {
   private state: { accountId: string } | null = null;
   private bindEpoch = 0;
+  private revisionCount = 0;
   private lastKnown: ChatSubmission[] = [];
   private awaitingCreationCache: ReadonlySet<string> | null = null;
   private readonly listeners = new Set<() => void>();
@@ -219,6 +220,7 @@ export class DeviceChatSubmissionJournal {
   }
 
   private notify(): void {
+    this.revisionCount += 1;
     this.awaitingCreationCache = null;
     for (const listener of this.listeners) {
       try {
@@ -237,6 +239,10 @@ export class DeviceChatSubmissionJournal {
 
   get epoch(): number {
     return this.bindEpoch;
+  }
+
+  get revision(): number {
+    return this.revisionCount;
   }
 
   setUser(accountId: string): void {

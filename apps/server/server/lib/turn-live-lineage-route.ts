@@ -1,8 +1,9 @@
-import { type ContextUriScheme, PROJECT_SCOPED_CONTEXT_URI_SCHEMES } from "@meridian/contracts";
+import { parseToolAddress } from "@meridian/contracts/address";
 import type {
   ListTurnLiveLineageResponse,
   TurnLiveLineageDocumentItem,
 } from "@meridian/contracts/protocol";
+import { type ProjectContextTreeScheme, sourcePathOf } from "@meridian/contracts/protocol";
 import type { ThreadId, TurnId, UserId } from "@meridian/contracts/runtime";
 import { createError } from "nitro/h3";
 import {
@@ -11,7 +12,6 @@ import {
   type TurnTreeFolder,
   turnEditDestination,
 } from "../domains/collab/domain/turn-live-lineage.js";
-import { parseContextUriResult } from "../domains/context/context/uri.js";
 import { isFileAccessDenied } from "../domains/file-policy/index.js";
 import { requireThreadOwner } from "../domains/threads/index.js";
 import type { AppServices } from "./app.js";
@@ -45,23 +45,21 @@ export async function handleTurnLiveLineageRequest(
   const threadId = requireRequestId(input.threadId, "threadId") as ThreadId;
   const turnId = requireRequestId(input.turnId, "turnId") as TurnId;
   await requireThreadOwner({ threads: deps.threads }, threadId, input.userId);
-  const [visibleDocuments, folders, receipt] = await Promise.all([
+  const [visibleDocuments, receipt] = await Promise.all([
     deps.documentSync.listEditedDocumentsForTurn(threadId, turnId).then((documents) =>
       filterAccessibleLiveLineageDocuments(deps, {
         documents,
         userId: input.userId,
       }),
     ),
-    deps.documentSync.listFoldersForTurn(threadId, turnId),
     getTurnReceiptChip(deps, { threadId, turnId }),
   ]);
   return {
-    documents: inTreeOrder<TurnEditedDocument | TurnTreeFolder>([
-      ...visibleDocuments,
-      ...folders,
-    ]).map((row) =>
-      "nodeId" in row ? serializeLiveLineageFolder(row) : serializeLiveLineageDocument(row),
-    ),
+    documents: visibleDocuments.length
+      ? inTreeOrder(visibleDocuments).map(serializeLineageRow)
+      : inTreeOrder(await deps.documentSync.listFoldersForTurn(threadId, turnId)).map(
+          serializeLineageRow,
+        ),
     receipt,
   };
 }
@@ -73,20 +71,19 @@ async function filterAccessibleLiveLineageDocuments(
   const principal = { accountId: input.userId };
   const readable = await Promise.all(
     input.documents.map(async (document) => {
-      let grant =
-        document.tree?.op === "delete" || document.removed
-          ? await deps.fileAccess.authorize(
-              principal,
-              { kind: "restore", documentId: document.documentId },
-              "read",
-            )
-          : await deps.fileAccess.authorizeAt(
-              principal,
-              { kind: "document", documentId: document.documentId },
-              turnEditDestination(document),
-              "read",
-            );
-      if (isFileAccessDenied(grant) && document.tree?.op !== "delete")
+      let grant = document.removed
+        ? await deps.fileAccess.authorize(
+            principal,
+            { kind: "restore", documentId: document.documentId },
+            "read",
+          )
+        : await deps.fileAccess.authorizeAt(
+            principal,
+            { kind: "document", documentId: document.documentId },
+            turnEditDestination(document),
+            "read",
+          );
+      if (isFileAccessDenied(grant))
         grant = await deps.fileAccess.authorizeAt(
           principal,
           { kind: "restore", documentId: document.documentId },
@@ -99,52 +96,34 @@ async function filterAccessibleLiveLineageDocuments(
   return input.documents.filter((_, index) => readable[index]);
 }
 
-function serializeLiveLineageFolder(folder: TurnTreeFolder): TurnLiveLineageDocumentItem {
-  const parsed = parseContextUriResult(folder.at);
-  if (!parsed.ok) {
-    throw createError({ statusCode: 500, message: "Live-lineage folder URI is invalid" });
+function serializeLineageRow(
+  row: TurnEditedDocument | TurnTreeFolder,
+): TurnLiveLineageDocumentItem {
+  const parsed = parseToolAddress(row.uri);
+  const source = parsed && sourcePathOf(parsed);
+  if (!parsed || !source) {
+    throw createError({ statusCode: 500, message: "Live-lineage URI is invalid" });
   }
+  const folder = "nodeId" in row;
+  const draft = folder ? row.draft : row.scope === "draft" ? row.draft : null;
   return {
-    documentId: folder.nodeId,
-    uri: parsed.value.normalized,
-    path: `/${parsed.value.path}`,
-    folder: true,
-    ...(folder.tree ? { tree: folder.tree } : {}),
-    ...(folder.draft
-      ? { scope: "draft" as const, draft: folder.draft }
-      : { scope: "live" as const }),
+    documentId: folder ? row.nodeId : row.documentId,
+    uri: parsed.normalized,
+    path: `/${source.path}`,
+    ...(folder ? { folder: true } : row.block ? { block: row.block } : {}),
+    ...(draft ? { scope: "draft", draft } : { scope: "live" }),
+    ...(row.tree ? { tree: true } : {}),
+    ...(row.removed ? { removed: true } : {}),
   };
 }
 
-function serializeLiveLineageDocument(document: TurnEditedDocument): TurnLiveLineageDocumentItem {
-  const parsed = parseContextUriResult(document.uri);
-  if (!parsed.ok) {
-    throw createError({ statusCode: 500, message: "Live-lineage document URI is invalid" });
-  }
-  return {
-    documentId: document.documentId,
-    uri: parsed.value.normalized,
-    path: `/${parsed.value.path}`,
-    ...(document.scope === "draft"
-      ? { scope: "draft" as const, draft: document.draft }
-      : { scope: "live" as const }),
-    ...(document.tree ? { tree: document.tree } : {}),
-    ...(document.block ? { block: document.block } : {}),
-  };
-}
+const SECTIONS: readonly ProjectContextTreeScheme[] = ["space", "home", "scratch", "uploads"];
 
-const SECTIONS: readonly ContextUriScheme[] = [
-  ...PROJECT_SCOPED_CONTEXT_URI_SCHEMES,
-  "scratch",
-  "uploads",
-];
-
-function inTreeOrder<Row extends { placement?: TreePlacement; uri?: string; at?: string }>(
-  rows: Row[],
-): Row[] {
+function inTreeOrder<Row extends { placement?: TreePlacement; uri: string }>(rows: Row[]): Row[] {
   const section = (row: Row) => {
-    const parsed = parseContextUriResult(row.uri ?? row.at ?? "");
-    return parsed.ok ? SECTIONS.indexOf(parsed.value.scheme) : SECTIONS.length;
+    const parsed = parseToolAddress(row.uri);
+    const source = parsed && sourcePathOf(parsed);
+    return source ? SECTIONS.indexOf(source.scheme) : SECTIONS.length;
   };
   return [...rows].sort((a, b) => {
     if (!a.placement || !b.placement) return a.placement ? -1 : b.placement ? 1 : 0;

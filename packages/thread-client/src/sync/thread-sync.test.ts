@@ -106,7 +106,7 @@ function read(turns: Turn[], nextSeq: string, runState: RunState = IDLE): Thread
     turns,
     asks: [],
     nextSeq,
-    actionRequired: false,
+    chatState: { state: "your_turn", reason: null, coldAt: null, toReview: 0 },
     liveState: { runningTurnId: null, resumeAfterSeq: nextSeq, runState },
   } as unknown as ThreadSnapshotResponse;
 }
@@ -220,7 +220,7 @@ describe("frame order", () => {
       "1100",
     );
     h.emit(
-      { type: EventType.TOOL_CALL_ARGS, toolCallId: "write-1", delta: '{"uri":"kb://notes.md"}' },
+      { type: EventType.TOOL_CALL_ARGS, toolCallId: "write-1", delta: '{"uri":"kb/notes.md"}' },
       "1200",
     );
     h.emit({ type: EventType.TOOL_CALL_END, toolCallId: "write-1" }, "1300");
@@ -228,7 +228,7 @@ describe("frame order", () => {
     const staged = h.turn("turn-1");
     expect(staged?.blocks[0]?.content).toMatchObject({
       toolName: "doc_write",
-      input: '{"uri":"kb://notes.md"}',
+      input: '{"uri":"kb/notes.md"}',
     });
     expect(h.sync.receive(read([structuredClone(staged) as Turn], "1500"))).toBe("applied");
     h.emit(
@@ -238,7 +238,7 @@ describe("frame order", () => {
     expect(h.turn("turn-1")?.blocks).toHaveLength(1);
     expect(h.turn("turn-1")?.blocks[0]?.content).toMatchObject({
       toolName: "doc_write",
-      input: '{"uri":"kb://notes.md"}',
+      input: '{"uri":"kb/notes.md"}',
     });
     h.sync.stop();
   });

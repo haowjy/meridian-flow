@@ -1,4 +1,4 @@
-import type { DocumentId, ProjectId, UserId } from "@meridian/contracts/runtime";
+import type { DocumentId, ProjectId } from "@meridian/contracts/runtime";
 import { type FileFacts, ownerNode } from "./domain/types.js";
 import { createFileAccess, type FileAccess } from "./file-access.js";
 import type { FileFactsRequest } from "./ports/file-facts.js";
@@ -8,16 +8,14 @@ const OPEN_PROJECT = "00000000-0000-4000-8000-00000000a11a" as ProjectId;
 function openFacts(request: FileFactsRequest): FileFacts {
   const { target } = request;
   const draftId = target.kind === "draft" ? target.draftId : request.draftOwner;
-  const scheme = target.kind === "container" ? target.scheme : "manuscript";
+
   return {
     target,
     owner: { kind: "project", projectId: OPEN_PROJECT },
-    ownerAccountId: "" as UserId,
     projectDeleted: false,
     ownerWork: null,
     deleted: false,
-    scheme,
-    contentScheme: scheme,
+    mount: target.kind === "container" ? target.mount : { kind: "space", mode: "draftable" },
     self: target.kind === "container" ? null : { kind: "document", id: target.documentId },
     ancestors: [{ kind: "project", id: OPEN_PROJECT }],
     ...(draftId
@@ -56,9 +54,7 @@ export function createAllowAllFileAccess(): FileAccess {
       },
     },
     grants: {
-      async personGrants(_accountId, facts) {
-        return [{ node: ownerNode(facts.owner), level: "edit" }];
-      },
+      forPerson: () => async (facts) => [{ node: ownerNode(facts.owner), level: "edit" }],
     },
     readAgentChain: async () => [],
   });

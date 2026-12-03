@@ -25,7 +25,7 @@ describe("a document's placement owner", () => {
 
   it("drops the lineage when the note moves out of Scratch", () => {
     const moved = identityDestination(lineageNote, "editor-work", {
-      scheme: "manuscript",
+      scheme: "space",
       folderPath: "/",
     });
     expect(moved.rootThreadId).toBeUndefined();

@@ -1,5 +1,5 @@
 import { conformanceUserValues } from "@meridian/database/__test-support__/db-fixtures";
-import { contextSources, projects, threads, turns, users } from "@meridian/database/schema";
+import { projects, threads, treeLists, turns, users } from "@meridian/database/schema";
 import { beforeEach, describe, expect, it } from "vitest";
 import {
   requireAgentWriteGrant,
@@ -12,7 +12,7 @@ import {
   type AgentChain,
   createDrizzleFileFacts,
   createFileAccess,
-  createOwnerFileGrants,
+  createSpaceMemberGrants,
   type FileGrant,
   type FileTarget,
   isFileAccessDenied,
@@ -54,7 +54,8 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
     beforeEach(async () => {
       const db = database.current;
       await db.insert(users).values(conformanceUserValues(u, "agent-journal-grant"));
-      await db.insert(projects).values({ id: p, userId: u, name: "Probe", slug: "probe" });
+      const kbSource = "00000000-0000-4000-8000-000000000b06";
+      await db.insert(projects).values({ treeListId: kbSource, id: p, userId: u, name: "Probe" });
       await insertWorks(db, {
         id: w,
         projectId: p,
@@ -63,16 +64,14 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
         handle: "w1",
         draftId: "fileaccessw1",
       });
-      await db
-        .insert(contextSources)
-        .values({ id: source, workId: w, scope: "work", slug: "scratch" });
+      await db.insert(treeLists).values({ id: source, workId: w });
       await treeSeeder(db).document(source, "probe", { id: probe });
     });
 
     const access = () =>
       createFileAccess({
         facts: createDrizzleFileFacts(database.current),
-        grants: createOwnerFileGrants(),
+        grants: createSpaceMemberGrants(database.current),
         readAgentChain: async () => chain,
       });
 
@@ -83,10 +82,6 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
     });
 
     it("refuses an agent's write its bound grants don't cover", async () => {
-      const kbSource = "00000000-0000-4000-8000-000000000b06";
-      await database.current
-        .insert(contextSources)
-        .values({ id: kbSource, projectId: p, scope: "project", slug: "kb" });
       const thread = "00000000-0000-4000-8000-000000000b07";
       await database.current.insert(threads).values({
         rootThreadId: thread,
@@ -114,13 +109,13 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
 
       const kb = await containerGrant({
         kind: "container",
-        scheme: "kb",
+        mount: { kind: "space", mode: "draftable" },
         owner: { scope: "project", projectId: p },
       });
       await expect(appendUnder(kb)).rejects.toBeInstanceOf(UngrantedAgentWriteError);
       const scratch = await containerGrant({
         kind: "container",
-        scheme: "scratch",
+        mount: { kind: "scratch", mode: "edit" },
         owner: { scope: "work", workId: w },
       });
       await expect(appendUnder(scratch)).resolves.toMatchObject({ ok: true });

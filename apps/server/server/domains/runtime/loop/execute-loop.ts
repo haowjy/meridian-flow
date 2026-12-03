@@ -12,8 +12,8 @@ import { MediaResolutionError } from "../ports/media-resolver.js";
 import { appendSubagentActivityForToolChangeBestEffort } from "../spawn/activity-event.js";
 import { admitRun } from "../spawn/run-admission.js";
 import { prepareAdoptedWriterTurn, prepareBoundaryRequest } from "./boundary-preparation.js";
-import type { CompactionDecision, ForcedCompactionDecision } from "./compaction/decision.js";
-import { isScratchCall, type NotesContinuation } from "./compaction/notes-step.js";
+import type { CompactionDecision } from "./compaction/decision.js";
+import { hasUncompactedCompactionNotes } from "./compaction/notes-step.js";
 import {
   CompactionCancelledError,
   executeCompaction,
@@ -37,7 +37,7 @@ import {
   parsePartialToolActivityInput,
   showsPartialToolActivityBeforeTarget,
 } from "./partial-tool-activity.js";
-import { missingToolRefusal } from "./permissions/index.js";
+import { toolPolicyDenial } from "./permissions/index.js";
 import type { ThreadPhase } from "./ports.js";
 import {
   createPrefixCacheStateService,
@@ -93,7 +93,6 @@ export async function executeLoop({
   inheritedBlocks,
   initialContext,
   initialCompaction,
-  initialContinuation,
   initialExecutionAdmitted,
   carriedReservedFor: initialCarriedReservedFor,
 }: {
@@ -105,7 +104,6 @@ export async function executeLoop({
   inheritedBlocks: Block[];
   initialContext: AssembledNextTurnContext | undefined;
   initialCompaction: CompactionDecision;
-  initialContinuation: NotesContinuation;
   initialExecutionAdmitted: boolean;
   carriedReservedFor: readonly string[];
 }): Promise<Turn> {
@@ -137,7 +135,6 @@ export async function executeLoop({
       : undefined;
   let preparedContext: AssembledNextTurnContext | undefined = initialContext;
   let activeAgentContext = initialContext?.agentContext;
-  let continuation = initialContinuation;
   let pendingSummaryResponses: import("../ports/conversation-summarizer.js").SummaryResponse[] = [];
   let pendingSummary:
     | {
@@ -175,11 +172,15 @@ export async function executeLoop({
   let yieldRequested = false;
   let continuingTask = false;
   let iteration = 0;
-  let pendingCompletion: TerminalCause | undefined;
-  let forcedCompaction: ForcedCompactionDecision | undefined;
+  let pendingCompletion: { cause: TerminalCause; compactIfWarned: boolean } | undefined;
+  let compactionOverflow = false;
   let retriedContextOverflow = false;
 
-  function boundaryInput(forcedDecision?: ForcedCompactionDecision): DeliveryBoundary {
+  function boundaryInput(
+    overflow = false,
+    inRunContinuation = false,
+    completingReply = false,
+  ): DeliveryBoundary {
     return {
       lease: input.lease,
       currentTurn: currentTurn,
@@ -189,7 +190,8 @@ export async function executeLoop({
         : {}),
       current: { kind: "assistant" },
       continueTask:
-        continuingTask || currentTurn.role === "assistant" || !!preferredSuccessorTurnId,
+        !completingReply &&
+        (continuingTask || currentTurn.role === "assistant" || !!preferredSuccessorTurnId),
       admit: async (turn, adopted) => {
         if (
           thread.kind === "subagent" &&
@@ -229,13 +231,7 @@ export async function executeLoop({
           signal: input.signal,
         }),
       prepareNextContext: async (drain, _current, selection) => {
-        if (
-          !forcedDecision &&
-          preparedContext &&
-          continuation.kind !== "compaction_due" &&
-          drain.turns.length === 0 &&
-          drain.blocks.length === 0
-        ) {
+        if (!overflow && preparedContext && drain.turns.length === 0 && drain.blocks.length === 0) {
           return { events: [], turns: [], blocks: [], requiresSplit: false };
         }
         const latestUserTurn =
@@ -247,15 +243,19 @@ export async function executeLoop({
           threadId: input.threadId,
           referenceTurnId: latestUserTurn?.id ?? currentTurn.id,
           currentTurnId: currentTurn.id,
-          turns: allTurns,
+          turns: completingReply
+            ? allTurns.map((turn) =>
+                turn.id === currentTurn.id ? { ...turn, status: "complete" as const } : turn,
+              )
+            : allTurns,
           blocks: allBlocks,
           drain,
           baseTools: input.tools ?? deps.toolExecutor.getDefinitions?.(),
           readReferences: false,
+          inRunContinuation,
           agentContext: drain.events.length === 0 ? activeAgentContext : undefined,
-          continuation,
           signal: input.signal,
-          forcedDecision,
+          ...(overflow ? { compactionOverflow: true } : {}),
           outstanding: selection.outstanding,
         });
         return {
@@ -264,13 +264,14 @@ export async function executeLoop({
           blocks: prepared.blocks,
           requiresSplit: prepared.events.length > 0,
           compaction: prepared.compaction,
-          context: { assembled: prepared.assembled, continuation: prepared.continuation },
+          context: prepared.assembled,
         };
       },
     };
   }
   async function acceptBoundary(
     result: AdoptedBatch<unknown>,
+    completingReply = false,
   ): Promise<Awaited<ReturnType<typeof drainInbox>>> {
     if (result.split && result.next.id === preferredSuccessorTurnId)
       preferredSuccessorTurnId = undefined;
@@ -312,12 +313,16 @@ export async function executeLoop({
       yieldRequested = true;
       return result.drain;
     }
-    if (result.compaction && currentTurn.role === "assistant") continuingTask = true;
+    if (result.compaction && currentTurn.role === "assistant" && !completingReply)
+      continuingTask = true;
     if (result.split) {
       const next = result.next;
       allTurns.push(next);
       currentTurn = next;
-      if (next.role === "assistant") carriedReservedFor = [];
+      if (next.role === "assistant") {
+        carriedReservedFor = [];
+        continuingTask = false;
+      }
       input.onCurrentTurnChanged?.({
         id: next.id,
         kind: currentTurnKind(next),
@@ -327,16 +332,14 @@ export async function executeLoop({
       throw new RequestPreparationError(result.preparationFailure);
     }
     if (result.context) {
-      preparedContext = result.context.assembled;
+      preparedContext = result.context;
       thread = preparedContext.thread;
-      continuation = result.context.continuation;
     }
     if (result.compaction) return compact(result.compaction);
     return result.drain;
   }
 
   async function compact(decision: Extract<CompactionDecision, { kind: "compact" }>) {
-    continuation = { kind: "ordinary" };
     await publishPhase("compacting");
     const result = await executeCompaction({
       deps,
@@ -358,9 +361,13 @@ export async function executeLoop({
     return acceptBoundary(result.successor);
   }
 
-  async function exitRun(continueOnPending: boolean, cause: TerminalCause): Promise<boolean> {
+  async function exitRun(
+    continueOnPending: boolean,
+    cause: TerminalCause,
+    compactIfWarned = false,
+  ): Promise<boolean> {
     if (continueOnPending && cause.kind === "success") {
-      pendingCompletion = cause;
+      pendingCompletion = { cause, compactIfWarned };
       return true;
     }
     const outcome = await deps.delivery.close({
@@ -419,11 +426,16 @@ export async function executeLoop({
 
         const completion = pendingCompletion;
         pendingCompletion = undefined;
-        if (completion) {
+        const postReplyCompaction =
+          !!completion &&
+          completion.compactIfWarned &&
+          thread.kind !== "subagent" &&
+          hasUncompactedCompactionNotes(allTurns);
+        if (completion && !postReplyCompaction) {
           const closed = await deps.delivery.close({
             lease: input.lease,
             turnId: currentTurn.id,
-            cause: completion,
+            cause: completion.cause,
             localCancellation: () => (isCancelled() ? abortTerminal() : null),
             settleSummaryResponses: () => settlePendingSummary(),
             continueOnPending: true,
@@ -446,10 +458,12 @@ export async function executeLoop({
         }
         let drain = queuedDrain;
         if (!drain) {
-          const adopted = await deps.delivery.advanceBoundary(boundaryInput(forcedCompaction));
-          forcedCompaction = undefined;
-          if (completion && !adopted.split) return exitRun(false, completion);
-          drain = await acceptBoundary(adopted);
+          const adopted = await deps.delivery.advanceBoundary(
+            boundaryInput(compactionOverflow, iteration > 0 && !completion, postReplyCompaction),
+          );
+          compactionOverflow = false;
+          if (completion && !adopted.split) return exitRun(false, completion.cause);
+          drain = await acceptBoundary(adopted, postReplyCompaction);
         }
 
         queuedDrain = undefined;
@@ -462,7 +476,6 @@ export async function executeLoop({
           assembled: preparedContext,
           runInput: input,
         });
-        const usableWindowTokens = preparedContext.compactionUsableWindowTokens;
         const requestCreditedIds = preparedContext.creditedBlockIds;
         activeAgentContext = preparedContext.agentContext;
         preparedContext = undefined;
@@ -673,16 +686,8 @@ export async function executeLoop({
                 error: "Model context overflowed after compaction retry",
               });
             }
-            continuation = { kind: "ordinary" };
             retriedContextOverflow = true;
-            if (usableWindowTokens === null)
-              throw new Error("Context overflow requires a resolved model");
-            forcedCompaction = {
-              kind: "compact",
-              trigger: "auto",
-              knownTooLarge: true,
-              fitLimitTokens: usableWindowTokens,
-            };
+            compactionOverflow = true;
             return true;
           }
           return exitRun(false, {
@@ -757,23 +762,6 @@ export async function executeLoop({
                 return cancelExit();
               }
 
-              if (continuation.kind === "notes") {
-                if (!isScratchCall(call)) {
-                  const held = await persistToolOutcome({
-                    deps,
-                    lease: input.lease,
-                    threadId: input.threadId,
-                    turn: currentTurn,
-                    call,
-                    outcome: { kind: "notes_held" },
-                    blockSeq,
-                  });
-                  blockSeq = held.nextBlockSeq;
-                  allBlocks.push(held.block);
-                  continue;
-                }
-              }
-
               if (!built.policy.has(call.name)) {
                 const ownName = built.policy.has("mcp_call")
                   ? await deps.connections?.ownNameRefusal(thread, call.name)
@@ -784,10 +772,7 @@ export async function executeLoop({
                   threadId: input.threadId,
                   turn: currentTurn,
                   call,
-                  outcome: {
-                    kind: "permission_denied",
-                    reason: ownName ?? missingToolRefusal(call.name),
-                  },
+                  outcome: toolPolicyDenial(call.name, ownName),
                   blockSeq,
                 });
                 blockSeq = persistedRejection.nextBlockSeq;
@@ -839,7 +824,6 @@ export async function executeLoop({
             if (isCancelled()) {
               return cancelExit();
             }
-            if (continuation.kind === "notes") return true;
 
             if (batchDisposition.kind === "end") {
               if (batchDisposition.cause === "asked") {
@@ -857,11 +841,7 @@ export async function executeLoop({
           }
         }
 
-        if (continuation.kind === "notes") {
-          continuation = { kind: "compaction_due" };
-          return true;
-        }
-        return exitRun(true, completeTerminal(result));
+        return exitRun(true, completeTerminal(result), true);
       }
       while (await iterate()) {
         /* The next request starts only after its boundary commits. */

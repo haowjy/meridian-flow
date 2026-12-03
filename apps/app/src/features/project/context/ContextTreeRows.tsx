@@ -1,5 +1,6 @@
 import { t } from "@lingui/core/macro";
 import { Trans } from "@lingui/react/macro";
+import { visibleMountedPath } from "@meridian/contracts/address";
 import type { ContextOwner, ProjectContextTreeScheme } from "@meridian/contracts/protocol";
 import { Folder, FolderOpen, LoaderCircle, type LucideIcon } from "lucide-react";
 import {
@@ -59,6 +60,7 @@ export type TreeEnv = {
   onSelectFile: (scheme: ProjectContextTreeScheme, file: TreeFile) => void;
   notices: TreeNoticeWords;
   onRequestDelete: (entries: readonly DragEntry[]) => void;
+  onExtractToSpace?: (dir: TreeDirectory) => void;
   importHere?: {
     folders: boolean;
     start: (
@@ -117,7 +119,7 @@ export function TreeChildren({
 }) {
   const env = useTreeEnv();
   const rows = useMemo(() => env.rows ?? plainTree(env.tree), [env.rows, env.tree]);
-  const children = rows.rows(parentId);
+  const children = parentId ? rows.rows(parentId) : [];
   const shown = children.filter(
     (child) =>
       child.origin === "import" || !env.visibleIds || env.visibleIds.has(child.node.entryId),
@@ -188,6 +190,10 @@ function DirRow({
     capabilities: env.capabilities,
     create: env.creation?.request,
     onRequestDelete: env.onRequestDelete,
+    onExtractToSpace:
+      env.onExtractToSpace && visibleMountedPath(dir.path.replace(/^\/+/, ""))
+        ? env.onExtractToSpace
+        : undefined,
     arriving: env.creation?.createdFolder === dir.entryId,
     onArrived: () => env.creation?.setCreatedFolder(null),
     importHere: env.importHere
@@ -376,6 +382,7 @@ function CreateRow({
     kind,
     parentId,
     parent,
+    tree: env.tree,
     onDone: creation.done,
     onCancel: () => {
       creation.done();

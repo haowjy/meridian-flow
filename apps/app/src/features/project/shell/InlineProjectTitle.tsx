@@ -14,19 +14,30 @@ export function InlineProjectTitle({
   className,
   inputClassName,
   showRenameHint = false,
+  readOnly = false,
 }: ProjectTitleEdit & {
   editRef?: Ref<TitleEditHandle>;
   title: string;
   className?: string;
   inputClassName?: string;
   showRenameHint?: boolean;
+  readOnly?: boolean;
 }) {
+  if (readOnly) {
+    return (
+      <div className="relative flex min-w-0 flex-1 items-center">
+        <span title={title} className={className}>
+          <span className="min-w-0 flex-1 truncate">{title}</span>
+        </span>
+      </div>
+    );
+  }
   return (
     <div className="relative flex min-w-0 flex-1 items-center">
       <TitleEditSlot
         editRef={editRef}
         titleKey={`project:${projectId}`}
-        label={t`Project title`}
+        label={t`Space title`}
         failure={() => t`Couldn't save`}
         rename={onSave}
         fieldClassName={cn("flex min-w-0 flex-1 items-center", inputClassName)}
@@ -36,7 +47,7 @@ export function InlineProjectTitle({
           <button
             ref={triggerRef}
             type="button"
-            aria-label={t`Rename project: ${title}`}
+            aria-label={t`Rename space: ${title}`}
             title={title}
             onClick={() => start(title)}
             className={className}

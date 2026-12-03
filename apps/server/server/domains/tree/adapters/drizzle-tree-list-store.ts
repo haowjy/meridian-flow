@@ -1,4 +1,3 @@
-import type { DraftId } from "@meridian/contracts";
 import type { Database } from "@meridian/database";
 import { documentSnapshots, drafts, type StoredFrontiers } from "@meridian/database/schema";
 import {
@@ -23,7 +22,6 @@ import {
   deferUntilDrizzleRollback,
   enlistDrizzleTransactionParticipant,
   isInDrizzleTransaction,
-  requireWriteKeys,
   runAfterDrizzleCommit,
   runInDrizzleTransaction,
 } from "../../../shared/drizzle-transaction.js";
@@ -39,7 +37,7 @@ import type {
   TreeListStore,
 } from "../ports/tree-list-store.js";
 import { writeKeysForLists } from "../ports/tree-list-store.js";
-import { listIdOf, readConnection } from "./tree-list-facts.js";
+import { ensureListId, listAccess, listIdOf, readConnection } from "./tree-list-facts.js";
 import { claimNodeIds, NodeIdRefusedError, syncRows } from "./tree-list-rows.js";
 
 type Copy = { doc: LoroDoc; writer: TreeWriter; pending: object | null; retired: boolean };
@@ -62,15 +60,6 @@ const CHANNEL = "tree_list_advanced";
 
 const isCreate = (record: TreeRecord): record is Extract<TreeRecord, { type: "create" }> =>
   record.type === "create";
-
-function namedDrafts(records: readonly TreeRecord[]): DraftId[] {
-  const ids = new Set<DraftId>();
-  for (const { draft, fromDraft } of records) {
-    if (draft !== null) ids.add(draft as DraftId);
-    if (fromDraft !== undefined) ids.add(fromDraft as DraftId);
-  }
-  return [...ids];
-}
 
 function inOneTransaction<T>(
   lists: readonly ListWriter[],
@@ -198,7 +187,7 @@ export function createDrizzleTreeListStore(deps: {
         await confirmScopedEdits();
         const held: Held[] = [];
         for (const list of lists) {
-          const listId = await listIdOf(tx, list);
+          const listId = await ensureListId(tx, list);
           if (listId === null) throw new Error("The list's project or account is gone");
           const copy = await copyAtHead(tx, listId, owner);
           hold(copy);
@@ -241,28 +230,17 @@ export function createDrizzleTreeListStore(deps: {
     await testHook("treeList.afterAppend");
     const { changedDrafts, draftLinkChanges, liveChangedUnder, reassigned, arrivals } =
       await syncRows(tx, list, listId, copy.doc, created);
-    const recount = new Set(changedDrafts);
-    const affectedDrafts = new Set(recount);
-    if (list.kind === "account")
-      for (const { draftId } of draftLinkChanges) affectedDrafts.add(draftId);
-    if (affectedDrafts.size > 0) {
+    if (list.kind === "project" && changedDrafts.length > 0) {
       const named = draftOwnerSql();
       const owners = await tx
-        .select({
-          id: drafts.id,
-          project: drafts.projectId,
-          work: named.workId,
-          root: named.rootThreadId,
-        })
+        .select({ work: named.workId, root: named.rootThreadId })
         .from(drafts)
-        .where(inArray(drafts.id, [...affectedDrafts]));
-      requireWriteKeys({ projects: owners.map(({ project }) => project) });
-      for (const { id, project, work, root } of owners)
-        if (recount.has(id))
-          deps.recountAtCommit?.(project, {
-            workIds: work ? [work] : [],
-            lineageRootIds: root ? [root] : [],
-          });
+        .where(inArray(drafts.id, changedDrafts));
+      for (const { work, root } of owners)
+        deps.recountAtCommit?.(list.projectId, {
+          workIds: work ? [work] : [],
+          lineageRootIds: root ? [root] : [],
+        });
     }
     if (draftLinkChanges.length)
       await deps.arrivals.settleDraftChanges(list, draftLinkChanges, arrivals);
@@ -282,23 +260,30 @@ export function createDrizzleTreeListStore(deps: {
 
   return {
     open: async ({ list, accountId }) => {
-      const [row] = await (db as DrizzleDb).execute<{
-        listId: string;
-        owner: string;
-        live: boolean;
-      }>(
-        list.kind === "project"
-          ? sql`SELECT tree_list_id::text AS "listId", user_id::text AS owner,
-              deleted_at IS NULL AS live FROM projects WHERE id = ${list.projectId}::uuid`
-          : sql`SELECT tree_list_id::text AS "listId", id::text AS owner, true AS live
-              FROM users WHERE id = ${list.userId}::uuid`,
-      );
-      if (!row) return "unknown";
-      return row.owner === accountId && row.live ? { listId: row.listId } : "denied";
+      const access = await listAccess(db, list, accountId);
+      if (typeof access === "string") return access;
+      const resolved = access.list;
+      const listId =
+        (await listIdOf(db, list)) ??
+        (await runInDrizzleTransaction(
+          db,
+          { label: "tree_list.open", writeKeys: writeKeysForLists([resolved]) },
+          async () => {
+            const current = await listAccess(db, list, accountId);
+            return typeof current === "string" ? null : ensureListId(db, current.list);
+          },
+        ));
+      if (!listId) return "unknown";
+      return {
+        listId,
+        permission: access.readOnlyWhy ? "read" : access.permission,
+        readOnlyWhy: access.readOnlyWhy,
+        projectId: resolved.kind === "account" ? undefined : resolved.projectId,
+      };
     },
 
     readSince: async ({ listId, version }) => {
-      const copy = copyOf(await storedSnapshot(db as DrizzleDb, listId));
+      const copy = copyOf(await storedSnapshot(currentDrizzleDb(db), listId));
       try {
         return {
           update:
@@ -314,28 +299,27 @@ export function createDrizzleTreeListStore(deps: {
       }
     },
 
-    admit: ({ list, accountId, update }) =>
-      withLists([list], async (tx, [held], owner) => {
+    admit: async ({ list, accountId, update }) => {
+      const access = await listAccess(db, list, accountId);
+      if (typeof access === "string" || access.permission !== "write")
+        throw new Error("The account cannot write this list");
+      return withLists([access.list], async (tx, [held], owner) => {
         const { copy, listId } = held as Held;
-        const connection = await readConnection(tx, list, accountId);
-        if (!connection) throw new Error("The account cannot write this list");
+        const current = await listAccess(tx, list, accountId);
+        if (typeof current === "string" || current.permission !== "write")
+          throw new Error("The account cannot write this list");
+        const connection = await readConnection(tx, access.list);
         const before = docVersion(copy.doc);
         const admitted = admit(copy.writer, update, connection);
         if (unchanged(copy.doc, before)) return { committed: null };
         copy.pending = owner;
-        if (list.kind === "account") {
-          const projects = namedDrafts(admitted.records).flatMap((id) => {
-            const project = connection.draftProjects.get(id);
-            return project ? [project] : [];
-          });
-          requireWriteKeys({ projects });
-        }
         const dropped = new Set(admitted.dropped);
         const live = admitted.records.filter((record) => !dropped.has(record.id));
         const failed = await claimNodeIds(tx, listId, live);
         const made = live.filter((record) => record.type !== "create" || !failed.has(record.node));
-        return { committed: await commitChange(tx, list, copy, listId, before, made, []) };
-      }),
+        return { committed: await commitChange(tx, access.list, copy, listId, before, made, []) };
+      });
+    },
 
     submit: ({ lists, make }) =>
       withLists(lists, async (tx, held, owner) => {
@@ -363,16 +347,6 @@ export function createDrizzleTreeListStore(deps: {
         for (const { held: each } of changes) each.copy.pending = owner;
         const done = new Map<Held, CommittedTreeUpdate>();
         for (const { held: each, before, added, earlier } of changes) {
-          if (each.list.kind === "account") {
-            const named = namedDrafts(added);
-            if (named.length) {
-              const owners = await tx
-                .select({ project: drafts.projectId })
-                .from(drafts)
-                .where(inArray(drafts.id, named));
-              requireWriteKeys({ projects: owners.map(({ project }) => project) });
-            }
-          }
           const known = new Set(earlier.filter(isCreate).map((record) => record.node));
           const claimed = added.filter(isCreate).filter((record) => {
             const first = !known.has(record.node);
@@ -394,11 +368,13 @@ export function createDrizzleTreeListStore(deps: {
         const writers: ListWriter[] = [];
         for (const list of lists) {
           const listId = await listIdOf(tx, list);
-          if (listId === null) throw new Error("The list's project or account is gone");
-          const copy = await viewCopy(tx, list, listId);
+          if (listId === null && (list.kind === "account" || list.kind === "project"))
+            throw new Error("The list's project or account is gone");
+          const copy = listId === null ? copyOf(null) : await viewCopy(tx, list, listId);
+          if (listId === null) copy.retired = true;
           hold(copy);
           held.push(copy);
-          writers.push({ writer: copy.writer, list: listId });
+          writers.push({ writer: copy.writer, list: listId ?? "" });
         }
         return view(writers);
       } finally {

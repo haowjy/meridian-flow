@@ -1,7 +1,8 @@
-import { canonicalContextUri, type ProjectId } from "@meridian/contracts";
+import type { ProjectId } from "@meridian/contracts";
+import { sourceAddress } from "@meridian/contracts/protocol";
 import type { Database } from "@meridian/database";
 import { linkAheadRefs, threads, works } from "@meridian/database/schema";
-import { eq } from "drizzle-orm";
+import { and, eq, isNull, or } from "drizzle-orm";
 import {
   currentDrizzleDb,
   runInRootDrizzleReadSnapshot,
@@ -12,14 +13,14 @@ import { loadLiveProjectExportEntries } from "./export-inventory.js";
 
 export function createDrizzleExportSnapshotStore(db: Database): ExportSnapshotStore {
   return {
-    read: (projectId) =>
+    read: (projectId, accountId) =>
       runInRootDrizzleReadSnapshot(db, async () => {
-        const { documents, folders } = await loadLiveProjectExportEntries(db, projectId);
+        const { documents, folders } = await loadLiveProjectExportEntries(db, projectId, accountId);
         const settlements = await currentDrizzleDb(db)
           .select({
             id: linkAheadRefs.aheadId,
             documentId: linkAheadRefs.settledDocumentId,
-            scheme: linkAheadRefs.scheme,
+            scheme: linkAheadRefs.mount,
             workId: linkAheadRefs.workId,
             rootThreadId: linkAheadRefs.rootThreadId,
             workName: works.name,
@@ -32,7 +33,16 @@ export function createDrizzleExportSnapshotStore(db: Database): ExportSnapshotSt
           .from(linkAheadRefs)
           .leftJoin(works, eq(linkAheadRefs.workId, works.id))
           .leftJoin(threads, eq(linkAheadRefs.rootThreadId, threads.id))
-          .where(eq(linkAheadRefs.projectId, projectId as ProjectId));
+          .where(
+            and(
+              eq(linkAheadRefs.projectId, projectId as ProjectId),
+              or(
+                isNull(linkAheadRefs.rootThreadId),
+                eq(threads.visibility, "space"),
+                eq(threads.createdByUserId, accountId),
+              ),
+            ),
+          );
         const sources: ExportSourceRoot[] = settlements.flatMap((row) => {
           if (
             row.documentId ||
@@ -41,7 +51,7 @@ export function createDrizzleExportSnapshotStore(db: Database): ExportSnapshotSt
           )
             return [];
           try {
-            const uri = canonicalContextUri(
+            const uri = sourceAddress(
               row.scheme,
               "",
               sourceAuthority(
@@ -50,7 +60,7 @@ export function createDrizzleExportSnapshotStore(db: Database): ExportSnapshotSt
                 row.noWork ? null : row.workHandle,
                 row.rootThreadRef,
               ),
-            );
+            ).normalized;
             return [
               {
                 uri,

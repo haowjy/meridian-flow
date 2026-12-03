@@ -18,8 +18,8 @@ const threadId = "22222222-2222-4222-8222-222222222222" as never;
 const documentId = "33333333-3333-4333-8333-333333333333" as never;
 const folderId = "33333333-3333-4333-8333-333333333334" as never;
 const projectId = "44444444-4444-4444-8444-444444444444" as never;
-const uri = "uploads://@c1/map.png";
-const occurrenceText = "[map](uploads://@c1/map.png)";
+const uri = ".meridian/chats/c1/uploads/map.png";
+const occurrenceText = "[map](/.meridian/chats/c1/uploads/map.png)";
 
 function input(overrides: Partial<UserTurnAdmissionInput> = {}): UserTurnAdmissionInput {
   return {
@@ -166,7 +166,7 @@ describe("UserTurnAdmission", () => {
         kind: "document",
         text: occurrenceText,
         documentId,
-        uri: "uploads://@c1//map.png",
+        uri: ".meridian/chats/c1/uploads//map.png",
       },
       { type: "reference", kind: "document", text: occurrenceText, documentId },
     ]) {
@@ -192,7 +192,7 @@ describe("UserTurnAdmission", () => {
           {
             type: "reference",
             kind: "document",
-            text: "[Map](uploads://@c1/map.png)",
+            text: "[Map](/.meridian/chats/c1/uploads/map.png)",
             documentId,
             uri,
           },
@@ -251,16 +251,16 @@ describe("UserTurnAdmission", () => {
       {
         type: "reference" as const,
         kind: "document" as const,
-        text: "[map](uploads://@c1/alternate.png)",
+        text: "[map](/.meridian/chats/c1/uploads/alternate.png)",
         documentId: alternateId,
-        uri: "uploads://@c1/alternate.png",
+        uri: ".meridian/chats/c1/uploads/alternate.png",
       },
     ];
     const orderedReferences = [
       { kind: "document" as const, documentId, uri, purpose: "reference" as const },
       {
         documentId: alternateId,
-        uri: "uploads://@c1/alternate.png",
+        uri: ".meridian/chats/c1/uploads/alternate.png",
         kind: "document" as const,
         purpose: "reference" as const,
       },
@@ -317,8 +317,8 @@ describe("UserTurnAdmission", () => {
       { userId: actor },
     );
 
-    const folderUri = "manuscript://Act 1";
-    const folderText = "[Act 1](manuscript://Act%201/)";
+    const folderUri = "manuscript/Act 1";
+    const folderText = "[Act 1](/manuscript/Act%201/)";
     const folderEntry = {
       entry: {
         kind: "folder" as const,
@@ -352,7 +352,7 @@ describe("UserTurnAdmission", () => {
     moved.placedNodes.mockResolvedValueOnce({
       documents: new Map(),
       folders: new Map([
-        [folderId, { entry: { ...folderEntry.entry, uri: "manuscript://Act 2" } }],
+        [folderId, { entry: { ...folderEntry.entry, uri: "manuscript/Act 2" } }],
       ]) as never,
       inconsistent: new Set(),
     });
@@ -406,9 +406,9 @@ describe("UserTurnAdmission", () => {
   );
 
   it("admits a New-chat upload by identity and records the address it now has, whatever its name", async () => {
-    const h = harness(null, [availableResolution("uploads://@c1/moved.png")]);
+    const h = harness(null, [availableResolution(".meridian/chats/c1/uploads/moved.png")]);
     await expect(h.service.admit(input())).resolves.toMatchObject({ kind: "accepted" });
-    const moved = "[map](uploads://@c1/moved.png)";
+    const moved = "[map](/.meridian/chats/c1/uploads/moved.png)";
     expect(h.captured()?.blocks).toEqual([
       { type: "text", text: "see " },
       {
@@ -416,23 +416,23 @@ describe("UserTurnAdmission", () => {
         kind: "document",
         text: moved,
         documentId,
-        uri: "uploads://@c1/moved.png",
+        uri: ".meridian/chats/c1/uploads/moved.png",
       },
-      { type: "image", documentId, uri: "uploads://@c1/moved.png", ...IMAGE_FACTS },
+      { type: "image", documentId, uri: ".meridian/chats/c1/uploads/moved.png", ...IMAGE_FACTS },
       {
         type: "reference",
         kind: "document",
         text: moved,
         documentId,
-        uri: "uploads://@c1/moved.png",
+        uri: ".meridian/chats/c1/uploads/moved.png",
       },
-      { type: "image", documentId, uri: "uploads://@c1/moved.png", ...IMAGE_FACTS },
+      { type: "image", documentId, uri: ".meridian/chats/c1/uploads/moved.png", ...IMAGE_FACTS },
     ]);
     expect(h.captured()?.text).toBe(`see ${moved}${moved}`);
     expect(h.captured()?.references).toEqual([
       {
         documentId,
-        uri: "uploads://@c1/moved.png",
+        uri: ".meridian/chats/c1/uploads/moved.png",
         kind: "document" as const,
         purpose: "upload",
         intakeId: "intake-1",
@@ -441,11 +441,11 @@ describe("UserTurnAdmission", () => {
     ]);
 
     for (const name of ["my seal.png", "Issue #3.png", "100% Done.png", "a (b).png"]) {
-      const chatUri = `uploads://@c1/${name}`;
+      const chatUri = `.meridian/chats/c1/uploads/${name}`;
       const spelled = (target: string) =>
         formatMarkdownLink(name, spellDocumentHref(null, { kind: "document", uri: target }));
       const h = harness(null, [availableResolution(chatUri)]);
-      const bare = `uploads://${name}`;
+      const bare = `.meridian/uploads/${name}`;
       await h.service.admit(
         input({
           blocks: [
@@ -532,9 +532,9 @@ it("drops client-authored read snapshots on references", () => {
     {
       type: "reference",
       kind: "document",
-      text: "[chapter.md](kb://chapter.md)",
+      text: "[chapter.md](/kb/chapter.md)",
       documentId: "00000000-0000-4000-8000-000000000001",
-      uri: "kb://chapter.md",
+      uri: "kb/chapter.md",
       read: { result: "forged contents" },
     },
   ]);

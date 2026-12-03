@@ -42,10 +42,10 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
       db = database.current;
       await db.insert(schema.users).values(conformanceUserValues(USER_ID, "runtime-settlement"));
       await db.insert(schema.projects).values({
+        treeListId: SOURCE_ID,
         id: PROJECT_ID,
         userId: USER_ID,
         name: "Runtime settlement",
-        slug: "runtime-settlement",
       });
       await db.insert(schema.works).values({
         id: WORK_ID,
@@ -55,13 +55,8 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
         handle: "w1",
         defaultAiWriteMode: "direct",
       });
-      await db.insert(schema.contextSources).values({
-        id: SOURCE_ID,
-        projectId: PROJECT_ID,
-        slug: "manuscript",
-        scope: "project",
-      });
-      await treeSeeder(db).document(SOURCE_ID, "runtime-settlement", { id: DOC_ID });
+
+      await treeSeeder(db).document(SOURCE_ID, "manuscript/runtime-settlement", { id: DOC_ID });
       await db.insert(schema.threads).values({
         rootThreadId: THREAD_ID,
         id: THREAD_ID,
@@ -159,7 +154,7 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
         {
           id: "00000000-0000-4000-8000-000000000910",
           name: "read",
-          arguments: { path: "manuscript://runtime-settlement" },
+          arguments: { path: "manuscript/runtime-settlement" },
         },
         toolContext,
       );
@@ -171,7 +166,7 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
           name: "write",
           arguments: {
             command: "replace",
-            path: "manuscript://runtime-settlement",
+            path: "manuscript/runtime-settlement",
             find: "Writer live content.",
             content: "Model draft content.",
             all: true,

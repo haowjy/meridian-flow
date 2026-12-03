@@ -46,6 +46,7 @@ import {
   fileAccessChangeKey,
   grantOwnerIds,
   isFileAccessDenied,
+  memberAccessKey,
   ownerAccessKey,
   projectAccessKey,
 } from "../domains/file-policy/index.js";
@@ -236,7 +237,7 @@ export function createLoroGateway(services: LoroGatewayServices) {
         ? { readOnlyWhy: found.readOnlyWhy }
         : {}),
       target,
-      accessKeys: accessKeys(found.facts, documentId),
+      accessKeys: accessKeys(found.facts, documentId, userId),
       projectId: found.facts.owner.kind === "project" ? found.facts.owner.projectId : null,
     };
   }
@@ -285,7 +286,7 @@ export function createLoroGateway(services: LoroGatewayServices) {
         return Boolean(
           settled &&
             settled.permission === admission.permission &&
-            accessKeys(settled.facts, room.documentId).join() === keys,
+            accessKeys(settled.facts, room.documentId, userId).join() === keys,
         );
       },
       moved: LORO_JOIN_ERROR.DOCUMENT_UNKNOWN,
@@ -315,21 +316,33 @@ export function createLoroGateway(services: LoroGatewayServices) {
     // A project made in the browser has its list joined before its create lands: that retries.
     if (opening === "unknown") return refuse(LORO_JOIN_ERROR.DOCUMENT_UNKNOWN);
     if (opening === "denied") return refuse(LORO_JOIN_ERROR.PERMISSION_DENIED);
-    const { listId } = opening;
+    const { listId, permission, readOnlyWhy, projectId } = opening;
+    const ownerKeys =
+      list.kind === "work-scratch" || list.kind === "lineage-scratch" ? [ownerAccessKey(list)] : [];
     return openRoom(connection, message, refuse, {
       documentId: null,
-      permission: "write",
-      accessKeys: [message.roomId],
+      permission,
+      accessKeys: [
+        ...new Set([
+          message.roomId,
+          ...ownerKeys,
+          ...(projectId ? [projectAccessKey(projectId), memberAccessKey(projectId, userId)] : []),
+        ]),
+      ],
       write: (batch) => services.trees.write(list, userId, batch),
       subscribe: (hear) => services.trees.subscribe(listId, hear),
       // A deletion between the open and the registration reached no room: ask once more.
       stillAdmitted: async () => {
         const settled = await services.trees.open(list, userId);
-        return typeof settled === "object" && settled.listId === listId;
+        return (
+          typeof settled === "object" &&
+          settled.listId === listId &&
+          settled.permission === permission
+        );
       },
-      moved: LORO_JOIN_ERROR.PERMISSION_DENIED,
+      moved: LORO_JOIN_ERROR.DOCUMENT_UNKNOWN,
       sync: (version) => services.trees.sync(listId, version),
-      extra: { list: listId },
+      extra: { list: listId, readOnlyWhy },
       event: { room: "tree" },
     });
   }
@@ -580,12 +593,14 @@ function closedOwnerWhy(facts: FileFacts | null | undefined): ClosedOwnerWhy | u
   return undefined;
 }
 
-function accessKeys(facts: FileFacts, documentId: DocumentId): string[] {
+function accessKeys(facts: FileFacts, documentId: DocumentId, userId: UserId): string[] {
   const { workIds, lineageRootIds } = grantOwnerIds(facts);
   return [
     ...workIds.map((workId) => ownerAccessKey({ workId })),
     ...lineageRootIds.map((rootThreadId) => ownerAccessKey({ rootThreadId })),
-    ...(facts.owner.kind === "project" ? [projectAccessKey(facts.owner.projectId)] : []),
+    ...(facts.owner.kind === "project"
+      ? [projectAccessKey(facts.owner.projectId), memberAccessKey(facts.owner.projectId, userId)]
+      : []),
     documentAccessKey(documentId),
   ];
 }

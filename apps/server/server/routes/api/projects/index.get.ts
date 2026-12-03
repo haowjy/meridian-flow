@@ -1,4 +1,4 @@
-import { serializeTransport } from "@meridian/contracts/protocol";
+import { type ListProjectsResponse, serializeTransport } from "@meridian/contracts/protocol";
 import { defineEventHandler, getQuery } from "nitro/h3";
 
 import { requireAppUser } from "../../../lib/auth-gate.js";
@@ -11,8 +11,14 @@ export default defineEventHandler(async (event) => {
   const query = getQuery(event);
   const q = typeof query.q === "string" ? query.q.trim() : "";
 
-  const projects =
-    q.length > 0 ? await projectRepo.search(userId, q) : await projectRepo.listByUser(userId);
+  const projects = await projectRepo.listByUser(userId, { search: q });
 
-  return serializeTransport({ projects: projects.map(projectDto) });
+  return serializeTransport({
+    projects: projects.map(({ documentCount, wordCount, role, ...project }) => ({
+      ...projectDto(project),
+      documentCount,
+      wordCount,
+      role,
+    })),
+  } satisfies ListProjectsResponse);
 });

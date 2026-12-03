@@ -55,7 +55,9 @@ export async function handleReadThreadTranscript(
   input: { threadId: string; userId: UserId; query: Record<string, unknown> },
 ): Promise<TranscriptPageResponse> {
   const pageInput = parseTranscriptPageQuery(input.query);
-  const thread = await requireThreadOwner({ threads: deps.threads }, input.threadId, input.userId);
+  const thread = await requireThreadOwner({ threads: deps.threads }, input.threadId, input.userId, {
+    read: true,
+  });
   try {
     const page = await readTranscriptPage(deps.repos, thread, pageInput);
     return {

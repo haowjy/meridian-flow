@@ -25,6 +25,7 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
     const { deleteDrizzleRows } = await import("../../../../test-support/drizzle-reset.js");
     const { createDrizzleRunClaim } = await import("../../../runtime/index.js");
     const { createThreadRuntimeService } = await import("../../runtime-service.js");
+    const { createDrizzleChatStateReader } = await import("./chat-state-reader.js");
     const { createDrizzleThreadRepository } = await import("./thread-repository.js");
     const { createDrizzleRepositoriesForTest } = await import(
       "../../../../test-support/thread-repositories.js"
@@ -40,7 +41,6 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
         id: PROJECT_ID,
         userId: USER_ID,
         name: "Thread Liveness",
-        slug: "thread-liveness",
       });
       await db.insert(schema.threads).values({
         rootThreadId: THREAD_ID,
@@ -139,7 +139,7 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
     it("reads the running turn from the lease in the list and the status from it in live state", async () => {
       const authority = createDrizzleRunClaim(db);
       const repo = createDrizzleThreadRepository(db, {
-        statusReader: authority,
+        chatStateReader: createDrizzleChatStateReader(db),
         lineageScratch: createDrizzleLineageScratchLifecycle(db),
       });
       const repos = createDrizzleRepositoriesForTest(db);
@@ -164,18 +164,20 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
         }),
       });
 
-      const listed = (await repo.listByProject(PROJECT_ID)).find((row) => row.id === THREAD_ID);
+      const listed = (await repo.listByProject(PROJECT_ID, USER_ID)).find(
+        (row) => row.id === THREAD_ID,
+      );
       const live = await runtime.liveState(THREAD_ID, USER_ID);
-      expect(listed?.runningTurnId).toBe(TURN_ID);
+      expect(listed?.chatState.state).toBe("working");
       expect(live.status).toEqual({ kind: "awake", phase: "generating", cancelRequested: false });
 
       await releaseLeaseUnderLock(db, authority, lease);
 
-      const afterRelease = (await repo.listByProject(PROJECT_ID)).find(
+      const afterRelease = (await repo.listByProject(PROJECT_ID, USER_ID)).find(
         (row) => row.id === THREAD_ID,
       );
       const liveAfterRelease = await runtime.liveState(THREAD_ID, USER_ID);
-      expect(afterRelease?.runningTurnId).toBeNull();
+      expect(afterRelease?.chatState.state).toBe("your_turn");
       expect(liveAfterRelease.status).toEqual({ kind: "asleep" });
     });
   });

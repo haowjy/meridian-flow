@@ -1,10 +1,9 @@
+import { loroRoomName } from "@meridian/contracts/protocol";
 import {
   childrenOf,
-  isSourceRoot,
   type NodeKind,
   pathOf,
-  sourceIdOf,
-  sourceRoot,
+  ROOT,
   type TreeProjection,
   type TreeRecord,
   TreeWriter,
@@ -12,11 +11,8 @@ import {
 } from "@meridian/project-tree";
 import type { TreeListSession } from "@/core/tree-list/tree-list-session";
 import {
-  type ClosedOwners,
   endWhenRestored,
-  NOTHING_CLOSED,
   pushUndoStep,
-  shownSourceOf,
   type TreeGesture,
   type TreeStep,
   type UndoStep,
@@ -31,7 +27,6 @@ export class TreeActions {
     private readonly session: () => TreeListSession | null,
     private readonly actor: string,
     private readonly version: () => TreeVersion = () => LIVE_VERSION,
-    private readonly closed: ClosedOwners = NOTHING_CLOSED,
   ) {}
 
   private writable(): {
@@ -59,19 +54,18 @@ export class TreeActions {
     before: TreeProjection,
     records: readonly TreeRecord[],
   ) {
-    const projection = made.replay();
     const nodes = [...new Set(records.map((record) => record.node))];
     const was = new Map(
       nodes.flatMap((node) => {
         const at = before.nodes.get(node);
         if (!at) return [];
-        const top = isSourceRoot(at.parent);
+        const top = at.parent === ROOT;
         const siblings = childrenOf(before, at.parent).map((child) => child.id);
         const was: Was = {
           name: at.name,
           kind: at.kind === "folder" ? "folder" : "document",
           folder: top ? null : (before.nodes.get(at.parent)?.name ?? null),
-          parent: top ? sourceIdOf(at.parent) : at.parent,
+          parent: top ? loroRoomName({ kind: "tree", list: made.session.list }) : at.parent,
           after: siblings.slice(0, siblings.indexOf(node)).reverse(),
         };
         return [[node, was] as const];
@@ -83,7 +77,6 @@ export class TreeActions {
       was,
       records: records.map((record) => record.id),
       draft: made.view.draft,
-      sources: [...new Set(nodes.flatMap((node) => shownSourceOf(projection, node) ?? []))],
       nodes,
     };
     pushUndoStep(made.session, step);
@@ -93,11 +86,11 @@ export class TreeActions {
   undo(step: UndoStep): Promise<boolean> {
     const session = this.session();
     if (!session) return Promise.resolve(false);
-    return undoStep(session, step, this.actor, this.closed);
+    return undoStep(session, step, this.actor);
   }
 
   private parentOf(replay: TreeProjection, parentId: string): string {
-    return replay.nodes.has(parentId) ? parentId : sourceRoot(parentId);
+    return replay.nodes.has(parentId) ? parentId : ROOT;
   }
 
   create(input: {

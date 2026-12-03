@@ -2,13 +2,13 @@ import {
   type LinkHolder,
   type LinkResolution,
   parseLinkRef,
-  qualifyContextUriByHolder,
   resolveDocumentHref,
   resolveStoredLinkAddress,
   spellStoredLink,
   splitDocumentHrefSuffix,
   storedHref,
 } from "@meridian/contracts";
+import { formatAddress, parseToolAddress } from "@meridian/contracts/address";
 import type { DocumentLinkScope } from "@meridian/markup";
 import { UNSPELLED_UPLOAD } from "@meridian/markup/links";
 import { DOMSerializer, type Mark, type Node as PMNode, type Schema } from "@tiptap/pm/model";
@@ -33,8 +33,16 @@ const linkClipboardPluginKey = new PluginKey<LinkAnswerCache>("meridianLinkClipb
 function linkHrefAddress(href: string, holderUri: string | null): string | null {
   const resolved = resolveStoredLinkAddress({ href }, holderUri);
   if (!resolved) return null;
+  const target = parseToolAddress(resolved.uri);
+  const holderMount = holderUri ? parseToolAddress(holderUri)?.mount : undefined;
+  const targetMount = target?.mount;
+  const inheritsOwner =
+    (holderMount?.kind === "scratch" && targetMount?.kind === "scratch" && !targetMount.owner) ||
+    (holderMount?.kind === "uploads" && targetMount?.kind === "uploads" && !targetMount.chatRef);
   return storedHref(
-    { kind: resolved.kind, uri: qualifyContextUriByHolder(resolved.uri, holderUri) },
+    inheritsOwner && holderMount && target
+      ? { ...resolved, uri: formatAddress({ mount: holderMount, path: target.path }) }
+      : resolved,
     resolved.suffix,
   );
 }
@@ -176,7 +184,7 @@ export function clipboardLinkScope(state: EditorState): DocumentLinkScope {
         { ref: attrs.ref, href: attrs.src },
         holder,
         sourceResolution(known, entry?.state === "gone", attrs.ref, holder.projectId),
-        "manuscript-root",
+        "space-root",
       );
     },
   };

@@ -65,7 +65,7 @@ export function deletedDestinationCopy(
       !Array.isArray(details) &&
       details.projectDeleted === true)
   )
-    return t`This project was deleted.`;
+    return t`This space was deleted.`;
   if (code === "thread_deleted") return t`This chat was deleted.`;
   return null;
 }

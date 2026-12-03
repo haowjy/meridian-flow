@@ -1,12 +1,12 @@
 import { t } from "@lingui/core/macro";
 import { storedHref } from "@meridian/contracts";
-import { parseContextUri } from "@meridian/contracts/context-uri";
+import { parseToolAddress } from "@meridian/contracts/address";
 import type {
   SubmittedReference,
   UploadIntakeResult,
   UserMessageBlock,
 } from "@meridian/contracts/protocol";
-import { classifyFiletype } from "@meridian/contracts/protocol";
+import { classifyFiletype, sourcePathOf } from "@meridian/contracts/protocol";
 import { parseRequestId } from "@meridian/contracts/request-id";
 import { decodeWorkHandle } from "@meridian/contracts/works";
 import { formatMarkdownLink } from "@meridian/markup/links";
@@ -22,6 +22,7 @@ import { getSchema, mergeAttributes, Node } from "@tiptap/core";
 import type { Selection } from "@tiptap/pm/state";
 import { Plugin, Selection as PMSelection, TextSelection } from "@tiptap/pm/state";
 import { Transform } from "@tiptap/pm/transform";
+import { Decoration, DecorationSet } from "@tiptap/pm/view";
 import StarterKit from "@tiptap/starter-kit";
 import type {
   AuthoritativeReference,
@@ -96,9 +97,9 @@ function parseClipboardReference(raw: string | null): ComposerReferenceAttrs | n
   };
   if (value.kind === "folder") {
     const folderId = parseRequestId(value.folderId);
-    const uri = parseContextUri(value.uri);
-    if (!folderId || !uri.ok || !uri.value.path || uri.value.normalized !== value.uri) return null;
-    return { kind: "folder", folderId, uri: uri.value.normalized, ...shared };
+    const uri = parseToolAddress(value.uri);
+    if (!folderId || !uri || !sourcePathOf(uri)?.path || uri.normalized !== value.uri) return null;
+    return { kind: "folder", folderId, uri: uri.normalized, ...shared };
   }
   if (
     value.kind !== "document" ||
@@ -224,6 +225,23 @@ export const ComposerReferenceNode = Node.create({
     return [
       new Plugin({
         props: {
+          decorations(state) {
+            const { from, to, empty } = state.selection;
+            if (empty) return null;
+            const decorations: Decoration[] = [];
+            state.doc.nodesBetween(from, to, (node, pos) => {
+              if (
+                node.type.name === "composerReference" &&
+                from <= pos &&
+                pos + node.nodeSize <= to
+              ) {
+                decorations.push(
+                  Decoration.node(pos, pos + node.nodeSize, { "data-selected": "" }),
+                );
+              }
+            });
+            return decorations.length > 0 ? DecorationSet.create(state.doc, decorations) : null;
+          },
           transformPastedHTML(html) {
             const container = document.createElement("div");
             container.innerHTML = html;

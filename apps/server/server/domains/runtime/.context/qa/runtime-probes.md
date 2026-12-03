@@ -158,9 +158,9 @@ Create and read a sentinel, overwrite it, compact, and inspect the successor
 request:
 
 ```bash
-./mf doc put manuscript://rp10.md --text 'RP10_OLD_SENTINEL' --json
-./mf thread send "$T" 'Read the chapter' --mock '[{"toolCalls":[{"name":"read","args":{"path":"manuscript://rp10.md"}}]},{"text":"Read."}]' --json
-./mf doc put manuscript://rp10.md --text 'RP10_NEW_SENTINEL' --overwrite --json
+./mf doc put manuscript/rp10.md --text 'RP10_OLD_SENTINEL' --json
+./mf thread send "$T" 'Read the chapter' --mock '[{"toolCalls":[{"name":"read","args":{"path":"manuscript/rp10.md"}}]},{"text":"Read."}]' --json
+./mf doc put manuscript/rp10.md --text 'RP10_NEW_SENTINEL' --overwrite --json
 ./mf mock script '[{"text":"Earlier planning context."}]' --json; compact
 ./mf thread tail "$T" --until-idle --timeout 60s --json
 ./mf thread send "$T" Continue --mock '[{"text":"Continued."}]' --json
@@ -195,9 +195,9 @@ Use current context routes and `./mf` rather than retired probe scripts. Create 
 holder and target, read the holder through a model tool, then move the target:
 
 ```bash
-./mf doc put manuscript://rp12-holder.md --text '[Target](rp12-target) waits.' --json
-./mf doc put manuscript://rp12-target.md --text 'Target.' --json
-./mf thread send "$T" 'Read the holder and move the target' --mock '[{"toolCalls":[{"name":"read","args":{"path":"manuscript://rp12-holder.md"}},{"name":"write","args":{"command":"move","from":{"path":"manuscript://rp12-target.md"},"path":"manuscript://rp12-renamed.md"}}]},{"toolCalls":[{"name":"read","args":{"path":"manuscript://rp12-holder.md"}},{"name":"read","args":{"path":"manuscript://rp12-renamed.md"}}]},{"text":"Done."}]' --json
+./mf doc put manuscript/rp12-holder.md --text '[Target](rp12-target) waits.' --json
+./mf doc put manuscript/rp12-target.md --text 'Target.' --json
+./mf thread send "$T" 'Read the holder and move the target' --mock '[{"toolCalls":[{"name":"read","args":{"path":"manuscript/rp12-holder.md"}},{"name":"write","args":{"command":"move","from":{"path":"manuscript/rp12-target.md"},"path":"manuscript/rp12-renamed.md"}}]},{"toolCalls":[{"name":"read","args":{"path":"manuscript/rp12-holder.md"}},{"name":"read","args":{"path":"manuscript/rp12-renamed.md"}}]},{"text":"Done."}]' --json
 ```
 
 Repeat with a stale old path, a deleted target and a new document at the old
@@ -238,7 +238,7 @@ FAIL='[{"error":{"status":500,"message":"RP16 failure"}}]'
 A_FAILED=$(jq -r '.turnId // .assistantTurnId' <<<"$A_SEND")
 ./mf mock script '[{"text":"ok"}]'; ./mf api POST "/api/threads/$A/turns/$A_FAILED/retry" --data "{\"id\":\"$(node -p 'crypto.randomUUID()')\"}"
 ./mf mock script "$FAIL"; ./mf thread send "$B" b1; ./mf mock clear; ./mf thread send "$B" b2 --mock '[{"text":"ok"}]'
-./mf mock script '[{"toolCalls":[{"name":"ls","args":{"path":"manuscript://"}}]},{"error":{"status":500,"message":"RP16"}}]'; ./mf thread send "$D" d1; ./mf mock clear; ./mf thread send "$D" d2 --mock '[{"text":"ok"}]'
+./mf mock script '[{"toolCalls":[{"name":"ls","args":{"path":"manuscript/"}}]},{"error":{"status":500,"message":"RP16"}}]'; ./mf thread send "$D" d1; ./mf mock clear; ./mf thread send "$D" d2 --mock '[{"text":"ok"}]'
 ./mf mock script '[{"delayMs":6000,"error":{"status":500,"message":"RP16"}}]'; ./mf thread send "$E" e1 & P1=$!; sleep 2; ./mf thread send "$E" e2 --mock '[{"text":"ok"}]'; wait "$P1"
 ./mf thread send "$F" f1 --mock '[{"text":"ok"}]'; ./mf mock script "$FAIL"
 FK=$(node -p 'crypto.randomUUID()'); ./mf api POST "/api/threads/$F/controls" --data "{\"id\":\"$FK\",\"control\":{\"kind\":\"compact\"}}"; ./mf mock clear
@@ -292,8 +292,8 @@ read paragraph 3 in the same and a fresh thread, then fork the original and
 repeat the partial read. Dump the rows after each phase:
 
 ```bash
-./mf doc put manuscript://rp19.md --text $'# Chapter\n\nOne.\n\nTwo.\n\nThree.' --json
-./mf thread send "$T" read --mock '[{"toolCalls":[{"name":"read","args":{"path":"manuscript://rp19.md"}}]},{"text":"Read."}]' --json
+./mf doc put manuscript/rp19.md --text $'# Chapter\n\nOne.\n\nTwo.\n\nThree.' --json
+./mf thread send "$T" read --mock '[{"toolCalls":[{"name":"read","args":{"path":"manuscript/rp19.md"}}]},{"text":"Read."}]' --json
 tools/qa/probes/observation-frontiers.sh "$T"
 ```
 
@@ -309,7 +309,7 @@ scripted replace based on the old text. Repeat in a draft Work, after a partial
 read, and from a second chat editing another block:
 
 ```bash
-./mf thread send "$T" 'Change the paragraph' --mock '[{"toolCalls":[{"name":"write","args":{"command":"replace","path":"manuscript://rp19.md","find":"Two.","replace":"Two becomes three."}}]},{"text":"Written."}]' --json
+./mf thread send "$T" 'Change the paragraph' --mock '[{"toolCalls":[{"name":"write","args":{"command":"replace","path":"manuscript/rp19.md","find":"Two.","replace":"Two becomes three."}}]},{"text":"Written."}]' --json
 ./mf thread context "$T" --all --view raw --json
 ```
 

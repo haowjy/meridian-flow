@@ -1,8 +1,8 @@
-import type { ImportScheme } from "@meridian/contracts";
+import type { ImportArea } from "@meridian/contracts";
 
 export interface ImportPlacement {
   destinations: {
-    area: ImportScheme;
+    area: ImportArea;
     folderId: string | null;
     uri: string;
     fellBack: boolean;

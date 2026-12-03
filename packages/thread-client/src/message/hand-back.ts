@@ -1,4 +1,4 @@
-import { type ProjectId, parseContextUri, type UserId, type WorkId } from "@meridian/contracts";
+import { type ProjectId, parseToolAddress, type UserId, type WorkId } from "@meridian/contracts";
 import type { UserMessageBlock } from "@meridian/contracts/protocol";
 import {
   classifyFiletype,
@@ -35,44 +35,47 @@ export type ChatReferenceScope = {
 
 export function chatReferenceResolver(scope: ChatReferenceScope): ResolveReference {
   return ({ uri }) => {
-    const parsed = parseContextUri(uri);
-    if (!parsed.ok) return null;
-    const name = parsed.value.path.split("/").at(-1) ?? "";
+    const parsed = parseToolAddress(uri);
+    // A handed-back chip names a recorded tree entry, not a new tool path.
+    if (
+      !parsed ||
+      parsed.normalized !== uri ||
+      parsed.path.split("/").some((part) => part.startsWith("@"))
+    )
+      return null;
+    const name = parsed.path.split("/").at(-1) ?? "";
     const fileType = name.includes(".")
       ? filetypeForExtension(name.slice(name.lastIndexOf(".") + 1))
       : DEFAULT_FILETYPE;
     if (!fileType || classifyFiletype(fileType).kind === "unknown") return null;
-    const { scheme, authority } = parsed.value;
+    const { mount } = parsed;
     let owner: StableReferenceAuthority | null = null;
-    if (authority.kind === "lineage") {
-      if (scheme === "scratch" && scope.rootThreadRef === authority.rootThreadRef)
-        owner = {
-          kind: "lineage",
-          projectId: scope.projectId,
-          rootThreadId: scope.rootThreadId,
-          rootThreadRef: authority.rootThreadRef,
-        };
-    } else if (authority.kind === "chat") {
-      if (scheme === "uploads" && scope.chatRef === authority.chatRef)
+    if (mount.kind === "space") owner = { kind: "project", projectId: scope.projectId };
+    else if (mount.kind === "mount") return null;
+    else if (mount.kind === "home") owner = { kind: "user", userId: scope.userId };
+    else if (mount.kind === "uploads") {
+      if (mount.chatRef && scope.chatRef === mount.chatRef)
         owner = {
           kind: "chat",
           projectId: scope.projectId,
           chatId: scope.chatId,
-          chatRef: authority.chatRef,
+          chatRef: mount.chatRef,
         };
-    } else if (authority.kind === "work") {
-      if (scheme === "scratch" && authority.workHandle === scope.work.handle)
+    } else if (mount.owner?.kind === "work") {
+      if (mount.owner.workHandle === scope.work.handle)
         owner = {
           kind: "work",
           projectId: scope.projectId,
           workId: scope.work.id,
-          workHandle: scope.work.handle,
+          workHandle: mount.owner.workHandle,
         };
-    } else if (scheme !== "scratch" && scheme !== "uploads") {
-      owner =
-        scheme === "user"
-          ? { kind: "user", userId: scope.userId }
-          : { kind: "project", projectId: scope.projectId };
+    } else if (mount.owner?.kind === "chat" && mount.owner.chatRef === scope.rootThreadRef) {
+      owner = {
+        kind: "lineage",
+        projectId: scope.projectId,
+        rootThreadId: scope.rootThreadId,
+        rootThreadRef: mount.owner.chatRef,
+      };
     }
     return owner && { fileType, authority: owner };
   };

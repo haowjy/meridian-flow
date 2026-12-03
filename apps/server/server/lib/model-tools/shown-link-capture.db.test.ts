@@ -3,9 +3,10 @@ import type { LinkView } from "@meridian/contracts";
 import type { UserMessageBlock } from "@meridian/contracts/protocol";
 import type { ProjectId, ThreadId, TurnId, UserId } from "@meridian/contracts/runtime";
 import { type ToolContentPart, toolContentText } from "@meridian/contracts/threads";
-import { contextSources } from "@meridian/database/schema";
+import { projects } from "@meridian/database/schema";
 import type { SpelledLinkFact } from "@meridian/markup/links";
 import type { GenerateResult } from "@meridian-flow/runtime/gateway";
+import { eq } from "drizzle-orm";
 import { describe, expect, it } from "vitest";
 import { z } from "zod";
 import { createDrizzleModelEvidence } from "../../domains/collab/adapters/drizzle-model-evidence.js";
@@ -51,18 +52,18 @@ const TARGET = crypto.randomUUID();
 const HIDDEN = crypto.randomUUID();
 const DRAFT_ID = crypto.randomUUID();
 const DRAFT: LinkView = { kind: "draft", draftId: DRAFT_ID };
-const TARGET_URI = "user://target";
+const TARGET_URI = "~/target";
 
 const fact = (n: number): SpelledLinkFact => ({
   ref: `doc:${String(n).padStart(8, "0")}-0000-4000-8000-000000000000`,
-  address: `user://target-${n}`,
+  address: `~/target-${n}`,
 });
 
 function success(
   command: "read" | "insert",
   links: SpelledLinkFact[],
   view: LinkView = { kind: "live" },
-  holderUri = "user://source",
+  holderUri = "~/source",
 ): WriteOutcome {
   return {
     status: "success",
@@ -81,14 +82,14 @@ function readOnlyStore(documents: ContextDocument[]): ContextDocumentStore {
     documents.find((document) => document.name === path.replace(/\/$/, ""));
   return {
     transaction: (operation) => operation(),
-    contextSourceId: async () => "source",
-    existingContextSourceId: async () => "source",
+    listId: async () => "source",
+    existingTreeListId: async () => "source",
     resolveDocumentAt: async (_view, path) => found(at(path)) as never,
     resolveFolderAt: async (_view, path) =>
       (path === "" ? { kind: "found", node: null } : { kind: "not_found" }) as never,
     findDocumentById: async (_view, id) => {
       const document = documents.find((candidate) => candidate.id === id);
-      return document ? { contextSourceId: "source", document, path: document.name } : null;
+      return document ? { listId: "source", document, path: document.name } : null;
     },
     readSubtree: async () => null,
     listTree: async () => ({ folders: [], documents }),
@@ -187,7 +188,7 @@ async function harness(
         }),
         revision: "r1",
         locate: (_block: unknown, range: { start: number; end: number }) => range,
-        holder: { uri: `user://${names[documentId]}`, view: { kind: "live" } },
+        holder: { uri: `~/${names[documentId]}`, view: { kind: "live" } },
       },
     }),
     refreshDocumentProjection: async () => {},
@@ -270,11 +271,11 @@ async function harness(
     store: store_,
     writes: {} as never,
     userId: USER,
-    scheme: "user",
+    scheme: "home",
     documentSync: documentSync as never,
   });
   const port = createContextPortRouter({
-    sources: new Map([["user", { adapter, authority: { kind: "contextual" } }]]),
+    sources: new Map([["home", { adapter, authority: { kind: "contextual" } }]]),
     workAuthorities: new Map(),
   });
   const registrations = createModelToolRegistrations(deps).map(
@@ -307,7 +308,7 @@ const reference = (documentId: string, name: string) => ({
   kind: "document" as const,
   text: `@${name}`,
   documentId,
-  uri: `user://${name}`,
+  uri: `~/${name}`,
 });
 
 async function runTurn(
@@ -420,7 +421,7 @@ const rows: Array<{
     name: "a read records what it rendered, in the view it was spelled in",
     async act(check) {
       const h = await harness();
-      const { threadId, results } = await runTurn(h, [toolCall("read", { path: "user://source" })]);
+      const { threadId, results } = await runTurn(h, [toolCall("read", { path: "~/source" })]);
       check(JSON.stringify(results), "read output carries no host facts").not.toMatch(HOST_FACTS);
       return {
         store: h.store,
@@ -436,9 +437,9 @@ const rows: Array<{
       const { threadId, results } = await runTurn(h, [
         toolCall("write", {
           command: "insert",
-          path: "user://target",
+          path: "~/target",
           after: "h0",
-          from: { path: "user://source" },
+          from: { path: "~/source" },
         }),
       ]);
       check(results, "the write succeeded").toEqual([
@@ -474,8 +475,8 @@ const rows: Array<{
       const filler = "filler ".repeat(100);
       const grep = {
         entries: [
-          `h0|needle ${filler}[Secret](user://never-shown)`,
-          `h1|${"word ".repeat(22)}needle ${"word ".repeat(22)}[Cut through here](user://cut) ${filler}`,
+          `h0|needle ${filler}[Secret](~/never-shown)`,
+          `h1|${"word ".repeat(22)}needle ${"word ".repeat(22)}[Cut through here](~/cut) ${filler}`,
         ],
         links: [[fact(80)], [fact(81)]],
       };
@@ -486,7 +487,7 @@ const rows: Array<{
         .join("\n");
       check(output, "the left-out link is not in the output").not.toContain("never-shown");
       check(output, "the window cuts into the second link").toContain("[Cut…");
-      check(output, "its destination is cut off").not.toContain("user://cut)");
+      check(output, "its destination is cut off").not.toContain("~/cut)");
       check(await shown(windowed.store, plain.threadId, SOURCE), "windowed").toEqual([]);
       const whole = await harness({ grep });
       const verbose = await runTurn(whole, [
@@ -557,7 +558,7 @@ const rows: Array<{
             content: {
               toolCallId,
               toolName: "write",
-              content: [{ type: "text", text: "status: success\n\n[a](user://target-1)" }],
+              content: [{ type: "text", text: "status: success\n\n[a](~/target-1)" }],
               isError: false,
               metadata: {
                 documentRevisions: [{ documentId: TARGET, uri: TARGET_URI, revision: "r" }],
@@ -581,15 +582,11 @@ const rows: Array<{
       const paused = pausedRead();
       const h = await harness({ read: paused.wait });
       const controller = new AbortController();
-      const { threadId, results } = await runTurn(
-        h,
-        [toolCall("read", { path: "user://source" })],
-        {
-          signal: controller.signal,
-          pending: paused.pending,
-          during: async () => controller.abort(),
-        },
-      );
+      const { threadId, results } = await runTurn(h, [toolCall("read", { path: "~/source" })], {
+        signal: controller.signal,
+        pending: paused.pending,
+        during: async () => controller.abort(),
+      });
       paused.release();
       await new Promise((resolve) => setTimeout(resolve, 0));
       check(results, "no read result was persisted").toEqual([]);
@@ -601,7 +598,7 @@ const rows: Array<{
     async act(check) {
       const paused = pausedRead();
       const h = await harness({ read: paused.wait, readTimeoutMs: 20 });
-      const { threadId, results } = await runTurn(h, [toolCall("read", { path: "user://source" })]);
+      const { threadId, results } = await runTurn(h, [toolCall("read", { path: "~/source" })]);
       paused.release();
       await new Promise((resolve) => setTimeout(resolve, 0));
       check(
@@ -640,7 +637,7 @@ const rows: Array<{
                 shown: [
                   {
                     documentId: SOURCE,
-                    holderUri: "user://source",
+                    holderUri: "~/source",
                     view: { kind: "live" },
                     links: [fact(93)],
                   },
@@ -714,12 +711,12 @@ const rows: Array<{
     name: "a later reference failing keeps the earlier reference's read from becoming evidence",
     async act(check) {
       const h = await harness();
-      const reader = failingAt(h, "user://target");
+      const reader = failingAt(h, "~/target");
       const run = await runTurn(h, [], {
         userBlocks: [reference(SOURCE, "source"), reference(TARGET, "target")],
         referenceReader: reader,
       });
-      check(reader.reads, "the first reference was read").toEqual(["user://source"]);
+      check(reader.reads, "the first reference was read").toEqual(["~/source"]);
       check(run.outcome.status, "the run failed").toBe("error");
       check(run.requests, "the model was never asked").toBe(0);
       check(JSON.stringify(run.referenceBlocks), "no read saved").not.toContain("success");
@@ -776,7 +773,7 @@ const rows: Array<{
     async act(check) {
       const paused = pausedRead();
       const h = await harness({ read: paused.wait });
-      const run = await runTurn(h, [toolCall("read", { path: "user://source" })], {
+      const run = await runTurn(h, [toolCall("read", { path: "~/source" })], {
         pending: paused.pending,
         during: async (rig) => {
           await rig.send(rig.thread.id, "Also this", {
@@ -804,8 +801,8 @@ const rows: Array<{
     async act(check) {
       const paused = pausedRead();
       const h = await harness({ read: paused.wait });
-      const reader = failingAt(h, "user://hidden");
-      const run = await runTurn(h, [toolCall("read", { path: "user://source" })], {
+      const reader = failingAt(h, "~/hidden");
+      const run = await runTurn(h, [toolCall("read", { path: "~/source" })], {
         pending: paused.pending,
         referenceReader: reader,
         during: async (rig) => {
@@ -815,7 +812,7 @@ const rows: Array<{
           paused.release();
         },
       });
-      check(reader.reads, "the first adopted reference was read").toEqual(["user://target"]);
+      check(reader.reads, "the first adopted reference was read").toEqual(["~/target"]);
       check(JSON.stringify(run.referenceBlocks), "no adopted read saved").not.toContain("success");
       return { store: h.store, threadId: run.threadId, shown: { [TARGET]: [] } };
     },
@@ -825,16 +822,18 @@ const rows: Array<{
 describe("shown-link capture", () => {
   it("E-2: only results the model was shown become evidence", async () => {
     await seedThreadProject(db, USER, PROJECT);
-    const sourceId = crypto.randomUUID();
-    await db
-      .insert(contextSources)
-      .values({ id: sourceId, projectId: PROJECT, slug: "kb", scope: "project" });
+    const [space] = await db
+      .select({ id: projects.treeListId })
+      .from(projects)
+      .where(eq(projects.id, PROJECT));
+    const sourceId = space.id;
+
     for (const [id, name] of [
       [SOURCE, "source"],
       [TARGET, "target"],
       [HIDDEN, "hidden"],
     ] as const) {
-      await treeSeeder(db).document(sourceId, name, { id });
+      await treeSeeder(db).document(sourceId, `kb/${name}`, { id });
     }
     for (const row of rows) {
       const check = (actual: unknown, what: string) => expect.soft(actual, `${row.name}: ${what}`);

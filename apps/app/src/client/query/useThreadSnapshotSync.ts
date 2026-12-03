@@ -16,7 +16,7 @@ export type ThreadSnapshotSyncStatus = {
   snapshot: DeserializedThreadSnapshot | null;
   thread: DeserializedThreadSnapshot["thread"] | null;
   liveState: DeserializedThreadSnapshot["liveState"] | null;
-  actionRequired: DeserializedThreadSnapshot["actionRequired"] | null;
+  chatState: DeserializedThreadSnapshot["chatState"] | null;
   nextSeq: DeserializedThreadSnapshot["nextSeq"] | null;
   settled: boolean;
   isError: boolean;
@@ -57,7 +57,10 @@ export function useThreadSnapshotSync(threadId: string): ThreadSnapshotSyncStatu
     ...threadSnapshotQueryOptions(threadId, {
       accountSignal,
       accept(snapshot) {
-        if (snapshot.thread.id !== threadId || snapshot.thread.userId !== accountId) {
+        if (
+          snapshot.thread.id !== threadId ||
+          (snapshot.thread.userId !== accountId && snapshot.thread.visibility !== "space")
+        ) {
           throw new Error("Thread snapshot identity mismatch");
         }
         if (binding.sync.receive(snapshot) === "stale") {
@@ -131,7 +134,7 @@ export function useThreadSnapshotSync(threadId: string): ThreadSnapshotSyncStatu
     snapshot,
     thread: snapshot?.thread ?? null,
     liveState: snapshot?.liveState ?? null,
-    actionRequired: snapshot?.actionRequired ?? null,
+    chatState: snapshot?.chatState ?? null,
     nextSeq: snapshot?.nextSeq ?? null,
     settled,
     isError,

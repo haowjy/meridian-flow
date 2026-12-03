@@ -168,7 +168,6 @@ export async function seedWorkWithChats(
   chats = 1,
 ) {
   const seeded = await h.seedWork(label);
-  await h.raw`insert into context_sources(work_id,slug,scope) values (${seeded.workId},'scratch','work')`;
   await h.raw`delete from thread_works where thread_id=${seeded.threadId}`;
   await h.raw`delete from turns where thread_id=${seeded.threadId}`;
   await h.raw`delete from threads where id=${seeded.threadId}`;
@@ -186,7 +185,6 @@ export async function seedWorkWithChats(
 
 export async function openModelEditHarness(url: string) {
   const h = await openHarness(url);
-  await h.raw`update context_sources set slug='manuscript' where id=${h.ids.source}`;
   await h.raw`
     insert into works(project_id,created_by_user_id,name,handle,is_no_work)
     values (${h.ids.project},${h.ids.user},'No Work',null,true)`;
@@ -278,7 +276,7 @@ export async function state(h: Harness, threadId: string, documentId: string) {
 export async function documentsNamed(h: Harness, prefix: string) {
   return h.raw<{ id: string; name: string; deleted: boolean }[]>`
     select id, name, trashed_at is not null as deleted from tree_nodes
-    where context_source_id=${h.ids.source} and kind='document' and name like ${`${prefix}%`}
+    where list_id=${h.ids.source} and kind='document' and name like ${`${prefix}%`}
     order by name`;
 }
 
@@ -365,7 +363,7 @@ export async function runCases(probe: string, cases: readonly ModelEditCase[]): 
 export async function namePath(h: Harness, documentId: string) {
   const [{ stem }] = await h.raw<{ stem: string }[]>`
     select stem from tree_nodes where id=${documentId}`;
-  return `manuscript://${stem}`;
+  return `manuscript/${stem}`;
 }
 
 export async function seedCase(

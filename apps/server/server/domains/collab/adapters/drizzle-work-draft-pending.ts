@@ -60,11 +60,20 @@ export function createDrizzleWorkDraftPendingStore(db: Database): WorkDraftPendi
         folders: Number(row.folders),
       }));
     },
-    async countPendingInProject(projectId) {
+    async countPendingInProject(projectId, accountId) {
       const [row] = await currentDrizzleDb(db)
         .select({ count: sql<number>`coalesce(sum(${drafts.pendingDocumentCount}), 0)::int` })
         .from(drafts)
-        .where(eq(drafts.projectId, projectId));
+        .where(
+          and(
+            eq(drafts.projectId, projectId),
+            or(
+              isNotNull(drafts.workId),
+              sql`exists (select 1 from ${threads} where ${threads.draftId} = ${drafts.id}
+            and (${threads.visibility} = 'space' or ${threads.createdByUserId} = ${accountId}))`,
+            ),
+          ),
+        );
       return row?.count ?? 0;
     },
     async listDraftsChangingDocument({ projectId, documentId }) {

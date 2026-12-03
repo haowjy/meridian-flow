@@ -47,6 +47,7 @@ export type OpenDocument =
       kind: "tracked";
       documentId: string;
       scheme: ProjectContextTreeScheme;
+      mountAlias?: string;
       path: string;
       name: string;
       editable: true;
@@ -58,6 +59,7 @@ export type OpenDocument =
       kind: "viewer";
       documentId: string;
       scheme: ProjectContextTreeScheme;
+      mountAlias?: string;
       path: string;
       name: string;
       editable: false;

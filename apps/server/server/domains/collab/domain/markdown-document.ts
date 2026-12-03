@@ -80,8 +80,8 @@ export type MarkdownDocumentEngine = {
   ): Promise<Result<{ content: string; revision: string }, SyncError>>;
   readForExport(
     documentId: string,
-    scope: (links: HolderLinkScope) => DocumentLinkScope,
-  ): Promise<Result<string, SyncError>>;
+    scope: DocumentLinkScope | ((links: HolderLinkScope) => DocumentLinkScope),
+  ): Promise<Result<{ markdown: string; version: Uint8Array }, SyncError>>;
   readAsMarkdown(documentId: string): Promise<Result<string, SyncError>>;
   seedFromMarkdown(
     documentId: string,
@@ -325,13 +325,16 @@ export function createMarkdownDocumentEngine<Tx>(
           format.value.schemaType === "code" ? format.value.filetype : null,
           async (doc) => {
             const blocks = blocksOf(doc);
-            const links = await spelling(id, blocks);
-            return serializeForSchema(
-              blocks,
-              format.value.schemaType,
-              scope(links),
-              deps.exportCodec,
-            );
+            const markdown =
+              typeof scope === "function"
+                ? serializeForSchema(
+                    blocks,
+                    format.value.schemaType,
+                    scope(await spelling(id, blocks)),
+                    deps.exportCodec,
+                  )
+                : serializeForSchema(blocks, format.value.schemaType, scope);
+            return { markdown, version: encodeRoomVersion(doc.docs.shownVersion()) };
           },
         ),
       );

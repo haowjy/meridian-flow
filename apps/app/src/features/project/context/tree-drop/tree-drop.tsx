@@ -48,18 +48,13 @@ export type TreeDropState = "idle" | "over" | "refused";
 
 const SPRING_MS = 600;
 
-type Over = { key: string; refused: boolean; target: TreeDropTarget } | null;
+type Over = { key: string; refused: boolean; position?: ContextSiblingPosition };
 
 type ScopeValue = {
   routes: TreeDropRoutes;
-  over: Over;
-  enter(
-    key: string,
-    target: TreeDropTarget,
-    refused: boolean,
-    reveal: (() => void) | undefined,
-  ): void;
-  relight(key: string, target: TreeDropTarget, refused: boolean): void;
+  over: Over | null;
+  enter(over: Over, reveal: (() => void) | undefined): void;
+  relight(over: Over): void;
   leave(key: string): void;
   generation(): number;
 };
@@ -84,7 +79,7 @@ export function TreeDropScope({
   routes: TreeDropRoutes;
   children: ReactNode;
 }) {
-  const [over, setOver] = useState<Over>(null);
+  const [over, setOver] = useState<Over | null>(null);
   const counts = useRef(new Map<string, number>());
   const springs = useRef(new Map<string, ReturnType<typeof setTimeout>>());
   const generation = useRef(0);
@@ -96,14 +91,10 @@ export function TreeDropScope({
       springs.current.delete(key);
     };
     return {
-      enter(
-        key: string,
-        target: TreeDropTarget,
-        refused: boolean,
-        reveal: (() => void) | undefined,
-      ) {
+      enter(over: Over, reveal: (() => void) | undefined) {
+        const { key, refused } = over;
         counts.current.set(key, (counts.current.get(key) ?? 0) + 1);
-        setOver({ key, refused, target });
+        setOver(over);
         if (!refused && reveal && !springs.current.has(key))
           springs.current.set(
             key,
@@ -113,11 +104,11 @@ export function TreeDropScope({
             }, SPRING_MS),
           );
       },
-      relight(key: string, target: TreeDropTarget, refused: boolean) {
+      relight(over: Over) {
         setOver((current) =>
-          current?.key === key && current.refused === refused ? current : { key, refused, target },
+          current?.key === over.key && current.refused === over.refused ? current : over,
         );
-        if (refused) stopSpring(key);
+        if (over.refused) stopSpring(over.key);
       },
       leave(key: string) {
         const next = (counts.current.get(key) ?? 0) - 1;
@@ -192,11 +183,11 @@ function targetAt(target: TreeDropTarget, edges: RowEdges | undefined, event: Dr
 }
 
 export function useTreeDropTarget(
-  target: TreeDropTarget,
+  target: TreeDropTarget | { revealKey: string },
   options: { reveal?: () => void; edges?: RowEdges } = {},
 ): { dropProps: DropProps; dropState: TreeDropState; edge: DropEdge | null } {
   const scope = useContext(ScopeContext);
-  const key = treeDropTargetKey(target);
+  const key = "revealKey" in target ? target.revealKey : treeDropTargetKey(target);
   const held = useRef<{ generation: number; key: string } | null>(null);
   const latest = useRef({ target, scope, ...options });
   latest.current = { target, scope, ...options };
@@ -217,6 +208,7 @@ export function useTreeDropTarget(
 
   const resolve = useCallback((event: DragEvent, payload: Payload) => {
     const { target: own, edges } = latest.current;
+    if ("revealKey" in own) return { target: null, key: own.revealKey };
     const current = payload.kind === "entries" ? targetAt(own, edges, event) : own;
     return { target: current, key: treeDropTargetKey(current) };
   }, []);
@@ -248,18 +240,20 @@ export function useTreeDropTarget(
     (
       event: DragEvent,
       payload: Payload,
-      current: { target: TreeDropTarget; key: string },
-      verdict: EntriesVerdict,
+      current: { target: TreeDropTarget | null; key: string },
+      verdict?: EntriesVerdict,
     ) => {
       const currentScope = latest.current.scope;
       if (!currentScope) return;
-      const refused = verdict.kind === "refuse";
+      const refused = verdict?.kind === "refuse";
+      const position = current.target?.position;
+      const over = { key: current.key, refused, position };
       if (holding() !== current.key) {
         release();
         held.current = { generation: currentScope.generation(), key: current.key };
-        const reveal = current.target.position ? undefined : latest.current.reveal;
-        currentScope.enter(current.key, current.target, refused, reveal);
-      } else currentScope.relight(current.key, current.target, refused);
+        currentScope.enter(over, position ? undefined : latest.current.reveal);
+      } else currentScope.relight(over);
+      if (!verdict) return;
       showDragHint(current.key, verdict, event);
       if (refused) {
         event.dataTransfer.dropEffect = "none";
@@ -276,6 +270,10 @@ export function useTreeDropTarget(
       const payload = claim(event);
       if (!payload) return;
       const current = resolve(event, payload);
+      if (!current.target) {
+        if (payload.kind === "entries" && latest.current.reveal) show(event, payload, current);
+        return;
+      }
       const verdict = verdictFor(payload, current.target);
       if (verdict) show(event, payload, current, verdict);
       else release();
@@ -297,8 +295,9 @@ export function useTreeDropTarget(
         const payload = claim(event);
         if (!payload) return;
         const { target: dropped } = resolve(event, payload);
-        const verdict = verdictFor(payload, dropped);
         release();
+        if (!dropped) return;
+        const verdict = verdictFor(payload, dropped);
         if (!verdict || verdict.kind === "refuse") return;
         event.preventDefault();
         event.stopPropagation();
@@ -313,7 +312,7 @@ export function useTreeDropTarget(
   if (!scope) return { dropProps: NO_PROPS, dropState: "idle", edge: null };
   const over = scope.over;
   const lit = over?.key === key;
-  const position = over && !over.refused ? over.target.position : undefined;
+  const position = over && !over.refused ? over.position : undefined;
   const edge =
     position && "siblingId" in position && position.siblingId === options.edges?.siblingId
       ? (position.kind as DropEdge)

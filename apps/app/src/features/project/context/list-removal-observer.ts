@@ -5,10 +5,7 @@ import type {
 import type { DocumentSessionRegistryPort } from "@/core/editor/document-session-registry";
 import type { ProjectStandings } from "@/core/tree-list/project-standings";
 
-export type EndedSources = ReadonlySet<string>;
-
 export type ListRemovalObserver = {
-  setEndedSources(ended: EndedSources | null): void;
   stop(): void;
 };
 
@@ -28,7 +25,6 @@ export function observeListRemovals(input: {
 }): ListRemovalObserver {
   const { projectId, standings, removal, registry } = input;
   const cleared = new Set<string>();
-  let ended: EndedSources | null = null;
   let retained: string[] = [];
   let copies: ReadonlySet<string> = new Set();
   let askedToSignIn = false;
@@ -66,13 +62,9 @@ export function observeListRemovals(input: {
     const commands: RemovalCommand[] = [];
     for (const documentId of viewIds) {
       const standing = standings.standing(projectId, documentId);
-      const sourceEnded =
-        (standing.kind === "in-tree" || standing.kind === "in-trash") &&
-        ended?.has(standing.node.source) === true;
       if (
         standing.kind === "in-trash" ||
         standing.kind === "purged" ||
-        sourceEnded ||
         (status === "denied" && standings.inProjectList(projectId, documentId))
       )
         commands.push({ kind: "gone", projectId, documentId });
@@ -93,10 +85,6 @@ export function observeListRemovals(input: {
   const stop = standings.watch(projectId, refresh);
   refresh();
   return {
-    setEndedSources(next) {
-      ended = next;
-      refresh();
-    },
     stop() {
       stopped = true;
       stopRetained();

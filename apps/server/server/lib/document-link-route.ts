@@ -1,10 +1,9 @@
 import {
+  addressTitle,
   type CatalogDocument,
   type DocumentLinkAnswer,
-  documentTitleFromUri,
   type LinkResolution,
   type LinkView,
-  parseContextUri,
   parseLinkRef,
   type ResolveDocumentLinksRequest,
   ResolveDocumentLinksRequestSchema,
@@ -12,6 +11,8 @@ import {
   type ResolvedDocumentHref,
   resolveStoredLinkAddress,
 } from "@meridian/contracts";
+import { parseToolAddress } from "@meridian/contracts/address";
+import { sourcePathOf } from "@meridian/contracts/protocol";
 import type { DocumentId, ProjectId, UserId, WorkId } from "@meridian/contracts/runtime";
 import { createError } from "nitro/h3";
 import type { DocumentLinkScopes, Drafts } from "../domains/collab/index.js";
@@ -19,7 +20,7 @@ import type { DocumentLinkResolver } from "../domains/context/index.js";
 import type { UploadIdentityPort } from "../domains/context/uploads/index.js";
 import type { FileAccess } from "../domains/file-policy/index.js";
 import type { ProjectWorkAuthorityResolver } from "../domains/projects/domain/work-authority.js";
-import { requireProjectOwner } from "../domains/projects/index.js";
+import { requireSpaceRole } from "../domains/projects/index.js";
 import type { ProjectRepository } from "../domains/projects/ports/project-repository.js";
 import type { DocumentTrash } from "../domains/tree/ports/document-trash.js";
 import { throwContextWorkMissingHttpError } from "./context-error-http.js";
@@ -42,7 +43,7 @@ export async function handleDocumentLinkResolveRequest(
   input: { projectId: string; userId: UserId; request: ResolveDocumentLinksRequest },
 ): Promise<ResolveDocumentLinksResponse> {
   const { projectId, userId, request } = input;
-  await requireProjectOwner({ projects: deps.projectRepo }, projectId, userId);
+  await requireSpaceRole({ projects: deps.projectRepo }, projectId, userId, "read");
   const workId = request.rootThreadId ? null : (request.workId ?? null);
   if (
     workId &&
@@ -123,6 +124,7 @@ export async function handleDocumentLinkResolveRequest(
   const retainedIds = await deps.documentTrash.retained(
     projectId as ProjectId,
     refResolutions.flatMap(({ candidateId }) => (candidateId ? [candidateId] : [])),
+    userId,
   );
   for (const { index, resolution, candidateId } of refResolutions) {
     answers[index] = answerOf(
@@ -258,13 +260,13 @@ function answerOf(resolution: LinkResolution, trashedDocumentId?: string): Docum
       : { state: "gone", ...marks };
   }
   if (resolution.kind === "folder") {
-    const parsed = parseContextUri(resolution.folder.uri);
-    if (!parsed.ok) return { state: "gone" };
+    const parsed = parseToolAddress(resolution.folder.uri);
+    if (!parsed) return { state: "gone" };
     return {
       state: "folder",
       folder: {
         id: resolution.folder.folderId,
-        name: parsed.value.path.split("/").at(-1) ?? parsed.value.path,
+        name: parsed.path.split("/").at(-1) ?? parsed.path,
         uri: resolution.folder.uri,
       },
     };
@@ -276,15 +278,23 @@ function answerOf(resolution: LinkResolution, trashedDocumentId?: string): Docum
 type AheadMarks = { settled?: true };
 
 function describeDocument(document: CatalogDocument): DocumentAnswer | null {
-  const parsed = parseContextUri(document.uri);
-  if (!parsed.ok) return null;
-  const { scheme, path } = parsed.value;
+  const parsed = parseToolAddress(document.uri);
+  const source = document.unmounted
+    ? { scheme: "space", path: document.unmounted.path }
+    : parsed?.mount.kind === "mount"
+      ? { scheme: "space", path: parsed.path }
+      : parsed && sourcePathOf(parsed);
+  if (!source) return null;
+  const { scheme, path } = source;
   return {
     id: document.documentId,
     workId: document.owner.workId ?? null,
     ...(document.owner.rootThreadId ? { rootThreadId: document.owner.rootThreadId } : {}),
     ...(document.owner.chatThreadId ? { chatThreadId: document.owner.chatThreadId } : {}),
-    title: documentTitleFromUri(document.uri) ?? path,
+    title: addressTitle(document.unmounted ? path : document.uri) ?? path,
+    ...(document.unmounted
+      ? { unmounted: { id: document.unmounted.id, title: document.unmounted.title } }
+      : {}),
     scheme,
     path,
     uri: document.uri,

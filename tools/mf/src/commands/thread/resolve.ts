@@ -28,22 +28,7 @@ export async function resolveThreadId(
   if (embedded) return embedded.toLowerCase();
   if (parseThreadRef(raw)) {
     const projectId = await resolveProjectId(session, project);
-    try {
-      const thread = await session.request(
-        "GET",
-        apiProjectThreadByRefPath(projectId, raw),
-        undefined,
-        { decode: jsonResponse(threadSchema) },
-      );
-      return thread.id;
-    } catch (error) {
-      if (error instanceof CliError && error.code === "not_found") {
-        throw new CliError("not_found", `No live thread ${raw} in project ${projectId}`, {
-          hint: "Refs are per project: pass --project <id>, or use the thread id (`./mf thread list`).",
-        });
-      }
-      throw error;
-    }
+    return (await threadAtRef(session, projectId, raw)).id;
   }
   const { threads } = await session.request("GET", API_THREADS_PATH, undefined, {
     decode: jsonResponse(listThreadsResponseSchema),
@@ -61,4 +46,19 @@ export async function resolveThreadId(
       .map((thread) => ({ id: thread.id, ref: thread.ref, title: thread.title })),
     hint: "Use a longer prefix or the full id.",
   });
+}
+
+export async function threadAtRef(session: Session, projectId: string, ref: string) {
+  try {
+    return await session.request("GET", apiProjectThreadByRefPath(projectId, ref), undefined, {
+      decode: jsonResponse(threadSchema),
+    });
+  } catch (error) {
+    if (error instanceof CliError && error.code === "not_found") {
+      throw new CliError("not_found", `No live thread ${ref} in project ${projectId}`, {
+        hint: "Refs are per project: pass --project <id>, or use the thread id (`./mf thread list`).",
+      });
+    }
+    throw error;
+  }
 }

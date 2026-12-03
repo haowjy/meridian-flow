@@ -988,9 +988,9 @@ else
       it("serves the pending mode on the thread and the project list until switch-back or Stop", async () => {
         const rig = await manualFixture();
         const served = async () => {
-          const listed = (await rig.repos.threads.listByProject(rig.ids.project as never)).find(
-            (item) => item.id === rig.threadId,
-          );
+          const listed = (
+            await rig.repos.threads.listByProject(rig.ids.project as never, rig.ids.user as never)
+          ).find((item) => item.id === rig.threadId);
           const got = await rig.repos.threads.findById(rig.threadId);
           return [listed?.aiWriteMode, listed?.effectiveAiWriteMode, got?.effectiveAiWriteMode];
         };

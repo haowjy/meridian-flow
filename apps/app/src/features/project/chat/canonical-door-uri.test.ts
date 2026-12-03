@@ -8,7 +8,7 @@ describe("a chat door's catalog address", () => {
         { scheme: "scratch", path: "/duel/beats.md", workId: null, rootThreadId: "root" },
         { ownerRef: "c2" },
       ),
-    ).toBe("scratch://@c2/duel/beats.md");
+    ).toBe(".meridian/chats/c2/scratch/duel/beats.md");
   });
 
   it("spells a named Work's Scratch with its handle, not left bare", () => {
@@ -17,12 +17,12 @@ describe("a chat door's catalog address", () => {
         { scheme: "scratch", path: "/beats.md", workId: "arc" },
         { workHandle: "w1" },
       ),
-    ).toBe("scratch://@w1/beats.md");
+    ).toBe(".meridian/works/w1/scratch/beats.md");
   });
 
   it("leaves project areas plain", () => {
-    expect(canonicalDoorUri({ scheme: "manuscript", path: "/ch.md", workId: null }, {})).toBe(
-      "manuscript://ch.md",
+    expect(canonicalDoorUri({ scheme: "space", path: "/manuscript/ch.md", workId: null }, {})).toBe(
+      "manuscript/ch.md",
     );
   });
 

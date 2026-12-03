@@ -1,10 +1,13 @@
-import { type CanonicalContextAuthority, canonicalContextUri } from "@meridian/contracts";
+import { mountMode, visibleMountedPath } from "@meridian/contracts/address";
 import {
   canonicalLeaf,
   classifyFiletype,
   documentFilenameAt,
   type ParsedDocumentFilename,
   renderFilename,
+  type SourceOwnerHandle,
+  sourceAddress,
+  sourceMount,
 } from "@meridian/contracts/protocol";
 import type { DocumentId, ThreadId } from "@meridian/contracts/runtime";
 import { compareCatalogSiblings, LIVE } from "@meridian/project-tree";
@@ -20,7 +23,7 @@ import type {
 } from "../../../collab/index.js";
 import { createDocumentCreationAggregate, DocumentSyncError } from "../../../collab/index.js";
 import { type FileDestination, sourceDestination } from "../../../file-policy/index.js";
-import { LIVE_TREE, type TreeView } from "../../../tree/index.js";
+import type { TreeView } from "../../../tree/index.js";
 import { syncFault, writeOriginOf } from "../../context/collab-document-sync.js";
 import { joinPath, splitPath } from "../../context/paths.js";
 import {
@@ -56,7 +59,6 @@ import type {
   ThreadContextView,
   WriteProvenance,
 } from "../../ports/context-port.js";
-import { LineageScratchUnavailableError } from "../lineage-scratch-lifecycle.js";
 import { createContextFsCopyAdapter } from "./copy-adapter.js";
 import { binaryTrackedWriteFault } from "./create-target.js";
 import { fileRefOf } from "./file-ref.js";
@@ -70,7 +72,7 @@ function parseDocumentPath(
 ): Result<(ParsedDocumentFilename & { dir: string[] }) | null, AdapterFault> {
   const { dir, filename } = splitPath(path);
   if (!filename) return Ok(null);
-  const parsed = documentFilenameAt(scheme, path);
+  const parsed = documentFilenameAt(sourceAddress(scheme, path));
   return parsed.ok ? Ok({ dir, ...parsed.value }) : Err(parsed.error);
 }
 
@@ -92,8 +94,10 @@ export interface ContextFSDeps {
   documentCreation?: DocumentCreationAggregate;
   commandTransaction?: ContextCommandTransaction;
   scheme: ContextScheme;
-  holder: { projectId: string; authority?: CanonicalContextAuthority };
+  holder: { projectId: string; authority?: SourceOwnerHandle };
   placement: ContextPlacement;
+  mountedMode?: "read" | "edit";
+  projectId?: string;
   threadView?: ThreadContextView;
 }
 
@@ -108,6 +112,8 @@ export class ContextFS implements ContextSchemeAdapter {
   readonly name: string;
   readonly capabilities: SchemeCapabilities;
 
+  readonly mountedMode?: "read" | "edit";
+  readonly projectId?: string;
   private readonly links: ContextFSDeps["links"];
   private readonly store: ContextDocumentStore;
   private readonly writes: SourceTree;
@@ -119,7 +125,7 @@ export class ContextFS implements ContextSchemeAdapter {
   private readonly holder: ContextFSDeps["holder"];
 
   readonly tree: ContextTreeAdapter = {
-    sourceId: () => this.store.contextSourceId(),
+    sourceId: () => this.store.listId(),
     command: (input) => this.treeCommand(input),
     read: (input) => this.treeRead(input),
   };
@@ -127,7 +133,12 @@ export class ContextFS implements ContextSchemeAdapter {
 
   constructor(deps: ContextFSDeps) {
     this.links = deps.links;
-    this.capabilities = schemeCapabilities(deps.scheme);
+    this.mountedMode = deps.mountedMode;
+    this.projectId = deps.projectId;
+    this.capabilities =
+      deps.mountedMode === "read"
+        ? { ...schemeCapabilities(deps.scheme), writable: false }
+        : schemeCapabilities(deps.scheme);
     this.store = deps.store;
     this.writes = deps.writes;
     this.documentSync = deps.documentSync;
@@ -137,8 +148,6 @@ export class ContextFS implements ContextSchemeAdapter {
         run: (operation) => deps.store.transaction(() => operation({ draft: null })),
       },
       serializeThroughCallbacks: true,
-      mapThrownError: (error) =>
-        error instanceof LineageScratchUnavailableError ? { code: "not_found" } : undefined,
     });
     this.readView = deps.threadView;
     this.scheme = deps.scheme;
@@ -152,12 +161,13 @@ export class ContextFS implements ContextSchemeAdapter {
     });
     this.copy = createContextFsCopyAdapter({
       store: deps.store,
+      ...(deps.mountedMode ? { visiblePath: visibleMountedPath } : {}),
       writes: deps.writes,
       userId: deps.userId,
       documentCreation,
       documentSync: deps.documentSync,
       holderUri: (path) => this.holderUri(path),
-      folderUri: (path) => canonicalContextUri(this.scheme, path, this.holder.authority),
+      folderUri: (path) => sourceAddress(this.scheme, path, this.holder.authority).normalized,
     });
   }
 
@@ -170,22 +180,11 @@ export class ContextFS implements ContextSchemeAdapter {
     return found.kind === "found" ? found.node : null;
   }
 
-  private async findAddressedDocument(
-    view: TreeView,
-    path: string,
-  ): Promise<ContextDocument | null> {
-    const visible = await this.findDocumentAt(view, path);
-    if (visible || view.kind === "live") return visible;
-    const physical = await this.findDocumentAt(LIVE_TREE, path);
-    if (!physical) return null;
-    return (await this.store.findDocumentById(view, physical.id)) ? physical : null;
-  }
-
   async stat(path: string): Promise<Result<AdapterFileRef | null, AdapterFault>> {
     const parsed = parseDocumentPath(this.scheme, path);
     if (!parsed.ok) return parsed;
     const view = this.readTreeView();
-    const doc = parsed.value ? await this.findAddressedDocument(view, path) : null;
+    const doc = parsed.value ? await this.findDocumentAt(view, path) : null;
     if (!doc || !parsed.value) return Ok(null);
 
     return fileRefOf(doc, joinPath(parsed.value.dir.join("/"), doc.segment));
@@ -197,7 +196,7 @@ export class ContextFS implements ContextSchemeAdapter {
     const parsed = parseDocumentPath(this.scheme, path);
     if (!parsed.ok) return parsed;
     const view = this.readTreeView();
-    const doc = parsed.value ? await this.findAddressedDocument(view, path) : null;
+    const doc = parsed.value ? await this.findDocumentAt(view, path) : null;
     if (!doc) return Ok(null);
     if (doc.fileType !== null) {
       return {
@@ -220,11 +219,11 @@ export class ContextFS implements ContextSchemeAdapter {
     if (!parsed.ok) return parsed;
     if (!parsed.value) return Err({ code: "not_found" });
     return this.placement.run(options?.origin, async (_target, view) => {
-      const id = options?.documentId ?? (await this.findAddressedDocument(view, path))?.id;
+      const id = options?.documentId ?? (await this.findDocumentAt(view, path))?.id;
       if (!id) return Err({ code: "not_found" });
       const [located, sourceId] = await Promise.all([
         this.store.findDocumentById(view, id),
-        this.store.existingContextSourceId(),
+        this.store.existingTreeListId(),
       ]);
       if (!located) return Err({ code: "not_found" });
       const existing = located.document;
@@ -243,7 +242,7 @@ export class ContextFS implements ContextSchemeAdapter {
         return Ok({
           documentId: existing.id,
           markdown,
-          path: located.contextSourceId === sourceId ? located.path : null,
+          path: located.listId === sourceId ? located.path : null,
         });
       } catch (error) {
         if (error instanceof DocumentSyncError) return Err(syncFault(error.syncError));
@@ -254,11 +253,11 @@ export class ContextFS implements ContextSchemeAdapter {
 
   private holderUri(path: string): string {
     const { dir, filename } = splitPath(path);
-    return canonicalContextUri(
+    return sourceAddress(
       this.scheme,
       joinPath(dir.join("/"), canonicalLeaf(filename)),
       this.holder.authority,
-    );
+    ).normalized;
   }
 
   createTrackedDocument(
@@ -270,10 +269,15 @@ export class ContextFS implements ContextSchemeAdapter {
   }
 
   async locateDocument(documentId: string) {
-    const sourceId = await this.store.existingContextSourceId();
+    const sourceId = await this.store.existingTreeListId();
     if (!sourceId) return Ok(null);
     const located = await this.store.findDocumentById(this.readTreeView(), documentId);
-    if (!located || located.contextSourceId !== sourceId) return Ok(null);
+    if (
+      !located ||
+      located.listId !== sourceId ||
+      (this.mountedMode && !visibleMountedPath(located.path))
+    )
+      return Ok(null);
     return Ok({
       documentId: located.document.id,
       path: located.path,
@@ -339,14 +343,17 @@ export class ContextFS implements ContextSchemeAdapter {
     const entries: AdapterFileEntry[] = [];
     for (const sibling of siblings) {
       if ("folder" in sibling) {
+        const child = joinPath(path, sibling.folder.segment);
+        if (this.mountedMode && !visibleMountedPath(child)) continue;
         entries.push({
-          path: joinPath(path, sibling.folder.segment),
+          path: child,
           kind: "directory",
           folderId: sibling.folder.id,
         });
         continue;
       }
       const doc = sibling.document;
+      if (this.mountedMode && !visibleMountedPath(joinPath(path, doc.segment))) continue;
       const ref = fileRefOf(doc, joinPath(path, doc.segment));
       if (!ref.ok) return ref;
       const file = ref.value;
@@ -395,6 +402,7 @@ export class ContextFS implements ContextSchemeAdapter {
         const folder = folderPath(document.folderId);
         if (folder === null) return [];
         const path = joinPath(folder, document.segment);
+        if (this.mountedMode && !visibleMountedPath(path)) return [];
         const inPrefix = !prefix || path === prefix || path.startsWith(`${prefix}/`);
         return inPrefix && (!query.glob || query.glob(path)) ? [{ id: document.id, path }] : [];
       })
@@ -450,7 +458,7 @@ export class ContextFS implements ContextSchemeAdapter {
             path: document.path,
             documentId: document.id,
             revision,
-            readonly: access.get(document.id)?.level !== "edit",
+            readonly: !this.capabilities.writable || access.get(document.id)?.level !== "edit",
             matches: query.mode === "content" && match ? match.matches : [],
             ...(query.mode === "files_with_matches" ? {} : { matchCount }),
             ...(shown ? { shown } : {}),
@@ -467,10 +475,11 @@ export class ContextFS implements ContextSchemeAdapter {
     const view = this.readView;
     if (!view) return null;
     const reader = { threadId: view.threadId as ThreadId };
+    if (this.mountedMode) return { ...reader, destination: "live" };
     const at =
       decided ??
       view.destination ??
-      sourceDestination(view.writeMode, this.scheme, view.draftOwner);
+      sourceDestination(view.writeMode, mountMode(sourceMount(this.scheme)), view.draftOwner);
     return (decided || view.version !== "live") && at.kind === "draft"
       ? { ...reader, destination: "draft", draft: at.draftId }
       : { ...reader, destination: "live" };

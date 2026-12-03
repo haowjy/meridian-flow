@@ -33,7 +33,13 @@ const SYNC_TIMEOUT_MS = 15_000;
 
 const LIST_DOC = "s";
 
-type Connection = { doc: LoroDoc; socket: LoroSocket; room: string; sent: DocVersion };
+type Connection = {
+  doc: LoroDoc;
+  socket: LoroSocket;
+  room: string;
+  sent: DocVersion;
+  readOnly: boolean;
+};
 
 async function connect(session: Session, list: TreeListRef): Promise<Connection> {
   const socket = await LoroSocket.open(session);
@@ -61,7 +67,7 @@ async function connect(session: Session, list: TreeListRef): Promise<Connection>
         );
       await new Promise((done) => setTimeout(done, 20));
     }
-    return { doc, socket, room, sent: docVersion(doc) };
+    return { doc, socket, room, sent: docVersion(doc), readOnly: answer.permission === "read" };
   } catch (error) {
     socket.close();
     doc.free();
@@ -101,6 +107,7 @@ export class TreeList {
 
   async append(make: (writer: TreeWriter) => readonly TreeRecord[]): Promise<TreeRecord[]> {
     const { main } = this;
+    if (main.readOnly) throw new CliError("unavailable", "This tree is read-only.");
     const records = [...make(new TreeWriter(main.doc))];
     const update = withVector(main.sent, (from) => main.doc.export({ mode: "update", from }));
     main.sent = docVersion(main.doc);

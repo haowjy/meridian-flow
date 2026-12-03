@@ -107,7 +107,6 @@ export type CopyOutcome =
   | { kind: "replan" };
 
 export interface ContextCopyAdapter {
-  sourceId(): Promise<string | null>;
   /**
    * The source subtree of node `id`: the folder with every descendant in the folder's visible
    * order (empty folders included), or the one file. The node is found by its id wherever it

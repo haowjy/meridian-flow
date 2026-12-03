@@ -1,5 +1,5 @@
-import { type ContextSourceId, parseLinkRef } from "@meridian/contracts";
-import type { ContextUriScheme } from "@meridian/contracts/context-uri";
+import { parseLinkRef, type TreeListId } from "@meridian/contracts";
+import type { ProjectContextTreeScheme } from "@meridian/contracts/protocol";
 import { parseRequestId } from "@meridian/contracts/request-id";
 import type { DocumentId, ProjectId, UserId } from "@meridian/contracts/runtime";
 import type { Database } from "@meridian/database";
@@ -29,7 +29,7 @@ import {
   loadDocumentAddresses,
   ownerColumns,
   ownerFrom,
-  presentSourceId,
+  presentListId,
   resolveCanonicalAddress,
   sameCoordinates,
   sameOwner,
@@ -110,7 +110,7 @@ export class DrizzleLinkAheadRegistry implements LinkAheadRegistry {
             projectId: ProjectId | null;
             userId: UserId | null;
           }),
-          scheme: address.scheme,
+          mount: address.scheme,
           workId: address.workId,
           rootThreadId: address.rootThreadId,
           chatThreadId: address.chatThreadId,
@@ -126,7 +126,11 @@ export class DrizzleLinkAheadRegistry implements LinkAheadRegistry {
     for (const { aheadId, address, draftId, requested, targetDocumentId } of resolved) {
       const row = stored.get(aheadId);
       if (!row) throw new Error(`Ahead ref ${aheadId} has no row after its insert`);
-      const held = { ...row, owner: ownerFrom(row), scheme: row.scheme as ContextUriScheme };
+      const held = {
+        ...row,
+        owner: ownerFrom(row),
+        scheme: row.mount as ProjectContextTreeScheme,
+      };
       if (!sameCoordinates(address, held)) {
         onInvalid(
           new UnregistrableAheadRefError(
@@ -145,9 +149,9 @@ export class DrizzleLinkAheadRegistry implements LinkAheadRegistry {
       const view = draftId ? { kind: "draft" as const, draftId } : LIVE_TREE;
       const statusOf = async (view: TreeView, id: DocumentId) =>
         (await tree.identityStatus(view, [id])).get(id);
-      const idAt = async (view: TreeView, contextSourceId: ContextSourceId) => {
+      const idAt = async (view: TreeView, listId: TreeListId) => {
         const found = await tree.resolveDocumentAddress(view, {
-          contextSourceId,
+          listId,
           path: address.path,
         });
         return found.kind === "found" && found.node.kind === "document"
@@ -165,11 +169,11 @@ export class DrizzleLinkAheadRegistry implements LinkAheadRegistry {
         }
       }
       if (!live && !draft) {
-        const contextSourceId = await presentSourceId(tx, address);
-        if (!contextSourceId) continue;
-        live = await idAt(LIVE_TREE, contextSourceId);
+        const listId = await presentListId(tx, address);
+        if (!listId) continue;
+        live = await idAt(LIVE_TREE, listId);
         if (!live && draftId && !row.draftBindings[draftId]) {
-          const id = await idAt(view, contextSourceId);
+          const id = await idAt(view, listId);
           const status = id ? await statusOf(view, id) : null;
           if (status?.kind === "visible" && status.existsOnlyInDraft) draft = id;
         }
@@ -276,9 +280,9 @@ export class DrizzleLinkAheadRegistry implements LinkAheadRegistry {
     requireWriteKeys(writeKeysForLists(addresses.map(({ owner }) => owner)));
     const arrived = new Set(addresses.map(({ documentId }) => documentId));
     const sources = [
-      ...new Map(addresses.map((address) => [address.contextSourceId, address])).values(),
+      ...new Map(addresses.map((address) => [address.listId, address])).values(),
     ].map((address) => ({
-      source_id: address.contextSourceId,
+      source_id: address.listId,
       project_id: ownerColumns(address.owner).projectId,
       user_id: ownerColumns(address.owner).userId,
       scheme: address.scheme,
@@ -300,7 +304,7 @@ export class DrizzleLinkAheadRegistry implements LinkAheadRegistry {
       select r.ahead_id::text, r.path, a.source_id::text
       from link_ahead_refs r join arrivals a
         on r.project_id is not distinct from a.project_id
-        and r.user_id is not distinct from a.user_id and r.scheme = a.scheme
+        and r.user_id is not distinct from a.user_id and r.mount = a.scheme
         and r.work_id is not distinct from a.work_id
         and r.root_thread_id is not distinct from a.root_thread_id
         and r.chat_thread_id is not distinct from a.chat_thread_id
@@ -309,7 +313,7 @@ export class DrizzleLinkAheadRegistry implements LinkAheadRegistry {
     if (pending.length === 0) return 0;
     const reached = await createTreeReader(this.db).resolveDocumentAddresses(
       view,
-      pending.map((ref) => ({ contextSourceId: ref.source_id as ContextSourceId, path: ref.path })),
+      pending.map((ref) => ({ listId: ref.source_id as TreeListId, path: ref.path })),
     );
     const settled = new Map<string, string>();
     pending.forEach((ref, index) => {

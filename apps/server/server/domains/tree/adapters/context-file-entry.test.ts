@@ -5,7 +5,7 @@ const entryFor = (metadata: unknown) =>
   mapAuthoritativeFile({
     document: {
       id: "d1",
-      contextSourceId: "s1",
+      listId: "s1",
       folderId: null,
       name: "Chapter 1",
       fileType: "markdown",
@@ -14,7 +14,7 @@ const entryFor = (metadata: unknown) =>
       metadata,
     } as CatalogFileRow,
     scope: { kind: "project", projectId: "p1" } as never,
-    scheme: "manuscript",
+    scheme: "space",
     workId: null,
     workHandle: null,
     parentPath: [],

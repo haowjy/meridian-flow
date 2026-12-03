@@ -7,6 +7,7 @@ import {
   Files,
   Folder,
   FolderInput,
+  FolderOutput,
   FolderPlus,
   ImportIcon,
   type LucideIcon,
@@ -31,6 +32,7 @@ export type EntryAction =
   | "rename"
   | "move"
   | "copy"
+  | "extract-to-space"
   | "delete"
   | "restore";
 
@@ -63,6 +65,12 @@ const ENTRY_ACTIONS: readonly EntryActionSpec[] = [
   { action: "rename", label: <Trans>Rename</Trans>, icon: Pencil, group: "manage" },
   { action: "move", label: <Trans>Move…</Trans>, icon: FolderInput, group: "manage" },
   { action: "copy", label: <Trans>Copy to…</Trans>, icon: Copy, group: "manage" },
+  {
+    action: "extract-to-space",
+    label: <Trans>Extract to space…</Trans>,
+    icon: FolderOutput,
+    group: "manage",
+  },
   {
     action: "delete",
     label: <Trans>Trash</Trans>,

@@ -20,7 +20,7 @@ describe("normalizeLinkHref", () => {
   });
 
   it("keeps a Context URI and a scheme URL as written", () => {
-    expect(normalizeLinkHref("manuscript://The Second Gate")).toBe("manuscript://The Second Gate");
+    expect(normalizeLinkHref("manuscript/The Second Gate")).toBe("manuscript/The Second Gate");
     expect(normalizeLinkHref("https://example.com")).toBe("https://example.com");
   });
 });
@@ -51,12 +51,12 @@ const OLD_KAEL_ID = "00000000-0000-4000-8000-0000000000aa";
 const KAEL: ResolvedDocumentLink = {
   documentId: KAEL_ID,
   title: "Kael",
-  scheme: "manuscript",
-  path: "Kael.md",
-  uri: "manuscript://Kael.md",
+  scheme: "space",
+  path: "manuscript/Kael.md",
+  uri: "manuscript/Kael.md",
   workId: null,
 };
-const KAEL_LINK = { ref: `doc:${KAEL_ID}`, href: "manuscript://Kael.md" };
+const KAEL_LINK = { ref: `doc:${KAEL_ID}`, href: "/manuscript/Kael.md" };
 
 it("ignores the old generation answering late, after its waiter was carried", async () => {
   const resolution = createLinkAnswerCache();
@@ -93,7 +93,7 @@ it("keeps two refs sharing an href apart", async () => {
       );
     },
   });
-  const gone = { ref: `doc:${OLD_KAEL_ID}`, href: "manuscript://Kael.md" };
+  const gone = { ref: `doc:${OLD_KAEL_ID}`, href: "/manuscript/Kael.md" };
 
   resolution.request([KAEL_LINK, gone]);
   await vi.waitFor(() => expect(resolution.read(gone)?.state).toBe("gone"));
@@ -102,11 +102,11 @@ it("keeps two refs sharing an href apart", async () => {
     [
       {
         ref: KAEL_LINK.ref,
-        target: { kind: "scheme", addressKind: "document", uri: "manuscript://Kael.md" },
+        target: { kind: "address", addressKind: "document", uri: "/manuscript/Kael.md" },
       },
       {
         ref: gone.ref,
-        target: { kind: "scheme", addressKind: "document", uri: "manuscript://Kael.md" },
+        target: { kind: "address", addressKind: "document", uri: "/manuscript/Kael.md" },
       },
     ],
   ]);

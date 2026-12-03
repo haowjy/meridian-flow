@@ -65,6 +65,12 @@ A stored object (`documents.storage_url`) requires a MIME type. Text documents
 need neither column; purge clears both. Export chooses the output format rather
 than treating a missing stored MIME type as an imported binary's type.
 
+`document_successions` records a copied document's identity after Extract to Space.
+It is separate from `document_previous_locations`, which records where the same
+document used to sit. Only the live tree decides whether a succession applies:
+restoring the old document makes its identity win again. A hard delete of either
+document removes the row; Trash does not change it.
+
 Drizzle timestamp helpers use JS `Date` mode. The small set of string-mode
 columns is deliberate; do not extend it casually. Never bind a JS `Date` inside
 a raw `sql` fragment: use a typed comparator or an explicit timestamptz cast.
@@ -98,11 +104,12 @@ explicitly. Drafts carry no marker: soft delete leaves them alone and
 purge disposes of them. Each project has a locked Work row for the UI's
 “None” selection; it cannot be archived or deleted.
 
-`tree_lists` is the identity of a project's or an account's tree list: its id is the owner's
-`tree_list_id`, a column of its own made with the owner, and the `projects_` /
-`users_create_tree_list` triggers insert the row in the same statement. `project_id` / `user_id`
-name the owner, whose delete takes the row. So no document's or node's id is ever a list's; the
-list's records are the `tree:<list id>` room's snapshot row.
+`tree_lists` owns list identity. A project or account has a `tree_list_id` minted with
+its owner, and the create triggers insert the matching list row. Work and lineage
+Scratch instead get rows on demand. Exactly one of `project_id`, `user_id`, `work_id`
+and `root_thread_id` is set. Lineage lists have no thread foreign key. The snapshot
+is stored at `tree:<list id>` and deleted with the list. Chat attachments have a
+`documents` row and a finalized intake, but no list or tree node.
 `agent_edit_wid_counters` mints the model's `e<N>` write handles: one counter per document (or tree
 node) and chat, keyed `(document_id, thread_id)`, bumped in the write's transaction and shared by
 the document's text writes and its tree changes so Undo, Redo and `revert` order both by it.
@@ -170,3 +177,16 @@ revision and configuration and changes neither. The binding's configuration
 holds the resolved model, skill-content identities, and named-target revisions;
 execution identity comes from the thread binding. A level's file shadows the same name from a lower
 level; nothing narrower excludes a catalog entry.
+
+## Tree placement
+
+Each Space, account, Work Scratch and lineage Scratch has its own `tree_lists` identity.
+Nodes and previous locations use `list_id` to put a path inside that list. A null parent is
+the list root; a non-null live parent belongs to the same list. A waiting link is keyed by
+owner, mount and path, so paths such as `kb/note` are not coupled to a precreated folder.
+
+## Space membership
+
+The project insert trigger creates the owner membership atomically, including for
+fixtures. The partial unique index allows only one owner per Space. Transfer
+changes both membership rows and the project owner pointer in one transaction.

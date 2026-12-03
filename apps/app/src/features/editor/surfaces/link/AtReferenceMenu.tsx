@@ -1,6 +1,7 @@
 import { t } from "@lingui/core/macro";
 import { Trans } from "@lingui/react/macro";
-import { parseContextUri } from "@meridian/contracts/context-uri";
+import { parseToolAddress } from "@meridian/contracts/address";
+import { sourcePathOf } from "@meridian/contracts/protocol";
 import type { Editor } from "@tiptap/core";
 import { ChevronLeft, FilePlus2, FileText, Folder, Image } from "lucide-react";
 import { useSyncExternalStore } from "react";
@@ -133,9 +134,9 @@ export function ReferenceSuggestionMenu({
 
 function rowLocation(row: Exclude<ReferenceRow, { kind: "folder-mention" }>): string {
   if (row.kind !== "file") return row.location;
-  const parsed = parseContextUri(row.action.reference.uri);
-  if (!parsed.ok) return row.location;
-  return documentLocation(parsed.value.scheme, row.location);
+  const parsed = parseToolAddress(row.action.reference.uri);
+  const location = parsed && sourcePathOf(parsed);
+  return location ? documentLocation(location.scheme, row.location) : row.location;
 }
 
 function ReferenceIcon({ row }: { row: Exclude<ReferenceRow, { kind: "folder-mention" }> }) {

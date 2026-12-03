@@ -59,18 +59,21 @@ passes none and never prints those cards.
 Non-editor callers use `buildMessageDoc`: skills, prose and references are inline children of one
 paragraph, and authored newlines become `hardBreak` nodes, as in the composer.
 
-`serializeMessageDoc` reads plain JSON, preserving authored spacing and occurrence order. Image
-capability, upload intake, file type and ownership belong only to document references. Submitted
-identities deduplicate by kind, identity and URI, with document upload metadata taking
-precedence. Skills activate once per slug but every occurrence stays in the blocks. The walk
-exposes each reference through `onReference`, so the app projects its uploads without walking the
-document again.
+`serializeMessageDoc` reads plain JSON, emitting Markdown syntax for StarterKit blocks and inline
+marks (headings, lists, quotes, fenced code, bold, italic, strike, inline code, links) while
+preserving authored spacing and occurrence order. Empty block shells without authored text or chips
+emit nothing. Image capability, upload intake, file type and ownership belong only to document
+references. Submitted identities deduplicate by kind, identity and URI, with document upload
+metadata taking precedence. Skills activate once per slug but every occurrence stays in the blocks.
+The walk exposes each reference through `onReference`, so the app projects its uploads without
+walking the document again.
 
 **Hand-back is the inverse** (`message/hand-back.ts`). `composerDocFromHandedBack` turns handed-back
-`UserMessageBlock`s into one composer document (serializing it again gives the same blocks), and
-every prepend uses `prependMessageDoc`, failed-send Edit and Edit after Stop included. `chatReferenceResolver(scope)`
-builds a document chip only when the URI proves the owner against this chat; anything else comes
-back as link text. The limit and its fix are in [FUTURE](FUTURE).
+`UserMessageBlock`s into one composer document (formatted text returns as literal Markdown text, so
+re-sending produces the same blocks), and every prepend uses `prependMessageDoc`, failed-send Edit
+and Edit after Stop included. `chatReferenceResolver(scope)` builds a document chip only when the
+URI proves the owner against this chat; anything else comes back as link text. The limit and its fix
+are in [FUTURE](FUTURE).
 
 ## Turn reduction (`src/turns/`)
 
@@ -111,7 +114,7 @@ back as link text. The limit and its fix are in [FUTURE](FUTURE).
   reopening and re-ending a turn cannot launder it). At the first applied read after a stream end the
   turn's status and own text are compared with the read's. `forgottenBy` is neither compared nor a rewrite.
 - **Removal and dividers are fenced by seq.** `removeTurnsIn` keeps a tombstone at the frame's seq;
-  `ensureSwitchTurnIn` holds a divider (`HeldDividers`) at its seq. `applySnapshotTo` applies both with one
+  `ensureDividerTurnIn` holds system dividers (`HeldDividers`) at their seq. `applySnapshotTo` applies both with one
   rule, `seq < nextSeq` is covered: an older snapshot can neither bring back a removed turn nor drop a held
   divider, and a covering snapshot lists the stored turns itself.
 - **A missing anchor is never guessed.** A divider whose `prevTurnId` isn't in the store (user turns aren't
@@ -175,9 +178,9 @@ are the app's chat sends (`chat-submissions/`), queued `/compact` and write-mode
 
 The thread socket's client wire vocabulary is `subscribe`, `unsubscribe`, `pong`, `ask.answer`, `catalog.subscribe`
 and `catalog.unsubscribe`; its server vocabulary is `connected`, `subscribed`, `event`, `gap`, `error`, `ping`,
-`ask.answer.ok`, `ask.answer.error`, and the project channel's `context-sources-hint` (a source began, ended or changed access: ask the sources query again),
+`ask.answer.ok`, `ask.answer.error`, and the project channel's
 `draft-hint`, `agent-files-hint`, `mcp-connections-hint` and `project-chats-hint` (a chat's run, question or status changed, so its project's chat
-list is stale; a delete adds `removedChatIds`, a Work delete or the client's own post-reconnect replay adds `recheckTabs`, which also makes the client read the Works list, draft lists and sources again, since hints sent while the socket was down are lost). Turn cancellation is an HTTP operation through the
+list is stale; a delete adds `removedChatIds`, a Work delete or the client's own post-reconnect replay adds `recheckTabs`, which also makes the client read the Works and draft lists again, since hints sent while the socket was down are lost). Turn cancellation is an HTTP operation through the
 injected `cancelTurn` port. Keep these names aligned with `@meridian/contracts/protocol`.
 
 **Every client message except `pong` carries a `requestId`** (`r1`, `r2`, ..., a counter per `ThreadSocketClient`).

@@ -7,57 +7,20 @@ for Discard, and `undoApply` / `restoreDiscard` for their Undo. The text half is
 ## The tree cut
 
 A press's tree half is the package's `applyDraft` (`adapters/drizzle-apply-tree.ts`), run with
-`treeListStore.submit` in the list that holds the document (`tree_node_ids.list_id`: the
-project's, or the account's for `user://`), in the press's own transaction. Its `only` is the
+`treeListStore.submit` on the project's list in the press's own transaction. Its `only` is the
 document's item: the pending records made on it, and a drafted delete of a folder above it that
 took it along; the package adds what they stand on (`prerequisites`): the drafted creates of
 the nodes they need, and, for each Work-created folder above where a record acts, that folder's
 last drafted delete or restore before the record, so the folder lands as it stood when the record
 was drafted (a card Undo of its restore then finds it in live). A folder's delete drafted after
 the document left it, or after the record, stays pending. Earlier records on the same facts come
-too. The press carries `saw`: the cut the draft list read its rows at (each list's id and
+too. The press carries `saw`: the cut the draft list read its rows at (the project list's id and
 version vector, read before the rows; `treeCutOf`). A record admitted after it stays pending
-(`after_press`); a cut naming another list (one rebuilt under a new id) is no cut, and a scope left
-out is the server's own cut. A record in the cut that the server's list does not hold yet stays
+(`after_press`); a cut naming another list (one rebuilt under a new id) is no cut, and an omitted cut uses the server's own. A record in the cut that the server's list does not hold yet stays
 pending too: no cut refuses the press.
 
 ## Owners
 
-**A tree command is judged by every owner its effect touches.** A press's Apply and its Undo change
-notes that may be another Work's or a chat lineage's, not the draft's. One thing says which
-sources a record changes: the replay that places it (`Change.sources`, `packages/project-tree`).
-The server never works it out from parent chains. Under the write keys, the command reads the sources named by the affected lists'
-records and those sources' owner lifecycles (`readTreeJudge`).
-It can judge any source the replay reaches, including one that holds a folder
-moved since Apply. A missing account key restarts the transaction before it
-settles text or tree records.
-
-| Source | Judge | Apply's item | Undo |
-|---|---|---|---|
-| No row (a Work or chat purged) | `gone` | `left_out purged`, the record stays pending | `left_out purged` for the node |
-| Work archived or deleted; chat lineage with no live member | `closed` with `why` | stays pending, out of the press's items | held |
-| Anything else: an open Work or chat, a project source, the account's files | open | lands | taken back |
-
-Every source has a row while it exists, the account's files included. To the
-tree replay both `gone` and `closed` mean the record stays out. The server
-uses the same judge to tell a closed source from one that was purged.
-
-`applyDraft` and `undoApply` take that predicate: a record whose effect would change a closed
-source stays pending, and the plan is made again without it, so nothing that commits touches a
-closed owner's notes. A record standing on a held one is `closed` too, with that source, so a note
-whose folder's create is in archived notes says so and not `needs`. A press leaves such an item
-out of its items, the rest landing. The press result names items moved to Trash by this Apply so its Undo notice can count them.
-Apply never restores: a document the writer trashed has its text
-skipped and its drafted moves and renames wait until a Trash restore.
-
-The file policy's own owner reader (`loadPhysicalOwnership`, `file-policy/adapters/drizzle-file-facts.ts`)
-stays separate: a grant is about a document's content where it stands now, live's placement
-first, while a tree command's owners come from where its records put things. Sharing it would
-bring back the miss of move destinations and folders.
-
-**The day-30 purge** (`recovery.purgeDiscards`, `adapters/drizzle-discard-purge.ts`, run hourly
-beside `purgeWorks` and `purgeDocuments`) deletes each press and unpress command row past 30
-days, which cascades its `press_changes` rows; an Undo after that finds no press and takes nothing
-back. A created document a Discard put in Trash is Trash's to purge, on Trash's clock; a drafted
-create no view shows (a purged Work's) the tree purges on its own (`purgeUnviewed`). The tree's
-`discarded` settlements stay.
+Apply, Discard and their press Undos write only to the Work's owning Space list.
+Scratch and Home do not enter a draft press. A card or model Undo of a live Scratch
+edit checks the list's Work or lineage under the project write key.

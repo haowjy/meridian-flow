@@ -1,21 +1,28 @@
-import type { Project } from "@meridian/contracts/projects";
+import {
+  PROJECT_TEMPLATES,
+  type Project,
+  type ProjectCounts,
+  type SpaceRole,
+} from "@meridian/contracts/projects";
 import type { ProjectId, UserId } from "@meridian/contracts/runtime";
 import type { Database } from "@meridian/database";
-import { projects } from "@meridian/database/schema";
-import { and, desc, eq, ilike, isNull, or } from "drizzle-orm";
+import { documentBlockRooms, projects, spaceMembers } from "@meridian/database/schema";
+import { LIVE, ROOT, SYSTEM_ACTOR } from "@meridian/project-tree";
+import { and, count, desc, eq, ilike, inArray, isNull, or, sql } from "drizzle-orm";
 import {
   currentDrizzleDb,
   runInDrizzleTransaction,
 } from "../../../../shared/drizzle-transaction.js";
 import { isUuid } from "../../../../shared/uuid.js";
-import { provisionProjectSources } from "../../../context/index.js";
 import type { FileAccessChanges } from "../../../file-policy/index.js";
+import { LIVE_TREE, type TreeListStore, visibleDocuments } from "../../../tree/index.js";
 import type {
   CreateProjectInput,
   ListProjectsOptions,
   ProjectRepository,
 } from "../../ports/project-repository.js";
-import { DEFAULT_PROJECT_TITLE, nextProjectSlug } from "./shared.js";
+
+const DEFAULT_PROJECT_TITLE = "Untitled Project";
 
 type ProjectRow = typeof projects.$inferSelect;
 function mapProject(row: ProjectRow): Project {
@@ -23,7 +30,6 @@ function mapProject(row: ProjectRow): Project {
     id: row.id,
     userId: row.userId,
     name: row.name,
-    slug: row.slug,
     systemPrompt: row.systemPrompt,
     settings: row.settings,
     lastActivityAt: row.lastActivityAt.toISOString(),
@@ -34,6 +40,7 @@ function mapProject(row: ProjectRow): Project {
 }
 export interface DrizzleProjectRepositoryDeps {
   db: Database;
+  treeLists: Pick<TreeListStore, "submit">;
   fileAccessChanges: Pick<FileAccessChanges, "publish">;
   ensureNoWork: (projectId: ProjectId) => Promise<unknown>;
 }
@@ -50,25 +57,33 @@ export function createDrizzleProjectRepository(
         async () => {
           const title = input.title?.trim() || DEFAULT_PROJECT_TITLE;
           const tx = currentDrizzleDb(db);
-          const reserved = await tx
-            .select({ slug: projects.slug })
-            .from(projects)
-            .where(eq(projects.userId, input.userId));
           const [row] = await tx
             .insert(projects)
             .values({
               id,
               userId: input.userId,
               name: title,
-              slug: nextProjectSlug(
-                title,
-                reserved.map((row) => row.slug),
-              ),
               systemPrompt: input.description ?? null,
             })
             .returning();
           if (!row) throw new Error("Failed to create project");
-          await provisionProjectSources(db, row.id);
+          const folders = PROJECT_TEMPLATES[input.template ?? "book"];
+          if (folders.length > 0) {
+            await deps.treeLists.submit({
+              lists: [{ kind: "project", projectId: row.id }],
+              make: ([{ writer }]) => {
+                writer.createAll(
+                  LIVE,
+                  SYSTEM_ACTOR,
+                  folders.map((name) => ({
+                    kind: "folder",
+                    name,
+                    parent: ROOT,
+                  })),
+                );
+              },
+            });
+          }
           await deps.ensureNoWork(row.id);
           return mapProject(row);
         },
@@ -83,41 +98,79 @@ export function createDrizzleProjectRepository(
         .limit(1);
       return row ? mapProject(row) : null;
     },
-    async findLiveByOwnerSlug(userId: UserId, slug: string): Promise<Project | null> {
+    async findForMember(id, userId, includeDeleted) {
+      if (!isUuid(id) || !isUuid(userId)) return null;
       const [row] = await currentDrizzleDb(db)
-        .select()
+        .select({ project: projects, role: spaceMembers.role })
         .from(projects)
-        .where(
-          and(eq(projects.userId, userId), eq(projects.slug, slug), isNull(projects.deletedAt)),
-        )
-        .limit(1);
-      return row ? mapProject(row) : null;
-    },
-    async listByUser(userId: UserId, opts?: ListProjectsOptions): Promise<Project[]> {
-      const where = opts?.includeDeleted
-        ? eq(projects.userId, userId)
-        : and(eq(projects.userId, userId), isNull(projects.deletedAt));
-      const rows = await currentDrizzleDb(db)
-        .select()
-        .from(projects)
-        .where(where)
-        .orderBy(desc(projects.lastActivityAt));
-      return rows.map(mapProject);
-    },
-    async search(userId: UserId, query: string): Promise<Project[]> {
-      const pattern = `%${query}%`;
-      const rows = await currentDrizzleDb(db)
-        .select()
-        .from(projects)
+        .innerJoin(spaceMembers, eq(spaceMembers.spaceId, projects.id))
         .where(
           and(
-            eq(projects.userId, userId),
+            eq(projects.id, id),
+            eq(spaceMembers.userId, userId),
+            includeDeleted ? undefined : isNull(projects.deletedAt),
+          ),
+        );
+      return row ? { ...mapProject(row.project), role: row.role } : null;
+    },
+    async listByUser(
+      userId: UserId,
+      opts?: ListProjectsOptions,
+    ): Promise<Array<Project & ProjectCounts & { role: SpaceRole }>> {
+      const tx = currentDrizzleDb(db);
+      const pattern = opts?.search ? `%${opts.search}%` : null;
+      const rows = await tx
+        .select({ project: projects, role: spaceMembers.role })
+        .from(projects)
+        .innerJoin(spaceMembers, eq(spaceMembers.spaceId, projects.id))
+        .where(
+          and(
+            eq(spaceMembers.userId, userId),
             isNull(projects.deletedAt),
-            or(ilike(projects.name, pattern), ilike(projects.systemPrompt, pattern)),
+            pattern
+              ? or(ilike(projects.name, pattern), ilike(projects.systemPrompt, pattern))
+              : undefined,
           ),
         )
         .orderBy(desc(projects.lastActivityAt));
-      return rows.map(mapProject);
+      if (rows.length === 0) return [];
+
+      const projectIds = rows.map(({ project }) => project.id);
+      const live = visibleDocuments(LIVE_TREE);
+      const totals = await tx
+        .select({
+          projectId: projects.id,
+          documentCount: count(),
+          wordCount: sql<number>`coalesce(sum(${documentBlockRooms.wordCount}), 0)`.mapWith(Number),
+        })
+        .from(projects)
+        .innerJoin(live, eq(live.listId, projects.treeListId))
+        .leftJoin(documentBlockRooms, eq(documentBlockRooms.documentId, live.id))
+        .where(
+          and(
+            inArray(projects.id, projectIds),
+            sql`${live.id} NOT IN (
+              WITH RECURSIVE agent_nodes(id, list_id) AS (
+                SELECT t.id, t.list_id FROM tree_nodes t
+                JOIN projects p ON p.tree_list_id = t.list_id
+                WHERE ${inArray(sql`p.id`, projectIds)} AND t.parent_id IS NULL
+                  AND t.segment = '.agents' AND t.kind = 'folder' AND t.trash_record IS NULL
+                UNION ALL
+                SELECT t.id, t.list_id FROM tree_nodes t
+                JOIN agent_nodes a ON t.parent_id = a.id AND t.list_id = a.list_id
+                WHERE t.trash_record IS NULL
+              )
+              SELECT id FROM agent_nodes
+            )`,
+          ),
+        )
+        .groupBy(projects.id);
+      const counts = new Map(totals.map(({ projectId, ...total }) => [projectId, total]));
+      return rows.map(({ project, role }) => ({
+        ...mapProject(project),
+        role,
+        ...(counts.get(project.id) ?? { documentCount: 0, wordCount: 0 }),
+      }));
     },
     async rename(id: ProjectId, title: string): Promise<Project> {
       const rename = async () => {

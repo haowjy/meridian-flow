@@ -8,7 +8,8 @@ export function getRouter() {
     routeTree,
     parseSearch: parseBrowserSearch,
     stringifySearch: stringifyBrowserSearch,
-    scrollRestoration: ({ location }) => !location.pathname.startsWith("/p/"),
+    scrollRestoration: ({ location }) =>
+      !location.pathname.startsWith("/spaces/") && !location.pathname.startsWith("/p/"),
     defaultPendingMinMs: 0,
     defaultErrorComponent: LoadFailure,
   });

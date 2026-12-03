@@ -1,5 +1,5 @@
 import type { CommandId } from "@meridian/contracts";
-import type { ProjectDto } from "@meridian/contracts/projects";
+import { isProjectTemplate, type ProjectDto } from "@meridian/contracts/projects";
 import { type CreateProjectRequest, serializeTransport } from "@meridian/contracts/protocol";
 import { createError, defineEventHandler, readBody } from "nitro/h3";
 
@@ -19,6 +19,9 @@ export default defineEventHandler(async (event) => {
   if (!body.title?.trim()) {
     throw createError({ statusCode: 400, message: "title is required" });
   }
+  if (body.template !== undefined && !isProjectTemplate(body.template)) {
+    throw createError({ statusCode: 400, message: "Unknown project template" });
+  }
   const id = parseOptionalRequestId(body.id, "id") ?? crypto.randomUUID();
 
   const { project } = await runRouteCommand<{ status: "done"; project: ProjectDto }>(
@@ -32,6 +35,7 @@ export default defineEventHandler(async (event) => {
           userId,
           title: body.title?.trim(),
           description: body.description ?? null,
+          template: body.template,
         }),
       ),
     }),

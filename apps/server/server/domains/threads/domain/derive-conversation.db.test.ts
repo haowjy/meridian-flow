@@ -1,8 +1,10 @@
 import { NO_OVERRIDES } from "@meridian/contracts/threads";
+import { conformanceUserValues } from "@meridian/database/__test-support__/db-fixtures";
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
 import { createInMemoryLevelFiles } from "../../../test-support/in-memory-level-files.js";
 import { createQuietDrizzleJournalWriter } from "../../../test-support/journal-writer.js";
 import { waitForWrite } from "../../../test-support/lock-interleave.js";
+import { createProjectRepositoryForTest } from "../../projects/test-support/project-repository.js";
 import { turnGraph } from "../ports/turn-graph.js";
 import {
   resetThreadWorkRaceFixture,
@@ -46,23 +48,7 @@ else
     afterAll(() => db.close());
 
     async function setupSource() {
-      const project = {
-        id: ids.projectId,
-        userId: ids.userId,
-        name: "Work Lifecycle Race",
-        slug: "work-lifecycle-race",
-        systemPrompt: null,
-        settings: {},
-        lastActivityAt: new Date().toISOString(),
-        createdAt: new Date().toISOString(),
-        updatedAt: new Date().toISOString(),
-        deletedAt: null,
-      };
-      const projects = {
-        async findById(projectId: string) {
-          return projectId === ids.projectId ? project : null;
-        },
-      };
+      const projects = createProjectRepositoryForTest({ db });
       const levels = createInMemoryLevelFiles();
       const agentCatalog = createBoundAgentCatalog({
         offeredModels: [],
@@ -162,6 +148,65 @@ else
       });
     }
 
+    it("forks a shared chat into a fresh private lineage for both creators and collaborators", async () => {
+      const { source, deps, agentCatalog, levels, firstTurn } = await setupSource();
+      const actor = crypto.randomUUID();
+      await db.insert(schema.users).values(conformanceUserValues(actor, "collaborator-fork"));
+      await db
+        .insert(schema.spaceMembers)
+        .values({ spaceId: source.projectId, userId: actor, role: "edit" });
+      levels.write(
+        "user",
+        "agents/collaborator.md",
+        "---\nname: Collaborator\nmode: primary\n---\n\nCollaborator prompt.",
+      );
+      await agentCatalog.savePackages(actor, { packages: [{ level: "user", folder: "" }] });
+      const selected = (await agentCatalog.list(actor, {})).agents.find(
+        ({ slug }) => slug === "collaborator",
+      )?.selection;
+      if (!selected) throw new Error("The collaborator's Agent was not saved");
+      const input = {
+        id: crypto.randomUUID(),
+        threadId: source.id,
+        userId: actor,
+        originTurnId: firstTurn.id,
+        agentSelection: selected,
+      };
+      await expect(forkThreadAgent(deps, input)).rejects.toBeInstanceOf(DerivedSourceNotFoundError);
+      await db
+        .update(schema.threads)
+        .set({ visibility: "space" })
+        .where(eq(schema.threads.id, source.id));
+      const child = await repos.threads.createSubagent({
+        userId: source.userId,
+        projectId: source.projectId,
+        aiWriteMode: "draft",
+        rootThreadId: source.id,
+        parentThreadId: source.id,
+        originTurnId: firstTurn.id,
+        spawnDepth: 1,
+      });
+      expect(child.visibility).toBe("space");
+      const ownFork = await createFork(source, deps, { originTurnId: firstTurn.id });
+      expect(ownFork.thread).toMatchObject({
+        visibility: "private",
+        rootThreadId: ownFork.thread.id,
+        userId: source.userId,
+      });
+      expect(ownFork.thread.draftId).not.toBe(source.draftId);
+      const fork = await forkThreadAgent(deps, input);
+      expect(fork.thread).toMatchObject({
+        id: input.id,
+        userId: actor,
+        visibility: "private",
+        rootThreadId: input.id,
+        initialPromptBakeId: null,
+        agentName: "Collaborator",
+      });
+      expect(fork.thread.draftId).not.toBe(source.draftId);
+      expect((await revisions.readThreadBinding(fork.thread.id))?.invocationOverlay).toBeNull();
+    });
+
     it("hides missing and unowned source threads as not found", async () => {
       const fixture = await setupSource();
       await expect(
@@ -230,7 +275,7 @@ else
         sequence: 0,
         content: {
           type: "media",
-          ref: { documentId: crypto.randomUUID(), uri: "scratch://fork-history.png" },
+          ref: { documentId: crypto.randomUUID(), uri: ".meridian/scratch/fork-history.png" },
           mediaType: "image/png",
           sizeBytes: 5,
           name: "fork-history.png",
@@ -767,6 +812,7 @@ else
         },
         modelRequestDebug: runtime.deps.modelRequestDebug,
         toolRegistry: runtime.deps.toolRegistry,
+        compactionPolicyFor: runtime.deps.compactionPolicyFor,
         config: { model: model.id },
       });
       const brief = await generateHandoffBrief(

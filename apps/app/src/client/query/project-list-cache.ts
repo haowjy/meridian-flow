@@ -1,14 +1,20 @@
-import type { ProjectDto as Project } from "@meridian/contracts/projects";
+import type { ProjectDto as Project, ProjectListItem } from "@meridian/contracts/projects";
 import type { QueryClient } from "@tanstack/react-query";
 
 import { projectQueryKeys } from "./project-query-keys";
 
 export function upsertProjectInList(client: QueryClient, project: Project): void {
-  client.setQueryData<Project[] | null>(projectQueryKeys.list, (prev) => {
+  client.setQueryData<ProjectListItem[] | null>(projectQueryKeys.list, (prev) => {
     const list = prev ?? [];
     if (list.some((p) => p.id === project.id)) {
-      return list.map((entry) => (entry.id === project.id ? project : entry));
+      return list.map((entry) => (entry.id === project.id ? { ...entry, ...project } : entry));
     }
-    return [project, ...list];
+    return [{ ...project, role: "owner", documentCount: 0, wordCount: 0 }, ...list];
   });
+}
+
+export function removeProjectFromList(client: QueryClient, projectId: string): void {
+  client.setQueryData<ProjectListItem[] | null>(projectQueryKeys.list, (prev) =>
+    prev ? prev.filter((entry) => entry.id !== projectId) : prev,
+  );
 }

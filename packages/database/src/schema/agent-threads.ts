@@ -19,6 +19,7 @@ import type {
   PrefixCachePredictionReason,
   PrefixCachePredictionState,
   PriceSource,
+  ThreadVisibility,
 } from "@meridian/contracts/threads";
 import type { AiWriteMode, ThreadWorkBinding } from "@meridian/contracts/works";
 import { sql } from "drizzle-orm";
@@ -59,6 +60,7 @@ export const threads = pgTable(
       .$type<UserId>()
       .notNull()
       .references(() => users.id, { onDelete: "cascade" }),
+    visibility: text("visibility").$type<ThreadVisibility>().notNull().default("private"),
     title: text("title").notNull().default(""),
     ref: text("ref"),
     kind: text("kind").notNull().default("primary"),
@@ -95,6 +97,7 @@ export const threads = pgTable(
       .references(() => works.id, { onDelete: "set null" }),
   },
   (table) => [
+    check("threads_visibility_valid", sql`${table.visibility} IN ('private', 'space')`),
     unique("threads_project_id_unique").on(table.projectId, table.id),
     uniqueIndex("threads_project_ref")
       .on(table.projectId, table.ref)

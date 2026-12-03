@@ -13,12 +13,21 @@ export type PaneHeaderProps = {
   actions?: ReactNode;
   leading?: ReactNode;
   notice?: ReactNode;
+  className?: string;
 };
 
-export function PaneHeader({ title, left, right, actions, leading, notice }: PaneHeaderProps) {
+export function PaneHeader({
+  title,
+  left,
+  right,
+  actions,
+  leading,
+  notice,
+  className,
+}: PaneHeaderProps) {
   const leftToggle = left && !left.open;
   return (
-    <div className="tab-band shrink-0">
+    <div className={cn("tab-band shrink-0", className)}>
       <header className="flex h-full items-center gap-x-1 pr-2">
         {leftToggle ? <PanelToggleSpacer /> : null}
         {leading ? (

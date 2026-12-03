@@ -23,9 +23,7 @@ export interface DraftPlacement {
   userId: UserId;
 }
 
-export type ContextPlacement =
-  | { kind: "live"; draft?: DraftPlacement }
-  | ({ kind: "draft" } & DraftPlacement);
+export type ContextPlacement = { kind: "live" } | ({ kind: "draft" } & DraftPlacement);
 
 export function createPlacement(
   placement: ContextPlacement,
@@ -37,7 +35,7 @@ export function createPlacement(
   },
 ) {
   const { tree, executor, documentSync, scheme } = deps;
-  const draftOwner = placement.kind === "draft" ? placement : placement.draft;
+  const draftOwner = placement.kind === "draft" ? placement : undefined;
   function run<T>(
     origin: WriteProvenance | undefined,
     operation: (target: TreeWriteTarget, view: TreeView) => Promise<Result<T, AdapterFault>>,

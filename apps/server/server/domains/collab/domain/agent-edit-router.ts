@@ -1,5 +1,4 @@
 import type { ReadCommand, WriteOutcome } from "@meridian/agent-edit/integration";
-import { parseUnifiedContextUri } from "@meridian/contracts/context-uri";
 import type { FileDestination } from "../../file-policy/index.js";
 import type { AgentEditCore, RoutedReadContext } from "./agent-edit-cores.js";
 
@@ -12,18 +11,10 @@ export function createAgentEditRouter(input: { core: AgentEditCore }): AgentEdit
     async read(command, routed) {
       const { grant, liveVersion } = routed;
       const destination: FileDestination = liveVersion ? { kind: "live" } : grant.destination;
-      const parsed = parseUnifiedContextUri(command.file);
-      const draftedPath =
-        !liveVersion &&
-        grant.facts.scheme !== grant.facts.contentScheme &&
-        parsed.ok &&
-        parsed.value.scheme === grant.facts.scheme;
       const label =
         destination.kind === "draft"
           ? { version: "draft" as const, draftWork: destination.ownerHandle ?? "/" }
-          : draftedPath
-            ? { version: "draft" as const, draftWork: grant.facts.ownerWork?.handle ?? "/" }
-            : { version: "live" as const };
+          : { version: "live" as const };
       const context = { ...routed, linkView: linkViewOf(destination) };
       const outcome = await input.core.read(
         command,

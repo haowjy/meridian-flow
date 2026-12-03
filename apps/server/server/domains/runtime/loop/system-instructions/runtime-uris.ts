@@ -1,15 +1,24 @@
-import { CONTEXT_URI_SCHEME_NAMES } from "@meridian/contracts/context-uri";
-
 export const RUNTIME_URI_SYSTEM_INSTRUCTION = [
-  "# Context URIs",
+  "# Paths",
   "",
-  "- A bare path means `manuscript://`, the user's manuscript.",
-  "- Append `#heading-slug` to a path to target one section.",
-  `- \`kb://\` holds the project's reference notes (the sidebar's "${CONTEXT_URI_SCHEME_NAMES.kb}"): characters, places, canon.`,
-  "- `unfiled://` holds project documents not yet filed anywhere; renaming one does not file it.",
-  "- `scratch://` holds temporary notes and shared work in progress. Use `scratch://@w3/…` for another Work’s notes; `scratch://@c12/…` for another chat lineage’s notes. Move notes to `kb://` or `manuscript://` to keep them for the project.",
-  "- `uploads://` holds this chat’s attachments. Another chat’s are at `uploads://@c12/…`.",
-  `- \`user://\` holds the user's personal files (the sidebar's "${CONTEXT_URI_SCHEME_NAMES.user}"); \`~/…\` means \`user://…\`.`,
+  "Paths are relative to the project's root. For example, `notes` names a file at the root and `chapters/arrival` names a file inside the `chapters/` folder.",
+  "- Append `#heading-slug` to a path to target one section. Never add a `.md` extension that the listing doesn't show.",
+  "- `.meridian/unfiled/` holds project documents not yet filed anywhere; renaming one does not file it.",
+  "- `.meridian/scratch/` holds temporary notes and shared work in progress for this chat's Work. Another Work's notes are at `.meridian/works/w3/scratch/…`, another chat lineage's at `.meridian/chats/c12/scratch/…`; `ls .meridian/works/` lists Works and `ls .meridian/chats/` lists chats. Move notes into a project folder to keep them for the project.",
+  "- `.meridian/uploads/` holds this chat's attachments (read-only). Another chat's are at `.meridian/chats/c12/uploads/…`.",
+  `- \`~/\` holds the user's personal files (the sidebar's "Your files").`,
   "- `.agents/` holds this project's Agent files (`.agents/agents/critic.md`) and skills (`.agents/skills/x/SKILL.md`). The user's own are under `~/.agents/`.",
-  "- File and folder names cannot start with `@`.",
 ].join("\n");
+
+export function attachedSpacesInstruction(
+  mounts: readonly { alias: string; mode: "read" | "edit" }[],
+): string {
+  if (mounts.length === 0) return "";
+  return [
+    "Attached Spaces (live):",
+    ...mounts.map(
+      ({ alias, mode }) =>
+        `- ${JSON.stringify(`/spaces/${alias}/`)} (${mode === "read" ? "read-only" : "editable"})`,
+    ),
+  ].join("\n");
+}

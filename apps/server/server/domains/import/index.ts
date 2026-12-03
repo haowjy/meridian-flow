@@ -1,4 +1,3 @@
-import { IMPORT_SCHEMES } from "@meridian/contracts";
 import type { DocumentId } from "@meridian/contracts/runtime";
 import type { Database } from "@meridian/database";
 import type { CollabDomain } from "../collab/index.js";
@@ -86,7 +85,7 @@ export function createProductionImportService(
     objects: deps.objects,
     admission: processAdmission,
     tree: createContextImportTreeWriter(
-      createDrizzleContextImportDestinationLookup(deps.db, projectId, IMPORT_SCHEMES),
+      createDrizzleContextImportDestinationLookup(deps.db, projectId),
     ),
     wake: deps.wake ?? { wake() {} },
     reportError: (cause) =>

@@ -1,7 +1,7 @@
 import { plural, t } from "@lingui/core/macro";
-import type { ImportEntryStatus, ImportScheme, ImportSummary } from "@meridian/contracts";
-import { addressScheme } from "@meridian/contracts/context-uri";
+import type { ImportEntryStatus, ImportSummary } from "@meridian/contracts";
 import { schemeLabel } from "@/features/project/context/context-schemes";
+import { treeRouteLocation } from "@/lib/tree-address";
 import type { ImportDestination } from "./destination";
 import type { LocalUpload, TrackedImport } from "./import-coordinator";
 
@@ -43,10 +43,7 @@ export function importState(summary: ImportSummary, local: LocalUpload): ImportS
   if (local.phase === "uploading") return "uploading";
   return local.elsewhere ? "elsewhere" : "paused";
 }
-export const importScheme = (summary: ImportSummary) =>
-  (summary.label.kind === "export"
-    ? "manuscript"
-    : addressScheme(summary.destination.folderUri)) as ImportScheme;
+export const importScheme = (_summary: ImportSummary) => "space" as const;
 
 export type ImportStatus = "running" | "needs-writer";
 
@@ -91,7 +88,7 @@ export function importPresentation(summary: ImportSummary, local: LocalUpload) {
       ? plural(files, { one: "# file", other: "# files" })
       : summary.label.name;
   const area = schemeLabel(
-    addressScheme(summary.destination.folderUri) as ImportDestination["scheme"],
+    treeRouteLocation(summary.destination.folderUri)?.scheme as ImportDestination["scheme"],
   );
   const progress = bytes
     ? Math.min(100, ((receivedBytes + (local.sendingBytes ?? 0)) / bytes) * 100)
@@ -129,7 +126,7 @@ export function importPresentation(summary: ImportSummary, local: LocalUpload) {
     stop: { title: t`Stop and discard this import?`, detail: t`Nothing from it will be kept.` },
     waiting: {
       title: t`Waiting to organize ${name}`,
-      detail: t`Another import in this project is organizing.`,
+      detail: t`Another import in this space is organizing.`,
       progress: "indeterminate",
     },
     organizing: {

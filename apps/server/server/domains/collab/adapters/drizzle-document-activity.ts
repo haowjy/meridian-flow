@@ -1,5 +1,5 @@
 import type { Database } from "@meridian/database";
-import { contextSources, documents, projects, threadDocuments } from "@meridian/database";
+import { documents, projects, threadDocuments, treeLists } from "@meridian/database";
 import { and, eq, sql } from "drizzle-orm";
 import { currentDrizzleDb } from "../../../shared/drizzle-transaction.js";
 import type { WorkProjectionMutation } from "../../projects/index.js";
@@ -21,9 +21,9 @@ export function createDrizzleDocumentProjectionEffects(
       const placed = await loadDocumentPlacement(activeDb, input.documentId);
       const [source] = placed
         ? await activeDb
-            .select({ workId: contextSources.workId })
-            .from(contextSources)
-            .where(eq(contextSources.id, placed.contextSourceId))
+            .select({ workId: treeLists.workId })
+            .from(treeLists)
+            .where(eq(treeLists.id, placed.listId))
             .limit(1)
         : [];
 

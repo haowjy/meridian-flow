@@ -1,5 +1,5 @@
 import type { DraftId, ThreadId, TurnId } from "@meridian/contracts";
-import { joinContextUri, modelAddress } from "@meridian/contracts/context-uri";
+import { parseToolAddress } from "@meridian/contracts/address";
 import { canonicalLeaf, entryExtension, storedFilename } from "@meridian/contracts/protocol";
 import { descendantsOf, listRecords, segmentOf } from "@meridian/project-tree";
 import type { TreeScope } from "../../domains/context/ports/context-adapter.js";
@@ -30,21 +30,37 @@ export async function prepareCopies(
   call: ToolCall,
   ctx: ToolHandlerContext,
   command: { from: readonly string[]; path: string; many: boolean },
+  views: ReadonlyMap<string, FileDestination>,
   destination?: FileDestination,
 ): Promise<{ refused: unknown } | PreparedCopies> {
   const to = areaOfPath(command.path) as NonNullable<ReturnType<typeof areaOfPath>>;
   const shown = await shownNamesOf(ctx);
   const notCopied: string[] = [];
-  const sources: Array<{ from: string; uri: string; kind: "file" | "folder"; nodeId: string }> = [];
+  const sources: Array<{
+    from: string;
+    uri: string;
+    kind: "file" | "folder";
+    nodeId: string;
+    draftId?: DraftId;
+  }> = [];
   for (const from of command.from) {
     const source = areaOfPath(from) as NonNullable<ReturnType<typeof areaOfPath>>;
+    const view = views.get(source.area);
+    if (parseToolAddress(source.area)?.mount.kind === "uploads") {
+      const file = await call.context.port.stat(from);
+      if (file.ok && file.value.documentId)
+        sources.push({ from, uri: file.value.uri, kind: "file", nodeId: file.value.documentId });
+      else notCopied.push(`${from} (not found)`);
+      continue;
+    }
     const found = await call.context.port.readTree(source.area, {
+      version: view?.kind === "draft" ? "draft" : "live",
       read: (scope) => reachPath(scope, source.area, shown, source.rest),
     });
     const reached = found.ok ? found.value : undefined;
     if (reached?.kind !== "node") {
       const inTrash = reached?.kind === "gone" && reached.why === "deleted";
-      notCopied.push(`${modelAddress(from)} (${inTrash ? "in Trash" : "not found"})`);
+      notCopied.push(`${from} (${inTrash ? "in Trash" : "not found"})`);
       continue;
     }
     const folder = reached.node.kind === "folder";
@@ -53,6 +69,7 @@ export async function prepareCopies(
       uri: reached.uri,
       kind: folder ? "folder" : "file",
       nodeId: reached.node.id,
+      ...(view?.kind === "draft" ? { draftId: view.draftId } : {}),
     });
   }
   if (sources.length === 0) return { area: to.area, sources, notCopied };
@@ -73,11 +90,9 @@ export async function prepareCopies(
     sources: sources.map((source) => ({
       uri: source.uri,
       expected: { kind: source.kind, nodeId: source.nodeId },
-      ...(destination?.kind === "draft"
-        ? { view: { kind: "draft" as const, draft: destination.draftId } }
-        : {}),
+      ...(source.draftId ? { view: { kind: "draft" as const, draft: source.draftId } } : {}),
     })),
-    destinationUri: joinContextUri(to.area, into),
+    destinationUri: into ? `${to.area.replace(/\/$/, "")}/${into}` : to.area,
     ...(destination?.kind === "draft"
       ? {
           destinationDraft: {
@@ -158,7 +173,7 @@ export async function recordCopies(
     const path = named ? `${folderPart(copiedAt)}${named}` : copiedAt;
     return {
       from: source.from,
-      to: joinContextUri(area, `${path}${entry.kind === "folder" ? "/" : ""}`),
+      to: `${area === "." ? "" : `${area.replace(/\/$/, "")}/`}${path}${entry.kind === "folder" ? "/" : ""}`,
       node: entry.id,
     };
   });

@@ -1,10 +1,11 @@
 import { conformanceUserValues } from "@meridian/database/__test-support__/db-fixtures";
 import {
-  contextSources,
+  documents,
   linkAheadRefs,
   projects,
   threads,
   threadWorks,
+  treeLists,
   uploadIntakes,
   users,
   works,
@@ -15,7 +16,7 @@ import { beforeEach, describe, expect, it } from "vitest";
 import { runInDrizzleTransaction } from "../../../shared/drizzle-transaction.js";
 import { deleteDrizzleRows, useRollbackTestDatabase } from "../../../test-support/drizzle-reset.js";
 import { NO_PROJECT_HINTS } from "../../../test-support/project-hints.js";
-import { treeListOfSource, treeSeeder } from "../../../test-support/tree-seed.js";
+import { requireTreeList, treeSeeder } from "../../../test-support/tree-seed.js";
 import { createDrizzleWorkDraftPendingStore } from "../../collab/adapters/drizzle-work-draft-pending.js";
 import { createTestLinkAheadRegistry } from "../../collab/test-support/document-link-scopes.js";
 import { createLocalFileAccessChanges } from "../../file-policy/index.js";
@@ -36,12 +37,11 @@ describe.skipIf(!enabled)("lineage restore arrivals", () => {
     root = crypto.randomUUID(),
     work = crypto.randomUUID(),
     source = crypto.randomUUID(),
-    uploadsSource = crypto.randomUUID(),
     upload = crypto.randomUUID();
   beforeEach(async () => {
     const db = database.current;
     await db.insert(users).values(conformanceUserValues(u, "lineage-arrivals"));
-    await db.insert(projects).values({ id: p, userId: u, name: "Project", slug: "project" });
+    await db.insert(projects).values({ id: p, userId: u, name: "Project" });
     await db
       .insert(works)
       .values({ id: work, projectId: p, createdByUserId: u, name: "A", handle: "w1" });
@@ -51,32 +51,19 @@ describe.skipIf(!enabled)("lineage restore arrivals", () => {
     await db
       .insert(threadWorks)
       .values({ threadId: root, workId: work, projectId: p, isPrimary: true });
-    await db.insert(contextSources).values({
-      id: source,
+    await db.insert(treeLists).values({ id: source, rootThreadId: root });
+    await db.insert(documents).values({
+      id: upload,
       projectId: p,
-      rootThreadId: root,
-      scope: "lineage",
-      slug: "scratch",
+      storageUrl: "pic.png",
+      mimeType: "image/png",
+      sizeBytes: 1,
     });
-    await db.insert(contextSources).values({
-      id: uploadsSource,
-      projectId: p,
-      chatThreadId: root,
-      scope: "chat",
-      slug: "uploads",
-    });
-    await treeSeeder(db).file(
-      uploadsSource,
-      "pic.png",
-      { storageKey: "pic.png", mime: "image/png", size: 1 },
-      { id: upload },
-    );
     await db.insert(uploadIntakes).values({
       projectId: p,
       intakeId: "intake",
       actorUserId: u,
       ownerThreadId: root,
-      contextSourceId: uploadsSource,
       documentId: upload,
       filename: "pic.png",
       mimeType: "image/png",
@@ -84,9 +71,8 @@ describe.skipIf(!enabled)("lineage restore arrivals", () => {
       finalPath: "pic.png",
       objectKey: "k",
       fileType: "image",
-      canonicalUri: "uploads://pic.png",
       state: "finalized",
-      createdAt: new Date("2026-01-01T00:00:00Z"),
+      updatedAt: new Date("2026-01-01T00:00:00Z"),
     } as never);
   });
   for (const door of ["chat", "Work"] as const)
@@ -115,7 +101,7 @@ describe.skipIf(!enabled)("lineage restore arrivals", () => {
         deleted = crypto.randomUUID(),
         hidden = crypto.randomUUID();
       const seed = treeSeeder(db);
-      const list = await treeListOfSource(db, source);
+      const list = await requireTreeList(db, source);
       const trash = (...ids: string[]) =>
         seed.store.submit({
           lists: [list],
@@ -154,9 +140,17 @@ describe.skipIf(!enabled)("lineage restore arrivals", () => {
         { label: "test.ahead_register", writeKeys: { projects: [p] } },
         () =>
           registry.register([
-            { aheadId: ahead, holderProjectId: p, address: "scratch://@c1/note.toml" },
-            { aheadId: deletedAhead, holderProjectId: p, address: "scratch://@c1/deleted.toml" },
-            { aheadId: hiddenAhead, holderProjectId: p, address: "scratch://@c1/hidden/note.toml" },
+            { aheadId: ahead, holderProjectId: p, address: ".meridian/chats/c1/scratch/note.toml" },
+            {
+              aheadId: deletedAhead,
+              holderProjectId: p,
+              address: ".meridian/chats/c1/scratch/deleted.toml",
+            },
+            {
+              aheadId: hiddenAhead,
+              holderProjectId: p,
+              address: ".meridian/chats/c1/scratch/hidden/note.toml",
+            },
           ]),
       );
       if (door === "chat")
@@ -168,10 +162,20 @@ describe.skipIf(!enabled)("lineage restore arrivals", () => {
       else await workRepo.restore(work as never, p);
       await expect(placed()).resolves.toMatchObject({ entry: { entryId: note } });
       await expect(placed(upload)).resolves.toMatchObject({
-        entry: { uri: "uploads://@c1/pic.png" },
+        entry: { uri: ".meridian/chats/c1/uploads/pic.png" },
       });
       await expect(createDrizzleChatUploads(db).list(p, root)).resolves.toEqual({
-        uploads: [{ documentId: upload, attachedAt: "2026-01-01T00:00:00.000Z" }],
+        uploads: [
+          {
+            documentId: upload,
+            attachedAt: "2026-01-01T00:00:00.000Z",
+            chatRef: "c1",
+            editable: false,
+            fileType: "image",
+            name: "pic.png",
+            uri: ".meridian/chats/c1/uploads/pic.png",
+          },
+        ],
       });
       const settlements = async () =>
         new Map(

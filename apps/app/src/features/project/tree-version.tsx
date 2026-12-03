@@ -45,6 +45,7 @@ export type ShellTreeVersion = {
   name: string | null;
   changed: ReadonlySet<string>;
   changeCount: number;
+  changeCountReady: boolean;
   draftCounts: ReadonlyMap<string, number>;
   tree: WorkTreeChanges | null;
   draftOf: (documentId: string) => ReviewFileTarget | null;
@@ -63,13 +64,13 @@ export function reviewCount(shell: ShellTreeVersion | null, work: Work): number 
     return drafts.reduce(
       (sum, draft) =>
         sum +
-        (draft.id === shell.draftId
+        (draft.id === shell.draftId && shell.changeCountReady
           ? shell.changeCount
           : (shell.draftCounts.get(draft.id) ??
             draft.pendingDocumentCount + draft.pendingFolderCount)),
       0,
     );
-  return shell && shell.draftId === work.draftId
+  return shell && shell.draftId === work.draftId && shell.changeCountReady
     ? shell.changeCount
     : work.pendingDocumentCount + work.pendingFolderCount;
 }
@@ -91,33 +92,24 @@ export function useDraftsTreeChanges(
   projectId: string,
   versions: readonly TreeVersion[],
 ): ReadonlyMap<string, WorkTreeChanges> {
-  const accountId = useAccountId();
-  const project = useTreeList({ kind: "project", projectId });
-  const account = useTreeList({ kind: "account", userId: accountId });
+  const { session, snapshot } = useTreeList({ kind: "project", projectId });
   return useMemo(() => {
     const changes = new Map<string, WorkTreeChanges>();
+    if (!session || !snapshot) return changes;
     for (const version of versions) {
       const draft = version.view.draft;
       if (draft === null) continue;
       changes.set(
         draft,
-        workTreeChanges(
-          [project, account].flatMap(({ session, snapshot }) =>
-            session && snapshot
-              ? [
-                  {
-                    live: session.replay(LIVE),
-                    work: session.replay(version.view),
-                    pending: pendingRecords(snapshot.doc, draft),
-                  },
-                ]
-              : [],
-          ),
-        ),
+        workTreeChanges({
+          live: session.replay(LIVE),
+          work: session.replay(version.view),
+          pending: pendingRecords(snapshot.doc, draft),
+        }),
       );
     }
     return changes;
-  }, [versions, project, account]);
+  }, [versions, session, snapshot]);
 }
 
 export function TreeVersionProvider({
@@ -165,6 +157,7 @@ export function TreeVersionProvider({
   const commands = useDraftCommandOwner();
   const count = () => (rows?.length ?? 0) + (drafts.folderIds?.length ?? 0);
   const changeCount = useSyncExternalStore(commands.subscribe, count, count);
+  const changeCountReady = rows !== null || (draftId !== null && commands.holdsDraft(draftId));
   const draftIdsKey = (workDrafts.drafts ?? []).map((draft) => draft.id).join(",");
   const draftIds = useMemo(() => (draftIdsKey ? draftIdsKey.split(",") : []), [draftIdsKey]);
   const lists = useOwnerDraftLists(projectId, draftIds, draftIds.length > 0);
@@ -227,6 +220,7 @@ export function TreeVersionProvider({
       name,
       changed,
       changeCount,
+      changeCountReady,
       draftCounts,
       tree,
       draftOf: fileForDocument,
@@ -245,6 +239,7 @@ export function TreeVersionProvider({
       name,
       changed,
       changeCount,
+      changeCountReady,
       draftCounts,
       tree,
       fileForDocument,

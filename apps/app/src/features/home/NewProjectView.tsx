@@ -17,14 +17,14 @@ export function NewProjectView({ initialName }: { initialName?: string }) {
     <>
       <ProjectLibrary />
       <CreationDialog
-        title={t`Create a project`}
-        nameLabel={t`What are you writing?`}
+        title={t`Create a space`}
+        nameLabel={t`Space title`}
         initialName={initialName}
-        namePlaceholder={t`Name your project`}
-        submitLabel={t`Create project`}
+        namePlaceholder={t`Name your space`}
+        submitLabel={t`Create space`}
         onClose={() => void router.navigate({ to: "/", replace: true })}
         onCreate={({ name }) =>
-          create({ title: name }).catch(() =>
+          create({ title: name, template: "book" }).catch(() =>
             notifyFailure({ key: "project-create", title: t`Couldn't create` }),
           )
         }

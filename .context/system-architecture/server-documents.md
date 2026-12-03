@@ -5,7 +5,7 @@ The domains that hold a writer's text and decide who may change it. When the mod
 ```mermaid
 flowchart LR
   collab["collab<br/><small>live Loro rooms, history, receipts</small>"]:::domain
-  context["context<br/><small>context filesystem: schemes, copy, uploads, links</small>"]:::domain
+  context["context<br/><small>context filesystem: live Space mounts, copy, uploads, links</small>"]:::domain
   file-policy["file-policy<br/><small>who may read or write a document</small>"]:::domain
   tree["tree<br/><small>the project tree: its list store and readers</small>"]:::domain
   conversation["conversation<br/><small>the model's tool calls</small>"]:::context
@@ -22,15 +22,16 @@ flowchart LR
   browser -->|"opens a document"| collab
   file-policy -->|"reads Work facts"| workspace
   context -->|"writes whole documents through the collab engine"| collab
-  context -->|"submits tree changes"| tree
+  context -->|"reads live attachments and submits tree changes"| tree
   tree -->|"stores tree changes and settles waiting links"| postgres
   collab -->|"reads the tree"| tree
   file-policy -->|"reads the tree"| tree
   files -->|"writes an imported tree"| context
   context -->|"copies binary bytes"| objectstore
+  context -->|"records document succession on extraction"| postgres
   note1["Every route, tool, live room and write asks file-policy before it touches a document. The built-in Critic, Continuity-checker and Reader-sim Agents may read documents but cannot edit them."]:::note
   note1 -.- file-policy
-  note2["Addresses like manuscript:// and scratch:// resolve to documents here. A bare path means manuscript://."]:::note
+  note2["Addresses like manuscript/ and .meridian/scratch/ resolve to documents here. A bare path starts at the Space root; /spaces/&lt;alias&gt;/ opens an attached Space live."]:::note
   note2 -.- context
   note3["The tree sits below file-policy, collab and context: it imports none of them, so the three can read it without a cycle."]:::note
   note3 -.- tree
@@ -48,9 +49,14 @@ Holds each document's Live text in a Loro room stored as `document_snapshots` ro
 
 ## context
 
-The context filesystem behind `manuscript://`, `kb://`, `user://`, `unfiled://`, `scratch://`, `uploads://` and `agents://`.
+Address parsing and formatting live in `packages/contracts/src/address.ts`. Bare paths resolve from the current Space root; `manuscript/` and `kb/` are starter folders, not mounts. Attached Spaces use `/spaces/<alias>/`, personal files use `~/`, and Scratch and chat uploads use `.meridian/scratch/` and `.meridian/uploads/`.
 
-The sources query, copy, uploads, links and arrivals. `skills://` exists for the model only. Writes to documents go through the collab engine. The model's tree commands (move, delete, restore, folders) are one command per tool call on the project's tree list, submitted to `tree`; each resolves paths through the names the chat was shown and keeps a receipt for its Undo.
+Attached Spaces use a tree node in the consuming Space and a `space_mounts` row for the target and mode. File policy checks membership in both Spaces and caps through-mount access at the mount mode.
+Extract to Space commits the copy, mount, succession and original folder's
+Trash record together. The context link resolver follows succession at read time.
+
+Chat uploads are a flat, read-only mount over finalized intake rows, document content
+and object storage. They have no tree nodes. The context domain also owns Copy and links. `skills://` exists for the model only. Writes to documents go through the collab engine. The model's tree commands (move, delete, restore, folders) are one command per tool call on the destination's tree list, submitted to `tree`; each resolves paths through the names the chat was shown and keeps a receipt for its Undo.
 
 - Kind: domain
 - Paths: `apps/server/server/domains/context`
@@ -61,7 +67,7 @@ The sources query, copy, uploads, links and arrivals. `skills://` exists for the
 
 The question every route, tool, room and write asks before touching a document.
 
-Answers who may read or write a document, and why not. A route asks `requireFileGrant` before a read and wraps a write in `withEditGrants`. A file of an Agents level is an ordinary place: its setting decides whether an AI's write lands live or as a draft.
+Answers who may read or write a document using Space membership, personal Home ownership, and chat visibility. A route asks `requireFileGrant` before a read and wraps a write in `withEditGrants`. A file of an Agents level is an ordinary place: its setting decides whether an AI's write lands live or as a draft.
 
 - Kind: domain
 - Paths: `apps/server/server/domains/file-policy`
@@ -69,9 +75,9 @@ Answers who may read or write a document, and why not. A route asks `requireFile
 
 ## tree
 
-The project tree on the server.
+The Space, account and Scratch trees on the server.
 
-The project tree's list of records is a Loro document stored as one `document_snapshots` row, its rows written in the same transaction (the tree list store), and synced to clients in its room on `/ws/loro`. The store settles waiting links against the new Live paths, under the same owner key that covers a link's registration. The readers (`TreeView`, addresses, pending documents, retention holds) compose those rows; Trash entries for a view are read from the same list, and retention releases their content after the window.
+Each list of tree records is a separate Loro document stored as one `document_snapshots` row, its rows written in the same transaction (the tree list store), and synced to clients in its room on `/ws/loro`. The store settles waiting links against the new Live paths, under the same owner key that covers a link's registration. The readers (`TreeView`, addresses, pending documents, retention holds) compose those rows; Trash entries for a view are read from the same list. Retention releases their content after the window, or earlier for entries the writer confirmed with Delete all. Pending Work changes hold the affected entries in either case.
 
 - Kind: domain
 - Paths: `apps/server/server/domains/tree`
@@ -99,7 +105,7 @@ The group of `projects` and `recent-documents`.
 
 Import, export, uploads and bytes.
 
-The group of `import`, `export`, `file-intake` and `storage`.
+The group of `import`, `export`, `outputs`, `file-intake` and `storage`.
 
 - Kind: context
 - See: [files](server.md#files)

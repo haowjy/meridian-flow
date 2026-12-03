@@ -1,4 +1,11 @@
-import type { CommandId, DocumentId, ProjectId, ThreadId, UserId } from "@meridian/contracts";
+import type {
+  CommandId,
+  DocumentId,
+  ProjectId,
+  ThreadId,
+  UserId,
+  WorkId,
+} from "@meridian/contracts";
 import type { CommandKind, CommandOutcome } from "@meridian/contracts/commands";
 import { sql } from "drizzle-orm";
 import {
@@ -16,7 +23,7 @@ import {
 } from "drizzle-orm/pg-core";
 import { byteaColumn, createdAt } from "./_shared";
 import { threads } from "./agent-threads";
-import { documents, projects } from "./content";
+import { documents, projects, works } from "./content";
 import { draftIdColumn } from "./drafts";
 import { users } from "./users";
 
@@ -49,16 +56,31 @@ export const agentEditWidCounters = pgTable(
 export const treeLists = pgTable(
   "tree_lists",
   {
-    id: uuid("id").$type<DocumentId>().primaryKey(),
+    id: uuid("id").$type<DocumentId>().primaryKey().defaultRandom(),
     projectId: uuid("project_id")
       .$type<ProjectId>()
       .references(() => projects.id, { onDelete: "cascade" }),
     userId: uuid("user_id")
       .$type<UserId>()
       .references(() => users.id, { onDelete: "cascade" }),
+    workId: uuid("work_id")
+      .$type<WorkId>()
+      .references(() => works.id, { onDelete: "cascade" }),
+    rootThreadId: uuid("root_thread_id").$type<ThreadId>(),
   },
   (table) => [
-    check("tree_lists_one_owner", sql`num_nonnulls(${table.projectId}, ${table.userId}) = 1`),
+    uniqueIndex("tree_lists_project")
+      .on(table.projectId)
+      .where(sql`${table.projectId} IS NOT NULL`),
+    uniqueIndex("tree_lists_user").on(table.userId).where(sql`${table.userId} IS NOT NULL`),
+    uniqueIndex("tree_lists_work").on(table.workId).where(sql`${table.workId} IS NOT NULL`),
+    uniqueIndex("tree_lists_lineage")
+      .on(table.rootThreadId)
+      .where(sql`${table.rootThreadId} IS NOT NULL`),
+    check(
+      "tree_lists_one_owner",
+      sql`num_nonnulls(${table.projectId}, ${table.userId}, ${table.workId}, ${table.rootThreadId}) = 1`,
+    ),
   ],
 );
 
@@ -119,7 +141,6 @@ export const applyCommandTrees = pgTable(
       .notNull()
       .references(() => commands.id, { onDelete: "cascade" }),
     draftId: draftIdColumn("draft_id").notNull(),
-    scope: text("scope").$type<"project" | "account">().notNull(),
   },
-  (table) => [primaryKey({ columns: [table.commandId, table.draftId, table.scope] })],
+  (table) => [primaryKey({ columns: [table.commandId, table.draftId] })],
 );

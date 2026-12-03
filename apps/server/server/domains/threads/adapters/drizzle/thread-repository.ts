@@ -1,10 +1,27 @@
 import { GENERIC_SUBAGENT_NAME } from "@meridian/contracts/agents";
 import type { ProjectId, ThreadId, UserId, WorkId } from "@meridian/contracts/runtime";
-import type { PromptBake, SpawnStatus, Thread, ThreadKind } from "@meridian/contracts/threads";
-import { formatThreadRef } from "@meridian/contracts/threads";
+import type {
+  ChatState,
+  PromptBake,
+  SpawnStatus,
+  Thread,
+  ThreadKind,
+} from "@meridian/contracts/threads";
+import { formatThreadRef, NEUTRAL_CHAT_STATE } from "@meridian/contracts/threads";
 import type { AiWriteMode } from "@meridian/contracts/works";
 import * as schema from "@meridian/database/schema";
-import { and, asc, desc, eq, getTableColumns, inArray, isNotNull, isNull, sql } from "drizzle-orm";
+import {
+  and,
+  asc,
+  desc,
+  eq,
+  getTableColumns,
+  inArray,
+  isNotNull,
+  isNull,
+  or,
+  sql,
+} from "drizzle-orm";
 import { chatDraftId, rootDraftFor } from "../../../../shared/draft-owner.js";
 import {
   currentDrizzleDb,
@@ -13,6 +30,7 @@ import {
   runInDrizzleTransaction,
 } from "../../../../shared/drizzle-transaction.js";
 import { allocateHandleNumber } from "../../../../shared/handle-counter.js";
+import { memberRoleSql, spaceAccessFor } from "../../../../shared/space-membership.js";
 import { lockThreadForMutation } from "../../../../shared/thread-work-lock.js";
 import type { LineageScratchLifecycle } from "../../../context/index.js";
 import { normalizeThreadCreate } from "../../domain/thread-create.js";
@@ -20,17 +38,17 @@ import { buildDerivedPrimaryThreadRow } from "../../domain/thread-create-derived
 import { buildSubagentThreadRow } from "../../domain/thread-create-subagent.js";
 import { toThreadListItem } from "../../domain/thread-list-projection.js";
 import type {
+  ChatStateReader,
   CreateThreadInput,
   DerivedPrimaryThreadFactory,
   PromptBakeContent,
   SubagentThreadFactory,
   ThreadChild,
   ThreadRepository,
-  ThreadStatusReader,
   UpdateSpawnLifecycleInput,
 } from "../../ports/repositories.js";
+import { createDrizzleChatStateReader } from "./chat-state-reader.js";
 import { mapPromptBake, mapThread } from "./mappers.js";
-import { threadActionRequiredSql } from "./visible-conversation-sql.js";
 import { workAssociationCandidatesSql } from "./work-association-candidates-sql.js";
 
 // Drizzle strips table qualifiers in RETURNING; use sql.identifier for the outer table reference
@@ -79,15 +97,13 @@ type ThreadListRow = typeof schema.threads.$inferSelect & {
   chatDraftId: string;
   workId: string | null;
   workTitle: string | null;
-  actionRequired: boolean;
 };
 
-function mapThreadListRow(row: ThreadListRow, runningTurnId: string | null) {
+function mapThreadListRow(row: ThreadListRow, chatState: ChatState) {
   return toThreadListItem({
     thread: mapThread(row),
     workTitle: row.workTitle,
-    actionRequired: row.actionRequired,
-    runningTurnId,
+    chatState,
   });
 }
 
@@ -96,7 +112,6 @@ function threadListSelect() {
     ...threadColumns,
     workId: schema.threadWorks.workId,
     workTitle: schema.works.name,
-    actionRequired: threadActionRequiredSql({ activeLeafTurnId: schema.threads.activeLeafTurnId }),
   };
 }
 
@@ -161,7 +176,12 @@ async function insertThreadRow(
       const n = await allocateHandleNumber(activeDb, values.projectId as ProjectId, "thread");
       const ref = formatThreadRef(values.kind, n);
       const draftId = await rootDraftFor(db, options.rootWorkId, values.draftId);
-      const insert = activeDb.insert(schema.threads).values({ ...values, draftId, ref });
+      const { threads } = schema;
+      const visibility =
+        values.rootThreadId && values.rootThreadId !== values.id
+          ? sql`(select ${threads.visibility} from ${threads} where ${threads.id} = ${values.rootThreadId})`
+          : "private";
+      const insert = activeDb.insert(threads).values({ ...values, draftId, ref, visibility });
       const [created] = options.ignoreIdConflict
         ? await insert.onConflictDoNothing({ target: schema.threads.id }).returning(threadColumns)
         : await insert.returning(threadColumns);
@@ -172,9 +192,9 @@ async function insertThreadRow(
 
 export function createDrizzleThreadRepository(
   db: DrizzleDatabase,
-  options: { statusReader?: ThreadStatusReader; lineageScratch: LineageScratchLifecycle },
+  options: { chatStateReader?: ChatStateReader; lineageScratch: LineageScratchLifecycle },
 ): ThreadRepository & SubagentThreadFactory & DerivedPrimaryThreadFactory {
-  const statusReader = options.statusReader;
+  const chatStateReader = options.chatStateReader ?? createDrizzleChatStateReader(db);
   const lineageScratch = options.lineageScratch;
   return {
     async create(input: CreateThreadInput) {
@@ -289,12 +309,16 @@ export function createDrizzleThreadRepository(
         );
       return row ? mapThread(row) : null;
     },
-    async findByIdIncludingDeleted(id: ThreadId) {
+    async findByIdIncludingDeleted(id: ThreadId, actorUserId?: UserId) {
       const [row] = await currentDrizzleDb(db)
         .select({
           ...threadColumns,
           workId: schema.threadWorks.workId,
-          project: { userId: schema.projects.userId, deletedAt: schema.projects.deletedAt },
+          project: {
+            userId: schema.projects.userId,
+            deletedAt: schema.projects.deletedAt,
+            role: actorUserId ? memberRoleSql(schema.projects.id, actorUserId) : sql<null>`null`,
+          },
         })
         .from(schema.threads)
         .innerJoin(schema.projects, eq(schema.threads.projectId, schema.projects.id))
@@ -305,6 +329,7 @@ export function createDrizzleThreadRepository(
             ...mapThread(row),
             project: {
               userId: row.project.userId,
+              role: row.project.role,
               deletedAt: row.project.deletedAt?.toISOString() ?? null,
             },
           }
@@ -370,13 +395,13 @@ export function createDrizzleThreadRepository(
           and(
             eq(schema.threads.createdByUserId, userId),
             isNull(schema.threads.deletedAt),
-            isNull(schema.projects.deletedAt),
+            spaceAccessFor(userId),
           ),
         )
         .orderBy(desc(schema.threads.updatedAt));
       return rows.map(mapThread);
     },
-    async listByProject(projectId: ProjectId) {
+    async listByProject(projectId: ProjectId, actorUserId: UserId) {
       const rows = await currentDrizzleDb(db)
         .select(threadListSelect())
         .from(schema.threads)
@@ -388,16 +413,20 @@ export function createDrizzleThreadRepository(
             eq(schema.threads.projectId, projectId),
             eq(schema.threads.kind, "primary"),
             isNull(schema.threads.deletedAt),
-            isNull(schema.projects.deletedAt),
+            spaceAccessFor(actorUserId),
+            or(
+              eq(schema.threads.visibility, "space"),
+              eq(schema.threads.createdByUserId, actorUserId),
+            ),
           ),
         )
         .orderBy(desc(schema.threads.updatedAt));
-      const leaseStates =
-        statusReader && rows.length > 0
-          ? await statusReader.readMany(rows.map((row) => row.id as ThreadId))
+      const chatStates =
+        rows.length > 0
+          ? await chatStateReader.readMany(rows.map((row) => row.id as ThreadId))
           : null;
       return rows.map((row) =>
-        mapThreadListRow(row, leaseStates?.get(row.id as ThreadId)?.runningTurnId ?? null),
+        mapThreadListRow(row, chatStates?.get(row.id as ThreadId) ?? NEUTRAL_CHAT_STATE),
       );
     },
     async listLineageChildren({ rootThreadId, parentIds, limit, after }) {
@@ -511,7 +540,12 @@ export function createDrizzleThreadRepository(
         }),
       );
     },
-    async listRecentByWork(projectId: ProjectId, workId: WorkId, limit: number) {
+    async listRecentByWork(
+      projectId: ProjectId,
+      workId: WorkId,
+      limit: number,
+      actorUserId: UserId,
+    ) {
       const boundedLimit = Math.max(0, Math.min(Math.trunc(limit), 50));
       if (boundedLimit === 0) return [];
       const rows = await currentDrizzleDb(db).execute(sql`
@@ -522,6 +556,7 @@ export function createDrizzleThreadRepository(
           afterSortAt: null,
           afterThreadId: null,
           limit: boundedLimit,
+          actorUserId,
         })})
         SELECT t.title,
           to_char(t.updated_at AT TIME ZONE 'UTC',

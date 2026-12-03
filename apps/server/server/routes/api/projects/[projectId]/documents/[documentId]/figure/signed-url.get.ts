@@ -3,7 +3,7 @@ import { serializeTransport } from "@meridian/contracts/protocol";
 import type { UserId } from "@meridian/contracts/runtime";
 import type { H3Event } from "nitro/h3";
 import { createError, defineEventHandler, getQuery, getRouterParam } from "nitro/h3";
-import { requireProjectOwner } from "../../../../../../../domains/projects/index.js";
+import { requireSpaceRole } from "../../../../../../../domains/projects/index.js";
 import { ownedByRequest } from "../../../../../../../domains/tree/index.js";
 import type { AppServices } from "../../../../../../../lib/app.js";
 import { requireAppUser } from "../../../../../../../lib/auth-gate.js";
@@ -11,7 +11,7 @@ import { documentTarget, requireFileGrant } from "../../../../../../../lib/file-
 import { requireRequestId } from "../../../../../../../lib/request-id.js";
 
 type FigureSignedUrlServices = Pick<AppServices, "fileAccess" | "figureAssets"> & {
-  projectRepo: Pick<AppServices["projectRepo"], "findById">;
+  projectRepo: Pick<AppServices["projectRepo"], "findForMember">;
 };
 
 export function createFigureSignedUrlHandler(
@@ -24,7 +24,7 @@ export function createFigureSignedUrlHandler(
     const { app, user } = await authenticate(event);
     const projectId = getRouterParam(event, "projectId") ?? "";
     const assetDocumentId = requireRequestId(getRouterParam(event, "documentId"), "documentId");
-    await requireProjectOwner({ projects: app.projectRepo }, projectId, user.userId);
+    await requireSpaceRole({ projects: app.projectRepo }, projectId, user.userId, "read");
     const queryDraft = getQuery(event).draft;
     if (queryDraft !== undefined && !isDraftId(queryDraft)) {
       throw createError({ statusCode: 400, message: "Invalid draft" });

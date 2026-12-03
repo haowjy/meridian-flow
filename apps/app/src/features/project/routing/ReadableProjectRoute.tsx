@@ -32,8 +32,9 @@ import { useDraftStanding } from "@/client/query/useDraftStanding";
 import { useDraftOnly, useOwnerDrafts } from "@/client/query/useOwnerDrafts";
 import { type TreeViewResult, useProjectTreeViews } from "@/client/query/useProjectTree";
 import { ownerOfSource, useProjectTrees } from "@/client/query/useProjectTrees";
+import { useMountedTreeView, useSpaceMounts } from "@/client/query/useSpaceMounts";
 import { isEditorScheme } from "@/client/stores";
-import { parseContextUri } from "@/lib/context-uri";
+import { treeRouteLocation } from "@/lib/tree-address";
 import { originalBrowserSearch } from "@/router-search";
 import { ProjectDocumentNavigationProvider } from "../context/open-project-document";
 import { removalAnswer } from "../context/removal-answer";
@@ -188,18 +189,29 @@ export function ReadableProjectRoute({ project, user }: ReadableProjectRouteProp
     documentDestination?.scheme !== "scratch"
       ? { workId: null }
       : contextOwner(scratchWork ?? null, lineage);
+  const mountAlias = documentDestination?.mountAlias ?? null;
+  const spaceMounts = useSpaceMounts(projectId, { enabled: mountAlias !== null });
+  const activeMount = useMemo(
+    () => (mountAlias ? (spaceMounts.mounts.find((m) => m.alias === mountAlias) ?? null) : null),
+    [mountAlias, spaceMounts.mounts],
+  );
+  const mountedTree = useMountedTreeView(activeMount, { enabled: activeMount !== null });
   const addressSchemes = useMemo(
-    () => (documentDestination ? [documentDestination.scheme] : []),
-    [documentDestination?.scheme],
+    () => (documentDestination && !mountAlias ? [documentDestination.scheme] : []),
+    [documentDestination?.scheme, mountAlias],
   );
   const addressTrees = useProjectTreeViews(projectId, addressSchemes, {
     workId: addressOwner.workId,
     rootThreadId: addressOwner.rootThreadId,
-    enabled: !!documentDestination,
+    enabled: !!documentDestination && !mountAlias,
   });
-  const addressTree: TreeViewResult = documentDestination
-    ? addressTrees[documentDestination.scheme]
-    : NO_TREE;
+  const addressTree: TreeViewResult = !documentDestination
+    ? NO_TREE
+    : mountAlias
+      ? activeMount
+        ? mountedTree
+        : { tree: null, isComplete: !spaceMounts.isLoading, isError: spaceMounts.isError }
+      : addressTrees[documentDestination.scheme];
   const draftOwner = addressDraftOwner(address);
   const addressKind = !address.itemKey ? "plain" : draftOwner ? "draft" : "pending";
   const [admission, setAdmission] = useState<AddressAdmission | null>(null);
@@ -227,7 +239,7 @@ export function ReadableProjectRoute({ project, user }: ReadableProjectRouteProp
     () =>
       documentDestination && addressKind === "plain"
         ? resolveReplayAddress({
-            projectId,
+            projectId: activeMount?.targetSpaceId ?? projectId,
             accountId: user.userId,
             destination: documentDestination,
             workId: addressOwner.workId ?? null,
@@ -237,6 +249,7 @@ export function ReadableProjectRoute({ project, user }: ReadableProjectRouteProp
           })
         : undefined,
     [
+      activeMount?.targetSpaceId,
       addressTree,
       addressKind,
       documentDestination,
@@ -333,7 +346,7 @@ export function ReadableProjectRoute({ project, user }: ReadableProjectRouteProp
     const navigation = latest.current.navigation;
     const ticket = navigation?.capture();
     const current = () => !!ticket && !!navigation?.isCurrent(ticket);
-    const located = parseContextUri(movedTo.file.uri);
+    const located = treeRouteLocation(movedTo.file.uri);
     if (!located) return;
     const owner = ownerOfSource(movedTo.source);
     void openContext(
@@ -599,6 +612,7 @@ export function ReadableProjectRoute({ project, user }: ReadableProjectRouteProp
             routeDocumentId={routeTrashed ? null : boundDocumentId}
             addressedDocument={addressed ?? undefined}
             activeContextScheme={activeContextScheme}
+            activeContextMountAlias={presentedDestination?.mountAlias ?? null}
             activeContextWork={locatorOwner.workId ?? null}
             activeContextPath={activeContextPath}
             activeContextChat={locatorOwner.rootThreadId ?? null}

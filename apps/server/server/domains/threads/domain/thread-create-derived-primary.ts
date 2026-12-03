@@ -23,10 +23,12 @@ export interface CreateDerivedPrimaryThreadInput {
   originTurnId?: TurnId | null;
   overrides: ThreadOverrides;
   title?: string | null;
+  newLineage?: boolean;
   initialPromptBakeId?: PromptBakeId | null;
 }
 
 export function buildDerivedPrimaryThreadRow(input: CreateDerivedPrimaryThreadInput): Thread {
+  const newLineage = input.originType === "handoff" || input.newLineage;
   const now = toIsoString(new Date());
   return {
     id: input.id,
@@ -47,9 +49,8 @@ export function buildDerivedPrimaryThreadRow(input: CreateDerivedPrimaryThreadIn
     parentThreadId: input.source.parentThreadId,
     originType: input.originType,
     originTurnId: input.originTurnId ?? null,
-    rootThreadId: input.originType === "handoff" ? input.id : input.source.rootThreadId,
-    draftId:
-      input.originType === "handoff" ? (input.draftId ?? newDraftId()) : input.source.draftId,
+    rootThreadId: newLineage ? input.id : input.source.rootThreadId,
+    draftId: newLineage ? (input.draftId ?? newDraftId()) : input.source.draftId,
     spawnDepth: input.source.spawnDepth,
     spawnStatus: null,
     totalCostUsd: "0",

@@ -2,6 +2,7 @@ import type { Database } from "@meridian/database";
 import { createTestWorkProjectionMutation } from "../../../test-support/work-projection.js";
 import { createDrizzleLineageScratchLifecycle } from "../../context/index.js";
 import { createLocalFileAccessChanges } from "../../file-policy/index.js";
+import { createDrizzleTreeListStore } from "../../tree/adapters/drizzle-tree-list-store.js";
 import {
   createDrizzleProjectBootstrapRepository,
   type ProjectBootstrapRepository,
@@ -13,11 +14,12 @@ import {
 import { createDrizzleWorkRepository } from "../adapters/work-repository/drizzle.js";
 
 export function createProjectRepositoryForTest(
-  deps: Omit<DrizzleProjectRepositoryDeps, "ensureNoWork" | "fileAccessChanges"> &
+  deps: Omit<DrizzleProjectRepositoryDeps, "ensureNoWork" | "fileAccessChanges" | "treeLists"> &
     Partial<Pick<DrizzleProjectRepositoryDeps, "ensureNoWork" | "fileAccessChanges">>,
 ) {
   return createDrizzleProjectRepository({
     db: deps.db as Database,
+    treeLists: testTreeLists(deps.db),
     ensureNoWork: deps.ensureNoWork ?? (async () => undefined),
     fileAccessChanges: deps.fileAccessChanges ?? createLocalFileAccessChanges(),
   });
@@ -35,6 +37,7 @@ export function createProjectWorkRepositoriesForTest(db: Database) {
     works,
     projects: createDrizzleProjectRepository({
       db,
+      treeLists: testTreeLists(db),
       fileAccessChanges,
       ensureNoWork: (projectId) => works.ensureNoWork(projectId),
     }),
@@ -46,4 +49,14 @@ export function createProjectBootstrapRepositoryForTest(
 ): ProjectBootstrapRepository {
   const { projects } = createProjectWorkRepositoriesForTest(deps.db);
   return createDrizzleProjectBootstrapRepository({ ...deps, projects });
+}
+
+function testTreeLists(db: Database) {
+  return createDrizzleTreeListStore({
+    db,
+    arrivals: {
+      settleArrivals: async () => 0,
+      settleDraftChanges: async () => {},
+    },
+  });
 }

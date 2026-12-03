@@ -6,6 +6,7 @@
 (upstream) {
 	reverse_proxy {args[0]} {
 		header_up -X-Meridian-Origin-Auth
+		header_up X-Meridian-Client-IP {http.request.header.CF-Connecting-IP}
 	}
 }
 

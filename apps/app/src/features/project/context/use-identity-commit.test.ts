@@ -6,14 +6,14 @@ describe("deriveIdentityCommitPlan", () => {
     ({
       kind: "tracked",
       documentId: "doc-1",
-      scheme: "manuscript",
-      path: `/${name}`,
+      scheme: "space",
+      path: `/manuscript/${name}`,
       name,
       editable: true,
       filetype,
       schemaType: "document",
     }) as const;
-  const destination = { scheme: "manuscript", folderPath: "/", workId: undefined } as const;
+  const destination = { scheme: "space", folderPath: "/manuscript", workId: undefined } as const;
 
   it("treats the stored name typed with a prose suffix as no change", () => {
     for (const typed of ["Chapter 13", "Chapter 13.md", "Chapter 13.txt", " Chapter 13 "]) {

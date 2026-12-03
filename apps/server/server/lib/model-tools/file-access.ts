@@ -4,6 +4,7 @@ import {
   modelResult,
   removedFile,
 } from "@meridian/agent-edit/integration";
+import { formatAddress } from "@meridian/contracts/address";
 import type { DocumentRemovalRecord } from "@meridian/contracts/protocol";
 import type { ProjectId, ThreadId } from "@meridian/contracts/runtime";
 import type { ThreadExecutionContext } from "@meridian/contracts/works";
@@ -14,13 +15,12 @@ import {
   type FileGrant,
   type FileNeed,
   type FileTarget,
-  isDrafted,
   isFileAccessDenied,
   type Principal,
   runWithEditGrants,
 } from "../../domains/file-policy/index.js";
 import { chatOwner } from "../../shared/draft-owner.js";
-import { threadContainerTarget } from "../file-targets.js";
+import { documentTarget, threadContainerTarget } from "../file-targets.js";
 import type {
   ResolvedDocumentAddress,
   ResolvedModelContextPort,
@@ -56,7 +56,7 @@ export async function keptDraft(
   documentId: string,
   execution: ThreadExecutionContext,
 ): Promise<FileDestination | null> {
-  if (!isDrafted(grant.facts.contentScheme)) return null;
+  if (grant.facts.mount.mode !== "draftable") return null;
   const draft = execution.draftId;
   const drafts = await deps.drafts.draftReview.list({ draft });
   return drafts.some((row) => row.documentId === documentId)
@@ -72,7 +72,13 @@ export async function documentGrant<N extends FileNeed>(
   need: N,
   at?: FileDestination,
 ): Promise<FileGrant<N> | WriteToolErrorOutput> {
-  const target = { kind: "document", documentId: address.documentId as never } as const;
+  const target = documentTarget(
+    address.documentId,
+    principal.agent && {
+      spaceId: principal.agent.projectId,
+      uri: address.filePath,
+    },
+  );
   const grant = at
     ? await deps.fileAccess.authorizeAt(principal, target, at, need)
     : await deps.fileAccess.authorize(principal, target, need);
@@ -126,8 +132,11 @@ export function documentNotFoundError(
 
 function fileAccessMessage({ reason }: FileAccessDenied): string {
   if (reason === "uploads_read_only") {
-    return "Files in uploads:// are read-only. Read the file or copy it to an editable folder.";
+    const uploads = formatAddress({ mount: { kind: "uploads" }, path: "" });
+    return `Files in ${uploads} are read-only. Read the file or copy it to an editable folder.`;
   }
+  if (reason === "mount_read_only")
+    return "This mount is read-only. Copy files to an editable folder to change them.";
   if (reason === "agent_read_only") {
     return "You can read files, but you can't edit them with read permission.";
   }

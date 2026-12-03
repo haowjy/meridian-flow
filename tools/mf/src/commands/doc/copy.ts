@@ -11,7 +11,7 @@ import { type CommandSpec, stringOption } from "../../core/command";
 import { jsonResponse } from "../../core/session";
 import { resolveProjectId, resolveWork } from "../project/resolve";
 import { lookupPath, Trees } from "./tree-address";
-import { PROJECT_OPTION, type ResolvedUri, resolveUri } from "./uri";
+import { PROJECT_OPTION, type ResolvedUri, resolveDocument, resolveUri } from "./uri";
 
 export const docCopyCommand: CommandSpec = {
   path: ["doc", "copy"],
@@ -22,7 +22,8 @@ export const docCopyCommand: CommandSpec = {
     ...PROJECT_OPTION,
     to: {
       type: "string",
-      description: "Destination folder URI (required), e.g. manuscript://Act 2 or scratch://@w3/",
+      description:
+        "Destination folder path (required), e.g. manuscript/Act 2 or .meridian/works/w3/scratch/",
     },
     position: {
       type: "string",
@@ -35,10 +36,10 @@ export const docCopyCommand: CommandSpec = {
     },
   },
   examples: [
-    './mf doc copy "manuscript://Act 1" --to kb://',
-    './mf doc copy "manuscript://Chapter 1" "manuscript://Chapter 2" --to "manuscript://Act 2"',
-    './mf doc copy "uploads://@c12/cover.png" --to manuscript://Images',
-    './mf doc copy "manuscript://Chapter 3" --to "scratch://@w3/" --draft-work w3',
+    './mf doc copy "manuscript/Act 1" --to kb/',
+    './mf doc copy "manuscript/Chapter 1" "manuscript/Chapter 2" --to "manuscript/Act 2"',
+    './mf doc copy ".meridian/chats/c12/uploads/cover.png" --to manuscript/Images',
+    './mf doc copy "manuscript/Chapter 3" --to ".meridian/works/w3/scratch/" --draft-work w3',
   ],
   async run(ctx) {
     const session = await ctx.session();
@@ -60,14 +61,25 @@ export const docCopyCommand: CommandSpec = {
     try {
       for (const raw of ctx.positionals) {
         const target = await resolveUri(session, projectId, raw);
+        const upload =
+          target.scheme === "uploads" ? await resolveDocument(session, projectId, target) : null;
         sources.push({
           scheme: target.scheme,
-          path: target.path,
-          expected: await sourceIdentity(trees, target),
+          ...(target.mount.kind === "mount" ? { mountAlias: target.mount.alias } : {}),
+          path: upload ? upload.entry.path.join("/") : target.path,
+          expected: upload
+            ? { kind: "file", nodeId: upload.documentId }
+            : await sourceIdentity(trees, target),
           ...(target.workId ? { workId: target.workId } : {}),
           ...(target.rootThreadId ? { rootThreadId: target.rootThreadId } : {}),
           ...(target.chatRef ? { chatRef: target.chatRef } : {}),
-          ...(view ? { view } : {}),
+          ...(view &&
+          !target.spaceMount &&
+          target.scheme !== "uploads" &&
+          target.scheme !== "scratch" &&
+          target.scheme !== "home"
+            ? { view }
+            : {}),
         });
       }
     } finally {
@@ -90,6 +102,9 @@ export const docCopyCommand: CommandSpec = {
         operationId: randomUUID(),
         sources,
         destinationScheme: destination.scheme,
+        ...(destination.mount.kind === "mount"
+          ? { destinationMountAlias: destination.mount.alias }
+          : {}),
         destinationFolderPath: destination.path,
         ...(destination.workId ? { destinationWorkId: destination.workId } : {}),
         ...(destination.rootThreadId ? { destinationRootThreadId: destination.rootThreadId } : {}),
@@ -113,8 +128,8 @@ async function sourceIdentity(
   trees: Trees,
   target: ResolvedUri,
 ): Promise<{ kind: "file" | "folder"; nodeId: string }> {
-  const { list, source } = await trees.at(target);
-  const { node } = lookupPath(list.replay(), source, target.path);
+  const { list } = await trees.at(target);
+  const { node } = lookupPath(list.replay(), target);
   if (!node)
     throw new CliError("not_found", `Nothing at ${target.uri} to copy`, {
       hint: "A source is a document or a folder. Check it with `./mf doc read`.",

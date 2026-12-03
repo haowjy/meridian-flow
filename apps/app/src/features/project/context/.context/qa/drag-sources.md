@@ -11,12 +11,12 @@ tree's own drag is [Row selection and drag](../../../../../../../../docs/qa/row-
 
 1. An owned stack on the mock model (`MODEL_PROVIDER=mock pnpm dev`; origins from
    `pnpm dev:urls`). Seed with `./mf doc put
-   --text`: `manuscript://Book/Act 1/Prologue`, `…/Act 2/Chapter 2`, `…/Notes/Ideas`,
-   `kb://Lore/Magic`, `user://Templates/Style guide`, and `manuscript://Book/Links` holding
-   `[the prologue](<manuscript://Book/Act 1/Prologue>)`. Open Chapter 2, then Prologue (main shows Prologue).
+   --text`: `manuscript/Book/Act 1/Prologue`, `…/Act 2/Chapter 2`, `…/Notes/Ideas`,
+   `kb/Lore/Magic`, `~/Templates/Style guide`, and `manuscript/Book/Links` holding
+   `[the prologue](</manuscript/Book/Act 1/Prologue>)`. Open Chapter 2, then Prologue (main shows Prologue).
 2. A Work (`w1`) and a chat in it in draft mode (`./mf thread create --work w1`, then the
    `write_mode` control as in [Model move and delete](../../../../../../../server/server/domains/collab/.context/qa/model-move-delete.md)). Seed
-   `manuscript://Book/Draftdoc`; send `--mock` with a `read` then a `write` `replace` (`in: 1`) of its only
+   `manuscript/Book/Draftdoc`; send `--mock` with a `read` then a `write` `replace` (`in: 1`) of its only
    block. An upload: `POST .../context/uploads/upload?chatId=<chat>` with JSON
    `{intakeId, filename, sizeBytes, mimeType}`, `PUT` the bytes to the returned `put.url` with
    `put.headers`, then `POST .../upload/finish?chatId=<chat>` with `{intakeId}` (the dev login
@@ -46,7 +46,7 @@ tree's own drag is [Row selection and drag](../../../../../../../../docs/qa/row-
    image and a block drag as before.
 7. **Draft title, receipt and change row.** Open `Draftdoc` and press Review: main now shows the draft.
    Hold the fork’s outgoing frames and type. Drag the title chip to Templates and choose Copy.
-   No request leaves while the frames are held. Release them: `./mf doc read user://Templates/Draftdoc`
+   No request leaves while the frames are held. Release them: `./mf doc read ~/Templates/Draftdoc`
    reads the draft with the new text, and Live is unchanged. The leaf crumb (the filename) does the same. A receipt row ("Edited 1
    document" › Draftdoc, in the chat) and the sidebar's Changes row copy that Work's draft
    too. Then rebind the chat to another Work (`./mf api PUT /api/threads/<chat>/work --data

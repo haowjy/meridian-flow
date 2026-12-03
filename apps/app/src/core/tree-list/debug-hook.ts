@@ -1,9 +1,10 @@
+import { parseLoroRoomName, type TreeListRef } from "@meridian/contracts/protocol";
 import {
   LIVE,
   listRecords,
   projectedRows,
+  ROOT,
   replayView,
-  sourceRoot,
   TreeWriter,
   userActor,
 } from "@meridian/project-tree";
@@ -11,10 +12,10 @@ import { DEBUG_FEATURE_ALLOWED } from "../debug-gate";
 import type { TreeListHandle, TreeListRegistry } from "./tree-list-registry";
 
 type Api = {
-  open(kind: "project" | "account", id: string): Promise<unknown>;
-  read(kind: "project" | "account", id: string): unknown;
-  append(kind: "project" | "account", id: string, sourceId: string, name: string): string;
-  appendForged(kind: "project" | "account", id: string): void;
+  open(kind: TreeListRef["kind"], id: string): Promise<unknown>;
+  read(kind: TreeListRef["kind"], id: string): unknown;
+  append(kind: TreeListRef["kind"], id: string, sourceId: string, name: string): string;
+  appendForged(kind: TreeListRef["kind"], id: string): void;
   close(): void;
 };
 
@@ -30,20 +31,20 @@ export function installTreeListDebugHook(
 ): () => void {
   if (!DEBUG_FEATURE_ALLOWED || typeof window === "undefined") return () => undefined;
   const handles = new Map<string, TreeListHandle>();
-  const listOf = (kind: "project" | "account", id: string) =>
-    kind === "project" ? ({ kind, projectId: id } as const) : ({ kind, userId: id } as const);
-  const handleOf = (kind: "project" | "account", id: string) => {
+  const handleOf = (kind: TreeListRef["kind"], id: string) => {
     const key = `${kind}:${id}`;
     let handle = handles.get(key);
     if (!handle) {
-      handle = registry.acquire(listOf(kind, id));
+      const room = parseLoroRoomName(`tree:${key}`);
+      if (room?.kind !== "tree") throw new Error("Invalid tree room");
+      handle = registry.acquire(room.list);
       handles.set(key, handle);
     }
     return handle;
   };
-  const read = (kind: "project" | "account", id: string) => {
+  const read = (kind: TreeListRef["kind"], id: string) => {
     const { session } = handleOf(kind, id);
-    const { doc, status } = session.getSnapshot();
+    const { doc, status, readOnly } = session.getSnapshot();
     const live = replayView(doc, LIVE);
     const rows = [...projectedRows(live).values()].map((row) => ({
       id: row.id,
@@ -53,6 +54,7 @@ export function installTreeListDebugHook(
     }));
     return {
       status,
+      readOnly,
       peer: doc.peerIdStr,
       records: listRecords(doc).length,
       dropped: live.dropped.map(({ record, reason }) => ({
@@ -75,7 +77,7 @@ export function installTreeListDebugHook(
       return new TreeWriter(doc).create(LIVE, userActor(accountId), {
         kind: "document",
         name,
-        parent: sourceRoot(sourceId),
+        parent: ROOT,
         filetype: "markdown",
       }).id;
     },

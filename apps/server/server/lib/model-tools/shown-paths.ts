@@ -1,11 +1,7 @@
 import { removerName, splitDocumentFile } from "@meridian/agent-edit/integration";
-import {
-  formatParsedContextUri,
-  joinContextUri,
-  modelAddress,
-} from "@meridian/contracts/context-uri";
+import { parseToolAddress, visibleMountedPath } from "@meridian/contracts/address";
 import { readActor } from "@meridian/project-tree";
-import { parseUnifiedContextUriResult } from "../../domains/context/index.js";
+import { joinPath, sourceRootOf } from "../../domains/context/index.js";
 import {
   addDelta,
   decodeDelta,
@@ -46,13 +42,15 @@ export async function printedNames(
   return read.ok ? read.value : undefined;
 }
 
-export function areaOfPath(path: string): { area: string; rest: string } | null {
-  const parsed = parseUnifiedContextUriResult(path);
-  if (!parsed.ok) return null;
-  const { path: rest } = parsed.value;
+export function areaOfPath(path: string): { area: string; rest: string; uri: string } | null {
+  const parsed = parseToolAddress(path);
+  if (!parsed) return null;
+  const { path: rest } = parsed;
+  const trailingSlash = rest && path.trimEnd().endsWith("/") ? "/" : "";
   return {
-    area: formatParsedContextUri(parsed.value.scheme, "", parsed.value.authority),
-    rest: rest && path.trimEnd().endsWith("/") ? `${rest}/` : rest,
+    area: sourceRootOf(parsed),
+    rest: rest + trailingSlash,
+    uri: parsed.normalized + trailingSlash,
   };
 }
 
@@ -94,7 +92,7 @@ export async function reachShown(
   if (!reached.ok || reached.value.kind === "unresolved") return { path };
   if (reached.value.kind === "gone") {
     const { why, by } = reached.value;
-    const name = modelAddress(path);
+    const name = path;
     if (why === "purged")
       return { path, gone: `${name} was emptied from Trash and is gone for good.` };
     if (why === "other_version") {
@@ -112,8 +110,11 @@ export async function reachShown(
     return { path, gone: `${name} is in Trash${remover ? `: deleted by ${remover}` : ""}.` };
   }
   const value = reached.value;
+  const at = parseToolAddress(value.uri);
+  if (at?.mount.kind === "mount" && !visibleMountedPath(at.path))
+    return { path, gone: "Path not found." };
   return {
-    path: `${joinContextUri(value.uri, leaf)}${fragment === undefined ? "" : `#${fragment}`}`,
+    path: `${leaf ? joinPath(value.uri, leaf) : value.uri}${fragment === undefined ? "" : `#${fragment}`}`,
     delta: value.delta,
     node: value.node,
     ...(value.kept ? { kept: value.kept } : {}),

@@ -9,8 +9,10 @@ const thread = { id: "t1", projectId: "p1", ref: "c3" } as Thread;
 function deps() {
   return {
     projectRepo: {
-      findById: vi.fn(async (id: string) =>
-        id === "p1" ? ({ id: "p1", userId: OWNER, deletedAt: null } as never) : null,
+      findForMember: vi.fn(async (id: string, userId: string) =>
+        id === "p1" && userId === OWNER
+          ? ({ id: "p1", userId: OWNER, deletedAt: null } as never)
+          : null,
       ),
     },
     threads: {

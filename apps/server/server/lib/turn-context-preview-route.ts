@@ -26,9 +26,11 @@ export interface TurnContextPreviewRouteDeps {
   toolRegistry: ToolRegistry;
   toolExecutor: Pick<ToolExecutor, "getDefinitions">;
   workContext: WorkContextReader;
+  listSpaceMounts?: AssembleNextTurnContextInput["listSpaceMounts"];
   connections?: ConnectionsPort;
   gateway: Pick<Gateway, "getDefaultModel" | "listModels">;
   promptHintsFor: AssembleNextTurnContextInput["promptHintsFor"];
+  compactionPolicyFor: AssembleNextTurnContextInput["compactionPolicyFor"];
   eventSink?: EventSink;
 }
 
@@ -71,12 +73,14 @@ export async function handleGetTurnContextPreview(
     agentCatalog: deps.agentCatalog,
     gateway: deps.gateway,
     promptHintsFor: deps.promptHintsFor,
+    compactionPolicyFor: deps.compactionPolicyFor,
     threads: deps.repos.threads,
     toolRegistry: deps.toolRegistry,
     baseTools: deps.toolExecutor.getDefinitions?.(),
     promptBakes: deps.repos.promptBakes,
     persistBake: false,
     workContext: deps.workContext,
+    listSpaceMounts: deps.listSpaceMounts,
     connections: deps.connections,
     eventSink: deps.eventSink,
   });

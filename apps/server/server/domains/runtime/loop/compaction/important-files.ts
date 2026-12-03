@@ -3,14 +3,14 @@ import {
   ReadToolInputSchema,
   splitDocumentFile,
 } from "@meridian/agent-edit/integration";
-import { documentPathKey, parseContextUri } from "@meridian/contracts";
+import { documentPathKey } from "@meridian/contracts";
+import { parseToolAddress } from "@meridian/contracts/address";
 import type { DocumentRevisionEvidence, ReferenceOccurrence } from "@meridian/contracts/protocol";
 import type { JsonObject } from "@meridian/contracts/threads";
-import type { TokenizerFamily } from "@meridian-flow/runtime/gateway";
+import { estimateModelPartTokens, type TokenizerFamily } from "@meridian-flow/runtime/gateway";
 import { canonicalizeJsonObject } from "../../../../shared/canonical-json.js";
 import { modelToolSchema } from "../../tools/model-tool-schema.js";
 import type { RecordedDocuments } from "./elide.js";
-import { estimateModelPartTokens } from "./estimate.js";
 
 const KEEP_OPEN_HEADING = "## Documents to keep open";
 const RECENT_DOCUMENTS_COUNT = 3;
@@ -24,10 +24,10 @@ export const KEEP_OPEN_INSTRUCTION_LINES = [
   "Failed or oversized reads are omitted, never retried with different arguments. The server replaces this list with the reads it actually re-shows.",
   "",
   "Example:",
-  '{"path":"scratch://@c12/plan"}',
-  '{"path":"manuscript://Chapter 1#the-duel"}',
-  '{"path":"manuscript://Chapter 2","in":"2194"}',
-  '{"path":"manuscript://Chapter 3","in":[40,95]}',
+  '{"path":".meridian/scratch/plan"}',
+  '{"path":"Chapter 1#the-duel"}',
+  '{"path":"manuscript/Chapter 2","in":"2194"}',
+  '{"path":"manuscript/Chapter 3","in":[40,95]}',
 ];
 
 export function parseImportantFiles(text: string): { summary: string; listedLines: string[] } {
@@ -117,8 +117,8 @@ export function importantFileCandidates(
       continue;
     }
     const { filePath, fragment } = splitDocumentFile(path);
-    const parsedUri = parseContextUri(documentPathKey(filePath));
-    const ref = parsedUri.ok ? byUri.get(parsedUri.value.normalized) : undefined;
+    const parsedUri = parseToolAddress(documentPathKey(filePath));
+    const ref = parsedUri ? byUri.get(parsedUri.normalized) : undefined;
     if (!ref?.uri) {
       unknownUriCount++;
       continue;

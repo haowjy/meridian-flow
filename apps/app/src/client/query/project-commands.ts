@@ -1,6 +1,6 @@
 import type { CommandDriver, CommandKind, CommandRecord } from "@meridian/command-driver";
 import type { StoredResult } from "@meridian/contracts/commands";
-import type { ProjectDto as Project } from "@meridian/contracts/projects";
+import type { ProjectDto as Project, ProjectTemplate } from "@meridian/contracts/projects";
 import { API_PROJECTS_PATH, apiProjectPath } from "@meridian/contracts/protocol";
 import type { QueryClient } from "@tanstack/react-query";
 import { useCallback } from "react";
@@ -18,7 +18,12 @@ export const PROJECT_RENAME_KIND = "project_rename";
 
 type ProjectRenameBody = { projectId: string; title: string };
 
-export type ProjectCreateBody = { id: string; title: string; userId: string };
+export type ProjectCreateBody = {
+  id: string;
+  title: string;
+  userId: string;
+  template?: ProjectTemplate;
+};
 
 type ProjectResult = Project | (StoredResult & { project?: Project });
 
@@ -57,7 +62,6 @@ export function pendingProject(
     id,
     userId,
     title,
-    slug: "",
     description: null,
     settings: {},
     lastActivityAt: now,
@@ -114,7 +118,10 @@ export async function awaitPendingProjectCreation(
   return pendingCreationIn(accountId, projectId);
 }
 
-export const projectProjectTitles = (records: readonly CommandRecord[], projects: Project[]) =>
+export const projectProjectTitles = <Item extends Project>(
+  records: readonly CommandRecord[],
+  projects: Item[],
+) =>
   projectRenames(
     records,
     PROJECT_RENAME_KIND,
@@ -143,8 +150,12 @@ export function projectDomain(client: QueryClient): CommandDomain {
       migrate: (body) => body as ProjectCreateBody,
       holdsLane: true,
       request: ({ body }) => {
-        const { id, title } = body as ProjectCreateBody;
-        return { method: "POST", path: API_PROJECTS_PATH, body: { id, title } };
+        const { id, title, template } = body as ProjectCreateBody;
+        return {
+          method: "POST",
+          path: API_PROJECTS_PATH,
+          body: template ? { id, title, template } : { id, title },
+        };
       },
       onSettled: (record) => {
         const creation = projectCreationOf(record);

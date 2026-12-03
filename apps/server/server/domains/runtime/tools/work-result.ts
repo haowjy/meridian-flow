@@ -1,5 +1,5 @@
-import { canonicalContextUri } from "@meridian/contracts/context-uri";
 import type { DraftItem } from "@meridian/contracts/drafts";
+import { sourceAddress } from "@meridian/contracts/protocol";
 import type { JsonObject, JsonValue } from "@meridian/contracts/threads";
 import { formatUtc } from "./ls-result.js";
 
@@ -99,10 +99,10 @@ function renderShow(result: WorkShowResult, verbose: boolean): string {
         "Drafts:",
         ...result.drafts.map((draft) => {
           const name = draft.contextLocation
-            ? canonicalContextUri(
+            ? sourceAddress(
                 draft.contextLocation.scheme,
                 draft.contextLocation.path.replace(/^\/+/, ""),
-              )
+              ).normalized
             : (draft.documentName ?? "Untitled");
           return `  ${name}${draft.createdDocument ? " (new document)" : ""}`;
         }),

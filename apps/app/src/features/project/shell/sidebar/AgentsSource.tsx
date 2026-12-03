@@ -9,6 +9,7 @@ import {
   agentsLocationOf,
 } from "@meridian/contracts/agents";
 import type { ProjectContextTreeScheme } from "@meridian/contracts/protocol";
+import { sourceAddress } from "@meridian/contracts/protocol";
 import { BookOpen, Bot, FilePlus, FolderPlus, Plus } from "lucide-react";
 import { useCallback, useRef, useState } from "react";
 import { useDocumentSessionRegistry } from "@/client/account/account-context";
@@ -97,7 +98,7 @@ export function AgentsSource({
   const packages = files?.packages;
   const folderEndOf = useCallback(
     (scheme: ProjectContextTreeScheme) => (dir: TreeDirectory, open: boolean) => {
-      const at = agentsLocationOf(scheme, dir.path.slice(1));
+      const at = agentsLocationOf(sourceAddress(scheme, dir.path));
       if (!at) return null;
       const pkg = /^packages\/[^/]+$/.test(at.path)
         ? { level: at.level, folder: `${at.path}/` }
@@ -118,20 +119,21 @@ export function AgentsSource({
   const shared = { writable, projectId, editorWorkId, activeDocumentId, onSelectFile, onPicked };
   const project = useContextTree({
     ...shared,
-    scheme: "agents",
+    scheme: "space",
+    rootPath: "/.agents",
     treeState: trees.agents,
-    meta: markOf("agents"),
-    crossedOut: crossedOutOf("agents"),
-    folderEnd: folderEndOf("agents"),
+    meta: markOf("space"),
+    crossedOut: crossedOutOf("space"),
+    folderEnd: folderEndOf("space"),
   });
   const user = useContextTree({
     ...shared,
-    scheme: "user",
+    scheme: "home",
     treeState: trees.user,
     rootPath: "/.agents",
-    meta: markOf("user"),
-    crossedOut: crossedOutOf("user"),
-    folderEnd: folderEndOf("user"),
+    meta: markOf("home"),
+    crossedOut: crossedOutOf("home"),
+    folderEnd: folderEndOf("home"),
   });
   const [builtin, setBuiltin] = useState<AgentFileStatus | null>(null);
   const builtins = (files?.files ?? []).filter((file) => file.level === "builtin");
@@ -197,7 +199,7 @@ function levelFileMark(
   scheme: ProjectContextTreeScheme,
   treePath: string,
 ): { word: string; gone: boolean } | null {
-  const at = agentsLocationOf(scheme, treePath.replace(/^\//, ""));
+  const at = agentsLocationOf(sourceAddress(scheme, treePath));
   if (!at || !files) return null;
   const folder = packageFolderOf(at.path);
   const status = statusOf(files.packages, { level: at.level, folder });
@@ -252,7 +254,7 @@ function LevelSection({
   const [naming, setNaming] = useState<NewKind | null>(null);
   // An item that opens a name field keeps focus there: the menu must not hand it back on close.
   const fieldOpened = useRef(false);
-  const label = level === "project" ? t`Project` : t`Yours`;
+  const label = level === "project" ? t`Space` : t`Yours`;
   const address = level === "project" ? ".agents/" : "~/.agents/";
   const menu =
     writable && tree.creates ? (
@@ -380,9 +382,9 @@ function LevelSection({
         tree={tree}
         emptyLine={
           level === "project" ? (
-            <Trans>No Agents or skills in this project yet.</Trans>
+            <Trans>No Agents or skills in this space yet.</Trans>
           ) : (
-            <Trans>None of your own yet. Yours show in every project.</Trans>
+            <Trans>None of your own yet. Yours show in every space.</Trans>
           )
         }
       />

@@ -293,7 +293,7 @@ THREAD=$(./mf thread create --title 'Claude command probe' --json | jq -r .threa
 PROBE="Command projection $(date +%s)"
 ./mf thread send "$THREAD" "List my works. Create a manuscript document named '$PROBE' containing exactly 'Moonlight silvered the peaks.' Do not change other documents." --json
 ./mf thread send "$THREAD" "List my works. Copy '$PROBE' to '$PROBE copy'. Do not change the original." --json
-./mf doc read "manuscript://$PROBE copy"
+./mf doc read "manuscript/$PROBE copy"
 ./mf thread view "$THREAD" --json
 ./mf log --thread "$THREAD" --source gateway --full --json
 pnpm dev --stop

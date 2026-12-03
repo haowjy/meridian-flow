@@ -1,11 +1,11 @@
+import type { TreeListRef } from "@meridian/contracts/protocol";
 import { userActor } from "@meridian/project-tree";
 import { type KeyboardEvent, useMemo, useRef } from "react";
 import { useAccountId } from "@/client/account/account-context";
-import { useClosedOwners } from "@/client/query/closed-owners";
 import { useTreeList } from "@/client/query/useProjectTree";
 import { followFocusFrom } from "@/components/app/RowWord";
 import { undoLatest } from "@/core/project-tree/tree-undo";
-import type { TreeVersion } from "@/core/project-tree/tree-version";
+import { LIVE_VERSION, type TreeVersion } from "@/core/project-tree/tree-version";
 import { entryRowOf } from "../../context/use-tree-notice-words";
 
 const isUndoKey = (event: KeyboardEvent) =>
@@ -21,11 +21,15 @@ function isTextField(target: EventTarget | null): boolean {
   );
 }
 
-export function useSidebarUndo(projectId: string, version: TreeVersion) {
+export function useSidebarUndo(
+  projectId: string,
+  version: TreeVersion,
+  scratchRef: TreeListRef | null,
+) {
   const accountId = useAccountId();
   const project = useTreeList({ kind: "project", projectId });
   const account = useTreeList({ kind: "account", userId: accountId });
-  const closed = useClosedOwners(projectId);
+  const scratch = useTreeList(scratchRef);
   const pressing = useRef(false);
   return useMemo(
     () => ({
@@ -34,13 +38,15 @@ export function useSidebarUndo(projectId: string, version: TreeVersion) {
         event.preventDefault();
         return true;
       },
-      press(accountList: boolean, source: string | null) {
-        const session = (accountList ? account : project).session;
-        if (!session || pressing.current) return;
+      press(list: "project" | "account" | "scratch") {
+        const { session, snapshot } =
+          list === "scratch" ? scratch : list === "account" ? account : project;
+        if (!session || snapshot?.readOnly || pressing.current) return;
         pressing.current = true;
         const from = document.activeElement;
         const follow = from ? followFocusFrom(from) : null;
-        void undoLatest(session, source, version.view, userActor(accountId), closed)
+        const { view } = list === "project" ? version : LIVE_VERSION;
+        void undoLatest(session, view, userActor(accountId))
           .then((outcome) => {
             const [node] = outcome.kind === "undone" ? outcome.nodes : [];
             if (node && follow) follow(() => entryRowOf(node));
@@ -50,6 +56,6 @@ export function useSidebarUndo(projectId: string, version: TreeVersion) {
           });
       },
     }),
-    [account, project, version, accountId, closed],
+    [account, project, scratch, version, accountId],
   );
 }

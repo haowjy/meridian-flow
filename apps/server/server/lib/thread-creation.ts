@@ -15,7 +15,7 @@ import {
 } from "../domains/packages/index.js";
 import {
   type ProjectRepository,
-  requireProjectOwner,
+  requireSpaceRole,
   type WorkRepository,
 } from "../domains/projects/index.js";
 import type { ThreadRepositories } from "../domains/threads/index.js";
@@ -78,7 +78,7 @@ export async function createThreadForProject(
   };
 
   const ownedExisting = async (existing: Thread): Promise<Thread> => {
-    const project = await deps.projects.findById(existing.projectId);
+    const project = await deps.projects.findForMember(existing.projectId, args.userId, true);
     const code = threadAvailabilityCode(existing, project, args.userId);
     if (code === "thread_not_found") throw new ThreadCreationNotFoundError();
     if (code === "thread_deleted") throwThreadDeleted(args.userId, !!project?.deletedAt);
@@ -88,7 +88,7 @@ export async function createThreadForProject(
 
   const existing = await existingById();
   if (existing) return ownedExisting(existing);
-  await requireProjectOwner({ projects: deps.projects }, args.projectId, args.userId);
+  await requireSpaceRole({ projects: deps.projects }, args.projectId, args.userId, "edit");
   let work!: Work;
   let thread: Thread;
   try {
@@ -107,6 +107,7 @@ export async function createThreadForProject(
       revision,
       configuration,
       createThread: async () => {
+        await requireSpaceRole(deps, args.projectId, args.userId, "edit");
         work = await resolveRootWork(
           { workRepo: deps.workRepo },
           { projectId: args.projectId, workId: args.workId },

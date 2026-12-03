@@ -1,5 +1,4 @@
 import type { ContextEntryValidationReason } from "../context-entry-validation.js";
-import type { CanonicalContextUri } from "../context-uri.js";
 import type { Filetype } from "./filetype.js";
 
 export type UploadOwner =
@@ -34,7 +33,7 @@ export type UploadStart = { name: string } & (
 
 export interface UploadIntakeResult {
   documentId: string;
-  uri: CanonicalContextUri;
+  uri: string;
   fileType: Filetype;
 }
 
@@ -52,5 +51,13 @@ export type UploadIntakeStatus =
   | { state: "missing" };
 
 export type ChatUploadsResult = {
-  uploads: readonly { documentId: string; attachedAt: string }[];
+  uploads: readonly {
+    documentId: string;
+    name: string;
+    fileType: Filetype;
+    uri: string;
+    editable: boolean;
+    attachedAt: string;
+    chatRef: string | null;
+  }[];
 };

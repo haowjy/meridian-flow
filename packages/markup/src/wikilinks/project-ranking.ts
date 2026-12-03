@@ -1,16 +1,20 @@
-import { parseContextUri } from "@meridian/contracts";
-import { canonicalLeaf } from "@meridian/contracts/protocol";
+import { parseToolAddress } from "@meridian/contracts";
+import {
+  canonicalLeaf,
+  type ProjectContextTreeScheme,
+  sourcePathOf,
+} from "@meridian/contracts/protocol";
 export type WikilinkTarget = { folders: readonly string[]; name: string };
 
 export type Located = {
   uri: string;
   documentId: string | null;
   area: string;
-  scheme: string;
+  scheme: ProjectContextTreeScheme;
   segments: string[];
 };
 
-const AREA_ORDER = ["manuscript", "kb", "unfiled", "user", "scratch"];
+const MOUNT_ORDER = ["space", "home", "scratch"] as const;
 
 export function rankWikilinkMatches(
   candidates: readonly Located[],
@@ -27,7 +31,7 @@ export function rankWikilinkMatches(
   const preferred: ((candidate: Located) => boolean)[] = target.folders.length
     ? [
         (candidate) => inHolderArea(candidate) && isPath(candidate, wanted),
-        ...AREA_ORDER.map(
+        ...MOUNT_ORDER.map(
           (scheme) => (candidate: Located) =>
             !inHolderArea(candidate) && candidate.scheme === scheme && isPath(candidate, wanted),
         ),
@@ -59,14 +63,15 @@ export function wikilinkMatches(candidates: readonly Located[], target: Wikilink
 }
 
 export function locate(uri: string, documentId: string | null): Located | null {
-  const parsed = parseContextUri(uri);
-  if (!parsed.ok || !parsed.value.path) return null;
+  const parsed = parseToolAddress(uri);
+  const source = parsed && sourcePathOf(parsed);
+  if (!source?.path) return null;
   return {
     uri,
     documentId,
-    area: `${parsed.value.scheme} ${JSON.stringify(parsed.value.authority)}`,
-    scheme: parsed.value.scheme,
-    segments: parsed.value.path.split("/").map(lower),
+    area: `${source.scheme} ${JSON.stringify(parsed?.mount)}`,
+    scheme: source.scheme,
+    segments: source.path.split("/").map(lower),
   };
 }
 

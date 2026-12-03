@@ -1,7 +1,7 @@
 import { serializeTransport } from "@meridian/contracts/protocol";
 import type { DocumentId, UserId } from "@meridian/contracts/runtime";
 import { createError, defineEventHandler, getRouterParam } from "nitro/h3";
-import { requireProjectOwner } from "../../../../domains/projects/index.js";
+import { requireSpaceRole } from "../../../../domains/projects/index.js";
 import { requireAppUser } from "../../../../lib/auth-gate.js";
 import { isUuid } from "../../../../shared/uuid.js";
 
@@ -11,7 +11,7 @@ export default defineEventHandler(async (event) => {
   if (!isUuid(projectId)) {
     throw createError({ statusCode: 400, statusMessage: "Invalid project ID" });
   }
-  await requireProjectOwner({ projects: app.projectRepo }, projectId, user.userId);
+  await requireSpaceRole({ projects: app.projectRepo }, projectId, user.userId, "read");
   const recent = await app.recentDocuments.listForProject(projectId, user.userId);
   const access = await app.fileAccess.listAccess(
     { accountId: user.userId as UserId },

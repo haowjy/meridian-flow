@@ -14,7 +14,7 @@ export const UNSCOPED_DOCUMENT_LINKS: DocumentLinkScope = {
   spellLink: ({ href, ref }) =>
     spellStoredLink({ href, ref }, NO_HOLDER, unresolved(ref), "holder"),
   spellSource: ({ src, ref }) =>
-    spellStoredLink({ href: src, ref }, NO_HOLDER, unresolved(ref), "manuscript-root"),
+    spellStoredLink({ href: src, ref }, NO_HOLDER, unresolved(ref), "space-root"),
 };
 
 function unresolved(ref: string | null) {

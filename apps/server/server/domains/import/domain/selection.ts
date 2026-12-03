@@ -30,7 +30,7 @@ export function selectionRows(
     const reason =
       size > IMPORT_ADMISSION.fileBytes
         ? "too_large"
-        : marker && path.split("/")[0] === EXPORT_WORKS_FOLDER
+        : marker?.works && path.split("/")[0] === EXPORT_WORKS_FOLDER
           ? "export_works"
           : disposition === "omit"
             ? "hidden"

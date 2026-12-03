@@ -4,21 +4,19 @@ This page defines the chat contract for turn-edit records and reversal.
 
 The per-turn receipt is a quiet, default-collapsed record for live and pending draft
 document edits, moves and deletes. Its header counts documents and never names one;
-document names belong to the expanded rows, which navigate. It reads "Drafted 1
-document" while a drafted document still waits or the documents ended differently, and
-"Applied", "Undone" or "Discarded" once every drafted document had that outcome. The
-heading reads what is true now of this reply's change, not what was true when the reply
-ended: the receipt's `drafts` map (one word per drafted document, text and tree halves
-folded into the less settled one; still a draft means a change waits in an open draft at
-this reply's own text, or the writer typed over it, and another reply's change in the same
-draft does not count) is re-read when the files this chat's draft changes do (`useDraftDock`)
-and when the writer edits an open document (`useRefreshTurnCardsOnEdit`, debounced; only the
-cards whose lineage names that document), so the Undo goes within a moment of the text it depends on changing. A turn that wrote the
-manuscript reads "Edited 1 document", or "Changed 1 document" once it moved or deleted one
-or wrote both a draft and the manuscript. A drafted row says "Applied", "Undone" or
-"Discarded" at its end; one still waiting needs no word.
-Expanding shows one row per edited document and shows no per-change detail: the
-card has no Before/After excerpts or word totals.
+document names belong to the expanded rows, which navigate. It always reads "Changed N
+documents" (or "N folders"), whatever the drafted documents' outcome: the Changes bar, the
+Undo cell and where a row opens already show it. A row opens the draft while the draft still
+holds its file. Otherwise it follows the live document's address through the same door as the
+other document names in chat. Opening there does not change the shell's Live/Draft choice;
+that choice decides which room the editor paints. Rows carry no state word. The receipt's `drafts` map (one word per drafted document, text and tree halves
+folded into the less settled one) is re-read when the files this chat's draft changes do
+(`useDraftDock`) and when the writer edits an open document (`useRefreshTurnCardsOnEdit`,
+debounced; only the cards whose lineage names that document), so the Undo goes within a moment
+of the text it depends on changing.
+Expanding shows one row per changed file in each view, with no per-action detail,
+Before/After excerpts or word totals. The header counts those rows. A turn with
+folder changes but no file rows lists the changed folders instead.
 
 `AssistantTurn` combines server-owned facts: full turn lineage supplies the count
 and the rows, and the durable receipt supplies whole-turn Undo authority. Both
@@ -34,19 +32,19 @@ name the edited files.
 A row's `scope` is where the turn wrote it: `draft` (with the draft) for a Draft chat's write, in
 its fork or in a document only the draft holds, read from the write's own receipt. Its `block` is
 the first block the turn's first write there changed, where the row opens the document (Review
-changes at the turn's edit, for a draft). The receipt's `restore` lists the drafts whose `Undo turn`
+changes at the turn's edit, for a draft). The receipt's `restore` lists the drafts whose `Undo`
 the card offers, one press each in that draft's lane; a draft whose history was cut below
-the turn's start is left out (server [press](../../../../../server/server/domains/collab/.context/press.md)).
+the turn's start is left out, as is one whose changes were all discarded (server [press](../../../../../server/server/domains/collab/.context/press.md)).
 Its `restored` names the restore in force in each draft (its press id), so every tab and a
 reload show the same `Undone` and its Undo.
 
-**One reply, one action.** What the turn did in a draft, its text and its tree changes (renames,
-moves, deletes, creates), is the turn's restore, labelled `Undo turn`. The card's Undo
-(`reverse_turn`) takes back only the rest: the turn's Live writes and Live tree changes, and its
-Work receipts. So a Draft chat's card shows `Undo turn` alone and a Live chat's card its Undo; a
-reply that wrote in both shows both. While a restore is in force, each tree row it took
-reads `Undone` (`TurnDraftState`). "restore" is the name in the code and on the wire
-(`verdict: "restore"`); `Undo turn` is only the label.
+What the turn did in a draft, its text and its tree changes (renames, moves, deletes,
+creates), is the turn's restore, labelled `Undo`. The live Undo (`reverse_turn`)
+takes back the turn's live writes, live tree changes and Work receipts. When a Draft reply
+landed edits in Your files, that Undo also restores the reply's pending draft changes, in
+one command. Otherwise a reply that wrote in both shows both actions. A tree row taken by
+either kind of draft restore reads `Undone` (`TurnDraftState`). “Restore” is the name in the code
+and on the wire (`verdict: "restore"`); “Undo” is the label.
 
 Every Undo on the card is one cell (`UndoCell`): its action, `Undoing…` while the command is out,
 then `Undone`, with its own Undo where one brings it back (a restore's). Its width holds through
@@ -72,19 +70,11 @@ such as a PDF, copied at once with no write handle) leaves no journal row, so it
 is not counted as an edit and offers no Undo. Undoing a text copy reverses it like any create (a tree entry
 plus its initial text; see the collab `reversal.md`), and the receipt shows it as undone.
 
-A document the turn moved, deleted or copied carries its net tree line in lineage,
-and its row says so: "Moved ch4 to ch4-old" (the folder, section or owner kept only
-when it tells the destination apart: "Scratch for Ascension/notes/ch4"),
-"Deleted ch2", or "Copied ch2 to ch2 (copy)" (a create whose document records
-`metadata.copiedFrom`; its `from` is that source). A folder copy records its source on the tree receipt node and uses the same copy line. An owner is named by its Work's
-name or its chat's title, never its
-handle (#914): the project shell supplies `OwnerNames` (`owner-names.tsx`,
-`ProjectOwnerNamesProvider`), and outside it a location reads "Scratch". The
-row is a record: it keeps its words after Undo, as text rows do. A write into
-another Work’s Scratch or Your files uses the same destination label in its tool
-row and edit card. A deleted
-document's row is not a door, because its old address may hold another document
-now. The single Undo action calls the turn-scoped reverse endpoint. There is no Redo: to put an
+Tree receipts identify the files a turn moved, copied or deleted. The current tree in
+that view supplies each file’s address and whether it is still there. A copy names the new
+file, not its source. A file that is gone shows its last path with “(deleted)” and is not
+a door: that address can belong to another file now. Owners are named by the Work name or chat title,
+not by handle. The single Undo action calls the turn-scoped reverse endpoint. There is no Redo: to put an
 undone reply back, the writer asks the model to write it again. The card has one slot in its
 header with a fixed width: Undo (`control: "undo"`) while a press would take something back,
 "Undoing…" while it runs, "Undone" once the card's Undo ran and nothing is left for it

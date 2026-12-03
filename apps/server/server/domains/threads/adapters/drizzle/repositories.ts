@@ -7,10 +7,11 @@ import {
 import type { LineageScratchLifecycle } from "../../../context/index.js";
 import type { WorkProjectionMutation } from "../../../projects/index.js";
 import { TurnStartConflictError } from "../../domain/turn-start-transition.js";
-import type { InternalThreadRepositories, ThreadStatusReader } from "../../ports/repositories.js";
+import type { ChatStateReader, InternalThreadRepositories } from "../../ports/repositories.js";
 import { createDrizzleAskRepository } from "./ask-repository.js";
 import { createDrizzleBlockRepository } from "./block-repository.js";
 import { createDrizzleProjectChatFeedRepository } from "./chat-feed-repository.js";
+import { createDrizzleChatStateReader } from "./chat-state-reader.js";
 import { createDrizzleExecutionReportRepository } from "./execution-report-repository.js";
 import { createDrizzleThreadMediaInclusionRepository } from "./media-inclusion-repository.js";
 import { createDrizzleModelResponseRepository } from "./model-response-repository.js";
@@ -26,12 +27,13 @@ export function createDrizzleRepositories(
   workActivity: Pick<WorkProjectionMutation, "touchWorks" | "recountAtCommit">,
   lineageScratch: LineageScratchLifecycle,
   threadWorkContextChanged: (threadId: ThreadId) => Promise<void>,
-  statusReader?: ThreadStatusReader,
+  chatStateReader: ChatStateReader = createDrizzleChatStateReader(db),
 ): InternalThreadRepositories {
   return {
     asks: createDrizzleAskRepository(db),
-    threads: createDrizzleThreadRepository(db, { statusReader, lineageScratch }),
-    chatFeed: createDrizzleProjectChatFeedRepository(db),
+    chatStates: chatStateReader,
+    threads: createDrizzleThreadRepository(db, { chatStateReader, lineageScratch }),
+    chatFeed: createDrizzleProjectChatFeedRepository(db, chatStateReader),
     threadUserState: createDrizzleThreadUserStateRepository(db),
     threadWorks: createDrizzleThreadWorksRepository(db, workActivity, threadWorkContextChanged),
     turns: createDrizzleTurnRepository(db, workActivity),

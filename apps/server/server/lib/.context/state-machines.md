@@ -16,9 +16,9 @@ stateDiagram-v2
   pending --> flushing: catch-up read and the subscribed frame sent
   flushing --> active: buffered events delivered
   active --> flushing: a live event arrives
-  pending --> disposed: replay gap, read failure, newer request, unsubscribe, close
-  flushing --> disposed: unsubscribe, replacement, close, send failure
-  active --> disposed: unsubscribe, replacement, close, send failure
+  pending --> disposed: replay gap, read failure, newer request, unsubscribe, close, access lost
+  flushing --> disposed: unsubscribe, replacement, close, send failure, access lost
+  active --> disposed: unsubscribe, replacement, close, send failure, access lost
   disposed --> [*]
 ```
 
@@ -28,6 +28,9 @@ stateDiagram-v2
   the new request is authorized; a `pending` one is replaced at once.
 - `disposeLease` unsubscribes from the event hub and clears the buffer. A replay gap sends the
   client a `gap` frame; any other read failure is the one retryable subscribe error.
+- An access change rechecks Space membership and thread read access, keeping leases
+  that remain readable. Losing Space membership also ends the catalog subscription
+  and sends a catalog hint so the client refreshes the now-inaccessible project.
 
 ## A joined `/ws/loro` room
 
@@ -92,8 +95,9 @@ stateDiagram-v2
 - **Lifetime is a fixed 5-minute inactivity timeout.** While the run is `awake`, the caret has
   no expiry. When the run settles (`settled`), a chat with no caret is forgotten immediately; a chat
   with a caret starts a 5-minute timer (`CARET_INACTIVITY_MS`), cancelled by a subsequent request
-  (`requested`), and when it expires the caret is cleared and the `Chat` entry is removed.
-- **FUTURE:** Re-evaluate coupling caret lifetime to the model's prompt-cache TTL later.
+  (`requested`), and when it expires the caret is cleared and the `Chat` entry is removed. On screen,
+  the agent's name label shows during the write flash (1.8 s, `FLASH_MS`) and on hover, shrinking to
+  the caret square for the rest of the 5-minute window.
 - **A caret is placed only after its write commits** (`agent-edit-host.ts`, after the room's
   own after-commit import), so a tab has the batch before the caret that points into it; a
   rolled-back write places none. A write from a chat this process sent no request for places none.

@@ -1,14 +1,14 @@
 import { plural, t } from "@lingui/core/macro";
 import { Trans } from "@lingui/react/macro";
 import type { DraftId, TurnId } from "@meridian/contracts";
+import { parseToolAddress } from "@meridian/contracts/address";
 import { agentsLocationOf } from "@meridian/contracts/agents";
-import { parseContextUri } from "@meridian/contracts/context-uri";
 import type {
   Turn,
-  TurnDraftState,
   TurnLiveLineageDocumentItem,
   TurnReceiptChip,
 } from "@meridian/contracts/protocol";
+import { sourcePathOf } from "@meridian/contracts/protocol";
 import { isReversibleWorkReceipt } from "@meridian/contracts/works";
 import type { WorkReceipt } from "@meridian/thread-client";
 import { useId, useState, useSyncExternalStore } from "react";
@@ -29,12 +29,7 @@ import {
   useChatContextRoutability,
 } from "./ChatContextNavigation";
 import { DocumentName } from "./DocumentName";
-import {
-  describeModelMove,
-  documentDisplayName,
-  folderDisplayName,
-  writeDestinationName,
-} from "./document-display-name";
+import { documentDisplayName, writeDestinationName } from "./document-display-name";
 import { useChatWorkHandle, useOwnerNames } from "./owner-names";
 import { TurnRestoreSlot } from "./TurnRestore";
 import { useTurnCardDrafts } from "./turn-card-drafts";
@@ -126,7 +121,7 @@ export function TurnEditsReceipt({
         >
           <span className="min-w-0 flex-1 font-medium text-foreground">
             {hasEditedDocuments
-              ? documentCountLabel(documents, drafts)
+              ? documentCountLabel(documents)
               : workCountLabel(reversibleWorkReceipts.length)}
           </span>
         </FoldToggle>
@@ -147,18 +142,17 @@ export function TurnEditsReceipt({
         <div id={panelId} className="border-border-subtle border-t">
           {restores.groups.map((group) => (
             <div key={group.draft ?? "live"}>
-              {group.draft ? (
+              {group.name ? (
                 <div className="flex min-h-6 items-center px-[var(--chat-card-pad-x)] text-foreground">
                   <span className="min-w-0 flex-1 truncate font-medium">{group.name}</span>
-                  {restores.slot(group.draft, true)}
+                  {group.draft ? restores.slot(group.draft, true) : null}
                 </div>
               ) : null}
               <ul className="flex flex-col">
                 {group.documents.map((doc) => (
-                  <li key={`${doc.scope === "draft" ? doc.draft : "live"}:${doc.uri}`}>
+                  <li key={`${doc.scope === "draft" ? doc.draft : "live"}:${doc.documentId}`}>
                     <DocumentRow
                       document={doc}
-                      state={draftStateOf(doc, drafts)}
                       onOpenContextUri={openContextUri}
                       canOpenContextUri={canOpenContextUri}
                     />
@@ -212,6 +206,11 @@ function useTurnRestores(
   const written = (draft: string) =>
     documents.filter((doc) => doc.scope === "draft" && doc.draft === draft);
   const several = drafts.length > 1;
+  const editedHome =
+    turn.writeMode === "draft" &&
+    documents.some(
+      (doc) => doc.scope === "live" && parseToolAddress(doc.uri)?.mount.kind === "home",
+    );
   const groups: { draft: DraftId | null; name: string | null; documents: TurnEditDocument[] }[] =
     several
       ? [
@@ -239,7 +238,7 @@ function useTurnRestores(
             .filter((doc) => !doc.folder)
             .map((doc) => doc.documentId)}
           name={named ? nameOf(draft) : null}
-          offered={offered.includes(draft)}
+          offered={offered.includes(draft) && !(editedHome && receipt?.control === "undo")}
           named={
             receipt
               ? (receipt.restored?.find((each) => each.draft === draft)?.press ?? null)
@@ -265,18 +264,18 @@ function AgentPackagesSaveLines({
 }) {
   const seen = new Set<string>();
   const files = documents.flatMap((document) => {
-    if (document.folder) return [];
+    if (document.folder || document.removed) return [];
     if (document.scope === "draft" && drafts?.[document.documentId] !== "applied") return [];
-    const parsed = parseContextUri(document.uri);
-    if (!parsed.ok) return [];
-    const { scheme, path } = parsed.value;
-    const at = agentsLocationOf(scheme, path);
-    if (!at) return [];
+    const parsed = parseToolAddress(document.uri);
+    if (!parsed) return [];
+    const at = agentsLocationOf(parsed);
+    const location = sourcePathOf(parsed);
+    if (!at || !location) return [];
     const pkg = { level: at.level, folder: packageFolderOf(at.path) };
     const key = `${pkg.level}:${pkg.folder}`;
     if (seen.has(key)) return [];
     seen.add(key);
-    return [{ key, scheme, path, label: packageLabel(pkg) }];
+    return [{ key, ...location, label: packageLabel(pkg) }];
   });
   return files.map((file) => (
     <div
@@ -296,12 +295,10 @@ function AgentPackagesSaveLines({
 
 function DocumentRow({
   document,
-  state,
   onOpenContextUri,
   canOpenContextUri,
 }: {
   document: TurnEditDocument;
-  state: TurnDraftState | undefined;
   onOpenContextUri: OpenContextUri | null;
   canOpenContextUri: CanOpenContextUri | null;
 }) {
@@ -309,22 +306,17 @@ function DocumentRow({
   const projectId = useProjectDocumentNavigationProjectId();
   const draftId = document.scope === "draft" ? document.draft : null;
   const drafted = useOwnerDrafts(projectId ?? null, draftId).fileForDocument(document.documentId);
-  const { openReviewFile } = useItemLauncher();
+  const { openDraftFile, openReviewFile } = useItemLauncher();
   const open = () => {
-    if (draftId && drafted?.item.pending) openReviewFile(drafted, draftId, document.block);
-    else onOpenContextUri?.(document.uri);
+    if (draftId && drafted?.contextLocation) {
+      if (drafted.item.pending) openReviewFile(drafted, draftId, document.block);
+      else openDraftFile(drafted, draftId);
+    } else onOpenContextUri?.(document.uri);
   };
-  if (document.folder && !document.tree)
-    return (
-      <span className="flex min-h-6 items-center truncate px-[var(--chat-card-pad-x)] pl-[var(--chat-geometry-receipt-indent)] text-foreground">
-        <DocumentRowLabel document={document} />
-      </span>
-    );
   const openable =
     !document.folder &&
-    document.tree?.op !== "delete" &&
-    onOpenContextUri &&
-    canOpenContextUri?.(document.uri);
+    !document.removed &&
+    (drafted?.contextLocation || (onOpenContextUri && canOpenContextUri?.(document.uri)));
   if (!openable) {
     return (
       <span
@@ -332,7 +324,6 @@ function DocumentRow({
         className="flex min-h-6 min-w-0 flex-wrap items-center px-[var(--chat-card-pad-x)] pl-[var(--chat-geometry-receipt-indent)] text-foreground"
       >
         <DocumentRowLabel document={document} />
-        <DraftStateWord state={state} />
       </span>
     );
   }
@@ -342,19 +333,18 @@ function DocumentRow({
       {...drag}
       onClick={open}
       onAuxClick={(event) => {
-        if (event.button === MIDDLE_BUTTON) onOpenContextUri(document.uri);
+        if (event.button === MIDDLE_BUTTON) open();
       }}
       className="focus-ring flex min-h-6 w-full flex-wrap items-center px-[var(--chat-card-pad-x)] pl-[var(--chat-geometry-receipt-indent)] text-left transition-colors hover:bg-ink-fill"
     >
       <DocumentRowLabel document={document} />
-      <DraftStateWord state={state} />
     </button>
   );
 }
 
 function useDocumentRowDrag(document: TurnEditDocument) {
   return useReferenceDrag(
-    document.tree?.op !== "delete" && !document.folder
+    !document.removed && !document.folder
       ? {
           ref: { kind: "file", id: document.documentId },
           name: documentDisplayName(document.uri),
@@ -367,103 +357,26 @@ function useDocumentRowDrag(document: TurnEditDocument) {
   );
 }
 
-function draftStateOf(
-  document: TurnEditDocument,
-  drafts: TurnReceiptChip["drafts"],
-): TurnDraftState | undefined {
-  return document.scope === "draft" ? drafts?.[document.documentId] : undefined;
-}
-
-function DraftStateWord({ state }: { state: TurnDraftState | undefined }) {
-  const word = stateWord(state);
-  if (!word) return null;
-  return (
-    <span className="ml-auto shrink-0 pl-2 text-muted-foreground" data-draft-state={state}>
-      {word}
-    </span>
-  );
-}
-
-function stateWord(state: TurnDraftState | undefined): string | null {
-  if (state === "applied") return t`Applied`;
-  if (state === "undone") return t`Undone`;
-  if (state === "discarded") return t`Discarded`;
-  return null;
-}
-
 function DocumentRowLabel({ document }: { document: TurnEditDocument }) {
   const names = useOwnerNames();
   const workHandle = useChatWorkHandle();
-  const tree = document.tree;
-  const nameOf = document.folder ? folderDisplayName : documentDisplayName;
-  if (tree?.op === "move") {
-    const source = nameOf(tree.from);
-    const { kind, place } = describeModelMove(tree.from, tree.to, names);
-    if (kind === "reorder")
-      return (
-        <span className="min-w-0 truncate text-foreground" data-turn-tree-line="move">
-          <Trans>Changed the position of {source}</Trans>
-        </span>
-      );
-    return (
-      <span className="min-w-0 truncate text-foreground" data-turn-tree-line="move">
-        <Trans>
-          Moved {source} to {place}
-        </Trans>
-      </span>
-    );
-  }
-  if (tree?.op === "copy") {
-    const source = nameOf(tree.from);
-    const { place } = describeModelMove(tree.from, tree.to, names);
-    return (
-      <span className="min-w-0 truncate text-foreground" data-turn-tree-line="copy">
-        <Trans>
-          Copied {source} to {place}
-        </Trans>
-      </span>
-    );
-  }
-  if (tree?.op === "delete") {
-    const name = nameOf(tree.from);
-    return (
-      <span className="min-w-0 truncate text-foreground" data-turn-tree-line="delete">
-        <Trans>Deleted {name}</Trans>
-      </span>
-    );
-  }
-  const destination = writeDestinationName(document.uri, names, workHandle);
-  if (document.folder)
-    return <span className="min-w-0 truncate text-foreground">{destination}</span>;
-  return <DocumentName path={document.uri} name={destination} insideDoor />;
+  const uri = document.folder ? `${document.uri.replace(/\/$/, "")}/` : document.uri;
+  const name = writeDestinationName(uri, names, workHandle, Boolean(document.tree));
+  return document.folder || document.removed ? (
+    <span className="min-w-0 truncate text-foreground">
+      {document.removed ? t`${name} (deleted)` : name}
+    </span>
+  ) : (
+    <DocumentName path={document.uri} name={name} insideDoor />
+  );
 }
 
-function documentCountLabel(
-  documents: readonly TurnEditDocument[],
-  drafts: TurnReceiptChip["drafts"],
-): string {
-  const counted = (folder: boolean) =>
-    new Set(
-      documents
-        .filter((document) => !!document.folder === folder)
-        .map(({ documentId }) => documentId),
-    ).size;
-  const files = plural(counted(false), { one: "# document", other: "# documents" });
-  const folders = plural(counted(true), { one: "# folder", other: "# folders" });
-  const what =
-    counted(true) === 0 ? files : counted(false) === 0 ? folders : t`${files} and ${folders}`;
-  if (documents.every((document) => document.scope === "draft")) {
-    const states = new Set(documents.map((document) => draftStateOf(document, drafts)));
-    if (states.size === 1) {
-      if (states.has("applied")) return t`Applied ${what}`;
-      if (states.has("undone")) return t`Undone ${what}`;
-      if (states.has("discarded")) return t`Discarded ${what}`;
-    }
-    return t`Drafted ${what}`;
-  }
-  if (documents.some((document) => document.scope === "draft" || document.tree || document.folder))
-    return t`Changed ${what}`;
-  return t`Edited ${what}`;
+function documentCountLabel(documents: readonly TurnEditDocument[]): string {
+  const count = documents.length;
+  const what = documents[0]?.folder
+    ? plural(count, { one: "# folder", other: "# folders" })
+    : plural(count, { one: "# document", other: "# documents" });
+  return t`Changed ${what}`;
 }
 
 function workCountLabel(count: number) {

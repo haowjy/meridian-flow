@@ -9,11 +9,13 @@ import {
   type WsServerMessage,
 } from "@meridian/contracts/protocol";
 import type { ThreadId, UserId } from "@meridian/contracts/runtime";
+import { HTTPError } from "nitro/h3";
 import {
   emitEvent,
   runWithEventCorrelation,
   unknownToEventPayload,
 } from "../domains/observability/index.js";
+import { getSpaceRole } from "../domains/projects/index.js";
 import {
   type SequencedEventInternal,
   ThreadEventReplayGapError,
@@ -27,6 +29,7 @@ export type WsAuthenticatedContext = Readonly<{
     AppServices,
     "eventSink" | "threadEventHub" | "projectRepo" | "projectWakeHub" | "asks"
   > & {
+    fileAccessChanges?: AppServices["fileAccessChanges"];
     threadRuntime: Pick<AppServices["threadRuntime"], "requireOwnedThread" | "liveState">;
   };
   userId: UserId;
@@ -44,6 +47,7 @@ type WsPeerState = {
   closed: boolean;
   connectionToken: string;
   subscriptions: Map<ThreadId, ThreadSubscriptionSlot>;
+  unsubscribeAccess?: () => void;
   catalogSubscriptions: Map<string, { request: object; unsubscribe?: () => void }>;
 };
 
@@ -51,6 +55,7 @@ type ThreadSubscriptionLease = {
   phase: "pending" | "flushing" | "active" | "disposed";
   buffered: SequencedEventInternal[];
   delivered: bigint;
+  projectId?: string;
   unsubscribe?: () => void;
 };
 
@@ -190,8 +195,9 @@ async function subscribeThread(
   const currentRequest = () =>
     !state.closed && state.subscriptions.get(threadId) === slot && slot.request === request;
 
+  let thread: Awaited<ReturnType<AppServices["threadRuntime"]["requireOwnedThread"]>>;
   try {
-    await auth.app.threadRuntime.requireOwnedThread(threadId, auth.userId);
+    thread = await auth.app.threadRuntime.requireOwnedThread(threadId, auth.userId, { read: true });
   } catch {
     if (currentRequest()) {
       sendError(peer, meridianError("not_found", "Thread not found"), { requestId, threadId });
@@ -206,6 +212,7 @@ async function subscribeThread(
     phase: "pending",
     buffered: [],
     delivered: BigInt(parsedLastSeq),
+    projectId: thread?.projectId,
   };
   slot.lease = lease;
   const currentLease = () =>
@@ -308,10 +315,68 @@ async function subscribeThread(
 function disposeSubscriptions(peer: WsPeer): void {
   const state = getPeerState(peer);
   state.closed = true;
+  state.unsubscribeAccess?.();
+  state.unsubscribeAccess = undefined;
   for (const slot of state.subscriptions.values()) disposeLease(slot.lease);
   state.subscriptions.clear();
   for (const slot of state.catalogSubscriptions.values()) slot.unsubscribe?.();
   state.catalogSubscriptions.clear();
+}
+
+async function recheckThreadLeases(
+  peer: WsPeer,
+  auth: WsAuthenticatedContext,
+  leases: Array<{ threadId: ThreadId; lease: ThreadSubscriptionLease }>,
+  hasProjectAccess: boolean,
+): Promise<void> {
+  const state = getPeerState(peer);
+  await Promise.all(
+    leases.map(async ({ threadId, lease }) => {
+      if (hasProjectAccess) {
+        try {
+          await auth.app.threadRuntime.requireOwnedThread(threadId, auth.userId, { read: true });
+          return;
+        } catch (error) {
+          if (!HTTPError.isError(error) || error.status !== 404) throw error;
+        }
+      }
+      if (state.closed || state.subscriptions.get(threadId)?.lease !== lease) return;
+      disposeLease(lease);
+      state.subscriptions.delete(threadId);
+      sendError(peer, meridianError("not_found", "Thread access changed"), { threadId });
+    }),
+  );
+}
+
+async function recheckProjectAccess(peer: WsPeer, auth: WsAuthenticatedContext, projectId: string) {
+  const state = getPeerState(peer);
+  if (state.closed) return;
+  const catalog = state.catalogSubscriptions.get(projectId);
+  const catalogRequest = catalog?.request;
+  const leases = [...state.subscriptions].flatMap(([threadId, { lease }]) =>
+    lease?.projectId === projectId ? [{ threadId, lease }] : [],
+  );
+  if (!catalog && leases.length === 0) return;
+
+  const role = await getSpaceRole({ projects: auth.app.projectRepo }, projectId, auth.userId);
+  if (state.closed) return;
+  if (!role && catalog && state.catalogSubscriptions.get(projectId)?.request === catalogRequest) {
+    catalog.unsubscribe?.();
+    state.catalogSubscriptions.delete(projectId);
+    sendFrame(peer, { type: "project-chats-hint", projectId, recheckTabs: true });
+  }
+
+  await recheckThreadLeases(peer, auth, leases, Boolean(role));
+}
+
+async function recheckLineageAccess(peer: WsPeer, auth: WsAuthenticatedContext): Promise<void> {
+  const state = getPeerState(peer);
+  if (state.closed) return;
+  const leases = [...state.subscriptions].flatMap(([threadId, { lease }]) =>
+    lease ? [{ threadId, lease }] : [],
+  );
+  if (leases.length === 0) return;
+  await recheckThreadLeases(peer, auth, leases, true);
 }
 
 export function createThreadWebSocketSession(peer: WsPeer) {
@@ -324,6 +389,29 @@ export function createThreadWebSocketSession(peer: WsPeer) {
           peer.close(WS_CLOSE.AUTH_FAILED.code, WS_CLOSE.AUTH_FAILED.reason);
           return false;
         }
+
+        const state = getPeerState(peer);
+        state.unsubscribeAccess = auth.app.fileAccessChanges?.subscribe((change) => {
+          let recheck: (() => Promise<void>) | null = null;
+          if ("projectId" in change) {
+            if (change.userId && change.userId !== auth.userId) return;
+            recheck = () => recheckProjectAccess(peer, auth, change.projectId);
+          } else if ("rootThreadId" in change) {
+            recheck = () => recheckLineageAccess(peer, auth);
+          }
+          if (!recheck) return;
+          void runInPeerScope(peer, recheck).catch((error) => {
+            if (state.closed) return;
+            emitEvent(auth.app.eventSink, {
+              level: "error",
+              source: "wire.thread_ws",
+              name: "access.recheck_failed",
+              payload: unknownToEventPayload(error),
+            });
+            disposeSubscriptions(peer);
+            peer.close(1011, "access_recheck_failed");
+          });
+        });
 
         const connectionToken = getPeerState(peer).connectionToken;
         const sent = sendFrame(peer, {
@@ -437,9 +525,12 @@ export function createThreadWebSocketSession(peer: WsPeer) {
                 state.catalogSubscriptions.get(projectId) === slot &&
                 slot.request === request;
               try {
-                const project = await peer.context.app.projectRepo.findById(projectId as never);
+                const project = await peer.context.app.projectRepo.findForMember(
+                  projectId,
+                  peer.context.userId,
+                );
                 if (!currentRequest()) return;
-                if (!project || project.userId !== peer.context.userId || project.deletedAt) {
+                if (!project) {
                   sendError(peer, meridianError("not_found", "Project not found"), {
                     requestId: message.requestId,
                   });

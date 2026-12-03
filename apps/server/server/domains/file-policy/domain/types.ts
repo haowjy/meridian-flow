@@ -1,19 +1,20 @@
 import type { DraftId, DraftOwner } from "@meridian/contracts";
+import type { Mount, MountMode } from "@meridian/contracts/address";
 import type { AgentPermission } from "@meridian/contracts/agents";
-import type { ContextUriScheme } from "@meridian/contracts/context-uri";
 import type { FileAccessDenial } from "@meridian/contracts/protocol";
 import type {
-  ContextSourceId,
   DocumentId,
   FolderId,
   ProjectId,
   ThreadId,
+  TreeListId,
   UserId,
   WorkId,
 } from "@meridian/contracts/runtime";
+import type { ThreadVisibility } from "@meridian/contracts/threads";
 import type { AiWriteMode } from "@meridian/contracts/works";
 import type { OwnerIds } from "../../../shared/draft-owner.js";
-import type { TreeList } from "../../tree/index.js";
+import type { TreeOwner } from "../../tree/index.js";
 
 export type FileAccessLevel = "none" | "read" | "edit";
 
@@ -74,16 +75,21 @@ export type FileOwnerRef =
   | { scope: "lineage"; projectId: ProjectId; rootThreadId: ThreadId }
   | { scope: "chat"; projectId: ProjectId; threadId: ThreadId };
 
-export type FileTarget =
+export type FileMount = { kind: Mount["kind"]; mode: MountMode };
+
+export type MountPath = { spaceId: string; alias: string; path: string };
+
+export type FileTarget = (
   | { kind: "document"; documentId: DocumentId }
   | { kind: "draft"; documentId: DocumentId; draftId: DraftId }
   | { kind: "restore"; documentId: DocumentId }
-  | { kind: "container"; scheme: ContextUriScheme; owner: FileOwnerRef };
+  | { kind: "container"; mount: FileMount; owner: FileOwnerRef }
+) & { through?: MountPath };
 
 export type FileNode =
   | { kind: "document"; id: DocumentId }
   | { kind: "folder"; id: FolderId }
-  | { kind: "source"; id: ContextSourceId }
+  | { kind: "source"; id: TreeListId }
   | { kind: "work"; id: WorkId }
   | { kind: "project"; id: ProjectId }
   | { kind: "account"; id: UserId };
@@ -96,6 +102,8 @@ export interface FileWorkFacts {
   deleted: boolean;
 }
 
+export type FileThreadOwner = { visibility: ThreadVisibility; createdByUserId: UserId };
+
 export interface FileDraftOwnerFacts {
   draftId: DraftId;
   owner: DraftOwner | null;
@@ -105,21 +113,22 @@ export interface FileDraftOwnerFacts {
   deleted: boolean;
   purged: boolean;
   frozen: boolean;
+  thread?: FileThreadOwner;
 }
 
 export interface FileFacts {
   target: FileTarget;
-  owner: TreeList;
-  ownerAccountId: UserId;
+  owner: TreeOwner;
   projectDeleted: boolean;
   ownerWork: FileWorkFacts | null;
   ownerRootThreadId?: ThreadId | null;
+  ownerThread?: FileThreadOwner;
   ownerChatThreadId?: ThreadId | null;
   deleted: boolean;
   sourceHidden?: boolean;
   survivingDraft?: boolean;
-  scheme: ContextUriScheme;
-  contentScheme: ContextUriScheme;
+  mount: FileMount;
+  mountNodeId?: DocumentId;
   self: FileNode | null;
   ancestors: readonly FileNode[];
   /**
@@ -192,7 +201,7 @@ export function agentDraftOwner(principal: Principal): DraftOwnerRef {
   return ref;
 }
 
-export function ownerNode(owner: TreeList): FileNode {
+export function ownerNode(owner: TreeOwner): FileNode {
   return owner.kind === "project"
     ? { kind: "project", id: owner.projectId as ProjectId }
     : { kind: "account", id: owner.userId as UserId };

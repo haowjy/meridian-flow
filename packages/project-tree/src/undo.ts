@@ -95,13 +95,11 @@ function turn(
 
 export type NotUndone = "changed_since" | "purged" | "already" | "unknown";
 
-export type ClosedUndo = { closed: string };
-
 export type UndoAnswer = "undoes" | NotUndone | "closed";
 
-export type TakenBack = TreeRecord | NotUndone | ClosedUndo;
+export type TakenBack = TreeRecord | NotUndone;
 
-export type UndoReport = { answer: "undoes" | NotUndone; sources: readonly string[] };
+export type UndoReport = { answer: "undoes" | NotUndone };
 
 export type UndoStep = { id: string; view: View; withdraw?: string };
 
@@ -117,9 +115,8 @@ function takeBack(
   writer: TreeWriter,
   actor: Actor,
   steps: readonly UndoStep[],
-  closed: (source: string) => boolean,
   write: boolean,
-): Map<string, { back: TakenBack; sources: readonly string[] }> {
+): Map<string, TakenBack> {
   const doc = writer.doc;
   const byId = new Map(listRecords(doc).map((record) => [record.id, record]));
   const live = viewValues(doc, LIVE);
@@ -150,11 +147,10 @@ function takeBack(
     return replay;
   };
 
-  const out = new Map<string, { back: TakenBack; sources: readonly string[] }>();
+  const out = new Map<string, TakenBack>();
   for (const { id, view: asked, withdraw } of steps) {
     if (out.has(id)) continue;
-    const answer = (back: TakenBack, sources: readonly string[] = []) =>
-      out.set(id, { back, sources });
+    const answer = (back: TakenBack) => out.set(id, back);
     const first = byId.get(id);
     if (!first) {
       answer("unknown");
@@ -173,19 +169,14 @@ function takeBack(
       continue;
     }
     const would = replay.wouldTake(made);
-    if ("skipped" in would) {
-      answer(notTaken(would.skipped));
-      continue;
-    }
-    const source = would.sources.find(closed);
-    if (source !== undefined) {
-      answer({ closed: source }, would.sources);
+    if (would) {
+      answer(notTaken(would));
       continue;
     }
     replay.push(made);
     landed.push(made);
     if (made.draft === null) landedLive.push(made);
-    answer(made, would.sources);
+    answer(made);
   }
   if (write && landed.length > 0) {
     const seen = [...open].flatMap(([draft, each]) =>
@@ -203,22 +194,18 @@ export function undoChange(
   asked: View,
   actor: Actor,
   recordId: string,
-  closed: (source: string) => boolean,
-): TreeRecord | NotUndone | ClosedUndo {
-  return takeBackAll(writer, actor, [{ id: recordId, view: asked }], closed).get(
-    recordId,
-  ) as TakenBack;
+): TreeRecord | NotUndone {
+  return takeBackAll(writer, actor, [{ id: recordId, view: asked }]).get(recordId) as TakenBack;
 }
 
 export function undoReports(
   writer: TreeWriter,
   steps: readonly UndoStep[],
-  closed: (source: string) => boolean = () => false,
 ): Map<string, UndoReport> {
   return new Map(
-    [...takeBack(writer, SYSTEM_ACTOR, steps, closed, false)].map(([id, { back, sources }]) => [
+    [...takeBack(writer, SYSTEM_ACTOR, steps, false)].map(([id, back]) => [
       id,
-      typeof back === "string" ? { answer: back, sources: [] } : { answer: "undoes", sources },
+      { answer: typeof back === "string" ? back : "undoes" },
     ]),
   );
 }
@@ -227,11 +214,8 @@ export function takeBackAll(
   writer: TreeWriter,
   actor: Actor,
   steps: readonly UndoStep[],
-  closed: (source: string) => boolean = () => false,
 ): Map<string, TakenBack> {
-  return new Map(
-    [...takeBack(writer, actor, steps, closed, true)].map(([id, { back }]) => [id, back]),
-  );
+  return takeBack(writer, actor, steps, true);
 }
 
 export function changeUndone(

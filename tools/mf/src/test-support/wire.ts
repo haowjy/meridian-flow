@@ -347,7 +347,6 @@ function staticRoute(route: string, path: string): [number, unknown, boolean?] {
         projects: [
           {
             id: PROJECT_ID,
-            slug: "my-serial",
             title: "My Serial",
             createdAt: "2026-01-01T00:00:00.000Z",
             deletedAt: null,
@@ -380,7 +379,7 @@ function staticRoute(route: string, path: string): [number, unknown, boolean?] {
       },
       true,
     ];
-  if (route === `GET /api/projects/${PROJECT_ID}/context/kb/address`)
+  if (route === `GET /api/projects/${PROJECT_ID}/context/space/address`)
     return [
       200,
       {
@@ -399,7 +398,7 @@ function staticRoute(route: string, path: string): [number, unknown, boolean?] {
             aliases: [],
             extension: "",
             path: ["cover.png"],
-            uri: "kb://cover.png" as never,
+            uri: "kb/cover.png" as never,
             provisionalName: false,
             editable: false,
             disposition: "binary",

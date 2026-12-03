@@ -50,11 +50,11 @@ const cases: ModelEditCase[] = [
     "cross-list move killed after commit, before its block",
     "the copy and the move result both commit on the first commit",
     "command.afterCommit",
-    (path, tag) => ({ command: "move", from: { path }, path: `user://${tag}-copied` }),
+    (path, tag) => ({ command: "move", from: { path }, path: `~/${tag}-copied` }),
     async (h, tag) => {
       assert.equal((await documentsNamed(h, tag)).length, 1);
       const [copy] = await h.raw<{ id: string }[]>`
-        select n.id from tree_nodes n join context_sources s on s.id = n.context_source_id
+        select n.id from tree_nodes n join tree_lists s on s.id = n.list_id
         where s.user_id = ${h.ids.user} and n.name = ${`${tag}-copied`} and n.trashed_at is null`;
       assert.ok(copy);
       assert.deepEqual(await h.liveParagraphs(copy.id), ["Live seed."]);
@@ -64,7 +64,7 @@ const cases: ModelEditCase[] = [
     "move killed after commit, before its block",
     "the document is renamed once and the block is the move's result",
     "command.afterCommit",
-    (path, tag) => ({ command: "move", from: { path }, path: `manuscript://${tag}-moved` }),
+    (path, tag) => ({ command: "move", from: { path }, path: `manuscript/${tag}-moved` }),
     async (h, tag) => {
       const found = await documentsNamed(h, tag);
       assert.deepEqual(
@@ -89,7 +89,7 @@ const cases: ModelEditCase[] = [
     "create with content killed after commit, before its block",
     "the new document exists once with its text, and the block is the create's result",
     "command.afterCommit",
-    (_path, tag) => ({ command: "create", path: `manuscript://${tag}-new`, content: "Fresh." }),
+    (_path, tag) => ({ command: "create", path: `manuscript/${tag}-new`, content: "Fresh." }),
     async (h, tag) => {
       const found = await documentsNamed(h, `${tag}-new`);
       assert.equal(found.length, 1);
@@ -101,7 +101,7 @@ const cases: ModelEditCase[] = [
     "copy killed after commit, before its block",
     "the copy exists once and the original is unchanged",
     "block.beforeStore",
-    (path, tag) => ({ command: "copy", from: { path }, path: `manuscript://${tag}-copy` }),
+    (path, tag) => ({ command: "copy", from: { path }, path: `manuscript/${tag}-copy` }),
     async (h, tag) => {
       const found = await documentsNamed(h, tag);
       assert.deepEqual(
@@ -123,8 +123,8 @@ const cases: ModelEditCase[] = [
           toolCalls: [
             write("call-1", {
               command: "move",
-              from: { path: `manuscript://${tag}-missing` },
-              path: `manuscript://${tag}-moved`,
+              from: { path: `manuscript/${tag}-missing` },
+              path: `manuscript/${tag}-moved`,
             }),
           ],
         },
@@ -146,7 +146,7 @@ const cases: ModelEditCase[] = [
       const tag = `t${Math.random().toString(36).slice(2, 8)}`;
       const { thread, documentId } = await seedCase(h, tag, "direct");
       const child = await start();
-      const born = `manuscript://${tag}-born`;
+      const born = `manuscript/${tag}-born`;
       await child.script([
         { toolCalls: [write("call-1", { command: "create", path: born, content: "Fresh." })] },
         reply,
@@ -206,10 +206,10 @@ const cases: ModelEditCase[] = [
       await child.script([
         {
           toolCalls: [
-            write("call-1", { command: "copy", from: { path }, path: `manuscript://${tag}-copy` }),
-            write("call-2", { command: "create", path: `manuscript://${tag}-new`, content: "N." }),
-            write("call-3", { command: "move", from: { path }, path: `manuscript://${tag}-moved` }),
-            write("call-4", { command: "delete", path: `manuscript://${tag}-copy` }),
+            write("call-1", { command: "copy", from: { path }, path: `manuscript/${tag}-copy` }),
+            write("call-2", { command: "create", path: `manuscript/${tag}-new`, content: "N." }),
+            write("call-3", { command: "move", from: { path }, path: `manuscript/${tag}-moved` }),
+            write("call-4", { command: "delete", path: `manuscript/${tag}-copy` }),
           ],
         },
         reply,
@@ -266,7 +266,7 @@ const cases: ModelEditCase[] = [
           toolCalls: [
             write("call-1", {
               command: "create",
-              path: `manuscript://${tag}-aborted`,
+              path: `manuscript/${tag}-aborted`,
               content: "Never.",
             }),
           ],

@@ -1,9 +1,9 @@
 import { t } from "@lingui/core/macro";
 import {
   changedFolders,
-  isSourceRoot,
   type LandingFault,
   landingFaults,
+  ROOT,
   type TreeProjection,
   type TreeRecord,
 } from "@meridian/project-tree";
@@ -47,24 +47,9 @@ type ListChanges = {
   pending: readonly TreeRecord[];
 };
 
-export function workTreeChanges(lists: readonly ListChanges[]): WorkTreeChanges {
-  const faults = new Map<string, LandingFault>();
-  const folders = new Set<string>();
-  for (const { live, work, pending } of lists) {
-    const found = landingFaults(work, pending);
-    for (const [node, fault] of found) faults.set(node, fault);
-    for (const folder of changedFolders(live, work, pending, found)) folders.add(folder);
-  }
-  return {
-    work: {
-      nodes: new Map(lists.flatMap(({ work }) => [...work.nodes])),
-      skipped: lists.flatMap(({ work }) => work.skipped),
-    },
-    live: { nodes: new Map(lists.flatMap(({ live }) => [...live.nodes])) },
-    pending: lists.flatMap(({ pending }) => pending),
-    faults,
-    folders,
-  };
+export function workTreeChanges({ live, work, pending }: ListChanges): WorkTreeChanges {
+  const faults = landingFaults(work, pending);
+  return { live, work, pending, faults, folders: changedFolders(live, work, pending, faults) };
 }
 
 function folderChange(
@@ -99,7 +84,7 @@ function folderChange(
     moved:
       into === undefined
         ? null
-        : isSourceRoot(into)
+        : into === ROOT
           ? "top"
           : { into: work.nodes.get(into)?.name ?? "" },
   };
@@ -116,7 +101,7 @@ export function groupByChangedFolder<T extends { documentId: string }>(
   }
   const nearest = (from: string | undefined): string | null => {
     let at = from;
-    for (let hops = 0; at && !isSourceRoot(at) && hops < 10_000; hops += 1) {
+    for (let hops = 0; at && at !== ROOT && hops < 10_000; hops += 1) {
       if (byFolder.has(at) && !faults.has(at)) return at;
       at = work.nodes.get(at)?.parent;
     }

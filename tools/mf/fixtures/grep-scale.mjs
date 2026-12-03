@@ -39,12 +39,12 @@ for (let n = 1; n <= 150; n += 1) {
   if (SEAL.has(n)) inserts.push("He found the Azure Dragon Seal beneath the altar.");
   if (n % 10 === 0) inserts.push("Qi Condensation 3 gave way to Qi Foundation 7.");
   if (n === 1) inserts.push("LIVE\\_ONLY marks this line.");
-  docs.push({ uri: `manuscript://book/chapter-${id}`, text: body(`Chapter ${n}`, 7000, inserts) });
+  docs.push({ uri: `manuscript/book/chapter-${id}`, text: body(`Chapter ${n}`, 7000, inserts) });
 }
 for (let n = 1; n <= 300; n += 1) {
   const id = String(n).padStart(3, "0");
   const folder = ["lore", "characters", "places"][n % 3];
-  docs.push({ uri: `kb://${folder}/entry-${id}`, text: body(`Entry ${n}`, 800, []) });
+  docs.push({ uri: `kb/${folder}/entry-${id}`, text: body(`Entry ${n}`, 800, []) });
 }
 console.log(
   JSON.stringify({ project: "default", overwrite: true, docs, thread: { title: "grep scale" } }),

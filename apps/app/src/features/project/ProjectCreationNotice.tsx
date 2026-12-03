@@ -14,10 +14,10 @@ export function ProjectCreationNotice({ creation }: { creation: ProjectCreationS
       role={failed ? undefined : "status"}
     >
       {failed ? (
-        <InlineErrorRow message={<Trans>Project creation failed.</Trans>} className="p-0" />
+        <InlineErrorRow message={<Trans>Space creation failed.</Trans>} className="p-0" />
       ) : (
         <p className="text-sm text-muted-foreground">
-          <Trans>Creating project…</Trans>
+          <Trans>Creating space…</Trans>
         </p>
       )}
       {failed ? (

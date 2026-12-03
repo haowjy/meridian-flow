@@ -33,11 +33,7 @@ import type { BoundWrite, ImportLinkBinder, LinkBinder } from "./domain/link-bin
 import type { ModelEdits } from "./domain/model-edit.js";
 import type { ModelEvidence } from "./domain/model-evidence.js";
 import type { DocumentDraftOrigin } from "./domain/ports/work-draft-pending-store.js";
-import type {
-  LiveLineageDocument,
-  TurnEditedDocument,
-  TurnTreeFolder,
-} from "./domain/turn-live-lineage.js";
+import type { TurnEditedDocument, TurnTreeFolder } from "./domain/turn-live-lineage.js";
 
 export type UpdateOrigin =
   | { type: "user"; userId: string }
@@ -289,13 +285,13 @@ export type ModelDraftRow = {
 export type DraftReviewApi = {
   purgeDiscards(): Promise<number>;
   list(input: { draft: DraftId }): Promise<ModelDraftRow[]>;
-  listItems(input: { draft: DraftId }): Promise<{
+  listItems(input: { draft: DraftId; accountId?: UserId }): Promise<{
     items: DraftReviewItem[];
     folders: { id: string }[];
     threadTitles: ReadonlyMap<string, string>;
     saw: import("@meridian/contracts/drafts").TreeSaw;
   }>;
-  pendingDocumentCount(projectId: ProjectId): Promise<number>;
+  pendingDocumentCount(projectId: ProjectId, accountId: UserId): Promise<number>;
   /** Every draft in the project with changes to the document, oldest first. */
   draftsChangingDocument(input: {
     projectId: ProjectId;
@@ -326,7 +322,6 @@ export type CollabDraftResolver = {
 };
 
 export type TurnLiveLineageAccess = {
-  listLiveDocumentsForTurn(threadId: ThreadId, turnId: TurnId): Promise<LiveLineageDocument[]>;
   listEditedDocumentsForTurn(threadId: ThreadId, turnId: TurnId): Promise<TurnEditedDocument[]>;
   listFoldersForTurn(threadId: ThreadId, turnId: TurnId): Promise<TurnTreeFolder[]>;
   getDocumentAndTreeChip(threadId: ThreadId, turnId: TurnId): Promise<TurnReceiptChip | null>;

@@ -33,7 +33,7 @@ document main shows always has its tab in the record. A send from the side's com
 tab: main's composer send navigates, and the arrival opens the tab. Later descriptor changes only
 refresh a tab that is still open. Selecting a tab opens its item (`useMainTabCommands`, lane-generic;
 a document on its view's draft or Live, `useOpenInMain`); closing main's tab replaces the entry with
-its right neighbour, else its left, else the lane's empty page (Recently opened; the new-chat
+its right neighbour, else its left, else the lane's empty page (Browse files; the new-chat
 composer). Back and Forward reopen a tab the writer closed, by design: the address leads, the tabs
 follow it. A close, a Discard, a removal or a vanished document closes its tab through the
 coordinator's `tabs` port (`forget`; a draft-only page switched to Live closes it once main's address
@@ -78,7 +78,7 @@ Recent chats), so the side never holds what main left empty. A pick or link into
 other kind's slot. `resolveSide` (`side/side-item.ts`) is then only a read: the side shows the slot
 of the kind main is not, and a change of kind needs no swap code, because the slot of the kind
 main left already holds main's last item. Beside a document or the landing: the chat slot, else a
-new chat about main's document. Beside a chat, the new-chat composer or Recent chats: the document slot if it
+new chat. Beside a chat, the new-chat composer or Recent chats: the document slot if it
 opens, else nothing (the side's empty state). Nothing else is a source: not recents, not main's
 open tabs, so a document the writer closed does not come back. While main's document is opening,
 the side keeps what it showed. Nothing derives the side from activity (the chat that last edited
@@ -88,11 +88,13 @@ chat writes it). `fitsBeside` is "the item's kind differs from main's mode". The
 (`side/SidePicker.tsx`) offers only the other kind. Beside a document: New chat,
 then the scoped Work's chats (pinned first) and Other chats, grouped by `useChatGroups` as the
 sidebar's Chats list is. Beside a chat:
-`DocumentChoices`, one list also drawn inline in the side's empty pane: the documents open in
-main's tabs, Recently opened, then the file explorer (`SideExplorer`: the project's areas through
-`useProjectMenuSource`, stepping into folders with `DrillInMenu`'s drill model). Only documents
-that open in the editor are offered (each source's `editable`); the explorer shows others disabled. Recents
-and the tabs are choices on offer, never a source of the side. A document fits beside only
+`DocumentChoices`, one list also drawn inline in main's Write landing (`RecentDocumentsLanding`) and
+in the side's empty pane: search, optional New document button, open tabs (in popovers), Recently
+opened, then the file explorer (`SideExplorer`: the project's areas through `useProjectMenuSource`,
+stepping into folders with `DrillInMenu`'s drill model and a breadcrumb back bar). In the side and
+popovers (`editableOnly`), only documents that open in the editor are offered (each source's
+`editable`) and the explorer shows others disabled; main passes `editableOnly={false}` so read-only
+viewers remain reachable. Recents and the tabs are choices on offer, never a source of the side. A document fits beside only
 once it is described (`describe` in `context/open-project-document.ts`) and opens in the editor:
 one that doesn't (removed, an upload) leaves the side empty. While a describe is out, the side
 keeps what it showed. The header names the item and says no reason for it. `side/SideView.tsx`
@@ -123,14 +125,11 @@ checks that the pinned draft's tree still shows the document, not whether Live h
 (`shell/MainHeader.tsx`, `side/SideHeader.tsx`); while the side is closed, the panel toggle is
 the only way back to it.
 
-The side's new-chat composer (`useAttachAbout` in `features/chat/CreationComposer.tsx`) attaches
-main's document only to an empty draft or over the chip it put there itself, which it remembers
-with the draft (`AttachedAbout`), so a remount or reload still knows it. Its draft is its own
-(`side-new-chat`, one per project in each browser tab), apart from the one `/chats` and main's new
-chat use: a chip the side attached never reaches `/chats`, and words typed in `/chats` never show
-beside a document. A Send that fails after the chat was made returns its words to main's new
-chat, where the dissolved chat reopens. The composer reports what the draft is about (`NewChatAbout`), and the side's
-name says that, not main's document.
+The side's new-chat composer keeps its own draft (`side-new-chat`, one per project in each browser
+tab), apart from the one `/chats` and main's new chat use: words typed in `/chats` never show
+beside a document, and the side's new chat starts empty without auto-attaching main's document. A
+Send that fails after the chat was made returns its words to main's new chat, where the dissolved
+chat reopens.
 
 Which documents are mounted is one list, `PresentedDocuments` (`client/project-shell/presented-documents.ts`):
 each document host registers its current descriptor there, and `shown` orders them newest on
@@ -155,15 +154,17 @@ active tab chip takes the same surface.
 The Write | Chat switch (`shell/MainModeSwitch.tsx`) is main's mode, read from main's item (a chat,
 the new-chat composer or Recent chats is Chat, anything else Write) and never stored. Pressing it swaps the
 panes: main navigates to what the side holds of the pressed kind, else that lane's selected tab, else
-the lane's empty page (Recently opened; a new chat); the side then shows what main left, by the slot
+the lane's empty page (Browse files; a new chat); the side then shows what main left, by the slot
 rule. The pressed side shows until main's item agrees.
 
 Under it, the sidebar's sources (`shell/sidebar/SourcesBody.tsx`, also the phone drawer's) are one
-strip, Chat, then the tree tabs the writer chose with ⋯ (`sidebar-tabs-store.ts`: Manuscript and
-Knowledge by default; ⋯ adds Your files), then Changes while it has something to offer; Scratch,
-Unfiled (with its count) and Trash are quiet rows at the foot. Scratch is the picked named Work's
+strip: Chats, Space files, Attached spaces, Your files, Agents, and Changes while it has
+something to offer. Attached spaces has its own full-height pane. Hover its tab while dragging a
+file to reveal the mounts, then drop on an editable mount to copy there. Hovering Space files
+brings the home Space's tree back for a copy in the other direction. Scratch, Unfiled (with its
+count) and Trash are quiet rows at the foot. Scratch is the picked named Work's
 notes, one more tree source over that Work's tree; under No Work there is none, and a chat's
-notes stay in its Files menu. The shown pane follows main's item: a document's tree, Unfiled,
+notes stay in its Files menu. The shown pane follows main's item: a document's tree (Attached spaces for a mounted document), Unfiled,
 Scratch for a note of the picked Work, Trash for a deleted one, the Chat list for a chat, unless
 Changes is on show. A document the sidebar doesn't list (another Work's note, a chat's) leaves the
 pane where it is. Widths are per slot; the sidebar and the side panel each have one open/closed
@@ -202,8 +203,8 @@ A plain address resolves against the replay of the list (`resolveReplayAddress`)
 to "not there" once the list has synced, or to "waiting for the list" until it has. A bound
 document this source's tree does not list holds (`held`), and `ReadableProjectRoute` decides what
 to show from the id, every source's tree (`useProjectTrees`) and the id's standing
-(`ProjectStandings`): found in another source, the route goes there, to that source's owner (a
-project document moved to `user://` or another Work's Scratch included); in Trash, main shows its
+(`ProjectStandings`): found in another source, the route goes there, to that source's owner;
+in Trash, main shows its
 Trash view, unless a draft retains the document or the writer's own removal is sending main back;
 purged, the Trash view says it is gone for good; in no list once synced, the id is forgotten and
 the address decides. The observer never navigates main: it keeps copies, notices and recents.
@@ -236,7 +237,7 @@ on refusal, returns to the origin tab if the user hasn't moved focus elsewhere.
 
 `routing/chat-navigation.tsx` is the single command seam for main: `openChat` navigates main to the
 chat, `openNewChat` to `/chats`, main's new-chat composer, and `openChatRecents` to `/chats/recent`, Recent
-chats (the band's clock door in Chat; in Write it opens Recently opened). The side chooses its own chat only
+chats (the band's clock door in Chat; in Write the home door opens Browse files). The side chooses its own chat only
 through the chat slot (the side's picker, or a chat created from the side's composer). `display` is
 the chat lane's page main shows (`new`, `chat-recents` or one thread), null when main holds no chat; `lastShownChatId` is the
 chat slot (`readLastShownChat` in `client/project-shell/store.ts`). A chat created from `/chats`
@@ -298,15 +299,11 @@ header projections but never decide the body identity or reject a subagent.
 ## Document review state
 
 What a document paints is its document view (`client/project-shell/document-views.ts`), keyed by
-document id per account and project in session storage: Live or Draft, the pinned draft (owner and
-item), and Show changes. A document opens on Live; a draft paints only when the writer picks it or
-arrives at an address naming it, and a draft-created document paints its own draft. `views.ts`
-resolves the paint and holds it while the pinned owner's list loads, so a document never paints
-Live and then the draft. A view lasts only as long as the scope's draft owner: when a Work pick, a
-chat switch or a new chat's composer changes whose drafts the scope shows, pins to another owner's
-draft end and the toggle goes to Draft (`enterScope`): each page shows the new scope's own draft
-where it has one, else Live, and never the chat before's draft. A page only a draft holds stays on
-it.
+document id per account and project in session storage. A pin to a draft outside the scope
+takes precedence; otherwise the shell's [Live/Draft choice](tree-version-state-machine.md) picks
+the room. Draft paints the scope's fork even if no changes are listed, so typing there starts a
+draft edit. A scope change ends pins to another owner's draft and takes on the new scope's
+choice (`enterScope`). A page only a draft holds stays on it.
 
 Every document host (main, the side, the phone) has its own review (`DocumentReview.tsx`); its
 Review changes is `useHostReviewMode`, read from main's address or the side's stored slot. Only a

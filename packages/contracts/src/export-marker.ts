@@ -1,21 +1,18 @@
-import { CONTEXT_URI_SCHEME_NAMES } from "./context-uri.js";
-
 export const EXPORT_MARKER_FILENAME = "meridian-export.json";
 
 export const EXPORT_AREAS = ["manuscript", "kb", "unfiled"] as const;
 export type ExportArea = (typeof EXPORT_AREAS)[number];
 
 export const DEFAULT_EXPORT_AREA_NAMES: Readonly<Record<ExportArea, string>> = {
-  manuscript: CONTEXT_URI_SCHEME_NAMES.manuscript,
-  kb: CONTEXT_URI_SCHEME_NAMES.kb,
-  unfiled: CONTEXT_URI_SCHEME_NAMES.unfiled,
+  manuscript: "Manuscript",
+  kb: "Knowledge",
+  unfiled: "Unfiled",
 };
 
 export const EXPORT_WORKS_FOLDER = "Works";
 
 export type ExportMarker = {
-  formatVersion: 1;
-  areas: Record<ExportArea, string>;
+  formatVersion: 2;
   works: boolean;
   excludedLinks: number;
 };
@@ -23,12 +20,14 @@ export type ExportMarker = {
 export type ParsedExportMarker =
   | { status: "absent" }
   | { status: "invalid" }
-  | { status: "valid"; areas: ReadonlyMap<string, ExportArea> };
+  | { status: "valid"; works: boolean; areas: ReadonlyMap<string, ExportArea> };
 
 export function parseExportMarker(text: string | undefined): ParsedExportMarker {
   if (text === undefined) return { status: "absent" };
   try {
     const marker = JSON.parse(text);
+    if (marker?.formatVersion === 2 && typeof marker.works === "boolean")
+      return { status: "valid", works: marker.works, areas: new Map() };
     if (
       marker?.formatVersion !== 1 ||
       typeof marker.works !== "boolean" ||
@@ -50,7 +49,7 @@ export function parseExportMarker(text: string | undefined): ParsedExportMarker 
         return { status: "invalid" };
       areas.set(name, area);
     }
-    return { status: "valid", areas };
+    return { status: "valid", works: marker.works, areas };
   } catch {
     return { status: "invalid" };
   }

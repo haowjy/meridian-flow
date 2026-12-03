@@ -1,5 +1,5 @@
 import { conformanceUserValues } from "@meridian/database/__test-support__/db-fixtures";
-import { contextSources, documents, projects, treeNodes, users } from "@meridian/database/schema";
+import { documents, projects, treeNodes, users } from "@meridian/database/schema";
 import { eq } from "drizzle-orm";
 import { beforeEach, describe, expect, it } from "vitest";
 import { Ok } from "../../../../shared/result.js";
@@ -37,23 +37,17 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
       db = database.current;
       await db.insert(users).values(conformanceUserValues(USER_ID, "contextfs-dispatch"));
       await db.insert(projects).values({
+        treeListId: SOURCE_ID,
         id: PROJECT_ID,
         userId: USER_ID,
         name: "ContextFS Dispatch Project",
-        slug: "contextfs-dispatch-project",
-      });
-      await db.insert(contextSources).values({
-        id: SOURCE_ID,
-        projectId: PROJECT_ID,
-        slug: "manuscript",
-        scope: "project",
       });
     });
 
     function createContextHarness() {
       const store = new DrizzleContextDocumentStore({
         db,
-        contextSourceId: SOURCE_ID,
+        listId: SOURCE_ID,
         writeKeys: { projects: [PROJECT_ID] },
       });
       const treeLists = createDrizzleTreeListStore({
@@ -67,9 +61,13 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
         holder: { projectId: PROJECT_ID },
         links: createTestDocumentLinkScopes(db),
         store,
-        writes: createSourceTree({ store: treeLists, db, sourceId: async () => SOURCE_ID }),
+        writes: createSourceTree({
+          store: treeLists,
+          db,
+          list: { kind: "project", projectId: PROJECT_ID },
+        }),
         userId: USER_ID,
-        scheme: "kb",
+        scheme: "space",
         documentSync: {
           readAsMarkdown: async (documentId: string) =>
             Ok(markdownByDocument.get(documentId) ?? ""),

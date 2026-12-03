@@ -25,6 +25,24 @@ export function findingSentence(finding: AgentFinding): string {
 export const findingsOfFile = (findings: readonly AgentFinding[], file: string) =>
   shownFindings(findings).filter((finding) => finding.file === file);
 
+export function groupedFindings(findings: readonly AgentFinding[]) {
+  const errors = new Map<string, AgentFinding[]>();
+  const warnings = new Map<string, Set<string>>();
+  for (const finding of shownFindings(findings)) {
+    if (finding.severity === "error") {
+      const own = errors.get(finding.file);
+      if (own) own.push(finding);
+      else errors.set(finding.file, [finding]);
+    } else {
+      const sentence = findingSentence(finding);
+      const files = warnings.get(sentence);
+      if (files) files.add(finding.file);
+      else warnings.set(sentence, new Set([finding.file]));
+    }
+  }
+  return { errors, warnings };
+}
+
 export type FileTrouble =
   | { kind: "errors" | "unavailable"; problems: string[] }
   | { kind: "hidden"; by: AgentLevel }

@@ -24,6 +24,7 @@ export type TreeListSnapshot = {
   readonly doc: LoroDoc;
   readonly version: number;
   readonly status: RoomSyncStatus;
+  readonly readOnly?: boolean;
 };
 
 const LIST = STRUCTURE_KEY;
@@ -164,6 +165,9 @@ export class TreeListSession {
     this.transport = transport;
     let state: RoomConnectionState = { kind: "connecting", attempt: 1 };
     const publishStatus = () => this.publish({ status: syncStatusOf(state, transport.synced) });
+    transport.subscribeAccess((access) => {
+      if (access === "read" || access === "edit") this.publish({ readOnly: access === "read" });
+    });
     transport.subscribeStatus((next) => {
       state = next;
       publishStatus();
@@ -177,11 +181,17 @@ export class TreeListSession {
     if (
       next.doc === this.current.doc &&
       next.version === this.current.version &&
-      next.status === this.current.status
+      next.status === this.current.status &&
+      next.readOnly === this.current.readOnly
     )
       return;
     this.current = next;
     for (const listener of this.listeners) listener();
+  }
+
+  async whenSaved(signal: AbortSignal): Promise<boolean> {
+    await this.loaded;
+    return this.transport?.whenSentAcknowledged(signal, this.listDocs().version()) ?? false;
   }
 
   getSnapshot = (): TreeListSnapshot => this.current;

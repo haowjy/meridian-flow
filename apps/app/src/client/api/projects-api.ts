@@ -1,17 +1,17 @@
 import type { CommandBody } from "@meridian/contracts/commands";
-import type { ProjectDto as Project } from "@meridian/contracts/projects";
+import type { ProjectDto as Project, ProjectListItem } from "@meridian/contracts/projects";
 import type {
-  ContextSourcesResult,
+  ChatUploadsResult,
   DocumentTrashEntry,
+  EmptyTrashRequest,
+  EmptyTrashResponse,
   ListTrashResponse,
   ProjectChatFeedPage,
 } from "@meridian/contracts/protocol";
 import {
-  API_ACCOUNT_CONTEXT_SOURCES_PATH,
   API_PROJECTS_PATH,
   apiProjectChatFeedPath,
   apiProjectContextLineagePath,
-  apiProjectContextSourcesPath,
   apiProjectDocumentReadPath,
   apiProjectPath,
   apiProjectThreadsPath,
@@ -33,7 +33,7 @@ import { threadSchema } from "@meridian/contracts/threads";
 import type { UpdateWorkRequest, WorkAnswer } from "@meridian/contracts/works";
 import { workAnswerSchema, workSchema, worksSnapshotSchema } from "@meridian/contracts/works";
 
-import { getJson, patchJson, postJson } from "./http-client";
+import { deleteJson, getJson, patchJson, postJson } from "./http-client";
 
 type RequestInitOptions = {
   origin?: string;
@@ -64,7 +64,7 @@ export function getProjectChatFeed(
   );
 }
 
-export async function listProjects(init?: RequestInitOptions): Promise<Project[]> {
+export async function listProjects(init?: RequestInitOptions): Promise<ProjectListItem[]> {
   const response = await getJson<ListProjectsResponse>(urlFor(API_PROJECTS_PATH, init), {
     headers: init?.headers,
   });
@@ -118,32 +118,15 @@ export async function getProject(projectId: string, init?: RequestInitOptions): 
   return getJson(urlFor(apiProjectPath(projectId), init), { headers: init?.headers });
 }
 
-export async function getProjectContextSources(
-  projectId: string,
-  signal?: AbortSignal,
-): Promise<ContextSourcesResult> {
-  return getJson(apiProjectContextSourcesPath(projectId), { signal });
-}
-
-export type ChatUploadFacts = {
-  uploads: readonly { documentId: string; attachedAt: string }[];
-};
-
 export async function getChatUploadFacts(
   projectId: string,
   chatId: string,
   signal?: AbortSignal,
-): Promise<ChatUploadFacts> {
+): Promise<ChatUploadsResult> {
   return getJson(
     `${apiProjectPath(projectId)}/context/chat-uploads?chatId=${encodeURIComponent(chatId)}`,
     { signal },
   );
-}
-
-export async function getAccountContextSources(
-  signal?: AbortSignal,
-): Promise<ContextSourcesResult> {
-  return getJson(API_ACCOUNT_CONTEXT_SOURCES_PATH, { signal });
 }
 
 export async function createProject(
@@ -171,6 +154,17 @@ export function getTrash(projectId: string, init?: RequestInitOptions): Promise<
   return getJson(urlFor(`/api/projects/${encodeURIComponent(projectId)}/context/trash`, init), {
     headers: init?.headers,
     signal: init?.signal,
+  });
+}
+
+export function emptyTrash(
+  projectId: string,
+  body: EmptyTrashRequest,
+  signal: AbortSignal,
+): Promise<EmptyTrashResponse> {
+  return deleteJson(`/api/projects/${encodeURIComponent(projectId)}/context/trash`, {
+    body,
+    signal,
   });
 }
 

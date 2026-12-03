@@ -2,13 +2,7 @@ import { randomUUID } from "node:crypto";
 import type { DocumentId, UserId } from "@meridian/contracts/runtime";
 import { createDb } from "@meridian/database";
 import { conformanceUserValues } from "@meridian/database/__test-support__/db-fixtures";
-import {
-  contextSources,
-  documentSnapshots,
-  documents,
-  projects,
-  users,
-} from "@meridian/database/schema";
+import { documentSnapshots, documents, projects, users } from "@meridian/database/schema";
 import { eq, inArray } from "drizzle-orm";
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
 import { runInDrizzleTransaction } from "../../shared/drizzle-transaction.js";
@@ -38,8 +32,9 @@ describe.skipIf(!enabled || !process.env.DATABASE_URL)("batch initial states (po
     projectId = randomUUID();
     sourceId = randomUUID();
     await db.insert(users).values(conformanceUserValues(user, "seed-batch"));
-    await db.insert(projects).values({ id: projectId, userId: user, name: "Seeds", slug: "seeds" });
-    await db.insert(contextSources).values({ id: sourceId, projectId, slug: "kb" });
+    await db
+      .insert(projects)
+      .values({ treeListId: sourceId, id: projectId, userId: user, name: "Seeds" });
   });
 
   it("a document seeded in a batch reads, opens and edits like one seeded singly", async () => {
@@ -56,7 +51,7 @@ describe.skipIf(!enabled || !process.env.DATABASE_URL)("batch initial states (po
     const batch = [randomUUID(), randomUUID()] as DocumentId[];
     const seed = treeSeeder(db);
     for (const [index, id] of [single, ...batch].entries())
-      await seed.document(sourceId, `doc-${index}`, { id });
+      await seed.document(sourceId, "kb/" + `doc-${index}`, { id });
     const origin = { type: "system" } as const;
     const text = "# Chapter\n\nOnce upon a time.\n";
     const store = collab;

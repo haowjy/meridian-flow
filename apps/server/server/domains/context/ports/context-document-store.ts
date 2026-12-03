@@ -33,15 +33,15 @@ export interface ContextSubtree {
 }
 
 export interface LocatedContextDocument {
-  contextSourceId: string;
+  listId: string;
   document: ContextDocument;
   path: string;
 }
 
 export interface ContextDocumentStore {
   transaction<T>(operation: () => Promise<T>): Promise<T>;
-  contextSourceId(): Promise<string>;
-  existingContextSourceId(): Promise<string | null>;
+  listId(): Promise<string>;
+  existingTreeListId(): Promise<string | null>;
   /**
    * What `view` shows at a source-relative path, by the tree reader's one meaning of "same
    * path" (segments, so a twin's `~id` reaches it). A path of the other kind is `not_found`.

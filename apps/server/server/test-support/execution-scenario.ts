@@ -30,9 +30,7 @@ function executionIds(): ExecutionIds {
 export async function executionScenario(db: Database, ids = executionIds()) {
   const repos = createDrizzleRepositoriesForTest(db);
   await db.insert(schema.users).values(conformanceUserValues(ids.user, "execution"));
-  await db
-    .insert(schema.projects)
-    .values({ id: ids.project, userId: ids.user, name: "Reports", slug: "reports" });
+  await db.insert(schema.projects).values({ id: ids.project, userId: ids.user, name: "Reports" });
   if (ids.root) {
     await db.insert(schema.threads).values({
       rootThreadId: ids.root,
@@ -113,8 +111,8 @@ export async function executionScenario(db: Database, ids = executionIds()) {
       sequence: 7,
       content: buildInvocationCardContent(
         invocationCardProps({
-          agent: "critic",
-          agentName: "critic",
+          agent: "fixture-reviewer",
+          agentName: "fixture-reviewer",
           correlation: {
             parentTurnId: ids.callerTurn,
             toolCallId: "spawn-1",
@@ -137,7 +135,7 @@ export async function executionScenario(db: Database, ids = executionIds()) {
     callerTurnId: ids.callerTurn,
     toolCallId: "spawn-1",
     cardBlockId: ids.card ?? null,
-    ...(ids.card ? { agentSlug: "critic" } : {}),
+    ...(ids.card ? { agentSlug: "fixture-reviewer" } : {}),
   };
   return {
     ids,

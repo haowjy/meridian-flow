@@ -51,51 +51,71 @@ it("carries what a copied link names across the clipboard", async () => {
   const rows = [
     {
       row: "a relative link pastes as the address it named",
-      copied: { from: "manuscript://a/source.md", href: "target.md#scene", ref: null },
-      into: { holder: "manuscript://b/new.md", project: "project-a" },
-      pasted: { link: "manuscript://a/target.md#scene", ref: null },
+      copied: { from: "manuscript/a/source.md", href: "target.md#scene", ref: null },
+      into: { holder: "manuscript/b/new.md", project: "project-a" },
+      pasted: { link: "/manuscript/a/target.md#scene", ref: null },
     },
     {
       row: "a contextual Scratch link keeps the Work it meant",
-      copied: { from: "scratch://@w1/notes/a.md", href: "scratch://plan.md", ref: null },
-      into: { holder: "scratch://@w2/b.md", project: "project-a" },
-      pasted: { link: "scratch://@w1/plan.md", ref: null },
+      copied: {
+        from: ".meridian/works/w1/scratch/notes/a.md",
+        href: "/.meridian/scratch/plan.md",
+        ref: null,
+      },
+      into: { holder: ".meridian/works/w2/scratch/b.md", project: "project-a" },
+      pasted: { link: "/.meridian/works/w1/scratch/plan.md", ref: null },
     },
     {
       row: "a contextual Scratch link carries its lineage",
-      copied: { from: "scratch://@c12/holder.md", href: "scratch://note.md#gate", ref: null },
-      into: { holder: "manuscript://chapter.md", project: "project-a" },
-      pasted: { link: "scratch://@c12/note.md#gate", ref: null },
+      copied: {
+        from: ".meridian/chats/c12/scratch/holder.md",
+        href: "/.meridian/scratch/note.md#gate",
+        ref: null,
+      },
+      into: { holder: "manuscript/chapter.md", project: "project-a" },
+      pasted: { link: "/.meridian/chats/c12/scratch/note.md#gate", ref: null },
     },
     {
       row: "a Scratch lineage holder supplies no Uploads owner",
-      copied: { from: "scratch://@c12/holder.md", href: "uploads://seal.md", ref: null },
-      into: { holder: "manuscript://chapter.md", project: "project-a" },
-      pasted: { link: "uploads://seal.md", ref: null },
+      copied: {
+        from: ".meridian/chats/c12/scratch/holder.md",
+        href: "/.meridian/uploads/seal.md",
+        ref: null,
+      },
+      into: { holder: "manuscript/chapter.md", project: "project-a" },
+      pasted: { link: "/.meridian/uploads/seal.md", ref: null },
     },
     {
       row: "chat Uploads supply no Scratch owner",
-      copied: { from: "uploads://@c15/holder.md", href: "scratch://note.md#gate", ref: null },
-      into: { holder: "manuscript://chapter.md", project: "project-a" },
-      pasted: { link: "scratch://note.md#gate", ref: null },
+      copied: {
+        from: ".meridian/chats/c15/uploads/holder.md",
+        href: "/.meridian/scratch/note.md#gate",
+        ref: null,
+      },
+      into: { holder: "manuscript/chapter.md", project: "project-a" },
+      pasted: { link: "/.meridian/scratch/note.md#gate", ref: null },
     },
     {
       row: "chat Uploads retain their Uploads owner",
-      copied: { from: "uploads://@c15/holder.md", href: "uploads://seal.md", ref: null },
-      into: { holder: "manuscript://chapter.md", project: "project-a" },
-      pasted: { link: "uploads://@c15/seal.md", ref: null },
+      copied: {
+        from: ".meridian/chats/c15/uploads/holder.md",
+        href: "/.meridian/uploads/seal.md",
+        ref: null,
+      },
+      into: { holder: "manuscript/chapter.md", project: "project-a" },
+      pasted: { link: "/.meridian/chats/c15/uploads/seal.md", ref: null },
     },
     {
       row: "a same-project paste keeps the ref",
-      copied: { from: "manuscript://a/source.md", href: "manuscript://a/kael.md", ref: KAEL_REF },
-      into: { holder: "manuscript://b/new.md", project: "project-a" },
-      pasted: { link: "manuscript://a/kael.md", ref: KAEL_REF },
+      copied: { from: "manuscript/a/source.md", href: "/manuscript/a/kael.md", ref: KAEL_REF },
+      into: { holder: "manuscript/b/new.md", project: "project-a" },
+      pasted: { link: "/manuscript/a/kael.md", ref: KAEL_REF },
     },
     {
       row: "another project's paste drops the ref for a fresh assignment",
-      copied: { from: "manuscript://a/source.md", href: "manuscript://a/kael.md", ref: KAEL_REF },
-      into: { holder: "manuscript://b/new.md", project: "project-b" },
-      pasted: { link: "manuscript://a/kael.md", ref: null },
+      copied: { from: "manuscript/a/source.md", href: "/manuscript/a/kael.md", ref: KAEL_REF },
+      into: { holder: "manuscript/b/new.md", project: "project-b" },
+      pasted: { link: "/manuscript/a/kael.md", ref: null },
     },
   ];
   for (const { row, copied, into, pasted } of rows) {
@@ -130,9 +150,9 @@ it("carries what a copied link names across the clipboard", async () => {
       document: {
         documentId: MOVED,
         title: "New",
-        scheme: "manuscript",
-        path: "vol-2/new.md",
-        uri: "manuscript://vol-2/new.md",
+        scheme: "space",
+        path: "manuscript/vol-2/new.md",
+        uri: "manuscript/vol-2/new.md",
         workId: null,
       },
     },
@@ -143,9 +163,9 @@ it("carries what a copied link names across the clipboard", async () => {
       document: {
         documentId: PICTURE,
         title: "new",
-        scheme: "manuscript",
-        path: "art/new.png",
-        uri: "manuscript://art/new.png",
+        scheme: "space",
+        path: "manuscript/art/new.png",
+        uri: "manuscript/art/new.png",
         workId: null,
       },
     },
@@ -158,32 +178,32 @@ it("carries what a copied link names across the clipboard", async () => {
       },
       remote: async (questions) => questions.map(() => null),
     },
-    { baseUri: "manuscript://vol-1/holder.md", projectId: "project-a" },
+    { baseUri: "manuscript/vol-1/holder.md", projectId: "project-a" },
   );
   const textRows: [label: string, href: string, ref: string | null, spelled: string][] = [
     [
       "a moved doc link spells its new address",
-      "manuscript://vol-1/old.md#s",
+      "/manuscript/vol-1/old.md#s",
       `doc:${MOVED}`,
-      "[Moved](manuscript://vol-2/new.md#s)",
+      "[Moved](/manuscript/vol-2/new.md#s)",
     ],
     [
       "a gone link spells its stored address",
-      "manuscript://vol-1/doomed.md",
+      "/manuscript/vol-1/doomed.md",
       `doc:${GONE}`,
-      "[Gone](manuscript://vol-1/doomed.md)",
+      "[Gone](/manuscript/vol-1/doomed.md)",
     ],
     [
       "an ahead link spells its stored address",
-      "manuscript://vol-1/later.md",
+      "/manuscript/vol-1/later.md",
       AHEAD,
-      "[Ahead](manuscript://vol-1/later.md)",
+      "[Ahead](/manuscript/vol-1/later.md)",
     ],
     [
       "a relative no-ref link is qualified",
       "sibling.md",
       null,
-      "[Rel](manuscript://vol-1/sibling.md)",
+      "[Rel](/manuscript/vol-1/sibling.md)",
     ],
   ];
   const words = ["Moved", "Gone", "Ahead", "Rel"];
@@ -197,21 +217,21 @@ it("carries what a copied link names across the clipboard", async () => {
   const pictureTextRows: [label: string, src: string, ref: string | null, spelled: string][] = [
     [
       "a moved image spells its new address",
-      "manuscript://art/old.png#crop",
+      "/manuscript/art/old.png#crop",
       `doc:${PICTURE}`,
-      "![](art/new.png#crop)",
+      "![](/manuscript/art/new.png#crop)",
     ],
     [
       "a gone image spells its stored source",
-      "manuscript://art/doomed.png",
+      "/manuscript/art/doomed.png",
       `doc:${GONE}`,
-      "![](manuscript://art/doomed.png)",
+      "![](/manuscript/art/doomed.png)",
     ],
     [
       "a missing image spells its stored source",
-      "manuscript://art/later.png",
+      "/manuscript/art/later.png",
       AHEAD,
-      "![](manuscript://art/later.png)",
+      "![](/manuscript/art/later.png)",
     ],
     [
       "an upload the catalog does not hold spells an empty source",
@@ -225,13 +245,13 @@ it("carries what a copied link names across the clipboard", async () => {
     pictureTextRows.map(([, src, ref]) => documentSchema.nodes.image.create({ src, ref })),
   );
   const figure = documentSchema.nodes.figure.create({
-    src: "manuscript://art/old.png",
+    src: "/manuscript/art/old.png",
     ref: `doc:${PICTURE}`,
     caption: "Plate",
   });
   resolution.request([
     ...[...textRows, ...pictureTextRows].map(([, href, ref]) => ({ ref, href })),
-    { ref: `doc:${PICTURE}`, href: "manuscript://art/old.png" },
+    { ref: `doc:${PICTURE}`, href: "/manuscript/art/old.png" },
   ]);
   const doc = documentSchema.nodes.doc.create(null, [paragraph, pictures, figure]);
   const state = EditorState.create({
@@ -242,7 +262,9 @@ it("carries what a copied link names across the clipboard", async () => {
   const text = markdownClipboardSerializer(new Slice(doc.content, 0, 0), { state } as never);
   for (const [label, , , spelled] of [...textRows, ...pictureTextRows])
     expect.soft(text, label).toContain(spelled);
-  expect.soft(text, "the figure fallback spells its new address").toContain('src="art/new.png"');
+  expect
+    .soft(text, "the figure fallback spells its new address")
+    .toContain('src="/manuscript/art/new.png"');
   expect
     .soft(text, "no ref or id in plain text")
     .not.toMatch(/doc:|ahead:|asset:|0000-4000|5f0c9a1e/);
@@ -267,9 +289,9 @@ it("carries what a copied link names across the clipboard", async () => {
         document: {
           documentId: MAP,
           title: "map",
-          scheme: "manuscript",
-          path: "uploads/map.png",
-          uri: "manuscript://uploads/map.png",
+          scheme: "space",
+          path: "manuscript/uploads/map.png",
+          uri: "manuscript/uploads/map.png",
           workId: null,
         },
       },
@@ -283,7 +305,7 @@ it("carries what a copied link names across the clipboard", async () => {
         },
         remote: async (questions) => questions.map(() => null),
       },
-      { baseUri: "manuscript://vol-1/holder.md", projectId },
+      { baseUri: "manuscript/vol-1/holder.md", projectId },
     );
     return editor;
   };
@@ -293,23 +315,23 @@ it("carries what a copied link names across the clipboard", async () => {
     [
       {
         type: "paragraph",
-        content: [{ type: "image", attrs: { src: "manuscript://art/map.png", ref: SETTLED } }],
+        content: [{ type: "image", attrs: { src: "/manuscript/art/map.png", ref: SETTLED } }],
       },
       {
         type: "figure",
-        attrs: { src: "manuscript://art/plate.png", ref: PLATE_REF, caption: "Plate" },
+        attrs: { src: "/manuscript/art/plate.png", ref: PLATE_REF, caption: "Plate" },
       },
     ],
   );
   source.storage[LINK_SURFACE_NAME].resolution.request([
-    { ref: SETTLED, href: "manuscript://art/map.png" },
+    { ref: SETTLED, href: "/manuscript/art/map.png" },
   ]);
   const serialized = source.view.serializeForClipboard(source.state.doc.slice(0));
   const copied = { html: serialized.dom.innerHTML };
   const UPLOAD = "00000000-0000-4000-8000-0000000000b5";
   const uploadSource = pictureEditor(
     "project-a",
-    [{ documentId: UPLOAD, uri: "manuscript://art/new.png" }],
+    [{ documentId: UPLOAD, uri: "manuscript/art/new.png" }],
     [{ type: "paragraph", content: [{ type: "image", attrs: { src: `asset:${UPLOAD}` } }] }],
   );
   const uploadSerialized = uploadSource.view.serializeForClipboard(uploadSource.state.doc.slice(0));
@@ -370,21 +392,21 @@ it("carries what a copied link names across the clipboard", async () => {
       copied,
       into: pictureEditor("project-a", []),
       pasted: [
-        { type: "image", src: "manuscript://uploads/map.png", ref: SETTLED },
-        { type: "figure", src: "manuscript://art/plate.png", ref: PLATE_REF, caption: "Plate" },
+        { type: "image", src: "/manuscript/uploads/map.png", ref: SETTLED },
+        { type: "figure", src: "/manuscript/art/plate.png", ref: PLATE_REF, caption: "Plate" },
       ],
     },
     {
       row: "another project binds each picture fresh, by its own index",
       copied,
       into: pictureEditor("project-b", [
-        { documentId: OTHER_MAP, uri: "manuscript://uploads/map.png" },
+        { documentId: OTHER_MAP, uri: "manuscript/uploads/map.png" },
       ]),
       pasted: [
-        { type: "image", src: "manuscript://uploads/map.png", ref: `doc:${OTHER_MAP}` },
+        { type: "image", src: "/manuscript/uploads/map.png", ref: `doc:${OTHER_MAP}` },
         {
           type: "figure",
-          src: "manuscript://art/plate.png",
+          src: "/manuscript/art/plate.png",
           ref: expect.stringMatching(/^ahead:/),
           caption: "Plate",
         },
@@ -394,26 +416,26 @@ it("carries what a copied link names across the clipboard", async () => {
       row: "a Markdown-only paste binds the picture at its current address",
       copied: { text: serialized.text.split("\n\n")[0] ?? "" },
       into: pictureEditor("project-a", [
-        { documentId: MAP, uri: "manuscript://uploads/map.png" },
-        { documentId: OTHER_MAP, uri: "manuscript://art/map.png" },
+        { documentId: MAP, uri: "manuscript/uploads/map.png" },
+        { documentId: OTHER_MAP, uri: "manuscript/art/map.png" },
       ]),
-      pasted: [{ type: "image", src: "manuscript://uploads/map.png", ref: `doc:${MAP}` }],
+      pasted: [{ type: "image", src: "/manuscript/uploads/map.png", ref: `doc:${MAP}` }],
     },
     {
       row: "a metadata-free internal <img> is assigned fresh",
       copied: {
         html:
-          '<p><img src="manuscript://uploads/map.png"><img src="uploads/map.png">' +
-          '<img src="uploads://seal.png"><img src="manuscript://art/\u0001x.png">' +
+          '<p><img src="/manuscript/uploads/map.png"><img src="manuscript/uploads/map.png">' +
+          '<img src="/.meridian/uploads/seal.png"><img src="/manuscript/art/\u0001x.png">' +
           '<img src="javascript:alert(1)"></p>',
       },
       into: pictureEditor("project-b", [
-        { documentId: OTHER_MAP, uri: "manuscript://uploads/map.png" },
+        { documentId: OTHER_MAP, uri: "manuscript/uploads/map.png" },
       ]),
       pasted: [
-        { type: "image", src: "manuscript://uploads/map.png", ref: `doc:${OTHER_MAP}` },
-        { type: "image", src: "manuscript://uploads/map.png", ref: `doc:${OTHER_MAP}` },
-        { type: "image", src: "uploads://seal.png", ref: null },
+        { type: "image", src: "/manuscript/uploads/map.png", ref: `doc:${OTHER_MAP}` },
+        { type: "image", src: "/manuscript/uploads/map.png", ref: `doc:${OTHER_MAP}` },
+        { type: "image", src: "/.meridian/uploads/seal.png", ref: null },
       ],
     },
     {
@@ -440,9 +462,7 @@ it("carries what a copied link names across the clipboard", async () => {
     {
       row: "an upload copied before the catalog holds it is not pasted into another project",
       copied: earlyCopied,
-      into: pictureEditor("project-b", [
-        { documentId: OTHER_MAP, uri: "manuscript://art/new.png" },
-      ]),
+      into: pictureEditor("project-b", [{ documentId: OTHER_MAP, uri: "manuscript/art/new.png" }]),
       pasted: [],
     },
     {
@@ -454,32 +474,26 @@ it("carries what a copied link names across the clipboard", async () => {
     {
       row: "an early upload figure is not pasted into another project",
       copied: earlyFigureCopied,
-      into: pictureEditor("project-b", [
-        { documentId: OTHER_MAP, uri: "manuscript://art/new.png" },
-      ]),
+      into: pictureEditor("project-b", [{ documentId: OTHER_MAP, uri: "manuscript/art/new.png" }]),
       pasted: [],
     },
     {
       row: "another project binds an upload fresh at its current address",
       copied: { html: uploadSerialized.dom.innerHTML },
-      into: pictureEditor("project-b", [
-        { documentId: OTHER_MAP, uri: "manuscript://art/new.png" },
-      ]),
-      pasted: [{ type: "image", src: "manuscript://art/new.png", ref: `doc:${OTHER_MAP}` }],
+      into: pictureEditor("project-b", [{ documentId: OTHER_MAP, uri: "manuscript/art/new.png" }]),
+      pasted: [{ type: "image", src: "/manuscript/art/new.png", ref: `doc:${OTHER_MAP}` }],
     },
     {
       row: "a Markdown-only paste binds an upload at its current address",
       copied: { text: uploadSerialized.text },
-      into: pictureEditor("project-a", [{ documentId: UPLOAD, uri: "manuscript://art/new.png" }]),
-      pasted: [{ type: "image", src: "manuscript://art/new.png", ref: `doc:${UPLOAD}` }],
+      into: pictureEditor("project-a", [{ documentId: UPLOAD, uri: "manuscript/art/new.png" }]),
+      pasted: [{ type: "image", src: "/manuscript/art/new.png", ref: `doc:${UPLOAD}` }],
     },
     {
       row: "a source the catalog holds no upload at is assigned fresh",
       copied: { text: "![](art/old.png)" },
-      into: pictureEditor("project-a", [{ documentId: UPLOAD, uri: "manuscript://art/new.png" }]),
-      pasted: [
-        { type: "image", src: "manuscript://art/old.png", ref: expect.stringMatching(/^ahead:/) },
-      ],
+      into: pictureEditor("project-a", [{ documentId: UPLOAD, uri: "manuscript/art/new.png" }]),
+      pasted: [{ type: "image", src: "/art/old.png", ref: expect.stringMatching(/^ahead:/) }],
     },
   ];
   try {
@@ -511,13 +525,13 @@ it("carries what a copied link names across the clipboard", async () => {
   }
 });
 
-it.each(["javascript:alert(1)", "../forged.md", "manuscript://v/./forged.md"])(
+it.each(["javascript:alert(1)", "../forged.md", "manuscript/v/./forged.md"])(
   "a forged clipboard address %s cannot inject an href",
   (address) => {
     expect(
       paste(
         `<a data-meridian-link="original.md" data-meridian-address="${address}">x</a>`,
-        "manuscript://base.md",
+        "manuscript/base.md",
       ),
     ).toBe('<a data-meridian-link="original.md">x</a>');
   },
@@ -525,11 +539,27 @@ it.each(["javascript:alert(1)", "../forged.md", "manuscript://v/./forged.md"])(
 
 it("copies contextual links through the plugin's plain-text scope by applicable owner", () => {
   const rows = [
-    ["uploads://@c15/holder.md", "scratch://note.md#gate", "scratch://note.md#gate"],
-    ["uploads://@c15/holder.md", "uploads://seal.md", "uploads://@c15/seal.md"],
-    ["scratch://@c12/holder.md", "scratch://note.md#gate", "scratch://@c12/note.md#gate"],
-    ["scratch://@c12/holder.md", "uploads://seal.md", "uploads://seal.md"],
-    ["manuscript://holder.md", "scratch://note.md", "scratch://note.md"],
+    [
+      ".meridian/chats/c15/uploads/holder.md",
+      "/.meridian/scratch/note.md#gate",
+      "/.meridian/scratch/note.md#gate",
+    ],
+    [
+      ".meridian/chats/c15/uploads/holder.md",
+      ".meridian/uploads/seal.md",
+      "/.meridian/chats/c15/uploads/seal.md",
+    ],
+    [
+      ".meridian/chats/c12/scratch/holder.md",
+      "/.meridian/scratch/note.md#gate",
+      "/.meridian/chats/c12/scratch/note.md#gate",
+    ],
+    [
+      ".meridian/chats/c12/scratch/holder.md",
+      ".meridian/uploads/seal.md",
+      "/.meridian/uploads/seal.md",
+    ],
+    ["manuscript/holder.md", ".meridian/scratch/note.md", "/.meridian/scratch/note.md"],
   ];
   for (const [holder, href, expected] of rows) {
     const state = EditorState.create({ schema, plugins: [clipboard(holder)] });

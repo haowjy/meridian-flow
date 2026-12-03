@@ -277,7 +277,7 @@ focus following a pointer command stays quiet.
 
 E2E fixtures may seed relational project/Work/thread/context shells through the
 authenticated API or SQL, but never write document content or the `document_blocks`
-rows; the CRDT is authoritative and those rows are derived from it. Teardown removes context sources and relies on cascades.
+rows; the CRDT is authoritative and those rows are derived from it. Teardown removes the tree lists and relies on their cascades.
 
 Related server contracts live in [the server context](../../server/server/domains/threads/.context/CONTEXT.md).
 

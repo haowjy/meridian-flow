@@ -1,7 +1,9 @@
 # tools/mf
 
 Agent-facing dev CLI for this worktree's app API, not application runtime code.
-Read [`.context/CONTEXT.md`](.context/CONTEXT.md) first.
+Read [`.context/CONTEXT.md`](.context/CONTEXT.md) first. Document commands read
+Flow paths and print the canonical plain path, e.g. `manuscript/Chapter 1`, `kb/Kael`
+or `~/notes`.
 
 - `./mf` drives the shared client core ([`@meridian/thread-client`](../../packages/thread-client/AGENTS.md)),
   so its debugging is faithful. `thread view` prints the view model and never words or

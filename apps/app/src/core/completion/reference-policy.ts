@@ -1,11 +1,6 @@
-import {
-  type CanonicalContextUri,
-  type DocumentId,
-  type FolderId,
-  parseContextUri,
-} from "@meridian/contracts";
+import type { DocumentId, FolderId } from "@meridian/contracts";
+import { parseToolAddress } from "@meridian/contracts/address";
 import type {
-  ContextSource,
   DocumentFileType,
   Filetype,
   ProjectContextTreeScheme,
@@ -21,7 +16,7 @@ export type { StableReferenceAuthority };
 export type DocumentReference = {
   kind: "document";
   documentId: DocumentId;
-  uri: CanonicalContextUri;
+  uri: string;
   fileType: Filetype | DocumentFileType;
   authority: StableReferenceAuthority;
   label: string;
@@ -30,7 +25,7 @@ export type DocumentReference = {
 export type FolderReference = {
   kind: "folder";
   folderId: FolderId;
-  uri: CanonicalContextUri;
+  uri: string;
   label: string;
 };
 
@@ -89,44 +84,45 @@ export type ReferenceSource = {
   ownerLabel: string;
 };
 
-export type ReferenceSourceView = { source: ReferenceSource; tree: TreeView };
+export type ReferenceSourceView = {
+  source: ReferenceSource;
+  tree: Pick<TreeView, "root" | "children" | "entry" | "descendants">;
+};
 
 export function referenceSourceOf(
-  source: ContextSource,
+  source: Pick<import("@/client/query/useProjectTrees").TreeMount, "id" | "scheme" | "list"> & {
+    authority:
+      | { workHandle?: import("@meridian/contracts/works").WorkHandle }
+      | { rootThreadRef: string }
+      | { kind: "contextual" };
+  },
   context: { projectId: string; accountId: string; ownerLabel?: string },
 ): ReferenceSource {
   const { projectId, accountId } = context;
   const address = source.authority;
   const authority: StableReferenceAuthority =
-    source.owner.kind === "work"
+    source.list.kind === "work-scratch"
       ? {
           kind: "work",
           projectId,
-          workId: source.owner.workId,
-          workHandle: "workHandle" in address ? address.workHandle : null,
+          workId: source.list.workId,
+          workHandle: "workHandle" in address ? (address.workHandle ?? null) : null,
         }
-      : source.owner.kind === "lineage"
+      : source.list.kind === "lineage-scratch"
         ? {
             kind: "lineage",
             projectId,
-            rootThreadId: source.owner.rootThreadId,
+            rootThreadId: source.list.rootThreadId,
             rootThreadRef: "rootThreadRef" in address ? address.rootThreadRef : "",
           }
-        : source.owner.kind === "chat"
-          ? {
-              kind: "chat",
-              projectId,
-              chatId: source.owner.chatId,
-              chatRef: "chatRef" in address ? address.chatRef : null,
-            }
-          : source.owner.kind === "account"
-            ? { kind: "user", userId: accountId }
-            : { kind: "project", projectId };
+        : source.list.kind === "account"
+          ? { kind: "user", userId: accountId }
+          : { kind: "project", projectId };
   return {
     id: source.id,
     scheme: source.scheme,
     authority,
-    ownerLabel: source.owner.kind === "work" ? (context.ownerLabel ?? "") : "",
+    ownerLabel: source.list.kind === "work-scratch" ? (context.ownerLabel ?? "") : "",
   };
 }
 
@@ -278,35 +274,33 @@ export function normalizeReferenceName(value: string): string {
 export function referenceUriForAuthority(
   uri: string,
   authority: StableReferenceAuthority,
-): CanonicalContextUri | null {
-  const parsed = parseContextUri(uri);
-  if (!parsed.ok) return null;
-  if (authority.kind === "lineage")
-    return parsed.value.scheme === "scratch" &&
-      parsed.value.authority.kind === "lineage" &&
-      parsed.value.authority.rootThreadRef === authority.rootThreadRef
-      ? parsed.value.normalized
-      : null;
-  if (authority.kind === "chat") {
-    if (parsed.value.scheme !== "uploads") return null;
-    return authority.chatRef === null ||
-      (parsed.value.authority.kind === "chat" &&
-        parsed.value.authority.chatRef === authority.chatRef)
-      ? parsed.value.normalized
-      : null;
+): string | null {
+  const address = parseToolAddress(uri);
+  if (!address) return null;
+  const { mount, normalized } = address;
+  switch (authority.kind) {
+    case "lineage":
+      return mount.kind === "scratch" &&
+        mount.owner?.kind === "chat" &&
+        mount.owner.chatRef === authority.rootThreadRef
+        ? normalized
+        : null;
+    case "chat":
+      return mount.kind === "uploads" &&
+        (authority.chatRef === null || mount.chatRef === authority.chatRef)
+        ? normalized
+        : null;
+    case "work":
+      return mount.kind === "scratch" &&
+        mount.owner?.kind === "work" &&
+        mount.owner.workHandle === authority.workHandle
+        ? normalized
+        : null;
+    case "project":
+      return mount.kind === "space" ? normalized : null;
+    case "user":
+      return mount.kind === "home" ? normalized : null;
   }
-  if (authority.kind === "work") {
-    return parsed.value.authority.kind === "work" &&
-      parsed.value.authority.workHandle === authority.workHandle
-      ? parsed.value.normalized
-      : null;
-  }
-  return (authority.kind === "project" || authority.kind === "user") &&
-    parsed.value.authority.kind === "contextual" &&
-    parsed.value.scheme !== "scratch" &&
-    parsed.value.scheme !== "uploads"
-    ? parsed.value.normalized
-    : null;
 }
 
 function canonicalRowIdentity(row: ReferenceRow): string {

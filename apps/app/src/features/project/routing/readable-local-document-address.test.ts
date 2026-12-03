@@ -12,8 +12,8 @@ const file: TreeFile = {
   documentId: "document-id",
   name: "Cached.md",
   extension: "",
-  path: "/Cached.md",
-  uri: "kb://Cached.md",
+  path: "/kb/Cached.md",
+  uri: "kb/Cached.md",
   provisionalName: false,
   hasProperties: false,
   editable: true,
@@ -33,7 +33,7 @@ function tree(isComplete: boolean, ...files: TreeFile[]): TreeViewResult {
   };
 }
 
-const destination = { kind: "document" as const, scheme: "kb" as const, path: "Cached.md" };
+const destination = { kind: "document" as const, scheme: "space" as const, path: "kb/Cached.md" };
 const resolve = (result: TreeViewResult, boundDocumentId: string | null = null) =>
   resolveReplayAddress({
     projectId: "project-id",

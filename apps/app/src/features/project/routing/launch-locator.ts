@@ -4,7 +4,7 @@ import {
 } from "@/client/project-shell/project-route";
 import type { OpenDocument } from "@/client/stores";
 import type { TreeView } from "@/core/project-tree/tree-view";
-import { parseContextUri } from "@/lib/context-uri";
+import { treeRouteLocation } from "@/lib/tree-address";
 import { routeTargetForTab } from "../context/open-document-identity";
 import { canonicalDocumentPath } from "./local-document-address";
 import type { ProjectDestination } from "./project-address";
@@ -29,13 +29,16 @@ export function resolveLaunchLocator(input: {
     return contextRouteRequest({
       ...requested,
       scheme: input.addressed.scheme,
+      mountAlias: input.addressed.mountAlias,
       path: `/${canonicalDocumentPath(input.addressed.path)}`,
     });
   }
   if (input.draftOnly) return requested;
   const locate = (uri: string) => {
-    const parsed = parseContextUri(uri);
-    return parsed ? { scheme: parsed.scheme, path: parsed.path } : null;
+    const parsed = treeRouteLocation(uri);
+    return parsed
+      ? { scheme: parsed.scheme, mountAlias: parsed.mountAlias, path: parsed.path }
+      : null;
   };
   const live = input.tree?.findDocument(documentId);
   const cached = live ? locate(live.uri) : null;

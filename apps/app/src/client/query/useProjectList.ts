@@ -1,4 +1,4 @@
-import type { ProjectDto as Project } from "@meridian/contracts/projects";
+import type { ProjectDto as Project, ProjectListItem } from "@meridian/contracts/projects";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useMemo } from "react";
 
@@ -8,7 +8,10 @@ import { unwrapListQuery } from "./list-query";
 import { projectProjectTitles } from "./project-commands";
 import { projectQueryKeys } from "./project-query-keys";
 
-function mergeApiProjects(prev: Project[] | null, apiProjects: Project[]): Project[] {
+function mergeApiProjects(
+  prev: ProjectListItem[] | null,
+  apiProjects: ProjectListItem[],
+): ProjectListItem[] {
   const apiIds = new Set(apiProjects.map((project) => project.id));
   const optimisticOnly = (prev ?? []).filter((project) => !apiIds.has(project.id));
   return [...optimisticOnly, ...apiProjects];
@@ -20,7 +23,7 @@ function useProjectListQuery() {
     queryKey: projectQueryKeys.list,
     queryFn: async () => {
       const apiProjects = await listProjects();
-      const prev = queryClient.getQueryData<Project[] | null>(projectQueryKeys.list);
+      const prev = queryClient.getQueryData<ProjectListItem[] | null>(projectQueryKeys.list);
       return mergeApiProjects(prev ?? null, apiProjects);
     },
     staleTime: 60_000,
@@ -28,7 +31,7 @@ function useProjectListQuery() {
 }
 
 export type ProjectListStatus = {
-  projects: Project[] | null;
+  projects: ProjectListItem[] | null;
   isError: boolean;
   isFetching: boolean;
   refetch: () => void;
@@ -39,10 +42,6 @@ export function useProjectListStatus(): ProjectListStatus {
   const records = useCommands();
   const projects = useMemo(() => data && projectProjectTitles(records, data), [records, data]);
   return { projects, isError, isFetching, refetch };
-}
-
-export function useProjectList(): Project[] | null {
-  return useProjectListStatus().projects;
 }
 
 export function useProject(

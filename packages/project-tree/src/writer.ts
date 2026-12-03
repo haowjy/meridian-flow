@@ -7,14 +7,13 @@ import {
   type BlobRef,
   type CreateRecord,
   type DeleteRecord,
-  isSourceRoot,
   type MoveRecord,
   newId,
   type PurgeRecord,
   type RenameRecord,
   type RestoreRecord,
+  ROOT,
   type SettleRecord,
-  sourceIdOf,
   type TreeRecord,
   type TreeRecordInput,
 } from "./record.js";
@@ -121,15 +120,17 @@ export class TreeWriter {
 
   createAll(view: View, actor: Actor, inputs: readonly CreateInput[]): CreateRecord[] {
     const projection = this.view(view);
-    const sources = new Map<string, string>();
+    const created = new Set<string>();
     const siblings = new Map<string, string[]>();
     const out: CreateRecord[] = [];
     this.transact(() => {
       for (const input of inputs) {
-        const source = isSourceRoot(input.parent)
-          ? sourceIdOf(input.parent)
-          : (sources.get(input.parent) ?? projection.nodes.get(input.parent)?.source);
-        if (source === undefined) throw new Error(`create under unknown parent ${input.parent}`);
+        if (
+          input.parent !== ROOT &&
+          !created.has(input.parent) &&
+          !projection.nodes.has(input.parent)
+        )
+          throw new Error(`create under unknown parent ${input.parent}`);
         let kids = siblings.get(input.parent);
         if (!kids) {
           kids = childrenOf(projection, input.parent).map((node) => node.rank);
@@ -149,7 +150,6 @@ export class TreeWriter {
           kind: input.kind,
           name,
           parent: input.parent,
-          source,
           rank,
           ...(input.kind === "document" ? { filetype: input.filetype } : {}),
           ...(input.provisional ? { provisional: true as const } : {}),
@@ -157,7 +157,7 @@ export class TreeWriter {
           ...(input.hasProperties ? { hasProperties: true as const } : {}),
           ...(input.kind === "file" && input.blob ? { blob: input.blob } : {}),
         }) as CreateRecord;
-        sources.set(record.node, source);
+        created.add(record.node);
         out.push(record);
       }
     });
@@ -294,7 +294,7 @@ export type CreateInput = {
   aliases?: CreateRecord["aliases"];
   hasProperties?: true;
 } & (
-  | { kind: "folder" }
+  | { kind: "folder" | "mount" }
   | { kind: "document"; filetype: string }
   | { kind: "file"; blob?: BlobRef }
 );

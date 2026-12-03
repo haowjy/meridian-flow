@@ -55,7 +55,7 @@ The composed prompt layers the Agent body, additive overlay, frozen Work
 context, available skills/descriptions, preloaded skill bodies, named spawn
 roster (each subagent's model choices and `when` notes), the connections' catalogue (only when the thread's policy has `mcp_call`; its
 connections are saved in the bake as `bakedConnections`, and a subagent takes its parent's bake in
-effect), document dialect, runtime URI guidance, and the subagent report
+effect), document dialect, plain-path guidance, and the subagent report
 instruction last. Bound `skills.load` bodies are baked into the first prompt;
 model-invocable availability controls `skills://` visibility, not preloading.
 Slash inventory is separate from the bound Agent package and includes eligible
@@ -123,3 +123,8 @@ the response keeps that destination, including a subagent spawned in the
 response; the tool does not read the chat's current draft.
 
 [kb-frozen-prefix]: https://github.com/haowjy/meridian-flow-docs/blob/main/kb/wiki/agents/request-prefix.md
+
+Attached Space paths and modes are live request context, not part of the bake.
+The runtime reads this inventory for the acting account when preparing each
+turn and appends it to the baked prompt. Saving the initial bake does not freeze
+the inventory.

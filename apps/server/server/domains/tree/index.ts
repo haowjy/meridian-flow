@@ -1,4 +1,9 @@
 export {
+  type ChatUploadRow,
+  chatUploadUri,
+  loadChatUploadRows,
+} from "./adapters/chat-upload-rows.js";
+export {
   type CatalogFileRow,
   mapAuthoritativeFile,
   sourceAuthority,
@@ -10,7 +15,7 @@ export {
   sameCoordinates,
   UnresolvableAddressError,
 } from "./adapters/document-address.js";
-export { treeListOfSource } from "./adapters/tree-list-facts.js";
+export { ensureListId, listIdOf, treeListById } from "./adapters/tree-list-facts.js";
 export { NodeIdRefusedError } from "./adapters/tree-list-rows.js";
 export {
   type CopiedFrom,
@@ -22,7 +27,6 @@ export {
   createDocumentUriResolver,
   type DocumentLastAddress,
 } from "./document-uri-resolver.js";
-export { type DraftHolder, draftMayHold, type SourceOwner } from "./draft-ownership.js";
 export { createDrizzleDocumentTrash } from "./drizzle-document-trash.js";
 export { livingDocumentSql } from "./living-document.js";
 export { pendingDocuments, pendingFolders } from "./pending-documents.js";
@@ -43,6 +47,7 @@ export {
   type ListWriter,
   type TreeList,
   type TreeListStore,
+  type TreeOwner,
   TreeRefusal,
   writeKeysForLists,
 } from "./ports/tree-list-store.js";
@@ -55,13 +60,18 @@ export {
   scratchOwnerFor,
 } from "./scratch-owner.js";
 export {
+  listMountSql,
+  listOwnerJoins,
+  listProjectIdSql,
   ownedByRequest,
   ownedByRequestSql,
   ownerColumns,
   ownerFrom,
   sameOwner,
-  sourceOwnerProjectId,
+  treeListProjectId,
 } from "./source-owner.js";
+export { accessibleSpace, spaceAccessFor } from "./space-access.js";
+export { activeSpaceMounts, resolveSpaceMount } from "./space-mounts.js";
 export {
   type DocumentAddressSelection,
   type DocumentCoordinates,
@@ -72,18 +82,9 @@ export {
   loadFolderAddresses,
   loadFolderChains,
   placedNodesSql,
-  presentSourceId,
+  presentListId,
 } from "./tree-addresses.js";
-export {
-  answerOf,
-  type ClosedSource,
-  closedAnswer,
-  OPEN_TREE,
-  readTreeJudge,
-  readTreePreviewJudge,
-  sourcesNamedBy,
-  type TreeJudge,
-} from "./tree-owners.js";
+export { type ClosedSource, previewTreeOwnerFate, readTreeOwnerFate } from "./tree-owners.js";
 export {
   createTreeReader,
   type DocumentLineage,

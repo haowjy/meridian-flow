@@ -42,6 +42,7 @@ export type {
   CompactedThrough,
   CompactionBlockContent,
   CompactionPlan,
+  CompactionPolicy,
   CompactionProps,
   CompactionTrigger,
   PlanCompactionInput,
@@ -81,6 +82,7 @@ export type {
 } from "./loop/ports.js";
 export { DEFAULT_LEASE_TTL_MS } from "./loop/ports.js";
 export {
+  cacheColdAt,
   createPrefixCacheStateService,
   type DerivePrefixCacheStateInput,
   derivePrefixCacheState,
@@ -126,7 +128,7 @@ export {
   type WorkContextReader,
 } from "./loop/work-context.js";
 export { createWriteModeSwitchPort, type WriteModeSwitchPort } from "./loop/write-mode-switch.js";
-export { createModelCall, type ModelDiscovery } from "./model-call.js";
+export { createModelCall, type ModelCall, type ModelDiscovery } from "./model-call.js";
 export type { ChatMediaPort } from "./ports/chat-media.js";
 export type { CommandResolver } from "./ports/command-resolver.js";
 export type {

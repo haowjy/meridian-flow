@@ -1,4 +1,3 @@
-import { modelAddress } from "@meridian/contracts/context-uri";
 import type { DocumentFileType } from "@meridian/contracts/protocol";
 import type { JsonValue } from "@meridian/contracts/threads";
 
@@ -45,22 +44,14 @@ function lsResultText(value: JsonValue): string {
       ? "(empty)"
       : value.entries.map((entry) => entryLine(entry)).join("\n");
   }
-  if (value.uri.endsWith("@")) {
-    const rows = value.entries.map((entry) =>
-      `  ${modelAddress(entry.uri)}  ${entry.title ?? ""}`.trimEnd(),
-    );
-    return [modelAddress(value.uri), ...(rows.length > 0 ? rows : ["  (empty)"])].join("\n");
-  }
   const folder = asFolder(value.uri);
   const lines = value.entries.map((entry) => `  ${entryLine(entry, folder)}`);
-  return [modelAddress(folder), ...(lines.length > 0 ? lines : ["  (empty)"])].join("\n");
+  return [folder, ...(lines.length > 0 ? lines : ["  (empty)"])].join("\n");
 }
 
 function entryLine(entry: LsEntry, folder?: string): string {
   const relative =
-    folder && entry.uri.startsWith(folder)
-      ? entry.uri.slice(folder.length)
-      : modelAddress(entry.uri);
+    folder && entry.uri.startsWith(folder) ? entry.uri.slice(folder.length) : entry.uri;
   const name = entry.kind === "directory" ? asFolder(relative) : relative;
   const notes = [
     entry.fileType,

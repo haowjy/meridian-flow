@@ -1,12 +1,14 @@
 import { t } from "@lingui/core/macro";
 import { Trans } from "@lingui/react/macro";
-import { parseContextUri } from "@meridian/contracts/context-uri";
+import { addressTitle } from "@meridian/contracts";
+import { parseToolAddress } from "@meridian/contracts/address";
+import { sourcePathOf } from "@meridian/contracts/protocol";
 import type { ReactNode } from "react";
 import { type LineageKey, useLineageTitle } from "@/client/query/useLineageTitle";
 import { InlineErrorRow } from "@/components/app/InlineErrorRow";
 import { Button } from "@/components/ui/button";
 import { DialogDescription, DialogFooter } from "@/components/ui/dialog";
-import { addressDocumentName, type LinkFollowOutcome, linkTargetLabel } from "@/core/editor/links";
+import { type LinkFollowOutcome, linkTargetLabel } from "@/core/editor/links";
 import {
   documentLocation,
   schemeIcon,
@@ -34,9 +36,7 @@ export function followOutcomeTitle(outcome: LinkFollowOutcome): ReactNode {
 }
 
 function targetName(outcome: LinkFollowOutcome): string {
-  return (
-    (outcome.address && addressDocumentName(outcome.address)) || linkTargetLabel(outcome.target)
-  );
+  return (outcome.address && addressTitle(outcome.address)) || linkTargetLabel(outcome.target);
 }
 
 function TargetLocation({
@@ -51,27 +51,26 @@ function TargetLocation({
   description?: boolean;
 }) {
   const { address, target } = outcome;
-  const parsed = address ? parseContextUri(address) : null;
+  const parsed = address ? parseToolAddress(address) : null;
+  const mount = parsed?.mount;
   const lineageKey: LineageKey | null =
-    parsed?.ok && parsed.value.authority.kind === "lineage"
-      ? { rootThreadRef: parsed.value.authority.rootThreadRef }
-      : parsed?.ok &&
-          parsed.value.scheme === "scratch" &&
-          parsed.value.authority.kind === "contextual" &&
-          scratchRootThreadId
+    mount?.kind === "scratch" && mount.owner?.kind === "chat"
+      ? { rootThreadRef: mount.owner.chatRef }
+      : mount?.kind === "scratch" && !mount.owner && scratchRootThreadId
         ? { rootThreadId: scratchRootThreadId }
         : null;
   const lineageRef = lineageKey !== null;
   const chatTitle = useLineageTitle(projectId, lineageKey);
   const Location = description ? DialogDescription : "p";
-  if (!address || !parsed?.ok) {
+  const locationInTree = parsed && sourcePathOf(parsed);
+  if (!locationInTree) {
     return (
       <Location className="break-words text-muted-foreground text-xs">
         {linkTargetLabel(target)}
       </Location>
     );
   }
-  const { scheme, path } = parsed.value;
+  const { scheme, path } = locationInTree;
   const folder = path.split("/").slice(0, -1).join("/");
   const location = lineageRef
     ? [chatTitle ? t`Scratch for ${chatTitle}` : t`Scratch`, folder].filter(Boolean).join("/")
@@ -84,7 +83,7 @@ function TargetLocation({
   const Icon = schemeIcon(scheme);
   return (
     <Location
-      title={lineageRef ? undefined : address}
+      title={lineageRef ? undefined : (address ?? undefined)}
       className="flex items-center gap-1.5 text-muted-foreground text-xs"
     >
       <Icon aria-hidden className="size-3.5 shrink-0" />
@@ -120,7 +119,7 @@ export function FollowOutcomeContent({
           {outcome.state === "checking" ? (
             <Trans>Looking…</Trans>
           ) : outcome.state === "failed" ? (
-            <Trans>Project unavailable</Trans>
+            <Trans>Space unavailable</Trans>
           ) : (
             <Trans>Not found</Trans>
           )}

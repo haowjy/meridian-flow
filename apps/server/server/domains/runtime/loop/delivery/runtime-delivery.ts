@@ -8,7 +8,7 @@ import type { drainInbox, InboxDrain } from "../inbox-context.js";
 import type { InboxWorkSelection } from "../next-inbox-work.js";
 import type { InboxMessage, Lease, MessageDraft } from "../ports.js";
 import type { ReferenceEvidence } from "../reference-context.js";
-import type { PreparedContinuation } from "../request-preparation.js";
+import type { AssembledNextTurnContext } from "../turn-context-assembly.js";
 import type { RenderedWorkContext } from "../work-context.js";
 import type { createRuntimeDelivery } from "./delivery-service.js";
 
@@ -113,7 +113,7 @@ export type DeliveryBoundary<TCurrent = undefined> = Pick<
     blocks: Block[];
     requiresSplit: boolean;
     compaction?: CompactionDecision;
-    context?: PreparedContinuation;
+    context?: AssembledNextTurnContext;
     successorFailure?: unknown;
   }>;
 };
@@ -142,7 +142,7 @@ export type AdoptedBatch<TCurrent = undefined> = {
   compaction?: Extract<CompactionDecision, { kind: "compact" }>;
   preparationFailure?: unknown;
   preparedCurrent?: TCurrent;
-  context?: PreparedContinuation;
+  context?: AssembledNextTurnContext;
   yielded?: boolean;
   executionSelector?: TurnId;
 };

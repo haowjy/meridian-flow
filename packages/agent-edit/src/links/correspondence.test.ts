@@ -192,13 +192,23 @@ it("preserves r7 ranking counterexamples, stated ambiguities and historical hold
     {
       name: "holder move normalizes latest and historical showings against their own holders",
       values: input({
-        old: [old("A", "D", "manuscript://now/T")],
-        written: [written("X", "T"), written("Y", "manuscript://now/T")],
+        old: [old("A", "D", "https://example.test/manuscript/now/T")],
+        written: [written("X", "T"), written("Y", "https://example.test/manuscript/now/T")],
         shown: [
-          seen("D", "manuscript://one/T", 1, "manuscript://one/H"),
-          seen("D", "manuscript://two/T", 2, "manuscript://two/H"),
+          seen(
+            "D",
+            "https://example.test/manuscript/one/T",
+            1,
+            "https://example.test/manuscript/one/H",
+          ),
+          seen(
+            "D",
+            "https://example.test/manuscript/two/T",
+            2,
+            "https://example.test/manuscript/two/H",
+          ),
         ],
-        holderUri: "manuscript://now/H",
+        holderUri: "https://example.test/manuscript/now/H",
         normalize: (href, holder) => new URL(href, holder ?? undefined).href,
       }),
       expected: [{ pass: 1, occurrence: 0 }, { pass: 3 }],
@@ -206,13 +216,23 @@ it("preserves r7 ranking counterexamples, stated ambiguities and historical hold
     {
       name: "historical relative address remains weak when latest relative form differs",
       values: input({
-        old: [old("A", "D", "manuscript://now/T")],
+        old: [old("A", "D", "https://example.test/manuscript/now/T")],
         written: [written("X", "T")],
         shown: [
-          seen("D", "manuscript://one/T", 1, "manuscript://one/H"),
-          seen("D", "manuscript://two/R", 2, "manuscript://two/H"),
+          seen(
+            "D",
+            "https://example.test/manuscript/one/T",
+            1,
+            "https://example.test/manuscript/one/H",
+          ),
+          seen(
+            "D",
+            "https://example.test/manuscript/two/R",
+            2,
+            "https://example.test/manuscript/two/H",
+          ),
         ],
-        holderUri: "manuscript://now/H",
+        holderUri: "https://example.test/manuscript/now/H",
         normalize: (href, holder) => new URL(href, holder ?? undefined).href,
       }),
       expected: [{ pass: 1, occurrence: 0 }],
@@ -236,10 +256,20 @@ it("preserves r7 ranking counterexamples, stated ambiguities and historical hold
       values: input({
         written: [written("X", "T")],
         shown: [
-          seen("older", "manuscript://one/T", 1, "manuscript://one/H"),
-          seen("newer", "manuscript://two/T", 2, "manuscript://two/H"),
+          seen(
+            "older",
+            "https://example.test/manuscript/one/T",
+            1,
+            "https://example.test/manuscript/one/H",
+          ),
+          seen(
+            "newer",
+            "https://example.test/manuscript/two/T",
+            2,
+            "https://example.test/manuscript/two/H",
+          ),
         ],
-        holderUri: "manuscript://now/H",
+        holderUri: "https://example.test/manuscript/now/H",
         normalize: (href, holder) => new URL(href, holder ?? undefined).href,
       }),
       expected: [{ pass: 2, ref: "newer" }],
@@ -346,12 +376,16 @@ it("matches exhaustive six-component ranking with mixed historical holders and r
   const pick = <T>(values: readonly T[]) => values[random(values.length)];
   const labels = ["", "X", "XY", "YX", "XYZ", "Target", "Target expanded"];
   const refs = ["Z", "a", "ä", "Ω", "😀"];
-  const holders = ["manuscript://p/a/H", "manuscript://p/b/H", "manuscript://p/H"];
+  const holders = [
+    "https://example.test/manuscript/p/a/H",
+    "https://example.test/manuscript/p/b/H",
+    "https://example.test/manuscript/p/H",
+  ];
   const addresses = [
-    "manuscript://p/a/T",
-    "manuscript://p/b/T",
-    "manuscript://p/T",
-    "manuscript://p/a/U",
+    "https://example.test/manuscript/p/a/T",
+    "https://example.test/manuscript/p/b/T",
+    "https://example.test/manuscript/p/T",
+    "https://example.test/manuscript/p/a/U",
   ];
   const hrefs = [...addresses, "T", "../T", "U", "a/T", "https://example.com"];
   const normalize = (href: string, holder: string) =>

@@ -1,6 +1,7 @@
 import type { DocumentId, DocumentLinkAnswer, WorkId } from "@meridian/contracts";
-import { canonicalContextUri, parseUnifiedContextUri } from "@meridian/contracts/context-uri";
+import { parseToolAddress } from "@meridian/contracts/address";
 import type { DraftItem } from "@meridian/contracts/drafts";
+import { sourceAddress } from "@meridian/contracts/protocol";
 import type { ResolvedWorkAuthority, WorkHandle } from "@meridian/contracts/works";
 import { works } from "@meridian/database/schema";
 import { walkLinkOccurrences } from "@meridian/markup/links";
@@ -92,10 +93,9 @@ export function itemFor(items: readonly DraftItem[], documentId: DocumentId): Dr
 }
 
 function uri(path: string): string {
-  const parsed = parseUnifiedContextUri(path);
-  if (!parsed.ok)
-    throw new Error(`Scenario path ${path} is not an address: ${parsed.error.reason}`);
-  return parsed.value.normalized;
+  const parsed = parseToolAddress(path);
+  if (!parsed) throw new Error(`Scenario path ${path} is not an address`);
+  return parsed.normalized;
 }
 
 export function draftTreeCommands(
@@ -207,7 +207,9 @@ export function draftTreeCommands(
             authority.workHandle ? new Map([[authority.workHandle, authority]]) : new Map(),
           )
         : await livePort();
-      const target = createOptions.inScratchOf ? canonicalContextUri("scratch", path) : uri(path);
+      const target = createOptions.inScratchOf
+        ? sourceAddress("scratch", path).normalized
+        : uri(path);
       const created = await port.createTrackedDocument(target, createOptions.content ?? "", {
         origin: human(),
       });

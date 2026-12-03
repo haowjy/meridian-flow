@@ -27,6 +27,17 @@ export {
 export { blockContentRecord } from "../threads/block-content-record.js";
 export { blockPlainText } from "../threads/block-plain-text.js";
 export type {
+  ChatNeedsYouReason,
+  ChatState,
+  ChatStateKind,
+} from "../threads/chat-state.js";
+export {
+  chatNeedsYouReasonSchema,
+  chatStateKindSchema,
+  chatStateSchema,
+  NEUTRAL_CHAT_STATE,
+} from "../threads/chat-state.js";
+export type {
   ProjectChatFeedPage,
   ProjectChatItem,
   UpdateThreadUserStateRequest,
@@ -43,7 +54,6 @@ export * from "./context-availability.js";
 export * from "./context-catalog.js";
 export * from "./context-operation.js";
 export * from "./context-owner.js";
-export * from "./context-sources.js";
 export * from "./document-filename.js";
 export * from "./document-links.js";
 export type { DocumentRemovalRecord } from "./document-removal.js";
@@ -60,6 +70,8 @@ export * from "./paths.js";
 export * from "./recent-documents.js";
 export * from "./run-boundary.js";
 export * from "./socket-liveness.js";
+export * from "./source-address.js";
+export * from "./space-mounts.js";
 export * from "./thread-documents.js";
 export * from "./thread-snapshot.js";
 export * from "./transport-serializer.js";

@@ -37,6 +37,14 @@ answer teaches its ID whether the caller reads a draft or Live. From then
 on the ref is answered like `doc:<id>`, never by its address, so a renumber that puts another
 document at the old address never draws or opens it.
 
+A bound document absent from the local tree asks the server whether it has a
+successor. `LinkSettlements` keeps the learned identity (or no succession) for
+the current tree revision and resolution epoch. The answer cache keeps a resolved location for
+the holder's scope: the same successor can be mounted from one Space and
+unmounted from another. An original that is live in the tree wins over the memo,
+so Trash Restore changes the target without changing the link. Unmounted
+answers carry a Space ID and title separately from the model's spelling.
+
 An ahead ref not known to be settled asks the server, because settlement is server state.
 
 `baseUri` is the URI of the document holding the link. Without one a relative target isn't
@@ -46,9 +54,9 @@ rather than treating a null or stale `baseUri` like a chat's location.
 
 `workId` is the Work row id, including No Work. In the Editor it is the holder's projected
 location `workId` for Scratch and Uploads, and the project's No Work row otherwise; `baseUri`
-isn't parsed to infer it. `rootThreadId` replaces `workId` for a lineage's bare `scratch://`,
-because the server refuses both. A bare `uploads://` uses the scope's `chatId`, so a holder
-with no chat resolves only a qualified `uploads://@c15/x`.
+isn't parsed to infer it. Contextual Scratch uses either `rootThreadId` for a lineage or
+`workId` for a Work, never both. Contextual Uploads uses the scope's `chatId`; a holder
+with no chat can only resolve a target that names its upload chat.
 
 The follow dialog names a lineage by its first chat's title and drops the address tooltip, so
 the handle never shows.

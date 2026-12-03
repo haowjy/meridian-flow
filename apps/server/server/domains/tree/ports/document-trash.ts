@@ -1,5 +1,10 @@
-import type { DocumentId, ProjectId } from "@meridian/contracts";
-import type { DocumentTrashEntry, TrashEntryFacts } from "@meridian/contracts/protocol";
+import type { DocumentId, ProjectId, UserId } from "@meridian/contracts";
+import type {
+  DocumentTrashEntry,
+  EmptyTrashResponse,
+  TrashEntryFacts,
+  TrashPurgeTarget,
+} from "@meridian/contracts/protocol";
 
 export type DocumentPurgeDisposal = {
   /**
@@ -14,9 +19,19 @@ export type DocumentTrash = {
   retained(
     projectId: ProjectId,
     documentIds: readonly DocumentId[],
+    userId: UserId,
   ): Promise<ReadonlySet<DocumentId>>;
-  list(projectId: ProjectId): Promise<readonly TrashEntryFacts[]>;
-  read(projectId: ProjectId, documentId: DocumentId): Promise<DocumentTrashEntry | null>;
-  wasPurged(projectId: ProjectId, documentId: DocumentId): Promise<boolean>;
+  list(projectId: ProjectId, userId: UserId): Promise<readonly TrashEntryFacts[]>;
+  read(
+    projectId: ProjectId,
+    documentId: DocumentId,
+    userId: UserId,
+  ): Promise<DocumentTrashEntry | null>;
+  wasPurged(projectId: ProjectId, documentId: DocumentId, userId: UserId): Promise<boolean>;
+  empty(
+    projectId: ProjectId,
+    entries: readonly TrashPurgeTarget[],
+    userId: UserId,
+  ): Promise<EmptyTrashResponse>;
   purge(): Promise<number>;
 };

@@ -11,6 +11,27 @@ export class TreeListRegistry {
     { session: TreeListSession; unwatch: () => void; holds: number }
   >();
   private closed = false;
+  private readonly scratchListeners = new Set<() => void>();
+  private revision = 0;
+  private scratchChanged = () => {
+    this.revision += 1;
+    for (const listener of this.scratchListeners) listener();
+  };
+  scratchRevision = () => this.revision;
+  subscribeScratch = (listener: () => void) => {
+    this.scratchListeners.add(listener);
+    return () => {
+      this.scratchListeners.delete(listener);
+    };
+  };
+  scratchSessions() {
+    return [...this.sessions.values()]
+      .map(({ session }) => session)
+      .filter(({ list }) => list.kind === "work-scratch" || list.kind === "lineage-scratch");
+  }
+  opened(list: TreeListRef) {
+    return this.sessions.get(loroRoomName({ kind: "tree", list }))?.session ?? null;
+  }
 
   constructor(
     private readonly accountId: string,
@@ -24,9 +45,16 @@ export class TreeListRegistry {
     let entry = this.sessions.get(key);
     if (!entry) {
       const session = new TreeListSession(this.accountId, list, this.signedIn, this.accountChanged);
-      const unwatch = watchBounces(session, userActor(this.accountId));
+      const stopBounces = watchBounces(session, userActor(this.accountId));
+      const scratch = list.kind === "work-scratch" || list.kind === "lineage-scratch";
+      const stopScratch = scratch ? session.subscribe(this.scratchChanged) : null;
+      const unwatch = () => {
+        stopBounces();
+        stopScratch?.();
+      };
       entry = { session, unwatch, holds: 0 };
       this.sessions.set(key, entry);
+      if (scratch) this.scratchChanged();
     }
     entry.holds += 1;
     const held = entry;
@@ -41,6 +69,8 @@ export class TreeListRegistry {
           held.unwatch();
           held.session.close();
           this.sessions.delete(key);
+          if (list.kind === "work-scratch" || list.kind === "lineage-scratch")
+            this.scratchChanged();
         }
       },
     };

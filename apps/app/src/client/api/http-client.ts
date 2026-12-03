@@ -223,23 +223,20 @@ export async function deleteRequest(
   url: string,
   init?: { body?: unknown; signal?: AbortSignal },
 ): Promise<void> {
-  const response = await apiFetch(url, {
-    method: "DELETE",
-    ...(init?.body === undefined
-      ? {}
-      : { headers: { "content-type": "application/json" }, body: JSON.stringify(init.body) }),
-    signal: init?.signal,
-  });
-  if (response.status === 204) return;
-
-  const payload = await readResponsePayload(response);
-  if (!response.ok) {
-    throw errorFromResponse(payload, response);
-  }
+  await deleteJson(url, init);
 }
 
-export async function deleteJson<T>(url: string, options?: JsonOptions<T>): Promise<T> {
-  const response = await apiFetch(url, { method: "DELETE", signal: options?.signal });
+export async function deleteJson<T>(
+  url: string,
+  options?: JsonOptions<T> & { body?: unknown },
+): Promise<T> {
+  const response = await apiFetch(url, {
+    method: "DELETE",
+    ...(options?.body === undefined
+      ? {}
+      : { headers: { "Content-Type": "application/json" }, body: JSON.stringify(options.body) }),
+    signal: options?.signal,
+  });
   const payload = await readResponsePayload(response);
   if (!response.ok) throw errorFromResponse(payload, response);
   return decodeResponse(payload, response, options?.schema);

@@ -22,12 +22,8 @@ describe("draft-tree reader observations", () => {
   it("only not_found means absent, not a broken read or stat", async () => {
     for (const code of ["io_error", "permission_denied", "invalid_operation"]) {
       const view = reader({ ok: false, error: { code, message: "broken observer" } });
-      await expect(view.text("hidden.md")).rejects.toThrow(
-        /manuscript:\/\/hidden.md.*broken observer/,
-      );
-      await expect(view.idAt("hidden.md")).rejects.toThrow(
-        /manuscript:\/\/hidden.md.*broken observer/,
-      );
+      await expect(view.text("hidden.md")).rejects.toThrow(/hidden.md.*broken observer/);
+      await expect(view.idAt("hidden.md")).rejects.toThrow(/hidden.md.*broken observer/);
     }
     const absent = reader({ ok: false, error: { code: "not_found", message: "absent" } });
     expect(await absent.text("hidden.md")).toBeNull();
@@ -36,7 +32,7 @@ describe("draft-tree reader observations", () => {
 
   it("a successful stat without a document id is malformed, not absent", async () => {
     await expect(reader({ ok: true, value: {} }).idAt("hidden.md")).rejects.toThrow(
-      /manuscript:\/\/hidden.md.*document id/,
+      /hidden.md.*document id/,
     );
   });
 });

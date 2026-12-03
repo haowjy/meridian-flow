@@ -8,9 +8,10 @@ not authorization for the requested document.
 ## Entry paths
 
 - **Bare `/editor`:** explicitly empty on direct entry, reload and Back/Forward. Main shows the
-  Recently opened landing, a chooser painted from the device record without waiting for the server
-  list. Nothing reopens a document on its own.
-- **Recently opened door** (main's header): clears the document address.
+  Browse files landing (`RecentDocumentsLanding`), a chooser over recents and the Files explorer
+  painted from the device record without waiting for the server list. Nothing reopens a document on
+  its own.
+- **Browse files door** (main's header): clears the document address.
 - **Readable URL, reload, Back/Forward:** `ProjectAddressDocument` canonicalizes the address and
   publishes its admission issue from the replay's file (the server's entry for a review). It installs
   nothing and invokes no second live opener. Until the list has synced, an address publishes no
@@ -84,6 +85,8 @@ Only a route with `itemKey` and a resolved owner reads a Work's tree. It finds t
 in the tree of the draft the item's row in the owner's draft list names, in any source, so a page the draft
 created, renamed or moved opens where the Work puts it; a drafted delete is absent there and reads live. A
 plain address stays live-only, and no caller guesses an item from a path or a Work's draft list.
+Attached documents stay Live even when the sidebar shows a draft: the consuming Space's Work
+cannot draft a document in another Space. The draft address sync leaves mounted routes alone.
 
 A review address whose item is no longer listed (an Apply or Discard took it) is found where live has
 its document, and goes on to Live with a word that its draft ended. See the

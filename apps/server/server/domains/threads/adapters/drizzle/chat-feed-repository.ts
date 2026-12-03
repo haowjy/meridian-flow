@@ -1,6 +1,9 @@
+import type { ThreadId } from "@meridian/contracts/runtime";
+import { NEUTRAL_CHAT_STATE } from "@meridian/contracts/threads";
 import { sql } from "drizzle-orm";
 import { currentDrizzleDb, type DrizzleDatabase } from "../../../../shared/drizzle-transaction.js";
-import type { ProjectChatFeedRepository } from "../../ports/repositories.js";
+import type { ChatStateReader, ProjectChatFeedRepository } from "../../ports/repositories.js";
+import { createDrizzleChatStateReader } from "./chat-state-reader.js";
 import {
   chatFeedRowsSql,
   mapProjectChatRow,
@@ -9,6 +12,7 @@ import {
 
 export function createDrizzleProjectChatFeedRepository(
   db: DrizzleDatabase,
+  chatStateReader: ChatStateReader = createDrizzleChatStateReader(db),
 ): ProjectChatFeedRepository {
   return {
     async queryPage(input) {
@@ -21,9 +25,11 @@ export function createDrizzleProjectChatFeedRepository(
         SELECT t.id AS thread_id
         FROM threads t
         JOIN projects p ON p.id = t.project_id AND p.deleted_at IS NULL
+        JOIN space_members sm ON sm.space_id = p.id AND sm.user_id = ${input.userId}::uuid
         LEFT JOIN thread_user_state tus
           ON tus.thread_id = t.id AND tus.user_id = ${input.userId}::uuid
         WHERE t.project_id = ${input.projectId}::uuid
+          AND (t.visibility = 'space' OR t.created_by_user_id = ${input.userId}::uuid)
           AND t.kind = 'primary'
           AND t.deleted_at IS NULL
           AND (NOT ${input.favorite} OR COALESCE(tus.is_favorite, false))
@@ -38,10 +44,18 @@ export function createDrizzleProjectChatFeedRepository(
         ORDER BY t.last_activity_at DESC, t.id DESC
         LIMIT ${input.limit}
       `;
-      const rows = await currentDrizzleDb(db).execute(
-        chatFeedRowsSql({ candidates, userId: input.userId }),
+      const rawRows = Array.from(
+        (await currentDrizzleDb(db).execute(
+          chatFeedRowsSql({ candidates, userId: input.userId }),
+        )) as unknown as Iterable<ProjectChatSqlRow>,
       );
-      return Array.from(rows as unknown as Iterable<ProjectChatSqlRow>).map(mapProjectChatRow);
+      const chatStates =
+        rawRows.length > 0
+          ? await chatStateReader.readMany(rawRows.map((row) => row.thread_id as ThreadId))
+          : null;
+      return rawRows.map((row) =>
+        mapProjectChatRow(row, chatStates?.get(row.thread_id as ThreadId) ?? NEUTRAL_CHAT_STATE),
+      );
     },
   };
 }

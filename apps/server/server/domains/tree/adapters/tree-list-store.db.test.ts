@@ -4,11 +4,11 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { conformanceUserValues } from "@meridian/database/__test-support__/db-fixtures";
 import {
-  contextSources,
   documentSnapshots,
   documents,
   draftTreeNodes,
   projects,
+  spaceMembers,
   treeNodeIds,
   treeNodes,
   users,
@@ -21,8 +21,8 @@ import {
   type ProjectedRow,
   pendingRecords,
   projectedRows,
+  ROOT,
   replayView,
-  sourceRoot,
   TreeWriter,
   userActor,
 } from "@meridian/project-tree";
@@ -50,8 +50,8 @@ import { createDrizzleTreeListStore } from "./drizzle-tree-list-store.js";
 const ACCOUNT = "00000000-0000-4000-8000-000000000a01";
 const STRANGER = "00000000-0000-4000-8000-000000000a02";
 const PROJECT = "00000000-0000-4000-8000-000000000a03";
-const MANUSCRIPT = "00000000-0000-4000-8000-000000000a04";
-const UNFILED = "00000000-0000-4000-8000-000000000a05";
+const _MANUSCRIPT = "00000000-0000-4000-8000-000000000a04";
+const _UNFILED = "00000000-0000-4000-8000-000000000a05";
 const DRAFT = "treelistbr01";
 const WORK = "00000000-0000-4000-8000-000000000a07";
 const actor = userActor(ACCOUNT);
@@ -72,22 +72,11 @@ describe("the tree list store (postgres)", () => {
         conformanceUserValues(ACCOUNT, "tree-list"),
         conformanceUserValues(STRANGER, "tree-list-stranger"),
       ]);
-    await db
-      .insert(projects)
-      .values({ id: PROJECT, userId: ACCOUNT, name: "Serial", slug: "serial" });
+    await db.insert(projects).values({ id: PROJECT, userId: ACCOUNT, name: "Serial" });
     LIST = (await db.select().from(projects).where(eq(projects.id, PROJECT)))[0]
       ?.treeListId as string;
     ACCOUNT_LIST = (await db.select().from(users).where(eq(users.id, ACCOUNT)))[0]
       ?.treeListId as string;
-    await db.insert(contextSources).values([
-      {
-        id: MANUSCRIPT,
-        projectId: PROJECT,
-        slug: "manuscript",
-        scope: "project",
-      },
-      { id: UNFILED, projectId: PROJECT, slug: "unfiled", scope: "project" },
-    ]);
     await insertWorks(db, {
       id: WORK,
       projectId: PROJECT,
@@ -115,6 +104,26 @@ describe("the tree list store (postgres)", () => {
       },
     };
   }
+
+  it("does not admit a tree write from a commenting member", async () => {
+    const store = newStore();
+    await db.insert(spaceMembers).values({ spaceId: PROJECT, userId: STRANGER, role: "comment" });
+    expect(await store.open({ list, accountId: STRANGER })).toMatchObject({ permission: "read" });
+    const commenter = client(userActor(STRANGER));
+    try {
+      commenter.writer.create(LIVE, commenter.actor, {
+        kind: "folder",
+        name: "Refused",
+        parent: ROOT,
+      });
+      await expect(
+        store.admit({ list, accountId: STRANGER, update: commenter.send() }),
+      ).rejects.toThrow("cannot write");
+      expect(await storedList()).toBeNull();
+    } finally {
+      commenter.doc.free();
+    }
+  });
 
   async function storedList(listId = LIST): Promise<LoroDoc | null> {
     const [row] = await db
@@ -164,7 +173,6 @@ describe("the tree list store (postgres)", () => {
     id: row.id,
     kind: row.kind,
     parentId: row.parentId,
-    sourceId: row.sourceId,
     name: row.name,
     suffix: row.suffix,
     extension: row.extension,
@@ -181,7 +189,7 @@ describe("the tree list store (postgres)", () => {
         id: row.id,
         kind: row.kind,
         parentId: row.parentId,
-        sourceId: row.contextSourceId,
+
         name: row.name,
         suffix: row.suffix,
         extension: row.extension,
@@ -195,7 +203,7 @@ describe("the tree list store (postgres)", () => {
         id: row.id,
         kind: row.kind,
         parentId: row.parentId,
-        sourceId: row.contextSourceId,
+
         name: row.name,
         suffix: row.suffix,
         extension: row.extension,
@@ -233,7 +241,7 @@ describe("the tree list store (postgres)", () => {
     const folder = c.writer.create(LIVE, actor, {
       kind: "folder",
       name: `Part ${tag}`,
-      parent: sourceRoot(MANUSCRIPT),
+      parent: ROOT,
     });
     await send();
     const one = c.writer.create(LIVE, actor, {
@@ -250,7 +258,7 @@ describe("the tree list store (postgres)", () => {
     });
     await send();
     c.writer.rename(LIVE, actor, one.node, `first ${tag}`);
-    c.writer.move(LIVE, actor, two.node, sourceRoot(UNFILED));
+    c.writer.move(LIVE, actor, two.node, ROOT);
     await send();
     c.writer.create({ draft: DRAFT }, actor, {
       kind: "document",
@@ -283,7 +291,7 @@ describe("the tree list store (postgres)", () => {
       const folder = honest.writer.create(LIVE, actor, {
         kind: "folder",
         name: "Part",
-        parent: sourceRoot(MANUSCRIPT),
+        parent: ROOT,
       });
       await store.admit({ list, accountId: ACCOUNT, update: honest.send() });
       return { store, honest, folder };
@@ -326,7 +334,7 @@ describe("the tree list store (postgres)", () => {
         kind: "document",
         filetype: "markdown",
         name: "raced",
-        parent: sourceRoot(MANUSCRIPT),
+        parent: ROOT,
       });
       const inside = honest.writer.create({ draft: DRAFT }, actor, {
         kind: "document",
@@ -357,12 +365,12 @@ describe("the tree list store (postgres)", () => {
       const admit = (store: ReturnType<typeof newStore>) =>
         store.admit({ list, accountId: ACCOUNT, update: c.send() });
 
-      c.writer.create(LIVE, actor, { kind: "folder", name: "A", parent: sourceRoot(MANUSCRIPT) });
+      c.writer.create(LIVE, actor, { kind: "folder", name: "A", parent: ROOT });
       await admit(behind);
 
-      c.writer.create(LIVE, actor, { kind: "folder", name: "B", parent: sourceRoot(MANUSCRIPT) });
+      c.writer.create(LIVE, actor, { kind: "folder", name: "B", parent: ROOT });
       await admit(ahead);
-      c.writer.create(LIVE, actor, { kind: "folder", name: "C", parent: sourceRoot(MANUSCRIPT) });
+      c.writer.create(LIVE, actor, { kind: "folder", name: "C", parent: ROOT });
       await admit(behind);
       await expectRowsEqualReplay();
 
@@ -370,14 +378,14 @@ describe("the tree list store (postgres)", () => {
         remove();
         throw new Error("the connection dropped");
       });
-      c.writer.create(LIVE, actor, { kind: "folder", name: "D", parent: sourceRoot(MANUSCRIPT) });
+      c.writer.create(LIVE, actor, { kind: "folder", name: "D", parent: ROOT });
       await expect(admit(behind)).rejects.toThrow("the connection dropped");
       expect(await storedRows().then((rows) => rows.live.map((row) => row.name).sort())).toEqual([
         "A",
         "B",
         "C",
       ]);
-      c.writer.create(LIVE, actor, { kind: "folder", name: "E", parent: sourceRoot(MANUSCRIPT) });
+      c.writer.create(LIVE, actor, { kind: "folder", name: "E", parent: ROOT });
       await behind.admit({ list, accountId: ACCOUNT, update: c.doc.export({ mode: "update" }) });
       expect((await storedRows()).live.map((row) => row.name).sort()).toEqual([
         "A",
@@ -397,7 +405,7 @@ describe("the tree list store (postgres)", () => {
         store.submit({
           lists: [list],
           make: ([{ writer }]) =>
-            writer.create(LIVE, actor, { kind: "folder", name, parent: sourceRoot(MANUSCRIPT) }),
+            writer.create(LIVE, actor, { kind: "folder", name, parent: ROOT }),
         });
       await create("Kept");
       await expect(
@@ -429,7 +437,7 @@ describe("the tree list store (postgres)", () => {
       const folder = c.writer.create(LIVE, actor, {
         kind: "folder",
         name: "Killed",
-        parent: sourceRoot(MANUSCRIPT),
+        parent: ROOT,
       });
       c.writer.create({ draft: DRAFT }, actor, {
         kind: "document",
@@ -492,7 +500,7 @@ describe("the tree list store (postgres)", () => {
       c.writer.create(LIVE, actor, {
         kind: "folder",
         name: "After",
-        parent: sourceRoot(MANUSCRIPT),
+        parent: ROOT,
       });
       expect(
         (await newStore().admit({ list, accountId: ACCOUNT, update: c.send() })).committed,
@@ -517,7 +525,7 @@ describe("the tree list store (postgres)", () => {
         c.writer.create(LIVE, actor, {
           kind: "document",
           name: "alias",
-          parent: sourceRoot(MANUSCRIPT),
+          parent: ROOT,
           filetype: "markdown",
           node: taken,
         });
@@ -534,13 +542,13 @@ describe("the tree list store (postgres)", () => {
           kind: "document",
           filetype: "markdown",
           name: "stolen",
-          parent: sourceRoot(MANUSCRIPT),
+          parent: ROOT,
           node,
         });
       const fine = c.writer.create(LIVE, actor, {
         kind: "folder",
         name: "Fine",
-        parent: sourceRoot(MANUSCRIPT),
+        parent: ROOT,
       });
       await store.admit({ list, accountId: ACCOUNT, update: c.send() });
       c.writer.rename(LIVE, actor, fine.node, "Fine too");
@@ -552,16 +560,8 @@ describe("the tree list store (postgres)", () => {
 
     it("keeps a node id with the one list that claimed it, when two lists admit it at once", async () => {
       const project2 = "00000000-0000-4000-8000-000000000b03";
-      const manuscript2 = "00000000-0000-4000-8000-000000000b04";
-      await db
-        .insert(projects)
-        .values({ id: project2, userId: ACCOUNT, name: "Second", slug: "second" });
-      await db.insert(contextSources).values({
-        id: manuscript2,
-        projectId: project2,
-        slug: "manuscript",
-        scope: "project",
-      });
+      const _manuscript2 = "00000000-0000-4000-8000-000000000b04";
+      await db.insert(projects).values({ id: project2, userId: ACCOUNT, name: "Second" });
       const second = { kind: "project", projectId: project2 } as const;
       for (let round = 0; round < 3; round++) {
         const node = crypto.randomUUID();
@@ -569,14 +569,14 @@ describe("the tree list store (postgres)", () => {
         one.writer.create(LIVE, actor, {
           kind: "folder",
           name: "First",
-          parent: sourceRoot(MANUSCRIPT),
+          parent: ROOT,
           node,
         });
         const two = client();
         two.writer.create(LIVE, actor, {
           kind: "folder",
           name: "Second",
-          parent: sourceRoot(manuscript2),
+          parent: ROOT,
           node,
         });
         let reached = 0;
@@ -611,7 +611,7 @@ describe("the tree list store (postgres)", () => {
           writer.create(LIVE, actor, {
             kind: "folder",
             name: `Made ${at}`,
-            parent: sourceRoot(MANUSCRIPT),
+            parent: ROOT,
           });
         },
       });
@@ -650,7 +650,7 @@ describe("the tree list store (postgres)", () => {
           writer.create(LIVE, actor, {
             kind: "folder",
             name: "Bound",
-            parent: sourceRoot(MANUSCRIPT),
+            parent: ROOT,
           });
         },
       }),
@@ -669,7 +669,7 @@ describe("the tree list store (postgres)", () => {
       const folder = c.writer.create(LIVE, actor, {
         kind: "folder",
         name: "Part",
-        parent: sourceRoot(MANUSCRIPT),
+        parent: ROOT,
       });
       const child = c.writer.create(LIVE, actor, {
         kind: "document",
@@ -692,7 +692,7 @@ describe("the tree list store (postgres)", () => {
             writer.create(LIVE, actor, {
               kind: "folder",
               name: "Refused",
-              parent: sourceRoot(MANUSCRIPT),
+              parent: ROOT,
             });
           },
         }),
@@ -700,7 +700,7 @@ describe("the tree list store (postgres)", () => {
       remove();
       expect({ version: await storedVersion(), rows: await storedRows() }).toEqual(before);
 
-      c.writer.create(LIVE, actor, { kind: "folder", name: "After", parent: sourceRoot(UNFILED) });
+      c.writer.create(LIVE, actor, { kind: "folder", name: "After", parent: ROOT });
       expect(
         (await store.admit({ list, accountId: ACCOUNT, update: c.send() })).committed,
       ).not.toBeNull();
@@ -710,7 +710,7 @@ describe("the tree list store (postgres)", () => {
 
   it("takes the stored list and its rows with its project", async () => {
     const c = client();
-    c.writer.create(LIVE, actor, { kind: "folder", name: "Gone", parent: sourceRoot(MANUSCRIPT) });
+    c.writer.create(LIVE, actor, { kind: "folder", name: "Gone", parent: ROOT });
     await newStore().admit({ list, accountId: ACCOUNT, update: c.send() });
     expect(await storedVersion()).not.toBeNull();
     await db.delete(projects).where(eq(projects.id, PROJECT));

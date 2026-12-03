@@ -62,6 +62,7 @@ function setup(
   options: {
     warm?: boolean;
     models?: ModelInfo[];
+    summarizerModelId?: string;
     events?: (request: GenerateRequest, call: number) => AsyncIterable<StreamEvent>;
   } = {},
 ) {
@@ -110,7 +111,12 @@ function setup(
     prefixCacheStateFor,
     modelRequestDebug,
     toolRegistry: createToolRegistry(),
-    config: { model: cheapModel.id },
+    compactionPolicyFor: () => ({
+      budgetTokens: 400_000,
+      outputReserveCeilingTokens: 65_536,
+      wrapUpRoomFraction: 0.5,
+    }),
+    config: { model: options.summarizerModelId ?? cheapModel.id },
   });
   const input: Parameters<typeof service.summarize>[0] = {
     owner: { userId: "writer", rootThreadId: "root", threadId: "thread", turnId: "summary" },
@@ -218,7 +224,7 @@ describe("conversation summarizer", () => {
           content: {
             toolCallId: `read${i}`,
             toolName: "read",
-            input: { path: `manuscript://chapter-${i}.md` },
+            input: { path: `manuscript/chapter-${i}.md` },
           },
         },
         {
@@ -249,7 +255,7 @@ describe("conversation summarizer", () => {
     ];
     expect(await rig.service.summarize(rig.input)).toMatchObject({ kind: "complete" });
     for (let i = 0; i < 4; i++)
-      expect(JSON.stringify(rig.requests)).toContain(`manuscript://chapter-${i}.md`);
+      expect(JSON.stringify(rig.requests)).toContain(`manuscript/chapter-${i}.md`);
     expect(JSON.stringify(rig.requests).length).toBeLessThan(20_000);
   });
 
@@ -315,12 +321,144 @@ describe("conversation summarizer", () => {
     });
   });
 
-  it("preflights every turn before any paid segment", async () => {
-    const rig = setup();
+  it("splits an oversized single block across rolling segments instead of refusing locally", async () => {
+    const rig = setup({
+      async *events(_request, call) {
+        yield { type: "end", result: reply(`Summary ${call}`) };
+      },
+    });
     rig.input.projection = projection(["Small turn", "huge ".repeat(5000)]);
     const outcome = await rig.service.summarize(rig.input);
-    expect(outcome.kind).toBe("failed");
-    expect(outcome.modelResponses).toHaveLength(0);
+    expect(outcome).toMatchObject({
+      kind: "complete",
+      summarizer: { path: "rolling" },
+    });
+    expect(outcome.summarizer.segments).toBeGreaterThan(2);
+    expect(outcome.modelResponses.length).toBe(outcome.summarizer.segments);
+  });
+
+  it("keeps text and logs a warning when a warm branch summary also emits stray tool calls", async () => {
+    const rig = setup({
+      warm: true,
+      async *events() {
+        yield {
+          type: "end",
+          result: reply("Usable summary text.", {
+            model: threadModel.id,
+            provider: threadModel.provider,
+            content: [
+              { type: "text", text: "Usable summary text." },
+              { type: "tool_use", toolCallId: "stray-1", toolName: "read", input: {} },
+            ],
+            toolCalls: [{ id: "stray-1", name: "read", arguments: {} }],
+            finishReason: "tool_use",
+          }),
+        };
+      },
+    });
+    const outcome = await rig.service.summarize(rig.input);
+    expect(outcome).toMatchObject({
+      kind: "complete",
+      text: "Usable summary text.",
+      summarizer: { path: "branch", segments: 1 },
+    });
+    expect(rig.requests).toHaveLength(1);
+    expect(
+      rig.eventSink.events.some(
+        (event) => event.level === "warn" && event.name === "summary.stray_tool_use_ignored",
+      ),
+    ).toBe(true);
+  });
+
+  it.each([
+    [
+      "tool_use",
+      async function* (): AsyncIterable<StreamEvent> {
+        yield {
+          type: "end",
+          result: reply("", {
+            model: threadModel.id,
+            provider: threadModel.provider,
+            content: [{ type: "tool_use", toolCallId: "call", toolName: "read", input: {} }],
+            toolCalls: [{ id: "call", name: "read", arguments: {} }],
+            finishReason: "tool_use",
+          }),
+        };
+      },
+    ],
+    [
+      "request_too_large",
+      async function* (): AsyncIterable<StreamEvent> {
+        yield { type: "usage", usage: { inputTokens: 100, outputTokens: 1 } };
+        yield {
+          type: "error",
+          code: "context_overflow",
+          message: "context limit exceeded",
+          retryable: false,
+        };
+      },
+    ],
+    [
+      "max_tokens",
+      async function* (): AsyncIterable<StreamEvent> {
+        yield {
+          type: "end",
+          result: reply("truncated", {
+            model: threadModel.id,
+            provider: threadModel.provider,
+            finishReason: "max_tokens",
+          }),
+        };
+      },
+    ],
+  ] as const)(
+    "falls back from warm branch to rolling on %s while preserving the billed branch row",
+    async (_reason, branchEvents) => {
+      const rig = setup({
+        warm: true,
+        async *events(_request, call) {
+          if (call === 1) yield* branchEvents();
+          else yield { type: "end", result: reply("Rolling fallback summary.") };
+        },
+      });
+      const outcome = await rig.service.summarize(rig.input);
+      expect(outcome).toMatchObject({
+        kind: "complete",
+        text: "Rolling fallback summary.",
+        model: cheapModel.id,
+        summarizer: { path: "rolling", segments: 1 },
+      });
+      expect(rig.requests).toHaveLength(2);
+      expect(rig.requests[0].model).toBe(threadModel.id);
+      expect(rig.requests[1].model).toBe(cheapModel.id);
+      expect(outcome.modelResponses).toHaveLength(2);
+      expect(outcome.modelResponses.map((row) => [row.sequence, row.predictedCacheState])).toEqual([
+        [0, "warm"],
+        [1, "cold"],
+      ]);
+    },
+  );
+
+  it("uses hardFitLimitTokens on the rolling path so large maxOutputTokens is capped rather than double-subtracted", async () => {
+    const bigOutputModel: ModelInfo = {
+      ...cheapModel,
+      id: "big-output-summarizer",
+      contextWindow: 128_000,
+      maxOutputTokens: 128_000,
+    };
+    const rig = setup({
+      models: [threadModel, bigOutputModel],
+      summarizerModelId: bigOutputModel.id,
+      async *events() {
+        yield { type: "end", result: reply("Compact summary.", { model: bigOutputModel.id }) };
+      },
+    });
+    rig.input.projection = projection(["story ".repeat(500)]);
+    expect(await rig.service.summarize(rig.input)).toMatchObject({
+      kind: "complete",
+      text: "Compact summary.",
+      summarizer: { path: "rolling", segments: 1 },
+    });
   });
 
   it("a thrown timeout fails rather than cancelling", async () => {
@@ -359,7 +497,7 @@ it("C7b warm brief preserves the source request and tools, correlating rows to t
     source: { threadId: "thread", throughTurnId: "cutoff" },
     instruction: "handoff",
     incomingAgentName: "Editor",
-    changedDocuments: ["manuscript://chapter-12.md"],
+    changedDocuments: ["manuscript/chapter-12.md"],
     requestInHand: sourceRequest,
   });
   const request = rig.requests[0];

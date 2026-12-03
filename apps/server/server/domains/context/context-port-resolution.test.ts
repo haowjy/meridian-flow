@@ -91,9 +91,6 @@ describe("thread context-port resolution", () => {
         async byRef() {
           return null;
         },
-        async list() {
-          return [];
-        },
       },
       forWork: (authority, projectId, _userId, _workMemberships, thread) => {
         calls.push({
@@ -125,9 +122,6 @@ describe("owner lookup", () => {
     lineages: {
       byId: async () => null,
       byRef: async () => null,
-      list: async () => [
-        { projectId: "project", rootThreadId: "root", rootThreadRef: "c12", title: "Dragon fight" },
-      ],
       rootForThreadRef: async (projectId, ref) => ({
         projectId,
         rootThreadId: "root",
@@ -135,21 +129,20 @@ describe("owner lookup", () => {
       }),
     },
     namedWorkHandle: async (id) => (id === "id-c15" ? null : "w3"),
-    subagentChatRef: async (_p, ref) => (ref === "p3" ? "c15" : null),
     workByHandle: async (_p, handle) => allWorks.find((work) => work.handle === handle) ?? null,
     worksNamed: async () => allWorks.filter((work) => work.state !== "deleted"),
     listWorks: async () => allWorks.filter((work) => work.state !== "deleted"),
-    chatsWithFiles: async () => [{ chatRef: "c15", title: "Map research" }],
+    listChats: async () => [{ chatRef: "c15", title: "Map research" }],
   });
 
   it("names a chat's Scratch by its Work, or in No Work by its lineage's first chat", async () => {
     await expect(lookup.chat("project", "c15")).resolves.toEqual({
-      uploads: "uploads://@c15/",
-      scratch: "scratch://@c12/",
+      uploads: ".meridian/chats/c15/uploads",
+      scratch: ".meridian/chats/c12/scratch",
     });
     await expect(lookup.chat("project", "c1")).resolves.toEqual({
-      uploads: "uploads://@c1/",
-      scratch: "scratch://@w3/",
+      uploads: ".meridian/chats/c1/uploads",
+      scratch: ".meridian/works/w3/scratch",
     });
   });
 
@@ -166,13 +159,13 @@ describe("owner lookup", () => {
       ok: false,
       message: "Unknown Work Gone.",
     });
-    await expect(lookup.scratchOwners("project")).resolves.toEqual([
-      { uri: "scratch://@w3/", label: "Tea Notes" },
-      { uri: "scratch://@w4/", label: "w9 (archived)" },
-      { uri: "scratch://@c12/", label: '"Dragon fight"' },
+    await expect(lookup.workOwners("project")).resolves.toEqual([
+      { uri: ".meridian/works/w3/scratch", label: "Tea Notes" },
+      { uri: ".meridian/works/w4/scratch", label: "w9 (archived)" },
     ]);
-    await expect(lookup.uploadOwners("project")).resolves.toEqual([
-      { uri: "uploads://@c15/", label: '"Map research"' },
+    await expect(lookup.chatOwners("project")).resolves.toEqual([
+      { uri: ".meridian/chats/c15/scratch", label: '"Map research"' },
+      { uri: ".meridian/chats/c15/uploads", label: '"Map research"' },
     ]);
   });
 });

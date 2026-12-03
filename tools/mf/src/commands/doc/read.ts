@@ -24,9 +24,9 @@ export const docReadCommand: CommandSpec = {
     },
   },
   examples: [
-    './mf doc read "manuscript://Chapter 1"',
-    "./mf doc read scratch://@w3/notes --json",
-    './mf doc read "manuscript://Chapter 1" --draft k3x9a0b1c2d4',
+    './mf doc read "manuscript/Chapter 1"',
+    "./mf doc read .meridian/works/w3/scratch/notes --json",
+    './mf doc read "manuscript/Chapter 1" --draft k3x9a0b1c2d4',
   ],
   async run(ctx) {
     const session = await ctx.session();
@@ -48,7 +48,7 @@ export const docReadCommand: CommandSpec = {
     const { documentId } = await resolveDocument(session, projectId, target);
     const response = await session.request(
       "GET",
-      apiProjectDocumentReadPath(projectId, documentId),
+      apiProjectDocumentReadPath(target.spaceMount?.targetSpaceId ?? projectId, documentId),
       undefined,
       { decode: jsonResponse(contextReadResponseSchema) },
     );

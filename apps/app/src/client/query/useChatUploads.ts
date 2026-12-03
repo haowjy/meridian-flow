@@ -1,64 +1,43 @@
+import type { ChatUploadsResult } from "@meridian/contracts/protocol";
 import { useQuery } from "@tanstack/react-query";
 import { useMemo } from "react";
-import { useAccountId } from "@/client/account/account-context";
 import { getChatUploadFacts } from "@/client/api/projects-api";
-import {
-  authoritativeReferenceForFile,
-  type DocumentReference,
-  referenceSourceOf,
-} from "@/core/completion";
+import type { DocumentReference } from "@/core/completion";
 import { projectQueryKeys } from "./project-query-keys";
 import { projectReadEnabled } from "./project-read-gate";
-import { useProjectContextSources } from "./useContextSources";
-import { useProjectTreeView } from "./useProjectTree";
 
-export type ChatUpload = {
-  documentId: string;
-  name: string;
-  fileType: string | null;
-  uri: string;
-  attachedAt: string | null;
+export type ChatUpload = ChatUploadsResult["uploads"][number] & {
   reference: DocumentReference | null;
   fileKind: "document" | "asset";
 };
 
+const NO_UPLOADS: ChatUpload[] = [];
+
 export function useChatUploads(projectId: string, chatId: string | null | undefined) {
-  const accountId = useAccountId();
-  const { tree, isComplete, isError } = useProjectTreeView(projectId, "uploads", {
-    enabled: Boolean(chatId),
-    chatThreadId: chatId,
-  });
-  const sources = useProjectContextSources(projectId);
-  const files = useMemo(() => tree?.files() ?? [], [tree]);
   const facts = useQuery({
-    queryKey: projectQueryKeys.chatUploads(projectId, chatId ?? "", files.length),
+    queryKey: projectQueryKeys.chatUploads(projectId, chatId ?? ""),
     queryFn: ({ signal }) => getChatUploadFacts(projectId, chatId ?? "", signal),
     enabled: projectReadEnabled(Boolean(chatId)),
     staleTime: 5_000,
     refetchOnWindowFocus: true,
   });
-  const uploads = useMemo<ChatUpload[]>(() => {
-    const source = tree && sources?.find((candidate) => candidate.id === tree.root.entryId);
-    const referenceSource = source ? referenceSourceOf(source, { projectId, accountId }) : null;
-    const known = new Map(facts.data?.uploads.map((upload) => [upload.documentId, upload]));
-    return files
-      .map((file) => {
-        const upload = known.get(file.documentId);
-        return {
-          documentId: file.documentId,
-          name: file.name,
-          fileType: file.editable ? file.filetype : (file.fileType ?? null),
-          uri: file.uri,
-          attachedAt: upload?.attachedAt ?? null,
-          reference: referenceSource ? authoritativeReferenceForFile(file, referenceSource) : null,
-          fileKind: file.editable ? ("document" as const) : ("asset" as const),
-        };
-      })
-      .sort((left, right) => (right.attachedAt ?? "").localeCompare(left.attachedAt ?? ""));
-  }, [accountId, facts.data, files, projectId, sources, tree]);
-  return {
-    uploads,
-    isLoading: Boolean(chatId) && !isComplete && !isError,
-    isError,
-  };
+  const uploads = useMemo<ChatUpload[]>(
+    () =>
+      facts.data?.uploads.map((row) => ({
+        ...row,
+        fileKind: row.editable ? "document" : "asset",
+        reference: chatId
+          ? {
+              kind: "document",
+              documentId: row.documentId,
+              uri: row.uri,
+              fileType: row.fileType,
+              label: row.name,
+              authority: { kind: "chat", projectId, chatId, chatRef: row.chatRef },
+            }
+          : null,
+      })) ?? NO_UPLOADS,
+    [chatId, facts.data, projectId],
+  );
+  return { uploads, isLoading: facts.isLoading, isError: facts.isError };
 }

@@ -1,5 +1,4 @@
 import { t } from "@lingui/core/macro";
-import { isWorkScopedScheme } from "@meridian/contracts/context-uri";
 import type { ContextOwner, ProjectContextTreeScheme } from "@meridian/contracts/protocol";
 import { Check, X } from "lucide-react";
 import { type FocusEvent, useEffect, useMemo, useRef, useState } from "react";
@@ -55,7 +54,9 @@ export function IdentityPlacementField({
     null,
   );
   const provisionalPlacement =
-    location.provisional && location.scheme === "unfiled" && location.parentPath === "/";
+    location.provisional &&
+    location.scheme === "space" &&
+    location.parentPath === "/.meridian/unfiled";
   const binding = useLiveDocumentBinding({
     projectId,
     documentId: provisionalPlacement && document.kind !== "viewer" ? document.documentId : null,
@@ -110,11 +111,15 @@ export function IdentityPlacementField({
     [editorWorkId, locationWorkId, rootThreadId, rootThreadRef],
   );
   const ownerOfScheme = (scheme: ProjectContextTreeScheme): ContextOwner =>
-    isWorkScopedScheme(scheme) ? owner : { workId: null };
-  const inAccount = location.scheme === "user";
+    scheme === "scratch" ? owner : { workId: null };
+  const list =
+    location.scheme === "home" || location.scheme === "scratch" ? location.scheme : "project";
   const destinations = useMemo(
-    () => WRITABLE_IDENTITY_DESTINATIONS.filter((scheme) => (scheme === "user") === inAccount),
-    [inAccount],
+    () =>
+      WRITABLE_IDENTITY_DESTINATIONS.filter((scheme) =>
+        list === "project" ? scheme !== "home" && scheme !== "scratch" : scheme === list,
+      ),
+    [list],
   );
   const allEntries = useFileSuggestions(
     projectId,

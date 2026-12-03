@@ -1,4 +1,9 @@
-import { type CatalogDocument, matchOmittedExtension, parseContextUri } from "@meridian/contracts";
+import {
+  type Address,
+  type CatalogDocument,
+  matchOmittedExtension,
+  parseToolAddress,
+} from "@meridian/contracts";
 import {
   addressCandidates,
   childAtSegment,
@@ -56,8 +61,7 @@ type CatalogNode = Walkable & { children: CatalogNode[]; document?: CatalogDocum
 
 function catalogTree(documents: readonly CatalogDocument[]) {
   const dirs = new Map<string, CatalogNode>();
-  const sourceOf = (parsed: Extract<ReturnType<typeof parseContextUri>, { ok: true }>) =>
-    JSON.stringify([parsed.value.scheme, parsed.value.authority]);
+  const sourceOf = (address: Address) => JSON.stringify(address.mount);
   const dirAt = (source: string, path: string): CatalogNode => {
     const key = `${source}\0${path}`;
     let node = dirs.get(key);
@@ -73,10 +77,10 @@ function catalogTree(documents: readonly CatalogDocument[]) {
   const leafOf = (path: string) => path.slice(path.lastIndexOf("/") + 1);
   const dirOf = (path: string) => path.slice(0, Math.max(path.lastIndexOf("/"), 0));
   for (const document of documents) {
-    const parsed = parseContextUri(document.uri);
-    if (!parsed.ok) continue;
-    const { name, suffix } = readSegment(leafOf(parsed.value.path));
-    dirAt(sourceOf(parsed), dirOf(parsed.value.path)).children.push({
+    const parsed = parseToolAddress(document.uri);
+    if (!parsed) continue;
+    const { name, suffix } = readSegment(leafOf(parsed.path));
+    dirAt(sourceOf(parsed), dirOf(parsed.path)).children.push({
       id: document.documentId,
       kind: "document",
       name,
@@ -95,9 +99,9 @@ function catalogTree(documents: readonly CatalogDocument[]) {
   };
   return {
     documentAt(uri: string): CatalogDocument | null {
-      const parsed = parseContextUri(uri);
-      if (!parsed.ok) return null;
-      const segments = parsed.value.path.split("/");
+      const parsed = parseToolAddress(uri);
+      if (!parsed) return null;
+      const segments = parsed.path.split("/");
       const leaf = segments.pop() as string;
       const folder = walk(sourceOf(parsed), segments);
       if (!folder) return null;

@@ -23,7 +23,7 @@ files move while it streams. Mechanism, routes and preview:
   Folders come before files in naming, so a folder keeps a name it shares with a
   file.
 - Every ZIP entry is marked as made on Unix with a file mode, and a folder also
-  carries the MS-DOS directory bit (`zipEntry` in `domain/project-export.ts`).
+  carries the MS-DOS directory bit (`streamZipEntries` in `server/shared/zip-stream.ts`).
   macOS's `/usr/bin/unzip` reads an MS-DOS entry's name as code page 437, fails
   on any accented or emoji name, leaves the file out and exits 50.
 - The snapshot adapter takes a short repeatable-read snapshot, never a transaction

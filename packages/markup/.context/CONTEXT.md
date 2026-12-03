@@ -141,7 +141,7 @@ map back to the caller's source. GFM table hard-break preparation uses canonical
 micromark code regions instead of recognizing fences itself. Only bare GFM autolink
 literals are demoted to prose; links whose
 source opens with `[` remain links even when their words equal their
-destination. Angle autolinks (`<kb://a.md>`) remain links in Markdown only;
+destination. Angle autolinks (`<kb/a.md>`) remain links in Markdown only;
 MDX ingress escapes them to literal text. Links without usable source positions
 are retained, not guessed.
 The GFM legacy text transform is disabled: it invents positionless links from
@@ -194,7 +194,7 @@ id ever reaches a reader.
 
 Parse is pure syntax: every parsed link has `ref: null` and its destination
 as written, and every image and figure `src` is the source as written. The
-shipped image rule (a known manuscript path becomes `asset:<id>`) runs after
+shipped image rule (a known Space path becomes `asset:<id>`) runs after
 parse, in pass 3 of the host's ref assignment over a prepared scope (agent-edit
 `assignLinkRefs`), which is what lets a host load only what the text names. An
 upload's `asset:<id>` is its identity: `spellSource` reports the address it

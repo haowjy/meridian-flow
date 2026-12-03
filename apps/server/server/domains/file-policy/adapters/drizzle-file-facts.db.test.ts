@@ -1,11 +1,25 @@
 import { conformanceUserValues } from "@meridian/database/__test-support__/db-fixtures";
-import { contextSources, projects, users, works } from "@meridian/database/schema";
+import {
+  documents,
+  projects,
+  spaceMembers,
+  threads,
+  treeLists,
+  uploadIntakes,
+  users,
+  works,
+} from "@meridian/database/schema";
 import { LIVE } from "@meridian/project-tree";
-import { eq } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 import { beforeEach, describe, expect, it } from "vitest";
 import { deleteDrizzleRows, useRollbackTestDatabase } from "../../../test-support/drizzle-reset.js";
-import { treeListOfSource, treeSeeder } from "../../../test-support/tree-seed.js";
+import { drizzleFileAccess } from "../../../test-support/file-grants.js";
+import { requireTreeList, treeSeeder } from "../../../test-support/tree-seed.js";
 import { insertWorks } from "../../../test-support/work-rows.js";
+import { createSpaceMounts } from "../../context/index.js";
+import { createDrizzleThreadRepository } from "../../threads/adapters/drizzle/thread-repository.js";
+import { requireThreadOwner } from "../../threads/index.js";
+import { createDrizzleTreeListStore } from "../../tree/adapters/drizzle-tree-list-store.js";
 import { createDrizzleFileFacts } from "./drizzle-file-facts.js";
 
 const RUN_DB_TESTS = process.env.RUN_DB_TESTS === "1" || process.env.RUN_DB_TESTS === "true";
@@ -34,7 +48,9 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
     beforeEach(async () => {
       const db = database.current;
       await db.insert(users).values(conformanceUserValues(u, "file-facts"));
-      await db.insert(projects).values({ id: p, userId: u, name: "Serial", slug: "serial" });
+      await db
+        .insert(projects)
+        .values({ treeListId: manuscript, id: p, userId: u, name: "Serial" });
       await insertWorks(db, [
         { id: noWork, projectId: p, createdByUserId: u, name: "No Work", isNoWork: true },
         {
@@ -46,16 +62,12 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
           draftId: "filefactsa01",
         },
       ]);
-      await db.insert(contextSources).values([
-        { id: manuscript, projectId: p, slug: "manuscript" },
-        { id: scratch, workId: a, scope: "work", slug: "scratch" },
-        {
-          id: lineageScratch,
-          projectId: p,
-          rootThreadId: rootThread,
-          scope: "lineage",
-          slug: "scratch",
-        },
+      await db
+        .insert(threads)
+        .values({ id: rootThread, projectId: p, rootThreadId: rootThread, createdByUserId: u });
+      await db.insert(treeLists).values([
+        { id: scratch, workId: a },
+        { id: lineageScratch, rootThreadId: rootThread },
       ]);
       const seed = treeSeeder(db);
       chapters = await seed.folder(manuscript, "chapters");
@@ -65,16 +77,126 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
       lineageNote = await seed.document(lineageScratch, "notes");
     });
 
+    it("isolates private transcripts, scratch and uploads even from other Space editors", async () => {
+      const db = database.current;
+      const other = crypto.randomUUID();
+      const upload = crypto.randomUUID();
+      await db.insert(users).values(conformanceUserValues(other, "file-facts-editor"));
+      await db.insert(spaceMembers).values({ spaceId: p, userId: other, role: "edit" });
+      await db.insert(documents).values({
+        id: upload,
+        projectId: p,
+        storageUrl: "memory://attachment",
+        mimeType: "image/png",
+      });
+      await db.insert(uploadIntakes).values({
+        projectId: p,
+        intakeId: upload,
+        documentId: upload,
+        actorUserId: u,
+        ownerThreadId: rootThread,
+        filename: "notes.png",
+        mimeType: "image/png",
+        finalPath: "notes.png",
+        fileType: "image",
+        sizeBytes: 768,
+        objectKey: "attachment",
+        state: "finalized",
+      });
+      const access = drizzleFileAccess(db);
+      const repos = {
+        threads: createDrizzleThreadRepository(db, {
+          lineageScratch: { reconcile: async () => {} },
+        }),
+      };
+      const document = (documentId: string) => ({ kind: "document" as const, documentId });
+      const canRead = (documentIds: string[]) =>
+        access.listAccess({ accountId: other }, documentIds);
+      expect([...(await canRead([chapter, lineageNote, upload])).keys()]).toEqual([chapter]);
+      await expect(
+        requireThreadOwner(repos, rootThread, other, { read: true }),
+      ).rejects.toMatchObject({ statusCode: 404 });
+      expect(await repos.threads.listByProject(p, other)).toEqual([]);
+
+      await db.update(threads).set({ visibility: "space" }).where(eq(threads.id, rootThread));
+      await expect(
+        requireThreadOwner(repos, rootThread, other, { read: true }),
+      ).resolves.toMatchObject({ visibility: "space" });
+      await expect(
+        requireThreadOwner(repos, rootThread, other, { send: true }),
+      ).rejects.toMatchObject({ statusCode: 403, message: "Fork this chat to continue it." });
+      expect(await repos.threads.listByProject(p, other)).toMatchObject([
+        { id: rootThread, visibility: "space" },
+      ]);
+      for (const id of [lineageNote, upload]) {
+        await expect(
+          access.authorize({ accountId: other }, document(id), "edit"),
+        ).resolves.toMatchObject({ denied: true, level: "read" });
+      }
+      expect([...(await canRead([lineageNote, upload])).keys()].sort()).toEqual(
+        [lineageNote, upload].sort(),
+      );
+    });
+
+    it("requires both Space memberships through a mount and keeps a read mount read-only", async () => {
+      const db = database.current;
+      const other = crypto.randomUUID();
+      const target = crypto.randomUUID();
+      await db.insert(users).values(conformanceUserValues(other, "mount-editor"));
+      const [space] = await db
+        .insert(projects)
+        .values({ id: target, userId: u, name: "World" })
+        .returning();
+      const source = await treeSeeder(db).document(space.treeListId, "notes");
+      await db.insert(spaceMembers).values({ spaceId: p, userId: other, role: "edit" });
+      const tree = createDrizzleTreeListStore({
+        db,
+        arrivals: { settleArrivals: async () => 0, settleDraftChanges: async () => {} },
+      });
+      const mounts = createSpaceMounts(db, tree);
+      await mounts.attach(
+        { spaceId: p, userId: u },
+        { targetSpaceId: target, alias: "world", mode: "read" },
+      );
+      const access = drizzleFileAccess(db);
+      const through = { spaceId: p, alias: "world", path: "notes" };
+      const entry = { kind: "document" as const, documentId: source, through };
+      expect(await mounts.list({ spaceId: p, userId: other })).toEqual([]);
+      await expect(access.authorize({ accountId: other }, entry, "read")).resolves.toMatchObject({
+        denied: true,
+        level: "none",
+      });
+      await db.insert(spaceMembers).values({ spaceId: target, userId: other, role: "edit" });
+      expect(await mounts.list({ spaceId: p, userId: other })).toMatchObject([
+        { targetSpaceId: target },
+      ]);
+      await expect(access.authorize({ accountId: other }, entry, "edit")).resolves.toMatchObject({
+        denied: true,
+        level: "read",
+        reason: "mount_read_only",
+      });
+      await expect(
+        access.authorize({ accountId: other }, { kind: "document", documentId: source }, "edit"),
+      ).resolves.toMatchObject({ need: "edit" });
+      await db
+        .delete(spaceMembers)
+        .where(and(eq(spaceMembers.spaceId, p), eq(spaceMembers.userId, other)));
+      expect(await mounts.list({ spaceId: p, userId: other })).toEqual([]);
+      await expect(access.authorize({ accountId: other }, entry, "read")).resolves.toMatchObject({
+        denied: true,
+        level: "none",
+      });
+    });
+
     it("loads documents, drafts and containers with their ancestors", async () => {
       const facts = createDrizzleFileFacts(database.current);
       const ch1 = await facts.load({ target: { kind: "document", documentId: chapter } });
       expect(ch1).toMatchObject({
         owner: { kind: "project", projectId: p },
-        ownerAccountId: u,
         projectDeleted: false,
         ownerWork: null,
         deleted: false,
-        scheme: "manuscript",
+        mount: { kind: "space", mode: "draftable" },
         self: { kind: "document", id: chapter },
         ancestors: [
           { kind: "folder", id: arc },
@@ -117,7 +239,11 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
       expect(drafted?.draftOwner?.owner).toEqual({ kind: "work", workId: a });
 
       const container = await facts.load({
-        target: { kind: "container", scheme: "scratch", owner: { scope: "work", workId: a } },
+        target: {
+          kind: "container",
+          mount: { kind: "scratch", mode: "edit" },
+          owner: { scope: "work", workId: a },
+        },
       });
       expect(container).toMatchObject({ self: null, ownerWork: { id: a } });
       expect(container?.ancestors).toEqual(scratchNote?.ancestors);
@@ -130,7 +256,7 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
     it("reads lifecycle through Trash and Works", async () => {
       const db = database.current;
       await treeSeeder(db).store.submit({
-        lists: [await treeListOfSource(db, manuscript)],
+        lists: [await requireTreeList(db, manuscript)],
         make: ([{ writer }]) => {
           writer.delete(LIVE, "system", chapters);
         },

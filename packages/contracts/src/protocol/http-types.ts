@@ -1,9 +1,8 @@
 import { z } from "zod";
 import { type AgentSelection, agentSelectionSchema } from "../agents/index.js";
 import type { StoredResult } from "../commands/index.js";
-import { CONTEXT_URI_SCHEMES, type ContextUriScheme } from "../context-uri.js";
 import { type DraftId, isDraftId, type UserId, type WorkId } from "../ids.js";
-import type { ProjectDto } from "../projects/index.js";
+import type { ProjectDto, ProjectListItem } from "../projects/index.js";
 import type {
   Block,
   BlockType,
@@ -57,6 +56,7 @@ export type ThreadLiveState = {
 };
 
 export type CreateProjectRequest = {
+  template?: import("../projects/index.js").ProjectTemplate;
   id?: string;
   title: string;
   description?: string | null;
@@ -65,7 +65,7 @@ export type CreateProjectRequest = {
 export type CreateProjectResponse = ProjectDto;
 
 export type ListProjectsResponse = {
-  projects: ProjectDto[];
+  projects: ProjectListItem[];
 };
 
 export type ListProjectThreadsResponse = {
@@ -78,9 +78,9 @@ export type { AiWriteMode, Work };
 
 export type ListWorksResponse = WorksSnapshot;
 
-export const PROJECT_CONTEXT_TREE_SCHEMES = CONTEXT_URI_SCHEMES;
+export const PROJECT_CONTEXT_TREE_SCHEMES = ["space", "home", "scratch", "uploads"] as const;
 
-export type ProjectContextTreeScheme = ContextUriScheme;
+export type ProjectContextTreeScheme = (typeof PROJECT_CONTEXT_TREE_SCHEMES)[number];
 
 export type TrashRetention =
   | { kind: "scheduled"; purgeAt: string }
@@ -107,6 +107,10 @@ export type ListTrashResponse = {
   entries: TrashEntryFacts[];
 };
 
+export type TrashPurgeTarget = { nodeId: string; deleteId: string };
+export type EmptyTrashRequest = { entries: readonly TrashPurgeTarget[] };
+export type EmptyTrashResponse = { purgedNodeIds: string[]; failed: number };
+
 export type ContextDestinationParent = {
   createFolders?: string[];
 } & (
@@ -128,6 +132,7 @@ export type CopyContextEntryView = { kind: "live" } | { kind: "draft"; draft: Dr
 
 export type CopyContextEntrySource = {
   scheme: ProjectContextTreeScheme;
+  mountAlias?: string;
   path: string;
   expected: { kind: "file" | "folder"; nodeId: string };
   workId?: WorkId | null;
@@ -142,6 +147,7 @@ export type CopyContextEntriesRequest = {
   sources: CopyContextEntrySource[];
   destinationScheme: ProjectContextTreeScheme;
   destinationFolderPath: string;
+  destinationMountAlias?: string;
   destinationRootThreadId?: string | null;
   destinationWorkId?: WorkId | null;
   destinationParent?: ContextDestinationParent;
@@ -245,6 +251,7 @@ export const forkThreadRequestSchema = z
   .object({
     id: z.string(),
     originTurnId: z.uuid(),
+    agentSelection: agentSelectionSchema.optional(),
   })
   .strict();
 

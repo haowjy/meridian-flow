@@ -17,11 +17,9 @@ import { afterAll, describe, expect, it, onTestFinished } from "vitest";
 import { createProductionApp } from "../../lib/compose.js";
 import { processDetachedWork } from "../../shared/detached-work.js";
 import { deleteDrizzleRows } from "../../test-support/drizzle-reset.js";
-import { treeSeeder } from "../../test-support/tree-seed.js";
 import {
   createDrizzleContextImportRead,
   createDrizzleContextImportReveal,
-  provisionProjectSources,
 } from "../context/index.js";
 import { createNoopEventSink } from "../observability/index.js";
 import { createInMemoryObjectStore } from "../storage/index.js";
@@ -55,8 +53,13 @@ describe.runIf(enabled)("import resume", () => {
     const userId = randomUUID();
     const projectId = randomUUID();
     await db.insert(users).values(conformanceUserValues(userId, "import-resume"));
-    await db.insert(projects).values({ id: projectId, userId, name: "Resume", slug: "resume" });
-    await provisionProjectSources(db, projectId);
+    await db.insert(projects).values({ id: projectId, userId, name: "Resume" });
+    const { treeSeeder } = await import("../../test-support/tree-seed.js");
+    const [space] = await db
+      .select({ id: projects.treeListId })
+      .from(projects)
+      .where(eq(projects.id, projectId));
+    await treeSeeder(db).folder(space.id, "manuscript");
     const objects = createInMemoryObjectStore();
     const repository = createDrizzleImportRepository(db);
     const service = createImportUploadService({
@@ -120,7 +123,7 @@ describe.runIf(enabled)("import resume", () => {
 
     const input: ImportSelection = {
       importId: randomUUID(),
-      destination: { folderUri: "kb://" },
+      destination: { folderUri: "kb" },
       roots: [{ rootId: 0, kind: "folder", name: "Vault" }],
       folders: [],
       entries: [{ entryId: 0, rootId: 0, path: "Ch5.docx", size: 4, modifiedAt: 1 }],
@@ -144,7 +147,9 @@ describe.runIf(enabled)("import resume", () => {
       reason: "organize_failed",
     });
     expect(await db.select().from(documents)).toEqual([]);
-    expect(await db.select().from(treeNodes)).toEqual([]);
+    expect((await db.select().from(treeNodes)).filter(({ kind }) => kind === "document")).toEqual(
+      [],
+    );
     expect(await waitingTexts()).toHaveLength(1);
 
     await service.retry(input.importId, projectId);
@@ -158,7 +163,7 @@ describe.runIf(enabled)("import resume", () => {
         .filter((node) => node.kind === "folder")
         .map((node) => node.name)
         .sort(),
-    ).toEqual(["Ch5", "Vault"]);
+    ).toEqual(["Ch5", "Vault", "manuscript"]);
     expect(
       nodes
         .filter((node) => node.kind === "document")
@@ -184,7 +189,7 @@ describe.runIf(enabled)("import resume", () => {
     const userId = randomUUID();
     const projectId = randomUUID();
     await db.insert(users).values(conformanceUserValues(userId, "import-stop"));
-    await db.insert(projects).values({ id: projectId, userId, name: "Stop", slug: "stop" });
+    await db.insert(projects).values({ id: projectId, userId, name: "Stop" });
     const objects = createInMemoryObjectStore();
     const repository = createDrizzleImportRepository(db);
     const service = createImportUploadService({
@@ -230,7 +235,7 @@ describe.runIf(enabled)("import resume", () => {
     });
     const input: ImportSelection = {
       importId: randomUUID(),
-      destination: { folderUri: "kb://" },
+      destination: { folderUri: "kb" },
       roots: [{ rootId: 0, kind: "file", name: "note.md" }],
       folders: [],
       entries: [{ entryId: 0, rootId: 0, path: "", size: 6, modifiedAt: 1 }],

@@ -1,4 +1,5 @@
 import { t } from "@lingui/core/macro";
+import { visibleMountedPath } from "@meridian/contracts/address";
 import type {
   ContextSiblingPosition,
   ProjectContextTreeScheme,
@@ -22,7 +23,7 @@ import { type DragEntry, type EntryRef, LIVE_VIEW } from "./entry-drag/entry";
 import { useEntryActions } from "./entry-drag/entry-actions";
 import { runMove } from "./entry-drag/entry-failure";
 import { useCopyEntries } from "./entry-drag/execute-copy";
-import type { ReadyCopy, ReadyMove } from "./entry-drag/move-plan";
+import { type ReadyCopy, type ReadyMove, sameTreeList } from "./entry-drag/move-plan";
 import { useOptionalEntrySelection } from "./entry-drag/selection";
 import { useProjectMenuSource } from "./use-project-menu-source";
 import { useScopeScratchSource } from "./use-scratch-trees";
@@ -83,7 +84,13 @@ function OpenPicker({
     [scheme, owner, scopeScratch],
   );
   const source = useProjectMenuSource({ projectId, title: "", own, scratch });
-  const openAt = own && source.own.writable ? source.own.openAt(entry.path) : [];
+  const hiddenSystem = !visibleMountedPath(entry.path.replace(/^\/+/, ""));
+  const openAt =
+    own && source.own.writable
+      ? hiddenSystem
+        ? source.own.openInside([])
+        : source.own.openAt(entry.path)
+      : [];
   const unavailable = t`This location is unavailable`;
 
   const several = picked !== undefined && picked.length > 1;
@@ -95,7 +102,7 @@ function OpenPicker({
             ref: { kind: entry.kind, id: entry.id },
             name: entry.name,
             view:
-              shell?.showing === "draft"
+              scheme !== "home" && shell?.showing === "draft"
                 ? {
                     kind: "draft",
                     draft: shell.draftId,
@@ -110,7 +117,7 @@ function OpenPicker({
       }),
     );
     return rows.filter((row) => !inside.has(row.ref.id));
-  }, [several, picked, entry.kind, entry.id, entry.name, source, shell]);
+  }, [several, picked, entry.kind, entry.id, entry.name, scheme, source, shell]);
   const placed = subjects.map((row) => ({ row, at: source.locate(row.ref.id) }));
 
   const refusalAt = (destination: NonNullable<ReturnType<typeof source.folderFor>>) => {
@@ -222,7 +229,7 @@ function OpenPicker({
               entry: row.ref,
               name: row.name,
               view: row.view,
-              place: { scheme: at.scheme, owner: at.owner, tree: at.tree, path: at.entry.path },
+              place: { scheme: at.scheme, owner: at.owner, path: at.entry.path },
             },
           ]
         : [],
@@ -237,7 +244,9 @@ function OpenPicker({
         owner: destination.owner,
         tree: destination.tree,
         writable: destination.writable,
-        ...(shell?.showing === "draft"
+        ...(destination.scheme !== "home" &&
+        destination.scheme !== "scratch" &&
+        shell?.showing === "draft"
           ? {
               view: {
                 kind: "draft" as const,
@@ -251,18 +260,20 @@ function OpenPicker({
     };
   };
 
-  const inAccount = placed[0]?.at?.scheme === "user";
+  const original = placed[0]?.at?.tree;
   const tree = {
     ...source.tree,
     children: (folderId: string | null) =>
       folderId === null
-        ? source.tree
-            .children(null)
-            .filter(
-              (node) =>
-                source.areaWritable(node.id) &&
-                (action === "copy" || (source.folderFor(node.id)?.scheme === "user") === inAccount),
-            )
+        ? source.tree.children(null).filter(
+            (node) =>
+              source.areaWritable(node.id) &&
+              (action === "copy" ||
+                (() => {
+                  const target = source.folderFor(node.id)?.tree;
+                  return original && target && sameTreeList(original, target);
+                })()),
+          )
         : source.tree.children(folderId),
   };
 

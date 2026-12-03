@@ -40,7 +40,6 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
         id: projectId,
         userId,
         name: "Transcript page contract",
-        slug: "transcript-page-contract",
       });
     });
 

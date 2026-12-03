@@ -1,5 +1,4 @@
 import type { ReactNode } from "react";
-import { SectionLabel } from "@/components/ui/section-label";
 import { cn } from "@/lib/utils";
 
 export type RuledRow = { key: string; node: ReactNode };
@@ -13,21 +12,5 @@ export function RuledList({ rows, className }: { rows: readonly RuledRow[]; clas
         </li>
       ))}
     </ul>
-  );
-}
-
-export function GroupLabel({
-  children,
-  as: Tag = "div",
-  className,
-}: {
-  children: ReactNode;
-  as?: "div" | "h2";
-  className?: string;
-}) {
-  return (
-    <Tag className={cn("pb-2", className)}>
-      <SectionLabel>{children}</SectionLabel>
-    </Tag>
   );
 }

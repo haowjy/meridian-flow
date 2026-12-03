@@ -3,12 +3,10 @@ import { shownName } from "./names.js";
 import {
   type Actor,
   type BlobRef,
-  isSourceRoot,
   type NodeKind,
   type PurgeRecord,
+  ROOT,
   readActor,
-  sourceIdOf,
-  sourceRoot,
   type TreeRecord,
 } from "./record.js";
 import { descendantsOf } from "./shape.js";
@@ -21,7 +19,6 @@ export type TreeNode = {
   name: string;
   suffix?: string;
   parent: string;
-  source: string;
   rank: string;
   filetype?: string;
   provisional: boolean;
@@ -41,6 +38,7 @@ export type SkipReason =
   | "missing-node"
   | "missing-parent"
   | "parent-not-folder"
+  | "mount-at-root"
   | "duplicate"
   | "undo-other-node"
   | "purged"
@@ -77,7 +75,6 @@ export type Change = {
   inForce: boolean;
   base: Change;
   sets?: Sets;
-  sources: readonly string[];
 };
 
 export type TreeProjection = {
@@ -104,7 +101,6 @@ type Working = {
   name: string;
   parent: string;
   rank: string;
-  source: string;
   filetype?: string;
   provisional: boolean;
   aliases?: string[];
@@ -147,7 +143,7 @@ export function replay(
   return startReplay(values, of).finish();
 }
 
-export type WouldTake = { skipped: SkipReason } | { sources: readonly string[] };
+export type WouldTake = SkipReason | undefined;
 
 export type StandingNode = {
   id: string;
@@ -290,7 +286,6 @@ export function startReplay(
       node: record.node,
       index,
       inForce: true,
-      sources: [],
       base: target?.base as Change,
     };
     if (record.undoes !== undefined) change.undoes = record.undoes;
@@ -365,7 +360,7 @@ export function startReplay(
   const parentAfter = (node: Working, flips: readonly Change[]) =>
     turned(node, flips).place.at(-1)?.says.parent ?? node.born.parent;
   const cannotStand = (node: string, parent: string): SkipReason | undefined => {
-    if (!isSourceRoot(parent)) {
+    if (parent !== ROOT) {
       const folder = placeable(parent);
       if (!folder) return "missing-parent";
       if (folder.kind !== "folder") return "parent-not-folder";
@@ -373,18 +368,6 @@ export function startReplay(
     return wouldLoop(nodes, node, parent) ? "cycle" : undefined;
   };
 
-  const sourceFrom = (parent: string | undefined): string | undefined => {
-    let at = parent;
-    for (let guard = 0; at !== undefined && guard <= nodes.size; guard += 1) {
-      if (isSourceRoot(at)) return sourceIdOf(at);
-      at = nodes.get(at)?.parent;
-    }
-    return undefined;
-  };
-  const sourceAt = (id: string) => sourceFrom(nodes.get(id)?.parent);
-  const sourcesOf = (before: string | undefined, after: string | undefined) => [
-    ...new Set([before, after].filter((s): s is string => s !== undefined)),
-  ];
   // Every skip check in step() must precede any mutation so wouldTake stays pure
   const step = (
     record: TreeRecord,
@@ -408,8 +391,9 @@ export function startReplay(
       }
       if (record.kind === "document" && !isTracked(record.filetype))
         return skip("type-not-editable");
-      const rescue = !isSourceRoot(record.parent) && placeable(record.parent)?.kind !== "folder";
-      const parentId = rescue ? sourceRoot(record.source) : record.parent;
+      if (record.kind === "mount" && record.parent !== ROOT) return skip("mount-at-root");
+      const rescue = record.parent !== ROOT && placeable(record.parent)?.kind !== "folder";
+      const parentId = rescue ? ROOT : record.parent;
       if (dry) return { parent: parentId };
       if (rescue) rescued.push(record.id);
       nodes.set(record.node, {
@@ -418,7 +402,6 @@ export function startReplay(
         name: shownName(record.kind, record.name, record.filetype),
         parent: parentId,
         rank: record.rank,
-        source: record.source,
         ...(record.filetype ? { filetype: record.filetype } : {}),
         provisional: record.provisional === true,
         ...(record.aliases ? { aliases: record.aliases } : {}),
@@ -464,6 +447,7 @@ export function startReplay(
           node.lastChangedBy = record.actor;
           return;
         }
+        if (node.kind === "mount" && record.parent !== ROOT) return skip("mount-at-root");
         const why = cannotStand(record.node, record.parent);
         if (why) return skip(why);
         if (dry) return { parent: record.parent };
@@ -561,11 +545,7 @@ export function startReplay(
       return;
     }
     const record = stored.record;
-    const fresh = !changes.has(record.id);
-    const before = sourceAt(record.node);
     step(record, index, false);
-    const change = fresh ? changes.get(record.id) : undefined;
-    if (change) change.sources = sourcesOf(before, sourceAt(record.node));
   };
   for (const [index, value] of values.entries()) read(value, reads[index]);
 
@@ -580,9 +560,7 @@ export function startReplay(
     wouldTake(record) {
       if (record.type === "purge") throw new Error("replay: a purge cannot be pushed");
       const would = step(record, count, true);
-      if (!would) return { sources: [] };
-      if ("skip" in would) return { skipped: would.skip };
-      return { sources: sourcesOf(sourceAt(record.node), sourceFrom(would.parent)) };
+      return would && "skip" in would ? would.skip : undefined;
     },
     standing() {
       if (cached?.count === count) return cached.tree;
@@ -651,16 +629,10 @@ function rescueFromPurged(
 ): Rescued {
   const out = new Map<string, { parent: string; arrivedAt: number }>();
   if (purgedAt.size === 0) return out;
-  const sourceAbove = (id: string) => {
-    let parent = id;
-    for (let guard = 0; !isSourceRoot(parent) && guard <= nodes.size; guard += 1)
-      parent = nodes.get(parent)?.parent ?? parent;
-    return parent;
-  };
   for (const node of nodes.values()) {
     const at = node.purged ? undefined : purgedAt.get(node.parent);
     if (at === undefined) continue;
-    out.set(node.id, { parent: sourceAbove(node.parent), arrivedAt: at });
+    out.set(node.id, { parent: ROOT, arrivedAt: at });
   }
   return out;
 }
@@ -748,7 +720,6 @@ export function standingOf(
 type Standing = {
   deleted: boolean;
   keptByChild: boolean;
-  source: string;
   hard: boolean;
   absent: boolean;
 };
@@ -781,66 +752,59 @@ function stand(
     next: number;
     liveBelow: boolean;
     allAbsent: boolean;
-    source: string;
     node?: Working;
   };
   const stack: Frame[] = [];
-  const open = (key: string, source: string, node?: Working) =>
+  const open = (key: string, node?: Working) =>
     stack.push({
       key,
       kids: children.get(key) ?? [],
       next: 0,
       liveBelow: false,
       allAbsent: true,
-      source,
       node,
     });
-
-  for (const root of children.keys()) {
-    if (!isSourceRoot(root)) continue;
-    open(root, sourceIdOf(root));
-    while (stack.length > 0) {
-      const frame = stack[stack.length - 1] as Frame;
-      const child = frame.kids[frame.next];
-      if (child) {
-        frame.next += 1;
-        const mine = ownedBy.get(child.id);
-        const cascades = takenBy.get(child.id);
-        let deleted = false;
-        let hard = false;
-        if (mine)
-          for (const entry of mine) {
-            active.add(entry);
+  open(ROOT);
+  while (stack.length > 0) {
+    const frame = stack[stack.length - 1] as Frame;
+    const child = frame.kids[frame.next];
+    if (child) {
+      frame.next += 1;
+      const mine = ownedBy.get(child.id);
+      const cascades = takenBy.get(child.id);
+      let deleted = false;
+      let hard = false;
+      if (mine)
+        for (const entry of mine) {
+          active.add(entry);
+          deleted = true;
+          if (!entry.withdraws) hard = true;
+        }
+      if (cascades)
+        for (const entry of cascades)
+          if (active.has(entry)) {
             deleted = true;
             if (!entry.withdraws) hard = true;
           }
-        if (cascades)
-          for (const entry of cascades)
-            if (active.has(entry)) {
-              deleted = true;
-              if (!entry.withdraws) hard = true;
-            }
-        standing.set(child.id, {
-          deleted,
-          keptByChild: false,
-          source: frame.source,
-          hard,
-          absent: false,
-        });
-        open(child.id, frame.source, child);
-        continue;
-      }
-      stack.pop();
-      const node = frame.node;
-      if (!node) continue;
-      for (const entry of ownedBy.get(node.id) ?? []) active.delete(entry);
-      const state = standing.get(node.id) as Standing;
-      state.keptByChild = state.deleted && frame.liveBelow;
-      state.absent = state.deleted && !state.keptByChild && !state.hard && frame.allAbsent;
-      const parent = stack[stack.length - 1];
-      if (parent && (!state.deleted || frame.liveBelow)) parent.liveBelow = true;
-      if (parent && !state.absent) parent.allAbsent = false;
+      standing.set(child.id, {
+        deleted,
+        keptByChild: false,
+        hard,
+        absent: false,
+      });
+      open(child.id, child);
+      continue;
     }
+    stack.pop();
+    const node = frame.node;
+    if (!node) continue;
+    for (const entry of ownedBy.get(node.id) ?? []) active.delete(entry);
+    const state = standing.get(node.id) as Standing;
+    state.keptByChild = state.deleted && frame.liveBelow;
+    state.absent = state.deleted && !state.keptByChild && !state.hard && frame.allAbsent;
+    const parent = stack[stack.length - 1];
+    if (parent && (!state.deleted || frame.liveBelow)) parent.liveBelow = true;
+    if (parent && !state.absent) parent.allAbsent = false;
   }
   return { children, standing };
 }
@@ -889,7 +853,12 @@ function derive(
         return !kid.purged && state && (!state.deleted || state.keptByChild);
       })
       .sort((a, b) => arrivedAt(a) - arrivedAt(b) || a.createdAt - b.createdAt);
-    for (const [id, suffix] of suffixesInArrival(shown)) suffixes.set(id, suffix);
+    for (const namespace of [
+      shown.filter(({ kind }) => kind !== "mount"),
+      shown.filter(({ kind }) => kind === "mount"),
+    ]) {
+      for (const [id, suffix] of suffixesInArrival(namespace)) suffixes.set(id, suffix);
+    }
   }
 
   const out = new Map<string, TreeNode>();
@@ -909,7 +878,6 @@ function derive(
       name: node.name,
       ...(suffixes.has(node.id) ? { suffix: suffixes.get(node.id) } : {}),
       parent: parentOf(node),
-      source: state.source,
       rank: node.rank,
       ...(node.filetype ? { filetype: node.filetype } : {}),
       provisional: node.provisional,

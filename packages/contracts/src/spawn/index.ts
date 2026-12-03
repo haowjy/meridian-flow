@@ -1,6 +1,6 @@
 import { z } from "zod";
+import { isAddressRoot, parseToolAddress } from "../address.js";
 import { type ArtifactRef, artifactRefSchema } from "../artifacts/index.js";
-import { parseContextUri } from "../context-uri.js";
 import { type MeridianError, meridianErrorSchema } from "../errors/index.js";
 import type { ThreadId, TurnBlockId, TurnId } from "../runtime/index.js";
 import type { JsonValue } from "../threads/index.js";
@@ -17,8 +17,8 @@ const jsonValueSchema: z.ZodType<JsonValue> = z.lazy(() =>
 );
 
 const artifactUriSchema = z.string().transform((uri, context): ArtifactRef => {
-  const parsed = parseContextUri(uri);
-  if (parsed.ok && parsed.value.path) return { type: "object", uri: parsed.value.normalized };
+  const parsed = parseToolAddress(uri);
+  if (parsed && !isAddressRoot(parsed)) return { type: "object", uri: parsed.normalized };
   context.addIssue({
     code: "custom",
     message: `Expected a Meridian document URI, received ${JSON.stringify(uri)}.`,

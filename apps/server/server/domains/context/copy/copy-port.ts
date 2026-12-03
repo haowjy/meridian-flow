@@ -1,6 +1,7 @@
 import type { DraftOwner } from "@meridian/contracts";
-import { isDraftedScheme, isWorkScopedScheme } from "@meridian/contracts/context-uri";
+import { mountMode } from "@meridian/contracts/address";
 import type { CopyContextEntriesResult } from "@meridian/contracts/protocol";
+import { sourceMount } from "@meridian/contracts/protocol";
 import { Err, Ok, type Result } from "../../../shared/result.js";
 import type { ContextSchemeAdapter } from "../ports/context-adapter.js";
 import type { ContextCommandTransaction } from "../ports/context-command-transaction.js";
@@ -73,18 +74,19 @@ export function createContextCopyPort(deps: ContextCopyPortDeps) {
     folder: { folderId: string; createFolders?: readonly string[] } | null,
     draft?: ContextCopyRequest["destinationDraft"],
   ): CopyDestinationHandoff | null => {
-    const copy = end.adapter.copy;
-    return copy
+    const { name, copy, capabilities, mountedMode, projectId } = end.adapter;
+    const scheme = name as ContextScheme;
+    return copy && capabilities.writable
       ? {
           uri: end.canonical,
           copy,
-          scheme: end.adapter.name as ContextScheme,
+          scheme,
+          ...(projectId ? { projectId } : {}),
           dir: end.path.split("/").filter(Boolean),
-          workScopeId: isWorkScopedScheme(end.adapter.name as ContextScheme)
-            ? end.workScopeId
-            : null,
+          workScopeId: scheme === "scratch" ? end.workScopeId : null,
           ...(end.scratchOwner ? { scratchOwner: end.scratchOwner } : {}),
-          draft: isDraftedScheme(end.adapter.name as ContextScheme) ? (draft ?? null) : null,
+          draft:
+            !mountedMode && mountMode(sourceMount(scheme)) === "draftable" ? (draft ?? null) : null,
           ...(folder
             ? { parent: { folderId: folder.folderId, createFolders: folder.createFolders ?? [] } }
             : {}),
@@ -174,7 +176,7 @@ export function createContextCopyPort(deps: ContextCopyPortDeps) {
       const resolved = await deps.resolve(source.uri);
       if (!resolved.ok) return resolved;
       const { adapter, canonical, path } = resolved.value;
-      const copy = adapter.copy;
+      const copy = adapter.copySource ?? adapter.copy;
       if (!copy) {
         return Err({
           code: "invalid_operation",
@@ -186,7 +188,7 @@ export function createContextCopyPort(deps: ContextCopyPortDeps) {
         uri: canonical,
         copy,
         path,
-        view: source.view ?? { kind: "live" },
+        view: adapter.mountedMode ? { kind: "live" } : (source.view ?? { kind: "live" }),
         expected: source.expected,
         ...(source.copyId ? { copyId: source.copyId } : {}),
       });
@@ -207,7 +209,7 @@ export function createContextCopyPort(deps: ContextCopyPortDeps) {
 
     return Ok({
       commandTransaction,
-      request,
+      ...(request.position ? { position: request.position } : {}),
       sources,
       destination: destinationHandoff,
       ...(folderParent

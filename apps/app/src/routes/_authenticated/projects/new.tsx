@@ -1,13 +1,9 @@
-import { createFileRoute } from "@tanstack/react-router";
-import { NewProjectView } from "@/features/home/NewProjectView";
+import { createFileRoute, redirect } from "@tanstack/react-router";
 
 export const Route = createFileRoute("/_authenticated/projects/new")({
   validateSearch: (search: Record<string, unknown>): { book?: string } =>
     search.book == null ? {} : { book: String(search.book) },
-  component: NewProjectRoute,
+  beforeLoad: ({ search }) => {
+    throw redirect({ to: "/spaces/new", search, replace: true });
+  },
 });
-
-function NewProjectRoute() {
-  const { book } = Route.useSearch();
-  return <NewProjectView initialName={book} />;
-}

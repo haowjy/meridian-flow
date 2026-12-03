@@ -1,6 +1,7 @@
 import { t } from "@lingui/core/macro";
 import { Trans } from "@lingui/react/macro";
 import type { ProjectContextTreeScheme } from "@meridian/contracts/protocol";
+import { useSpaceRole } from "@/client/query/useSpaceSharing";
 import { focusContentOnOpen, useDismissalFocus } from "@/components/ui/dialog";
 import { Sheet, SheetContent, SheetDescription, SheetTitle } from "@/components/ui/sheet";
 import type { TreeFile as ContextFile } from "@/core/project-tree/tree-view";
@@ -43,6 +44,7 @@ export function NavigationDrawer({
   const openDocument = useOpenProjectDocument(projectId);
   const scope = useWorkScope(projectId);
   const manageWorks = useManageWorks();
+  const { canEditSpace } = useSpaceRole(projectId);
   const dismissal = useDismissalFocus(
     onOpenChange,
     // iOS Safari paints :focus-visible on Radix's programmatic focus of the first nav item.
@@ -95,8 +97,9 @@ export function NavigationDrawer({
             <div className="flex h-12 shrink-0 items-center border-b border-border-subtle px-3">
               <InlineProjectTitle
                 title={projectTitle}
+                readOnly={!canEditSpace}
                 {...titleEdit}
-                showRenameHint
+                showRenameHint={canEditSpace}
                 className="focus-ring flex min-h-11 min-w-0 flex-1 items-center gap-2 rounded-md px-2 text-left text-sm font-semibold hover:bg-ink-fill"
                 inputClassName="min-h-11 px-2 text-sm font-semibold"
               />

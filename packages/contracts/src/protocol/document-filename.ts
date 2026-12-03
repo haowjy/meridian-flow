@@ -1,5 +1,5 @@
+import type { AddressParts } from "../address.js";
 import { agentsLocationOf } from "../agents/location.js";
-import type { ContextUriScheme } from "../context-uri.js";
 import { readSegment, withSegmentName } from "./entry-segment.js";
 import {
   classifyFiletype,
@@ -69,12 +69,13 @@ export function parseDocumentFilename(
 }
 
 export function documentFilenameAt(
-  scheme: ContextUriScheme,
-  path: string,
+  address: AddressParts,
   options: { sourceExtension?: string } = {},
 ): DocumentFilenameResult {
+  const { path } = address;
   const leaf = readSegment(path.slice(path.lastIndexOf("/") + 1)).name;
-  const location = agentsLocationOf(scheme, path);
+  if (address.mount.kind === "space" && path === "AGENTS.md") return sourceFilename(leaf);
+  const location = agentsLocationOf(address);
   if (!location || location.path === "") return parseDocumentFilename(leaf, options);
   return sourceFilename(leaf);
 }
@@ -115,11 +116,11 @@ export function splitExtension(filename: string): { name: string; extension: str
 }
 
 export function entryExtension(entry: {
-  kind: "folder" | "document" | "file";
+  kind: "folder" | "document" | "file" | "mount";
   name: string;
   filetype?: string | null;
 }): string {
-  if (entry.kind === "folder") return "";
+  if (entry.kind === "folder" || entry.kind === "mount") return "";
   if (entry.kind === "file" || entry.filetype === "source")
     return splitExtension(entry.name).extension.toLowerCase();
   const parsed = parseDocumentFilename(entry.name);

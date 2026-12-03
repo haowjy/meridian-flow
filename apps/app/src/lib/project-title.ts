@@ -2,7 +2,7 @@ import { msg } from "@lingui/core/macro";
 
 import { i18n } from "./i18n";
 
-const DEFAULT_PROJECT_TITLE_MSG = msg`Untitled project`;
+const DEFAULT_PROJECT_TITLE_MSG = msg`Untitled space`;
 
 export function defaultProjectTitle(): string {
   return i18n._(DEFAULT_PROJECT_TITLE_MSG);

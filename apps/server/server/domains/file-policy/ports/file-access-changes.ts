@@ -5,12 +5,15 @@ import type { WorkId } from "@meridian/contracts/runtime";
 export type FileAccessChange =
   | { workId: WorkId; closed?: ClosedOwnerWhy }
   | { rootThreadId: string; closed?: ClosedOwnerWhy }
-  | { projectId: string }
+  | { projectId: string; userId?: string }
   | { documentId: string };
 
 export function fileAccessChangeKey(change: FileAccessChange): string {
   if ("workId" in change) return ownerAccessKey({ workId: change.workId });
-  if ("projectId" in change) return projectAccessKey(change.projectId);
+  if ("projectId" in change)
+    return change.userId
+      ? memberAccessKey(change.projectId, change.userId)
+      : projectAccessKey(change.projectId);
   if ("documentId" in change) return documentAccessKey(change.documentId);
   return ownerAccessKey({ rootThreadId: change.rootThreadId });
 }
@@ -21,6 +24,10 @@ export function ownerAccessKey(owner: { workId: string } | { rootThreadId: strin
 
 export function projectAccessKey(projectId: string): string {
   return loroRoomName({ kind: "tree", list: { kind: "project", projectId } });
+}
+
+export function memberAccessKey(projectId: string, userId: string): string {
+  return `space-member:${projectId}:${userId}`;
 }
 
 export function documentAccessKey(documentId: string): string {

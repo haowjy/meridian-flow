@@ -2,8 +2,7 @@ import { userActor } from "@meridian/project-tree";
 import { useMemo } from "react";
 import { useAccountId } from "@/client/account/account-context";
 import { TreeActions } from "@/core/project-tree/tree-actions";
-import { type TreeVersion, useTreeVersion } from "@/core/project-tree/tree-version";
-import { useClosedOwners } from "./closed-owners";
+import { LIVE_VERSION, type TreeVersion, useTreeVersion } from "@/core/project-tree/tree-version";
 import { useTreeList } from "./useProjectTree";
 
 export function useTreeActions(
@@ -11,7 +10,7 @@ export function useTreeActions(
   version?: TreeVersion,
 ): TreeActions {
   const shown = useTreeVersion();
-  const acting = version ?? shown;
+  const acting = list.kind === "account" ? LIVE_VERSION : (version ?? shown);
   const accountId = useAccountId();
   const ref = useMemo(
     () =>
@@ -23,15 +22,13 @@ export function useTreeActions(
     [list.kind, accountId, list.kind === "project" ? list.projectId : null],
   );
   const { session } = useTreeList(ref);
-  const closed = useClosedOwners(list.kind === "project" ? (list.projectId ?? "") : "");
   return useMemo(
     () =>
       new TreeActions(
         () => session,
         userActor(accountId),
         () => acting,
-        closed,
       ),
-    [session, accountId, acting, closed],
+    [session, accountId, acting],
   );
 }

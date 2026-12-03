@@ -1,7 +1,7 @@
-import { addressScheme } from "@meridian/contracts/context-uri";
 import type { ProjectContextTreeScheme } from "@meridian/contracts/protocol";
 import { useMemo } from "react";
 import type { TreeView } from "@/core/project-tree/tree-view";
+import { treeRouteLocation } from "@/lib/tree-address";
 import { useImportsSnapshot, useOptionalImports } from "./ImportProvider";
 import { type ImportedTree, type PendingRow, plainTree, withPendingRoots } from "./tree-rows";
 export function useImportedTree(
@@ -19,7 +19,7 @@ export function useImportedTree(
       if (
         summary.projectId !== projectId ||
         !summary.root ||
-        addressScheme(summary.destination.folderUri) !== scheme
+        treeRouteLocation(summary.destination.folderUri)?.scheme !== scheme
       )
         continue;
       const draw = coordinator?.observeRoot(

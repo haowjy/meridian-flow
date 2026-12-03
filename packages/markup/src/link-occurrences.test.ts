@@ -19,7 +19,7 @@ import {
 } from "./links.js";
 
 const holder: LinkHolder = {
-  uri: "manuscript://book/ch1.md",
+  uri: "manuscript/book/ch1.md",
   projectId: "p1",
   view: { kind: "live" },
 };
@@ -32,9 +32,9 @@ const id = {
 };
 const documents = new Map<string, CatalogDocument>(
   [
-    [id.ch2, "manuscript://book/ch2.md"],
-    [id.map, "manuscript://assets/map.png"],
-    [id.fig, "manuscript://assets/fig.png"],
+    [id.ch2, "manuscript/book/ch2.md"],
+    [id.map, "manuscript/assets/map.png"],
+    [id.fig, "manuscript/assets/fig.png"],
   ].map(([documentId = "", uri = ""]) => [
     documentId,
     {
@@ -69,7 +69,7 @@ const scope: DocumentLinkScope = {
       link,
       holder,
       resolveStoredLink(link, resolveStoredLinkAddress(link, holder.uri), catalog),
-      "manuscript-root",
+      "space-root",
     );
   },
 };
@@ -79,7 +79,7 @@ const image = (src: string, ref: string | null, width: number | null = null) =>
   schema.node("image", { src, alt: "Map", title: null, ref, width });
 
 it("aligns parse spans with walk order for links, images, figures and table anchors", () => {
-  const ch2 = link("manuscript://book/old-ch2.md", `doc:${id.ch2}`);
+  const ch2 = link("/manuscript/book/old-ch2.md", `doc:${id.ch2}`);
   const stored = [
     paragraph(
       t("See "),
@@ -88,14 +88,14 @@ it("aligns parse spans with walk order for links, images, figures and table anch
       t(", "),
       t("the web", [link("https://example.com")]),
       t(" and "),
-      image("manuscript://assets/old-map.png", `doc:${id.map}`),
+      image("/manuscript/assets/old-map.png", `doc:${id.map}`),
     ),
     schema.node("paragraph", { level: 2 }, [
-      t("Ahead", [link("manuscript://book/ch12.md#top", `ahead:${id.open}`)]),
+      t("Ahead", [link("/manuscript/book/ch12.md#top", `ahead:${id.open}`)]),
     ]),
     listItem({}, t("Lin", [link("../kb.md")])),
     schema.node("figure", {
-      src: "manuscript://assets/old-fig.png",
+      src: "/manuscript/assets/old-fig.png",
       alt: "Fig",
       caption: "",
       ref: `doc:${id.fig}`,
@@ -106,12 +106,12 @@ it("aligns parse spans with walk order for links, images, figures and table anch
           paragraph(
             t("in table", [ch2]),
             t(" "),
-            image("manuscript://assets/old-map.png", `doc:${id.map}`),
+            image("/manuscript/assets/old-map.png", `doc:${id.map}`),
           ),
         ]),
       ]),
     ]),
-    paragraph(image("manuscript://assets/old-map.png", `doc:${id.map}`, 40)),
+    paragraph(image("/manuscript/assets/old-map.png", `doc:${id.map}`, 40)),
   ];
   const codec = mdxCodec({ schema, components });
   const text = codec.serialize(stored, scope);
@@ -139,13 +139,13 @@ it("aligns parse spans with walk order for links, images, figures and table anch
   const rows: [string, string][] = [
     ["link run across marks", "[chapter **two**](ch2.md)"],
     ["external link", "[the web](https://example.com)"],
-    ["inline image", "![Map](assets/map.png)"],
+    ["inline image", "![Map](/manuscript/assets/map.png)"],
     ["ahead link in a heading", "[Ahead](ch12#top)"],
     ["no-ref link in a list", "[Lin](../kb.md)"],
-    ["figure", '<Figure src="assets/fig.png" alt="Fig" caption="" />'],
+    ["figure", '<Figure src="/manuscript/assets/fig.png" alt="Fig" caption="" />'],
     ["table anchor", tableText],
     ["table image", tableText],
-    ["sized image", '<img src="assets/map.png" alt="Map" width="40" />'],
+    ["sized image", '<img src="/manuscript/assets/map.png" alt="Map" width="40" />'],
   ];
   expect.soft(parsed.spans, "one span per occurrence").toHaveLength(occurrences.length);
   rows.forEach(([name, expected], index) => {
@@ -154,7 +154,7 @@ it("aligns parse spans with walk order for links, images, figures and table anch
   });
 
   const emptyRef = [
-    paragraph(t("two", [link("manuscript://book/ch2.md", "")]), image("assets/map.png", "")),
+    paragraph(t("two", [link("/manuscript/book/ch2.md", "")]), image("assets/map.png", "")),
   ];
   expect
     .soft(
@@ -167,7 +167,7 @@ it("aligns parse spans with walk order for links, images, figures and table anch
   const atAddress = { ...catalog, documentAt: () => documents.get(id.ch2) ?? null };
   const malformed = [
     paragraph(
-      t("two", [link("manuscript://book/ch2.md", "doc:malformed")]),
+      t("two", [link("/manuscript/book/ch2.md", "doc:malformed")]),
       image("assets/map.png", "doc:malformed"),
     ),
   ];
@@ -192,8 +192,8 @@ it("aligns parse spans with walk order for links, images, figures and table anch
       "malformed ref is gone, never its address",
     )
     .toEqual([
-      { ref: "doc:malformed", address: "manuscript://book/ch2.md" },
-      { ref: "doc:malformed", address: "manuscript://assets/map.png" },
+      { ref: "doc:malformed", address: "manuscript/book/ch2.md" },
+      { ref: "doc:malformed", address: "assets/map.png" },
     ]);
 
   const assets = createHolderLinkScope(holder, {
@@ -203,7 +203,7 @@ it("aligns parse spans with walk order for links, images, figures and table anch
       asset === id.map
         ? { kind: "path", path: "assets/map.png" }
         : asset === id.ch2
-          ? { kind: "last", uri: "manuscript://assets/old map.png" }
+          ? { kind: "last", uri: "manuscript/assets/old map.png" }
           : null,
     assetFor: () => null,
   });
@@ -219,13 +219,13 @@ it("aligns parse spans with walk order for links, images, figures and table anch
   const uploadText = mdxCodec({ schema, components }).serializeBlock(uploads[0], assets).trim();
   expect
     .soft(uploadText, "the model sees addresses, never the id")
-    .toBe("![Map](assets/map.png), ![Map](<manuscript://assets/old map.png>) and ![Map]()");
+    .toBe("![Map](assets/map.png), ![Map](</manuscript/assets/old map.png>) and ![Map]()");
   expect.soft(uploadText, "no upload id on the wire").not.toMatch(/asset:/);
   expect
     .soft(spelledLinks(uploads, assets), "an upload shows its identity where it is spelled")
     .toEqual([
-      { ref: `asset:${id.map}`, address: "manuscript://assets/map.png" },
-      { ref: `asset:${id.ch2}`, address: "manuscript://assets/old map.png" },
+      { ref: `asset:${id.map}`, address: "assets/map.png" },
+      { ref: `asset:${id.ch2}`, address: "manuscript/assets/old map.png" },
       { ref: `asset:${id.fig}`, address: "" },
     ]);
 
@@ -236,7 +236,7 @@ it("aligns parse spans with walk order for links, images, figures and table anch
       holderUri: holder.uri,
       documentFor: () => null,
       folderFor: (uri) =>
-        uri === "manuscript://book/Act 1"
+        uri === "manuscript/book/Act 1"
           ? { folderId: id.folder, uri, readable: true, nameable: true }
           : null,
       mint: () => `ahead:${id.open}`,
@@ -251,7 +251,7 @@ it("aligns parse spans with walk order for links, images, figures and table anch
       {
         kind: "folder",
         ref: `folder:${id.folder}`,
-        href: "manuscript://book/Act 1/",
+        href: "/manuscript/book/Act 1/",
       },
     ],
     [
@@ -259,7 +259,7 @@ it("aligns parse spans with walk order for links, images, figures and table anch
       "link",
       {
         kind: "folder-address",
-        href: "manuscript://book/Missing/",
+        href: "/manuscript/book/Missing/",
       },
     ],
     [
@@ -268,8 +268,8 @@ it("aligns parse spans with walk order for links, images, figures and table anch
       {
         kind: "ahead",
         ref: `ahead:${id.open}`,
-        href: "manuscript://assets/50%25.png",
-        address: "manuscript://assets/50%.png",
+        href: "/assets/50%25.png",
+        address: "assets/50%.png",
       },
     ],
     [
@@ -278,8 +278,8 @@ it("aligns parse spans with walk order for links, images, figures and table anch
       {
         kind: "ahead",
         ref: `ahead:${id.open}`,
-        href: "manuscript://book/chapter.",
-        address: "manuscript://book/chapter.",
+        href: "/manuscript/book/chapter.",
+        address: "manuscript/book/chapter.",
       },
     ],
   ];
@@ -299,5 +299,5 @@ it("aligns parse spans with walk order for links, images, figures and table anch
       ),
       "preloaded source addresses",
     )
-    .toEqual([{ kind: "document", uri: "manuscript://assets/50%.png", suffix: "" }]);
+    .toEqual([{ kind: "document", uri: "assets/50%.png", suffix: "" }]);
 });

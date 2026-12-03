@@ -1,5 +1,6 @@
+import { parseToolAddress } from "@meridian/contracts/address";
 import { validateContextEntryName } from "@meridian/contracts/context-entry-validation";
-import { parseContextUri } from "@meridian/contracts/context-uri";
+import { sourcePathOf } from "@meridian/contracts/protocol";
 import { useCallback, useState } from "react";
 import { useProjectTreeViews } from "@/client/query/useProjectTree";
 import { useTreeActions } from "@/client/query/useTreeActions";
@@ -12,11 +13,7 @@ import { makeFolders, type TreeActions } from "@/core/project-tree/tree-actions"
 import { useTreeVersion } from "@/core/project-tree/tree-version";
 import type { TreeView } from "@/core/project-tree/tree-view";
 
-const CREATABLE_LINK_SCHEMES = [
-  "manuscript",
-  "kb",
-  "user",
-] as const satisfies readonly CreatableLinkScheme[];
+const CREATABLE_LINK_SCHEMES = ["space", "home"] as const satisfies readonly CreatableLinkScheme[];
 
 export type LinkCreationTarget = {
   scheme: CreatableLinkScheme;
@@ -26,9 +23,10 @@ export type LinkCreationTarget = {
 
 export function linkCreationTarget(address: string | null): LinkCreationTarget | null {
   if (!address) return null;
-  const parsed = parseContextUri(address);
-  if (!parsed.ok) return null;
-  const { scheme, path } = parsed.value;
+  const parsed = parseToolAddress(address);
+  const location = parsed && sourcePathOf(parsed);
+  if (!location) return null;
+  const { scheme, path } = location;
   if (!isCreatableLinkScheme(scheme)) return null;
   const folders = path.split("/");
   const leaf = folders.pop();
@@ -56,7 +54,7 @@ export function useCreateLinkedDocument(projectId: string | null): CreateLinkedD
   const create = useCallback(
     (target: LinkCreationTarget) => {
       const tree = trees[target.scheme].tree;
-      const actions = target.scheme === "user" ? accountActions : projectActions;
+      const actions = target.scheme === "home" ? accountActions : projectActions;
       const made = tree && createAt(tree, actions, target);
       setFailed(made === null);
       return made;

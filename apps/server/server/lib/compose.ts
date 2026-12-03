@@ -1,6 +1,8 @@
 import { meridianErrorFromSystem } from "@meridian/contracts/errors";
 import type { ThreadId, TurnId } from "@meridian/contracts/runtime";
+import type { ThreadKind } from "@meridian/contracts/threads";
 import type { Database } from "@meridian/database";
+import type { ModelInfo } from "@meridian-flow/runtime/gateway";
 import type { MockScriptQueue } from "@meridian-flow/runtime/gateway/mock";
 import { createQuickJsRunner } from "@meridian-flow/runtime/script/quickjs";
 import { createStripeCustomerProvisioner } from "../domains/billing/adapters/drizzle/stripe-customer-provisioner.js";
@@ -21,7 +23,6 @@ import {
 import { createDrizzleContextImportReveal } from "../domains/context/adapters/drizzle-import-reveal.js";
 import {
   type ChatUploads,
-  type ContextSources,
   createAgentFilesHints,
   createAgentLevelFiles,
   createChatUploadVerifier,
@@ -31,7 +32,6 @@ import {
   createDocumentRevisions,
   createDrizzleChatUploads,
   createDrizzleChatUploadsOwners,
-  createDrizzleContextSources,
   createDrizzleDocumentLinkHistory,
   createDrizzleDocumentLinkScopes,
   createDrizzleDocumentPropertiesReader,
@@ -42,10 +42,12 @@ import {
   createDrizzleScratchLineages,
   createDrizzleUploadIdentityPort,
   createDrizzleUploadIntakeRepository,
+  createExtractToSpace,
   createFigureAssetService,
   createProductionUnifiedContextPortFactory,
   createProjectHints,
   createProjectWakeHub,
+  createSpaceMounts,
   createUploadIntake,
   type DocumentLinkResolver,
   type DocumentPropertiesReader,
@@ -65,8 +67,8 @@ import type { ExportDocumentReader } from "../domains/export/ports/export-docume
 import {
   createDrizzleFileFacts,
   createFileAccess,
-  createOwnerFileGrants,
   createPgFileAccessChanges,
+  createSpaceMemberGrants,
   type FileAccess,
   type FileAccessChanges,
   type PgFileAccessChanges,
@@ -94,6 +96,7 @@ import {
   emitEvent,
   unknownToEventPayload,
 } from "../domains/observability/index.js";
+import { createOutputs, type Outputs } from "../domains/outputs/index.js";
 import {
   type AgentRevisionStore,
   type BoundAgentCatalog,
@@ -113,6 +116,7 @@ import {
   createDrizzleProjectRepository,
   createDrizzleProjectWorkAuthorityResolver,
   createDrizzleProjectWorkRepository,
+  createDrizzleSpaceSharing,
   createDrizzleUserRepository,
   createDrizzleWorkPurger,
   createWorkProjectionMutation,
@@ -136,6 +140,7 @@ import {
   activatedSkillAuthorizer,
   type CommandResolver,
   type ConnectionsPort,
+  cacheColdAt,
   createChildRunCoordinator,
   createChildRunDriver,
   createCommandRecovery,
@@ -196,7 +201,10 @@ import {
 } from "../domains/storage/index.js";
 import { createDrizzleEventJournalReader } from "../domains/threads/adapters/drizzle/event-reader.js";
 import { createDrizzleEventJournalWriter } from "../domains/threads/adapters/drizzle/event-writer.js";
-import { createDrizzleRepositories } from "../domains/threads/adapters/drizzle/index.js";
+import {
+  createDrizzleChatStateReader,
+  createDrizzleRepositories,
+} from "../domains/threads/adapters/drizzle/index.js";
 import { readThreadActivity } from "../domains/threads/domain/thread-activity.js";
 import {
   createDrizzleTopPrimaryChatResolver,
@@ -225,6 +233,7 @@ import {
   type DocumentAddressResolver,
   type DocumentTrash,
   type LinkAheadRegistry,
+  loadChatUploadRows,
   type TreeListStore,
   type TreeReader,
 } from "../domains/tree/index.js";
@@ -236,6 +245,7 @@ import { createAgentPresence } from "./agent-presence.js";
 import { resolveDebugPathsEnabled, resolveObsVerbose } from "./env.js";
 import { createGatewayFromEnv } from "./gateway/create-from-env.js";
 import { createInstrumentedGateway } from "./gateway/instrumented-gateway.js";
+import { compactionPolicyFor as catalogCompactionPolicyFor } from "./gateway/model-catalog.js";
 import {
   agentModelUnavailableReasons,
   compactionSummarizerModel,
@@ -267,6 +277,7 @@ import { resolveWorkMembership } from "./work-attachment.js";
 
 export type AppServices = {
   projectExport: ProjectExport;
+  outputs: Outputs;
   imports(projectId: string, userId: string): ImportService;
   openImports(userId: string): Promise<import("@meridian/contracts").ImportSummary[]>;
   importOrganizer: ImportOrganizer;
@@ -274,6 +285,7 @@ export type AppServices = {
   liveDocuments: Pick<TreeReader, "findById">;
   gateway: ModelDiscovery;
   promptHintsFor: typeof registryPromptHintsFor;
+  compactionPolicyFor: typeof catalogCompactionPolicyFor;
   threadRepos: ThreadRepositories;
   journalReader: EventJournalReader;
   journalWriter: EventJournalWriter;
@@ -283,8 +295,9 @@ export type AppServices = {
   loroGateway: Pick<LoroGateway, "connect" | "message" | "close">;
   commands: CommandStore;
   treeLists: TreeListStore;
+  spaceMounts: ReturnType<typeof createSpaceMounts>;
+  extractToSpace: ReturnType<typeof createExtractToSpace>;
   contextPorts: UnifiedContextPortFactory;
-  contextSources: ContextSources;
   documentTrash: DocumentTrash;
   projectContextAvailability: ProjectContextAvailabilityPort;
   documentAddresses: DocumentAddressResolver;
@@ -293,6 +306,7 @@ export type AppServices = {
   linkScopes: DocumentLinkScopes;
   projects: ProjectBootstrapRepository;
   projectRepo: ProjectRepository;
+  spaceSharing: ReturnType<typeof createDrizzleSpaceSharing>;
   users: UserRepository;
   workRepo: ProjectWorkRepository;
   workAuthorityResolver: ProjectWorkAuthorityResolver;
@@ -401,6 +415,8 @@ export async function createProductionApp(input: {
   const liveTestModel = environment.LIVE_TEST_MODEL || undefined;
   const promptHintsFor: AppServices["promptHintsFor"] = (id) =>
     registryPromptHintsFor(liveTestModel ?? id);
+  const compactionPolicyFor: AppServices["compactionPolicyFor"] = (id) =>
+    catalogCompactionPolicyFor(liveTestModel ?? id);
   const builtins = await readBuiltinPackages(defaultModel);
   const gateway = createInstrumentedGateway(rawGateway, {
     sink: eventSink,
@@ -414,9 +430,8 @@ export async function createProductionApp(input: {
   const givenAddresses = createDrizzleGivenAddresses(db);
   const backgroundTasks = processDetachedWork;
   const threadWorkContextChanged = createDrizzleWorkContextRefreshPublisher(db);
-  const projectWakeHub = createProjectWakeHub();
+  const projectWakeHub = createProjectWakeHub(db);
   const projectContextAvailability = createDrizzleProjectContextAvailability(db, eventSink);
-  const contextSources = createDrizzleContextSources(db);
   const projectHints = createProjectHints(projectWakeHub);
   const workProjectionMutation = createWorkProjectionMutation({
     db,
@@ -430,16 +445,35 @@ export async function createProductionApp(input: {
   const linkAheadRegistry = createDrizzleLinkAheadRegistry(db, { eventSink });
   const organizeWake = createOrganizeWakeHub();
   const fileAccessChanges = createPgFileAccessChanges({ db, eventSink });
+  const treeLists = createDrizzleTreeListStore({
+    db,
+    arrivals: linkAheadRegistry,
+    recountAtCommit: (project, owners) => workProjectionMutation.recountAtCommit(project, owners),
+    liveChangedUnder: (draftIds) => workProjectionMutation.liveChangedUnder(draftIds),
+    fileAccessChanges,
+  });
   const lineageScratch = createDrizzleLineageScratchLifecycle(db, linkAheadRegistry, {
     fileAccessChanges,
     hints: projectHints,
   });
+  const modelsByProviderAndId = new Map<string, ModelInfo>();
+  for (const model of gateway.listModels()) {
+    modelsByProviderAndId.set(`${model.provider}:${model.id}`, model);
+  }
+  const chatStateReader = createDrizzleChatStateReader(
+    db,
+    (modelId, provider, kind: ThreadKind, requestStartMs) => {
+      const model = modelsByProviderAndId.get(`${provider}:${modelId}`) ?? null;
+      const coldMs = cacheColdAt(model, kind, requestStartMs);
+      return coldMs === null ? null : new Date(coldMs).toISOString();
+    },
+  );
   const threadRepos = createDrizzleRepositories(
     db,
     workProjectionMutation,
     lineageScratch,
     threadWorkContextChanged,
-    statusReader,
+    chatStateReader,
   );
   const journalReader = createDrizzleEventJournalReader(db);
   const journalWriter = createDrizzleEventJournalWriter(db);
@@ -448,6 +482,7 @@ export async function createProductionApp(input: {
   let workRepo: ProjectWorkRepository;
   const projectRepo = createDrizzleProjectRepository({
     db,
+    treeLists,
     fileAccessChanges,
     ensureNoWork: (projectId) => workRepo.ensureNoWork(projectId),
   });
@@ -517,7 +552,7 @@ export async function createProductionApp(input: {
   const readPermission = (threadId: ThreadId) => readChainPermission(chainDeps, threadId);
   const fileAccess = createFileAccess({
     facts: createDrizzleFileFacts(db),
-    grants: createOwnerFileGrants(),
+    grants: createSpaceMemberGrants(db),
     readAgentChain: readChain,
   });
   const objectRelease = createObjectRelease({
@@ -530,13 +565,6 @@ export async function createProductionApp(input: {
         payload: { key, error },
       });
     },
-  });
-  const treeLists = createDrizzleTreeListStore({
-    db,
-    arrivals: linkAheadRegistry,
-    recountAtCommit: (project, owners) => workProjectionMutation.recountAtCommit(project, owners),
-    liveChangedUnder: (draftIds) => workProjectionMutation.liveChangedUnder(draftIds),
-    fileAccessChanges,
   });
   const linkScopes = createDrizzleDocumentLinkScopes({
     db,
@@ -572,6 +600,17 @@ export async function createProductionApp(input: {
       },
     },
   });
+  const spaceMounts = createSpaceMounts(db, treeLists);
+  const extractToSpace = createExtractToSpace({
+    db,
+    projects: projectRepo,
+    tree: treeLists,
+    mounts: spaceMounts,
+    fileAccess,
+    documentSync,
+    objectStore,
+    release: objectRelease,
+  });
   const contextPorts = createProductionUnifiedContextPortFactory({
     topPrimaryChats: createDrizzleTopPrimaryChatResolver(db),
     links: linkScopes,
@@ -580,12 +619,11 @@ export async function createProductionApp(input: {
     treeLists,
     drafts: documentSync.drafts,
     pendingDraft: workProjectionMutation,
-    sourceHints: projectHints,
     copy: { documentSync, objectStore, release: objectRelease },
   });
   const uploadIntake = createUploadIntake({
     repository: createDrizzleUploadIntakeRepository(db, projectHints),
-    content: createContextUploadContentPort(contextPorts),
+    content: createContextUploadContentPort(db, documentSync),
     objectStore,
     release: objectRelease,
     eventSink,
@@ -665,12 +703,13 @@ export async function createProductionApp(input: {
   });
   const tree = createTreeReader(db);
   const documentLinks = createDocumentLinkResolver({
-    sources: contextSources,
+    db,
     tree,
     workAuthorityResolver,
     history: createDrizzleDocumentLinkHistory(db),
     lineages: createDrizzleScratchLineages(db),
     chats: createDrizzleChatUploadsOwners(db),
+    uploadAt: async (at) => (await loadChatUploadRows(db, at))[0],
   });
   const { service: billing, usagePolicy: billingUsage } = billingDomain;
   const rateSource = registryTokenRateSource();
@@ -728,10 +767,13 @@ export async function createProductionApp(input: {
           .findById(threadId)
           .then((thread) => {
             if (thread)
-              projectWakeHub.publish({
-                type: "project-chats-hint",
-                projectId: thread.projectId,
-              });
+              return projectWakeHub.publish(
+                {
+                  type: "project-chats-hint",
+                  projectId: thread.projectId,
+                },
+                thread.visibility === "space" ? undefined : thread.userId,
+              );
           })
           .catch((error) =>
             emitEvent(eventSink, {
@@ -992,8 +1034,9 @@ export async function createProductionApp(input: {
     chatMedia,
     records: admissionRecords,
     availability: projectContextAvailability,
-    async threadProject(threadId) {
-      return (await threadRepos.threads.findById(threadId as never))?.projectId ?? null;
+    async threadProject(threadId, actorUserId) {
+      return (await requireThreadOwner(threadRepos, threadId, actorUserId, { send: true }))
+        .projectId;
     },
     verifyChatUpload: createChatUploadVerifier({
       identities: uploadIdentity,
@@ -1052,6 +1095,7 @@ export async function createProductionApp(input: {
         .prefixCacheStateFor,
       modelRequestDebug,
       toolRegistry,
+      compactionPolicyFor,
       config: { model: summarizerModel },
     }),
     headSeq: (id: ThreadId) => threadEventHub.headSeq(id),
@@ -1094,6 +1138,7 @@ export async function createProductionApp(input: {
     agentCatalog,
     toolRegistry,
     workContext,
+    listSpaceMounts: spaceMounts.list,
     connections,
     childRunCoordinator,
     billingUsage,
@@ -1106,6 +1151,7 @@ export async function createProductionApp(input: {
     handoffBriefs: handoffBriefStopper,
     mediaResolver,
     promptHintsFor,
+    compactionPolicyFor,
   };
   const orchestrator = createOrchestrator(orchestratorDeps);
   runner = orchestrator;
@@ -1127,10 +1173,19 @@ export async function createProductionApp(input: {
   });
 
   const app: AppServices = {
+    outputs: createOutputs({
+      modelCall,
+      db,
+      projects: projectRepo,
+      tree: treeLists,
+      collab: documentSync,
+      objects: objectStore,
+    }),
     projectExport: createProjectExport({
       snapshot: createDrizzleExportSnapshotStore(db),
       pendingDocuments: {
-        count: (projectId) => documentSync.draftReview.pendingDocumentCount(projectId),
+        count: (projectId, accountId) =>
+          documentSync.draftReview.pendingDocumentCount(projectId, accountId),
       },
       documents: exportDocumentsFrom(documentSync),
       files: fileAccess,
@@ -1138,6 +1193,7 @@ export async function createProductionApp(input: {
     }),
     gateway,
     promptHintsFor,
+    compactionPolicyFor,
     loroGateway,
     threadRepos,
     journalReader,
@@ -1152,6 +1208,8 @@ export async function createProductionApp(input: {
     documentSync,
     commands: createCommandStore(db),
     treeLists,
+    spaceMounts,
+    extractToSpace,
     liveDocuments: tree,
     contextPorts,
     openImports: (userId) => listOpenImports(db, userId),
@@ -1167,7 +1225,6 @@ export async function createProductionApp(input: {
         },
         projectId,
       ),
-    contextSources,
     documentTrash,
     projectContextAvailability,
     documentAddresses: createDocumentAddressResolver({
@@ -1179,6 +1236,11 @@ export async function createProductionApp(input: {
     linkScopes,
     projects,
     projectRepo,
+    spaceSharing: createDrizzleSpaceSharing({
+      db,
+      projects: projectRepo,
+      changes: fileAccessChanges,
+    }),
     users,
     workRepo,
     workAuthorityResolver,
@@ -1267,6 +1329,9 @@ export async function createProductionApp(input: {
 
 function exportDocumentsFrom(documents: Pick<CollabDomain, "readForExport">): ExportDocumentReader {
   return {
-    readForExport: (documentId, scope) => documents.readForExport(documentId, scope),
+    async readForExport(documentId, scope) {
+      const result = await documents.readForExport(documentId, scope);
+      return result.ok ? { ok: true, value: result.value.markdown } : result;
+    },
   };
 }

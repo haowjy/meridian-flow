@@ -3,7 +3,8 @@
 A writer asks the model for a chapter, watches it work, then reviews what it drafted and applies it
 or throws it away. In Draft mode the model's writes land in the chat's draft: its tree changes (new
 documents, renames, moves, deletes) and, per document, a fork room of the text, which the writer
-opens and edits as the draft and a press applies to Live or discards.
+opens and edits as the draft and a press applies to Live or discards. Your files is outside
+the Work and stays live.
 
 ## Pick the Work
 
@@ -47,18 +48,18 @@ frozen chat lineage works the same way: restore a chat to see the change.
 
 ## Find the changes
 
-Does: opens the Changes tab in the sidebar, which appears in the strip while there are drafts to review.
+Does: opens Space files in the sidebar, where a collapsible Changes section appears above the folder tree while there are drafts to review (the Space files tab icon shows the pending count badge).
 
-Sees: the Work's drafted documents with a pending count, and "Apply all" and "Discard all", with the same two on each row. A folder the Work changes heads the documents under it ("New", "Was Arc 2", "Moving into Book One"), with × and ✓ for all of them; a new document's row says where it lands ("New in Manuscript/Arc 3"); a change that cannot land says why in a red line, and still does after Apply. Under None it lists the drafts of the open chat only. When the picked Work has nothing to review and another Work does, the empty list names that Work and its count, and picking it switches the sidebar to it.
+Sees: the Work's drafted documents with "Apply all" and "Discard all" on the Changes header, and the same two on each row. A folder the Work changes heads the documents under it ("New", "Was Arc 2", "Moving into Book One"), with × and ✓ for all of them; a new document's row says where it lands ("New in Manuscript/Arc 3"); a change that cannot land says why in a red line, and still does after Apply. Under None it lists the drafts of the open chat only. When the picked Work has nothing to review and another Work does, a quiet row above the tree names that Work and its count, and picking it switches the sidebar to it.
 
 - Map: [draft-review](../app-documents.md#draft-review), [collab](../server-documents.md#collab)
 - Machines: [Draft review](../../../apps/app/src/features/draft-review/.context/state-machines.md)
 
 ## See the Work's tree
 
-Does: picks the Work's draft in the sidebar's version chip beside Changes, which reads "Live" (offered while the Work has pending changes).
+Does: picks the Work's draft in the sidebar's version chip at the right of the top strip, which reads "Live" (offered while the Work has pending changes).
 
-Sees: every sidebar source turns to the Work's tree on a grey review ground, at once (the browser replays it from its copy of the list), and the open page switches to its draft if it has one. A click opens a document on its draft; a rename, move or new document goes into the Work's draft. The chip now reads "Draft"; picking Live in it brings back live, and the page with it. On Live, a jade dot marks each row the Work changes, and a page the Work drafts opens live with its chip neutral and a jade dot; the chip's menu lists the draft. Picking a version in the chip, or opening a change from Changes, moves the toggle with it. Links in a draft and its chat open files the draft adds, even after they move. Apply makes a draft target reachable in Live. Undo of Apply returns it to the draft, so the Live link waits again; Discard makes the draft link wait too. Ctrl+Z in the sidebar takes back the writer's latest tree change in the source on screen, made in the view on screen; a change someone has changed since is skipped with a notice.
+Sees: the project's sidebar tree turns to the Work's draft at once (the browser replays it from its copy of the list), and the open page switches to its draft if it has one. A click opens a document on its draft; a rename, move or new document goes into the Work's draft. Your files stays Live. The chip now reads "Draft"; picking Live in it brings back live, and the page with it. On Live, a jade dot marks each row the Work changes, and a page the Work drafts opens live with its chip neutral; the chip's menu lists the draft. Picking a version in the chip, or opening a change from the inline Changes section, moves the toggle with it. Links in a draft and its chat open files the draft adds, even after they move. Apply makes a draft target reachable in Live. Undo of Apply returns it to the draft, so the Live link waits again; Discard makes the draft link wait too. Ctrl+Z in the sidebar takes back the writer's latest tree change in the source on screen, made in the view on screen; a change someone has changed since is skipped with a notice.
 
 - Map: [draft-review](../app-documents.md#draft-review), [collab](../server-documents.md#collab), [project](../app.md#project), [core-tree-list](../app-core.md#core-tree-list)
 - Machines: [Draft review](../../../apps/app/src/features/draft-review/.context/state-machines.md), [Sidebar version](../../../apps/app/src/features/project/.context/tree-version-state-machine.md)
@@ -85,11 +86,13 @@ Sees: after Apply, the Work's tree changes (a move, a rename, a new document) an
 
 Does: presses Undo on the reply's receipt, the card that lists every document the reply wrote. There is no Redo: to get it back, ask the model to write it again.
 
-Sees: what the reply wrote is reversed, wherever it now is. The receipt stays.
+Sees: live edits go back. If the Draft reply touched Your files, it groups those rows under
+“Landed live in Your files” and one Undo takes back both its live and still-pending draft edits.
+The receipt stays.
 
 ## Undo turn
 
-Does: on a Draft chat's reply, presses "Undo turn" on its receipt (one per draft the reply wrote in, in place of the receipt's Undo, which keeps only what the reply did in Live), or opens one of its chapters there.
+Does: on a Draft chat's reply, presses "Undo turn" on its receipt (one per draft the reply wrote in, unless the receipt offers the combined Undo for a reply that edited Your files), or opens one of its chapters there.
 
 Sees: a chapter opens in Review changes at the reply's edit. Undo turn takes back what the reply did in the draft, by the one Undo rule: its text, and its renames, moves and deletes still waiting there; what the writer already applied stays in the manuscript, and a document the reply made in the draft goes to Trash. The button shows while the reply has something there to take back. The receipt then reads "Undone" with an Undo, in every tab and after a reload, and says nothing about what stayed; Ctrl+Z in the chapter or in the sidebar takes it back too, as for any press.
 

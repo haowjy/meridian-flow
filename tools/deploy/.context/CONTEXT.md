@@ -43,6 +43,10 @@ answers 403 to a request lacking a matching `X-Meridian-Origin-Auth` header, whi
 and 503 naming the variable to every request while `INGRESS_ORIGIN_SECRET` is unset. Railway's edge routes by hostname, so
 the custom domain is reachable around Cloudflare and the lock is what keeps Access in front; it fails closed. `apps/app/src/server/ingress-routes.test.ts` keeps its
 paths in step with `api-route-ownership.ts`, and the Dockerfiles' Node version in step with `.tool-versions`.
+Ingress overwrites `X-Meridian-Client-IP` with Cloudflare's client address for
+the public comment quota. The app server must stay private: it trusts that
+header only on staging and production, where the origin lock establishes
+that the request came through Cloudflare.
 
 ## Runtime assumptions
 

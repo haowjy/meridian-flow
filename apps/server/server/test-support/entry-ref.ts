@@ -1,8 +1,15 @@
+import { parseToolAddress } from "@meridian/contracts/address";
 import type { ContextEntryRef, ContextSiblingPosition } from "@meridian/contracts/protocol";
-import { storedFilename } from "@meridian/contracts/protocol";
+import { sourcePathOf, storedFilename } from "@meridian/contracts/protocol";
 import { childrenOf } from "@meridian/project-tree";
-import { type ContextPort, contextAreaOf, type WriteProvenance } from "../domains/context/index.js";
+import { type ContextPort, sourceRootOf, type WriteProvenance } from "../domains/context/index.js";
 import type { TreeScope } from "../domains/context/ports/context-adapter.js";
+
+function contextAreaOf(uri: string): string {
+  const address = parseToolAddress(uri);
+  const source = address && sourcePathOf(address);
+  return address && source ? sourceRootOf(address) : uri;
+}
 
 export async function entryAt(
   port: Pick<ContextPort, "stat" | "list">,
@@ -76,7 +83,7 @@ export function moveTo(
   options: MoveToOptions,
 ) {
   const area = contextAreaOf(to);
-  const names = to.slice(area.length).split("/");
+  const names = (parseToolAddress(to)?.path ?? "").split("/");
   const leaf = names.pop();
   return port.treeCommand(area, {
     ...(options.origin ? { origin: options.origin } : {}),

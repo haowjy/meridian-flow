@@ -15,7 +15,6 @@ export function SourcePane({
   title,
   actions,
   search,
-  bar,
   notice,
   drop,
   children,
@@ -24,12 +23,10 @@ export function SourcePane({
   title?: string;
   actions?: ReactNode;
   search?: ReactNode;
-  bar?: ReactNode;
   notice?: ReactNode;
   drop?: SourceDrop;
   children: ReactNode;
 }) {
-  const scroller = useRef<HTMLDivElement>(null);
   return (
     <DropRegion state={drop?.dropState ?? "idle"} className="flex min-h-0 flex-1 flex-col">
       <div {...drop?.dropProps} className="flex min-h-0 flex-1 flex-col">
@@ -47,19 +44,25 @@ export function SourcePane({
             ) : undefined
           }
         />
-        {bar ? <div className="mx-2 flex shrink-0 items-center justify-end pb-1">{bar}</div> : null}
-        {/* biome-ignore lint/a11y/noStaticElementInteractions: scrolling at the edges while dragging. */}
-        <div
-          ref={scroller}
-          onDragOver={(event) => {
-            if (dragPayloadKind(Array.from(event.dataTransfer.types)) !== "none")
-              dragEdgeScroll(scroller.current, event.clientY);
-          }}
-          className="flex min-h-0 flex-1 flex-col overflow-y-auto overflow-x-hidden pb-2"
-        >
-          {children}
-        </div>
+        <SidebarScroll>{children}</SidebarScroll>
       </div>
     </DropRegion>
+  );
+}
+
+function SidebarScroll({ children }: { children: ReactNode }) {
+  const scroller = useRef<HTMLDivElement>(null);
+  return (
+    // biome-ignore lint/a11y/noStaticElementInteractions: scrolling at the edges while dragging.
+    <div
+      ref={scroller}
+      onDragOver={(event) => {
+        if (dragPayloadKind(Array.from(event.dataTransfer.types)) !== "none")
+          dragEdgeScroll(scroller.current, event.clientY);
+      }}
+      className="flex min-h-0 flex-1 flex-col overflow-y-auto overflow-x-hidden pb-2"
+    >
+      {children}
+    </div>
   );
 }

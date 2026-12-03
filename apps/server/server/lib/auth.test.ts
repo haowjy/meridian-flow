@@ -112,7 +112,7 @@ function createTestProjectBootstrap(): {
       projectId: randomUUID() as ProjectId,
       documentId: randomUUID() as never,
       manuscriptSourceId: randomUUID() as never,
-      uri: "manuscript://chapter-1.md" as never,
+      uri: "manuscript/chapter-1.md" as never,
     };
   }
 

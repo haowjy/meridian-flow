@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { compactionPolicyFor } from "../../../lib/gateway/model-catalog.js";
 import { useRollbackTestDatabase } from "../../../test-support/drizzle-reset.js";
 import { seedThreadProject } from "../../../test-support/thread-fixtures.js";
 import { createDrizzleRepositoriesForTest } from "../../../test-support/thread-repositories.js";
@@ -64,6 +65,7 @@ describe("assembleNextTurnContext invoked skill tool", () => {
       if (!current) throw new Error("Thread missing");
       return assembleNextTurnContext({
         promptHintsFor: () => [],
+        compactionPolicyFor,
         thread: current,
         turns: [],
         blocks: [],
@@ -153,6 +155,7 @@ describe("assembleNextTurnContext agentless overlay freeze", () => {
       if (!current) throw new Error("Thread missing");
       return assembleNextTurnContext({
         promptHintsFor: () => [],
+        compactionPolicyFor,
         thread: current,
         turns: [],
         blocks: [],

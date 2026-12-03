@@ -15,7 +15,7 @@ export const projectListCommand: CommandSpec = {
     ctx.out.result(projects, (value) =>
       value.length === 0
         ? "(no projects)"
-        : value.map((project) => `${project.id}  ${project.slug}  ${project.title}`).join("\n"),
+        : value.map((project) => `${project.id}  ${project.title}`).join("\n"),
     );
     return undefined;
   },

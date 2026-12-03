@@ -54,9 +54,7 @@ beforeEach(async () => {
       conformanceUserValues(OWNER, "deletion-owner"),
       conformanceUserValues(OTHER, "deletion-other"),
     ]);
-  await db
-    .insert(schema.projects)
-    .values({ id: PROJECT, userId: OWNER, name: "Story", slug: "story" });
+  await db.insert(schema.projects).values({ id: PROJECT, userId: OWNER, name: "Story" });
   await db.insert(schema.works).values({
     id: WORK,
     projectId: PROJECT,
@@ -262,9 +260,8 @@ describe("root creation policy shared by POST /api/threads and POST /api/project
   it("conceals an id whose creator owns no part of its project", async () => {
     const { create } = await fixture();
     await database.current
-      .update(schema.projects)
-      .set({ userId: OTHER })
-      .where(eq(schema.projects.id, PROJECT));
+      .delete(schema.spaceMembers)
+      .where(eq(schema.spaceMembers.spaceId, PROJECT));
     const live = JSON.stringify(await failure(() => create()));
     await deleteFixture("thread");
     expect(JSON.stringify(await failure(() => create()))).toBe(live);

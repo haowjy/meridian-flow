@@ -7,15 +7,31 @@ import {
 } from "./document-href.js";
 
 it.each([
-  ["manuscript://v/scenes/base.md", "manuscript://other/next.md", "../../other/next.md"],
-  ["manuscript://x/base.md", "manuscript://x", "../x"],
-  ["scratch://@w1/notes/base.md", "scratch://@w1/Gate.md", "../Gate.md"],
-  ["scratch://@w1/base.md", "scratch://@w2/Gate.md", "scratch://@w2/Gate.md"],
-  ["scratch://@c12/notes/base.md", "scratch://@c12/Gate.md", "../Gate.md"],
-  ["scratch://@c12/one.md", "scratch://@c40/two.md", "scratch://@c40/two.md"],
+  ["manuscript/v/scenes/base.md", "manuscript/other/next.md", "../../other/next.md"],
+  ["manuscript/x/base.md", "manuscript/x", "../x"],
   [
-    "manuscript://other/base.md",
-    "manuscript://volume 1/100% ready#final?.md",
+    ".meridian/works/w1/scratch/notes/base.md",
+    ".meridian/works/w1/scratch/Gate.md",
+    "/.meridian/works/w1/scratch/Gate.md",
+  ],
+  [
+    ".meridian/works/w1/scratch/base.md",
+    ".meridian/works/w2/scratch/Gate.md",
+    "/.meridian/works/w2/scratch/Gate.md",
+  ],
+  [
+    ".meridian/chats/c12/scratch/notes/base.md",
+    ".meridian/chats/c12/scratch/Gate.md",
+    "/.meridian/chats/c12/scratch/Gate.md",
+  ],
+  [
+    ".meridian/chats/c12/scratch/one.md",
+    ".meridian/chats/c40/scratch/two.md",
+    "/.meridian/chats/c40/scratch/two.md",
+  ],
+  [
+    "manuscript/other/base.md",
+    "manuscript/volume 1/100% ready#final?.md",
     "../volume 1/100%25 ready%23final%3F.md",
   ],
 ])("round-trips %s → %s as %s", (holder, target, href) => {
@@ -24,15 +40,15 @@ it.each([
 });
 
 it.each([
-  ["Kb://cast/Lin%20Feng.md#bio", "kb://cast/Lin Feng.md", "#bio"],
+  ["Kb://cast/Lin%20Feng.md#bio", "kb/cast/Lin Feng.md", "#bio"],
   [
     "chapter%23draft%3F.md?view=outline#scene",
-    "manuscript://v/chapter#draft?.md",
+    "manuscript/v/chapter#draft?.md",
     "?view=outline#scene",
   ],
-  ["foo/bar://x.md", "manuscript://v/foo/bar:/x.md", ""],
+  ["foo/bar://x.md", "manuscript/v/foo/bar:/x.md", ""],
 ])("resolves %s without mistaking authority or encoded path for syntax", (href, uri, suffix) => {
-  expect(resolveDocumentHref(href, "manuscript://v/base.md")).toEqual({
+  expect(resolveDocumentHref(href, "manuscript/v/base.md")).toEqual({
     kind: "document",
     uri,
     suffix,
@@ -40,19 +56,19 @@ it.each([
 });
 
 it.each([
-  ["", "manuscript://base.md"],
-  ["/chapter.md", "manuscript://base.md"],
-  ["https://example.com/chapter.md", "manuscript://base.md"],
+  ["", "manuscript/base.md"],
+  ["//chapter.md", "manuscript/base.md"],
+  ["https://example.com/chapter.md", "manuscript/base.md"],
   ["chapter.md", null],
-  ["../../chapter.md", "manuscript://v/base.md"],
-  ["../c40/plan.md", "scratch://@c12/one.md"],
-  ["bad%escape.md", "manuscript://base.md"],
-  ["chapter%2Fscene.md", "manuscript://base.md"],
+  ["../../../chapter.md", "manuscript/v/base.md"],
+  ["../c40/plan.md", ".meridian/chats/c12/scratch/one.md"],
+  ["bad%escape.md", "manuscript/base.md"],
+  ["chapter%2Fscene.md", "manuscript/base.md"],
 ])("rejects invalid document destination %s", (href, holder) => {
   expect(resolveDocumentHref(href, holder)).toBeNull();
 });
 
-it.each(["manuscript://"])("never spells non-document %s", (target) => {
+it.each(["./", "~/"])("never spells non-document %s", (target) => {
   expect(() => spellDocumentHref(null, { kind: "document", uri: target })).toThrow(RangeError);
 });
 
@@ -70,13 +86,17 @@ it.each([
 
 it("canonicalizes only the written path's filename", () => {
   expect(documentPathKey("book.md/chapter.TXT")).toBe("book.md/chapter");
-  expect(resolveDocumentHref("kb://World/100%25/%23draft/", null)).toEqual({
+  expect(resolveDocumentHref("/kb/World/100%25/%23draft/", null)).toEqual({
     kind: "folder",
-    uri: "kb://World/100%/#draft",
+    uri: "kb/World/100%/#draft",
     suffix: "",
   });
-  expect(spellDocumentHref(null, { kind: "folder", uri: "kb://World/100%/#draft" })).toBe(
-    "kb://World/100%25/%23draft/",
+  expect(spellDocumentHref(null, { kind: "folder", uri: "kb/World/100%/#draft" })).toBe(
+    "/kb/World/100%25/%23draft/",
   );
-  expect(resolveDocumentHref("manuscript://", null)).toBeNull();
+  expect(resolveDocumentHref("/manuscript/", null)).toEqual({
+    kind: "folder",
+    uri: "manuscript",
+    suffix: "",
+  });
 });

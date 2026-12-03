@@ -1,6 +1,6 @@
 # core/tree-list
 
-The browser's copy of a project's tree list (or the account's, for `user://`): a `LoroDoc`
+The browser's copy of a Space, account or Scratch list: a `LoroDoc`
 plus its sync status, per list, per account. Every screen that shows a name or a place reads it
 through `client/query/useProjectTree.ts` (a source's tree from the replay) and writes it through
 `core/project-tree/tree-actions.ts` (records appended to this copy).
@@ -18,6 +18,9 @@ through `client/query/useProjectTree.ts` (a source's tree from the replay) and w
   `session.replay(view)` is a view's replay (live by default, or live then a Work's pending records) once per version, shared by every reader. Each session
   the registry opens is watched for the server bouncing the account's own records
   (`core/project-tree/tree-bounces.ts`): a `dropped` stamp that arrives after the stored copy was read.
+- Only a Space list replays drafts. A Scratch surface opens the owner's list; the project
+  catalog can read an already open Scratch list, but does not open them all. Uploads read
+  the chat uploads query instead.
 - Closing a session destroys its transport and frees its docs, the replaced ones included.
 - `window.__meridianTreeList` (dev builds) opens a list and reads its replay for a browser run.
 

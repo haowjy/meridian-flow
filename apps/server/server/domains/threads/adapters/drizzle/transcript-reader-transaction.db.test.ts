@@ -43,7 +43,6 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
         id: PROJECT_ID,
         userId: USER_ID,
         name: "Transcript transaction",
-        slug: "transcript-transaction",
       });
       await db.insert(schema.threads).values({
         rootThreadId: THREAD_ID,

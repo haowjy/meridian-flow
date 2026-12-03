@@ -6,7 +6,7 @@ import type {
 } from "@meridian/contracts/works";
 import type { ProjectRepository } from "./ports/project-repository.js";
 import type { WorkRepository } from "./ports/work-repository.js";
-import { requireProjectOwner } from "./project-access.js";
+import { requireSpaceRole } from "./project-access.js";
 
 export async function listWorkCatalog(
   deps: {
@@ -20,7 +20,7 @@ export async function listWorkCatalog(
   requestId = crypto.randomUUID(),
 ): Promise<WorksSnapshot> {
   return deps.works.readSnapshot(async () => {
-    await requireProjectOwner({ projects: deps.projects }, input.projectId, input.userId);
+    await requireSpaceRole({ projects: deps.projects }, input.projectId, input.userId, "read");
     const identity = await deps.works.snapshotIdentity(input.projectId);
     const [works, noWork] = await Promise.all([
       deps.works.listByProject(input.projectId, { includeDeleted: true, lifecycle: "all" }),

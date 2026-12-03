@@ -2,17 +2,9 @@
 
 ## Recently opened landing
 
-Code-local nice-to-haves for `RecentDocumentsLanding.tsx`, the recorder in
-`recent-documents-api.ts`, and the device record those surfaces read. Nothing
-here is a known defect.
+Code-local nice-to-haves for the recents recorder in `recent-documents-api.ts`
+and the device record those surfaces read. Nothing here is a known defect.
 
-- A confirmed-empty list still shows skeletons for one round trip when the query
-  refetches, because `staleTime: 0` plus default `refetchOnWindowFocus` refetches
-  a list the writer is already looking at. The first-run screen is replaced by
-  the "Recently opened" chrome and skeletons, then snaps back. Tighten only if
-  the flicker shows up in use: treat an empty fetch as unsettled only when the
-  query is invalidated (`getQueryState(accountQueryKeys.recentDocuments(projectId))`), and
-  leave a plain stale refetch on the first-run copy.
 - The cap is per account, not per project (`USER_RECENT_DOCUMENTS_CAP`), so a
   writer who interleaves projects can see a short list in one of them: the 50
   newest opens account-wide may not cover it. Per-project pruning needs the
@@ -20,7 +12,7 @@ here is a known defect.
   up in use.
 - An upload opens in a dialog, not main, so no such document is recorded today; omit that
   scheme from the list if one ever is.
-- Nothing asserts that every scheme in `CONTEXT_URI_SCHEMES` is resolvable by
+- Nothing asserts that every scheme in `PROJECT_CONTEXT_TREE_SCHEMES` is resolvable by
   `document-address`, which is the one axis where recents' listability and
   context's addressability can genuinely diverge: a listed but unaddressable
   scheme shows a row that opens onto nothing. A table test over the scheme list

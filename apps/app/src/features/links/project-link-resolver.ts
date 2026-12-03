@@ -3,10 +3,11 @@ import {
   parseLinkRef,
   resolveStoredLink,
   resolveStoredLinkAddress,
+  titleFromPath,
 } from "@meridian/contracts";
-import { documentTitleFromUri, parseContextUri } from "@meridian/contracts/context-uri";
+import { parseToolAddress } from "@meridian/contracts/address";
 import type { ResolvedDocumentLink } from "@meridian/contracts/protocol";
-
+import { isProjectContextTreeScheme, sourcePathOf } from "@meridian/contracts/protocol";
 import { resolveDocumentLinks } from "@/client/api/document-links-api";
 import type { LinkSettlements } from "@/client/link-settlements";
 import {
@@ -45,8 +46,9 @@ export function createProjectLinkResolver(
 ): InternalLinkResolver {
   const { projectId, workId, draftId, rootThreadId, chatThreadId, baseUri, holderDocumentId } =
     scope;
-  const memo = settlements.forProject(projectId, index.resolutionEpoch);
+  const memo = settlements.forProject(projectId, index.resolutionEpoch, index.revision);
   const catalog = createProjectLinkCatalog(projectId, index, memo);
+  const successorAnswers = new Map<string, DocumentAnswer>();
   const indexedAnswer = (documentId: string) => {
     const document = catalog.indexed(documentId);
     const answer = document ? documentAnswer(document) : null;
@@ -59,6 +61,13 @@ export function createProjectLinkResolver(
     local({ ref, target }) {
       if (target.kind === "external" || (target.kind === "relative" && !baseUri)) return UNASKED;
       const parsed = parseLinkRef(ref);
+      // A draft-only placement can also be a draft surviving a Live deletion.
+      if (
+        draftId &&
+        parsed?.kind === "doc" &&
+        catalog.indexed(parsed.documentId)?.presence === "draft"
+      )
+        return { kind: "ask", provisional: null };
       if (draftId && parsed?.kind === "ahead") {
         const settled = memo.get(parsed.aheadId);
         const target = settled ? catalog.indexed(settled) : null;
@@ -68,6 +77,11 @@ export function createProjectLinkResolver(
       const address = resolveStoredLinkAddress(link, baseUri);
       const resolution = resolveStoredLink(link, address, catalog);
       let provisional: DocumentAnswer | null = null;
+      if (resolution.kind !== "document" && parsed?.kind === "doc") {
+        const successor = memo.successor(parsed.documentId);
+        const answer = successor && successorAnswers.get(successor);
+        if (answer) return answered(answer);
+      }
       if (resolution.kind === "gone") return answered(GONE);
       if (resolution.kind === "folder") {
         const folder = catalog.indexedFolder(resolution.folder.folderId);
@@ -108,11 +122,18 @@ export function createProjectLinkResolver(
       return response.answers.map((answer, at) => {
         if (!answer) return null;
         const question = questions[at];
-        const ahead = parseLinkRef(question?.ref);
+        const ref = parseLinkRef(question?.ref);
         const settledOn = settlementOf(answer);
-        if (ahead?.kind === "ahead" && settledOn !== undefined && (!draftId || settledOn !== null))
-          memo.learn(ahead.aheadId, settledOn);
-        return serverAnswer(answer);
+        if (ref?.kind === "ahead" && settledOn !== undefined && (!draftId || settledOn !== null))
+          memo.learn(ref.aheadId, settledOn);
+        const resolved = serverAnswer(answer);
+        if (ref?.kind === "doc") {
+          if (resolved?.state === "document" && resolved.document.documentId !== ref.documentId) {
+            memo.learnSuccessor(ref.documentId, resolved.document.documentId);
+            successorAnswers.set(resolved.document.documentId, resolved);
+          } else if (answer.state === "gone") memo.learnSuccessor(ref.documentId, null);
+        }
+        return resolved;
       });
     },
   };
@@ -122,15 +143,19 @@ function serverAnswer(answer: DocumentLinkAnswer): LinkAnswer | null {
   switch (answer.state) {
     case "document": {
       const { document } = answer;
-      const found = documentAnswer({
-        documentId: document.id,
-        title: document.title,
-        uri: document.uri,
-        workId: document.workId,
-        rootThreadId: document.rootThreadId ?? undefined,
-      });
-      if (found && document.file) found.document.file = document.file;
-      return found && answer.inDraft && answer.draft ? { ...found, draft: answer.draft } : found;
+      if (!isProjectContextTreeScheme(document.scheme)) return null;
+      const { id, rootThreadId, chatThreadId, ...location } = document;
+      return {
+        state: "document",
+        document: {
+          ...location,
+          scheme: document.scheme,
+          documentId: id,
+          ...(rootThreadId ? { rootThreadId } : {}),
+          ...(chatThreadId ? { chatThreadId } : {}),
+        },
+        ...(answer.inDraft && answer.draft ? { draft: answer.draft } : {}),
+      };
     }
     case "folder":
       return {
@@ -165,13 +190,13 @@ function documentAnswer(document: LinkableDocument): DocumentAnswer | null {
 }
 
 function resolvedLink(document: LinkableDocument): ResolvedDocumentLink | null {
-  const parsed = parseContextUri(document.uri);
-  if (!parsed.ok) return null;
+  const parsed = parseToolAddress(document.uri);
+  const location = parsed && sourcePathOf(parsed);
+  if (!location) return null;
   return {
     documentId: document.documentId,
-    title: documentTitleFromUri(document.uri) ?? document.title,
-    scheme: parsed.value.scheme,
-    path: parsed.value.path,
+    title: titleFromPath(location.path) ?? document.title,
+    ...location,
     uri: document.uri,
     workId: document.workId,
     ...(document.rootThreadId ? { rootThreadId: document.rootThreadId } : {}),

@@ -1,6 +1,6 @@
 import { t } from "@lingui/core/macro";
 import { Trans } from "@lingui/react/macro";
-import { parseContextUri } from "@meridian/contracts";
+import { parseToolAddress } from "@meridian/contracts/address";
 import { LORO_JOIN_ERROR } from "@meridian/contracts/protocol";
 import type { Editor, EditorOptions } from "@tiptap/core";
 import { EditorContent } from "@tiptap/react";
@@ -24,7 +24,7 @@ import { useAfterPaintRelease, usePaintPending } from "@/components/app/PaintHol
 import type { DocumentSession, DocumentSessionSnapshot } from "@/core/editor/document-session";
 import { editorReferenceNode } from "@/core/editor/extensions/at-reference";
 import { imageCaretTarget, openImagePicker } from "@/core/editor/images";
-import { isLinkDocumentScheme, linkAheadAddress } from "@/core/editor/links";
+import { isLinkDocumentAddress, linkAheadAddress } from "@/core/editor/links";
 import { registerLiveRangeEditor } from "@/core/editor/live-range-navigation-runtime";
 import { type EditorMountIdentity, useMountedEditor } from "@/core/editor/mounted-editor";
 import { holdPictureCapThroughKeyboard } from "@/core/editor/objects";
@@ -73,6 +73,7 @@ type SessionEditorProps = {
   session: DocumentSession;
   surfaceOptions: EditorSurfaceOptions;
   holderUri?: string | null;
+  mountAlias?: string;
   focusKey?: string;
   inMain?: boolean;
 };
@@ -157,6 +158,7 @@ function ActiveSessionEditorView({
   focusKey,
   inMain = false,
   holderUri: reviewHolderUri,
+  mountAlias,
   draftId = null,
   snapshot,
 }: ActiveSessionEditorViewProps) {
@@ -188,17 +190,16 @@ function ActiveSessionEditorView({
   const { noWork } = useWorks(projectId ?? "", { enabled: Boolean(projectId) });
   const version = draftId ? draftTreeVersion(draftId) : LIVE_VERSION;
   const holder = useProjectTrees(projectId ?? "", { version }).find(documentId);
-  const holderOwner = holder?.source.owner;
-  const linkRootThreadId = holderOwner?.kind === "lineage" ? holderOwner.rootThreadId : null;
+  const holderOwner = holder?.source.list;
+  const linkRootThreadId =
+    holderOwner?.kind === "lineage-scratch" ? holderOwner.rootThreadId : null;
   const linkWorkId = !holderOwner
     ? null
     : linkRootThreadId
       ? (noWork?.id ?? null)
-      : holderOwner.kind === "work"
+      : holderOwner.kind === "work-scratch"
         ? holderOwner.workId
-        : holderOwner.kind === "chat"
-          ? null
-          : (noWork?.id ?? null);
+        : (noWork?.id ?? null);
   const scope = useMemo<EditorScope>(
     () => ({
       projectId: projectId ?? null,
@@ -272,8 +273,8 @@ function ActiveSessionEditorView({
   const pasteTargets = useMemo(
     () =>
       linkableDocuments.documents.flatMap((document) => {
-        const parsed = parseContextUri(document.uri);
-        return parsed.ok && isLinkDocumentScheme(parsed.value.scheme)
+        const parsed = parseToolAddress(document.uri);
+        return parsed && isLinkDocumentAddress(parsed)
           ? [{ documentId: document.documentId, uri: document.uri }]
           : [];
       }),
@@ -385,6 +386,7 @@ function ActiveSessionEditorView({
   return (
     <EditorScopeProvider
       projectId={scope.projectId}
+      mountAlias={mountAlias}
       draftId={draftId}
       workId={scope.workId}
       rootThreadId={scope.rootThreadId}

@@ -523,7 +523,7 @@ export function createPostgresDocumentRooms(input: {
         .select({ projectId: drafts.projectId })
         .from(drafts)
         .where(eq(drafts.id, room.draftId));
-      if (!draft) return NOTHING_WRITTEN;
+      if (!draft || draft.projectId !== row?.projectId) return NOTHING_WRITTEN;
       draftProjectId = draft.projectId;
       requireWriteKeys({ projects: [draftProjectId] });
     }
@@ -549,19 +549,8 @@ export function createPostgresDocumentRooms(input: {
   }
 
   async function roomWriteKeys(room: DocumentRoom) {
-    const documentKeys = documentWriteKeys(db, room.documentId);
-    if (room.kind === "live") return documentKeys;
-    const [keys, [draft]] = await Promise.all([
-      documentKeys,
-      currentDrizzleDb(db)
-        .select({ projectId: drafts.projectId })
-        .from(drafts)
-        .where(eq(drafts.id, room.draftId)),
-    ]);
-    return {
-      projects: [...(keys.projects ?? []), ...(draft ? [draft.projectId] : [])],
-      accounts: keys.accounts,
-    };
+    const keys = await documentWriteKeys(db, room.documentId);
+    return room.kind === "live" ? keys : { projects: keys.projects };
   }
 
   async function save(loaded: Loaded, reason: string): Promise<void> {
@@ -1004,20 +993,18 @@ export function createPostgresDocumentRooms(input: {
             draftId: documentForks.draftId,
             documentId: documentForks.documentId,
             projectId: drafts.projectId,
-            userId: documents.userId,
           })
           .from(documentForks)
-          .innerJoin(documents, eq(documents.id, documentForks.documentId))
           .innerJoin(drafts, eq(drafts.id, documentForks.draftId))
           .where(or(lte(documentForks.checkedAt, cutoff), lte(documentForks.emptySince, cutoff)))
           .orderBy(documentForks.checkedAt)
           .limit(FORK_RETIRE_BATCH),
       );
       let retired = 0;
-      for (const { draftId, documentId, projectId, userId } of due) {
+      for (const { draftId, documentId, projectId } of due) {
         const room: ForkRoom = { kind: "fork", draftId, documentId };
         if (rooms.has(loroRoomName(room))) continue;
-        const writeKeys = { projects: [projectId], accounts: userId ? [userId] : [] };
+        const writeKeys = { projects: [projectId] };
         const gone = await runOutsideDrizzleTransaction(() =>
           runInDrizzleTransaction(db, { label: "room.retire_empty_fork", writeKeys }, async () => {
             const tx = currentDrizzleDb(db);

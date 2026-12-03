@@ -7,11 +7,15 @@ import {
   type ProjectContextTreeScheme,
   renderFilename,
   type StoredFilenameResult,
+  sourceAddress,
 } from "@meridian/contracts/protocol";
 import type { LucideIcon } from "lucide-react";
 import { FileCode, Folder } from "lucide-react";
 import { useDocumentSessionRegistry } from "@/client/account/account-context";
+import { scratchListOf } from "@/client/query/useProjectTree";
 import { type InlineEdit, useInlineEdit } from "@/components/ui/use-inline-edit";
+import { makeFolders } from "@/core/project-tree/tree-actions";
+import type { TreeView } from "@/core/project-tree/tree-view";
 import { writeFirstAgentText } from "@/features/agents/agent-file-template";
 import type { ContextCreateKind } from "./context-create-kind";
 import {
@@ -22,12 +26,15 @@ import {
 import { fileKindIcon } from "./context-file-icon";
 import { useEntryActions } from "./entry-drag/entry-actions";
 
+import { useScopeScratchSource } from "./use-scratch-trees";
+
 export type UseCreateEntryFormOptions = {
   projectId: string;
   scheme: ProjectContextTreeScheme;
   kind: ContextCreateKind;
   parentId: string;
   parent?: string;
+  tree?: TreeView;
   onDone: () => void;
   onCancel?: () => void;
   onCreated?: (node: string) => void;
@@ -44,16 +51,18 @@ export function useCreateEntryForm({
   kind,
   parentId,
   parent = "",
+  tree,
   onDone,
   onCancel = onDone,
   onCreated,
 }: UseCreateEntryFormOptions): CreateEntryForm {
   const actions = useEntryActions(projectId);
   const registry = useDocumentSessionRegistry();
+  const scratch = useScopeScratchSource(scheme === "scratch" ? projectId : "");
 
   const storeName = (typed: string): StoredFilenameResult => {
     const leaf = normalEntryName("folder", typed);
-    const parsed = documentFilenameAt(scheme, joinContextEntryPath(parent, leaf).slice(1));
+    const parsed = documentFilenameAt(sourceAddress(scheme, joinContextEntryPath(parent, leaf)));
     if (!parsed.ok) return storedDocumentName(typed);
     const { name, extension } = parsed.value;
     return { ok: true, name: renderFilename(name, extension), filename: parsed.value };
@@ -68,15 +77,23 @@ export function useCreateEntryForm({
       const filetype = stored?.filename.filetype ?? "markdown";
       if (stored && classifyFiletype(filetype).kind !== "tracked")
         throw new Error(t`This name can't be used. Try a different one.`);
-      const made = (scheme === "user" ? actions.account : actions.project).create({
-        parentId,
+      const list =
+        scheme === "scratch"
+          ? actions.inList(scratchListOf(scratch?.owner ?? {}) ?? undefined)
+          : scheme === "home"
+            ? actions.account
+            : actions.project;
+      const targetParentId =
+        !parentId && parent && tree ? makeFolders(tree, list, parent) : parentId;
+      const made = list.create({
+        parentId: targetParentId,
         name: stored?.name ?? typed,
         ...(kind === "folder"
           ? { kind: "folder" as const }
           : { kind: "document" as const, filetype }),
       });
       const path = joinContextEntryPath(parent, made.name);
-      const location = filetype === "source" ? agentsLocationOf(scheme, path.slice(1)) : null;
+      const location = filetype === "source" ? agentsLocationOf(sourceAddress(scheme, path)) : null;
       if (location) void writeFirstAgentText(registry, projectId, made.node, location.path);
       onCreated?.(made.node);
       onDone();

@@ -68,7 +68,7 @@ describe("thread send", () => {
             parentId: "root",
             aliases: [],
             path: ["notes"],
-            uri: "kb://notes",
+            uri: "kb/notes",
             provisionalName: false,
             name: "Notes",
             extension: "",
@@ -95,7 +95,7 @@ describe("thread send", () => {
             parentId: "root",
             aliases: [],
             path: ["cover.png"],
-            uri: "kb://cover.png",
+            uri: "kb/cover.png",
             provisionalName: false,
             name: "Cover",
             extension: "png",
@@ -112,17 +112,17 @@ describe("thread send", () => {
       "--skill",
       "revise",
       "--ref",
-      "kb://notes.md",
+      "kb/notes.md",
       "--ref",
-      "kb://cover.png",
+      "kb/cover.png",
       "--no-wait",
       "--json",
     );
     expect(result.code).toBe(EXIT.ok);
     expect(wire.requestsOf("other").map((request) => request.path)).toEqual([
       `/api/threads/${THREAD_ID}/skills`,
-      "/api/projects/22222222-2222-4222-8222-222222222222/context/kb/address?path=notes.md",
-      "/api/projects/22222222-2222-4222-8222-222222222222/context/kb/address?path=cover.png",
+      "/api/projects/22222222-2222-4222-8222-222222222222/context/space/address?path=kb%2Fnotes.md",
+      "/api/projects/22222222-2222-4222-8222-222222222222/context/space/address?path=kb%2Fcover.png",
     ]);
     expect(wire.bodiesOf("admit")).toEqual([
       {
@@ -132,13 +132,13 @@ describe("thread send", () => {
           {
             kind: "document",
             documentId: "notes-id",
-            uri: "kb://notes",
+            uri: "kb/notes",
             purpose: "reference",
           },
           {
             kind: "document",
             documentId: "image-id",
-            uri: "kb://cover.png",
+            uri: "kb/cover.png",
             purpose: "reference",
           },
         ],
@@ -154,18 +154,18 @@ describe("thread send", () => {
           {
             type: "reference",
             kind: "document",
-            text: "[Notes](kb://notes)",
+            text: "[Notes](/kb/notes)",
             documentId: "notes-id",
-            uri: "kb://notes",
+            uri: "kb/notes",
           },
           {
             type: "reference",
             kind: "document",
-            text: "[Cover](kb://cover.png)",
+            text: "[Cover](/kb/cover.png)",
             documentId: "image-id",
-            uri: "kb://cover.png",
+            uri: "kb/cover.png",
           },
-          { type: "image", documentId: "image-id", uri: "kb://cover.png" },
+          { type: "image", documentId: "image-id", uri: "kb/cover.png" },
         ],
       },
     ]);

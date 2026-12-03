@@ -3,10 +3,10 @@ import { CliError, usageError } from "../../core/cli-error";
 import { type CommandSpec, requirePositional, stringOption } from "../../core/command";
 import { resolveProjectId } from "../project/resolve";
 import { lookupPath, type OpenedTree, Trees } from "./tree-address";
-import { PROJECT_OPTION, type ResolvedUri, resolveUri } from "./uri";
+import { PROJECT_OPTION, type ResolvedUri, requireWritableMount, resolveUri } from "./uri";
 
 export async function deleteAt(opened: OpenedTree, target: ResolvedUri): Promise<string> {
-  const { node } = lookupPath(opened.list.replay(), opened.source, target.path);
+  const { node } = lookupPath(opened.list.replay(), target);
   if (!node) throw new CliError("not_found", `No live document at ${target.uri}`);
   if (node.kind === "folder")
     throw usageError(`${target.uri} is a folder; \`doc rm\` deletes documents`);
@@ -20,7 +20,7 @@ export const docRmCommand: CommandSpec = {
   args: "<uri>",
   route: "WS /ws/loro tree:project:<projectId> delete record",
   options: PROJECT_OPTION,
-  examples: ['./mf doc rm "manuscript://Chapter 1"'],
+  examples: ['./mf doc rm "manuscript/Chapter 1"'],
   async run(ctx) {
     const session = await ctx.session();
     const projectId = await resolveProjectId(session, stringOption(ctx, "project"));
@@ -31,6 +31,7 @@ export const docRmCommand: CommandSpec = {
       stringOption(ctx, "work"),
       stringOption(ctx, "chat"),
     );
+    requireWritableMount(target);
     const trees = new Trees(session, projectId);
     try {
       const documentId = await deleteAt(await trees.at(target), target);

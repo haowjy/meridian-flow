@@ -2,11 +2,11 @@ import type { DocumentId } from "@meridian/contracts/runtime";
 import { createDb } from "@meridian/database";
 import { conformanceUserValues } from "@meridian/database/__test-support__/db-fixtures";
 import {
-  contextSources,
   documents,
   linkAheadRefs,
   projects,
   threads,
+  treeLists,
   users,
 } from "@meridian/database/schema";
 import { LIVE as TREE_LIVE } from "@meridian/project-tree";
@@ -15,7 +15,7 @@ import { afterAll, beforeEach, describe, expect, it } from "vitest";
 import { useComposedRuntimes } from "../../../test-support/composed-runtime.js";
 import { draftTreeScenario } from "../../../test-support/draft-tree-scenario.js";
 import { deleteDrizzleRows } from "../../../test-support/drizzle-reset.js";
-import { treeListOfSource, treeSeeder } from "../../../test-support/tree-seed.js";
+import { requireTreeList, treeSeeder } from "../../../test-support/tree-seed.js";
 import { insertWorks } from "../../../test-support/work-rows.js";
 import { createScopedDocumentLinks } from "../../collab/domain/document-links-port.js";
 import { createLinkScopeObserver } from "../../collab/index.js";
@@ -99,7 +99,7 @@ if (!RUN) {
 
     const renameTarget = async (name: string, filetype?: string) =>
       treeSeeder(db).store.submit({
-        lists: [await treeListOfSource(db, SOURCE)],
+        lists: [await requireTreeList(db, SOURCE)],
         make: ([{ writer }]) => {
           writer.rename(TREE_LIVE, "system", TARGET, name, filetype);
         },
@@ -109,13 +109,10 @@ if (!RUN) {
       await deleteDrizzleRows(db, [users]);
       await db.insert(users).values(conformanceUserValues(USER, "document-link-scope"));
       await db.insert(projects).values([
-        { id: PROJECT, userId: USER, name: "Serial", slug: "serial" },
-        { id: OTHER_PROJECT, userId: USER, name: "Other", slug: "other" },
+        { treeListId: SOURCE, id: PROJECT, userId: USER, name: "Serial" },
+        { treeListId: OTHER_SOURCE, id: OTHER_PROJECT, userId: USER, name: "Other" },
       ]);
-      await db.insert(contextSources).values([
-        { id: SOURCE, projectId: PROJECT, slug: "manuscript" },
-        { id: OTHER_SOURCE, projectId: OTHER_PROJECT, slug: "manuscript" },
-      ]);
+
       await db.insert(threads).values({
         id: RETIRED_CHAT,
         projectId: PROJECT,
@@ -124,14 +121,7 @@ if (!RUN) {
         ref: "c1",
         deletedAt: new Date(),
       } as never);
-      await db.insert(contextSources).values({
-        id: RETIRED_SOURCE,
-        projectId: PROJECT,
-        rootThreadId: RETIRED_CHAT,
-        scope: "lineage",
-        slug: "scratch",
-        deletedAt: new Date(),
-      });
+      await db.insert(treeLists).values({ id: RETIRED_SOURCE, rootThreadId: RETIRED_CHAT });
       await insertWorks(db, {
         id: WORK,
         projectId: PROJECT,
@@ -144,61 +134,61 @@ if (!RUN) {
       const PNG = { storageKey: "img.png", mime: "image/png", size: 1 };
       const trash = async (sourceId: string, ...ids: string[]) =>
         seed.store.submit({
-          lists: [await treeListOfSource(db, sourceId)],
+          lists: [await requireTreeList(db, sourceId)],
           make: ([{ writer }]) => {
             for (const id of ids) writer.delete(TREE_LIVE, "system", id);
           },
         });
-      await seed.document(SOURCE, "part1/holder", { id: HOLDER });
-      await seed.document(SOURCE, "part1/target", { id: TARGET });
-      await seed.document(SOURCE, "gone", { id: DELETED });
-      await seed.document(SOURCE, "secret", { id: SECRET });
-      await seed.document(SOURCE, "notes", { id: NOTES });
-      await seed.document(SOURCE, "drafted", { id: DRAFTED, view: { draft: DRAFT } });
-      await seed.document(SOURCE, "staged", { id: STAGED, view: { draft: DRAFT } });
-      await seed.file(SOURCE, "part1/map.png", PNG, { id: MAP });
-      await seed.file(SOURCE, "seal.png", PNG, { id: SEAL });
-      await seed.file(SOURCE, "crest.png", PNG, { id: OLD_CREST });
+      await seed.document(SOURCE, "manuscript/part1/holder", { id: HOLDER });
+      await seed.document(SOURCE, "manuscript/part1/target", { id: TARGET });
+      await seed.document(SOURCE, "manuscript/gone", { id: DELETED });
+      await seed.document(SOURCE, "manuscript/secret", { id: SECRET });
+      await seed.document(SOURCE, "manuscript/notes", { id: NOTES });
+      await seed.document(SOURCE, "manuscript/drafted", { id: DRAFTED, view: { draft: DRAFT } });
+      await seed.document(SOURCE, "manuscript/staged", { id: STAGED, view: { draft: DRAFT } });
+      await seed.file(SOURCE, "manuscript/part1/map.png", PNG, { id: MAP });
+      await seed.file(SOURCE, "manuscript/seal.png", PNG, { id: SEAL });
+      await seed.file(SOURCE, "manuscript/crest.png", PNG, { id: OLD_CREST });
       await trash(SOURCE, DELETED, SEAL, OLD_CREST);
-      await seed.file(SOURCE, "crest.png", PNG, { id: CREST });
+      await seed.file(SOURCE, "manuscript/crest.png", PNG, { id: CREST });
       await db.insert(documents).values({ id: WRECK, projectId: PROJECT });
-      await seed.document(OTHER_SOURCE, "foreign", { id: FOREIGN });
+      await seed.document(OTHER_SOURCE, "manuscript/foreign", { id: FOREIGN });
       await seed.file(RETIRED_SOURCE, "sketch.png", PNG, { id: RETIRED_IMAGE });
       await db.insert(linkAheadRefs).values([
         {
           aheadId: SETTLED_AHEAD,
           projectId: PROJECT as never,
-          scheme: "manuscript",
-          path: "notes",
+          mount: "space",
+          path: "manuscript/notes",
           settledDocumentId: NOTES as never,
           settledAt: new Date(),
         },
         {
           aheadId: OPEN_AHEAD,
           projectId: PROJECT as never,
-          scheme: "manuscript",
-          path: "later",
+          mount: "space",
+          path: "manuscript/later",
         },
       ]);
     }
     it("preloads extension-omitted dotted names independently of other addresses", async () => {
       await renameTarget("config.json.toml", "text");
       for (const addresses of [
-        ["manuscript://part1/config.json"],
-        ["manuscript://part1/config.json", "manuscript://part1/config.json.toml"],
+        ["manuscript/part1/config.json"],
+        ["manuscript/part1/config.json", "manuscript/part1/config.json.toml"],
       ]) {
         await scopes.within({ documentId: HOLDER }, async () => {
           await scopes.prepare({ holders: [{ documentId: HOLDER, view: LIVE }], addresses });
           expect(
             scopes
               .holder({ documentId: HOLDER, view: LIVE })
-              .documentFor("manuscript://part1/config.json")?.documentId,
+              .documentFor("manuscript/part1/config.json")?.documentId,
           ).toBe(TARGET);
         });
       }
     });
     it("spells a preloaded historical ahead href canonically", async () => {
-      const href = "manuscript://book.md/Chapter 15.md?view=1#scene";
+      const href = "/manuscript/book.md/Chapter 15.md?view=1#scene";
       const stored = [[`ahead:${OPEN_AHEAD}`, href]] as const;
       await scopes.within({ documentId: HOLDER }, async () => {
         await scopes.prepare({
@@ -209,7 +199,7 @@ if (!RUN) {
           scopes.holder({ documentId: HOLDER, view: LIVE }).spellLink({ ref: stored[0][0], href }),
         ).toEqual({
           href: "../book.md/Chapter 15?view=1#scene",
-          address: "manuscript://book.md/Chapter 15",
+          address: "manuscript/book.md/Chapter 15",
         });
       });
     });
@@ -220,14 +210,14 @@ if (!RUN) {
       await db.close();
     });
 
-    it("answers ids, settlements and addresses in one prepare, spelling only readable targets in the project", async () => {
+    it("answers ids, settlements and addresses in one prepare, spelling readable targets in this Space or another", async () => {
       const stored = [
-        [`doc:${TARGET}`, "manuscript://stored"],
-        [`doc:${DELETED}`, "manuscript://stored"],
-        [`doc:${FOREIGN}`, "manuscript://stored"],
-        [`doc:${SECRET}`, "manuscript://stored"],
-        [`ahead:${SETTLED_AHEAD}`, "manuscript://notes"],
-        [`ahead:${OPEN_AHEAD}`, "manuscript://later"],
+        [`doc:${TARGET}`, "/manuscript/stored"],
+        [`doc:${DELETED}`, "/manuscript/stored"],
+        [`doc:${FOREIGN}`, "/manuscript/stored"],
+        [`doc:${SECRET}`, "/manuscript/stored"],
+        [`ahead:${SETTLED_AHEAD}`, "/manuscript/notes"],
+        [`ahead:${OPEN_AHEAD}`, "/manuscript/later"],
       ] as const;
       await scopes.within({ documentId: HOLDER }, async () => {
         await scopes.prepare({
@@ -242,40 +232,44 @@ if (!RUN) {
             `asset:${RETIRED_IMAGE}`,
           ]),
           addresses: [
-            "manuscript://part1/target",
-            "manuscript://part1/target.md.md",
-            "manuscript://part1/map.png",
-            "manuscript://part1/nowhere.png",
+            "manuscript/part1/target",
+            "manuscript/part1/target.md.md",
+            "manuscript/part1/map.png",
+            "manuscript/part1/nowhere.png",
           ],
         });
         const scope = scopes.holder({ documentId: HOLDER, view: LIVE });
-        const spell = (ref: string) => scope.spellLink({ ref, href: "manuscript://stored" }).href;
-        expect.soft(scope.holder.uri).toBe("manuscript://part1/holder");
+        const spell = (ref: string) => scope.spellLink({ ref, href: "/manuscript/stored" }).href;
+        expect.soft(scope.holder.uri).toBe("manuscript/part1/holder");
         expect.soft(spell(`doc:${TARGET}`), "live target, relative").toBe("target");
-        expect.soft(spell(`doc:${DELETED}`), "deleted").toBe("manuscript://stored");
-        expect.soft(spell(`doc:${FOREIGN}`), "other project").toBe("manuscript://stored");
-        expect.soft(spell(`doc:${SECRET}`), "unreadable").toBe("manuscript://stored");
+        expect.soft(spell(`doc:${DELETED}`), "deleted").toBe("/manuscript/stored");
+        expect
+          .soft(spell(`doc:${FOREIGN}`), "other Space")
+          .toBe("unmounted:Other/manuscript/foreign");
+        expect.soft(spell(`doc:${SECRET}`), "unreadable").toBe("/manuscript/stored");
         expect.soft(scope.resolve({ ref: `doc:${SECRET}`, href: "x" })).toEqual({ kind: "gone" });
         expect.soft(spell(`ahead:${SETTLED_AHEAD}`), "settled ahead").toBe("../notes");
         expect
           .soft(
-            scope.spellLink({ ref: `ahead:${OPEN_AHEAD}`, href: "manuscript://later" }).href,
+            scope.spellLink({ ref: `ahead:${OPEN_AHEAD}`, href: "/manuscript/later" }).href,
             "unsettled ahead keeps its address",
           )
           .toBe("../later");
         expect.soft(scope.isLive({ ref: `doc:${TARGET}`, href: "x" })).toBe(true);
-        expect.soft(scope.documentFor("manuscript://part1/target")?.documentId).toBe(TARGET);
-        expect.soft(scope.documentFor("manuscript://part1/target.md.md")?.documentId).toBe(TARGET);
+        expect.soft(scope.documentFor("manuscript/part1/target")?.documentId).toBe(TARGET);
+        expect.soft(scope.documentFor("manuscript/part1/target.md.md")?.documentId).toBe(TARGET);
         expect
           .soft(scope.spellSource({ src: `asset:${MAP}`, ref: null }).href)
-          .toBe("part1/map.png");
+          .toBe("manuscript/part1/map.png");
         const seal = scope.spellSource({ src: `asset:${SEAL}`, ref: null }).href;
-        expect.soft(seal, "sole deleted image").toBe("seal.png");
+        expect.soft(seal, "sole deleted image").toBe("manuscript/seal.png");
         expect.soft(scope.assetFor(seal), "its path binds back").toBe(SEAL);
         expect
           .soft(scope.spellSource({ src: `asset:${OLD_CREST}`, ref: null }), "path reused")
-          .toEqual({ href: "manuscript://crest.png", address: "manuscript://crest.png" });
-        expect.soft(scope.assetFor("crest.png"), "the live picture holds the path").toBe(CREST);
+          .toEqual({ href: "/manuscript/crest.png", address: "manuscript/crest.png" });
+        expect
+          .soft(scope.assetFor("/manuscript/crest.png"), "the live picture holds the path")
+          .toBe(CREST);
         for (const [asset, what] of [
           [MISSING_ASSET, "missing asset"],
           [FOREIGN, "another project's id"],
@@ -286,8 +280,11 @@ if (!RUN) {
             .toEqual({ href: "", address: null });
         expect
           .soft(scope.spellSource({ src: `asset:${RETIRED_IMAGE}`, ref: null }), "retired source")
-          .toEqual({ href: "scratch://@c1/sketch.png", address: "scratch://@c1/sketch.png" });
-        expect.soft(scope.assetFor("part1/map.png"), "known path").toBe(MAP);
+          .toEqual({
+            href: "/.meridian/chats/c1/scratch/sketch.png",
+            address: ".meridian/chats/c1/scratch/sketch.png",
+          });
+        expect.soft(scope.assetFor("/manuscript/part1/map.png"), "known path").toBe(MAP);
         expect.soft(scope.assetFor("part1/nowhere.png"), "unknown path").toBeNull();
         expect.soft(scope.assetFor("wreck.png"), "a hidden tombstone holds no path").toBeNull();
       });
@@ -307,7 +304,7 @@ if (!RUN) {
         await recorded.prepare({
           holders: [{ documentId: HOLDER, view: LIVE }],
           stored: holderBlocks([], [`asset:${MAP}`, `asset:${SEAL}`]),
-          addresses: ["manuscript://part1/map.png"],
+          addresses: ["manuscript/part1/map.png"],
         });
         const unloaded = recorded.holder({
           documentId: HOLDER,
@@ -317,22 +314,18 @@ if (!RUN) {
           href: "",
           address: null,
         });
-        expect.soft(unloaded.assetFor("part1/map.png")).toBeNull();
+        expect.soft(unloaded.assetFor("/manuscript/part1/map.png")).toBeNull();
         expect
           .soft(misses)
           .toEqual(
-            expect.arrayContaining([
-              `identity:${MAP}`,
-              `asset:${MAP}`,
-              "manuscript://part1/map.png",
-            ]),
+            expect.arrayContaining([`identity:${MAP}`, `asset:${MAP}`, "manuscript/part1/map.png"]),
           );
         misses.length = 0;
         const live = recorded.holder({ documentId: HOLDER, view: LIVE });
         expect
           .soft(live.spellSource({ src: `asset:${MAP}`, ref: null }).href)
-          .toBe("part1/map.png");
-        expect.soft(live.assetFor("seal.png")).toBe(SEAL);
+          .toBe("manuscript/part1/map.png");
+        expect.soft(live.assetFor("/manuscript/seal.png")).toBe(SEAL);
         expect.soft(misses).toEqual([]);
       });
       const registered: string[] = [];
@@ -351,7 +344,7 @@ if (!RUN) {
         await port.registerAhead([
           {
             ref: `ahead:${id(90)}`,
-            address: "manuscript://part1/new",
+            address: "manuscript/part1/new",
             holderProjectId: port.scopeFor(HOLDER, undefined).holder.projectId,
             view: LIVE,
           },
@@ -369,7 +362,7 @@ if (!RUN) {
       ];
       const chapter = await s.seedLive("chapter");
       await s.seedLive("notes");
-      const kael = await s.seedHidden(atlas, "lore/kael");
+      const kael = await s.seedHidden(atlas, "manuscript/lore/kael");
       const atlasDraft = await s.draftOf(atlas);
       await s.draftOf(beacon);
       await s.draftOf(cove);
@@ -378,14 +371,14 @@ if (!RUN) {
         const { answer } = await s.linkAnswer({
           view,
           ref: `doc:${kael}`,
-          href: "manuscript://stale",
-          baseUri: "manuscript://chapter",
+          href: "/manuscript/stale",
+          baseUri: "manuscript/chapter",
         });
         return answer.state === "document"
           ? [answer.inDraft, answer.draft?.draftId, answer.document.uri]
           : answer.state;
       };
-      const atAtlas = [true, atlasDraft.id, "manuscript://lore/kael"];
+      const atAtlas = [true, atlasDraft.id, "manuscript/lore/kael"];
       expect.soft(await named(atlas), "its own draft").toEqual(atAtlas);
       for (const view of ["live", cove, beacon] as const) {
         expect.soft(await named(view), "a view that does not show it names nothing").toBe("gone");
@@ -415,9 +408,9 @@ if (!RUN) {
           ...(holderUri ? { holderUri } : {}),
         };
       };
-      const SHIP = "manuscript://ship";
-      const ANCHOR = "manuscript://anchor";
-      const CHAPTER = "manuscript://chapter";
+      const SHIP = "/ship";
+      const ANCHOR = "/anchor";
+      const CHAPTER = "chapter";
       const inShip = { id: draftShip, inDraft: true };
       expect
         .soft(await read(atlas, unbound, SHIP, CHAPTER), "unbound: in a draft, in its draft")
@@ -437,10 +430,7 @@ if (!RUN) {
         .toEqual({ id: "missing" });
 
       expect
-        .soft(
-          await read("live", bound, ANCHOR, "manuscript://old-chapter", chapter),
-          "moved holder",
-        )
+        .soft(await read("live", bound, ANCHOR, "manuscript/old-chapter", chapter), "moved holder")
         .toEqual({ id: liveAnchor, holderUri: CHAPTER });
 
       const stranger = await draftTreeScenario(db);
@@ -450,7 +440,7 @@ if (!RUN) {
         .toEqual({ id: liveAnchor });
       expect
         .soft(
-          await read(atlas, bound, ANCHOR, "manuscript://unannounced-private-book-title", foreign),
+          await read(atlas, bound, ANCHOR, "manuscript/unannounced-private-book-title", foreign),
           "by id and by its own address",
         )
         .toEqual({ id: liveAnchor });

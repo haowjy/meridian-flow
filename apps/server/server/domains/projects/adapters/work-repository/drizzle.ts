@@ -8,7 +8,7 @@ import {
   type Work,
 } from "@meridian/contracts/works";
 import type { Database } from "@meridian/database";
-import { contextSources, drafts, projects, treeNodes, works } from "@meridian/database/schema";
+import { drafts, projects, treeLists, treeNodes, works } from "@meridian/database/schema";
 import { and, desc, eq, getTableColumns, isNull, ne, sql } from "drizzle-orm";
 import { workDefaultDraftSql } from "../../../../shared/draft-owner.js";
 import {
@@ -21,7 +21,7 @@ import { allocateHandleNumber } from "../../../../shared/handle-counter.js";
 import { lockWorkChats } from "../../../../shared/thread-work-lock.js";
 import { isUuid } from "../../../../shared/uuid.js";
 import { WorkLifecycleUnavailableError } from "../../../../shared/work-lifecycle.js";
-import { type LineageScratchLifecycle, provisionWorkScratch } from "../../../context/index.js";
+import type { LineageScratchLifecycle } from "../../../context/index.js";
 import type { FileAccessChanges } from "../../../file-policy/index.js";
 import type { LinkAheadRegistry } from "../../../tree/index.js";
 import { decideWorkRestore } from "../../domain/work-restore.js";
@@ -83,10 +83,10 @@ export function createDrizzleWorkRepository(deps: DrizzleWorkRepositoryDeps): Wo
     const rows = await currentDrizzleDb(db)
       .select({ id: treeNodes.id })
       .from(treeNodes)
-      .innerJoin(contextSources, eq(contextSources.id, treeNodes.contextSourceId))
+      .innerJoin(treeLists, eq(treeLists.id, treeNodes.listId))
       .where(
         and(
-          eq(contextSources.workId, workId),
+          eq(treeLists.workId, workId),
           eq(treeNodes.kind, "document"),
           isNull(treeNodes.trashRecord),
         ),
@@ -144,14 +144,6 @@ export function createDrizzleWorkRepository(deps: DrizzleWorkRepositoryDeps): Wo
     );
   }
 
-  async function requireAccountDraftKey(projectId: ProjectId) {
-    const [project] = await currentDrizzleDb(db)
-      .select({ userId: projects.userId })
-      .from(projects)
-      .where(eq(projects.id, projectId));
-    if (project) requireWriteKeys({ accounts: [project.userId] });
-  }
-
   async function updateWork(id: WorkId, patch: Partial<typeof works.$inferInsert>): Promise<Work> {
     const [row] = await currentDrizzleDb(db)
       .update(works)
@@ -195,7 +187,7 @@ export function createDrizzleWorkRepository(deps: DrizzleWorkRepositoryDeps): Wo
             await allocateHandleNumber(activeDb, input.projectId, "work"),
           );
           const createdBy =
-            project?.userId ?? input.createdByUserId ?? "00000000-0000-4000-8000-000000000000";
+            input.createdByUserId ?? project?.userId ?? "00000000-0000-4000-8000-000000000000";
           // Insert the default draft before the Work row for the mint_work_default_draft trigger
           const draftId = (input.draftId ?? newDraftId()) as DraftId;
           await activeDb.insert(drafts).values({
@@ -217,7 +209,6 @@ export function createDrizzleWorkRepository(deps: DrizzleWorkRepositoryDeps): Wo
             })
             .returning();
           if (!row) throw new Error("Failed to create work");
-          await provisionWorkScratch(db, row.id);
           return mapWork({ ...row, draftId });
         },
       );
@@ -305,7 +296,6 @@ export function createDrizzleWorkRepository(deps: DrizzleWorkRepositoryDeps): Wo
       return workTransaction("work.archive", projectId, async () => {
         const existing = await requireUnlocked(id);
         if (existing.archivedAt !== null) return existing;
-        await requireAccountDraftKey(existing.projectId);
         const archived = await updateWork(id, { archivedAt: new Date() });
         await lifecycleChanged(archived, "work_archived");
         return archived;
@@ -315,7 +305,6 @@ export function createDrizzleWorkRepository(deps: DrizzleWorkRepositoryDeps): Wo
       return workTransaction("work.unarchive", projectId, async () => {
         const existing = await requireUnlocked(id);
         if (existing.archivedAt === null) return existing;
-        await requireAccountDraftKey(existing.projectId);
         const unarchived = await updateWork(id, { archivedAt: null });
         await lifecycleChanged(unarchived);
         return unarchived;
@@ -328,7 +317,6 @@ export function createDrizzleWorkRepository(deps: DrizzleWorkRepositoryDeps): Wo
         if (!before || before.deletedAt) return { before, after: before };
         if (before.isNoWork) throw new WorkLockedError();
         requireWriteKeys({ projects: [before.projectId] });
-        await requireAccountDraftKey(before.projectId);
         const lockedTree = await lockWorkChats(db, [id], { beforeLock: endThreads });
 
         const deletedAt = now();
@@ -361,7 +349,6 @@ export function createDrizzleWorkRepository(deps: DrizzleWorkRepositoryDeps): Wo
         if (decideWorkRestore(existing) === "unchanged") {
           return { before: existing, after: existing, changed: false };
         }
-        await requireAccountDraftKey(existing.projectId);
         const lockedTree = await lockWorkChats(db, [id], { includeMarked: true });
         const arriving = deps.arrivals ? await workSourceDocumentIds(id) : [];
         const restoredAt = now();

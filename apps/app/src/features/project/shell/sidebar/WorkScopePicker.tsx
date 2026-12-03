@@ -1,9 +1,10 @@
 import { plural, t } from "@lingui/core/macro";
-import { Trans } from "@lingui/react/macro";
+import { Plural, Trans } from "@lingui/react/macro";
 import type { ThreadListItem } from "@meridian/contracts/protocol";
 import type { Work } from "@meridian/contracts/works";
 import { useMemo } from "react";
 import { useProjectThreads } from "@/client/query/useProjectThreads";
+import { useSpaceRole } from "@/client/query/useSpaceSharing";
 import { useWorks } from "@/client/query/useWorks";
 import { workStateIn } from "@/client/query/work-state";
 import { WorkIdentity } from "@/components/app/WorkIdentity";
@@ -41,6 +42,7 @@ export function WorkScopePicker({
   onManage: () => void;
 }) {
   const { works, deleted, noWork, nameOf } = useWorks(projectId);
+  const { canEditSpace } = useSpaceRole(projectId);
   const bringBack = useBringWorkBack(projectId);
   const { threads } = useProjectThreads(projectId);
   const needsYou = useMemo(() => countNeedsYou(threads), [threads]);
@@ -101,7 +103,7 @@ export function WorkScopePicker({
         className="w-[var(--radix-dropdown-menu-trigger-width)]"
         onCloseAutoFocus={onCloseAutoFocus}
       >
-        {ended ? (
+        {ended && canEditSpace ? (
           <>
             <DropdownMenuItem onSelect={() => void bringBack(ended.work)}>
               {ended.deleted ? (
@@ -130,7 +132,7 @@ export function WorkScopePicker({
             ))}
           </>
         ) : null}
-        <DropdownMenuSeparator />
+        {archived.length > 0 || canEditSpace ? <DropdownMenuSeparator /> : null}
         {archived.length > 0 ? (
           <DropdownMenuSub>
             <DropdownMenuSubTrigger>
@@ -148,9 +150,11 @@ export function WorkScopePicker({
             </DropdownMenuSubContent>
           </DropdownMenuSub>
         ) : null}
-        <DropdownMenuItem onSelect={() => dispatch(onManage)}>
-          <Trans>Manage Works…</Trans>
-        </DropdownMenuItem>
+        {canEditSpace ? (
+          <DropdownMenuItem onSelect={() => dispatch(onManage)}>
+            <Trans>Manage Works…</Trans>
+          </DropdownMenuItem>
+        ) : null}
       </DropdownMenuContent>
     </DropdownMenu>
   );
@@ -178,11 +182,15 @@ function WorkState({ work, needsYou }: { work: Work; needsYou: number }) {
   const toReview = useWorkReviewCount(work);
   if (toReview === 0 && needsYou === 0) return null;
   return (
-    <span className="inline-flex gap-2 text-jade-text tabular-nums">
-      {toReview > 0 ? <Trans>{toReview} to review</Trans> : null}
+    <span className="inline-flex gap-2 tabular-nums">
       {needsYou > 0 ? (
-        <span>
-          <Trans>{needsYou} waiting on you</Trans>
+        <span className="text-warning-ink">
+          <Plural value={needsYou} one="# needs you" other="# need you" />
+        </span>
+      ) : null}
+      {toReview > 0 ? (
+        <span className="text-muted-foreground">
+          <Trans>{toReview} to review</Trans>
         </span>
       ) : null}
     </span>
@@ -192,7 +200,7 @@ function WorkState({ work, needsYou }: { work: Work; needsYou: number }) {
 function countNeedsYou(threads: readonly ThreadListItem[] | null) {
   const counts = new Map<string, number>();
   for (const thread of threads ?? []) {
-    if (!thread.actionRequired || thread.workId === null) continue;
+    if (thread.chatState.state !== "needs_you" || thread.workId === null) continue;
     counts.set(thread.workId, (counts.get(thread.workId) ?? 0) + 1);
   }
   return counts;

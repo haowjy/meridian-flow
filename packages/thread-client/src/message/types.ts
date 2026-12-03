@@ -1,4 +1,4 @@
-import type { CanonicalContextUri, ProjectId, UserId, WorkId } from "@meridian/contracts";
+import type { ProjectId, UserId, WorkId } from "@meridian/contracts";
 import type {
   ReferenceOccurrence,
   SubmittedReference,
@@ -33,17 +33,23 @@ export type MessageReference =
 
 export type RestorableReference =
   | (Extract<MessageReference, { kind: "document" }> & {
-      uri: CanonicalContextUri;
+      uri: string;
       fileType: string;
       authority: StableReferenceAuthority;
     })
-  | (Extract<MessageReference, { kind: "folder" }> & { uri: CanonicalContextUri });
+  | (Extract<MessageReference, { kind: "folder" }> & { uri: string });
 
 export type MessageSkill = { slug: string; name: string; description: string };
+
+export type MessageMark = {
+  type: string;
+  attrs?: Record<string, unknown>;
+};
 
 export type MessageDoc = {
   type?: string;
   attrs?: Record<string, unknown>;
+  marks?: readonly MessageMark[];
   text?: string;
   content?: readonly MessageDoc[];
 };

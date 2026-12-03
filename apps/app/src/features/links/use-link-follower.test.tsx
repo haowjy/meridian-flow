@@ -28,9 +28,9 @@ function doc(name: string): ResolvedDocumentLink {
   return {
     documentId: IDS[name] ?? "",
     title: name,
-    scheme: "manuscript",
-    path: `${name}.md`,
-    uri: `manuscript://${name}.md`,
+    scheme: "space",
+    path: `manuscript/${name}.md`,
+    uri: `manuscript/${name}.md`,
     workId: "no-work",
   };
 }
@@ -77,9 +77,9 @@ function render({
 }
 
 const address = (name: string): LinkTarget => ({
-  kind: "scheme",
+  kind: "address",
   addressKind: "document",
-  uri: `manuscript://${name}.md`,
+  uri: `/manuscript/${name}.md`,
 });
 
 async function answer(name: string, document: ResolvedDocumentLink | null) {
@@ -106,7 +106,7 @@ beforeEach(() => {
     (_projectId, { links }) =>
       new Promise((done) => {
         const href = links[0]?.href ?? "";
-        pending.set(href.slice("manuscript://".length, -3), (document) =>
+        pending.set(href.slice("/manuscript/".length, -3), (document) =>
           done({
             answers: [
               document

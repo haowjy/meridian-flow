@@ -1,6 +1,5 @@
 import type { DraftId } from "@meridian/contracts";
-import { type DraftItemKey, draftItemKey } from "@meridian/contracts";
-import { documentTitleFromUri } from "@meridian/contracts/context-uri";
+import { addressTitle, type DraftItemKey, draftItemKey } from "@meridian/contracts";
 import type { DocumentId } from "@meridian/contracts/runtime";
 import type { DraftDocumentTree, DraftTreeStateReader } from "./ports/draft-tree-state.js";
 import type { WorkDraftTextChanges } from "./ports/work-draft-pending-store.js";
@@ -101,7 +100,7 @@ function toItem(
     pending: text !== undefined,
     liveVersion: text?.liveVersion ?? null,
     changeCount: text?.changeCount ?? 0,
-    documentName: documentTitleFromUri(path),
+    documentName: addressTitle(path),
     path,
     actorThreadIds: [...new Set([...(text?.writers.threadIds ?? []), ...treeActorThreadIds])],
     unattributed: text?.writers.unattributed ?? false,

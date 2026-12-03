@@ -24,11 +24,11 @@ const pool = Array.from({ length: 10_000 }, (_, index) =>
   candidate(
     `Folder ${index % 97}/Note ${index}.md`,
     index % 13 ? [] : [`Alias ${index}`],
-    `kb://vault/Folder ${index % 97}/Note ${index}`,
+    `kb/vault/Folder ${index % 97}/Note ${index}`,
   ),
 );
 const existing = Array.from({ length: 10_000 }, (_, index) =>
-  candidate(`Old ${index}.md`, [], `kb://Archive ${index % 89}/Old ${index}`),
+  candidate(`Old ${index}.md`, [], `kb/Archive ${index % 89}/Old ${index}`),
 );
 const text = Array.from({ length: 2_000 }, (_, index) =>
   index % 4 === 0
@@ -44,7 +44,7 @@ const [converted, linksMs] = timed(() =>
     source: pool[0],
     index: createLinkIndex(pool, existing),
     attachmentFolder: "",
-    aheadFolder: "kb://vault/",
+    aheadFolder: "kb/vault/",
   }),
 );
 console.info(

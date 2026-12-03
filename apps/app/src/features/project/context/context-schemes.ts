@@ -1,26 +1,30 @@
 import { t } from "@lingui/core/macro";
 import { agentsLocationOf } from "@meridian/contracts/agents";
-import {
-  CONTEXT_URI_SCHEME_NAMES,
-  PROJECT_SCOPED_CONTEXT_URI_SCHEMES,
-} from "@meridian/contracts/context-uri";
-import type { ProjectContextTreeScheme } from "@meridian/contracts/protocol";
+import { type ProjectContextTreeScheme, sourceAddress } from "@meridian/contracts/protocol";
 import type { LucideIcon } from "lucide-react";
 
 import { familyIcon } from "@/components/app/link-chip/family-icons";
+import { schemeLabel } from "@/lib/context-area";
 
-export const EDITOR_CONTEXT_SCHEMES = PROJECT_SCOPED_CONTEXT_URI_SCHEMES;
-
-export function schemeAllowsCreation(scheme: ProjectContextTreeScheme): boolean {
-  return scheme !== "uploads" && scheme !== "scratch";
-}
+export { schemeLabel } from "@/lib/context-area";
 
 export function areaOf(
   scheme: ProjectContextTreeScheme,
   path: string,
 ): { area: string; rest: string } {
   const trimmed = path.replace(/^\/+/, "");
-  const at = scheme === "user" ? agentsLocationOf(scheme, trimmed.replace(/\/$/, "")) : null;
+  if (scheme === "space") {
+    if (trimmed === ".meridian/unfiled" || trimmed.startsWith(".meridian/unfiled/")) {
+      return {
+        area: t`Unfiled`,
+        rest: trimmed.slice(".meridian/unfiled".length).replace(/^\/+/, ""),
+      };
+    }
+    const at = agentsLocationOf(sourceAddress(scheme, trimmed));
+    if (at)
+      return { area: ".agents", rest: at.path ? trimmed.slice(trimmed.indexOf("/") + 1) : "" };
+  }
+  const at = scheme === "home" ? agentsLocationOf(sourceAddress(scheme, trimmed)) : null;
   if (at)
     return { area: "~/.agents", rest: at.path ? trimmed.slice(trimmed.indexOf("/") + 1) : "" };
   return { area: schemeLabel(scheme), rest: trimmed };
@@ -35,32 +39,8 @@ export function documentPlace(scheme: ProjectContextTreeScheme, path: string) {
   return schemeLocation(scheme, path.split("/").filter(Boolean).slice(0, -1));
 }
 
-export function schemeLabel(scheme: ProjectContextTreeScheme): string;
-export function schemeLabel(scheme: ProjectContextTreeScheme | null | undefined): string | null;
-export function schemeLabel(scheme: ProjectContextTreeScheme | null | undefined): string | null {
-  switch (scheme) {
-    case null:
-    case undefined:
-      return null;
-    case "manuscript":
-      return t`Manuscript`;
-    case "kb":
-      return t`Knowledge`;
-    case "user":
-      return t`Your files`;
-    case "unfiled":
-      return t`Unfiled`;
-    case "scratch":
-      return t`Scratch`;
-    case "uploads":
-      return t`Uploads`;
-    case "agents":
-      return CONTEXT_URI_SCHEME_NAMES.agents;
-  }
-}
-
 export function documentLocation(scheme: ProjectContextTreeScheme, folderPath: string): string {
-  if (scheme === "manuscript") return folderPath;
+  if (scheme === "space") return folderPath;
   const { area, rest } = areaOf(scheme, folderPath);
   return rest ? `${area}/${rest}` : area;
 }

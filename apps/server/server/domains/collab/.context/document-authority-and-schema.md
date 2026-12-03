@@ -80,3 +80,11 @@ with `greatest(stored, server)`, so a rolled-back server never lowers it.
 - [ContextFS contracts](../../context/.context/CONTEXT.md)
 - [Collab shared contracts](CONTEXT.md)
 - [WebSocket concurrency](websocket-concurrency.md)
+
+
+## Output serialization
+
+`readForExport` returns text and the version of the same room cut. Space ZIP
+export passes a factory for its live-holder link scope; publishing passes a
+closed snapshot scope and opens no live link scope. Only the ZIP uses the
+export codec that preserves wiki literals.

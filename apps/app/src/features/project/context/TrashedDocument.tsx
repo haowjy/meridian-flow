@@ -12,10 +12,6 @@ import { ArchiveRestore } from "lucide-react";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import { useAccountId } from "@/client/account/account-context";
 import { useCachedChatTitles } from "@/client/query/project-thread-cache";
-import {
-  useAccountContextSources,
-  useProjectContextSources,
-} from "@/client/query/useContextSources";
 import { useDocumentTrash, useTrashedDocument } from "@/client/query/useDocumentTrash";
 import { useProjectTreeView } from "@/client/query/useProjectTree";
 import { DocumentNotice } from "@/components/app/DocumentNotice";
@@ -53,7 +49,7 @@ export function TrashedDocument({
   const trashed = standing.kind === "in-trash";
   const file = trashed && standing.node.kind === "file" ? standing.node : null;
   const details = useTrashedDetails(projectId, documentId, standing);
-  const { tree: originTree } = useProjectTreeView(projectId, details?.scheme ?? "manuscript", {
+  const { tree: originTree } = useProjectTreeView(projectId, details?.scheme ?? "space", {
     workId: null,
     enabled: details !== null,
   });
@@ -191,12 +187,8 @@ function useTrashedDetails(
   const listed = useDocumentTrash(projectId).data?.entries.find(
     (entry) => entry.nodeId === trashed?.entry,
   );
-  const projectSources = useProjectContextSources(projectId);
-  const accountSources = useAccountContextSources();
   if (!trashed) return null;
-  const scheme = [...(projectSources ?? []), ...(accountSources ?? [])].find(
-    (source) => source.id === trashed.node.source,
-  )?.scheme;
+  const scheme = trashed.mount ?? listed?.scheme;
   if (!scheme) return null;
   const kept = read ?? listed?.kept;
   return {

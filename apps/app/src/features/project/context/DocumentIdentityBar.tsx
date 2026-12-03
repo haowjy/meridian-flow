@@ -1,9 +1,20 @@
 import "./document-identity-row.css";
-import type { ContextOwner, ProjectContextTreeScheme } from "@meridian/contracts/protocol";
+import { t } from "@lingui/core/macro";
+import { Trans } from "@lingui/react/macro";
+import type {
+  ContextOwner,
+  ProjectContextTreeScheme,
+  SpaceMountSummary,
+} from "@meridian/contracts/protocol";
+import { Link } from "@tanstack/react-router";
+import { ArrowUpRight, Link2 } from "lucide-react";
 import { useEffect, useState } from "react";
 import { useAccountId } from "@/client/account/account-context";
 import { useTreeList } from "@/client/query/useProjectTree";
+import { useMountEditable, useSpaceRole } from "@/client/query/useSpaceSharing";
 import type { OpenDocument } from "@/client/stores";
+import { Chip } from "@/components/ui/chip";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { useTreeVersion } from "@/core/project-tree/tree-version";
 import { AgentFileState } from "@/features/agents/AgentFileState";
 import { PageNotice } from "@/features/draft-review/PageNotice";
@@ -14,6 +25,7 @@ import { DocumentVersionMenu } from "@/features/editor/DocumentVersionMenu";
 import { DocumentStatePortal, DocumentToolbarPortal } from "@/features/editor/document-state-slot";
 import { ManuscriptStateSlot, useManuscriptState } from "@/features/editor/ManuscriptStateNotice";
 import { escapeCssIdent } from "@/lib/css-selector";
+import { projectAddressHref } from "../routing/project-address";
 import { ChooseHomeChip, DeviceOnlyChip } from "./IdentityChips";
 import { IdentityPlacementField } from "./IdentityPlacementField";
 import { tabLocation } from "./identity-location";
@@ -27,6 +39,7 @@ export type DocumentIdentityBarProps = {
   projectId: string;
   editorWorkId: string | null;
   document: OpenDocument;
+  mounted?: SpaceMountSummary | null;
   readOnly?: boolean;
   onCommitted: (
     documentId: string,
@@ -40,13 +53,16 @@ export function DocumentIdentityBar({
   projectId,
   editorWorkId,
   document,
+  mounted = null,
   readOnly: readOnlyDocument = false,
   onCommitted,
   onOpenExisting,
 }: DocumentIdentityBarProps) {
   const workEnded = useTreeVersion().ended !== undefined;
-  const readOnly = readOnlyDocument || workEnded;
+  const { role: spaceRole } = useSpaceRole(projectId);
+  const { editable: mountedEditable } = useMountEditable(projectId, mounted);
   const location = tabLocation(document);
+  const readOnly = readOnlyDocument || (!mounted && location.scheme !== "home" && workEnded);
   const [fieldOpen, setFieldOpen] = useState(false);
   const { file, commit } = useIdentityCommit({
     projectId,
@@ -58,7 +74,7 @@ export function DocumentIdentityBar({
   const mode = useReviewMode();
   const draftItemKey = mode?.documentId === document.documentId ? mode.itemKey : null;
   const showChip =
-    !draftItemKey && !readOnly && location.provisional && location.scheme !== "uploads";
+    !mounted && !draftItemKey && !readOnly && location.provisional && location.scheme !== "uploads";
   const placementOpen = fieldOpen && showChip;
   const manuscriptState = useManuscriptState(projectId, document);
 
@@ -90,6 +106,18 @@ export function DocumentIdentityBar({
               onOpenExisting={onOpenExisting}
             />
           ) : null}
+          {mounted ? (
+            <>
+              <MountedSpaceChip mounted={mounted} path={location.path} />
+              <Chip kind="state" tone={mountedEditable ? "jade" : "neutral"}>
+                {mountedEditable ? <Trans>Editable</Trans> : <Trans>Read-only</Trans>}
+              </Chip>
+            </>
+          ) : location.scheme !== "home" && (spaceRole === "read" || spaceRole === "comment") ? (
+            <Chip kind="state" tone="neutral">
+              {spaceRole === "comment" ? <Trans>Comment only</Trans> : <Trans>Read-only</Trans>}
+            </Chip>
+          ) : null}
           <ManuscriptStateSlot state={manuscriptState} />
           <IdentityChipSlot
             projectId={projectId}
@@ -103,6 +131,38 @@ export function DocumentIdentityBar({
         </div>
       </DocumentStatePortal>
     </>
+  );
+}
+
+function MountedSpaceChip({ mounted, path }: { mounted: SpaceMountSummary; path: string | null }) {
+  const spaceName = mounted.targetName.trim() || mounted.name;
+  const docPath = path?.replace(/^\/+/, "") ?? "";
+  const href = projectAddressHref({
+    projectId: mounted.targetSpaceId,
+    destination: docPath
+      ? { kind: "document", scheme: "space", path: docPath }
+      : { kind: "editor" },
+  });
+  return (
+    <Tooltip>
+      <TooltipTrigger asChild>
+        <Chip
+          kind="state"
+          tone="neutral"
+          asChild
+          className="focus-ring cursor-pointer no-underline hover:border-border hover:bg-ink-fill hover:text-foreground"
+        >
+          <Link to={href} aria-label={t`Open in ${spaceName}`}>
+            <Link2 className="size-3 shrink-0" aria-hidden />
+            <span className="max-w-40 truncate">{spaceName}</span>
+            <ArrowUpRight className="size-3 shrink-0 opacity-70" aria-hidden />
+          </Link>
+        </Chip>
+      </TooltipTrigger>
+      <TooltipContent side="bottom">
+        <Trans>Open in {spaceName}</Trans>
+      </TooltipContent>
+    </Tooltip>
   );
 }
 
@@ -132,7 +192,7 @@ const DEVICE_ONLY_GRACE_MS = 2_000;
 function useDeviceOnly(projectId: string, tab: OpenDocument): boolean {
   const accountId = useAccountId();
   const list = useTreeList(
-    tab.kind !== "new" && tab.scheme === "user"
+    tab.kind !== "new" && tab.scheme === "home"
       ? { kind: "account", userId: accountId }
       : { kind: "project", projectId },
   );

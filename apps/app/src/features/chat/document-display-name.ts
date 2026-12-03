@@ -1,56 +1,56 @@
 import { t } from "@lingui/core/macro";
-import { splitDocumentHrefSuffix } from "@meridian/contracts";
+import { splitDocumentHrefSuffix, titleFromPath } from "@meridian/contracts";
 import {
-  documentTitleFromUri,
-  type ParsedContextAuthority,
-  parseUnifiedContextUri,
-} from "@meridian/contracts/context-uri";
-import { type ProjectContextTreeScheme, readSegment } from "@meridian/contracts/protocol";
+  type Address,
+  parseToolAddress,
+  type ScratchOwner,
+  sameMount,
+} from "@meridian/contracts/address";
+import {
+  type ProjectContextTreeScheme,
+  readSegment,
+  sourcePathOf,
+} from "@meridian/contracts/protocol";
 import { humanizeSkillSlug, skillFile } from "@meridian/thread-client";
 import { areaOf, schemeLabel } from "@/features/project/context/context-schemes";
 
-export type ContextOwner = Extract<ParsedContextAuthority, { kind: "work" | "lineage" | "chat" }>;
+type DisplayOwner = ScratchOwner | { kind: "lineage"; rootThreadRef: string };
 
 export type OwnerNames = (
-  owner: ContextOwner | { kind: "work-id"; workId: string },
+  owner: DisplayOwner | { kind: "work-id"; workId: string },
 ) => string | null;
 
 export const noOwnerNames: OwnerNames = () => null;
 
-export type ParsedContextLocation = {
+export type DisplayLocation = {
   scheme: ProjectContextTreeScheme | null;
   path: string;
-  owner?: ContextOwner | null;
+  mount?: Address["mount"];
+  owner?: DisplayOwner;
 };
 
-function parseContextLocation(uriOrPath: string): ParsedContextLocation {
+function parseContextLocation(uriOrPath: string): DisplayLocation {
   const { path } = splitDocumentHrefSuffix(uriOrPath);
-  const parsed = parseUnifiedContextUri(path);
-  if (!parsed.ok) return { scheme: null, path };
-  const { scheme, authority } = parsed.value;
+  const parsed = parseToolAddress(path);
+  if (parsed?.mount.kind === "mount")
+    return { scheme: "space", path: parsed.path, mount: parsed.mount };
+  const location = parsed && sourcePathOf(parsed);
+  if (!location || !parsed) return { scheme: null, path: parsed?.path ?? path };
+  const { mount } = parsed;
   const owner =
-    authority.kind === "work" || authority.kind === "lineage" || authority.kind === "chat"
-      ? authority
-      : null;
-  return { scheme, path: parsed.value.path, owner };
-}
-
-function draftId(owner: ContextOwner | null | undefined): string {
-  switch (owner?.kind) {
-    case "work":
-      return `work:${owner.workHandle}`;
-    case "lineage":
-      return `lineage:${owner.rootThreadRef}`;
-    case "chat":
-      return `chat:${owner.chatRef}`;
-    default:
-      return "";
-  }
+    mount.kind === "scratch"
+      ? mount.owner?.kind === "chat"
+        ? { kind: "lineage" as const, rootThreadRef: mount.owner.chatRef }
+        : mount.owner
+      : mount.kind === "uploads" && mount.chatRef
+        ? { kind: "chat" as const, chatRef: mount.chatRef }
+        : undefined;
+  return { ...location, owner, mount };
 }
 
 function inArea(
   scheme: ProjectContextTreeScheme,
-  owner: ContextOwner | null | undefined,
+  owner: DisplayOwner | null | undefined,
   names: OwnerNames,
   path: string,
 ) {
@@ -70,13 +70,13 @@ export function documentDisplayName(uriOrPath: string): string {
   const skillFileName = skillFileDisplayName(uriOrPath);
   if (skillFileName) return skillFileName;
   const { path } = parseContextLocation(uriOrPath);
-  return documentTitleFromUri(path) ?? t`Untitled document`;
+  return titleFromPath(path) ?? t`Untitled document`;
 }
 
 function skillFileDisplayName(uriOrPath: string): string | null {
   const file = skillFile(uriOrPath);
   if (!file) return null;
-  const name = documentTitleFromUri(file.path) ?? file.path;
+  const name = titleFromPath(file.path) ?? file.path;
   const skill = humanizeSkillSlug(file.skill);
   return t`${name} (${skill})`;
 }
@@ -91,39 +91,45 @@ export function describeModelMove(from: string, to: string, names?: OwnerNames) 
 }
 
 export function describeMove(
-  source: ParsedContextLocation,
-  destination: ParsedContextLocation,
-  name = documentTitleFromUri(destination.path) ?? t`Untitled document`,
+  source: DisplayLocation,
+  destination: DisplayLocation,
+  name = titleFromPath(destination.path) ?? t`Untitled document`,
   names: OwnerNames = noOwnerNames,
 ): { kind: "rename" | "move" | "reorder"; place: string } {
   const path = `${folderOf(destination.path)}${name}`;
+  const mounted = destination.mount?.kind === "mount" ? `${destination.mount.alias}/${path}` : null;
   const otherArea =
     destination.scheme !== null &&
-    (source.scheme !== destination.scheme || draftId(source.owner) !== draftId(destination.owner));
+    (source.scheme !== destination.scheme ||
+      (source.mount && destination.mount && !sameMount(source.mount, destination.mount)));
   if (otherArea && destination.scheme)
     return {
       kind: "move",
-      place: inArea(destination.scheme, destination.owner, names, path),
+      place: mounted ?? inArea(destination.scheme, destination.owner, names, path),
     };
-  if (folderOf(source.path) !== folderOf(destination.path)) return { kind: "move", place: path };
+  if (folderOf(source.path) !== folderOf(destination.path))
+    return { kind: "move", place: mounted ?? path };
   return source.path === destination.path
-    ? { kind: "reorder", place: name }
-    : { kind: "rename", place: name };
+    ? { kind: "reorder", place: mounted ?? name }
+    : { kind: "rename", place: mounted ?? name };
 }
 
 export function writeDestinationName(
   uri: string,
   names: OwnerNames,
   currentWorkHandle: string | undefined,
+  includeFolder = false,
 ): string {
-  const { scheme, owner, path } = parseContextLocation(uri);
+  const { scheme, owner, path, mount } = parseContextLocation(uri);
   const name = uri.endsWith("/") ? folderDisplayName(uri) : documentDisplayName(uri);
+  const fullPath = `${folderOf(path.replace(/\/+$/, ""))}${name}`;
+  if (mount?.kind === "mount") return `${mount.alias}/${fullPath}`;
   if (
-    scheme === "user" ||
+    scheme === "home" ||
     (scheme === "scratch" && owner?.kind === "work" && owner.workHandle !== currentWorkHandle)
   )
-    return inArea(scheme, owner, names, `${folderOf(path.replace(/\/+$/, ""))}${name}`);
-  return name;
+    return inArea(scheme, owner, names, fullPath);
+  return includeFolder ? fullPath : name;
 }
 
 export function folderDisplayName(uriOrPath: string): string {

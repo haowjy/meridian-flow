@@ -1,4 +1,3 @@
-import { isWorkScopedScheme } from "@meridian/contracts/context-uri";
 import type { ProjectContextTreeScheme } from "@meridian/contracts/protocol";
 import { type OpenDocument, type OpenDocumentOwner, replaceOwner } from "@/client/stores";
 import { parentPath as parentFolderPath } from "./file-suggestions";
@@ -38,9 +37,10 @@ export function identityDestination(
       ...(choice?.parentId ? { parentId: choice.parentId } : {}),
       ...replaceOwner(location),
     };
-  const workId = isWorkScopedScheme(scheme)
-    ? ((scheme === location.scheme ? location.workId : undefined) ?? editorWorkId ?? undefined)
-    : undefined;
+  const workId =
+    scheme === "scratch"
+      ? ((scheme === location.scheme ? location.workId : undefined) ?? editorWorkId ?? undefined)
+      : undefined;
   return {
     scheme,
     folderPath,
@@ -52,9 +52,9 @@ export function identityDestination(
 export function tabLocation(tab: OpenDocument): TabLocation {
   if (tab.kind === "new") {
     return {
-      scheme: "unfiled",
-      parentPath: "/",
-      folders: [],
+      scheme: "space",
+      parentPath: "/.meridian/unfiled",
+      folders: [".meridian", "unfiled"],
       leaf: tab.name,
       provisional: true,
       editable: true,
@@ -68,7 +68,8 @@ export function tabLocation(tab: OpenDocument): TabLocation {
     folders: segments.slice(0, -1),
     leaf: tab.name,
     provisional:
-      tab.scheme === "unfiled" || (tab.kind === "tracked" && Boolean(tab.provisionalName)),
+      (tab.scheme === "space" && tab.path.replace(/^\/+/, "").startsWith(".meridian/unfiled/")) ||
+      (tab.kind === "tracked" && Boolean(tab.provisionalName)),
     editable: tab.kind === "tracked",
     path: tab.path,
     ...replaceOwner(tab),

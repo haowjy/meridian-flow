@@ -189,14 +189,18 @@ describe("explicit links and bare URL round trips", () => {
       codec: mdxCodec({ schema: schema }),
     },
   ];
-  const addressLink = paragraph(t("kb://a.md", [m("link", { href: "kb://a.md", title: null })]));
+  const addressLink = paragraph(t("kb/a.md", [m("link", { href: "/kb/a.md", title: null })]));
 
   it.each([
     {
       rule: "angle autolink",
-      input: "<kb://a.md>",
-      expected: addressLink,
-      mdxExpected: paragraph(t("<kb://a.md>")),
+      input: "<https://example.com/a.md>",
+      expected: paragraph(
+        t("https://example.com/a.md", [
+          m("link", { href: "https://example.com/a.md", title: null }),
+        ]),
+      ),
+      mdxExpected: paragraph(t("<https://example.com/a.md>")),
     },
     {
       rule: "centered address link",

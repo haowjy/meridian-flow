@@ -1,7 +1,7 @@
 import { t } from "@lingui/core/macro";
 import { Trans } from "@lingui/react/macro";
 import { useRouter } from "@tanstack/react-router";
-import { ChevronDown, type LucideIcon, MessageSquare, Plus, X } from "lucide-react";
+import { ChevronDown, type LucideIcon, Plus, X } from "lucide-react";
 import {
   type HTMLAttributes,
   type KeyboardEvent,
@@ -23,8 +23,10 @@ import {
   type MainTabKind,
   mainTabKey,
 } from "@/client/project-shell/main-tabs";
+import { useChatState } from "@/client/query/chat-state";
 import { useOwnerDrafts } from "@/client/query/useOwnerDrafts";
 import type { OpenDocument } from "@/client/stores";
+import { ChatTabIcon } from "@/components/app/ChatStateMark";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -439,6 +441,7 @@ function ChatTabChip({
   onClose: () => void;
 }) {
   const title = useChatTitle(projectId, chatId);
+  const chatState = useChatState(projectId, chatId);
   const heldWidth = useHeldTabWidth();
   const closeByPointer = (chip: HTMLElement | null) => {
     holdTabWidth(chip);
@@ -467,7 +470,7 @@ function ChatTabChip({
         className="focus-ring absolute inset-0"
         title={title}
       />
-      <MessageSquare aria-hidden className="size-3.5 shrink-0 text-muted-foreground" />
+      <ChatTabIcon state={chatState.state} reason={chatState.reason} />
       <span aria-hidden className="min-w-0 flex-1 truncate text-left text-xs">
         {title}
       </span>

@@ -1,15 +1,16 @@
 import type { ProjectId } from "@meridian/contracts";
-import { parseDocumentFilename } from "@meridian/contracts/protocol";
+import { parseToolAddress } from "@meridian/contracts/address";
+import { documentFilenameAt } from "@meridian/contracts/protocol";
 import type { Database } from "@meridian/database";
-import { contextSources, documents, threads, works } from "@meridian/database/schema";
+import { documents, threads, treeLists, works } from "@meridian/database/schema";
 import { compareCatalogSiblings } from "@meridian/project-tree";
-import { eq } from "drizzle-orm";
+import { and, eq, isNull, or } from "drizzle-orm";
 import { currentDrizzleDb } from "../../../shared/drizzle-transaction.js";
 import {
   LIVE_TREE,
   loadDocumentAddresses,
   loadFolderAddresses,
-  sourceOwnerProjectId,
+  treeListProjectId,
   visibleDocuments,
   visibleFolders,
 } from "../../tree/index.js";
@@ -32,8 +33,17 @@ type ExportFolderRow = {
   chatTitle: string | null;
 };
 
-export async function loadLiveProjectExportEntries(db: Database, projectId: string) {
+export async function loadLiveProjectExportEntries(
+  db: Database,
+  projectId: string,
+  accountId: string,
+) {
   const tx = currentDrizzleDb(db);
+  const visibleSource = or(
+    isNull(treeLists.rootThreadId),
+    eq(threads.visibility, "space"),
+    eq(threads.createdByUserId, accountId),
+  );
   const vd = visibleDocuments(LIVE_TREE);
   const rows = await tx
     .select({
@@ -43,7 +53,7 @@ export async function loadLiveProjectExportEntries(db: Database, projectId: stri
       storageUrl: vd.storageUrl,
       sizeBytes: vd.sizeBytes,
       metadata: vd.metadata,
-      sourceId: vd.contextSourceId,
+      sourceId: vd.listId,
       folderId: vd.folderId,
       rank: vd.rank,
       workName: works.name,
@@ -51,10 +61,10 @@ export async function loadLiveProjectExportEntries(db: Database, projectId: stri
     })
     .from(vd)
     .innerJoin(documents, eq(documents.id, vd.id))
-    .innerJoin(contextSources, eq(vd.contextSourceId, contextSources.id))
-    .leftJoin(works, eq(contextSources.workId, works.id))
-    .leftJoin(threads, eq(contextSources.rootThreadId, threads.id))
-    .where(eq(documents.projectId, projectId as ProjectId));
+    .innerJoin(treeLists, eq(vd.listId, treeLists.id))
+    .leftJoin(works, eq(treeLists.workId, works.id))
+    .leftJoin(threads, eq(treeLists.rootThreadId, threads.id))
+    .where(and(eq(documents.projectId, projectId as ProjectId), visibleSource));
   const addresses = new Map(
     (await loadDocumentAddresses(db, { ids: rows.map((row) => row.id) }))
       .filter(
@@ -62,16 +72,18 @@ export async function loadLiveProjectExportEntries(db: Database, projectId: stri
       )
       .map((row) => [row.documentId, row]),
   );
+  const exported = (path: string, mount: string) =>
+    mount !== "space" || ![".agents", ".meridian"].includes(path.split("/", 1)[0] ?? "");
   const live = rows.flatMap((row) => {
     const address = addresses.get(row.id);
-    return address ? [{ ...row, address }] : [];
+    return address && exported(address.path, address.scheme) ? [{ ...row, address }] : [];
   });
 
   const vf = visibleFolders(LIVE_TREE);
   const folderRows = await tx
     .select({
       id: vf.id,
-      sourceId: vf.contextSourceId,
+      sourceId: vf.listId,
       parentId: vf.parentId,
       name: vf.name,
       rank: vf.rank,
@@ -79,10 +91,10 @@ export async function loadLiveProjectExportEntries(db: Database, projectId: stri
       chatTitle: threads.title,
     })
     .from(vf)
-    .innerJoin(contextSources, eq(vf.contextSourceId, contextSources.id))
-    .leftJoin(works, eq(contextSources.workId, works.id))
-    .leftJoin(threads, eq(contextSources.rootThreadId, threads.id))
-    .where(eq(sourceOwnerProjectId, projectId));
+    .innerJoin(treeLists, eq(vf.listId, treeLists.id))
+    .leftJoin(works, eq(treeLists.workId, works.id))
+    .leftJoin(threads, eq(treeLists.rootThreadId, threads.id))
+    .where(and(eq(treeListProjectId, projectId), visibleSource));
   const folderAddresses = new Map(
     (
       await loadFolderAddresses(
@@ -131,7 +143,7 @@ export async function loadLiveProjectExportEntries(db: Database, projectId: stri
       else {
         const address = folderAddresses.get(child.entryId);
         const row = folderById.get(child.entryId);
-        if (!address || !row) continue;
+        if (!address || !row || !exported(address.path, address.scheme)) continue;
         folders.push({
           uri: address.uri.slice(0, -1),
           path: address.path.slice(0, -1),
@@ -147,7 +159,7 @@ export async function loadLiveProjectExportEntries(db: Database, projectId: stri
   };
   const uriBySource = new Map([
     ...[...folderAddresses.values()].map(
-      (row) => [row.contextSourceId as string, row.uri.slice(0, -row.path.length)] as const,
+      (row) => [row.listId as string, row.uri.slice(0, -row.path.length)] as const,
     ),
     ...live.map(
       (row) =>
@@ -161,11 +173,12 @@ export async function loadLiveProjectExportEntries(db: Database, projectId: stri
   return {
     folders,
     documents: ordered.map((row) => {
-      const parsed = parseDocumentFilename(row.name);
+      const address = parseToolAddress(row.address.uri);
+      const parsed = address && documentFilenameAt(address);
       return {
         ...row,
-        name: parsed.ok ? parsed.value.name : row.name,
-        extension: parsed.ok ? parsed.value.extension : "",
+        name: parsed?.ok ? parsed.value.name : row.name,
+        extension: parsed?.ok ? parsed.value.extension : "",
       };
     }),
   };

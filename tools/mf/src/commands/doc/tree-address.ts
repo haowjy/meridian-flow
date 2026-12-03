@@ -1,15 +1,14 @@
-import { canonicalContextUri } from "@meridian/contracts/context-uri";
+import { visibleMountedPath } from "@meridian/contracts/address";
 import {
-  API_ACCOUNT_CONTEXT_SOURCES_PATH,
   API_AUTH_ME_PATH,
-  apiProjectContextSourcesPath,
-  type ContextSource,
   canonicalLeaf,
   childAtSegment,
+  loroRoomName,
+  type TreeListRef,
 } from "@meridian/contracts/protocol";
 import {
   childrenOf,
-  sourceRoot,
+  ROOT,
   type TreeNode,
   type TreeProjection,
   userActor,
@@ -19,24 +18,6 @@ import type { Session } from "../../core/session";
 import { unknownJsonResponse } from "../../core/session";
 import { TreeList } from "./tree-list";
 import type { ResolvedUri } from "./uri";
-
-function isSource(value: unknown): value is ContextSource {
-  const source = value as Partial<ContextSource> | null;
-  return (
-    typeof source?.id === "string" &&
-    typeof source.scheme === "string" &&
-    typeof source.owner?.kind === "string"
-  );
-}
-
-async function sourcesOf(session: Session, path: string): Promise<ContextSource[]> {
-  const body = (await session.request("GET", path, undefined, {
-    decode: unknownJsonResponse,
-  })) as { sources?: unknown } | null;
-  if (!Array.isArray(body?.sources) || !body.sources.every(isSource))
-    throw new CliError("http_error", `GET ${path}: invalid response`, { malformedResponse: true });
-  return body.sources;
-}
 
 async function accountId(session: Session): Promise<string> {
   const body = (await session.request("GET", API_AUTH_ME_PATH, undefined, {
@@ -50,75 +31,46 @@ async function accountId(session: Session): Promise<string> {
   return id;
 }
 
-function ownedBy(source: ContextSource, target: ResolvedUri): boolean {
-  const { owner } = source;
-  if (target.chatId) return owner.kind === "chat" && owner.chatId === target.chatId;
-  if (target.rootThreadId)
-    return owner.kind === "lineage" && owner.rootThreadId === target.rootThreadId;
-  if (target.workId) return owner.kind === "work" && owner.workId === target.workId;
-  return owner.kind === "project" || owner.kind === "account";
-}
-
-export type OpenedTree = { list: TreeList; source: ContextSource; actor: string };
+export type OpenedTree = { list: TreeList; actor: string };
 
 export class Trees {
-  private readonly lists = new Map<"project" | "account", Promise<OpenedList>>();
+  private readonly lists = new Map<string, Promise<TreeList>>();
+  private userId: Promise<string> | undefined;
 
   constructor(
     private readonly session: Session,
     private readonly projectId: string,
   ) {}
 
-  private open(kind: "project" | "account"): Promise<OpenedList> {
-    let opened = this.lists.get(kind);
-    if (!opened) {
-      opened = (async () => {
-        const userId = await accountId(this.session);
-        const actor = userActor(userId);
-        const sources = await sourcesOf(
-          this.session,
-          kind === "account"
-            ? API_ACCOUNT_CONTEXT_SOURCES_PATH
-            : apiProjectContextSourcesPath(this.projectId),
-        );
-        const list = await TreeList.open(
-          this.session,
-          kind === "account"
-            ? { kind: "account", userId }
-            : { kind: "project", projectId: this.projectId },
-          actor,
-        );
-        return { list, sources, actor };
-      })();
-      this.lists.set(kind, opened);
-    }
-    return opened;
-  }
-
   async at(target: ResolvedUri): Promise<OpenedTree> {
-    const { list, sources, actor } = await this.open(
-      target.scheme === "user" ? "account" : "project",
-    );
-    const source = sources.find(
-      (entry) => entry.scheme === target.scheme && ownedBy(entry, target),
-    );
-    if (!source)
-      throw new CliError("not_found", `No source for ${target.uri}`, {
-        hint: "Check the scheme and its Work or chat owner.",
-      });
-    return { list, source, actor };
+    const account = target.scheme === "home";
+    this.userId ??= accountId(this.session);
+    const userId = await this.userId;
+    const ref: TreeListRef = account
+      ? { kind: "account", userId }
+      : target.workId
+        ? { kind: "work-scratch", workId: target.workId }
+        : target.rootThreadId
+          ? { kind: "lineage-scratch", rootThreadId: target.rootThreadId }
+          : { kind: "project", projectId: target.spaceMount?.targetSpaceId ?? this.projectId };
+    const key = loroRoomName({ kind: "tree", list: ref });
+    const actor = userActor(userId);
+    let opened = this.lists.get(key);
+    if (!opened) {
+      opened = TreeList.open(this.session, ref, actor);
+      this.lists.set(key, opened);
+    }
+    return { list: await opened, actor };
   }
 
   async close() {
     for (const opened of this.lists.values())
       await opened.then(
-        ({ list }) => list.close(),
+        (list) => list.close(),
         () => {},
       );
   }
 }
-
-type OpenedList = { list: TreeList; sources: ContextSource[]; actor: string };
 
 function childAt(kids: readonly TreeNode[], segment: string, last: boolean): TreeNode | undefined {
   if (!last) return childAtSegment(kids, segment, "folder");
@@ -134,24 +86,22 @@ export type PathLookup = {
   missing: string[];
 };
 
-export function lookupPath(
-  projection: TreeProjection,
-  source: ContextSource,
-  path: string,
-): PathLookup {
-  const segments = path.split("/").filter(Boolean);
-  let parent = sourceRoot(source.id);
+export function lookupPath(projection: TreeProjection, target: ResolvedUri): PathLookup {
+  const segments = target.path.split("/").filter(Boolean);
+  let parent = ROOT;
   for (const [at, segment] of segments.entries()) {
     const last = at === segments.length - 1;
-    const found = childAt(childrenOf(projection, parent), segment, last);
+    const found = childAt(
+      childrenOf(projection, parent).filter((node) => node.kind !== "mount"),
+      segment,
+      last,
+    );
+    if (at === 0 && found && target.spaceMount && !visibleMountedPath(found.name))
+      throw new CliError("not_found", `No mounted path at ${target.uri}`);
     if (!found || (!last && found.kind !== "folder"))
       return { node: undefined, parent, missing: segments.slice(at, -1) };
     if (last) return { node: found, parent, missing: [] };
     parent = found.id;
   }
   return { node: undefined, parent, missing: [] };
-}
-
-export function uriIn(source: ContextSource, path: string): string {
-  return canonicalContextUri(source.scheme, path, source.authority);
 }

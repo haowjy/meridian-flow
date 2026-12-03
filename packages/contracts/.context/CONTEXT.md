@@ -21,6 +21,10 @@ refusal for one room is a `loro-protocol` frame, not a close: `LORO_JOIN_ERROR` 
 
 ## Boundary shape
 
+`ProjectListItem.role` describes the signed-in caller, not the project owner.
+Space invitation summaries never include the token or its hash. Chat visibility
+does not confer permission to run the chat.
+
 - `Usage.inputTokens` includes the disjoint cache counters, so each gateway adapter
   normalizes provider output before `assertValidUsage`.
 - An asset reference is the picture's stored `src`: `asset:<documentId>`, a document address, or
@@ -36,32 +40,45 @@ refusal for one room is a `loro-protocol` frame, not a close: `LORO_JOIN_ERROR` 
 storage kind, and storage suffix selection receives parsed parts explicitly. Move and copy
 pass the source extension explicitly, never infer it from filetype.
 
-## Context owners
+## Addresses and owners
 
-Rules for addresses and handles are in [owner handles][handles] and the [URI scheme
-vocabulary][schemes]. Implementation rules:
+A tool path starts at the Space root: `notes` and `AGENTS.md` name files there.
+A written href starts at its holder. A leading `/` starts at Home for a Home holder and
+at the Space otherwise. From Home, use `./` or `../` for a relative href; a bare href is
+contextual to the active Space. `~/` explicitly names Home from any holder.
 
-- Flatten a `ContextOwner` to its id only at HTTP and storage edges.
-- `formatParsedContextUri` formats syntax but never grants authority. Clipboard
-  qualification uses the holder's ownership of the scheme; with no applicable owner the link
-  stays contextual.
-- The Scratch `@c12/` qualifier is a lineage owner, not a path segment: href traversal and
-  relative spelling never cross lineage owners.
+- A wire address is a string. Parse it into an Address where its mount or path is
+  needed. Print plain paths with `formatAddress`. The reader in `src/address.ts` still
+  accepts legacy schemes in tool input and stored hrefs; do not print them.
+- Storage adapters use `sourcePathOf` and `sourceAddress` to carry the mount kind and
+  the path relative to its list root. A Space folder name is never a mount kind.
+- A Work or chat handle names an owner without granting access. Href traversal
+  never leaves a Scratch owner by using `..`. Flatten a `ContextOwner` to its id
+  only at HTTP and storage edges.
 
 ## Stored links
 
 Link identity is in the [Links KB page][links]. In the code:
 
 - Build ref-bearing hrefs with `storedHref({ kind, uri }, suffix)`, not string concatenation:
-  `#`, `?` and `%` in filenames are data. Addresses are decoded canonical URIs; stored `href`
-  and `src` values are escaped spellings.
+  `#`, `?` and `%` in filenames are data. Addresses are decoded plain paths; stored `href`
+  and `src` values are escaped and rooted (e.g. `/kb/Kael`, `/.meridian/unfiled/idea`,
+  `~/notes`).
 - `document-ref.ts` preserves malformed present refs so they resolve as gone instead of
   falling back to the link's address.
+- A catalog that supports document succession answers a missing or deleted
+  identity with a successor ID, `null` for no successor, or `undefined` to ask
+  the server. The original live identity wins; never use path history to
+  change the target's identity.
 - `resolveStoredLinkAddress` returns the target's `{ kind, uri, suffix }` once; hosts carry
   that value through lookup instead of parsing the href again.
 - Href classification is shared: raw `%` is a literal manuscript path and protocol-relative
   `//host/x` is external. Callers do not reimplement relative resolution.
 
-[handles]: https://github.com/haowjy/meridian-flow-docs/blob/main/kb/wiki/documents/addresses.md#handles-name-owners-names-are-labels
-[schemes]: https://github.com/haowjy/meridian-flow-docs/blob/main/kb/wiki/documents/addresses.md#schemes
 [links]: https://github.com/haowjy/meridian-flow-docs/blob/main/kb/wiki/documents/links.md#stored-identity-and-spelling
+
+
+`/spaces/<alias>/path` parses as an attached Space in tool paths and hrefs.
+The absolute prefix distinguishes it from a folder called `spaces/` in the
+current Space. `/spaces/` names the attachment directory; an empty alias is
+not an attachment. Address parsing grants no access to the target.

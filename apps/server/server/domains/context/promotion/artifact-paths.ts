@@ -1,10 +1,7 @@
-import {
-  type CanonicalContextAuthority,
-  canonicalContextUri,
-} from "@meridian/contracts/context-uri";
+import { type SourceOwnerHandle, sourceAddress } from "@meridian/contracts/protocol";
 
 export function resultsUriForSourcePath(
-  authority: Exclude<CanonicalContextAuthority, { kind: "contextual" }>,
+  authority: Exclude<SourceOwnerHandle, { kind: "contextual" }>,
   rootThreadId: string,
   sourcePath: string,
 ): string {
@@ -13,7 +10,7 @@ export function resultsUriForSourcePath(
   const relative = normalized.startsWith(runPrefix)
     ? normalized.slice(runPrefix.length)
     : normalized;
-  return canonicalContextUri("scratch", `results/${relative}`, authority);
+  return sourceAddress("scratch", `results/${relative}`, authority).normalized;
 }
 
 export function objectStoreKeyForResult(

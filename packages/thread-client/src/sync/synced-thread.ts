@@ -17,13 +17,12 @@ import {
   dividersAwaitingAnchorIn,
   type EnsureAssistantTurnOptions,
   ensureAssistantTurnIn,
-  ensureSwitchTurnIn,
+  ensureDividerTurnIn,
   type ForgottenStamps,
   type HeldDividers,
   markForgottenIn,
   patchTurnStatusIn,
   removeTurnsIn,
-  type SwitchTurnFacts,
   type Tombstones,
   type TurnStatusPatch,
   upsertBlockIn,
@@ -245,10 +244,10 @@ export function syncedTurnStore(options: SyncedTurnStoreOptions): TurnStore {
       options.onTurnEnsured?.(threadId, turnId);
     },
 
-    ensureSwitchTurn(threadId: string, facts: SwitchTurnFacts, seq: string) {
+    ensureDividerTurn(threadId: string, turn: Turn, seq: string) {
       const synced = read(threadId);
       const held = { turns: synced.turns, dividers: synced.dividers };
-      const next = ensureSwitchTurnIn(held, threadId, facts, seq, now());
+      const next = ensureDividerTurnIn(held, turn, seq);
       if (next === held) return;
       write(threadId, { ...synced, turns: next.turns, dividers: next.dividers });
     },

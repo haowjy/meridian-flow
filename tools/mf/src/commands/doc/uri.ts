@@ -1,26 +1,32 @@
 import {
-  formatParsedContextUri,
-  type ParsedContextAuthority,
-  parseContextUri,
-} from "@meridian/contracts/context-uri";
+  formatAddress,
+  type Mount,
+  parseToolAddress,
+  visibleMountedPath,
+} from "@meridian/contracts/address";
 import { parseHandle } from "@meridian/contracts/handles";
 import {
   apiProjectDocumentAddressPath,
+  apiProjectMountsPath,
   type ContextOwner,
   type DocumentRoom,
   documentAddressSchema,
   documentFilenameAt,
   type ProjectContextTreeScheme,
+  sourcePathOf,
+  spaceMountsSchema,
 } from "@meridian/contracts/protocol";
 import { CliError, usageError } from "../../core/cli-error";
 import type { Session } from "../../core/session";
 import { jsonResponse } from "../../core/session";
 import { resolveWork } from "../project/resolve";
-import { resolveThreadId } from "../thread/resolve";
+import { threadAtRef } from "../thread/resolve";
 import { lookupPath, Trees } from "./tree-address";
 
 export type ResolvedUri = {
   scheme: ProjectContextTreeScheme;
+  spaceMount?: { targetSpaceId: string; mode: "read" | "edit" };
+  mount: Mount;
   path: string;
   uri: string;
   workId: string | null;
@@ -43,18 +49,39 @@ export async function resolveUri(
   chatOverride?: string,
   options: { allowRoot?: boolean } = {},
 ): Promise<ResolvedUri> {
-  const parsed = parseContextUri(raw);
-  if (!parsed.ok) throw usageError(`Invalid URI ${raw}: ${parsed.error.reason}`);
-  const { scheme, authority, path } = parsed.value;
+  const parsed = parseToolAddress(raw);
+  if (!parsed) throw usageError(`Invalid URI ${raw}`);
+  const location =
+    parsed.mount.kind === "mount"
+      ? { scheme: "space" as const, path: parsed.path }
+      : sourcePathOf(parsed);
+  if (!location) throw usageError(`No document source for ${raw}`);
+  const { scheme, path } = location;
   if (!path && !options.allowRoot) throw usageError(`URI ${raw} has no path`);
+  if (path) {
+    const name = documentFilenameAt(parsed);
+    if (!name.ok) throw usageError(name.error.message);
+  }
+
+  let { mount } = parsed;
+  let spaceMount: ResolvedUri["spaceMount"];
+  if (mount.kind === "mount") {
+    if (!mount.alias || !visibleMountedPath(path))
+      throw new CliError("not_found", `No mounted path at ${raw}`);
+    const mounts = await session.request("GET", apiProjectMountsPath(projectId), undefined, {
+      decode: jsonResponse(spaceMountsSchema),
+    });
+    const alias = mount.alias;
+    spaceMount = mounts.find((entry) => entry.alias === alias);
+    if (!spaceMount) throw new CliError("not_found", `No Space attached at /spaces/${alias}`);
+  }
   let workId: string | null = null;
   let chatRef: string | null = null;
   let rootRef: string | null = null;
-  let ownerAuthority: ParsedContextAuthority = { kind: "contextual" };
-  if (scheme === "uploads") {
+  if (mount.kind === "uploads") {
     if (workOverride !== undefined)
       throw usageError("uploads belong to a chat: use --chat <c-handle>");
-    if (authority.kind === "chat") chatRef = authority.chatRef;
+    chatRef = mount.chatRef ?? null;
     if (chatOverride !== undefined) {
       if (parseHandle(chatOverride)?.kind !== "chat") {
         throw usageError("--chat takes a chat handle like c12");
@@ -66,46 +93,56 @@ export async function resolveUri(
     }
     if (chatRef === null) {
       throw usageError(
-        `uploads belong to a chat: use uploads://@<c-handle>/… or --chat <c-handle>`,
+        `uploads belong to a chat: use .meridian/chats/<c-handle>/uploads/… or --chat <c-handle>`,
       );
     }
-    ownerAuthority = { kind: "chat", chatRef };
-  } else if (scheme === "scratch") {
+    mount = { kind: "uploads", chatRef };
+  } else if (mount.kind === "scratch") {
     if (workOverride !== undefined) {
       const resolved = await resolveWork(session, projectId, workOverride);
       workId = resolved.id;
-      ownerAuthority = { kind: "work", workHandle: resolved.handle };
-    } else if (authority.kind === "work") {
-      workId = (await resolveWork(session, projectId, authority.workHandle)).id;
-      ownerAuthority = authority;
-    } else if (authority.kind === "lineage") {
-      rootRef = authority.rootThreadRef;
-      ownerAuthority = authority;
+      mount = { kind: "scratch", owner: { kind: "work", workHandle: resolved.handle } };
+    } else if (mount.owner?.kind === "work") {
+      workId = (await resolveWork(session, projectId, mount.owner.workHandle)).id;
+    } else if (mount.owner?.kind === "chat") {
+      rootRef = mount.owner.chatRef;
     } else {
       throw usageError(
-        "scratch belongs to a Work or a chat: use scratch://@<w-handle>/…, scratch://@<c-handle>/… or --work <w-handle>",
+        "scratch belongs to a Work or a chat: use .meridian/works/<w-handle>/scratch/…, .meridian/chats/<c-handle>/scratch/… or --work <w-handle>",
       );
     }
   }
-  if (!path) {
-    const uri = formatParsedContextUri(scheme, "", ownerAuthority);
-    const chatId = chatRef === null ? null : await resolveThreadId(session, chatRef, projectId);
-    const rootThreadId =
-      rootRef === null ? null : await resolveThreadId(session, rootRef, projectId);
-    return { scheme, path: "", uri, workId, chatRef, chatId, rootThreadId };
-  }
-  const parsedName = documentFilenameAt(scheme, path);
-  if (!parsedName.ok) throw usageError(parsedName.error.message);
-  const uri = formatParsedContextUri(scheme, path, ownerAuthority);
-  const chatId = chatRef === null ? null : await resolveThreadId(session, chatRef, projectId);
-  const rootThreadId = rootRef === null ? null : await resolveThreadId(session, rootRef, projectId);
-  return { scheme, path, uri, workId, chatRef, chatId, rootThreadId };
+  const uri = formatAddress({ mount, path: parsed.path });
+  const chatId = chatRef === null ? null : (await threadAtRef(session, projectId, chatRef)).id;
+  const rootThreadId =
+    rootRef === null ? null : (await threadAtRef(session, projectId, rootRef)).rootThreadId;
+  return {
+    scheme,
+    mount,
+    path,
+    uri,
+    workId,
+    chatRef,
+    chatId,
+    rootThreadId,
+    ...(spaceMount ? { spaceMount } : {}),
+  };
+}
+
+export function requireWritableMount(target: ResolvedUri) {
+  if (target.spaceMount?.mode === "read")
+    throw new CliError("http_error", "mount_read_only", { httpStatus: 403 });
 }
 
 export async function resolveDocument(session: Session, projectId: string, target: ResolvedUri) {
   const address = await session.request(
     "GET",
-    apiProjectDocumentAddressPath(projectId, target.scheme, target.path, ownerOf(target)),
+    apiProjectDocumentAddressPath(
+      target.spaceMount?.targetSpaceId ?? projectId,
+      target.scheme,
+      target.path,
+      ownerOf(target),
+    ),
     undefined,
     { decode: jsonResponse(documentAddressSchema) },
   );
@@ -114,6 +151,8 @@ export async function resolveDocument(session: Session, projectId: string, targe
       hint: `Create it with \`./mf doc put ${target.uri} --text "..."\`.`,
     });
   }
+  if (target.spaceMount && !visibleMountedPath(address.document.entry.path.join("/")))
+    throw new CliError("not_found", `No mounted path at ${target.uri}`);
   return address.document;
 }
 
@@ -123,7 +162,13 @@ export async function resolveDocumentRoom(
   target: ResolvedUri,
   draft?: string,
 ): Promise<{ room: DocumentRoom; filetype: string | null }> {
-  if (!draft) {
+  if (
+    !draft ||
+    target.spaceMount ||
+    target.scheme === "scratch" ||
+    target.scheme === "uploads" ||
+    target.scheme === "home"
+  ) {
     const { documentId, entry } = await resolveDocument(session, projectId, target);
     return {
       room: { kind: "live", documentId },
@@ -132,8 +177,8 @@ export async function resolveDocumentRoom(
   }
   const trees = new Trees(session, projectId);
   try {
-    const { list, source } = await trees.at(target);
-    const { node } = lookupPath(list.replay({ draft }), source, target.path);
+    const { list } = await trees.at(target);
+    const { node } = lookupPath(list.replay({ draft }), target);
     if (node?.kind !== "document")
       throw new CliError("not_found", `No document at ${target.uri} in draft ${draft}`);
     return {
@@ -149,6 +194,6 @@ export async function resolveDocumentRoom(
 
 export const PROJECT_OPTION = {
   project: { type: "string" as const, description: "Project id, or `default` (default)" },
-  work: { type: "string" as const, description: "Work for scratch URIs: its handle, such as w3" },
-  chat: { type: "string" as const, description: "Chat handle for uploads URIs: c12" },
+  work: { type: "string" as const, description: "Work for Scratch paths: its handle, such as w3" },
+  chat: { type: "string" as const, description: "Chat handle for upload paths: c12" },
 };

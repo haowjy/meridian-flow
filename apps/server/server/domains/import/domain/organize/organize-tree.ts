@@ -1,12 +1,13 @@
-import { parseContextUri } from "@meridian/contracts/context-uri";
-import { entrySegment, renderFilename } from "@meridian/contracts/protocol";
+import type { ImportArea } from "@meridian/contracts";
+import { parseToolAddress } from "@meridian/contracts/address";
+import { entrySegment, renderFilename, sourcePathOf } from "@meridian/contracts/protocol";
 import { shownName, suffixesInArrival } from "@meridian/project-tree";
 import type { ImportEntry, ImportRecord } from "../../ports/import-repository.js";
 import type { ImportPlacement } from "../placement.js";
 import { type PlannedNode, planWithDerivedIds } from "../plan.js";
 
 export type DestinationSnapshot = {
-  area: "manuscript" | "kb" | "unfiled";
+  area: ImportArea;
   folderId: string | null;
   uri: string;
   fellBack: boolean;
@@ -39,8 +40,9 @@ export async function buildOrganizedTree(input: {
   fixed?: ImportPlacement;
 }): Promise<OrganizedTree> {
   if (!input.record.projectId) throw new Error("Import project is unavailable");
-  const parsed = parseContextUri(input.record.destinationUri);
-  if (!parsed.ok) throw new Error("Import destination is invalid");
+  const parsed = parseToolAddress(input.record.destinationUri);
+  const source = parsed && sourcePathOf(parsed);
+  if (!source) throw new Error("Import destination is invalid");
   const files = input.entries.flatMap((entry) =>
     entry.kind === "file" && entry.receipt && entry.state !== "failed"
       ? [{ entryId: entry.entryId, ...entry.selection, ...entry.receipt }]
@@ -74,12 +76,7 @@ export async function buildOrganizedTree(input: {
       { projectId: input.record.projectId },
       input.record.folderId,
     )
-  ).map((node) =>
-    effectiveNode(
-      { ...node, area: node.area ?? (parsed.value.scheme as DestinationSnapshot["area"]) },
-      entriesById,
-    ),
-  );
+  ).map((node) => effectiveNode({ ...node, area: node.area ?? "space" }, entriesById));
   const plannedFolders = new Set(
     nodes.filter((node) => node.kind === "folder").map((node) => node.id),
   );

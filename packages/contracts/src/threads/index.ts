@@ -195,8 +195,13 @@ export type JournalEventType =
   | "notification.delivered"
   | "file.written";
 
-export type { Thread, ThreadOverrides } from "./thread.js";
-export { NO_OVERRIDES, threadOverridesSchema, threadSchema } from "./thread.js";
+export type { Thread, ThreadOverrides, ThreadVisibility } from "./thread.js";
+export {
+  NO_OVERRIDES,
+  threadOverridesSchema,
+  threadSchema,
+  threadVisibilitySchema,
+} from "./thread.js";
 export type { Block, ModelResponse, Turn, TurnDelivery, TurnUsage } from "./turn.js";
 export { blockSchema, modelResponseSchema, turnSchema, turnUsageSchema } from "./turn.js";
 
@@ -278,6 +283,7 @@ export interface ThreadAvailabilityDetails {
 }
 
 export * from "./asks.js";
+export * from "./chat-state.js";
 export type {
   WebFetchResult,
   WebPageSource,

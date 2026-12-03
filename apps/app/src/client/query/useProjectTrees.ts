@@ -1,26 +1,32 @@
-import type { ContextOwner, ContextSource } from "@meridian/contracts/protocol";
-import { useMemo } from "react";
-import { useAccountId } from "@/client/account/account-context";
+import type {
+  ContextOwner,
+  ProjectContextTreeScheme,
+  TreeListRef,
+} from "@meridian/contracts/protocol";
+import { useMemo, useSyncExternalStore } from "react";
+import { useAccountId, useOptionalTreeLists } from "@/client/account/account-context";
 import { LIVE_VERSION, type TreeVersion } from "@/core/project-tree/tree-version";
 import { buildTreeView, type TreeFile, type TreeView } from "@/core/project-tree/tree-view";
 import { type DocumentStanding, listIsReadable, standingAcross } from "@/core/tree-list/standing";
-import { useAccountContextSources, useProjectContextSources } from "./useContextSources";
-import { useTreeList } from "./useProjectTree";
+import { useProjectThreads } from "./useProjectThreads";
+import { treeRootId, useTreeList } from "./useProjectTree";
+import { useWorks } from "./useWorks";
 
-export function ownerOfSource({ owner }: ContextSource): ContextOwner {
-  if (owner.kind === "work") return { workId: owner.workId };
-  if (owner.kind === "lineage") return { rootThreadId: owner.rootThreadId };
-  if (owner.kind === "chat") return { chatThreadId: owner.chatId };
+export type TreeMount = { id: string; scheme: ProjectContextTreeScheme; list: TreeListRef };
+
+export function ownerOfSource({ list }: TreeMount): ContextOwner {
+  if (list.kind === "work-scratch") return { workId: list.workId };
+  if (list.kind === "lineage-scratch") return { rootThreadId: list.rootThreadId };
   return {};
 }
 
-export type DocumentPlace = { file: TreeFile; source: ContextSource };
+export type DocumentPlace = { file: TreeFile; source: TreeMount };
 
 export type ProjectTrees = {
   ready: boolean;
   isComplete: boolean;
   isError: boolean;
-  sources: readonly ContextSource[];
+  sources: readonly TreeMount[];
   tree(sourceId: string): TreeView | null;
   find(documentId: string): DocumentPlace | null;
   standing(documentId: string): DocumentStanding;
@@ -45,63 +51,90 @@ export function useProjectTrees(
   return useMemo(() => at(view), [at, view]);
 }
 
+const subscribeNone = () => () => {};
+const noRevision = () => 0;
+
 export function useProjectTreesAt(projectId: string): (view: TreeVersion["view"]) => ProjectTrees {
   const accountId = useAccountId();
+  const registry = useOptionalTreeLists();
+  const scratchRevision = useSyncExternalStore(
+    registry?.subscribeScratch ?? subscribeNone,
+    registry?.scratchRevision ?? noRevision,
+    noRevision,
+  );
   const project = useTreeList(projectId ? { kind: "project", projectId } : null);
   const account = useTreeList({ kind: "account", userId: accountId });
-  const projectSources = useProjectContextSources(projectId);
-  const accountSources = useAccountContextSources();
+  const { works, deleted } = useWorks(projectId, { enabled: Boolean(projectId) });
+  const { threads } = useProjectThreads(projectId, { enabled: Boolean(projectId) });
   return useMemo(() => {
     const projectTreesIn = (view: TreeVersion["view"]): ProjectTrees => {
-      const lists = [
-        { list: project, sources: projectSources },
-        { list: account, sources: accountSources },
-      ].flatMap(({ list: { session, snapshot }, sources }) =>
-        session && snapshot && sources
-          ? [{ snapshot, sources, projection: session.replay(view) }]
-          : [],
-      );
-      const [inProject, inAccount] = lists;
-      if (!inProject || !inAccount) return WAITING;
-      const built = new Map<string, { source: ContextSource; tree: TreeView }>();
-      const entries = lists.flatMap(({ sources, projection }) =>
-        sources.map((source) => ({
-          source,
+      const [projectSession, accountSession] = [project.session, account.session];
+      const [projectSnapshot, accountSnapshot] = [project.snapshot, account.snapshot];
+      if (!projectSession || !accountSession || !projectSnapshot || !accountSnapshot)
+        return WAITING;
+      const inProject = { snapshot: projectSnapshot, projection: projectSession.replay(view) };
+      const inAccount = { snapshot: accountSnapshot, projection: accountSession.replay() };
+      const entries = [
+        { session: projectSession, projection: inProject.projection, scheme: "space" as const },
+        { session: accountSession, projection: inAccount.projection, scheme: "home" as const },
+        ...(registry?.scratchSessions() ?? []).flatMap((session) => {
+          const list = session.list;
+          if (
+            list.kind === "work-scratch" &&
+            !works?.some((work) => work.id === list.workId) &&
+            !deleted.some((work) => work.id === list.workId)
+          )
+            return [];
+          if (
+            list.kind === "lineage-scratch" &&
+            !threads?.some((thread) => thread.rootThreadId === list.rootThreadId)
+          )
+            return [];
+          return [{ session, projection: session.replay(), scheme: "scratch" as const }];
+        }),
+      ].map(({ session, scheme, projection }) => ({
+        mount: { list: session.list, scheme, id: treeRootId(session.list) },
+        projection,
+      }));
+      const built = new Map<string, TreeView>();
+      const treeOf = ({ mount, projection }: (typeof entries)[number]): TreeView => {
+        const held = built.get(mount.id);
+        if (held) return held;
+        const list = mount.list;
+        const workId = list.kind === "work-scratch" && list.workId;
+        const handle =
+          works?.find((work) => work.id === workId)?.handle ??
+          deleted.find((work) => work.id === workId)?.handle;
+        const chatRef =
+          list.kind === "lineage-scratch"
+            ? threads?.find((thread) => thread.id === list.rootThreadId)?.ref
+            : undefined;
+        const tree = buildTreeView({
+          ...mount,
           projection,
-          node: (id: string) => projection.nodes.get(id),
-        })),
-      );
-      const treeOf = (entry: (typeof entries)[number]): TreeView => {
-        let held = built.get(entry.source.id);
-        if (!held) {
-          held = {
-            source: entry.source,
-            tree: buildTreeView({
-              projection: entry.projection,
-              scheme: entry.source.scheme,
-              source: entry.source,
-              authority: entry.source.authority,
-            }),
-          };
-          built.set(entry.source.id, held);
-        }
-        return held.tree;
+          mount: chatRef
+            ? { kind: "scratch", owner: { kind: "chat", chatRef } }
+            : handle
+              ? { kind: "scratch", owner: { kind: "work", workHandle: handle } }
+              : { kind: mount.scheme },
+        });
+        built.set(mount.id, tree);
+        return tree;
       };
       return {
         ready: true,
-        isComplete: lists.every(({ snapshot }) => listIsReadable(snapshot.status)),
-        isError: lists.some(({ snapshot }) => snapshot.status === "denied"),
-        sources: entries.map((entry) => entry.source),
+        isComplete: [inProject, inAccount].every(({ snapshot }) => listIsReadable(snapshot.status)),
+        isError: [inProject, inAccount].some(({ snapshot }) => snapshot.status === "denied"),
+        sources: entries.map((entry) => entry.mount),
         tree: (sourceId) => {
-          const entry = entries.find((candidate) => candidate.source.id === sourceId);
+          const entry = entries.find((candidate) => candidate.mount.id === sourceId);
           return entry ? treeOf(entry) : null;
         },
         find: (documentId) => {
           for (const entry of entries) {
-            const node = entry.node(documentId);
-            if (!node || node.source !== entry.source.id) continue;
+            if (!entry.projection.nodes.has(documentId)) continue;
             const file = treeOf(entry).findDocument(documentId);
-            if (file) return { file, source: entry.source };
+            if (file) return { file, source: entry.mount };
           }
           return null;
         },
@@ -117,9 +150,12 @@ export function useProjectTreesAt(projectId: string): (view: TreeVersion["view"]
   }, [
     project,
     account,
+    registry,
+    scratchRevision,
     project.snapshot?.version,
     account.snapshot?.version,
-    projectSources,
-    accountSources,
+    works,
+    deleted,
+    threads,
   ]);
 }

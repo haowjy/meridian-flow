@@ -1,4 +1,4 @@
-import { modelAddress, parseUnifiedContextUri } from "@meridian/contracts/context-uri";
+import { parseToolAddress } from "@meridian/contracts/address";
 import type { DocumentId } from "@meridian/contracts/runtime";
 import { segmentOf } from "@meridian/project-tree";
 import type { ContextFileEntry } from "../../domains/context/index.js";
@@ -26,11 +26,6 @@ import {
   toolError,
 } from "./tool-context.js";
 
-function isOwnerListing(path: string): boolean {
-  const parsed = parseUnifiedContextUri(path);
-  return parsed.ok && parsed.value.authority.kind === "owners";
-}
-
 function listedDocumentIds(rows: readonly { documentId?: string }[]): DocumentId[] {
   return rows.flatMap((row) => (row.documentId ? [row.documentId as DocumentId] : []));
 }
@@ -54,7 +49,7 @@ export function createLsHandler(deps: ToolWiringDeps) {
     if (path && reached?.gone) return toolError({ code: "not_found", message: reached.gone });
     if (reached?.node && reached.node.kind !== "folder") {
       return toolError({
-        message: `${modelAddress(reached.path)} is a ${reached.node.kind}, not a folder.`,
+        message: `${reached.path} is a ${reached.node.kind}, not a folder.`,
       });
     }
     const result = await context.port.list(reached?.path ?? path, { wordCounts: verbose });
@@ -71,12 +66,14 @@ export function createLsHandler(deps: ToolWiringDeps) {
       );
     }
     const listed = result.value.entries;
-    const at = liveListing(version);
+    const address = path ? parseToolAddress(path) : null;
+    const mounted = address?.mount.kind === "mount" ? address.mount : null;
+    const at = liveListing(mounted ? "live" : version);
     const access = await deps.fileAccess.listAccess(principal, listedDocumentIds(listed), {
       ...(at ? { destination: at } : {}),
     });
     const folderReadonly =
-      path && !isOwnerListing(path)
+      path && (!mounted || mounted.alias)
         ? await containerReadonly(deps, principal, context, path, at)
         : undefined;
     const entries = await Promise.all(
@@ -95,7 +92,9 @@ export function createLsHandler(deps: ToolWiringDeps) {
         }
         const decision = entry.documentId ? access.get(entry.documentId as DocumentId) : undefined;
         if (!decision) return [];
-        return [{ ...lsFile(entry, verbose), readonly: decision.level !== "edit" }];
+        return [
+          { ...lsFile(entry, verbose), readonly: entry.readonly || decision.level !== "edit" },
+        ];
       }),
     );
     const listing = entries.flat();

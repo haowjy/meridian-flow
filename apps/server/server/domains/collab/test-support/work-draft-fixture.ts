@@ -1,13 +1,6 @@
 import type { Database } from "@meridian/database";
 import { conformanceUserValues } from "@meridian/database/__test-support__/db-fixtures";
-import {
-  contextSources,
-  projects,
-  threads,
-  threadWorks,
-  turns,
-  users,
-} from "@meridian/database/schema";
+import { projects, threads, threadWorks, turns, users } from "@meridian/database/schema";
 import { createTestRemovalDeps } from "../../../test-support/document-removal.js";
 import {
   DOCUMENT_RUNTIME_RESET_TABLES,
@@ -59,7 +52,7 @@ export function createWorkDraftFixture(db: Database) {
     await db.insert(users).values(conformanceUserValues(USER_ID, "collab-reverse"));
     await db
       .insert(projects)
-      .values({ id: PROJECT_ID, userId: USER_ID, name: "Project", slug: "project" });
+      .values({ treeListId: SOURCE_ID, id: PROJECT_ID, userId: USER_ID, name: "Project" });
     await insertWorks(db, {
       id: WORK_ID,
       projectId: PROJECT_ID,
@@ -68,13 +61,8 @@ export function createWorkDraftFixture(db: Database) {
       handle: "w1",
       draftId: WORK_DRAFT_ID,
     });
-    await db.insert(contextSources).values({
-      id: SOURCE_ID,
-      projectId: PROJECT_ID,
-      slug: "manuscript",
-      scope: "project",
-    });
-    await treeSeeder(db).document(SOURCE_ID, "chapter", { id: DOC_ID });
+
+    await treeSeeder(db).document(SOURCE_ID, "manuscript/chapter", { id: DOC_ID });
     await db.insert(threads).values({
       rootThreadId: THREAD_ID,
       id: THREAD_ID,

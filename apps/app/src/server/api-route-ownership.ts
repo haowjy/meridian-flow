@@ -19,6 +19,8 @@ export const API_ROUTE_OWNERSHIP = [
   { owner: "server", path: "/api/billing", match: "family" },
   { owner: "server", path: "/api/threads", match: "family" },
   { owner: "server", path: "/api/projects", match: "family" },
+  { owner: "server", path: "/api/invites", match: "family" },
+  { owner: "server", path: "/api/public/outputs", match: "family" },
   { owner: "server", path: "/api/imports", match: "family" },
   { owner: "server", path: "/api/works", match: "family" },
   { owner: "server", path: "/api/mcp", match: "family" },

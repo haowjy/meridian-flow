@@ -1,14 +1,7 @@
 import { type LoroDoc, VersionVector } from "loro-crdt";
 import { listOf } from "./list-doc.js";
 import { assertNewCommand } from "./list-index.js";
-import {
-  type Actor,
-  isSourceRoot,
-  newId,
-  type Settlement,
-  sourceRoot,
-  type TreeRecord,
-} from "./record.js";
+import { type Actor, newId, ROOT, type Settlement, type TreeRecord } from "./record.js";
 import {
   lifts,
   placeIn,
@@ -25,7 +18,7 @@ import type { TreeWriter } from "./writer.js";
 
 export type LeftWhy = "would_loop" | "purged" | "after_press" | "needs" | "closed";
 
-export type LeftRecord = { record: TreeRecord; why: LeftWhy; source?: string };
+export type LeftRecord = { record: TreeRecord; why: LeftWhy };
 
 export type ApplyResult = {
   command: string;
@@ -202,7 +195,6 @@ export function applyDraft(
   command: string,
   only?: readonly string[],
   saw?: Uint8Array,
-  closed?: (source: string) => boolean,
 ): ApplyResult {
   const { doc } = writer;
   assertNewCommand(doc, command);
@@ -230,125 +222,92 @@ export function applyDraft(
   const wanted = new Set(
     [...(only ? prerequisites(pending, only, facts) : pendingIds)].filter((id) => !waiting.has(id)),
   );
-  const closedBy = new Map<string, string>();
-  const plan = () => {
-    const leftIds = dependents(pending, [...roots.keys()]);
-    const heldIds = dependents(pending, [...closedBy.keys()]);
-    const unplanned = new Set([...leftIds, ...waiting]);
-    const candidates = pending.filter(
-      (record) => wanted.has(record.id) && !unplanned.has(record.id),
-    );
-    const chosenOf = (records: readonly TreeRecord[]) =>
-      new Set(records.map((record) => record.id));
+  const leftIds = dependents(pending, [...roots.keys()]);
+  const unplanned = new Set([...leftIds, ...waiting]);
+  const candidates = pending.filter((record) => wanted.has(record.id) && !unplanned.has(record.id));
+  const chosenOf = (records: readonly TreeRecord[]) => new Set(records.map((record) => record.id));
 
-    const pool = (() => {
-      if (candidates.length === 0) return [];
-      if (keepsView(live, pending, chosenOf(candidates), leftIds, waiting)) return candidates;
-      const last = pending.indexOf(candidates[candidates.length - 1] as TreeRecord);
-      return pending.slice(0, last + 1).filter((record) => !unplanned.has(record.id));
-    })();
-    const holds = (count: number) =>
-      keepsView(live, pending, chosenOf(pool.slice(0, count)), leftIds, waiting);
-    let count = pool.length;
-    if (count > 0 && pool !== candidates && !holds(count)) {
-      let good = 0;
-      let bad = count;
-      while (bad - good > 1) {
-        const mid = (good + bad) >> 1;
-        if (holds(mid)) good = mid;
-        else bad = mid;
-      }
-      count = good;
+  const pool = (() => {
+    if (candidates.length === 0) return [];
+    if (keepsView(live, pending, chosenOf(candidates), leftIds, waiting)) return candidates;
+    const last = pending.indexOf(candidates[candidates.length - 1] as TreeRecord);
+    return pending.slice(0, last + 1).filter((record) => !unplanned.has(record.id));
+  })();
+  const holds = (count: number) =>
+    keepsView(live, pending, chosenOf(pool.slice(0, count)), leftIds, waiting);
+  let count = pool.length;
+  if (count > 0 && pool !== candidates && !holds(count)) {
+    let good = 0;
+    let bad = count;
+    while (bad - good > 1) {
+      const mid = (good + bad) >> 1;
+      if (holds(mid)) good = mid;
+      else bad = mid;
     }
-    const already = pool.slice(0, count).filter((record) => {
-      const node = record.type === "create" ? liveNow.nodes.get(record.node) : undefined;
-      return node?.trashed === false && !node.keptByChild;
-    });
-    const taken = chosenOf(pool.slice(0, count).filter((record) => !already.includes(record)));
-    const superseded = pending.filter((record) => {
-      if (!leftIds.has(record.id) || heldIds.has(record.id) || taken.size === 0) return false;
-      const overriding = new Set(
-        pending
-          .slice(pending.indexOf(record) + 1)
-          .filter((later) => taken.has(later.id))
-          .flatMap(facts),
-      );
-      return facts(record).every((fact) => overriding.has(fact));
-    });
-    const overridden = new Set([...superseded, ...already].map((record) => record.id));
-    const was = new Map<string, { name: string; parent: string; rank: string }>();
-    const turned = new Set<string>();
-    const stands = (node: string) => {
-      if (turned.delete(node)) {
-        const now = replay([...live, ...copies]).nodes.get(node);
-        if (now) was.set(node, now);
-      }
-      return was.get(node) ?? liveNow.nodes.get(node);
-    };
-    const copies: TreeRecord[] = [];
-    const ofCopy = new Map<string, string>();
-    for (const record of pending) {
-      if (!taken.has(record.id)) continue;
-      const copy = {
-        ...record,
-        id: newId(),
-        draft: null,
-        carries: record.carries ?? record.id,
-        appliedBy,
-        fromDraft: draft,
-      } as TreeRecord;
-      const before = stands(copy.node);
-      if (copy.type === "move" && before) copy.from = { parent: before.parent, rank: before.rank };
-      if (copy.type === "rename" && before) copy.fromName = before.name;
-      if (copy.undoes !== undefined) turned.add(copy.node);
-      else if (copy.type === "create")
-        was.set(copy.node, { name: copy.name, parent: copy.parent, rank: copy.rank });
-      else if (before && copy.type === "move")
-        was.set(copy.node, {
-          name: before.name,
-          parent: copy.parent,
-          rank: copy.rank,
-        });
-      else if (before && copy.type === "rename") was.set(copy.node, { ...before, name: copy.name });
-      copies.push(writable(copy));
-      ofCopy.set(copy.id, record.id);
-    }
-    return { taken, superseded, already, overridden, copies, ofCopy };
-  };
-  let landing = plan();
-  while (closed) {
-    const projection = replay([...live, ...landing.copies]);
-    const offender = landing.copies.find((copy) =>
-      projection.changes.get(copy.id)?.sources.some(closed),
-    );
-    if (!offender) break;
-    const source = projection.changes.get(offender.id)?.sources.find(closed) as string;
-    const original = landing.ofCopy.get(offender.id);
-    if (!original) throw new Error("Apply copy has no pending record");
-    roots.set(original, "closed");
-    closedBy.set(original, source);
-    landing = plan();
+    count = good;
   }
-  const { taken, superseded, already, overridden, copies } = landing;
+  const already = pool.slice(0, count).filter((record) => {
+    const node = record.type === "create" ? liveNow.nodes.get(record.node) : undefined;
+    return node?.trashed === false && !node.keptByChild;
+  });
+  const taken = chosenOf(pool.slice(0, count).filter((record) => !already.includes(record)));
+  const superseded = pending.filter((record) => {
+    if (!leftIds.has(record.id) || taken.size === 0) return false;
+    const overriding = new Set(
+      pending
+        .slice(pending.indexOf(record) + 1)
+        .filter((later) => taken.has(later.id))
+        .flatMap(facts),
+    );
+    return facts(record).every((fact) => overriding.has(fact));
+  });
+  const overridden = new Set([...superseded, ...already].map((record) => record.id));
+  const was = new Map<string, { name: string; parent: string; rank: string }>();
+  const turned = new Set<string>();
+  const stands = (node: string) => {
+    if (turned.delete(node)) {
+      const now = replay([...live, ...copies]).nodes.get(node);
+      if (now) was.set(node, now);
+    }
+    return was.get(node) ?? liveNow.nodes.get(node);
+  };
+  const copies: TreeRecord[] = [];
+  for (const record of pending) {
+    if (!taken.has(record.id)) continue;
+    const copy = {
+      ...record,
+      id: newId(),
+      draft: null,
+      carries: record.carries ?? record.id,
+      appliedBy,
+      fromDraft: draft,
+    } as TreeRecord;
+    const before = stands(copy.node);
+    if (copy.type === "move" && before) copy.from = { parent: before.parent, rank: before.rank };
+    if (copy.type === "rename" && before) copy.fromName = before.name;
+    if (copy.undoes !== undefined) turned.add(copy.node);
+    else if (copy.type === "create")
+      was.set(copy.node, { name: copy.name, parent: copy.parent, rank: copy.rank });
+    else if (before && copy.type === "move")
+      was.set(copy.node, {
+        name: before.name,
+        parent: copy.parent,
+        rank: copy.rank,
+      });
+    else if (before && copy.type === "rename") was.set(copy.node, { ...before, name: copy.name });
+    copies.push(writable(copy));
+  }
   writer.transact(() => {
     listOf(doc).pushRecords(copies);
     writer.settle(appliedBy, [...taken], "applied", { command });
     writer.settle(appliedBy, [...overridden], "superseded", { command });
   });
-  const held = new Map<string, string>();
-  for (const [id, source] of closedBy)
-    for (const dependent of dependents(pending, [id]))
-      if (!held.has(dependent)) held.set(dependent, source);
   return {
     command,
     copies,
     left: pending.flatMap((record) =>
       wanted.has(record.id) && !taken.has(record.id) && !overridden.has(record.id)
-        ? [
-            held.has(record.id)
-              ? { record, why: "closed" as const, source: held.get(record.id) }
-              : { record, why: roots.get(record.id) ?? ("needs" as const) },
-          ]
+        ? [{ record, why: roots.get(record.id) ?? ("needs" as const) }]
         : [],
     ),
     superseded: [...superseded, ...already],
@@ -410,9 +369,7 @@ function toTrash(
       const node = view.nodes.get(id) as TreeNode;
       const create = creates.find((record) => record.node === id) as TreeRecord;
       const parent =
-        id !== top || isSourceRoot(node.parent) || placeIn(live.nodes, node.parent)
-          ? node.parent
-          : sourceRoot(node.source);
+        id !== top || node.parent === ROOT || placeIn(live.nodes, node.parent) ? node.parent : ROOT;
       made.push(
         writer.prepare(
           LIVE,
@@ -423,7 +380,6 @@ function toTrash(
             kind: node.kind,
             name: node.name,
             parent,
-            source: node.source,
             rank: node.rank,
             ...(node.filetype ? { filetype: node.filetype } : {}),
             ...(node.provisional ? { provisional: true as const } : {}),
@@ -465,11 +421,11 @@ function madeBy(doc: LoroDoc, applied: string): TreeRecord[] {
   return appliedBy(doc, applied).copies;
 }
 
-export type UndoLeftWhy = NotUndone | "closed";
+export type UndoLeftWhy = NotUndone;
 
 export type UndoApplyResult = {
   undone: TreeRecord[];
-  left: Array<{ record: TreeRecord; why: UndoLeftWhy; source?: string }>;
+  left: Array<{ record: TreeRecord; why: UndoLeftWhy }>;
 };
 
 export function undoApply(
@@ -477,7 +433,6 @@ export function undoApply(
   applied: string,
   by: Actor,
   command: string,
-  options: { closed?: (source: string) => boolean } = {},
 ): UndoApplyResult {
   assertNewCommand(writer.doc, command);
   const { settled } = appliedBy(writer.doc, applied);
@@ -491,16 +446,11 @@ export function undoApply(
       writer,
       by,
       copies.map((copy) => ({ id: copy.id, view: LIVE, withdraw: copy.fromDraft })),
-      options.closed,
     );
     for (const copy of copies) {
       const back = answers.get(copy.id) as TakenBack;
       if (typeof back === "string") {
         left.push({ record: copy, why: back });
-        continue;
-      }
-      if ("closed" in back) {
-        left.push({ record: copy, why: "closed", source: back.closed });
         continue;
       }
       undone.push(back);

@@ -1,10 +1,10 @@
-import type { ContextUriScheme } from "@meridian/contracts/context-uri";
 import { describe, expect, it } from "vitest";
 import { decide, type NodeGrant, skillLevel } from "./policy.js";
 import type {
   AgentLink,
   FileDraftOwnerFacts,
   FileFacts,
+  FileMount,
   FileWorkFacts,
   Principal,
   SkillFacts,
@@ -34,22 +34,20 @@ const ownerFacts = (facts: FileWorkFacts): FileDraftOwnerFacts => ({
 });
 
 function file(
-  scheme: ContextUriScheme,
+  kind: FileMount["kind"],
   ownerWork: FileWorkFacts | null = null,
   over: Partial<FileFacts> = {},
 ): FileFacts {
   return {
     target: { kind: "document", documentId: "doc" },
     owner: { kind: "project", projectId: PROJECT },
-    ownerAccountId: OWNER,
     projectDeleted: false,
     ownerWork,
     deleted: false,
-    scheme,
+    mount: { kind, mode: kind === "space" ? "draftable" : kind === "uploads" ? "read" : "edit" },
     self: { kind: "document", id: "doc" },
     ancestors: [{ kind: "project", id: PROJECT }],
     ...over,
-    contentScheme: over.contentScheme ?? scheme,
   };
 }
 
@@ -76,25 +74,25 @@ describe("file policy", () => {
 
   // biome-ignore format: one row per case
   const table: [string, Principal, FileFacts, string, string | null][] = [
-    ["a stranger gets nothing", { accountId: "stranger" }, file("manuscript"), "none", "not_found"],
-    ["a deleted document is gone", person, file("manuscript", null, { deleted: true }), "none", "not_found"],
-    ["a deleted project is gone", person, file("kb", null, { projectDeleted: true }), "none", "not_found"],
-    ["a surviving draft stays writable", person, file("manuscript", null, { deleted: true, survivingDraft: true, target: { kind: "draft", documentId: "doc", draftId: draftOf("a") }, draftOwner: ownerFacts(A) }), "edit", null],
-    ["a surviving draft opens nothing live", person, file("manuscript", null, { deleted: true, survivingDraft: true, draftOwner: ownerFacts(A) }), "none", "not_found"],
-    ["a surviving draft of a deleted project is gone", person, file("manuscript", null, { deleted: true, survivingDraft: true, projectDeleted: true, target: { kind: "draft", documentId: "doc", draftId: draftOf("a") }, draftOwner: ownerFacts(A) }), "none", "not_found"],
+    ["a stranger gets nothing", { accountId: "stranger" }, file("space"), "none", "not_found"],
+    ["a deleted document is gone", person, file("space", null, { deleted: true }), "none", "not_found"],
+    ["a deleted project is gone", person, file("space", null, { projectDeleted: true }), "none", "not_found"],
+    ["a surviving draft stays writable", person, file("space", null, { deleted: true, survivingDraft: true, target: { kind: "draft", documentId: "doc", draftId: draftOf("a") }, draftOwner: ownerFacts(A) }), "edit", null],
+    ["a surviving draft opens nothing live", person, file("space", null, { deleted: true, survivingDraft: true, draftOwner: ownerFacts(A) }), "none", "not_found"],
+    ["a surviving draft of a deleted project is gone", person, file("space", null, { deleted: true, survivingDraft: true, projectDeleted: true, target: { kind: "draft", documentId: "doc", draftId: draftOf("a") }, draftOwner: ownerFacts(A) }), "none", "not_found"],
     ["a deleted Work's scratch keeps arrived writes", person, file("scratch", work("d", { deleted: true })), "edit", null],
     ["an archived Work's scratch keeps arrived writes", person, file("scratch", archived), "edit", null],
-    ["an archived Work's chat still edits manuscript", agent(link("edit", "old")), file("manuscript"), "edit", null],
+    ["an archived Work's chat still edits manuscript", agent(link("edit", "old")), file("space"), "edit", null],
     ["an archived Work's scratch still checks an agent's grant", agent(link("read", "a")), file("scratch", archived), "read", "agent_read_only"],
-    ["the person edits uploads", person, file("uploads", A), "edit", null],
+    ["the person reads uploads", person, file("uploads", A), "read", "uploads_read_only"],
     ["an edit agent reads uploads", agent(link("edit", "a")), file("uploads", A), "read", "uploads_read_only"],
     ["a read agent cannot edit its Work's scratch", agent(link("read", "a")), file("scratch", A), "read", "agent_read_only"],
     ["a read agent reads another Work's scratch", agent(link("read", "a")), file("scratch", X), "read", "agent_read_only"],
     ["a read agent cannot edit its lineage's scratch", agent(link("read", "no-work")), file("scratch", null, { ownerRootThreadId: "root" }), "read", "agent_read_only"],
-    ["an edit child under a read parent reads manuscript", agent(link("edit", "a"), link("read", "a")), file("manuscript"), "read", "agent_read_only"],
+    ["an edit child under a read parent reads manuscript", agent(link("edit", "a"), link("read", "a")), file("space"), "read", "agent_read_only"],
     ["an edit child under a read parent cannot edit their shared Work's scratch", agent(link("edit", "a"), link("read", "a")), file("scratch", A), "read", "agent_read_only"],
     ["a child in X under a read parent in A reads X's scratch", agent(link("edit", "x"), link("read", "a")), file("scratch", X), "read", "agent_read_only"],
-    ["a read child under an edit parent reads manuscript", agent(link("read", "a"), link("edit", "a")), file("manuscript"), "read", "agent_read_only"],
+    ["a read child under an edit parent reads manuscript", agent(link("read", "a"), link("edit", "a")), file("space"), "read", "agent_read_only"],
   ];
 
   it.each(table)("%s", (_case, principal, facts, level, limitedBy) => {
@@ -121,7 +119,7 @@ describe("file policy", () => {
           writeMode: "draft",
         },
       },
-      file("manuscript", null, { draftOwner: ownerFacts(draftWork) }),
+      file("space", null, { draftOwner: ownerFacts(draftWork) }),
     ];
     const live = decide(...drafting(A), ownerGrants);
     expect(live.destination).toEqual({

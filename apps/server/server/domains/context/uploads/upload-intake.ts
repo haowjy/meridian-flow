@@ -1,5 +1,4 @@
 import { validateContextEntryName } from "@meridian/contracts/context-entry-validation";
-import type { CanonicalContextAuthority } from "@meridian/contracts/context-uri";
 import type {
   Filetype,
   ProjectContextTreeScheme,
@@ -13,8 +12,11 @@ import type {
 import {
   ASSETS_FOLDER,
   classifyFiletype,
+  entrySegment,
+  idHex,
   MAX_UPLOAD_BYTES,
   renderFilename,
+  type SourceOwnerHandle,
   splitExtension,
   UPLOAD_STALE_MS,
 } from "@meridian/contracts/protocol";
@@ -44,7 +46,7 @@ const CLASSIFY_BYTES = 8 * 1024;
 
 export interface UploadSourceDestination {
   scheme: ProjectContextTreeScheme;
-  authority: CanonicalContextAuthority;
+  authority: SourceOwnerHandle;
   port: ContextPort;
 }
 
@@ -138,6 +140,7 @@ export interface UploadIntakeRepository {
   }): Promise<ClaimUploadResult>;
   transaction<T>(operation: () => Promise<T>, projectId: string): Promise<T>;
   readForFinalize(projectId: string, intakeId: string): Promise<UploadReservation>;
+  chatPathTaken(projectId: string, chatId: string, path: string): Promise<boolean>;
   finalize(projectId: string, intakeId: string, finalPath: string): Promise<PlacedUpload>;
   listAbandoned(
     cutoff: Date,
@@ -155,7 +158,6 @@ export interface UploadContentPort {
     sizeBytes: number;
     storageUrl: string | null;
     hasPreview: boolean;
-    keptAsFile: boolean;
     source?: UploadSourceDestination;
   }): Promise<{ ok: true; finalPath: string } | { ok: false }>;
 }
@@ -246,7 +248,6 @@ async function classifyStored(
     mimeType,
     whole,
     text,
-    keptAsFile,
     parsed: uploadName({ filename, mimeType }, fileType, keptAsFile),
   };
 }
@@ -407,7 +408,7 @@ export function createUploadIntake(deps: {
       } catch {
         return storageFailed;
       }
-      const { fileType, mimeType, whole, text, keptAsFile, parsed } = classified;
+      const { fileType, mimeType, whole, text, parsed } = classified;
       if (!parsed.ok) {
         await releaseAll(current);
         return invalidFilename;
@@ -450,25 +451,39 @@ export function createUploadIntake(deps: {
           const current = await deps.repository.readForFinalize(projectId, raw.intakeId);
           if (current.state === "finalized")
             return { kind: "finalized" as const, reservation: placedOf(claimedOf(current)) };
+          // The project write key serializes allocation; a committed attachment never changes name.
+          const chat = placed.owner.kind === "chat" ? placed.owner : null;
+          const chatPlacement = chat
+            ? await (async () => {
+                const taken = (path: string) =>
+                  deps.repository.chatPathTaken(projectId, chat.chatId, path);
+                const name = placed.finalPath;
+                const id = idHex(placed.documentId);
+                let path = name;
+                for (let width = 4; await taken(path); width += 1)
+                  path = entrySegment(
+                    name,
+                    width <= id.length ? id.slice(0, width) : id + width.toString(16),
+                  );
+                return deps.repository.finalize(projectId, raw.intakeId, path);
+              })()
+            : null;
           const persisted = await deps.content.persist({
-            reservation: placed,
+            reservation: chatPlacement ?? placed,
             text: text ?? "",
             actorUserId: raw.actorUserId,
             mimeType,
             sizeBytes,
             storageUrl: tracked ? null : storageUrl,
             hasPreview,
-            keptAsFile,
             ...(source ? { source } : {}),
           });
           if (!persisted.ok) throw new FinishFault("upload persistence failed");
           return {
             kind: "finalized" as const,
-            reservation: await deps.repository.finalize(
-              projectId,
-              raw.intakeId,
-              persisted.finalPath,
-            ),
+            reservation:
+              chatPlacement ??
+              (await deps.repository.finalize(projectId, raw.intakeId, persisted.finalPath)),
           };
         }, projectId);
       };

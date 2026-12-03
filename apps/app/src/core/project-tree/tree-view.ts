@@ -1,11 +1,6 @@
-import {
-  type CanonicalContextAuthority,
-  CONTEXT_URI_SCHEME_NAMES,
-  canonicalContextUri,
-} from "@meridian/contracts";
+import { type Mount, makeAddress, visibleMountedPath } from "@meridian/contracts/address";
 import {
   type ContextSiblingPosition,
-  type ContextSource,
   canonicalLeaf,
   childAtSegment,
   classifyFiletype,
@@ -16,15 +11,11 @@ import {
   type ProjectContextTreeScheme,
   readSegment,
   type TrackedSchemaType,
+  type TreeListRef,
 } from "@meridian/contracts/protocol";
-import {
-  isSourceRoot,
-  pathOf,
-  sourceIdOf,
-  sourceRoot,
-  type TreeNode,
-  type TreeProjection,
-} from "@meridian/project-tree";
+import { pathOf, ROOT, type TreeNode, type TreeProjection } from "@meridian/project-tree";
+
+import { schemeLabel } from "@/lib/context-area";
 
 export type TreeDestination = Readonly<{
   parentId: string;
@@ -70,6 +61,7 @@ export type TreeDirectory = {
 export type TreeEntry = TreeDirectory | TreeFile;
 
 export type TreeView = {
+  list?: TreeListRef;
   root: TreeDirectory;
   children(parentId: string): readonly TreeEntry[];
   files(): readonly TreeFile[];
@@ -79,6 +71,15 @@ export type TreeView = {
   entry(id: string): TreeEntry | null;
   descendants(id: string): readonly string[];
 };
+
+export function withoutSystemPaths(tree: TreeView): TreeView {
+  const visible = ({ path }: TreeEntry) => visibleMountedPath(path.replace(/^\/+/, ""));
+  return {
+    ...tree,
+    children: (id) => tree.children(id).filter(visible),
+    files: () => tree.files().filter(visible),
+  };
+}
 
 export function twinSuffix(path: string): string | undefined {
   const leaf = path.split("/").at(-1);
@@ -117,36 +118,36 @@ function classification(node: TreeNode) {
 }
 
 export function buildTreeView(input: {
+  list?: TreeListRef;
   projection: TreeProjection;
   liveProjection?: TreeProjection;
   scheme: ProjectContextTreeScheme;
-  source: Pick<ContextSource, "id">;
-  authority: CanonicalContextAuthority;
+  id: string;
+  mount?: Mount;
 }): TreeView {
-  const { projection, scheme, source, authority } = input;
-  const sourceId = source.id;
+  const { projection, scheme, id: sourceId, mount = { kind: scheme } } = input;
   const isDraftOnly = (id: string) => {
     if (!input.liveProjection) return false;
     const live = input.liveProjection.nodes.get(id);
     return !live || live.trashed || live.purged;
   };
-  const uriOf = (path: string) => canonicalContextUri(scheme, path, authority);
+  const uriOf = (path: string) => makeAddress(mount, path.replace(/^\/+/, "")).normalized || ".";
   const root: TreeDirectory = {
     kind: "dir",
     entryId: sourceId,
     parentId: null,
-    name: CONTEXT_URI_SCHEME_NAMES[scheme],
+    name: schemeLabel(scheme),
     path: "/",
     uri: uriOf(""),
   };
 
-  const shown = (node: TreeNode | undefined): node is TreeNode =>
-    node !== undefined && node.source === sourceId && !node.trashed && !node.purged;
-  const parentIdOf = (node: TreeNode) =>
-    isSourceRoot(node.parent) ? sourceIdOf(node.parent) : node.parent;
+  type ContentNode = TreeNode & { kind: Exclude<TreeNode["kind"], "mount"> };
+  const shown = (node: TreeNode | undefined): node is ContentNode =>
+    node !== undefined && node.kind !== "mount" && !node.trashed && !node.purged;
+  const parentIdOf = (node: TreeNode) => (node.parent === ROOT ? sourceId : node.parent);
 
   const entryCache = new Map<string, TreeEntry>();
-  const entryOf = (node: TreeNode): TreeEntry => {
+  const entryOf = (node: ContentNode): TreeEntry => {
     const cached = entryCache.get(node.id);
     if (cached) return cached;
     const path = pathOf(projection, node);
@@ -181,10 +182,8 @@ export function buildTreeView(input: {
     return built;
   };
 
-  const childrenOfParent = (parentId: string): TreeNode[] =>
-    (projection.children.get(parentId === sourceId ? sourceRoot(sourceId) : parentId) ?? []).filter(
-      shown,
-    );
+  const childrenOfParent = (parentId: string): ContentNode[] =>
+    (projection.children.get(parentId === sourceId ? ROOT : parentId) ?? []).filter(shown);
   const folderAt = (segments: readonly string[]): string | null => {
     let at = sourceId;
     for (const segment of segments) {
@@ -194,7 +193,7 @@ export function buildTreeView(input: {
     }
     return at;
   };
-  const everyShown = (): TreeNode[] => [...projection.nodes.values()].filter(shown);
+  const everyShown = (): ContentNode[] => [...projection.nodes.values()].filter(shown);
 
   const files = () =>
     everyShown().flatMap((node) => (node.kind === "folder" ? [] : [entryOf(node) as TreeFile]));
@@ -204,6 +203,7 @@ export function buildTreeView(input: {
   };
 
   return {
+    list: input.list,
     root,
     children: (parentId) => childrenOfParent(parentId).map(entryOf),
     files,
@@ -236,7 +236,7 @@ export function buildTreeView(input: {
     findFolder: (path) => {
       const id = folderAt(path.split("/").filter(Boolean));
       const node = id === null ? undefined : projection.nodes.get(id);
-      return id === sourceId ? root : node ? (entryOf(node) as TreeDirectory) : null;
+      return id === sourceId ? root : shown(node) ? (entryOf(node) as TreeDirectory) : null;
     },
     findDocument,
   };

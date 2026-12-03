@@ -5,7 +5,8 @@ import type {
   ImportSkipsInput,
   ImportSummary,
 } from "@meridian/contracts";
-import { parseContextUri } from "@meridian/contracts/context-uri";
+import { parseToolAddress } from "@meridian/contracts/address";
+import { sourcePathOf } from "@meridian/contracts/protocol";
 import type { ImagePreviewFailureReason } from "../../file-intake/index.js";
 import type { ObjectStorePort } from "../../storage/index.js";
 import type { ImportEntry, ImportRecord, ImportRepository } from "../ports/import-repository.js";
@@ -321,11 +322,10 @@ export async function queryOpenImports(repo: ImportRepository, userId: string) {
 
 async function importSummary(repo: ImportRepository, record: ImportRecord): Promise<ImportSummary> {
   const root = record.roots.length === 1 ? record.roots[0] : null;
-  const selected = parseContextUri(record.destinationUri);
-  const effective = selected.ok
-    ? record.placement?.destinations.find(
-        (destination) => destination.area === selected.value.scheme,
-      )
+  const address = parseToolAddress(record.destinationUri);
+  const selected = address && sourcePathOf(address);
+  const effective = selected
+    ? record.placement?.destinations.find((destination) => destination.area === "space")
     : undefined;
   return {
     importId: record.id,

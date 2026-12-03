@@ -9,7 +9,7 @@ model.
 ## Setup
 
 1. `MODEL_PROVIDER=mock pnpm dev`, then create five documents with
-   `./mf doc put "manuscript://ch1" --text @chapter.md` (repeat for ch2–ch5).
+   `./mf doc put "manuscript/ch1" --text @chapter.md` (repeat for ch2–ch5).
    Put a link from ch3 to ch1 and create a "Chapter cleanup" chat (No Work,
    auto-apply).
 2. Another Work with a draft of ch2: create the Work (`POST /api/projects/:id/works`), a chat in
@@ -21,20 +21,20 @@ model.
 
 ## Steps
 
-1. **Rename.** Script `move` `{ from: { path: "manuscript://ch1" }, path:
-   "manuscript://ch1-awakening" }`. The tree shows ch1-awakening, the row reads "Moved ch1 to
-   ch1-awakening", and the card "Changed 1 document" lists "Moved ch1 to ch1-awakening". Open
-   ch3 and activate its link (Enter on the focused chip): ch1-awakening opens. A move into
-   another owner's Scratch names that owner, never its handle: `move` ch8 to
-   `scratch://@w1/ideas/ch8` reads "Moved ch8 to Scratch for Ascension/ideas/ch8".
+1. **Rename.** Script `move` `{ from: { path: "manuscript/ch1" }, path:
+   "manuscript/ch1-awakening" }`. The tree shows ch1-awakening, the row reads "Moved ch1 to
+   ch1-awakening", and the card "Changed 1 document" lists one row, "ch1-awakening". Open
+   ch3 and activate its link (Enter on the focused chip): ch1-awakening opens. A copy into
+   another owner's Scratch names that owner: `move` ch8 to
+   `.meridian/works/w1/scratch/ideas/ch8` reports a copy; ch8 remains in Manuscript.
 2. **Delete, then Undo.** With ch2 open in main, script `delete` ch2. Main becomes "The AI
    in Chapter cleanup deleted ch2.", the row reads "Deleted ch2" with no door, the card lists
-   "Deleted ch2". The card's Undo brings ch2 back into the tree. The other
+   "ch2 (deleted)" with no link. The card's Undo brings ch2 back into the tree. The other
    Work's chat still docks "ch2 1 change Discard Apply".
-3. **Name taken.** Delete ch2, create a document at `manuscript://ch2` (`./mf doc put`),
+3. **Name taken.** Delete ch2, create a document at `manuscript/ch2` (`./mf doc put`),
    then press Undo: the original returns as it stood and the two read as twins (the later
    arrival's path carries `~` and a few hex digits). The new ch2 stays where it was. Script a
-   model move of ch1 onto the occupied `manuscript://ch2`: its tool result, expanded turn
+   model move of ch1 onto the occupied `manuscript/ch2`: its tool result, expanded turn
    receipt, Undo landing copy and Recent dock entry all name the committed twin path, not the
    requested path.
 4. **Absorbed folder.** In a draft-mode chat, move a document into a new `arc/` folder, then
@@ -50,7 +50,7 @@ Do not add `ask_user` to this fixture: it ends the reply and waits for an answer
 
 ### Draft mode (steps 6 to 13)
 
-Setup: chapters `manuscript://ch1` to `ch5`; a Work "Ascension" (`w1`); a chat in it
+Setup: chapters `manuscript/ch1` to `ch5`; a Work "Ascension" (`w1`); a chat in it
 (`./mf thread create --work w1`) switched to draft mode, from the composer's write-mode menu or
 `./mf api POST /api/threads/<id>/controls --data '{"id":"<uuid>","control":{"kind":"write_mode","mode":"draft"}}'`.
 A `replace` in the same reply as a `read` of live ch1 lands when the draft forks, using either
@@ -70,13 +70,12 @@ the text it found or a block hash from that read.
    Discard ch3's pending delete: its row goes at once and ch3 stays live. Repeat with a swap: both land
    in one Apply transaction. Apply a drafted move after a new live document takes its target:
    the move lands as a twin of that document (its path ends `~id`) and the footer names no rename.
-8. **Scratch crossing.** Script `create` `scratch://@w1/sect-notes`, then `move` it to
-   `manuscript://sect-notes`. The result starts "not applied yet", the dock lists sect-notes at
-   its manuscript destination, and live still has it in Scratch. Script `undo` by either path:
-   the dock row disappears and the draft sees it in Scratch again. Move it again and Apply it;
-   live now has sect-notes in the manuscript and not in Scratch. Move `manuscript://ch2` to
-   `scratch://@w1/ch2`: the draft sees it in Scratch while live keeps ch2 in the manuscript;
-   Discard removes the row and leaves live unchanged.
+8. **Scratch crossing.** In Draft mode, create `.meridian/works/w1/scratch/sect-notes`.
+   Confirm it is live in Scratch and absent from Changes. Move it to `manuscript/sect-notes`.
+   The result reports a copy; Changes shows only the new manuscript document. Apply that
+   item: both documents remain with different ids. Then move `manuscript/ch2` to
+   `.meridian/works/w1/scratch/ch2`: the copy appears live in Scratch and Changes does not
+   gain an item. The original remains in Manuscript.
 9. **Undo after Apply.** Apply a drafted text replacement, a drafted move and a drafted delete.
    Script `undo` for
    the text edit: it reports `reverted`, restores the old text as a pending draft change, and
@@ -108,7 +107,7 @@ counts what went to Trash.
    the card expands with its draft outcome. Then script `move` ch4 → ch4b, press the card's
    Undo, and Discard all of the Work.
 12. **Create is one reversible change.** In an auto-apply chat, script `create` of
-   `manuscript://new-chapter` with prose. The card counts the new document. Its Undo removes the
+   `manuscript/new-chapter` with prose. The card counts the new document. Its Undo removes the
    document. Restore it from Trash and check that its prose remains. Then script a whole-document
    `copy` and, in a later model step, `undo` the copy's path. One Undo removes the copy rather
    than leaving an empty document. Repeat after the writer replaces one of the copy's paragraphs:
@@ -117,3 +116,12 @@ counts what went to Trash.
    an empty `create`. Each turn card counts its created document, and the dock and Work Files list
    both. Undo each card: its row disappears from both lists, while the same active draft and
    document identity remain hidden by the draft delete fact.
+
+14. **Your files are live in Draft mode.** Use a Draft chat to edit a chapter and
+   `~/notes` in one reply, then move the chapter to `~/copy`. The move
+   copies the draft's text to a live file without moving the original. Only the chapter
+   appears in Changes. Expand the Changed card: it lists the files together at their final paths,
+   including `Your files/notes` and `Your files/copy`. Switch the sidebar between Live and Draft:
+   Your files does not change.
+   Press the receipt's Undo: the chapter's draft text and the notes' live text go back,
+   and the copy goes to Trash.

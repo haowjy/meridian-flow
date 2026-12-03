@@ -1,6 +1,6 @@
 # @meridian/contracts
 
-Shared wire contracts: IDs, DTOs, protocols, thread events, context URIs and
+Shared wire contracts: IDs, DTOs, protocols, thread events, mount addresses and
 document links. This package defines boundary vocabulary; it owns no server
 adapters, storage, React or provider behavior.
 
@@ -15,7 +15,7 @@ adapters, storage, React or provider behavior.
   pass raw `process.env`, never a validated env whose defaults would make a deployed process
   look local. `object-store-env` is the object store's configuration, which the server builds
   its store from and the app's content security policy reads for the signed-URL origins.
-- Work handles (`w3`) prove syntax, not authority, and URI formatting grants no Work
+- Work handles (`w3`) prove syntax, not authority, and address formatting grants no Work
   access: resolve Work authority before stable serialization.
 
 Cross-package contracts: [`.context/CONTEXT.md`](.context/CONTEXT.md). The review wire:

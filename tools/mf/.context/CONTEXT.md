@@ -120,10 +120,11 @@ means a new server route behind the debug gate (`resolveDebugPathsEnabled`,
   failures are results; `--fields` always keeps `type`, `command`, `outcome` and
   `reason`. Set `process.exitCode`; never call `process.exit()`.
 - **Documents.** `doc put`, `doc rm` and a copy's source lookup are tree-list clients
-  (`commands/doc/tree-list.ts`): they connect to the project's tree room (`tree:project:<id>`, or
-  the account's for `user://`) with the session's cookie, wait until synced, resolve the URI by
-  replaying the list (`tree-address.ts`: the source id from the sources route, then names down the
-  path), and append records made by the package's `TreeWriter`. A command claims success only
+  (`commands/doc/tree-list.ts`): they join the matching Space, account or Scratch room
+  with the session's cookie. `doc` parses plain paths and legacy addresses with the tool
+  grammar, then resolves the source and path by replaying that list (`tree-address.ts`).
+  A chat attachment has no tree; Copy gets its document id from the address route. Tree changes append records made by
+  the package's `TreeWriter`. A command claims success only
   after a second copy of the list, synced after the append, holds every record with none
   refused (the refusal's reason is printed). `doc put` creates the node (missing folders in the
   same update), then writes the text through the document's own room (`document-room.ts`: the
@@ -238,3 +239,9 @@ JSON fixtures live in `fixtures/`; TypeScript in `src/`. The root Vitest project
 list includes this package's config once; `pnpm test` runs every CLI test, and the
 package's Nx test target is for focused runs only. Cached Nx `typecheck` and `test`
 include the shared `tools/dev` helpers and the root shim as inputs.
+
+
+Document commands accept `/spaces/<alias>/path` under the selected Space.
+They resolve the alias through the Mounts API and use the target's live list
+and document rooms. A read-only mount cannot be edited through that path;
+Copy can read its files and keeps the original where it was.

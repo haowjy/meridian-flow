@@ -1,6 +1,10 @@
-import { parseContextUri } from "@meridian/contracts";
-import { type ProjectContextTreeScheme, readSegment } from "@meridian/contracts/protocol";
-import type { TreeNode, TreeProjection } from "@meridian/project-tree";
+import { parseToolAddress } from "@meridian/contracts/address";
+import {
+  type ProjectContextTreeScheme,
+  readSegment,
+  sourcePathOf,
+} from "@meridian/contracts/protocol";
+import { ROOT, type TreeNode, type TreeProjection } from "@meridian/project-tree";
 import { buildTreeView, type TreeView } from "@/core/project-tree/tree-view";
 
 type Row = { documentId: string; uri: string };
@@ -11,10 +15,11 @@ const uuidLike = (hex: string, n: number) => {
 };
 
 export function treesOfRows(rows: readonly Row[]): TreeView[] {
-  const schemes = new Set<string>();
+  const schemes = new Set<ProjectContextTreeScheme>();
   for (const row of rows) {
-    const parsed = parseContextUri(row.uri);
-    if (parsed.ok) schemes.add(parsed.value.scheme);
+    const address = parseToolAddress(row.uri);
+    const parsed = address && sourcePathOf(address);
+    if (parsed) schemes.add(parsed.scheme);
   }
   return [...schemes].map((scheme) => {
     const source = `source-${scheme}`;
@@ -29,22 +34,22 @@ export function treesOfRows(rows: readonly Row[]): TreeView[] {
         name,
         ...(suffix ? { suffix } : {}),
         parent,
-        source,
         filetype: "md",
         provisional: false,
         hasProperties: false,
         trashed: false,
         purged: false,
-      } as TreeNode;
+      } as unknown as TreeNode;
       nodes.set(id, node);
       children.set(parent, [...(children.get(parent) ?? []), node]);
     };
     for (const row of rows) {
-      const parsed = parseContextUri(row.uri);
-      if (!parsed.ok || parsed.value.scheme !== scheme) continue;
-      const segments = parsed.value.path.split("/");
+      const address = parseToolAddress(row.uri);
+      const parsed = address && sourcePathOf(address);
+      if (!parsed || parsed.scheme !== scheme) continue;
+      const segments = parsed.path.split("/");
       const name = segments.pop() as string;
-      let parent = `source:${source}`;
+      let parent = ROOT;
       for (const segment of segments) {
         const key = `${parent}/${segment}`;
         let id = folderIds.get(key);
@@ -60,9 +65,8 @@ export function treesOfRows(rows: readonly Row[]): TreeView[] {
     }
     return buildTreeView({
       projection: { nodes, children } as unknown as TreeProjection,
-      scheme: scheme as ProjectContextTreeScheme,
-      source: { id: source },
-      authority: { kind: "contextual" },
+      scheme,
+      id: source,
     });
   });
 }

@@ -240,21 +240,21 @@ describe("project wikilink ranking", () => {
     return item;
   };
   it("prefers an exact path at any other area's root, Unfiled included, over a suffix match", () => {
-    const holder = located("manuscript://Holder");
+    const holder = located("manuscript/Holder");
     const target = { folders: ["Lore"], name: "Sects" };
     expect(
       rankWikilinkMatches(
-        [located("manuscript://Archive/Lore/Sects"), located("unfiled://Lore/Sects")],
+        [located("manuscript/Archive/Lore/Sects"), located(".meridian/unfiled/Lore/Sects")],
         target,
         holder,
       )?.uri,
-    ).toBe("unfiled://Lore/Sects");
+    ).toBe(".meridian/unfiled/Lore/Sects");
     expect(
       rankWikilinkMatches(
-        [located("unfiled://Lore/Sects"), located("kb://Lore/Sects")],
+        [located(".meridian/unfiled/Lore/Sects"), located("kb/Lore/Sects")],
         target,
         holder,
       )?.uri,
-    ).toBe("kb://Lore/Sects");
+    ).toBe("kb/Lore/Sects");
   });
 });

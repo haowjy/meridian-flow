@@ -1,24 +1,11 @@
 import { LoroDoc } from "loro-crdt";
 import { describe, expect, it } from "vitest";
 import { admit as admitTo, type Connection } from "./admission.js";
-import {
-  LIVE,
-  lastSettlements,
-  listRecords,
-  replayView,
-  sourceRoot,
-  type TreeRecord,
-  TreeWriter,
-} from "./index.js";
-import { undoChange } from "./undo-open.js";
-
-const source = sourceRoot;
-const ROOT = source("manuscript");
+import { LIVE, lastSettlements, ROOT, replayView, type TreeRecord, TreeWriter } from "./index.js";
 
 const ME = "user:me";
 const connection: Connection = {
   drafts: new Set(["my-work"]),
-  sources: new Set(["manuscript"]),
 };
 
 function server() {
@@ -42,7 +29,7 @@ function server() {
     kind: "document",
     filetype: "markdown",
     name: "Guide",
-    parent: source("skills"),
+    parent: ROOT,
     node: "guide",
   });
   return doc;
@@ -80,7 +67,6 @@ const record = (over: Record<string, unknown> = {}): TreeRecord =>
     filetype: "markdown",
     name: "New",
     parent: "arc",
-    source: "manuscript",
     rank: "a5",
     ...over,
   }) as unknown as TreeRecord;
@@ -90,7 +76,7 @@ const push =
     append(copy, ...ops);
 
 describe("what admission takes as sent", () => {
-  it("a record nobody can read, a forged actor, a source named as a node, a create into a document", () => {
+  it("a record nobody can read, a forged actor, a root named as a node, a create into a document", () => {
     const doc = server();
     const before = doc.getList("ops").length;
     const { update } = client(
@@ -98,7 +84,7 @@ describe("what admission takes as sent", () => {
       push(
         { not: "a record" },
         record({ actor: "user:someone-else" }),
-        record({ type: "rename", node: "source:manuscript", name: "x", fromName: "" }),
+        record({ type: "rename", node: ROOT, name: "x", fromName: "" }),
         record({ parent: "ch1" }),
       ),
     );
@@ -109,7 +95,7 @@ describe("what admission takes as sent", () => {
   });
 });
 
-describe("records into a purged source or draft are stamped dropped", () => {
+describe("records into a purged draft are stamped dropped", () => {
   const dropped = (doc: LoroDoc) =>
     [...lastSettlements(doc)].filter(([, settle]) => settle.to === "dropped").map(([id]) => id);
 
@@ -122,126 +108,7 @@ describe("records into a purged source or draft are stamped dropped", () => {
     const admitted = admit(doc, update, connection);
     expect(admitted.dropped).toEqual([closed.id]);
     expect(dropped(doc)).toEqual([closed.id]);
-    expect([...lastSettlements(doc).values()][0]?.reason).toBe("Source or draft was purged");
+    expect([...lastSettlements(doc).values()][0]?.reason).toBe("Draft was purged");
     expect(replayView(doc, LIVE).nodes.has((live as { node: string }).node)).toBe(true);
   });
-
-  it("drops independent records in the same purged source", () => {
-    const doc = server();
-    const first = record({ parent: source("old-scratch"), source: "old-scratch" });
-    const second = record({ parent: source("old-scratch"), source: "old-scratch" });
-    const { update } = client(doc, push(first, second));
-    expect(admit(doc, update, connection).dropped).toEqual([first.id, second.id]);
-  });
-
-  it("keeps an open folder but drops a move from a purged source into it", () => {
-    const doc = server();
-    new TreeWriter(doc).create(LIVE, "system", {
-      kind: "folder",
-      name: "X",
-      parent: source("old-scratch"),
-      node: "x",
-    });
-    const folder = record({ kind: "folder", filetype: undefined, node: "f" });
-    const move = record({
-      type: "move",
-      node: "x",
-      parent: "f",
-      rank: "a5",
-      from: { parent: source("old-scratch"), rank: "a0" },
-      kind: undefined,
-      filetype: undefined,
-      name: undefined,
-      source: undefined,
-    });
-    const { update } = client(doc, push(folder, move));
-    expect(admit(doc, update, connection).dropped).toEqual([move.id]);
-    expect(replayView(doc, LIVE).nodes.get("x")?.source).toBe("old-scratch");
-    expect(replayView(doc, LIVE).nodes.has("f")).toBe(true);
-  });
-
-  it("a stale Undo of a move counts where the changes in force put the node, not the place it carries", () => {
-    const doc = server();
-    new TreeWriter(doc).create(LIVE, "system", {
-      kind: "folder",
-      name: "Kept",
-      parent: source("old-scratch"),
-      node: "kept",
-    });
-    new TreeWriter(doc).create(LIVE, "system", {
-      kind: "folder",
-      name: "P",
-      parent: ROOT,
-      node: "p",
-    });
-    const open: Connection = {
-      drafts: connection.drafts,
-      sources: new Set(["manuscript", "old-scratch"]),
-    };
-    const a = client(doc, (copy) => new TreeWriter(copy).move(LIVE, ME, "ch1", "kept"), 5000);
-    const offline = new LoroDoc();
-    offline.setPeerId(6000);
-    offline.import(doc.export({ mode: "update" }));
-    const b = new TreeWriter(offline);
-    let since = offline.oplogVersion();
-    const move = b.move(LIVE, ME, "ch1", "p");
-    admit(doc, a.update, open);
-    admit(doc, offline.export({ mode: "update", from: since }), open);
-    expect(replayView(doc, LIVE).nodes.get("ch1")?.parent).toBe("p");
-    since = offline.oplogVersion();
-    const back = undoChange(b, LIVE, ME, move.id) as TreeRecord;
-    expect(back).toMatchObject({ type: "move", parent: "arc" });
-    expect(admit(doc, offline.export({ mode: "update", from: since }), connection).dropped).toEqual(
-      [back.id],
-    );
-    expect(replayView(doc, LIVE).nodes.get("ch1")?.parent).toBe("p");
-  });
-
-  it("a live create into a purged Work's source, and what is made inside a dropped folder", () => {
-    const doc = server();
-    const folder = record({
-      kind: "folder",
-      filetype: undefined,
-      parent: source("old-scratch"),
-      source: "old-scratch",
-    });
-    const inside = record({ parent: (folder as { node: string }).node, source: "old-scratch" });
-    const stray = record({ parent: (folder as { node: string }).node });
-    const { update } = client(doc, push(folder, inside, stray));
-    expect(admit(doc, update, connection).dropped.sort()).toEqual(
-      [folder.id, inside.id, stray.id].sort(),
-    );
-    const live = replayView(doc, LIVE);
-    expect(live.nodes.has((folder as { node: string }).node)).toBe(false);
-    expect(live.dropped.map((each) => each.record.id).sort()).toEqual(
-      [folder.id, inside.id, stray.id].sort(),
-    );
-  });
-  it.each(["rename", "create"] as const)(
-    "drops an offline %s placed before a folder moves into a purged source",
-    (kind) => {
-      const doc = server();
-      const offline = client(
-        doc,
-        (copy) => {
-          const w = new TreeWriter(copy);
-          if (kind === "rename") w.rename(LIVE, ME, "arc", "Renamed");
-          else w.create(LIVE, ME, { kind: "folder", name: "New", parent: "arc" });
-        },
-        1000,
-      );
-      const moving = client(
-        doc,
-        (copy) => new TreeWriter(copy).move(LIVE, ME, "arc", source("old-scratch")),
-        2000,
-      );
-      doc.import(moving.update);
-      const result = admit(doc, offline.update, connection);
-      expect(result.dropped).toHaveLength(1);
-      const ops = listRecords(doc);
-      const inserted = ops.findIndex((op) => op.id === result.dropped[0]);
-      const moved = ops.findIndex((op) => op.type === "move" && op.node === "arc");
-      expect(inserted).toBeLessThan(moved);
-    },
-  );
 });

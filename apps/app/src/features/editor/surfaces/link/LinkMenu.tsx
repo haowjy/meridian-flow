@@ -30,6 +30,7 @@ import {
 } from "@/features/editor/clipboard";
 
 import { ClipboardMenuItems } from "../formatting";
+import { documentLocationLabel } from "./link-location";
 import { useLinkResolution } from "./useLinkResolution";
 
 export function LinkMenu({
@@ -56,6 +57,9 @@ export function LinkMenu({
     (resolution?.state !== "gone" || Boolean(goneLinkDocumentId(resolution, { ref: menu.ref })));
   const [clipboard, setClipboard] = useState<ClipboardAvailability>(() => clipboardAccess().write);
 
+  const location =
+    resolution?.state === "document" ? documentLocationLabel(resolution.document) : null;
+
   return (
     <EditorMenu
       editor={editor}
@@ -67,9 +71,7 @@ export function LinkMenu({
       }}
     >
       <EditorMenuLabel>{label}</EditorMenuLabel>
-      {resolution?.state === "document" ? (
-        <EditorMenuLabel className="pt-0">{resolution.document.path}</EditorMenuLabel>
-      ) : null}
+      {location ? <EditorMenuLabel className="pt-0">{location}</EditorMenuLabel> : null}
       {resolution?.state === "missing" ? (
         <EditorMenuLabel>{t`Doesn't exist yet`}</EditorMenuLabel>
       ) : null}

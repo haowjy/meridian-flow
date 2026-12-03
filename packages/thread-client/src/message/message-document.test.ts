@@ -28,37 +28,37 @@ describe("serializeMessageDoc reference occurrences", () => {
           type: "paragraph",
           content: [
             { type: "text", text: "Compare " },
-            reference("kb://characters/Lin Feng.md", "Lin Feng.md"),
+            reference("kb/characters/Lin Feng.md", "Lin Feng.md"),
             { type: "text", text: " with " },
-            reference("manuscript://volume-1/chapter-1.md", "chapter-1.md", "the [first] chapter"),
+            reference("manuscript/volume-1/chapter-1.md", "chapter-1.md", "the [first] chapter"),
           ],
         },
       ],
     });
 
     expect(envelope.text).toBe(
-      "Compare [Lin Feng.md](<kb://characters/Lin Feng.md>) with [the \\[first\\] chapter](manuscript://volume-1/chapter-1.md)",
+      "Compare [Lin Feng.md](</kb/characters/Lin Feng.md>) with [the \\[first\\] chapter](/manuscript/volume-1/chapter-1.md)",
     );
     expect(envelope.blocks.filter((block) => block.type === "reference")).toEqual([
       {
         type: "reference",
         kind: "document",
-        text: "[Lin Feng.md](<kb://characters/Lin Feng.md>)",
+        text: "[Lin Feng.md](</kb/characters/Lin Feng.md>)",
         documentId: "01900000-0000-7000-8000-000000000001",
-        uri: "kb://characters/Lin Feng.md",
+        uri: "kb/characters/Lin Feng.md",
       },
       {
         type: "reference",
         kind: "document",
-        text: "[the \\[first\\] chapter](manuscript://volume-1/chapter-1.md)",
+        text: "[the \\[first\\] chapter](/manuscript/volume-1/chapter-1.md)",
         documentId: "01900000-0000-7000-8000-000000000001",
-        uri: "manuscript://volume-1/chapter-1.md",
+        uri: "manuscript/volume-1/chapter-1.md",
       },
     ]);
   });
 
   it("keeps a `#` or `%` in a name part of the sent address, not a fragment or an escape", () => {
-    const uris = ["kb://notes/Issue #3.md", "kb://notes/100% Done.md"];
+    const uris = ["kb/notes/Issue #3.md", "kb/notes/100% Done.md"];
     const envelope = serializeMessageDoc({
       type: "doc",
       content: [
@@ -74,7 +74,7 @@ describe("serializeMessageDoc reference occurrences", () => {
     });
 
     expect(envelope.text).toBe(
-      "[Issue #3.md](<kb://notes/Issue %233.md>) and [100% Done.md](<kb://notes/100%25 Done.md>)",
+      "[Issue #3.md](</kb/notes/Issue %233.md>) and [100% Done.md](</kb/notes/100%25 Done.md>)",
     );
     const destinations = [...envelope.text.matchAll(/\]\(<([^>]+)>\)/g)].map((match) => match[1]);
     expect(destinations.map((href) => resolveDocumentHref(href as string, null))).toEqual(
@@ -87,8 +87,8 @@ describe("non-editor CLI-shaped message documents", () => {
   const documentId = "01900000-0000-7000-8000-000000000001" as const;
 
   it.each([
-    { label: "notes", uri: "kb://notes.md", imageCapable: false },
-    { label: "cover", uri: "kb://cover.png", imageCapable: true },
+    { label: "notes", uri: "kb/notes.md", imageCapable: false },
+    { label: "cover", uri: "kb/cover.png", imageCapable: true },
   ])("serializes skills, prose, and $label without invented spaces", (reference) => {
     const skill = { slug: "revise", name: "Revise", description: "Revise prose" };
     const message = serializeMessageDoc({
@@ -107,7 +107,7 @@ describe("non-editor CLI-shaped message documents", () => {
         },
       ],
     });
-    const spelling = `[${reference.label}](${reference.uri})`;
+    const spelling = `[${reference.label}](/${reference.uri})`;
     expect(message.blocks).toEqual([
       { type: "skill", text: "/revise", ...skill },
       { type: "text", text: "Compare this" },
@@ -126,14 +126,14 @@ describe("non-editor CLI-shaped message documents", () => {
     const reference = {
       kind: "document" as const,
       documentId,
-      uri: "kb://notes.md",
+      uri: "kb/notes.md",
       label: "notes",
       imageCapable: false,
     };
     const folder = {
       kind: "folder" as const,
       folderId: "01900000-0000-7000-8000-000000000003",
-      uri: "kb://World/Places",
+      uri: "kb/World/Places",
       label: "Places",
     };
     const message = serializeMessageDoc({
@@ -162,21 +162,21 @@ describe("non-editor CLI-shaped message documents", () => {
       {
         type: "reference",
         kind: "document",
-        text: "[notes](kb://notes.md)",
+        text: "[notes](/kb/notes.md)",
         documentId,
         uri: reference.uri,
       },
       {
         type: "reference",
         kind: "document",
-        text: "[again](kb://notes.md)",
+        text: "[again](/kb/notes.md)",
         documentId,
         uri: reference.uri,
       },
       {
         type: "reference",
         kind: "folder",
-        text: "[Places](kb://World/Places/)",
+        text: "[Places](/kb/World/Places/)",
         folderId: folder.folderId,
         uri: folder.uri,
       },
@@ -193,7 +193,7 @@ it("visits every reference once while uploads win admission in either order", ()
   const reference = {
     kind: "document" as const,
     documentId: "01900000-0000-7000-8000-000000000001",
-    uri: "kb://notes.md",
+    uri: "kb/notes.md",
     label: "notes",
     imageCapable: false,
   };

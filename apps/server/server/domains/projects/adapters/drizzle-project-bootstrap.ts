@@ -1,15 +1,16 @@
 import { randomUUID } from "node:crypto";
-import type { ContextSourceId, DocumentId, ProjectId, UserId } from "@meridian/contracts/runtime";
+import { childAtSegment } from "@meridian/contracts/protocol";
+import type { DocumentId, ProjectId, UserId } from "@meridian/contracts/runtime";
 import type { Database } from "@meridian/database";
 import { projects } from "@meridian/database";
-import { LIVE, SYSTEM_ACTOR, sourceRoot } from "@meridian/project-tree";
-import { and, eq, isNull } from "drizzle-orm";
+import { childrenOf, LIVE, ROOT, SYSTEM_ACTOR } from "@meridian/project-tree";
 import { currentDrizzleDb, runInDrizzleTransaction } from "../../../shared/drizzle-transaction.js";
+import { spaceAccessFor } from "../../../shared/space-membership.js";
 import type { DocumentCreationAggregate, MarkdownDocumentStore } from "../../collab/index.js";
-import { MANUSCRIPT_URI } from "../../context/index.js";
 import type { TreeListStore } from "../../tree/index.js";
-import { presentSourceId, treeListOfSource } from "../../tree/index.js";
 import type { ProjectRepository } from "../ports/project-repository.js";
+
+const CHAPTER_TITLE = "Chapter 1";
 
 class BootstrapDocumentSeedError extends Error {
   constructor(cause: unknown) {
@@ -23,8 +24,7 @@ class BootstrapDocumentSeedError extends Error {
 export type ProjectBootstrapResult = {
   projectId: ProjectId;
   documentId: DocumentId;
-  manuscriptSourceId: ContextSourceId;
-  uri: typeof MANUSCRIPT_URI;
+  uri: string;
 };
 
 export type ProjectBootstrapRepository = {
@@ -46,20 +46,17 @@ export function createDrizzleProjectBootstrapRepository(deps: {
     const [existing] = await tx
       .select({ id: projects.id })
       .from(projects)
-      .where(and(eq(projects.userId, userId), isNull(projects.deletedAt)))
+      .where(spaceAccessFor(userId, "owner"))
       .limit(1);
     return existing !== undefined;
   }
 
-  async function createChapter(
-    tx: BootstrapDb,
-    contextSourceId: ContextSourceId,
-  ): Promise<DocumentId> {
+  async function createChapter(projectId: ProjectId): Promise<DocumentId> {
     async function seedDocument(documentId: DocumentId): Promise<void> {
       try {
         const seeded = await deps.documents.seedFromMarkdown(
           documentId,
-          deps.documents.bindStatic("# Chapter 1\n\n"),
+          deps.documents.bindStatic(`# ${CHAPTER_TITLE}\n\n`),
           { type: "system" },
         );
         if (!seeded.ok) {
@@ -74,13 +71,19 @@ export function createDrizzleProjectBootstrapRepository(deps: {
     const created = await deps.documents.createDocument({
       persistIdentity: async () => {
         await deps.treeLists.submit({
-          lists: [await treeListOfSource(tx as unknown as Database, contextSourceId)],
+          lists: [{ kind: "project", projectId }],
           make: ([{ writer }]) => {
+            const folder = childAtSegment(
+              childrenOf(writer.view(LIVE), ROOT),
+              "manuscript",
+              "folder",
+            );
+            if (!folder) throw new Error("Book template has no manuscript folder");
             writer.create(LIVE, SYSTEM_ACTOR, {
               kind: "document",
               filetype: "markdown",
-              name: "Chapter 1",
-              parent: sourceRoot(contextSourceId),
+              name: CHAPTER_TITLE,
+              parent: folder.id,
               node: documentId,
             });
           },
@@ -108,18 +111,11 @@ export function createDrizzleProjectBootstrapRepository(deps: {
           userId,
           description: "You are a helpful writing assistant for long-form fiction.",
         });
-        const manuscriptSourceId = await presentSourceId(db, {
-          scheme: "manuscript",
-          workId: null,
-          owner: { kind: "project", projectId: project.id },
-        });
-        if (!manuscriptSourceId) throw new Error("The new project has no manuscript source");
-        const documentId = await createChapter(tx, manuscriptSourceId);
+        const documentId = await createChapter(project.id);
         return {
           projectId: project.id,
           documentId,
-          manuscriptSourceId,
-          uri: MANUSCRIPT_URI,
+          uri: `manuscript/${CHAPTER_TITLE}`,
         } satisfies ProjectBootstrapResult;
       },
     );

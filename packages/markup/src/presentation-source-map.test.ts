@@ -17,15 +17,15 @@ describe("presentation source map", () => {
     expect(parse("**intro**__/outline__").sourceMap.map((run) => run.at.offset)).toEqual([0, 5]);
   });
   it("maps a mixed-format link as one complete source run", () => {
-    const source = "[**chapter** one](manuscript://one.md)";
+    const source = "[**chapter** one](/manuscript/one.md)";
     const map = parse(source).sourceMap;
     expect(ranges(source, "link")).toEqual([source]);
     expect(map.find((run) => run.kind === "link")?.at.count).toBe(2);
     expect(ranges(source)).toEqual(["chapter", " one"]);
   });
   it("declines provenance across separate equally marked authored links", () => {
-    expect(ranges("[one](manuscript://a.md)[two](manuscript://a.md)", "link")).toEqual([null]);
-    expect(ranges("[**one**](manuscript://a.md)[two](manuscript://a.md)", "link")).toEqual([null]);
+    expect(ranges("[one](/manuscript/a.md)[two](/manuscript/a.md)", "link")).toEqual([null]);
+    expect(ranges("[**one**](/manuscript/a.md)[two](/manuscript/a.md)", "link")).toEqual([null]);
   });
   it("preserves escape/entity source bytes rather than displayed offsets", () => {
     expect(ranges("\\* &amp; /outline")).toEqual(["\\* &amp; /outline"]);

@@ -3,7 +3,7 @@ import { LIVE, type TreeWriter } from "@meridian/project-tree";
 import { afterAll, afterEach, beforeEach, describe, expect, it } from "vitest";
 import { grantInProject, testFileGrant } from "../../test-support/file-grants.js";
 import { grepQuery } from "../../test-support/grep-query.js";
-import { treeListOfSource, treeSeeder } from "../../test-support/tree-seed.js";
+import { requireTreeList, treeSeeder } from "../../test-support/tree-seed.js";
 
 import { ContextFS } from "../context/adapters/context-fs/context-fs.js";
 import { DrizzleContextDocumentStore } from "../context/adapters/context-fs/drizzle-store.js";
@@ -42,11 +42,11 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
     const writes = createSourceTree({
       store: seeder.store,
       db,
-      sourceId: async () => SOURCE_ID,
+      list: { kind: "project", projectId: PROJECT_ID },
     });
     async function liveEdit(edit: (writer: TreeWriter) => unknown) {
       await seeder.store.submit({
-        lists: [await treeListOfSource(db, SOURCE_ID)],
+        lists: [await requireTreeList(db, SOURCE_ID)],
         make: ([{ writer }]) => edit(writer),
       });
     }
@@ -108,11 +108,11 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
       const context = new ContextFS({
         placement: { kind: "live" },
         holder: { projectId: PROJECT_ID },
-        scheme: "manuscript",
+        scheme: "space",
         links,
         store: new DrizzleContextDocumentStore({
           db,
-          contextSourceId: SOURCE_ID,
+          listId: SOURCE_ID,
           writeKeys: { projects: [PROJECT_ID] },
         }),
         writes,
@@ -150,7 +150,7 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
         expect(JSON.stringify(hit.matches)).not.toMatch(/asset:|doc:/);
         expect(hit.shown?.passages.flat()).toContainEqual({
           ref: "asset:00000000-0000-4000-8000-000000000712",
-          address: "manuscript://assets/map.png",
+          address: "assets/map.png",
         });
       }
       const next = await context.grep(grepQuery("Map"));
@@ -161,7 +161,7 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
         expect(JSON.stringify(hit.matches)).toContain("art/map.png");
       const second = hits.value.files.find((hit) => hit.documentId === secondDocumentId);
       expect(JSON.stringify(second?.matches)).toContain(
-        "![Old cover](manuscript://cover.png) and ![Lost map]()",
+        "![Old cover](/cover.png) and ![Lost map]()",
       );
 
       const grant = testFileGrant({ kind: "live" }, secondDocumentId);
@@ -176,10 +176,10 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
       expect.soft(JSON.stringify(read.result), "model read").not.toMatch(/asset:|doc:/);
       expect
         .soft(JSON.stringify(read.result), "model read")
-        .toContain("![Old cover](manuscript://cover.png) and ![Lost map]()");
+        .toContain("![Old cover](/cover.png) and ![Lost map]()");
       expect.soft(read.showing?.links, "read showing").toContainEqual({
         ref: `asset:${OLD_COVER}`,
-        address: "manuscript://cover.png",
+        address: "cover.png",
       });
     });
   });

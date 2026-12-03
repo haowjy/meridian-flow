@@ -48,7 +48,6 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
         id: PROJECT_ID,
         userId: USER_ID,
         name: "Turn Start Race",
-        slug: "turn-start-race",
       });
       await db.insert(schema.threads).values({
         rootThreadId: THREAD_ID,

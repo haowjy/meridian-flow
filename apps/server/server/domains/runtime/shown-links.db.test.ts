@@ -2,7 +2,7 @@ import type { ProjectId, ThreadId, TurnId, UserId } from "@meridian/contracts/ru
 import type { Thread, Turn } from "@meridian/contracts/threads";
 import { NO_OVERRIDES } from "@meridian/contracts/threads";
 import type { SpelledLinkFact } from "@meridian/markup/links";
-import { sql } from "drizzle-orm";
+import { eq, sql } from "drizzle-orm";
 import { afterAll, describe, expect, it } from "vitest";
 import {
   type ShownLinksCheck,
@@ -36,16 +36,15 @@ if (!RUN_DB_TESTS || !url) {
     const compactionFixture = createCompactionFixture(db);
 
     async function seedDocument(projectId: string) {
-      const sourceId = crypto.randomUUID();
+      const [space] = await db
+        .select({ id: schema.projects.treeListId })
+        .from(schema.projects)
+        .where(eq(schema.projects.id, projectId));
+      const sourceId = space.id;
       const documentId = crypto.randomUUID();
-      await db.insert(schema.contextSources).values({
-        id: sourceId,
-        projectId,
-        slug: "kb",
-        scope: "project",
-      });
+
       const { treeSeeder } = await import("../../test-support/tree-seed.js");
-      await treeSeeder(db).document(sourceId, "chapter", { id: documentId });
+      await treeSeeder(db).document(sourceId, "kb/chapter", { id: documentId });
       return documentId;
     }
 
@@ -53,9 +52,7 @@ if (!RUN_DB_TESTS || !url) {
       const userId = crypto.randomUUID() as UserId;
       const projectId = crypto.randomUUID() as ProjectId;
       await db.insert(schema.users).values(conformanceUserValues(userId, "shown-links"));
-      await db
-        .insert(schema.projects)
-        .values({ id: projectId, userId, name: "Shown", slug: "shown" });
+      await db.insert(schema.projects).values({ id: projectId, userId, name: "Shown" });
       const repos = createDrizzleRepositoriesForTest(db);
       const documentId = await seedDocument(projectId);
       const thread = await repos.threads.create({ aiWriteMode: "direct", userId, projectId });
@@ -101,7 +98,7 @@ if (!RUN_DB_TESTS || !url) {
           projectId: source.projectId as ProjectId,
           threadId,
           turnId: turn.id,
-          shown: [{ documentId, holderUri: "kb://chapter.md", view: { kind: "live" }, links }],
+          shown: [{ documentId, holderUri: "kb/chapter.md", view: { kind: "live" }, links }],
           frontiers: [],
         });
       const seen = async (threadId: string) =>
@@ -231,15 +228,15 @@ if (!RUN_DB_TESTS || !url) {
           const turn = await compaction.repos.turns.findById(run.executionTurnId);
           check(turn?.role, "the run compacted").toBe("compaction");
           check(await seen(source.id), "rows after compaction").toEqual([
-            "00000001@kb://target-1.md",
-            "00000002@kb://target-2.md",
+            "00000001@kb/target-1.md",
+            "00000002@kb/target-2.md",
           ]);
         },
       },
       {
         name: "a delayed lower sequence never overwrites a greater one",
         async run(r, check) {
-          const fact = shownLink(6, "kb://race.md");
+          const fact = shownLink(6, "kb/race.md");
           await r.show(r.source.id, r.answer, [fact]);
           let winner = -1;
           await invertSequence(r, {

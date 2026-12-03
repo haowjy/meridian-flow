@@ -1,8 +1,8 @@
-import { parseContextUri } from "@meridian/contracts/context-uri";
+import { parseToolAddress } from "@meridian/contracts/address";
 import type { ContextOwner, ProjectContextTreeScheme } from "@meridian/contracts/protocol";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { OpenDocumentOwner } from "@/client/stores";
-import type { TreeEntry } from "@/core/project-tree/tree-view";
+import type { TreeDirectory, TreeEntry } from "@/core/project-tree/tree-view";
 import { focusWhenFree } from "@/lib/focus-follow";
 import { useShellTreeVersion } from "../tree-version";
 import { type EntryAction, useEntryMenu } from "./ContextEntryActions";
@@ -13,7 +13,7 @@ import type { UseRenameEntryFormOptions } from "./use-rename-entry-form";
 
 export type EntryCapabilities = readonly Exclude<
   EntryAction,
-  "new-file" | "new-folder" | "import-folder" | "import-files"
+  "new-file" | "new-folder" | "import-folder" | "import-files" | "extract-to-space"
 >[];
 export type EntryCreation = (kind: ContextCreateKind, parentPath: string) => void;
 
@@ -23,16 +23,18 @@ export function entryActions(
   capabilities: EntryCapabilities,
   create?: EntryCreation,
   importHere?: ImportHere,
+  canExtract?: boolean,
 ): readonly EntryAction[] {
+  const manage = canExtract ? [...capabilities, "extract-to-space" as const] : capabilities;
   return create
     ? [
         "new-file",
         "new-folder",
         ...(importHere?.folders ? (["import-folder"] as const) : []),
         ...(importHere ? (["import-files"] as const) : []),
-        ...capabilities,
+        ...manage,
       ]
-    : capabilities;
+    : manage;
 }
 
 export function useEntryInteraction({
@@ -46,6 +48,7 @@ export function useEntryInteraction({
   arriving,
   onArrived,
   importHere,
+  onExtractToSpace,
 }: {
   projectId: string;
   node: TreeEntry;
@@ -57,6 +60,7 @@ export function useEntryInteraction({
   arriving?: boolean;
   onArrived?: () => void;
   importHere?: ImportHere;
+  onExtractToSpace?: (dir: TreeDirectory) => void;
 }) {
   const [renaming, setRenaming] = useState(false);
   const control = useRef<HTMLElement | null>(null);
@@ -75,30 +79,23 @@ export function useEntryInteraction({
   const [picking, setPicking] = useState<"move" | "copy" | null>(null);
   const [pickedSelection, setPickedSelection] = useState<readonly DragEntry[] | null>(null);
   const shell = useShellTreeVersion();
-  const entry = useMemo(
+  const mount = parseToolAddress(node.uri)?.mount;
+  const draft = mount?.kind === "space" && shell?.showing === "draft" ? shell.draftId : undefined;
+  const mountAlias = mount?.kind === "mount" ? mount.alias : undefined;
+  const entry = useMemo<DragEntry>(
     () => ({
-      ...dragEntry(node),
-      ...(shell?.showing === "draft"
-        ? {
-            view: {
-              kind: "draft" as const,
-              draft: shell.draftId,
-            },
-          }
-        : {}),
+      ...dragEntry(node, draft),
+      ...(mountAlias ? { copyFrom: { scheme, mountAlias, owner, path: node.path } } : {}),
     }),
-    [node, shell],
+    [node, draft, mountAlias, scheme, owner],
   );
   const id = node.entryId;
   const kind: "file" | "folder" = node.kind === "file" ? "file" : "folder";
-  const parsed = parseContextUri(node.uri);
   let resolvedOwner: OpenDocumentOwner = { workId: owner.workId ?? undefined };
   if (owner.rootThreadId) {
     const rootThreadRef =
       owner.rootThreadRef ??
-      (parsed.ok && parsed.value.authority.kind === "lineage"
-        ? parsed.value.authority.rootThreadRef
-        : undefined);
+      (mount?.kind === "scratch" && mount.owner?.kind === "chat" ? mount.owner.chatRef : undefined);
     if (!rootThreadRef) throw new Error("Scratch lineage entry requires its URI authority");
     resolvedOwner = { rootThreadId: owner.rootThreadId, rootThreadRef };
   }
@@ -106,11 +103,13 @@ export function useEntryInteraction({
     capabilities,
     create,
     node.kind === "dir" ? importHere : undefined,
+    node.kind === "dir" && Boolean(onExtractToSpace),
   );
   const onAction = (action: EntryAction) => {
     if (!actions.includes(action)) return;
     if (action === "rename") setRenaming(true);
     else if (action === "move" || action === "copy") setPicking(action);
+    else if (action === "extract-to-space" && node.kind === "dir") onExtractToSpace?.(node);
     else if (action === "import-folder") importHere?.start("folder");
     else if (action === "import-files") importHere?.start("files");
     else if (action === "new-file" || action === "new-folder")
@@ -132,7 +131,7 @@ export function useEntryInteraction({
         setPicking(action);
       } else if (action === "delete") onRequestDelete(selection);
     },
-    scheme === "user" ? "account" : "project",
+    scheme === "home" ? "account" : "project",
   );
   const rename: UseRenameEntryFormOptions = {
     projectId,

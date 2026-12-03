@@ -1,6 +1,5 @@
 import { t } from "@lingui/core/macro";
 import { resolveDocumentHref } from "@meridian/contracts";
-import { parseUnifiedContextUri } from "@meridian/contracts/context-uri";
 import { apiImageProxyPath } from "@meridian/contracts/protocol";
 import {
   type Dispatch,
@@ -94,7 +93,7 @@ function usePictureTarget(
     case "document":
       return { kind: "document", documentId: entry.document.documentId };
     case "missing": {
-      const path = displayedAddress(key.href);
+      const path = resolveDocumentHref(key.href, null)?.uri ?? key.href;
       return { kind: "unavailable", message: t`No image has been uploaded to ${path} yet.` };
     }
     case "gone":
@@ -110,12 +109,6 @@ function goneMessage(): string {
 function useLinkGeneration(resolution: LinkAnswerCache | null): unknown {
   const subscribe = useMemo(() => resolution?.subscribe ?? noSubscription, [resolution]);
   return useSyncExternalStore(subscribe, () => resolution?.assignment ?? null);
-}
-
-function displayedAddress(href: string): string {
-  const uri = resolveDocumentHref(href, null)?.uri ?? href;
-  const parsed = parseUnifiedContextUri(uri);
-  return parsed.ok && parsed.value.scheme === "manuscript" ? parsed.value.path : uri;
 }
 
 function pictureTargetIdentity(target: PictureTarget): string {
@@ -259,7 +252,7 @@ export function useAssetImageRenderState(input: {
       setState({
         kind: "error",
         url: null,
-        message: t`Save this document to a project to add images.`,
+        message: t`Save this document to a space to add images.`,
       });
       return;
     }

@@ -18,8 +18,10 @@ until something can follow.
 ## Completion
 
 Both `@` and LinkForm write a standard Markdown link through `storedHref(address, suffix)`
-(`@meridian/contracts`): the stored href is `spellDocumentHref(null, address)`, a full Context URI
-with no holder, plus the suffix. The Editor's `@` catalog also passes `linkAhead`; its row inserts the link and creates nothing.
+(`@meridian/contracts`): the stored href is `spellDocumentHref(null, address)`, a holder-free address
+plus the suffix. Use Address to resolve input; do not infer the mount from the
+spelling. The Editor's `@` catalog also passes `linkAhead`; its row inserts the
+link and creates nothing.
 LinkForm keeps editable display text separate from the selected destination.
 
 ## Why the outcome is a chrome surface

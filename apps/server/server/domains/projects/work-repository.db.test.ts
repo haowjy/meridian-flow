@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import { setTimeout as delay } from "node:timers/promises";
 import type { CommandId } from "@meridian/contracts";
 import type { ClosedOwnerWhy } from "@meridian/contracts/commands";
-import { canonicalContextUri } from "@meridian/contracts/context-uri";
+import { sourceAddress } from "@meridian/contracts/protocol";
 import type { DocumentId } from "@meridian/contracts/runtime";
 import { LIVE } from "@meridian/project-tree";
 import { and, eq, inArray, isNull } from "drizzle-orm";
@@ -11,7 +11,7 @@ import { afterAll, beforeEach, describe, expect, it } from "vitest";
 import { createCommandStore } from "../../shared/commands/drizzle-commands.js";
 import { setTestHook } from "../../shared/test-hooks.js";
 import { waitForPostgresLock, waitForWrite } from "../../test-support/lock-interleave.js";
-import { treeListOfSource, treeSeeder } from "../../test-support/tree-seed.js";
+import { requireTreeList, treeSeeder } from "../../test-support/tree-seed.js";
 import { createDrizzleWorkDraftPendingStore } from "../collab/adapters/drizzle-work-draft-pending.js";
 import { createPostgresWorkDraftDisposal } from "../collab/test-support/work-draft-disposal.js";
 import { createDrizzleLineageScratchLifecycle } from "../context/adapters/lineage-scratch-lifecycle.js";
@@ -81,7 +81,6 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
         id: PROJECT_ID,
         userId: USER_ID,
         name: "Work Repository",
-        slug: "work-repository",
       });
     });
 
@@ -256,7 +255,9 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
       const authority = await authorities.byHandle(PROJECT_ID, third.handle as never);
       expect(authority).toMatchObject({ workId: third.id, workHandle: "w3" });
       if (!authority) throw new Error("missing resolved authority");
-      expect(canonicalContextUri("scratch", "notes.md", authority)).toBe("scratch://@w3/notes.md");
+      expect(sourceAddress("scratch", "notes.md", authority).normalized).toBe(
+        ".meridian/works/w3/scratch/notes.md",
+      );
     });
 
     it("captures update and delete receipts from the locked committing transition", async () => {
@@ -561,16 +562,15 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
 
       const withFile = await works.create({ projectId: PROJECT_ID, name: "With file" });
       const [source] = await db
-        .select()
-        .from(schema.contextSources)
-        .where(eq(schema.contextSources.workId, withFile.id));
-      if (!source) throw new Error("Expected context source");
+        .insert(schema.treeLists)
+        .values({ workId: withFile.id })
+        .returning();
       const seed = treeSeeder(db);
       await seed.document(source.id, "reference");
       const separatelyDeleted = await seed.document(source.id, "separately-deleted");
       await seed.folder(source.id, "Notes");
       await seed.store.submit({
-        lists: [await treeListOfSource(db, source.id)],
+        lists: [await requireTreeList(db, source.id)],
         make: ([{ writer }]) => {
           writer.delete(LIVE, "system", separatelyDeleted);
         },
@@ -580,7 +580,7 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
         db
           .select()
           .from(schema.treeNodes)
-          .where(eq(schema.treeNodes.contextSourceId, source.id))
+          .where(eq(schema.treeNodes.listId, source.id))
           .orderBy(schema.treeNodes.id);
       const before = await nodes();
       expect(before.filter((node) => node.trashRecord !== null)).toHaveLength(1);
@@ -588,8 +588,8 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
       const deletion = await works.softDelete(withFile.id, PROJECT_ID);
       expect(deletion.after?.deletedAt).toBeTruthy();
       await expect(
-        db.select().from(schema.contextSources).where(eq(schema.contextSources.id, source.id)),
-      ).resolves.toMatchObject([{ deletedAt: null }]);
+        db.select().from(schema.treeLists).where(eq(schema.treeLists.id, source.id)),
+      ).resolves.toMatchObject([{ id: source.id }]);
       expect(await nodes()).toEqual(before);
       await works.softDelete(withFile.id, PROJECT_ID);
       expect(await nodes()).toEqual(before);
@@ -599,19 +599,15 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
         changed: true,
       });
       await expect(
-        db.select().from(schema.contextSources).where(eq(schema.contextSources.id, source.id)),
-      ).resolves.toMatchObject([{ deletedAt: null }]);
+        db.select().from(schema.treeLists).where(eq(schema.treeLists.id, source.id)),
+      ).resolves.toMatchObject([{ id: source.id }]);
       expect(await nodes()).toEqual(before);
     });
 
     it("cascade-deletes Work chats, drafts, and context from their read surfaces, then restores them", async () => {
       await works.ensureNoWork(PROJECT_ID);
       const work = await works.create({ projectId: PROJECT_ID, name: "Hidden Work" });
-      const [source] = await db
-        .select()
-        .from(schema.contextSources)
-        .where(eq(schema.contextSources.workId, work.id));
-      if (!source) throw new Error("Expected Work context source");
+      const [source] = await db.insert(schema.treeLists).values({ workId: work.id }).returning();
       const document = { id: await treeSeeder(db).document(source.id, "outline") };
       const shown = async () =>
         (await loadDocumentAddresses(db, { ids: [document.id as DocumentId] }))
@@ -710,7 +706,7 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
       });
       await expect(threadRepos.chatFeed.queryPage(feedInput)).resolves.toHaveLength(1);
       await expect(
-        threadRepos.threads.listRecentByWork(PROJECT_ID as never, work.id, 10),
+        threadRepos.threads.listRecentByWork(PROJECT_ID as never, work.id, 10, USER_ID),
       ).resolves.toHaveLength(1);
       await expect(
         db
@@ -747,7 +743,7 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
       await expect(threadRepos.threads.findById(childThreadId as never)).resolves.toBeNull();
       await expect(threadRepos.chatFeed.queryPage(feedInput)).resolves.toEqual([]);
       await expect(
-        threadRepos.threads.listRecentByWork(PROJECT_ID as never, work.id, 10),
+        threadRepos.threads.listRecentByWork(PROJECT_ID as never, work.id, 10, USER_ID),
       ).resolves.toEqual([]);
       await expect(
         db
@@ -765,8 +761,8 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
       const threadTrashDeps = {
         repos: threadRepos,
         projects: {
-          async findById() {
-            return { id: PROJECT_ID, userId: USER_ID, deletedAt: null } as never;
+          async findForMember() {
+            return { id: PROJECT_ID, userId: USER_ID, role: "owner", deletedAt: null } as never;
           },
         },
         workContextNotices: {
@@ -900,8 +896,8 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
           {
             repos: threadRepos,
             projects: {
-              async findById() {
-                return { id: PROJECT_ID, userId: USER_ID, deletedAt: null } as never;
+              async findForMember() {
+                return { id: PROJECT_ID, userId: USER_ID, role: "owner", deletedAt: null } as never;
               },
             },
             workContextNotices: {
@@ -1170,7 +1166,7 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
         status: "complete",
         content: {
           type: "media",
-          ref: { documentId: crypto.randomUUID(), uri: "uploads://reference.png" },
+          ref: { documentId: crypto.randomUUID(), uri: ".meridian/uploads/reference.png" },
           mediaType: "image/png",
           sizeBytes: 5,
           name: "reference.png",
@@ -1214,23 +1210,14 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
         () => threadRepos.threads.setTrashState(expiredTrashThreadId as never, "deleted"),
         { label: "thread.trash", projectId: PROJECT_ID },
       );
-      const [source] = await db
-        .insert(schema.contextSources)
-        .values({
-          projectId: PROJECT_ID,
-          chatThreadId: THREAD_ID,
-          slug: "uploads",
-          scope: "chat",
-        })
-        .returning();
-      if (!source) throw new Error("Expected the chat's Uploads source");
-      const document = {
-        id: await treeSeeder(db).file(source.id, "reference.png", {
-          storageKey: "memory://reference.png",
-          mime: "image/png",
-          size: 1,
-        }),
-      };
+      const document = { id: crypto.randomUUID() };
+      await db.insert(schema.documents).values({
+        id: document.id,
+        projectId: PROJECT_ID,
+        storageUrl: "memory://reference.png",
+        mimeType: "image/png",
+        sizeBytes: 1,
+      });
       await db.insert(schema.projectResults).values({
         id: "00000000-0000-4000-8000-000000000849",
         projectId: PROJECT_ID,
@@ -1251,7 +1238,6 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
         intakeId: "purge-intake",
         actorUserId: USER_ID,
         ownerThreadId: THREAD_ID,
-        contextSourceId: source.id,
         documentId: document.id,
         filename: "reference.png",
         mimeType: "image/png",
@@ -1262,12 +1248,9 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
         state: "finalized",
       });
       const [lineageSource] = await db
-        .insert(schema.contextSources)
+        .insert(schema.treeLists)
         .values({
-          projectId: PROJECT_ID,
           rootThreadId: THREAD_ID,
-          scope: "lineage",
-          slug: "scratch",
         })
         .returning();
       const lineageNote = { id: await treeSeeder(db).document(lineageSource.id, "outline") };
@@ -1283,19 +1266,17 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
       await expect(purger.sweep()).resolves.toBe(1);
       await expect(works.findById(work.id)).resolves.toBeNull();
       expect(
-        await db
-          .select()
-          .from(schema.contextSources)
-          .where(eq(schema.contextSources.id, lineageSource.id)),
+        await db.select().from(schema.treeLists).where(eq(schema.treeLists.id, lineageSource.id)),
       ).toEqual([]);
       expect(
         await db.select().from(schema.documents).where(eq(schema.documents.id, lineageNote.id)),
       ).toMatchObject([{ contentPurgedAt: expect.any(Date) }]);
-      const purged = await treeSeeder(db).store.read({
-        lists: [{ kind: "project", projectId: PROJECT_ID }],
-        view: ([{ writer }]) => writer.view(LIVE).nodes.get(lineageNote.id)?.purged,
-      });
-      expect(purged).toBe(true);
+      expect(
+        await db
+          .select()
+          .from(schema.treeLists)
+          .where(eq(schema.treeLists.rootThreadId, THREAD_ID)),
+      ).toEqual([]);
       expect(
         await db.select().from(schema.treeNodes).where(eq(schema.treeNodes.id, lineageNote.id)),
       ).toEqual([]);
@@ -1353,15 +1334,12 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
     it("serializes Work content creation before deletion", async () => {
       const insertBarrier = 748_210_843;
       const work = await works.create({ projectId: PROJECT_ID, name: "Creation race" });
-      const { createWorkContextDocumentStore } = await import(
-        "../context/context-source-provisioning.js"
-      );
-      const sourceId = await createWorkContextDocumentStore(
-        db,
-        work.projectId,
-        work.id,
-        "scratch",
-      ).contextSourceId();
+      const { createContextDocumentStore } = await import("../context/context-document-store.js");
+      const sourceId = await createContextDocumentStore(db, {
+        kind: "work-scratch",
+        projectId: work.projectId,
+        workId: work.id,
+      }).listId();
       await control.unsafe(`
         CREATE FUNCTION test_block_work_document_insert() RETURNS trigger
         LANGUAGE plpgsql AS $$
@@ -1400,7 +1378,7 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
           deletedAt: expect.any(String),
         });
         await expect(
-          db.select().from(schema.treeNodes).where(eq(schema.treeNodes.contextSourceId, sourceId)),
+          db.select().from(schema.treeNodes).where(eq(schema.treeNodes.listId, sourceId)),
         ).resolves.toHaveLength(1);
       } finally {
         if (barrierHeld) await control`SELECT pg_advisory_unlock(${insertBarrier})`;
