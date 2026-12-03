@@ -221,7 +221,6 @@ export function ComposerToolbar({
       view.kind !== "closed" &&
       (owner === "root-row" || view.kind === "inline") &&
       (owner === "root-row" ? state.surface.kind === "root" : openForControl);
-    const refused = control.interaction === "busy" || locked;
     return {
       ref: (node) => {
         if (owner === "inline") registerInline(control.id)(node);
@@ -232,17 +231,15 @@ export function ComposerToolbar({
         "aria-haspopup": "dialog",
         "aria-controls": ownsContent ? contentId : undefined,
         "aria-expanded": owner === "inline" && openForControl && view.kind === "inline",
-        "aria-busy": control.interaction === "busy" ? true : undefined,
-        "aria-disabled": refused ? true : undefined,
+        "aria-disabled": locked || undefined,
         onClick: () => {
-          if (refused) return;
+          if (locked) return;
           dispatch({ type: "panel.triggered", controlId: control.id });
         },
       },
     };
   };
 
-  const activeBusy = active?.interaction === "busy";
   return (
     <Popover
       open={view.kind !== "closed"}
@@ -285,7 +282,6 @@ export function ComposerToolbar({
             aria-haspopup="dialog"
             aria-controls={view.kind === "overflow" ? contentId : undefined}
             aria-expanded={view.kind === "overflow"}
-            aria-busy={view.kind === "overflow" && activeBusy ? true : undefined}
             aria-disabled={view.kind === "overflow" && locked ? true : undefined}
             onClick={() => {
               if (!locked) dispatch({ type: "root.triggered" });
@@ -313,7 +309,7 @@ export function ComposerToolbar({
           side="top"
           sideOffset={panel?.size === "split" ? 8 : undefined}
           aria-label={panel?.ariaLabel ?? t`More composer controls`}
-          aria-busy={locked || activeBusy || undefined}
+          aria-busy={locked || undefined}
           data-page={panel ? panel.focus.pageId : "root"}
           className={cn(
             dropdownSurfaceVariants({ measure: panel?.size ?? "compact" }),

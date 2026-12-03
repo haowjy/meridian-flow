@@ -49,7 +49,6 @@ export function useComposerWorkToolbarControl({
   return {
     id: "work",
     priority: 100,
-    interaction: mutation.isPending ? "busy" : "enabled",
     item: {
       ariaLabel: t`Change work for this chat, currently ${name}`,
       label: <Trans>Work</Trans>,

@@ -9,7 +9,6 @@ export type ComposerToolbarTriggerBinding = {
     "aria-haspopup": "dialog";
     "aria-controls"?: string;
     "aria-expanded": boolean;
-    "aria-busy"?: true;
     "aria-disabled"?: true;
     onClick(): void;
   };
@@ -56,14 +55,12 @@ export type ComposerToolbarControl = {
   id: ComposerControlId;
   priority: number;
   item: ComposerToolbarItem;
-  interaction: "enabled" | "busy";
   inline(context: { trigger: ComposerToolbarTriggerBinding }): ReactNode;
   panel: ComposerToolbarPanel;
 };
 
 type ComposerToolbarControlInput = {
   id: ComposerControlId;
-  interaction: "enabled" | "busy";
   page: {
     id: string;
     repairRevision: string;
@@ -93,7 +90,6 @@ export function createToolbarNavigationInput(
       throw new Error(`Duplicate focus candidate key for composer control: ${control.id}`);
     return {
       id: control.id,
-      interaction: control.interaction,
       page: {
         id: control.panel.focus.pageId,
         repairRevision: control.panel.focus.repairRevision,

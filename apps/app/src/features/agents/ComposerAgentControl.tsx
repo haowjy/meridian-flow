@@ -124,7 +124,6 @@ export function useComposerAgentToolbarControl(
   return {
     id: "agent",
     priority: 300,
-    interaction: "enabled",
     item: {
       ariaLabel: t`Choose agent, currently ${value}`,
       label: t`Agent`,
