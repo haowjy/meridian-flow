@@ -57,13 +57,14 @@ Drafts are not included. The inventory and addresses are captured before any con
 
 ## outputs
 
-Publishes a selected part of a Space and its mounted Worlds. Readers get the
+Publishes a selected part of a Space and its mounted Spaces. Readers get the
 frozen text and copied assets by a public slug or revocable token. Web game
 saves and roleplay turns belong to per-player sessions bound to a release.
 Video bundles stream frozen bytes as a ZIP.
 
 - Kind: domain
 - Paths: `apps/server/server/domains/outputs`
+- Machines: [Outputs](../../apps/server/server/domains/outputs/.context/state-machines.md)
 - Docs: [CONTEXT](../../apps/server/server/domains/outputs/.context/CONTEXT.md)
 
 ## play

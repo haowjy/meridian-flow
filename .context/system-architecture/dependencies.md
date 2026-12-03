@@ -14,7 +14,14 @@ ordinary imports between apps, packages and features, is not listed anywhere.
 - **The app's layers (`routes`, features, `client`, `components`, `core`, `lib`) have no written rule**, and imports run both ways between them, so a feature importing another feature is not a break.
 - **The agent runtime (`domains/runtime`) does not import document, billing or Work code.** Its ties are listed [below](#the-runtimes-ties-to-document-billing-and-work-code).
 
-A new domain import of `lib/`, a cycle edge or a deep import is a regression: remove the import. Prefer deleting a runtime row below to adding one.
+A new domain import of `lib/`, a cycle edge or a deep import is a regression: remove the import.
+
+## Package-to-app imports
+
+No package imports an app today.
+
+| from | to | rule | example file |
+|---|---|---|---|
 
 ## The runtime's ties to document, billing and Work code
 
@@ -26,40 +33,47 @@ file and counts type-only imports (the runtime can't be lifted out while it need
 compile). Files are under `apps/server/server/domains/runtime/`; a domain is named by its last segment. Test files and test support (`*.test.*`, `__tests__`, `tests`, `fixtures`, `test-support`) don't count.
 The modules are the packages `@meridian/agent-edit` and `@meridian/markup`, the subpath
 `@meridian/contracts/works`, and the server domains `context`, `tree`, `projects`, `file-policy`,
-`packages`, `notices` and `storage`. Delete a row when its import goes; never add one.
+`packages`, `notices`, `billing` and `storage`. The rows record ties already in main. Never add
+a row; delete it with its import.
 
 | file | imports |
 |---|---|
-| `admission/user-turn-admission.ts` | `context` |
 | `admission/user-turn-admission.ts` | `@meridian/markup` |
-| `agent-definition-support.ts` | `packages` |
+| `admission/user-turn-admission.ts` | `context` |
 | `index.ts` | `projects` |
 | `loop/available-skills.ts` | `file-policy` |
 | `loop/available-skills.ts` | `packages` |
-| `loop/compaction/important-files.ts` | `@meridian/agent-edit` |
 | `loop/compaction-revisions.ts` | `context` |
 | `loop/compaction-successor.ts` | `@meridian/agent-edit` |
+| `loop/compaction/important-files.ts` | `@meridian/agent-edit` |
 | `loop/context-builder.ts` | `notices` |
 | `loop/delivery/delivery-service.ts` | `notices` |
 | `loop/delivery/runtime-delivery.ts` | `notices` |
 | `loop/execute-loop.ts` | `@meridian/agent-edit` |
+| `loop/execute-loop.ts` | `@meridian/contracts/works` |
 | `loop/frontier-recording.ts` | `@meridian/agent-edit` |
 | `loop/inbox-context.ts` | `notices` |
 | `loop/orchestrator.ts` | `context` |
 | `loop/orchestrator.ts` | `packages` |
 | `loop/permissions/agent-chain.ts` | `file-policy` |
 | `loop/permissions/agent-chain.ts` | `packages` |
+| `loop/preview-thread-swap.ts` | `billing` |
+| `loop/preview-thread-swap.ts` | `packages` |
 | `loop/reference-context.ts` | `@meridian/agent-edit` |
 | `loop/run-state.ts` | `@meridian/contracts/works` |
 | `loop/skill-files.ts` | `file-policy` |
 | `loop/skill-files.ts` | `packages` |
 | `loop/thread-controls.ts` | `@meridian/contracts/works` |
+| `loop/thread-setup.ts` | `packages` |
 | `loop/tool-dispatch.ts` | `@meridian/agent-edit` |
+| `loop/tool-dispatch.ts` | `@meridian/contracts/works` |
+| `loop/turn-context-assembly.ts` | `@meridian/contracts/works` |
 | `loop/turn-context-assembly.ts` | `packages` |
-| `loop/work-context.ts` | `projects` |
 | `loop/work-context.ts` | `@meridian/contracts/works` |
-| `loop/write-mode-switch.ts` | `projects` |
+| `loop/work-context.ts` | `projects` |
 | `loop/write-mode-switch.ts` | `@meridian/contracts/works` |
+| `loop/write-mode-switch.ts` | `projects` |
+| `model-call.ts` | `billing` |
 | `spawn/child-run-coordinator.ts` | `packages` |
 | `spawn/resolve-child-invocation.ts` | `packages` |
 | `spawn/resolve-readable-thread.ts` | `context` |
@@ -68,8 +82,12 @@ The modules are the packages `@meridian/agent-edit` and `@meridian/markup`, the 
 | `tools/agent-thread-context.ts` | `packages` |
 | `tools/core-tools.ts` | `@meridian/agent-edit` |
 | `tools/core-tools.ts` | `@meridian/contracts/works` |
-| `tools/grep-result.ts` | `context` |
+| `tools/document-text.ts` | `@meridian/agent-edit` |
 | `tools/grep-result.ts` | `@meridian/agent-edit` |
+| `tools/grep-result.ts` | `context` |
 | `tools/history-summaries.ts` | `@meridian/agent-edit` |
 | `tools/inspection-tools.ts` | `context` |
+| `tools/invalid-arguments.ts` | `@meridian/agent-edit` |
 | `tools/skill-tool.ts` | `@meridian/agent-edit` |
+| `tools/types.ts` | `@meridian/contracts/works` |
+| `tools/web-tools.ts` | `billing` |

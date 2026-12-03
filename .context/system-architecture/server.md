@@ -17,6 +17,7 @@ flowchart LR
   workspace["workspace<br/><small>Space membership, Works, what was open</small>"]:::group
   files["files<br/><small>import, export, outputs, uploads, bytes</small>"]:::group
   account["account<br/><small>credits, settings, safe logging</small>"]:::group
+  test-support["test-support<br/><small>shared fixtures for server tests</small>"]:::module
   models["models<br/><small>the AI providers</small>"]:::context
   postgres["postgres<br/><small>the one database</small>"]:::context
   objectstore["objectstore<br/><small>file bytes</small>"]:::context
@@ -27,7 +28,7 @@ flowchart LR
   documents -->|"5. saves the edit"| postgres
   conversation -->|"6. streams the reply"| browser
   documents -->|"7. pushes the edit to open documents"| browser
-  lib -->|"builds the domains for"| routes
+  routes -->|"takes the composed domains from"| lib
   conversation -->|"reads the chat's Work"| workspace
   conversation -->|"charges credits"| account
   workspace -->|"archives and deletes a Work's documents"| documents
@@ -104,6 +105,14 @@ The composition root: builds every domain into `AppServices` and gives it to the
 - Paths: `apps/server/server/lib`, `apps/server/server/shared`
 - Docs: [lib CONTEXT](../../apps/server/server/lib/.context/CONTEXT.md)
 - Machines: [lib](../../apps/server/server/lib/.context/state-machines.md)
+
+## test-support
+
+Shared fixtures for server tests: composed runtimes, test data and database isolation.
+
+- Kind: module
+- Paths: `apps/server/server/test-support`
+- Docs: [server test support](../../apps/server/server/test-support/AGENTS.md)
 
 ## browser
 

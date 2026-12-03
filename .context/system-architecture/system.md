@@ -2,18 +2,18 @@
 
 What runs when a writer uses Meridian Flow. Follow the numbers for one chat message: the browser
 sends it (1), the server asks a model for a reply (2), saves the reply and the model's edits in
-Postgres (3), and streams both back (4). The other boxes are what that path depends on. **Nothing
-is deployed yet**: under `pnpm dev` each process listens on its own `localhost` port, and the plan is
-on the [hosting page](https://github.com/haowjy/meridian-flow-docs/blob/main/kb/wiki/architecture/hosting.md).
+Postgres (3), and streams both back (4). The other boxes show what that path depends on. Under `pnpm dev`, the app, API and database use separate local ports. The [staging workflow](../../.github/workflows/deploy-staging.yml) targets Railway and Cloudflare Pages.
 Step by step: [a message becomes an edit](flows/message-becomes-edit.md).
 
 ```mermaid
 flowchart LR
+  subgraph processes["App processes"]
+    app["app<br/><small>serves the pages, signs the writer in</small>"]:::service
+    server["server<br/><small>runs the chat, edits documents, keeps state</small>"]:::service
+  end
   browser["browser<br/><small>the writer's tab: editor and chat</small>"]:::client
-  server["server<br/><small>runs the chat, edits documents, keeps state</small>"]:::service
   models["models<br/><small>the AI providers</small>"]:::external
   postgres["postgres<br/><small>the one database</small>"]:::store
-  app["app<br/><small>serves the pages, signs the writer in</small>"]:::service
   workos["workos<br/><small>hosted sign-in</small>"]:::external
   objectstore["objectstore<br/><small>uploaded and imported file bytes</small>"]:::store
   stripe["stripe<br/><small>payments for credits</small>"]:::external
@@ -24,6 +24,7 @@ flowchart LR
   server -->|"2. asks for a reply"| models
   server -->|"3. saves the reply and its edits"| postgres
   server -->|"4. streams the reply and the edits"| browser
+  mf -->|"uses the API and thread socket"| server
   browser -->|"loads the pages"| app
   app -->|"signs the writer in"| workos
   app -->|"fetches data while rendering a page"| server
@@ -32,14 +33,17 @@ flowchart LR
   server <-->|"checkout, payment webhook"| stripe
   browser -->|"loads the landing page"| www
   www -->|"links to sign-in and sign-up"| app
-  note1["The server, not the app, owns chat, documents and files. The app only serves pages and signs the writer in."]:::note
-  note1 -.- server
-  note1 -.- app
-  note3["When a model reads a picture or PDF, the server sends it a signed, expiring link instead of the bytes, and the provider fetches the file from the object store itself."]:::note
-  note3 -.- objectstore
-  note2["mf and ci are tools around the system, not parts a writer meets. mf calls the server the way the app does; ci builds, tests and migrates."]:::note
-  note2 -.- mf
-  note2 -.- ci
+  %% at browser 0 205
+  %% at app 340 120
+  %% at server 340 365
+  %% at models 680 545
+  %% at postgres 690 360
+  %% at objectstore 1000 415
+  %% at workos 690 95
+  %% at stripe 1000 205
+  %% at www 0 0
+  %% at mf 0 435
+  %% at ci 995 0
 ```
 
 ## browser
@@ -68,7 +72,7 @@ Renders pages on the server and owns sign-in (`/login`, `/logout`, `/end-session
 
 `@meridian/server`: Nitro. REST, the thread-event socket, the Loro socket and the domains behind them.
 
-One process serves `/api/*`, the thread socket at `/api/threads/ws`, and the Loro room socket at `/ws/loro` (documents' rooms and the tree lists'). The app graph owns the thread hub and Loro gateway. The hub, rooms and model-call credit holds live in process memory, so there must be one steady-state replica. During a rolling deploy, each process sees only its own holds.
+The server owns chat, documents and files. One process serves `/api/*`, the thread socket at `/api/threads/ws`, and the Loro room socket at `/ws/loro` (documents' rooms and the tree lists'). The app graph owns the thread hub and Loro gateway. The hub, rooms and model-call credit holds live in process memory, so there must be one steady-state replica. During a rolling deploy, each process sees only its own holds.
 
 - Kind: service
 - Paths: `apps/server/nitro.config.ts`, `apps/server/server/lib/app.ts`, `apps/server/server/lib/compose.ts`, `apps/server/server/plugins/startup.ts`
@@ -105,7 +109,7 @@ extension, so a hosted Postgres without it won't do.
 Where uploaded and imported file bytes live, behind `ObjectStorePort`.
 
 Two adapters, `local` (disk) and `s3`, built by `createObjectStoreFromEnv` in
-`lib/object-store-factory.ts` from `OBJECT_STORE_PROVIDER`. No deployment's provider is decided.
+`lib/object-store-factory.ts` from `OBJECT_STORE_PROVIDER`. The staging runbook uses local disk on a persistent volume. The model gets expiring signed links for images and PDFs; the provider fetches the bytes.
 
 - Kind: store
 - Paths: `apps/server/server/domains/storage/ports/object-store.ts`, `apps/server/server/lib/object-store-factory.ts`

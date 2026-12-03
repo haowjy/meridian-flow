@@ -53,13 +53,10 @@ Two panes always hold different kinds: main shows a document or a chat (the Writ
 
 `shell` draws the sidebar and main's band, `side` the other pane, `routing` turns a Space address into what main shows, `context` hosts documents and the file tree, `work` manages Works, and `mobile` is the phone layout. The pane page says where an item opens.
 
-The largest feature: every other feature except `billing` imports it or is imported by it.
-
 - Kind: feature
 - Paths: `apps/app/src/features/project`
 - Docs: [CONTEXT](../../apps/app/src/features/project/.context/CONTEXT.md), [AGENTS](../../apps/app/src/features/project/AGENTS.md)
 - Machines: [panes](../../apps/app/src/features/project/.context/pane-state-machine.md), [sidebar version](../../apps/app/src/features/project/.context/tree-version-state-machine.md), [project](../../apps/app/src/features/project/context/.context/state-machines.md)
-- Drift: Features import each other freely: `project` imports `draft-review` from 19 files, `project` imports `chat` from 14, `chat` imports `project` from 22, `editor` imports `draft-review` from 4 (tests left out). No rule forbids it.
 
 ## conversation
 
@@ -109,7 +106,6 @@ HTTP clients, React Query hooks, the thread store and the transport provider. `a
 - Paths: `apps/app/src/client`
 - Docs: [app CONTEXT](../../apps/app/.context/CONTEXT.md), [chat-submissions CONTEXT](../../apps/app/src/client/chat-submissions/.context/CONTEXT.md), [recents CONTEXT](../../apps/app/src/client/recents/.context/CONTEXT.md)
 - Machines: [chat submissions](../../apps/app/src/client/chat-submissions/.context/state-machines.md), [release](../../apps/app/src/client/release/.context/state-machines.md), [account](../../apps/app/src/client/account/.context/state-machines.md)
-- Drift: No written dependency rule covers the app's layers. `client` imports `features` in one place (chat submissions' `whenDerived` from `features/chat`), and `core` imports `client` and `components`.
 
 ## core
 
@@ -124,7 +120,7 @@ The editor core: document sessions, the socket to the server, the tree list.
 
 Shared UI, helpers and rich text.
 
-`components` (UI primitives and the composer), `hooks`, `lib` (utils, i18n, the optimistic send helper) and `rich-content` (Markdown through the markup codec).
+`components` (UI primitives, link chips and notices), `hooks`, `lib` (utils, i18n and formatting) and `rich-content` (Markdown through the markup codec).
 
 - Kind: group
 - Opens: [Shared](app-shared.md)

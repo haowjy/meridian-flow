@@ -42,12 +42,13 @@ Review of a Work's draft: Changes, Apply, Discard, Undo.
 
 A change is a paragraph of a document's fork room that differs from Live, or one of the Work's
 tree records (a create, rename, move or delete). Review changes paints the text changes in the
-editor; Apply or Discard of a change, document, draft or Work is a press on the server.
+editor. Apply and Discard are server presses. A chat-bar press can act across eligible Spaces, while sidebar and file controls pass a list. Draft reply Undo and Redo use the same press history, separate from live turn reversal.
 
 - Kind: feature
 - Paths: `apps/app/src/features/draft-review`
 - Docs: [AGENTS](../../apps/app/src/features/draft-review/AGENTS.md), [runtime](../../apps/app/src/features/draft-review/.context/draft-review.md)
 - Machines: [draft-review](../../apps/app/src/features/draft-review/.context/state-machines.md)
+- Opens: [Drafts: Apply, Discard, Undo](draft-review.md)
 
 ## links
 

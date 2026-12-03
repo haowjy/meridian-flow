@@ -6,7 +6,7 @@ A new writer signs in, creates a project, imports a manuscript, opens a chapter 
 
 Does: goes to the app and signs in. A visitor starts on the landing site or the app's `/login`. On the landing page they may type what they will write and press "Start writing →".
 
-Sees: WorkOS's hosted sign-in, then the app. A visitor who typed something lands on the new-project dialog with it as the name.
+Sees: WorkOS's hosted sign-in, then the app. A visitor who typed something lands on the new-Space dialog with it as the name.
 
 - Map: [www](../system.md#www), [app](../system.md#app), [workos](../system.md#workos)
 
@@ -14,14 +14,14 @@ Sees: WorkOS's hosted sign-in, then the app. A visitor who typed something lands
 
 Does: nothing; the server does this on the first request.
 
-Sees: the project library, with a default project that holds a first `Chapter 1`.
+Sees: the Spaces library, with a default Space that holds a first `Chapter 1`.
 
 - Map: [server](../system.md#server), [projects](../server-workspace.md#projects), [home](../app-library.md#home)
 - Machines: [Work archive and delete](../../../apps/server/server/domains/projects/.context/state-machines.md)
 
 ## Create a project
 
-Does: presses "Create project" (or "Create your first project" when the library is empty) and then "Create project" in the dialog.
+Does: presses "Create space" (or "Create your first space" when the library is empty) and then "Create space" in the dialog.
 
 Sees: the new project opens at once, before the server has answered. A pending note, a failure, Retry and Discard appear on the new project.
 

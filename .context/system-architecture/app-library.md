@@ -1,6 +1,6 @@
 # App: library
 
-The screens around the workspace and the public output routes. The route mounts the Spaces list (1); the writer opens the new-Space dialog (2) and the client creates the Space, showing it before the server answers (3). Import, export and Outputs authoring open from the workspace; public output links (`/o/$slugOrToken`, `/r/$token`) mount `public-outputs` directly. Back to the [app](app.md).
+The screens around the workspace and the public output routes. The route mounts the Spaces list (1); the writer opens the new-Space dialog (2) and the dialog starts the create command through the client (3), showing the Space before the server answers. Import, export and Outputs authoring open from the workspace; public output links (`/o/$slugOrToken`, `/r/$token`) mount `public-outputs` directly. Back to the [app](app.md).
 
 ```mermaid
 flowchart LR
@@ -19,7 +19,7 @@ flowchart LR
   server["server<br/><small>HTTP</small>"]:::context
   routes -->|"1. mounts the Spaces list"| home
   home -->|"2. opens the new-Space dialog"| creation
-  home -->|"3. creates the Space through"| client
+  creation -->|"3. creates the Space through"| client
   client -->|"asks the server to create it"| server
   routes -->|"mounts Space publishing"| outputs
   routes -->|"mounts public and token links"| public-outputs
@@ -30,6 +30,19 @@ flowchart LR
   connections -->|"adds, checks and removes connections through"| client
   project -->|"marks a connection that isn't working in a new chat with"| connections
   routes -->|"mounts the usage page"| billing
+  %% at routes 0 200
+  %% at home 330 200
+  %% at creation 645 200
+  %% at client 995 200
+  %% at server 995 0
+  %% at outputs 0 0
+  %% at public-outputs 0 400
+  %% at billing 0 600
+  %% at account 330 0
+  %% at connections 645 0
+  %% at project 330 400
+  %% at import 650 400
+  %% at export 645 600
 ```
 
 ## home
