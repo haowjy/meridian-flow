@@ -70,10 +70,22 @@ export const DOCUMENT_NAMES_DESCRIPTION =
 
 const FILE_PATH = z.string().min(1);
 
+const HashSchema = z.preprocess(
+  (value) =>
+    typeof value === "number" && Number.isSafeInteger(value) && value >= 0 ? String(value) : value,
+  z.string().min(1),
+);
+
+function hashSelector(description: string) {
+  return z.union([HashSchema, z.tuple([HashSchema, HashSchema])]).describe(description);
+}
+
 const CopySourceSchema = z
   .object({
     path: FILE_PATH.describe("Source document path; append #heading-slug for a section."),
-    in: BlockSelectorSchema.optional(),
+    in: hashSelector(
+      "Block hash or inclusive [firstHash, lastHash]. Quote hashes, even when all digits.",
+    ).optional(),
     version: DocumentVersionSchema.optional(),
   })
   .strict();
@@ -88,8 +100,8 @@ const EditItemSchema = z.strictObject({
     .string()
     .optional()
     .describe('Replacement or inserted text. Use "" to remove the target.'),
-  in: blockSelector(
-    "One hash selects one paragraph; use [first, last] for a passage. With oldText this only limits the search.",
+  in: hashSelector(
+    "Block hash or inclusive [firstHash, lastHash]. Quote hashes, even when all digits. With oldText this only limits the search.",
   ).optional(),
   around: z.string().min(1).optional().describe("Block hash to look near. Needs oldText."),
   all: z.boolean().optional().describe("Edit every match of oldText."),

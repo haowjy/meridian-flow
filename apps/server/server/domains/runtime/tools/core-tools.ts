@@ -311,7 +311,8 @@ export function createCoreToolRegistrations(handlers: CoreToolHandlers): ToolReg
       definition: {
         type: "function",
         name: "read",
-        description: "Read a document or section. Each paragraph has a block hash.",
+        description:
+          "Read a document or section. Each paragraph has a block hash. For paging, in accepts 1-based block numbers.",
         inputSchema: modelToolSchema(ReadToolInputSchema),
       },
       input: ReadToolInputSchema,
@@ -326,7 +327,7 @@ export function createCoreToolRegistrations(handlers: CoreToolHandlers): ToolReg
     },
     mutation(
       "edit",
-      "Quote oldText and give newText to change a passage. Batch changes to one document in edits; each hash in an in selector names one paragraph.",
+      "Quote oldText and give newText to change a passage. Batch changes to one document in edits; in takes block hashes, not block numbers.",
       EditToolInputSchema,
       toEditCommand,
       () => "edit",
