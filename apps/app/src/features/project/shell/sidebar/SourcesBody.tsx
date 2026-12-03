@@ -13,6 +13,7 @@ import {
   useRef,
   useState,
 } from "react";
+import { useAccountId } from "@/client/account/account-context";
 import {
   scratchListOf,
   type TreeViewResult,
@@ -88,6 +89,7 @@ type WriteSources = {
   writable: Record<TreeKey, boolean>;
   changes: ChangesScope;
   changesCommands: WorkDraftCommands;
+  homeCommands: WorkDraftCommands;
 };
 
 const WriteSourcesContext = createContext<WriteSources | null>(null);
@@ -164,12 +166,50 @@ function SpaceDraftHeader() {
   const { projectId, chatThreadId, changes, changesCommands, activeDocumentId, onPicked } =
     useWriteSources();
   const shownDraft = useShownDraft(projectId, chatThreadId);
+  const listFilter = useMemo(
+    () => ({ listId: changes.space?.listId ?? null, includeUnscoped: true }),
+    [changes.space?.listId],
+  );
   return (
     <ChangesSource
       key={changes.drafts.map((draft) => draft.id).join()}
       projectId={projectId}
       scope={changes}
       controller={changesCommands}
+      listFilter={listFilter}
+      canApply={changes.space?.canApply ?? true}
+      showElsewhere
+      isOpen={(file) =>
+        file.documentId === activeDocumentId &&
+        shownDraft(file.documentId)?.draftId === file.item.draftId
+      }
+      onPicked={onPicked}
+    />
+  );
+}
+
+function HomeDraftHeader() {
+  const accountId = useAccountId();
+  const { projectId, chatThreadId, changes, homeCommands, activeDocumentId, onPicked } =
+    useWriteSources();
+  const shownDraft = useShownDraft(projectId, chatThreadId);
+  const homeTreeList = useMemo(
+    () => ({ kind: "account" as const, userId: accountId }),
+    [accountId],
+  );
+  const listFilter = useMemo(
+    () => ({ listId: changes.home?.listId ?? null }),
+    [changes.home?.listId],
+  );
+  return (
+    <ChangesSource
+      key={changes.drafts.map((draft) => draft.id).join()}
+      projectId={projectId}
+      scope={changes}
+      controller={homeCommands}
+      listFilter={listFilter}
+      treeList={homeTreeList}
+      canApply={changes.home?.canApply ?? true}
       isOpen={(file) =>
         file.documentId === activeDocumentId &&
         shownDraft(file.documentId)?.draftId === file.item.draftId
@@ -222,29 +262,44 @@ const SOURCES: Record<SourceKey, Source> = {
     },
   },
   space: treeSource("space", {
-    badge: ({ changes }) => changes.count,
+    badge: ({ changes }) => changes.spaceCount,
     BeforeTree: SpaceDraftHeader,
   }),
   attached: {
     label: () => t`Attached spaces`,
     icon: Link2,
+    badge: ({ changes }) => changes.attachedCount,
     useDrop: (reveal) => useTreeDropTarget({ revealKey: "attached-tab" }, { reveal }),
     Body: ({ drop }) => {
-      const { projectId, activeDocumentId, activeMountAlias, onSelectFile, onMountedArea } =
-        useWriteSources();
+      const {
+        projectId,
+        chatThreadId,
+        activeDocumentId,
+        activeMountAlias,
+        changes,
+        onSelectFile,
+        onPicked,
+        onMountedArea,
+      } = useWriteSources();
       return (
         <AttachedSpacesSource
           projectId={projectId}
+          chatThreadId={chatThreadId}
           activeDocumentId={activeDocumentId}
           activeMountAlias={activeMountAlias}
+          changes={changes}
           onSelectFile={onSelectFile}
+          onPicked={onPicked}
           onMountedArea={onMountedArea}
           drop={drop}
         />
       );
     },
   },
-  home: treeSource("home"),
+  home: treeSource("home", {
+    badge: ({ changes }) => changes.homeCount,
+    BeforeTree: HomeDraftHeader,
+  }),
   agents: {
     label: () => t`Agents`,
     icon: Bot,
@@ -319,6 +374,7 @@ export function SourcesBody({
   | "writable"
   | "changes"
   | "changesCommands"
+  | "homeCommands"
   | "activeDocumentId"
   | "activeMountAlias"
   | "onMountedArea"
@@ -398,12 +454,26 @@ export function SourcesBody({
           : (tabs.find((key) => key === activeScheme) ?? "space")
       : picked;
   if (source !== picked) setPicked(source);
+  const accountId = useAccountId();
+  const homeTreeList = useMemo(
+    () => ({ kind: "account" as const, userId: accountId }),
+    [accountId],
+  );
   const changesDrafts = useMemo(() => changes.drafts.map((draft) => draft.id), [changes.drafts]);
   const changesCommands = usePressCommands({
     projectId,
     work: changes.work,
     drafts: changesDrafts,
     surface: "changes",
+    listId: changes.space?.listId ?? null,
+  });
+  const homeCommands = usePressCommands({
+    projectId,
+    work: changes.work,
+    drafts: changesDrafts,
+    surface: "changes",
+    listId: changes.home?.listId ?? null,
+    treeList: homeTreeList,
   });
 
   const shell = useShellTreeVersion();
@@ -449,9 +519,7 @@ export function SourcesBody({
   const selectFile = useCallback<WriteSources["onSelectFile"]>(
     (scheme, file, options) => {
       const draft =
-        scheme !== "home" && scheme !== "scratch" && drafting && shell
-          ? shell.draftOf(file.documentId)
-          : null;
+        scheme !== "scratch" && drafting && shell ? shell.draftOf(file.documentId) : null;
       if (!draft || !shell) return onSelectFile(scheme, file, options);
       openDraftFile(draft, shell.draftId);
       onPicked?.();
@@ -483,7 +551,7 @@ export function SourcesBody({
                 owner: { workId: scheme === "scratch" ? scratchWorkId : editorWorkId },
                 tree,
                 writable: writable[scheme],
-                ...(scheme !== "home" && scheme !== "scratch" && drafting && shell
+                ...(scheme !== "scratch" && drafting && shell
                   ? {
                       view: {
                         kind: "draft" as const,
@@ -534,6 +602,7 @@ export function SourcesBody({
       writable,
       changes,
       changesCommands,
+      homeCommands,
     }),
     [
       projectId,
@@ -549,6 +618,7 @@ export function SourcesBody({
       writable,
       changes,
       changesCommands,
+      homeCommands,
     ],
   );
 

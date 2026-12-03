@@ -14,6 +14,8 @@ type NoticeSubject =
 type Base = { id: number; projectId: string; draftId: string; surface: NoticeSurface };
 
 export const workNoticeKey = (workId: string) => `work:${workId}`;
+export const listNoticeKey = (key: string, listId?: string | null) =>
+  listId ? `${key}:${listId}` : key;
 
 export type DraftNotice =
   | (Base & {

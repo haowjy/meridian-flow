@@ -25,6 +25,7 @@ export type ReviewChangesConfig = {
   draftId: string;
   focus: string | null;
   hidden: ReadonlySet<string>;
+  canApply?: boolean;
   labels: {
     apply: string;
     discard: string;
@@ -233,7 +234,9 @@ function pairElement(row: ReviewRow, config: ReviewChangesConfig): HTMLElement |
       row.removed ? "restore" : "discard",
       () => config.press("discard", row),
     ),
-    button("apply", config.labels.apply, "apply", () => config.press("apply", row)),
+    ...(config.canApply === false
+      ? []
+      : [button("apply", config.labels.apply, "apply", () => config.press("apply", row))]),
   );
   return pair;
 }

@@ -91,9 +91,7 @@ export function useDocumentPaint(projectId: string, document: OpenDocument | nul
   const documentId = document?.documentId ?? null;
   const stored = useDocumentView(accountId, projectId, documentId);
   const owner = useScopeDraftOwner(projectId, useOptionalChatOnScreen());
-  const liveOnly =
-    document?.kind !== "new" &&
-    (document?.mountAlias != null || document?.scheme === "scratch" || document?.scheme === "home");
+  const liveOnly = document?.kind !== "new" && document?.scheme === "scratch";
   const scopeDraftId = liveOnly ? null : owner.draftId || null;
   const choice = useTreeVersionChoice(accountId, projectId);
   const pin =

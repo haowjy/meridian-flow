@@ -96,7 +96,7 @@ export function useProjectTreeViews<S extends ProjectContextTreeScheme>(
     };
     const results = {} as Record<S, TreeViewResult>;
     for (const scheme of schemes) {
-      const { view } = scheme === "space" ? version : LIVE_VERSION;
+      const { view } = scheme === "space" || scheme === "home" ? version : LIVE_VERSION;
       const { session, snapshot } =
         scheme === "home" ? account : scheme === "scratch" ? scratch : project;
       results[scheme] = {

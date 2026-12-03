@@ -16,12 +16,22 @@ export type ReviewFileTarget = {
 export function projectWorkDraftFiles(
   items: readonly DraftItem[],
   tree: Pick<TreeView, "findDocument"> | null,
+  mountAliasByList?: ReadonlyMap<string, string>,
 ): ReviewFileTarget[] {
   return sortDraftFiles(
     items.map((item) => {
       const live = tree?.findDocument(item.documentId);
       const location = live ? treeRouteLocation(live.uri) : null;
       const movedFrom = item.tree?.movedFrom;
+      const baseLocation: TreeLocation | null = location
+        ? {
+            scheme: location.scheme,
+            path: location.path,
+            ...(location.mountAlias ? { mountAlias: location.mountAlias } : {}),
+          }
+        : (movedFrom ?? item.contextLocation);
+      const mountAlias =
+        baseLocation?.mountAlias ?? (item.listId ? mountAliasByList?.get(item.listId) : undefined);
       return {
         documentId: item.documentId,
         documentName: movedFrom
@@ -29,9 +39,9 @@ export function projectWorkDraftFiles(
           : live
             ? (addressTitle(live.uri) ?? item.documentName)
             : item.documentName,
-        contextLocation: location
-          ? { scheme: location.scheme, path: location.path }
-          : (movedFrom ?? item.contextLocation),
+        contextLocation: baseLocation
+          ? { ...baseLocation, ...(mountAlias ? { mountAlias } : {}) }
+          : null,
         item,
         draftOnly: item.isNew,
       };

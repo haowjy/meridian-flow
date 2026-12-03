@@ -52,6 +52,7 @@ export function DraftFileRow({
       {
         documentId: file.documentId,
         itemKey: file.item.itemKey,
+        ...(file.item.listId ? { listId: file.item.listId } : {}),
       },
       onCommand?.(),
     );

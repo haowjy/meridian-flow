@@ -1,11 +1,16 @@
 import { t } from "@lingui/core/macro";
 import { Plural, Trans } from "@lingui/react/macro";
+import type { TreeListRef } from "@meridian/contracts/protocol";
 import type { Work } from "@meridian/contracts/works";
 import { isWorkArchived } from "@meridian/contracts/works";
 import { Folder as FolderIcon, Layers, Loader2 } from "lucide-react";
 import { type ReactNode, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import type { HeldNoticeRow, HeldNoticeRows } from "@/client/draft-commands/draft-command-owner";
-import { type DraftNotice, workNoticeKey } from "@/client/draft-commands/draft-notices";
+import {
+  type DraftNotice,
+  listNoticeKey,
+  workNoticeKey,
+} from "@/client/draft-commands/draft-notices";
 import { useDisplayedThread } from "@/client/query/useDisplayedThread";
 import {
   type OwnerDraftListStatus,
@@ -51,11 +56,25 @@ import { type NoticePlace, useTreeNoticeWords } from "../../context/use-tree-not
 import { reviewCount, useDraftsTreeChanges, useShellTreeVersion } from "../../tree-version";
 import { useScopeDraftOwner, useWorkScope } from "../../use-work-scope";
 
+export type ScopedListSummary = {
+  listId: string;
+  scope: "space" | "attached" | "home";
+  targetSpaceId: string | null;
+  count: number;
+  canApply: boolean;
+};
+
 export type ChangesScope = {
   work: Work | null;
   draftId: string;
   drafts: readonly { id: string; name: string | null }[];
   count: number;
+  space: ScopedListSummary | null;
+  home: ScopedListSummary | null;
+  attached: readonly ScopedListSummary[];
+  spaceCount: number;
+  homeCount: number;
+  attachedCount: number;
   elsewhere: { work: Work; count: number } | null;
 };
 
@@ -69,14 +88,72 @@ export function useChangesScope(projectId: string, chatThreadId: string | null):
   const shell = useShellTreeVersion();
   const changed = shell?.draftId === draftId && draftId ? shell.changeCount : null;
   const workDrafts = picked && shell?.work?.id === picked.id ? shell.workDrafts?.drafts : null;
-  return useMemo(() => {
-    const count = picked ? reviewCount(shell, picked) : (changed ?? lineageCount ?? 0);
-    const drafts =
+  const drafts = useMemo(
+    () =>
       workDrafts && workDrafts.length > 1
         ? workDrafts.map((draft) => ({ id: draft.id, name: workDraftName(draft) }))
         : draftId
           ? [{ id: draftId, name: null }]
-          : [];
+          : [],
+    [workDrafts, draftId],
+  );
+  const draftIds = useMemo(() => drafts.map((draft) => draft.id), [drafts]);
+  const draftLists = useDraftLists(projectId, draftIds, { enabled: draftIds.length > 0 });
+  return useMemo(() => {
+    const count = picked ? reviewCount(shell, picked) : (changed ?? lineageCount ?? 0);
+    const byList = new Map<
+      string,
+      {
+        listId: string;
+        scope: "space" | "attached" | "home";
+        targetSpaceId: string | null;
+        count: number;
+        canApply: boolean;
+      }
+    >();
+    let unscopedSpaceCount = 0;
+    for (const status of draftLists.values()) {
+      for (const entry of status.lists ?? []) {
+        const existing = byList.get(entry.listId);
+        if (existing) {
+          existing.canApply = existing.canApply && entry.canApply;
+        } else {
+          byList.set(entry.listId, {
+            listId: entry.listId,
+            scope: entry.scope,
+            targetSpaceId: entry.targetSpaceId,
+            count: 0,
+            canApply: entry.canApply,
+          });
+        }
+      }
+      for (const file of status.files ?? []) {
+        const listId = file.item.listId;
+        if (listId && byList.has(listId)) {
+          const entry = byList.get(listId);
+          if (entry) entry.count += 1;
+        } else if (!listId) {
+          unscopedSpaceCount += 1;
+        }
+      }
+      for (const folder of status.folders ?? []) {
+        const listId = folder.listId;
+        if (listId && byList.has(listId)) {
+          const entry = byList.get(listId);
+          if (entry) entry.count += 1;
+        } else if (!listId) {
+          unscopedSpaceCount += 1;
+        }
+      }
+    }
+    const summaries = [...byList.values()];
+    const rawSpace = summaries.find((entry) => entry.scope === "space") ?? null;
+    const space = rawSpace ? { ...rawSpace, count: rawSpace.count + unscopedSpaceCount } : null;
+    const home = summaries.find((entry) => entry.scope === "home") ?? null;
+    const attached = summaries.filter((entry) => entry.scope === "attached");
+    const spaceCount = space ? space.count : unscopedSpaceCount;
+    const homeCount = home?.count ?? 0;
+    const attachedCount = attached.reduce((sum, entry) => sum + entry.count, 0);
     const others = (works ?? [])
       .filter((other) => other.id !== work?.id && !isWorkArchived(other))
       .filter((other) => reviewCount(shell, other) > 0)
@@ -88,9 +165,15 @@ export function useChangesScope(projectId: string, chatThreadId: string | null):
       draftId,
       drafts,
       count,
+      space,
+      home,
+      attached,
+      spaceCount,
+      homeCount,
+      attachedCount,
       elsewhere,
     };
-  }, [picked, work, draftId, workDrafts, lineageCount, works, chatWorkId, changed, shell]);
+  }, [picked, work, draftId, drafts, draftLists, lineageCount, works, chatWorkId, changed, shell]);
 }
 
 type DraftSection = {
@@ -105,18 +188,33 @@ type DraftSection = {
   applying: boolean;
 };
 
+export type ChangesListFilter = {
+  listId: string | null;
+  includeUnscoped?: boolean;
+};
+
 export function ChangesSource({
   projectId,
   scope,
   controller,
   isOpen,
   onPicked,
+  listFilter,
+  treeList,
+  canApply = true,
+  showElsewhere = false,
+  className,
 }: {
   projectId: string;
   scope: ChangesScope;
   controller: WorkDraftCommands;
   isOpen: (file: ReviewFileTarget) => boolean;
   onPicked?: () => void;
+  listFilter?: ChangesListFilter;
+  treeList?: TreeListRef | null;
+  canApply?: boolean;
+  showElsewhere?: boolean;
+  className?: string;
 }) {
   useSyncExternalStore(
     controller.owner.subscribe,
@@ -129,12 +227,14 @@ export function ChangesSource({
   const draftIds = useMemo(() => (draftsKey ? draftsKey.split(",") : []), [draftsKey]);
   const lists = useDraftLists(projectId, draftIds);
   const shell = useShellTreeVersion();
-  const ownTree = shell?.draftId ?? null;
+  const isOriginList =
+    !treeList || (treeList.kind === "project" && treeList.projectId === projectId);
+  const ownTree = isOriginList ? (shell?.draftId ?? null) : null;
   const replayedVersions = useMemo(
     () => draftIds.filter((id) => id !== ownTree).map((id) => draftTreeVersion(id)),
     [draftIds, ownTree],
   );
-  const replayed = useDraftsTreeChanges(projectId, replayedVersions);
+  const replayed = useDraftsTreeChanges(projectId, replayedVersions, treeList);
   const [folded, setFolded] = useState<ReadonlySet<string>>(() => new Set());
   const fold = (draftId: string, folder: string) =>
     setFolded((current) => {
@@ -152,6 +252,7 @@ export function ChangesSource({
         draftId: draft.id,
         heading: several ? draft.name : null,
         list,
+        listFilter,
         tree,
         applying: controller.owner.applyingDraft(draft.id),
         folded: (folder) => folded.has(`${draft.id}/${folder}`),
@@ -160,7 +261,8 @@ export function ChangesSource({
   });
   const files = sections.flatMap((section) => section.files);
   const changedFolders = sections.flatMap((section) => section.folders);
-  const hasFiles = files.length > 0 || changedFolders.length > 0;
+  const localCount = files.length + changedFolders.length;
+  const hasFiles = localCount > 0;
 
   const notice = useSurfaceNotice(controller.noticeKeys);
   const words = useDraftNoticeWords(notice);
@@ -192,8 +294,9 @@ export function ChangesSource({
   const treeWords = useTreeNoticeWords(projectId, place);
   const speaksIn = (section: DraftSection) =>
     !notice ||
-    notice.draftId === section.draftId ||
-    (scope.work !== null && notice.draftId === workNoticeKey(scope.work.id));
+    notice.draftId === listNoticeKey(section.draftId, controller.listId) ||
+    (scope.work !== null &&
+      notice.draftId === listNoticeKey(workNoticeKey(scope.work.id), controller.listId));
   const wordsOf = (section: DraftSection) => (key: string) =>
     (speaksIn(section) ? words.word(key) : null) ?? treeWords.word(key);
   const shownOf = (section: DraftSection) =>
@@ -252,7 +355,7 @@ export function ChangesSource({
         );
       }}
       onApply={
-        files.every((file) => hasApply(file.item))
+        canApply && files.every((file) => hasApply(file.item))
           ? () => void controller.pressDraft("apply", null, snapshots())
           : undefined
       }
@@ -264,18 +367,26 @@ export function ChangesSource({
       touch={touch}
       disabled
       onDiscard={NOTHING}
-      onApply={NOTHING}
+      onApply={canApply ? NOTHING : undefined}
     />
   ) : null;
 
   const hasSection = hasFiles || goneRows || sections.some((section) => section.applying);
-  const loadingChanges = !hasSection && status === "loading" && scope.count > 0;
-  const loadError = !hasSection && status && status !== "loading" ? status : null;
+  const loadingChanges =
+    !hasSection &&
+    status === "loading" &&
+    (!listFilter || listFilter.includeUnscoped) &&
+    scope.count > 0;
+  const loadError =
+    !hasSection && status && status !== "loading" && (!listFilter || listFilter.includeUnscoped)
+      ? status
+      : null;
   const appliedNotice =
     notice?.kind === "applied" && notice.surface.kind === "changes" && notice.trashed > 0
       ? notice
       : null;
-  const elsewhere = !hasSection && !loadingChanges && !loadError ? scope.elsewhere : null;
+  const elsewhere =
+    showElsewhere && !hasSection && !loadingChanges && !loadError ? scope.elsewhere : null;
 
   if (!hasSection && !loadingChanges && !loadError && !appliedNotice && !elsewhere) {
     return null;
@@ -286,18 +397,18 @@ export function ChangesSource({
       {appliedNotice ? <DraftNoticeLine notice={appliedNotice} /> : null}
       {hasSection || loadingChanges || loadError ? (
         <section
-          data-space-changes={projectId}
+          data-space-changes={listFilter?.listId ?? projectId}
           aria-label={t`Changes`}
-          className="mb-2 border-b border-border-subtle pb-2"
+          className={cn("mb-2 border-b border-border-subtle pb-2", className)}
         >
           <ListSectionHeader
             level={3}
             label={t`Changes`}
             fold={{ open: changesOpen, onToggle: setChangesOpen }}
             foldedMark={
-              scope.count > 0 ? (
+              localCount > 0 ? (
                 <span className="ml-1 text-xs font-normal text-muted-foreground">
-                  ({scope.count})
+                  ({localCount})
                 </span>
               ) : undefined
             }
@@ -315,6 +426,7 @@ export function ChangesSource({
                   section={section}
                   shown={shown.get(section.draftId) ?? []}
                   controller={controller}
+                  canApply={canApply}
                   notice={notice}
                   wordOf={wordsOf(section)}
                   touch={touch}
@@ -355,6 +467,7 @@ function draftSection({
   draftId,
   heading,
   list,
+  listFilter,
   tree,
   applying,
   folded,
@@ -362,12 +475,21 @@ function draftSection({
   draftId: string;
   heading: string | null;
   list: OwnerDraftListStatus;
+  listFilter?: ChangesListFilter;
   tree: WorkTreeChanges | null;
   applying: boolean;
   folded: (folder: string) => boolean;
 }): DraftSection {
-  const listedFiles = list.files ?? [];
-  const visibleFolders = new Set(list.folderIds ?? []);
+  const matchesList = (itemListId: string | undefined) => {
+    if (!listFilter) return true;
+    if (listFilter.listId && itemListId === listFilter.listId) return true;
+    if (!itemListId && listFilter.includeUnscoped) return true;
+    return false;
+  };
+  const listedFiles = (list.files ?? []).filter((file) => matchesList(file.item.listId));
+  const visibleFolders = new Set(
+    (list.folders ?? []).filter((folder) => matchesList(folder.listId)).map((folder) => folder.id),
+  );
   const grouped = tree
     ? groupByChangedFolder(listedFiles, {
         ...tree,
@@ -430,6 +552,7 @@ function DraftChangesSection({
   section,
   shown,
   controller,
+  canApply,
   notice,
   wordOf,
   touch,
@@ -443,6 +566,7 @@ function DraftChangesSection({
   section: DraftSection;
   shown: readonly WithGone<ChangeItem, ChangeItem>[];
   controller: WorkDraftCommands;
+  canApply: boolean;
   notice: DraftNotice | null;
   wordOf: (key: string) => ReactNode;
   touch: boolean;
@@ -537,7 +661,7 @@ function DraftChangesSection({
                 depth={item.depth}
                 fault={tree?.faults.get(file.documentId) ?? null}
                 active={isOpen(file)}
-                canApply={hasApply(file.item)}
+                canApply={canApply && hasApply(file.item)}
                 controller={controller}
                 touch={touch}
                 notice={wordOf(file.documentId)}

@@ -322,6 +322,9 @@ function deletedSentence(
 
 function retentionSentence(retention: TrashRetention, locale: string): string {
   if (retention.kind === "held") {
+    if (retention.works.length === 0) {
+      return t`Kept while a draft has changes to it.`;
+    }
     const works = new Intl.ListFormat(locale, { type: "conjunction" }).format(
       retention.works.map(({ name }) => name),
     );

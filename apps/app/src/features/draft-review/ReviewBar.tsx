@@ -27,15 +27,25 @@ export function ReviewBar() {
   const layout = useChosenReviewLayout();
   const wide = useReviewFitsSide();
   const rows = useReviewRows() ?? [];
-  const files = useOwnerDrafts(mode?.projectId ?? null, mode?.draftId ?? null).files ?? [];
+  const draftList = useOwnerDrafts(mode?.projectId ?? null, mode?.draftId ?? null);
+  const files = draftList.files ?? [];
   const { openReview } = useItemLauncher();
   const touch = useCoarsePointer();
   const pane = usePanePlace();
   if (!mode || !review) return null;
   const focused = rows.findIndex((row) => row.id === mode.changeId);
   const locked = review.controller.dispositionLocked;
-  const ref = { documentId: mode.documentId, itemKey: mode.itemKey };
-  const deleted = files.find((file) => file.documentId === mode.documentId)?.item.tree?.deleted;
+  const currentFile = files.find((file) => file.documentId === mode.documentId);
+  const currentListScope = currentFile?.item.listId
+    ? draftList.lists?.find((entry) => entry.listId === currentFile.item.listId)
+    : undefined;
+  const canApplyDocument = currentListScope ? currentListScope.canApply : true;
+  const ref = {
+    documentId: mode.documentId,
+    itemKey: mode.itemKey,
+    ...(currentFile?.item.listId ? { listId: currentFile.item.listId } : {}),
+  };
+  const deleted = currentFile?.item.tree?.deleted;
   const live = mode.target === "live";
   const changed = live ? files.filter((file) => file.item.pending && file.contextLocation) : [];
   const here = changed.findIndex((file) => file.documentId === mode.documentId);
@@ -122,7 +132,7 @@ export function ReviewBar() {
             touch={touch}
             disabled={locked}
             onDiscard={(event) => pressChapter("discard", event)}
-            onApply={(event) => pressChapter("apply", event)}
+            onApply={canApplyDocument ? (event) => pressChapter("apply", event) : undefined}
           />
         ) : null}
       </span>

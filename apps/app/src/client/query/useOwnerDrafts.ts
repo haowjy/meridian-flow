@@ -1,5 +1,5 @@
 import { type DraftId, draftItemKey } from "@meridian/contracts";
-import type { DraftItem, DraftItemsResponse } from "@meridian/contracts/drafts";
+import type { DraftItem, DraftItemsResponse, DraftListScope } from "@meridian/contracts/drafts";
 import type { WorksSnapshot } from "@meridian/contracts/works";
 import { type QueryClient, useQueries } from "@tanstack/react-query";
 import { useCallback, useMemo, useRef, useSyncExternalStore } from "react";
@@ -13,6 +13,7 @@ import { projectReadEnabled } from "./project-read-gate";
 import { useProjectThreads } from "./useProjectThreads";
 import { useProjectTreeViews } from "./useProjectTree";
 import { useProjectTrees } from "./useProjectTrees";
+import { useSpaceMounts } from "./useSpaceMounts";
 import { useWorks } from "./useWorks";
 import { projectWorkDraftFiles, type ReviewFileTarget } from "./work-draft-files";
 import { refreshWorksSnapshotSince } from "./works-projection-acquisition";
@@ -25,6 +26,8 @@ export type OwnerDraftListStatus = ListQueryStatus<DraftItem> & {
   fileForDocument: (documentId: string | null | undefined) => ReviewFileTarget | null;
   draftId: string | null;
   folderIds: readonly string[] | null;
+  folders: readonly { id: string; listId?: string }[] | null;
+  lists: readonly DraftListScope[] | null;
 };
 
 function useDraftTreeOwner(
@@ -180,6 +183,8 @@ const DISABLED = {
   fileForDocument: () => null,
   draftId: null,
   folderIds: null,
+  folders: null,
+  lists: null,
 } as const satisfies OwnerDraftListStatus;
 
 export function useDraftLists(
@@ -190,6 +195,27 @@ export function useDraftLists(
   const enabled = (options?.enabled ?? true) && Boolean(projectId) && owners.length > 0;
   const lists = useOwnerDraftLists(projectId ?? "", owners, enabled);
   const treeOwner = useDraftTreeOwner(projectId ?? "", owners[0] ?? null);
+  const hasAttached = useMemo(
+    () =>
+      [...lists.values()].some((list) =>
+        list.data?.lists?.some((scope) => scope.scope === "attached"),
+      ),
+    [lists],
+  );
+  const { mounts } = useSpaceMounts(projectId ?? "", { enabled: enabled && hasAttached });
+  const mountAliasByList = useMemo(() => {
+    const map = new Map<string, string>();
+    if (!hasAttached || mounts.length === 0) return map;
+    const aliasBySpace = new Map(mounts.map((mount) => [mount.targetSpaceId, mount.alias]));
+    for (const list of lists.values()) {
+      for (const scope of list.data?.lists ?? []) {
+        if (scope.scope !== "attached" || !scope.targetSpaceId) continue;
+        const alias = aliasBySpace.get(scope.targetSpaceId);
+        if (alias) map.set(scope.listId, alias);
+      }
+    }
+    return map;
+  }, [hasAttached, lists, mounts]);
   const schemes = useMemo(
     () => [
       ...new Set(
@@ -217,12 +243,16 @@ export function useDraftLists(
       const result = unwrapListQuery({ ...query, data: query.data?.items });
       const visible = result.data;
       const files = visible
-        ? projectWorkDraftFiles(visible, {
-            findDocument: (id) =>
-              Object.values(trees)
-                .flatMap(({ tree }) => tree?.findDocument(id) ?? [])
-                .at(0) ?? null,
-          })
+        ? projectWorkDraftFiles(
+            visible,
+            {
+              findDocument: (id) =>
+                Object.values(trees)
+                  .flatMap(({ tree }) => tree?.findDocument(id) ?? [])
+                  .at(0) ?? null,
+            },
+            mountAliasByList,
+          )
         : null;
       const byDocument = new Map(files?.map((file) => [file.documentId, file]));
       statuses.set(owner, {
@@ -237,10 +267,12 @@ export function useDraftLists(
         fileForDocument: (documentId) => (documentId ? (byDocument.get(documentId) ?? null) : null),
         draftId: query.data ? owner : null,
         folderIds: query.data?.folders.map((folder) => folder.id) ?? null,
+        folders: query.data?.folders ?? null,
+        lists: query.data?.lists ?? null,
       });
     }
     return statuses;
-  }, [lists, enabled, trees]);
+  }, [lists, enabled, trees, mountAliasByList]);
 }
 
 export function useOwnerDrafts(

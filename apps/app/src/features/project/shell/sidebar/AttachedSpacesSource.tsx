@@ -1,8 +1,11 @@
-import { t } from "@lingui/core/macro";
-import { Trans } from "@lingui/react/macro";
+import { plural, t } from "@lingui/core/macro";
+import { Plural, Trans } from "@lingui/react/macro";
 import type { ProjectContextTreeScheme, SpaceMountSummary } from "@meridian/contracts/protocol";
 import { Link2, Lock, Pencil, Plus, Unlink } from "lucide-react";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { useDraftCommandOwner } from "@/client/account/account-context";
+import { listNoticeKey, workNoticeKey } from "@/client/draft-commands/draft-notices";
+import { useProjectListStatus } from "@/client/query/useProjectList";
 import {
   useDetachSpaceMount,
   useMountedTreeView,
@@ -13,10 +16,22 @@ import { useMountEditable, useSpaceRole } from "@/client/query/useSpaceSharing";
 import { notifyFailure } from "@/components/app/failure-toast";
 import { InlineErrorRow } from "@/components/app/InlineErrorRow";
 import { Button } from "@/components/ui/button";
+import { Chip } from "@/components/ui/chip";
+import {
+  Dialog,
+  DialogClose,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
 import { IconButton } from "@/components/ui/icon-button";
 import { ListLine, ListRow } from "@/components/ui/list-row";
 import type { RowMenu } from "@/components/ui/row-menu";
+import { LIVE_VERSION } from "@/core/project-tree/tree-version";
 import type { TreeFile } from "@/core/project-tree/tree-view";
+import { usePressCommands } from "@/features/draft-review/usePressCommands";
 import {
   TreeChildren,
   type TreeEnv,
@@ -31,7 +46,10 @@ import { treeFolderIds } from "../../context/tree-expansion-state";
 import type { EntryCapabilities } from "../../context/use-entry-interaction";
 import { useTreeExpansion } from "../../context/use-tree-expansion";
 import { NOWHERE, treePlace, useTreeNoticeWords } from "../../context/use-tree-notice-words";
+import { useShellTreeVersion } from "../../tree-version";
+import { useShownDraft } from "../../views";
 import { AttachSpaceDialog } from "./AttachSpaceDialog";
+import { type ChangesScope, ChangesSource, type ScopedListSummary } from "./ChangesSource";
 import { type SourceDrop, SourcePane } from "./SourcePane";
 
 const MOUNTED_CAPABILITIES: EntryCapabilities = ["copy"];
@@ -39,20 +57,26 @@ const EMPTY_OWNER = { workId: null } as const;
 
 export function AttachedSpacesSource({
   projectId,
+  chatThreadId,
   activeDocumentId,
   activeMountAlias,
+  changes,
   onSelectFile,
+  onPicked,
   onMountedArea,
   drop,
 }: {
   projectId: string;
+  chatThreadId: string | null;
   activeDocumentId: string | null;
   activeMountAlias: string | null;
+  changes: ChangesScope;
   onSelectFile: (
     scheme: ProjectContextTreeScheme,
     file: TreeFile,
     options?: { focus?: true },
   ) => void;
+  onPicked?: () => void;
   onMountedArea: (nodeId: string, area: MoveArea | null) => void;
   drop: SourceDrop;
 }) {
@@ -60,6 +84,63 @@ export function AttachedSpacesSource({
   const { canEditSpace } = useSpaceRole(projectId);
   const [attachOpen, setAttachOpen] = useState(false);
   const openAttach = () => setAttachOpen(true);
+
+  const { notices } = useDraftCommandOwner();
+  const noticeRevision = useSyncExternalStore(
+    notices.subscribe,
+    notices.snapshot,
+    notices.snapshot,
+  );
+  const seenDetachedRef = useRef<Map<string, ScopedListSummary>>(new Map());
+  const mountedTargetIds = useMemo(
+    () => new Set(mounts.map((mount) => mount.targetSpaceId)),
+    [mounts],
+  );
+  const detachedScopes = useMemo(() => {
+    const noticeBases = [
+      ...changes.drafts.map((draft) => draft.id),
+      ...(changes.work ? [workNoticeKey(changes.work.id)] : []),
+    ];
+    const hasNotice = (listId: string) =>
+      noticeBases.some((base) => notices.get(listNoticeKey(base, listId)) !== null);
+    const active = changes.attached.filter(
+      (entry) =>
+        entry.targetSpaceId !== null &&
+        !mountedTargetIds.has(entry.targetSpaceId) &&
+        (entry.count > 0 || hasNotice(entry.listId)),
+    );
+    const byId = new Map<string, ScopedListSummary>();
+    for (const entry of active) {
+      byId.set(entry.listId, entry);
+      seenDetachedRef.current.set(entry.listId, entry);
+    }
+    for (const [listId, remembered] of seenDetachedRef.current) {
+      if (byId.has(listId)) continue;
+      if (
+        remembered.targetSpaceId &&
+        !mountedTargetIds.has(remembered.targetSpaceId) &&
+        hasNotice(listId)
+      ) {
+        byId.set(listId, { ...remembered, count: 0 });
+      } else {
+        seenDetachedRef.current.delete(listId);
+      }
+    }
+    return [...byId.values()];
+  }, [changes.attached, changes.drafts, changes.work, mountedTargetIds, notices, noticeRevision]);
+
+  const { projects } = useProjectListStatus();
+  const spaceNameOf = (targetSpaceId: string | null) =>
+    (targetSpaceId ? projects?.find((space) => space.id === targetSpaceId)?.title : null) ??
+    t`Detached space`;
+
+  const attachedByTarget = useMemo(() => {
+    const map = new Map<string, ScopedListSummary>();
+    for (const entry of changes.attached) {
+      if (entry.targetSpaceId) map.set(entry.targetSpaceId, entry);
+    }
+    return map;
+  }, [changes.attached]);
 
   return (
     <>
@@ -86,28 +167,48 @@ export function AttachedSpacesSource({
             <ListLine iconSlot status>
               <Trans>Loading…</Trans>
             </ListLine>
-          ) : mounts.length === 0 ? (
-            <div className="px-1">
-              <ListLine>
-                <Trans>No spaces attached</Trans>
-              </ListLine>
-              {canEditSpace ? (
-                <Button variant="quiet" size="xs" onClick={openAttach}>
-                  <Trans>Attach space…</Trans>
-                </Button>
-              ) : null}
-            </div>
           ) : (
-            mounts.map((mount) => (
-              <AttachedSpaceRow
-                key={mount.nodeId}
-                projectId={projectId}
-                mount={mount}
-                activeDocumentId={activeMountAlias === mount.alias ? activeDocumentId : null}
-                onSelectFile={onSelectFile}
-                onMountedArea={onMountedArea}
-              />
-            ))
+            <>
+              {mounts.length === 0 ? (
+                <div className="px-1">
+                  <ListLine>
+                    <Trans>No spaces attached</Trans>
+                  </ListLine>
+                  {canEditSpace ? (
+                    <Button variant="quiet" size="xs" onClick={openAttach}>
+                      <Trans>Attach space…</Trans>
+                    </Button>
+                  ) : null}
+                </div>
+              ) : (
+                mounts.map((mount) => (
+                  <AttachedSpaceRow
+                    key={mount.nodeId}
+                    projectId={projectId}
+                    chatThreadId={chatThreadId}
+                    mount={mount}
+                    changes={changes}
+                    listScope={attachedByTarget.get(mount.targetSpaceId) ?? null}
+                    activeDocumentId={activeMountAlias === mount.alias ? activeDocumentId : null}
+                    onSelectFile={onSelectFile}
+                    onPicked={onPicked}
+                    onMountedArea={onMountedArea}
+                  />
+                ))
+              )}
+              {detachedScopes.map((entry) => (
+                <DetachedSpaceChangesRow
+                  key={entry.listId}
+                  projectId={projectId}
+                  chatThreadId={chatThreadId}
+                  name={spaceNameOf(entry.targetSpaceId)}
+                  changes={changes}
+                  listScope={entry}
+                  activeDocumentId={activeDocumentId}
+                  onPicked={onPicked}
+                />
+              ))}
+            </>
           )}
         </div>
       </SourcePane>
@@ -125,19 +226,27 @@ export function AttachedSpacesSource({
 
 function AttachedSpaceRow({
   projectId,
+  chatThreadId,
   mount,
+  changes,
+  listScope,
   activeDocumentId,
   onSelectFile,
+  onPicked,
   onMountedArea,
 }: {
   projectId: string;
+  chatThreadId: string | null;
   mount: SpaceMountSummary;
+  changes: ChangesScope;
+  listScope: ScopedListSummary | null;
   activeDocumentId: string | null;
   onSelectFile: (
     scheme: ProjectContextTreeScheme,
     file: TreeFile,
     options?: { focus?: true },
   ) => void;
+  onPicked?: () => void;
   onMountedArea: (nodeId: string, area: MoveArea | null) => void;
 }) {
   const {
@@ -145,11 +254,32 @@ function AttachedSpaceRow({
     canEditSpace,
     canEditTarget,
   } = useMountEditable(projectId, mount);
-  const [open, setOpen] = useState(activeDocumentId !== null);
-  const treeState = useMountedTreeView(mount);
+  const pendingCount = listScope?.count ?? 0;
+  const [open, setOpen] = useState(activeDocumentId !== null || pendingCount > 0);
+  const [confirmDetach, setConfirmDetach] = useState(false);
+  const shell = useShellTreeVersion();
+  const version = shell?.version ?? LIVE_VERSION;
+  const drafting = shell?.showing === "draft";
+  const treeState = useMountedTreeView(mount, { version });
   const { tree, isComplete, isError } = treeState;
   const updateMount = useUpdateSpaceMount(projectId);
   const detachMount = useDetachSpaceMount(projectId);
+  const shownDraft = useShownDraft(projectId, chatThreadId);
+  const draftIds = useMemo(() => changes.drafts.map((draft) => draft.id), [changes.drafts]);
+  const treeList = useMemo(
+    () => ({ kind: "project" as const, projectId: mount.targetSpaceId }),
+    [mount.targetSpaceId],
+  );
+  const commands = usePressCommands({
+    projectId,
+    work: changes.work,
+    drafts: draftIds,
+    surface: "changes",
+    listId: listScope?.listId ?? null,
+    treeList,
+    targetSpaceId: mount.targetSpaceId,
+  });
+  const listFilter = useMemo(() => ({ listId: listScope?.listId ?? null }), [listScope?.listId]);
 
   useEffect(() => {
     if (activeDocumentId) setOpen(true);
@@ -167,9 +297,26 @@ function AttachedSpaceRow({
       owner: EMPTY_OWNER,
       tree,
       writable: effectiveEditable,
+      ...(effectiveEditable && drafting && shell
+        ? {
+            view: {
+              kind: "draft" as const,
+              draft: shell.draftId,
+            },
+          }
+        : {}),
     });
     return () => onMountedArea(mount.nodeId, null);
-  }, [mount.nodeId, mount.alias, mount.targetName, effectiveEditable, tree, onMountedArea]);
+  }, [
+    mount.nodeId,
+    mount.alias,
+    mount.targetName,
+    effectiveEditable,
+    drafting,
+    shell,
+    tree,
+    onMountedArea,
+  ]);
 
   const folderIds = useMemo(() => {
     if (!tree || !isComplete) return null;
@@ -287,6 +434,10 @@ function AttachedSpaceRow({
               }),
             );
           } else if (id === "detach") {
+            if (pendingCount > 0) {
+              setConfirmDetach(true);
+              return;
+            }
             void detachMount.mutateAsync(mount.nodeId).catch((error) =>
               notifyFailure({
                 key: `mount-detach:${mount.nodeId}`,
@@ -306,7 +457,22 @@ function AttachedSpaceRow({
       <ListRow
         icon={Link2}
         title={mount.targetName}
-        meta={effectiveEditable ? t`Editable` : t`Read-only`}
+        meta={
+          <span className="inline-flex items-center gap-1.5">
+            {pendingCount > 0 ? (
+              <Chip kind="count" tone="jade">
+                <span aria-hidden>{pendingCount}</span>
+                <span className="sr-only">
+                  {plural(pendingCount, {
+                    one: "# change to review",
+                    other: "# changes to review",
+                  })}
+                </span>
+              </Chip>
+            ) : null}
+            <span>{effectiveEditable ? t`Editable` : t`Read-only`}</span>
+          </span>
+        }
         onOpen={() => setOpen((was) => !was)}
         controlProps={{ "aria-expanded": open }}
         frameProps={drop.dropProps}
@@ -314,24 +480,164 @@ function AttachedSpaceRow({
         revealActions
       />
       {open ? (
-        <TreeGroup depth={1}>
-          {isError ? (
-            <InlineErrorRow message={t`You can't open these files.`} />
-          ) : !isComplete || !env || !tree ? (
-            <ListLine iconSlot status>
-              <Trans>Loading files…</Trans>
-            </ListLine>
-          ) : empty ? (
-            <ListLine iconSlot>
-              <Trans>No files yet.</Trans>
-            </ListLine>
-          ) : (
-            <TreeEnvProvider value={env}>
-              <TreeChildren parentId={tree.root.entryId} parentPath="" depth={1} />
-            </TreeEnvProvider>
-          )}
-        </TreeGroup>
+        <div className="pl-2">
+          <ChangesSource
+            key={draftIds.join()}
+            projectId={projectId}
+            scope={changes}
+            controller={commands}
+            listFilter={listFilter}
+            treeList={treeList}
+            canApply={listScope?.canApply ?? false}
+            isOpen={(file) =>
+              file.documentId === activeDocumentId &&
+              shownDraft(file.documentId)?.draftId === file.item.draftId
+            }
+            onPicked={onPicked}
+            className="mt-1 mb-1"
+          />
+          <TreeGroup depth={1}>
+            {isError ? (
+              <InlineErrorRow message={t`You can't open these files.`} />
+            ) : !isComplete || !env || !tree ? (
+              <ListLine iconSlot status>
+                <Trans>Loading files…</Trans>
+              </ListLine>
+            ) : empty ? (
+              <ListLine iconSlot>
+                <Trans>No files yet.</Trans>
+              </ListLine>
+            ) : (
+              <TreeEnvProvider value={env}>
+                <TreeChildren parentId={tree.root.entryId} parentPath="" depth={1} />
+              </TreeEnvProvider>
+            )}
+          </TreeGroup>
+        </div>
       ) : null}
+      <Dialog open={confirmDetach} onOpenChange={setConfirmDetach}>
+        <DialogContent showCloseButton={false}>
+          <DialogHeader>
+            <DialogTitle>
+              <Trans>Detach {mount.targetName}?</Trans>
+            </DialogTitle>
+            <DialogDescription>
+              <Plural
+                value={pendingCount}
+                one="This space has # pending draft change. After detaching, it can't be applied and will remain discardable here."
+                other="This space has # pending draft changes. After detaching, they can't be applied and will remain discardable here."
+              />
+            </DialogDescription>
+          </DialogHeader>
+          <DialogFooter>
+            <DialogClose asChild>
+              <Button variant="outline">
+                <Trans>Cancel</Trans>
+              </Button>
+            </DialogClose>
+            <Button
+              variant="destructive"
+              onClick={() => {
+                setConfirmDetach(false);
+                void detachMount.mutateAsync(mount.nodeId).catch((error) =>
+                  notifyFailure({
+                    key: `mount-detach:${mount.nodeId}`,
+                    title: t`Couldn't detach`,
+                    detail: error,
+                  }),
+                );
+              }}
+            >
+              <Trans>Detach</Trans>
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </DropRegion>
+  );
+}
+
+function DetachedSpaceChangesRow({
+  projectId,
+  chatThreadId,
+  name,
+  changes,
+  listScope,
+  activeDocumentId,
+  onPicked,
+}: {
+  projectId: string;
+  chatThreadId: string | null;
+  name: string;
+  changes: ChangesScope;
+  listScope: ScopedListSummary;
+  activeDocumentId: string | null;
+  onPicked?: () => void;
+}) {
+  const [open, setOpen] = useState(true);
+  const shownDraft = useShownDraft(projectId, chatThreadId);
+  const draftIds = useMemo(() => changes.drafts.map((draft) => draft.id), [changes.drafts]);
+  const treeList = useMemo(
+    () =>
+      listScope.targetSpaceId
+        ? ({ kind: "project", projectId: listScope.targetSpaceId } as const)
+        : null,
+    [listScope.targetSpaceId],
+  );
+  const commands = usePressCommands({
+    projectId,
+    work: changes.work,
+    drafts: draftIds,
+    surface: "changes",
+    listId: listScope.listId,
+    treeList,
+    targetSpaceId: listScope.targetSpaceId,
+  });
+  const listFilter = useMemo(() => ({ listId: listScope.listId }), [listScope.listId]);
+
+  return (
+    <div className="mt-1">
+      <ListRow
+        icon={Unlink}
+        title={name}
+        meta={
+          <span className="inline-flex items-center gap-1.5">
+            {listScope.count > 0 ? (
+              <Chip kind="count" tone="jade">
+                <span aria-hidden>{listScope.count}</span>
+                <span className="sr-only">
+                  {plural(listScope.count, {
+                    one: "# change to review",
+                    other: "# changes to review",
+                  })}
+                </span>
+              </Chip>
+            ) : null}
+            <span>{t`Detached`}</span>
+          </span>
+        }
+        onOpen={() => setOpen((was) => !was)}
+        controlProps={{ "aria-expanded": open }}
+      />
+      {open ? (
+        <div className="pl-2">
+          <ChangesSource
+            key={draftIds.join()}
+            projectId={projectId}
+            scope={changes}
+            controller={commands}
+            listFilter={listFilter}
+            treeList={treeList}
+            canApply={false}
+            isOpen={(file) =>
+              file.documentId === activeDocumentId &&
+              shownDraft(file.documentId)?.draftId === file.item.draftId
+            }
+            onPicked={onPicked}
+            className="mt-1 mb-1"
+          />
+        </div>
+      ) : null}
+    </div>
   );
 }
