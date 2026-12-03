@@ -1,22 +1,19 @@
 # App: shared
 
-Small shared parts. Chat messages, the text viewer and the model-request inspector render their text through `rich-content` (1), which turns it into a document with the markup codec (2) and draws it with `components` (3). `lib` holds the helpers, including the optimistic send, and `hooks` the small React hooks. Back to the [app](app.md).
+Small shared parts. Chat messages, the text viewer and the model-request inspector render their text through `rich-content` (1), which turns it into a document with the markup codec (2) and draws it with `components` (3). `lib` holds common helpers and `hooks` the small React hooks. Back to the [app](app.md).
 
 ```mermaid
 flowchart LR
-  components["components<br/><small>UI primitives and the composer</small>"]:::module
+  components["components<br/><small>UI primitives, link chips and notices</small>"]:::module
   hooks["hooks<br/><small>small shared React hooks</small>"]:::module
-  lib["lib<br/><small>utils, i18n, the optimistic send</small>"]:::module
+  lib["lib<br/><small>utils, i18n and formatting</small>"]:::module
   rich-content["rich-content<br/><small>Markdown through the markup codec</small>"]:::module
   conversation["conversation<br/><small>chat</small>"]:::context
-  documents["documents<br/><small>editor and draft review</small>"]:::context
   core["core<br/><small>the editor core</small>"]:::context
-  client["client<br/><small>HTTP clients</small>"]:::context
   conversation -->|"1. renders a message with"| rich-content
   rich-content -->|"2. uses the document codec bridge in"| core
   rich-content -->|"3. draws with the primitives in"| components
   hooks -->|"uses helpers from"| lib
-  lib -->|"keeps optimistic thread state in"| client
 ```
 
 ## components
@@ -69,15 +66,6 @@ The group of `chat` and `agents`.
 - Kind: context
 - See: [conversation](app.md#conversation)
 
-## documents
-
-Editor and draft review.
-
-The group of `editor`, `draft-review` and `links`.
-
-- Kind: context
-- See: [documents](app.md#documents)
-
 ## core
 
 The editor core.
@@ -86,12 +74,3 @@ The group of the editor session, transport, tree list, uploads and completion.
 
 - Kind: context
 - See: [core](app.md#core)
-
-## client
-
-Talking to the server.
-
-HTTP clients, query hooks and the thread store.
-
-- Kind: context
-- See: [client](app.md#client)

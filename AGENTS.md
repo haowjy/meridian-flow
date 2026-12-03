@@ -80,7 +80,9 @@ draws the system, the code, the writer journeys and the import rules; each state
 machine is drawn in a `state-machines.md` beside its code, listed in
 [the index](.context/state-machines/index.md). A change that adds, removes or moves something
 the map names, changes a writer journey, or changes a machine's states or transitions updates
-its diagram in the same commit.
+its diagram in the same commit. `pnpm atlas` starts the local viewer; `pnpm check:atlas`
+(runs in `pnpm check`) checks the map against the code. Engine fixes go to the atlas skill,
+then copy the engine into `tools/atlas/` unchanged.
 
 **Tooling.** `pnpm`, Biome and Nx, never npm. No raw colors outside
 `packages/design-tokens`.

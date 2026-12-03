@@ -11,22 +11,28 @@ flowchart LR
   core-project-tree["core-project-tree<br/><small>the tree's rows, sidebar Undo and bounced records</small>"]:::module
   core-uploads["core-uploads<br/><small>the upload store</small>"]:::module
   core-completion["core-completion<br/><small>what a suggestion menu offers</small>"]:::module
-  client["client<br/><small>HTTP clients</small>"]:::context
   documents["documents<br/><small>editor and draft review</small>"]:::context
   server["server<br/><small>the document socket</small>"]:::context
   documents -->|"1. opens a document session"| core-editor
   core-editor -->|"2. asks the transport to connect"| core-transport
   core-transport -->|"connects to the server"| server
   server -->|"3. sends updates"| core-transport
-  core-transport -->|"4. reports sync status"| core-editor
+  core-transport -.->|"4. reports status to the session subscriber"| core-editor
   core-tree-list -->|"connects the list's room on"| server
   core-editor -->|"stores a document's copy in"| core-local-copy
   core-tree-list -->|"stores the list's copy in"| core-local-copy
-  core-project-tree -->|"reads its replay through"| core-tree-list
+  core-project-tree -.->|"takes a TreeListSession from the caller"| core-tree-list
   core-editor -->|"tracks uploads in"| core-uploads
   core-editor -->|"offers suggestions from"| core-completion
-  note1["core-transport carries the Loro socket: it connects when a session asks, passes the server's updates on and reports sync status back (steps 2 to 4)."]:::note
-  note1 -.- core-transport
+  %% at documents 0 170
+  %% at core-editor 310 170
+  %% at core-transport 675 170
+  %% at server 1000 170
+  %% at core-completion 0 0
+  %% at core-uploads 0 365
+  %% at core-project-tree 675 555
+  %% at core-tree-list 675 365
+  %% at core-local-copy 310 365
 ```
 
 ## core-editor
@@ -44,7 +50,7 @@ The TipTap schema and the Loro document session.
 
 The document transport on `loro-protocol` (`/ws/loro`: Join, batches, acks, presence), connectivity hints and the wire taps the debug overlay reads.
 
-A dev transport exists for local use. The thread socket is not here: it is `@meridian/thread-client`, wired in `client`.
+A `document-unknown` Join retries with backoff, including Scratch before a new chat lands. A permission denial is final. The thread socket is not here: it is `@meridian/thread-client`, wired in `client`.
 
 - Kind: module
 - Paths: `apps/app/src/core/transport`
@@ -65,7 +71,7 @@ The browser's stored copy of one room, shared by document sessions and the tree 
 
 The browser's copies of Space, account and Scratch lists, beside the document sessions.
 
-A Loro document stored in IndexedDB and joined to the list's room on `/ws/loro` by each tab, with a sync status. Each tree name and place is read from its own replay. The sidebar's Live/Draft toggle affects Space files, not Scratch or account files, through [core-project-tree](#core-project-tree).
+A Loro document stored in IndexedDB and joined to the list's room on `/ws/loro` by each tab, with a sync status. Each tree name and place is read from its own replay. The sidebar's Live/Draft toggle selects the draft lists of the Space, its attachments and Personal Space; it does not switch Scratch or account config. The screens read placement through [core-project-tree](#core-project-tree).
 
 - Kind: module
 - Paths: `apps/app/src/core/tree-list`
@@ -101,15 +107,6 @@ The menu's state and the browser that completes a reference to a document. It dr
 - Kind: module
 - Paths: `apps/app/src/core/completion`
 - Docs: [CONTEXT](../../apps/app/src/core/completion/.context/CONTEXT.md), [AGENTS](../../apps/app/src/core/completion/AGENTS.md)
-
-## client
-
-Talking to the server.
-
-HTTP clients, query hooks and the thread store.
-
-- Kind: context
-- See: [client](app.md#client)
 
 ## documents
 

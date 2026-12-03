@@ -27,7 +27,7 @@ flowchart LR
   documents -->|"5. saves the edit"| postgres
   conversation -->|"6. streams the reply"| browser
   documents -->|"7. pushes the edit to open documents"| browser
-  lib -->|"builds the domains for"| routes
+  routes -->|"takes the composed domains from"| lib
   conversation -->|"reads the chat's Work"| workspace
   conversation -->|"charges credits"| account
   workspace -->|"archives and deletes a Work's documents"| documents

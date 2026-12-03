@@ -1,6 +1,6 @@
 # Server: conversation
 
-The domains behind a chat turn, in the order a message uses them. The browser sends the message to `runtime` (1); `runtime` saves the writer's turn through `threads` (2), loads the Agent and its skills from `packages` (3), asks the model (4), runs the model's tool calls on documents (5), saves each turn and block through `threads` (6), and `threads` streams the events back to the browser (7). Unnumbered arrows are side paths. Back to the [server](server.md); the same path as calls: [a message becomes an edit](flows/message-becomes-edit.md).
+The domains behind a chat turn, in the order a message uses them. The browser sends the message to `runtime` (1); `runtime` saves the writer's turn through `threads` (2), loads Agent and skills from `packages` (3), asks the model (4), runs the model's tool calls on documents (5), saves each turn and block through `threads` (6), and `threads` streams the events back to the browser (7). Unnumbered arrows are side paths. Back to the [server](server.md); the same path as calls: [a message becomes an edit](flows/message-becomes-edit.md).
 
 ```mermaid
 flowchart LR
@@ -9,10 +9,7 @@ flowchart LR
   notices["notices<br/><small>messages queued for the model</small>"]:::domain
   packages["packages<br/><small>which Agent and skills a chat uses</small>"]:::domain
   browser["browser<br/><small>the writer's tab</small>"]:::context
-  web["public web and search services"]:::context
-  auth["authenticated request<br/><small>provisions the account</small>"]:::context
-  bundle["writing pack<br/><small>pinned archives in the server image</small>"]:::context
-  github["GitHub<br/><small>Agent and skill packages</small>"]:::context
+  web["Web and search services<br/><small>public pages and search results</small>"]:::external
   models["models<br/><small>the AI providers</small>"]:::context
   postgres["postgres<br/><small>the one database</small>"]:::context
   documents["documents<br/><small>the writer's documents</small>"]:::context
@@ -21,34 +18,41 @@ flowchart LR
   files["files<br/><small>bytes, previews and extracted text</small>"]:::context
   browser -->|"1. sends the message"| runtime
   runtime -->|"2. saves the writer's turn"| threads
-  runtime -->|"3. loads the Agent and its skills"| packages
+  runtime -->|"3. loads Agent and skills"| packages
   runtime -->|"4. asks for a reply"| models
   runtime -->|"5. runs the model's tool calls on documents"| documents
   runtime -->|"6. saves each turn and block"| threads
   threads -->|"7. streams the events"| browser
   threads -->|"journals the events"| postgres
   runtime -->|"reads pending notices"| notices
-  threads -->|"queues a notice when a chat changes Work"| notices
+  threads -->|"queues a Work change"| notices
   runtime -->|"reads the chat's Work"| workspace
-  runtime -->|"charges credits for model calls and found searches"| account
-  runtime -->|"searches and fetches given addresses through lib/web"| web
-  runtime -->|"records given addresses by chat root"| postgres
-  runtime -->|"signs links to the pictures and PDFs the model reads, and loads extracted text"| files
-  browser -->|"inspects and imports a package"| packages
-  auth -->|"starts the one-time grant without waiting"| packages
-  packages -->|"reads pinned trees for the grant"| bundle
-  packages -->|"reads tags, resolves refs and fetches pinned trees for user imports"| github
-  packages -.->|"AgentLevelFiles: reads and writes live package files"| documents
-  packages -->|"reuses and keeps baselines, saves revisions"| postgres
-  note1["A notice is a message for the model, not the writer. runtime reads the queued ones at each model call and adds them to the thread as one trailing system turn."]:::note
-  note1 -.- notices
+  runtime -->|"charges model calls and searches"| account
+  runtime -->|"searches and fetches pages"| web
+  runtime -->|"stores addresses by chat root"| postgres
+  runtime -->|"reads uploads and signs links"| files
+  browser -->|"inspects and imports"| packages
+  packages -.->|"AgentLevelFiles port"| documents
+  packages -->|"stores baselines and revisions"| postgres
+  %% at browser 0 180
+  %% at runtime 300 180
+  %% at threads 665 180
+  %% at postgres 1000 180
+  %% at packages 300 410
+  %% at models 300 0
+  %% at documents 660 410
+  %% at notices 665 0
+  %% at web 0 0
+  %% at files 0 410
+  %% at workspace 1000 410
+  %% at account 1000 0
 ```
 
 ## runtime
 
 Runs a turn: streams the thread through a model with tools and persists the result.
 
-A run takes a writer message, calls the model with tools, saves the turns and emits `OrchestratorEvent`s. The model gateway has one registry and one retry loop.
+A run takes a writer message, calls the model with tools, saves the turns and emits `OrchestratorEvent`s. The model gateway has one registry and one retry loop. The first prompt bake fixes the prefix and declarations; an Agent swap or compaction starts a new epoch. Otherwise a hidden `tool_updates` turn announces changes to held tools or connections and dispatch uses that turn's full surface, not the frozen declaration array. The prompt advertises callable connection tools, uses one line for deferred Agent saves, and repeats the `read` schema in compaction only if the request does not already advertise it.
 
 - Kind: domain
 - Paths: `apps/server/server/domains/runtime`
@@ -90,18 +94,13 @@ selected dependency files through `AgentLevelFiles`, and saves them together.
 `POST /api/agents/imports/update` and `POST /api/agents/imports/update/undo` use the same live write path
 but leave the files Unsaved. `GET /api/agents/upstream-file` reads the kept upstream version for comparison.
 The first authenticated requests for an account can start a background grant. One request claims it
-under the account write key; the grant imports and saves from the bundled archives without GitHub.
+under the account write key; the grant imports and saves from archives pinned in the server image, without GitHub. For user imports and updates,
+the GitHub adapter lists tags and fetches commit archives; its configured credential goes only to
+GitHub’s API, not to the archive request.
 
 - Kind: domain
 - Paths: `apps/server/server/domains/packages`
 - Docs: [CONTEXT](../../apps/server/server/domains/packages/.context/CONTEXT.md)
-
-## github
-
-The GitHub adapter lists tags and fetches commit archives for Inspect, Import and Update.
-The archive receives no credential; the configured credential goes only to GitHub's API.
-
-- Kind: context
 
 ## browser
 
@@ -121,9 +120,12 @@ Called through the model gateway `lib/gateway/` builds and hands the runtime (`L
 - Kind: context
 - See: [models](system.md#models)
 
-## public web and search services
+## web
 
-Used by the web tools through the shared runtime package. See [web wiring](../../apps/server/server/lib/web/.context/CONTEXT.md).
+The web tools call fetch and search through the shared runtime package.
+
+- Kind: external
+- Docs: [web wiring](../../apps/server/server/lib/web/.context/CONTEXT.md)
 
 ## postgres
 

@@ -9,9 +9,11 @@ the `@meridian-flow/runtime/gateway` entry of [`@meridian-flow/runtime`](https:/
 
 ```mermaid
 flowchart TB
-  app["app<br/><small>the writer's web app</small>"]:::module
-  server["server<br/><small>HTTP and sockets, every domain's logic</small>"]:::module
-  www["www<br/><small>the landing site</small>"]:::module
+  subgraph apps["Apps"]
+    www["www<br/><small>the landing site</small>"]:::module
+    app["app<br/><small>the writer's web app</small>"]:::module
+    server["server<br/><small>HTTP and sockets, every domain's logic</small>"]:::module
+  end
   thread-client["thread-client<br/><small>chat events into a view model</small>"]:::package
   agent-edit["agent-edit<br/><small>the model's document reads and writes</small>"]:::package
   project-tree["project-tree<br/><small>the project tree's records and replay</small>"]:::package
@@ -41,8 +43,21 @@ flowchart TB
   agent-edit -->|"plans and saves on Loro rooms with"| document-model
   server -->|"keeps documents' rooms with"| document-model
   document-model -->|"names rooms with"| contracts
-  note1["markup turns text into a document and back. The app uses it for the writer's text, and agent-edit uses it for the model's reads and writes."]:::note
-  note1 -.- markup
+  %% at www 0 0
+  %% at app 365 0
+  %% at server 760 0
+  %% at design-tokens 0 215
+  %% at command-driver 0 400
+  %% at thread-client 0 595
+  %% at loro-prosemirror 360 400
+  %% at project-tree 350 215
+  %% at agent-edit 730 215
+  %% at database 1050 215
+  %% at gateway 1050 590
+  %% at markup 435 595
+  %% at document-model 730 400
+  %% at contracts 1030 403
+  %% at prosemirror-schema 730 595
 ```
 
 ## app
@@ -140,9 +155,9 @@ A change to a node, mark or attribute updates `meridian-extensions.ts` in the ap
 
 ## agent-edit
 
-The Loro editing core for the model's document `read` and `write`.
+The editing core for the model's document `read` and `edit`.
 
-Plans, lowers and describes one model write on a document room, and builds the inverses Undo applies. It owns no Postgres, routes or auth: the server supplies the room and does the durable save.
+Renders the numbered `DocumentView`, freezes positional selectors against stable block ids, plans a write on a Loro room, and builds its inverse for Undo. Observation evidence stores the label snapshot separately from the seen map of paragraphs shown in full. It owns no Postgres, routes or auth: the server supplies the room and does the durable save.
 
 - Kind: package
 - Paths: `packages/agent-edit/src`
@@ -199,5 +214,6 @@ No ProseMirror at runtime: the binding hands it the schema's facts. The app, the
 
 - Kind: package
 - Paths: `packages/document-model/src`
+- Machines: [Document model](../../packages/document-model/.context/state-machines.md)
 - Docs: [AGENTS](../../packages/document-model/AGENTS.md)
 

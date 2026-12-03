@@ -14,18 +14,29 @@ boxes at most. Where a page has one main path, its arrows are numbered.
 
 - [System](system.md): what runs, and what happens when a writer sends a message.
 - [Code](code.md): the apps and packages as layers. Its arrows mean "uses" and carry no numbers.
-- [Server](server.md), [App](app.md) and [www](www.md): opened from their boxes on System and Code.
+[Server](server.md), [App](app.md) and [www](www.md) open from their boxes on System and Code.
   Their groups open child pages, `server-<group>.md` and `app-<group>.md`.
-- [Journeys](journeys/index.md): what a writer does and sees, step by step, linked to the boxes and
+
+[Journeys](journeys/index.md): what a writer does and sees, step by step, linked to the boxes and
   state machines behind each step.
-- [Flows](flows/index.md): the calls underneath a journey step, as sequence diagrams.
-- [Dependencies](dependencies.md): the import rules, and where the code breaks them.
-- [State machines](../state-machines/index.md): pages that sit beside the code they describe. A box
+[Flows](flows/index.md): the calls underneath a journey step, as sequence diagrams.
+[Dependencies](dependencies.md): the import rules, and where the code breaks them.
+[State machines](../state-machines/index.md): pages that sit beside the code they describe. A box
   links each one.
 
 A box with an `Opens` line links to another level page (System before Code), tracing a path such as `System › Server › conversation`.
 
 ## Editing
+
+Run `pnpm atlas` and open [the viewer](http://localhost:4848/atlas/). It runs on
+loopback, outside the app's dev server, and can show tracked source. It is not
+part of the app build or its dev tunnels. Pass a port as the last argument to
+`pnpm atlas` if 4848 is in use.
+
+Run `pnpm check:atlas` after editing; `pnpm check` runs it too. It checks links,
+coverage, service pages, state machines, solid code arrows and dependency rows.
+[The engine README](../../tools/atlas/README.md) gives the full page and config format.
+Fix the engine in the atlas skill, then copy it here unchanged.
 
 - **A change that adds, removes or moves something the map names** (a package, a domain, a feature
   directory, or a boundary between them) **updates the map in the same commit.** So does a change
@@ -80,7 +91,8 @@ Drafts and edits.
   starts the exchange. The label says what moves ("streams the reply"). The main path's labels start
   `1. `, `2. `, … and must run in order on the page; side arrows have no number. An arrow carries
   words, not a kind: do not start a label with a kind (`import: `, `http: `, `sql: `, or similar),
-  and do not draw imports as arrows. A note takes no arrow, only its dotted link.
+  and keep ordinary imports off the map. A solid arrow between code boxes needs a value import.
+  For a port, callback or type instead, draw `-.->` and say what is handed in. A note takes only its dotted link.
 - **A note** explains a box in a sentence or two: `note1["text"]:::note`, attached to the box with an
   unlabelled dotted link, `note1 -.- runtime`. A note takes no `##` section, no `Paths` and no `Kind`;
   it must link to a box. GitHub draws it as an ordinary box.

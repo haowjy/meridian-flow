@@ -51,7 +51,7 @@ Per-account preferences.
 
 A writer's connections to remote MCP servers.
 
-Account- and project-level connections, their pinned tools, encrypted tokens and a stored status that a check keeps current. A chat's prompt lists its connections' tools, and `mcp_describe`, `mcp_call` and `mcp_run` (a script on the QuickJS runner) reach them; every call leaves a record. One MCP client per process, on the public-address dispatcher.
+Account- and project-level connections, their pinned tools, encrypted tokens and a stored status that a check keeps current. A bake advertises only callable connection tools. Open chats learn tool and pin changes through hidden updates instead of rebuilding the declaration array. Direct calls and `mcp_describe`, `mcp_call` and `mcp_run` (a script on the QuickJS runner) reach them; every call leaves a record. One MCP client per process, on the public-address dispatcher.
 
 - Kind: domain
 - Paths: `apps/server/server/domains/mcp`

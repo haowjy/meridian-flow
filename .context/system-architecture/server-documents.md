@@ -41,7 +41,7 @@ flowchart LR
 
 Live documents: Loro rooms, their history, receipts and the inverses Undo applies, and the press of a Work's drafts.
 
-Holds each document's Live text in a Loro room stored as `document_snapshots` rows (`DocumentRooms`), serves it on `/ws/loro` with presence, and cuts old history once a room's rows pass about 5 MB. Every read, write, seed, copy and derivation goes through the room. A model's write commits its batch and receipt in its command's transaction; a tab's batch is acked at once and stored within seconds, and after a server restart the tab resends what the room lost. A Draft chat's writes land in its draft's fork room of the document (`fork:<draft>:<document>`); a press applies or discards them, committing Live's room then the fork's.
+Holds each document's Live text in a Loro room stored as `document_snapshots` rows (`DocumentRooms`), serves it on `/ws/loro` with presence, and cuts old history once a room's rows pass about 5 MB. Every read, write, seed, copy and derivation goes through the room. A model's write commits its batch and receipt in its command's transaction; a tab's batch is acked at once and stored within seconds, and after a server restart the tab resends what the room lost. A Draft chat can write in the current Space, editable attachments and Personal Space; each Space has its own draft list. Text changes use a fork room (`fork:<draft>:<document>`) if the document already exists in Live. Account config stays Live. A chat-bar press takes the write keys of the eligible Space lists together; a sidebar or file press names its list. A reply Undo in a draft can stage the inverse of an already-applied edit without changing Live.
 
 - Kind: domain
 - Paths: `apps/server/server/domains/collab`
@@ -78,6 +78,8 @@ Answers who may read or write a document using Space membership, personal Home o
 The Space, account and Scratch trees on the server.
 
 Each list of tree records is a separate Loro document stored as one `document_snapshots` row, its rows written in the same transaction (the tree list store), and synced to clients in its room on `/ws/loro`. The store settles waiting links against the new Live paths, under the same owner key that covers a link's registration. The readers (`TreeView`, addresses, pending documents, retention holds) compose those rows; Trash entries for a view are read from the same list. Retention releases their content after the window, or earlier for entries the writer confirmed with Delete all. Pending Work changes hold the affected entries in either case.
+
+A missing owner row (Space, Work or chat, including lineage Scratch) returns `unknown`, so an early Join retries. An existing owner that the account cannot access returns `denied`.
 
 - Kind: domain
 - Paths: `apps/server/server/domains/tree`

@@ -1,6 +1,6 @@
 # App: conversation
 
-Chat on the screen. The composer sends the message through the client (1), which posts it (2); the server streams the events back (3) and the transcript draws them from the thread store (4). The Agent picker records which saved Agent and revision a new chat uses; the Agents tab and an open Agent file show what Mars made of each file and save each package. Back to the [app](app.md).
+Chat on the screen. The composer sends the message through the client (1), which posts it (2); the server streams the events back (3) and the transcript draws them from the thread store (4). The composer picks an Agent and can preview a swap in an open chat. The Agents tab opens Agent and skill definitions and saves packages. Back to the [app](app.md).
 
 ```mermaid
 flowchart LR
@@ -37,10 +37,7 @@ The transcript is drawn from the same view model `./mf` prints. The composer, it
 
 The Agent picker, Agent identity, what Mars made of each Agent or skill file, and Save.
 
-A new chat records exactly which Agent, and which saved revision of it, the writer picked. The
-Agents tab (in the project's sidebar) and an open Agent file read each file's verdict and each
-package's Save state from here, and Save through it; a new Agent or skill file starts from a
-template written here.
+A new chat binds the newest usable saved revision of the Agent it picked. The Agents tab and definition editor show each file's verdict and package Save state. Fields edits frontmatter and the body of the same collaborative document that Source shows as Markdown. Imported files can compare against the kept upstream version; updating writes an unsaved file, not a new revision.
 
 - Kind: feature
 - Paths: `apps/app/src/features/agents`

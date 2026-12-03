@@ -5,7 +5,7 @@ or throws it away. In Draft mode the model's writes land in the chat's draft: it
 documents, renames, moves, deletes) and, per document, a fork room of the text, which the writer
 opens and edits as the draft, and a press applies to Live or discards. The draft can stage writes
 in its Space, editable attached Spaces, and the writer's Personal Space (Your files). Each Space
-list is applied or discarded separately. The account folders `~/.mars/` and `~/.meridian/` always
+list can be reviewed on its own, or the chat bar can press all eligible lists together. The account folders `~/.mars/` and `~/.meridian/` always
 stay Live.
 
 ## Pick the Work
@@ -39,11 +39,11 @@ Sees: the chat opens at once with the message. The send stays pending and retrie
 
 Does: reads the reply as it streams.
 
-Sees: tool and helper (subagent) cards appear where the turn started them. A reply that only wrote drafts ends with "Drafted 1 document" (or "Drafted N documents"). Stop in the message box ends the reply; the message above a stopped reply then has Edit, which puts its words and chips back in the box, above anything typed there, to fix and send again.
+Sees: tool and helper (subagent) cards appear where the turn started them. A reply that wrote files keeps a collapsed "Changed N documents" receipt, whether its writes landed in a draft or in Live. Stop in the message box ends the reply; the message above a stopped reply then has Edit, which puts its words and chips back in the box, above anything typed there, to fix and send again.
 
 If the Work closes while a write is in flight, the chat says where it went
 without opening the tool details. Restoring the Work reveals the draft. A
-frozen chat lineage works the same way: restore a chat to see the change.
+frozen chat lineage works the same way: restore a chat to see the change. A new chat's Files pane can reach its Scratch room before the chat exists on the server; it stays loading and reconnects when creation catches up.
 
 - Map: [server](../system.md#server), [threads](../server-conversation.md#threads), [runtime](../server-conversation.md#runtime), [thread-client](../code.md#thread-client)
 - Machines: [Turn status](../../../apps/server/server/domains/runtime/.context/state-machines.md), [Thread socket](../../../packages/thread-client/.context/state-machines.md)
@@ -100,8 +100,7 @@ or opens one of its chapters there.
 
 Sees: a chapter opens in Review changes at the reply's edit. Undo takes back what the reply did
 in that draft across all its readable lists: its text and its pending renames, moves and deletes.
-What the writer already applied stays in Live, and a document the reply made in the draft goes to
-Trash. The button shows while the reply has something there to take back. The receipt then reads
+Live stays as it is. If the writer already applied an edit, its inverse becomes a pending draft change; a document the reply made and left pending goes to Trash. The button shows while the reply has something there to take back. The receipt then reads
 "Undone in draft" with Redo, in every tab and after a reload. Redo takes back the Undo in the
 draft without changing Live. Ctrl+Z in the chapter or Undo in the sidebar takes it back too, as
 for any press. If a Space was skipped and some changes went through, the composer bar's result
