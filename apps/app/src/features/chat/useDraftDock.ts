@@ -44,7 +44,8 @@ export function useDraftDock({
   }, [queryClient, waiting]);
 
   const files = listed;
-  const applicable = files.filter((file) => hasApply(file.item));
+  const applicable = files.filter((file) => file.canApply && hasApply(file.item));
+  const discardable = files.some((file) => file.canDiscard);
   const workDrafts = useWorkDrafts(projectId, work && !work.isNoWork ? work.id : null).drafts;
   const more = (workDrafts ?? []).reduce(
     (sum, draft) =>
@@ -65,6 +66,7 @@ export function useDraftDock({
       useSidebarTabs.getState().reveal("space");
     },
     canApply: applicable.length > 0,
+    canDiscard: discardable,
     canCommand: files.length > 0 && !generating && !controller.dispositionLocked,
     apply: () => void controller.pressDraft("apply"),
     discard: () => void controller.pressDraft("discard"),

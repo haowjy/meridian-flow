@@ -84,6 +84,7 @@ export type ProjectContextTreeScheme = (typeof PROJECT_CONTEXT_TREE_SCHEMES)[num
 
 export type TrashRetention =
   | { kind: "scheduled"; purgeAt: string }
+  // An unreadable draft still holds the document but does not name its Work here.
   | { kind: "held"; works: Array<{ id: string; name: string }> };
 
 export type DocumentTrashEntry = {

@@ -1,4 +1,5 @@
-import type { ProjectId, UserId } from "@meridian/contracts/runtime";
+import type { DraftCounts } from "@meridian/contracts/drafts";
+import type { ProjectId, UserId, WorkId } from "@meridian/contracts/runtime";
 import type {
   NamedWorkCatalogEntry,
   NoWorkCatalogEntry,
@@ -11,6 +12,10 @@ import { requireSpaceRole } from "./project-access.js";
 export async function listWorkCatalog(
   deps: {
     projects: ProjectRepository;
+    countReadableByWork(
+      workIds: readonly WorkId[],
+      actor: UserId,
+    ): Promise<ReadonlyMap<WorkId, DraftCounts>>;
     works: Pick<
       WorkRepository,
       "readSnapshot" | "snapshotIdentity" | "listByProject" | "findNoWork"
@@ -27,6 +32,11 @@ export async function listWorkCatalog(
       deps.works.findNoWork(input.projectId),
     ]);
     if (!noWork) throw new Error(`Project ${input.projectId} is missing No Work`);
+    const counts = await deps.countReadableByWork(
+      works.map(({ id }) => id),
+      input.userId,
+    );
+    const empty = { pendingDocumentCount: 0, pendingFolderCount: 0 };
     return {
       projectId: input.projectId,
       ...identity,
@@ -35,7 +45,7 @@ export async function listWorkCatalog(
         if (work.isNoWork || work.handle === null) {
           throw new Error(`Named Work catalog included locked Work ${work.id}`);
         }
-        return { ...work, isNoWork: false, handle: work.handle };
+        return { ...work, ...(counts.get(work.id) ?? empty), isNoWork: false, handle: work.handle };
       }),
       noWork: { ...noWork, isNoWork: true, handle: null } satisfies NoWorkCatalogEntry,
     };

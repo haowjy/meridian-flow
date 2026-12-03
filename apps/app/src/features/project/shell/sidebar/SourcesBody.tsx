@@ -164,12 +164,20 @@ function SpaceDraftHeader() {
   const { projectId, chatThreadId, changes, changesCommands, activeDocumentId, onPicked } =
     useWriteSources();
   const shownDraft = useShownDraft(projectId, chatThreadId);
+  const listFilter = useMemo(
+    () => ({ listId: changes.space?.listId ?? null }),
+    [changes.space?.listId],
+  );
   return (
     <ChangesSource
       key={changes.drafts.map((draft) => draft.id).join()}
       projectId={projectId}
       scope={changes}
       controller={changesCommands}
+      listFilter={listFilter}
+      canApply={changes.space?.canApply ?? false}
+      canDiscard={changes.space?.canDiscard ?? false}
+      showElsewhere
       isOpen={(file) =>
         file.documentId === activeDocumentId &&
         shownDraft(file.documentId)?.draftId === file.item.draftId
@@ -222,22 +230,34 @@ const SOURCES: Record<SourceKey, Source> = {
     },
   },
   space: treeSource("space", {
-    badge: ({ changes }) => changes.count,
+    badge: ({ changes }) => changes.spaceCount,
     BeforeTree: SpaceDraftHeader,
   }),
   attached: {
     label: () => t`Attached spaces`,
     icon: Link2,
+    badge: ({ changes }) => changes.attachedCount,
     useDrop: (reveal) => useTreeDropTarget({ revealKey: "attached-tab" }, { reveal }),
     Body: ({ drop }) => {
-      const { projectId, activeDocumentId, activeMountAlias, onSelectFile, onMountedArea } =
-        useWriteSources();
+      const {
+        projectId,
+        chatThreadId,
+        activeDocumentId,
+        activeMountAlias,
+        changes,
+        onSelectFile,
+        onPicked,
+        onMountedArea,
+      } = useWriteSources();
       return (
         <AttachedSpacesSource
           projectId={projectId}
+          chatThreadId={chatThreadId}
           activeDocumentId={activeDocumentId}
           activeMountAlias={activeMountAlias}
+          changes={changes}
           onSelectFile={onSelectFile}
+          onPicked={onPicked}
           onMountedArea={onMountedArea}
           drop={drop}
         />
@@ -404,6 +424,7 @@ export function SourcesBody({
     work: changes.work,
     drafts: changesDrafts,
     surface: "changes",
+    listId: changes.space?.listId ?? null,
   });
 
   const shell = useShellTreeVersion();
@@ -448,10 +469,7 @@ export function SourcesBody({
   const { openDraftFile } = useItemLauncher();
   const selectFile = useCallback<WriteSources["onSelectFile"]>(
     (scheme, file, options) => {
-      const draft =
-        scheme !== "home" && scheme !== "scratch" && drafting && shell
-          ? shell.draftOf(file.documentId)
-          : null;
+      const draft = scheme === "space" && drafting && shell ? shell.draftOf(file.documentId) : null;
       if (!draft || !shell) return onSelectFile(scheme, file, options);
       openDraftFile(draft, shell.draftId);
       onPicked?.();
@@ -483,7 +501,7 @@ export function SourcesBody({
                 owner: { workId: scheme === "scratch" ? scratchWorkId : editorWorkId },
                 tree,
                 writable: writable[scheme],
-                ...(scheme !== "home" && scheme !== "scratch" && drafting && shell
+                ...(scheme === "space" && drafting && shell
                   ? {
                       view: {
                         kind: "draft" as const,

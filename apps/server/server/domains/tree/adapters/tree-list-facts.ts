@@ -72,10 +72,13 @@ export async function treeListById(db: DrizzleDb, listId: string): Promise<TreeL
   return ownerFrom({ projectId: row.project_id, userId: row.user_id });
 }
 
-export async function keptDrafts(db: DrizzleDb, list: TreeList): Promise<Set<string>> {
-  if (list.kind !== "project") return new Set();
+export async function keptDrafts(db: DrizzleDb, ids: readonly string[]): Promise<Set<string>> {
+  if (!ids.length) return new Set();
   const rows = await currentDrizzleDb(db).execute<{ id: string }>(sql`
-    SELECT id FROM drafts WHERE project_id = ${list.projectId}::uuid`);
+    SELECT id FROM drafts WHERE id IN (${sql.join(
+      ids.map((id) => sql`${id}`),
+      sql`, `,
+    )}) ORDER BY id FOR KEY SHARE`);
   return new Set(rows.map(({ id }) => id));
 }
 
@@ -126,6 +129,24 @@ export async function listAccess(
   };
 }
 
-export async function readConnection(db: DrizzleDb, list: TreeList): Promise<Connection> {
-  return { drafts: await keptDrafts(db, list) };
+export async function readConnection(
+  db: DrizzleDb,
+  list: TreeList,
+  accountId: string,
+): Promise<Connection> {
+  if (list.kind !== "project") return { drafts: new Set() };
+  const rows = await currentDrizzleDb(db).execute<{ id: string }>(sql`
+    SELECT d.id FROM drafts d JOIN projects p ON p.id = d.project_id
+    WHERE p.deleted_at IS NULL
+      AND ${memberRoleSql(sql`d.project_id`, accountId)} IN ('edit', 'owner')
+      AND (d.work_id IS NOT NULL OR EXISTS (
+        SELECT 1 FROM threads t WHERE t.draft_id = d.id AND t.root_thread_id = t.id
+          AND t.created_by_user_id = ${accountId}::uuid
+      ))
+      AND (d.project_id = ${list.projectId}::uuid OR EXISTS (
+        SELECT 1 FROM space_mounts m JOIN tree_nodes n ON n.id = m.node_id
+        WHERE m.space_id = d.project_id AND m.target_space_id = ${list.projectId}::uuid
+          AND m.mode = 'edit' AND n.trash_record IS NULL
+      ))`);
+  return { drafts: new Set(rows.map(({ id }) => id)) };
 }

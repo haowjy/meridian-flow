@@ -134,7 +134,8 @@ means a new server route behind the debug gate (`resolveDebugPathsEnabled`,
   deletes, waits for the delete's admission, then creates (new id, drafts and history gone),
   reports `previousDocumentId`, and says the old document was already deleted if the create
   then fails. `doc rm` deletes documents, not folders. `doc read/edit --draft` find the path in
-  the draft's view of the list and open the room the editor and the model use: the draft's fork,
+  the draft's view of the Space or attached Space list and open the same room
+  as the editor and model: the draft's fork,
   or Live's room for a document only the draft holds (`TreeList.onlyInDraft`, the `draftRows`
   rule behind the server's `exists_only_in_draft`). Seed scenario names use writer spelling.
   `doc copy` stays the server's Copy route: one Copy command per run under a fresh operation

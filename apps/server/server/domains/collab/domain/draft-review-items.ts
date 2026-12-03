@@ -8,6 +8,7 @@ export type DraftReviewItem = {
   draftId: DraftId;
   itemKey: DraftItemKey;
   documentId: DocumentId;
+  listId: string;
   pending: boolean;
   liveVersion: string | null;
   changeCount: number;
@@ -26,7 +27,7 @@ export type DraftReviewItem = {
 export type ResolvedDraftItem = { item: DraftReviewItem; listed: boolean };
 
 export interface DraftReviewItems {
-  list(draftId: DraftId): Promise<DraftReviewItem[]>;
+  list(draftId: DraftId, lists?: readonly string[]): Promise<DraftReviewItem[]>;
   resolve(draftId: DraftId, documentId: DocumentId): Promise<ResolvedDraftItem | null>;
 }
 
@@ -35,24 +36,31 @@ export function createDraftReviewItems(deps: {
   text(
     draftId: DraftId,
     documentIds?: readonly DocumentId[],
+    lists?: readonly string[],
   ): Promise<readonly WorkDraftTextChanges[]>;
   treeActors(
     draftId: DraftId,
-    documentIds?: readonly DocumentId[],
+    documentIds: readonly DocumentId[],
   ): Promise<ReadonlyMap<DocumentId, readonly string[]>>;
 }): DraftReviewItems {
   async function items(
     draftId: DraftId,
     documentIds?: readonly DocumentId[],
+    lists?: readonly string[],
   ): Promise<ResolvedDraftItem[]> {
-    const text = await deps.text(draftId, documentIds);
+    if (lists?.length === 0) return [];
+    const text = await deps.text(draftId, documentIds, lists);
     const textOf = new Map(text.map((changes) => [changes.documentId, changes]));
     const nodes = await deps.tree.read(
       draftId,
       text.map((changes) => changes.documentId),
       documentIds,
+      lists,
     );
-    const treeActors = await deps.treeActors(draftId, documentIds);
+    const treeActors = await deps.treeActors(
+      draftId,
+      nodes.filter(({ change }) => change).map(({ documentId }) => documentId),
+    );
     const resolved = nodes.map((node) => ({
       item: toItem(
         draftId,
@@ -66,8 +74,10 @@ export function createDraftReviewItems(deps: {
   }
 
   return {
-    async list(draftId) {
-      return (await items(draftId)).filter(({ listed }) => listed).map(({ item }) => item);
+    async list(draftId, lists) {
+      return (await items(draftId, undefined, lists))
+        .filter(({ listed }) => listed)
+        .map(({ item }) => item);
     },
     async resolve(draftId, documentId) {
       const resolved = await items(draftId, [documentId]);
@@ -87,6 +97,7 @@ function toItem(
     draftId,
     itemKey: draftItemKey(draftId, node.documentId),
     documentId: node.documentId,
+    listId: node.listId,
     origin: node.origin,
     isNew: node.isNew,
     binary: node.binary,

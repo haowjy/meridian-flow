@@ -5,6 +5,7 @@ export type DraftTreeChange = "created" | "moving" | "deleting";
 
 export type DraftDocumentTree = {
   documentId: DocumentId;
+  listId: string;
   origin: "created" | "edited";
   isNew: boolean;
   binary: boolean;
@@ -19,5 +20,6 @@ export interface DraftTreeStateReader {
     draftId: DraftId,
     edited?: readonly DocumentId[],
     only?: readonly DocumentId[],
+    lists?: readonly string[],
   ): Promise<DraftDocumentTree[]>;
 }

@@ -6,7 +6,8 @@ export type FileAccessChange =
   | { workId: WorkId; closed?: ClosedOwnerWhy }
   | { rootThreadId: string; closed?: ClosedOwnerWhy }
   | { projectId: string; userId?: string }
-  | { documentId: string };
+  | { documentId: string }
+  | { mountOriginId: string; mountTargetId: string };
 
 export function fileAccessChangeKey(change: FileAccessChange): string {
   if ("workId" in change) return ownerAccessKey({ workId: change.workId });
@@ -14,6 +15,7 @@ export function fileAccessChangeKey(change: FileAccessChange): string {
     return change.userId
       ? memberAccessKey(change.projectId, change.userId)
       : projectAccessKey(change.projectId);
+  if ("mountOriginId" in change) return mountAccessKey(change.mountOriginId, change.mountTargetId);
   if ("documentId" in change) return documentAccessKey(change.documentId);
   return ownerAccessKey({ rootThreadId: change.rootThreadId });
 }
@@ -24,6 +26,10 @@ export function ownerAccessKey(owner: { workId: string } | { rootThreadId: strin
 
 export function projectAccessKey(projectId: string): string {
   return loroRoomName({ kind: "tree", list: { kind: "project", projectId } });
+}
+
+export function mountAccessKey(origin: string, target: string): string {
+  return `mount:${origin}:${target}`;
 }
 
 export function memberAccessKey(projectId: string, userId: string): string {

@@ -1,6 +1,7 @@
 import { t } from "@lingui/core/macro";
 import type { Editor } from "@tiptap/core";
 import { useEffect, useMemo, useRef, useSyncExternalStore } from "react";
+import { useOwnerDrafts } from "@/client/query/useOwnerDrafts";
 import { useProjectTrees } from "@/client/query/useProjectTrees";
 import {
   type ReviewChangesConfig,
@@ -41,6 +42,11 @@ export function ReviewChangesSurface({ editor }: { editor: Editor }) {
   const page = useDraftPage();
   const documentId = page?.documentId ?? null;
   const draftId = page?.draftId ?? null;
+  const draftList = useOwnerDrafts(mode?.projectId ?? null, mode?.draftId ?? null);
+  const currentFile = documentId ? draftList.fileForDocument(documentId) : null;
+  const canApply = currentFile?.canApply ?? false;
+  const canDiscard = currentFile?.canDiscard ?? false;
+  const currentListId = currentFile?.item.listId;
   const target = mode?.target ?? "live";
   const changeId = mode?.changeId ?? null;
   const hidden = useMemo(
@@ -75,7 +81,13 @@ export function ReviewChangesSurface({ editor }: { editor: Editor }) {
     const press = (verdict: ReviewVerdict, row: ReviewRow) => {
       const { mode, review } = latest.current;
       if (!mode || !review || review.controller.dispositionLocked) return;
-      const ref = { documentId: mode.documentId, itemKey: mode.itemKey };
+      if (verdict === "apply" && !canApply) return;
+      if (verdict === "discard" && !canDiscard) return;
+      const ref = {
+        documentId: mode.documentId,
+        itemKey: mode.itemKey,
+        ...(currentListId ? { listId: currentListId } : {}),
+      };
       const next = nextAfter(row);
       if (next) mode.focus(next.id);
       else mode.close();
@@ -89,6 +101,8 @@ export function ReviewChangesSurface({ editor }: { editor: Editor }) {
       draftId,
       focus: changeId,
       hidden,
+      canApply,
+      canDiscard,
       labels: {
         apply: t`Apply`,
         discard: t`Discard`,
@@ -143,6 +157,9 @@ export function ReviewChangesSurface({ editor }: { editor: Editor }) {
     layout,
     changeId,
     hidden,
+    canApply,
+    canDiscard,
+    currentListId,
     surface,
     pane,
   ]);

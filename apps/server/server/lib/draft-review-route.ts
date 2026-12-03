@@ -16,6 +16,7 @@ import { decodeRoomVersion } from "@meridian/document-model";
 import { VersionVector } from "loro-crdt";
 import { createError } from "nitro/h3";
 import { z } from "zod";
+import { DraftListPressDenied } from "../domains/collab/adapters/drizzle-press.js";
 import type { DraftReviewItem } from "../domains/collab/domain/draft-review-items.js";
 import type { DocumentDraftOrigin } from "../domains/collab/domain/ports/work-draft-pending-store.js";
 import { reviewContextLocation } from "../domains/collab/domain/work-draft-review-service.js";
@@ -105,6 +106,7 @@ const pressFields = {
 const PressBody = z.union([
   z.strictObject({
     ...pressFields,
+    listId: z.uuid().optional(),
     verdict: z.enum(["apply", "discard"]),
     scope: z.discriminatedUnion("kind", [
       z.strictObject({
@@ -143,11 +145,15 @@ function parseBody<S extends z.ZodTypeAny>(schema: S, body: unknown, what: strin
 
 export async function handleDraftListRequest(
   deps: DraftRouteServices,
-  input: { projectId: ProjectId; draft: string; userId: UserId },
+  input: { projectId: ProjectId; draft: string; userId: UserId; listId?: string },
 ): Promise<DraftItemsResponse> {
   const { draft, stored } = await draftOfProject(deps, input);
-  if (!stored) return { items: [], folders: [], saw: null };
-  const listed = await deps.documentSync.draftReview.listItems({ draft, accountId: input.userId });
+  if (!stored) return { items: [], folders: [], lists: [], saw: null };
+  const listed = await deps.documentSync.draftReview.listItems({
+    draft,
+    accountId: input.userId,
+    listId: input.listId,
+  });
   const readable = await deps.fileAccess.listAccess(
     { accountId: input.userId },
     listed.items.map((item) => item.documentId),
@@ -170,6 +176,7 @@ export async function handleDraftListRequest(
     items: visible.map((item) => toWireItem(item, listed.threadTitles)),
     folders: listed.folders,
     saw: listed.saw,
+    lists: listed.lists,
   };
 }
 
@@ -224,6 +231,7 @@ export function toWireItem(
 ): DraftItem {
   return {
     draftId: item.draftId,
+    listId: item.listId,
     itemKey: item.itemKey,
     documentId: item.documentId,
     pending: item.pending,
@@ -271,19 +279,21 @@ export async function handlePressRequest(
   const first = await deps.documentSync.draftReview.awaitCommand(envelope);
   const recorded = storedAnswer<PressResult>(first, commandId);
   if (recorded) return recorded;
-  return presses.press({
-    envelope,
-    request: {
-      ...request,
-      ...(liveVersions
-        ? {
-            liveVersions: new Map(
-              liveVersions.map((entry) => [entry.documentId as DocumentId, entry.version]),
-            ),
-          }
-        : {}),
-    },
-  });
+  return checkedPress(() =>
+    presses.press({
+      envelope,
+      request: {
+        ...request,
+        ...(liveVersions
+          ? {
+              liveVersions: new Map(
+                liveVersions.map((entry) => [entry.documentId as DocumentId, entry.version]),
+              ),
+            }
+          : {}),
+      },
+    }),
+  );
 }
 
 async function draftNamed(deps: DraftRouteServices, scope: PressAction["scope"]): Promise<string> {
@@ -310,7 +320,17 @@ export async function handlePressUndoRequest(
   const first = await deps.documentSync.draftReview.awaitCommand(envelope);
   const recorded = storedAnswer<PressUndoResult>(first, request.commandId);
   if (recorded) return recorded;
-  return presses.undo({ envelope, pressCommandId: request.pressCommandId });
+  return checkedPress(() => presses.undo({ envelope, pressCommandId: request.pressCommandId }));
+}
+
+async function checkedPress<T>(run: () => Promise<T>): Promise<T> {
+  try {
+    return await run();
+  } catch (cause) {
+    if (cause instanceof DraftListPressDenied)
+      throw createError({ statusCode: 403, message: cause.message });
+    throw cause;
+  }
 }
 
 function pressEnvelope(

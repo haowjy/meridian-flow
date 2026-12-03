@@ -74,6 +74,8 @@ function parseChange(payload: string): FileAccessChange {
     rootThreadId?: unknown;
     projectId?: unknown;
     userId?: unknown;
+    mountOriginId?: unknown;
+    mountTargetId?: unknown;
     documentId?: unknown;
     closed?: ClosedOwnerWhy;
   };
@@ -86,6 +88,8 @@ function parseChange(payload: string): FileAccessChange {
       projectId: value.projectId,
       ...(typeof value.userId === "string" && { userId: value.userId }),
     };
+  if (typeof value.mountOriginId === "string" && typeof value.mountTargetId === "string")
+    return { mountOriginId: value.mountOriginId, mountTargetId: value.mountTargetId };
   if (typeof value.documentId === "string") return { documentId: value.documentId };
   throw new Error("Malformed file access change");
 }

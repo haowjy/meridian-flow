@@ -25,6 +25,8 @@ export type ReviewChangesConfig = {
   draftId: string;
   focus: string | null;
   hidden: ReadonlySet<string>;
+  canApply?: boolean;
+  canDiscard?: boolean;
   labels: {
     apply: string;
     discard: string;
@@ -185,6 +187,8 @@ function drawnKey(row: ReviewRow, config: ReviewChangesConfig, focused: boolean)
     config.target,
     String(focused),
     String(row.removed),
+    String(config.canApply ?? true),
+    String(config.canDiscard ?? true),
     ...Object.values(config.labels),
   ];
   for (const paragraph of row.paragraphs) {
@@ -226,15 +230,23 @@ function pairElement(row: ReviewRow, config: ReviewChangesConfig): HTMLElement |
     pair.append(take);
     return pair;
   }
-  pair.append(
-    button(
-      "discard",
-      row.removed ? config.labels.restore : config.labels.discard,
-      row.removed ? "restore" : "discard",
-      () => config.press("discard", row),
-    ),
-    button("apply", config.labels.apply, "apply", () => config.press("apply", row)),
-  );
+  const buttons = [
+    ...(config.canDiscard === false
+      ? []
+      : [
+          button(
+            "discard",
+            row.removed ? config.labels.restore : config.labels.discard,
+            row.removed ? "restore" : "discard",
+            () => config.press("discard", row),
+          ),
+        ]),
+    ...(config.canApply === false
+      ? []
+      : [button("apply", config.labels.apply, "apply", () => config.press("apply", row))]),
+  ];
+  if (buttons.length === 0) return null;
+  pair.append(...buttons);
   return pair;
 }
 

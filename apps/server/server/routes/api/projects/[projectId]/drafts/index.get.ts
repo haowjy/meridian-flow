@@ -8,11 +8,12 @@ import {
 
 export default defineEventHandler(async (event) => {
   const { app, user } = await requireAppUser(event);
-  const draft = getQuery(event).draft;
+  const { draft, listId } = getQuery(event);
   if (typeof draft !== "string") throw createError({ statusCode: 400, message: "Missing draft" });
   return handleDraftListRequest(selectDraftRouteServices(app), {
     projectId: (getRouterParam(event, "projectId") ?? "") as ProjectId,
     draft,
+    ...(typeof listId === "string" ? { listId } : {}),
     userId: user.userId,
   });
 });

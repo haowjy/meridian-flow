@@ -230,17 +230,24 @@ export function createDrizzleTreeListStore(deps: {
     await testHook("treeList.afterAppend");
     const { changedDrafts, draftLinkChanges, liveChangedUnder, reassigned, arrivals } =
       await syncRows(tx, list, listId, copy.doc, created);
-    if (list.kind === "project" && changedDrafts.length > 0) {
+    if (changedDrafts.length > 0) {
       const named = draftOwnerSql();
       const owners = await tx
-        .select({ work: named.workId, root: named.rootThreadId })
+        .select({
+          id: drafts.id,
+          projectId: drafts.projectId,
+          work: named.workId,
+          root: named.rootThreadId,
+        })
         .from(drafts)
         .where(inArray(drafts.id, changedDrafts));
-      for (const { work, root } of owners)
-        deps.recountAtCommit?.(list.projectId, {
-          workIds: work ? [work] : [],
-          lineageRootIds: root ? [root] : [],
-        });
+      for (const { id, projectId, work, root } of owners)
+        if (list.kind === "project" && projectId === list.projectId)
+          deps.recountAtCommit?.(projectId, {
+            workIds: work ? [work] : [],
+            lineageRootIds: root ? [root] : [],
+          });
+        else deps.liveChangedUnder?.([id]);
     }
     if (draftLinkChanges.length)
       await deps.arrivals.settleDraftChanges(list, draftLinkChanges, arrivals);
@@ -308,7 +315,7 @@ export function createDrizzleTreeListStore(deps: {
         const current = await listAccess(tx, list, accountId);
         if (typeof current === "string" || current.permission !== "write")
           throw new Error("The account cannot write this list");
-        const connection = await readConnection(tx, access.list);
+        const connection = await readConnection(tx, access.list, accountId);
         const before = docVersion(copy.doc);
         const admitted = admit(copy.writer, update, connection);
         if (unchanged(copy.doc, before)) return { committed: null };

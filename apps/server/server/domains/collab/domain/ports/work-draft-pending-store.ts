@@ -28,6 +28,7 @@ export type WorkDraftPendingStore = {
   listDraftTextChanges(
     draftId: DraftId,
     documentIds?: readonly DocumentId[],
+    lists?: readonly string[],
   ): Promise<WorkDraftTextChanges[]>;
   /**
    * The active drafts with changes to one document, by the one membership predicate of
