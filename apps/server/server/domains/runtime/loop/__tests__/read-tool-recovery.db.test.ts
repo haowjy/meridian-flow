@@ -110,12 +110,12 @@ describe("document command recovery through the runtime loop", () => {
           content: [
             {
               type: "text",
-              text: expect.stringContaining("Invalid arguments for write:\n- command:"),
+              text: expect.stringContaining("Use read with path, without command."),
             },
           ],
           result: {
             error: "invalid_arguments",
-            issues: [expect.objectContaining({ path: "command" })],
+            issues: expect.arrayContaining([expect.objectContaining({ path: "command" })]),
           },
           isError: true,
         }),

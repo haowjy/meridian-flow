@@ -36,7 +36,7 @@ describe("applyInvocationPatch", () => {
       caller: config(),
       resolveSkills: noSkills,
     });
-    expect(result["disallowed-tools"]).toEqual(["spawn", "write"]);
+    expect(result["disallowed-tools"]).toEqual(["spawn", "edit_documents"]);
     expect(result.namedTargets).toEqual([]);
   });
 

@@ -12,11 +12,11 @@ export {
 export type {
   DeleteToolInput,
   DocumentCommandName,
+  DocumentToolCommand,
   DocumentVersion,
   EditItem,
   EditToolInput,
   MoveToolInput,
-  NamespaceCommand,
   NamespaceCommandName,
   ReadCommand,
   ReadToolInput,
@@ -29,6 +29,7 @@ export {
   DeleteToolInputSchema,
   DOCUMENT_NAMES_DESCRIPTION,
   DocumentVersionSchema,
+  documentToolCommand,
   EditToolInputSchema,
   MoveToolInputSchema,
   ReadCommandSchema,
@@ -55,7 +56,6 @@ export type {
 export {
   AGENT_EDIT_RESULT_SCHEMA,
   type AgentEditTreeFacts,
-  agentEditResultCommand,
   isAgentEditResultEnvelope,
   modelResult,
 } from "./tool/model-result.js";

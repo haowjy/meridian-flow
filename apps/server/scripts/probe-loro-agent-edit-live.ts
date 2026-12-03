@@ -3,17 +3,19 @@ import {
   createEditCore,
   createReplyMutations,
   createStaticDocumentLinks,
+  EditToolInputSchema,
   type ObservationFrontier,
-  ReadCommandSchema,
+  ReadToolInputSchema,
   renderAgentEditResult,
-  WriteCommandSchema,
+  toEditCommand,
+  toReadCommand,
   type WriteOutcome,
 } from "@meridian/agent-edit/integration";
 import { createInMemoryHost } from "@meridian/agent-edit/test-support";
 import { mdxCodec } from "@meridian/markup";
 import { buildDocumentSchema } from "@meridian/prosemirror-schema";
 import type { Message, Tool } from "@meridian-flow/runtime/gateway";
-import { z } from "zod";
+import { modelToolSchema } from "../server/domains/runtime/tools/model-tool-schema.js";
 import { createGatewayFromEnv } from "../server/lib/gateway/create-from-env.js";
 
 const model = process.env.LIVE_TEST_MODEL;
@@ -38,23 +40,18 @@ const paragraph = (id: string, text: string) =>
   schema.nodes.paragraph.create({ id }, schema.text(text));
 const texts = async () => (await host.live("ch1")).map((block) => block.textContent);
 
-const toolSchema = (zod: z.ZodType) => {
-  const json = z.toJSONSchema(zod, { io: "input" }) as Record<string, unknown>;
-  delete json.$schema;
-  return json;
-};
 const tools: Tool[] = [
   {
     type: "function",
     name: "read",
-    description: "Read a document of the project. `file` is its path, e.g. ch1.md.",
-    inputSchema: toolSchema(ReadCommandSchema),
+    description: "Read a document of the project. `path` is its path, e.g. ch1.md.",
+    inputSchema: modelToolSchema(ReadToolInputSchema),
   },
   {
     type: "function",
-    name: "write",
-    description: "Change a document: a replace, insert or remove addressed by block hash.",
-    inputSchema: toolSchema(WriteCommandSchema),
+    name: "edit",
+    description: "Change quoted oldText to newText. One block hash selects one paragraph.",
+    inputSchema: modelToolSchema(EditToolInputSchema),
   },
 ];
 
@@ -65,7 +62,7 @@ const messages: Message[] = [
     content: [
       {
         type: "text",
-        text: "You edit a novel's chapters with the read and write tools. Read before you write. Change only what you are asked to.",
+        text: "You edit a novel's chapters with read and edit. Read before you edit. Change only what you are asked to.",
       },
     ],
   },
@@ -101,7 +98,6 @@ async function turn(turnId: string, ask: string): Promise<WriteOutcome[]> {
     const results = [];
     for (const use of toolUses) {
       if (use.type !== "tool_use") continue;
-      const input = { ...use.input, documentId: "ch1" } as never;
       const context = {
         threadId: "thread-live",
         turnId,
@@ -115,8 +111,16 @@ async function turn(turnId: string, ask: string): Promise<WriteOutcome[]> {
       };
       const outcome =
         use.toolName === "read"
-          ? await core.read(input, context)
-          : await host.command(() => core.write(input, context));
+          ? await core.read(
+              { ...toReadCommand(ReadToolInputSchema.parse(use.input)), documentId: "ch1" },
+              context,
+            )
+          : await host.command(() =>
+              core.write(
+                { ...toEditCommand(EditToolInputSchema.parse(use.input)), documentId: "ch1" },
+                context,
+              ),
+            );
       if (outcome.frontier) frontiers.set("ch1", outcome.frontier);
       outcomes.push(outcome);
       const rendered = renderAgentEditResult(outcome.result);
@@ -160,7 +164,7 @@ const t2 = await turn(
   "t2",
   "In ch1.md, rewrite only the sentence about Mara in the first paragraph so that she paces the hall. Don't read again; write now.",
 );
-const written = t2.filter((outcome) => outcome.command === "replace" && !outcome.isError);
+const written = t2.filter((outcome) => outcome.command === "edit" && !outcome.isError);
 if (written.length === 0) fail("turn 2 wrote");
 const after = await texts();
 console.log("after the AI's write:", after);
@@ -186,7 +190,7 @@ const t4 = await turn(
   "t4",
   "You are in draft mode now. In ch1.md, change the second paragraph so that nobody came for three nights.",
 );
-if (!t4.some((outcome) => outcome.command === "replace" && !outcome.isError)) fail("turn 4 wrote");
+if (!t4.some((outcome) => outcome.command === "edit" && !outcome.isError)) fail("turn 4 wrote");
 const draft = (await host.draft("ch1", "d1")).map((block) => block.textContent);
 console.log("draft after turn 4:", draft);
 if (!/three nights/i.test(draft[1] ?? "")) fail("the Draft write lands in the draft");

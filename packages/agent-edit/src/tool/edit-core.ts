@@ -35,7 +35,6 @@ import type { DocumentLinksPort } from "../ports/document-links.js";
 import type { AgentEditRooms, AgentRoomRead } from "../ports/document-rooms.js";
 import { isDocumentNotFoundError } from "../ports/document-rooms.js";
 import { editHandle, type WriteOrdinals } from "../ports/write-ordinals.js";
-import { landCopies } from "../resolver/land-copies.js";
 import {
   planWrite,
   planWrites,
@@ -46,12 +45,7 @@ import { type CommandLinks, openCommandLinks } from "./command-links.js";
 import { ReadCommandSchema, WriteCommandSchema } from "./command-schema.js";
 import { copySummary } from "./copy-receipt.js";
 import { captureDelta } from "./delta.js";
-import {
-  type ParseForCommandResult,
-  parseForCommand,
-  renderRead,
-  selectReadBlocks,
-} from "./document-renderer.js";
+import { parseForCommand, renderRead, selectReadBlocks } from "./document-renderer.js";
 import { draftChangeLines } from "./draft-changes.js";
 import type { InternalWriteResult } from "./internal-result.js";
 import type { AgentEditCopy, AgentEditResultCommand } from "./model-result.js";
@@ -124,7 +118,6 @@ export function createEditCore<C extends WriteContext = WriteContext>(
     return execute(parsed.data.command, parsed.data, context, (valid, address, threadId) => {
       switch (valid.command) {
         case "create":
-        case "copy":
           return create(valid, address, threadId, context);
         case "edit":
         case "insert":
@@ -344,45 +337,35 @@ export function createEditCore<C extends WriteContext = WriteContext>(
   }
 
   async function create(
-    command: Extract<WriteCommand, { command: "create" | "copy" }>,
+    command: Extract<WriteCommand, { command: "create" }>,
     address: Address,
     threadId: string,
     context: WriteContext,
   ): Promise<InternalWriteResult> {
     if (address.fragment)
       return status("invalid_write", `${command.command} does not accept a #fragment in file.`);
-    if (command.command === "copy" && !context.copiedNodes)
-      return status("invalid_write", MISSING_COPIED_NODES_MESSAGE);
     const actor = mutationActor(threadId, address.documentId, context);
-    const copiedNodes =
-      command.command === "copy" && context.copiedNodes
-        ? landCopies(context.copiedNodes, null)
-        : undefined;
-    const content = command.command === "create" ? (command.content ?? "") : "";
-    const given = copiedNodes;
+    const content = command.content ?? "";
     return withRoom(address.documentId, context, async (read, copy) => {
-      const parsed: ParseForCommandResult = given
-        ? { ok: true, parsed: { blocks: [...given] } }
-        : parseForCommand(codecFor(copy), content);
+      const parsed = parseForCommand(codecFor(copy), content);
       if (!parsed.ok) return status("invalid_write", parsed.message);
       const existing = !emptyDocument(copy);
       const planned = await planningDoc(read, copy, address.documentId, context, actor);
       try {
-        const shown = given ? [] : ((await context.shownLinks?.(address.documentId)) ?? []);
+        const shown = (await context.shownLinks?.(address.documentId)) ?? [];
         const commandLinks = await links(address.documentId, planned.doc, context, {
-          ...(given ? { stored: given } : { written: parsed.parsed.blocks }),
+          written: parsed.parsed.blocks,
           shown,
         });
         const assigner = linkAssigner(address.documentId, commandLinks, shown, context);
         let plan: Plan;
         if (!emptyDocument(planned.doc)) {
           const mergeParams: ResolveWriteParams = {
-            command: given ? "replace" : content ? "replace" : "remove",
+            command: content ? "replace" : "remove",
             documentAddress: address,
             wholeDocument: true,
-            ...(given
-              ? { blocks: given }
-              : { content, parsedContent: content ? parsed.parsed : undefined }),
+            content,
+            parsedContent: content ? parsed.parsed : undefined,
           };
           const merged = planned.uncomparable
             ? transcriptMerge(
@@ -401,16 +384,8 @@ export function createEditCore<C extends WriteContext = WriteContext>(
               links: assigner,
             },
             address,
-            merged !== null
-              ? { content: merged }
-              : given
-                ? { blocks: given }
-                : { content, parsedContent: parsed.parsed },
-            merged !== null
-              ? merged.length === 0
-              : given
-                ? given.length === 0
-                : content.length === 0,
+            merged !== null ? { content: merged } : { content, parsedContent: parsed.parsed },
+            (merged ?? content).length === 0,
           );
           if (!resolved.ok)
             return errorResponse(resolved.error.code, resolved.error.message, address.filePath);
@@ -421,7 +396,7 @@ export function createEditCore<C extends WriteContext = WriteContext>(
           plan = { edits: resolved.edits };
         } else {
           plan = {
-            blocks: given ? parsed.parsed.blocks : assigner.assignSpan([], parsed.parsed.blocks),
+            blocks: assigner.assignSpan([], parsed.parsed.blocks),
           };
         }
         const result = await finish({
@@ -436,14 +411,6 @@ export function createEditCore<C extends WriteContext = WriteContext>(
           actor,
           address,
           plan,
-          ...(copiedNodes
-            ? {
-                copied: {
-                  from: command.command === "copy" ? command.from.path : "",
-                  edges: false,
-                },
-              }
-            : {}),
         });
         if (!existing && result.status === "success")
           context.frontiers?.reply?.noteCreated(address.documentId);

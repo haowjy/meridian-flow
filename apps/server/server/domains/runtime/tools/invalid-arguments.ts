@@ -1,3 +1,4 @@
+import { writeCommandName } from "@meridian/agent-edit";
 import type { Tool } from "@meridian-flow/runtime/gateway";
 import type { ZodError, z } from "zod";
 
@@ -24,6 +25,45 @@ export function isInvalidArgumentsResult(value: unknown): value is InvalidArgume
     (value as { error?: unknown }).error === "invalid_arguments" &&
     Array.isArray((value as { issues?: unknown }).issues)
   );
+}
+
+export function legacyWriteIssue(toolName: string, args: unknown): InvalidArgumentIssue[] {
+  if (toolName !== "write") return [];
+  const command =
+    (args as { command?: unknown } | null)?.command === "read" ? "read" : writeCommandName(args);
+  switch (command) {
+    case "read":
+      return [{ path: "command", message: "Use read with path, without command." }];
+    case "create":
+      return [{ path: "command", message: "Use write with path and content, without command." }];
+    case "insert":
+    case "replace":
+    case "remove":
+      return [{ path: "command", message: "Use edit with path and an edits array." }];
+    case "copy":
+      return [
+        {
+          path: "command",
+          message:
+            "Use move with from, to and copy: true. To copy a passage, use edit with from in the edit item.",
+        },
+      ];
+    case "restore":
+      return [
+        {
+          path: "command",
+          message: "Use move from the old path to the path you want to restore it to.",
+        },
+      ];
+    case "revert":
+      return [{ path: "command", message: "Use undo with path and the edit handle." }];
+    case "move":
+    case "delete":
+    case "undo":
+      return [{ path: "command", message: `Use the "${command}" tool directly.` }];
+    default:
+      return [];
+  }
 }
 
 export function renderInvalidArguments(

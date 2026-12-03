@@ -14,6 +14,7 @@ import type { EventSink } from "../../observability/index.js";
 import type { CommandResolver } from "../ports/command-resolver.js";
 import {
   invalidArgumentsResult,
+  legacyWriteIssue,
   parseToolInput,
   renderInputSchema,
   renderInvalidArguments,
@@ -398,12 +399,16 @@ export function createToolExecutor(
         const parsed = parseToolInput(registration.input, call.arguments);
         if (!parsed.ok) {
           reportWrongCall("invalid_arguments");
+          const legacy = legacyWriteIssue(call.name, call.arguments);
+          const issues = legacy.length
+            ? [...parsed.issues.filter((issue) => issue.path !== "command"), ...legacy]
+            : parsed.issues;
           return {
             toolCallId: call.id,
             content: textContent(
-              renderInvalidArguments(call.name, parsed.issues, registration.definition, deferred),
+              renderInvalidArguments(call.name, issues, registration.definition, deferred),
             ),
-            result: toJsonValue(invalidArgumentsResult(parsed.issues)),
+            result: toJsonValue(invalidArgumentsResult(issues)),
             isError: true,
           };
         }

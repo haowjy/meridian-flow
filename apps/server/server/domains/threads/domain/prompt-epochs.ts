@@ -1,5 +1,5 @@
 import type { ThreadId } from "@meridian/contracts/runtime";
-import type { PromptBake, Thread, Turn } from "@meridian/contracts/threads";
+import type { JsonObject, JsonValue, PromptBake, Thread, Turn } from "@meridian/contracts/threads";
 import type {
   PromptBakeRepository,
   ThreadRepository,
@@ -83,7 +83,25 @@ async function requireBake(deps: PromptEpochReader, id: string): Promise<PromptB
   return bake;
 }
 
-// Replaced by the legacy tool-surface check when the flat tools ship.
-export function bakeIsStale(_bake: PromptBake): boolean {
-  return false;
+function isObject(value: JsonValue | undefined): value is JsonObject {
+  return (
+    value !== undefined && value !== null && typeof value === "object" && !Array.isArray(value)
+  );
+}
+
+function hasCommandProperty(schema: JsonValue | undefined): boolean {
+  if (!isObject(schema)) return false;
+  if (isObject(schema.properties) && "command" in schema.properties) return true;
+  return [schema.oneOf, schema.anyOf].some(
+    (branches) => Array.isArray(branches) && branches.some(hasCommandProperty),
+  );
+}
+
+export function bakeIsStale(bake: PromptBake): boolean {
+  return (
+    Array.isArray(bake.bakedTools) &&
+    bake.bakedTools.some(
+      (tool) => isObject(tool) && tool.name === "write" && hasCommandProperty(tool.inputSchema),
+    )
+  );
 }

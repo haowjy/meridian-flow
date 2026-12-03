@@ -376,11 +376,8 @@ export function createContextPortRouter(deps: ContextPortRouterDeps): ContextPor
 
   function fileDispatch<T extends Dispatch>(
     dispatch: T,
-    sourceExtension?: string,
   ): Result<T & { filename: ParsedDocumentFilename }, ContextError> {
-    const parsed = documentFilenameAt(sourceAddress(dispatch.scheme, dispatch.path), {
-      sourceExtension,
-    });
+    const parsed = documentFilenameAt(sourceAddress(dispatch.scheme, dispatch.path));
     return parsed.ok
       ? Ok(withFilename(dispatch, parsed.value))
       : Err({ ...parsed.error, uri: dispatch.canonical });
@@ -501,7 +498,7 @@ export function createContextPortRouter(deps: ContextPortRouterDeps): ContextPor
     ): Promise<Result<ContextEnsureTrackedDocumentResult, ContextError>> {
       const resolved = await resolveMutation(uri, options?.origin);
       if (!resolved.ok) return resolved;
-      const r = fileDispatch(resolved.value, options?.sourceExtension);
+      const r = fileDispatch(resolved.value);
       if (!r.ok) return r;
       const { adapter, path, canonical } = r.value;
       const creation = r.value.requireCreation();

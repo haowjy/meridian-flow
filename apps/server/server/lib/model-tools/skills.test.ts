@@ -94,11 +94,7 @@ describe("skills:// at the model tools", () => {
   it("refuses writes to skills://", async () => {
     const call = await reviewerTools();
     expect(
-      await call("write", {
-        command: "create",
-        path: "skills://fixture-review/notes.md",
-        content: "x",
-      }),
+      await call("write", { path: "skills://fixture-review/notes.md", content: "x" }),
     ).toContain("Files under skills:// can only be read.");
   });
 });

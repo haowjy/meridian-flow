@@ -169,7 +169,7 @@ export function describeBlock(input: {
       open: !result,
       isError,
       args,
-      write: !held && policy?.kind === "write",
+      write: !held && (registration?.documentCommand === true || policy?.kind === "write"),
       documents,
       ...(result
         ? {

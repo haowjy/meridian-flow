@@ -435,11 +435,9 @@ const rows: Array<{
     async act(check) {
       const h = await harness();
       const { threadId, results } = await runTurn(h, [
-        toolCall("write", {
-          command: "insert",
+        toolCall("edit", {
           path: "~/target",
-          after: "h0",
-          from: { path: "~/source" },
+          edits: [{ in: "h0", from: { path: "~/source" }, position: "after" }],
         }),
       ]);
       check(results, "the write succeeded").toEqual([

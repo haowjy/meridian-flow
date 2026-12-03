@@ -1,10 +1,10 @@
 import {
   DOCUMENT_NOT_FOUND_MESSAGE,
+  type DocumentToolCommand,
   markdownSections,
   modelResult,
   normalizeRequestedSlug,
   type ReadToolInput,
-  type ServerWriteCommand,
   sectionNotFoundMessage,
   splitDocumentFile,
   type WriteErrorStatus,
@@ -147,9 +147,12 @@ export async function skillsRootEntries(
     : [];
 }
 
-export function refuseSkillWrite(parsed: ServerWriteCommand) {
+export function refuseSkillWrite(parsed: DocumentToolCommand) {
   const from = "from" in parsed ? parsed.from : undefined;
-  const fromPaths = from === undefined ? [] : "paths" in from ? (from.paths ?? []) : [from.path];
+  const fromPaths =
+    parsed.command === "edit"
+      ? parsed.edits.map((item) => item.from?.path)
+      : (from?.paths ?? [from?.path]);
   if (
     !isSkillsUri(parsed.path) &&
     !fromPaths.some((path) => path !== undefined && isSkillsUri(path))

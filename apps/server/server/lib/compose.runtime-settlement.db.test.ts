@@ -163,13 +163,12 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
       const result = await runtime.app.toolExecutor.executeTool(
         {
           id: "00000000-0000-4000-8000-000000000909",
-          name: "write",
+          name: "edit",
           arguments: {
-            command: "replace",
             path: "manuscript/runtime-settlement",
-            find: "Writer live content.",
-            content: "Model draft content.",
-            all: true,
+            edits: [
+              { oldText: "Writer live content.", newText: "Model draft content.", all: true },
+            ],
           },
         },
         toolContext,

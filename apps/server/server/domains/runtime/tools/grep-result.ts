@@ -52,7 +52,7 @@ export function renderGrepFiles(
   if (files.length === 0)
     return exact ? "No matches." : "No matches found before the search stopped.";
   const verbose = input.verbose === true;
-  const mode = input.output_mode;
+  const mode = input.outputMode ?? input.output_mode;
   const lines = files.map((hit) => {
     const readonly = hit.readonly ? "read-only" : undefined;
     const notes = [

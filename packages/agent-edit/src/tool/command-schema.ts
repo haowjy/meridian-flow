@@ -53,7 +53,7 @@ const READ_FIELDS = {
   format: z
     .enum(["full", "outline", "edits", "changes"])
     .describe(
-      "`outline` shows only the headings. `edits` lists your edits newest first with available commands; `changes`, your draft's changes as CriticMarkup. Neither takes `in`, `around` or `version`.",
+      "outline: headings. edits: your edit handles, newest first. changes: draft changes as CriticMarkup. edits and changes do not take in, around or version.",
     )
     .optional(),
 };
@@ -77,11 +77,11 @@ export type DocumentVersion = z.output<typeof DocumentVersionSchema>;
 export const DOCUMENT_NAMES_DESCRIPTION =
   "Documents are named without an extension (`Chapter 13`); code and data files keep theirs (`outline.json`). Two things in one folder can have the same name: a listing shows the later one with `~` and a short id (`Kael` and `Kael~b21c`). A path uses the name shown in the listing, including its `~id` when present.";
 
-const SOURCE_PATH = z.string().min(1).describe(DOCUMENT_NAMES_DESCRIPTION);
+const FILE_PATH = z.string().min(1);
 
 const CopySourceSchema = z
   .object({
-    path: SOURCE_PATH,
+    path: FILE_PATH.describe("Source document path; append #heading-slug for a section."),
     in: BlockSelectorSchema.optional(),
     version: DocumentVersionSchema.optional(),
   })
@@ -90,13 +90,6 @@ const CopySourceSchema = z
 const BLOCK_COPY_SOURCE = CopySourceSchema.describe(
   "Copy these blocks instead of `content`. Give exactly one of `content` or `from`.",
 ).optional();
-
-const OVERWRITE = z
-  .boolean()
-  .optional()
-  .describe(
-    "Replace the entire document you read at `path`, preserving later edits. Without a read, replace the current text.",
-  );
 
 const EditItemSchema = z.strictObject({
   oldText: z
@@ -163,16 +156,6 @@ const MUTATION_BRANCHES = {
       "Write a document, or create a folder when `path` ends in `/`. A folder takes no `content`.",
     fields: {
       content: z.string().optional(),
-      overwrite: OVERWRITE,
-    },
-  },
-  copy: {
-    description: "Copy a document, or part of it, to `path`. The copy starts with its own history.",
-    fields: {
-      from: CopySourceSchema.describe(
-        "Document to copy. Select part of it with `in` or a `#heading-slug` in `path`.",
-      ),
-      overwrite: OVERWRITE,
     },
   },
   insert: {
@@ -224,81 +207,7 @@ const MUTATION_BRANCHES = {
   },
 } as const;
 
-const NAMESPACE_BRANCHES = {
-  move: {
-    description:
-      "Move or rename a document or folder: from `from.path` to `path` (a folder ends in `/`). Its identity, content and history stay the same. Links to a moved document follow it. A `path` that ends in `/` and names another existing folder (or any folder, for a document) is the folder it goes into, under its own name; otherwise `path` is where the node itself ends up, its name included. To reorder, give the node's own `path` with `position`. `from.paths` moves several into the folder `path` at once. A move from a project's files to `~/`, or back, copies instead: the original stays where it is. A drafted move waits for the user's review.",
-    fields: {
-      from: z
-        .object({
-          path: SOURCE_PATH.optional().describe("The document or folder to move."),
-          paths: z
-            .array(SOURCE_PATH)
-            .min(1)
-            .optional()
-            .describe("Several to move into the folder `path`; each is decided on its own."),
-        })
-        .strict(),
-      position: z
-        .discriminatedUnion("kind", [
-          z.object({ kind: z.literal("start") }).strict(),
-          z.object({ kind: z.literal("end") }).strict(),
-          z.object({ kind: z.enum(["before", "after"]), sibling: SOURCE_PATH }).strict(),
-        ])
-        .optional()
-        .describe(
-          "Position among the destination folder's children. Before/after names a sibling path; omit to use normal move placement.",
-        ),
-    },
-  },
-  delete: {
-    description:
-      "Delete the document or folder at `path` (a folder ends in `/`, and goes with what is in it); to remove part of a document, use `remove`. `undo` with the handle restores it. Links to it keep pointing at it and work again only when it is restored, not when a new document takes the path.",
-    fields: {},
-  },
-  restore: {
-    description:
-      "Bring back a document or folder from Trash, named by the path it had when it was deleted. `undo` takes back your own deletion; this restores one made by anyone.",
-    fields: {},
-  },
-} as const;
-
 type TargetKey = "file" | "path";
-
-function addNamespaceIssues(
-  ctx: z.RefinementCtx,
-  value: { command: string; path?: string; from?: { path?: string; paths?: string[] } },
-): void {
-  const fragment = (path: string | undefined) =>
-    path === undefined ? undefined : splitDocumentFile(path).fragment;
-  const issue = (path: (string | number)[], message: string) =>
-    ctx.addIssue({ code: "custom", path, message, input: value });
-  if (
-    (value.command === "delete" || value.command === "restore") &&
-    fragment(value.path) !== undefined
-  )
-    issue(
-      ["path"],
-      `Can't ${value.command} a section: \`${value.command}\` takes a whole document. A \`#fragment\` is not allowed.`,
-    );
-  if (value.command !== "move") return;
-  const { path, paths } = value.from ?? {};
-  if ((path === undefined) === (paths === undefined))
-    issue(["from"], "Exactly one of `from.path` or `from.paths` is required.");
-  for (const item of path === undefined ? (paths ?? []) : [path])
-    if (fragment(item) !== undefined)
-      issue(
-        ["from"],
-        "Can't move a section: `move` takes a whole document. A `#fragment` is not allowed in the path.",
-      );
-  if (fragment(value.path) !== undefined)
-    issue(
-      ["path"],
-      "Can't move to a section: `path` must name a whole document. A `#fragment` is not allowed in `path`.",
-    );
-  if (paths !== undefined && value.path !== undefined && !value.path.endsWith("/"))
-    issue(["path"], "With `from.paths`, `path` is the folder they go into: end it with `/`.");
-}
 
 function addSelectorIssues(
   ctx: z.RefinementCtx,
@@ -359,26 +268,12 @@ function mutationBranches<Target extends z.ZodRawShape>(target: Target) {
     });
   return [
     of("create"),
-    of("copy"),
     of("insert"),
     of("replace"),
     of("remove"),
     of("undo"),
     of("revert"),
   ] as const;
-}
-
-function namespaceBranches<Target extends z.ZodRawShape>(target: Target) {
-  const of = <Command extends keyof typeof NAMESPACE_BRANCHES>(command: Command) =>
-    branch(
-      command,
-      target,
-      NAMESPACE_BRANCHES[command] as {
-        description: string;
-        fields: (typeof NAMESPACE_BRANCHES)[Command]["fields"];
-      },
-    );
-  return [of("move"), of("delete"), of("restore")] as const;
 }
 
 function refineMutation(value: unknown, ctx: z.RefinementCtx, targetKey: TargetKey): void {
@@ -391,13 +286,11 @@ function refineMutation(value: unknown, ctx: z.RefinementCtx, targetKey: TargetK
   if (command === "insert" || command === "replace" || command === "remove") {
     addSelectorIssues(ctx, command, fields, targetKey);
   }
-  if (command === "insert" || command === "replace" || command === "copy") {
+  if (command === "insert" || command === "replace") {
     for (const issue of copySourceIssues(command, fields as CopySourceFields)) {
       ctx.addIssue({ code: "custom", path: issue.path, message: issue.message, input: value });
     }
   }
-  if (command === "move" || command === "delete" || command === "restore")
-    addNamespaceIssues(ctx, value as Parameters<typeof addNamespaceIssues>[1]);
 }
 
 const ENGINE_TARGET = {
@@ -416,16 +309,6 @@ const READ_TARGET = {
     ),
   version: DocumentVersionSchema.optional(),
 };
-const WRITE_TARGET = {
-  path: z
-    .string()
-    .min(1)
-    .describe(
-      "Path of the document this command creates or changes. For `move`, the destination. `move` and `delete` take whole documents; other commands may add `#heading-slug` for one section. " +
-        DOCUMENT_NAMES_DESCRIPTION,
-    ),
-};
-
 export const ReadCommandSchema = readInput(ENGINE_TARGET, "file");
 export const WriteCommandSchema = z
   .discriminatedUnion("command", [
@@ -496,14 +379,17 @@ export const ReadToolInputSchema = z.preprocess(
 export const EditToolInputSchema = z.preprocess(
   preprocessEdit,
   z
-    .strictObject({ path: READ_TARGET.path, edits: EDITS })
+    .strictObject({
+      path: FILE_PATH.describe("Document path; append #heading-slug for one section."),
+      edits: EDITS,
+    })
     .superRefine(({ path, edits }, ctx) => editIssues(path, edits, ctx)),
 );
 export const WriteFileToolInputSchema = z.preprocess(
   (value) => aliases(value, PATH_ALIASES),
   z
     .strictObject({
-      path: READ_TARGET.path,
+      path: FILE_PATH.describe("Use the path shown in ls, including any ~id."),
       content: z
         .string()
         .optional()
@@ -532,13 +418,15 @@ export const MoveToolInputSchema = z.preprocess(
   z
     .strictObject({
       from: z
-        .union([SOURCE_PATH, z.array(SOURCE_PATH).min(1)])
-        .describe("Source path or paths. A folder ends in /."),
-      to: SOURCE_PATH.describe("Destination path. End with / to move into a folder."),
+        .union([FILE_PATH, z.array(FILE_PATH).min(1)])
+        .describe("Source path or paths as shown by ls. A folder ends in /."),
+      to: FILE_PATH.describe(
+        "Destination path. End with / for a folder; an existing folder keeps the source name.",
+      ),
       copy: z.boolean().optional().describe("Copy instead of moving."),
       position: z.enum(["start", "end"]).optional().describe("Place first or last among siblings."),
-      before: SOURCE_PATH.optional().describe("Place immediately before this sibling."),
-      after: SOURCE_PATH.optional().describe("Place immediately after this sibling."),
+      before: FILE_PATH.optional().describe("Place immediately before this sibling."),
+      after: FILE_PATH.optional().describe("Place immediately after this sibling."),
     })
     .superRefine(({ from, to, position, before, after }, ctx) => {
       if ([position, before, after].filter((field) => field !== undefined).length > 1)
@@ -571,7 +459,7 @@ export const MoveToolInputSchema = z.preprocess(
 export const DeleteToolInputSchema = z.preprocess(
   (value) => aliases(value, PATH_ALIASES),
   z.strictObject({
-    path: SOURCE_PATH.refine(
+    path: FILE_PATH.refine(
       (path) => splitDocumentFile(path).fragment === undefined,
       "delete takes a whole path, not a #fragment.",
     ),
@@ -579,7 +467,7 @@ export const DeleteToolInputSchema = z.preprocess(
 );
 export const UndoToolInputSchema = z
   .strictObject({
-    path: READ_TARGET.path,
+    path: FILE_PATH,
     count: INVERSE_COUNT,
     edit: WRITE_HANDLE.optional().describe(
       "Reverse this handle instead of undoing the latest edit.",
@@ -600,10 +488,25 @@ export type MoveToolInput = z.infer<typeof MoveToolInputSchema>;
 export type DeleteToolInput = z.infer<typeof DeleteToolInputSchema>;
 export type UndoToolInput = z.infer<typeof UndoToolInputSchema>;
 
-const NamespaceCommandSchema = z.discriminatedUnion("command", namespaceBranches(WRITE_TARGET));
-export type NamespaceCommand = z.infer<typeof NamespaceCommandSchema>;
+type NamespaceCommand =
+  | {
+      command: "move";
+      path: string;
+      from: { path: string; paths?: never } | { paths: string[]; path?: never };
+      copy?: boolean;
+      position?:
+        | { kind: "start" }
+        | { kind: "end" }
+        | { kind: "before" | "after"; sibling: string };
+    }
+  | { command: "delete"; path: string };
 export type NamespaceCommandName = NamespaceCommand["command"];
-export type DocumentCommandName = "read" | WriteCommandName | NamespaceCommandName;
+export type DocumentCommandName =
+  | "read"
+  | WriteCommandName
+  | NamespaceCommandName
+  | "copy"
+  | "restore";
 
 export function toReadCommand({ path, version, ...fields }: ReadToolInput): ReadCommand {
   return { file: path, ...fields };
@@ -630,7 +533,7 @@ export function toMoveCommand({
   position,
   before,
   after,
-}: MoveToolInput): Extract<NamespaceCommand, { command: "move" }> & { copy?: boolean } {
+}: MoveToolInput): Extract<NamespaceCommand, { command: "move" }> {
   return {
     command: "move",
     path: to,
@@ -663,6 +566,22 @@ export function toUndoCommand({
     : { command: "revert", file: path, edit };
 }
 
+type PathCommand<T> = T extends { file: string } ? Omit<T, "file"> & { path: string } : T;
+type TranslatedCommand = ReturnType<
+  | typeof toEditCommand
+  | typeof toWriteCommand
+  | typeof toMoveCommand
+  | typeof toDeleteCommand
+  | typeof toUndoCommand
+>;
+export type DocumentToolCommand = PathCommand<TranslatedCommand>;
+
+export function documentToolCommand(command: TranslatedCommand): DocumentToolCommand {
+  if (!("file" in command)) return command;
+  const { file: path, ...fields } = command;
+  return { ...fields, path };
+}
+
 export function commandName(input: unknown): Exclude<DocumentCommandName, "read"> | undefined {
   return record(input) && input.command === "edit" ? "edit" : writeCommandName(input);
 }
@@ -687,12 +606,3 @@ export function writeCommandName(
       return undefined;
   }
 }
-
-// Used by the server registration until it switches to the flat tools.
-export const ServerWriteCommandSchema = z
-  .discriminatedUnion("command", [
-    ...mutationBranches(WRITE_TARGET),
-    ...namespaceBranches(WRITE_TARGET),
-  ])
-  .superRefine((value, ctx) => refineMutation(value, ctx, "path"));
-export type ServerWriteCommand = z.infer<typeof ServerWriteCommandSchema>;

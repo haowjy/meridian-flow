@@ -39,7 +39,7 @@ chat and use the returned ID, rather than assuming a global `cN` handle:
    write, read, ls and grep. Open the resulting Scratch document and verify its
    content. The final answer must follow the tool results. Repeat to exercise
    overwrite. Send `./mf thread send <id> "invalid write probe" --mock
-   '[{"toolCalls":[{"name":"write","args":{"command":"nope","path":".meridian/scratch/Bad"}}]},{"text":"Refusal probe finished."}]'`.
+   '[{"toolCalls":[{"name":"write","args":{"path":".meridian/scratch/Bad"}}]},{"text":"Refusal probe finished."}]'`.
    Expect a failed tool row; the tool result reports an invalid command rather
    than creating a document. A tool call's `id` fixes the call id the runtime sees (default
    `call_mock_<n>_<i>`, which restarts with the process); the crash probes script it so their

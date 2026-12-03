@@ -30,12 +30,12 @@ function readPair(metadata: JsonObject) {
   return [
     block("call", "tool_use", {
       toolCallId: "call-id",
-      toolName: "write",
-      input: { command: "read", path: "manuscript/chapter.md" },
+      toolName: "read",
+      input: { path: "manuscript/chapter.md" },
     }),
     block("result", "tool_result", {
       toolCallId: "call-id",
-      toolName: "write",
+      toolName: "read",
       content: [{ type: "text", text: "OLD DOCUMENT" }],
       metadata,
     }),

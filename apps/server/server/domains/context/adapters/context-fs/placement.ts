@@ -75,7 +75,7 @@ export function createPlacement(
     run,
     createTrackedDocument(path: string, markdown: string, options?: ContextWriteOptions) {
       return run(options?.origin, async (target, view) => {
-        const at = resolveCreateTarget(scheme, path, options);
+        const at = resolveCreateTarget(scheme, path);
         if (!at.ok) return at;
         const created = await createTracked(target, at.value, options);
         if (!created.ok) return created;
