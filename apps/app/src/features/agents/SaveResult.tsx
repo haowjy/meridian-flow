@@ -1,9 +1,11 @@
 import { plural, t } from "@lingui/core/macro";
 import { Trans } from "@lingui/react/macro";
 import type { AgentFileChange, SaveOutcome } from "@meridian/contracts/agents";
+import { Button } from "@/components/ui/button";
 import { useOpenAgentFile } from "./agent-file-document";
+import { openAgentImport } from "./agent-import-store";
 import { SentenceList } from "./FindingsChip";
-import { findingSentence, groupedFindings } from "./findings";
+import { dependencyImportUrl, findingSentence, groupedFindings } from "./findings";
 import { packageLabel } from "./package-save";
 
 export function saveResultHeading(outcome: SaveOutcome): string {
@@ -40,7 +42,7 @@ export function SaveResult({
   onOpen?: () => void;
 }) {
   const openFile = useOpenAgentFile(projectId ?? "");
-  const { errors, warnings } = groupedFindings(outcome.findings);
+  const { errors, missingDependencies, warnings } = groupedFindings(outcome.findings);
   const fileLink = (file: string, missing = false) => {
     const path = `${outcome.folder}${file}`;
     return projectId && !missing ? (
@@ -90,6 +92,32 @@ export function SaveResult({
               </li>
             );
           })}
+        </ul>
+      ) : null}
+      {missingDependencies.length > 0 ? (
+        <ul className="text-foreground text-xs">
+          {missingDependencies.map((finding, index) => (
+            <li
+              key={`${finding.code}-${index}`}
+              className="flex items-start justify-between gap-2 px-2 py-1"
+            >
+              <span className="min-w-0 break-words">{findingSentence(finding)}</span>
+              {projectId ? (
+                <Button
+                  type="button"
+                  variant="quiet"
+                  size="meta"
+                  className="-my-0.5 shrink-0 text-jade-text"
+                  onClick={() => {
+                    onOpen?.();
+                    openAgentImport(projectId, outcome.level, dependencyImportUrl(finding));
+                  }}
+                >
+                  <Trans>Import it</Trans>
+                </Button>
+              ) : null}
+            </li>
+          ))}
         </ul>
       ) : null}
       {warnings.size ? (

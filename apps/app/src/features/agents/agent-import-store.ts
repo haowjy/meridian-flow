@@ -168,9 +168,13 @@ export function firstImportedFile(
   return content ?? candidates[0] ?? null;
 }
 
-export function openAgentImport(projectId: string, defaultLevel: AgentsLevel = "project") {
+export function openAgentImport(
+  projectId: string,
+  defaultLevel: AgentsLevel = "project",
+  url?: string,
+) {
   const current = read(projectId);
-  if (current.phase.kind === "importing" || current.phase.kind === "result") {
+  if (current.phase.kind === "importing" || (!url && current.phase.kind === "result")) {
     write(projectId, { ...current, open: true, defaultLevel });
     return;
   }
@@ -178,8 +182,9 @@ export function openAgentImport(projectId: string, defaultLevel: AgentsLevel = "
   write(projectId, {
     open: true,
     defaultLevel,
-    phase: { kind: "paste", url: "", error: null },
+    phase: { kind: "paste", url: url ?? "", error: null },
   });
+  if (url) void inspectImportUrl(projectId, url);
 }
 
 export function closeAgentImport(projectId: string) {

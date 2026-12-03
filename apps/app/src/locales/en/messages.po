@@ -1004,6 +1004,10 @@ msgstr "Already there"
 msgid "Already up to date."
 msgstr "Already up to date."
 
+#: src/features/agents/AgentImportDialog.tsx
+msgid "Also brings"
+msgstr "Also brings"
+
 #: src/features/editor/surfaces/objects/object-menu-items.tsx
 msgid "Alt text"
 msgstr "Alt text"
@@ -2757,6 +2761,11 @@ msgstr "deleted"
 msgid "Deleted"
 msgstr "Deleted"
 
+#. placeholder {0}: names.join(", ")
+#: src/features/project/context/use-tree-notice-words.tsx
+msgid "Deleted {0} just now"
+msgstr "Deleted {0} just now"
+
 #: src/features/project/context/use-tree-notice-words.tsx
 msgid "Deleted {count} items just now"
 msgstr "Deleted {count} items just now"
@@ -3042,6 +3051,11 @@ msgstr "Earlier notes"
 #: src/features/chat/ChatCards.tsx
 msgid "Edit"
 msgstr "Edit"
+
+#: src/features/agents/BuiltinAgentFileDialog.tsx
+#: src/features/project/context/ContextEntryActions.tsx
+msgid "Edit a copy"
+msgstr "Edit a copy"
 
 #: src/features/chat/composer/ComposerReferenceMenu.tsx
 msgid "Edit display text"
@@ -3593,6 +3607,10 @@ msgstr "Import in progress. Show activity"
 #: src/features/project/shell/sidebar/SourcesBody.tsx
 msgid "Import into {0}"
 msgstr "Import into {0}"
+
+#: src/features/agents/SaveResult.tsx
+msgid "Import it"
+msgstr "Import it"
 
 #: src/features/agents/AgentImportDialog.tsx
 msgid "Import result"
@@ -5575,6 +5593,11 @@ msgstr "Replying to {0}"
 msgid "Report is unavailable"
 msgstr "Report is unavailable"
 
+#. placeholder {0}: requiredBy.join(", ")
+#: src/features/project/shell/sidebar/AgentsSource.tsx
+msgid "Required by {0}"
+msgstr "Required by {0}"
+
 #: src/features/public-outputs/PublicOutputRoute.tsx
 msgid "Reset"
 msgstr "Reset"
@@ -6812,6 +6835,10 @@ msgstr "The upload to storage failed."
 #: src/features/chat/composer/Composer.tsx
 msgid "The upload was stopped."
 msgstr "The upload was stopped."
+
+#: src/features/agents/AgentImportDialog.tsx
+msgid "The writing pack"
+msgstr "The writing pack"
 
 #: src/features/account/SettingsDialog.tsx
 msgid "Theme"

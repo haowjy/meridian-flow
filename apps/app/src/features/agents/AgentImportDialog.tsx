@@ -184,6 +184,8 @@ export function AgentImportDialogHost({ projectId }: { projectId: string }) {
   );
 }
 
+const WRITING_PACK_URL = "https://github.com/haowjy/creative-writing-skills";
+
 function PasteStep({
   url,
   error,
@@ -252,6 +254,23 @@ function PasteStep({
           </p>
         ) : null}
       </div>
+      <button
+        type="button"
+        disabled={inspecting}
+        onClick={() => {
+          onUrlChange(WRITING_PACK_URL);
+          onSubmit(WRITING_PACK_URL);
+        }}
+        className="focus-ring flex flex-wrap items-center justify-between gap-x-2 gap-y-0.5 rounded-lg border border-border-subtle px-3 py-2 text-left text-sm transition-colors hover:bg-ink-fill disabled:pointer-events-none disabled:opacity-50"
+      >
+        <span className="flex min-w-0 items-center gap-2 font-medium text-foreground">
+          <BookOpen aria-hidden className="size-4 shrink-0 text-muted-foreground" />
+          <Trans>The writing pack</Trans>
+        </span>
+        <span className="min-w-0 truncate text-xs text-muted-foreground">
+          haowjy/creative-writing-skills
+        </span>
+      </button>
       <DialogFooter>
         {inspecting ? (
           <Button type="button" variant="ghost" onClick={onCancel}>
@@ -351,6 +370,24 @@ function ReviewStep({
               {restrictionLost.map((finding, index) => (
                 <li key={`${finding.file}-${index}`} className="list-disc break-words">
                   <span className="font-medium">{finding.file}:</span> {findingSentence(finding)}
+                </li>
+              ))}
+            </ul>
+          </div>
+        ) : null}
+
+        {review.dependencies.length > 0 ? (
+          <div className="flex flex-wrap items-center gap-1.5">
+            <span className="text-xs font-medium text-muted-foreground">
+              <Trans>Also brings</Trans>
+            </span>
+            <ul className="flex flex-wrap gap-1.5">
+              {review.dependencies.map((dependency) => (
+                <li
+                  key={dependency.name}
+                  className="rounded-md border border-border-subtle px-2 py-0.5 text-xs text-foreground"
+                >
+                  {dependency.title || dependency.name}
                 </li>
               ))}
             </ul>
@@ -462,7 +499,7 @@ function DetailsSection({
   findings: readonly AgentFinding[];
   taken: InspectSuccess["taken"];
 }) {
-  const { errors, warnings } = groupedFindings(findings);
+  const { errors, missingDependencies, warnings } = groupedFindings(findings);
   return (
     <details className="rounded-lg border border-border-subtle px-3 py-2 text-xs">
       <summary className="focus-ring cursor-pointer rounded-sm font-medium text-muted-foreground hover:text-foreground">
@@ -484,7 +521,7 @@ function DetailsSection({
           </div>
         ) : null}
 
-        {errors.size > 0 || warnings.size > 0 ? (
+        {errors.size > 0 || missingDependencies.length > 0 || warnings.size > 0 ? (
           <div className="flex flex-col gap-1">
             <p className="font-medium text-foreground">
               <Trans>What Save will report</Trans>
@@ -498,6 +535,15 @@ function DetailsSection({
                       <Trans>Won't save</Trans>
                     </span>
                     <SentenceList items={own.map(findingSentence)} className="px-0 pr-0 pl-4" />
+                  </li>
+                ))}
+              </ul>
+            ) : null}
+            {missingDependencies.length > 0 ? (
+              <ul className="space-y-1 text-foreground">
+                {missingDependencies.map((finding, index) => (
+                  <li key={`${finding.code}-${index}`} className="break-words">
+                    {findingSentence(finding)}
                   </li>
                 ))}
               </ul>

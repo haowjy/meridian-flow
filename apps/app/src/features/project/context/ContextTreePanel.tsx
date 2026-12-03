@@ -25,6 +25,7 @@ import { parentContextEntryPath } from "./context-entry-name";
 import { fileKindIcon } from "./context-file-icon";
 import { schemeLabel } from "./context-schemes";
 import { ExtractToSpaceDialog } from "./ExtractToSpaceDialog";
+import type { DragEntry } from "./entry-drag/entry";
 import { matchFileSuggestions, treeFileSuggestions } from "./file-suggestions/file-suggestions";
 import { ImportHeaderAction } from "./ImportHeaderAction";
 import { useOptionalTreeCreation } from "./TreeCreationProvider";
@@ -54,6 +55,8 @@ type ContextTreeInput = {
   meta?: TreeEnv["meta"];
   folderEnd?: TreeEnv["folderEnd"];
   crossedOut?: TreeEnv["crossedOut"];
+  editCopy?: TreeEnv["editCopy"];
+  expandDelete?: (entries: readonly DragEntry[]) => readonly DragEntry[];
   onExtractToSpace?: TreeEnv["onExtractToSpace"];
 };
 
@@ -72,6 +75,8 @@ export function useContextTree({
   meta,
   folderEnd,
   crossedOut,
+  editCopy,
+  expandDelete,
   onExtractToSpace,
 }: ContextTreeInput) {
   const controller = useOptionalTreeCreation();
@@ -195,8 +200,17 @@ export function useContextTree({
   const creates = writable && isUnownedSource(scheme);
   const importable = importScheme !== null;
   const pickImport = imports?.pick;
-  const drawn = useMemo(() => (tree ? treePlace(tree, isExpanded) : NOWHERE), [tree, isExpanded]);
+  const rootFolder = tree?.findFolder(rootPath) ?? null;
+  const drawn = useMemo(
+    () => (tree ? treePlace(tree, isExpanded, rootFolder?.entryId) : NOWHERE),
+    [tree, isExpanded, rootFolder?.entryId],
+  );
   const notices = useTreeNoticeWords(projectId, drawn);
+  const onRequestDelete = useCallback(
+    (entries: readonly DragEntry[]) =>
+      deleteEntries(expandDelete ? expandDelete(entries) : entries),
+    [deleteEntries, expandDelete],
+  );
   const env = useMemo<TreeEnv | null>(
     () =>
       tree && importedTree
@@ -226,7 +240,8 @@ export function useContextTree({
               onSelectFile(picked, file);
             },
             notices,
-            onRequestDelete: deleteEntries,
+            onRequestDelete,
+            editCopy,
             onExtractToSpace,
             importHere: importable
               ? {
@@ -262,7 +277,8 @@ export function useContextTree({
       onSelectFile,
       notices,
       requestCreate,
-      deleteEntries,
+      onRequestDelete,
+      editCopy,
       onExtractToSpace,
       onCreateDone,
       isExpanded,
@@ -281,7 +297,6 @@ export function useContextTree({
   const inRoot = (path: string | null): path is string =>
     path !== null && (rootPath === "" || path === rootPath || path.startsWith(`${rootPath}/`));
   const here = inRoot(placed) && tree?.findFolder(placed) ? placed : rootPath;
-  const rootFolder = tree?.findFolder(rootPath) ?? null;
   const empty = Boolean(
     env &&
       isComplete &&
@@ -367,7 +382,10 @@ export function ContextTreePanel({
   extraActions,
   beforeTree,
   ...input
-}: Omit<ContextTreeInput, "meta" | "folderEnd" | "crossedOut" | "onExtractToSpace"> & {
+}: Omit<
+  ContextTreeInput,
+  "meta" | "folderEnd" | "crossedOut" | "editCopy" | "expandDelete" | "onExtractToSpace"
+> & {
   drop: SourceDrop;
   extraActions?: ReactNode;
   beforeTree?: ReactNode;
