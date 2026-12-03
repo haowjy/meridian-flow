@@ -70,6 +70,7 @@ export interface PrefixCacheHistory {
     | "sequence"
     | "model"
     | "provider"
+    | "requestParams"
     | "requestStartedAt"
     | "inputTokens"
     | "requestMessageCount"
@@ -93,16 +94,9 @@ export interface DerivePrefixCacheStateInput {
   forkOwner?: PrefixCacheHistory;
 }
 
-type LastResponse = {
-  inputTokens: number;
-  requestMessageCount: number;
-  model: string;
-  provider?: string | null;
-  requestStartedAt: string | null;
-  turn: Turn;
-};
+type LastResponse = PrefixCacheHistory["responses"][number] & { turn: Turn };
 
-function lastResponse(history: PrefixCacheHistory): LastResponse | null {
+export function lastPrefixResponse(history: PrefixCacheHistory): LastResponse | null {
   const turnsById = new Map(history.turns.map((turn) => [turn.id, turn]));
   const responses = history.responses.flatMap((response) => {
     const turn = turnsById.get(response.turnId);
@@ -111,8 +105,7 @@ function lastResponse(history: PrefixCacheHistory): LastResponse | null {
   responses.sort(
     (left, right) => left.turn.position - right.turn.position || left.sequence - right.sequence,
   );
-  const latest = responses.at(-1);
-  return latest ? { ...latest, turn: latest.turn } : null;
+  return responses.at(-1) ?? null;
 }
 
 function mediaBreaksPrefix(turn: Turn): boolean {
@@ -188,7 +181,7 @@ function unavailable(reason: PrefixCacheStateReason) {
 
 export function selectReusablePrefixResponse(input: DerivePrefixCacheStateInput) {
   let history = input.history;
-  let response = lastResponse(history);
+  let response = lastPrefixResponse(history);
   if (!response) {
     const boundary = forkBoundary(history);
     if (boundary) return unavailable(boundary);
@@ -216,7 +209,7 @@ export function selectReusablePrefixResponse(input: DerivePrefixCacheStateInput)
     const boundary = forkBoundary(history);
     if (boundary) return unavailable(boundary);
     history = input.forkOwner;
-    response = lastResponse(history);
+    response = lastPrefixResponse(history);
   }
 
   if (!response) return unavailable("no_response");
@@ -273,11 +266,11 @@ export interface PrefixCacheStateRequest {
 }
 
 export function createPrefixCacheStateService(deps: PrefixCacheStateServiceDeps) {
-  async function readFacts(
-    input: PrefixCacheStateRequest,
-  ): Promise<DerivePrefixCacheStateInput | PrefixCacheState> {
+  async function readHistory(
+    input: Pick<PrefixCacheStateRequest, "threadId" | "throughTurnId" | "knownLocalTurns">,
+  ): Promise<Pick<DerivePrefixCacheStateInput, "history" | "forkOwner"> | PrefixCacheState> {
     const thread = await deps.repos.threads.findByIdIncludingDeleted(input.threadId);
-    if (!thread || !input.model) return cold("facts_unavailable");
+    if (!thread) return cold("facts_unavailable");
 
     const [listedTurns, unboundedResponse] = await Promise.all([
       input.knownLocalTurns ?? deps.repos.turns.listByThread(input.threadId),
@@ -323,6 +316,15 @@ export function createPrefixCacheStateService(deps: PrefixCacheStateServiceDeps)
       };
     }
 
+    return { history, forkOwner };
+  }
+
+  async function readFacts(
+    input: PrefixCacheStateRequest,
+  ): Promise<DerivePrefixCacheStateInput | PrefixCacheState> {
+    if (!input.model) return cold("facts_unavailable");
+    const facts = await readHistory(input);
+    if ("state" in facts) return facts;
     const nowMs = input.now instanceof Date ? input.now.getTime() : (input.now ?? Date.now());
     return {
       model: input.model.id,
@@ -332,11 +334,11 @@ export function createPrefixCacheStateService(deps: PrefixCacheStateServiceDeps)
       ...(input.mediaLinkWindowSeconds === undefined
         ? {}
         : { mediaLinkWindowSeconds: input.mediaLinkWindowSeconds }),
-      history,
-      ...(forkOwner ? { forkOwner } : {}),
+      ...facts,
     };
   }
   return {
+    readHistory,
     async prefixCacheStateFor(input: PrefixCacheStateRequest): Promise<PrefixCacheState> {
       const facts = await readFacts(input);
       return "state" in facts ? facts : derivePrefixCacheState(facts);

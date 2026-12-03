@@ -72,8 +72,9 @@ export type TreeView = {
   descendants(id: string): readonly string[];
 };
 
-export function withoutSystemPaths(tree: TreeView): TreeView {
-  const visible = ({ path }: TreeEntry) => visibleMountedPath(path.replace(/^\/+/, ""));
+export function withoutSystemPaths(tree: TreeView, include?: (path: string) => boolean): TreeView {
+  const visible = ({ path }: TreeEntry) =>
+    visibleMountedPath(path.replace(/^\/+/, "")) || include?.(path);
   return {
     ...tree,
     children: (id) => tree.children(id).filter(visible),

@@ -53,3 +53,14 @@ export function rereadThenObserve(
   for (const filters of reads) void client.refetchQueries(filters);
   void read.then(() => driver?.observe(settled));
 }
+
+export async function invalidateAfterWrite(
+  client: QueryClient,
+  filters: ReadFilters & {
+    refetchType?: QueryFilters["type"];
+  },
+): Promise<void> {
+  // Invalidation restarts a refetch, but joins an in-flight first read even if it predates the write.
+  await client.cancelQueries({ ...filters, predicate: ({ state }) => state.data === undefined });
+  await client.invalidateQueries(filters);
+}

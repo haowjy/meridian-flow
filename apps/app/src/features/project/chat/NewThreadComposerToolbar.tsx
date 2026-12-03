@@ -29,6 +29,7 @@ export function NewThreadComposerToolbar({
   worksStatus,
   agent: selectedAgent,
   overrides,
+  rememberedOverrides,
   writeMode,
   onAgentChange,
   onWorkChange,
@@ -43,6 +44,7 @@ export function NewThreadComposerToolbar({
   worksStatus: "loading" | "error" | "ready";
   agent: CreationAgent | null;
   overrides: ThreadOverrides;
+  rememberedOverrides?: (slug: string) => ThreadOverrides;
   writeMode: AiWriteMode;
   onAgentChange(choice: AgentChoice): void;
   onWorkChange(work: Work): void;
@@ -54,6 +56,7 @@ export function NewThreadComposerToolbar({
     projectId,
     selectedAgent,
     overrides,
+    rememberedOverrides,
     onChoose: onAgentChange,
   });
   const workControl = useProspectiveWorkControl({

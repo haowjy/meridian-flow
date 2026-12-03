@@ -39,6 +39,7 @@ function responseToCreateInput(response: ModelResponseReceivedRow): CreateModelR
     finishReason: response.finishReason ?? null,
     latencyMs: response.latencyMs ?? null,
     requestMessageCount: response.requestMessageCount,
+    requestParams: response.requestParams,
     requestStartedAt: response.requestStartedAt ?? null,
     timeToFirstTokenMs: response.timeToFirstTokenMs ?? null,
     generationMs: response.generationMs ?? null,

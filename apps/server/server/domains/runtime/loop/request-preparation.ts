@@ -37,6 +37,7 @@ import {
 
 export type PrepareRequestInput = {
   inRunContinuation?: boolean;
+  allowAgentSwap?: boolean;
   deps: OrchestratorDeps;
   thread: Thread;
   threadId: ThreadId;
@@ -118,6 +119,7 @@ async function prepareBaseRequest(input: PrepareRequestInput): Promise<PreparedR
     baseTools: input.baseTools ?? input.deps.toolExecutor.getDefinitions?.(),
     promptBakes: input.promptBakes ?? input.deps.repos.promptBakes,
     persistBake: false,
+    allowAgentSwap: input.allowAgentSwap,
     bakeInitialPrompt: input.deps.repos.threads.bakeInitialPrompt.bind(input.deps.repos.threads),
     workContext: input.deps.workContext,
     listSpaceMounts: input.deps.listSpaceMounts,
@@ -140,7 +142,7 @@ async function prepareBaseRequest(input: PrepareRequestInput): Promise<PreparedR
   let assembled = renderPreparedTurnContext(prepared);
   const trigger = assembled.compactionTrigger;
   const baseline =
-    trigger === null || input.skipCompaction
+    trigger === null || input.skipCompaction || assembled.pendingBake?.kind === "swap"
       ? null
       : await createPrefixCacheStateService({ repos: input.deps.repos }).reusableResponseFor({
           threadId: input.threadId,

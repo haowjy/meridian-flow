@@ -202,10 +202,18 @@ export {
   threadSchema,
   threadVisibilitySchema,
 } from "./thread.js";
+export * from "./thread-swap.js";
 export type { Block, ModelResponse, Turn, TurnDelivery, TurnUsage } from "./turn.js";
 export { blockSchema, modelResponseSchema, turnSchema, turnUsageSchema } from "./turn.js";
 
+export interface PromptBakeAgent {
+  slug: string;
+  definitionRevisionId: string;
+  name: string;
+}
+
 export interface PromptBake {
+  agent?: PromptBakeAgent | null;
   id: PromptBakeId;
   ownerThreadId: ThreadId;
   workBinding?: ThreadWorkBinding | null;

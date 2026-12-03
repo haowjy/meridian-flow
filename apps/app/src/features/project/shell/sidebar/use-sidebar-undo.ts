@@ -30,6 +30,7 @@ export function useSidebarUndo(
   const accountId = useAccountId();
   const project = useTreeList({ kind: "project", projectId });
   const personal = useTreeList(personalRef);
+  const account = useTreeList({ kind: "account", userId: accountId });
   const scratch = useTreeList(scratchRef);
   const pressing = useRef(false);
   return useMemo(
@@ -39,9 +40,8 @@ export function useSidebarUndo(
         event.preventDefault();
         return true;
       },
-      press(list: "project" | "personal" | "scratch") {
-        const { session, snapshot } =
-          list === "scratch" ? scratch : list === "personal" ? personal : project;
+      press(list: "project" | "personal" | "scratch" | "account") {
+        const { session, snapshot } = { project, personal, scratch, account }[list];
         if (!session || snapshot?.readOnly || pressing.current) return;
         pressing.current = true;
         const from = document.activeElement;
@@ -57,6 +57,6 @@ export function useSidebarUndo(
           });
       },
     }),
-    [personal, project, scratch, version, accountId],
+    [personal, project, scratch, account, version, accountId],
   );
 }

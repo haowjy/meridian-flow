@@ -87,6 +87,7 @@ export interface BoundAgentCatalog extends PackageSaver {
     userId: string,
     selection: AgentSelection,
     projectId?: string,
+    revision?: "selected",
   ): Promise<
     | { ok: true; revision: AgentRevision; configuration: ResolvedAgentConfiguration }
     | { ok: false; reason: "not-found" | "unavailable"; details: string[] }
@@ -102,6 +103,7 @@ export interface BoundAgentCatalog extends PackageSaver {
     projectId: string | undefined,
     thread: BoundThread,
     bound: AgentRevisionBinding,
+    options?: { persist: boolean },
   ): Promise<AgentRevisionBinding>;
   boundAgent(
     userId: string,
@@ -167,7 +169,10 @@ export function createBoundAgentCatalog(
     return input.modelUnavailable(model.model);
   };
 
-  const itemOf = (entry: Combined<AgentEntry>): AgentCatalogItem => {
+  const itemOf = (
+    entry: Combined<AgentEntry>,
+    names: ReturnType<typeof nameCatalog>,
+  ): AgentCatalogItem => {
     const found = entry.value?.agent;
     const id =
       entry.value && found
@@ -184,6 +189,7 @@ export function createBoundAgentCatalog(
       model: choice?.model ?? null,
       effort: metadata?.effort ?? null,
       modelDefaults: metadata && pickerModelDefaults(metadata, choice, input.offeredModels),
+      nameWarnings: entry.value ? resolveNode(names, entry.value).warnings : [],
       primary: found?.definition ? canStartChat(found.definition.metadata) : true,
       level: entry.level,
       shadows: entry.shadows,
@@ -220,6 +226,7 @@ export function createBoundAgentCatalog(
     selection: AgentSelection,
     projectId: string | undefined,
     previous?: AgentRevisionBinding,
+    exact?: "selected",
   ): ReturnType<BoundAgentCatalog["resolvePrimary"]> => {
     const current = winnerIn(saved, selection.slug);
     const newest = current ? await rowOf(current.package, current.agent.slug) : undefined;
@@ -230,8 +237,11 @@ export function createBoundAgentCatalog(
         : store.readSavedRevision(userId, projectId, selection.definitionRevisionId);
     const runs = (candidate: CatalogRevision | undefined) =>
       Boolean(candidate?.definition) && reasonsOf(candidate as CatalogRevision).length === 0;
-    let row = newest;
-    if (!runs(row)) {
+    let row = exact ? await shown() : newest;
+    if (exact && row?.slug !== selection.slug && newest?.id !== row?.id) {
+      return { ok: false, reason: "not-found", details: [] };
+    }
+    if (!exact && !runs(row)) {
       const fallback = await shown();
       row = runs(fallback) ? fallback : (row ?? fallback);
     }
@@ -323,7 +333,8 @@ export function createBoundAgentCatalog(
     }),
 
     async list(userId, { projectId }) {
-      const items = winners(agentsOf(await levels.saved(userId, projectId))).map(itemOf);
+      const names = nameCatalog(await levels.saved(userId, projectId));
+      const items = Array.from(names.agents.values(), (entry) => itemOf(entry, names));
       const key = (item: AgentCatalogItem) => item.name.normalize("NFC").toLowerCase();
       return {
         agents: items.sort((a, b) =>
@@ -340,8 +351,15 @@ export function createBoundAgentCatalog(
       };
     },
 
-    async resolvePrimary(userId, selection, projectId) {
-      return primaryIn(await levels.saved(userId, projectId), userId, selection, projectId);
+    async resolvePrimary(userId, selection, projectId, exact) {
+      return primaryIn(
+        await levels.saved(userId, projectId),
+        userId,
+        selection,
+        projectId,
+        undefined,
+        exact,
+      );
     },
 
     async files(userId, { projectId }) {
@@ -477,14 +495,15 @@ export function createBoundAgentCatalog(
       const bound = await store.readThreadBinding(thread.id);
       if (!bound?.revision) return undefined;
       const { revision } = bound;
-      const refreshed = await refreshFrom(userId, projectId, thread, bound);
+      const saved = await levels.saved(userId, projectId);
+      const refreshed = await refreshFrom(userId, projectId, thread, bound, saved);
       const retained = modelStillOffered(bound) ? bound : (refreshed ?? bound);
       const settings = effectiveConfiguration(thread, retained);
       const agent = retained.revision ?? revision;
       const metadata = agent.definition.metadata;
-      const source = await store.readSource(agent.packageRevisionId);
-      const text = source?.files[agentPath(agent.slug)];
-      if (text === undefined) return undefined;
+      const pkg = await levels.savedPackage(agent.packageRevisionId);
+      const text = pkg?.files[agentPath(agent.slug)];
+      if (!pkg || text === undefined) return undefined;
       return {
         selection: {
           slug: retained.configuration.catalogSlug ?? agent.slug,
@@ -500,15 +519,22 @@ export function createBoundAgentCatalog(
         defaultModel: retained.configuration.model,
         defaultEffort: metadata.effort ?? null,
         modelDefaults: pickerModelDefaults(metadata, retained.configuration, input.offeredModels),
+        nameWarnings: resolveNode(nameCatalog(saved), {
+          package: pkg,
+          agent: {
+            slug: agent.slug,
+            definition: agent.definition,
+          },
+        }).warnings,
         unavailableReasons: input.modelUnavailable(settings.model),
       };
     },
 
-    async followRemovedModel(userId, projectId, thread, bound) {
+    async followRemovedModel(userId, projectId, thread, bound, options) {
       const retained = modelStillOffered(bound)
         ? bound
         : ((await refreshFrom(userId, projectId, thread, bound)) ?? bound);
-      if (retained !== bound) {
+      if (retained !== bound && options?.persist !== false) {
         await store.replaceThreadBinding(
           thread.id,
           retained.revision?.id ?? null,
@@ -567,14 +593,15 @@ export function createBoundAgentCatalog(
     projectId: string | undefined,
     thread: BoundThread,
     bound: AgentRevisionBinding,
+    saved?: SavedLevels,
   ): ReturnType<BoundAgentCatalog["refreshBinding"]> {
     const { revision } = bound;
     if (thread.parentThreadId !== null) {
       if (modelStillOffered(bound)) return undefined;
-      return refreshChild(userId, projectId, thread.parentThreadId, bound);
+      return refreshChild(thread.parentThreadId, bound, saved ?? levels.saved(userId, projectId));
     }
     if (!revision) return undefined;
-    const saved = await levels.saved(userId, projectId);
+    saved ??= await levels.saved(userId, projectId);
     const newest = await primaryIn(
       saved,
       userId,
@@ -620,15 +647,14 @@ export function createBoundAgentCatalog(
   }
 
   async function refreshChild(
-    userId: string,
-    projectId: string | undefined,
     parentThreadId: string,
     bound: AgentRevisionBinding,
+    savedLevels: SavedLevels | Promise<SavedLevels>,
   ): Promise<AgentRevisionBinding | undefined> {
     const { revision } = bound;
     const [parent, saved] = await Promise.all([
       store.readThreadBinding(parentThreadId),
-      levels.saved(userId, projectId),
+      savedLevels,
     ]);
     if (!parent) throw new Error(`Caller ${parentThreadId} has no retained Agent binding`);
     const caller = parent.configuration;
