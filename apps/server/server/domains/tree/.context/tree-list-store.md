@@ -10,7 +10,9 @@ id is never the owner's id or a node's. Deleting a list deletes its claims and s
 Project and account list rows are created with the owner. A Scratch list can start empty:
 the first authorized room join or server write creates the row under the project key. A
 Work list follows its Work; there is no thread foreign key on a lineage list.
-Only Space lists replay drafts. Chat uploads are finalized intake rows and do not
+Join still looks up the root chat. A missing owner returns `unknown` so a Join
+made before the create commits can retry; an existing owner the writer cannot
+read returns `denied`. Only Space lists replay drafts. Chat uploads are finalized intake rows and do not
 have a list.
 
 ## One function

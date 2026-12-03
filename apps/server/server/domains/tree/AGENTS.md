@@ -23,5 +23,5 @@ What the model's tree commands, import and export read stays in `context/tree/`.
   type come from the view that places it (`loadDocumentPlacement`).
 - Path walks go one level at a time with `LATERAL ... OFFSET 0` probes (`nodesAt` in
   `tree-view.ts`); a folder chain is `loadFolderChains(db, ids, view)`.
-- A document in no view (in Trash, or its drafted create was discarded) is readable by the server
-  only. Retention releases its content after the window (`drizzle-document-trash.ts`).
+- A trashed document keeps its room until purge. With no tree row in any view,
+  its content waits for the separate unviewed sweep (`drizzle-document-trash.ts`).

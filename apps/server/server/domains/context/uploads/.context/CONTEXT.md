@@ -74,7 +74,8 @@ and runs on the event loop; the 5 MiB cap doesn't bound it.
 
 The owner is a primary thread's id; a subagent resolves to its top primary. It
 may be a thread id whose row does not exist yet (a New-chat attach), with no
-foreign key, as for lineage Scratch. A deleted but retained chat can still
+foreign key. Unlike attachment intake, a lineage Scratch list cannot join until
+its root chat exists. A deleted but retained chat can still
 receive an upload: the intake keeps the attachment and reads hide it until the chat is restored.
 
 The `(projectId, intakeId)` key binds the actor, chat, name and size, and the lifecycle

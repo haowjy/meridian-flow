@@ -7,8 +7,10 @@ them, and the retention job. Its readers and ports sit below `file-policy`, `col
 
 ## Where the tree lives
 
-The project tree is a list of records in one Loro document per project (a Live-only list per account
-for `~/`), stored as one `document_snapshots` row under the list's room (`tree:<list id>`). Its rows are derived from the
+Each Space has one Loro list. Account home folders (`~/.mars/`, `~/.meridian/`)
+and each Scratch owner have separate Live-only lists; Your files is a Space,
+not the account list. Each list is stored as a `document_snapshots` row
+(`tree:<list id>`). Its rows are derived from the
 list in the admitting transaction and written by nothing else:
 
 - `tree_nodes`: one row per node of the live replay (folder, document or mount), with its name,
@@ -30,16 +32,17 @@ source and source-relative path with `sourcePathOf`, then walk the tree in the r
 To print a placed node, pass its source, owner handle and replayed path to `sourceAddress`.
 A draft can change the placement without changing where the document's content lives.
 
-## A node in no view
+## Trash and unviewed content
 
-A document is in no view when it has no `tree_nodes` row (it was purged or never reached live)
-and no `draft_tree_nodes` row. Two kinds:
+A document in Trash still has a `tree_nodes` row with `trash_record`. The Trash
+view can open its text read-only, and Restore makes it visible again. A press
+that discards a drafted create can put it here; the press's Undo instead puts
+that create back in the draft.
 
-- **In Trash**: a `tree_nodes` row with `trash_record`. Restorable; its text is still in its
-  room. Not in any view, so nothing but the server reads it.
-- **A drafted create that was discarded** (or refused and not kept): a `documents` row with no
-  node row anywhere. `documents.in_no_view_since` is the time the replay's last row for it
-  went; the store sets it and clears it when a row returns (an Undo of the Discard).
+An unviewed document has neither a `tree_nodes` nor a `draft_tree_nodes` row.
+For example, a Work purge can remove the only view of a drafted create
+without sending it to Trash. `documents.in_no_view_since` records when the last
+row disappeared; replay clears the stamp if a row comes back.
 
 ## Retention (`drizzle-document-trash.ts`)
 
