@@ -78,7 +78,7 @@ function readResponse(turns: unknown, nextSeq: string, threadId = "thread-1") {
     turns,
     asks: [],
     nextSeq,
-    actionRequired: false,
+    chatState: { state: "your_turn", reason: null, coldAt: null, toReview: 0 },
     liveState: { runningTurnId: null, resumeAfterSeq: nextSeq, runState: IDLE_RUN_STATE },
   };
 }
@@ -282,7 +282,7 @@ describe("stale acquisition and missing targets", () => {
         turns: [],
         asks: [],
         nextSeq: "1000",
-        actionRequired: false,
+        chatState: { state: "your_turn", reason: null, coldAt: null, toReview: 0 },
         liveState: { runningTurnId: null, runState: IDLE_RUN_STATE },
       })
       .mockImplementationOnce(() => held.promise)
@@ -312,7 +312,7 @@ describe("stale acquisition and missing targets", () => {
       turns: [],
       asks: [],
       nextSeq: "4000",
-      actionRequired: false,
+      chatState: { state: "your_turn", reason: null, coldAt: null, toReview: 0 },
       liveState: { runningTurnId: null, runState: IDLE_RUN_STATE },
     });
     await act(async () => {
@@ -325,7 +325,7 @@ describe("stale acquisition and missing targets", () => {
       ],
       nextSeq: "7000",
       asks: [],
-      actionRequired: false,
+      chatState: { state: "your_turn", reason: null, coldAt: null, toReview: 0 },
       liveState: { runningTurnId: null, runState: IDLE_RUN_STATE },
     });
     await act(async () => {
@@ -382,7 +382,7 @@ describe("stale acquisition and missing targets", () => {
       ],
       nextSeq: "1000",
       asks: [],
-      actionRequired: false,
+      chatState: { state: "your_turn", reason: null, coldAt: null, toReview: 0 },
       liveState: { runningTurnId: null, runState: IDLE_RUN_STATE },
     });
     await act(async () => {

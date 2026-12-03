@@ -106,7 +106,7 @@ function read(turns: Turn[], nextSeq: string, runState: RunState = IDLE): Thread
     turns,
     asks: [],
     nextSeq,
-    actionRequired: false,
+    chatState: { state: "your_turn", reason: null, coldAt: null, toReview: 0 },
     liveState: { runningTurnId: null, resumeAfterSeq: nextSeq, runState },
   } as unknown as ThreadSnapshotResponse;
 }

@@ -1,3 +1,4 @@
+import type { ChatState } from "./chat-state.js";
 import type { Thread } from "./index.js";
 
 export interface ThreadListWork {
@@ -7,6 +8,5 @@ export interface ThreadListWork {
 
 export interface ThreadListItem extends Thread {
   work: ThreadListWork | null;
-  actionRequired: boolean;
-  runningTurnId: string | null;
+  chatState: ChatState;
 }

@@ -1,9 +1,11 @@
 import { t } from "@lingui/core/macro";
-import { ArrowLeftRight, Home, MessageSquare } from "lucide-react";
+import { ArrowLeftRight, Home } from "lucide-react";
 import { type ReactNode, useState } from "react";
 import { useAccountId } from "@/client/account/account-context";
 import { writeLastShownDocument } from "@/client/project-shell/store";
+import { useChatState } from "@/client/query/chat-state";
 import type { OpenDocument } from "@/client/stores";
+import { ChatTabIcon } from "@/components/app/ChatStateMark";
 import { InlineErrorRow } from "@/components/app/InlineErrorRow";
 import { IconButton } from "@/components/ui/icon-button";
 import { ChatFilesMenu } from "@/features/chat/ChatFilesMenu";
@@ -116,11 +118,12 @@ export function SideChatHeader({
 }) {
   const activity = useThreadActivity({ threadId: threadId ?? "", seed: null });
   const name = useSideChatName(projectId, threadId);
+  const chatState = useChatState(projectId, threadId);
   return (
     <SideBand
       projectId={projectId}
       name={name}
-      icon={<MessageSquare aria-hidden className="size-3.5 shrink-0 text-muted-foreground" />}
+      icon={<ChatTabIcon state={chatState.state} reason={chatState.reason} />}
       actions={
         threadId ? (
           <>

@@ -21,6 +21,7 @@ import type {
   Block,
   BlockStatus,
   BlockType,
+  ChatState,
   ExecutionSide,
   FinishReason,
   JsonValue,
@@ -323,6 +324,11 @@ export interface ThreadRunStateReader {
   readRunState(threadId: ThreadId): Promise<RunState>;
 }
 
+export interface ChatStateReader {
+  read(threadId: ThreadId): Promise<ChatState>;
+  readMany(threadIds: readonly ThreadId[]): Promise<Map<ThreadId, ChatState>>;
+}
+
 export interface ProjectChatCursorKey {
   sortAt: string;
   threadId: ThreadId;
@@ -500,6 +506,7 @@ export class ThreadMembershipUnavailableError extends Error {
 
 export type ThreadRepositories = {
   asks: AskRepository;
+  chatStates: ChatStateReader;
   threads: ThreadRepository;
   chatFeed: ProjectChatFeedRepository;
   threadUserState: ThreadUserStateRepository;

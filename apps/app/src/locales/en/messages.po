@@ -78,6 +78,11 @@ msgstr "{0, plural, one {# call} other {# calls}}"
 msgid "{0, plural, one {# change applied.} other {# changes applied.}}"
 msgstr "{0, plural, one {# change applied.} other {# changes applied.}}"
 
+#. placeholder {0}: chatState.toReview
+#: src/features/project/shell/sidebar/ChatsBody.tsx
+msgid "{0, plural, one {# change to review} other {# changes to review}}"
+msgstr "{0, plural, one {# change to review} other {# changes to review}}"
+
 #. placeholder {0}: subject.count
 #: src/features/draft-review/CommandNotice.tsx
 msgid "{0, plural, one {# document discarded.} other {# documents discarded.}}"
@@ -178,6 +183,11 @@ msgstr "{0} background tasks finished"
 #: src/features/chat/subagent/DeliveryEventRows.tsx
 msgid "{0} background tasks finished ({1} stopped)"
 msgstr "{0} background tasks finished ({1} stopped)"
+
+#. placeholder {0}: chatState.toReview
+#: src/features/project/shell/sidebar/ChatsBody.tsx
+#~ msgid "{0} changes to review"
+#~ msgstr "{0} changes to review"
 
 #. placeholder {0}: list(names)
 #: src/features/chat/subagent/DeliveryEventRows.tsx
@@ -529,8 +539,20 @@ msgid "{needsLook, plural, one {# needs review} other {# need review}}"
 msgstr "{needsLook, plural, one {# needs review} other {# need review}}"
 
 #: src/features/project/shell/sidebar/WorkScopePicker.tsx
-msgid "{needsYou} waiting on you"
-msgstr "{needsYou} waiting on you"
+msgid "{needsYou, plural, one {# needs you} other {# need you}}"
+msgstr "{needsYou, plural, one {# needs you} other {# need you}}"
+
+#: src/features/project/shell/sidebar/WorkScopePicker.tsx
+#~ msgid "{needsYou} need you"
+#~ msgstr "{needsYou} need you"
+
+#: src/features/project/shell/sidebar/WorkScopePicker.tsx
+#~ msgid "{needsYou} needs you"
+#~ msgstr "{needsYou} needs you"
+
+#: src/features/project/shell/sidebar/WorkScopePicker.tsx
+#~ msgid "{needsYou} waiting on you"
+#~ msgstr "{needsYou} waiting on you"
 
 #: src/features/agents/SaveResult.tsx
 msgid "{path} added"
@@ -987,6 +1009,10 @@ msgstr "Archived Work {name}"
 #: src/features/connections/ConnectionPanel.tsx
 msgid "Asking the server for its tools…"
 msgstr "Asking the server for its tools…"
+
+#: src/components/app/ChatStateMark.tsx
+msgid "Asking you a question"
+msgstr "Asking you a question"
 
 #: src/features/chat/useLiveTurnAnnouncements.ts
 msgid "Assistant is thinking"
@@ -3772,6 +3798,10 @@ msgstr "Needs port 443"
 msgid "Needs sign-in"
 msgstr "Needs sign-in"
 
+#: src/components/app/ChatStateMark.tsx
+msgid "Needs you"
+msgstr "Needs you"
+
 #: src/features/draft-review/DraftFileRow.tsx
 #: src/features/project/shell/sidebar/ChangesSource.tsx
 msgid "New"
@@ -4331,6 +4361,7 @@ msgstr "Other drafts"
 msgid "Other…"
 msgstr "Other…"
 
+#: src/components/app/ChatStateMark.tsx
 #: src/features/chat/chat-card-copy.ts
 msgid "Out of credits"
 msgstr "Out of credits"
@@ -6523,8 +6554,8 @@ msgid "Waiting for your review"
 msgstr "Waiting for your review"
 
 #: src/features/project/shell/sidebar/ChatsBody.tsx
-msgid "Waiting on you"
-msgstr "Waiting on you"
+#~ msgid "Waiting on you"
+#~ msgstr "Waiting on you"
 
 #: src/features/import/import-presentation.ts
 msgid "Waiting to organize {name}"
@@ -6649,8 +6680,8 @@ msgstr "Work unavailable"
 msgid "Work was closed"
 msgstr "Work was closed"
 
+#: src/components/app/ChatStateMark.tsx
 #: src/features/chat/SpawnReportCard.tsx
-#: src/features/project/shell/sidebar/ChatsBody.tsx
 msgid "Working"
 msgstr "Working"
 

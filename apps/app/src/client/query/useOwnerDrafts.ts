@@ -74,6 +74,8 @@ export function refreshDraftReads(
   reads.push(
     queryClient.invalidateQueries({ queryKey: projectQueryKeys.documentDraftHintsOf(projectId) }),
     queryClient.invalidateQueries({ queryKey: projectQueryKeys.workDraftsOf(projectId) }),
+    queryClient.invalidateQueries({ queryKey: projectQueryKeys.threads(projectId), exact: true }),
+    queryClient.invalidateQueries({ queryKey: projectQueryKeys.chatFeed(projectId) }),
   );
   bumpLinkResolutionEpoch(projectId);
   return Promise.allSettled(reads);

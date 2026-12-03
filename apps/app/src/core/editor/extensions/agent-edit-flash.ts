@@ -5,7 +5,7 @@ import { Plugin, PluginKey, type Transaction } from "@tiptap/pm/state";
 import { Decoration, DecorationSet } from "@tiptap/pm/view";
 import { findBlock } from "../loro-points";
 
-const FLASH_MS = 1800;
+export const FLASH_MS = 1800;
 
 const key = new PluginKey<DecorationSet>("agentEditFlash");
 const EXPIRE = "expire";

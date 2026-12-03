@@ -19,6 +19,7 @@ type OverflowMenuTriggerAttributes = Omit<
 export type OverflowMenuProps = Pick<DropdownRootProps, "open" | "onOpenChange"> & {
   children: React.ReactNode;
   label: string;
+  tooltip?: React.ReactNode;
   dense?: boolean;
   align?: DropdownContentProps["align"];
   sideOffset?: DropdownContentProps["sideOffset"];
@@ -55,6 +56,7 @@ OverflowMenuTrigger.displayName = "OverflowMenuTrigger";
 export function OverflowMenu({
   children,
   label,
+  tooltip = null,
   dense,
   align = "end",
   sideOffset,
@@ -70,6 +72,7 @@ export function OverflowMenu({
         <OverflowMenuTrigger
           {...triggerProps}
           label={label}
+          tooltip={tooltip}
           dense={dense}
           className={triggerClassName}
         />

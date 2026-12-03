@@ -35,19 +35,21 @@ export function IconButton({
   className,
   ...props
 }: IconButtonProps) {
+  const button = (
+    <Button
+      data-slot="icon-button"
+      variant={variant}
+      size={SIZE_TO_BUTTON[size]}
+      aria-label={label}
+      data-touch={dense ? "dense" : undefined}
+      className={cn(dense && DENSE_HIT_AREA, className)}
+      {...props}
+    />
+  );
+  if (tooltip === null || tooltip === false) return button;
   return (
     <Tooltip>
-      <TooltipTrigger asChild>
-        <Button
-          data-slot="icon-button"
-          variant={variant}
-          size={SIZE_TO_BUTTON[size]}
-          aria-label={label}
-          data-touch={dense ? "dense" : undefined}
-          className={cn(dense && DENSE_HIT_AREA, className)}
-          {...props}
-        />
-      </TooltipTrigger>
+      <TooltipTrigger asChild>{button}</TooltipTrigger>
       <TooltipContent side={tooltipSide} {...tooltipContentProps}>
         {tooltip}
       </TooltipContent>

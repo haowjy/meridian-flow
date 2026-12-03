@@ -1,6 +1,8 @@
 import { meridianErrorFromSystem } from "@meridian/contracts/errors";
 import type { ThreadId, TurnId } from "@meridian/contracts/runtime";
+import type { ThreadKind } from "@meridian/contracts/threads";
 import type { Database } from "@meridian/database";
+import type { ModelInfo } from "@meridian-flow/runtime/gateway";
 import type { MockScriptQueue } from "@meridian-flow/runtime/gateway/mock";
 import { createQuickJsRunner } from "@meridian-flow/runtime/script/quickjs";
 import { createStripeCustomerProvisioner } from "../domains/billing/adapters/drizzle/stripe-customer-provisioner.js";
@@ -136,6 +138,7 @@ import {
   activatedSkillAuthorizer,
   type CommandResolver,
   type ConnectionsPort,
+  cacheColdAt,
   createChildRunCoordinator,
   createChildRunDriver,
   createCommandRecovery,
@@ -196,7 +199,10 @@ import {
 } from "../domains/storage/index.js";
 import { createDrizzleEventJournalReader } from "../domains/threads/adapters/drizzle/event-reader.js";
 import { createDrizzleEventJournalWriter } from "../domains/threads/adapters/drizzle/event-writer.js";
-import { createDrizzleRepositories } from "../domains/threads/adapters/drizzle/index.js";
+import {
+  createDrizzleChatStateReader,
+  createDrizzleRepositories,
+} from "../domains/threads/adapters/drizzle/index.js";
 import { readThreadActivity } from "../domains/threads/domain/thread-activity.js";
 import {
   createDrizzleTopPrimaryChatResolver,
@@ -446,12 +452,24 @@ export async function createProductionApp(input: {
     fileAccessChanges,
     hints: projectHints,
   });
+  const modelsByProviderAndId = new Map<string, ModelInfo>();
+  for (const model of gateway.listModels()) {
+    modelsByProviderAndId.set(`${model.provider}:${model.id}`, model);
+  }
+  const chatStateReader = createDrizzleChatStateReader(
+    db,
+    (modelId, provider, kind: ThreadKind, requestStartMs) => {
+      const model = modelsByProviderAndId.get(`${provider}:${modelId}`) ?? null;
+      const coldMs = cacheColdAt(model, kind, requestStartMs);
+      return coldMs === null ? null : new Date(coldMs).toISOString();
+    },
+  );
   const threadRepos = createDrizzleRepositories(
     db,
     workProjectionMutation,
     lineageScratch,
     threadWorkContextChanged,
-    statusReader,
+    chatStateReader,
   );
   const journalReader = createDrizzleEventJournalReader(db);
   const journalWriter = createDrizzleEventJournalWriter(db);

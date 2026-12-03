@@ -1,6 +1,9 @@
+import type { ThreadId } from "@meridian/contracts/runtime";
+import { NEUTRAL_CHAT_STATE } from "@meridian/contracts/threads";
 import { sql } from "drizzle-orm";
 import { currentDrizzleDb, type DrizzleDatabase } from "../../../../shared/drizzle-transaction.js";
-import type { ProjectChatFeedRepository } from "../../ports/repositories.js";
+import type { ChatStateReader, ProjectChatFeedRepository } from "../../ports/repositories.js";
+import { createDrizzleChatStateReader } from "./chat-state-reader.js";
 import {
   chatFeedRowsSql,
   mapProjectChatRow,
@@ -9,6 +12,7 @@ import {
 
 export function createDrizzleProjectChatFeedRepository(
   db: DrizzleDatabase,
+  chatStateReader: ChatStateReader = createDrizzleChatStateReader(db),
 ): ProjectChatFeedRepository {
   return {
     async queryPage(input) {
@@ -38,10 +42,18 @@ export function createDrizzleProjectChatFeedRepository(
         ORDER BY t.last_activity_at DESC, t.id DESC
         LIMIT ${input.limit}
       `;
-      const rows = await currentDrizzleDb(db).execute(
-        chatFeedRowsSql({ candidates, userId: input.userId }),
+      const rawRows = Array.from(
+        (await currentDrizzleDb(db).execute(
+          chatFeedRowsSql({ candidates, userId: input.userId }),
+        )) as unknown as Iterable<ProjectChatSqlRow>,
       );
-      return Array.from(rows as unknown as Iterable<ProjectChatSqlRow>).map(mapProjectChatRow);
+      const chatStates =
+        rawRows.length > 0
+          ? await chatStateReader.readMany(rawRows.map((row) => row.thread_id as ThreadId))
+          : null;
+      return rawRows.map((row) =>
+        mapProjectChatRow(row, chatStates?.get(row.thread_id as ThreadId) ?? NEUTRAL_CHAT_STATE),
+      );
     },
   };
 }
