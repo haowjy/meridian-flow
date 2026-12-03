@@ -57,8 +57,8 @@ export type AdmitResult = { committed: CommittedTreeUpdate | null };
 
 export interface TreeListStore {
   /**
-   * The id of the list, `unknown` when its project (or account) has no row yet, or `denied` when
-   * the row is not the account's: the project (or account) decides, never a document.
+   * The id of the list, `unknown` when its owner hasn't landed yet, or `denied` when
+   * this account cannot access the list. The owner decides, never a document.
    */
   open(input: { list: TreeListRef; accountId: string }): Promise<TreeListOpening>;
   /**
