@@ -52,6 +52,20 @@ single-step transactions in one Undo step: the Loro writer otherwise replaces th
 text between the edits. A field control derives list changes and rebases text input against the
 reading at dispatch, not the reading that first drew the control.
 
+- **Fields and Source (`definition/`):** An open Agent (`agents/<slug>.md`) or skill
+  (`skills/<slug>/SKILL.md`) opens in **Fields** by default (or **Source** by writer preference;
+  see [state-machines.md](state-machines.md#definition-view-fields--source)). Fields folds
+  `[0, bodyStart)` inside the editor (`frontmatter-fold`) and renders controls in `EditorCanvas`'s
+  `lead` slot above the live reading-typeface body: Name, Description, Role (`mode` +
+  `user-invocable`), Models (`models` / lone `model`, resolved via `GET /api/models`'s `aliases`,
+  keyed by name + occurrence), Reasoning (`effort`), Skills (`skills.load` / `skills.available`),
+  Can call (`subagents`), Tools (`tools`), and **Also in this file** for unowned keys. Skills show
+  Name, Description, `model-invocable`, `user-invocable`, and **Also in this file**. Server
+  findings anchor to row/token identities when a findings batch arrives; unaddressable YAML writes
+  offer **Change this in Source** on that row; remote edits flash affected rows with the agent
+  highlight; and jumps into `[0, bodyStart)` scroll to and focus the matching row. On narrow or
+  touch viewports (`usePhoneSheet`), menus and pickers open as `PhoneSheet`.
+
 ## Diff since the last save
 
 - `PackageChanges` is the one list of a package's files added, changed and deleted since its last

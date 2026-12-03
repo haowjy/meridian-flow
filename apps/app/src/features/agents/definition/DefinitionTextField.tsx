@@ -1,6 +1,7 @@
 import type { Editor } from "@tiptap/core";
 import {
   type CompositionEvent,
+  type CSSProperties,
   type KeyboardEvent,
   useCallback,
   useEffect,
@@ -9,16 +10,39 @@ import {
   useState,
 } from "react";
 import { endUndoStep, redoEditorHistory, undoEditorHistory } from "@/core/editor/editor-history";
+import { FLASH_MS } from "@/core/editor/extensions/agent-edit-flash";
 import { cn } from "@/lib/utils";
 import { UnaddressableRowNotice } from "./DefinitionRow";
 import { type DefinitionKind, definitionReading, isReadableReading } from "./definition-reading";
-import type { FieldChange } from "./field-write";
 import { applyTextSplice, textSplice } from "./text-splice";
+import type { WriteField } from "./use-field-write";
 
-type WriteField = (changes: readonly FieldChange[], options?: { discrete?: boolean }) => boolean;
+const FLASH_STYLE = { "--agent-flash-ms": `${FLASH_MS}ms` } as CSSProperties;
 
 const isApplePlatform = () =>
   typeof navigator !== "undefined" && /Mac|iPhone|iPad|iPod/i.test(navigator.platform);
+
+export function handleDefinitionUndoKeyDown(
+  editor: Editor,
+  event: KeyboardEvent<HTMLElement>,
+  composing = false,
+): boolean {
+  if (composing || event.nativeEvent.isComposing) return false;
+  const key = event.key.toLowerCase();
+  const mod = (event.metaKey || event.ctrlKey) && !event.altKey;
+  if (mod && key === "z") {
+    event.preventDefault();
+    if (event.shiftKey) redoEditorHistory(editor);
+    else undoEditorHistory(editor);
+    return true;
+  }
+  if (!isApplePlatform() && event.ctrlKey && !event.metaKey && !event.altKey && key === "y") {
+    event.preventDefault();
+    redoEditorHistory(editor);
+    return true;
+  }
+  return false;
+}
 
 function readStringField(
   editor: Editor,
@@ -150,19 +174,7 @@ function useSyncedTextField<El extends HTMLInputElement | HTMLTextAreaElement>({
 
   const onKeyDown = useCallback(
     (event: KeyboardEvent<El>) => {
-      if (composingRef.current || event.nativeEvent.isComposing) return;
-      const key = event.key.toLowerCase();
-      const mod = (event.metaKey || event.ctrlKey) && !event.altKey;
-      if (mod && key === "z") {
-        event.preventDefault();
-        if (event.shiftKey) redoEditorHistory(editor);
-        else undoEditorHistory(editor);
-        return;
-      }
-      if (!isApplePlatform() && event.ctrlKey && !event.metaKey && !event.altKey && key === "y") {
-        event.preventDefault();
-        redoEditorHistory(editor);
-      }
+      handleDefinitionUndoKeyDown(editor, event, composingRef.current);
     },
     [editor],
   );
@@ -198,6 +210,7 @@ export function DefinitionNameInput({
   ariaLabel,
   editable,
   held,
+  flashed = false,
   write,
   onRevealKey,
 }: {
@@ -209,6 +222,7 @@ export function DefinitionNameInput({
   ariaLabel: string;
   editable: boolean;
   held: boolean;
+  flashed?: boolean;
   write: WriteField;
   onRevealKey: (key: string) => void;
 }) {
@@ -224,7 +238,11 @@ export function DefinitionNameInput({
   });
 
   return (
-    <div data-definition-field="name">
+    <div
+      data-definition-field="name"
+      style={flashed ? FLASH_STYLE : undefined}
+      className={cn(flashed && "meridian-agent-flash rounded-md")}
+    >
       <input
         {...handlers}
         type="text"
@@ -234,7 +252,10 @@ export function DefinitionNameInput({
         spellCheck={false}
         readOnly={held}
         disabled={!editable}
-        className={cn(INPUT_BASE, "text-lg leading-6 font-semibold tracking-[-0.01em]")}
+        className={cn(
+          INPUT_BASE,
+          "text-lg leading-6 font-semibold tracking-[-0.01em] max-md:min-h-11 coarse:min-h-11",
+        )}
       />
       {unaddressable ? <UnaddressableRowNotice onReveal={() => onRevealKey("name")} /> : null}
     </div>
@@ -250,6 +271,7 @@ export function DefinitionDescriptionInput({
   ariaLabel,
   editable,
   held,
+  flashed = false,
   write,
   onRevealKey,
 }: {
@@ -261,6 +283,7 @@ export function DefinitionDescriptionInput({
   ariaLabel: string;
   editable: boolean;
   held: boolean;
+  flashed?: boolean;
   write: WriteField;
   onRevealKey: (key: string) => void;
 }) {
@@ -276,7 +299,11 @@ export function DefinitionDescriptionInput({
   });
 
   return (
-    <div data-definition-field="description">
+    <div
+      data-definition-field="description"
+      style={flashed ? FLASH_STYLE : undefined}
+      className={cn(flashed && "meridian-agent-flash rounded-md")}
+    >
       <textarea
         {...handlers}
         rows={1}

@@ -1,13 +1,15 @@
 import { Trans } from "@lingui/react/macro";
-import type { AgentFinding, AgentPackageStatus } from "@meridian/contracts/agents";
+import type { AgentFiles, AgentFinding, AgentPackageStatus } from "@meridian/contracts/agents";
 import type { Editor } from "@tiptap/core";
+import { useRef } from "react";
 import { cn } from "@/lib/utils";
-import { AGENT_SHELL_OWNED_KEYS, AgentFields } from "./AgentFields";
-import { SKILL_OWNED_KEYS, useAnchoredFindings } from "./anchored-findings";
+import { AgentFields } from "./AgentFields";
+import { AGENT_OWNED_KEYS, SKILL_OWNED_KEYS, useAnchoredFindings } from "./anchored-findings";
 import type { DefinitionKind, ReadableDefinitionReading } from "./definition-reading";
 import { ImportedFileHeader } from "./ImportedFileHeader";
 import { SkillFields } from "./SkillFields";
 import { useFieldWrite } from "./use-field-write";
+import { useFrontmatterFeedback } from "./use-frontmatter-feedback";
 
 export function DefinitionFields({
   projectId,
@@ -17,6 +19,7 @@ export function DefinitionFields({
   kind,
   slug,
   reading,
+  filesQuery,
   status,
   fileFindings,
   editable,
@@ -30,18 +33,22 @@ export function DefinitionFields({
   kind: DefinitionKind;
   slug: string;
   reading: ReadableDefinitionReading;
+  filesQuery: AgentFiles | null;
   status: AgentPackageStatus | undefined;
   fileFindings: readonly AgentFinding[];
   editable: boolean;
   held: boolean;
   onRevealKey: (key: string) => void;
 }) {
+  const containerRef = useRef<HTMLDivElement | null>(null);
   const write = useFieldWrite(editor, kind, slug);
-  const ownedKeys = kind === "skill" ? SKILL_OWNED_KEYS : AGENT_SHELL_OWNED_KEYS;
+  const ownedKeys = kind === "skill" ? SKILL_OWNED_KEYS : AGENT_OWNED_KEYS;
   const anchored = useAnchoredFindings(fileFindings, reading, kind, ownedKeys);
+  const flashedFields = useFrontmatterFeedback({ editor, kind, slug, containerRef });
 
   return (
     <div
+      ref={containerRef}
       data-definition-fields=""
       data-definition-kind={kind}
       data-definition-held={held || undefined}
@@ -62,17 +69,21 @@ export function DefinitionFields({
             findings={anchored}
             editable={editable}
             held={held}
+            flashedFields={flashedFields}
             write={write}
             onRevealKey={onRevealKey}
           />
         ) : (
           <AgentFields
+            projectId={projectId}
             editor={editor}
             slug={slug}
             reading={reading}
+            filesQuery={filesQuery}
             findings={anchored}
             editable={editable}
             held={held}
+            flashedFields={flashedFields}
             write={write}
             onRevealKey={onRevealKey}
           />

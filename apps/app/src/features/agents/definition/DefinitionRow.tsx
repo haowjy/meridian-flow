@@ -1,27 +1,34 @@
 import { Trans } from "@lingui/react/macro";
 import type { AgentFinding } from "@meridian/contracts/agents";
-import type { ReactNode } from "react";
+import type { CSSProperties, ReactNode } from "react";
+import { FLASH_MS } from "@/core/editor/extensions/agent-edit-flash";
 import { cn } from "@/lib/utils";
 import { findingSentence } from "../findings";
+
+const FLASH_STYLE = { "--agent-flash-ms": `${FLASH_MS}ms` } as CSSProperties;
 
 export function DefinitionRow({
   label,
   fieldId,
   htmlFor,
+  flashed = false,
   children,
   className,
 }: {
   label: ReactNode;
   fieldId?: string;
   htmlFor?: string;
+  flashed?: boolean;
   children: ReactNode;
   className?: string;
 }) {
   return (
     <div
       data-definition-field={fieldId}
+      style={flashed ? FLASH_STYLE : undefined}
       className={cn(
         "grid grid-cols-1 gap-y-1 py-2 @lg:grid-cols-[8.5rem_minmax(0,1fr)] @lg:gap-x-4 @lg:gap-y-0 @lg:py-1.5",
+        flashed && "meridian-agent-flash -mx-1.5 rounded-md px-1.5",
         className,
       )}
     >

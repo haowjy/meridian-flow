@@ -300,7 +300,10 @@ keyboard, pointer, drop, or recovery answer.
   margin and the space below the last block: `inline` (a caret in writer
   text), `seam` (between blocks, where a paragraph fits) or `source` (inside a
   code block's text, and only a real code block's: a component block is an
-  object, so a point over it lands at the seam before or after it). Nothing is outside `view.dom`: the ProseMirror node spans
+  object, so a point over it lands at the seam before or after it). Nothing is outside `view.dom`
+  — except `EditorCanvas`'s `lead` slot (used by the Agent/skill definition editor's Fields view
+  above the folded body), where presses beside the form controls reach no landing; presses on and
+  below the body are unchanged. Elsewhere the ProseMirror node spans
   the whole pane and carries the margin as its own padding, so a press or a
   drop anywhere on the pane reaches the walk. A press and a drop read the same
   landing; they differ in what they do with it.

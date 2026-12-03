@@ -1,6 +1,7 @@
 import type { Editor } from "@tiptap/core";
 import { useCallback } from "react";
 import { endUndoStep } from "@/core/editor/editor-history";
+import { FIELD_WRITE_META } from "@/core/editor/extensions/frontmatter-fold";
 import { loadedMars } from "@/lib/mars-schema";
 import {
   type DefinitionKind,
@@ -11,15 +12,19 @@ import {
 } from "./definition-reading";
 import { type FieldChange, fieldWrite } from "./field-write";
 
-export const FIELD_WRITE_META = "frontmatter-field-write";
-
-type Changes =
+export type FieldWriteChanges =
   | readonly FieldChange[]
   | ((reading: ReadableDefinitionReading) => readonly FieldChange[]);
 
-export function useFieldWrite(editor: Editor | null, kind: DefinitionKind, slug: string) {
+export type WriteField = (changes: FieldWriteChanges, options?: { discrete?: boolean }) => boolean;
+
+export function useFieldWrite(
+  editor: Editor | null,
+  kind: DefinitionKind,
+  slug: string,
+): WriteField {
   return useCallback(
-    (changes: Changes, { discrete = true } = {}): boolean => {
+    (changes: FieldWriteChanges, { discrete = true } = {}): boolean => {
       const mars = loadedMars();
       if (!mars || !editor?.isEditable || editor.isDestroyed) return false;
       const node = editor.state.doc.firstChild;

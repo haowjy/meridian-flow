@@ -174,6 +174,7 @@ export function DefinitionEditorView({
             kind={target.kind}
             slug={target.slug}
             reading={view.state.reading}
+            filesQuery={filesQuery}
             status={status}
             fileFindings={fileFindings}
             editable={effectiveEditable}
@@ -186,6 +187,7 @@ export function DefinitionEditorView({
     },
     [
       fileFindings,
+      filesQuery,
       inReview,
       projectId,
       revealKey,

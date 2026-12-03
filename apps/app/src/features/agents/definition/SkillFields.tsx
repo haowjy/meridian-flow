@@ -9,9 +9,7 @@ import { type AnchoredFindings, SKILL_OWNED_KEYS } from "./anchored-findings";
 import { DefinitionRow, FieldFindings, UnaddressableRowNotice } from "./DefinitionRow";
 import { DefinitionDescriptionInput, DefinitionNameInput } from "./DefinitionTextField";
 import type { ReadableDefinitionReading } from "./definition-reading";
-import type { FieldChange } from "./field-write";
-
-type WriteField = (changes: readonly FieldChange[], options?: { discrete?: boolean }) => boolean;
+import type { WriteField } from "./use-field-write";
 
 export function SkillFields({
   editor,
@@ -20,6 +18,7 @@ export function SkillFields({
   findings,
   editable,
   held,
+  flashedFields,
   write,
   onRevealKey,
 }: {
@@ -29,6 +28,7 @@ export function SkillFields({
   findings: AnchoredFindings;
   editable: boolean;
   held: boolean;
+  flashedFields: ReadonlySet<string>;
   write: WriteField;
   onRevealKey: (key: string) => void;
 }) {
@@ -59,6 +59,7 @@ export function SkillFields({
         ariaLabel={t`Name`}
         editable={editable}
         held={held}
+        flashed={flashedFields.has("name")}
         write={write}
         onRevealKey={onRevealKey}
       />
@@ -73,6 +74,7 @@ export function SkillFields({
         ariaLabel={t`Description`}
         editable={editable}
         held={held}
+        flashed={flashedFields.has("description")}
         write={write}
         onRevealKey={onRevealKey}
       />
@@ -84,8 +86,9 @@ export function SkillFields({
         label={<Trans>Agents can load it</Trans>}
         fieldId="model-invocable"
         htmlFor={modelId}
+        flashed={flashedFields.has("model-invocable")}
       >
-        <div className="pt-1">
+        <div className="flex items-center pt-1 max-md:min-h-11 max-md:pt-0 coarse:min-h-11 coarse:pt-0">
           <Switch
             id={modelId}
             checked={fields["model-invocable"]}
@@ -102,8 +105,13 @@ export function SkillFields({
         <FieldFindings findings={findings.get("field:model-invocable")} />
       </DefinitionRow>
 
-      <DefinitionRow label={<Trans>In the / menu</Trans>} fieldId="user-invocable" htmlFor={userId}>
-        <div className="pt-1">
+      <DefinitionRow
+        label={<Trans>In the / menu</Trans>}
+        fieldId="user-invocable"
+        htmlFor={userId}
+        flashed={flashedFields.has("user-invocable")}
+      >
+        <div className="flex items-center pt-1 max-md:min-h-11 max-md:pt-0 coarse:min-h-11 coarse:pt-0">
           <Switch
             id={userId}
             checked={fields["user-invocable"]}
@@ -124,6 +132,7 @@ export function SkillFields({
         reading={reading}
         ownedKeys={SKILL_OWNED_KEYS}
         findings={findings.get("other")}
+        flashed={flashedFields.has("other")}
         onRevealKey={onRevealKey}
       />
     </>

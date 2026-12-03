@@ -563,12 +563,23 @@
   padding-top: 0;
 }
 
+@media (max-width: 47.999rem) {
+  .meridian-editor .ProseMirror.definition-body-prose {
+    --prose-lead: 1rem;
+    --prose-trail: 1rem;
+  }
+}
+
 .meridian-editor .ProseMirror.definition-body-prose pre {
   border: 0;
   border-radius: 0;
   background: transparent;
   padding: 0;
+  max-width: 100%;
   overflow-x: visible;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  word-break: break-word;
   font-family: inherit;
   font-size: calc(1rem * var(--text-scale));
   line-height: var(--prose-leading, 1.7);
@@ -577,6 +588,7 @@
 
 .meridian-editor .ProseMirror.definition-body-prose pre code {
   white-space: pre-wrap;
-  overflow-wrap: break-word;
+  overflow-wrap: anywhere;
+  word-break: break-word;
   font-family: inherit;
 }
