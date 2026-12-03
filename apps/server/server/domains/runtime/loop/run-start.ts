@@ -371,13 +371,11 @@ async function runDrainTurn(
         persistPromptBake: preflight
           ? async () => {
               if (swapBoundary && swapContent) {
-                await rebakeThread(
-                  {
-                    ...deps,
-                    prepared: { bakeContent: swapContent, boundaryTurn: swapBoundary },
-                  },
-                  { threadId: input.threadId, reason: "swap" },
-                );
+                await rebakeThread(deps, {
+                  threadId: input.threadId,
+                  reason: "swap",
+                  prepared: { bakeContent: swapContent, boundaryTurn: swapBoundary },
+                });
                 const saved = await deps.repos.turns.findById(swapBoundary.id);
                 if (!saved) throw new Error("Swap prompt epoch did not write its boundary turn");
                 Object.assign(swapBoundary, saved);

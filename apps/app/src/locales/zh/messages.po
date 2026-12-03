@@ -103,8 +103,10 @@ msgstr ""
 msgid "{0, plural, one {# document, deleted from {location}} other {# documents, deleted from {location}}}"
 msgstr ""
 
+#. placeholder {0}: errors.length
 #. placeholder {0}: trouble.problems.length
 #: src/features/agents/AgentFileState.tsx
+#: src/features/agents/PackageDetailsDialog.tsx
 msgid "{0, plural, one {# error} other {# errors}}"
 msgstr "{0, plural, other {# 个错误}}"
 
@@ -144,7 +146,9 @@ msgid "{0, plural, one {# new file, never saved} other {# new files, never saved
 msgstr ""
 
 #. placeholder {0}: trouble.notes.length
+#. placeholder {0}: warnings.length
 #: src/features/agents/AgentFileState.tsx
+#: src/features/agents/PackageDetailsDialog.tsx
 msgid "{0, plural, one {# note} other {# notes}}"
 msgstr ""
 
@@ -156,6 +160,11 @@ msgstr ""
 #. placeholder {0}: result.results.length
 #: src/features/chat/web-renderers.tsx
 msgid "{0, plural, one {# result} other {# results}}"
+msgstr ""
+
+#. placeholder {0}: changes.length
+#: src/features/agents/PackageDetailsDialog.tsx
+msgid "{0, plural, one {# unsaved change} other {# unsaved changes}}"
 msgstr ""
 
 #. placeholder {0}: card.count
@@ -213,6 +222,11 @@ msgstr ""
 #. placeholder {1}: agent.model ? modelName(models, agent.model) : t`the default model`
 #: src/features/agents/AgentPicker.tsx
 msgid "{0} isn't available now, so replies use {1}."
+msgstr ""
+
+#. placeholder {0}: agent.name
+#: src/features/agents/AgentPicker.tsx
+msgid "{0} models"
 msgstr ""
 
 #. placeholder {0}: dock.more
@@ -277,6 +291,10 @@ msgstr ""
 msgid "{count, plural, one {# change applied. ({trashed} trashed)} other {# changes applied. ({trashed} trashed)}}"
 msgstr ""
 
+#: src/features/project/shell/sidebar/AgentsSource.tsx
+msgid "{count, plural, one {# change} other {# changes}}"
+msgstr ""
+
 #: src/features/chat/DraftDock.tsx
 msgid "{count, plural, one {# document changed} other {# documents changed}}"
 msgstr ""
@@ -314,8 +332,8 @@ msgid "{count, plural, one {# tool} other {# tools}}"
 msgstr ""
 
 #: src/features/project/shell/sidebar/AgentsSource.tsx
-msgid "{count, plural, one {# unavailable} other {# unavailable}}"
-msgstr "{count, plural, other {# 个不可用}}"
+#~ msgid "{count, plural, one {# unavailable} other {# unavailable}}"
+#~ msgstr "{count, plural, other {# 个不可用}}"
 
 #: src/features/draft-review/ReviewStepper.tsx
 msgid "{count} changes"
@@ -524,12 +542,12 @@ msgid "{name} unreachable"
 msgstr ""
 
 #: src/features/project/shell/sidebar/AgentsSource.tsx
-msgid "{name} was removed."
-msgstr ""
+#~ msgid "{name} was removed."
+#~ msgstr ""
 
 #: src/features/project/shell/sidebar/AgentsSource.tsx
-msgid "{name} was removed. Save to stop using it."
-msgstr ""
+#~ msgid "{name} was removed. Save to stop using it."
+#~ msgstr ""
 
 #: src/features/project/shell/sidebar/SourcesBody.tsx
 msgid "{name}, {count} to review"
@@ -729,6 +747,18 @@ msgstr ""
 msgid "A ZIP of Markdown files and folders from this space."
 msgstr "包含此空间内 Markdown 文件和文件夹的 ZIP 压缩包。"
 
+#: src/features/chat/AdaptiveSwapBanner.tsx
+msgid "About {credits} extra credits: {harnessName} reads a shortened copy."
+msgstr ""
+
+#: src/features/chat/AdaptiveSwapBanner.tsx
+msgid "About {credits} extra credits: AI has to reread this chat."
+msgstr ""
+
+#: src/features/chat/AdaptiveSwapBanner.tsx
+msgid "About {credits} extra credits: rereads chat without earlier thinking."
+msgstr ""
+
 #: src/features/project/sharing/AcceptInvitePage.tsx
 msgid "Accept invite"
 msgstr "接受邀请"
@@ -836,6 +866,7 @@ msgid "Add row"
 msgstr ""
 
 #: src/features/agents/PackageChanges.tsx
+#: src/features/agents/PackageDetailsDialog.tsx
 msgid "added"
 msgstr ""
 
@@ -869,7 +900,15 @@ msgid "Agent definition"
 msgstr ""
 
 #: src/features/project/shell/sidebar/AgentsSource.tsx
-msgid "Agent name"
+#~ msgid "Agent name"
+#~ msgstr ""
+
+#: src/features/project/shell/sidebar/AgentsSource.tsx
+msgid "Agent name (all projects)"
+msgstr ""
+
+#: src/features/project/shell/sidebar/AgentsSource.tsx
+msgid "Agent name (this project)"
 msgstr ""
 
 #: src/features/chat/ThreadSwitcherPopover.tsx
@@ -927,8 +966,13 @@ msgid "Alignment applies to paragraphs, headings, and tables."
 msgstr ""
 
 #: src/features/outputs/OutputCommentsTab.tsx
+#: src/features/project/shell/sidebar/AgentsSource.tsx
 msgid "All"
 msgstr "全部"
+
+#: src/features/agents/PackageDetailsDialog.tsx
+msgid "All changes saved"
+msgstr ""
 
 #: src/features/outputs/OutputCommentsTab.tsx
 msgid "All chapters"
@@ -944,6 +988,11 @@ msgstr ""
 
 #: src/features/project/shell/MainTabStrip.tsx
 msgid "All open documents"
+msgstr ""
+
+#: src/features/agents/agents-flat-list.ts
+#: src/features/agents/package-save.ts
+msgid "All projects"
 msgstr ""
 
 #: src/features/project/shell/ProjectMenu.tsx
@@ -977,6 +1026,10 @@ msgstr ""
 
 #: src/features/editor/surfaces/objects/object-menu-items.tsx
 msgid "Alt text"
+msgstr ""
+
+#: src/features/agents/PackageDetailsDialog.tsx
+msgid "Always available"
 msgstr ""
 
 #: src/features/project/shell/sidebar/AgentsSource.tsx
@@ -1219,8 +1272,12 @@ msgid "Browse files"
 msgstr ""
 
 #: src/features/agents/AgentFileState.tsx
-#: src/features/project/shell/sidebar/AgentsSource.tsx
+#: src/features/agents/PackageDetailsDialog.tsx
 msgid "Built-in"
+msgstr ""
+
+#: src/features/agents/PackageDetailsDialog.tsx
+msgid "Built-in (Flow)"
 msgstr ""
 
 #: src/features/agents/BuiltinAgentFileDialog.tsx
@@ -1440,6 +1497,7 @@ msgid "Change work for this chat, currently {name}"
 msgstr ""
 
 #: src/features/agents/PackageChanges.tsx
+#: src/features/agents/PackageDetailsDialog.tsx
 msgid "changed"
 msgstr ""
 
@@ -1486,6 +1544,10 @@ msgstr ""
 
 #: src/features/draft-review/ReviewStepper.tsx
 msgid "Changes in this draft"
+msgstr ""
+
+#: src/features/project/shell/sidebar/AgentsSource.tsx
+msgid "Changes to save"
 msgstr ""
 
 #: src/features/draft-review/DraftFileRow.tsx
@@ -1634,6 +1696,10 @@ msgstr ""
 msgid "Choose Work for new chat, currently {name}"
 msgstr ""
 
+#: src/features/agents/PackageDetailsDialog.tsx
+msgid "Chosen import"
+msgstr ""
+
 #: src/features/connections/ConnectionPanel.tsx
 msgid "Clear"
 msgstr ""
@@ -1650,6 +1716,7 @@ msgstr ""
 #: src/components/app/ViewerDialog.tsx
 #: src/components/ui/dialog.tsx
 #: src/components/ui/sheet.tsx
+#: src/features/agents/PackageDetailsDialog.tsx
 #: src/features/draft-review/ReviewChangesButton.tsx
 #: src/features/import/ImportPanel.tsx
 #: src/features/links/FollowOutcomeContent.tsx
@@ -2652,6 +2719,7 @@ msgstr ""
 #: src/features/editor/surfaces/blocks/block-copy.ts
 #: src/features/editor/surfaces/objects/fence-menu-items.tsx
 #: src/features/editor/surfaces/objects/object-menu-items.tsx
+#: src/features/project/shell/sidebar/AgentsSource.tsx
 #: src/features/project/shell/sidebar/ChatsBody.tsx
 msgid "Delete"
 msgstr ""
@@ -2685,6 +2753,7 @@ msgid "Delete Work"
 msgstr ""
 
 #: src/features/agents/PackageChanges.tsx
+#: src/features/agents/PackageDetailsDialog.tsx
 msgid "deleted"
 msgstr ""
 
@@ -2787,6 +2856,10 @@ msgstr ""
 #: src/features/project/shell/sidebar/TrashSource.tsx
 msgid "Deleting…"
 msgstr "正在删除…"
+
+#: src/features/agents/PackageDetailsDialog.tsx
+msgid "Dependency"
+msgstr ""
 
 #: src/features/editor/surfaces/objects/ObjectFieldPopover.tsx
 msgid "Describe this image for screen readers"
@@ -3100,7 +3173,11 @@ msgid "Expand question"
 msgstr ""
 
 #: src/features/agents/AgentPicker.tsx
-msgid "Experimental"
+#~ msgid "Experimental"
+#~ msgstr ""
+
+#: src/features/agents/AgentPicker.tsx
+msgid "Experimental models"
 msgstr ""
 
 #: src/features/import/import-presentation.ts
@@ -3199,6 +3276,16 @@ msgstr ""
 msgid "Failures"
 msgstr ""
 
+#: src/features/agents/AgentPicker.tsx
+msgid "Favourite"
+msgstr ""
+
+#. placeholder {0}: agent.name
+#. placeholder {0}: option.name
+#: src/features/agents/AgentPicker.tsx
+msgid "Favourite {0}"
+msgstr ""
+
 #: src/features/editor/surfaces/slash/slash-catalog-copy.ts
 msgid "fence"
 msgstr ""
@@ -3247,6 +3334,10 @@ msgstr ""
 #: src/features/import/ImportPanel.tsx
 #: src/features/project/context/ContextEntryActions.tsx
 msgid "Files…"
+msgstr ""
+
+#: src/features/project/shell/sidebar/AgentsSource.tsx
+msgid "Filter by type"
 msgstr ""
 
 #: src/features/outputs/OutputCommentsTab.tsx
@@ -3299,6 +3390,19 @@ msgstr ""
 
 #: src/features/editor/surfaces/objects/ViewerCanvas.tsx
 msgid "Fit"
+msgstr ""
+
+#: src/features/project/shell/sidebar/AgentsSource.tsx
+msgid "Fix these errors and save to use this Agent"
+msgstr ""
+
+#: src/features/project/shell/sidebar/AgentsSource.tsx
+msgid "Fix these errors and save to use this skill"
+msgstr ""
+
+#: src/features/agents/agents-flat-list.ts
+#: src/features/agents/PackageDetailsDialog.tsx
+msgid "Flow"
 msgstr ""
 
 #: src/features/editor/surfaces/slash/slash-catalog-copy.ts
@@ -3373,13 +3477,13 @@ msgid "Hand off from here"
 msgstr ""
 
 #: src/features/agents/AgentPicker.tsx
-msgid "Hand off to"
-msgstr ""
+#~ msgid "Hand off to"
+#~ msgstr ""
 
 #. placeholder {0}: shown.name
 #: src/features/agents/AgentPicker.tsx
-msgid "Hand off to {0}"
-msgstr ""
+#~ msgid "Hand off to {0}"
+#~ msgstr ""
 
 #: src/features/chat/derivation/DeriveTurnActions.tsx
 msgid "Hand off to an Agent"
@@ -3423,7 +3527,6 @@ msgid "Held by pending Work changes"
 msgstr "有待处理的 Work 更改，暂时保留"
 
 #: src/features/agents/AgentFileState.tsx
-#: src/features/project/shell/sidebar/AgentsSource.tsx
 msgid "Hidden"
 msgstr ""
 
@@ -3711,7 +3814,11 @@ msgid "Left"
 msgstr ""
 
 #: src/features/agents/AgentPicker.tsx
-msgid "Less tested, less reliable"
+#~ msgid "Less tested, less reliable"
+#~ msgstr ""
+
+#: src/features/agents/AgentPicker.tsx
+msgid "Less tested, so replies may be less reliable."
 msgstr ""
 
 #: src/features/chat/composer/placeholders.ts
@@ -3899,7 +4006,6 @@ msgid "Loading Works…"
 msgstr ""
 
 #: src/features/agents/AgentFileDialog.tsx
-#: src/features/agents/AgentPicker.tsx
 #: src/features/agents/SavedDiffDialog.tsx
 #: src/features/billing/UsageCard.tsx
 #: src/features/project/context/FolderMenu.tsx
@@ -3912,6 +4018,10 @@ msgstr ""
 #: src/features/public-outputs/PublicOutputRoute.tsx
 #: src/features/public-outputs/VideoExportView.tsx
 msgid "Loading…"
+msgstr ""
+
+#: src/features/agents/PackageDetailsDialog.tsx
+msgid "Location"
 msgstr ""
 
 #: src/features/project/context/ProjectContextRemovalController.tsx
@@ -3994,6 +4104,10 @@ msgstr ""
 msgid "Maximum is {0}."
 msgstr ""
 
+#: src/features/project/shell/sidebar/AgentsSource.tsx
+msgid "MCP servers live in <0>Settings → Connections</0>"
+msgstr ""
+
 #: src/features/account/SettingsDialog.tsx
 #: src/features/agents/AgentPicker.tsx
 msgid "Medium"
@@ -4002,6 +4116,10 @@ msgstr ""
 #: src/features/project/sharing/ShareSpaceDialog.tsx
 msgid "Members"
 msgstr "成员"
+
+#: src/features/agents/PackageDetailsDialog.tsx
+msgid "Membership"
+msgstr ""
 
 #: src/features/chat/composer/Composer.tsx
 #: src/features/editor/SessionEditor.tsx
@@ -4056,6 +4174,10 @@ msgstr "模型"
 msgid "Model for {0}"
 msgstr ""
 
+#: src/features/agents/AgentPicker.tsx
+msgid "Models"
+msgstr ""
+
 #: src/features/editor/chrome/OverlayIconRow.tsx
 #: src/features/editor/surfaces/objects/CodeBlockChips.tsx
 #: src/features/editor/surfaces/objects/ObjectLightbox.tsx
@@ -4068,6 +4190,10 @@ msgstr ""
 
 #: src/features/chat/composer/toolbar/ComposerToolbar.tsx
 msgid "More composer controls"
+msgstr ""
+
+#: src/features/agents/AgentPicker.tsx
+msgid "More models ↓"
 msgstr ""
 
 #: src/features/project/context/entry-drag/drop-choice.ts
@@ -4241,7 +4367,19 @@ msgid "New"
 msgstr ""
 
 #: src/features/project/shell/sidebar/AgentsSource.tsx
-msgid "New Agent"
+#~ msgid "New Agent"
+#~ msgstr ""
+
+#: src/features/project/shell/sidebar/AgentsSource.tsx
+msgid "New Agent in all projects"
+msgstr ""
+
+#: src/features/project/shell/sidebar/AgentsSource.tsx
+msgid "New Agent in this project"
+msgstr ""
+
+#: src/features/project/shell/sidebar/AgentsSource.tsx
+msgid "New Agent or skill"
 msgstr ""
 
 #: src/features/chat/ChatThreadTitle.tsx
@@ -4268,13 +4406,11 @@ msgstr ""
 
 #: src/features/project/context/ContextEntryActions.tsx
 #: src/features/project/context/ContextTreePanel.tsx
-#: src/features/project/shell/sidebar/AgentsSource.tsx
 msgid "New file"
 msgstr ""
 
 #: src/features/project/context/ContextEntryActions.tsx
 #: src/features/project/context/ContextTreePanel.tsx
-#: src/features/project/shell/sidebar/AgentsSource.tsx
 msgid "New folder"
 msgstr ""
 
@@ -4283,8 +4419,8 @@ msgid "New game"
 msgstr "新游戏"
 
 #: src/features/project/shell/sidebar/AgentsSource.tsx
-msgid "New in {address}"
-msgstr ""
+#~ msgid "New in {address}"
+#~ msgstr ""
 
 #: src/features/draft-review/DraftFileRow.tsx
 msgid "New in {place}"
@@ -4304,7 +4440,15 @@ msgid "New session"
 msgstr "新会话"
 
 #: src/features/project/shell/sidebar/AgentsSource.tsx
-msgid "New skill"
+#~ msgid "New skill"
+#~ msgstr ""
+
+#: src/features/project/shell/sidebar/AgentsSource.tsx
+msgid "New skill in all projects"
+msgstr ""
+
+#: src/features/project/shell/sidebar/AgentsSource.tsx
+msgid "New skill in this project"
 msgstr ""
 
 #: src/features/project/context/ExtractToSpaceDialog.tsx
@@ -4325,6 +4469,10 @@ msgstr "下一题"
 
 #: src/features/draft-review/ReviewStepper.tsx
 msgid "Next change"
+msgstr ""
+
+#: src/features/agents/ComposerAgentControl.tsx
+msgid "Next message will reread this chat"
 msgstr ""
 
 #: src/features/project/context/DocumentPropertyValue.tsx
@@ -4353,7 +4501,20 @@ msgid "No Agents match “{0}”."
 msgstr ""
 
 #: src/features/project/shell/sidebar/AgentsSource.tsx
-msgid "No Agents or skills in this space yet."
+#~ msgid "No Agents or skills in this space yet."
+#~ msgstr ""
+
+#. placeholder {0}: search.trim()
+#: src/features/project/shell/sidebar/AgentsSource.tsx
+msgid "No Agents or skills match \"{0}\"."
+msgstr ""
+
+#: src/features/project/shell/sidebar/AgentsSource.tsx
+msgid "No Agents or skills yet."
+msgstr ""
+
+#: src/features/project/shell/sidebar/AgentsSource.tsx
+msgid "No Agents yet."
 msgstr ""
 
 #: src/features/project/work/WorkCollection.tsx
@@ -4495,6 +4656,10 @@ msgstr ""
 msgid "No scratch notes yet."
 msgstr ""
 
+#: src/features/project/shell/sidebar/AgentsSource.tsx
+msgid "No skills yet."
+msgstr ""
+
 #: src/features/outputs/OutputPublishTab.tsx
 msgid "No snapshots published yet."
 msgstr "尚未发布快照。"
@@ -4532,8 +4697,8 @@ msgid "None"
 msgstr ""
 
 #: src/features/project/shell/sidebar/AgentsSource.tsx
-msgid "None of your own yet. Yours show in every space."
-msgstr ""
+#~ msgid "None of your own yet. Yours show in every space."
+#~ msgstr ""
 
 #: src/features/connections/ConnectionPanel.tsx
 #: src/features/connections/ConnectionsSection.tsx
@@ -4718,6 +4883,7 @@ msgstr "仅你可见此对话"
 #: src/features/outputs/output-labels.ts
 #: src/features/outputs/OutputCommentsTab.tsx
 #: src/features/outputs/OutputLinksTab.tsx
+#: src/features/project/shell/sidebar/AgentsSource.tsx
 msgid "Open"
 msgstr "打开"
 
@@ -4764,6 +4930,10 @@ msgstr ""
 #~ msgid "Open a document to read"
 #~ msgstr "打开一个文档以阅读"
 
+#: src/features/project/shell/sidebar/AgentsSource.tsx
+msgid "Open all-projects folder"
+msgstr ""
+
 #: src/features/public-outputs/VideoExportView.tsx
 msgid "Open asset"
 msgstr "打开素材"
@@ -4778,6 +4948,15 @@ msgstr ""
 
 #: src/features/project/routing/ProjectRouteBoundary.tsx
 msgid "Open draft"
+msgstr ""
+
+#: src/features/agents/AgentPicker.tsx
+msgid "Open file"
+msgstr ""
+
+#: src/features/agents/PackageDetailsDialog.tsx
+#: src/features/project/shell/sidebar/AgentsSource.tsx
+msgid "Open folder"
 msgstr ""
 
 #: src/features/editor/surfaces/objects/object-menu-items.tsx
@@ -4808,6 +4987,10 @@ msgstr ""
 
 #: src/features/project/context/viewers/ImageViewer.tsx
 msgid "Open original"
+msgstr ""
+
+#: src/features/project/shell/sidebar/AgentsSource.tsx
+msgid "Open project folder"
 msgstr ""
 
 #: src/features/project/shell/ProjectShell.tsx
@@ -4877,6 +5060,10 @@ msgstr ""
 msgid "Other drafts"
 msgstr ""
 
+#: src/features/agents/AgentPicker.tsx
+msgid "Other models"
+msgstr ""
+
 #: src/features/chat/ask/AskTakeover.tsx
 msgid "Other…"
 msgstr ""
@@ -4918,6 +5105,14 @@ msgstr ""
 msgid "Owner"
 msgstr "所有者"
 
+#: src/features/project/shell/sidebar/AgentsSource.tsx
+msgid "Package details"
+msgstr ""
+
+#: src/features/project/shell/sidebar/AgentsSource.tsx
+msgid "Packages with changes to save"
+msgstr ""
+
 #: src/features/editor/surfaces/toolbar/toolbar-copy.ts
 msgid "Paragraph"
 msgstr ""
@@ -4957,6 +5152,10 @@ msgstr ""
 #: src/features/chat/chat-upload-display.ts
 #: src/features/chat/web-renderers.tsx
 msgid "PDF"
+msgstr ""
+
+#: src/features/agents/PackageDetailsDialog.tsx
+msgid "Pending changes"
 msgstr ""
 
 #: src/features/draft-review/tree-line.ts
@@ -5208,8 +5407,8 @@ msgstr ""
 
 #. placeholder {0}: model.name
 #: src/features/agents/AgentPicker.tsx
-msgid "Reasoning on {0}"
-msgstr ""
+#~ msgid "Reasoning on {0}"
+#~ msgstr ""
 
 #: src/features/billing/BillingPage.tsx
 msgid "Recent activity"
@@ -5281,8 +5480,18 @@ msgstr ""
 msgid "Remove"
 msgstr ""
 
+#. placeholder {0}: agent.name
+#. placeholder {0}: option.name
+#: src/features/agents/AgentPicker.tsx
+msgid "Remove {0} from favourites"
+msgstr ""
+
 #: src/features/connections/ConnectionPanel.tsx
 msgid "Remove connection"
+msgstr ""
+
+#: src/features/agents/AgentPicker.tsx
+msgid "Remove favourite"
 msgstr ""
 
 #: src/features/editor/surfaces/link/LinkForm.tsx
@@ -5299,24 +5508,42 @@ msgid "Remove reference"
 msgstr ""
 
 #: src/features/connections/ConnectionRow.tsx
+#: src/features/project/shell/sidebar/AgentsSource.tsx
 msgid "Removed"
+msgstr ""
+
+#: src/features/agents/PackageDetailsDialog.tsx
+msgid "Removed, awaiting Save"
 msgstr ""
 
 #: src/features/agents/SavedDiffDialog.tsx
 msgid "Removed: "
 msgstr ""
 
+#: src/features/project/shell/sidebar/AgentsSource.tsx
+msgid "Removed: {title}"
+msgstr ""
+
 #: src/features/project/context/ContextEntryActions.tsx
 #: src/features/project/context/ContextTreeRows.tsx
 #: src/features/project/shell/InlineProjectTitle.tsx
+#: src/features/project/shell/sidebar/AgentsSource.tsx
 #: src/features/project/shell/sidebar/ChatsBody.tsx
 msgid "Rename"
+msgstr ""
+
+#: src/features/project/shell/sidebar/AgentsSource.tsx
+msgid "Rename Agent"
 msgstr ""
 
 #: src/features/chat/ChatThreadTitle.tsx
 #: src/features/chat/ThreadSwitcherPopover.tsx
 #: src/features/project/shell/sidebar/ChatsBody.tsx
 msgid "Rename chat"
+msgstr ""
+
+#: src/features/project/shell/sidebar/AgentsSource.tsx
+msgid "Rename skill"
 msgstr ""
 
 #: src/features/project/shell/ProjectMenu.tsx
@@ -5372,6 +5599,18 @@ msgstr ""
 msgid "Replace image"
 msgstr ""
 
+#: src/features/agents/agents-flat-list.ts
+msgid "Replaced by {slug} in all projects"
+msgstr ""
+
+#: src/features/agents/agents-flat-list.ts
+msgid "Replaced by {slug} in Flow"
+msgstr ""
+
+#: src/features/agents/agents-flat-list.ts
+msgid "Replaced by {slug} in this project"
+msgstr ""
+
 #. placeholder {0}: shadowName ?? connection.name
 #: src/features/connections/ConnectionPanel.tsx
 msgid "Replaced by this space's own {0}"
@@ -5417,6 +5656,13 @@ msgstr "回复 {0}"
 
 #: src/features/chat/SpawnReportCard.tsx
 msgid "Report is unavailable"
+msgstr ""
+
+#. placeholder {0}: importInfo.requiredBy.join(", ")
+#. placeholder {0}: requiredBy.join(", ")
+#: src/features/agents/PackageDetailsDialog.tsx
+#: src/features/project/shell/sidebar/AgentsSource.tsx
+msgid "Required by {0}"
 msgstr ""
 
 #: src/features/public-outputs/PublicOutputRoute.tsx
@@ -5652,6 +5898,7 @@ msgstr ""
 
 #: src/features/agents/PackageSave.tsx
 #: src/features/connections/ConnectionPanel.tsx
+#: src/features/project/shell/sidebar/AgentsSource.tsx
 msgid "Save"
 msgstr ""
 
@@ -5660,7 +5907,12 @@ msgid "Save {label}"
 msgstr ""
 
 #: src/features/project/shell/sidebar/AgentsSource.tsx
-msgid "Save all"
+#~ msgid "Save all"
+#~ msgstr ""
+
+#. placeholder {0}: dirtyPackages.length
+#: src/features/project/shell/sidebar/AgentsSource.tsx
+msgid "Save all ({0})"
 msgstr ""
 
 #: src/features/chat/composer/ComposerReferenceMenu.tsx
@@ -5684,6 +5936,10 @@ msgstr "保存选择"
 #: src/features/editor/surfaces/toolbar/toolbar-copy.ts
 msgid "Save this document to a space to add images."
 msgstr "请先将此文档保存到空间，再添加图片。"
+
+#: src/features/project/shell/sidebar/AgentsSource.tsx
+msgid "Save to stop using it"
+msgstr ""
 
 #: src/features/agents/PackageSave.tsx
 #: src/features/agents/SavedDiffDialog.tsx
@@ -5748,6 +6004,10 @@ msgstr ""
 msgid "scene break"
 msgstr ""
 
+#: src/features/agents/PackageDetailsDialog.tsx
+msgid "Scope"
+msgstr ""
+
 #: src/features/links/FollowOutcomeContent.tsx
 #: src/features/project/chat/use-chat-scratch-source.ts
 #: src/features/project/context/use-scratch-trees.ts
@@ -5790,6 +6050,10 @@ msgstr ""
 
 #: src/features/agents/AgentPicker.tsx
 msgid "Search Agents"
+msgstr ""
+
+#: src/features/project/shell/sidebar/AgentsSource.tsx
+msgid "Search Agents and skills"
 msgstr ""
 
 #: src/features/chat/ThreadSwitcherPopover.tsx
@@ -6078,10 +6342,19 @@ msgid "Signed in"
 msgstr "已登录"
 
 #: src/features/project/shell/sidebar/AgentsSource.tsx
-msgid "Skill name"
+#~ msgid "Skill name"
+#~ msgstr ""
+
+#: src/features/project/shell/sidebar/AgentsSource.tsx
+msgid "Skill name (all projects)"
+msgstr ""
+
+#: src/features/project/shell/sidebar/AgentsSource.tsx
+msgid "Skill name (this project)"
 msgstr ""
 
 #: src/features/chat/composer/Composer.tsx
+#: src/features/project/shell/sidebar/AgentsSource.tsx
 msgid "Skills"
 msgstr ""
 
@@ -6141,9 +6414,12 @@ msgstr ""
 msgid "Something went wrong while reading that document."
 msgstr ""
 
+#: src/features/agents/PackageDetailsDialog.tsx
+msgid "Source"
+msgstr ""
+
 #: src/features/agents/AgentFileState.tsx
 #: src/features/outputs/OutputsPage.tsx
-#: src/features/project/shell/sidebar/AgentsSource.tsx
 #: src/features/project/shell/sidebar/AttachSpaceDialog.tsx
 msgid "Space"
 msgstr ""
@@ -6202,6 +6478,11 @@ msgstr ""
 msgid "Start new"
 msgstr "开始新会话"
 
+#: src/features/agents/AgentPicker.tsx
+#: src/features/chat/AdaptiveSwapBanner.tsx
+msgid "Start new chat"
+msgstr ""
+
 #: src/features/editor/SessionEditor.tsx
 msgid "Start writing…"
 msgstr ""
@@ -6216,6 +6497,10 @@ msgstr ""
 
 #: src/features/editor/surfaces/slash/slash-catalog-copy.ts
 msgid "status"
+msgstr ""
+
+#: src/features/agents/PackageDetailsDialog.tsx
+msgid "Status"
 msgstr ""
 
 #: src/features/chat/subagent/SubagentMark.tsx
@@ -6403,6 +6688,14 @@ msgstr ""
 
 #: src/features/chat/command-descriptor.ts
 msgid "Switched Work"
+msgstr ""
+
+#: src/features/chat/AdaptiveSwapBanner.tsx
+msgid "Switching here: {harnessName} reads a shortened copy."
+msgstr ""
+
+#: src/features/chat/AdaptiveSwapBanner.tsx
+msgid "Switching here: AI rereads chat without earlier thinking."
 msgstr ""
 
 #: src/features/chat/thread-controls/control-copy.ts
@@ -6645,6 +6938,10 @@ msgstr ""
 msgid "Thinking"
 msgstr "思考"
 
+#: src/features/agents/AgentPicker.tsx
+msgid "Thinking level"
+msgstr ""
+
 #: src/features/chat/composer/placeholders.ts
 msgid "Thinking out loud?"
 msgstr "边想边说？"
@@ -6685,7 +6982,6 @@ msgstr ""
 msgid "This chapter is temporarily unavailable"
 msgstr ""
 
-#: src/features/agents/AgentPicker.tsx
 #: src/features/project/shell/sidebar/SourcesBody.tsx
 msgid "This chat"
 msgstr ""
@@ -6812,6 +7108,11 @@ msgstr "无法使用这个名称，请换一个。"
 
 #: src/features/chat/composer/Composer.tsx
 msgid "This part of the message can’t hold mentions"
+msgstr ""
+
+#: src/features/agents/agents-flat-list.ts
+#: src/features/agents/package-save.ts
+msgid "This project"
 msgstr ""
 
 #: src/features/public-outputs/EditorialReader.tsx
@@ -7043,7 +7344,6 @@ msgstr ""
 #: src/features/agents/AgentFileState.tsx
 #: src/features/chat/ComposerWorkControl.tsx
 #: src/features/project/DesktopProject.tsx
-#: src/features/project/shell/sidebar/AgentsSource.tsx
 msgid "Unavailable"
 msgstr ""
 
@@ -7187,6 +7487,10 @@ msgstr ""
 msgid "Unsaved"
 msgstr ""
 
+#: src/features/agents/PackageDetailsDialog.tsx
+msgid "Unsaved changes"
+msgstr ""
+
 #: src/features/chat/derivation/SourceChatLink.tsx
 #: src/lib/thread-title.ts
 msgid "Untitled chat"
@@ -7302,8 +7606,8 @@ msgstr ""
 
 #. placeholder {0}: shown.name
 #: src/features/agents/AgentPicker.tsx
-msgid "Use {0}"
-msgstr ""
+#~ msgid "Use {0}"
+#~ msgstr ""
 
 #: src/features/connections/AddConnectionForm.tsx
 msgid "Use in"
@@ -7313,6 +7617,21 @@ msgstr ""
 #: src/features/outputs/OutputPublishTab.tsx
 msgid "Use lowercase letters, numbers, and hyphens for the address."
 msgstr "地址只能包含小写字母、数字和连字符。"
+
+#. placeholder {0}: prev.agentName
+#: src/features/chat/AdaptiveSwapBanner.tsx
+msgid "Use previous {0}"
+msgstr ""
+
+#. placeholder {0}: prev.agentName
+#. placeholder {1}: prev.modelName
+#: src/features/chat/AdaptiveSwapBanner.tsx
+msgid "Use previous {0} / {1}"
+msgstr ""
+
+#: src/features/chat/AdaptiveSwapBanner.tsx
+msgid "Use previous model"
+msgstr ""
 
 #: src/features/connections/ToolChooser.tsx
 msgid "Use these tools"
@@ -7328,6 +7647,10 @@ msgstr ""
 
 #: src/features/chat/command-descriptor.ts
 msgid "Using a connection…"
+msgstr ""
+
+#: src/features/agents/PackageDetailsDialog.tsx
+msgid "Version"
 msgstr ""
 
 #: src/features/outputs/OutputPublishTab.tsx
@@ -7346,13 +7669,18 @@ msgstr "视频导出包"
 #~ msgid "Video Series"
 #~ msgstr ""
 
+#: src/features/agents/AgentPicker.tsx
+#: src/features/agents/ThreadAgentDefinition.tsx
+msgid "View definition"
+msgstr ""
+
 #: src/features/project/shell/WorkspaceNavBody.tsx
 msgid "View spaces"
 msgstr ""
 
 #: src/features/agents/ThreadAgentDefinition.tsx
-msgid "View this chat's Agent definition"
-msgstr ""
+#~ msgid "View this chat's Agent definition"
+#~ msgstr ""
 
 #: src/lib/space-role.ts
 msgid "Viewer"
@@ -7631,6 +7959,10 @@ msgstr ""
 msgid "Your imports in this space"
 msgstr ""
 
+#: src/features/project/shell/sidebar/AgentsSource.tsx
+msgid "Your latest edit has errors; chats use the saved version"
+msgstr ""
+
 #: src/features/chat/UserTurn.tsx
 msgid "Your message"
 msgstr ""
@@ -7673,7 +8005,6 @@ msgstr ""
 
 #: src/features/agents/AgentFileState.tsx
 #: src/features/home/ProjectLibrary.tsx
-#: src/features/project/shell/sidebar/AgentsSource.tsx
 msgid "Yours"
 msgstr "我的空间"
 
