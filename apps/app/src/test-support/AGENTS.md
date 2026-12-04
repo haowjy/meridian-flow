@@ -23,8 +23,8 @@ Use the smallest real tier:
   editor panes use `EditorSurfaceFrame`, because measured chrome and clipping depend on
   its positioned, overflow boundary; a fake stable-layout marker isn't equivalent.
 - Browser-only visibility, measured geometry and clipping belong in a real browser
-  probe, not jsdom. There is no React-root test tier: project chrome is checked by
-  [`apps/app/src/features/project/.context/qa/project-chrome-manual.md`](../features/project/.context/qa/project-chrome-manual.md).
+  probe, not jsdom. There is no React-root test tier: use the
+  [project chrome browser note](../features/project/.context/qa/project-chrome-manual.md).
 
 Shuffle touched suites with multiple seeds. Reset module-level state through
 instance-owned fixtures, keep waits clock-driven, and fix fixture warnings instead of

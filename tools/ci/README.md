@@ -23,12 +23,9 @@ those same named scripts; `pnpm lint` runs the static group via
 `node tools/ci/run-check-group.mjs static`. The test group forwards trailing arguments to that
 script; static and typecheck reject them. New steps automatically join `quality-static` and `pnpm lint`.
 Unsupported chain syntax or a missing isolated/DB step fails explicitly.
-`check:db` stays local; CI's separate `db-tests` job provisions Postgres,
-forces the DB suite, then runs `pnpm test:probes`, the self-contained database probes in
-`tools/qa/probes/` (under a minute, each killed and failed after five), inside a `db-tests` job
-that sets `timeout-minutes: 30`, several times its usual run. Every job sets `timeout-minutes` that
-way. It starts the Postgres server preinstalled on its pinned
-runner image, so it pulls nothing from a registry. Migration checks and the two app boot jobs are unchanged.
+`check:db` stays local; the manually dispatched `db-tests` job starts the dev
+Postgres image, proves migrations from empty, runs the full DB suite, then runs
+the [QA probes selected for manual CI](../qa/AGENTS.md). The job has a 30-minute timeout.
 
 Do not cache `.nx` outputs across Actions runs. The pnpm dependency cache is
 independent. Local target caches include the shared configuration inputs below.

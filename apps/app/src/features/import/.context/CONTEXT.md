@@ -37,4 +37,4 @@ Remember observed root identities across navigation. The bridge expires from
 learning creation, not from the last mount. Reserve the real folder's slot so
 reveal doesn't jump. A historical creation receipt alone never makes a root live.
 
-[Runtime recipe](../../../../../../docs/qa/README.md#import).
+[Browser checks](qa/import.md).

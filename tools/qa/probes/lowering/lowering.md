@@ -6,7 +6,7 @@ changes. No database, dev stack or model call is needed.
 
 ```sh
 pnpm test:probes lowering
-node --import tsx tools/qa/probes/lowering/run.mts --examples
+pnpm test:probes lowering -- --examples
 ```
 
 The named cases assert what the write leaves in the room: comments on adjacent

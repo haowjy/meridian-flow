@@ -134,8 +134,10 @@ and Vitest details:
 [tools/ci/README.md](tools/ci/README.md).
 
 Keep no new test the user didn't ask for (`/testing`); propose one with the risk it guards.
-A test you keep asserts what the code produces, not mocks or call counts. Prefer probes
-in `.context/qa/` beside their code, indexed in [docs/qa](docs/qa/README.md). A `.context/` page that
+A test you keep asserts what the code produces, not mocks or call counts. See the [QA tooling rules](tools/qa/AGENTS.md) for runnable checks. To reach a QA state, use a
+`./mf seed` scenario. Only browser checks stay
+as short notes in `.context/qa/` beside their code, indexed in [docs/qa](docs/qa/README.md).
+A `.context/` page that
 records a redesignable decision may name the tests that pin it; change the decision, change
 those tests.
 

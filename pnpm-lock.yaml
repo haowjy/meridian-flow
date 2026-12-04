@@ -250,9 +250,15 @@ importers:
 
   .:
     devDependencies:
+      '@aws-sdk/client-s3':
+        specifier: ^3.1179.0
+        version: 3.1179.0
       '@biomejs/biome':
         specifier: ^2.6.9
         version: 2.6.9
+      '@meridian/agent-edit':
+        specifier: workspace:*
+        version: link:packages/agent-edit
       '@meridian/contracts':
         specifier: workspace:*
         version: link:packages/contracts
@@ -265,6 +271,9 @@ importers:
       '@meridian/loro-prosemirror':
         specifier: workspace:*
         version: link:packages/loro-prosemirror
+      '@meridian/markup':
+        specifier: workspace:*
+        version: link:packages/markup
       '@meridian/prosemirror-schema':
         specifier: workspace:*
         version: link:packages/prosemirror-schema
@@ -298,12 +307,21 @@ importers:
       loro-crdt:
         specifier: 'catalog:'
         version: 1.18.0
+      loro-protocol:
+        specifier: 'catalog:'
+        version: 0.3.0
       nx:
         specifier: ^24.1.0
         version: 24.1.0(typescript@7.0.2)
       postgres:
         specifier: 'catalog:'
         version: 4.1.1
+      prosemirror-model:
+        specifier: ^1.25.13
+        version: 1.25.13
+      prosemirror-state:
+        specifier: ^1.4.0
+        version: 1.4.4
       tsx:
         specifier: ^4.23.15
         version: 4.23.15

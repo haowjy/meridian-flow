@@ -54,4 +54,4 @@ Undo reads the immutable stored edit of the originating room, not the display
 delta. It removes the write's characters that still stand and puts back what
 it removed, without deleting the writer's later typing. A part below its
 room's cutoff stays in place and the result says so.
-[Write and inverse probe](qa/loro-write.md).
+Run `pnpm test:probes loro-write` to check the write and its inverse.

@@ -41,4 +41,4 @@ Bind ProseMirror to `@meridian/document-model`.
   docs still agree on positions.
 - Destroy the editor before freeing docs; teardown can deliver held batches.
 
-Probes: [round-trip](.context/qa/round-trip.md), [two editors](.context/qa/two-editors.md).
+Changing sync, Undo, or the binding? Run `pnpm test:probes round-trip block-changes-fuzz two-editors`.

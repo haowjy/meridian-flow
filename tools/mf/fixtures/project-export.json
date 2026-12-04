@@ -1,0 +1,45 @@
+{
+  "overwrite": true,
+  "works": ["QA Export A", "QA Export B"],
+  "docs": [
+    {
+      "uri": "manuscript/QA Export/Chapter",
+      "text": "---\nstatus: draft\n---\n\nRead [the note](../../kb/QA%20Export/Note)."
+    },
+    {
+      "uri": "kb/QA Export/Note",
+      "text": "See [the chapter](../../manuscript/QA%20Export/Chapter)."
+    },
+    {
+      "uri": "kb/QA Export/Case",
+      "text": "Uppercase."
+    },
+    {
+      "uri": "kb/QA Export/case",
+      "text": "Lowercase."
+    },
+    {
+      "uri": ".meridian/scratch/Note A",
+      "text": "First Work.",
+      "work": "QA Export A"
+    },
+    {
+      "uri": ".meridian/scratch/Note B",
+      "text": "Second Work.",
+      "work": "QA Export B"
+    }
+  ],
+  "threads": [
+    {
+      "title": "Export A",
+      "work": "QA Export A"
+    },
+    {
+      "title": "Export B",
+      "work": "QA Export B"
+    },
+    {
+      "title": "Export No Work"
+    }
+  ]
+}

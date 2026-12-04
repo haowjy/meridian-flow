@@ -21,3 +21,5 @@ and [Markdown and schema rules](.context/document-authority-and-schema.md).
   against both content and location stamps taken before reading the room.
 - A press writes tree records through the list store under all selected Space keys; it
   never updates tree rows. Preserve [Discard and Trash semantics](.context/press.md#discard-and-what-goes-to-trash).
+
+Changing draft review or Undo reply? Run `pnpm test:probes work-drafts press-on-the-stack turn-restore-on-the-stack` with local Postgres and an owned mock stack.

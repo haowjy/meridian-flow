@@ -1,0 +1,40 @@
+{
+  "overwrite": true,
+  "works": ["QA Tree"],
+  "docs": [
+    {
+      "uri": "manuscript/QA Tree/First",
+      "text": "First starts here."
+    },
+    {
+      "uri": "manuscript/QA Tree/Second",
+      "text": "Second starts here."
+    },
+    {
+      "uri": "manuscript/QA Tree/Nested/Third",
+      "text": "Third starts here."
+    },
+    {
+      "uri": "manuscript/QA Tree/Blank",
+      "text": ""
+    },
+    {
+      "uri": "kb/QA Tree/Nested/Note",
+      "text": "Knowledge file."
+    },
+    {
+      "uri": ".meridian/scratch/Nested/Note",
+      "text": "Work Scratch.",
+      "work": "QA Tree"
+    }
+  ],
+  "threads": [
+    {
+      "title": "Tree scratch",
+      "work": "QA Tree"
+    },
+    {
+      "title": "Tree fork"
+    }
+  ]
+}
