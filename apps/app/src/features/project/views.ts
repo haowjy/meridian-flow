@@ -53,18 +53,18 @@ export function useOwnerDraftRows(projectId: string, draftId: string | null): Ro
 }
 
 export function shownDraft(input: {
-  pin: DraftPin | undefined;
+  documentView: ReturnType<typeof readDocumentView>;
   scopeDraftId: string | null;
   documentId: string;
   choice: TreeVersionChoice;
   standing?: DocumentStanding;
 }): DraftPin | undefined {
-  const { pin, scopeDraftId } = input;
+  const { documentView, scopeDraftId } = input;
   if (input.standing?.kind === "in-draft") {
     const { draftId } = input.standing;
     return { draftId, itemKey: draftItemKey(draftId as DraftId, input.documentId as DocumentId) };
   }
-  if (pin && pin.draftId !== scopeDraftId) return pin;
+  if (documentView) return documentView.pin;
   if (!scopeDraftId || input.choice !== "draft") return undefined;
   const itemKey = draftItemKey(scopeDraftId, input.documentId as DocumentId);
   return { draftId: scopeDraftId, itemKey };
@@ -77,14 +77,13 @@ export function useShownDraft(
   const scopeDraftId = useScopeDraftOwner(projectId).draftId || null;
   const standings = useProjectStandings();
   const standingProjectOf = useStandingProjectOf(projectId);
-  // Re-made when the toggle moves, and reads it when called: an address's arrival writes the
-  // toggle in the same commit as the follow that calls this.
+  // Address arrival can set a pin in the same commit as the follow that calls this.
   const choice = useTreeVersionChoice(accountId, projectId);
   return useCallback(
     (documentId, mountAlias) => {
       const standingProjectId = standingProjectOf(mountAlias);
       return shownDraft({
-        pin: readDocumentView(accountId, projectId, documentId).pin,
+        documentView: readDocumentView(accountId, projectId, documentId),
         scopeDraftId,
         documentId,
         choice: readTreeVersionChoice(accountId, projectId),
@@ -108,7 +107,7 @@ export function useDocumentPaint(projectId: string, document: OpenDocument | nul
   const choice = useTreeVersionChoice(accountId, projectId);
   const pin =
     documentId && !liveOnly
-      ? shownDraft({ pin: stored.pin, scopeDraftId, documentId, choice, standing })
+      ? shownDraft({ documentView: stored, scopeDraftId, documentId, choice, standing })
       : undefined;
   const pinOwner = pin?.draftId;
   const pinItem = pin?.itemKey;

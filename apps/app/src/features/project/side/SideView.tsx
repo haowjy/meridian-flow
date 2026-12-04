@@ -87,7 +87,7 @@ function useDescriptions(projectId: string, documentId: string | null): Descript
   const queryClient = useQueryClient();
   const shownOf = useShownDraft(projectId);
   // shownOf reads the store without subscribing: this keeps a foreign pin's change re-rendering.
-  const { pin: storedPin } = useDocumentView(accountId, projectId, documentId);
+  const storedPin = useDocumentView(accountId, projectId, documentId)?.pin;
   const describeDocument = useCallback(
     async (documentId: string, workId?: string) => {
       const pin = shownOf(documentId);

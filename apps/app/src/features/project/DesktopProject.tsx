@@ -250,7 +250,6 @@ export function DesktopProject(props: ReviewScopedProjectProps) {
             editorWorkId={props.editorWorkId}
             chatThreadId={chatOnScreen}
             contextLive={props.contextLive}
-            activeDocument={mainTab}
           />
         </SidebarOver>
       ),

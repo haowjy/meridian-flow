@@ -131,11 +131,10 @@ history was cut), Undo does not reconstruct it.
 
 ## A Work's drafts
 
-A Work holds several drafts; a chat writes into its thread's (`Thread.draftId`). Both version
-chips, the sidebar's and a document's, draw them from `useWorkDraftMenu` (`work-draft-menu.tsx`),
-and name the draft on screen the same way when there are several: `+ New draft` and `Delete
-draft`, each a command of `client/query/draft-commands.ts` laid over the server's list until a read
-has it. The draft the shell shows is remembered per tab (`useShownWorkDraft`); Delete goes back to
+A Work holds several drafts; a chat writes into its thread's (`Thread.draftId`). The sidebar and
+page versions share the same draft rows (`workDraftVersions`), but a page pick pins only that
+document. The sidebar menu (`useWorkDraftMenu`) offers `New draft` and `Delete draft`, commands
+laid over the server's list until a read has them. The draft the shell shows is remembered per tab (`useShownWorkDraft`); Delete goes back to
 Live, and its result appears on main's document or Recently opened. Undo restores the draft
 without switching the editor back to it. With several drafts the Changes list has a
 heading per draft and its `Discard all` · `Apply all` presses the Work. The tab reads every draft's

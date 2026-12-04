@@ -8,6 +8,7 @@ import {
   useProjectScope,
   useShownWorkDraft,
   writeProjectScope,
+  writeTreeVersionChoice,
 } from "@/client/project-shell/store";
 import { useWorkDrafts, type WorkDraftsState } from "@/client/query/draft-commands";
 import { useWorks } from "@/client/query/useWorks";
@@ -47,8 +48,14 @@ export function useWorkScope(projectId: string) {
   const setWorkId = useCallback(
     (id: string) => {
       if (id === workId) return;
-      const draftId = id === noWorkId ? null : workDraftId(works, id);
-      enterScope(queryClient, accountId, projectId, draftId, null);
+      const state = workStateIn(works, id);
+      const work = state.kind !== "unknown" && !state.work.isNoWork ? state.work : null;
+      enterScope(queryClient, accountId, projectId, work?.draftId ?? null);
+      writeTreeVersionChoice(
+        accountId,
+        projectId,
+        work?.defaultAiWriteMode === "draft" ? "draft" : "live",
+      );
       writeProjectScope(accountId, projectId, id === noWorkId ? NO_SCOPE : id);
     },
     [queryClient, accountId, projectId, noWorkId, workId, works],
@@ -59,7 +66,6 @@ export function useWorkScope(projectId: string) {
 export function useScopeDraftOwner(projectId: string): {
   work: Work | null;
   draftId: string;
-  known: boolean;
   workDrafts: WorkDraftsState;
 } {
   const accountId = useAccountId();
@@ -79,14 +85,5 @@ export function useScopeDraftOwner(projectId: string): {
         work?.draftId ??
         (workId ? catalog.creations.get(workId)?.work.draftId : undefined) ??
         "");
-  const known = workId !== null;
-  return useMemo(() => ({ work, draftId, known, workDrafts }), [work, draftId, known, workDrafts]);
-}
-
-function workDraftId(works: ReturnType<typeof useWorks>, id: string): string | null {
-  return (
-    works.works?.find((work) => work.id === id)?.draftId ??
-    works.creations.get(id)?.work.draftId ??
-    null
-  );
+  return useMemo(() => ({ work, draftId, workDrafts }), [work, draftId, workDrafts]);
 }

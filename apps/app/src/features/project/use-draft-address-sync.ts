@@ -8,14 +8,8 @@ import {
   setDocumentView,
   useDocumentView,
 } from "@/client/project-shell/document-views";
-import { writeTreeVersionChoice } from "@/client/project-shell/store";
 import type { DraftAddressAdmission } from "./use-review-mode";
-import { useScopeDraftOwner } from "./use-work-scope";
 import { useShownDraft } from "./views";
-
-function samePin(a: DraftPin | null | undefined, b: DraftPin | null | undefined): boolean {
-  return a?.draftId === b?.draftId && a?.itemKey === b?.itemKey;
-}
 
 const inheritedArrivals = new WeakMap<RouterHistory, Map<string, string>>();
 
@@ -69,7 +63,6 @@ export function useDraftAddressSync({
   const arrived = useRef<string | undefined>(undefined);
   const shownOf = useShownDraft(projectId);
   const stored = useDocumentView(accountId, projectId, documentId ?? null);
-  const scopeDraftId = useScopeDraftOwner(projectId).draftId || null;
 
   useLayoutEffect(() => {
     // A withdrawal supplies a new version for an identity this history entry already holds.
@@ -79,12 +72,9 @@ export function useDraftAddressSync({
     arrived.current = locationKey;
     const next =
       address.itemKey && draftOwner ? { draftId: draftOwner, itemKey: address.itemKey } : null;
-    if (next && next.draftId === scopeDraftId)
-      writeTreeVersionChoice(accountId, projectId, "draft");
-    const current = readDocumentView(accountId, projectId, documentId).pin;
-    if (samePin(next, current) || (!next && !current)) return;
-    setDocumentView(accountId, projectId, documentId, next ? { pin: next } : { version: "live" });
-  }, [documentId, locationKey, draftOwner, address, accountId, projectId, scopeDraftId]);
+    if (!next && !readDocumentView(accountId, projectId, documentId)?.pin) return;
+    setDocumentView(accountId, projectId, documentId, next ? { pin: next } : null);
+  }, [documentId, locationKey, draftOwner, address, accountId, projectId]);
 
   useEffect(() => {
     if (!documentId || arrived.current !== locationKey) return;

@@ -164,10 +164,19 @@ file to reveal the mounts, then drop on an editable mount to copy there. Hoverin
 brings the home Space's tree back for a copy in the other direction. Scratch, Unfiled (with its
 count) and Trash are quiet rows at the foot. Scratch is the picked named Work's
 notes, one more tree source over that Work's tree; under No Work there is none, and a chat's
-notes stay in its Files menu. The shown pane follows main's item: a document's tree (Your files for `~/spaces/me/`, Attached spaces for other mounted documents), Unfiled,
-Scratch for a note of the picked Work, Trash for a deleted one, the Chat list for a chat, unless
-Changes is on show. A document the sidebar doesn't list (another Work's note, a chat's) leaves the
-pane where it is. Widths are per slot; the sidebar and the side panel each have one open/closed
+notes stay in its Files menu.
+
+**The sidebar owns its picked Work, Live/Draft choice, and section.** Before changing any
+of them, ask: did the writer ask to change the sidebar? A sidebar pick or chip does; so
+does a command with a named sidebar destination, such as Show in folder or Show more
+in the sidebar from the chat's draft dock. Clicking a sidebar row opens its item in main.
+Opening a chat or document, following a draft review link, changing the page's version
+or the composer's write mode, and following a chapter back into Draft on Undo never
+rescope the sidebar. Main may mark its row and expand its ancestors in the section and
+tree already showing; it doesn't switch sections or versions to find the row. See
+[Sidebar version](tree-version-state-machine.md) for how sidebar picks drive page versions.
+
+Widths are per slot; the sidebar and the side panel each have one open/closed
 preference for every kind of main. Preferences hydrate before the desktop component
 mounts, and `ProjectView` gates the mount rather than placing a conditional between hooks. One
 merged layout subscription is the only whole-preferences subscription.
@@ -303,17 +312,16 @@ header projections but never decide the body identity or reject a subagent.
 
 ## Document review state
 
-What a document paints is its document view (`client/project-shell/document-views.ts`), keyed by
-document id per account and project in session storage. A pin to a draft outside the scope
-takes precedence; otherwise the shell's [Live/Draft choice](tree-version-state-machine.md) picks
-the room. Draft paints the scope's fork even if no changes are listed, so typing there starts a
-draft edit. A scope change ends pins to another owner's draft and takes on the new scope's
-choice (`enterScope`). A page only a draft holds stays on it.
+A document remembers its explicit Live choice or draft pin by document id per account
+and project in session storage (`client/project-shell/document-views.ts`). A chapter
+withdrawn from Live follows the draft that still holds it; otherwise its own choice
+wins, with the [sidebar version](tree-version-state-machine.md) as the default. A Work
+pick clears unrelated overrides while keeping draft-only chapters on their drafts.
 
 Every document host (main, the side, the phone) has its own review (`DocumentReview.tsx`); its
 Review changes is `useHostReviewMode`, read from main's address or the side's stored slot. Only a
-host on screen reviews: a host that is not showing (the kept document, a closed side) paints no
-draft and writes no pin. That keeps one review per document, and Discard
+host on screen reviews: a host that is not showing (the kept document, a closed side) keeps
+its room binding but shows no review controls and writes no pin. That keeps one review per document, and Discard
 writes into the issuing host's own editor, whose Undo takes it back.
 
 Main's address and main's view stay in step (`use-draft-address-sync.ts`): an address arriving by

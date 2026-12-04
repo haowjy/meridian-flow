@@ -277,8 +277,8 @@ msgstr "{0} models"
 
 #. placeholder {0}: dock.more
 #: src/features/chat/DraftDock.tsx
-msgid "{0} more in this Work"
-msgstr "{0} more in this Work"
+#~ msgid "{0} more in this Work"
+#~ msgstr "{0} more in this Work"
 
 #. placeholder {0}: selected.size
 #. placeholder {1}: review.items.length
@@ -6758,6 +6758,11 @@ msgstr "Shared with space"
 #: src/features/import/ImportPanel.tsx
 msgid "Show"
 msgstr "Show"
+
+#. placeholder {0}: dock.more
+#: src/features/chat/DraftDock.tsx
+msgid "Show {0} more in the sidebar"
+msgstr "Show {0} more in the sidebar"
 
 #: src/features/project/mobile/MobileProject.tsx
 msgid "Show {sheetName}"

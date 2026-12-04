@@ -56,7 +56,6 @@ import { useDeleteContextEntries } from "../../context/use-delete-context-entrie
 import { useScopeScratchSource } from "../../context/use-scratch-trees";
 import { useItemLauncher } from "../../review-launch";
 import { useChatNavigation } from "../../routing/chat-navigation";
-import { useTrashNavigation } from "../../routing/ProjectNavigationContext";
 import { useShellTreeVersion } from "../../tree-version";
 import { useOptionalMainItem, useShownDraft } from "../../views";
 import { AgentsSource } from "./AgentsSource";
@@ -453,8 +452,6 @@ export function SourcesBody({
   editorWorkId,
   chatThreadId,
   contextLive,
-  activeScheme: mainScheme,
-  activeWorkId,
   onSelectFile,
   onPicked,
 }: Omit<
@@ -473,15 +470,10 @@ export function SourcesBody({
   | "closeAgentFolders"
 > & {
   contextLive: boolean;
-  activeScheme: ProjectContextTreeScheme | null;
-  activeWorkId: string | null;
 }) {
   const { personalMount } = useSpaceMounts(projectId);
   const scratchWorkId = useScopeScratchSource(projectId)?.owner.workId ?? null;
   const scratchWritable = useWorkState(projectId, scratchWorkId).kind !== "ended";
-  const listed =
-    mainScheme !== "scratch" || (scratchWorkId !== null && activeWorkId === scratchWorkId);
-  const activeScheme = listed ? mainScheme : null;
   const mainView = useOptionalMainItem();
   const main = mainView?.item;
   const activeDocumentId = main?.kind === "document" ? main.documentId : null;
@@ -500,25 +492,12 @@ export function SourcesBody({
       return { ...current, [nodeId]: area };
     });
   }, []);
-  const mainChat = useChatNavigation().display;
-  const mainChatKey = mainChat
-    ? mainChat.kind === "thread"
-      ? mainChat.threadId
-      : mainChat.kind
-    : null;
-  const mountSource = (alias: string): SourceKey =>
-    alias === PERSONAL_SPACE_ALIAS ? (personalMount !== null ? "personal" : "space") : "attached";
-  const [picked, setPicked] = useState<PickedSource>(() => ({
-    key: activeMountAlias !== null ? mountSource(activeMountAlias) : mainChat ? "chat" : "space",
-  }));
+  const [picked, setPicked] = useState<PickedSource>({ key: "chat" });
   const shownRef = useRef(picked.key);
   shownRef.current = picked.key;
   const follow = useCallback((key: SourceKey) => {
     setPicked((current) => (current.key === key ? current : { key }));
   }, []);
-  useEffect(() => {
-    if (mainChatKey) follow("chat");
-  }, [mainChatKey, follow]);
   const asked = useSidebarTabs((state) => state.asked);
   const settle = useSidebarTabs((state) => state.settle);
   useEffect(() => {
@@ -528,10 +507,6 @@ export function SourcesBody({
     });
     settle();
   }, [asked, settle, personalMount]);
-  const trashShown = useTrashNavigation().shown;
-  useEffect(() => {
-    if (trashShown) follow("trash");
-  }, [trashShown, follow]);
   const creating = useOptionalTreeCreation()?.request;
   const creatingScheme = creating && isTreeKey(creating.scheme) ? creating.scheme : null;
   const creatingMountAlias = creating?.mountAlias ?? null;
@@ -557,11 +532,7 @@ export function SourcesBody({
   const source =
     (picked.key === "scratch" && !scratchWorkId) ||
     (picked.key === "personal" && personalMount === null)
-      ? mainChat
-        ? "chat"
-        : activeMountAlias !== null
-          ? mountSource(activeMountAlias)
-          : (tabs.find((key) => key === activeScheme) ?? "space")
+      ? "space"
       : picked.key;
   if (source !== picked.key) setPicked({ key: source });
   const showAgentFolders = source === picked.key && picked.showAgentFolders === true;
@@ -587,21 +558,6 @@ export function SourcesBody({
     enabled: contextLive && personalMount !== null,
     version,
   });
-  const mainTree = activeScheme && isTreeKey(activeScheme) ? activeScheme : null;
-  const activePath =
-    mainTree && activeDocumentId
-      ? (catalogs[mainTree].tree?.findDocument(activeDocumentId)?.path ?? null)
-      : null;
-  const mountedDocumentId = activeMountAlias !== null ? activeDocumentId : null;
-  useEffect(() => {
-    if (activeMountAlias !== null) follow(mountSource(activeMountAlias));
-  }, [activeMountAlias, mountedDocumentId, personalMount, follow]);
-  useEffect(() => {
-    if (activeMountAlias !== null || !mainTree) return;
-    if (activePath === null && (mainTree === "home" || mainTree === "space")) return;
-    const next = sourceShowing(mainTree, activePath ?? "", shownRef.current);
-    if (next) follow(next);
-  }, [activeMountAlias, mainTree, activePath, follow]);
   const [revealedFolder, setRevealedFolder] = useState<TreeReveal | null>(null);
   useEffect(() => subscribeTreeReveal(setRevealedFolder), []);
   useEffect(() => {

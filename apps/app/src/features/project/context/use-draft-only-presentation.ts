@@ -8,7 +8,7 @@ export type DocumentLiveness = "live" | "draft-only" | "pending";
 export function useDocumentLiveness(projectId: string, tab: OpenDocument | null): DocumentLiveness {
   const accountId = useAccountId();
   const view = useDocumentView(accountId, projectId, tab?.documentId ?? null);
-  const pin = tab?.kind === "tracked" ? view.pin : undefined;
+  const pin = tab?.kind === "tracked" ? view?.pin : undefined;
   const rows = useOwnerDraftRows(projectId, pin?.draftId ?? null);
   const row = pin ? rows.rows.find((candidate) => candidate.itemKey === pin.itemKey) : undefined;
   if (!pin) return "live";

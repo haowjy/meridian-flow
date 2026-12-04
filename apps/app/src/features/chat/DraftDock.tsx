@@ -100,7 +100,7 @@ export function DraftDock({ dock }: { dock: DraftDockModel }) {
             className="text-button flex items-center text-xs coarse:min-h-11"
             onClick={dock.showChanges}
           >
-            <Trans>{dock.more} more in this Work</Trans>
+            <Trans>Show {dock.more} more in the sidebar</Trans>
           </button>
         </div>
       ) : null}

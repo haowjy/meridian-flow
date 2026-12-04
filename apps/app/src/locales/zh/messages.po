@@ -277,8 +277,8 @@ msgstr ""
 
 #. placeholder {0}: dock.more
 #: src/features/chat/DraftDock.tsx
-msgid "{0} more in this Work"
-msgstr ""
+#~ msgid "{0} more in this Work"
+#~ msgstr ""
 
 #. placeholder {0}: selected.size
 #. placeholder {1}: review.items.length
@@ -6758,6 +6758,11 @@ msgstr "与空间共享"
 #: src/features/import/ImportPanel.tsx
 msgid "Show"
 msgstr ""
+
+#. placeholder {0}: dock.more
+#: src/features/chat/DraftDock.tsx
+msgid "Show {0} more in the sidebar"
+msgstr "在侧栏查看另外 {0} 项"
 
 #: src/features/project/mobile/MobileProject.tsx
 msgid "Show {sheetName}"

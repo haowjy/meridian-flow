@@ -24,8 +24,6 @@ export type NavigationDrawerProps = {
   titleEdit: ProjectTitleEdit;
   editorWorkId: string | null;
   contextLive: boolean;
-  activeContextScheme: ProjectContextTreeScheme | null;
-  activeContextWork: string | null;
   chatThreadId: string | null;
 };
 
@@ -37,8 +35,6 @@ export function NavigationDrawer({
   titleEdit,
   editorWorkId,
   contextLive,
-  activeContextScheme,
-  activeContextWork,
   chatThreadId,
 }: NavigationDrawerProps) {
   const openDocument = useOpenProjectDocument(projectId);
@@ -127,8 +123,6 @@ export function NavigationDrawer({
                   editorWorkId={editorWorkId}
                   chatThreadId={chatThreadId}
                   contextLive={contextLive}
-                  activeScheme={activeContextScheme}
-                  activeWorkId={activeContextWork}
                   onSelectFile={handleSelectFile}
                   scopeWorkId={scope.workId}
                   onPicked={() => onOpenChange(false)}
