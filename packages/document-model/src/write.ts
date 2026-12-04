@@ -86,12 +86,8 @@ export class StructureWriter {
       inMap(structure, overrideMap(name), (map) => map.set(key, value as never));
   }
 
-  remove(
-    id: BlockId,
-    at = this.view.order(id) as string,
-    saw?: (key: TextDocKey) => DocVersion | undefined,
-  ): void {
-    this.set("order", id, encodeRemoval(this.removal(id, at, saw)));
+  remove(id: BlockId): void {
+    this.set("order", id, encodeRemoval(this.removal(id)));
   }
 
   removal(

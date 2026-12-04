@@ -26,6 +26,7 @@ export interface Removal {
   at: string;
   seen: ReadonlyMap<DocKey, DocVersion>;
   discarded?: true;
+  keepCaret?: false;
 }
 
 /**
@@ -41,6 +42,7 @@ type StoredRemoval = {
   at?: unknown;
   seen?: Record<DocKey, Record<PeerId, number>>;
   discarded?: unknown;
+  keepCaret?: unknown;
 };
 
 export function removalOf(value: unknown): Removal | null {
@@ -51,11 +53,12 @@ export function removalOf(value: unknown): Removal | null {
   } catch {
     return null;
   }
-  const { at, seen, discarded } = parsed;
+  const { at, seen, discarded, keepCaret } = parsed;
   if (!isOrderKey(at) || seen === null || typeof seen !== "object") return null;
   return {
     at,
     discarded: discarded === true ? true : undefined,
+    keepCaret: keepCaret === false ? false : undefined,
     seen: new Map(
       Object.entries(seen).map(([key, version]) => [
         key as DocKey,
@@ -65,10 +68,11 @@ export function removalOf(value: unknown): Removal | null {
   };
 }
 
-export const encodeRemoval = ({ at, seen, discarded }: Removal): string =>
+export const encodeRemoval = ({ at, seen, discarded, keepCaret }: Removal): string =>
   JSON.stringify({
     at,
     discarded,
+    keepCaret,
     seen: Object.fromEntries([...seen].map(([key, version]) => [key, Object.fromEntries(version)])),
   });
 

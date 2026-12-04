@@ -132,12 +132,16 @@ export function putBackValues(
     const writer = new StructureWriter(docs, wrote ? new StructureView(docs) : read);
     for (const { name, key, at, value, removal } of removals) {
       const saw = sawOf(docs, writer.view, key, text.read, removal?.seen);
+      const record = writer.removal(key, at ?? undefined, saw);
+      const renewed = encodeRemoval({
+        ...record,
+        discarded: removal?.discarded,
+        keepCaret: options.by && "press" in options.by ? false : removal?.keepCaret,
+      });
       if (!removal) {
-        writer.remove(key, at ?? undefined, saw);
+        writer.set("order", key, renewed);
         continue;
       }
-      const record = writer.removal(key, removal.at, saw);
-      const renewed = encodeRemoval({ ...record, discarded: removal.discarded });
       const gated = discardedOverrideOf(value);
       const side = gated?.closed === shownOverrideOf(structure, value) ? "closed" : "reopen";
       const updated = gated ? { ...gated, [side]: renewed } : renewed;

@@ -57,7 +57,9 @@ A Meridian document as Loro docs, shared by the browser, the server and agent-ed
   holder sends and saves it like a local write (`encodeChanges`). A restore only sets `order` back
   to the record's key: a block a split or a join copied can then show beside its copy, which the
   writer deletes. They are the doors for incoming batches; never import into one of its docs directly. `removals.ts` holds the rule's functions; `UNTRACKED_ORIGIN` commits keep them out of
-  every Undo history. Never move the record into a second map: an Undo can then delete it while
+  every Undo history. A press inverse sets `keepCaret: false` on removals: the editor does not
+  display the removed block as a place to keep typing. The unread-text rule still applies.
+  Never move the record into a second map: an Undo can then delete it while
   another peer's removal stands.
 - A batch is an envelope of `(docKey, bytes)` (`encodeEnvelope`); a room's version is the same
   shape with version vectors (`encodeRoomVersion`). In code a version is plain peer counters
