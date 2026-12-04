@@ -7,13 +7,11 @@ import {
   type ReactNode,
   useCallback,
   useContext,
-  useLayoutEffect,
   useMemo,
-  useRef,
   useSyncExternalStore,
 } from "react";
 import { useAccountId, useDraftCommandOwner } from "@/client/account/account-context";
-import { enterScope } from "@/client/project-shell/document-views";
+import { enterScope, followSidebarVersion } from "@/client/project-shell/document-views";
 import {
   useTreeVersionChoice,
   writeShownWorkDraft,
@@ -88,8 +86,6 @@ export function useDraftTreeVersion(
   return draftId ? draftTreeVersion(draftId, lifecycle) : null;
 }
 
-const NO_OWNER = "none";
-
 export function useDraftsTreeChanges(
   projectId: string,
   versions: readonly TreeVersion[],
@@ -123,28 +119,9 @@ export function TreeVersionProvider({
   children: ReactNode;
 }) {
   const accountId = useAccountId();
-  const { draftId, work, known, workDrafts } = useScopeDraftOwner(projectId);
-  const writesLive = work?.defaultAiWriteMode !== "draft";
+  const { draftId, work, workDrafts } = useScopeDraftOwner(projectId);
   const queryClient = useQueryClient();
-  const ownerKey = known ? draftId || NO_OWNER : "";
   const pickedId = work?.id ?? null;
-  const owner = useRef({ key: ownerKey, work: pickedId, writesLive });
-  useLayoutEffect(() => {
-    if (!ownerKey) return;
-    const before = owner.current;
-    const enters = writesLive ? "live" : "draft";
-    if (before.key && before.key !== ownerKey)
-      enterScope(
-        queryClient,
-        accountId,
-        projectId,
-        ownerKey === NO_OWNER ? null : ownerKey,
-        pickedId !== null && before.work === pickedId ? null : enters,
-      );
-    else if (before.key && before.writesLive !== writesLive)
-      writeTreeVersionChoice(accountId, projectId, enters);
-    owner.current = { key: ownerKey, work: pickedId, writesLive };
-  }, [queryClient, accountId, projectId, ownerKey, pickedId, writesLive]);
   const drafts = useOwnerDrafts(projectId, draftId);
   const { draftId: listedDraft, fileForDocument } = drafts;
   const { data: rows } = drafts;
@@ -184,21 +161,29 @@ export function TreeVersionProvider({
   const version = showing === "draft" && draftVersion ? draftVersion : LIVE_VERSION;
 
   const show = useCallback(
-    (next: "live" | "draft") => writeTreeVersionChoice(accountId, projectId, next),
-    [accountId, projectId],
+    (next: "live" | "draft") => {
+      followSidebarVersion(accountId, projectId, draftId);
+      writeTreeVersionChoice(accountId, projectId, next);
+    },
+    [accountId, projectId, draftId],
   );
   const pick = useCallback(
     (next: string) => {
       if (!pickedId) return;
+      if (next === draftId) {
+        show("draft");
+        return;
+      }
+      enterScope(queryClient, accountId, projectId, next);
       writeShownWorkDraft(accountId, projectId, { workId: pickedId, draftId: next });
       writeTreeVersionChoice(accountId, projectId, "draft");
     },
-    [accountId, projectId, pickedId],
+    [accountId, projectId, pickedId, queryClient, draftId, show],
   );
   const leave = useCallback(() => {
     writeShownWorkDraft(accountId, projectId, null);
-    writeTreeVersionChoice(accountId, projectId, "live");
-  }, [accountId, projectId]);
+    show("live");
+  }, [accountId, projectId, show]);
 
   const { nameOf } = useWorks(projectId);
   const name = work ? nameOf(work) : null;

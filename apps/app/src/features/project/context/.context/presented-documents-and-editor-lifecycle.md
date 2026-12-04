@@ -72,9 +72,8 @@ document; its address must name `owner` and `item`.
 Hidden desktop hosts keep the document’s selected room binding without showing review controls.
 Apply leaves the fork open while Draft is shown. Its Live base joins once the Live create
 lands. Changing the shown version opens its room; changes to the review list alone do
-not reopen the binding. The side finds a draft-only
-document the way main does, from the Work scope and the Draft/Live toggle (`shownDraft`),
-not from a stored pin.
+not reopen the binding. The side can find a draft-only document from its stored
+pin. Both panes use `shownDraft` to choose which version to paint.
 
 ## Editor versus chat resources
 
@@ -150,7 +149,7 @@ document's Discard has the press's Undo (in the tab that pressed); a restore fro
 document's edits removes nothing. Discard is a server command, not a record the browser writes.
 
 A page only a draft holds closes the same way when it leaves that draft for Live, which lacks it
-(design §6): the toggle or the version chip moving to Live, or `Delete draft` on its draft. The
+because the sidebar chip switches the scoped tree to Live or deletes that draft. The
 route sees the pin drop on a draft-only address and calls the coordinator's `leaveDraftOnly`
 instead of writing the bare address; main goes back as above and the page's tab closes once main
 has left. When main isn't leaving (its presented document lags the address), the route writes the

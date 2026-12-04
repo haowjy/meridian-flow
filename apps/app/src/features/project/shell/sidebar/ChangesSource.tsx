@@ -38,6 +38,7 @@ import type { WorkDraftCommands } from "@/features/draft-review/usePressCommands
 import { useCoarsePointer } from "@/hooks/use-coarse-pointer";
 import { useFocusSuccession } from "@/lib/focus-follow";
 import { cn } from "@/lib/utils";
+import { workDisplayName } from "@/lib/work-name";
 import { reviewCount, useDraftsTreeChanges, useShellTreeVersion } from "../../tree-version";
 import { useWorkScope } from "../../use-work-scope";
 
@@ -566,11 +567,18 @@ function ElsewhereLink({
   count: number;
 }) {
   const { setWorkId } = useWorkScope(projectId);
+  const name = workDisplayName(work);
   return (
     <ListRow
       icon={Layers}
       onOpen={() => setWorkId(work.id)}
-      title={<WorkName work={work} />}
+      title={
+        <WorkName work={work}>
+          <span className="min-w-0 truncate">
+            <Trans>Switch to {name}</Trans>
+          </span>
+        </WorkName>
+      }
       detail={<Plural value={pendingCount} one="# change to review" other="# changes to review" />}
     />
   );

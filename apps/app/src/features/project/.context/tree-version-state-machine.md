@@ -1,37 +1,31 @@
 # Sidebar version: the Live/Draft chip
 
-The shell's one version state above a single document (`features/project/tree-version.tsx`).
-It decides which Space, attached Space, and Personal Space (`Your files`) trees the sidebar shows and acts on, and
-which version a page shows. Scratch and `~/.mars/` stay Live. Change the code and this page together.
-
-The sidebar shows it as the page's version chip (`DraftSwitcher`, drawn by `TreeVersionChip`
-beside Changes, outside the tab strip so it never scrolls away): it names the version showing,
-"Live" (with a jade dot, since a draft waits) or "Draft" (jade), and its menu offers Live and the
-Work's draft. "The toggle" below means this state, whichever chip sets it.
+The sidebar's version chip (`TreeVersionChip` in `SourcesBody.tsx`) switches the Space,
+attached Space, and Personal Space (`Your files`) trees between Live and the picked
+Work's draft. Scratch and `~/.mars/` stay Live. The document chip uses the same menu
+components, but changes only the page. See the [project shell rule](CONTEXT.md).
 
 ## State
 
-- **choice** (`live` | `draft`): kept per (account, project) in this browser tab and seeded from
-  the device (`client/project-shell/store.ts`, `tree-version`). The writer sets it in a chip; a
-  change of the picked Work's draft owner or its default AI write mode sets it (rules below).
-- **offered**: the picked Work has a draft that can be shown: its draft catalog is loaded,
-  or the draft has pending changes. Under None there is no draft to show.
-- **showing** = `draft` when offered and choice is `draft`, else `live`, for the sidebar.
-  A page reads the choice itself through the one rule below, so a Work whose last change was
-  applied shows its drafts again when changes come back.
+- **Choice** (`live` | `draft`): kept per account and project in this browser tab and
+  seeded from the device (`client/project-shell/store.ts`, `tree-version`). Only sidebar
+  version commands, explicit Work picks, and the draft dock's Show more reveal write it.
+- **Offered**: the picked Work has a draft that can be shown: its draft catalog is loaded,
+  or the draft has pending changes. With no picked Work there is no draft to show.
+- **Showing**: Draft when offered and choice is Draft, otherwise Live. Losing the draft
+  offer doesn't change the stored choice.
+- **Page version**: the sidebar choice is the default. A document can instead remember
+  an explicit Live choice or a draft pin. That override belongs to the document, not the tree.
 
 ```mermaid
 stateDiagram-v2
-    [*] --> Live
-    note right of Live: Toggle affects Space, attached Spaces, and Your files (~/spaces/me); Scratch stays Live
-    Live --> Draft: the Work's draft picked in a chip, or one of its drafts opened
-    Live --> Draft: draft owner changes to a Work that defaults to Draft
-    Live --> ShownLive: draft owner changes, no draft offered
-    Draft --> Live: Live picked in a chip
-    Draft --> Live: the picked Work's default changes to Auto-apply
-    Live --> Draft: the picked Work's default changes to Draft
-    Draft --> ShownLive: nothing pending (choice kept)
-    ShownLive --> Draft: something pending again, or the owner changes to a scope with pending changes
+    [*] --> Live: no saved choice
+    state "Draft chosen, Live shown" as ShownLive
+    Live --> Draft: pick Draft, pick a Work that defaults to Draft, or Show more in the sidebar
+    Draft --> Live: pick sidebar Live, delete the selected draft, or pick an Auto-apply Work or None
+    Draft --> ShownLive: draft stops being offered
+    ShownLive --> Draft: draft is offered again
+    ShownLive --> Live: pick an Auto-apply Work or None
 ```
 
 ## Rules
@@ -40,41 +34,39 @@ stateDiagram-v2
   replayed in the browser (`TreeListSession.replay(view)`), and every `TreeActions` record carries
   the Work's draft as `draft`. On **Live** they are live. Trash restore stays live: Trash lists
   live's Trash.
-- **One rule for a page's version** (`shownDraft`, `features/project/views.ts`), read by the
-  paint, the address (`use-draft-address-sync.ts`) and a tab's activation (`useOpenInMain`):
-  when Live withdraws a document and the draft still holds it, show that draft. This changes the
-  page's version in place; it doesn't select another Work. Route, paint and address sync all use
-  the attached Space's list when the document address has a mount alias. The Work and its version
-  choice still belong to the host Space. Otherwise a pin to another owner's draft
-  shows it. Otherwise the Draft choice opens the scope's draft
-  for the document, even when it has no changes in the draft list: typing there starts a draft
-  edit. The Live choice opens Live. Flipping writes only the choice. A review address naming the
-  scope's draft sets the choice to Draft.
+- **One rule for a page's version** (`shownDraft`, `views.ts`), read by the
+  paint, address sync and tab opener: a chapter withdrawn from Live follows the
+  draft that still holds it. Otherwise a page override wins, then the sidebar's
+  choice. Draft can open an unchanged document on that draft, ready for a first
+  edit. For an attached document, its own Space's list answers where it stands;
+  the sidebar's Work and version still belong to the host Space.
+- A tree row opens the sidebar's version. A regular file open carries `fromSidebar`
+  to the navigation adapter: it drops any carried draft or review address state and
+  clears the document's own Live or Draft choice once the open commits. That lets an
+  unchanged file in Draft open ready for a first draft edit. A plain pasted address
+  or reload is not a sidebar open and keeps an explicit Live choice.
+- A row for a specific draft opens that draft. Opening one from the tree, a Changes row,
+  the chat's dock or a review link pins that document. An admitted draft address also pins
+  the document. Neither changes the sidebar's Work or version.
 - **Readers behind an action read the view it writes:** the move menus, the destination picker,
   Scratch's trees, the folder menu, the identity bar's commit and a linked document's create read
   `useTreeVersion()`. The Work's `TreeVersion` is one value per draft (`draftTreeVersion`).
-- **The page's version chip is the same state, and the same control.** Picking the Work's draft
-  or Live in its menu sets the toggle, and opening any of the Work's drafts (a Changes row, the chat's dock, a
-  review link: `review-launch.tsx`) puts it on Draft. The chip on Live is neutral with a jade
-  dot while a draft waits, jade on Draft. Each chip shows only while there is another version
-  to switch to: the sidebar's while the Work has pending changes (**offered**), the page's while
-  the document has a draft of any owner, or its review is open (it carries the review's Close
-  review, and on a phone its Apply and Discard).
-- **On Live** each row the Work changes carries a jade dot, and so does the chip of a page any
-  chat drafts: the chip's menu lists the drafts and what each does to the page. Nothing is said
-  above the page. A page the draft created stays on its draft; its chip reads Draft.
-- **The Work chip** names the saved sidebar pick. Its count and the Changes sections
-  come from that Work. None has no scoped changes; the chat still shows its own draft in its dock.
-- **A change of the scope's draft owner** puts the toggle on Draft, or on Live when the
-  picked Work defaults to Auto-apply or the writer picks None. Switching drafts within the
-  same Work keeps the choice unless the writer explicitly picks a version. A page pinned to
-  the new draft keeps its pin, and a page only a draft holds stays on its draft; other pins
-  end (`enterScope`). The Work pick updates pins in `useWorkScope`; the toggle is
-  `TreeVersionProvider`'s alone. A reload is no owner change: the owner is unknown until
-  the Works list loads, and the tab keeps its saved choice on the first known owner.
-- **The picked Work's default AI write mode** sets the toggle when it changes: Live for
-  Auto-apply, Draft for Draft, without ending pins. The chat on screen and its write mode
-  do not affect the sidebar's version.
+- **Two chips, two jobs.** The page's version chip switches only that document's
+  override and doesn't offer Live for a draft-only chapter. The sidebar chip
+  changes the tree and brings pages that show Live or the scoped draft back to
+  following the tree. Pins to other drafts stay. Create and delete Work drafts from
+  the sidebar chip. A chip is neutral with a jade dot for Live while a draft waits,
+  jade for Draft. In the Live tree a jade dot marks each row the Work changes.
+- **A Work pick** uses that Work's current default AI write mode as the starting tree
+  choice: Live for Auto-apply or None, Draft for Draft. It clears page overrides
+  except pins to the selected draft and pins to draft-only chapters (`enterScope`).
+  Picking a different draft in the sidebar applies the same pin rule, then selects Draft.
+  **Show more in the sidebar** in the chat's draft dock selects Draft even if that
+  Work is already picked.
+  Loading the saved Work on reload doesn't change a saved choice. Editing a chat's
+  AI write mode may change the default it saves for its Work; an already picked
+  Work's tree does not follow that update. The Work chip's count and the Changes
+  sections come from the picked Work. None has no scoped changes.
 - **An archived or deleted Work stays picked** (`use-work-scope.ts`): only the writer's pick
   changes the scope, here or on another device. The chip says Archived or Deleted with Unarchive
   or Restore in its menu. An archived or deleted Work's Draft view reads but offers no tree

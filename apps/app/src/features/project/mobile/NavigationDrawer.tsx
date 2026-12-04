@@ -1,11 +1,8 @@
 import { t } from "@lingui/core/macro";
 import { Trans } from "@lingui/react/macro";
-import type { ProjectContextTreeScheme } from "@meridian/contracts/protocol";
 import { useSpaceRole } from "@/client/query/useSpaceSharing";
 import { focusContentOnOpen, useDismissalFocus } from "@/components/ui/dialog";
 import { Sheet, SheetContent, SheetDescription, SheetTitle } from "@/components/ui/sheet";
-import type { TreeFile as ContextFile } from "@/core/project-tree/tree-view";
-import { useOpenProjectDocument } from "../context/open-project-document";
 import { TreeCreationProvider } from "../context/TreeCreationProvider";
 import { InlineProjectTitle, type ProjectTitleEdit } from "../shell/InlineProjectTitle";
 import { SourcesBody } from "../shell/sidebar/SourcesBody";
@@ -24,8 +21,6 @@ export type NavigationDrawerProps = {
   titleEdit: ProjectTitleEdit;
   editorWorkId: string | null;
   contextLive: boolean;
-  activeContextScheme: ProjectContextTreeScheme | null;
-  activeContextWork: string | null;
   chatThreadId: string | null;
 };
 
@@ -37,11 +32,8 @@ export function NavigationDrawer({
   titleEdit,
   editorWorkId,
   contextLive,
-  activeContextScheme,
-  activeContextWork,
   chatThreadId,
 }: NavigationDrawerProps) {
-  const openDocument = useOpenProjectDocument(projectId);
   const scope = useWorkScope(projectId);
   const manageWorks = useManageWorks();
   const { canEditSpace } = useSpaceRole(projectId);
@@ -50,20 +42,6 @@ export function NavigationDrawer({
     // iOS Safari paints :focus-visible on Radix's programmatic focus of the first nav item.
     focusContentOnOpen,
   );
-  const handleSelectFile = (
-    scheme: ProjectContextTreeScheme,
-    file: ContextFile,
-    options?: { focus?: true },
-  ) => {
-    void openDocument({
-      documentId: file.documentId,
-      known: { scheme, file, workId: editorWorkId },
-      workId: editorWorkId ?? undefined,
-      ...options,
-    }).then((result) => {
-      if (result.kind === "committed") onOpenChange(false);
-    });
-  };
   return (
     <Sheet open={open} onOpenChange={dismissal.onOpenChange}>
       <SheetContent
@@ -127,9 +105,6 @@ export function NavigationDrawer({
                   editorWorkId={editorWorkId}
                   chatThreadId={chatThreadId}
                   contextLive={contextLive}
-                  activeScheme={activeContextScheme}
-                  activeWorkId={activeContextWork}
-                  onSelectFile={handleSelectFile}
                   scopeWorkId={scope.workId}
                   onPicked={() => onOpenChange(false)}
                 />

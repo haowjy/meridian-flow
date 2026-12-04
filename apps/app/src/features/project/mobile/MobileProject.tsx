@@ -217,8 +217,6 @@ export function MobileProject(props: MobileProjectProps) {
         titleEdit={props.titleEdit}
         editorWorkId={props.editorWorkId}
         contextLive={props.contextLive}
-        activeContextScheme={props.activeContextScheme}
-        activeContextWork={props.activeContextWork}
         chatThreadId={chatOnScreen}
       />
     </div>

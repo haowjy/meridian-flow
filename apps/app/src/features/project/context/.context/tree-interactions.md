@@ -309,10 +309,11 @@ event with `openSidebar`: the shell opens its sidebar or drawer, the source
 waits for the tree to find the folder, and the tree focuses the folder instead
 of selecting placed rows.
 
-Which source shows an entry is one rule (`sourceShowing`, `SourcesBody.tsx`), used for main's
-document, a placement and a creation request: the source on screen when it lists the entry, else
+Which source shows an entry is one rule (`sourceShowing`, `SourcesBody.tsx`), used for a
+placement and a creation request: the source on screen when it lists the entry, else
 Agents for what it lists (`.mars/` and `~/.mars/`), else the entry's own tree (other `home`
-paths don't jump to Your files). Your files (source key `personal`) lists the viewer's
+paths don't jump to Your files). An open document can reveal its row within the
+current tree without changing the section or version. Your files (source key `personal`) lists the viewer's
 Personal Space (`~/spaces/me/`), not the account tree. Open folder exposes the project’s
 `.mars/` branch in Space files for that visit, without exposing `.meridian/`. For
 `~/.mars/` it opens the Agents tab’s account folder view instead.

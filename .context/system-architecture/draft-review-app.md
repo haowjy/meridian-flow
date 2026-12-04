@@ -70,11 +70,11 @@ Shows draft changes for one mounted Space.
 
 Shows the document alongside the Live text it differs from.
 
-`DraftReviewProvider` binds the page controller. `ReviewBar` acts on the chapter; the editor margin acts on an individual change. The review bar uses React actions, while the editor extension builds and wires its own DOM buttons. The host address or stored pane slot holds review mode and the current change.
+`DraftReviewProvider` binds the page controller. `ReviewBar` acts on the chapter; the editor margin acts on an individual change. The review bar uses React actions, while the editor extension builds and wires its own DOM buttons. The host address or stored pane slot holds review mode and the current change. Opening a draft pins the page without switching the sidebar.
 
 - Kind: module
 - Paths: `apps/app/src/features/draft-review/DraftReviewProvider.tsx`, `apps/app/src/features/draft-review/ReviewBar.tsx`, `apps/app/src/core/editor/extensions/review-changes/ReviewChangesExtension.ts`
-- Machines: [Review changes](../../apps/app/src/features/draft-review/.context/state-machines.md#review-changes)
+- Machines: [Review changes](../../apps/app/src/features/draft-review/.context/state-machines.md#review-changes), [Sidebar version](../../apps/app/src/features/project/.context/tree-version-state-machine.md)
 
 ## controller
 

@@ -105,8 +105,7 @@ the purge couldn't remove them. A folder entry has no page yet (opening a delete
 folder is the design's later step): its menu and a drag restore it. A detached Space can be
 restored from its menu or purged without affecting the target Space. A mount restore refreshes
 Attached Spaces after the server acknowledges the tree edit, so the mount query cannot cache the
-pre-restore list. A deleted document has its own address, `/spaces/<id>/trash/<documentId>`, and opens like any document: the sidebar shows Trash with its
-row current, and main shows `TrashedDocument`, the text read-only under a notice with Restore.
+pre-restore list. A deleted document has its own address, `/spaces/<id>/trash/<documentId>`, and opens like any document: its row is current if the sidebar already shows Trash, and main shows `TrashedDocument`, the text read-only under a notice with Restore.
 An uploaded file shows its card (name, type, size from the replay's blob) instead of text: the
 server serves no file in Trash, so the card has no Download.
 The notice's place, author and the tab's name come from the replay, so they read offline; the

@@ -135,12 +135,8 @@ const committed = (documentId: string): OpenDocumentOutcome => ({ kind: "committ
 function useOpenItem(): (target: ItemLaunchTarget) => Promise<OpenDocumentOutcome> {
   const openEditorReview = useOptionalOpenEditorReview();
   const place = useOptionalPlaceHere();
-  const shell = useShellTreeVersion();
-  const showsWork = shell?.show;
-  const workOwner = shell?.draftId;
   return useCallback(
     (target) => {
-      if (showsWork && target.draftId === workOwner) showsWork("draft");
       const draft = {
         draftId: target.draftId,
         itemKey: target.itemKey,
@@ -160,7 +156,7 @@ function useOpenItem(): (target: ItemLaunchTarget) => Promise<OpenDocumentOutcom
         },
       );
     },
-    [place, openEditorReview, showsWork, workOwner],
+    [place, openEditorReview],
   );
 }
 

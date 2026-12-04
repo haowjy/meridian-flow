@@ -62,7 +62,10 @@ export function createEditorDocumentCommand({
         if (options.isCurrent?.() === false) return { kind: "superseded" };
       }
       const preparedTab = options?.document ? tabAtLocator(options.document, target) : undefined;
-      const itemKey = options?.itemKey ?? (sameDocument ? current.address.itemKey : undefined);
+      const itemKey =
+        options?.itemKey === null
+          ? undefined
+          : (options?.itemKey ?? (sameDocument ? current.address.itemKey : undefined));
       const keepsReview =
         options?.review === undefined &&
         sameDocument &&

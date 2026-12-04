@@ -15,6 +15,13 @@ import {
   useRef,
   useState,
 } from "react";
+import { useAccountId } from "@/client/account/account-context";
+import {
+  type SidebarSection,
+  TREE_TABS,
+  useSidebarSection,
+  writeSidebarSection,
+} from "@/client/project-shell/store";
 import { useAgentFiles } from "@/client/query/useAgentFiles";
 import {
   scratchListOf,
@@ -48,6 +55,7 @@ import { schemeIcon, schemeLabel } from "../../context/context-schemes";
 import { dragEntry } from "../../context/entry-drag/entry";
 import type { MoveArea } from "../../context/entry-drag/move-plan";
 import { EntryList, useEntryList } from "../../context/entry-drag/use-entry-list";
+import { useOpenProjectDocument } from "../../context/open-project-document";
 import { useOptionalTreeCreation } from "../../context/TreeCreationProvider";
 import { DropRegion } from "../../context/tree-drop/DropRegion";
 import { type FilesRoute, useTreeDropTarget } from "../../context/tree-drop/tree-drop";
@@ -56,7 +64,6 @@ import { useDeleteContextEntries } from "../../context/use-delete-context-entrie
 import { useScopeScratchSource } from "../../context/use-scratch-trees";
 import { useItemLauncher } from "../../review-launch";
 import { useChatNavigation } from "../../routing/chat-navigation";
-import { useTrashNavigation } from "../../routing/ProjectNavigationContext";
 import { useShellTreeVersion } from "../../tree-version";
 import { useOptionalMainItem, useShownDraft } from "../../views";
 import { AgentsSource } from "./AgentsSource";
@@ -65,7 +72,7 @@ import { type ChangesScope, ChangesSource, useChangesScope } from "./ChangesSour
 import { ChatsBody } from "./ChatsBody";
 import { MountedSpaceChanges, useMountedSpaceTree } from "./mounted-space-tree";
 import type { SourceDrop } from "./SourcePane";
-import { TREE_TABS, type TreeTab, useSidebarTabs } from "./sidebar-tabs-store";
+import { useSidebarTabs } from "./sidebar-tabs-store";
 import { TrashSource } from "./TrashSource";
 import { useTrashDrop } from "./trash-drop";
 import { useSidebarUndo } from "./use-sidebar-undo";
@@ -74,9 +81,7 @@ const TREE_SCHEMES = [...UNOWNED_SOURCE_SCHEMES, "scratch"] as const;
 type TreeKey = (typeof TREE_SCHEMES)[number];
 const UNFILED_PATH = "/.meridian/unfiled";
 
-type SourceKey = "chat" | TreeTab | "scratch" | "unfiled" | "trash";
-type PickedSource = { key: SourceKey; showAgentFolders?: true };
-const FOOT_SOURCES = ["scratch", "unfiled", "trash"] as const satisfies readonly SourceKey[];
+const FOOT_SOURCES = ["scratch", "unfiled", "trash"] as const satisfies readonly SidebarSection[];
 
 type WriteSources = {
   projectId: string;
@@ -305,7 +310,7 @@ function UnfiledActions() {
   );
 }
 
-const SOURCES: Record<SourceKey, Source> = {
+const SOURCES: Record<SidebarSection, Source> = {
   chat: {
     label: () => t`Chats`,
     icon: MessageSquare,
@@ -439,7 +444,11 @@ function listedInUnfiled(scheme: TreeKey, path: string): boolean {
   return scheme === "space" && /^\/?\.meridian\/unfiled(?:\/|$)/.test(path);
 }
 
-function sourceShowing(scheme: TreeKey, path: string, shown: SourceKey): SourceKey | null {
+function sourceShowing(
+  scheme: TreeKey,
+  path: string,
+  shown: SidebarSection,
+): SidebarSection | null {
   if (listedInUnfiled(scheme, path)) return "unfiled";
   const inAgents = listedInAgents(scheme, path);
   if (scheme === "home") return inAgents ? "agents" : null;
@@ -453,9 +462,6 @@ export function SourcesBody({
   editorWorkId,
   chatThreadId,
   contextLive,
-  activeScheme: mainScheme,
-  activeWorkId,
-  onSelectFile,
   onPicked,
 }: Omit<
   WriteSources,
@@ -468,20 +474,16 @@ export function SourcesBody({
   | "changesCommands"
   | "activeDocumentId"
   | "activeMountAlias"
+  | "onSelectFile"
   | "onMountedArea"
   | "showAgentFolders"
   | "closeAgentFolders"
 > & {
   contextLive: boolean;
-  activeScheme: ProjectContextTreeScheme | null;
-  activeWorkId: string | null;
 }) {
   const { personalMount } = useSpaceMounts(projectId);
   const scratchWorkId = useScopeScratchSource(projectId)?.owner.workId ?? null;
   const scratchWritable = useWorkState(projectId, scratchWorkId).kind !== "ended";
-  const listed =
-    mainScheme !== "scratch" || (scratchWorkId !== null && activeWorkId === scratchWorkId);
-  const activeScheme = listed ? mainScheme : null;
   const mainView = useOptionalMainItem();
   const main = mainView?.item;
   const activeDocumentId = main?.kind === "document" ? main.documentId : null;
@@ -500,38 +502,37 @@ export function SourcesBody({
       return { ...current, [nodeId]: area };
     });
   }, []);
-  const mainChat = useChatNavigation().display;
-  const mainChatKey = mainChat
-    ? mainChat.kind === "thread"
-      ? mainChat.threadId
-      : mainChat.kind
-    : null;
-  const mountSource = (alias: string): SourceKey =>
-    alias === PERSONAL_SPACE_ALIAS ? (personalMount !== null ? "personal" : "space") : "attached";
-  const [picked, setPicked] = useState<PickedSource>(() => ({
-    key: activeMountAlias !== null ? mountSource(activeMountAlias) : mainChat ? "chat" : "space",
-  }));
-  const shownRef = useRef(picked.key);
-  shownRef.current = picked.key;
-  const follow = useCallback((key: SourceKey) => {
-    setPicked((current) => (current.key === key ? current : { key }));
-  }, []);
-  useEffect(() => {
-    if (mainChatKey) follow("chat");
-  }, [mainChatKey, follow]);
+  const accountId = useAccountId();
+  const picked = useSidebarSection(accountId, projectId);
+  const source =
+    (picked === "scratch" && !scratchWorkId) || (picked === "personal" && personalMount === null)
+      ? "space"
+      : picked;
+  const shownRef = useRef(source);
+  shownRef.current = source;
+  const [agentFolderSection, setAgentFolderSection] = useState<SidebarSection | null>(null);
+  const showAgentFolders = agentFolderSection === source;
+  const closeAgentFolders = useCallback(() => setAgentFolderSection(null), []);
+  const pickSection = useCallback(
+    (section: SidebarSection, agentFolders = false) => {
+      setAgentFolderSection(agentFolders ? section : null);
+      writeSidebarSection(accountId, projectId, section);
+    },
+    [accountId, projectId],
+  );
+  const follow = useCallback(
+    (section: SidebarSection) => {
+      if (shownRef.current !== section) pickSection(section);
+    },
+    [pickSection],
+  );
   const asked = useSidebarTabs((state) => state.asked);
   const settle = useSidebarTabs((state) => state.settle);
   useEffect(() => {
     if (!asked) return;
-    setPicked({
-      key: asked.source === "personal" && personalMount === null ? "space" : asked.source,
-    });
+    pickSection(asked.source);
     settle();
-  }, [asked, settle, personalMount]);
-  const trashShown = useTrashNavigation().shown;
-  useEffect(() => {
-    if (trashShown) follow("trash");
-  }, [trashShown, follow]);
+  }, [asked, settle, pickSection]);
   const creating = useOptionalTreeCreation()?.request;
   const creatingScheme = creating && isTreeKey(creating.scheme) ? creating.scheme : null;
   const creatingMountAlias = creating?.mountAlias ?? null;
@@ -546,7 +547,7 @@ export function SourcesBody({
     if (next) follow(next);
   }, [creatingMountAlias, creatingScheme, creatingPath, personalMount, follow]);
   const changes = useChangesScope(projectId);
-  const tabs = useMemo<readonly SourceKey[]>(
+  const tabs = useMemo<readonly SidebarSection[]>(
     () => [
       "chat",
       ...(personalMount === null ? TREE_TABS.filter((tab) => tab !== "personal") : TREE_TABS),
@@ -554,18 +555,6 @@ export function SourcesBody({
     [personalMount],
   );
   const foot = FOOT_SOURCES.filter((key) => key !== "scratch" || scratchWorkId);
-  const source =
-    (picked.key === "scratch" && !scratchWorkId) ||
-    (picked.key === "personal" && personalMount === null)
-      ? mainChat
-        ? "chat"
-        : activeMountAlias !== null
-          ? mountSource(activeMountAlias)
-          : (tabs.find((key) => key === activeScheme) ?? "space")
-      : picked.key;
-  if (source !== picked.key) setPicked({ key: source });
-  const showAgentFolders = source === picked.key && picked.showAgentFolders === true;
-  const closeAgentFolders = useCallback(() => setPicked(({ key }) => ({ key })), []);
   const changesDrafts = useMemo(() => changes.drafts.map((draft) => draft.id), [changes.drafts]);
   const changesCommands = usePressCommands({
     projectId,
@@ -587,21 +576,6 @@ export function SourcesBody({
     enabled: contextLive && personalMount !== null,
     version,
   });
-  const mainTree = activeScheme && isTreeKey(activeScheme) ? activeScheme : null;
-  const activePath =
-    mainTree && activeDocumentId
-      ? (catalogs[mainTree].tree?.findDocument(activeDocumentId)?.path ?? null)
-      : null;
-  const mountedDocumentId = activeMountAlias !== null ? activeDocumentId : null;
-  useEffect(() => {
-    if (activeMountAlias !== null) follow(mountSource(activeMountAlias));
-  }, [activeMountAlias, mountedDocumentId, personalMount, follow]);
-  useEffect(() => {
-    if (activeMountAlias !== null || !mainTree) return;
-    if (activePath === null && (mainTree === "home" || mainTree === "space")) return;
-    const next = sourceShowing(mainTree, activePath ?? "", shownRef.current);
-    if (next) follow(next);
-  }, [activeMountAlias, mainTree, activePath, follow]);
   const [revealedFolder, setRevealedFolder] = useState<TreeReveal | null>(null);
   useEffect(() => subscribeTreeReveal(setRevealedFolder), []);
   useEffect(() => {
@@ -613,7 +587,7 @@ export function SourcesBody({
       personal &&
       (personal.root.entryId === folderId || personal.entry(folderId) !== null)
     ) {
-      if (openSidebar) setPicked({ key: "personal" });
+      if (openSidebar) pickSection("personal");
       else follow("personal");
       setRevealedFolder(null);
       return;
@@ -623,18 +597,18 @@ export function SourcesBody({
       const path = tree?.root.entryId === folderId ? "" : tree?.entry(folderId)?.path;
       if (path === undefined) continue;
       if (inFiles && listedInAgents(scheme, path) && (scheme === "home" || scheme === "space")) {
-        setPicked({ key: scheme === "home" ? "agents" : "space", showAgentFolders: true });
+        pickSection(scheme === "home" ? "agents" : "space", true);
       } else {
         const next = sourceShowing(scheme, path, shownRef.current);
         if (next) {
-          if (openSidebar) setPicked({ key: next });
+          if (openSidebar) pickSection(next);
           else follow(next);
         }
       }
       setRevealedFolder(null);
       return;
     }
-  }, [revealedFolder, catalogs, personalTree.tree, personalMount, follow]);
+  }, [revealedFolder, catalogs, personalTree.tree, personalMount, follow, pickSection]);
   const personalRef = useMemo(
     () =>
       personalMount ? ({ kind: "project", projectId: personalMount.targetSpaceId } as const) : null,
@@ -649,14 +623,26 @@ export function SourcesBody({
   const body = useRef<HTMLDivElement>(null);
   useFocusSuccession(body, true, (container) => container);
   const { openDraftFile } = useItemLauncher();
+  const openDocument = useOpenProjectDocument(projectId);
   const selectFile = useCallback<WriteSources["onSelectFile"]>(
     (scheme, file, options) => {
       const draft = scheme === "space" && drafting && shell ? shell.draftOf(file.documentId) : null;
-      if (!draft || !shell) return onSelectFile(scheme, file, options);
-      openDraftFile(draft, shell.draftId);
-      onPicked?.();
+      if (draft && shell) {
+        openDraftFile(draft, shell.draftId);
+        onPicked?.();
+        return;
+      }
+      void openDocument({
+        documentId: file.documentId,
+        known: { scheme, file, workId: editorWorkId },
+        workId: editorWorkId ?? undefined,
+        fromSidebar: true,
+        ...options,
+      }).then((result) => {
+        if (result.kind === "committed") onPicked?.();
+      });
     },
-    [drafting, shell, onSelectFile, openDraftFile, onPicked],
+    [drafting, shell, editorWorkId, openDocument, openDraftFile, onPicked],
   );
   const { canEditSpace } = useSpaceRole(projectId);
   const ended = version.ended !== undefined;
@@ -826,12 +812,7 @@ export function SourcesBody({
               );
           }}
         >
-          <SourceTabs
-            projectId={projectId}
-            tabs={tabs}
-            source={source}
-            onSelect={(key) => setPicked({ key })}
-          />
+          <SourceTabs projectId={projectId} tabs={tabs} source={source} onSelect={pickSection} />
           <div className="flex min-h-0 flex-1 flex-col">
             <SourceView key={source} source={source} />
           </div>
@@ -851,7 +832,7 @@ export function SourcesBody({
   );
 }
 
-function SourceView({ source }: { source: SourceKey }) {
+function SourceView({ source }: { source: SidebarSection }) {
   const { useDrop, Body } = SOURCES[source];
   const drop = useDrop();
   return <Body drop={drop} />;
@@ -864,12 +845,12 @@ function SourceTabs({
   onSelect,
 }: {
   projectId: string;
-  tabs: readonly SourceKey[];
-  source: SourceKey;
-  onSelect: (key: SourceKey) => void;
+  tabs: readonly SidebarSection[];
+  source: SidebarSection;
+  onSelect: (key: SidebarSection) => void;
 }) {
   const keys = tabListKeys(tabs, source, onSelect);
-  const tab = (key: SourceKey) => (
+  const tab = (key: SidebarSection) => (
     <SourceTab
       key={key}
       source={key}
@@ -969,7 +950,7 @@ function SourceTab({
   tabIndex,
   onSelect,
 }: {
-  source: SourceKey;
+  source: SidebarSection;
   active: boolean;
   tabIndex: number;
   onSelect: () => void;

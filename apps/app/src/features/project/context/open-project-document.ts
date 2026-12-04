@@ -16,7 +16,8 @@ import {
   useRef,
   useState,
 } from "react";
-import { useProjectStandings } from "@/client/account/account-context";
+import { useAccountId, useProjectStandings } from "@/client/account/account-context";
+import { setDocumentView } from "@/client/project-shell/document-views";
 import { openDocumentFromFile } from "@/client/project-shell/open-document-from-file";
 import { contextRouteRequest } from "@/client/project-shell/project-route";
 import { ownerOfSource, useProjectTrees } from "@/client/query/useProjectTrees";
@@ -46,6 +47,7 @@ export type OpenProjectDocumentRequest = {
   known?: KnownDocumentIdentity;
   workId?: string;
   focus?: true;
+  fromSidebar?: true;
   replace?: true;
   placeBeside?: () => boolean;
   fallsBack?: true;
@@ -63,6 +65,7 @@ type NavigationAdapterDependencies = {
   openTrash(documentId: string, options: { replace?: boolean }): Promise<unknown>;
   locate(documentId: string): KnownDocumentIdentity | null;
   whenLocatable(signal: AbortSignal): Promise<void>;
+  clearPageVersion: (documentId: string) => void;
   viewUpload(tab: ServerOpenDocument): void;
   refused(outcome: Extract<OpenDocumentOutcome, { kind: "refused" }>, retry: () => void): void;
 };
@@ -100,7 +103,16 @@ export class ProjectDocumentNavigationAdapter {
 
   private async run(
     projectId: string,
-    { documentId, known, workId, focus, replace, placeBeside, signal }: OpenProjectDocumentRequest,
+    {
+      documentId,
+      known,
+      workId,
+      focus,
+      fromSidebar,
+      replace,
+      placeBeside,
+      signal,
+    }: OpenProjectDocumentRequest,
   ): Promise<OpenDocumentOutcome> {
     const navigationIsCurrent = this.dependencies.captureNavigation?.();
     const token = ++this.attempt;
@@ -146,6 +158,7 @@ export class ProjectDocumentNavigationAdapter {
         workId: identity.workId ?? workId,
         rootThreadId: identity.rootThreadId,
         focus,
+        fromSidebar,
         replace,
         isCurrent,
         canCommit,
@@ -257,6 +270,7 @@ export class ProjectDocumentNavigationAdapter {
     workId: string | undefined;
     rootThreadId?: string;
     focus?: true;
+    fromSidebar?: true;
     replace?: true;
     isCurrent: () => boolean;
     canCommit: () => boolean;
@@ -282,6 +296,12 @@ export class ProjectDocumentNavigationAdapter {
       }),
       {
         document: tab,
+        ...(input.fromSidebar
+          ? {
+              itemKey: null,
+              afterCommit: () => this.dependencies.clearPageVersion(input.file.documentId),
+            }
+          : {}),
         ...(input.focus ? { focus: true as const } : {}),
         ...(input.replace ? { replace: true } : {}),
         isCurrent: input.isCurrent,
@@ -312,6 +332,7 @@ export function ProjectDocumentNavigationProvider({
   children: ReactNode;
   captureNavigation?: () => () => boolean;
 }) {
+  const accountId = useAccountId();
   const { open: openTrash } = useTrashNavigation();
   const standings = useProjectStandings();
   const trees = useProjectTrees(projectId);
@@ -354,6 +375,7 @@ export function ProjectDocumentNavigationProvider({
             locatable.current.add(located);
             signal.addEventListener("abort", abort, { once: true });
           }),
+        clearPageVersion: (documentId) => setDocumentView(accountId, projectId, documentId, null),
         viewUpload: setUpload,
         refused: (outcome, retry) =>
           notifyFailure({
@@ -366,7 +388,7 @@ export function ProjectDocumentNavigationProvider({
           }),
       }),
     }),
-    [openContextRoute, openTrash, standings, projectId, captureNavigation],
+    [accountId, openContextRoute, openTrash, standings, projectId, captureNavigation],
   );
   useEffect(() => () => owner.adapter.dispose(), [owner]);
 

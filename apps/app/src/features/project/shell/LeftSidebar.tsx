@@ -1,13 +1,9 @@
 import { t } from "@lingui/core/macro";
-import type { ProjectContextTreeScheme } from "@meridian/contracts/protocol";
 import { useRef } from "react";
 import { useSpaceRole } from "@/client/query/useSpaceSharing";
-import type { OpenDocument } from "@/client/stores";
 import { role } from "@/components/ui/roles";
-import type { TreeFile as ContextFile } from "@/core/project-tree/tree-view";
 import { AccountMenu } from "@/features/account/AccountMenu";
 import { cn } from "@/lib/utils";
-import { useOpenProjectDocument } from "../context/open-project-document";
 import { useWorkScope } from "../use-work-scope";
 import { useManageWorks } from "../work/ManageWorksDialog";
 import { InlineProjectTitle, type ProjectTitleEdit } from "./InlineProjectTitle";
@@ -25,7 +21,6 @@ type LeftSidebarProps = {
   editorWorkId: string | null;
   chatThreadId: string | null;
   contextLive: boolean;
-  activeDocument: OpenDocument | null;
 };
 
 export function LeftSidebar({
@@ -35,31 +30,11 @@ export function LeftSidebar({
   editorWorkId,
   chatThreadId,
   contextLive,
-  activeDocument,
 }: LeftSidebarProps) {
   const manageWorks = useManageWorks();
   const titleEditor = useRef<TitleEditHandle>(null);
-  const openDocument = useOpenProjectDocument(projectId);
   const scope = useWorkScope(projectId);
   const { canEditSpace } = useSpaceRole(projectId);
-
-  const handleSelectFile = (
-    scheme: ProjectContextTreeScheme,
-    file: ContextFile,
-    options?: { focus?: true },
-  ) => {
-    void openDocument({
-      documentId: file.documentId,
-      known: { scheme, file, workId: editorWorkId },
-      workId: editorWorkId ?? undefined,
-      ...options,
-    });
-  };
-  const treeActiveScheme = activeDocument
-    ? activeDocument.kind === "new"
-      ? "space"
-      : activeDocument.scheme
-    : null;
 
   return (
     <nav
@@ -102,9 +77,6 @@ export function LeftSidebar({
           editorWorkId={editorWorkId}
           chatThreadId={chatThreadId}
           contextLive={contextLive}
-          activeScheme={treeActiveScheme}
-          activeWorkId={activeDocument?.kind === "new" ? null : (activeDocument?.workId ?? null)}
-          onSelectFile={handleSelectFile}
           scopeWorkId={scope.workId}
         />
         <div className="shrink-0 border-t border-border-subtle px-2 pt-1">

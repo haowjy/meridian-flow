@@ -170,7 +170,7 @@ function AttachedSpaceRow({
     canEditTarget,
   } = useMountEditable(projectId, mount);
   const pendingCount = listScope ? listPendingCount(listScope) : 0;
-  const [open, setOpen] = useState(activeDocumentId !== null || pendingCount > 0);
+  const [open, setOpen] = useState(pendingCount > 0);
   const mounted = useMountedSpaceTree({
     projectId,
     areaKey: mount.nodeId,
@@ -183,10 +183,6 @@ function AttachedSpaceRow({
   const { tree, isComplete, isError } = mounted.treeState;
   const updateMount = useUpdateSpaceMount(projectId);
   const detachMount = useDetachSpaceMount(projectId);
-
-  useEffect(() => {
-    if (activeDocumentId) setOpen(true);
-  }, [activeDocumentId]);
 
   const folderIds = useMemo(() => {
     if (!tree || !isComplete) return null;
@@ -215,6 +211,7 @@ function AttachedSpaceRow({
     }
     if (revealed.current === activeLocationPath) return;
     revealed.current = activeLocationPath;
+    setOpen(true);
     const parentPath = parentContextEntryPath(activeLocationPath);
     const segments = parentPath.split("/").filter(Boolean);
     if (segments.length === 0) return;

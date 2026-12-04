@@ -2,21 +2,12 @@ import type { QueryClient } from "@tanstack/react-query";
 import { useSyncExternalStore } from "react";
 import { cachedOwnerDrafts } from "../query/useOwnerDrafts";
 import { browserRecord, isRecord } from "../storage/browser-record";
-import { type TreeVersionChoice, writeTreeVersionChoice } from "./store";
 
 export type DraftPin = { draftId: string; itemKey: string };
 
-export type DocumentView = {
-  version: "draft" | "live";
-  pin?: DraftPin;
-};
+type DocumentView = { version: "draft"; pin: DraftPin } | { version: "live"; pin?: never };
 
-export const DEFAULT_DOCUMENT_VIEW: DocumentView = { version: "live" };
-
-export type DocumentViewPatch = {
-  version?: DocumentView["version"];
-  pin?: DraftPin | null;
-};
+type DocumentViewChoice = { pin: DraftPin } | { version: "live" } | null;
 
 type Views = Readonly<Record<string, DocumentView>>;
 const EMPTY: Views = {};
@@ -37,9 +28,11 @@ function parseViews(value: unknown): Views | undefined {
   const views: Record<string, DocumentView> = {};
   for (const [documentId, raw] of Object.entries(value)) {
     if (!isRecord(raw)) continue;
-    const version = raw.version === "draft" ? "draft" : "live";
-    const pin = version === "draft" ? parsePin(raw.pin) : undefined;
-    views[documentId] = { version, ...(pin ? { pin } : {}) };
+    if (raw.version === "live") views[documentId] = { version: "live" };
+    else if (raw.version === "draft") {
+      const pin = parsePin(raw.pin);
+      if (pin) views[documentId] = { version: "draft", pin };
+    }
   }
   return views;
 }
@@ -67,24 +60,11 @@ function read(accountId: string, projectId: string): Views {
   return views;
 }
 
-function isDefault(view: DocumentView): boolean {
-  return view.version === "live";
-}
-
 function write(accountId: string, projectId: string, next: Views): void {
   const key = recordKey(accountId, projectId);
   cache.set(key, next);
   record(accountId, projectId).write(Object.keys(next).length ? next : undefined);
   for (const listener of listeners.get(key) ?? []) listener();
-}
-
-function patched(view: DocumentView, patch: DocumentViewPatch): DocumentView {
-  const pin = patch.pin === undefined ? view.pin : (patch.pin ?? undefined);
-  const version = patch.pin ? "draft" : (patch.version ?? view.version);
-  return {
-    version,
-    ...(pin && version === "draft" ? { pin } : {}),
-  };
 }
 
 function samePin(a: DraftPin | undefined, b: DraftPin | undefined): boolean {
@@ -95,22 +75,23 @@ export function readDocumentView(
   accountId: string,
   projectId: string,
   documentId: string,
-): DocumentView {
-  return read(accountId, projectId)[documentId] ?? DEFAULT_DOCUMENT_VIEW;
+): DocumentView | undefined {
+  return read(accountId, projectId)[documentId];
 }
 
 export function setDocumentView(
   accountId: string,
   projectId: string,
   documentId: string,
-  patch: DocumentViewPatch,
+  choice: DocumentViewChoice,
 ): void {
   const views = read(accountId, projectId);
-  const current = views[documentId] ?? DEFAULT_DOCUMENT_VIEW;
-  const next = patched(current, patch);
-  if (next.version === current.version && samePin(next.pin, current.pin)) return;
+  const current = views[documentId];
+  const next: DocumentView | null =
+    choice && ("pin" in choice ? { version: "draft", ...choice } : choice);
+  if (next?.version === current?.version && samePin(next?.pin, current?.pin)) return;
   const { [documentId]: _old, ...rest } = views;
-  write(accountId, projectId, isDefault(next) ? rest : { ...rest, [documentId]: next });
+  write(accountId, projectId, next ? { ...rest, [documentId]: next } : rest);
 }
 
 export function enterScope(
@@ -118,9 +99,7 @@ export function enterScope(
   accountId: string,
   projectId: string,
   draftId: string | null,
-  version: TreeVersionChoice | null = "draft",
 ): void {
-  if (version) writeTreeVersionChoice(accountId, projectId, version);
   const views = read(accountId, projectId);
   let changed = false;
   const next: Record<string, DocumentView> = {};
@@ -132,10 +111,21 @@ export function enterScope(
       (cachedOwnerDrafts(queryClient, projectId, pin.draftId) ?? []).some(
         (row) => row.itemKey === pin.itemKey && row.isNew,
       );
-    if (view.version === "draft" && !onScope && !created) changed = true;
+    if (!onScope && !created) changed = true;
     else next[documentId] = view;
   }
   if (changed) write(accountId, projectId, next);
+}
+
+export function followSidebarVersion(
+  accountId: string,
+  projectId: string,
+  draftId: string | null,
+): void {
+  const views = read(accountId, projectId);
+  const entries = Object.entries(views);
+  const next = entries.filter(([, view]) => view.pin && view.pin.draftId !== draftId);
+  if (entries.length !== next.length) write(accountId, projectId, Object.fromEntries(next));
 }
 
 function subscribe(accountId: string, projectId: string, listener: () => void) {
@@ -152,10 +142,10 @@ export function useDocumentView(
   accountId: string,
   projectId: string,
   documentId: string | null,
-): DocumentView {
+): DocumentView | undefined {
   return useSyncExternalStore(
     (listener) => subscribe(accountId, projectId, listener),
-    () => (documentId ? readDocumentView(accountId, projectId, documentId) : DEFAULT_DOCUMENT_VIEW),
-    () => DEFAULT_DOCUMENT_VIEW,
+    () => (documentId ? readDocumentView(accountId, projectId, documentId) : undefined),
+    () => undefined,
   );
 }

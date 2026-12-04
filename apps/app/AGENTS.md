@@ -6,6 +6,7 @@ client contracts, stores and server-owned runtime behavior.
 - Navigate first once a public address exists. Where only the server can assign
   the address, wait for it until a real neutral pending destination exists; don't
   mount a fabricated route to navigate early.
+- Only a request to change the sidebar changes its Work, version, or section; see the [project shell](src/features/project/.context/CONTEXT.md).
 - New persistent state picks a tier before it ships ([state tiers][state-tiers]).
 - Choose a command's lifecycle before wiring it ([writer commands][commands]).
   A command the server may not have received is a kind on the command driver

@@ -33,7 +33,9 @@ choice dispatches a `write_mode` control through the chat's submission journal,
 posted in order with the messages around it. In the new-chat composer, `aiWriteMode`
 is sent with the first message only if the writer picked a mode or a Work there.
 The composer shows the opening Work's default until then; picking a Work keeps the
-mode on screen and makes it the pick, so a Work pick never changes the mode shown.
+mode on screen and makes it the pick, so a Work pick here never changes the mode shown.
+The composer's choices do not change the sidebar's Work or Live/Draft choice. The sidebar
+only reads the saved Work default when the writer picks that Work in the sidebar.
 
 Each assistant turn records the chat's write mode when it is created. Tool
 vocabulary and receipts read that recorded mode, so a later switch can't rewrite
