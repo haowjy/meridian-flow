@@ -3,17 +3,6 @@
 The debug pill is an entry point: inspect each kind of state through the surface
 that already owns it, and add a signal to the pill only when no inspector owns it.
 
-| Evidence | Surface |
-|---|---|
-| Transport health and active thread | Debug pill |
-| Turn or block record | Alt+click the rendered transcript |
-| Next-turn system prompt, tools, and gateway parameters | Alt+click the composer |
-| Gateway lifecycle and canonical model requests | **LLM Calls** pop-out |
-| Client and server event streams | **Streams** pop-out |
-| Thread lifecycle | `./mf thread view` |
-| Zustand stores | Redux DevTools |
-| Raw WebSocket frames | Browser Network tools |
-
 ## Contracts
 
 - **Read-only.** The pill and inline inspector read public hooks, stores and

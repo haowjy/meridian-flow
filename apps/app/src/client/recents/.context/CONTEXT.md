@@ -5,10 +5,5 @@
   which isn't a list-driven clear. `remove` remembers only ids dropped
   from this record in that call, so unrelated removals don't consume removal capacity.
   Nothing brings it back: there is no card Redo, and a later open adds it again.
-- A removal the project's list shows (Trash, purge) drops the row; a later locator renames it. A presented document
-  does the same for a row still in the record, including a local draft's name.
-- A local handle isn't watched; a document locator is, by the removal observer
-  (`list-removal-observer.ts`), which reads the project's list when it changes: a recent
-  whose node is in Trash or purged is dropped, and nothing is polled.
-- The record stores the document locator, not a second tree. Project slugs are
-  read from the sources' trees at navigation time.
+- The record stores the document locator, not a second tree. Resolve the current destination when opening it. Trash and purge drop a row;
+  a rename updates the existing row without making it more recent.

@@ -22,5 +22,4 @@ folder root exists in the tree before reveal; documents are born complete.
 - Copy goes through Lingui and `reason-copy.ts`; server codes are not sentences.
 
 Mechanisms (attempts, Continue matching, hash reports, Stop and finish rules, pending-root
-projection): [`.context/CONTEXT.md`](.context/CONTEXT.md). Deferred coverage:
-[TODO](.context/TODO.md). Runtime recipe: [QA](../../../../../docs/qa/README.md#import).
+projection): [`.context/CONTEXT.md`](.context/CONTEXT.md). Runtime recipe: [QA](../../../../../docs/qa/README.md#import).

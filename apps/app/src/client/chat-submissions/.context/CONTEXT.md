@@ -35,5 +35,3 @@
   retried or withdrawn, because those facts can't survive refused browser storage.
 - Pane disposal fences only that pane's recovery session. Account disposal
   invalidates admissions.
-
-Deferred work: [TODO](TODO).

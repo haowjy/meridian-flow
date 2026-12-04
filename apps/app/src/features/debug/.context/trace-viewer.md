@@ -33,6 +33,3 @@ catch-up events, socket URLs or native close-reason text. Loro records carry the
 message class (join, update, ack, leave, error) and its document or draft correlation,
 never the update bytes, the Join's auth or its versions.
 
-The Server feed shows only events server domains emit. Collab emits a history compaction
-and a snapshot save, a projection refresh's deferral or failure, a press's and a turn's
-Undo, and a failed write.

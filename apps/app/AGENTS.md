@@ -56,9 +56,8 @@ client contracts, stores and server-owned runtime behavior.
   ([copy and feedback][copy-and-feedback]).
 
 Depth: [architecture and contracts](.context/CONTEXT.md),
-[performance traps](.context/frontend-perf.md),
-[visual conventions](.context/visual-conventions.md),
-[deferred work](.context/TODO.md).
+[performance traps](.context/frontend-perf.md), and
+[visual conventions](.context/visual-conventions.md).
 
 [state-tiers]: https://github.com/haowjy/meridian-flow-docs/blob/main/kb/wiki/architecture/state-tier-contract.md
 [commands]: https://github.com/haowjy/meridian-flow-docs/blob/main/kb/wiki/architecture/optimistic-commands.md

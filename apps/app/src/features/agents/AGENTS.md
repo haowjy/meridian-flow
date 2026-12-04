@@ -4,8 +4,8 @@
   included: it is a real system catalog entry. Existing conversations display
   their retained definition; slugs can change, so looking one up would rewrite
   history.
-- The picker only selects, from saved versions. Unavailable Agents are omitted; the Agents tab
-  and an open Agent file show them, each reason in Flow's sentence, Mars's words the fallback
+- The picker only selects, from saved versions. Unavailable Agents cannot be picked. Use Flow's sentence
+  for a finding and Mars's words as the fallback
   (`findings.ts`). Save diagnostics attach to the file that owns them, including the manifest.
 - A package's Save state is the files query's, never kept on the client; `PackageSave` is its
   one look, wherever it shows.
