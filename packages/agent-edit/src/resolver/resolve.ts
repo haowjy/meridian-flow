@@ -769,13 +769,8 @@ function replaceScope(
         const lowered = lowerBlock(before, after, {
           placed: windows && [windows.old[step.old], windows.new[step.next]],
           editors: (path) => oldBlocks[step.old].unitEditors(path),
-          shownBy: {
-            codec: ctx.codec,
-            place: () => {
-              const { body, open } = documentEntries(ctx)[scope.startIndex + step.old];
-              return { body, open };
-            },
-          },
+          markup: ctx.codec.markup,
+          showing: () => documentEntries(ctx)[scope.startIndex + step.old],
         });
         anchor = oldBlocks[step.old];
         insertionRun = {};
