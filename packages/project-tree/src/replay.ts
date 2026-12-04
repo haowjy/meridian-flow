@@ -121,9 +121,14 @@ type Working = {
 };
 
 type Lifted = {
-  by: TreeRecord["type"];
   entries: DeleteInForce[];
   members: Array<[DeleteInForce, string]>;
+};
+
+type TouchLift = {
+  entry: DeleteInForce;
+  member: string | undefined;
+  active: number;
 };
 
 type DeleteInForce = {
@@ -198,10 +203,20 @@ export function startReplay(
     if (read.ok && read.record.type === "purge") purgedDeletes.add(read.record.delete);
   const isFinal = (entry: DeleteInForce) =>
     purgedDeletes.has(entry.id) || (entry.from !== undefined && purgedDeletes.has(entry.from));
-  let deletes: DeleteInForce[] = [];
+  const deletes = new Set<DeleteInForce>();
   const lifted = new Map<string, Lifted>();
+  const touchLifts = new Map<string, TouchLift[]>();
+  const lifters = new Map<DeleteInForce, Map<string | undefined, TouchLift>>();
 
   const placeable = (id: string) => placeIn(nodes, id);
+
+  const setDeleted = (entry: DeleteInForce, member: string | undefined, deleted: boolean) => {
+    if (member === undefined) {
+      if (deleted) deletes.add(entry);
+      else deletes.delete(entry);
+    } else if (deleted) entry.cascade.add(member);
+    else entry.cascade.delete(member);
+  };
 
   const lift = (
     record: TreeRecord,
@@ -209,50 +224,76 @@ export function startReplay(
     how: { index: number } | { ownOnly: boolean },
   ) => {
     const touch = "ownOnly" in how;
+    const reversible = record.type === "move" || record.type === "rename";
     const may = (entry: DeleteInForce) => !isFinal(entry) && (!touch || !how.ownOnly || entry.own);
     const again = record.undoes === undefined ? undefined : lifted.get(record.undoes);
-    const took: Lifted = {
-      by: record.type,
-      entries: deletes.filter(
-        (entry) => may(entry) && (again ? again.entries.includes(entry) : lifts(record, entry)),
-      ),
-      members: [],
+    const took: Lifted = { entries: [], members: [] };
+    const effects: TouchLift[] = [];
+    const takeOut = (entry: DeleteInForce, member?: string) => {
+      setDeleted(entry, member, false);
+      if (reversible) {
+        let byMember = lifters.get(entry);
+        if (!byMember) {
+          byMember = new Map();
+          lifters.set(entry, byMember);
+        }
+        const effect = byMember.get(member) ?? { entry, member, active: 0 };
+        byMember.set(member, effect);
+        effect.active += 1;
+        effects.push(effect);
+      } else {
+        lifters.get(entry)?.delete(member);
+        if (member === undefined) {
+          took.entries.push(entry);
+          entry.putBackBy.clear();
+        } else {
+          took.members.push([entry, member]);
+          for (const nodes of entry.putBackBy.values()) nodes.delete(member);
+        }
+      }
     };
-    deletes = deletes.filter((entry) => !took.entries.includes(entry));
-    for (const entry of took.entries) entry.putBackBy.clear();
+    for (const entry of deletes)
+      if (may(entry) && (again ? again.entries.includes(entry) : lifts(record, entry)))
+        takeOut(entry);
     if (!touch && record.undoes === undefined) {
       node.stoodAt = how.index;
       node.arrivedAt = how.index;
     }
-    const takeOut = (entry: DeleteInForce, member: string) => {
-      entry.cascade.delete(member);
-      for (const nodes of entry.putBackBy.values()) nodes.delete(member);
-      took.members.push([entry, member]);
-    };
     if (again) for (const [entry, member] of again.members) takeOut(entry, member);
     else if (record.undoes === undefined)
       for (const entry of deletes) {
         if (!may(entry) || !wouldLoop(nodes, entry.node, record.node)) continue;
-        for (const member of [...entry.cascade])
+        for (const member of entry.cascade)
           if (member === record.node || wouldLoop(nodes, record.node, member))
             takeOut(entry, member);
       }
-    if (record.type !== "create") lifted.set(record.carries ?? record.id, took);
+    if (effects.length > 0) touchLifts.set(record.id, effects);
+    if (record.type === "restore") lifted.set(record.carries ?? record.id, took);
   };
 
   const putBack = (record: TreeRecord, back: Lifted) => {
     const root = record.carries ?? record.id;
-    const put = (entry: DeleteInForce, node: string) =>
-      entry.putBackBy.set(root, (entry.putBackBy.get(root) ?? new Set()).add(node));
-    for (const entry of back.entries) {
-      put(entry, entry.node);
-      if (!deletes.includes(entry)) deletes.push(entry);
-    }
-    for (const [entry, member] of back.members) {
-      entry.cascade.add(member);
-      put(entry, member);
-    }
+    const put = (entry: DeleteInForce, member?: string) => {
+      setDeleted(entry, member, true);
+      lifters.get(entry)?.delete(member);
+      entry.putBackBy.set(root, (entry.putBackBy.get(root) ?? new Set()).add(member ?? entry.node));
+    };
+    for (const entry of back.entries) put(entry);
+    for (const [entry, member] of back.members) put(entry, member);
     lifted.set(root, back);
+  };
+
+  const turnLifts = (flips: readonly Change[]) => {
+    const effects = new Set<TouchLift>();
+    for (const { id, inForce } of flips)
+      for (const effect of touchLifts.get(id) ?? []) {
+        const { entry, member } = effect;
+        // An explicit restore or its opposite can take over this part of the delete.
+        if (lifters.get(entry)?.get(member) !== effect) continue;
+        effect.active += inForce ? 1 : -1;
+        effects.add(effect);
+      }
+    for (const { entry, member, active } of effects) setDeleted(entry, member, active === 0);
   };
 
   const changes = new Map<string, Change>();
@@ -299,7 +340,10 @@ export function startReplay(
       node.label = [...now.label];
       settle(node);
     }
-    for (const each of flips) each.inForce = !each.inForce;
+    if (flips.length > 0) {
+      for (const each of flips) each.inForce = !each.inForce;
+      turnLifts(flips);
+    }
     changes.set(change.id, change);
     families.set(change.root, change);
     const chain = chains.get(change.base.root);
@@ -442,8 +486,6 @@ export function startReplay(
           if ("skip" in to) return skip(to.skip);
           if (dry) return to;
           take(record, index, undefined, flips);
-          const back = lifted.get(record.undoes);
-          if (back) putBack(record, back);
           node.lastChangedBy = record.actor;
           return;
         }
@@ -467,8 +509,6 @@ export function startReplay(
           if ("skip" in to) return skip(to.skip);
           if (dry) return to;
           take(record, index, undefined, flips);
-          const back = lifted.get(record.undoes);
-          if (back?.by === "rename") putBack(record, back);
         } else {
           if (record.filetype !== undefined) {
             if (!isTracked(record.filetype)) return skip("type-not-editable");
@@ -503,7 +543,7 @@ export function startReplay(
           putBack(record, back);
           return;
         }
-        deletes.push({
+        deletes.add({
           id: record.id,
           ...(record.carries ? { from: record.carries } : {}),
           putBackBy: new Map(),
@@ -520,7 +560,7 @@ export function startReplay(
         take(record, index);
         return;
       case "purge": {
-        const entry = deletes.find((d) => d.id === record.delete || d.from === record.delete);
+        const entry = [...deletes].find((d) => d.id === record.delete || d.from === record.delete);
         if (!entry || entry.node !== record.node) return skip("missing-node");
         for (const id of record.nodes) {
           const gone = nodes.get(id);
@@ -529,7 +569,7 @@ export function startReplay(
             purgedAt.set(id, index);
           }
         }
-        deletes = deletes.filter((d) => d !== entry);
+        deletes.delete(entry);
         take(record, index);
         return;
       }
@@ -603,7 +643,7 @@ export function startReplay(
           );
         },
         changes,
-        standingDeletes: rootsOf(inForce(nodes, deletes), (put) => put.size > 0),
+        standingDeletes: rootsOf(inForce(nodes, deletes), (put) => put.length > 0),
         descendants: (id) => descendantsOf({ children: { get: kidsOf } }, id),
       };
       cached = { count, tree };
@@ -726,7 +766,7 @@ type Standing = {
 
 function stand(
   nodes: Map<string, Working>,
-  deletes: DeleteInForce[],
+  deletes: ReadonlySet<DeleteInForce>,
   rescuedTo: Rescued,
 ): { children: Map<string, Working[]>; standing: Map<string, Standing> } {
   const children = new Map<string, Working[]>();
@@ -809,12 +849,12 @@ function stand(
   return { children, standing };
 }
 
-const inForce = (nodes: Map<string, Working>, deletes: DeleteInForce[]) =>
-  deletes.filter((entry) => nodes.has(entry.node) && !nodes.get(entry.node)?.purged);
+const inForce = (nodes: Map<string, Working>, deletes: ReadonlySet<DeleteInForce>) =>
+  [...deletes].filter((entry) => nodes.has(entry.node) && !nodes.get(entry.node)?.purged);
 
 const deletesInTrash = (
   nodes: Map<string, Working>,
-  deletes: DeleteInForce[],
+  deletes: ReadonlySet<DeleteInForce>,
   hides: (id: string) => boolean,
 ) => inForce(nodes, deletes).filter((entry) => [entry.node, ...entry.cascade].some(hides));
 
@@ -823,18 +863,22 @@ const hidden = (standing: ReadonlyMap<string, Standing>, id: string) => {
   return state?.deleted === true && !state.keptByChild;
 };
 
-const rootsOf = (entries: DeleteInForce[], counts: (put: ReadonlySet<string>) => boolean) =>
+const rootsOf = (entries: DeleteInForce[], counts: (put: readonly string[]) => boolean) =>
   new Set(
     entries.flatMap((entry) => [
       entry.id,
       entry.from ?? entry.id,
-      ...[...entry.putBackBy].flatMap(([root, put]) => (counts(put) ? [root] : [])),
+      ...[...entry.putBackBy].flatMap(([root, put]) =>
+        counts([...put].filter((member) => member === entry.node || entry.cascade.has(member)))
+          ? [root]
+          : [],
+      ),
     ]),
   );
 
 function derive(
   nodes: Map<string, Working>,
-  deletes: DeleteInForce[],
+  deletes: ReadonlySet<DeleteInForce>,
   skipped: TreeProjection["skipped"],
   rescued: string[],
   gone: ReadonlySet<string>,
@@ -917,8 +961,8 @@ function derive(
       node: entry.node,
       cascade: covered(entry),
     })),
-    standingDeletes: rootsOf(inForce(nodes, deletes), (put) => put.size > 0),
-    hidingDeletes: rootsOf(inTrash, (put) => [...put].some(hides)),
+    standingDeletes: rootsOf(inForce(nodes, deletes), (put) => put.length > 0),
+    hidingDeletes: rootsOf(inTrash, (put) => put.some(hides)),
   };
 }
 

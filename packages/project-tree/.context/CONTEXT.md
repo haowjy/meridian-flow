@@ -35,10 +35,11 @@ Each is in `replay.ts` and has a named case in `casebook.test.ts`.
    writer trashed leaves every Work's view with it; the server drops its text from the counts and
    Changes until a restore brings it back with its draft's changes.
 8. A restore brings back the node and what its own delete took; `undoes` lifts one delete alone.
-9. A move or rename of a node in Trash restores it (a record with `undoes` never does). A live
-   record lifts live deletes by list order; a drafted record lifts only its Work's own: the Work's
-   applied deletes, and a live delete that takes back one of its drafted records (an Un-Apply of
-   its create), so that create shows pending again.
+9. A move or rename of a node in Trash restores it. A live record lifts live deletes by list
+   order; a drafted record lifts only its Work's own: the Work's applied deletes, and a live delete
+   that takes back one of its drafted records (an Un-Apply of its create), so that create shows
+   pending again. An Undo of a move or rename does not lift new deletes: it turns the lifts of
+   the records it puts in or out of force.
 10. A purge is final wherever it sits in the list: no later restore, and no record placed after
     it by the merge, brings the node back. It takes exactly the nodes it names (`nodes`, what the server
     found its delete covering and released); any other node standing under a purged one at the
@@ -124,10 +125,17 @@ the replay uses them (package `AGENTS.md`).
   them to decide. So two copies out of step settle on one tree: a stale Undo leaves a rename or
   move its author never saw, and a second Undo of one change changes nothing. An Undo that would
   leave the node under a folder that is gone or inside it is skipped whole (rule 1), and nothing
-  it is about changes. A turn changes only that node's lists: what the node did earlier in the
-  list is not replayed again, so another node's move is never skipped because of it. Rule 4's
+  it is about changes. A turn does not replay what the node did earlier in the list, so
+  another node's move is never skipped because of it. Rule 4's
   arrival is where the node's parent or shown name last changed by a change in force: an Undo
   gives back the arrival it had, and a change back in force arrives at its own place.
+- **A move or rename lifts deletes only while it is in force.** Each record keeps the delete
+  entries and cascade members it lifted at its place in the list. `carries` groups copies for
+  deciding what an Undo turns, but each copy can lift different deletes. The same flips that
+  turn name and place turn those lifts. A delete part comes back when no lift of it is in force;
+  a later Restore (or its opposite) that changes that part takes over from those lifts.
+  An Undo with no flips leaves Trash alone. Property seed `716429` pins a carried move that
+  lifted a Live delete, followed by an Apply of its drafted Undo and then Undo of that Apply.
 - **Readers of an Undo ask what it turned, not its type.** `projection.changes` has every record
   the replay took by its id; `Change.base` is the change at the bottom of its chain of `undoes`,
   whose `sets` say which facts it sets. Apply's `factsIn` gives an Undo its
@@ -141,8 +149,7 @@ the replay uses them (package `AGENTS.md`).
   another Undo keeps the change out, it writes the record all the same: Un-Apply of an applied
   stale Undo has to take that copy out, so a later Undo of the other Undo doesn't find the change
   still taken out by the Apply. The record is a move when the place turns, a rename when only the
-  name does (the replay's Trash reads that: a rename leaves the deletes a move lifted lifted), and
-  otherwise of the base change's type.
+  name does, and otherwise of the base change's type.
   Every Undo is one walk (`takeBack` in `undo.ts`; `undoChange` is a walk of one step, `takeBackAll`
   the press of many, `undoReports` the estimate): the steps (`{ id, view }`) are taken back in the
   order given, each against the tree the earlier ones left. Per view one replay stays open
