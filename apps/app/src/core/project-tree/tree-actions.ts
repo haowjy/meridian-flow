@@ -11,12 +11,11 @@ import {
 } from "@meridian/project-tree";
 import type { TreeListSession } from "@/core/tree-list/tree-list-session";
 import {
+  clearTreeFeedback,
   type DeleteStep,
   endWhenRestored,
   type GoneTreeEntry,
-  type RestoreStep,
   rememberTreeStep,
-  undoStep,
 } from "./tree-undo";
 import { LIVE_VERSION, type TreeVersion } from "./tree-version";
 import type { TreeDestination, TreeView } from "./tree-view";
@@ -45,11 +44,6 @@ export class TreeActions {
       view,
       replay,
     };
-  }
-
-  undo(step: DeleteStep | RestoreStep): Promise<boolean> {
-    const session = this.session();
-    return session ? undoStep(session, step, this.actor) : Promise.resolve(false);
   }
 
   private parentOf(replay: TreeProjection, parentId: string): string {
@@ -136,30 +130,20 @@ export class TreeActions {
     return step;
   }
 
-  restore(nodes: readonly string[], into?: TreeDestination): { records: readonly TreeRecord[] } {
+  restore(nodes: readonly string[], into?: TreeDestination): void {
     const made = this.writable();
-    const before = made.replay();
-    const records: TreeRecord[] = [];
+    clearTreeFeedback(made.session);
     made.writer.transact(() => {
-      for (const node of nodes) records.push(made.writer.restore(made.view, this.actor, node));
+      for (const node of nodes) made.writer.restore(made.view, this.actor, node);
     });
     if (into)
-      records.push(
-        ...made.writer.moveAll(
-          made.view,
-          this.actor,
-          nodes,
-          this.parentOf(made.replay(), into.parentId),
-          into.position,
-        ),
+      made.writer.moveAll(
+        made.view,
+        this.actor,
+        nodes,
+        this.parentOf(made.replay(), into.parentId),
+        into.position,
       );
-    const step = stepOf(made.view, records);
-    rememberTreeStep(made.session, {
-      kind: "restore",
-      ...step,
-      name: before.nodes.get(step.nodes[0] ?? "")?.name ?? "",
-    });
-    return { records };
   }
 }
 

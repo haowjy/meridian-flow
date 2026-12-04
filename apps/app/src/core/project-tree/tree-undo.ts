@@ -25,17 +25,10 @@ type Records = {
 export type DeleteStep = Records & {
   kind: "delete";
   gone: ReadonlyMap<string, GoneTreeEntry>;
-  ended?: () => void;
-  rested?: () => void;
-};
-
-export type RestoreStep = Records & {
-  kind: "restore";
-  name: string;
+  onEnd?: () => void;
 };
 
 type TreeStep = (Records & { kind: "edit" }) | DeleteStep;
-type TreeFeedback = DeleteStep | RestoreStep;
 
 export type Bounce = {
   record: DroppedRecord["record"];
@@ -51,16 +44,16 @@ export type UndoOutcome =
   | { kind: "nothing" };
 
 const stacks = new WeakMap<TreeListSession, TreeStep[]>();
-const feedback = new WeakMap<TreeListSession, TreeFeedback>();
+const feedback = new WeakMap<TreeListSession, DeleteStep>();
 const bounces = new WeakMap<TreeListSession, readonly Bounce[]>();
 const listeners = new Set<() => void>();
 let revision = 0;
 
 export const treeFeedbackRevision = () => revision;
 
-export function treeFeedback(session: TreeListSession | null): TreeFeedback | null {
+export function treeFeedback(session: TreeListSession | null): DeleteStep | null {
   const held = (session && feedback.get(session)) ?? null;
-  return session && held?.kind === "delete" && rests(session, held) ? null : held;
+  return session && held && rests(session, held) ? null : held;
 }
 
 export function subscribeTreeFeedback(listener: () => void): () => void {
@@ -89,7 +82,7 @@ export function clearTreeFeedback(session: TreeListSession): void {
   replaceFeedback(session, null);
 }
 
-function replaceFeedback(session: TreeListSession, next: TreeFeedback | null) {
+function replaceFeedback(session: TreeListSession, next: DeleteStep | null) {
   const hadBounces = bounces.delete(session);
   const previous = feedback.get(session) ?? null;
   if (next) feedback.set(session, next);
@@ -106,9 +99,9 @@ function stackOf(session: TreeListSession): TreeStep[] {
   return stack;
 }
 
-export function rememberTreeStep(session: TreeListSession, step: TreeStep | RestoreStep): void {
+export function rememberTreeStep(session: TreeListSession, step: TreeStep): void {
   if (step.records.length === 0) return;
-  if (step.kind !== "restore") stackOf(session).push(step);
+  stackOf(session).push(step);
   replaceFeedback(session, step.kind === "edit" ? null : step);
 }
 
@@ -126,31 +119,10 @@ export async function undoLatest(
     if (step.kind === "delete" && rests(session, step)) continue;
     stack.splice(at, 1);
     const undone = takeBack(session, step, view, actor);
-    if (step.kind === "delete") step.ended?.();
+    if (step.kind === "delete") step.onEnd?.();
     if (undone) return { kind: "undone", nodes: step.nodes };
   }
   return { kind: "nothing" };
-}
-
-export async function undoStep(
-  session: TreeListSession,
-  step: DeleteStep | RestoreStep,
-  actor: string,
-): Promise<boolean> {
-  if (session.getSnapshot().readOnly) return false;
-  if (step.kind === "restore") {
-    if (feedback.get(session) !== step) return false;
-  } else {
-    const stack = stackOf(session);
-    const at = stack.indexOf(step);
-    if (at < 0 || rests(session, step)) return false;
-    stack.splice(at, 1);
-  }
-  clearTreeFeedback(session);
-  const view = step.draft === null ? LIVE : { draft: step.draft };
-  const undone = takeBack(session, step, view, actor);
-  if (step.kind === "delete") step.ended?.();
-  return undone;
 }
 
 function rests(session: TreeListSession, step: DeleteStep): boolean {
@@ -170,7 +142,7 @@ export function endWhenRestored(session: TreeListSession, step: DeleteStep): voi
     if (step.records.some((record) => deleteStands(writer, view, record))) {
       if (rests(session, step) === resting) return;
       resting = !resting;
-      if (resting) step.rested?.();
+      if (resting) step.onEnd?.();
       if (feedback.get(session) === step) changed();
       return;
     }
@@ -183,7 +155,7 @@ export function endWhenRestored(session: TreeListSession, step: DeleteStep): voi
       feedback.delete(session);
       changed();
     }
-    step.ended?.();
+    step.onEnd?.();
   });
 }
 

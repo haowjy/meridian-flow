@@ -47,7 +47,9 @@ stay chat resources, not documents main opens.
 - The writer's own delete or Discard of a document begins with the removal coordinator's
   `beginOwnRemoval`: it sends main back to the document
   shown before. A new door that removes documents for the writer must use it. A delete door goes
-  through `useDeleteContextEntries(projectId, at)`, which routes the removal by where it began. Tree rows have no Undo button; the sidebar shortcut follows focus.
+  through `useDeleteContextEntries(projectId, at)`, which routes the removal by where it began.
+  Tree rows and page delete notices have no Undo button. Sidebar ⌘Z/Ctrl+Z follows focus; Trash
+  offers Restore without another Undo.
 
 Children: [`file-suggestions/AGENTS.md`](file-suggestions/AGENTS.md). The list's replay,
 editor admission and identity continuity: [`.context/CONTEXT.md`](.context/CONTEXT.md). Drag,

@@ -150,7 +150,7 @@ msgstr "{0, plural, one {# file updated} other {# files updated}}"
 msgid "{0, plural, one {# file wasn't in the folder you picked} other {# files weren't in the folder you picked}}"
 msgstr "{0, plural, one {# file wasn't in the folder you picked} other {# files weren't in the folder you picked}}"
 
-#. placeholder {0}: subject.count
+#. placeholder {0}: notice.count
 #: src/features/draft-review/CommandNotice.tsx
 msgid "{0, plural, one {# item deleted.} other {# items deleted.}}"
 msgstr "{0, plural, one {# item deleted.} other {# items deleted.}}"
@@ -3005,15 +3005,6 @@ msgstr "deleted"
 msgid "Deleted"
 msgstr "Deleted"
 
-#. placeholder {0}: names.join(", ")
-#: src/features/project/context/use-tree-notice-words.tsx
-#~ msgid "Deleted {0} just now"
-#~ msgstr "Deleted {0} just now"
-
-#: src/features/project/context/use-tree-notice-words.tsx
-#~ msgid "Deleted {count} items just now"
-#~ msgstr "Deleted {count} items just now"
-
 #: src/features/chat/command-descriptor.ts
 msgid "Deleted a document"
 msgstr "Deleted a document"
@@ -4688,10 +4679,6 @@ msgstr "Move…"
 msgid "Moved"
 msgstr "Moved"
 
-#: src/features/project/context/use-tree-notice-words.tsx
-#~ msgid "Moved {count} items just now"
-#~ msgstr "Moved {count} items just now"
-
 #: src/features/chat/command-descriptor.ts
 msgid "Moved {source} to"
 msgstr "Moved {source} to"
@@ -4699,14 +4686,6 @@ msgstr "Moved {source} to"
 #: src/features/chat/command-descriptor.ts
 msgid "Moved a document"
 msgstr "Moved a document"
-
-#: src/features/project/context/use-tree-notice-words.tsx
-#~ msgid "Moved from {folder} just now"
-#~ msgstr "Moved from {folder} just now"
-
-#: src/features/project/context/use-tree-notice-words.tsx
-#~ msgid "Moved just now"
-#~ msgstr "Moved just now"
 
 #: src/features/chat/useQueueControls.ts
 msgid "Moved to the message box"
@@ -6043,10 +6022,6 @@ msgstr "Rename space: {title}"
 msgid "Rename Work"
 msgstr "Rename Work"
 
-#: src/features/project/context/use-tree-notice-words.tsx
-#~ msgid "Renamed from {name} just now"
-#~ msgstr "Renamed from {name} just now"
-
 #: src/features/chat/ChatThreadTitle.tsx
 #: src/features/project/shell/sidebar/ChatsBody.tsx
 msgid "Renamed to {confirmed}"
@@ -6222,17 +6197,9 @@ msgstr "Restore to {destinationName}"
 msgid "Restored"
 msgstr "Restored"
 
-#: src/features/project/shell/sidebar/use-trash-tree-feedback.tsx
-msgid "Restored {count} items from Trash just now"
-msgstr "Restored {count} items from Trash just now"
-
 #: src/features/chat/command-descriptor.ts
 msgid "Restored a document"
 msgstr "Restored a document"
-
-#: src/features/project/shell/sidebar/use-trash-tree-feedback.tsx
-msgid "Restored from Trash just now"
-msgstr "Restored from Trash just now"
 
 #: src/features/chat/command-descriptor.ts
 #: src/features/project/work/WorkCollection.tsx
@@ -7975,7 +7942,6 @@ msgstr "Undid"
 #: src/features/draft-review/CommandNotice.tsx
 #: src/features/editor/surfaces/toolbar/toolbar-copy.ts
 #: src/features/project/shell/sidebar/ChatsBody.tsx
-#: src/features/project/shell/sidebar/use-trash-tree-feedback.tsx
 #: src/features/project/work/WorkCollection.tsx
 msgid "Undo"
 msgstr "Undo"
@@ -7988,31 +7954,10 @@ msgstr "Undo delete of {name}"
 msgid "Undo delete of {title}"
 msgstr "Undo delete of {title}"
 
-#: src/features/project/context/use-tree-notice-words.tsx
-#~ msgid "Undo move of {name}"
-#~ msgstr "Undo move of {name}"
-
 #. placeholder {0}: connection.name
 #: src/features/connections/ConnectionRow.tsx
 msgid "Undo remove of {0}"
 msgstr "Undo remove of {0}"
-
-#: src/features/project/context/use-tree-notice-words.tsx
-#~ msgid "Undo rename of {name}"
-#~ msgstr "Undo rename of {name}"
-
-#. placeholder {0}: step.nodes.length
-#: src/features/project/context/use-tree-notice-words.tsx
-#~ msgid "Undo restore of {0} items"
-#~ msgstr "Undo restore of {0} items"
-
-#: src/features/project/shell/sidebar/use-trash-tree-feedback.tsx
-msgid "Undo restore of {count} items"
-msgstr "Undo restore of {count} items"
-
-#: src/features/project/shell/sidebar/use-trash-tree-feedback.tsx
-msgid "Undo restore of {name}"
-msgstr "Undo restore of {name}"
 
 #: src/features/agents/UndoSave.tsx
 msgid "Undo save of {label}"

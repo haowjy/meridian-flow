@@ -87,8 +87,9 @@ stateDiagram-v2
   where it has any, otherwise live content.
 - **⌘Z/Ctrl+Z follows focus.** In the sidebar it takes back the latest create, move, rename or
   delete in the source and view on screen (`core/project-tree/tree-undo.ts`); in the editor it
-  uses the editor's history. Tree rows offer no Undo for these edits. A Restore offers its Undo
-  only in Trash and never enters the sidebar stack. Apply and Discard offer Undo in their result
+  uses the editor's history. Tree rows and page delete notices offer no Undo for these edits.
+  To get a deleted item back without the shortcut, restore it from Trash. Restore offers no
+  Undo and never enters the sidebar stack. Apply and Discard offer Undo in their result
   notice and the editor, not in the tree. The sidebar keeps record ids per list copy in memory;
   a reload empties it.
 - **A step that waits for a closed owner keeps its place.** A tree step whose every record would
@@ -98,7 +99,7 @@ stateDiagram-v2
 - **A delete that hides nothing rests.** A delete's step whose records are in force but hide
   nothing now (an Apply brought back what it took, or a create keeps its folder standing) keeps its
   place too: a press passes over it and its struck-through rows disappear (`rests`), until it hides something
-  again. A notice line away from the rows ends as it starts to rest (`rested`). Only a record no
+  again. A notice line away from the rows ends as it starts to rest (`onEnd`). Only a record no
   longer in force (restored, undone, purged) ends it (`endWhenRestored`).
 
 A wrong edit here shows one tree in the sidebar while actions write into another.

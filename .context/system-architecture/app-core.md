@@ -82,7 +82,7 @@ A Loro document stored in IndexedDB and joined to the list's room on `/ws/loro` 
 
 The tree the screens read: rows with paths and addresses, sidebar Undo, and the records the server bounced.
 
-Placement is read from the list's replay here, so a rename, a move or a delete shows in the tree, the tabs, the identity bar and the pickers at once. Each list copy keeps its own Undo stack. With focus in the sidebar, ⌘Z/Ctrl+Z uses that stack for the view on screen, not the editor’s history. Tree edits do not put Undo on a row: a struck-through row shows what was deleted, and an edit the server stamped `dropped` explains itself on its row. Restore has its own Undo in Trash.
+Placement is read from the list's replay here, so a rename, a move or a delete shows in the tree, the tabs, the identity bar and the pickers at once. Each list copy keeps its own Undo stack. With focus in the sidebar, ⌘Z/Ctrl+Z uses that stack for the view on screen, not the editor’s history. Tree edits do not put Undo on a row: a struck-through row shows what was deleted, and an edit the server stamped `dropped` explains itself on its row. A page delete notice says what went to Trash without Undo. Restore takes the item out of Trash and adds no Undo to either surface.
 
 - Kind: module
 - Paths: `apps/app/src/core/project-tree`

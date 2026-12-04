@@ -3,7 +3,7 @@ import type { ReactNode } from "react";
 import type { ReviewFileTarget } from "@/client/query/work-draft-files";
 import { DelayedContentSkeleton } from "@/components/app/DelayedContentSkeleton";
 import { Button } from "@/components/ui/button";
-import { DraftNoticeLine, useDiscardingNotice } from "@/features/draft-review/CommandNotice";
+import { DraftNoticeLine, useRemovingNotice } from "@/features/draft-review/CommandNotice";
 import { MainSurface } from "@/features/editor/MainSurface";
 import { useItemLauncher } from "../review-launch";
 
@@ -88,9 +88,9 @@ export function ProjectRouteBoundary({
 }
 
 function RemovedDestination({ documentId }: { documentId: string }) {
-  const discarded = useDiscardingNotice(documentId);
-  return discarded ? (
-    <DraftNoticeLine notice={discarded} className="max-w-md" showUndo={false} />
+  const removal = useRemovingNotice(documentId);
+  return removal ? (
+    <DraftNoticeLine notice={removal} className="max-w-md" showUndo={false} />
   ) : (
     <Trans>This destination is unavailable.</Trans>
   );

@@ -14,7 +14,6 @@ import { type TrashEntry, useDocumentTrash } from "@/client/query/useDocumentTra
 import { useSpaceMounts } from "@/client/query/useSpaceMounts";
 import { notifyFailure } from "@/components/app/failure-toast";
 import { InlineErrorRow } from "@/components/app/InlineErrorRow";
-import { withGone } from "@/components/app/RowWord";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -96,26 +95,20 @@ export function TrashSource({
         return client.invalidateQueries({ queryKey: projectQueryKeys.trash(projectId) });
     },
   });
-  const { restored, restore } = useDocumentTrashRestore();
+  const { restore } = useDocumentTrashRestore();
   const trash = useTrashNavigation();
   const now = useClock(60_000);
-  const listed = query.data?.entries;
   const notices = useTrashTreeFeedback(projectId, personalMount?.targetSpaceId ?? null);
-  const entries = listed ?? [];
+  const entries = query.data?.entries ?? [];
   const purged = new Set(deletion.data?.purgedNodeIds);
   const purging = new Map(
     (deletion.variables ?? [])
       .filter(({ nodeId }) => deletion.isPending || purged.has(nodeId))
       .map(({ nodeId, deleteId }) => [nodeId, deleteId]),
   );
-  const rows = withGone(
-    entries,
-    trashKey,
-    restored.filter(({ key }) => notices.restored(key)),
-  ).map((item) =>
-    !item.gone && purging.get(item.key) === item.row.deleteId ? { ...item, gone: true } : item,
+  const eligible = entries.filter(
+    (entry) => purging.get(entry.nodeId) !== entry.deleteId && !isHeld(entry),
   );
-  const eligible = rows.flatMap(({ row, gone }) => (gone || isHeld(row) ? [] : [row]));
   const confirmedCount = confirmed?.length ?? 0;
   return (
     <SourcePane
@@ -174,10 +167,10 @@ export function TrashSource({
         ) : null
       }
     >
-      {rows.length > 0 ? (
+      {entries.length > 0 ? (
         <div className="px-2">
-          {rows.map(({ row: entry, gone }) =>
-            gone ? (
+          {entries.map((entry) =>
+            purging.get(entry.nodeId) === entry.deleteId ? (
               <ListRow
                 key={entry.nodeId}
                 gone
@@ -213,7 +206,7 @@ export function TrashSource({
       ) : null}
       {query.isError ? (
         <InlineErrorRow message={t`Couldn't load Trash.`} onRetry={() => void query.refetch()} />
-      ) : rows.length > 0 ? null : (
+      ) : entries.length > 0 ? null : (
         <div className="px-2">
           {query.isPending ? (
             <ListLine iconSlot status>
@@ -236,8 +229,6 @@ function trashIcon(entry: TrashEntry) {
 }
 
 const isHeld = (entry: TrashEntry) => entry.kept?.retention.kind === "held";
-
-const trashKey = (entry: TrashEntry) => entry.nodeId;
 
 function TrashRow({
   entry,

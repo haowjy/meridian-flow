@@ -41,6 +41,7 @@ import { useWorkDraftMenu } from "@/features/draft-review/work-draft-menu";
 import { destinationOf } from "@/features/import/destination";
 import { useOptionalImports } from "@/features/import/ImportProvider";
 import { useCoarsePointer } from "@/hooks/use-coarse-pointer";
+import { useFocusSuccession } from "@/lib/focus-follow";
 import { cn } from "@/lib/utils";
 import { ContextTreePanel } from "../../context/ContextTreePanel";
 import { schemeIcon, schemeLabel } from "../../context/context-schemes";
@@ -645,6 +646,8 @@ export function SourcesBody({
     scratchListOf({ workId: scratchWorkId }),
     personalRef,
   );
+  const body = useRef<HTMLDivElement>(null);
+  useFocusSuccession(body, true, (container) => container);
   const { openDraftFile } = useItemLauncher();
   const selectFile = useCallback<WriteSources["onSelectFile"]>(
     (scheme, file, options) => {
@@ -796,6 +799,7 @@ export function SourcesBody({
       <EntryList list={list} files={files}>
         {/* biome-ignore lint/a11y/noStaticElementInteractions: hears Ctrl+Z from anywhere inside; a click on its blank space or a heading focuses it (tabIndex -1), so the sidebar's Undo needs no row focused. */}
         <div
+          ref={body}
           tabIndex={-1}
           className="flex min-h-0 flex-1 flex-col outline-none"
           onKeyDown={(event) => {

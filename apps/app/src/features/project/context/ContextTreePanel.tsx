@@ -20,7 +20,6 @@ import { type PickKind, useOptionalImports } from "@/features/import/ImportProvi
 import { canPickFolders } from "@/features/import/SelectionPicker";
 import { rowId, rowKind } from "@/features/import/tree-rows";
 import { useImportedTree } from "@/features/import/use-imported-tree";
-import { focusWhenFree } from "@/lib/focus-follow";
 import { useOpenCreatedDocument } from "../review-launch";
 import { type SourceDrop, SourcePane } from "../shell/sidebar/SourcePane";
 import { useShellTreeVersion } from "../tree-version";
@@ -223,11 +222,9 @@ export function useContextTree({
   const pickImport = imports?.pick;
   const rootFolder = tree?.findFolder(rootPath) ?? null;
   const notices = useTreeFeedback(tree);
-  const pane = useRef<HTMLDivElement>(null);
   const onRequestDelete = useCallback(
     (entries: readonly DragEntry[]) => {
       deleteEntries(expandDelete ? expandDelete(entries) : entries);
-      if (pane.current) focusWhenFree(pane.current);
     },
     [deleteEntries, expandDelete],
   );
@@ -342,7 +339,6 @@ export function useContextTree({
     pickImport,
     openFolder,
     openWhenListed,
-    pane,
   };
 }
 
@@ -469,7 +465,6 @@ export function ContextTreePanel({
   }, [creating, showAgentFolders]);
   return (
     <SourcePane
-      ref={tree.pane}
       label={paneLabel}
       actions={
         <>

@@ -34,7 +34,7 @@ export function useTreeFeedback(tree: TreeView | null): TreeRowFeedback {
   return useMemo(() => {
     void revision;
     const held = treeFeedback(session);
-    const gone = new Map(held?.kind === "delete" && held.draft === draft ? held.gone : []);
+    const gone = new Map(held?.draft === draft ? held.gone : []);
     const bounces = new Map<string, Bounce>();
     for (const bounce of treeBounces(session)) {
       bounces.set(bounce.record.node, bounce);
