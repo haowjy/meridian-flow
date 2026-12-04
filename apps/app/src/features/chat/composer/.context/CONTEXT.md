@@ -5,15 +5,12 @@
   the source draft's upload lifecycle.
 - Manuscript marks carry targets, not attachment identity. Preserve their full
   recorded address when copying into chat, where a relative href has no holder.
-- A row drop refuses identities the `@` catalog can't name.
 - Submission keys belong to the editor kernel below suggestion keys. Send copies a
   skill atom's `/<slug>` into the message as a skill occurrence block.
 - Choosing a registered verb deletes its trigger text and runs it, inserting no
   message content. Sending a draft that is a registered verb (`/compact`, with any
   trailing text as `instructions`) runs it and clears the draft; an unregistered
   verb sends as a message. Server refusal stays on its row.
-- A Stop with nothing queued is moot once its reply ends (`useTurnStop` retires it
-  as moot), so its card goes and the button is no longer failed.
 - A per-tab record keeps unsent text and ready reference atoms through reload;
   in-flight bytes are not draft state. A submission snapshot carries the draft's
   revision and exact selection, so an older response clears or restores only the

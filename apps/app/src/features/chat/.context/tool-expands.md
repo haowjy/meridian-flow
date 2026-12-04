@@ -34,45 +34,13 @@ not have landed.
 The diff palette doesn't appear here, because those tokens mean a real, persisted change.
 Intent and outcome are told apart by material, not a label.
 
-## Contents
-
-A copy, `move`, `restore`, `delete`, `remove` and `undo` have no expand; the title carries
-the source. `delete`'s title has no door, since the old address may hold another document.
-`read` shows the passage that came back, `write`/`edit` (and legacy `create`/`insert`/`replace`) the submitted
-content, and `ls` a record of what the model received: the tree panel already browses, so
-folders carry no affordance.
-
-A failed document tool shows why it failed in place of its usual expand. A refused `move`
-or `delete` is worded from its typed `refusal`. A tool the Agent lacks reports
-`error: permission_denied` rather than a document status. Its structured `refusal` selects
-localized copy; the model's `reason` is never shown to the writer. A failed `grep` or `ls` opens onto
-nothing. Whether every failure deserves an expand is an open design question.
-
-`read-payload.ts` reads the typed `meridian.agent-edit.v1` result and never parses the
-model's text, so a `|` in the writer's prose is left alone. Targeting is resolved
-server-side, so the rule is "show the top of what came back" for every read.
-
-An outline is a discrete list, not prose: it takes the listing cap and a count, with no
-fade or second door.
-
 ## The grep card
 
 Eight passages loose in the transcript would read as eight more actions, so the result
 set gets one contained surface, with a rule between documents.
 
-- The header carries the totals and doesn't repeat the query: the `Searched ‹query›` row
-  title sits directly above it. When results and documents are equal it drops to
-  `3 documents`.
-- The bound line (`4 of 42`) is documents shown of documents matched, and appears only
-  when the list was cut.
-- The count badge is per document and always present, because a blank cell in a column
-  reads worse than a `1`. It counts the whole document, so it stays honest when the
-  server's cap clipped the list. A hit without a positive count or a passage is refused
-  at normalization, so downstream code takes the shape as given.
-- `N more` sits after the passage it extends, so reading, DOM and focus order agree. It
-  grows inline, with no nested scrollport.
-- The matched term carries the door's underline and hover, and the whole row is the click
-  target: one button per passage, never a control inside a control.
+- State the document count without repeating the query. Show more in reading
+  and focus order, after the passage it extends.
 - A passage without a match anchor or a block ID is plain text. Older grep results
   saved without IDs still link to the document, not to an individual passage. The
   door doesn't pre-check that its passage survived; `core/editor/passage-navigation.ts`

@@ -1,10 +1,5 @@
 # Composer toolbar contracts
 
-The render descriptors and `ToolbarNavigationInput` form one
-`ComposerToolbarModel`. Structural changes are reconciled by
-`useComposerToolbarMachine` during render, before children or DOM commit, so
-descriptor arrays, render closures and refs aren't hidden reducer inputs.
-
 Host migration between inline and overflow keeps the panel session and Content
 relationship, and changes neither domain state nor in-panel focus because width
 changed. During a nondismissible panel session, measurement keeps accepting
@@ -36,8 +31,5 @@ rendered owner.
   render error or confirmation actions.
 - Radix default return focus or unverified `.focus()`: the current owner may have
   migrated, disappeared or become nonfocusable.
-- Feature-authored trigger ARIA or native-disabled transient triggers: they can
-  contradict the one toolbar-owned dialog and strand focus.
-
 Feature-adapter behavior and mid-thread Work rebinding:
 [`composer-write-mode.md`](../../../.context/composer-write-mode.md).

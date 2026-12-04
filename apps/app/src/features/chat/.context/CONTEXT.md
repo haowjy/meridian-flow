@@ -1,24 +1,11 @@
 # features/chat — Context map
 
-- [Turn composition](turn-composition.md): the process/text/artifact render model.
-- [Activity row anatomy](activity-row-anatomy.md): document doors, the
-  stretched-button row, and why row chrome carries no colour.
-- [Turn rhythm and actions](turn-rhythm-and-actions.md): spacing ownership and the
-  action row.
-- [Tool expands](tool-expands.md): what opens behind a tool row.
-- [Turn edit receipts](turn-edit-receipts.md): committed change records, Undo
-  and conversation reveal.
-- [Composer write mode](composer-write-mode.md): the Work-scoped write-mode
-  control and composer sizing.
-- [Draft review](../../draft-review/.context/draft-review.md): the projection and
-  commands behind `useDraftDock`.
-- [Failure cards](failure-cards.md): anchors, the announcer and failure logging.
-- [Compaction surfaces](compaction-surfaces.md): dividers and queued commands.
-- [Fork and handoff](fork-and-handoff.md): navigate-first creation, the brief card
-  and a fork's inherited view.
-- [Failed-reply Retry](failed-reply-retry.md): the optimistic reply and its refused
-  and lost cases.
-- [Thread live updates](thread-live-updates.md): the one mounted subscriber.
+[Turn composition](turn-composition.md) covers the shared view model. See also
+[activity rows](activity-row-anatomy.md), [turn spacing and actions](turn-rhythm-and-actions.md),
+[tool expands](tool-expands.md), [edit receipts](turn-edit-receipts.md),
+[write mode](composer-write-mode.md), [failure cards](failure-cards.md),
+[compaction](compaction-surfaces.md), [fork and handoff](fork-and-handoff.md),
+[failed-reply Retry](failed-reply-retry.md), and [live updates](thread-live-updates.md).
 
 Unadmitted messages belong to
 [`client/chat-submissions`](../../../client/chat-submissions/AGENTS.md). The

@@ -26,9 +26,8 @@ Retry belongs to the writer row, not here.
 
 ## Retry, optimistically
 
-`useReplyRetry.ts` mints the new reply's id and puts a working reply below the
-failed one at once. The failed reply stops being drawn but stays in the store. The
-response's turn replaces the stand-in by id, and the store's turn replaces that.
+Retry uses a new optimistic reply ID while retaining the failed turn. The
+server/session turn replaces its stand-in by ID.
 
 - **Refused** (409 `reply_retry_unavailable`, or `runtime_shutting_down`). Nothing
   was written. The stand-in goes, the snapshot refreshes, and the failed reply
@@ -54,8 +53,5 @@ Pressing Retry moves focus to the transcript, because the button leaves with the
 error block. A stand-in reads no lineage and live announcements skip it, so a lost
 request isn't reported as a failed run.
 
-`reconcileRetries` in `@meridian/thread-client` is the one retirement rule.
-`useRetryStandIns.ts` keeps transport and storage for this Retry and the handoff
-brief's; each caller supplies the POST and the stand-in's shape. `placeStandIns`
-puts a stand-in after the `write_mode_switch` turns that directly follow the failed
-reply, while a newer writer message still comes after it.
+Use the same stand-in lifecycle for reply and handoff brief Retry. Place a reply's
+stand-in after adjacent write-mode switches but before a newer writer message.

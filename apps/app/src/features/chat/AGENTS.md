@@ -14,4 +14,3 @@
   belong to `features/draft-review`.
 
 Contracts, one page per concern: [`.context/CONTEXT.md`](.context/CONTEXT.md).
-Deferred work: [TODO](.context/TODO.md), [FUTURE](.context/FUTURE).

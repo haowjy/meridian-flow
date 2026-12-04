@@ -32,20 +32,9 @@ The client owns no reason-specific failure copy: a manual failure is a card with
 the server's generic `turn.error`, or a fallback when that is null. A failed
 divider keeps the neutral "Compaction" label; only its card reports failure, so
 nothing survives once a replacement is queued. An autocompaction's failure stays
-quiet, carried by the failed reply under the newest message. There is no "nothing
-to compact" state: a manual `/compact` always compacts.
+quiet, carried by the failed reply under the newest message.
 
-On a complete divider the icon and state label are one button, named by the full
-label plus ", summary", and the section drops its own name, so the state words are
-read once. Without a summary, the section's name keeps the full label.
-
-Nothing on a divider reverses the compaction. A complete divider's actions are Fork
-and Info, the same `ForkTurnAction` and `TurnInfoButton` a reply uses, with no Copy
-or Hand off.
-
-The divider is one line at every width, at the 12px label size (`text-xs`); only the opened summary
-reads at chat body size. Its section is a container: below `@lg` the state label
-switches to a short form and truncates last.
+A complete divider offers Fork and Info, not reversal, Copy or Hand off.
 
 ## Composer during a run
 

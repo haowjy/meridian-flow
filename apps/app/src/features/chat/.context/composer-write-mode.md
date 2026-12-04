@@ -2,13 +2,9 @@
 
 ## Binding
 
-`ProjectView` resolves the displayed thread's Work once and passes it to `ChatScreen`,
-which hands it to `ChatView` and the chat's navigation provider, so the dock and the
-composer controls share one binding. The review surface is document-host scoped, not
-chat-wide (`DraftReviewBoundary` in `features/draft-review/DraftReviewProvider.tsx`,
-mounted by `features/project/DocumentReview.tsx`). Project chat always has a Work, named or No Work,
-looked up from `snapshot.noWork` rather than `works.find`. There is no
-first/default-Work fallback.
+The draft dock and composer share the displayed chat's Work binding; the review
+boundary is document-host scoped. Resolve No Work from the project's No Work row
+instead of defaulting to the first Work.
 
 Only the writer rebinds, through `ComposerWorkControl`; Work management, navigation
 and the model's `work switch` never call this path
@@ -41,10 +37,6 @@ Each assistant turn records the chat's write mode when it is created. Tool
 vocabulary and receipts read that recorded mode, so a later switch can't rewrite
 history after reload.
 
-The switch view reads the chat's run-state slice; the mechanics are in the headers
-of `run-state-slice.ts`, `run-state-view.ts` and `fold-switches.ts`. What shapes
-callers:
-
 - The first record is always a snapshot. A frame or answer before it extends
   nothing, so a failed first load shows no rows and announces nothing.
 - An unanswered intent is laid over the record even if the record already includes
@@ -67,13 +59,9 @@ No client path writes a write mode into a cache. Queue, cancel and `switched` ev
 invalidate the Works query and project thread lists instead, and `useSwitchView`
 does the same when another tab changes the record's `write_mode` item ids.
 
-The mode chip says the mode ("Draft" or "Auto-apply") and nothing else, on every
-composer. It once read "Drafts (3)" when drafts waited, and writers read the count as
-the mode. What waits is shown by the draft dock (this chat's draft) and, in draft mode
-with two or more drafts, the toolbar's "Writes into" control naming the draft this chat
-writes into (`ChatDraftControl`). The chip is the last control to fold into the toolbar's
-overflow, because the writer must see how the AI will write before sending. The dock
-shows nothing until its draft's list is read, so loading never reads as nothing pending.
+The mode chip names the mode, never the pending draft count, and folds into
+overflow last so the writer sees how the AI will write before sending. The dock
+waits for its draft list; loading must not read as no pending changes.
 
 ## Placeholder and sizing
 

@@ -1,55 +1,23 @@
 # Turn edit receipts
 
-This page defines the chat contract for turn-edit records and reversal.
+Receipt lineage counts the documents the turn wrote, live or draft, not just
+the ones applied later. Undo needs the durable receipt, not a count, the current
+chat mode, or a document session. Apply, Discard and Undo don't rewrite the
+historical record. A binary copy with no edit receipt doesn't count.
 
-The per-turn receipt is a quiet, default-collapsed record for live and pending draft
-document edits, moves and deletes. Its header counts documents and never names one;
-document names belong to the expanded rows, which navigate. It always reads "Changed N
-documents" (or "N folders"), whatever the drafted documents' outcome: the Changes bar, the
-Undo cell and where a row opens already show it. A row opens the draft while the draft still
-holds its file. Otherwise it follows the live document's address through the same door as the
-other document names in chat. Opening there does not change the shell's Live/Draft choice;
-that choice decides which room the editor paints. Rows carry no state word. The receipt's `drafts` map (one word per drafted document, text and tree halves
-folded into the less settled one) is re-read when the files this chat's draft changes do
-(`useDraftDock`) and when the writer edits an open document (`useRefreshTurnCardsOnEdit`,
-debounced; only the cards whose lineage names that document), so the Undo goes within a moment
-of the text it depends on changing.
-Expanding shows one row per changed file in each view, with no per-action detail,
-Before/After excerpts or word totals. The header counts those rows. A turn with
-folder changes but no file rows lists the changed folders instead.
+One row per file names the scope where the turn wrote and opens the first changed
+block at its current address. Open Review while the draft holds the file; otherwise
+follow the live document without switching the shell's Live/Draft choice. A
+deleted item shows its last path and doesn't navigate. Changes to a dependent
+open document or draft must refresh Undo availability on its anchored card.
 
-`AssistantTurn` combines server-owned facts: full turn lineage supplies the count
-and the rows, and the durable receipt supplies whole-turn Undo authority. Both
-direct and draft lineage may produce the same receipt. The receipt is a record of
-what the reply wrote: it counts every document the reply wrote to, live or draft,
-edited or created, as soon as the reply finishes. Apply and Discard never create
-or change it, and Undo never erases its turn-owned record. Pending draft lineage
-shows the same card before and after Apply; only its words change.
+One turn Undo reverses Live and draft text, tree and Work writes. Text already
+applied to Live stays there; the fork may show a pending inverse. Redo comes from
+the durable Undo ID, including after reload; reload doesn't reconstruct editor
+history. Show a skipped Space on the card with the shared press notice.
 
-A document the reply created in a draft counts at once, and pending draft rows
-name the edited files.
-
-A row's `scope` is where the turn wrote it, not the current write mode. Its `block`
-opens the first changed block; a draft row opens Review changes while the draft
-still holds the file. A rename or placement change uses the current tree address.
-A deleted item shows its last path and does not open it.
-
-The header has one `UndoCell` for the reply. Undo takes back the reply's Live and
-draft text, its tree changes, and its Work changes in one command. Text that the
-writer applied from a draft stays in Live; its fork can show a pending inverse.
-A binary copy with no edit receipt is not counted as a model edit.
-
-`TurnReceiptChip.redo` names the reply Undo still in force. The card shows
-“Undone” and “Redo” from that read, including after a reload. Redo calls the
-same `PressEntry.undo()` as editor Undo in the originating tab, or uses the
-command ID alone if the browser has no entry. Reload does not restore editor
-history. The control shows Undoing or Redoing while
-the send is pending. A completed command refreshes the card. If any Space
-was skipped, the shared press notice on that card says why.
-
-The card is a record, not a draft control panel. Apply and Discard are still
-in the composer strip, the sidebar's Changes and the document review page.
-Undoing a reply is distinct from Undo of the writer's Apply or Discard.
+Apply and Discard are draft controls, not receipt actions. Their Undo is distinct
+from the AI's turn Undo.
 
 ## Reveal staging
 

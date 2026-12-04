@@ -7,24 +7,11 @@ client sent therefore renders without a reload.
 
 ## Snapshot revalidation
 
-`useThreadSnapshotSync` binds `createThreadSync` (`@meridian/thread-client/sync`) to
-React Query. Refresh triggers, gap checks and the join are the sync's, shared with
-`./mf`. Every completed read reaches `sync.receive` inside the `queryFn`, so the cache
-publishes only reads the sync applied. Every producer of the snapshot key builds its
-options with `threadSnapshotQueryOptions`.
-
-- **Unconditional refreshes** (debounced 250 ms): run start, finish and error,
-  `meridian.usage`, `meridian.thread.status` (a handoff brief has no lease or run), a
-  gap, and a `meridian.run_state` record whose open execution changed. A cancelled
-  autocompaction projects no `RUN_FINISHED`, and a divider reserves or settles with its
-  execution, so the execution change is when those land.
-- **Gap-only refreshes** (same timer): any other record, and the `subscribed` state. The
-  sync reads only if the record names a waiting writer message the transcript lacks, or
-  the cell holds a write-mode divider whose anchor turn is missing. The stream carries
-  no user turns, so another client's waiting message reaches a passive tab only through
-  this snapshot. Checking at fire time keeps this device's own acknowledged send from
-  refetching.
-- Missing turns request authoritative history, never a synthetic streaming turn.
+Publish a snapshot only after sync applies it inside the query function. A
+cancelled autocompaction emits no `RUN_FINISHED`, so execution changes also need
+a refresh. A passive tab learns another client's waiting message from the snapshot,
+not a user-turn frame. Check gaps at refresh time so this tab's acknowledged
+send need not refetch. Missing targets request history, not synthetic turns.
 
 Don't gate refreshes on a mount-scoped latch or move the snapshot fetch behind a cache
 window: either breaks live updates for a background child's report or another client's
@@ -35,19 +22,11 @@ Reconciliation mechanics are in the app-level
 
 ## Joining a live run
 
-There is no per-run resume. The first accepted snapshot joins the stream from its
-`resumeAfterSeq`, or the held delivery cursor if newer, and later snapshots don't rewind
-the subscription. A first send keeps the subscriber inactive while the chat is pending
-creation.
-
-Activity and Work-projection subscribers without a cursor start at the server's
-current head. On that acknowledgment and on a gap, `useThreadWorkProjections`
-refreshes the thread, project chat lists and Works. These reads cover changes
-before the join and moves made elsewhere that sent no live hint to this tab.
-A `meridian.work_context.changed` frame updates the Work ID through the same cache
-patch as a local pick, then refreshes the thread and chat lists. Its Work need
-not be in the catalog yet. The transport owns event ordering; the Work binding
-does not keep a separate cursor.
+Join from the newer of the first accepted snapshot's cursor or the held
+delivery cursor; later reads don't rewind. Do not join a pending creation.
+Activity and Work projections that join without a cursor refresh on acknowledgement
+and gaps to cover missed changes. A live Work change uses the same list/snapshot
+patch as a local pick, without waiting for the name or keeping a second cursor.
 
 ## Live CUSTOM events
 

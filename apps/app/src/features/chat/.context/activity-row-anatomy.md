@@ -47,9 +47,6 @@ receipt reports what landed rather than what a command intended. Jade in the
 timeline then means one thing, a door; a second jade would cost the door its only
 signal.
 
-A fixed-width command column is the escalation if type isn't enough. It costs
-64px, 21% of a 360px side chat.
-
 ## Verbs and tense
 
 `command-descriptor.ts` also feeds `useLiveTurnAnnouncements`, so the visible row
@@ -70,20 +67,9 @@ write names no document, because its path hasn't settled.
 
 ## Subagent cards
 
-Each run is one card in the transcript, at the turn that started it, from launch to
-finish: running it shows the live tool and elapsed time, finished it folds to the
-report. Its completion also keeps a quiet "… finished" row where it arrived: a long
-run finishes many turns after its card, and that row is where the writer learns it is
-done and opens it from. The band's Subagents popover is the one list of every child,
-running ones first, and its rows jump to the card.
-
-The composer's Stop ends only this chat's reply, so a running background card carries
-its own Stop beside Open: `SubagentStop` presses the child's hand-back operation
-through `useSubagentStop`. The parent holds no live copy of the child's record, so each
-press first reads the child's snapshot into the store; `stopRequest` needs that
-record's execution and watermark. A failed Stop is a `handBackCards` card under that
-card's row. `ChatView` provides the stop scope; a card rendered without one has no
-Stop.
-
-The server sends only the viewed thread's direct children. A subagent's path row reads
-its direct parent's activity for its own run times, not the root's.
+Keep the launch card at the starting turn and the quiet completion at its
+delivery turn. A long run can finish many turns after its card. Only the explicit
+Open action navigates to the child chat. The composer's Stop affects this chat;
+a background card has its own Stop. The parent holds no live copy of the child's
+execution, so read its snapshot before issuing Stop. Only direct children are
+sent to a thread; a subagent's path row reads its direct parent's activity.
