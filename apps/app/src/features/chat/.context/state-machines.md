@@ -8,14 +8,16 @@ journal is in [chat-submissions](../../../client/chat-submissions/.context/state
 
 ## Composer Work binding
 
-The composer uses the toolbar's picker and React Query's mutation status
-(`useRebindThreadWork`). It has no separate state for the selected Work.
+The picker closes on selection, but remains available while requests run.
+The composer keeps no separate state for the selected Work. Each different
+pick starts its own mutation in `useRebindThreadWork`.
 
 ```mermaid
 stateDiagram-v2
-  [*] --> available
-  available --> sending: pick a different Work, patch the binding and close the picker
-  sending --> available: request settles, refresh the thread and chat lists
+  [*] --> optimistic: pick a different Work and patch the binding
+  optimistic --> sent: send the move
+  sent --> settled: request ends and refreshes the thread and chat lists
+  settled --> [*]
 ```
 
 The composer reads the thread's own binding. The sidebar groups the patched row
@@ -27,16 +29,14 @@ does not announce it again.
 
 A structured refusal shows “Couldn't change Work”. If the request has no usable
 answer, the next server read can restore the old binding without a message.
-While the request is pending its trigger stays focusable but the picker cannot
-reopen. There is no separate timeout: a request that never answers keeps the
-control busy until the browser ends it.
 
 The move has no durable command record. A reload or disconnect while sending can
 lose it. The patch does not cancel reads already in flight; an older read can
 briefly put the row back in its old Work. A move from another tab can also
-interrupt the local display before the next authoritative read. A message sent
-before the move lands can still use the old Work. There is no extra binding
-cursor, retry loop, or ordering handshake between the move and chat sends.
+interrupt the local display before the next authoritative read. A later pick
+replaces the visible choice at once, but the server saves requests in the
+order it applies them. A message sent before a move lands can still use the
+old Work. There is no extra binding cursor, retry loop, or ordering handshake.
 
 ## Queued control
 

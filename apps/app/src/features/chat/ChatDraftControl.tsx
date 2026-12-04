@@ -35,7 +35,6 @@ export function useChatDraftToolbarControl({
   return {
     id: "chat-draft",
     priority: 50,
-    interaction: "enabled",
     item: {
       ariaLabel: t`Writing to: ${name}`,
       label: <Trans>Draft</Trans>,

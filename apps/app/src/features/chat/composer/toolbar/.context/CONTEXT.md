@@ -11,9 +11,8 @@ changed. During a nondismissible panel session, measurement keeps accepting
 control widths but the toolbar holds its committed allocation and popup host;
 the latest topology applies once when the session settles.
 
-Busy and locked are separate. One feature can be busy without making competitors
-busy, while a session lock makes competing activation unavailable without
-claiming their mutations are in progress.
+Background requests do not gate toolbar triggers. Only a nondismissible panel
+session blocks activation; it does not mark competing controls as busy.
 
 The executor checks that a focus target is connected, visible, inside the active
 Content when required, and actually received focus. A missing or disabled ref
@@ -21,7 +20,7 @@ doesn't acknowledge the token; Content is the panel fallback and `BODY` doesn't
 count as a destination.
 
 `ComposerCurrentValueTrigger` requires the toolbar binding intact and doesn't
-infer open, busy, locked or refusal policy. The visible ellipsis and its mounted
+infer open or lock policy. The visible ellipsis and its mounted
 measurement probe share one sizing recipe so overflow reservation matches the
 rendered owner.
 

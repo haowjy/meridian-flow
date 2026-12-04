@@ -119,7 +119,6 @@ function useProspectiveWorkControl({
   return {
     id: "work",
     priority: 100,
-    interaction: "enabled",
     item: {
       ariaLabel: label,
       label: <Trans>Work</Trans>,

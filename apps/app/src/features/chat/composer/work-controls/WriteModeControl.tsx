@@ -20,7 +20,6 @@ export function useWriteModeToolbarControl({
   return {
     id: "write-mode",
     priority: 400,
-    interaction: "enabled",
     item: {
       ariaLabel: t`AI write mode: ${localizedValue}`,
       label: <Trans>Write mode</Trans>,
