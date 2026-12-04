@@ -8,7 +8,9 @@ import { documentRef, type LinkView, parseLinkRef } from "@meridian/contracts";
 import { classifyFiletype, type TrackedSchemaType } from "@meridian/contracts/protocol";
 import type { DocumentId } from "@meridian/contracts/runtime";
 import { codeFileBlock, type MarkupCodec, type PMNode } from "@meridian/markup";
+import { updateCommentFrontmatter } from "@meridian/markup/comments";
 import { walkLinkOccurrences, writtenAddresses } from "@meridian/markup/links";
+import { splitFrontmatter } from "@meridian/markup/wikilinks";
 import type { Schema } from "prosemirror-model";
 import { type CopyIdentityMap, remapCopiedBlocks } from "./copied-blocks.js";
 import { aheadRegistrations } from "./document-links-port.js";
@@ -55,6 +57,7 @@ export interface BindCopiedBlocksInput {
   sourceHolderUri: string | null;
   blocks: readonly PMNode[];
   map: CopyIdentityMap;
+  commentAbout?: string;
   aheadSettlements?: ReadonlyMap<string, string>;
 }
 
@@ -177,6 +180,24 @@ export function createLinkBinder(deps: LinkBinderDeps): Omit<LinkBinder, "bindMa
         sourceHolderUri: input.sourceHolderUri,
         ...(input.aheadSettlements ? { aheadSettlements: input.aheadSettlements } : {}),
       });
+      const frontmatter = blocks[0];
+      if (input.commentAbout && frontmatter?.type.name === "frontmatter") {
+        const updated = updateCommentFrontmatter(
+          `---
+${frontmatter.textContent}
+---
+`,
+          {
+            about: input.commentAbout,
+          },
+        );
+        const next = splitFrontmatter(updated).frontmatter?.text.replace(/\r?\n$/, "");
+        if (next !== undefined)
+          blocks[0] = frontmatter.type.create(
+            frontmatter.attrs,
+            next ? deps.schema.text(next) : undefined,
+          );
+      }
       const markdown = deps.codec.serialize(blocks, {
         spellLink: ({ href }) => ({ href, address: null }),
         spellSource: ({ src }) => ({ href: src, address: null }),

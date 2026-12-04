@@ -21,6 +21,12 @@ A document in no view has neither a Live nor a draft row. Work purge can leave a
 document in no view without sending it to Trash. The [content lifecycle](../../context/.context/state-machines.md)
 shows when either kind can be released.
 
+A chapter's Live delete takes its owned comments, even outside the deleted subtree.
+The list records that membership under the original delete ID so Restore and purge keep
+the batch when the Live comment index drops its rows. Ownership survives in
+`documents.metadata.writingComment.ownerDocumentId`; a shared `.context/` note is never
+part of the ownership cascade.
+
 ## Retention ([`drizzle-document-trash.ts`](../drizzle-document-trash.ts))
 
 - Purge checks pending records and reviewable text under the owner's write key **before**

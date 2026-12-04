@@ -1,8 +1,11 @@
 import { randomUUID } from "node:crypto";
-import { draftItemKey, type ProjectId } from "@meridian/contracts";
+import { documentRef, draftItemKey, type ProjectId, parseLinkRef } from "@meridian/contracts";
 import { type ToolContentPart, toolContentText } from "@meridian/contracts/threads";
-import { LIVE, ROOT, type TreeWriter, userActor } from "@meridian/project-tree";
+import { freshPeerId } from "@meridian/document-model";
+import { walkLinkOccurrences } from "@meridian/markup/links";
+import { LIVE, ROOT, TreeWriter, userActor } from "@meridian/project-tree";
 import { and, eq } from "drizzle-orm";
+import { LoroDoc } from "loro-crdt";
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
 import { writeMarkdown } from "../domains/collab/test-support/bound-writes.js";
 import { createDrizzleLinkAheadRegistry } from "../domains/context/adapters/drizzle-link-ahead-registry.js";
@@ -526,6 +529,281 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
         sourceId: SCRATCH_SOURCE,
         deletedAt: null,
       });
+    });
+
+    function refs(blocks: Parameters<typeof walkLinkOccurrences>[0]) {
+      return walkLinkOccurrences(blocks).map(({ attrs }) => {
+        const ref = parseLinkRef(attrs.ref);
+        return ref?.kind === "ahead" && ref.targetDocumentId
+          ? documentRef(ref.targetDocumentId)
+          : attrs.ref;
+      });
+    }
+
+    async function refsOf(app: typeof composed.app, id: string) {
+      const read = await app.documentSync.readEffectiveBlocks({
+        documentId: id as never,
+        destination: "live",
+      });
+      if (!read.ok) throw new Error(JSON.stringify(read.error));
+      return refs(read.value.content);
+    }
+
+    async function certifiedOwner(app: typeof composed.app, commentId: string) {
+      await app.documentSync.refreshDocumentProjection({ documentId: commentId as never });
+      const [row] = await db
+        .select()
+        .from(schema.documentComments)
+        .where(eq(schema.documentComments.documentId, commentId as never));
+      return row?.ownerDocumentId;
+    }
+
+    const commentBody = "---\nstatus: open\nabout: ch1\n---\n\nCheck this passage.";
+
+    it("presses a draft comment with its chapter, including undo and retained Discard text", async () => {
+      const script = await start();
+      const app = script.runtime.app;
+      const drafting = runtimes.script(script.runtime, OTHER);
+      const writer = review(script);
+      await writeMarkdown(app.documentSync, {
+        documentId: CH1,
+        markdown: "Chapter one.\n\nAnother detail.",
+        origin: { type: "user", actorUserId: USER_ID },
+      });
+      await drafting.reply(async (edit) => {
+        await edit("write", { path: ".comments/passage.md", content: commentBody });
+        await edit("edit", {
+          path: "ch1",
+          edits: [
+            { oldText: "Chapter one.", newText: "[Chapter one.](.comments/passage.md)" },
+            { oldText: "Another detail.", newText: "Unrelated revision." },
+          ],
+        });
+      });
+      const draft = await draftOf(OTHER_WORK_ID);
+      const [comment] = await db
+        .select()
+        .from(schema.draftTreeNodes)
+        .where(
+          and(eq(schema.draftTreeNodes.draftId, draft), eq(schema.draftTreeNodes.name, "passage")),
+        );
+      expect(comment).toBeDefined();
+      expect(await placement(comment.id)).toBeUndefined();
+      const draftRead = await app.documentSync.readEffectiveBlocks({
+        documentId: CH1 as never,
+        destination: "draft",
+        draft,
+      });
+      expect(draftRead.ok && refs(draftRead.value.content), JSON.stringify(draftRead)).toContain(
+        documentRef(comment.id),
+      );
+      const applied = await writer.apply(CH1);
+      expect(await placement(comment.id)).toMatchObject({ deletedAt: null });
+      expect(await placement(comment.parentId as string)).toMatchObject({ name: ".comments" });
+      expect(await refsOf(app, CH1)).toContain(documentRef(comment.id));
+
+      async function undo(pressCommandId: string) {
+        await handlePressUndoRequest(selectDraftRouteServices(app), {
+          projectId: PROJECT_ID,
+          userId: USER_ID,
+          request: { commandId: randomUUID(), pressCommandId },
+        } as never);
+      }
+      await undo(applied.commandId);
+      expect(await placement(comment.id)).toBeUndefined();
+      expect(await refsOf(app, CH1)).not.toContain(documentRef(comment.id));
+      expect(await writer.item(comment.id)).toBeDefined();
+
+      const reverse = await writer.apply(comment.id);
+      expect(await refsOf(app, CH1)).toContain(documentRef(comment.id));
+      expect(await script.text("ch1", "live")).toContain("Another detail.");
+      expect(await writer.item(CH1)).toBeDefined();
+      await undo(reverse.commandId);
+      const discarded = await writer.discard(CH1);
+      expect(discarded.items).toEqual(expect.arrayContaining([{ node: comment.id, tree: true }]));
+      expect((await placement(comment.id))?.deletedAt).toBeInstanceOf(Date);
+      expect(await writer.item(CH1)).toBeUndefined();
+      expect(await writer.item(comment.id)).toBeUndefined();
+      const held = await app.documentSync.readEffectiveMarkdown({
+        documentId: comment.id as never,
+        destination: "live",
+      });
+      expect(held.ok && held.value.content).toContain("Check this passage.");
+      await undo(discarded.commandId);
+      const single = await writer.discard(comment.id);
+      expect(await writer.item(CH1)).toBeDefined();
+      const remaining = await app.documentSync.readEffectiveBlocks({
+        documentId: CH1 as never,
+        destination: "draft",
+        draft,
+      });
+      expect(remaining.ok && refs(remaining.value.content)).not.toContain(documentRef(comment.id));
+      expect((await placement(comment.id))?.deletedAt).toBeInstanceOf(Date);
+      await undo(single.commandId);
+      await handlePressRequest(selectDraftRouteServices(app), {
+        projectId: PROJECT_ID,
+        userId: USER_ID,
+        request: { commandId: randomUUID(), verdict: "discard", scope: { kind: "draft", draft } },
+      } as never);
+      await asWriter((tree) => {
+        tree.restore(LIVE, WRITER, comment.id);
+      });
+      const restored = await app.documentSync.readEffectiveMarkdown({
+        documentId: comment.id as never,
+        destination: "live",
+      });
+      expect(restored.ok && restored.value.content).toContain("Check this passage.");
+      expect(await writer.item(CH1)).toBeUndefined();
+      expect((await placement(comment.id))?.deletedAt).toBeNull();
+    });
+
+    it("restores a chapter and its owned comment in one Trash batch without taking a shared note", async () => {
+      const script = await start();
+      const app = script.runtime.app;
+      const seeds = treeSeeder(db);
+      const comment = await seeds.document(SOURCE_ID, ".comments/passage.md");
+      const note = await seeds.document(SOURCE_ID, ".context/reference.md");
+      const write = (documentId: string, markdown: string) =>
+        writeMarkdown(app.documentSync, {
+          documentId,
+          markdown,
+          origin: { type: "user", actorUserId: USER_ID },
+        });
+      await write(comment, commentBody);
+      await write(CH1, "[Chapter one.](.comments/passage.md) [Reference](.context/reference.md)");
+      expect(await certifiedOwner(app, comment)).toBe(CH1);
+      const list = await requireTreeList(db, SOURCE_ID);
+      async function admit(make: (writer: TreeWriter) => void) {
+        const doc = new LoroDoc();
+        doc.setPeerId(freshPeerId());
+        try {
+          const snapshot = await app.treeLists.readSince({
+            listId: SOURCE_ID,
+            version: new Uint8Array(),
+          });
+          doc.import(snapshot.update);
+          const before = doc.oplogVersion();
+          try {
+            make(new TreeWriter(doc));
+            await app.treeLists.admit({
+              list,
+              accountId: USER_ID,
+              update: doc.export({ mode: "update", from: before }),
+            });
+          } finally {
+            before.free();
+          }
+        } finally {
+          doc.free();
+        }
+      }
+      await admit((writer) => {
+        writer.delete(LIVE, WRITER, CH1);
+      });
+      expect((await placement(comment))?.deletedAt).toBeInstanceOf(Date);
+      expect((await placement(note))?.deletedAt).toBeNull();
+      expect(await certifiedOwner(app, comment)).toBeUndefined();
+      const trash = await app.documentTrash.list(PROJECT_ID as never, USER_ID as never);
+      expect(trash.map(({ nodeId }) => nodeId)).toContain(CH1);
+      expect(trash.map(({ nodeId }) => nodeId)).not.toContain(comment);
+      await admit((writer) => {
+        writer.restore(LIVE, WRITER, CH1);
+      });
+      expect((await placement(comment))?.deletedAt).toBeNull();
+      expect(await certifiedOwner(app, comment)).toBe(CH1);
+    });
+
+    it("clones owned comment identities for Copy and Extract without cloning external notes", async () => {
+      const script = await start();
+      const app = script.runtime.app;
+      const seeds = treeSeeder(db);
+      const comment = await seeds.document(SOURCE_ID, ".comments/passage.md");
+      const note = await seeds.document(SOURCE_ID, ".context/reference.md");
+      for (const [documentId, markdown] of [
+        [comment, commentBody],
+        [CH1, "[Chapter one.](.comments/passage.md) [Reference](.context/reference.md)"],
+      ])
+        await writeMarkdown(app.documentSync, {
+          documentId,
+          markdown,
+          origin: { type: "user", actorUserId: USER_ID },
+        });
+      expect(await certifiedOwner(app, comment)).toBe(CH1);
+      const { handleContextCopyRequest } = await import("./context-copy-route.js");
+      const result = await handleContextCopyRequest(
+        {
+          ...app,
+          availability: app.projectContextAvailability,
+          drafts: app.documentSync.drafts,
+        },
+        {
+          projectId: PROJECT_ID,
+          userId: USER_ID,
+          body: {
+            commandId: randomUUID(),
+            sources: [{ scheme: "space", path: "ch1", expected: { kind: "file", nodeId: CH1 } }],
+            destinationScheme: "space",
+            destinationFolderPath: "part1",
+          },
+        },
+      );
+      const chapterCopy = result.entries.find(({ copiedFrom }) => copiedFrom === CH1)?.id;
+      const commentCopy = result.entries.find(({ copiedFrom }) => copiedFrom === comment)?.id;
+      if (!chapterCopy || !commentCopy) throw new Error(JSON.stringify(result));
+      expect(commentCopy).not.toBe(comment);
+      expect(await refsOf(app, chapterCopy)).toEqual([documentRef(commentCopy), documentRef(note)]);
+      expect(await certifiedOwner(app, commentCopy)).toBe(chapterCopy);
+
+      const outside = await seeds.folder(SOURCE_ID, ".comments");
+      await asWriter((writer) => {
+        writer.move(LIVE, WRITER, commentCopy, outside);
+      });
+
+      await ensurePersonalSpace(db, USER_ID);
+      const { call } = await script.begin();
+      const across = await call("move", { from: "ch1", to: "~/spaces/me/" });
+      expect(across.isError, text(across)).toBeFalsy();
+      const [personal] = await db
+        .select()
+        .from(schema.projects)
+        .where(eq(schema.projects.userId, USER_ID))
+        .then((projects) => projects.filter(({ id }) => id !== PROJECT_ID));
+      const copiedAcross = await db
+        .select({ id: schema.documents.id, name: schema.treeNodes.name })
+        .from(schema.documents)
+        .innerJoin(schema.treeNodes, eq(schema.treeNodes.id, schema.documents.id))
+        .where(eq(schema.documents.projectId, personal.id as never));
+      expect(copiedAcross).toHaveLength(2);
+      const crossComment = copiedAcross.find(({ name }) => name === "passage");
+      const crossChapter = copiedAcross.find(({ name }) => name === "ch1");
+      if (!crossComment || !crossChapter) throw new Error(JSON.stringify(copiedAcross));
+      expect(await refsOf(app, crossChapter.id)).toEqual([
+        documentRef(crossComment.id),
+        documentRef(note),
+      ]);
+      expect(await certifiedOwner(app, crossComment.id)).toBe(crossChapter.id);
+
+      const extracted = await app.extractToSpace(
+        { spaceId: PROJECT_ID, userId: USER_ID as never },
+        { folderPath: "part1/", title: "Extracted", alias: "extracted" },
+      );
+      expect(extracted).toMatchObject({ ok: true, value: { extractedDocumentCount: 2 } });
+      const successors = await db.select().from(schema.documentSuccessions);
+      const extractedChapter = successors.find(
+        ({ oldDocumentId }) => oldDocumentId === chapterCopy,
+      )?.newDocumentId;
+      const extractedComment = successors.find(
+        ({ oldDocumentId }) => oldDocumentId === commentCopy,
+      )?.newDocumentId;
+      if (!extractedChapter || !extractedComment) throw new Error(JSON.stringify(successors));
+      expect(await refsOf(app, extractedChapter)).toEqual([
+        documentRef(extractedComment),
+        documentRef(note),
+      ]);
+      expect(await certifiedOwner(app, extractedComment)).toBe(extractedChapter);
+      expect((await placement(commentCopy))?.deletedAt).toBeInstanceOf(Date);
+      expect((await placement(comment))?.deletedAt).toBeNull();
+      expect((await placement(note))?.deletedAt).toBeNull();
     });
 
     it("a whole-item Discard of a moved, edited document takes its text too and leaves the draft open", async () => {

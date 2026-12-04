@@ -23,7 +23,7 @@ import {
 import { keysForOwner } from "../../../shared/write-key-owners.js";
 import { type EventSink, emitEvent, unknownToEventPayload } from "../../observability/index.js";
 import type { DocumentLastAddress } from "../../tree/index.js";
-import { livingDocumentSql } from "../../tree/index.js";
+import { livingDocumentSql, rememberCommentOwner } from "../../tree/index.js";
 import { documentHash } from "../domain/document-derivations.js";
 import {
   type DerivedComment,
@@ -134,7 +134,7 @@ async function certifyComment(
   }
   const { status, author, about, tags, preview, replyCount } = comment;
   const values = { projectId, status, author, tags, preview, replyCount, updatedAt: at };
-  await tx
+  const [certified] = await tx
     .insert(documentComments)
     .values({
       ...values,
@@ -150,7 +150,9 @@ async function certifyComment(
           materializedOwner ??
           sql`coalesce(${documentComments.ownerDocumentId}, excluded.owner_document_id)`,
       },
-    });
+    })
+    .returning({ owner: documentComments.ownerDocumentId });
+  if (certified?.owner) await rememberCommentOwner(tx, documentId, certified.owner);
 }
 
 /**

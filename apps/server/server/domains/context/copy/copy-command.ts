@@ -213,6 +213,7 @@ export function createContextCopyCommand(deps: ContextCopyCommandDeps) {
     return bindTree(plan, ({ source: file, uri }) => {
       const read = documents.get(file.documentId);
       if (!read) throw new Error(`No content was read for ${file.path}`);
+      const owner = file.commentOwnerId ? plan.map.documents.get(file.commentOwnerId) : undefined;
       const content =
         read.blocks.length === 0
           ? null
@@ -223,6 +224,7 @@ export function createContextCopyCommand(deps: ContextCopyCommandDeps) {
               blocks: read.blocks,
               aheadSettlements: read.aheadSettlements,
               map: plan.map,
+              ...(owner ? { commentAbout: owner.uri.split("/").at(-1) } : {}),
             });
       return {
         content,
@@ -270,7 +272,9 @@ export function createContextCopyCommand(deps: ContextCopyCommandDeps) {
     snapshot: CopySourceEntry,
   ): Promise<Result<Map<string, PreparedDocument>, ContextError>> {
     const documents = new Map<string, PreparedDocument>();
-    for (const file of snapshot.kind === "folder" ? filesOf(snapshot) : [snapshot]) {
+    for (const file of withOwnedComments(
+      snapshot.kind === "folder" ? filesOf(snapshot) : [snapshot],
+    )) {
       if (file.fileType !== null) continue;
       const prepared = await prepareDocument(source, file);
       if (!prepared.ok) return prepared;
@@ -446,6 +450,16 @@ export function receiptCommand(
 
 function filesOf(folder: CopySourceFolder): CopySourceFile[] {
   return folder.children.flatMap((child) => (child.kind === "folder" ? filesOf(child) : [child]));
+}
+
+function withOwnedComments(files: readonly CopySourceFile[]): CopySourceFile[] {
+  return [
+    ...new Map(
+      files
+        .flatMap((file) => [file, ...(file.ownedComments ?? [])])
+        .map((file) => [file.documentId, file]),
+    ).values(),
+  ];
 }
 
 function binariesOf(roots: readonly PreparedRoot[]): CopySourceFile[] {

@@ -344,6 +344,7 @@ export function createCollabDomain(deps: CollabDomainDeps): CollabDomain {
   const presses = createDrizzlePress(deps.db, {
     workProjection: deps.workProjectionMutation,
     rooms,
+    schema,
     treeLists: deps.treeLists,
     onCommitted: async (documentId) => {
       await runDocumentWriteHook({ documentId }, "collab.press");

@@ -69,7 +69,7 @@ A model batch and receipt commit together. A tab ack can precede save: on rejoin
 
 Address parsing and formatting live in `packages/contracts/src/address.ts`. Bare paths resolve from the current Space root; `manuscript/` and `kb/` are starter folders, not mounts. Mounted Spaces use `~/spaces/<alias>/`, with `~/spaces/me/` reserved for the viewer’s Personal Space, and Scratch and chat uploads use `.meridian/scratch/` and `.meridian/uploads/`.
 
-Mount access cannot exceed the mount mode and checks membership in both Spaces. Extract to Space commits copy, mount, succession and Trash together; resolves follow succession. Chat uploads are a read-only mount without tree nodes.
+Mount access cannot exceed the mount mode and checks membership in both Spaces. Extract to Space commits copy, mount, succession and Trash together; resolves follow succession. Copy and Extract give each chapter’s owned comments new identities and remap the copied chapter’s anchors. Chat uploads are a read-only mount without tree nodes.
 
 - Kind: domain
 - Paths: `apps/server/server/domains/context`
@@ -90,7 +90,7 @@ Agent files are ordinary places: the destination grant and write mode still appl
 
 The Space, account and Scratch trees on the server.
 
-Persist the list and projected rows together. Settling waiting links holds the same owner key as registering them. Pending Work changes hold Trash content even past its retention window. An absent owner is unknown and retryable; inaccessible is denied.
+Persist the list and projected rows together. Settling waiting links holds the same owner key as registering them. A trashed chapter and its owned comments share one Trash entry. Pending Work changes hold Trash content even past its retention window. An absent owner is unknown and retryable; inaccessible is denied.
 
 - Kind: domain
 - Paths: `apps/server/server/domains/tree`

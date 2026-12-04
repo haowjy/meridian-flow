@@ -317,6 +317,7 @@ export function createHarness(db: Database, options: CollabHarnessOptions = {}) 
   const presses = createDrizzlePress(db, {
     workProjection: createTestWorkProjectionMutation(db),
     rooms,
+    schema: documentSchema,
     treeLists,
     onCommitted: (documentId) => projections.refresh({ documentId }),
     treeHistory: turnInverse.treeHistory,
