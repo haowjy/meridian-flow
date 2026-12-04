@@ -95,7 +95,9 @@ would break silently, at the line it guards. No file headers, no decision ids.
 decisions with their reason, invariants several files rely on, hidden constraints, state-machine
 diagrams and QA probes. They never narrate what the code does, restate its types or tell its
 history: that text goes stale with the next change and misleads the reader who trusts it. Deferred
-work goes in issues, not TODO files.
+work goes in issues, not TODO files. When the owner asks how something works, build an explainer
+from the current code in the docs repo's `explainers/<topic>/`, atlas-style with diagrams, stamped
+with the commit it describes. Explainers are for people: never treat one as a source.
 
 ## Dev environment
 
