@@ -73,6 +73,7 @@ function turnToCreateInput(turn: Turn): CreateTurnInput {
     compactionModel: turn.compactionModel ?? null,
     role: turn.role,
     origin: turn.origin,
+    ...(turn.runnerKind ? { runnerKind: turn.runnerKind } : {}),
     writeMode: turn.writeMode,
     status: turn.status,
     executionId: turn.executionId,
@@ -91,6 +92,7 @@ function turnToLifecycleStatusUpdate(turn: Turn): UpdateTurnStatusInput {
     promptBakeId: turn.promptBakeId ?? null,
     compactionModel: turn.compactionModel ?? null,
     metadata: turn.metadata ?? null,
+    ...(turn.externalSessionRef ? { externalSessionRef: turn.externalSessionRef } : {}),
   };
 }
 

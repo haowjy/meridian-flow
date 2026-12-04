@@ -4,6 +4,7 @@ import type {
   ExecutionReportRepository,
   ThreadRepository,
 } from "../../threads/index.js";
+import { asMultiThreadLocker } from "../adapters/drizzle-thread-lock.js";
 import type { AskService } from "../asks/ask-service.js";
 import type { DeliveryProducer } from "../loop/delivery/runtime-delivery.js";
 import { isAskResolved } from "../loop/next-inbox-work.js";
@@ -13,7 +14,6 @@ import type {
   LineageCancelled,
   LineageDecision,
 } from "../loop/run-session.js";
-import { asMultiThreadLocker } from "../loop/thread-lock.js";
 
 export function createLineageCancellation(deps: {
   transaction<T>(operation: () => Promise<T>): Promise<T>;

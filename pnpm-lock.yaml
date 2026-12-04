@@ -187,8 +187,8 @@ catalogs:
       specifier: 0.45.2
       version: 0.45.2
     '@meridian-flow/runtime':
-      specifier: ^0.11.1
-      version: 0.11.1
+      specifier: ^0.11.2
+      version: 0.11.2
     '@types/node':
       specifier: ^26.6.11
       version: 26.6.11
@@ -348,7 +348,7 @@ importers:
         version: 0.45.2
       '@meridian-flow/runtime':
         specifier: 'catalog:'
-        version: 0.11.1(@aws-sdk/credential-provider-node@3.972.99)(@smithy/signature-v4@5.7.5)(google-auth-library@10.9.1(supports-color@7.2.0))(supports-color@7.2.0)(vitest@5.1.2(@opentelemetry/api@1.10.0)(@types/node@26.6.11)(jsdom@31.0.1(@noble/hashes@2.4.0))(vite@8.4.0(@types/node@26.6.11)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.0)))(ws@8.23.1)
+        version: 0.11.2(@aws-sdk/credential-provider-node@3.972.99)(@smithy/signature-v4@5.7.5)(google-auth-library@10.9.1(supports-color@7.2.0))(supports-color@7.2.0)(vitest@5.1.2(@opentelemetry/api@1.10.0)(@types/node@26.6.11)(jsdom@31.0.1(@noble/hashes@2.4.0))(vite@8.4.0(@types/node@26.6.11)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.0)))(ws@8.23.1)
       '@meridian/agent-edit':
         specifier: workspace:*
         version: link:../../packages/agent-edit
@@ -619,7 +619,7 @@ importers:
         version: 0.45.2
       '@meridian-flow/runtime':
         specifier: 'catalog:'
-        version: 0.11.1(@aws-sdk/credential-provider-node@3.972.99)(@smithy/signature-v4@5.7.5)(google-auth-library@10.9.1(supports-color@7.2.0))(supports-color@7.2.0)(vitest@5.1.2(@opentelemetry/api@1.10.0)(@types/node@26.6.11)(jsdom@31.0.1(@noble/hashes@2.4.0))(vite@8.4.0(@types/node@26.6.11)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1)))(ws@8.23.1)
+        version: 0.11.2(@aws-sdk/credential-provider-node@3.972.99)(@smithy/signature-v4@5.7.5)(google-auth-library@10.9.1(supports-color@7.2.0))(supports-color@7.2.0)(vitest@5.1.2(@opentelemetry/api@1.10.0)(@types/node@26.6.11)(jsdom@31.0.1(@noble/hashes@2.4.0))(vite@8.4.0(@types/node@26.6.11)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1)))(ws@8.23.1)
       '@meridian/agent-edit':
         specifier: workspace:*
         version: link:../../packages/agent-edit
@@ -647,6 +647,9 @@ importers:
       '@meridian/thread-client':
         specifier: workspace:*
         version: link:../../packages/thread-client
+      '@noble/hashes':
+        specifier: 2.4.0
+        version: 2.4.0
       '@sanity/diff-match-patch':
         specifier: ^3.2.1
         version: 3.2.1
@@ -896,7 +899,7 @@ importers:
         version: 1.0.5(zod@4.6.7)
       '@meridian-flow/runtime':
         specifier: 'catalog:'
-        version: 0.11.1(@aws-sdk/credential-provider-node@3.972.99)(@smithy/signature-v4@5.7.5)(google-auth-library@10.9.1(supports-color@7.2.0))(supports-color@7.2.0)(vitest@5.1.2(@opentelemetry/api@1.10.0)(@types/node@26.6.11)(jsdom@31.0.1(@noble/hashes@2.4.0))(vite@8.4.0(@types/node@26.6.11)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.0)))(ws@8.23.1)
+        version: 0.11.2(@aws-sdk/credential-provider-node@3.972.99)(@smithy/signature-v4@5.7.5)(google-auth-library@10.9.1(supports-color@7.2.0))(supports-color@7.2.0)(vitest@5.1.2(@opentelemetry/api@1.10.0)(@types/node@26.6.11)(jsdom@31.0.1(@noble/hashes@2.4.0))(vite@8.4.0(@types/node@26.6.11)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.0)))(ws@8.23.1)
       '@noble/hashes':
         specifier: 2.4.0
         version: 2.4.0
@@ -2412,8 +2415,8 @@ packages:
   '@meridian-flow/mars-schema@0.45.2':
     resolution: {integrity: sha512-GUqj9l8hRgjD+f7hsQECwZ5hCW2b9wYiVfd9Ez5Dvhj/1Kq5t+MmM1dS+2rlhvJ6n/MBSujRMEc2rKglwhr5AA==}
 
-  '@meridian-flow/runtime@0.11.1':
-    resolution: {integrity: sha512-J2uNBFxi51PJDICKAO8KQ52wQoAm83QZXIs8zQjPh3upGZIFBdBGK4nHPT1sRAzqGAyNHiU5OFW+X3XB7UB8DA==}
+  '@meridian-flow/runtime@0.11.2':
+    resolution: {integrity: sha512-DRl/gNVm5b9wNK2VIJ+TZOUDm7t12rWvCadQLPwAfhMn4a96PQTrAcjn2GC4AtjCQtAJ71Wp2tGhh5rZghlnqg==}
     engines: {node: '>=22'}
     peerDependencies:
       vitest: '>=4'
@@ -8098,7 +8101,7 @@ snapshots:
 
   '@meridian-flow/mars-schema@0.45.2': {}
 
-  '@meridian-flow/runtime@0.11.1(@aws-sdk/credential-provider-node@3.972.99)(@smithy/signature-v4@5.7.5)(google-auth-library@10.9.1(supports-color@7.2.0))(supports-color@7.2.0)(vitest@5.1.2(@opentelemetry/api@1.10.0)(@types/node@26.6.11)(jsdom@31.0.1(@noble/hashes@2.4.0))(vite@8.4.0(@types/node@26.6.11)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.0)))(ws@8.23.1)':
+  '@meridian-flow/runtime@0.11.2(@aws-sdk/credential-provider-node@3.972.99)(@smithy/signature-v4@5.7.5)(google-auth-library@10.9.1(supports-color@7.2.0))(supports-color@7.2.0)(vitest@5.1.2(@opentelemetry/api@1.10.0)(@types/node@26.6.11)(jsdom@31.0.1(@noble/hashes@2.4.0))(vite@8.4.0(@types/node@26.6.11)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.0)))(ws@8.23.1)':
     dependencies:
       '@anthropic-ai/sdk': 1.15.0(zod@4.6.7)
       '@google/genai': 3.6.1(supports-color@7.2.0)
@@ -8132,7 +8135,7 @@ snapshots:
       - utf-8-validate
       - ws
 
-  '@meridian-flow/runtime@0.11.1(@aws-sdk/credential-provider-node@3.972.99)(@smithy/signature-v4@5.7.5)(google-auth-library@10.9.1(supports-color@7.2.0))(supports-color@7.2.0)(vitest@5.1.2(@opentelemetry/api@1.10.0)(@types/node@26.6.11)(jsdom@31.0.1(@noble/hashes@2.4.0))(vite@8.4.0(@types/node@26.6.11)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1)))(ws@8.23.1)':
+  '@meridian-flow/runtime@0.11.2(@aws-sdk/credential-provider-node@3.972.99)(@smithy/signature-v4@5.7.5)(google-auth-library@10.9.1(supports-color@7.2.0))(supports-color@7.2.0)(vitest@5.1.2(@opentelemetry/api@1.10.0)(@types/node@26.6.11)(jsdom@31.0.1(@noble/hashes@2.4.0))(vite@8.4.0(@types/node@26.6.11)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1)))(ws@8.23.1)':
     dependencies:
       '@anthropic-ai/sdk': 1.15.0(zod@4.6.7)
       '@google/genai': 3.6.1(supports-color@7.2.0)

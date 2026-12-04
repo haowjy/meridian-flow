@@ -66,6 +66,7 @@ export { threadAvailabilityCode } from "./domain/thread-availability.js";
 export {
   hasCompletedReplyInLineage,
   loadThreadConversationContext,
+  loadThreadConversationTurns,
   type ThreadConversationContext,
   type ThreadConversationContextDeps,
   ThreadConversationContextError,

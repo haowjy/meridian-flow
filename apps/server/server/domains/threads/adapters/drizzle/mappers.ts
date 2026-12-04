@@ -87,6 +87,8 @@ export function mapTurn(row: typeof schema.turns.$inferSelect): Turn {
     forgottenBy: row.forgottenByTurnId,
     promptBakeId: row.promptBakeId,
     compactionModel: row.compactionModel,
+    runnerKind: row.runnerKind,
+    externalSessionRef: row.externalSessionRef,
     finishReason: row.finishReason as Turn["finishReason"],
     model: row.model,
     provider: row.provider,

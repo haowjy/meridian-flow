@@ -1,4 +1,3 @@
-import { posix } from "node:path";
 import type { RetainedSkillReference } from "@meridian/contracts/agents";
 import type { Thread } from "@meridian/contracts/threads";
 import type { SkillFacts } from "../../file-policy/index.js";
@@ -9,6 +8,7 @@ import {
   type SkillListing,
   skillListingFromMarkdown,
 } from "../../packages/index.js";
+import { basename, dirname } from "./posix-path.js";
 
 interface LoadedSkill extends SkillListing {
   readable: boolean;
@@ -179,9 +179,5 @@ async function listingFromBoundReference(
   if (!source || typeof entry !== "string") {
     throw new Error(`Retained skill "${reference.name}" is missing from package source`);
   }
-  return skillListingFromMarkdown(
-    entry,
-    posix.basename(posix.dirname(reference.path)),
-    reference.name,
-  );
+  return skillListingFromMarkdown(entry, basename(dirname(reference.path)), reference.name);
 }

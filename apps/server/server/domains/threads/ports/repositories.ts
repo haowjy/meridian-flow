@@ -23,6 +23,7 @@ import type {
   BlockType,
   ChatState,
   ExecutionSide,
+  ExternalSessionRef,
   FinishReason,
   JsonValue,
   ModelResponse,
@@ -385,6 +386,7 @@ export interface CreateTurnInput {
   compactionModel?: string | null;
   role: TurnRole;
   origin: TurnOrigin;
+  runnerKind?: string;
   writeMode?: AiWriteMode | null;
   status?: TurnStatus;
   executionId?: string | null;
@@ -401,6 +403,7 @@ export interface UpdateTurnStatusInput {
   promptBakeId?: PromptBakeId | null;
   compactionModel?: string | null;
   metadata?: JsonValue | null;
+  externalSessionRef?: ExternalSessionRef | null;
 }
 
 export interface TranscriptSpan {

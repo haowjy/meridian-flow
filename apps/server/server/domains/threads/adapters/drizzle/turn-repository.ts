@@ -207,6 +207,7 @@ export function createDrizzleTurnRepository(
             compactionModel: input.compactionModel ?? null,
             role: input.role,
             origin: input.origin,
+            runnerKind: input.runnerKind,
             aiWriteMode: input.writeMode ?? null,
             status: input.status ?? "pending",
             executionId: input.executionId ?? null,
@@ -440,6 +441,7 @@ export function createDrizzleTurnRepository(
         promptBakeId?: Turn["promptBakeId"];
         compactionModel?: string | null;
         metadata?: Turn["metadata"];
+        externalSessionRef?: Turn["externalSessionRef"];
       } = { status: input.status };
       if (input.finishReason !== undefined) patch.finishReason = input.finishReason;
       if (input.completedAt !== undefined) {
@@ -449,6 +451,8 @@ export function createDrizzleTurnRepository(
       if (input.compactionModel !== undefined) patch.compactionModel = input.compactionModel;
       if (input.promptBakeId !== undefined) patch.promptBakeId = input.promptBakeId;
       if (input.metadata !== undefined) patch.metadata = input.metadata;
+      if (input.externalSessionRef !== undefined)
+        patch.externalSessionRef = input.externalSessionRef;
       const [row] = await currentDrizzleDb(db)
         .update(schema.turns)
         .set(patch)

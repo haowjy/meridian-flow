@@ -17,6 +17,7 @@ import type { McpBakedConnection } from "@meridian/contracts/mcp";
 import type {
   BakedToolAccess,
   CurrentToolCall,
+  ExternalSessionRef,
   JsonValue,
   PrefixCachePredictionReason,
   PrefixCachePredictionState,
@@ -339,6 +340,8 @@ export const turns = pgTable(
     compactionModel: text("compaction_model"),
     role: text("role").notNull(),
     origin: text("origin").notNull(),
+    runnerKind: text("runner_kind").notNull().default("loop"),
+    externalSessionRef: jsonb("external_session_ref").$type<ExternalSessionRef | null>(),
     aiWriteMode: text("ai_write_mode"),
     status: text("status").notNull().default("pending"),
     executionId: uuid("execution_id"),

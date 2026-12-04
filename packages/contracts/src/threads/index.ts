@@ -204,8 +204,21 @@ export {
   threadVisibilitySchema,
 } from "./thread.js";
 export * from "./thread-swap.js";
-export type { Block, ModelResponse, Turn, TurnDelivery, TurnUsage } from "./turn.js";
-export { blockSchema, modelResponseSchema, turnSchema, turnUsageSchema } from "./turn.js";
+export type {
+  Block,
+  ExternalSessionRef,
+  ModelResponse,
+  Turn,
+  TurnDelivery,
+  TurnUsage,
+} from "./turn.js";
+export {
+  blockSchema,
+  externalSessionRefSchema,
+  modelResponseSchema,
+  turnSchema,
+  turnUsageSchema,
+} from "./turn.js";
 
 export interface PromptBakeAgent {
   slug: string;
