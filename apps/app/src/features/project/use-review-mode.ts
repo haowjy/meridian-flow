@@ -7,12 +7,11 @@ import type { MainReviewControls } from "./routing/main-review";
 import type { ReviewTarget } from "./routing/project-address";
 import { type DocumentPaint, useOwnerDraftRows } from "./views";
 
-export type DraftAddressAdmission = "pending" | "admitted" | "unavailable" | "failed";
+export type DraftAddressAdmission = "pending" | "admitted" | "followed" | "unavailable" | "failed";
 
 export type MainReviewAddress = {
   documentId: string | undefined;
   itemKey: string | undefined;
-  admission: DraftAddressAdmission | undefined;
   review: ReviewTarget | undefined;
   changeId: string | undefined;
   controls: MainReviewControls | undefined;

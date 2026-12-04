@@ -70,7 +70,7 @@ export function useWorkDraftMenu(
             projectId,
             draftId: deleteNoticeKey(projectId),
             surface: main ? { kind: "page", documentId: main, draftId: null } : { kind: "landing" },
-            scope: "deleted",
+            scope: "draft-deleted",
             name: workDraftName(shown),
             documentIds: [main ?? shown.id],
             undo: () => {

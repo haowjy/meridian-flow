@@ -42,4 +42,4 @@ sequenceDiagram
 11. The press reads its command’s `document_edits` receipt and reverses the room edits without replacing later typing.
 12. The list takes back copied Live records or reopens discarded draft records, according to what the press did.
 13. The server commits and returns what it took back, with any lists it skipped.
-14. The browser refreshes and ends the entry and its history steps. A Redo from the editor presses again. See [A press's Undo](../../../apps/app/src/features/draft-review/.context/state-machines.md#a-presss-undo) for the history when a press takes nothing or the Undo never lands.
+14. The browser refreshes and ends the entry and its history steps. Independently, each tab replays the list; if it has the withdrawn document open, it follows the document into its draft. A Redo from the editor presses again. See [A press's Undo](../../../apps/app/src/features/draft-review/.context/state-machines.md#a-presss-undo) for the history when a press takes nothing or the Undo never lands.

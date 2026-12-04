@@ -7,12 +7,13 @@ One host's hold on an open document (`LiveDocumentBindingState` in
 (`ProjectDocumentLiveOpener`) to admit the document's room, then binds the admission: the
 room's session plus a `release()`. The room is the document's Live room, or on a draft page the
 draft's fork room (`draftId`), whose session the registry builds over the Live one. A draft-only
-page opens that same fork over empty Live. Apply keeps the binding `opened` in Draft; a switch
-to Live takes the existing `opened → opening` transition.
+page opens that fork over empty Live. Admission checks the requested draft's replay if Live
+doesn't hold the document; it doesn't wait for the review list. Apply keeps the binding
+`opened` in Draft. A switch to Live or a return from Live to a draft opens the new room.
 
 ```mermaid
 stateDiagram-v2
-  [*] --> absent: no document id, or the room is not known yet
+  [*] --> absent: no document id
   [*] --> opening: a document id
   absent --> opening: a document id arrives
   opening --> opened: the document is admitted and this host binds it

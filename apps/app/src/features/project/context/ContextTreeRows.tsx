@@ -36,7 +36,7 @@ import {
   useEntryInteraction,
 } from "./use-entry-interaction";
 import { useRenameEntryForm } from "./use-rename-entry-form";
-import type { TreeNoticeWords } from "./use-tree-notice-words";
+import type { TreeRowFeedback } from "./use-tree-feedback";
 
 export type TreeEnv = {
   projectId: string;
@@ -58,7 +58,7 @@ export type TreeEnv = {
     placeAt: (folderPath: string) => void;
   };
   onSelectFile: (scheme: ProjectContextTreeScheme, file: TreeFile) => void;
-  notices: TreeNoticeWords;
+  notices: TreeRowFeedback;
   onRequestDelete: (entries: readonly DragEntry[]) => void;
   editCopy?: (entry: TreeEntry) => (() => void) | null;
   onExtractToSpace?: (dir: TreeDirectory) => void;
@@ -137,7 +137,7 @@ export function TreeChildren({
               gone
               icon={item.row.kind === "folder" ? Folder : fileKindIcon(item.row.name)}
               title={item.row.name}
-              notice={env.notices.word(item.key, true)}
+              notice={env.notices.word(item.key)}
             />
           );
         const child = item.row;

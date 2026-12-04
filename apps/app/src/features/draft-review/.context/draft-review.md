@@ -136,8 +136,8 @@ chips, the sidebar's and a document's, draw them from `useWorkDraftMenu` (`work-
 and name the draft on screen the same way when there are several: `+ New draft` and `Delete
 draft`, each a command of `client/query/draft-commands.ts` laid over the server's list until a read
 has it. The draft the shell shows is remembered per tab (`useShownWorkDraft`); Delete goes back to
-Live, and its notice is the project's delete notice (`deleteNoticeKey`) on main's document or
-Recently opened, whose Undo changes nothing on screen. With several drafts the Changes list has a
+Live, and its result appears on main's document or Recently opened. Undo restores the draft
+without switching the editor back to it. With several drafts the Changes list has a
 heading per draft and its `Discard all` · `Apply all` presses the Work. The tab reads every draft's
 list itself (`useDraftLists`, `useDraftsTreeChanges`) and its sections only draw. A sidebar press names the Space list it shows; an unnamed draft or
 Work press considers all lists with changes in the named drafts, not only the lists
@@ -171,8 +171,8 @@ surfaces, and outlives them:
   An Apply or Discard carries its press's one Undo (a closure the notice calls).
   If a discarded document's address shows the removed page, the page repeats
   the reason but does not offer Undo.
-  A delete's notice uses the same component; its Undo takes back the tree's own step. An
-  Apply or Discard made on a
+  A Live delete uses the same notice component, without Undo: Trash offers Restore. An Apply or
+  Discard made on a
   document's page, per paragraph or the whole chapter, is a compact `ActionNotice` with Undo
   floating at that page's foot (`PageNotice`, `DraftNotices.forDocument`), so it never moves the
   toolbar or the prose. It belongs to the draft the page showed: once no host shows that document
@@ -187,8 +187,9 @@ visible result with how many items returned and why a Space was skipped; the ori
 has been used. When an action skips a Space and changes nothing, it shows a brief failure pill instead.
 Ending a notice does not take the press out of the editor's Undo stack.
 
-An Apply's Undo takes a created document out of Live too; if main shows it, main opens its plain
-draft (`openDraftFile`). After a reload nothing offers an Apply or Discard's Undo.
+An Apply's Undo takes a created document out of Live too. If an editor shows it in Live, the
+tree replay moves that editor to its draft in the same pane. After a reload nothing offers an Apply
+or Discard's Undo.
 
 The chat card sends one `undo-reply` press for the reply, whether it wrote in
 Live, in drafts, or in both. Card Redo calls `unpress` with the command ID in

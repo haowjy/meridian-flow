@@ -1,4 +1,9 @@
-import { parseDraftItemKey } from "@meridian/contracts";
+import {
+  type DocumentId,
+  type DraftId,
+  draftItemKey,
+  parseDraftItemKey,
+} from "@meridian/contracts";
 import { PERSONAL_SPACE_ALIAS } from "@meridian/contracts/address";
 import type { ProjectDto as Project } from "@meridian/contracts/projects";
 import {
@@ -235,17 +240,25 @@ export function ReadableProjectRoute({ project, user }: ReadableProjectRouteProp
             isError: spaceMounts.isError,
           }
       : addressTrees[documentDestination.scheme];
-  const draftOwner = addressDraftOwner(address);
-  const addressKind = !address.itemKey ? "plain" : draftOwner ? "draft" : "pending";
   const [admission, setAdmission] = useState<AddressAdmission | null>(null);
-  const closingDocumentId = address.itemKey ? parseDraftItemKey(address.itemKey)?.documentId : null;
+  const namedDocumentId = address.itemKey ? parseDraftItemKey(address.itemKey)?.documentId : null;
   const routePlace = routePlaceKey(documentDestination, locatorOwner);
   const markedId = rememberedRouteDocument(location.state, routePlace);
-  const rememberedId = address.itemKey ? null : markedId;
   const standing = useDocumentStanding(
     projectId,
-    address.itemKey ? (closingDocumentId ?? null) : markedId,
+    address.itemKey ? (namedDocumentId ?? null) : markedId,
+    mountAlias,
   );
+  const withdrawnTo = standing.kind === "in-draft" ? standing.draftId : null;
+  const followDraft =
+    !address.itemKey && markedId && withdrawnTo
+      ? draftItemKey(withdrawnTo as DraftId, markedId as DocumentId)
+      : undefined;
+  const itemKey = address.itemKey ?? followDraft;
+  const draftOwner = addressDraftOwner({ itemKey });
+  const addressKind = !itemKey ? "plain" : draftOwner ? "draft" : "pending";
+  const closingDocumentId = followDraft ? markedId : (namedDocumentId ?? null);
+  const rememberedId = itemKey ? null : markedId;
   const movedTo = rememberedId ? trees.find(rememberedId) : null;
   const abandoned =
     !!rememberedId &&
@@ -253,11 +266,7 @@ export function ReadableProjectRoute({ project, user }: ReadableProjectRouteProp
     trees.isComplete &&
     standing.kind !== "in-trash" &&
     standing.kind !== "purged";
-  const boundDocumentId = address.itemKey
-    ? (closingDocumentId ?? null)
-    : abandoned
-      ? null
-      : rememberedId;
+  const boundDocumentId = itemKey ? (closingDocumentId ?? null) : abandoned ? null : rememberedId;
   const replayAddress = useMemo(
     () =>
       documentDestination && addressKind === "plain"
@@ -288,18 +297,21 @@ export function ReadableProjectRoute({ project, user }: ReadableProjectRouteProp
   const isDraftOnly = useDraftOnly(projectId, listedOwner);
   const listRead = listedDrafts.status === "ready" || listedDrafts.status === "empty";
   const draftItem =
-    address.itemKey && listRead
-      ? (listedDrafts.files?.find((file) => file.item.itemKey === address.itemKey)?.item ?? null)
+    itemKey && listRead
+      ? (listedDrafts.files?.find((file) => file.item.itemKey === itemKey)?.item ?? null)
       : undefined;
-  const draftVersion = useDraftTreeVersion(draftItem?.draftId ?? null);
-  const draftDeletes = draftItem?.tree?.deleted === true;
+  const withdrawnHere = !!draftOwner && withdrawnTo === draftOwner;
+  const draftVersion = useDraftTreeVersion(
+    withdrawnHere ? draftOwner : (draftItem?.draftId ?? null),
+  );
+  const draftDeletes = !withdrawnHere && draftItem?.tree?.deleted === true;
   const draftTrees = useProjectTrees(
     !mountAlias && draftVersion && !draftDeletes ? projectId : "",
     {
       version: draftVersion ?? undefined,
     },
   );
-  const endUndecided = draftItem === null;
+  const endUndecided = !withdrawnHere && draftItem === null;
   const mountedDraftTree = useMountedTreeView(activeMount, {
     enabled:
       activeMount !== null &&
@@ -334,7 +346,7 @@ export function ReadableProjectRoute({ project, user }: ReadableProjectRouteProp
       rootThreadId: string | null;
       tree: TreeViewResult;
     } | null = null;
-    if (draftItem !== undefined) {
+    if (withdrawnHere || draftItem !== undefined) {
       if (mountAlias && activeMount) {
         const file = mountedReviewTree.tree?.findDocument(closingDocumentId) ?? null;
         if (file) {
@@ -389,6 +401,7 @@ export function ReadableProjectRoute({ project, user }: ReadableProjectRouteProp
     activeMount,
     mountedReviewTree,
     draftItem,
+    withdrawnHere,
     reviewTree,
     endUndecided,
     standing.kind,
@@ -453,7 +466,7 @@ export function ReadableProjectRoute({ project, user }: ReadableProjectRouteProp
       : answer?.kind === "absent"
         ? { kind: "unavailable" }
         : undefined;
-  const draftOnly = address.itemKey ? draftOnlyTarget(documentResult, editorDrafts) : undefined;
+  const draftOnly = withdrawnHere || (!!itemKey && !!draftOnlyTarget(documentResult, editorDrafts));
   const addressedNow = addressedDocument(
     address,
     documentResult,
@@ -463,7 +476,9 @@ export function ReadableProjectRoute({ project, user }: ReadableProjectRouteProp
   const addressedKey = JSON.stringify(addressedNow);
   const addressed = useMemo(() => addressedNow, [addressedKey]);
   const draftOnlyId =
-    addressed && isDraftOnly(addressed.document.documentId) ? addressed.document.documentId : null;
+    addressed && (withdrawnHere || isDraftOnly(addressed.document.documentId))
+      ? addressed.document.documentId
+      : null;
   latest.current = {
     address,
     location,
@@ -531,7 +546,7 @@ export function ReadableProjectRoute({ project, user }: ReadableProjectRouteProp
     ? "resource-viewing"
     : ((editorScope.status === "ready" ? undefined : editorScope.status) ??
       documentIssue ??
-      (address.itemKey
+      (itemKey
         ? addressDocumentId
           ? undefined
           : "loading"
@@ -673,7 +688,7 @@ export function ReadableProjectRoute({ project, user }: ReadableProjectRouteProp
               entryKey={location.state.__TSR_key ?? ""}
               address={address}
               result={documentResult}
-              draftItemKey={address.itemKey}
+              draftItemKey={itemKey}
               workId={workId}
               navigation={navigation}
               onAdmission={setAdmission}
@@ -707,7 +722,7 @@ export function ReadableProjectRoute({ project, user }: ReadableProjectRouteProp
             activeContextWork={locatorOwner.workId ?? null}
             activeContextPath={activeContextPath}
             activeContextChat={locatorOwner.rootThreadId ?? null}
-            draftItemKey={address.itemKey}
+            draftItemKey={itemKey}
             draftOwner={draftOwner}
             reviewTarget={address.review}
             reviewChangeId={address.changeId}
@@ -719,7 +734,9 @@ export function ReadableProjectRoute({ project, user }: ReadableProjectRouteProp
                 : documentIssue === "unavailable"
                   ? "unavailable"
                   : addressDocumentId
-                    ? "admitted"
+                    ? followDraft
+                      ? "followed"
+                      : "admitted"
                     : "pending"
             }
             onOpenContextTarget={openContext}

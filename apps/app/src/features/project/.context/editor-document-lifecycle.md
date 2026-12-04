@@ -84,8 +84,10 @@ local persistence readiness or server reconciliation; see the
 Only a route with `itemKey` and a resolved owner reads a Work's tree. It finds the item's document by id
 in the tree of the draft the item's row in the owner's draft list names, across the Space and its attached
 Spaces, so a page the draft created, renamed or moved opens where the Work puts it; a drafted delete is
-absent there and reads live. A plain address stays live-only, and no caller guesses an item from a path or
-a Work's draft list. Attached Space documents follow the same draft address sync and paint rules as origin
+absent there and reads Live. A plain path still starts in Live. If the address already holds an identity
+and the list withdraws that document into a draft, the route follows the identity and replaces the
+address with that draft's item. It uses the withdrawal's draft and its replay, not a path match, command
+response, or the selected Work. Trash and purge still take their own paths. Attached Space documents follow the same draft address sync and paint rules as origin
 Space documents when the active Work stages changes on their lists — including `Your files` (the viewer's Personal Space at `~/spaces/me/`); Scratch and `~/.mars/` stay Live.
 
 A review address whose item is no longer listed (an Apply or Discard took it) is found where live has

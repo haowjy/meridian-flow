@@ -343,6 +343,7 @@ function HydratedReviewControllers({
       itemKey: props.draftItemKey,
       documentId: props.activeContextScheme === "space" ? main : undefined,
       admission: props.draftAddressAdmission,
+      mountAlias: props.activeContextMountAlias,
     },
     writeItemKey: props.onSetEditorDraftItemKey,
   });
@@ -350,19 +351,11 @@ function HydratedReviewControllers({
     () => ({
       documentId: main,
       itemKey: props.draftItemKey,
-      admission: props.draftAddressAdmission,
       review: props.reviewTarget,
       changeId: props.reviewChangeId,
       controls: props.reviewControls,
     }),
-    [
-      main,
-      props.draftItemKey,
-      props.draftAddressAdmission,
-      props.reviewTarget,
-      props.reviewChangeId,
-      props.reviewControls,
-    ],
+    [main, props.draftItemKey, props.reviewTarget, props.reviewChangeId, props.reviewControls],
   );
   const scopedProps = { ...props, chatWork, chatCommands };
   return (

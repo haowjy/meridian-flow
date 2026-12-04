@@ -119,25 +119,24 @@ A delete lands in the tree the entry was shown in (`useDeleteContextEntries`): a
 documents (Files, Recently opened) deletes in live whichever way the toggle stands, the sidebar and
 a drop onto Trash in the shell's version, and an entry from a draft tab of the shell's Work in that
 Work. Writer deletion has no confirmation step. In the sidebar the deleted row stays where it was,
-struck through, with "Undo" in its trailing place (`RowWord`, from the list's `TreeNotice`), and
-the focus the row had goes to that Undo; after Undo it goes back to the row. The struck-through row
-comes from the step itself (`TreeStep.was`: each node's name, kind, parent and the siblings before
-it), never from an earlier render, so it stays across a switch of sidebar list. The notice lasts
-until the writer's next gesture in that list (an open, another delete, Ctrl+Z) or leaving the
-project. A word whose row isn't drawn (inside a closed folder) goes on the nearest drawn folder
-above it, else on the list's heading (`useTreeNoticeWords`, `NoticePlace`). Off the sidebar the
-delete also shows a line in `DraftNotices` under `deleteNoticeKey(projectId)`: on Recently opened
-for a delete made there, and on the page main goes back to when the delete took main's document;
-the sidebar's rows say it themselves, so it has no sidebar entry. Its Undo and the sidebar's
-Ctrl+Z are one step (`core/project-tree/tree-undo.ts`). The step ends when what it offers to
-undo is gone: once none of the delete's records is in force (a Trash Restore of all of it, a
-peer's, a purge: `deleteStands`) the step leaves the stack (`endWhenRestored`). While its records
-stand but hide nothing (an Apply brought back everything it took, or a create keeps its folder
-standing), the rows show no Undo and Ctrl+Z passes over it; both come back when the delete hides
-something again (`deleteHides`, the fact Trash lists by). The `DraftNotices` line has no such
-pause: it ends when the step starts to rest (`TreeStep.rested`), and the rows and Ctrl+Z keep the
-Undo. A delete across the project and account lists is one step per list, each with its Undo on
-its own rows.
+struck through, so the writer can see what went to Trash. Its name and placement come from the
+delete step, not an earlier render. There is no Undo button on the tree row or heading. The
+struck-through row goes away at the next action in that list or when the delete rests. A delete
+that removes the menu's focused row returns focus to `SourcesBody`, which owns the shortcut, so it still
+works. After Undo, focus returns to the restored row when it is visible.
+
+With focus in the sidebar, ⌘Z/Ctrl+Z takes back the latest create, rename, move or delete for the
+list and version on screen. With focus in the editor it uses the editor's history. Off the
+sidebar the delete may also show a line in `DraftNotices` under `deleteNoticeKey(projectId)`: on
+Recently opened for a delete made there, or on the page main goes back to when the delete took
+main's document. The line says what was deleted without offering Undo. The writer can restore
+the item from Trash or use the sidebar shortcut. Once none of the delete's records is in force (a Trash Restore
+of all of it, a peer's, or a purge: `deleteStands`) the step leaves the stack
+(`endWhenRestored`). While its records stand but hide nothing (an Apply brought back everything
+it took, or a create keeps its folder standing), the deleted rows disappear and the shortcut
+passes over the step. The shortcut can take the step back again when the delete hides something
+(`deleteHides`, the fact Trash lists by). The notice away from the tree ends when the step starts
+to rest (`DeleteStep.onEnd`). A delete across the project and account lists is one step per list.
 
 Inline create puts its naming row at the end of the folder, where the create appends, so nothing
 moves on Enter. The source header's New file and New folder name the folder the writer last
@@ -156,7 +155,7 @@ show the new name from the same replay. Nothing is sent or retried by the UI: th
 A closed Work disables new tree actions in the app. A create, rename, move, delete or restore
 already sent still lands if its draft and source remain. If either has been purged, the server
 stamps the record `dropped` and every replay leaves it out. `tree-bounces.ts` hears the stamp;
-`useTreeNoticeWords` shows it on the row. A create stays struck through with “Not created.” A
+`useTreeFeedback` shows it where the row is visible. A create stays struck through with “Not created.” A
 rename shows the old name and offers to copy what the writer typed. The notice lasts until the
 next action in that list or the writer leaves the project. An old stamp is not shown again on
 reload.
@@ -493,17 +492,13 @@ the entry's node (a document or a folder, `trashRef`). The entries route recogni
 `move` to the destination as one gesture (`TreeActions.restore` with its destination).
 A restore never crosses TreeLists (it has no Copy): a project document onto Your files, or the reverse,
 refuses with the hint (`loroRoomName` match on `entry.list` vs `area.tree.list`). The rows leave Trash (its entries are the replay's) and appear in the
-destination at once from the replay. The server never refuses a restore; one into a Work that
-closed meanwhile bounces on its row ("Not restored") and the entry stays in Trash. Until the writer's next gesture,
-the restored rows stay struck through in Trash. The first restored row on each list offers Undo,
-which puts those entries back in Trash. Restore does not enter the tree's Ctrl+Z history. The
-struck-through rows are the entries as Trash listed them at restore (`restored` on the
-provider), shown while the notice stands. Trash's own
-list never takes a trash drag (the rows are already deleted).
+destination at once from the replay. The server never refuses a restore; one into a draft that was
+purged meanwhile bounces on its row ("Not restored") and the entry stays in Trash.
+Restore offers no Undo and does not enter the sidebar's ⌘Z/Ctrl+Z history. To put a restored item
+back in Trash, delete it again. Trash's own list never takes a trash drag (the rows are already deleted).
 
 Trash rows are `ListRow`s with the trees' menu and select like tree rows, through the sidebar's
 selection. Right-click and ⋯ share the tree's menu: Restore on one row,
 Restore N on a selection. `restore(entries)` on `DocumentTrashRestoreProvider` appends the `restore` records as one update per
-list. A refused one says "Not restored" on its Trash row; a successful one offers the
-same Trash-only Undo as a drag.
-There is no Delete forever: permanent removal is only the scheduled purge.
+list. A dropped restore says "Not restored" on its Trash row; a successful one leaves the list.
+Delete all in Trash permanently removes eligible items after confirmation.

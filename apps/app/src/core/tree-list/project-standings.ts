@@ -87,25 +87,29 @@ export class ProjectStandings {
     });
   }
 
-  standing(projectId: string, documentId: string): DocumentStanding {
+  standing(projectId: string, documentId: string, draftId?: string): DocumentStanding {
     const watched = this.projects.get(projectId);
     if (!watched) return WAITING;
-    let answer = watched.answers.get(documentId);
+    let answer = draftId ? undefined : watched.answers.get(documentId);
     if (!answer) {
       const list = ({ session }: TreeListHandle) => ({
         snapshot: session.getSnapshot(),
         projection: session.replay(),
+        replayDraft: (draftId: string) => session.replay({ draft: draftId }),
       });
-      answer = standingAcross(list(watched.handle), list(watched.account), documentId);
+      answer = standingAcross(list(watched.handle), list(watched.account), documentId, draftId);
       if (answer.kind === "not-in-list") {
         for (const session of this.lists.scratchSessions()) {
-          const placed = standingIn(session.getSnapshot(), session.replay(), documentId);
+          const placed = standingIn(
+            { snapshot: session.getSnapshot(), projection: session.replay() },
+            documentId,
+          );
           if (placed.kind === "not-in-list" || placed.kind === "waiting") continue;
           answer = placed;
           break;
         }
       }
-      watched.answers.set(documentId, answer);
+      if (!draftId) watched.answers.set(documentId, answer);
     }
     return answer;
   }

@@ -52,11 +52,11 @@ export function useDocumentNotice(
   );
 }
 
-export function useDiscardingNotice(documentId: string | null): DraftNotice | null {
+export function useRemovingNotice(documentId: string | null): DraftNotice | null {
   const { notices } = useDraftCommandOwner();
   return useSyncExternalStore(
     notices.subscribe,
-    () => (documentId ? notices.discarding(documentId) : null),
+    () => (documentId ? notices.removing(documentId) : null),
     () => null,
   );
 }
@@ -171,17 +171,30 @@ function DraftNoticeCopy({ notice, className, showUndo = true }: DraftNoticeLine
       />
     );
   }
+  if (notice.kind === "deleted") {
+    return (
+      <ActionNotice
+        data-command-notice="deleted"
+        sentence={
+          notice.count === 1
+            ? (name) => t`${name} deleted.`
+            : plural(notice.count, { one: "# item deleted.", other: "# items deleted." })
+        }
+        name={notice.count === 1 ? notice.name : null}
+        onDismiss={notice.dismiss}
+        className={className}
+      />
+    );
+  }
   const { subject } = notice;
   const sentence =
     subject.kind === "drafts"
       ? plural(subject.count, { one: "# document discarded.", other: "# documents discarded." })
-      : subject.kind === "deletes"
-        ? plural(subject.count, { one: "# item deleted.", other: "# items deleted." })
-        : subject.kind === "deleted"
+      : subject.kind === "change"
+        ? t`Change discarded.`
+        : subject.kind === "draft-deleted"
           ? (name: string) => t`${name} deleted.`
-          : subject.kind === "change"
-            ? t`Change discarded.`
-            : (name: string) => t`${name} discarded.`;
+          : (name: string) => t`${name} discarded.`;
   return (
     <ActionNotice
       data-command-notice="discarded"

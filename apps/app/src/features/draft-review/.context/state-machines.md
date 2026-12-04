@@ -58,6 +58,9 @@ stateDiagram-v2
 
 - **The Undo is the press's `unpress`**, once: the server takes back that press's records
   on usable lists only. When it skips a Space, a brief notice says why and the step still ends.
+- The press does not reopen documents. When a withdrawal returns an open document to a draft,
+  the list's replay moves the editor to that version in the same pane, including in a different tab
+  from the one that sent Undo.
 - **Ended anywhere, the steps go together**: taken back from a notice, the editor's
   step leaves too; one Ctrl+Z took back stays for Redo.
 - `owner.presses` holds every entry; the owner ends them when the account closes.
