@@ -1,11 +1,7 @@
 # State machines
 
-Every state machine in the repository: anything with named states and rules for moving
-between them, whether a status column, a reducer, a connection or a lifecycle spread over two
-fields. Each `state-machines.md` sits in the `.context/` beside the code that owns the
-transitions, draws the machine as the code has it and says what a wrong edit breaks. Change
-the code and the diagram in the same commit. Product words are in the
-[glossary](../glossary.md).
+Each page sits beside its transition owner. Change the diagram and code in
+the same commit. See the [glossary](../glossary.md) for product words.
 
 ## Patterns
 
@@ -51,7 +47,7 @@ have it:
 
 | Machine | State of | Page |
 |---|---|---|
-| Command | One command the server may not have received, from the journal to its stored outcome (Work commands today) | [command-driver](../../packages/command-driver/.context/state-machines.md) |
+| Command | One command the server may not have received, from the journal to its stored outcome | [command-driver](../../packages/command-driver/.context/state-machines.md) |
 | Thread socket | The shared WebSocket and its handshake | [thread-client](../../packages/thread-client/.context/state-machines.md) |
 | Thread subscription, client half | One thread's subscription and replay | [thread-client](../../packages/thread-client/.context/state-machines.md) |
 | Hand-back and Stop commands | One Stop press, or one request to take queued messages back | [thread-client](../../packages/thread-client/.context/state-machines.md) |

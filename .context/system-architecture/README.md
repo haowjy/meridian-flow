@@ -52,7 +52,23 @@ Fix the engine in the atlas skill, then copy it here unchanged.
 - **Keep words and arrows true at run time:** read the box you touched and ask whether its words
   and its arrows still match the code.
 
-### A level page
+### Page shapes
+
+- **Level:** a Mermaid flowchart plus one `## <box id>` per non-note box.
+  Keep the first paragraph short; it labels the box in the details panel.
+  Context boxes use `See`; groups use `Opens` instead of `Paths`.
+  A solid arrow between code boxes requires a value import. For a callback,
+  port or type, use a dotted arrow and say what is handed in.
+- **Flow:** a sequence diagram and a short numbered list below it.
+  Participants use box IDs. Disambiguate with `<page>-<id>` and a display
+  name, such as `participant server-routes as routes`.
+- **Journey:** one section per step with `Does:` and `Sees:` paragraphs,
+  plus `Map` links to the relevant boxes or flows. Link lifetime rules under
+  `Machines`.
+- **Dependencies:** the checked import rules and existing exceptions.
+  Don't turn a new runtime tie into another exception.
+
+### Format examples
 
 ````markdown
 # Server
@@ -72,7 +88,7 @@ flowchart LR
 
 Runs a turn: one line (it also shows in the box list).
 
-Two or three sentences that orient a newcomer.
+Add a constraint only if readers cannot get it from the code.
 
 - Kind: domain
 - Paths: `apps/server/server/domains/runtime`
@@ -87,29 +103,6 @@ Drafts and edits.
 - Kind: group
 - Opens: [Server: writing](server-writing.md)
 ````
-
-- **One `mermaid` block, a `flowchart`.** Each line is the `flowchart` header, a node
-  `id["Name<br/><small>role</small>"]:::kind`, an arrow, a note link, or a `%%` comment. A label holds only `<br/>` and `<small>`.
-- **An arrow** is `a -->|"label"| b`, or `<-->` when data flows back, and points from the side that
-  starts the exchange. The label says what moves ("streams the reply"). The main path's labels start
-  `1. `, `2. `, … and must run in order on the page; side arrows have no number. An arrow carries
-  words, not a kind: do not start a label with a kind (`import: `, `http: `, `sql: `, or similar),
-  and keep ordinary imports off the map. A solid arrow between code boxes needs a value import.
-  For a port, callback or type instead, draw `-.->` and say what is handed in. A note takes only its dotted link.
-- **A note** explains a box in a sentence or two: `note1["text"]:::note`, attached to the box with an
-  unlabelled dotted link, `note1 -.- runtime`. A note takes no `##` section, no `Paths` and no `Kind`;
-  it must link to a box. GitHub draws it as an ordinary box.
-- **A node's id is its section.** Every node has a `## <id>` section on the page and every `##`
-  section is a node. A box that belongs to another level, shown for reference, has kind `context`
-  and `- See: [label](other.md#id)`.
-- **Node kinds** (the class): `person`, `client`, `service`, `store`, `external`, `files`, `domain`,
-  `feature`, `module`, `package`, `context`, `group`. A `group` needs `- Opens: [label](child.md)` and takes no `Paths`: its coverage is the paths of
-  the boxes on the child page (`server-*` and `app-*` pages).
-- **List items:** `Kind` (required, equals the class), `Paths`, `Docs`, `Machines`, `Opens`,
-  `Breaks`, `Drift`, `See`, and `Shot` (a screenshot, later). Paths and links must resolve.
-- A level page is listed in the pages above, or opened by a group.
-
-### A flow page
 
 ````markdown
 # A message becomes an edit
@@ -127,22 +120,3 @@ sequenceDiagram
 1. The writer sends a message from [app](../app.md#client).
 2. [runtime](../server.md#runtime) asks [file-policy](../server.md#file-policy).
 ````
-
-A participant is a box id. When the same id is on two level pages (`routes` is on both `server`
-and `app`), write `<page>-<id>` and give it a display name: `participant server-routes as routes`.
-The numbered steps under the diagram link to boxes and state machines, and
-[flows/index.md](flows/index.md) lists every flow.
-
-### dependencies.md
-
-The rules in prose, then a table with one row per break: `| from | to | rule | example file |`.
-`from` and `to` are named by their last path segment (`runtime`, `lib`, `contracts`, `server`).
-`rule` names one of the rules written in prose in [dependencies.md](dependencies.md). Only value
-imports count for package-to-app breaks. The runtime table lists individual files and counts type-only
-imports too.
-
-### A journey page
-
-A `#` title, a summary, then a `##` section per step with a `Does:` and a `Sees:` paragraph, and
-the items `Map` (links to `#<box id>` on a level page), `Machines` and later `Shot`:
-[Start a project](journeys/start-a-project.md) is a full example.

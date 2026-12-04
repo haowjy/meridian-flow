@@ -28,17 +28,17 @@ sequenceDiagram
   client->>server-routes: 12. poll GET .../imports/:id
 ```
 
-1. **Create.** The app's `import` feature (`features/import/import-coordinator.ts`, an account-lifetime coordinator, so navigating away does not stop it) posts to `routes/api/projects/[projectId]/imports/index.post.ts` through [client](../app.md#client).
-2. **Admit.** The [import](../server-files.md#import) domain persists the import, one root and one entry per folder, file and unreadable item. The import id is permanent: a replay returns the first answer.
-3. **Upload.** The client sends the files in batched multipart posts to `.../imports/[importId]/files.post.ts`.
-4. **Receive.** The route reads the parts (`lib/import-body.ts`) and `service.receive` bounds parts, bytes and concurrency.
-5. **Stage.** The bytes go to [storage](../server-files.md#storage) under a staging key.
-6. **Complete.** When the last file is received the import moves to `organizing` in the same step; the client reports nothing. `receive` calls `complete()` in the same transaction (`domain/upload-service.ts`), which sets `organizing` once no entry is still awaiting bytes. (`picked.post.ts` is only for Continue, a re-pick of files already received.)
-7. **Wake.** A durable queue row wakes the organizer lane; the wake is only a latency hint and the rows are authoritative.
-8. **Classify.** The organizer calls [file-intake](../server-files.md#file-intake) to classify each file and make WebP previews for HEIC, BMP and TIFF.
-9. **Plan.** The organizer plans the whole tree once, with each node's id and address, and binds the texts' links to the planned ids.
-10. **Seed.** In batches of at most 500 nodes or 16 MiB, [collab](../server-documents.md#collab) encodes each text and seeds its document's Live room under the planned id (`encodeSeed`, `installSeeds`). Nothing reads these rows yet: no record names the documents.
-11. **Reveal.** One transaction submits a `create` record for every planned node to the project's tree list through [context](../server-documents.md#context), registers links to paths that had no file at binding, and sets the terminal import status in [postgres](../system.md#postgres), so the writer never sees a half-built tree.
-12. **Poll.** The coordinator polls the import's status until it is terminal.
+1. The [import coordinator](../app-library.md#import) outlives navigation.
+2. Replay uses the original [import](../server-files.md#import) ID; it must not create a second import.
+3. The upload batches carry bytes, not the tree.
+4. Read multipart bodies within the import limits.
+5. Stage bytes in [storage](../server-files.md#storage).
+6. Receiving the final bytes commits the move to organizing. Continue is only a re-pick.
+7. Wakeups are hints; the durable job is authoritative.
+8. Use the shared [file-intake](../server-files.md#file-intake) rules.
+9. Bind links against the planned IDs, before placement exists.
+10. Seed text in [collab](../server-documents.md#collab) while no placement makes it reachable.
+11. Reveal placement, register waiting links and mark done together so the writer cannot see a partial tree.
+12. Keep polling until a terminal result.
 
 State machines: [import (server)](../../../apps/server/server/domains/import/.context/state-machines.md), [import (app)](../../../apps/app/src/features/import/.context/state-machines.md), [context uploads](../../../apps/server/server/domains/context/uploads/.context/state-machines.md).

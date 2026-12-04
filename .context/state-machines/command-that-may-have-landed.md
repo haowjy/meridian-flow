@@ -39,25 +39,17 @@ No instance follows every rule. Before copying one, check what it does:
 | Instance | Survives a reload | Retries by itself | Retry after a refusal |
 |---|---|---|---|
 | Command driver (Work, draft, press, Copy, project create and rename, chat overrides, rename, pin, delete and restore) | Yes, in the account's IndexedDB journal | Yes, backoff, from the one tab holding the lock | Same record, new send id |
-| Chat submission | Yes, in the account's journal | Yes, the driver replays | New submission id |
+| Chat submission | Yes, in the account's localStorage journal | Yes, its submission driver replays | New submission id |
 | Creation record | No, memory only | No; one lookup, then `failed` | Same id |
 | Import creation | No, memory only | No | Same import id |
 | Queued control | No, memory only | No | Same id; a refusal and no answer are both `failed` |
 | Hand-back and Stop | Yes, in the host's command store | No; Retry or resume | None: a refusal drops the command |
 | Package Save word | No, memory only | No; Retry | None: a failed check is a result, not a refusal |
 
-Not on the driver yet, each with its own request id, attempts and failure state, in memory:
-Send now, reply retry, and the handoff brief's Stop. Each is a driver kind still to build, on the
-chat's lane `chat:<id>` that chat rename, pin and delete use. The
-[composer's Work change](../../apps/app/src/features/chat/.context/state-machines.md#composer-work-binding)
-also has no command record. It reads the server's binding after the request
-ends and does not retry an unanswered move.
-
-Four keep the command in memory only, so a reload forgets it while the server may keep its
-effect. Two also break the second rule. A creation record that gets no answer and whose one
-lookup finds nothing becomes `failed`, although the create may still land. A queued control
-does not tell a refusal from no answer; both are `failed`, and Retry resends under the same
-id.
+Before copying an instance, check how it treats uncertainty. Creation
+and queued control can show failure without a definite refusal. In-memory
+commands cannot recover after reload. A composer Work move rereads the
+binding when the request ends rather than replaying an unanswered move.
 
 ## Instances
 

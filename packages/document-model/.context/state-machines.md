@@ -1,9 +1,6 @@
 # Draft paragraph text
 
-A paragraph reads from one text doc. Live always uses the paragraph's block ID
-as its doc key. A fork uses the key in its `d.text` record, or the block ID if
-no record has been written. If the fork has no doc at that key, it reads Live's
-doc directly.
+Live uses the block ID as its text key; a fork can select its own generation.
 
 ```mermaid
 stateDiagram-v2
@@ -21,31 +18,20 @@ stateDiagram-v2
   Fork --> Fork: Server merges a late write into current doc
 ```
 
-Discard writes only the structure record: a fresh key and the versions the
-press read in its current and earlier text docs. Undo restores the prior
-record, then merges any work that arrived since. A late write is a draft-peer
-op in a retired doc that the record, Live and the current doc all lack. The
-server checks when a record changes, when an old doc gets a batch, and on room
-load. It imports the old doc into the current one and sends that update; no
-tab judges late writes. A forwarded Live edit can arrive on the fork socket
-before the Live socket. It does not count as draft typing.
+Only the server may revive old draft text. An op in a retired text doc is
+unread only if the Discard, the current doc and Live all lack it. Forwarded
+Live typing can arrive on the fork socket before Live's own socket and is
+not draft typing.
 
-A text doc that becomes current again takes Live's latest updates before a
-reader uses it. Old docs do not receive Live updates and are kept until the
-fork is retired. Compaction keeps the existing cutoff in Live and its forks while any fork
-owns a text doc for that paragraph. Cutting one independently could strand
-a delta sent by an offline tab. Text that was discarded
-before the record existed still has the old character copies until its next
-Discard.
+Forward Live updates into a generation before reading it again. Retired
+generations don't receive Live updates. Don't compact Live and a fork
+independently while a fork owns the paragraph's text doc: an offline update
+may still depend on shared history.
 
-Discard leaves blocks not visible in Live under a removal record, with their
-structure and text keys intact. Like every removal written by a press, it is
-not kept on screen for the caret. The `discarded` field tells the removal rule
-to look for unread draft text, not Live text. The server runs the removal
-rule on incoming draft typing against removals written
-by the fork, including removals of paragraphs still shown in Live. It leaves
-removals inherited from Live alone. Undo also restores placement and keeps
-later typing.
+A Discard keeps order and text identity for a hidden block. The removal
+doesn't keep a caret on screen; the server answers it only for unread draft
+text, never for a removal inherited from Live. Undo restores placement
+without discarding later typing.
 
 ## Discarded changes
 
@@ -59,21 +45,12 @@ stateDiagram-v2
   Discarded --> [*]: Fork retired
 ```
 
-A Discard that spans blocks, hides a draft-created block, or clears an
-override records the fork-owned text docs it read. The structure values that
-the press changes point to that record. While the record exists they show the
-discarded result; when it leaves they show the earlier override. A later
-explicit edit or Discard replaces the pointer in the same Loro map, so
-reopening an older record cannot overwrite it. Text-only Discard of one
-paragraph still uses the text-generation rule above.
+Only structure keys still pointing to a Discard can reopen with it.
+A later explicit edit or Discard replaces the pointer, so reopening an old
+record cannot overwrite newer structure. Text-only Discard of one paragraph
+uses the generation rule above.
 
-The server checks the stored versions after import. An op already in Live
-does not count, even if Apply preserved its draft peer. An unread draft op
-reopens the change by deleting the record and importing the old text docs of
-shown members into their current docs. Only override keys that still point
-to that Discard reopen. The server then runs the removal rule, including for
-removals the reopened structure exposes. It does not import the old text of
-removed members: moving that text to a new key would bypass the removal's
-read version. Reopen is not an Undo step. A tab may answer a removal before
-it receives the server's whole-change reopen. Undo writes back the values
-and text generations that the Discard changed.
+Live ops remain read even if Apply preserved their draft peer IDs. Reopen
+merges shown members into current text docs. It must not import a removed
+member into a new key: the removal's read version would no longer screen its
+text. Run the removal rule instead. Reopen is not an Undo step.

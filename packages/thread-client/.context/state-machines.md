@@ -1,8 +1,6 @@
 # thread-client state machines
 
-The client for a thread (a chat), shared by its hosts, the app and `./mf`: the socket, the
-per-thread subscription on it, and the commands a tab sends beside it. What each
-owns is in [CONTEXT.md](CONTEXT.md); these are the states.
+Used by the app and `./mf`. See [shared contracts](CONTEXT.md).
 
 ## Thread socket
 
@@ -22,23 +20,10 @@ stateDiagram-v2
   state "awaiting-connected" as awaiting_connected
 ```
 
-What subscribers see while the phase is `idle` depends on why the socket closed:
-
-| Published state | When |
-|---|---|
-| `disconnected` | Nothing wants the connection, or `teardown` |
-| `reconnecting` | A retryable close, while the fast retry budget lasts |
-| `degraded` | A retryable close after that budget: slow retries, forever |
-| `terminal` | A close code that must not be retried. Nothing reconnects after it |
-
-- **Connected means the handshake finished**, not that the socket opened: the retry count
-  resets only on the server's `connected` frame. Resetting it on native open makes a server
-  that accepts and then drops connections look healthy.
-- **Events from an old socket are ignored** (`socketGeneration`). Without that, a late close
-  from the previous socket tears down the new one.
-- `reset` and `unauthorized` are in the `ConnectionState` union but this controller never
-  publishes them. The app's document transport does; see
-  [document session](../../../apps/app/src/core/editor/.context/state-machines.md).
+Reset backoff at protocol readiness, not native open. Fence effects from
+old socket generations. Once fast retries run out, use slow retries rather
+than treating a transient close as terminal. Only the app's document
+transport publishes `reset` or `unauthorized`.
 
 The pattern, and its other instances:
 [a connection that replays](../../../.context/state-machines/connection-that-replays.md).
@@ -63,14 +48,6 @@ stateDiagram-v2
   leased --> [*]: last handler leaves
   requested --> [*]: last handler leaves
 ```
-
-| State | `lease` | `request` | Frames |
-|---|---|---|---|
-| requested | `none` or `active` | set | Live frames are held for handlers that still need the replay |
-| leased | `active` | none | Delivered as they arrive |
-| retrying | `none` | none, timer set | None |
-| waiting | `none` | none | None, until the socket is back |
-| unavailable | `none` | none | None; the failure is kept for the UI (`unavailable`) |
 
 - **One request per thread at a time.** A newer request supersedes the older one; the older
   one's catch-up may still add frames, but it can no longer settle the subscription.
@@ -106,10 +83,8 @@ stateDiagram-v2
 - An unresolved entry is retired without an answer once the run state shows the Stop no longer
   matters.
 
-The Stop button reads a separate projection, `stopStatus` in `src/run-state/fold-messages.ts`:
-`pending` while the request is in flight, `failed` while a failed Stop still owes the writer
-something, `stopping` while the record still shows the execution the answer said it cancelled,
-`idle` otherwise. Only the tab that pressed Stop sees `stopping`.
+Only the tab that pressed Stop shows `stopping`: it combines the
+confirmed cancellation with the execution still named by the shared record.
 
 The pattern:
 [a command that may have landed](../../../.context/state-machines/command-that-may-have-landed.md).

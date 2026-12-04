@@ -1,20 +1,16 @@
 # Dependencies
 
-The map's pictures show what moves between parts. This page holds what they leave out: the rules
-about who may import whom, and where the code breaks them today.
+The map shows exchanges; this page states the checked import boundaries.
 
 ## The rules
 
-The domain rules are also written down in [root CONTEXT](../CONTEXT.md), and `pnpm check:domains` enforces them. Everything else, including
-ordinary imports between apps, packages and features, is not listed anywhere.
-
-- **Apps import packages; no package imports an app.** Nothing breaks it today.
-- **Server domains are acyclic, and a domain reaches another only through its public `index.ts`.** Threads reference project and Work ownership, never the reverse. `tree` (the project tree's list store and readers) sits below `file-policy`, `collab` and `context`. `pnpm check:domains` fails on a value-import cycle between domains and on a deep import into another domain; test files and test support are outside it, and so is `threads/ports/turn-graph.js` (only that path), which `biome.json` restricts to a listed set of files.
-- **Domains do not value-import `lib/`.** (Type imports are allowed.) `lib/` is the composition root: it may import every domain and wire them together.
-- **The app's layers (`routes`, features, `client`, `components`, `core`, `lib`) have no written rule**, and imports run both ways between them, so a feature importing another feature is not a break.
-- **The agent runtime (`domains/runtime`) does not import document, billing or Work code.** Its ties are listed [below](#the-runtimes-ties-to-document-billing-and-work-code).
-
-A new domain import of `lib/`, a cycle edge or a deep import is a regression: remove the import.
+- Apps import packages, never the reverse.
+- [Domain imports](../CONTEXT.md) use public indexes without cycles. Test
+  support is outside that check. Only the files Biome lists may deep-import
+  `threads/ports/turn-graph.js`.
+- Domain code must not value-import composition in `lib/`.
+- The runtime must not gain ties to document, billing or Work code. Remove
+  a row with the import; never add one.
 
 ## Package-to-app imports
 

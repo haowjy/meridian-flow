@@ -2,11 +2,8 @@
 
 ## Minimal serialization
 
-A picture takes the minimal spelling that preserves it. `width: null` is
-`![alt](path)`, byte for byte, and that is nearly every picture. A resized picture
-escalates to `<img src alt title width />` and de-escalates when the width is cleared.
-Tables serialize as HTML unconditionally; images keep this rule. The tag carries exactly
-`src`, `alt`, `title`, `width` in a fixed order.
+Use ordinary image Markdown unless width needs an HTML tag. Clearing width
+returns to Markdown.
 
 ## Recognized ingress forms
 

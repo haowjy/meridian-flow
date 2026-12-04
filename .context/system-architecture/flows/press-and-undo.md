@@ -29,17 +29,17 @@ sequenceDiagram
   press-request-->>controller: 14. settle and refresh reads
 ```
 
-1. [Review controls](../draft-review-app.md#controller) build Apply from the scope and any selected list and register editor steps for affected open documents. The [driver](../draft-review-app.md#press-request) queues the command on each affected draft's lane.
-2. After the scoped room acknowledgements, the driver sends `POST /api/projects/:projectId/press`. The [server](../draft-review-press.md#press-command) flushes loaded forks and plans the lists, drafts and keys once before the command transaction.
-3. The [text half](../draft-review-press.md#text-half) runs `applyBlocks` and commits the Live and fork room changes.
-4. The [tree half](../draft-review-press.md#tree-half) copies eligible tree records into Live. Discard clears ordinary text overrides. For a create headed to Trash, the tree lands and deletes the node, then the press imports the fork in the same transaction.
-5. The command saves [press records](../draft-review-press.md#press-records) with the room and list writes.
-6. The server returns the affected documents and tree items, and any skipped Spaces. After commit the rooms can publish their updates to connected tabs.
-7. The controller refreshes draft reads and creates a [PressEntry](../draft-review-app.md#press-entry), sharing it with the editor and the result notice on the surface that started the press.
-8. The notice's Undo calls that entry. Ctrl+Z in the editor can call the same entry.
-9. The driver sends `POST /api/projects/:projectId/press/undo`, naming the original press ID, under the affected drafts' lanes.
-10. The server loads the original result, plans the lists still available for Undo, and runs under their write keys.
-11. The press reads its command’s `document_edits` receipt and reverses the room edits without replacing later typing.
-12. The list takes back copied Live records or reopens discarded draft records, according to what the press did.
-13. The server commits and returns what it took back, with any lists it skipped.
-14. The browser refreshes and ends the entry and its history steps. Independently, each tab replays the list; if it has the withdrawn document open, it follows the document into its draft. A Redo from the editor presses again. See [A press's Undo](../../../apps/app/src/features/draft-review/.context/state-machines.md#a-presss-undo) for the history when a press takes nothing or the Undo never lands.
+1. Register editor steps at action time, ahead of future typing. Queue the [press](../draft-review-app.md#press-request) on each affected draft lane.
+2. Wait for this tab’s scoped acknowledgements; the [server](../draft-review-press.md#press-command) then flushes eligible forks before deciding.
+3. Apply text from the current pending fork changes.
+4. Settle the [tree half](../draft-review-press.md#tree-half) with text. Discard imports a trashed create’s fork in that transaction.
+5. Commit the [receipts](../draft-review-press.md#press-records) with the writes.
+6. Report skipped Spaces. Publish committed changes only after the transaction.
+7. The editor and notice share one [Undo entry](../draft-review-app.md#press-entry).
+8. Both surfaces reverse the same press, not copies of it.
+9. Undo names the press ID and queues behind that press.
+10. Decide Undo from the original result and current access.
+11. Reverse receipt effects without replacing later typing.
+12. Reopen discarded records or withdraw the copied Live records; don’t reconstruct a prior tree.
+13. Report taken-back effects separately from lists that could not be reached.
+14. Tabs follow a withdrawn open document into its draft. Editor Redo presses again. See [Undo conditions](../../../apps/app/src/features/draft-review/.context/state-machines.md#a-presss-undo).
