@@ -276,6 +276,8 @@ function buildMarkupCodec(
   };
 
   return {
+    serializableMarks: new Set(marks.filter((mark) => mark.serialize).map((mark) => mark.name)),
+
     serialize(blockList: PMNode[], links: DocumentLinkScope): string {
       const runtime = makeRuntime("");
       const ctx = withRuntime<SerializeContext>({ schema, links }, runtime);
