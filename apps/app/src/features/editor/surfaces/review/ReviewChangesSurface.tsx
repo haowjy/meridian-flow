@@ -44,8 +44,8 @@ export function ReviewChangesSurface({ editor }: { editor: Editor }) {
   const draftId = page?.draftId ?? null;
   const draftList = useOwnerDrafts(mode?.projectId ?? null, mode?.draftId ?? null);
   const currentFile = documentId ? draftList.fileForDocument(documentId) : null;
-  const canApply = currentFile?.canApply ?? false;
-  const canDiscard = currentFile?.canDiscard ?? false;
+  const canApply = currentFile?.canApply === true && !currentFile.item.wholeItem;
+  const canDiscard = currentFile?.canDiscard === true && !currentFile.item.wholeItem;
   const currentListId = currentFile?.item.listId;
   const target = mode?.target ?? "live";
   const changeId = mode?.changeId ?? null;
