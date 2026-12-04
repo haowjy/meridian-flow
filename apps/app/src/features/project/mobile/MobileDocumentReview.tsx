@@ -25,7 +25,7 @@ export function MobileDocumentReview({
 
   return (
     <MobileKeyboardAware>
-      <div className="relative flex min-h-0 flex-1 flex-col">
+      <div data-command-surface className="relative flex min-h-0 flex-1 flex-col">
         {mode ? (
           <div
             className="flex min-h-12 shrink-0 items-center gap-2 border-b border-border-subtle bg-review"

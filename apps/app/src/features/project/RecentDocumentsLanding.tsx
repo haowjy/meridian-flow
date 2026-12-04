@@ -22,7 +22,10 @@ export function RecentDocumentsLanding({
 
   return (
     <MainSurface joined className="flex min-h-0 flex-1 flex-col">
-      <div className="mx-auto flex min-h-0 w-full max-w-2xl flex-1 flex-col gap-3 p-4 sm:p-6">
+      <div
+        data-command-surface
+        className="mx-auto flex min-h-0 w-full max-w-2xl flex-1 flex-col gap-3 p-4 sm:p-6"
+      >
         {discarded ? <DraftNoticeLine notice={discarded} className="px-0" /> : null}
         <DocumentChoices
           projectId={projectId}

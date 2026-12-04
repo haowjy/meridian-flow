@@ -66,8 +66,7 @@ export function runDelete(
   let shown: number | null = null;
   const leaving =
     removal?.beginOwnRemoval(projectId, covered.flat(), (landing) => {
-      if (shown !== null)
-        context.notice?.notices.landed(deleteNoticeKey(projectId), shown, landing);
+      if (shown !== null) context.notice?.notices.landed(shown, landing);
     }) ?? null;
   const steps: DeleteStep[] = [];
   for (const list of new Set(entries.map((item) => item.list))) {
@@ -101,7 +100,7 @@ function showDeleteNotice(
   for (const step of steps) {
     step.onEnd = () => {
       if (!standing.delete(step) || standing.size > 0 || id === null) return;
-      notices.end(deleteNoticeKey(projectId), id);
+      notices.end(id);
     };
   }
   id = notices.showDelete({

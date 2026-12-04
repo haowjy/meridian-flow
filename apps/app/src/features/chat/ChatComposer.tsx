@@ -88,7 +88,7 @@ function ChatComposerComponent({
   });
 
   return (
-    <div data-debug-composer={threadId}>
+    <div data-command-surface data-debug-composer={threadId}>
       <Composer
         cards={hasComposerCards ? <AnchoredCards anchor="composer" /> : undefined}
         key={draft.key}

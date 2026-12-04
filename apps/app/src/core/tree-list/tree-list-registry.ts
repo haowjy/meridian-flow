@@ -37,6 +37,7 @@ export class TreeListRegistry {
     private readonly accountId: string,
     private readonly signedIn: () => boolean,
     private readonly accountChanged: () => void,
+    private readonly onLocalWrite: () => void,
   ) {}
 
   acquire(list: TreeListRef): TreeListHandle {
@@ -44,7 +45,13 @@ export class TreeListRegistry {
     const key = loroRoomName({ kind: "tree", list });
     let entry = this.sessions.get(key);
     if (!entry) {
-      const session = new TreeListSession(this.accountId, list, this.signedIn, this.accountChanged);
+      const session = new TreeListSession(
+        this.accountId,
+        list,
+        this.signedIn,
+        this.accountChanged,
+        this.onLocalWrite,
+      );
       const stopBounces = watchBounces(session, userActor(this.accountId));
       const scratch = list.kind === "work-scratch" || list.kind === "lineage-scratch";
       const stopScratch = scratch ? session.subscribe(this.scratchChanged) : null;
