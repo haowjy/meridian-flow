@@ -103,6 +103,7 @@ export function TurnEditsReceipt({
   return (
     <div
       className="overflow-hidden rounded-lg border border-border bg-card text-xs text-muted-foreground"
+      data-command-surface
       data-turn-receipt
     >
       {/* biome-ignore lint/a11y/useKeyWithClickEvents: the inner button is the keyboard-accessible toggle; the row onClick is a mouse convenience. */}

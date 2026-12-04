@@ -161,7 +161,10 @@ surfaces, and outlives them:
   [state-machines.md](state-machines.md)). Its Ctrl+Z step goes into each editor showing one of
   its documents in Live or in a draft of the press's scope that lists it (`editorsOf`), so two
   drafts on one chapter each get theirs.
-- `notices` (`DraftNotices`) holds notices keyed to their source. A reply
+- `notices` (`DraftNotices`) holds the tab's latest result, keyed to its source.
+  `DraftNoticeLine` ends it on a new control action or input on that surface, but leaves its
+  own Undo and Dismiss alone. A settled press or a local tree write ends the previous result
+  even if the new action has no notice of its own. A reply
   Undo or Redo that skips Spaces shows the shared `DraftNoticeLine` on its
   own card, even when no changes went through. It does not add an Undo
   button to that notice; the card already has one control.
@@ -179,13 +182,10 @@ surfaces, and outlives them:
   moving to the other pane keeps the notice; it never ends from a component's unmount.
 
 When Apply or Discard from the composer skips a Space but changes something,
-its result names the reason and keeps the press's Undo. The result gets its own line above the pending changes and
-stays until dismissed or replaced. A partial Undo replaces the press's result with how many
-items returned and why a Space was skipped; the original Undo has been used. When an action
-skips a Space and changes nothing, it shows a brief failure pill instead.
-Reply Undo follows the same lifecycle for older composer notices: starting it
-closes the open Apply or Discard notice. The earlier press is still on the
-editor Undo stack.
+its result names the reason and keeps the press's Undo. A partial Undo replaces the press's
+visible result with how many items returned and why a Space was skipped; the original Undo
+has been used. When an action skips a Space and changes nothing, it shows a brief failure pill instead.
+Ending a notice does not take the press out of the editor's Undo stack.
 
 An Apply's Undo takes a created document out of Live too; if main shows it, main opens its plain
 draft (`openDraftFile`). After a reload nothing offers an Apply or Discard's Undo.

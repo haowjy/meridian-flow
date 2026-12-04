@@ -62,6 +62,21 @@ stateDiagram-v2
   step leaves too; one Ctrl+Z took back stays for Redo.
 - `owner.presses` holds every entry; the owner ends them when the account closes.
 
+### The result notice
+
+The tab shows at most one command result (`DraftNotices`). A new control action or input
+on the notice's surface ends it, except for the notice's own controls. Any settled press
+or local tree write also ends it, even when that action has no notice of its own.
+This does not take the step out of editor or tree history.
+
+```mermaid
+stateDiagram-v2
+  [*] --> shown: a command reports a result
+  shown --> shown: a newer result replaces it
+  shown --> [*]: dismiss, input or control action on its surface
+  shown --> [*]: a press or local tree write lands
+```
+
 ### A reply's Undo and Redo
 
 The card reads one offer for the reply, independent of where it wrote. Undo of a pending

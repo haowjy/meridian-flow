@@ -11,7 +11,9 @@ one Undo (`unpress`).
   through a reload, and comes back if the press fails. Items never end on their own.
 - A press (Apply or Discard) offers Undo in one result notice on the surface that started it.
   An affected editor's Ctrl+Z takes back the same press; Redo presses the same items again.
-  Pending rows and the sidebar's tree history do not carry the press's Undo.
+  Pending rows and the sidebar's tree history do not carry the press's Undo. The notice ends on
+  input or a new control action on its surface, or on the next local press or tree write. It
+  does not hold the editor history step open.
 - `ReviewBar.pressChapter` presses the document whole: its text and tree changes are one press.
 - Discard's changes go back through the press's Undo, which a reload drops. A discarded
   create goes to Trash as a whole node; restoring it from Trash puts it in Live, not

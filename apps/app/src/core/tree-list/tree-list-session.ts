@@ -59,6 +59,7 @@ export class TreeListSession {
     readonly list: TreeListRef,
     signedIn: () => boolean,
     private readonly accountChanged: () => void,
+    private readonly onLocalWrite: () => void,
   ) {
     const doc = freshDoc();
     this.current = { doc, version: 0, status: "waiting" };
@@ -115,6 +116,7 @@ export class TreeListSession {
       this.copy.append(batch);
       this.copy.postToTabs(batch);
       this.transport?.send(batch);
+      this.onLocalWrite();
     });
     doc.subscribe(() => this.noteChange(doc));
   }

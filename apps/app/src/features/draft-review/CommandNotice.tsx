@@ -1,7 +1,7 @@
 import { plural, t } from "@lingui/core/macro";
 import { useLingui } from "@lingui/react";
 import { Trans } from "@lingui/react/macro";
-import { useSyncExternalStore } from "react";
+import { useCallback, useSyncExternalStore } from "react";
 import {
   useDraftCommandOwner,
   useOptionalDraftCommandOwner,
@@ -61,15 +61,44 @@ export function useDiscardingNotice(documentId: string | null): DraftNotice | nu
   );
 }
 
-export function DraftNoticeLine({
-  notice,
-  className,
-  showUndo = true,
-}: {
+type DraftNoticeLineProps = {
   notice: DraftNotice;
   className?: string;
   showUndo?: boolean;
-}) {
+};
+
+export function DraftNoticeLine(props: DraftNoticeLineProps) {
+  const { dismiss } = props.notice;
+  const bind = useCallback(
+    (line: HTMLDivElement | null) => {
+      const surface = line?.closest("[data-command-surface], [data-paint-frame]");
+      if (!line || !surface) return;
+      const acted = (event: Event) => {
+        const target = event.target;
+        if (!(target instanceof Element) || line.contains(target)) return;
+        if (
+          event.type === "input" ||
+          target.closest('button, a[href], input, select, textarea, [role="button"], [role="tab"]')
+        )
+          dismiss();
+      };
+      surface.addEventListener("click", acted, true);
+      surface.addEventListener("input", acted, true);
+      return () => {
+        surface.removeEventListener("click", acted, true);
+        surface.removeEventListener("input", acted, true);
+      };
+    },
+    [dismiss],
+  );
+  return (
+    <div ref={bind} className="contents">
+      <DraftNoticeCopy {...props} />
+    </div>
+  );
+}
+
+function DraftNoticeCopy({ notice, className, showUndo = true }: DraftNoticeLineProps) {
   useLingui();
   const skipped = skippedSpaceLabels(notice.skippedLists ?? []);
   const withSkipped = (sentence: string | ((name: string) => string)) => {
