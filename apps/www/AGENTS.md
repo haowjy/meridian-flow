@@ -13,7 +13,7 @@ workspace package it imports. A route that needs domain or runtime packages, or
 anything authenticated, belongs in `@meridian/app`.
 
 Cloudflare Pages serves only `dist/client`. TanStack Start discovers and prerenders the file routes
-at build time. Don't add request-time server code. Don't hydrate `404.html`: Pages serves it at unknown URLs that don't
+at build time. Don't add request-time server code. Don't hydrate the [404 page](src/routes/404.tsx): Pages serves it at unknown URLs that don't
 match the `/404` route. The dev supervisor passes the dev app's
 origin as `MERIDIAN_APP_ORIGIN`; the deploy workflow passes the staging app's origin at build time.
 
@@ -63,7 +63,7 @@ origin as `MERIDIAN_APP_ORIGIN`; the deploy workflow passes the staging app's or
 ## Legal and support pages
 
 `/privacy`, `/terms` and `/support` (`src/features/legal/`) state what the app does today, like
-`llms.txt`: when the app gains a provider, a service it sends writing to, a cookie or a kind of data, or billing changes, update
+`public/llms.txt`: when the app gains a provider, a service it sends writing to, a cookie or a kind of data, or billing changes, update
 the text in the same change. The operator's name, support email and effective date live only in
 [`operator.tsx`](src/features/legal/operator.tsx); the date renders as a marked blank until the owner fills it. The operator is a sole
 proprietor doing business as Meridian Flow, and the pages publish no postal address. The owner
