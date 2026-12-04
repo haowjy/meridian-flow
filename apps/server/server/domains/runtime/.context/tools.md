@@ -68,6 +68,21 @@ Tool grants don't gate spending. Use [model-call holds](state-machines.md#model-
 for paid model requests; there is no separate spawn budget. Metering must
 not clamp a negative uncached remainder.
 
+## Bash
+
+`bash` runs just-bash over one `FlowDocumentFs` spanning every Flow mount, so
+paths, names and access match the other document tools; don't split it with
+`MountableFs` or add a sync step. Reads go through the read tool's path and
+record the frontier and links shown at that read. Writes stage in memory and
+fail at once where Flow would refuse (`EACCES`, `EROFS`); after the command,
+each touched document is flushed once through the write handler as its own
+model edit keyed `toolCallId:index`, so each gets one Undo receipt and a
+partial failure names the file. A rewrite plans against the frontier bash
+read, not the latest one, or a writer's edit made since would be duplicated.
+Bash isn't a document command: its flushes are. `patches/just-bash@*.patch`
+makes a refused redirect a shell error instead of an exception that drops
+the run's earlier output; keep it when upgrading.
+
 ## Web tools
 
 Fetch requires a canonical URL the chat was given and the independent

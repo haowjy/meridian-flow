@@ -6,7 +6,7 @@ import {
 import { CLOSED_OWNER_WHYS, type ClosedOwnerWhy } from "@meridian/contracts/commands";
 import type { McpCallResult, McpDescribeResult, McpRunResult } from "@meridian/contracts/mcp";
 import { isDoneWriteStatus, type JsonValue } from "@meridian/contracts/protocol";
-import type { WebFetchResult, WebSearchResult } from "@meridian/contracts/threads";
+import type { BashResult, WebFetchResult, WebSearchResult } from "@meridian/contracts/threads";
 import { parseWorkReceipt, type WorkReceipt } from "@meridian/contracts/works";
 import type { ToolView } from "./group-delivery-segments";
 
@@ -34,6 +34,7 @@ export type ToolCommand =
   | "mcp-run"
   | "web-search"
   | "web-fetch"
+  | "bash"
   | "unknown";
 
 const DOCUMENT_WRITE_TOOLS = new Set<string>(DOCUMENT_MUTATION_TOOLS);
@@ -76,6 +77,8 @@ export function toolCommand(tool: ToolView): ToolCommand {
       return "web-search";
     case "web_fetch":
       return "web-fetch";
+    case "bash":
+      return "bash";
     default:
       return "unknown";
   }
@@ -509,6 +512,22 @@ export function webFetchFailed(tool: ToolView): boolean {
   if (tool.isError) return true;
   const result = webFetchResult(tool.result);
   return result !== null && result.kind !== "page" && result.kind !== "file";
+}
+
+export function bashResult(value: JsonValue | null): BashResult | null {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return null;
+  return typeof value.exitCode === "number" &&
+    typeof value.stdout === "string" &&
+    typeof value.stderr === "string" &&
+    Array.isArray(value.files)
+    ? (value as unknown as BashResult)
+    : null;
+}
+
+/** A nonzero exit is the model's to read; the writer is told only when a change didn't land. */
+export function bashFailed(tool: ToolView): boolean {
+  if (tool.isError) return true;
+  return bashResult(tool.result)?.files.some((file) => file.failed) ?? false;
 }
 
 export type ReturnedWriteNotice = { why: ClosedOwnerWhy | "purged"; review: boolean };

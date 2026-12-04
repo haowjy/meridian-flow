@@ -33,6 +33,7 @@ import {
   Save,
   Search,
   Sparkles,
+  SquareTerminal,
   Trash2,
   Undo2,
   Wrench,
@@ -73,6 +74,11 @@ export type CommandDescriptor = {
 
 function tenses(active: string, complete: string): ToolActivityVocabulary {
   return { active: { verb: active }, complete: { verb: complete } };
+}
+
+function bashCommandLine(tool: ToolView): string | undefined {
+  const line = stringInput(toolInputObject(tool), "command")?.split("\n")[0]?.trim();
+  return line ? truncatePattern(line) : undefined;
 }
 
 function truncatePattern(pattern: string): string {
@@ -354,6 +360,20 @@ const COMMAND_DESCRIPTORS: Record<ToolCommand, CommandDescriptor> = {
       };
     },
     failureVerb: () => t`Couldn't read`,
+    pathlessTitle: null,
+    expand: "renderer",
+  },
+  bash: {
+    Icon: SquareTerminal,
+    phrases: (tool) => {
+      const command = bashCommandLine(tool);
+      if (!command) return tenses(t`Running a command…`, t`Ran a command`);
+      return {
+        active: { verb: t`Running`, parameter: `${command}…` },
+        complete: { verb: t`Ran`, parameter: command },
+      };
+    },
+    failureVerb: () => t`Couldn't run a command`,
     pathlessTitle: null,
     expand: "renderer",
   },

@@ -160,8 +160,8 @@ async function harness(
   };
   let plainReads = 0;
   const agentEdit = {
-    read: async (_command: unknown, context: { includeNodes?: boolean }) => {
-      if (context.includeNodes) return { ...success("read", [fact(90)]), nodes: [] };
+    read: async (_command: unknown, context: { hostRead?: string }) => {
+      if (context.hostRead === "nodes") return { ...success("read", [fact(90)]), nodes: [] };
       const n = plainReads++;
       await options.read?.();
       return success("read", [fact(91 + 10 * n)], DRAFT);

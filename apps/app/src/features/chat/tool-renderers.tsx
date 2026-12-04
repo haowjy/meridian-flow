@@ -2,6 +2,7 @@ import { t } from "@lingui/core/macro";
 import { isToolNotRunResult, type JsonValue } from "@meridian/contracts/protocol";
 import type { ToolView } from "@meridian/thread-client";
 import {
+  bashFailed,
   documentTarget,
   documentToolFailed,
   documentToolReturned,
@@ -22,6 +23,7 @@ import { Chip } from "@/components/ui/chip";
 import { FoldToggle } from "@/components/ui/fold-toggle";
 import { cn } from "@/lib/utils";
 import { Markdown } from "@/rich-content/Markdown";
+import { BASH_RENDERER } from "./bash-renderer";
 import { BoundLine, ClippedProse } from "./ClippedExpand";
 import { CommandTitle } from "./CommandTitle";
 import {
@@ -255,6 +257,7 @@ export function toolRowFailed(tool: ToolView): boolean {
   if (tool.toolName === "mcp_run") return mcpRunFailed(tool);
   if (tool.toolName === "web_search") return webSearchFailed(tool);
   if (tool.toolName === "web_fetch") return webFetchFailed(tool);
+  if (tool.toolName === "bash") return bashFailed(tool);
   return documentToolFailed(tool);
 }
 
@@ -564,6 +567,7 @@ const RENDERERS: Record<string, ToolRenderer> = {
   mcp_run: MCP_RUN_RENDERER,
   web_search: WEB_SEARCH_RENDERER,
   web_fetch: WEB_FETCH_RENDERER,
+  bash: BASH_RENDERER,
 };
 
 export function rendererFor(toolName: string): ToolRenderer {

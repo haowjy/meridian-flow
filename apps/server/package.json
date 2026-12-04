@@ -37,6 +37,7 @@
     "fractional-indexing": "^4.0.0",
     "heic-decode": "^2.1.0",
     "htmlparser2": "^12.0.0",
+    "just-bash": "^3.6.1",
     "loro-crdt": "catalog:",
     "loro-protocol": "catalog:",
     "mammoth": "1.13.0",

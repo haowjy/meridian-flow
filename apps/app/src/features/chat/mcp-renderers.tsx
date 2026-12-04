@@ -189,7 +189,7 @@ function mediaKind(mediaType: string): string {
   return subtype ? subtype.toUpperCase() : mediaType;
 }
 
-function Part({ label, children }: { label: ReactNode; children: ReactNode }) {
+export function Part({ label, children }: { label: ReactNode; children: ReactNode }) {
   return (
     <section>
       <h4 className="mb-0.5 text-xs font-medium text-muted-foreground">{label}</h4>
