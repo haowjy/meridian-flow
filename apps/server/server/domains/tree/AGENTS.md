@@ -1,27 +1,15 @@
 # domains/tree
 
-The project tree's server side: its list store, readers and retention. Contract:
-[local contract](.context/CONTEXT.md). The writer of the tree's rows:
-[the list store](.context/tree-list-store.md). A domain below `file-policy`, `collab` and
-`context`: it imports none of them by value, and they reach it only through `index.ts`.
-What the model's tree commands, import and export read stays in `context/tree/`.
+The server side of the project tree: list storage, readers and retention.
+Read the [local contract](.context/CONTEXT.md) and [list store invariants](.context/tree-list-store.md).
 
-- Nothing here writes `tree_nodes`, `draft_tree_nodes` or a document's name or place: the
-  store's replay does, in the transaction that admits the records. A change to the tree is a
-  record made with `TreeListStore.submit`.
-- Readers take a `TreeView` and compose `visibleDocuments(view)` and `visibleFolders(view)`
-  (`tree-relations.ts`). Nothing filters a hidden or tombstoned row, because there is none.
-- The runner takes the project or account write key before a tree mutation. The same key
-  covers the list, its projected rows and the content it places.
-- A node's `name` is its filename as shown, extension included. Never build a filename with
-  `renderFilename(name, extension)`; the stem and extension of a name come from
-  `parseDocumentFilename` where a caller needs them (export).
-- Your files belongs to a Personal Space like any other project list. Only `~/.mars/` and
-  `~/.meridian/` belong to the account list. A document has exactly one owner
-  (`documents.project_id` or `user_id`; `ownerOfDocument`). List owners and direct request
-  ownership (`ownedByRequest`) come from `source-owner.ts`. A document's list, folder, name and
-  type come from the view that places it (`loadDocumentPlacement`).
-- Path walks go one level at a time with `LATERAL ... OFFSET 0` probes (`nodesAt` in
-  `tree-view.ts`); a folder chain is `loadFolderChains(db, ids, view)`.
-- A trashed document keeps its room until purge. With no tree row in any view,
-  its content waits for the separate unviewed sweep (`drizzle-document-trash.ts`).
+- Only the list store's replay writes placement rows. Send changes as records through
+  `TreeListStore.submit` under the project or account write keys. Readers compose
+  `visibleDocuments(view)` and `visibleFolders(view)`.
+- `name` is the displayed filename, extension included. Use `segment` for address walks and
+  `parseDocumentFilename` when you need name parts. Keep per-level path probes;
+  [a recursive join can scan the whole view](.context/tree-list-store.md#reading-a-works-tree-in-sql).
+- Your files is a Personal Space, not the account list. The account list owns `~/.mars/`
+  and `~/.meridian/`. Get content ownership from `source-owner.ts`, not placement.
+- Domains above tree use its public exports. Model-facing tree commands, import and export
+  belong in `context`, not here.
