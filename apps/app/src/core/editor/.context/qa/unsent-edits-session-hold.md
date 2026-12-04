@@ -1,17 +1,3 @@
-# Live sessions hold unsent edits
+# Close a document with edits still offline
 
-The live registry ([`document-session-registry-implementation.ts`](../../document-session-registry-implementation.ts)) keeps a session with
-unacknowledged edits after its last host leaves, until the server acknowledges them or
-an exit applies: the room was reset or admitted read-only, the document was
-removed or access revoked, the account's session ends, or it has stayed connected for 10 minutes without an acknowledgement (offline time does not count). The exits
-are listed in `../CONTEXT.md` (Live session teardown). No test guards them. Recipe.
-
-## Recipe (browser, `agent-browser`, stack from `pnpm dev`)
-
-1. Open a document, click into the editor, type a word online. `./mf doc read` shows it.
-2. `agent-browser set offline on`, type a second word. `./mf doc read` lacks it.
-3. Close the document's tab (it is then neither main, side nor kept), wait 10 s (the grace is 3 s).
-4. `set offline off` without reopening. Wait 15 s. `./mf doc read` shows the second word.
-5. Exit, removal: repeat 1 to 3, then `./mf doc rm <uri>` before going back online.
-   The held session must go (`settleDrainedRoom` runs; nothing stays held).
-6. Control: revert the registry change and repeat 2 to 4. The second word never arrives.
+Confirm a first edit reached `./mf doc read`, then go offline and type a second word. Close the document (neither main, side nor kept), wait 10 s to outlast the 3 s grace and reconnect without reopening it. Within 15 s, the word must be visible through `./mf doc read`. Repeat with `./mf doc rm <uri>` before reconnect: settled removal releases the hold.

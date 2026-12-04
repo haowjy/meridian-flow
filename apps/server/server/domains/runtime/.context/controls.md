@@ -9,8 +9,7 @@ Terms: [Flow glossary](../../../../../../.context/glossary.md) and [product voca
 - [Work binding](../loop/work-context.ts)
 - [yield boundary](../loop/execute-loop.ts)
 
-See [transcript commands][commands], [chat write mode][mode] and the
-[control API](../../../../../../docs/api/thread-controls.md).
+See [transcript commands][commands] and [chat write mode][mode].
 
 ## Queue order
 
@@ -19,6 +18,8 @@ message behind a queued switch must be answered in the new mode. Yield to
 apply that switch even if earlier messages are also waiting. A lone switch
 never starts an execution. Idle prefix materialization stops at the switch
 without applying it or yielding.
+
+Manual compact needs a completed reply in the effective transcript (inherited replies count), but short or already summarized history is not a reason to skip an accepted compact.
 
 ## The yield
 
@@ -44,6 +45,8 @@ A switch turn owns no document receipt. Ending the execution at the switch
 keeps every write and its receipt on one side, so Undo never spans modes.
 
 ## Cancel-out
+
+Withdrawal and start reservation share the thread lock; replay of a withdrawn control cannot schedule it again.
 
 Keep at most one queued switch. Persist an acknowledged answer for a
 same-mode request or switch-back so replay cannot cancel a newer switch.

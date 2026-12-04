@@ -8,10 +8,13 @@ Terms: [Flow glossary](../../../../../../.context/glossary.md) and [product voca
 - [seeding](../handoff/seed.ts)
 - [status projection](../adapters/drizzle-handoff-status-reader.ts)
 
-The brief is detached seed work, not a run or inbox item. See the
-[handoff API](../../../../../../docs/api/thread-handoff.md).
+The brief is detached seed work, not a run or inbox item.
 
 ## Claim and seed lifecycle
+
+Look up the destination or retry seed by its original ID before trying the claim, so replay can succeed while a brief is still running.
+
+Stop settles the seed without cancelling a destination run or taking queued messages; the worker checks for remote Stop on its five-second status poll.
 
 Use the destination's ordinary run claim without a lease to serialize
 creation, brief work and Retry. Transfer it only after the new thread and

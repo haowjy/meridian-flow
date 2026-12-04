@@ -1,8 +1,8 @@
 # Direct upload canary
 
 Checks what upload intake relies on from an S3-compatible store: signed PUT length and type,
-copy, ranged reads, CORS and expiry. Run it on MinIO now, and against the R2 bucket when one
-exists; R2's behavior on every line is unproven until then.
+copy, ranged reads, CORS and expiry. Run against MinIO or a disposable R2 bucket; a local pass
+doesn't attest the hosted bucket.
 
 ```sh
 docker run -d --name probe-minio -p 127.0.0.1:19000:9000 -e MINIO_ROOT_USER=probekey \

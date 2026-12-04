@@ -40,65 +40,7 @@ decision from a background `send` exit code. Join every background send with
 `wait`. In the browser, repeat the same action with the Stop button and compare
 the composer and rows with `./mf thread view --json`.
 
-## SB-26: a send in flight at the press is untouched
-
-Let M1 settle and read `seen`. Send M2 with `--no-wait`, then call `stop` with
-the old `seenThrough` and `seenExecutionId: null`, as a screen that has not yet
-seen M2 would.
-
-Expect empty `handedBack`, `answered`, and `gone`, with no
-`cancelledExecutionId`. M2 is answered normally and no row has
-`handed_back_by`. Repeat in two browser tabs; the tab that has not seen M2 must
-not remove it.
-
-Capture the old values before dispatching M2:
-
-```bash
-S=$(seen); ./mf thread send "$T" M2 --no-wait --json & M2=$!
-stop "$(jq .seenThrough <<<"$S")" "$(jq .seenExecutionId <<<"$S")"
-wait "$M2"
-```
-
-## SB-28: an empty lease with no carried turn is not an execution
-
-Create a lease without a turn by delaying a reply before its turn is reserved,
-or by using the dead-holder state from [RP-5](runtime-probes.md#rp-5-kill-the-server-mid-summary).
-Queue M2, read `seen` with no execution id, and call `stop`.
-
-Expect M2 in `handedBack` with its content, `cancelledExecutionId: null`, a
-`handed_back_by` value, and no reply for M2. The lease is not reported as a
-cancelled execution.
-
-## SB-30: Stop on a running Retry
-
-Fail a reply, then start its Retry with a delayed mock script:
-
-```bash
-./mf thread send "$T" hi --mock '[{"error":{"status":400,"message":"boom"}}]' --json
-FAILED=$(./mf thread view "$T" --json | jq -r '.turns | map(select(.role == "assistant" and .status == "error")) | last.id')
-./mf mock script '[{"text":"Retried.","delayMs":20000}]' --match hi
-./mf api POST "/api/threads/$T/turns/$FAILED/retry" --data "{\"id\":\"$(node -p 'crypto.randomUUID()')\"}" --json
-```
-
-Read `seen`, then call `stop` with its values. The Retry execution is cancelled,
-the Retry reply settles as `cancelled`, nothing is handed back, and the browser
-retires the stand-in without restoring the failed reply.
-
-## SB-01: Stop on a streaming reply
-
-With the delayed reply above streaming and its message adopted into the receipt,
-call `stop` with the current `seen` values. Expect the open execution in
-`cancelledExecutionId`, the adopted message in `answered`, nothing in
-`handedBack`, and the reply's partial text preserved. The browser removes Stop,
-keeps the partial text and shows the action row; `thread view` reports
-`(cancelled)`.
-
-## SB-12: a later steer is already adopted
-
-While E1 streams, send M1 and M3 so both are adopted into its receipt. Use the
-watermark for M1 with E1's execution id in `stop`.
-
-Expect no `cancelledExecutionId`: E1 keeps running because it adopted M3 above
-the watermark. M1 is handed back, M3 remains adopted, and E1 later answers M3.
-
-Stop the owned stack with `pnpm dev --stop` after the browser checks.
+- Save the view watermark, then dispatch M2 and Stop with the old view. M2 must not be handed back or cancelled; repeat from a second tab that hasn't seen M2.
+- Delay reservation until there is a lease without a carried turn. Queue M2 and Stop with no execution ID: M2 comes back, but `cancelledExecutionId` is null.
+- Fail a reply, hold its explicit Retry with a delayed mock, and Stop the Retry's execution. No writer words return and the previous failure does not reappear.
+- Let an execution adopt M1 and a later M3 at a tool boundary. Stop using only M1's watermark and that execution ID. The later message fences cancellation; check `answered`, `handedBack` and `handed_back_by` rather than treating a cancelled-looking spinner as proof.

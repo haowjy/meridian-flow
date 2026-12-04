@@ -77,6 +77,8 @@ turn commit. They run separately and never delay the chat.
 
 ## Conversation visibility
 
+Transcript pages read chronological within an epoch regardless of paging direction; the live tail is outside the settled cursor chain.
+
 Use the active leaf, not timestamps, for the latest turn. A later turn
 doesn't rewrite an earlier terminal status; Retry may be available even
 when a provider's debug verdict said non-retryable. Never feed raw

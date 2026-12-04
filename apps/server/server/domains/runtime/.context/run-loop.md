@@ -49,6 +49,8 @@ wake sweep. Retry is ordinary no-input execution, not a restoration of
 inbox provenance. After preparing a Retry, hand off to execution before an
 optional read can strand the heartbeating claim.
 
+Retry replay checks the durable reservation before eligibility, including a compaction reserved before the client-ID reply exists.
+
 Share the detached tracker for wakes, children, briefs, lease I/O and
 post-commit work. Set shutdown before aborting so cleanup doesn't start
 new runs; preserve paid settlement and use [recovery](recovery.md) for a

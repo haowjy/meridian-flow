@@ -64,7 +64,3 @@ No concurrent writer edit refuses the model write, no text is duplicated, and
 Draft mode leaves the live document unchanged. Repeat cell 2 with a sentence
 longer than ten words: the write lands and the receipt names the user's
 contribution. A write based on a partial read follows the same rule.
-
-For each cell capture the `tool.settled` line, `./mf thread view "$T" --last 2
---full --json`, document text (`./mf doc read` for auto-apply), and a screenshot
-of the editor beside the chat.

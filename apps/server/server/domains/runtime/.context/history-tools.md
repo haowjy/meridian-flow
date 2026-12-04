@@ -10,8 +10,17 @@ Terms: [Flow glossary](../../../../../../.context/glossary.md) and [product voca
 - [read scope](../spawn/resolve-readable-thread.ts)
 
 Use `resolveReadableThread` for history, read-only report access and
-`spawn.from`; sending messages has separate authority. See
-[thread tools](../../../../../../docs/api/thread-tools.md).
+`spawn.from`; sending messages has separate authority.
+
+A direct handoff connects its destination and the owner of the cutoff in both directions;
+it grants no access to earlier handoffs or the other side's lineage.
+
+`expand` numbers name the same conversation turns across ordering, paging and compaction;
+previews of running work don't enter that cursor chain.
+
+Expanded edit quotes are dated evidence, not current document reads; compaction drops them but keeps history results with no quoted edits.
+
+Model report reads follow the latest finished run; writer spawn cards each pin their own execution.
 
 ## The model never reads a failure
 
