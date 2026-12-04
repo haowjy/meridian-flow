@@ -64,7 +64,7 @@ In the editor the writer can compare a change against Live. A decision can targe
 
 Sends presses from the composer, sidebar Changes, mounted Space Changes or the document.
 
-Each of these four surfaces has a `usePressCommands` controller. They share one account-wide history owner. Undo of the same press can start in the editor, in the sidebar or on a notice.
+Each of these four surfaces has a `usePressCommands` controller. They share one account-wide history owner. Undo of the same press can start in the editor or in the result notice where the writer pressed.
 
 - Kind: group
 - Opens: [Browser review and Undo](draft-review-app.md)

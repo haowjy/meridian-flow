@@ -12,10 +12,9 @@ import {
 import type { TreeListSession } from "@/core/tree-list/tree-list-session";
 import {
   endWhenRestored,
-  pushUndoStep,
+  rememberTreeStep,
   type TreeGesture,
   type TreeStep,
-  type UndoStep,
   undoStep,
   type Was,
 } from "./tree-undo";
@@ -72,18 +71,17 @@ export class TreeActions {
       }),
     );
     const step: TreeStep = {
-      kind: "tree",
       gesture,
       was,
       records: records.map((record) => record.id),
       draft: made.view.draft,
       nodes,
     };
-    pushUndoStep(made.session, step);
+    rememberTreeStep(made.session, step);
     return step;
   }
 
-  undo(step: UndoStep): Promise<boolean> {
+  undo(step: TreeStep): Promise<boolean> {
     const session = this.session();
     if (!session) return Promise.resolve(false);
     return undoStep(session, step, this.actor);

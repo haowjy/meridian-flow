@@ -490,20 +490,20 @@ A Trash row starts its drag as source `trash` (`useEntryRow(entry, { active, sou
 the entry's node (a document or a folder, `trashRef`). The entries route recognises it before `resolveDrop`: `planRestore`
 (`entry-drag/restore-drop.ts`) judges the same targets (folder, area root, row edge) and a drop calls
 `restoreInto` on `DocumentTrashRestoreProvider` and shows the rows like a move (`revealPlaced`). It appends a `restore` record per entry and a
-`move` to the destination as one gesture (`TreeActions.restore` with its destination), one Undo step.
+`move` to the destination as one gesture (`TreeActions.restore` with its destination).
 A restore never crosses TreeLists (it has no Copy): a project document onto Your files, or the reverse,
 refuses with the hint (`loroRoomName` match on `entry.list` vs `area.tree.list`). The rows leave Trash (its entries are the replay's) and appear in the
 destination at once from the replay. The server never refuses a restore; one into a Work that
 closed meanwhile bounces on its row ("Not restored") and the entry stays in Trash. Until the writer's next gesture,
-the restored rows say "Undo" in the tree and stay struck through in Trash with the same Undo, the
-step Ctrl+Z takes, which puts them back in Trash. The struck-through Trash rows are the entries as
-Trash listed them at the restore (`restored` on the provider), shown while the step's notice
-stands. Trash's own
+the restored rows stay struck through in Trash. The first restored row on each list offers Undo,
+which puts those entries back in Trash. Restore does not enter the tree's Ctrl+Z history. The
+struck-through rows are the entries as Trash listed them at restore (`restored` on the
+provider), shown while the notice stands. Trash's own
 list never takes a trash drag (the rows are already deleted).
 
 Trash rows are `ListRow`s with the trees' menu and select like tree rows, through the sidebar's
 selection. Right-click and ⋯ share the tree's menu: Restore on one row,
 Restore N on a selection. `restore(entries)` on `DocumentTrashRestoreProvider` appends the `restore` records as one update per
-list as one Undo step; a refused one says "Not restored" on its Trash row, the reason in its
-sentence, and the restored rows carry the step's Undo as a drag's do.
+list. A refused one says "Not restored" on its Trash row; a successful one offers the
+same Trash-only Undo as a drag.
 There is no Delete forever: permanent removal is only the scheduled purge.

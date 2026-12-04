@@ -11,9 +11,6 @@ type JournalHold =
   | { kind: "drafts"; drafts: ReadonlySet<string>; applying: boolean }
   | { kind: "change"; item: string; change: string; applying: boolean };
 
-export type HeldNoticeRow<T> = { key: string; row: T; after: readonly string[] };
-export type HeldNoticeRows = ReadonlyMap<string, readonly HeldNoticeRow<unknown>[]>;
-
 export type CommandOutcome = "done" | "settled" | "blocked";
 
 export class DraftCommandOwner {
@@ -23,10 +20,7 @@ export class DraftCommandOwner {
   private readonly listeners = new Set<() => void>();
   private revision = 0;
   readonly presses = new Set<PressEntry>();
-  private readonly noticeRows = new Map<string, HeldNoticeRows>();
-  readonly notices = new DraftNotices((draftId, id) => {
-    this.noticeRows.delete(`${draftId}:${id}`);
-  });
+  readonly notices = new DraftNotices();
   subscribe = (listener: () => void) => {
     this.listeners.add(listener);
     return () => {
@@ -64,15 +58,6 @@ export class DraftCommandOwner {
         hold.kind === "change" && hold.item === itemKey ? [hold.change] : [],
       ),
     );
-  }
-
-  holdNoticeRows(draftId: string, id: number, rows: HeldNoticeRows | undefined) {
-    if (rows?.size) this.noticeRows.set(`${draftId}:${id}`, rows);
-  }
-
-  heldNoticeRows<T>(draftId: string, id: number, draft: string): readonly HeldNoticeRow<T>[] {
-    return (this.noticeRows.get(`${draftId}:${id}`)?.get(draft) ??
-      []) as readonly HeldNoticeRow<T>[];
   }
 
   followPresses(records: readonly CommandRecord[], shownProject: string | null) {

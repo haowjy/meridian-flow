@@ -5,21 +5,14 @@ import type { TreeListRef } from "@meridian/contracts/protocol";
 import type { Work } from "@meridian/contracts/works";
 import { isWorkArchived } from "@meridian/contracts/works";
 import { Folder as FolderIcon, Layers, Loader2 } from "lucide-react";
-import { type ReactNode, useMemo, useRef, useState, useSyncExternalStore } from "react";
-import type { HeldNoticeRow, HeldNoticeRows } from "@/client/draft-commands/draft-command-owner";
-import {
-  type DraftNotice,
-  listNoticeKey,
-  workNoticeKey,
-} from "@/client/draft-commands/draft-notices";
+import { useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { type OwnerDraftListStatus, useDraftLists } from "@/client/query/useOwnerDrafts";
 import { useSpaceMounts } from "@/client/query/useSpaceMounts";
 import { useWorks } from "@/client/query/useWorks";
 import type { ReviewFileTarget } from "@/client/query/work-draft-files";
 import { InlineErrorRow } from "@/components/app/InlineErrorRow";
-import { type WithGone, withGone } from "@/components/app/RowWord";
 import { WorkName } from "@/components/app/WorkName";
-import { contentInset, ICON_SLOT_PX, ListLine, ListRow } from "@/components/ui/list-row";
+import { ListLine, ListRow } from "@/components/ui/list-row";
 import { ListSectionHeader } from "@/components/ui/list-section";
 import { DisclosureMark } from "@/components/ui/marks";
 import { draftTreeVersion } from "@/core/project-tree/tree-version";
@@ -27,10 +20,9 @@ import { AgentFileSave } from "@/features/agents/PackageSave";
 import {
   DraftNoticeLine,
   noticeAction,
-  useDraftNoticeWords,
   useSurfaceNotice,
 } from "@/features/draft-review/CommandNotice";
-import { changeSummary, DraftFileRow } from "@/features/draft-review/DraftFileRow";
+import { DraftFileRow } from "@/features/draft-review/DraftFileRow";
 import { workDraftName } from "@/features/draft-review/draft-names";
 import { ReviewActions } from "@/features/draft-review/ReviewActions";
 import {
@@ -44,12 +36,8 @@ import {
 import { hasApply } from "@/features/draft-review/tree-line";
 import type { WorkDraftCommands } from "@/features/draft-review/usePressCommands";
 import { useCoarsePointer } from "@/hooks/use-coarse-pointer";
-import { escapeCssIdent } from "@/lib/css-selector";
 import { useFocusSuccession } from "@/lib/focus-follow";
 import { cn } from "@/lib/utils";
-import { fileKindIcon } from "../../context/context-file-icon";
-import { useOpenProjectDocument } from "../../context/open-project-document";
-import { type NoticePlace, useTreeNoticeWords } from "../../context/use-tree-notice-words";
 import { reviewCount, useDraftsTreeChanges, useShellTreeVersion } from "../../tree-version";
 import { useWorkScope } from "../../use-work-scope";
 
@@ -153,7 +141,6 @@ type DraftSection = {
   files: readonly ReviewFileTarget[];
   folders: readonly { id: string; name: string }[];
   items: readonly ChangeItem[];
-  folderOf: ReadonlyMap<string, string | null>;
   applying: boolean;
 };
 
@@ -236,78 +223,10 @@ export function ChangesSource({
   const localCount = files.length + changedFolders.length;
   const hasFiles = localCount > 0;
 
-  const notice = useSurfaceNotice(controller.noticeKeys);
-  const words = useDraftNoticeWords(notice);
-  const held = new Map(
-    sections.map((section) => [
-      section.draftId,
-      notice
-        ? controller.owner.heldNoticeRows<ChangeItem>(notice.draftId, notice.id, section.draftId)
-        : [],
-    ]),
-  );
-  const drawnKey = sections
-    .map((section) => [...section.folderOf].map(([node, parent]) => `${node}>${parent}`).join())
-    .join("|");
-  const place = useMemo<NoticePlace>(() => {
-    const folderOf = new Map<string, string | null>();
-    for (const section of sections) {
-      for (const [node, parent] of section.folderOf)
-        if (!folderOf.has(node)) folderOf.set(node, parent);
-      for (const { key } of held.get(section.draftId) ?? [])
-        if (!folderOf.has(key)) folderOf.set(key, null);
-    }
-    return {
-      holds: (node) => folderOf.has(node),
-      parent: (node) => folderOf.get(node) ?? null,
-      open: (folder) => !sections.some((section) => folded.has(`${section.draftId}/${folder}`)),
-    };
-  }, [drawnKey, folded, notice, held]);
-  const treeWords = useTreeNoticeWords(projectId, place);
-  const speaksIn = (section: DraftSection) =>
-    !notice ||
-    notice.draftId === listNoticeKey(section.draftId, controller.listId) ||
-    (scope.work !== null &&
-      notice.draftId === listNoticeKey(workNoticeKey(scope.work.id), controller.listId));
-  const wordsOf = (section: DraftSection) => (key: string) =>
-    (speaksIn(section) ? words.word(key) : null) ?? treeWords.word(key);
-  const shownOf = (section: DraftSection) =>
-    withGone(
-      section.items,
-      changeKey,
-      (held.get(section.draftId) ?? []).filter(
-        (row) => (speaksIn(section) && words.held(row.key)) || treeWords.word(row.key),
-      ),
-    );
-  const shown = new Map(sections.map((section) => [section.draftId, shownOf(section)]));
-  const goneRows = [...shown.values()].some((rows) => rows.some((row) => row.gone));
-
-  const snapshotSection = (section: DraftSection): readonly HeldNoticeRow<unknown>[] => {
-    const keys = section.items.map(changeKey);
-    return section.items.map((item, at) => ({
-      key: item.key,
-      row: item,
-      after: keys.slice(0, at).reverse(),
-    }));
-  };
-  const snapshots = (only?: DraftSection): HeldNoticeRows =>
-    new Map(
-      (only ? [only] : sections).map((section) => [section.draftId, snapshotSection(section)]),
-    );
-  const undone = useRef<string | null>(null);
-  if (notice?.kind === "discarded" && notice.documentIds[0]) undone.current = notice.documentIds[0];
+  const notice = useSurfaceNotice(controller.noticeKeys, "changes");
+  const save = notice?.kind === "applied" ? notice.documents[0]?.location : null;
   const listRef = useRef<HTMLDivElement>(null);
-  useFocusSuccession(
-    listRef,
-    true,
-    (element) =>
-      noticeAction(element) ??
-      (undone.current
-        ? element.querySelector<HTMLElement>(
-            `[data-change-row="${escapeCssIdent(undone.current)}"] button`,
-          )
-        : null),
-  );
+  useFocusSuccession(listRef, true, noticeAction);
   const status = sections.some((section) => section.list.status === "loading")
     ? "loading"
     : sections.find((section) => section.list.status === "error")?.list;
@@ -330,44 +249,28 @@ export function ChangesSource({
                   files.length === 0 && changedFolders.length === 1 && onlyFolder
                     ? onlyFolder.name
                     : null,
-                  snapshots(),
                 );
               }
             : undefined
         }
-        onApply={
-          canApplyAll ? () => void controller.pressDraft("apply", null, snapshots()) : undefined
-        }
-      />
-    ) : goneRows && (canDiscard || canApply) ? (
-      <ReviewActions
-        scope="all"
-        density="full"
-        touch={touch}
-        disabled
-        className={nested && !touch ? "gap-1" : undefined}
-        onDiscard={canDiscard ? NOTHING : undefined}
-        onApply={canApply ? NOTHING : undefined}
+        onApply={canApplyAll ? () => void controller.pressDraft("apply") : undefined}
       />
     ) : null;
 
-  const hasSection = hasFiles || goneRows || sections.some((section) => section.applying);
+  const hasSection = hasFiles || sections.some((section) => section.applying);
   const loadingChanges = !hasSection && status === "loading" && isOriginList && scope.count > 0;
   const loadError = !hasSection && status && status !== "loading" && isOriginList ? status : null;
-  const appliedNotice =
-    notice?.kind === "applied" && notice.surface.kind === "changes" && notice.trashed > 0
-      ? notice
-      : null;
   const elsewhere =
     showElsewhere && !hasSection && !loadingChanges && !loadError ? scope.elsewhere : null;
 
-  if (!hasSection && !loadingChanges && !loadError && !appliedNotice && !elsewhere) {
+  if (!hasSection && !loadingChanges && !loadError && !notice && !elsewhere) {
     return null;
   }
 
   return (
     <div ref={listRef} className="contents">
-      {appliedNotice ? <DraftNoticeLine notice={appliedNotice} /> : null}
+      {notice ? <DraftNoticeLine notice={notice} /> : null}
+      {save ? <AgentFileSave projectId={projectId} scheme={save.scheme} path={save.path} /> : null}
       {hasSection || loadingChanges || loadError ? (
         <section
           data-space-changes={listFilter?.listId ?? projectId}
@@ -400,19 +303,15 @@ export function ChangesSource({
                   key={section.draftId}
                   projectId={projectId}
                   section={section}
-                  shown={shown.get(section.draftId) ?? []}
                   controller={controller}
                   canApply={canApply}
                   canDiscard={canDiscard}
                   nested={nested}
-                  notice={notice}
-                  wordOf={wordsOf(section)}
                   touch={touch}
                   isOpen={isOpen}
                   onPicked={onPicked}
                   folded={(folder) => folded.has(`${section.draftId}/${folder}`)}
                   onFold={(folder) => fold(section.draftId, folder)}
-                  onCommand={() => snapshots(section)}
                 />
               ))}
               {loadingChanges ? (
@@ -471,14 +370,6 @@ function draftSection({
       })
     : null;
   const groups = grouped ?? [{ folder: null, files: listedFiles, inner: [] }];
-  const folderOf = new Map<string, string | null>();
-  const walk = (group: ChangeGroup<ReviewFileTarget>, parent: string | null) => {
-    const here = group.folder?.id ?? null;
-    if (here) folderOf.set(here, parent);
-    for (const file of group.files) folderOf.set(file.documentId, here);
-    for (const inner of group.inner) walk(inner, here);
-  };
-  for (const group of groups) walk(group, null);
   const itemsOf = (group: ChangeGroup<ReviewFileTarget>, depth: number): ChangeItem[] => [
     ...(group.folder
       ? [
@@ -486,8 +377,6 @@ function draftSection({
             key: group.folder.id,
             kind: "folder" as const,
             group,
-            name: group.folder.name,
-            detail: folderSummary(group.folder),
             depth,
           },
         ]
@@ -499,8 +388,6 @@ function draftSection({
             key: file.documentId,
             kind: "file" as const,
             file,
-            name: file.documentName || file.contextLocation?.path || t`Untitled document`,
-            detail: changeSummary(file),
             depth: group.folder ? depth + 1 : 0,
           })),
           ...group.inner.flatMap((inner) => itemsOf(inner, depth + 1)),
@@ -516,7 +403,6 @@ function draftSection({
       group.folder && !group.folder.fault ? [{ id: group.folder.id, name: group.folder.name }] : [],
     ),
     items: groups.flatMap((group) => itemsOf(group, 0)),
-    folderOf,
     applying,
   };
 }
@@ -524,39 +410,30 @@ function draftSection({
 function DraftChangesSection({
   projectId,
   section,
-  shown,
   controller,
   canApply,
   canDiscard,
   nested,
-  notice,
-  wordOf,
   touch,
   isOpen,
   onPicked,
   folded,
   onFold,
-  onCommand,
 }: {
   projectId: string;
   section: DraftSection;
-  shown: readonly WithGone<ChangeItem, ChangeItem>[];
   controller: WorkDraftCommands;
   canApply: boolean;
   canDiscard: boolean;
   nested: boolean;
-  notice: DraftNotice | null;
-  wordOf: (key: string) => ReactNode;
   touch: boolean;
   isOpen: (file: ReviewFileTarget) => boolean;
   onPicked?: () => void;
   folded: (folder: string) => boolean;
   onFold: (folder: string) => void;
-  onCommand: () => HeldNoticeRows;
 }) {
-  const openDocument = useOpenProjectDocument(projectId);
-  const { draftId, heading, tree, applying } = section;
-  if (!applying && shown.length === 0) return null;
+  const { draftId, heading, tree, applying, items } = section;
+  if (!applying && items.length === 0) return null;
 
   return (
     <section aria-label={heading ?? undefined} data-draft-changes={draftId}>
@@ -575,44 +452,9 @@ function DraftChangesSection({
           </ListLine>
         </div>
       ) : null}
-      {shown.length > 0 ? (
+      {items.length > 0 ? (
         <ul className={cn("flex flex-col", nested ? "px-0" : "px-2")}>
-          {shown.map(({ row: item, gone }) => {
-            if (gone)
-              return (
-                <li key={item.key} data-change-row={item.key} data-command-notice="row">
-                  <ListRow
-                    depth={item.depth}
-                    gone={notice?.kind === "discarded"}
-                    disabled={item.kind !== "file"}
-                    onOpen={() => void openDocument({ documentId: item.key })}
-                    icon={
-                      item.kind === "file"
-                        ? fileKindIcon(item.file.contextLocation?.path ?? item.name)
-                        : FolderIcon
-                    }
-                    title={item.name}
-                    detail={item.detail}
-                    notice={wordOf(item.key)}
-                    below={
-                      notice?.kind === "applied" &&
-                      item.kind === "file" &&
-                      item.file.contextLocation ? (
-                        <div
-                          className="flex pb-1 empty:hidden"
-                          style={{ paddingLeft: contentInset(item.depth) + ICON_SLOT_PX }}
-                        >
-                          <AgentFileSave
-                            projectId={projectId}
-                            scheme={item.file.contextLocation.scheme}
-                            path={item.file.contextLocation.path}
-                          />
-                        </div>
-                      ) : null
-                    }
-                  />
-                </li>
-              );
+          {items.map((item) => {
             if (item.kind === "folder") {
               const { group } = item;
               const folder = item.group.folder;
@@ -625,7 +467,6 @@ function DraftChangesSection({
                   open={!folded(folder.id)}
                   onToggle={() => onFold(folder.id)}
                   files={groupFiles(group)}
-                  notice={wordOf(folder.id)}
                 />
               );
             }
@@ -643,8 +484,6 @@ function DraftChangesSection({
                 canDiscard={canDiscard}
                 controller={controller}
                 touch={touch}
-                notice={wordOf(file.documentId)}
-                onCommand={onCommand}
                 onPicked={onPicked}
               />
             );
@@ -654,14 +493,10 @@ function DraftChangesSection({
     </section>
   );
 }
-type ChangeItem = { key: string; name: string; detail: ReactNode } & (
+type ChangeItem = { key: string } & (
   | { kind: "folder"; group: ChangeGroup<ReviewFileTarget>; depth: number }
   | { kind: "file"; file: ReviewFileTarget; depth: number }
 );
-
-const changeKey = (item: ChangeItem) => item.key;
-
-const NOTHING = () => {};
 
 function FolderGroupRow({
   folder,
@@ -669,9 +504,7 @@ function FolderGroupRow({
   open,
   onToggle,
   files,
-  notice,
 }: {
-  notice: ReactNode;
   folder: NonNullable<ChangeGroup<ReviewFileTarget>["folder"]>;
   depth: number;
   open: boolean;
@@ -695,7 +528,6 @@ function FolderGroupRow({
           </span>
         }
         detail={folderSummary(folder)}
-        notice={notice}
         below={
           folder.fault ? (
             <div className="pl-1">

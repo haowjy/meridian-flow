@@ -9,9 +9,9 @@ one Undo (`unpress`).
 - A press's items are in flight while the journal holds it (`DraftCommandOwner.followPresses`),
   until a list read after its answer succeeds: a pressed row leaves the list, in every tab and
   through a reload, and comes back if the press fails. Items never end on their own.
-- A press (Apply or Discard) sits on the sidebar's Undo stack
-  (`PressEntry`); Ctrl+Z there, a row's Undo or its notice's Undo takes it back once, and Redo
-  presses the same items again.
+- A press (Apply or Discard) offers Undo in one result notice on the surface that started it.
+  An affected editor's Ctrl+Z takes back the same press; Redo presses the same items again.
+  Pending rows and the sidebar's tree history do not carry the press's Undo.
 - `ReviewBar.pressChapter` presses the document whole: its text and tree changes are one press.
 - Discard's changes go back through the press's Undo, which a reload drops. A discarded
   create goes to Trash as a whole node; restoring it from Trash puts it in Live, not

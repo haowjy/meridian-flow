@@ -3,6 +3,7 @@ import { Trans } from "@lingui/react/macro";
 import { type ReactNode, useCallback, useMemo, useSyncExternalStore } from "react";
 import { useAccountId } from "@/client/account/account-context";
 import { useTreeList } from "@/client/query/useProjectTree";
+import { useTreeActions } from "@/client/query/useTreeActions";
 import { type GoneRow, RowWord } from "@/components/app/RowWord";
 import {
   type Bounce,
@@ -52,10 +53,20 @@ export const entryRowOf = (node: string) =>
     `[data-entry-key="file:${CSS.escape(node)}"], [data-entry-key="folder:${CSS.escape(node)}"]`,
   );
 
-export function useTreeNoticeWords(projectId: string, place: NoticePlace): TreeNoticeWords {
+export function useTreeNoticeWords(
+  projectId: string,
+  place: NoticePlace,
+  trash?: { personalSpaceId: string | null },
+): TreeNoticeWords {
   const accountId = useAccountId();
   const project = useTreeList({ kind: "project", projectId }).session;
   const account = useTreeList({ kind: "account", userId: accountId }).session;
+  const personalSpaceId = trash?.personalSpaceId ?? null;
+  const personal = useTreeList(
+    personalSpaceId ? { kind: "project", projectId: personalSpaceId } : null,
+  ).session;
+  const personalActions = useTreeActions({ kind: "project", projectId: personalSpaceId });
+  const inTrash = trash !== undefined;
   const actions = useEntryActions(projectId);
   const revision = useSyncExternalStore(
     subscribeTreeNotices,
@@ -63,18 +74,18 @@ export function useTreeNoticeWords(projectId: string, place: NoticePlace): TreeN
     treeNoticeRevision,
   );
   const end = useCallback(() => {
-    for (const session of [project, account]) if (session) endTreeNotice(session);
-  }, [project, account]);
+    for (const session of [project, account, personal]) if (session) endTreeNotice(session);
+  }, [project, account, personal]);
   return useMemo(() => {
     void revision;
-    const shown = [
-      { notice: treeNotice(project), list: actions.project },
-      { notice: treeNotice(account), list: actions.account },
-    ].flatMap(({ notice, list }) => (notice ? [{ notice, list }] : []));
-    const steps = shown.flatMap(({ notice, list }) =>
-      notice.kind === "step" ? [{ step: notice.step, list }] : [],
+    const steps = [
+      { step: treeNotice(project), list: actions.project },
+      { step: treeNotice(account), list: actions.account },
+      { step: treeNotice(personal), list: personalActions },
+    ].flatMap(({ step, list }) =>
+      step && (step.gesture !== "restore" || inTrash) ? [{ step, list }] : [],
     );
-    const bounced = [project, account].flatMap((session) => treeBounces(session));
+    const bounced = [project, account, personal].flatMap((session) => treeBounces(session));
     const gone = new Map<string, Was>();
     for (const { step } of steps)
       if (step.gesture === "delete")
@@ -119,7 +130,8 @@ export function useTreeNoticeWords(projectId: string, place: NoticePlace): TreeN
         ));
     for (const { step, list } of steps) {
       const takes = step.gesture === "delete" || step.gesture === "restore";
-      put(step.nodes, (node, gone) => (
+      const nodes = step.gesture === "restore" ? step.nodes.slice(0, 1) : step.nodes;
+      put(nodes, (node, gone) => (
         <RowWord
           key={node}
           word={<Trans>Undo</Trans>}
@@ -152,7 +164,7 @@ export function useTreeNoticeWords(projectId: string, place: NoticePlace): TreeN
       restored: (node) =>
         steps.some(({ step }) => step.gesture === "restore" && step.nodes.includes(node)),
     };
-  }, [revision, project, account, actions, end, place]);
+  }, [revision, project, account, personal, personalActions, actions, end, place, inTrash]);
 }
 
 function bounceSaying(bounce: Bounce): {
@@ -211,7 +223,9 @@ function undoLabel(step: TreeStep, node: string): string {
     case "move":
       return t`Undo move of ${name}`;
     case "restore":
-      return t`Undo restore of ${name}`;
+      return step.nodes.length > 1
+        ? t`Undo restore of ${step.nodes.length} items`
+        : t`Undo restore of ${name}`;
     case "create":
       return t`Undo`;
   }

@@ -60,7 +60,7 @@ fields in its stored slot (`ShownDocument`). `useHostReviewMode` reads whichever
 - **Every press is a Ctrl+Z step** in each editor open on its documents, pushed as it is made in
   `usePressCommands.run`, the one path every press takes (margin, bar, tree row, Changes rows):
   `EditorPressStep`. Its Undo waits for the press's answer, then sends the press's Undo; Redo
-  presses again. An Undo from the sidebar or a notice ends the press (`PressEntry`), which
+  presses again. An Undo from a notice ends the press (`PressEntry`), which
   takes the editor's step away too; one Ctrl+Z took back stays for Redo.
 - **Pressing the last change closes the review** at once. A read that comes back empty closes
   it only once the draft's list agrees (`ReviewMode.listed`): a fork still syncing reads empty
@@ -118,11 +118,11 @@ follower also shows the "Couldn't apply" pill, once, for a press settled
 `never` since the tab opened, in a tab showing that press's project, so a press that fails after a
 reload still says so.
 
-In the inline Changes section inside Space files, a draft's notice speaks only on its own section's rows: two drafts can hold one
-chapter, and applying one draft's leaves the other's row pending, without the first one's Undo. A
-Work's notice (`workNoticeKey`) speaks on every section. Apply all sends once on press; if it moves
-items to Trash, the inline Changes section and chat strip report how many with the same press's Undo. The
-count comes from the server's tree replay, not from the rows that were pending at click time.
+The Changes list shows pending items only. A press from Changes shows one result notice
+above the rows in the Space that started it, or in their place once none are pending. The
+count of items sent to Trash comes from the server's tree replay, not from the rows at
+click time. Tree notices stay on the tree or in Trash; sharing a node ID with a pending
+change does not make that change the subject of the notice.
 
 A press's Undo takes back its own changes on the lists still usable for that action. It
 leaves skipped lists alone. If no record is still undoable (for example, the room's
@@ -156,8 +156,6 @@ the draft first. A chat started while one of the Work's drafts is showing writes
 surfaces, and outlives them:
 
 - `followPresses` holds the items of the journal's presses in flight, which hides their rows.
-- `noticeRows` keeps the Changes rows a notice still speaks for, keyed to that notice so ending it
-  drops the row snapshots too.
 - `presses` holds every press this tab can still take back (`PressEntry`,
   [state-machines.md](state-machines.md)). Its Ctrl+Z step goes into each editor showing one of
   its documents in Live or in a draft of the press's scope that lists it (`editorsOf`), so two
@@ -167,8 +165,8 @@ surfaces, and outlives them:
   own card, even when no changes went through. It does not add an Undo
   button to that notice; the card already has one control.
   An Apply or Discard carries its press's one Undo (a closure the notice calls).
-  A delete's notice is the same shape, its Undo the tree's own step. In the Changes list a notice is
-  said on its rows (`useDraftNoticeWords`). A page has no rows: an Apply or Discard made on a
+  A delete's notice uses the same component; its Undo takes back the tree's own step. An
+  Apply or Discard made on a
   document's page, per paragraph or the whole chapter, is a compact `ActionNotice` with Undo
   floating at that page's foot (`PageNotice`, `DraftNotices.forDocument`), so it never moves the
   toolbar or the prose. It belongs to the draft the page showed: once no host shows that document
@@ -184,7 +182,7 @@ items returned and why a Space was skipped; the original Undo has been used. Whe
 skips a Space and changes nothing, it shows a brief failure pill instead.
 Reply Undo follows the same lifecycle for older composer notices: starting it
 closes the open Apply or Discard notice. The earlier press is still on the
-editor and sidebar Undo stacks.
+editor Undo stack.
 
 An Apply's Undo takes a created document out of Live too; if main shows it, main opens its plain
 draft (`openDraftFile`). After a reload nothing offers an Apply or Discard's Undo.

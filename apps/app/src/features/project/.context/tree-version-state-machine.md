@@ -81,22 +81,12 @@ stateDiagram-v2
 - Copy uses the destination tree shown by the toggle: on Draft it creates the copy in the
   Work's draft on Space, Personal Space (`Your files`), and editable attached Space lists. A source in Draft reads its draft content
   where it has any, otherwise live content.
-- The sidebar's **Ctrl+Z** takes back the latest step of the source on screen made in the view
-  showing (`core/project-tree/tree-undo.ts`). It hears the press anywhere in the sidebar, which
-  takes focus itself when a click lands on no control. The latest gesture's rows (delete, rename,
-  move, restore) carry its Undo as a `RowWord` (`TreeNotice`, `use-tree-notice-words.tsx`), and
-  a row's Undo is the same step (`undoStep`): whichever runs first, the other finds nothing. The
-  notice ends at the next gesture or press, or when the writer opens a document from the tree.
-  The stack is record ids per list copy, in memory; a reload empties it. A step `undoChange`
-  refuses is dropped, its rows say "Skipped" with why, and the press goes on to the one before it. A change since applied is taken back live. A review's Apply or Discard is
-  one step in either view (`PressStep`): the press sends that press's own Undo, the same one its
-  notice and an open editor's Ctrl+Z send (`PressEntry`), and is spent once the
-  server answered, so it never falls through to an older step; one that didn't reach the server
-  toasts and stays. In a source's
-  list on the project, a press takes a step whose documents or folders showed there in the
-  Work's tree when it was pressed. It leaves the stack once the press is taken back in this tab,
-  and an editor's Redo of an Apply puts it back where the new press landed. One taken back in
-  another tab stays, and its Ctrl+Z takes nothing.
+- The sidebar's **Ctrl+Z** takes back the latest create, move, rename or delete in the source
+  and view on screen (`core/project-tree/tree-undo.ts`). A move, rename or delete also offers
+  Undo on its tree rows (`TreeStep`, `use-tree-notice-words.tsx`); whichever takes the step back
+  first spends it. A Restore offers its Undo only on the Trash row, not in the stack. Apply
+  and Discard offer Undo in their result notice and the editor, not in the tree. The sidebar
+  stack holds record ids per list copy, in memory; a reload empties it.
 - **A step that waits for a closed owner keeps its place.** A tree step whose every record would
   change such an owner's notes goes back where it was, with nothing said on its rows. A press passes over it while every
   owner it waits for is closed (`waitsForClosed`) and takes the step before it; once one reopens,

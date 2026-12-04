@@ -108,7 +108,9 @@ export function TrashSource({
     const held = new Set([...(listed ?? []).map(trashKey), ...restored.map(({ key }) => key)]);
     return { holds: (node) => held.has(node), parent: () => null, open: () => true };
   }, [listed, restored]);
-  const notices = useTreeNoticeWords(projectId, place);
+  const notices = useTreeNoticeWords(projectId, place, {
+    personalSpaceId: personalMount?.targetSpaceId ?? null,
+  });
   const entries = listed ?? [];
   const purged = new Set(deletion.data?.purgedNodeIds);
   const purging = new Map(

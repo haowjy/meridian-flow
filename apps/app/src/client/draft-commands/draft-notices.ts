@@ -1,4 +1,5 @@
 import type { SkippedPressList } from "@meridian/contracts/drafts";
+import type { TreeLocation } from "@/lib/tree-address";
 
 export type NoticeSurface =
   | { kind: "changes" }
@@ -46,9 +47,8 @@ export type DraftNotice =
     })
   | (Base & {
       kind: "applied";
-      documents: readonly { documentId: string; name: string }[];
+      documents: readonly { name: string; location: TreeLocation | null }[];
       change: boolean;
-      wholeDraft: boolean;
       trashed: number;
       undo(): void;
       dismiss(): void;
@@ -69,8 +69,6 @@ export class DraftNotices {
   private nextId = 1;
   private revision = 0;
   private closed = false;
-
-  constructor(private readonly onEnd?: (draftId: string, id: number) => void) {}
 
   subscribe = (listener: () => void) => {
     this.listeners.add(listener);
@@ -138,7 +136,6 @@ export class DraftNotices {
     const notice = this.notices.get(draftId);
     if (!notice || (id !== undefined && notice.id !== id)) return;
     this.notices.delete(draftId);
-    this.onEnd?.(draftId, notice.id);
     this.publish();
   }
 
@@ -160,8 +157,6 @@ export class DraftNotices {
   showRestored(input: Omit<RestoreNotice, "id" | "kind" | "dismiss">): number | null {
     if (this.closed) return null;
     const id = this.nextId++;
-    const previous = this.notices.get(input.draftId);
-    if (previous) this.onEnd?.(input.draftId, previous.id);
     this.notices.set(input.draftId, {
       ...input,
       kind: "restored",
@@ -209,14 +204,12 @@ export class DraftNotices {
     const leaving = [...this.notices.values()].filter((notice) => notice.projectId === projectId);
     for (const notice of leaving) {
       this.notices.delete(notice.draftId);
-      this.onEnd?.(notice.draftId, notice.id);
     }
     if (leaving.length) this.publish();
   }
 
   close() {
     this.closed = true;
-    for (const notice of this.notices.values()) this.onEnd?.(notice.draftId, notice.id);
     this.notices.clear();
     this.publish();
   }
