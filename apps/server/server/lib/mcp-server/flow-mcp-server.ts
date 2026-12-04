@@ -119,6 +119,8 @@ export function createFlowMcpServer(deps: FlowMcpServerDeps): FlowMcpServer {
     // The token fixes which chat and turn; access to them can still end before it expires
     await requireSpaceRole({ projects: deps.projects }, projectId, scope.userId, "read");
     const thread = await requireThreadOwner(deps.threadRepos, scope.threadId, scope.userId);
+    if (thread.projectId !== projectId)
+      throw createError({ statusCode: 403, message: "This token is for another project" });
     return { scope, thread };
   }
 
