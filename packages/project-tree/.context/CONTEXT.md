@@ -63,7 +63,9 @@ Each is in `replay.ts` and has a named case in `casebook.test.ts`.
     plain name and the twin the writer applied may then read suffixed (the property test's seed 137
     pins it).
 15. A node hidden only by withdrawals, with nothing under it but such nodes, is in no view
-    (`stand` marks it `absent`; `derive` leaves it out): no node, no row, no Trash entry. A
+    (`stand` marks it `absent`; `derive` leaves it out): no node, no row, no Trash entry.
+    The replay retains the destination draft of an absent node's withdrawal so a view already
+    bound to its identity can check that draft before giving up the document. A
     withdrawal is the live delete the press's Undo writes when it gives a landed create back to
     its draft, recorded where it is decided: an Undo (`undoes`) with `fromDraft` naming the draft
     and no `carries` (an Apply's copy of a drafted delete carries its original). Only `undoApply`

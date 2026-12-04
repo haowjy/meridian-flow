@@ -87,6 +87,7 @@ flowchart TD
 | Write or Chat switch to kind k | `openMain(slot of k ?? current of k ?? empty page of k)`: the panes swap kinds, the side's item first |
 | Close main's tab | main shows the next tab of its kind, else its empty page (Recently opened; in Chat, the new-chat composer); the side stays |
 | The band's recent door (clock) | main shows its mode's recent page: Recently opened in Write, Recent chats in Chat; the mode and the side stay |
+| The list returns an open document from Live to its draft | The same pane keeps the document and shows the draft; main replaces its address with the draft item |
 | Delete or remove the side's item | the side shows its empty state |
 | A chat is deleted (here or in another window) | its tab closes and the side lets go of it; main, if it showed the chat, goes to a new chat (replace), the same in every window; a chat delete's `project-chats-hint` names the chat ids, so those go with no request (the snapshot of a shown chat is cached and learns of nothing); a Work delete (ids unknown) and a project-channel reconnect (hints may be lost) send `recheckTabs`, and mount does the same, each running the owner-gate probe over every chat tab as one batch. Ordinary lifecycle hints and a restore leave tabs alone. The hub is in process: with several server instances a delete's hint reaches only windows on the same instance until their next reconnect; nothing polls |
 
@@ -117,6 +118,7 @@ stateDiagram-v2
     landing: Recently opened
     document: a document
     landing --> document: pick a row
+    document --> document: the list returns it from Live to its draft
     document --> landing: door, or close the last tab
   }
   state Chat {

@@ -12,11 +12,12 @@ placement and no catalog to acquire: a create, rename, move or delete the writer
 every view at once, and an offline one stays in the copy until the connection returns.
 
 Whether a document is still there is the project's list's answer, not a lookup: `ProjectStandings`
-reads the list's replay for a document and says it is in the tree, in Trash, purged, not in the
+reads the list's replay for a document and says it is in the tree, in Trash, in the draft that Live returned it to, purged, not in the
 list, or waiting for the list (an absence is not an answer until the list has been read). The
 removal observer (`list-removal-observer.ts`), the editor and the route all
-read it, so nothing is polled and nothing is stamped with a generation. A document that leaves the
-live tree closes its views; one that comes back is let back. The
+read it, so nothing is polled and nothing is stamped with a generation. Leaving Live for a draft
+is not removal: the same pane binds the draft, and main's route follows the document's identity
+into the draft address. A delete or purge still closes the editor view. The
 removal's effect on views is applied by
 `ContextRemovalCoordinator.applyRemovals`; the route follows the replay itself.
 
@@ -60,17 +61,18 @@ session in place of the cached one, and shows the session's own connection state
 offers Retry; the phone's document host (`DocumentHost`, phone presentation) uses the same binding.
 
 A draft page opens its fork (`draftId`), including a document the Work created. The
-Live room reads empty until Apply. The project's Live list doesn't have a draft-only
-document, so the host uses `workOnly` (from the draft row's `isNew`) to open it; the
-gateway admits the fork through the ordinary draft access rule. Both shells find the
+Live room reads empty until Apply. When Live lacks the document, the opener checks that
+replaying the requested draft shows the document; a missing or stale review row cannot
+block opening its room. The gateway admits the fork through the ordinary draft access rule. Both shells find the
 document through `route-document-owner.ts`: the bound identity in the Live tree, then the
 document the answered address names (`addressedDocument`, built from the draft row when
 Live lacks it), before any path occupant. A plain path never settles on a draft-only
 document; its address must name `owner` and `item`.
 
+Hidden desktop hosts keep the document’s selected room binding without showing review controls.
 Apply leaves the fork open while Draft is shown. Its Live base joins once the Live create
-lands. Only changing the shown version reopens the binding. `workOnly` is read when the
-binding opens; losing the draft row does not reopen it. The side finds a draft-only
+lands. Changing the shown version opens its room; changes to the review list alone do
+not reopen the binding. The side finds a draft-only
 document the way main does, from the Work scope and the Draft/Live toggle (`shownDraft`),
 not from a stored pin.
 
@@ -117,7 +119,7 @@ writer opened a list of them (the Trash row, `TrashedDocument.tsx`).
 Two owners:
 
 - **The list's standing.** `ProjectStandings.standing(projectId, documentId)` reads the replay of
-  the project's list (and the account's, for the home mount): `in-tree`, `in-trash`, `purged`,
+  the project's list (and the account's, for the home mount): `in-tree`, `in-trash`, `in-draft`, `purged`,
   `not-in-list`, or `waiting` until the list has been read. Nothing is polled and nothing is
   stamped. `useDocumentStanding` is the React reader; `removalAnswer` folds its standing into removed or available for `SessionEditor` and the reopened review address.
 - **The observer.** `observeListRemovals` (`list-removal-observer.ts`, mounted per project by

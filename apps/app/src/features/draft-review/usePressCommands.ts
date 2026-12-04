@@ -24,7 +24,6 @@ import {
   useDraftCommandOwner,
   useOptionalContextRemovalCoordinator,
   useOptionalDocumentSessionRegistry,
-  useOptionalPresentedDocuments,
   useOptionalTreeLists,
 } from "@/client/account/account-context";
 import { useCommandDriver } from "@/client/commands/driver-context";
@@ -50,9 +49,8 @@ import {
 import { projectQueryKeys } from "@/client/query/project-query-keys";
 import { threadQueryKeys } from "@/client/query/thread-query-keys";
 import { cachedOwnerDrafts } from "@/client/query/useOwnerDrafts";
-import { documentBasename, projectWorkDraftFiles } from "@/client/query/work-draft-files";
+import { documentBasename } from "@/client/query/work-draft-files";
 import { notifyFailure } from "@/components/app/failure-toast";
-import { useItemLauncher } from "@/features/project/review-launch";
 import { skippedSpaceLabels } from "./skipped-space-labels";
 
 type Verdict = "apply" | "discard";
@@ -113,9 +111,7 @@ export function usePressCommands({
   const driver = useCommandDriver();
   const treeLists = useOptionalTreeLists();
   const removal = useOptionalContextRemovalCoordinator();
-  const presented = useOptionalPresentedDocuments();
   const registry = useOptionalDocumentSessionRegistry();
-  const { openDraftFile } = useItemLauncher();
   const queryClient = useQueryClient();
   const locked = !draftsKey || !driver;
   return useMemo(() => {
@@ -200,7 +196,6 @@ export function usePressCommands({
 
     const remember = (
       scope: Scope,
-      verdict: PressAction["verdict"],
       pressed: Pressed,
       editor: EditorPressStep | undefined,
       where: NoticeSurface,
@@ -209,7 +204,6 @@ export function usePressCommands({
       const undo = async (): Promise<Undone> => {
         const noticeKey = noticeOf(scope);
         const oldNoticeId = notices.get(noticeKey)?.id;
-        const main = presented?.mainDocumentId(projectId);
         const answer = await unpress(pressed.commandId, pressed.drafts, scope);
         if (typeof answer === "string")
           return answer === "told" ? { ok: false, told: true } : { ok: false };
@@ -232,10 +226,6 @@ export function usePressCommands({
             });
           }
         }
-        const created = rows().find((row) => row.documentId === main && row.isNew);
-        if (verdict === "apply" && created && main && answer.tree.includes(main))
-          for (const file of projectWorkDraftFiles([created], null))
-            openDraftFile(file, created.draftId);
         return { ok: true };
       };
       return rememberPress(owner, {
@@ -373,7 +363,7 @@ export function usePressCommands({
         if (!changed.length && !pressed.workChanged) return "settled";
         const where = noticeSurface(input.documentId, noticeKey);
         let shown: number | null = null;
-        const step = remember(scope, verdict, pressed, editor, where, () => {
+        const step = remember(scope, pressed, editor, where, () => {
           if (shown !== null) notices.end(noticeKey, shown);
         });
         entry = step;
@@ -464,7 +454,6 @@ export function usePressCommands({
         owner.press(commandId) ??
         remember(
           scope,
-          "undo-reply",
           {
             commandId,
             drafts: draftsOf(scope),
@@ -499,8 +488,6 @@ export function usePressCommands({
     registry,
     treeLists,
     removal,
-    presented,
-    openDraftFile,
     queryClient,
     locked,
     projectId,

@@ -54,7 +54,10 @@ export function useOpenInMain(
   const shownOf = useShownDraft(projectId);
   return useCallback(
     (tab, options) =>
-      openDocumentInEditor(open, tab, { review: shownOf(tab.documentId), ...options }),
+      openDocumentInEditor(open, tab, {
+        review: shownOf(tab.documentId, tab.kind === "new" ? undefined : tab.mountAlias),
+        ...options,
+      }),
     [open, shownOf],
   );
 }

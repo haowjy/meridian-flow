@@ -90,6 +90,7 @@ export type TreeProjection = {
   standingDeletes: ReadonlySet<string>;
   hidingDeletes: ReadonlySet<string>;
   gone: ReadonlySet<string>;
+  withdrawn: ReadonlyMap<string, string>;
   dropped: DroppedRecord[];
 };
 
@@ -138,7 +139,7 @@ type DeleteInForce = {
   node: string;
   cascade: Set<string>;
   own: boolean;
-  withdraws: boolean;
+  withdrawnTo?: string;
 };
 
 export function replay(
@@ -533,11 +534,10 @@ export function startReplay(
       case "delete": {
         if (dry) return { parent: parentAfter(node, flipsOf(record)) };
         const back = record.undoes === undefined ? undefined : lifted.get(record.undoes);
-        const withdraws =
-          record.draft === null &&
-          record.undoes !== undefined &&
-          record.fromDraft !== undefined &&
-          record.carries === undefined;
+        const withdrawnTo =
+          record.draft === null && record.undoes !== undefined && record.carries === undefined
+            ? record.fromDraft
+            : undefined;
         take(record, index);
         if (back) {
           putBack(record, back);
@@ -550,7 +550,7 @@ export function startReplay(
           node: record.node,
           cascade: new Set(record.cascade),
           own: ownDelete(record),
-          withdraws,
+          withdrawnTo,
         });
         return;
       }
@@ -761,6 +761,7 @@ type Standing = {
   deleted: boolean;
   keptByChild: boolean;
   hard: boolean;
+  withdrawnTo?: string;
   absent: boolean;
 };
 
@@ -814,22 +815,26 @@ function stand(
       const cascades = takenBy.get(child.id);
       let deleted = false;
       let hard = false;
+      let withdrawnTo: string | undefined;
       if (mine)
         for (const entry of mine) {
           active.add(entry);
           deleted = true;
-          if (!entry.withdraws) hard = true;
+          if (entry.withdrawnTo === undefined) hard = true;
+          else withdrawnTo = entry.withdrawnTo;
         }
       if (cascades)
         for (const entry of cascades)
           if (active.has(entry)) {
             deleted = true;
-            if (!entry.withdraws) hard = true;
+            if (entry.withdrawnTo === undefined) hard = true;
+            else withdrawnTo ??= entry.withdrawnTo;
           }
       standing.set(child.id, {
         deleted,
         keptByChild: false,
         hard,
+        withdrawnTo,
         absent: false,
       });
       open(child.id, child);
@@ -907,15 +912,19 @@ function derive(
 
   const out = new Map<string, TreeNode>();
   const history = new Map<string, NodeHistory>();
+  const withdrawn = new Map<string, string>();
   for (const node of nodes.values()) {
-    if (absent(node.id)) continue;
+    const state = standing.get(node.id) as Standing;
+    if (state.absent) {
+      if (state.withdrawnTo !== undefined) withdrawn.set(node.id, state.withdrawnTo);
+      continue;
+    }
     history.set(node.id, {
       born: node.born,
       label: node.label,
       place: node.place,
       createdAt: node.createdAt,
     });
-    const state = standing.get(node.id) as Standing;
     out.set(node.id, {
       id: node.id,
       kind: node.kind,
@@ -955,6 +964,7 @@ function derive(
     skipped,
     rescued,
     gone,
+    withdrawn,
     trash: inTrash.map((entry) => ({
       id: entry.id,
       ...(entry.from ? { from: entry.from } : {}),

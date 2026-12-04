@@ -1,7 +1,6 @@
 import { Trans } from "@lingui/react/macro";
 import { useQueryClient } from "@tanstack/react-query";
 import { type ReactNode, useEffect, useRef, useState } from "react";
-import { projectQueryKeys } from "@/client/query/project-query-keys";
 import { refreshWorksSnapshot } from "@/client/query/works-projection-acquisition";
 import type { OpenDocument } from "@/client/stores";
 import { DelayedContentSkeleton } from "@/components/app/DelayedContentSkeleton";
@@ -14,11 +13,9 @@ import {
   DefinitionEditorView,
   definitionTargetOf,
 } from "@/features/agents/definition/DefinitionDocumentHost";
-import { useDraftReview } from "@/features/draft-review/DraftReviewProvider";
 import { EditorView, type EditorViewProps } from "@/features/editor/EditorView";
 import { MainSurface } from "@/features/editor/MainSurface";
 import { useHostDocumentPaint } from "../DocumentReview";
-import { useOwnerDraftRows } from "../views";
 import { DESKTOP_DOCUMENT_PRESENTATION, type DocumentPresentation } from "./document-presentation";
 import { OpenDocumentSessionBoundary } from "./open-document-session";
 import type { LiveDocumentBindingState } from "./use-live-document-binding";
@@ -44,34 +41,17 @@ export function ContextDocumentHost({
   presentation = DESKTOP_DOCUMENT_PRESENTATION,
   inMain = false,
 }: ContextDocumentHostProps) {
-  const { fileForDocument } = useDraftReview();
   const bindingKeys = useRef(new WeakMap<object, string>());
   const paint = useHostDocumentPaint();
   const shownDraftId = paint?.draft?.draftId ?? null;
-  const draftRows = useOwnerDraftRows(projectId, shownDraftId);
-  const draftRow = draftRows.rows.find((row) => row.documentId === document.documentId);
-  const roomKnown = shownDraftId === null || draftRows.status !== "loading";
-  const created =
-    draftRow?.isNew === true || fileForDocument(document.documentId)?.item.isNew === true;
-  const queryClient = useQueryClient();
-  const pinnedOwner = draftRows.status === "failed" ? shownDraftId : null;
-  const retryDraftList = pinnedOwner
-    ? () =>
-        void queryClient.refetchQueries({
-          queryKey: projectQueryKeys.drafts(projectId, pinnedOwner),
-        })
-    : null;
   const editable = presentation.editable && !readOnly;
   const renderEditor = (
     session: DocumentSession | null,
-    sessionFailed = false,
+    failed = false,
     localContentReady = false,
-    retrySession?: () => void,
-    sessionFailure: Extract<LiveDocumentBindingState, { kind: "failed" }>["reason"] | null = null,
+    retry?: () => void,
+    failureReason: Extract<LiveDocumentBindingState, { kind: "failed" }>["reason"] | null = null,
   ): ReactNode => {
-    const failed = sessionFailed || retryDraftList !== null;
-    const retry = retryDraftList ?? retrySession;
-    const failureReason = retryDraftList ? null : sessionFailure;
     const hosted = session !== null;
     const surface = failed ? "failed" : hosted ? "painted" : "pending";
     let bindingKey: string | undefined;
@@ -165,9 +145,7 @@ export function ContextDocumentHost({
     <OpenDocumentSessionBoundary
       projectId={sessionProjectId}
       documentId={document.documentId}
-      workOnly={created}
       draftId={shownDraftId ?? undefined}
-      held={!roomKnown}
       bindingOwner={presentation.bindingOwner}
     >
       {renderEditor}

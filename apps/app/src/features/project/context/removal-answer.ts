@@ -11,6 +11,7 @@ export function removalAnswer(standing: DocumentStanding): RemovalAnswer | undef
     case "waiting":
       return undefined;
     case "in-tree":
+    case "in-draft":
       return AVAILABLE;
     case "in-trash":
       return IN_TRASH;

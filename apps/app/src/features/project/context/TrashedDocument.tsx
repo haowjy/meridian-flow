@@ -77,7 +77,11 @@ export function TrashedDocument({
   const { restore } = useDocumentTrashRestore();
   useOpenOnceLiving(projectId, documentId, standing.kind === "in-tree");
 
-  if (standing.kind === "purged" || standing.kind === "not-in-list") {
+  if (
+    standing.kind === "purged" ||
+    standing.kind === "not-in-list" ||
+    standing.kind === "in-draft"
+  ) {
     return (
       <MainSurface joined className="p-4">
         <p className={role.emptyLine}>

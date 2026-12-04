@@ -30,7 +30,7 @@ function Host({ showing, report }: { showing: boolean; report: (review: Document
   return null;
 }
 
-it("paints a document's draft only in the host that shows it", async () => {
+it("keeps the draft binding in a hidden host without showing its review", async () => {
   (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   queryClient.setQueryData(projectQueryKeys.drafts(projectId, owner), {
@@ -59,7 +59,7 @@ it("paints a document's draft only in the host that shows it", async () => {
     mode: null,
   });
   expect(main).toMatchObject({
-    paint: { draft: null },
+    paint: { draft: { itemKey: "item" } },
     mode: null,
   });
   await act(async () => root.unmount());
