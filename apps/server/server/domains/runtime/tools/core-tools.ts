@@ -20,6 +20,7 @@ import {
   WriteFileToolInputSchema,
 } from "@meridian/agent-edit/integration";
 import { DOCUMENT_MUTATION_TOOLS } from "@meridian/contracts/agents";
+import { commentSource } from "@meridian/contracts/comments";
 import {
   askUserInputSchema,
   type QuestionAskPayload,
@@ -228,10 +229,30 @@ const grepToolInputSchema = (view: DocumentView) =>
   );
 export type GrepToolInput = z.output<ReturnType<typeof grepToolInputSchema>>;
 
+const commentText = z.string().trim().min(1);
+const CommentToolInputSchema = z
+  .object({
+    action: z.enum(["list", "read", "add", "reply", "resolve", "reopen", "delete"]),
+    path: commentText.optional(),
+    target: commentText.optional(),
+    passage: z
+      .string()
+      .max(64 * 1024)
+      .optional(),
+    body: commentText.max(64 * 1024).optional(),
+    tags: z.array(commentText.max(128)).max(50).optional(),
+    status: z.enum(["open", "resolved", "all"]).optional(),
+    source: commentSource.optional(),
+    output: commentText.optional(),
+  })
+  .strict();
+export type CommentToolInput = z.output<typeof CommentToolInputSchema>;
+
 export const CORE_TOOL_NAMES = [
   "read",
   ...DOCUMENT_MUTATION_TOOLS,
   "work",
+  "comment",
   "ls",
   "grep",
   "ask_user",
@@ -422,6 +443,22 @@ export function createCoreToolRegistrations(
       historyKind: "routine",
       timeoutMs: 30_000,
       renderResult: renderAsText((value, input) => renderGrepResult(value, input)),
+    },
+    {
+      source: "core",
+      definition: {
+        type: "function",
+        name: "comment",
+        description:
+          "List, read, add, reply to, resolve, reopen, or delete writing comments. Use path for the document and target for a comment ID or .comments/ path. Add can quote a passage; omit passage to comment on the whole document. For published comments use source: published and list, read, or resolve.",
+        inputSchema: modelToolSchema(CommentToolInputSchema),
+      },
+      input: CommentToolInputSchema,
+      execution: { type: "server", handler: handlers.comment },
+      historyKind: (input) =>
+        input.action === "list" || input.action === "read" ? "routine" : "receipt",
+      sequential: true,
+      timeoutMs: 30_000,
     },
     {
       source: "core",

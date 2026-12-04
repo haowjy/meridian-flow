@@ -62,6 +62,13 @@ type MarkdownDocumentEngineDeps<Tx> = {
 
 class MergeChangesNothing extends Error {}
 
+type RoomEditInput = {
+  documentId: DocumentId;
+  origin: RuntimeOrigin;
+  threadId?: ThreadId;
+  view?: LinkView;
+};
+
 type DocumentChange = (doc: LoroDocument) => Promise<Result<void, SyncError>>;
 
 export type MarkdownDocumentEngine = {
@@ -70,6 +77,7 @@ export type MarkdownDocumentEngine = {
    * `read` settles, so nothing may keep it.
    */
   readRoom<T>(room: DocumentRoom, read: (doc: LoroDocument) => Promise<T>): Promise<T>;
+  editMarkdownRoom<T>(input: RoomEditInput, edit: (doc: LoroDocument) => Promise<T>): Promise<T>;
   serializeVersionedDocument(
     documentId: DocumentId,
     doc: LoroDocument,
@@ -247,13 +255,13 @@ export function createMarkdownDocumentEngine<Tx>(
     return Ok(undefined);
   }
 
-  async function changeDocument(
-    input: { documentId: DocumentId; origin: RuntimeOrigin; threadId?: ThreadId; view?: LinkView },
-    change: DocumentChange,
+  async function editRoom<T>(
+    input: RoomEditInput,
     format: { schemaType: TrackedSchemaType; filetype: string | null },
-  ): Promise<Result<{ markdown: string }, SyncError>> {
+    edit: (doc: LoroDocument, view: LinkView) => Promise<T>,
+  ): Promise<T> {
     const view = input.view ?? LIVE_VIEW;
-    const result = await deps.transaction("markdown.write", input.documentId, async (tx) => {
+    return deps.transaction("markdown.write", input.documentId, async (tx) => {
       const room =
         view.kind === "draft"
           ? await deps.roomFor(input.documentId, view)
@@ -263,21 +271,32 @@ export function createMarkdownDocumentEngine<Tx>(
         const before = docs.version();
         const code = format.schemaType === "code" ? format.filetype : null;
         const doc = new LoroDocument(docs, deps.schema, writeOptionsOf(input.origin), code);
-        const changed = await change(doc);
-        if (!changed.ok) return changed;
+        const result = await edit(doc, view);
         const update = docs.exportSince(before);
         if (update.size > 0)
           await deps.rooms.commit(tx, room, encodeEnvelope(update), roomOriginOf(input.origin));
-        const blocks = blocksOf(doc);
-        const links = await spelling(input.documentId, blocks, view);
-        return Ok({ room, markdown: serializeForSchema(blocks, format.schemaType, links) });
+        return result;
       } finally {
         docs.free();
       }
     });
-    if (result.ok && result.value.room.kind === "live")
+  }
+
+  async function changeDocument(
+    input: RoomEditInput,
+    change: DocumentChange,
+    format: { schemaType: TrackedSchemaType; filetype: string | null },
+  ): Promise<Result<{ markdown: string }, SyncError>> {
+    const result = await editRoom(input, format, async (doc, view) => {
+      const changed = await change(doc);
+      if (!changed.ok) return changed;
+      const blocks = blocksOf(doc);
+      const links = await spelling(input.documentId, blocks, view);
+      return Ok({ markdown: serializeForSchema(blocks, format.schemaType, links) });
+    });
+    if (result.ok && input.view?.kind !== "draft")
       await deps.afterWrite?.({ documentId: input.documentId, threadId: input.threadId });
-    return result.ok ? Ok({ markdown: result.value.markdown }) : result;
+    return result;
   }
 
   async function readVersionedMarkdown(
@@ -314,6 +333,12 @@ export function createMarkdownDocumentEngine<Tx>(
 
   return {
     readRoom,
+
+    async editMarkdownRoom(input, edit) {
+      const format = await documentFormat(input.documentId);
+      if (!format.ok) throwSyncError(format.error);
+      return editRoom(input, format.value, edit);
+    },
 
     serializeVersionedDocument: versionedRead,
 

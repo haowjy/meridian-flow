@@ -31,6 +31,7 @@ import {
   createLinkScopeObserver,
   type DocumentLinkScopes,
 } from "../domains/collab/index.js";
+import { type Comments, createComments } from "../domains/comments/index.js";
 import { createDrizzleContextImportReveal } from "../domains/context/adapters/drizzle-import-reveal.js";
 import {
   type ChatUploads,
@@ -299,6 +300,7 @@ import { resolveWorkMembership } from "./work-attachment.js";
 export type AppServices = {
   projectExport: ProjectExport;
   outputs: Outputs;
+  comments: Comments;
   imports(projectId: string, userId: string): ImportService;
   openImports(userId: string): Promise<import("@meridian/contracts").ImportSummary[]>;
   importOrganizer: ImportOrganizer;
@@ -951,7 +953,24 @@ export async function createProductionApp(input: {
     identities: uploadIdentity,
     objects: objectStore,
   });
+  const outputs = createOutputs({
+    modelCall,
+    db,
+    projects: projectRepo,
+    tree: treeLists,
+    collab: documentSync,
+    objects: objectStore,
+  });
+  const comments = createComments({
+    db,
+    lists: treeLists,
+    tree,
+    collab: documentSync,
+    files: fileAccess,
+    outputs: outputs.comments,
+  });
   const coreToolDeps = {
+    comments,
     documentView,
     threads: threadRepos.threads,
     contextPorts,
@@ -1261,14 +1280,8 @@ export async function createProductionApp(input: {
   });
 
   const app: AppServices = {
-    outputs: createOutputs({
-      modelCall,
-      db,
-      projects: projectRepo,
-      tree: treeLists,
-      collab: documentSync,
-      objects: objectStore,
-    }),
+    outputs,
+    comments,
     projectExport: createProjectExport({
       snapshot: createDrizzleExportSnapshotStore(db),
       pendingDocuments: {

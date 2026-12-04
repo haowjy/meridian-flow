@@ -1,6 +1,7 @@
 import type { LoroDocument } from "@meridian/agent-edit/integration";
 import { canonicalLeaf, readSegment } from "@meridian/contracts/protocol";
 import type { DocumentId } from "@meridian/contracts/runtime";
+import { writingCommentMetadata } from "@meridian/contracts/writing-comment-metadata";
 import type { Database } from "@meridian/database";
 import {
   documentBlockRooms,
@@ -124,6 +125,7 @@ async function certifyComment(
   documentId: DocumentId,
   projectId: typeof documents.$inferSelect.projectId,
   comment: DerivedComment | null,
+  materializedOwner: DocumentId | undefined,
   at: Date,
 ): Promise<void> {
   if (!comment) {
@@ -137,13 +139,16 @@ async function certifyComment(
     .values({
       ...values,
       documentId,
-      ownerDocumentId: about ? commentOwnerFromAbout(tx, documentId, about) : null,
+      ownerDocumentId:
+        materializedOwner ?? (about ? commentOwnerFromAbout(tx, documentId, about) : null),
     })
     .onConflictDoUpdate({
       target: documentComments.documentId,
       set: {
         ...values,
-        ownerDocumentId: sql`coalesce(${documentComments.ownerDocumentId}, excluded.owner_document_id)`,
+        ownerDocumentId:
+          materializedOwner ??
+          sql`coalesce(${documentComments.ownerDocumentId}, excluded.owner_document_id)`,
       },
     });
 }
@@ -163,6 +168,7 @@ export async function certifyDocumentDerivation(
   const [content] = await tx
     .select({
       seq: documents.contentSeq,
+      metadata: documents.metadata,
       projectId: documents.projectId,
       userId: documents.userId,
       purgedAt: documents.contentPurgedAt,
@@ -270,7 +276,14 @@ export async function certifyDocumentDerivation(
     await tx
       .insert(documentLinks)
       .values(outputs.links.map((row) => ({ ...row, sourceDocumentId: cut.documentId })));
-  await certifyComment(tx, cut.documentId, content.projectId, outputs.comment, at);
+  await certifyComment(
+    tx,
+    cut.documentId,
+    content.projectId,
+    outputs.comment,
+    writingCommentMetadata(content.metadata)?.ownerDocumentId as DocumentId | undefined,
+    at,
+  );
   return true;
 }
 

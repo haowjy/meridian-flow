@@ -9,6 +9,7 @@ const registrations = createCoreToolRegistrations(numberedView, {
   write: async () => null,
   work: async () => null,
   ls: async () => null,
+  comment: async () => "",
   grep: async () => null,
 });
 const policies = (name: string) =>

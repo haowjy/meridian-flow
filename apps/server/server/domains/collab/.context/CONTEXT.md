@@ -82,8 +82,9 @@ prose. Code text uses the same single-block binding as the editor and model.
 ## Comment index
 
 `document_comments` shares the Live cut's watermark. The Markdown file is authority
-for thread content, not ownership: keep any existing owning document ID on
-recertification. YAML `about` is only an import hint for an unowned comment. Match it
+for thread content, not ownership. Prefer `documents.metadata.writingComment.ownerDocumentId`
+on recertification: it survives drafts and Trash. Keep an existing index binding
+if there is no durable binding. YAML `about` is only an import hint for an unowned comment. Match it
 against a unique live filename beside the `.comments` folder in the same list;
 duplicate names must not silently pick an owner. Remove the index row once a
 certified cut no longer has a Live comment path.
