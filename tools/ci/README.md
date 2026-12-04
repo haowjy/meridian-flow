@@ -50,23 +50,22 @@ commands in the [locale guide](../../apps/app/src/locales/README.md).
 
 ## Guide references
 
-`pnpm check:context` checks tracked .context pages and AGENTS.md files for
-stale backticked paths and source names. It also checks local Markdown links,
-including link definitions, images and heading fragments, in those pages and
-in docs. It does not fetch external URLs or scan the import fixtures.
+`pnpm check:context` checks local Markdown links, including link definitions,
+images and heading fragments, in every tracked Markdown file except the import
+fixtures. It does not fetch external URLs.
 
-Write paths relative to the page, the nearest package or the checkout root.
-For a directory, include a slash to distinguish it from an ordinary word. A
-link's destination supplies the path; its label can stay short. Symbol checks
-look for a whole identifier in tracked source, not whether it is exported
-or used by a particular caller. If an external symbol, generated path or
-fixture name looks like a checkout reference, put
-`<!-- context-ref: ignore -->` immediately after that code span. Leave enough
-context in the sentence to show why the name is intentional.
+For backticked references in .context pages and AGENTS.md, it checks what the
+change removed since its merge base with `origin/main`. It flags a path that
+resolved before but no longer does, or an identifier from changed source that
+no longer occurs anywhere in tracked source. A bare path resolves from the
+page, the nearest package, then the checkout root. Source names match whole
+identifiers, including in tests and comments. Names that never existed in
+the checkout, such as writer paths and external APIs, need no escape.
 
-Pages over 800 prose words warn without failing. The pre-commit hook prints
-guides with links to staged source paths, including the old path of a rename.
-It reads the working copies of the guides and never fails the commit.
+The pre-commit hook compares the Git index with HEAD, reports stale references
+without blocking, and lists the staged source files each guide covers through
+links or backticked paths. Only staged .context pages over 800 prose words
+produce a size warning.
 
 ## Staged typechecking
 

@@ -86,7 +86,8 @@ Where the colours live.
 
 ## pages
 
-Cloudflare Pages serves the built client without a server process. For unknown paths it returns the prerendered 404 page with status 404.
+Cloudflare Pages serves `apps/www/dist/client` without a server process. For unknown paths it returns
+the [prerendered 404 page](../../apps/www/src/routes/404.tsx) with status 404.
 
 - Kind: context
 - See: [www on Cloudflare Pages](system.md#www)

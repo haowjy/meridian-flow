@@ -50,5 +50,6 @@ files move while it streams. Mechanism, routes and preview:
   markers, footnotes) so the folder reopens in a Markdown note app; everything else
   that could form a link stays escaped. Reparsing an export must find exactly the
   document's links.
-- The export marker's shape, filename, default area names and parser live in [`packages/contracts/src/export-marker.ts`](../../../../../packages/contracts/src/export-marker.ts); import (server and
+- The `meridian-export.json` marker's shape, filename, default area names and
+  parser live in [`packages/contracts/src/export-marker.ts`](../../../../../packages/contracts/src/export-marker.ts); import (server and
   app) reads it through that parser.

@@ -5,8 +5,13 @@ import { posix as path, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const root = fileURLToPath(new URL("../../", import.meta.url));
+const git = (args, options) =>
+  execFileSync("git", args, { cwd: root, maxBuffer: 128 * 1024 * 1024, ...options });
+const gitText = (...args) => git(args, { encoding: "utf8" });
 const gitPaths = (...args) =>
-  execFileSync("git", args, { cwd: root, encoding: "utf8" }).split("\0").filter(Boolean);
+  gitText(...args)
+    .split("\0")
+    .filter(Boolean);
 const read = (file) => readFileSync(resolve(root, file), "utf8");
 const inContext = (file) => file.split("/").includes(".context");
 const isGuide = (file) =>
@@ -39,11 +44,7 @@ function prose(text) {
     .join("\n");
 }
 
-function markdown(file) {
-  const raw = prose(read(file));
-  const text = raw.replace(/<!--[\s\S]*?-->/g, blank);
-  return { raw, text };
-}
+const markdown = (text) => prose(text).replace(/<!--[\s\S]*?-->/g, blank);
 
 function linkMatches(text) {
   const body = text.replace(codeSpan, blank);
@@ -62,8 +63,7 @@ function localTarget(file, href) {
   };
 }
 
-function anchorIds(file) {
-  const { text: body } = markdown(file);
+function anchorIds(body) {
   const ids = new Set();
   for (const [, atx, setext] of body.matchAll(
     /^ {0,3}#{1,6} +(.+)$|^([^\s#][^\n]*)\n {0,3}(?:=+|-+) *$/gm,
@@ -84,123 +84,169 @@ function anchorIds(file) {
   return ids;
 }
 
-function looksLikePath(value) {
-  if (!/^[\w.][\w./[\]-]*$/.test(value)) return false;
-  return (
-    value.includes("/") ||
-    /[\w-]\.(?:[cm]?[jt]sx?|md|css|html|sql|sh|json|ya?ml|toml|txt|svg|png|webp|lock)$/i.test(value)
-  );
+function objects(refs) {
+  if (!refs.length) return [];
+  const buffer = git(["cat-file", "--batch", "-Z"], { input: `${refs.join("\0")}\0` });
+  let offset = 0;
+  return refs.map((ref) => {
+    const headerEnd = buffer.indexOf(0, offset);
+    const match = /^\w+ blob (\d+)$/.exec(buffer.toString("ascii", offset, headerEnd));
+    const start = headerEnd + 1;
+    const end = start + Number(match?.[1]);
+    if (!match || buffer[end] !== 0) throw new Error(`Can't read Git blob ${ref}`);
+    offset = end + 1;
+    return buffer.toString("utf8", start, end);
+  });
 }
 
-function check() {
-  const files = new Set(
-    gitPaths("ls-files", "-z").filter((file) => existsSync(resolve(root, file))),
-  );
-  const directories = new Set(["."]);
+function snapshot(files) {
+  const paths = new Set(files);
   for (const file of files) {
-    for (let dir = path.dirname(file); !directories.has(dir); dir = path.dirname(dir))
-      directories.add(dir);
+    for (let dir = path.dirname(file); !paths.has(dir); dir = path.dirname(dir)) paths.add(dir);
   }
-  const present = (file) => files.has(file) || directories.has(file.replace(/\/$/, ""));
-  const symbols = new Map();
-  const anchors = new Map();
-  const fail = (file, line, message) => {
-    process.exitCode = 1;
-    console.error(`${file}:${line}: ${message}`);
+  const present = (name) => paths.has(name.replace(/\/$/, ""));
+  return {
+    present,
+    resolveCode(file, value) {
+      if (value.startsWith("/") || value.startsWith("~")) return;
+      let pkg = path.dirname(file);
+      while (pkg !== "." && !paths.has(path.join(pkg, "package.json"))) pkg = path.dirname(pkg);
+      return [path.dirname(file), pkg, "."].map((base) => path.join(base, value)).find(present);
+    },
   };
-  for (const file of files) {
-    const guide = isGuide(file);
-    if (isFixture(file) || (!guide && !/^docs\/.*\.md$/.test(file))) continue;
-    let pkg = path.dirname(file);
-    while (pkg !== "." && !files.has(path.join(pkg, "package.json"))) pkg = path.dirname(pkg);
-    const bases = [path.dirname(file), pkg, "."];
-    const { raw, text } = markdown(file);
-    const links = linkMatches(text);
-    const issue = (index, message) => fail(file, text.slice(0, index).split("\n").length, message);
-    for (const match of text.matchAll(/^(?:<<<<<<< |>>>>>>> )/gm))
-      issue(match.index, "merge conflict marker");
-    for (const match of links) {
-      const href = match[1] ?? match[2];
-      let target;
-      try {
-        target = localTarget(file, href);
-      } catch (error) {
-        if (!(error instanceof URIError)) throw error;
-        issue(match.index, `invalid link: ${href}`);
-        continue;
-      }
-      if (!target) continue;
-      if (!present(target.file)) {
-        issue(match.index, `broken link: ${href}`);
-      } else if (target.fragment && target.file.endsWith(".md")) {
-        if (!anchors.has(target.file)) anchors.set(target.file, anchorIds(target.file));
-        if (!anchors.get(target.file).has(target.fragment)) {
-          issue(match.index, `missing heading: ${href}`);
-        }
-      }
-    }
-    if (!guide) continue;
-    const words = text.match(/\S+/g)?.length ?? 0;
-    if (inContext(file) && words > 800)
-      console.warn(`${file}: warning: ${words} words (aim for 800 or fewer)`);
+}
 
-    // The atlas checks this table's relative names against the real imports.
-    const refs =
-      file === ".context/system-architecture/dependencies.md"
-        ? text.replace(/^\|.*$/gm, blank)
-        : text;
-    for (const span of refs.matchAll(codeSpan)) {
-      const value = span[2].trim();
-      if (/^[ \t]*<!-- context-ref: ignore -->/.test(raw.slice(span.index + span[0].length)))
-        continue;
-      if (looksLikePath(value)) {
-        if (links.some((m) => span.index >= m.index && span.index < m.index + m[0].length))
-          continue;
-        if (!bases.some((base) => present(path.join(base, value))))
-          issue(span.index, `missing repo path: ${value}`);
-      } else if (
-        /^(?:[A-Za-z_$][\w$]*\(\)|[A-Z]+[a-z][\w$]*|[a-z][\w$]*[A-Z][\w$]*)$/.test(value)
-      ) {
-        const name = value.replace(/\(\)$/, "");
-        if (!symbols.has(name)) symbols.set(name, []);
-        symbols.get(name).push([file, text.slice(0, span.index).split("\n").length, value]);
-      }
+function* references(file, text, guide) {
+  for (const match of linkMatches(text)) {
+    const value = match[1] ?? match[2];
+    try {
+      const target = localTarget(file, value);
+      if (target) yield { index: match.index, value, kind: "link", target };
+    } catch (error) {
+      if (!(error instanceof URIError)) throw error;
+      yield { index: match.index, value, kind: "invalid link" };
     }
   }
-  for (const file of files) {
-    if (!symbols.size) break;
-    if (!isSource(file)) continue;
-    for (const match of read(file).matchAll(/[A-Za-z_$][\w$]*/g)) symbols.delete(match[0]);
-  }
-  for (const hits of symbols.values()) {
-    for (const [file, line, value] of hits) fail(file, line, `missing source symbol: ${value}`);
+  if (guide) {
+    for (const match of text.matchAll(codeSpan)) {
+      yield { index: match.index, value: match[2].trim(), kind: "code" };
+    }
   }
 }
 
-function remind() {
-  const staged = new Set(
-    gitPaths("diff", "--cached", "--name-only", "--no-renames", "-z").filter(isSource),
+const identifier = /[A-Za-z_$][\w$]*/g;
+const symbol = /^(?:[A-Za-z_$][\w$]*\(\)|[A-Z]+[a-z][\w$]*|[a-z][\w$]*[A-Z][\w$]*)$/;
+
+function run(staged) {
+  const base = staged ? "HEAD" : gitText("merge-base", "HEAD", "origin/main").trim();
+  const delta = gitPaths(
+    "diff",
+    "--raw",
+    "--no-abbrev",
+    "--no-renames",
+    "-z",
+    ...(staged ? ["--cached"] : []),
+    base,
+    "--",
   );
-  if (!staged.size) return;
-  const bySource = new Map();
-  for (const file of gitPaths("ls-files", "-z")) {
-    if (!isGuide(file) || isFixture(file) || !existsSync(resolve(root, file))) continue;
-    for (const match of linkMatches(markdown(file).text)) {
-      let target;
-      try {
-        target = localTarget(file, match[1] ?? match[2]);
-      } catch (error) {
-        if (!(error instanceof URIError)) throw error;
-        continue;
+  if (staged && !delta.length) return;
+  // Raw diff pairs the old blob with each path, including the old endpoint of a rename.
+  const changed = new Set();
+  const oldSource = [];
+  for (let i = 0; i < delta.length; i += 2) {
+    const file = delta[i + 1];
+    changed.add(file);
+    const [mode, , blob] = delta[i].split(" ");
+    if (mode.startsWith(":100") && isSource(file)) oldSource.push(blob);
+  }
+
+  const files = gitPaths("ls-files", "-z").filter(
+    (file) => staged || existsSync(resolve(root, file)),
+  );
+  const now = snapshot(files);
+  const before = delta.length ? snapshot(gitPaths("ls-tree", "-rz", "--name-only", base)) : now;
+  const pages = files.filter(
+    (file) => file.endsWith(".md") && !isFixture(file) && (!staged || isGuide(file)),
+  );
+  const contents = staged ? objects(pages.map((file) => `:${file}`)) : pages.map(read);
+  const anchors = new Map();
+  const symbols = new Map();
+
+  for (let page = 0; page < pages.length; page++) {
+    const file = pages[page];
+    const text = markdown(contents[page]);
+    const covered = new Set();
+    const report = (index, message) => {
+      if (!staged) process.exitCode = 1;
+      console.error(`${file}:${text.slice(0, index).split("\n").length}: ${message}`);
+    };
+    if (staged && changed.has(file) && inContext(file)) {
+      const count = text.match(/\S+/g)?.length ?? 0;
+      if (count > 800) console.warn(`${file}: warning: ${count} words (aim for 800 or fewer)`);
+    }
+    if (!staged) {
+      for (const match of text.matchAll(/^(?:<<<<<<< |>>>>>>> )/gm))
+        report(match.index, "merge conflict marker");
+    }
+    for (const { index, value, kind, target } of references(file, text, isGuide(file))) {
+      if (kind === "code") {
+        const current = now.resolveCode(file, value);
+        const previous = before.resolveCode(file, value);
+        if (!current && previous) {
+          const name = value === previous ? value : `${value} (was ${previous})`;
+          report(index, `reference to removed path: ${name}`);
+        }
+        if (staged) {
+          for (const path of [current, previous]) {
+            if (path && changed.has(path) && isSource(path)) covered.add(path);
+          }
+        }
+        if (oldSource.length && symbol.test(value)) {
+          const name = value.replace(/\(\)$/, "");
+          if (!symbols.has(name)) symbols.set(name, []);
+          symbols.get(name).push({ report, index, value });
+        }
+      } else if (staged) {
+        if (target && changed.has(target.file) && isSource(target.file)) covered.add(target.file);
+        if (target && !now.present(target.file) && before.present(target.file)) {
+          report(index, `link to removed path: ${value}`);
+        }
+      } else if (!target) {
+        report(index, `invalid link: ${value}`);
+      } else if (!now.present(target.file)) {
+        report(index, `broken link: ${value}`);
+      } else if (target.fragment && target.file.endsWith(".md")) {
+        if (!anchors.has(target.file))
+          anchors.set(target.file, anchorIds(markdown(read(target.file))));
+        if (!anchors.get(target.file).has(target.fragment))
+          report(index, `missing heading: ${value}`);
       }
-      if (!staged.has(target?.file)) continue;
-      if (!bySource.has(target.file)) bySource.set(target.file, new Set());
-      bySource.get(target.file).add(file);
+    }
+    if (covered.size) console.log(`${file} covers ${[...covered].sort().join(", ")}`);
+  }
+
+  if (!symbols.size) return;
+  const removed = new Set();
+  for (const source of objects([...new Set(oldSource)])) {
+    for (const [name] of source.matchAll(identifier)) {
+      if (symbols.has(name)) removed.add(name);
     }
   }
-  for (const [file, guides] of bySource)
-    console.log(`changed ${file}; covered by ${[...guides].join(", ")}`);
+  if (!removed.size) return;
+  const keepPresent = (sourceFiles) => {
+    const stagedSources = staged ? objects(sourceFiles.map((file) => `:${file}`)) : [];
+    for (let i = 0; i < sourceFiles.length && removed.size; i++) {
+      const source = staged ? stagedSources[i] : read(sourceFiles[i]);
+      for (const [name] of source.matchAll(identifier)) removed.delete(name);
+    }
+  };
+  const sourceFiles = files.filter(isSource);
+  keepPresent(sourceFiles.filter((file) => changed.has(file)));
+  if (removed.size) keepPresent(sourceFiles.filter((file) => !changed.has(file)));
+  for (const name of removed) {
+    for (const { report, index, value } of symbols.get(name))
+      report(index, `reference to removed source identifier: ${value}`);
+  }
 }
 
-if (process.argv[2] === "--remind") remind();
-else check();
+run(process.argv[2] === "--remind");

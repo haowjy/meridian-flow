@@ -15,7 +15,7 @@ The running system, the code's boxes (with the import rules), and the writer jou
 [architecture map](system-architecture/README.md).
 
 - **Domains under [`apps/server/server/domains/`](../apps/server/server/domains/) are acyclic.**
-  Each exposes its public API through its own index module. Threads may depend on Projects
+  Each exposes its public API through its own `index.ts`. Threads may depend on Projects
   for Space and Work ownership, never the reverse; File Policy, Collab and Context may
   depend on Tree, the list store and readers. `pnpm check:domains` fails on cycles and
   deep imports ([dependencies](system-architecture/dependencies.md)).

@@ -14,5 +14,5 @@ a new gesture pair when a third finger lands.
 ## Rejected: `svg-pan-zoom`
 
 Its pinch is broken (it predates Pointer Events) and it strips `viewBox`. Its
-Pan and zoom veto hooks have no use here that `minScale` and `maxScale`
+`beforePan`/`beforeZoom` veto hooks have no use here that `minScale` and `maxScale`
 don't cover.

@@ -28,14 +28,14 @@ owns local copy retirement and session-change fencing.
 Dev auth is a runtime gate: the production-client profiler serves a production
 build in a development runtime. Vite and that profiler share the route-owner
 inventory so AuthKit's local callback never reaches the API server. Ignore the
-generated logs directory in Vite without ignoring similarly prefixed siblings.
+generated `logs/` tree in Vite without ignoring similarly prefixed siblings.
 
 [signed-out]: https://github.com/haowjy/meridian-flow-docs/blob/main/kb/wiki/product/public-site.md#signed-out-visitors-land-on-the-page
 
 ## State and transport seams
 
 - Passive Query readers share the live query function with `enabled: false`;
-  TanStack Query's skip token replaces the query function, and `prefetchQuery` and `fetchQuery` ignore `enabled`.
+  `skipToken` replaces it, and `prefetchQuery` and `fetchQuery` ignore `enabled`.
   A read that must wait stays out of the prefetch set. Cache subscriptions that
   set React state listen to `updated` and `removed`: other events can fire during
   render, and `updated` alone misses account close.

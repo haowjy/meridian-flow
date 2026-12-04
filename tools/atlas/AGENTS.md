@@ -15,7 +15,7 @@ to adopt it and lists the config; [example/](example/) is a working toy.
 - This directory's source is the `/atlas` skill in meridian-base: a project copies it unchanged,
   and the check fails when an installed skill's copy differs. Fix the engine there.
 - Keep it free of project names: nothing here outside comments may name the project it is used in,
-  its directories or its packages (the project's own paths belong in its atlas config).
+  its directories or its packages (the project's own paths belong in its `atlas.config.mjs`).
 - [`pages.js`](js/pages.js) parses a page and has no DOM and no Node APIs, so `check.mjs` and the viewer read
   pages the same way. Change the page format there, in `check.mjs` and in the README together. A
   Mermaid `subgraph` is called a frame in code and reader-facing messages; `group` remains only a
@@ -27,7 +27,7 @@ to adopt it and lists the config; [example/](example/) is a working toy.
 - Read colours from `<html>`, not an element lower down, so the `--map-*` roles have resolved in
   the current theme.
 - A repo path from the address bar goes through `fetchRepoEntry`, which checks the URL the browser
-  will request. The server serves only what git tracks, as plain text with `nosniff` and a
+  will request. The server serves only what git tracks, as `text/plain` with `nosniff` and a
   `sandbox` CSP, never as HTML or SVG; don't widen that.
 - Third-party scripts are pinned with integrity hashes. To bump one, fetch the new file and
   recompute its `sha384`. React stays on 18 (19 has no UMD build).

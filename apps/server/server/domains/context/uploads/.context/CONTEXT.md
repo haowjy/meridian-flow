@@ -24,7 +24,7 @@ Terms: [Flow glossary](../../../../../../../.context/glossary.md) and [product v
   A retained deleted chat can receive an upload hidden until Restore. Attachments are
   flat, read-only, and never enter the tree or Trash.
 - A source upload has no chat owner. The browser can put its stable document ID in a chip
-  before the file lands; finish places it in the authorized source's assets folder. Replay
+  before the file lands; finish places it in `assets/` in the authorized source. Replay
   keeps both files when names repeat. The chip's label belongs to the writer once inserted,
   even if finish classifies the bytes differently. General ContextFS operations cannot
   create chat attachments.

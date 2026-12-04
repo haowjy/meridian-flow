@@ -15,7 +15,7 @@ edit and where a model write lands. An address identifies a node, not a grant.
 
 ## Agents locations
 
-An Agent level file is a tracked `source` document under the project's .mars folder, including a name ending in
+An Agent level file is a tracked `source` document under `.mars/`, including a name ending in
 `.md`. Copy preserves kind; copying prose or a stored file to an Agent path does not make it an
 Agent. Package status ignores an empty Agent or skill until its room has been saved: its tree
 entry can arrive before its template. Agent level file operations always use Live, even when a

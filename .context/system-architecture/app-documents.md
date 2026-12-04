@@ -27,7 +27,7 @@ flowchart LR
 
 ## editor
 
-Editor chrome and its surfaces over `apps/app/src/core/editor`.
+Editor chrome and its surfaces over `core/editor`.
 
 The pane owns the identity bar.
 

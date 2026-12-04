@@ -11,7 +11,7 @@ Terms: [Flow glossary](../../.context/glossary.md) and [product vocabulary](http
 
 Agent-facing dev CLI for this worktree's app API, not application runtime code.
 Read [`.context/CONTEXT.md`](.context/CONTEXT.md) first. Document commands read
-Flow paths and print the canonical plain path, e.g. `manuscript/Chapter 1`, `kb/Kael`<!-- context-ref: ignore -->
+Flow paths and print the canonical plain path, e.g. `manuscript/Chapter 1`, `kb/Kael`
 or `~/spaces/me/notes`.
 
 - `./mf` drives the shared client core ([`@meridian/thread-client`](../../packages/thread-client/AGENTS.md)),

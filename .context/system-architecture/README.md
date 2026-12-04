@@ -45,7 +45,7 @@ Fix the engine in the atlas skill, then copy it here unchanged.
   directory, or a boundary between them) **updates the map in the same commit.** So does a change
   that adds a state machine page: list it in the index, then on a box.
 - **Adding a service** (a new directory under `apps/`) takes one box on `system.md` with an `Opens`
-  line, and one page named after the app (for example, a worker app would get a worker page) whose boxes cover its code;
+  line, and one page named after the app (`apps/worker` → `worker.md`) whose boxes cover its code;
   its groups' pages are `worker-<group>.md`. `tools/` holds no services and is outside this rule.
 - **A change that changes a writer journey updates that journey in the same commit.**
 - **A new runtime tie is a regression.** Never add a runtime row to `dependencies.md`; delete it with its import. The domain rules need no row: `pnpm check:domains` enforces them.

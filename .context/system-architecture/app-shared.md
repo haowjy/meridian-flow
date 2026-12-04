@@ -24,7 +24,7 @@ Shared UI: primitives, link chips and notices.
 - Kind: module
 - Paths: `apps/app/src/components`, `apps/app/src/styles`
 - Docs: [app CONTEXT](../../apps/app/.context/CONTEXT.md)
-- Drift: No written dependency rule covers the app's layers, and imports run both ways between them: `client` imports `apps/app/src/features/project` and `apps/app/src/features/chat`, `apps/app/src/core/editor` imports `components` and `client`, and `rich-content` imports `apps/app/src/features/project`.
+- Drift: No written dependency rule covers the app's layers, and imports run both ways between them: `client` imports `features/project` and `features/chat`, `core/editor` imports `components` and `client`, and `rich-content` imports `features/project`.
 
 ## hooks
 

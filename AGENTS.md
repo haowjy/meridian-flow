@@ -66,7 +66,7 @@ the new screen immediately and does its work in the background. Where only the
 server can assign the address, [apps/app](apps/app/AGENTS.md) says how to wait.
 
 **Writer primitives.** A **Project** is a body of work. A **Work** is a task-scoped
-editing context in it: it groups chats, owns shared drafts, and holds Scratch
+editing context in it: it groups chats, owns shared drafts, and holds `.meridian/scratch/`
 context. See [Work][work].
 
 **Layering.** Apps are thin shells over `packages/` and
@@ -134,7 +134,8 @@ and Vitest details:
 [tools/ci/README.md](tools/ci/README.md).
 
 Keep no new test the user didn't ask for (`/testing`); propose one with the risk it guards.
-A test you keep asserts what the code produces, not mocks or call counts. Prefer colocated QA probes, indexed in [docs/qa](docs/qa/README.md). A `.context/` page that
+A test you keep asserts what the code produces, not mocks or call counts. Prefer probes
+in `.context/qa/` beside their code, indexed in [docs/qa](docs/qa/README.md). A `.context/` page that
 records a redesignable decision may name the tests that pin it; change the decision, change
 those tests.
 
