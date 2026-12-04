@@ -1,90 +1,50 @@
-# domains/projects — project and Work contracts
-
-Work lifecycle is in the [archive and delete][archive], [write-key][fence] and [pending count][count] rules.
+# Project and Work contracts
 
 ## Space membership
 
-`space_members` is the access record. The project route and its adapters use
-`requireSpaceRole` or the matching SQL membership predicate: read covers viewing
-and export, edit covers changes and starting a chat, and only owner can manage
-members, issue invites, transfer ownership or delete the Space. Comment currently
-has the same document and tree permission as read.
-
-The project insert trigger creates the first owner in the same statement. Ownership
-transfer changes both membership rows and `projects.user_id` under the Space's
-write key. The owner row, not that pointer, confers owner access. Member removal,
-downgrade and transfer send a per-member file-access notification on commit.
-
-Invite responses return the token only at creation; PostgreSQL stores its hash.
-Acceptance claims a live, unrevoked invitation under the same Space key and checks
-any email binding against the signed-in user's stored email. The wrong email
-returns 403 only while the invitation is still active. A higher membership role
-survives acceptance.
+Membership, not `projects.user_id`, confers access. Update the pointer and
+membership together under the Space key; publish file-access invalidation
+when changing a member's grants. Invites store a hash and disclose the token
+only at creation. Under the same key check expiry and email, and preserve
+any higher role the invitee already has.
 
 ## New-account bootstrap
 
-An account that owns no live non-personal Space gets one at sign-in: the project, its locked No Work, its
-starter folders and its first `Chapter 1` commit in one transaction. The bootstrap
-(`adapters/drizzle-project-bootstrap.ts`) makes the project through the project repository's
-`create` without a title so it gets the same default title as any untitled project. Bootstrap
-takes the account and new project write keys, rechecks for a live project and seeds the chapter. Authenticated entry asks
-"owns a live project" lock-free (`ensureDefaultBootstrapReady`), and only an account without one
-enters the locked bootstrap: running it on every request made the warm path pay for work it no
-longer needed. So after the writer deletes their last project, the next sign-in makes another.
-The user insert transaction creates the account's private Personal Space and its No Work.
-A sign-in for an existing account does not look up or provision the Personal Space. The Personal Space cannot be deleted or
-shared. It does not replace the starter Book, and `./mf --project default` chooses
-the oldest live non-personal Space. The separate account list stores account
-configuration and Agents, not personal writing files. A failed Book seed leaves
-the Book bootstrap to a later request.
+The starter Book, No Work and chapter commit together. Check for a live
+non-personal Space without locks on the warm path, then recheck under the
+account and new project keys before creating one. A failed seed leaves the
+bootstrap for the next request. Deleting the last Book lets the next sign-in
+create another; the private Personal Space is provisioned with the account,
+cannot be shared or deleted, and doesn't count as a Book.
 
-## Space library counts
+## Counts
 
-The list counts Live documents on each Space’s own tree, including Unfiled. It leaves out Trash,
-Work-only versions, Scratch, uploads, the `.mars/` folder and documents in other Spaces. It adds the word
-counts from the existing block index, not a read of each document room, so a count follows the
-index when typing is still being saved.
-
-## Work catalog counts
-
-The Work catalog reads pending document and folder counts in one batch for active named Works.
-It counts the Work's own Space and its current attachments the writer can read. Shared stored
-counts cover only the Work's own Space.
+Space library counts are from the owned Live tree (including Unfiled), not
+mounted Spaces or Work-only changes. Word counts follow the block index,
+not open rooms. Work catalog counts additionally cover readable attachments;
+stored shared counts cover only the Work's own Space.
 
 ## Work operations
 
-Archive only changes `archivedAt`; it never changes the AI-owned status text.
-Delete enqueues no Work context, since its chats go with it; update, archive,
-and restore do.
-
-Work mutation refusals map in one place, `lib/work-http.ts`, and the app's copy
-for each code in `client/query/work-update-failure.ts` changes in both places or
-neither.
+Archive doesn't change the AI-owned status text. Delete queues no context
+notice because its chats go with it. Keep mutation codes in `lib/work-http.ts`
+and app failure copy in sync.
 
 ## Lifecycle contracts
 
-Lifecycle writes take the project key and publish `{ workId }` through
-`FileAccessChanges` in the same transaction so Scratch, Uploads, and the documents only the Work
-has reconnect at their new access level.
+Use the [project key][fence] and publish file-access invalidation in the
+lifecycle transaction. Delete and restore mark or revive only that Work's
+cascade; independently trashed chats stay trashed. Work deletion doesn't
+write tree nodes. Lists and drafts survive until purge so restore can find
+them; purge uses Collab's Discard and releases owned Scratch before dropping
+its lists.
 
-Work deletion marks primary chats and result rows with `deletedByWorkId`; restore clears
-exactly the rows marked by that deletion. Scratch list access follows the Work or lineage;
-deletion writes no tree nodes. The lists and drafts remain until purge, so restore finds them.
-Purge ends the Work's drafts through collab's Discard, which settles every pending record of
-the Work (`collab/.context/press.md`, "Work purge"); the documents it drafted are then in no view
-and context retention releases them after its window. Purge also deletes documents owned by
-the Work's Scratch lists before dropping those lists.
-
-Delete, restore, archive and unarchive take the project key. An
-admission into either list checks whether the destination Work is open, even if
-its draft has not yet staged a change in that list.
-
-Work delete ends the affected chats in its transaction (`stopThreads`).
-Delete, restore and purge read the chat tree under the project key and lock
-its chat rows parents first. Spawn and Work rebind take that key too, so
-membership cannot change between discovering the tree and writing it. Purge
-also disposes the active drafts of the lineages it deletes. Restore clears
-only the deletion markers the Work placed.
+Delete settles affected runs in the same transaction. Delete, restore and
+purge discover chat membership under the project key and lock parents first.
+Spawn and rebind use that key too; otherwise the set discovered could differ
+from the set affected. Admission checks whether the destination is open even
+when no draft changes are staged there. See [archive][archive] and
+[pending counts][count].
 
 [archive]: https://github.com/haowjy/meridian-flow-docs/blob/main/kb/wiki/work/lifecycle.md#archive-stops-new-sessions-not-arrived-writes
 [fence]: ../../../shared/.context/write-keys.md

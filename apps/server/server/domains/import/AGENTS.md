@@ -12,5 +12,4 @@ final tree, and the last step is one submission of `create` records to it. The b
   storage cleanup; the sweep deletes its objects and the first texts it wrote. Oversize files fail individually; skips mean a deliberate
   omission, not a failed upload.
 
-Upload protocol and phase boundary: [.context/CONTEXT.md](.context/CONTEXT.md);
-[FUTURE](.context/FUTURE.md).
+Upload protocol and phase boundary: [.context/CONTEXT.md](.context/CONTEXT.md).

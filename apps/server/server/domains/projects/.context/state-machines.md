@@ -1,8 +1,6 @@
 # Work state machines
 
-A Work is a task inside a project. Its availability is two timestamps on its row, changed in
-`adapters/work-repository/drizzle.ts`. Neither is the Work's `status`, which is free text the
-model owns. The lifecycle contracts are in [CONTEXT.md](CONTEXT.md).
+Availability is separate from the model-owned status text. See the [lifecycle contracts](CONTEXT.md#lifecycle-contracts).
 
 ```mermaid
 stateDiagram-v2
@@ -21,45 +19,6 @@ stateDiagram-v2
   }
 ```
 
-- **Every lifecycle write takes the project key and publishes `{ workId }` through
-  `FileAccessChanges` in the same transaction.** That publication is what makes the Work's
-  notes, uploads and the documents only it has reconnect at their new access level; without it an archived Work
-  stays writable in tabs that are already open. Purge included, each also wakes the project's
-  browsers with the Work's `draft-hint` after commit (`WorkProjectionMutation.lifecycleChanged`),
-  the hint a moved pending count sends, so another device's Works list and picker follow at once.
-- **Delete marks what it took.** The Work's primary chats and results get `deletedByWorkId`, and
-  restore clears exactly the rows carrying that mark. The Work's sources are not marked: a deleted
-  Work's Scratch stays listed and readable, read-only, until purge, as an archived Work's does. No
-  node is written: what is in Trash comes back as it was. A chat the writer
-  trashed separately stays trashed
-  ([thread trash](../../threads/.context/state-machines.md)).
-- **Restore never reads the clock; the purge does.** A Work in Trash restores, even past 30 days,
-  until the purge sweep takes it (`drizzle-work-purge.ts`, the only code that compares the deleted
-  time with `deletionPurgeCutoff`). Both take the project key, and the purge checks the timestamp under it, so a restore never brings back a half-purged Work.
-  A new lookup of a purged Work is a 404; an arrived write to it settles `returned` / `purged`.
-- **A second press answers `already`.** Archive of an archived Work, unarchive of a live one,
-  delete of a deleted one and restore of a live one store `done` with the Work and
-  `settled: [{ rule: "already", state }]` (`lib/work-command.ts`); a restore of an archived live
-  Work stores `already("archived")`, the state that held. Every Work route puts `settled` in its
-  body beside the Work (`workAnswer`).
-- **Metadata writes that arrive after archive still save.** The app does not open a new metadata
-  edit session on an archived Work. A rename or goal sent before the editor closed still updates
-  the Work under its key. On a deleted Work, metadata, archive and unarchive store `done` with
-  `settled: [{ rule: "returned", why: "work_deleted" }]` and change nothing
-  (`orReturnedWhenDeleted` in `lib/work-command.ts`).
-  Names may repeat (no unique index): a Work is told apart by its id and
-  handle, and a name that matches two Works resolves to neither in the model's lookups
-  (`context/owner-lookup.ts`), which answer with every handle (the lookup caps at 5 and says "5 or
-  more" when full). Turn Undo/Redo checks handles only, never names.
-- **Drafts outlive the delete** until purge, so restore finds them and the edits
-  already in flight at archive or delete. Those writes answer `returned` with
-  `kept: true`; new chats and editable room joins remain unavailable. Purge
-  discards the draft's tree records.
-- No Work, the project's Work for chats outside any task, is never archived (the
-  `works_no_work_not_archived` check), and the repository refuses to change it
-  (`WorkLockedError`, answered 400 `work_locked`).
-- A caller that finds the Work unavailable gets `WorkLifecycleUnavailableError` with
-  `missing`, `deleted` or `archived` ([`shared/work-lifecycle.ts`](../../../shared/work-lifecycle.ts))
-  when changing deleted Work metadata or starting a new binding. The writer's Work
-  routes settle the deleted metadata change as `returned`. `missing` is a lookup result,
-  never a stored state.
+Restore does not read the clock; it stays available until purge. Restore and purge both take the project key, so there is no half restore. A repeated lifecycle action settles against the state it finds.
+
+Archive stops new edit sessions, not metadata or draft writes already sent. Deleted metadata writes return without changing the row; arrived draft writes may be kept. No Work never archives. Names may repeat: model lookups and Undo use handles rather than guessing between matches.

@@ -1,8 +1,6 @@
 # Stripe refund status
 
-Only Stripe can change a refund's status. The ledger keeps the furthest state
-it has seen for each refund ID, so a later delivery may carry an earlier
-state without changing the balance.
+Stripe advances each refund, never a whole charge list at once. Older or missing snapshots cannot erase a recorded result.
 
 ```mermaid
 stateDiagram-v2
@@ -14,9 +12,4 @@ stateDiagram-v2
   succeeded --> terminal: refund failed or was cancelled
 ```
 
-Only `succeeded` contributes to the amount withheld from a lot. Ignoring
-backwards transitions prevents an old success from withholding credit after
-a failure restored it. A charge's refund list may omit a refund another
-delivery already recorded; omission does not change its state. The state
-write and an existing lot's credit adjustment take effect together. If no
-lot exists yet, the paid event applies the stored refund when it creates the lot.
+Only a succeeded refund withholds credit. Reconcile the state change and its lot together, or have a later grant apply the already-stored refund.

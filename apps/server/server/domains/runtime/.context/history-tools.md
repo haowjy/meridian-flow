@@ -1,36 +1,20 @@
 # History tools and lineage scope
 
-`thread_ls`, `thread_history`, `thread_report` and `spawn.from`. Inputs, limits and
-error codes are the public contract in
-[thread tools](../../../../../../docs/api/thread-tools.md). Policy is in
-[connected history][kb-connected] and [`spawn.from` frozen references][kb-from].
-
-`resolveReadableThread` is the sole scope check for those tools and the report
-route. `thread_message` has its own authority (`authorizeThreadMessage`).
+Use `resolveReadableThread` for history, read-only report access and
+`spawn.from`; sending messages has separate authority. See
+[thread tools](../../../../../../docs/api/thread-tools.md).
 
 ## The model never reads a failure
 
-A tool's return, failure included, is the model's; every other failure is for the
-writer and for diagnostics. A turn prints only what it kept: its text, and the tool
-calls and results it recorded. `thread_history` has no `error:` or `failure reason:`
-line and no failed-turn heading, and a failed turn with nothing kept is skipped. Stop
-is the writer's decision, not a failure, so a cancelled turn keeps its `cancelled`
-marker. The same holds in `expand`.
-
-A failed or cancelled subagent reaches its parent through the `spawn` return and
-`thread_report`'s `outcome`, which are tool returns and aren't built from history
-lines. The synthetic result for a tool call a failed turn never finished says the
-call "did not finish", never that an error interrupted it. Requests and summary
-inputs are built from blocks, never from `turn.error`.
+Keep model-facing tool returns (including failures) and retained output.
+Do not print a turn's diagnostics to the model, including in `expand` or
+summary input. A cancelled marker is a writer action, not a failure reason.
+An unfinished tool says it did not finish. Child failure can reach its
+parent through typed spawn/report returns, not through reconstructed chat
+error lines.
 
 ## Guidance follows held access
 
-Handoff settlement uses `historyReadableAt` to decide whether to mention
-`thread_history` in the stored seed. It reads the held surface at the chosen
-turn, falling back to the registry if there is no bake. A compaction summary
-instead uses the [access recorded at compaction](compaction.md#projection).
-Later tool notices report access changes in their own turns, not by rewriting
-the summary heading.
-
-[kb-connected]: https://github.com/haowjy/meridian-flow-docs/blob/main/kb/wiki/agents/conversations.md
-[kb-from]: https://github.com/haowjy/meridian-flow-docs/blob/main/kb/wiki/agents/conversations.md
+A seed's history hint reflects held access at its boundary. Compaction uses
+[the access it recorded](compaction.md#projection); a later tool notice
+doesn't rewrite frozen history.

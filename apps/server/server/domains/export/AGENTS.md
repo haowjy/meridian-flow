@@ -44,5 +44,3 @@ files move while it streams. Mechanism, routes and preview:
 - The `meridian-export.json` marker's shape, filename, default area names and
   parser live in `packages/contracts/src/export-marker.ts`; import (server and
   app) reads it through that parser.
-
-Deferred work: [TODO](.context/TODO.md); later, on a trigger: [FUTURE](.context/FUTURE.md).

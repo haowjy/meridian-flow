@@ -1,27 +1,11 @@
-# notices — durable model-context delivery
+# Durable notices
 
-A row in the durable `pending_notices` queue is not conversation history until
-runtime materializes it into the thread's durable turn history.
+A pending notice is not conversation history. Runtime consumes only the
+selected rows, in the commit that materializes their notice turn; failed
+preparation leaves them pending. Once materialized, keep the bytes stable
+across requests for the frozen prefix.
 
-## Delivery contract
-
-Runtime peeks at each model-call boundary and mid-run inbox adoption; commit
-consumes exactly the selected IDs and appends one trailing `system` turn with
-`{ kind: "system_update", section: "notices" }` metadata at that boundary.
-Notice bytes must be identical on later requests so the frozen prompt prefix
-remains stable. Preparation failure or cancellation leaves rows pending.
-
-A Work-switch notice is one-shot causal context and never replaces persistent
-hidden Work context.
-
-## Failure boundary
-
-Failure policy belongs to the producer. Collaboration notices are best-effort
-after the underlying edit commits; the composition layer catches and logs
-failures. A Work rebind records
-`work_switched` in the same transaction as the binding transition, so notice
-failure rolls the transition back rather than committing a silent switch.
-
-Notices never become mutation authority, a write fence, or an implicit tool
-permission. Another ordinary switch can return a chat to its previous Work; no
-switch-specific Undo/Redo path exists.
+Work-switch notices are one-shot context, not a replacement for the persistent
+Work context or proof of write permission. Record a Work rebind's notice in
+the same transaction as the switch; collaboration notices are best-effort
+after the underlying edit has committed.

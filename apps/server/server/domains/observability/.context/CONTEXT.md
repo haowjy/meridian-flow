@@ -1,15 +1,7 @@
-# domains/observability — EventSink
+# Event sinks
 
-The event model is in the [event record][records] and [bounded
-consumption][consumption] pages.
+Pass an explicit sink to each domain; there is no ambient fallback. Detached
+work retains its causal scope. A room save starts a new trace and includes
+its document joins.
 
-## Contract
-
-Domain services receive an explicit `EventSink`; there is no ambient fallback.
-
-The process sink carries active HTTP/WebSocket trace scope. Request and domain
-joins are explicit at emit sites; detached work retains its scope, while a room's
-save creates a new trace and emits its document joins.
-
-[records]: https://github.com/haowjy/meridian-flow-docs/blob/main/kb/wiki/architecture/diagnostics.md
-[consumption]: https://github.com/haowjy/meridian-flow-docs/blob/main/kb/wiki/architecture/diagnostics.md#bounded-and-loss-aware
+See [diagnostic records and consumption](https://github.com/haowjy/meridian-flow-docs/blob/main/kb/wiki/architecture/diagnostics.md).

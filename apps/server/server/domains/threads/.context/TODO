@@ -1,1 +1,0 @@
-- Extend the thread usage aggregate and Info popover with a compaction count (`modelResponses.sumUsageByThread`, read by `thread-snapshot.ts`).
