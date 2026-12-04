@@ -1,5 +1,13 @@
 # Cross-system invariants
 
+Terms: [Flow glossary](glossary.md) and [product vocabulary](https://github.com/haowjy/meridian-flow-docs/blob/main/kb/wiki/vocab.md).
+
+## Start here
+
+- [Loro writes](../packages/document-model/src/write.ts)
+- [diagnostic payloads](../apps/server/server/domains/observability/safe-event.ts)
+- [receipt attribution](../apps/server/server/domains/collab/adapters/drizzle-reply-receipts.ts)
+
 ## Text merges through Loro
 
 Tab typing, model writes, a press and an inverse are ordinary edits to the

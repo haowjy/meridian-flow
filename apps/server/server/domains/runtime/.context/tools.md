@@ -1,5 +1,14 @@
 # Tool contracts
 
+Terms: [Flow glossary](../../../../../../.context/glossary.md) and [product vocabulary](https://github.com/haowjy/meridian-flow-docs/blob/main/kb/wiki/vocab.md).
+
+## Start here
+
+- [tool registry](../tools/core-tools.ts)
+- [dispatch and results](../loop/tool-dispatch.ts)
+- [permission inheritance](../loop/permissions/agent-chain.ts)
+- [document output](../tools/document-text.ts)
+
 ## Registry and result boundary
 
 A bake's declared array is what the model saw then, not what it can call

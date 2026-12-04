@@ -1,5 +1,11 @@
 # A command that may have landed
 
+## Start here
+
+- [command retries](../../packages/command-driver/src/driver.ts)
+- [chat submission retries](../../apps/app/src/client/chat-submissions/driver.ts)
+- [durable command outcomes](../../apps/server/server/shared/commands/drizzle-commands.ts)
+
 The writer does something, the app shows it at once, and the request that tells the server can
 end three ways: accepted, refused, or unanswered. The third is the one that shapes the machine.
 A timeout, a dropped connection, a 5xx or an unreadable body says nothing about whether the

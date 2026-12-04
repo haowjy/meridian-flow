@@ -1,5 +1,14 @@
 # Pane state machine: what main and the side show
 
+Terms: [Flow glossary](../../../../../../.context/glossary.md) and [product vocabulary](https://github.com/haowjy/meridian-flow-docs/blob/main/kb/wiki/vocab.md).
+
+## Start here
+
+- [pane ownership](../DesktopProject.tsx)
+- [stable grid placement](../layout/SlotGrid.tsx)
+- [main tabs](../shell/MainTabStrip.tsx)
+- [side picker](../side/DocumentChoices.tsx)
+
 Where an item opens and what each pane shows. Update the rules and diagrams
 with placement code.
 

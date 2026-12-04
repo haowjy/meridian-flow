@@ -1,5 +1,13 @@
 # Import
 
+## Start here
+
+- [upload admission](domain/receive-admission.ts)
+- [upload settlement](domain/upload-service.ts)
+- [organize boundary](domain/organize/organizer.ts)
+- [durable state](adapters/drizzle-import-repository.ts)
+- [cleanup](domain/maintenance-policy.ts)
+
 Upload and organize are separate durable phases. Upload admission creates only
 selection rows. Receipts own verified bytes in staging; the project's tree list owns the
 final tree, and the last step is one submission of `create` records to it. The browser never hashes or classifies files before sending them.

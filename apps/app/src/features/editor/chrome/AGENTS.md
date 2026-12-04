@@ -1,5 +1,13 @@
 # features/editor/chrome
 
+## Start here
+
+- [popover ownership](EditorPopover.tsx)
+- [dialog ownership](EditorDialog.tsx)
+- [pointer placement](pointer-anchor.ts)
+- [overlay layers](chrome-layers.tsx)
+- [keyboard menu](SuggestionMenu.tsx)
+
 The React adapter for the headless kernel in
 [`core/editor/chrome/`](../../../core/editor/chrome/AGENTS.md).
 

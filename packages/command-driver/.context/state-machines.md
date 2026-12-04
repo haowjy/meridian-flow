@@ -1,6 +1,14 @@
 # Command machine
 
-One `CommandRecord` in the account's journal (`types.ts`). A screen reads three states; the
+Terms: [Flow glossary](../../../.context/glossary.md) and [product vocabulary](https://github.com/haowjy/meridian-flow-docs/blob/main/kb/wiki/vocab.md).
+
+## Start here
+
+- [command kinds](../src/types.ts)
+- [delivery and settlement](../src/driver.ts)
+- [journal contract](../src/memory-journal.ts)
+
+One `CommandRecord` in the account's journal ([`types.ts`](../src/types.ts)). A screen reads three states; the
 record has `sent` and `observed` besides.
 
 ```mermaid

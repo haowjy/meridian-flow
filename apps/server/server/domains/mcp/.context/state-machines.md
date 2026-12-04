@@ -1,5 +1,12 @@
 # Connection status
 
+## Start here
+
+- [connection writes](../domain/connection-service.ts)
+- [status checks](../domain/connection-checks.ts)
+- [tool selection](../domain/connection-tools.ts)
+- [pinned tools](../domain/connection-bake.ts)
+
 Status is a remembered result, not a condition for advertising pinned tools. See [load status](../../../../../../.context/state-machines/load-status.md).
 
 ```mermaid
@@ -22,7 +29,7 @@ A result from an old settings version stops counting without clearing it. “Che
 
 Guard on the current version and start time: a result of an older check cannot replace a newer one, even when it finishes last. Keep completion time distinct from accepted status so it can pace the next check.
 
-## What moves the status (`domain/connection-checks.ts`)
+## What moves the status ([`domain/connection-checks.ts`](../domain/connection-checks.ts))
 
 Transient check failures get a second try, unlike addresses Flow refused to contact. Background checks skip `needs_sign_in`; a token change or a writer retry can.
 

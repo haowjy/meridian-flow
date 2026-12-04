@@ -1,5 +1,14 @@
 # DB fixture choices
 
+Terms: [Flow glossary](../../../../../.context/glossary.md) and [product vocabulary](https://github.com/haowjy/meridian-flow-docs/blob/main/kb/wiki/vocab.md).
+
+## Start here
+
+- [file isolation](../db-test-file-setup.ts)
+- [table reset](../drizzle-reset.ts)
+- [runtime fixtures](../composed-runtime.ts)
+- [Agent fixtures](../agent-fixture.ts)
+
 Follow the [isolation rules](../AGENTS.md). Use the committed thread fixture
 for real runs, session locks or separate processes; rollback isolation cannot
 cover their connections.

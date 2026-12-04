@@ -1,8 +1,16 @@
 # Fork and handoff
 
-The contracts are the server's (`threads/domain/derive-conversation.ts`, the
+Terms: [Flow glossary](../../../../../../.context/glossary.md) and [product vocabulary](https://github.com/haowjy/meridian-flow-docs/blob/main/kb/wiki/vocab.md).
+
+## Start here
+
+- [navigation and creation](../derivation/derive-conversation.ts)
+- [chat surface](../ChatView.tsx)
+- [chat navigation](../ChatContextNavigation.tsx)
+
+The contracts are the server's ([`threads/domain/derive-conversation.ts`](../../../../../server/server/domains/threads/domain/derive-conversation.ts), the
 transcript route's `inherited` range, the handoff seed codecs). Code lives in
-`derivation/`.
+[`derivation/`](../derivation).
 
 ## The actions
 

@@ -1,5 +1,13 @@
 # Failed-reply Retry
 
+Terms: [Flow glossary](../../../../../../.context/glossary.md) and [product vocabulary](https://github.com/haowjy/meridian-flow-docs/blob/main/kb/wiki/vocab.md).
+
+## Start here
+
+- [retry card](../ChatCards.tsx)
+- [retry eligibility](../../../../../../packages/thread-client/src/run-state/retry.ts)
+- [retry caller](../ChatView.tsx)
+
 Nothing retries a failed reply in the background, so the writer retries it from the
 reply itself. Who sees a failure and for how long is in
 [Failures](https://github.com/haowjy/meridian-flow-docs/blob/main/kb/wiki/product/failures.md);

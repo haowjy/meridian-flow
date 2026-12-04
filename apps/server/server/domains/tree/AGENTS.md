@@ -1,5 +1,14 @@
 # domains/tree
 
+Terms: [Flow glossary](../../../../../.context/glossary.md) and [product vocabulary](https://github.com/haowjy/meridian-flow-docs/blob/main/kb/wiki/vocab.md).
+
+## Start here
+
+- [Trash retention](drizzle-document-trash.ts)
+- [tree facts](tree-relations.ts)
+- [list authority](adapters/drizzle-tree-list-store.ts)
+- [content disposal](release-document-content.ts)
+
 The server side of the project tree: list storage, readers and retention.
 Read the [local contract](.context/CONTEXT.md) and [list store invariants](.context/tree-list-store.md).
 

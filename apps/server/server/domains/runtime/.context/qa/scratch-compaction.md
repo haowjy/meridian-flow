@@ -6,7 +6,7 @@ with the request so automatic compaction can be exercised; its synthetic counts
 are not provider-performance evidence. Avoid concurrent globally queued scripts.
 
 1. Create a primary mock Agent and a Work chat bound to it. Use a fresh chat for
-   each variant. The trigger comes from `model-catalog.json`'s `compaction` policy
+   each variant. The trigger comes from [`model-catalog.json`](../../../../lib/gateway/model-catalog.json)'s `compaction` policy
    and the model's window/output reserve (`resolveCompactionTrigger`). Seed an
    earlier short exchange, then send another short message with a long, tool-free
    scripted answer (generate the script as a JSON file and use `--mock @<file>`)
@@ -43,4 +43,4 @@ are not provider-performance evidence. Avoid concurrent globally queued scripts.
    summarized soon, and invites keeping working normally while saving durable canon or
    world state in the Space and working notes in `.meridian/scratch/`. In a Work chat,
    that path opens the Work Scratch room. Check that the Scratch write does not appear in
-   Space files and that the run does not create `.handoffs`, `handoff.md`, or chat folders.
+   Space files and that the run does not create `.handoffs`, [`handoff.md`](../handoff.md), or chat folders.

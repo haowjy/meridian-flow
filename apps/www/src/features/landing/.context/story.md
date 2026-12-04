@@ -1,5 +1,14 @@
 # The landing page story
 
+Terms: [Flow glossary](../../../../../../.context/glossary.md) and [product vocabulary](https://github.com/haowjy/meridian-flow-docs/blob/main/kb/wiki/vocab.md).
+
+## Start here
+
+- [film](../film.ts)
+- [story copy](../story.ts)
+- [scene timing](../timeline.ts)
+- [card progression](../card-store.ts)
+
 The scroll film shows a writer and a team of agents writing the Prologue of a
 fictional serial, *The Long Reckoning*, in a drawing of the app. This page is the
 story's canon and the choices its effect depends on. Read it before changing any of the
@@ -9,7 +18,7 @@ page's story copy.
 pages with their Writer's notes, the world and place pages, the Prologue lines,
 the card's question, the System boxes, the end screen and the section
 headings. Facts in it are canon. [`prologue.md`](prologue.md) is the Prologue the page excerpts. Where
-the two differ, `story.ts` is what ships; bring the prose in line.
+the two differ, [`story.ts`](../story.ts) is what ships; bring the prose in line.
 
 ## Premise
 
@@ -24,7 +33,7 @@ back. Then each people sent its strongest, and those four are the party.
 
 On the ninth night they find the beast, and it is a dragon. They hurt it, and
 it kills three of them. Over the last one standing, a blue System box opens,
-the death box. Its text, "You died.", is `SYSTEM.death` in `story.ts`. The
+the death box. Its text, "You died.", is `SYSTEM.death` in [`story.ts`](../story.ts). The
 dragon eats light, so it turns to the box, the brightest thing on the ice, and
 breathes on it, burning the box and the survivor. The survivor wakes
 where they stood on the first night of the Cold Fire, with the unique skill
@@ -69,7 +78,7 @@ hasn't picked yet; each ending switches to the survivor's "I".
 The pages carry the film's continuity catch: Tam's page says his spark won't catch
 in deep cold, the Continuity-checker finds the draft putting one in the dragon's
 eye anyway, and Muse fixes it with Sigrun's ward, which warms the air it shields. Each of the four keeps a secret in their Writer's notes in
-`story.ts`; the survivor learns them by reliving the nine days.
+[`story.ts`](../story.ts); the survivor learns them by reliving the nine days.
 
 Each survivor's last line on the page is their reaction to dying, typed before
 anyone knows about the loop. It never introduces the speaker: nobody dying

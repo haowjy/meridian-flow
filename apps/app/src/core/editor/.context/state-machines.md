@@ -1,5 +1,15 @@
 # Editor session state machines
 
+Terms: [Flow glossary](../../../../../../.context/glossary.md) and [product vocabulary](https://github.com/haowjy/meridian-flow-docs/blob/main/kb/wiki/vocab.md).
+
+## Start here
+
+- [room binding](../document-session.ts)
+- [session ownership](../document-session-registry-implementation.ts)
+- [unsent work holds](../document-session-teardown-owner.ts)
+- [Undo ownership](../editor-history.ts)
+- [extension ordering](../extensions/meridian-extensions.ts)
+
 ## Document session status
 
 The session derives connection status; only destroyed is stored.

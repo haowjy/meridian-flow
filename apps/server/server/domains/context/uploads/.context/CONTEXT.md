@@ -1,5 +1,14 @@
 # Upload intake
 
+Terms: [Flow glossary](../../../../../../../.context/glossary.md) and [product vocabulary](https://github.com/haowjy/meridian-flow-docs/blob/main/kb/wiki/vocab.md).
+
+## Start here
+
+- [upload admission](../upload-intake.ts)
+- [durable upload](../drizzle-upload-intake.ts)
+- [upload identity](../upload-identity.ts)
+- [chat ownership](../chat-upload-verifier.ts)
+
 `UploadIntake` owns both direct-to-storage uploads and placement. See the
 [intake state machine](state-machines.md) and the [upload design][uploads].
 

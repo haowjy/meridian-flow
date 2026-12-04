@@ -1,5 +1,13 @@
 # Account recents
 
+Terms: [Flow glossary](../../../../../../.context/glossary.md) and [product vocabulary](https://github.com/haowjy/meridian-flow-docs/blob/main/kb/wiki/vocab.md).
+
+## Start here
+
+- [device recents](../store.ts)
+- [record a presented document](../../../features/project/context/use-record-opened-document.ts)
+- [server recents](../../query/useRecentDocuments.ts)
+
 - A removal is a document id until a local open of that id. A list can't clear or
   import it. The oldest removal this record actually held may fall off the cap,
   which isn't a list-driven clear. `remove` remembers only ids dropped

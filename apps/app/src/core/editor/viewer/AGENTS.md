@@ -1,5 +1,11 @@
 # core/editor/viewer — disposable pan and zoom
 
+## Start here
+
+- [pointer and zoom lifetime](pan-zoom-viewer.ts)
+- [bounds](viewer-math.ts)
+- [measuring content](content-size.ts)
+
 Moves a caller-owned content wrapper inside a clipping host. It knows no TipTap,
 React, SVG or diagram surface.
 

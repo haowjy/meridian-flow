@@ -1,5 +1,13 @@
 # Web tools
 
+Terms: [Flow glossary](../../../../../../.context/glossary.md) and [product vocabulary](https://github.com/haowjy/meridian-flow-docs/blob/main/kb/wiki/vocab.md).
+
+## Start here
+
+- [provider wiring](../create-from-env.ts)
+- [web content boundary](../content.ts)
+- [runtime injection](../../compose.ts)
+
 The runtime package owns HTTP, provider fallbacks and extraction; Flow owns
 [tool policy](../../../domains/runtime/.context/tools.md#web-tools), credits and stored results.
 

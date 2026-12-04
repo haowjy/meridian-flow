@@ -1,5 +1,12 @@
 # Image lifecycle contracts
 
+## Start here
+
+- [ingress boundary](../ImageIngressExtension.ts)
+- [upload lifecycle](../image-workflow.ts)
+- [pending anchors](../pending-images.ts)
+- [stored image rendering](../ImageNodeView.tsx)
+
 Run the orphan sweep after the view update, not inside plugin update. A move
 keeps its token and isn't orphaning. A fenced session can report retryable
 failure but must not land a write.

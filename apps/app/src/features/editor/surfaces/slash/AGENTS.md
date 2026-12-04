@@ -1,8 +1,14 @@
 # surfaces/slash
 
+## Start here
+
+- [menu surface](SlashMenu.tsx)
+- [command copy](slash-catalog-copy.ts)
+- [trigger and lifecycle](../../../../core/editor/extensions/slash/SlashCommandExtension.ts)
+
 The menu `/` opens. Where `/` may open, what an entry does and which keys the menu owns
 live in [`core/editor/extensions/slash/`](../../../../core/editor/extensions/slash/AGENTS.md).
-Scroll, fades and the announcement live in `chrome/SuggestionMenu`, shared with the `@` menu.
+Scroll, fades and the announcement live in [`chrome/SuggestionMenu`](../../chrome/SuggestionMenu.tsx), shared with the `@` menu.
 
 - With no matching rows the store reports closed, so Enter splits the paragraph as it would
   with no menu on screen.

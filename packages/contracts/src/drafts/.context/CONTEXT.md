@@ -1,5 +1,14 @@
 # drafts contracts — the review wire
 
+Terms: [Flow glossary](../../../../../.context/glossary.md) and [product vocabulary](https://github.com/haowjy/meridian-flow-docs/blob/main/kb/wiki/vocab.md).
+
+## Start here
+
+- [review rows](../review.ts)
+- [commands](../press.ts)
+- [draft owners](../owner.ts)
+- [Work draft list](../work-drafts.ts)
+
 Four names; never let one stand in for another.
 
 | Name | Is | On the wire as |

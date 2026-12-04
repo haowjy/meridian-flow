@@ -1,5 +1,14 @@
 # The tree list store
 
+Terms: [Flow glossary](../../../../../../.context/glossary.md) and [product vocabulary](https://github.com/haowjy/meridian-flow-docs/blob/main/kb/wiki/vocab.md).
+
+## Start here
+
+- [list ownership](../adapters/drizzle-tree-list-store.ts)
+- [SQL projection](../adapters/tree-list-rows.ts)
+- [list facts](../adapters/tree-list-facts.ts)
+- [list admission](../../../../../../packages/project-tree/src/admission.ts)
+
 One Loro list per Space, account, Work Scratch and lineage Scratch. A list id is neither its
 owner's id nor a node's. Only Space lists replay drafts. A Scratch list can start empty and
 is provisioned only on an authorized Join or write. A lineage Join still needs its root chat

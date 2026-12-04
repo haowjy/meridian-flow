@@ -1,5 +1,13 @@
 # Upload store state machine
 
+Terms: [Flow glossary](../../../../../../.context/glossary.md) and [product vocabulary](https://github.com/haowjy/meridian-flow-docs/blob/main/kb/wiki/vocab.md).
+
+## Start here
+
+- [upload token state](../upload-store.ts)
+- [image upload caller](../../editor/images/image-workflow.ts)
+- [composer upload boundary](../../../features/chat/composer/chat-upload-port.ts)
+
 See also the [server upload intake](../../../../../server/server/domains/context/uploads/.context/state-machines.md).
 
 ```mermaid

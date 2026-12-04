@@ -1,5 +1,14 @@
 # core/editor/images — image ingress and document lifecycle
 
+Terms: [Flow glossary](../../../../../../.context/glossary.md) and [product vocabulary](https://github.com/haowjy/meridian-flow-docs/blob/main/kb/wiki/vocab.md).
+
+## Start here
+
+- [ingress boundary](ImageIngressExtension.ts)
+- [upload lifecycle](image-workflow.ts)
+- [pending anchors](pending-images.ts)
+- [stored image rendering](ImageNodeView.tsx)
+
 Insert the final document slot before sending bytes, and announce its token
 before inserting so the first render can see the upload. A move keeps the
 token; an undone or deleted slot doesn't.

@@ -1,5 +1,12 @@
 # agent-edit diff: block diff and correspondence
 
+## Start here
+
+- [word tokens](../src/diff/tokens.ts)
+- [diff hunks](../src/diff/hunks.ts)
+- [block correspondence](../src/diff/correspond.ts)
+- [merge boundary](../src/content-merge/merge.ts)
+
 `wordDiff` is the only word diff: the turn card's excerpt, Review changes and what the AI writes
 must mark the same words for one change, so a second one would let them disagree. It rides on
 `diffKeys`, so past `MAX_DIFF_KEYS` segments between the first and last change (about 1,000 words a
@@ -10,7 +17,7 @@ side) a paragraph's change is one removal and one addition, everywhere at once.
 
 Whitespace and marks count as edits in the receipt.
 
-Words are split by a regex of our own (`segmentText` in `tokens.ts`), never `Intl.Segmenter`, whose
+Words are split by a regex of our own (`segmentText` in [`tokens.ts`](../src/diff/tokens.ts)), never `Intl.Segmenter`, whose
 word breaks follow the engine's ICU (Node keeps `a.b` one word and Chrome splits it). A token's key
 must not depend on the order a schema lists a node's attrs (`stableJson`).
 
@@ -40,7 +47,7 @@ hunk. Past 1,000 operations it is one replacement of what its ends do not share.
 
 ## Block correspondence: by id
 
-Every block has a permanent `id` (`@meridian/prosemirror-schema` `block-id.ts`: set where the block
+Every block has a permanent `id` (`@meridian/prosemirror-schema` [`block-id.ts`](../../prosemirror-schema/src/block-id.ts): set where the block
 is made, kept through split, join, paste and undo), so the merge does not guess which
 block is which: `correspond(old, next, { byId: true })`.
 
@@ -49,7 +56,7 @@ block is which: `correspond(old, next, { byId: true })`.
 2. Of the pairs, the longest run in order stays; the rest are **moved** (`Correspondence.moved`).
    When two blocks swapped, the one the other side edited stays and the unchanged one moved, so
    its edit travels with it; a block the other side removed is the one that moved, so a move
-   against a removal is a clash (`staysFor` in `content-merge/merge.ts`).
+   against a removal is a clash (`staysFor` in [`content-merge/merge.ts`](../src/content-merge/merge.ts)).
 3. Blocks with no id pair among themselves by guess mode, in the gap between two staying pairs.
 4. **Pieces**: an unpaired block directly beside a pair, with half its words in the pair's other
    side and the pair reading better with it, is a split's or a join's piece. An id pair is final:

@@ -1,7 +1,14 @@
 # surfaces/link
 
+## Start here
+
+- [chrome entry](LinkSurfaces.tsx)
+- [link actions](LinkMenu.tsx)
+- [project boundary](ProjectLinkRuntime.tsx)
+- [surface state](useLinkSurface.ts)
+
 The app-facing link UI: completion, approach hint, form and follow outcomes. Link meaning
-lives in `core/editor/links`, and following in `features/links`.
+lives in [`core/editor/links`](../../../../core/editor/links), and following in [`features/links`](../../../links).
 
 - A form target is identity-held, not a remembered DOM node or position.
 - The link mark stores an address and ref. Resolution is live cache state and is never

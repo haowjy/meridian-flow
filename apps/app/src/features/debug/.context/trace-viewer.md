@@ -1,5 +1,14 @@
 # Streams
 
+Terms: [Flow glossary](../../../../../../.context/glossary.md) and [product vocabulary](https://github.com/haowjy/meridian-flow-docs/blob/main/kb/wiki/vocab.md).
+
+## Start here
+
+- [stream surface](../trace/TraceViewer.tsx)
+- [producers](../trace/install-trace-capture.ts)
+- [trace store](../trace/use-trace-store.ts)
+- [server subscription](../trace/server-feed.ts)
+
 `DebugPopout` portals into a child window that shares the opener's JavaScript context.
 Capture therefore stays in the main page, and closing the window doesn't stop it.
 Browser operations have to use the child document, so focus, clipboard activation and

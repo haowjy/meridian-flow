@@ -1,5 +1,15 @@
 # Context file tree
 
+Terms: [Flow glossary](../../../../../../.context/glossary.md) and [product vocabulary](https://github.com/haowjy/meridian-flow-docs/blob/main/kb/wiki/vocab.md).
+
+## Start here
+
+- [tree owner](ContextTreePanel.tsx)
+- [recursive rows](ContextTreeRows.tsx)
+- [presented editor](DocumentHost.tsx)
+- [path chrome](DocumentIdentityBar.tsx)
+- [removal admission](ProjectContextRemovalController.tsx)
+
 - Use the list replay for names, paths and placement. Tree writes append
   through TreeActions, without a second request or retry. A dropped record
   gets feedback on its row. Waiting and denied aren't empty.

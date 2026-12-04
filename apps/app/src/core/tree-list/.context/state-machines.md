@@ -1,5 +1,13 @@
 # Tree list state machines
 
+Terms: [Flow glossary](../../../../../../.context/glossary.md) and [product vocabulary](https://github.com/haowjy/meridian-flow-docs/blob/main/kb/wiki/vocab.md).
+
+## Start here
+
+- [list connection](../tree-list-session.ts)
+- [session ownership](../tree-list-registry.ts)
+- [project list availability](../project-standings.ts)
+
 ## List connection
 
 Each tab independently joins the room, using the

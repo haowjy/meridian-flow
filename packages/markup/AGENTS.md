@@ -1,5 +1,13 @@
 # @meridian/markup
 
+## Start here
+
+- [serialization](src/codec.ts)
+- [link scope](src/document-link-scope.ts)
+- [link occurrences](src/link-occurrences.ts)
+- [Markdown parsing](src/markdown-parse.ts)
+- [source mapping](src/presentation-source-map.ts)
+
 MDX is the canonical wire format; plain Markdown is an accepted subset.
 Keep markup below agent-edit. Use the link subpaths without loading the
 codec or schema builder; do not add their exports to the root barrel.

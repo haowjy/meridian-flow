@@ -1,5 +1,13 @@
 # Chrome primitives
 
+## Start here
+
+- [popover ownership](../EditorPopover.tsx)
+- [dialog ownership](../EditorDialog.tsx)
+- [pointer placement](../pointer-anchor.ts)
+- [overlay layers](../chrome-layers.tsx)
+- [keyboard menu](../SuggestionMenu.tsx)
+
 The [kernel](../../../../core/editor/chrome/.context/CONTEXT.md) owns Escape.
 Hidden editors may stay mounted; inactive surfaces must not own keys.
 Non-modal menus don't steal focus back from a form opened by their item.

@@ -1,5 +1,14 @@
 # features/links — following an internal link
 
+Terms: [Flow glossary](../../../../../.context/glossary.md) and [product vocabulary](https://github.com/haowjy/meridian-flow-docs/blob/main/kb/wiki/vocab.md).
+
+## Start here
+
+- [follow behavior](follow-link.ts)
+- [resolution](project-link-resolver.ts)
+- [scope](linkable-scopes.ts)
+- [project navigation](use-link-follower.ts)
+
 A surface supplies resolution scope, an `open` destination and an outcome host; this
 module resolves and follows. Link meaning and per-editor cache rules belong to
 [`core/editor/links`](../../core/editor/links/AGENTS.md). The outcomes are in the

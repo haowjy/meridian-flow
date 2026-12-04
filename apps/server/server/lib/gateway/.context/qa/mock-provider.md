@@ -35,7 +35,7 @@ chat and use the returned ID, rather than assuming a global `cN` handle:
    `sample: markdown` at `chunkSize: 1`; inspect code, quotes, nested lists,
    Chinese text and the dragon emoji for intact rendering. With `repeat: 2`,
    expect two copies separated by a blank line.
-5. **Real tools.** Send `mock-tools.json`, expand the process folds, and inspect
+5. **Real tools.** Send [`mock-tools.json`](../../../../../../../tools/mf/fixtures/mock-tools.json), expand the process folds, and inspect
    write, read, ls and grep. Open the resulting Scratch document and verify its
    content. The final answer must follow the tool results. Repeat to exercise
    overwrite. Send `./mf thread send <id> "invalid write probe" --mock
@@ -44,9 +44,9 @@ chat and use the returned ID, rather than assuming a global `cN` handle:
    than creating a document. A tool call's `id` fixes the call id the runtime sees (default
    `call_mock_<n>_<i>`, which restarts with the process); the crash probes script it so their
    assertions name the call.
-6. **Failure and retry.** `mock-recovery.json` must finish with the outline after
-   one retry. `mock-provider-error.json` must leave a visible failed reply.
-   `mock-truncated.json` must not be shown as an ordinary successful answer.
+6. **Failure and retry.** [`mock-recovery.json`](../../../../../../../tools/mf/fixtures/mock-recovery.json) must finish with the outline after
+   one retry. [`mock-provider-error.json`](../../../../../../../tools/mf/fixtures/mock-provider-error.json) must leave a visible failed reply.
+   [`mock-truncated.json`](../../../../../../../tools/mf/fixtures/mock-truncated.json) must not be shown as an ordinary successful answer.
    A truncated response containing tool calls must not execute those tools.
 7. **Validation and isolation.** Try an unknown field, negative timing, zero
    chunk size, an unknown sample, both `sample` and `lorem`, and lorem over the

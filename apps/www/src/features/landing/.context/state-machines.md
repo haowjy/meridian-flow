@@ -1,5 +1,12 @@
 # Landing page state machine
 
+## Start here
+
+- [film](../film.ts)
+- [story copy](../story.ts)
+- [scene timing](../timeline.ts)
+- [card progression](../card-store.ts)
+
 The public landing page tells a short story as the visitor scrolls. This machine is whether
 the page is scrolling that story by itself (`AutoplayState` in `../transport.ts`). The state
 is mirrored to `html[data-auto]` for styling and to the play button's label.

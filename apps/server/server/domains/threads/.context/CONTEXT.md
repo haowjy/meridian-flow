@@ -1,5 +1,15 @@
 # Thread persistence
 
+Terms: [Flow glossary](../../../../../../.context/glossary.md) and [product vocabulary](https://github.com/haowjy/meridian-flow-docs/blob/main/kb/wiki/vocab.md).
+
+## Start here
+
+- [thread persistence](../adapters/drizzle/thread-repository.ts)
+- [transcript](../adapters/drizzle/transcript-reader.ts)
+- [event order](../adapters/drizzle/event-writer.ts)
+- [prompt lifetime](../adapters/drizzle/prompt-bake-repository.ts)
+- [derivation](../domain/derive-conversation.ts)
+
 Exactly one primary Work membership is active; No Work is a real Work.
 
 ## Chat visibility

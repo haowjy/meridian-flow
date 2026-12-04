@@ -1,5 +1,12 @@
 # client/chat-submissions — contracts
 
+## Start here
+
+- [durable journal](../store.ts)
+- [delivery and settlement](../driver.ts)
+- [account ownership](../owner.ts)
+- [stored composer words](../composer-document.ts)
+
 - Enumeration keeps account IDs segment-safe. Lock requests are bounded so a
   departed tab can't block takeover.
 - The record is written before the first POST. For writer messages, only

@@ -5,7 +5,7 @@ paragraphs from public-domain novels, each after one of two writer edits: a phra
 (` of course`, ` quietly`, ` at last`) or a word retyped (`chamber`, `glanced`)) and lowers each with `lowerBlock`, the
 editors read from the model's view as the write does. It applies the splices through
 `replaceText`, the one text write, on a model's copy forked from the view, and imports the
-update into the writer's doc. Run it when `resolver/lower-block.ts` or the text write changes:
+update into the writer's doc. Run it when [`resolver/lower-block.ts`](../../src/resolver/lower-block.ts) or the text write changes:
 
 ```sh
 pnpm --filter @meridian/agent-edit exec tsx .context/qa/lowering.probe.ts [--examples]

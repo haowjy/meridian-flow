@@ -1,5 +1,11 @@
 # surfaces/table
 
+## Start here
+
+- [table controls](TableChrome.tsx)
+- [geometry](table-anchors.ts)
+- [table actions](table-commands.ts)
+
 Doors, targets, geometry and presentation over shared table commands.
 
 - `tableVerbStates` is the one availability answer. Only this surface assembles table

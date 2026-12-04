@@ -34,7 +34,7 @@ Selectors: `[data-queued]` (the article), `[data-queue-control=move-to-box|cance
 
 `agent-browser` cannot drop only a response or hold a request, so install a one-shot
 `window.fetch` wrapper with `agent-browser eval` (the app's HTTP client calls the global
-`fetch`, `apps/app/src/client/api/http-client.ts`, and `postCommand` in `threads-api.ts`). Match
+`fetch`, [`apps/app/src/client/api/http-client.ts`](../../../../client/api/http-client.ts), and `postCommand` in [`threads-api.ts`](../../../../client/api/threads-api.ts)). Match
 only the target thread's POST, and leave the WebSocket alone. `$R` is the route suffix
 (`hand-back`, `send-now`, `stop`); `T` is the thread id.
 

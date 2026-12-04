@@ -1,5 +1,14 @@
 # Editor document lifecycle
 
+Terms: [Flow glossary](../../../../../../.context/glossary.md) and [product vocabulary](https://github.com/haowjy/meridian-flow-docs/blob/main/kb/wiki/vocab.md).
+
+## Start here
+
+- [host lifetime](../context/DocumentHost.tsx)
+- [admission and binding](../context/ContextDocumentHost.tsx)
+- [presentation scope](../context/document-presentation.ts)
+- [typed addresses](../../../lib/context-route.ts)
+
 Address admission and content startup have different owners. An accepted
 address says **which document**, not whether local persistence or first sync
 is ready. Opening in main commits one address; the host follows it instead of

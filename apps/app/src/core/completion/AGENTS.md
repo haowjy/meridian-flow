@@ -1,10 +1,19 @@
 # core/completion — headless suggestion and reference policy
 
+Terms: [Flow glossary](../../../../../.context/glossary.md) and [product vocabulary](https://github.com/haowjy/meridian-flow-docs/blob/main/kb/wiki/vocab.md).
+
+## Start here
+
+- [browse references](reference-browser.ts)
+- [reference rules](reference-policy.ts)
+- [suggestion lifecycle](suggestion-driver.ts)
+- [keyboard selection](suggestion-menu-store.ts)
+
 The generation-fenced menu store and the hierarchical reference browser over the
 sources' trees ([one predictive browser][at-references]). Hosts provide trigger
 envelopes, geometry, insertion and rendering.
 
-- Keep this package independent of `editor/`, `features/` and rendering libraries.
+- Keep this package independent of [`editor/`](../editor), [`features/`](../../features) and rendering libraries.
   No ProseMirror, DOM, React or writer-facing copy crosses this boundary.
 - Read callbacks live: `start`, `update`, `exit`, row choice, dismissal, segment
   completion, terminal selection and `anchorRect` aren't copied into a second

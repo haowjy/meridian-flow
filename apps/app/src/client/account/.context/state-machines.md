@@ -1,5 +1,13 @@
 # Account state machines
 
+Terms: [Flow glossary](../../../../../../.context/glossary.md) and [product vocabulary](https://github.com/haowjy/meridian-flow-docs/blob/main/kb/wiki/vocab.md).
+
+## Start here
+
+- [account lifetime](../account-lifetime.ts)
+- [provider boundary](../account-composition.tsx)
+- [session expiry](../session-watch.ts)
+
 ## Account lifetime
 
 One abort signal fences the document registry, opener and account-scoped fetches.

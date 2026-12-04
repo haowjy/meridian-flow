@@ -1,5 +1,15 @@
 # Draft paragraph text
 
+Terms: [Flow glossary](../../../.context/glossary.md) and [product vocabulary](https://github.com/haowjy/meridian-flow-docs/blob/main/kb/wiki/vocab.md).
+
+## Start here
+
+- [Discard and reopen](../src/discarded.ts)
+- [review units](../src/changes.ts)
+- [removed paragraphs](../src/removals.ts)
+- [Undo](../src/take-back.ts)
+- [room boundary](../src/rooms/document-rooms.ts)
+
 Live uses the block ID as its text key; a fork can select its own generation.
 
 ```mermaid

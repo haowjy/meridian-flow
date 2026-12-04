@@ -1,5 +1,14 @@
 # Formatting menu contracts
 
+Terms: [Flow glossary](../../../../../../../../.context/glossary.md) and [product vocabulary](https://github.com/haowjy/meridian-flow-docs/blob/main/kb/wiki/vocab.md).
+
+## Start here
+
+- [menu shell](../FormattingMenu.tsx)
+- [shared commands](../formatting-menu-items.ts)
+- [entry paths](../formatting-triggers.ts)
+- [clipboard verbs](../clipboard-commands.ts)
+
 The fallback pointer claim moves the caret synchronously before opening, so
 Turn into reads the block the writer aimed at. The keyboard door reads the
 selection, not the pointer. Source and object context can outrank formatting

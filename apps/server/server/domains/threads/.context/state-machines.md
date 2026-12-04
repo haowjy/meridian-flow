@@ -1,5 +1,13 @@
 # Thread trash state machine
 
+Terms: [Flow glossary](../../../../../../.context/glossary.md) and [product vocabulary](https://github.com/haowjy/meridian-flow-docs/blob/main/kb/wiki/vocab.md).
+
+## Start here
+
+- [thread Trash](../adapters/drizzle/thread-repository.ts)
+- [lineage visibility](../adapters/drizzle/top-primary-chat.ts)
+- [lineage drafts](../../collab/adapters/drizzle-work-drafts.ts)
+
 Trash does not determine [run liveness](../../runtime/.context/state-machines.md).
 
 ## Trash

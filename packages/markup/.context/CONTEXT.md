@@ -1,5 +1,15 @@
 # Markup contracts
 
+Terms: [Flow glossary](../../../.context/glossary.md) and [product vocabulary](https://github.com/haowjy/meridian-flow-docs/blob/main/kb/wiki/vocab.md).
+
+## Start here
+
+- [serialization](../src/codec.ts)
+- [link scope](../src/document-link-scope.ts)
+- [link occurrences](../src/link-occurrences.ts)
+- [Markdown parsing](../src/markdown-parse.ts)
+- [source mapping](../src/presentation-source-map.ts)
+
 The codec owns syntax and stable wire spelling. Hosts own identity, access
 and storage. A canonical round trip preserves structure and spelling, not
 CRDT history, IDs, stored refs, or ephemeral upload tokens.

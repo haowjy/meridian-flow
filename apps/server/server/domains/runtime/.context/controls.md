@@ -1,5 +1,14 @@
 # Controls
 
+Terms: [Flow glossary](../../../../../../.context/glossary.md) and [product vocabulary](https://github.com/haowjy/meridian-flow-docs/blob/main/kb/wiki/vocab.md).
+
+## Start here
+
+- [queued controls](../loop/thread-controls.ts)
+- [mode switch](../loop/write-mode-switch.ts)
+- [Work binding](../loop/work-context.ts)
+- [yield boundary](../loop/execute-loop.ts)
+
 See [transcript commands][commands], [chat write mode][mode] and the
 [control API](../../../../../../docs/api/thread-controls.md).
 

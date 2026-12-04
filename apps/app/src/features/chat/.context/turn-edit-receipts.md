@@ -1,5 +1,13 @@
 # Turn edit receipts
 
+Terms: [Flow glossary](../../../../../../.context/glossary.md) and [product vocabulary](https://github.com/haowjy/meridian-flow-docs/blob/main/kb/wiki/vocab.md).
+
+## Start here
+
+- [receipt rows and Undo](../TurnEditsReceipt.tsx)
+- [receipt reveal](../AssistantTurn.tsx)
+- [reply press](../../draft-review/usePressCommands.ts)
+
 Receipt lineage counts the documents the turn wrote, live or draft, not just
 the ones applied later. Undo needs the durable receipt, not a count, the current
 chat mode, or a document session. Apply, Discard and Undo don't rewrite the

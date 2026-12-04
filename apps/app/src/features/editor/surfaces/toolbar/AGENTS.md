@@ -1,5 +1,13 @@
 # surfaces/toolbar
 
+Terms: [Flow glossary](../../../../../../../.context/glossary.md) and [product vocabulary](https://github.com/haowjy/meridian-flow-docs/blob/main/kb/wiki/vocab.md).
+
+## Start here
+
+- [toolbar surface](DocumentToolbar.tsx)
+- [command catalog](toolbar-commands.ts)
+- [action feedback](ToolbarButton.tsx)
+
 The persistent document toolbar. Contextual surfaces own their menus, forms, table verbs
 and object controls; none of those migrate into this row.
 

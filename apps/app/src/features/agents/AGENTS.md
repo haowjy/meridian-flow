@@ -1,5 +1,14 @@
 # features/agents — Agent identity, selection and Agent files
 
+## Start here
+
+- [selection](AgentPicker.tsx)
+- [file identity](agent-file-document.ts)
+- [Save and Undo](package-save.ts)
+- [import state](agent-import-store.ts)
+- [Fields or Source](definition/definition-view.ts)
+- [upstream update](package-update.ts)
+
 - Creation reserves exact catalog-entry and definition-revision IDs, General
   included: it is a real system catalog entry. Existing conversations display
   their retained definition; slugs can change, so looking one up would rewrite

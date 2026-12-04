@@ -1,5 +1,13 @@
 # Project document lifecycle
 
+Terms: [Flow glossary](../../../../../../.context/glossary.md) and [product vocabulary](https://github.com/haowjy/meridian-flow-docs/blob/main/kb/wiki/vocab.md).
+
+## Start here
+
+- [removal](../context/ProjectContextRemovalController.tsx)
+- [editor ownership](../context/DocumentHost.tsx)
+- [local recovery copies](../../../core/local-copy/local-room-copy.ts)
+
 ## Views close on what can come back; copies go on what cannot
 
 [Tree standing](../context/.context/CONTEXT.md#tree-ownership) drives removal

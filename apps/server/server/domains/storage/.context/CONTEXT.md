@@ -1,5 +1,15 @@
 # Object storage
 
+Terms: [Flow glossary](../../../../../../.context/glossary.md) and [product vocabulary](https://github.com/haowjy/meridian-flow-docs/blob/main/kb/wiki/vocab.md).
+
+## Start here
+
+- [storage boundary](../ports/object-store.ts)
+- [object keys](../object-key.ts)
+- [release](../object-release.ts)
+- [derived objects](../derived-object.ts)
+- [S3 adapter](../adapters/s3/s3-object-store.ts)
+
 Persist `object://meridian/<key>` through the canonical helpers, never signed
 URLs. Keep object providers behind the port; composition owns provider choice,
 and dev tooling owns bucket isolation.

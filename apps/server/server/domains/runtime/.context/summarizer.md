@@ -1,5 +1,11 @@
 # Summarizer
 
+## Start here
+
+- [summary calls](../summary/conversation-summarizer.ts)
+- [summary input](../summary/transcript.ts)
+- [summary path](../summary/summary-path.ts)
+
 Compaction and handoff share one summarizer and the same active history
 projection as runtime. The owner supplies the payer and response turn;
 the source is the conversation and cutoff, which can belong to another chat.

@@ -1,5 +1,14 @@
 # Turn rhythm and settled actions
 
+Terms: [Flow glossary](../../../../../../.context/glossary.md) and [product vocabulary](https://github.com/haowjy/meridian-flow-docs/blob/main/kb/wiki/vocab.md).
+
+## Start here
+
+- [assistant actions](../AssistantTurnActions.tsx)
+- [writer actions](../UserTurn.tsx)
+- [transcript rhythm](../TurnList.tsx)
+- [stopped reply](../TurnStoppedLine.tsx)
+
 The design is
 [Chat Thread Rhythm](https://github.com/haowjy/meridian-flow-docs/blob/main/kb/wiki/chat/transcript.md)
 and

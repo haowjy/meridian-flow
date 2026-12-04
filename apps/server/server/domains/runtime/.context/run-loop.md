@@ -1,5 +1,12 @@
 # Run ownership
 
+## Start here
+
+- [run ownership](../loop/orchestrator.ts)
+- [execution](../loop/execute-loop.ts)
+- [lease boundary](../adapters/drizzle-run-claim.ts)
+- [call settlement](../loop/request-settlement.ts)
+
 One cross-process session claim covers setup through completion delivery.
 Prepare commits before its one-shot execution; only delivery binds turns
 and receipts. A speculative attempt may not install a continuation or

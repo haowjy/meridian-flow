@@ -1,5 +1,15 @@
 # @meridian/document-model
 
+Terms: [Flow glossary](../../.context/glossary.md) and [product vocabulary](https://github.com/haowjy/meridian-flow-docs/blob/main/kb/wiki/vocab.md).
+
+## Start here
+
+- [Discard and reopen](src/discarded.ts)
+- [review units](src/changes.ts)
+- [removed paragraphs](src/removals.ts)
+- [Undo](src/take-back.ts)
+- [room boundary](src/rooms/document-rooms.ts)
+
 Shared Loro document shape. No ProseMirror at runtime; callers supply a
 `ShapeSchema`.
 
@@ -29,7 +39,7 @@ Shared Loro document shape. No ProseMirror at runtime; callers supply a
   removed block and the state versions (not oplog versions) it saw. Never
   re-key a removed block while reordering siblings. Press removals don't
   keep the caret, but unread typing can still answer them.
-- Undo uses `take-back.ts` in every surface. Keep each edit's original
+- Undo uses [`take-back.ts`](src/take-back.ts) in every surface. Keep each edit's original
   `Edit.read` through every Undo and Redo; taking it again would let Redo
   remove typing the original edit never read. Commit rule-driven restores
   outside Undo tracking. Record turn or press attribution in the commit,

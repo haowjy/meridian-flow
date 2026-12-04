@@ -1,5 +1,15 @@
 # domains/context — context filesystem
 
+Terms: [Flow glossary](../../../../../.context/glossary.md) and [product vocabulary](https://github.com/haowjy/meridian-flow-docs/blob/main/kb/wiki/vocab.md).
+
+## Start here
+
+- [context operations](adapters/context-fs/context-fs.ts)
+- [copy traversal](adapters/context-fs/copy-tree.ts)
+- [tree writes](adapters/context-fs/tree-writes.ts)
+- [link scope](adapters/document-link-scope.ts)
+- [import visibility](adapters/drizzle-import-reveal.ts)
+
 Read the [address, view and write contracts](.context/CONTEXT.md) before changing a mount.
 
 - Access belongs to [file policy](../file-policy/.context/CONTEXT.md). Name write keys at the

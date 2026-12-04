@@ -1,9 +1,20 @@
 # features/agents state machines
 
+Terms: [Flow glossary](../../../../../../.context/glossary.md) and [product vocabulary](https://github.com/haowjy/meridian-flow-docs/blob/main/kb/wiki/vocab.md).
+
+## Start here
+
+- [selection](../AgentPicker.tsx)
+- [file identity](../agent-file-document.ts)
+- [Save and Undo](../package-save.ts)
+- [import state](../agent-import-store.ts)
+- [Fields or Source](../definition/definition-view.ts)
+- [upstream update](../package-update.ts)
+
 ## Package Save word
 
 What the writer's last Save or Undo of one Agent package says where the package's state shows
-(`package-save.ts`). The package's own state is the server's and is not drawn here: the word
+([`package-save.ts`](../package-save.ts)). The package's own state is the server's and is not drawn here: the word
 only stands in front of it while it holds.
 
 ```mermaid
@@ -59,7 +70,7 @@ Save and Undo publish the same agent-files hint as document edits, including tex
 
 ## Agent import
 
-The import dialog's phases (`agent-import-store.ts`), kept per project outside the dialog's mount
+The import dialog's phases ([`agent-import-store.ts`](../agent-import-store.ts)), kept per project outside the dialog's mount
 so closing while an import is in flight does not cancel it.
 
 ```mermaid
@@ -87,7 +98,7 @@ pin; the server merges into one package per name at the destination level.
 
 ## Definition view (Fields / Source)
 
-The view state of an open Agent or skill definition file (`definition/definition-view.ts`). One
+The view state of an open Agent or skill definition file ([`definition/definition-view.ts`](../definition/definition-view.ts)). One
 writer preference (`fields` or `source`, default `fields`) pairs with whether Mars reads the text
 now and whether it read when text first arrived. No remote edit ever switches views.
 
@@ -114,7 +125,7 @@ Source so frontmatter change marks remain visible.
 ## Package Update
 
 What the writer's last Update or Undo update of one imported package is doing or returned
-(`package-update.ts`), kept per package outside `PackageDetailsDialog`'s mount so closing while
+([`package-update.ts`](../package-update.ts)), kept per package outside `PackageDetailsDialog`'s mount so closing while
 an update or undo is in flight does not drop the request or its result.
 
 ```mermaid

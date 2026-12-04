@@ -26,7 +26,7 @@ the room before the save takes a key. Undo removes only the model's text.
 
 ## The harness
 
-`tools/qa/probes/model-edit-harness/`:
+[`tools/qa/probes/model-edit-harness/`](../../../../../../../tools/qa/probes/model-edit-harness):
 
 - `child.mts` is one composed server: production ports and services over the scratch database
   with a pool of `max: 2` (a second connection held under a lock hangs the probe instead of
@@ -56,7 +56,7 @@ response's id and the call id, so cases share no command rows.
 `CASE=<text>` runs only the cases whose name contains it. `start(pool)` gives a child more
 connections than 2, for a case that runs two commands in one process (`model-edit-locks`).
 
-Hook points are in `shared/test-hooks.ts`: `response.beforeStore`, `command.*`,
+Hook points are in [`shared/test-hooks.ts`](../../../../shared/test-hooks.ts): `response.beforeStore`, `command.*`,
 `inverse.afterCaptureRead`, `block.*` and `recovery.beforeResolve`.
 The `command.*` points fire for every command kind (`runCommand`), so a chat card's Undo passes
 them too, twice: its documents' command, then its Work receipts' command.

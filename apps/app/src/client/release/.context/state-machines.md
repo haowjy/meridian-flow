@@ -1,7 +1,13 @@
 # Release machine
 
-What one open tab knows about the app being deployed under it (`release.ts`). One store behind
-the header words; `AppStatus` shows it beside "Not sent".
+## Start here
+
+- [release comparison](../release.ts)
+- [`AppStatus`](../../../components/app/AppStatus.tsx)
+- [`installReleaseWatch` caller](../../../routes/__root.tsx)
+- [pending command delivery](../../commands/driver-context.tsx)
+
+Show release status beside "Not sent"; a deployment doesn’t settle pending sends.
 
 ```mermaid
 stateDiagram-v2

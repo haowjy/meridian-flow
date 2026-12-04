@@ -1,8 +1,8 @@
 # A Work's drafts and the press
 
 Two hand-run probes for a Work's several drafts and the press over them. Run them when
-`adapters/drizzle-work-drafts.ts`, `shared/draft-owner.ts`, `adapters/drizzle-press.ts`, a fork's
-save (`rooms/postgres-document-rooms.ts`) or the pending counts change.
+[`adapters/drizzle-work-drafts.ts`](../../adapters/drizzle-work-drafts.ts), [`shared/draft-owner.ts`](../../../../shared/draft-owner.ts), [`adapters/drizzle-press.ts`](../../adapters/drizzle-press.ts), a fork's
+save ([`rooms/postgres-document-rooms.ts`](../../rooms/postgres-document-rooms.ts)) or the pending counts change.
 
 ## On a scratch database
 

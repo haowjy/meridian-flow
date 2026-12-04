@@ -1,9 +1,17 @@
 # Content merge
 
+Terms: [Flow glossary](../../../.context/glossary.md) and [product vocabulary](https://github.com/haowjy/meridian-flow-docs/blob/main/kb/wiki/vocab.md).
+
+## Start here
+
+- [`contentMerge`](../src/content-merge/merge.ts)
+- [merge rules](../src/content-merge/rules.ts)
+- [placement merge](../src/content-merge/merge-order.ts)
+
 The three-way block merge has two production callers: Agent code-file Save and
 the model's transcript fallback when it cannot open the original read. Do not
 add a merge rule, repair or rescue without the owner's decision. Its name in
-`rules.ts` makes the choice inspectable; its count must carry no writer text.
+[`rules.ts`](../src/content-merge/rules.ts) makes the choice inspectable; its count must carry no writer text.
 
 ## The rule
 

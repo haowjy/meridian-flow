@@ -20,9 +20,8 @@ tree's own drag is [Row selection and drag](../../../../../../../../docs/qa/row-
    `{intakeId, filename, sizeBytes, mimeType}`, `PUT` the bytes to the returned `put.url` with
    `put.headers`, then `POST .../upload/finish?chatId=<chat>` with `{intakeId}` (the dev login
    needs no cookie), or attach in the composer.
-3. Drag with `agent-browser mouse move/down/up` in several moves at 1440×900 (the harness in the
-   evidence folder, `drag.sh`, takes two CSS selectors). A menu's items are in a portal: click them by
-   `snapshot -i` ref, not by text.
+3. Drag with `agent-browser mouse move/down/up` in several moves at 1440×900.
+   Menu items are in a portal: click them by `snapshot -i` ref, not by text.
 
 ## Steps
 

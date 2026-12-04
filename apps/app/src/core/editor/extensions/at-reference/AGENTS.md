@@ -1,5 +1,13 @@
 # extensions/at-reference — `@` in the Editor
 
+Terms: [Flow glossary](../../../../../../../.context/glossary.md) and [product vocabulary](https://github.com/haowjy/meridian-flow-docs/blob/main/kb/wiki/vocab.md).
+
+## Start here
+
+- [suggestion lifetime](AtReferenceExtension.ts)
+- [trigger rules](at-trigger.ts)
+- [reference insertion](document-link-insertion.ts)
+
 Behavior: [predictive browser][at-references], [link identity][link-identity].
 
 - A choice's node takes the row's id, not a parsed path, so the link follows the

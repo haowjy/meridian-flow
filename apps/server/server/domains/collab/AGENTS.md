@@ -1,5 +1,15 @@
 # domains/collab
 
+Terms: [Flow glossary](../../../../../.context/glossary.md) and [product vocabulary](https://github.com/haowjy/meridian-flow-docs/blob/main/kb/wiki/vocab.md).
+
+## Start here
+
+- [domain wiring](composition.ts)
+- [room writes](adapters/drizzle-agent-room.ts)
+- [draft ownership](adapters/drizzle-work-drafts.ts)
+- [edit history](adapters/drizzle-document-edits.ts)
+- [room durability](rooms/postgres-document-rooms.ts)
+
 Text authority is the Live Loro room or a draft fork. See the [collab contracts](.context/CONTEXT.md)
 and [Markdown and schema rules](.context/document-authority-and-schema.md).
 

@@ -1,5 +1,11 @@
 # core/editor/objects — registration-driven object physics
 
+## Start here
+
+- [input ownership](ObjectPhysicsExtension.ts)
+- [selection rules](object-selection.ts)
+- [registration](object-types.ts)
+
 Register object physics in EDITOR_OBJECT_TYPES, not type checks scattered
 across surfaces. A table's full-cell selection is its object selection;
 partial selection belongs to the cell grid.

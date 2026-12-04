@@ -8,7 +8,7 @@ with the `./mf` dev cookie, and durable state is read with `psql` on this checko
 Pauses use the dev-only hook controller: start the stack with
 `HOOK_PAUSE_AT=<point>` and `HOOK_PAUSE_FILE=<file>`, create the file, and
 the operation that reaches the point waits, with its locks, until the file is
-deleted (`shared/test-hook-controller.ts`; points in `shared/test-hooks.ts`).
+deleted ([`shared/test-hook-controller.ts`](../../../../shared/test-hook-controller.ts); points in [`shared/test-hooks.ts`](../../../../shared/test-hooks.ts)).
 
 1. **Typing into a trashed document.** Open a document in a tab, `./mf doc rm` it from another,
    and type. PASS: the tab's batches are acked and the document's `document_snapshots` rows move;

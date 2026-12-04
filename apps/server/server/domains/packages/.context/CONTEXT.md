@@ -1,5 +1,14 @@
 # Agent packages
 
+Terms: [Flow glossary](../../../../../../.context/glossary.md) and [product vocabulary](https://github.com/haowjy/meridian-flow-docs/blob/main/kb/wiki/vocab.md).
+
+## Start here
+
+- [compile boundary](../domain/compile-package.ts)
+- [bound selection](../domain/bound-agent-catalog.ts)
+- [retained revisions](../adapters/drizzle-agent-revision-store.ts)
+- [import contract](../domain/import/import-package.ts)
+
 This domain is the boundary between editable Mars files and saved Agent
 definitions that chats can bind. See [Agent definitions and availability][definitions].
 

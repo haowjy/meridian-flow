@@ -1,5 +1,12 @@
 # rich-content — rendering pipeline
 
+## Start here
+
+- [rich rendering](../Markdown.tsx)
+- [incremental parsing](../markdown-parse-session.ts)
+- [worker boundary](../markdown-stream-service.ts)
+- [writer references](../reference-occurrences.ts)
+
 ## Parsing and streaming
 
 Each assistant text block uses its permanent render key as the stream identity. The
@@ -36,4 +43,4 @@ it names a resolvable address.
 
 The walker handles the Markdown codec's nodes, not MDX figure or JSX editing views.
 Copy-as-HTML keeps its separate sanitized clipboard pipeline in
-`features/chat/assistant-turn-copy.ts`.
+[`features/chat/assistant-turn-copy.ts`](../../features/chat/assistant-turn-copy.ts).

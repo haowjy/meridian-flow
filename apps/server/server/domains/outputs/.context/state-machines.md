@@ -1,5 +1,11 @@
 # Roleplay turn
 
+## Start here
+
+- [roleplay turn](../interactive/roleplay-runner.ts)
+- [play session](../interactive/play-sessions.ts)
+- [tools bound to the release](../interactive/snapshot-tools.ts)
+
 One request attempts one exchange; there is no durable job. The single-replica gate prevents two turns from reading and spending on the same saved history.
 
 ```mermaid

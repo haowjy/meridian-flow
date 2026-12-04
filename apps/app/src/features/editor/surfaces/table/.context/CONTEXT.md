@@ -1,5 +1,11 @@
 # Table chrome contracts
 
+## Start here
+
+- [table controls](../TableChrome.tsx)
+- [geometry](../table-anchors.ts)
+- [table actions](../table-commands.ts)
+
 A held cell target is identity, not a cached CellSelection. Materialize it
 for evaluation or dispatch against the current doc. The last context rung
 checks the cells actually in the rectangle, not from..to, so link, object

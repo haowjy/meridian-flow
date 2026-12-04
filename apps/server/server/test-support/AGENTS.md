@@ -1,5 +1,14 @@
 # DB test isolation
 
+Terms: [Flow glossary](../../../../.context/glossary.md) and [product vocabulary](https://github.com/haowjy/meridian-flow-docs/blob/main/kb/wiki/vocab.md).
+
+## Start here
+
+- [file isolation](db-test-file-setup.ts)
+- [table reset](drizzle-reset.ts)
+- [runtime fixtures](composed-runtime.ts)
+- [Agent fixtures](agent-fixture.ts)
+
 DB suites share a worker module cache and an owned database clone. Depth:
 [.context/CONTEXT.md](.context/CONTEXT.md).
 
@@ -9,7 +18,7 @@ DB suites share a worker module cache and an owned database clone. Depth:
   drains detached work before a bounded pool shutdown), an explicit close for
   bespoke PostgreSQL clients. Do not mock modules or process globals.
 - Name suite-owned databases with `disposableTestDatabaseTarget`
-  (`tools/dev/lib/test-db-lifecycle.ts`). On a managed local run leave them to the
+  ([`tools/dev/lib/test-db-lifecycle.ts`](../../../../tools/dev/lib/test-db-lifecycle.ts)). On a managed local run leave them to the
   detached collector: every inline drop waits for a PostgreSQL checkpoint.
   Unmanaged runs drop inline.
 - Isolate with `drizzle-reset.ts`. Single-connection suites use

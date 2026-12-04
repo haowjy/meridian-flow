@@ -1,7 +1,14 @@
 # surfaces/formatting
 
+## Start here
+
+- [menu shell](FormattingMenu.tsx)
+- [shared commands](formatting-menu-items.ts)
+- [entry paths](formatting-triggers.ts)
+- [clipboard verbs](clipboard-commands.ts)
+
 The selection formatting menu and its keyboard twin. Toolbar commands stay in
-`surfaces/toolbar`.
+[`surfaces/toolbar`](../toolbar).
 
 - Selection alone raises nothing. Touch arrives only as a `contextmenu` through the kernel
   ladder, never a private pointer timer.

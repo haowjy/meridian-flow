@@ -1,5 +1,11 @@
 # components/app/link-chip — shared link appearance
 
+## Start here
+
+- [shared family icons](family-icons.ts)
+- [shared appearance](link-chip.css)
+- [chip policy](../../../core/editor/links/link-chip.ts)
+
 The single internal/external link treatment ([link chips][link-chips]). Link
 meaning, classification, resolution and follow policy belong to
 [`core/editor/links`](../../../core/editor/links/AGENTS.md).

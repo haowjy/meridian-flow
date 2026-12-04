@@ -1,5 +1,12 @@
 # features/debug — Dev observability
 
+## Start here
+
+- [overlay controls](../DebugOverlay.tsx)
+- [trace surface](../trace/TraceViewer.tsx)
+- [server feed](../trace/server-feed.ts)
+- [call grouping](../llm-calls/derive-llm-calls.ts)
+
 The debug pill is an entry point: inspect each kind of state through the surface
 that already owns it, and add a signal to the pill only when no inspector owns it.
 

@@ -1,5 +1,15 @@
 # Link system contracts
 
+Terms: [Flow glossary](../../../../../../../.context/glossary.md) and [product vocabulary](https://github.com/haowjy/meridian-flow-docs/blob/main/kb/wiki/vocab.md).
+
+## Start here
+
+- [reference assignment](../link-assignment.ts)
+- [stored links](../link-storage.ts)
+- [link gestures](../link-navigation.ts)
+- [editor binding](../LinkSurfaceExtension.ts)
+- [paste boundary](../WikilinkPasteExtension.ts)
+
 ## Gestures
 
 Cancel native navigation on click and auxclick: middle click must not let a

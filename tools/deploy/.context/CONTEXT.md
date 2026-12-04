@@ -1,5 +1,11 @@
 # Staging deployment constraints
 
+## Start here
+
+- [staging smoke](../smoke-check.sh)
+- [deploy workflow](../../../.github/workflows/deploy-staging.yml)
+- [public routes](../ingress/Caddyfile)
+
 Use the [runbook](../../../docs/deploy/runbook.md) to set up services and
 [deployment contract](../../../docs/deploy/README.md) before retaining data.
 
@@ -23,5 +29,5 @@ Publish and check Pages *before* setting `MERIDIAN_WWW_ORIGIN`: if the public
 site redirects to the app, setting the variable on the app loops signed-out
 visitors. Register the public origin and the app's fallback `/login` in
 WorkOS's sign-out redirects; use the matching environment. Before launch,
-fill the legal effective date in `apps/www/src/features/legal/operator.tsx`.
+fill the legal effective date in [`apps/www/src/features/legal/operator.tsx`](../../../apps/www/src/features/legal/operator.tsx).
 To roll back, unset the app's origin variable first.

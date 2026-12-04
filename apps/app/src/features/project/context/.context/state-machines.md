@@ -1,9 +1,17 @@
 # Project context state machines
 
+Terms: [Flow glossary](../../../../../../../.context/glossary.md) and [product vocabulary](https://github.com/haowjy/meridian-flow-docs/blob/main/kb/wiki/vocab.md).
+
+## Start here
+
+- [Live binding state](../use-live-document-binding.ts)
+- [document admission](../ContextDocumentHost.tsx)
+- [host lifetime](../DocumentHost.tsx)
+
 ## Live document binding
 
 One host's hold on an open document (`LiveDocumentBindingState` in
-`use-live-document-binding.ts`). A host is a pane that shows a document. It asks the opener
+[`use-live-document-binding.ts`](../use-live-document-binding.ts)). A host is a pane that shows a document. It asks the opener
 (`ProjectDocumentLiveOpener`) to admit the document's room, then binds the admission: the
 room's session plus a `release()`. The room is the document's Live room, or on a draft page the
 draft's fork room (`draftId`), whose session the registry builds over the Live one. A draft-only

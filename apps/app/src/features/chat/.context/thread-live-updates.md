@@ -1,5 +1,13 @@
 # Thread live updates
 
+Terms: [Flow glossary](../../../../../../.context/glossary.md) and [product vocabulary](https://github.com/haowjy/meridian-flow-docs/blob/main/kb/wiki/vocab.md).
+
+## Start here
+
+- [chat binding](../ChatView.tsx)
+- [resume and catch-up](../../../../../../packages/thread-client/src/socket/ws-thread-subscription.ts)
+- [Stop and hand-back](../../../../../../packages/thread-client/src/hand-back/operation.ts)
+
 One mounted subscriber owns the thread's transport subscription and snapshot, and it
 is the chat's one run-state feed. A thread that moved while the writer was elsewhere,
 a run that wakes the parent from a background child's report, or a message another
@@ -30,7 +38,7 @@ patch as a local pick, without waiting for the name or keeping a second cursor.
 
 ## Live CUSTOM events
 
-`reduce-turn-event.ts` reduces AG-UI `CUSTOM` frames by name. An unmatched name falls
+[`reduce-turn-event.ts`](../../../../../../packages/thread-client/src/turns/reduce-turn-event.ts) reduces AG-UI `CUSTOM` frames by name. An unmatched name falls
 through to an opaque custom block on the streaming reply and renders "Unknown
 component", so when the server adds a CUSTOM name, add its branch and a reducer test in
 the same change.

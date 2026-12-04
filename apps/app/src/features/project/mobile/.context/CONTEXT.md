@@ -1,5 +1,14 @@
 # Phone project shell
 
+Terms: [Flow glossary](../../../../../../../.context/glossary.md) and [product vocabulary](https://github.com/haowjy/meridian-flow-docs/blob/main/kb/wiki/vocab.md).
+
+## Start here
+
+- [phone shell](../MobileProject.tsx)
+- [sidebar navigation](../NavigationDrawer.tsx)
+- [keyboard geometry](../MobileKeyboardAware.tsx)
+- [chat host](../MobileChatHost.tsx)
+
 Only a coarse-pointer, phone-sized viewport uses this shell. A narrow desktop
 window remains desktop; a short landscape phone remains mobile. Use the shared
 address and session owners even though phone mounts only the visible items.

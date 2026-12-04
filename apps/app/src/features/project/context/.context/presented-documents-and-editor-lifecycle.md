@@ -1,5 +1,14 @@
 # Presented documents and Editor lifecycle
 
+Terms: [Flow glossary](../../../../../../../.context/glossary.md) and [product vocabulary](https://github.com/haowjy/meridian-flow-docs/blob/main/kb/wiki/vocab.md).
+
+## Start here
+
+- [host lifetime](../DocumentHost.tsx)
+- [presentation scope](../document-presentation.ts)
+- [editor admission](../ContextDocumentHost.tsx)
+- [close and removal](../ProjectContextRemovalController.tsx)
+
 ## Tree projection
 
 Use replay standing for the removal observer, route and editor. Don't poll or

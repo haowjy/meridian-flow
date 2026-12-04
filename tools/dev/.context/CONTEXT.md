@@ -1,5 +1,13 @@
 # Dev contracts
 
+## Start here
+
+- [checkout stack entry](../dev.ts)
+- [process lifetime](../dev-supervisor.ts)
+- [stack discovery](../lib/dev-stack.ts)
+- [checkout ports](../lib/dev-ports.ts)
+- [database selection](../lib/dev-db.ts)
+
 ## Environment and database
 
 One registry derives worktree databases from the checkout directory and the

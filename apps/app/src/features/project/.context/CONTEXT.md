@@ -1,29 +1,42 @@
 # Project shell contracts
 
+Terms: [Flow glossary](../../../../../../.context/glossary.md) and [product vocabulary](https://github.com/haowjy/meridian-flow-docs/blob/main/kb/wiki/vocab.md).
+
+## Start here
+
+- [stable pane hosts](../DesktopProject.tsx)
+- [stable placement and parked hosts](../layout/SlotGrid.tsx)
+- [tab interaction](../shell/MainTabStrip.tsx)
+- [sidebar selection](../shell/sidebar/SourcesBody.tsx)
+- [chat Delete and Undo](../shell/sidebar/ChatDeleteProvider.tsx)
+- [recents admission](../context/use-record-opened-document.ts)
+- [project loader](../../../routes/_authenticated/spaces/$projectId.tsx)
+- [typed document addresses](../../../lib/context-route.ts)
+
 [Pane placement](pane-state-machine.md) and [sidebar version](tree-version-state-machine.md)
 are separate from [address admission](editor-document-lifecycle.md). See also
 [context tree](../context/.context/CONTEXT.md) and [phone shell](../mobile/.context/CONTEXT.md).
 
 ## Desktop shell
 
-Keep document hosts direct children of the same grid, keyed by document id
-and sorted by key, never by slot. A React DOM move can reset caret and scroll,
+Keep document hosts (mounted editors or viewers) direct children of the same
+grid, keyed by document ID and sorted by key, never by slot. A React DOM move can reset caret and scroll,
 and StrictMode can replay mount effects while child effects still use the
 editor. Change grid area instead; a swap animates a transform on the new
 layout, not the grid columns, which would reflow prose every frame.
 
-Main's address leads; tabs and per-kind side slots follow it. Back and Forward
-may reopen a closed tab. Closing the current tab prefers its right neighbor,
+The main pane’s browser address leads; tabs and the side pane’s saved item for
+each kind follow it. Back and Forward may reopen a closed tab. Closing the current tab prefers its right neighbor,
 then its left, then the lane's empty page. A deleted document's address can
 stay visible without a tab record. While pointer-closing tabs, hold their width
 until the pointer leaves, so the next close button stays under it.
 Recents and tabs are options in the side picker, never fallbacks for an empty
 side slot.
 
-One hidden document may stay mounted for a warm return. It is not presented:
-it doesn't write review pins or addresses, admit passages, or participate in
-view removal as an on-screen host. The session, not the kept mount, owns Undo.
-Keep parked hosts out of layout work until they return.
+One hidden document may stay mounted for a warm return. Only an on-screen
+(presented) host may write the review target or address, open a requested passage,
+or close a view on removal. The session, not the kept mount, owns Undo.
+Keep the hidden host out of layout work until it returns.
 
 **Only an explicit sidebar request changes the sidebar's Work, version, or
 section.** A sidebar pick, Show in folder, and Show more in the sidebar from a
@@ -36,20 +49,21 @@ source is temporarily unavailable, show Space files without forgetting it.
 
 The accepted history entry owns identity continuity; path and name are display
 facts. Repair a move or rename in the same navigation commit as its new
-locator. Loaders are not proof a navigation was accepted. Parse and repair
+location in the tree. Loaders are not proof a navigation was accepted. Parse and repair
 at the typed route boundary, never in a leaf.
 
-Observe only the addressed draft's close lifecycle. Account-wide Apply or
-Discard progress would re-render the persistent tree before feedback can paint.
-Only on-screen hosts write review state. Main syncs a pin with the address:
+Watch for the open review’s draft to close, not every press in the account.
+Account-wide Apply or Discard updates would re-render the mounted sidebar
+tree before feedback can paint.
+Only on-screen hosts write review state. Main syncs the selected review target and change with its address:
 an arriving entry leads, then the view can replace it. Side changes never write
 the address. Focus and paint handoff belong to the presenting container.
 
 ## Navigation and chat
 
 The sidebar Work is a default for creating a chat, never authority over a
-created chat. The primary chat list can supply its header or Work but cannot
-reject a subagent address. An archived Work's chats stay live; sending doesn't
+created chat. The sidebar chat list can supply header or Work data but does not list
+every subagent chat; don’t reject a subagent URL because it has no row. An archived Work's chats stay live; sending doesn't
 unarchive it. Main and the side have independent new-chat drafts, so a writer's
 words don't surface in the other pane.
 
@@ -66,7 +80,8 @@ rather than invalidating it for a refetch.
 Record recents from main's presented host, not the open intent, which can get
 ahead of persistence. The device record lands first; the server write waits
 for list sync. Side and kept hosts never record an open. An unsynced list
-doesn't prove absence or authorize the current occupant of a path.
+doesn’t prove a document is missing or that the ID currently at a path
+is the one the writer meant to open.
 
 ## Entry and offline
 

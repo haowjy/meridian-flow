@@ -1,5 +1,14 @@
 # History tools and lineage scope
 
+Terms: [Flow glossary](../../../../../../.context/glossary.md) and [product vocabulary](https://github.com/haowjy/meridian-flow-docs/blob/main/kb/wiki/vocab.md).
+
+## Start here
+
+- [visible history](../spawn/thread-history.ts)
+- [lineage listing](../spawn/thread-ls.ts)
+- [summaries](../tools/history-summaries.ts)
+- [read scope](../spawn/resolve-readable-thread.ts)
+
 Use `resolveReadableThread` for history, read-only report access and
 `spawn.from`; sending messages has separate authority. See
 [thread tools](../../../../../../docs/api/thread-tools.md).

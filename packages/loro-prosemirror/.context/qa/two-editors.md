@@ -10,7 +10,7 @@ pnpm --filter @meridian/loro-prosemirror exec tsx .context/qa/two-editors.probe.
 ```
 
 `HANDLES=1` fails the run if any Loro handle the probe made was never freed (`document-model`'s
-`handles.ts`: each container, version vector and cursor is WASM memory no GC frees), naming the
+[`handles.ts`](../../../document-model/src/handles.ts): each container, version vector and cursor is WASM memory no GC frees), naming the
 code that made it. `MEM_EVERY=25` prints the WASM memory every 25 seeds; it only grows, so with
 every handle freed it stops once the largest document fits.
 

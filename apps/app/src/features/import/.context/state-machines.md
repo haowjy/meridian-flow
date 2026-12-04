@@ -1,10 +1,18 @@
 # Import state machines (app)
 
+## Start here
+
+- [client import lifetime](../import-coordinator.ts)
+- [visible progress](../import-presentation.ts)
+- [Continue checks](../match-continue.ts)
+- [tree placement](../pending-roots.ts)
+- [upload state](../upload-attempt.ts)
+
 The server converts an import's uploaded files out of sight, then reveals them in the
 project's tree all at once. Its import job is the truth:
 [server import](../../../../../server/server/domains/import/.context/state-machines.md). This
-tab adds two things in memory, in `import-coordinator.ts`: whether its create request landed,
-and what its own upload is doing. `importState` in `import-presentation.ts` combines both with
+tab adds two things in memory, in [`import-coordinator.ts`](../import-coordinator.ts): whether its create request landed,
+and what its own upload is doing. `importState` in [`import-presentation.ts`](../import-presentation.ts) combines both with
 the server's summary into the one word the writer sees.
 
 ## Creation

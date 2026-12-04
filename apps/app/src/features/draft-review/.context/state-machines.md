@@ -1,5 +1,18 @@
 # Draft review state machines
 
+Terms: [Flow glossary](../../../../../../.context/glossary.md) and [product vocabulary](https://github.com/haowjy/meridian-flow-docs/blob/main/kb/wiki/vocab.md).
+
+## Start here
+
+- [review lifetime](../DraftReviewProvider.tsx)
+- [review toolbar](../ReviewBar.tsx)
+- [review widgets](../../../core/editor/extensions/review-changes/ReviewChangesExtension.ts)
+- [change navigation](../ReviewStepper.tsx)
+- [press and Undo](../usePressCommands.ts)
+- [account command journal](../../../client/draft-commands/draft-command-owner.ts)
+- [Changes list and notice](../../project/shell/sidebar/ChangesSource.tsx)
+- [page notice](../PageNotice.tsx)
+
 [Review runtime](draft-review.md) describes the address and journal contracts.
 
 ## Review changes

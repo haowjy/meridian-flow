@@ -11,7 +11,7 @@ access because Flow cannot scope a deny ([contracts](../CONTEXT.md)). Two script
 pnpm test:probes agents-through-mars
 ```
 
-`tools/qa/probes/agents-through-mars/run.mts` makes and drops its own `amars_probe_*` database
+[`tools/qa/probes/agents-through-mars/run.mts`](../../../../../../../tools/qa/probes/agents-through-mars/run.mts) makes and drops its own `amars_probe_*` database
 and runs the real Drizzle store and catalog over it. It checks:
 
 - General is built in. A saved test package provides Fixture Writer and Fixture Reviewer with

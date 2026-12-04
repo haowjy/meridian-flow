@@ -1,5 +1,15 @@
 # Server composition and transport
 
+Terms: [Flow glossary](../../../../../.context/glossary.md) and [product vocabulary](https://github.com/haowjy/meridian-flow-docs/blob/main/kb/wiki/vocab.md).
+
+## Start here
+
+- [composition root](../compose.ts)
+- [thread socket](../ws-thread-handler.ts)
+- [room socket](../loro-ws-handler.ts)
+- [request authority](../auth-gate.ts)
+- [model caret](../agent-presence.ts)
+
 `lib` wires domain ports into Nitro. Domains cannot import back into it. Authorization
 policy stays in the domains; routes and WebSockets adapt it.
 
@@ -51,4 +61,4 @@ The Join and thread socket name the intended account to guard against a cookie c
 by another tab. An account mismatch is terminal and checked before resource access.
 The Join also supplies the [client schema](../../domains/collab/.context/document-authority-and-schema.md#schema-admission).
 Client and server presence TTLs must agree: both peers expire entries from each
-other (`loro-presence.ts` and the app's `local-presence.ts`).
+other ([`loro-presence.ts`](../loro-presence.ts) and the app's [`local-presence.ts`](../../../../app/src/core/editor/local-presence.ts)).

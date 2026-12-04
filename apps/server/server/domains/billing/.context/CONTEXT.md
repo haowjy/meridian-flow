@@ -1,5 +1,13 @@
 # Billing contracts
 
+## Start here
+
+- [holds and grants](../service.ts)
+- [ledger contract](../domain/credit-ledger.ts)
+- [plans and products](../domain/billing-config.ts)
+- [refund and webhook grants](../domain/stripe-webhook-grants.ts)
+- [Stripe boundary](../adapters/stripe/stripe-gateway.ts)
+
 Runtime meters tokens; Billing owns the margin and the fixed web-search price.
 Composition supplies the same margin to calls and chat swap previews. A web
 search debits only once the tool has a successful search and recorded addresses.

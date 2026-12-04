@@ -1,5 +1,14 @@
 # Model edits as commands
 
+Terms: [Flow glossary](../../../../../../.context/glossary.md) and [product vocabulary](https://github.com/haowjy/meridian-flow-docs/blob/main/kb/wiki/vocab.md).
+
+## Start here
+
+- [granted write](../domain/model-edit-write.ts)
+- [command settlement](../adapters/drizzle-model-edits.ts)
+- [room writes](../adapters/drizzle-agent-room.ts)
+- [observation evidence](../adapters/drizzle-model-evidence.ts)
+
 The call key is stable through retry and recovery. Store the tool outcome and receipts with
 the room write, and publish the batch and caret only after commit. Never return success for
 a write still waiting to save. A repeat returns the stored outcome.

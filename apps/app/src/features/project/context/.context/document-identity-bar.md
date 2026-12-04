@@ -1,5 +1,11 @@
 # Document identity bar
 
+## Start here
+
+- [identity bar](../DocumentIdentityBar.tsx)
+- [crumb navigation](../IdentityChips.tsx)
+- [placement editing](../IdentityPlacementField.tsx)
+
 Use the toolbar row's state slot for identity chips and the same geometry
 for rest and edit; never add a row below the toolbar. Review controls take
 the formatting toolbar's place rather than stacking another bar above the

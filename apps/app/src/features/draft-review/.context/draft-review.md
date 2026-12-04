@@ -1,5 +1,18 @@
 # Draft review runtime
 
+Terms: [Flow glossary](../../../../../../.context/glossary.md) and [product vocabulary](https://github.com/haowjy/meridian-flow-docs/blob/main/kb/wiki/vocab.md).
+
+## Start here
+
+- [review lifetime](../DraftReviewProvider.tsx)
+- [review toolbar](../ReviewBar.tsx)
+- [review widgets](../../../core/editor/extensions/review-changes/ReviewChangesExtension.ts)
+- [change navigation](../ReviewStepper.tsx)
+- [press and Undo](../usePressCommands.ts)
+- [account command journal](../../../client/draft-commands/draft-command-owner.ts)
+- [Changes list and notice](../../project/shell/sidebar/ChangesSource.tsx)
+- [page notice](../PageNotice.tsx)
+
 A document in Draft binds a fork even before that draft has edited it.
 A draft-only chapter forks over empty Live; see the
 [editor session contract](../../../core/editor/.context/CONTEXT.md).
@@ -22,13 +35,14 @@ only be applied or discarded as a chapter.
 
 ProseMirror reuses a widget's click handlers along with its DOM. Its key
 must include the comparison target and actions as well as drawn content,
-or a widget reused against another draft can still press Live. Take from
-another draft uses deterministic source provenance, not text equality: a
+or a widget reused against another draft can still press Live. **Take** copies a paragraph from another draft into the current draft. It uses
+the source block and draft IDs ([`takenBlockId`](../../../core/editor/extensions/review-changes/review-rows.ts)),
+not text equality: a
 repeat Take shouldn't duplicate a block and applying both drafts shouldn't
-merge their text into the same block. File comparison has no write actions.
+merge their text into the same block. Comparing with another file is read-only.
 
-Close on a last press; on a read that comes back empty, wait for the draft
-list too. A fork can look empty during sync. Step across chapters only
+Close when a press settles the document’s last change. If a read comes
+back empty, wait for the draft’s pending-document list too. A fork can look empty during sync. Step across chapters only
 against Live, landing on the preceding chapter's last change when stepping
 back across its boundary.
 
@@ -42,11 +56,11 @@ so a draft press can't run out of order. A Work press names the drafts the
 writer saw; it doesn't send a snapshot of pending rows. The server settles
 what's pending on the selected lists when it runs.
 
-Project in-flight and just-settled presses from the account journal, across
-tabs and reload. Keep an optimistic row hold until the on-screen lists
-successfully read after settlement; an older or failed read cannot put rows
+Project in-flight and just-settled presses from the account’s durable command
+journal, across tabs and reload. Keep affected rows hidden until the on-screen
+lists successfully read after settlement; an older or failed read cannot put rows
 back. Paragraph presses hide the change, not its document row. Counts use
-that same projection. A Changes notice belongs to its initiating Space and
+that same projection. A notice in the sidebar’s Changes list belongs to its initiating Space and
 counts Trash moves from replay, not click-time rows.
 
 ## A Work's drafts
@@ -65,11 +79,11 @@ after its answer. Notice Undo and editor Undo share the press, but dismissing
 a notice doesn't remove the editor step. The notice is tab-local and not
 restored after reload. Page notices follow a document and draft across panes;
 they end when no visible host shows it, not when one component unmounts.
-They never move the toolbar or manuscript. A removed address can repeat its
-removal reason but doesn't add another Undo.
+They never move the toolbar or manuscript. Opening the URL of a deleted or discarded document can show why it
+was removed but doesn’t add another Undo.
 
-Undo uses lists still eligible for that press and doesn't reconstruct cut
-history. A partial result on a reply uses the card's existing Undo or Redo
+Undo uses lists still eligible for that press and doesn’t reconstruct room history
+older than the compaction cutoff. A partial result on a reply uses the card's existing Undo or Redo
 surface. If an Apply's Undo withdraws an open chapter from Live, follow
 the draft that now holds it in the same pane. See
 [press states](state-machines.md) and [turn receipts](../../chat/.context/turn-edit-receipts.md).

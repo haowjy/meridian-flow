@@ -1,5 +1,14 @@
 # Document authority and schema admission
 
+Terms: [Flow glossary](../../../../../../.context/glossary.md) and [product vocabulary](https://github.com/haowjy/meridian-flow-docs/blob/main/kb/wiki/vocab.md).
+
+## Start here
+
+- [first text and replacement](../domain/markdown-document.ts)
+- [room writes](../adapters/drizzle-agent-room.ts)
+- [schema admission](../rooms/postgres-document-rooms.ts)
+- [write seam](../composition.ts)
+
 Room snapshots are the durable text, not a projection. A room with no rows reads empty;
 creating a document with no text needs no repair. A draft-only document starts over empty Live.
 A save need not rewrite a row whose committed version already covers the room's copy.
@@ -10,7 +19,7 @@ Seed only an empty room under the owner key. Copy and import can encode a bulk s
 before the transaction and install it at new IDs; no other writer can reach those rooms
 yet. The caller refreshes projections after commit.
 
-Use `domain/markdown-document.ts` and the persisted filetype for reads and replacements.
+Use [`domain/markdown-document.ts`](../domain/markdown-document.ts) and the persisted filetype for reads and replacements.
 A whole-file write follows the authorized ID, not the new occupant of its old address.
 Take the owner's key before reading the destination room; bind links and align the
 replacement against that same copy. Rebuilding the room instead would lose the unchanged

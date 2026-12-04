@@ -1,5 +1,14 @@
 # @meridian/loro-prosemirror
 
+Terms: [Flow glossary](../../.context/glossary.md) and [product vocabulary](https://github.com/haowjy/meridian-flow-docs/blob/main/kb/wiki/vocab.md).
+
+## Start here
+
+- [editor binding](src/sync-plugin.ts)
+- [document conversion](src/codec.ts)
+- [Undo](src/history.ts)
+- [room updates](src/room-imports.ts)
+
 Bind ProseMirror to `@meridian/document-model`.
 
 - Mount from the room's normalized read using the editor schema. Between

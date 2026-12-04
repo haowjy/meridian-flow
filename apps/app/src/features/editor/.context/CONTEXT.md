@@ -1,5 +1,15 @@
 # Editor host contracts
 
+Terms: [Flow glossary](../../../../../../.context/glossary.md) and [product vocabulary](https://github.com/haowjy/meridian-flow-docs/blob/main/kb/wiki/vocab.md).
+
+## Start here
+
+- [session binding](../SessionEditor.tsx)
+- [layout and paint](../EditorSurfaceFrame.tsx)
+- [chrome scope](../EditorChromeHost.tsx)
+- [surface policy](../editor-scope.tsx)
+- [connection feedback](../SyncStatus.tsx)
+
 ## Boundary and geometry
 
 One editor binds one room. Keep visible outcomes in the chrome registry;

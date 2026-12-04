@@ -1,7 +1,14 @@
 # Chat submission state machine
 
+## Start here
+
+- [durable journal](../store.ts)
+- [delivery and settlement](../driver.ts)
+- [account ownership](../owner.ts)
+- [stored composer words](../composer-document.ts)
+
 One message (or write-mode switch) the writer sent, from Send to the server's answer. Send
-writes it to a per-account journal in localStorage (`store.ts`), and `driver.ts` posts it from
+writes it to a per-account journal in localStorage ([`store.ts`](../store.ts)), and [`driver.ts`](../driver.ts) posts it from
 there. The record has no status field: its state is which of `posted`, `state: "rejected"`
 and `answer` are set. The rules are in [CONTEXT.md](CONTEXT.md).
 

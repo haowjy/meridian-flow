@@ -1,5 +1,14 @@
 # Project export
 
+Terms: [Flow glossary](../../../../../.context/glossary.md) and [product vocabulary](https://github.com/haowjy/meridian-flow-docs/blob/main/kb/wiki/vocab.md).
+
+## Start here
+
+- [preview and export](domain/project-export.ts)
+- [export paths](domain/export-layout.ts)
+- [link scope](domain/export-link-scope.ts)
+- [snapshot boundary](adapters/drizzle-export-snapshot.ts)
+
 Export reads live documents, not Work drafts. A request captures the inventory,
 canonical addresses and ahead settlements before reading any content. Layout
 and link spelling use that captured identity map for the whole ZIP, even if
@@ -23,7 +32,7 @@ files move while it streams. Mechanism, routes and preview:
   Folders come before files in naming, so a folder keeps a name it shares with a
   file.
 - Every ZIP entry is marked as made on Unix with a file mode, and a folder also
-  carries the MS-DOS directory bit (`streamZipEntries` in `server/shared/zip-stream.ts`).
+  carries the MS-DOS directory bit (`streamZipEntries` in [`server/shared/zip-stream.ts`](../../shared/zip-stream.ts)).
   macOS's `/usr/bin/unzip` reads an MS-DOS entry's name as code page 437, fails
   on any accented or emoji name, leaves the file out and exits 50.
 - The snapshot adapter takes a short repeatable-read snapshot, never a transaction
@@ -35,12 +44,12 @@ files move while it streams. Mechanism, routes and preview:
   `ObjectStorePort.getStream` into its zip entry.
 - Ordinary and model serialization must never use the export codec. Export owns
   `ExportLinkScope` and reads through `ExportDocumentReader`, adapted from
-  Collab's export read door in `lib/compose.ts`; Collab owns the codec, not
+  Collab's export read door in [`lib/compose.ts`](../../lib/compose.ts); Collab owns the codec, not
   archive policy.
 - The export codec writes wiki-style literals verbatim (wikilinks, embeds, callout
   markers, footnotes) so the folder reopens in a Markdown note app; everything else
   that could form a link stays escaped. Reparsing an export must find exactly the
   document's links.
 - The `meridian-export.json` marker's shape, filename, default area names and
-  parser live in `packages/contracts/src/export-marker.ts`; import (server and
+  parser live in [`packages/contracts/src/export-marker.ts`](../../../../../packages/contracts/src/export-marker.ts); import (server and
   app) reads it through that parser.

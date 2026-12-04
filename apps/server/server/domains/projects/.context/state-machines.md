@@ -1,5 +1,14 @@
 # Work state machines
 
+Terms: [Flow glossary](../../../../../../.context/glossary.md) and [product vocabulary](https://github.com/haowjy/meridian-flow-docs/blob/main/kb/wiki/vocab.md).
+
+## Start here
+
+- [archive transitions](../update-work.ts)
+- [Work removal](../delete-work.ts)
+- [restore](../domain/work-restore.ts)
+- [purge](../adapters/drizzle-work-purge.ts)
+
 Availability is separate from the model-owned status text. See the [lifecycle contracts](CONTEXT.md#lifecycle-contracts).
 
 ```mermaid

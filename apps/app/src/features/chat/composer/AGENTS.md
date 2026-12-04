@@ -1,8 +1,17 @@
 # Composer document model
 
+Terms: [Flow glossary](../../../../../../.context/glossary.md) and [product vocabulary](https://github.com/haowjy/meridian-flow-docs/blob/main/kb/wiki/vocab.md).
+
+## Start here
+
+- [editor boundary](Composer.tsx)
+- [durable message shape](../../../client/chat-submissions/composer-document.ts)
+- [composer copy](placeholders.ts)
+- [file ingress](use-file-drop.ts)
+
 Authored text, reference and skill atoms, and pending or failed uploads. This
 is the authoring boundary; admission and server authority live outside it. The
-model itself is `client/chat-submissions/composer-document.ts`, beside the
+model itself is [`client/chat-submissions/composer-document.ts`](../../../client/chat-submissions/composer-document.ts), beside the
 submission journal that persists it.
 
 - A reference is a standard Markdown link to a canonical URI. Rich HTML on the

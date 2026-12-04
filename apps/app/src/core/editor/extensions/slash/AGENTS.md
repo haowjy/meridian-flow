@@ -1,5 +1,12 @@
 # extensions/slash — the `/` lane specification
 
+## Start here
+
+- [suggestion lifetime](SlashCommandExtension.ts)
+- [trigger rules](slash-trigger.ts)
+- [insertion](slash-insertion.ts)
+- [available commands](slash-catalog.ts)
+
 The slash trigger predicate, insertion strategy table and host catalog over the
 shared suggestion mechanism. It owns no menu lifecycle or rendering.
 

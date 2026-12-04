@@ -39,5 +39,5 @@ and prints one line per check:
 | A fork empty for 30 days is deleted with its rows | `retireEmptyForks` reads it again, finds it empty since 40 days and deletes the row; the trigger takes its snapshots |
 | A pending fork read again stays, its flag fresh | Its `checked_at` moves, so the next pass does not read it again |
 
-Run it when `collab/rooms/`, fork retention, `shared/document-snapshots.ts` or the removal rule
-(`document-model`'s `removals.ts`) changes.
+Run it when [`collab/rooms/`](../..), fork retention, [`shared/document-snapshots.ts`](../../../../../shared/document-snapshots.ts) or the removal rule
+(`document-model`'s [`removals.ts`](../../../../../../../../packages/document-model/src/removals.ts)) changes.

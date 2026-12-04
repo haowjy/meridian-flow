@@ -1,5 +1,15 @@
 # Tree interactions
 
+Terms: [Flow glossary](../../../../../../../.context/glossary.md) and [product vocabulary](https://github.com/haowjy/meridian-flow-docs/blob/main/kb/wiki/vocab.md).
+
+## Start here
+
+- [tree rows](../ContextTreeRows.tsx)
+- [inline names](../EntryNameField.tsx)
+- [create targeting](../TreeCreationProvider.tsx)
+- [move and Copy destinations](../EntryDestinationPicker.tsx)
+- [drag ownership](../entry-drag/drag-session.ts)
+
 ## Shared nested rows
 
 Search filters visible ids with ancestor closure, not the replay. Move and

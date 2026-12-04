@@ -1,11 +1,21 @@
 # WebSocket handler state machines
 
+Terms: [Flow glossary](../../../../../.context/glossary.md) and [product vocabulary](https://github.com/haowjy/meridian-flow-docs/blob/main/kb/wiki/vocab.md).
+
+## Start here
+
+- [composition root](../compose.ts)
+- [thread socket](../ws-thread-handler.ts)
+- [room socket](../loro-ws-handler.ts)
+- [request authority](../auth-gate.ts)
+- [model caret](../agent-presence.ts)
+
 Two connection-local machines and one process-local agent caret per chat.
 
 ## Thread subscription, server half
 
 One thread subscription on one WebSocket peer (`ThreadSubscriptionLease.phase` in
-`ws-thread-handler.ts`). The client half is the
+[`ws-thread-handler.ts`](../ws-thread-handler.ts)). The client half is the
 [subscription in thread-client](../../../../../packages/thread-client/.context/state-machines.md).
 
 ```mermaid
@@ -27,7 +37,7 @@ stateDiagram-v2
 
 ## A joined `/ws/loro` room
 
-One room a socket has joined on `/ws/loro` (`loro-ws-handler.ts`; its state is the socket's
+One room a socket has joined on `/ws/loro` ([`loro-ws-handler.ts`](../loro-ws-handler.ts); its state is the socket's
 `Joined` entry): a document's `live:<doc>` or `fork:<draft>:<doc>`, or a tree list's
 `tree:project:<id>`, `tree:account:<id>`, `tree:work-scratch:<id>` or
 `tree:lineage-scratch:<id>` (`loroRoomName` in contracts). One socket holds many rooms, and
@@ -58,9 +68,9 @@ stateDiagram-v2
 
 ## An agent's caret
 
-One chat's agent as a peer in the room it last wrote in (`agent-presence.ts`, a `Chat` entry in
+One chat's agent as a peer in the room it last wrote in ([`agent-presence.ts`](../agent-presence.ts), a `Chat` entry in
 process memory), shown on every screen in that room through the presence relay
-(`loro-presence.ts`, which holds the server's own entries while no socket is on the room and
+([`loro-presence.ts`](../loro-presence.ts), which holds the server's own entries while no socket is on the room and
 re-sends them before peers time them out).
 
 ```mermaid

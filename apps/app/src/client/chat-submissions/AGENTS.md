@@ -1,5 +1,14 @@
 # client/chat-submissions
 
+Terms: [Flow glossary](../../../../../.context/glossary.md) and [product vocabulary](https://github.com/haowjy/meridian-flow-docs/blob/main/kb/wiki/vocab.md).
+
+## Start here
+
+- [durable journal](store.ts)
+- [delivery and settlement](driver.ts)
+- [account ownership](owner.ts)
+- [stored composer words](composer-document.ts)
+
 The account-stamped journal of unresolved chat submissions: the local witness
 that lets a reload reconcile or replay a displayed send
 ([send lifecycle][send]). `owner.ts` is the sole owner of writer rows, attempts,

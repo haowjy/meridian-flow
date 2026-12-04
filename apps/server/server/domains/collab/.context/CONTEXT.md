@@ -1,5 +1,15 @@
 # Collab contracts
 
+Terms: [Flow glossary](../../../../../../.context/glossary.md) and [product vocabulary](https://github.com/haowjy/meridian-flow-docs/blob/main/kb/wiki/vocab.md).
+
+## Start here
+
+- [domain wiring](../composition.ts)
+- [room writes](../adapters/drizzle-agent-room.ts)
+- [draft ownership](../adapters/drizzle-work-drafts.ts)
+- [edit history](../adapters/drizzle-document-edits.ts)
+- [room durability](../rooms/postgres-document-rooms.ts)
+
 Collab supplies rooms and persistence for the `@meridian/agent-edit` mutation core.
 [Document authority and schema](document-authority-and-schema.md) covers the Markdown door.
 [Model edits](model-edits.md), [press](press.md) and [reversal](reversal.md) cover commands.

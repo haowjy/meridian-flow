@@ -1,5 +1,13 @@
 # Meridian Flow — Agent Instructions
 
+Terms: [Flow glossary](.context/glossary.md) and [product vocabulary](https://github.com/haowjy/meridian-flow-docs/blob/main/kb/wiki/vocab.md).
+
+## Start here
+
+- [app rules](apps/app/AGENTS.md)
+- [server rules](apps/server/AGENTS.md)
+- [local gates](package.json)
+
 This codebase is yours: what it's for and how it's built are your call, and you'll keep building on it.
 
 ## Mission
@@ -66,8 +74,7 @@ context. See [Work][work].
 adapters. Use package public exports. Architecture:
 [.context/CONTEXT.md](.context/CONTEXT.md).
 
-**Shared runtime.** Code that other products use as well lives in the `meridian-runtime` repo
-(`../meridian-runtime`). It is one package published to npm as `@meridian-flow/runtime` (pinned in the pnpm catalog), with a
+**Shared runtime.** Code that other products use as well lives in the [`meridian-runtime` repository](https://github.com/haowjy/meridian-runtime). It is one package published to npm as `@meridian-flow/runtime` (pinned in the pnpm catalog), with a
 subpath entry per part: the model gateway (`@meridian-flow/runtime/gateway`), then the MCP client. Flow
 manages it from here. When Flow needs a change there, make it in that repo as its own PR, then move Flow
 onto the new version. Nothing specific to Flow goes in it, such as the models Flow offers, their

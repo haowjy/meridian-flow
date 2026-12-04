@@ -1,5 +1,15 @@
 # Delivery
 
+Terms: [Flow glossary](../../../../../../.context/glossary.md) and [product vocabulary](https://github.com/haowjy/meridian-flow-docs/blob/main/kb/wiki/vocab.md).
+
+## Start here
+
+- [delivery boundary](../loop/delivery/delivery-service.ts)
+- [run settlement](../loop/delivery/execution-settlement.ts)
+- [turn admission](../admission/user-turn-admission.ts)
+- [durable hand-back](../adapters/drizzle-hand-backs.ts)
+- [materialized context](../loop/turn-context-assembly.ts)
+
 The durable boundary between input and a run. See
 [run preparation][preparation] and [controls](controls.md).
 

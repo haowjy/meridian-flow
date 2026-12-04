@@ -1,5 +1,11 @@
 # A job worked under a lease
 
+## Start here
+
+- [run claim and expiry](../../apps/server/server/domains/runtime/adapters/drizzle-run-claim.ts)
+- [import claims and retries](../../apps/server/server/domains/import/adapters/drizzle-organize-queue.ts)
+- [import reveal and settlement](../../apps/server/server/domains/import/domain/organize/organizer.ts)
+
 Work that must be done by exactly one process at a time, and must survive that process dying.
 The job's state is a durable row. The worker holds a lease on it: a token and an expiry in the
 database's time. Nobody records that a worker died; its lease runs out.

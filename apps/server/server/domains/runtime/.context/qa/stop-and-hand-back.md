@@ -16,7 +16,7 @@ stop() { ./mf api POST "/api/threads/$T/stop" --json --data "{\"requestId\":\"$(
 ```
 
 Hold a reply open with a delayed mock, queue messages behind it, and read the
-inbox and turns with `tools/dev/psql`. A handed-back row has
+inbox and turns with [`tools/dev/psql`](../../../../../../../tools/dev/psql). A handed-back row has
 `delivered_at` set, no `delivered_by_turn_id`, and `handed_back_by` set. A row
 answered by a run has `delivered_by_turn_id` set.
 
@@ -35,7 +35,7 @@ SELECT id, role, status, execution_id FROM turns
 WHERE thread_id = '<T>' ORDER BY created_at;
 ```
 
-Read the database through this worktree's `tools/dev/psql`; do not infer the
+Read the database through this worktree's [`tools/dev/psql`](../../../../../../../tools/dev/psql); do not infer the
 decision from a background `send` exit code. Join every background send with
 `wait`. In the browser, repeat the same action with the Stop button and compare
 the composer and rows with `./mf thread view --json`.

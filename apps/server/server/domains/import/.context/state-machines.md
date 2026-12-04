@@ -1,5 +1,13 @@
 # Import state machines
 
+## Start here
+
+- [upload admission](../domain/receive-admission.ts)
+- [upload settlement](../domain/upload-service.ts)
+- [organize boundary](../domain/organize/organizer.ts)
+- [durable state](../adapters/drizzle-import-repository.ts)
+- [cleanup](../domain/maintenance-policy.ts)
+
 The organizer reveals the tree only once; see the [transaction contract](CONTEXT.md) and the [app import machine](../../../../../app/src/features/import/.context/state-machines.md).
 
 ## Import

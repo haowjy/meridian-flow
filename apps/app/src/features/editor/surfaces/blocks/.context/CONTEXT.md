@@ -1,5 +1,14 @@
 # Block movement contracts
 
+Terms: [Flow glossary](../../../../../../../../.context/glossary.md) and [product vocabulary](https://github.com/haowjy/meridian-flow-docs/blob/main/kb/wiki/vocab.md).
+
+## Start here
+
+- [movement surface](../BlockMovementSurface.tsx)
+- [pointer drag](../block-gesture.ts)
+- [drop targeting](../block-placement.ts)
+- [keyboard movement](../block-keymap.ts)
+
 Hold block identity across remote writes, not the child index. Pointer y is
 intent; read the seam from the rendered document again at drop. A move of a
 list item includes its descendants and keeps every moved block's id and text

@@ -1,5 +1,14 @@
 # Composer toolbar contracts
 
+Terms: [Flow glossary](../../../../../../../../.context/glossary.md) and [product vocabulary](https://github.com/haowjy/meridian-flow-docs/blob/main/kb/wiki/vocab.md).
+
+## Start here
+
+- [rendering](../ComposerToolbar.tsx)
+- [layout](../composer-toolbar-layout.ts)
+- [keyboard navigation](../composer-toolbar-navigation.ts)
+- [interaction state](../useComposerToolbarMachine.ts)
+
 Host migration between inline and overflow keeps the panel session and Content
 relationship, and changes neither domain state nor in-panel focus because width
 changed. During a nondismissible panel session, measurement keeps accepting

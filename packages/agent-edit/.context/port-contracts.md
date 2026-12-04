@@ -1,5 +1,14 @@
 # Port contracts
 
+Terms: [Flow glossary](../../../.context/glossary.md) and [product vocabulary](https://github.com/haowjy/meridian-flow-docs/blob/main/kb/wiki/vocab.md).
+
+## Start here
+
+- [edit orchestration](../src/integration.ts)
+- [codec boundary](../src/codec-types.ts)
+- [observation evidence](../src/document-observation.ts)
+- [frontier reads](../src/frontier.ts)
+
 ## `AgentEditRooms`
 
 Commit a batch and its Undo record in one transaction. Publish the caret only

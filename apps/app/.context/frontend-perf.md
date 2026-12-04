@@ -1,5 +1,12 @@
 # Frontend performance traps
 
+## Start here
+
+- [stable pane layout](../src/features/project/DesktopProject.tsx)
+- [editor mount](../src/features/editor/SessionEditor.tsx)
+- [turn rendering](../src/features/chat/AssistantTurn.tsx)
+- [streaming prose](../src/features/chat/StreamingText.tsx)
+
 ## Long-lived layouts
 
 `shouldReload: () => true` refetches the layout loader on every navigation,

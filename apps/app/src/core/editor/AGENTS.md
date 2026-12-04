@@ -1,5 +1,15 @@
 # Collaborative editor core
 
+Terms: [Flow glossary](../../../../../.context/glossary.md) and [product vocabulary](https://github.com/haowjy/meridian-flow-docs/blob/main/kb/wiki/vocab.md).
+
+## Start here
+
+- [room binding](document-session.ts)
+- [session ownership](document-session-registry-implementation.ts)
+- [unsent work holds](document-session-teardown-owner.ts)
+- [Undo ownership](editor-history.ts)
+- [extension ordering](extensions/meridian-extensions.ts)
+
 - Assemble collaborative extensions through createEditorExtensions. Node,
   mark and attribute changes must agree with @meridian/prosemirror-schema
   and the server Markdown adapter; the mirror test checks only names.

@@ -1,5 +1,11 @@
 # LLM Calls
 
+## Start here
+
+- [call lanes](../llm-calls/derive-llm-calls.ts)
+- [call view](../llm-calls/LlmCallsViewer.tsx)
+- [durable evidence feed](../trace/server-feed.ts)
+
 The pop-out joins metadata-only gateway lifecycle events with an explicit read of the
 canonical request sent to the model. Lifecycle polling stays independent from prompt
 capture: model-request content never enters lifecycle events, the trace store,

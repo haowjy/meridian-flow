@@ -1,5 +1,16 @@
 # Runtime state machines
 
+Terms: [Flow glossary](../../../../../../.context/glossary.md) and [product vocabulary](https://github.com/haowjy/meridian-flow-docs/blob/main/kb/wiki/vocab.md).
+
+## Start here
+
+- [run lease](../adapters/drizzle-run-claim.ts)
+- [ask continuation](../asks/ask-service.ts)
+- [turn admission](../admission/user-turn-admission.ts)
+- [spawn status](../spawn/child-run-coordinator.ts)
+- [wrap-up](../loop/compaction-phase.ts)
+- [labels](../tools/document-text.ts)
+
 A run is one stretch of the server working a chat; a turn is one history entry. See the [machine index](../../../../../../.context/state-machines/index.md).
 
 ## Turn status

@@ -1,5 +1,13 @@
 # @meridian/www
 
+## Start here
+
+- [landing film](src/features/landing/film.ts)
+- [stage geometry](src/features/landing/film-layout.ts)
+- [story copy](src/features/landing/story.ts)
+- [operator copy](src/features/legal/operator.tsx)
+- [landing route](src/routes/index.tsx)
+
 The public, unauthenticated marketing site. `@meridian/design-tokens` is the only
 workspace package it imports. A route that needs domain or runtime packages, or
 anything authenticated, belongs in `@meridian/app`.
@@ -12,13 +20,13 @@ origin as `MERIDIAN_APP_ORIGIN`; the deploy workflow passes the staging app's or
 ## Landing page
 
 - React renders the markup, so the prerendered page stacks without script.
-  `features/landing/film.ts` then writes that DOM frame by frame: typed text, `hidden`,
+  [`features/landing/film.ts`](src/features/landing/film.ts) then writes that DOM frame by frame: typed text, `hidden`,
   positions, labels. React only touches what its own render changes, so a component
   must never render a changing value into a node the film writes. A value the visitor
-  changes goes through `card-store.ts`, which the card, the prose and the product block
+  changes goes through [`card-store.ts`](src/features/landing/card-store.ts), which the card, the prose and the product block
   all read.
-- CSS owns placement: `film.css` lays out the stage in container units, and
-  `film-layout.ts` reads the result back. Don't compute geometry in script, or the first
+- CSS owns placement: [`film.css`](src/features/landing/film.css) lays out the stage in container units, and
+  [`film-layout.ts`](src/features/landing/film-layout.ts) reads the result back. Don't compute geometry in script, or the first
   paint and the film disagree. Script only draws the SVG curves between what CSS placed.
   The scenery is the exception: each layer draws itself every frame from the beats.
 - On a phone the stage is `100lvh`, as tall as the screen with Safari's address bar
@@ -30,25 +38,25 @@ origin as `MERIDIAN_APP_ORIGIN`; the deploy workflow passes the staging app's or
 - Anything that can run wider than a phone, such as a glow, sets `overflow-x: clip` on
   its own section. iOS Safari ignores that clip on `body` and zooms the whole page out
   to fit.
-- `timeline.ts` owns the beats and sections. A pause or a longer moment is a row in
+- [`timeline.ts`](src/features/landing/timeline.ts) owns the beats and sections. A pause or a longer moment is a row in
   `BEATS`, not a remapping of shares; split a beat whose parts need retiming on their
   own. A moment more than one scenery layer must agree on is a named cue there; where
-  the ground, beach and shore are lives in `ground.ts`. Stacking order is the `--z-*`
-  table on `.cine .stage` in `film.css`.
+  the ground, beach and shore are lives in [`ground.ts`](src/features/landing/ground.ts). Stacking order is the `--z-*`
+  table on `.cine .stage` in [`film.css`](src/features/landing/film.css).
   [`film.html`](src/features/landing/.context/film.html) maps the beats, cues and
   layers; update its arrays when you retime the film.
 - Colour comes from token roles. Night regions set `data-ui-theme="dark"` on
   themselves; the product block and question card sit outside them, on the light
-  root. Values no role covers go in `design-tokens/src/marketing.css`, or
-  `marketing-sky.ts` for the shader.
+  root. Values no role covers go in [`design-tokens/src/marketing.css`](../../packages/design-tokens/src/marketing.css), or
+  [`marketing-sky.ts`](../../packages/design-tokens/src/marketing-sky.ts) for the shader.
 - The film tells a fictional LitRPG serial's Prologue. Read
   [`features/landing/.context/story.md`](src/features/landing/.context/story.md)
-  for canon and the intended effect before changing copy in `story.ts`.
-- `ProductPlaceholder.tsx` is a drawing of the app, not the app. The page shows the
+  for canon and the intended effect before changing copy in [`story.ts`](src/features/landing/story.ts).
+- [`ProductPlaceholder.tsx`](src/features/landing/ProductPlaceholder.tsx) is a drawing of the app, not the app. The page shows the
   [target][target], so helpers run at once here and its phone tabs are simpler than the
   app's drawer; everything else in the drawing must be something the real product does
   at that point in the story. Real footage replaces its markup and
-  `product-placeholder.css`, and seeks in `createProductSlot`'s `set`.
+  [`product-placeholder.css`](src/features/landing/product-placeholder.css), and seeks in `createProductSlot`'s `set`.
 - Nothing here links to the app's `/`: signed out, that redirects back to this page.
   Sign in goes to `/login`, Start writing to `/signup`. Recipe:
   [signed-out redirects](.context/qa/signed-out-redirects.md).
@@ -58,7 +66,7 @@ origin as `MERIDIAN_APP_ORIGIN`; the deploy workflow passes the staging app's or
 `/privacy`, `/terms` and `/support` (`src/features/legal/`) state what the app does today, like
 `llms.txt`: when the app gains a provider, a service it sends writing to, a cookie or a kind of data, or billing changes, update
 the text in the same change. The operator's name, support email and effective date live only in
-`operator.tsx`; the date renders as a marked blank until the owner fills it. The operator is a sole
+[`operator.tsx`](src/features/legal/operator.tsx); the date renders as a marked blank until the owner fills it. The operator is a sole
 proprietor doing business as Meridian Flow, and the pages publish no postal address. The owner
 chose terms that commit him to as little as the law allows: no retention windows, notice periods,
 deletion deadlines, security or feature promises, and nothing either way about AI training. Don't

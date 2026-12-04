@@ -1,5 +1,16 @@
 # App editor runtime contracts
 
+Terms: [Flow glossary](../../../../../../.context/glossary.md) and [product vocabulary](https://github.com/haowjy/meridian-flow-docs/blob/main/kb/wiki/vocab.md).
+
+## Start here
+
+- [room binding](../document-session.ts)
+- [session ownership](../document-session-registry-implementation.ts)
+- [unsent work holds](../document-session-teardown-owner.ts)
+- [dropped typing notice](../../../client/account/account-lifetime.ts)
+- [Undo ownership](../editor-history.ts)
+- [extension ordering](../extensions/meridian-extensions.ts)
+
 ## Sessions and local copies
 
 One account owns one session per room. A fork reads through Live and must be
@@ -41,7 +52,7 @@ lands in Trash and comes back on Restore. Unknown rooms, stale schema, expired
 sign-in and dropped connections aren't proof that local edits will never land.
 Permanent room refusal discards only that room's refused incarnation and older
 copies; list purge discards the document's copies. Report dropped words with
-one “Couldn't save” pill, no words or Copy. Deletions or formatting alone
+one “Couldn’t save” pill without the text or a Copy button. Deletions or formatting alone
 don't raise a pill. A copy without a saved mark counts as marking nothing.
 
 ### Undeliverable edits (a room admitted read-only, or ended below its history)

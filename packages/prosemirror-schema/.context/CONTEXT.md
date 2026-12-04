@@ -1,5 +1,14 @@
 # @meridian/prosemirror-schema — structural contract
 
+Terms: [Flow glossary](../../../.context/glossary.md) and [product vocabulary](https://github.com/haowjy/meridian-flow-docs/blob/main/kb/wiki/vocab.md).
+
+## Start here
+
+- [schema fence](../src/collab-schema-version.ts)
+- [block identity](../src/block-id.ts)
+- [nesting attributes](../src/nesting.ts)
+- [empty document](../src/empty-document.ts)
+
 ## Why parity matters
 
 The server never renders TipTap DOM, but it parses, diffs, mirrors and serializes the same

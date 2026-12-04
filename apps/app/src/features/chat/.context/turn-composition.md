@@ -1,5 +1,14 @@
 # features/chat — Process/Text/Artifact composition model
 
+Terms: [Flow glossary](../../../../../../.context/glossary.md) and [product vocabulary](https://github.com/haowjy/meridian-flow-docs/blob/main/kb/wiki/vocab.md).
+
+## Start here
+
+- [turn layout](../AssistantTurn.tsx)
+- [tool disclosure](../ToolRow.tsx)
+- [artifact presentation](../ArtifactGrid.tsx)
+- [scrolling container](../TurnList.tsx)
+
 Partition on ordered block type, not streaming or settlement. Process groups
 visible reasoning and tools in a default-collapsed fold; prose and artifacts stay
 visible. Hidden protocol rows drop rather than fold, but a refused invocation
@@ -41,7 +50,7 @@ The app and CLI read run state through the shared thread-client selectors.
 
 Tool rows that call writes show edits in Draft and direct mode alike.
 
-`tool-renderers.tsx` keys must be real runtime tool names; a renamed tool
+[`tool-renderers.tsx`](../tool-renderers.tsx) keys must be real runtime tool names; a renamed tool
 silently falls through to the default, so check keys when either side changes.
 Unknown tools show a humanized name only, never arguments or paths. Inline
 expansions show curated result rows, stream tails, or plain output, never raw

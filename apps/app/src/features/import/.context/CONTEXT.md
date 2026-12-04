@@ -1,5 +1,13 @@
 # Import contracts
 
+## Start here
+
+- [client import lifetime](../import-coordinator.ts)
+- [visible progress](../import-presentation.ts)
+- [Continue checks](../match-continue.ts)
+- [tree placement](../pending-roots.ts)
+- [upload state](../upload-attempt.ts)
+
 See [AGENTS.md](../AGENTS.md) for upload and reveal ownership. Loose files and
 routed exports don't have pending folder roots.
 

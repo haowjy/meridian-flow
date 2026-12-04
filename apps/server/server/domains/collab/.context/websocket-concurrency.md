@@ -1,5 +1,13 @@
 # WebSocket concurrency and durability
 
+Terms: [Flow glossary](../../../../../../.context/glossary.md) and [product vocabulary](https://github.com/haowjy/meridian-flow-docs/blob/main/kb/wiki/vocab.md).
+
+## Start here
+
+- [socket update boundary](../../../lib/loro-ws-handler.ts)
+- [room ownership](../rooms/postgres-document-rooms.ts)
+- [model room writes](../adapters/drizzle-agent-room.ts)
+
 An Ack means **imported**, not persisted. A tab retains its update and exchanges it
 again if the next Join finds the server lacks it. The browser can drop its saved copy
 only using saved versions, not Acks. This distinction matters when an unsaved batch

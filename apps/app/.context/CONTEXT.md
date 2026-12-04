@@ -1,5 +1,15 @@
 # App contracts
 
+Terms: [Flow glossary](../../../.context/glossary.md) and [product vocabulary](https://github.com/haowjy/meridian-flow-docs/blob/main/kb/wiki/vocab.md).
+
+## Start here
+
+- [build and watch](../vite.config.ts)
+- [account boundary](../src/routes/_authenticated.tsx)
+- [provider ownership](../src/client/account/account-composition.tsx)
+- [submission ownership](../src/client/chat-submissions/owner.ts)
+- [route defaults](../src/router.tsx)
+
 ## Browser records
 
 Feature parsers treat invalid, old-format and wrong-account records as absent rather
@@ -82,7 +92,7 @@ rather than swapping in a remembered default.
 
 ## Authenticated shell and settings
 
-The account lifetime builds from `client/` and `core/` only. Keep the account hooks
+The account lifetime builds from [`client/`](../src/client) and [`core/`](../src/core) only. Keep the account hooks
 outside the modules that build its providers to avoid an import cycle. Account
 replacement fences the old lifetime synchronously; don't wait for rehydration to paint.
 

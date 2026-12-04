@@ -1,5 +1,11 @@
 # Load status
 
+## Start here
+
+- [Live document binding](../../apps/app/src/features/project/context/use-live-document-binding.ts)
+- [upload token states](../../apps/app/src/core/uploads/upload-store.ts)
+- [route load failure](../../apps/app/src/components/app/LoadFailure.tsx)
+
 Something fetched or opened once and then shown. It is drawn once here; a page beside the
 code mentions it only when it adds a rule.
 

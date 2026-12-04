@@ -1,5 +1,14 @@
 # Runtime recovery
 
+Terms: [Flow glossary](../../../../../../.context/glossary.md) and [product vocabulary](https://github.com/haowjy/meridian-flow-docs/blob/main/kb/wiki/vocab.md).
+
+## Start here
+
+- [command repair](../loop/command-recovery.ts)
+- [lease ownership](../adapters/drizzle-run-claim.ts)
+- [child report repair](../spawn/orphan-report-repair.ts)
+- [handoff recovery](../handoff/brief-service.ts)
+
 See [process death](https://github.com/haowjy/meridian-flow-docs/blob/main/kb/wiki/chat/runtime.md#process-death-ends-in-flight-turns).
 
 ## Placeholder and run repair

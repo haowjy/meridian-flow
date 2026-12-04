@@ -1,5 +1,14 @@
 # File access
 
+Terms: [Flow glossary](../../../../../../.context/glossary.md) and [product vocabulary](https://github.com/haowjy/meridian-flow-docs/blob/main/kb/wiki/vocab.md).
+
+## Start here
+
+- [access rules](../domain/policy.ts)
+- [policy facts](../adapters/drizzle-file-facts.ts)
+- [write admission](../edit-admission.ts)
+- [bound edit grants](../edit-confirmation.ts)
+
 Routes, tools and rooms use this domain for grants; project membership is
 not enough. The [file policy] and [agent permission] define who can read and
 write. Keep denial copy at the caller, not in the grant.

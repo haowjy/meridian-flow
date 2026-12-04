@@ -7,7 +7,7 @@ manuscript in the Editor.
 A normal document has no fence. For a visual probe, supply a fixture
 `snapshot.schemaFence` (a `client-superseded` fence) to `ActiveSessionEditorView`
 before editability is derived. Use a local, uncommitted wrapper in
-`SessionEditor.tsx` switched by a `localStorage` key; do not change stored
+[`SessionEditor.tsx`](../../SessionEditor.tsx) switched by a `localStorage` key; do not change stored
 documents or commit the fixture.
 
 Check at a wide Editor (1280px), the side panel, and a 390px phone width:

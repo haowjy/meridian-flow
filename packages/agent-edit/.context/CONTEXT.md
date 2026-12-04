@@ -1,5 +1,14 @@
 # Agent-edit contracts
 
+Terms: [Flow glossary](../../../.context/glossary.md) and [product vocabulary](https://github.com/haowjy/meridian-flow-docs/blob/main/kb/wiki/vocab.md).
+
+## Start here
+
+- [edit boundary](../src/integration.ts)
+- [target resolution](../src/resolver/resolve.ts)
+- [applying resolved edits](../src/apply/apply-edits.ts)
+- [model observations](../src/frontier.ts)
+
 - [Port contracts](port-contracts.md) for hosts.
 - [Write architecture](write-architecture.md) for targeting and lowering.
 - [Link identity](link-correspondence.md) for Markdown ingress.

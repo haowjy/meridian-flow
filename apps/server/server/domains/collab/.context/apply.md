@@ -1,5 +1,13 @@
 # Tree Apply
 
+Terms: [Flow glossary](../../../../../../.context/glossary.md) and [product vocabulary](https://github.com/haowjy/meridian-flow-docs/blob/main/kb/wiki/vocab.md).
+
+## Start here
+
+- [tree Apply and Undo](../adapters/drizzle-apply-tree.ts)
+- [press transaction](../adapters/drizzle-press.ts)
+- [record selection](../../../../../../packages/project-tree/src/apply.ts)
+
 A document press selects its own pending records and earlier changes they depend on. A
 drafted folder delete counts only if it took the document along. Keep the prerequisites
 that make a Work-created ancestor stand as it did when the selected record was drafted;

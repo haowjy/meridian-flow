@@ -1,6 +1,14 @@
 # Sidebar version: the Live/Draft chip
 
-The sidebar's version chip (`TreeVersionChip` in `SourcesBody.tsx`) switches the Space,
+Terms: [Flow glossary](../../../../../../.context/glossary.md) and [product vocabulary](https://github.com/haowjy/meridian-flow-docs/blob/main/kb/wiki/vocab.md).
+
+## Start here
+
+- [sidebar version controls](../shell/sidebar/SourcesBody.tsx)
+- [stored sidebar version](../../../client/project-shell/store.ts)
+- [draft rows](../shell/sidebar/ChangesSource.tsx)
+
+The sidebar's version chip (`TreeVersionChip` in [`SourcesBody.tsx`](../shell/sidebar/SourcesBody.tsx)) switches the Space,
 attached Space, and Personal Space (`Your files`) trees between Live and the picked
 Work's draft. Scratch and `~/.mars/` stay Live. The document chip uses the same menu
 components, but changes only the page. See the [project shell rule](CONTEXT.md).
@@ -8,7 +16,7 @@ components, but changes only the page. See the [project shell rule](CONTEXT.md).
 ## State
 
 - **Choice** (`live` | `draft`): kept per account and project in this browser tab and
-  seeded from the device (`client/project-shell/store.ts`, `tree-version`). Only sidebar
+  seeded from the device ([`client/project-shell/store.ts`](../../../client/project-shell/store.ts), `tree-version`). Only sidebar
   version commands, explicit Work picks, and the draft dock's Show more reveal write it.
 - **Offered**: the picked Work has a draft that can be shown: its draft catalog is loaded,
   or the draft has pending changes. With no picked Work there is no draft to show.

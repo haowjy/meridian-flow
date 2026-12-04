@@ -1,5 +1,13 @@
 # Chat state machines
 
+Terms: [Flow glossary](../../../../../../.context/glossary.md) and [product vocabulary](https://github.com/haowjy/meridian-flow-docs/blob/main/kb/wiki/vocab.md).
+
+## Start here
+
+- [Work binding](../ComposerWorkControl.tsx)
+- [queued controls](../thread-controls/thread-controls.ts)
+- [derived chats](../derivation/derive-conversation.ts)
+
 The chat feature's own machines. Product words are in the
 [glossary](../../../../../../.context/glossary.md). The states a turn and a run go through are
 the server's:
@@ -42,7 +50,7 @@ old Work. There is no extra binding cursor, retry loop, or ordering handshake.
 
 One compaction request or write-mode switch the writer made while a reply was running, so
 it waits in the queue
-(`controlsReducer` in `thread-controls/thread-controls.ts`). An entry has two independent
+(`controlsReducer` in [`thread-controls/thread-controls.ts`](../thread-controls/thread-controls.ts)). An entry has two independent
 parts: sending it, and withdrawing it.
 
 ```mermaid
@@ -72,7 +80,7 @@ predate admission. See [queued compaction](compaction-surfaces.md#queued-command
 ## Fork and handoff creation
 
 A chat created from another one, shown before the server has it (`DerivationStatus` in
-`derivation/derive-conversation.ts`). A fork keeps the conversation up to a chosen turn; a
+[`derivation/derive-conversation.ts`](../derivation/derive-conversation.ts)). A fork keeps the conversation up to a chosen turn; a
 handoff starts fresh from a brief the model writes about the old chat. The writer is taken to the new chat first; see
 [fork-and-handoff.md](fork-and-handoff.md).
 

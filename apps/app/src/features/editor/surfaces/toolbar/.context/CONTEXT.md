@@ -1,5 +1,13 @@
 # Toolbar contracts
 
+Terms: [Flow glossary](../../../../../../../../.context/glossary.md) and [product vocabulary](https://github.com/haowjy/meridian-flow-docs/blob/main/kb/wiki/vocab.md).
+
+## Start here
+
+- [toolbar surface](../DocumentToolbar.tsx)
+- [command catalog](../toolbar-commands.ts)
+- [action feedback](../ToolbarButton.tsx)
+
 Keep a stable control order. A refused control greys with its reason while
 remaining focusable and hoverable; native disabled would hide the tooltip.
 Active state is still meaningful in read-only mode. Return focus to the

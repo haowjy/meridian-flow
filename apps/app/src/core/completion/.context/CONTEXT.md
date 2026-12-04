@@ -1,5 +1,12 @@
 # Completion contracts
 
+## Start here
+
+- [browse references](../reference-browser.ts)
+- [reference rules](../reference-policy.ts)
+- [suggestion lifecycle](../suggestion-driver.ts)
+- [keyboard selection](../suggestion-menu-store.ts)
+
 ## Browser projection
 
 Other Works remain authority rows until opened. The host retains their trees,

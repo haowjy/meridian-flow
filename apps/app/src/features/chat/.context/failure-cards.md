@@ -1,8 +1,16 @@
 # Chat failure cards
 
+Terms: [Flow glossary](../../../../../../.context/glossary.md) and [product vocabulary](https://github.com/haowjy/meridian-flow-docs/blob/main/kb/wiki/vocab.md).
+
+## Start here
+
+- [failure surfaces](../ChatCards.tsx)
+- [wording](../chat-card-copy.ts)
+- [transcript announcements](../TranscriptNotice.tsx)
+
 `chatCards` (`@meridian/thread-client`) decides which card exists, its copy key, its
-action and its anchor. `ChatCards.tsx` draws each card and decides nothing;
-`chat-card-copy.ts` words it. Who sees a failure and for how long is in
+action and its anchor. [`ChatCards.tsx`](../ChatCards.tsx) draws each card and decides nothing;
+[`chat-card-copy.ts`](../chat-card-copy.ts) words it. Who sees a failure and for how long is in
 [Failures](https://github.com/haowjy/meridian-flow-docs/blob/main/kb/wiki/product/failures.md).
 
 A running subagent's failed Stop is the exception: its transcript card draws

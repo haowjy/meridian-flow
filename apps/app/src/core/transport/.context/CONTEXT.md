@@ -1,5 +1,13 @@
 # Client transport seams
 
+Terms: [Flow glossary](../../../../../../.context/glossary.md) and [product vocabulary](https://github.com/haowjy/meridian-flow-docs/blob/main/kb/wiki/vocab.md).
+
+## Start here
+
+- [room protocol and acknowledgement](../loro-room-transport.ts)
+- [connection state](../sync-status.ts)
+- [browser signals](../connectivity-hints.ts)
+
 ## The document room on `loro-protocol`
 
 The cookie can change accounts during a tab's lifetime. Join auth names the

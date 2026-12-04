@@ -1,5 +1,11 @@
 # features/billing
 
+## Start here
+
+- [billing surface](BillingPage.tsx)
+- [extra usage](ExtraUsagePicker.tsx)
+- [checkout return](useCheckoutReturn.ts)
+
 The client projects neither credits nor balance. Stripe owns payment truth and
 the server `CreditLedger` owns balances and transactions. Writers see credits only
 (`format.ts` formats the server's whole numbers); dollars show only where money is

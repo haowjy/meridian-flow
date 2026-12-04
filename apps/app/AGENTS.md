@@ -1,5 +1,18 @@
 # @meridian/app
 
+Terms: [Flow glossary](../../.context/glossary.md) and [product vocabulary](https://github.com/haowjy/meridian-flow-docs/blob/main/kb/wiki/vocab.md).
+
+## Start here
+
+- [authenticated route](src/routes/_authenticated.tsx)
+- [`AccountComposition`](src/client/account/account-composition.tsx)
+- [list rows](src/components/ui/list-row.tsx)
+- [picker behavior](src/components/ui/picker.tsx)
+- [`IconButton`](src/components/ui/icon-button.tsx)
+- [`notifyFailure`](src/components/app/failure-toast.tsx)
+- [`EditorNoticePill`](src/features/editor/chrome/EditorNotice.tsx)
+- [`defaultErrorComponent`](src/router.tsx)
+
 The authenticated writing workspace: a thin React/TanStack Start shell over
 client contracts, stores and server-owned runtime behavior.
 
@@ -10,22 +23,22 @@ client contracts, stores and server-owned runtime behavior.
 - New persistent state picks a tier before it ships ([state tiers][state-tiers]).
 - Choose a command's lifecycle before wiring it ([writer commands][commands]).
   A command the server may not have received is a kind on the command driver
-  (`client/commands/`, `@meridian/command-driver`), as Work commands and renames are: the
+  ([`src/client/commands/`](src/client/commands/), `@meridian/command-driver`), as Work commands and renames are: the
   driver delivers it, the domain projects its unsettled records over its own data. The
   actions not moved yet are listed in [a command that may have landed][may-have-landed].
-- `/_authenticated` mounts one unconditional provider tree, `AccountComposition`
-  (`client/account/`). Gating a provider by
+- Keep the [authenticated route](src/routes/_authenticated.tsx) provider tree,
+  [`AccountComposition`](src/client/account/account-composition.tsx), unconditional. Gating a provider by
   pathname drops `ThreadStoreProvider` during transitions.
-- When a shadcn primitive fits, adopt or extend its API in `components/ui/` and
+- When a shadcn primitive fits, adopt or extend its API in [`src/components/ui/`](src/components/ui/) and
   keep any deviation local. Product-specific density stays at the usage site
   until it recurs.
-- A new line the writer clicks in a list is a `ListRow` (`components/ui/list-row.tsx`): it
+- A new line the writer clicks in a list is a [`ListRow`](src/components/ui/list-row.tsx): it
   owns height, fills, focus ring, the current look and the leading `icon` slot, and its list
   owns the inset. The line that stands in for the rows (loading, empty, no matches) is
   `ListLine` beside it, inside the same inset. Drop handlers go through `frameProps`, actions through `menu`,
   rename in place through `ListRowField`.
 - A new list the writer picks one thing from (a Work, an Agent, a chat) is built from
-  `components/ui/picker.tsx`, which owns its keys and ARIA; its rows are
+  [`Picker`](src/components/ui/picker.tsx), which owns its keys and ARIA; its rows are
   `<li><ListRow density="menu" /></li>`. A menu of actions
   stays a Radix `DropdownMenu`.
 - Icon-only controls use `IconButton`'s tooltip. A tooltip shouldn't overlap the
@@ -46,10 +59,9 @@ client contracts, stores and server-owned runtime behavior.
   fail the same way ("Couldn't import" with "Too many imports"). No pill when the screen
   already shows the state, the thing settles by itself, or the writer has nothing to do about it.
   The only other pills are the editor's: "Copied" and "Downloaded" for a verb that leaves nothing
-  on screen, and "Passage changed". A pill never carries words or a Copy:
-  what could not be saved is lost, and the pill says so. A drag hint at the pointer is not a pill: it says why that spot refuses
+  on screen, and "Passage changed". For dropped typing, say "Couldn’t save". Don’t put the lost text or a Copy button in the pill. A drag hint at the pointer is not a pill: it says why that spot refuses
   ("Can't put that inside code"), so the writer can pick another.
-- A route that fails to load shows `LoadFailure` ("Couldn’t open this page", Retry, Reload page),
+- A route that fails to load shows [`LoadFailure`](src/components/app/LoadFailure.tsx) ("Couldn’t open this page", Retry, Reload page),
   the router's `defaultErrorComponent`; a route sets its own `errorComponent` only to name what
   failed in the title. A pane inside the project says "Couldn’t open this." with Retry.
 - A list row is one line until it has something to say

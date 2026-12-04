@@ -1,5 +1,12 @@
 # Remote MCP contracts
 
+## Start here
+
+- [connection writes](../domain/connection-service.ts)
+- [status checks](../domain/connection-checks.ts)
+- [tool selection](../domain/connection-tools.ts)
+- [pinned tools](../domain/connection-bake.ts)
+
 The shared MCP client owns the protocol. Flow owns connection names, settings
 and pins; use `resolveByName` for both settings and prompt resolution so a
 project name shadows the same account name consistently.
@@ -17,7 +24,7 @@ Ciphertext is bound to the connection and account; never send tokens to the
 browser or logs. Losing the encryption key requires writers to reenter tokens.
 
 Use the shared public-address fetch seam. Rewording a refusal in
-`lib/mcp-client.ts` can break the matcher in `domain/connection-checks.ts`
+[`lib/mcp-client.ts`](../../../lib/mcp-client.ts) can break the matcher in [`domain/connection-checks.ts`](../domain/connection-checks.ts)
 until the runtime client exposes a typed refusal. Keep outbound HTTP/1.1:
 an aborted HTTP/2 request can leave an orphan stream whose idle close throws.
 

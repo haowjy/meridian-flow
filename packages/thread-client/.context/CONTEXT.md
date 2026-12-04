@@ -1,5 +1,15 @@
 # Shared thread client contracts
 
+Terms: [Flow glossary](../../../.context/glossary.md) and [product vocabulary](https://github.com/haowjy/meridian-flow-docs/blob/main/kb/wiki/vocab.md).
+
+## Start here
+
+- [socket lifetime](../src/socket/socket-lifecycle.ts)
+- [subscription catch-up](../src/socket/ws-thread-subscription.ts)
+- [Stop and hand-back](../src/hand-back/operation.ts)
+- [run projection](../src/run-state/run-state-view.ts)
+- [message references](../src/message/occurrences.ts)
+
 ## Transcript view model
 
 - The transcript is not a log. A Retry replaces the failure it names, even in

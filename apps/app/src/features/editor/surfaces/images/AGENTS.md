@@ -1,5 +1,11 @@
 # surfaces/images
 
+## Start here
+
+- [mounted ingress](ImageIngressRuntime.tsx)
+- [upload overlays](ImageIngressOverlay.tsx)
+- [lifecycle rules](../../../../core/editor/images/image-workflow.ts)
+
 The app's half of image ingress: `ImageIngressRuntime` registers the upload and
 fetch-bytes ports; `ImageIngressOverlay`, a chrome surface, shows anything the writer sees.
 

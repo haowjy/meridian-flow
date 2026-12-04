@@ -1,5 +1,14 @@
 # Composer — contracts
 
+Terms: [Flow glossary](../../../../../../../.context/glossary.md) and [product vocabulary](https://github.com/haowjy/meridian-flow-docs/blob/main/kb/wiki/vocab.md).
+
+## Start here
+
+- [editor boundary](../Composer.tsx)
+- [durable message shape](../../../../client/chat-submissions/composer-document.ts)
+- [composer copy](../placeholders.ts)
+- [file ingress](../use-file-drop.ts)
+
 - A reference's destination is `spellDocumentHref(null, uri)`, not the raw URI, so
   `#` or `%` in a name stays part of the address. A copied occurrence doesn't own
   the source draft's upload lifecycle.

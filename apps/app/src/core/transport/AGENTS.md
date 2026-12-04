@@ -1,5 +1,13 @@
 # core/transport — Client transport seams
 
+Terms: [Flow glossary](../../../../../.context/glossary.md) and [product vocabulary](https://github.com/haowjy/meridian-flow-docs/blob/main/kb/wiki/vocab.md).
+
+## Start here
+
+- [room protocol and acknowledgement](loro-room-transport.ts)
+- [connection state](sync-status.ts)
+- [browser signals](connectivity-hints.ts)
+
 Browser transport for collaborative documents (`loro-room-transport.ts`, on
 `loro-protocol` over `/ws/loro`) and thread socket adapters. The thread socket client lives
 in `@meridian/thread-client`.

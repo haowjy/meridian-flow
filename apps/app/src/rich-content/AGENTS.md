@@ -1,5 +1,12 @@
 # rich-content
 
+## Start here
+
+- [rich rendering](Markdown.tsx)
+- [incremental parsing](markdown-parse-session.ts)
+- [worker boundary](markdown-stream-service.ts)
+- [writer references](reference-occurrences.ts)
+
 `Markdown` renders through `DocumentMarkdown`: the shared markup codec and a React
 walker, with no editor instance ([chat transcript][chat-rendering]).
 

@@ -1,5 +1,14 @@
 # Request assembly and the frozen prefix
 
+Terms: [Flow glossary](../../../../../../.context/glossary.md) and [product vocabulary](https://github.com/haowjy/meridian-flow-docs/blob/main/kb/wiki/vocab.md).
+
+## Start here
+
+- [request preparation](../loop/request-preparation.ts)
+- [prompt lifetime](../loop/begin-prompt-epoch.ts)
+- [context assembly](../loop/context-builder.ts)
+- [history and references](../loop/turn-context-assembly.ts)
+
 See [frozen prefix and cache warmth][prefix].
 
 ## Bound Agent and prompt

@@ -1,5 +1,13 @@
 # client/recents
 
+Terms: [Flow glossary](../../../../../.context/glossary.md) and [product vocabulary](https://github.com/haowjy/meridian-flow-docs/blob/main/kb/wiki/vocab.md).
+
+## Start here
+
+- [device recents](store.ts)
+- [record a presented document](../../features/project/context/use-record-opened-document.ts)
+- [server recents](../query/useRecentDocuments.ts)
+
 Device-local account continuity for recently opened documents. It is not a cache
 or sync engine.
 

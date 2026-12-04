@@ -1,5 +1,17 @@
 # @meridian/project-tree
 
+Terms: [Flow glossary](../../.context/glossary.md) and [product vocabulary](https://github.com/haowjy/meridian-flow-docs/blob/main/kb/wiki/vocab.md).
+
+## Start here
+
+- [record vocabulary](src/record.ts)
+- [standing and names](src/replay.ts)
+- [`admit`](src/admission.ts)
+- [`applyDraft` and `restoreDiscard`](src/apply.ts)
+- [`undoReports` and `takeBackAll`](src/undo.ts)
+- [`writable` and `readStored`](src/validate.ts)
+- [named replay cases](src/casebook.test.ts)
+
 Shared replay, writes and settlement for the project tree. This package knows
 no database or access rules.
 

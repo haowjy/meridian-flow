@@ -1,5 +1,12 @@
 # @meridian/prosemirror-schema
 
+## Start here
+
+- [schema fence](src/collab-schema-version.ts)
+- [block identity](src/block-id.ts)
+- [nesting attributes](src/nesting.ts)
+- [empty document](src/empty-document.ts)
+
 The shared ProseMirror structural contract for the TipTap/Loro editor and server
 collab code. DOM and editor runtime behavior live outside it.
 

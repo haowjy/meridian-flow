@@ -1,5 +1,14 @@
 # Link surfaces
 
+Terms: [Flow glossary](../../../../../../../../.context/glossary.md) and [product vocabulary](https://github.com/haowjy/meridian-flow-docs/blob/main/kb/wiki/vocab.md).
+
+## Start here
+
+- [chrome entry](../LinkSurfaces.tsx)
+- [link actions](../LinkMenu.tsx)
+- [project boundary](../ProjectLinkRuntime.tsx)
+- [surface state](../useLinkSurface.ts)
+
 The href spells a holder-free stored address. Resolve input through Address,
 not by guessing the mount from the spelling. Relative resolution and the
 reference catalog must use the same holder URI; Work scopes bare Scratch

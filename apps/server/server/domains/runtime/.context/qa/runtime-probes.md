@@ -90,7 +90,7 @@ compaction continues normally.
 ## RP-4: Proactive autocompaction and byte-stable continuation
 
 An Agent file has no compaction field, so the trigger is the default: 90% of the model's
-usable input window (`loop/compaction/trigger.ts`; for `mock-llm-v1`, about 111,000 of its
+usable input window ([`compactionTrigger`](../../loop/turn-context-assembly.ts); for `mock-llm-v1`, about 111,000 of its
 128,000-token window). Cross it with history on the setup thread, then send two more
 messages. An argument over about 128 KB fails (`Argument list too long`), so send the
 history as several messages:

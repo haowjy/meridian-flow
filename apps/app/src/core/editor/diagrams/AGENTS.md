@@ -1,5 +1,12 @@
 # core/editor/diagrams — provider catalog and safe rendering
 
+## Start here
+
+- [provider catalog](diagram-providers.ts)
+- [Mermaid boundary](mermaid-render.ts)
+- [SVG admission](sanitized-svg.ts)
+- [render surface](DiagramBody.tsx)
+
 The catalog of diagram languages, provider render state and the sanitized SVG
 boundary. What a provider owes is in `diagram-providers.ts`.
 

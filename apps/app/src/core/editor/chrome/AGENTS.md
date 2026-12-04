@@ -1,5 +1,13 @@
 # core/editor/chrome — headless chrome kernel
 
+## Start here
+
+- [extension boundary](ChromeKernelExtension.ts)
+- [context priority](context-claims.ts)
+- [Escape ordering](esc-chain.ts)
+- [key routing](keymap.ts)
+- [surface registration](editor-chrome.ts)
+
 Editor-wide control-surface policy: context claims, the Escape chain, key scopes,
 hover approach and gesture suppression. React surfaces live in
 [`features/editor/chrome/`](../../../features/editor/chrome/AGENTS.md).

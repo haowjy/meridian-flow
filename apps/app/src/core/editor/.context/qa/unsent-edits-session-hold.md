@@ -1,6 +1,6 @@
 # Live sessions hold unsent edits
 
-The live registry (`document-session-registry-implementation.ts`) keeps a session with
+The live registry ([`document-session-registry-implementation.ts`](../../document-session-registry-implementation.ts)) keeps a session with
 unacknowledged edits after its last host leaves, until the server acknowledges them or
 an exit applies: the room was reset or admitted read-only, the document was
 removed or access revoked, the account's session ends, or it has stayed connected for 10 minutes without an acknowledgement (offline time does not count). The exits

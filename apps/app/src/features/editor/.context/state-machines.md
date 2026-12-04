@@ -1,5 +1,13 @@
 # Editor feature state machines
 
+## Start here
+
+- [session binding](../SessionEditor.tsx)
+- [layout and paint](../EditorSurfaceFrame.tsx)
+- [chrome scope](../EditorChromeHost.tsx)
+- [surface policy](../editor-scope.tsx)
+- [connection feedback](../SyncStatus.tsx)
+
 ## Sync pill outage phase
 
 The pill follows [document session](../../../core/editor/.context/state-machines.md) snapshots.

@@ -1,6 +1,14 @@
 # Server contracts
 
-Bind production services in `server/lib/compose.ts`; routes consume
+## Start here
+
+- [authentication](../server/lib/auth-gate.ts)
+- [route setup](../server/lib/app.ts)
+- [composition root](../server/lib/compose.ts)
+- [document sockets](../server/lib/loro-ws-handler.ts)
+- [build and watch](../nitro.config.ts)
+
+Bind production services in [`server/lib/compose.ts`](../server/lib/compose.ts); routes consume
 `AppServices`, not listener starters or fixture handles. Startup rollback,
 Nitro shutdown and process signals must release the same graph, including
 listeners that finish starting after a sibling fails. Under `nitro dev` keep a
@@ -41,7 +49,7 @@ Keep the log directory and `**/node_modules/**` out of Rolldown's
 `watch.exclude`. Nitro's watcher option does not cover this rebuild path.
 Mirrored JSONL writes and inode changes from sibling worktree installs can
 otherwise interrupt live replies. Move the exclusion if the dev log root moves.
-After editing `nitro.config.ts` under `nitro dev`, restart the stack; the dev
+After editing [`nitro.config.ts`](../nitro.config.ts) under `nitro dev`, restart the stack; the dev
 process can stay up while its listener disappears.
 
 Trace the whole `loro-crdt` package: the Node build uses a dynamic path for a

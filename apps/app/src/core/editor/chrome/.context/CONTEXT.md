@@ -1,5 +1,15 @@
 # Chrome kernel contracts
 
+Terms: [Flow glossary](../../../../../../../.context/glossary.md) and [product vocabulary](https://github.com/haowjy/meridian-flow-docs/blob/main/kb/wiki/vocab.md).
+
+## Start here
+
+- [extension boundary](../ChromeKernelExtension.ts)
+- [context priority](../context-claims.ts)
+- [Escape ordering](../esc-chain.ts)
+- [key routing](../keymap.ts)
+- [surface registration](../editor-chrome.ts)
+
 ## Context and layers
 
 Measured chrome is anchored in the manuscript's content space, not the viewport.

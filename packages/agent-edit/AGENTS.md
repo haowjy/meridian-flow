@@ -1,5 +1,14 @@
 # @meridian/agent-edit
 
+Terms: [Flow glossary](../../.context/glossary.md) and [product vocabulary](https://github.com/haowjy/meridian-flow-docs/blob/main/kb/wiki/vocab.md).
+
+## Start here
+
+- [edit boundary](src/integration.ts)
+- [target resolution](src/resolver/resolve.ts)
+- [applying resolved edits](src/apply/apply-edits.ts)
+- [model observations](src/frontier.ts)
+
 Editing core for the model's document tools, write handles and the receipts their
 Undo reads: `createEditCore` (design §5) on the host's `DocumentRooms`. A write commits at its
 tool call; even a batch of edits is one command. Hosts supply the rooms, write ordinals, document

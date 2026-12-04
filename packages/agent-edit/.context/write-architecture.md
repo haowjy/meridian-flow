@@ -1,5 +1,14 @@
 # Write architecture
 
+Terms: [Flow glossary](../../../.context/glossary.md) and [product vocabulary](https://github.com/haowjy/meridian-flow-docs/blob/main/kb/wiki/vocab.md).
+
+## Start here
+
+- [write entry point](../src/integration.ts)
+- [resolved writes](../src/apply/apply-edits.ts)
+- [full replacement](../src/apply/overwrite.ts)
+- [link identity](../src/links/assign-refs.ts)
+
 The resolver hands apply typed content; apply never parses or serializes
 Markdown. For the host and result seams see [port contracts](port-contracts.md).
 

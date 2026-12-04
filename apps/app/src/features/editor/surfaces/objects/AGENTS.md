@@ -1,5 +1,12 @@
 # surfaces/objects
 
+## Start here
+
+- [object actions](ObjectControls.tsx)
+- [viewer](ObjectLightbox.tsx)
+- [code controls](CodeBlockChips.tsx)
+- [fence activation](fence-triggers.ts)
+
 Controls for registered image, figure, diagram and code-block objects.
 `EDITOR_OBJECT_TYPES` is the authority for object kind, body mode, engagement and controls.
 

@@ -1,5 +1,13 @@
 # Handoff brief
 
+Terms: [Flow glossary](../../../../../../.context/glossary.md) and [product vocabulary](https://github.com/haowjy/meridian-flow-docs/blob/main/kb/wiki/vocab.md).
+
+## Start here
+
+- [brief lifetime](../handoff/brief-service.ts)
+- [seeding](../handoff/seed.ts)
+- [status projection](../adapters/drizzle-handoff-status-reader.ts)
+
 The brief is detached seed work, not a run or inbox item. See the
 [handoff API](../../../../../../docs/api/thread-handoff.md).
 

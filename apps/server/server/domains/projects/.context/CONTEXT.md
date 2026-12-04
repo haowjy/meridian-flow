@@ -1,5 +1,16 @@
 # Project and Work contracts
 
+Terms: [Flow glossary](../../../../../../.context/glossary.md) and [product vocabulary](https://github.com/haowjy/meridian-flow-docs/blob/main/kb/wiki/vocab.md).
+
+## Start here
+
+- [Space access](../project-access.ts)
+- [account bootstrap](../adapters/drizzle-project-bootstrap.ts)
+- [membership](../adapters/drizzle-space-sharing.ts)
+- [Work access](../work-access.ts)
+- [Work removal](../delete-work.ts)
+- [purge](../adapters/drizzle-work-purge.ts)
+
 ## Space membership
 
 Membership, not `projects.user_id`, confers access. Update the pointer and
@@ -27,7 +38,7 @@ stored shared counts cover only the Work's own Space.
 ## Work operations
 
 Archive doesn't change the AI-owned status text. Delete queues no context
-notice because its chats go with it. Keep mutation codes in `lib/work-http.ts`
+notice because its chats go with it. Keep mutation codes in [`lib/work-http.ts`](../../../lib/work-http.ts)
 and app failure copy in sync.
 
 ## Lifecycle contracts

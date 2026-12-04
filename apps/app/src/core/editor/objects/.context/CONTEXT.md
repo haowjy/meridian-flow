@@ -1,5 +1,13 @@
 # Object selection and input contracts
 
+Terms: [Flow glossary](../../../../../../../.context/glossary.md) and [product vocabulary](https://github.com/haowjy/meridian-flow-docs/blob/main/kb/wiki/vocab.md).
+
+## Start here
+
+- [input ownership](../ObjectPhysicsExtension.ts)
+- [selection rules](../object-selection.ts)
+- [registration](../object-types.ts)
+
 Register physics in [object-types.ts](../object-types.ts). An inline drag needs
 a schema-inline node and a drag handle; a block figure cannot land between
 words. An object surface registers its engagement, but Enter stays consumed

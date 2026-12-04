@@ -2,10 +2,10 @@
 
 `block-changes-fuzz.probe.ts` runs seeded scripts against `@meridian/document-model`'s
 block-change model (`changedBlocks`, `applyBlocks`, `discardBlocks`, `undoEdits`, `takeBack`,
-`undoEdits` for a turn's restore press) and the Undo rule (`take-back.ts`) on the real schema, through the binding's codec, with no stack.
+`undoEdits` for a turn's restore press) and the Undo rule ([`take-back.ts`](../../../document-model/src/take-back.ts)) on the real schema, through the binding's codec, with no stack.
 Removals are the product's records, restored by its own `importBatch`.
-Run it when any of those functions, `write.ts`'s override rules, `remove`/`restore`, `importBatch`
-`take-back.ts`, or the codec's block mapping change:
+Run it when any of those functions, [`write.ts`](../../../document-model/src/write.ts)'s override rules, `remove`/`restore`, `importBatch`
+[`take-back.ts`](../../../document-model/src/take-back.ts), or the codec's block mapping change:
 
 ```sh
 pnpm --filter @meridian/loro-prosemirror exec tsx .context/qa/block-changes-fuzz.probe.ts --n 1000 [--start 0]
@@ -130,7 +130,7 @@ not failed: the owner accepted it as the cost of an Undo that always runs (desig
 restore no longer takes a split's or a join's copy out. A chain undone in turn is checked exactly:
 a later press's Undo puts its text back as new characters, and the earlier press's inverse reads a
 delete beside an insert of the same text, put in by the undoing side, as no change (`unchanged`
-in `take-back.ts`). At 17,010 seeds (2026-11-23,
+in [`take-back.ts`](../../../document-model/src/take-back.ts)). At 17,010 seeds (2026-11-23,
 review round p19064) 17,005 pass, with no word lost; 133 seeds show text twice. The five failures
 are open, lose no word, and fail the same on the PR's head before this round (the first two on
 `feat/loro` before the always-runs rule too):

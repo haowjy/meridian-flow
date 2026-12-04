@@ -1,5 +1,14 @@
 # test-support
 
+Terms: [Flow glossary](../../../../.context/glossary.md) and [product vocabulary](https://github.com/haowjy/meridian-flow-docs/blob/main/kb/wiki/vocab.md).
+
+## Start here
+
+- [one-writer editor](standalone-editor.ts)
+- [peer editing](collab-editors.ts)
+- [mounted editor fixture](editor-shell.tsx)
+- [session disposal](editor-sessions.ts)
+
 Shared fixtures for app tests. A fixture used by one suite belongs with that suite.
 
 Use the smallest real tier:

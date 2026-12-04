@@ -1,5 +1,14 @@
 # Debug CLI contracts
 
+Terms: [Flow glossary](../../../.context/glossary.md) and [product vocabulary](https://github.com/haowjy/meridian-flow-docs/blob/main/kb/wiki/vocab.md).
+
+## Start here
+
+- [commands](../src/main.ts)
+- [account session](../src/core/session.ts)
+- [room probe](../src/core/loro-socket.ts)
+- [checkout port discovery](../../dev/lib/dev-ports.ts)
+
 `./mf` calls the app APIs through the shared client; it doesn't inspect
 Postgres or reproduce business rules. The scripted-wire tests verify the
 CLI's requests, recovery and evidence, not the server's behavior.

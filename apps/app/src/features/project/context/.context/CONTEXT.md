@@ -1,5 +1,15 @@
 # Context tree contracts
 
+Terms: [Flow glossary](../../../../../../../.context/glossary.md) and [product vocabulary](https://github.com/haowjy/meridian-flow-docs/blob/main/kb/wiki/vocab.md).
+
+## Start here
+
+- [tree owner](../ContextTreePanel.tsx)
+- [recursive rows](../ContextTreeRows.tsx)
+- [presented editor](../DocumentHost.tsx)
+- [path chrome](../DocumentIdentityBar.tsx)
+- [removal admission](../ProjectContextRemovalController.tsx)
+
 ## Link navigation versus editor admission
 
 An addressed document's Work (including No Work) wins over the opening chat's.

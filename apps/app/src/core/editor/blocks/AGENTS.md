@@ -1,5 +1,11 @@
 # core/editor/blocks — what the document knows about a block drag
 
+## Start here
+
+- [document-side drag](BlockDragExtension.ts)
+- [key order](../extension-priority.ts)
+- [drag surface](../../../features/editor/surfaces/blocks/BlockMovementSurface.tsx)
+
 One plugin holding the block a pointer gesture has hold of and whether it has been
 lifted. Why it lives in the document is in `BlockDragExtension.ts`; the gesture,
 handle, drop line and menu are the

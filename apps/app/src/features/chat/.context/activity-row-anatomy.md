@@ -1,12 +1,21 @@
 # features/chat — Activity row anatomy
 
+Terms: [Flow glossary](../../../../../../.context/glossary.md) and [product vocabulary](https://github.com/haowjy/meridian-flow-docs/blob/main/kb/wiki/vocab.md).
+
+## Start here
+
+- [row structure](../ActivityRow.tsx)
+- [document doors](../DocumentName.tsx)
+- [tool verbs](../command-descriptor.ts)
+- [subagent cards](../subagent/SubagentRow.tsx)
+
 How one tool row is composed. The model above it is
 [turn-composition.md](turn-composition.md); what opens behind a row is
 [tool-expands.md](tool-expands.md).
 
 ## Names are doors
 
-`DocumentName.tsx` renders every document name in the timeline and alone decides
+[`DocumentName.tsx`](../DocumentName.tsx) renders every document name in the timeline and alone decides
 linkability, so renderers hold no navigation policy.
 
 - One predicate answers linkability and navigation. Deriving "is this a link" from
@@ -25,7 +34,7 @@ linkability, so renderers hold no navigation policy.
 
 A row expands; a name inside it navigates. The large forgiving target carries the
 safe reversible action, and the small precise one carries leaving the transcript.
-`subagent/SubagentRow` splits the same way.
+[`subagent/SubagentRow`](../subagent/SubagentRow.tsx) splits the same way.
 
 `ActivityRow` is a stretched button: an empty absolutely-positioned toggle after
 the title, with the door lifted above it at `z-10`. They have to be DOM siblings:
@@ -49,7 +58,7 @@ signal.
 
 ## Verbs and tense
 
-`command-descriptor.ts` also feeds `useLiveTurnAnnouncements`, so the visible row
+[`command-descriptor.ts`](../command-descriptor.ts) also feeds `useLiveTurnAnnouncements`, so the visible row
 and the announced string can't drift. A tool call without a result stays active
 while the turn streams, even after a snapshot has its full arguments. A partial
 write names no document, because its path hasn't settled.

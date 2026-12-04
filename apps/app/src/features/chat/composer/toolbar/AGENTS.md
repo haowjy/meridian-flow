@@ -1,5 +1,12 @@
 # Composer toolbar framework
 
+## Start here
+
+- [rendering](ComposerToolbar.tsx)
+- [layout](composer-toolbar-layout.ts)
+- [keyboard navigation](composer-toolbar-navigation.ts)
+- [interaction state](useComposerToolbarMachine.ts)
+
 One responsive control surface for conversation-attached composer controls.
 Feature adapters own domain state and panels; this module owns popup topology,
 trigger policy, placement, navigation and return focus.

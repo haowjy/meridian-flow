@@ -1,5 +1,12 @@
 # Prologue
 
+## Start here
+
+- [film](../film.ts)
+- [story copy](../story.ts)
+- [scene timing](../timeline.ts)
+- [card progression](../card-store.ts)
+
 The Prologue of *The Long Reckoning*, which the landing page excerpts. The shared text runs to the ninth night; the card's choice keeps one of the four endings. The canon behind it is in [story.md](story.md).
 
 The Cold Fire came on a clear night in spring, and every country saw it.

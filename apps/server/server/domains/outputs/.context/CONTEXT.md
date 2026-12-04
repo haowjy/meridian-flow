@@ -1,5 +1,15 @@
 # Output contracts
 
+Terms: [Flow glossary](../../../../../../.context/glossary.md) and [product vocabulary](https://github.com/haowjy/meridian-flow-docs/blob/main/kb/wiki/vocab.md).
+
+## Start here
+
+- [publish](../publication.ts)
+- [snapshot inventory and content](../snapshot-builder.ts)
+- [player state](../interactive/play-sessions.ts)
+- [roleplay execution](../interactive/roleplay-runner.ts)
+- [video output](../video-bundle.ts)
+
 An Output Target chooses what and how to publish. A release is an immutable
 Space Snapshot; editing Live or changing the selection doesn't change a
 published release.

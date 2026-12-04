@@ -56,7 +56,8 @@ Fix the engine in the atlas skill, then copy it here unchanged.
 
 - **Level:** a Mermaid flowchart plus one `## <box id>` per non-note box.
   Keep the first paragraph short; it labels the box in the details panel.
-  Context boxes use `See`; groups use `Opens` instead of `Paths`.
+  Context boxes use `See`; groups use `Opens` instead of `Paths`. Entries under
+  `Paths` are relative to the repository root.
   A solid arrow between code boxes requires a value import. For a callback,
   port or type, use a dotted arrow and say what is handed in.
 - **Flow:** a sequence diagram and a short numbered list below it.

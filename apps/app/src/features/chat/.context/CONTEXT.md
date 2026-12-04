@@ -1,5 +1,14 @@
 # features/chat — Context map
 
+Terms: [Flow glossary](../../../../../../.context/glossary.md) and [product vocabulary](https://github.com/haowjy/meridian-flow-docs/blob/main/kb/wiki/vocab.md).
+
+## Start here
+
+- [chat surface](../ChatView.tsx)
+- [transcript viewport](../TurnList.tsx)
+- [turn ownership](../AssistantTurn.tsx)
+- [message composition](../ChatComposer.tsx)
+
 [Turn composition](turn-composition.md) covers the shared view model. See also
 [activity rows](activity-row-anatomy.md), [turn spacing and actions](turn-rhythm-and-actions.md),
 [tool expands](tool-expands.md), [edit receipts](turn-edit-receipts.md),

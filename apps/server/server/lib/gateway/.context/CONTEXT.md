@@ -1,5 +1,12 @@
 # Gateway wiring
 
+## Start here
+
+- [provider setup](../create-from-env.ts)
+- [model mapping](../registry-build.ts)
+- [call records](../instrumented-gateway.ts)
+- [offered models](../model-catalog.ts)
+
 Flow owns model selection, writer pricing, environment and observability. The
 [runtime gateway](https://github.com/haowjy/meridian-runtime/blob/main/src/gateway/.context/CONTEXT.md)
 owns the gateway protocol, provider adapters and retry machinery. To try an unpublished
@@ -7,8 +14,8 @@ change, see [Shared runtime](../../../../../../AGENTS.md).
 
 ## Registry and keys
 
-- Put provider facts in the models.dev snapshot and dated overrides in `model-data.json`;
-  put Flow's choices in `model-catalog.json`. Don't edit the snapshot by hand. Run
+- Put provider facts in the models.dev snapshot and dated overrides in [`model-data.json`](../model-data.json);
+  put Flow's choices in [`model-catalog.json`](../model-catalog.json). Don't edit the snapshot by hand. Run
   `pnpm models:refresh --dry-run` to see candidates, cost gaps and facts to recheck;
   `pnpm models:refresh` writes a snapshot only if it builds like at boot. Nothing
   fetches models.dev in the running server. A refresh never changes writer rates.

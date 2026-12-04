@@ -1,5 +1,12 @@
 # A connection that replays
 
+## Start here
+
+- [socket lifetime](../../packages/thread-client/src/socket/socket-lifecycle.ts)
+- [resume and catch-up](../../packages/thread-client/src/socket/ws-thread-subscription.ts)
+- [hold live events during replay](../../apps/server/server/lib/ws-thread-handler.ts)
+- [room version exchange](../../apps/server/server/lib/loro-ws-handler.ts)
+
 A stream of ordered events over a connection that can drop. Two machines sit on top of each
 other: the connection, and each subscription on it. Opening the connection does not make a
 subscription current; replaying what it missed does.

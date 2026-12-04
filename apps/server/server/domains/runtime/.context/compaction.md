@@ -1,5 +1,14 @@
 # Runtime compaction
 
+Terms: [Flow glossary](../../../../../../.context/glossary.md) and [product vocabulary](https://github.com/haowjy/meridian-flow-docs/blob/main/kb/wiki/vocab.md).
+
+## Start here
+
+- [wrap-up](../loop/compaction-phase.ts)
+- [context re-show](../loop/compaction/important-files.ts)
+- [continuation](../loop/compaction-successor.ts)
+- [projection](../loop/compaction-revisions.ts)
+
 Policy: [wrap-up and compaction][notes], [ranked re-show][reshow] and
 [transcript controls][commands].
 

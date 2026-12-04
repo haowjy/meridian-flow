@@ -1,5 +1,11 @@
 # Visual conventions — app implementation
 
+## Start here
+
+- [shared tokens and layout](../src/styles/globals.css)
+- [review ink](../src/features/editor/inline-review.css)
+- [semantic roles](../src/components/ui/roles.ts)
+
 Design tokens, not sampled values in a design note, are the color authority. A
 repeated cross-component rhythm gets an app utility in
 [`globals.css`](../src/styles/globals.css); a value one component uses stays
@@ -13,11 +19,11 @@ the active tab chip, menus, floating pills) keeps an opaque surface and lays the
 overlay on top. Overlays stack, so an ellipsis on a hovered row stays a visible target.
 
 Forced colours (Windows high contrast) drop every fill and shadow, so a state shown
-only by a fill vanishes. `globals.css` paints `SelectedItem` on whatever carries the
+only by a fill vanishes. [`globals.css`](../src/styles/globals.css) paints `SelectedItem` on whatever carries the
 state in ARIA (`aria-selected` tab, `aria-current`, `aria-pressed`, a checked radio,
 `ListRow`'s `data-selected` frame): a new selected or current state sets one of those,
 not only a class. Review changes' word highlights have their own forced-colours treatment in
-`inline-review.css`. Hide a resting outline with `outline-none`, never Tailwind's
+[`inline-review.css`](../src/features/editor/inline-review.css). Hide a resting outline with `outline-none`, never Tailwind's
 `outline-hidden`, which forced colours draw as a solid box on every row.
 
 Headings, group labels, rows, hints, empty lines and fills come from `role` in

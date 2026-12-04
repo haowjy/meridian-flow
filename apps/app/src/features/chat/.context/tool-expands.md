@@ -1,5 +1,14 @@
 # features/chat — What tool expands show
 
+Terms: [Flow glossary](../../../../../../.context/glossary.md) and [product vocabulary](https://github.com/haowjy/meridian-flow-docs/blob/main/kb/wiki/vocab.md).
+
+## Start here
+
+- [tool row](../ToolRow.tsx)
+- [command presentation](../command-descriptor.ts)
+- [bounded disclosure](../ClippedExpand.tsx)
+- [passage navigation](../PassageDoor.tsx)
+
 What opens behind a row's chevron. The row itself is
 [activity-row-anatomy.md](activity-row-anatomy.md).
 
@@ -8,7 +17,7 @@ terminal tails, and raw payloads belong behind a dev-only setting. Generative
 (model-authored) rendering is not implemented.
 
 Renderers are keyed by tool name, and a renderer doesn't switch on the command:
-`tool-command.ts` classifies it and `command-descriptor.ts` says what to do.
+[`tool-command.ts`](../../../../../../packages/thread-client/src/view/tool-command.ts) classifies it and [`command-descriptor.ts`](../command-descriptor.ts) says what to do.
 
 Work mutation rows are records built from the server's `metadata.workReceipt`. Their
 reversal lives on the turn edits receipt, because the reversal seam is turn-scoped and
@@ -47,19 +56,19 @@ set gets one contained surface, with a rule between documents.
   and focus order, after the passage it extends.
 - A passage without a match anchor or a block ID is plain text. Older grep results
   saved without IDs still link to the document, not to an individual passage. The
-  door doesn't pre-check that its passage survived; `core/editor/passage-navigation.ts`
+  door doesn't pre-check that its passage survived; [`core/editor/passage-navigation.ts`](../../../core/editor/passage-navigation.ts)
   lands on the block or a single re-found occurrence, or says it changed. It never guesses
   among duplicates.
 - Every door retires the last one, so a resolution the writer clicked past can't land
   behind them. Ownership advances at the door boundary
-  (`features/project/chat/usePassageDoors.ts`), not per passage row.
+  ([`features/project/chat/usePassageDoors.ts`](../../project/chat/usePassageDoors.ts)), not per passage row.
 
 The model label travels separately from the block ID and prose excerpt. The browser
 uses the ID, so the model format can change without changing navigation.
 
 ## Bounds
 
-`ClippedExpand.tsx` owns both ways an expand is cut.
+[`ClippedExpand.tsx`](../ClippedExpand.tsx) owns both ways an expand is cut.
 
 - Continuous prose clamps by height and fades its bottom edge, with no count.
 - Discrete lists cap by item count and state the rest as a fact. Listings and outlines

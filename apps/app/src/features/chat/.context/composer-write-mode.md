@@ -1,5 +1,14 @@
 # Composer write mode
 
+Terms: [Flow glossary](../../../../../../.context/glossary.md) and [product vocabulary](https://github.com/haowjy/meridian-flow-docs/blob/main/kb/wiki/vocab.md).
+
+## Start here
+
+- [mode switch](../ChatDraftControl.tsx)
+- [Work binding](../ComposerWorkControl.tsx)
+- [mode presentation](../composer/work-controls/WriteModeControl.tsx)
+- [placement](../ChatComposerToolbar.tsx)
+
 ## Binding
 
 The draft dock and composer share the displayed chat's Work binding; the review

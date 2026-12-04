@@ -1,5 +1,13 @@
 # features/import
 
+## Start here
+
+- [client import lifetime](import-coordinator.ts)
+- [visible progress](import-presentation.ts)
+- [Continue checks](match-continue.ts)
+- [tree placement](pending-roots.ts)
+- [upload state](upload-attempt.ts)
+
 Upload first: the browser lists paths, sizes and modified times, uploads bytes, then a
 durable server job organizes and reveals everything atomically. Nothing but one pending
 folder root exists in the tree before reveal; documents are born complete.

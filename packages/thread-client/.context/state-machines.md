@@ -1,12 +1,20 @@
 # thread-client state machines
 
+## Start here
+
+- [socket lifetime](../src/socket/socket-lifecycle.ts)
+- [subscription catch-up](../src/socket/ws-thread-subscription.ts)
+- [Stop and hand-back](../src/hand-back/operation.ts)
+- [run projection](../src/run-state/run-state-view.ts)
+- [message references](../src/message/occurrences.ts)
+
 Used by the app and `./mf`. See [shared contracts](CONTEXT.md).
 
 ## Thread socket
 
 One shared WebSocket and its protocol handshake (`SocketLifecycleController` in
-`src/socket/socket-lifecycle.ts`). It keeps a private phase and publishes a `ConnectionState`
-(`src/socket/thread-transport.ts`) to subscribers.
+[`src/socket/socket-lifecycle.ts`](../src/socket/socket-lifecycle.ts)). It keeps a private phase and publishes a `ConnectionState`
+([`src/socket/thread-transport.ts`](../src/socket/thread-transport.ts)) to subscribers.
 
 ```mermaid
 stateDiagram-v2
@@ -31,7 +39,7 @@ The pattern, and its other instances:
 ## Thread subscription
 
 One thread's subscription on that socket (`ThreadSubscription` in
-`src/socket/ws-thread-subscription.ts`). There is no status field: the state is the
+[`src/socket/ws-thread-subscription.ts`](../src/socket/ws-thread-subscription.ts)). There is no status field: the state is the
 combination of `lease`, `request`, `retry.timer` and `unavailable` (the failure that makes a
 subscription unavailable rather than waiting).
 
@@ -60,7 +68,7 @@ stateDiagram-v2
 
 A hand-back returns queued messages' words to the message box; Stop does the same and ends
 the run. This machine is one such command (`HandBackOutcome`, `UnresolvedStatus` in
-`src/hand-back/operation.ts`). The command is saved to the host's store before it is posted.
+[`src/hand-back/operation.ts`](../src/hand-back/operation.ts)). The command is saved to the host's store before it is posted.
 
 ```mermaid
 stateDiagram-v2
@@ -91,7 +99,7 @@ The pattern:
 
 ## Run state
 
-`RunStateView` (`src/run-state/run-state-view.ts`) has no status of its own. It holds the newest
+`RunStateView` ([`src/run-state/run-state-view.ts`](../src/run-state/run-state-view.ts)) has no status of its own. It holds the newest
 server record and the local intents not yet covered by it: a record replaces the held one only
 when its version is newer. The server's answer to an intent names a version, and the intent
 is retired when a record arrives at that version or later.

@@ -1,5 +1,12 @@
 # surfaces/blocks
 
+## Start here
+
+- [movement surface](BlockMovementSurface.tsx)
+- [pointer drag](block-gesture.ts)
+- [drop targeting](block-placement.ts)
+- [keyboard movement](block-keymap.ts)
+
 Block handles and eligible object bodies enter one gesture, hold, drop calculation and
 finalizer.
 

@@ -1,5 +1,14 @@
 # Document text in history
 
+Terms: [Flow glossary](../../../../../../.context/glossary.md) and [product vocabulary](https://github.com/haowjy/meridian-flow-docs/blob/main/kb/wiki/vocab.md).
+
+## Start here
+
+- [labelled tool output](../tools/document-text.ts)
+- [observation frontiers](../loop/frontier-recording.ts)
+- [reference context](../loop/reference-context.ts)
+- [replay evidence](../loop/compaction-revisions.ts)
+
 ## Stored labels and replay
 
 The v1 result fields still say `hash` even when they hold paragraph numbers.

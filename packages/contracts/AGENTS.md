@@ -1,5 +1,16 @@
 # @meridian/contracts
 
+Terms: [Flow glossary](../../.context/glossary.md) and [product vocabulary](https://github.com/haowjy/meridian-flow-docs/blob/main/kb/wiki/vocab.md).
+
+## Start here
+
+- [mount addresses](src/address.ts)
+- [stored refs](src/document-ref.ts)
+- [press wire](src/drafts/press.ts)
+- [write modes](src/works/ai-write-mode.ts)
+- [room wire](src/protocol/loro-ws.ts)
+- [prose names](src/protocol/document-filename.ts)
+
 Shared wire contracts: IDs, DTOs, protocols, thread events, mount addresses and
 document links. This package defines boundary vocabulary; it owns no server
 adapters, storage, React or provider behavior.

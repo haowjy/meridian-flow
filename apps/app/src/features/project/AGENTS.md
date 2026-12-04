@@ -1,5 +1,18 @@
 # Project workspace
 
+Terms: [Flow glossary](../../../../../.context/glossary.md) and [product vocabulary](https://github.com/haowjy/meridian-flow-docs/blob/main/kb/wiki/vocab.md).
+
+## Start here
+
+- [stable pane hosts](DesktopProject.tsx)
+- [project presentation](ProjectView.tsx)
+- [tab interaction](shell/MainTabStrip.tsx)
+- [sidebar selection](shell/sidebar/SourcesBody.tsx)
+- [chat Delete and Undo](shell/sidebar/ChatDeleteProvider.tsx)
+- [recents admission](context/use-record-opened-document.ts)
+- [project loader](../../routes/_authenticated/spaces/$projectId.tsx)
+- [typed document addresses](../../lib/context-route.ts)
+
 Composes the authenticated workspace. Chat, editor and context domain behavior stays in those
 features.
 

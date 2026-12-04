@@ -1,5 +1,11 @@
 # Image wire format
 
+## Start here
+
+- [wire serialization](../src/codec.ts)
+- [escaping](../src/escape.ts)
+- [HTML ingress](../src/markdown/html-tag.ts)
+
 ## Minimal serialization
 
 Use ordinary image Markdown unless width needs an HTML tag. Clearing width
@@ -28,4 +34,4 @@ document data, and regression coverage must keep zero, one and two decodes obser
 does not say whether a picture is inline or a whole block. `imageCodec` is hoisted above the JSX
 codecs in the MDX block chain for the same reason `tableCodec` is: otherwise the raw tag reaches
 `jsx_leaf` as an unregistered component. MDX ingress preserves `<img>` unescaped alongside
-PascalCase components (`escape.ts`); encoding it turns every resized picture into literal text.
+PascalCase components ([`escape.ts`](../src/escape.ts)); encoding it turns every resized picture into literal text.

@@ -1,5 +1,15 @@
 # Postgres contracts
 
+Terms: [Flow glossary](../../../.context/glossary.md) and [product vocabulary](https://github.com/haowjy/meridian-flow-docs/blob/main/kb/wiki/vocab.md).
+
+## Start here
+
+- [migration boundary](../src/migration-runner.ts)
+- [tree identities](../src/schema/tree-nodes.ts)
+- [membership](../src/schema/space-sharing.ts)
+- [room storage](../src/schema/loro.ts)
+- [retained drafts](../src/schema/drafts.ts)
+
 ## Baseline inputs
 
 The baseline and its hash include extensions, generated DDL, functions and

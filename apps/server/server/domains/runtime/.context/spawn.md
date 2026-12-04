@@ -1,5 +1,14 @@
 # Spawn and child runs
 
+Terms: [Flow glossary](../../../../../../.context/glossary.md) and [product vocabulary](https://github.com/haowjy/meridian-flow-docs/blob/main/kb/wiki/vocab.md).
+
+## Start here
+
+- [invocation](../spawn/resolve-child-invocation.ts)
+- [child run ownership](../spawn/child-run-coordinator.ts)
+- [cancellation](../spawn/lineage-cancellation.ts)
+- [reports](../spawn/report-publisher.ts)
+
 See [child conversations and reports][children] and [Stop][stop].
 Parent activity on creation is part of creation; terminal and wake
 activity is best-effort and can't gate a run.

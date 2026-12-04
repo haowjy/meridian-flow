@@ -1,5 +1,11 @@
 # Link identity on the write path
 
+## Start here
+
+- [link identity](../src/links/assign-refs.ts)
+- [matching occurrences](../src/links/correspondence.ts)
+- [shown facts](../src/document-observation.ts)
+
 Stored links, images, and figures carry `doc:<id>` or `ahead:<uuid>` refs;
 Markdown does not. Every Markdown-to-node door assigns refs in a prepared
 holder scope, then applies assigned nodes without a Markdown round trip.

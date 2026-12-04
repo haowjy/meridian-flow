@@ -1,5 +1,13 @@
 # server/lib
 
+## Start here
+
+- [composition root](compose.ts)
+- [thread socket](ws-thread-handler.ts)
+- [room socket](loro-ws-handler.ts)
+- [request authority](auth-gate.ts)
+- [model caret](agent-presence.ts)
+
 Composition root and transport infrastructure. Domains do not import from here.
 Read the [composition and transport contracts](.context/CONTEXT.md) before changing them.
 

@@ -1,5 +1,13 @@
 # @meridian/database
 
+## Start here
+
+- [migration boundary](src/migration-runner.ts)
+- [tree identities](src/schema/tree-nodes.ts)
+- [membership](src/schema/space-sharing.ts)
+- [room storage](src/schema/loro.ts)
+- [retained drafts](src/schema/drafts.ts)
+
 The Drizzle schema, baseline SQL and Postgres connection factory. Domain persistence
 and transaction propagation live in the server, not here.
 

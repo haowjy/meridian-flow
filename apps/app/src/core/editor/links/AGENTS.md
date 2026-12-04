@@ -1,5 +1,13 @@
 # core/editor/links — headless link policy
 
+## Start here
+
+- [reference assignment](link-assignment.ts)
+- [stored links](link-storage.ts)
+- [link gestures](link-navigation.ts)
+- [editor binding](LinkSurfaceExtension.ts)
+- [paste boundary](WikilinkPasteExtension.ts)
+
 Classifies, follows, renders and assigns standard Markdown links
 ([link identity][link-identity], [following a link][link-following],
 [link chips][link-chips]). It doesn't render React or own navigation.

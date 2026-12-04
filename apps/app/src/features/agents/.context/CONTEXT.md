@@ -1,5 +1,16 @@
 # Agents: selection, files and Save
 
+Terms: [Flow glossary](../../../../../../.context/glossary.md) and [product vocabulary](https://github.com/haowjy/meridian-flow-docs/blob/main/kb/wiki/vocab.md).
+
+## Start here
+
+- [selection](../AgentPicker.tsx)
+- [file identity](../agent-file-document.ts)
+- [Save and Undo](../package-save.ts)
+- [import state](../agent-import-store.ts)
+- [Fields or Source](../definition/definition-view.ts)
+- [upstream update](../package-update.ts)
+
 ## Selection
 
 New-chat Send reserves the exact saved Agent revision and display snapshot.

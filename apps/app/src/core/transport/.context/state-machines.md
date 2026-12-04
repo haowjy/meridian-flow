@@ -1,5 +1,13 @@
 # Transport state machines
 
+Terms: [Flow glossary](../../../../../../.context/glossary.md) and [product vocabulary](https://github.com/haowjy/meridian-flow-docs/blob/main/kb/wiki/vocab.md).
+
+## Start here
+
+- [room protocol and acknowledgement](../loro-room-transport.ts)
+- [connection state](../sync-status.ts)
+- [browser signals](../connectivity-hints.ts)
+
 ## Room connection
 
 A Live, fork or list room uses the same transport. See [session status](../../editor/.context/state-machines.md),
