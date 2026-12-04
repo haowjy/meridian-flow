@@ -1,10 +1,11 @@
 import type { LoroDocument } from "@meridian/agent-edit/integration";
 import type { DocumentId } from "@meridian/contracts/runtime";
+import type { ParsedComment } from "@meridian/markup/comments";
 
 import type { DocumentLinkRow } from "../document-link-rows.js";
 
 // Changing the extractor must bump this version to invalidate older output.
-export const DOCUMENT_EXTRACTOR_VERSION = 10;
+export const DOCUMENT_EXTRACTOR_VERSION = 11;
 export type DerivationWatermark = {
   contentSeq: bigint;
   locationVersion: bigint;
@@ -23,12 +24,17 @@ export type DerivedBlock = {
   text: string;
   contentHash: Buffer;
 };
+export type DerivedComment = Pick<
+  ParsedComment,
+  "status" | "author" | "about" | "tags" | "preview" | "replyCount"
+>;
 export type DocumentDerivationOutputs = {
   blocks: DerivedBlock[];
   wordCount: number;
   documentBytes: number;
   documentHash: Buffer;
   links: DocumentLinkRow[];
+  comment: DerivedComment | null;
 };
 export type DocumentDerivationStore = {
   capture(documentId: DocumentId): Promise<DocumentDerivationCut | null>;

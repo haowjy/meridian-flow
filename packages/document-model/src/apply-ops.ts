@@ -1,5 +1,5 @@
 import { inText } from "./handles.js";
-import { keyBetween, orderKeys } from "./order-key.js";
+import { insertKeysBetween, keyBetween, orderKeys } from "./order-key.js";
 import { derivedEmptyParent, shownUnits } from "./read.js";
 import type { RoomDocs } from "./room-docs.js";
 import {
@@ -228,12 +228,13 @@ export function applyOps(
     const upper = nextId === undefined ? null : (view.order(nextId) as string);
     const chain = `${op.parent ?? ""}\u0000${anchor ?? ""}`;
     const last = chained.get(chain) ?? anchor;
-    let key = last === null ? null : (placed.get(last) ?? (view.order(last) as string));
-    for (const block of op.blocks) {
-      key = keyBetween(key, upper, random);
+    const lower = last === null ? null : (placed.get(last) ?? (view.order(last) as string));
+    const keys = insertKeysBetween(lower, upper, op.blocks.length, docs.peer, random);
+    op.blocks.forEach((block, index) => {
+      const key = keys[index];
       placed.set(block.id, key);
       insertBlock(block, op.parent, key);
-    }
+    });
     const end = op.blocks.at(-1);
     if (end) chained.set(chain, end.id);
   }

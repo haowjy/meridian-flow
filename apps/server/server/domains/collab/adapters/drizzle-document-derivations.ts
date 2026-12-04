@@ -1,14 +1,17 @@
 import type { LoroDocument } from "@meridian/agent-edit/integration";
+import { canonicalLeaf, readSegment } from "@meridian/contracts/protocol";
 import type { DocumentId } from "@meridian/contracts/runtime";
 import type { Database } from "@meridian/database";
 import {
   documentBlockRooms,
   documentBlocks,
+  documentComments,
   documentLinks,
   documents,
   treeNodes,
 } from "@meridian/database";
 import { and, asc, eq, gt, inArray, isNull, sql } from "drizzle-orm";
+import { alias } from "drizzle-orm/pg-core";
 import {
   currentDrizzleDb,
   type DrizzleDb,
@@ -22,6 +25,7 @@ import type { DocumentLastAddress } from "../../tree/index.js";
 import { livingDocumentSql } from "../../tree/index.js";
 import { documentHash } from "../domain/document-derivations.js";
 import {
+  type DerivedComment,
   DOCUMENT_EXTRACTOR_VERSION,
   type DocumentDerivationCut,
   type DocumentDerivationOutputs,
@@ -80,6 +84,68 @@ function chunks<T>(rows: readonly T[]): T[][] {
   const out: T[][] = [];
   for (let at = 0; at < rows.length; at += WRITE_CHUNK) out.push(rows.slice(at, at + WRITE_CHUNK));
   return out;
+}
+
+const commentFolder = alias(treeNodes, "comment_folder");
+const commentPlacement = alias(treeNodes, "comment_placement");
+
+function commentOwnerFromAbout(tx: DrizzleDb, documentId: DocumentId, about: string) {
+  const { name, suffix } = readSegment(canonicalLeaf(about));
+  const siblings = tx
+    .select({ id: treeNodes.id })
+    .from(commentPlacement)
+    .innerJoin(commentFolder, eq(commentFolder.id, commentPlacement.parentId))
+    .innerJoin(
+      treeNodes,
+      and(
+        eq(treeNodes.listId, commentFolder.listId),
+        sql`${treeNodes.parentId} IS NOT DISTINCT FROM ${commentFolder.parentId}`,
+      ),
+    )
+    .innerJoin(documents, eq(documents.id, treeNodes.id))
+    .where(
+      and(
+        eq(commentPlacement.id, documentId),
+        eq(commentFolder.name, ".comments"),
+        eq(treeNodes.kind, "document"),
+        isNull(treeNodes.trashRecord),
+        isNull(documents.contentPurgedAt),
+        eq(treeNodes.name, name),
+        suffix ? eq(treeNodes.suffix, suffix) : undefined,
+      ),
+    )
+    .limit(2)
+    .as("comment_owner");
+  return sql`(SELECT CASE count(*) WHEN 1 THEN (array_agg(${siblings.id}))[1] END FROM ${siblings})`;
+}
+
+async function certifyComment(
+  tx: DrizzleDb,
+  documentId: DocumentId,
+  projectId: typeof documents.$inferSelect.projectId,
+  comment: DerivedComment | null,
+  at: Date,
+): Promise<void> {
+  if (!comment) {
+    await tx.delete(documentComments).where(eq(documentComments.documentId, documentId));
+    return;
+  }
+  const { status, author, about, tags, preview, replyCount } = comment;
+  const values = { projectId, status, author, tags, preview, replyCount, updatedAt: at };
+  await tx
+    .insert(documentComments)
+    .values({
+      ...values,
+      documentId,
+      ownerDocumentId: about ? commentOwnerFromAbout(tx, documentId, about) : null,
+    })
+    .onConflictDoUpdate({
+      target: documentComments.documentId,
+      set: {
+        ...values,
+        ownerDocumentId: sql`coalesce(${documentComments.ownerDocumentId}, excluded.owner_document_id)`,
+      },
+    });
 }
 
 /**
@@ -204,6 +270,7 @@ export async function certifyDocumentDerivation(
     await tx
       .insert(documentLinks)
       .values(outputs.links.map((row) => ({ ...row, sourceDocumentId: cut.documentId })));
+  await certifyComment(tx, cut.documentId, content.projectId, outputs.comment, at);
   return true;
 }
 

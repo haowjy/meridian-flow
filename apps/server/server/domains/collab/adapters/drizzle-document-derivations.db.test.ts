@@ -65,6 +65,7 @@ function outputsOf(text: string): DocumentDerivationOutputs {
     documentBytes: text.length,
     documentHash: documentHash(blocks, []),
     links: [],
+    comment: null,
   };
 }
 
@@ -96,9 +97,9 @@ describe("durable document derivations", () => {
   const cutReader = createCutReader({
     codec: () => createAgentEditCodecFactory(mdxCodec({ schema })),
   });
-  const readCut: ReadCut = async (id, doc) => {
+  const readCut: ReadCut = async (cut) => {
     if (fail) throw new Error("deriver unavailable");
-    return cutReader(id, doc);
+    return cutReader(cut);
   };
   const service = createDocumentDerivationService({
     deferred: () => {},

@@ -66,8 +66,9 @@ only if both still match. Every committed Live save bumps `content_seq`, even if
 was read while that save was pending. Compaction does not. Stored block positions live
 in the room's order array, so shifting a paragraph need not rewrite following blocks.
 A formatting-only change still affects the hash; a new extractor or a move alone does
-not advance the document's edit time. Bump `DOCUMENT_EXTRACTOR_VERSION` when block row
-contents change. A sweep must skip newer extractors during deploy overlap, because
+not advance the document's edit time. Bump `DOCUMENT_EXTRACTOR_VERSION` when certified
+outputs change, including when a new output needs existing rooms to be swept. A sweep
+must skip newer extractors during deploy overlap, because
 certification cannot replace them.
 
 Binaries have no text room and must not be derived: certifying an empty room would
@@ -77,6 +78,15 @@ grep requires a fresh cut and no fork in the selected draft, otherwise it reads 
 word counts omit stale rooms. Derivation and room-copy grep share the block projection so
 their matches agree. Front matter stays searchable as raw YAML but does not count as
 prose. Code text uses the same single-block binding as the editor and model.
+
+## Comment index
+
+`document_comments` shares the Live cut's watermark. The Markdown file is authority
+for thread content, not ownership: keep any existing owning document ID on
+recertification. YAML `about` is only an import hint for an unowned comment. Match it
+against a unique live filename beside the `.comments` folder in the same list;
+duplicate names must not silently pick an owner. Remove the index row once a
+certified cut no longer has a Live comment path.
 
 ## Links
 
