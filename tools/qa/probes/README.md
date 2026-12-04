@@ -13,3 +13,8 @@
   of the bundled sample. `doubles alone` counts change groups that, applied alone,
   show a sentence twice although it appears once in each input. Use `DETAIL=1`
   to print the blocks involved. The count is a measurement, not a threshold.
+- `direct-put` needs `S3_ENDPOINT`, `S3_ACCESS_KEY`, and `S3_SECRET_KEY` for a
+  disposable S3-compatible store. It defaults to bucket `probe-direct-put`;
+  set `S3_BUCKET` to choose another disposable bucket. Set `PROBE_ORIGIN` to the
+  app's origin when checking the hosted bucket. `-- --serve 5190` adds a browser
+  upload to the headless signing, copy and CORS checks.

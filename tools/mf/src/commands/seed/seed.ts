@@ -53,11 +53,17 @@ export function parseSeedFixture(raw: unknown): SeedFixture {
   }
   if (fixture.project !== undefined && typeof fixture.project !== "string")
     fail("project must be a string");
+  if (fixture.overwrite !== undefined && typeof fixture.overwrite !== "boolean")
+    fail("overwrite must be a boolean");
   if (fixture.docs !== undefined) {
     if (!Array.isArray(fixture.docs)) fail("docs must be an array");
     (fixture.docs as unknown[]).forEach((doc, index) => {
       const entry = doc as Record<string, unknown>;
       if (typeof entry?.uri !== "string") fail(`docs[${index}].uri must be a string`);
+      for (const key of ["text", "file", "work"]) {
+        if (entry[key] !== undefined && typeof entry[key] !== "string")
+          fail(`docs[${index}].${key} must be a string`);
+      }
       if ((entry.text === undefined) === (entry.file === undefined)) {
         fail(`docs[${index}] needs exactly one of text or file`);
       }
@@ -119,7 +125,7 @@ export const seedCommand: CommandSpec = {
   path: ["seed"],
   summary: "Set up Works, docs, threads and messages (exit = worst send outcome)",
   args: "<fixture.json | ->",
-  route: "composes doc put + POST /api/threads + thread send",
+  route: "composes Work creation + doc put + thread create + thread send",
   options: {
     overwrite: { type: "boolean", description: "Replace docs that already exist" },
   },
@@ -128,7 +134,7 @@ export const seedCommand: CommandSpec = {
     "./mf seed tools/mf/fixtures/basic.json --json | jq -r .threadId",
   ],
   async run(ctx) {
-    const fixturePath = requirePositional(ctx, 0, "<fixture.json>");
+    const fixturePath = requirePositional(ctx, 0, "<fixture.json | ->");
     let raw: unknown;
     try {
       raw = JSON.parse(readFileSync(fixturePath === "-" ? 0 : fixturePath, "utf8"));
@@ -155,9 +161,10 @@ export const seedCommand: CommandSpec = {
     const resolveWork = (work?: string) => work && (works.get(work)?.handle ?? work);
     const docs = [];
     for (const doc of fixture.docs ?? []) {
-      const content = doc.file
-        ? readFileSync(path.resolve(baseDir, doc.file), "utf8")
-        : (doc.text ?? "");
+      const content =
+        doc.file !== undefined
+          ? readFileSync(path.resolve(baseDir, doc.file), "utf8")
+          : (doc.text ?? "");
       const result = await putDocument(session, {
         projectId,
         uri: doc.uri,

@@ -23,3 +23,7 @@ Terms: [Flow glossary](../../.context/glossary.md) and [product vocabulary](http
   use the [DB isolation policy](server/test-support/AGENTS.md) for tests.
 
 Changing how Agent Save reaches a hosted chat? Run `pnpm test:probes agents-through-mars-on-the-stack` on an owned mock stack.
+
+Changing questions, Work actions, compaction or saved messages waiting for usage? Run `pnpm test:probes ask model-work-mode runtime-compaction usage-waiting` on an owned mock stack. Run `pnpm test:probes prompt-hints` when changing prompt suffixes. The runtime DB suites drive Stop and hand-back, compaction repair, and fork cutoffs.
+
+Changing model hints or mock startup? Run `pnpm test:probes prompt-hints mock-startup`.

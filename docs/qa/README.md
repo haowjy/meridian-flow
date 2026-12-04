@@ -4,8 +4,8 @@ Run repeatable checks with `pnpm test:probes <name>` from the repo root. The
 [probe folders](../../tools/qa/probes) are the command names. Start local
 Postgres with `pnpm dev:infra` for database probes. With no names, the runner
 selects only the baseline DB probes. `--all` adds opt-in probes; it skips probes
-that require a stack when this checkout has none. A named stack probe fails
-with setup instructions instead of skipping. Scope arguments to one probe with
+that require a stack or external endpoint when they are not configured. A named
+probe fails with setup instructions instead of skipping. Scope arguments to one probe with
 `--`, for example `pnpm test:probes block-changes-fuzz -- --seed 85`.
 
 Seed browser state with `./mf seed tools/mf/fixtures/<scenario>.json --json`.
@@ -37,74 +37,22 @@ in the work item. A CLI result does not show what the browser paints.
 - [Project shell under held requests](../../apps/app/src/features/project/.context/qa/project-chrome-manual.md)
 - [Copy while source rooms are behind](../../apps/app/src/features/project/context/.context/qa/copy-browser.md)
 - [Drag a draft source while its identity changes](../../apps/app/src/features/project/context/.context/qa/drag-sources.md)
-- [A removed document takes no model write](../../apps/server/server/domains/collab/.context/qa/document-existence-admission.md)
-- [Tree edits that race a namesake or another press](../../apps/server/server/domains/collab/.context/qa/model-move-delete.md)
+- [Trash an open document](../../apps/server/server/domains/collab/.context/qa/document-existence-admission.md)
+- [Apply a draft move while Apply text is waiting](../../apps/server/server/domains/collab/.context/qa/model-move-delete.md)
 - [Model Undo over retyped text](../../apps/server/server/domains/collab/.context/qa/model-revert.md)
 - [Work draft races and restore](../../apps/server/server/domains/collab/.context/qa/work-drafts.md)
-- [Copy under concurrent source changes](../../apps/server/server/domains/context/.context/qa/copy-server.md)
-- [Package fetch limits and offline installation](../../apps/server/server/domains/packages/.context/qa/package-fetch.md)
+- [Offline Agent package installation](../../apps/server/server/domains/packages/.context/qa/package-fetch.md)
 - [Durable questions](../../apps/server/server/domains/runtime/.context/qa/ask.md)
-- [Model changes while a reply is running](../../apps/server/server/domains/runtime/.context/qa/model-agent-actions.md)
-- [Inject model hints into an existing bake](../../apps/server/server/domains/runtime/.context/qa/model-hints.md)
-- [Stage a runtime boundary on the mock stack](../../apps/server/server/domains/runtime/.context/qa/runtime-probes.md)
-- [Trigger wrap-up without a live model](../../apps/server/server/domains/runtime/.context/qa/scratch-compaction.md)
 - [Stop and hand-back probes](../../apps/server/server/domains/runtime/.context/qa/stop-and-hand-back.md)
-- [Direct upload canary](../../apps/server/server/domains/storage/.context/qa/direct-put.md)
-- [Mock pacing and startup defaults](../../apps/server/server/lib/gateway/.context/qa/mock-provider.md)
+- [Cross-origin file upload](../../apps/server/server/domains/storage/.context/qa/direct-put.md)
+- [Stop a paced mock reply](../../apps/server/server/lib/gateway/.context/qa/mock-provider.md)
 - [Signed-out redirects](../../apps/www/.context/qa/signed-out-redirects.md)
-- [Drop a mention at a geometric boundary](mention-drop.md)
-- [Dragging selected tree rows](row-drag.md)
-- [Tree convergence across tabs](tree-sidebar.md)
+- [Drop a mention at a geometric boundary](../../apps/app/src/core/editor/.context/qa/mention-drop.md)
+- [Dragging selected tree rows](../../apps/app/src/features/project/context/.context/qa/row-drag.md)
+- [Tree convergence across tabs](../../apps/app/src/features/project/.context/qa/tree-sidebar.md)
 
-## Dev watcher: sibling installs
-
-Count `startup.complete` in this running stack's logs. In a sibling worktree run `pnpm install`,
-or hardlink a file from the pnpm store on the same filesystem and remove the link. Wait 10 s:
-no new startup or Nitro rebuild. Editing a watched server file in this stack should still rebuild.
-
-## Import
-
-Use the [notes-folder fixtures](../../apps/server/server/domains/import/__fixtures__) for links
-and properties. To interrupt upload at a known point, wrap `XMLHttpRequest.prototype.send` so
-`POST …/imports/<id>/files` fails after N requests. Reload or Continue against the same import:
-
-- Edit a received file and an awaiting file. The former keeps uploaded bytes and marks “Edited
-  after upload”; the latter sends once and retains its “Changed” mark across retries. Repick a
-  copy with later modified times and some paths missing, then return to the original folder:
-  the missing paths may now send; already-received bytes must not.
-- Fail `POST …/picked` once with 500 while a second batch sends. The batch finishes but the
-  final batch waits for Retry. Repeat with 400: the report drops and upload completes. Suspend
-  `File.arrayBuffer()` for one received file or `slice(0, 1)` for one awaiting file: at 30 s
-  it counts as unreadable, and the upload lock and beforeunload hold must release.
-- In two windows, keep A's sends slow and start B's `navigator.locks.query()` sampling at
-  20 ms before A picks the folder. Use a document-start MutationObserver for B's card.
-  `import-upload:<id>` must not lapse from first appearance until A settles. B never flashes
-  Upload paused while A holds it. Close A: Continue appears within the next two-second refresh.
-  Reload A mid-upload without another owner: its first render is Upload paused.
-- Lose the create response and return an empty open list. Restore transport and Retry with the
-  original ID; an unrelated 4xx must not discard the held selection. Race Stop vs reveal:
-  no visible children before reveal, never a partial tree.
-- Import a six-byte DOCX header, a 500-byte truncation of a valid DOCX, random bytes named
-  `binary.md`, HTML, and invalid UTF-8. Distinguish retained files with exact extensions from
-  good Markdown, DOCX and Chinese text documents. Seed a real document `binary` beside
-  `binary.md` and check links bind to each separately.
-- Reorder an existing child in one Knowledge folder to make it manual; leave an otherwise
-  identical folder in default order. Import 100+ files and a nested folder into both:
-  manual arrivals take ranks above the prior maximum, nested children start unranked, and
-  default arrivals sort by name. Check exported order, not just pending placement.
-
-For the large run generate 3,219 files and 1,207 folders with
-`bun apps/server/scripts/build-import-performance-fixture.ts <output-dir>`. Use the real browser
-organizer. Time selection → organizing (<60 s), organizing → all prepared (<5 s), and
-all prepared → `revealed_at` (<300 ms) separately. Record batch count and unrelated-route p95.
-
-## Project export
-
-Run `./mf seed tools/mf/fixtures/project-export.json`, then upload a binary image
-and attach files to the two Works in the browser. Preview and then delete a disposable document or Work before downloading. The ZIP must omit
-the deletion and its marker must count actual entries, not preview promises. Compare the image
-SHA-256, default vs opt-in Works, and relative links after extracting; look for an in-flight
-move only once per path.
+- [Import, interruptions, and Continue](../../apps/app/src/features/import/.context/qa/import.md)
+- [Export after a change to the previewed project](../../apps/server/server/domains/export/.context/qa/project-export.md)
 
 ## Before you call it a defect
 

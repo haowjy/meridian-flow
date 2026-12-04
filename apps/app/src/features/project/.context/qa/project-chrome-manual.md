@@ -1,5 +1,7 @@
 # Project shell under held requests
 
+Run `./mf seed tools/mf/fixtures/chat-timing.json` for two chats on the owned mock stack.
+
 - Hold a project create response and watch navigation: the destination paints pending, without briefly loading a missing project.
 - Hold Work goal update, archive the Work from a second client, then release. A late answer must not resurrect the old Work screen.
 - Hold the account-settings request: panes that need account data must not paint an editable default.

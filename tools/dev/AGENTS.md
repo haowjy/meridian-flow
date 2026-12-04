@@ -40,6 +40,8 @@ explains a stop. A restart rereads env files but keeps initial shell
 overrides such as `MODEL_PROVIDER=mock`. Linux idle tracking uses
 `/proc` CPU time; `ps` loses too much precision there.
 
+Changing Nitro's watch scope? Run `pnpm test:probes dev-watcher` on an owned dev stack to catch rebuilds after sibling pnpm hardlinks.
+
 ## Cleaning up
 
 End the processes you started (including Nx and browser sessions), then

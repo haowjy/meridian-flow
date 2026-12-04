@@ -1,6 +1,6 @@
 #!/usr/bin/env bun
-import { spawn } from "node:child_process";
-import { existsSync, readdirSync } from "node:fs";
+import { spawn, spawnSync } from "node:child_process";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { loopbackOrigin } from "../dev/lib/dev-ports";
@@ -11,8 +11,9 @@ const PROBE_TIMEOUT_MS = Number(process.env.PROBE_TIMEOUT_MS ?? 300_000);
 const probesDir = join(dirname(fileURLToPath(import.meta.url)), "probes");
 const checkout = join(probesDir, "../../..");
 const needsStack = (name: string) => existsSync(join(probesDir, name, "stack"));
+const envFile = (name: string) => join(probesDir, name, "requires-env");
 const onDemand = (name: string) =>
-  needsStack(name) || existsSync(join(probesDir, name, "on-demand"));
+  needsStack(name) || existsSync(envFile(name)) || existsSync(join(probesDir, name, "on-demand"));
 
 const args = process.argv.slice(2);
 if (args[0] === "--") args.shift();
@@ -32,20 +33,38 @@ const unknown = requested.filter((name) => !available.includes(name));
 if (unknown.length)
   throw new Error(`Unknown probe ${unknown.join(", ")}; one of ${available.join(", ")}`);
 const probes = available.filter((name) =>
-  requested.length ? requested.includes(name) : all || (!onDemand(name) && !needsStack(name)),
+  requested.length ? requested.includes(name) : all || !onDemand(name),
 );
+
+let checkedMock = false;
+
+function probeEnv(name: string): NodeJS.ProcessEnv {
+  if (!needsStack(name)) return process.env;
+  const stack = requireRunningStack(checkout);
+  const env = { ...process.env, MF_SERVER_URL: loopbackOrigin(stack.ports.server) };
+  if (!checkedMock) {
+    const check = spawnSync("./mf", ["mock", "list", "--json"], {
+      cwd: checkout,
+      env,
+      encoding: "utf8",
+    });
+    if (check.status !== 0) {
+      throw new Error(`Start an owned mock stack with LIVE_TEST_MODEL= MODEL_PROVIDER=mock pnpm dev.
+${check.stderr ?? check.error ?? ""}`);
+    }
+    checkedMock = true;
+  }
+  return env;
+}
 
 function runProbe(name: string): Promise<number | "timeout"> {
   return new Promise((resolve) => {
-    const stack = needsStack(name) ? requireRunningStack(checkout) : null;
     const child = spawn(
       "node",
       ["--import", "tsx", join(probesDir, name, "run.mts"), ...probeArgs],
       {
         cwd: checkout,
-        env: stack
-          ? { ...process.env, MF_SERVER_URL: loopbackOrigin(stack.ports.server) }
-          : process.env,
+        env: probeEnv(name),
         stdio: "inherit",
       },
     );
@@ -77,6 +96,17 @@ async function main(): Promise<void> {
     if (!requested.length && needsStack(name) && !runningStack(checkout)) {
       console.log(`=== SKIP ${name} (start an owned mock stack with pnpm dev)`);
       continue;
+    }
+    if (existsSync(envFile(name))) {
+      const vars = readFileSync(envFile(name), "utf8").trim().split(/\s+/);
+      const missing = vars.filter((key) => !process.env[key]);
+      if (missing.length) {
+        if (requested.length) failed.push(name);
+        console.log(
+          `=== ${requested.length ? "FAIL" : "SKIP"} ${name} (set ${missing.join(", ")})`,
+        );
+        continue;
+      }
     }
     const started = Date.now();
     console.log(`\n=== probe ${name}`);

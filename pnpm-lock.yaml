@@ -250,6 +250,9 @@ importers:
 
   .:
     devDependencies:
+      '@aws-sdk/client-s3':
+        specifier: ^3.1179.0
+        version: 3.1179.0
       '@biomejs/biome':
         specifier: ^2.6.9
         version: 2.6.9

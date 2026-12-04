@@ -5,7 +5,7 @@ import {
   type PutBucketCorsCommandInput,
   S3Client,
 } from "@aws-sdk/client-s3";
-import { createS3ObjectStore } from "../server/domains/storage/index.js";
+import { createS3ObjectStore } from "../../../../apps/server/server/domains/storage/index.js";
 
 const env = (name: string, fallback?: string) => {
   const value = process.env[name] ?? fallback;
@@ -33,12 +33,12 @@ function check(name: string, ok: boolean, detail = "") {
   if (!ok) failed += 1;
   console.log(`${ok ? "PASS" : "FAIL"}  ${name}${detail ? `  (${detail})` : ""}`);
 }
-const unwrap = <T>(result: { ok: true; value: T } | { ok: false; error: { message: string } }) => {
+const unwrap = <T,>(result: { ok: true; value: T } | { ok: false; error: { message: string } }) => {
   if (!result.ok) throw new Error(result.error.message);
   return result.value;
 };
 const bytes = (size: number, fill: number) => new Uint8Array(size).fill(fill);
-const put = (url: string, body: Uint8Array, headers: Record<string, string>) =>
+const put = (url: string, body: Uint8Array<ArrayBuffer>, headers: Record<string, string>) =>
   fetch(url, { method: "PUT", body, headers });
 const run = Date.now().toString(36);
 
@@ -157,7 +157,7 @@ async function main() {
   const serve = process.argv.indexOf("--serve");
   if (serve >= 0) await browserCheck(main, Number(process.argv[serve + 1]) || 5190);
   console.log(failed ? `\n${failed} FAILED` : "\nall passed");
-  process.exit(failed ? 1 : 0);
+  process.exitCode = failed ? 1 : 0;
 }
 
 async function browserCheck(main: ReturnType<typeof store>, port: number) {
@@ -211,7 +211,4 @@ xhr.send(file);
   await main.delete(`incoming/probe-${run}/browser`);
 }
 
-main().catch((error) => {
-  console.error(error);
-  process.exit(2);
-});
+await main();

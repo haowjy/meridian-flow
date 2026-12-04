@@ -27,8 +27,8 @@ Unsupported chain syntax or a missing isolated/DB step fails explicitly.
 Postgres image, proves migrations from empty, runs the full DB suite, then runs
 `pnpm test:probes --all`. The same runner runs only the baseline DB probes when
 called without names or flags. `--all` adds opt-in probes and skips stack probes
-when no dev stack is running. Check locally against an owned mock stack before
-changing those probes. Each probe has a five-minute timeout; the job has 30 minutes.
+when no dev stack is running, and external probes when their environment is
+not configured. Run stack probes locally against an owned mock stack. Each probe has a five-minute timeout; the job has 30 minutes.
 
 Do not cache `.nx` outputs across Actions runs. The pnpm dependency cache is
 independent. Local target caches include the shared configuration inputs below.
