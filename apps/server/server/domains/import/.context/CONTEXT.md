@@ -41,7 +41,7 @@ nothing about the pick. Both contribute to "needs a look".
 ## Conversion
 
 A file that can't become a document remains a binary under its literal
-name. For example, a document `binary` and a kept file `binary.md` both
+name. For example, a document `binary` and a kept file `binary.md`<!-- context-ref: ignore --> both
 resolve: look up literal paths before suffix aliases and use the row's
 kind, not its suffix, when renaming, moving or copying. Embedded DOCX
 images are separate objects under a sibling folder, not data URLs.

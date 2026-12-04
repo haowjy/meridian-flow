@@ -11,7 +11,7 @@ pnpm dev:urls
 P=$(./mf project default --json | jq -r .projectId)
 ```
 
-Use this fixture as `chapter.md` with `--text @chapter.md`:
+Use this fixture as `chapter.md`<!-- context-ref: ignore --> with `--text @chapter.md`:
 
 ```markdown
 # Chapter

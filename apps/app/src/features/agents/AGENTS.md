@@ -18,7 +18,7 @@
   (`findings.ts`). Save diagnostics attach to the file that owns them, including the manifest.
 - A package's Save state is the files query's, never kept on the client; `PackageSave` is its
   one look, wherever it shows.
-- Writer-facing copy spells the levels `.mars/` and `~/.mars/`.
+- Writer-facing copy spells the levels `.mars/`<!-- context-ref: ignore --> and `~/.mars/`.
 - Agents are identified by name; avatar imagery is for humans.
 
 Selection, identity and Agent-file surfaces: [`.context/CONTEXT.md`](.context/CONTEXT.md).

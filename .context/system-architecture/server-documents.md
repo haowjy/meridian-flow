@@ -50,7 +50,7 @@ A model batch and receipt commit together. A tab ack can precede save: on rejoin
 
 ## context
 
-Address parsing and formatting live in `packages/contracts/src/address.ts`. Bare paths resolve from the current Space root; `manuscript/` and `kb/` are starter folders, not mounts. Mounted Spaces use `~/spaces/<alias>/`, with `~/spaces/me/` reserved for the viewer’s Personal Space, and Scratch and chat uploads use `.meridian/scratch/` and `.meridian/uploads/`.
+Address parsing and formatting live in `packages/contracts/src/address.ts`. Bare paths resolve from the current Space root; manuscript and kb are starter folders, not mounts. Mounted Spaces use `~/spaces/<alias>/`, with `~/spaces/me/` reserved for the viewer’s Personal Space, and Scratch and chat uploads live under the project's .meridian folder.
 
 Mount access cannot exceed the mount mode and checks membership in both Spaces. Extract to Space commits copy, mount, succession and Trash together; resolves follow succession. Chat uploads are a read-only mount without tree nodes.
 

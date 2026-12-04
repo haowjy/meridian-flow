@@ -7,8 +7,8 @@ The map shows exchanges; this page states the checked import boundaries.
 - Apps import packages, never the reverse.
 - [Domain imports](../CONTEXT.md) use public indexes without cycles. Test
   support is outside that check. Only the files Biome lists may deep-import
-  `threads/ports/turn-graph.js`.
-- Domain code must not value-import composition in `lib/`.
+  [the turn graph](../../apps/server/server/domains/threads/ports/turn-graph.ts).
+- Domain code must not value-import composition in [the server's lib directory](../../apps/server/server/lib).
 - The runtime must not gain ties to document, billing or Work code. Remove
   a row with the import; never add one.
 
@@ -23,8 +23,7 @@ No package imports an app today.
 
 Rule: **the runtime does not import document, billing or Work code.**
 
-The agent runtime (`domains/runtime`) is to be cut free of the document, billing and Work code so another
-product can use it. Until that lands it must not grow new ties, so this rule is checked per importing
+The agent runtime is to be cut free of document, billing and Work code so another product can use it. Until that lands it must not grow new ties, so this rule is checked per importing
 file and counts type-only imports (the runtime can't be lifted out while it needs those types to
 compile). Files are under `apps/server/server/domains/runtime/`; a domain is named by its last segment. Test files and test support (`*.test.*`, `__tests__`, `tests`, `fixtures`, `test-support`) don't count.
 The modules are the packages `@meridian/agent-edit` and `@meridian/markup`, the subpath
@@ -79,7 +78,7 @@ a row; delete it with its import.
 | `tools/invalid-arguments.ts` | `@meridian/agent-edit` |
 | `tools/skill-tool.ts` | `@meridian/agent-edit` |
 
-`tools/document-text.ts` and `tools/invalid-arguments.ts` apply document-tool
-policies using the command vocabulary in agent-edit. They sit beside
-`tools/core-tools.ts`, which defines the document tools, and move with those
-tools when the runtime is split out.
+[Document text](../../apps/server/server/domains/runtime/tools/document-text.ts) and
+[invalid arguments](../../apps/server/server/domains/runtime/tools/invalid-arguments.ts) use the
+command vocabulary in agent-edit. Move them with the
+[document tool definitions](../../apps/server/server/domains/runtime/tools/core-tools.ts) when the runtime is split out.

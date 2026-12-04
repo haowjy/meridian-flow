@@ -3,7 +3,7 @@
 [CI](../../.github/workflows/ci.yml) runs on manual dispatch only,
 and its four parallel quality jobs are:
 
-- `quality-static`: Biome lint (`lint:biome`, including `noConsole` debug-probe rules), i18n (`check:i18n`), the Nx graph (`check:graph`), the atlas (`check:atlas`: map links, coverage and imports), and the server domain imports (`check:domains`: no cycle between domains, and a domain reaches another only through its `index.ts`).
+- `quality-static`: Biome lint (`lint:biome`, including `noConsole` debug-probe rules), i18n (`check:i18n`), the Nx graph (`check:graph`), the atlas (`check:atlas`: map links, coverage and imports), guide references (`check:context`), and the server domain imports (`check:domains`: no cycle between domains, and a domain reaches another only through its `index.ts`).
 - `quality-typecheck`: typecheck, with runner-local Nx caching only.
 - `quality-test-1` and `quality-test-2`: the default unit test projects, using
   Vitest `--shard=1/2` and `--shard=2/2` on the same `test` script.
@@ -47,6 +47,26 @@ Concurrent edits can report drift; rerun the check after finishing the edit.
 
 To update catalogs, use the explicit `lingui:extract` and `lingui:compile`
 commands in the [locale guide](../../apps/app/src/locales/README.md).
+
+## Guide references
+
+`pnpm check:context` checks tracked .context pages and AGENTS.md files for
+stale backticked paths and source names. It also checks local Markdown links,
+including link definitions, images and heading fragments, in those pages and
+in docs. It does not fetch external URLs or scan the import fixtures.
+
+Write paths relative to the page, the nearest package or the checkout root.
+For a directory, include a slash to distinguish it from an ordinary word. A
+link's destination supplies the path; its label can stay short. Symbol checks
+look for a whole identifier in tracked source, not whether it is exported
+or used by a particular caller. If an external symbol, generated path or
+fixture name looks like a checkout reference, put
+`<!-- context-ref: ignore -->` immediately after that code span. Leave enough
+context in the sentence to show why the name is intentional.
+
+Pages over 800 prose words warn without failing. The pre-commit hook prints
+guides with links to staged source paths, including the old path of a rename.
+It reads the working copies of the guides and never fails the commit.
 
 ## Staged typechecking
 

@@ -13,7 +13,7 @@ cd apps/server && S3_ENDPOINT=http://127.0.0.1:19000 S3_ACCESS_KEY=probekey \
 
 For R2 set `S3_ENDPOINT` to the account endpoint, `S3_BUCKET` to the bucket and
 `PROBE_ORIGIN` to the app origin. The script sets bucket CORS (PUT, `Content-Type`) where the
-store supports it; MinIO answers `NotImplemented` and allows all origins by itself.
+store supports it; MinIO answers `NotImplemented`<!-- context-ref: ignore --> and allows all origins by itself.
 
 Each line prints PASS or FAIL; the script exits 1 if any check failed, 2 when it
 threw, and 0 otherwise. They cover an exact PUT,

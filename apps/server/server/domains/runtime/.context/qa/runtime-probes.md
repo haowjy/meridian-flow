@@ -22,7 +22,7 @@ for i in 1 2 3 4 5 6; do ./mf thread send "$T" "$BIG" --mock '[{"text":"Short ea
 
 Expect `thread view --json` to show completed `compaction` rows by the third send, a summary
 plus retained tail in the next request, and an identical serialized prefix between the last two
-requests in `following.json` (every message of the earlier request is the start of the later
+requests in the probe's `following.json`<!-- context-ref: ignore --> output (every message of the earlier request is the start of the later
 one). The mock run proves structure; cache-read and spend claims require a separate
 real-model run.
 

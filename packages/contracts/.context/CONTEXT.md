@@ -96,4 +96,4 @@ Link identity is in the [Links KB page][links]. In the code:
 Space, not the author's. In a mounted document, a root link like `/notes.md`
 starts at that mount's root. Use `/./notes.md` to address the viewing Space;
 legacy `/spaces/<alias>/` still names a mount.
-Use `/./spaces/` for a rooted literal folder named `spaces/`. Parsing grants no access.
+Use `/./spaces/` for a rooted literal folder named “spaces”. Parsing grants no access.

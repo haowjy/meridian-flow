@@ -14,7 +14,7 @@ How the viewer and server work, for changing them. The rules an edit must keep a
 ## The viewer
 
 - [`index.html`](../index.html) is the only page. It holds no content and no colours: the server ([`server.mjs`](../server.mjs))
-  hands it the project's config at `atlas.config.mjs` and every repo file at `repo/<path>`. A path
+  hands it the project's config at `/atlas/atlas.config.mjs` and every repo file at `/atlas/repo/<path>`. A path
   that reaches the viewer from the address bar goes through `fetchRepoEntry`, which checks the URL
   the browser will request, not the path string; the server then serves only what git tracks.
 - No build step; ES modules in [`js/`](../js). [`pages.js`](../js/pages.js) parses a page and has no DOM and no Node APIs, so
@@ -52,7 +52,7 @@ How the viewer and server work, for changing them. The rules an edit must keep a
   level page is reached by a box's `Opens`; `loadLevelPages` in [`pages.js`](../js/pages.js) builds the set and each page's
   breadcrumb trail, and the viewer and [`check.mjs`](../check.mjs) both call it.
 - [`styles/page.css`](../styles/page.css) holds no colour: it paints with `--map-*` roles. The config's `tokens.roles` maps each
-  role to a token of the project; [`tokens.mjs`](../tokens.mjs) serves them at `tokens.css` as `--map-<role>: var(<token>)`,
+  role to a token of the project; [`tokens.mjs`](../tokens.mjs) serves them at `/atlas/tokens.css` as `--map-<role>: var(<token>)`,
   after the token files' blocks. [`check.mjs`](../check.mjs) fails a raw colour here, a role the page or the scripts use that
   the config doesn't map, and a mapping to a token the files don't define. `--map-muted`, `--map-ink-subtle`
   and `--map-warning-tint` are mixed from roles in [`page.css`](../styles/page.css).
@@ -118,9 +118,9 @@ router, a grid A*, has the same search but no separation, which is why it overla
 ## The server
 
 [`server.mjs`](../server.mjs) is one function, `createAtlasServer(configFile)`, behind both [`vite-plugin.mjs`](../vite-plugin.mjs) and
-[`serve.mjs`](../serve.mjs). Repo files are served under `repo/` only if `git ls-files` lists them (new unignored files in
+[`serve.mjs`](../serve.mjs). Repo files are served under `/atlas/repo/` only if `git ls-files` lists them (new unignored files in
 the pages directory too, so a page opens before it is added); the list is re-read every two seconds. Text goes out as
-`text/plain` (Markdown as Markdown, CSS as CSS) with `nosniff` and a `sandbox` CSP, never as HTML or SVG;
+`text/plain`<!-- context-ref: ignore --> (Markdown as Markdown, CSS as CSS) with `nosniff` and a `sandbox` CSP, never as HTML or SVG;
 binary files are refused; a symlink must point at a file that would be served. `serveSource: false` in the
 config narrows it to the pages directory and the config's `docs` globs (the check then requires the screens
 manifest and its images to match them).

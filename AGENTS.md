@@ -66,7 +66,7 @@ the new screen immediately and does its work in the background. Where only the
 server can assign the address, [apps/app](apps/app/AGENTS.md) says how to wait.
 
 **Writer primitives.** A **Project** is a body of work. A **Work** is a task-scoped
-editing context in it: it groups chats, owns shared drafts, and holds `.meridian/scratch/`
+editing context in it: it groups chats, owns shared drafts, and holds Scratch
 context. See [Work][work].
 
 **Layering.** Apps are thin shells over `packages/` and
@@ -85,7 +85,7 @@ To try a gateway change here before it is published, follow [the package's AGENT
 
 **Diagrams stay current.** The [architecture map](.context/system-architecture/README.md)
 draws the system, the code, the writer journeys and the import rules; each state
-machine is drawn in a `state-machines.md` beside its code, listed in
+machine is drawn beside its code, listed in
 [the index](.context/state-machines/index.md). A change that adds, removes or moves something
 the map names, changes a writer journey, or changes a machine's states or transitions updates
 its diagram in the same commit. `pnpm atlas` starts the local viewer; `pnpm check:atlas`
@@ -134,8 +134,7 @@ and Vitest details:
 [tools/ci/README.md](tools/ci/README.md).
 
 Keep no new test the user didn't ask for (`/testing`); propose one with the risk it guards.
-A test you keep asserts what the code produces, not mocks or call counts. Prefer probes
-in `.context/qa/` beside their code, indexed in [docs/qa](docs/qa/README.md). A `.context/` page that
+A test you keep asserts what the code produces, not mocks or call counts. Prefer colocated QA probes, indexed in [docs/qa](docs/qa/README.md). A `.context/` page that
 records a redesignable decision may name the tests that pin it; change the decision, change
 those tests.
 
@@ -151,7 +150,8 @@ the prober's browser run happen once on the integration branch, not per piece; h
 integration PR for the owner's go-ahead, hosted with `pnpm dev --tailscale` when there is UI to
 try.
 
-Before any merge into `main`, `pnpm check` is green on the final commit, a reviewer (another model
+Before any merge into `main`, `pnpm check` (including `pnpm check:context` for guide references
+and Markdown links) is green on the final commit, a reviewer (another model
 or the owner) has approved it, the prober's browser run is done where "Debug with `./mf`" asks for
 one, the regressions the change could cause are exercised on the real system (`/testing`), and the
 PR body is reread against the final diff with evidence from that commit. Changes to the database,
