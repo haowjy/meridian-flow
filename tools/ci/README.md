@@ -3,7 +3,7 @@
 [CI](../../.github/workflows/ci.yml) runs on manual dispatch only,
 and its four parallel quality jobs are:
 
-- `quality-static`: Biome lint (`lint:biome`, including `noConsole` debug-probe rules), i18n (`check:i18n`), the Nx graph (`check:graph`), the atlas (`check:atlas`: map links, coverage and imports), and the server domain imports (`check:domains`: no cycle between domains, and a domain reaches another only through its `index.ts`).
+- `quality-static`: Biome lint (`lint:biome`, including `noConsole` debug-probe rules), i18n (`check:i18n`), the Nx graph (`check:graph`), the atlas (`check:atlas`: map links, coverage and imports), guide references (`check:context`), and the server domain imports (`check:domains`: no cycle between domains, and a domain reaches another only through its `index.ts`).
 - `quality-typecheck`: typecheck, with runner-local Nx caching only.
 - `quality-test-1` and `quality-test-2`: the default unit test projects, using
   Vitest `--shard=1/2` and `--shard=2/2` on the same `test` script.
@@ -47,6 +47,25 @@ Concurrent edits can report drift; rerun the check after finishing the edit.
 
 To update catalogs, use the explicit `lingui:extract` and `lingui:compile`
 commands in the [locale guide](../../apps/app/src/locales/README.md).
+
+## Guide references
+
+`pnpm check:context` checks local Markdown links, including link definitions,
+images and heading fragments, in every tracked Markdown file except the import
+fixtures. It does not fetch external URLs.
+
+For backticked references in .context pages and AGENTS.md, it checks what the
+change removed since its merge base with `origin/main`. It flags a path that
+resolved before but no longer does, or an identifier from changed source that
+no longer occurs anywhere in tracked source. A bare path resolves from the
+page, the nearest package, then the checkout root. Source names match whole
+identifiers, including in tests and comments. Names that never existed in
+the checkout, such as writer paths and external APIs, need no escape.
+
+The pre-commit hook compares the Git index with HEAD, reports stale references
+without blocking, and lists the staged source files each guide covers through
+links or backticked paths. Only staged .context pages over 800 prose words
+produce a size warning.
 
 ## Staged typechecking
 

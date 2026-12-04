@@ -28,7 +28,7 @@ flowchart LR
 
 ## routes
 
-The landing page at `/`, the `/privacy`, `/terms` and `/support` pages, and the `404.html` fallback.
+The landing page at `/`, the `/privacy`, `/terms` and `/support` pages, and the [404 fallback](../../apps/www/src/routes/404.tsx).
 
 - Kind: module
 - Paths: `apps/www/src/routes`, `apps/www/src/router.tsx`
@@ -87,7 +87,7 @@ Where the colours live.
 ## pages
 
 Cloudflare Pages serves `apps/www/dist/client` without a server process. For unknown paths it returns
-`404.html` with status 404.
+the [prerendered 404 page](../../apps/www/src/routes/404.tsx) with status 404.
 
 - Kind: context
 - See: [www on Cloudflare Pages](system.md#www)
