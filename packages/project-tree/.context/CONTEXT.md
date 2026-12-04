@@ -29,7 +29,8 @@ Each is in `replay.ts` and has a named case in `casebook.test.ts`.
 3. A node nobody deleted keeps the folders above it standing (`keptByChild`).
 4. Two shown siblings with one name both stay, and both keep the name.
 5. A drafted record takes effect at its Apply: `viewRecords` replays live, then the Work's.
-6. A drafted create whose folder was discarded shows at the root of its list (`rescued`).
+6. A drafted create whose parent is missing or is not a folder shows at the root of its list
+   (`rescued`). A create under a discarded or trashed folder stays under it.
 7. A move or rename of a node in Trash in live and in the Work's view waits in the Work: Apply
    neither lands it nor lists it in `left`, and it lands once the node is restored. A document the
    writer trashed leaves every Work's view with it; the server drops its text from the counts and
@@ -269,7 +270,8 @@ the replay uses them (package `AGENTS.md`).
   view.
 - **A document's `create` states its `filetype`**, from a client and from the server; a file's
   type is in its blob. The replay never has to guess a document's type.
-- **The server's settlement actor is `system`.** A `dropped` is not any account's act.
+- **`system` settles what no account did:** a `dropped` record. Apply, Discard and their
+  Undo settle as the writer who pressed.
 
 ## What the server must do
 

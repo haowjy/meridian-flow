@@ -21,7 +21,9 @@ server saves its loaded forks: an acknowledged room write may still be waiting
 for its debounced save and otherwise have no pending row.
 
 `applyBlocks` imports the chosen fork changes into Live and clears their fork
-overrides. `discardBlocks` clears the overrides without writing Live. Both return
+overrides. `discardBlocks` clears the overrides without writing Live, except that a
+draft-created document going to Trash has its fork imported into Live first, so Trash
+keeps its text. Both return
 the edits they made separately for each room. `document_edits` holds the command
 and `document_edit_parts` holds each room's edit and origin. Apply's fork part
 also names the text to keep in the fork when the Live import is reversed.
@@ -108,6 +110,7 @@ paired import receipts, like Apply. The tree reads what the same command did:
 discarded records reopen; a Live copy is taken back. For reply Redo the
 original Undo's Live inverses are themselves Live records to take back.
 
-An Apply or Discard's Undo is session-only; the notice, sidebar and editor
-share the same entry. Editor Redo presses again. The card offers Redo from
+An Apply or Discard's Undo is session-only; the result notice where it was
+pressed and the editor's Ctrl+Z share the same entry. The sidebar's Ctrl+Z holds only
+the writer's own tree edits. Editor Redo presses again. The card offers Redo from
 the stored reply pointer, even after reload. See the [browser state machine](../../../../../app/src/features/draft-review/.context/state-machines.md).
