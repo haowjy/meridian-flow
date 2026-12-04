@@ -51,19 +51,5 @@ still current before writing, so a late answer from a superseded attempt is drop
 
 ## What the writer sees
 
-`importState` checks in this order, and the first match wins:
-
-| Shown | When |
-|---|---|
-| `stop` | Stop was asked and not yet answered |
-| `reading` | Local phase `reading` or `creating` |
-| `expired` | Server `cancelled` |
-| `done`, `needs-look` | Server `finished`, by whether any entry needs a look |
-| `adding` | Stop was asked after the server had already revealed the import, or every file is converted and waiting for the reveal |
-| `failed` | Server `failed` |
-| `waiting`, `organizing` | Server `organizing` |
-| `missing`, `wrong-root`, `stalled`, `uploading` | Server `uploading`, by local phase |
-| `elsewhere`, `paused` | Server `uploading` and this tab is not sending |
-
-The order matters: `stop` and `reading` come before the server's state because they describe
-what the writer just did, and the summary on hand may predate it.
+Local Stop and Reading outrank the last server summary so it can't hide
+work the writer just started. Terminal server truth outranks tab upload phase.

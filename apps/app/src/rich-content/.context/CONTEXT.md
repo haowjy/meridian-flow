@@ -20,9 +20,9 @@ displayed text offsets, and the app doesn't decode Markdown to reconstruct them.
 Invalid, rewritten, cross-run or mismatched ranges stay ordinary Markdown. No source map
 enters the worker streaming path.
 
-An occurrence is keyed `kind:id` (`referenceKey`) in the answers
-`useReferenceAvailability` reads from the replay. A document chip follows only while its current URI equals the authored one; a
-folder chip has no such gate, because it follows the folder by ID.
+The exact authored range grants identity; the replay supplies current availability
+and location by kind and ID. A rename or move doesn't invalidate the occurrence.
+Keep the authored spelling separate from the live label and destination.
 
 ## Inline code paths
 

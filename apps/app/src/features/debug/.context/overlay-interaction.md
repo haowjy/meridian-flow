@@ -1,7 +1,7 @@
 # Debug overlay interaction
 
 The first render stays disabled for SSR parity: resolve the query parameter and stored
-preference after mount, not in the `useState` initializer. `?debug=1` is the reliable
+preference in the browser, not in the SSR snapshot. `?debug=1` is the reliable
 escape hatch when the keyboard toggle isn't available.
 
 Virtualized off-screen turns need the virtual list's index API, not DOM anchors.

@@ -34,6 +34,10 @@ not have landed.
 The diff palette doesn't appear here, because those tokens mean a real, persisted change.
 Intent and outcome are told apart by material, not a label.
 
+Read previews show the typed returned passage, not parsed model text. A deleted
+path isn't a door: another document may occupy it. Structured refusals select
+writer-facing copy; don't display the model's reason.
+
 ## The grep card
 
 Eight passages loose in the transcript would read as eight more actions, so the result

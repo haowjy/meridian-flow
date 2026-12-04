@@ -80,17 +80,10 @@ stateDiagram-v2
   result --> [*]: close or Open
 ```
 
-- **Closing during `review.busy = { kind: "import" }` hides the dialog without aborting the request.**
-  On success, the store still invalidates agent reads and goes to `result`. Reopening shows the
-  in-flight import or its result; closing from `result` resets to `paste`.
-- **Inspect is read-only and abortable.** The first lookup uses `inspecting`. A collection or
-  destination change leaves the last successful review on screen and puts the requested collection
-  and destination in `review.busy`. Closing, canceling the first lookup, or switching back to the
-  reviewed destination aborts the request. Import waits for the check to finish. A failed check
-  leaves the last review in place with an error. A destination change keeps the collection and
-  checked items that are still available.
-- **Retry after an unreached import is safe**: the server merges into one package per name in a
-  level rather than creating a duplicate folder.
+Closing hides an import without cancelling it, while a read-only Inspect can
+abort. Keep the last successful review visible during a new check so a failed
+one doesn't erase the choices. Retry an unanswered import against the same
+pin; the server merges into one package per name at the destination level.
 
 ## Definition view (Fields / Source)
 
@@ -113,15 +106,10 @@ stateDiagram-v2
   SourceOnOpen --> Fields: Add settings
 ```
 
-- **Pending** holds the fields' skeleton while a new file waits for its template (`writeFirstAgentText`).
-- **FieldsHeld** keeps the last readable values read-only (never `disabled`, which would blur a focused
-  input) with an inline notice and **Show Markdown**. While errors are only `yaml.*`, the fold stays at
-  its last mapped body start so the body doesn't jump; if a fence is missing or unclosed, the full
-  text shows below the held fields.
-- **SourceOnOpen** shows raw Markdown with the notice (and **Add settings** on `frontmatter.missing`);
-  the `Markdown` toggle can switch back to fields once the text reads.
-- Draft review forces raw Markdown and locks the `Markdown` toggle button so live diff marks in the
-  frontmatter stay visible.
+Held fields stay read-only, not disabled, so a focused field doesn't blur.
+For YAML-only errors, keep the last mapped body start to avoid a jump;
+a missing or unclosed fence instead exposes all text. Draft review forces
+Source so frontmatter change marks remain visible.
 
 ## Package Update
 

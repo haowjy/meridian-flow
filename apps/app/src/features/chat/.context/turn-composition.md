@@ -19,8 +19,8 @@ steers using the server stamp rather than comparing clocks.
 
 Keep messages queued while Ask blocks delivery, including while this tab sends
 an answer. The answer draft is tab-local and survives takeover unmount or
-failure; an ended ask returns unsent own-answer text to the composer. The failed
-field gets focus on invalid-answer refusal. The receipt precedes deliveries
+failure; an ended ask returns unsent own-answer text to the composer. An invalid
+answer returns to the question named by the refusal. The receipt precedes deliveries
 under the asking turn because those arrived later.
 
 ## Scrolling and run state

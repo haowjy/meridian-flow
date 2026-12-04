@@ -65,15 +65,9 @@ stateDiagram-v2
   }
 ```
 
-The row the writer sees (`queuedControls`) is `withdraw_failed` when a withdrawal failed,
-hidden while one is in flight or settled, else `failed` or `sending` from the send, else
-`queued`.
-
-- **An entry leaves only on proof.** `reconcile` deletes one when the server answered it, or
-  when a record newer than the last one that listed it no longer does and the history has
-  caught up to that point (`droppedAt`). An older record that lacks the entry may simply
-  predate its admission, and deleting on it makes the row vanish and come back.
-- `withdraw_not_found` and `hide_switch` delete the entry at once.
+Keep an entry until it has removal proof. The run record can drop an item
+before its control turn reaches the transcript, and an old record may simply
+predate admission. See [queued compaction](compaction-surfaces.md#queued-commands).
 
 ## Fork and handoff creation
 
@@ -94,15 +88,3 @@ stateDiagram-v2
 `created` is kept until the tab forgets the chat so the destination never flashes empty
 between the optimistic view and the server's. A failure is shown on the destination, where
 the writer already is.
-
-## Projections, not machines
-
-These read like states but have no transitions of their own; the view computes them every render:
-
-- The composer offers the Agent picker in writable primary chats. Subagent chats keep
-  their spawn binding. The handoff action depends separately on a cutoff.
-- `BriefCardState`, the card for a handoff's brief (`derivation/handoff-seed.ts`): `generating` for `pending` or `streaming`,
-  `ready` for `complete`, `stopped` for `cancelled`, `failed` otherwise. A pending local Retry
-  reads "Handoff brief queued" until the chat is free or the seed reaches the server.
-- `DividerState`, the line that marks a compaction in the transcript (`compaction/compaction-model.ts`): `pending`, `complete`, `failed`,
-  `cancelled`, from the compaction turn.

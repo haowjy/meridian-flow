@@ -43,7 +43,7 @@ origin as `MERIDIAN_APP_ORIGIN`; the deploy workflow passes the staging app's or
   `marketing-sky.ts` for the shader.
 - The film tells a fictional LitRPG serial's Prologue. Read
   [`features/landing/.context/story.md`](src/features/landing/.context/story.md)
-  (canon, intended impact, dropped ideas) before changing story copy in `story.ts`.
+  for canon and the intended effect before changing copy in `story.ts`.
 - `ProductPlaceholder.tsx` is a drawing of the app, not the app. The page shows the
   [target][target], so helpers run at once here and its phone tabs are simpler than the
   app's drawer; everything else in the drawing must be something the real product does

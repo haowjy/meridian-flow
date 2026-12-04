@@ -1,6 +1,0 @@
-# Deferred, link chip
-
-- `family-icons.ts` copies lucide shapes, so a lucide upgrade that redraws one
-  leaves the family icons on the old drawing beside the app's other lucide icons.
-  A test comparing each installed component's SVG children with the copy would
-  flag the upgrade.

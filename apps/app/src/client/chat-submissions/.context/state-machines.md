@@ -19,23 +19,11 @@ stateDiagram-v2
   answered --> [*]: pruned after the grace period
 ```
 
-- **`posted` is saved before the first POST.** It means the server may have the message, so
-  the record is removed only on the server's word. A record without it can be deleted locally.
-- **A writer POST cannot prove rejection.** A failed POST, even an HTTP 4xx, might
-  not have checked this ID. The lookup distinguishes a recorded rejection from a
-  request the server has not seen. A timeout, 429, 5xx or an invalid success body
-  never settles it.
-- **Waiting changes presentation, not the journal.** After an unanswered attempt,
-  the message shows “Waiting to send” and the driver backs off. Recovery signals can
-  shorten the wait except for the server's `Retry-After`. A missing destination
-  without deletion proof leaves the same record and offers Copy.
-- **Replay keeps the id.** An unanswered message looks up the id and only posts again if
-  it is unseen. Retry after confirmed message rejection mints a new id and clears `posted`.
-- **Unanswered records and rejected switches block later sends in the chat.** A later
-  message could otherwise land before the still-unresolved message or switch.
-- A write-mode switch is stamped with `answer` instead of being deleted, so every tab reads
-  the same server fact. A stamped record is never posted again and is pruned at the first write after
-  `ANSWER_GRACE_MS`.
+An unresolved submission or rejected switch blocks later sends in that chat;
+otherwise a later message could land out of order. An answered switch stays
+stamped briefly so other tabs observe the same answer. An unanswered message
+keeps its ID and needs a lookup before replay; confirmed rejection permits a
+new submission ID. See [the admission contracts](CONTEXT.md).
 
 The pattern:
 [a command that may have landed](../../../../../../.context/state-machines/command-that-may-have-landed.md).
