@@ -316,15 +316,13 @@ export function createDrizzleTurnRepository(
         SELECT EXISTS (
           SELECT 1
             FROM ${schema.turns} AS through
-            JOIN ${schema.threads} AS owner ON owner.id = through.thread_id
-            JOIN ${schema.threads} AS lineage
-              ON lineage.id = owner.root_thread_id
-              OR (lineage.root_thread_id = owner.root_thread_id
-                  AND lineage.origin_type IN ('fork', 'handoff'))
             JOIN ${schema.turns} AS later
-              ON later.thread_id = lineage.id
-             AND later.created_at > through.created_at
+              ON later.id <> through.id
              AND later.external_session_ref->>'sessionId' = ${sessionId}
+             AND (
+               later.created_at > through.created_at
+               OR (later.created_at = through.created_at AND later.thread_id <> through.thread_id)
+             )
            WHERE through.id = ${throughTurnId}
         ) AS beyond
       `)) as unknown as { beyond: boolean }[];
