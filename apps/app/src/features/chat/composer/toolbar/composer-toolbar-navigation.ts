@@ -157,8 +157,7 @@ export function reduceNavigation(state: NavigationState, event: NavigationEvent)
         : withFocus({ ...state, surface: { kind: "closed" } }, { kind: "overflow.trigger" });
     case "panel.triggered":
     case "panel.blockingTriggered": {
-      const target = panelInput(state, event.controlId);
-      if (!target || target.interaction === "busy") return state;
+      if (!panelInput(state, event.controlId)) return state;
       if (state.surface.kind === "panel" && state.surface.lock === "nondismissible") return state;
       if (
         event.type === "panel.triggered" &&
