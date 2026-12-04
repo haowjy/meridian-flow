@@ -136,7 +136,7 @@ export function putBackValues(
       const renewed = encodeRemoval({
         ...record,
         discarded: removal?.discarded,
-        keepCaret: options.by && "press" in options.by ? false : removal?.keepCaret,
+        keepCaret: options.by && "press" in options.by ? false : undefined,
       });
       if (!removal) {
         writer.set("order", key, renewed);

@@ -39,11 +39,10 @@ before the record existed still has the old character copies until its next
 Discard.
 
 Discard leaves blocks not visible in Live under a removal record, with their
-structure and text keys intact. The binding does not keep that removal on
-screen for the caret: the restored Live paragraph may already show the same
-passage. This includes blocks that once
-showed in Live before Undo of Apply. No Live text needs to take over. The
-server runs the removal rule on incoming draft typing against removals written
+structure and text keys intact. Like every removal written by a press, it is
+not kept on screen for the caret. The `discarded` field tells the removal rule
+to look for unread draft text, not Live text. The server runs the removal
+rule on incoming draft typing against removals written
 by the fork, including removals of paragraphs still shown in Live. It leaves
 removals inherited from Live alone. Undo also restores placement and keeps
 later typing.

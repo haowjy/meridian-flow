@@ -99,8 +99,7 @@ export function removedOnPath(
   { keepForCaret = false } = {},
 ): BlockId[] {
   const path = removalPath(docs, id);
-  if (keepForCaret && path.some(({ removal }) => removal.discarded || removal.keepCaret === false))
-    return [];
+  if (keepForCaret && path.some(({ removal }) => removal.keepCaret === false)) return [];
   return path.map(({ id }) => id);
 }
 

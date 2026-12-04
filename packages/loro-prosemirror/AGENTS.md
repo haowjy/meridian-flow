@@ -82,8 +82,8 @@ Our binding of ProseMirror to the document shape in `@meridian/document-model`. 
   commits carry no message: attribution reads them as the writer's.
 - The caret rule (design §1, "Removed blocks"): when a peer's batch removes the block holding the
   selection's head, or a block above it, the editor keeps every removed block on that path in its
-  document. Discard and press inverses do not keep their removed blocks for the caret: the
-  press already restored the version the writer asked for. Later typing can still answer their
+  document. A press removal does not keep its block for the caret: the press already showed
+  the version the writer asked for. Later typing can still answer its
   removal records. A local transaction with a step inside a kept block restores them (`restore`, which
   publishes) and then writes as usual; any other write leaves them removed in the docs. The head
   leaving them ends it, and `appendTransaction` reads them off the screen. A local import
