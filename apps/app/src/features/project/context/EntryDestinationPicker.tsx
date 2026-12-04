@@ -1,5 +1,5 @@
 import { t } from "@lingui/core/macro";
-import { visibleMountedPath } from "@meridian/contracts/address";
+import { searchableProsePath } from "@meridian/contracts/address";
 import type {
   ContextSiblingPosition,
   ProjectContextTreeScheme,
@@ -84,12 +84,12 @@ function OpenPicker({
     [scheme, owner, scopeScratch],
   );
   const source = useProjectMenuSource({ projectId, title: "", own, scratch });
-  const hiddenSystem = !visibleMountedPath(entry.path.replace(/^\/+/, ""));
+  const listed = searchableProsePath(entry.path, true);
   const openAt =
     own && source.own.writable
-      ? hiddenSystem
-        ? source.own.openInside([])
-        : source.own.openAt(entry.path)
+      ? listed
+        ? source.own.openAt(entry.path)
+        : source.own.openInside([])
       : [];
   const unavailable = t`This location is unavailable`;
 

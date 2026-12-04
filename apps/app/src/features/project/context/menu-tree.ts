@@ -1,5 +1,5 @@
 import { t } from "@lingui/core/macro";
-import { visibleMountedPath } from "@meridian/contracts/address";
+import { classifyDocumentKind, searchableProsePath } from "@meridian/contracts/address";
 import type { ContextOwner, ProjectContextTreeScheme } from "@meridian/contracts/protocol";
 import { Folder, type LucideIcon } from "lucide-react";
 import { serverDocumentFromFile } from "@/client/project-shell/open-document-from-file";
@@ -24,19 +24,22 @@ export type MenuArea = {
 
 function listChildren(tree: TreeView, parentId: string | null): DrillNode[] {
   const entries = tree.children(parentId ?? tree.root.entryId);
-  const visible =
-    parentId === null
-      ? entries.filter((node) => visibleMountedPath(node.path.replace(/^\/+/, "")))
-      : entries;
-  return visible.map((node) => ({
-    id: node.entryId,
-    documentId: node.kind === "dir" ? undefined : node.documentId,
-    name: node.name,
-    ...(node.suffix ? { suffix: node.suffix } : {}),
-    folder: node.kind === "dir",
-    icon: node.kind === "dir" ? Folder : fileKindIcon(node),
-    editable: node.kind === "dir" ? undefined : node.editable,
-  }));
+  const parentPath = parentId ? tree.entry(parentId)?.path : undefined;
+  return entries
+    .filter(
+      (node) =>
+        classifyDocumentKind(node.path) !== "comment" &&
+        searchableProsePath(parentPath ? node.path.slice(parentPath.length + 1) : node.path, true),
+    )
+    .map((node) => ({
+      id: node.entryId,
+      documentId: node.kind === "dir" ? undefined : node.documentId,
+      name: node.name,
+      ...(node.suffix ? { suffix: node.suffix } : {}),
+      folder: node.kind === "dir",
+      icon: node.kind === "dir" ? Folder : fileKindIcon(node),
+      editable: node.kind === "dir" ? undefined : node.editable,
+    }));
 }
 
 const earlierId = (area: MenuArea) => `earlier:${area.id}`;

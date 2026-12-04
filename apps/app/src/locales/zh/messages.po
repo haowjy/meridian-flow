@@ -3981,6 +3981,10 @@ msgstr ""
 msgid "In the trash folder."
 msgstr ""
 
+#: src/features/project/context/file-suggestions/IncludeNotesToggle.tsx
+msgid "Include notes"
+msgstr "包含笔记"
+
 #: src/features/export/ExportProjectDialog.tsx
 msgid "Include Scratch"
 msgstr ""

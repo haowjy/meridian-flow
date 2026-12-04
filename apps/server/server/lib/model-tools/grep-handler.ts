@@ -31,6 +31,7 @@ export function createGrepHandler(deps: ToolWiringDeps) {
       glob,
       outputMode: mode = "content",
       ignoreCase = false,
+      includeNotes = false,
       limit: headLimit = DEFAULT_HEAD_LIMIT,
       verbose = false,
       version,
@@ -58,6 +59,7 @@ export function createGrepHandler(deps: ToolWiringDeps) {
       ...(path ? { path } : {}),
       ...(addressGlob ? { glob: addressGlob.value } : {}),
       mode,
+      includeNotes,
       headLimit,
       signal: AbortSignal.any([ctx.signal, AbortSignal.timeout(SCAN_BUDGET_MS)]),
       readable: async (ids) => {

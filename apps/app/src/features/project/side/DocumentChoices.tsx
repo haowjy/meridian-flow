@@ -1,5 +1,6 @@
 import { t } from "@lingui/core/macro";
 import { Trans } from "@lingui/react/macro";
+import { searchableProsePath } from "@meridian/contracts/address";
 import type { ProjectContextTreeScheme } from "@meridian/contracts/protocol";
 import { FilePlus } from "lucide-react";
 import { type ReactNode, type Ref, useMemo, useState } from "react";
@@ -24,6 +25,7 @@ import { type DragEntry, LIVE_VIEW } from "../context/entry-drag/entry";
 import { EntrySelectionProvider, useEntrySelection } from "../context/entry-drag/selection";
 import { useEntryRow } from "../context/entry-drag/use-entry-row";
 import { fileSuggestion, matchFileSuggestions } from "../context/file-suggestions/file-suggestions";
+import { IncludeNotesToggle } from "../context/file-suggestions/IncludeNotesToggle";
 import { useDeleteContextEntries } from "../context/use-delete-context-entries";
 import { relativeTime } from "../relative-time";
 import { projectAddressHref } from "../routing/project-address";
@@ -87,12 +89,15 @@ export function DocumentChoices({
       ? "loading"
       : "ready";
   const [query, setQuery] = useState("");
+  const [includeNotes, setIncludeNotes] = useState(false);
   const search = query.trim();
   const found = search
     ? matchFileSuggestions(
         FIND_SCHEMES.flatMap((scheme) =>
           (trees[scheme].tree?.files() ?? []).flatMap((file) =>
-            !editableOnly || file.editable ? [fileSuggestion(scheme, file)] : [],
+            (!editableOnly || file.editable) && searchableProsePath(file.path, includeNotes)
+              ? [fileSuggestion(scheme, file)]
+              : [],
           ),
         ),
         query,
@@ -140,17 +145,20 @@ export function DocumentChoices({
         }}
         label={t`Find a document`}
         action={
-          onNewDocument ? (
-            <IconButton
-              variant="default"
-              size="sm"
-              label={t`New document`}
-              onClick={onNewDocument}
-              className="shrink-0"
-            >
-              <FilePlus aria-hidden />
-            </IconButton>
-          ) : undefined
+          <>
+            <IncludeNotesToggle checked={includeNotes} onChange={setIncludeNotes} />
+            {onNewDocument ? (
+              <IconButton
+                variant="default"
+                size="sm"
+                label={t`New document`}
+                onClick={onNewDocument}
+                className="shrink-0"
+              >
+                <FilePlus aria-hidden />
+              </IconButton>
+            ) : null}
+          </>
         }
       />
       <PickerResults bound="fill">

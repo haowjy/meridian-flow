@@ -84,7 +84,9 @@ hashing. Moves do not edit stored links. Bind writes in the selected tree and re
 their ahead refs on the write connection; the derivation sweep can repair a missing
 registration. A path to a draft-only file uses an ahead ref so Discard can leave it waiting.
 `document_links` reflects a certified Live cut, not authority; do not surface backlinks
-from it without a view check. See [ContextFS binding](../../context/.context/CONTEXT.md#links-arrivals-and-addresses).
+from it without a view check. A backlinks view must classify the resolved
+source path: include notes under `.context/` and exclude comments under
+`.comments/` without dropping their stored links. See [ContextFS binding](../../context/.context/CONTEXT.md#links-arrivals-and-addresses).
 
 ## Shutdown
 

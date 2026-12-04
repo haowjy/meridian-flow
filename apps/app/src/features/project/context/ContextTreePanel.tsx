@@ -1,5 +1,6 @@
 import { t } from "@lingui/core/macro";
 import { Trans } from "@lingui/react/macro";
+import { searchableProsePath } from "@meridian/contracts/address";
 import { agentsLocationOf } from "@meridian/contracts/agents";
 import {
   isUnownedSource,
@@ -14,7 +15,7 @@ import { IconButton } from "@/components/ui/icon-button";
 import { ListLine, ListRow } from "@/components/ui/list-row";
 import { SettledSearchField } from "@/components/ui/search-field";
 import type { TreeDirectory, TreeFile, TreeView } from "@/core/project-tree/tree-view";
-import { withoutSystemPaths } from "@/core/project-tree/tree-view";
+import { withoutHiddenEntries } from "@/core/project-tree/tree-view";
 import { destinationOf, isImportScheme } from "@/features/import/destination";
 import { type PickKind, useOptionalImports } from "@/features/import/ImportProvider";
 import { canPickFolders } from "@/features/import/SelectionPicker";
@@ -31,6 +32,7 @@ import { schemeLabel } from "./context-schemes";
 import { ExtractToSpaceDialog } from "./ExtractToSpaceDialog";
 import type { DragEntry } from "./entry-drag/entry";
 import { matchFileSuggestions, treeFileSuggestions } from "./file-suggestions/file-suggestions";
+import { IncludeNotesToggle } from "./file-suggestions/IncludeNotesToggle";
 import { ImportHeaderAction } from "./ImportHeaderAction";
 import { useOptionalTreeCreation } from "./TreeCreationProvider";
 import { treeFolderIds } from "./tree-expansion-state";
@@ -413,21 +415,13 @@ export function ContextTreePanel({
   const { scheme: paneScheme } = input;
   const treeForPane = useMemo(() => {
     if (!full) return full;
-    if (input.rootPath) {
-      const prefix = `${input.rootPath}/`;
-      const inside = ({ path }: { path: string }) => path.startsWith(prefix);
-      return {
-        ...full,
-        files: () => full.files().filter(inside),
-      };
-    }
     if (paneScheme !== "space" && paneScheme !== "home") return full;
-    return withoutSystemPaths(
-      full,
-      showAgentFolders
-        ? (path) => agentsLocationOf(sourceAddress(paneScheme, path)) !== null
+    return withoutHiddenEntries(full, {
+      rootPath: input.rootPath,
+      relativePath: showAgentFolders
+        ? (path) => agentsLocationOf(sourceAddress(paneScheme, path))?.path
         : undefined,
-    );
+    });
   }, [full, input.rootPath, paneScheme, showAgentFolders]);
   const paneLabel =
     label ?? (input.rootPath === "/.meridian/unfiled" ? t`Unfiled` : schemeLabel(input.scheme));
@@ -460,6 +454,7 @@ export function ContextTreePanel({
   ) : undefined;
 
   const [search, setSearch] = useState<string | null>(null);
+  const [includeNotes, setIncludeNotes] = useState(false);
   useEffect(() => {
     if (creating || showAgentFolders) setSearch(null);
   }, [creating, showAgentFolders]);
@@ -474,12 +469,21 @@ export function ContextTreePanel({
       }
       drop={drop}
       search={
-        <SettledSearchField label={t`Find in ${paneLabel}`} value={search} onSettle={setSearch} />
+        <div className="flex items-center gap-2">
+          <SettledSearchField
+            className="flex-1"
+            label={t`Find in ${paneLabel}`}
+            value={search}
+            onSettle={setSearch}
+          />
+          <IncludeNotesToggle checked={includeNotes} onChange={setIncludeNotes} />
+        </div>
       }
     >
-      {search && tree.tree ? (
+      {search && full ? (
         <FoundEntries
-          tree={tree.tree}
+          tree={includeNotes ? full : (treeForPane ?? full)}
+          includeNotes={includeNotes}
           scheme={scheme}
           rootPath={input.rootPath}
           search={search}
@@ -511,6 +515,7 @@ function FoundEntries({
   scheme,
   rootPath,
   search,
+  includeNotes,
   activeDocumentId,
   onOpen,
   onOpenFolder,
@@ -519,15 +524,20 @@ function FoundEntries({
   scheme: ProjectContextTreeScheme;
   rootPath?: string;
   search: string;
+  includeNotes: boolean;
   activeDocumentId: string | null;
   onOpen: (file: TreeFile) => void;
   onOpenFolder: (folderId: string) => void;
 }) {
   const prefix = rootPath ? `${rootPath}/` : null;
   const found = matchFileSuggestions(
-    treeFileSuggestions([{ scheme, tree }]).filter((entry) =>
-      prefix ? entry.path.startsWith(prefix) : entry.path !== "/",
-    ),
+    treeFileSuggestions([{ scheme, tree }]).filter(({ path, kind }) => {
+      if (prefix ? !path.startsWith(prefix) : path === "/") return false;
+      return searchableProsePath(
+        prefix ? path.slice(prefix.length) : path,
+        kind === "file" && includeNotes,
+      );
+    }),
     search,
   );
   if (found.length === 0)

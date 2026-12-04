@@ -51,9 +51,32 @@ const MOUNT_MODES = {
   mount: "read",
 } as const satisfies Record<Mount["kind"], MountMode>;
 
+/** Access boundary for mount-relative paths, not a display filter. */
 export function visibleMountedPath(path: string): boolean {
   const top = readSegment(path.split("/", 1)[0] ?? "").name;
   return !isHomeFolder(top);
+}
+
+export function hiddenEntry(path: string): boolean {
+  return path.split("/").some((segment) => {
+    const { name } = readSegment(segment);
+    return name.startsWith(".") && name !== "." && name !== "..";
+  });
+}
+
+/** Comments take precedence when an entry sits under both reserved folders. */
+export function classifyDocumentKind(resolvedPath: string): "comment" | "note" | "document" {
+  let note = false;
+  for (const segment of resolvedPath.split("/")) {
+    const { name } = readSegment(segment);
+    if (name === ".comments") return "comment";
+    if (name === ".context") note = true;
+  }
+  return note ? "note" : "document";
+}
+
+export function searchableProsePath(path: string, includeNotes = false): boolean {
+  return !hiddenEntry(path) || (includeNotes && classifyDocumentKind(path) === "note");
 }
 
 export const PERSONAL_SPACE_ALIAS = "me";

@@ -1,5 +1,5 @@
 import type { DocumentId, FolderId } from "@meridian/contracts";
-import { parseToolAddress } from "@meridian/contracts/address";
+import { classifyDocumentKind, parseToolAddress } from "@meridian/contracts/address";
 import type {
   DocumentFileType,
   Filetype,
@@ -151,6 +151,7 @@ export function authoritativeReferenceForFile(
   file: TreeFile,
   source: ReferenceSource,
 ): DocumentReference | null {
+  if (classifyDocumentKind(file.path) === "comment") return null;
   const uri = referenceUriForAuthority(file.uri, source.authority);
   if (!uri) return null;
   return {
@@ -167,6 +168,7 @@ export function folderReferenceForEntry(
   dir: TreeDirectory,
   source: ReferenceSource,
 ): FolderReference | null {
+  if (classifyDocumentKind(dir.path) === "comment") return null;
   const uri = referenceUriForAuthority(dir.uri, source.authority);
   return uri ? { kind: "folder", folderId: dir.entryId, uri, label: dir.name } : null;
 }

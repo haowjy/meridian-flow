@@ -187,6 +187,7 @@ export interface GrepQuery {
   matcher: GrepMatcher;
   path?: string;
   glob?: AddressGlob;
+  includeNotes?: boolean;
   mode: GrepMode;
   headLimit: number;
   signal: AbortSignal;

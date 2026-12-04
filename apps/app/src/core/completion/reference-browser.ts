@@ -598,8 +598,9 @@ function rowForEntry(
   entry: TreeFile | TreeDirectory,
 ): ReferenceRow | null {
   if (entry.kind === "file") return referenceRowForFile(entry, view.source);
-  const prefix = referenceUriForAuthority(entry.uri, view.source.authority);
-  if (!prefix) return null;
+  const reference = folderReferenceForEntry(entry, view.source);
+  if (!reference) return null;
+  const { uri: prefix } = reference;
   return {
     kind: "folder",
     rowId: `folder:${view.source.id}:${entry.entryId}`,

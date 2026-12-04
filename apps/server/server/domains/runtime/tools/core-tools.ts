@@ -210,6 +210,10 @@ const grepToolInputSchema = (view: DocumentView) =>
           .describe(view.descriptions.grepOutputMode)
           .optional(),
         ignoreCase: z.boolean().describe("Ignore case.").optional(),
+        includeNotes: z
+          .boolean()
+          .describe("Also search .context notes. Comments are never searched.")
+          .optional(),
         limit: z
           .number()
           .int()

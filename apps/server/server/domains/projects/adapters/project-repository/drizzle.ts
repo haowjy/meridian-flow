@@ -151,19 +151,21 @@ export function createDrizzleProjectRepository(
         .where(
           and(
             inArray(projects.id, projectIds),
-            sql`${live.id} NOT IN (
-              WITH RECURSIVE agent_nodes(id, list_id) AS (
+            // Stored segments cannot be traversal names; twin suffixes leave the first character intact.
+            sql`${live.segment} NOT LIKE '.%'`,
+            sql`(${live.folderId} IS NULL OR ${live.folderId} NOT IN (
+              WITH RECURSIVE hidden_folders(id, list_id) AS (
                 SELECT t.id, t.list_id FROM tree_nodes t
                 JOIN projects p ON p.tree_list_id = t.list_id
-                WHERE ${inArray(sql`p.id`, projectIds)} AND t.parent_id IS NULL
-                  AND t.segment = '.mars' AND t.kind = 'folder' AND t.trash_record IS NULL
-                UNION ALL
+                WHERE ${inArray(sql`p.id`, projectIds)} AND t.segment LIKE '.%'
+                  AND t.kind = 'folder' AND t.trash_record IS NULL
+                UNION
                 SELECT t.id, t.list_id FROM tree_nodes t
-                JOIN agent_nodes a ON t.parent_id = a.id AND t.list_id = a.list_id
-                WHERE t.trash_record IS NULL
+                JOIN hidden_folders h ON t.parent_id = h.id AND t.list_id = h.list_id
+                WHERE t.kind = 'folder' AND t.trash_record IS NULL
               )
-              SELECT id FROM agent_nodes
-            )`,
+              SELECT id FROM hidden_folders
+            ))`,
           ),
         )
         .groupBy(projects.id);

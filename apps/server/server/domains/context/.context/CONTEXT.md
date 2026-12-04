@@ -60,6 +60,9 @@ authority. See the [file policy](../../file-policy/.context/CONTEXT.md) and
 
 ## Grep
 
+Default prose search skips dot entries; `includeNotes` admits `.context/` notes
+but not comments. That filter is not an access rule for mounts or archive export.
+
 Check readability before matching or counting. Use collab's stored text only when it matches
 the reader's view; ContextFS does not read block tables. Match lengths and anchor offsets refer
 to the text view, not serialized link destinations. `term` is the actual writer text the app
