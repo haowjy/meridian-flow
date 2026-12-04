@@ -361,7 +361,7 @@ export function applyBlocks(
       const at = isOrderKey(liveView.baseValue("order", id))
         ? (liveView.baseValue("order", id) as string)
         : removal.at;
-      writer.set("order", id, encodeRemoval({ at, seen }));
+      writer.set("order", id, encodeRemoval({ at, seen, keepCaret: false }));
     }
   const liveCommit = commitStructure(live, liveStructure, { by: options.by });
   if (liveCommit) result.live.push(liveCommit);
@@ -421,7 +421,10 @@ export function discardBlocks(
     }),
   );
   const removals = new Map(
-    [...roots].map((id) => [id, encodeRemoval({ ...writer.removal(id), discarded: true })]),
+    [...roots].map((id) => [
+      id,
+      encodeRemoval({ ...writer.removal(id), discarded: true, keepCaret: false }),
+    ]),
   );
   const retired = deletePressed(draft, view, result.chosen, { keep: removed, removals });
   for (const { blocks, hidden } of result.chosen)

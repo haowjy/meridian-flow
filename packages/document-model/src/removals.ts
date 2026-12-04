@@ -90,8 +90,8 @@ function keysUnder(docs: RoomDocs): (id: BlockId) => BlockId[] {
 
 /**
  * The removed blocks on `id`'s path (itself and every block above it) that the editor can keep
- * on screen for its caret (design §1, "The caret rule"). Nothing is kept for the caret across a
- * Discard; late typing can still answer that removal.
+ * on screen for its caret (design §1, "The caret rule"). Late typing can still answer
+ * a removal that the editor does not keep.
  */
 export function removedOnPath(
   docs: RoomDocs,
@@ -99,7 +99,7 @@ export function removedOnPath(
   { keepForCaret = false } = {},
 ): BlockId[] {
   const path = removalPath(docs, id);
-  if (keepForCaret && path.some(({ removal }) => removal.discarded)) return [];
+  if (keepForCaret && path.some(({ removal }) => removal.keepCaret === false)) return [];
   return path.map(({ id }) => id);
 }
 

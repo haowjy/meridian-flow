@@ -80,8 +80,8 @@ let nextPluginId = 0;
  * The caret rule (design §1): when a peer's batch removes the block holding the selection's head,
  * or a block above it, the editor keeps every removed block on that path. A local transaction
  * with a step in a kept block restores them all before it writes; any other write leaves them
- * removed. The head leaving a kept block ends it, and the block goes from the screen. Discard is the
- * exception: it removes blocks under the head without keeping them.
+ * removed. The head leaving a kept block ends it, and the block goes from the screen. A press
+ * removal does not keep a block under the head.
  *
  * The empty paragraph an empty container shows (`<container>/empty`) is a placeholder no block is
  * stored under (design §1). A local transaction that leaves a node with such an id anywhere but as
