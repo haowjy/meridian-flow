@@ -101,6 +101,10 @@ tree node or Trash entry.
   The whole identity map exists before binding, so links inside the copied set (including
   settled ahead refs) point to copies; outside links keep their targets. A drafted source
   spells links in its draft tree, even where it reads unmodified Live text.
+- Copy expands the source cut to living comments owned by the chosen chapters. The chapter
+  and its comments share the identity map; each cloned comment names the cloned chapter as
+  its owner but inherits no author-delete grant. Extract uses the same copy and records the
+  cloned comments among the source documents' successors. Freeform notes follow ordinary Copy.
 - A stored command outcome prevents a replay from creating more copies. Only keep staged
   objects named by a committed write; rollback releases them, but a process crash can
   leave an orphan. Copy's Undo deletes the new identities through ordinary tree deletion.

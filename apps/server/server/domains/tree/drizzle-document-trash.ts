@@ -44,6 +44,7 @@ import { type EventSink, emitEvent } from "../observability/index.js";
 import { createObjectRelease, type ObjectStorePort } from "../storage/index.js";
 import { trashActorsOf } from "./adapters/trash-removals.js";
 import { keptDrafts, treeListById } from "./adapters/tree-list-facts.js";
+import { writingCommentOwner } from "./comment-ownership.js";
 import type { DocumentPurgeDisposal, DocumentTrash } from "./ports/document-trash.js";
 import { type TreeList, type TreeListStore, writeKeysForLists } from "./ports/tree-list-store.js";
 import {
@@ -176,6 +177,11 @@ export function createDrizzleDocumentTrash(deps: {
         JOIN ${projects} rp ON rp.id = ${projectId}::uuid
       WHERE t.trash_record IS NOT NULL AND t.trashed_at IS NOT NULL
         AND (parent.id IS NULL OR parent.trash_record IS DISTINCT FROM t.trash_record)
+        AND NOT EXISTS (
+          SELECT 1 FROM ${treeNodes} owner
+          WHERE owner.id::text = ${writingCommentOwner(sql`d.metadata`)}
+            AND owner.trash_record = t.trash_record
+        )
         AND (t.kind IN ('folder', 'mount') OR (t.kind = 'document' AND d.id IS NOT NULL AND d.content_purged_at IS NULL))
         AND w.deleted_at IS NULL AND p.deleted_at IS NULL
         AND (tl.root_thread_id IS NULL OR (${lineageHasLiveMember(sql`tl.root_thread_id`)}

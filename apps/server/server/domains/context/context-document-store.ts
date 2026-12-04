@@ -1,3 +1,4 @@
+import { classifyDocumentKind } from "@meridian/contracts/address";
 import type { Database } from "@meridian/database";
 import { works } from "@meridian/database/schema";
 import { and, eq, isNull } from "drizzle-orm";
@@ -11,6 +12,7 @@ import {
 import { confirmScopedEdits } from "../../shared/edit-confirmation.js";
 import type { WriteKeys } from "../../shared/write-keys.js";
 import {
+  commentOwnership,
   ensureListId,
   listIdOf,
   type TreeList,
@@ -43,6 +45,7 @@ class ListContextDocumentStore implements ContextDocumentStore {
     private readonly findListId: () => Promise<string | null>,
     private readonly writeKeys: WriteKeys,
     private readonly visiblePath?: (path: string) => boolean,
+    private readonly projectId?: string,
   ) {}
 
   private async listStore(): Promise<DrizzleContextDocumentStore> {
@@ -105,6 +108,24 @@ class ListContextDocumentStore implements ContextDocumentStore {
 
   async readSubtree(id: string) {
     return (await this.readableListStore())?.readSubtree(id) ?? null;
+  }
+
+  async ownedComments(view: TreeView, owners: readonly string[]) {
+    if (!this.projectId || !owners.length) return [];
+    const ownership = await commentOwnership(currentDrizzleDb(this.db), {
+      owners,
+      projectId: this.projectId,
+    });
+    const listId = await this.existingTreeListId();
+    const found = await Promise.all(
+      ownership.map(async ({ commentId, ownerId }) => {
+        const entry = await this.findDocumentById(view, commentId);
+        return entry && entry.listId === listId && classifyDocumentKind(entry.path) === "comment"
+          ? { ...entry, ownerId }
+          : null;
+      }),
+    );
+    return found.filter((entry) => entry !== null);
   }
 
   async listTree(view: TreeView) {
@@ -174,6 +195,7 @@ export function createContextDocumentStore(
     find,
     writeKeysForLists([list]),
     visiblePath,
+    list.kind === "project" ? list.projectId : undefined,
   );
 }
 

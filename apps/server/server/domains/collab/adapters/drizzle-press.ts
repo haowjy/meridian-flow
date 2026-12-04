@@ -43,6 +43,7 @@ import {
 } from "@meridian/project-tree";
 import { and, eq, inArray } from "drizzle-orm";
 import type { LoroDoc } from "loro-crdt";
+import type { Schema } from "prosemirror-model";
 import type { CommandEnvelope } from "../../../shared/commands/command-record.js";
 import {
   assertOutsideTransaction,
@@ -66,6 +67,7 @@ import {
 } from "./drizzle-draft-tree-lists.js";
 import {
   admit,
+  commentPrerequisites,
   livingDrafts,
   type PressPlan,
   type ReviewAction,
@@ -112,6 +114,7 @@ export function createDrizzlePress(
     workProjection: Pick<WorkProjectionMutation, "mutate"> &
       Partial<Pick<WorkProjectionMutation, "liveChangedUnder">>;
     rooms: DocumentRooms<DrizzleDb>;
+    schema: Schema;
     treeLists: Pick<TreeListStore, "read" | "submit">;
     onCommitted(documentId: DocumentId): Promise<void>;
     notice?: import("../domain/reversal-notices.js").TurnInverseNoticePort;
@@ -125,11 +128,7 @@ export function createDrizzlePress(
     onCommitted: deps.onCommitted,
   });
 
-  async function textDocuments(
-    draft: DraftId,
-    listId: string,
-    document: DocumentId | undefined,
-  ): Promise<DocumentId[]> {
+  async function textDocuments(draft: DraftId, listId: string): Promise<DocumentId[]> {
     const rows = await tx()
       .select({ documentId: documentForks.documentId })
       .from(documentForks)
@@ -138,7 +137,7 @@ export function createDrizzlePress(
         and(
           eq(documentForks.draftId, draft),
           eq(treeNodeIds.listId, listId),
-          document ? eq(documentForks.documentId, document) : eq(documentForks.pending, true),
+          eq(documentForks.pending, true),
         ),
       );
     return rows.map((row) => row.documentId as DocumentId).sort();
@@ -426,18 +425,10 @@ export function createDrizzlePress(
     const projects = [...access]
       .filter(([, rights]) => rights[permission])
       .map(([project]) => project);
-    const item =
-      action.scope.kind === "document" || action.scope.kind === "change"
-        ? parseDraftItemKey(action.scope.item)
-        : null;
     if (!projects.length || !draftIds.length) return;
     const forks = [...deps.rooms.loaded()].flatMap((name) => {
       const room = parseLoroRoomName(name);
-      return room?.kind === "fork" &&
-        draftIds.includes(room.draftId) &&
-        (!item || item.documentId === room.documentId)
-        ? [room]
-        : [];
+      return room?.kind === "fork" && draftIds.includes(room.draftId) ? [room] : [];
     });
     if (!forks.length) return;
     const nodes = await tx()
@@ -554,7 +545,21 @@ export function createDrizzlePress(
           for (const draftId of plan.drafts) {
             for (const { list, id } of plan.targets) {
               if (list.kind !== "project") continue;
-              const texts = await textDocuments(draftId, id, item?.documentId);
+              const texts = await textDocuments(draftId, id);
+              const partial =
+                item || verdict === "apply"
+                  ? await commentPrerequisites(
+                      { ...deps, tx: tx() },
+                      {
+                        draftId,
+                        list,
+                        item: item?.documentId,
+                        discard: verdict === "discard",
+                        texts,
+                        selection,
+                      },
+                    )
+                  : null;
               const treeInput = {
                 list,
                 draftId,
@@ -562,11 +567,24 @@ export function createDrizzlePress(
                 commandId: treeCommand(envelope.commandId, draftId),
               };
               const sentToTrash = new Set<DocumentId>();
-              if (verdict === "discard" && scope.kind !== "change") {
+              const treeSelection =
+                partial && item
+                  ? scope.kind === "change"
+                    ? [
+                        ...partial.comments,
+                        ...(verdict === "apply" ? partial.requirements.keys() : []),
+                      ]
+                    : [
+                        item.documentId,
+                        ...partial.comments,
+                        ...(verdict === "apply" ? partial.requirements.keys() : []),
+                      ]
+                  : undefined;
+              if (verdict === "discard" && (treeSelection === undefined || treeSelection.length)) {
                 const discarded = await discardTreeRecords(deps, {
                   ...treeInput,
                   trash: true,
-                  ...(item ? { documents: [item.documentId] } : {}),
+                  documents: treeSelection,
                 });
                 for (const node of discarded.had) tree.add(node);
                 for (const record of discarded.trashed) trashed.add(record);
@@ -576,19 +594,27 @@ export function createDrizzlePress(
                     documents.add(documentId);
                 }
               }
-              for (const documentId of texts)
-                if (
-                  !sentToTrash.has(documentId) &&
-                  (await pressText(envelope, verdict, draftId, documentId, selection))
-                )
-                  documents.add(documentId);
-              if (verdict === "apply" && scope.kind !== "change") {
-                const applied = await treeHalf.apply({
-                  ...treeInput,
-                  document: item?.documentId,
-                });
+              const applied =
+                verdict === "apply" && (treeSelection === undefined || treeSelection.length)
+                  ? await treeHalf.apply({ ...treeInput, documents: treeSelection })
+                  : null;
+              if (applied) {
                 for (const node of applied.landed) tree.add(node);
                 for (const node of applied.trashed) trashed.add(node);
+              }
+              for (const [documentId, take] of partial?.chosen ??
+                texts.map((id) => [id, "all"] as const)) {
+                if (sentToTrash.has(documentId)) continue;
+                if (
+                  applied &&
+                  ((partial?.comments.has(documentId) && !applied.standing.has(documentId)) ||
+                    [...(partial?.requirements.get(documentId) ?? [])].some(
+                      (id) => !applied.standing.has(id),
+                    ))
+                )
+                  continue;
+                if (await pressText(envelope, verdict, draftId, documentId, take))
+                  documents.add(documentId);
               }
             }
           }

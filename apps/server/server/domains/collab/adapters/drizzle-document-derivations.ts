@@ -22,7 +22,7 @@ import {
 import { keysForOwner } from "../../../shared/write-key-owners.js";
 import { type EventSink, emitEvent, unknownToEventPayload } from "../../observability/index.js";
 import type { DocumentLastAddress } from "../../tree/index.js";
-import { livingDocumentSql } from "../../tree/index.js";
+import { livingDocumentSql, rememberCommentOwner, writingCommentOwner } from "../../tree/index.js";
 import { documentHash } from "../domain/document-derivations.js";
 import {
   type DerivedComment,
@@ -132,20 +132,26 @@ async function certifyComment(
   }
   const { status, author, about, tags, preview, replyCount } = comment;
   const values = { projectId, status, author, tags, preview, replyCount, updatedAt: at };
-  await tx
+  const [certified] = await tx
     .insert(documentComments)
     .values({
       ...values,
       documentId,
-      ownerDocumentId: about ? commentOwnerFromAbout(tx, documentId, about) : null,
+      ownerDocumentId: sql`coalesce(
+        (select ${writingCommentOwner(documents.metadata)}::uuid from ${documents} where ${documents.id} = ${documentId}),
+        (select ${documentComments.ownerDocumentId} from ${documentComments} where ${documentComments.documentId} = ${documentId}),
+        ${about ? commentOwnerFromAbout(tx, documentId, about) : null}
+      )`,
     })
     .onConflictDoUpdate({
       target: documentComments.documentId,
       set: {
         ...values,
-        ownerDocumentId: sql`coalesce(${documentComments.ownerDocumentId}, excluded.owner_document_id)`,
+        ownerDocumentId: sql`coalesce(excluded.owner_document_id, ${documentComments.ownerDocumentId})`,
       },
-    });
+    })
+    .returning({ owner: documentComments.ownerDocumentId });
+  if (certified?.owner) await rememberCommentOwner(tx, documentId, certified.owner);
 }
 
 /**

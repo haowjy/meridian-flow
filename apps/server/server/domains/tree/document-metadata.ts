@@ -13,6 +13,7 @@ export interface CopiedFrom {
 }
 
 export interface DocumentCreationMetadata {
+  writingComment?: { ownerDocumentId: string };
   copiedFrom?: CopiedFrom;
   properties?: StoredDocumentProperties;
   aliases?: string[];
