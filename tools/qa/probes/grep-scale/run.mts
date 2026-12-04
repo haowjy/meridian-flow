@@ -1,30 +1,19 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
+import { randomUUID } from "node:crypto";
 import { performance } from "node:perf_hooks";
 import { mf } from "../stack-cli.mts";
 
-const seed = (payload: Buffer | string) =>
+const seed = (fixture: object) =>
   JSON.parse(
     execFileSync("./mf", ["seed", "-", "--json"], {
-      input: payload,
+      input: JSON.stringify(fixture),
       encoding: "utf8",
     })
       .trim()
       .split("\n")
       .at(-1) ?? "",
   );
-
-const payload = execFileSync("node", ["tools/mf/fixtures/grep-scale.mjs"], {
-  maxBuffer: 20 * 1024 * 1024,
-});
-const fixture = JSON.parse(payload.toString());
-const started = performance.now();
-const { threadId, docs } = seed(payload);
-assert.equal(docs.length, fixture.docs.length);
-assert.ok(threadId);
-console.log(
-  `Seeded ${docs.length} documents in ${((performance.now() - started) / 1000).toFixed(2)}s`,
-);
 
 type ToolCall = { name: string; args: Record<string, unknown> };
 const callTool = (thread: string, name: string, args: Record<string, unknown>) => {
@@ -41,25 +30,45 @@ const callTool = (thread: string, name: string, args: Record<string, unknown>) =
   return event.result as string;
 };
 const search = (thread: string, args: Record<string, unknown>) => callTool(thread, "grep", args);
-assert.match(
-  search(threadId, { pattern: "Azure Dragon Seal", outputMode: "files_with_matches" }),
-  /chapter-007/,
-);
-assert.match(
-  search(threadId, { pattern: "Qi Foundation 7", glob: "*chapter-010", outputMode: "content" }),
-  /Qi Foundation 7/,
-);
-
 const path = "manuscript/QA search isolation";
 const draftOnly = "Draft-only witness says hello.";
-const {
-  threadIds: [draft, noWork],
-} = seed(
+const generated = JSON.parse(
+  execFileSync("node", ["tools/mf/fixtures/grep-scale.mjs"], {
+    encoding: "utf8",
+    maxBuffer: 20 * 1024 * 1024,
+  }),
+);
+const project = randomUUID();
+mf(
+  "api",
+  "POST",
+  "/api/projects",
+  "--data",
   JSON.stringify({
-    overwrite: true,
+    id: project,
+    commandId: randomUUID(),
+    title: "QA grep scale",
+    template: "book",
+  }),
+);
+
+try {
+  const started = performance.now();
+  const {
+    threadIds: [threadId, draft, noWork],
+    docs,
+  } = seed({
+    project,
+    docs: [
+      ...generated.docs,
+      {
+        uri: path,
+        text: "# Heading\n\nAn opening paragraph.\n\nLive witness says hello.",
+      },
+    ],
     works: ["QA Search"],
-    docs: [{ uri: path, text: "# Heading\n\nAn opening paragraph.\n\nLive witness says hello." }],
     threads: [
+      generated.thread,
       {
         title: "Draft grep",
         work: "QA Search",
@@ -87,16 +96,32 @@ const {
       },
       { title: "No Work grep" },
     ],
-  }),
-);
-const query = { path, pattern: "Draft-only witness", outputMode: "content" };
-const read = callTool(draft, "read", { path });
-const inDraft = search(draft, query);
-const label = read.match(/^([0-9]+): Draft-only witness says hello\.$/m)?.[1];
-assert.ok(label, read);
-assert.ok(inDraft.split("\n").includes(`${label}: ${draftOnly}`), inDraft);
-assert.equal(search(draft, { ...query, version: "live" }), "No matches.");
-assert.equal(search(noWork, query), "No matches.");
-console.log(
-  "Grep found the scale fixtures, matched read’s paragraph number, and kept the Draft token out of Live and No Work.",
-);
+  });
+  assert.equal(docs.length, generated.docs.length + 1);
+  console.log(
+    `Seeded ${docs.length} documents in ${((performance.now() - started) / 1000).toFixed(2)}s`,
+  );
+
+  assert.match(
+    search(threadId, { pattern: "Azure Dragon Seal", outputMode: "files_with_matches" }),
+    /chapter-007/,
+  );
+  assert.match(
+    search(threadId, { pattern: "Qi Foundation 7", glob: "*chapter-010", outputMode: "content" }),
+    /Qi Foundation 7/,
+  );
+
+  const query = { path, pattern: "Draft-only witness", outputMode: "content" };
+  const read = callTool(draft, "read", { path });
+  const inDraft = search(draft, query);
+  const label = read.match(/^([0-9]+): Draft-only witness says hello\.$/m)?.[1];
+  assert.ok(label, read);
+  assert.ok(inDraft.split("\n").includes(`${label}: ${draftOnly}`), inDraft);
+  assert.equal(search(draft, { ...query, version: "live" }), "No matches.");
+  assert.equal(search(noWork, query), "No matches.");
+  console.log(
+    "Grep found the scale fixtures, matched read’s paragraph number, and kept the Draft token out of Live and No Work.",
+  );
+} finally {
+  mf("api", "DELETE", `/api/projects/${project}`);
+}
