@@ -22,7 +22,6 @@ import {
 import { DOCUMENT_MUTATION_TOOLS } from "@meridian/contracts/agents";
 import {
   askUserInputSchema,
-  type BashResult,
   type QuestionAskPayload,
   type ToolContentPart,
 } from "@meridian/contracts/threads";
@@ -446,7 +445,7 @@ export function createCoreToolRegistrations(
       execution: { type: "server", handler: handlers.bash },
       sequential: true,
       timeoutMs: 120_000,
-      renderResult: renderAsText((value) => renderBashResult(value as unknown as BashResult)),
+      renderResult: renderAsText(renderBashResult),
     },
     {
       source: "core",

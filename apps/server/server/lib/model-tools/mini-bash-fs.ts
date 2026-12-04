@@ -31,36 +31,49 @@ export interface FlowTree {
   sameList(from: string, to: string): boolean;
 }
 
-/** Structural changes in the order the command made them; Flow replays them before writes. */
+/** Structural changes in the order the command made them. */
 export type FlowStep =
   | { op: "mkdir"; path: string }
   | { op: "mv"; from: string; to: string }
   | { op: "rm"; path: string };
 
+/**
+ * Flow applies a plan as steps, then writes, then deletes, so a delete never runs before the
+ * copy it was paired with has saved (`cp a b && rm a`).
+ */
 export type FlowPlan = {
+  /** Folders, moves, and the removals a later step or write needs out of the way, in order. */
   steps: FlowStep[];
   /** Final text of every document this call wrote, at its final path, in path order. */
   writes: { path: string; text: string; documentId: string | null }[];
+  /** Removals nothing later in the call touches. */
+  deletes: string[];
 };
 
-type Node =
-  | {
-      kind: "file";
-      /** Where the text is read from until this call writes it. */
-      base: string | null;
-      documentId: string | null;
-      text: string | null;
-      dirty: boolean;
-      /** Exists in Flow when the structural replay reaches it. */
-      real: boolean;
-    }
-  | { kind: "dir"; base: string | null; real: boolean }
-  | { kind: "gone" };
+/** A document's text as this call sees it, shared by every path that reaches the document. */
+type Staged = { text: string | null; dirty: boolean };
 
-type Found =
-  | { kind: "file"; base: string | null; documentId: string | null; node?: Node; size?: number }
-  | { kind: "dir"; base: string | null; real: boolean }
-  | null;
+type FileNode = {
+  kind: "file";
+  /** Where the text is read from until this call writes it. */
+  base: string | null;
+  documentId: string | null;
+  staged: Staged;
+  /** Exists in Flow when the structural replay reaches it. */
+  real: boolean;
+};
+
+type DirNode = {
+  kind: "dir";
+  base: string | null;
+  real: boolean;
+  /** Moved between lists: what `base` holds reaches this folder as copies, not those documents. */
+  copied: boolean;
+};
+
+type Node = FileNode | DirNode | { kind: "gone" };
+
+type Found = (FileNode & { size?: number; mtime?: Date }) | DirNode | null;
 
 const ERRORS = {
   ENOENT: "no such file or directory",
@@ -94,6 +107,13 @@ function baseName(path: string): string {
 
 const under = (path: string, root: string) => path === root || path.startsWith(`${root}/`);
 
+/** A node as Flow's copy between lists leaves it: a new document holding the same text. */
+function copyOf(node: Node): Node {
+  if (node.kind === "dir") return { ...node, copied: true };
+  if (node.kind === "file") return { ...node, documentId: null, staged: { ...node.staged } };
+  return node;
+}
+
 /** The Flow address of a mini-bash path, or null for paths outside Flow (`/tmp`, `/usr`). */
 export function flowAddress(path: string): string | null {
   if (under(path, WORKSPACE)) return path.slice(WORKSPACE.length + 1);
@@ -117,6 +137,7 @@ export class FlowDocumentFs implements IFileSystem {
   readonly #local = new InMemoryFs();
   readonly #overlay = new Map<string, Node>();
   readonly #steps: FlowStep[] = [];
+  readonly #staged = new Map<string, Staged>();
   readonly #texts = new Map<string, Promise<string>>();
 
   constructor(tree: FlowTree) {
@@ -125,32 +146,55 @@ export class FlowDocumentFs implements IFileSystem {
   }
 
   plan(): FlowPlan {
+    const written = new Set<Staged>();
     const writes = [...this.#overlay]
       .flatMap(([path, node]) =>
-        node.kind === "file" && node.dirty
-          ? [
-              {
-                path: flowAddress(path) as string,
-                text: node.text ?? "",
-                documentId: node.documentId,
-              },
-            ]
+        node.kind === "file" && node.staged.dirty
+          ? [{ path: flowAddress(path) as string, node }]
           : [],
       )
-      .sort((a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0));
-    return { steps: [...this.#steps], writes };
+      .sort((a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0))
+      .flatMap(({ path, node }) => {
+        if (written.has(node.staged)) return [];
+        written.add(node.staged);
+        return [{ path, text: node.staged.text ?? "", documentId: node.documentId }];
+      });
+    const related = (a: string, b: string) => under(a, b) || under(b, a);
+    const touches = (step: FlowStep, path: string) =>
+      step.op === "mv"
+        ? related(step.from, path) || related(step.to, path)
+        : related(step.path.replace(/\/$/, ""), path);
+    const steps: FlowStep[] = [];
+    const deletes: string[] = [];
+    for (const [index, step] of this.#steps.entries()) {
+      if (step.op !== "rm") steps.push(step);
+      else if (
+        this.#steps.slice(index + 1).some((later) => touches(later, step.path)) ||
+        writes.some((write) => related(write.path, step.path))
+      )
+        steps.push(step);
+      else deletes.push(step.path);
+    }
+    return { steps, writes, deletes };
+  }
+
+  #stagedFor(documentId: string | null): Staged {
+    if (documentId === null) return { text: null, dirty: false };
+    let staged = this.#staged.get(documentId);
+    if (!staged) {
+      staged = { text: null, dirty: false };
+      this.#staged.set(documentId, staged);
+    }
+    return staged;
   }
 
   async #find(path: string): Promise<Found> {
     if (path === WORKSPACE || path === HOME)
-      return { kind: "dir", base: flowAddress(`${path}/`) ?? "", real: true };
+      return { kind: "dir", base: flowAddress(`${path}/`) ?? "", real: true, copied: false };
     const own = this.#overlay.get(path);
-    if (own) {
-      if (own.kind === "gone") return null;
-      if (own.kind === "dir") return { kind: "dir", base: own.base, real: own.real };
-      return { kind: "file", base: own.base, documentId: own.documentId, node: own };
-    }
+    if (own) return own.kind === "gone" ? null : own;
     let base = flowAddress(path) as string;
+    let copied = false;
     for (
       let at = parentOf(path);
       at !== WORKSPACE && at !== HOME && at !== "/";
@@ -160,32 +204,37 @@ export class FlowDocumentFs implements IFileSystem {
       if (!node) continue;
       if (node.kind !== "dir" || node.base === null) return null;
       base = joinAddress(node.base, path.slice(at.length + 1));
+      copied = node.copied;
       break;
     }
     const entry = await this.#tree.stat(base);
     if (!entry) return null;
-    if (entry.kind === "directory") return { kind: "dir", base, real: true };
+    if (entry.kind === "directory") return { kind: "dir", base, real: true, copied };
+    const documentId = copied ? null : entry.documentId;
     return {
       kind: "file",
       base,
-      documentId: entry.documentId,
+      documentId,
+      staged: this.#stagedFor(documentId),
+      real: true,
       ...(entry.size === undefined ? {} : { size: entry.size }),
+      ...(entry.mtime ? { mtime: entry.mtime } : {}),
     };
   }
 
-  async #text(found: Extract<Found, { kind: "file" }>, path: string): Promise<string> {
-    const node = found.node;
-    if (node?.kind === "file" && node.text !== null) return node.text;
+  async #text(found: FileNode, path: string): Promise<string> {
+    if (found.staged.text !== null) return found.staged.text;
     if (found.base === null) return "";
-    let text = this.#texts.get(found.base);
+    const key = found.documentId ?? found.base;
+    let text = this.#texts.get(key);
     if (!text) {
       text = this.#tree.read(found.base);
-      this.#texts.set(found.base, text);
+      this.#texts.set(key, text);
     }
     try {
       return await text;
     } catch (cause) {
-      this.#texts.delete(found.base);
+      this.#texts.delete(key);
       if (cause instanceof Error && "code" in cause) throw cause;
       throw fail("EACCES", "open", path);
     }
@@ -196,7 +245,7 @@ export class FlowDocumentFs implements IFileSystem {
     if (denial) throw fail(denial, op, path);
   }
 
-  async #parentDir(path: string, op: string): Promise<Extract<Found, { kind: "dir" }>> {
+  async #parentDir(path: string, op: string): Promise<DirNode> {
     const parent = await this.#find(parentOf(path));
     if (!parent) throw fail("ENOENT", op, path);
     if (parent.kind !== "dir") throw fail("ENOTDIR", op, path);
@@ -214,22 +263,21 @@ export class FlowDocumentFs implements IFileSystem {
         kind: "file",
         base: null,
         documentId: null,
-        text,
-        dirty: true,
+        staged: { text, dirty: true },
         real: false,
       });
       return;
     }
-    const node = found.node?.kind === "file" ? found.node : null;
-    if (!node?.dirty)
+    if (!found.staged.dirty)
       await this.#deny(path, { kind: "file", documentId: found.documentId, text: true }, op);
+    found.staged.text = text;
+    found.staged.dirty = true;
     this.#overlay.set(path, {
       kind: "file",
       base: found.base,
       documentId: found.documentId,
-      text,
-      dirty: true,
-      real: node ? node.real : true,
+      staged: found.staged,
+      real: found.real,
     });
   }
 
@@ -267,7 +315,6 @@ export class FlowDocumentFs implements IFileSystem {
     if (path === "/" || flowAddress(path) === null) return this.#local.stat(path);
     const found = await this.#find(path);
     if (!found) throw fail("ENOENT", "stat", path);
-    const mtime = new Date();
     if (found.kind === "dir")
       return {
         isFile: false,
@@ -275,14 +322,19 @@ export class FlowDocumentFs implements IFileSystem {
         isSymbolicLink: false,
         mode: 0o755,
         size: 0,
-        mtime,
+        mtime: new Date(),
       };
-    const node = found.node?.kind === "file" ? found.node : null;
-    const size =
-      node?.text != null
-        ? encoder.encode(node.text).length
-        : (found.size ?? encoder.encode(await this.#text(found, path)).length);
-    return { isFile: true, isDirectory: false, isSymbolicLink: false, mode: 0o644, size, mtime };
+    // Never loads text: `ls -l` or `find` over a folder would read every document in it.
+    const text = found.staged.text;
+    const size = text !== null ? encoder.encode(text).length : (found.size ?? 0);
+    return {
+      isFile: true,
+      isDirectory: false,
+      isSymbolicLink: false,
+      mode: 0o644,
+      size,
+      mtime: found.mtime ?? new Date(),
+    };
   }
 
   lstat(path: string): Promise<FsStat> {
@@ -338,7 +390,7 @@ export class FlowDocumentFs implements IFileSystem {
       await this.mkdir(parentOf(path), options);
     await this.#parentDir(path, "mkdir");
     await this.#deny(path, null, "mkdir");
-    this.#overlay.set(path, { kind: "dir", base: null, real: true });
+    this.#overlay.set(path, { kind: "dir", base: null, real: true, copied: false });
     this.#steps.push({ op: "mkdir", path: `${flowAddress(path)}/` });
   }
 
@@ -352,8 +404,7 @@ export class FlowDocumentFs implements IFileSystem {
     }
     if (found.kind === "dir" && !options?.recursive && (await this.readdir(path)).length > 0)
       throw fail("ENOTEMPTY", "rm", path);
-    const real =
-      found.kind === "dir" ? found.real : found.node?.kind === "file" ? found.node.real : true;
+    const real = found.real;
     if (real)
       await this.#deny(
         path,
@@ -377,6 +428,14 @@ export class FlowDocumentFs implements IFileSystem {
     return moved;
   }
 
+  /** What this call staged under `path`, as the copies Flow makes moving it between lists. */
+  #copiesUnder(path: string): Map<string, Node> {
+    const copies = new Map<string, Node>();
+    for (const [key, node] of this.#overlay)
+      if (key !== path && under(key, path)) copies.set(key.slice(path.length), copyOf(node));
+    return copies;
+  }
+
   async mv(src: string, dest: string): Promise<void> {
     const local = (path: string) => flowAddress(path) === null;
     if (local(src) && local(dest)) return this.#local.mv(src, dest);
@@ -396,8 +455,7 @@ export class FlowDocumentFs implements IFileSystem {
     const from = flowAddress(src) as string;
     const to = flowAddress(dest) as string;
     const copies = !this.#tree.sameList(from, to);
-    const real =
-      found.kind === "dir" ? found.real : found.node?.kind === "file" ? found.node.real : true;
+    const real = found.real;
     const entry: FlowEntry =
       found.kind === "dir"
         ? { kind: "directory" }
@@ -406,22 +464,19 @@ export class FlowDocumentFs implements IFileSystem {
     await this.#deny(dest, null, "rename");
     if (replaced) await this.rm(dest, { force: true });
 
-    const children = copies ? new Map<string, Node>() : this.#dropUnder(src);
+    const children = copies ? this.#copiesUnder(src) : this.#dropUnder(src);
     const node: Node =
       found.kind === "dir"
-        ? { kind: "dir", base: found.base, real }
-        : found.node?.kind === "file"
-          ? { ...found.node, ...(copies ? { documentId: null } : {}) }
-          : {
-              kind: "file",
-              base: found.base,
-              documentId: copies ? null : found.documentId,
-              text: null,
-              dirty: false,
-              real,
-            };
+        ? { kind: "dir", base: found.base, real, copied: found.copied }
+        : {
+            kind: "file",
+            base: found.base,
+            documentId: found.documentId,
+            staged: found.staged,
+            real,
+          };
     if (!copies) this.#overlay.set(src, { kind: "gone" });
-    this.#overlay.set(dest, node);
+    this.#overlay.set(dest, copies ? copyOf(node) : node);
     for (const [rest, child] of children) this.#overlay.set(dest + rest, child);
     if (real) this.#steps.push({ op: "mv", from, to });
   }

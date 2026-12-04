@@ -120,8 +120,12 @@ export async function previewThreadSwap(
   const modelChanged =
     !!response && (response.provider !== model?.provider || response.model !== model?.id);
   const effortChanged = !!lastSetup && effort !== lastSetup.resolvedEffort;
+  const branch = sinceLastCompaction(activeTurns);
+  const ref = branch.findLast((turn) => turn.externalSessionRef)?.externalSessionRef;
+  const superseded = !!ref && (await repos.turns.hasSessionBeyond(ref));
   const runnerChanged =
-    resolveRunnerStart(sinceLastCompaction(activeTurns), runner).mode === "project";
+    resolveRunnerStart(branch, runner, { isSessionSuperseded: () => superseded }).mode ===
+    "project";
   const effortInvalidates = model?.effortInvalidatesCache !== false;
   const cold =
     !previousWarm ||

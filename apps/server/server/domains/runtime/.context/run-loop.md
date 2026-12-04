@@ -68,10 +68,13 @@ because Flow settles turns through delivery; a harness runner will report throug
 Each assistant turn records its `runner_kind` and, for a harness, the `external_session_ref` it can
 resume from. The finalizer writes the ref only when the turn ends `complete` or `awaiting_answer`.
 Swap preview asks `resolveRunnerStart` whether the candidate runner resumes or must have history
-projected into it.
+projected into it, passing `turns.hasSessionBeyond`: a later turn in the lineage (a fork, or a
+branch an edit forgot) that went on in the same session makes resuming it replay turns not on this
+branch.
 
 `loop/` imports no `node:*` module and uses no `Buffer`, so it can move into a Durable Object;
 `node-free.test.ts` holds that. Two operations still cross actors and need a design before that
 move: [lineage cancellation](../spawn/lineage-cancellation.ts) locks several threads in one
-transaction (its lock-order check lives in the Drizzle adapter), and
+transaction (its lock-order check lives in the Drizzle adapter, so the wiring wraps that
+transaction in `asMultiThreadLocker`), and
 [run sessions](../loop/run-session.ts) keep a process-wide map of active runs.

@@ -9,13 +9,18 @@ import {
 
 type Seed = Record<string, string | null>;
 
-function fakeTree(seed: Seed, denied: Record<string, FlowWriteDenial> = {}) {
+/** `ids` names documents reached by more than one address; the rest are `doc:<address>`. */
+function fakeTree(
+  seed: Seed,
+  denied: Record<string, FlowWriteDenial> = {},
+  ids: Record<string, string> = {},
+) {
   const reads: string[] = [];
   const entry = (address: string): FlowEntry | null => {
     if (address in seed)
       return seed[address] === null
         ? { kind: "directory" }
-        : { kind: "file", documentId: `doc:${address}`, text: true };
+        : { kind: "file", documentId: ids[address] ?? `doc:${address}`, text: true };
     const folder = address === "" || address.endsWith("/") ? address : `${address}/`;
     return Object.keys(seed).some((key) => key.startsWith(folder)) ? { kind: "directory" } : null;
   };
@@ -47,8 +52,13 @@ function fakeTree(seed: Seed, denied: Record<string, FlowWriteDenial> = {}) {
   return { tree, reads };
 }
 
-async function run(seed: Seed, command: string, denied?: Record<string, FlowWriteDenial>) {
-  const { tree, reads } = fakeTree(seed, denied);
+async function run(
+  seed: Seed,
+  command: string,
+  denied?: Record<string, FlowWriteDenial>,
+  ids?: Record<string, string>,
+) {
+  const { tree, reads } = fakeTree(seed, denied, ids);
   const fs = new FlowDocumentFs(tree);
   const result = await runMiniBash(fs, command, {
     signal: new AbortController().signal,
@@ -93,7 +103,61 @@ describe("FlowDocumentFs", () => {
         "",
       ].join("\n"),
     );
-    expect(result.plan).toEqual({ steps: [], writes: [] });
+    expect(result.plan).toEqual({ steps: [], writes: [], deletes: [] });
+  });
+
+  it("lists sizes and tests files without loading any document", async () => {
+    const result = await run(
+      SPACE,
+      "ls -l manuscript; test -f 'manuscript/Chapter 2' && echo yes; find kb -type f",
+    );
+    expect(result.exitCode).toBe(0);
+    expect(result.stdout).toContain("yes\nkb/Kael~b21c\n");
+    expect(result.reads).toEqual([]);
+  });
+
+  it("shares one text between two paths to the same document", async () => {
+    const result = await run(
+      { ".meridian/scratch/note": "a\n", ".meridian/works/w1/scratch/note": "a\n" },
+      "echo b >> .meridian/scratch/note; echo c >> .meridian/works/w1/scratch/note; cat .meridian/scratch/note",
+      {},
+      { ".meridian/scratch/note": "doc:note", ".meridian/works/w1/scratch/note": "doc:note" },
+    );
+    expect(result.stdout).toBe("a\nb\nc\n");
+    expect(result.plan.writes).toEqual([
+      { path: ".meridian/scratch/note", text: "a\nb\nc\n", documentId: "doc:note" },
+    ]);
+  });
+
+  it("copies what the call staged in a folder moved between lists", async () => {
+    const result = await run(
+      { ...SPACE, ".meridian/scratch/idea": "" },
+      "mkdir kb/sub && echo hi > kb/sub/a && mv kb/sub .meridian/scratch/sub && cat .meridian/scratch/sub/a",
+    );
+    expect(result.exitCode).toBe(0);
+    expect(result.stdout).toBe("hi\n");
+    expect(result.plan.steps).toEqual([
+      { op: "mkdir", path: "kb/sub/" },
+      { op: "mv", from: "kb/sub", to: ".meridian/scratch/sub" },
+    ]);
+    expect(result.plan.writes).toEqual([
+      { path: ".meridian/scratch/sub/a", text: "hi\n", documentId: null },
+      { path: "kb/sub/a", text: "hi\n", documentId: null },
+    ]);
+  });
+
+  it("deletes last, unless a later change needs the path out of the way", async () => {
+    const result = await run(
+      SPACE,
+      "cp 'manuscript/Chapter 1' kb/copy && rm 'manuscript/Chapter 1'; rm 'manuscript/Chapter 2' && mv kb/Kael~b21c 'manuscript/Chapter 2'",
+    );
+    expect(result.exitCode).toBe(0);
+    expect(result.plan.steps).toEqual([
+      { op: "rm", path: "manuscript/Chapter 2" },
+      { op: "mv", from: "kb/Kael~b21c", to: "manuscript/Chapter 2" },
+    ]);
+    expect(result.plan.writes.map((write) => write.path)).toEqual(["kb/copy"]);
+    expect(result.plan.deletes).toEqual(["manuscript/Chapter 1"]);
   });
 
   it("coalesces writes to one document into one final text, reading earlier writes back", async () => {
@@ -148,7 +212,7 @@ describe("FlowDocumentFs", () => {
     expect(result.exitCode).not.toBe(0);
     expect(result.stdout).toBe("");
     expect(result.stderr).toMatch(/[Pp]ermission denied/);
-    expect(result.plan).toEqual({ steps: [], writes: [] });
+    expect(result.plan).toEqual({ steps: [], writes: [], deletes: [] });
 
     const mounted = await run(SPACE, "rm $HOME/spaces/lore/Map", { "~/spaces/lore": "EROFS" });
     expect(mounted.exitCode).not.toBe(0);
@@ -161,7 +225,8 @@ describe("FlowDocumentFs", () => {
       "echo new > draft; rm draft; echo gone > kb/x; rm 'manuscript/Chapter 2'",
     );
     expect(result.exitCode).toBe(0);
-    expect(result.plan.steps).toEqual([{ op: "rm", path: "manuscript/Chapter 2" }]);
+    expect(result.plan.steps).toEqual([]);
+    expect(result.plan.deletes).toEqual(["manuscript/Chapter 2"]);
     expect(result.plan.writes).toEqual([{ path: "kb/x", text: "gone\n", documentId: null }]);
   });
 

@@ -851,6 +851,25 @@ describe("in-place Agent swaps", () => {
       cacheState: "warm",
       contextDegradation: "none",
     });
+    expect(await preview({ runnerKind: "claude" }, now, fork.id)).toMatchObject({
+      contextDegradation: "none",
+    });
+    const advanced = crypto.randomUUID();
+    await db.insert(turns).values({
+      id: advanced,
+      threadId: thread.id,
+      parentTurnId: first.executionTurnId,
+      position: 1_000,
+      role: "assistant",
+      origin: "assistant",
+      status: "complete",
+      runnerKind: "claude",
+      externalSessionRef: { harness: "claude", sessionId: "s1", throughTurnId: advanced },
+    });
+    expect(await preview({ runnerKind: "claude" }, now, fork.id)).toMatchObject({
+      contextDegradation: "history_converted",
+    });
+    await db.delete(turns).where(eq(turns.id, advanced));
     expect(await preview()).toMatchObject({
       cacheState: "cold",
       contextDegradation: "history_converted",

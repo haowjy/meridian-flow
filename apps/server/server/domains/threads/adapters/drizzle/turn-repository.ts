@@ -311,6 +311,25 @@ export function createDrizzleTurnRepository(
         );
       return new Set(rows.map((row) => row.id as string));
     },
+    async hasSessionBeyond({ sessionId, throughTurnId }) {
+      const [row] = (await currentDrizzleDb(db).execute(sql`
+        SELECT EXISTS (
+          SELECT 1
+            FROM ${schema.turns} AS through
+            JOIN ${schema.threads} AS owner ON owner.id = through.thread_id
+            JOIN ${schema.threads} AS lineage
+              ON lineage.id = owner.root_thread_id
+              OR (lineage.root_thread_id = owner.root_thread_id
+                  AND lineage.origin_type IN ('fork', 'handoff'))
+            JOIN ${schema.turns} AS later
+              ON later.thread_id = lineage.id
+             AND later.created_at > through.created_at
+             AND later.external_session_ref->>'sessionId' = ${sessionId}
+           WHERE through.id = ${throughTurnId}
+        ) AS beyond
+      `)) as unknown as { beyond: boolean }[];
+      return row?.beyond === true;
+    },
     async forgetTurns(turnIds, byTurnId) {
       if (turnIds.length === 0) return [];
       const rows = await currentDrizzleDb(db)

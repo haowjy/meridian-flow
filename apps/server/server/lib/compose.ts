@@ -151,6 +151,7 @@ import {
 } from "../domains/runtime/handoff/brief-service.js";
 import {
   activatedSkillAuthorizer,
+  asMultiThreadLocker,
   type CommandResolver,
   type ConnectionsPort,
   cacheColdAt,
@@ -1194,7 +1195,7 @@ export async function createProductionApp(input: {
     },
     agentPresence,
     lineage: createLineageCancellation({
-      transaction: threadRepos.transaction,
+      transaction: (operation) => threadRepos.transaction(() => asMultiThreadLocker(operation)),
       threads: threadRepos.threads,
       runClaim,
       delivery,

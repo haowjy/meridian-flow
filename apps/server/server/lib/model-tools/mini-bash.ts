@@ -2,6 +2,7 @@ import {
   type AgentEditResultV1,
   type DocumentToolCommand,
   documentObservation,
+  type LinkShowing,
   type ObservationFrontier,
 } from "@meridian/agent-edit/integration";
 import type { DocumentId, ProjectId, UserId } from "@meridian/contracts";
@@ -27,6 +28,7 @@ import {
   runMiniBash,
 } from "./mini-bash-fs.js";
 import { readDocument } from "./read-document.js";
+import { evidenceOf } from "./shown-link-capture.js";
 import { areaOfPath, namesEvidence } from "./shown-paths.js";
 import {
   isToolError,
@@ -41,7 +43,8 @@ export type BashToolInput = { command: string; timeoutMs?: number };
 type WriteHandler = ReturnType<typeof createWriteHandler>;
 
 const DEFAULT_TIMEOUT_MS = 15_000;
-type Base = { frontier?: ObservationFrontier; shown: ShownLink[] };
+/** What one read inside the call showed: the base its writes plan against, and its evidence. */
+type Base = { frontier?: ObservationFrontier; showing?: LinkShowing };
 
 class BinaryFile extends Error {
   readonly code = "EINVAL";
@@ -143,17 +146,9 @@ function flowTree(
             code: "EIO",
           },
         );
-      const showing = outcome.showing;
       bases.set(resolved.documentId, {
         ...(outcome.frontier ? { frontier: outcome.frontier } : {}),
-        shown: showing
-          ? showing.links.map((link) => ({
-              ...link,
-              holderUri: showing.holderUri,
-              view: linkViewKey(showing.view),
-              at: Number.MAX_SAFE_INTEGER,
-            }))
-          : [],
+        ...(outcome.showing ? { showing: outcome.showing } : {}),
       });
       return outcome.text;
     },
@@ -176,11 +171,29 @@ function flowTree(
   };
 }
 
+/** Links this call's reads showed, as the latest showing until the call's evidence is stored. */
+function shownInCall(showing: LinkShowing | undefined): ShownLink[] {
+  if (!showing) return [];
+  return showing.links.map((link) => ({
+    ...link,
+    holderUri: showing.holderUri,
+    view: linkViewKey(showing.view),
+    at: Number.MAX_SAFE_INTEGER,
+  }));
+}
+
 type Landed = { change: BashFileChange; evidence?: ResultEvidence };
+
+const deleteCommand = (path: string) => ({
+  command: { command: "delete", path } as DocumentToolCommand,
+  change: { change: "deleted", path } satisfies BashFileChange,
+});
 
 /**
  * Hands the plan to the document tools one change at a time, each its own model edit keyed under
  * this call, so every document gets one write with one Undo receipt and partial failure is visible.
+ * Deletes come last and are kept when anything before them failed: `cp a b && rm a` must not send
+ * `a` to Trash when `b` never saved.
  */
 async function flush(
   write: WriteHandler,
@@ -205,17 +218,15 @@ async function flush(
               } as DocumentToolCommand,
               change: { change: "moved", path: step.to, from: step.from } satisfies BashFileChange,
             }
-          : {
-              command: { command: "delete", path: step.path } as DocumentToolCommand,
-              change: { change: "deleted", path: step.path } satisfies BashFileChange,
-            },
+          : deleteCommand(step.path),
     ),
     ...plan.writes.map(({ path, text, documentId }) => ({
       command: { command: "create", path, content: text } as DocumentToolCommand,
       change: { change: documentId ? "edited" : "created", path } satisfies BashFileChange,
     })),
   ];
-  if (commands.length === 0) return [];
+  const deletes = plan.deletes.map(deleteCommand);
+  if (commands.length + deletes.length === 0) return [];
   const responseId = ctx.responseIdentity?.modelResponseId;
   if (!responseId || !ctx.toolCallId) throw new Error("bash writes need the call's model response");
   const thread = call.context.resolution.thread;
@@ -227,7 +238,12 @@ async function flush(
     },
   };
   const landed: Landed[] = [];
-  for (const [index, { command, change }] of commands.entries()) {
+  for (const [index, { command, change }] of [...commands, ...deletes].entries()) {
+    const isDelete = index >= commands.length;
+    if (isDelete && landed.slice(0, commands.length).some((item) => item.change.failed)) {
+      landed.push({ change: { ...change, failed: "not deleted, as an earlier change failed" } });
+      continue;
+    }
     const key: ModelEditKey = {
       threadId: thread.id as ModelEditKey["threadId"],
       responseId,
@@ -285,8 +301,15 @@ function settled(change: BashFileChange, outcome: unknown): BashFileChange {
   };
 }
 
-function mergedEvidence(landed: readonly Landed[]): ResultEvidence | undefined {
-  const all = landed.flatMap((item) => (item.evidence ? [item.evidence] : []));
+/** The call's evidence: every document it read, then every write, so a write's frontier wins. */
+function mergedEvidence(
+  landed: readonly Landed[],
+  bases: ReadonlyMap<string, Base>,
+): ResultEvidence | undefined {
+  const all = [
+    ...[...bases].map(([documentId, base]) => evidenceOf(documentId, base)),
+    ...landed.flatMap((item) => (item.evidence ? [item.evidence] : [])),
+  ];
   if (all.length === 0) return undefined;
   const names = emptyShown();
   for (const item of all) if (item.names) addDelta(names, decodeDelta(item.names.snapshot));
@@ -317,20 +340,18 @@ export function createBashHandler(deps: ToolWiringDeps) {
       timeoutMs,
     });
     if (ctx.signal.aborted) return toolError({ message: "bash was stopped." });
-    const shownByBash = new Map<string, ShownLink[]>();
-    for (const [id, base] of bases) shownByBash.set(id, base.shown);
     const write = createWriteHandler({
       ...deps,
       shownLinks: {
         forDocument: async (threadId, documentId) => [
           ...(await deps.shownLinks.forDocument(threadId, documentId)),
-          ...(shownByBash.get(documentId) ?? []),
+          ...shownInCall(bases.get(documentId)?.showing),
         ],
       },
     });
     const landed = await flush(write, call, ctx, fs.plan(), bases);
     const output: BashResult = { ...run, files: landed.map((item) => item.change) };
-    const evidence = mergedEvidence(landed);
+    const evidence = mergedEvidence(landed, bases);
     return { output, ...(evidence ? { evidence } : {}) };
   };
 }

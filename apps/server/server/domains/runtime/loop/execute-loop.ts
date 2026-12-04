@@ -303,6 +303,7 @@ export async function executeLoop({
     if (result.completed) {
       const index = allTurns.findIndex((turn) => turn.id === result.completed?.id);
       allTurns[index] = result.completed;
+      await announceCompleted(result.completed);
     }
     if (
       result.split &&
@@ -386,32 +387,26 @@ export async function executeLoop({
     return acceptBoundary(result.successor);
   }
 
-  async function exitRun(
-    continueOnPending: boolean,
-    cause: TerminalCause,
-    compactIfWarned = false,
-  ): Promise<boolean> {
-    if (continueOnPending && cause.kind === "success") {
-      pendingCompletion = { cause, compactIfWarned };
-      return true;
-    }
+  async function closeRun(cause: TerminalCause): Promise<void> {
     const outcome = await deps.delivery.close({
       lease: input.lease,
       turnId: currentTurn.id,
       cause,
       localCancellation: () => (input.signal?.aborted ? abortTerminal() : null),
       settleSummaryResponses: () => settlePendingSummary(),
-      continueOnPending,
     });
     if (outcome.kind === "continue") throw new Error("Terminal close cannot continue");
     currentTurn = outcome.completion.turn;
     await announceClosed(cause);
-    return false;
+  }
+
+  async function announceCompleted(turn: Turn): Promise<void> {
+    if (turn.status === "complete" || turn.status === "awaiting_answer")
+      await events.emit({ type: "turn.completed", turnId: turn.id, runnerKind: LOOP_RUNNER });
   }
 
   async function announceClosed(cause: TerminalCause): Promise<void> {
-    if (currentTurn.status !== "complete" && currentTurn.status !== "awaiting_answer") return;
-    await events.emit({ type: "turn.completed", turnId: currentTurn.id, runnerKind: LOOP_RUNNER });
+    await announceCompleted(currentTurn);
     if (cause.kind === "asked" && currentTurn.status === "awaiting_answer")
       await events.emit({ type: "run.suspended", reason: "asked", askId: cause.askId });
   }
@@ -434,12 +429,12 @@ export async function executeLoop({
       await cancelExit();
       return;
     }
-    await exitRun(false, { kind: "success", finishReason: "end_turn" });
+    await closeRun({ kind: "success", finishReason: "end_turn" });
     yielded = true;
     await events.emit({ type: "run.suspended", reason: "yielded" });
   }
 
-  const cancelExit = () => exitRun(false, abortTerminal());
+  const cancelExit = () => closeRun(abortTerminal());
   const isCancelled = () => input.signal?.aborted ?? false;
 
   async function cancellationRequested(): Promise<boolean> {
@@ -519,7 +514,7 @@ export async function executeLoop({
         );
         compactionOverflow = false;
         if (completion && !adopted.split) {
-          await exitRun(false, completion.cause);
+          await closeRun(completion.cause);
           return stop;
         }
         drain = await acceptBoundary(adopted, postReplyCompaction);
@@ -740,7 +735,7 @@ export async function executeLoop({
       const request = built.request;
       if (call.kind === "credits_exhausted") {
         if (await cancellationRequested()) await cancelExit();
-        else await exitRun(false, errorTerminal(creditsExhaustedError()));
+        else await closeRun(errorTerminal(creditsExhaustedError()));
         return stop;
       }
       const { result, error: event } = call;
@@ -764,7 +759,7 @@ export async function executeLoop({
             currentTurn = paid.updatedTurn;
           }
           if (retriedContextOverflow) {
-            await exitRun(false, {
+            await closeRun({
               kind: "failed",
               reason: "context_window_exceeded",
               error: "Model context overflowed after compaction retry",
@@ -775,7 +770,7 @@ export async function executeLoop({
           compactionOverflow = true;
           return { kind: "retry" };
         }
-        await exitRun(false, {
+        await closeRun({
           kind: "failed",
           reason: event.code,
           error: meridianErrorFromGateway(event.code, event.message, event.retryable),
@@ -801,12 +796,12 @@ export async function executeLoop({
             predictedCacheState,
           });
         }
-        await exitRun(false, abortTerminal());
+        await closeRun(abortTerminal());
         return stop;
       }
 
       if (!result) {
-        await exitRun(false, errorTerminal("Stream ended without result"));
+        await closeRun(errorTerminal("Stream ended without result"));
         return stop;
       }
 
@@ -833,11 +828,11 @@ export async function executeLoop({
       allBlocks.push(...persisted.createdBlocks);
 
       if (result.finishReason === "error") {
-        await exitRun(false, errorTerminal("Model returned error finish reason"));
+        await closeRun(errorTerminal("Model returned error finish reason"));
         return stop;
       }
       if (result.finishReason === "max_tokens") {
-        await exitRun(false, errorTerminal("Model exhausted its output tokens", "max_tokens"));
+        await closeRun(errorTerminal("Model exhausted its output tokens", "max_tokens"));
         return stop;
       }
       if (result.finishReason === "tool_use" && persisted.toolCalls.length > 0) {
@@ -848,7 +843,8 @@ export async function executeLoop({
         };
       }
       // The reply is done; the next step closes the turn unless the inbox continues it.
-      return (await exitRun(true, completeTerminal(result), true)) ? { kind: "retry" } : stop;
+      pendingCompletion = { cause: completeTerminal(result), compactIfWarned: true };
+      return { kind: "retry" };
     },
 
     async executeTools(calls, { built, planningBlockIds }, ctx) {
@@ -890,6 +886,12 @@ export async function executeLoop({
             });
             blockSeq = persistedRejection.nextBlockSeq;
             allBlocks.push(persistedRejection.block);
+            await ctx.emit({
+              type: "tool.start",
+              callId: call.id,
+              name: call.name,
+              input: call.arguments,
+            });
             await ctx.emit({ type: "tool.end", callId: call.id, name: call.name, isError: true });
             continue;
           }
@@ -953,10 +955,10 @@ export async function executeLoop({
 
         if (batchDisposition.kind === "end") {
           if (batchDisposition.cause === "asked") {
-            await exitRun(false, { kind: "asked", askId: batchDisposition.askId });
+            await closeRun({ kind: "asked", askId: batchDisposition.askId });
             return { kind: "suspend", outcome: undefined };
           }
-          if (!(await exitRun(true, completeTerminal(result)))) return stop;
+          pendingCompletion = { cause: completeTerminal(result), compactIfWarned: false };
         }
         return { kind: "continue" };
       } finally {
@@ -981,7 +983,7 @@ export async function executeLoop({
           err instanceof CompactionCancelledError ||
           owned?.cancelRequested
         ) {
-          await exitRun(false, abortTerminal());
+          await closeRun(abortTerminal());
         } else if (currentTurnKind(currentTurn) === "compaction") {
           emitEvent(eventSink, {
             level: "error",
@@ -1005,7 +1007,7 @@ export async function executeLoop({
           } catch (failure) {
             const latest = await deps.runClaim.readOwned(input.lease).catch(() => null);
             if (input.signal?.aborted || latest?.cancelRequested) {
-              await exitRun(false, abortTerminal());
+              await closeRun(abortTerminal());
               return currentTurn;
             }
             throw failure;
@@ -1028,8 +1030,7 @@ export async function executeLoop({
             correlation: { threadId: input.threadId, turnId: currentTurn.id },
             payload: unknownToEventPayload(err),
           });
-          await exitRun(
-            false,
+          await closeRun(
             errorTerminal(err instanceof Error ? err.message : String(err), "execution_error"),
           );
         }

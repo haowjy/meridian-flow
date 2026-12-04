@@ -15,7 +15,7 @@ export {
   type DrizzleRunClaimOptions,
 } from "./adapters/drizzle-run-claim.js";
 export { readRunStateAtHead } from "./adapters/drizzle-run-state.js";
-export { createDrizzleThreadLock } from "./adapters/drizzle-thread-lock.js";
+export { asMultiThreadLocker, createDrizzleThreadLock } from "./adapters/drizzle-thread-lock.js";
 export { createDrizzleAdmissionRecords } from "./admission/drizzle-admission-records.js";
 export { threadHasLiveWork } from "./admission/thread-has-live-work.js";
 export {

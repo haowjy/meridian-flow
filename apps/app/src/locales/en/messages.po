@@ -4731,8 +4731,12 @@ msgstr "Moved"
 
 #. placeholder {0}: file.path
 #: src/features/chat/bash-renderer.tsx
-msgid "Moved {from} to {0}"
-msgstr "Moved {from} to {0}"
+#~ msgid "Moved {from} to {0}"
+#~ msgstr "Moved {from} to {0}"
+
+#: src/features/chat/bash-renderer.tsx
+msgid "Moved {from} to {name}"
+msgstr "Moved {from} to {name}"
 
 #: src/features/chat/command-descriptor.ts
 msgid "Moved {source} to"

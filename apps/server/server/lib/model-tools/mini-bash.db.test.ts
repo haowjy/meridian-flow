@@ -209,6 +209,33 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
       expect(after.match(/Writer added this\./g)).toHaveLength(1);
     });
 
+    it("plans a later write against the text bash showed, keeping a writer's edit made since", async () => {
+      const { bash, call, runtime, text } = await start("Kael drew.");
+      expect((await bash(`cat '${CHAPTER}'`)).stdout).toContain("Kael drew.");
+      await writeMarkdown(runtime.app.documentSync, {
+        documentId: CHAPTER_ID,
+        markdown: "Kael drew.\n\nWriter added this.",
+        origin: { type: "user", actorUserId: USER_ID },
+        threadId: THREAD.threadId,
+      });
+      const written = await call("write", { path: CHAPTER, content: "Kael sheathed." });
+      expect(written.isError).toBeFalsy();
+      const after = await text(CHAPTER);
+      expect(after).toContain("Kael sheathed.");
+      expect(after).toContain("Writer added this.");
+    });
+
+    it("keeps the source of a copy whose destination failed to save", async () => {
+      const { bash, text } = await start("Kael drew.");
+      const result = await bash(`cp '${CHAPTER}' 'kb/f#part' && rm '${CHAPTER}'`);
+      expect(result.exitCode).toBe(0);
+      expect(result.files).toEqual([
+        { change: "created", path: "kb/f#part", failed: expect.any(String) },
+        { change: "deleted", path: CHAPTER, failed: "not deleted, as an earlier change failed" },
+      ]);
+      expect(await text(CHAPTER)).toContain("Kael drew.");
+    });
+
     it("refuses writes for a read-only agent inside the command", async () => {
       const { bash, text } = await start("Kael drew.", "read");
       const result = await bash(`wc -w '${CHAPTER}' && echo more >> '${CHAPTER}' && echo after`);

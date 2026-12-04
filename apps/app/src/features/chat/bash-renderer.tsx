@@ -38,7 +38,7 @@ function changeLine(file: BashFileChange): string {
       return file.failed ? t`Couldn't create ${name}` : t`Created folder ${name}`;
     case "moved": {
       const from = documentDisplayName(file.from ?? file.path);
-      return file.failed ? t`Couldn't move ${from}` : t`Moved ${from} to ${file.path}`;
+      return file.failed ? t`Couldn't move ${from}` : t`Moved ${from} to ${name}`;
     }
     case "deleted":
       return file.failed ? t`Couldn't delete ${name}` : t`Deleted ${name}`;
@@ -58,9 +58,9 @@ function BashDetail({ tool }: { tool: ToolView }) {
       {result?.files.length ? (
         <Part label={<Trans>Files</Trans>}>
           <ul className="space-y-0.5">
-            {result.files.map((file) => (
+            {result.files.map((file, index) => (
               <li
-                key={`${file.change}:${file.from ?? ""}:${file.path}`}
+                key={`${index}:${file.change}:${file.from ?? ""}:${file.path}`}
                 className={file.failed ? "text-sm text-destructive" : "text-sm text-foreground"}
               >
                 {changeLine(file)}
