@@ -28,4 +28,4 @@ package owns no Postgres, routes, auth or Project/Work concepts.
 
 Contracts and architecture: [.context/CONTEXT.md](.context/CONTEXT.md).
 
-Changing document writes or review grouping? Run `pnpm test:probes loro-write change-grouping`.
+Changing document writes or review grouping? Run `pnpm test:probes loro-write lowering change-grouping`.
