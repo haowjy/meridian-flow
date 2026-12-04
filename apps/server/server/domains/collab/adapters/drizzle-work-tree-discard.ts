@@ -1,8 +1,8 @@
 import type { DraftId, UserId } from "@meridian/contracts";
 import type { DocumentId } from "@meridian/contracts/runtime";
 import {
+  discardDraft,
   pendingRecords,
-  planDiscard,
   recordsOfItem,
   SYSTEM_ACTOR,
   type TreeWriter,
@@ -30,39 +30,36 @@ function selectedRecords(writer: TreeWriter, draftId: DraftId, selection: Discar
 }
 
 export async function discardTreeRecords(
-  deps: { treeLists: Pick<TreeListStore, "read" | "submit"> },
+  deps: { treeLists: Pick<TreeListStore, "submit"> },
   input: DiscardSelection & {
     draftId: DraftId;
     list: DraftTreeList;
     userId?: UserId;
     commandId: string;
-    beforeTrash?: (documentId: DocumentId) => Promise<void>;
+    trash?: true;
   },
-): Promise<{ had: Set<DocumentId>; trashed: string[] }> {
-  const { draftId, beforeTrash } = input;
+) {
+  const { draftId } = input;
   const by = input.userId ? userActor(input.userId) : SYSTEM_ACTOR;
-  const plan = (writer: TreeWriter) =>
-    planDiscard(writer, draftId, selectedRecords(writer, draftId, input), {
-      trash: beforeTrash !== undefined,
-    });
-  const prepared = beforeTrash
-    ? await deps.treeLists.read({ lists: [input.list], view: ([{ writer }]) => plan(writer) })
-    : null;
-  if (prepared && beforeTrash)
-    for (const id of prepared.createdDocuments) await beforeTrash(id as DocumentId);
   const { result } = await deps.treeLists.submit({
     lists: [input.list],
     make: ([{ writer }]) => {
-      const discard = prepared ?? plan(writer);
       const draft = writer.view({ draft: draftId });
-      const { trashed } = discard.commit(writer, by, input.commandId);
+      const { discarded, trashed, documents } = discardDraft(
+        writer,
+        draftId,
+        by,
+        input.commandId,
+        selectedRecords(writer, draftId, input),
+        { trash: input.trash },
+      );
       const had = new Set<DocumentId>();
-      for (const record of discard.discarded) {
+      for (const record of discarded) {
         had.add(record.node as DocumentId);
         for (const id of draft.trash.find((entry) => entry.id === record.id)?.cascade ?? [])
           had.add(id as DocumentId);
       }
-      return { had, trashed };
+      return { had, trashed, documents: documents as DocumentId[] };
     },
   });
   return result;

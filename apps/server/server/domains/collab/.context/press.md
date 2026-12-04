@@ -88,16 +88,14 @@ the card does not keep a Redo for the skipped parts.
 ## Discard, and what goes to Trash
 
 Discard of a draft-created document or folder puts the whole item and its
-text in Trash. The tree's discard plan names the creates headed to Trash,
-including descendants. The press imports those forks with `applyBlocks` before
-issuing the Live creates and deletes, in the same transaction. Reply Undo
-uses the same rule.
+text in Trash. The tree's discard returns the documents it sent to Trash,
+including descendants. The press then imports those forks with `applyBlocks`
+in the same transaction. Reply Undo uses the same rule.
 
-Undo reopens the pending create and withdraws the temporary Live placement.
-Trash Restore instead keeps the item in Live. The press only reverses the
-text import when it also withdraws that Live placement. Undo of Apply likewise withdraws a Live
-create and returns it to the draft. A Work purge discards without creating
-Trash entries.
+Undo of either Apply or Discard only reverses a new document's text import
+when it withdraws the Live placement and reopens the pending create. If
+the writer trashed the applied document or restored the discarded one,
+Undo keeps the imported text. A Work purge discards without creating Trash entries.
 
 ## Undo and Redo
 

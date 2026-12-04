@@ -210,6 +210,7 @@ export type MarkdownDocumentStore = LinkBinder & {
     seeds: readonly { documentId: DocumentId; state: Uint8Array | null }[],
   ): Promise<void>;
   writeDocument: import("./domain/markdown-document.js").MarkdownDocumentEngine["writeDocument"];
+  writeCreatedContent: import("./domain/markdown-document.js").MarkdownDocumentEngine["writeCreatedContent"];
   /**
    * Brings the change from `base` to `target` into a code document's text, merged under the
    * document owner's write key; where `base` and the live text both changed the

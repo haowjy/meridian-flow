@@ -79,7 +79,7 @@ Leaves any lists ineligible for this action alone.
 
 Uses `applyBlocks`, `discardBlocks` and `undoEdits` on copies of the rooms.
 
-Apply brings selected fork changes into Live; Discard clears ordinary overrides. Both Discard and reply Undo import a pending create’s text before the tree sends it to Trash. Undo of Apply restores the Live side without throwing away later typing; Undo of Discard restores the prior draft structure and text keys. A late draft write absent from both the Discard record and Live can reopen a discarded change without an Undo.
+Apply brings selected fork changes into Live; Discard clears ordinary overrides. Both Discard and reply Undo import a pending create’s text in the same transaction that sends it to Trash. Undo only reverses the import if it also withdraws the placement from Live. Other text changes undo without throwing away later typing. A late draft write absent from both the Discard record and Live can reopen a discarded change without an Undo.
 
 A broad press selects pending forks when it runs. A newly edited document can be included even if it did not appear in review. Apply stamps a removal with the Live text it actually removes.
 

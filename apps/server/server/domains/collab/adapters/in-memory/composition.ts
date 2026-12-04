@@ -116,6 +116,7 @@ export function createInMemoryCollabDomain(
       encodeSeed: runtime.markdownDocuments.encodeSeed,
       installSeeds: runtime.markdownDocuments.installSeeds,
       writeDocument: runtime.markdownDocuments.writeDocument,
+      writeCreatedContent: runtime.markdownDocuments.writeCreatedContent,
       mergeCodeText: runtime.markdownDocuments.mergeCodeText,
       bindMarkdown: runtime.linkBinder.bindMarkdown,
       bindCopiedBlocks: runtime.linkBinder.bindCopiedBlocks,

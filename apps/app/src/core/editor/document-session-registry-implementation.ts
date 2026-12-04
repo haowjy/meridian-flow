@@ -295,7 +295,12 @@ export class DocumentSessionRegistry {
     if (!slot) return false;
     const snapshot = slot.session.getSnapshot();
     if (snapshot.schemaFence || snapshot.status === "detached") return false;
-    if (snapshot.status !== "access-lost" && snapshot.connectionState?.kind !== "terminal") {
+    if (
+      snapshot.status !== "access-lost" &&
+      snapshot.connectionState?.kind !== "terminal" &&
+      snapshot.connectionState?.kind !== "disconnected" &&
+      slot.session.resetDisposition !== "removed"
+    ) {
       return false;
     }
     this.enter(slot, OPEN);

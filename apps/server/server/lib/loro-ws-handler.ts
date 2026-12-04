@@ -281,10 +281,10 @@ export function createLoroGateway(services: LoroGatewayServices) {
         }),
       async stillAdmitted() {
         const settled = await findAccess(userId, admission.target);
-        return Boolean(
-          settled &&
-            settled.permission === admission.permission &&
-            accessKeys(settled.facts, room.documentId, userId).join() === keys,
+        return (
+          settled.kind === "admitted" &&
+          settled.permission === admission.permission &&
+          accessKeys(settled.facts, room.documentId, userId).join() === keys
         );
       },
       moved: LORO_JOIN_ERROR.DOCUMENT_UNKNOWN,

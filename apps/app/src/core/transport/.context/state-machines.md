@@ -39,7 +39,9 @@ stateDiagram-v2
 - **`reset`, `unauthorized` and `terminal` end the room** (`ended()`): it never connects again, a
   retry-now hint does nothing, and `whenSentAcknowledged` reports failure to active waiters. The transport never
   comes back; its owner replaces it. A document session's registry does it with
-  `restartUnavailableRoom` when an open binds the room again. A tree list's `TreeListRegistry`
+  `restartUnavailableRoom` when an open binds the room again. The same registry operation
+  also restarts a disconnected document room on bind or when a press lands its placement.
+  A tree list's `TreeListRegistry`
   closes the session when its last hold is released, and the next `acquire` opens a new one.
 - **A sign-in lapse is offline, not an end.** A close with 4401 (`AUTH_FAILED`) sets
   `signed-out`, and the room keeps retrying on the backoff and on retry-now hints. `signed-out`

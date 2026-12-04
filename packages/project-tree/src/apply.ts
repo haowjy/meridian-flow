@@ -295,16 +295,8 @@ export function discardDraft(
   command: string,
   only?: readonly string[],
   options: { trash?: boolean } = {},
-): { discarded: string[]; trashed: string[] } {
-  return planDiscard(writer, draft, only, options).commit(writer, by, command);
-}
-
-export function planDiscard(
-  writer: TreeWriter,
-  draft: string,
-  only: readonly string[] | undefined,
-  options: { trash?: boolean },
 ) {
+  assertNewCommand(writer.doc, command);
   const pending = pendingRecords(writer.doc, draft);
   const chosen = only ? dependents(pending, only) : new Set(pending.map((record) => record.id));
   const discarded = pending.filter((record) => chosen.has(record.id));
@@ -317,23 +309,17 @@ export function planDiscard(
       return node && !node.trashed ? [[record.node, record] as const] : [];
     }),
   );
+  const trash = toTrash(writer, draft, by, creates, view, live);
+  writer.transact(() => {
+    writer.settle(by, [...chosen], "discarded", { command });
+    if (trash.length > 0) listOf(writer.doc).pushRecords(trash);
+  });
   return {
     discarded,
-    createdDocuments: [...creates.values()].flatMap((record) =>
-      record.kind === "folder" ? [] : [record.node],
+    trashed: trash.flatMap((record) => (record.type === "delete" ? [record.id] : [])),
+    documents: trash.flatMap((record) =>
+      record.type === "create" && record.kind === "document" ? [record.node] : [],
     ),
-    commit(writer: TreeWriter, by: Actor, command: string) {
-      assertNewCommand(writer.doc, command);
-      const made = toTrash(writer, draft, by, creates, view, live);
-      writer.transact(() => {
-        writer.settle(by, [...chosen], "discarded", { command });
-        if (made.length > 0) listOf(writer.doc).pushRecords(made);
-      });
-      return {
-        discarded: [...chosen],
-        trashed: made.flatMap((record) => (record.type === "delete" ? [record.id] : [])),
-      };
-    },
   };
 }
 

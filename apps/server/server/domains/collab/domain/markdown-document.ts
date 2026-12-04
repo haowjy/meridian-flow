@@ -108,7 +108,7 @@ export type MarkdownDocumentEngine = {
   writeCreatedContent(input: {
     documentId: DocumentId;
     content: BoundWrite;
-    origin: DocumentWriteOrigin;
+    origin: RuntimeOrigin;
     view: LinkView;
   }): Promise<void>;
   mergeCodeText(input: {

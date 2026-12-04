@@ -73,7 +73,7 @@ Each of these four surfaces has a `usePressCommands` controller. They share one 
 
 Applies or discards the selected changes, then takes its own decision back on Undo.
 
-Apply brings pending text and tree changes within the scope into Live when the press runs. Discard clears ordinary edits; it imports a pending create’s text before putting the whole document in Trash. The server returns what changed and any Spaces it skipped. Follow [One press and its Undo](flows/press-and-undo.md) for the calls.
+Apply brings pending text and tree changes within the scope into Live when the press runs. Discard clears ordinary edits; it imports a pending create’s text in the same transaction that puts the whole document in Trash. The server returns what changed and any Spaces it skipped. Follow [One press and its Undo](flows/press-and-undo.md) for the calls.
 
 - Kind: group
 - Opens: [Server: press and unpress](draft-review-press.md)
