@@ -151,7 +151,7 @@ messages. Plain `tail` and `send`'s live output don't draw queued rows.
 - Content comes from the app's own event processing. `thread view` runs the shared
   `viewTranscript` directly over a snapshot, and prints that view model's rows (`you:`,
   `reply: 3 steps, read 2 docs`, `compaction:`, `queued:`), or `--json` as the
-  versioned `chatView: 2` envelope with row identity, kind and items (`--full --json` adds
+  versioned `chatView: 3` envelope with row identity, kind and items (`--full --json` adds
   tool inputs, results and metadata, Work receipts, raw card content, report payloads, the
   handoff brief, delivery bodies and writer occurrences; text mode summarizes and omits
   them). Its `inputs` field says what the view was computed from: the snapshot only, with
@@ -297,7 +297,7 @@ messages. Plain `tail` and `send`'s live output don't draw queued rows.
   the same call as `tool.settled`, in both JSON and text. There is no `settled`
   flag. A write commits in its command before its result is sent, so its first
   result is the committed outcome.
-- `thread view` (`chatView: 2`) prints a compaction row as its trigger, control
+- `thread view` (`chatView: 3`) prints a compaction row as its trigger, control
   ID, summary and model, and token counts before and after; `--json` carries the
   same facts under `compaction`. It does not print a failed compaction's reason
   or phase, or fit tokens (`error` remains writer-facing copy). Those live on the
