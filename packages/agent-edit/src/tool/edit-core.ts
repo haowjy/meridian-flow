@@ -533,6 +533,42 @@ export function createEditCore<C extends WriteContext = WriteContext>(
         }
         if (resolved.edits.length === 0) {
           const unchanged = formatUnchangedSuccess();
+          const spellingOnly = params.find(
+            (item) =>
+              item.find !== undefined &&
+              item.content !== undefined &&
+              item.find.trim() !== item.content.trim(),
+          );
+          if (spellingOnly?.content !== undefined) {
+            try {
+              const parsed = commandLinks.codec.parse(spellingOnly.content, { within: null });
+              const serialized = commandLinks.codec
+                .serializeBlockBodies(parsed.blocks)
+                .map((b) => b.gap + b.body)
+                .join("")
+                .trim();
+              if (serialized && serialized !== spellingOnly.content.trim()) {
+                const rawLines = spellingOnly.content.trim().split("\n");
+                const canLines = serialized.split("\n");
+                let firstDiff = 0;
+                while (
+                  firstDiff < rawLines.length &&
+                  firstDiff < canLines.length &&
+                  rawLines[firstDiff] === canLines[firstDiff]
+                ) {
+                  firstDiff += 1;
+                }
+                const rawPart = (rawLines[firstDiff] ?? spellingOnly.content.trim()).slice(0, 40);
+                const canPart = (canLines[firstDiff] ?? serialized).slice(0, 40);
+                unchanged.model = {
+                  ...unchanged.model,
+                  message: `No change: \`${rawPart}\` is stored as \`${canPart}\`.`,
+                };
+              }
+            } catch {
+              // ignore parse failure for message hint
+            }
+          }
           if (planDoc !== copy) {
             const now = await resolveOn(copy);
             if (now.resolved.ok && now.resolved.edits.length > 0)

@@ -46,10 +46,22 @@ export function findTextMatches(
   if (find.length === 0) return invalid("`find` must not be empty");
   const entries = serializeScopeBlocks(ctx, scope);
   const haystack = joinEntries(entries);
-  return matchSerializedText(entries, haystack, find, all, cleanQuoted);
+  return matchSerializedText(ctx, entries, haystack, find, all, cleanQuoted);
+}
+
+function canonicalizeMarkdown(ctx: FindContext, text: string): string | null {
+  try {
+    const parsed = ctx.codec.parse(text, { within: null });
+    if (parsed.blocks.length === 0) return null;
+    const serialized = ctx.codec.serializeBlockBodies(parsed.blocks);
+    return joinEntries(serialized);
+  } catch {
+    return null;
+  }
 }
 
 function matchSerializedText(
+  ctx: FindContext,
   entries: SerializedBlockEntry[],
   haystack: string,
   find: string,
@@ -59,7 +71,8 @@ function matchSerializedText(
   const view = markdownTextView(haystack);
   const needle = markdownPlainText(find);
   if (needle.length === 0) return invalid("`oldText` must not be empty");
-  const stripped = markdownPlainText(cleanQuoted(find));
+  const strippedRaw = cleanQuoted(find);
+  const stripped = markdownPlainText(strippedRaw);
   let found = nonOverlappingMatches(view.text, needle);
   if (!found.length && stripped && stripped !== needle)
     found = nonOverlappingMatches(view.text, stripped);
@@ -68,6 +81,18 @@ function matchSerializedText(
     found = nonOverlappingMatches(foldedView, foldTypography(needle));
     if (!found.length && stripped && stripped !== needle)
       found = nonOverlappingMatches(foldedView, foldTypography(stripped));
+  }
+  if (!found.length) {
+    const canonical = canonicalizeMarkdown(ctx, strippedRaw || find);
+    if (canonical) {
+      const canonicalNeedle = markdownPlainText(canonical);
+      if (canonicalNeedle && canonicalNeedle !== needle) {
+        found = nonOverlappingMatches(view.text, canonicalNeedle);
+        if (!found.length) {
+          found = nonOverlappingMatches(foldTypography(view.text), foldTypography(canonicalNeedle));
+        }
+      }
+    }
   }
   if (found.length === 0) return notFound(`Could not find "${find}" in the selected scope`);
   const matches = found

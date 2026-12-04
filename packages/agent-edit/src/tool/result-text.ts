@@ -9,8 +9,16 @@ import type {
   AgentEditResultV1,
 } from "./model-result.js";
 
-export function renderAgentEditResult(result: AgentEditResultV1): string {
+export type ResultFormatPolicy = "current" | "compact-echo" | "terse";
+
+export function renderAgentEditResult(
+  result: AgentEditResultV1,
+  policy: ResultFormatPolicy = "current",
+): string {
   const view = documentViewForResult(result.documentView);
+  if (policy !== "current") {
+    return renderCompactResult(result, view, policy);
+  }
   const groups = result.blocks ?? [];
   const sentence = leadingSentence(result);
   const sections = [
@@ -38,6 +46,98 @@ export function renderAgentEditResult(result: AgentEditResultV1): string {
       ].join("\n"),
     );
   return sections.join("\n\n");
+}
+
+function renderCompactResult(
+  result: AgentEditResultV1,
+  view: DocumentView,
+  policy: "compact-echo" | "terse",
+): string {
+  const groups = result.blocks ?? [];
+  const head = compactHeader(result);
+  const headerLines = [
+    head,
+    ...(result.notice ? [result.notice] : []),
+    ...pendingLine(result),
+    ...compactNotes(view, result),
+  ];
+  const sections = [headerLines.join("\n")];
+  if (result.message && result.message !== head) sections.push(result.message);
+  const isSuccessMutation =
+    (result.status === "success" || result.status === "reconciled") &&
+    result.command !== "read" &&
+    !result.unchanged;
+  const includeBody = policy === "compact-echo" || !isSuccessMutation;
+  if (includeBody) {
+    const body = bodyLines(view, groups, outlineFile(result));
+    if (body.length > 0) sections.push(body.join("\n"));
+  }
+  if (result.concurrent) sections.push(compactConcurrentLines(view, result.concurrent).join("\n"));
+  return sections.join("\n\n");
+}
+
+function compactHeader(result: AgentEditResultV1): string {
+  const { command, path, status, message } = result;
+  if (status !== "success" && status !== "reversed" && status !== "reconciled") {
+    if (message && /^[A-Z][^\n]*[.!?]$/.test(message)) return message;
+    return `${command} failed (${result.reason ?? status}).`;
+  }
+  const target = path ?? "document";
+  if (result.unchanged) return `Left ${target} unchanged.`;
+  const draft = result.destination === "draft" ? `; ${writeVersion(result)}` : "";
+  if (command === "read") {
+    if (result.read?.format === "edits" || result.read?.format === "changes") {
+      return `Read ${result.read.format} of ${target}${draft}.`;
+    }
+    const count = documentItems(result.blocks ?? []).length;
+    const total = result.read?.documentBlocks;
+    const span = total !== undefined && total > count ? `${count} of ${total} blocks` : `${count} blocks`;
+    return `Read ${target} (${span}${draft}).`;
+  }
+  if (command === "edit" || command === "replace" || command === "insert" || command === "remove") {
+    const count = result.write?.replacements;
+    const parts = [
+      ...(count !== undefined ? [`${count} ${count === 1 ? "edit" : "edits"}`] : []),
+      ...(result.write?.id ? [result.write.id] : []),
+      ...(draft ? [writeVersion(result)] : []),
+    ];
+    return parts.length ? `Edited ${target} (${parts.join(", ")}).` : `Edited ${target}.`;
+  }
+  if (command === "copy") {
+    const [source] = copiedSources(result);
+    const id = result.write?.id ? `, ${result.write.id}` : "";
+    return source ? `Copied ${source.from} to ${target} (${id.replace(/^, /, "")}).` : `Copied to ${target}.`;
+  }
+  return leadingSentence(result);
+}
+
+function compactNotes(view: DocumentView, result: AgentEditResultV1): string[] {
+  const lines: string[] = [];
+  const removed = result.write?.deletedHashes ?? [];
+  if (removed.length > 0) lines.push(`removed: ${view.labelList(removed)}`);
+  if (result.documentEmpty) lines.push("document is now empty.");
+  return lines;
+}
+
+function compactConcurrentLines(
+  view: DocumentView,
+  listing: AgentEditConcurrentListing,
+): string[] {
+  const unit = view.name === "plain" ? "blocks " : "";
+  return listing.groups.flatMap((group) => {
+    const who = group.author === "the user" ? "user" : group.author;
+    const changed = group.changed ?? [];
+    const did = [
+      ...(changed.length ? [`changed ${unit}${view.labelList(changed)}`] : []),
+      ...(group.removed?.length ? [`removed ${unit}${view.labelList(group.removed)}`] : []),
+    ];
+    return [
+      ...(did.length ? [`${who} ${did.join(" and ")}.`] : []),
+      ...(group.overwritten?.length
+        ? [`${who} changed ${unit}${view.labelList(group.overwritten)} (removed by your edit).`]
+        : []),
+    ];
+  });
 }
 
 function leadingSentence(result: AgentEditResultV1): string {

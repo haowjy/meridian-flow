@@ -63,6 +63,7 @@ export { readStaticMarkdown } from "./tool/read-static.js";
 export { removedFile, removerName, survivingDraftNotice } from "./tool/removal-copy.js";
 export {
   agentEditResultSummary,
+  type ResultFormatPolicy,
   renderAgentEditResult,
 } from "./tool/result-text.js";
 export type {
@@ -80,5 +81,8 @@ export type {
   ScopeRequest,
   ScopeResult,
 } from "./view/document-view.js";
+export { hashlineFixedView } from "./view/hashline-fixed-view.js";
 export { hashlineView } from "./view/hashline-view.js";
+export { numberedView } from "./view/numbered-view.js";
+export { plainView } from "./view/plain-view.js";
 export { documentViewForResult } from "./view/result-view.js";
