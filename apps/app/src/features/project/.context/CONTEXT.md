@@ -169,7 +169,11 @@ notes stay in its Files menu.
 **The sidebar owns its picked Work, Live/Draft choice, and section.** Before changing any
 of them, ask: did the writer ask to change the sidebar? A sidebar pick or chip does; so
 does a command with a named sidebar destination, such as Show in folder or Show more
-in the sidebar from the chat's draft dock. Clicking a sidebar row opens its item in main.
+in the sidebar from the chat's draft dock, which selects that Work, Draft and Space files.
+The three choices live beside each other in `client/project-shell/store.ts`, per account and
+project in this tab, seeded from the device. The section starts at Chats with no saved choice and
+survives reloads and the phone drawer closing. When Scratch or Your files is unavailable, Space
+files shows without overwriting the saved choice. Clicking a sidebar row opens its item in main.
 Opening a chat or document, following a draft review link, changing the page's version
 or the composer's write mode, and following a chapter back into Draft on Undo never
 rescope the sidebar. Main may mark its row and expand its ancestors in the section and

@@ -1,12 +1,10 @@
 import { create } from "zustand";
 
-export const TREE_TABS = ["space", "attached", "personal", "agents"] as const;
-export type TreeTab = (typeof TREE_TABS)[number];
-export type AskedSource = TreeTab;
+import type { TreeTab } from "@/client/project-shell/store";
 
 type SidebarTabs = {
-  asked: { source: AskedSource } | null;
-  reveal: (source: AskedSource) => void;
+  asked: { source: TreeTab } | null;
+  reveal: (source: TreeTab) => void;
   settle: () => void;
 };
 

@@ -70,6 +70,34 @@ export function writeTreeVersionChoice(
   notify(accountId, projectId);
 }
 
+export const TREE_TABS = ["space", "attached", "personal", "agents"] as const;
+export type TreeTab = (typeof TREE_TABS)[number];
+const SIDEBAR_SECTIONS = ["chat", ...TREE_TABS, "scratch", "unfiled", "trash"] as const;
+export type SidebarSection = (typeof SIDEBAR_SECTIONS)[number];
+
+function readSidebarSection(accountId: string, projectId: string): SidebarSection {
+  const stored = readRememberedId("sidebar-section", accountId, projectId);
+  return SIDEBAR_SECTIONS.find((section) => section === stored) ?? "chat";
+}
+
+export function writeSidebarSection(
+  accountId: string,
+  projectId: string,
+  section: SidebarSection,
+): void {
+  if (readSidebarSection(accountId, projectId) === section) return;
+  writeRememberedId("sidebar-section", accountId, projectId, section);
+  notify(accountId, projectId);
+}
+
+export function useSidebarSection(accountId: string, projectId: string): SidebarSection {
+  return useSyncExternalStore(
+    (listener) => subscribe(accountId, projectId, listener),
+    () => readSidebarSection(accountId, projectId),
+    () => "chat",
+  );
+}
+
 export type ShownWorkDraft = { workId: string; draftId: string };
 
 function decodeWorkDraft(stored: string | null): ShownWorkDraft | null {

@@ -7185,6 +7185,10 @@ msgstr "Switch chat, currently {title}"
 msgid "Switch screens or manage your account."
 msgstr "Switch screens or manage your account."
 
+#: src/features/project/shell/sidebar/ChangesSource.tsx
+msgid "Switch to {name}"
+msgstr "Switch to {name}"
+
 #: src/features/chat/thread-controls/control-copy.ts
 msgid "Switch to auto-apply queued"
 msgstr "Switch to auto-apply queued"

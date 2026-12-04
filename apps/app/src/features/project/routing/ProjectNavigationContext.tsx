@@ -14,7 +14,7 @@ export type OpenContextOptions = {
   draftOnly?: boolean;
   focus?: true;
   afterCommit?: () => void;
-  itemKey?: string;
+  itemKey?: string | null;
   review?: ReviewTarget;
   changeId?: string;
   isCurrent?: () => boolean;

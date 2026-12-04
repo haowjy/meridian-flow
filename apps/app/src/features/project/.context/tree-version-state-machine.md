@@ -9,7 +9,7 @@ components, but changes only the page. See the [project shell rule](CONTEXT.md).
 
 - **Choice** (`live` | `draft`): kept per account and project in this browser tab and
   seeded from the device (`client/project-shell/store.ts`, `tree-version`). Only sidebar
-  version commands and explicit Work picks write it.
+  version commands, explicit Work picks, and the draft dock's Show more reveal write it.
 - **Offered**: the picked Work has a draft that can be shown: its draft catalog is loaded,
   or the draft has pending changes. With no picked Work there is no draft to show.
 - **Showing**: Draft when offered and choice is Draft, otherwise Live. Losing the draft
@@ -21,7 +21,7 @@ components, but changes only the page. See the [project shell rule](CONTEXT.md).
 stateDiagram-v2
     [*] --> Live: no saved choice
     state "Draft chosen, Live shown" as ShownLive
-    Live --> Draft: pick a sidebar draft or a Work that defaults to Draft
+    Live --> Draft: pick Draft, pick a Work that defaults to Draft, or Show more in the sidebar
     Draft --> Live: pick sidebar Live, delete the selected draft, or pick an Auto-apply Work or None
     Draft --> ShownLive: draft stops being offered
     ShownLive --> Draft: draft is offered again
@@ -40,9 +40,14 @@ stateDiagram-v2
   choice. Draft can open an unchanged document on that draft, ready for a first
   edit. For an attached document, its own Space's list answers where it stands;
   the sidebar's Work and version still belong to the host Space.
-- Opening a draft from a Changes row, the chat's dock or a review link pins that
-  document. An admitted draft address also pins the document. Neither changes
-  the sidebar's Work or version.
+- A tree row opens the sidebar's version. A regular file open carries `fromSidebar`
+  to the navigation adapter: it drops any carried draft or review address state and
+  clears the document's own Live or Draft choice once the open commits. That lets an
+  unchanged file in Draft open ready for a first draft edit. A plain pasted address
+  or reload is not a sidebar open and keeps an explicit Live choice.
+- A row for a specific draft opens that draft. Opening one from the tree, a Changes row,
+  the chat's dock or a review link pins that document. An admitted draft address also pins
+  the document. Neither changes the sidebar's Work or version.
 - **Readers behind an action read the view it writes:** the move menus, the destination picker,
   Scratch's trees, the folder menu, the identity bar's commit and a linked document's create read
   `useTreeVersion()`. The Work's `TreeVersion` is one value per draft (`draftTreeVersion`).
@@ -56,6 +61,8 @@ stateDiagram-v2
   choice: Live for Auto-apply or None, Draft for Draft. It clears page overrides
   except pins to the selected draft and pins to draft-only chapters (`enterScope`).
   Picking a different draft in the sidebar applies the same pin rule, then selects Draft.
+  **Show more in the sidebar** in the chat's draft dock selects Draft even if that
+  Work is already picked.
   Loading the saved Work on reload doesn't change a saved choice. Editing a chat's
   AI write mode may change the default it saves for its Work; an already picked
   Work's tree does not follow that update. The Work chip's count and the Changes
