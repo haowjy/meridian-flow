@@ -46,7 +46,16 @@ removal, and replies belong to the chat's storage prefix.
 Deferred built-ins use the ordinary built-in handler; don't create connection
 records for them. Scripts only dispatch remote tools and use the same receipt
 seam as individual calls. Preserve source line numbers when stripping fences
-and types. The QuickJS worker and WASM assets must be present at boot; Nitro
+and types.
+
+Scripts also get `functions.<connection>.<tool>(args)`, the shape OpenAI models
+guess, from a one-line Proxy prelude in `script-code.ts`. It sits on the
+script's first line so line numbers stay the model's; only line 1's column is
+shifted back. Every form routes through `call`, so a wrong name gets the same
+refusal listing the held tools and one `tool.wrong_call` event (toolName
+`mcp_run`, `attemptedCall`, no argument values). Keep the runtime package
+generic: this shape is Flow's. Document editing stays on the top-level tools,
+never in scripts: prose inside nested JS strings costs escaping and quality. The QuickJS worker and WASM assets must be present at boot; Nitro
 traces the runtime package and `pnpm smoke:prod-boot` checks this dependency.
 
 `McpDescribeAfterCompaction` compares the current and initial bake IDs, so it

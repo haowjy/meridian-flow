@@ -19,6 +19,7 @@ const SAFE_METRIC_KEYS = new Set([
   "providerFirstOutputMs",
 ]);
 const SAFE_PAYLOAD_IDENTIFIER_KEYS = new Set([
+  "attemptedCall",
   "batchId",
   "byTurnId",
   "callbackKind",
