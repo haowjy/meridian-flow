@@ -1,107 +1,45 @@
-# domains/file-policy — file access decisions
+# File access
 
-Every route, tool, live room, and write seam asks this domain before touching
-document state. The rules are in [file policy][file-policy] and [agent
-permission][agent-permission].
+Routes, tools and rooms use this domain for grants; project membership is
+not enough. The [file policy] and [agent permission] define who can read and
+write. Keep denial copy at the caller, not in the grant.
 
-## Policy
-
-A Space member's role caps file access: read and comment can read, edit and
-owner can write. Home belongs to its account. Private chat uploads, lineage
-Scratch and lineage drafts are visible only to the chat creator; a shared
-chat's files are read-only for other members. A Space role never grants access
-to another account's Home.
-
-The file policy returns denial reasons, not messages. An agent that can't edit
-answers `permission_denied` with a reason such as `agent_read_only`, `uploads_read_only` or `mount_read_only`; the
-[file-access tool helper](../../../lib/model-tools/file-access.ts) names what the agent
-can do instead. A `read` chain cannot edit any file, including Scratch.
-General, the only built-in Agent, can edit. The writing pack's Critic,
-Continuity-checker and Reader-sim deny editing in their tool rules.
-
-A room join for an archived or deleted Work or a frozen chat is read-only.
-That restriction lives at admission (`closedOwnerWhy`), not in the file grant.
-An arrived HTTP or model write still needs the person's grant, the agent chain
-and the destination's AI access. The model command reads owner fate under the
-project key; it keeps writes to a closed Work's Scratch, including writes from
-a different chat, and puts drafted content in the chat's draft instead of Live
-when its owner closes.
+A closed Work or frozen chat changes room admission, not the file grant.
+An arrived write still needs the person's grant, the Agent chain and the
+destination's AI access. Owner fate is read under the project key so an
+arrived draft write cannot silently land in Live; Scratch remains writable
+for admitted model commands.
 
 ## AI access
 
-`placeAccess(facts)` is what a place does with an AI write: `auto-apply`, `ask` or `deny`. It takes
-the nearest stored setting on the file's *live* folder chain (`FileFacts.aiAccessSettings`, nearest
-first, never from a draft's view, or a draft move of a file out of a `deny` folder escapes it), defaulting to `auto-apply`. `ask` on a source that can't
-have mode `draftable` reads as `deny`, since landing it live would skip the review it asks for.
+Read folder AI settings from Live: otherwise a draft move could escape a
+denied folder. Production doesn't supply per-folder settings. Before adding
+them, teach create placement to ask per path and resolve a setting change
+between authorization and confirmation. `ask` on a mount that cannot
+support a draft must not land in Live.
 
-- **Destination.** `Principal.agent` always has `draftOwner` and `writeMode`. A write goes to the
-  chat's draft (its fork of the document) when the chat's mode is draft or the place asks, and the
-  mount is draftable; otherwise live.
-  `destinationFor` decides it per document from facts; `sourceDestination` takes the mount mode
-  for creates and tree views. Everything that has a document (revisions,
-  reads, lists) reads the destination from its decision or grant, never from the chat's mode. A stored per-folder setting needs creates to ask per path, and `placementFor`
-  (context) must change before then.
-- **Facts follow the destination.** An auto-apply chat loads live facts. Only a place whose
-  destination is a draft loads the draft's view, `draftOwner` lifecycle (`loadFor`,
-  `loadListFor` in `file-access.ts`), and a document only the draft holds is found there. Once live facts say draft, the draft's
-  facts are the answer, null included: a document the draft dropped is `not_found`. Reading
-  or writing a fork requires access to both the draft's origin and the document.
-- **Deny.** A `deny` place caps an agent at `read` with `ai_access_denied`, a `permission_denied`
-  refusal that no retry or re-read helps. A person never meets it. Production
-  doesn't fill `aiAccessSettings` yet, so no model tool
-  currently returns this reason.
-- **Mount modes.** Space is `draftable` (including its `.mars/` and Unfiled folders).
-  Personal Space (`~/spaces/me/`, Your files) is also `draftable`. Account files under
-  `~/.mars/` and `~/.meridian/` and Scratch are `edit` (always Live); Uploads is `read`.
-  An attachment is `draftable` only in edit mode and with edit access in both Spaces. Review
-  still shows the pending changes of a readable attachment if it becomes read-only; detaching
-  hides them until reattached. The path's grant checks access
-  to the consuming Space and to the target Space, using the current mount alias.
-  The read cap applies to the writer and the model. Confirmation takes both
-  Space write keys and checks the same mount node before changing anything.
-  Each Agent
-  in the chain caps access at its own permission; folder names do not enter this decision. Changes to agents and skills do not take effect until Save.
-- **Not built yet.** Stored settings (written only by the writer's tree command, never a model tool);
-  a rule for another Work's Scratch; a setting that changes
-  between authorize and confirm (`confirmEdit` re-checks the level at the grant's destination, not the
-  destination: that waits for the executor's rerun of a failed effect).
+A document operation gets its destination from the decision or grant, never
+from the chat's write mode. Once the destination is a draft, no fallback to
+Live: absence in that draft matters. A proposed move between Scratch and
+Space changes folder ancestry but not the content's source and owner until
+Apply. A reader of a fork needs grants to the draft's origin and its document.
 
-**Confirm the grant where the write will land.** Confirmation reloads the
-document or container facts, grants and the agent chain under the write keys.
-A move that committed before the command can change the decision; no move can
-change those facts between confirmation and commit. A missing document or a
-denied level still answers `not_found` or the denial.
-
-A draft move can present a Scratch document at a Space path, or the reverse. The
-adapter takes the mount and Scratch owner from the content's source until Apply, so a
-proposed move does not change where the model's text edits land or who can make them.
-Folder ancestry still comes from the requested tree view.
-
-The decision also carries `command`: whether the person may run Apply, Un-Apply,
-Discard, Undo of a Discard or Copy there. It uses the same grants and agent terms
-as `level` but can act on a document in Trash, where ordinary reads and edits
-cannot. Commands that need a lifecycle outcome settle under the write key.
-
-The internal `restore` target lets turn Undo and room access look up file grants
-through Trash. It is not a model tool: `move` from Trash uses the tree command's
-source and destination grants. A document in no view has no source and no facts.
-
-Facts come from the view's relations (`TreeReader.lineages`): the source and folders the view
-places the document in, and `deleted` from live's Trash or the source. `survivingDraft` is a
-document live has in Trash that the Work's tree still shows.
+A through-mount read needs access in both Spaces; its edit cap applies to the
+writer and the model. Review may still show pending changes through a
+read-only mount, but detaching hides them. Confirm under both Space keys
+against the same mount identity, not just the same alias.
 
 ## Write seams
 
-The transaction runner takes the project or account write keys first. The write
-seam then confirms the bound grants. A new agent write enters through
-`modelEdits().write` or a container grant.
+Take the owner keys before confirming facts and the Agent chain for the
+bound destination. Do not reuse a preflight grant across a switch or move.
+A new agent write enters through `modelEdits().write` or a container grant.
+Trash allows lifecycle commands where normal read and edit grants don't;
+the internal restore target isn't a model tool or a bypass for move.
 
-A path that can run concurrently must not hold one pooled connection while
-acquiring another; the exceptions are tracked in [collab TODO](../../collab/.context/TODO.md).
+A concurrent path must not hold a pooled connection while acquiring another.
+Measure statement count and peak connection use before narrowing confirmation
+or introducing a cache; it must not hide Work or draft-view changes.
 
-Measure statement count and peak connection usage with the current fixtures
-before narrowing confirmation, adding a cache, or changing lock ownership. A
-cache must not hide Work switches or draft-view changes.
-
-[file-policy]: https://github.com/haowjy/meridian-flow-docs/blob/main/kb/wiki/documents/access.md
-[agent-permission]: https://github.com/haowjy/meridian-flow-docs/blob/main/kb/wiki/documents/access.md#agent-permission-is-separate-from-tools
+[file policy]: https://github.com/haowjy/meridian-flow-docs/blob/main/kb/wiki/documents/access.md
+[agent permission]: https://github.com/haowjy/meridian-flow-docs/blob/main/kb/wiki/documents/access.md#agent-permission-is-separate-from-tools
