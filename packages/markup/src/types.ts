@@ -96,6 +96,7 @@ export interface MarkupCodecBuilder {
 }
 
 export interface MarkupCodec {
+  readonly serializableMarks: ReadonlySet<string>;
   parse(content: string, options?: ParseOptions): ParsedContent;
   parseWithSpans(content: string, options?: ParseOptions): ParsedContentWithSpans;
   parseWithSourceMap(content: string): ParsedContentWithSourceMap;
