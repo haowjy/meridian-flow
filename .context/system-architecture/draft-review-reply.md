@@ -29,11 +29,7 @@ flowchart LR
 
 Shows the documents the reply edited, with one Undo control for the reply.
 
-`TurnEditsReceipt` uses the same press history as Apply and Discard.
-Redone edits return to the rooms the reply actually wrote. The server
-receipt lets the card offer Redo after reload, without restoring the
-tab's editor or sidebar history. The card renders the shared press
-notice for skipped Spaces.
+Card Redo uses the stored command after reload, without restoring old editor or sidebar history.
 
 - Kind: client
 - Paths: `apps/app/src/features/chat/TurnEditsReceipt.tsx`, `apps/app/src/features/draft-review/usePressCommands.ts`
@@ -43,12 +39,7 @@ notice for skipped Spaces.
 
 Runs `press` with verdict `undo-reply` over the turn's recorded origins.
 
-The text inverse takes back standing edits. Documents created by the reply
-or already in Trash contribute no Live text parts. A list carrying Live
-parts needs edit access; a draft-only list uses Discard access. The tree discards pending
-records and takes back Live records. Before trashing a pending create, the press imports
-its fork instead of undoing the reply’s text inside it. Work receipts take back Work changes
-in the same command. Card Redo sends `unpress` for that command.
+Live parts require edit access; draft-only parts use Discard access. Created or already trashed documents contribute no Live text parts. Before trashing a pending create, import its fork rather than undoing text inside it. Reverse Work changes in the same command.
 
 - Kind: module
 - Paths: `apps/server/server/domains/collab/adapters/drizzle-press.ts`, `apps/server/server/domains/collab/adapters/drizzle-reply-receipts.ts`
@@ -58,9 +49,7 @@ in the same command. Card Redo sends `unpress` for that command.
 
 Hold per-room edits and the targets every inverse took back.
 
-Apply, Discard, model Undo and reply Undo use the same text ledger.
-Tree receipts name records in each list. The model's own Undo selects
-from its edit stack; card Undo selects by the turn.
+Model Undo selects by edit stack; card Undo selects by turn. Both use the same text ledger.
 
 - Kind: store
 - Paths: `packages/database/src/schema/document-edits.ts`
@@ -70,9 +59,7 @@ from its edit stack; card Undo selects by the turn.
 
 Identifies the Undo command Redo can take back.
 
-The press sets the turn's command pointer with its edits, then `unpress`
-clears it. Without the pointer, the chip uses the reply's receipts to
-offer Undo where there is still something to take back.
+Write or clear the turn’s Redo pointer in the same transaction as the inverse.
 
 - Kind: store
 - Paths: `packages/database/src/schema/agent-threads.ts`, `apps/server/server/domains/collab/adapters/drizzle-reply-chip.ts`
@@ -81,7 +68,7 @@ offer Undo where there is still something to take back.
 
 Takes back the reply's Work changes that still stand.
 
-Redo replays only the Work steps the Undo took back.
+Redo replays only the steps the Undo took back.
 
 - Kind: module
 - Paths: `apps/server/server/lib/work-receipt-reversal.ts`

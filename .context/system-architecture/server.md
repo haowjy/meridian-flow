@@ -44,16 +44,12 @@ flowchart LR
 
 Chat turns: admitting a message, the run with the model, the saved thread.
 
-`runtime`, `threads`, `notices` and `packages`. A message is admitted, a run asks the model with tools, and the threads domain journals the events and pushes them to the browser. `lib/model-tools` binds the model's file tools to the documents group.
-
 - Kind: group
 - Opens: [Conversation](server-conversation.md)
 
 ## documents
 
 The writer's documents: live Loro rooms, drafts, the context filesystem and who may edit what.
-
-`collab`, `context`, `tree` and `file-policy`. The model and the writer both edit through collab; context gives documents their addresses; tree holds the project tree those addresses come from; file-policy answers whether this actor may read or write this document.
 
 - Kind: group
 - Opens: [Documents](server-documents.md)
@@ -62,16 +58,12 @@ The writer's documents: live Loro rooms, drafts, the context filesystem and who 
 
 Spaces and Works: membership, invites, Works, and what the writer had open.
 
-`projects` and `recent-documents`. A Work is a task-scoped editing context in a Space; these domains manage `space_members` and `space_invites`, check role gates, gate writes on Works, and remember what each writer opened lately.
-
 - Kind: group
 - Opens: [Workspace](server-workspace.md)
 
 ## files
 
 Bytes in and out, and published releases: import, export, outputs, uploads and the object store.
-
-`import`, `export`, `outputs`, `file-intake` and `storage`. A writer imports a folder, exports a ZIP, publishes a frozen snapshot release, or attaches an image; these domains classify, copy, move and keep the bytes.
 
 - Kind: group
 - Opens: [Files](server-files.md)
@@ -80,8 +72,6 @@ Bytes in and out, and published releases: import, export, outputs, uploads and t
 
 What belongs to the account and the operator: credits, settings, and the safe event stream.
 
-`billing`, `preferences`, `mcp` and `observability`. Billing is the credit ledger that runs consume; observability sanitizes every event so writer text stays out of logs.
-
 - Kind: group
 - Opens: [Account](server-account.md)
 
@@ -89,7 +79,7 @@ What belongs to the account and the operator: credits, settings, and the safe ev
 
 The front door: Nitro file routes, startup and request observability.
 
-The startup plugin boots the process and, in a built server, ends it on a boot failure. A route authenticates, runs the domain's gate and returns `@meridian/contracts` shapes only. A route that touches a document also asks file policy.
+A built server exits on boot failure. Routes use shared wire contracts and ask file policy before touching documents.
 
 - Kind: module
 - Paths: `apps/server/server/routes`, `apps/server/server/plugins`
@@ -99,7 +89,7 @@ The startup plugin boots the process and, in a built server, ends it on a boot f
 
 The composition root: builds every domain into `AppServices` and gives it to the routes.
 
-`createProductionApp` in `compose.ts` builds `AppServices`, including the Loro gateway. `app.ts` holds one graph per server process or Nitro dev worker and starts its listeners. Signals, Nitro close and failed startup share one stop. The gateway closes sockets and drains admitted tree work before collab saves document rooms; scripts and MCP stop alongside that chain. It is the one place allowed to import every domain's adapters, and also holds auth, the route cores (`*-route.ts`) and `lib/model-tools`, which binds the model's tools to the documents. `shared/` beside it holds small helpers: the Drizzle transaction runner and scoped edit confirmation. The transaction runner takes [project and account write keys](../../apps/server/server/shared/.context/write-keys.md) first. Document writes register their waiting links in that transaction; the tree-list store settles them when files arrive.
+Only composition imports domain adapters. Shutdown drains admitted tree work before collab saves rooms. Document writes and tree reveal use the same [write keys](../../apps/server/server/shared/.context/write-keys.md) for waiting links.
 
 - Kind: module
 - Paths: `apps/server/server/lib`, `apps/server/server/shared`
@@ -118,16 +108,12 @@ Shared fixtures for server tests: composed runtimes, test data and database isol
 
 The writer's browser tab.
 
-Sends HTTP requests, holds the thread socket and the Loro socket.
-
 - Kind: context
 - See: [browser](system.md#browser)
 
 ## models
 
 The model providers.
-
-Called through one gateway in `lib/gateway/`, over the published `@meridian-flow/runtime/gateway`.
 
 - Kind: context
 - See: [models](system.md#models)
@@ -136,16 +122,12 @@ Called through one gateway in `lib/gateway/`, over the published `@meridian-flow
 
 The one database.
 
-Every domain's tables; the thread hub is woken by a Postgres notification.
-
 - Kind: context
 - See: [postgres](system.md#postgres)
 
 ## objectstore
 
 Where file bytes live.
-
-Behind `ObjectStorePort` in the files group.
 
 - Kind: context
 - See: [objectstore](system.md#objectstore)

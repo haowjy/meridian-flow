@@ -39,7 +39,7 @@ flowchart LR
 
 The pages: TanStack file routes, and the server-side sign-in code.
 
-The `_authenticated` layout mounts one provider tree for every route, `AccountComposition` from `client/account`: do not gate a provider by pathname. `/end-session`, which `/logout` loads after counting the sign-out in the browser, is reached only as a full document, never by a client-side navigation. The code in `src/server` runs `meridianAuthkitMiddleware` and keeps the list of which `/api` routes the app owns and which go to the server.
+Mount the account provider tree in the authenticated layout, never by pathname. Sign-out reaches `/end-session` by full document navigation.
 
 - Kind: module
 - Paths: `apps/app/src/routes`, `apps/app/src/server`
@@ -48,10 +48,6 @@ The `_authenticated` layout mounts one provider tree for every route, `AccountCo
 ## project
 
 The workspace shell: main and side panes, tabs, Works and routing.
-
-Two panes always hold different kinds: main shows a document or a chat (the Write | Chat switch picks which), and the side shows the other kind. Main keeps one row of tabs per kind. The sidebar strip holds Chats, Space files (with an inline collapsible Changes section while there are drafts to review), Attached spaces, Your files and Agents. The Live/Draft chip switches the Space tree between Live and the Work's draft. Scratch (under a named Work), Unfiled and Trash sit in the footer.
-
-`shell` draws the sidebar and main's band, `side` the other pane, `routing` turns a Space address into what main shows, `context` hosts documents and the file tree, `work` manages Works, and `mobile` is the phone layout. The pane page says where an item opens.
 
 - Kind: feature
 - Paths: `apps/app/src/features/project`
@@ -62,7 +58,7 @@ Two panes always hold different kinds: main shows a document or a chat (the Writ
 
 Chat and the Agent picker.
 
-`chat` draws the transcript from the same view model `./mf` prints; its composer is `chat/composer`. `agents` is the picker and the Agent identity a new chat records.
+The transcript uses the same view model as `./mf`.
 
 - Kind: group
 - Opens: [Conversation](app-conversation.md)
@@ -71,8 +67,6 @@ Chat and the Agent picker.
 
 Writing and reviewing documents.
 
-`editor` is the editor's chrome and surfaces, `draft-review` is Changes, Apply, Discard and Undo, `links` follows an internal link.
-
 - Kind: group
 - Opens: [Documents](app-documents.md)
 
@@ -80,16 +74,12 @@ Writing and reviewing documents.
 
 The Spaces list, creation, publishing, public outputs, import, export and the account pages.
 
-`home`, `creation`, `outputs`, `public-outputs`, `import`, `export`, `account`, `billing` and `connections`: the screens around the workspace and the public reader/player routes.
-
 - Kind: group
 - Opens: [Library](app-library.md)
 
 ## debug
 
 The debug overlay: trace capture, model-request inspector, server feed.
-
-A pill shows transport health; inspectors open by alt-clicking the transcript or the composer. Read-only.
 
 - Kind: feature
 - Paths: `apps/app/src/features/debug`
@@ -100,8 +90,6 @@ A pill shows transport health; inspectors open by alt-clicking the transcript or
 
 Talking to the server: HTTP clients, query hooks, the thread store, providers.
 
-HTTP clients, React Query hooks, the thread store and the transport provider. `account` is what one signed-in account holds: its lifetime (document sessions, tree lists, removal, draft commands, sign-out) and the one provider tree `/_authenticated` mounts. Also chat submissions and the project creation record, which let the app show a result before the server answers, recents, `release` (what the tab knows about the app being deployed under it) and `draft-commands`, the account's draft and press command owner. `project-shell` holds main's open tabs, the last item of each kind on screen (the pane slots) and each document's view, per browser tab, and the account's presented documents, the removal coordinator that closes a removed document's tabs, and the route request types they name.
-
 - Kind: module
 - Paths: `apps/app/src/client`
 - Docs: [app CONTEXT](../../apps/app/.context/CONTEXT.md), [chat-submissions CONTEXT](../../apps/app/src/client/chat-submissions/.context/CONTEXT.md), [recents CONTEXT](../../apps/app/src/client/recents/.context/CONTEXT.md)
@@ -111,8 +99,6 @@ HTTP clients, React Query hooks, the thread store and the transport provider. `a
 
 The editor core: document sessions, the socket to the server, the tree list.
 
-`core-editor`, `core-transport`, `core-local-copy`, `core-tree-list`, `core-project-tree`, `core-uploads` and `core-completion`. They draw nothing of their own; the features use them.
-
 - Kind: group
 - Opens: [Core](app-core.md)
 
@@ -120,16 +106,12 @@ The editor core: document sessions, the socket to the server, the tree list.
 
 Shared UI, helpers and rich text.
 
-`components` (UI primitives, link chips and notices), `hooks`, `lib` (utils, i18n and formatting) and `rich-content` (Markdown through the markup codec).
-
 - Kind: group
 - Opens: [Shared](app-shared.md)
 
 ## server
 
 The server.
-
-HTTP, the thread socket and the Loro socket.
 
 - Kind: context
 - See: [server](system.md#server)

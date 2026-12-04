@@ -41,7 +41,7 @@ flowchart LR
 
 Live documents: Loro rooms, their history, receipts and the inverses Undo applies, and the press of a Work's drafts.
 
-Holds each document's Live text in a Loro room stored as `document_snapshots` rows (`DocumentRooms`), serves it on `/ws/loro` with presence, and cuts old history once a room's rows pass about 5 MB. Every read, write, seed, copy and derivation goes through the room. A model's write commits its batch and receipt in its command's transaction; a tab's batch is acked at once and stored within seconds, and after a server restart the tab resends what the room lost. A Draft chat can write in the current Space, editable attachments and Personal Space; each Space has its own draft list. Draft text changes use a fork room (`fork:<draft>:<document>`), over empty Live for a document created in the draft. Account config stays Live. A chat-bar press takes the write keys of the eligible Space lists together; a sidebar or file press names its list. A reply Undo in a draft can stage the inverse of an already-applied edit without changing Live.
+A model batch and receipt commit together. A tab ack can precede save: on rejoin the tab resends what the room lost. Draft reply Undo can stage an inverse without changing Live. Account config stays Live.
 
 - Kind: domain
 - Paths: `apps/server/server/domains/collab`
@@ -52,12 +52,7 @@ Holds each document's Live text in a Loro room stored as `document_snapshots` ro
 
 Address parsing and formatting live in `packages/contracts/src/address.ts`. Bare paths resolve from the current Space root; `manuscript/` and `kb/` are starter folders, not mounts. Mounted Spaces use `~/spaces/<alias>/`, with `~/spaces/me/` reserved for the viewer’s Personal Space, and Scratch and chat uploads use `.meridian/scratch/` and `.meridian/uploads/`.
 
-Attached Spaces use a tree node in the consuming Space and a `space_mounts` row for the target and mode. File policy checks membership in both Spaces and caps through-mount access at the mount mode.
-Extract to Space commits the copy, mount, succession and original folder's
-Trash record together. The context link resolver follows succession at read time.
-
-Chat uploads are a flat, read-only mount over finalized intake rows, document content
-and object storage. They have no tree nodes. The context domain also owns Copy and links. `skills://` exists for the model only. Writes to documents go through the collab engine. The model's tree commands (move, delete, restore, folders) are one command per tool call on the destination's tree list, submitted to `tree`; each resolves paths through the names the chat was shown and keeps a receipt for its Undo.
+Mount access cannot exceed the mount mode and checks membership in both Spaces. Extract to Space commits copy, mount, succession and Trash together; resolves follow succession. Chat uploads are a read-only mount without tree nodes.
 
 - Kind: domain
 - Paths: `apps/server/server/domains/context`
@@ -68,7 +63,7 @@ and object storage. They have no tree nodes. The context domain also owns Copy a
 
 The question every route, tool, room and write asks before touching a document.
 
-Answers who may read or write a document using Space membership, personal Home ownership, and chat visibility. A route asks `requireFileGrant` before a read and wraps a write in `withEditGrants`. A file of an Agents level is an ordinary place: its setting decides whether an AI's write lands live or as a draft.
+Agent files are ordinary places: the destination grant and write mode still apply.
 
 - Kind: domain
 - Paths: `apps/server/server/domains/file-policy`
@@ -78,9 +73,7 @@ Answers who may read or write a document using Space membership, personal Home o
 
 The Space, account and Scratch trees on the server.
 
-Each list of tree records is a separate Loro document stored as one `document_snapshots` row, its rows written in the same transaction (the tree list store), and synced to clients in its room on `/ws/loro`. The store settles waiting links against the new Live paths, under the same owner key that covers a link's registration. The readers (`TreeView`, addresses, pending documents, retention holds) compose those rows; Trash entries for a view are read from the same list. Retention releases their content after the window, or earlier for entries the writer confirmed with Delete all. Pending Work changes hold the affected entries in either case.
-
-A missing owner row (Space, Work or chat, including lineage Scratch) returns `unknown`, so an early Join retries. An existing owner that the account cannot access returns `denied`.
+Persist the list and projected rows together. Settling waiting links holds the same owner key as registering them. Pending Work changes hold Trash content even past its retention window. An absent owner is unknown and retryable; inaccessible is denied.
 
 - Kind: domain
 - Paths: `apps/server/server/domains/tree`
@@ -90,16 +83,12 @@ A missing owner row (Space, Work or chat, including lineage Scratch) returns `un
 
 Chat turns and the model.
 
-The group of `runtime`, `threads`, `notices` and `packages`.
-
 - Kind: context
 - See: [conversation](server.md#conversation)
 
 ## workspace
 
 Projects and Works.
-
-The group of `projects` and `recent-documents`.
 
 - Kind: context
 - See: [workspace](server.md#workspace)
@@ -108,16 +97,12 @@ The group of `projects` and `recent-documents`.
 
 Import, export, uploads and bytes.
 
-The group of `import`, `export`, `outputs`, `file-intake` and `storage`.
-
 - Kind: context
 - See: [files](server.md#files)
 
 ## browser
 
 The writer's browser tab.
-
-Holds the HTTP client, the thread socket and the Loro socket.
 
 - Kind: context
 - See: [browser](system.md#browser)
@@ -126,16 +111,12 @@ Holds the HTTP client, the thread socket and the Loro socket.
 
 The one database.
 
-Every domain's tables.
-
 - Kind: context
 - See: [postgres](system.md#postgres)
 
 ## objectstore
 
 Where file bytes live.
-
-Behind `ObjectStorePort`.
 
 - Kind: context
 - See: [objectstore](system.md#objectstore)

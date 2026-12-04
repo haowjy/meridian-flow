@@ -25,7 +25,7 @@ flowchart LR
 
 Spaces, membership, invites, bootstrap and the Work lifecycle.
 
-Manages `space_members` (`read`, `comment`, `edit`, `owner`, with one owner per Space) and single-use `space_invites`. Role gates check membership before reads and writes, and revoking a member publishes an access change that drops their live rooms and subscriptions. Writes read Work lifecycle under the project key, which also covers archive and delete.
+Revocation drops open rooms and subscriptions. Work writes read lifecycle under the same project key as archive and delete.
 
 - Kind: domain
 - Paths: `apps/server/server/domains/projects`
@@ -36,7 +36,7 @@ Manages `space_members` (`read`, `comment`, `edit`, `owner`, with one owner per 
 
 Recently opened documents.
 
-Lists what the writer opened lately, from the catalog. It reads the catalog through the public indexes of `context` and `tree`, not the Context port.
+Use the catalog through the public indexes, not the Context port.
 
 - Kind: domain
 - Paths: `apps/server/server/domains/recent-documents`
@@ -45,16 +45,12 @@ Lists what the writer opened lately, from the catalog. It reads the catalog thro
 
 The writer's browser tab.
 
-Holds the HTTP client, the thread socket and the Loro socket.
-
 - Kind: context
 - See: [browser](system.md#browser)
 
 ## conversation
 
 Chat turns and the model.
-
-The group of `runtime`, `threads`, `notices` and `packages`.
 
 - Kind: context
 - See: [conversation](server.md#conversation)
@@ -63,8 +59,6 @@ The group of `runtime`, `threads`, `notices` and `packages`.
 
 The writer's documents.
 
-The group of `collab`, `context`, `tree` and `file-policy`.
-
 - Kind: context
 - See: [documents](server.md#documents)
 
@@ -72,16 +66,12 @@ The group of `collab`, `context`, `tree` and `file-policy`.
 
 The one database.
 
-Every domain's tables.
-
 - Kind: context
 - See: [postgres](system.md#postgres)
 
 ## objectstore
 
 Where file bytes live.
-
-Behind `ObjectStorePort`.
 
 - Kind: context
 - See: [objectstore](system.md#objectstore)

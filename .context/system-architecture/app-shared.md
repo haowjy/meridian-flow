@@ -21,8 +21,6 @@ flowchart LR
 
 Shared UI: primitives, link chips and notices.
 
-`ui/` holds the primitives (buttons, menus, lists and rows, pickers, the phone shell); `app/` holds link chips, notices and the failure toast. Shared CSS lives in `styles/`: app-wide styles and document styles.
-
 - Kind: module
 - Paths: `apps/app/src/components`, `apps/app/src/styles`
 - Docs: [app CONTEXT](../../apps/app/.context/CONTEXT.md)
@@ -32,8 +30,6 @@ Shared UI: primitives, link chips and notices.
 
 Small shared React hooks.
 
-Pointer type, the phone shell, text size, theme, a ticking clock (`useClock`) and scroll-edge detection. No server state.
-
 - Kind: module
 - Paths: `apps/app/src/hooks`
 - Docs: [app CONTEXT](../../apps/app/.context/CONTEXT.md)
@@ -41,8 +37,6 @@ Pointer type, the phone shell, text size, theme, a ticking clock (`useClock`) an
 ## lib
 
 Helpers: utils, i18n and formatting.
-
-Mount addresses (`packages/contracts/src/address.ts`), document links and thread titles. `i18n.ts` loads the English and Chinese catalogs from `locales/`.
 
 - Kind: module
 - Paths: `apps/app/src/lib`, `apps/app/src/locales`
@@ -52,7 +46,7 @@ Mount addresses (`packages/contracts/src/address.ts`), document links and thread
 
 `Markdown` and `DocumentMarkdown`: render text through the markup codec.
 
-Chat messages, the text viewer and the model-request inspector render through it, so they show the same text the same way. A draft under review is painted by the editor's own extensions instead.
+Chat, the text viewer and the model-request inspector share the renderer. Draft review uses editor extensions.
 
 - Kind: module
 - Paths: `apps/app/src/rich-content`
@@ -70,16 +64,12 @@ Shared fixtures for app tests, including standalone and collaborating editors.
 
 Chat and Agents.
 
-The group of `chat` and `agents`.
-
 - Kind: context
 - See: [conversation](app.md#conversation)
 
 ## core
 
 The editor core.
-
-The group of the editor session, transport, tree list, uploads and completion.
 
 - Kind: context
 - See: [core](app.md#core)

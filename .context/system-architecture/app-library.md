@@ -49,8 +49,6 @@ flowchart LR
 
 The Spaces library, invite acceptance, and the new-Space entry.
 
-The root screen after sign-in: lists the writer's Spaces (`Yours` and `Shared with me` once shared Spaces exist, with role chips on shared cards) and handles `/invites/$token`.
-
 - Kind: feature
 - Paths: `apps/app/src/features/home`
 
@@ -58,7 +56,7 @@ The root screen after sign-in: lists the writer's Spaces (`Yours` and `Shared wi
 
 The dialog for creating a Space.
 
-The command that lets the app open a new project before the server answers is the driver's `project_create` kind (`client/query/project-commands.ts`). Renaming it is `project_rename` in the same file. A chat's model and reasoning overrides are the `thread_set_overrides` kind (`client/query/thread-overrides-command.ts`), and renaming, pinning, deleting and restoring a chat are `chat_rename`, `chat_favorite`, `chat_delete` and `chat_restore` (`client/query/chat-commands.ts`). Undo of a chat delete opens its route once the restore is journaled, then mounts the chat and its update stream after restore settles.
+Chat-restore Undo opens the route after journaling; the chat and its stream wait for settlement.
 
 - Kind: feature
 - Paths: `apps/app/src/features/creation`
@@ -67,8 +65,6 @@ The command that lets the app open a new project before the server answers is th
 
 Authoring and managing published Outputs for a Space (`/spaces/$projectId/outputs`).
 
-Creates output targets (Editorial, Web Game, Roleplay, Video), selects source folders/files (including mounted Spaces), publishes immutable releases, manages revocable links, and triages reader comments across releases.
-
 - Kind: feature
 - Paths: `apps/app/src/features/outputs`
 
@@ -76,7 +72,7 @@ Creates output targets (Editorial, Web Game, Roleplay, Video), selects source fo
 
 Public, unlisted, and invite-only consumption routes (`/o/$slugOrToken`, `/r/$token`).
 
-Renders Editorial readers (sanitized Markdown, nav tree, RSS, current-release comments), runs Web Games inside `<iframe sandbox="allow-scripts">` with a `postMessage` save bridge, runs actor-pays Roleplay sessions, and downloads Video bundles. Sets `referrerPolicy="no-referrer"` on bearer-token pages.
+Web Games use a sandbox without same-origin authority. Bearer-token pages must not send referrers.
 
 - Kind: feature
 - Paths: `apps/app/src/features/public-outputs`
@@ -85,7 +81,7 @@ Renders Editorial readers (sanitized Markdown, nav tree, RSS, current-release co
 
 Pick or drop files, upload them, and follow the import.
 
-An account-lifetime coordinator keeps an import running while the writer navigates.
+The coordinator outlives navigation.
 
 - Kind: feature
 - Paths: `apps/app/src/features/import`
@@ -96,16 +92,12 @@ An account-lifetime coordinator keeps an import running while the writer navigat
 
 The project ZIP dialog.
 
-Asks the server for a ZIP of the live documents. Drafts are not in it.
-
 - Kind: feature
 - Paths: `apps/app/src/features/export`
 
 ## account
 
 The account menu and the settings dialog.
-
-The menu and the settings dialog (with a phone variant). The provider that caches account settings is in `client/account`.
 
 - Kind: feature
 - Paths: `apps/app/src/features/account`
@@ -114,13 +106,7 @@ The menu and the settings dialog (with a phone variant). The provider that cache
 
 The writer's connections to MCP servers, in settings and in a new chat.
 
-The Connections section of the settings dialog: inside a project, "All my projects" and "This
-project"; adding, choosing tools, status with Try again and Update the token, the shadow note,
-and remove with Undo. A new chat's composer shows a card for a connection that isn't working. The
-list is one query (`client/query/useMcpConnections.ts`): reading it starts the server's checks, so
-it is read at app open, on return, and once a minute while a screen shows an unreachable
-connection. The server's `mcp-connections-hint`
-makes it stale.
+Reading the list starts server checks; keep the single shared query.
 
 - Kind: feature
 - Paths: `apps/app/src/features/connections`
@@ -129,7 +115,7 @@ makes it stale.
 
 The usage and credits page.
 
-Shows what the server's credit ledger reports. The browser never computes a balance.
+The browser never computes the balance.
 
 - Kind: feature
 - Paths: `apps/app/src/features/billing`
@@ -139,16 +125,12 @@ Shows what the server's credit ledger reports. The browser never computes a bala
 
 The app's routes.
 
-Each URL mounts a screen.
-
 - Kind: context
 - See: [routes](app.md#routes)
 
 ## project
 
 The workspace shell.
-
-Main and side panes, sidebar, tabs, Works and routing.
 
 - Kind: context
 - See: [project](app.md#project)
@@ -157,16 +139,12 @@ Main and side panes, sidebar, tabs, Works and routing.
 
 Talking to the server.
 
-HTTP clients, query hooks and the thread store.
-
 - Kind: context
 - See: [client](app.md#client)
 
 ## server
 
 The server.
-
-HTTP, the thread socket and the Loro socket.
 
 - Kind: context
 - See: [server](system.md#server)

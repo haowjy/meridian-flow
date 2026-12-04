@@ -48,9 +48,7 @@ flowchart LR
 
 ## browser
 
-The writer's browser: the app's JavaScript, local replicas in IndexedDB, a send journal in localStorage, two sockets.
-
-IndexedDB holds local copies of documents and folders, and localStorage holds each sent message until the server confirms it. One WebSocket carries chat, another document sync.
+Browser client and its local replicas.
 
 - Kind: client
 - Paths: `apps/app/src/router.tsx`, `apps/app/src/routes/__root.tsx`
@@ -61,7 +59,7 @@ IndexedDB holds local copies of documents and folders, and localStorage holds ea
 
 `@meridian/app`: TanStack Start on Nitro. Serves pages and owns the sign-in callback.
 
-Renders pages on the server and owns sign-in (`/login`, `/logout`, `/end-session`, `/signup`, `/api/auth/callback`). Every other `/api/*` request and both sockets go to the server; under `pnpm dev` the Vite proxy forwards them.
+The dev proxy forwards requests the app does not own.
 
 - Kind: service
 - Paths: `apps/app/src/start.ts`, `apps/app/src/server/meridian-authkit-middleware.ts`, `apps/app/vite.config.ts`
@@ -72,7 +70,7 @@ Renders pages on the server and owns sign-in (`/login`, `/logout`, `/end-session
 
 `@meridian/server`: Nitro. REST, the thread-event socket, the Loro socket and the domains behind them.
 
-The server owns chat, documents and files. One process serves `/api/*`, the thread socket at `/api/threads/ws`, and the Loro room socket at `/ws/loro` (documents' rooms and the tree lists'). The app graph owns the thread hub and Loro gateway. The hub, rooms and model-call credit holds live in process memory, so there must be one steady-state replica. During a rolling deploy, each process sees only its own holds.
+Run one steady-state replica: the thread hub, rooms and model-call credit holds live in-process. During a rolling deploy each process sees only its own holds.
 
 - Kind: service
 - Paths: `apps/server/nitro.config.ts`, `apps/server/server/lib/app.ts`, `apps/server/server/lib/compose.ts`, `apps/server/server/plugins/startup.ts`
@@ -84,8 +82,6 @@ The server owns chat, documents and files. One process serves `/api/*`, the thre
 
 `@meridian/www`: the public landing site. Cloudflare Pages serves prerendered HTML and static assets.
 
-"Sign in" and "Start writing" are plain links to the app; www never calls it.
-
 - Kind: external
 - Paths: `apps/www/src/router.tsx`, `apps/www/src/routes/index.tsx`
 - Docs: [www AGENTS](../../apps/www/AGENTS.md)
@@ -94,10 +90,9 @@ The server owns chat, documents and files. One process serves `/api/*`, the thre
 
 ## postgres
 
-Postgres 19 with the `pg_bigm` extension: the only database.
+The shared PostgreSQL database.
 
-The server listens on `thread_events` to wake the thread hub. The baseline creates the `pg_bigm`
-extension, so a hosted Postgres without it won't do.
+Hosted Postgres must support the extensions in the baseline.
 
 - Kind: store
 - Paths: `packages/database/src/schema`, `packages/database/src/migrations`, `tools/postgres/Dockerfile`
@@ -108,8 +103,7 @@ extension, so a hosted Postgres without it won't do.
 
 Where uploaded and imported file bytes live, behind `ObjectStorePort`.
 
-Two adapters, `local` (disk) and `s3`, built by `createObjectStoreFromEnv` in
-`lib/object-store-factory.ts` from `OBJECT_STORE_PROVIDER`. The staging runbook uses local disk on a persistent volume. The model gets expiring signed links for images and PDFs; the provider fetches the bytes.
+Staging local disk needs a persistent volume. Providers fetch image and PDF bytes through expiring signed links.
 
 - Kind: store
 - Paths: `apps/server/server/domains/storage/ports/object-store.ts`, `apps/server/server/lib/object-store-factory.ts`
@@ -117,9 +111,9 @@ Two adapters, `local` (disk) and `s3`, built by `createObjectStoreFromEnv` in
 
 ## models
 
-The model providers: Anthropic, OpenAI, DeepSeek, Gemini and DeepInfra. A model has one id (its maker's); `model-catalog.json` says which host serves it (DeepInfra serves `deepseek-flash` and `hy4-flash`) and what writers pay.
+Model providers selected by the server catalog.
 
-Called through one gateway, with no fallback between providers. With no provider key, or `MODEL_PROVIDER=mock`, a mock provider runs in process.
+No provider fallback.
 
 - Kind: external
 - Paths: `apps/server/server/lib/gateway/registry.ts`, `apps/server/server/lib/gateway/registry-build.ts`, `apps/server/server/lib/gateway/model-catalog.json`, `apps/server/server/lib/gateway/model-data.json`, `apps/server/server/lib/gateway/models-snapshot.json`, `apps/server/scripts/models-refresh.ts`
@@ -129,7 +123,7 @@ Called through one gateway, with no fallback between providers. With no provider
 
 WorkOS AuthKit: hosted sign-in and the sealed `wos-session` cookie.
 
-The app sets the cookie at the callback and the server unseals it on every request. The callback is registered on the app's origin, so a deployed system needs one origin for app and API.
+Deploy app and API on one origin so the server receives the cookie set by the app callback.
 
 - Kind: external
 - Paths: `apps/server/server/lib/auth.ts`, `apps/app/src/routes/api/auth/callback.tsx`
@@ -139,7 +133,7 @@ The app sets the cookie at the callback and the server unseals it on every reque
 
 Stripe: checkout sessions and a webhook.
 
-Credit grants come from the webhook and balances from the ledger in Postgres, never from Stripe at read time.
+The local ledger is the balance authority; never ask Stripe for balance at read time.
 
 - Kind: external
 - Paths: `apps/server/server/domains/billing/adapters/stripe/stripe-gateway.ts`, `apps/server/server/routes/api/billing/webhooks/stripe.post.ts`
@@ -149,8 +143,6 @@ Credit grants come from the webhook and balances from the ledger in Postgres, ne
 
 `./mf`: the command-line client for debugging and for agents.
 
-Uses the same HTTP routes, thread socket client and view model as the app. It talks to the current worktree's `pnpm dev` server, found through the stack's record, or to the one `MF_SERVER_URL` names.
-
 - Kind: client
 - Paths: `tools/mf/src/main.ts`, `tools/mf/src/core/session.ts`
 - Docs: [thread-client CONTEXT](../../packages/thread-client/.context/CONTEXT.md)
@@ -159,10 +151,7 @@ Uses the same HTTP routes, thread socket client and view model as the app. It ta
 
 GitHub Actions: manual CI and a staging deploy on pushes to `main` once enabled.
 
-`deploy-staging.yml` deploys `server`, `app` and `ingress` to Railway and uploads the landing site
-to Cloudflare Pages from the same commit. The Caddy ingress (`tools/deploy/ingress/`) gives the app and
-API one origin, separate from the Pages origin. `tools/deploy/smoke-check.sh` checks both origins.
-Production has no pipeline yet.
+The staging ingress gives app and API a common origin; Pages is separate.
 
 - Kind: external
 - Paths: `.github/workflows/deploy-staging.yml`, `tools/deploy/smoke-check.sh`, `tools/deploy/ingress/Caddyfile`

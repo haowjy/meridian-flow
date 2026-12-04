@@ -39,7 +39,7 @@ flowchart LR
 
 The TipTap schema and the Loro document session.
 
-`createEditorExtensions()` is the one way to build the extensions. The schema mirrors `@meridian/prosemirror-schema`, and a test compares the two.
+The app schema must mirror the shared ProseMirror schema.
 
 - Kind: module
 - Paths: `apps/app/src/core/editor`
@@ -50,7 +50,7 @@ The TipTap schema and the Loro document session.
 
 The document transport on `loro-protocol` (`/ws/loro`: Join, batches, acks, presence), connectivity hints and the wire taps the debug overlay reads.
 
-A `document-unknown` Join retries with backoff, including Scratch before a new chat lands. A permission denial is final. The thread socket is not here: it is `@meridian/thread-client`, wired in `client`.
+Retry an unknown room (including Scratch before chat creation); a permission denial is final.
 
 - Kind: module
 - Paths: `apps/app/src/core/transport`
@@ -61,7 +61,7 @@ A `document-unknown` Join retries with backoff, including Scratch before a new c
 
 The browser's stored copy of one room, shared by document sessions and the tree list.
 
-`LocalRoomCopy` owns the IndexedDB store (a snapshot and a log of batches, compacted every 200), the `BroadcastChannel` that carries a tab's batches to the other tabs, and the `copy` port the transport joins with. Each session keeps what it does with an imported batch.
+Document and tree sessions share persistence and cross-tab delivery, not how a batch is imported.
 
 - Kind: module
 - Paths: `apps/app/src/core/local-copy`
@@ -69,9 +69,9 @@ The browser's stored copy of one room, shared by document sessions and the tree 
 
 ## core-tree-list
 
-The browser's copies of Space, account and Scratch lists, beside the document sessions.
+The browser’s tree-list replicas.
 
-A Loro document stored in IndexedDB and joined to the list's room on `/ws/loro` by each tab, with a sync status. Each tree name and place is read from its own replay. The sidebar's Live/Draft toggle selects the draft lists of the Space, its attachments and Personal Space; it does not switch Scratch or account config. The screens read placement through [core-project-tree](#core-project-tree).
+The sidebar version applies to Space, attachment and Personal Space lists, not Scratch or account config.
 
 - Kind: module
 - Paths: `apps/app/src/core/tree-list`
@@ -82,7 +82,7 @@ A Loro document stored in IndexedDB and joined to the list's room on `/ws/loro` 
 
 The tree the screens read: rows with paths and addresses, sidebar Undo, and the records the server bounced.
 
-Placement is read from the list's replay here, so a rename, a move or a delete shows in the tree, the tabs, the identity bar and the pickers at once. Each list copy keeps its own Undo stack. With focus in the sidebar, ⌘Z/Ctrl+Z uses that stack for the view on screen, not the editor’s history. Tree edits do not put Undo on a row: a struck-through row shows what was deleted, and an edit the server stamped `dropped` explains itself on its row. A page delete notice says what went to Trash without Undo. Restore takes the item out of Trash and adds no Undo to either surface.
+Placement has one source: list replay. Sidebar Undo uses the focused list, not the editor. Trash is the undo for deletion; neither a delete notice nor Restore adds another Undo.
 
 - Kind: module
 - Paths: `apps/app/src/core/project-tree`
@@ -90,8 +90,6 @@ Placement is read from the list's replay here, so a rename, a move or a delete s
 ## core-uploads
 
 The upload store.
-
-Tracks files being uploaded.
 
 - Kind: module
 - Paths: `apps/app/src/core/uploads`
@@ -102,7 +100,7 @@ Tracks files being uploaded.
 
 What a suggestion menu offers, without drawing it.
 
-The menu's state and the browser that completes a reference to a document. It draws nothing, so the composer and the editor both use it.
+Keep it headless so the editor and composer share it.
 
 - Kind: module
 - Paths: `apps/app/src/core/completion`
@@ -112,16 +110,12 @@ The menu's state and the browser that completes a reference to a document. It dr
 
 Editor and draft review.
 
-The group of `editor`, `draft-review` and `links`.
-
 - Kind: context
 - See: [documents](app.md#documents)
 
 ## server
 
 The server.
-
-HTTP, the thread socket and the document socket.
 
 - Kind: context
 - See: [server](system.md#server)

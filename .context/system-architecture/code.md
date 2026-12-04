@@ -64,8 +64,6 @@ flowchart TB
 
 `apps/app`: the writer's web app, its pages and its browser code.
 
-Every screen a writer sees: the routes, the editor and the chat.
-
 - Kind: module
 - Paths: `apps/app/src`
 - Docs: [app CONTEXT](../../apps/app/.context/CONTEXT.md), [app AGENTS](../../apps/app/AGENTS.md)
@@ -75,8 +73,6 @@ Every screen a writer sees: the routes, the editor and the chat.
 
 `apps/server`: the HTTP and WebSocket server and every domain's logic.
 
-Routes are thin, domains hold the logic and `lib/` composes them. The only app that imports `database`.
-
 - Kind: module
 - Paths: `apps/server/server`
 - Docs: [server CONTEXT](../../apps/server/.context/CONTEXT.md), [server AGENTS](../../apps/server/AGENTS.md)
@@ -85,8 +81,6 @@ Routes are thin, domains hold the logic and `lib/` composes them. The only app t
 ## www
 
 `apps/www`: the public landing site.
-
-Imports only `design-tokens`.
 
 - Kind: module
 - Paths: `apps/www/src`
@@ -98,8 +92,6 @@ Imports only `design-tokens`.
 
 The shapes that cross the wire.
 
-One schema per HTTP response. A chat's run state is one versioned record, always sent whole; a receiver keeps the newest.
-
 - Kind: package
 - Paths: `packages/contracts/src`
 - Docs: [CONTEXT](../../packages/contracts/.context/CONTEXT.md), [AGENTS](../../packages/contracts/AGENTS.md)
@@ -108,7 +100,7 @@ One schema per HTTP response. A chat's run state is one versioned record, always
 
 The model gateway: one streaming port to Anthropic, OpenAI, Gemini and OpenAI-compatible providers.
 
-Not code in this repository: the `meridian-runtime` repository publishes it to npm in `@meridian-flow/runtime` (entry `/gateway`), and Flow depends on it by version. The server builds it from `FLOW_` variables in `lib/gateway/`; `contracts` re-exports its `shapes` entry, which is free of Node built-ins and SDKs so the browser bundle can take it.
+Flow wires the published `@meridian-flow/runtime/gateway`; its separate shapes entry has no Node built-ins or SDKs so it can reach the browser.
 
 - Kind: external
 - Paths: `apps/server/server/lib/gateway`
@@ -118,8 +110,6 @@ Not code in this repository: the `meridian-runtime` repository publishes it to n
 
 The Drizzle schema and the migrations.
 
-Plain Postgres with no business logic. Before the first deploy with retained data, regenerate one baseline from schema and custom SQL; reset local data after schema changes.
-
 - Kind: package
 - Paths: `packages/database/src`
 - Docs: [CONTEXT](../../packages/database/.context/CONTEXT.md), [AGENTS](../../packages/database/AGENTS.md)
@@ -128,18 +118,12 @@ Plain Postgres with no business logic. Before the first deploy with retained dat
 
 The design tokens: the one place a raw colour may appear.
 
-The app and the landing site take their colours from it.
-
 - Kind: package
 - Paths: `packages/design-tokens/src`
 
 ## markup
 
 The text and ProseMirror codecs, and the link rules the server and client share.
-
-The app uses `markup` to render rich text and handle editor paste. `agent-edit` uses it for the
-model's document reads and writes. MDX is the wire format and plain Markdown a subset. `markup`
-never imports `agent-edit`, and every serialize takes a `DocumentLinkScope`.
 
 - Kind: package
 - Paths: `packages/markup/src`
@@ -149,7 +133,7 @@ never imports `agent-edit`, and every serialize takes a `DocumentLinkScope`.
 
 The editor's node and mark schema, shared by the app and the server.
 
-A change to a node, mark or attribute updates `meridian-extensions.ts` in the app in the same commit; a test compares the two.
+Update the app extensions in the same commit as a schema change.
 
 - Kind: package
 - Paths: `packages/prosemirror-schema/src`
@@ -159,18 +143,13 @@ A change to a node, mark or attribute updates `meridian-extensions.ts` in the ap
 
 The editing core for the model's document `read` and `edit`.
 
-Renders the numbered `DocumentView`, freezes positional selectors against stable block ids, plans a write on a Loro room, and builds its inverse for Undo. Observation evidence stores the label snapshot separately from the seen map of paragraphs shown in full. It owns no Postgres, routes or auth: the server supplies the room and does the durable save.
-
 - Kind: package
 - Paths: `packages/agent-edit/src`
 - Docs: [CONTEXT](../../packages/agent-edit/.context/CONTEXT.md), [AGENTS](../../packages/agent-edit/AGENTS.md)
 
-
 ## project-tree
 
 The project tree as an append-only list of records in a Loro document, and the replay that turns it into a tree.
-
-The records, the replay and its rules, Apply, Discard and Undo, the server's admission of a client's update (stored as sent; a record that changes a closed Work is stamped `dropped`), and the rows to write after a replay. It owns no database or access rules: the server supplies what only it knows.
 
 - Kind: package
 - Paths: `packages/project-tree/src`
@@ -178,9 +157,7 @@ The records, the replay and its rules, Apply, Discard and Undo, the server's adm
 
 ## command-driver
 
-The one delivery loop for every command the server may or may not have received: a journal of the writer's intent, one delivering tab per account, and the server's stored outcome as the only answer.
-
-Framework-free. The browser's journal, lock, channel and transport come in as ports from the app's `client/commands`; domains project the unsettled records over their own data.
+Shared delivery for commands that may have landed.
 
 - Kind: package
 - Paths: `packages/command-driver/src`
@@ -191,8 +168,6 @@ Framework-free. The browser's journal, lock, channel and transport come in as po
 
 The thread socket client and view model, shared by the app and `./mf`.
 
-No React and no browser or Node globals. `createThreadSync` never fetches, and the view model emits counts and kinds, never translated strings.
-
 - Kind: package
 - Paths: `packages/thread-client/src`
 - Docs: [CONTEXT](../../packages/thread-client/.context/CONTEXT.md), [AGENTS](../../packages/thread-client/AGENTS.md)
@@ -200,9 +175,9 @@ No React and no browser or Node globals. `createThreadSync` never fetches, and t
 
 ## loro-prosemirror
 
-Our binding of ProseMirror to the Loro document shape: the codec both ways, the editor plugin, the room's import door (with the composition hold), and the editor's Ctrl+Z (`UndoHistory`: one Loro `UndoManager` per text doc a tab changes, grouped into editor steps; every step runs, whatever was written since, and puts back the structure values it set with `document-model`'s `putBackValues`).
+ProseMirror binding for the Loro document shape.
 
-Every peer batch enters a tab through `importRemoteUpdate`, never `doc.import`. The app's editor mounts it; the server and agent-edit use its codec.
+Peer batches must enter through `importRemoteUpdate` so they respect composition.
 
 - Kind: package
 - Paths: `packages/loro-prosemirror/src`
@@ -210,12 +185,11 @@ Every peer batch enters a tab through `importRemoteUpdate`, never `doc.import`. 
 
 ## document-model
 
-A document as Loro docs: one structure doc of value maps and one text doc per block, the read normalizer, the writes, `applyOps`, the envelope, peer ids, and the `DocumentRooms` door with an in-memory adapter.
+Shared Loro document shape.
 
-No ProseMirror at runtime: the binding hands it the schema's facts. The app, the server and agent-edit all read and write documents through it.
+No ProseMirror at runtime: the binding supplies schema facts.
 
 - Kind: package
 - Paths: `packages/document-model/src`
 - Machines: [Document model](../../packages/document-model/.context/state-machines.md)
 - Docs: [AGENTS](../../packages/document-model/AGENTS.md)
-

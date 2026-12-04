@@ -43,7 +43,7 @@ flowchart LR
 
 Applies or discards the chat's draft from the bar next to the composer.
 
-`ProjectView` supplies the strip controller to `DraftDock`. Its draft press leaves `listId` unset, so it can act across eligible Spaces.
+No list ID: can act across eligible Spaces.
 
 - Kind: module
 - Paths: `apps/app/src/features/project/ProjectView.tsx`, `apps/app/src/features/chat/DraftDock.tsx`, `apps/app/src/features/chat/useDraftDock.ts`
@@ -52,7 +52,7 @@ Applies or discards the chat's draft from the bar next to the composer.
 
 Shows pending Changes for the picked Work or root chat.
 
-`SourcesBody` supplies the controller. The header acts on the scope in view; `DraftFileRow` supplies a document's item and list. A scoped Changes surface acts on its own Space; an unscoped Work action can span lists.
+A scoped surface acts on its own Space; an unscoped Work action can span lists.
 
 - Kind: module
 - Paths: `apps/app/src/features/project/shell/sidebar/SourcesBody.tsx`, `apps/app/src/features/project/shell/sidebar/ChangesSource.tsx`, `apps/app/src/features/draft-review/DraftFileRow.tsx`
@@ -61,8 +61,6 @@ Shows pending Changes for the picked Work or root chat.
 
 Shows draft changes for one mounted Space.
 
-`mounted-space-tree.tsx` creates another controller with the mounted list's ID and tree session. Its Changes controls use that Space's list.
-
 - Kind: module
 - Paths: `apps/app/src/features/project/shell/sidebar/mounted-space-tree.tsx`
 
@@ -70,7 +68,7 @@ Shows draft changes for one mounted Space.
 
 Shows the document alongside the Live text it differs from.
 
-`DraftReviewProvider` binds the page controller. `ReviewBar` acts on the chapter; the editor margin acts on an individual change. The review bar uses React actions, while the editor extension builds and wires its own DOM buttons. The host address or stored pane slot holds review mode and the current change. Opening a draft pins the page without switching the sidebar.
+Opening a draft pins the page without switching the sidebar.
 
 - Kind: module
 - Paths: `apps/app/src/features/draft-review/DraftReviewProvider.tsx`, `apps/app/src/features/draft-review/ReviewBar.tsx`, `apps/app/src/core/editor/extensions/review-changes/ReviewChangesExtension.ts`
@@ -80,7 +78,7 @@ Shows the document alongside the Live text it differs from.
 
 Turns a review action into a server press and attaches its history.
 
-`reviewPressAction` builds the request from the chosen scope and Space list. A document's list ID can be supplied explicitly; otherwise the server locates it. No review snapshot travels with the request. `usePressCommands` refreshes draft reads after settlement. It chooses where notices appear; the history module attaches editor steps. Four instances own their own surface, list and tree context, but all use the same `DraftCommandOwner`.
+No review snapshot is sent. Surfaces own their context and share the account command owner.
 
 - Kind: module
 - Paths: `apps/app/src/features/draft-review/usePressCommands.ts`, `apps/app/src/client/query/press-commands.ts`
@@ -90,7 +88,7 @@ Turns a review action into a server press and attaches its history.
 
 Queues the request behind earlier presses of the same drafts.
 
-Each command holds a lane per draft. The driver's gate waits for scoped room acknowledgements from this tab before sending; the server does not wait for more typing. The driver retries with the same ID, then refreshes draft and Work reads before observing the result. The journal can still settle a press after a reload.
+Use a lane per draft, wait for this tab’s scoped acknowledgements, and replay the same ID after reload. The server does not wait for more typing.
 
 - Kind: module
 - Paths: `apps/app/src/client/query/press-commands.ts`, `packages/command-driver`
@@ -100,9 +98,7 @@ Each command holds a lane per draft. The driver's gate waits for scoped room ack
 
 Holds press entries and notices for the account.
 
-The card reads its Redo command ID from the server and shares any local
-entry with the editor. After reload, the card can take back
-that command without recreating the earlier tab's history.
+Card Redo can work after reload without reconstructing the old editor history.
 
 - Kind: module
 - Paths: `apps/app/src/client/draft-commands/draft-command-owner.ts`
@@ -112,7 +108,7 @@ that command without recreating the earlier tab's history.
 
 Shares a single `undo()` across the controls that take a press back.
 
-The entry remembers the server press ID and coalesces calls while one Undo is out. A successful `unpress` ends the entry and drops its history steps together. If Undo never landed, the entry remains in force.
+Coalesce overlapping Undo calls. An Undo that never landed leaves the entry in force.
 
 - Kind: module
 - Paths: `apps/app/src/client/draft-commands/press-history.ts`
@@ -122,7 +118,7 @@ The entry remembers the server press ID and coalesces calls while one Undo is ou
 
 Puts the press into each relevant open editor's Undo history.
 
-`EditorPressStep` is installed when the press starts, so Ctrl+Z undoes later typing first. Its Undo waits for the result and calls `PressEntry.undo()`. The step kept by the editor that took it back can redo by pressing again.
+Install the step at press start so Ctrl+Z undoes later typing first.
 
 - Kind: module
 - Paths: `apps/app/src/client/draft-commands/press-history.ts`, `apps/app/src/core/editor/chrome/track-press.ts`
@@ -131,10 +127,7 @@ Puts the press into each relevant open editor's Undo history.
 
 Show the result on the surface that started the press.
 
-A partial result names skipped Spaces. A reply's notice stays on its card,
-even if nothing went through. For other presses, an all-skipped result shows
-a brief failure pill. Changes shows its result separately from pending rows, which never carry the press's Undo.
-The result notice, editor Undo, and card Redo call the shared entry.
+Pending rows never carry the press’s Undo. A reply keeps its result on its card even when all Spaces were skipped.
 
 - Kind: module
 - Paths: `apps/app/src/client/draft-commands/draft-notices.ts`, `apps/app/src/features/draft-review/CommandNotice.tsx`, `apps/app/src/features/project/shell/sidebar/ChangesSource.tsx`

@@ -26,7 +26,7 @@ flowchart LR
 
 The transcript and the composer.
 
-The transcript is drawn from the same view model `./mf` prints. The composer, its toolbar and its Work and write-mode controls are in `composer/`.
+The transcript uses the same view model as `./mf`.
 
 - Kind: feature
 - Paths: `apps/app/src/features/chat`
@@ -37,7 +37,7 @@ The transcript is drawn from the same view model `./mf` prints. The composer, it
 
 The Agent picker, Agent identity, what Mars made of each Agent or skill file, and Save.
 
-A new chat binds the newest usable saved revision of the Agent it picked. The Agents tab and definition editor show each file's verdict and package Save state. Fields edits frontmatter and the body of the same collaborative document that Source shows as Markdown. Imported files can compare against the kept upstream version; updating writes an unsaved file, not a new revision.
+New chats bind the newest usable saved revision. Fields and Source edit the same document; updating an imported file leaves it unsaved.
 
 - Kind: feature
 - Paths: `apps/app/src/features/agents`
@@ -48,16 +48,12 @@ A new chat binds the newest usable saved revision of the Agent it picked. The Ag
 
 The workspace shell.
 
-Main and side panes, sidebar, tabs, Works and routing.
-
 - Kind: context
 - See: [project](app.md#project)
 
 ## client
 
 Talking to the server.
-
-HTTP clients, query hooks and the thread store.
 
 - Kind: context
 - See: [client](app.md#client)
@@ -66,8 +62,6 @@ HTTP clients, query hooks and the thread store.
 
 Shared UI and helpers.
 
-The group of `components`, `hooks`, `lib` and `rich-content`.
-
 - Kind: context
 - See: [shared](app.md#shared)
 
@@ -75,16 +69,12 @@ The group of `components`, `hooks`, `lib` and `rich-content`.
 
 Editor and draft review.
 
-The group of `editor`, `draft-review` and `links`.
-
 - Kind: context
 - See: [documents](app.md#documents)
 
 ## server
 
 The server.
-
-HTTP, the thread socket and the Loro socket.
 
 - Kind: context
 - See: [server](system.md#server)

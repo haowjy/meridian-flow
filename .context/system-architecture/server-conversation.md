@@ -52,7 +52,7 @@ flowchart LR
 
 Runs a turn: streams the thread through a model with tools and persists the result.
 
-A run takes a writer message, calls the model with tools, saves the turns and emits `OrchestratorEvent`s. The model gateway has one registry and one retry loop. The first prompt bake fixes the prefix and declarations; an Agent swap or compaction starts a new epoch. Otherwise a hidden `tool_updates` turn announces changes to held tools or connections and dispatch uses that turn's full surface, not the frozen declaration array. The prompt advertises callable connection tools, uses one line for deferred Agent saves, and repeats the `read` schema in compaction only if the request does not already advertise it.
+A new Agent or compaction starts a prompt epoch. Otherwise keep baked declarations and dispatch against the current tool surface announced by hidden `tool_updates`.
 
 - Kind: domain
 - Paths: `apps/server/server/domains/runtime`
@@ -64,7 +64,7 @@ A run takes a writer message, calls the model with tools, saves the turns and em
 
 Durable threads, turns, blocks and the event journal.
 
-Owns the event hub, the projector to AG-UI events, each thread's Work, and chat visibility (`private` by default, or `space` for read-only sharing with Space members who can fork to continue). Postgres notifications only wake the hub; they never carry the event. Cold replay reads the whole history.
+Postgres notifications wake the hub; the journal, not the notification, carries the event.
 
 - Kind: domain
 - Paths: `apps/server/server/domains/threads`
@@ -75,7 +75,7 @@ Owns the event hub, the projector to AG-UI events, each thread's Work, and chat 
 
 A durable queue of notices delivered into the model's context.
 
-Runtime delivers pending notices at call boundaries, and the bytes stay identical on later requests so the cached prefix holds.
+Keep delivered notice bytes stable to preserve the cached prefix.
 
 - Kind: domain
 - Paths: `apps/server/server/domains/notices`
@@ -85,18 +85,7 @@ Runtime delivers pending notices at call boundaries, and the bytes stay identica
 
 Agent definitions and skills, loaded from packages.
 
-Resolves which Agent and skills a thread uses, from the saved version of each package (the writer's Save, or the AI's `save_agents`, checks a package's files and publishes them; a package is used only once saved), compiled into revisions that never change. A chat pins named skills and subagents from the project catalog in its binding, including names from other saved packages. Bad references and unknown tool rules warn and drop out without stopping the Agent. An Agent or skill whose file has an error keeps its last saved version in use; a new chat binds the newest saved Agent of the picked name.
-
-GitHub import separates review from writing. `POST /api/agents/imports/inspect` reads the selected commit
-and previews the package and its dependencies for the requested destination without writing. `POST /api/agents/imports`
-takes that pin, resolves against the level's kept baselines, writes the package and the
-selected dependency files through `AgentLevelFiles`, and saves them together.
-`POST /api/agents/imports/update` and `POST /api/agents/imports/update/undo` use the same live write path
-but leave the files Unsaved. `GET /api/agents/upstream-file` reads the kept upstream version for comparison.
-The first authenticated requests for an account can start a background grant. One request claims it
-under the account write key; the grant imports and saves from archives pinned in the server image, without GitHub. For user imports and updates,
-the GitHub adapter lists tags and fetches commit archives; its configured credential goes only to
-GitHub’s API, not to the archive request.
+An invalid Agent or skill keeps its last saved version. Inspect does not write; Update and Undo update leave files unsaved. A starter grant uses pinned archives in the image, not GitHub. Keep the GitHub API credential out of archive requests.
 
 - Kind: domain
 - Paths: `apps/server/server/domains/packages`
@@ -106,16 +95,12 @@ GitHub’s API, not to the archive request.
 
 The writer's browser tab.
 
-Holds the HTTP client, the thread socket and the Loro socket.
-
 - Kind: context
 - See: [browser](system.md#browser)
 
 ## models
 
 The model providers.
-
-Called through the model gateway `lib/gateway/` builds and hands the runtime (`LlmGateway`).
 
 - Kind: context
 - See: [models](system.md#models)
@@ -131,16 +116,12 @@ The web tools call fetch and search through the shared runtime package.
 
 The one database.
 
-Every domain's tables.
-
 - Kind: context
 - See: [postgres](system.md#postgres)
 
 ## documents
 
 The writer's documents.
-
-The group of `collab`, `context`, `tree` and `file-policy`.
 
 - Kind: context
 - See: [documents](server.md#documents)
@@ -149,8 +130,6 @@ The group of `collab`, `context`, `tree` and `file-policy`.
 
 Projects and Works.
 
-The group of `projects` and `recent-documents`.
-
 - Kind: context
 - See: [workspace](server.md#workspace)
 
@@ -158,16 +137,12 @@ The group of `projects` and `recent-documents`.
 
 Credits, settings and safe logging.
 
-The group of `billing`, `preferences`, `mcp` and `observability`.
-
 - Kind: context
 - See: [account](server.md#account)
 
 ## files
 
 Import, export, uploads and bytes.
-
-The group of `import`, `export`, `outputs`, `file-intake` and `storage`.
 
 - Kind: context
 - See: [files](server.md#files)

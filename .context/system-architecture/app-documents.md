@@ -29,7 +29,7 @@ flowchart LR
 
 Editor chrome and its surfaces over `core/editor`.
 
-Binds the document session, chooses live or review presentation and mounts the toolbar and the sync pill. The identity bar is the pane's, mounted by the project's document host.
+The pane owns the identity bar.
 
 - Kind: feature
 - Paths: `apps/app/src/features/editor`
@@ -39,10 +39,6 @@ Binds the document session, chooses live or review presentation and mounts the t
 ## draft-review
 
 Review of a Work's draft: Changes, Apply, Discard, Undo.
-
-A change is a paragraph of a document's fork room that differs from Live, or one of the Work's
-tree records (a create, rename, move or delete). Review changes paints the text changes in the
-editor. Apply and Discard are server presses. A chat-bar press can act across eligible Spaces, while sidebar and file controls pass a list. Draft reply Undo and Redo use the same press history, separate from live turn reversal.
 
 - Kind: feature
 - Paths: `apps/app/src/features/draft-review`
@@ -54,7 +50,7 @@ editor. Apply and Discard are server presses. A chat-bar press can act across el
 
 Following an internal link.
 
-Resolves links from the local project index first, then the server; a failed request keeps the local answer. A link still opens after its target is moved or renamed.
+Internal links survive renames and moves.
 
 - Kind: feature
 - Paths: `apps/app/src/features/links`
@@ -64,16 +60,12 @@ Resolves links from the local project index first, then the server; a failed req
 
 The workspace shell.
 
-Main and side panes, sidebar, tabs, Works and routing.
-
 - Kind: context
 - See: [project](app.md#project)
 
 ## core
 
 The editor core.
-
-The group of the editor session, transport, tree list, uploads and completion.
 
 - Kind: context
 - See: [core](app.md#core)
@@ -82,8 +74,6 @@ The group of the editor session, transport, tree list, uploads and completion.
 
 Shared UI and helpers.
 
-The group of `components`, `hooks`, `lib` and `rich-content`.
-
 - Kind: context
 - See: [shared](app.md#shared)
 
@@ -91,16 +81,12 @@ The group of `components`, `hooks`, `lib` and `rich-content`.
 
 Chat and Agents.
 
-The group of `chat` and `agents`.
-
 - Kind: context
 - See: [conversation](app.md#conversation)
 
 ## server
 
 The server.
-
-HTTP, the thread socket and the document socket.
 
 - Kind: context
 - See: [server](system.md#server)

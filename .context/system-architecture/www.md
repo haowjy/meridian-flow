@@ -30,8 +30,6 @@ flowchart LR
 
 The landing page at `/`, the `/privacy`, `/terms` and `/support` pages, and the `404.html` fallback.
 
-`routes/index.tsx` reads the app's origin from the build (`MERIDIAN_APP_ORIGIN`, else the production or dev address) and passes it to the landing page, adding the canonical link and structured data. `routes/__root.tsx` sets the head, the font preload and the theme colour, and puts the site footer after every page.
-
 - Kind: module
 - Paths: `apps/www/src/routes`, `apps/www/src/router.tsx`
 - Docs: [www AGENTS](../../apps/www/AGENTS.md)
@@ -40,7 +38,7 @@ The landing page at `/`, the `/privacy`, `/terms` and `/support` pages, and the 
 
 The landing page: prerendered markup that a script then plays as a film.
 
-React renders the markup, so the page reads without script. `film.ts` then animates it frame by frame from the beats in `timeline.ts`; CSS decides where things sit.
+The page must still read without script.
 
 - Kind: feature
 - Paths: `apps/www/src/features/landing`
@@ -51,7 +49,7 @@ React renders the markup, so the page reads without script. `film.ts` then anima
 
 The privacy policy, terms of service and support pages.
 
-Plain text pages in one layout. `operator.tsx` holds the operator's name, support email and effective date. The date shows as a marked blank until the owner fills it.
+The effective date is intentionally marked blank until the owner fills it.
 
 - Kind: feature
 - Paths: `apps/www/src/features/legal`
@@ -60,16 +58,12 @@ Plain text pages in one layout. `operator.tsx` holds the operator's name, suppor
 
 What surrounds the page.
 
-The error boundary, the not-found view, the site footer, the base stylesheet and the SEO meta helper.
-
 - Kind: module
 - Paths: `apps/www/src/components`, `apps/www/src/styles`, `apps/www/src/utils`
 
 ## browser
 
 The visitor's browser tab.
-
-Plays the film and follows the links. This site has no sign-in.
 
 - Kind: context
 - See: [browser](system.md#browser)
@@ -78,7 +72,7 @@ Plays the film and follows the links. This site has no sign-in.
 
 `apps/app`: the web app.
 
-www links to it and never calls it.
+www links to the app and never calls it.
 
 - Kind: context
 - See: [app](system.md#app)
@@ -86,8 +80,6 @@ www links to it and never calls it.
 ## design-tokens
 
 Where the colours live.
-
-www imports no other workspace package.
 
 - Kind: context
 - See: [design-tokens](code.md#design-tokens)

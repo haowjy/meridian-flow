@@ -37,7 +37,7 @@ flowchart LR
 
 Writes text and tree changes under the chat's write grant.
 
-The write mode and destination grant choose where the edit goes. A model write commits in its tool call’s command and records its edit and origin; Apply is a later command by the writer. Account folders stay Live even in Draft mode.
+A write is one command by the model; Apply is a later command by the writer. Account folders stay Live.
 
 - Kind: context
 - See: [A message becomes an edit](flows/message-becomes-edit.md)
@@ -46,7 +46,7 @@ The write mode and destination grant choose where the edit goes. A model write c
 
 Holds a Work's pending text and tree changes, or a root chat's under No Work.
 
-Draft text lives in a Loro fork room named `fork:<draft>:<document>`. A document created in a draft has a fork over empty Live; the draft tree record determines where the document is visible. `document_forks` tracks which fork rooms have pending changes. The draft can span Spaces: each Space holds its part of the draft's create, move, rename and delete records in its own tree list. Changes compares the fork with Live and reads those pending tree records.
+A draft-created document has a fork over empty Live. Its tree record determines visibility. Each eligible Space holds its own part of the draft tree.
 
 - Kind: store
 - Paths: `packages/database/src/schema/drafts.ts`, `packages/database/src/schema/loro.ts`, `apps/server/server/domains/collab/adapters/drizzle-agent-room.ts`, `apps/server/server/domains/collab/domain/work-draft-review-service.ts`, `packages/agent-edit/src/view/draft-changes.ts`
@@ -56,15 +56,13 @@ Draft text lives in a Loro fork room named `fork:<draft>:<document>`. A document
 
 Reviews what changed before deciding what belongs in Live.
 
-In the editor the writer can compare a change against Live. A decision can target one change, a document, a draft or the Work's drafts. See [Draft with the model](journeys/draft-with-the-model.md) for the screens.
-
 - Kind: person
 
 ## review
 
 Sends presses from the composer, sidebar Changes, mounted Space Changes or the document.
 
-Each of these four surfaces has a `usePressCommands` controller. They share one account-wide history owner. Undo of the same press can start in the editor or in the result notice where the writer pressed.
+Review surfaces share one account-wide history, so the notice and editor can undo the same press.
 
 - Kind: group
 - Opens: [Browser review and Undo](draft-review-app.md)
@@ -73,7 +71,7 @@ Each of these four surfaces has a `usePressCommands` controller. They share one 
 
 Applies or discards the selected changes, then takes its own decision back on Undo.
 
-Apply brings pending text and tree changes within the scope into Live when the press runs. Discard clears ordinary edits; it imports a pending create’s text in the same transaction that puts the whole document in Trash. The server returns what changed and any Spaces it skipped. Follow [One press and its Undo](flows/press-and-undo.md) for the calls.
+A press acts on pending changes at execution, not at review. Discard imports a pending create’s text when it sends the document to Trash. See [One press and its Undo](flows/press-and-undo.md).
 
 - Kind: group
 - Opens: [Server: press and unpress](draft-review-press.md)
@@ -81,8 +79,6 @@ Apply brings pending text and tree changes within the scope into Live when the p
 ## live
 
 Holds the text and tree the writer sees in Live.
-
-Live text rooms are stored in `document_snapshots`. The Live tree is a view of the Space's Loro tree list, separate from the text rooms. Both sync to tabs over the Loro socket.
 
 - Kind: store
 - Paths: `packages/database/src/schema/loro.ts`
@@ -92,9 +88,7 @@ Live text rooms are stored in `document_snapshots`. The Live tree is a view of t
 
 Stores the records the server needs to reverse an action.
 
-Every text Undo reads the same `document_edits` and `document_edit_parts`.
-Tree Undo reads tree records and receipts. The browser remembers the
-command to take back, not a copy of the text.
+The server reads receipts; the browser remembers the command, not a copy of the text.
 
 - Kind: store
 - Paths: `packages/database/src/schema/loro.ts`, `packages/database/src/schema/collab.ts`, `packages/database/src/schema/document-edits.ts`
@@ -103,9 +97,6 @@ command to take back, not a copy of the text.
 ## reply
 
 Uses the reply's receipts to undo what the model wrote.
-
-One Undo takes back the reply's edits in Live and drafts. Redo takes back
-that Undo.
 
 - Kind: group
 - Opens: [Undo a model reply](draft-review-reply.md)

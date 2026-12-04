@@ -31,7 +31,7 @@ flowchart LR
 
 Stripe gateway and the credit ledger.
 
-Credit lots are consumed first in, first out; `consume_credit_lots_fifo` is the idempotency authority. Entitlement comes from unexpired lots: do not add a subscription store.
+Credit lots and the ledger are the entitlement authority; do not add a subscription store.
 
 - Kind: domain
 - Machines: [Stripe refund status](../../apps/server/server/domains/billing/.context/state-machines.md)
@@ -42,8 +42,6 @@ Credit lots are consumed first in, first out; `consume_credit_lots_fifo` is the 
 
 Account settings.
 
-Per-account preferences.
-
 - Kind: domain
 - Paths: `apps/server/server/domains/preferences`
 
@@ -51,7 +49,7 @@ Per-account preferences.
 
 A writer's connections to remote MCP servers.
 
-Account- and project-level connections, their pinned tools, encrypted tokens and a stored status that a check keeps current. A bake advertises only callable connection tools. Open chats learn tool and pin changes through hidden updates instead of rebuilding the declaration array. Direct calls and `mcp_describe`, `mcp_call` and `mcp_run` (a script on the QuickJS runner) reach them; every call leaves a record. One MCP client per process, on the public-address dispatcher.
+Active chats learn changed tools by hidden updates, without replacing baked declarations.
 
 - Kind: domain
 - Paths: `apps/server/server/domains/mcp`
@@ -60,9 +58,7 @@ Account- and project-level connections, their pinned tools, encrypted tokens and
 
 ## observability
 
-Events and failures, sanitized before any sink.
-
-Every event passes the allowlist in `safe-event.ts` before the one output, `EventSink`. This is how writer text stays out of logs.
+Sanitized diagnostics.
 
 - Kind: domain
 - Paths: `apps/server/server/domains/observability`
@@ -72,18 +68,12 @@ Every event passes the allowlist in `safe-event.ts` before the one output, `Even
 
 The writer's browser tab.
 
-Holds the HTTP client, the thread socket and the Loro socket.
-
 - Kind: context
 - See: [browser](system.md#browser)
 
 ## stripe
 
 Stripe: checkout and a webhook.
-
-Credit grants arrive by webhook.
-
-
 
 - Kind: context
 - See: [stripe](system.md#stripe)
@@ -92,16 +82,12 @@ Credit grants arrive by webhook.
 
 The one database.
 
-Every domain's tables.
-
 - Kind: context
 - See: [postgres](system.md#postgres)
 
 ## conversation
 
 Chat turns and the model.
-
-The group of `runtime`, `threads`, `notices` and `packages`.
 
 - Kind: context
 - See: [conversation](server.md#conversation)

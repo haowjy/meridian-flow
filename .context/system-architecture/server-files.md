@@ -38,7 +38,7 @@ flowchart LR
 
 Upload-first import of a folder or files into a project.
 
-The browser uploads bytes, then a durable server organizer reveals the whole tree at once. Import ids are permanent tombstones.
+Import IDs are permanent; reveal the whole tree at once.
 
 - Kind: domain
 - Paths: `apps/server/server/domains/import`
@@ -49,7 +49,7 @@ The browser uploads bytes, then a durable server organizer reveals the whole tre
 
 Streams a project as a ZIP of live documents.
 
-Drafts are not included. The inventory and addresses are captured before any content is read. There is no ZIP64, so it refuses near 4 GiB.
+Drafts are excluded; capture inventory before reading content. No ZIP64.
 
 - Kind: domain
 - Paths: `apps/server/server/domains/export`
@@ -71,7 +71,7 @@ Video bundles stream frozen bytes as a ZIP.
 
 One account or guest's play state, bound to the release it started on.
 
-Per-player saves (capped at 64 KiB) and roleplay turns stay pinned to their snapshot even if the author republishes, and never touch Live documents.
+Republishing must not move an existing player session to the new release.
 
 - Kind: context
 - See: [outputs](#outputs)
@@ -80,7 +80,7 @@ Per-player saves (capped at 64 KiB) and roleplay turns stay pinned to their snap
 
 The shared model and billing path for roleplay turns.
 
-Roleplay calls run through the model gateway and pay from the player's account, never the account that published the release.
+The player pays for model calls, not the publisher.
 
 - Kind: context
 - See: [models](system.md#models)
@@ -89,7 +89,7 @@ Roleplay calls run through the model gateway and pay from the player's account, 
 
 Classifies uploaded files, makes image previews and extracts text from PDFs and EPUBs.
 
-HEIC and TIFF become WebP previews, and an EPUB or PDF becomes Markdown (and a PDF's page count), each on a small worker pool that stops a job at its deadline. `sharp` is native, so build on the target platform.
+Build `sharp` on the target platform.
 
 - Kind: domain
 - Paths: `apps/server/server/domains/file-intake`
@@ -98,7 +98,7 @@ HEIC and TIFF become WebP previews, and an EPUB or PDF becomes Markdown (and a P
 
 `ObjectStorePort`: put, get, stream, copy, sign and list bytes. A signed link is what a model provider fetches.
 
-Results are tagged ok or error and never throw. It has no domain meaning: which bytes mean what is the callers' business.
+The store does not interpret what the bytes mean.
 
 - Kind: domain
 - Paths: `apps/server/server/domains/storage`
@@ -108,16 +108,12 @@ Results are tagged ok or error and never throw. It has no domain meaning: which 
 
 The writer's browser tab.
 
-Holds the HTTP client, the thread socket and the Loro socket.
-
 - Kind: context
 - See: [browser](system.md#browser)
 
 ## documents
 
 The writer's documents.
-
-The group of `collab`, `context`, `tree` and `file-policy`.
 
 - Kind: context
 - See: [documents](server.md#documents)
@@ -126,16 +122,12 @@ The group of `collab`, `context`, `tree` and `file-policy`.
 
 Chat turns and the model.
 
-The group of `runtime`, `threads`, `notices` and `packages`.
-
 - Kind: context
 - See: [conversation](server.md#conversation)
 
 ## objectstore
 
 Where file bytes live.
-
-Behind `ObjectStorePort`.
 
 - Kind: context
 - See: [objectstore](system.md#objectstore)
