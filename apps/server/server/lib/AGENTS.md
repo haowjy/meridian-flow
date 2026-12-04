@@ -1,11 +1,8 @@
 # server/lib
 
-Composition root and route- and WebSocket-adjacent infrastructure. Domains don't
-import from here. Depth: [`.context/CONTEXT.md`](.context/CONTEXT.md).
+Composition root and transport infrastructure. Domains do not import from here.
+Read the [composition and transport contracts](.context/CONTEXT.md) before changing them.
 
-- Accept a rejected WebSocket upgrade, then close with a registered code and reason:
-  Nitro development infrastructure can't safely return a non-101 response. Emit an
-  error frame first only when that WebSocket protocol defines one.
-- Define every Meridian close pair a classifier uses in `WS_CLOSE`
-  (`packages/contracts/src/protocol/ws-close.ts`). Transport-local lifecycle and
-  failure closes stay with the transport that emits them.
+- Accept a rejected WebSocket upgrade, then close; Nitro dev cannot safely return a non-101.
+  Send an error frame first only if the protocol defines one. Register classifier close pairs in
+  `WS_CLOSE`; transport-local closes stay local.
