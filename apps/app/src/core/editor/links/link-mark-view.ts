@@ -29,16 +29,12 @@ export function drawLinkAnswer(
 
     if (kind === "comment") {
       const commentId = commentDocumentIdOf(entry, key);
-      const gone =
-        entry?.state === "gone" ||
-        entry?.state === "missing" ||
-        (entry?.state === "document" && Boolean(entry.draft));
+      const gone = entry?.state === "gone" || entry?.state === "missing";
       const status = gone
         ? "gone"
         : ((commentId ? comments.statuses.get(commentId) : undefined) ?? "open");
-      const active =
-        commentId !== null &&
-        (comments.activeCommentId === commentId || comments.hoveredCommentId === commentId);
+      const selected = commentId !== null && comments.activeCommentId === commentId;
+      const active = selected || (commentId !== null && comments.hoveredCommentId === commentId);
 
       draw(element, "data-link-kind", "comment");
       draw(element, "data-comment-id", commentId);
@@ -49,6 +45,7 @@ export function drawLinkAnswer(
         status === "resolved" && comments.showResolved ? "true" : null,
       );
       draw(element, "data-comment-active", active ? "true" : null);
+      draw(element, "data-comment-selected", selected ? "true" : null);
       draw(element, "data-link-chip", null);
       draw(element, "data-link-chip-icon", null);
       draw(element, "data-link-detail", null);
@@ -65,6 +62,7 @@ export function drawLinkAnswer(
     draw(element, "data-comment-status", null);
     draw(element, "data-comment-resolved-visible", null);
     draw(element, "data-comment-active", null);
+    draw(element, "data-comment-selected", null);
 
     draw(element, "data-link-detail", linkChipDetail(entry, upload));
     draw(element, "data-link-upload", upload?.kind ?? null);

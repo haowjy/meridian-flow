@@ -1,8 +1,11 @@
 import { t } from "@lingui/core/macro";
 import { documentRef } from "@meridian/contracts";
+import { classifyDocumentKind } from "@meridian/contracts/address";
+import type { RemoveCommentResult } from "@meridian/contracts/comments";
+import { generateCommentSlug } from "@meridian/markup/comments";
 import type { Editor } from "@tiptap/core";
 import { type RefObject, useCallback, useEffect, useMemo, useState } from "react";
-import { useDocumentComments } from "@/client/query/useComments";
+import { useDocumentComments, useRestoreComment } from "@/client/query/useComments";
 import { useSpaceRole } from "@/client/query/useSpaceSharing";
 import { notifyFailure } from "@/components/app/failure-toast";
 import { commitLinkDraft, resolveLinkDraft } from "@/core/editor/links";
@@ -13,7 +16,6 @@ import {
   type CapturedCommentSelection,
   captureCommentSelection,
   noteFolderForHolder,
-  noteSlugFromText,
 } from "./selection-range";
 
 export function useEditorComments({
@@ -22,7 +24,7 @@ export function useEditorComments({
   projectId,
   documentId,
   draftId,
-  draftWorkId,
+  linkWorkId,
   holderUri,
   editable,
   active,
@@ -33,22 +35,25 @@ export function useEditorComments({
   projectId: string | null;
   documentId: string;
   draftId: string | null;
-  draftWorkId: string | null;
+  linkWorkId: string | null;
   holderUri: string | null;
   editable: boolean;
   active: boolean;
   schemaType: string;
 }) {
+  const scope = useMemo(
+    () => ({ projectId: projectId ?? "", documentId, draftId }),
+    [projectId, documentId, draftId],
+  );
   const isDocument = schemaType === "document" && Boolean(projectId);
-  const { canCommentSpace } = useSpaceRole(projectId ?? "");
-  const canComment = isDocument && canCommentSpace;
+  const hasCommentSurface = isDocument && classifyDocumentKind(holderUri ?? "") !== "comment";
+  const { canCommentSpace } = useSpaceRole(scope.projectId);
+  const canComment = hasCommentSurface && canCommentSpace;
   const noteFolder = useMemo(() => noteFolderForHolder(holderUri), [holderUri]);
   const canAttachNote = isDocument && editable && noteFolder !== null;
-
-  const { comments } = useDocumentComments(
-    { projectId, documentId, draftId, draftWorkId },
-    { enabled: isDocument && active },
-  );
+  const comments = useDocumentComments(scope, hasCommentSurface && active);
+  const restore = useRestoreComment(scope);
+  const [deleted, setDeleted] = useState<RemoveCommentResult | null>(null);
 
   const [showComments, setShowComments] = useState(true);
   const [showResolved, setShowResolved] = useState(false);
@@ -58,14 +63,14 @@ export function useEditorComments({
   const openSideDocument = useOptionalOpenSideDocument();
 
   const openCommentComposer = useCallback(() => {
-    if (!canComment || !editor || editor.isDestroyed) return;
+    if (composer || !canComment || !editor || editor.isDestroyed) return;
     setComposer(captureCommentSelection(editor, scrollRef.current));
-  }, [canComment, editor, scrollRef]);
+  }, [canComment, composer, editor, scrollRef]);
 
   const attachNote = useCallback(() => {
     if (!canAttachNote || !editor || editor.isDestroyed || !noteFolder) return;
     const draft = resolveLinkDraft(editor);
-    const slug = noteSlugFromText(draft.text);
+    const slug = draft.text ? generateCommentSlug(draft.text) : "note";
     const created = creator.create({
       scheme: noteFolder.scheme,
       folderPath: noteFolder.folderPath,
@@ -92,8 +97,8 @@ export function useEditorComments({
       });
       return;
     }
-    openSideDocument?.(created.node, draftWorkId ?? undefined);
-  }, [canAttachNote, creator, documentId, draftWorkId, editor, noteFolder, openSideDocument]);
+    openSideDocument?.(created.node, linkWorkId ?? undefined);
+  }, [canAttachNote, creator, documentId, linkWorkId, editor, noteFolder, openSideDocument]);
 
   // Keyboard shortcut: Cmd+Opt+M (macOS) / Ctrl+Alt+M (Windows/Linux) opens comment composer.
   useEffect(() => {
@@ -117,7 +122,8 @@ export function useEditorComments({
   // Clear composer when switching documents.
   useEffect(() => {
     setComposer(null);
-  }, [documentId]);
+    setDeleted(null);
+  }, [scope]);
 
   const actions = useMemo<EditorCommentActions>(
     () => ({
@@ -130,9 +136,25 @@ export function useEditorComments({
   );
 
   return {
-    isDocument,
+    scope,
+    deleted,
+    setDeleted,
+    undoPending: restore.isPending,
+    undoDelete: async () => {
+      if (!deleted) return;
+      try {
+        await restore.mutateAsync(deleted);
+        setDeleted((current) => (current === deleted ? null : current));
+      } catch (error) {
+        notifyFailure({
+          key: `comment-restore:${deleted.commentDocumentId}`,
+          title: t`Couldn't restore`,
+          detail: error,
+        });
+      }
+    },
+    hasCommentSurface,
     canComment,
-    canAttachNote,
     comments,
     showComments,
     setShowComments,

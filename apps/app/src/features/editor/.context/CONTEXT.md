@@ -20,6 +20,14 @@ the reserve still reach the same caret logic. Measured chrome is clipped by
 the manuscript pane; viewport coordinates belong to pointer input and Radix
 point anchors. A missing anchor removes the surface, not a zero rectangle.
 
+## Comments and the gutter
+
+Comment marks and cards share hover and selection through the mounted
+link surface. Don't subscribe geometry to that state. Measure the
+ProseMirror layout and link identities instead. In change review, the
+Apply and Discard controls take the first slot beyond the prose edge;
+put comment chrome beyond them or move the bubbles to the other gutter.
+
 ## Scope and catalogs
 
 Read a Scratch holder's Work or No Work lineage from its tree, not route

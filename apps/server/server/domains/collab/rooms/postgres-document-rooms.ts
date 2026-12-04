@@ -193,7 +193,7 @@ export function createPostgresDocumentRooms(input: {
   shape: ShapeSchema;
   eventSink: EventSink;
   schemaVersion: number;
-  onLiveSaved?(documentId: DocumentId): void;
+  onSaved?(room: DocumentRoom): void;
   collectAheadRefs?(
     docs: RoomDocs,
     changed: ReadonlySet<DocKey>,
@@ -544,7 +544,7 @@ export function createPostgresDocumentRooms(input: {
         ...(room.kind === "live" ? { contentSeq: sql`${documents.contentSeq} + 1` } : {}),
       })
       .where(eq(documents.id, room.documentId));
-    if (room.kind === "live") runAfterDrizzleCommit(() => input.onLiveSaved?.(room.documentId));
+    runAfterDrizzleCommit(() => input.onSaved?.(room));
     return { bytes, docs: rows.length, stored };
   }
 

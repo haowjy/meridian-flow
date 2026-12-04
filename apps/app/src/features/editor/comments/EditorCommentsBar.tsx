@@ -1,19 +1,18 @@
 import { t } from "@lingui/core/macro";
 import { Trans } from "@lingui/react/macro";
-import type { WritingCommentItem } from "@meridian/contracts/comments";
+import type { RemoveCommentResult, WritingCommentThread } from "@meridian/contracts/comments";
 import { MessageSquare } from "lucide-react";
 import { useState } from "react";
+import type { CommentScope } from "@/client/query/useComments";
 import { Button } from "@/components/ui/button";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { cn } from "@/lib/utils";
 import { CommentThreadCard } from "./CommentThreadCard";
 
 type EditorCommentsBarProps = {
-  projectId: string;
-  documentId: string;
-  draftId: string | null;
-  draftWorkId: string | null;
-  comments: readonly WritingCommentItem[];
+  scope: CommentScope;
+  onDeleted: (receipt: RemoveCommentResult) => void;
+  comments: readonly WritingCommentThread[];
   showComments: boolean;
   onToggleShowComments: () => void;
   showResolved: boolean;
@@ -22,10 +21,8 @@ type EditorCommentsBarProps = {
 };
 
 export function EditorCommentsBar({
-  projectId,
-  documentId,
-  draftId,
-  draftWorkId,
+  scope,
+  onDeleted,
   comments,
   showComments,
   onToggleShowComments,
@@ -63,8 +60,9 @@ export function EditorCommentsBar({
           </PopoverTrigger>
           <PopoverContent
             align="end"
-            sideOffset={6}
-            className="flex max-h-96 w-80 flex-col gap-2 overflow-y-auto p-2.5"
+            sideOffset={8}
+            collisionPadding={12}
+            className="flex max-h-96 w-80 flex-col gap-2 overflow-y-auto p-2.5 shadow-modal"
           >
             <div className="px-0.5 text-xs font-medium text-muted-foreground">
               <Trans>Unlinked comments</Trans>
@@ -72,10 +70,8 @@ export function EditorCommentsBar({
             {unlinked.map((item) => (
               <CommentThreadCard
                 key={item.commentDocumentId}
-                projectId={projectId}
-                documentId={documentId}
-                draftId={draftId}
-                draftWorkId={draftWorkId}
+                scope={scope}
+                onDeleted={onDeleted}
                 item={item}
                 canComment={canComment}
                 showQuote
@@ -101,22 +97,24 @@ export function EditorCommentsBar({
         </Button>
       ) : null}
 
-      <Button
-        type="button"
-        size="xs"
-        variant="quiet"
-        aria-pressed={showComments}
-        onClick={onToggleShowComments}
-        className={cn(
-          "gap-1.5 text-muted-foreground",
-          showComments && "bg-ink-fill-strong text-foreground",
-        )}
-      >
-        <MessageSquare className="size-3.5" aria-hidden />
-        <span>
-          {showComments ? t`Hide comments (${openCount})` : t`Show comments (${openCount})`}
-        </span>
-      </Button>
+      {openCount > 0 ? (
+        <Button
+          type="button"
+          size="xs"
+          variant="quiet"
+          aria-pressed={showComments}
+          onClick={onToggleShowComments}
+          className={cn(
+            "gap-1.5 text-muted-foreground",
+            showComments && "bg-ink-fill-strong text-foreground",
+          )}
+        >
+          <MessageSquare className="size-3.5" aria-hidden />
+          <span>
+            {showComments ? t`Hide comments (${openCount})` : t`Show comments (${openCount})`}
+          </span>
+        </Button>
+      ) : null}
     </div>
   );
 }

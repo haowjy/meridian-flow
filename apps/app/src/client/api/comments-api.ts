@@ -3,15 +3,12 @@ import type {
   AddCommentResult,
   CommentListInput,
   CommentListResult,
-  CommentReadInput,
-  CommentReadResult,
   CommentViewInput,
   RemoveCommentResult,
   ReplyCommentInput,
   RestoreCommentInput,
   RestoreCommentResult,
   SetCommentStatusInput,
-  WritingCommentItem,
   WritingCommentResult,
   WritingCommentThread,
 } from "@meridian/contracts/comments";
@@ -42,7 +39,7 @@ export async function listWritingComments(
   projectId: string,
   query: Omit<CommentListInput, "source">,
   options?: RequestOptions,
-): Promise<WritingCommentItem[]> {
+): Promise<WritingCommentThread[]> {
   const url = withQuery(commentsBase(projectId), {
     documentId: query.documentId,
     path: query.path,
@@ -52,25 +49,9 @@ export async function listWritingComments(
     draftId: query.draftId,
   });
   const response = await getJson<CommentListResult>(url, { signal: options?.signal });
-  return response.comments.filter((item): item is WritingCommentItem => item.source === "writing");
-}
-
-export async function readWritingComment(
-  projectId: string,
-  commentId: string,
-  query: Omit<CommentReadInput, "source"> = {},
-  options?: RequestOptions,
-): Promise<WritingCommentThread> {
-  const url = withQuery(commentUrl(projectId, commentId), {
-    source: "writing",
-    draftWorkId: query.draftWorkId,
-    draftId: query.draftId,
-  });
-  const response = await getJson<CommentReadResult>(url, { signal: options?.signal });
-  if (response.comment.source !== "writing") {
-    throw new Error("Expected writing comment thread");
-  }
-  return response.comment;
+  return response.comments.filter(
+    (item): item is WritingCommentThread => item.source === "writing",
+  );
 }
 
 export async function addWritingComment(

@@ -41,9 +41,7 @@ export const projectQueryKeys = {
     ["projects", projectId, "outputs", outputId, "comments"] as const,
   comments: (projectId: string) => ["projects", projectId, "comments"] as const,
   documentComments: (projectId: string, documentId: string, draftId: string | null) =>
-    ["projects", projectId, "comments", "document", documentId, draftId ?? "live"] as const,
-  commentThread: (projectId: string, commentId: string, draftId: string | null) =>
-    ["projects", projectId, "comments", "thread", commentId, draftId ?? "live"] as const,
+    [...projectQueryKeys.comments(projectId), "document", documentId, draftId ?? "live"] as const,
 };
 
 export function projectIdOfQueryKey(queryKey: readonly unknown[]): string | null {

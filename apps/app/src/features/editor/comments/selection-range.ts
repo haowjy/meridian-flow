@@ -62,17 +62,6 @@ export function captureCommentSelection(
   return { range, passage, top, left };
 }
 
-export function noteSlugFromText(text: string): string {
-  const words = text
-    .toLowerCase()
-    .replace(/[^a-z0-9\s-]+/g, " ")
-    .trim()
-    .split(/\s+/)
-    .filter(Boolean)
-    .slice(0, 4);
-  return words.join("-") || "note";
-}
-
 export type NoteFolderLocation = {
   scheme: CreatableLinkScheme;
   folderPath: string;

@@ -12,6 +12,17 @@ holder's link marks, never to replace holder text. Drafts need edit
 authority. A comment collaborator can delete only a comment whose
 creator ID the service recorded; a YAML author name grants nothing.
 
+The Draft ID names the comment view. The holder's tree list can belong to
+No Work even when the editor binds a Work fork. Do not send that list's
+Work ID as the draft owner. A Work ID alone selects its default Draft.
+
+The Space feed sends a lossy comment-read hint after a comment room saves
+or a comment command changes placement without writing to that room. A
+draft hint follows catalog visibility. It carries no thread content; every
+refetch still reads the requested view under file policy. The chapter
+list returns full threads from the selected comment rooms and takes one
+anchor snapshot of their shared holder.
+
 The certified Live index can disappear when there is no Live path.
 Keep the owner ID on the comment document so renames, draft creation,
 and Trash do not rebind it by filename. Copy and Extract write the

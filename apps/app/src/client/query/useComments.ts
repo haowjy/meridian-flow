@@ -1,142 +1,93 @@
 import type {
   AddCommentInput,
   CommentStatus,
-  WritingCommentItem,
   WritingCommentThread,
 } from "@meridian/contracts/comments";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useMutationState, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   addWritingComment,
   deleteWritingComment,
   listWritingComments,
-  readWritingComment,
   replyWritingComment,
   restoreWritingComment,
   setWritingCommentStatus,
 } from "@/client/api/comments-api";
 import { projectQueryKeys } from "./project-query-keys";
 
-const EMPTY_COMMENTS: readonly WritingCommentItem[] = [];
+const EMPTY_COMMENTS: readonly WritingCommentThread[] = [];
 
-type CommentScope = {
-  projectId: string | null;
+export type CommentScope = {
+  projectId: string;
   documentId: string;
-  draftId?: string | null;
-  draftWorkId?: string | null;
+  draftId: string | null;
 };
 
-function viewOf(scope: Pick<CommentScope, "draftId" | "draftWorkId">) {
-  return {
-    ...(scope.draftId ? { draftId: scope.draftId } : {}),
-    ...(scope.draftWorkId ? { draftWorkId: scope.draftWorkId } : {}),
-  };
+function listKey({ projectId, documentId, draftId }: CommentScope) {
+  return projectQueryKeys.documentComments(projectId, documentId, draftId);
 }
 
-export function useDocumentComments(scope: CommentScope, options?: { enabled?: boolean }) {
-  const { projectId, documentId, draftId = null, draftWorkId = null } = scope;
-  const query = useQuery({
-    queryKey: projectQueryKeys.documentComments(projectId ?? "", documentId, draftId),
-    queryFn: ({ signal }) =>
-      listWritingComments(
-        projectId ?? "",
-        { documentId, status: "all", ...viewOf({ draftId, draftWorkId }) },
-        { signal },
-      ),
-    enabled: Boolean(projectId && documentId) && (options?.enabled ?? true),
-    staleTime: 10_000,
-  });
-
-  return {
-    comments: query.data ?? EMPTY_COMMENTS,
-    isLoading: query.isLoading,
-    isError: query.isError,
-    refetch: query.refetch,
-  };
+function viewOf({ draftId }: CommentScope) {
+  return draftId ? { draftId } : {};
 }
 
-export function useCommentThread(
-  scope: Pick<CommentScope, "projectId" | "draftId" | "draftWorkId"> & {
-    commentId: string | null;
-  },
-  options?: { enabled?: boolean },
-) {
-  const { projectId, commentId, draftId = null, draftWorkId = null } = scope;
-  const query = useQuery({
-    queryKey: projectQueryKeys.commentThread(projectId ?? "", commentId ?? "", draftId),
+function deleteKey(scope: CommentScope) {
+  return [...listKey(scope), "delete"];
+}
+
+export function useDocumentComments(scope: CommentScope, enabled: boolean) {
+  const { projectId, documentId } = scope;
+  const { data } = useQuery({
+    queryKey: listKey(scope),
     queryFn: ({ signal }) =>
-      readWritingComment(projectId ?? "", commentId ?? "", viewOf({ draftId, draftWorkId }), {
-        signal,
-      }),
-    enabled: Boolean(projectId && commentId) && (options?.enabled ?? true),
+      listWritingComments(projectId, { documentId, status: "all", ...viewOf(scope) }, { signal }),
+    enabled,
     staleTime: 10_000,
   });
-
-  return {
-    thread: query.data ?? null,
-    isLoading: query.isLoading,
-    isError: query.isError,
-    refetch: query.refetch,
-  };
+  const pendingDeletes = useMutationState({
+    filters: { mutationKey: deleteKey(scope), exact: true, status: "pending" },
+    select: (mutation) => mutation.state.variables,
+  });
+  const comments = data ?? EMPTY_COMMENTS;
+  return pendingDeletes.length
+    ? comments.filter(({ commentDocumentId }) => !pendingDeletes.includes(commentDocumentId))
+    : comments;
 }
 
 export function useAddComment(scope: CommentScope) {
   const queryClient = useQueryClient();
-  const { projectId, documentId, draftId = null, draftWorkId = null } = scope;
 
   return useMutation({
     mutationFn: (input: Omit<AddCommentInput, "documentId" | "draftId" | "draftWorkId">) =>
-      addWritingComment(projectId ?? "", {
+      addWritingComment(scope.projectId, {
         ...input,
-        documentId,
-        ...viewOf({ draftId, draftWorkId }),
+        documentId: scope.documentId,
+        ...viewOf(scope),
       }),
     onSuccess: (result) => {
-      if (!projectId) return;
       if (result.kind === "created") {
         const created = result.comment;
-        queryClient.setQueryData<WritingCommentThread>(
-          projectQueryKeys.commentThread(projectId, created.commentDocumentId, draftId),
-          created,
-        );
-        queryClient.setQueryData<WritingCommentItem[]>(
-          projectQueryKeys.documentComments(projectId, documentId, draftId),
-          (prev) => {
-            const list = prev ?? [];
-            if (list.some((item) => item.commentDocumentId === created.commentDocumentId))
-              return list;
-            return [...list, created];
-          },
+        queryClient.setQueryData<WritingCommentThread[]>(listKey(scope), (prev = []) =>
+          prev.some((item) => item.commentDocumentId === created.commentDocumentId)
+            ? prev
+            : [...prev, created],
         );
       }
-      void queryClient.invalidateQueries({
-        queryKey: projectQueryKeys.documentComments(projectId, documentId, draftId),
-      });
+      void queryClient.invalidateQueries({ queryKey: listKey(scope) });
     },
   });
 }
 
 export function useReplyComment(scope: CommentScope) {
   const queryClient = useQueryClient();
-  const { projectId, documentId, draftId = null, draftWorkId = null } = scope;
 
   return useMutation({
     mutationFn: ({ commentId, body }: { commentId: string; body: string }) =>
-      replyWritingComment(projectId ?? "", commentId, {
-        body,
-        ...viewOf({ draftId, draftWorkId }),
-      }),
+      replyWritingComment(scope.projectId, commentId, { body, ...viewOf(scope) }),
     onSuccess: (updated) => {
-      if (!projectId) return;
-      queryClient.setQueryData<WritingCommentThread>(
-        projectQueryKeys.commentThread(projectId, updated.commentDocumentId, draftId),
-        updated,
-      );
-      queryClient.setQueryData<WritingCommentItem[]>(
-        projectQueryKeys.documentComments(projectId, documentId, draftId),
-        (prev) =>
-          prev?.map((item) =>
-            item.commentDocumentId === updated.commentDocumentId ? updated : item,
-          ),
+      queryClient.setQueryData<WritingCommentThread[]>(listKey(scope), (prev) =>
+        prev?.map((item) =>
+          item.commentDocumentId === updated.commentDocumentId ? updated : item,
+        ),
       );
     },
   });
@@ -144,51 +95,32 @@ export function useReplyComment(scope: CommentScope) {
 
 export function useSetCommentStatus(scope: CommentScope) {
   const queryClient = useQueryClient();
-  const { projectId, documentId, draftId = null, draftWorkId = null } = scope;
+  const key = listKey(scope);
 
   return useMutation({
     mutationFn: ({ commentId, status }: { commentId: string; status: CommentStatus }) =>
-      setWritingCommentStatus(projectId ?? "", commentId, {
-        status,
-        ...viewOf({ draftId, draftWorkId }),
-      }),
+      setWritingCommentStatus(scope.projectId, commentId, { status, ...viewOf(scope) }),
     onMutate: async ({ commentId, status }) => {
-      if (!projectId) return undefined;
-      const listKey = projectQueryKeys.documentComments(projectId, documentId, draftId);
-      const threadKey = projectQueryKeys.commentThread(projectId, commentId, draftId);
-      await queryClient.cancelQueries({ queryKey: listKey });
-      const prevList = queryClient.getQueryData<WritingCommentItem[]>(listKey);
-      const prevThread = queryClient.getQueryData<WritingCommentThread>(threadKey);
-      if (prevList) {
-        queryClient.setQueryData<WritingCommentItem[]>(
-          listKey,
-          prevList.map((item) =>
-            item.commentDocumentId === commentId ? { ...item, status } : item,
-          ),
-        );
-      }
-      if (prevThread) {
-        queryClient.setQueryData<WritingCommentThread>(threadKey, { ...prevThread, status });
-      }
-      return { prevList, prevThread, listKey, threadKey };
+      await queryClient.cancelQueries({ queryKey: key });
+      const previous = queryClient
+        .getQueryData<WritingCommentThread[]>(key)
+        ?.find((item) => item.commentDocumentId === commentId)?.status;
+      queryClient.setQueryData<WritingCommentThread[]>(key, (prev) =>
+        prev?.map((item) => (item.commentDocumentId === commentId ? { ...item, status } : item)),
+      );
+      return previous;
     },
-    onError: (_error, _variables, context) => {
-      if (!context) return;
-      if (context.prevList) queryClient.setQueryData(context.listKey, context.prevList);
-      if (context.prevThread) queryClient.setQueryData(context.threadKey, context.prevThread);
+    onError: (_error, { commentId }, status) => {
+      if (!status) return;
+      queryClient.setQueryData<WritingCommentThread[]>(key, (prev) =>
+        prev?.map((item) => (item.commentDocumentId === commentId ? { ...item, status } : item)),
+      );
     },
     onSuccess: (updated) => {
-      if (!projectId) return;
-      queryClient.setQueryData<WritingCommentThread>(
-        projectQueryKeys.commentThread(projectId, updated.commentDocumentId, draftId),
-        updated,
-      );
-      queryClient.setQueryData<WritingCommentItem[]>(
-        projectQueryKeys.documentComments(projectId, documentId, draftId),
-        (prev) =>
-          prev?.map((item) =>
-            item.commentDocumentId === updated.commentDocumentId ? updated : item,
-          ),
+      queryClient.setQueryData<WritingCommentThread[]>(key, (prev) =>
+        prev?.map((item) =>
+          item.commentDocumentId === updated.commentDocumentId ? updated : item,
+        ),
       );
     },
   });
@@ -196,39 +128,34 @@ export function useSetCommentStatus(scope: CommentScope) {
 
 export function useDeleteComment(scope: CommentScope) {
   const queryClient = useQueryClient();
-  const { projectId, documentId, draftId = null, draftWorkId = null } = scope;
 
   return useMutation({
+    mutationKey: deleteKey(scope),
     mutationFn: (commentId: string) =>
-      deleteWritingComment(projectId ?? "", commentId, viewOf({ draftId, draftWorkId })),
-    onSuccess: (result) => {
-      if (!projectId) return;
-      queryClient.setQueryData<WritingCommentItem[]>(
-        projectQueryKeys.documentComments(projectId, documentId, draftId),
-        (prev) => prev?.filter((item) => item.commentDocumentId !== result.commentDocumentId),
+      deleteWritingComment(scope.projectId, commentId, viewOf(scope)),
+    onSuccess: ({ commentDocumentId }) => {
+      queryClient.setQueryData<WritingCommentThread[]>(listKey(scope), (prev) =>
+        prev?.filter((item) => item.commentDocumentId !== commentDocumentId),
       );
-      queryClient.removeQueries({
-        queryKey: projectQueryKeys.commentThread(projectId, result.commentDocumentId, draftId),
-      });
     },
   });
 }
 
 export function useRestoreComment(scope: CommentScope) {
   const queryClient = useQueryClient();
-  const { projectId, documentId, draftId = null, draftWorkId = null } = scope;
 
   return useMutation({
-    mutationFn: ({ commentId, deleteId }: { commentId: string; deleteId: string }) =>
-      restoreWritingComment(projectId ?? "", commentId, {
+    mutationFn: ({
+      commentDocumentId,
+      deleteId,
+    }: {
+      commentDocumentId: string;
+      deleteId: string;
+    }) =>
+      restoreWritingComment(scope.projectId, commentDocumentId, {
         deleteId,
-        ...viewOf({ draftId, draftWorkId }),
+        ...viewOf(scope),
       }),
-    onSuccess: () => {
-      if (!projectId) return;
-      void queryClient.invalidateQueries({
-        queryKey: projectQueryKeys.documentComments(projectId, documentId, draftId),
-      });
-    },
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: listKey(scope) }),
   });
 }

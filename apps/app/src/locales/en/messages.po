@@ -2011,7 +2011,7 @@ msgstr "Commands aren't run in Flow"
 msgid "Comment"
 msgstr "Comment"
 
-#: src/features/editor/comments/CommentThreadCard.tsx
+#: src/features/editor/SessionEditor.tsx
 msgid "Comment deleted"
 msgstr "Comment deleted"
 
@@ -2675,7 +2675,7 @@ msgid "Couldn't reply"
 msgstr "Couldn't reply"
 
 #: src/features/chat/command-descriptor.ts
-#: src/features/editor/comments/CommentThreadCard.tsx
+#: src/features/editor/comments/useEditorComments.ts
 #: src/features/project/shell/sidebar/ChatsBody.tsx
 msgid "Couldn't restore"
 msgstr "Couldn't restore"
@@ -8061,7 +8061,7 @@ msgstr "Undid"
 #: src/features/chat/UndoCell.tsx
 #: src/features/connections/ConnectionRow.tsx
 #: src/features/draft-review/CommandNotice.tsx
-#: src/features/editor/comments/CommentThreadCard.tsx
+#: src/features/editor/SessionEditor.tsx
 #: src/features/editor/surfaces/toolbar/toolbar-copy.ts
 #: src/features/project/shell/sidebar/ChatsBody.tsx
 #: src/features/project/work/WorkCollection.tsx
@@ -8412,7 +8412,7 @@ msgstr "Video export"
 msgid "View and edit the underlying Markdown file (YAML settings and instructions)"
 msgstr "View and edit the underlying Markdown file (YAML settings and instructions)"
 
-#. placeholder {0}: group.commentIds.length
+#. placeholder {0}: ids.length
 #: src/features/editor/comments/EditorCommentsLayer.tsx
 msgid "View comments ({0})"
 msgstr "View comments ({0})"

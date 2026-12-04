@@ -22,6 +22,7 @@ flowchart LR
   collab -->|"4. stores the edit with the call's command"| postgres
   collab -->|"certifies the Live comment index against the room and tree cut"| postgres
   collab -->|"5. pushes it to open rooms"| browser
+  context -->|"wakes comment reads after sidecar saves"| browser
   browser -->|"opens a document"| collab
   browser -->|"reads and changes comments over HTTP"| comments
   conversation -->|"calls the comment tool"| comments

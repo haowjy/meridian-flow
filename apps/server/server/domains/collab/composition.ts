@@ -1,6 +1,7 @@
 import type { DocumentView } from "@meridian/agent-edit";
 import { LoroDocument } from "@meridian/agent-edit/integration";
 import type { DocumentId, DraftId, ThreadId } from "@meridian/contracts";
+import type { DocumentRoom } from "@meridian/contracts/protocol";
 import { loroRoomName } from "@meridian/contracts/protocol";
 import type { Database } from "@meridian/database";
 import { documents as documentsTable } from "@meridian/database/schema";
@@ -121,17 +122,17 @@ type CollabDomainDeps = {
   aheadRegistrations?: AheadRegistrationRecovery;
   treeLists: TreeListStore;
   removals: DocumentRemovals;
-  liveTextHints?: {
-    hint(documentId: DocumentId): void;
+  documentReadHints?: {
+    hint(room: DocumentRoom): void;
     stop(): void;
   };
   agentCarets: AgentCarets;
 };
 
 export function createCollabDomain(deps: CollabDomainDeps): CollabDomain {
-  const liveAdvanced = (documentId: DocumentId) => {
-    derivations.schedule(documentId);
-    deps.liveTextHints?.hint(documentId);
+  const roomSaved = (room: DocumentRoom) => {
+    if (room.kind === "live") derivations.schedule(room.documentId);
+    deps.documentReadHints?.hint(room);
   };
   const modelEvidence = createDrizzleModelEvidence(deps.db);
   const schema = buildDocumentSchema();
@@ -142,7 +143,7 @@ export function createCollabDomain(deps: CollabDomainDeps): CollabDomain {
     shape: shapeSchemaOf(schema),
     eventSink,
     schemaVersion: packCollabSchemaVersion(COLLAB_SCHEMA_VERSION),
-    onLiveSaved: liveAdvanced,
+    onSaved: roomSaved,
     collectAheadRefs: createRoomAheadCollector({
       schema,
       lastAddress: documentLastAddress,
@@ -361,7 +362,7 @@ export function createCollabDomain(deps: CollabDomainDeps): CollabDomain {
     importBinder: runtime.importBinder,
     lifecycle: {
       dispose: async () => {
-        deps.liveTextHints?.stop();
+        deps.documentReadHints?.stop();
         await rooms.close();
       },
     },

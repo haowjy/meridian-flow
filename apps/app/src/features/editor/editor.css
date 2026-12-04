@@ -473,6 +473,16 @@
   background: var(--color-comment-bg);
 }
 
+.meridian-editor-shell[data-comments-hidden]
+  .meridian-editor
+  .ProseMirror
+  a[data-link-kind="comment"]:not(
+    .meridian-editor-shell:has([data-comment-thread-popover]) [data-comment-selected]
+  ) {
+  background: transparent;
+  border-bottom-color: transparent;
+}
+
 .meridian-editor .ProseMirror a[data-link-kind="note"] {
   color: inherit;
   text-decoration: none;

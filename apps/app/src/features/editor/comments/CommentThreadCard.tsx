@@ -1,22 +1,22 @@
 import { t } from "@lingui/core/macro";
-import type { CommentAttachment, WritingCommentItem } from "@meridian/contracts/comments";
-import { toast } from "sonner";
+import type {
+  CommentAttachment,
+  RemoveCommentResult,
+  WritingCommentThread,
+} from "@meridian/contracts/comments";
 import {
-  useCommentThread,
+  type CommentScope,
   useDeleteComment,
   useReplyComment,
-  useRestoreComment,
   useSetCommentStatus,
 } from "@/client/query/useComments";
 import { notifyFailure } from "@/components/app/failure-toast";
 import { CommentCard } from "@/components/comments/CommentCard";
 
 type CommentThreadCardProps = {
-  projectId: string;
-  documentId: string;
-  draftId: string | null;
-  draftWorkId: string | null;
-  item: WritingCommentItem;
+  scope: CommentScope;
+  onDeleted: (receipt: RemoveCommentResult) => void;
+  item: WritingCommentThread;
   canComment: boolean;
   active?: boolean;
   showQuote?: boolean;
@@ -41,10 +41,8 @@ function attachmentLabel(attachment: CommentAttachment): string | null {
 }
 
 export function CommentThreadCard({
-  projectId,
-  documentId,
-  draftId,
-  draftWorkId,
+  scope,
+  onDeleted,
   item,
   canComment,
   active = false,
@@ -55,17 +53,9 @@ export function CommentThreadCard({
   onMouseLeave,
   className,
 }: CommentThreadCardProps) {
-  const scope = { projectId, documentId, draftId, draftWorkId };
-  const { thread } = useCommentThread({
-    projectId,
-    commentId: item.commentDocumentId,
-    draftId,
-    draftWorkId,
-  });
   const replyMutation = useReplyComment(scope);
   const statusMutation = useSetCommentStatus(scope);
   const deleteMutation = useDeleteComment(scope);
-  const restoreMutation = useRestoreComment(scope);
 
   const handleReply = async (body: string) => {
     try {
@@ -98,26 +88,7 @@ export function CommentThreadCard({
       .mutateAsync(item.commentDocumentId)
       .then((result) => {
         onClose?.();
-        toast(t`Comment deleted`, {
-          duration: 8000,
-          action: {
-            label: t`Undo`,
-            onClick: () => {
-              void restoreMutation
-                .mutateAsync({
-                  commentId: result.commentDocumentId,
-                  deleteId: result.deleteId,
-                })
-                .catch((error) => {
-                  notifyFailure({
-                    key: `comment-restore:${result.commentDocumentId}`,
-                    title: t`Couldn't restore`,
-                    detail: error,
-                  });
-                });
-            },
-          },
-        });
+        onDeleted(result);
       })
       .catch((error) => {
         notifyFailure({
@@ -128,27 +99,22 @@ export function CommentThreadCard({
       });
   };
 
-  const subtitle = attachmentLabel(item.attachment);
-  const body = thread?.body ?? item.preview;
-  const createdAt = thread?.created ?? null;
-  const quote = showQuote ? (thread?.passage ?? null) : null;
-  const replies =
-    thread?.replies.map((reply, index) => ({
-      id: `${item.commentDocumentId}-r-${index}`,
-      author: reply.author,
-      createdAt: reply.created,
-      body: reply.body,
-    })) ?? [];
+  const replies = item.replies.map((reply, index) => ({
+    id: `${item.commentDocumentId}-r-${index}`,
+    author: reply.author,
+    createdAt: reply.created,
+    body: reply.body,
+  }));
 
   return (
     <CommentCard
       author={item.author}
-      createdAt={createdAt}
-      subtitle={subtitle}
+      createdAt={item.created}
+      subtitle={attachmentLabel(item.attachment)}
       status={item.status}
       showStatusChip={item.status === "resolved"}
-      quote={quote}
-      body={body}
+      quote={showQuote ? item.passage : null}
+      body={item.body}
       replies={replies}
       active={active}
       compact

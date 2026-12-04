@@ -2,10 +2,8 @@ import { classifyDocumentKind } from "@meridian/contracts/address";
 import type {
   CommentAttachment,
   CommentListInput,
-  WritingCommentItem,
   WritingCommentThread,
 } from "@meridian/contracts/comments";
-import type { DocumentRoom } from "@meridian/contracts/protocol";
 import type { DocumentId } from "@meridian/contracts/runtime";
 import { writingCommentMetadata } from "@meridian/contracts/writing-comment-metadata";
 import type { Database } from "@meridian/database";
@@ -18,16 +16,10 @@ import { hasSpaceRole } from "../projects/index.js";
 import { type VisibleDocument, visibleDocuments, visibleFolders } from "../tree/index.js";
 import { type AnchorSnapshot, anchorSnapshot, snippet } from "./anchors.js";
 import { receiptAt } from "./delete-receipt.js";
-import { type commentScope, denied, notFound, type Scope } from "./scope.js";
+import { commentRoom, type commentScope, denied, notFound, type Scope } from "./scope.js";
 
 export function isWritingComment(doc: VisibleDocument) {
   return doc.fileType === "markdown" && classifyDocumentKind(doc.path) === "comment";
-}
-
-function room(scope: Scope, documentId: DocumentId): DocumentRoom {
-  return scope.destination.kind === "draft"
-    ? { kind: "fork", draftId: scope.destination.draftId, documentId }
-    : { kind: "live", documentId };
 }
 
 export function writingReads(deps: {
@@ -91,25 +83,20 @@ export function writingReads(deps: {
     );
   }
 
-  function item(
+  function thread(
     scope: Scope,
     doc: VisibleDocument,
     ownerDocumentId: DocumentId | null,
-    parsed: Pick<WritingCommentItem, "status" | "author" | "tags" | "preview" | "replyCount">,
-    attachment: CommentAttachment,
-  ): WritingCommentItem {
-    const { status, author, tags, preview, replyCount } = parsed;
+    parsed: ReturnType<typeof parseCommentMarkdown>,
+    parent?: AnchorSnapshot,
+  ): WritingCommentThread {
     return {
+      ...parsed,
+      ...attachment(doc, scope, parent),
       source: "writing",
       commentDocumentId: doc.id,
       ownerDocumentId,
       path: doc.path,
-      status,
-      author,
-      tags,
-      preview,
-      replyCount,
-      attachment,
       canDelete: canDelete(scope, doc.metadata),
     };
   }
@@ -136,19 +123,11 @@ export function writingReads(deps: {
       ownerOf(doc),
     ]);
     const owner = await holder(scope, ownerId);
-    const linked = owner
-      ? await collab.readMarkdownRoom(room(scope, owner.id), async (parent) =>
-          attachment(doc, scope, anchorSnapshot(parent)),
+    return owner
+      ? await collab.readMarkdownRoom(commentRoom(scope, owner.id), async (parent) =>
+          thread(scope, doc, ownerId, parsed, anchorSnapshot(parent)),
         )
-      : attachment(doc, scope);
-    return {
-      ...item(scope, doc, ownerId, parsed, linked.attachment),
-      created: parsed.created,
-      about: parsed.about,
-      body: parsed.body,
-      replies: parsed.replies,
-      passage: linked.passage,
-    };
+      : thread(scope, doc, ownerId, parsed);
   }
 
   async function candidates(scope: Scope, owner?: DocumentId) {
@@ -156,7 +135,7 @@ export function writingReads(deps: {
     const folders = visibleFolders(scope.destination);
     const binding = sql`coalesce(${visible.metadata}->'writingComment'->>'ownerDocumentId', ${documentComments.ownerDocumentId}::text)`;
     return tx()
-      .select({ id: visible.id, index: documentComments })
+      .select({ id: visible.id, indexedOwner: documentComments.ownerDocumentId })
       .from(visible)
       .leftJoin(folders, eq(visible.folderId, folders.id))
       .leftJoin(documentComments, eq(documentComments.documentId, visible.id))
@@ -172,11 +151,10 @@ export function writingReads(deps: {
   }
 
   async function listWriting(scope: Scope, input: CommentListInput, owner?: VisibleDocument) {
-    type Candidate = Awaited<ReturnType<typeof candidates>>[number];
     type Readable = {
       doc: VisibleDocument;
       ownerId: DocumentId | null;
-      parsed: NonNullable<Candidate["index"]> | ReturnType<typeof parseCommentMarkdown>;
+      parsed: ReturnType<typeof parseCommentMarkdown>;
     };
     const groups = new Map<DocumentId | null, Readable[]>();
     const rows = await candidates(scope, owner?.id);
@@ -184,28 +162,24 @@ export function writingReads(deps: {
     for (const row of rows) {
       const doc = await access.find(scope, row.id);
       if (!doc || !isWritingComment(doc) || !(await access.check(scope, doc.id, false))) continue;
-      const parsed =
-        (scope.destination.kind === "live" ? row.index : null) ??
-        parseCommentMarkdown(await markdown(scope, doc.id));
+      const parsed = parseCommentMarkdown(await markdown(scope, doc.id));
       if (input.status && input.status !== "all" && parsed.status !== input.status) continue;
       const ownerId =
         (writingCommentMetadata(doc.metadata)?.ownerDocumentId as DocumentId | undefined) ??
-        row.index?.ownerDocumentId ??
+        row.indexedOwner ??
         null;
       const group = groups.get(ownerId) ?? [];
       group.push({ doc, ownerId, parsed });
       groups.set(ownerId, group);
     }
-    const items: WritingCommentItem[] = [];
+    const items: WritingCommentThread[] = [];
     for (const [ownerId, group] of groups) {
       const parent = owner ?? (await holder(scope, ownerId));
       const map = (cut?: AnchorSnapshot) =>
-        group.map(({ doc, ownerId, parsed }) =>
-          item(scope, doc, ownerId, parsed, attachment(doc, scope, cut).attachment),
-        );
+        group.map(({ doc, ownerId, parsed }) => thread(scope, doc, ownerId, parsed, cut));
       items.push(
         ...(parent && !parent.storageUrl
-          ? await collab.readMarkdownRoom(room(scope, parent.id), async (cut) =>
+          ? await collab.readMarkdownRoom(commentRoom(scope, parent.id), async (cut) =>
               map(anchorSnapshot(cut)),
             )
           : map()),

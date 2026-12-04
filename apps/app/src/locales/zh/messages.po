@@ -2011,7 +2011,7 @@ msgstr ""
 msgid "Comment"
 msgstr "评论"
 
-#: src/features/editor/comments/CommentThreadCard.tsx
+#: src/features/editor/SessionEditor.tsx
 msgid "Comment deleted"
 msgstr ""
 
@@ -2675,7 +2675,7 @@ msgid "Couldn't reply"
 msgstr ""
 
 #: src/features/chat/command-descriptor.ts
-#: src/features/editor/comments/CommentThreadCard.tsx
+#: src/features/editor/comments/useEditorComments.ts
 #: src/features/project/shell/sidebar/ChatsBody.tsx
 msgid "Couldn't restore"
 msgstr ""
@@ -8061,7 +8061,7 @@ msgstr ""
 #: src/features/chat/UndoCell.tsx
 #: src/features/connections/ConnectionRow.tsx
 #: src/features/draft-review/CommandNotice.tsx
-#: src/features/editor/comments/CommentThreadCard.tsx
+#: src/features/editor/SessionEditor.tsx
 #: src/features/editor/surfaces/toolbar/toolbar-copy.ts
 #: src/features/project/shell/sidebar/ChatsBody.tsx
 #: src/features/project/work/WorkCollection.tsx
@@ -8412,7 +8412,7 @@ msgstr "视频导出包"
 msgid "View and edit the underlying Markdown file (YAML settings and instructions)"
 msgstr ""
 
-#. placeholder {0}: group.commentIds.length
+#. placeholder {0}: ids.length
 #: src/features/editor/comments/EditorCommentsLayer.tsx
 msgid "View comments ({0})"
 msgstr ""

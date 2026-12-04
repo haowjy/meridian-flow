@@ -17,7 +17,6 @@ export {
   createDrizzleProjectContextAvailability,
 } from "./adapters/project-context-availability.js";
 export { createDrizzleScratchLineages } from "./adapters/scratch-lineages.js";
-export { createAgentFilesHints } from "./agent-files-hints.js";
 export { exportFilename, joinPath, splitPath } from "./context/paths.js";
 export { createContextPortRouter } from "./context/router.js";
 export {
@@ -34,6 +33,7 @@ export {
 export { createDocumentAddressResolver } from "./document-address.js";
 export { createDocumentLinkResolver } from "./document-link-resolution.js";
 export { parseDocumentProperties } from "./document-properties.js";
+export { createDocumentReadHints } from "./document-read-hints.js";
 export { createDocumentRevisions } from "./document-revisions.js";
 export { createExtractToSpace } from "./extract-to-space.js";
 export * from "./figures/index.js";

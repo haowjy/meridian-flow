@@ -2,6 +2,7 @@ import type { DraftId, TreeListId, WorkId } from "@meridian/contracts";
 import { parseToolAddress } from "@meridian/contracts/address";
 import type { CommentViewInput } from "@meridian/contracts/comments";
 import type { SpaceRole } from "@meridian/contracts/projects";
+import type { DocumentRoom } from "@meridian/contracts/protocol";
 import type { DocumentId, ProjectId, UserId } from "@meridian/contracts/runtime";
 import type { Database } from "@meridian/database";
 import { drafts, works } from "@meridian/database/schema";
@@ -33,6 +34,12 @@ export type Scope = {
   listId: TreeListId;
   destination: FileDestination;
 };
+
+export function commentRoom(scope: Scope, documentId: DocumentId): DocumentRoom {
+  return scope.destination.kind === "draft"
+    ? { kind: "fork", draftId: scope.destination.draftId, documentId }
+    : { kind: "live", documentId };
+}
 
 export function notFound(): never {
   throw createError({ statusCode: 404, message: "Comment or document not found" });

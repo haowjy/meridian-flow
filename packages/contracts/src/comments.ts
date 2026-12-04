@@ -67,7 +67,7 @@ export type CommentRange = NonNullable<AddCommentInput["range"]>;
 export type CommentAttachment = "anchored" | "passage-deleted" | "unanchored" | "doc-level";
 export type CommentLinkSpan = { blockId: string; from: number; to: number };
 
-export type WritingCommentItem = {
+export type WritingCommentThread = {
   source: "writing";
   commentDocumentId: string;
   ownerDocumentId: string | null;
@@ -79,9 +79,6 @@ export type WritingCommentItem = {
   replyCount: number;
   attachment: CommentAttachment;
   canDelete: boolean;
-};
-
-export type WritingCommentThread = WritingCommentItem & {
   created: string;
   about?: string;
   body: string;
@@ -90,7 +87,7 @@ export type WritingCommentThread = WritingCommentItem & {
 };
 
 export type PublishedComment = OutputCommentSummary & { source: "published"; output: string };
-export type CommentListResult = { comments: Array<WritingCommentItem | PublishedComment> };
+export type CommentListResult = { comments: Array<WritingCommentThread | PublishedComment> };
 export type CommentReadResult = { comment: WritingCommentThread | PublishedComment };
 export type WritingCommentResult = { comment: WritingCommentThread };
 

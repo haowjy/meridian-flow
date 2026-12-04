@@ -15,7 +15,7 @@ import type {
   SetCommentStatusInput,
   WritingCommentResult,
 } from "@meridian/contracts/comments";
-import { withSegmentName } from "@meridian/contracts/protocol";
+import { type DocumentRoom, withSegmentName } from "@meridian/contracts/protocol";
 import type { DocumentId, TurnId } from "@meridian/contracts/runtime";
 import {
   type WritingCommentMetadata,
@@ -53,7 +53,15 @@ import {
   unwrap,
 } from "./anchors.js";
 import { receiptAt, storeReceipt } from "./delete-receipt.js";
-import { type CommentActor, commentScope, denied, invalid, notFound, type Scope } from "./scope.js";
+import {
+  type CommentActor,
+  commentRoom,
+  commentScope,
+  denied,
+  invalid,
+  notFound,
+  type Scope,
+} from "./scope.js";
 import { isWritingComment, writingReads } from "./writing-reads.js";
 
 export type { CommentActor } from "./scope.js";
@@ -73,6 +81,7 @@ export function createComments(deps: {
   collab: CollabDomain;
   files: FileAccess;
   outputs: Outputs["comments"];
+  hint(room: DocumentRoom): void;
 }) {
   const { db, collab } = deps;
   const access = commentScope(deps);
@@ -405,6 +414,7 @@ export function createComments(deps: {
           : [];
         await storeReceipt(db, scope, doc.id, { deleteId, spans });
         await refresh(scope, doc.id);
+        void runAfterDrizzleCommit(() => deps.hint(commentRoom(scope, doc.id)));
         return { commentDocumentId: doc.id, deleteId, unwrapped: spansOnly(spans) };
       });
     },
@@ -442,6 +452,7 @@ export function createComments(deps: {
           : [];
         await storeReceipt(db, scope, id, null);
         await refresh(scope, id);
+        void runAfterDrizzleCommit(() => deps.hint(commentRoom(scope, id)));
         return { commentDocumentId: id, restored: spansOnly(restored) };
       });
     },
