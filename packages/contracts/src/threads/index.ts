@@ -298,6 +298,7 @@ export interface ThreadAvailabilityDetails {
 }
 
 export * from "./asks.js";
+export type { BashFileChange, BashResult } from "./bash-result.js";
 export * from "./chat-state.js";
 export type {
   WebFetchResult,

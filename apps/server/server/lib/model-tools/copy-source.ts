@@ -82,7 +82,7 @@ export async function readCopySource(
     {
       ...(source.in !== undefined ? { selection: { in: source.in } } : {}),
       ...(source.version ? { version: source.version } : {}),
-      includeNodes: true,
+      hostRead: "nodes",
       planningFrontier: ctx.frontiers?.planning,
     },
     // Never the write's tool call id here: it keys the write's idempotency cache

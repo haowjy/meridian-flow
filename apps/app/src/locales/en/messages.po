@@ -1976,6 +1976,10 @@ msgstr "Column options"
 msgid "Comes back when {keptWith} is restored"
 msgstr "Comes back when {keptWith} is restored"
 
+#: src/features/chat/bash-renderer.tsx
+msgid "Command"
+msgstr "Command"
+
 #: src/features/chat/composer/Composer.tsx
 msgid "Commands"
 msgstr "Commands"
@@ -2246,6 +2250,10 @@ msgstr "Couldn't copy"
 msgid "Couldn't create"
 msgstr "Couldn't create"
 
+#: src/features/chat/bash-renderer.tsx
+msgid "Couldn't create {name}"
+msgstr "Couldn't create {name}"
+
 #: src/features/chat/command-descriptor.ts
 msgid "Couldn't create a Work"
 msgstr "Couldn't create a Work"
@@ -2274,6 +2282,10 @@ msgstr "Couldn’t create this Work."
 #: src/features/project/shell/sidebar/ChatsBody.tsx
 msgid "Couldn't delete"
 msgstr "Couldn't delete"
+
+#: src/features/chat/bash-renderer.tsx
+msgid "Couldn't delete {name}"
+msgstr "Couldn't delete {name}"
 
 #: src/features/project/shell/sidebar/chat-deletes.ts
 msgid "Couldn't delete {title}"
@@ -2512,6 +2524,10 @@ msgstr "Couldn't match a passage in {name}"
 msgid "Couldn't move"
 msgstr "Couldn't move"
 
+#: src/features/chat/bash-renderer.tsx
+msgid "Couldn't move {from}"
+msgstr "Couldn't move {from}"
+
 #: src/features/agents/definition/ImportedFileHeader.tsx
 #: src/features/project/context/open-project-document.ts
 #: src/features/project/shell/sidebar/AgentsSource.tsx
@@ -2665,6 +2681,10 @@ msgid "Couldn't revoke invite"
 msgstr "Couldn't revoke invite"
 
 #: src/features/chat/command-descriptor.ts
+msgid "Couldn't run a command"
+msgstr "Couldn't run a command"
+
+#: src/features/chat/command-descriptor.ts
 msgid "Couldn't run a script"
 msgstr "Couldn't run a script"
 
@@ -2681,6 +2701,10 @@ msgstr "Couldn't run that skill"
 #: src/features/public-outputs/PublicOutputRoute.tsx
 msgid "Couldn't save"
 msgstr "Couldn't save"
+
+#: src/features/chat/bash-renderer.tsx
+msgid "Couldn't save {name}"
+msgstr "Couldn't save {name}"
 
 #: src/features/chat/command-descriptor.ts
 msgid "Couldn't save Agents"
@@ -2882,6 +2906,10 @@ msgstr "Create your first space"
 msgid "Created"
 msgstr "Created"
 
+#: src/features/chat/bash-renderer.tsx
+msgid "Created {name}"
+msgstr "Created {name}"
+
 #: src/features/chat/command-descriptor.ts
 msgid "Created a Work"
 msgstr "Created a Work"
@@ -2889,6 +2917,10 @@ msgstr "Created a Work"
 #: src/features/chat/command-descriptor.ts
 msgid "Created file"
 msgstr "Created file"
+
+#: src/features/chat/bash-renderer.tsx
+msgid "Created folder {name}"
+msgstr "Created folder {name}"
 
 #. js-lingui-explicit-id
 #: src/features/chat/work-receipt-copy.ts
@@ -3004,6 +3036,10 @@ msgstr "deleted"
 #: src/features/project/work/WorkCollection.tsx
 msgid "Deleted"
 msgstr "Deleted"
+
+#: src/features/chat/bash-renderer.tsx
+msgid "Deleted {name}"
+msgstr "Deleted {name}"
 
 #: src/features/chat/command-descriptor.ts
 msgid "Deleted a document"
@@ -3354,6 +3390,10 @@ msgstr "Edited"
 msgid "Edited {0}"
 msgstr "Edited {0}"
 
+#: src/features/chat/bash-renderer.tsx
+msgid "Edited {name}"
+msgstr "Edited {name}"
+
 #: src/features/import/reason-copy.ts
 msgid "Edited after upload"
 msgstr "Edited after upload"
@@ -3446,6 +3486,11 @@ msgstr "Everything here is already listed."
 #: src/features/agents/definition/AgentModelsField.tsx
 msgid "Everything offered is already listed."
 msgstr "Everything offered is already listed."
+
+#. placeholder {0}: result.exitCode
+#: src/features/chat/bash-renderer.tsx
+msgid "Exit code {0}"
+msgstr "Exit code {0}"
 
 #. placeholder {0}: entry.name
 #: src/features/outputs/OutputContentTab.tsx
@@ -3614,6 +3659,7 @@ msgstr "File this document"
 msgid "File too large (limit: {limit})"
 msgstr "File too large (limit: {limit})"
 
+#: src/features/chat/bash-renderer.tsx
 #: src/features/chat/ChatFilesMenu.tsx
 #: src/features/project/side/DocumentChoices.tsx
 #: src/features/project/side/SideExplorer.tsx
@@ -4553,6 +4599,10 @@ msgstr "Message"
 msgid "Message another chat"
 msgstr "Message another chat"
 
+#: src/features/chat/bash-renderer.tsx
+msgid "Messages"
+msgstr "Messages"
+
 #: src/features/agents/AgentPicker.tsx
 msgid "Minimal"
 msgstr "Minimal"
@@ -4678,6 +4728,11 @@ msgstr "Move…"
 #: src/features/editor/surfaces/review/ReviewChangesSurface.tsx
 msgid "Moved"
 msgstr "Moved"
+
+#. placeholder {0}: file.path
+#: src/features/chat/bash-renderer.tsx
+msgid "Moved {from} to {0}"
+msgstr "Moved {from} to {0}"
 
 #: src/features/chat/command-descriptor.ts
 msgid "Moved {source} to"
@@ -5482,6 +5537,10 @@ msgstr "Out of credits."
 msgid "Outline"
 msgstr "Outline"
 
+#: src/features/chat/bash-renderer.tsx
+msgid "Output"
+msgstr "Output"
+
 #: src/features/chat/AssistantTurnActions.tsx
 msgid "Output speed"
 msgstr "Output speed"
@@ -5735,6 +5794,14 @@ msgstr "Quick thought"
 #: src/features/editor/surfaces/toolbar/toolbar-copy.ts
 msgid "Quote"
 msgstr "Quote"
+
+#: src/features/chat/command-descriptor.ts
+msgid "Ran"
+msgstr "Ran"
+
+#: src/features/chat/command-descriptor.ts
+msgid "Ran a command"
+msgstr "Ran a command"
 
 #: src/features/chat/script-copy.ts
 msgid "Ran a script"
@@ -6358,10 +6425,19 @@ msgstr "rule"
 msgid "Run a connection script"
 msgstr "Run a connection script"
 
+#: src/features/agents/definition/AgentToolsField.tsx
+msgid "Run shell commands"
+msgstr "Run shell commands"
+
+#: src/features/chat/command-descriptor.ts
 #: src/features/chat/subagent/SubagentMark.tsx
 #: src/features/chat/SubagentHeader.tsx
 msgid "Running"
 msgstr "Running"
+
+#: src/features/chat/command-descriptor.ts
+msgid "Running a command…"
+msgstr "Running a command…"
 
 #: src/features/chat/script-copy.ts
 msgid "Running a script:"
@@ -6785,6 +6861,7 @@ msgstr "Show less"
 msgid "Show Markdown"
 msgstr "Show Markdown"
 
+#: src/features/chat/bash-renderer.tsx
 #: src/features/chat/mcp-renderers.tsx
 #: src/features/project/chat/RecentChatsLanding.tsx
 #: src/features/project/shell/sidebar/ChatsBody.tsx

@@ -18,6 +18,9 @@ const aliases = new Map([
   ["delete_file", "delete"],
   ["remove_file", "delete"],
   ["undo_edit", "undo"],
+  ["shell", "bash"],
+  ["bash", "bash"],
+  ["run_shell_command", "bash"],
 ]);
 
 export function teachToolName(
@@ -30,10 +33,10 @@ export function teachToolName(
   const alias = aliases.get(name);
   const hint = connectionRefusal
     ? undefined
-    : name === "bash" || name === "shell"
-      ? "There is no shell here."
-      : alias && names.includes(alias)
-        ? `Use "${alias}" instead.`
+    : alias && names.includes(alias)
+      ? `Use "${alias}" instead.`
+      : alias === "bash"
+        ? "There is no shell here."
         : undefined;
   return [
     reason,

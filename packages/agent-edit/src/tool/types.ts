@@ -28,6 +28,7 @@ interface WriteOutcomeBase {
   writeId?: string;
   result: AgentEditResultV1;
   nodes?: readonly Block[];
+  text?: string;
   aheadSettlements?: ReadonlyMap<string, string>;
   showing?: LinkShowing;
   frontier?: ObservationFrontier;
@@ -50,7 +51,11 @@ export interface WriteContext {
   tool_use_id?: string;
   responseIdentity?: ResponseAuthorship;
   uploadsChat?: string;
-  includeNodes?: boolean;
+  /**
+   * Host-only reads, never shown to a model: the selected blocks' nodes, or the whole document's
+   * text with the frontier it was read at (the base a later whole-document write plans against).
+   */
+  hostRead?: "nodes" | "text";
   editCopies?: ReadonlyMap<number, readonly Block[]>;
   shownLinks?: (documentId: string) => Promise<readonly ShownLink[]>;
   frontiers?: FrontierLookups;
