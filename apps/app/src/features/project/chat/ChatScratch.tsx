@@ -17,7 +17,7 @@ import { useDeleteContextEntries } from "../context/use-delete-context-entries";
 import type { EntryCapabilities } from "../context/use-entry-interaction";
 import { useScratchTrees } from "../context/use-scratch-trees";
 import { useTreeExpansion } from "../context/use-tree-expansion";
-import { treePlace, useTreeNoticeWords } from "../context/use-tree-notice-words";
+import { useTreeFeedback } from "../context/use-tree-feedback";
 import { useOpenDocumentInEditor } from "../routing/use-open-document-in-editor";
 import { useOptionalMainItem } from "../views";
 import { useChatScratchSource } from "./use-chat-scratch-source";
@@ -224,8 +224,7 @@ function ScratchTree({
 }) {
   const openNote = useOpenDocumentInEditor();
   const { isExpanded, toggleEntry } = expansion;
-  const place = useMemo(() => treePlace(tree, isExpanded), [tree, isExpanded]);
-  const notices = useTreeNoticeWords(projectId, place);
+  const notices = useTreeFeedback(tree);
   const env = useMemo(
     () => ({
       projectId,

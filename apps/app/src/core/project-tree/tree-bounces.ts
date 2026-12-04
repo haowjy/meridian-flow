@@ -11,7 +11,7 @@ import {
 } from "@meridian/project-tree";
 import type { LoroDoc } from "loro-crdt";
 import type { TreeListSession } from "../tree-list/tree-list-session";
-import { addBounces, type Bounce, type Was } from "./tree-undo";
+import { addBounces, type Bounce, type GoneTreeEntry } from "./tree-undo";
 
 export function watchBounces(session: TreeListSession, actor: string): () => void {
   let doc: LoroDoc | null = null;
@@ -73,13 +73,12 @@ function madeAt(
   projection: TreeProjection,
   record: Extract<DroppedRecord["record"], { type: "create" }>,
   rootId: string,
-): Was {
+): GoneTreeEntry {
   const top = record.parent === ROOT;
   const before = childrenOf(projection, record.parent).filter((child) => child.rank < record.rank);
   return {
     name: shownName(record.kind, record.name, record.filetype),
     kind: record.kind === "folder" ? "folder" : "document",
-    folder: top ? null : (projection.nodes.get(record.parent)?.name ?? null),
     parent: top ? rootId : record.parent,
     after: before.map((child) => child.id).reverse(),
   };

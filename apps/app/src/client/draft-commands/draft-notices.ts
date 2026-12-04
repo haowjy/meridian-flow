@@ -10,10 +10,9 @@ export type NoticeSurface =
 
 export const deleteNoticeKey = (projectId: string) => `delete:${projectId}`;
 
-type NoticeSubject =
-  | { kind: "draft" | "change" | "deleted"; name: string }
-  | { kind: "drafts"; count: number }
-  | { kind: "deletes"; count: number };
+type DiscardSubject =
+  | { kind: "draft" | "change" | "draft-deleted"; name: string }
+  | { kind: "drafts"; count: number };
 
 type Base = {
   id: number;
@@ -34,16 +33,26 @@ type RestoreNotice = Base & {
   dismiss(): void;
 };
 
+type Removal = Base & {
+  documentIds: readonly string[];
+  left: { landed: string | null } | null;
+  dismiss(): void;
+};
+
+type DeleteNotice = Removal & {
+  kind: "deleted";
+  name: string;
+  count: number;
+};
+
 export type DraftNotice =
   | RestoreNotice
-  | (Base & {
+  | DeleteNotice
+  | (Removal & {
       kind: "discarded";
-      subject: NoticeSubject;
-      documentIds: readonly string[];
+      subject: DiscardSubject;
       status: "ready" | "undoing";
-      left: { landed: string | null } | null;
       undo(): Promise<void>;
-      dismiss(): void;
     })
   | (Base & {
       kind: "applied";
@@ -55,7 +64,7 @@ export type DraftNotice =
     });
 
 type DiscardInput = Omit<Base, "id"> & {
-  scope: "draft" | "change" | "deleted";
+  scope: "draft" | "change" | "draft-deleted";
   name: string;
   count?: number;
   documentIds: readonly string[];
@@ -90,7 +99,7 @@ export class DraftNotices {
     for (const notice of this.notices.values()) {
       if (notice.projectId !== projectId) continue;
       const { surface } = notice;
-      const left = notice.kind === "discarded" ? notice.left : null;
+      const left = "left" in notice ? notice.left : null;
       if (
         surface.kind === "page"
           ? (left ? left.landed : surface.documentId) === documentId &&
@@ -102,9 +111,9 @@ export class DraftNotices {
     return null;
   }
 
-  discarding(documentId: string): DraftNotice | null {
+  removing(documentId: string): DraftNotice | null {
     for (const notice of this.notices.values())
-      if (notice.kind === "discarded" && notice.documentIds.includes(documentId)) return notice;
+      if ("documentIds" in notice && notice.documentIds.includes(documentId)) return notice;
     return null;
   }
 
@@ -177,10 +186,7 @@ export class DraftNotices {
       id,
       left: null,
       status: "ready",
-      subject:
-        count === 1
-          ? { kind: scope, name }
-          : { kind: scope === "deleted" ? "deletes" : "drafts", count },
+      subject: count === 1 ? { kind: scope, name } : { kind: "drafts", count },
       undo: async () => {
         if (!this.setStatus(draftId, id, "undoing")) return;
         if (await undo()) this.end(draftId, id);
@@ -192,10 +198,24 @@ export class DraftNotices {
     return id;
   }
 
+  showDelete(input: Omit<DeleteNotice, "id" | "kind" | "left" | "dismiss">): number | null {
+    if (this.closed) return null;
+    const id = this.nextId++;
+    this.notices.set(input.draftId, {
+      ...input,
+      kind: "deleted",
+      id,
+      left: null,
+      dismiss: () => this.end(input.draftId, id),
+    });
+    this.publish();
+    return id;
+  }
+
   landed(draftId: string, id: number, landing: { documentId: string | null } | null) {
     if (!landing) return this.end(draftId, id);
     const notice = this.notices.get(draftId);
-    if (notice?.id !== id || notice.kind !== "discarded") return;
+    if (notice?.id !== id || !("left" in notice)) return;
     this.notices.set(draftId, { ...notice, left: { landed: landing.documentId } });
     this.publish();
   }

@@ -22,7 +22,7 @@ export function useDeleteContextEntries(
   const { notices } = useDraftCommandOwner();
   return useCallback(
     (entries: readonly DragEntry[]) =>
-      void runDelete(
+      runDelete(
         { projectId, removal, notice: { notices, at } },
         entries.map(({ ref, name, view }) => ({
           kind: ref.kind,

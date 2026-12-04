@@ -11,12 +11,11 @@ import {
 } from "@meridian/project-tree";
 import type { TreeListSession } from "@/core/tree-list/tree-list-session";
 import {
+  clearTreeFeedback,
+  type DeleteStep,
   endWhenRestored,
+  type GoneTreeEntry,
   rememberTreeStep,
-  type TreeGesture,
-  type TreeStep,
-  undoStep,
-  type Was,
 } from "./tree-undo";
 import { LIVE_VERSION, type TreeVersion } from "./tree-version";
 import type { TreeDestination, TreeView } from "./tree-view";
@@ -47,46 +46,6 @@ export class TreeActions {
     };
   }
 
-  private remember(
-    made: { session: TreeListSession; view: View; replay: () => TreeProjection },
-    gesture: TreeGesture,
-    before: TreeProjection,
-    records: readonly TreeRecord[],
-  ) {
-    const nodes = [...new Set(records.map((record) => record.node))];
-    const was = new Map(
-      nodes.flatMap((node) => {
-        const at = before.nodes.get(node);
-        if (!at) return [];
-        const top = at.parent === ROOT;
-        const siblings = childrenOf(before, at.parent).map((child) => child.id);
-        const was: Was = {
-          name: at.name,
-          kind: at.kind === "folder" ? "folder" : "document",
-          folder: top ? null : (before.nodes.get(at.parent)?.name ?? null),
-          parent: top ? loroRoomName({ kind: "tree", list: made.session.list }) : at.parent,
-          after: siblings.slice(0, siblings.indexOf(node)).reverse(),
-        };
-        return [[node, was] as const];
-      }),
-    );
-    const step: TreeStep = {
-      gesture,
-      was,
-      records: records.map((record) => record.id),
-      draft: made.view.draft,
-      nodes,
-    };
-    rememberTreeStep(made.session, step);
-    return step;
-  }
-
-  undo(step: TreeStep): Promise<boolean> {
-    const session = this.session();
-    if (!session) return Promise.resolve(false);
-    return undoStep(session, step, this.actor);
-  }
-
   private parentOf(replay: TreeProjection, parentId: string): string {
     return replay.nodes.has(parentId) ? parentId : ROOT;
   }
@@ -113,7 +72,7 @@ export class TreeActions {
         ? { kind: "folder" as const }
         : { kind: "document" as const, filetype: input.filetype ?? "markdown" }),
     });
-    this.remember(made, "create", before, [record]);
+    rememberTreeStep(made.session, { kind: "edit", ...stepOf(made.view, [record]) });
     return { node: record.node, name: record.name, path: this.pathOf(record.node) };
   }
 
@@ -125,9 +84,8 @@ export class TreeActions {
 
   rename(node: string, name: string, filetype?: string): { name: string } {
     const made = this.writable();
-    const before = made.replay();
     const record = made.writer.rename(made.view, this.actor, node, name, filetype);
-    this.remember(made, "rename", before, [record]);
+    rememberTreeStep(made.session, { kind: "edit", ...stepOf(made.view, [record]) });
     return { name: record.name };
   }
 
@@ -145,42 +103,56 @@ export class TreeActions {
       this.parentOf(replay, to.parentId),
       to.position,
     );
-    this.remember(made, "move", replay, records);
+    rememberTreeStep(made.session, { kind: "edit", ...stepOf(made.view, records) });
   }
 
-  remove(nodes: readonly string[]): TreeStep {
+  remove(nodes: readonly string[]): DeleteStep {
     const made = this.writable();
     const replay = made.replay();
-    const step = this.remember(
-      made,
-      "delete",
-      replay,
-      made.writer.deleteAll(made.view, this.actor, nodes),
-    );
+    const records = made.writer.deleteAll(made.view, this.actor, nodes);
+    const changed = stepOf(made.view, records);
+    const root = loroRoomName({ kind: "tree", list: made.session.list });
+    const gone = new Map<string, GoneTreeEntry>();
+    for (const node of changed.nodes) {
+      const at = replay.nodes.get(node);
+      if (!at) continue;
+      const siblings = childrenOf(replay, at.parent).map((child) => child.id);
+      gone.set(node, {
+        name: at.name,
+        kind: at.kind === "folder" ? "folder" : "document",
+        parent: at.parent === ROOT ? root : at.parent,
+        after: siblings.slice(0, siblings.indexOf(node)).reverse(),
+      });
+    }
+    const step: DeleteStep = { kind: "delete", ...changed, gone };
+    rememberTreeStep(made.session, step);
     endWhenRestored(made.session, step);
     return step;
   }
 
-  restore(nodes: readonly string[], into?: TreeDestination): { records: readonly TreeRecord[] } {
+  restore(nodes: readonly string[], into?: TreeDestination): void {
     const made = this.writable();
-    const before = made.replay();
-    const records: TreeRecord[] = [];
+    clearTreeFeedback(made.session);
     made.writer.transact(() => {
-      for (const node of nodes) records.push(made.writer.restore(made.view, this.actor, node));
+      for (const node of nodes) made.writer.restore(made.view, this.actor, node);
     });
     if (into)
-      records.push(
-        ...made.writer.moveAll(
-          made.view,
-          this.actor,
-          nodes,
-          this.parentOf(made.replay(), into.parentId),
-          into.position,
-        ),
+      made.writer.moveAll(
+        made.view,
+        this.actor,
+        nodes,
+        this.parentOf(made.replay(), into.parentId),
+        into.position,
       );
-    this.remember(made, "restore", before, records);
-    return { records };
   }
+}
+
+function stepOf(view: View, records: readonly TreeRecord[]) {
+  return {
+    draft: view.draft,
+    records: records.map((record) => record.id),
+    nodes: [...new Set(records.map((record) => record.node))],
+  };
 }
 
 export function folderPlacement(view: TreeView, path: string) {

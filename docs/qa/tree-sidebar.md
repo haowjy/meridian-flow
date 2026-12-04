@@ -91,20 +91,26 @@ In an owned project, seed two Manuscript folders and an editable Work's Scratch
 with two folders and a note. Open a chat bound to that Work (for example Beats).
 
 1. In Files tree, chat Scratch, and Work Files, rename a file in place, move it
-   to another folder, then delete it. Each step says "Undo" in the row's trailing place,
-   with no toast; the deleted row stays struck through in its place until the next action
-   there, and the file waits in Trash. Restore it there: the file returns at its prior path, and
-   `./mf doc read` returns its content. Keep all operations
-   in the isolated project.
+   to another folder, then delete it. No step puts Undo on the row. Press ⌘Z/Ctrl+Z after each
+   edit to take it back, then repeat the edit. For chat Scratch, put focus in the sidebar's
+   Work Files first; the chat pane has no tree shortcut. The deleted row stays struck through
+   until the next action there, and the file waits in Trash. Restore it there: the row leaves
+   Trash without offering Undo, the file returns at its prior path, and `./mf doc read` returns
+   its content. Keep all operations in the isolated project.
 2. In Work Files, repeat Rename and Delete on a populated folder. Its menu
    must also offer Move…. Delete removes the folder and descendants at once.
    Archived Work folders and files must expose no actions.
 3. Scratch's menus offer only Rename, Move… and Delete (no create commands).
    When Earlier notes are present, delete a lineage entry and a Work entry in
    turn. Each leaves the surface that owned it.
-4. At phone width, repeat file and folder Rename, Move… and Delete from
-   Files. The folder tap target must still drill in independently.
-5. A new Work note must still open its naming field when it arrives. Cancelling
+4. In the sidebar's Space files and Agents sources, delete a focused row through its menu.
+   Without another click, press ⌘Z/Ctrl+Z and check that the row comes back.
+5. At desktop and 390 px, open a chapter and delete it from Files. Main goes back to the
+   previous document or Recently opened. The page says the chapter was deleted and does not
+   offer Undo. Restore the chapter from Trash and check that it returns with no Undo action.
+   At 390 px also repeat file and folder Rename, Move… and Delete from Files; the folder tap
+   target must still drill in independently.
+6. A new Work note must still open its naming field when it arrives. Cancelling
    the field keeps the note; renaming it clears the pending naming request.
 
 ## Folder deletion and Scratch lineage
@@ -119,7 +125,7 @@ with two folders and a note. Open a chat bound to that Work (for example Beats).
    Repeat with Work trash/restore cascading over the lineage's chats.
 4. Seed a `zz-probe` folder with nested documents. Keep descendants open in
    main, the side and kept (open one, then another, with a chat in between). Delete the folder
-   from its list: the folder's row is struck through with "Undo" at once, its rows go, and the
+   from its list: the folder's row is struck through at once, with no Undo button, its rows go, and the
    open documents close with nothing said.
    Repeat offline, reload, then reconnect: the delete lands once and the tree agrees in a second tab.
 5. Delete a Scratch note independently, then trash and restore its No Work chat

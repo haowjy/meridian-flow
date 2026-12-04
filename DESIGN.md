@@ -190,8 +190,11 @@ Core shell expectations:
   or a muted word with a mark ("Applied", "Skipped"). Hover, keyboard focus and a long press
   show its sentence; a click or tap does its one action. A row a command took stays struck
   through in its place until the writer's next action there. Outside the sidebar (a
-  document's band, the chat strip, Recently opened) it is an `ActionNotice` line
-  ("Deleted Chapter 3 · Undo · ×"). An Undo that failed takes its place as `InlineErrorRow`.
+  document's band, the chat strip, Recently opened) it is an `ActionNotice` line.
+  The writer's own tree edits (create, rename, move, delete) take ⌘Z/Ctrl+Z in the
+  sidebar instead. A delete notice says what went to Trash without an Undo action.
+  Restore is how a writer gets an item back from Trash; Restore has no Undo.
+  An Undo that failed takes its place as `InlineErrorRow`.
 - An error is a line: `InlineErrorRow`, a red icon with body-ink text and at most one
   text action. A floating editor message is `EditorNoticePill`; a standing note above a
   document is `DocumentNotice`. None of them push content down when they appear.

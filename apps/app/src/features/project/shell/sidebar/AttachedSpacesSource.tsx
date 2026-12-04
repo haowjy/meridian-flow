@@ -31,7 +31,7 @@ import { useTreeDropTarget } from "../../context/tree-drop/tree-drop";
 import { treeFolderIds } from "../../context/tree-expansion-state";
 import type { EntryCapabilities } from "../../context/use-entry-interaction";
 import { useTreeExpansion } from "../../context/use-tree-expansion";
-import { NOWHERE, treePlace, useTreeNoticeWords } from "../../context/use-tree-notice-words";
+import { useTreeFeedback } from "../../context/use-tree-feedback";
 import { AttachSpaceDialog } from "./AttachSpaceDialog";
 import { type ChangesScope, listPendingCount } from "./ChangesSource";
 import { MountedSpaceChanges, useMountedSpaceTree } from "./mounted-space-tree";
@@ -228,8 +228,7 @@ function AttachedSpaceRow({
     });
   }, [activeLocationPath, tree, setExpandedEntryIds]);
 
-  const drawn = useMemo(() => (tree ? treePlace(tree, isExpanded) : NOWHERE), [tree, isExpanded]);
-  const notices = useTreeNoticeWords(projectId, drawn);
+  const notices = useTreeFeedback(tree);
 
   const env = useMemo<TreeEnv | null>(
     () =>

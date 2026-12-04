@@ -38,7 +38,7 @@ import { revealPlaced, subscribeTreeReveal, type TreeReveal } from "./tree-revea
 import { useDeleteContextEntries } from "./use-delete-context-entries";
 import type { EntryCapabilities } from "./use-entry-interaction";
 import { useTreeExpansion } from "./use-tree-expansion";
-import { NOWHERE, treePlace, useTreeNoticeWords } from "./use-tree-notice-words";
+import { useTreeFeedback } from "./use-tree-feedback";
 
 const READ_ONLY: EntryCapabilities = ["copy"];
 
@@ -221,14 +221,11 @@ export function useContextTree({
   const importable = importScheme !== null;
   const pickImport = imports?.pick;
   const rootFolder = tree?.findFolder(rootPath) ?? null;
-  const drawn = useMemo(
-    () => (tree ? treePlace(tree, isExpanded, rootFolder?.entryId) : NOWHERE),
-    [tree, isExpanded, rootFolder?.entryId],
-  );
-  const notices = useTreeNoticeWords(projectId, drawn);
+  const notices = useTreeFeedback(tree);
   const onRequestDelete = useCallback(
-    (entries: readonly DragEntry[]) =>
-      deleteEntries(expandDelete ? expandDelete(entries) : entries),
+    (entries: readonly DragEntry[]) => {
+      deleteEntries(expandDelete ? expandDelete(entries) : entries);
+    },
     [deleteEntries, expandDelete],
   );
   const env = useMemo<TreeEnv | null>(
@@ -341,7 +338,6 @@ export function useContextTree({
     importScheme,
     pickImport,
     openFolder,
-    notices,
     openWhenListed,
   };
 }
@@ -476,7 +472,6 @@ export function ContextTreePanel({
           {creationActions}
         </>
       }
-      notice={tree.notices.header}
       drop={drop}
       search={
         <SettledSearchField label={t`Find in ${paneLabel}`} value={search} onSettle={setSearch} />

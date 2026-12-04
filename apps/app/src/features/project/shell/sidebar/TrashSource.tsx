@@ -14,7 +14,6 @@ import { type TrashEntry, useDocumentTrash } from "@/client/query/useDocumentTra
 import { useSpaceMounts } from "@/client/query/useSpaceMounts";
 import { notifyFailure } from "@/components/app/failure-toast";
 import { InlineErrorRow } from "@/components/app/InlineErrorRow";
-import { withGone } from "@/components/app/RowWord";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -34,14 +33,10 @@ import { schemeLocation } from "../../context/context-schemes";
 import { useDocumentTrashRestore } from "../../context/DocumentTrashRestoreProvider";
 import { trashDragEntry, trashRef } from "../../context/entry-drag/entry";
 import { useEntryRow } from "../../context/entry-drag/use-entry-row";
-import {
-  type NoticePlace,
-  type TreeNoticeWords,
-  useTreeNoticeWords,
-} from "../../context/use-tree-notice-words";
 import { relativeTime } from "../../relative-time";
 import { useTrashNavigation } from "../../routing/ProjectNavigationContext";
 import { type SourceDrop, SourcePane } from "./SourcePane";
+import { useTrashTreeFeedback } from "./use-trash-tree-feedback";
 
 export function TrashSource({
   projectId,
@@ -100,38 +95,25 @@ export function TrashSource({
         return client.invalidateQueries({ queryKey: projectQueryKeys.trash(projectId) });
     },
   });
-  const { restored, restore } = useDocumentTrashRestore();
+  const { restore } = useDocumentTrashRestore();
   const trash = useTrashNavigation();
   const now = useClock(60_000);
-  const listed = query.data?.entries;
-  const place = useMemo<NoticePlace>(() => {
-    const held = new Set([...(listed ?? []).map(trashKey), ...restored.map(({ key }) => key)]);
-    return { holds: (node) => held.has(node), parent: () => null, open: () => true };
-  }, [listed, restored]);
-  const notices = useTreeNoticeWords(projectId, place, {
-    personalSpaceId: personalMount?.targetSpaceId ?? null,
-  });
-  const entries = listed ?? [];
+  const notices = useTrashTreeFeedback(projectId, personalMount?.targetSpaceId ?? null);
+  const entries = query.data?.entries ?? [];
   const purged = new Set(deletion.data?.purgedNodeIds);
   const purging = new Map(
     (deletion.variables ?? [])
       .filter(({ nodeId }) => deletion.isPending || purged.has(nodeId))
       .map(({ nodeId, deleteId }) => [nodeId, deleteId]),
   );
-  const rows = withGone(
-    entries,
-    trashKey,
-    restored.filter(({ key }) => notices.restored(key)),
-  ).map((item) =>
-    !item.gone && purging.get(item.key) === item.row.deleteId ? { ...item, gone: true } : item,
+  const eligible = entries.filter(
+    (entry) => purging.get(entry.nodeId) !== entry.deleteId && !isHeld(entry),
   );
-  const eligible = rows.flatMap(({ row, gone }) => (gone || isHeld(row) ? [] : [row]));
   const confirmedCount = confirmed?.length ?? 0;
   return (
     <SourcePane
       label={t`Trash`}
       drop={drop}
-      notice={notices.header}
       actions={
         eligible.length > 0 || confirmed || deletion.isPending ? (
           <Dialog
@@ -185,17 +167,17 @@ export function TrashSource({
         ) : null
       }
     >
-      {rows.length > 0 ? (
+      {entries.length > 0 ? (
         <div className="px-2">
-          {rows.map(({ row: entry, gone }) =>
-            gone ? (
+          {entries.map((entry) =>
+            purging.get(entry.nodeId) === entry.deleteId ? (
               <ListRow
                 key={entry.nodeId}
                 gone
                 detail={deletedFrom(entry, trashLocation(entry))}
                 icon={trashIcon(entry)}
                 title={entry.name}
-                notice={notices.word(entry.nodeId, true)}
+                notice={notices.word(entry.nodeId)}
               />
             ) : (
               <TrashRow
@@ -224,7 +206,7 @@ export function TrashSource({
       ) : null}
       {query.isError ? (
         <InlineErrorRow message={t`Couldn't load Trash.`} onRetry={() => void query.refetch()} />
-      ) : rows.length > 0 ? null : (
+      ) : entries.length > 0 ? null : (
         <div className="px-2">
           {query.isPending ? (
             <ListLine iconSlot status>
@@ -248,8 +230,6 @@ function trashIcon(entry: TrashEntry) {
 
 const isHeld = (entry: TrashEntry) => entry.kept?.retention.kind === "held";
 
-const trashKey = (entry: TrashEntry) => entry.nodeId;
-
 function TrashRow({
   entry,
   now,
@@ -261,7 +241,7 @@ function TrashRow({
   entry: TrashEntry;
   now: number;
   active: boolean;
-  notices: TreeNoticeWords;
+  notices: ReturnType<typeof useTrashTreeFeedback>;
   onOpen: () => void;
   onRestore: (nodeIds: readonly string[]) => void;
 }) {

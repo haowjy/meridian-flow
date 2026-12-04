@@ -5,7 +5,7 @@ import {
   type NoticeSurface,
 } from "@/client/draft-commands/draft-notices";
 import type { ContextRemovalCoordinator } from "@/client/project-shell/context-removal-coordinator";
-import type { TreeStep } from "@/core/project-tree/tree-undo";
+import type { DeleteStep } from "@/core/project-tree/tree-undo";
 import { revealPlaced } from "../tree-reveal";
 import type { EntryRef } from "./entry";
 import type { EntryActions } from "./entry-actions";
@@ -36,10 +36,10 @@ export function ownRemovals(projection: TreeProjection | null, entry: EntryRef):
   );
 }
 
-export async function runDelete(
+export function runDelete(
   context: Omit<EntryContext, "actions">,
   requested: readonly (EntryRef & { name: string; actions: EntryActions })[],
-): Promise<void> {
+): void {
   const { projectId, removal } = context;
   const held = requested.map((entry) => ({ entry, ...entry.actions.holding(entry.id) }));
   const entries = held.filter(({ entry, replay }) => {
@@ -69,49 +69,48 @@ export async function runDelete(
       if (shown !== null)
         context.notice?.notices.landed(deleteNoticeKey(projectId), shown, landing);
     }) ?? null;
-  const taken: { list: EntryActions["project"]; step: TreeStep; names: string[] }[] = [];
+  const steps: DeleteStep[] = [];
   for (const list of new Set(entries.map((item) => item.list))) {
     const mine = entries.filter((item) => item.list === list);
-    const step = list.remove(mine.map(({ entry }) => entry.id));
-    taken.push({ list, step, names: mine.map(({ entry }) => entry.name) });
+    steps.push(list.remove(mine.map(({ entry }) => entry.id)));
   }
-  if (context.notice && taken.length > 0 && (leaving || context.notice.at === "main"))
-    shown = showDeleteNotice(context.notice, projectId, taken, leaving, covered.flat()[0] ?? "");
+  if (context.notice && entries.length > 0 && (leaving || context.notice.at === "main"))
+    shown = showDeleteNotice(
+      context.notice,
+      projectId,
+      steps,
+      entries.map(({ entry }) => entry.name),
+      leaving,
+      covered.flat()[0] ?? "",
+    );
 }
 
 function showDeleteNotice(
   { notices }: NonNullable<EntryContext["notice"]>,
   projectId: string,
-  taken: readonly { list: EntryActions["project"]; step: TreeStep; names: string[] }[],
+  steps: readonly DeleteStep[],
+  names: readonly string[],
   leaving: string | null,
   documentId: string,
 ): number | null {
-  const names = taken.flatMap((each) => each.names);
   const surface: NoticeSurface = leaving
     ? { kind: "page", documentId: leaving, draftId: null }
     : { kind: "landing" };
   let id: number | null = null;
-  const standing = new Set(taken.map(({ step }) => step));
-  for (const { step } of taken) {
-    const leave = () => {
+  const standing = new Set(steps);
+  for (const step of steps) {
+    step.onEnd = () => {
       if (!standing.delete(step) || standing.size > 0 || id === null) return;
       notices.end(deleteNoticeKey(projectId), id);
     };
-    step.ended = leave;
-    step.rested = leave;
   }
-  id = notices.showDiscard({
+  id = notices.showDelete({
     projectId,
     draftId: deleteNoticeKey(projectId),
     surface,
-    scope: "deleted",
     name: names[0] ?? "",
     count: names.length,
     documentIds: [leaving ?? documentId],
-    undo: async () => {
-      await Promise.all(taken.map(({ list, step }) => list.undo(step)));
-      return true;
-    },
   });
   return id;
 }

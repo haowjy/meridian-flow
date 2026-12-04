@@ -10,11 +10,10 @@ import {
   useState,
 } from "react";
 import { useAccountEpochSignal, useAccountId } from "@/client/account/account-context";
-import { type TrashEntry, useDocumentTrash } from "@/client/query/useDocumentTrash";
+import { useDocumentTrash } from "@/client/query/useDocumentTrash";
 import { useTreeList } from "@/client/query/useProjectTree";
 import { refreshMountDraftQueries, useSpaceMounts } from "@/client/query/useSpaceMounts";
-import type { GoneRow } from "@/components/app/RowWord";
-import { endTreeNotice } from "@/core/project-tree/tree-undo";
+import { clearTreeFeedback } from "@/core/project-tree/tree-undo";
 import type { TreeDestination } from "@/core/project-tree/tree-view";
 import type { EntryRef } from "./entry-drag/entry";
 import { useEntryActions } from "./entry-drag/entry-actions";
@@ -26,7 +25,6 @@ export type TrashRestoreState = { kind: "restored" };
 
 type RestoreContextValue = {
   states: ReadonlyMap<string, TrashRestoreState>;
-  restored: readonly GoneRow<TrashEntry>[];
   restore: (entries: readonly Restorable[]) => void;
   restoreInto: (entries: readonly Restorable[], destination: TreeDestination) => void;
 };
@@ -54,7 +52,6 @@ export function DocumentTrashRestoreProvider({
   const accountList = useTreeList({ kind: "account", userId: accountId });
   const listed = useDocumentTrash(projectId).data?.entries ?? [];
   const [states, setStates] = useState<ReadonlyMap<string, TrashRestoreState>>(() => new Map());
-  const [restored, setRestored] = useState<readonly GoneRow<TrashEntry>[]>([]);
 
   const setState = useCallback((node: string, state: TrashRestoreState | null) => {
     setStates((current) => {
@@ -87,7 +84,7 @@ export function DocumentTrashRestoreProvider({
   useEffect(() => {
     const sessions = [projectList.session, personalList.session, accountList.session];
     return () => {
-      for (const session of sessions) if (session) endTreeNotice(session);
+      for (const session of sessions) if (session) clearTreeFeedback(session);
     };
   }, [projectList.session, personalList.session, accountList.session]);
 
@@ -117,22 +114,6 @@ export function DocumentTrashRestoreProvider({
       if (entries.length === 0) return;
       leaveSelections(entries.map(({ ref }) => ref));
       const ids = new Set(entries.map(({ ref }) => ref.id));
-      setRestored(
-        listed.flatMap((entry, at) =>
-          ids.has(entry.nodeId)
-            ? [
-                {
-                  key: entry.nodeId,
-                  row: entry,
-                  after: listed
-                    .slice(0, at)
-                    .map((each) => each.nodeId)
-                    .reverse(),
-                },
-              ]
-            : [],
-        ),
-      );
       append(entries, destination);
       markRestored(entries.map(({ ref }) => ref.id));
       if (listed.some((entry) => entry.kind === "mount" && ids.has(entry.nodeId))) {
@@ -147,11 +128,10 @@ export function DocumentTrashRestoreProvider({
   const value = useMemo(
     () => ({
       states,
-      restored,
       restore: (entries: readonly Restorable[]) => restore(entries),
       restoreInto: restore,
     }),
-    [states, restored, restore],
+    [states, restore],
   );
   return <RestoreContext.Provider value={value}>{children}</RestoreContext.Provider>;
 }
