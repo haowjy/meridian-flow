@@ -1,0 +1,32 @@
+{
+  "overwrite": true,
+  "docs": [
+    {
+      "uri": "manuscript/QA geometry/Reading room",
+      "file": "editor-geometry.md"
+    },
+    {
+      "uri": "manuscript/QA geometry/Ending code",
+      "text": "# Code\n\n```js\nconst tide = 1;\n```"
+    },
+    {
+      "uri": "manuscript/QA geometry/Ending diagram",
+      "text": "```mermaid\nflowchart LR\n  Pier --> Office\n```\n"
+    },
+    {
+      "uri": "manuscript/QA geometry/Ending table",
+      "text": "| Name | Time |\n| --- | --- |\n| Pier | Dawn |"
+    },
+    {
+      "uri": "manuscript/QA geometry/Ending rule",
+      "text": "Before the rule.\n\n---"
+    },
+    {
+      "uri": "manuscript/QA geometry/Ending figure",
+      "text": "![The pier](https://example.test/pier.png)"
+    }
+  ],
+  "thread": {
+    "title": "Geometry"
+  }
+}

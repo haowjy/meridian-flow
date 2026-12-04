@@ -21,3 +21,5 @@ Read the [address, view and write contracts](.context/CONTEXT.md) before changin
   [intake](uploads/.context/CONTEXT.md); chat uploads are flat and write no tree node.
 - Prepare standalone Copy sources before opening the command transaction. Extraction
   prepares under the source key instead, so its Copy and Trash entry cover the same subtree.
+
+Changing Agent files or document search? Run `pnpm test:probes agent-level-files grep-scale` with local Postgres and an owned mock stack.

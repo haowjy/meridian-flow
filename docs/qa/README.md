@@ -1,17 +1,19 @@
-# Runtime probes
+# QA checks
 
-These recipes record setups that are hard to reach in ordinary use. They do not certify a commit.
-Use an owned stack and database; discover the routes with `pnpm dev:urls`, pass `MF_SERVER_URL`
-to `./mf` explicitly, and drive the app in a named `agent-browser` session. `./mf` checks
-shared client and server behavior, not what the browser paints. Keep evidence in the active work item.
+Run repeatable checks with `pnpm test:probes <name>` from the repo root. The
+[probe folders](../../tools/qa/probes) are the command names. Start local
+Postgres with `pnpm dev:infra` for database probes. With no names, the runner
+selects only the baseline DB probes. `--all` adds opt-in probes; it skips probes
+that require a stack when this checkout has none. A named stack probe fails
+with setup instructions instead of skipping. Scope arguments to one probe with
+`--`, for example `pnpm test:probes block-changes-fuzz -- --seed 85`.
 
-## Automated checks
+Seed browser state with `./mf seed tools/mf/fixtures/<scenario>.json --json`.
+Use an owned stack (`LIVE_TEST_MODEL= MODEL_PROVIDER=mock pnpm dev`) and discover
+its addresses with `pnpm dev:urls`. Use a named browser session, and keep evidence
+in the work item. A CLI result does not show what the browser paints.
 
-`pnpm dev:infra` supplies local Postgres. `pnpm test:probes [name ...]` runs
-[`tools/qa/probes/`](../../tools/qa/probes) with disposable databases; no stack, browser or
-model is needed. See the [CI checks](../../tools/ci/README.md) for the boot and DB gates.
-
-## Manual recipes
+## Browser notes
 
 - [Browser memory across a reload](../../apps/app/.context/qa/browser-state-envelopes.md)
 - [Clicks outside the text](../../apps/app/src/core/editor/.context/qa/presses.md)
@@ -36,15 +38,10 @@ model is needed. See the [CI checks](../../tools/ci/README.md) for the boot and 
 - [Copy while source rooms are behind](../../apps/app/src/features/project/context/.context/qa/copy-browser.md)
 - [Drag a draft source while its identity changes](../../apps/app/src/features/project/context/.context/qa/drag-sources.md)
 - [A removed document takes no model write](../../apps/server/server/domains/collab/.context/qa/document-existence-admission.md)
-- [Kill or park a model edit without a live stack](../../apps/server/server/domains/collab/.context/qa/model-edit-crash.md)
 - [Tree edits that race a namesake or another press](../../apps/server/server/domains/collab/.context/qa/model-move-delete.md)
 - [Model Undo over retyped text](../../apps/server/server/domains/collab/.context/qa/model-revert.md)
 - [Work draft races and restore](../../apps/server/server/domains/collab/.context/qa/work-drafts.md)
-- [Room history compaction with lowered bounds](../../apps/server/server/domains/collab/rooms/.context/qa/history-compaction.md)
-- [Agent level files at scale](../../apps/server/server/domains/context/.context/qa/agent-level-files.md)
 - [Copy under concurrent source changes](../../apps/server/server/domains/context/.context/qa/copy-server.md)
-- [Search at vault scale and after a write](../../apps/server/server/domains/context/.context/qa/grep.md)
-- [Agent Save and spawned permission](../../apps/server/server/domains/packages/.context/qa/agents-through-mars.md)
 - [Package fetch limits and offline installation](../../apps/server/server/domains/packages/.context/qa/package-fetch.md)
 - [Durable questions](../../apps/server/server/domains/runtime/.context/qa/ask.md)
 - [Model changes while a reply is running](../../apps/server/server/domains/runtime/.context/qa/model-agent-actions.md)
@@ -58,22 +55,6 @@ model is needed. See the [CI checks](../../tools/ci/README.md) for the boot and 
 - [Drop a mention at a geometric boundary](mention-drop.md)
 - [Dragging selected tree rows](row-drag.md)
 - [Tree convergence across tabs](tree-sidebar.md)
-- [Agent writes with an interleaved editor](../../packages/agent-edit/.context/qa/loro-write.md)
-- [Seeded races across Draft, Live and Undo](../../packages/loro-prosemirror/.context/qa/block-changes-fuzz.md)
-- [Round trip through the shape and the binding](../../packages/loro-prosemirror/.context/qa/round-trip.md)
-- [Two editors exchanging delayed batches](../../packages/loro-prosemirror/.context/qa/two-editors.md)
-
-## Change grouping corpus
-
-Use the archived docs checkout's `archive/work/local-first-design/loro-build/gate/change-grouping/`
-directory as `corpus`. No model call is needed.
-
-```sh
-pnpm --filter @meridian/agent-edit exec tsx .context/qa/change-grouping.probe.ts "$corpus/chapters" "$corpus/rewrites"
-```
-
-Compare the number and size of change groups for each rewrite, and watch `doubles alone`: applying
-a group on its own should not show a sentence twice unless one input already did.
 
 ## Dev watcher: sibling installs
 
@@ -119,10 +100,8 @@ all prepared → `revealed_at` (<300 ms) separately. Record batch count and unre
 
 ## Project export
 
-Seed links across Manuscript and Knowledge, case-only sibling names, a binary image, two Works
-with Scratch and Uploads, and one No Work chat with Scratch. Seed
-`documents.metadata.properties` as `{"format":"yaml","text":"..."}`.
-Preview and then delete a disposable document or Work before downloading. The ZIP must omit
+Run `./mf seed tools/mf/fixtures/project-export.json`, then upload a binary image
+and attach files to the two Works in the browser. Preview and then delete a disposable document or Work before downloading. The ZIP must omit
 the deletion and its marker must count actual entries, not preview promises. Compare the image
 SHA-256, default vs opt-in Works, and relative links after extracting; look for an in-flight
 move only once per path.

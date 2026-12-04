@@ -27,3 +27,5 @@ package owns no Postgres, routes, auth or Project/Work concepts.
 - `./diff` loads in the browser and imports no host code.
 
 Contracts and architecture: [.context/CONTEXT.md](.context/CONTEXT.md).
+
+Changing document writes or review grouping? Run `pnpm test:probes loro-write change-grouping`.

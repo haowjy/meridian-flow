@@ -1,0 +1,17 @@
+{
+  "overwrite": true,
+  "docs": [
+    {
+      "uri": ".mars/agents/qa-invalid-first.md",
+      "text": "---\nname: qa-invalid-first\neffort: 7\n---\n\nInspect the opening.\n"
+    },
+    {
+      "uri": ".mars/agents/qa-invalid-second.md",
+      "text": "---\nname: qa-invalid-second\neffort: 7\n---\n\nInspect the opening.\n"
+    },
+    {
+      "uri": ".mars/agents/qa-model-fallback.md",
+      "text": "---\nname: QA model fallback\nmodels: [probe-missing, mock-llm-v1]\n---\n\nInspect the opening.\n"
+    }
+  ]
+}

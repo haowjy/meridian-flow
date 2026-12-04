@@ -1,0 +1,24 @@
+[
+  {
+    "toolCalls": [
+      {
+        "name": "ask_user",
+        "args": {
+          "questions": [
+            {
+              "question": "Which point of view should this scene use?",
+              "options": [
+                {
+                  "label": "First person",
+                  "description": "Keep the scene intimate.",
+                  "recommended": true
+                },
+                { "label": "Third person", "description": "Show more of the battlefield." }
+              ]
+            }
+          ]
+        }
+      }
+    ]
+  }
+]

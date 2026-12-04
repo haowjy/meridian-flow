@@ -58,8 +58,7 @@ origin as `MERIDIAN_APP_ORIGIN`; the deploy workflow passes the staging app's or
   at that point in the story. Real footage replaces its markup and
   [`product-placeholder.css`](src/features/landing/product-placeholder.css), and seeks in `createProductSlot`'s `set`.
 - Nothing here links to the app's `/`: signed out, that redirects back to this page.
-  Sign in goes to `/login`, Start writing to `/signup`. Recipe:
-  [signed-out redirects](.context/qa/signed-out-redirects.md).
+  Sign in goes to `/login`, Start writing to `/signup`. Check these in a browser: [signed-out redirects](.context/qa/signed-out-redirects.md).
 
 ## Legal and support pages
 

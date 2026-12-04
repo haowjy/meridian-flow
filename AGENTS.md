@@ -134,8 +134,10 @@ and Vitest details:
 [tools/ci/README.md](tools/ci/README.md).
 
 Keep no new test the user didn't ask for (`/testing`); propose one with the risk it guards.
-A test you keep asserts what the code produces, not mocks or call counts. Prefer probes
-in `.context/qa/` beside their code, indexed in [docs/qa](docs/qa/README.md). A `.context/` page that
+A test you keep asserts what the code produces, not mocks or call counts. Runnable checks live in `tools/qa/probes/`. New probes run by name or with `--all`, not in
+the default run. To reach a QA state, use a `./mf seed` scenario. Only browser checks stay
+as short notes in `.context/qa/` beside their code, indexed in [docs/qa](docs/qa/README.md).
+A `.context/` page that
 records a redesignable decision may name the tests that pin it; change the decision, change
 those tests.
 
@@ -157,7 +159,8 @@ one, the regressions the change could cause are exercised on the real system (`/
 PR body is reread against the final diff with evidence from that commit. Changes to the database,
 to prompt text that DB tests pin, or to the boot path also run `pnpm test:db`, `pnpm test:probes`
 and the relevant `pnpm smoke:*` command; `pnpm check` covers only the DB tests related to the
-change. The CI workflow is manual: dispatch it for a release or when the full net is wanted. When a
+change. The CI workflow is manual: dispatch it for a release or when the full net is wanted. Its DB job runs `pnpm test:probes --all`;
+probes that need a live mock stack run locally. When a
 check is added, removed or renamed, update this paragraph and the PR template's Verification
 section in the same change.
 

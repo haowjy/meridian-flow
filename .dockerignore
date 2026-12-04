@@ -13,5 +13,5 @@ tmp
 .data
 .mars
 .claude
-.context/qa
+tools/qa
 **/.DS_Store

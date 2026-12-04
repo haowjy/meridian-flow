@@ -1,0 +1,17 @@
+{
+  "thread": {
+    "title": "Streaming Markdown"
+  },
+  "messages": [
+    {
+      "text": "Show the scene.",
+      "mock": [
+        {
+          "text": "# Reading room\n\nCora placed the open book on the lectern and stood by the window. A slow, persistent rain tapped the glass while she waited for the lamps to come on in the empty square. The clock kept a separate account of the minutes.\n\nA second paragraph leaves room for a drop.\n\n- Open the doors\n  - Check the latch\n- [x] Light a lamp\n\nMove prose beside `inline code` or [a link](https://example.test).\n\n| Time | Place |\n| --- | --- |\n| Dawn | Pier |\n| Dusk | Office |\n\n```mermaid\nflowchart LR\n  Pier --> Office\n```\n",
+          "chunkSize": 4,
+          "chunkDelayMs": 60
+        }
+      ]
+    }
+  ]
+}

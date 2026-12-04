@@ -21,3 +21,5 @@ Terms: [Flow glossary](../../.context/glossary.md) and [product vocabulary](http
   other database work still running after it ends throws.
 - Read the [server contracts](.context/CONTEXT.md) for auth, transport and builds;
   use the [DB isolation policy](server/test-support/AGENTS.md) for tests.
+
+Changing how Agent Save reaches a hosted chat? Run `pnpm test:probes agents-through-mars-on-the-stack` on an owned mock stack.

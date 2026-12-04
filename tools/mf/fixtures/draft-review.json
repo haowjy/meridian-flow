@@ -1,0 +1,304 @@
+{
+  "overwrite": true,
+  "works": ["QA Review"],
+  "docs": [
+    {
+      "uri": "manuscript/QA Review/direct cell 1",
+      "file": "review-chapter.md"
+    },
+    {
+      "uri": "manuscript/QA Review/direct cell 2",
+      "file": "review-chapter.md"
+    },
+    {
+      "uri": "manuscript/QA Review/direct cell 3",
+      "file": "review-chapter.md"
+    },
+    {
+      "uri": "manuscript/QA Review/direct cell 4",
+      "file": "review-chapter.md"
+    },
+    {
+      "uri": "manuscript/QA Review/draft cell 1",
+      "file": "review-chapter.md"
+    },
+    {
+      "uri": "manuscript/QA Review/draft cell 2",
+      "file": "review-chapter.md"
+    },
+    {
+      "uri": "manuscript/QA Review/draft cell 3",
+      "file": "review-chapter.md"
+    },
+    {
+      "uri": "manuscript/QA Review/draft cell 4",
+      "file": "review-chapter.md"
+    }
+  ],
+  "threads": [
+    {
+      "title": "direct cell 1",
+      "work": "QA Review",
+      "writeMode": "direct",
+      "messages": [
+        {
+          "text": "Read the chapter.",
+          "mock": [
+            {
+              "toolCalls": [
+                {
+                  "name": "read",
+                  "args": {
+                    "path": "manuscript/QA Review/direct cell 1"
+                  }
+                }
+              ]
+            },
+            {
+              "text": "Read."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "title": "direct cell 2",
+      "work": "QA Review",
+      "writeMode": "direct",
+      "messages": [
+        {
+          "text": "Read the chapter.",
+          "mock": [
+            {
+              "toolCalls": [
+                {
+                  "name": "read",
+                  "args": {
+                    "path": "manuscript/QA Review/direct cell 2"
+                  }
+                }
+              ]
+            },
+            {
+              "text": "Read."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "title": "direct cell 3",
+      "work": "QA Review",
+      "writeMode": "direct",
+      "messages": [
+        {
+          "text": "Read the chapter.",
+          "mock": [
+            {
+              "toolCalls": [
+                {
+                  "name": "read",
+                  "args": {
+                    "path": "manuscript/QA Review/direct cell 3"
+                  }
+                }
+              ]
+            },
+            {
+              "text": "Read."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "title": "direct cell 4",
+      "work": "QA Review",
+      "writeMode": "direct",
+      "messages": [
+        {
+          "text": "Read the chapter.",
+          "mock": [
+            {
+              "toolCalls": [
+                {
+                  "name": "read",
+                  "args": {
+                    "path": "manuscript/QA Review/direct cell 4"
+                  }
+                }
+              ]
+            },
+            {
+              "text": "Read."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "title": "draft cell 1",
+      "work": "QA Review",
+      "writeMode": "draft",
+      "messages": [
+        {
+          "text": "Revise the paragraph.",
+          "mock": [
+            {
+              "toolCalls": [
+                {
+                  "name": "read",
+                  "args": {
+                    "path": "manuscript/QA Review/draft cell 1"
+                  }
+                }
+              ]
+            },
+            {
+              "toolCalls": [
+                {
+                  "name": "edit",
+                  "args": {
+                    "path": "manuscript/QA Review/draft cell 1",
+                    "edits": [
+                      {
+                        "oldText": "Paragraph A stood at the gate.",
+                        "newText": "Paragraph A opened the gate."
+                      }
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "text": "Revised."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "title": "draft cell 2",
+      "work": "QA Review",
+      "writeMode": "draft",
+      "messages": [
+        {
+          "text": "Revise the paragraph.",
+          "mock": [
+            {
+              "toolCalls": [
+                {
+                  "name": "read",
+                  "args": {
+                    "path": "manuscript/QA Review/draft cell 2"
+                  }
+                }
+              ]
+            },
+            {
+              "toolCalls": [
+                {
+                  "name": "edit",
+                  "args": {
+                    "path": "manuscript/QA Review/draft cell 2",
+                    "edits": [
+                      {
+                        "oldText": "Paragraph A stood at the gate.",
+                        "newText": "Paragraph A opened the gate."
+                      }
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "text": "Revised."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "title": "draft cell 3",
+      "work": "QA Review",
+      "writeMode": "draft",
+      "messages": [
+        {
+          "text": "Revise the paragraph.",
+          "mock": [
+            {
+              "toolCalls": [
+                {
+                  "name": "read",
+                  "args": {
+                    "path": "manuscript/QA Review/draft cell 3"
+                  }
+                }
+              ]
+            },
+            {
+              "toolCalls": [
+                {
+                  "name": "edit",
+                  "args": {
+                    "path": "manuscript/QA Review/draft cell 3",
+                    "edits": [
+                      {
+                        "oldText": "Paragraph A stood at the gate.",
+                        "newText": "Paragraph A opened the gate."
+                      }
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "text": "Revised."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "title": "draft cell 4",
+      "work": "QA Review",
+      "writeMode": "draft",
+      "messages": [
+        {
+          "text": "Revise the paragraph.",
+          "mock": [
+            {
+              "toolCalls": [
+                {
+                  "name": "read",
+                  "args": {
+                    "path": "manuscript/QA Review/draft cell 4"
+                  }
+                }
+              ]
+            },
+            {
+              "toolCalls": [
+                {
+                  "name": "edit",
+                  "args": {
+                    "path": "manuscript/QA Review/draft cell 4",
+                    "edits": [
+                      {
+                        "oldText": "Paragraph A stood at the gate.",
+                        "newText": "Paragraph A opened the gate."
+                      }
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "text": "Revised."
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}
