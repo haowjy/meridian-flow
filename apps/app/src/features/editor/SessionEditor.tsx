@@ -39,6 +39,12 @@ import { useCoarsePointer } from "@/hooks/use-coarse-pointer";
 import { focusIsFree } from "@/lib/focus-follow";
 import { cn } from "@/lib/utils";
 import {
+  EditorCommentActionsProvider,
+  EditorCommentsBar,
+  EditorCommentsLayer,
+  useEditorComments,
+} from "./comments";
+import {
   DocumentStateSlotHost,
   DocumentToolbarSlotHost,
   useToolbarTaken,
@@ -405,6 +411,19 @@ function ActiveSessionEditorView({
     signal: accountEpoch,
   });
 
+  const editorComments = useEditorComments({
+    editor,
+    scrollRef: scrollContainerRef,
+    projectId: projectId ?? null,
+    documentId,
+    draftId,
+    draftWorkId: draftId ? linkWorkId : null,
+    holderUri,
+    editable: effectiveEditable,
+    active,
+    schemaType: identity.schemaType,
+  });
+
   return (
     <EditorScopeProvider
       projectId={scope.projectId}
@@ -413,52 +432,89 @@ function ActiveSessionEditorView({
       workId={scope.workId}
       rootThreadId={scope.rootThreadId}
     >
-      <section className="meridian-editor-shell relative flex h-full min-h-0 flex-col">
-        <EditorCanvas
-          editor={editor}
-          active={active}
-          notices={
-            <>
-              <SchemaNotices fence={snapshot.schemaFence} />
-              {editor && extraNotices ? extraNotices(editor, effectiveEditable) : null}
-            </>
-          }
-          lead={editor && lead ? lead(editor, effectiveEditable) : null}
-          toolbar={
-            showToolbar ? (
-              <DocumentToolbar
-                editor={editor}
-                editable={effectiveEditable}
-                schemaType={identity.schemaType}
-                onUploadFigure={() => openImagePicker(editor, imageCaretTarget(editor))}
-                uploadAvailable={Boolean(projectId)}
-              />
-            ) : undefined
-          }
-          scrollRef={scrollContainerRef}
-        />
-        <div className="flex shrink-0 items-center justify-end gap-3 border-t border-border-subtle bg-paper px-4 py-1 text-xs text-muted-foreground empty:hidden">
-          {projectId && documentInTrash ? (
-            <InTrashStatus documentId={documentId} />
-          ) : (
-            <SyncStatus session={session} />
-          )}
-          {editor ? <WordCount editor={editor} /> : null}
-        </div>
-        <EditorChromeHost editor={editor} active={active} />
-        <span id={leaveHintId} hidden>
-          <Trans>Tab types a tab. To leave the document, press Escape, then Tab.</Trans>
-        </span>
-        <ProjectLinkRuntime
-          editor={editor}
-          documentId={documentId}
-          baseUri={holderUri}
-          index={linkableDocuments}
-          active={active}
-        />
-        <ImageIngressRuntime editor={editor} projectId={projectId} holderUri={holderUri} />
-        <FileDropRuntime editor={editor} documentId={documentId} holderUri={holderUri} />
-      </section>
+      <EditorCommentActionsProvider value={editorComments.actions}>
+        <section className="meridian-editor-shell relative flex h-full min-h-0 flex-col">
+          <EditorCanvas
+            editor={editor}
+            active={active}
+            notices={
+              <>
+                <SchemaNotices fence={snapshot.schemaFence} />
+                {editor && extraNotices ? extraNotices(editor, effectiveEditable) : null}
+              </>
+            }
+            lead={editor && lead ? lead(editor, effectiveEditable) : null}
+            toolbar={
+              showToolbar ? (
+                <DocumentToolbar
+                  editor={editor}
+                  editable={effectiveEditable}
+                  schemaType={identity.schemaType}
+                  onUploadFigure={() => openImagePicker(editor, imageCaretTarget(editor))}
+                  uploadAvailable={Boolean(projectId)}
+                />
+              ) : undefined
+            }
+            commentsBar={
+              editorComments.isDocument && projectId ? (
+                <EditorCommentsBar
+                  projectId={projectId}
+                  documentId={documentId}
+                  draftId={draftId}
+                  draftWorkId={draftId ? linkWorkId : null}
+                  comments={editorComments.comments}
+                  showComments={editorComments.showComments}
+                  onToggleShowComments={editorComments.toggleShowComments}
+                  showResolved={editorComments.showResolved}
+                  onToggleShowResolved={editorComments.toggleShowResolved}
+                  canComment={editorComments.canComment}
+                />
+              ) : null
+            }
+            commentsOverlay={
+              editorComments.isDocument && projectId && editor && active ? (
+                <EditorCommentsLayer
+                  editor={editor}
+                  scrollRef={scrollContainerRef}
+                  projectId={projectId}
+                  documentId={documentId}
+                  draftId={draftId}
+                  draftWorkId={draftId ? linkWorkId : null}
+                  comments={editorComments.comments}
+                  showComments={editorComments.showComments}
+                  showResolved={editorComments.showResolved}
+                  canComment={editorComments.canComment}
+                  composer={editorComments.composer}
+                  onCloseComposer={editorComments.closeComposer}
+                  onEnsureShowComments={() => editorComments.setShowComments(true)}
+                />
+              ) : null
+            }
+            scrollRef={scrollContainerRef}
+          />
+          <div className="flex shrink-0 items-center justify-end gap-3 border-t border-border-subtle bg-paper px-4 py-1 text-xs text-muted-foreground empty:hidden">
+            {projectId && documentInTrash ? (
+              <InTrashStatus documentId={documentId} />
+            ) : (
+              <SyncStatus session={session} />
+            )}
+            {editor ? <WordCount editor={editor} /> : null}
+          </div>
+          <EditorChromeHost editor={editor} active={active} />
+          <span id={leaveHintId} hidden>
+            <Trans>Tab types a tab. To leave the document, press Escape, then Tab.</Trans>
+          </span>
+          <ProjectLinkRuntime
+            editor={editor}
+            documentId={documentId}
+            baseUri={holderUri}
+            index={linkableDocuments}
+            active={active}
+          />
+          <ImageIngressRuntime editor={editor} projectId={projectId} holderUri={holderUri} />
+          <FileDropRuntime editor={editor} documentId={documentId} holderUri={holderUri} />
+        </section>
+      </EditorCommentActionsProvider>
     </EditorScopeProvider>
   );
 }
@@ -486,6 +542,8 @@ function EditorCanvas({
   notices,
   lead,
   toolbar,
+  commentsBar,
+  commentsOverlay,
   scrollRef,
   onScroll,
 }: {
@@ -494,6 +552,8 @@ function EditorCanvas({
   notices?: ReactNode;
   lead?: ReactNode;
   toolbar?: ReactNode;
+  commentsBar?: ReactNode;
+  commentsOverlay?: ReactNode;
   scrollRef?: RefObject<HTMLDivElement | null>;
   onScroll?: UIEventHandler<HTMLDivElement>;
 }) {
@@ -514,7 +574,14 @@ function EditorCanvas({
       toolbar={toolbar}
       toolbarHeld={taken ? <DocumentToolbarSlotHost /> : null}
       toolbarTone={taken ? toolbarTone : null}
-      toolbarTrailing={active ? <DocumentStateSlotHost /> : null}
+      toolbarTrailing={
+        active ? (
+          <div className="flex min-w-0 items-center gap-2">
+            {commentsBar}
+            <DocumentStateSlotHost />
+          </div>
+        ) : null
+      }
       textCursor={editor !== null}
       scrollRef={scrollRef}
       scrollClassName="meridian-editor main-pane"
@@ -531,6 +598,7 @@ function EditorCanvas({
       ) : (
         <DelayedContentSkeleton />
       )}
+      {commentsOverlay}
     </EditorSurfaceFrame>
   );
 }

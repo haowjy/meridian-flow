@@ -63,6 +63,8 @@ type SideView = {
   browseFolder: BrowseFolderTarget | null;
   openFolder: (folderId: string) => void;
   clearBrowseFolder: () => void;
+  openSideDocument: (documentId: string, workId?: string) => void;
+  clearSideDocument: () => void;
   place: Place;
   descriptions: Descriptions;
 };
@@ -234,11 +236,14 @@ export function SideViewProvider({
   const accountId = useAccountId();
   const lastShownChatId = useLastShownChat(accountId, projectId);
   const documentSlot = useLastShownDocument(accountId, projectId);
-  const descriptions = useDescriptions(projectId, documentSlot?.documentId ?? null);
+  const [sideDocument, setSideDocument] = useState<Describing | null>(null);
+  const activeSideDocumentId = sideDocument?.documentId ?? documentSlot?.documentId ?? null;
+  const descriptions = useDescriptions(projectId, activeSideDocumentId);
   const resolution = resolveSide({
     main,
     chatSlot: lastShownChatId,
     documentSlot,
+    sideDocument,
     describe: descriptions.read,
   });
   const describing = resolution.kind === "pending" ? resolution.describing : null;
@@ -286,6 +291,12 @@ export function SideViewProvider({
   const mainRef = useRef(main);
   mainRef.current = main;
   const clearBrowseFolder = useCallback(() => setBrowseFolder(null), []);
+  const openSideDocument = useCallback((documentId: string, workId?: string) => {
+    setBrowseFolder(null);
+    setSideDocument(workId ? { documentId, workId } : { documentId });
+    setRevealed((count) => count + 1);
+  }, []);
+  const clearSideDocument = useCallback(() => setSideDocument(null), []);
   const openFolder = useCallback(
     (folderId: string) => {
       if (!phone && mainMode(mainRef.current) === "chat") {
@@ -315,7 +326,10 @@ export function SideViewProvider({
           ...(draft?.review ? { review: draft.review } : {}),
           ...(draft?.review && draft.changeId ? { changeId: draft.changeId } : {}),
         });
-      } else writeLastShownChat(accountId, projectId, item.chatId);
+      } else {
+        setSideDocument(null);
+        writeLastShownChat(accountId, projectId, item.chatId);
+      }
       setRevealed((count) => count + 1);
       return pane;
     },
@@ -332,6 +346,8 @@ export function SideViewProvider({
       browseFolder,
       openFolder,
       clearBrowseFolder,
+      openSideDocument,
+      clearSideDocument,
       place,
       descriptions,
     }),
@@ -345,6 +361,8 @@ export function SideViewProvider({
       browseFolder,
       openFolder,
       clearBrowseFolder,
+      openSideDocument,
+      clearSideDocument,
       place,
       descriptions,
     ],
@@ -439,4 +457,14 @@ export function useClearBrowseFolder(): () => void {
 
 export function useOptionalOpenProjectFolder(): ((folderId: string) => void) | undefined {
   return useContext(SideViewContext)?.openFolder;
+}
+
+export function useOptionalOpenSideDocument():
+  | ((documentId: string, workId?: string) => void)
+  | undefined {
+  return useContext(SideViewContext)?.openSideDocument;
+}
+
+export function useOptionalClearSideDocument(): (() => void) | undefined {
+  return useContext(SideViewContext)?.clearSideDocument;
 }

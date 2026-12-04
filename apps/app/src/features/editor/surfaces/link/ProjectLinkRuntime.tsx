@@ -23,7 +23,10 @@ import {
 } from "@/features/project/context/open-project-document";
 import { useLinkPlacement } from "@/features/project/review-launch";
 import { useOpenContextRoute } from "@/features/project/routing/ProjectNavigationContext";
-import { useOptionalOpenProjectFolder } from "@/features/project/side/SideView";
+import {
+  useOptionalOpenProjectFolder,
+  useOptionalOpenSideDocument,
+} from "@/features/project/side/SideView";
 
 import { useEditorScope } from "../../editor-scope";
 
@@ -34,11 +37,22 @@ export function useEditorLinkDestination(): LinkDestination {
     (mountAlias ? consumingProject : projectId) ?? undefined,
   );
   const openRoute = useOpenContextRoute();
+  const openSideDocument = useOptionalOpenSideDocument();
   const openLive = useCallback(
     async (
       document: LinkDocumentRef,
       placeBeside?: () => boolean,
     ): Promise<OpenDocumentOutcome> => {
+      if (
+        document.note &&
+        openSideDocument &&
+        !mountAlias &&
+        !document.trashed &&
+        !document.crossSpace
+      ) {
+        openSideDocument(document.documentId, workId ?? undefined);
+        return { kind: "committed", documentId: document.documentId };
+      }
       if (mountAlias && document.spacePath && openRoute) {
         const path = document.spacePath.replace(/^\/+/, "");
         if (!visibleMountedPath(path)) return { kind: "refused", reason: "gone" };
@@ -63,7 +77,7 @@ export function useEditorLinkDestination(): LinkDestination {
         workId: workId ?? undefined,
       });
     },
-    [mountAlias, openDocument, openRoute, workId],
+    [mountAlias, openDocument, openRoute, openSideDocument, workId],
   );
   const place = useLinkPlacement(projectId, draftId ?? null);
   return useCallback<LinkDestination>(

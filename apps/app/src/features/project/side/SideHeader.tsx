@@ -17,8 +17,13 @@ import { BandIconButton } from "../shell/BandIconButton";
 import { PaneHeader } from "../shell/PaneHeader";
 import { PanelToggleSpacer } from "../shell/PanelToggleButton";
 import { SidePicker } from "./SidePicker";
-import { useClearBrowseFolder, useSideItem } from "./SideView";
-import type { SideFailure } from "./side-item";
+import {
+  useClearBrowseFolder,
+  useMainForSide,
+  useOptionalClearSideDocument,
+  useSideItem,
+} from "./SideView";
+import { mainMode, type SideFailure } from "./side-item";
 
 export function useSideChatName(projectId: string, chatId: string | null): string {
   const title = useChatTitle(projectId, chatId);
@@ -85,6 +90,9 @@ export function SideDocumentHeader({
 }) {
   const accountId = useAccountId();
   const clearBrowseFolder = useClearBrowseFolder();
+  const clearSideDocument = useOptionalClearSideDocument();
+  const main = useMainForSide();
+  const besideDocument = mainMode(main) === "document";
   const Icon = fileKindIcon(document.name);
   return (
     <SideBand
@@ -92,17 +100,22 @@ export function SideDocumentHeader({
       name={document.name}
       icon={<Icon aria-hidden className="size-3.5 shrink-0 text-muted-foreground" />}
       leading={
-        <BandIconButton
-          label={t`Browse files`}
-          onClick={() => {
-            clearBrowseFolder();
-            writeLastShownDocument(accountId, projectId, null);
-          }}
-        >
-          <Home aria-hidden />
-        </BandIconButton>
+        besideDocument ? undefined : (
+          <BandIconButton
+            label={t`Browse files`}
+            onClick={() => {
+              clearBrowseFolder();
+              writeLastShownDocument(accountId, projectId, null);
+            }}
+          >
+            <Home aria-hidden />
+          </BandIconButton>
+        )
       }
-      onOpenInMain={onOpenInMain}
+      onOpenInMain={() => {
+        clearSideDocument?.();
+        onOpenInMain();
+      }}
     />
   );
 }

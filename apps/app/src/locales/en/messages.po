@@ -301,6 +301,11 @@ msgstr "{0} stopped"
 msgid "{0} tok/s"
 msgstr "{0} tok/s"
 
+#. placeholder {0}: unlinked.length
+#: src/features/editor/comments/EditorCommentsBar.tsx
+msgid "{0} unlinked"
+msgstr "{0} unlinked"
+
 #. placeholder {0}: upload.name
 #: src/client/chat-submissions/composer-document.ts
 msgid "{0}: {message}. Click to retry, or remove it to send."
@@ -911,6 +916,10 @@ msgstr "Add {name} to your message"
 msgid "Add a caption"
 msgstr "Add a caption"
 
+#: src/features/editor/comments/EditorCommentsLayer.tsx
+msgid "Add a comment…"
+msgstr "Add a comment…"
+
 #: src/features/connections/AddConnectionForm.tsx
 msgid "Add a connection"
 msgstr "Add a connection"
@@ -935,6 +944,11 @@ msgstr "Add Agent"
 #: src/features/editor/surfaces/table/table-copy.ts
 msgid "Add column"
 msgstr "Add column"
+
+#: src/features/editor/surfaces/formatting/FormattingMenu.tsx
+#: src/features/editor/surfaces/toolbar/DocumentToolbar.tsx
+msgid "Add comment"
+msgstr "Add comment"
 
 #: src/features/public-outputs/PublicCommentsPanel.tsx
 msgid "Add comment…"
@@ -1286,6 +1300,11 @@ msgstr "At least {matches} results in {inDocuments}"
 msgid "Attach file"
 msgstr "Attach file"
 
+#: src/features/editor/surfaces/formatting/FormattingMenu.tsx
+#: src/features/editor/surfaces/toolbar/DocumentToolbar.tsx
+msgid "Attach note"
+msgstr "Attach note"
+
 #: src/features/project/shell/sidebar/AttachSpaceDialog.tsx
 msgid "Attach space"
 msgstr "Attach space"
@@ -1583,11 +1602,13 @@ msgstr "Can't restore all of these"
 msgid "Can't restore into {destinationName}"
 msgstr "Can't restore into {destinationName}"
 
+#: src/components/comments/CommentCard.tsx
 #: src/features/agents/AgentImportDialog.tsx
 #: src/features/connections/AddConnectionForm.tsx
 #: src/features/connections/ConnectionPanel.tsx
 #: src/features/connections/ToolChooser.tsx
 #: src/features/creation/CreationDialog.tsx
+#: src/features/editor/comments/EditorCommentsLayer.tsx
 #: src/features/editor/surfaces/link/LinkForm.tsx
 #: src/features/export/ExportProjectDialog.tsx
 #: src/features/links/FollowOutcomeContent.tsx
@@ -1886,6 +1907,7 @@ msgid "Clipboard unavailable"
 msgstr "Clipboard unavailable"
 
 #: src/components/app/ViewerDialog.tsx
+#: src/components/comments/CommentCard.tsx
 #: src/components/ui/dialog.tsx
 #: src/components/ui/sheet.tsx
 #: src/features/agents/AgentImportDialog.tsx
@@ -1984,13 +2006,22 @@ msgstr "Commands"
 msgid "Commands aren't run in Flow"
 msgstr "Commands aren't run in Flow"
 
+#: src/features/editor/comments/EditorCommentsLayer.tsx
 #: src/features/public-outputs/EditorialReader.tsx
 msgid "Comment"
 msgstr "Comment"
 
+#: src/features/editor/comments/CommentThreadCard.tsx
+msgid "Comment deleted"
+msgstr "Comment deleted"
+
 #: src/features/project/context/DocumentIdentityBar.tsx
 msgid "Comment only"
 msgstr "Comment only"
+
+#: src/features/editor/comments/EditorCommentsLayer.tsx
+msgid "Comment thread"
+msgstr "Comment thread"
 
 #: src/lib/space-role.ts
 msgid "Commenter"
@@ -2186,6 +2217,10 @@ msgstr "Copying…"
 msgid "Couldn’t accept invite."
 msgstr "Couldn’t accept invite."
 
+#: src/features/editor/comments/EditorCommentsLayer.tsx
+msgid "Couldn't add comment"
+msgstr "Couldn't add comment"
+
 #: src/features/connections/ConnectionsSection.tsx
 msgid "Couldn't add the connection."
 msgstr "Couldn't add the connection."
@@ -2202,6 +2237,10 @@ msgstr "Couldn't apply"
 #: src/features/chat/tool-renderers.tsx
 msgid "Couldn't ask a question"
 msgstr "Couldn't ask a question"
+
+#: src/features/editor/comments/useEditorComments.ts
+msgid "Couldn't attach note"
+msgstr "Couldn't attach note"
 
 #: src/features/project/shell/sidebar/AttachSpaceDialog.tsx
 msgid "Couldn't attach space."
@@ -2258,6 +2297,10 @@ msgstr "Couldn't create invite"
 msgid "Couldn't create link"
 msgstr "Couldn't create link"
 
+#: src/features/editor/comments/useEditorComments.ts
+msgid "Couldn't create note"
+msgstr "Couldn't create note"
+
 #: src/features/outputs/CreateOutputDialog.tsx
 msgid "Couldn't create output."
 msgstr "Couldn't create output."
@@ -2271,6 +2314,7 @@ msgid "Couldn’t create this Work."
 msgstr "Couldn’t create this Work."
 
 #: src/features/chat/command-descriptor.ts
+#: src/features/editor/comments/CommentThreadCard.tsx
 #: src/features/project/shell/sidebar/ChatsBody.tsx
 msgid "Couldn't delete"
 msgstr "Couldn't delete"
@@ -2626,7 +2670,12 @@ msgstr "Couldn't rename this chat"
 msgid "Couldn’t rename this Work"
 msgstr "Couldn’t rename this Work"
 
+#: src/features/editor/comments/CommentThreadCard.tsx
+msgid "Couldn't reply"
+msgstr "Couldn't reply"
+
 #: src/features/chat/command-descriptor.ts
+#: src/features/editor/comments/CommentThreadCard.tsx
 #: src/features/project/shell/sidebar/ChatsBody.tsx
 msgid "Couldn't restore"
 msgstr "Couldn't restore"
@@ -2806,6 +2855,7 @@ msgid "Couldn’t unpin {title}"
 msgstr "Couldn’t unpin {title}"
 
 #: src/features/chat/ThreadVisibilityToggle.tsx
+#: src/features/editor/comments/CommentThreadCard.tsx
 #: src/features/outputs/OutputCommentsTab.tsx
 #: src/features/project/shell/sidebar/AttachedSpacesSource.tsx
 msgid "Couldn't update"
@@ -2970,6 +3020,10 @@ msgstr "Delete all"
 #: src/features/editor/surfaces/table/table-copy.ts
 msgid "Delete column"
 msgstr "Delete column"
+
+#: src/components/comments/CommentCard.tsx
+msgid "Delete comment"
+msgstr "Delete comment"
 
 #: src/features/draft-review/DraftSwitcher.tsx
 msgid "Delete draft"
@@ -3190,6 +3244,15 @@ msgstr "Display text"
 #: src/features/editor/surfaces/slash/slash-catalog-copy.ts
 msgid "Divider"
 msgstr "Divider"
+
+#: src/features/editor/comments/CommentThreadCard.tsx
+#: src/features/editor/comments/EditorCommentsLayer.tsx
+msgid "Document comment"
+msgstr "Document comment"
+
+#: src/features/editor/comments/EditorCommentsLayer.tsx
+msgid "Document comments"
+msgstr "Document comments"
 
 #: src/features/project/context/IdentityPlacementField.tsx
 msgid "Document name and location"
@@ -3849,6 +3912,14 @@ msgstr "Hidden file."
 msgid "Hide"
 msgstr "Hide"
 
+#: src/features/editor/comments/EditorCommentsBar.tsx
+msgid "Hide comments ({openCount})"
+msgstr "Hide comments ({openCount})"
+
+#: src/features/editor/comments/EditorCommentsBar.tsx
+msgid "Hide resolved"
+msgstr "Hide resolved"
+
 #: src/features/editor/surfaces/objects/ObjectLightbox.tsx
 msgid "Hide source"
 msgstr "Hide source"
@@ -4410,6 +4481,7 @@ msgstr "Loading Works…"
 #: src/features/agents/AgentFileDialog.tsx
 #: src/features/agents/SavedDiffDialog.tsx
 #: src/features/billing/UsageCard.tsx
+#: src/features/editor/surfaces/toolbar/DocumentToolbar.tsx
 #: src/features/project/context/FolderMenu.tsx
 #: src/features/project/shell/sidebar/AttachedSpacesSource.tsx
 #: src/features/project/shell/sidebar/ChatsBody.tsx
@@ -4806,6 +4878,10 @@ msgstr "New Agent or skill"
 #: src/features/project/side/SidePicker.tsx
 msgid "New chat"
 msgstr "New chat"
+
+#: src/features/editor/comments/EditorCommentsLayer.tsx
+msgid "New comment"
+msgstr "New comment"
 
 #: src/features/project/shell/MainTabStrip.tsx
 #: src/features/project/side/DocumentChoices.tsx
@@ -5292,6 +5368,7 @@ msgstr "Only when asked for"
 msgid "Only you can see this chat"
 msgstr "Only you can see this chat"
 
+#: src/components/comments/CommentCard.tsx
 #: src/features/agents/AgentImportDialog.tsx
 #: src/features/outputs/output-labels.ts
 #: src/features/outputs/OutputCommentsTab.tsx
@@ -5546,6 +5623,10 @@ msgstr "Partial result"
 #: src/features/editor/PassageNotice.tsx
 msgid "Passage changed"
 msgstr "Passage changed"
+
+#: src/features/editor/comments/CommentThreadCard.tsx
+msgid "Passage deleted"
+msgstr "Passage deleted"
 
 #: src/features/editor/surfaces/formatting/formatting-copy.ts
 msgid "Paste"
@@ -6056,9 +6137,13 @@ msgstr "Renews on {date}"
 msgid "Renews yearly until you cancel."
 msgstr "Renews yearly until you cancel."
 
-#: src/features/outputs/OutputCommentsTab.tsx
+#: src/components/comments/CommentCard.tsx
 msgid "Reopen"
 msgstr "Reopen"
+
+#: src/components/comments/CommentCard.tsx
+msgid "Reopen comment"
+msgstr "Reopen comment"
 
 #: src/features/connections/ConnectionPanel.tsx
 msgid "Replace"
@@ -6089,6 +6174,7 @@ msgstr "Replaced by this space's own {0}"
 msgid "Replied in chat"
 msgstr "Replied in chat"
 
+#: src/components/comments/CommentCard.tsx
 #: src/features/chat/mcp-renderers.tsx
 #: src/features/public-outputs/PublicCommentsPanel.tsx
 msgid "Reply"
@@ -6154,10 +6240,15 @@ msgstr "Resize side panel"
 msgid "Resize sidebar"
 msgstr "Resize sidebar"
 
-#: src/features/outputs/OutputCommentsTab.tsx
+#: src/components/comments/CommentCard.tsx
 msgid "Resolve"
 msgstr "Resolve"
 
+#: src/components/comments/CommentCard.tsx
+msgid "Resolve comment"
+msgstr "Resolve comment"
+
+#: src/components/comments/CommentCard.tsx
 #: src/features/outputs/output-labels.ts
 #: src/features/outputs/OutputCommentsTab.tsx
 msgid "Resolved"
@@ -6781,6 +6872,10 @@ msgstr "Show {sheetName}"
 msgid "Show all"
 msgstr "Show all"
 
+#: src/features/editor/comments/EditorCommentsBar.tsx
+msgid "Show comments ({openCount})"
+msgstr "Show comments ({openCount})"
+
 #: src/features/draft-review/ReviewBar.tsx
 msgid "Show inline"
 msgstr "Show inline"
@@ -6801,6 +6896,10 @@ msgstr "Show Markdown"
 #: src/features/project/work/WorkGoal.tsx
 msgid "Show more"
 msgstr "Show more"
+
+#: src/features/editor/comments/EditorCommentsBar.tsx
+msgid "Show resolved"
+msgstr "Show resolved"
 
 #: src/features/draft-review/ReviewBar.tsx
 msgid "Show side by side"
@@ -7917,6 +8016,10 @@ msgstr "ul"
 msgid "Unable to render diagram"
 msgstr "Unable to render diagram"
 
+#: src/features/editor/comments/CommentThreadCard.tsx
+msgid "Unanchored"
+msgstr "Unanchored"
+
 #: src/features/project/work/EndedWorkNotice.tsx
 #: src/features/project/work/WorkActionsMenu.tsx
 msgid "Unarchive"
@@ -7958,6 +8061,7 @@ msgstr "Undid"
 #: src/features/chat/UndoCell.tsx
 #: src/features/connections/ConnectionRow.tsx
 #: src/features/draft-review/CommandNotice.tsx
+#: src/features/editor/comments/CommentThreadCard.tsx
 #: src/features/editor/surfaces/toolbar/toolbar-copy.ts
 #: src/features/project/shell/sidebar/ChatsBody.tsx
 #: src/features/project/work/WorkCollection.tsx
@@ -8026,6 +8130,10 @@ msgstr "Unknown"
 #: src/features/chat/tool-failure.tsx
 msgid "Unknown tool"
 msgstr "Unknown tool"
+
+#: src/features/editor/comments/EditorCommentsBar.tsx
+msgid "Unlinked comments"
+msgstr "Unlinked comments"
 
 #: src/features/outputs/output-labels.ts
 msgid "Unlisted"
@@ -8304,6 +8412,11 @@ msgstr "Video export"
 msgid "View and edit the underlying Markdown file (YAML settings and instructions)"
 msgstr "View and edit the underlying Markdown file (YAML settings and instructions)"
 
+#. placeholder {0}: group.commentIds.length
+#: src/features/editor/comments/EditorCommentsLayer.tsx
+msgid "View comments ({0})"
+msgstr "View comments ({0})"
+
 #: src/features/agents/AgentPicker.tsx
 #: src/features/agents/ThreadAgentDefinition.tsx
 msgid "View definition"
@@ -8498,6 +8611,10 @@ msgstr "Wrap lines"
 #: src/features/project/shell/MainModeSwitch.tsx
 msgid "Write"
 msgstr "Write"
+
+#: src/components/comments/CommentCard.tsx
+msgid "Write a reply…"
+msgstr "Write a reply…"
 
 #: src/features/chat/composer/placeholders.ts
 msgid "Write away"
