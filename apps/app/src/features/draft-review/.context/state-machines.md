@@ -36,10 +36,9 @@ stateDiagram-v2
 ## A press's Undo
 
 The command driver owns delivery. After settlement,
-`PressEntry` (`client/draft-commands/press-history.ts`) holds the press's command id and one step on the sidebar's Undo
-stack while it is in force (`PressStep`, `core/project-tree/tree-undo.ts`). Each way to take
-the press back calls `undo()`: the notice or row's Undo, the card's Redo for a reply Undo, or
-Ctrl+Z in the sidebar or editor. A press while one is out hears the same answer, and `undoing`
+`PressEntry` (`client/draft-commands/press-history.ts`) holds the press's command id. Its
+`undo()` is shared by the result notice on the surface that pressed, the card's Redo for a
+reply Undo, and Ctrl+Z in the editor. The sidebar tree history does not hold presses. A press while one is out hears the same answer, and `undoing`
 says one is out.
 
 The editor's Ctrl+Z gets its step (`EditorPressStep`) when the press is made, on every editor open
@@ -51,7 +50,7 @@ stateDiagram-v2
   [*] --> sent: a press (the editor step is pushed)
   sent --> [*]: it took nothing (the editor step leaves)
   sent --> in_force: the press changed something
-  in_force --> pressed: an Undo
+  in_force --> pressed: Undo from the result notice or editor (Redo on a reply card)
   pressed --> in_force: no successful unpress answer (a brief toast; the editor step comes back)
   pressed --> ended: unpress settled, including skipped lists
   ended --> [*]
@@ -59,7 +58,7 @@ stateDiagram-v2
 
 - **The Undo is the press's `unpress`**, once: the server takes back that press's records
   on usable lists only. When it skips a Space, a brief notice says why and the step still ends.
-- **Ended anywhere, the steps go together**: taken back from the sidebar or a notice, the editor's
+- **Ended anywhere, the steps go together**: taken back from a notice, the editor's
   step leaves too; one Ctrl+Z took back stays for Redo.
 - `owner.presses` holds every entry; the owner ends them when the account closes.
 
@@ -88,8 +87,8 @@ stateDiagram-v2
 Skipped Spaces do not change these transitions. The card shows the
 shared result notice for Undo or Redo, even when every list was skipped.
 
-Apply and Discard Undo seats are only in the original tab. Reply Redo
-survives reload because the receipt names the server command, not a seat.
+Apply and Discard Undo is only in the original tab. Reply Redo survives reload
+because the receipt names the server command.
 
 The pattern:
 [a command that may have landed](../../../../../../.context/state-machines/command-that-may-have-landed.md).

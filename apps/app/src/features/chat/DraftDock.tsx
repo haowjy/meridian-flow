@@ -2,12 +2,7 @@ import { t } from "@lingui/core/macro";
 import { Plural, Trans } from "@lingui/react/macro";
 import { useRef, useState } from "react";
 import { FoldToggle } from "@/components/ui/fold-toggle";
-import {
-  DraftNoticeLine,
-  noticeAction,
-  useDraftNotice,
-  useDraftNoticeWords,
-} from "@/features/draft-review/CommandNotice";
+import { DraftNoticeLine, noticeAction } from "@/features/draft-review/CommandNotice";
 import { DraftFileRow } from "@/features/draft-review/DraftFileRow";
 import { ReviewActions } from "@/features/draft-review/ReviewActions";
 import { hasApply } from "@/features/draft-review/tree-line";
@@ -18,7 +13,6 @@ import type { DraftDockModel } from "./useDraftDock";
 export function DraftDock({ dock }: { dock: DraftDockModel }) {
   const [expanded, setExpanded] = useState(false);
   const touch = useCoarsePointer();
-  const words = useDraftNoticeWords(useDraftNotice(dock.draftId));
 
   const root = useRef<HTMLDivElement>(null);
   useFocusSuccession(root, dock.mounted, noticeAction);
@@ -95,7 +89,6 @@ export function DraftDock({ dock }: { dock: DraftDockModel }) {
               canDiscard={file.canDiscard}
               controller={dock.controller}
               touch={touch}
-              notice={words.word(file.documentId)}
             />
           ))}
         </ul>

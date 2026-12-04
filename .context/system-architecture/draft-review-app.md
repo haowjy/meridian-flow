@@ -17,7 +17,6 @@ flowchart LR
   command-owner["DraftCommandOwner<br/><small>holds the tab's history and notices</small>"]:::module
   press-entry["PressEntry<br/><small>shares one Undo across controls</small>"]:::module
   editor-seat["Editor history<br/><small>puts typing and presses in order</small>"]:::module
-  tree-seat["Tree history<br/><small>offers list-local Ctrl+Z</small>"]:::module
   notices["Notices<br/><small>show what went through</small>"]:::module
   composer -->|"1. submits a draft decision"| controller
   controller -->|"2. queues press"| press-request
@@ -27,7 +26,6 @@ flowchart LR
   page-review -->|"submits a chapter or block decision"| controller
   command-owner -.->|"keeps the entry in its set"| press-entry
   press-entry -.->|"ends the editor step"| editor-seat
-  press-entry -.->|"seats one Undo callback"| tree-seat
   controller -->|"shows outcome and Undo"| notices
   %% at composer 0 0
   %% at changes 205 0
@@ -38,7 +36,6 @@ flowchart LR
   %% at command-owner 200 350
   %% at press-entry 510 275
   %% at editor-seat 810 235
-  %% at tree-seat 810 415
   %% at notices 510 455
 ```
 
@@ -83,7 +80,7 @@ Shows the document alongside the Live text it differs from.
 
 Turns a review action into a server press and attaches its history.
 
-`reviewPressAction` builds the request from the chosen scope and Space list. A document's list ID can be supplied explicitly; otherwise the server locates it. No review snapshot travels with the request. `usePressCommands` refreshes draft reads after settlement. It chooses where notices appear; the history module attaches editor and tree steps. Four instances own their own surface, list and tree context, but all use the same `DraftCommandOwner`.
+`reviewPressAction` builds the request from the chosen scope and Space list. A document's list ID can be supplied explicitly; otherwise the server locates it. No review snapshot travels with the request. `usePressCommands` refreshes draft reads after settlement. It chooses where notices appear; the history module attaches editor steps. Four instances own their own surface, list and tree context, but all use the same `DraftCommandOwner`.
 
 - Kind: module
 - Paths: `apps/app/src/features/draft-review/usePressCommands.ts`, `apps/app/src/client/query/press-commands.ts`
@@ -104,7 +101,7 @@ Each command holds a lane per draft. The driver's gate waits for scoped room ack
 Holds press entries and notices for the account.
 
 The card reads its Redo command ID from the server and shares any local
-entry with the editor and sidebar. After reload, the card can take back
+entry with the editor. After reload, the card can take back
 that command without recreating the earlier tab's history.
 
 - Kind: module
@@ -130,23 +127,14 @@ Puts the press into each relevant open editor's Undo history.
 - Kind: module
 - Paths: `apps/app/src/client/draft-commands/press-history.ts`, `apps/app/src/core/editor/chrome/track-press.ts`
 
-## tree-seat
-
-Puts a `PressStep` on the relevant tree list's local Undo stack.
-
-The controller's seat inserts the shared Undo callback when the press lands and drops it when the entry ends. The tree list's connection state is separate from this local history.
-
-- Kind: module
-- Paths: `apps/app/src/core/project-tree/tree-undo.ts`
-- Machines: [List connection](../../apps/app/src/core/tree-list/.context/state-machines.md#list-connection)
-
 ## notices
 
 Show the result on the surface that started the press.
 
 A partial result names skipped Spaces. A reply's notice stays on its card,
 even if nothing went through. For other presses, an all-skipped result shows
-a brief failure pill. Notice and row Undo, card Redo, and editor or tree Undo share the entry, but render their controls separately.
+a brief failure pill. Changes shows its result separately from pending rows, which never carry the press's Undo.
+The result notice, editor Undo, and card Redo call the shared entry.
 
 - Kind: module
-- Paths: `apps/app/src/client/draft-commands/draft-notices.ts`, `apps/app/src/features/draft-review/CommandNotice.tsx`, `apps/app/src/features/draft-review/DraftFileRow.tsx`
+- Paths: `apps/app/src/client/draft-commands/draft-notices.ts`, `apps/app/src/features/draft-review/CommandNotice.tsx`, `apps/app/src/features/project/shell/sidebar/ChangesSource.tsx`

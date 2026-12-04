@@ -82,7 +82,7 @@ export function TurnEditsReceipt({
   const busy = pending || (redo ? owner?.press(redo)?.undoing === true : false);
   const scope = { kind: "turn" as const, thread: threadId as ThreadId, turn: turn.id as TurnId };
 
-  const notice = useSurfaceNotice([scope.turn]);
+  const notice = useSurfaceNotice([scope.turn], "reply");
   if (!hasTurnEditsReceiptContent(documents, workReceipts)) return null;
 
   async function changeReply() {

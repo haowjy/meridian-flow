@@ -1,7 +1,6 @@
 import { t } from "@lingui/core/macro";
 import type { LandingFault } from "@meridian/project-tree";
-import { type ReactNode, useState } from "react";
-import type { HeldNoticeRows } from "@/client/draft-commands/draft-command-owner";
+import { useState } from "react";
 import type { ReviewFileTarget } from "@/client/query/work-draft-files";
 import { InlineErrorRow } from "@/components/app/InlineErrorRow";
 import { ListRow } from "@/components/ui/list-row";
@@ -28,15 +27,11 @@ export function DraftFileRow({
   canDiscard,
   controller,
   touch,
-  notice,
-  onCommand,
   onPicked,
 }: {
   projectId: string;
   draftId: string;
   file: ReviewFileTarget;
-  onCommand?: () => HeldNoticeRows;
-  notice: ReactNode;
   depth: number;
   fault: LandingFault | null;
   active: boolean;
@@ -49,15 +44,11 @@ export function DraftFileRow({
   const { openReviewFile } = useItemLauncher();
   const [previewing, setPreviewing] = useState(false);
   const discard = () => {
-    void controller.pressDocument(
-      "discard",
-      {
-        documentId: file.documentId,
-        itemKey: file.item.itemKey,
-        listId: file.item.listId,
-      },
-      onCommand?.(),
-    );
+    void controller.pressDocument("discard", {
+      documentId: file.documentId,
+      itemKey: file.item.itemKey,
+      listId: file.item.listId,
+    });
   };
   const name = file.documentName || file.contextLocation?.path || t`Untitled document`;
   const copyView = draftCopyView(file, draftId);
@@ -86,7 +77,6 @@ export function DraftFileRow({
         icon={fileKindIcon(file.contextLocation?.path ?? name)}
         title={<span className={cn("truncate", deleted && "line-through")}>{name}</span>}
         detail={changeSummary(file)}
-        notice={notice}
         actions={
           canDiscard || canApply ? (
             <ReviewActions
@@ -101,15 +91,11 @@ export function DraftFileRow({
               onApply={
                 canApply
                   ? () => {
-                      void controller.pressDocument(
-                        "apply",
-                        {
-                          documentId: file.documentId,
-                          itemKey: file.item.itemKey,
-                          listId: file.item.listId,
-                        },
-                        onCommand?.(),
-                      );
+                      void controller.pressDocument("apply", {
+                        documentId: file.documentId,
+                        itemKey: file.item.itemKey,
+                        listId: file.item.listId,
+                      });
                     }
                   : undefined
               }
@@ -132,7 +118,7 @@ export function DraftFileRow({
   );
 }
 
-export function changeSummary(file: ReviewFileTarget) {
+function changeSummary(file: ReviewFileTarget) {
   const line = treeLineOf(file.item);
   const place = file.contextLocation ? folderPlace(file.contextLocation) : null;
   const tree = file.item.isNew

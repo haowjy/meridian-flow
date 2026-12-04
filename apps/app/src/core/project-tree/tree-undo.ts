@@ -9,8 +9,6 @@ import {
 } from "@meridian/project-tree";
 import type { TreeListSession } from "@/core/tree-list/tree-list-session";
 
-export type UndoStep = TreeStep | PressStep;
-
 export type TreeGesture = "create" | "rename" | "move" | "delete" | "restore";
 
 export type Was = {
@@ -22,7 +20,6 @@ export type Was = {
 };
 
 export type TreeStep = {
-  kind: "tree";
   gesture: TreeGesture;
   was: ReadonlyMap<string, Was>;
   records: readonly string[];
@@ -31,14 +28,6 @@ export type TreeStep = {
   ended?: () => void;
   rested?: () => void;
 };
-
-export type PressStep = {
-  kind: "press";
-  nodes: readonly string[];
-  undo(): Promise<boolean>;
-};
-
-export type TreeNotice = { kind: "step"; step: TreeStep };
 
 export type Bounce = {
   record: DroppedRecord["record"];
@@ -53,17 +42,17 @@ export type UndoOutcome =
     }
   | { kind: "nothing" };
 
-const stacks = new WeakMap<TreeListSession, UndoStep[]>();
-const notices = new WeakMap<TreeListSession, TreeNotice>();
+const stacks = new WeakMap<TreeListSession, TreeStep[]>();
+const notices = new WeakMap<TreeListSession, TreeStep>();
 const bounces = new WeakMap<TreeListSession, readonly Bounce[]>();
 const listeners = new Set<() => void>();
 let revision = 0;
 
 export const treeNoticeRevision = () => revision;
 
-export function treeNotice(session: TreeListSession | null): TreeNotice | null {
+export function treeNotice(session: TreeListSession | null): TreeStep | null {
   const notice = (session && notices.get(session)) ?? null;
-  return session && notice?.kind === "step" && rests(session, notice.step) ? null : notice;
+  return session && notice && rests(session, notice) ? null : notice;
 }
 
 export function subscribeTreeNotices(listener: () => void): () => void {
@@ -78,7 +67,7 @@ function changed() {
   for (const listener of [...listeners]) listener();
 }
 
-function show(session: TreeListSession, notice: TreeNotice | null) {
+function show(session: TreeListSession, notice: TreeStep | null) {
   if (notice === (notices.get(session) ?? null)) return;
   if (notice) notices.set(session, notice);
   else notices.delete(session);
@@ -104,12 +93,11 @@ export function endTreeNotice(session: TreeListSession): void {
   show(session, null);
 }
 
-function endStepNotice(session: TreeListSession, step: UndoStep) {
-  const notice = notices.get(session);
-  if (notice?.kind === "step" && notice.step === step) show(session, null);
+function endStepNotice(session: TreeListSession, step: TreeStep) {
+  if (notices.get(session) === step) show(session, null);
 }
 
-function stackOf(session: TreeListSession): UndoStep[] {
+function stackOf(session: TreeListSession): TreeStep[] {
   let stack = stacks.get(session);
   if (!stack) {
     stack = [];
@@ -118,18 +106,11 @@ function stackOf(session: TreeListSession): UndoStep[] {
   return stack;
 }
 
-export function dropUndoStep(session: TreeListSession, step: UndoStep): void {
-  const stack = stackOf(session);
-  const at = stack.indexOf(step);
-  if (at >= 0) stack.splice(at, 1);
-}
-
-export function pushUndoStep(session: TreeListSession, step: UndoStep): void {
-  if (step.kind === "tree" && step.records.length === 0) return;
-  stackOf(session).push(step);
+export function rememberTreeStep(session: TreeListSession, step: TreeStep): void {
+  if (step.records.length === 0) return;
+  if (step.gesture !== "restore") stackOf(session).push(step);
   actedIn(session);
-  if (step.kind === "tree")
-    show(session, step.gesture === "create" ? null : { kind: "step", step });
+  show(session, step.gesture === "create" ? null : step);
 }
 
 export async function undoLatest(
@@ -150,11 +131,8 @@ async function takeLatest(
 ): Promise<UndoOutcome> {
   const stack = stackOf(session);
   for (let at = stack.length - 1; at >= 0; at -= 1) {
-    const step = stack[at] as UndoStep;
-    if (step.kind === "tree" && step.draft !== view.draft) continue;
-    if (step.kind === "press") {
-      return (await step.undo()) ? { kind: "undone", nodes: step.nodes } : { kind: "nothing" };
-    }
+    const step = stack[at] as TreeStep;
+    if (step.draft !== view.draft) continue;
     if (rests(session, step)) continue;
     stack.splice(at, 1);
     const undone = takeBack(session, step, view, actor);
@@ -169,15 +147,18 @@ async function takeLatest(
 
 export async function undoStep(
   session: TreeListSession,
-  step: UndoStep,
+  step: TreeStep,
   actor: string,
 ): Promise<boolean> {
   if (session.getSnapshot().readOnly) return false;
-  if (step.kind === "press") return step.undo();
-  const stack = stackOf(session);
-  const at = stack.indexOf(step);
-  if (at < 0 || rests(session, step)) return false;
-  stack.splice(at, 1);
+  if (step.gesture === "restore") {
+    if (notices.get(session) !== step) return false;
+  } else {
+    const stack = stackOf(session);
+    const at = stack.indexOf(step);
+    if (at < 0 || rests(session, step)) return false;
+    stack.splice(at, 1);
+  }
   actedIn(session);
   show(session, null);
   const view = step.draft === null ? LIVE : { draft: step.draft };

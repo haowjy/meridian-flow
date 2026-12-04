@@ -90,7 +90,7 @@ export function ProjectRouteBoundary({
 function RemovedDestination({ documentId }: { documentId: string }) {
   const discarded = useDiscardingNotice(documentId);
   return discarded ? (
-    <DraftNoticeLine notice={discarded} className="max-w-md" />
+    <DraftNoticeLine notice={discarded} className="max-w-md" showUndo={false} />
   ) : (
     <Trans>This destination is unavailable.</Trans>
   );

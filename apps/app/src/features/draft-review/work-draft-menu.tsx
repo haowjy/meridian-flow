@@ -18,11 +18,11 @@ export function workDraftVersions(
   pick: (draftId: string) => void,
 ): DraftVersion[] {
   return list.map((draft) => {
-    const files = draft.pendingDocumentCount + draft.pendingFolderCount;
+    const changes = draft.pendingDocumentCount + draft.pendingFolderCount;
     return {
       key: draft.id,
       name: workDraftName(draft),
-      note: files > 0 ? plural(files, { one: "# file", other: "# files" }) : undefined,
+      note: changes > 0 ? plural(changes, { one: "# change", other: "# changes" }) : undefined,
       current: current(draft.id),
       scope: true,
       onSelect: () => pick(draft.id),

@@ -1,16 +1,13 @@
 import { plural, t } from "@lingui/core/macro";
 import { useLingui } from "@lingui/react";
 import { Trans } from "@lingui/react/macro";
-import { type ReactNode, useSyncExternalStore } from "react";
+import { useSyncExternalStore } from "react";
 import {
   useDraftCommandOwner,
   useOptionalDraftCommandOwner,
 } from "@/client/account/account-context";
-import type { DraftNotice } from "@/client/draft-commands/draft-notices";
-import { useProjectTrees } from "@/client/query/useProjectTrees";
+import type { DraftNotice, NoticeSurface } from "@/client/draft-commands/draft-notices";
 import { ActionNotice } from "@/components/app/ActionNotice";
-import { RowWord } from "@/components/app/RowWord";
-import { documentDisplayName } from "@/features/chat/document-display-name";
 import { skippedSpaceLabels } from "./skipped-space-labels";
 
 export function useDraftNotice(draftId: string): DraftNotice | null {
@@ -24,14 +21,17 @@ export function useDraftNotice(draftId: string): DraftNotice | null {
 
 const noSubscription = () => () => {};
 
-export function useSurfaceNotice(keys: readonly string[]): DraftNotice | null {
+export function useSurfaceNotice(
+  keys: readonly string[],
+  kind: NoticeSurface["kind"],
+): DraftNotice | null {
   const notices = useOptionalDraftCommandOwner()?.notices;
   return useSyncExternalStore(
     notices?.subscribe ?? noSubscription,
     () => {
       for (const key of keys) {
         const notice = notices?.get(key);
-        if (notice) return notice;
+        if (notice?.surface.kind === kind) return notice;
       }
       return null;
     },
@@ -64,9 +64,11 @@ export function useDiscardingNotice(documentId: string | null): DraftNotice | nu
 export function DraftNoticeLine({
   notice,
   className,
+  showUndo = true,
 }: {
   notice: DraftNotice;
   className?: string;
+  showUndo?: boolean;
 }) {
   useLingui();
   const skipped = skippedSpaceLabels(notice.skippedLists ?? []);
@@ -121,7 +123,7 @@ export function DraftNoticeLine({
         one: `# change applied. (${trashed} trashed)`,
         other: `# changes applied. (${trashed} trashed)`,
       });
-    } else if (notice.surface.kind === "strip") {
+    } else if (notice.surface.kind === "strip" || notice.surface.kind === "changes") {
       sentence = plural(notice.documents.length, {
         one: "# change applied.",
         other: "# changes applied.",
@@ -134,7 +136,7 @@ export function DraftNoticeLine({
         data-command-notice="applied"
         sentence={withSkipped(sentence)}
         name={name}
-        action={{ label: <Trans>Undo</Trans>, onClick: notice.undo }}
+        action={showUndo ? { label: <Trans>Undo</Trans>, onClick: notice.undo } : undefined}
         onDismiss={notice.dismiss}
         className={className}
       />
@@ -156,72 +158,20 @@ export function DraftNoticeLine({
       data-command-notice="discarded"
       sentence={withSkipped(sentence)}
       name={"name" in subject ? subject.name : null}
-      action={{
-        label: <Trans>Undo</Trans>,
-        onClick: () => void notice.undo(),
-        pending: notice.status === "undoing",
-      }}
+      action={
+        showUndo
+          ? {
+              label: <Trans>Undo</Trans>,
+              onClick: () => void notice.undo(),
+              pending: notice.status === "undoing",
+            }
+          : undefined
+      }
       onDismiss={notice.dismiss}
       className={className}
     />
   );
 }
 
-type DraftNoticeWords = {
-  held: (id: string) => boolean;
-  word: (id: string) => ReactNode;
-};
-
-const focused = new Set<number>();
-const takeOnce = (id: number) => !focused.has(id) && Boolean(focused.add(id));
-
-export function useDraftNoticeWords(notice: DraftNotice | null): DraftNoticeWords {
-  useLingui();
-  const trees = useProjectTrees(notice?.projectId ?? "");
-  if (!notice || notice.kind === "restored") return { held: () => false, word: () => null };
-  if (notice.kind === "applied") {
-    const visible = notice.wholeDraft ? notice.documents.slice(0, 1) : notice.documents;
-    const documentOf = (id: string) => visible.find((each) => each.documentId === id);
-    return {
-      held: (id) => documentOf(id) !== undefined,
-      word: (id) => {
-        const first = documentOf(id);
-        if (!first) return null;
-        const uri = trees.find(id)?.file.uri;
-        const name = uri ? documentDisplayName(uri) : first.name;
-        return (
-          <RowWord
-            label={t`Undo applying ${name}`}
-            word={<Trans>Undo</Trans>}
-            sentence={t`Applied`}
-            onAction={notice.undo}
-            focus={{ take: () => takeOnce(notice.id) }}
-          />
-        );
-      },
-    };
-  }
-  const took = (id: string) => notice.documentIds.includes(id);
-  const { subject } = notice;
-  const count = "count" in subject ? subject.count : 1;
-  const name = "name" in subject ? subject.name : "";
-  return {
-    held: took,
-    word: (id) => {
-      if (!took(id)) return null;
-      return (
-        <RowWord
-          word={<Trans>Undo</Trans>}
-          label={count > 1 ? t`Undo discard of ${count} changes` : t`Undo discard of ${name}`}
-          sentence={t`Discarded`}
-          pending={notice.status === "undoing"}
-          onAction={() => void notice.undo()}
-        />
-      );
-    },
-  };
-}
-
 export const noticeAction = (container: HTMLElement) =>
-  container.querySelector<HTMLElement>("[data-command-notice] [data-row-word]:not(:disabled)") ??
   container.querySelector<HTMLElement>("[data-command-notice] button:not(:disabled)");

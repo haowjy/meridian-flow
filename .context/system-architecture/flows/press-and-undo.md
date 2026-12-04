@@ -35,8 +35,8 @@ sequenceDiagram
 4. The [tree half](../draft-review-press.md#tree-half) copies eligible tree records into Live. Discard clears ordinary text overrides. For a create headed to Trash, the tree lands and deletes the node, then the press imports the fork in the same transaction.
 5. The command saves [press records](../draft-review-press.md#press-records) with the room and list writes.
 6. The server returns the affected documents and tree items, and any skipped Spaces. After commit the rooms can publish their updates to connected tabs.
-7. The controller refreshes draft reads and creates a [PressEntry](../draft-review-app.md#press-entry), sharing it with the editor, tree history and result notice.
-8. The notice's Undo calls that entry. Ctrl+Z in the editor or the sidebar's Undo can call the same entry.
+7. The controller refreshes draft reads and creates a [PressEntry](../draft-review-app.md#press-entry), sharing it with the editor and the result notice on the surface that started the press.
+8. The notice's Undo calls that entry. Ctrl+Z in the editor can call the same entry.
 9. The driver sends `POST /api/projects/:projectId/press/undo`, naming the original press ID, under the affected drafts' lanes.
 10. The server loads the original result, plans the lists still available for Undo, and runs under their write keys.
 11. The press reads its command’s `document_edits` receipt and reverses the room edits without replacing later typing.
