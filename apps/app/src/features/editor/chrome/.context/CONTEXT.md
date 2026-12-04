@@ -1,39 +1,19 @@
-# Chrome primitives — contracts
+# Chrome primitives
 
-The Esc chain and policy live in the kernel's
-[`core/editor/chrome/.context/CONTEXT.md`](../../../../core/editor/chrome/.context/CONTEXT.md).
-
-## Layers
-
-Document hosts keep a hidden editor mounted (the kept document, a closed side), so the host receives `active`.
-
-Menus and popovers are non-modal. A menu item that opens a form therefore closes without
-stealing focus from the form, and the deeper form consumes the next Escape first.
-
-A lane using a hand-rolled root has to supply the same `onCloseAutoFocus`,
-`onEscapeKeyDown`, `layer.scope` and `keys` contract. `dismissal: "self"` is only for a
-surface with its own Escape listener; otherwise the kernel backstop has to stay available.
-
-Blocked rows use `aria-disabled`, stay hoverable and focusable for their reason, and
-swallow selection. Radix's disabled prop isn't equivalent, because it removes that path.
+The [kernel](../../../../core/editor/chrome/.context/CONTEXT.md) owns Escape.
+Hidden editors may stay mounted; inactive surfaces must not own keys.
+Non-modal menus don't steal focus back from a form opened by their item.
+Hand-rolled roots must carry the same layer scope and dismissal contract.
 
 ## Anchoring
 
-`OverlayIconRow` has two modes. `{ inside: element }` is a node view's attached CSS corner,
-so reflow can't leave a stale rect. It mounts only once TipTap's `NodeViewWrapper` is the
-element's first child: TipTap's node view throws from ProseMirror's DOM checks otherwise, and a
-node view a move makes renders its wrapper after our chrome would. The hook observes first and
-then checks, since the wrapper can land in the same commit as its render. `{ over: element }` is
-a measured pane overlay for ProseMirror-owned elements.
+Attach corners to node views, measure ProseMirror-owned elements over the
+pane. An attached row must wait until TipTap's NodeViewWrapper is first:
+TipTap otherwise throws when the node view moves. Observe and then check,
+because the wrapper can appear in the same commit. A box is geometry, not
+identity; use NodeHold for the latter. Pointer and Radix point anchors remain
+viewport-relative. If adding editor zoom, normalize the coordinate conversion:
+CSS zoom scales bounding rects but not client borders and scroll offsets.
 
-`overlayRect` provides pane-relative geometry; `overlayViewport` answers visibility of the
-target, not placement. Pointer and Radix point anchors stay in viewport space.
-
-`NodeHold` carries identity through transactions; a remembered element or position is not a
-target.
-
-A suggestion surface opened while the writer types uses `focusOnOpen="prose"`: its rows
-can't take focus and cancel their own mousedown. A scroll-edge fade belongs to the element
-that scrolls.
-
-A lane owns only its anchor materialization, probe/row contents and command behavior.
+Suggestion rows opened during typing keep focus in prose; cancel their
+mousedown. An edge fade belongs to the element that scrolls.

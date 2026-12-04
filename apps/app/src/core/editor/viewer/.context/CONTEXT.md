@@ -1,13 +1,9 @@
 # Viewer contracts
 
-The wrapper has to be intrinsically sized before fitting. `fitted` survives resize
-while the view is still fitted and becomes true again only after `fit()`; `resize()`
-refits only an unmodified view.
-
-Pinch uses the centroid and mean pointer distance, so adding a third finger doesn't
-redefine the gesture pair. Wheel handling is non-passive because the viewer prevents
-page scrolling. `destroy()` makes API calls inert so late effects can't touch a reused
-element.
+Size the wrapper before fitting. On resize preserve writer pan/zoom rather
+than refitting a view they changed. Wheel handling is non-passive so it can
+stop page scroll. Pinch uses the centroid and mean distance to avoid choosing
+a new gesture pair when a third finger lands.
 
 ## Rejected: `svg-pan-zoom`
 

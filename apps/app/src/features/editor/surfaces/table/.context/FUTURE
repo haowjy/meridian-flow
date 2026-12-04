@@ -1,7 +1,0 @@
-- surfaces/table: grip drag-to-reorder with a jade drop line, the gesture form of an existing verb. Reuse the
-  shared drop-line plugin when it exists.
-- surfaces/table: inside a nested table's hover zone the outer table shows no chrome: one hover owner, and the
-  inner reveal holds it (`nestedCellKeepsReveal`). Reaching outer-row verbs without leaving the inner zone
-  changes that model and needs a design decision first.
-- surfaces/table: the table's own verbs (header row, placement, reset widths) have no keyboard twin. A twin
-  needs a design decision, not an invented binding.

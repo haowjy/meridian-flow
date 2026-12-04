@@ -30,24 +30,10 @@ found a step. Read the resulting kernel state instead.
 
 ## Keymap routes and collisions
 
-A contribution's `route` names where it runs: `prose` (default) in ProseMirror's
-key handler, `chrome` there and in the portalled-layer capture listener, or `native`
-in the document bubble listener after all ProseMirror handlers decline. Native
-bindings prepare the model selection for browser default and never consume the key;
-only editable editor-root events outside composition reach them. A layer cannot
-register on that route. Each map is cached by the same registration revision.
-
-A layer contribution reaches the document only while its layer is the active
-owner. Same scope, same key and overlapping predicates are a collision that
-registration rejects. The native stage is separate; prose/chrome routes overlap.
-Different scopes and explicit predicates are the intended fall-through chain. Undo is mounted above the kernel, so don't raise the kernel to
-compete with it.
-
-## Approach and suppression
-
-Pointer absence clears the hover target, not editor selection. Object and table
-control surfaces decide from editor state whether to remain visible. Drag and
-sweep suppression are shared.
+The native route runs only after ProseMirror declines. It prepares the model
+selection for browser default without consuming the key. Layers cannot register
+there. Prose and chrome routes overlap for collision checks. Use explicit
+scopes and predicates for fall-through; keep Undo above the kernel.
 
 ## Right-click menus
 

@@ -1,14 +1,7 @@
 # Pane state machine: what main and the side show
 
-The owner's rules for where an item opens and what each pane shows after it (2026-11-12). This is
-the source of truth for pane placement. **Changing how main or the side picks its item means
-changing this page in the same commit:** the rules, the tables and the diagrams together. A
-placement rule in code that this page doesn't state is a bug in one of the two.
-
-Status: current. The code implements this page: `useMainArrival` writes the slots and main's tabs,
-`place(item)` is the one placement command, and the Write | Chat switch opens the slot of its
-kind in main (`shell/MainModeSwitch.tsx`). Every swap, whatever opened it (the switch, Swap with main in the side header or Open in main on the phone, a pick or a link), glides in one place: `layout/SlotGrid.tsx` animates any host whose slot changed. Where this page and the
-code disagree, one of them is a bug.
+Where an item opens and what each pane shows. Update the rules and diagrams
+with placement code.
 
 ## State
 
@@ -89,7 +82,7 @@ flowchart TD
 | The band's recent door (clock) | main shows its mode's recent page: Recently opened in Write, Recent chats in Chat; the mode and the side stay |
 | The list returns an open document from Live to its draft | The same pane keeps the document and shows the draft; main replaces its address with the draft item. The sidebar keeps its section, Work and version. |
 | Delete or remove the side's item | the side shows its empty state |
-| A chat is deleted (here or in another window) | its tab closes and the side lets go of it; main, if it showed the chat, goes to a new chat (replace), the same in every window; a chat delete's `project-chats-hint` names the chat ids, so those go with no request (the snapshot of a shown chat is cached and learns of nothing); a Work delete (ids unknown) and a project-channel reconnect (hints may be lost) send `recheckTabs`, and mount does the same, each running the owner-gate probe over every chat tab as one batch. Ordinary lifecycle hints and a restore leave tabs alone. The hub is in process: with several server instances a delete's hint reaches only windows on the same instance until their next reconnect; nothing polls |
+| A chat is deleted (here or in another window) | its tab closes and the side lets go of it; main, if it showed the chat, goes to a new chat (replace), in each window that learns of the delete. The hint carries ids because a cached snapshot cannot detect deletion; Work delete and reconnect recheck owners. The in-process hub does not reach tabs on another instance until they reconnect. |
 
 Home is the new-chat composer: it suggests what to continue and documents to open beside it, and a
 suggested document is the other kind, so it opens in the side.
@@ -133,14 +126,3 @@ stateDiagram-v2
     thread --> composer: New chat, or close the last tab
   }
 ```
-
-## Example
-
-| Step | main | side |
-|---|---|---|
-| Start | ch1 | chat1 |
-| Open ch2 from the left sidebar | ch2 | chat1 |
-| Open chat2 from the left sidebar | chat2 | ch2 |
-| Press Write | ch2 | chat2 |
-| Chapter link inside the side's chat2 | ch5 | chat2 |
-| Chat link inside main's ch5 | ch5 | chat3 |

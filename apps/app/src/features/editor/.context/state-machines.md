@@ -2,9 +2,7 @@
 
 ## Sync pill outage phase
 
-The sync pill is the small status label in the editor. This machine is whether it is telling
-the writer about an outage, or confirming that an outage's edits reached the server (`OutagePhase` and `nextPhase` in `SyncStatus.tsx`). It advances on
-every [document session](../../../core/editor/.context/state-machines.md) snapshot.
+The pill follows [document session](../../../core/editor/.context/state-machines.md) snapshots.
 
 ```mermaid
 stateDiagram-v2
@@ -17,17 +15,9 @@ stateDiagram-v2
   confirmed --> idle: the unsent edits can't be delivered
 ```
 
-- **The phase and the snapshot are stored together** and advanced in one state update, so no
-  render falls between "offline" and "saved".
-- **A healthy session never leaves `idle`.** The confirmation exists to answer "did my offline
-  edits make it?"; showing it after ordinary typing would flicker on every keystroke. For the
-  same reason an edit made while `confirmed` hides the pill instead of returning to `awaiting`.
-- **Can't be delivered is the session's answer, `canDeliverUnsentEdits()`:** the room ended
-  (access lost, reset, terminal, destroyed) or the server admitted it read-only, as it does an
-  archived Work's draft. A browser with typing still unsent when the Work is archived
-  (offline then, or online with it in flight) reconnects read-only; the pill goes quiet instead of saying "offline", the
-  archived notice says why. The session finds the unsent edits at the read admission, drops them with one
-  "Couldn't save" pill, and the editor shows the server's text (the room is replaced).
-- A room the server ended because its typing depends on history below the room's cutoff
-  (`historyCutOff`) is replaced the same way: its typing is dropped with one "Couldn't save" pill,
-  and the editor shows the server's text.
+Advance the snapshot and phase together. A healthy session stays quiet;
+confirmation answers whether offline edits reached the server, not whether
+normal typing worked. Ask the session whether a wait can end in delivery.
+When its answer is no, report dropped words through the
+[session contract](../../../core/editor/.context/CONTEXT.md#unsent-typing-dropped),
+not an offline notice that can't settle.
