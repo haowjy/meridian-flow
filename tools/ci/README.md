@@ -25,10 +25,7 @@ script; static and typecheck reject them. New steps automatically join `quality-
 Unsupported chain syntax or a missing isolated/DB step fails explicitly.
 `check:db` stays local; the manually dispatched `db-tests` job starts the dev
 Postgres image, proves migrations from empty, runs the full DB suite, then runs
-`pnpm test:probes --all`. The same runner runs only the baseline DB probes when
-called without names or flags. `--all` adds opt-in probes and skips stack probes
-when no dev stack is running, and external probes when their environment is
-not configured. Run stack probes locally against an owned mock stack. Each probe has a five-minute timeout; the job has 30 minutes.
+the [QA probes selected for manual CI](../qa/AGENTS.md). The job has a 30-minute timeout.
 
 Do not cache `.nx` outputs across Actions runs. The pnpm dependency cache is
 independent. Local target caches include the shared configuration inputs below.

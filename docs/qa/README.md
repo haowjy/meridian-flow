@@ -1,12 +1,6 @@
 # QA checks
 
-Run repeatable checks with `pnpm test:probes <name>` from the repo root. The
-[probe folders](../../tools/qa/probes) are the command names. Start local
-Postgres with `pnpm dev:infra` for database probes. With no names, the runner
-selects only the baseline DB probes. `--all` adds opt-in probes; it skips probes
-that require a stack or external endpoint when they are not configured. A named
-probe fails with setup instructions instead of skipping. Scope arguments to one probe with
-`--`, for example `pnpm test:probes block-changes-fuzz -- --seed 85`.
+See [QA tooling](../../tools/qa/AGENTS.md) for how to select and run the checks.
 
 Seed browser state with `./mf seed tools/mf/fixtures/<scenario>.json --json`.
 Use an owned stack (`LIVE_TEST_MODEL= MODEL_PROVIDER=mock pnpm dev`) and discover
@@ -15,44 +9,43 @@ in the work item. A CLI result does not show what the browser paints.
 
 ## Browser notes
 
-- [Browser memory across a reload](../../apps/app/.context/qa/browser-state-envelopes.md)
-- [Clicks outside the text](../../apps/app/src/core/editor/.context/qa/presses.md)
-- [Races in dragging selected text](../../apps/app/src/core/editor/.context/qa/selection-drag.md)
-- [Close a document with edits still offline](../../apps/app/src/core/editor/.context/qa/unsent-edits-session-hold.md)
-- [Seed grouped Agent Save findings](../../apps/app/src/features/agents/.context/qa/save-findings.md)
-- [Native file drops on chat](../../apps/app/src/features/chat/.context/qa/chat-file-drop.md)
-- [Chat Files across a fork](../../apps/app/src/features/chat/.context/qa/chat-files.md)
-- [Streaming Markdown paint](../../apps/app/src/features/chat/.context/qa/chat-markdown.md)
-- [Rebind and replay a live chat](../../apps/app/src/features/chat/.context/qa/chat-session.md)
-- [Submission failure windows](../../apps/app/src/features/chat/.context/qa/chat-submissions.md)
-- [Inject chat failures without stopping the feed](../../apps/app/src/features/chat/.context/qa/failure-cards.md)
-- [Queue timing and lost responses](../../apps/app/src/features/chat/.context/qa/queue-controls.md)
-- [Saved messages waiting for usage](../../apps/app/src/features/chat/.context/qa/usage-waiting.md)
-- [Writer typing while the AI rewrites](../../apps/app/src/features/draft-review/.context/qa/871-cells.md)
-- [Seed a schema fence without changing a document](../../apps/app/src/features/editor/.context/qa/editor-notices.md)
-- [Folder mention identity without a loaded tree](../../apps/app/src/features/links/.context/qa/folder-mentions.md)
-- [Reload during document adoption](../../apps/app/src/features/project/.context/qa/document-adoption-reload.md)
-- [Document open under delayed binding](../../apps/app/src/features/project/.context/qa/document-open.md)
-- [Files outside the browser's image support](../../apps/app/src/features/project/.context/qa/file-display.md)
-- [Project shell under held requests](../../apps/app/src/features/project/.context/qa/project-chrome-manual.md)
-- [Copy while source rooms are behind](../../apps/app/src/features/project/context/.context/qa/copy-browser.md)
-- [Drag a draft source while its identity changes](../../apps/app/src/features/project/context/.context/qa/drag-sources.md)
-- [Trash an open document](../../apps/server/server/domains/collab/.context/qa/document-existence-admission.md)
 - [Apply a draft move while Apply text is waiting](../../apps/server/server/domains/collab/.context/qa/model-move-delete.md)
-- [Model Undo over retyped text](../../apps/server/server/domains/collab/.context/qa/model-revert.md)
-- [Work draft races and restore](../../apps/server/server/domains/collab/.context/qa/work-drafts.md)
-- [Offline Agent package installation](../../apps/server/server/domains/packages/.context/qa/package-fetch.md)
-- [Durable questions](../../apps/server/server/domains/runtime/.context/qa/ask.md)
-- [Stop and hand-back probes](../../apps/server/server/domains/runtime/.context/qa/stop-and-hand-back.md)
+- [Browser memory across a reload](../../apps/app/.context/qa/browser-state-envelopes.md)
+- [Chat Files across a fork](../../apps/app/src/features/chat/.context/qa/chat-files.md)
+- [Clicks outside the text](../../apps/app/src/core/editor/.context/qa/presses.md)
+- [Close a document with edits still offline](../../apps/app/src/core/editor/.context/qa/unsent-edits-session-hold.md)
+- [Copy while source rooms are behind](../../apps/app/src/features/project/context/.context/qa/copy-browser.md)
 - [Cross-origin file upload](../../apps/server/server/domains/storage/.context/qa/direct-put.md)
-- [Stop a paced mock reply](../../apps/server/server/lib/gateway/.context/qa/mock-provider.md)
-- [Signed-out redirects](../../apps/www/.context/qa/signed-out-redirects.md)
-- [Drop a mention at a geometric boundary](../../apps/app/src/core/editor/.context/qa/mention-drop.md)
+- [Document open under delayed binding](../../apps/app/src/features/project/.context/qa/document-open.md)
+- [Drag a draft source while its identity changes](../../apps/app/src/features/project/context/.context/qa/drag-sources.md)
 - [Dragging selected tree rows](../../apps/app/src/features/project/context/.context/qa/row-drag.md)
-- [Tree convergence across tabs](../../apps/app/src/features/project/.context/qa/tree-sidebar.md)
-
-- [Import, interruptions, and Continue](../../apps/app/src/features/import/.context/qa/import.md)
+- [Drop a mention at a geometric boundary](../../apps/app/src/core/editor/.context/qa/mention-drop.md)
+- [Durable questions](../../apps/server/server/domains/runtime/.context/qa/ask.md)
 - [Export after a change to the previewed project](../../apps/server/server/domains/export/.context/qa/project-export.md)
+- [Files outside the browser's image support](../../apps/app/src/features/project/.context/qa/file-display.md)
+- [Folder mention identity without a loaded tree](../../apps/app/src/features/links/.context/qa/folder-mentions.md)
+- [Import, interruptions, and Continue](../../apps/app/src/features/import/.context/qa/import.md)
+- [Inject chat failures without stopping the feed](../../apps/app/src/features/chat/.context/qa/failure-cards.md)
+- [Model Undo over retyped text](../../apps/server/server/domains/collab/.context/qa/model-revert.md)
+- [Native file drops on chat](../../apps/app/src/features/chat/.context/qa/chat-file-drop.md)
+- [Offline Agent package installation](../../apps/server/server/domains/packages/.context/qa/package-fetch.md)
+- [Project shell under held requests](../../apps/app/src/features/project/.context/qa/project-chrome-manual.md)
+- [Queue timing and lost responses](../../apps/app/src/features/chat/.context/qa/queue-controls.md)
+- [Races in dragging selected text](../../apps/app/src/core/editor/.context/qa/selection-drag.md)
+- [Rebind and replay a live chat](../../apps/app/src/features/chat/.context/qa/chat-session.md)
+- [Reload during document adoption](../../apps/app/src/features/project/.context/qa/document-adoption-reload.md)
+- [Saved messages waiting for usage](../../apps/app/src/features/chat/.context/qa/usage-waiting.md)
+- [Seed a schema fence without changing a document](../../apps/app/src/features/editor/.context/qa/editor-notices.md)
+- [Seed grouped Agent Save findings](../../apps/app/src/features/agents/.context/qa/save-findings.md)
+- [Signed-out redirects](../../apps/www/.context/qa/signed-out-redirects.md)
+- [Stop a paced mock reply](../../apps/server/server/lib/gateway/.context/qa/mock-provider.md)
+- [Stop and hand-back probes](../../apps/server/server/domains/runtime/.context/qa/stop-and-hand-back.md)
+- [Streaming Markdown paint](../../apps/app/src/features/chat/.context/qa/chat-markdown.md)
+- [Submission failure windows](../../apps/app/src/features/chat/.context/qa/chat-submissions.md)
+- [Trash an open document](../../apps/server/server/domains/collab/.context/qa/document-existence-admission.md)
+- [Tree convergence across tabs](../../apps/app/src/features/project/.context/qa/tree-sidebar.md)
+- [Work draft races and restore](../../apps/server/server/domains/collab/.context/qa/work-drafts.md)
+- [Writer typing while the AI rewrites](../../apps/app/src/features/draft-review/.context/qa/871-cells.md)
 
 ## Before you call it a defect
 

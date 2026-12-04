@@ -131,7 +131,7 @@
        why deleting it is safe (AGENTS.md, Build and test).
      - Not exercised: what you didn't run, and why.
      - Gates: the commands, in one line. `pnpm check` includes `pnpm check:atlas` and `pnpm check:context`.
-       Name the manual CI dispatch, `test:db`, `test:probes --all`, and smoke commands when needed.
+       Name the manual CI dispatch, `pnpm test:db`, `pnpm test:probes`, and smoke commands when needed.
        List probes run separately on an owned mock stack. -->
 
 - Browser:

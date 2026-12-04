@@ -1,7 +1,13 @@
 import { randomUUID } from "node:crypto";
 import { readFileSync } from "node:fs";
 import path from "node:path";
-import { type AiWriteMode, aiWriteModeSchema, workAnswerSchema } from "@meridian/contracts/works";
+import { apiProjectWorksPath } from "@meridian/contracts/protocol";
+import {
+  type AiWriteMode,
+  aiWriteModeSchema,
+  workAnswerSchema,
+  worksSnapshotSchema,
+} from "@meridian/contracts/works";
 import { EXIT, type ExitCode, usageError } from "../../core/cli-error";
 import { type CommandSpec, flag, parseDuration, requirePositional } from "../../core/command";
 import { jsonResponse } from "../../core/session";
@@ -101,7 +107,8 @@ export function parseSeedFixture(raw: unknown): SeedFixture {
     const { works } = fixture;
     if (!isStringArray(works) || works.some((name) => !name.trim()))
       fail("works must be nonempty names");
-    else if (new Set(works).size !== works.length) fail("work names must be unique in the fixture");
+    else if (new Set(works.map((name) => name.trim())).size !== works.length)
+      fail("work names must be unique in the fixture");
   }
   if (fixture.thread !== undefined) validateThread(fixture.thread, "thread");
   if (fixture.threads !== undefined) {
@@ -148,17 +155,27 @@ export const seedCommand: CommandSpec = {
     const projectId = await resolveProjectId(session, fixture.project);
 
     const works = new Map<string, { id: string; handle: string; draftId: string | null }>();
-    for (const name of fixture.works ?? []) {
-      const work = await session.request(
-        "POST",
-        `/api/projects/${projectId}/works`,
-        { commandId: randomUUID(), name },
-        { decode: jsonResponse(workAnswerSchema) },
-      );
-      if (!work.handle) throw new Error(`New Work ${work.id} has no handle`);
-      works.set(name, { id: work.id, handle: work.handle, draftId: work.draftId });
+    const names = fixture.works ?? [];
+    if (names.length) {
+      const route = apiProjectWorksPath(projectId);
+      const { works: existing } = await session.request("GET", route, undefined, {
+        decode: jsonResponse(worksSnapshotSchema),
+      });
+      for (const key of names) {
+        const name = key.trim();
+        const work =
+          existing.find((entry) => entry.name === name && !entry.deletedAt && !entry.archivedAt) ??
+          (await session.request(
+            "POST",
+            route,
+            { commandId: randomUUID(), name },
+            { decode: jsonResponse(workAnswerSchema) },
+          ));
+        if (!work.handle) throw new Error(`Work ${work.id} has no handle`);
+        works.set(name, { id: work.id, handle: work.handle, draftId: work.draftId });
+      }
     }
-    const resolveWork = (work?: string) => work && (works.get(work)?.handle ?? work);
+    const resolveWork = (work?: string) => work && (works.get(work.trim())?.handle ?? work);
     const docs = [];
     for (const doc of fixture.docs ?? []) {
       const content =
