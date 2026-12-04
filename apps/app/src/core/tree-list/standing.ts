@@ -12,7 +12,8 @@ export type DocumentStanding =
       entry: string;
     }
   | { kind: "purged" }
-  | { kind: "not-in-list" };
+  | { kind: "not-in-list" }
+  | { kind: "in-draft"; draftId: string; node: TreeNode };
 
 const ANSWERS: ReadonlySet<TreeListSnapshot["status"]> = new Set([
   "synced",
@@ -23,14 +24,26 @@ const ANSWERS: ReadonlySet<TreeListSnapshot["status"]> = new Set([
 
 export const listIsReadable = (status: TreeListSnapshot["status"]) => ANSWERS.has(status);
 
+type ListStanding = {
+  snapshot: TreeListSnapshot;
+  projection: TreeProjection;
+  replayDraft?: (draftId: string) => TreeProjection;
+};
+
 export function standingIn(
-  snapshot: TreeListSnapshot,
-  projection: TreeProjection,
+  { snapshot, projection, replayDraft }: ListStanding,
   documentId: string,
+  draftId?: string,
 ): DocumentStanding {
   const node = projection.nodes.get(documentId);
   if (!node) {
     if (projection.gone.has(documentId)) return { kind: "purged" };
+    const owner = draftId ?? projection.withdrawn.get(documentId);
+    if (owner) {
+      const held = replayDraft?.(owner).nodes.get(documentId);
+      if (held && !held.trashed && !held.purged)
+        return { kind: "in-draft", draftId: owner, node: held };
+    }
     return listIsReadable(snapshot.status) ? { kind: "not-in-list" } : { kind: "waiting" };
   }
   if (node.purged) return { kind: "purged" };
@@ -45,14 +58,15 @@ export function standingIn(
 }
 
 export function standingAcross(
-  project: { snapshot: TreeListSnapshot; projection: TreeProjection },
-  account: { snapshot: TreeListSnapshot; projection: TreeProjection },
+  project: ListStanding,
+  account: ListStanding,
   documentId: string,
+  draftId?: string,
 ): DocumentStanding {
-  const answer = standingIn(project.snapshot, project.projection, documentId);
+  const answer = standingIn(project, documentId, draftId);
   if (answer.kind !== "not-in-list")
     return answer.kind === "in-trash" ? { ...answer, mount: "space" } : answer;
-  const there = standingIn(account.snapshot, account.projection, documentId);
+  const there = standingIn(account, documentId, draftId);
   if (there.kind === "waiting") return there;
   return there.kind === "not-in-list"
     ? answer

@@ -29,23 +29,18 @@ export function useLiveDocumentBinding({
   documentId,
   owner,
   trashed,
-  workOnly,
   draftId,
 }: {
   projectId: string;
   documentId: string | null;
   owner: "desktop-document-host" | "mobile-project-document-host" | "trash-view";
   trashed?: true;
-  workOnly?: true;
   draftId?: string;
 }): LiveDocumentHostBinding {
   const opener = useProjectDocumentLiveOpener();
   const accountSignal = useAccountEpochSignal();
   const hostId = useRef(`${owner}:${++hostSequence}`);
   const attemptRef = useRef(0);
-  // Admission, not identity: Apply or Discard ends the Work-only claim while the room stays the same.
-  const workOnlyRef = useRef(workOnly);
-  workOnlyRef.current = workOnly;
   const [retryGeneration, setRetryGeneration] = useState(0);
   const [state, setState] = useState<LiveDocumentBindingState>(
     documentId ? { kind: "opening", documentId } : { kind: "absent" },
@@ -67,7 +62,6 @@ export function useLiveDocumentBinding({
           projectId,
           documentId,
           trashed,
-          workOnly: workOnlyRef.current,
           ...(draftId ? { draftId } : {}),
           signal: abort.signal,
         });

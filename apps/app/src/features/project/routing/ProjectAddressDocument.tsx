@@ -4,9 +4,7 @@ import {
   openDocumentFromFile,
   treeFileFromCatalogEntry,
 } from "@/client/project-shell/open-document-from-file";
-import type { ReviewFileTarget } from "@/client/query/work-draft-files";
 import type { TreeFile } from "@/core/project-tree/tree-view";
-import { openDocumentFromDraftGroup } from "../context/open-document-from-draft";
 import type { AddressedDocument } from "../context/route-document-owner";
 import { canonicalDocumentAddress } from "./document-address-canonical";
 import type { ProjectRouteIssue } from "./ProjectRouteBoundary";
@@ -24,17 +22,9 @@ export function addressedDocument(
   address: ProjectAddress,
   result: DocumentAddressResult | undefined,
   localFile: TreeFile | undefined,
-  draftOnly: ReviewFileTarget | undefined,
+  draftOnly = false,
 ): AddressedDocument | null {
   if (!result || result.kind === "unavailable") return null;
-  if (draftOnly) {
-    const tab = openDocumentFromDraftGroup({
-      documentId: result.document.documentId,
-      contextLocation: draftOnly.contextLocation,
-      documentName: draftOnly.documentName,
-    });
-    return tab ? { document: tab, draftOnly: true } : null;
-  }
   const canonical = canonicalDocumentAddress(address, result.document.entry);
   if (!canonical) return null;
   const document = result.document.entry;
@@ -47,7 +37,7 @@ export function addressedDocument(
       scope.kind === "lineage" ? scope.rootThreadId : undefined,
     ),
   );
-  return { document: tab, draftOnly: false };
+  return { document: tab, draftOnly };
 }
 
 export function ProjectAddressDocument({

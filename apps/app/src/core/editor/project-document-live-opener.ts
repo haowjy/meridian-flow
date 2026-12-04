@@ -35,7 +35,6 @@ export type ProjectDocumentLiveOpenRequest = {
   projectId: ProjectId;
   documentId: DocumentId;
   trashed?: true;
-  workOnly?: true;
   draftId?: string;
   signal?: AbortSignal;
 };
@@ -55,7 +54,7 @@ export class ProjectDocumentLiveOpener {
   ) {}
 
   async open(input: ProjectDocumentLiveOpenRequest): Promise<ProjectDocumentLiveOpenResult> {
-    const { projectId, documentId, signal } = input;
+    const { projectId, documentId, draftId, signal } = input;
     const cancelled = () => signal?.aborted || this.dependencies.epochSignal.aborted;
     if (cancelled()) return { kind: "cancelled" };
     // Hold a watch across the check so opening a document in a mounted Space doesn't drop its
@@ -63,14 +62,14 @@ export class ProjectDocumentLiveOpener {
     const stopWatching = this.dependencies.standings.watch?.(projectId, () => undefined);
     let standing: ReturnType<ProjectStandings["standing"]>;
     try {
-      standing = this.dependencies.standings.standing(projectId, documentId);
+      standing = this.dependencies.standings.standing(projectId, documentId, draftId);
       if (standing.kind === "waiting") {
         try {
           await this.dependencies.standings.whenReadable(projectId, signal);
         } catch {
           return cancelled() ? { kind: "cancelled" } : { kind: "unavailable", reason: "failed" };
         }
-        standing = this.dependencies.standings.standing(projectId, documentId);
+        standing = this.dependencies.standings.standing(projectId, documentId, draftId);
       }
     } finally {
       stopWatching?.();
@@ -85,9 +84,11 @@ export class ProjectDocumentLiveOpener {
         break;
       case "not-in-list":
       case "waiting":
-        if (input.workOnly) break;
         return { kind: "unavailable", reason: "not-visible" };
+      case "in-draft":
       case "in-tree":
+        if (standing.kind === "in-draft" && draftId !== standing.draftId)
+          return { kind: "unavailable", reason: "not-visible" };
         if (standing.node.kind !== "document") return { kind: "not-editable" };
     }
     try {
