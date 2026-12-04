@@ -296,24 +296,44 @@ export function discardDraft(
   only?: readonly string[],
   options: { trash?: boolean } = {},
 ): { discarded: string[]; trashed: string[] } {
-  assertNewCommand(writer.doc, command);
+  return planDiscard(writer, draft, only, options).commit(writer, by, command);
+}
+
+export function planDiscard(
+  writer: TreeWriter,
+  draft: string,
+  only: readonly string[] | undefined,
+  options: { trash?: boolean },
+) {
   const pending = pendingRecords(writer.doc, draft);
   const chosen = only ? dependents(pending, only) : new Set(pending.map((record) => record.id));
-  const made = options.trash
-    ? toTrash(
-        writer,
-        draft,
-        by,
-        pending.filter((record) => chosen.has(record.id) && record.type === "create"),
-      )
-    : [];
-  writer.transact(() => {
-    writer.settle(by, [...chosen], "discarded", { command });
-    if (made.length > 0) listOf(writer.doc).pushRecords(made);
-  });
+  const discarded = pending.filter((record) => chosen.has(record.id));
+  const view = writer.view({ draft });
+  const live = writer.view(LIVE);
+  const creates = new Map(
+    (options.trash ? discarded : []).flatMap((record) => {
+      if (record.type !== "create" || live.nodes.has(record.node)) return [];
+      const node = placeIn(view.nodes, record.node);
+      return node && !node.trashed ? [[record.node, record] as const] : [];
+    }),
+  );
   return {
-    discarded: [...chosen],
-    trashed: made.flatMap((record) => (record.type === "delete" ? [record.id] : [])),
+    discarded,
+    createdDocuments: [...creates.values()].flatMap((record) =>
+      record.kind === "folder" ? [] : [record.node],
+    ),
+    commit(writer: TreeWriter, by: Actor, command: string) {
+      assertNewCommand(writer.doc, command);
+      const made = toTrash(writer, draft, by, creates, view, live);
+      writer.transact(() => {
+        writer.settle(by, [...chosen], "discarded", { command });
+        if (made.length > 0) listOf(writer.doc).pushRecords(made);
+      });
+      return {
+        discarded: [...chosen],
+        trashed: made.flatMap((record) => (record.type === "delete" ? [record.id] : [])),
+      };
+    },
   };
 }
 
@@ -321,27 +341,21 @@ function toTrash(
   writer: TreeWriter,
   draft: string,
   by: Actor,
-  creates: readonly TreeRecord[],
+  creates: ReadonlyMap<string, Extract<TreeRecord, { type: "create" }>>,
+  view: TreeProjection,
+  live: TreeProjection,
 ): TreeRecord[] {
-  const view = writer.view({ draft });
-  const live = writer.view(LIVE);
-  const going = new Set(
-    creates.flatMap((record) => {
-      const node = placeIn(view.nodes, record.node);
-      return node && !node.trashed && !live.nodes.has(record.node) ? [record.node] : [];
-    }),
-  );
   const below = (id: string): string[] =>
     (view.children.get(id) ?? []).flatMap((child) =>
-      going.has(child.id) ? [child.id, ...below(child.id)] : [],
+      creates.has(child.id) ? [child.id, ...below(child.id)] : [],
     );
   const made: TreeRecord[] = [];
-  for (const top of going) {
-    if (going.has(view.nodes.get(top)?.parent as string)) continue;
+  for (const top of creates.keys()) {
+    if (creates.has(view.nodes.get(top)?.parent as string)) continue;
     const held = below(top);
     for (const id of [top, ...held]) {
       const node = view.nodes.get(id) as TreeNode;
-      const create = creates.find((record) => record.node === id) as TreeRecord;
+      const create = creates.get(id) as TreeRecord;
       const parent =
         id !== top || node.parent === ROOT || placeIn(live.nodes, node.parent) ? node.parent : ROOT;
       made.push(

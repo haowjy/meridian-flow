@@ -50,7 +50,8 @@ returns its stored outcome; a different body under the same command ID conflicts
 The card sends `undo-reply` with the chat and turn, not a draft or the current
 write mode. It takes back the reply's standing parts in Live and every draft
 it wrote, along with its tree and Work changes. Tree records still pending are
-discarded; Live records are taken back by `takeBackAll`. The card and the
+discarded; Live records are taken back by `takeBackAll`. For a pending create headed to
+Trash, the press lands the whole fork rather than undoing only what the reply wrote. The card and the
 press select the same Live text parts: a document the reply created or a
 document already in Trash contributes none. The tree step can still take
 back a creation as a whole, with the text intact in Trash. A list with any
@@ -87,10 +88,14 @@ the card does not keep a Redo for the skipped parts.
 ## Discard, and what goes to Trash
 
 Discard of a draft-created document or folder puts the whole item and its
-text in Trash. The Live create carries the draft create and is immediately
-deleted; the press records the Trash deletes. Undo reopens the pending
-create and withdraws the temporary Live placement. Restoring from Trash
-instead keeps the item in Live. Undo of Apply likewise withdraws a Live
+text in Trash. The tree's discard plan names the creates headed to Trash,
+including descendants. The press imports those forks with `applyBlocks` before
+issuing the Live creates and deletes, in the same transaction. Reply Undo
+uses the same rule.
+
+Undo reopens the pending create and withdraws the temporary Live placement.
+Trash Restore instead keeps the item in Live. The press only reverses the
+text import when it also withdraws that Live placement. Undo of Apply likewise withdraws a Live
 create and returns it to the draft. A Work purge discards without creating
 Trash entries.
 
@@ -100,18 +105,11 @@ Trash entries.
 uses `undoInRooms` / `undoEdits` for every verdict. It takes back a Work press
 newest draft first. For Apply it reverses Live first, then forwards that
 inverse into the fork while retaining the draft's text as pending again.
-Discards have only a fork part. The tree reads what the same command did:
+Discard of ordinary edits has only a fork part. A create sent to Trash has
+paired import receipts, like Apply. The tree reads what the same command did:
 discarded records reopen; a Live copy is taken back. For reply Redo the
 original Undo's Live inverses are themselves Live records to take back.
 
 An Apply or Discard's Undo is session-only; the notice, sidebar and editor
 share the same entry. Editor Redo presses again. The card offers Redo from
 the stored reply pointer, even after reload. See the [browser state machine](../../../../../app/src/features/draft-review/.context/state-machines.md).
-
-## Work-only documents
-
-A document that exists only in a Work is visible through its pending tree
-create. Its text lives in the Live room, with a draft origin; Apply makes
-its placement visible without copying the text. The browser opens it as
-the Work's (`workOnly`), and the room gateway admits it through
-`documentSync.draftsHolding`.

@@ -1,14 +1,13 @@
 import type { DraftId, UserId } from "@meridian/contracts";
 import type { DocumentId } from "@meridian/contracts/runtime";
 import {
-  discardDraft,
   pendingRecords,
+  planDiscard,
   recordsOfItem,
-  replayView,
   SYSTEM_ACTOR,
+  type TreeWriter,
   userActor,
 } from "@meridian/project-tree";
-import type { LoroDoc } from "loro-crdt";
 import type { TreeListStore } from "../../tree/index.js";
 import type { DraftTreeList } from "./drizzle-draft-tree-lists.js";
 
@@ -17,58 +16,54 @@ export type DiscardSelection = {
   records?: readonly string[];
 };
 
-function selectedRecords(doc: LoroDoc, draftId: DraftId, selection: DiscardSelection) {
-  const pending = pendingRecords(doc, draftId);
-  const draft = selection.documents ? replayView(doc, { draft: draftId }) : null;
-  return {
-    pending,
-    only:
-      selection.documents && draft
-        ? [
-            ...new Set(
-              selection.documents.flatMap((id) =>
-                recordsOfItem(draft, pending, id).map((record) => record.id),
-              ),
-            ),
-          ]
-        : selection.records,
-  };
+function selectedRecords(writer: TreeWriter, draftId: DraftId, selection: DiscardSelection) {
+  if (!selection.documents) return selection.records;
+  const pending = pendingRecords(writer.doc, draftId);
+  const draft = writer.view({ draft: draftId });
+  return [
+    ...new Set(
+      selection.documents.flatMap((id) =>
+        recordsOfItem(draft, pending, id).map((record) => record.id),
+      ),
+    ),
+  ];
 }
 
 export async function discardTreeRecords(
-  deps: { treeLists: Pick<TreeListStore, "submit"> },
+  deps: { treeLists: Pick<TreeListStore, "read" | "submit"> },
   input: DiscardSelection & {
     draftId: DraftId;
     list: DraftTreeList;
     userId?: UserId;
     commandId: string;
-    trash?: boolean;
+    beforeTrash?: (documentId: DocumentId) => Promise<void>;
   },
 ): Promise<{ had: Set<DocumentId>; trashed: string[] }> {
-  const had = new Set<DocumentId>();
-  const trashed: string[] = [];
+  const { draftId, beforeTrash } = input;
   const by = input.userId ? userActor(input.userId) : SYSTEM_ACTOR;
+  const plan = (writer: TreeWriter) =>
+    planDiscard(writer, draftId, selectedRecords(writer, draftId, input), {
+      trash: beforeTrash !== undefined,
+    });
+  const prepared = beforeTrash
+    ? await deps.treeLists.read({ lists: [input.list], view: ([{ writer }]) => plan(writer) })
+    : null;
+  if (prepared && beforeTrash)
+    for (const id of prepared.createdDocuments) await beforeTrash(id as DocumentId);
   const { result } = await deps.treeLists.submit({
     lists: [input.list],
     make: ([{ writer }]) => {
-      const { pending, only } = selectedRecords(writer.doc, input.draftId, input);
-      const draft = writer.view({ draft: input.draftId });
-      const done = discardDraft(writer, input.draftId, by, input.commandId, only, {
-        trash: input.trash === true,
-      });
-      const discarded = new Set(done.discarded);
-      trashed.push(...done.trashed);
-      return pending
-        .filter((record) => discarded.has(record.id))
-        .map((record) => ({
-          record,
-          covered: draft.trash.find((entry) => entry.id === record.id)?.cascade ?? [],
-        }));
+      const discard = prepared ?? plan(writer);
+      const draft = writer.view({ draft: draftId });
+      const { trashed } = discard.commit(writer, by, input.commandId);
+      const had = new Set<DocumentId>();
+      for (const record of discard.discarded) {
+        had.add(record.node as DocumentId);
+        for (const id of draft.trash.find((entry) => entry.id === record.id)?.cascade ?? [])
+          had.add(id as DocumentId);
+      }
+      return { had, trashed };
     },
   });
-  for (const { record, covered } of result) {
-    had.add(record.node as DocumentId);
-    for (const id of covered) had.add(id as DocumentId);
-  }
-  return { had, trashed };
+  return result;
 }

@@ -187,9 +187,7 @@ export async function resolveDocumentRoom(
     if (node?.kind !== "document")
       throw new CliError("not_found", `No document at ${target.uri} in draft ${draft}`);
     return {
-      room: list.onlyInDraft(node.id, draft)
-        ? { kind: "live", documentId: node.id }
-        : { kind: "fork", draftId: draft, documentId: node.id },
+      room: { kind: "fork", draftId: draft, documentId: node.id },
       filetype: node.filetype ?? null,
     };
   } finally {

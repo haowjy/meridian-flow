@@ -46,7 +46,8 @@ Runs `press` with verdict `undo-reply` over the turn's recorded origins.
 The text inverse takes back standing edits. Documents created by the reply
 or already in Trash contribute no Live text parts. A list carrying Live
 parts needs edit access; a draft-only list uses Discard access. The tree discards pending
-records and takes back Live records. Work receipts take back Work changes
+records and takes back Live records. Before trashing a pending create, the press imports
+its fork instead of undoing the reply’s text inside it. Work receipts take back Work changes
 in the same command. Card Redo sends `unpress` for that command.
 
 - Kind: module

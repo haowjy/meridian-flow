@@ -109,6 +109,7 @@ export type MarkdownDocumentEngine = {
     documentId: DocumentId;
     content: BoundWrite;
     origin: DocumentWriteOrigin;
+    view: LinkView;
   }): Promise<void>;
   mergeCodeText(input: {
     documentId: DocumentId;
@@ -411,7 +412,7 @@ export function createMarkdownDocumentEngine<Tx>(
       if (!format.ok) throwSyncError(format.error);
       const written = await changeDocument(
         input,
-        (doc) => overwrite(input.documentId, doc, input.content),
+        (doc) => overwrite(input.documentId, doc, input.content, input.view),
         format.value,
       );
       if (!written.ok) throwSyncError(written.error);

@@ -3,7 +3,7 @@ import { LoroDocument } from "@meridian/agent-edit/integration";
 import type { DocumentId, DraftId, ThreadId } from "@meridian/contracts";
 import { loroRoomName } from "@meridian/contracts/protocol";
 import type { Database } from "@meridian/database";
-import { documents as documentsTable, draftTreeNodes } from "@meridian/database/schema";
+import { documents as documentsTable } from "@meridian/database/schema";
 import { shapeSchemaOf } from "@meridian/loro-prosemirror";
 import {
   buildDocumentSchema,
@@ -11,7 +11,7 @@ import {
   packCollabSchemaVersion,
   unpackCollabSchemaVersion,
 } from "@meridian/prosemirror-schema";
-import { and, eq } from "drizzle-orm";
+import { eq } from "drizzle-orm";
 import {
   currentDrizzleDb,
   isInDrizzleTransaction,
@@ -376,15 +376,6 @@ export function createCollabDomain(deps: CollabDomainDeps): CollabDomain {
       onRoomsEnded(listener) {
         roomsEnded.add(listener);
         return () => roomsEnded.delete(listener);
-      },
-      async draftsHolding(documentId) {
-        const rows = await currentDrizzleDb(deps.db)
-          .select({ draft: draftTreeNodes.draftId })
-          .from(draftTreeNodes)
-          .where(
-            and(eq(draftTreeNodes.id, documentId), eq(draftTreeNodes.existsOnlyInDraft, true)),
-          );
-        return rows.map((row) => row.draft);
       },
       async roomRemoval(documentId) {
         const removal = (await removalRecords.lookup([documentId])).get(documentId);

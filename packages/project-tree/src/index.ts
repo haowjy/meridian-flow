@@ -10,6 +10,7 @@ export {
   discardDraft,
   discardedBy,
   type LeftRecord,
+  planDiscard,
   restoreDiscard,
   undoApply,
 } from "./apply.js";

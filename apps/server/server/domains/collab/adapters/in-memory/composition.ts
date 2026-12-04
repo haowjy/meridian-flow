@@ -92,7 +92,6 @@ export function createInMemoryCollabDomain(
       rooms: serverRooms,
       documentSchemaVersion: async () => null,
       onRoomsEnded: () => () => undefined,
-      draftsHolding: async () => [],
       roomRemoval: async () => null,
     },
     agentEdit: {

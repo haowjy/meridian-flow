@@ -53,7 +53,8 @@ stateDiagram-v2
   ([sync status](../../../features/editor/.context/state-machines.md)).
 - **`synced` does not mean the server has every local edit.** That is
   `serverHasLocalChanges`: true once the server has acknowledged every local update sent on
-  this connection. Saved is later still: `hasUnsavedEdits` turns false only once the server's
+  this connection. A command waiting for sends does not need a connection for a room with no
+  outstanding edits, once its local copy has loaded. Saved is later still: `hasUnsavedEdits` turns false only once the server's
   saved frame covers the copy, about 2 s after the last batch.
 - **A detached session keeps its document.** `detachTransport` closes the socket and keeps the
   `RoomDocs`, local persistence and undo history; edits made meanwhile wait in the document until

@@ -61,11 +61,6 @@ export type CollabTransport = {
   /** Documents whose rooms end for good (a purge), after the purge commits. */
   onRoomsEnded(listener: (documentIds: readonly DocumentId[]) => void): () => void;
   /**
-   * The drafts that alone hold the document (its create is pending there): its Live room serves
-   * their view of it. Unauthorized, like `roomRemoval`.
-   */
-  draftsHolding(documentId: DocumentId): Promise<DraftId[]>;
-  /**
    * The removed document a room serves, with its record, or null while it lives. Unauthorized:
    * the gateway reads it only where it is already refusing, and answers `document-deleted` only to a reader
    * of the document.
@@ -356,10 +351,10 @@ export type EffectiveDocumentReader = {
     } & EffectiveReadVersion,
   ): Promise<Result<SearchBlocksRead, SyncError>>;
   /**
-   * A Work's copy's documents' first text, written into Live: a document a draft's create made is
-   * plain Live text, and the pending create is its whole pending state.
+   * The first text of documents copied into a Work's draft, written to the draft's fork.
    */
   writeWorkCreatedContent(
+    draftId: DraftId,
     created: readonly { documentId: DocumentId; content: BoundWrite }[],
     origin: DocumentWriteOrigin,
   ): Promise<void>;

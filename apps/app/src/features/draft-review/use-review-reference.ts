@@ -3,7 +3,6 @@ import type { DocumentId, ProjectId } from "@meridian/contracts/runtime";
 import type { RoomDocs } from "@meridian/document-model";
 import { useEffect, useId, useState } from "react";
 import { useOptionalDocumentSessionRegistry } from "@/client/account/account-context";
-import { useOwnerDrafts } from "@/client/query/useOwnerDrafts";
 import type { ReviewMode } from "./review-mode";
 
 export type ReviewAgainst =
@@ -24,7 +23,6 @@ export function referenceOf(target: string): ReviewAgainst {
 export function useReviewReference(mode: ReviewMode | null): ReviewReference | null {
   const registry = useOptionalDocumentSessionRegistry();
   const host = useId();
-  const files = useOwnerDrafts(mode?.projectId ?? null, mode?.draftId ?? null).files;
   const [docs, setDocs] = useState<{ key: string; docs: RoomDocs } | null>(null);
   const target = mode ? referenceOf(mode.target) : null;
   const room =
@@ -34,9 +32,7 @@ export function useReviewReference(mode: ReviewMode | null): ReviewReference | n
         ? { documentId: mode.documentId, draftId: target.draftId }
         : {
             documentId: target.documentId,
-            draftId: files?.some((file) => file.documentId === target.documentId && file.item.isNew)
-              ? undefined
-              : mode.draftId,
+            draftId: mode.draftId,
           };
   const projectId = mode?.projectId ?? null;
   const documentId = room?.documentId ?? null;

@@ -12,6 +12,7 @@ loaded room is a cache of its rows, and a save writes the docs that changed. A d
 already holds all of it is not saved again: rows a commit or seed just wrote, or a save's merge
 just read, pass their versions to the import (`imported`'s `stored`). A room with no rows
 reads as an empty document, so a document created without text needs no row and no repair.
+A draft-only document keeps its text in the fork over that empty Live room.
 A draft of an existing document uses its fork room. A document only the draft holds uses its own
 Live room, which is not visible in the live tree. Whole-file and model writes share this room rule
 (`agentRoomFor`).

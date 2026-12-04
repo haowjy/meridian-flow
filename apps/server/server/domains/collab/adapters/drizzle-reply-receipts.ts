@@ -13,7 +13,6 @@ import {
   documentEditParts,
   documentEdits,
   documents,
-  draftTreeNodes,
   treeEditReceipts,
   treeNodeIds,
   treeNodes,
@@ -35,10 +34,6 @@ export type ReceiptPart = RoomPart & {
 };
 
 type TreeReader = Pick<TreeListStore, "read">;
-
-const onlyInDraft = (draft: DraftId | SQL, node: unknown) => sql`EXISTS (
-  SELECT 1 FROM ${draftTreeNodes} n
-  WHERE n.draft_id = ${draft} AND n.id = ${node} AND n.exists_only_in_draft)`;
 
 const notTakenBack = (ownTurn?: TurnId) => sql`NOT EXISTS (
   SELECT 1 FROM ${documentEditParts} u JOIN ${documentEdits} e ON e.id = u.edit_id
@@ -90,7 +85,7 @@ export async function pendingOfTurn(
   draft: DraftId,
   list: DraftTreeList,
   listId: string,
-): Promise<{ records: string[]; created: DocumentId[] }> {
+): Promise<string[]> {
   const receipts = await tx
     .select({ records: treeEditReceipts.records })
     .from(treeEditReceipts)
@@ -103,18 +98,14 @@ export async function pendingOfTurn(
       ),
     );
   const ids = receipts.flatMap((receipt) => receipt.records.map((entry) => entry.record));
-  if (!ids.length) return { records: [], created: [] };
+  if (!ids.length) return [];
   return treeLists.read({
     lists: [list],
     view: ([{ writer }]) => {
       const newest = new Set([...newestDrafted(writer.doc, ids).values()].map((r) => r.id));
-      const pending = pendingRecords(writer.doc, draft).filter((record) => newest.has(record.id));
-      return {
-        records: pending.map((record) => record.id),
-        created: pending.flatMap((record) =>
-          record.type === "create" ? [record.node as DocumentId] : [],
-        ),
-      };
+      return pendingRecords(writer.doc, draft)
+        .filter((record) => newest.has(record.id))
+        .map((record) => record.id);
     },
   });
 }
@@ -178,7 +169,7 @@ export function replyParts(tx: DrizzleDb, thread: ThreadId, turn: TurnId) {
           SELECT 1 FROM ${documents} d WHERE d.id = ${documentEdits.documentId}
             AND d.content_purged_at IS NOT NULL))
       OR (EXISTS (SELECT 1 FROM drafts d WHERE d.id = ${draft} AND d.deleted_at IS NULL) AND
-      (${documentEditParts.origin}->>'kind' = 'fork' OR ${onlyInDraft(draft, documentEdits.documentId)})))`,
+      ${documentEditParts.origin}->>'kind' = 'fork'))`,
     ),
     notTakenBack(turn),
   );

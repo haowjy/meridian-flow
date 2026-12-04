@@ -2,7 +2,7 @@
 
 A Work's draft is a fork room of each document it changed, plus its tree records (a document or
 folder it created, renamed, moved or deleted). A draft page binds the fork room
-(`ContextDocumentHost`); a document only the Work has is plain text in its own Live room.
+(`ContextDocumentHost`); a document only the Work has uses a fork over empty Live.
 
 ## Review changes
 
