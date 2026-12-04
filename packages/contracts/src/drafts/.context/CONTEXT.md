@@ -9,36 +9,21 @@ Four names; never let one stand in for another.
 | **command** | One writer action (a press or its Undo, a chat card's Undo, or a Copy), one `commands` row. | a client-made `commandId` |
 | **presented address** | What the writer is looking at: the draft item, whether Review changes is on and against what, and the change in focus. | `item=`, `review=` and `change=` in the URL |
 
-A draft's text changes are what its fork room of the document (`fork:<draft>:<document>`) holds
-that Live does not: `changedBlocks` in `@meridian/document-model` groups them into changes.
-`change=` names one by the id of any of its members (a block id).
+`change=` can name a change by any member block ID.
 
 ## Lists
 
-- `DraftItem` rows are current reviewable work only; completed review is not a
-  durable list receipt. Their `contextLocation` keeps the scheme and the path's leading slash.
-- `actorThreads` lists chats whose writes landed in the draft's fork of the item (their receipts
-  name the fork), then the creating chat if absent.
-- `pending` says the draft's fork differs from Live; false means the item is only a created, moved
-  or deleted document. `changeCount` is how many changes Review changes steps through there
-  (`changedBlocks`' groups), as the fork's room last saved them.
-- A draft id the server has not stored yet (a Work or chat whose create is still on its way)
-  lists as empty, so the browser reads the draft it minted at once. A press needs the stored draft.
-
-A draft can span its own Space and currently attached Spaces. `DraftItemsResponse.lists`
-names the Space lists the viewer can read, with pending counts, Apply and Discard availability,
-and pending counts per list. Items and folders name their list.
-A named `listId` on the list request returns just that scope.
+- A list reports current reviewable work, not completed receipts. A tree-only
+  item may be pending for review without a differing text fork.
+- A not-yet-stored draft lists as empty so the browser can use a minted ID
+  immediately. The draft must be stored before pressing it.
+- A draft can span accessible Space lists; a reader may scope to one list.
 
 ## Commands
 
-A press (`press.ts`) is a verdict (`apply`, `discard`, or `undo-reply`) on a scope: one
-change, a document, a draft, or the drafts of a Work for Apply and Discard; a turn
-and chat for reply Undo. The request identifies the scope, not the versions shown in review.
-Every Work and root chat carries its draft from its creation.
-Apply and Discard can name a `listId`. Without one, a draft or Work scope considers all
-its Space lists; a change or document scope still uses the owning Space. Undo names the
-press's command ID and considers only the lists the press changed. Both results name skipped
-lists and their reasons in `skippedLists`; changed documents and nodes exclude skipped lists.
-The authenticated scope and whole body are part of the request digest.
-The server side is [the press](../../../../../apps/server/server/domains/collab/.context/press.md).
+The request names a scope, not the versions shown during review. With no
+list ID, a draft or Work press considers all its Space lists; a document
+or change press still uses its owning Space. Undo only considers lists the
+press changed. Changed IDs exclude skipped lists. The authenticated scope
+and entire request body are part of its digest.
+See [server press](../../../../../apps/server/server/domains/collab/.context/press.md).

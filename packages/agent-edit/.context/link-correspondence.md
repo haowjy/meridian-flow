@@ -6,15 +6,8 @@ holder scope, then applies assigned nodes without a Markdown round trip.
 
 ## Assignment
 
-`assignLinkRefs` runs after parse and in three conceptual passes:
-
-1. Continue identity-bearing old occurrences in the replaced span, including
-   `asset:<id>` pictures, while keeping links and sources in their own address
-   grammars.
-2. Continue an identity shown to the model at the occurrence it wrote over.
-3. For the remainder, preserve external/contextual links, assign known images
-   as assets, resolve in the command view, or mint an ahead ref with its
-   canonical address.
+Preserve an old identity in the replaced span before using an identity shown
+to the model. Links and images keep distinct address grammars.
 
 An unchanged occurrence keeps its old attributes verbatim. A changed title or
 suffix keeps identity while updating written metadata. A copied node keeps its
@@ -24,16 +17,6 @@ applied, since the minted refs were never made visible. The command prepares the
 minted refs again before echo serialization.
 
 ## Serialization doors
-
-The handler loads shown facts, prepares the host scope, plans the write, prepares
-planned nodes, assigns refs, aligns, and only then applies. Doors use the
-following scope:
-
-- block replacement uses the old scope;
-- insert/append has no old occurrence;
-- create-overwrite uses whole-document correspondence;
-- find uses the affected splice;
-- copies and inverse edits already carry refs.
 
 A find splice preserves occurrences outside the written span. If reparsing
 changes surrounding syntax so spans cannot be trusted, assign the whole group
@@ -62,7 +45,5 @@ See [write architecture](write-architecture.md) and the
 
 [design]: https://github.com/haowjy/meridian-flow-docs/blob/main/archive/work/model-tool-surface/design/link-identity-729-730.md
 
-Host integration also exports the pure `assignOccurrences` and
-`rebuildOccurrences` primitives. The server's import binder uses them to override
-specific occurrences with validated planned identities; that capability is not
-part of the model's ref-assignment input.
+The import binder can supply validated planned identities; model commands
+cannot.

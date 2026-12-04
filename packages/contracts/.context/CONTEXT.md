@@ -44,7 +44,7 @@ pass the source extension explicitly, never infer it from filetype.
 
 ## Addresses and owners
 
-A tool path starts at the Space root: `notes` and `AGENTS.md` name files there.
+A bare tool path starts at the Space root.
 A written href starts at its holder. A leading `/` starts at Home for a Home holder and
 at the Space otherwise. From Home, use `./` or `../` for a relative href; a bare href is
 contextual to the active Space. `~/` names the account root, not a writing Space.
@@ -85,10 +85,4 @@ Link identity is in the [Links KB page][links]. In the code:
 Space, not the author's. In a mounted document, a root link like `/notes.md`
 starts at that mount's root. Use `/./notes.md` to address the viewing Space;
 legacy `/spaces/<alias>/` still names a mount.
-The parser accepts legacy `/spaces/<alias>/path` links and sends old `~/notes`
-and `user:/notes` paths to `~/spaces/me/notes`. The account tree is limited to
-`~/.meridian/` and `~/.mars/`. The parser rewrites legacy `.agents/...` and
-`~/.agents/...` to `.mars/...` and `~/.mars/...`. The Space's `AGENTS.md`
-and the account's `~/.meridian/AGENTS.md` and `~/.meridian/config.toml` are
-source files, so their extensions stay in their names. To spell a rooted link to a folder named `spaces/` in the active Space, use `/./spaces/`.
-Parsing grants no access to any target.
+Use `/./spaces/` for a rooted literal folder named `spaces/`. Parsing grants no access.

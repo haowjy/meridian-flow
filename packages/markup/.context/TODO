@@ -1,6 +1,0 @@
-# Markup follow-up
-
-- Preserve entity-looking link destinations during mark serialization. A PM link
-  with href `https://x/?a=&copy;` serializes with `©` in its destination because
-  `markdownLinkDestination` leaves `&` unescaped before the internal Markdown
-  reparse. Cover both codecs when fixing.

@@ -1,218 +1,53 @@
-# The content merge: its rules, repairs, rescues and known losses
+# Content merge
 
-`src/content-merge/` merges two versions of a block list against their base. Production uses it in
-two places:
-
-- `apps/server/server/domains/collab/domain/code-merge.ts` (`mergeCodeText`) brings an agent
-  package's Save of a code document into the project's copy.
-- `packages/agent-edit/src/tool/edit-core.ts` (`transcriptMerge`) merges a whole-document write
-  with the text the model read when the history cutoff dropped part of that read.
-
-The sides keep the names `base`, `live` and `draft`. This page lists everything in the system that
-changes document text other than a person's or a model's own edit, and everything that gives text
-back. Adding a merge rule, a repair or a rescue is the owner's decision; `rules.ts` is the one place
-a rule's name is declared, so a new one is a visible one-line change.
+The three-way block merge has two production callers: Agent code-file Save and
+the model's transcript fallback when it cannot open the original read. Do not
+add a merge rule, repair or rescue without the owner's decision. Its name in
+`rules.ts` makes the choice inspectable; its count must carry no writer text.
 
 ## The rule
 
-Where the merge cannot tell what each side meant, **the draft wins, as one counted clash**. No rule drops a word the draft has, and no rule drops a word live wrote except through the
-clashes below. The oracle in `merge.test.ts` follows each word through a merge and fails on one
-lost, doubled or invented.
-
-A **plain merge** is diff and patch with no choices: a change only one side made applies, and the
-same change on both sides applies once. A **merge rule** is anything the merge does beyond that.
-
-## Where the code is
-
-`content-merge/` depends on `diff/` (tokens, `align`, `correspond`, `buildBlocks`), never the
-other way. Import it as `@meridian/agent-edit/content-merge`: `contentMerge`. An AI write's
-receipt delta (`captureDelta`/`readDelta`, `tool/delta.ts`, exported from `integration`) is not
-part of it: it records the write's blocks before and after (`document_edit_parts.delta`) for the
-card's rows and the model's edit listing, and no Undo reads it.
-
-`contentMerge(schema, base, live, draft)` returns `{ blocks, rules, overrode, conflicts, orderConflict }`.
-`rules` is the rule name to the number of times it fired in that merge. It carries no text.
-`overrode` is the count of live's words the draft replaced in contested text, and it overstates
-that when the draft deleted words live never touched. `conflicts` holds the clashes with their
-tokens for the tests' oracle; `mergeCodeText` reports their count as the file's clashes. Every
-block it returns has an id (a paragraph it makes from nothing gets a fresh one, so `writeDocument`
-never throws on its output).
-
-Order of work in `merge.ts`: pair blocks by id (`correspond`), unify blocks both sides added
-(`unifyAdded`), settle the stretches that cannot be trusted to the token merge (`settleStretches`),
-merge attributes, merge block order (`mergeOrder`), align both sides to base as tokens, lift
-moved text, then group the touching hunks into clusters and decide each, and last put whitespace
-back (`settleWhitespace`) and build blocks (`buildBlocks`).
+A change only one side made applies, and the same change on both sides applies
+once. Where the merge cannot tell what either side meant, the draft wins as a
+counted clash. The fixtures and word oracle check losses and duplicates.
 
 ## Merge rules
 
-"Case" is a row of `CASES` in `merge.fixtures.ts`. The test fails when a row fires a rule it does
-not list, or lists one it does not fire.
-
-**Where both sides changed the same place**
-
-| Rule | What it does | Code | Case |
-|---|---|---|---|
-| `draft-wins-text` | Both sides changed the same words differently: the draft's text stands. Covers a rewrite against a delete, and two insertions at one point that are versions of one text (each has words of its own, fewer than the words they share: the draft's copy of words live cut and then restored, with one changed; the union would read "bright dim") | the clash branch of `merge.ts` | `word-conflict`, `replace-vs-delete` |
-| `whole-block-unit` | A figure or table is one token, so a change on both sides is one clash and the draft's whole block stands | same branch | `table-column-vs-row` |
-| `containers-merged` | Both sides changed a table kept as the same shape: rows and cells merge one by one, at every depth. Falls back to `whole-block-unit` when the shapes differ or the result is not a rectangle | `mergeContainers` | `table-cells` |
-| `draft-wins-stretch` | One side removed a block the other changed, or both changed which blocks are at one place (a split, a join, a move-in): the draft's blocks stand there | `settleStretches` in `stretch.ts` | `id-far-addition` |
-| `block-attributes-merged` | A block both sides kept takes each attribute from the side that changed it, the draft's where both did | `mergeAttributes` | `heading-vs-heading` |
-
-**Where both sides added or moved text**
-
-| Rule | What it does | Code | Case |
-|---|---|---|---|
-| `insertions-kept-both` | Both sides inserted at one point: both stay, live's first; a word both typed stays once, a shared full stop or comma alone does not | `unionInsertions` in `merge-settle.ts` | `insert-different` |
-| `same-block-added-twice` | Both sides made the same block at one place (equal but for ids): one block, with live's id | `unifyAdded` | `id-typed-twice` |
-| `marks-merged` | Both sides only reformatted one word: each mark comes from the side that changed it | `mergeMarks` in `merge-hunks.ts` | `bold-vs-italic` |
-| `shared-edge-kept-once` | One side inserted words the other side's replacement also starts or ends with: kept once (a shared full stop or comma alone is not a shared word: two sentences that each end in one are two sentences). Off, words double | `peel` | `shared-edge-kept-once` |
-| `typed-at-end-of-deleted` | Words typed at the end of a paragraph the other side deleted are a clash, not a join onto the paragraph before. Off, a word is joined onto a paragraph neither side joined it to | `typedAtEndOfDeleted`, through `touch` | `typed-at-end-of-deleted` |
-| `moved-text-dropped` | Live cut and pasted text (3 or more words, or a whole inserted run) whose source the draft changed: live's paste is left out and the draft's text stays at the source. The draft's own paste of text live changed stays and is not counted | `dropMovedText` | `live-moves-sentence-draft-edits-it` |
-| `neighbouring-changes-joined` | Two one-sided changes within three unchanged tokens are one change the two diffs placed differently. Off, words double | `coalesce` | `neighbouring-changes-joined` |
-
-**Block order**
-
-| Rule | What it does | Code | Case |
-|---|---|---|---|
-| `moved-paragraph-keeps-edits` | A block one side moved is paired with its old self by id, so the other side's edits go with it | `mergeOrder` in `merge-order.ts` | `id-draft-moves-live-deletes` |
-| `draft-wins-order` | Both sides moved one block to different places, or the two orders cannot both hold: the draft's order | `mergeOrder` | `move-move` |
-
-**Whitespace.** A token carries the space before it, so a patch has to pick one. Taking it from a
-side where the same two tokens are neighbours is how the patch is put back, not a choice.
-
-| Rule | What it does | Code | Case |
-|---|---|---|---|
-| `draft-wins-space` | Both sides changed the space before one word differently: the draft's | `settleWhitespace` | `draft-wins-space` |
-| `space-added-between-words` | A word that no side had after the token before it gets a space when that token is a word or ends a clause or sentence, except in scripts written without spaces | `settleWhitespace` | `coords` |
-
-**Shape** (`buildBlocks` in `diff/tokens.ts`)
-
-| Rule | What it does |
-|---|---|
-| `mark-dropped` | A mark the merged block's type cannot hold is dropped |
-| `inline-moved-out` | An inline node the block cannot hold moves to a new paragraph after it |
-| `stray-inline-wrapped` | Inline content with no paragraph to hold it gets one |
-
-These three fired in no case and in none of 60,000 generated merges, because the generator has no
-such blocks. Each keeps content and changes shape, so each stays, counted, with no case row, until
-a count from production says it never fires.
-
-**Not rules, and not counted**
-
-- `draftAbsorbsLive` decides that an overlap is no clash because the draft's text already holds live's
-  change. It is part of how `draft-wins-text` counts.
-- The diff's own choices of where a change sits (`align`: `separateBlocks`, `canonicalize`,
-  `refine`) run on every diff. `canonicalize` puts a pure insertion or deletion, among its equal places, at the first that
-  starts a sentence (after a full stop, `!`, `?` or a block start), else the leftmost: a sentence
-  added after a full stop sits after it, not as ". Text" before it, so the writer's words typed
-  beside it begin at the same place and a full stop is not shared between two sentences.
-- The size limits (`coarse-diff`: a paragraph or run of changed paragraphs past 1,000 tokens, a
-  diff past 4,000 keys, a gap of table cells past 10,000) turn a diff into one whole replacement, so a
-  change on both sides is one clash and the draft's text stands. `diff/tokens.ts`, `diff/align.ts` and
-  `diff/correspond.ts` apply them and the merge does not count them yet.
-
-## Mechanics of some rules
-
-Blocks pair by id first: see "Block correspondence: by id" in [diff](diff.md#block-correspondence-by-id).
+- Merge disjoint text and formatting changes. For two versions of the same
+  change, keep the draft. For independent insertions at the same point, keep
+  both, Live first. Shared punctuation alone is not a shared word.
+- A moved block keeps the other side's changes by ID. Where both sides' orders
+  cannot hold, use the draft's. Identical blocks independently added at the
+  same place keep Live's ID; merely similar blocks both stay.
+- For tables, merge compatible rows and cells only while the result remains
+  rectangular; incompatible shapes clash as whole blocks.
+- A block type that cannot hold a mark drops it. Preserve inline text that
+  cannot stay in place by wrapping it in a paragraph. No blocks and one empty
+  paragraph mean the same empty document: the editor cannot show zero blocks.
 
 ### Block attributes: `block-attributes-merged`
 
-Before the token merge (`mergeAttributes`), a block both sides kept (paired by id,
-one type on all three) takes each attribute from the side that changed it, and the draft's where both
-changed it to different values (one `attributes` conflict for the block). The three versions then
-carry the same attributes, so the token merge sees none changed and a text edit or an inserted block
-beside it merges as if no attribute had changed: live indents an item and the draft checks it, and
-both land. A block one side removed is left to the token merge. A table's rows and cells are not
-reached (`mergeContainers` has its own attribute rule).
-
-A removal of several blocks is one removal per block in the merge, so one side's removal of a
-run meets the other side's edit or removal of each block separately. A run of removed blocks and
-a run of added blocks between two units are a removal and an addition after it, so a side that
-removed what the other also removed and added something else keeps what it added. A shared edge
-of two replacements is kept once only inside one block (`shared-edge-kept-once`): two paragraphs
-that end in the same word do not share it. A hunk keeps the side range it came from
-(`sfrom`..`sto`); a filter such as moved-text dropping changes its payload and `sidx`, never its
-range.
-
-What stays doubled: text one side carried out of a block into another place (a cut and paste, a
-split then a join) while the other side changed the block it came from. Characters have no id across
-a draft and live, so the draft's paragraph stands and the carried text is in the result twice.
-`moved-text-dropped` is as it was
-(three words, where live's pasted text meets a source the draft changed).
+Settle attributes of a kept block before the token merge, so one side's
+indent and the other's checkbox or text can both land. Resolve conflicts per
+attribute, favoring the draft. A hunk filter may change the payload, not the
+original side range.
 
 ### Stretches: `draft-wins-stretch`
 
-Where one side removed a block the other changed, or both changed which blocks there are at one
-place, the draft's version of that stretch stands as one counted clash, and the merge never combines,
-doubles or silently drops words. `settleStretches` (`stretch.ts`) runs before any token
-merges. It lays each side's correspondence over the base: every block of a side sits in a base
-block's place or in a gap, and the places it changed are text (paired in place, differs), removed, or
-restructured (split, joined, moved, or added in a gap). Two sides' changes clash where they meet
-and the token merge cannot be trusted with them:
+Settle removal against a changed block, incompatible restructuring, and
+content inserted inside a join before the token merge. Restore Live's side of
+that stretch to base for the token pass; copying the draft into Live here can
+double it when the order also differs. Text against a compatible move, join
+or split can travel with the block.
 
-- at a base block: one side removed the block and the other changed it in any way, or both
-  restructured it, or one side split or joined a container (a table row) that the other
-  changed: a container is one token to the token merge, so an edit cannot travel into its pieces
-  as it does into a paragraph's;
-- at a gap inside a join: the other side has anything there.
-
-Text against text, text against a split, a join or a move of that block (the edit travels with
-the block), additions by both sides at one gap, and removals of different blocks are left to the
-token merge. A paragraph the draft moved and live deleted stays where the draft put it, with a clash;
-live moved and the draft deleted stays removed. A stretch is the changes joined by clashes; where
-both sides hold the same blocks in it in the same places (a moved base block's place is the order
-merge's), it is no clash. Otherwise the draft's blocks stand, live is handed on with its changes to
-the stretch undone (the base's blocks in place), one conflict is recorded with the base blocks it
-covers, and live's words the draft lacks count under `overrode`. Live is set back to the base
-rather than to the draft's blocks: copying the draft's blocks in doubled them when the sides
-also disagreed about order.
-
-A block rewritten in place keeps its id, so both sides' edits to it go to the token merge (live's
-new sentence with the draft's appended word, no clash); a block deleted and another typed in its
-place is two blocks, and the draft's edit of the deleted one brings it back beside the new one with
-one clash.
-
-Move-text matching checks whether the other side touched a source or pasted the same text
-only after selecting the globally longest run. Filtering sources first would change the
-winner and can silently lose moved words. Both the modifying and report-only passes use this
-ordering.
-
-## Repairs and rescues
-
-There are none: the codec reads every stored block, so nothing builds a document by deleting from
-it, and no text needs handing back.
-
-Not a rescue: typing a room never delivered (a document removed, the room admitted read-only) is
-dropped with one "Couldn't save" pill and nothing stored (the editor's
-[CONTEXT](../../../apps/app/src/core/editor/.context/CONTEXT.md), "Unsent typing dropped").
-
-## Other writes that are not merges
-
-- **The empty-document convention**: no blocks and one empty paragraph are one document,
-  because the editor cannot show zero blocks (`diff/equal.ts`, `buildBlocks`).
+Choose the globally longest moved-text source before checking whether the
+other side changed it or also pasted the text. Filtering candidates first
+can lose moved words. Use the same match in modifying and report-only passes.
 
 ## Known losses
 
-Each is a row in [EDGE-CASES][edge], left as it is because no fix exists at its cause.
-
-- A sentence live moved between paragraphs, while the draft changed its source, appears twice after
-  the merge (28 of 3,000 generated merges). Text one side carried out of a block
-  while the other changed the source block does the same (34 of 3,000). Two similar
-  but unequal paragraphs typed once on each side are two blocks.
-- Where the merge cannot tell (one side removed a block the other changed, both changed which blocks
-  are at one place) the draft's stretch stands as one counted clash, so live's edit near it can be
-  undone with the clash (`draft-wins-stretch`).
-- Where both sides changed one table and the shapes differ, live's change to a cell the draft also
-  changed loses to the draft's whole table (`whole-block-unit`).
-- A join across a block that moved is not read as a join: the other block is removed and its words
-  go to the first.
-- Both sides gaining a block with one new id (absent from the base, present in live and in the
-  draft) leaves that id on two blocks of the merge: 56 of 3,000 generated seeds, in the same four
-  suites. Nothing in the app mints one id on two sides; the generator does. The merge does not
-  repair it.
-- A cut-and-paste racing an edit of the cut text doubles it.
-- Undoing a Discard, or restoring a document, after its room closed brings back the server's text
-  without the unsent typing; the toast at the close is the only copy.
-
-[edge]: https://github.com/haowjy/meridian-flow-docs/blob/main/work/release-coordination/EDGE-CASES.md
+- Some cut-and-paste races duplicate text because characters have no identity
+  across the two sides. A join across a moved block can also appear as
+  deletion plus insertion.
+- An ambiguous stretch or incompatible table can lose Live edits in the
+  winning draft structure. These are counted clashes.

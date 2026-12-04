@@ -1,17 +1,5 @@
 # agent-edit diff: block diff and correspondence
 
-`src/diff/` is the pure text model: which block of one version is which block of the other
-(`correspond`), and what changed between two block lists (`align`'s hunks). It depends on ProseMirror
-only, so the browser and the server import the same functions. The three-way merge in
-`src/content-merge/` ([page](content-merge.md)) builds on it.
-
-Who uses it now:
-
-- The browser: `countWords` (word count), `wordDiff` (Review changes' word marks, a saved Agent's
-  diff) and `diffKeys`.
-- The server: `wordDiff` for an edit's excerpt (`collab/domain/edit-excerpt.ts`), the model's
-  `format: "changes"` read (`tool/draft-changes.ts`) and the AI write's lowering (`lower-block.ts`).
-
 `wordDiff` is the only word diff: the turn card's excerpt, Review changes and what the AI writes
 must mark the same words for one change, so a second one would let them disagree. It rides on
 `diffKeys`, so past `MAX_DIFF_KEYS` segments between the first and last change (about 1,000 words a
@@ -20,9 +8,7 @@ side) a paragraph's change is one removal and one addition, everywhere at once.
 
 ## Hunks and changes
 
-`align(buildSide(base), buildSide(draft), correspond(base, draft, { byId: true }))` returns the
-token-level hunks the merge works on. `blocksEqual` counts whitespace and
-marks, so `captureDelta` records an edit that only changed either.
+Whitespace and marks count as edits in the receipt.
 
 Words are split by a regex of our own (`segmentText` in `tokens.ts`), never `Intl.Segmenter`, whose
 word breaks follow the engine's ICU (Node keeps `a.b` one word and Chrome splits it). A token's key
@@ -30,12 +16,8 @@ must not depend on the order a schema lists a node's attrs (`stableJson`).
 
 ## Only diff the units whose nodes changed
 
-`align` walks `correspond`'s pairs: each pair, with the pieces a split or a join left beside it, is
-one **unit**, and an equal one-to-one unit has no hunks. Blocks between units are a removed run, an
-added run, or one replacement marked `unpaired`. A weak trie keyed by the ordered retained base
-nodes, a side boundary and the ordered retained draft nodes caches a unit's hunks and their
-refinement, so a re-diff after a write touches only the unit whose nodes changed. Caches change
-cost, never output.
+Cache at the retained-node unit, with unit-local offsets, so changing one
+paragraph or shifting its position does not re-diff unrelated units.
 
 Order matters within a unit:
 
