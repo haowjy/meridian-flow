@@ -1,9 +1,7 @@
+import { markdownParser } from "@meridian/markup";
 import { createElement, type ReactNode, useMemo } from "react";
 import rehypeSanitize, { defaultSchema } from "rehype-sanitize";
-import remarkGfm from "remark-gfm";
-import remarkParse from "remark-parse";
 import remarkRehype from "remark-rehype";
-import { unified } from "unified";
 import { cn } from "@/lib/utils";
 import { resolveSnapshotHref } from "./nav-tree";
 
@@ -17,9 +15,7 @@ type HastElement = {
 type HastNode = HastText | HastElement | { type: string };
 type HastRoot = { type: "root"; children: HastNode[] };
 
-const markdownProcessor = unified()
-  .use(remarkParse)
-  .use(remarkGfm)
+const markdownProcessor = markdownParser()
   .use(remarkRehype, { allowDangerousHtml: false })
   .use(rehypeSanitize, {
     ...defaultSchema,
