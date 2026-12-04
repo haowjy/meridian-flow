@@ -323,11 +323,11 @@ describe("mcp_run on QuickJS", () => {
     return { result, wrong };
   };
 
-  it("reaches a connection tool through call and every functions form", async () => {
+  it("reaches a connection tool through call and every functions form, including zero-arg calls and coercion", async () => {
     const { result, wrong } = await run(
-      'return [await call("art/draw", {}), await functions.art.draw({}), await functions["art/draw"]({}), await functions.call("art/draw", {})]',
+      'console.log(functions, functions.art); const s = JSON.stringify({ f: functions.art }); return [await call("art/draw"), await functions.art.draw(), await functions["art/draw"](), await functions.call("art/draw"), s]',
     );
-    expect(result.value).toEqual(["hi", "hi", "hi", "hi"]);
+    expect(result.value).toEqual(["hi", "hi", "hi", "hi", "{}"]);
     expect(result.calls.map((call) => call.outcome)).toEqual(Array(4).fill("answered"));
     expect(wrong).toEqual([]);
   });

@@ -55,7 +55,9 @@ shifted back. Every form routes through `call`, so a wrong name gets the same
 refusal listing the held tools and one `tool.wrong_call` event (toolName
 `mcp_run`, `attemptedCall`, no argument values). Keep the runtime package
 generic: this shape is Flow's. Document editing stays on the top-level tools,
-never in scripts: prose inside nested JS strings costs escaping and quality. The QuickJS worker and WASM assets must be present at boot; Nitro
+never in scripts: prose inside nested JS strings costs escaping and quality.
+
+The QuickJS worker and WASM assets must be present at boot; Nitro
 traces the runtime package and `pnpm smoke:prod-boot` checks this dependency.
 
 `McpDescribeAfterCompaction` compares the current and initial bake IDs, so it
