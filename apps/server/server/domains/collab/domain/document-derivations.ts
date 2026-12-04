@@ -1,8 +1,11 @@
 import { createHash } from "node:crypto";
 import { countWords } from "@meridian/agent-edit/diff";
-import type { AgentEditCodecFactory, LoroDocument } from "@meridian/agent-edit/integration";
+import type { AgentEditCodecFactory } from "@meridian/agent-edit/integration";
+import { classifyDocumentKind } from "@meridian/contracts";
 import type { DocumentId } from "@meridian/contracts/runtime";
 import { encodeRoomVersion } from "@meridian/document-model";
+import { UNSCOPED_DOCUMENT_LINKS } from "@meridian/markup";
+import { parseCommentMarkdown } from "@meridian/markup/comments";
 import { walkLinkOccurrences } from "@meridian/markup/links";
 import type { StoredLinkOccurrence } from "@meridian/markup/stored-links";
 import { createKeyedCoalescer } from "../../../shared/keyed-coalescer.js";
@@ -10,6 +13,7 @@ import { type DocumentLinkRow, deriveDocumentLinkRows } from "./document-link-ro
 import { grepBlocksOf } from "./grep-blocks.js";
 import type {
   DerivedBlock,
+  DerivedComment,
   DocumentDerivationCut,
   DocumentDerivationOutputs,
   DocumentDerivationResult,
@@ -17,12 +21,13 @@ import type {
   DocumentDerivationStore,
 } from "./ports/document-derivations.js";
 
-export type ReadCut = (documentId: DocumentId, doc: LoroDocument) => Promise<CutRead>;
+export type ReadCut = (cut: DocumentDerivationCut) => Promise<CutRead>;
 
 export type CutRead = {
   blocks: DerivedBlock[];
   wordCount: number;
   links: StoredLinkOccurrence[];
+  comment: DerivedComment | null;
 };
 
 export function createDocumentDerivationService(input: {
@@ -106,7 +111,7 @@ async function deriveDocumentOutputs(
   cut: DocumentDerivationCut,
   readCut: ReadCut,
 ): Promise<DocumentDerivationOutputs> {
-  const read = await readCut(cut.documentId, cut.doc);
+  const read = await readCut(cut);
   const { blocks } = read;
   const links = cut.holderUri
     ? deriveDocumentLinkRows({ occurrences: read.links, holderUri: cut.holderUri })
@@ -116,15 +121,28 @@ async function deriveDocumentOutputs(
     wordCount: read.wordCount,
     documentBytes: blocks.reduce((sum, block) => sum + Buffer.byteLength(block.text, "utf8"), 0),
     documentHash: documentHash(blocks, links),
+    comment: read.comment,
     links,
   };
 }
 
 export function createCutReader(deps: { codec(): AgentEditCodecFactory }): ReadCut {
-  return async (_documentId, doc) => {
+  return async ({ doc, holderUri }) => {
     const verbatim = doc.codeFiletype !== null;
-    const read = grepBlocksOf(doc.project(), deps.codec().markup, verbatim);
+    const blocks = doc.project();
+    const { markup } = deps.codec();
+    const read = grepBlocksOf(blocks, markup, verbatim);
+    const comment =
+      holderUri && classifyDocumentKind(holderUri) === "comment"
+        ? parseCommentMarkdown(
+            markup.serialize(
+              blocks.map(({ node }) => node),
+              UNSCOPED_DOCUMENT_LINKS,
+            ),
+          )
+        : null;
     return {
+      comment,
       wordCount: read.reduce(
         (sum, { block, text }) =>
           sum + (block.node.type.name === "frontmatter" ? 0 : countWords(text)),

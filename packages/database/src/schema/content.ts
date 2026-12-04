@@ -16,6 +16,7 @@ import {
   check,
   index,
   integer,
+  jsonb,
   pgTable,
   primaryKey,
   text,
@@ -287,6 +288,36 @@ export const documentLinks = pgTable(
     primaryKey({ columns: [table.sourceDocumentId, table.linkKey] }),
     index("document_links_target_document").on(table.targetDocumentId),
     index("document_links_ahead").on(table.aheadId),
+  ],
+);
+
+export const documentComments = pgTable(
+  "document_comments",
+  {
+    documentId: uuid("document_id")
+      .$type<DocumentId>()
+      .primaryKey()
+      .references(() => documents.id, { onDelete: "cascade" }),
+    projectId: uuid("project_id")
+      .$type<ProjectId>()
+      .references(() => projects.id, { onDelete: "cascade" }),
+    ownerDocumentId: uuid("owner_document_id")
+      .$type<DocumentId>()
+      .references(() => documents.id, { onDelete: "set null" }),
+    status: text("status").$type<"open" | "resolved">().notNull().default("open"),
+    author: text("author").notNull().default(""),
+    tags: jsonb("tags").$type<string[]>().notNull().default([]),
+    preview: text("preview").notNull().default(""),
+    replyCount: integer("reply_count").notNull().default(0),
+    updatedAt: updatedAt(),
+  },
+  (table) => [
+    check("document_comments_status_valid", sql`${table.status} IN ('open', 'resolved')`),
+    index("document_comments_owner_status").on(
+      table.projectId,
+      table.ownerDocumentId,
+      table.status,
+    ),
   ],
 );
 

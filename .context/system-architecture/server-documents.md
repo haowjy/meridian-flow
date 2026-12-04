@@ -18,6 +18,7 @@ flowchart LR
   conversation -->|"2. asks if the chat may edit it"| file-policy
   conversation -->|"3. writes under that grant"| collab
   collab -->|"4. stores the edit with the call's command"| postgres
+  collab -->|"certifies the Live comment index against the room and tree cut"| postgres
   collab -->|"5. pushes it to open rooms"| browser
   browser -->|"opens a document"| collab
   file-policy -->|"reads Work facts"| workspace

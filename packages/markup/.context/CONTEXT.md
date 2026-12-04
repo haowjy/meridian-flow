@@ -115,3 +115,13 @@ opaque, including malformed YAML. Fence lines use canonical Markdown spelling;
 the codec preserves property text, not BOMs or spaces on the fence lines.
 A blank body is supplied by the room when needed, not by the codec: tools also
 parse front matter on its own when reconstructing a block from a transcript.
+
+## Comment Markdown
+
+Replies are separate top-level quotes. A reply's bold author and date must stand in
+their own first paragraph; a similar quote nested in prose is not a reply. Use
+`parseCommentReplyForAppend` when writing to a room: parsing a standalone quote
+does not set the boundary that separates it from a previous or concurrent reply.
+Patch a readable YAML mapping in place and leave the
+Markdown body untouched; leave an unreadable mapping as written rather than
+replacing the writer's fields with defaults.

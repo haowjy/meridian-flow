@@ -44,6 +44,9 @@ Shared Loro document shape. No ProseMirror at runtime; callers supply a
   remove typing the original edit never read. Commit rule-driven restores
   outside Undo tracking. Record turn or press attribution in the commit,
   not in transaction origin.
+- One `applyOps` insert allocates a contiguous order-key range. Send a reply's
+  header and body in the same insert: separate inserts in the same gap can
+  interleave with another peer.
 - A move of text between blocks must record its pieces; review never guesses
   by comparing text. Apply stamps a removal with the Live text it removes.
   Do Apply and Discard on command copies; for Undo Apply take back Live
