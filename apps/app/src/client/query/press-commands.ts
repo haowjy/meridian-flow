@@ -1,6 +1,11 @@
 import type { CommandDriver, CommandKind, CommandRecord } from "@meridian/command-driver";
 import { type DraftId, parseDraftItemKey } from "@meridian/contracts";
-import { type PressAction, type PressScope, pressDrafts } from "@meridian/contracts/drafts";
+import {
+  type PressAction,
+  type PressResult,
+  type PressScope,
+  pressDrafts,
+} from "@meridian/contracts/drafts";
 import { apiProjectPath } from "@meridian/contracts/protocol";
 import type { DocumentId, ProjectId } from "@meridian/contracts/runtime";
 import type { QueryClient } from "@tanstack/react-query";
@@ -33,12 +38,6 @@ export function reviewPressAction(
 }
 
 export type PressUndoBody = LocalPress & { pressCommandId: string };
-
-export type PressGate = (
-  projectId: string,
-  scope: RoomAcknowledgementScope,
-  signal: AbortSignal,
-) => Promise<boolean>;
 
 /**
  * A press or Undo holds the lane of each draft it presses, so it goes after every earlier press
@@ -96,7 +95,13 @@ function pressAcknowledgementScope(record: CommandRecord): RoomAcknowledgementSc
   };
 }
 
-export function pressDomain(client: QueryClient, gate: PressGate): CommandDomain {
+export function pressDomain(
+  client: QueryClient,
+  registry: Pick<
+    DocumentSessionRegistryPort,
+    "admit" | "openSession" | "restartUnavailableRoom" | "whenSentAcknowledged"
+  >,
+): CommandDomain {
   const opened = Date.now();
   let bound: CommandDriver | null = null;
   const settled = (record: CommandRecord) => {
@@ -104,6 +109,18 @@ export function pressDomain(client: QueryClient, gate: PressGate): CommandDomain
     const { projectId } = record.body as PressBody | PressUndoBody;
     const since = record.settledAt ?? Date.now();
     const before = since <= opened;
+    const result = record.outcome?.result as PressResult | undefined;
+    const restarts =
+      !before && result?.status === "pressed"
+        ? result.items.flatMap(({ node, tree }) => {
+            const documentId = node as DocumentId;
+            if (!tree || !registry.openSession({ kind: "live", documentId })) return [];
+            return [
+              registry.restartUnavailableRoom(registry.admit(projectId as ProjectId, documentId)),
+            ];
+          })
+        : [];
+
     const read = whenRead(
       client,
       { queryKey: projectQueryKeys.draftsOf(projectId) },
@@ -116,6 +133,7 @@ export function pressDomain(client: QueryClient, gate: PressGate): CommandDomain
         ? refreshWorksSnapshotSince(client, projectId, since)
         : refreshDraftReads(client, projectId, new Set([undefined]), since),
       read,
+      ...restarts,
     ]).then(observed);
   };
   const kinds: Record<string, CommandKind> = {
@@ -129,7 +147,11 @@ export function pressDomain(client: QueryClient, gate: PressGate): CommandDomain
         return { method: "POST", path: `${apiProjectPath(projectId)}/press`, body: request };
       },
       ready: (record, signal) =>
-        gate((record.body as PressBody).projectId, pressAcknowledgementScope(record), signal),
+        registry.whenSentAcknowledged(
+          (record.body as PressBody).projectId as ProjectId,
+          pressAcknowledgementScope(record),
+          signal,
+        ),
       onSettled: settled,
     },
     [PRESS_UNDO_KIND]: {
@@ -144,7 +166,11 @@ export function pressDomain(client: QueryClient, gate: PressGate): CommandDomain
         };
       },
       ready: (record, signal) =>
-        gate((record.body as PressUndoBody).projectId, pressAcknowledgementScope(record), signal),
+        registry.whenSentAcknowledged(
+          (record.body as PressUndoBody).projectId as ProjectId,
+          pressAcknowledgementScope(record),
+          signal,
+        ),
       onSettled: settled,
     },
   };

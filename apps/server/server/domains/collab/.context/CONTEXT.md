@@ -67,7 +67,7 @@ bootstrap declares the owner before it creates the identity and seeds the first 
 A chat's write mode (`threads.ai_write_mode`) picks where a write lands: the file grant's
 `destinationAt` answers the chat's draft for a drafted source in Draft mode or where the place asks
 for review, and Live otherwise. At a draft the agent-edit host reads and writes the draft's fork
-room, except for a document only the draft holds, whose text is in its Live room (`agentRoomFor`).
+room (`agentRoomFor`). A draft-only document has a fork over empty Live.
 
 A write into a room where the model has no frontier plans on the current room. A write with a
 usable frontier plans on the room at that frontier and merges onto the current room. A write that

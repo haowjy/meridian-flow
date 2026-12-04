@@ -819,7 +819,6 @@ export async function createProductionApp(input: {
     rooms: documentSync.rooms,
     trees: createTreeRooms({ treeLists, eventSink }),
     documents: {
-      draftsHolding: documentSync.draftsHolding,
       roomRemoval: documentSync.roomRemoval,
       schemaVersion: documentSync.documentSchemaVersion,
       onRoomsEnded: documentSync.onRoomsEnded,

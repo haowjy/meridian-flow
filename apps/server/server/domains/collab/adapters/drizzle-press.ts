@@ -32,6 +32,7 @@ import {
 } from "@meridian/document-model";
 import type { DocumentRooms } from "@meridian/document-model/rooms";
 import {
+  type DeleteRecord,
   discardedBy,
   LIVE,
   listRecords,
@@ -165,15 +166,13 @@ export function createDrizzlePress(
     draft: DraftId,
     documentId: DocumentId,
     selection: ChangeSelection,
+    edit = verdict === "apply" ? applyBlocks : discardBlocks,
   ): Promise<boolean> {
     const room = { kind: "fork" as const, draftId: draft, documentId };
     const copy = await deps.rooms.read(room);
     try {
       const by = { press: envelope.commandId };
-      const pressed =
-        verdict === "apply"
-          ? applyBlocks(copy, selection, { by })
-          : discardBlocks(copy, selection, { by });
+      const pressed = edit(copy, selection, { by });
       const committed = await commitCopy(room, pressed);
       await markFork(tx(), room, copy);
       const receipts: ReceiptWrite["receipts"] = [
@@ -332,36 +331,42 @@ export function createDrizzlePress(
   ) {
     const tree = new Set<DocumentId>();
     const trashed = new Set<string>();
-    const created = new Set<string>();
+    const landed = new Set<string>();
+    const documents = new Set<DocumentId>();
     await takeBackLiveTree(envelope, trees, plan, tree, "undo");
     for (const { list, id } of plan.targets) {
       if (list.kind !== "project") continue;
       for (const draft of plan.drafts) {
         const pending = await pendingOfTurn(tx(), deps.treeLists, scope.turn, draft, list, id);
-        if (!pending.records.length) continue;
+        if (!pending.length) continue;
         const discarded = await discardTreeRecords(deps, {
           list,
           draftId: draft,
-          records: pending.records,
+          records: pending,
           userId: envelope.accountId,
           commandId: treeCommand(envelope.commandId, draft),
           trash: true,
         });
-        for (const node of pending.created) created.add(node);
+        for (const documentId of discarded.documents) {
+          landed.add(loroRoomName({ kind: "fork", draftId: draft, documentId }));
+          if (await pressText(envelope, "discard", draft, documentId, "all", applyBlocks))
+            documents.add(documentId);
+        }
         for (const node of discarded.had) tree.add(node);
         for (const record of discarded.trashed) trashed.add(record);
       }
     }
     const parts = text.filter(
-      ({ documentId, origin }) =>
-        !created.has(documentId) &&
+      ({ documentId, origin, room }) =>
+        !landed.has(loroRoomName(room)) &&
         plan.nodes.has(documentId) &&
         (!origin.draftId || plan.drafts.includes(origin.draftId)),
     );
-    const documents = await takeBack(envelope, parts, null);
+    const takenBack = await takeBack(envelope, parts, null);
+    for (const id of takenBack) documents.add(id);
     for (const docId of new Set(
       parts
-        .filter(({ origin, documentId }) => !origin.draftId && documents.includes(documentId))
+        .filter(({ origin, documentId }) => !origin.draftId && takenBack.includes(documentId))
         .map(({ documentId }) => documentId),
     ))
       await runAfterDrizzleCommit(async () => {
@@ -503,18 +508,13 @@ export function createDrizzlePress(
               return answer(new Set(), new Set(), [], []);
             const undone = await undoReply(envelope, scope, plan, text, tree);
             const works = await work?.(scope);
-            if (undone.documents.length || undone.tree.size || works?.length)
+            if (undone.documents.size || undone.tree.size || works?.length)
               await tx()
                 .update(turns)
                 .set({ replyUndoCommandId: envelope.commandId as CommandId })
                 .where(and(eq(turns.id, scope.turn), eq(turns.threadId, scope.thread)));
             return {
-              ...answer(
-                new Set(undone.documents),
-                undone.tree,
-                [...undone.trashed],
-                plan.skippedLists,
-              ),
+              ...answer(undone.documents, undone.tree, [...undone.trashed], plan.skippedLists),
               ...(works?.length ? { works } : {}),
             };
           }),
@@ -554,31 +554,41 @@ export function createDrizzlePress(
           for (const draftId of plan.drafts) {
             for (const { list, id } of plan.targets) {
               if (list.kind !== "project") continue;
-              for (const documentId of await textDocuments(draftId, id, item?.documentId))
-                if (await pressText(envelope, verdict, draftId, documentId, selection))
-                  documents.add(documentId);
-              if (scope.kind === "change") continue;
+              const texts = await textDocuments(draftId, id, item?.documentId);
               const treeInput = {
                 list,
                 draftId,
                 userId: envelope.accountId,
                 commandId: treeCommand(envelope.commandId, draftId),
               };
-              if (verdict === "apply") {
-                const applied = await treeHalf.apply({
-                  ...treeInput,
-                  document: item?.documentId,
-                });
-                for (const node of applied.landed) tree.add(node);
-                for (const node of applied.trashed) trashed.add(node);
-              } else {
+              const sentToTrash = new Set<DocumentId>();
+              if (verdict === "discard" && scope.kind !== "change") {
                 const discarded = await discardTreeRecords(deps, {
                   ...treeInput,
                   trash: true,
                   ...(item ? { documents: [item.documentId] } : {}),
                 });
                 for (const node of discarded.had) tree.add(node);
-                for (const node of discarded.trashed) trashed.add(node);
+                for (const record of discarded.trashed) trashed.add(record);
+                for (const documentId of discarded.documents) {
+                  sentToTrash.add(documentId);
+                  if (await pressText(envelope, verdict, draftId, documentId, "all", applyBlocks))
+                    documents.add(documentId);
+                }
+              }
+              for (const documentId of texts)
+                if (
+                  !sentToTrash.has(documentId) &&
+                  (await pressText(envelope, verdict, draftId, documentId, selection))
+                )
+                  documents.add(documentId);
+              if (verdict === "apply" && scope.kind !== "change") {
+                const applied = await treeHalf.apply({
+                  ...treeInput,
+                  document: item?.documentId,
+                });
+                for (const node of applied.landed) tree.add(node);
+                for (const node of applied.trashed) trashed.add(node);
               }
             }
           }
@@ -589,7 +599,7 @@ export function createDrizzlePress(
     );
   }
 
-  function trashedBy(doc: LoroDoc, discarded: string, trashed: readonly string[]): string[] {
+  function discardDeletes(doc: LoroDoc, discarded: string, trashed: readonly string[]) {
     if (!trashed.length) return [];
     const made = new Set(
       discardedBy(doc, discarded).records.flatMap((record) =>
@@ -597,11 +607,10 @@ export function createDrizzlePress(
       ),
     );
     if (!made.size) return [];
-    const records = new Map(listRecords(doc).map((record) => [record.id, record]));
-    return trashed.filter((id) => {
-      const record = records.get(id);
-      return record?.type === "delete" && made.has(record.node);
-    });
+    return listRecords(doc).filter(
+      (record): record is DeleteRecord =>
+        record.type === "delete" && trashed.includes(record.id) && made.has(record.node),
+    );
   }
 
   async function takeBackReviewTree(
@@ -612,33 +621,42 @@ export function createDrizzlePress(
     trashed: readonly string[],
     tree: Set<string>,
   ) {
-    await deps.treeLists.submit({
+    const { result } = await deps.treeLists.submit({
       lists: [list],
       make: ([{ writer }]) => {
         const pressedHere = treeCommand(pressId, draft);
         const command = treeCommand(envelope.commandId, draft);
         if (!discardedBy(writer.doc, pressedHere).records.length) {
-          for (const record of undoApply(
+          const { undone, left } = undoApply(
             writer,
             pressedHere,
             userActor(envelope.accountId),
             command,
-          ).undone)
-            tree.add(record.node);
-          return;
+          );
+          for (const record of undone) tree.add(record.node);
+          return left.flatMap(({ record }) => (record.type === "create" ? [record.node] : []));
         }
+        const deletes = discardDeletes(writer.doc, pressedHere, trashed);
         const restored = restoreDiscard(
           writer,
           pressedHere,
           userActor(envelope.accountId),
           draft,
           command,
-          trashedBy(writer.doc, pressedHere, trashed),
+          deletes.map(({ id }) => id),
         );
-        if (restored !== "already")
+        const withdrawn = new Set<string>();
+        if (restored !== "already") {
           for (const record of [...restored.copies, ...restored.back]) tree.add(record.node);
+          for (const record of restored.back)
+            if (record.type === "delete" && record.fromDraft === draft) withdrawn.add(record.node);
+        }
+        return deletes
+          .flatMap((record) => [record.node, ...record.cascade])
+          .filter((node) => !withdrawn.has(node));
       },
     });
+    return result;
   }
 
   async function undo({
@@ -703,6 +721,29 @@ export function createDrizzlePress(
           const parts = (replyText ?? (await commandParts(tx(), pressId))).filter(
             ({ documentId }) => plan.nodes.has(documentId),
           );
+          const treeLists = new Set(
+            pressed.items.flatMap(({ node, tree }) => {
+              const target = tree ? plan.nodes.get(node) : undefined;
+              return target ? [target.id] : [];
+            }),
+          );
+          const keptLandings = new Set<string>();
+          for (const draft of plan.drafts.toReversed()) {
+            for (const { list, id } of plan.targets) {
+              if (!treeLists.has(id)) continue;
+              if (list.kind !== "project") continue;
+              const kept = await takeBackReviewTree(
+                envelope,
+                list,
+                pressId,
+                draft,
+                pressed.trashed ?? [],
+                tree,
+              );
+              for (const node of kept)
+                keptLandings.add(loroRoomName({ kind: "fork", draftId: draft, documentId: node }));
+            }
+          }
           // Work Apply can write the same Live room once for each draft. Take back each pair
           // before undoing the preceding pair so each fork keeps its own changes.
           const batches = new Map<string, ReceiptPart[]>();
@@ -711,20 +752,20 @@ export function createDrizzlePress(
             batch.push(part);
             batches.set(part.editId, batch);
           }
-          for (const batch of batches.values())
+          for (const batch of batches.values()) {
+            // Only reverse a new chapter's import if Undo also withdrew its Live placement.
+            if (
+              batch.some(
+                ({ origin, documentId }) =>
+                  origin.kind === "live" &&
+                  origin.draftId &&
+                  keptLandings.has(
+                    loroRoomName({ kind: "fork", draftId: origin.draftId, documentId }),
+                  ),
+              )
+            )
+              continue;
             for (const id of await takeBack(envelope, batch, reply)) documents.add(id);
-          const treeLists = new Set(
-            pressed.items.flatMap(({ node, tree }) => {
-              const target = tree ? plan.nodes.get(node) : undefined;
-              return target ? [target.id] : [];
-            }),
-          );
-          for (const draft of plan.drafts.toReversed()) {
-            for (const { list, id } of plan.targets) {
-              if (!treeLists.has(id)) continue;
-              if (list.kind !== "project") continue;
-              await takeBackReviewTree(envelope, list, pressId, draft, pressed.trashed ?? [], tree);
-            }
           }
           if (reply) {
             await takeBackLiveTree(envelope, liveTree, plan, tree, "redo");

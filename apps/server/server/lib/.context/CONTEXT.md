@@ -125,8 +125,9 @@ room's Join. A batch takes no grant of its own: it is imported as sent and acked
 `JoinError` with the contract's app code, and an access change that reaches a key the room is
 registered under ends the room (`RoomError` `access-changed`), so the client joins again.
 `permission-denied` is final on the client, so it answers only "exists and isn't yours": a
-document not yet admitted or list owner not yet committed answers `document-unknown`,
-which the client retries. Scratch may join before either the Work or the root chat exists.
+Live placement not yet created or list owner not yet committed answers `document-unknown`,
+which the client retries. A draft-only document's fork can join through draft access while
+Live is still unknown. Scratch may join before either the Work or the root chat exists.
 The Join's `auth` (`encodeLoroJoinAuth`) also names the account the client means; one that isn't the
 socket's session's is refused `account-changed` before any access check, since the cookie is the
 browser's and a tab may hold another account's words. The thread socket names the account in

@@ -92,7 +92,6 @@ export function createInMemoryCollabDomain(
       rooms: serverRooms,
       documentSchemaVersion: async () => null,
       onRoomsEnded: () => () => undefined,
-      draftsHolding: async () => [],
       roomRemoval: async () => null,
     },
     agentEdit: {
@@ -117,6 +116,7 @@ export function createInMemoryCollabDomain(
       encodeSeed: runtime.markdownDocuments.encodeSeed,
       installSeeds: runtime.markdownDocuments.installSeeds,
       writeDocument: runtime.markdownDocuments.writeDocument,
+      writeCreatedContent: runtime.markdownDocuments.writeCreatedContent,
       mergeCodeText: runtime.markdownDocuments.mergeCodeText,
       bindMarkdown: runtime.linkBinder.bindMarkdown,
       bindCopiedBlocks: runtime.linkBinder.bindCopiedBlocks,

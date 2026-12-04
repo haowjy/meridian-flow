@@ -46,7 +46,7 @@ The write mode and destination grant choose where the edit goes. A model write c
 
 Holds a Work's pending text and tree changes, or a root chat's under No Work.
 
-For an existing document, draft text lives in a Loro fork room named `fork:<draft>:<document>`. A document that exists only in the draft stores its text in its own Live room; the draft tree record determines where it is visible. `document_forks` tracks which fork rooms have pending changes. The draft can span Spaces: each Space holds its part of the draft's create, move, rename and delete records in its own tree list. Changes compares the fork with Live and reads those pending tree records.
+Draft text lives in a Loro fork room named `fork:<draft>:<document>`. A document created in a draft has a fork over empty Live; the draft tree record determines where the document is visible. `document_forks` tracks which fork rooms have pending changes. The draft can span Spaces: each Space holds its part of the draft's create, move, rename and delete records in its own tree list. Changes compares the fork with Live and reads those pending tree records.
 
 - Kind: store
 - Paths: `packages/database/src/schema/drafts.ts`, `packages/database/src/schema/loro.ts`, `apps/server/server/domains/collab/adapters/drizzle-agent-room.ts`, `apps/server/server/domains/collab/domain/work-draft-review-service.ts`, `packages/agent-edit/src/view/draft-changes.ts`
@@ -73,7 +73,7 @@ Each of these four surfaces has a `usePressCommands` controller. They share one 
 
 Applies or discards the selected changes, then takes its own decision back on Undo.
 
-Apply brings pending text and tree changes within the scope into Live when the press runs. Discard clears selected changes from review; draft-created items can go to Trash. The server returns what changed and any Spaces it skipped. Follow [One press and its Undo](flows/press-and-undo.md) for the calls.
+Apply brings pending text and tree changes within the scope into Live when the press runs. Discard clears ordinary edits; it imports a pending create’s text in the same transaction that puts the whole document in Trash. The server returns what changed and any Spaces it skipped. Follow [One press and its Undo](flows/press-and-undo.md) for the calls.
 
 - Kind: group
 - Opens: [Server: press and unpress](draft-review-press.md)

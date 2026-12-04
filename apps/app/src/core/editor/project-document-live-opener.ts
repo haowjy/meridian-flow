@@ -111,15 +111,7 @@ export class ProjectDocumentLiveOpener {
         registry.retain(ownerId, [lease]);
         try {
           let session = registry.get(lease);
-          const snapshot = session.getSnapshot();
-          if (
-            snapshot.status === "access-lost" ||
-            snapshot.connectionState?.kind === "terminal" ||
-            session.resetDisposition === "removed"
-          ) {
-            await registry.restartUnavailableRoom(lease);
-            session = registry.get(lease);
-          }
+          if (await registry.restartUnavailableRoom(lease)) session = registry.get(lease);
           let released = false;
           const listeners = new Set<(session: DocumentSession) => void>();
           const stopObserving = registry.observeReplacement(

@@ -20,7 +20,7 @@ export const docReadCommand: CommandSpec = {
     draft: {
       type: "string",
       description:
-        "Read the document as the draft has it: the path in the draft's tree, through the room the editor opens (WS /ws/loro fork:<draft>:<doc>, or live:<doc> for a document only the draft holds)",
+        "Read the path in the draft's tree through its fork room (WS /ws/loro fork:<draft>:<doc>)",
     },
   },
   examples: [

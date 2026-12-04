@@ -242,7 +242,9 @@ the replay uses them (package `AGENTS.md`).
   discarder. A node's subtree stops at a node that does not go (a live folder the Work moved in,
   one the Work deleted), so each node is created once and covered by one delete. The deletes are
   returned (`trashed`): the press stores them with its command, since a field on the record would
-  make older readers skip the delete and show the document standing. `restoreDiscard` given them
+  make older readers skip the delete and show the document standing. The returned `documents`
+  are the text documents under those deletes; the press imports their forks in the same transaction.
+  `restoreDiscard` given the delete IDs
   takes back each one still in Trash and then the live create under each node it covers
   (`takeBackAll`), and copies the records on those nodes pending like the rest: the nodes leave
   live and Trash and are the Work's again (rule 15). A delete Trash's Restore lifted first stays

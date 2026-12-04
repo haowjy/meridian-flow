@@ -104,6 +104,7 @@ export async function insertPlannedTrees(
       );
       if (!inserted.ok) return inserted;
       await draft.documentSync.writeWorkCreatedContent(
+        draftId,
         [...tree.value.contents].flatMap(([documentId, content]) =>
           content.content
             ? [{ documentId: documentId as DocumentId, content: content.content }]

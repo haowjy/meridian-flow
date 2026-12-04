@@ -2,7 +2,7 @@ import type { DocumentId, DraftId, DraftOwner, ThreadId, UserId } from "@meridia
 import { entrySegment, renderFilename } from "@meridian/contracts/protocol";
 import { LIVE } from "@meridian/project-tree";
 import { Ok, type Result } from "../../../../shared/result.js";
-import type { MarkdownDocumentStore } from "../../../collab/index.js";
+import { DocumentSyncError, type MarkdownDocumentStore } from "../../../collab/index.js";
 import { LIVE_TREE, type TreeView } from "../../../tree/index.js";
 import { seedOriginOf, syncFault } from "../../context/collab-document-sync.js";
 import type { ResultAwareCommandExecutor } from "../../context/result-aware-command-executor.js";
@@ -30,7 +30,7 @@ export function createPlacement(
   deps: {
     tree: SourceTree;
     executor: ResultAwareCommandExecutor<AdapterFault>;
-    documentSync: Pick<MarkdownDocumentStore, "bindMarkdown" | "seedFromMarkdown">;
+    documentSync: Pick<MarkdownDocumentStore, "bindMarkdown" | "writeCreatedContent">;
     scheme: ContextScheme;
   },
 ) {
@@ -86,12 +86,18 @@ export function createPlacement(
             markdown,
             view,
           });
-          const seeded = await documentSync.seedFromMarkdown(
-            documentId,
-            content,
-            seedOriginOf(options?.origin),
-          );
-          if (!seeded.ok) return { ok: false, error: syncFault(seeded.error) };
+          try {
+            await documentSync.writeCreatedContent({
+              documentId,
+              content,
+              origin: seedOriginOf(options?.origin),
+              view,
+            });
+          } catch (error) {
+            if (error instanceof DocumentSyncError)
+              return { ok: false, error: syncFault(error.syncError) };
+            throw error;
+          }
         }
         return Ok({ documentId, path: created.value.path.join("/") });
       });

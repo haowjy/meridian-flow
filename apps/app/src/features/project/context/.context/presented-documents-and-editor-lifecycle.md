@@ -59,15 +59,20 @@ the session paints from the browser's local copy and its room connects when the 
 session in place of the cached one, and shows the session's own connection state. A failed binding
 offers Retry; the phone's document host (`DocumentHost`, phone presentation) uses the same binding.
 
-A document that exists only in a Work (a new document the Work created) opens in its Live room
-like any other: its text is plain Live text. A page that shows a draft opens that draft's fork
-room instead (`draftId`). The project's list doesn't have a Work-only document, so the host
-admits it as the Work's (`workOnly`, from the pin's row saying `isNew`) and the room gateway
-admits the room for that Work. Both shells find the document through `route-document-owner.ts`:
-the bound identity in the live tree, then the document the answered address names
-(`addressedDocument`, built from the address's draft row when live lacks it), before any path
-occupant. A plain path never settles on a Work-only document; only its address with `owner` and
-`item` reaches it. Once Apply makes it live, the same room stays open: the host remembers the draft that created the document (`createdIn`), so the row leaving the list (Apply or Discard) neither swaps it onto a fork room nor re-runs admission. The memory is set only while a draft is shown (hiding the side pane clears the shown draft and must not erase it) and cleared when the draft gains a real fork row for the document or the visible host shows another draft or Live, so later Draft edits go to a fork, not Live (`workOnly` is read when the binding opens, never a reason to reopen it). The side finds a draft-only document the way main does, from the Work scope and the Draft/Live toggle (`shownDraft`), not from a stored pin.
+A draft page opens its fork (`draftId`), including a document the Work created. The
+Live room reads empty until Apply. The project's Live list doesn't have a draft-only
+document, so the host uses `workOnly` (from the draft row's `isNew`) to open it; the
+gateway admits the fork through the ordinary draft access rule. Both shells find the
+document through `route-document-owner.ts`: the bound identity in the Live tree, then the
+document the answered address names (`addressedDocument`, built from the draft row when
+Live lacks it), before any path occupant. A plain path never settles on a draft-only
+document; its address must name `owner` and `item`.
+
+Apply leaves the fork open while Draft is shown. Its Live base joins once the Live create
+lands. Only changing the shown version reopens the binding. `workOnly` is read when the
+binding opens; losing the draft row does not reopen it. The side finds a draft-only
+document the way main does, from the Work scope and the Draft/Live toggle (`shownDraft`),
+not from a stored pin.
 
 ## Editor versus chat resources
 

@@ -9,11 +9,9 @@
   cannot delete existing content.
 - Works mutation boundary (`projects/adapters/work-projection-mutation.ts`):
   determine what remains of [#931].
-- A closed Work's dropped create of a Work-only document: `watchBounces` marks the row and ends
-  nothing, so an open session of the document keeps rejoining its Live room, every 10 s once the
-  backoff grows, on the server's `document-unknown` until the tab closes it; and at sign-out a
-  stored copy of it holding typing makes the wait refuse. A purged draft's fork room answers the
-  same: a tombstone of purged drafts would let the server refuse both terminally.
+- A purged draft's fork Join answers `document-unknown` and retries until the tab closes it.
+  At sign-out an unacknowledged local copy can make the wait refuse. A purged-draft tombstone
+  would let the server end the fork room rather than invite another Join.
 - The press's `saveLoadedForks`: a fork's first words, still on its save debounce, are in no
   `document_forks` row and in no snapshot `rooms.read` copies inside a transaction
   (`copyInTransaction`), so the press flushes loaded forks before its transaction. Dropping it

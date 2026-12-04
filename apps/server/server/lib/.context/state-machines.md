@@ -67,9 +67,10 @@ stateDiagram-v2
   A change publishes under one of them and ends the room with
   `access-changed` (`access-changed:<why>` for a closed owner), and the client rejoins at the new
   access. A change between the first check and the registration is caught by asking again.
-- **An unknown list owner is retryable.** If a Space, Work or root chat has not committed,
-  `TreeListStore.open` returns `unknown` and the Join answers `document-unknown`.
-  A denied owner answers `permission-denied`.
+- **A missing placement or list owner is retryable.** A Live room without a Live node
+  answers `document-unknown` even if the fork already exists. A tree room also answers
+  `document-unknown` if `TreeListStore.open` has no committed owner. A denied placement or
+  owner answers `permission-denied`.
 - **A tree room's answer names its list** (`JoinResponseOk.extra.list`): a client whose stored
   copy is of another list (a reset database, a recreated account list) drops it and joins again
   with no version.

@@ -15,8 +15,7 @@ export const docEditCommand: CommandSpec = {
     replace: { type: "string", description: "What the writer types instead" },
     draft: {
       type: "string",
-      description:
-        "Type in this draft instead of Live: its fork, or Live's room for a document only the draft holds",
+      description: "Type in this draft's fork instead of Live",
     },
   },
   examples: ['./mf doc edit "manuscript/Chapter 1" --find "rang" --replace "tolled"'],

@@ -1,4 +1,4 @@
-import type { DocumentId, DraftId } from "@meridian/contracts";
+import type { DocumentId } from "@meridian/contracts";
 import type { ClosedOwnerWhy } from "@meridian/contracts/commands";
 import {
   createFrameReader,
@@ -68,7 +68,6 @@ type LoroGatewayServices = {
   rooms: Pick<DocumentRooms<unknown>, "sync" | "write" | "subscribe" | "subscribeSaved">;
   trees: Pick<TreeRooms, "open" | "sync" | "write" | "subscribe" | "dispose">;
   documents: {
-    draftsHolding(documentId: DocumentId): Promise<DraftId[]>;
     roomRemoval(documentId: DocumentId): Promise<{ documentId: DocumentId } | null>;
     schemaVersion(documentId: DocumentId): Promise<CollabSchemaVersion | null>;
     onRoomsEnded(listener: (documentIds: readonly DocumentId[]) => void): () => void;
@@ -176,10 +175,12 @@ export function createLoroGateway(services: LoroGatewayServices) {
 
   async function findAccess(userId: UserId, target: FileTarget) {
     const edit = await services.fileAccess.authorize({ accountId: userId }, target, "edit");
-    if (isFileAccessDenied(edit) && (edit.level !== "read" || !edit.facts)) return null;
+    if (isFileAccessDenied(edit) && (edit.level !== "read" || !edit.facts))
+      return { kind: edit.facts ? ("denied" as const) : ("missing" as const) };
     const facts = edit.facts as FileFacts;
     const readOnlyWhy = closedOwnerWhy(facts);
     return {
+      kind: "admitted" as const,
       permission: readOnlyWhy || isFileAccessDenied(edit) ? ("read" as const) : ("write" as const),
       readOnlyWhy,
       facts,
@@ -192,30 +193,26 @@ export function createLoroGateway(services: LoroGatewayServices) {
     clientSchema: CollabSchemaVersion,
   ): Promise<Admission> {
     const { documentId } = room;
-    let target: FileTarget =
+    const target: FileTarget =
       room.kind === "fork"
         ? { kind: "draft", documentId, draftId: room.draftId }
         : { kind: "restore", documentId };
-    let found = await findAccess(userId, target);
-    if (!found && room.kind === "live")
-      for (const draftId of await services.documents.draftsHolding(documentId)) {
-        const draft: FileTarget = { kind: "draft", documentId, draftId };
-        found = await findAccess(userId, draft);
-        if (found) {
-          target = draft;
-          break;
-        }
-      }
-    if (!found) {
+    const found = await findAccess(userId, target);
+    if (found.kind !== "admitted") {
       const removed = await services.documents.roomRemoval(documentId);
       if (!removed) {
-        // A create not landed yet is unknown, and the client keeps asking. A document that lives
-        // where this account can't reach it never becomes known: a refusal ends the room.
-        const lives = (await services.documents.schemaVersion(documentId)) !== null;
-        const reachable =
-          room.kind === "fork" && (await findAccess(userId, { kind: "restore", documentId }));
+        // Live is unknown until its create lands in the Live tree, even if a fork has text.
+        // Missing placement is retryable; existing placement without access is not.
+        if (room.kind === "live")
+          throw new JoinRefused(
+            found.kind === "missing"
+              ? LORO_JOIN_ERROR.DOCUMENT_UNKNOWN
+              : LORO_JOIN_ERROR.PERMISSION_DENIED,
+          );
+        const live = await findAccess(userId, { kind: "restore", documentId });
+        const known = (await services.documents.schemaVersion(documentId)) !== null;
         throw new JoinRefused(
-          lives && !reachable
+          known && live.kind !== "admitted"
             ? LORO_JOIN_ERROR.PERMISSION_DENIED
             : LORO_JOIN_ERROR.DOCUMENT_UNKNOWN,
         );
@@ -284,10 +281,10 @@ export function createLoroGateway(services: LoroGatewayServices) {
         }),
       async stillAdmitted() {
         const settled = await findAccess(userId, admission.target);
-        return Boolean(
-          settled &&
-            settled.permission === admission.permission &&
-            accessKeys(settled.facts, room.documentId, userId).join() === keys,
+        return (
+          settled.kind === "admitted" &&
+          settled.permission === admission.permission &&
+          accessKeys(settled.facts, room.documentId, userId).join() === keys
         );
       },
       moved: LORO_JOIN_ERROR.DOCUMENT_UNKNOWN,
