@@ -106,5 +106,12 @@ create wire runs.
 ## Links
 
 Wiki syntax is literal to ordinary codecs; the scanner is for ingress and the
-export codec preserves literal wiki spans. Frontmatter splitting preserves raw
-property text and body. Accepted wire syntax does not authorize a filename.
+export codec preserves literal wiki spans. Accepted wire syntax does not authorize a filename.
+
+## Front matter
+
+Only a leading fenced block is front matter. Markdown and MDX leave its YAML
+opaque, including malformed YAML. Fence lines use canonical Markdown spelling;
+the codec preserves property text, not BOMs or spaces on the fence lines.
+A blank body is supplied by the room when needed, not by the codec: tools also
+parse front matter on its own when reconstructing a block from a transcript.

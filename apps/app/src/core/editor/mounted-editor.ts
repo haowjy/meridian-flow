@@ -20,9 +20,9 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { createEditorConfig, type EditorUser } from "./config";
 import type { DocumentSession } from "./document-session";
 import type { AtReferenceCatalog } from "./extensions/at-reference";
-import { type FrontmatterFold, refreshFrontmatterFold } from "./extensions/frontmatter-fold";
 import type { ReferenceDropOptions } from "./extensions/reference-drop";
 import type { SlashCommandCatalog } from "./extensions/slash";
+import { refreshSourcePrefixFold, type SourcePrefixFold } from "./extensions/source-prefix-fold";
 import type { WikilinkPasteCatalog } from "./links";
 import { gateCaretPresence } from "./local-presence";
 import { markEditorTarget } from "./reading-position-navigation";
@@ -51,7 +51,7 @@ export type EditorSurfaceOptions = {
   editable: boolean;
   editorProps: NonNullable<EditorOptions["editorProps"]>;
   publishPresence: boolean;
-  fold?: FrontmatterFold | null;
+  fold?: SourcePrefixFold | null;
 };
 
 export function editorMountKey(identity: EditorMountIdentity): string {
@@ -181,7 +181,7 @@ export function useMountedEditor({
     const fold = surface.fold ?? null;
     if (foldRef.current === fold) return;
     foldRef.current = fold;
-    refreshFrontmatterFold(editor);
+    refreshSourcePrefixFold(editor);
   }, [editor, surface.fold]);
 
   return editor;

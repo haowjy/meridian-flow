@@ -75,7 +75,8 @@ zero their size. The storage check is on the document, not Live placement, becau
 a draft-only document has no Live row. Only `BlockText` authorizes use of derived text:
 grep requires a fresh cut and no fork in the selected draft, otherwise it reads the room;
 word counts omit stale rooms. Derivation and room-copy grep share the block projection so
-their matches agree. Code text uses the same single-block binding as the editor and model.
+their matches agree. Front matter stays searchable as raw YAML but does not count as
+prose. Code text uses the same single-block binding as the editor and model.
 
 ## Links
 

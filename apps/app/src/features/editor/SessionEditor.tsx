@@ -23,7 +23,7 @@ import { DelayedContentSkeleton } from "@/components/app/DelayedContentSkeleton"
 import { useAfterPaintRelease, usePaintPending } from "@/components/app/PaintHold";
 import type { DocumentSession, DocumentSessionSnapshot } from "@/core/editor/document-session";
 import { editorReferenceNode } from "@/core/editor/extensions/at-reference";
-import type { FrontmatterFold } from "@/core/editor/extensions/frontmatter-fold";
+import type { SourcePrefixFold } from "@/core/editor/extensions/source-prefix-fold";
 import { imageCaretTarget, openImagePicker } from "@/core/editor/images";
 import { isLinkDocumentAddress, linkAheadAddress } from "@/core/editor/links";
 import { registerLiveRangeEditor } from "@/core/editor/live-range-navigation-runtime";
@@ -68,7 +68,7 @@ export type EditorSurfaceOptions = {
   ariaLabel?: string;
   localContentReady?: boolean;
   held?: boolean;
-  fold?: FrontmatterFold | null;
+  fold?: SourcePrefixFold | null;
   bodyStyle?: "source" | "reading";
   lead?: ((editor: Editor, editable: boolean) => ReactNode) | null;
   extraNotices?: ((editor: Editor, editable: boolean) => ReactNode) | null;
