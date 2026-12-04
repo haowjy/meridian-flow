@@ -93,7 +93,11 @@ export function NavigationDrawer({
             paddingRight: "env(safe-area-inset-right)",
           }}
         >
-          <nav aria-label={t`Workspace navigation`} className="flex h-full min-h-0 flex-col">
+          <nav
+            data-command-surface
+            aria-label={t`Workspace navigation`}
+            className="flex h-full min-h-0 flex-col"
+          >
             <div className="flex h-12 shrink-0 items-center border-b border-border-subtle px-3">
               <InlineProjectTitle
                 title={projectTitle}

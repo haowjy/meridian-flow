@@ -31,7 +31,7 @@ export class AccountLifetime {
   private readonly closing = new AbortController();
   readonly epochSignal = this.closing.signal;
   readonly registry: DocumentSessionRegistry;
-  readonly draftCommands;
+  readonly draftCommands = new DraftCommandOwner();
   readonly presented = new PresentedDocuments((projectId, tab) =>
     this.removal.reconcileInstalledTab(projectId, tab),
   );
@@ -72,10 +72,14 @@ export class AccountLifetime {
         }),
       this.signedIn,
     );
-    this.treeLists = new TreeListRegistry(accountId, this.signedIn, this.accountChanged);
+    this.treeLists = new TreeListRegistry(
+      accountId,
+      this.signedIn,
+      this.accountChanged,
+      this.draftCommands.notices.clear,
+    );
     this.stopTreeListDebugHook = installTreeListDebugHook(accountId, this.treeLists);
     this.standings = new ProjectStandings(this.treeLists, accountId);
-    this.draftCommands = new DraftCommandOwner();
     this.removal = new ContextRemovalCoordinator({
       presented: this.presented,
       copies: this.registry,

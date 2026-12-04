@@ -203,19 +203,20 @@ export function usePressCommands({
     ): PressEntry => {
       const undo = async (): Promise<Undone> => {
         const noticeKey = noticeOf(scope);
-        const oldNoticeId = notices.get(noticeKey)?.id;
+        const shown = notices.get(noticeKey);
         const answer = await unpress(pressed.commandId, pressed.drafts, scope);
         if (typeof answer === "string")
           return answer === "told" ? { ok: false, told: true } : { ok: false };
         const restored = new Set([...answer.documents, ...answer.tree]).size;
+        const stillShown = shown !== null && notices.get(noticeKey)?.id === shown.id;
+        notices.clear();
         if (scope.kind === "turn") {
           if (answer.skippedLists?.length)
             showReplySkip(scope, "redo", restored, answer.skippedLists);
-          else notices.end(noticeKey, oldNoticeId);
         } else if (answer.skippedLists?.length) {
           if (restored === 0) {
             reportSkippedFailure(`unpress:${pressed.commandId}`, "undo", answer.skippedLists);
-          } else if (notices.get(noticeKey)?.id === oldNoticeId) {
+          } else if (stillShown) {
             notices.showRestored({
               projectId,
               draftId: noticeKey,
@@ -331,9 +332,7 @@ export function usePressCommands({
       const acting = draftsOf(scope);
       if (!driver || (scope.kind !== "turn" && acting.length === 0) || !acting.every(Boolean))
         return Promise.resolve("blocked");
-      for (const key of [...drafts, ...(workWide ? [workKey] : [])]) notices.end(keyOf(key));
       const noticeKey = noticeOf(scope);
-      if (scope.kind === "turn") notices.end(noticeKey);
       const editor =
         again ??
         new EditorPressStep(
@@ -357,6 +356,7 @@ export function usePressCommands({
       }
       const outcome = press(target, driver).then((pressed): CommandOutcome => {
         if (typeof pressed === "string") return "blocked";
+        notices.clear();
         const changed = pressed.took;
         if (scope.kind === "turn" && pressed.skippedLists?.length)
           showReplySkip(scope, "undo", changed.length, pressed.skippedLists);
@@ -364,7 +364,7 @@ export function usePressCommands({
         const where = noticeSurface(input.documentId, noticeKey);
         let shown: number | null = null;
         const step = remember(scope, pressed, editor, where, () => {
-          if (shown !== null) notices.end(noticeKey, shown);
+          if (shown !== null) notices.end(shown);
         });
         entry = step;
         if (verdict === "undo-reply") return "done";

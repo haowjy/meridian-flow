@@ -63,7 +63,7 @@ export function useWorkDraftMenu(
           let notice: number | null = null;
           if (main && draftOnly(main))
             removal?.leaveDraftOnly(projectId, main, (landing) => {
-              if (notice !== null) notices.landed(deleteNoticeKey(projectId), notice, landing);
+              if (notice !== null) notices.landed(notice, landing);
             });
           shell.leave();
           notice = notices.showDiscard({

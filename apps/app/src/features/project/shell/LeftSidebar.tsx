@@ -63,6 +63,7 @@ export function LeftSidebar({
 
   return (
     <nav
+      data-command-surface
       aria-label={t`Workspace navigation`}
       className="relative flex h-full min-h-0 w-full flex-col gap-2 pb-1 text-foreground"
     >
