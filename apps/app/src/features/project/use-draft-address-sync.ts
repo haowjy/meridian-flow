@@ -71,8 +71,10 @@ export function useDraftAddressSync({
   const scopeDraftId = useScopeDraftOwner(projectId).draftId || null;
 
   useLayoutEffect(() => {
-    if (locationKey === undefined || !documentId || arrived.current === locationKey) return;
-    if (address.itemKey && (address.admission !== "admitted" || !draftOwner)) return;
+    // A withdrawal supplies a new version for an identity this history entry already holds.
+    const followed = address.admission === "followed";
+    if (!locationKey || !documentId || (!followed && arrived.current === locationKey)) return;
+    if (address.itemKey && (!draftOwner || (!followed && address.admission !== "admitted"))) return;
     arrived.current = locationKey;
     const next =
       address.itemKey && draftOwner ? { draftId: draftOwner, itemKey: address.itemKey } : null;

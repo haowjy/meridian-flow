@@ -70,7 +70,11 @@ export function DocumentHost(props: DocumentHostProps) {
       <DocumentReviewProvider projectId={projectId} document={tab} showing={onScreen}>
         <ReviewEscapeScope>
           {place === "main" && props.main ? (
-            <MainDocumentBinding projectId={projectId} document={tab} />
+            <MainDocumentBinding
+              projectId={projectId}
+              document={tab}
+              draftOnly={props.main.draftOnly}
+            />
           ) : null}
           {props.presentation === "phone" ? (
             place === "main" ? (
@@ -115,16 +119,18 @@ function useMountDocument(projectId: string, tab: OpenDocument, place: DocumentP
 function MainDocumentBinding({
   projectId,
   document,
+  draftOnly,
 }: {
   projectId: string;
   document: OpenDocument;
+  draftOnly: boolean;
 }) {
   const liveness = useDocumentLiveness(projectId, document);
 
   const record = useRecordOpenedDocument();
   const recorded = useRef<string | null>(null);
   useEffect(() => {
-    if (liveness !== "live") {
+    if (draftOnly || liveness !== "live") {
       recorded.current = null;
       return;
     }
@@ -133,7 +139,7 @@ function MainDocumentBinding({
     if (!opening) return;
     recorded.current = document.documentId;
     record(opening);
-  }, [liveness, document, projectId, record]);
+  }, [draftOnly, liveness, document, projectId, record]);
   return null;
 }
 

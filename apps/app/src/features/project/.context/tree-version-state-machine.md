@@ -42,7 +42,9 @@ stateDiagram-v2
   live's Trash.
 - **One rule for a page's version** (`shownDraft`, `features/project/views.ts`), read by the
   paint, the address (`use-draft-address-sync.ts`) and a tab's activation (`useOpenInMain`):
-  a pin to another owner's draft shows it. Otherwise the Draft choice opens the scope's draft
+  when Live withdraws a document and the draft still holds it, show that draft. This changes the
+  page's version in place; it doesn't select another Work. Otherwise a pin to another owner's draft
+  shows it. Otherwise the Draft choice opens the scope's draft
   for the document, even when it has no changes in the draft list: typing there starts a draft
   edit. The Live choice opens Live. Flipping writes only the choice. A review address naming the
   scope's draft sets the choice to Draft.

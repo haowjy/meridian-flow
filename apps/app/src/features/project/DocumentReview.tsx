@@ -38,12 +38,11 @@ export function useDocumentReview(
   hostTab: OpenDocument | null,
   showing: boolean,
 ): DocumentReview {
-  const tab = showing ? hostTab : null;
-  const paint = useDocumentPaint(projectId, tab);
-  const documentId = tab?.documentId ?? null;
+  const paint = useDocumentPaint(projectId, hostTab);
+  const documentId = showing ? (hostTab?.documentId ?? null) : null;
   const { workId: activeWorkId } = useWorkScopeState(projectId);
   const { works, noWork } = useWorks(projectId);
-  const draftId = paint.draft?.draftId ?? paint.view.pin?.draftId ?? paint.scopeDraftId ?? "";
+  const draftId = paint.draft?.draftId ?? paint.scopeDraftId ?? "";
   const reviewWork =
     (draftId ? works?.find((work) => work.draftId === draftId) : undefined) ??
     (activeWorkId === noWork?.id

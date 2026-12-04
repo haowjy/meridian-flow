@@ -7,9 +7,7 @@ import { useLiveDocumentBinding } from "./use-live-document-binding";
 type OpenDocumentSessionProps = {
   projectId: string;
   documentId: string;
-  workOnly?: boolean;
   draftId?: string;
-  held?: boolean;
   bindingOwner?: DocumentPresentation["bindingOwner"];
   children: (
     session: DocumentSession | null,
@@ -29,18 +27,15 @@ export function OpenDocumentSessionBoundary(props: OpenDocumentSessionProps) {
 function OpenDocumentSession({
   projectId,
   documentId,
-  workOnly = false,
   draftId,
-  held = false,
   bindingOwner = "desktop-document-host",
   children,
   onReopen,
 }: OpenDocumentSessionProps & { onReopen: () => void }) {
   const binding = useLiveDocumentBinding({
     projectId,
-    documentId: held ? null : documentId,
+    documentId,
     owner: bindingOwner,
-    ...(workOnly ? { workOnly: true as const } : {}),
     ...(draftId ? { draftId } : {}),
   });
   const state = binding.state;

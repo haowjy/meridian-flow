@@ -7,7 +7,7 @@ import { useMemo, useSyncExternalStore } from "react";
 import { useAccountId, useOptionalTreeLists } from "@/client/account/account-context";
 import { LIVE_VERSION, type TreeVersion } from "@/core/project-tree/tree-version";
 import { buildTreeView, type TreeFile, type TreeView } from "@/core/project-tree/tree-view";
-import { type DocumentStanding, listIsReadable, standingAcross } from "@/core/tree-list/standing";
+import { listIsReadable } from "@/core/tree-list/standing";
 import { useProjectThreads } from "./useProjectThreads";
 import { treeRootId, useTreeList } from "./useProjectTree";
 import { useWorks } from "./useWorks";
@@ -29,7 +29,6 @@ export type ProjectTrees = {
   sources: readonly TreeMount[];
   tree(sourceId: string): TreeView | null;
   find(documentId: string): DocumentPlace | null;
-  standing(documentId: string): DocumentStanding;
 };
 
 const WAITING: ProjectTrees = {
@@ -39,7 +38,6 @@ const WAITING: ProjectTrees = {
   sources: [],
   tree: () => null,
   find: () => null,
-  standing: () => ({ kind: "waiting" }),
 };
 
 export function useProjectTrees(
@@ -138,7 +136,6 @@ export function useProjectTreesAt(projectId: string): (view: TreeVersion["view"]
           }
           return null;
         },
-        standing: (documentId) => standingAcross(inProject, inAccount, documentId),
       };
     };
     const read = new Map<TreeVersion["view"], ProjectTrees>();

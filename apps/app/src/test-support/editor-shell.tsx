@@ -29,7 +29,6 @@ export function installEditorShell(registry: DocumentSessionRegistryPort) {
       sources: [],
       tree: () => null,
       find: () => null,
-      standing: () => ({ kind: "waiting" }),
     }),
     vi
       .spyOn(threads, "useProjectThreads")
