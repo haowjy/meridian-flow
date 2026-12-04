@@ -165,6 +165,8 @@ surfaces, and outlives them:
   own card, even when no changes went through. It does not add an Undo
   button to that notice; the card already has one control.
   An Apply or Discard carries its press's one Undo (a closure the notice calls).
+  If a discarded document's address shows the removed page, the page repeats
+  the reason but does not offer Undo.
   A delete's notice uses the same component; its Undo takes back the tree's own step. An
   Apply or Discard made on a
   document's page, per paragraph or the whole chapter, is a compact `ActionNotice` with Undo

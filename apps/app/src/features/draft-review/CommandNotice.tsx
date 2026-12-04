@@ -64,9 +64,11 @@ export function useDiscardingNotice(documentId: string | null): DraftNotice | nu
 export function DraftNoticeLine({
   notice,
   className,
+  showUndo = true,
 }: {
   notice: DraftNotice;
   className?: string;
+  showUndo?: boolean;
 }) {
   useLingui();
   const skipped = skippedSpaceLabels(notice.skippedLists ?? []);
@@ -134,7 +136,7 @@ export function DraftNoticeLine({
         data-command-notice="applied"
         sentence={withSkipped(sentence)}
         name={name}
-        action={{ label: <Trans>Undo</Trans>, onClick: notice.undo }}
+        action={showUndo ? { label: <Trans>Undo</Trans>, onClick: notice.undo } : undefined}
         onDismiss={notice.dismiss}
         className={className}
       />
@@ -156,11 +158,15 @@ export function DraftNoticeLine({
       data-command-notice="discarded"
       sentence={withSkipped(sentence)}
       name={"name" in subject ? subject.name : null}
-      action={{
-        label: <Trans>Undo</Trans>,
-        onClick: () => void notice.undo(),
-        pending: notice.status === "undoing",
-      }}
+      action={
+        showUndo
+          ? {
+              label: <Trans>Undo</Trans>,
+              onClick: () => void notice.undo(),
+              pending: notice.status === "undoing",
+            }
+          : undefined
+      }
       onDismiss={notice.dismiss}
       className={className}
     />

@@ -41,9 +41,9 @@ A binary copy with no edit receipt is not counted as a model edit.
 
 `TurnReceiptChip.redo` names the reply Undo still in force. The card shows
 “Undone” and “Redo” from that read, including after a reload. Redo calls the
-same `PressEntry.undo()` used by editor Ctrl+Z and sidebar Undo in the originating
-tab, or uses the command ID alone if the browser has no entry. Reload does not
-restore editor or sidebar history. The control shows Undoing or Redoing while
+same `PressEntry.undo()` as editor Undo in the originating tab, or uses the
+command ID alone if the browser has no entry. Reload does not restore editor
+history. The control shows Undoing or Redoing while
 the send is pending. A completed command refreshes the card. If any Space
 was skipped, the shared press notice on that card says why.
 
