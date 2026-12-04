@@ -135,9 +135,8 @@ means a new server route behind the debug gate (`resolveDebugPathsEnabled`,
   reports `previousDocumentId`, and says the old document was already deleted if the create
   then fails. `doc rm` deletes documents, not folders. `doc read/edit --draft` find the path in
   the draft's view of the Space or attached Space list and open the same room
-  as the editor and model: the draft's fork,
-  or Live's room for a document only the draft holds (`TreeList.onlyInDraft`, the `draftRows`
-  rule behind the server's `exists_only_in_draft`). Seed scenario names use writer spelling.
+  as the editor and model: the draft's fork. When Live answers `document-unknown`,
+  the fork can still join and read over an empty Live base. Seed scenario names use writer spelling.
   `doc copy` stays the server's Copy route: one Copy command per run under a fresh operation
   ID, each source's identity (`expected`) read from the list, no room version (it holds nothing
   open); `--draft-work` reads every source through that Work's draft.

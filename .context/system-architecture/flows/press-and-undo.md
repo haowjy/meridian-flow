@@ -32,7 +32,7 @@ sequenceDiagram
 1. [Review controls](../draft-review-app.md#controller) build Apply from the scope and any selected list and register editor steps for affected open documents. The [driver](../draft-review-app.md#press-request) queues the command on each affected draft's lane.
 2. After the scoped room acknowledgements, the driver sends `POST /api/projects/:projectId/press`. The [server](../draft-review-press.md#press-command) flushes loaded forks and plans the lists, drafts and keys once before the command transaction.
 3. The [text half](../draft-review-press.md#text-half) runs `applyBlocks` and commits the Live and fork room changes.
-4. The [tree half](../draft-review-press.md#tree-half) copies eligible tree records into Live. Discard would instead clear text overrides and mark pending tree records discarded.
+4. The [tree half](../draft-review-press.md#tree-half) copies eligible tree records into Live. Discard clears ordinary text overrides. For a create headed to Trash, the tree lands and deletes the node, then the press imports the fork in the same transaction.
 5. The command saves [press records](../draft-review-press.md#press-records) with the room and list writes.
 6. The server returns the affected documents and tree items, and any skipped Spaces. After commit the rooms can publish their updates to connected tabs.
 7. The controller refreshes draft reads and creates a [PressEntry](../draft-review-app.md#press-entry), sharing it with the editor and the result notice on the surface that started the press.

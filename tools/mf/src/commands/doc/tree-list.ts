@@ -11,12 +11,9 @@ import {
 } from "@meridian/document-model";
 import {
   type CreateRecord,
-  draftRows,
   LIVE,
   lastSettlements,
   listRecords,
-  pendingRecords,
-  projectedRows,
   replayView,
   type TreeProjection,
   type TreeRecord,
@@ -94,15 +91,6 @@ export class TreeList {
 
   replay(view: View = LIVE): TreeProjection {
     return replayView(this.main.doc, view);
-  }
-
-  onlyInDraft(node: string, draft: string): boolean {
-    const rows = draftRows(
-      projectedRows(this.replay()),
-      projectedRows(this.replay({ draft })),
-      pendingRecords(this.main.doc, draft),
-    );
-    return rows.get(node)?.existsOnlyInDraft === true;
   }
 
   async append(make: (writer: TreeWriter) => readonly TreeRecord[]): Promise<TreeRecord[]> {

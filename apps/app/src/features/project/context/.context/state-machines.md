@@ -6,7 +6,9 @@ One host's hold on an open document (`LiveDocumentBindingState` in
 `use-live-document-binding.ts`). A host is a pane that shows a document. It asks the opener
 (`ProjectDocumentLiveOpener`) to admit the document's room, then binds the admission: the
 room's session plus a `release()`. The room is the document's Live room, or on a draft page the
-draft's fork room (`draftId`), whose session the registry builds over the Live one.
+draft's fork room (`draftId`), whose session the registry builds over the Live one. A draft-only
+page opens that same fork over empty Live. Apply keeps the binding `opened` in Draft; a switch
+to Live takes the existing `opened → opening` transition.
 
 ```mermaid
 stateDiagram-v2

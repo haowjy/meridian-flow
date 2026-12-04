@@ -94,7 +94,8 @@ JSON-looking scalar strings into other values.
 Undo records an inverse as a new edit rather than rewriting history. Immutable
 `document_edits` and `document_edit_parts` retain the original edit, its author
 and the inverse needed to take it back. A part's `origin` is the room it merged into: `{ kind:
-"live" }` or `{ kind: "fork", draftId }`.
+"live" }` or `{ kind: "fork", draftId }`. Imports from a fork annotate their Live parts
+with the draft id; they still name the Live room.
 
 Works retire by archive or by soft delete with a 30-day restore window; the
 hourly purge job disposes of expired Works. `deleted_by_work_id` markers on

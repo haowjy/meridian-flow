@@ -64,7 +64,9 @@ stateDiagram-v2
 
 ### A reply's Undo and Redo
 
-The card reads one offer for the reply, independent of where it wrote.
+The card reads one offer for the reply, independent of where it wrote. Undo of a pending
+create lands the whole fork in Trash. Redo brings it back into the draft if it is still
+in Trash; a Trash Restore keeps it in Live.
 Its receipt names a completed Undo that Redo can take back. The card
 reuses the tab's history entry by command ID if it exists.
 

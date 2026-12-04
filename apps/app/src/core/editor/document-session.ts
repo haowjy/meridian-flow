@@ -532,7 +532,7 @@ export class DocumentSession {
     const attaching = () =>
       !this.destroyed &&
       !this.inert &&
-      (this.transportAttachmentPending || (want !== undefined && !this.localPersistenceSynced));
+      (!this.localPersistenceSynced || this.transportAttachmentPending);
     if (attaching() && !signal?.aborted)
       await new Promise<void>((resolve) => {
         const finish = () => {
@@ -545,8 +545,9 @@ export class DocumentSession {
         });
         signal?.addEventListener("abort", finish, { once: true });
       });
-    if (signal?.aborted || this.destroyed || !this.transportProvider) return false;
-    if (!want && this.access === "read" && this.hasUnacknowledgedEdits()) return false;
+    if (signal?.aborted || this.destroyed || this.inert) return false;
+    if (!want && !this.hasUnacknowledgedEdits()) return true;
+    if (!this.transportProvider || (!want && this.access === "read")) return false;
     const delivered = await this.transportProvider.whenSentAcknowledged(signal, want);
     return delivered && (this.access !== "read" || !this.hasUnacknowledgedEdits());
   }

@@ -6,6 +6,7 @@ import {
 import {
   classifyFiletype,
   type DocumentRoom,
+  LORO_JOIN_ERROR,
   liveRoomOf,
   loroRoomName,
 } from "@meridian/contracts/protocol";
@@ -59,26 +60,43 @@ async function openDocument(session: Session, documentRoom: DocumentRoom) {
     live.free();
   };
   try {
-    const liveAnswer = await socket.join(loroRoomName(liveRoomOf(documentRoom)), {
-      schema: SCHEMA,
-      peer: live.peer,
-      version: new Uint8Array(),
-      onBatch: (envelope) => {
-        live.importBatch(decodeEnvelope(envelope));
-        if (docs !== live) docs.forward();
-      },
-    });
-    await caughtUp(live, decodeRoomVersion(liveAnswer.version));
+    const joinLive = async () => {
+      try {
+        const answer = await socket.join(loroRoomName(liveRoomOf(documentRoom)), {
+          schema: SCHEMA,
+          peer: live.peer,
+          version: new Uint8Array(),
+          onBatch: (envelope) => {
+            live.importBatch(decodeEnvelope(envelope));
+            if (docs !== live) docs.forward();
+          },
+        });
+        await caughtUp(live, decodeRoomVersion(answer.version));
+        return answer;
+      } catch (cause) {
+        if (
+          documentRoom.kind === "fork" &&
+          cause instanceof CliError &&
+          cause.details &&
+          typeof cause.details === "object" &&
+          "appCode" in cause.details &&
+          cause.details.appCode === LORO_JOIN_ERROR.DOCUMENT_UNKNOWN.appCode
+        )
+          return null;
+        throw cause;
+      }
+    };
+    const liveAnswer = await joinLive();
     const answer =
-      docs === live
-        ? liveAnswer
-        : await socket.join(room, {
+      documentRoom.kind === "fork"
+        ? await socket.join(room, {
             schema: SCHEMA,
             peer: docs.peer,
             version: new Uint8Array(),
             onBatch: (envelope) => docs.importBatch(decodeEnvelope(envelope)),
-          });
-    if (answer.permission !== "write")
+          })
+        : liveAnswer;
+    if (answer?.permission !== "write")
       throw new CliError("http_error", "The document's room is read-only for this session");
     if (docs !== live) {
       await caughtUp(docs, decodeRoomVersion(answer.version));

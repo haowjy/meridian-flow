@@ -2,7 +2,7 @@
 
 A Work's draft is a fork room of each document it changed, plus its tree records (a document or
 folder it created, renamed, moved or deleted). A draft page binds the fork room
-(`ContextDocumentHost`); a document only the Work has is plain text in its own Live room.
+(`ContextDocumentHost`); a document only the Work has uses a fork over empty Live.
 
 ## Review changes
 
@@ -38,7 +38,8 @@ fields in its stored slot (`ShownDocument`). `useHostReviewMode` reads whichever
   named by one of its members, which a press takes; a link may name any member (`members`). It publishes the rows to the host's `ReviewSurface` for the review bar and "Review N changes". The layout
   (Inline or Side by side) is a device preference, not in the address; Side by side gives every
   row both columns, an empty cell where one side has nothing.
-- **A row's pair** presses that change (`pressChange`, scope `change`). The row hides at once, the
+- **A row's pair** presses that change (`pressChange`, scope `change`). A draft-only document
+  can be reviewed paragraph by paragraph, but only the whole chapter can be pressed. The row hides at once, the
   focus moves to the next row.
 - **Against another draft or file** (`ReviewTargetPicker`, `useReviewReference`): the page holds
   the other room open for as long as it compares (another draft's fork of this document; the other

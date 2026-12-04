@@ -6,7 +6,6 @@ import {
 } from "@meridian/agent-edit/integration";
 import type {
   DocumentId,
-  DraftId,
   EditOrigin,
   LinkView,
   ThreadId,
@@ -67,18 +66,10 @@ export function createAgentEditHost(input: {
 
 const viewOf = (context: WriteContext): LinkView => context.linkView ?? { kind: "live" };
 
-const originOf = (room: DocumentRoom, view: LinkView): EditOrigin => {
-  if (room.kind === "fork") return { kind: "fork", draftId: room.draftId };
-  return view.kind === "draft"
-    ? { kind: "live", draftId: view.draftId as DraftId }
-    : { kind: "live" };
-};
+const originOf = (room: DocumentRoom): EditOrigin =>
+  room.kind === "fork" ? { kind: "fork", draftId: room.draftId } : { kind: "live" };
 
-async function recordWrite(
-  tx: DrizzleDb,
-  record: AgentWriteRecord,
-  context: WriteContext,
-): Promise<void> {
+async function recordWrite(tx: DrizzleDb, record: AgentWriteRecord): Promise<void> {
   const { actor } = record;
   await recordDocumentEdit(tx, {
     documentId: record.documentId as DocumentId,
@@ -91,7 +82,7 @@ async function recordWrite(
     actorUserId: actor.kind === "human" ? (actor.userId as UserId) : null,
     receipts: [
       {
-        origin: originOf(record.room, viewOf(context)),
+        origin: originOf(record.room),
         delta: record.delta,
         write: { edit: record.edit },
       },

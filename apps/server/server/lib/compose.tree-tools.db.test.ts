@@ -277,9 +277,7 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
           scope: { kind: "turn", turn: OTHER.turnId, thread: OTHER.threadId },
         },
       } as never);
-      expect(restored.documents).toEqual([
-        aliceItems.find(({ listId }) => listId === foreignList)?.documentId,
-      ]);
+      expect(restored.documents).toEqual(aliceItems.map(({ documentId }) => documentId).sort());
       expect(await aliceDraft.text("~/spaces/atlas/map")).toContain("Original");
       expect((await review()).items).toEqual([]);
       expect((await review()).folders).toEqual([]);

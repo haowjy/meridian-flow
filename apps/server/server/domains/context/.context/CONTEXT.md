@@ -177,9 +177,9 @@ writer text (`term`; the app's door finds the passage again with it).
 
 The tree module supplies `LIVE_TREE` and `{ kind: "draft", draftId }`. ContextFS
 uses that view for `stat`, `read`, `list`, `grep`, and `locate`; a draft's
-document or folder that exists only in that Work's draft appears only there. A draft create's text is
-its own Live room, which only the draft's view shows; a draft's edits to a document Live has are
-its fork room (`fork:<draft>:<document>`). Readers compose `visibleDocuments(view)` and
+document or folder that exists only in that Work's draft appears only there.
+All draft text lives in the fork (`fork:<draft>:<document>`), over empty Live
+for a document created in the draft. Readers compose `visibleDocuments(view)` and
 `visibleFolders(view)` ([tree](../../tree/AGENTS.md)); there is no hidden row to filter.
 
 `DocumentRevisions.current` resolves the thread's current primary Work, asks file access
@@ -239,8 +239,7 @@ read-back. Only records that create new nodes claim ids. Each submission keeps t
   a twin's leaf with its `~id`. A `~id` segment that reaches no node reads as its name, for writers
   and readers alike (`childAtSegment`, the SQL walk), so a create there lands under the name. The
   model's whole-document write reuses the document its path reaches, empty or not. A text
-  document created in a Work's version needs nothing more: its Live room starts empty, and
-  its text lands there.
+  document created in a Work's version starts with empty Live and text in its fork.
 - **Move and rename.** Within a list a move, rename or reorder is a record of a tree command
   (`port.treeCommand`; the model's `move`, the browser's own records). A move writes no document
   bytes. Each Space, account, Work Scratch and lineage Scratch has its own list.
@@ -323,8 +322,7 @@ one source's tree contributes.
 - Content is bound for the address each copy will have (`bindCopiedBlocks`, a fresh holder,
   so it lands only in an empty document) and encoded to its first state
   (`encodeSeed`) outside the lock. A copy into a Work's draft view is the draft's pending create:
-  its text is written straight into the document's Live room (`writeWorkCreatedContent`), and the
-  pending create is its whole pending state; it is not a live arrival. The live insert is one `submit` of `create` records
+  its text is written into the draft's fork (`writeWorkCreatedContent`); it is not a Live arrival. The live insert is one `submit` of `create` records
   (`SourceTree.insertTree`, ranks from `generateNKeysBetween`); the creation aggregate
   (`createDocuments`) persists the identities, `installSeeds` writes the seeds' Live rows (`encodeSeed`'s states), and every arrival settles once, so ahead refs pointing at a copy's new address
   settle. Projections and link rows are derived after the transaction commits, four documents at a

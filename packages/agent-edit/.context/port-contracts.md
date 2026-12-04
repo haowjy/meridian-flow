@@ -21,7 +21,7 @@ way, newest first. The record is self-describing.
 
 `roomFor` is the one place that picks a chat's room: a Draft chat's fork room from its first read,
 with no "does the fork exist" lookup (a fork with nothing stored reads as Live), and Live for a
-Live chat or a document only the draft holds.
+Live chat. If only the draft holds the document, the fork has an empty Live base.
 
 ## `FrontierLookups`
 

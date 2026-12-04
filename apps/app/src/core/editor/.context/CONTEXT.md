@@ -23,8 +23,9 @@ publishes (`forwardLocalWrite`), forwards the fork, whether or not an editor sho
 fork admits its Live room; the Live room counts as retained while any fork session of it lives,
 and is torn down after them (`retireDocument`, which `clearLocalCopy` and account close call). A draft
 page opens its fork room whether or not the draft has changed the document: there is no path that
-binds Live and swaps at the first keystroke. A document the draft created has no fork: its page
-binds its own Live room.
+binds Live and swaps at the first keystroke. A draft-created document uses a fork over empty
+Live until its placement lands. A settled press nudges open Live rooms for its tree items out of
+reconnect backoff.
 
 A session owns one `RoomDocs` (the structure doc and one `LoroDoc` per textblock, local-first
 design §1) and frees it at teardown; nothing else frees it. Every local write leaves by one path,
