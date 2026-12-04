@@ -11,13 +11,13 @@ import {
 } from "@tiptap/pm/state";
 import { Decoration, DecorationSet } from "@tiptap/pm/view";
 
-export const FIELD_WRITE_META = "frontmatter-field-write";
+export const FIELD_WRITE_META = "source-prefix-field-write";
 
-export type FrontmatterFold = (node: Node, mappedPrevious: number | null) => number | null;
+export type SourcePrefixFold = (node: Node, mappedPrevious: number | null) => number | null;
 
 type FoldRange = { start: number; end: number; decorations: DecorationSet };
 
-const foldKey = new PluginKey<FoldRange | null>("frontmatterFold");
+const foldKey = new PluginKey<FoldRange | null>("sourcePrefixFold");
 
 export function foldedBody(state: EditorState): string | null {
   const range = foldKey.getState(state);
@@ -53,10 +53,10 @@ function bodyBoundary(): HTMLElement {
   return span;
 }
 
-export const FrontmatterFoldExtension = Extension.create<{
-  fold: () => FrontmatterFold | null;
+export const SourcePrefixFoldExtension = Extension.create<{
+  fold: () => SourcePrefixFold | null;
 }>({
-  name: "frontmatterFold",
+  name: "sourcePrefixFold",
   addOptions: () => ({ fold: () => null }),
 
   dispatchTransaction({ transaction, next }) {
@@ -108,7 +108,7 @@ export const FrontmatterFoldExtension = Extension.create<{
           ),
           // Put the native caret after an atomic DOM boundary, not in hidden text.
           // When the body is empty, ProseMirror adds its normal trailing break here.
-          Decoration.widget(start, bodyBoundary, { side: -1, key: "frontmatter-body" }),
+          Decoration.widget(start, bodyBoundary, { side: -1, key: "source-prefix-body" }),
         ]),
       };
     }
@@ -163,10 +163,10 @@ export const FrontmatterFoldExtension = Extension.create<{
   },
 
   onCreate() {
-    refreshFrontmatterFold(this.editor);
+    refreshSourcePrefixFold(this.editor);
   },
 });
 
-export function refreshFrontmatterFold(editor: Editor): void {
+export function refreshSourcePrefixFold(editor: Editor): void {
   if (foldKey.get(editor.state)) editor.view.dispatch(editor.state.tr.setMeta(foldKey, true));
 }

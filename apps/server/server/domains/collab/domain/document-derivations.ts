@@ -21,6 +21,7 @@ export type ReadCut = (documentId: DocumentId, doc: LoroDocument) => Promise<Cut
 
 export type CutRead = {
   blocks: DerivedBlock[];
+  wordCount: number;
   links: StoredLinkOccurrence[];
 };
 
@@ -112,7 +113,7 @@ async function deriveDocumentOutputs(
     : [];
   return {
     blocks,
-    wordCount: blocks.reduce((sum, block) => sum + countWords(block.text), 0),
+    wordCount: read.wordCount,
     documentBytes: blocks.reduce((sum, block) => sum + Buffer.byteLength(block.text, "utf8"), 0),
     documentHash: documentHash(blocks, links),
     links,
@@ -124,6 +125,11 @@ export function createCutReader(deps: { codec(): AgentEditCodecFactory }): ReadC
     const verbatim = doc.codeFiletype !== null;
     const read = grepBlocksOf(doc.project(), deps.codec().markup, verbatim);
     return {
+      wordCount: read.reduce(
+        (sum, { block, text }) =>
+          sum + (block.node.type.name === "frontmatter" ? 0 : countWords(text)),
+        0,
+      ),
       blocks: read.map(({ block, destinationFree, text }) => ({
         id: block.key,
         text,

@@ -11,7 +11,9 @@ export function destinationFreeBlocks(markup: MarkupCodec, blocks: readonly PMNo
 }
 
 export function grepBlockText(destinationFree: string, node: PMNode, verbatim: boolean): string {
-  return verbatim ? node.textContent : markdownPlainText(destinationFree);
+  return verbatim || node.type.name === "frontmatter"
+    ? node.textContent
+    : markdownPlainText(destinationFree);
 }
 
 export function bodyRange(

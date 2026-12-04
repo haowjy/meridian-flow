@@ -1,6 +1,6 @@
 import { useCallback, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
 import { browserRecord } from "@/client/storage/browser-record";
-import type { FrontmatterFold } from "@/core/editor/extensions/frontmatter-fold";
+import type { SourcePrefixFold } from "@/core/editor/extensions/source-prefix-fold";
 import {
   type DefinitionKind,
   type DefinitionReading,
@@ -176,7 +176,7 @@ export function useDefinitionView({
   const effectiveKind = inReview ? "source" : state.kind;
   const shouldFold = effectiveKind === "fields" || effectiveKind === "fields-held";
 
-  const fold = useCallback<FrontmatterFold>(
+  const fold = useCallback<SourcePrefixFold>(
     (node, mappedPrevious) => {
       const current = definitionReading(kind, slug, node);
       if (!current) return null;

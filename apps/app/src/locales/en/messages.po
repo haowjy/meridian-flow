@@ -3754,6 +3754,11 @@ msgstr "From {label}"
 msgid "From {senderName}: "
 msgstr "From {senderName}: "
 
+#: src/core/editor/extensions/Frontmatter.ts
+#: src/rich-content/DocumentMarkdown.tsx
+msgid "Front matter"
+msgstr "Front matter"
+
 #: src/features/agents/agent-import-store.ts
 msgid "GitHub has no repository at that address."
 msgstr "GitHub has no repository at that address."
