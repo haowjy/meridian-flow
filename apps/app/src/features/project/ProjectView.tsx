@@ -343,6 +343,7 @@ function HydratedReviewControllers({
       itemKey: props.draftItemKey,
       documentId: props.activeContextScheme === "space" ? main : undefined,
       admission: props.draftAddressAdmission,
+      mountAlias: props.activeContextMountAlias,
     },
     writeItemKey: props.onSetEditorDraftItemKey,
   });

@@ -55,12 +55,13 @@ export function useDraftAddressSync({
     itemKey: string | undefined;
     documentId: string | undefined;
     admission: DraftAddressAdmission | undefined;
+    mountAlias?: string | null;
   };
   writeItemKey: (review: DraftPin | null) => void;
 }) {
   const accountId = useAccountId();
   const { history } = useRouter();
-  const { documentId } = address;
+  const { documentId, mountAlias } = address;
   const locationKey =
     entryKey === undefined || !documentId
       ? undefined
@@ -89,8 +90,8 @@ export function useDraftAddressSync({
     if (!documentId || arrived.current !== locationKey) return;
     // The store, not this render's pin: the arrival above set the pin in this same commit, and the
     // render's older pin would write the address back to what the arrival replaced.
-    const shown = shownOf(documentId);
+    const shown = shownOf(documentId, mountAlias);
     if ((address.itemKey ?? null) === (shown?.itemKey ?? null)) return;
     writeItemKey(shown ?? null);
-  }, [documentId, locationKey, address.itemKey, stored, shownOf, writeItemKey]);
+  }, [documentId, mountAlias, locationKey, address.itemKey, stored, shownOf, writeItemKey]);
 }

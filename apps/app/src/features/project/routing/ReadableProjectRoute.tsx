@@ -245,8 +245,9 @@ export function ReadableProjectRoute({ project, user }: ReadableProjectRouteProp
   const routePlace = routePlaceKey(documentDestination, locatorOwner);
   const markedId = rememberedRouteDocument(location.state, routePlace);
   const standing = useDocumentStanding(
-    activeMount?.targetSpaceId ?? projectId,
+    projectId,
     address.itemKey ? (namedDocumentId ?? null) : markedId,
+    mountAlias,
   );
   const withdrawnTo = standing.kind === "in-draft" ? standing.draftId : null;
   const followDraft =

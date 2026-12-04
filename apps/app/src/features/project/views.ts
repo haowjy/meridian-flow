@@ -23,7 +23,7 @@ import { useMountedTreeView, useSpaceMounts } from "@/client/query/useSpaceMount
 import type { OpenDocument } from "@/client/stores";
 import type { DocumentStanding } from "@/core/tree-list/standing";
 import { type AddressedDocument, resolveRouteDocumentOwner } from "./context/route-document-owner";
-import { useDocumentStanding } from "./context/use-document-standing";
+import { useDocumentStanding, useStandingProjectOf } from "./context/use-document-standing";
 import type { ProjectRouteIssue } from "./routing/ProjectRouteBoundary";
 import { useScopeDraftOwner } from "./use-work-scope";
 
@@ -70,23 +70,28 @@ export function shownDraft(input: {
   return { draftId: scopeDraftId, itemKey };
 }
 
-export function useShownDraft(projectId: string): (documentId: string) => DraftPin | undefined {
+export function useShownDraft(
+  projectId: string,
+): (documentId: string, mountAlias?: string | null) => DraftPin | undefined {
   const accountId = useAccountId();
   const scopeDraftId = useScopeDraftOwner(projectId).draftId || null;
   const standings = useProjectStandings();
+  const standingProjectOf = useStandingProjectOf(projectId);
   // Re-made when the toggle moves, and reads it when called: an address's arrival writes the
   // toggle in the same commit as the follow that calls this.
   const choice = useTreeVersionChoice(accountId, projectId);
   return useCallback(
-    (documentId) =>
-      shownDraft({
+    (documentId, mountAlias) => {
+      const standingProjectId = standingProjectOf(mountAlias);
+      return shownDraft({
         pin: readDocumentView(accountId, projectId, documentId).pin,
         scopeDraftId,
         documentId,
         choice: readTreeVersionChoice(accountId, projectId),
-        standing: standings.standing(projectId, documentId),
-      }),
-    [accountId, projectId, scopeDraftId, choice, standings],
+        standing: standingProjectId ? standings.standing(standingProjectId, documentId) : undefined,
+      });
+    },
+    [accountId, projectId, scopeDraftId, choice, standings, standingProjectOf],
   );
 }
 
@@ -95,11 +100,7 @@ export function useDocumentPaint(projectId: string, document: OpenDocument | nul
   const documentId = document?.documentId ?? null;
   const stored = useDocumentView(accountId, projectId, documentId);
   const mountAlias = document?.kind !== "new" ? document?.mountAlias : undefined;
-  const { resolveMount } = useSpaceMounts(projectId, { enabled: !!mountAlias });
-  const standing = useDocumentStanding(
-    resolveMount(mountAlias)?.targetSpaceId ?? projectId,
-    documentId,
-  );
+  const standing = useDocumentStanding(projectId, documentId, mountAlias);
   const owner = useScopeDraftOwner(projectId);
   const liveOnly =
     document?.kind !== "new" && (document?.scheme === "scratch" || document?.scheme === "home");
