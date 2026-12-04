@@ -81,19 +81,19 @@ stateDiagram-v2
 - Copy uses the destination tree shown by the toggle: on Draft it creates the copy in the
   Work's draft on Space, Personal Space (`Your files`), and editable attached Space lists. A source in Draft reads its draft content
   where it has any, otherwise live content.
-- The sidebar's **Ctrl+Z** takes back the latest create, move, rename or delete in the source
-  and view on screen (`core/project-tree/tree-undo.ts`). A move, rename or delete also offers
-  Undo on its tree rows (`TreeStep`, `use-tree-notice-words.tsx`); whichever takes the step back
-  first spends it. A Restore offers its Undo only on the Trash row, not in the stack. Apply
-  and Discard offer Undo in their result notice and the editor, not in the tree. The sidebar
-  stack holds record ids per list copy, in memory; a reload empties it.
+- **⌘Z/Ctrl+Z follows focus.** In the sidebar it takes back the latest create, move, rename or
+  delete in the source and view on screen (`core/project-tree/tree-undo.ts`); in the editor it
+  uses the editor's history. Tree rows offer no Undo for these edits. A Restore offers its Undo
+  only in Trash and never enters the sidebar stack. Apply and Discard offer Undo in their result
+  notice and the editor, not in the tree. The sidebar keeps record ids per list copy in memory;
+  a reload empties it.
 - **A step that waits for a closed owner keeps its place.** A tree step whose every record would
   change such an owner's notes goes back where it was, with nothing said on its rows. A press passes over it while every
   owner it waits for is closed (`waitsForClosed`) and takes the step before it; once one reopens,
   the next press takes it. Closed is read in the tab at each press (`useClosedOwners`).
 - **A delete that hides nothing rests.** A delete's step whose records are in force but hide
   nothing now (an Apply brought back what it took, or a create keeps its folder standing) keeps its
-  place too: a press passes over it and its rows offer no Undo (`rests`), until it hides something
+  place too: a press passes over it and its struck-through rows disappear (`rests`), until it hides something
   again. A notice line away from the rows ends as it starts to rest (`rested`). Only a record no
   longer in force (restored, undone, purged) ends it (`endWhenRestored`).
 

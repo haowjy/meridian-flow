@@ -85,7 +85,7 @@ have it:
 | Definition view | Fields, held fields, or Source for one open Agent or skill file | [features/agents](../../apps/app/src/features/agents/.context/state-machines.md#definition-view-fields--source) |
 | Agent import | The import dialog's phases (paste, inspecting, review, importing, result), surviving close during import | [features/agents](../../apps/app/src/features/agents/.context/state-machines.md#agent-import) |
 | Package Update | One import package's in-flight Update or Undo update and its last result, surviving dialog close | [features/agents](../../apps/app/src/features/agents/.context/state-machines.md#package-update) |
-| Sidebar version | Whether the sidebar and its actions show live or the picked Work's tree, and sidebar Undo | [features/project](../../apps/app/src/features/project/.context/tree-version-state-machine.md) |
+| Sidebar version | Whether the sidebar and its actions show live or the picked Work's tree, and the focus-scoped sidebar Undo shortcut | [features/project](../../apps/app/src/features/project/.context/tree-version-state-machine.md) |
 | Panes | What main and the side show, and where an opened item lands | [features/project](../../apps/app/src/features/project/.context/pane-state-machine.md) |
 | Live document binding | One editor pane's hold on an open document | [features/project/context](../../apps/app/src/features/project/context/.context/state-machines.md) |
 | Server feed | The debug overlay's event stream | [features/debug](../../apps/app/src/features/debug/.context/state-machines.md) |

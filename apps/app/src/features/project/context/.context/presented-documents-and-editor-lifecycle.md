@@ -141,7 +141,8 @@ being removed; a draft-only page is never recorded, so main never goes back
 to one), else to Recently opened itself (the bare Editor). The open replaces
 the history entry, so Back skips the removed document. A removal by someone
 else, from another device, or a remote Discard keeps the address on the
-removed document. A tree delete's notice has an Undo (`entry-failure.ts`); a created
+removed document. A delete's notice on the fallback page or Recently opened has Undo
+(`entry-failure.ts`); the sidebar uses ⌘Z/Ctrl+Z. A created
 document's Discard has the press's Undo (in the tab that pressed); a restore from Trash never moves main. A Discard of an existing
 document's edits removes nothing. Discard is a server command, not a record the browser writes.
 

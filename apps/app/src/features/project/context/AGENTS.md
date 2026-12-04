@@ -10,7 +10,7 @@ stay chat resources, not documents main opens.
   request, operation id or retry in the UI, and a number on a name is the list's to add.
 - Context entries use one interaction boundary, which owns action dispatch. Nothing refuses a
   tree action; a change the server dropped (the source or draft was purged) says so on its row through the
-  tree's notice words (`use-tree-notice-words.tsx`). Shells own geometry, creation entry points,
+  tree's feedback (`use-tree-feedback.tsx`). Shells own geometry, creation entry points,
   navigation and the notice surface.
 - A row changes folders only through `moveRows` (`entry-drag/execute-move.ts`), for Move…
   and drops alike, planned by `resolveDrop` and `planMove` in `move-plan.ts`. Order sends a position
@@ -47,7 +47,7 @@ stay chat resources, not documents main opens.
 - The writer's own delete or Discard of a document begins with the removal coordinator's
   `beginOwnRemoval`: it sends main back to the document
   shown before. A new door that removes documents for the writer must use it. A delete door goes
-  through `useDeleteContextEntries(projectId, at)`, which names where its notice with Undo shows.
+  through `useDeleteContextEntries(projectId, at)`, which routes the removal by where it began. Tree rows have no Undo button; the sidebar shortcut follows focus.
 
 Children: [`file-suggestions/AGENTS.md`](file-suggestions/AGENTS.md). The list's replay,
 editor admission and identity continuity: [`.context/CONTEXT.md`](.context/CONTEXT.md). Drag,

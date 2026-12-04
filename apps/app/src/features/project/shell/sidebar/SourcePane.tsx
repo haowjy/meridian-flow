@@ -1,4 +1,4 @@
-import { type HTMLAttributes, type ReactNode, useRef } from "react";
+import { type HTMLAttributes, type ReactNode, type Ref, useRef } from "react";
 import { ListSectionHeader } from "@/components/ui/list-section";
 import { dragPayloadKind } from "@/core/editor/landing/drag-payload";
 import { dragEdgeScroll } from "@/core/editor/landing/edge-scroll";
@@ -17,8 +17,8 @@ export function SourcePane({
   search,
   beforeList,
   footer,
-  notice,
   drop,
+  ref,
   children,
 }: {
   label: string;
@@ -27,27 +27,20 @@ export function SourcePane({
   search?: ReactNode;
   beforeList?: ReactNode;
   footer?: ReactNode;
-  notice?: ReactNode;
   drop?: SourceDrop;
+  ref?: Ref<HTMLDivElement>;
   children: ReactNode;
 }) {
   return (
     <DropRegion state={drop?.dropState ?? "idle"} className="flex min-h-0 flex-1 flex-col">
-      <div {...drop?.dropProps} className="flex min-h-0 flex-1 flex-col">
+      <div
+        {...drop?.dropProps}
+        ref={ref}
+        tabIndex={ref ? -1 : undefined}
+        className="flex min-h-0 flex-1 flex-col outline-none"
+      >
         {search ? <div className="shrink-0 px-2 pb-1">{search}</div> : null}
-        <ListSectionHeader
-          level={2}
-          label={label}
-          title={title}
-          actions={
-            notice || actions ? (
-              <>
-                {notice}
-                {actions}
-              </>
-            ) : undefined
-          }
-        />
+        <ListSectionHeader level={2} label={label} title={title} actions={actions} />
         {beforeList ? <div className="shrink-0">{beforeList}</div> : null}
         <SidebarScroll>{children}</SidebarScroll>
         {footer ? <div className="shrink-0">{footer}</div> : null}

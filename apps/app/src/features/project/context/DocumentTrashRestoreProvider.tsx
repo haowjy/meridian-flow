@@ -14,7 +14,7 @@ import { type TrashEntry, useDocumentTrash } from "@/client/query/useDocumentTra
 import { useTreeList } from "@/client/query/useProjectTree";
 import { refreshMountDraftQueries, useSpaceMounts } from "@/client/query/useSpaceMounts";
 import type { GoneRow } from "@/components/app/RowWord";
-import { endTreeNotice } from "@/core/project-tree/tree-undo";
+import { clearTreeFeedback } from "@/core/project-tree/tree-undo";
 import type { TreeDestination } from "@/core/project-tree/tree-view";
 import type { EntryRef } from "./entry-drag/entry";
 import { useEntryActions } from "./entry-drag/entry-actions";
@@ -87,7 +87,7 @@ export function DocumentTrashRestoreProvider({
   useEffect(() => {
     const sessions = [projectList.session, personalList.session, accountList.session];
     return () => {
-      for (const session of sessions) if (session) endTreeNotice(session);
+      for (const session of sessions) if (session) clearTreeFeedback(session);
     };
   }, [projectList.session, personalList.session, accountList.session]);
 

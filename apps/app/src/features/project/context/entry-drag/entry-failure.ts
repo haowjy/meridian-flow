@@ -5,7 +5,7 @@ import {
   type NoticeSurface,
 } from "@/client/draft-commands/draft-notices";
 import type { ContextRemovalCoordinator } from "@/client/project-shell/context-removal-coordinator";
-import type { TreeStep } from "@/core/project-tree/tree-undo";
+import type { DeleteStep } from "@/core/project-tree/tree-undo";
 import { revealPlaced } from "../tree-reveal";
 import type { EntryRef } from "./entry";
 import type { EntryActions } from "./entry-actions";
@@ -69,7 +69,7 @@ export async function runDelete(
       if (shown !== null)
         context.notice?.notices.landed(deleteNoticeKey(projectId), shown, landing);
     }) ?? null;
-  const taken: { list: EntryActions["project"]; step: TreeStep; names: string[] }[] = [];
+  const taken: { list: EntryActions["project"]; step: DeleteStep; names: string[] }[] = [];
   for (const list of new Set(entries.map((item) => item.list))) {
     const mine = entries.filter((item) => item.list === list);
     const step = list.remove(mine.map(({ entry }) => entry.id));
@@ -82,7 +82,7 @@ export async function runDelete(
 function showDeleteNotice(
   { notices }: NonNullable<EntryContext["notice"]>,
   projectId: string,
-  taken: readonly { list: EntryActions["project"]; step: TreeStep; names: string[] }[],
+  taken: readonly { list: EntryActions["project"]; step: DeleteStep; names: string[] }[],
   leaving: string | null,
   documentId: string,
 ): number | null {

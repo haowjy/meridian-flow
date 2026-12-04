@@ -59,7 +59,7 @@ sidebar, pickers, the @ menu, recents) and a chip show a twin's `~id` faintly af
 
 The server stamps `dropped` when a record needs a purged draft or a gone source. It comes
 back as a settlement on the record; every replay leaves the record out, and the row says so (`core/project-tree/tree-bounces.ts`,
-the tree's notice words). A tree action returns what it made and is never refused.
+the tree's row feedback). A tree action returns what it made and is never refused.
 
 The close of `AccountLifetime` releases the lists with the rest of the account's state.
 ## Visible Editor ownership

@@ -6,7 +6,11 @@ import { useTreeList } from "@/client/query/useProjectTree";
 import { followFocusFrom } from "@/components/app/RowWord";
 import { undoLatest } from "@/core/project-tree/tree-undo";
 import { LIVE_VERSION, type TreeVersion } from "@/core/project-tree/tree-version";
-import { entryRowOf } from "../../context/use-tree-notice-words";
+
+const entryRowOf = (node: string) =>
+  document.querySelector<HTMLElement>(
+    `[data-entry-key="file:${CSS.escape(node)}"], [data-entry-key="folder:${CSS.escape(node)}"]`,
+  );
 
 const isUndoKey = (event: KeyboardEvent) =>
   (event.key === "z" || event.key === "Z") &&

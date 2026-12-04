@@ -20,6 +20,7 @@ import { type PickKind, useOptionalImports } from "@/features/import/ImportProvi
 import { canPickFolders } from "@/features/import/SelectionPicker";
 import { rowId, rowKind } from "@/features/import/tree-rows";
 import { useImportedTree } from "@/features/import/use-imported-tree";
+import { focusWhenFree } from "@/lib/focus-follow";
 import { useOpenCreatedDocument } from "../review-launch";
 import { type SourceDrop, SourcePane } from "../shell/sidebar/SourcePane";
 import { useShellTreeVersion } from "../tree-version";
@@ -38,7 +39,7 @@ import { revealPlaced, subscribeTreeReveal, type TreeReveal } from "./tree-revea
 import { useDeleteContextEntries } from "./use-delete-context-entries";
 import type { EntryCapabilities } from "./use-entry-interaction";
 import { useTreeExpansion } from "./use-tree-expansion";
-import { NOWHERE, treePlace, useTreeNoticeWords } from "./use-tree-notice-words";
+import { useTreeFeedback } from "./use-tree-feedback";
 
 const READ_ONLY: EntryCapabilities = ["copy"];
 
@@ -221,14 +222,13 @@ export function useContextTree({
   const importable = importScheme !== null;
   const pickImport = imports?.pick;
   const rootFolder = tree?.findFolder(rootPath) ?? null;
-  const drawn = useMemo(
-    () => (tree ? treePlace(tree, isExpanded, rootFolder?.entryId) : NOWHERE),
-    [tree, isExpanded, rootFolder?.entryId],
-  );
-  const notices = useTreeNoticeWords(projectId, drawn);
+  const notices = useTreeFeedback(tree);
+  const pane = useRef<HTMLDivElement>(null);
   const onRequestDelete = useCallback(
-    (entries: readonly DragEntry[]) =>
-      deleteEntries(expandDelete ? expandDelete(entries) : entries),
+    (entries: readonly DragEntry[]) => {
+      deleteEntries(expandDelete ? expandDelete(entries) : entries);
+      if (pane.current) focusWhenFree(pane.current);
+    },
     [deleteEntries, expandDelete],
   );
   const env = useMemo<TreeEnv | null>(
@@ -341,8 +341,8 @@ export function useContextTree({
     importScheme,
     pickImport,
     openFolder,
-    notices,
     openWhenListed,
+    pane,
   };
 }
 
@@ -469,6 +469,7 @@ export function ContextTreePanel({
   }, [creating, showAgentFolders]);
   return (
     <SourcePane
+      ref={tree.pane}
       label={paneLabel}
       actions={
         <>
@@ -476,7 +477,6 @@ export function ContextTreePanel({
           {creationActions}
         </>
       }
-      notice={tree.notices.header}
       drop={drop}
       search={
         <SettledSearchField label={t`Find in ${paneLabel}`} value={search} onSettle={setSearch} />

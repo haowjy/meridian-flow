@@ -34,14 +34,10 @@ import { schemeLocation } from "../../context/context-schemes";
 import { useDocumentTrashRestore } from "../../context/DocumentTrashRestoreProvider";
 import { trashDragEntry, trashRef } from "../../context/entry-drag/entry";
 import { useEntryRow } from "../../context/entry-drag/use-entry-row";
-import {
-  type NoticePlace,
-  type TreeNoticeWords,
-  useTreeNoticeWords,
-} from "../../context/use-tree-notice-words";
 import { relativeTime } from "../../relative-time";
 import { useTrashNavigation } from "../../routing/ProjectNavigationContext";
 import { type SourceDrop, SourcePane } from "./SourcePane";
+import { useTrashTreeFeedback } from "./use-trash-tree-feedback";
 
 export function TrashSource({
   projectId,
@@ -104,13 +100,7 @@ export function TrashSource({
   const trash = useTrashNavigation();
   const now = useClock(60_000);
   const listed = query.data?.entries;
-  const place = useMemo<NoticePlace>(() => {
-    const held = new Set([...(listed ?? []).map(trashKey), ...restored.map(({ key }) => key)]);
-    return { holds: (node) => held.has(node), parent: () => null, open: () => true };
-  }, [listed, restored]);
-  const notices = useTreeNoticeWords(projectId, place, {
-    personalSpaceId: personalMount?.targetSpaceId ?? null,
-  });
+  const notices = useTrashTreeFeedback(projectId, personalMount?.targetSpaceId ?? null);
   const entries = listed ?? [];
   const purged = new Set(deletion.data?.purgedNodeIds);
   const purging = new Map(
@@ -131,7 +121,6 @@ export function TrashSource({
     <SourcePane
       label={t`Trash`}
       drop={drop}
-      notice={notices.header}
       actions={
         eligible.length > 0 || confirmed || deletion.isPending ? (
           <Dialog
@@ -195,7 +184,7 @@ export function TrashSource({
                 detail={deletedFrom(entry, trashLocation(entry))}
                 icon={trashIcon(entry)}
                 title={entry.name}
-                notice={notices.word(entry.nodeId, true)}
+                notice={notices.word(entry.nodeId)}
               />
             ) : (
               <TrashRow
@@ -261,7 +250,7 @@ function TrashRow({
   entry: TrashEntry;
   now: number;
   active: boolean;
-  notices: TreeNoticeWords;
+  notices: ReturnType<typeof useTrashTreeFeedback>;
   onOpen: () => void;
   onRestore: (nodeIds: readonly string[]) => void;
 }) {
