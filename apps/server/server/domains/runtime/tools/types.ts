@@ -122,7 +122,13 @@ export interface ToolHandlerContext {
   model?: ModelInfo;
   modelEdit?: ModelEditContext;
   held?: ResolvedToolSurface;
-  reportWrongCall?: (kind: Extract<ToolWrongCallKind, "edit_not_found" | "edit_ambiguous">) => void;
+  reportWrongCall?: (kind: ToolWrongCallKind, attempted?: WrongCallAttempt) => void;
+}
+
+/** A call a script made inside a tool, such as `notes/search` inside `mcp_run`. */
+export interface WrongCallAttempt {
+  name: string;
+  arguments: JsonObject;
 }
 
 export interface ModelEditContext {

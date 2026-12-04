@@ -155,6 +155,7 @@ export function createMcpToolRegistrations(connections: ConnectionsPort): ToolRe
           const { result, isError } = await connections.run(callerOf(ctx, "run"), {
             code: (input as z.output<typeof RunInputSchema>).code,
             emit: (event) => ctx.emitConnectionCall?.(event),
+            wrongCall: (kind, attempted) => ctx.reportWrongCall?.(kind, attempted),
           });
           return isError ? { isError: true as const, output: result } : result;
         },

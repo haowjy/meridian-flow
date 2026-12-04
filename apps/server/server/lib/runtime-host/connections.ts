@@ -159,6 +159,7 @@ export function createConnections(deps: {
           toolCallId: caller.toolCallId,
         },
         emit: input.emit,
+        wrongCall: input.wrongCall,
       });
     },
 
