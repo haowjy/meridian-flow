@@ -17,14 +17,6 @@
   transition: opacity var(--default-transition-duration) ease-out;
 }
 
-.meridian-link-hint__eyebrow {
-  overflow: hidden;
-  color: var(--color-muted-foreground);
-  font-size: 0.6875rem;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
 .meridian-link-hint__destination {
   overflow: hidden;
   color: var(--color-foreground);
