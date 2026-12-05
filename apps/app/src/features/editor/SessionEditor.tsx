@@ -39,8 +39,10 @@ import { useCoarsePointer } from "@/hooks/use-coarse-pointer";
 import { focusIsFree } from "@/lib/focus-follow";
 import { cn } from "@/lib/utils";
 import {
+  DocumentLeadingSlotHost,
   DocumentStateSlotHost,
   DocumentToolbarSlotHost,
+  useLeadingPresent,
   useToolbarTaken,
   useToolbarTone,
 } from "./document-state-slot";
@@ -498,6 +500,7 @@ function EditorCanvas({
   onScroll?: UIEventHandler<HTMLDivElement>;
 }) {
   const touch = useCoarsePointer();
+  const hasLeading = useLeadingPresent() && active;
   const taken = useToolbarTaken() && active;
   const toolbarTone = useToolbarTone();
   useEffect(
@@ -511,6 +514,7 @@ function EditorCanvas({
   return (
     <EditorSurfaceFrame
       notices={notices}
+      toolbarLeading={hasLeading ? <DocumentLeadingSlotHost /> : null}
       toolbar={toolbar}
       toolbarHeld={taken ? <DocumentToolbarSlotHost /> : null}
       toolbarTone={taken ? toolbarTone : null}

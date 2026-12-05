@@ -5,6 +5,7 @@ import type { Work } from "@meridian/contracts/works";
 import { AlertCircle, Loader2 } from "lucide-react";
 import { type ReactNode, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useOptionalPresentedDocuments } from "@/client/account/account-context";
+import { mainTabKey } from "@/client/project-shell/main-tabs";
 import { placeTab } from "@/client/project-shell/open-document-from-file";
 import type { MountedPlace } from "@/client/project-shell/presented-documents";
 import { contextRouteRequest } from "@/client/project-shell/project-route";
@@ -21,6 +22,7 @@ import { DocumentVersionMenu } from "@/features/editor/DocumentVersionMenu";
 import {
   DocumentStatePortal,
   DocumentStateSlotProvider,
+  DocumentToolbarLeadingPortal,
 } from "@/features/editor/document-state-slot";
 import { MainSurface } from "@/features/editor/MainSurface";
 import { PassageNotice } from "@/features/editor/PassageNotice";
@@ -29,6 +31,7 @@ import { DocumentReviewProvider } from "../DocumentReview";
 import { MobileDocumentReview } from "../mobile/MobileDocumentReview";
 import { PanePlaceContext } from "../pane-place";
 import { useOpenContextRoute } from "../routing/ProjectNavigationContext";
+import { TabHistoryButtons } from "../shell/TabHistoryButtons";
 import { pageSheetClass } from "../shell/tab-chip";
 import type { MainDocument } from "../views";
 import { EndedWorkNotice } from "../work/EndedWorkNotice";
@@ -176,6 +179,7 @@ function DesktopDocumentFrame({
                 document={document}
                 mounted={mounted}
                 place={place}
+                onScreen={onScreen}
                 editorWorkId={editorWorkId}
               />
               {document.kind === "viewer" ? (
@@ -237,12 +241,14 @@ function DesktopDocumentChrome({
   document,
   mounted,
   place,
+  onScreen,
   editorWorkId,
 }: {
   projectId: string;
   document: OpenDocument;
   mounted: SpaceMountSummary | null;
   place: DocumentPlace;
+  onScreen: boolean;
   editorWorkId: string | null;
 }) {
   const freeze = useEndedWork(projectId, document);
@@ -267,6 +273,16 @@ function DesktopDocumentChrome({
   };
   return (
     <>
+      {place === "main" && openRoute ? (
+        <DocumentToolbarLeadingPortal>
+          <TabHistoryButtons
+            projectId={projectId}
+            open={openRoute}
+            mainKey={mainTabKey({ kind: "document", document })}
+            active={onScreen}
+          />
+        </DocumentToolbarLeadingPortal>
+      ) : null}
       <DocumentIdentityBar
         key={document.documentId}
         projectId={projectId}

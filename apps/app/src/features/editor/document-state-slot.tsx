@@ -14,6 +14,10 @@ export type DocumentToolbarTone = "default" | "review";
 type Slot = {
   element: HTMLElement | null;
   setElement: Dispatch<SetStateAction<HTMLElement | null>>;
+  leading: HTMLElement | null;
+  setLeading: Dispatch<SetStateAction<HTMLElement | null>>;
+  leadingPresent: boolean;
+  setLeadingPresent: Dispatch<SetStateAction<boolean>>;
   toolbar: HTMLElement | null;
   setToolbar: Dispatch<SetStateAction<HTMLElement | null>>;
   toolbarTone: DocumentToolbarTone | null;
@@ -24,11 +28,24 @@ const DocumentStateSlotContext = createContext<Slot | null>(null);
 
 export function DocumentStateSlotProvider({ children }: { children: ReactNode }) {
   const [element, setElement] = useState<HTMLElement | null>(null);
+  const [leading, setLeading] = useState<HTMLElement | null>(null);
+  const [leadingPresent, setLeadingPresent] = useState(false);
   const [toolbar, setToolbar] = useState<HTMLElement | null>(null);
   const [toolbarTone, setToolbarTone] = useState<DocumentToolbarTone | null>(null);
   return (
     <DocumentStateSlotContext.Provider
-      value={{ element, setElement, toolbar, setToolbar, toolbarTone, setToolbarTone }}
+      value={{
+        element,
+        setElement,
+        leading,
+        setLeading,
+        leadingPresent,
+        setLeadingPresent,
+        toolbar,
+        setToolbar,
+        toolbarTone,
+        setToolbarTone,
+      }}
     >
       {children}
     </DocumentStateSlotContext.Provider>
@@ -39,13 +56,28 @@ export function DocumentStateSlotHost() {
   return <SlotHost which="element" className="flex min-w-0 items-center" />;
 }
 
+export function DocumentLeadingSlotHost() {
+  return <SlotHost which="leading" className="flex shrink-0 items-center gap-0.5" />;
+}
+
 export function DocumentToolbarSlotHost() {
   return <SlotHost which="toolbar" className="flex min-w-0 flex-1 items-center gap-2" />;
 }
 
-function SlotHost({ which, className }: { which: "element" | "toolbar"; className: string }) {
+function SlotHost({
+  which,
+  className,
+}: {
+  which: "element" | "leading" | "toolbar";
+  className: string;
+}) {
   const slot = useContext(DocumentStateSlotContext);
-  const set = which === "element" ? slot?.setElement : slot?.setToolbar;
+  const set =
+    which === "element"
+      ? slot?.setElement
+      : which === "leading"
+        ? slot?.setLeading
+        : slot?.setToolbar;
   const [node, setNode] = useState<HTMLElement | null>(null);
   useLayoutEffect(() => {
     if (!set || !node) return;
@@ -59,6 +91,21 @@ function SlotHost({ which, className }: { which: "element" | "toolbar"; classNam
 export function DocumentStatePortal({ children }: { children: ReactNode }) {
   const element = useContext(DocumentStateSlotContext)?.element;
   return element ? createPortal(children, element) : children;
+}
+
+export function useLeadingPresent(): boolean {
+  return useContext(DocumentStateSlotContext)?.leadingPresent ?? false;
+}
+
+export function DocumentToolbarLeadingPortal({ children }: { children: ReactNode }) {
+  const slot = useContext(DocumentStateSlotContext);
+  const setLeadingPresent = slot?.setLeadingPresent;
+  useLayoutEffect(() => {
+    if (!setLeadingPresent) return;
+    setLeadingPresent(true);
+    return () => setLeadingPresent(false);
+  }, [setLeadingPresent]);
+  return slot?.leading ? createPortal(children, slot.leading) : null;
 }
 
 export function useToolbarTaken(): boolean {

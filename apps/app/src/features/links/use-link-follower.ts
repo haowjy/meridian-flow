@@ -216,7 +216,9 @@ export function useLinkFollower({
             });
             return router.navigate({ href });
           }
-          return (policy?.open ?? latest.current.open)(document);
+          return (policy?.open ?? latest.current.open)(
+            policy?.background ? { ...document, background: true } : document,
+          );
         },
         openFolder: (folderId) => latest.current.openFolder?.(folderId),
         reporter: owned,

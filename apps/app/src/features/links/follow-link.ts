@@ -17,6 +17,7 @@ export type LinkDocumentRef = {
   documentId: string;
   trashed?: true;
   focus?: true;
+  background?: true;
   spacePath?: string;
   crossSpace?: { alias: string; path: string } | { projectId: string; path: string };
   review?: {
@@ -32,6 +33,7 @@ export type LinkDestination = (document: LinkDocumentRef) => Promise<unknown>;
 export type FollowPolicy = {
   open?: LinkDestination;
   missing?: () => void;
+  background?: true;
 };
 
 export type FollowReporter = {

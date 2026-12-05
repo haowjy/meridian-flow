@@ -1327,6 +1327,7 @@ msgstr ""
 #: src/features/chat/ask/AskTakeover.tsx
 #: src/features/chat/composer/toolbar/ComposerToolbar.tsx
 #: src/features/editor/surfaces/link/AtReferenceMenu.tsx
+#: src/features/project/shell/TabHistoryButtons.tsx
 msgid "Back"
 msgstr "返回"
 
@@ -3746,6 +3747,10 @@ msgstr ""
 msgid "Fork to continue"
 msgstr "分叉以继续"
 
+#: src/features/project/shell/TabHistoryButtons.tsx
+msgid "Forward"
+msgstr ""
+
 #: src/features/agents/definition/ImportedFileHeader.tsx
 msgid "From {label}"
 msgstr ""
@@ -4959,6 +4964,10 @@ msgstr ""
 msgid "No documents match “{search}”."
 msgstr ""
 
+#: src/features/project/shell/TabHistoryButtons.tsx
+msgid "No earlier tab to return to."
+msgstr ""
+
 #: src/features/chat/ChatFilesMenu.tsx
 msgid "No files attached in this chat yet."
 msgstr ""
@@ -5229,6 +5238,10 @@ msgstr "未保存 {label} 中的任何改动"
 #: src/features/chat/ChatView.tsx
 msgid "Nothing to fork yet"
 msgstr "暂无可分叉的内容"
+
+#: src/features/project/shell/TabHistoryButtons.tsx
+msgid "Nothing to go forward to."
+msgstr ""
 
 #: src/features/editor/surfaces/toolbar/toolbar-copy.ts
 msgid "Nothing to redo yet."

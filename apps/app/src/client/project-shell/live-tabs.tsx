@@ -53,7 +53,7 @@ function useProjectLiveTabs(projectId: string): LiveTabs {
         const { document } = tab;
         if (document.kind === "new" || !isUnownedSource(document.scheme)) return [tab];
         const current = currentTab(trees, document);
-        if (current) return [{ kind: "document", document: current }];
+        if (current) return [{ ...tab, document: current }];
         return trees.isComplete ? [] : [tab];
       }),
     [recorded, trees],

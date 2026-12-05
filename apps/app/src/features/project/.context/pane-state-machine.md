@@ -87,7 +87,10 @@ flowchart TD
 | Pick inside main or the side | main's kind: `openMain(X)`; the other kind: `openSide(X)` |
 | Pick in the side's picker | `openSide(X)`; it lists only the other kind |
 | Write or Chat switch to kind k | `openMain(slot of k ?? current of k ?? empty page of k)`: the panes swap kinds, the side's item first |
-| Close main's tab | main shows the next tab of its kind, else its empty page (Recently opened; in Chat, the new-chat composer); the side stays |
+| Close main's tab | main shows the tab's opener if still open, else the next tab of its kind (right neighbor, then left), else its empty page (Recently opened; in Chat, the new-chat composer); the side stays |
+| Back on a link-opened document tab | closes the tab, selects its opener, and remembers the closed tab (with its position and opener) for Forward |
+| Forward after Back | reopens the remembered tab at its old position with its opener and selects it; any other navigation clears the remembered tab |
+| Cmd/Ctrl-click a document link in main | inserts the target tab in the background after the opener's existing children, keeping the current tab selected |
 | The band's recent door (clock) | main shows its mode's recent page: Recently opened in Write, Recent chats in Chat; the mode and the side stay |
 | The list returns an open document from Live to its draft | The same pane keeps the document and shows the draft; main replaces its address with the draft item. The sidebar keeps its section, Work and version. |
 | Delete or remove the side's item | the side shows its empty state |
@@ -134,4 +137,24 @@ stateDiagram-v2
     recents --> composer: New chat
     thread --> composer: New chat, or close the last tab
   }
+```
+
+## Tab lane
+
+Each document tab carries at most one persisted `opener` key (the tab whose link opened it), and
+the lane keeps at most one ephemeral `forward` slot (the tab Back just closed, with its index).
+Closing or dropping an opener clears `opener` on its remaining children so they become normal tabs.
+
+```mermaid
+stateDiagram-v2
+  direction LR
+  normal: Normal tab (no opener)
+  child: Link-opened tab (has opener)
+  closed: Remembered by Forward
+  normal --> child: click link in tab
+  normal --> normal: Cmd/Ctrl-click link (opens child in background)
+  child --> normal: opener closed or dropped
+  child --> closed: Back (closes child, selects opener)
+  closed --> child: Forward (reopens at old index with opener)
+  closed --> [*]: any other navigation clears Forward
 ```

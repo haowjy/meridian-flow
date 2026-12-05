@@ -27,7 +27,7 @@ import { useOptionalOpenProjectFolder } from "@/features/project/side/SideView";
 
 import { useEditorScope } from "../../editor-scope";
 
-export function useEditorLinkDestination(): LinkDestination {
+export function useEditorLinkDestination(openerDocumentId?: string): LinkDestination {
   const { projectId, workId, draftId, mountAlias } = useEditorScope();
   const consumingProject = useProjectDocumentNavigationProjectId();
   const openDocument = useOpenProjectDocument(
@@ -60,10 +60,12 @@ export function useEditorLinkDestination(): LinkDestination {
         placeBeside,
         ...(document.trashed ? { trashed: true as const } : {}),
         ...(document.focus ? { focus: true as const } : {}),
+        ...(document.background ? { background: true as const } : {}),
+        ...(openerDocumentId ? { openerDocumentId } : {}),
         workId: workId ?? undefined,
       });
     },
-    [mountAlias, openDocument, openRoute, workId],
+    [mountAlias, openDocument, openRoute, openerDocumentId, workId],
   );
   const place = useLinkPlacement(projectId, draftId ?? null);
   return useCallback<LinkDestination>(
@@ -88,7 +90,7 @@ export function ProjectLinkRuntime({
   const { projectId, workId, rootThreadId, draftId } = useEditorScope();
   const resolution = useMemo(() => getLinkAnswerCache(editor), [editor]);
   const surface = useMemo(() => getLinkSurface(editor), [editor]);
-  const open = useEditorLinkDestination();
+  const open = useEditorLinkDestination(documentId);
   const openFolder = useOptionalOpenProjectFolder();
   const startDrag = useReferenceDragStart();
 
@@ -127,8 +129,8 @@ export function ProjectLinkRuntime({
 
   useEffect(() => {
     if (!active || !surface || !projectId) return;
-    const navigate: InternalLinkNavigator = ({ target, ref }) => {
-      follower.follow(target, ref);
+    const navigate: InternalLinkNavigator = ({ target, ref, background }) => {
+      follower.follow(target, ref, background ? { background: true } : undefined);
     };
     const unregisterNavigator = surface.registerNavigator(navigate);
     const unregisterDragSource = startDrag

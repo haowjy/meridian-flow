@@ -4,6 +4,7 @@ import { cleanDeletedChat } from "@/client/chat-submissions/deleted-chat";
 import { useDropGoneChatTabs } from "@/client/project-shell/gone-chat-tabs";
 import {
   arriveMainTab,
+  clearMainTabForward,
   mainTabKey,
   refreshMainTab,
   useMainTabs,
@@ -75,6 +76,10 @@ export function useMainArrival({
       writeLastShownChat(accountId, projectId, chatId);
     } else if (onChatPage) writeLastShownChat(accountId, projectId, null);
   }, [accountId, projectId, chatId, onChatPage]);
+  const leftDocument = main.kind !== "document" && main.kind !== "opening";
+  useEffect(() => {
+    if (leftDocument) clearMainTabForward(accountId, projectId, "document");
+  }, [accountId, projectId, leftDocument]);
   useEffect(() => {
     if (onLanding) writeLastShownDocument(accountId, projectId, null);
   }, [accountId, projectId, onLanding]);
