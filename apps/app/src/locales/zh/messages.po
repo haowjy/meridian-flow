@@ -1076,7 +1076,7 @@ msgstr "智能体未保存"
 
 #: src/core/editor/extensions/peer-carets.ts
 msgid "AI"
-msgstr ""
+msgstr "AI"
 
 #: src/features/chat/composer/work-controls/WriteModeControl.tsx
 msgid "AI write mode"
@@ -1536,7 +1536,7 @@ msgstr "无法显示此项"
 #: src/core/editor/file-drop/file-drop-door.ts
 #: src/core/editor/images/image-uploads.ts
 msgid "Can’t drop here"
-msgstr ""
+msgstr "不能拖放到此处"
 
 #: src/features/editor/surfaces/link/LinkForm.tsx
 msgid "Can't edit link"
@@ -1577,7 +1577,7 @@ msgstr "无法移动或删除全部这些项目"
 
 #: src/core/editor/landing/slice-drop.ts
 msgid "Can’t move part of a table"
-msgstr ""
+msgstr "不能移动表格的一部分"
 
 #: src/features/project/context/entry-drag/drop-choice.ts
 msgid "Can't move these from here"
@@ -1589,7 +1589,7 @@ msgstr "不能把文件放进代码里"
 
 #: src/core/editor/landing/slice-drop.ts
 msgid "Can’t put that in a table cell"
-msgstr ""
+msgstr "不能将其放入表格单元格"
 
 #: src/core/editor/landing/slice-drop.ts
 msgid "Can’t put that inside code"
@@ -2364,7 +2364,7 @@ msgstr "无法完成导入，请重试。"
 #: src/features/import/ImportsProvider.tsx
 #: src/features/import/reason-copy.ts
 msgid "Couldn't import"
-msgstr ""
+msgstr "无法导入"
 
 #: src/features/project/sharing/ShareSpaceDialog.tsx
 msgid "Couldn't leave space"
@@ -2425,7 +2425,7 @@ msgstr "无法加载游戏。"
 
 #: src/core/editor/images/RemoteImagePlaceholder.tsx
 msgid "Couldn't load image"
-msgstr ""
+msgstr "无法加载图片"
 
 #: src/features/outputs/OutputLinksTab.tsx
 msgid "Couldn't load links."
@@ -3235,7 +3235,7 @@ msgstr ""
 #: src/features/editor/surfaces/link/LinkMenu.tsx
 #: src/rich-content/TranscriptReference.tsx
 msgid "Doesn't exist yet"
-msgstr ""
+msgstr "尚不存在"
 
 #: src/components/app/FileCard.tsx
 msgid "Download"
@@ -3358,7 +3358,7 @@ msgstr "编辑链接"
 #: src/features/editor/surfaces/objects/object-menu-items.tsx
 #: src/features/editor/surfaces/objects/ObjectLightbox.tsx
 msgid "Edit source"
-msgstr ""
+msgstr "编辑源代码"
 
 #: src/features/project/context/DocumentIdentityBar.tsx
 #: src/features/project/context/ExtractToSpaceDialog.tsx
@@ -3904,7 +3904,7 @@ msgstr "图片产物"
 
 #: src/core/editor/asset-image-render-state.ts
 msgid "Image couldn't be loaded."
-msgstr ""
+msgstr "无法加载图片。"
 
 #: src/features/agents/AgentImportDialog.tsx
 msgid "Import"
@@ -3993,7 +3993,7 @@ msgstr "导入"
 #: src/core/editor/links/link-mark-view.ts
 #: src/rich-content/TranscriptReference.tsx
 msgid "In a draft"
-msgstr ""
+msgstr "在草稿中"
 
 #: src/features/agents/definition/SkillFields.tsx
 msgid "In the / menu"
@@ -4296,7 +4296,7 @@ msgstr "实时视图"
 
 #: src/core/editor/images/RemoteImagePlaceholder.tsx
 msgid "Load image"
-msgstr ""
+msgstr "加载图片"
 
 #: src/features/agents/definition/AgentToolsField.tsx
 msgid "Load skills"
@@ -4352,7 +4352,7 @@ msgstr "正在加载图片"
 
 #: src/core/editor/FigureNodeView.tsx
 msgid "Loading image…"
-msgstr ""
+msgstr "正在加载图片…"
 
 #: src/features/outputs/OutputLinksTab.tsx
 msgid "Loading links…"
@@ -5005,11 +5005,11 @@ msgstr "还没有文件。"
 
 #: src/core/editor/asset-image-render-state.ts
 msgid "No image has been uploaded to {path} yet."
-msgstr ""
+msgstr "尚未向 {path} 上传图片。"
 
 #: src/core/editor/asset-image-render-state.ts
 msgid "No image selected."
-msgstr ""
+msgstr "未选择图片。"
 
 #: src/core/editor/links/link-mark-view.ts
 #: src/features/editor/surfaces/link/LinkForm.tsx
@@ -5018,7 +5018,7 @@ msgstr ""
 #: src/features/project/context/TrashedDocument.tsx
 #: src/rich-content/TranscriptReference.tsx
 msgid "No longer available"
-msgstr ""
+msgstr "已不可用"
 
 #: src/features/chat/tool-result-preview.ts
 msgid "No matches found before the search stopped"
@@ -5120,7 +5120,7 @@ msgstr "不允许"
 
 #: src/core/editor/images/image-uploads.ts
 msgid "Not an image"
-msgstr ""
+msgstr "不是图片"
 
 #: src/features/chat/command-descriptor.ts
 msgid "Not applied to"
@@ -5550,7 +5550,7 @@ msgstr ""
 
 #: src/core/editor/extensions/KeptExtension.ts
 msgid "Paragraph removed elsewhere"
-msgstr ""
+msgstr "段落已在别处移除"
 
 #: src/features/chat/ReportContent.tsx
 msgid "Partial result"
@@ -5952,7 +5952,7 @@ msgstr ""
 #: src/features/outputs/OutputContentTab.tsx
 #: src/features/project/sharing/ShareSpaceDialog.tsx
 msgid "Remove"
-msgstr ""
+msgstr "移除"
 
 #: src/features/agents/definition/AgentModelsField.tsx
 msgid "Remove “Use when”"
@@ -6055,7 +6055,7 @@ msgstr "已渲染"
 
 #: src/core/editor/diagrams/DiagramBody.tsx
 msgid "Rendering diagram…"
-msgstr ""
+msgstr "正在渲染示意图…"
 
 #: src/features/billing/BillingPage.tsx
 msgid "Renews monthly until you cancel."
@@ -6929,7 +6929,7 @@ msgstr "其中部分项目已不存在"
 
 #: src/core/editor/extensions/peer-carets.ts
 msgid "Someone"
-msgstr ""
+msgstr "某人"
 
 #: src/features/chat/tool-renderers.tsx
 msgid "Something went wrong while changing {name}."
@@ -7262,7 +7262,7 @@ msgstr "符号链接"
 #: src/core/editor/diagrams/DiagramBody.tsx
 #: src/features/editor/surfaces/objects/ObjectLightbox.tsx
 msgid "Syntax error"
-msgstr ""
+msgstr "语法错误"
 
 #: src/features/editor/SessionEditor.tsx
 msgid "Tab types a tab. To leave the document, press Escape, then Tab."
@@ -7625,7 +7625,7 @@ msgstr "此设备"
 
 #: src/core/editor/diagrams/DiagramBody.tsx
 msgid "This diagram has a syntax problem"
-msgstr ""
+msgstr "此示意图有语法问题"
 
 #: src/features/editor/InTrashStatus.tsx
 msgid "this document"
@@ -7637,7 +7637,7 @@ msgstr "此文档在回收站中"
 
 #: src/core/editor/images/image-uploads.ts
 msgid "This document is not taking changes right now."
-msgstr ""
+msgstr "此文档当前不接受更改。"
 
 #: src/features/editor/surfaces/table/table-copy.ts
 #: src/features/editor/surfaces/toolbar/toolbar-copy.ts
@@ -7666,11 +7666,11 @@ msgstr "此分叉从此处继续"
 
 #: src/core/editor/asset-image-render-state.ts
 msgid "This image is no longer available."
-msgstr ""
+msgstr "此图片已不可用。"
 
 #: src/core/editor/images/ImageNodeView.tsx
 msgid "This image never finished uploading."
-msgstr ""
+msgstr "此图片未能完成上传。"
 
 #: src/features/project/shell/sidebar/TrashSource.tsx
 msgid "This includes items from Your files, which are shared across Spaces."
@@ -7928,7 +7928,7 @@ msgstr "ul"
 
 #: src/core/editor/diagrams/diagram-render-state.ts
 msgid "Unable to render diagram"
-msgstr ""
+msgstr "无法渲染示意图"
 
 #: src/features/project/work/EndedWorkNotice.tsx
 #: src/features/project/work/WorkActionsMenu.tsx
@@ -8140,7 +8140,7 @@ msgstr "上传失败"
 
 #: src/core/editor/links/link-chip.ts
 msgid "Upload failed. Click to retry"
-msgstr ""
+msgstr "上传失败。点击重试"
 
 #: src/features/editor/surfaces/toolbar/toolbar-copy.ts
 msgid "Upload image"
@@ -8170,12 +8170,12 @@ msgstr ""
 #. placeholder {0}: entry.filename
 #: src/core/editor/images/ImageNodeView.tsx
 msgid "Uploading {0} ({percent}%)"
-msgstr ""
+msgstr "正在上传 {0}（{percent}%）"
 
 #. placeholder {0}: entry.filename
 #: src/core/editor/images/ImageNodeView.tsx
 msgid "Uploading {0}…"
-msgstr ""
+msgstr "正在上传 {0}…"
 
 #. placeholder {0}: upload.percent
 #: src/core/editor/links/link-chip.ts
@@ -8188,7 +8188,7 @@ msgstr "正在上传 {name}"
 
 #: src/core/editor/images/ImageNodeView.tsx
 msgid "Uploading elsewhere…"
-msgstr ""
+msgstr "正在别处上传…"
 
 #: src/features/import/import-presentation.ts
 msgid "Uploading in another window"
@@ -8561,7 +8561,7 @@ msgstr "你"
 
 #: src/core/editor/extensions/peer-carets.ts
 msgid "You"
-msgstr ""
+msgstr "你"
 
 #: src/features/project/context/ContextTreePanel.tsx
 #: src/features/project/shell/sidebar/AttachedSpacesSource.tsx
