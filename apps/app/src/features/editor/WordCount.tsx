@@ -48,6 +48,8 @@ export function WordCount({ editor }: { editor: Editor }) {
   if (!words) return null;
   const total = plural(words, { one: "# word", other: "# words" });
   return (
-    <span className="tabular-nums">{selected ? `${i18n.number(selected)} / ${total}` : total}</span>
+    <span className="tabular-nums">
+      {selected ? `${new Intl.NumberFormat(i18n.locale).format(selected)} / ${total}` : total}
+    </span>
   );
 }

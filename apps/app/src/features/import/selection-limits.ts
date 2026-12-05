@@ -15,8 +15,10 @@ export function refusalOf(
     return t`There are no files to import here.`;
   }
   if (overFileBudget(totals.files, totals.unreadableFiles)) {
-    const count = i18n.number(importFileCount(totals.files, totals.unreadableFiles));
-    const limit = i18n.number(IMPORT_ADMISSION.files);
+    const count = new Intl.NumberFormat(i18n.locale).format(
+      importFileCount(totals.files, totals.unreadableFiles),
+    );
+    const limit = new Intl.NumberFormat(i18n.locale).format(IMPORT_ADMISSION.files);
     return t`That's ${count} files. Import up to ${limit} at a time.`;
   }
   if (totals.bytes > IMPORT_ADMISSION.totalBytes) {
