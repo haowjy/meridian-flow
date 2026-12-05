@@ -49,6 +49,7 @@ import {
   useEditorComments,
 } from "./comments";
 import {
+  DocumentLeadingSlotHost,
   DocumentStateSlotHost,
   DocumentToolbarSlotHost,
   useToolbarTaken,
@@ -624,6 +625,7 @@ function EditorCanvas({
   return (
     <EditorSurfaceFrame
       notices={notices}
+      toolbarLeading={active ? <DocumentLeadingSlotHost /> : null}
       toolbar={toolbar}
       toolbarHeld={taken ? <DocumentToolbarSlotHost /> : null}
       toolbarTone={taken ? toolbarTone : null}

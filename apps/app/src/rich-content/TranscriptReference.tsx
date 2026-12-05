@@ -31,7 +31,7 @@ import {
 import { useReferenceDrag } from "@/features/project/context/entry-drag/reference-source";
 
 export type TranscriptLinkNavigation = {
-  follow(target: LinkTarget): void;
+  follow(target: LinkTarget, options?: { background?: boolean }): void;
   openFolder?: (folderId: string) => void;
   canFollow(target: LinkTarget): boolean;
   resolution: LinkAnswerCache | null;
@@ -52,7 +52,7 @@ export function referenceKey(kind: "document" | "folder", id: string): string {
 }
 export const TranscriptReferenceContext = createContext<{
   resolutions?: ReadonlyMap<string, TranscriptReferenceResolution>;
-  onOpen?: (documentId: string) => void;
+  onOpen?: (documentId: string, options?: { background?: boolean }) => void;
 }>({});
 
 export function TranscriptReference({
@@ -104,10 +104,10 @@ export function TranscriptReference({
       ? () => openFolder(targetFolderId)
       : exact?.kind === "document"
         ? resolution?.available && onOpen
-          ? () => onOpen(resolution.id)
+          ? (options?: { background?: boolean }) => onOpen(resolution.id, options)
           : undefined
         : navigation && syntax && syntaxFollowable
-          ? () => navigation.follow(syntax)
+          ? (options?: { background?: boolean }) => navigation.follow(syntax, options)
           : undefined;
   const label = authoredLabel !== "true" && resolution?.available ? resolution.label : children;
   const drag = useReferenceDrag(
@@ -141,9 +141,12 @@ export function TranscriptReference({
       title={chip?.state === "draft" ? missing : undefined}
       {...(chip ? linkChipAttributes(chip) : {})}
       {...drag}
-      onClick={() => follow?.()}
+      onClick={(event) => {
+        const background = event.metaKey || event.ctrlKey;
+        follow?.(background ? { background: true } : undefined);
+      }}
       onAuxClick={(event) => {
-        if (event.button === MIDDLE_BUTTON) follow?.();
+        if (event.button === MIDDLE_BUTTON) follow?.({ background: true });
       }}
       onKeyDown={(event) => {
         if (event.key === "Enter") {

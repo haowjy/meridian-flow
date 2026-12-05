@@ -14,7 +14,7 @@ type MarkdownBaseProps = {
   references?: readonly MarkdownReferenceOccurrence[];
   skills?: readonly MarkdownSkillOccurrence[];
   referenceResolutions?: ReadonlyMap<string, TranscriptReferenceResolution>;
-  onOpenReference?: (documentId: string) => void;
+  onOpenReference?: (documentId: string, options?: { background?: boolean }) => void;
 };
 
 type MarkdownProps = MarkdownBaseProps &

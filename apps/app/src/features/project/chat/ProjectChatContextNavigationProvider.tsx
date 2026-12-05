@@ -98,6 +98,7 @@ export function ProjectChatContextNavigationProvider({
         documentId: document.documentId,
         workId: door.workId ?? undefined,
         placeBeside,
+        ...(document.background ? { background: true as const } : {}),
         ...(signal ? { signal } : {}),
       }),
     [openChatDocument],

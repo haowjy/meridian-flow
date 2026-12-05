@@ -2,7 +2,7 @@ import { t } from "@lingui/core/macro";
 import { ArrowLeftRight, Home } from "lucide-react";
 import { type ReactNode, useState } from "react";
 import { useAccountId } from "@/client/account/account-context";
-import { writeLastShownDocument } from "@/client/project-shell/store";
+import { hideSideDocument } from "@/client/project-shell/store";
 import { useChatState } from "@/client/query/chat-state";
 import type { OpenDocument } from "@/client/stores";
 import { ChatTabIcon } from "@/components/app/ChatStateMark";
@@ -96,7 +96,7 @@ export function SideDocumentHeader({
           label={t`Browse files`}
           onClick={() => {
             clearBrowseFolder();
-            writeLastShownDocument(accountId, projectId, null);
+            hideSideDocument(accountId, projectId);
           }}
         >
           <Home aria-hidden />

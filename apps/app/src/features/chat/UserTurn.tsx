@@ -62,7 +62,7 @@ function UserTurnComponent({
       references={projected.references}
       skills={projected.skills}
       referenceResolutions={resolutions}
-      onOpenReference={(documentId) => void openDocument(documentId)}
+      onOpenReference={(documentId, options) => void openDocument(documentId, options)}
     >
       {projected.text}
     </Markdown>

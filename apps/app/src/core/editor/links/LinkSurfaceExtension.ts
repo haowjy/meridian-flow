@@ -55,7 +55,11 @@ export function openLinkForm(editor: Editor | null): boolean {
   return true;
 }
 
-export function followLinkFrom(editor: Editor, key: LinkKey): LinkFollowResult {
+export function followLinkFrom(
+  editor: Editor,
+  key: LinkKey,
+  options?: { background?: boolean },
+): LinkFollowResult {
   const pending = parseLinkRef(key.ref);
   if (pending?.kind === "doc") {
     const upload = uploads.of(pending.documentId);
@@ -69,7 +73,10 @@ export function followLinkFrom(editor: Editor, key: LinkKey): LinkFollowResult {
   const answer = getLinkAnswerCache(editor)?.read(key) ?? null;
   if (!surface || (answer?.state === "gone" && !goneLinkDocumentId(answer, key)))
     return "unavailable";
-  return followLink({ target: classifyLinkTarget(key.href), ref: key.ref }, surface.navigator);
+  return followLink(
+    { target: classifyLinkTarget(key.href), ref: key.ref, background: options?.background },
+    surface.navigator,
+  );
 }
 
 function followLinkAtSelection(editor: Editor | null): boolean {
@@ -149,7 +156,9 @@ export const LinkSurfaceExtension = Extension.create({
       });
       if (intent.action === "place-caret") return false;
 
-      const followed = followLinkFrom(editor, linkKeyOf(view, anchor));
+      const followed = followLinkFrom(editor, linkKeyOf(view, anchor), {
+        background: intent.background,
+      });
       if (followed === "unavailable") return button === MIDDLE_BUTTON;
 
       restoreSelection(view, started?.selection);

@@ -3,6 +3,7 @@ import { createContext, type ReactNode, useCallback, useContext, useMemo } from 
 import { useAccountId } from "@/client/account/account-context";
 import { ownerOfSource, type ProjectTrees, useProjectTrees } from "@/client/query/useProjectTrees";
 import type { OpenDocument } from "../stores";
+import { useDocumentViews } from "./document-views";
 import { type Lane, type MainTabs, mainTabKey, useMainTabs } from "./main-tabs";
 import { serverDocumentFromFile } from "./open-document-from-file";
 
@@ -40,7 +41,9 @@ function currentTab(trees: ProjectTrees, tab: OpenDocument): OpenDocument | null
 }
 
 function useProjectLiveTabs(projectId: string): LiveTabs {
-  const lanes = useMainTabs(useAccountId(), projectId);
+  const accountId = useAccountId();
+  const lanes = useMainTabs(accountId, projectId);
+  const views = useDocumentViews(accountId, projectId);
   const recorded = lanes.document.tabs;
   const trees = useProjectTrees(projectId);
   const project = useCallback(
@@ -51,12 +54,13 @@ function useProjectLiveTabs(projectId: string): LiveTabs {
     () =>
       recorded.flatMap((tab): Lane<"document">["tabs"][number][] => {
         const { document } = tab;
-        if (document.kind === "new" || !isUnownedSource(document.scheme)) return [tab];
+        if (document.kind === "new" || document.mountAlias || !isUnownedSource(document.scheme))
+          return [tab];
         const current = currentTab(trees, document);
-        if (current) return [{ kind: "document", document: current }];
-        return trees.isComplete ? [] : [tab];
+        if (current) return [{ ...tab, document: current }];
+        return trees.isComplete && views[document.documentId]?.version !== "draft" ? [] : [tab];
       }),
-    [recorded, trees],
+    [recorded, trees, views],
   );
   const selected = lanes.document.selected;
   const live = useMemo<Lane<"document">>(

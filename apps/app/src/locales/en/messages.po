@@ -950,7 +950,6 @@ msgid "Add column"
 msgstr "Add column"
 
 #: src/features/editor/surfaces/formatting/FormattingMenu.tsx
-#: src/features/editor/surfaces/toolbar/DocumentToolbar.tsx
 msgid "Add comment"
 msgstr "Add comment"
 
@@ -1306,7 +1305,6 @@ msgstr "Attach file"
 
 #: src/features/editor/comments/NotePicker.tsx
 #: src/features/editor/surfaces/formatting/FormattingMenu.tsx
-#: src/features/editor/surfaces/toolbar/DocumentToolbar.tsx
 msgid "Attach note"
 msgstr "Attach note"
 
@@ -1351,6 +1349,7 @@ msgstr "Available"
 #: src/features/chat/ask/AskTakeover.tsx
 #: src/features/chat/composer/toolbar/ComposerToolbar.tsx
 #: src/features/editor/surfaces/link/AtReferenceMenu.tsx
+#: src/features/project/shell/TabHistoryButtons.tsx
 msgid "Back"
 msgstr "Back"
 
@@ -3850,6 +3849,10 @@ msgstr "Fork from here"
 msgid "Fork to continue"
 msgstr "Fork to continue"
 
+#: src/features/project/shell/TabHistoryButtons.tsx
+msgid "Forward"
+msgstr "Forward"
+
 #: src/features/agents/definition/ImportedFileHeader.tsx
 msgid "From {label}"
 msgstr "From {label}"
@@ -4521,7 +4524,6 @@ msgstr "Loading Works…"
 #: src/features/agents/AgentFileDialog.tsx
 #: src/features/agents/SavedDiffDialog.tsx
 #: src/features/billing/UsageCard.tsx
-#: src/features/editor/surfaces/toolbar/DocumentToolbar.tsx
 #: src/features/project/context/FolderMenu.tsx
 #: src/features/project/shell/sidebar/AttachedSpacesSource.tsx
 #: src/features/project/shell/sidebar/ChatsBody.tsx
@@ -4713,6 +4715,7 @@ msgstr "more"
 #: src/features/editor/chrome/OverlayIconRow.tsx
 #: src/features/editor/surfaces/objects/CodeBlockChips.tsx
 #: src/features/editor/surfaces/objects/ObjectLightbox.tsx
+#: src/features/editor/surfaces/toolbar/DocumentToolbar.tsx
 msgid "More"
 msgstr "More"
 
@@ -5088,6 +5091,14 @@ msgstr "No differences from upstream"
 msgid "No documents match “{search}”."
 msgstr "No documents match “{search}”."
 
+#: src/features/project/shell/TabHistoryButtons.tsx
+msgid "No earlier document to return to."
+msgstr "No earlier document to return to."
+
+#: src/features/project/shell/TabHistoryButtons.tsx
+msgid "No earlier tab to return to."
+msgstr "No earlier tab to return to."
+
 #: src/features/chat/ChatFilesMenu.tsx
 msgid "No files attached in this chat yet."
 msgstr "No files attached in this chat yet."
@@ -5370,6 +5381,10 @@ msgstr "Nothing saved in {label}"
 #: src/features/chat/ChatView.tsx
 msgid "Nothing to fork yet"
 msgstr "Nothing to fork yet"
+
+#: src/features/project/shell/TabHistoryButtons.tsx
+msgid "Nothing to go forward to."
+msgstr "Nothing to go forward to."
 
 #: src/features/editor/surfaces/toolbar/toolbar-copy.ts
 msgid "Nothing to redo yet."

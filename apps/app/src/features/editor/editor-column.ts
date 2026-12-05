@@ -2,9 +2,9 @@
  * The editor's prose column — ONE geometry, owned here.
  *
  * Every editor surface (tracked and temp) shares a centered 48rem column when
- * no comment margin is active. The document toolbar row starts where the
- * centered prose starts, so nothing shifts when switching tabs or when a host
- * mounts the editor without it.
+ * no comment margin is active. The document toolbar row spans the full pane width
+ * (every tab in a pane has the same width, so nothing shifts between tabs); notices,
+ * document properties, and lead content align to the prose column via `editorColumnChrome`.
  *
  * The ProseMirror node spans the whole canvas, so every press, sweep and drag
  * in the pane is inside `view.dom`. Its own padding is the whole margin: the

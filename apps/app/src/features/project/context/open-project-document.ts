@@ -49,6 +49,8 @@ export type OpenProjectDocumentRequest = {
   focus?: true;
   fromSidebar?: true;
   replace?: true;
+  background?: true;
+  opener?: string;
   placeBeside?: () => boolean;
   fallsBack?: true;
   signal?: AbortSignal;
@@ -110,20 +112,25 @@ export class ProjectDocumentNavigationAdapter {
       focus,
       fromSidebar,
       replace,
+      background,
+      opener,
       placeBeside,
       signal,
     }: OpenProjectDocumentRequest,
   ): Promise<OpenDocumentOutcome> {
-    const navigationIsCurrent = this.dependencies.captureNavigation?.();
-    const token = ++this.attempt;
+    const navigationIsCurrent = background ? undefined : this.dependencies.captureNavigation?.();
+    const token = background ? this.attempt : ++this.attempt;
     const controller = new AbortController();
     this.pending.add(controller);
-    this.current?.abort();
-    this.current = controller;
+    if (!background) {
+      this.current?.abort();
+      this.current = controller;
+    }
     const abort = () => controller.abort();
     signal?.addEventListener("abort", abort, { once: true });
     if (signal?.aborted) controller.abort();
-    const canCommit = () => !controller.signal.aborted && token === this.attempt;
+    const canCommit = () =>
+      !controller.signal.aborted && (background ? true : token === this.attempt);
     const isCurrent = () => canCommit() && navigationIsCurrent?.() !== false;
 
     try {
@@ -160,6 +167,8 @@ export class ProjectDocumentNavigationAdapter {
         focus,
         fromSidebar,
         replace,
+        background,
+        opener,
         isCurrent,
         canCommit,
       });
@@ -272,6 +281,8 @@ export class ProjectDocumentNavigationAdapter {
     focus?: true;
     fromSidebar?: true;
     replace?: true;
+    background?: true;
+    opener?: string;
     isCurrent: () => boolean;
     canCommit: () => boolean;
   }): Promise<CommitResult> {
@@ -304,6 +315,8 @@ export class ProjectDocumentNavigationAdapter {
           : {}),
         ...(input.focus ? { focus: true as const } : {}),
         ...(input.replace ? { replace: true } : {}),
+        ...(input.background ? { background: true as const } : {}),
+        ...(input.opener ? { opener: input.opener } : {}),
         isCurrent: input.isCurrent,
         canCommit: input.canCommit,
       },
