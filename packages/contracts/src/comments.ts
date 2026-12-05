@@ -16,13 +16,17 @@ const holder = { path: text.optional(), documentId: uuid.optional() };
 const point = z.object({ blockId: text, offset: z.number().int().nonnegative() });
 const body = text.max(64 * 1024);
 
-export const commentListQuery = z
+const commentList = z
   .object({
     ...view,
     ...holder,
     status: z.enum(["open", "resolved", "all"]).optional(),
   })
   .strict();
+export const commentListQuery = z.union([
+  commentList.required({ documentId: true }),
+  commentList.required({ path: true }),
+]);
 export const commentViewQuery = z.object(view).strict();
 export const addCommentInput = z
   .object({

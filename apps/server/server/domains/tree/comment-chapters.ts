@@ -28,6 +28,8 @@ export function isWritingComment(doc: VisibleDocument) {
 }
 
 type CommentChapter = { documentId: DocumentId; refs: ReadonlySet<string> };
+type ChapterLinks = ReadonlyMap<DocumentId, ReadonlySet<string>>;
+type KnownChapter = { document: VisibleDocument; links: ChapterLinks };
 
 export function createCommentChapters(db: Database, readRoom: ReadCommentRoom) {
   const tree = createTreeReader(db);
@@ -89,27 +91,25 @@ export function createCommentChapters(db: Database, readRoom: ReadCommentRoom) {
     );
   }
 
-  async function inbound(
+  async function inboundCandidates(
     view: TreeView,
-    comments: readonly VisibleDocument[],
+    listId: TreeListId,
+    ids: DocumentId[],
     except?: DocumentId,
   ) {
-    const result = new Map<DocumentId, CommentChapter>();
-    if (!comments.length) return result;
-    const ids = comments.map(({ id }) => id);
-    const wanted = new Set(ids);
+    if (!ids.length) return [];
     const visible = visibleDocuments(view);
     const tx = currentDrizzleDb(db);
     // The index narrows the search; the effective room decides. A fork or a Live room
     // ahead of its certified cut can add or remove an inbound link.
-    const candidates = await tx
+    const rows = await tx
       .select({ id: visible.id })
       .from(visible)
       .innerJoin(documents, eq(documents.id, visible.id))
       .leftJoin(documentBlockRooms, eq(documentBlockRooms.documentId, visible.id))
       .where(
         and(
-          eq(visible.listId, comments[0].listId),
+          eq(visible.listId, listId),
           except ? sql`${visible.id} <> ${except}` : undefined,
           eq(visible.fileType, "markdown"),
           or(
@@ -150,31 +150,27 @@ export function createCommentChapters(db: Database, readRoom: ReadCommentRoom) {
               : undefined,
           ),
         ),
-      )
-      .orderBy(visible.id);
-    for (const { id } of candidates) {
-      const source = await tree.findById(view, id);
-      if (source.kind !== "found" || isWritingComment(source.document)) continue;
-      await read(view, id, async (doc) => {
-        const refs = walkLinkOccurrences(doc.project().map(({ node }) => node)).flatMap(
-          ({ kind, attrs }) => (kind === "link" ? [attrs.ref] : []),
-        );
-        const targets = await documentLinkTargets(tx, view, refs);
-        const links = new Map<DocumentId, Set<string>>();
-        for (const [ref, target] of targets) {
-          if (!wanted.has(target)) continue;
-          const refs = links.get(target) ?? new Set<string>();
-          refs.add(ref);
-          links.set(target, refs);
-        }
-        for (const [target, refs] of links) {
-          wanted.delete(target);
-          result.set(target, { documentId: id, refs });
-        }
-      });
-      if (!wanted.size) return result;
-    }
-    return result;
+      );
+    return rows.map(({ id }) => id);
+  }
+
+  async function linksFrom(view: TreeView, id: DocumentId, wanted: ReadonlySet<DocumentId>) {
+    const links = new Map<DocumentId, Set<string>>();
+    const source = await tree.findById(view, id);
+    if (source.kind !== "found" || isWritingComment(source.document)) return links;
+    return read(view, id, async (doc) => {
+      const refs = walkLinkOccurrences(doc.project().map(({ node }) => node)).flatMap(
+        ({ kind, attrs }) => (kind === "link" ? [attrs.ref] : []),
+      );
+      const targets = await documentLinkTargets(currentDrizzleDb(db), view, refs);
+      for (const [ref, target] of targets) {
+        if (!wanted.has(target)) continue;
+        const refs = links.get(target) ?? new Set<string>();
+        refs.add(ref);
+        links.set(target, refs);
+      }
+      return links;
+    });
   }
 
   async function aboutChapters(view: TreeView, comments: readonly VisibleDocument[]) {
@@ -210,13 +206,60 @@ export function createCommentChapters(db: Database, readRoom: ReadCommentRoom) {
     return result;
   }
 
-  async function chapters(view: TreeView, comments: readonly VisibleDocument[]) {
-    const result = await inbound(view, comments);
-    const unlinked = comments.filter(({ id }) => !result.has(id));
-    for (const [id, documentId] of await aboutChapters(view, unlinked))
-      result.set(id, { documentId, refs: new Set() });
+  async function chapters(
+    view: TreeView,
+    comments: readonly VisibleDocument[],
+    known?: KnownChapter,
+  ) {
+    const result = new Map<DocumentId, CommentChapter>();
+    if (!comments.length) return result;
+    const about = await aboutChapters(view, comments);
+    const wanted = new Set(
+      comments.flatMap(({ id }) =>
+        !known || known.links.has(id) || about.get(id) === known.document.id ? [id] : [],
+      ),
+    );
+    const knownId = known?.document.id;
+    const candidates = new Set(
+      await inboundCandidates(
+        view,
+        comments[0].listId,
+        [...wanted].filter((id) => !known || about.get(id) !== knownId || !known.links.has(id)),
+        knownId,
+      ),
+    );
+    const inspected = new Map<DocumentId, ChapterLinks>();
+    if (known) {
+      candidates.add(known.document.id);
+      inspected.set(known.document.id, known.links);
+    }
+
+    function assign(id: DocumentId, documentId: DocumentId, refs: ReadonlySet<string>) {
+      if (wanted.delete(id)) result.set(id, { documentId, refs });
+    }
+
+    for (const [id, documentId] of about) {
+      if (!wanted.has(id) || !candidates.has(documentId)) continue;
+      let links = inspected.get(documentId);
+      if (!links) {
+        links = await linksFrom(view, documentId, wanted);
+        inspected.set(documentId, links);
+      }
+      const refs = links.get(id);
+      if (refs) assign(id, documentId, refs);
+    }
+
+    for (const documentId of [...candidates].sort()) {
+      if (!wanted.size) break;
+      const links = inspected.get(documentId) ?? (await linksFrom(view, documentId, wanted));
+      for (const [id, refs] of links) assign(id, documentId, refs);
+    }
+    for (const id of wanted) {
+      const documentId = about.get(id);
+      if (documentId) result.set(id, { documentId, refs: new Set() });
+    }
     return result;
   }
 
-  return { files, inbound, aboutChapters, chapters };
+  return { files, chapters };
 }

@@ -150,7 +150,7 @@ export function createComments(deps: {
 
   return {
     async list(
-      input: CommentActor & CommentListInput,
+      input: CommentActor & Partial<CommentListInput>,
       includePublished = false,
     ): Promise<CommentListResult> {
       const scope = await access.open(input);
@@ -165,7 +165,7 @@ export function createComments(deps: {
             )
           : undefined;
       const [writing, published] = await Promise.all([
-        listWriting(scope, input, owner),
+        listWriting(scope, owner, input.status),
         includePublished
           ? deps.outputs.inSpace(outputScope(input), {
               documentId: owner?.id,

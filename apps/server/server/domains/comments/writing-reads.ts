@@ -87,16 +87,17 @@ export function writingReads(deps: {
     };
   }
 
-  const matches = (input: CommentListInput, parsed: CommentSource) =>
-    !input.status || input.status === "all" || parsed.status === input.status;
+  type StatusFilter = CommentListInput["status"];
+  const matches = (status: StatusFilter, parsed: CommentSource) =>
+    !status || status === "all" || parsed.status === status;
 
-  async function threads(scope: Scope, docs: readonly VisibleDocument[], input: CommentListInput) {
+  async function threads(scope: Scope, docs: readonly VisibleDocument[], status?: StatusFilter) {
     const chapters = await reader.chapters(scope.destination, docs);
     const cuts = new Map<DocumentId, AnchorCut>();
     const items: WritingCommentThread[] = [];
     for (const doc of docs) {
       const parsed = await markdown(scope, doc.id);
-      if (!matches(input, parsed)) continue;
+      if (!matches(status, parsed)) continue;
       const chapter = chapters.get(doc.id);
       const parent = await holder(scope, chapter?.documentId ?? null);
       let cut = parent && cuts.get(parent.id);
@@ -118,57 +119,65 @@ export function writingReads(deps: {
   }
 
   async function detail(scope: Scope, doc: VisibleDocument): Promise<WritingCommentThread> {
-    const [item] = await threads(scope, [doc], {});
+    const [item] = await threads(scope, [doc]);
     return item;
   }
 
-  async function listChapter(scope: Scope, input: CommentListInput, owner: VisibleDocument) {
+  async function listChapter(scope: Scope, owner: VisibleDocument, status?: StatusFilter) {
     const cut = owner.storageUrl ? [] : await anchors(scope, owner.id);
     const targets = await documentLinkTargets(
       currentDrizzleDb(deps.db),
       scope.destination,
       cut.map(({ link }) => link?.ref ?? null),
     );
-    const linked = new Map<DocumentId, AnchorCut>();
+    const links = new Map<DocumentId, Set<string>>();
+    const runs = new Map<DocumentId, AnchorCut>();
     for (const run of cut) {
-      const target = run.link?.ref && targets.get(run.link.ref);
+      const ref = run.link?.ref;
+      const target = ref && targets.get(ref);
       if (!target) continue;
-      const runs = linked.get(target);
-      if (runs) runs.push(run);
-      else linked.set(target, [run]);
-    }
-    const items: WritingCommentThread[] = [];
-    for (const [id, runs] of linked) {
-      const doc = await access.find(scope, id);
-      if (!doc || !isWritingComment(doc) || !(await access.check(scope, id, false))) continue;
-      const parsed = await markdown(scope, id);
-      if (matches(input, parsed)) items.push(thread(scope, doc, parsed, owner.id, runs));
+      const refs = links.get(target) ?? new Set<string>();
+      refs.add(ref);
+      links.set(target, refs);
+      const linked = runs.get(target);
+      if (linked) linked.push(run);
+      else runs.set(target, [run]);
     }
 
-    const nearby = [];
-    for (const doc of await reader.files(scope.destination, scope.listId, owner)) {
-      if (!linked.has(doc.id) && (await access.check(scope, doc.id, false))) nearby.push(doc);
+    const candidates = new Map(
+      (await reader.files(scope.destination, scope.listId, owner)).map((doc) => [doc.id, doc]),
+    );
+    for (const id of links.keys()) {
+      if (candidates.has(id)) continue;
+      const doc = await access.find(scope, id);
+      if (doc && isWritingComment(doc)) candidates.set(id, doc);
     }
-    const names = await reader.aboutChapters(scope.destination, nearby);
-    const fallback = nearby.filter(({ id }) => names.get(id) === owner.id);
-    // Only an about: match needs an inbound lookup: a moved link beats its old about:.
-    const elsewhere = await reader.inbound(scope.destination, fallback, owner.id);
-    for (const doc of fallback) {
-      if (elsewhere.has(doc.id)) continue;
+    const docs = (
+      await Promise.all(
+        [...candidates.values()].map(async (doc) =>
+          (await access.check(scope, doc.id, false)) ? doc : null,
+        ),
+      )
+    ).filter((doc) => doc !== null);
+    const chapters = await reader.chapters(scope.destination, docs, { document: owner, links });
+    const items: WritingCommentThread[] = [];
+    for (const doc of docs) {
+      if (chapters.get(doc.id)?.documentId !== owner.id) continue;
       const parsed = await markdown(scope, doc.id);
-      if (matches(input, parsed)) items.push(thread(scope, doc, parsed, owner.id));
+      if (matches(status, parsed))
+        items.push(thread(scope, doc, parsed, owner.id, runs.get(doc.id)));
     }
 
     return items.sort((a, b) => a.commentDocumentId.localeCompare(b.commentDocumentId));
   }
 
-  async function listWriting(scope: Scope, input: CommentListInput, owner?: VisibleDocument) {
-    if (owner) return listChapter(scope, input, owner);
+  async function listWriting(scope: Scope, owner?: VisibleDocument, status?: StatusFilter) {
+    if (owner) return listChapter(scope, owner, status);
     const docs = [];
     for (const doc of await reader.files(scope.destination, scope.listId)) {
       if (await access.check(scope, doc.id, false)) docs.push(doc);
     }
-    return threads(scope, docs, input);
+    return threads(scope, docs, status);
   }
 
   return { locate, chapterOf, holder, canDelete, detail, listWriting };
