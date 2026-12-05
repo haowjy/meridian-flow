@@ -1914,7 +1914,6 @@ msgid "Clipboard unavailable"
 msgstr ""
 
 #: src/components/app/ViewerDialog.tsx
-#: src/components/comments/CommentCard.tsx
 #: src/components/ui/dialog.tsx
 #: src/components/ui/sheet.tsx
 #: src/features/agents/AgentImportDialog.tsx
@@ -4705,6 +4704,10 @@ msgstr ""
 #: src/features/agents/AgentPicker.tsx
 #: src/features/agents/definition/AgentModelsField.tsx
 msgid "Models"
+msgstr ""
+
+#: src/components/comments/CommentCard.tsx
+msgid "more"
 msgstr ""
 
 #: src/features/editor/chrome/OverlayIconRow.tsx
