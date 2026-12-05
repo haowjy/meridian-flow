@@ -173,7 +173,10 @@ export function EditorCommentsLayer({
     }
   }, [showOpenMargin, marginAnchors, replyRequest, onClearReplyRequest]);
 
+  const marginCardIds = marginStack.map((item) => item.id).join("\0");
+
   useLayoutEffect(() => {
+    void marginCardIds;
     if (!showOpenMargin || !layerRef.current) return;
     const observer = new ResizeObserver((entries) => {
       setCardHeights((prev) => {
@@ -196,7 +199,7 @@ export function EditorCommentsLayer({
       observer.observe(card);
     }
     return () => observer.disconnect();
-  }, [showOpenMargin, marginStack]);
+  }, [showOpenMargin, marginCardIds]);
 
   const { gap: columnGap, width: cardWidth, rightPad } = commentColumnMetrics(containerWidth);
   const marginLeft =
@@ -404,7 +407,7 @@ function NewCommentCard({
       void submit();
     } else if (event.key === "Escape") {
       event.preventDefault();
-      if (!body.trim()) onClose();
+      onClose();
     }
   };
 

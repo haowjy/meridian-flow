@@ -46,12 +46,12 @@ export function useCommentAnchors(
       for (const control of prose.querySelectorAll(".meridian-review-pair")) {
         gutterRight = Math.max(gutterRight, control.getBoundingClientRect().right + x);
       }
-      setGeometry({
-        containerWidth: scroll.clientWidth,
-        proseRight,
-        gutterRight,
-        anchors,
-      });
+      const containerWidth = scroll.clientWidth;
+      setGeometry((prev) =>
+        sameGeometry(prev, containerWidth, proseRight, gutterRight, anchors)
+          ? prev
+          : { containerWidth, proseRight, gutterRight, anchors },
+      );
     }
 
     const schedule = () => {
@@ -85,4 +85,32 @@ export function useCommentAnchors(
   }, [editor, scrollRef, marginState]);
 
   return geometry;
+}
+
+function sameGeometry(
+  prev: {
+    containerWidth: number;
+    proseRight: number;
+    gutterRight: number;
+    anchors: CommentAnchorPosition[];
+  },
+  containerWidth: number,
+  proseRight: number,
+  gutterRight: number,
+  anchors: CommentAnchorPosition[],
+): boolean {
+  if (
+    prev.containerWidth !== containerWidth ||
+    prev.proseRight !== proseRight ||
+    prev.gutterRight !== gutterRight ||
+    prev.anchors.length !== anchors.length
+  ) {
+    return false;
+  }
+  for (let i = 0; i < anchors.length; i++) {
+    if (prev.anchors[i]?.id !== anchors[i]?.id || prev.anchors[i]?.top !== anchors[i]?.top) {
+      return false;
+    }
+  }
+  return true;
 }
