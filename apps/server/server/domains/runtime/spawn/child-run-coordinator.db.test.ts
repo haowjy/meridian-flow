@@ -228,7 +228,13 @@ async function fixture(
     eventWriter,
     readActivity,
     agentRevisions: revisions,
-    agentCatalog: { resolveAgentSkills: async () => new Map() },
+    agentCatalog: {
+      resolveAgentSkills: async () => new Map(),
+      resolveSubagent: async (_userId, { slug }) => ({
+        ok: false,
+        reason: `No saved Agent is named "${slug}".`,
+      }),
+    },
     modelFor: (name) => name ?? "parent-model",
     modelUnavailable: (model) =>
       ["parent-model", "hidden-model"].includes(model)

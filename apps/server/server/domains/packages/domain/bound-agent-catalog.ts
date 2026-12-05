@@ -160,6 +160,13 @@ export interface BoundAgentCatalog extends PackageSaver {
     userId: string,
     input: { projectId?: string; slug: string },
   ): Promise<{ skill: CatalogSkill; reference: RetainedSkillReference } | undefined>;
+  resolveSubagent(
+    userId: string,
+    input: { projectId?: string; slug: string },
+  ): Promise<
+    | { ok: true; revision: AgentRevision; names: ResolvedAgentConfiguration["agents"] }
+    | { ok: false; reason: string }
+  >;
 }
 
 export function createBoundAgentCatalog(
@@ -569,6 +576,25 @@ export function createBoundAgentCatalog(
 
     async resolveSkill(userId, { projectId, slug }) {
       return skillIn(await levels.saved(userId, projectId), slug);
+    },
+
+    async resolveSubagent(userId, { projectId, slug }) {
+      const saved = await levels.saved(userId, projectId);
+      const entry = winners(agentsOf(saved)).find((item) => item.slug === slug);
+      const found = entry?.value;
+      if (!found) {
+        return { ok: false, reason: entry?.clash ?? `No saved Agent is named "${slug}".` };
+      }
+      if (!found.agent.definition) {
+        return {
+          ok: false,
+          reason: reasonsOf(found.agent, agentPath(found.agent.slug), false).join(" "),
+        };
+      }
+      const row = await rowOf(found.package, found.agent.slug);
+      const revision = row && availableRevision(row);
+      if (!revision) return { ok: false, reason: `No saved Agent is named "${slug}".` };
+      return { ok: true, revision, names: await namesIn(saved, revision) };
     },
 
     async boundAgent(userId, projectId, thread) {
