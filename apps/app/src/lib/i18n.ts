@@ -1,5 +1,5 @@
 import { i18n, type Messages } from "@lingui/core";
-import { compileMessage } from "@lingui/message-utils/compileMessage";
+import { type CompiledMessage, compileMessage } from "@lingui/message-utils/compileMessage";
 import { ACCOUNT_LANGUAGES, type AccountLanguage } from "@meridian/contracts/preferences";
 import { messages as zhMessages } from "@/locales/zh/messages.po";
 import { readAccountSettingsCache } from "./account-settings-cache";
@@ -14,8 +14,18 @@ export type SupportedLocale = AccountLanguage;
 
 export const DEFAULT_LOCALE: SupportedLocale = "en";
 
-// Lingui installs this only outside production; English and untranslated strings need it to fill placeholders
-i18n.setMessagesCompiler(compileMessage);
+// Lingui installs a compiler only outside production, and `i18n._` reruns it on every call whose
+// message is a string (English, and strings newer than the zh catalog), so compile each once.
+// Keys are source text, so the map stays bounded only while `i18n._` gets descriptors, never runtime text
+const compiledMessages = new Map<string, CompiledMessage>();
+i18n.setMessagesCompiler((message) => {
+  let compiled = compiledMessages.get(message);
+  if (!compiled) {
+    compiled = compileMessage(message);
+    compiledMessages.set(message, compiled);
+  }
+  return compiled;
+});
 i18n.load(CATALOGS);
 i18n.activate(DEFAULT_LOCALE);
 

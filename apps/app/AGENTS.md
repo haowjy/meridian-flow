@@ -49,9 +49,9 @@ client contracts, stores and server-owned runtime behavior.
 - Copy writers see is US English ("favorite", "color", "canceled"); identifiers and wire values keep
   their names (the `cancelled` status shows as "Stopped"), and dates and numbers format with `i18n.locale`
   from `@/lib/i18n`, never the browser's locale (`undefined`), so every screen formats alike.
-- Write copy inline with Lingui macros and leave `src/locales/` alone: a feature branch never runs
-  extract, so parallel branches don't conflict. Translation is its own pass
-  ([locale guide](src/locales/README.md)).
+- Write copy inline with Lingui macros, with generated ids (a hand-written id shows as itself in
+  Chinese), and leave `src/locales/` alone: a feature branch never runs extract, so parallel
+  branches don't conflict. Translation is its own pass ([locale guide](src/locales/README.md)).
 - Separate adjacent facts with layout, typography, sentences, or parentheses, not
   metadata-style `·`, `•`, `—`, or `|` ([copy and feedback][copy-and-feedback]).
 - A row or menu shows only the actions that can succeed now; a fixed toolbar

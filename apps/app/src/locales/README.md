@@ -35,6 +35,12 @@ const greeting = msg`Welcome back`; // for i18n._() outside a component
 const summary = plural(count, { one: "Ran # tool", other: "Ran # tools" });
 ```
 
+Let Lingui generate every id: never pass `id` to a macro or call
+`i18n._("some.id", values, { message })`. Chinese has no English text for a
+hand-written id, so until it's translated, Chinese readers see `some.id`.
+`t`, `plural` and `<Trans>` return translated text: use it as is, never pass it
+to `i18n._()`, which takes the descriptor `msg` makes.
+
 Don't run `lingui extract` in a feature branch. Every branch that rewrites
 `zh/messages.po` conflicts with every other branch that does; new strings show
 in English until the next translation pass.
