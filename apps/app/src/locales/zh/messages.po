@@ -275,11 +275,6 @@ msgstr ""
 msgid "{0} models"
 msgstr ""
 
-#. placeholder {0}: dock.more
-#: src/features/chat/DraftDock.tsx
-#~ msgid "{0} more in this Work"
-#~ msgstr ""
-
 #. placeholder {0}: selected.size
 #. placeholder {1}: review.items.length
 #: src/features/agents/AgentImportDialog.tsx
@@ -3565,13 +3560,13 @@ msgid "Failures"
 msgstr ""
 
 #: src/features/agents/AgentPicker.tsx
-msgid "Favourite"
+msgid "Favorite"
 msgstr ""
 
 #. placeholder {0}: agent.name
 #. placeholder {0}: option.name
 #: src/features/agents/AgentPicker.tsx
-msgid "Favourite {0}"
+msgid "Favorite {0}"
 msgstr ""
 
 #: src/features/editor/surfaces/slash/slash-catalog-copy.ts
@@ -5939,7 +5934,7 @@ msgstr ""
 #. placeholder {0}: agent.name
 #. placeholder {0}: option.name
 #: src/features/agents/AgentPicker.tsx
-msgid "Remove {0} from favourites"
+msgid "Remove {0} from favorites"
 msgstr ""
 
 #: src/features/agents/definition/AlsoInThisFile.tsx
@@ -5951,7 +5946,7 @@ msgid "Remove connection"
 msgstr ""
 
 #: src/features/agents/AgentPicker.tsx
-msgid "Remove favourite"
+msgid "Remove favorite"
 msgstr ""
 
 #: src/features/editor/surfaces/link/LinkForm.tsx

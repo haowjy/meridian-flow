@@ -46,10 +46,12 @@ client contracts, stores and server-owned runtime behavior.
 
 ## Writer-facing screens
 
+- Copy is US English ("favorite", "color", "canceled"), and dates and numbers format with `i18n.locale`
+  from `@/lib/i18n`, never the browser's locale (`undefined`), so every screen formats alike.
 - Separate adjacent facts with layout, typography, sentences, or parentheses, not
   metadata-style `·`, `•`, `—`, or `|` ([copy and feedback][copy-and-feedback]).
 - A row or menu shows only the actions that can succeed now; a fixed toolbar
-  greys one instead, with the reason on hover. Feedback doesn't push content down
+  grays one instead, with the reason on hover. Feedback doesn't push content down
   ([copy and feedback][copy-and-feedback]).
 - A pill (`notifyFailure`, `EditorNoticePill`) or an inline notice is one short line naming the failure's category,
   one wording per category: "Couldn't <verb>" for the writer's action (save, open, create, copy,
