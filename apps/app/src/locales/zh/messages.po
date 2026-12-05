@@ -423,7 +423,7 @@ msgstr "已上传 {count} 个。请重新选择 {name}，以便浏览器完成�
 
 #: src/features/billing/BillingPage.tsx
 msgid "{credits} monthly credits"
-msgstr ""
+msgstr "每月 {credits} 额度"
 
 #: src/features/chat/chat-upload-display.ts
 msgid "{days, plural, one {# day ago} other {# days ago}}"
@@ -488,7 +488,7 @@ msgstr "{label}…"
 
 #: src/features/billing/UsageCard.tsx
 msgid "{left} of {total} monthly credits left"
-msgstr ""
+msgstr "每月额度剩余 {left}/{total}"
 
 #: src/features/draft-review/CommandNotice.tsx
 msgid "{line} {reason}."
@@ -725,7 +725,7 @@ msgstr "{unavailable, plural, other {有 # 个空间不可用}}"
 
 #: src/features/billing/ExtraUsagePicker.tsx
 msgid "{usd} → {credits} extra credits"
-msgstr ""
+msgstr "{usd} → {credits} 额外额度"
 
 #: src/features/editor/WordCount.tsx
 #: src/features/home/ProjectLibrary.tsx
@@ -750,7 +750,7 @@ msgstr "{work} 正在重排此项。"
 
 #: src/features/billing/UsageCard.tsx
 msgid "+ {extra} extra credits"
-msgstr ""
+msgstr "+ {extra} 额外额度"
 
 #: src/features/chat/AssistantTurnActions.tsx
 msgid "<0.1 s"
@@ -1375,7 +1375,7 @@ msgstr "返回所有工作"
 
 #: src/features/billing/BillingPage.tsx
 msgid "Back to workspace"
-msgstr ""
+msgstr "返回工作区"
 
 #: src/features/chat/SubagentHeader.tsx
 msgid "Background tasks"
@@ -1402,12 +1402,12 @@ msgstr "内测读者（第 1–5 章）"
 #. placeholder {1}: formatUsd(amountOptions.maxUsd)
 #: src/features/billing/ExtraUsagePicker.tsx
 msgid "Between {0} and {1}."
-msgstr ""
+msgstr "介于 {0} 与 {1} 之间。"
 
 #: src/features/billing/BillingPage.tsx
 #: src/features/public-outputs/RoleplayPlayer.tsx
 msgid "Billing"
-msgstr ""
+msgstr "计费"
 
 #. placeholder {0}: range[0]
 #: src/features/chat/command-descriptor.ts
@@ -1482,7 +1482,7 @@ msgstr "导出包文件"
 
 #: src/features/billing/ExtraUsagePicker.tsx
 msgid "Buy extra credits"
-msgstr ""
+msgstr "购买额外额度"
 
 #: src/features/chat/AssistantTurnActions.tsx
 msgid "Cache hit"
@@ -1853,7 +1853,7 @@ msgstr "清单"
 
 #: src/features/billing/BillingPage.tsx
 msgid "Checkout unavailable."
-msgstr ""
+msgstr "结账暂不可用。"
 
 #: src/features/chat/composer/placeholders.ts
 msgid "Chime in"
@@ -2045,7 +2045,7 @@ msgstr "输入框控制项"
 
 #: src/features/billing/CheckoutReturnNotice.tsx
 msgid "Confirming your purchase…"
-msgstr ""
+msgstr "正在确认你的购买…"
 
 #: src/features/connections/AddConnectionForm.tsx
 msgid "Connect"
@@ -2381,7 +2381,7 @@ msgstr "无法加载"
 
 #: src/features/billing/BillingPage.tsx
 msgid "Couldn’t load activity."
-msgstr ""
+msgstr "无法加载活动记录。"
 
 #: src/features/chat/CreationComposer.tsx
 msgid "Couldn't load agents."
@@ -2409,7 +2409,7 @@ msgstr "无法加载评论。"
 
 #: src/features/billing/UsageCard.tsx
 msgid "Couldn’t load credits."
-msgstr ""
+msgstr "无法加载额度。"
 
 #: src/features/project/side/DocumentChoices.tsx
 msgid "Couldn't load documents."
@@ -2450,7 +2450,7 @@ msgstr "无法加载发布项。"
 
 #: src/features/billing/BillingPage.tsx
 msgid "Couldn’t load plans."
-msgstr ""
+msgstr "无法加载套餐。"
 
 #: src/features/project/context/DocumentProperties.tsx
 msgid "Couldn't load properties."
@@ -2544,7 +2544,7 @@ msgstr "无法打开"
 
 #: src/features/billing/BillingPage.tsx
 msgid "Couldn’t open"
-msgstr ""
+msgstr "无法打开"
 
 #: src/features/project/context/ContextDocumentHost.tsx
 #: src/features/project/context/DocumentHost.tsx
@@ -2951,7 +2951,7 @@ msgstr "当前"
 
 #: src/features/billing/BillingPage.tsx
 msgid "Current plan"
-msgstr ""
+msgstr "当前套餐"
 
 #: src/features/chat/composer/work-controls/WorkPickerPanel.tsx
 msgid "Current Work for this chat."
@@ -2959,7 +2959,7 @@ msgstr "此对话当前的工作。"
 
 #: src/features/billing/ExtraUsagePicker.tsx
 msgid "Custom amount (USD)"
-msgstr ""
+msgstr "自定义金额（USD）"
 
 #: src/features/editor/surfaces/formatting/formatting-copy.ts
 msgid "Cut"
@@ -3426,7 +3426,7 @@ msgstr "所在文件夹"
 
 #: src/features/billing/BillingPage.tsx
 msgid "Ends on {date}"
-msgstr ""
+msgstr "于 {date} 结束"
 
 #: src/features/agents/agent-import-store.ts
 msgid "Enter a GitHub repository address, like https://github.com/owner/repo."
@@ -3443,7 +3443,7 @@ msgstr "请输入标题。"
 
 #: src/features/billing/ExtraUsagePicker.tsx
 msgid "Enter an amount in USD."
-msgstr ""
+msgstr "请输入 USD 金额。"
 
 #: src/features/outputs/OutputSettingsFields.tsx
 msgid "Entry file path"
@@ -3542,11 +3542,11 @@ msgstr ""
 
 #: src/features/billing/BillingPage.tsx
 msgid "Extra credits"
-msgstr ""
+msgstr "额外额度"
 
 #: src/features/billing/UsageCard.tsx
 msgid "extra credits left"
-msgstr ""
+msgstr "剩余额外额度"
 
 #: src/features/agents/AgentPicker.tsx
 msgid "Extra high"
@@ -3708,7 +3708,7 @@ msgstr "名"
 
 #: src/features/billing/BillingPage.tsx
 msgid "First payment not completed."
-msgstr ""
+msgstr "首次付款未完成。"
 
 #: src/features/editor/surfaces/objects/ViewerCanvas.tsx
 msgid "Fit"
@@ -4486,7 +4486,7 @@ msgstr "管理此空间的成员和邀请链接。"
 
 #: src/features/billing/BillingPage.tsx
 msgid "Manage or cancel plan"
-msgstr ""
+msgstr "管理或取消套餐"
 
 #: src/features/project/work/ManageWorksDialog.tsx
 msgid "Manage Works"
@@ -4522,7 +4522,7 @@ msgstr "最高"
 #. placeholder {0}: formatUsd(amountOptions.maxUsd)
 #: src/features/billing/ExtraUsagePicker.tsx
 msgid "Maximum is {0}."
-msgstr ""
+msgstr "上限为 {0}。"
 
 #: src/features/agents/agent-import-store.ts
 msgid "MCP servers aren't imported"
@@ -4590,7 +4590,7 @@ msgstr "已收起的问题"
 #. placeholder {0}: formatUsd(amountOptions.minUsd)
 #: src/features/billing/ExtraUsagePicker.tsx
 msgid "Minimum is {0}."
-msgstr ""
+msgstr "下限为 {0}。"
 
 #: src/features/chat/AssistantTurnActions.tsx
 #: src/features/chat/compaction/CompactionDivider.tsx
@@ -4932,7 +4932,7 @@ msgstr "没有已归档的工作。"
 
 #: src/features/billing/BillingPage.tsx
 msgid "No billing activity yet."
-msgstr ""
+msgstr "暂无计费活动。"
 
 #: src/features/agents/PackageSave.tsx
 msgid "No changes"
@@ -5046,7 +5046,7 @@ msgstr "暂无发布项。"
 
 #: src/features/billing/BillingPage.tsx
 msgid "No plans available."
-msgstr ""
+msgstr "暂无可用套餐。"
 
 #: src/features/outputs/OutputCommentsTab.tsx
 msgid "No reader comments yet."
@@ -5440,7 +5440,7 @@ msgstr "正在打开 {name}"
 #: src/features/billing/BillingPage.tsx
 #: src/features/billing/ExtraUsagePicker.tsx
 msgid "Opening checkout…"
-msgstr ""
+msgstr "正在打开结账…"
 
 #: src/features/project/context/DocumentHost.tsx
 msgid "Opening document"
@@ -5452,7 +5452,7 @@ msgstr "正在打开文档…"
 
 #: src/features/billing/BillingPage.tsx
 msgid "Opening Stripe…"
-msgstr ""
+msgstr "正在打开 Stripe…"
 
 #: src/features/links/FollowOutcomeContent.tsx
 msgid "Opening the link"
@@ -5526,7 +5526,7 @@ msgstr "超过 2 MB"
 
 #: src/features/billing/UsageCard.tsx
 msgid "Over your monthly credits"
-msgstr ""
+msgstr "已超出每月额度"
 
 #: src/lib/space-role.ts
 msgid "Owner"
@@ -5578,11 +5578,11 @@ msgstr "路径过长"
 
 #: src/features/billing/BillingPage.tsx
 msgid "Paused. Add a card to resume this plan."
-msgstr ""
+msgstr "已暂停。添加银行卡以恢复此套餐。"
 
 #: src/features/billing/BillingPage.tsx
 msgid "Payment failed. Update your card to keep this plan."
-msgstr ""
+msgstr "付款失败。更新银行卡以保留此套餐。"
 
 #: src/features/chat/chat-upload-display.ts
 #: src/features/chat/web-renderers.tsx
@@ -5651,7 +5651,7 @@ msgstr "纯文本"
 
 #: src/features/billing/BillingPage.tsx
 msgid "Plans"
-msgstr ""
+msgstr "套餐"
 
 #: src/features/outputs/output-labels.ts
 msgid "Playable sandboxed bundle"
@@ -5735,11 +5735,11 @@ msgstr "正在发布…"
 
 #: src/features/billing/CheckoutReturnNotice.tsx
 msgid "Purchase confirmed"
-msgstr ""
+msgstr "购买已确认"
 
 #: src/features/billing/CheckoutReturnNotice.tsx
 msgid "Purchase not confirmed"
-msgstr ""
+msgstr "购买未确认"
 
 #: src/features/editor/surfaces/table/table-copy.ts
 msgid "Put the caret in a table first."
@@ -5879,7 +5879,7 @@ msgstr "{0} 的思考"
 
 #: src/features/billing/BillingPage.tsx
 msgid "Recent activity"
-msgstr ""
+msgstr "最近活动"
 
 #: src/features/project/mobile/ChatBreadcrumb.tsx
 #: src/features/project/shell/MainHeader.tsx
@@ -6059,15 +6059,15 @@ msgstr ""
 
 #: src/features/billing/BillingPage.tsx
 msgid "Renews monthly until you cancel."
-msgstr ""
+msgstr "按月续订，直至你取消。"
 
 #: src/features/billing/BillingPage.tsx
 msgid "Renews on {date}"
-msgstr ""
+msgstr "于 {date} 续订"
 
 #: src/features/billing/BillingPage.tsx
 msgid "Renews yearly until you cancel."
-msgstr ""
+msgstr "按年续订，直至你取消。"
 
 #: src/features/outputs/OutputCommentsTab.tsx
 msgid "Reopen"
@@ -7150,7 +7150,7 @@ msgstr "子代理对话路径"
 
 #: src/features/billing/BillingPage.tsx
 msgid "Subscribe"
-msgstr ""
+msgstr "订阅"
 
 #: src/features/editor/surfaces/slash/slash-catalog-copy.ts
 msgid "subsection"
@@ -8641,7 +8641,7 @@ msgstr "你自己的回答"
 
 #: src/features/billing/BillingPage.tsx
 msgid "Your plan"
-msgstr ""
+msgstr "你的套餐"
 
 #: src/features/chat/DeletedChatCard.tsx
 msgid "Your unsent message from <0>{title}</0> are below."
