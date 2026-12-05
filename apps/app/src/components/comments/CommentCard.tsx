@@ -6,6 +6,7 @@ import {
   type MouseEvent,
   type ReactNode,
   useEffect,
+  useLayoutEffect,
   useRef,
   useState,
 } from "react";
@@ -135,6 +136,11 @@ export function CommentCard({
   const margin = layout === "margin";
   // A selected margin card always offers its reply line (Notion); rows open it from Reply.
   const showReplyBox = replyOpen || (margin && active);
+  // At rest a margin or row comment shows one line ending in "more" (Notion); a
+  // selected margin card, or a row the writer expanded, shows everything.
+  const [expanded, setExpanded] = useState(false);
+  const collapsed = compact && !(margin ? active : expanded);
+  const expandBody = margin ? onClick : () => setExpanded(true);
   const showStatusChip = !compact;
   const statusLabel = status === "open" ? t`Open` : t`Resolved`;
 
@@ -304,15 +310,13 @@ export function CommentCard({
         </blockquote>
       ) : null}
 
-      <p
-        className={cn(
-          "whitespace-pre-wrap text-foreground",
-          compact ? "text-xs leading-relaxed" : "text-sm",
-          compact && ROW_INDENT,
-        )}
-      >
-        {body}
-      </p>
+      <CommentBody
+        text={body}
+        compact={compact}
+        collapsed={collapsed}
+        onMore={expandBody}
+        className={cn(compact && ROW_INDENT)}
+      />
 
       {replies.length > 0 ? (
         <div
@@ -354,15 +358,13 @@ export function CommentCard({
                     </span>
                   ) : null}
                 </div>
-                <p
-                  className={cn(
-                    "whitespace-pre-wrap text-foreground",
-                    compact ? "text-xs leading-relaxed" : "text-sm",
-                    compact && ROW_INDENT,
-                  )}
-                >
-                  {reply.body}
-                </p>
+                <CommentBody
+                  text={reply.body}
+                  compact={compact}
+                  collapsed={collapsed}
+                  onMore={expandBody}
+                  className={cn(compact && ROW_INDENT)}
+                />
               </div>
             );
           })}
@@ -399,5 +401,54 @@ export function CommentCard({
         ) : null
       ) : null}
     </article>
+  );
+}
+
+function CommentBody({
+  text,
+  compact,
+  collapsed,
+  onMore,
+  className,
+}: {
+  text: string;
+  compact: boolean;
+  collapsed: boolean;
+  onMore?: (event: MouseEvent<HTMLElement>) => void;
+  className?: string;
+}) {
+  const ref = useRef<HTMLParagraphElement | null>(null);
+  const [overflows, setOverflows] = useState(false);
+
+  useLayoutEffect(() => {
+    const element = ref.current;
+    if (!element || !collapsed) {
+      setOverflows(false);
+      return;
+    }
+    const measure = () => setOverflows(element.scrollWidth > element.clientWidth + 1);
+    const observer = new ResizeObserver(measure);
+    observer.observe(element);
+    measure();
+    return () => observer.disconnect();
+  }, [collapsed, text]);
+
+  const textClass = cn("text-foreground", compact ? "text-xs leading-relaxed" : "text-sm");
+  if (!collapsed) return <p className={cn("whitespace-pre-wrap", textClass, className)}>{text}</p>;
+  return (
+    <div className={cn("flex min-w-0 items-baseline gap-1", className)}>
+      <p ref={ref} className={cn("min-w-0 flex-1 truncate", textClass)}>
+        {text.replace(/\s+/g, " ")}
+      </p>
+      {overflows && onMore ? (
+        <button
+          type="button"
+          onClick={onMore}
+          className="shrink-0 text-xs text-muted-foreground transition-colors hover:text-foreground"
+        >
+          <Trans>more</Trans>
+        </button>
+      ) : null}
+    </div>
   );
 }
