@@ -275,11 +275,6 @@ msgstr "{0} isn't available now, so replies use {1}."
 msgid "{0} models"
 msgstr "{0} models"
 
-#. placeholder {0}: dock.more
-#: src/features/chat/DraftDock.tsx
-#~ msgid "{0} more in this Work"
-#~ msgstr "{0} more in this Work"
-
 #. placeholder {0}: selected.size
 #. placeholder {1}: review.items.length
 #: src/features/agents/AgentImportDialog.tsx
@@ -3565,14 +3560,14 @@ msgid "Failures"
 msgstr "Failures"
 
 #: src/features/agents/AgentPicker.tsx
-msgid "Favourite"
-msgstr "Favourite"
+msgid "Favorite"
+msgstr "Favorite"
 
 #. placeholder {0}: agent.name
 #. placeholder {0}: option.name
 #: src/features/agents/AgentPicker.tsx
-msgid "Favourite {0}"
-msgstr "Favourite {0}"
+msgid "Favorite {0}"
+msgstr "Favorite {0}"
 
 #: src/features/editor/surfaces/slash/slash-catalog-copy.ts
 msgid "fence"
@@ -5939,8 +5934,8 @@ msgstr "Remove “Use when”"
 #. placeholder {0}: agent.name
 #. placeholder {0}: option.name
 #: src/features/agents/AgentPicker.tsx
-msgid "Remove {0} from favourites"
-msgstr "Remove {0} from favourites"
+msgid "Remove {0} from favorites"
+msgstr "Remove {0} from favorites"
 
 #: src/features/agents/definition/AlsoInThisFile.tsx
 msgid "Remove {fieldKey}"
@@ -5951,8 +5946,8 @@ msgid "Remove connection"
 msgstr "Remove connection"
 
 #: src/features/agents/AgentPicker.tsx
-msgid "Remove favourite"
-msgstr "Remove favourite"
+msgid "Remove favorite"
+msgstr "Remove favorite"
 
 #: src/features/editor/surfaces/link/LinkForm.tsx
 #: src/features/editor/surfaces/link/LinkMenu.tsx

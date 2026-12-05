@@ -346,8 +346,8 @@ export function AgentPickerPanel({
           <button
             type="button"
             aria-pressed={fav}
-            aria-label={fav ? t`Remove ${agent.name} from favourites` : t`Favourite ${agent.name}`}
-            title={fav ? t`Remove favourite` : t`Favourite`}
+            aria-label={fav ? t`Remove ${agent.name} from favorites` : t`Favorite ${agent.name}`}
+            title={fav ? t`Remove favorite` : t`Favorite`}
             className={cn(
               "inline-flex size-5.5 shrink-0 items-center justify-center rounded-sm transition-opacity hover:bg-ink-fill-strong focus-visible:opacity-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus",
               fav
@@ -859,10 +859,8 @@ function ModelChoices({
           <button
             type="button"
             aria-pressed={fav}
-            aria-label={
-              fav ? t`Remove ${option.name} from favourites` : t`Favourite ${option.name}`
-            }
-            title={fav ? t`Remove favourite` : t`Favourite`}
+            aria-label={fav ? t`Remove ${option.name} from favorites` : t`Favorite ${option.name}`}
+            title={fav ? t`Remove favorite` : t`Favorite`}
             className={cn(
               "inline-flex size-5.5 shrink-0 items-center justify-center rounded-sm transition-opacity hover:bg-ink-fill-strong focus-visible:opacity-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus",
               fav
