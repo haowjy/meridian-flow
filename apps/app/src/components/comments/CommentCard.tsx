@@ -1,6 +1,6 @@
 import { t } from "@lingui/core/macro";
 import { Trans } from "@lingui/react/macro";
-import { ArrowUp, Bot, Check, Trash2, X } from "lucide-react";
+import { ArrowUp, Bot, Check, Reply, Trash2, X } from "lucide-react";
 import {
   type KeyboardEvent,
   type MouseEvent,
@@ -252,6 +252,11 @@ export function CommentCard({
               "opacity-0 transition-opacity group-hover/comment:opacity-100 focus-within:opacity-100 coarse:opacity-100",
           )}
         >
+          {onReply && !margin ? (
+            <IconButton size="xs" label={t`Reply`} onClick={() => setReplyOpen(true)}>
+              <Reply className="size-3.5" aria-hidden />
+            </IconButton>
+          ) : null}
           {onToggleStatus ? (
             compact && status === "open" ? (
               <IconButton
@@ -391,17 +396,7 @@ export function CommentCard({
               <ArrowUp className="size-3.5" aria-hidden />
             </IconButton>
           </div>
-        ) : margin ? null : (
-          <div className={cn(compact && ROW_INDENT)}>
-            <button
-              type="button"
-              onClick={() => setReplyOpen(true)}
-              className="text-xs font-medium text-muted-foreground transition-colors hover:text-foreground"
-            >
-              <Trans>Reply</Trans>
-            </button>
-          </div>
-        )
+        ) : null
       ) : null}
     </article>
   );
