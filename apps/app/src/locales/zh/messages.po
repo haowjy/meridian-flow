@@ -39,6 +39,36 @@ msgstr "正在等待 {0}"
 msgid "Reporting back…"
 msgstr "正在汇报…"
 
+#. js-lingui-explicit-id
+#: src/features/chat/work-receipt-copy.ts
+#~ msgid "workReceipt.archived"
+#~ msgstr ""
+
+#. js-lingui-explicit-id
+#: src/features/chat/work-receipt-copy.ts
+#~ msgid "workReceipt.created"
+#~ msgstr ""
+
+#. js-lingui-explicit-id
+#: src/features/chat/work-receipt-copy.ts
+#~ msgid "workReceipt.deleted"
+#~ msgstr ""
+
+#. js-lingui-explicit-id
+#: src/features/chat/work-receipt-copy.ts
+#~ msgid "workReceipt.unarchived"
+#~ msgstr ""
+
+#. js-lingui-explicit-id
+#: src/features/chat/work-receipt-copy.ts
+#~ msgid "workReceipt.updated"
+#~ msgstr ""
+
+#. js-lingui-explicit-id
+#: src/features/chat/work-receipt-copy.ts
+#~ msgid "workReceipt.upToDate"
+#~ msgstr ""
+
 #: src/features/chat/ask/AskReceipt.tsx
 msgid ", "
 msgstr "，"
@@ -1248,9 +1278,8 @@ msgstr ""
 msgid "Archived"
 msgstr ""
 
-#. js-lingui-explicit-id
 #: src/features/chat/work-receipt-copy.ts
-msgid "workReceipt.archived"
+msgid "Archived Work {name}"
 msgstr ""
 
 #: src/features/agents/definition/AgentToolsField.tsx
@@ -2885,9 +2914,8 @@ msgstr ""
 msgid "Created file"
 msgstr ""
 
-#. js-lingui-explicit-id
 #: src/features/chat/work-receipt-copy.ts
-msgid "workReceipt.created"
+msgid "Created Work {name}"
 msgstr ""
 
 #: src/features/project/work/WorkCollection.tsx
@@ -3065,9 +3093,8 @@ msgstr ""
 msgid "Deleted just now"
 msgstr ""
 
-#. js-lingui-explicit-id
 #: src/features/chat/work-receipt-copy.ts
-msgid "workReceipt.deleted"
+msgid "Deleted Work {name}"
 msgstr ""
 
 #: src/features/project/work/DeletedWorkList.tsx
@@ -7912,9 +7939,8 @@ msgstr ""
 msgid "Unarchive {scopedName}"
 msgstr ""
 
-#. js-lingui-explicit-id
 #: src/features/chat/work-receipt-copy.ts
-msgid "workReceipt.unarchived"
+msgid "Unarchived Work {name}"
 msgstr ""
 
 #: src/features/agents/AgentFileState.tsx
@@ -8092,9 +8118,8 @@ msgstr ""
 msgid "Updated a Work"
 msgstr ""
 
-#. js-lingui-explicit-id
 #: src/features/chat/work-receipt-copy.ts
-msgid "workReceipt.updated"
+msgid "Updated Work {name}"
 msgstr ""
 
 #: src/features/chat/command-descriptor.ts
@@ -8425,9 +8450,8 @@ msgstr ""
 msgid "Work"
 msgstr ""
 
-#. js-lingui-explicit-id
 #: src/features/chat/work-receipt-copy.ts
-msgid "workReceipt.upToDate"
+msgid "Work {name} was already up to date"
 msgstr ""
 
 #: src/client/query/owner-fate-copy.ts
