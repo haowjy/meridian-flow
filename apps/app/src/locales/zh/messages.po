@@ -616,7 +616,7 @@ msgstr "{name} 已被移除"
 
 #: src/features/editor/surfaces/objects/ObjectLightbox.tsx
 msgid "{name} source"
-msgstr ""
+msgstr "{name} 来源"
 
 #: src/features/chat/tool-failure.tsx
 msgid "{name} unreachable"
@@ -789,7 +789,7 @@ msgstr ""
 
 #: src/features/editor/surfaces/slash/slash-catalog-copy.ts
 msgid "3 by 3, header row"
-msgstr ""
+msgstr "3×3，含表头行"
 
 #: src/features/outputs/OutputLinksTab.tsx
 msgid "30 days"
@@ -833,11 +833,11 @@ msgstr "名为 {name} 的技能已存在。"
 
 #: src/features/editor/surfaces/table/table-copy.ts
 msgid "A table keeps at least one column."
-msgstr ""
+msgstr "表格至少保留一列。"
 
 #: src/features/editor/surfaces/table/table-copy.ts
 msgid "A table keeps at least one row."
-msgstr ""
+msgstr "表格至少保留一行。"
 
 #: src/features/project/work/WorkCollection.tsx
 msgid "A Work groups the chats and drafts for one piece of writing."
@@ -875,7 +875,7 @@ msgstr "此处的访问权限"
 #: src/features/editor/SyncStatus.tsx
 #: src/features/project/context/ContextDocumentHost.tsx
 msgid "Access lost (not saving to the server)"
-msgstr ""
+msgstr "访问权限丢失（未保存到服务器）"
 
 #: src/features/account/SettingsDialog.tsx
 msgid "Account"
@@ -934,7 +934,7 @@ msgstr "将 {name} 添加到消息"
 
 #: src/features/editor/surfaces/objects/ObjectFieldPopover.tsx
 msgid "Add a caption"
-msgstr ""
+msgstr "添加说明"
 
 #: src/features/connections/AddConnectionForm.tsx
 msgid "Add a connection"
@@ -959,7 +959,7 @@ msgstr "添加智能体"
 
 #: src/features/editor/surfaces/table/table-copy.ts
 msgid "Add column"
-msgstr ""
+msgstr "添加列"
 
 #: src/features/public-outputs/PublicCommentsPanel.tsx
 msgid "Add comment…"
@@ -979,7 +979,7 @@ msgstr "添加字段"
 
 #: src/features/editor/surfaces/formatting/formatting-copy.ts
 msgid "Add link"
-msgstr ""
+msgstr "添加链接"
 
 #: src/features/agents/definition/AgentModelsField.tsx
 msgid "Add model"
@@ -987,7 +987,7 @@ msgstr "添加模型"
 
 #: src/features/editor/surfaces/table/table-copy.ts
 msgid "Add row"
-msgstr ""
+msgstr "添加行"
 
 #: src/features/agents/definition/AgentToolsField.tsx
 msgid "Add rule"
@@ -1096,19 +1096,19 @@ msgstr "别名（可选）"
 
 #: src/features/editor/surfaces/table/table-copy.ts
 msgid "Align center"
-msgstr ""
+msgstr "居中对齐"
 
 #: src/features/editor/surfaces/table/table-copy.ts
 msgid "Align left"
-msgstr ""
+msgstr "左对齐"
 
 #: src/features/editor/surfaces/table/table-copy.ts
 msgid "Align right"
-msgstr ""
+msgstr "右对齐"
 
 #: src/features/editor/surfaces/toolbar/toolbar-copy.ts
 msgid "Alignment applies to paragraphs, headings, and tables."
-msgstr ""
+msgstr "对齐适用于段落、标题和表格。"
 
 #: src/features/outputs/OutputCommentsTab.tsx
 msgid "All"
@@ -1206,7 +1206,7 @@ msgstr "也在此文件中"
 
 #: src/features/editor/surfaces/objects/object-menu-items.tsx
 msgid "Alt text"
-msgstr ""
+msgstr "替代文本"
 
 #: src/features/agents/PackageDetailsDialog.tsx
 msgid "Always available"
@@ -1363,7 +1363,7 @@ msgstr ""
 
 #: src/features/editor/SyncStatus.tsx
 msgid "Back online (all changes saved)"
-msgstr ""
+msgstr "已恢复连接（所有更改已保存）"
 
 #: src/features/project/shell/sidebar/SourcesBody.tsx
 msgid "Back to Agents"
@@ -1420,11 +1420,11 @@ msgstr "块 {range}"
 
 #: src/features/editor/surfaces/toolbar/toolbar-copy.ts
 msgid "Block alignment"
-msgstr ""
+msgstr "块对齐"
 
 #: src/features/editor/surfaces/slash/slash-catalog-copy.ts
 msgid "blockquote"
-msgstr ""
+msgstr "引用"
 
 #. placeholder {0}: range[0]
 #. placeholder {1}: range[1]
@@ -1439,7 +1439,7 @@ msgstr ""
 #: src/features/editor/surfaces/formatting/formatting-copy.ts
 #: src/features/editor/surfaces/toolbar/toolbar-copy.ts
 msgid "Bold"
-msgstr ""
+msgstr "粗体"
 
 #: src/features/chat/composer/placeholders.ts
 msgid "Brainstorm away"
@@ -1474,7 +1474,7 @@ msgstr "内置技能，只读"
 #: src/features/editor/surfaces/slash/slash-catalog-copy.ts
 #: src/features/editor/surfaces/toolbar/toolbar-copy.ts
 msgid "Bulleted list"
-msgstr ""
+msgstr "项目符号列表"
 
 #: src/features/public-outputs/VideoExportView.tsx
 msgid "Bundle files"
@@ -1511,11 +1511,11 @@ msgstr "可调用"
 
 #: src/features/editor/surfaces/toolbar/toolbar-copy.ts
 msgid "Can't add links in code."
-msgstr ""
+msgstr "不能在代码中添加链接。"
 
 #: src/features/editor/surfaces/toolbar/toolbar-copy.ts
 msgid "Can't add links in this block."
-msgstr ""
+msgstr "不能在此块中添加链接。"
 
 #: src/features/agents/AgentPicker.tsx
 msgid "Can't be used right now."
@@ -1523,7 +1523,7 @@ msgstr "当前无法使用。"
 
 #: src/features/editor/surfaces/toolbar/toolbar-copy.ts
 msgid "Can't change this block's type."
-msgstr ""
+msgstr "不能更改此块的类型。"
 
 #: src/features/project/context/entry-drag/drop-choice.ts
 msgid "Can't copy these"
@@ -1540,15 +1540,15 @@ msgstr ""
 
 #: src/features/editor/surfaces/link/LinkForm.tsx
 msgid "Can't edit link"
-msgstr ""
+msgstr "无法编辑链接"
 
 #: src/features/editor/surfaces/toolbar/toolbar-copy.ts
 msgid "Can't format code blocks."
-msgstr ""
+msgstr "不能格式化代码块。"
 
 #: src/features/editor/surfaces/toolbar/toolbar-copy.ts
 msgid "Can't format this block."
-msgstr ""
+msgstr "不能格式化此块。"
 
 #: src/features/project/context/entry-drag/drop-choice.ts
 msgid "Can't go inside itself"
@@ -1560,7 +1560,7 @@ msgstr ""
 
 #: src/features/editor/SessionEditor.tsx
 msgid "Can’t mention inside code"
-msgstr ""
+msgstr "不能在代码中提及"
 
 #: src/features/chat/composer/Composer.tsx
 #: src/features/editor/SessionEditor.tsx
@@ -1649,19 +1649,19 @@ msgstr "设定集"
 
 #: src/features/editor/surfaces/objects/object-menu-items.tsx
 msgid "Caption"
-msgstr ""
+msgstr "说明"
 
 #: src/features/editor/surfaces/toolbar/DocumentToolbar.tsx
 msgid "Center"
-msgstr ""
+msgstr "居中"
 
 #: src/features/editor/surfaces/table/table-copy.ts
 msgid "Centered"
-msgstr ""
+msgstr "居中"
 
 #: src/features/editor/surfaces/link/LinkForm.tsx
 msgid "Change"
-msgstr ""
+msgstr "更改"
 
 #: src/features/agents/AgentImportDialog.tsx
 msgid "Change address"
@@ -1764,7 +1764,7 @@ msgstr "章节"
 
 #: src/features/editor/surfaces/slash/slash-catalog-copy.ts
 msgid "chart"
-msgstr ""
+msgstr "图表"
 
 #: src/features/chat/ChatView.tsx
 #: src/features/chat/composer/Composer.tsx
@@ -1812,7 +1812,7 @@ msgstr ""
 
 #: src/features/editor/surfaces/slash/slash-catalog-copy.ts
 msgid "checkbox"
-msgstr ""
+msgstr "复选框"
 
 #: src/features/chat/command-descriptor.ts
 msgid "Checked Work"
@@ -1849,7 +1849,7 @@ msgstr "正在检查…"
 
 #: src/features/editor/surfaces/slash/slash-catalog-copy.ts
 msgid "checklist"
-msgstr ""
+msgstr "清单"
 
 #: src/features/billing/BillingPage.tsx
 msgid "Checkout unavailable."
@@ -1907,7 +1907,7 @@ msgstr "清除<0>角色</0>"
 #: src/features/editor/surfaces/formatting/formatting-copy.ts
 #: src/features/editor/surfaces/link/LinkMenu.tsx
 msgid "Clipboard unavailable"
-msgstr ""
+msgstr "剪贴板不可用"
 
 #: src/components/app/ViewerDialog.tsx
 #: src/components/ui/dialog.tsx
@@ -1952,7 +1952,7 @@ msgstr "关闭侧栏"
 
 #: src/features/editor/SyncStatus.tsx
 msgid "Closed"
-msgstr ""
+msgstr "已关闭"
 
 #: src/features/chat/chat-upload-display.ts
 msgid "Code"
@@ -1961,15 +1961,15 @@ msgstr "代码"
 #: src/features/editor/surfaces/slash/slash-catalog-copy.ts
 #: src/features/editor/surfaces/toolbar/toolbar-copy.ts
 msgid "Code block"
-msgstr ""
+msgstr "代码块"
 
 #: src/features/editor/surfaces/slash/slash-catalog-copy.ts
 msgid "codeblock"
-msgstr ""
+msgstr "代码块"
 
 #: src/features/editor/SessionEditor.tsx
 msgid "Collaborative document editor"
-msgstr ""
+msgstr "协作文档编辑器"
 
 #. placeholder {0}: entry.name
 #: src/features/outputs/OutputContentTab.tsx
@@ -1990,11 +1990,11 @@ msgstr ""
 
 #: src/features/editor/surfaces/table/table-copy.ts
 msgid "Column"
-msgstr ""
+msgstr "列"
 
 #: src/features/editor/surfaces/table/table-copy.ts
 msgid "Column options"
-msgstr ""
+msgstr "列选项"
 
 #: src/features/project/shell/sidebar/ChatsBody.tsx
 msgid "Comes back when {keptWith} is restored"
@@ -2125,7 +2125,7 @@ msgstr "复制"
 #: src/features/editor/surfaces/objects/object-menu-items.tsx
 #: src/features/editor/surfaces/objects/ObjectLightbox.tsx
 msgid "Copy {0} source"
-msgstr ""
+msgstr "复制 {0} 来源"
 
 #: src/features/project/context/entry-drag/drop-choice.ts
 msgid "Copy after {sibling}"
@@ -2139,7 +2139,7 @@ msgstr "复制到 {sibling} 之前"
 #: src/features/editor/surfaces/objects/fence-menu-items.tsx
 #: src/rich-content/DocumentCodeBlock.tsx
 msgid "Copy code"
-msgstr ""
+msgstr "复制代码"
 
 #: src/features/project/context/EntryDestinationPicker.tsx
 msgid "Copy here"
@@ -2147,7 +2147,7 @@ msgstr "复制到此处"
 
 #: src/features/editor/surfaces/objects/object-menu-items.tsx
 msgid "Copy image"
-msgstr ""
+msgstr "复制图片"
 
 #: src/features/outputs/OutputLinksTab.tsx
 #: src/features/project/sharing/ShareSpaceDialog.tsx
@@ -2156,7 +2156,7 @@ msgstr "复制链接"
 
 #: src/features/editor/surfaces/link/LinkMenu.tsx
 msgid "Copy link address"
-msgstr ""
+msgstr "复制链接地址"
 
 #: src/features/chat/ChatCards.tsx
 msgid "Copy message"
@@ -2164,7 +2164,7 @@ msgstr "复制消息"
 
 #: src/features/editor/surfaces/link/LinkMenu.tsx
 msgid "Copy reference"
-msgstr ""
+msgstr "复制引用"
 
 #: src/features/outputs/OutputLinksTab.tsx
 msgid "Copy RSS"
@@ -2326,7 +2326,7 @@ msgstr ""
 
 #: src/features/editor/surfaces/objects/verb-feedback.tsx
 msgid "Couldn't download"
-msgstr ""
+msgstr "无法下载"
 
 #: src/features/chat/command-descriptor.ts
 msgid "Couldn't edit"
@@ -2462,7 +2462,7 @@ msgstr "无法加载最近的文档。"
 
 #: src/features/editor/surfaces/link/AtReferenceMenu.tsx
 msgid "Couldn't load references."
-msgstr ""
+msgstr "无法加载引用。"
 
 #: src/features/outputs/OutputPublishTab.tsx
 msgid "Couldn't load snapshots."
@@ -2963,7 +2963,7 @@ msgstr ""
 
 #: src/features/editor/surfaces/formatting/formatting-copy.ts
 msgid "Cut"
-msgstr ""
+msgstr "剪切"
 
 #: src/features/account/SettingsDialog.tsx
 msgid "Dark"
@@ -2976,7 +2976,7 @@ msgstr "默认"
 
 #: src/features/editor/surfaces/toolbar/DocumentToolbar.tsx
 msgid "Default alignment"
-msgstr ""
+msgstr "默认对齐"
 
 #: src/features/editor/surfaces/blocks/block-copy.ts
 #: src/features/editor/surfaces/objects/fence-menu-items.tsx
@@ -2984,7 +2984,7 @@ msgstr ""
 #: src/features/project/shell/sidebar/AgentsSource.tsx
 #: src/features/project/shell/sidebar/ChatsBody.tsx
 msgid "Delete"
-msgstr ""
+msgstr "删除"
 
 #: src/features/project/shell/sidebar/TrashSource.tsx
 msgid "Delete all"
@@ -2992,7 +2992,7 @@ msgstr "全部删除"
 
 #: src/features/editor/surfaces/table/table-copy.ts
 msgid "Delete column"
-msgstr ""
+msgstr "删除列"
 
 #: src/features/draft-review/DraftSwitcher.tsx
 msgid "Delete draft"
@@ -3004,11 +3004,11 @@ msgstr "永久删除"
 
 #: src/features/editor/surfaces/table/table-copy.ts
 msgid "Delete row"
-msgstr ""
+msgstr "删除行"
 
 #: src/features/editor/surfaces/table/table-copy.ts
 msgid "Delete table"
-msgstr ""
+msgstr "删除表格"
 
 #: src/features/project/work/WorkActionsMenu.tsx
 msgid "Delete Work"
@@ -3103,7 +3103,7 @@ msgstr "已删除的工作可以恢复。"
 
 #: src/features/editor/DocumentVersionMenu.tsx
 msgid "Deletes this document"
-msgstr ""
+msgstr "删除此文档"
 
 #: src/features/chat/command-descriptor.ts
 msgid "Deleting"
@@ -3127,7 +3127,7 @@ msgstr "依赖项"
 
 #: src/features/editor/surfaces/objects/ObjectFieldPopover.tsx
 msgid "Describe this image for screen readers"
-msgstr ""
+msgstr "为屏幕阅读器描述此图片"
 
 #: src/features/agents/definition/AgentFields.tsx
 #: src/features/agents/definition/SkillFields.tsx
@@ -3137,7 +3137,7 @@ msgstr "简介"
 
 #: src/features/editor/surfaces/link/LinkForm.tsx
 msgid "Destination"
-msgstr ""
+msgstr "目标"
 
 #: src/features/import/import-presentation.ts
 msgid "Destination deleted"
@@ -3154,7 +3154,7 @@ msgstr "详情"
 #: src/features/editor/surfaces/objects/ObjectLightbox.tsx
 #: src/features/editor/surfaces/slash/slash-catalog-copy.ts
 msgid "Diagram"
-msgstr ""
+msgstr "示意图"
 
 #: src/features/chat/TurnStoppedLine.tsx
 msgid "Didn't run: {calls}."
@@ -3211,7 +3211,7 @@ msgstr "显示文本"
 
 #: src/features/editor/surfaces/slash/slash-catalog-copy.ts
 msgid "Divider"
-msgstr ""
+msgstr "分割线"
 
 #: src/features/project/context/IdentityPlacementField.tsx
 msgid "Document name and location"
@@ -3248,7 +3248,7 @@ msgstr "下载导出包 (.zip)"
 #: src/features/editor/surfaces/objects/object-menu-items.tsx
 #: src/features/editor/surfaces/objects/ObjectLightbox.tsx
 msgid "Download image"
-msgstr ""
+msgstr "下载图片"
 
 #: src/features/outputs/OutputDetailPane.tsx
 #: src/features/public-outputs/PublicOutputRoute.tsx
@@ -3261,7 +3261,7 @@ msgstr "可下载的剧本、分镜与素材 ZIP 包"
 
 #: src/features/editor/surfaces/objects/verb-feedback.tsx
 msgid "Downloaded"
-msgstr ""
+msgstr "已下载"
 
 #: src/features/chat/ChatDraftControl.tsx
 #: src/features/chat/composer/work-controls/WriteModeControl.tsx
@@ -3294,11 +3294,11 @@ msgstr "拖放以插入"
 #: src/features/editor/surfaces/objects/fence-menu-items.tsx
 #: src/features/editor/surfaces/objects/object-menu-items.tsx
 msgid "Duplicate"
-msgstr ""
+msgstr "复制一份"
 
 #: src/features/editor/surfaces/objects/ObjectFieldPopover.tsx
 msgid "e.g. world-map"
-msgstr ""
+msgstr "例如 world-map"
 
 #: src/features/project/RecencyGroupedList.tsx
 msgid "Earlier"
@@ -3352,7 +3352,7 @@ msgstr "在输入框中编辑"
 
 #: src/features/editor/surfaces/link/LinkMenu.tsx
 msgid "Edit link"
-msgstr ""
+msgstr "编辑链接"
 
 #: src/core/editor/diagrams/DiagramBody.tsx
 #: src/features/editor/surfaces/objects/object-menu-items.tsx
@@ -3390,7 +3390,7 @@ msgstr "编辑中"
 
 #: src/features/editor/SchemaNotices.tsx
 msgid "Editing paused"
-msgstr ""
+msgstr "编辑已暂停"
 
 #: src/features/project/mobile/MobileTopBar.tsx
 #: src/lib/space-role.ts
@@ -3399,7 +3399,7 @@ msgstr "编辑者"
 
 #: src/features/editor/surfaces/toolbar/DocumentToolbar.tsx
 msgid "Editor formatting toolbar"
-msgstr ""
+msgstr "编辑器格式工具栏"
 
 #: src/features/account/SettingsDialog.tsx
 #: src/features/outputs/OutputLinksTab.tsx
@@ -3451,7 +3451,7 @@ msgstr "入口文件路径"
 
 #: src/features/editor/surfaces/slash/slash-catalog-copy.ts
 msgid "epigraph"
-msgstr ""
+msgstr "题记"
 
 #: src/features/agents/definition/AgentToolsField.tsx
 msgid "Every tool already has a rule."
@@ -3598,7 +3598,7 @@ msgstr "收藏 {0}"
 
 #: src/features/editor/surfaces/slash/slash-catalog-copy.ts
 msgid "fence"
-msgstr ""
+msgstr "围栏"
 
 #: src/features/agents/definition/AgentToolsField.tsx
 msgid "Fetch a web page"
@@ -3712,7 +3712,7 @@ msgstr ""
 
 #: src/features/editor/surfaces/objects/ViewerCanvas.tsx
 msgid "Fit"
-msgstr ""
+msgstr "适应"
 
 #: src/features/project/shell/sidebar/AgentsSource.tsx
 msgid "Fix these errors and save to use this Agent"
@@ -3733,7 +3733,7 @@ msgstr "Flow 在此未找到可读取的智能体或技能。"
 
 #: src/features/editor/surfaces/slash/slash-catalog-copy.ts
 msgid "flowchart"
-msgstr ""
+msgstr "流程图"
 
 #: src/features/project/context/CopyRows.tsx
 msgid "Folder into itself"
@@ -3807,7 +3807,7 @@ msgstr "已从回收站清除。"
 
 #: src/features/editor/surfaces/slash/slash-catalog-copy.ts
 msgid "grid"
-msgstr ""
+msgstr "网格"
 
 #: src/features/chat/derivation/DeriveTurnActions.tsx
 msgid "Hand off from here"
@@ -3840,15 +3840,15 @@ msgstr "交接失败"
 
 #: src/features/editor/surfaces/table/table-copy.ts
 msgid "Header row"
-msgstr ""
+msgstr "表头行"
 
 #: src/features/editor/surfaces/toolbar/toolbar-copy.ts
 msgid "Heading"
-msgstr ""
+msgstr "标题"
 
 #: src/features/editor/surfaces/toolbar/toolbar-copy.ts
 msgid "Heading {level}"
-msgstr ""
+msgstr "{level} 级标题"
 
 #: src/features/project/shell/sidebar/TrashSource.tsx
 msgid "Held by pending Work changes"
@@ -3868,7 +3868,7 @@ msgstr "隐藏"
 
 #: src/features/editor/surfaces/objects/ObjectLightbox.tsx
 msgid "Hide source"
-msgstr ""
+msgstr "隐藏来源"
 
 #: src/features/agents/AgentPicker.tsx
 msgid "High"
@@ -3888,7 +3888,7 @@ msgstr ""
 
 #: src/features/editor/surfaces/slash/slash-catalog-copy.ts
 msgid "hr"
-msgstr ""
+msgstr "hr"
 
 #: src/features/chat/chat-upload-display.ts
 #: src/features/chat/web-renderers.tsx
@@ -4017,7 +4017,7 @@ msgstr "包含的内容"
 
 #: src/features/editor/surfaces/formatting/formatting-copy.ts
 msgid "Inline code"
-msgstr ""
+msgstr "行内代码"
 
 #: src/features/chat/AssistantTurnActions.tsx
 msgid "Input tokens"
@@ -4025,27 +4025,27 @@ msgstr "输入词元"
 
 #: src/features/editor/surfaces/slash/slash-catalog-copy.ts
 msgid "Insert"
-msgstr ""
+msgstr "插入"
 
 #: src/features/editor/surfaces/slash/slash-catalog-copy.ts
 msgid "Insert block"
-msgstr ""
+msgstr "插入块"
 
 #: src/features/editor/surfaces/table/table-copy.ts
 msgid "Insert column left"
-msgstr ""
+msgstr "在左侧插入列"
 
 #: src/features/editor/surfaces/table/table-copy.ts
 msgid "Insert column right"
-msgstr ""
+msgstr "在右侧插入列"
 
 #: src/features/editor/surfaces/table/table-copy.ts
 msgid "Insert row above"
-msgstr ""
+msgstr "在上方插入行"
 
 #: src/features/editor/surfaces/table/table-copy.ts
 msgid "Insert row below"
-msgstr ""
+msgstr "在下方插入行"
 
 #: src/features/agents/definition/AgentToolsField.tsx
 msgid "Inspect connections"
@@ -4069,7 +4069,7 @@ msgstr "参数无效"
 
 #: src/features/editor/surfaces/link/LinkForm.tsx
 msgid "Invalid link"
-msgstr ""
+msgstr "链接无效"
 
 #: src/features/project/context/context-entry-name.ts
 msgid "Invalid name"
@@ -4106,7 +4106,7 @@ msgstr "正在调用技能…"
 #: src/features/editor/surfaces/formatting/formatting-copy.ts
 #: src/features/editor/surfaces/toolbar/toolbar-copy.ts
 msgid "Italic"
-msgstr ""
+msgstr "斜体"
 
 #: src/features/chat/script-copy.ts
 msgid "its code didn't parse"
@@ -4172,7 +4172,7 @@ msgstr "类型"
 #: src/features/editor/surfaces/objects/object-menu-items.tsx
 #: src/features/outputs/OutputLinksTab.tsx
 msgid "Label"
-msgstr ""
+msgstr "标签"
 
 #: src/features/account/SettingsDialog.tsx
 #: src/features/editor/surfaces/objects/fence-menu-items.tsx
@@ -4201,7 +4201,7 @@ msgstr "确定要离开此空间吗？"
 
 #: src/features/editor/surfaces/table/table-copy.ts
 msgid "Left"
-msgstr ""
+msgstr "左"
 
 #: src/features/agents/AgentImportDialog.tsx
 msgid "Left out"
@@ -4237,20 +4237,20 @@ msgstr "第 {where} 行："
 
 #: src/features/editor/surfaces/toolbar/toolbar-copy.ts
 msgid "Link"
-msgstr ""
+msgstr "链接"
 
 #: src/features/editor/surfaces/link/LinkForm.tsx
 msgid "Link a file"
-msgstr ""
+msgstr "链接文件"
 
 #: src/features/editor/surfaces/link/LinkForm.tsx
 msgid "Link text"
-msgstr ""
+msgstr "链接文字"
 
 #. placeholder {0}: row.label
 #: src/features/editor/surfaces/link/AtReferenceMenu.tsx
 msgid "Link to “{0}” (doesn't exist yet)"
-msgstr ""
+msgstr "链接到“{0}”（尚不存在）"
 
 #: src/features/outputs/OutputDetailPane.tsx
 msgid "Links & access"
@@ -4258,7 +4258,7 @@ msgstr "链接与访问权限"
 
 #: src/features/editor/surfaces/slash/slash-catalog-copy.ts
 msgid "list"
-msgstr ""
+msgstr "列表"
 
 #: src/features/agents/definition/AgentToolsField.tsx
 msgid "List chats"
@@ -4278,7 +4278,7 @@ msgstr "已列入对话选择器（不在其他智能体的子智能体名单中
 
 #: src/features/editor/surfaces/slash/slash-catalog-copy.ts
 msgid "litrpg"
-msgstr ""
+msgstr "属性面板"
 
 #: src/features/draft-review/DraftSwitcher.tsx
 #: src/features/draft-review/ReviewTargetPicker.tsx
@@ -4386,7 +4386,7 @@ msgstr "正在加载最近的对话"
 
 #: src/features/editor/surfaces/link/AtReferenceMenu.tsx
 msgid "Loading references…"
-msgstr ""
+msgstr "正在加载引用…"
 
 #: src/features/chat/SpawnReportCard.tsx
 msgid "Loading report…"
@@ -4553,19 +4553,19 @@ msgstr "提及"
 #. placeholder {0}: row.label
 #: src/features/editor/surfaces/link/AtReferenceMenu.tsx
 msgid "Mention {0}"
-msgstr ""
+msgstr "提及 {0}"
 
 #: src/features/editor/surfaces/table/table-copy.ts
 msgid "Merge cells"
-msgstr ""
+msgstr "合并单元格"
 
 #: src/features/editor/surfaces/table/table-copy.ts
 msgid "Merged cells stay where they are."
-msgstr ""
+msgstr "合并后的单元格保持原位。"
 
 #: src/features/editor/surfaces/table/table-copy.ts
 msgid "Merging works on a rectangle of cells."
-msgstr ""
+msgstr "合并仅适用于矩形区域的单元格。"
 
 #: src/features/chat/composer/Composer.tsx
 msgid "Message"
@@ -4611,7 +4611,7 @@ msgstr "模型"
 #: src/features/editor/surfaces/objects/CodeBlockChips.tsx
 #: src/features/editor/surfaces/objects/ObjectLightbox.tsx
 msgid "More"
-msgstr ""
+msgstr "更多"
 
 #: src/features/project/shell/sidebar/ChatsBody.tsx
 msgid "More chats couldn't load."
@@ -4636,11 +4636,11 @@ msgstr "移到 {sibling} 之前"
 
 #: src/features/editor/surfaces/table/table-copy.ts
 msgid "Move column left"
-msgstr ""
+msgstr "左移列"
 
 #: src/features/editor/surfaces/table/table-copy.ts
 msgid "Move column right"
-msgstr ""
+msgstr "右移列"
 
 #: src/features/agents/definition/AgentModelsField.tsx
 #: src/features/editor/surfaces/blocks/block-copy.ts
@@ -4653,15 +4653,15 @@ msgstr "移动到此处"
 
 #: src/features/editor/surfaces/blocks/block-copy.ts
 msgid "Move or change this block"
-msgstr ""
+msgstr "移动或更改此块"
 
 #: src/features/editor/surfaces/table/table-copy.ts
 msgid "Move row down"
-msgstr ""
+msgstr "下移行"
 
 #: src/features/editor/surfaces/table/table-copy.ts
 msgid "Move row up"
-msgstr ""
+msgstr "上移行"
 
 #: src/features/project/context/entry-drag/drop-choice.ts
 msgid "Move to {destinationName}"
@@ -4720,7 +4720,7 @@ msgstr "已移到输入框。"
 #. placeholder {0}: hint.tree.movedTo.path
 #: src/features/editor/DocumentVersionMenu.tsx
 msgid "Moves it to {0}"
-msgstr ""
+msgstr "将其移到 {0}"
 
 #: src/features/chat/command-descriptor.ts
 msgid "Moving"
@@ -4963,7 +4963,7 @@ msgstr "还没有对话。"
 
 #: src/features/editor/surfaces/table/table-copy.ts
 msgid "No column has been resized yet."
-msgstr ""
+msgstr "尚未调整任何列的宽度。"
 
 #: src/features/public-outputs/PublicCommentsPanel.tsx
 msgid "No comments on this chapter yet."
@@ -4987,7 +4987,7 @@ msgstr "此对话尚未附加文件。"
 
 #: src/features/editor/surfaces/link/AtReferenceMenu.tsx
 msgid "No files in {containerLabel}."
-msgstr ""
+msgstr "{containerLabel}中没有文件。"
 
 #: src/features/outputs/OutputContentTab.tsx
 msgid "No files in this space yet."
@@ -4995,13 +4995,13 @@ msgstr "此空间暂无文件。"
 
 #: src/features/editor/surfaces/link/AtReferenceMenu.tsx
 msgid "No files match “{query}”."
-msgstr ""
+msgstr "没有匹配“{query}”的文件。"
 
 #: src/features/editor/surfaces/link/AtReferenceMenu.tsx
 #: src/features/project/context/ContextTreePanel.tsx
 #: src/features/project/shell/sidebar/AttachedSpacesSource.tsx
 msgid "No files yet."
-msgstr ""
+msgstr "还没有文件。"
 
 #: src/core/editor/asset-image-render-state.ts
 msgid "No image has been uploaded to {path} yet."
@@ -5254,11 +5254,11 @@ msgstr "暂无可分叉的内容"
 
 #: src/features/editor/surfaces/toolbar/toolbar-copy.ts
 msgid "Nothing to redo yet."
-msgstr ""
+msgstr "没有可重做的操作。"
 
 #: src/features/editor/surfaces/toolbar/toolbar-copy.ts
 msgid "Nothing to undo yet."
-msgstr ""
+msgstr "没有可撤销的操作。"
 
 #: src/features/import/import-presentation.ts
 msgid "Nothing uploaded yet. Choose {name} again so your browser can finish reading it."
@@ -5271,7 +5271,7 @@ msgstr "现在"
 #: src/features/editor/surfaces/slash/slash-catalog-copy.ts
 #: src/features/editor/surfaces/toolbar/toolbar-copy.ts
 msgid "Numbered list"
-msgstr ""
+msgstr "编号列表"
 
 #: src/features/agents/AgentPicker.tsx
 msgid "Off"
@@ -5283,7 +5283,7 @@ msgstr ""
 
 #: src/features/editor/surfaces/slash/slash-catalog-copy.ts
 msgid "ol"
-msgstr ""
+msgstr "ol"
 
 #: src/features/project/routing/ProjectRouteBoundary.tsx
 msgid "Only in draft"
@@ -5384,7 +5384,7 @@ msgstr "打开文件夹"
 
 #: src/features/editor/surfaces/objects/object-menu-items.tsx
 msgid "Open full screen"
-msgstr ""
+msgstr "全屏打开"
 
 #: src/features/project/context/DocumentIdentityBar.tsx
 msgid "Open in {spaceName}"
@@ -5468,7 +5468,7 @@ msgstr "面向读者的可选简介"
 
 #: src/features/editor/surfaces/slash/slash-catalog-copy.ts
 msgid "ordered"
-msgstr ""
+msgstr "有序列表"
 
 #: src/features/import/import-presentation.ts
 msgid "Organizing {name}"
@@ -5542,7 +5542,7 @@ msgstr "有待保存更改的包"
 
 #: src/features/editor/surfaces/toolbar/toolbar-copy.ts
 msgid "Paragraph"
-msgstr ""
+msgstr "段落"
 
 #: src/client/query/owner-fate-copy.ts
 msgid "Paragraph gone"
@@ -5558,11 +5558,11 @@ msgstr "部分结果"
 
 #: src/features/editor/PassageNotice.tsx
 msgid "Passage changed"
-msgstr ""
+msgstr "段落已更改"
 
 #: src/features/editor/surfaces/formatting/formatting-copy.ts
 msgid "Paste"
-msgstr ""
+msgstr "粘贴"
 
 #: src/features/agents/AgentImportDialog.tsx
 msgid "Paste a GitHub repository address to inspect its Agents and skills"
@@ -5623,7 +5623,7 @@ msgstr "个人"
 
 #: src/features/editor/surfaces/slash/slash-catalog-copy.ts
 msgid "photo"
-msgstr ""
+msgstr "照片"
 
 #: src/features/import/ImportPanel.tsx
 msgid "Pick again"
@@ -5635,7 +5635,7 @@ msgstr ""
 
 #: src/features/editor/surfaces/slash/slash-catalog-copy.ts
 msgid "picture"
-msgstr ""
+msgstr "图片"
 
 #: src/features/project/shell/sidebar/ChatsBody.tsx
 msgid "Pin"
@@ -5647,7 +5647,7 @@ msgstr "已置顶 {title}"
 
 #: src/features/editor/surfaces/objects/fence-menu-items.tsx
 msgid "Plain text"
-msgstr ""
+msgstr "纯文本"
 
 #: src/features/billing/BillingPage.tsx
 msgid "Plans"
@@ -5743,7 +5743,7 @@ msgstr ""
 
 #: src/features/editor/surfaces/table/table-copy.ts
 msgid "Put the caret in a table first."
-msgstr ""
+msgstr "请先将光标置于表格中。"
 
 #: src/features/chat/thread-controls/QueuedControlRows.tsx
 msgid "Queued commands"
@@ -5756,7 +5756,7 @@ msgstr "突然想到"
 #: src/features/editor/surfaces/slash/slash-catalog-copy.ts
 #: src/features/editor/surfaces/toolbar/toolbar-copy.ts
 msgid "Quote"
-msgstr ""
+msgstr "引用"
 
 #: src/features/chat/script-copy.ts
 msgid "Ran a script"
@@ -5979,7 +5979,7 @@ msgstr "取消收藏"
 #: src/features/editor/surfaces/link/LinkForm.tsx
 #: src/features/editor/surfaces/link/LinkMenu.tsx
 msgid "Remove link"
-msgstr ""
+msgstr "移除链接"
 
 #: src/features/public-outputs/PublicCommentsPanel.tsx
 msgid "Remove quote"
@@ -6079,7 +6079,7 @@ msgstr ""
 
 #: src/features/editor/surfaces/objects/object-menu-items.tsx
 msgid "Replace image"
-msgstr ""
+msgstr "替换图片"
 
 #: src/features/agents/agents-flat-list.ts
 msgid "Replaced by {slug} in all projects"
@@ -6153,11 +6153,11 @@ msgstr "重置"
 
 #: src/features/editor/surfaces/table/table-copy.ts
 msgid "Reset column widths"
-msgstr ""
+msgstr "重置列宽"
 
 #: src/features/editor/surfaces/objects/object-menu-items.tsx
 msgid "Reset size"
-msgstr ""
+msgstr "重置大小"
 
 #: src/features/project/shell/ProjectShell.tsx
 msgid "Resize side panel"
@@ -6343,7 +6343,7 @@ msgstr "正在撤销…"
 #: src/features/editor/surfaces/table/table-copy.ts
 #: src/features/editor/surfaces/toolbar/DocumentToolbar.tsx
 msgid "Right"
-msgstr ""
+msgstr "右"
 
 #: src/features/agents/definition/AgentFields.tsx
 #: src/features/project/sharing/ShareSpaceDialog.tsx
@@ -6361,11 +6361,11 @@ msgstr ""
 
 #: src/features/editor/surfaces/table/table-copy.ts
 msgid "Row"
-msgstr ""
+msgstr "行"
 
 #: src/features/editor/surfaces/table/table-copy.ts
 msgid "Row options"
-msgstr ""
+msgstr "行选项"
 
 #: src/features/outputs/OutputLinksTab.tsx
 #: src/features/public-outputs/PublicOutputRoute.tsx
@@ -6374,7 +6374,7 @@ msgstr "RSS 订阅"
 
 #: src/features/editor/surfaces/slash/slash-catalog-copy.ts
 msgid "rule"
-msgstr ""
+msgstr "分割线"
 
 #: src/features/agents/definition/AgentToolsField.tsx
 msgid "Run a connection script"
@@ -6427,7 +6427,7 @@ msgstr "保存更改"
 
 #: src/features/editor/surfaces/link/LinkForm.tsx
 msgid "Save link"
-msgstr ""
+msgstr "保存链接"
 
 #: src/features/project/context/IdentityPlacementField.tsx
 msgid "Save name and location"
@@ -6478,7 +6478,7 @@ msgstr ""
 
 #: src/features/editor/SyncStatus.tsx
 msgid "Saved locally (offline)"
-msgstr ""
+msgstr "已保存到本地（离线）"
 
 #: src/features/account/SettingsDialog.tsx
 msgid "Saved on this device only"
@@ -6507,7 +6507,7 @@ msgstr "正在保存…"
 
 #: src/features/editor/surfaces/slash/slash-catalog-copy.ts
 msgid "scene break"
-msgstr ""
+msgstr "场景分隔"
 
 #: src/features/agents/PackageDetailsDialog.tsx
 msgid "Scope"
@@ -6575,7 +6575,7 @@ msgstr "搜索文档"
 
 #: src/features/editor/surfaces/link/LinkForm.tsx
 msgid "Search documents or paste a web link"
-msgstr ""
+msgstr "搜索文档或粘贴网页链接"
 
 #: src/features/agents/definition/AgentToolsField.tsx
 msgid "Search files"
@@ -6627,7 +6627,7 @@ msgstr "正在搜索…"
 
 #: src/features/editor/surfaces/slash/slash-catalog-copy.ts
 msgid "section"
-msgstr ""
+msgstr "节"
 
 #. placeholder {0}: truncateShort(section, 28)
 #: src/features/chat/command-descriptor.ts
@@ -6652,23 +6652,23 @@ msgstr "请至少选择一个文件"
 
 #: src/features/editor/surfaces/table/table-copy.ts
 msgid "Select more than one cell to merge them."
-msgstr ""
+msgstr "选择多个单元格以合并。"
 
 #: src/features/editor/surfaces/toolbar/toolbar-copy.ts
 msgid "Select text to add a link."
-msgstr ""
+msgstr "选择文字以添加链接。"
 
 #: src/features/editor/surfaces/toolbar/toolbar-copy.ts
 msgid "Select text to change the block type."
-msgstr ""
+msgstr "选择文字以更改块类型。"
 
 #: src/features/editor/surfaces/toolbar/toolbar-copy.ts
 msgid "Select text to format it."
-msgstr ""
+msgstr "选择文字以设置格式。"
 
 #: src/features/editor/surfaces/table/table-copy.ts
 msgid "Select the merged cell on its own to split it."
-msgstr ""
+msgstr "单独选中合并后的单元格以拆分。"
 
 #: src/features/chat/CreationComposer.tsx
 msgid "Selected Agent unavailable"
@@ -7001,7 +7001,7 @@ msgstr ""
 
 #: src/features/editor/surfaces/table/table-copy.ts
 msgid "Split cell"
-msgstr ""
+msgstr "拆分单元格"
 
 #: src/features/chat/chat-upload-display.ts
 msgid "Spreadsheet data"
@@ -7022,15 +7022,15 @@ msgstr "开始新对话"
 
 #: src/features/editor/SessionEditor.tsx
 msgid "Start writing…"
-msgstr ""
+msgstr "开始写作…"
 
 #: src/features/editor/surfaces/slash/slash-catalog-copy.ts
 msgid "stat block"
-msgstr ""
+msgstr "属性块"
 
 #: src/features/editor/surfaces/slash/slash-catalog-copy.ts
 msgid "status"
-msgstr ""
+msgstr "状态"
 
 #: src/features/agents/PackageDetailsDialog.tsx
 msgid "Status"
@@ -7134,11 +7134,11 @@ msgstr ""
 
 #: src/features/editor/surfaces/formatting/formatting-copy.ts
 msgid "Strikethrough"
-msgstr ""
+msgstr "删除线"
 
 #: src/features/editor/surfaces/review/ReviewChangesSurface.tsx
 msgid "Style"
-msgstr ""
+msgstr "样式"
 
 #: src/features/agents/definition/AgentFields.tsx
 msgid "Subagent"
@@ -7154,7 +7154,7 @@ msgstr ""
 
 #: src/features/editor/surfaces/slash/slash-catalog-copy.ts
 msgid "subsection"
-msgstr ""
+msgstr "小节"
 
 #: src/features/chat/ChatView.tsx
 msgid "Summarize earlier messages"
@@ -7266,28 +7266,28 @@ msgstr ""
 
 #: src/features/editor/SessionEditor.tsx
 msgid "Tab types a tab. To leave the document, press Escape, then Tab."
-msgstr ""
+msgstr "Tab 键输入制表符。要离开文档，请先按 Escape，再按 Tab。"
 
 #: src/features/editor/surfaces/slash/slash-catalog-copy.ts
 #: src/features/editor/surfaces/table/table-copy.ts
 msgid "Table"
-msgstr ""
+msgstr "表格"
 
 #: src/features/editor/surfaces/table/table-copy.ts
 msgid "Table controls"
-msgstr ""
+msgstr "表格控件"
 
 #: src/features/editor/surfaces/table/table-copy.ts
 msgid "Table options"
-msgstr ""
+msgstr "表格选项"
 
 #: src/features/editor/surfaces/table/table-copy.ts
 msgid "Table placement"
-msgstr ""
+msgstr "表格位置"
 
 #: src/features/editor/surfaces/review/ReviewChangesSurface.tsx
 msgid "Take"
-msgstr ""
+msgstr "采用"
 
 #: src/features/agents/PackageDetailsDialog.tsx
 #: src/features/agents/UpstreamFileActions.tsx
@@ -7306,7 +7306,7 @@ msgstr "说出来理一理"
 
 #: src/features/editor/surfaces/slash/slash-catalog-copy.ts
 msgid "task"
-msgstr ""
+msgstr "任务"
 
 #: src/features/chat/chat-upload-display.ts
 #: src/features/editor/surfaces/slash/slash-catalog-copy.ts
@@ -7315,7 +7315,7 @@ msgstr "文本"
 
 #: src/features/editor/surfaces/table/table-copy.ts
 msgid "Text alignment"
-msgstr ""
+msgstr "文本对齐"
 
 #: src/features/account/SettingsDialog.tsx
 msgid "Text size"
@@ -7455,11 +7455,11 @@ msgstr "默认模型"
 
 #: src/features/editor/surfaces/table/table-copy.ts
 msgid "The header row does not merge into the body."
-msgstr ""
+msgstr "表头行不会合并到正文中。"
 
 #: src/features/editor/surfaces/table/table-copy.ts
 msgid "The header row stays first."
-msgstr ""
+msgstr "表头行始终位于最前。"
 
 #: src/features/agents/definition/AgentModelsField.tsx
 msgid "The model's own"
@@ -7576,11 +7576,11 @@ msgstr "此操作无法撤销。"
 
 #: src/features/editor/surfaces/table/table-copy.ts
 msgid "This cell is not merged."
-msgstr ""
+msgstr "此单元格未合并。"
 
 #: src/features/editor/SessionEditor.tsx
 msgid "This chapter is temporarily unavailable"
-msgstr ""
+msgstr "此章节暂时不可用"
 
 #: src/features/project/shell/sidebar/SourcesBody.tsx
 msgid "This chat"
@@ -7613,7 +7613,7 @@ msgstr "此对话的工作已更改。"
 
 #: src/features/editor/surfaces/table/table-copy.ts
 msgid "This column is already at the edge."
-msgstr ""
+msgstr "此列已位于边缘。"
 
 #: src/features/project/routing/ProjectRouteBoundary.tsx
 msgid "This destination is unavailable."
@@ -7629,11 +7629,11 @@ msgstr ""
 
 #: src/features/editor/InTrashStatus.tsx
 msgid "this document"
-msgstr ""
+msgstr "此文档"
 
 #: src/features/editor/InTrashStatus.tsx
 msgid "This document is in Trash"
-msgstr ""
+msgstr "此文档在回收站中"
 
 #: src/core/editor/images/image-uploads.ts
 msgid "This document is not taking changes right now."
@@ -7642,15 +7642,15 @@ msgstr ""
 #: src/features/editor/surfaces/table/table-copy.ts
 #: src/features/editor/surfaces/toolbar/toolbar-copy.ts
 msgid "This document is read only right now."
-msgstr ""
+msgstr "此文档当前为只读。"
 
 #: src/features/editor/surfaces/toolbar/toolbar-copy.ts
 msgid "This document is still opening."
-msgstr ""
+msgstr "此文档仍在打开中。"
 
 #: src/features/editor/surfaces/toolbar/toolbar-copy.ts
 msgid "This file holds code only."
-msgstr ""
+msgstr "此文件仅包含代码。"
 
 #: src/features/chat/web-renderers.tsx
 msgid "This file type can't be read."
@@ -7724,7 +7724,7 @@ msgstr "此仓库过大，无法导入。"
 
 #: src/features/editor/surfaces/table/table-copy.ts
 msgid "This row is already at the edge."
-msgstr ""
+msgstr "此行已位于边缘。"
 
 #: src/features/connections/ToolChooser.tsx
 msgid "This server lists no tools."
@@ -7800,7 +7800,7 @@ msgstr "已超时"
 
 #: src/features/editor/surfaces/slash/slash-catalog-copy.ts
 msgid "title"
-msgstr ""
+msgstr "标题"
 
 #: src/features/outputs/OutputSettingsFields.tsx
 msgid "Title"
@@ -7808,7 +7808,7 @@ msgstr "标题"
 
 #: src/features/editor/surfaces/slash/slash-catalog-copy.ts
 msgid "To-do list"
-msgstr ""
+msgstr "待办列表"
 
 #: src/features/project/RecencyGroupedList.tsx
 msgid "Today"
@@ -7911,7 +7911,7 @@ msgstr "回合信息"
 #: src/features/editor/surfaces/blocks/block-copy.ts
 #: src/features/editor/surfaces/formatting/formatting-copy.ts
 msgid "Turn into"
-msgstr ""
+msgstr "转换为"
 
 #. placeholder {0}: filter.turnIds.join(", ")
 #: src/features/debug/llm-calls/LlmCallsViewer.tsx
@@ -7924,7 +7924,7 @@ msgstr "输入你自己的回答…"
 
 #: src/features/editor/surfaces/slash/slash-catalog-copy.ts
 msgid "ul"
-msgstr ""
+msgstr "ul"
 
 #: src/core/editor/diagrams/diagram-render-state.ts
 msgid "Unable to render diagram"
@@ -8045,7 +8045,7 @@ msgstr "仅持链接可见"
 
 #: src/features/editor/DocumentVersionMenu.tsx
 msgid "Unnamed draft"
-msgstr ""
+msgstr "未命名草稿"
 
 #: src/features/project/shell/sidebar/ChatsBody.tsx
 msgid "Unpin"
@@ -8132,7 +8132,7 @@ msgstr "正在更新…"
 
 #: src/features/editor/surfaces/slash/slash-catalog-copy.ts
 msgid "upload"
-msgstr ""
+msgstr "上传"
 
 #: src/core/editor/links/link-mark-view.ts
 msgid "Upload failed"
@@ -8144,7 +8144,7 @@ msgstr ""
 
 #: src/features/editor/surfaces/toolbar/toolbar-copy.ts
 msgid "Upload image"
-msgstr ""
+msgstr "上传图片"
 
 #: src/features/import/reason-copy.ts
 msgid "Upload lost"
@@ -8152,7 +8152,7 @@ msgstr ""
 
 #: src/features/editor/surfaces/slash/slash-catalog-copy.ts
 msgid "Upload or paste"
-msgstr ""
+msgstr "上传或粘贴"
 
 #: src/features/import/import-presentation.ts
 msgid "Upload paused"
@@ -8502,7 +8502,7 @@ msgstr "工作区导航"
 
 #: src/features/editor/surfaces/objects/fence-menu-items.tsx
 msgid "Wrap lines"
-msgstr ""
+msgstr "自动换行"
 
 #: src/features/project/shell/MainHeader.tsx
 #: src/features/project/shell/MainModeSwitch.tsx
@@ -8658,8 +8658,8 @@ msgstr "我的空间"
 
 #: src/features/editor/surfaces/objects/ViewerCanvas.tsx
 msgid "Zoom in"
-msgstr ""
+msgstr "放大"
 
 #: src/features/editor/surfaces/objects/ViewerCanvas.tsx
 msgid "Zoom out"
-msgstr ""
+msgstr "缩小"
