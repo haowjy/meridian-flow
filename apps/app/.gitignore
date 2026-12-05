@@ -14,3 +14,6 @@ yarn.lock
 /api/
 /server/build
 /public/build
+
+# Compiled from .po by @lingui/vite-plugin at build time
+/src/locales/*/messages.ts

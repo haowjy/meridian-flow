@@ -1,11 +1,12 @@
 import { i18n, type Messages } from "@lingui/core";
+import { compileMessage } from "@lingui/message-utils/compileMessage";
 import { ACCOUNT_LANGUAGES, type AccountLanguage } from "@meridian/contracts/preferences";
-import { messages as enMessages } from "@/locales/en/messages";
-import { messages as zhMessages } from "@/locales/zh/messages";
+import { messages as zhMessages } from "@/locales/zh/messages.po";
 import { readAccountSettingsCache } from "./account-settings-cache";
 
+// English renders the source text the macros keep in each descriptor, so it has no catalog
 const CATALOGS = {
-  en: enMessages,
+  en: {},
   zh: zhMessages,
 } satisfies Record<AccountLanguage, Messages>;
 
@@ -13,6 +14,8 @@ export type SupportedLocale = AccountLanguage;
 
 export const DEFAULT_LOCALE: SupportedLocale = "en";
 
+// Lingui installs this only outside production; English and untranslated strings need it to fill placeholders
+i18n.setMessagesCompiler(compileMessage);
 i18n.load(CATALOGS);
 i18n.activate(DEFAULT_LOCALE);
 
