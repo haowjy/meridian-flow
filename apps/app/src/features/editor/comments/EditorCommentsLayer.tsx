@@ -1,4 +1,4 @@
-import { t } from "@lingui/core/macro";
+import { plural, t } from "@lingui/core/macro";
 import { Trans } from "@lingui/react/macro";
 import type { RemoveCommentResult, WritingCommentThread } from "@meridian/contracts/comments";
 import type { Editor } from "@tiptap/core";
@@ -7,6 +7,7 @@ import {
   type KeyboardEvent,
   type RefObject,
   useEffect,
+  useId,
   useLayoutEffect,
   useMemo,
   useRef,
@@ -16,6 +17,7 @@ import {
 import { type CommentScope, useAddComment } from "@/client/query/useComments";
 import { notifyFailure } from "@/components/app/failure-toast";
 import { Button } from "@/components/ui/button";
+import { FoldToggle } from "@/components/ui/fold-toggle";
 import { IconButton } from "@/components/ui/icon-button";
 import {
   classifyLinkKind,
@@ -36,6 +38,8 @@ const MARGIN_GAP = 24;
 const MARGIN_RIGHT_PAD = 16;
 const CARD_VERTICAL_GAP = 10;
 const ESTIMATED_CARD_HEIGHT = 128;
+const ESTIMATED_UNLINKED_FOLDED_HEIGHT = 30;
+const UNLINKED_GROUP_KEY = "__unlinked__";
 const TOP_BUBBLE_OFFSET = 16;
 const TOP_BUBBLE_CLEARANCE = 46;
 
@@ -78,6 +82,8 @@ export function EditorCommentsLayer({
   );
   const [popover, setPopover] = useState<{ ids: string[]; top: number } | null>(null);
   const [cardHeights, setCardHeights] = useState<Record<string, number>>({});
+  const [unlinkedOpen, setUnlinkedOpen] = useState(false);
+  const unlinkedListId = useId();
   const layerRef = useRef<HTMLElement>(null);
   const popoverRef = useRef<HTMLDivElement | null>(null);
   const { containerWidth, proseRight, gutterRight, paragraphs } = useCommentAnchors(
@@ -180,6 +186,21 @@ export function EditorCommentsLayer({
     [comments],
   );
 
+  useEffect(() => {
+    setUnlinkedOpen(false);
+  }, [scope.documentId]);
+
+  useEffect(() => {
+    if (openUnlinked.length === 0) {
+      setUnlinkedOpen(false);
+      setCardHeights((prev) => {
+        if (!(UNLINKED_GROUP_KEY in prev)) return prev;
+        const { [UNLINKED_GROUP_KEY]: _, ...rest } = prev;
+        return rest;
+      });
+    }
+  }, [openUnlinked.length]);
+
   const visibleParagraphs = useMemo(
     () =>
       paragraphs
@@ -206,12 +227,19 @@ export function EditorCommentsLayer({
     if (!showMargin || !layerRef.current) return;
     const observer = new ResizeObserver((entries) => {
       setCardHeights((prev) => {
+        let changed = false;
         const next = { ...prev };
-        for (const { target, contentRect } of entries) {
-          const id = (target as HTMLElement).dataset.marginComment;
-          if (id) next[id] = Math.ceil(contentRect.height);
+        for (const { target } of entries) {
+          const el = target as HTMLElement;
+          const id = el.dataset.marginComment;
+          if (!id) continue;
+          const height = Math.ceil(el.offsetHeight);
+          if (next[id] !== height) {
+            next[id] = height;
+            changed = true;
+          }
         }
-        return next;
+        return changed ? next : prev;
       });
     });
     for (const card of layerRef.current.querySelectorAll("[data-margin-comment]")) {
@@ -235,10 +263,20 @@ export function EditorCommentsLayer({
   const openCreatedComment = (commentId: string) => {
     onCloseComposer();
     display?.setActiveCommentId(commentId);
-    if (!showMargin && composer) {
+    if (showMargin) {
+      if (composer && !composer.range) setUnlinkedOpen(true);
+    } else if (composer) {
       setPopover({ ids: [commentId], top: Math.max(16, composer.top) });
     }
   };
+
+  const unlinkedCardTop = nextTop;
+  if (showMargin && openUnlinked.length > 0) {
+    nextTop =
+      unlinkedCardTop +
+      (cardHeights[UNLINKED_GROUP_KEY] ?? ESTIMATED_UNLINKED_FOLDED_HEIGHT) +
+      CARD_VERTICAL_GAP;
+  }
 
   return (
     <section
@@ -246,38 +284,44 @@ export function EditorCommentsLayer({
       className="pointer-events-none absolute inset-x-0 top-0 z-20"
       aria-label={t`Document comments`}
     >
-      {/* Expanded wide-pane floating margin cards: unlinked comments at the top, then anchored comments */}
-      {showMargin
-        ? openUnlinked.map((item) => {
-            const commentId = item.commentDocumentId;
-            const top = nextTop;
-            nextTop = top + (cardHeights[commentId] ?? ESTIMATED_CARD_HEIGHT) + CARD_VERTICAL_GAP;
-            return (
-              <div
-                key={commentId}
-                data-margin-comment={commentId}
-                data-unlinked-comment=""
-                style={{ top, left: marginLeft, width: MARGIN_CARD_WIDTH }}
-                className={cn(
-                  "pointer-events-auto absolute transition-[top,transform] duration-150 ease-out",
-                  activeCommentId === commentId && "-translate-x-1",
-                )}
-              >
+      {/* Expanded wide-pane floating margin cards: folded document-level comments at the top, then anchored comments */}
+      {showMargin && openUnlinked.length > 0 ? (
+        <div
+          data-margin-comment={UNLINKED_GROUP_KEY}
+          data-unlinked-comment=""
+          style={{ top: unlinkedCardTop, left: marginLeft, width: MARGIN_CARD_WIDTH }}
+          className="pointer-events-auto absolute rounded-lg border border-border-subtle bg-card shadow-raise"
+        >
+          <FoldToggle
+            open={unlinkedOpen}
+            onToggle={() => setUnlinkedOpen((v) => !v)}
+            aria-controls={unlinkedListId}
+            className="w-full px-3 text-xs font-medium"
+          >
+            <span className="truncate">
+              {plural(openUnlinked.length, {
+                one: "# comment on this document",
+                other: "# comments on this document",
+              })}
+            </span>
+          </FoldToggle>
+          {unlinkedOpen ? (
+            <div id={unlinkedListId} className="flex flex-col border-t border-border-subtle">
+              {openUnlinked.map((item) => (
                 <CommentThreadCard
+                  key={item.commentDocumentId}
                   scope={scope}
                   onDeleted={onDeleted}
                   item={item}
                   canComment={canComment}
                   showQuote
-                  active={activeCommentId === commentId || hoveredCommentId === commentId}
-                  onSelect={() => display?.setActiveCommentId(commentId)}
-                  onMouseEnter={() => display?.setHoveredCommentId(commentId)}
-                  onMouseLeave={() => display?.setHoveredCommentId(null)}
+                  className="rounded-none border-0 bg-transparent shadow-none not-first:border-t not-first:border-border-subtle"
                 />
-              </div>
-            );
-          })
-        : null}
+              ))}
+            </div>
+          ) : null}
+        </div>
+      ) : null}
 
       {showMargin
         ? marginAnchors.map(({ id: commentId, top: anchorTop }) => {
@@ -291,7 +335,7 @@ export function EditorCommentsLayer({
                 data-margin-comment={commentId}
                 style={{ top, left: marginLeft, width: MARGIN_CARD_WIDTH }}
                 className={cn(
-                  "pointer-events-auto absolute transition-[top,transform] duration-150 ease-out",
+                  "pointer-events-auto absolute transition-[top,transform] duration-150 ease-out motion-reduce:transition-none",
                   activeCommentId === commentId && "-translate-x-1",
                 )}
               >

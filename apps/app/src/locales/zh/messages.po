@@ -98,6 +98,11 @@ msgstr ""
 msgid "{0, plural, one {# change undone.} other {# changes undone.}}"
 msgstr "{0, plural, other {已撤销 # 项更改。}}"
 
+#. placeholder {0}: openUnlinked.length
+#: src/features/editor/comments/EditorCommentsLayer.tsx
+msgid "{0, plural, one {# comment on this document} other {# comments on this document}}"
+msgstr ""
+
 #. placeholder {0}: subject.count
 #: src/features/draft-review/CommandNotice.tsx
 msgid "{0, plural, one {# document discarded.} other {# documents discarded.}}"
