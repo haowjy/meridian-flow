@@ -16,6 +16,7 @@ import { CommentCard, type CommentCardLayout } from "@/components/comments/Comme
 import { initialsFromName } from "@/features/account/initials";
 import { useSourceThread } from "@/features/chat/derivation/SourceChatLink";
 import { useChatNavigation } from "@/features/project/routing/chat-navigation";
+import { setReplyDraft, useReplyDraft } from "./comment-drafts";
 
 function CommentAuthorLink({ name, threadId }: { name: string; threadId: string }) {
   const { trashed } = useSourceThread(threadId, null);
@@ -123,6 +124,7 @@ export function CommentThreadCard({
   const resolveAuthor = useResolveCommentAuthor(scope.projectId);
   const { user } = useAuth();
   const viewerInitials = initialsFromName(user?.firstName, user?.lastName, user?.email);
+  const replyDraft = useReplyDraft(item.commentDocumentId);
 
   const handleReply = async (body: string) => {
     try {
@@ -197,6 +199,8 @@ export function CommentThreadCard({
       layout={layout}
       isPending={statusMutation.isPending || deleteMutation.isPending}
       openReplySignal={openReplySignal}
+      replyDraft={replyDraft}
+      onReplyDraftChange={(draft) => setReplyDraft(item.commentDocumentId, draft)}
       onReply={canComment ? handleReply : undefined}
       onToggleStatus={canComment ? handleToggleStatus : undefined}
       onDelete={canComment && item.canDelete ? handleDelete : undefined}

@@ -2,17 +2,17 @@ import { t } from "@lingui/core/macro";
 import { Trans } from "@lingui/react/macro";
 import type { RemoveCommentResult, WritingCommentThread } from "@meridian/contracts/comments";
 import { useAuth } from "@workos/authkit-tanstack-react-start/client";
-import { ArrowUp } from "lucide-react";
-import { type KeyboardEvent, useEffect, useId, useImperativeHandle, useRef, useState } from "react";
+import { useEffect, useId, useImperativeHandle, useRef, useState } from "react";
 import { type CommentScope, useAddComment } from "@/client/query/useComments";
 import { notifyFailure } from "@/components/app/failure-toast";
+import { CommentComposer } from "@/components/comments/CommentComposer";
 import { Avatar } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
-import { IconButton } from "@/components/ui/icon-button";
 import { initialsFromName } from "@/features/account/initials";
 import { cn } from "@/lib/utils";
 import { editorProseHorizontalInset } from "../editor-column";
 import { CommentThreadCard } from "./CommentThreadCard";
+import { setChapterCommentDraft, useChapterCommentDraft } from "./comment-drafts";
 
 export type ChapterCommentsHandle = {
   scrollToSection: () => void;
@@ -39,7 +39,8 @@ export function ChapterCommentsSection({
   onSelectAnchoredComment,
 }: ChapterCommentsSectionProps) {
   const [resolvedOpen, setResolvedOpen] = useState(false);
-  const [body, setBody] = useState("");
+  const body = useChapterCommentDraft(scope);
+  const setBody = (next: string) => setChapterCommentDraft(scope, next);
   const addMutation = useAddComment(scope);
   const sectionRef = useRef<HTMLElement | null>(null);
   const composerRef = useRef<HTMLTextAreaElement | null>(null);
@@ -49,7 +50,6 @@ export function ChapterCommentsSection({
 
   useEffect(() => {
     setResolvedOpen(false);
-    setBody("");
   }, [scope.documentId]);
 
   useImperativeHandle(ref, () => ({
@@ -75,16 +75,6 @@ export function ChapterCommentsSection({
         title: t`Couldn't add comment`,
         detail: error,
       });
-    }
-  };
-
-  const handleKeyDown = (event: KeyboardEvent<HTMLTextAreaElement>) => {
-    if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing) {
-      event.preventDefault();
-      void submit();
-    } else if (event.key === "Escape") {
-      event.stopPropagation();
-      if (!body.trim()) composerRef.current?.blur();
     }
   };
 
@@ -156,27 +146,16 @@ export function ChapterCommentsSection({
         ) : null}
 
         {canComment ? (
-          <div className="flex items-start gap-1.5">
-            <Avatar>{viewerInitials}</Avatar>
-            <textarea
-              ref={composerRef}
-              rows={1}
-              value={body}
-              onChange={(event) => setBody(event.target.value)}
-              onKeyDown={handleKeyDown}
-              placeholder={t`Comment on this chapter`}
-              disabled={addMutation.isPending}
-              className="min-w-0 flex-1 resize-none bg-transparent py-1 text-xs leading-relaxed text-foreground [field-sizing:content] placeholder:text-muted-foreground focus:outline-none"
-            />
-            <IconButton
-              size="xs"
-              label={t`Comment`}
-              disabled={addMutation.isPending || !body.trim()}
-              onClick={() => void submit()}
-            >
-              <ArrowUp className="size-3.5" aria-hidden />
-            </IconButton>
-          </div>
+          <CommentComposer
+            ref={composerRef}
+            leading={<Avatar>{viewerInitials}</Avatar>}
+            value={body}
+            onChange={setBody}
+            onSubmit={submit}
+            placeholder={t`Comment on this chapter`}
+            submitLabel={t`Comment`}
+            disabled={addMutation.isPending}
+          />
         ) : null}
       </div>
     </section>

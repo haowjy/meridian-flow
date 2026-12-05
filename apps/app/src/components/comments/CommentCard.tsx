@@ -1,8 +1,7 @@
 import { t } from "@lingui/core/macro";
 import { Trans } from "@lingui/react/macro";
-import { ArrowUp, Bot, Check, Reply, Trash2 } from "lucide-react";
+import { Bot, Check, Reply, Trash2 } from "lucide-react";
 import {
-  type KeyboardEvent,
   type MouseEvent,
   type ReactNode,
   useEffect,
@@ -17,6 +16,7 @@ import { IconButton } from "@/components/ui/icon-button";
 import { role } from "@/components/ui/roles";
 import { formatRelativeTime } from "@/lib/date-groups";
 import { cn } from "@/lib/utils";
+import { CommentComposer } from "./CommentComposer";
 
 export type CommentCardReply = {
   id?: string;
@@ -49,6 +49,8 @@ export type CommentCardProps = {
   layout?: CommentCardLayout;
   isPending?: boolean;
   openReplySignal?: number;
+  replyDraft?: string;
+  onReplyDraftChange?: (draft: string) => void;
   onReply?: (body: string) => Promise<void> | void;
   onToggleStatus?: () => void;
   onDelete?: () => void;
@@ -105,6 +107,8 @@ export function CommentCard({
   layout = "card",
   isPending = false,
   openReplySignal,
+  replyDraft: controlledReplyDraft,
+  onReplyDraftChange,
   onReply,
   onToggleStatus,
   onDelete,
@@ -113,8 +117,10 @@ export function CommentCard({
   onMouseLeave,
   className,
 }: CommentCardProps) {
-  const [replyDraft, setReplyDraft] = useState("");
-  const [replyOpen, setReplyOpen] = useState(false);
+  const [uncontrolledReplyDraft, setUncontrolledReplyDraft] = useState("");
+  const replyDraft = controlledReplyDraft ?? uncontrolledReplyDraft;
+  const setReplyDraft = onReplyDraftChange ?? setUncontrolledReplyDraft;
+  const [replyOpen, setReplyOpen] = useState(() => Boolean(controlledReplyDraft?.trim()));
   const [submitting, setSubmitting] = useState(false);
   const replyInputRef = useRef<HTMLTextAreaElement | null>(null);
 
@@ -134,8 +140,9 @@ export function CommentCard({
   const compact = layout !== "card";
   const framed = layout !== "row";
   const margin = layout === "margin";
-  // A selected margin card always offers its reply line (Notion); rows open it from Reply.
-  const showReplyBox = replyOpen || (margin && active);
+  // A selected margin card always offers its reply line (Notion); rows open it from Reply
+  // (or stay open while a reply draft is in progress).
+  const showReplyBox = replyOpen || Boolean(replyDraft.trim()) || (margin && active);
   // At rest a margin or row comment shows one line ending in "more" (Notion); a
   // selected margin card, or a row the writer expanded, shows everything.
   const [expanded, setExpanded] = useState(false);
@@ -157,16 +164,27 @@ export function CommentCard({
     }
   };
 
-  const handleReplyKeyDown = (event: KeyboardEvent<HTMLTextAreaElement>) => {
-    if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing) {
-      event.preventDefault();
-      void submitReply();
-    } else if (event.key === "Escape") {
-      event.stopPropagation();
-      setReplyOpen(false);
-      replyInputRef.current?.blur();
-    }
-  };
+  const replyComposer = (
+    <CommentComposer
+      ref={replyInputRef}
+      leading={
+        <span className="hidden @[180px]/comment:inline-flex">
+          <Avatar>{viewerInitials ?? "?"}</Avatar>
+        </span>
+      }
+      value={replyDraft}
+      onChange={setReplyDraft}
+      onSubmit={submitReply}
+      onCloseEmpty={() => {
+        setReplyOpen(false);
+        replyInputRef.current?.blur();
+      }}
+      onDismissEmpty={() => setReplyOpen(false)}
+      placeholder={t`Reply…`}
+      submitLabel={t`Reply`}
+      disabled={submitting}
+    />
+  );
 
   const interactive = Boolean(onClick);
   const handleCardClick = interactive
@@ -241,7 +259,7 @@ export function CommentCard({
       onMouseEnter={onMouseEnter}
       onMouseLeave={onMouseLeave}
       className={cn(
-        "group/comment flex flex-col transition-colors",
+        "@container/comment group/comment flex flex-col transition-colors",
         !framed
           ? "gap-1.5"
           : cn(
@@ -368,32 +386,8 @@ export function CommentCard({
             )),
             ...(onReply && showReplyBox
               ? [
-                  <div key="reply-box" className="pl-[1.875rem]">
-                    <div className="flex items-start gap-1.5">
-                      <Avatar>{viewerInitials ?? "?"}</Avatar>
-                      <textarea
-                        ref={replyInputRef}
-                        rows={1}
-                        value={replyDraft}
-                        onChange={(event) => setReplyDraft(event.target.value)}
-                        onKeyDown={handleReplyKeyDown}
-                        onBlur={() => {
-                          if (!replyDraft.trim()) setReplyOpen(false);
-                        }}
-                        placeholder={t`Reply…`}
-                        disabled={submitting}
-                        className="min-w-0 flex-1 resize-none bg-transparent py-1 text-xs leading-relaxed text-foreground [field-sizing:content] placeholder:text-muted-foreground focus:outline-none"
-                      />
-                      <IconButton
-                        size="xs"
-                        label={t`Reply`}
-                        disabled={submitting || !replyDraft.trim()}
-                        onMouseDown={(event) => event.preventDefault()}
-                        onClick={() => void submitReply()}
-                      >
-                        <ArrowUp className="size-3.5" aria-hidden />
-                      </IconButton>
-                    </div>
+                  <div key="reply-box" className="@[180px]/comment:pl-[1.875rem]">
+                    {replyComposer}
                   </div>,
                 ]
               : []),
@@ -426,33 +420,7 @@ export function CommentCard({
               ))}
             </div>
           ) : null}
-          {onReply && showReplyBox ? (
-            <div className="flex items-start gap-1.5">
-              <Avatar>{viewerInitials ?? "?"}</Avatar>
-              <textarea
-                ref={replyInputRef}
-                rows={1}
-                value={replyDraft}
-                onChange={(event) => setReplyDraft(event.target.value)}
-                onKeyDown={handleReplyKeyDown}
-                onBlur={() => {
-                  if (!replyDraft.trim()) setReplyOpen(false);
-                }}
-                placeholder={t`Reply…`}
-                disabled={submitting}
-                className="min-w-0 flex-1 resize-none bg-transparent py-1 text-xs leading-relaxed text-foreground [field-sizing:content] placeholder:text-muted-foreground focus:outline-none"
-              />
-              <IconButton
-                size="xs"
-                label={t`Reply`}
-                disabled={submitting || !replyDraft.trim()}
-                onMouseDown={(event) => event.preventDefault()}
-                onClick={() => void submitReply()}
-              >
-                <ArrowUp className="size-3.5" aria-hidden />
-              </IconButton>
-            </div>
-          ) : null}
+          {onReply && showReplyBox ? replyComposer : null}
         </>
       )}
     </article>

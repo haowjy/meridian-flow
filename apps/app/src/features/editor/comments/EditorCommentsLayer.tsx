@@ -1,9 +1,7 @@
 import { plural, t } from "@lingui/core/macro";
 import type { RemoveCommentResult, WritingCommentThread } from "@meridian/contracts/comments";
 import type { Editor } from "@tiptap/core";
-import { ArrowUp } from "lucide-react";
 import {
-  type KeyboardEvent,
   type RefObject,
   useEffect,
   useLayoutEffect,
@@ -14,7 +12,7 @@ import {
 } from "react";
 import { type CommentScope, useAddComment } from "@/client/query/useComments";
 import { notifyFailure } from "@/components/app/failure-toast";
-import { IconButton } from "@/components/ui/icon-button";
+import { CommentComposer } from "@/components/comments/CommentComposer";
 import {
   classifyLinkKind,
   commentDocumentIdOf,
@@ -33,6 +31,7 @@ import {
   commentColumnMetrics,
 } from "../editor-column";
 import { CommentThreadCard } from "./CommentThreadCard";
+import { type NewCommentDraft, updateNewCommentDraftBody } from "./comment-drafts";
 import type { CapturedCommentSelection } from "./selection-range";
 import { COMMENT_ANCHOR, useCommentAnchors } from "./useCommentAnchors";
 
@@ -60,7 +59,7 @@ type EditorCommentsLayerProps = {
   marginState: CommentMarginState;
   onUnfoldMargin: () => void;
   canComment: boolean;
-  composer: CapturedCommentSelection | null;
+  composer: NewCommentDraft | null;
   onCloseComposer: () => void;
   replyRequest: ReplyFocusRequest | null;
   onClearReplyRequest: () => void;
@@ -147,14 +146,37 @@ export function EditorCommentsLayer({
     [anchors, commentById],
   );
 
+  // Recompute the draft composer's anchor in this pane's coordinates (e.g. after switching Write ↔ Chat).
+  const composerCoords = useMemo(() => {
+    void containerWidth;
+    void proseRight;
+    if (!composer) return null;
+    const { selection } = composer;
+    const scroll = scrollRef.current;
+    if (!scroll || editor.isDestroyed) return selection;
+    const pos = Math.min(selection.from, editor.state.doc.content.size);
+    try {
+      const rect = scroll.getBoundingClientRect();
+      const coords = editor.view.coordsAtPos(pos);
+      return {
+        ...selection,
+        anchorTop: Math.max(0, coords.top - rect.top + scroll.scrollTop),
+        top: Math.max(0, coords.bottom - rect.top + scroll.scrollTop + 8),
+        left: Math.max(0, coords.left - rect.left + scroll.scrollLeft),
+      };
+    } catch {
+      return selection;
+    }
+  }, [composer, containerWidth, proseRight, editor, scrollRef]);
+
   const marginStack = useMemo(
     () =>
-      composer
-        ? [...marginAnchors, { id: NEW_COMMENT_ID, top: composer.anchorTop }].sort(
+      composerCoords
+        ? [...marginAnchors, { id: NEW_COMMENT_ID, top: composerCoords.anchorTop }].sort(
             (left, right) => left.top - right.top,
           )
         : marginAnchors,
-    [marginAnchors, composer],
+    [marginAnchors, composerCoords],
   );
 
   const showOpenMargin = marginState === "open" && proseRight > 0;
@@ -228,7 +250,7 @@ export function EditorCommentsLayer({
     <NewCommentCard
       editor={editor}
       scope={scope}
-      selection={composer}
+      draft={composer}
       onClose={() => {
         onCloseComposer();
         editor.view.focus();
@@ -328,14 +350,14 @@ export function EditorCommentsLayer({
         : null}
 
       {/* One mount for the new-comment box in both margin states, so folding never drops a draft. */}
-      {composer ? (
+      {composer && composerCoords ? (
         <div
           key={NEW_COMMENT_ID}
           data-margin-comment={showOpenMargin ? NEW_COMMENT_ID : undefined}
           style={
             showOpenMargin
               ? { top: composerTop, left: marginLeft, width: cardWidth }
-              : floatingComposerPosition(composer, containerWidth)
+              : floatingComposerPosition(composerCoords, containerWidth)
           }
           className={cn(
             "pointer-events-auto absolute",
@@ -363,31 +385,34 @@ function floatingComposerPosition(selection: CapturedCommentSelection, container
 function NewCommentCard({
   editor,
   scope,
-  selection,
+  draft,
   onClose,
   onDismiss,
   onDone,
 }: {
   editor: Editor;
   scope: CommentScope;
-  selection: CapturedCommentSelection;
-  /** Escape: close and put the caret back in the text. */
+  draft: NewCommentDraft;
+  /** Escape while empty: close and put the caret back in the text. */
   onClose: () => void;
   /** Clicked away while empty: close without taking focus back. */
   onDismiss: () => void;
   onDone: (commentId: string) => void;
 }) {
-  const [body, setBody] = useState("");
+  const { body, selection } = draft;
   const addMutation = useAddComment(scope);
   const textareaRef = useRef<HTMLTextAreaElement | null>(null);
-  const [focused, setFocused] = useState(true);
+  const [focused, setFocused] = useState(() => !body);
   // While focused, an open layer keeps the right-click menu closing behind this box from handing the caret
   // back to the prose. Closed once blurred, so Escape elsewhere doesn't discard a kept draft.
-  useChromeLayer(editor, { id: "comment-composer", open: focused, close: onClose });
-
-  useEffect(() => {
-    textareaRef.current?.focus();
-  }, []);
+  useChromeLayer(editor, {
+    id: "comment-composer",
+    open: focused,
+    close: () => {
+      if (!body.trim()) onClose();
+      else textareaRef.current?.blur();
+    },
+  });
 
   const submit = async () => {
     const trimmed = body.trim();
@@ -408,46 +433,27 @@ function NewCommentCard({
     }
   };
 
-  const handleKeyDown = (event: KeyboardEvent<HTMLTextAreaElement>) => {
-    if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing) {
-      event.preventDefault();
-      void submit();
-    } else if (event.key === "Escape") {
-      event.preventDefault();
-      onClose();
-    }
-  };
-
   return (
     <div
       role="dialog"
       aria-label={t`New comment`}
-      className="flex items-start gap-1 rounded-lg border border-border-subtle bg-card py-1.5 pr-1.5 pl-3 shadow-float"
+      className="rounded-lg border border-border-subtle bg-card py-1.5 pr-1.5 pl-3 shadow-float"
     >
-      <textarea
+      <CommentComposer
         ref={textareaRef}
-        rows={1}
         value={body}
-        onChange={(event) => setBody(event.target.value)}
-        onKeyDown={handleKeyDown}
+        onChange={(next) => updateNewCommentDraftBody(scope, next)}
+        onSubmit={submit}
+        onCloseEmpty={onClose}
+        onDismissEmpty={onDismiss}
         onFocus={() => setFocused(true)}
-        onBlur={() => {
-          setFocused(false);
-          if (!body.trim()) onDismiss();
-        }}
+        onBlur={() => setFocused(false)}
         placeholder={t`Add a comment…`}
+        submitLabel={t`Comment`}
         disabled={addMutation.isPending}
-        className="min-w-0 flex-1 resize-none bg-transparent py-1 text-xs leading-relaxed text-foreground [field-sizing:content] placeholder:text-muted-foreground focus:outline-none"
+        autoFocus={!body}
+        className="gap-1"
       />
-      <IconButton
-        size="xs"
-        label={t`Comment`}
-        disabled={addMutation.isPending || !body.trim()}
-        onMouseDown={(event) => event.preventDefault()}
-        onClick={() => void submit()}
-      >
-        <ArrowUp className="size-3.5" aria-hidden />
-      </IconButton>
     </div>
   );
 }
