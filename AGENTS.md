@@ -85,7 +85,7 @@ To try a gateway change here before it is published, follow [the package's AGENT
 
 **Diagrams stay current.** The [architecture map](.context/system-architecture/README.md)
 draws the system, the code, the writer journeys and the import rules; each state
-machine is drawn in a `state-machines.md` beside its code, listed in
+machine is drawn beside its code, listed in
 [the index](.context/state-machines/index.md). A change that adds, removes or moves something
 the map names, changes a writer journey, or changes a machine's states or transitions updates
 its diagram in the same commit. `pnpm atlas` starts the local viewer; `pnpm check:atlas`
@@ -101,8 +101,8 @@ would break silently, at the line it guards. No file headers, no decision ids.
 **`.context/` pages pass the same test.** They hold what the code can't show: rules and
 decisions with their reason, invariants several files rely on, hidden constraints, state-machine
 diagrams and QA probes. They never narrate what the code does, restate its types or tell its
-history: that text goes stale with the next change and misleads the reader who trusts it. Deferred
-work goes in issues, not TODO files. When the owner asks how something works, build an explainer
+history: that text goes stale with the next change and misleads the reader who trusts it.
+When the owner asks how something works, build an explainer
 from the current code in the docs repo's `explainers/<topic>/` that shows more than it tells:
 screenshots of the running app with callouts pointing at the parts, short videos of it working,
 diagrams, and only the words each picture needs, stamped with the commit it describes. Explainers are for people: never treat one as a source.
@@ -134,8 +134,10 @@ and Vitest details:
 [tools/ci/README.md](tools/ci/README.md).
 
 Keep no new test the user didn't ask for (`/testing`); propose one with the risk it guards.
-A test you keep asserts what the code produces, not mocks or call counts. Prefer probes
-in `.context/qa/` beside their code, indexed in [docs/qa](docs/qa/README.md). A `.context/` page that
+A test you keep asserts what the code produces, not mocks or call counts. See the [QA tooling rules](tools/qa/AGENTS.md) for runnable checks. To reach a QA state, use a
+`./mf seed` scenario. Only browser checks stay
+as short notes in `.context/qa/` beside their code, indexed in [docs/qa](docs/qa/README.md).
+A `.context/` page that
 records a redesignable decision may name the tests that pin it; change the decision, change
 those tests.
 
@@ -151,7 +153,8 @@ the prober's browser run happen once on the integration branch, not per piece; h
 integration PR for the owner's go-ahead, hosted with `pnpm dev --tailscale` when there is UI to
 try.
 
-Before any merge into `main`, `pnpm check` is green on the final commit, a reviewer (another model
+Before any merge into `main`, `pnpm check` (including `pnpm check:context` for guide references
+and Markdown links) is green on the final commit, a reviewer (another model
 or the owner) has approved it, the prober's browser run is done where "Debug with `./mf`" asks for
 one, the regressions the change could cause are exercised on the real system (`/testing`), and the
 PR body is reread against the final diff with evidence from that commit. Changes to the database,

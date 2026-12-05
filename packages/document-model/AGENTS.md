@@ -16,8 +16,7 @@ Shared Loro document shape. No ProseMirror at runtime; callers supply a
 - Free every `RoomDocs` copy you create, after destroying any editor. Keep Loro
   handles in `scoped`, `inText` or `inMap`; they are WASM allocations, as are
   vectors and cursors. Store versions and cursor bytes as plain values. Run
-  the [two-editors probe](../loro-prosemirror/.context/qa/two-editors.md) with
-  `HANDLES=1` when touching a handle path.
+  `HANDLES=1 pnpm test:probes two-editors` when touching a handle path.
 - Read through `StructureView` and the normalizer. Never read override maps or
   text deltas to decide what shows. Write structure through `StructureWriter`
   and shown text through `replaceText` and `writableText` (the latter notifies
@@ -54,5 +53,4 @@ Shared Loro document shape. No ProseMirror at runtime; callers supply a
   Late unread draft writes can reopen the whole discarded change. See
   [draft text and discarded changes](.context/state-machines.md).
 
-[Round-trip probe](../loro-prosemirror/.context/qa/round-trip.md) ·
-[Block changes fuzz](../loro-prosemirror/.context/qa/block-changes-fuzz.md)
+Changing the document shape or change groups? Run `pnpm test:probes round-trip block-changes-fuzz`.

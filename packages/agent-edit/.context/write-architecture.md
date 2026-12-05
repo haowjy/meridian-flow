@@ -36,10 +36,15 @@ Markdown. For the host and result seams see [port contracts](port-contracts.md).
   editor of the adjacent kept word, defaulting to the following space.
   Read editor IDs on the planning view. Keeping the space attached to deleted
   words can make the writer's subsequent Ctrl+Z glue two surviving words.
-- Comments and other non-Markdown marks follow word correspondence, not
-  splice boundaries. Kept words keep their marks; replaced words inherit by
-  order; deleted words take theirs away. Never overwrite attributes absent
-  from the codec round trip, such as an in-flight upload token.
+- Marks absent from the active codec's wire format follow word correspondence,
+  not splice boundaries: kept words keep their marks, replaced words inherit
+  by order, and deleted words take theirs away. Markdown comment links use the
+  same correspondence when omitted from a rewrite, even though the codec
+  serializes them. Classify the scoped target, not just the stored href. An
+  explicit link wins over a carried link on the same words because Markdown
+  links cannot nest. Never overwrite attributes absent from the codec round
+  trip, such as an in-flight upload token.
+  [Lowering probe](../../../tools/qa/probes/lowering/lowering.md).
 - Preserve IDs on kept nodes and assign fresh IDs to inserts and copies.
   Reserializing an existing document from equivalent Markdown loses CRDT
   identity and is not a merge strategy.

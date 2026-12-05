@@ -130,8 +130,9 @@
      - Tests: each test added, changed or deleted, with the risk it protects or
        why deleting it is safe (AGENTS.md, Build and test).
      - Not exercised: what you didn't run, and why.
-     - Gates: the commands, in one line. `pnpm check` includes `pnpm check:atlas`. Name the manual CI dispatch and the full
-       `test:db` / `test:probes` / smoke commands when the change needed them. -->
+     - Gates: the commands, in one line. `pnpm check` includes `pnpm check:atlas` and `pnpm check:context`.
+       Name the manual CI dispatch, `pnpm test:db`, `pnpm test:probes`, and smoke commands when needed.
+       List probes run separately on an owned mock stack. -->
 
 - Browser:
 - Model:

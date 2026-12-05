@@ -1,5 +1,7 @@
 # Submission failure windows
 
+Start with `./mf seed tools/mf/fixtures/chat-timing.json` on a mock stack.
+
 On an owned mock stack, use a one-shot page fetch wrapper against the thread create or message admission POST:
 
 - Hold create before dispatch, then send again from the addressed chat. Only create is sent until released; admitted writer turns retain send order. Repeat from an independent tab to check takeover.

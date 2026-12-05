@@ -3,6 +3,7 @@
   "compilerOptions": {
     "allowImportingTsExtensions": true,
     "declaration": false,
+    "allowJs": true,
     "paths": {
       "@meridian/contracts/*": ["../../packages/contracts/src/*"]
     }

@@ -9,6 +9,7 @@ import type {
 } from "@meridian/markup";
 export interface AgentEditCodec {
   readonly markup: MarkupCodec;
+  readonly links: DocumentLinkScope;
 
   parse(content: string, options?: ParseOptions): ParsedContent;
   parseWithSpans(content: string, options?: ParseOptions): ParsedContentWithSpans;
@@ -40,6 +41,7 @@ export function createAgentEditCodecFactory(markup: MarkupCodec): AgentEditCodec
 function agentEditCodecForScope(markup: MarkupCodec, links: DocumentLinkScope): AgentEditCodec {
   return {
     markup,
+    links,
     parse: (content, options) => markup.parse(content, options),
     parseWithSpans: (content, options) => markup.parseWithSpans(content, options),
     serialize: (blocks) => markup.serialize(blocks, links),

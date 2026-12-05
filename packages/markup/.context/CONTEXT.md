@@ -100,8 +100,9 @@ break-only paragraph won't round-trip.
 Adjacent overlapping emphasis runs need distinct delimiters rather than fused
 punctuation. Recheck strike edge encoding when `mdast-util-to-markdown`
 changes: it follows that package's private attention encoding. Code spans
-remain the innermost mark; formatting and links wrap them. Comments do not
-create wire runs.
+remain the innermost mark; formatting and links wrap them. The legacy
+`comment` mark does not create wire runs; links to `.comments/` files serialize
+as ordinary links.
 
 ## Links
 

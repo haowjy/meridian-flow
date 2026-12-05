@@ -5,3 +5,5 @@ pre-commit:
       run: pnpm biome check --staged --no-errors-on-unmatched
     typecheck:
       run: pnpm typecheck:staged
+    context:
+      run: node tools/ci/check-context.mjs --remind || true

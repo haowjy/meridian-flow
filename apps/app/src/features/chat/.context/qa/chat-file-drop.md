@@ -1,6 +1,6 @@
 # Native file drops on chat
 
-Headless Chromium cannot start an OS drag, and a synthetic `DragEvent` carries no
+Run `./mf seed tools/mf/fixtures/chat-timing.json`. Headless Chromium cannot start an OS drag, and a synthetic `DragEvent` carries no
 real files or folders. Send a native one over CDP instead: connect to the page
 target (`agent-browser get cdp-url`, then the target's `webSocketDebuggerUrl`)
 and call `Input.dispatchDragEvent` with `type` `dragEnter`, `dragOver` and `drop`

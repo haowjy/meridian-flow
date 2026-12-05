@@ -1,0 +1,74 @@
+{
+  "overwrite": true,
+  "works": ["QA Draft", "QA Other"],
+  "docs": [
+    {
+      "uri": "manuscript/QA Draft/Chapter",
+      "text": "# Chapter\n\nAlpha.\n\nBeta.\n\nGamma."
+    },
+    {
+      "uri": ".meridian/scratch/Remote Folder/Seed",
+      "text": "Seed",
+      "work": "QA Draft"
+    },
+    {
+      "uri": "manuscript/QA Draft/Other",
+      "text": "The square was empty."
+    }
+  ],
+  "threads": [
+    {
+      "title": "Draft writer",
+      "work": "QA Draft",
+      "writeMode": "draft",
+      "messages": [
+        {
+          "text": "Revise the paragraph.",
+          "mock": [
+            {
+              "toolCalls": [
+                {
+                  "name": "read",
+                  "args": {
+                    "path": "manuscript/QA Draft/Chapter"
+                  }
+                }
+              ]
+            },
+            {
+              "toolCalls": [
+                {
+                  "name": "edit",
+                  "args": {
+                    "path": "manuscript/QA Draft/Chapter",
+                    "edits": [
+                      {
+                        "oldText": "Alpha.\n\nBeta.\n\nGamma.",
+                        "newText": "Red.\n\nBeta.\n\nBlue."
+                      }
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "text": "Revised."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "title": "Draft observer",
+      "work": "QA Draft",
+      "writeMode": "draft"
+    },
+    {
+      "title": "Other Work",
+      "work": "QA Other"
+    },
+    {
+      "title": "No Work"
+    }
+  ]
+}

@@ -3,37 +3,7 @@
 Run four cells in auto-apply and Draft mode. `./mf` sets up and reads back the
 documents; `agent-browser` drives the writer's typing.
 
-## Stack and seed
-
-```bash
-MODEL_PROVIDER=mock pnpm dev
-pnpm dev:urls
-P=$(./mf project default --json | jq -r .projectId)
-```
-
-Use this fixture as `chapter.md` with `--text @chapter.md`:
-
-```markdown
-# Chapter
-
-Paragraph A stood at the gate.
-
-Paragraph B waited by the river.
-
-Paragraph C held the forest.
-
-Paragraph D kept two clocks.
-
-Paragraph E watched the hawk.
-```
-
-Create one document for each cell and mode with `./mf doc put`, create one Work
-with `POST /api/projects/$P/works` (body `{"commandId": <uuid>, "name": ...}`), and create one direct and one Draft chat per
-cell. The Draft chats use `workId` and `aiWriteMode: "draft"`. Read each
-document once on its chat to learn the hashes for heading, A, B, C, D, and E.
-Prime each Draft document with a write to paragraph A so the Work's draft holds a change;
-get the `itemKey` (`<draftId>:<documentId>`) from `GET /api/projects/$P/drafts?draft=<the Work's draftId>` and open
-`/p/<P>/editor/manuscript/<document>?item=<itemKey>`.
+Run `./mf seed tools/mf/fixtures/draft-review.json` on an owned mock stack. It creates four Direct chats, four Draft chats, and a pending draft edit in each Draft cell. Use the returned IDs to open the matching review before typing.
 
 ## Each cell
 

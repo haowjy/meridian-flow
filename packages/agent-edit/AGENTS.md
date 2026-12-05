@@ -24,6 +24,8 @@ package owns no Postgres, routes, auth or Project/Work concepts.
   reached a room.
 - Reporting is best-effort and never changes what a save keeps.
 - Attribution comes from the host per interaction, never from session-lifetime snapshots.
-- `./diff` loads in the browser and imports no host code.
+- `@meridian/agent-edit/diff` loads in the browser and imports no host code.
 
 Contracts and architecture: [.context/CONTEXT.md](.context/CONTEXT.md).
+
+Changing document writes or review grouping? Run `pnpm test:probes loro-write lowering change-grouping`.

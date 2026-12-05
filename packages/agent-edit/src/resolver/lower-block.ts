@@ -1,6 +1,6 @@
+import type { MarkupCodec } from "@meridian/markup";
 import { DIFF_DELETE, DIFF_EQUAL } from "@sanity/diff-match-patch";
 import { Fragment, Mark } from "prosemirror-model";
-import type { AgentEditCodec } from "../codec-adapter.js";
 import type { Block } from "../codec-types.js";
 import { correspond } from "../diff/correspond.js";
 import { diffKeys, segmentText, wordDiff } from "../diff/tokens.js";
@@ -15,18 +15,10 @@ interface Hunk {
   end: number;
 }
 
-export interface Where {
-  body: string;
-  open: string;
-}
-
-export interface ShownBy {
-  codec: AgentEditCodec;
-  place: () => Where;
-}
-
 interface Walk {
-  shownBy?: ShownBy;
+  markup: MarkupCodec;
+  carryLink?: (attrs: Mark["attrs"]) => boolean;
+  showing?: () => { body: string; open: string };
   editors?: (path: readonly number[]) => EditorOf;
   shown?: Block;
   windows: Map<string, [TextWindow[], TextWindow[]]> | null;
@@ -38,13 +30,17 @@ export function lowerBlock(
   after: Block,
   options: {
     placed?: [TextWindow[] | undefined, TextWindow[] | undefined] | null;
-    shownBy?: ShownBy;
+    markup: MarkupCodec;
+    carryLink?: Walk["carryLink"];
+    showing?: Walk["showing"];
     editors?: (path: readonly number[]) => EditorOf;
-  } = {},
+  },
 ): EditOp[] {
-  const { placed, shownBy, editors } = options;
+  const { placed, markup, carryLink, showing, editors } = options;
   const walk: Walk = {
-    shownBy,
+    markup,
+    carryLink,
+    showing,
     editors,
     windows: placed?.[0] && placed[1] ? unitWindows(before, after, placed[0], placed[1]) : null,
     ops: [],
@@ -55,7 +51,7 @@ export function lowerBlock(
 
 function lowerNode(walk: Walk, before: Block, after: Block, path: readonly number[]): void {
   if (before.eq(after)) return;
-  const attrs = changedAttrs(before, after, walk.shownBy && (() => shownNode(walk, path)));
+  const attrs = changedAttrs(before, after, walk.showing && (() => shownNode(walk, path)));
   if (Object.keys(attrs).length > 0) walk.ops.push({ kind: "attrs", path, attrs });
   if (before.isTextblock) {
     lowerTextblock(walk, before, after, path);
@@ -126,9 +122,9 @@ function changedAttrs(
 }
 
 function shownNode(walk: Walk, path: readonly number[]): Block | null {
-  if (!walk.shown && walk.shownBy) {
-    const { body, open } = walk.shownBy.place();
-    walk.shown = walk.shownBy.codec.parse(body, { within: open }).blocks.at(-1);
+  if (!walk.shown && walk.showing) {
+    const { body, open } = walk.showing();
+    walk.shown = walk.markup.parse(body, { within: open }).blocks.at(-1);
   }
   let node: Block | null | undefined = walk.shown;
   for (const index of path) node = node?.maybeChild(index);
@@ -144,14 +140,20 @@ function shownAtom(walk: Walk, path: readonly number[], ordinal: number): Block 
 }
 
 function lowerTextblock(walk: Walk, before: Block, after: Block, path: readonly number[]): void {
-  const text = lowerText(before, after, walk.windows?.get(path.join("/")), walk.editors?.(path));
+  const text = lowerText(
+    before,
+    after,
+    walk,
+    walk.windows?.get(path.join("/")),
+    walk.editors?.(path),
+  );
   if (text.splices.length + text.formats.length > 0)
     walk.ops.push({ kind: "text", path, splices: text.splices, formats: text.formats });
   for (const { unit, modelUnit, ordinal } of text.kept) {
     const was = before.nodeAt(unit);
     const now = after.nodeAt(modelUnit);
     if (!was || !now) continue;
-    const attrs = changedAttrs(was, now, walk.shownBy && (() => shownAtom(walk, path, ordinal)));
+    const attrs = changedAttrs(was, now, walk.showing && (() => shownAtom(walk, path, ordinal)));
     if (Object.keys(attrs).length > 0) walk.ops.push({ kind: "attrs", path, attrs, unit });
   }
 }
@@ -191,6 +193,7 @@ function unitStrings(before: Block, after: Block) {
 function lowerText(
   before: Block,
   after: Block,
+  walk: Walk,
   placed: [TextWindow[], TextWindow[]] | undefined,
   editorOf: EditorOf | undefined,
 ): LoweredText {
@@ -226,7 +229,7 @@ function lowerText(
 
   hunks = hunks.filter((hunk) => hunk.from < hunk.to || hunk.at < hunk.end);
   slideAtomInserts(hunks, a, b, isAtom);
-  return textOps(before, after, hunks, changes, a, b);
+  return textOps(before, after, hunks, changes, a, b, walk);
 }
 
 function textOps(
@@ -236,14 +239,30 @@ function textOps(
   changes: readonly Hunk[],
   a: string,
   b: string,
+  { markup: { serializableMarks }, carryLink }: Walk,
 ): LoweredText {
   const marksA = unitMarks(before);
-  const marksB = unitMarks(after);
-  const carried = carriedMarks(a, b, marksA, changes);
+  const carried = carriedMarks(
+    a,
+    b,
+    marksA,
+    changes,
+    (mark) =>
+      !serializableMarks.has(mark.type.name) ||
+      (mark.type.name === "link" && carryLink?.(mark.attrs) === true),
+  );
+  const marksB = unitMarks(after).map((written, unit) => {
+    if (written === null) return null;
+    return carried[unit].reduce(
+      (set, mark) =>
+        mark.type.name === "link" && mark.type.isInSet(written) ? set : mark.addToSet(set),
+      written,
+    );
+  });
   const names = new Set<string>();
   for (const marks of [...marksA, ...marksB])
     for (const mark of marks ?? [])
-      if (mark.type.spec.markdown !== false) names.add(mark.type.name);
+      if (serializableMarks.has(mark.type.name)) names.add(mark.type.name);
   const value = (marks: readonly Mark[], key: string) => {
     const mark = marks.find((candidate) => candidate.type.name === key);
     return mark ? JSON.stringify(mark.attrs) : null;
@@ -288,7 +307,7 @@ function textOps(
       }
     }
     if (hunk === last) break;
-    splices.push({ from: hunk.from, to: hunk.to, content: newText(after, hunk, carried) });
+    splices.push({ from: hunk.from, to: hunk.to, content: newText(after, hunk, marksB) });
     for (let unit = hunk.from; unit < hunk.to; unit += 1) if (marksA[unit] === null) ordinal += 1;
     base = hunk.to;
     model = hunk.end;
@@ -296,7 +315,7 @@ function textOps(
   return { splices, formats, kept };
 }
 
-function newText(after: Block, { at, end }: Hunk, carried: ReadonlyArray<readonly Mark[]>) {
+function newText(after: Block, { at, end }: Hunk, desired: Marks) {
   const nodes: Block[] = [];
   let unit = at;
   after.content.cut(at, end).forEach((node) => {
@@ -304,10 +323,9 @@ function newText(after: Block, { at, end }: Hunk, carried: ReadonlyArray<readonl
     if (!node.isText) nodes.push(node);
     else
       for (let from = 0, to = 1; to <= size; to += 1) {
-        const marks = carried[unit + from];
-        if (to < size && Mark.sameSet(carried[unit + to], marks)) continue;
-        const own = marks.reduce((set, mark) => mark.addToSet(set), node.marks);
-        nodes.push(node.cut(from, to).mark(own));
+        const marks = desired[unit + from] ?? Mark.none;
+        if (to < size && Mark.sameSet(desired[unit + to] ?? Mark.none, marks)) continue;
+        nodes.push(node.cut(from, to).mark(marks));
         from = to;
       }
     unit += size;
@@ -394,10 +412,19 @@ function carriedMarks(
   b: string,
   marks: Marks,
   changes: readonly Hunk[],
+  carry: (mark: Mark) => boolean,
 ): Array<readonly Mark[]> {
   const none: readonly Mark[] = [];
-  const hidden = (unit: number) =>
-    marks[unit]?.filter((mark) => mark.type.spec.markdown === false) ?? none;
+  const byRun = new Map<readonly Mark[], readonly Mark[]>();
+  const carried = (unit: number) => {
+    const run = marks[unit];
+    if (!run?.length) return none;
+    const cached = byRun.get(run);
+    if (cached) return cached;
+    const selected = run.filter(carry);
+    byRun.set(run, selected);
+    return selected;
+  };
   const out: Array<readonly Mark[]> = new Array(b.length);
   const both = (x: readonly Mark[], y: readonly Mark[]) => x.filter((mark) => mark.isInSet(y));
   let base = 0;
@@ -406,7 +433,7 @@ function carriedMarks(
     ...changes,
     { from: a.length, to: a.length, at: b.length, end: b.length },
   ]) {
-    while (model < change.at) out[model++] = hidden(base++);
+    while (model < change.at) out[model++] = carried(base++);
     const olds = wordsIn(a, change.from, change.to);
     const news = wordsIn(b, change.at, change.end);
     const sources: number[][] = news.map(() => []);
@@ -421,7 +448,7 @@ function carriedMarks(
       let set = none;
       for (const i of sources[j])
         for (let unit = olds[i].from; unit < olds[i].to; unit += 1)
-          for (const mark of hidden(unit)) set = mark.addToSet(set);
+          for (const mark of carried(unit)) set = mark.addToSet(set);
       for (let unit = word.from; unit < word.to; unit += 1) out[unit] = set;
     }
     for (let j = 0; j <= news.length; j += 1) {
@@ -429,14 +456,14 @@ function carriedMarks(
       const gapTo = j < news.length ? news[j].from : change.end;
       if (gapFrom === gapTo) continue;
       const left = gapFrom > 0 ? out[gapFrom - 1] : none;
-      const right = j < news.length ? out[gapTo] : change.to < a.length ? hidden(change.to) : none;
+      const right = j < news.length ? out[gapTo] : change.to < a.length ? carried(change.to) : none;
       let set = both(left, right);
       const l = j > 0 ? sources[j - 1].at(-1) : -1;
       const r = j < news.length ? sources[j][0] : olds.length;
       if (l === undefined || r === undefined || l < r) {
         const oldFrom = l === undefined || l < 0 ? change.from : olds[l].to;
         const oldTo = r === undefined || r >= olds.length ? change.to : olds[r].from;
-        for (let unit = oldFrom; unit < oldTo; unit += 1) set = both(set, hidden(unit));
+        for (let unit = oldFrom; unit < oldTo; unit += 1) set = both(set, carried(unit));
       }
       for (let unit = gapFrom; unit < gapTo; unit += 1) out[unit] = set;
     }

@@ -1,0 +1,21 @@
+{
+  "overwrite": true,
+  "threads": [
+    {
+      "title": "Chat timing",
+      "messages": [
+        {
+          "text": "Set the scene.",
+          "mock": [
+            {
+              "text": "The clock struck noon."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "title": "Other chat"
+    }
+  ]
+}
