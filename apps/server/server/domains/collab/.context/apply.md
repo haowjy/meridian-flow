@@ -17,7 +17,8 @@ Applying text that links to a new file also applies that file's pending placemen
 text, including new files it links to. Only the Space lists already admitted by the
 press are eligible. Applying a target alone does not apply the edits that link to it.
 Discard leaves linked files pending unless the selection includes them; a discarded
-new file goes to Trash with its text, even if a different pending edit still links to it.
+new file goes to Trash with its text even if another pending edit links to it; applying that
+edit later leaves a link to the trashed file, shown as missing.
 
 Apply takes what is pending when it runs, not a record list frozen by the client.
 Use the press's transaction and the selected lists' write keys. Without an explicit list,

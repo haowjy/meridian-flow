@@ -1,6 +1,5 @@
 import { createHash } from "node:crypto";
 import type { LoroDocument } from "@meridian/agent-edit/integration";
-import { parseLinkRef } from "@meridian/contracts";
 import type { CommentLinkSpan, CommentRange } from "@meridian/contracts/comments";
 import type { BlockId, ShapeBlock, ShapeOp } from "@meridian/document-model";
 
@@ -89,13 +88,8 @@ export function selection(doc: LoroDocument, range?: CommentRange, passage?: str
   );
 }
 
-export function selectedLinkTargets(runs: readonly Run[]) {
-  const targets = new Set<string>();
-  for (const { link } of runs) {
-    const ref = parseLinkRef(link?.ref);
-    if (ref?.kind === "doc") targets.add(ref.documentId);
-  }
-  return targets;
+export function selectedLinkRefs(runs: readonly Run[]) {
+  return runs.flatMap(({ link }) => (link?.ref ? [link.ref] : []));
 }
 
 export function anchorSnapshot(doc: LoroDocument) {

@@ -5,7 +5,6 @@ import type { DocumentRoom } from "@meridian/contracts/protocol";
 import { loroRoomName } from "@meridian/contracts/protocol";
 import type { Database } from "@meridian/database";
 import { documents as documentsTable } from "@meridian/database/schema";
-import { shapeSchemaOf } from "@meridian/loro-prosemirror";
 import {
   buildDocumentSchema,
   COLLAB_SCHEMA_VERSION,
@@ -140,7 +139,7 @@ export function createCollabDomain(deps: CollabDomainDeps): CollabDomain {
   const eventSink = deps.eventSink ?? createNoopEventSink();
   const rooms = createPostgresDocumentRooms({
     db: deps.db,
-    shape: shapeSchemaOf(schema),
+    schema,
     eventSink,
     schemaVersion: packCollabSchemaVersion(COLLAB_SCHEMA_VERSION),
     onSaved: roomSaved,

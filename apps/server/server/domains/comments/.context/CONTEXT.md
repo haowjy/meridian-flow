@@ -4,8 +4,8 @@ The HTTP routes and the model's `comment` tool use the same service. The
 [wire contract](../../../../../../packages/contracts/src/comments.ts) uses
 UTF-16 offsets within Loro text blocks, counting an inline atom as one
 unit. Only text that can take a link is marked. Existing ordinary links
-keep their mark. The editor gets the existing comment ID when a selection hits
-a comment link; the model's `add` posts a reply to that thread instead.
+keep their mark. When a selection hits an existing comment link, both the
+editor and the model add the new text as a reply to that thread.
 
 A comment collaborator's file grant is read-only. The Space's comment
 role authorizes the service to change the comment's sidecar and the
@@ -21,12 +21,12 @@ The Space feed sends a lossy comment-read hint after a comment room saves,
 a command changes comment placement, or a saved chapter gains or loses a
 comment link. Do not infer saved ownership from an editor transaction. A
 Draft hint follows catalog visibility. It carries no thread content; every
-refetch still reads the requested view under file policy. The chapter
-list returns full threads from the selected comment rooms and takes one
-anchor snapshot of their shared holder.
+refetch still reads the requested view under file policy. The chapter list
+takes one anchor snapshot of its holder. Only a nearby comment with a matching
+`about:` needs an inbound search: a moved link beats its old `about:`.
 
-The chapter is the document that links to the comment in the selected view.
-If several link to it, the lowest document ID wins. The Live link projection
+Each chapter lists the comments it links to in the selected view. Operations
+that need one owning chapter use the lowest document ID if several link to it. The Live link projection
 narrows the search; it does not replace a Draft fork or an uncertified Live room.
 With no link, resolve the file's `about:` relative to the directory containing
 the nearest `.comments/` folder. Never re-link from `about:`.

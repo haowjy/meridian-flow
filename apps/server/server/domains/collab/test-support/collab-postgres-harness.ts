@@ -5,7 +5,6 @@ import { createAgentEditCodecFactory } from "@meridian/agent-edit/integration";
 import type { DraftId } from "@meridian/contracts";
 import type { DocumentId, ThreadId, TurnId, WorkId } from "@meridian/contracts/runtime";
 import type { Database } from "@meridian/database";
-import { shapeSchemaOf } from "@meridian/loro-prosemirror";
 import { mdxCodec, UNSCOPED_DOCUMENT_LINKS } from "@meridian/markup";
 import {
   buildDocumentSchema,
@@ -260,7 +259,7 @@ export function createHarness(db: Database, options: CollabHarnessOptions = {}) 
   const observability = createAgentEditObservabilityOptions({ eventSink });
   const rooms = createPostgresDocumentRooms({
     db,
-    shape: shapeSchemaOf(buildDocumentSchema()),
+    schema: buildDocumentSchema(),
     eventSink,
     schemaVersion: packCollabSchemaVersion(COLLAB_SCHEMA_VERSION),
   });

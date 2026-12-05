@@ -29,6 +29,7 @@ import {
 } from "@meridian/markup/comments";
 import { childrenOf, ROOT, segmentOf } from "@meridian/project-tree";
 import { and, eq } from "drizzle-orm";
+import { documentLinkTargets } from "../../shared/document-link-meanings.js";
 import {
   currentDrizzleDb,
   runAfterDrizzleCommit,
@@ -40,14 +41,7 @@ import type { FileAccess } from "../file-policy/index.js";
 import type { Outputs } from "../outputs/index.js";
 import { hasSpaceRole } from "../projects/index.js";
 import { isWritingComment, type TreeListStore, type TreeReader } from "../tree/index.js";
-import {
-  markSelection,
-  rewrap,
-  selectedLinkTargets,
-  selection,
-  snippet,
-  unwrap,
-} from "./anchors.js";
+import { markSelection, rewrap, selectedLinkRefs, selection, snippet, unwrap } from "./anchors.js";
 import { receiptAt, storeReceipt } from "./delete-receipt.js";
 import {
   type CommentActor,
@@ -127,6 +121,27 @@ export function createComments(deps: {
     return result;
   }
 
+  async function appendReply(
+    scope: Scope,
+    documentId: DocumentId,
+    input: { authorName: string; body: string },
+  ) {
+    const reply = {
+      author: input.authorName,
+      created: new Date().toISOString(),
+      body: input.body,
+    };
+    const bound = await collab.bindMarkdown({
+      holder: { documentId: documentId },
+      view: scope.destination,
+      markdown: formatCommentReply(reply),
+      parse: (codec) => parseCommentReplyForAppend(codec, reply),
+    });
+    await edit(scope, documentId, async (room) => {
+      room.insertBlocks(room.blocks().at(-1) ?? null, { blocks: [...bound.blocks] });
+    });
+  }
+
   async function findPublished(scope: CommentActor, target: string) {
     if (!isUuid(target)) return null;
     const [found] = await deps.outputs.inSpace(outputScope(scope), { target });
@@ -188,10 +203,18 @@ export function createComments(deps: {
         if (owner.storageUrl) return invalid("Comments need a text document");
         const created = await edit(scope, owner.id, async (parent) => {
           const chosen = selection(parent, input.range, input.passage);
-          for (const target of selectedLinkTargets(chosen)) {
+          const passageNotFound = !!input.passage && chosen.length === 0;
+          const targets = await documentLinkTargets(
+            tx(),
+            scope.destination,
+            selectedLinkRefs(chosen),
+          );
+          for (const target of new Set(targets.values())) {
             const linked = await access.find(scope, target);
-            if (linked && isWritingComment(linked) && (await access.check(scope, linked.id, false)))
-              return { kind: "overlap" as const, commentDocumentId: linked.id };
+            if (!linked || !isWritingComment(linked)) continue;
+            if (!(await access.check(scope, linked.id, true))) return denied();
+            await appendReply(scope, linked.id, input);
+            return { kind: "replied" as const, id: linked.id };
           }
           const { result: placed } = await deps.lists.submit({
             lists: [list(scope)],
@@ -236,7 +259,7 @@ export function createComments(deps: {
           });
           const metadata: WritingCommentMetadata = {
             creatorUserId: input.userId,
-            originalPassage: snippet(chosen) || input.passage || undefined,
+            originalPassage: snippet(chosen) || undefined,
           };
           await tx()
             .update(documents)
@@ -261,13 +284,16 @@ export function createComments(deps: {
           await edit(scope, placed.id, async (room) => {
             room.insertBlocks(room.blocks().at(-1) ?? null, { blocks: [...content.blocks] });
           });
-          return { kind: "created" as const, id: placed.id };
+          return { kind: "created" as const, id: placed.id, passageNotFound };
         });
         return { scope, created };
       });
-      if (result.created.kind === "overlap") return result.created;
-      const doc = await locate(result.scope, result.created.id, true, false);
-      return { kind: "created", comment: await detail(result.scope, doc) };
+      const {
+        scope,
+        created: { id, ...outcome },
+      } = result;
+      const doc = await locate(scope, id, true, false);
+      return { ...outcome, comment: await detail(scope, doc) };
     },
 
     async reply(
@@ -276,20 +302,7 @@ export function createComments(deps: {
       const { scope, doc } = await write(input, "reply", async () => {
         const scope = await access.open(input);
         const doc = await locate(scope, input.target, true, true);
-        const reply = {
-          author: input.authorName,
-          created: new Date().toISOString(),
-          body: input.body,
-        };
-        const bound = await collab.bindMarkdown({
-          holder: { documentId: doc.id },
-          view: scope.destination,
-          markdown: formatCommentReply(reply),
-          parse: (codec) => parseCommentReplyForAppend(codec, reply),
-        });
-        await edit(scope, doc.id, async (room) => {
-          room.insertBlocks(room.blocks().at(-1) ?? null, { blocks: [...bound.blocks] });
-        });
+        await appendReply(scope, doc.id, input);
         return { scope, doc };
       });
       return { comment: await detail(scope, doc) };

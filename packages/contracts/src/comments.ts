@@ -84,8 +84,8 @@ export type CommentReadResult = { comment: WritingCommentThread | PublishedComme
 export type WritingCommentResult = { comment: WritingCommentThread };
 
 export type AddCommentResult =
-  | { kind: "created"; comment: WritingCommentThread }
-  | { kind: "overlap"; commentDocumentId: string };
+  | { kind: "created"; comment: WritingCommentThread; passageNotFound: boolean }
+  | { kind: "replied"; comment: WritingCommentThread };
 
 export type RemoveCommentResult = {
   commentDocumentId: string;

@@ -510,9 +510,7 @@ function FloatingCommentComposer({
         ...(selection.range ? { range: selection.range } : {}),
         ...(selection.passage ? { passage: selection.passage } : {}),
       });
-      onDone(
-        result.kind === "overlap" ? result.commentDocumentId : result.comment.commentDocumentId,
-      );
+      onDone(result.comment.commentDocumentId);
     } catch (error) {
       notifyFailure({
         key: `comment-add:${scope.documentId}`,

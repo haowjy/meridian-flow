@@ -13,7 +13,6 @@ import {
   users,
 } from "@meridian/database/schema";
 import { encodeEnvelope } from "@meridian/document-model";
-import { shapeSchemaOf } from "@meridian/loro-prosemirror";
 import { mdxCodec } from "@meridian/markup";
 import { LIVE, type TreeWriter } from "@meridian/project-tree";
 import {
@@ -77,7 +76,7 @@ describe("durable document derivations", () => {
   const schema = buildDocumentSchema();
   const rooms = createPostgresDocumentRooms({
     db,
-    shape: shapeSchemaOf(schema),
+    schema,
     eventSink: createNoopEventSink(),
     schemaVersion: packCollabSchemaVersion(COLLAB_SCHEMA_VERSION),
   });

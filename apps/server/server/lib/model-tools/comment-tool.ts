@@ -79,14 +79,12 @@ export const createCommentHandler =
             tags: input.tags,
             authorName,
           });
-          if (result.kind === "created") return `Added a comment at ${result.comment.path}.`;
-          const { comment } = await comments.reply({
-            ...scope,
-            target: result.commentDocumentId,
-            body: body as string,
-            authorName,
-          });
-          return `Replied to the existing comment at ${comment.path}.`;
+          const { comment } = result;
+          if (result.kind === "replied")
+            return `Replied to the existing comment at ${comment.path}.`;
+          return result.passageNotFound
+            ? `The passage wasn't found in the text. Added a comment on the whole document at ${comment.path}.`
+            : `Added a comment at ${comment.path}.`;
         }
         case "reply": {
           const { comment } = await comments.reply({

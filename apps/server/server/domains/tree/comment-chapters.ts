@@ -32,9 +32,20 @@ type CommentChapter = { documentId: DocumentId; refs: ReadonlySet<string> };
 export function createCommentChapters(db: Database, readRoom: ReadCommentRoom) {
   const tree = createTreeReader(db);
 
-  async function files(view: TreeView, listId: TreeListId) {
+  async function files(view: TreeView, listId: TreeListId, owner?: VisibleDocument) {
     const visible = visibleDocuments(view);
     const folders = visibleFoldersSql(view);
+    const parents = owner
+      ? sql`AND (f.parent_id IS NULL OR f.parent_id IN (
+          WITH RECURSIVE ancestors AS (
+            SELECT parent.id, parent.parent_id FROM ${folders} parent WHERE parent.id = ${owner.folderId}
+            UNION ALL
+            SELECT parent.id, parent.parent_id FROM ancestors child CROSS JOIN LATERAL (
+              SELECT p.id, p.parent_id FROM ${folders} p WHERE p.id = child.parent_id OFFSET 0
+            ) parent
+          ) SELECT id FROM ancestors
+        ))`
+      : sql``;
     const rows = await currentDrizzleDb(db)
       .select({ id: visible.id })
       .from(visible)
@@ -44,7 +55,8 @@ export function createCommentChapters(db: Database, readRoom: ReadCommentRoom) {
           eq(visible.fileType, "markdown"),
           sql`${visible.folderId} IN (
           WITH RECURSIVE comment_folders AS (
-            SELECT f.id FROM ${folders} f WHERE f.list_id = ${listId} AND f.name = ${COMMENT_FOLDER}
+            SELECT f.id FROM ${folders} f
+            WHERE f.list_id = ${listId} AND f.name = ${COMMENT_FOLDER} ${parents}
             UNION
             SELECT child.id FROM comment_folders parent CROSS JOIN LATERAL (
               SELECT f.id FROM ${folders} f
@@ -77,7 +89,11 @@ export function createCommentChapters(db: Database, readRoom: ReadCommentRoom) {
     );
   }
 
-  async function chapters(view: TreeView, comments: readonly VisibleDocument[]) {
+  async function inbound(
+    view: TreeView,
+    comments: readonly VisibleDocument[],
+    except?: DocumentId,
+  ) {
     const result = new Map<DocumentId, CommentChapter>();
     if (!comments.length) return result;
     const ids = comments.map(({ id }) => id);
@@ -94,6 +110,7 @@ export function createCommentChapters(db: Database, readRoom: ReadCommentRoom) {
       .where(
         and(
           eq(visible.listId, comments[0].listId),
+          except ? sql`${visible.id} <> ${except}` : undefined,
           eq(visible.fileType, "markdown"),
           or(
             isNull(documentBlockRooms.roomId),
@@ -157,8 +174,12 @@ export function createCommentChapters(db: Database, readRoom: ReadCommentRoom) {
       });
       if (!wanted.size) return result;
     }
+    return result;
+  }
+
+  async function aboutChapters(view: TreeView, comments: readonly VisibleDocument[]) {
+    const addresses = [];
     for (const comment of comments) {
-      if (!wanted.has(comment.id)) continue;
       const about = await read(view, comment.id, async (doc) => {
         const head = doc.project()[0]?.node;
         return head?.type.name === "frontmatter"
@@ -170,17 +191,32 @@ export function createCommentChapters(db: Database, readRoom: ReadCommentRoom) {
       const folder = segments.findLastIndex(
         (segment) => readSegment(segment).name === COMMENT_FOLDER,
       );
-      const path = [...segments.slice(0, folder), about].join("/");
-      const owner = await tree.resolveDocumentAddress(view, { listId: comment.listId, path });
+      addresses.push({
+        id: comment.id,
+        listId: comment.listId,
+        path: [...segments.slice(0, folder), about].join("/"),
+      });
+    }
+    const result = new Map<DocumentId, DocumentId>();
+    if (!addresses.length) return result;
+    const owners = await tree.resolveDocumentAddresses(view, addresses);
+    for (const [i, owner] of owners.entries())
       if (
         owner.kind === "found" &&
         owner.node.kind === "document" &&
         !isWritingComment(owner.node.document)
       )
-        result.set(comment.id, { documentId: owner.node.document.id, refs: new Set() });
-    }
+        result.set(addresses[i].id, owner.node.document.id);
     return result;
   }
 
-  return { files, chapters };
+  async function chapters(view: TreeView, comments: readonly VisibleDocument[]) {
+    const result = await inbound(view, comments);
+    const unlinked = comments.filter(({ id }) => !result.has(id));
+    for (const [id, documentId] of await aboutChapters(view, unlinked))
+      result.set(id, { documentId, refs: new Set() });
+    return result;
+  }
+
+  return { files, inbound, aboutChapters, chapters };
 }
