@@ -149,6 +149,8 @@ export function chatCommandDomain(client: QueryClient): CommandDomain {
   const removal = (record: CommandRecord) => {
     const { projectId, threadId } = record.body as ChatBody;
     void client.invalidateQueries({ queryKey: projectQueryKeys.works(projectId) });
+    if (record.state === "done")
+      void client.invalidateQueries({ queryKey: threadQueryKeys.presence(threadId) });
     if (record.kind === CHAT_RESTORE_KIND && record.state === "done")
       // Reset, not invalidate: a kept "deleted" error would read as proof the chat is gone when it
       // next mounts, and drop its unsent words.

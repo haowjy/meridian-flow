@@ -129,6 +129,7 @@ export function createComments(deps: {
     const reply = {
       author: input.authorName,
       authorUserId: input.authorUserId,
+      authorThreadId: scope.actor.agent?.threadId,
       created: new Date().toISOString(),
       body: input.body,
     };
@@ -273,6 +274,7 @@ export function createComments(deps: {
             status: "open",
             author: input.authorName,
             authorUserId: input.authorUserId,
+            authorThreadId: scope.actor.agent?.threadId,
             created: new Date().toISOString(),
             about: withSegmentName(owner.segment, (name) =>
               owner.fileType === "markdown" ? `${name}.md` : name,

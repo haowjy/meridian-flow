@@ -15,7 +15,14 @@ creator ID the service recorded; a YAML author name grants nothing.
 For display only, a signed-in writer's ID travels with their name:
 `authorUserId` in front matter and an optional ID after the date in the
 reply header. Compare IDs, not names: two writers may share a name
-or have none. A reply without an ID never inherits the thread creator.
+or have none. A reply without attribution never inherits the thread creator.
+
+The model's `comment` tool records the chat that made each write, including
+when Add becomes a reply. The opening comment uses `authorThreadId` in
+front matter. An Agent reply ends its header with
+` · authorThreadId: <uuid>`; the label distinguishes the chat ID from a
+writer's bare ID in the same position. Both fields are optional. The chat
+ID grants nothing: the card links only to a chat the writer can open.
 
 The Draft ID names the comment view. The holder's tree list can belong to
 No Work even when the editor binds a Work fork. Do not send that list's

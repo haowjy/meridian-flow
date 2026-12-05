@@ -41,6 +41,7 @@ export const createCommentHandler =
       agent: {
         principal,
         turnId: ctx.turnId,
+        threadId: ctx.threadId,
         ...(call.execution.aiWriteMode === "draft" ? { draftId: call.execution.draftId } : {}),
       },
     };

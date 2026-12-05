@@ -1,7 +1,14 @@
 import { t } from "@lingui/core/macro";
 import { Trans } from "@lingui/react/macro";
 import { ArrowUp, Bot, Check, Trash2, X } from "lucide-react";
-import { type KeyboardEvent, type MouseEvent, useEffect, useRef, useState } from "react";
+import {
+  type KeyboardEvent,
+  type MouseEvent,
+  type ReactNode,
+  useEffect,
+  useRef,
+  useState,
+} from "react";
 import { Avatar } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
 import { Chip } from "@/components/ui/chip";
@@ -13,6 +20,7 @@ import { cn } from "@/lib/utils";
 export type CommentCardReply = {
   id?: string;
   author: string;
+  authorLabel?: ReactNode;
   authorIsAi?: boolean;
   authorInitials?: string;
   createdAt?: string | null;
@@ -24,6 +32,7 @@ export type CommentCardLayout = "card" | "margin" | "row";
 
 export type CommentCardProps = {
   author: string;
+  authorLabel?: ReactNode;
   authorIsAi?: boolean;
   authorInitials?: string;
   /** The signed-in writer's initials, beside a margin card's reply line. */
@@ -81,6 +90,7 @@ function fallbackInitials(name: string): string {
 
 export function CommentCard({
   author,
+  authorLabel,
   authorIsAi = false,
   authorInitials,
   viewerInitials,
@@ -218,7 +228,7 @@ export function CommentCard({
                 compact ? "text-xs" : "text-sm",
               )}
             >
-              {author}
+              {authorLabel ?? author}
             </span>
           </span>
           {subtitle ? <span className={role.rowSecondary}>{subtitle}</span> : null}
@@ -330,7 +340,7 @@ export function CommentCard({
                       />
                     ) : null}
                     <span className="truncate text-xs font-medium text-foreground">
-                      {reply.author}
+                      {reply.authorLabel ?? reply.author}
                     </span>
                   </span>
                   {replyTime ? (

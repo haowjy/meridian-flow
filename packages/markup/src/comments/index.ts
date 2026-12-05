@@ -7,12 +7,16 @@ export type CommentFrontmatter = {
   status: "open" | "resolved";
   author: string;
   authorUserId?: string;
+  authorThreadId?: string;
   created: string;
   about?: string;
   tags: string[];
 };
 
-export type CommentReply = Pick<CommentFrontmatter, "author" | "authorUserId" | "created"> & {
+export type CommentReply = Pick<
+  CommentFrontmatter,
+  "author" | "authorUserId" | "authorThreadId" | "created"
+> & {
   body: string;
 };
 export type CommentThread = CommentFrontmatter & { body: string; replies: CommentReply[] };
@@ -28,7 +32,7 @@ type TextNode = {
 };
 
 const REPLY_DATE =
-  /^\s*[·•∙⋅‧–—-]\s*(\d{4}-\d{2}-\d{2}(?:[Tt ]\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?(?:[Zz]|[+-]\d{2}:?\d{2})?)?)(?:\s*·\s*([\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12}))?\s*$/;
+  /^\s*[·•∙⋅‧–—-]\s*(\d{4}-\d{2}-\d{2}(?:[Tt ]\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?(?:[Zz]|[+-]\d{2}:?\d{2})?)?)(?:\s*·\s*(?:(authorThreadId):\s*)?([\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12}))?\s*$/i;
 
 function plainText(node: TextNode): string {
   switch (node.type) {
@@ -66,11 +70,13 @@ function readFrontmatter(text: string): CommentFrontmatter {
   const yaml = readYaml(text);
   const tags = yaml?.get("tags", true);
   const authorUserId = scalarText(yaml?.get("authorUserId", true));
+  const authorThreadId = scalarText(yaml?.get("authorThreadId", true));
   const about = scalarText(yaml?.get("about", true));
   return {
     status: yaml?.get("status") === "resolved" ? "resolved" : "open",
     author: scalarText(yaml?.get("author", true)) ?? "",
     ...(authorUserId ? { authorUserId } : {}),
+    ...(authorThreadId ? { authorThreadId } : {}),
     created: scalarText(yaml?.get("created", true)) ?? "",
     ...(about ? { about } : {}),
     tags: isSeq(tags)
@@ -93,7 +99,7 @@ function readReply(block: MarkdownBlock, source: string) {
   const [name, ...tail] = header.children;
   if (name?.type !== "strong" || tail.length !== 1 || tail[0]?.type !== "text") return null;
   const author = plainText(name).trim();
-  const [, created, authorUserId] = REPLY_DATE.exec(tail[0].value) ?? [];
+  const [, created, idField, authorId] = REPLY_DATE.exec(tail[0].value) ?? [];
   if (!author || !created) return null;
 
   const start = block.position?.start.offset;
@@ -105,7 +111,12 @@ function readReply(block: MarkdownBlock, source: string) {
   return {
     start,
     end,
-    reply: { author, ...(authorUserId ? { authorUserId } : {}), created, body },
+    reply: {
+      author,
+      ...(authorId ? (idField ? { authorThreadId: authorId } : { authorUserId: authorId }) : {}),
+      created,
+      body,
+    },
   };
 }
 
@@ -143,12 +154,19 @@ function frontmatterFence(yaml: string): string {
   return `---\n${yaml}---\n`;
 }
 
-export function formatCommentReply({ author, authorUserId, created, body }: CommentReply): string {
+export function formatCommentReply({
+  author,
+  authorUserId,
+  authorThreadId,
+  created,
+  body,
+}: CommentReply): string {
   const name = author
     .trim()
     .replace(/\s+/g, " ")
     .replace(/[\\*_<>\x60[\]{}~&]/g, "\\$&");
-  const header = `> **${name}** · ${created}${authorUserId ? ` · ${authorUserId}` : ""}`;
+  const attribution = authorUserId ?? (authorThreadId ? `authorThreadId: ${authorThreadId}` : null);
+  const header = `> **${name}** · ${created}${attribution ? ` · ${attribution}` : ""}`;
   const lines = trimBlankLines(body)
     .split(/\r?\n/)
     .map((line) => (line ? `> ${line}` : ">"));
@@ -167,11 +185,12 @@ export function parseCommentReplyForAppend(
 }
 
 export function serializeCommentMarkdown({ body, replies, ...thread }: CommentThread): string {
-  const { status, author, authorUserId, created, about, tags } = thread;
+  const { status, author, authorUserId, authorThreadId, created, about, tags } = thread;
   const yaml = stringify({
     status,
     author,
     ...(authorUserId ? { authorUserId } : {}),
+    ...(authorThreadId ? { authorThreadId } : {}),
     created,
     ...(about ? { about } : {}),
     tags,

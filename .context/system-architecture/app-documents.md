@@ -13,6 +13,7 @@ flowchart LR
   conversation["conversation<br/><small>chat</small>"]:::context
   server["server<br/><small>the document socket</small>"]:::context
   project -->|"1. opens a document in main or beside a chat"| editor
+  editor -->|"opens an Agent comment’s source chat through"| project
   editor -->|"2. binds the document session"| core
   core -->|"3. connects the Loro socket"| server
   server -->|"4. sends the document's updates"| core

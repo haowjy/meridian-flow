@@ -63,14 +63,14 @@ export type CommentRange = NonNullable<AddCommentInput["range"]>;
 export type CommentAttachment = "anchored" | "unlinked";
 export type CommentLinkSpan = { blockId: string; from: number; to: number };
 
-export type WritingCommentThread = {
+type CommentAuthor = { author: string; authorUserId?: string; authorThreadId?: string };
+
+export type WritingCommentThread = CommentAuthor & {
   source: "writing";
   commentDocumentId: string;
   ownerDocumentId: string | null;
   path: string;
   status: CommentStatus;
-  author: string;
-  authorUserId?: string;
   createdByViewer?: boolean;
   tags: string[];
   preview: string;
@@ -80,7 +80,7 @@ export type WritingCommentThread = {
   created: string;
   about?: string;
   body: string;
-  replies: Array<{ author: string; authorUserId?: string; created: string; body: string }>;
+  replies: Array<CommentAuthor & { created: string; body: string }>;
   quote: string | null;
 };
 

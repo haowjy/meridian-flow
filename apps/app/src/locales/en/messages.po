@@ -1607,14 +1607,11 @@ msgstr "Can't restore all of these"
 msgid "Can't restore into {destinationName}"
 msgstr "Can't restore into {destinationName}"
 
-#: src/components/comments/CommentCard.tsx
 #: src/features/agents/AgentImportDialog.tsx
 #: src/features/connections/AddConnectionForm.tsx
 #: src/features/connections/ConnectionPanel.tsx
 #: src/features/connections/ToolChooser.tsx
 #: src/features/creation/CreationDialog.tsx
-#: src/features/editor/comments/ChapterCommentsSection.tsx
-#: src/features/editor/comments/EditorCommentsLayer.tsx
 #: src/features/editor/surfaces/link/LinkForm.tsx
 #: src/features/export/ExportProjectDialog.tsx
 #: src/features/links/FollowOutcomeContent.tsx
@@ -2042,6 +2039,7 @@ msgstr "Comment only"
 msgid "Commenter"
 msgstr "Commenter"
 
+#: src/features/editor/comments/ChapterCommentsSection.tsx
 #: src/features/outputs/OutputDetailPane.tsx
 #: src/features/public-outputs/PublicCommentsPanel.tsx
 #: src/features/public-outputs/PublicOutputRoute.tsx
@@ -2054,12 +2052,12 @@ msgstr "Comments"
 #~ msgstr "Comments ({0})"
 
 #: src/features/editor/comments/ChapterCommentsSection.tsx
-msgid "Comments on {documentName}"
-msgstr "Comments on {documentName}"
+#~ msgid "Comments on {documentName}"
+#~ msgstr "Comments on {documentName}"
 
 #: src/features/editor/comments/ChapterCommentsSection.tsx
-msgid "Comments on this chapter"
-msgstr "Comments on this chapter"
+#~ msgid "Comments on this chapter"
+#~ msgstr "Comments on this chapter"
 
 #: src/features/agents/UpdateResult.tsx
 msgid "Compare"
@@ -3959,9 +3957,9 @@ msgstr "Hide"
 #~ msgid "Hide comments ({openCount})"
 #~ msgstr "Hide comments ({openCount})"
 
-#: src/features/editor/comments/EditorCommentsBar.tsx
-#~ msgid "Hide resolved"
-#~ msgstr "Hide resolved"
+#: src/features/editor/comments/ChapterCommentsSection.tsx
+msgid "Hide resolved"
+msgstr "Hide resolved"
 
 #: src/features/editor/surfaces/objects/ObjectLightbox.tsx
 msgid "Hide source"
@@ -5478,6 +5476,10 @@ msgstr "Open and switch Works"
 msgid "Open asset"
 msgstr "Open asset"
 
+#: src/features/editor/comments/CommentThreadCard.tsx
+msgid "Open chat by {name}"
+msgstr "Open chat by {name}"
+
 #: src/features/project/shell/MainTabStrip.tsx
 msgid "Open chats"
 msgstr "Open chats"
@@ -6260,6 +6262,10 @@ msgstr "Reply in chat instead"
 msgid "Reply too large"
 msgstr "Reply too large"
 
+#: src/components/comments/CommentCard.tsx
+msgid "Reply…"
+msgstr "Reply…"
+
 #. placeholder {0}: replyTo.authorName
 #: src/features/public-outputs/PublicCommentsPanel.tsx
 msgid "Replying to {0}"
@@ -6311,8 +6317,8 @@ msgstr "Resolved"
 
 #. placeholder {0}: resolvedComments.length
 #: src/features/editor/comments/ChapterCommentsSection.tsx
-msgid "Resolved ({0})"
-msgstr "Resolved ({0})"
+#~ msgid "Resolved ({0})"
+#~ msgstr "Resolved ({0})"
 
 #: src/features/chat/useLiveTurnAnnouncements.ts
 msgid "Response complete"
@@ -6964,6 +6970,11 @@ msgstr "Show more"
 #: src/features/editor/comments/EditorCommentsBar.tsx
 #~ msgid "Show resolved"
 #~ msgstr "Show resolved"
+
+#. placeholder {0}: resolvedComments.length
+#: src/features/editor/comments/ChapterCommentsSection.tsx
+msgid "Show resolved ({0})"
+msgstr "Show resolved ({0})"
 
 #: src/features/draft-review/ReviewBar.tsx
 msgid "Show side by side"
@@ -8682,8 +8693,8 @@ msgid "Write"
 msgstr "Write"
 
 #: src/components/comments/CommentCard.tsx
-msgid "Write a reply…"
-msgstr "Write a reply…"
+#~ msgid "Write a reply…"
+#~ msgstr "Write a reply…"
 
 #: src/features/chat/composer/placeholders.ts
 msgid "Write away"

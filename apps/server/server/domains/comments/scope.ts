@@ -24,7 +24,7 @@ import { listIdOf, type TreeReader, type VisibleDocument } from "../tree/index.j
 export type CommentActor = {
   projectId: ProjectId;
   userId: UserId;
-  agent?: { principal: Principal; turnId: string; draftId?: DraftId };
+  agent?: { principal: Principal; turnId: string; threadId: string; draftId?: DraftId };
 };
 
 export type Scope = {

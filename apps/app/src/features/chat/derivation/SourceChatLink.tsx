@@ -1,6 +1,7 @@
 import { t } from "@lingui/core/macro";
 import { useQuery } from "@tanstack/react-query";
 import { readThreadTranscript } from "@/client/api/threads-api";
+import { threadQueryKeys } from "@/client/query/thread-query-keys";
 import { useProjectThreads } from "@/client/query/useProjectThreads";
 import { useProjectDocumentNavigationProjectId } from "@/features/project/context/open-project-document";
 import { cn } from "@/lib/utils";
@@ -20,7 +21,7 @@ export function useSourceThread(
   const { threads } = useProjectThreads(projectId ?? "", { enabled: Boolean(projectId) });
   const listed = threads?.find((thread) => thread.id === threadId) ?? null;
   const probe = useQuery({
-    queryKey: ["threads", threadId, "presence"] as const,
+    queryKey: threadQueryKeys.presence(threadId),
     queryFn: async ({ signal }): Promise<{ trashed: boolean; title: string | null }> => {
       try {
         const page = await readThreadTranscript(threadId, { limit: 1 }, signal);
