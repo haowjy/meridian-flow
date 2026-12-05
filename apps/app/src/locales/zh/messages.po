@@ -879,7 +879,7 @@ msgstr "访问权限丢失（未保存到服务器）"
 
 #: src/features/account/SettingsDialog.tsx
 msgid "Account"
-msgstr ""
+msgstr "账户"
 
 #: src/lib/context-area.ts
 msgid "Account settings"
@@ -888,11 +888,11 @@ msgstr "账户设置"
 #: src/features/account/PhoneSettings.tsx
 #: src/features/account/SettingsDialog.tsx
 msgid "Account settings."
-msgstr ""
+msgstr "账户设置。"
 
 #: src/features/account/AccountMenu.tsx
 msgid "Account: {label}"
-msgstr ""
+msgstr "账户：{label}"
 
 #. placeholder {0}: member.email
 #: src/features/project/sharing/ShareSpaceDialog.tsx
@@ -1238,7 +1238,7 @@ msgstr "任何持有链接的人"
 
 #: src/features/account/SettingsDialog.tsx
 msgid "Appearance and behavior settings."
-msgstr ""
+msgstr "外观与行为设置。"
 
 #: src/features/draft-review/ReviewActions.tsx
 #: src/features/editor/surfaces/review/ReviewChangesSurface.tsx
@@ -1940,7 +1940,7 @@ msgstr "关闭评论"
 
 #: src/features/account/PhoneSettings.tsx
 msgid "Close settings"
-msgstr ""
+msgstr "关闭设置"
 
 #: src/features/project/shell/ProjectShell.tsx
 msgid "Close side panel"
@@ -1986,7 +1986,7 @@ msgstr "集合"
 
 #: src/features/account/SettingsDialog.tsx
 msgid "Color theme"
-msgstr ""
+msgstr "配色主题"
 
 #: src/features/editor/surfaces/table/table-copy.ts
 msgid "Column"
@@ -2070,7 +2070,7 @@ msgstr "连接已移除"
 #: src/features/account/SettingsDialog.tsx
 #: src/features/connections/ConnectionsSection.tsx
 msgid "Connections"
-msgstr ""
+msgstr "连接"
 
 #: src/features/outputs/OutputDetailPane.tsx
 msgid "Content"
@@ -2253,7 +2253,7 @@ msgstr "无法检查工作"
 
 #: src/features/account/SettingsDialog.tsx
 msgid "Couldn’t confirm this preference saved."
-msgstr ""
+msgstr "无法确认此偏好设置已保存。"
 
 #: src/features/agents/definition/ImportedFileHeader.tsx
 #: src/features/chat/command-descriptor.ts
@@ -2518,7 +2518,7 @@ msgstr "无法加载你的连接。"
 #: src/features/account/AccountMenu.tsx
 #: src/routes/logout.tsx
 msgid "Couldn't log out"
-msgstr ""
+msgstr "无法退出登录"
 
 #: src/features/project/side/SideHeader.tsx
 msgid "Couldn't look up the document to show here."
@@ -2724,7 +2724,7 @@ msgstr "无法保存此文档的位置"
 
 #: src/features/account/SettingsDialog.tsx
 msgid "Couldn’t save this preference."
-msgstr ""
+msgstr "无法保存此偏好设置。"
 
 #: src/features/chat/command-descriptor.ts
 msgid "Couldn't search"
@@ -2939,7 +2939,7 @@ msgstr "正在创建…"
 #: src/features/account/SettingsDialog.tsx
 #: src/features/billing/UsageCard.tsx
 msgid "Credits"
-msgstr ""
+msgstr "额度"
 
 #: src/features/agents/SavedDiffDialog.tsx
 msgid "CRLF line ending"
@@ -2967,7 +2967,7 @@ msgstr "剪切"
 
 #: src/features/account/SettingsDialog.tsx
 msgid "Dark"
-msgstr ""
+msgstr "深色"
 
 #: src/features/agents/AgentPicker.tsx
 #: src/features/agents/definition/AgentModelsField.tsx
@@ -3884,7 +3884,7 @@ msgstr "Flow 中不运行钩子"
 
 #: src/features/account/SettingsDialog.tsx
 msgid "How much of your plan you have used this month."
-msgstr ""
+msgstr "本月已使用套餐的多少。"
 
 #: src/features/editor/surfaces/slash/slash-catalog-copy.ts
 msgid "hr"
@@ -4181,7 +4181,7 @@ msgstr "语言"
 
 #: src/features/account/SettingsDialog.tsx
 msgid "Large"
-msgstr ""
+msgstr "大"
 
 #: src/features/account/SettingsDialog.tsx
 msgid "Last name"
@@ -4229,7 +4229,7 @@ msgstr "LF 换行"
 
 #: src/features/account/SettingsDialog.tsx
 msgid "Light"
-msgstr ""
+msgstr "浅色"
 
 #: src/features/chat/mcp-renderers.tsx
 msgid "Line {where}: "
@@ -4445,12 +4445,12 @@ msgstr "登录"
 
 #: src/features/account/AccountMenu.tsx
 msgid "Log out"
-msgstr ""
+msgstr "退出登录"
 
 #: src/features/account/AccountMenu.tsx
 #: src/routes/logout.tsx
 msgid "Logging out…"
-msgstr ""
+msgstr "正在退出登录…"
 
 #: src/features/links/FollowOutcomeContent.tsx
 msgid "Looking…"
@@ -4478,7 +4478,7 @@ msgstr "管理智能体"
 
 #: src/features/account/SettingsDialog.tsx
 msgid "Manage billing"
-msgstr ""
+msgstr "管理计费"
 
 #: src/features/project/sharing/ShareSpaceDialog.tsx
 msgid "Manage members and invite links for this space."
@@ -4535,7 +4535,7 @@ msgstr "MCP 服务器位于 <0>设置 → 连接</0> 中"
 #: src/features/account/SettingsDialog.tsx
 #: src/features/agents/AgentPicker.tsx
 msgid "Medium"
-msgstr ""
+msgstr "中"
 
 #: src/features/project/sharing/ShareSpaceDialog.tsx
 msgid "Members"
@@ -5671,7 +5671,7 @@ msgstr "带 RSS 的文章站点"
 
 #: src/features/account/SettingsDialog.tsx
 msgid "Preferences"
-msgstr ""
+msgstr "偏好设置"
 
 #: src/features/draft-review/ReviewStepper.tsx
 msgid "Previous change"
@@ -5696,7 +5696,7 @@ msgstr "带读者评论的私密审阅快照"
 #: src/features/account/AccountMenu.tsx
 #: src/features/account/SettingsDialog.tsx
 msgid "Profile"
-msgstr ""
+msgstr "个人资料"
 
 #: src/features/project/context/DocumentProperties.tsx
 msgid "Properties"
@@ -5857,7 +5857,7 @@ msgstr "正在读取来自 {line} 的报告"
 
 #: src/features/account/SettingsDialog.tsx
 msgid "Reading text size"
-msgstr ""
+msgstr "阅读文字大小"
 
 #: src/features/agents/agent-import-store.ts
 msgid "Reading this repository took too long. Try again."
@@ -6117,7 +6117,7 @@ msgstr "回复被拒绝"
 
 #: src/features/account/SettingsDialog.tsx
 msgid "Reply details"
-msgstr ""
+msgstr "回复详情"
 
 #: src/features/chat/chat-card-copy.ts
 msgid "Reply failed"
@@ -6482,11 +6482,11 @@ msgstr "已保存到本地（离线）"
 
 #: src/features/account/SettingsDialog.tsx
 msgid "Saved on this device only"
-msgstr ""
+msgstr "仅保存在此设备"
 
 #: src/features/account/SettingsDialog.tsx
 msgid "Saved to your account"
-msgstr ""
+msgstr "已保存到你的账户"
 
 #. placeholder {0}: findingSentence(finding)
 #: src/features/agents/findings.ts
@@ -6734,12 +6734,12 @@ msgstr "请在“发布”设置中填写公开地址。"
 #: src/features/outputs/OutputPublishTab.tsx
 #: src/features/project/shell/ProjectMenu.tsx
 msgid "Settings"
-msgstr ""
+msgstr "设置"
 
 #: src/features/account/PhoneSettings.tsx
 #: src/features/account/SettingsDialog.tsx
 msgid "Settings sections"
-msgstr ""
+msgstr "设置分区"
 
 #: src/features/project/sharing/ShareSpaceDialog.tsx
 msgid "Share “{project}”"
@@ -6837,7 +6837,7 @@ msgstr "显示此工作"
 
 #: src/features/account/SettingsDialog.tsx
 msgid "Show token counts and the model on each reply"
-msgstr ""
+msgstr "在每条回复上显示词元数和模型"
 
 #: src/features/project/work/WorkCollection.tsx
 msgid "Show Works"
@@ -6913,7 +6913,7 @@ msgstr "除非对话或调用方指定，否则跳过"
 
 #: src/features/account/SettingsDialog.tsx
 msgid "Small"
-msgstr ""
+msgstr "小"
 
 #: src/features/chat/tool-renderers.tsx
 msgid "Some changes couldn't be completed."
@@ -7319,7 +7319,7 @@ msgstr "文本对齐"
 
 #: src/features/account/SettingsDialog.tsx
 msgid "Text size"
-msgstr ""
+msgstr "文字大小"
 
 #: src/features/chat/web-renderers.tsx
 msgid "That address isn't public, so it can't be fetched."
@@ -7511,7 +7511,7 @@ msgstr "写作包"
 
 #: src/features/account/SettingsDialog.tsx
 msgid "Theme"
-msgstr ""
+msgstr "主题"
 
 #: src/features/import/selection-limits.ts
 msgid "There are no files to import here."
@@ -8590,7 +8590,7 @@ msgstr "你的 {slug}"
 
 #: src/features/account/SettingsDialog.tsx
 msgid "Your account profile."
-msgstr ""
+msgstr "你的账户资料。"
 
 #: src/features/import/ImportProvider.tsx
 msgid "your files"
