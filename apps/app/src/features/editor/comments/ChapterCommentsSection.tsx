@@ -1,11 +1,14 @@
 import { t } from "@lingui/core/macro";
 import { Trans } from "@lingui/react/macro";
 import type { RemoveCommentResult, WritingCommentThread } from "@meridian/contracts/comments";
+import { useAuth } from "@workos/authkit-tanstack-react-start/client";
 import { type KeyboardEvent, useEffect, useId, useImperativeHandle, useRef, useState } from "react";
 import { type CommentScope, useAddComment } from "@/client/query/useComments";
 import { notifyFailure } from "@/components/app/failure-toast";
+import { Avatar } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
 import { FoldToggle } from "@/components/ui/fold-toggle";
+import { initialsFromName } from "@/features/account/initials";
 import { cn } from "@/lib/utils";
 import { editorProseHorizontalInset, editorProseScrollPastEnd } from "../editor-column";
 import { CommentThreadCard } from "./CommentThreadCard";
@@ -43,6 +46,8 @@ export function ChapterCommentsSection({
   const sectionRef = useRef<HTMLElement | null>(null);
   const composerRef = useRef<HTMLTextAreaElement | null>(null);
   const resolvedListId = useId();
+  const { user } = useAuth();
+  const viewerInitials = initialsFromName(user?.firstName, user?.lastName, user?.email);
 
   useEffect(() => {
     setResolvedOpen(false);
@@ -113,7 +118,7 @@ export function ChapterCommentsSection({
         </h2>
 
         {openChapterComments.length > 0 ? (
-          <div className="flex flex-col gap-2.5">
+          <div className="flex flex-col gap-5">
             {openChapterComments.map((item) => (
               <CommentThreadCard
                 key={item.commentDocumentId}
@@ -122,55 +127,59 @@ export function ChapterCommentsSection({
                 item={item}
                 canComment={canComment}
                 showQuote
+                layout="row"
               />
             ))}
           </div>
         ) : null}
 
         {canComment ? (
-          <div className="flex flex-col gap-2 rounded-lg border border-border-subtle bg-card p-3 transition-colors focus-within:border-border">
-            <textarea
-              ref={composerRef}
-              rows={showActions ? 3 : 2}
-              value={body}
-              onChange={(event) => setBody(event.target.value)}
-              onFocus={() => setComposerFocused(true)}
-              onBlur={() => {
-                if (!body.trim()) setComposerFocused(false);
-              }}
-              onKeyDown={handleKeyDown}
-              placeholder={t`Comment on this chapter`}
-              disabled={addMutation.isPending}
-              className="w-full resize-none bg-transparent text-xs leading-relaxed text-foreground placeholder:text-muted-foreground focus:outline-none"
-            />
-            {showActions ? (
-              <div className="flex items-center justify-end gap-1.5">
-                <Button
-                  type="button"
-                  size="xs"
-                  variant="quiet"
-                  disabled={addMutation.isPending}
-                  onMouseDown={(event) => event.preventDefault()}
-                  onClick={() => {
-                    setBody("");
-                    setComposerFocused(false);
-                    composerRef.current?.blur();
-                  }}
-                >
-                  <Trans>Cancel</Trans>
-                </Button>
-                <Button
-                  type="button"
-                  size="xs"
-                  variant="default"
-                  disabled={addMutation.isPending || !body.trim()}
-                  onMouseDown={(event) => event.preventDefault()}
-                  onClick={() => void submit()}
-                >
-                  <Trans>Comment</Trans>
-                </Button>
-              </div>
-            ) : null}
+          <div className="flex items-start gap-1.5">
+            <Avatar>{viewerInitials}</Avatar>
+            <div className="flex min-w-0 flex-1 flex-col gap-2">
+              <textarea
+                ref={composerRef}
+                rows={showActions ? 3 : 1}
+                value={body}
+                onChange={(event) => setBody(event.target.value)}
+                onFocus={() => setComposerFocused(true)}
+                onBlur={() => {
+                  if (!body.trim()) setComposerFocused(false);
+                }}
+                onKeyDown={handleKeyDown}
+                placeholder={t`Comment on this chapter`}
+                disabled={addMutation.isPending}
+                className="w-full resize-none bg-transparent py-1 text-xs leading-relaxed text-foreground placeholder:text-muted-foreground focus:outline-none"
+              />
+              {showActions ? (
+                <div className="flex items-center justify-end gap-1.5">
+                  <Button
+                    type="button"
+                    size="xs"
+                    variant="quiet"
+                    disabled={addMutation.isPending}
+                    onMouseDown={(event) => event.preventDefault()}
+                    onClick={() => {
+                      setBody("");
+                      setComposerFocused(false);
+                      composerRef.current?.blur();
+                    }}
+                  >
+                    <Trans>Cancel</Trans>
+                  </Button>
+                  <Button
+                    type="button"
+                    size="xs"
+                    variant="default"
+                    disabled={addMutation.isPending || !body.trim()}
+                    onMouseDown={(event) => event.preventDefault()}
+                    onClick={() => void submit()}
+                  >
+                    <Trans>Comment</Trans>
+                  </Button>
+                </div>
+              ) : null}
+            </div>
           </div>
         ) : null}
 
@@ -185,7 +194,7 @@ export function ChapterCommentsSection({
               <Trans>Resolved ({resolvedComments.length})</Trans>
             </FoldToggle>
             {resolvedOpen ? (
-              <div id={resolvedListId} className="flex flex-col gap-2.5">
+              <div id={resolvedListId} className="flex flex-col gap-5 pt-2">
                 {resolvedComments.map((item) => (
                   <CommentThreadCard
                     key={item.commentDocumentId}
@@ -194,6 +203,7 @@ export function ChapterCommentsSection({
                     item={item}
                     canComment={canComment}
                     showQuote
+                    layout="row"
                     onSelect={
                       item.attachment === "anchored" && onSelectAnchoredComment
                         ? () => onSelectAnchoredComment(item.commentDocumentId)

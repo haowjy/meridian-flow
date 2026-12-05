@@ -11,7 +11,8 @@ import {
   useSetCommentStatus,
 } from "@/client/query/useComments";
 import { notifyFailure } from "@/components/app/failure-toast";
-import { CommentCard } from "@/components/comments/CommentCard";
+import { CommentCard, type CommentCardLayout } from "@/components/comments/CommentCard";
+import { initialsFromName } from "@/features/account/initials";
 
 type CommentThreadCardProps = {
   scope: CommentScope;
@@ -20,6 +21,7 @@ type CommentThreadCardProps = {
   canComment: boolean;
   active?: boolean;
   showQuote?: boolean;
+  layout?: CommentCardLayout;
   openReplySignal?: number;
   onSelect?: () => void;
   onMouseEnter?: () => void;
@@ -30,6 +32,7 @@ type CommentThreadCardProps = {
 type ResolvedAuthor = {
   name: string;
   isAi: boolean;
+  initials?: string;
 };
 
 function useResolveCommentAuthor(projectId: string) {
@@ -60,7 +63,14 @@ function useResolveCommentAuthor(projectId: string) {
       ? authorUserId === accountId
       : createdByViewer || name === user?.id || name === accountId;
     const displayName = name && name !== "Writer" && !/^user_[0-9A-Z]{26}$/i.test(name);
-    return { name: isOwn ? t`You` : displayName ? name : t`Writer`, isAi: false };
+    if (isOwn) {
+      return {
+        name: t`You`,
+        isAi: false,
+        initials: initialsFromName(user?.firstName, user?.lastName, user?.email),
+      };
+    }
+    return { name: displayName ? name : t`Writer`, isAi: false };
   };
 }
 
@@ -71,6 +81,7 @@ export function CommentThreadCard({
   canComment,
   active = false,
   showQuote = false,
+  layout = "margin",
   openReplySignal,
   onSelect,
   onMouseEnter,
@@ -130,6 +141,7 @@ export function CommentThreadCard({
       id: `${item.commentDocumentId}-r-${index}`,
       author: resolved.name,
       authorIsAi: resolved.isAi,
+      authorInitials: resolved.initials,
       createdAt: reply.created,
       body: reply.body,
     };
@@ -139,13 +151,14 @@ export function CommentThreadCard({
     <CommentCard
       author={rootAuthor.name}
       authorIsAi={rootAuthor.isAi}
+      authorInitials={rootAuthor.initials}
       createdAt={item.created}
       status={item.status}
       quote={showQuote ? item.quote : null}
       body={item.body}
       replies={replies}
       active={active}
-      compact
+      layout={layout}
       isPending={statusMutation.isPending || deleteMutation.isPending}
       openReplySignal={openReplySignal}
       onReply={canComment ? handleReply : undefined}

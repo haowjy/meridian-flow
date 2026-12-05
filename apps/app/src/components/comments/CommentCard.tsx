@@ -2,6 +2,7 @@ import { t } from "@lingui/core/macro";
 import { Trans } from "@lingui/react/macro";
 import { Bot, Check, Trash2, X } from "lucide-react";
 import { type KeyboardEvent, type MouseEvent, useEffect, useRef, useState } from "react";
+import { Avatar } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
 import { Chip } from "@/components/ui/chip";
 import { IconButton } from "@/components/ui/icon-button";
@@ -13,13 +14,18 @@ export type CommentCardReply = {
   id?: string;
   author: string;
   authorIsAi?: boolean;
+  authorInitials?: string;
   createdAt?: string | null;
   body: string;
 };
 
+/** card: a standalone list item. margin: beside its passage. row: an unboxed row in a page's comments section. */
+export type CommentCardLayout = "card" | "margin" | "row";
+
 export type CommentCardProps = {
   author: string;
   authorIsAi?: boolean;
+  authorInitials?: string;
   createdAt?: string | null;
   now?: number;
   subtitle?: string | null;
@@ -28,7 +34,7 @@ export type CommentCardProps = {
   body: string;
   replies?: readonly CommentCardReply[];
   active?: boolean;
-  compact?: boolean;
+  layout?: CommentCardLayout;
   isPending?: boolean;
   openReplySignal?: number;
   onReply?: (body: string) => Promise<void> | void;
@@ -52,9 +58,29 @@ function formatCommentTime(value: string | null | undefined, now?: number): stri
   return formatRelativeTime(trimmed, now ?? Date.now());
 }
 
+function AuthorAvatar({ isAi, initials }: { isAi: boolean; initials: string }) {
+  return (
+    <Avatar>
+      {isAi ? (
+        <Bot data-comment-author-ai="" className="size-3.5 text-muted-foreground" />
+      ) : (
+        initials
+      )}
+    </Avatar>
+  );
+}
+
+// Lines a row's text up with its author's name, past the avatar.
+const ROW_INDENT = "pl-[1.875rem]";
+
+function fallbackInitials(name: string): string {
+  return name.trim()[0]?.toUpperCase() ?? "?";
+}
+
 export function CommentCard({
   author,
   authorIsAi = false,
+  authorInitials,
   createdAt,
   now,
   subtitle,
@@ -63,7 +89,7 @@ export function CommentCard({
   body,
   replies = [],
   active = false,
-  compact = false,
+  layout = "card",
   isPending = false,
   openReplySignal,
   onReply,
@@ -91,6 +117,8 @@ export function CommentCard({
   }, [openReplySignal, onReply]);
 
   const timeLabel = formatCommentTime(createdAt, now);
+  const compact = layout !== "card";
+  const row = layout === "row";
   const showStatusChip = !compact;
   const statusLabel = status === "open" ? t`Open` : t`Resolved`;
 
@@ -148,17 +176,32 @@ export function CommentCard({
       onMouseEnter={onMouseEnter}
       onMouseLeave={onMouseLeave}
       className={cn(
-        "flex flex-col rounded-lg border bg-card transition-colors",
-        compact ? "gap-2 p-3 shadow-raise" : "gap-2.5 bg-background p-4",
-        active ? "border-foreground/25 shadow-float" : "border-border-subtle",
-        interactive && "cursor-pointer hover:border-border",
+        "group/comment flex flex-col transition-colors",
+        row
+          ? "gap-1.5"
+          : cn(
+              "rounded-lg border bg-card",
+              compact ? "gap-2 p-3 shadow-raise" : "gap-2.5 bg-background p-4",
+              active ? "border-foreground/25 shadow-float" : "border-border-subtle",
+              interactive && "cursor-pointer hover:border-border",
+            ),
         className,
       )}
     >
-      <div className="flex items-start justify-between gap-2">
-        <div className="flex min-w-0 flex-wrap items-baseline gap-x-2 gap-y-0.5">
+      <div className={cn("flex justify-between gap-2", row ? "items-center" : "items-start")}>
+        <div
+          className={cn(
+            "flex min-w-0 flex-wrap gap-x-2 gap-y-0.5",
+            row ? "items-center" : "items-baseline",
+          )}
+        >
           <span className="inline-flex min-w-0 items-center gap-1.5">
-            {authorIsAi ? (
+            {row ? (
+              <AuthorAvatar
+                isAi={authorIsAi}
+                initials={authorInitials ?? fallbackInitials(author)}
+              />
+            ) : authorIsAi ? (
               <Bot
                 data-comment-author-ai=""
                 className="size-3.5 shrink-0 text-muted-foreground"
@@ -187,7 +230,13 @@ export function CommentCard({
           ) : null}
         </div>
 
-        <div className="flex shrink-0 items-center gap-0.5">
+        <div
+          className={cn(
+            "flex shrink-0 items-center gap-0.5",
+            row &&
+              "opacity-0 transition-opacity group-hover/comment:opacity-100 focus-within:opacity-100 coarse:opacity-100",
+          )}
+        >
           {onToggleStatus ? (
             compact && status === "open" ? (
               <IconButton
@@ -228,6 +277,7 @@ export function CommentCard({
           className={cn(
             "border-l-2 border-border pl-2.5 italic text-muted-foreground",
             compact ? "line-clamp-2 text-xs" : "text-sm",
+            row && ROW_INDENT,
           )}
         >
           “{quote}”
@@ -238,20 +288,36 @@ export function CommentCard({
         className={cn(
           "whitespace-pre-wrap text-foreground",
           compact ? "text-xs leading-relaxed" : "text-sm",
+          row && ROW_INDENT,
         )}
       >
         {body}
       </p>
 
       {replies.length > 0 ? (
-        <div className="flex flex-col gap-2 border-l border-border-subtle pl-3">
+        <div
+          className={cn(
+            "flex flex-col",
+            row ? "gap-3 pt-1.5" : "gap-2 border-l border-border-subtle pl-3",
+          )}
+        >
           {replies.map((reply, index) => {
             const replyTime = formatCommentTime(reply.createdAt, now);
             return (
               <div key={reply.id ?? `${reply.author}-${index}`} className="flex flex-col gap-0.5">
-                <div className="flex min-w-0 flex-wrap items-baseline gap-x-2">
+                <div
+                  className={cn(
+                    "flex min-w-0 flex-wrap gap-x-2",
+                    row ? "items-center" : "items-baseline",
+                  )}
+                >
                   <span className="inline-flex min-w-0 items-center gap-1.5">
-                    {reply.authorIsAi ? (
+                    {row ? (
+                      <AuthorAvatar
+                        isAi={reply.authorIsAi ?? false}
+                        initials={reply.authorInitials ?? fallbackInitials(reply.author)}
+                      />
+                    ) : reply.authorIsAi ? (
                       <Bot
                         data-comment-author-ai=""
                         className="size-3.5 shrink-0 text-muted-foreground"
@@ -272,6 +338,7 @@ export function CommentCard({
                   className={cn(
                     "whitespace-pre-wrap text-foreground",
                     compact ? "text-xs leading-relaxed" : "text-sm",
+                    row && ROW_INDENT,
                   )}
                 >
                   {reply.body}
@@ -283,7 +350,7 @@ export function CommentCard({
       ) : null}
 
       {onReply ? (
-        <div>
+        <div className={cn(row && ROW_INDENT)}>
           {replyOpen ? (
             <div className="flex flex-col gap-1.5 pt-1">
               <textarea
