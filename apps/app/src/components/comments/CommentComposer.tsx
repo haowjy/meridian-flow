@@ -57,9 +57,22 @@ export function CommentComposer({
   useLayoutEffect(() => {
     const el = textareaRef.current;
     if (!el) return;
-    el.style.height = "auto";
-    el.style.height = `${el.scrollHeight}px`;
+    fitHeight(el);
   }, [value]);
+
+  // A box measured while its pane was hidden (Write ↔ Chat) reads 0 height; refit when its width settles.
+  useLayoutEffect(() => {
+    const el = textareaRef.current;
+    if (!el) return;
+    let width = el.clientWidth;
+    const observer = new ResizeObserver(() => {
+      if (el.clientWidth === width) return;
+      width = el.clientWidth;
+      fitHeight(el);
+    });
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, []);
 
   useLayoutEffect(() => {
     if (autoFocus) textareaRef.current?.focus();
@@ -115,4 +128,9 @@ export function CommentComposer({
       </IconButton>
     </div>
   );
+}
+
+function fitHeight(el: HTMLTextAreaElement) {
+  el.style.height = "auto";
+  el.style.height = `${el.scrollHeight}px`;
 }
