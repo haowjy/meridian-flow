@@ -178,7 +178,7 @@ msgstr "{0, plural, one {已更新 # 个文件} other {已更新 # 个文件}}"
 #. placeholder {0}: local.missing?.length ?? 0
 #: src/features/import/import-presentation.ts
 msgid "{0, plural, one {# file wasn't in the folder you picked} other {# files weren't in the folder you picked}}"
-msgstr ""
+msgstr "{0, plural, one {# 个文件不在你选择的文件夹中} other {# 个文件不在你选择的文件夹中}}"
 
 #. placeholder {0}: notice.count
 #: src/features/draft-review/CommandNotice.tsx
@@ -419,7 +419,7 @@ msgstr "{count} 项更改"
 
 #: src/features/import/import-presentation.ts
 msgid "{count} uploaded. Choose {name} again so your browser can finish reading it."
-msgstr ""
+msgstr "已上传 {count} 个。请重新选择 {name}，以便浏览器完成读取。"
 
 #: src/features/billing/BillingPage.tsx
 msgid "{credits} monthly credits"
@@ -452,19 +452,19 @@ msgstr "{effortLabel} 思考"
 
 #: src/features/import/import-presentation.ts
 msgid "{files, plural, one {{prepared} of # file ready} other {{prepared} of # files ready}}"
-msgstr ""
+msgstr "{files, plural, one {# 个文件中有 {prepared} 个就绪} other {# 个文件中有 {prepared} 个就绪}}"
 
 #: src/features/import/import-presentation.ts
 msgid "{files, plural, one {{received} of # file} other {{received} of # files}}"
-msgstr ""
+msgstr "{files, plural, one {# 个文件中有 {received} 个已接收} other {# 个文件中有 {received} 个已接收}}"
 
 #: src/features/import/import-presentation.ts
 msgid "{files, plural, one {# file} other {# files}}"
-msgstr ""
+msgstr "{files, plural, one {# 个文件} other {# 个文件}}"
 
 #: src/features/import/import-presentation.ts
 msgid "{files, plural, one {Imported {organized} of # file} other {Imported {organized} of # files}}"
-msgstr ""
+msgstr "{files, plural, one {已导入 # 个文件中的 {organized} 个} other {已导入 # 个文件中的 {organized} 个}}"
 
 #: src/features/chat/compaction/CompactionDivider.tsx
 msgid "{full}, summary"
@@ -641,7 +641,7 @@ msgstr "{named} 等另 {more} 个"
 
 #: src/features/import/import-presentation.ts
 msgid "{needsLook, plural, one {# needs review} other {# need review}}"
-msgstr ""
+msgstr "{needsLook, plural, one {# 项需要审阅} other {# 项需要审阅}}"
 
 #: src/features/project/shell/sidebar/WorkScopePicker.tsx
 msgid "{needsYou, plural, one {# needs you} other {# need you}}"
@@ -1016,7 +1016,7 @@ msgstr "新增："
 
 #: src/features/import/import-presentation.ts
 msgid "Adding {name} to {area}"
-msgstr ""
+msgstr "正在将 {name} 添加到 {area}"
 
 #: src/features/connections/AddConnectionForm.tsx
 #: src/features/connections/ConnectionPanel.tsx
@@ -1169,7 +1169,7 @@ msgstr "允许读者评论"
 
 #: src/features/import/ImportPanel.tsx
 msgid "Already finished"
-msgstr ""
+msgstr "已完成"
 
 #. placeholder {0}: folder.name
 #: src/features/project/context/EntryDestinationPicker.tsx
@@ -1226,7 +1226,7 @@ msgstr "另一个文件"
 
 #: src/features/import/import-presentation.ts
 msgid "Another import in this space is organizing."
-msgstr ""
+msgstr "此空间中另一个导入正在整理。"
 
 #: src/features/chat/ask/AskTakeover.tsx
 msgid "Answer"
@@ -1597,7 +1597,7 @@ msgstr "无法将其放入代码中"
 
 #: src/features/import/reason-copy.ts
 msgid "Can't read export"
-msgstr ""
+msgstr "无法读取导出内容"
 
 #: src/features/project/context/ContextEntryActions.tsx
 msgid "Can't restore all of these"
@@ -1808,7 +1808,7 @@ msgstr "未关联工作的对话"
 
 #: src/features/import/import-presentation.ts
 msgid "Check your connection."
-msgstr ""
+msgstr "请检查网络连接。"
 
 #: src/features/editor/surfaces/slash/slash-catalog-copy.ts
 msgid "checkbox"
@@ -2087,7 +2087,7 @@ msgstr "继续"
 
 #: src/features/import/ImportPanel.tsx
 msgid "Continue…"
-msgstr ""
+msgstr "继续…"
 
 #: src/features/chat/ChatFilesMenu.tsx
 msgid "Continues from <0/>"
@@ -3141,7 +3141,7 @@ msgstr "目标"
 
 #: src/features/import/import-presentation.ts
 msgid "Destination deleted"
-msgstr ""
+msgstr "目标位置已删除"
 
 #: src/features/project/shell/sidebar/AttachedSpacesSource.tsx
 msgid "Detach"
@@ -3378,7 +3378,7 @@ msgstr ""
 
 #: src/features/import/reason-copy.ts
 msgid "Edited after upload"
-msgstr ""
+msgstr "上传后已编辑"
 
 #: src/features/chat/command-descriptor.ts
 msgid "Edited file"
@@ -3492,7 +3492,7 @@ msgstr "实验性模型"
 
 #: src/features/import/import-presentation.ts
 msgid "Expired"
-msgstr ""
+msgstr "已过期"
 
 #: src/features/outputs/OutputLinksTab.tsx
 msgid "Expires"
@@ -3656,7 +3656,7 @@ msgstr "不能将文件拖放到上传区"
 #: src/features/import/ImportPanel.tsx
 #: src/features/project/context/ContextEntryActions.tsx
 msgid "Files…"
-msgstr ""
+msgstr "文件…"
 
 #: src/features/project/shell/sidebar/AgentsSource.tsx
 msgid "Filter by type"
@@ -3745,7 +3745,7 @@ msgstr "文件夹名称"
 
 #: src/features/import/reason-copy.ts
 msgid "Folder not found"
-msgstr ""
+msgstr "找不到文件夹"
 
 #: src/features/project/side/SideExplorer.tsx
 msgid "Folder path"
@@ -3754,7 +3754,7 @@ msgstr "文件夹路径"
 #: src/features/import/ImportPanel.tsx
 #: src/features/project/context/ContextEntryActions.tsx
 msgid "Folder…"
-msgstr ""
+msgstr "文件夹…"
 
 #: src/features/chat/composer/Composer.tsx
 msgid "Folders can't be attached"
@@ -3860,7 +3860,7 @@ msgstr "已隐藏"
 
 #: src/features/import/reason-copy.ts
 msgid "Hidden file."
-msgstr ""
+msgstr "隐藏文件。"
 
 #: src/features/chat/ask/AskTakeover.tsx
 msgid "Hide"
@@ -3917,7 +3917,7 @@ msgstr "导入智能体和技能"
 
 #: src/features/import/ImportPanel.tsx
 msgid "Import another"
-msgstr ""
+msgstr "再导入一个"
 
 #: src/features/agents/AgentImportDialog.tsx
 msgid "Import destination"
@@ -3925,11 +3925,11 @@ msgstr "导入位置"
 
 #: src/features/import/import-presentation.ts
 msgid "Import didn't finish"
-msgstr ""
+msgstr "导入未完成"
 
 #: src/features/import/import-presentation.ts
 msgid "Import discarded"
-msgstr ""
+msgstr "导入已放弃"
 
 #: src/features/project/shell/sidebar/AgentsSource.tsx
 msgid "Import from GitHub"
@@ -3958,20 +3958,20 @@ msgstr "导入到"
 
 #: src/features/import/ImportPanel.tsx
 msgid "Import without them"
-msgstr ""
+msgstr "不含这些进行导入"
 
 #: src/features/import/ImportPanel.tsx
 msgid "Import, in progress"
-msgstr ""
+msgstr "导入进行中"
 
 #: src/features/import/ImportPanel.tsx
 msgid "Import, needs your attention"
-msgstr ""
+msgstr "导入需要你处理"
 
 #: src/features/import/ImportPanel.tsx
 #: src/features/project/context/ContextEntryActions.tsx
 msgid "Import…"
-msgstr ""
+msgstr "导入…"
 
 #. placeholder {0}: phase.title
 #: src/features/agents/AgentImportDialog.tsx
@@ -3980,7 +3980,7 @@ msgstr "已导入 {0}"
 
 #: src/features/import/import-presentation.ts
 msgid "Imported {name}"
-msgstr ""
+msgstr "已导入 {name}"
 
 #: src/features/agents/AgentImportDialog.tsx
 msgid "Importing…"
@@ -3988,7 +3988,7 @@ msgstr "正在导入…"
 
 #: src/features/import/ImportPanel.tsx
 msgid "Imports"
-msgstr ""
+msgstr "导入"
 
 #: src/core/editor/links/link-mark-view.ts
 #: src/rich-content/TranscriptReference.tsx
@@ -4001,7 +4001,7 @@ msgstr "在 / 菜单中"
 
 #: src/features/import/reason-copy.ts
 msgid "In the trash folder."
-msgstr ""
+msgstr "在回收站文件夹中。"
 
 #: src/features/export/ExportProjectDialog.tsx
 msgid "Include Scratch"
@@ -4143,11 +4143,11 @@ msgstr "保留到目前为止的对话摘要"
 
 #: src/features/import/ImportPanel.tsx
 msgid "Keep going"
-msgstr ""
+msgstr "继续"
 
 #: src/features/import/reason-copy.ts
 msgid "Kept as a file"
-msgstr ""
+msgstr "保留为文件"
 
 #: src/features/project/context/TrashedDocument.tsx
 msgid "Kept while {works} has changes to it."
@@ -5143,7 +5143,7 @@ msgstr "未删除"
 #: src/features/import/reason-copy.ts
 #: src/features/links/FollowOutcomeContent.tsx
 msgid "Not found"
-msgstr ""
+msgstr "未找到"
 
 #: src/routes/__root.tsx
 msgid "Not Found"
@@ -5151,12 +5151,12 @@ msgstr "未找到"
 
 #: src/features/import/reason-copy.ts
 msgid "Not imported"
-msgstr ""
+msgstr "未导入"
 
 #. placeholder {0}: skipped.join(", ")
 #: src/features/import/ImportPanel.tsx
 msgid "Not imported: {0}"
-msgstr ""
+msgstr "未导入：{0}"
 
 #: src/features/agents/agent-import-store.ts
 msgid "Not in this repository"
@@ -5226,11 +5226,11 @@ msgstr "无"
 
 #: src/features/import/import-presentation.ts
 msgid "Nothing added"
-msgstr ""
+msgstr "未添加任何内容"
 
 #: src/features/import/import-presentation.ts
 msgid "Nothing from it will be kept."
-msgstr ""
+msgstr "其中的内容都不会保留。"
 
 #: src/features/project/context/IdentityPlacementField.tsx
 msgid "Nothing here yet"
@@ -5262,7 +5262,7 @@ msgstr "没有可撤销的操作。"
 
 #: src/features/import/import-presentation.ts
 msgid "Nothing uploaded yet. Choose {name} again so your browser can finish reading it."
-msgstr ""
+msgstr "尚未上传任何内容。请重新选择 {name}，以便浏览器完成读取。"
 
 #: src/features/agents/SavedDiffDialog.tsx
 msgid "Now"
@@ -5472,7 +5472,7 @@ msgstr "有序列表"
 
 #: src/features/import/import-presentation.ts
 msgid "Organizing {name}"
-msgstr ""
+msgstr "正在整理 {name}"
 
 #: src/features/project/shell/sidebar/ChatsBody.tsx
 #: src/features/project/side/SidePicker.tsx
@@ -5574,7 +5574,7 @@ msgstr "不支持该路径名"
 
 #: src/features/import/reason-copy.ts
 msgid "Path too long"
-msgstr ""
+msgstr "路径过长"
 
 #: src/features/billing/BillingPage.tsx
 msgid "Paused. Add a card to resume this plan."
@@ -5627,11 +5627,11 @@ msgstr "照片"
 
 #: src/features/import/ImportPanel.tsx
 msgid "Pick again"
-msgstr ""
+msgstr "重新选择"
 
 #: src/features/import/import-presentation.ts
 msgid "Pick the folder named {name} to continue."
-msgstr ""
+msgstr "选择名为 {name} 的文件夹以继续。"
 
 #: src/features/editor/surfaces/slash/slash-catalog-copy.ts
 msgid "picture"
@@ -5833,7 +5833,7 @@ msgstr "阅读中"
 
 #: src/features/import/import-presentation.ts
 msgid "Reading {name}"
-msgstr ""
+msgstr "正在读取 {name}"
 
 #: src/features/chat/command-descriptor.ts
 msgid "Reading {name}’s tools…"
@@ -6636,7 +6636,7 @@ msgstr "节：{0}"
 
 #: src/features/import/ImportPanel.tsx
 msgid "See files"
-msgstr ""
+msgstr "查看文件"
 
 #: src/features/public-outputs/VideoExportView.tsx
 msgid "Select a file to preview."
@@ -6779,7 +6779,7 @@ msgstr "与空间共享"
 
 #: src/features/import/ImportPanel.tsx
 msgid "Show"
-msgstr ""
+msgstr "显示"
 
 #. placeholder {0}: dock.more
 #: src/features/chat/DraftDock.tsx
@@ -7062,11 +7062,11 @@ msgstr "停止并删除？"
 
 #: src/features/import/ImportPanel.tsx
 msgid "Stop and discard"
-msgstr ""
+msgstr "停止并放弃"
 
 #: src/features/import/import-presentation.ts
 msgid "Stop and discard this import?"
-msgstr ""
+msgstr "停止并放弃此导入？"
 
 #: src/features/chat/compaction/CompactionDivider.tsx
 #: src/features/chat/thread-controls/control-copy.ts
@@ -7371,7 +7371,7 @@ msgstr "该文件是二进制文件。"
 
 #: src/features/import/selection-limits.ts
 msgid "That folder has no files to import."
-msgstr ""
+msgstr "该文件夹没有可导入的文件。"
 
 #: src/features/project/context/use-tree-feedback.tsx
 msgid "That folder no longer exists."
@@ -7416,11 +7416,11 @@ msgstr "未在页面上找到该节或范围。"
 
 #: src/features/import/selection-limits.ts
 msgid "That's {count} files. Import up to {limit} at a time."
-msgstr ""
+msgstr "共有 {count} 个文件。每次最多导入 {limit} 个。"
 
 #: src/features/import/selection-limits.ts
 msgid "That's {size}. Import up to 2 GB at a time."
-msgstr ""
+msgstr "共 {size}。每次最多导入 2 GB。"
 
 #: src/features/agents/ThreadAgentDefinition.tsx
 msgid "The Agent definition this chat runs, read-only."
@@ -7515,7 +7515,7 @@ msgstr ""
 
 #: src/features/import/selection-limits.ts
 msgid "There are no files to import here."
-msgstr ""
+msgstr "此处没有可导入的文件。"
 
 #: src/features/agents/AgentPicker.tsx
 #: src/features/chat/AssistantTurn.tsx
@@ -7784,7 +7784,7 @@ msgstr ""
 
 #: src/features/import/selection-limits.ts
 msgid "Those files can't be imported."
-msgstr ""
+msgstr "这些文件无法导入。"
 
 #: src/features/chat/AssistantTurnActions.tsx
 msgid "Thread"
@@ -7829,7 +7829,7 @@ msgstr "之前的词元"
 
 #: src/features/import/reason-copy.ts
 msgid "Too large"
-msgstr ""
+msgstr "过大"
 
 #: src/features/project/context/DocumentProperties.tsx
 msgid "Too large to show"
@@ -7841,11 +7841,11 @@ msgstr "评论过于频繁，请稍后再试。"
 
 #: src/features/import/reason-copy.ts
 msgid "Too many files"
-msgstr ""
+msgstr "文件过多"
 
 #: src/features/import/reason-copy.ts
 msgid "Too many imports"
-msgstr ""
+msgstr "导入过多"
 
 #: src/features/chat/script-copy.ts
 msgid "took longer than {seconds} seconds"
@@ -8148,7 +8148,7 @@ msgstr "上传图片"
 
 #: src/features/import/reason-copy.ts
 msgid "Upload lost"
-msgstr ""
+msgstr "上传丢失"
 
 #: src/features/editor/surfaces/slash/slash-catalog-copy.ts
 msgid "Upload or paste"
@@ -8156,7 +8156,7 @@ msgstr "上传或粘贴"
 
 #: src/features/import/import-presentation.ts
 msgid "Upload paused"
-msgstr ""
+msgstr "上传已暂停"
 
 #: src/core/editor/links/link-chip.ts
 msgid "Uploading"
@@ -8184,7 +8184,7 @@ msgstr "上传中 {0}%"
 
 #: src/features/import/import-presentation.ts
 msgid "Uploading {name}"
-msgstr ""
+msgstr "正在上传 {name}"
 
 #: src/core/editor/images/ImageNodeView.tsx
 msgid "Uploading elsewhere…"
@@ -8192,7 +8192,7 @@ msgstr ""
 
 #: src/features/import/import-presentation.ts
 msgid "Uploading in another window"
-msgstr ""
+msgstr "正在另一个窗口中上传"
 
 #: src/lib/context-area.ts
 msgid "Uploads"
@@ -8350,7 +8350,7 @@ msgstr "等待你审阅"
 
 #: src/features/import/import-presentation.ts
 msgid "Waiting to organize {name}"
-msgstr ""
+msgstr "等待整理 {name}"
 
 #: src/features/chat/UserTurn.tsx
 msgid "Waiting to send"
@@ -8594,7 +8594,7 @@ msgstr ""
 
 #: src/features/import/ImportProvider.tsx
 msgid "your files"
-msgstr ""
+msgstr "你的文件"
 
 #: src/features/project/context/TrashedDocument.tsx
 #: src/features/project/context/use-project-menu-source.ts
@@ -8605,7 +8605,7 @@ msgstr "你的文件"
 
 #: src/features/import/ImportPanel.tsx
 msgid "Your imports in this space"
-msgstr ""
+msgstr "此空间中的导入"
 
 #: src/features/project/shell/sidebar/AgentsSource.tsx
 msgid "Your latest edit has errors; chats use the saved version"
