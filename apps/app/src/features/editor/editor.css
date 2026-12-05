@@ -434,7 +434,7 @@
   box-shadow: inset 0 -2px 0 0 color-mix(in oklab, var(--color-warning) 60%, transparent);
 }
 
-/* 3-way Markdown link rendering: comment highlights (.comments/) & in-context notes (.context/) */
+/* Comment links (.comments/) render as highlights; every other link is a chip. */
 .meridian-editor .ProseMirror a[data-link-kind="comment"] {
   color: inherit;
   text-decoration: none;
@@ -460,20 +460,6 @@
 .meridian-editor .ProseMirror a[data-link-kind="comment"][data-comment-status="gone"] {
   background: transparent;
   box-shadow: none;
-}
-
-.meridian-editor .ProseMirror a[data-link-kind="note"] {
-  color: inherit;
-  text-decoration: none;
-  border-bottom: 1.5px dotted var(--color-note-underline);
-  padding: 0 0.0625rem 0.0625rem;
-  border-radius: var(--radius-sm);
-  cursor: pointer;
-  transition: background-color var(--default-transition-duration) ease;
-}
-
-.meridian-editor .ProseMirror a[data-link-kind="note"]:hover {
-  background: var(--color-note-tint);
 }
 
 .meridian-collab-selection {

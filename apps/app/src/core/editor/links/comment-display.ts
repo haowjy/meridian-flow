@@ -6,7 +6,8 @@ import { sourcePathOf } from "@meridian/contracts/protocol";
 import type { LinkKey, LinkResolutionEntry } from "./link-resolution";
 import { type LinkTarget, linkTargetHref } from "./link-target";
 
-export type EditorLinkKind = "comment" | "note" | "document" | "external";
+/** Notes render as ordinary document links: only comments get their own look. */
+export type EditorLinkKind = "comment" | "document" | "external";
 
 export function classifyLinkKind(
   target: LinkTarget,
@@ -17,13 +18,17 @@ export function classifyLinkKind(
   if (entry?.state === "document") {
     const parsed = parseToolAddress(entry.document.uri);
     const path = (parsed && sourcePathOf(parsed)?.path) ?? entry.document.path;
-    return classifyDocumentKind(path);
+    return editorKind(path);
   }
   const href = linkTargetHref(target);
   const holder = baseUri ? parseToolAddress(baseUri) : null;
   const resolved = resolveHref(href, holder);
   const path = (resolved && sourcePathOf(resolved)?.path) ?? href;
-  return classifyDocumentKind(path);
+  return editorKind(path);
+}
+
+function editorKind(path: string): EditorLinkKind {
+  return classifyDocumentKind(path) === "comment" ? "comment" : "document";
 }
 
 export function commentDocumentIdOf(

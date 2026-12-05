@@ -61,25 +61,17 @@ export function drawLinkAnswer(
       upload?.kind === "uploading" && upload.percent !== null ? `${upload.percent}%` : "0%",
     );
 
-    if (kind === "note") {
-      draw(element, "data-link-kind", "note");
-      draw(element, "data-link-chip", null);
-      draw(element, "data-link-chip-icon", null);
-      draw(element, "role", "link");
-      draw(element, "aria-haspopup", null);
-    } else {
-      draw(element, "data-link-kind", null);
-      const chip = resolution.available ? linkChip(target, entry, resolution.baseUri) : null;
-      const attributes = chip ? linkChipAttributes(chip) : null;
-      const folder =
-        parseLinkRef(stored.ref)?.kind === "folder" ||
-        target.addressKind === "folder" ||
-        entry?.state === "folder";
-      draw(element, "data-link-chip", attributes?.["data-link-chip"] ?? null);
-      draw(element, "data-link-chip-icon", attributes?.["data-link-chip-icon"] ?? null);
-      draw(element, "role", folder ? "button" : "link");
-      draw(element, "aria-haspopup", folder ? "menu" : null);
-    }
+    draw(element, "data-link-kind", null);
+    const chip = resolution.available ? linkChip(target, entry, resolution.baseUri) : null;
+    const attributes = chip ? linkChipAttributes(chip) : null;
+    const folder =
+      parseLinkRef(stored.ref)?.kind === "folder" ||
+      target.addressKind === "folder" ||
+      entry?.state === "folder";
+    draw(element, "data-link-chip", attributes?.["data-link-chip"] ?? null);
+    draw(element, "data-link-chip-icon", attributes?.["data-link-chip-icon"] ?? null);
+    draw(element, "role", folder ? "button" : "link");
+    draw(element, "aria-haspopup", folder ? "menu" : null);
 
     const inDraft = entry?.state === "document" && entry.draft ? t`In a draft` : null;
     draw(
