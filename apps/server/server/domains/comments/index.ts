@@ -203,94 +203,101 @@ export function createComments(deps: {
           !input.documentId,
         );
         if (owner.storageUrl) return invalid("Comments need a text document");
-        const created = await edit(scope, owner.id, async (parent) => {
-          const chosen = selection(parent, input.range, input.passage);
-          const passageNotFound = !!input.passage && chosen.length === 0;
-          const targets = await documentLinkTargets(
-            tx(),
-            scope.destination,
-            selectedLinkRefs(chosen),
-          );
-          for (const target of new Set(targets.values())) {
-            const linked = await access.find(scope, target);
-            if (!linked || !isWritingComment(linked)) continue;
-            if (!(await access.check(scope, linked.id, true))) return denied();
-            await appendReply(scope, linked.id, input);
-            return { kind: "replied" as const, id: linked.id };
-          }
-          const { result: placed } = await deps.lists.submit({
-            lists: [list(scope)],
-            make: ([{ writer }]) => {
-              const view = treeView(scope);
-              const projection = writer.view(view);
-              const at = owner.folderId ?? ROOT;
-              const folder = childrenOf(projection, at).find(
-                (node) => node.kind === "folder" && node.name === COMMENT_FOLDER,
-              );
-              const folderId =
-                folder?.id ??
-                writer.create(view, input.userId, {
-                  parent: at,
-                  kind: "folder",
-                  name: COMMENT_FOLDER,
-                }).node;
-              const slugs = childrenOf(projection, folderId).map((node) =>
-                node.name.replace(/\.md$/, ""),
-              );
-              const name = generateCommentSlug(input.body, slugs);
-              const record = writer.create(view, input.userId, {
-                parent: folderId,
-                kind: "document",
-                name,
-                filetype: "markdown",
-              });
-              const next = writer.view(view);
-              const directory = next.nodes.get(folderId);
-              const file = next.nodes.get(record.node);
-              if (!directory || !file)
-                throw new Error("Comment creation did not stand in its own tree view");
-              return {
-                id: record.node as DocumentId,
-                href: `${segmentOf(directory)}/${withSegmentName(segmentOf(file), (name) => `${name}.md`)}`,
-              };
-            },
-          });
-          markSelection(parent, chosen, {
-            ref: `doc:${placed.id}`,
-            href: placed.href,
-          });
-          const metadata: WritingCommentMetadata = {
-            creatorUserId: input.userId,
-            originalPassage: snippet(chosen) || undefined,
-          };
-          await tx()
-            .update(documents)
-            .set({ metadata: { writingComment: metadata } })
-            .where(eq(documents.id, placed.id));
-          const source = serializeCommentMarkdown({
-            body: input.body,
-            replies: [],
-            tags: input.tags ?? [],
-            status: "open",
-            author: input.authorName,
-            authorUserId: input.authorUserId,
-            authorThreadId: scope.actor.agent?.threadId,
-            created: new Date().toISOString(),
-            about: withSegmentName(owner.segment, (name) =>
-              owner.fileType === "markdown" ? `${name}.md` : name,
-            ),
-          });
-          const content = await collab.bindMarkdown({
-            holder: { documentId: placed.id },
-            markdown: source,
-            view: scope.destination,
-          });
-          await edit(scope, placed.id, async (room) => {
-            room.insertBlocks(room.blocks().at(-1) ?? null, { blocks: [...content.blocks] });
-          });
-          return { kind: "created" as const, id: placed.id, passageNotFound };
+        const chosen =
+          input.range || input.passage
+            ? await collab.readMarkdownRoom(commentRoom(scope, owner.id), async (parent) =>
+                selection(parent, input.range, input.passage),
+              )
+            : [];
+        const passageNotFound = !!input.passage && chosen.length === 0;
+        const targets = chosen.length
+          ? await documentLinkTargets(tx(), scope.destination, selectedLinkRefs(chosen))
+          : new Map<string, DocumentId>();
+        for (const target of new Set(targets.values())) {
+          const linked = await access.find(scope, target);
+          if (!linked || !isWritingComment(linked)) continue;
+          if (!(await access.check(scope, linked.id, true))) return denied();
+          await appendReply(scope, linked.id, input);
+          return { scope, created: { kind: "replied" as const, id: linked.id } };
+        }
+        const { result: placed } = await deps.lists.submit({
+          lists: [list(scope)],
+          make: ([{ writer }]) => {
+            const view = treeView(scope);
+            const projection = writer.view(view);
+            const at = owner.folderId ?? ROOT;
+            const folder = childrenOf(projection, at).find(
+              (node) => node.kind === "folder" && node.name === COMMENT_FOLDER,
+            );
+            const folderId =
+              folder?.id ??
+              writer.create(view, input.userId, {
+                parent: at,
+                kind: "folder",
+                name: COMMENT_FOLDER,
+              }).node;
+            const slugs = childrenOf(projection, folderId).map((node) =>
+              node.name.replace(/\.md$/, ""),
+            );
+            const name = generateCommentSlug(input.body, slugs);
+            const record = writer.create(view, input.userId, {
+              parent: folderId,
+              kind: "document",
+              name,
+              filetype: "markdown",
+            });
+            const next = writer.view(view);
+            const directory = next.nodes.get(folderId);
+            const file = next.nodes.get(record.node);
+            if (!directory || !file)
+              throw new Error("Comment creation did not stand in its own tree view");
+            return {
+              id: record.node as DocumentId,
+              href: `${segmentOf(directory)}/${withSegmentName(segmentOf(file), (name) => `${name}.md`)}`,
+            };
+          },
         });
-        return { scope, created };
+        if (chosen.some((run) => run.eligible && !run.link)) {
+          await edit(scope, owner.id, async (parent) => {
+            markSelection(parent, chosen, {
+              ref: `doc:${placed.id}`,
+              href: placed.href,
+            });
+          });
+        }
+        const metadata: WritingCommentMetadata = {
+          creatorUserId: input.userId,
+          originalPassage: snippet(chosen) || undefined,
+        };
+        await tx()
+          .update(documents)
+          .set({ metadata: { writingComment: metadata } })
+          .where(eq(documents.id, placed.id));
+        const source = serializeCommentMarkdown({
+          body: input.body,
+          replies: [],
+          tags: input.tags ?? [],
+          status: "open",
+          author: input.authorName,
+          authorUserId: input.authorUserId,
+          authorThreadId: scope.actor.agent?.threadId,
+          created: new Date().toISOString(),
+          about: withSegmentName(owner.segment, (name) =>
+            owner.fileType === "markdown" ? `${name}.md` : name,
+          ),
+        });
+        const content = await collab.bindMarkdown({
+          holder: { documentId: placed.id },
+          markdown: source,
+          view: scope.destination,
+        });
+        await edit(scope, placed.id, async (room) => {
+          room.insertBlocks(room.blocks().at(-1) ?? null, { blocks: [...content.blocks] });
+        });
+        return {
+          scope,
+          created: { kind: "created" as const, id: placed.id, passageNotFound },
+        };
       });
       const {
         scope,
