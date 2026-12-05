@@ -133,6 +133,9 @@ export function useDeleteComment(scope: CommentScope) {
     mutationKey: deleteKey(scope),
     mutationFn: (commentId: string) =>
       deleteWritingComment(scope.projectId, commentId, viewOf(scope)),
+    onMutate: async () => {
+      await queryClient.cancelQueries({ queryKey: listKey(scope) });
+    },
     onSuccess: ({ commentDocumentId }) => {
       queryClient.setQueryData<WritingCommentThread[]>(listKey(scope), (prev) =>
         prev?.filter((item) => item.commentDocumentId !== commentDocumentId),

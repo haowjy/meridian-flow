@@ -28,28 +28,38 @@ ProseMirror layout and link identities instead. When a document has open
 passage comments, `editor-column.ts` sets `data-comments-margin` to
 `open` or `folded` on the scroll pane; there is never sideways scroll.
 When `open`, prose shifts left to reserve the margin beside it (and
-narrows on narrow panes rather than overflowing). When `folded`, a thin
-strip of passage markers sits beside full-width prose; clicking a marker
-unfolds the margin with that card active, and the toolbar comment icon
-folds and unfolds it. With no explicit writer choice (remembered per
-device), panes narrower than `800px` start folded. Only explicit
-fold/unfold actions resize the prose; placing the caret in a highlighted
-passage while folded must not unfold the margin. In change review, the
-Apply and Discard controls take the first slot beyond the prose edge and
-comment cards sit beyond them. Whole-chapter comments and comments whose
-passage was deleted (quoting their words) render below the last line of
-prose in the chapter comments section, after the `pb-[50vh]`
-scroll-past-end padding (the page ends at the comments), under a
-"Comments" heading whose "Show resolved (N)" toggle lists resolved threads,
-with a "Comment on this chapter" box. Add comment with an empty cursor
-comments on the word under it; on an empty line it focuses that box. Add
-comment on a passage that already has an open thread opens that thread's
-reply instead. The new-comment box registers an editor chrome layer, so the
-right-click menu closing behind it doesn't hand the caret back to the
-prose (which blurred the empty box and closed it). The toolbar count shows open threads only. Refresh the
-comment list from server `comments-hint` wakes, not from local DOM
-edits: edits precede the save, while anchor geometry still remeasures on
-DOM edits.
+narrows on narrow panes rather than overflowing, reserving
+`clamp(9.5rem, 38cqi, 19rem)` so prose stays at a readable minimum width
+with zero overlap). When `folded`, a thin strip of passage markers sits
+beside full-width prose; clicking a marker unfolds the margin with that
+card active, and the toolbar comment icon folds and unfolds it. The
+remembered open/folded choice (per device) applies only in panes wide
+enough for prose plus margin (`>= 800px`); narrower panes (such as Chat's
+side editor or a 1024px window with the sidebar open) always start folded
+and keep any manual unfold local to that pane. Only explicit fold/unfold
+actions resize the prose; placing the caret in a highlighted passage while
+folded must not unfold the margin. In change review, the Apply and Discard
+controls take the first slot beyond the prose edge and comment cards sit
+beyond them. Whole-chapter comments and comments whose passage was deleted
+(quoting their words) render below the last line of prose in the chapter
+comments section, after the `pb-[50vh]` scroll-past-end padding (the page
+ends at the comments), under a "Comments" heading whose "Show resolved (N)"
+toggle lists resolved threads, with a "Comment on this chapter" box. Local
+link removal in ProseMirror immediately moves an anchored comment into that
+section (and Undo returns it to the margin) without waiting for the server
+`comments-hint` wake. Add comment with an empty cursor comments on the word
+under it; on an empty line it focuses that box. Add comment on a passage
+that already has an open thread opens that thread's reply instead. The
+new-comment box registers an editor chrome layer, so the right-click menu
+closing behind it doesn't hand the caret back to the prose (which blurred
+the empty box and closed it). In-progress comment, chapter, and reply
+drafts live in `comment-drafts.ts` so switching Write ↔ Chat never drops
+typed text, and all three composers share `CommentComposer` (Enter sends,
+Shift+Enter grows the box, Escape leaves the box and closes only when
+empty). The toolbar count shows open threads only. Refresh the comment list
+from server `comments-hint` wakes, not from local DOM edits: edits precede
+the save, while anchor geometry and local attachment still track ProseMirror
+edits.
 
 ## Scope and catalogs
 

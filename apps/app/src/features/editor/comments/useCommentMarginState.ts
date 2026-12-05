@@ -2,6 +2,7 @@ import {
   type RefObject,
   useCallback,
   useLayoutEffect,
+  useRef,
   useState,
   useSyncExternalStore,
 } from "react";
@@ -51,12 +52,19 @@ export function useCommentMarginState(
 ) {
   const preference = useSyncExternalStore<MarginPreference>(subscribe, readPreference, () => null);
   const [paneWidth, setPaneWidth] = useState(0);
+  const [narrowOpen, setNarrowOpen] = useState(false);
+  const prevFitsRef = useRef<boolean | null>(null);
 
   useLayoutEffect(() => {
     const el = scrollRef.current;
     if (!el) return;
     const measure = () => {
       const next = el.clientWidth;
+      const nextFits = next >= COMMENT_MARGIN_FIT_WIDTH;
+      if (prevFitsRef.current === true && !nextFits) {
+        setNarrowOpen(false);
+      }
+      prevFitsRef.current = nextFits;
       setPaneWidth((prev) => (prev === next ? prev : next));
     };
     const observer = new ResizeObserver(measure);
@@ -65,25 +73,27 @@ export function useCommentMarginState(
     return () => observer.disconnect();
   }, [scrollRef]);
 
+  const fits = paneWidth >= COMMENT_MARGIN_FIT_WIDTH;
+
   const marginState: CommentMarginState = !hasOpenPassageComments
     ? "none"
-    : preference !== null
-      ? preference
-      : paneWidth >= COMMENT_MARGIN_FIT_WIDTH
+    : fits
+      ? (preference ?? "open")
+      : narrowOpen
         ? "open"
         : "folded";
 
   const unfoldMargin = useCallback(() => {
-    writePreference("open");
-  }, []);
+    if (fits) writePreference("open");
+    else setNarrowOpen(true);
+  }, [fits]);
 
   const toggleMargin = useCallback(() => {
-    if (marginState === "open") {
-      writePreference("folded");
-    } else if (marginState === "folded") {
-      writePreference("open");
-    }
-  }, [marginState]);
+    if (marginState === "none") return;
+    const next = marginState === "open" ? "folded" : "open";
+    if (fits) writePreference(next);
+    else setNarrowOpen(next === "open");
+  }, [fits, marginState]);
 
   return {
     marginState,
