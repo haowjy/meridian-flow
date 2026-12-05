@@ -26,6 +26,8 @@ export type CommentCardProps = {
   author: string;
   authorIsAi?: boolean;
   authorInitials?: string;
+  /** The signed-in writer's initials, beside a margin card's reply line. */
+  viewerInitials?: string;
   createdAt?: string | null;
   now?: number;
   subtitle?: string | null;
@@ -81,6 +83,7 @@ export function CommentCard({
   author,
   authorIsAi = false,
   authorInitials,
+  viewerInitials,
   createdAt,
   now,
   subtitle,
@@ -119,6 +122,9 @@ export function CommentCard({
   const timeLabel = formatCommentTime(createdAt, now);
   const compact = layout !== "card";
   const framed = layout !== "row";
+  const margin = layout === "margin";
+  // A selected margin card always offers its reply line (Notion); rows open it from Reply.
+  const showReplyBox = replyOpen || (margin && active);
   const showStatusChip = !compact;
   const statusLabel = status === "open" ? t`Open` : t`Resolved`;
 
@@ -179,7 +185,7 @@ export function CommentCard({
           ? "gap-1.5"
           : cn(
               "rounded-lg border bg-card",
-              compact ? "gap-2 p-3 shadow-raise" : "gap-2.5 bg-background p-4",
+              compact ? "gap-2 p-3" : "gap-2.5 bg-background p-4",
               active ? "border-foreground/25 shadow-float" : "border-border-subtle",
               interactive && "cursor-pointer hover:border-border",
             ),
@@ -349,34 +355,34 @@ export function CommentCard({
       ) : null}
 
       {onReply ? (
-        <div className={cn(compact && ROW_INDENT)}>
-          {replyOpen ? (
-            <div className="flex items-start gap-1 pt-1">
-              <textarea
-                ref={replyInputRef}
-                rows={1}
-                value={replyDraft}
-                onChange={(event) => setReplyDraft(event.target.value)}
-                onKeyDown={handleReplyKeyDown}
-                onBlur={() => {
-                  if (!replyDraft.trim()) setReplyOpen(false);
-                }}
-                placeholder={t`Write a reply…`}
-                disabled={submitting}
-                className="min-w-0 flex-1 resize-none rounded-md border border-border-subtle bg-paper px-2.5 py-1.5 text-xs text-foreground [field-sizing:content] placeholder:text-muted-foreground focus:border-focus focus:outline-none"
-              />
-              <IconButton
-                size="xs"
-                label={t`Reply`}
-                disabled={submitting || !replyDraft.trim()}
-                onMouseDown={(event) => event.preventDefault()}
-                onClick={() => void submitReply()}
-                className="mt-1"
-              >
-                <ArrowUp className="size-3.5" aria-hidden />
-              </IconButton>
-            </div>
-          ) : (
+        showReplyBox ? (
+          <div className={cn("flex items-start gap-1.5 pt-1", !margin && ROW_INDENT)}>
+            {margin ? <Avatar>{viewerInitials ?? "?"}</Avatar> : null}
+            <textarea
+              ref={replyInputRef}
+              rows={1}
+              value={replyDraft}
+              onChange={(event) => setReplyDraft(event.target.value)}
+              onKeyDown={handleReplyKeyDown}
+              onBlur={() => {
+                if (!replyDraft.trim()) setReplyOpen(false);
+              }}
+              placeholder={t`Reply…`}
+              disabled={submitting}
+              className="min-w-0 flex-1 resize-none bg-transparent py-1 text-xs leading-relaxed text-foreground [field-sizing:content] placeholder:text-muted-foreground focus:outline-none"
+            />
+            <IconButton
+              size="xs"
+              label={t`Reply`}
+              disabled={submitting || !replyDraft.trim()}
+              onMouseDown={(event) => event.preventDefault()}
+              onClick={() => void submitReply()}
+            >
+              <ArrowUp className="size-3.5" aria-hidden />
+            </IconButton>
+          </div>
+        ) : margin ? null : (
+          <div className={cn(compact && ROW_INDENT)}>
             <button
               type="button"
               onClick={() => setReplyOpen(true)}
@@ -384,8 +390,8 @@ export function CommentCard({
             >
               <Trans>Reply</Trans>
             </button>
-          )}
-        </div>
+          </div>
+        )
       ) : null}
     </article>
   );

@@ -456,6 +456,11 @@
   background: var(--color-comment-bg-active);
 }
 
+.meridian-editor .ProseMirror .meridian-comment-draft {
+  background: var(--color-comment-bg-active);
+  border-radius: var(--radius-sm);
+}
+
 .meridian-editor .ProseMirror a[data-link-kind="comment"][data-comment-status="resolved"],
 .meridian-editor .ProseMirror a[data-link-kind="comment"][data-comment-status="gone"] {
   background: transparent;

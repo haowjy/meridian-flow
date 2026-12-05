@@ -92,6 +92,8 @@ export function CommentThreadCard({
   const statusMutation = useSetCommentStatus(scope);
   const deleteMutation = useDeleteComment(scope);
   const resolveAuthor = useResolveCommentAuthor(scope.projectId);
+  const { user } = useAuth();
+  const viewerInitials = initialsFromName(user?.firstName, user?.lastName, user?.email);
 
   const handleReply = async (body: string) => {
     try {
@@ -152,6 +154,7 @@ export function CommentThreadCard({
       author={rootAuthor.name}
       authorIsAi={rootAuthor.isAi}
       authorInitials={rootAuthor.initials}
+      viewerInitials={viewerInitials}
       createdAt={item.created}
       status={item.status}
       quote={showQuote ? item.quote : null}

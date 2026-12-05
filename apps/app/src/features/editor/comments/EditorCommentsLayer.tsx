@@ -1,8 +1,7 @@
 import { plural, t } from "@lingui/core/macro";
-import { Trans } from "@lingui/react/macro";
 import type { RemoveCommentResult, WritingCommentThread } from "@meridian/contracts/comments";
 import type { Editor } from "@tiptap/core";
-import { X } from "lucide-react";
+import { ArrowUp } from "lucide-react";
 import {
   type KeyboardEvent,
   type RefObject,
@@ -15,7 +14,6 @@ import {
 } from "react";
 import { type CommentScope, useAddComment } from "@/client/query/useComments";
 import { notifyFailure } from "@/components/app/failure-toast";
-import { Button } from "@/components/ui/button";
 import { IconButton } from "@/components/ui/icon-button";
 import {
   classifyLinkKind,
@@ -229,6 +227,7 @@ export function EditorCommentsLayer({
         onCloseComposer();
         editor.view.focus();
       }}
+      onDismiss={onCloseComposer}
       onDone={openCreatedComment}
     />
   ) : null;
@@ -272,7 +271,7 @@ export function EditorCommentsLayer({
                   onDeleted={onDeleted}
                   item={item}
                   canComment={canComment}
-                  active={activeCommentId === commentId || hoveredCommentId === commentId}
+                  active={activeCommentId === commentId}
                   openReplySignal={
                     replyRequest?.commentId === commentId ? replyRequest.seq : undefined
                   }
@@ -355,11 +354,15 @@ function NewCommentCard({
   scope,
   selection,
   onClose,
+  onDismiss,
   onDone,
 }: {
   scope: CommentScope;
   selection: CapturedCommentSelection;
+  /** Escape: close and put the caret back in the text. */
   onClose: () => void;
+  /** Clicked away while empty: close without taking focus back. */
+  onDismiss: () => void;
   onDone: (commentId: string) => void;
 }) {
   const [body, setBody] = useState("");
@@ -403,51 +406,30 @@ function NewCommentCard({
     <div
       role="dialog"
       aria-label={t`New comment`}
-      className="flex flex-col gap-2 rounded-lg border border-foreground/25 bg-card p-3 shadow-float"
+      className="flex items-start gap-1 rounded-lg border border-border-subtle bg-card py-1.5 pr-1.5 pl-3 shadow-float"
     >
-      <div className="flex items-center justify-between gap-2">
-        <span className="text-xs font-medium text-foreground">
-          <Trans>New comment</Trans>
-        </span>
-        <IconButton size="xs" label={t`Cancel`} onClick={onClose}>
-          <X className="size-3.5" aria-hidden />
-        </IconButton>
-      </div>
-      {selection.passage ? (
-        <blockquote className="line-clamp-2 border-l-2 border-border pl-2.5 text-xs italic text-muted-foreground">
-          “{selection.passage}”
-        </blockquote>
-      ) : null}
       <textarea
         ref={textareaRef}
-        rows={3}
+        rows={1}
         value={body}
         onChange={(event) => setBody(event.target.value)}
         onKeyDown={handleKeyDown}
+        onBlur={() => {
+          if (!body.trim()) onDismiss();
+        }}
         placeholder={t`Add a comment…`}
         disabled={addMutation.isPending}
-        className="w-full resize-none rounded-md border border-border-subtle bg-paper px-2.5 py-1.5 text-xs text-foreground placeholder:text-muted-foreground focus:border-focus focus:outline-none"
+        className="min-w-0 flex-1 resize-none bg-transparent py-1 text-xs leading-relaxed text-foreground [field-sizing:content] placeholder:text-muted-foreground focus:outline-none"
       />
-      <div className="flex items-center justify-end gap-1.5">
-        <Button
-          type="button"
-          size="xs"
-          variant="quiet"
-          disabled={addMutation.isPending}
-          onClick={onClose}
-        >
-          <Trans>Cancel</Trans>
-        </Button>
-        <Button
-          type="button"
-          size="xs"
-          variant="default"
-          disabled={addMutation.isPending || !body.trim()}
-          onClick={() => void submit()}
-        >
-          <Trans>Comment</Trans>
-        </Button>
-      </div>
+      <IconButton
+        size="xs"
+        label={t`Comment`}
+        disabled={addMutation.isPending || !body.trim()}
+        onMouseDown={(event) => event.preventDefault()}
+        onClick={() => void submit()}
+      >
+        <ArrowUp className="size-3.5" aria-hidden />
+      </IconButton>
     </div>
   );
 }

@@ -17,6 +17,7 @@ import {
 import { chipLinkTarget } from "@/core/editor/links/link-chip";
 import type { ChapterCommentsHandle } from "./ChapterCommentsSection";
 import type { EditorCommentActions, NotePickerRequest } from "./comment-actions-context";
+import { showCommentDraftHighlight } from "./comment-draft-highlight";
 import type { ReplyFocusRequest } from "./EditorCommentsLayer";
 import {
   type CapturedCommentSelection,
@@ -147,6 +148,11 @@ export function useEditorComments({
     setComposer(captureCommentSelection(editor, scrollRef.current));
     unfoldMargin();
   }, [canComment, chapterCommentsRef, composer, editor, openAnchoredIds, scrollRef, unfoldMargin]);
+
+  useEffect(() => {
+    if (!editor || editor.isDestroyed || !composer || composer.to <= composer.from) return;
+    return showCommentDraftHighlight(editor, composer.from, composer.to);
+  }, [editor, composer]);
 
   const attachNote = useCallback(() => {
     if (!canAttachNote || !editor || editor.isDestroyed || !noteFolder) return;

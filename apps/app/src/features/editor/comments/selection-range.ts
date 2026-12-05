@@ -10,6 +10,8 @@ export type CapturedCommentSelection = {
   passage: string;
   /** Top of the selection's first line, in the scroll container's content coordinates. */
   anchorTop: number;
+  from: number;
+  to: number;
   top: number;
   left: number;
 };
@@ -30,7 +32,7 @@ export function captureCommentSelection(
   const left = containerRect ? coords.left - containerRect.left + scrollLeft : 32;
 
   if (empty) {
-    return { range: undefined, passage: "", anchorTop, top, left };
+    return { range: undefined, passage: "", anchorTop, from, to, top, left };
   }
 
   let startPoint: { blockId: string; offset: number } | null = null;
@@ -63,7 +65,7 @@ export function captureCommentSelection(
   const range: CommentRange | undefined =
     startPoint && endPoint ? { from: startPoint, to: endPoint } : undefined;
 
-  return { range, passage, anchorTop, top, left };
+  return { range, passage, anchorTop, from, to, top, left };
 }
 
 export type NoteFolderLocation = {
