@@ -1,6 +1,6 @@
 import { t } from "@lingui/core/macro";
 import { Trans } from "@lingui/react/macro";
-import { Check, Trash2, X } from "lucide-react";
+import { Bot, Check, Trash2, X } from "lucide-react";
 import { type KeyboardEvent, type MouseEvent, useEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Chip } from "@/components/ui/chip";
@@ -151,9 +151,9 @@ export function CommentCard({
         <div className="flex min-w-0 flex-wrap items-baseline gap-x-2 gap-y-0.5">
           <span className="inline-flex min-w-0 items-center gap-1.5">
             {authorIsAi ? (
-              <span
+              <Bot
                 data-comment-author-ai=""
-                className="size-1.5 shrink-0 rounded-full bg-collab-agent"
+                className="size-3.5 shrink-0 text-muted-foreground"
                 aria-hidden
               />
             ) : null}
@@ -244,9 +244,9 @@ export function CommentCard({
                 <div className="flex min-w-0 flex-wrap items-baseline gap-x-2">
                   <span className="inline-flex min-w-0 items-center gap-1.5">
                     {reply.authorIsAi ? (
-                      <span
+                      <Bot
                         data-comment-author-ai=""
-                        className="size-1.5 shrink-0 rounded-full bg-collab-agent"
+                        className="size-3.5 shrink-0 text-muted-foreground"
                         aria-hidden
                       />
                     ) : null}
