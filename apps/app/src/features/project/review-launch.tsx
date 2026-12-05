@@ -1,8 +1,13 @@
 import { type DocumentId, type DraftId, draftItemKey } from "@meridian/contracts";
+import { visibleMountedPath } from "@meridian/contracts/address";
 import type { EventRecord } from "@meridian/contracts/observability";
 import { createContext, type ReactNode, useCallback, useContext, useRef } from "react";
 import { useAccountId } from "@/client/account/account-context";
 import { setDocumentView } from "@/client/project-shell/document-views";
+import {
+  openDocumentFromFile,
+  treeFileFromMountedLink,
+} from "@/client/project-shell/open-document-from-file";
 import { contextRouteRequest } from "@/client/project-shell/project-route";
 import { useOwnerDrafts } from "@/client/query/useOwnerDrafts";
 import type { ReviewFileTarget } from "@/client/query/work-draft-files";
@@ -15,7 +20,7 @@ import { escapeCssIdent } from "@/lib/css-selector";
 import type { TreeLocation } from "@/lib/tree-address";
 import { openDocumentFromDraftGroup } from "./context/open-document-from-draft";
 import { useOpenProjectDocument } from "./context/open-project-document";
-import type { OpenContextRoute } from "./routing/ProjectNavigationContext";
+import { type OpenContextRoute, useOpenContextRoute } from "./routing/ProjectNavigationContext";
 import type { ReviewTarget } from "./routing/project-address";
 import { useOptionalPlaceHere } from "./side/SideView";
 import { useShellTreeVersion } from "./tree-version";
@@ -149,7 +154,10 @@ function useOpenItem(): (target: ItemLaunchTarget) => Promise<OpenDocumentOutcom
           ? { review: target.review, ...(target.focus ? { changeId: target.focus.id } : {}) }
           : {}),
       };
-      if (place?.({ kind: "document", documentId: target.documentId }, draft) === "side")
+      if (
+        !target.background &&
+        place?.({ kind: "document", documentId: target.documentId }, draft) === "side"
+      )
         return Promise.resolve(committed(target.documentId));
       if (!openEditorReview)
         throw new Error("Opening a draft requires the project review handoff owner");
@@ -249,12 +257,17 @@ export type LinkPlacement = (
   workId?: string | null,
 ) => Promise<OpenDocumentOutcome>;
 
-export function useLinkPlacement(projectId: string | null, draftId: string | null): LinkPlacement {
+export function useLinkPlacement(
+  projectId: string | null,
+  draftId: string | null,
+  mountAlias?: string | null,
+): LinkPlacement {
   const { fileForDocument } = useOwnerDrafts(projectId, draftId);
   const openItem = useOpenItem();
+  const openRoute = useOpenContextRoute();
   const place = useOptionalPlaceHere();
   return useCallback(
-    (document, live, workId) => {
+    async (document, live, workId) => {
       if (document.review)
         return openItem({
           documentId: document.documentId,
@@ -264,6 +277,45 @@ export function useLinkPlacement(projectId: string | null, draftId: string | nul
           ...(document.opener ? { opener: document.opener } : {}),
         });
       if (document.trashed) return live(document);
+      const targetMountAlias =
+        document.crossSpace && "alias" in document.crossSpace
+          ? document.crossSpace.alias
+          : (mountAlias ?? undefined);
+      const targetMountPath =
+        document.crossSpace && "alias" in document.crossSpace
+          ? document.crossSpace.path
+          : document.spacePath;
+      if (targetMountAlias && targetMountPath && openRoute) {
+        const path = targetMountPath.replace(/^\/+/, "");
+        if (!visibleMountedPath(path)) return { kind: "refused", reason: "gone" };
+        const tab = openDocumentFromFile(
+          "space",
+          treeFileFromMountedLink({
+            documentId: document.documentId,
+            mountAlias: targetMountAlias,
+            path,
+            title: document.title,
+            file: document.file,
+          }),
+        );
+        const result = await openRoute(
+          contextRouteRequest({
+            scheme: "space",
+            mountAlias: targetMountAlias,
+            path,
+            documentId: document.documentId,
+          }),
+          {
+            document: tab,
+            ...(document.background ? { background: true as const } : {}),
+            ...(document.opener ? { opener: document.opener } : {}),
+          },
+        );
+        if (result.kind === "applied")
+          return { kind: "committed", documentId: document.documentId };
+        if (result.kind === "failed") return { kind: "refused", reason: "lookup-failed" };
+        return { kind: "cancelled" };
+      }
       const drafted = draftId ? fileForDocument(document.documentId) : null;
       if (draftId && drafted?.contextLocation)
         return openItem({
@@ -281,21 +333,30 @@ export function useLinkPlacement(projectId: string | null, draftId: string | nul
         documentId: document.documentId,
         ...(workId ? { workId } : {}),
       } as const;
-      return live(document, place ? () => place(placed) === "side" : undefined);
+      return live(
+        document,
+        !document.background && place ? () => place(placed) === "side" : undefined,
+      );
     },
-    [fileForDocument, draftId, openItem, place],
+    [fileForDocument, draftId, mountAlias, openItem, openRoute, place],
   );
 }
 
 export function useOpenPlacedDocument(
   projectId: string | undefined,
-): (documentId: string) => Promise<OpenDocumentOutcome> {
+): (documentId: string, options?: { background?: boolean }) => Promise<OpenDocumentOutcome> {
   const openDocument = useOpenProjectDocument(projectId);
   const place = useLinkPlacement(projectId ?? null, null);
   return useCallback(
-    (documentId) =>
-      place({ documentId }, (found, placeBeside) =>
-        openDocument({ documentId: found.documentId, placeBeside }),
+    (documentId, options) =>
+      place(
+        options?.background ? { documentId, background: true } : { documentId },
+        (found, placeBeside) =>
+          openDocument({
+            documentId: found.documentId,
+            placeBeside,
+            ...(found.background ? { background: true as const } : {}),
+          }),
       ),
     [place, openDocument],
   );
