@@ -111,12 +111,12 @@ msgstr "{0, plural, other {# 次调用}}"
 #. placeholder {0}: notice.documents.length
 #: src/features/draft-review/CommandNotice.tsx
 msgid "{0, plural, one {# change applied.} other {# changes applied.}}"
-msgstr ""
+msgstr "{0, plural, one {已应用 # 项更改。} other {已应用 # 项更改。}}"
 
 #. placeholder {0}: notice.count
 #: src/features/draft-review/CommandNotice.tsx
 msgid "{0, plural, one {# change redone.} other {# changes redone.}}"
-msgstr ""
+msgstr "{0, plural, one {已重做 # 项更改。} other {已重做 # 项更改。}}"
 
 #. placeholder {0}: chatState.toReview
 #: src/features/project/shell/sidebar/ChatsBody.tsx
@@ -131,7 +131,7 @@ msgstr "{0, plural, other {已撤销 # 项更改。}}"
 #. placeholder {0}: subject.count
 #: src/features/draft-review/CommandNotice.tsx
 msgid "{0, plural, one {# document discarded.} other {# documents discarded.}}"
-msgstr ""
+msgstr "{0, plural, one {已放弃 # 份文档。} other {已放弃 # 份文档。}}"
 
 #. placeholder {0}: result.pendingDocuments
 #: src/features/export/ExportProjectDialog.tsx
@@ -183,7 +183,7 @@ msgstr ""
 #. placeholder {0}: notice.count
 #: src/features/draft-review/CommandNotice.tsx
 msgid "{0, plural, one {# item deleted.} other {# items deleted.}}"
-msgstr ""
+msgstr "{0, plural, one {已删除 # 个项目。} other {已删除 # 个项目。}}"
 
 #. placeholder {0}: notice.count
 #: src/features/draft-review/CommandNotice.tsx
@@ -256,7 +256,7 @@ msgstr "{0, plural, one {读取了 # 个文档} other {读取了 # 个文档}}"
 #. placeholder {0}: rows.length
 #: src/features/draft-review/ReviewChangesButton.tsx
 msgid "{0, plural, one {Review # change} other {Review # changes}}"
-msgstr ""
+msgstr "{0, plural, one {审阅 # 项更改} other {审阅 # 项更改}}"
 
 #. placeholder {0}: block.rows.length
 #: src/features/agents/SavedDiffDialog.tsx
@@ -351,7 +351,7 @@ msgstr "{binary} 是二进制文件。"
 
 #: src/features/draft-review/work-draft-menu.tsx
 msgid "{changes, plural, one {# change} other {# changes}}"
-msgstr ""
+msgstr "{changes, plural, one {# 项更改} other {# 项更改}}"
 
 #: src/features/project/shell/sidebar/TrashSource.tsx
 msgid "{confirmedCount, plural, one {Permanently delete # item?} other {Permanently delete # items?}}"
@@ -375,7 +375,7 @@ msgstr "{count, plural, one {# 次调用} other {# 次调用}}"
 
 #: src/features/draft-review/CommandNotice.tsx
 msgid "{count, plural, one {# change applied. ({trashed} trashed)} other {# changes applied. ({trashed} trashed)}}"
-msgstr ""
+msgstr "{count, plural, one {已应用 # 项更改。（{trashed} 个移入回收站）} other {已应用 # 项更改。（{trashed} 个移入回收站）}}"
 
 #: src/features/project/shell/sidebar/AgentsSource.tsx
 msgid "{count, plural, one {# change} other {# changes}}"
@@ -415,7 +415,7 @@ msgstr ""
 
 #: src/features/draft-review/ReviewStepper.tsx
 msgid "{count} changes"
-msgstr ""
+msgstr "{count} 项更改"
 
 #: src/features/import/import-presentation.ts
 msgid "{count} uploaded. Choose {name} again so your browser can finish reading it."
@@ -564,11 +564,11 @@ msgstr "{name}（在回收站中）"
 
 #: src/features/draft-review/CommandNotice.tsx
 msgid "{name} applied."
-msgstr ""
+msgstr "{name} 已应用。"
 
 #: src/features/draft-review/CommandNotice.tsx
 msgid "{name} applied. ({trashed} trashed)"
-msgstr ""
+msgstr "{name} 已应用。（{trashed} 个移入回收站）"
 
 #: src/features/chat/tool-renderers.tsx
 msgid "{name} can't be changed."
@@ -584,11 +584,11 @@ msgstr "{name} 已连接"
 
 #: src/features/draft-review/CommandNotice.tsx
 msgid "{name} deleted."
-msgstr ""
+msgstr "{name} 已删除。"
 
 #: src/features/draft-review/CommandNotice.tsx
 msgid "{name} discarded."
-msgstr ""
+msgstr "{name} 已放弃。"
 
 #: src/features/project/work/WorkCommandFailureRow.tsx
 msgid "{name} is gone from Trash."
@@ -685,7 +685,7 @@ msgstr "{readOnly, plural, other {已跳过 # 个只读空间}}"
 
 #: src/features/draft-review/CommandNotice.tsx
 msgid "{reason}."
-msgstr ""
+msgstr "{reason}。"
 
 #: src/features/chat/tool-result-preview.ts
 msgid "{shown} of {total}"
@@ -734,19 +734,19 @@ msgstr "{words, plural, other {# 字}}"
 
 #: src/features/draft-review/tree-line.ts
 msgid "{work} is deleting this."
-msgstr ""
+msgstr "{work} 正在删除此项。"
 
 #: src/features/draft-review/tree-line.ts
 msgid "{work} is moving this to {place}."
-msgstr ""
+msgstr "{work} 正在将此移到 {place}。"
 
 #: src/features/draft-review/tree-line.ts
 msgid "{work} is renaming this to {place}."
-msgstr ""
+msgstr "{work} 正在将此重命名为 {place}。"
 
 #: src/features/draft-review/tree-line.ts
 msgid "{work} is reordering this."
-msgstr ""
+msgstr "{work} 正在重排此项。"
 
 #: src/features/billing/UsageCard.tsx
 msgid "+ {extra} extra credits"
@@ -785,7 +785,7 @@ msgstr "<0>交接自 </0><1/>"
 
 #: src/features/draft-review/ReviewStepper.tsx
 msgid "1 change"
-msgstr ""
+msgstr "1 项更改"
 
 #: src/features/editor/surfaces/slash/slash-catalog-copy.ts
 msgid "3 by 3, header row"
@@ -801,19 +801,19 @@ msgstr "7 天"
 
 #: src/features/draft-review/tree-line.ts
 msgid "A chat is deleting this."
-msgstr ""
+msgstr "某个对话正在删除此项。"
 
 #: src/features/draft-review/tree-line.ts
 msgid "A chat is moving this to {place}."
-msgstr ""
+msgstr "某个对话正在将此移到 {place}。"
 
 #: src/features/draft-review/tree-line.ts
 msgid "A chat is renaming this to {place}."
-msgstr ""
+msgstr "某个对话正在将此重命名为 {place}。"
 
 #: src/features/draft-review/tree-line.ts
 msgid "A chat is reordering this."
-msgstr ""
+msgstr "某个对话正在重排此项。"
 
 #: src/features/chat/DeletedChatCard.tsx
 msgid "A chat you had open was deleted."
@@ -1025,7 +1025,7 @@ msgstr ""
 
 #: src/features/draft-review/ReviewTargetPicker.tsx
 msgid "against {name}"
-msgstr ""
+msgstr "对照 {name}"
 
 #: src/features/agents/ComposerAgentControl.tsx
 msgid "Agent"
@@ -1218,11 +1218,11 @@ msgstr "名为 {name} 的智能体已存在。"
 
 #: src/features/draft-review/ReviewTargetPicker.tsx
 msgid "another draft"
-msgstr ""
+msgstr "另一个草稿"
 
 #: src/features/draft-review/ReviewTargetPicker.tsx
 msgid "another file"
-msgstr ""
+msgstr "另一个文件"
 
 #: src/features/import/import-presentation.ts
 msgid "Another import in this space is organizing."
@@ -1243,23 +1243,23 @@ msgstr ""
 #: src/features/draft-review/ReviewActions.tsx
 #: src/features/editor/surfaces/review/ReviewChangesSurface.tsx
 msgid "Apply"
-msgstr ""
+msgstr "应用"
 
 #: src/features/draft-review/ReviewActions.tsx
 msgid "Apply all"
-msgstr ""
+msgstr "全部应用"
 
 #: src/features/draft-review/ReviewActions.tsx
 msgid "Apply draft"
-msgstr ""
+msgstr "应用草稿"
 
 #: src/features/draft-review/DraftFileRow.tsx
 msgid "Apply draft of {name}"
-msgstr ""
+msgstr "应用 {name} 的草稿"
 
 #: src/features/draft-review/ReviewBar.tsx
 msgid "Apply this chapter"
-msgstr ""
+msgstr "应用此章节"
 
 #: src/features/chat/DraftDock.tsx
 msgid "Apply this chat's draft"
@@ -1556,7 +1556,7 @@ msgstr "不能放入自身内部"
 
 #: src/features/draft-review/tree-groups.ts
 msgid "Can't land: the folder it goes to is gone."
-msgstr ""
+msgstr "无法应用：目标文件夹已不存在。"
 
 #: src/features/editor/SessionEditor.tsx
 msgid "Can’t mention inside code"
@@ -1569,7 +1569,7 @@ msgstr "此处无法提及该内容"
 
 #: src/features/draft-review/tree-groups.ts
 msgid "Can't move into {into}: it is inside this now."
-msgstr ""
+msgstr "无法移入 {into}：它现在位于此项内部。"
 
 #: src/features/project/context/ContextEntryActions.tsx
 msgid "Can't move or delete all of these"
@@ -1669,11 +1669,11 @@ msgstr "更改地址"
 
 #: src/features/draft-review/CommandNotice.tsx
 msgid "Change applied."
-msgstr ""
+msgstr "更改已应用。"
 
 #: src/features/draft-review/CommandNotice.tsx
 msgid "Change discarded."
-msgstr ""
+msgstr "更改已放弃。"
 
 #: src/features/project/context/EntryDestinationPicker.tsx
 msgid "Change position"
@@ -1732,11 +1732,11 @@ msgstr "无法加载更改。"
 
 #: src/features/draft-review/ReviewStepper.tsx
 msgid "Changes in this chapter"
-msgstr ""
+msgstr "本章节的更改"
 
 #: src/features/draft-review/ReviewStepper.tsx
 msgid "Changes in this draft"
-msgstr ""
+msgstr "此草稿中的更改"
 
 #: src/features/project/shell/sidebar/AgentsSource.tsx
 msgid "Changes to save"
@@ -1744,7 +1744,7 @@ msgstr "待保存的更改"
 
 #: src/features/draft-review/DraftFileRow.tsx
 msgid "Changing position"
-msgstr ""
+msgstr "正在更改位置"
 
 #: src/features/chat/command-descriptor.ts
 msgid "Changing the position of {source}…"
@@ -2032,7 +2032,7 @@ msgstr "比较"
 
 #: src/features/draft-review/ReviewTargetPicker.tsx
 msgid "Compare with"
-msgstr ""
+msgstr "比较对象"
 
 #: src/features/agents/UpstreamFileActions.tsx
 #: src/features/project/shell/sidebar/AgentsSource.tsx
@@ -2996,7 +2996,7 @@ msgstr "删除列"
 
 #: src/features/draft-review/DraftSwitcher.tsx
 msgid "Delete draft"
-msgstr ""
+msgstr "删除草稿"
 
 #: src/features/project/shell/sidebar/TrashSource.tsx
 msgid "Delete permanently"
@@ -3086,7 +3086,7 @@ msgstr "已从此导入中删除"
 
 #: src/features/draft-review/ReviewTreeRow.tsx
 msgid "Deleted in this draft"
-msgstr ""
+msgstr "已在此草稿中删除"
 
 #: src/features/project/shell/sidebar/ChatsBody.tsx
 #: src/features/project/work/WorkCollection.tsx
@@ -3169,23 +3169,23 @@ msgstr "未运行：{label}"
 #: src/features/project/ProjectCreationNotice.tsx
 #: src/features/project/work/WorkCreationDestination.tsx
 msgid "Discard"
-msgstr ""
+msgstr "放弃"
 
 #: src/features/draft-review/ReviewActions.tsx
 msgid "Discard all"
-msgstr ""
+msgstr "全部放弃"
 
 #: src/features/draft-review/ReviewActions.tsx
 msgid "Discard draft"
-msgstr ""
+msgstr "放弃草稿"
 
 #: src/features/draft-review/DraftFileRow.tsx
 msgid "Discard draft of {name}"
-msgstr ""
+msgstr "放弃 {name} 的草稿"
 
 #: src/features/draft-review/ReviewBar.tsx
 msgid "Discard this chapter"
-msgstr ""
+msgstr "放弃此章节"
 
 #: src/features/chat/DraftDock.tsx
 msgid "Discard this chat's draft"
@@ -3219,7 +3219,7 @@ msgstr "文档名称和位置"
 
 #: src/features/draft-review/DraftSwitcher.tsx
 msgid "Document version"
-msgstr ""
+msgstr "文档版本"
 
 #: src/features/project/side/DocumentChoices.tsx
 msgid "Documents"
@@ -3272,7 +3272,7 @@ msgstr "草稿"
 
 #: src/features/draft-review/draft-names.ts
 msgid "Draft {n}"
-msgstr ""
+msgstr "草稿 {n}"
 
 #: src/features/project/work/ManageWorksDialog.tsx
 msgid "Draft chapters 12 to 15, the tournament arc, ending on Lin’s loss."
@@ -3284,7 +3284,7 @@ msgstr ""
 
 #: src/features/draft-review/DraftSwitcher.tsx
 msgid "Draft: {owner}"
-msgstr ""
+msgstr "草稿：{owner}"
 
 #: src/features/editor/surfaces/images/ImageIngressOverlay.tsx
 msgid "Drop to insert"
@@ -4284,7 +4284,7 @@ msgstr "属性面板"
 #: src/features/draft-review/ReviewTargetPicker.tsx
 #: src/features/outputs/OutputPublishTab.tsx
 msgid "Live"
-msgstr ""
+msgstr "正文"
 
 #: src/features/chat/ArtifactGrid.tsx
 msgid "Live artifact view"
@@ -4308,7 +4308,7 @@ msgstr "启动时加载"
 
 #: src/features/draft-review/DraftImagePreview.tsx
 msgid "Loading"
-msgstr ""
+msgstr "正在加载"
 
 #: src/features/chat/CreationComposer.tsx
 msgid "Loading agents…"
@@ -4462,7 +4462,7 @@ msgstr "低"
 
 #: src/features/draft-review/draft-names.ts
 msgid "Main draft"
-msgstr ""
+msgstr "主草稿"
 
 #: src/features/agents/definition/AgentModelsField.tsx
 msgid "Make it the default"
@@ -4737,7 +4737,7 @@ msgstr "正在移入 {into}"
 #. placeholder {0}: line.place
 #: src/features/draft-review/DraftFileRow.tsx
 msgid "Moving to {0}"
-msgstr ""
+msgstr "正在移到 {0}"
 
 #: src/features/project/shell/sidebar/ChangesSource.tsx
 msgid "Moving to the top"
@@ -4793,7 +4793,7 @@ msgstr "永不过期"
 #: src/features/draft-review/DraftFileRow.tsx
 #: src/features/project/shell/sidebar/ChangesSource.tsx
 msgid "New"
-msgstr ""
+msgstr "新建"
 
 #: src/features/project/shell/sidebar/AgentsSource.tsx
 msgid "New Agent in all projects"
@@ -4827,7 +4827,7 @@ msgstr "新建文档"
 
 #: src/features/draft-review/DraftSwitcher.tsx
 msgid "New draft"
-msgstr ""
+msgstr "新建草稿"
 
 #: src/features/project/context/ContextEntryActions.tsx
 #: src/features/project/context/ContextTreePanel.tsx
@@ -4845,11 +4845,11 @@ msgstr "新游戏"
 
 #: src/features/draft-review/DraftFileRow.tsx
 msgid "New in {place}"
-msgstr ""
+msgstr "{place} 中新建"
 
 #: src/features/draft-review/ReviewTreeRow.tsx
 msgid "New in this draft"
-msgstr ""
+msgstr "此草稿中新建"
 
 #: src/features/outputs/CreateOutputDialog.tsx
 #: src/features/outputs/OutputsPage.tsx
@@ -4886,7 +4886,7 @@ msgstr "下一题"
 
 #: src/features/draft-review/ReviewStepper.tsx
 msgid "Next change"
-msgstr ""
+msgstr "下一项更改"
 
 #: src/features/agents/ComposerAgentControl.tsx
 msgid "Next message will reread this chat"
@@ -5481,7 +5481,7 @@ msgstr "其他对话"
 
 #: src/features/draft-review/DraftSwitcher.tsx
 msgid "Other drafts"
-msgstr ""
+msgstr "其他草稿"
 
 #: src/features/agents/AgentPicker.tsx
 msgid "Other models"
@@ -5595,7 +5595,7 @@ msgstr "待处理的更改"
 
 #: src/features/draft-review/tree-line.ts
 msgid "Pending delete"
-msgstr ""
+msgstr "待删除"
 
 #: src/features/project/sharing/ShareSpaceDialog.tsx
 msgid "Pending invites"
@@ -5603,19 +5603,19 @@ msgstr "待接受的邀请"
 
 #: src/features/draft-review/tree-line.ts
 msgid "Pending move"
-msgstr ""
+msgstr "待移动"
 
 #: src/features/draft-review/tree-line.ts
 msgid "Pending moves and deletes"
-msgstr ""
+msgstr "待移动和删除"
 
 #: src/features/draft-review/tree-line.ts
 msgid "Pending rename"
-msgstr ""
+msgstr "待重命名"
 
 #: src/features/draft-review/tree-line.ts
 msgid "Pending reorder"
-msgstr ""
+msgstr "待重排"
 
 #: src/features/home/ProjectLibrary.tsx
 msgid "Personal"
@@ -5675,7 +5675,7 @@ msgstr ""
 
 #: src/features/draft-review/ReviewStepper.tsx
 msgid "Previous change"
-msgstr ""
+msgstr "上一项更改"
 
 #: src/features/agents/definition/AgentFields.tsx
 msgid "Primary"
@@ -6188,7 +6188,7 @@ msgstr "回复完成"
 #: src/features/project/work/DeletedWorkList.tsx
 #: src/features/project/work/EndedWorkNotice.tsx
 msgid "Restore"
-msgstr ""
+msgstr "恢复"
 
 #. placeholder {0}: nameOf(entry.work)
 #: src/features/project/work/DeletedWorkList.tsx
@@ -6209,7 +6209,7 @@ msgstr "恢复到 {sibling} 之前"
 
 #: src/features/draft-review/ReviewBar.tsx
 msgid "Restore this chapter"
-msgstr ""
+msgstr "恢复此章节"
 
 #: src/features/project/context/entry-drag/restore-drop.ts
 msgid "Restore to {destinationName}"
@@ -6796,7 +6796,7 @@ msgstr "显示全部"
 
 #: src/features/draft-review/ReviewBar.tsx
 msgid "Show inline"
-msgstr ""
+msgstr "行内显示"
 
 #: src/features/chat/ClippedExpand.tsx
 #: src/features/project/work/WorkGoal.tsx
@@ -6817,7 +6817,7 @@ msgstr "展开"
 
 #: src/features/draft-review/ReviewBar.tsx
 msgid "Show side by side"
-msgstr ""
+msgstr "并排显示"
 
 #: src/rich-content/DocumentCodeBlock.tsx
 msgid "Show source"
@@ -6959,7 +6959,7 @@ msgstr "空间"
 
 #: src/features/draft-review/usePressCommands.ts
 msgid "Space access changed"
-msgstr ""
+msgstr "空间访问权限已更改"
 
 #: src/features/project/shell/ProjectMenu.tsx
 msgid "Space actions"
@@ -8087,7 +8087,7 @@ msgstr "未命名文档"
 
 #: src/features/draft-review/draft-names.ts
 msgid "Untitled draft"
-msgstr ""
+msgstr "未命名草稿"
 
 #: src/lib/project-title.ts
 msgid "Untitled space"
@@ -8305,7 +8305,7 @@ msgstr "版本历史"
 
 #: src/features/draft-review/DraftSwitcher.tsx
 msgid "Versions"
-msgstr ""
+msgstr "版本"
 
 #: src/features/outputs/output-labels.ts
 msgid "Video export"
@@ -8346,7 +8346,7 @@ msgstr ""
 
 #: src/features/draft-review/DraftImagePreview.tsx
 msgid "Waiting for your review"
-msgstr ""
+msgstr "等待你审阅"
 
 #: src/features/import/import-presentation.ts
 msgid "Waiting to organize {name}"
@@ -8359,11 +8359,11 @@ msgstr "等待发送"
 #. placeholder {0}: line.name
 #: src/features/draft-review/DraftFileRow.tsx
 msgid "Was {0}"
-msgstr ""
+msgstr "原为 {0}"
 
 #: src/features/draft-review/ReviewTreeRow.tsx
 msgid "Was {moved}"
-msgstr ""
+msgstr "原为 {moved}"
 
 #: src/features/project/shell/sidebar/ChangesSource.tsx
 msgid "Was {was}"
