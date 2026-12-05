@@ -4,6 +4,11 @@ import { useEffect, useRef } from "react";
 import { useAccountId } from "@/client/account/account-context";
 import { useLiveTabs } from "@/client/project-shell/live-tabs";
 import { mainTabKey, useMainTabForward } from "@/client/project-shell/main-tabs";
+import {
+  goBackSideDocument,
+  goForwardSideDocument,
+  useSideDocumentHistory,
+} from "@/client/project-shell/store";
 import { IconButton } from "@/components/ui/icon-button";
 import { onApplePlatform, shortcutLabel } from "@/features/editor/chrome/shortcut-label";
 import { toolbarControlClass } from "@/features/editor/surfaces/toolbar/ToolbarButton";
@@ -31,8 +36,51 @@ export function TabHistoryButtons({
   const canGoBack = openerKey !== undefined && tabs.some((tab) => mainTabKey(tab) === openerKey);
   const canGoForward = forward !== null;
 
-  const latest = useRef({ canGoBack, canGoForward, commands });
-  latest.current = { canGoBack, canGoForward, commands };
+  return (
+    <HistoryButtons
+      active={active}
+      canGoBack={canGoBack}
+      canGoForward={canGoForward}
+      backDisabledReason={t`No earlier tab to return to.`}
+      onBack={commands.goBack}
+      onForward={commands.goForward}
+    />
+  );
+}
+
+export function SideHistoryButtons({ projectId, active }: { projectId: string; active: boolean }) {
+  const accountId = useAccountId();
+  const { canGoBack, canGoForward } = useSideDocumentHistory(accountId, projectId);
+
+  return (
+    <HistoryButtons
+      active={active}
+      canGoBack={canGoBack}
+      canGoForward={canGoForward}
+      backDisabledReason={t`No earlier document to return to.`}
+      onBack={() => goBackSideDocument(accountId, projectId)}
+      onForward={() => goForwardSideDocument(accountId, projectId)}
+    />
+  );
+}
+
+function HistoryButtons({
+  active,
+  canGoBack,
+  canGoForward,
+  backDisabledReason,
+  onBack,
+  onForward,
+}: {
+  active: boolean;
+  canGoBack: boolean;
+  canGoForward: boolean;
+  backDisabledReason: string;
+  onBack: () => void;
+  onForward: () => void;
+}) {
+  const latest = useRef({ canGoBack, canGoForward, onBack, onForward });
+  latest.current = { canGoBack, canGoForward, onBack, onForward };
 
   useEffect(() => {
     if (!active) return;
@@ -44,9 +92,9 @@ export function TabHistoryButtons({
       if (event.key !== "[" && event.key !== "]") return;
       event.preventDefault();
       if (event.key === "[") {
-        if (latest.current.canGoBack) latest.current.commands.goBack();
+        if (latest.current.canGoBack) latest.current.onBack();
       } else if (latest.current.canGoForward) {
-        latest.current.commands.goForward();
+        latest.current.onForward();
       }
     }
     window.addEventListener("keydown", onKeyDown);
@@ -63,8 +111,8 @@ export function TabHistoryButtons({
         label={t`Back`}
         shortcut={backShortcut}
         ariaKeyShortcuts={`${keyPrefix}+[`}
-        disabledReason={canGoBack ? null : t`No earlier tab to return to.`}
-        onPress={commands.goBack}
+        disabledReason={canGoBack ? null : backDisabledReason}
+        onPress={onBack}
       >
         <ArrowLeft aria-hidden />
       </HistoryButton>
@@ -73,7 +121,7 @@ export function TabHistoryButtons({
         shortcut={forwardShortcut}
         ariaKeyShortcuts={`${keyPrefix}+]`}
         disabledReason={canGoForward ? null : t`Nothing to go forward to.`}
-        onPress={commands.goForward}
+        onPress={onForward}
       >
         <ArrowRight aria-hidden />
       </HistoryButton>

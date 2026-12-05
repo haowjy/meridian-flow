@@ -4965,6 +4965,10 @@ msgid "No documents match “{search}”."
 msgstr "No documents match “{search}”."
 
 #: src/features/project/shell/TabHistoryButtons.tsx
+msgid "No earlier document to return to."
+msgstr "No earlier document to return to."
+
+#: src/features/project/shell/TabHistoryButtons.tsx
 msgid "No earlier tab to return to."
 msgstr "No earlier tab to return to."
 

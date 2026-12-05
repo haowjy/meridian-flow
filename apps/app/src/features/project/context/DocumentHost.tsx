@@ -31,7 +31,7 @@ import { DocumentReviewProvider } from "../DocumentReview";
 import { MobileDocumentReview } from "../mobile/MobileDocumentReview";
 import { PanePlaceContext } from "../pane-place";
 import { useOpenContextRoute } from "../routing/ProjectNavigationContext";
-import { TabHistoryButtons } from "../shell/TabHistoryButtons";
+import { SideHistoryButtons, TabHistoryButtons } from "../shell/TabHistoryButtons";
 import { pageSheetClass } from "../shell/tab-chip";
 import type { MainDocument } from "../views";
 import { EndedWorkNotice } from "../work/EndedWorkNotice";
@@ -281,6 +281,10 @@ function DesktopDocumentChrome({
             mainKey={mainTabKey({ kind: "document", document })}
             active={onScreen}
           />
+        </DocumentToolbarLeadingPortal>
+      ) : place === "side" ? (
+        <DocumentToolbarLeadingPortal>
+          <SideHistoryButtons projectId={projectId} active={onScreen} />
         </DocumentToolbarLeadingPortal>
       ) : null}
       <DocumentIdentityBar
