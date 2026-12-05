@@ -49,9 +49,12 @@ export type CommentCardProps = {
   layout?: CommentCardLayout;
   isPending?: boolean;
   openReplySignal?: number;
-  replyDraft?: string;
-  onReplyDraftChange?: (draft: string) => void;
-  onReply?: (body: string) => Promise<void> | void;
+  /** The reply line's draft lives with the caller so it survives a remount (fold, Write ↔ Chat). */
+  reply?: {
+    draft: string;
+    onDraftChange: (draft: string) => void;
+    onSubmit: (body: string) => Promise<void> | void;
+  };
   onToggleStatus?: () => void;
   onDelete?: () => void;
   onClick?: () => void;
@@ -107,9 +110,7 @@ export function CommentCard({
   layout = "card",
   isPending = false,
   openReplySignal,
-  replyDraft: controlledReplyDraft,
-  onReplyDraftChange,
-  onReply,
+  reply,
   onToggleStatus,
   onDelete,
   onClick,
@@ -117,10 +118,8 @@ export function CommentCard({
   onMouseLeave,
   className,
 }: CommentCardProps) {
-  const [uncontrolledReplyDraft, setUncontrolledReplyDraft] = useState("");
-  const replyDraft = controlledReplyDraft ?? uncontrolledReplyDraft;
-  const setReplyDraft = onReplyDraftChange ?? setUncontrolledReplyDraft;
-  const [replyOpen, setReplyOpen] = useState(() => Boolean(controlledReplyDraft?.trim()));
+  const replyDraft = reply?.draft ?? "";
+  const [replyOpen, setReplyOpen] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const replyInputRef = useRef<HTMLTextAreaElement | null>(null);
 
@@ -128,7 +127,7 @@ export function CommentCard({
     if (replyOpen) replyInputRef.current?.focus();
   }, [replyOpen]);
 
-  const canReply = Boolean(onReply);
+  const canReply = Boolean(reply);
 
   useEffect(() => {
     if (!openReplySignal || !canReply) return;
@@ -153,11 +152,11 @@ export function CommentCard({
 
   const submitReply = async () => {
     const trimmed = replyDraft.trim();
-    if (!trimmed || !onReply || submitting) return;
+    if (!trimmed || !reply || submitting) return;
     setSubmitting(true);
     try {
-      await onReply(trimmed);
-      setReplyDraft("");
+      await reply.onSubmit(trimmed);
+      reply.onDraftChange("");
       setReplyOpen(false);
     } finally {
       setSubmitting(false);
@@ -173,7 +172,7 @@ export function CommentCard({
         </span>
       }
       value={replyDraft}
-      onChange={setReplyDraft}
+      onChange={(next) => reply?.onDraftChange(next)}
       onSubmit={submitReply}
       onCloseEmpty={() => {
         setReplyOpen(false);
@@ -321,7 +320,7 @@ export function CommentCard({
               "opacity-0 transition-opacity group-hover/comment:opacity-100 focus-within:opacity-100 coarse:opacity-100",
           )}
         >
-          {onReply && !margin ? (
+          {reply && !margin ? (
             <IconButton size="xs" label={t`Reply`} onClick={() => setReplyOpen(true)}>
               <Reply className="size-3.5" aria-hidden />
             </IconButton>
@@ -384,7 +383,7 @@ export function CommentCard({
                 {renderReply(reply)}
               </div>
             )),
-            ...(onReply && showReplyBox
+            ...(reply && showReplyBox
               ? [
                   <div key="reply-box" className="@[180px]/comment:pl-[1.875rem]">
                     {replyComposer}
@@ -420,7 +419,7 @@ export function CommentCard({
               ))}
             </div>
           ) : null}
-          {onReply && showReplyBox ? replyComposer : null}
+          {reply && showReplyBox ? replyComposer : null}
         </>
       )}
     </article>

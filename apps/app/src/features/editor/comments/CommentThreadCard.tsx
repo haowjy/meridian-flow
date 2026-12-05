@@ -199,9 +199,15 @@ export function CommentThreadCard({
       layout={layout}
       isPending={statusMutation.isPending || deleteMutation.isPending}
       openReplySignal={openReplySignal}
-      replyDraft={replyDraft}
-      onReplyDraftChange={(draft) => setReplyDraft(item.commentDocumentId, draft)}
-      onReply={canComment ? handleReply : undefined}
+      reply={
+        canComment
+          ? {
+              draft: replyDraft,
+              onDraftChange: (draft) => setReplyDraft(item.commentDocumentId, draft),
+              onSubmit: handleReply,
+            }
+          : undefined
+      }
       onToggleStatus={canComment ? handleToggleStatus : undefined}
       onDelete={canComment && item.canDelete ? handleDelete : undefined}
       onClick={onSelect ? () => onSelect() : undefined}
