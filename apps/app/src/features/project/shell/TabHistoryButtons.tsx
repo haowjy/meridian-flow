@@ -174,7 +174,7 @@ function HistoryButton({
       label={label}
       aria-keyshortcuts={ariaKeyShortcuts}
       aria-disabled={blocked || undefined}
-      tooltipSide="bottom"
+      tooltipSide="right"
       tooltipContentProps={{ className: "max-w-56" }}
       tooltip={
         <div className="space-y-0.5">

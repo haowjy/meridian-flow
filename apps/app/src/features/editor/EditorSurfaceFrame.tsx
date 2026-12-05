@@ -1,6 +1,5 @@
-import { type ReactNode, type Ref, type UIEventHandler, useRef } from "react";
+import type { ReactNode, Ref, UIEventHandler } from "react";
 
-import { useScrollEdges } from "@/hooks/use-scroll-edges";
 import { cn } from "@/lib/utils";
 import { editorColumnChrome } from "./editor-column";
 
@@ -48,20 +47,19 @@ export function EditorSurfaceFrame({
         >
           {toolbarLeading}
           {toolbarLeading && (toolbar || toolbarHeld) ? (
-            <span
-              className="mx-0.5 h-3.5 w-px shrink-0 bg-border-subtle peer-empty:hidden"
-              aria-hidden
-            />
+            <span className="mx-1 h-4 w-px shrink-0 bg-border peer-empty:hidden" aria-hidden />
           ) : null}
           {toolbarHeld ? (
             <div className="flex h-full min-w-0 flex-1 items-center">{toolbarHeld}</div>
           ) : toolbar ? (
-            <ToolbarScroller>{toolbar}</ToolbarScroller>
+            <div className="flex min-w-0 flex-1 items-center">{toolbar}</div>
           ) : (
             <div className="min-w-0 flex-1" />
           )}
           {toolbarTrailing ? (
-            <div className="flex shrink-0 items-center justify-end pl-2">{toolbarTrailing}</div>
+            <div className="flex shrink-0 items-center justify-end pl-2 has-[>:empty]:hidden">
+              {toolbarTrailing}
+            </div>
           ) : null}
         </div>
       ) : null}
@@ -77,21 +75,6 @@ export function EditorSurfaceFrame({
       >
         {children}
       </div>
-    </div>
-  );
-}
-
-function ToolbarScroller({ children }: { children: ReactNode }) {
-  const ref = useRef<HTMLDivElement>(null);
-  const more = useScrollEdges(ref);
-  return (
-    <div
-      ref={ref}
-      data-more-start={more.start || undefined}
-      data-more-end={more.end || undefined}
-      className="scroll-fade-x min-w-0 flex-1 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
-    >
-      {children}
     </div>
   );
 }

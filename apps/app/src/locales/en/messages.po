@@ -4593,6 +4593,7 @@ msgstr "Models"
 #: src/features/editor/chrome/OverlayIconRow.tsx
 #: src/features/editor/surfaces/objects/CodeBlockChips.tsx
 #: src/features/editor/surfaces/objects/ObjectLightbox.tsx
+#: src/features/editor/surfaces/toolbar/DocumentToolbar.tsx
 msgid "More"
 msgstr "More"
 
