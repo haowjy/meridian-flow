@@ -13,6 +13,7 @@ interface InternalWriteResultBase {
   showing?: LinkShowing;
   frontier?: ObservationFrontier;
   nodes?: readonly Block[];
+  text?: string;
   aheadSettlements?: ReadonlyMap<string, string>;
   model?: AgentEditModelPayload;
   writeId?: string;

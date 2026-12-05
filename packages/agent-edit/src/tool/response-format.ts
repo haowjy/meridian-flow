@@ -79,6 +79,7 @@ export function toOutcome(
     isError: isWriteErrorStatus(result.status),
     ...(result.writeId ? { writeId: result.writeId } : {}),
     ...(result.nodes ? { nodes: result.nodes } : {}),
+    ...(result.text !== undefined ? { text: result.text } : {}),
     ...(result.aheadSettlements ? { aheadSettlements: result.aheadSettlements } : {}),
     ...(result.showing ? { showing: result.showing } : {}),
     ...(result.frontier ? { frontier: result.frontier } : {}),

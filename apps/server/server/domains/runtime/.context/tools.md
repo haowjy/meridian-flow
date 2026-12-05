@@ -68,6 +68,30 @@ Tool grants don't gate spending. Use [model-call holds](state-machines.md#model-
 for paid model requests; there is no separate spawn budget. Metering must
 not clamp a negative uncached remainder.
 
+## Bash
+
+`bash` runs just-bash over one `FlowDocumentFs` spanning every Flow mount, so
+paths, names and access match the other document tools; don't split it with
+`MountableFs` or add a sync step. Reads go through the read tool's path and
+record the frontier and links shown at that read; every read lands in the
+call's evidence, written or not, so a later `write` plans against what bash
+showed. `stat` never loads text (`ls -l` and `find` would read every
+document), so a text document's size is 0 until the call writes it. Staged
+text is keyed by document, so two paths to one document (a Work's scratch
+under `.meridian/scratch/` and `.meridian/works/<w>/scratch/`) share one text.
+Writes stage in memory and fail at once where Flow would refuse (`EACCES`,
+`EROFS`); after the command, each touched document is flushed once through
+the write handler as its own model edit keyed `toolCallId:index`, so each gets
+one Undo receipt and a partial failure names the file. The flush runs folders
+and moves, then writes, then deletes, and keeps every delete when anything
+before it failed, so `cp a b && rm a` never trashes `a` when `b` didn't save. A
+removal that a later step or write needs out of the way keeps its place in the
+replay instead. A rewrite plans against the frontier bash read, not the latest
+one, or a writer's edit made since would be duplicated. Bash isn't a document
+command: its flushes are. `patches/just-bash@*.patch`
+makes a refused redirect a shell error instead of an exception that drops
+the run's earlier output; keep it when upgrading.
+
 ## Web tools
 
 Fetch requires a canonical URL the chat was given and the independent

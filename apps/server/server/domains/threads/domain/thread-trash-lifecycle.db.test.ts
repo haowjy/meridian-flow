@@ -7,6 +7,7 @@ import { createQuietDrizzleJournalWriter } from "../../../test-support/journal-w
 import { createDrizzleRepositoriesForTest } from "../../../test-support/thread-repositories.js";
 import { createProjectRepositoryForTest } from "../../projects/test-support/project-repository.js";
 import { createDrizzleRunClaim } from "../../runtime/adapters/drizzle-run-claim.js";
+import { asMultiThreadLocker } from "../../runtime/adapters/drizzle-thread-lock.js";
 import { createTestDrizzleDelivery } from "../../runtime/loop/__tests__/test-drizzle-delivery.js";
 import { createLineageCancellation } from "../../runtime/spawn/lineage-cancellation.js";
 import { setOwnedThreadTrashState } from "../thread-access.js";
@@ -70,7 +71,7 @@ describe.skipIf(!enabled || !databaseUrl)("thread trash lifecycle (postgres)", a
     const eventWriter = createQuietDrizzleJournalWriter(db);
     const delivery = createTestDrizzleDelivery(db, { repos, eventWriter, runClaim });
     const lineage = createLineageCancellation({
-      transaction: repos.transaction,
+      transaction: (operation) => repos.transaction(() => asMultiThreadLocker(operation)),
       threads: repos.threads,
       runClaim,
       delivery,

@@ -244,7 +244,9 @@ export function createRunSessions(deps: {
         },
         Math.floor(DEFAULT_LEASE_TTL_MS / 3),
       );
-      heartbeat.unref();
+      // Workers' setInterval returns a number; Node's handle must not keep the process alive.
+      if (typeof heartbeat === "object" && heartbeat !== null && "unref" in heartbeat)
+        heartbeat.unref();
       const resumeAfterSeq = (await deps.headSeq(threadId)).toString();
       const loop = await deps.setup({
         ...input,

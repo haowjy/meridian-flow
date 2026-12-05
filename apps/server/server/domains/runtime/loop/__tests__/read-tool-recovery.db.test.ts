@@ -65,6 +65,7 @@ function documentToolRegistry(dispatched: Array<{ tool: string; input: unknown }
     work: async () => ({ ok: true }),
     ls: async () => ({ ok: true }),
     grep: async () => ({ ok: true }),
+    bash: async () => ({ ok: true }),
   };
   return createToolRegistry({
     registrations: createCoreToolRegistrations(numberedView, handlers).filter(

@@ -1976,6 +1976,10 @@ msgstr ""
 msgid "Comes back when {keptWith} is restored"
 msgstr ""
 
+#: src/features/chat/bash-renderer.tsx
+msgid "Command"
+msgstr ""
+
 #: src/features/chat/composer/Composer.tsx
 msgid "Commands"
 msgstr ""
@@ -2246,6 +2250,10 @@ msgstr ""
 msgid "Couldn't create"
 msgstr ""
 
+#: src/features/chat/bash-renderer.tsx
+msgid "Couldn't create {name}"
+msgstr ""
+
 #: src/features/chat/command-descriptor.ts
 msgid "Couldn't create a Work"
 msgstr ""
@@ -2273,6 +2281,10 @@ msgstr ""
 #: src/features/chat/command-descriptor.ts
 #: src/features/project/shell/sidebar/ChatsBody.tsx
 msgid "Couldn't delete"
+msgstr ""
+
+#: src/features/chat/bash-renderer.tsx
+msgid "Couldn't delete {name}"
 msgstr ""
 
 #: src/features/project/shell/sidebar/chat-deletes.ts
@@ -2512,6 +2524,10 @@ msgstr ""
 msgid "Couldn't move"
 msgstr ""
 
+#: src/features/chat/bash-renderer.tsx
+msgid "Couldn't move {from}"
+msgstr ""
+
 #: src/features/agents/definition/ImportedFileHeader.tsx
 #: src/features/project/context/open-project-document.ts
 #: src/features/project/shell/sidebar/AgentsSource.tsx
@@ -2665,6 +2681,10 @@ msgid "Couldn't revoke invite"
 msgstr "无法撤销邀请"
 
 #: src/features/chat/command-descriptor.ts
+msgid "Couldn't run a command"
+msgstr ""
+
+#: src/features/chat/command-descriptor.ts
 msgid "Couldn't run a script"
 msgstr ""
 
@@ -2680,6 +2700,10 @@ msgstr ""
 #: src/features/project/shell/InlineProjectTitle.tsx
 #: src/features/public-outputs/PublicOutputRoute.tsx
 msgid "Couldn't save"
+msgstr ""
+
+#: src/features/chat/bash-renderer.tsx
+msgid "Couldn't save {name}"
 msgstr ""
 
 #: src/features/chat/command-descriptor.ts
@@ -2882,12 +2906,20 @@ msgstr ""
 msgid "Created"
 msgstr ""
 
+#: src/features/chat/bash-renderer.tsx
+msgid "Created {name}"
+msgstr ""
+
 #: src/features/chat/command-descriptor.ts
 msgid "Created a Work"
 msgstr ""
 
 #: src/features/chat/command-descriptor.ts
 msgid "Created file"
+msgstr ""
+
+#: src/features/chat/bash-renderer.tsx
+msgid "Created folder {name}"
 msgstr ""
 
 #. js-lingui-explicit-id
@@ -3003,6 +3035,10 @@ msgstr ""
 #: src/features/project/shell/sidebar/WorkScopePicker.tsx
 #: src/features/project/work/WorkCollection.tsx
 msgid "Deleted"
+msgstr ""
+
+#: src/features/chat/bash-renderer.tsx
+msgid "Deleted {name}"
 msgstr ""
 
 #: src/features/chat/command-descriptor.ts
@@ -3354,6 +3390,10 @@ msgstr ""
 msgid "Edited {0}"
 msgstr ""
 
+#: src/features/chat/bash-renderer.tsx
+msgid "Edited {name}"
+msgstr ""
+
 #: src/features/import/reason-copy.ts
 msgid "Edited after upload"
 msgstr ""
@@ -3445,6 +3485,11 @@ msgstr ""
 
 #: src/features/agents/definition/AgentModelsField.tsx
 msgid "Everything offered is already listed."
+msgstr ""
+
+#. placeholder {0}: result.exitCode
+#: src/features/chat/bash-renderer.tsx
+msgid "Exit code {0}"
 msgstr ""
 
 #. placeholder {0}: entry.name
@@ -3614,6 +3659,7 @@ msgstr ""
 msgid "File too large (limit: {limit})"
 msgstr "文件过大（上限：{limit}）"
 
+#: src/features/chat/bash-renderer.tsx
 #: src/features/chat/ChatFilesMenu.tsx
 #: src/features/project/side/DocumentChoices.tsx
 #: src/features/project/side/SideExplorer.tsx
@@ -4553,6 +4599,10 @@ msgstr ""
 msgid "Message another chat"
 msgstr ""
 
+#: src/features/chat/bash-renderer.tsx
+msgid "Messages"
+msgstr ""
+
 #: src/features/agents/AgentPicker.tsx
 msgid "Minimal"
 msgstr "极低"
@@ -4677,6 +4727,15 @@ msgstr ""
 #: src/features/chat/command-descriptor.ts
 #: src/features/editor/surfaces/review/ReviewChangesSurface.tsx
 msgid "Moved"
+msgstr ""
+
+#. placeholder {0}: file.path
+#: src/features/chat/bash-renderer.tsx
+#~ msgid "Moved {from} to {0}"
+#~ msgstr ""
+
+#: src/features/chat/bash-renderer.tsx
+msgid "Moved {from} to {name}"
 msgstr ""
 
 #: src/features/chat/command-descriptor.ts
@@ -5482,6 +5541,10 @@ msgstr "额度不足。"
 msgid "Outline"
 msgstr ""
 
+#: src/features/chat/bash-renderer.tsx
+msgid "Output"
+msgstr ""
+
 #: src/features/chat/AssistantTurnActions.tsx
 msgid "Output speed"
 msgstr "输出速度"
@@ -5734,6 +5797,14 @@ msgstr "突然想到"
 #: src/features/editor/surfaces/slash/slash-catalog-copy.ts
 #: src/features/editor/surfaces/toolbar/toolbar-copy.ts
 msgid "Quote"
+msgstr ""
+
+#: src/features/chat/command-descriptor.ts
+msgid "Ran"
+msgstr ""
+
+#: src/features/chat/command-descriptor.ts
+msgid "Ran a command"
 msgstr ""
 
 #: src/features/chat/script-copy.ts
@@ -6358,10 +6429,19 @@ msgstr ""
 msgid "Run a connection script"
 msgstr ""
 
+#: src/features/agents/definition/AgentToolsField.tsx
+msgid "Run shell commands"
+msgstr ""
+
+#: src/features/chat/command-descriptor.ts
 #: src/features/chat/subagent/SubagentMark.tsx
 #: src/features/chat/SubagentHeader.tsx
 msgid "Running"
 msgstr "运行中"
+
+#: src/features/chat/command-descriptor.ts
+msgid "Running a command…"
+msgstr ""
 
 #: src/features/chat/script-copy.ts
 msgid "Running a script:"
@@ -6785,6 +6865,7 @@ msgstr ""
 msgid "Show Markdown"
 msgstr ""
 
+#: src/features/chat/bash-renderer.tsx
 #: src/features/chat/mcp-renderers.tsx
 #: src/features/project/chat/RecentChatsLanding.tsx
 #: src/features/project/shell/sidebar/ChatsBody.tsx

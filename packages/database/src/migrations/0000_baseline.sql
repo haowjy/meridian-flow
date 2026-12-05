@@ -319,6 +319,8 @@ CREATE TABLE "turns" (
 	"compaction_model" text,
 	"role" text NOT NULL,
 	"origin" text NOT NULL,
+	"runner_kind" text DEFAULT 'loop' NOT NULL,
+	"external_session_ref" jsonb,
 	"ai_write_mode" text,
 	"status" text DEFAULT 'pending' NOT NULL,
 	"execution_id" uuid,

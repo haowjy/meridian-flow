@@ -3,6 +3,12 @@ import { meridianErrorFromGateway } from "@meridian/contracts/errors";
 import type { ProjectId, ThreadId, TurnId } from "@meridian/contracts/runtime";
 import type { Block, Thread, ThreadWorkBinding, Turn } from "@meridian/contracts/threads";
 import type { GenerateRequest, GenerateResult } from "@meridian-flow/runtime/gateway";
+import {
+  type AgentLoopConfig,
+  type RuntimeEvent,
+  type RuntimeEventSink,
+  runAgentLoop,
+} from "@meridian-flow/runtime/loop";
 import { emitEvent, unknownToEventPayload } from "../../observability/index.js";
 import { readThreadActivity, ThreadConversationContextError } from "../../threads/index.js";
 import { creditsExhaustedError, type ModelCall } from "../model-call.js";
@@ -55,10 +61,15 @@ import { errorTerminal, RequestPreparationError } from "./run-failure.js";
 import type { RunLoopInput } from "./run-turn-port.js";
 import { settleSummaryResponses } from "./settle-summary-responses.js";
 import { mapStreamEvent } from "./streaming.js";
-import { resolvedEffort } from "./thread-setup.js";
+import { LOOP_RUNNER, resolvedEffort } from "./thread-setup.js";
 import { dispatchToolCall, reduceToolBatch, type ToolDispatchOutcome } from "./tool-dispatch.js";
 import { resolveHeldTools } from "./tool-updates.js";
 import type { AssembledNextTurnContext } from "./turn-context-assembly.js";
+
+type PersistedResponse = Awaited<ReturnType<typeof persistModelResponse>> & {
+  result: GenerateResult;
+};
+type RequestParams = Parameters<typeof persistModelResponse>[0]["requestParams"];
 
 type BuiltGenerateRequest = {
   workBinding?: ThreadWorkBinding;
@@ -131,6 +142,14 @@ export async function executeLoop({
       });
     }
   }
+
+  // Flow records what the run did through its own settlement; the lease phase is the only event
+  // the loop's host acts on until a harness runner reports through the same sink.
+  const events: RuntimeEventSink = {
+    async emit(event) {
+      if (event.type === "phase") await publishPhase(event.phase);
+    },
+  };
 
   let currentTurn: Turn = reservedTurn;
   let carriedReservedFor = initialCarriedReservedFor;
@@ -284,6 +303,7 @@ export async function executeLoop({
     if (result.completed) {
       const index = allTurns.findIndex((turn) => turn.id === result.completed?.id);
       allTurns[index] = result.completed;
+      await announceCompleted(result.completed);
     }
     if (
       result.split &&
@@ -346,7 +366,7 @@ export async function executeLoop({
   }
 
   async function compact(decision: Extract<CompactionDecision, { kind: "compact" }>) {
-    await publishPhase("compacting");
+    await events.emit({ type: "phase", phase: "compacting" });
     const result = await executeCompaction({
       deps,
       input,
@@ -367,26 +387,28 @@ export async function executeLoop({
     return acceptBoundary(result.successor);
   }
 
-  async function exitRun(
-    continueOnPending: boolean,
-    cause: TerminalCause,
-    compactIfWarned = false,
-  ): Promise<boolean> {
-    if (continueOnPending && cause.kind === "success") {
-      pendingCompletion = { cause, compactIfWarned };
-      return true;
-    }
+  async function closeRun(cause: TerminalCause): Promise<void> {
     const outcome = await deps.delivery.close({
       lease: input.lease,
       turnId: currentTurn.id,
       cause,
       localCancellation: () => (input.signal?.aborted ? abortTerminal() : null),
       settleSummaryResponses: () => settlePendingSummary(),
-      continueOnPending,
     });
     if (outcome.kind === "continue") throw new Error("Terminal close cannot continue");
     currentTurn = outcome.completion.turn;
-    return false;
+    await announceClosed(cause);
+  }
+
+  async function announceCompleted(turn: Turn): Promise<void> {
+    if (turn.status === "complete" || turn.status === "awaiting_answer")
+      await events.emit({ type: "turn.completed", turnId: turn.id, runnerKind: LOOP_RUNNER });
+  }
+
+  async function announceClosed(cause: TerminalCause): Promise<void> {
+    await announceCompleted(currentTurn);
+    if (cause.kind === "asked" && currentTurn.status === "awaiting_answer")
+      await events.emit({ type: "run.suspended", reason: "asked", askId: cause.askId });
   }
   const cancelTerminal: TerminalCause = { kind: "cancelled", reason: "cancelled" };
   const abortTerminal = (): TerminalCause =>
@@ -401,12 +423,18 @@ export async function executeLoop({
     kind: "success",
     finishReason: result.finishReason,
   });
-  const yieldExit = () =>
-    input.signal?.aborted
-      ? cancelExit()
-      : exitRun(false, { kind: "success", finishReason: "end_turn" });
+  let yielded = false;
+  async function yieldExit(): Promise<void> {
+    if (input.signal?.aborted) {
+      await cancelExit();
+      return;
+    }
+    await closeRun({ kind: "success", finishReason: "end_turn" });
+    yielded = true;
+    await events.emit({ type: "run.suspended", reason: "yielded" });
+  }
 
-  const cancelExit = () => exitRun(false, abortTerminal());
+  const cancelExit = () => closeRun(abortTerminal());
   const isCancelled = () => input.signal?.aborted ?? false;
 
   async function cancellationRequested(): Promise<boolean> {
@@ -415,528 +443,635 @@ export async function executeLoop({
     return owned.cancelRequested || isCancelled();
   }
 
-  for (;;) {
-    try {
-      if (terminalControl) return currentTurn;
+  type LoopStep = {
+    built: BuiltGenerateRequest;
+    inboxAckIds: string[];
+    gatewayCallId: string;
+    planningBlockIds: readonly string[];
+    requestParams: RequestParams;
+    predictedCacheState: PrefixCacheState;
+  };
+  type ToolBatchCall = PersistedResponse["toolCalls"][number] & { response: PersistedResponse };
+  const stop = { kind: "stop", outcome: undefined } as const;
 
-      async function iterate(): Promise<boolean> {
-        if (
-          yieldRequested ||
-          (!queuedDrain &&
-            currentTurn.role === "assistant" &&
-            (await deps.delivery.yieldsAtBoundary(input.threadId)))
-        )
-          return yieldExit();
+  const loop: AgentLoopConfig<LoopStep, Awaited<ReturnType<ModelCall>>, ToolBatchCall, void> = {
+    events,
+    ...(input.signal ? { signal: input.signal } : {}),
 
-        if (await cancellationRequested()) return cancelExit();
+    async nextStep() {
+      if (
+        yieldRequested ||
+        (!queuedDrain &&
+          currentTurn.role === "assistant" &&
+          (await deps.delivery.yieldsAtBoundary(input.threadId)))
+      ) {
+        await yieldExit();
+        return stop;
+      }
 
-        const completion = pendingCompletion;
-        pendingCompletion = undefined;
-        const postReplyCompaction =
-          !!completion &&
-          completion.compactIfWarned &&
-          thread.kind !== "subagent" &&
-          hasUncompactedCompactionNotes(allTurns);
-        if (completion && !postReplyCompaction) {
-          const closed = await deps.delivery.close({
-            lease: input.lease,
-            turnId: currentTurn.id,
-            cause: completion.cause,
-            localCancellation: () => (isCancelled() ? abortTerminal() : null),
-            settleSummaryResponses: () => settlePendingSummary(),
-            continueOnPending: true,
-          });
-          if (closed.kind === "completed") {
-            currentTurn = closed.completion.turn;
-            return false;
-          }
-        }
+      if (await cancellationRequested()) {
+        await cancelExit();
+        return stop;
+      }
 
-        if (initialCompaction.kind === "compact") {
-          const firstDecision = initialCompaction;
-          initialCompaction = { kind: "generate" };
-          queuedDrain = await acceptBoundary({
-            next: currentTurn,
-            split: false,
-            drain: { turns: [], blocks: [], events: [], ackIds: [] },
-            compaction: firstDecision,
-          });
-        }
-        let drain = queuedDrain;
-        if (!drain) {
-          const adopted = await deps.delivery.advanceBoundary(
-            boundaryInput(compactionOverflow, iteration > 0 && !completion, postReplyCompaction),
-          );
-          compactionOverflow = false;
-          if (completion && !adopted.split) return exitRun(false, completion.cause);
-          drain = await acceptBoundary(adopted, postReplyCompaction);
-        }
-
-        queuedDrain = undefined;
-        if (terminalControl) return false;
-        if (yieldRequested) return yieldExit();
-        if (isCancelled()) return cancelExit();
-        if (!preparedContext)
-          throw new Error("Request context must be prepared before assistant generation");
-        const built = buildGenerateRequestFromAssembled({
-          assembled: preparedContext,
-          registry: deps.toolRegistry,
-          runInput: input,
+      const completion = pendingCompletion;
+      pendingCompletion = undefined;
+      const postReplyCompaction =
+        !!completion &&
+        completion.compactIfWarned &&
+        thread.kind !== "subagent" &&
+        hasUncompactedCompactionNotes(allTurns);
+      if (completion && !postReplyCompaction) {
+        const closed = await deps.delivery.close({
+          lease: input.lease,
+          turnId: currentTurn.id,
+          cause: completion.cause,
+          localCancellation: () => (isCancelled() ? abortTerminal() : null),
+          settleSummaryResponses: () => settlePendingSummary(),
+          continueOnPending: true,
         });
-        const requestCreditedIds = preparedContext.creditedBlockIds;
-        activeAgentContext = preparedContext.agentContext;
-        preparedContext = undefined;
-        credited.reset(requestCreditedIds);
-        const planningBlockIds = credited.ids();
-        thread = built.thread;
-        const request = built.request;
-        const mediaLinkWindowSeconds = requestCarriesMediaLink(request)
-          ? linkWindowSeconds(built.resolvedModel, thread.kind, deps.mediaLinkWindowSeconds)
-          : undefined;
-        const requestParams = {
-          mediaLinkWindowSeconds: mediaLinkWindowSeconds ?? null,
-          modelId: request.model ?? deps.gateway.getDefaultModel() ?? null,
-          effort: request.reasoning ?? null,
-          wire: built.resolvedModel?.wire ?? null,
-          resolvedEffort: resolvedEffort(built.resolvedModel ?? undefined, request.reasoning),
-        };
-        const gatewayCallId = crypto.randomUUID();
-        request.correlation = {
+        if (closed.kind === "completed") {
+          currentTurn = closed.completion.turn;
+          await announceClosed(completion.cause);
+          return stop;
+        }
+      }
+
+      if (initialCompaction.kind === "compact") {
+        const firstDecision = initialCompaction;
+        initialCompaction = { kind: "generate" };
+        queuedDrain = await acceptBoundary({
+          next: currentTurn,
+          split: false,
+          drain: { turns: [], blocks: [], events: [], ackIds: [] },
+          compaction: firstDecision,
+        });
+      }
+      let drain = queuedDrain;
+      if (!drain) {
+        const adopted = await deps.delivery.advanceBoundary(
+          boundaryInput(compactionOverflow, iteration > 0 && !completion, postReplyCompaction),
+        );
+        compactionOverflow = false;
+        if (completion && !adopted.split) {
+          await closeRun(completion.cause);
+          return stop;
+        }
+        drain = await acceptBoundary(adopted, postReplyCompaction);
+      }
+
+      queuedDrain = undefined;
+      if (terminalControl) return stop;
+      if (yieldRequested) {
+        await yieldExit();
+        return stop;
+      }
+      if (isCancelled()) {
+        await cancelExit();
+        return stop;
+      }
+      if (!preparedContext)
+        throw new Error("Request context must be prepared before assistant generation");
+      const built = buildGenerateRequestFromAssembled({
+        assembled: preparedContext,
+        registry: deps.toolRegistry,
+        runInput: input,
+      });
+      const requestCreditedIds = preparedContext.creditedBlockIds;
+      activeAgentContext = preparedContext.agentContext;
+      preparedContext = undefined;
+      credited.reset(requestCreditedIds);
+      const planningBlockIds = credited.ids();
+      thread = built.thread;
+      const request = built.request;
+      const mediaLinkWindowSeconds = requestCarriesMediaLink(request)
+        ? linkWindowSeconds(built.resolvedModel, thread.kind, deps.mediaLinkWindowSeconds)
+        : undefined;
+      const requestParams = {
+        mediaLinkWindowSeconds: mediaLinkWindowSeconds ?? null,
+        modelId: request.model ?? deps.gateway.getDefaultModel() ?? null,
+        effort: request.reasoning ?? null,
+        wire: built.resolvedModel?.wire ?? null,
+        resolvedEffort: resolvedEffort(built.resolvedModel ?? undefined, request.reasoning),
+      };
+      const gatewayCallId = crypto.randomUUID();
+      request.correlation = {
+        gatewayCallId,
+        threadId: input.threadId,
+        turnId: currentTurn.id,
+        iteration,
+        ...(built.agentSlug ? { agentSlug: built.agentSlug } : {}),
+      };
+
+      let predictedCacheState: PrefixCacheState;
+      try {
+        predictedCacheState = await prefixCacheStateFor({
+          threadId: input.threadId,
+          model: built.resolvedModel,
+          now: Date.now(),
+          knownLocalTurns: allTurns,
+          mediaLinkWindowSeconds,
+        });
+      } catch (cause) {
+        predictedCacheState = { state: "cold", reason: "facts_unavailable" };
+        emitEvent(eventSink, {
+          level: "warn",
+          source: "runtime.orchestrator",
+          name: "prefix_cache_state.derive_failed",
+          correlation: { threadId: input.threadId, turnId: currentTurn.id },
+          payload: unknownToEventPayload(cause),
+        });
+      }
+      deps.agentPresence?.requested(input.threadId, {
+        agentName: thread.agentName,
+      });
+
+      try {
+        deps.modelRequestDebug.capture({
           gatewayCallId,
           threadId: input.threadId,
           turnId: currentTurn.id,
           iteration,
-          ...(built.agentSlug ? { agentSlug: built.agentSlug } : {}),
-        };
-
-        const inboxAckIds = drain.ackIds;
-        let predictedCacheState: PrefixCacheState;
-        try {
-          predictedCacheState = await prefixCacheStateFor({
-            threadId: input.threadId,
-            model: built.resolvedModel,
-            now: Date.now(),
-            knownLocalTurns: allTurns,
-            mediaLinkWindowSeconds,
-          });
-        } catch (cause) {
-          predictedCacheState = { state: "cold", reason: "facts_unavailable" };
-          emitEvent(eventSink, {
-            level: "warn",
-            source: "runtime.orchestrator",
-            name: "prefix_cache_state.derive_failed",
-            correlation: { threadId: input.threadId, turnId: currentTurn.id },
-            payload: unknownToEventPayload(cause),
-          });
-        }
-        deps.agentPresence?.requested(input.threadId, {
-          agentName: thread.agentName,
+          agentSlug: built.agentSlug,
+          request,
+          toolRegistry: deps.toolRegistry,
         });
+      } catch (cause) {
+        eventSink.emit({
+          timestamp: new Date().toISOString(),
+          level: "warn",
+          source: "runtime.orchestrator",
+          name: "model_request_debug.capture_failed",
+          sensitivity: "safe",
+          correlation: { threadId: input.threadId, turnId: currentTurn.id },
+          payload: unknownToEventPayload(cause),
+        });
+      }
 
-        try {
-          deps.modelRequestDebug.capture({
-            gatewayCallId,
+      return {
+        kind: "generate",
+        step: {
+          built,
+          inboxAckIds: drain.ackIds,
+          gatewayCallId,
+          planningBlockIds,
+          requestParams,
+          predictedCacheState,
+        },
+      };
+    },
+
+    async invokeModel({ built, gatewayCallId }, ctx) {
+      await ctx.emit({ type: "phase", phase: "generating" });
+      const partialToolCalls = new Map<
+        string,
+        { toolName: string; arguments: string; targetRecorded: boolean }
+      >();
+      const deltaJournal = createDeltaJournal({
+        threadId: input.threadId,
+        appendEvents: (threadId, events) => eventWriter.appendEvents(threadId, events),
+        eventSink,
+        scope: "model_request",
+      });
+      let streamFailure: { cause: unknown } | undefined;
+      try {
+        return await deps.modelCall({
+          owner: {
+            userId: thread.userId,
+            rootThreadId: thread.rootThreadId,
             threadId: input.threadId,
             turnId: currentTurn.id,
-            iteration,
-            agentSlug: built.agentSlug,
-            request,
-            toolRegistry: deps.toolRegistry,
-          });
-        } catch (cause) {
-          eventSink.emit({
-            timestamp: new Date().toISOString(),
-            level: "warn",
-            source: "runtime.orchestrator",
-            name: "model_request_debug.capture_failed",
-            sensitivity: "safe",
-            correlation: { threadId: input.threadId, turnId: currentTurn.id },
-            payload: unknownToEventPayload(cause),
-          });
-        }
+          },
+          request: built.request,
+          responseId: gatewayCallId,
+          async beforeDispatch() {
+            if (await cancellationRequested()) throw new CompactionCancelledError();
+            iteration += 1;
+          },
+          async observe(event) {
+            await ctx.emit({ type: "stream", event });
+            if (thread.kind === "subagent" && event.type === "tool_call.delta") {
+              let partialCall = partialToolCalls.get(event.id);
+              const firstDelta = partialCall === undefined;
+              if (!partialCall) {
+                partialCall = { toolName: event.name, arguments: "", targetRecorded: false };
+                partialToolCalls.set(event.id, partialCall);
+              } else if (event.name) {
+                partialCall.toolName = event.name;
+              }
 
-        await publishPhase("generating");
-        let call: Awaited<ReturnType<ModelCall>>;
-        const partialToolCalls = new Map<
-          string,
-          { toolName: string; arguments: string; targetRecorded: boolean }
-        >();
-        const deltaJournal = createDeltaJournal({
-          threadId: input.threadId,
-          appendEvents: (threadId, events) => eventWriter.appendEvents(threadId, events),
-          eventSink,
-          scope: "model_request",
+              if (!partialCall.targetRecorded) {
+                partialCall.arguments += event.argumentsDelta;
+                const partialInput = parsePartialToolActivityInput(
+                  partialCall.toolName,
+                  partialCall.arguments,
+                );
+                const hasTarget = hasPartialToolActivityTarget(partialCall.toolName, partialInput);
+                if (
+                  (firstDelta && showsPartialToolActivityBeforeTarget(partialCall.toolName)) ||
+                  hasTarget
+                ) {
+                  const currentTool = {
+                    toolCallId: event.id,
+                    toolName: partialCall.toolName,
+                    input: partialInput,
+                  };
+                  await appendSubagentActivityForToolChangeBestEffort({
+                    recordCurrentTool: () => deps.runClaim.setCurrentTool(input.lease, currentTool),
+                    currentTool,
+                    eventWriter,
+                    readActivity: (threadId) =>
+                      readThreadActivity(
+                        {
+                          threads: repos.threads,
+                          statusReader: deps.runClaim,
+                          executionReports: deps.repos.executionReports,
+                        },
+                        threadId,
+                      ),
+                    parentThreadId: thread.parentThreadId as ThreadId,
+                    childThreadId: thread.id,
+                    eventSink,
+                  });
+                  partialCall.targetRecorded = hasTarget;
+                  if (hasTarget) partialCall.arguments = "";
+                }
+              }
+            }
+
+            const mapped = mapStreamEvent(event);
+            if (mapped) {
+              await deltaJournal.push(mapped);
+            }
+
+            if (event.type === "end" || event.type === "error") {
+              await deltaJournal.flush();
+            }
+          },
         });
-        let streamFailure: { cause: unknown } | undefined;
+      } catch (cause) {
+        streamFailure = { cause };
+        throw cause;
+      } finally {
+        deltaJournal.seal();
         try {
-          call = await deps.modelCall({
-            owner: {
-              userId: thread.userId,
-              rootThreadId: thread.rootThreadId,
-              threadId: input.threadId,
-              turnId: currentTurn.id,
-            },
-            request,
-            responseId: gatewayCallId,
-            async beforeDispatch() {
-              if (await cancellationRequested()) throw new CompactionCancelledError();
-              iteration += 1;
-            },
-            async observe(event) {
-              if (thread.kind === "subagent" && event.type === "tool_call.delta") {
-                let partialCall = partialToolCalls.get(event.id);
-                const firstDelta = partialCall === undefined;
-                if (!partialCall) {
-                  partialCall = { toolName: event.name, arguments: "", targetRecorded: false };
-                  partialToolCalls.set(event.id, partialCall);
-                } else if (event.name) {
-                  partialCall.toolName = event.name;
-                }
-
-                if (!partialCall.targetRecorded) {
-                  partialCall.arguments += event.argumentsDelta;
-                  const partialInput = parsePartialToolActivityInput(
-                    partialCall.toolName,
-                    partialCall.arguments,
-                  );
-                  const hasTarget = hasPartialToolActivityTarget(
-                    partialCall.toolName,
-                    partialInput,
-                  );
-                  if (
-                    (firstDelta && showsPartialToolActivityBeforeTarget(partialCall.toolName)) ||
-                    hasTarget
-                  ) {
-                    const currentTool = {
-                      toolCallId: event.id,
-                      toolName: partialCall.toolName,
-                      input: partialInput,
-                    };
-                    await appendSubagentActivityForToolChangeBestEffort({
-                      recordCurrentTool: () =>
-                        deps.runClaim.setCurrentTool(input.lease, currentTool),
-                      currentTool,
-                      eventWriter,
-                      readActivity: (threadId) =>
-                        readThreadActivity(
-                          {
-                            threads: repos.threads,
-                            statusReader: deps.runClaim,
-                            executionReports: deps.repos.executionReports,
-                          },
-                          threadId,
-                        ),
-                      parentThreadId: thread.parentThreadId as ThreadId,
-                      childThreadId: thread.id,
-                      eventSink,
-                    });
-                    partialCall.targetRecorded = hasTarget;
-                    if (hasTarget) partialCall.arguments = "";
-                  }
-                }
-              }
-
-              const mapped = mapStreamEvent(event);
-              if (mapped) {
-                await deltaJournal.push(mapped);
-              }
-
-              if (event.type === "end" || event.type === "error") {
-                await deltaJournal.flush();
-              }
-            },
-          });
-        } catch (cause) {
-          streamFailure = { cause };
-          throw cause;
-        } finally {
-          deltaJournal.seal();
-          try {
-            await deltaJournal.flush();
-          } catch (flushError) {
-            // biome-ignore lint/correctness/noUnsafeFinally: required failure precedence.
-            if (streamFailure === undefined) throw flushError;
-            emitEvent(eventSink, {
-              level: "error",
-              source: "runtime.orchestrator",
-              name: "delta_journal.flush_failed",
-              correlation: { threadId: input.threadId, turnId: currentTurn.id },
-              payload: unknownToEventPayload(flushError),
-            });
-          }
-        }
-
-        if (call.kind === "credits_exhausted") {
-          if (await cancellationRequested()) return cancelExit();
-          return exitRun(false, errorTerminal(creditsExhaustedError()));
-        }
-        const { result, error: event } = call;
-        if (event && !isCancelled()) {
-          if (event.code === "context_overflow") {
-            if (result) {
-              const paid = await persistModelResponse({
-                deps,
-                runInput: input,
-                currentTurn,
-                responseId: call.responseId,
-                computedCost: call.cost,
-                result: { ...result, content: [], toolCalls: [], finishReason: "error" },
-                requestMessageCount: request.messages.length,
-                requestParams,
-                predictedCacheState,
-                blockSeq: 0,
-                inboxAckIds: [],
-              });
-              currentTurn = paid.updatedTurn;
-            }
-            if (retriedContextOverflow) {
-              return exitRun(false, {
-                kind: "failed",
-                reason: "context_window_exceeded",
-                error: "Model context overflowed after compaction retry",
-              });
-            }
-            retriedContextOverflow = true;
-            compactionOverflow = true;
-            return true;
-          }
-          return exitRun(false, {
-            kind: "failed",
-            reason: event.code,
-            error: meridianErrorFromGateway(event.code, event.message, event.retryable),
-            ...(event.providerError ? { providerError: event.providerError } : {}),
+          await deltaJournal.flush();
+        } catch (flushError) {
+          // biome-ignore lint/correctness/noUnsafeFinally: required failure precedence.
+          if (streamFailure === undefined) throw flushError;
+          emitEvent(eventSink, {
+            level: "error",
+            source: "runtime.orchestrator",
+            name: "delta_journal.flush_failed",
+            correlation: { threadId: input.threadId, turnId: currentTurn.id },
+            payload: unknownToEventPayload(flushError),
           });
         }
+      }
+    },
 
-        if (isCancelled()) {
+    async settleResponse(call, step, ctx) {
+      const { built, requestParams, predictedCacheState } = step;
+      const request = built.request;
+      if (call.kind === "credits_exhausted") {
+        if (await cancellationRequested()) await cancelExit();
+        else await closeRun(errorTerminal(creditsExhaustedError()));
+        return stop;
+      }
+      const { result, error: event } = call;
+      if (result) await ctx.emit({ type: "response.completed", response: result });
+      if (event && !isCancelled()) {
+        if (event.code === "context_overflow") {
           if (result) {
-            currentTurn = await settleCancelledResponse({
+            const paid = await persistModelResponse({
               deps,
               runInput: input,
               currentTurn,
-              blockSeq: allBlocks.filter((b) => (b.turnId as string) === (currentTurn.id as string))
-                .length,
-              allBlocks,
-              result,
               responseId: call.responseId,
               computedCost: call.cost,
+              result: { ...result, content: [], toolCalls: [], finishReason: "error" },
               requestMessageCount: request.messages.length,
               requestParams,
               predictedCacheState,
+              blockSeq: 0,
+              inboxAckIds: [],
             });
+            currentTurn = paid.updatedTurn;
           }
-          return exitRun(false, abortTerminal());
-        }
-
-        if (!result) {
-          return exitRun(false, errorTerminal("Stream ended without result"));
-        }
-
-        let blockSeq = allBlocks.filter(
-          (b) => (b.turnId as string) === (currentTurn.id as string),
-        ).length;
-        const { held } = built;
-        const persistedResponse = await persistModelResponse({
-          deps,
-          wrappedBuiltin:
-            result.finishReason === "tool_use" && held.builtins.has("mcp_call")
-              ? (call) => wrappedBuiltinCall(call, held.builtins)
-              : undefined,
-          runInput: input,
-          currentTurn,
-          result,
-          responseId: call.responseId,
-          computedCost: call.cost,
-          requestMessageCount: request.messages.length,
-          requestParams,
-          predictedCacheState,
-          blockSeq,
-          inboxAckIds,
-        });
-        currentTurn = persistedResponse.updatedTurn;
-        blockSeq = persistedResponse.nextBlockSeq;
-        const responseId = persistedResponse.responseId;
-        const { toolCalls: toolCallsFromResult, wrappedBuiltins } = persistedResponse;
-        allBlocks.push(...persistedResponse.createdBlocks);
-
-        if (result.finishReason === "error") {
-          return exitRun(false, errorTerminal("Model returned error finish reason"));
-        }
-        if (result.finishReason === "max_tokens") {
-          return exitRun(false, errorTerminal("Model exhausted its output tokens", "max_tokens"));
-        }
-
-        if (result.finishReason === "tool_use" && toolCallsFromResult.length > 0) {
-          const reply = createReplyMutations();
-          try {
-            if (isCancelled()) {
-              return cancelExit();
-            }
-
-            const modelRoute = { model: result.model, provider: result.provider };
-            const batchOutcomes: ToolDispatchOutcome[] = [];
-            for (const call of toolCallsFromResult) {
-              if (isCancelled()) {
-                return cancelExit();
-              }
-
-              if (!held.builtins.has(call.name)) {
-                const ownName = held.connections.grant.call
-                  ? await deps.connections?.ownNameRefusal(held.connections.triples, call.name)
-                  : null;
-                emitWrongCall(eventSink, modelRoute, call, "unknown_tool");
-                const persistedRejection = await persistToolOutcome({
-                  deps,
-                  lease: input.lease,
-                  threadId: input.threadId,
-                  turn: currentTurn,
-                  call,
-                  outcome: toolPolicyDenial(
-                    call.name,
-                    ownName,
-                    request.tools?.filter(({ name }) => held.builtins.has(name)) ?? [],
-                  ),
-                  blockSeq,
-                });
-                blockSeq = persistedRejection.nextBlockSeq;
-                allBlocks.push(persistedRejection.block);
-
-                continue;
-              }
-
-              await publishPhase("waiting");
-              const blockSeqRef = { value: blockSeq };
-              const dispatched = await dispatchToolCall(
-                {
-                  toolExecutor: deps.toolExecutor,
-                  childRunCoordinator: deps.childRunCoordinator,
-                  eventSink,
-                  persistenceDeps: deps,
-                  delivery: deps.delivery,
-                  executionReports: deps.repos.executionReports,
-                  readSnapshot: deps.repos.readSnapshot,
-                  runClaim: deps.runClaim,
-                  documentEvidence: deps.documentEvidence,
-                  askRequests: deps.askRequests,
-                },
-                call,
-                {
-                  thread,
-                  lease: input.lease,
-                  agentSlug: built.agentSlug,
-                  workBinding: built.workBinding,
-                  responseId,
-                  threadId: input.threadId,
-                  currentTurn,
-                  signal: input.signal,
-                  allBlocks,
-                  blockSeqRef,
-                  allTurns,
-                  planningBlockIds,
-                  credited,
-                  replyMutations: reply,
-                  modelRoute,
-                  held,
-                  ...(built.resolvedModel ? { model: built.resolvedModel } : {}),
-                },
-                wrappedBuiltins.get(call.id),
-              );
-              blockSeq = blockSeqRef.value;
-
-              if (dispatched.kind === "cancelled" || isCancelled()) return cancelExit();
-              batchOutcomes.push(dispatched);
-            }
-            const batchDisposition = reduceToolBatch(batchOutcomes);
-            if (isCancelled()) {
-              return cancelExit();
-            }
-
-            if (batchDisposition.kind === "end") {
-              if (batchDisposition.cause === "asked") {
-                return exitRun(false, {
-                  kind: "asked",
-                  askId: batchDisposition.askId,
-                });
-              }
-              return exitRun(true, completeTerminal(result));
-            }
-
-            return true;
-          } finally {
-            reply.clear();
+          if (retriedContextOverflow) {
+            await closeRun({
+              kind: "failed",
+              reason: "context_window_exceeded",
+              error: "Model context overflowed after compaction retry",
+            });
+            return stop;
           }
+          retriedContextOverflow = true;
+          compactionOverflow = true;
+          return { kind: "retry" };
         }
-
-        return exitRun(true, completeTerminal(result), true);
-      }
-      while (await iterate()) {
-        /* The next request starts only after its boundary commits. */
-      }
-    } catch (err) {
-      if (err instanceof LostRunError) {
-        currentTurn = (await deps.repos.turns.findById(currentTurn.id)) ?? currentTurn;
-        return currentTurn;
-      }
-      const owned = await deps.runClaim.readOwned(input.lease);
-      if (
-        input.signal?.aborted ||
-        err instanceof CompactionCancelledError ||
-        owned?.cancelRequested
-      ) {
-        await exitRun(false, abortTerminal());
-      } else if (currentTurnKind(currentTurn) === "compaction") {
-        emitEvent(eventSink, {
-          level: "error",
-          source: "runtime.compaction",
-          name: "successor.failed",
-          correlation: { threadId: input.threadId, turnId: currentTurn.id },
-          payload: unknownToEventPayload(err),
+        await closeRun({
+          kind: "failed",
+          reason: event.code,
+          error: meridianErrorFromGateway(event.code, event.message, event.retryable),
+          ...(event.providerError ? { providerError: event.providerError } : {}),
         });
-        const optional = readCompactionTrigger(currentTurn.metadata) === "manual";
-        let failed: Awaited<ReturnType<typeof failCompactionSuccessor>>;
-        try {
-          failed = await failCompactionSuccessor({
+        return stop;
+      }
+
+      if (isCancelled()) {
+        if (result) {
+          currentTurn = await settleCancelledResponse({
             deps,
-            threadId: input.threadId,
-            placeholder: currentTurn,
-            failure: err,
-            optional,
-            boundary: boundaryInput(),
-            settleResponses: () => settlePendingSummary(),
+            runInput: input,
+            currentTurn,
+            blockSeq: allBlocks.filter((b) => (b.turnId as string) === (currentTurn.id as string))
+              .length,
+            allBlocks,
+            result,
+            responseId: call.responseId,
+            computedCost: call.cost,
+            requestMessageCount: request.messages.length,
+            requestParams,
+            predictedCacheState,
           });
-        } catch (failure) {
-          const latest = await deps.runClaim.readOwned(input.lease).catch(() => null);
-          if (input.signal?.aborted || latest?.cancelRequested) {
-            await exitRun(false, abortTerminal());
-            return currentTurn;
-          }
-          throw failure;
         }
-        pendingSummaryResponses = [];
-        pendingSummary = undefined;
-        queuedDrain = await acceptBoundary(failed);
-        if (optional && !terminalControl) continue;
-      } else if (
-        err instanceof RequestPreparationError ||
-        err instanceof MediaResolutionError ||
-        err instanceof ThreadConversationContextError
-      ) {
-        throw err instanceof RequestPreparationError ? err : new RequestPreparationError(err);
-      } else {
-        emitEvent(eventSink, {
-          level: "error",
-          source: "runtime.orchestrator",
-          name: "execution.failed",
-          correlation: { threadId: input.threadId, turnId: currentTurn.id },
-          payload: unknownToEventPayload(err),
-        });
-        await exitRun(
-          false,
-          errorTerminal(err instanceof Error ? err.message : String(err), "execution_error"),
-        );
+        await closeRun(abortTerminal());
+        return stop;
       }
+
+      if (!result) {
+        await closeRun(errorTerminal("Stream ended without result"));
+        return stop;
+      }
+
+      const { held } = built;
+      const persisted = await persistModelResponse({
+        deps,
+        wrappedBuiltin:
+          result.finishReason === "tool_use" && held.builtins.has("mcp_call")
+            ? (call) => wrappedBuiltinCall(call, held.builtins)
+            : undefined,
+        runInput: input,
+        currentTurn,
+        result,
+        responseId: call.responseId,
+        computedCost: call.cost,
+        requestMessageCount: request.messages.length,
+        requestParams,
+        predictedCacheState,
+        blockSeq: allBlocks.filter((b) => (b.turnId as string) === (currentTurn.id as string))
+          .length,
+        inboxAckIds: step.inboxAckIds,
+      });
+      currentTurn = persisted.updatedTurn;
+      allBlocks.push(...persisted.createdBlocks);
+
+      if (result.finishReason === "error") {
+        await closeRun(errorTerminal("Model returned error finish reason"));
+        return stop;
+      }
+      if (result.finishReason === "max_tokens") {
+        await closeRun(errorTerminal("Model exhausted its output tokens", "max_tokens"));
+        return stop;
+      }
+      if (result.finishReason === "tool_use" && persisted.toolCalls.length > 0) {
+        const response = { ...persisted, result };
+        return {
+          kind: "tools",
+          calls: persisted.toolCalls.map((call) => ({ ...call, response })),
+        };
+      }
+      // The reply is done; the next step closes the turn unless the inbox continues it.
+      pendingCompletion = { cause: completeTerminal(result), compactIfWarned: true };
+      return { kind: "retry" };
+    },
+
+    async executeTools(calls, { built, planningBlockIds }, ctx) {
+      const { response } = calls[0] ?? {};
+      if (!response) throw new Error("Tool batch arrived without its response");
+      const { result, responseId, wrappedBuiltins } = response;
+      const { held } = built;
+      let blockSeq = response.nextBlockSeq;
+      const cancelled = async () => {
+        await cancelExit();
+        return stop;
+      };
+      const reply = createReplyMutations();
+      try {
+        if (isCancelled()) return cancelled();
+
+        const modelRoute = { model: result.model, provider: result.provider };
+        const batchOutcomes: ToolDispatchOutcome[] = [];
+        for (const { response: _, ...call } of calls) {
+          if (isCancelled()) return cancelled();
+
+          if (!held.builtins.has(call.name)) {
+            const ownName = held.connections.grant.call
+              ? await deps.connections?.ownNameRefusal(held.connections.triples, call.name)
+              : null;
+            emitWrongCall(eventSink, modelRoute, call, "unknown_tool");
+            const persistedRejection = await persistToolOutcome({
+              deps,
+              lease: input.lease,
+              threadId: input.threadId,
+              turn: currentTurn,
+              call,
+              outcome: toolPolicyDenial(
+                call.name,
+                ownName,
+                built.request.tools?.filter(({ name }) => held.builtins.has(name)) ?? [],
+              ),
+              blockSeq,
+            });
+            blockSeq = persistedRejection.nextBlockSeq;
+            allBlocks.push(persistedRejection.block);
+            await ctx.emit({
+              type: "tool.start",
+              callId: call.id,
+              name: call.name,
+              input: call.arguments,
+            });
+            await ctx.emit({ type: "tool.end", callId: call.id, name: call.name, isError: true });
+            continue;
+          }
+
+          await ctx.emit({ type: "phase", phase: "waiting" });
+          await ctx.emit({
+            type: "tool.start",
+            callId: call.id,
+            name: call.name,
+            input: call.arguments,
+          });
+          const blockSeqRef = { value: blockSeq };
+          const dispatched = await dispatchToolCall(
+            {
+              toolExecutor: deps.toolExecutor,
+              childRunCoordinator: deps.childRunCoordinator,
+              eventSink,
+              persistenceDeps: deps,
+              delivery: deps.delivery,
+              executionReports: deps.repos.executionReports,
+              readSnapshot: deps.repos.readSnapshot,
+              runClaim: deps.runClaim,
+              documentEvidence: deps.documentEvidence,
+              askRequests: deps.askRequests,
+            },
+            call,
+            {
+              thread,
+              lease: input.lease,
+              agentSlug: built.agentSlug,
+              workBinding: built.workBinding,
+              responseId,
+              threadId: input.threadId,
+              currentTurn,
+              signal: input.signal,
+              allBlocks,
+              blockSeqRef,
+              allTurns,
+              planningBlockIds,
+              credited,
+              replyMutations: reply,
+              modelRoute,
+              held,
+              ...(built.resolvedModel ? { model: built.resolvedModel } : {}),
+            },
+            wrappedBuiltins.get(call.id),
+          );
+          blockSeq = blockSeqRef.value;
+
+          if (dispatched.kind === "cancelled" || isCancelled()) return cancelled();
+          await ctx.emit({
+            type: "tool.end",
+            callId: call.id,
+            name: call.name,
+            isError: dispatched.kind === "completed" && isErrorResult(dispatched.block),
+          });
+          batchOutcomes.push(dispatched);
+        }
+        const batchDisposition = reduceToolBatch(batchOutcomes);
+        if (isCancelled()) return cancelled();
+
+        if (batchDisposition.kind === "end") {
+          if (batchDisposition.cause === "asked") {
+            await closeRun({ kind: "asked", askId: batchDisposition.askId });
+            return { kind: "suspend", outcome: undefined };
+          }
+          pendingCompletion = { cause: completeTerminal(result), compactIfWarned: false };
+        }
+        return { kind: "continue" };
+      } finally {
+        reply.clear();
+      }
+    },
+  };
+
+  async function drive(): Promise<Turn> {
+    for (;;) {
+      try {
+        if (terminalControl) return currentTurn;
+        await runAgentLoop(loop);
+      } catch (err) {
+        if (err instanceof LostRunError) {
+          currentTurn = (await deps.repos.turns.findById(currentTurn.id)) ?? currentTurn;
+          return currentTurn;
+        }
+        const owned = await deps.runClaim.readOwned(input.lease);
+        if (
+          input.signal?.aborted ||
+          err instanceof CompactionCancelledError ||
+          owned?.cancelRequested
+        ) {
+          await closeRun(abortTerminal());
+        } else if (currentTurnKind(currentTurn) === "compaction") {
+          emitEvent(eventSink, {
+            level: "error",
+            source: "runtime.compaction",
+            name: "successor.failed",
+            correlation: { threadId: input.threadId, turnId: currentTurn.id },
+            payload: unknownToEventPayload(err),
+          });
+          const optional = readCompactionTrigger(currentTurn.metadata) === "manual";
+          let failed: Awaited<ReturnType<typeof failCompactionSuccessor>>;
+          try {
+            failed = await failCompactionSuccessor({
+              deps,
+              threadId: input.threadId,
+              placeholder: currentTurn,
+              failure: err,
+              optional,
+              boundary: boundaryInput(),
+              settleResponses: () => settlePendingSummary(),
+            });
+          } catch (failure) {
+            const latest = await deps.runClaim.readOwned(input.lease).catch(() => null);
+            if (input.signal?.aborted || latest?.cancelRequested) {
+              await closeRun(abortTerminal());
+              return currentTurn;
+            }
+            throw failure;
+          }
+          pendingSummaryResponses = [];
+          pendingSummary = undefined;
+          queuedDrain = await acceptBoundary(failed);
+          if (optional && !terminalControl) continue;
+        } else if (
+          err instanceof RequestPreparationError ||
+          err instanceof MediaResolutionError ||
+          err instanceof ThreadConversationContextError
+        ) {
+          throw err instanceof RequestPreparationError ? err : new RequestPreparationError(err);
+        } else {
+          emitEvent(eventSink, {
+            level: "error",
+            source: "runtime.orchestrator",
+            name: "execution.failed",
+            correlation: { threadId: input.threadId, turnId: currentTurn.id },
+            payload: unknownToEventPayload(err),
+          });
+          await closeRun(
+            errorTerminal(err instanceof Error ? err.message : String(err), "execution_error"),
+          );
+        }
+      }
+      return currentTurn;
     }
-    break;
   }
-  return currentTurn;
+
+  const finished = await drive();
+  const ended = runEnded(finished, yielded);
+  if (ended) await events.emit(ended);
+  return finished;
+}
+
+function runEnded(turn: Turn, yielded: boolean): RuntimeEvent | null {
+  switch (turn.status) {
+    case "complete":
+      return yielded
+        ? { type: "run.ended", status: "suspended" }
+        : { type: "run.ended", status: "ok", finishReason: turn.finishReason };
+    case "awaiting_answer":
+      return { type: "run.ended", status: "suspended" };
+    case "cancelled":
+      return { type: "run.ended", status: "cancelled" };
+    case "error":
+      return {
+        type: "run.ended",
+        status: "error",
+        error: { code: "execution_error", message: turn.error ?? "Run failed" },
+      };
+    default:
+      return null;
+  }
+}
+
+function isErrorResult(block: Block): boolean {
+  const content = block.content;
+  return (
+    typeof content === "object" &&
+    content !== null &&
+    !Array.isArray(content) &&
+    content.isError === true
+  );
 }
