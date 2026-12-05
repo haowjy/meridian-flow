@@ -950,6 +950,7 @@ msgid "Add column"
 msgstr "Add column"
 
 #: src/features/editor/surfaces/formatting/FormattingMenu.tsx
+#: src/features/editor/surfaces/toolbar/DocumentToolbar.tsx
 msgid "Add comment"
 msgstr "Add comment"
 
@@ -1305,6 +1306,7 @@ msgstr "Attach file"
 
 #: src/features/editor/comments/NotePicker.tsx
 #: src/features/editor/surfaces/formatting/FormattingMenu.tsx
+#: src/features/editor/surfaces/toolbar/DocumentToolbar.tsx
 msgid "Attach note"
 msgstr "Attach note"
 
@@ -4524,6 +4526,7 @@ msgstr "Loading Works…"
 #: src/features/agents/AgentFileDialog.tsx
 #: src/features/agents/SavedDiffDialog.tsx
 #: src/features/billing/UsageCard.tsx
+#: src/features/editor/surfaces/toolbar/DocumentToolbar.tsx
 #: src/features/project/context/FolderMenu.tsx
 #: src/features/project/shell/sidebar/AttachedSpacesSource.tsx
 #: src/features/project/shell/sidebar/ChatsBody.tsx
