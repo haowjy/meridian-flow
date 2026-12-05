@@ -75,7 +75,7 @@ msgstr "，"
 
 #: src/features/project/context/ContextTreeRows.tsx
 msgid ", changed in the draft"
-msgstr ""
+msgstr "，已在草稿中更改"
 
 #: src/components/ui/list-row.tsx
 msgid ", selected"
@@ -121,7 +121,7 @@ msgstr ""
 #. placeholder {0}: chatState.toReview
 #: src/features/project/shell/sidebar/ChatsBody.tsx
 msgid "{0, plural, one {# change to review} other {# changes to review}}"
-msgstr ""
+msgstr "{0, plural, one {# 项待审阅更改} other {# 项待审阅更改}}"
 
 #. placeholder {0}: notice.count
 #: src/features/draft-review/CommandNotice.tsx
@@ -146,7 +146,7 @@ msgstr "{0, plural, other {已恢复 # 份文档。}}"
 #. placeholder {0}: entry.documents
 #: src/features/project/shell/sidebar/TrashSource.tsx
 msgid "{0, plural, one {# document, deleted from {location}} other {# documents, deleted from {location}}}"
-msgstr ""
+msgstr "{0, plural, one {# 个文档，删除自{location}} other {# 个文档，删除自{location}}}"
 
 #. placeholder {0}: errors.length
 #. placeholder {0}: trouble.problems.length
@@ -292,7 +292,7 @@ msgstr "{0} 已完成"
 #. placeholder {0}: schemeLabel(own.scheme)
 #: src/features/project/context/use-project-menu-source.ts
 msgid "{0} for {ownerName}"
-msgstr ""
+msgstr "{ownerName} 的{0}"
 
 #. placeholder {0}: modelName(models, runsOn)
 #. placeholder {1}: agent.model ? modelName(models, agent.model) : t`the default model`
@@ -379,7 +379,7 @@ msgstr ""
 
 #: src/features/project/shell/sidebar/AgentsSource.tsx
 msgid "{count, plural, one {# change} other {# changes}}"
-msgstr ""
+msgstr "{count, plural, one {# 项更改} other {# 项更改}}"
 
 #: src/features/chat/DraftDock.tsx
 msgid "{count, plural, one {# document changed} other {# documents changed}}"
@@ -431,7 +431,7 @@ msgstr "{days, plural, one {# 天前} other {# 天前}}"
 
 #: src/features/project/context/TrashedDocument.tsx
 msgid "{days, plural, one {Deleted forever in # day.} other {Deleted forever in # days.}}"
-msgstr ""
+msgstr "{days, plural, one {将在 # 天后永久删除。} other {将在 # 天后永久删除。}}"
 
 #: src/lib/date-groups.ts
 msgid "{days}d ago"
@@ -484,7 +484,7 @@ msgstr ""
 
 #: src/features/project/context/entry-drag/drop-choice.ts
 msgid "{label}…"
-msgstr ""
+msgstr "{label}…"
 
 #: src/features/billing/UsageCard.tsx
 msgid "{left} of {total} monthly credits left"
@@ -508,47 +508,47 @@ msgstr ""
 
 #: src/features/project/context/ContextEntryActions.tsx
 msgid "{n, plural, one {Copy # file to…} other {Copy # files to…}}"
-msgstr ""
+msgstr "{n, plural, one {复制 # 个文件到…} other {复制 # 个文件到…}}"
 
 #: src/features/project/context/ContextEntryActions.tsx
 msgid "{n, plural, one {Copy # folder to…} other {Copy # folders to…}}"
-msgstr ""
+msgstr "{n, plural, one {复制 # 个文件夹到…} other {复制 # 个文件夹到…}}"
 
 #: src/features/project/context/ContextEntryActions.tsx
 msgid "{n, plural, one {Copy # item to…} other {Copy # items to…}}"
-msgstr ""
+msgstr "{n, plural, one {复制 # 个项目到…} other {复制 # 个项目到…}}"
 
 #: src/features/project/context/ContextEntryActions.tsx
 msgid "{n, plural, one {Move # file…} other {Move # files…}}"
-msgstr ""
+msgstr "{n, plural, one {移动 # 个文件…} other {移动 # 个文件…}}"
 
 #: src/features/project/context/ContextEntryActions.tsx
 msgid "{n, plural, one {Move # folder…} other {Move # folders…}}"
-msgstr ""
+msgstr "{n, plural, one {移动 # 个文件夹…} other {移动 # 个文件夹…}}"
 
 #: src/features/project/context/ContextEntryActions.tsx
 msgid "{n, plural, one {Move # item…} other {Move # items…}}"
-msgstr ""
+msgstr "{n, plural, one {移动 # 个项目…} other {移动 # 个项目…}}"
 
 #: src/features/project/context/ContextEntryActions.tsx
 msgid "{n, plural, one {Restore # file} other {Restore # files}}"
-msgstr ""
+msgstr "{n, plural, one {恢复 # 个文件} other {恢复 # 个文件}}"
 
 #: src/features/project/context/ContextEntryActions.tsx
 msgid "{n, plural, one {Restore # item} other {Restore # items}}"
-msgstr ""
+msgstr "{n, plural, one {恢复 # 个项目} other {恢复 # 个项目}}"
 
 #: src/features/project/context/ContextEntryActions.tsx
 msgid "{n, plural, one {Trash # file} other {Trash # files}}"
-msgstr ""
+msgstr "{n, plural, one {将 # 个文件移到回收站} other {将 # 个文件移到回收站}}"
 
 #: src/features/project/context/ContextEntryActions.tsx
 msgid "{n, plural, one {Trash # folder} other {Trash # folders}}"
-msgstr ""
+msgstr "{n, plural, one {将 # 个文件夹移到回收站} other {将 # 个文件夹移到回收站}}"
 
 #: src/features/project/context/ContextEntryActions.tsx
 msgid "{n, plural, one {Trash # item} other {Trash # items}}"
-msgstr ""
+msgstr "{n, plural, one {将 # 个项目移到回收站} other {将 # 个项目移到回收站}}"
 
 #: src/features/chat/document-display-name.ts
 msgid "{name} ({skill})"
@@ -592,7 +592,7 @@ msgstr ""
 
 #: src/features/project/work/WorkCommandFailureRow.tsx
 msgid "{name} is gone from Trash."
-msgstr ""
+msgstr "{name} 已从回收站清除。"
 
 #: src/features/agents/AgentFileState.tsx
 msgid "{name} is unavailable"
@@ -624,7 +624,7 @@ msgstr "{name} 无法访问"
 
 #: src/features/project/shell/sidebar/SourcesBody.tsx
 msgid "{name}, {count} to review"
-msgstr ""
+msgstr "{name}，{count} 项待审阅"
 
 #. placeholder {0}: modelLabel ?? ""
 #: src/features/agents/ComposerAgentControl.tsx
@@ -645,7 +645,7 @@ msgstr ""
 
 #: src/features/project/shell/sidebar/WorkScopePicker.tsx
 msgid "{needsYou, plural, one {# needs you} other {# need you}}"
-msgstr ""
+msgstr "{needsYou, plural, one {# 项需要你处理} other {# 项需要你处理}}"
 
 #: src/features/agents/SaveResult.tsx
 #: src/features/agents/UpdateResult.tsx
@@ -667,7 +667,7 @@ msgstr ""
 
 #: src/features/project/shell/sidebar/WorkScopePicker.tsx
 msgid "{pending, plural, one {# change to review} other {# changes to review}}"
-msgstr ""
+msgstr "{pending, plural, one {# 项待审阅更改} other {# 项待审阅更改}}"
 
 #: src/features/project/shell/sidebar/AttachedSpacesSource.tsx
 #: src/features/project/shell/sidebar/ChangesSource.tsx
@@ -709,15 +709,15 @@ msgstr ""
 
 #: src/features/project/shell/sidebar/chat-deletes.ts
 msgid "{title} comes back when {work} is restored"
-msgstr ""
+msgstr "{work} 恢复后，{title} 会回来"
 
 #: src/features/project/shell/sidebar/chat-deletes.ts
 msgid "{title} restored"
-msgstr ""
+msgstr "{title} 已恢复"
 
 #: src/features/project/shell/sidebar/WorkScopePicker.tsx
 msgid "{toReview} to review"
-msgstr ""
+msgstr "{toReview} 项待审阅"
 
 #: src/features/draft-review/skipped-space-labels.ts
 msgid "{unavailable, plural, one {# Space unavailable} other {# Spaces unavailable}}"
@@ -829,7 +829,7 @@ msgstr ""
 
 #: src/features/project/shell/sidebar/AgentsSource.tsx
 msgid "A skill named {name} is already here."
-msgstr ""
+msgstr "名为 {name} 的技能已存在。"
 
 #: src/features/editor/surfaces/table/table-copy.ts
 msgid "A table keeps at least one column."
@@ -841,7 +841,7 @@ msgstr ""
 
 #: src/features/project/work/WorkCollection.tsx
 msgid "A Work groups the chats and drafts for one piece of writing."
-msgstr ""
+msgstr "一个工作把同一篇写作的对话和草稿归在一起。"
 
 #: src/features/export/ExportProjectDialog.tsx
 msgid "A ZIP of Markdown files and folders from this space."
@@ -870,7 +870,7 @@ msgstr ""
 
 #: src/features/project/context/ExtractToSpaceDialog.tsx
 msgid "Access here"
-msgstr ""
+msgstr "此处的访问权限"
 
 #: src/features/editor/SyncStatus.tsx
 #: src/features/project/context/ContextDocumentHost.tsx
@@ -906,11 +906,11 @@ msgstr ""
 
 #: src/features/project/shell/sidebar/ChatsBody.tsx
 msgid "Actions for {title}"
-msgstr ""
+msgstr "{title} 的操作"
 
 #: src/features/project/work/WorkCollection.tsx
 msgid "Active"
-msgstr ""
+msgstr "活跃"
 
 #: src/features/outputs/OutputLinksTab.tsx
 msgid "Active links"
@@ -942,7 +942,7 @@ msgstr ""
 
 #: src/features/project/work/WorkGoal.tsx
 msgid "Add a goal for this Work"
-msgstr ""
+msgstr "为此工作添加目标"
 
 #: src/features/agents/definition/AgentToolsField.tsx
 msgid "Add a rule for"
@@ -1046,11 +1046,11 @@ msgstr "Agent 文件一直在变更。请重试导入。"
 
 #: src/features/project/shell/sidebar/AgentsSource.tsx
 msgid "Agent name (all projects)"
-msgstr ""
+msgstr "智能体名称（所有项目）"
 
 #: src/features/project/shell/sidebar/AgentsSource.tsx
 msgid "Agent name (this project)"
-msgstr ""
+msgstr "智能体名称（此项目）"
 
 #: src/features/chat/ThreadSwitcherPopover.tsx
 msgid "Agent:"
@@ -1092,7 +1092,7 @@ msgstr "基于已发布设定的 AI 角色扮演"
 
 #: src/features/project/shell/sidebar/AttachSpaceDialog.tsx
 msgid "Alias (optional)"
-msgstr ""
+msgstr "别名（可选）"
 
 #: src/features/editor/surfaces/table/table-copy.ts
 msgid "Align center"
@@ -1132,11 +1132,11 @@ msgstr ""
 
 #: src/features/project/shell/MainTabStrip.tsx
 msgid "All open chats"
-msgstr ""
+msgstr "所有打开的对话"
 
 #: src/features/project/shell/MainTabStrip.tsx
 msgid "All open documents"
-msgstr ""
+msgstr "所有打开的文档"
 
 #: src/features/agents/agents-flat-list.ts
 #: src/features/agents/package-save.ts
@@ -1145,7 +1145,7 @@ msgstr ""
 
 #: src/features/project/shell/ProjectMenu.tsx
 msgid "All spaces"
-msgstr ""
+msgstr "所有空间"
 
 #: src/features/agents/definition/AgentToolsField.tsx
 msgid "All tools allowed"
@@ -1161,7 +1161,7 @@ msgstr ""
 
 #: src/features/project/shell/sidebar/AttachedSpacesSource.tsx
 msgid "Allow editing"
-msgstr ""
+msgstr "允许编辑"
 
 #: src/features/outputs/OutputSettingsFields.tsx
 msgid "Allow reader comments"
@@ -1174,7 +1174,7 @@ msgstr ""
 #. placeholder {0}: folder.name
 #: src/features/project/context/EntryDestinationPicker.tsx
 msgid "Already in {0}"
-msgstr ""
+msgstr "已在 {0} 中"
 
 #: src/features/agents/AgentImportDialog.tsx
 msgid "Already in another package"
@@ -1190,7 +1190,7 @@ msgstr ""
 
 #: src/features/project/context/entry-drag/drop-choice.ts
 msgid "Already there"
-msgstr ""
+msgstr "已在该位置"
 
 #: src/features/agents/AgentImportDialog.tsx
 msgid "Already up to date."
@@ -1214,7 +1214,7 @@ msgstr ""
 
 #: src/features/project/shell/sidebar/AgentsSource.tsx
 msgid "An Agent named {name} is already here."
-msgstr ""
+msgstr "名为 {name} 的智能体已存在。"
 
 #: src/features/draft-review/ReviewTargetPicker.tsx
 msgid "another draft"
@@ -1267,16 +1267,16 @@ msgstr "应用此对话的草稿"
 
 #: src/features/project/shell/sidebar/ChangesSource.tsx
 msgid "Applying"
-msgstr ""
+msgstr "正在应用"
 
 #: src/features/project/work/WorkActionsMenu.tsx
 msgid "Archive"
-msgstr ""
+msgstr "归档"
 
 #: src/features/project/shell/sidebar/WorkScopePicker.tsx
 #: src/features/project/work/WorkCollection.tsx
 msgid "Archived"
-msgstr ""
+msgstr "已归档"
 
 #: src/features/chat/work-receipt-copy.ts
 msgid "Archived Work {name}"
@@ -1312,7 +1312,7 @@ msgstr "附加文件"
 
 #: src/features/project/shell/sidebar/AttachSpaceDialog.tsx
 msgid "Attach space"
-msgstr ""
+msgstr "附加空间"
 
 #: src/features/project/shell/sidebar/AttachedSpacesSource.tsx
 msgid "Attach space…"
@@ -1328,7 +1328,7 @@ msgstr "关联空间"
 
 #: src/features/project/shell/sidebar/AttachSpaceDialog.tsx
 msgid "Attached space access"
-msgstr ""
+msgstr "关联空间访问权限"
 
 #: src/features/outputs/OutputPublishTab.tsx
 #: src/features/project/shell/sidebar/AttachedSpacesSource.tsx
@@ -1338,7 +1338,7 @@ msgstr "已附加的空间"
 
 #: src/features/project/shell/sidebar/AttachSpaceDialog.tsx
 msgid "Attaching…"
-msgstr ""
+msgstr "正在附加…"
 
 #: src/features/chat/composer/work-controls/WriteModeControl.tsx
 msgid "Auto-apply"
@@ -1367,11 +1367,11 @@ msgstr ""
 
 #: src/features/project/shell/sidebar/SourcesBody.tsx
 msgid "Back to Agents"
-msgstr ""
+msgstr "返回智能体"
 
 #: src/features/project/work/ManageWorksDialog.tsx
 msgid "Back to all Works"
-msgstr ""
+msgstr "返回所有工作"
 
 #: src/features/billing/BillingPage.tsx
 msgid "Back to workspace"
@@ -1384,11 +1384,11 @@ msgstr "后台任务"
 #: src/features/project/mobile/MobileProject.tsx
 #: src/features/project/side/SidePicker.tsx
 msgid "Beside"
-msgstr ""
+msgstr "侧边"
 
 #: src/features/project/mobile/MobileProject.tsx
 msgid "Beside your current screen"
-msgstr ""
+msgstr "在当前屏幕旁"
 
 #: src/features/outputs/OutputLinksTab.tsx
 msgid "Beta group A"
@@ -1447,12 +1447,12 @@ msgstr "一起头脑风暴吧"
 
 #: src/features/project/mobile/MobileBreadcrumb.tsx
 msgid "Breadcrumb"
-msgstr ""
+msgstr "面包屑导航"
 
 #: src/features/project/shell/MainHeader.tsx
 #: src/features/project/side/SideHeader.tsx
 msgid "Browse files"
-msgstr ""
+msgstr "浏览文件"
 
 #: src/features/agents/AgentFileState.tsx
 #: src/features/agents/PackageDetailsDialog.tsx
@@ -1527,7 +1527,7 @@ msgstr ""
 
 #: src/features/project/context/entry-drag/drop-choice.ts
 msgid "Can't copy these"
-msgstr ""
+msgstr "无法复制这些项目"
 
 #: src/features/chat/CustomBlockRenderer.tsx
 msgid "Can't display this item"
@@ -1552,7 +1552,7 @@ msgstr ""
 
 #: src/features/project/context/entry-drag/drop-choice.ts
 msgid "Can't go inside itself"
-msgstr ""
+msgstr "不能放入自身内部"
 
 #: src/features/draft-review/tree-groups.ts
 msgid "Can't land: the folder it goes to is gone."
@@ -1573,7 +1573,7 @@ msgstr ""
 
 #: src/features/project/context/ContextEntryActions.tsx
 msgid "Can't move or delete all of these"
-msgstr ""
+msgstr "无法移动或删除全部这些项目"
 
 #: src/core/editor/landing/slice-drop.ts
 msgid "Can’t move part of a table"
@@ -1581,7 +1581,7 @@ msgstr ""
 
 #: src/features/project/context/entry-drag/drop-choice.ts
 msgid "Can't move these from here"
-msgstr ""
+msgstr "无法从这里移动这些项目"
 
 #: src/core/editor/file-drop/file-drop-door.ts
 msgid "Can’t put a file inside code"
@@ -1601,11 +1601,11 @@ msgstr ""
 
 #: src/features/project/context/ContextEntryActions.tsx
 msgid "Can't restore all of these"
-msgstr ""
+msgstr "无法恢复全部这些项目"
 
 #: src/features/project/context/entry-drag/restore-drop.ts
 msgid "Can't restore into {destinationName}"
-msgstr ""
+msgstr "无法恢复到 {destinationName}"
 
 #: src/features/agents/AgentImportDialog.tsx
 #: src/features/connections/AddConnectionForm.tsx
@@ -1632,7 +1632,7 @@ msgstr ""
 
 #: src/features/project/context/IdentityPlacementField.tsx
 msgid "Cancel editing"
-msgstr ""
+msgstr "取消编辑"
 
 #: src/features/chat/UserTurn.tsx
 msgid "Cancel queue"
@@ -1677,7 +1677,7 @@ msgstr ""
 
 #: src/features/project/context/EntryDestinationPicker.tsx
 msgid "Change position"
-msgstr ""
+msgstr "更改位置"
 
 #: src/features/chat/composer/ComposerReferenceMenu.tsx
 msgid "Change reference"
@@ -1724,11 +1724,11 @@ msgstr "更改了 {source} 的位置"
 
 #: src/features/project/shell/sidebar/ChangesSource.tsx
 msgid "Changes"
-msgstr ""
+msgstr "更改"
 
 #: src/features/project/shell/sidebar/ChangesSource.tsx
 msgid "Changes couldn’t load."
-msgstr ""
+msgstr "无法加载更改。"
 
 #: src/features/draft-review/ReviewStepper.tsx
 msgid "Changes in this chapter"
@@ -1740,7 +1740,7 @@ msgstr ""
 
 #: src/features/project/shell/sidebar/AgentsSource.tsx
 msgid "Changes to save"
-msgstr ""
+msgstr "待保存的更改"
 
 #: src/features/draft-review/DraftFileRow.tsx
 msgid "Changing position"
@@ -1800,7 +1800,7 @@ msgstr "对话更新已断开"
 #: src/features/project/shell/sidebar/ChatsBody.tsx
 #: src/features/project/shell/sidebar/SourcesBody.tsx
 msgid "Chats"
-msgstr ""
+msgstr "对话"
 
 #: src/features/chat/ThreadSwitcherPopover.tsx
 msgid "Chats without a Work"
@@ -1882,11 +1882,11 @@ msgstr ""
 
 #: src/features/project/chat/NewThreadComposerToolbar.tsx
 msgid "Choose Work for new chat"
-msgstr ""
+msgstr "为新对话选择工作"
 
 #: src/features/project/chat/NewThreadComposerToolbar.tsx
 msgid "Choose Work for new chat, currently {name}"
-msgstr ""
+msgstr "为新对话选择工作，当前为 {name}"
 
 #: src/features/agents/PackageDetailsDialog.tsx
 msgid "Chosen import"
@@ -1924,11 +1924,11 @@ msgstr ""
 
 #: src/features/project/shell/MainTabStrip.tsx
 msgid "Close {name}"
-msgstr ""
+msgstr "关闭 {name}"
 
 #: src/features/project/shell/MainTabStrip.tsx
 msgid "Close all"
-msgstr ""
+msgstr "全部关闭"
 
 #: src/features/chat/ArtifactGrid.tsx
 msgid "Close artifact preview"
@@ -1944,11 +1944,11 @@ msgstr ""
 
 #: src/features/project/shell/ProjectShell.tsx
 msgid "Close side panel"
-msgstr ""
+msgstr "关闭侧边面板"
 
 #: src/features/project/shell/ProjectShell.tsx
 msgid "Close sidebar"
-msgstr ""
+msgstr "关闭侧栏"
 
 #: src/features/editor/SyncStatus.tsx
 msgid "Closed"
@@ -1998,7 +1998,7 @@ msgstr ""
 
 #: src/features/project/shell/sidebar/ChatsBody.tsx
 msgid "Comes back when {keptWith} is restored"
-msgstr ""
+msgstr "{keptWith} 恢复后会回来"
 
 #: src/features/chat/composer/Composer.tsx
 msgid "Commands"
@@ -2041,7 +2041,7 @@ msgstr ""
 
 #: src/features/project/chat/NewThreadComposerToolbar.tsx
 msgid "Composer controls"
-msgstr ""
+msgstr "输入框控制项"
 
 #: src/features/billing/CheckoutReturnNotice.tsx
 msgid "Confirming your purchase…"
@@ -2129,11 +2129,11 @@ msgstr ""
 
 #: src/features/project/context/entry-drag/drop-choice.ts
 msgid "Copy after {sibling}"
-msgstr ""
+msgstr "复制到 {sibling} 之后"
 
 #: src/features/project/context/entry-drag/drop-choice.ts
 msgid "Copy before {sibling}"
-msgstr ""
+msgstr "复制到 {sibling} 之前"
 
 #: src/features/editor/surfaces/objects/CodeBlockChips.tsx
 #: src/features/editor/surfaces/objects/fence-menu-items.tsx
@@ -2172,7 +2172,7 @@ msgstr "复制 RSS"
 
 #: src/features/project/context/use-tree-feedback.tsx
 msgid "Copy the name you typed"
-msgstr ""
+msgstr "复制你输入的名称"
 
 #: src/features/outputs/OutputLinksTab.tsx
 msgid "Copy this link now. It won't be shown again."
@@ -2184,11 +2184,11 @@ msgstr "请立即复制此链接，关闭后将不再显示。"
 
 #: src/features/project/context/entry-drag/drop-choice.ts
 msgid "Copy to {destinationName}"
-msgstr ""
+msgstr "复制到 {destinationName}"
 
 #: src/features/project/context/ContextEntryActions.tsx
 msgid "Copy to…"
-msgstr ""
+msgstr "复制到…"
 
 #: src/features/chat/command-descriptor.ts
 msgid "Copying"
@@ -2229,11 +2229,11 @@ msgstr "无法提出问题"
 
 #: src/features/project/shell/sidebar/AttachSpaceDialog.tsx
 msgid "Couldn't attach space."
-msgstr ""
+msgstr "无法附加空间。"
 
 #: src/features/project/context/DocumentProperties.tsx
 msgid "Couldn't be read"
-msgstr ""
+msgstr "无法读取"
 
 #: src/features/connections/ConnectionsSection.tsx
 msgid "Couldn't bring it back."
@@ -2292,7 +2292,7 @@ msgstr "无法创建此分叉。"
 
 #: src/features/project/work/WorkCreationDestination.tsx
 msgid "Couldn’t create this Work."
-msgstr ""
+msgstr "无法创建工作。"
 
 #: src/features/chat/command-descriptor.ts
 #: src/features/project/shell/sidebar/ChatsBody.tsx
@@ -2301,7 +2301,7 @@ msgstr "无法删除"
 
 #: src/features/project/shell/sidebar/chat-deletes.ts
 msgid "Couldn't delete {title}"
-msgstr ""
+msgstr "无法删除 {title}"
 
 #: src/features/project/shell/sidebar/TrashSource.tsx
 msgid "Couldn't delete some Trash items"
@@ -2317,7 +2317,7 @@ msgstr "无法删除回收站中的项目"
 
 #: src/features/project/shell/sidebar/AttachedSpacesSource.tsx
 msgid "Couldn't detach"
-msgstr ""
+msgstr "无法分离"
 
 #: src/client/draft-commands/draft-command-owner.ts
 #: src/features/draft-review/usePressCommands.ts
@@ -2338,7 +2338,7 @@ msgstr "无法浏览"
 
 #: src/features/project/context/ExtractToSpaceDialog.tsx
 msgid "Couldn't extract folder."
-msgstr ""
+msgstr "无法提取文件夹。"
 
 #: src/features/chat/tool-renderers.tsx
 msgid "Couldn't find {name}."
@@ -2377,7 +2377,7 @@ msgstr ""
 #: src/features/project/chat/ChatScreen.tsx
 #: src/features/project/context/DocumentProperties.tsx
 msgid "Couldn't load"
-msgstr ""
+msgstr "无法加载"
 
 #: src/features/billing/BillingPage.tsx
 msgid "Couldn’t load activity."
@@ -2400,7 +2400,7 @@ msgstr ""
 #: src/features/project/shell/sidebar/ChatsBody.tsx
 #: src/features/project/side/SidePicker.tsx
 msgid "Couldn't load chats."
-msgstr ""
+msgstr "无法加载对话。"
 
 #: src/features/outputs/OutputCommentsTab.tsx
 #: src/features/public-outputs/PublicCommentsPanel.tsx
@@ -2413,7 +2413,7 @@ msgstr ""
 
 #: src/features/project/side/DocumentChoices.tsx
 msgid "Couldn't load documents."
-msgstr ""
+msgstr "无法加载文档。"
 
 #: src/features/public-outputs/VideoExportView.tsx
 msgid "Couldn't load file."
@@ -2442,7 +2442,7 @@ msgstr ""
 
 #: src/features/project/chat/RecentChatsLanding.tsx
 msgid "Couldn't load more chats."
-msgstr ""
+msgstr "无法加载更多对话。"
 
 #: src/features/outputs/OutputsPage.tsx
 msgid "Couldn't load outputs."
@@ -2454,11 +2454,11 @@ msgstr ""
 
 #: src/features/project/context/DocumentProperties.tsx
 msgid "Couldn't load properties."
-msgstr ""
+msgstr "无法加载属性。"
 
 #: src/features/project/side/DocumentChoices.tsx
 msgid "Couldn't load recent documents."
-msgstr ""
+msgstr "无法加载最近的文档。"
 
 #: src/features/editor/surfaces/link/AtReferenceMenu.tsx
 msgid "Couldn't load references."
@@ -2474,7 +2474,7 @@ msgstr "无法加载空间文件。"
 
 #: src/features/project/shell/sidebar/AttachSpaceDialog.tsx
 msgid "Couldn't load spaces."
-msgstr ""
+msgstr "无法加载空间。"
 
 #: src/features/chat/TurnList.tsx
 msgid "Couldn't load the conversation this fork continues."
@@ -2490,7 +2490,7 @@ msgstr "无法加载此章节。"
 
 #: src/features/project/context/TrashedDocument.tsx
 msgid "Couldn't load this document."
-msgstr ""
+msgstr "无法加载此文档。"
 
 #: src/features/agents/AgentFileDialog.tsx
 #: src/features/agents/SavedDiffDialog.tsx
@@ -2501,7 +2501,7 @@ msgstr ""
 
 #: src/features/project/shell/sidebar/TrashSource.tsx
 msgid "Couldn't load Trash."
-msgstr ""
+msgstr "无法加载回收站。"
 
 #: src/features/agents/AgentPicker.tsx
 msgid "Couldn't load what this chat runs."
@@ -2522,7 +2522,7 @@ msgstr ""
 
 #: src/features/project/side/SideHeader.tsx
 msgid "Couldn't look up the document to show here."
-msgstr ""
+msgstr "无法查找要在此显示的文档。"
 
 #: src/features/chat/tool-renderers.tsx
 msgid "Couldn't match a passage"
@@ -2549,12 +2549,12 @@ msgstr ""
 #: src/features/project/context/ContextDocumentHost.tsx
 #: src/features/project/context/DocumentHost.tsx
 msgid "Couldn't open this document."
-msgstr ""
+msgstr "无法打开此文档。"
 
 #: src/features/project/context/FolderMenu.tsx
 #: src/features/project/side/SideExplorer.tsx
 msgid "Couldn't open this folder."
-msgstr ""
+msgstr "无法打开此文件夹。"
 
 #: src/components/app/LoadFailure.tsx
 msgid "Couldn’t open this page"
@@ -2570,11 +2570,11 @@ msgstr ""
 
 #: src/features/project/routing/ProjectRouteBoundary.tsx
 msgid "Couldn’t open this."
-msgstr ""
+msgstr "无法打开此项。"
 
 #: src/features/project/shell/sidebar/ChatsBody.tsx
 msgid "Couldn’t pin {title}"
-msgstr ""
+msgstr "无法置顶 {title}"
 
 #: src/features/public-outputs/PublicCommentsPanel.tsx
 msgid "Couldn't post comment."
@@ -2619,7 +2619,7 @@ msgstr "无法读取连接的工具"
 
 #: src/features/project/context/DocumentProperties.tsx
 msgid "Couldn't read properties"
-msgstr ""
+msgstr "无法读取属性"
 
 #: src/features/chat/thread-report-renderer.tsx
 msgid "Couldn't read report from {line}"
@@ -2648,7 +2648,7 @@ msgstr "无法重命名此对话"
 
 #: src/features/project/work/WorkTitles.tsx
 msgid "Couldn’t rename this Work"
-msgstr ""
+msgstr "无法重命名此工作"
 
 #: src/features/chat/command-descriptor.ts
 #: src/features/project/shell/sidebar/ChatsBody.tsx
@@ -2657,11 +2657,11 @@ msgstr "无法恢复"
 
 #: src/features/project/work/WorkCommandFailureRow.tsx
 msgid "Couldn’t restore {name}"
-msgstr ""
+msgstr "无法恢复 {name}"
 
 #: src/features/project/shell/sidebar/chat-deletes.ts
 msgid "Couldn't restore {title}"
-msgstr ""
+msgstr "无法恢复 {title}"
 
 #: src/features/agents/take-upstream-file.ts
 msgid "Couldn't restore file"
@@ -2669,7 +2669,7 @@ msgstr ""
 
 #: src/features/project/work/WorkCommandFailureRow.tsx
 msgid "Couldn’t restore this Work"
-msgstr ""
+msgstr "无法恢复此工作"
 
 #: src/features/chat/chat-card-copy.ts
 msgid "Couldn't retry"
@@ -2712,15 +2712,15 @@ msgstr "无法保存智能体"
 
 #: src/features/project/work/WorkGoal.tsx
 msgid "Couldn't save the goal"
-msgstr ""
+msgstr "无法保存目标"
 
 #: src/features/project/work/WorkCommandFailureRow.tsx
 msgid "Couldn’t save this change to the Work"
-msgstr ""
+msgstr "无法将此更改保存到工作"
 
 #: src/features/project/context/use-identity-commit.ts
 msgid "Couldn't save this document's home"
-msgstr ""
+msgstr "无法保存此文档的位置"
 
 #: src/features/account/SettingsDialog.tsx
 msgid "Couldn’t save this preference."
@@ -2827,7 +2827,7 @@ msgstr ""
 
 #: src/features/project/shell/sidebar/ChatsBody.tsx
 msgid "Couldn’t unpin {title}"
-msgstr ""
+msgstr "无法取消置顶 {title}"
 
 #: src/features/chat/ThreadVisibilityToggle.tsx
 #: src/features/outputs/OutputCommentsTab.tsx
@@ -2871,7 +2871,7 @@ msgstr ""
 
 #: src/features/project/work/ManageWorksDialog.tsx
 msgid "Create a Work"
-msgstr ""
+msgstr "创建工作"
 
 #: src/features/outputs/OutputLinksTab.tsx
 msgid "Create access link"
@@ -2896,7 +2896,7 @@ msgstr ""
 
 #: src/features/project/work/ManageWorksDialog.tsx
 msgid "Create Work"
-msgstr ""
+msgstr "创建工作"
 
 #: src/features/home/ProjectLibrary.tsx
 msgid "Create your first space"
@@ -2921,7 +2921,7 @@ msgstr "已创建工作 {name}"
 #: src/features/project/work/WorkCollection.tsx
 #: src/features/project/work/WorkCreationDestination.tsx
 msgid "Creating"
-msgstr ""
+msgstr "正在创建"
 
 #: src/features/chat/command-descriptor.ts
 msgid "Creating a Work…"
@@ -2929,7 +2929,7 @@ msgstr "正在创建工作…"
 
 #: src/features/project/ProjectCreationNotice.tsx
 msgid "Creating space…"
-msgstr ""
+msgstr "正在创建空间…"
 
 #: src/features/outputs/CreateOutputDialog.tsx
 #: src/features/outputs/OutputLinksTab.tsx
@@ -3012,7 +3012,7 @@ msgstr ""
 
 #: src/features/project/work/WorkActionsMenu.tsx
 msgid "Delete Work"
-msgstr ""
+msgstr "删除工作"
 
 #: src/features/agents/PackageChanges.tsx
 #: src/features/agents/PackageDetailsDialog.tsx
@@ -3038,47 +3038,47 @@ msgstr "已删除工作"
 
 #: src/features/project/shell/sidebar/TrashSource.tsx
 msgid "Deleted from {location}"
-msgstr ""
+msgstr "删除自{location}"
 
 #: src/features/project/context/TrashedDocument.tsx
 msgid "Deleted from {place} by {name} on {deleted}."
-msgstr ""
+msgstr "由 {name} 于 {deleted} 从{place}删除。"
 
 #: src/features/project/context/TrashedDocument.tsx
 msgid "Deleted from {place} by {name}."
-msgstr ""
+msgstr "由 {name} 从{place}删除。"
 
 #: src/features/project/context/TrashedDocument.tsx
 msgid "Deleted from {place} by the AI in {chat} on {deleted}."
-msgstr ""
+msgstr "由 AI 于 {deleted} 在 {chat} 中从{place}删除。"
 
 #: src/features/project/context/TrashedDocument.tsx
 msgid "Deleted from {place} by the AI in {chat}."
-msgstr ""
+msgstr "由 AI 在 {chat} 中从{place}删除。"
 
 #: src/features/project/context/TrashedDocument.tsx
 msgid "Deleted from {place} by the AI in a chat on {deleted}."
-msgstr ""
+msgstr "由 AI 于 {deleted} 在某个对话中从{place}删除。"
 
 #: src/features/project/context/TrashedDocument.tsx
 msgid "Deleted from {place} by the AI in a chat."
-msgstr ""
+msgstr "由 AI 在某个对话中从{place}删除。"
 
 #: src/features/project/context/TrashedDocument.tsx
 msgid "Deleted from {place} by you on {deleted}."
-msgstr ""
+msgstr "由你于 {deleted} 从{place}删除。"
 
 #: src/features/project/context/TrashedDocument.tsx
 msgid "Deleted from {place} by you."
-msgstr ""
+msgstr "由你从{place}删除。"
 
 #: src/features/project/context/TrashedDocument.tsx
 msgid "Deleted from {place} on {deleted}."
-msgstr ""
+msgstr "于 {deleted} 从{place}删除。"
 
 #: src/features/project/context/TrashedDocument.tsx
 msgid "Deleted from {place}."
-msgstr ""
+msgstr "从{place}删除。"
 
 #: src/features/agents/PackageDetailsDialog.tsx
 msgid "Deleted from this import"
@@ -3091,7 +3091,7 @@ msgstr ""
 #: src/features/project/shell/sidebar/ChatsBody.tsx
 #: src/features/project/work/WorkCollection.tsx
 msgid "Deleted just now"
-msgstr ""
+msgstr "刚刚删除"
 
 #: src/features/chat/work-receipt-copy.ts
 msgid "Deleted Work {name}"
@@ -3099,7 +3099,7 @@ msgstr "已删除工作 {name}"
 
 #: src/features/project/work/DeletedWorkList.tsx
 msgid "Deleted Work can be restored."
-msgstr ""
+msgstr "已删除的工作可以恢复。"
 
 #: src/features/editor/DocumentVersionMenu.tsx
 msgid "Deletes this document"
@@ -3145,7 +3145,7 @@ msgstr ""
 
 #: src/features/project/shell/sidebar/AttachedSpacesSource.tsx
 msgid "Detach"
-msgstr ""
+msgstr "分离"
 
 #: src/features/agents/AgentImportDialog.tsx
 msgid "Details"
@@ -3202,7 +3202,7 @@ msgstr ""
 
 #: src/features/project/work/GoneWord.tsx
 msgid "Dismiss {name}"
-msgstr ""
+msgstr "忽略 {name}"
 
 #: src/features/chat/composer/ComposerReferenceMenu.tsx
 #: src/features/editor/surfaces/link/LinkForm.tsx
@@ -3215,7 +3215,7 @@ msgstr ""
 
 #: src/features/project/context/IdentityPlacementField.tsx
 msgid "Document name and location"
-msgstr ""
+msgstr "文档名称和位置"
 
 #: src/features/draft-review/DraftSwitcher.tsx
 msgid "Document version"
@@ -3223,7 +3223,7 @@ msgstr ""
 
 #: src/features/project/side/DocumentChoices.tsx
 msgid "Documents"
-msgstr ""
+msgstr "文档"
 
 #: src/features/export/ExportProjectDialog.tsx
 msgid "documents that were deleted"
@@ -3276,7 +3276,7 @@ msgstr ""
 
 #: src/features/project/work/ManageWorksDialog.tsx
 msgid "Draft chapters 12 to 15, the tournament arc, ending on Lin’s loss."
-msgstr ""
+msgstr "起草第 12 至 15 章，即比武大会篇，以林的失败收尾。"
 
 #: src/client/query/owner-fate-copy.ts
 msgid "Draft gone. Change not saved."
@@ -3302,7 +3302,7 @@ msgstr ""
 
 #: src/features/project/RecencyGroupedList.tsx
 msgid "Earlier"
-msgstr ""
+msgstr "更早"
 
 #: src/features/chat/compaction/CompactionDivider.tsx
 #: src/features/chat/compaction/useControlTurnAnnouncements.ts
@@ -3312,7 +3312,7 @@ msgstr "早前消息已总结"
 #: src/features/project/chat/ChatScratch.tsx
 #: src/features/project/context/menu-tree.ts
 msgid "Earlier notes"
-msgstr ""
+msgstr "更早的笔记"
 
 #: src/features/chat/ChatCards.tsx
 msgid "Edit"
@@ -3339,7 +3339,7 @@ msgstr ""
 
 #: src/features/project/work/WorkGoal.tsx
 msgid "Edit goal"
-msgstr ""
+msgstr "编辑目标"
 
 #: src/features/agents/definition/AlsoInThisFile.tsx
 #: src/features/agents/definition/DefinitionRow.tsx
@@ -3365,7 +3365,7 @@ msgstr ""
 #: src/features/project/shell/sidebar/AttachedSpacesSource.tsx
 #: src/features/project/shell/sidebar/AttachSpaceDialog.tsx
 msgid "Editable"
-msgstr ""
+msgstr "可编辑"
 
 #: src/features/chat/command-descriptor.ts
 msgid "Edited"
@@ -3395,7 +3395,7 @@ msgstr ""
 #: src/features/project/mobile/MobileTopBar.tsx
 #: src/lib/space-role.ts
 msgid "Editor"
-msgstr ""
+msgstr "编辑者"
 
 #: src/features/editor/surfaces/toolbar/DocumentToolbar.tsx
 msgid "Editor formatting toolbar"
@@ -3409,7 +3409,7 @@ msgstr "邮箱"
 
 #: src/features/project/context/TrashedDocument.tsx
 msgid "Emptied from Trash"
-msgstr ""
+msgstr "已从回收站清空"
 
 #: src/features/home/ProjectLibrary.tsx
 #: src/features/project/context/DocumentPropertyValue.tsx
@@ -3422,7 +3422,7 @@ msgstr ""
 
 #: src/features/project/context/file-suggestions/FileSuggestionList.tsx
 msgid "Enclosing folder"
-msgstr ""
+msgstr "所在文件夹"
 
 #: src/features/billing/BillingPage.tsx
 msgid "Ends on {date}"
@@ -3534,7 +3534,7 @@ msgstr ""
 
 #: src/features/project/shell/ProjectMenu.tsx
 msgid "Export space…"
-msgstr ""
+msgstr "导出空间…"
 
 #: src/features/export/ExportProjectDialog.tsx
 msgid "Exporting {project}."
@@ -3554,23 +3554,23 @@ msgstr "超高"
 
 #: src/features/project/context/ExtractToSpaceDialog.tsx
 msgid "Extract"
-msgstr ""
+msgstr "提取"
 
 #: src/features/project/context/ExtractToSpaceDialog.tsx
 msgid "Extract to space"
-msgstr ""
+msgstr "提取到空间"
 
 #: src/features/project/context/ContextEntryActions.tsx
 msgid "Extract to space…"
-msgstr ""
+msgstr "提取到空间…"
 
 #: src/features/project/context/ExtractToSpaceDialog.tsx
 msgid "Extracted space access"
-msgstr ""
+msgstr "提取出的空间访问权限"
 
 #: src/features/project/context/ExtractToSpaceDialog.tsx
 msgid "Extracting…"
-msgstr ""
+msgstr "正在提取…"
 
 #: src/features/chat/SpawnReportCard.tsx
 #: src/features/chat/subagent/SubagentMark.tsx
@@ -3618,19 +3618,19 @@ msgstr "文件"
 
 #: src/features/project/context/IdentityChips.tsx
 msgid "File it"
-msgstr ""
+msgstr "存放"
 
 #: src/features/project/context/use-create-entry-form.ts
 msgid "File name"
-msgstr ""
+msgstr "文件名"
 
 #: src/features/project/context/file-suggestions/FileSuggestionList.tsx
 msgid "File suggestions"
-msgstr ""
+msgstr "文件建议"
 
 #: src/features/project/context/IdentityChips.tsx
 msgid "File this document"
-msgstr ""
+msgstr "存放此文档"
 
 #: src/lib/upload-limit.ts
 msgid "File too large (limit: {limit})"
@@ -3660,7 +3660,7 @@ msgstr ""
 
 #: src/features/project/shell/sidebar/AgentsSource.tsx
 msgid "Filter by type"
-msgstr ""
+msgstr "按类型筛选"
 
 #: src/features/outputs/OutputCommentsTab.tsx
 msgid "Filter comments"
@@ -3679,19 +3679,19 @@ msgstr "查找“{0}”"
 #: src/features/project/shell/sidebar/ChatsBody.tsx
 #: src/features/project/side/SidePicker.tsx
 msgid "Find a chat"
-msgstr ""
+msgstr "查找对话"
 
 #: src/features/project/side/DocumentChoices.tsx
 msgid "Find a document"
-msgstr ""
+msgstr "查找文档"
 
 #: src/features/project/context/ContextTreePanel.tsx
 msgid "Find in {paneLabel}"
-msgstr ""
+msgstr "在{paneLabel}中查找"
 
 #: src/features/project/side/SideHeader.tsx
 msgid "Finding a document…"
-msgstr ""
+msgstr "正在查找文档…"
 
 #: src/features/chat/subagent/DeliveryEventRows.tsx
 msgid "finished"
@@ -3716,11 +3716,11 @@ msgstr ""
 
 #: src/features/project/shell/sidebar/AgentsSource.tsx
 msgid "Fix these errors and save to use this Agent"
-msgstr ""
+msgstr "修正这些错误并保存后即可使用此智能体"
 
 #: src/features/project/shell/sidebar/AgentsSource.tsx
 msgid "Fix these errors and save to use this skill"
-msgstr ""
+msgstr "修正这些错误并保存后即可使用此技能"
 
 #: src/features/agents/agents-flat-list.ts
 #: src/features/agents/PackageDetailsDialog.tsx
@@ -3737,11 +3737,11 @@ msgstr ""
 
 #: src/features/project/context/CopyRows.tsx
 msgid "Folder into itself"
-msgstr ""
+msgstr "文件夹放入自身"
 
 #: src/features/project/context/use-create-entry-form.ts
 msgid "Folder name"
-msgstr ""
+msgstr "文件夹名称"
 
 #: src/features/import/reason-copy.ts
 msgid "Folder not found"
@@ -3749,7 +3749,7 @@ msgstr ""
 
 #: src/features/project/side/SideExplorer.tsx
 msgid "Folder path"
-msgstr ""
+msgstr "文件夹路径"
 
 #: src/features/import/ImportPanel.tsx
 #: src/features/project/context/ContextEntryActions.tsx
@@ -3798,12 +3798,12 @@ msgstr "返回空间列表"
 
 #: src/features/project/work/WorkGoal.tsx
 msgid "Goal"
-msgstr ""
+msgstr "目标"
 
 #: src/features/project/work/GoneWord.tsx
 #: src/features/project/work/WorkCommandFailureRow.tsx
 msgid "Gone from Trash."
-msgstr ""
+msgstr "已从回收站清除。"
 
 #: src/features/editor/surfaces/slash/slash-catalog-copy.ts
 msgid "grid"
@@ -3933,16 +3933,16 @@ msgstr ""
 
 #: src/features/project/shell/sidebar/AgentsSource.tsx
 msgid "Import from GitHub"
-msgstr ""
+msgstr "从 GitHub 导入"
 
 #: src/features/project/context/ContextTreeRows.tsx
 msgid "Import in progress. Show activity"
-msgstr ""
+msgstr "正在导入。显示活动"
 
 #. placeholder {0}: destination.name
 #: src/features/project/shell/sidebar/SourcesBody.tsx
 msgid "Import into {0}"
-msgstr ""
+msgstr "导入到 {0}"
 
 #: src/features/agents/SaveResult.tsx
 msgid "Import it"
@@ -4073,7 +4073,7 @@ msgstr ""
 
 #: src/features/project/context/context-entry-name.ts
 msgid "Invalid name"
-msgstr ""
+msgstr "名称无效"
 
 #: src/features/project/sharing/ShareSpaceDialog.tsx
 msgid "Invite link"
@@ -4135,7 +4135,7 @@ msgstr "刚刚"
 
 #: src/features/project/shell/sidebar/ChatsBody.tsx
 msgid "Keep"
-msgstr ""
+msgstr "保留"
 
 #: src/features/chat/ChatView.tsx
 msgid "Keep a summary of the conversation so far"
@@ -4151,11 +4151,11 @@ msgstr ""
 
 #: src/features/project/context/TrashedDocument.tsx
 msgid "Kept while {works} has changes to it."
-msgstr ""
+msgstr "因 {works} 有对其的更改而保留。"
 
 #: src/features/project/context/TrashedDocument.tsx
 msgid "Kept while {works} have changes to it."
-msgstr ""
+msgstr "因 {works} 有对其的更改而保留。"
 
 #: src/features/project/context/TrashedDocument.tsx
 msgid "Kept while a draft has changes to it."
@@ -4321,7 +4321,7 @@ msgstr ""
 
 #: src/features/project/shell/sidebar/ChangesSource.tsx
 msgid "Loading changes…"
-msgstr ""
+msgstr "正在加载更改…"
 
 #: src/features/outputs/OutputCommentsTab.tsx
 #: src/features/public-outputs/PublicCommentsPanel.tsx
@@ -4334,7 +4334,7 @@ msgstr ""
 
 #: src/features/project/context/TrashedDocument.tsx
 msgid "Loading document…"
-msgstr ""
+msgstr "正在加载文档…"
 
 #: src/features/outputs/OutputContentTab.tsx
 #: src/features/project/context/ContextTreePanel.tsx
@@ -4370,7 +4370,7 @@ msgstr ""
 #: src/features/project/chat/RecentChatsLanding.tsx
 #: src/features/project/shell/sidebar/ChatsBody.tsx
 msgid "Loading more…"
-msgstr ""
+msgstr "正在加载更多…"
 
 #: src/features/outputs/OutputsPage.tsx
 msgid "Loading outputs…"
@@ -4378,11 +4378,11 @@ msgstr "正在加载发布项…"
 
 #: src/features/project/context/viewers/TextViewer.tsx
 msgid "Loading preview…"
-msgstr ""
+msgstr "正在加载预览…"
 
 #: src/features/project/chat/RecentChatsLanding.tsx
 msgid "Loading recent chats"
-msgstr ""
+msgstr "正在加载最近的对话"
 
 #: src/features/editor/surfaces/link/AtReferenceMenu.tsx
 msgid "Loading references…"
@@ -4411,7 +4411,7 @@ msgstr ""
 
 #: src/features/project/shell/sidebar/TrashSource.tsx
 msgid "Loading Trash…"
-msgstr ""
+msgstr "正在加载回收站…"
 
 #: src/features/chat/composer/work-controls/WorkPickerPanel.tsx
 #: src/features/chat/CreationComposer.tsx
@@ -4441,7 +4441,7 @@ msgstr ""
 
 #: src/features/project/context/ProjectContextRemovalController.tsx
 msgid "Log in"
-msgstr ""
+msgstr "登录"
 
 #: src/features/account/AccountMenu.tsx
 msgid "Log out"
@@ -4470,7 +4470,7 @@ msgstr ""
 
 #: src/features/project/shell/sidebar/AttachedSpacesSource.tsx
 msgid "Make read-only"
-msgstr ""
+msgstr "设为只读"
 
 #: src/features/agents/AgentPicker.tsx
 msgid "Manage Agents"
@@ -4490,15 +4490,15 @@ msgstr ""
 
 #: src/features/project/work/ManageWorksDialog.tsx
 msgid "Manage Works"
-msgstr ""
+msgstr "管理工作"
 
 #: src/features/project/work/ManageWorksDialog.tsx
 msgid "Manage Works and review their changes"
-msgstr ""
+msgstr "管理工作并审阅其中的更改"
 
 #: src/features/project/shell/sidebar/WorkScopePicker.tsx
 msgid "Manage Works…"
-msgstr ""
+msgstr "管理工作…"
 
 #: src/features/agents/definition/DefinitionViewToggle.tsx
 #: src/features/chat/chat-upload-display.ts
@@ -4530,7 +4530,7 @@ msgstr ""
 
 #: src/features/project/shell/sidebar/AgentsSource.tsx
 msgid "MCP servers live in <0>Settings → Connections</0>"
-msgstr ""
+msgstr "MCP 服务器位于 <0>设置 → 连接</0> 中"
 
 #: src/features/account/SettingsDialog.tsx
 #: src/features/agents/AgentPicker.tsx
@@ -4615,7 +4615,7 @@ msgstr ""
 
 #: src/features/project/shell/sidebar/ChatsBody.tsx
 msgid "More chats couldn't load."
-msgstr ""
+msgstr "无法加载更多对话。"
 
 #: src/features/chat/composer/toolbar/ComposerToolbar.tsx
 msgid "More composer controls"
@@ -4628,11 +4628,11 @@ msgstr ""
 #: src/features/project/context/entry-drag/drop-choice.ts
 #: src/features/project/context/EntryDestinationPicker.tsx
 msgid "Move after {sibling}"
-msgstr ""
+msgstr "移到 {sibling} 之后"
 
 #: src/features/project/context/entry-drag/drop-choice.ts
 msgid "Move before {sibling}"
-msgstr ""
+msgstr "移到 {sibling} 之前"
 
 #: src/features/editor/surfaces/table/table-copy.ts
 msgid "Move column left"
@@ -4665,7 +4665,7 @@ msgstr ""
 
 #: src/features/project/context/entry-drag/drop-choice.ts
 msgid "Move to {destinationName}"
-msgstr ""
+msgstr "移到 {destinationName}"
 
 #: src/features/agents/definition/AgentTokensField.tsx
 msgid "Move to Available"
@@ -4677,7 +4677,7 @@ msgstr ""
 
 #: src/features/project/context/EntryDestinationPicker.tsx
 msgid "Move to the bottom of {folderName}"
-msgstr ""
+msgstr "移到 {folderName} 底部"
 
 #: src/features/chat/UserTurn.tsx
 msgid "Move to the message box"
@@ -4685,7 +4685,7 @@ msgstr "移到输入框"
 
 #: src/features/project/context/EntryDestinationPicker.tsx
 msgid "Move to the top of {folderName}"
-msgstr ""
+msgstr "移到 {folderName} 顶部"
 
 #: src/features/agents/definition/AgentModelsField.tsx
 #: src/features/editor/surfaces/blocks/block-copy.ts
@@ -4694,7 +4694,7 @@ msgstr ""
 
 #: src/features/project/context/ContextEntryActions.tsx
 msgid "Move…"
-msgstr ""
+msgstr "移动…"
 
 #: src/features/chat/command-descriptor.ts
 #: src/features/editor/surfaces/review/ReviewChangesSurface.tsx
@@ -4732,7 +4732,7 @@ msgstr "正在将 {source} 移动到"
 
 #: src/features/project/shell/sidebar/ChangesSource.tsx
 msgid "Moving into {into}"
-msgstr ""
+msgstr "正在移入 {into}"
 
 #. placeholder {0}: line.place
 #: src/features/draft-review/DraftFileRow.tsx
@@ -4741,7 +4741,7 @@ msgstr ""
 
 #: src/features/project/shell/sidebar/ChangesSource.tsx
 msgid "Moving to the top"
-msgstr ""
+msgstr "正在移到顶部"
 
 #: src/features/outputs/OutputSettingsFields.tsx
 msgid "my-story"
@@ -4755,15 +4755,15 @@ msgstr ""
 
 #: src/features/project/context/IdentityPlacementField.tsx
 msgid "Name and location"
-msgstr ""
+msgstr "名称和位置"
 
 #: src/features/project/context/IdentityPlacementField.tsx
 msgid "Name is required"
-msgstr ""
+msgstr "名称为必填项"
 
 #: src/features/project/work/ManageWorksDialog.tsx
 msgid "Name this Work"
-msgstr ""
+msgstr "为此工作命名"
 
 #: src/features/home/NewProjectView.tsx
 msgid "Name your space"
@@ -4797,15 +4797,15 @@ msgstr ""
 
 #: src/features/project/shell/sidebar/AgentsSource.tsx
 msgid "New Agent in all projects"
-msgstr ""
+msgstr "在所有项目中新建智能体"
 
 #: src/features/project/shell/sidebar/AgentsSource.tsx
 msgid "New Agent in this project"
-msgstr ""
+msgstr "在此项目中新建智能体"
 
 #: src/features/project/shell/sidebar/AgentsSource.tsx
 msgid "New Agent or skill"
-msgstr ""
+msgstr "新建智能体或技能"
 
 #: src/features/chat/ChatThreadTitle.tsx
 #: src/features/chat/ChatView.tsx
@@ -4823,7 +4823,7 @@ msgstr "新对话"
 #: src/features/project/shell/MainTabStrip.tsx
 #: src/features/project/side/DocumentChoices.tsx
 msgid "New document"
-msgstr ""
+msgstr "新建文档"
 
 #: src/features/draft-review/DraftSwitcher.tsx
 msgid "New draft"
@@ -4832,12 +4832,12 @@ msgstr ""
 #: src/features/project/context/ContextEntryActions.tsx
 #: src/features/project/context/ContextTreePanel.tsx
 msgid "New file"
-msgstr ""
+msgstr "新建文件"
 
 #: src/features/project/context/ContextEntryActions.tsx
 #: src/features/project/context/ContextTreePanel.tsx
 msgid "New folder"
-msgstr ""
+msgstr "新建文件夹"
 
 #: src/features/public-outputs/PublicOutputRoute.tsx
 msgid "New game"
@@ -4862,15 +4862,15 @@ msgstr "新会话"
 
 #: src/features/project/shell/sidebar/AgentsSource.tsx
 msgid "New skill in all projects"
-msgstr ""
+msgstr "在所有项目中新建技能"
 
 #: src/features/project/shell/sidebar/AgentsSource.tsx
 msgid "New skill in this project"
-msgstr ""
+msgstr "在此项目中新建技能"
 
 #: src/features/project/context/ExtractToSpaceDialog.tsx
 msgid "New space title"
-msgstr ""
+msgstr "新空间标题"
 
 #: src/features/connections/ConnectionPanel.tsx
 msgid "New token"
@@ -4878,7 +4878,7 @@ msgstr ""
 
 #: src/features/project/work/WorkCollection.tsx
 msgid "New Work"
-msgstr ""
+msgstr "新建工作"
 
 #: src/features/chat/ask/AskTakeover.tsx
 msgid "Next"
@@ -4894,11 +4894,11 @@ msgstr ""
 
 #: src/features/project/context/DocumentPropertyValue.tsx
 msgid "No"
-msgstr ""
+msgstr "否"
 
 #: src/features/project/context/CopyRows.tsx
 msgid "No access"
-msgstr ""
+msgstr "无访问权限"
 
 #: src/features/outputs/OutputLinksTab.tsx
 msgid "No active links yet."
@@ -4920,15 +4920,15 @@ msgstr ""
 #. placeholder {0}: search.trim()
 #: src/features/project/shell/sidebar/AgentsSource.tsx
 msgid "No Agents or skills match \"{0}\"."
-msgstr ""
+msgstr "没有匹配“{0}”的智能体或技能。"
 
 #: src/features/project/shell/sidebar/AgentsSource.tsx
 msgid "No Agents yet."
-msgstr ""
+msgstr "还没有智能体。"
 
 #: src/features/project/work/WorkCollection.tsx
 msgid "No archived Works."
-msgstr ""
+msgstr "没有已归档的工作。"
 
 #: src/features/billing/BillingPage.tsx
 msgid "No billing activity yet."
@@ -4944,7 +4944,7 @@ msgstr "{label} 没有要保存的改动"
 
 #: src/features/project/shell/sidebar/ChatsBody.tsx
 msgid "No chats here yet."
-msgstr ""
+msgstr "此处还没有对话。"
 
 #: src/features/chat/ThreadSwitcherPopover.tsx
 #: src/features/project/chat/RecentChatsLanding.tsx
@@ -4955,7 +4955,7 @@ msgstr "没有匹配“{search}”的对话。"
 
 #: src/features/project/chat/RecentChatsLanding.tsx
 msgid "No chats yet"
-msgstr ""
+msgstr "还没有对话"
 
 #: src/features/chat/ThreadSwitcherPopover.tsx
 msgid "No chats yet."
@@ -4979,7 +4979,7 @@ msgstr ""
 
 #: src/features/project/side/DocumentChoices.tsx
 msgid "No documents match “{search}”."
-msgstr ""
+msgstr "没有匹配“{search}”的文档。"
 
 #: src/features/chat/ChatFilesMenu.tsx
 msgid "No files attached in this chat yet."
@@ -5034,7 +5034,7 @@ msgstr ""
 
 #: src/features/project/shell/sidebar/AttachSpaceDialog.tsx
 msgid "No other spaces available."
-msgstr ""
+msgstr "没有其他可用的空间。"
 
 #: src/features/outputs/OutputsPage.tsx
 msgid "No outputs yet"
@@ -5063,11 +5063,11 @@ msgstr "无结果"
 
 #: src/features/project/chat/ChatScratch.tsx
 msgid "No scratch notes yet."
-msgstr ""
+msgstr "还没有速记。"
 
 #: src/features/project/shell/sidebar/AgentsSource.tsx
 msgid "No skills yet."
-msgstr ""
+msgstr "还没有技能。"
 
 #: src/features/outputs/OutputPublishTab.tsx
 msgid "No snapshots published yet."
@@ -5128,17 +5128,17 @@ msgstr "未应用到"
 
 #: src/features/project/routing/ProjectRouteBoundary.tsx
 msgid "Not available"
-msgstr ""
+msgstr "不可用"
 
 #: src/features/project/context/use-tree-feedback.tsx
 #: src/features/project/work/WorkCollection.tsx
 #: src/features/project/work/WorkCreationDestination.tsx
 msgid "Not created"
-msgstr ""
+msgstr "未创建"
 
 #: src/features/project/context/use-tree-feedback.tsx
 msgid "Not deleted"
-msgstr ""
+msgstr "未删除"
 
 #: src/features/import/reason-copy.ts
 #: src/features/links/FollowOutcomeContent.tsx
@@ -5164,7 +5164,7 @@ msgstr ""
 
 #: src/features/project/context/use-tree-feedback.tsx
 msgid "Not moved"
-msgstr ""
+msgstr "未移动"
 
 #: src/features/agents/definition/AgentModelsField.tsx
 msgid "Not offered in Flow"
@@ -5176,7 +5176,7 @@ msgstr "尚未发布"
 
 #: src/features/project/context/use-tree-feedback.tsx
 msgid "Not renamed"
-msgstr ""
+msgstr "未重命名"
 
 #: src/features/chat/AssistantTurnActions.tsx
 msgid "Not reported"
@@ -5185,7 +5185,7 @@ msgstr "未报告"
 #: src/features/project/context/use-tree-feedback.tsx
 #: src/features/project/work/WorkCollection.tsx
 msgid "Not restored"
-msgstr ""
+msgstr "未恢复"
 
 #: src/features/chat/ToolRow.tsx
 msgid "Not run before the summary"
@@ -5234,15 +5234,15 @@ msgstr ""
 
 #: src/features/project/context/IdentityPlacementField.tsx
 msgid "Nothing here yet"
-msgstr ""
+msgstr "此处还没有内容"
 
 #: src/features/project/shell/sidebar/TrashSource.tsx
 msgid "Nothing in the trash."
-msgstr ""
+msgstr "回收站为空。"
 
 #: src/features/project/context/ContextTreePanel.tsx
 msgid "Nothing matches “{search}”."
-msgstr ""
+msgstr "没有匹配“{search}”的内容。"
 
 #: src/features/agents/SaveResult.tsx
 msgid "Nothing saved in {label}"
@@ -5287,11 +5287,11 @@ msgstr ""
 
 #: src/features/project/routing/ProjectRouteBoundary.tsx
 msgid "Only in draft"
-msgstr ""
+msgstr "仅在草稿中"
 
 #: src/features/project/context/IdentityChips.tsx
 msgid "Only on this device"
-msgstr ""
+msgstr "仅在此设备上"
 
 #: src/features/agents/agent-import-store.ts
 msgid "Only public GitHub repositories (https://github.com/…) can be imported."
@@ -5336,12 +5336,12 @@ msgstr "打开 {host}"
 
 #: src/features/project/work/WorkRow.tsx
 msgid "Open {named}"
-msgstr ""
+msgstr "打开 {named}"
 
 #. placeholder {0}: work.status
 #: src/features/project/work/WorkRow.tsx
 msgid "Open {named} ({0})"
-msgstr ""
+msgstr "打开 {named}（{0}）"
 
 #: src/features/chat/DocumentName.tsx
 #: src/features/home/ProjectLibrary.tsx
@@ -5350,7 +5350,7 @@ msgstr "打开 {title}"
 
 #: src/features/project/shell/sidebar/AgentsSource.tsx
 msgid "Open all-projects folder"
-msgstr ""
+msgstr "打开所有项目文件夹"
 
 #: src/features/agents/definition/AgentToolsField.tsx
 msgid "Open and switch Works"
@@ -5362,15 +5362,15 @@ msgstr "打开素材"
 
 #: src/features/project/shell/MainTabStrip.tsx
 msgid "Open chats"
-msgstr ""
+msgstr "打开的对话"
 
 #: src/features/project/shell/MainTabStrip.tsx
 msgid "Open documents"
-msgstr ""
+msgstr "打开的文档"
 
 #: src/features/project/routing/ProjectRouteBoundary.tsx
 msgid "Open draft"
-msgstr ""
+msgstr "打开草稿"
 
 #: src/features/agents/AgentPicker.tsx
 #: src/features/agents/definition/AgentTokensField.tsx
@@ -5388,15 +5388,15 @@ msgstr ""
 
 #: src/features/project/context/DocumentIdentityBar.tsx
 msgid "Open in {spaceName}"
-msgstr ""
+msgstr "在 {spaceName} 中打开"
 
 #: src/features/project/mobile/MobileProject.tsx
 msgid "Open in main"
-msgstr ""
+msgstr "在主区域打开"
 
 #: src/features/project/side/SidePicker.tsx
 msgid "Open in side panel"
-msgstr ""
+msgstr "在侧边面板打开"
 
 #: src/features/chat/composer/ComposerReferenceMenu.tsx
 #: src/features/editor/surfaces/link/LinkMenu.tsx
@@ -5406,23 +5406,23 @@ msgstr "打开链接"
 
 #: src/features/project/mobile/MobileTopBar.tsx
 msgid "Open navigation"
-msgstr ""
+msgstr "打开导航"
 
 #: src/features/project/context/viewers/ImageViewer.tsx
 msgid "Open original"
-msgstr ""
+msgstr "打开原图"
 
 #: src/features/project/shell/sidebar/AgentsSource.tsx
 msgid "Open project folder"
-msgstr ""
+msgstr "打开项目文件夹"
 
 #: src/features/project/shell/ProjectShell.tsx
 msgid "Open side panel"
-msgstr ""
+msgstr "打开侧边面板"
 
 #: src/features/project/shell/ProjectShell.tsx
 msgid "Open sidebar"
-msgstr ""
+msgstr "打开侧栏"
 
 #: src/features/chat/derivation/SourceChatLink.tsx
 msgid "Open source chat {name}"
@@ -5431,11 +5431,11 @@ msgstr "打开源对话 {name}"
 #. placeholder {0}: document.name
 #: src/features/project/context/DocumentHost.tsx
 msgid "Opening {0}"
-msgstr ""
+msgstr "正在打开 {0}"
 
 #: src/features/project/context/DocumentHost.tsx
 msgid "Opening {name}"
-msgstr ""
+msgstr "正在打开 {name}"
 
 #: src/features/billing/BillingPage.tsx
 #: src/features/billing/ExtraUsagePicker.tsx
@@ -5444,11 +5444,11 @@ msgstr ""
 
 #: src/features/project/context/DocumentHost.tsx
 msgid "Opening document"
-msgstr ""
+msgstr "正在打开文档"
 
 #: src/features/project/context/DocumentHost.tsx
 msgid "Opening document…"
-msgstr ""
+msgstr "正在打开文档…"
 
 #: src/features/billing/BillingPage.tsx
 msgid "Opening Stripe…"
@@ -5477,7 +5477,7 @@ msgstr ""
 #: src/features/project/shell/sidebar/ChatsBody.tsx
 #: src/features/project/side/SidePicker.tsx
 msgid "Other chats"
-msgstr ""
+msgstr "其他对话"
 
 #: src/features/draft-review/DraftSwitcher.tsx
 msgid "Other drafts"
@@ -5534,11 +5534,11 @@ msgstr "所有者"
 
 #: src/features/project/shell/sidebar/AgentsSource.tsx
 msgid "Package details"
-msgstr ""
+msgstr "包详情"
 
 #: src/features/project/shell/sidebar/AgentsSource.tsx
 msgid "Packages with changes to save"
-msgstr ""
+msgstr "有待保存更改的包"
 
 #: src/features/editor/surfaces/toolbar/toolbar-copy.ts
 msgid "Paragraph"
@@ -5639,11 +5639,11 @@ msgstr ""
 
 #: src/features/project/shell/sidebar/ChatsBody.tsx
 msgid "Pin"
-msgstr ""
+msgstr "置顶"
 
 #: src/features/project/shell/sidebar/ChatsBody.tsx
 msgid "Pinned {title}"
-msgstr ""
+msgstr "已置顶 {title}"
 
 #: src/features/editor/surfaces/objects/fence-menu-items.tsx
 msgid "Plain text"
@@ -5700,7 +5700,7 @@ msgstr ""
 
 #: src/features/project/context/DocumentProperties.tsx
 msgid "Properties"
-msgstr ""
+msgstr "属性"
 
 #: src/features/outputs/output-labels.ts
 msgid "Public"
@@ -5813,11 +5813,11 @@ msgstr "已读取来自 {line} 的报告"
 #: src/features/project/shell/sidebar/AttachedSpacesSource.tsx
 #: src/features/project/shell/sidebar/AttachSpaceDialog.tsx
 msgid "Read-only"
-msgstr ""
+msgstr "只读"
 
 #: src/features/project/context/viewers/ImageViewer.tsx
 msgid "Read-only preview"
-msgstr ""
+msgstr "只读预览"
 
 #: src/features/chat/ChatView.tsx
 msgid "Read-only space."
@@ -5884,11 +5884,11 @@ msgstr ""
 #: src/features/project/mobile/ChatBreadcrumb.tsx
 #: src/features/project/shell/MainHeader.tsx
 msgid "Recent chats"
-msgstr ""
+msgstr "最近的对话"
 
 #: src/features/project/side/DocumentChoices.tsx
 msgid "Recently opened"
-msgstr ""
+msgstr "最近打开"
 
 #: src/features/chat/ask/AskTakeover.tsx
 msgid "Recommended"
@@ -6008,7 +6008,7 @@ msgstr ""
 
 #: src/features/project/shell/sidebar/AgentsSource.tsx
 msgid "Removed: {title}"
-msgstr ""
+msgstr "已移除：{title}"
 
 #: src/features/project/context/ContextEntryActions.tsx
 #: src/features/project/context/ContextTreeRows.tsx
@@ -6016,11 +6016,11 @@ msgstr ""
 #: src/features/project/shell/sidebar/AgentsSource.tsx
 #: src/features/project/shell/sidebar/ChatsBody.tsx
 msgid "Rename"
-msgstr ""
+msgstr "重命名"
 
 #: src/features/project/shell/sidebar/AgentsSource.tsx
 msgid "Rename Agent"
-msgstr ""
+msgstr "重命名智能体"
 
 #: src/features/chat/ChatThreadTitle.tsx
 #: src/features/chat/ThreadSwitcherPopover.tsx
@@ -6030,19 +6030,19 @@ msgstr "重命名对话"
 
 #: src/features/project/shell/sidebar/AgentsSource.tsx
 msgid "Rename skill"
-msgstr ""
+msgstr "重命名技能"
 
 #: src/features/project/shell/ProjectMenu.tsx
 msgid "Rename space"
-msgstr ""
+msgstr "重命名空间"
 
 #: src/features/project/shell/InlineProjectTitle.tsx
 msgid "Rename space: {title}"
-msgstr ""
+msgstr "重命名空间：{title}"
 
 #: src/features/project/work/WorkTitles.tsx
 msgid "Rename Work"
-msgstr ""
+msgstr "重命名工作"
 
 #: src/features/chat/ChatThreadTitle.tsx
 #: src/features/project/shell/sidebar/ChatsBody.tsx
@@ -6161,11 +6161,11 @@ msgstr ""
 
 #: src/features/project/shell/ProjectShell.tsx
 msgid "Resize side panel"
-msgstr ""
+msgstr "调整侧边面板大小"
 
 #: src/features/project/shell/ProjectShell.tsx
 msgid "Resize sidebar"
-msgstr ""
+msgstr "调整侧栏大小"
 
 #: src/features/outputs/OutputCommentsTab.tsx
 msgid "Resolve"
@@ -6193,19 +6193,19 @@ msgstr ""
 #. placeholder {0}: nameOf(entry.work)
 #: src/features/project/work/DeletedWorkList.tsx
 msgid "Restore {0}"
-msgstr ""
+msgstr "恢复 {0}"
 
 #: src/features/project/shell/sidebar/WorkScopePicker.tsx
 msgid "Restore {scopedName}"
-msgstr ""
+msgstr "恢复 {scopedName}"
 
 #: src/features/project/context/entry-drag/restore-drop.ts
 msgid "Restore after {sibling}"
-msgstr ""
+msgstr "恢复到 {sibling} 之后"
 
 #: src/features/project/context/entry-drag/restore-drop.ts
 msgid "Restore before {sibling}"
-msgstr ""
+msgstr "恢复到 {sibling} 之前"
 
 #: src/features/draft-review/ReviewBar.tsx
 msgid "Restore this chapter"
@@ -6213,7 +6213,7 @@ msgstr ""
 
 #: src/features/project/context/entry-drag/restore-drop.ts
 msgid "Restore to {destinationName}"
-msgstr ""
+msgstr "恢复到 {destinationName}"
 
 #: src/features/chat/command-descriptor.ts
 msgid "Restored"
@@ -6230,7 +6230,7 @@ msgstr "正在恢复"
 
 #: src/features/project/chat/ChatScreen.tsx
 msgid "Restoring chat…"
-msgstr ""
+msgstr "正在恢复对话…"
 
 #: src/features/agents/PackageDetailsDialog.tsx
 #: src/features/chat/command-descriptor.ts
@@ -6249,7 +6249,7 @@ msgstr ""
 #: src/features/project/side/DocumentChoices.tsx
 #: src/features/project/side/SidePicker.tsx
 msgid "Results"
-msgstr ""
+msgstr "结果"
 
 #: src/components/app/InlineErrorRow.tsx
 #: src/components/app/LoadFailure.tsx
@@ -6276,11 +6276,11 @@ msgstr "重试"
 
 #: src/features/project/shell/sidebar/ChangesSource.tsx
 msgid "Retry changes"
-msgstr ""
+msgstr "重试更改"
 
 #: src/features/project/shell/sidebar/ChatsBody.tsx
 msgid "Retry deleting {title}"
-msgstr ""
+msgstr "重试删除 {title}"
 
 #: src/features/chat/AssistantTurn.tsx
 #: src/features/home/ProjectLibrary.tsx
@@ -6289,15 +6289,15 @@ msgstr "重试加载"
 
 #: src/features/project/work/WorkCollection.tsx
 msgid "Retry loading Works"
-msgstr ""
+msgstr "重试加载工作"
 
 #: src/features/project/work/WorkCollection.tsx
 msgid "Retry restoring {name}"
-msgstr ""
+msgstr "重试恢复 {name}"
 
 #: src/features/project/shell/sidebar/ChatsBody.tsx
 msgid "Retry restoring {title}"
-msgstr ""
+msgstr "重试恢复 {title}"
 
 #: src/features/agents/PackageSave.tsx
 msgid "Retry saving {label}"
@@ -6418,7 +6418,7 @@ msgstr ""
 #. placeholder {0}: dirtyPackages.length
 #: src/features/project/shell/sidebar/AgentsSource.tsx
 msgid "Save all ({0})"
-msgstr ""
+msgstr "全部保存（{0}）"
 
 #: src/features/chat/composer/ComposerReferenceMenu.tsx
 #: src/features/outputs/OutputPublishTab.tsx
@@ -6431,7 +6431,7 @@ msgstr ""
 
 #: src/features/project/context/IdentityPlacementField.tsx
 msgid "Save name and location"
-msgstr ""
+msgstr "保存名称和位置"
 
 #: src/features/outputs/OutputContentTab.tsx
 msgid "Save selection"
@@ -6444,7 +6444,7 @@ msgstr "请先将此文档保存到空间，再添加图片。"
 
 #: src/features/project/shell/sidebar/AgentsSource.tsx
 msgid "Save to stop using it"
-msgstr ""
+msgstr "保存以停止使用"
 
 #: src/features/agents/PackageSave.tsx
 #: src/features/agents/SavedDiffDialog.tsx
@@ -6522,7 +6522,7 @@ msgstr ""
 
 #: src/features/project/chat/ChatScratch.tsx
 msgid "Scratch couldn’t load"
-msgstr ""
+msgstr "速记无法加载"
 
 #: src/features/links/FollowOutcomeContent.tsx
 msgid "Scratch for {chatTitle}"
@@ -6535,11 +6535,11 @@ msgstr "{name} 的速记"
 
 #: src/features/project/chat/use-chat-scratch-source.ts
 msgid "Scratch for {workName}"
-msgstr ""
+msgstr "{workName} 的速记"
 
 #: src/features/project/chat/use-chat-scratch-source.ts
 msgid "Scratch for this chat"
-msgstr ""
+msgstr "此对话的速记"
 
 #: src/features/chat/mcp-renderers.tsx
 msgid "Script"
@@ -6559,7 +6559,7 @@ msgstr ""
 
 #: src/features/project/shell/sidebar/AgentsSource.tsx
 msgid "Search Agents and skills"
-msgstr ""
+msgstr "搜索智能体和技能"
 
 #: src/features/agents/definition/AgentToolsField.tsx
 msgid "Search and fetch the web"
@@ -6644,7 +6644,7 @@ msgstr "选择一个文件进行预览。"
 
 #: src/features/project/shell/MainTabStrip.tsx
 msgid "Select a Work to create a document"
-msgstr ""
+msgstr "选择一个工作以创建文档"
 
 #: src/features/outputs/OutputDetailPane.tsx
 msgid "Select at least one file"
@@ -6788,7 +6788,7 @@ msgstr "在侧栏查看另外 {0} 项"
 
 #: src/features/project/mobile/MobileProject.tsx
 msgid "Show {sheetName}"
-msgstr ""
+msgstr "显示{sheetName}"
 
 #: src/features/chat/mcp-renderers.tsx
 msgid "Show all"
@@ -6833,7 +6833,7 @@ msgstr "显示完整报告"
 
 #: src/features/project/work/WorkDetail.tsx
 msgid "Show this Work"
-msgstr ""
+msgstr "显示此工作"
 
 #: src/features/account/SettingsDialog.tsx
 msgid "Show token counts and the model on each reply"
@@ -6841,19 +6841,19 @@ msgstr ""
 
 #: src/features/project/work/WorkCollection.tsx
 msgid "Show Works"
-msgstr ""
+msgstr "显示工作"
 
 #: src/features/project/side/SidePicker.tsx
 msgid "Side panel, {name}"
-msgstr ""
+msgstr "侧边面板，{name}"
 
 #: src/features/project/shell/sidebar/SourcesBody.tsx
 msgid "Sidebar draft"
-msgstr ""
+msgstr "侧栏草稿"
 
 #: src/features/project/shell/sidebar/SourcesBody.tsx
 msgid "Sidebar sections"
-msgstr ""
+msgstr "侧栏分区"
 
 #: src/features/public-outputs/RoleplayPlayer.tsx
 msgid "Sign in to play"
@@ -6861,7 +6861,7 @@ msgstr "登录后开始游玩"
 
 #: src/features/project/context/ProjectContextRemovalController.tsx
 msgid "Sign-in expired"
-msgstr ""
+msgstr "登录已过期"
 
 #: src/features/account/AccountMenu.tsx
 msgid "Signed in"
@@ -6874,11 +6874,11 @@ msgstr ""
 
 #: src/features/project/shell/sidebar/AgentsSource.tsx
 msgid "Skill name (all projects)"
-msgstr ""
+msgstr "技能名称（所有项目）"
 
 #: src/features/project/shell/sidebar/AgentsSource.tsx
 msgid "Skill name (this project)"
-msgstr ""
+msgstr "技能名称（此项目）"
 
 #: src/features/agents/definition/AgentTokensField.tsx
 #: src/features/chat/composer/Composer.tsx
@@ -6925,7 +6925,7 @@ msgstr "对 {name} 的部分更改未能完成。"
 
 #: src/features/project/context/entry-drag/drop-choice.ts
 msgid "Some of these items are no longer there"
-msgstr ""
+msgstr "其中部分项目已不存在"
 
 #: src/core/editor/extensions/peer-carets.ts
 msgid "Someone"
@@ -6963,11 +6963,11 @@ msgstr ""
 
 #: src/features/project/shell/ProjectMenu.tsx
 msgid "Space actions"
-msgstr ""
+msgstr "空间操作"
 
 #: src/features/project/ProjectCreationNotice.tsx
 msgid "Space creation failed."
-msgstr ""
+msgstr "空间创建失败。"
 
 #: src/lib/context-area.ts
 msgid "Space files"
@@ -6975,7 +6975,7 @@ msgstr ""
 
 #: src/features/project/shell/sidebar/AttachSpaceDialog.tsx
 msgid "Space name"
-msgstr ""
+msgstr "空间名称"
 
 #: src/features/home/NewProjectView.tsx
 #: src/features/project/context/ExtractToSpaceDialog.tsx
@@ -7009,7 +7009,7 @@ msgstr "电子表格数据"
 
 #: src/features/project/work/WorkCollection.tsx
 msgid "Start a Work"
-msgstr ""
+msgstr "开始一个工作"
 
 #: src/features/public-outputs/PublicOutputRoute.tsx
 msgid "Start new"
@@ -7058,7 +7058,7 @@ msgstr "停止“{name}”"
 
 #: src/features/project/shell/sidebar/ChatsBody.tsx
 msgid "Stop and delete?"
-msgstr ""
+msgstr "停止并删除？"
 
 #: src/features/import/ImportPanel.tsx
 msgid "Stop and discard"
@@ -7193,7 +7193,7 @@ msgstr "摘要已停止"
 
 #: src/features/project/side/SideHeader.tsx
 msgid "Swap with main"
-msgstr ""
+msgstr "与主区域交换"
 
 #: src/features/chat/ThreadSwitcherPopover.tsx
 msgid "Switch chat"
@@ -7205,7 +7205,7 @@ msgstr "切换对话，当前为 {title}"
 
 #: src/features/project/mobile/NavigationDrawer.tsx
 msgid "Switch screens or manage your account."
-msgstr ""
+msgstr "切换屏幕或管理账户。"
 
 #: src/features/project/shell/sidebar/ChangesSource.tsx
 msgid "Switch to {name}"
@@ -7375,11 +7375,11 @@ msgstr ""
 
 #: src/features/project/context/use-tree-feedback.tsx
 msgid "That folder no longer exists."
-msgstr ""
+msgstr "该文件夹已不存在。"
 
 #: src/features/project/context/use-tree-feedback.tsx
 msgid "That folder no longer exists. Use Copy to save the name you typed."
-msgstr ""
+msgstr "该文件夹已不存在。可复制你输入的名称以保存。"
 
 #: src/features/agents/agent-import-store.ts
 msgid "That folder wasn't found in the repository."
@@ -7403,7 +7403,7 @@ msgstr "该页面或文件过大，无法读取。"
 
 #: src/features/project/context/entry-drag/drop-choice.ts
 msgid "That place is no longer available"
-msgstr ""
+msgstr "该位置已不可用"
 
 #: src/features/outputs/CreateOutputDialog.tsx
 #: src/features/outputs/OutputPublishTab.tsx
@@ -7584,7 +7584,7 @@ msgstr ""
 
 #: src/features/project/shell/sidebar/SourcesBody.tsx
 msgid "This chat"
-msgstr ""
+msgstr "此对话"
 
 #: src/features/chat/derivation/HandoffBriefCard.tsx
 msgid "This chat continues without a brief."
@@ -7617,7 +7617,7 @@ msgstr ""
 
 #: src/features/project/routing/ProjectRouteBoundary.tsx
 msgid "This destination is unavailable."
-msgstr ""
+msgstr "此目标位置不可用。"
 
 #: src/features/account/SettingsDialog.tsx
 msgid "This device"
@@ -7658,7 +7658,7 @@ msgstr "无法读取此文件类型。"
 
 #: src/features/project/context/FolderMenu.tsx
 msgid "This folder is no longer available."
-msgstr ""
+msgstr "此文件夹已不可用。"
 
 #: src/features/chat/derivation/InheritedMarks.tsx
 msgid "This fork continues here"
@@ -7690,7 +7690,7 @@ msgstr "此链接不可用。"
 
 #: src/features/project/context/EntryDestinationPicker.tsx
 msgid "This location is unavailable"
-msgstr ""
+msgstr "此位置不可用"
 
 #: src/features/project/context/use-create-entry-form.ts
 msgid "This name can't be used. Try a different one."
@@ -7760,7 +7760,7 @@ msgstr "此切换已发生。"
 
 #: src/features/project/work/EndedWorkNotice.tsx
 msgid "This Work is archived."
-msgstr ""
+msgstr "此工作已归档。"
 
 #: src/client/query/owner-fate-copy.ts
 msgid "This Work is archived. Unarchive it to edit."
@@ -7768,11 +7768,11 @@ msgstr ""
 
 #: src/features/project/work/EndedWorkNotice.tsx
 msgid "This Work is deleted."
-msgstr ""
+msgstr "此工作已删除。"
 
 #: src/features/project/work/ManageWorksDialog.tsx
 msgid "This Work is unavailable."
-msgstr ""
+msgstr "此工作不可用。"
 
 #: src/client/query/work-update-failure.ts
 msgid "This Work no longer exists."
@@ -7833,7 +7833,7 @@ msgstr ""
 
 #: src/features/project/context/DocumentProperties.tsx
 msgid "Too large to show"
-msgstr ""
+msgstr "内容过大，无法显示"
 
 #: src/features/public-outputs/PublicCommentsPanel.tsx
 msgid "Too many comments. Try again in a moment."
@@ -7882,7 +7882,7 @@ msgstr "转让所有权…"
 #: src/features/project/shell/sidebar/SourcesBody.tsx
 #: src/features/project/shell/sidebar/TrashSource.tsx
 msgid "Trash"
-msgstr ""
+msgstr "回收站"
 
 #: src/features/project/shell/sidebar/SourcesBody.tsx
 msgid "Trash all"
@@ -7933,11 +7933,11 @@ msgstr ""
 #: src/features/project/work/EndedWorkNotice.tsx
 #: src/features/project/work/WorkActionsMenu.tsx
 msgid "Unarchive"
-msgstr ""
+msgstr "取消归档"
 
 #: src/features/project/shell/sidebar/WorkScopePicker.tsx
 msgid "Unarchive {scopedName}"
-msgstr ""
+msgstr "取消归档 {scopedName}"
 
 #: src/features/chat/work-receipt-copy.ts
 msgid "Unarchived Work {name}"
@@ -7955,7 +7955,7 @@ msgstr "所选内容中包含不可用项目"
 
 #: src/features/project/chat/NewThreadComposerToolbar.tsx
 msgid "Unavailable Work"
-msgstr ""
+msgstr "不可用的工作"
 
 #: src/features/agents/UndoSave.tsx
 msgid "Unchanged"
@@ -7978,11 +7978,11 @@ msgstr "撤销"
 
 #: src/features/project/work/WorkCollection.tsx
 msgid "Undo delete of {name}"
-msgstr ""
+msgstr "撤销删除 {name}"
 
 #: src/features/project/shell/sidebar/ChatsBody.tsx
 msgid "Undo delete of {title}"
-msgstr ""
+msgstr "撤销删除 {title}"
 
 #. placeholder {0}: connection.name
 #: src/features/connections/ConnectionRow.tsx
@@ -8029,7 +8029,7 @@ msgstr "已撤销"
 #: src/features/project/context/IdentityChips.tsx
 #: src/features/project/shell/sidebar/SourcesBody.tsx
 msgid "Unfiled"
-msgstr ""
+msgstr "未存放"
 
 #: src/features/chat/AssistantTurnActions.tsx
 msgid "Unknown"
@@ -8049,11 +8049,11 @@ msgstr ""
 
 #: src/features/project/shell/sidebar/ChatsBody.tsx
 msgid "Unpin"
-msgstr ""
+msgstr "取消置顶"
 
 #: src/features/project/shell/sidebar/ChatsBody.tsx
 msgid "Unpinned {title}"
-msgstr ""
+msgstr "已取消置顶 {title}"
 
 #: src/features/outputs/OutputDetailPane.tsx
 msgid "Unpublished"
@@ -8322,7 +8322,7 @@ msgstr ""
 
 #: src/features/project/shell/WorkspaceNavBody.tsx
 msgid "View spaces"
-msgstr ""
+msgstr "查看空间"
 
 #: src/lib/space-role.ts
 msgid "Viewer"
@@ -8367,7 +8367,7 @@ msgstr ""
 
 #: src/features/project/shell/sidebar/ChangesSource.tsx
 msgid "Was {was}"
-msgstr ""
+msgstr "原为{was}"
 
 #: src/features/outputs/output-labels.ts
 msgid "Web game"
@@ -8399,7 +8399,7 @@ msgstr ""
 
 #: src/features/project/work/ManageWorksDialog.tsx
 msgid "What is your goal?"
-msgstr ""
+msgstr "你的目标是什么？"
 
 #: src/features/agents/definition/AgentFields.tsx
 msgid "What it does, and when to pick it"
@@ -8431,7 +8431,7 @@ msgstr "整页"
 
 #: src/features/project/shell/sidebar/ChatsBody.tsx
 msgid "With {keptWith}"
-msgstr ""
+msgstr "与 {keptWith} 一起"
 
 #: src/features/chat/ask/AskReceipt.tsx
 msgid "Withdrawn"
@@ -8460,19 +8460,19 @@ msgstr ""
 
 #: src/features/project/context/CopyRows.tsx
 msgid "Work closed"
-msgstr ""
+msgstr "工作已关闭"
 
 #: src/features/project/work/WorkCommandFailureRow.tsx
 msgid "Work couldn’t be archived"
-msgstr ""
+msgstr "无法归档工作"
 
 #: src/features/project/work/WorkCommandFailureRow.tsx
 msgid "Work couldn’t be deleted"
-msgstr ""
+msgstr "无法删除工作"
 
 #: src/features/project/work/WorkCommandFailureRow.tsx
 msgid "Work couldn’t be unarchived"
-msgstr ""
+msgstr "无法取消归档工作"
 
 #: src/features/chat/CreationComposer.tsx
 msgid "Work couldn’t load"
@@ -8493,12 +8493,12 @@ msgstr "处理中"
 
 #: src/features/project/work/WorkCollection.tsx
 msgid "Works couldn’t load"
-msgstr ""
+msgstr "工作无法加载"
 
 #: src/features/project/mobile/NavigationDrawer.tsx
 #: src/features/project/shell/LeftSidebar.tsx
 msgid "Workspace navigation"
-msgstr ""
+msgstr "工作区导航"
 
 #: src/features/editor/surfaces/objects/fence-menu-items.tsx
 msgid "Wrap lines"
@@ -8507,7 +8507,7 @@ msgstr ""
 #: src/features/project/shell/MainHeader.tsx
 #: src/features/project/shell/MainModeSwitch.tsx
 msgid "Write"
-msgstr ""
+msgstr "写作"
 
 #: src/features/chat/composer/placeholders.ts
 msgid "Write away"
@@ -8523,7 +8523,7 @@ msgstr "写入模式"
 
 #: src/features/project/shell/MainModeSwitch.tsx
 msgid "Write or chat"
-msgstr ""
+msgstr "写作或对话"
 
 #: src/features/public-outputs/RoleplayPlayer.tsx
 msgid "Write your action…"
@@ -8548,7 +8548,7 @@ msgstr "写入到：{name}"
 
 #: src/features/project/context/DocumentPropertyValue.tsx
 msgid "Yes"
-msgstr ""
+msgstr "是"
 
 #: src/features/chat/chat-upload-display.ts
 #: src/features/project/RecencyGroupedList.tsx
@@ -8566,7 +8566,7 @@ msgstr ""
 #: src/features/project/context/ContextTreePanel.tsx
 #: src/features/project/shell/sidebar/AttachedSpacesSource.tsx
 msgid "You can't open these files."
-msgstr ""
+msgstr "你无法打开这些文件。"
 
 #: src/features/outputs/OutputsPage.tsx
 msgid "You don't have access to outputs in this space."
@@ -8601,7 +8601,7 @@ msgstr ""
 #: src/features/project/shell/sidebar/SourcesBody.tsx
 #: src/features/project/shell/sidebar/TrashSource.tsx
 msgid "Your files"
-msgstr ""
+msgstr "你的文件"
 
 #: src/features/import/ImportPanel.tsx
 msgid "Your imports in this space"
@@ -8609,7 +8609,7 @@ msgstr ""
 
 #: src/features/project/shell/sidebar/AgentsSource.tsx
 msgid "Your latest edit has errors; chats use the saved version"
-msgstr ""
+msgstr "你最新的编辑有错误；对话使用的是已保存的版本"
 
 #: src/features/chat/UserTurn.tsx
 msgid "Your message"
