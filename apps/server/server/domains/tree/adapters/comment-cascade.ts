@@ -1,4 +1,4 @@
-import type { TreeListId } from "@meridian/contracts";
+import type { DocumentId, TreeListId } from "@meridian/contracts";
 import { COMMENT_FOLDER } from "@meridian/contracts/address";
 import type { Database } from "@meridian/database";
 import {
@@ -43,8 +43,11 @@ export async function attachOwnedComments(
   }
   if (!covered.size) return;
   const chapters = createCommentChapters(db, readRoom);
-  const files = await chapters.files(LIVE_TREE, listId as TreeListId);
-  const ownership = await chapters.chapters(LIVE_TREE, files);
+  const ownership = await chapters.ownedBy(
+    LIVE_TREE,
+    listId as TreeListId,
+    [...covered.keys()] as DocumentId[],
+  );
   const byOwner = new Map<string, { deleteId: string; members: string[] }>();
   for (const [commentId, chapter] of ownership) {
     const ownerId = chapter.documentId;

@@ -91,18 +91,35 @@ export function writingReads(deps: {
   const matches = (status: StatusFilter, parsed: CommentSource) =>
     !status || status === "all" || parsed.status === status;
 
-  async function threads(scope: Scope, docs: readonly VisibleDocument[], status?: StatusFilter) {
-    const [chapters, parsedList] = await Promise.all([
-      reader.chapters(scope.destination, docs),
-      Promise.all(docs.map((doc) => markdown(scope, doc.id))),
-    ]);
+  async function loadComments(
+    scope: Scope,
+    docs: readonly VisibleDocument[],
+    status?: StatusFilter,
+  ) {
+    const parsedList = await Promise.all(docs.map((doc) => markdown(scope, doc.id)));
     const matched = docs.flatMap((doc, i) => {
       const parsed = parsedList[i];
-      return matches(status, parsed) ? [{ doc, parsed, chapter: chapters.get(doc.id) }] : [];
+      return matches(status, parsed) ? [{ doc, parsed }] : [];
     });
+    const abouts = new Map<DocumentId, string | undefined>(
+      matched.map(({ doc, parsed }) => [doc.id, parsed.about]),
+    );
+    return { matched, abouts };
+  }
+
+  async function threads(scope: Scope, docs: readonly VisibleDocument[], status?: StatusFilter) {
+    const { matched, abouts } = await loadComments(scope, docs, status);
+    const chapters = await reader.chapters(
+      scope.destination,
+      matched.map(({ doc }) => doc),
+      { abouts },
+    );
     const parentIds = [
       ...new Set(
-        matched.flatMap(({ chapter }) => (chapter?.documentId ? [chapter.documentId] : [])),
+        matched.flatMap(({ doc }) => {
+          const documentId = chapters.get(doc.id)?.documentId;
+          return documentId ? [documentId] : [];
+        }),
       ),
     ];
     const parents = new Map<DocumentId, VisibleDocument | null>(
@@ -110,17 +127,19 @@ export function writingReads(deps: {
     );
     const anchorIds = [
       ...new Set(
-        matched.flatMap(({ chapter }) =>
-          chapter?.documentId && chapter.refs.size && parents.get(chapter.documentId)
+        matched.flatMap(({ doc }) => {
+          const chapter = chapters.get(doc.id);
+          return chapter?.documentId && chapter.refs.size && parents.get(chapter.documentId)
             ? [chapter.documentId]
-            : [],
-        ),
+            : [];
+        }),
       ),
     ];
     const cuts = new Map<DocumentId, AnchorCut>(
       await Promise.all(anchorIds.map(async (id) => [id, await anchors(scope, id)] as const)),
     );
-    return matched.map(({ doc, parsed, chapter }) => {
+    return matched.map(({ doc, parsed }) => {
+      const chapter = chapters.get(doc.id);
       const parent = chapter?.documentId ? parents.get(chapter.documentId) : null;
       const cut = parent ? cuts.get(parent.id) : undefined;
       return thread(
@@ -160,7 +179,7 @@ export function writingReads(deps: {
     }
 
     const candidates = new Map(
-      (await reader.files(scope.destination, scope.listId, owner)).map((doc) => [doc.id, doc]),
+      (await reader.files(scope.destination, scope.listId, [owner])).map((doc) => [doc.id, doc]),
     );
     const extraIds = [...links.keys()].filter((id) => !candidates.has(id));
     for (const doc of await Promise.all(extraIds.map((id) => access.find(scope, id)))) {
@@ -173,15 +192,17 @@ export function writingReads(deps: {
         ),
       )
     ).filter((doc) => doc !== null);
-    const chapters = await reader.chapters(scope.destination, docs, { document: owner, links });
-    const owned = docs.filter((doc) => chapters.get(doc.id)?.documentId === owner.id);
-    const parsedList = await Promise.all(owned.map((doc) => markdown(scope, doc.id)));
-    const items = owned.flatMap((doc, i) => {
-      const parsed = parsedList[i];
-      return matches(status, parsed)
+    const { matched, abouts } = await loadComments(scope, docs, status);
+    const chapters = await reader.chapters(
+      scope.destination,
+      matched.map(({ doc }) => doc),
+      { known: new Map([[owner.id, links]]), abouts },
+    );
+    const items = matched.flatMap(({ doc, parsed }) =>
+      chapters.get(doc.id)?.documentId === owner.id
         ? [thread(scope, doc, parsed, owner.id, runs.get(doc.id))]
-        : [];
-    });
+        : [],
+    );
 
     return items.sort((a, b) => a.commentDocumentId.localeCompare(b.commentDocumentId));
   }

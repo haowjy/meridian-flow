@@ -1,4 +1,4 @@
-import type { TreeListId } from "@meridian/contracts";
+import type { DocumentId, TreeListId } from "@meridian/contracts";
 import type { Database } from "@meridian/database";
 import { works } from "@meridian/database/schema";
 import { and, eq, isNull } from "drizzle-orm";
@@ -116,20 +116,11 @@ class ListContextDocumentStore implements ContextDocumentStore {
     const listId = await this.existingTreeListId();
     if (!listId) return [];
     const reader = createCommentChapters(this.db, readRoom);
-    const comments = await reader.files(view, listId as TreeListId);
-    const chapters = await reader.chapters(view, comments);
-    const wanted = new Set(owners);
+    const ownership = await reader.ownedBy(view, listId as TreeListId, owners as DocumentId[]);
     const found = await Promise.all(
-      comments.flatMap(({ id }) => {
-        const ownerId = chapters.get(id)?.documentId;
-        return ownerId && wanted.has(ownerId)
-          ? [
-              this.findDocumentById(view, id).then((entry) =>
-                entry ? { ...entry, ownerId } : null,
-              ),
-            ]
-          : [];
-      }),
+      [...ownership].map(([id, { documentId: ownerId }]) =>
+        this.findDocumentById(view, id).then((entry) => (entry ? { ...entry, ownerId } : null)),
+      ),
     );
     return found.filter((entry) => entry !== null);
   }

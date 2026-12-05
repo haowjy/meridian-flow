@@ -42,9 +42,10 @@ link, `about:` is the fallback. Resolve it relative to the directory containing
 the nearest `.comments/` folder; never re-link from it. A non-owner shows the
 linked words as plain prose.
 
-The chapter list starts with its own links and nearby `about:` matches, not the
-whole Space. The Live link projection narrows the search for other links; it
-does not replace a Draft fork or an uncertified Live room.
+Chapter reads, delete cascades, and chapter copies start with the target
+chapters' own links and ancestor `.comments/` folders, not the whole Space. The
+Live link projection narrows the search for other links; it does not replace a
+Draft fork or an uncertified Live room.
 
 ```mermaid
 stateDiagram-v2
