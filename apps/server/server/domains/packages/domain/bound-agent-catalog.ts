@@ -585,11 +585,15 @@ export function createBoundAgentCatalog(
       if (!found) {
         return { ok: false, reason: entry?.clash ?? `No saved Agent is named "${slug}".` };
       }
+      if (!found.agent.definition) {
+        return {
+          ok: false,
+          reason: reasonsOf(found.agent, agentPath(found.agent.slug), false).join(" "),
+        };
+      }
       const row = await rowOf(found.package, found.agent.slug);
       const revision = row && availableRevision(row);
-      if (!revision) {
-        return { ok: false, reason: reasonsOf(found.agent, agentPath(found.agent.slug)).join(" ") };
-      }
+      if (!revision) return { ok: false, reason: `No saved Agent is named "${slug}".` };
       return { ok: true, revision, names: await namesIn(saved, revision) };
     },
 
