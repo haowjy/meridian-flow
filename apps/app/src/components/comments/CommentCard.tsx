@@ -1,6 +1,6 @@
 import { t } from "@lingui/core/macro";
 import { Trans } from "@lingui/react/macro";
-import { Bot, Check, Trash2, X } from "lucide-react";
+import { ArrowUp, Bot, Check, Trash2, X } from "lucide-react";
 import { type KeyboardEvent, type MouseEvent, useEffect, useRef, useState } from "react";
 import { Avatar } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
@@ -351,40 +351,30 @@ export function CommentCard({
       {onReply ? (
         <div className={cn(compact && ROW_INDENT)}>
           {replyOpen ? (
-            <div className="flex flex-col gap-1.5 pt-1">
+            <div className="flex items-start gap-1 pt-1">
               <textarea
                 ref={replyInputRef}
-                rows={2}
+                rows={1}
                 value={replyDraft}
                 onChange={(event) => setReplyDraft(event.target.value)}
                 onKeyDown={handleReplyKeyDown}
+                onBlur={() => {
+                  if (!replyDraft.trim()) setReplyOpen(false);
+                }}
                 placeholder={t`Write a reply…`}
                 disabled={submitting}
-                className="w-full resize-none rounded-md border border-border-subtle bg-paper px-2.5 py-1.5 text-xs text-foreground placeholder:text-muted-foreground focus:border-focus focus:outline-none"
+                className="min-w-0 flex-1 resize-none rounded-md border border-border-subtle bg-paper px-2.5 py-1.5 text-xs text-foreground [field-sizing:content] placeholder:text-muted-foreground focus:border-focus focus:outline-none"
               />
-              <div className="flex items-center justify-end gap-1.5">
-                <Button
-                  type="button"
-                  size="xs"
-                  variant="quiet"
-                  disabled={submitting}
-                  onClick={() => {
-                    setReplyOpen(false);
-                    setReplyDraft("");
-                  }}
-                >
-                  <Trans>Cancel</Trans>
-                </Button>
-                <Button
-                  type="button"
-                  size="xs"
-                  variant="default"
-                  disabled={submitting || !replyDraft.trim()}
-                  onClick={() => void submitReply()}
-                >
-                  <Trans>Reply</Trans>
-                </Button>
-              </div>
+              <IconButton
+                size="xs"
+                label={t`Reply`}
+                disabled={submitting || !replyDraft.trim()}
+                onMouseDown={(event) => event.preventDefault()}
+                onClick={() => void submitReply()}
+                className="mt-1"
+              >
+                <ArrowUp className="size-3.5" aria-hidden />
+              </IconButton>
             </div>
           ) : (
             <button

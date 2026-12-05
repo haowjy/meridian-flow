@@ -2,12 +2,13 @@ import { t } from "@lingui/core/macro";
 import { Trans } from "@lingui/react/macro";
 import type { RemoveCommentResult, WritingCommentThread } from "@meridian/contracts/comments";
 import { useAuth } from "@workos/authkit-tanstack-react-start/client";
+import { ArrowUp } from "lucide-react";
 import { type KeyboardEvent, useEffect, useId, useImperativeHandle, useRef, useState } from "react";
 import { type CommentScope, useAddComment } from "@/client/query/useComments";
 import { notifyFailure } from "@/components/app/failure-toast";
 import { Avatar } from "@/components/ui/avatar";
-import { Button } from "@/components/ui/button";
 import { FoldToggle } from "@/components/ui/fold-toggle";
+import { IconButton } from "@/components/ui/icon-button";
 import { initialsFromName } from "@/features/account/initials";
 import { cn } from "@/lib/utils";
 import { editorProseHorizontalInset, editorProseScrollPastEnd } from "../editor-column";
@@ -41,7 +42,6 @@ export function ChapterCommentsSection({
 }: ChapterCommentsSectionProps) {
   const [resolvedOpen, setResolvedOpen] = useState(false);
   const [body, setBody] = useState("");
-  const [composerFocused, setComposerFocused] = useState(false);
   const addMutation = useAddComment(scope);
   const sectionRef = useRef<HTMLElement | null>(null);
   const composerRef = useRef<HTMLTextAreaElement | null>(null);
@@ -52,7 +52,6 @@ export function ChapterCommentsSection({
   useEffect(() => {
     setResolvedOpen(false);
     setBody("");
-    setComposerFocused(false);
   }, [scope.documentId]);
 
   useImperativeHandle(ref, () => ({
@@ -72,7 +71,6 @@ export function ChapterCommentsSection({
     try {
       await addMutation.mutateAsync({ body: trimmed });
       setBody("");
-      setComposerFocused(false);
     } catch (error) {
       notifyFailure({
         key: `comment-add:${scope.documentId}`,
@@ -88,14 +86,9 @@ export function ChapterCommentsSection({
       void submit();
     } else if (event.key === "Escape") {
       event.stopPropagation();
-      if (!body.trim()) {
-        setComposerFocused(false);
-        composerRef.current?.blur();
-      }
+      if (!body.trim()) composerRef.current?.blur();
     }
   };
-
-  const showActions = composerFocused || body.trim().length > 0;
 
   return (
     <section
@@ -136,50 +129,24 @@ export function ChapterCommentsSection({
         {canComment ? (
           <div className="flex items-start gap-1.5">
             <Avatar>{viewerInitials}</Avatar>
-            <div className="flex min-w-0 flex-1 flex-col gap-2">
-              <textarea
-                ref={composerRef}
-                rows={showActions ? 3 : 1}
-                value={body}
-                onChange={(event) => setBody(event.target.value)}
-                onFocus={() => setComposerFocused(true)}
-                onBlur={() => {
-                  if (!body.trim()) setComposerFocused(false);
-                }}
-                onKeyDown={handleKeyDown}
-                placeholder={t`Comment on this chapter`}
-                disabled={addMutation.isPending}
-                className="w-full resize-none bg-transparent py-1 text-xs leading-relaxed text-foreground placeholder:text-muted-foreground focus:outline-none"
-              />
-              {showActions ? (
-                <div className="flex items-center justify-end gap-1.5">
-                  <Button
-                    type="button"
-                    size="xs"
-                    variant="quiet"
-                    disabled={addMutation.isPending}
-                    onMouseDown={(event) => event.preventDefault()}
-                    onClick={() => {
-                      setBody("");
-                      setComposerFocused(false);
-                      composerRef.current?.blur();
-                    }}
-                  >
-                    <Trans>Cancel</Trans>
-                  </Button>
-                  <Button
-                    type="button"
-                    size="xs"
-                    variant="default"
-                    disabled={addMutation.isPending || !body.trim()}
-                    onMouseDown={(event) => event.preventDefault()}
-                    onClick={() => void submit()}
-                  >
-                    <Trans>Comment</Trans>
-                  </Button>
-                </div>
-              ) : null}
-            </div>
+            <textarea
+              ref={composerRef}
+              rows={1}
+              value={body}
+              onChange={(event) => setBody(event.target.value)}
+              onKeyDown={handleKeyDown}
+              placeholder={t`Comment on this chapter`}
+              disabled={addMutation.isPending}
+              className="min-w-0 flex-1 resize-none bg-transparent py-1 text-xs leading-relaxed text-foreground [field-sizing:content] placeholder:text-muted-foreground focus:outline-none"
+            />
+            <IconButton
+              size="xs"
+              label={t`Comment`}
+              disabled={addMutation.isPending || !body.trim()}
+              onClick={() => void submit()}
+            >
+              <ArrowUp className="size-3.5" aria-hidden />
+            </IconButton>
           </div>
         ) : null}
 
