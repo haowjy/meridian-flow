@@ -212,14 +212,12 @@ export type CreatedDocument = {
   documentName?: string;
 };
 
-export function useOpenCreatedDocument(): (
-  document: CreatedDocument,
-  live: () => Promise<void>,
-  opened?: () => void,
-) => Promise<void> {
+export function useOpenCreatedDocument(
+  draftId?: string | null,
+): (document: CreatedDocument, live: () => Promise<void>, opened?: () => void) => Promise<void> {
   const shell = useShellTreeVersion();
   const { openDraft } = useItemLauncher();
-  const shown = shell?.version.view.draft ?? null;
+  const shown = draftId === undefined ? (shell?.version.view.draft ?? null) : draftId;
   return useCallback(
     async (document, live, opened) => {
       if (!shown || document.contextLocation.scheme === "home") return live();

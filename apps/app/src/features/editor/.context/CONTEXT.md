@@ -46,6 +46,14 @@ scope out of mount identity: moving a holder must not lose its editor or Undo.
 Completion reads the resolver's catalog through live getters, so locale
 and catalog changes don't remount the editor.
 
+## Note attachment
+
+Opening Attach note never writes a file. Picking and creating both use the
+chapter's Live or Draft tree, even when the sidebar shows a different
+version. A new Draft note opens with its known Draft item key; waiting for
+the change list to discover it would send the writer to a note that doesn't
+exist in Live.
+
 ## Review and paint continuity
 
 The presenting host owns review; EditorView doesn't track a second version.

@@ -419,7 +419,6 @@ function ActiveSessionEditorView({
     projectId: projectId ?? null,
     documentId,
     draftId,
-    linkWorkId,
     holderUri,
     editable: effectiveEditable,
     active,

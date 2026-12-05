@@ -1,17 +1,13 @@
 import { t } from "@lingui/core/macro";
-import { documentRef } from "@meridian/contracts";
 import { classifyDocumentKind } from "@meridian/contracts/address";
 import type { RemoveCommentResult } from "@meridian/contracts/comments";
-import { generateCommentSlug } from "@meridian/markup/comments";
 import type { Editor } from "@tiptap/core";
 import { type RefObject, useCallback, useEffect, useMemo, useState } from "react";
 import { useDocumentComments, useRestoreComment } from "@/client/query/useComments";
 import { useSpaceRole } from "@/client/query/useSpaceSharing";
 import { notifyFailure } from "@/components/app/failure-toast";
-import { commitLinkDraft, resolveLinkDraft } from "@/core/editor/links";
-import { useCreateLinkedDocument } from "@/features/links/use-create-linked-document";
-import { useEditorLinkDestination } from "../surfaces/link/ProjectLinkRuntime";
-import type { EditorCommentActions } from "./comment-actions-context";
+import { resolveLinkDraft } from "@/core/editor/links";
+import type { EditorCommentActions, NotePickerRequest } from "./comment-actions-context";
 import {
   type CapturedCommentSelection,
   captureCommentSelection,
@@ -24,7 +20,6 @@ export function useEditorComments({
   projectId,
   documentId,
   draftId,
-  linkWorkId,
   holderUri,
   editable,
   active,
@@ -35,7 +30,6 @@ export function useEditorComments({
   projectId: string | null;
   documentId: string;
   draftId: string | null;
-  linkWorkId: string | null;
   holderUri: string | null;
   editable: boolean;
   active: boolean;
@@ -58,12 +52,8 @@ export function useEditorComments({
   const [showComments, setShowComments] = useState(true);
   const [composer, setComposer] = useState<CapturedCommentSelection | null>(null);
 
-  const creator = useCreateLinkedDocument(projectId);
-  const editorScope = useMemo(
-    () => ({ projectId, workId: linkWorkId, draftId }),
-    [projectId, linkWorkId, draftId],
-  );
-  const openLink = useEditorLinkDestination(editorScope);
+  const [notePicker, setNotePicker] = useState<NotePickerRequest | null>(null);
+  const closeNotePicker = useCallback(() => setNotePicker(null), []);
 
   const openCommentComposer = useCallback(() => {
     if (composer || !canComment || !editor || editor.isDestroyed) return;
@@ -73,35 +63,9 @@ export function useEditorComments({
   const attachNote = useCallback(() => {
     if (!canAttachNote || !editor || editor.isDestroyed || !noteFolder) return;
     const draft = resolveLinkDraft(editor);
-    const slug = draft.text ? generateCommentSlug(draft.text) : "note";
-    const created = creator.create({
-      scheme: noteFolder.scheme,
-      folderPath: noteFolder.folderPath,
-      name: `${slug}.md`,
-    });
-    if (!created) {
-      notifyFailure({
-        key: `attach-note:${documentId}`,
-        title: t`Couldn't create note`,
-      });
-      return;
-    }
-    const leaf = created.path.split("/").pop() ?? `${slug}.md`;
-    const href = `./.context/${leaf}`;
-    const result = commitLinkDraft(editor, draft, {
-      text: draft.text || slug,
-      href,
-      ref: documentRef(created.node),
-    });
-    if (result === "refused" || result === "invalid") {
-      notifyFailure({
-        key: `attach-note-link:${documentId}`,
-        title: t`Couldn't attach note`,
-      });
-      return;
-    }
-    void openLink({ documentId: created.node, focus: true });
-  }, [canAttachNote, creator, documentId, editor, noteFolder, openLink]);
+    const { left, bottom } = editor.view.coordsAtPos(draft.from);
+    setNotePicker({ draft, at: { x: left, y: bottom }, folder: noteFolder });
+  }, [canAttachNote, editor, noteFolder]);
 
   // Keyboard shortcut: Cmd+Opt+M (macOS) / Ctrl+Alt+M (Windows/Linux) opens comment composer.
   useEffect(() => {
@@ -128,14 +92,20 @@ export function useEditorComments({
     setDeleted(null);
   }, [scope]);
 
+  useEffect(() => {
+    closeNotePicker();
+  }, [active, closeNotePicker, holderUri, scope]);
+
   const actions = useMemo<EditorCommentActions>(
     () => ({
       canComment,
       canAttachNote,
       openCommentComposer,
       attachNote,
+      notePicker,
+      closeNotePicker,
     }),
-    [canComment, canAttachNote, openCommentComposer, attachNote],
+    [canComment, canAttachNote, openCommentComposer, attachNote, notePicker, closeNotePicker],
   );
 
   return {

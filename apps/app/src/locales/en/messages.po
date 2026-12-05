@@ -1300,6 +1300,7 @@ msgstr "At least {matches} results in {inDocuments}"
 msgid "Attach file"
 msgstr "Attach file"
 
+#: src/features/editor/comments/NotePicker.tsx
 #: src/features/editor/surfaces/formatting/FormattingMenu.tsx
 #: src/features/editor/surfaces/toolbar/DocumentToolbar.tsx
 msgid "Attach note"
@@ -2243,7 +2244,7 @@ msgstr "Couldn't apply"
 msgid "Couldn't ask a question"
 msgstr "Couldn't ask a question"
 
-#: src/features/editor/comments/useEditorComments.ts
+#: src/features/editor/comments/NotePicker.tsx
 msgid "Couldn't attach note"
 msgstr "Couldn't attach note"
 
@@ -2302,7 +2303,7 @@ msgstr "Couldn't create invite"
 msgid "Couldn't create link"
 msgstr "Couldn't create link"
 
-#: src/features/editor/comments/useEditorComments.ts
+#: src/features/editor/comments/NotePicker.tsx
 msgid "Couldn't create note"
 msgstr "Couldn't create note"
 
@@ -2468,6 +2469,10 @@ msgstr "Couldn't load models."
 #: src/features/project/chat/RecentChatsLanding.tsx
 msgid "Couldn't load more chats."
 msgstr "Couldn't load more chats."
+
+#: src/features/editor/comments/NotePicker.tsx
+msgid "Couldn't load notes."
+msgstr "Couldn't load notes."
 
 #: src/features/outputs/OutputsPage.tsx
 msgid "Couldn't load outputs."
@@ -2891,6 +2896,10 @@ msgstr "Couldn't use a connection"
 #: src/features/chat/command-descriptor.ts
 msgid "Couldn't write"
 msgstr "Couldn't write"
+
+#: src/features/editor/comments/NotePicker.tsx
+msgid "Create “{createName}”"
+msgstr "Create “{createName}”"
 
 #: src/features/links/FollowOutcomeContent.tsx
 msgid "Create “{name}”"
@@ -3734,6 +3743,10 @@ msgstr "Find a document"
 msgid "Find in {paneLabel}"
 msgstr "Find in {paneLabel}"
 
+#: src/features/editor/comments/NotePicker.tsx
+msgid "Find or name a note"
+msgstr "Find or name a note"
+
 #: src/features/project/side/SideHeader.tsx
 msgid "Finding a document…"
 msgstr "Finding a document…"
@@ -4429,6 +4442,10 @@ msgstr "Loading models…"
 msgid "Loading more…"
 msgstr "Loading more…"
 
+#: src/features/editor/comments/NotePicker.tsx
+msgid "Loading notes…"
+msgstr "Loading notes…"
+
 #: src/features/outputs/OutputsPage.tsx
 msgid "Loading outputs…"
 msgstr "Loading outputs…"
@@ -5090,9 +5107,17 @@ msgstr "No matches found before the search stopped"
 msgid "No matching comments."
 msgstr "No matching comments."
 
+#: src/features/editor/comments/NotePicker.tsx
+msgid "No matching notes."
+msgstr "No matching notes."
+
 #: src/features/agents/SavedDiffDialog.tsx
 msgid "No newline at end of file"
 msgstr "No newline at end of file"
+
+#: src/features/editor/comments/NotePicker.tsx
+msgid "No notes yet."
+msgstr "No notes yet."
 
 #: src/features/editor/comments/EditorCommentsBar.tsx
 msgid "No open comments"

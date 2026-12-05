@@ -1300,6 +1300,7 @@ msgstr ""
 msgid "Attach file"
 msgstr ""
 
+#: src/features/editor/comments/NotePicker.tsx
 #: src/features/editor/surfaces/formatting/FormattingMenu.tsx
 #: src/features/editor/surfaces/toolbar/DocumentToolbar.tsx
 msgid "Attach note"
@@ -2243,7 +2244,7 @@ msgstr ""
 msgid "Couldn't ask a question"
 msgstr "无法提出问题"
 
-#: src/features/editor/comments/useEditorComments.ts
+#: src/features/editor/comments/NotePicker.tsx
 msgid "Couldn't attach note"
 msgstr ""
 
@@ -2302,7 +2303,7 @@ msgstr "无法创建邀请"
 msgid "Couldn't create link"
 msgstr "无法创建链接"
 
-#: src/features/editor/comments/useEditorComments.ts
+#: src/features/editor/comments/NotePicker.tsx
 msgid "Couldn't create note"
 msgstr ""
 
@@ -2467,6 +2468,10 @@ msgstr ""
 
 #: src/features/project/chat/RecentChatsLanding.tsx
 msgid "Couldn't load more chats."
+msgstr ""
+
+#: src/features/editor/comments/NotePicker.tsx
+msgid "Couldn't load notes."
 msgstr ""
 
 #: src/features/outputs/OutputsPage.tsx
@@ -2890,6 +2895,10 @@ msgstr ""
 
 #: src/features/chat/command-descriptor.ts
 msgid "Couldn't write"
+msgstr ""
+
+#: src/features/editor/comments/NotePicker.tsx
+msgid "Create “{createName}”"
 msgstr ""
 
 #: src/features/links/FollowOutcomeContent.tsx
@@ -3734,6 +3743,10 @@ msgstr ""
 msgid "Find in {paneLabel}"
 msgstr ""
 
+#: src/features/editor/comments/NotePicker.tsx
+msgid "Find or name a note"
+msgstr ""
+
 #: src/features/project/side/SideHeader.tsx
 msgid "Finding a document…"
 msgstr ""
@@ -4429,6 +4442,10 @@ msgstr ""
 msgid "Loading more…"
 msgstr ""
 
+#: src/features/editor/comments/NotePicker.tsx
+msgid "Loading notes…"
+msgstr ""
+
 #: src/features/outputs/OutputsPage.tsx
 msgid "Loading outputs…"
 msgstr "正在加载发布项…"
@@ -5090,8 +5107,16 @@ msgstr ""
 msgid "No matching comments."
 msgstr "没有匹配的评论。"
 
+#: src/features/editor/comments/NotePicker.tsx
+msgid "No matching notes."
+msgstr ""
+
 #: src/features/agents/SavedDiffDialog.tsx
 msgid "No newline at end of file"
+msgstr ""
+
+#: src/features/editor/comments/NotePicker.tsx
+msgid "No notes yet."
 msgstr ""
 
 #: src/features/editor/comments/EditorCommentsBar.tsx
