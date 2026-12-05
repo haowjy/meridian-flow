@@ -9,6 +9,8 @@ import {
 import type { ProjectId } from "@meridian/contracts/runtime";
 import type { Database } from "@meridian/database";
 import type { DetachedWorkTracker } from "../../shared/detached-work.js";
+import { documentLinkTargets } from "../../shared/document-link-meanings.js";
+import { currentDrizzleDb } from "../../shared/drizzle-transaction.js";
 import { createKeyedCoalescer } from "../../shared/keyed-coalescer.js";
 import { type EventSink, emitEvent, unknownToEventPayload } from "../observability/index.js";
 import { loadDocumentAddresses } from "../tree/index.js";
@@ -29,6 +31,7 @@ export function createDocumentReadHints(deps: {
   wake: Pick<ProjectWakeHub, "publish" | "publishToUser">;
   eventSink?: EventSink;
 }) {
+  const changedLinks = new Map<string, Set<string>>();
   const places = new Map<string, { place: Place | null; at: number }>();
 
   async function placeOf(room: DocumentRoom, key: string): Promise<Place | null> {
@@ -60,11 +63,37 @@ export function createDocumentReadHints(deps: {
   }
 
   async function wake(key: string) {
+    const refs = changedLinks.get(key);
+    changedLinks.delete(key);
     const room = parseLoroRoomName(key);
     if (!room || room.kind === "tree") return;
     const place = await placeOf(room, key);
-    if (!place) return;
-    switch (place.kind) {
+    if (place?.kind !== "comment" && refs?.size) {
+      const view =
+        room.kind === "fork"
+          ? { kind: "draft" as const, draftId: room.draftId }
+          : { kind: "live" as const };
+      const targets = await documentLinkTargets(currentDrizzleDb(deps.db), view, refs);
+      const addresses = await loadDocumentAddresses(
+        deps.db,
+        { ids: [...new Set(targets.values())] },
+        view,
+      );
+      for (const projectId of new Set(
+        addresses.flatMap(({ owner, path }) =>
+          owner.kind === "project" && classifyDocumentKind(path) === "comment"
+            ? [owner.projectId as ProjectId]
+            : [],
+        ),
+      )) {
+        await deps.wake.publish({
+          type: "comments-hint",
+          projectId,
+          ...(room.kind === "fork" ? { draft: room.draftId } : {}),
+        });
+      }
+    }
+    switch (place?.kind) {
       case "comment":
         await deps.wake.publish({
           type: "comments-hint",
@@ -99,8 +128,14 @@ export function createDocumentReadHints(deps: {
   });
 
   return {
-    hint(room: DocumentRoom) {
-      hints.schedule(loroRoomName(room));
+    hint(room: DocumentRoom, refs?: readonly string[]) {
+      const key = loroRoomName(room);
+      if (refs?.length) {
+        const pending = changedLinks.get(key) ?? new Set<string>();
+        for (const ref of refs) pending.add(ref);
+        changedLinks.set(key, pending);
+      }
+      hints.schedule(key);
     },
     stop() {
       void hints.stop();

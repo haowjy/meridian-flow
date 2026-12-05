@@ -17,9 +17,10 @@ The Draft ID names the comment view. The holder's tree list can belong to
 No Work even when the editor binds a Work fork. Do not send that list's
 Work ID as the draft owner.
 
-The Space feed sends a lossy comment-read hint after a comment room saves
-or a comment command changes placement without writing to that room. A
-draft hint follows catalog visibility. It carries no thread content; every
+The Space feed sends a lossy comment-read hint after a comment room saves,
+a command changes comment placement, or a saved chapter gains or loses a
+comment link. Do not infer saved ownership from an editor transaction. A
+Draft hint follows catalog visibility. It carries no thread content; every
 refetch still reads the requested view under file policy. The chapter
 list returns full threads from the selected comment rooms and takes one
 anchor snapshot of their shared holder.

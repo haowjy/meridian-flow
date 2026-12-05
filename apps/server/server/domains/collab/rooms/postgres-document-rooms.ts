@@ -28,12 +28,17 @@ import {
   encodeRoomVersion,
   freshServerPeerId,
   type Imported,
+  type InlineItem,
   isServerPeer,
   type PeerId,
   RoomDocs,
   type RoomVersion,
+  readDocument,
+  readInline,
+  type ShapeBlock,
   type ShapeSchema,
   STRUCTURE_KEY,
+  structureValues,
 } from "@meridian/document-model";
 import {
   advanceSaved,
@@ -43,8 +48,9 @@ import {
   savedAtLoad,
 } from "@meridian/document-model/rooms";
 import { and, eq, inArray, lte, or, sql } from "drizzle-orm";
-import type { LoroDoc, PeerID } from "loro-crdt";
+import { LoroDoc, type PeerID } from "loro-crdt";
 import { processDetachedWork } from "../../../shared/detached-work.js";
+import { changedLinkRefs } from "../../../shared/document-link-meanings.js";
 import {
   holdsFrontiers,
   loroFrontiers,
@@ -188,12 +194,27 @@ function writerWrote(docs: RoomDocs, changes: readonly { blocks: readonly string
   );
 }
 
+function* inlineLinks(items: readonly InlineItem[]) {
+  for (const item of items) {
+    const ref = (item.marks.link as { ref?: unknown } | undefined)?.ref;
+    if (typeof ref === "string") yield ref;
+  }
+}
+
+function* blockLinks(blocks: readonly ShapeBlock[]): Iterable<string> {
+  for (const block of blocks) {
+    if (block.kind === "container") yield* blockLinks(block.children);
+    else yield* inlineLinks(block.inline);
+  }
+}
+
 export function createPostgresDocumentRooms(input: {
   db: Database;
   shape: ShapeSchema;
   eventSink: EventSink;
   schemaVersion: number;
   onSaved?(room: DocumentRoom): void;
+  onDraftLinksChanged?(room: ForkRoom, refs: readonly string[]): void;
   collectAheadRefs?(
     docs: RoomDocs,
     changed: ReadonlySet<DocKey>,
@@ -496,6 +517,57 @@ export function createPostgresDocumentRooms(input: {
     return { changed, delta: encodeEnvelope(docs.exportSince(before)), held };
   }
 
+  async function draftLinkDelta(
+    tx: DrizzleDb,
+    room: ForkRoom,
+    docs: RoomDocs,
+    keys: ReadonlySet<DocKey>,
+  ) {
+    if (keys.has(STRUCTURE_KEY)) {
+      const live = await build(tx, liveRoomOf(room), null, freshServerPeerId());
+      try {
+        const before = await build(tx, room, live, freshServerPeerId());
+        try {
+          return changedLinkRefs(blockLinks(readDocument(before)), blockLinks(readDocument(docs)));
+        } finally {
+          before.free();
+        }
+      } finally {
+        live.free();
+      }
+    }
+
+    // Ordinary typing writes a paragraph room. Compare its saved snapshot, not the chapter.
+    const before = new Map(
+      (await readRows(tx, loroRoomName(room), [...keys])).map(({ docKey, snapshot }) => [
+        docKey,
+        snapshot,
+      ]),
+    );
+    const structure = structureValues(docs);
+    const old = new Set<string>();
+    const next = new Set<string>();
+    for (const key of keys) {
+      if (key === STRUCTURE_KEY) continue;
+      const id = blockOfText(key);
+      if (docs.shownTextKey(id) !== key) continue;
+      const node = structure.value("node", id);
+      const rule = typeof node === "string" ? shape.node(node) : undefined;
+      if (!rule?.allowsMark("link")) continue;
+      for (const ref of inlineLinks(readInline(docs.textOf(id), rule, shape))) next.add(ref);
+      const snapshot = before.get(key);
+      const oldDoc = snapshot ? new LoroDoc() : null;
+      try {
+        if (oldDoc && snapshot) oldDoc.import(snapshot);
+        for (const ref of inlineLinks(readInline(oldDoc ?? docs.live?.textOf(id), rule, shape)))
+          old.add(ref);
+      } finally {
+        oldDoc?.free();
+      }
+    }
+    return changedLinkRefs(old, next);
+  }
+
   async function writeRows(
     tx: DrizzleDb,
     room: DocumentRoom,
@@ -529,6 +601,10 @@ export function createPostgresDocumentRooms(input: {
     });
     if (rows.length === 0) return NOTHING_WRITTEN;
     const register = row && browserChanges?.size && input.collectAheadRefs?.(docs, browserChanges);
+    if (room.kind === "fork" && input.onDraftLinksChanged) {
+      const links = await draftLinkDelta(tx, room, docs, new Set(rows.map(({ docKey }) => docKey)));
+      if (links.length) runAfterDrizzleCommit(() => input.onDraftLinksChanged?.(room, links));
+    }
     const { bytes, stored } = await writeSnapshots(tx, rows);
     if (register) await register(room, row);
     if (room.kind === "fork" && draftProjectId && (await markFork(tx, room, docs)))

@@ -9,6 +9,7 @@ import {
   treeNodes,
 } from "@meridian/database";
 import { and, asc, eq, gt, inArray, isNull, sql } from "drizzle-orm";
+import { changedLinkRefs } from "../../../shared/document-link-meanings.js";
 import {
   currentDrizzleDb,
   type DrizzleDb,
@@ -92,6 +93,7 @@ export async function certifyDocumentDerivation(
   cut: DocumentDerivationCut,
   outputs: DocumentDerivationOutputs,
   at: Date,
+  onLinksChanged?: (documentId: DocumentId, refs: readonly string[]) => void,
 ): Promise<boolean> {
   const w = cut.watermark;
   const [content] = await tx
@@ -199,11 +201,21 @@ export async function certifyDocumentDerivation(
         },
       });
 
-  await tx.delete(documentLinks).where(eq(documentLinks.sourceDocumentId, cut.documentId));
+  const previousLinks = await tx
+    .delete(documentLinks)
+    .where(eq(documentLinks.sourceDocumentId, cut.documentId))
+    .returning({ key: documentLinks.linkKey });
   if (outputs.links.length)
     await tx
       .insert(documentLinks)
       .values(outputs.links.map((row) => ({ ...row, sourceDocumentId: cut.documentId })));
+  if (onLinksChanged) {
+    const refs = changedLinkRefs(
+      previousLinks.map(({ key }) => key),
+      outputs.links.map(({ linkKey }) => linkKey),
+    );
+    if (refs.length) runAfterDrizzleCommit(() => onLinksChanged(cut.documentId, refs));
+  }
   return true;
 }
 
@@ -221,6 +233,7 @@ export function createDrizzleDocumentDerivationStore(
   lastAddress: DocumentLastAddress,
   readLive: ReadLiveCopy,
   aheads?: { registry: AheadRegistrationRecovery; eventSink?: EventSink },
+  onLinksChanged?: (documentId: DocumentId, refs: readonly string[]) => void,
 ): DocumentDerivationStore {
   const page = async (
     scope: Parameters<AheadRegistrationRecovery["registerUnregistered"]>[0],
@@ -270,7 +283,7 @@ export function createDrizzleDocumentDerivationStore(
       const writeKeys = keysForOwner(cut.owner);
       return runInDrizzleTransaction(db, { label: "derivation.certify", writeKeys }, async () => {
         const tx = currentDrizzleDb(db);
-        return certifyDocumentDerivation(tx, cut, outputs, at);
+        return certifyDocumentDerivation(tx, cut, outputs, at, onLinksChanged);
       });
     },
     async stale(page) {

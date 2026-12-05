@@ -51,3 +51,9 @@ export async function documentLinkTargets(
   }
   return targets;
 }
+
+export function changedLinkRefs(before: Iterable<string>, after: Iterable<string>) {
+  const old = new Set(before);
+  const next = new Set(after);
+  return [...[...old].filter((ref) => !next.has(ref)), ...[...next].filter((ref) => !old.has(ref))];
+}
