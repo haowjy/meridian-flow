@@ -38,11 +38,7 @@ export function mainMode(main: MainForSide): Item["kind"] | null {
 
 export function fitsBeside(item: Item, main: MainForSide): boolean {
   const mode = mainMode(main);
-  if (mode === null) return true;
-  if (item.kind === "document" && main.kind === "document") {
-    return item.documentId !== main.documentId;
-  }
-  return item.kind !== mode;
+  return mode === null || item.kind !== mode;
 }
 
 export function placeIn(kind: Item["kind"], main: MainForSide): PanePlace {
@@ -53,7 +49,6 @@ export function resolveSide(input: {
   main: MainForSide;
   chatSlot: string | null;
   documentSlot: Describing | null;
-  sideDocument?: Describing | null;
   describe: (document: Describing) => Described;
 }): SideResolution {
   const { main } = input;
@@ -62,26 +57,16 @@ export function resolveSide(input: {
     kind: "settled",
     side: { item, document },
   });
-  const resolveDoc = (document: Describing): SideResolution => {
-    const described = input.describe(document);
-    if (described.status === "pending") return { kind: "pending", describing: document };
-    if (described.status === "failed")
-      return { kind: "failed", failed: { retry: described.retry } };
-    return described.document
-      ? settled({ kind: "document", documentId: document.documentId }, described.document)
-      : settled(null, null);
-  };
   if (mainMode(main) === "document") {
-    if (
-      input.sideDocument &&
-      (main.kind !== "document" || input.sideDocument.documentId !== main.documentId)
-    ) {
-      return resolveDoc(input.sideDocument);
-    }
     if (input.chatSlot) return settled({ kind: "chat", chatId: input.chatSlot }, null);
     return settled({ kind: "chat", chatId: null }, null);
   }
   const document = input.documentSlot;
   if (!document) return settled(null, null);
-  return resolveDoc(document);
+  const described = input.describe(document);
+  if (described.status === "pending") return { kind: "pending", describing: document };
+  if (described.status === "failed") return { kind: "failed", failed: { retry: described.retry } };
+  return described.document
+    ? settled({ kind: "document", documentId: document.documentId }, described.document)
+    : settled(null, null);
 }

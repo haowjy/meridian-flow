@@ -23,36 +23,23 @@ import {
 } from "@/features/project/context/open-project-document";
 import { useLinkPlacement } from "@/features/project/review-launch";
 import { useOpenContextRoute } from "@/features/project/routing/ProjectNavigationContext";
-import {
-  useOptionalOpenProjectFolder,
-  useOptionalOpenSideDocument,
-} from "@/features/project/side/SideView";
+import { useOptionalOpenProjectFolder } from "@/features/project/side/SideView";
 
-import { useEditorScope } from "../../editor-scope";
+import { type EditorScope, useEditorScope } from "../../editor-scope";
 
-export function useEditorLinkDestination(): LinkDestination {
-  const { projectId, workId, draftId, mountAlias } = useEditorScope();
+export function useEditorLinkDestination(scope?: EditorScope): LinkDestination {
+  const contextScope = useEditorScope();
+  const { projectId, workId, draftId, mountAlias } = scope ?? contextScope;
   const consumingProject = useProjectDocumentNavigationProjectId();
   const openDocument = useOpenProjectDocument(
     (mountAlias ? consumingProject : projectId) ?? undefined,
   );
   const openRoute = useOpenContextRoute();
-  const openSideDocument = useOptionalOpenSideDocument();
   const openLive = useCallback(
     async (
       document: LinkDocumentRef,
       placeBeside?: () => boolean,
     ): Promise<OpenDocumentOutcome> => {
-      if (
-        document.note &&
-        openSideDocument &&
-        !mountAlias &&
-        !document.trashed &&
-        !document.crossSpace
-      ) {
-        openSideDocument(document.documentId, workId ?? undefined);
-        return { kind: "committed", documentId: document.documentId };
-      }
       if (mountAlias && document.spacePath && openRoute) {
         const path = document.spacePath.replace(/^\/+/, "");
         if (!visibleMountedPath(path)) return { kind: "refused", reason: "gone" };
@@ -77,7 +64,7 @@ export function useEditorLinkDestination(): LinkDestination {
         workId: workId ?? undefined,
       });
     },
-    [mountAlias, openDocument, openRoute, openSideDocument, workId],
+    [mountAlias, openDocument, openRoute, workId],
   );
   const place = useLinkPlacement(projectId, draftId ?? null);
   return useCallback<LinkDestination>(

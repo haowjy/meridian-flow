@@ -10,7 +10,7 @@ import { useSpaceRole } from "@/client/query/useSpaceSharing";
 import { notifyFailure } from "@/components/app/failure-toast";
 import { commitLinkDraft, resolveLinkDraft } from "@/core/editor/links";
 import { useCreateLinkedDocument } from "@/features/links/use-create-linked-document";
-import { useOptionalOpenSideDocument } from "@/features/project/side/SideView";
+import { useEditorLinkDestination } from "../surfaces/link/ProjectLinkRuntime";
 import type { EditorCommentActions } from "./comment-actions-context";
 import {
   type CapturedCommentSelection,
@@ -60,7 +60,11 @@ export function useEditorComments({
   const [composer, setComposer] = useState<CapturedCommentSelection | null>(null);
 
   const creator = useCreateLinkedDocument(projectId);
-  const openSideDocument = useOptionalOpenSideDocument();
+  const editorScope = useMemo(
+    () => ({ projectId, workId: linkWorkId, draftId }),
+    [projectId, linkWorkId, draftId],
+  );
+  const openLink = useEditorLinkDestination(editorScope);
 
   const openCommentComposer = useCallback(() => {
     if (composer || !canComment || !editor || editor.isDestroyed) return;
@@ -97,8 +101,8 @@ export function useEditorComments({
       });
       return;
     }
-    openSideDocument?.(created.node, linkWorkId ?? undefined);
-  }, [canAttachNote, creator, documentId, linkWorkId, editor, noteFolder, openSideDocument]);
+    void openLink({ documentId: created.node, focus: true });
+  }, [canAttachNote, creator, documentId, editor, noteFolder, openLink]);
 
   // Keyboard shortcut: Cmd+Opt+M (macOS) / Ctrl+Alt+M (Windows/Linux) opens comment composer.
   useEffect(() => {
