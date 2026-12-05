@@ -61,6 +61,7 @@ import { type MainReviewControls, reviewOpenedFrom } from "./main-review";
 import {
   type AddressAdmission,
   addressedDocument,
+  canonicalAddressIssue,
   ProjectAddressDocument,
 } from "./ProjectAddressDocument";
 import { ProjectNavigationProvider, type TrashNavigation } from "./ProjectNavigationContext";
@@ -544,6 +545,10 @@ export function ReadableProjectRoute({ project, user }: ReadableProjectRouteProp
     editorDrafts.refetch();
     editorScope.retry();
   }, [editorDrafts.refetch, editorScope.retry]);
+  const canonicalIssue =
+    !itemKey && presentedDestination
+      ? canonicalAddressIssue(address, location.href, documentResult)
+      : undefined;
   const editorIssue = resourceDestination
     ? "resource-viewing"
     : ((editorScope.status === "ready" ? undefined : editorScope.status) ??
@@ -553,12 +558,13 @@ export function ReadableProjectRoute({ project, user }: ReadableProjectRouteProp
           ? undefined
           : "loading"
         : presentedDestination
-          ? admission?.href === location.href &&
+          ? canonicalIssue === "loading" &&
+            admission?.href === location.href &&
             admission.key === (location.state.__TSR_key ?? "") &&
             documentResult?.kind !== "unavailable" &&
             admission.documentId === documentResult?.document.documentId
             ? admission.issue
-            : "loading"
+            : canonicalIssue
           : undefined));
 
   async function go(
