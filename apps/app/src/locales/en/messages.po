@@ -5356,7 +5356,6 @@ msgstr "Only you can see this chat"
 
 #: src/components/comments/CommentCard.tsx
 #: src/features/agents/AgentImportDialog.tsx
-#: src/features/outputs/output-labels.ts
 #: src/features/outputs/OutputCommentsTab.tsx
 #: src/features/outputs/OutputLinksTab.tsx
 #: src/features/project/shell/sidebar/AgentsSource.tsx
@@ -6237,7 +6236,6 @@ msgid "Resolve comment"
 msgstr "Resolve comment"
 
 #: src/components/comments/CommentCard.tsx
-#: src/features/outputs/output-labels.ts
 #: src/features/outputs/OutputCommentsTab.tsx
 msgid "Resolved"
 msgstr "Resolved"
