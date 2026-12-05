@@ -1,4 +1,4 @@
-import { classifyDocumentKind } from "@meridian/contracts/address";
+import type { TreeListId } from "@meridian/contracts";
 import type { Database } from "@meridian/database";
 import { works } from "@meridian/database/schema";
 import { and, eq, isNull } from "drizzle-orm";
@@ -12,9 +12,10 @@ import {
 import { confirmScopedEdits } from "../../shared/edit-confirmation.js";
 import type { WriteKeys } from "../../shared/write-keys.js";
 import {
-  commentOwnership,
+  createCommentChapters,
   ensureListId,
   listIdOf,
+  type ReadCommentRoom,
   type TreeList,
   type TreeView,
   writeKeysForLists,
@@ -110,19 +111,24 @@ class ListContextDocumentStore implements ContextDocumentStore {
     return (await this.readableListStore())?.readSubtree(id) ?? null;
   }
 
-  async ownedComments(view: TreeView, owners: readonly string[]) {
+  async ownedComments(view: TreeView, owners: readonly string[], readRoom: ReadCommentRoom) {
     if (!this.projectId || !owners.length) return [];
-    const ownership = await commentOwnership(currentDrizzleDb(this.db), {
-      owners,
-      projectId: this.projectId,
-    });
     const listId = await this.existingTreeListId();
+    if (!listId) return [];
+    const reader = createCommentChapters(this.db, readRoom);
+    const comments = await reader.files(view, listId as TreeListId);
+    const chapters = await reader.chapters(view, comments);
+    const wanted = new Set(owners);
     const found = await Promise.all(
-      ownership.map(async ({ commentId, ownerId }) => {
-        const entry = await this.findDocumentById(view, commentId);
-        return entry && entry.listId === listId && classifyDocumentKind(entry.path) === "comment"
-          ? { ...entry, ownerId }
-          : null;
+      comments.flatMap(({ id }) => {
+        const ownerId = chapters.get(id)?.documentId;
+        return ownerId && wanted.has(ownerId)
+          ? [
+              this.findDocumentById(view, id).then((entry) =>
+                entry ? { ...entry, ownerId } : null,
+              ),
+            ]
+          : [];
       }),
     );
     return found.filter((entry) => entry !== null);

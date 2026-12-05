@@ -9,8 +9,8 @@ a comment link; the model's `add` posts a reply to that thread instead.
 
 A comment collaborator's file grant is read-only. The Space's comment
 role authorizes the service to change the comment's sidecar and the
-holder's link marks, never to replace holder text. Drafts need edit
-authority. A comment collaborator can delete only a comment whose
+holder's link marks, never to replace holder text. The same rule applies in
+Live and Drafts. A comment collaborator can delete only a comment whose
 creator ID the service recorded; a YAML author name grants nothing.
 
 The Draft ID names the comment view. The holder's tree list can belong to
@@ -24,11 +24,20 @@ refetch still reads the requested view under file policy. The chapter
 list returns full threads from the selected comment rooms and takes one
 anchor snapshot of their shared holder.
 
-The certified Live index can disappear when there is no Live path.
-Keep the owner ID on the comment document so renames, draft creation,
-and Trash do not rebind it by filename. Copy and Extract write the
-new owner ID and keep the original attachment metadata, but not the creator grant. The YAML `about` field
-is a filename hint for exports and imports.
+The chapter is the document that links to the comment in the selected view.
+If several link to it, the lowest document ID wins. The Live link projection
+narrows the search; it does not replace a Draft fork or an uncertified Live room.
+With no link, resolve the file's `about:` relative to the directory containing
+the nearest `.comments/` folder. Never re-link from `about:`.
+
+```mermaid
+stateDiagram-v2
+  NotInText --> Anchored: Chapter links to file
+  Anchored --> NotInText: Last chapter link removed
+```
+
+Unlinked threads keep the original words when they are known. A whole-chapter
+comment has no quote.
 
 Delete records the Trash placement before unwrapping its links, in one
 transaction under the Space's write key. The receipt keeps the removed

@@ -39,7 +39,7 @@ export function useDocumentComments(scope: CommentScope, enabled: boolean) {
   const { data } = useQuery({
     queryKey: listKey(scope),
     queryFn: ({ signal }) =>
-      listWritingComments(projectId, { documentId, status: "all", ...viewOf(scope) }, { signal }),
+      listWritingComments(projectId, { documentId, ...viewOf(scope) }, { signal }),
     enabled,
     staleTime: 10_000,
   });

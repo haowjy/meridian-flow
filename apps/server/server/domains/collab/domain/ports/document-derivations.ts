@@ -1,6 +1,5 @@
 import type { LoroDocument } from "@meridian/agent-edit/integration";
 import type { DocumentId } from "@meridian/contracts/runtime";
-import type { ParsedComment } from "@meridian/markup/comments";
 
 import type { DocumentLinkRow } from "../document-link-rows.js";
 
@@ -24,17 +23,12 @@ export type DerivedBlock = {
   text: string;
   contentHash: Buffer;
 };
-export type DerivedComment = Pick<
-  ParsedComment,
-  "status" | "author" | "about" | "tags" | "preview" | "replyCount"
->;
 export type DocumentDerivationOutputs = {
   blocks: DerivedBlock[];
   wordCount: number;
   documentBytes: number;
   documentHash: Buffer;
   links: DocumentLinkRow[];
-  comment: DerivedComment | null;
 };
 export type DocumentDerivationStore = {
   capture(documentId: DocumentId): Promise<DocumentDerivationCut | null>;

@@ -6,12 +6,11 @@ import type { DocumentRoom } from "@meridian/contracts/protocol";
 import type { DocumentId, ProjectId, UserId } from "@meridian/contracts/runtime";
 import type { Database } from "@meridian/database";
 import { drafts, works } from "@meridian/database/schema";
-import { and, eq, isNull } from "drizzle-orm";
+import { and, eq, isNotNull, isNull } from "drizzle-orm";
 import { createError } from "nitro/h3";
 import { currentDrizzleDb } from "../../shared/drizzle-transaction.js";
 import { readSpaceRole } from "../../shared/space-membership.js";
 import { isUuid } from "../../shared/uuid.js";
-import type { CollabDomain } from "../collab/index.js";
 import {
   type FileAccess,
   type FileDestination,
@@ -53,56 +52,42 @@ export function invalid(message: string): never {
   throw createError({ statusCode: 400, message });
 }
 
-export function commentScope(deps: {
-  db: Database;
-  tree: TreeReader;
-  files: FileAccess;
-  collab: CollabDomain;
-}) {
+export function commentScope(deps: { db: Database; tree: TreeReader; files: FileAccess }) {
   async function roleFor(actor: CommentActor): Promise<SpaceRole> {
     const role = await readSpaceRole(deps.db, actor.projectId, actor.userId);
     return role && hasSpaceRole(role, "comment") ? role : notFound();
   }
 
-  async function open(input: CommentActor & CommentViewInput, write = false): Promise<Scope> {
+  async function open(input: CommentActor & CommentViewInput): Promise<Scope> {
     const [role, listId] = await Promise.all([
       roleFor(input),
       listIdOf(deps.db, { kind: "project", projectId: input.projectId }),
     ]);
     if (!listId) return notFound();
-    let draftId = input.agent?.draftId;
-    let handle: string | null = input.agent?.principal.agent?.draftOwner.handle ?? null;
-    if (input.draftId) {
+    const draftId = input.draftId ?? input.agent?.draftId;
+    if (draftId) {
       const [found] = await currentDrizzleDb(deps.db)
-        .select({ id: drafts.id, handle: works.handle, archivedAt: works.archivedAt })
+        .select({ id: drafts.id, handle: works.handle })
         .from(drafts)
-        .innerJoin(works, eq(works.id, drafts.workId))
+        .leftJoin(works, eq(works.id, drafts.workId))
         .where(
           and(
-            eq(works.projectId, input.projectId),
-            isNull(works.deletedAt),
+            eq(drafts.projectId, input.projectId),
             isNull(drafts.deletedAt),
-            eq(drafts.id, input.draftId as DraftId),
+            input.agent ? undefined : and(isNotNull(works.id), isNull(works.deletedAt)),
+            eq(drafts.id, draftId as DraftId),
           ),
-        )
-        .limit(1);
+        );
       if (!found) return notFound();
-      if (write && found.archivedAt) return denied("This Work is archived");
-      draftId = found.id;
-      handle = found.handle;
-    }
-    if (draftId) {
-      if (!hasSpaceRole(role, "edit"))
-        return denied("Comment collaborators can only comment on Live documents");
-      const draft = await deps.collab.drafts.ownerOf(draftId);
-      if (!draft || draft.draft.deletedAt || draft.draft.projectId !== input.projectId)
-        return notFound();
-      if (write && !draft.owner) return denied("This draft is closed");
       return {
         actor: input,
         role,
         listId,
-        destination: { kind: "draft", draftId, ownerHandle: handle },
+        destination: {
+          kind: "draft",
+          draftId: found.id,
+          ownerHandle: input.agent?.principal.agent?.draftOwner.handle ?? found.handle,
+        },
       };
     }
     return {
@@ -136,10 +121,6 @@ export function commentScope(deps: {
   async function check(scope: Scope, documentId: DocumentId, write: boolean, restore = false) {
     const principal = scope.actor.agent?.principal ?? { accountId: scope.actor.userId };
     const target: FileTarget = { kind: restore ? "restore" : "document", documentId };
-    if (write && scope.destination.kind === "draft") {
-      const { closed } = await deps.files.destinationAvailability(target, scope.destination);
-      if (closed) return denied("This draft is closed");
-    }
     // A comment collaborator has read authority over the file; only this service can change marks.
     if (!write || (!scope.actor.agent && !hasSpaceRole(scope.role, "edit"))) {
       return !isFileAccessDenied(

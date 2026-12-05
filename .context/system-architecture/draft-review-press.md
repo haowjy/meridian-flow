@@ -39,7 +39,7 @@ flowchart LR
 
 Sends the scope and an optional Space list ID, without review versions.
 
-Change scope normally takes only text; a new comment link also needs the comment’s pending tree create. Document scope can include tree records; draft and Work scopes take both halves.
+Change scope normally takes only text. Apply also takes new files that the applied text links to, within the admitted Space lists. Document scope can include tree records; draft and Work scopes take both halves.
 
 - Kind: context
 - See: [usePressCommands](draft-review-app.md#controller)

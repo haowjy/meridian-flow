@@ -98,23 +98,10 @@ export function selectedLinkTargets(runs: readonly Run[]) {
   return targets;
 }
 
-export type AnchorSnapshot = { links: Map<string, Run[]>; text: string };
-
-export function anchorSnapshot(doc: LoroDocument): AnchorSnapshot {
-  const links = new Map<string, Run[]>();
-  const lines: string[] = [];
-  for (const block of textBlocks(doc.top())) {
-    const runs = runsOf(doc, block);
-    lines.push(joined(runs));
-    for (const run of runs) {
-      const ref = parseLinkRef(run.link?.ref);
-      if (ref?.kind !== "doc") continue;
-      const linked = links.get(ref.documentId) ?? [];
-      linked.push(run);
-      links.set(ref.documentId, linked);
-    }
-  }
-  return { links, text: lines.join("\n\n") };
+export function anchorSnapshot(doc: LoroDocument) {
+  return [...textBlocks(doc.top())].flatMap((block) =>
+    runsOf(doc, block).filter((run) => run.link?.ref),
+  );
 }
 
 export function snippet(runs: readonly Run[]): string {
@@ -156,10 +143,10 @@ function format<T extends CommentLinkSpan>(
   if (!applied.ok) throw new Error(applied.message);
 }
 
-export function unwrap(doc: LoroDocument, commentId: string): UndoSpan[] {
+export function unwrap(doc: LoroDocument, refs: ReadonlySet<string>): UndoSpan[] {
   const spans = [...textBlocks(doc.top())].flatMap((block) => {
     const runs = runsOf(doc, block);
-    const mine = runs.filter((run) => run.link?.ref === `doc:${commentId}`);
+    const mine = runs.filter((run) => run.link?.ref && refs.has(run.link.ref));
     if (!mine.length) return [];
     const hash = fingerprint(runs);
     return mine.map(({ blockId, from, to, link }) => ({

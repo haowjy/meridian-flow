@@ -44,7 +44,6 @@ import { type EventSink, emitEvent } from "../observability/index.js";
 import { createObjectRelease, type ObjectStorePort } from "../storage/index.js";
 import { trashActorsOf } from "./adapters/trash-removals.js";
 import { keptDrafts, treeListById } from "./adapters/tree-list-facts.js";
-import { writingCommentOwner } from "./comment-ownership.js";
 import type { DocumentPurgeDisposal, DocumentTrash } from "./ports/document-trash.js";
 import { type TreeList, type TreeListStore, writeKeysForLists } from "./ports/tree-list-store.js";
 import {
@@ -98,7 +97,7 @@ export function createDrizzleDocumentTrash(deps: {
   eventSink: EventSink;
   purges: DocumentPurgeDisposal;
   collab: DocumentContentEnd;
-  tree: Pick<TreeListStore, "submit">;
+  tree: Pick<TreeListStore, "read" | "submit">;
 }): DocumentTrash {
   const objects = createObjectRelease({
     objectStore: deps.objectStore,
@@ -159,7 +158,7 @@ export function createDrizzleDocumentTrash(deps: {
 
   async function entryRows(projectId: ProjectId, userId: UserId, nodeIds?: readonly string[]) {
     const personal = await findPersonalSpace(deps.db, userId);
-    return currentDrizzleDb(deps.db).execute<{
+    const rows = await currentDrizzleDb(deps.db).execute<{
       id: string;
       trash_record: string;
       listId: string;
@@ -170,18 +169,11 @@ export function createDrizzleDocumentTrash(deps: {
       SELECT t.id::text AS id, t.trash_record, t.list_id::text AS "listId",
         t.trashed_at, t.location_version, t.trashed_by
       FROM ${treeNodes} t
-        LEFT JOIN ${treeNodes} parent ON parent.id = t.parent_id
         LEFT JOIN ${documents} d ON d.id = t.id
         JOIN tree_lists tl ON tl.id = t.list_id
         ${listOwnerJoins}
         JOIN ${projects} rp ON rp.id = ${projectId}::uuid
       WHERE t.trash_record IS NOT NULL AND t.trashed_at IS NOT NULL
-        AND (parent.id IS NULL OR parent.trash_record IS DISTINCT FROM t.trash_record)
-        AND NOT EXISTS (
-          SELECT 1 FROM ${treeNodes} owner
-          WHERE owner.id::text = ${writingCommentOwner(sql`d.metadata`)}
-            AND owner.trash_record = t.trash_record
-        )
         AND (t.kind IN ('folder', 'mount') OR (t.kind = 'document' AND d.id IS NOT NULL AND d.content_purged_at IS NULL))
         AND w.deleted_at IS NULL AND p.deleted_at IS NULL
         AND (tl.root_thread_id IS NULL OR (${lineageHasLiveMember(sql`tl.root_thread_id`)}
@@ -190,6 +182,24 @@ export function createDrizzleDocumentTrash(deps: {
         AND ${trashMember({ projectId: sql`p.id`, userId: sql`tl.user_id` }, sql`rp.id`, userId, personal?.id)}
         ${nodeIds ? sql`AND ${inArray(sql`t.id`, nodeIds)}` : sql``}
       ORDER BY t.trashed_at DESC, t.id DESC`);
+    const roots = new Set<string>();
+    const lists = (
+      await Promise.all(
+        [...new Set(rows.map(({ listId }) => listId))].map((listId) =>
+          treeListById(deps.db, listId),
+        ),
+      )
+    ).filter((list) => list !== null);
+    if (lists.length) {
+      await deps.tree.read({
+        lists,
+        view: (views) => {
+          for (const { writer } of views)
+            for (const entry of writer.view(LIVE).trash) roots.add(entry.node);
+        },
+      });
+    }
+    return rows.filter(({ id }) => roots.has(id));
   }
 
   const holdsOf = async (ids: readonly DocumentId[], userId: UserId) => {

@@ -482,6 +482,7 @@ export async function createProductionApp(input: {
   const treeLists = createDrizzleTreeListStore({
     db,
     arrivals: linkAheadRegistry,
+    readCommentRoom: (room, read) => documentSync.readMarkdownRoom(room, read),
     recountAtCommit: (project, owners) => workProjectionMutation.recountAtCommit(project, owners),
     liveChangedUnder: (draftIds) => workProjectionMutation.liveChangedUnder(draftIds),
     fileAccessChanges,

@@ -13,11 +13,11 @@ drafted folder delete counts only if it took the document along. Keep the prereq
 that make a Work-created ancestor stand as it did when the selected record was drafted;
 the Live copy must still be reversible. A later folder delete stays pending.
 
-A fork's comment anchor and its pending comment create are prerequisites of the same
-press. Selecting a new comment also selects the chapter changes that anchor it, not other
-chapter changes. The tree must give the comment a Live placement before Apply imports the
-anchor. Discard removes the anchor from the fork and retains the comment's text in Trash.
-The planner reads pending fork links and placements; it cannot use the Live-only comment index.
+Applying text that links to a new file also applies that file's pending placement and
+text, including new files it links to. Only the Space lists already admitted by the
+press are eligible. Applying a target alone does not apply the edits that link to it.
+Discard leaves linked files pending unless the selection includes them; a discarded
+new file goes to Trash with its text, even if a different pending edit still links to it.
 
 Apply takes what is pending when it runs, not a record list frozen by the client.
 Use the press's transaction and the selected lists' write keys. Without an explicit list,

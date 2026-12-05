@@ -20,7 +20,6 @@ import {
   WriteFileToolInputSchema,
 } from "@meridian/agent-edit/integration";
 import { DOCUMENT_MUTATION_TOOLS } from "@meridian/contracts/agents";
-import { commentSource } from "@meridian/contracts/comments";
 import {
   askUserInputSchema,
   type QuestionAskPayload,
@@ -230,7 +229,6 @@ const CommentToolInputSchema = z
   .object({
     action: z.enum(["list", "read", "add", "reply", "resolve", "reopen", "delete"]),
     path: commentText.optional(),
-    target: commentText.optional(),
     passage: z
       .string()
       .max(64 * 1024)
@@ -238,8 +236,6 @@ const CommentToolInputSchema = z
     body: commentText.max(64 * 1024).optional(),
     tags: z.array(commentText.max(128)).max(50).optional(),
     status: z.enum(["open", "resolved", "all"]).optional(),
-    source: commentSource.optional(),
-    output: commentText.optional(),
   })
   .strict();
 export type CommentToolInput = z.output<typeof CommentToolInputSchema>;
@@ -447,7 +443,7 @@ export function createCoreToolRegistrations(
         type: "function",
         name: "comment",
         description:
-          "List, read, add, reply to, resolve, reopen, or delete writing comments. Use path for the document and target for a comment ID or .comments/ path. Add can quote a passage; omit passage to comment on the whole document. For published comments use source: published and list, read, or resolve.",
+          "List writing and published comments. For list and add, path names the chapter (omit it to list the Space). For other actions, path is the .comments/ file or published comment ID. Add can quote a passage; omit passage to comment on the whole chapter. Published comments support list, read, and resolve.",
         inputSchema: modelToolSchema(CommentToolInputSchema),
       },
       input: CommentToolInputSchema,

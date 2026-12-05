@@ -20,7 +20,6 @@ flowchart LR
   conversation -->|"2. asks if the chat may edit it"| file-policy
   conversation -->|"3. writes under that grant"| collab
   collab -->|"4. stores the edit with the call's command"| postgres
-  collab -->|"certifies the Live comment index against the room and tree cut"| postgres
   collab -->|"5. pushes it to open rooms"| browser
   context -->|"wakes comment reads after sidecar saves"| browser
   browser -->|"opens a document"| collab
@@ -28,11 +27,11 @@ flowchart LR
   conversation -->|"calls the comment tool"| comments
   comments -->|"checks the file and selected view"| file-policy
   comments -.->|"edits only comment files and passage link marks"| collab
-  comments -->|"creates and restores comment placements"| tree
+  comments -->|"finds the linking chapter and changes comment placements"| tree
   comments -.->|"lists, reads, and resolves published comments"| outputs
   file-policy -->|"reads Work facts"| workspace
   context -->|"writes whole documents through the collab engine"| collab
-  context -->|"reads live attachments and submits tree changes"| tree
+  context -->|"reads chapter links and submits tree changes"| tree
   tree -->|"stores tree changes and settles waiting links"| postgres
   collab -->|"reads the tree"| tree
   file-policy -->|"reads the tree"| tree

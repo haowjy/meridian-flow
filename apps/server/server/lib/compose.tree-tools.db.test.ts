@@ -549,13 +549,17 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
       return refs(read.value.content);
     }
 
-    async function certifiedOwner(app: typeof composed.app, commentId: string) {
-      await app.documentSync.refreshDocumentProjection({ documentId: commentId as never });
-      const [row] = await db
-        .select()
-        .from(schema.documentComments)
-        .where(eq(schema.documentComments.documentId, commentId as never));
-      return row?.ownerDocumentId;
+    async function chapterOf(app: typeof composed.app, commentId: string) {
+      const [doc] = await db
+        .select({ projectId: schema.documents.projectId })
+        .from(schema.documents)
+        .where(eq(schema.documents.id, commentId as never));
+      const result = await app.comments.read({
+        projectId: doc.projectId as never,
+        userId: USER_ID as never,
+        target: commentId,
+      });
+      return result.comment.source === "writing" ? result.comment.ownerDocumentId : null;
     }
 
     const commentBody = "---\nstatus: open\nabout: ch1\n---\n\nCheck this passage.";
@@ -615,20 +619,14 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
       expect(await writer.item(comment.id)).toBeDefined();
 
       const reverse = await writer.apply(comment.id);
-      expect(await refsOf(app, CH1)).toContain(documentRef(comment.id));
+      expect(await refsOf(app, CH1)).not.toContain(documentRef(comment.id));
       expect(await script.text("ch1", "live")).toContain("Another detail.");
       expect(await writer.item(CH1)).toBeDefined();
       await undo(reverse.commandId);
       const discarded = await writer.discard(CH1);
-      expect(discarded.items).toEqual(expect.arrayContaining([{ node: comment.id, tree: true }]));
-      expect((await placement(comment.id))?.deletedAt).toBeInstanceOf(Date);
+      expect(await placement(comment.id)).toBeUndefined();
       expect(await writer.item(CH1)).toBeUndefined();
-      expect(await writer.item(comment.id)).toBeUndefined();
-      const held = await app.documentSync.readEffectiveMarkdown({
-        documentId: comment.id as never,
-        destination: "live",
-      });
-      expect(held.ok && held.value.content).toContain("Check this passage.");
+      expect(await writer.item(comment.id)).toBeDefined();
       await undo(discarded.commandId);
       const single = await writer.discard(comment.id);
       expect(await writer.item(CH1)).toBeDefined();
@@ -637,7 +635,7 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
         destination: "draft",
         draft,
       });
-      expect(remaining.ok && refs(remaining.value.content)).not.toContain(documentRef(comment.id));
+      expect(remaining.ok && refs(remaining.value.content)).toContain(documentRef(comment.id));
       expect((await placement(comment.id))?.deletedAt).toBeInstanceOf(Date);
       await undo(single.commandId);
       await handlePressRequest(selectDraftRouteServices(app), {
@@ -671,7 +669,7 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
         });
       await write(comment, commentBody);
       await write(CH1, "[Chapter one.](.comments/passage.md) [Reference](.context/reference.md)");
-      expect(await certifiedOwner(app, comment)).toBe(CH1);
+      expect(await chapterOf(app, comment)).toBe(CH1);
       const list = await requireTreeList(db, SOURCE_ID);
       async function admit(make: (writer: TreeWriter) => void) {
         const doc = new LoroDoc();
@@ -702,7 +700,6 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
       });
       expect((await placement(comment))?.deletedAt).toBeInstanceOf(Date);
       expect((await placement(note))?.deletedAt).toBeNull();
-      expect(await certifiedOwner(app, comment)).toBeUndefined();
       const trash = await app.documentTrash.list(PROJECT_ID as never, USER_ID as never);
       expect(trash.map(({ nodeId }) => nodeId)).toContain(CH1);
       expect(trash.map(({ nodeId }) => nodeId)).not.toContain(comment);
@@ -710,7 +707,7 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
         writer.restore(LIVE, WRITER, CH1);
       });
       expect((await placement(comment))?.deletedAt).toBeNull();
-      expect(await certifiedOwner(app, comment)).toBe(CH1);
+      expect(await chapterOf(app, comment)).toBe(CH1);
     });
 
     it("clones owned comment identities for Copy and Extract without cloning external notes", async () => {
@@ -728,7 +725,7 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
           markdown,
           origin: { type: "user", actorUserId: USER_ID },
         });
-      expect(await certifiedOwner(app, comment)).toBe(CH1);
+      expect(await chapterOf(app, comment)).toBe(CH1);
       const { handleContextCopyRequest } = await import("./context-copy-route.js");
       const result = await handleContextCopyRequest(
         {
@@ -752,7 +749,7 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
       if (!chapterCopy || !commentCopy) throw new Error(JSON.stringify(result));
       expect(commentCopy).not.toBe(comment);
       expect(await refsOf(app, chapterCopy)).toEqual([documentRef(commentCopy), documentRef(note)]);
-      expect(await certifiedOwner(app, commentCopy)).toBe(chapterCopy);
+      expect(await chapterOf(app, commentCopy)).toBe(chapterCopy);
 
       const outside = await seeds.folder(SOURCE_ID, ".comments");
       await asWriter((writer) => {
@@ -781,7 +778,7 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
         documentRef(crossComment.id),
         documentRef(note),
       ]);
-      expect(await certifiedOwner(app, crossComment.id)).toBe(crossChapter.id);
+      expect(await chapterOf(app, crossComment.id)).toBe(crossChapter.id);
 
       const extracted = await app.extractToSpace(
         { spaceId: PROJECT_ID, userId: USER_ID as never },
@@ -800,7 +797,7 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
         documentRef(extractedComment),
         documentRef(note),
       ]);
-      expect(await certifiedOwner(app, extractedComment)).toBe(extractedChapter);
+      expect(await chapterOf(app, extractedComment)).toBe(extractedChapter);
       expect((await placement(commentCopy))?.deletedAt).toBeInstanceOf(Date);
       expect((await placement(comment))?.deletedAt).toBeNull();
       expect((await placement(note))?.deletedAt).toBeNull();

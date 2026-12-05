@@ -18,11 +18,10 @@ export {
 export { ensureListId, listIdOf, treeListById } from "./adapters/tree-list-facts.js";
 export { NodeIdRefusedError } from "./adapters/tree-list-rows.js";
 export {
-  commentFolderNameSql,
-  commentOwnership,
-  rememberCommentOwner,
-  writingCommentOwner,
-} from "./comment-ownership.js";
+  createCommentChapters,
+  isWritingComment,
+  type ReadCommentRoom,
+} from "./comment-chapters.js";
 export {
   type CopiedFrom,
   type DocumentCreationMetadata,

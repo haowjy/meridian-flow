@@ -79,16 +79,6 @@ word counts omit stale rooms. Derivation and room-copy grep share the block proj
 their matches agree. Front matter stays searchable as raw YAML but does not count as
 prose. Code text uses the same single-block binding as the editor and model.
 
-## Comment index
-
-`document_comments` shares the Live cut's watermark. The Markdown file is authority
-for thread content, not ownership. Prefer `documents.metadata.writingComment.ownerDocumentId`
-on recertification: it survives drafts and Trash. Keep an existing index binding
-if there is no durable binding. YAML `about` is only an import hint for an unowned comment. Match it
-against a unique live filename beside the nearest `.comments` ancestor in the same list;
-duplicate names must not silently pick an owner. Remove the index row once a
-certified cut no longer has a Live comment path.
-
 ## Links
 
 Scope and occurrence rules are shared by serialization, link extraction and revision

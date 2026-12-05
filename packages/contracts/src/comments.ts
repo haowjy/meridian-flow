@@ -9,7 +9,6 @@ const uuid = z
   .transform((id) => id.toLowerCase());
 const text = z.string().trim().min(1);
 export const commentStatus = z.enum(["open", "resolved"]);
-export const commentSource = z.enum(["writing", "published", "all"]);
 const view = {
   draftId: z.string().refine(isDraftId, "Invalid draft ID").optional(),
 };
@@ -22,11 +21,8 @@ export const commentListQuery = z
     ...view,
     ...holder,
     status: z.enum(["open", "resolved", "all"]).optional(),
-    source: commentSource.optional(),
-    output: text.optional(),
   })
   .strict();
-export const commentReadQuery = z.object({ ...view, source: commentSource.optional() }).strict();
 export const commentViewQuery = z.object(view).strict();
 export const addCommentInput = z
   .object({
@@ -47,15 +43,12 @@ export const setCommentStatusInput = z
   .object({
     ...view,
     status: commentStatus,
-    source: commentSource.optional(),
   })
   .strict();
 export const restoreCommentInput = z.object({ ...view, deleteId: text }).strict();
 
 export type CommentListInput = z.output<typeof commentListQuery>;
-export type CommentReadInput = z.output<typeof commentReadQuery>;
 export type CommentStatus = z.output<typeof commentStatus>;
-export type CommentSource = z.output<typeof commentSource>;
 export type AddCommentInput = z.output<typeof addCommentInput>;
 export type ReplyCommentInput = z.output<typeof replyCommentInput>;
 export type SetCommentStatusInput = z.output<typeof setCommentStatusInput>;
@@ -63,7 +56,7 @@ export type CommentViewInput = z.output<typeof commentViewQuery>;
 export type RestoreCommentInput = z.output<typeof restoreCommentInput>;
 export type CommentRange = NonNullable<AddCommentInput["range"]>;
 
-export type CommentAttachment = "anchored" | "passage-deleted" | "unanchored" | "doc-level";
+export type CommentAttachment = "anchored" | "unlinked";
 export type CommentLinkSpan = { blockId: string; from: number; to: number };
 
 export type WritingCommentThread = {
@@ -82,7 +75,7 @@ export type WritingCommentThread = {
   about?: string;
   body: string;
   replies: Array<{ author: string; created: string; body: string }>;
-  passage: string | null;
+  quote: string | null;
 };
 
 export type PublishedComment = OutputCommentSummary & { source: "published"; output: string };

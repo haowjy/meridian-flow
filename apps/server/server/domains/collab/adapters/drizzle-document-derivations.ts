@@ -1,12 +1,9 @@
 import type { LoroDocument } from "@meridian/agent-edit/integration";
-import { canonicalLeaf, readSegment } from "@meridian/contracts/protocol";
 import type { DocumentId } from "@meridian/contracts/runtime";
-import { writingCommentMetadata } from "@meridian/contracts/writing-comment-metadata";
 import type { Database } from "@meridian/database";
 import {
   documentBlockRooms,
   documentBlocks,
-  documentComments,
   documentLinks,
   documents,
   treeNodes,
@@ -22,10 +19,9 @@ import {
 import { keysForOwner } from "../../../shared/write-key-owners.js";
 import { type EventSink, emitEvent, unknownToEventPayload } from "../../observability/index.js";
 import type { DocumentLastAddress } from "../../tree/index.js";
-import { commentFolderNameSql, livingDocumentSql, rememberCommentOwner } from "../../tree/index.js";
+import { livingDocumentSql } from "../../tree/index.js";
 import { documentHash } from "../domain/document-derivations.js";
 import {
-  type DerivedComment,
   DOCUMENT_EXTRACTOR_VERSION,
   type DocumentDerivationCut,
   type DocumentDerivationOutputs,
@@ -86,65 +82,6 @@ function chunks<T>(rows: readonly T[]): T[][] {
   return out;
 }
 
-function commentOwnerFromAbout(documentId: DocumentId, about: string) {
-  const { name, suffix } = readSegment(canonicalLeaf(about));
-  return sql`(
-    WITH RECURSIVE ancestors AS (
-      SELECT t.parent_id, t.list_id, false AS is_comment_folder
-      FROM ${treeNodes} t WHERE t.id = ${documentId}
-      UNION ALL
-      SELECT f.parent_id, f.list_id, ${commentFolderNameSql(sql`f.name`)}
-      FROM ancestors a JOIN ${treeNodes} f ON f.id = a.parent_id
-      WHERE NOT a.is_comment_folder
-    ),
-    siblings AS (
-      SELECT t.id FROM ancestors a
-      JOIN ${treeNodes} t ON t.list_id = a.list_id AND t.parent_id IS NOT DISTINCT FROM a.parent_id
-      JOIN ${documents} d ON d.id = t.id
-      WHERE a.is_comment_folder AND t.kind = 'document' AND t.trash_record IS NULL
-        AND d.content_purged_at IS NULL AND t.name = ${name}
-        ${suffix ? sql`AND t.suffix = ${suffix}` : sql``}
-      LIMIT 2
-    )
-    SELECT CASE count(*) WHEN 1 THEN (array_agg(id))[1] END FROM siblings
-  )`;
-}
-
-async function certifyComment(
-  tx: DrizzleDb,
-  documentId: DocumentId,
-  projectId: typeof documents.$inferSelect.projectId,
-  comment: DerivedComment | null,
-  materializedOwner: DocumentId | undefined,
-  at: Date,
-): Promise<void> {
-  if (!comment) {
-    await tx.delete(documentComments).where(eq(documentComments.documentId, documentId));
-    return;
-  }
-  const { status, author, about, tags, preview, replyCount } = comment;
-  const values = { projectId, status, author, tags, preview, replyCount, updatedAt: at };
-  const [certified] = await tx
-    .insert(documentComments)
-    .values({
-      ...values,
-      documentId,
-      ownerDocumentId:
-        materializedOwner ?? (about ? commentOwnerFromAbout(documentId, about) : null),
-    })
-    .onConflictDoUpdate({
-      target: documentComments.documentId,
-      set: {
-        ...values,
-        ownerDocumentId:
-          materializedOwner ??
-          sql`coalesce(${documentComments.ownerDocumentId}, excluded.owner_document_id)`,
-      },
-    })
-    .returning({ owner: documentComments.ownerDocumentId });
-  if (certified?.owner) await rememberCommentOwner(tx, documentId, certified.owner);
-}
-
 /**
  * The caller holds the document owner's write key. The outputs arrive already
  * normalized and hashed: nothing here reads block text back, and the block diff writes only the
@@ -160,7 +97,6 @@ export async function certifyDocumentDerivation(
   const [content] = await tx
     .select({
       seq: documents.contentSeq,
-      metadata: documents.metadata,
       projectId: documents.projectId,
       userId: documents.userId,
       purgedAt: documents.contentPurgedAt,
@@ -268,14 +204,6 @@ export async function certifyDocumentDerivation(
     await tx
       .insert(documentLinks)
       .values(outputs.links.map((row) => ({ ...row, sourceDocumentId: cut.documentId })));
-  await certifyComment(
-    tx,
-    cut.documentId,
-    content.projectId,
-    outputs.comment,
-    writingCommentMetadata(content.metadata)?.ownerDocumentId as DocumentId | undefined,
-    at,
-  );
   return true;
 }
 

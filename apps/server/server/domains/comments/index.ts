@@ -6,7 +6,6 @@ import type {
   CommentLinkSpan,
   CommentListInput,
   CommentListResult,
-  CommentReadInput,
   CommentReadResult,
   CommentViewInput,
   RemoveCommentResult,
@@ -18,22 +17,18 @@ import type {
 } from "@meridian/contracts/comments";
 import { type DocumentRoom, withSegmentName } from "@meridian/contracts/protocol";
 import type { DocumentId, TurnId } from "@meridian/contracts/runtime";
-import {
-  type WritingCommentMetadata,
-  writingCommentMetadata,
-} from "@meridian/contracts/writing-comment-metadata";
+import type { WritingCommentMetadata } from "@meridian/contracts/writing-comment-metadata";
 import type { Database } from "@meridian/database";
-import { documentComments, documents } from "@meridian/database/schema";
+import { documents } from "@meridian/database/schema";
 import {
   formatCommentReply,
   generateCommentSlug,
-  parseCommentMarkdown,
   parseCommentReplyForAppend,
   serializeCommentMarkdown,
   updateCommentFrontmatter,
 } from "@meridian/markup/comments";
 import { childrenOf, ROOT, segmentOf } from "@meridian/project-tree";
-import { and, eq, sql } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 import {
   currentDrizzleDb,
   runAfterDrizzleCommit,
@@ -44,7 +39,7 @@ import type { CollabDomain, DocumentWriteOrigin } from "../collab/index.js";
 import type { FileAccess } from "../file-policy/index.js";
 import type { Outputs } from "../outputs/index.js";
 import { hasSpaceRole } from "../projects/index.js";
-import type { TreeListStore, TreeReader } from "../tree/index.js";
+import { isWritingComment, type TreeListStore, type TreeReader } from "../tree/index.js";
 import {
   markSelection,
   rewrap,
@@ -63,7 +58,7 @@ import {
   notFound,
   type Scope,
 } from "./scope.js";
-import { isWritingComment, writingReads } from "./writing-reads.js";
+import { writingReads } from "./writing-reads.js";
 
 export type { CommentActor } from "./scope.js";
 export type Comments = ReturnType<typeof createComments>;
@@ -86,7 +81,7 @@ export function createComments(deps: {
 }) {
   const { db, collab } = deps;
   const access = commentScope(deps);
-  const { locate, indexedOwner, ownerOf, holder, canDelete, detail, listWriting } = writingReads({
+  const { locate, chapterOf, holder, canDelete, detail, listWriting } = writingReads({
     db,
     collab,
     access,
@@ -139,7 +134,10 @@ export function createComments(deps: {
   }
 
   return {
-    async list(input: CommentActor & CommentListInput): Promise<CommentListResult> {
+    async list(
+      input: CommentActor & CommentListInput,
+      includePublished = false,
+    ): Promise<CommentListResult> {
       const scope = await access.open(input);
       const owner =
         input.documentId || input.path
@@ -151,31 +149,27 @@ export function createComments(deps: {
               !input.documentId,
             )
           : undefined;
-      const source = input.source ?? "writing";
       const [writing, published] = await Promise.all([
-        source === "published" ? [] : listWriting(scope, input, owner),
-        source === "writing"
-          ? []
-          : deps.outputs.inSpace(outputScope(input), {
-              output: input.output,
+        listWriting(scope, input, owner),
+        includePublished
+          ? deps.outputs.inSpace(outputScope(input), {
               documentId: owner?.id,
               status: input.status === "all" ? undefined : input.status,
-            }),
+            })
+          : [],
       ]);
       return { comments: [...writing, ...published] };
     },
 
     async read(
-      input: CommentActor & CommentReadInput & { target: string },
+      input: CommentActor & CommentViewInput & { target: string },
+      includePublished = false,
     ): Promise<CommentReadResult> {
       const scope = await access.open(input);
-      const doc = input.source === "published" ? null : await access.find(scope, input.target);
+      const doc = await access.find(scope, input.target);
       if (doc && isWritingComment(doc) && (await access.check(scope, doc.id, false)))
         return { comment: await detail(scope, doc) };
-      const published =
-        input.source && input.source !== "writing"
-          ? await findPublished(input, input.target)
-          : null;
+      const published = includePublished ? await findPublished(input, input.target) : null;
       return published ? { comment: published } : notFound();
     },
 
@@ -183,7 +177,7 @@ export function createComments(deps: {
       input: CommentActor & AddCommentInput & { authorName: string },
     ): Promise<AddCommentResult> {
       const result = await write(input, "add", async () => {
-        const scope = await access.open(input, true);
+        const scope = await access.open(input);
         const owner = await locate(
           scope,
           (input.documentId ?? input.path) as string,
@@ -236,14 +230,13 @@ export function createComments(deps: {
               };
             },
           });
-          const linked = markSelection(parent, chosen, {
+          markSelection(parent, chosen, {
             ref: `doc:${placed.id}`,
             href: placed.href,
           });
           const metadata: WritingCommentMetadata = {
-            ownerDocumentId: owner.id,
             creatorUserId: input.userId,
-            originalPassage: linked.length ? snippet(chosen) : null,
+            originalPassage: snippet(chosen) || input.passage || undefined,
           };
           await tx()
             .update(documents)
@@ -268,22 +261,6 @@ export function createComments(deps: {
           await edit(scope, placed.id, async (room) => {
             room.insertBlocks(room.blocks().at(-1) ?? null, { blocks: [...content.blocks] });
           });
-          if (scope.destination.kind === "live") {
-            const { status, author, tags, preview, replyCount } = parseCommentMarkdown(source);
-            await tx()
-              .insert(documentComments)
-              .values({
-                documentId: placed.id,
-                projectId: input.projectId,
-                ownerDocumentId: owner.id,
-                status,
-                author,
-                tags,
-                preview,
-                replyCount,
-              })
-              .onConflictDoNothing();
-          }
           return { kind: "created" as const, id: placed.id };
         });
         return { scope, created };
@@ -297,7 +274,7 @@ export function createComments(deps: {
       input: CommentActor & ReplyCommentInput & { target: string; authorName: string },
     ): Promise<WritingCommentResult> {
       const { scope, doc } = await write(input, "reply", async () => {
-        const scope = await access.open(input, true);
+        const scope = await access.open(input);
         const doc = await locate(scope, input.target, true, true);
         const reply = {
           author: input.authorName,
@@ -320,10 +297,11 @@ export function createComments(deps: {
 
     async setStatus(
       input: CommentActor & SetCommentStatusInput & { target: string },
+      includePublished = false,
     ): Promise<CommentReadResult> {
       const result = await write(input, "status", async () => {
-        const scope = await access.open(input, true);
-        const doc = input.source === "published" ? null : await access.find(scope, input.target);
+        const scope = await access.open(input);
+        const doc = await access.find(scope, input.target);
         if (doc && isWritingComment(doc)) {
           if (!(await access.check(scope, doc.id, true))) return denied();
           await edit(scope, doc.id, async (room) => {
@@ -356,7 +334,7 @@ export function createComments(deps: {
           });
           return { kind: "writing" as const, scope, doc };
         }
-        if (!input.source || input.source === "writing") return notFound();
+        if (!includePublished) return notFound();
         if (!hasSpaceRole(scope.role, "edit")) return denied();
         if (input.agent) {
           const grant = await deps.files.authorizeAt(
@@ -393,27 +371,24 @@ export function createComments(deps: {
       input: CommentActor & CommentViewInput & { target: string },
     ): Promise<RemoveCommentResult> {
       return write(input, "remove", async () => {
-        const scope = await access.open(input, true);
+        const scope = await access.open(input);
         const doc = await locate(scope, input.target, true, true);
         if (!canDelete(scope, doc.metadata)) return denied("You can only delete your own comments");
-        const ownerId = await ownerOf(doc);
-        const owner = await holder(scope, ownerId, true);
-        if (ownerId && !writingCommentMetadata(doc.metadata)) {
-          await tx()
-            .update(documents)
-            .set({
-              metadata: sql`jsonb_set(${documents.metadata}, '{writingComment}', jsonb_build_object('ownerDocumentId', ${ownerId}::text))`,
-            })
-            .where(eq(documents.id, doc.id));
-        }
+        const chapter = await chapterOf(scope, doc);
+        const owner = chapter?.refs.size && (await holder(scope, chapter.documentId, true));
         const { result: deleteId } = await deps.lists.submit({
           lists: [list(scope)],
           make: ([{ writer }]) => writer.delete(treeView(scope), input.userId, doc.id).id,
         });
-        const spans = owner
-          ? await edit(scope, owner.id, async (room) => unwrap(room, doc.id))
-          : [];
-        await storeReceipt(db, scope, doc.id, { deleteId, spans });
+        const spans =
+          owner && chapter
+            ? await edit(scope, owner.id, async (room) => unwrap(room, chapter.refs))
+            : [];
+        await storeReceipt(db, scope, doc.id, {
+          deleteId,
+          chapter: owner ? owner.id : null,
+          spans,
+        });
         await refresh(scope, doc.id);
         void runAfterDrizzleCommit(() => deps.hint(commentRoom(scope, doc.id)));
         return { commentDocumentId: doc.id, deleteId, unwrapped: spansOnly(spans) };
@@ -424,7 +399,7 @@ export function createComments(deps: {
       input: CommentActor & RestoreCommentInput & { target: string },
     ): Promise<RestoreCommentResult> {
       return write(input, "restore", async () => {
-        const scope = await access.open(input, true);
+        const scope = await access.open(input);
         if (!isUuid(input.target)) return notFound();
         const id = input.target as DocumentId;
         const [doc] = await tx()
@@ -435,10 +410,7 @@ export function createComments(deps: {
         if (!doc || !receipt || receipt.deleteId !== input.deleteId) return notFound();
         if (!canDelete(scope, doc.metadata) || !(await access.check(scope, id, true, true)))
           return denied();
-        const ownerId =
-          (writingCommentMetadata(doc.metadata)?.ownerDocumentId as DocumentId | undefined) ??
-          (await indexedOwner(id));
-        const owner = await holder(scope, ownerId, true);
+        const owner = await holder(scope, receipt.chapter as DocumentId | null, true);
         await deps.lists.submit({
           lists: [list(scope)],
           make: ([{ writer }]) => {

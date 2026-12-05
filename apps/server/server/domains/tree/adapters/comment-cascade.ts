@@ -1,4 +1,5 @@
-import { classifyDocumentKind } from "@meridian/contracts/address";
+import type { TreeListId } from "@meridian/contracts";
+import type { Database } from "@meridian/database";
 import {
   deleteCovering,
   LIVE,
@@ -6,13 +7,14 @@ import {
   type TreeRecord,
   type TreeWriter,
 } from "@meridian/project-tree";
-import type { DrizzleDb } from "../../../shared/drizzle-transaction.js";
-import { commentOwnership, rememberCommentOwner } from "../comment-ownership.js";
+import { createCommentChapters, type ReadCommentRoom } from "../comment-chapters.js";
+import { LIVE_TREE } from "../tree-relations.js";
 
 export async function attachOwnedComments(
-  tx: DrizzleDb,
+  db: Database,
   writer: TreeWriter,
-  projectId: string,
+  listId: string,
+  readRoom: ReadCommentRoom,
   records: readonly TreeRecord[],
 ) {
   const deletes = new Set(
@@ -31,21 +33,19 @@ export async function attachOwnedComments(
     }
   }
   if (!covered.size) return;
-  const owned = await commentOwnership(tx, { owners: [...covered.keys()], projectId });
+  const chapters = createCommentChapters(db, readRoom);
+  const files = await chapters.files(LIVE_TREE, listId as TreeListId);
+  const ownership = await chapters.chapters(LIVE_TREE, files);
   const byOwner = new Map<string, { deleteId: string; members: string[] }>();
-  for (const { commentId, ownerId, durable } of owned) {
+  for (const [commentId, chapter] of ownership) {
+    const ownerId = chapter.documentId;
     const deleteId = covered.get(ownerId);
     const node = view.nodes.get(commentId);
     if (!deleteId || node?.kind !== "document" || node.purged) continue;
     if (node.trashed && deleteCovering(view, commentId)?.id !== deleteId) continue;
-    const path = [node.name];
-    for (let parent = view.nodes.get(node.parent); parent; parent = view.nodes.get(parent.parent))
-      path.unshift(parent.name);
-    if (classifyDocumentKind(path.join("/")) !== "comment") continue;
     const group = byOwner.get(ownerId) ?? { deleteId, members: [] };
     group.members.push(commentId);
     byOwner.set(ownerId, group);
-    if (!durable) await rememberCommentOwner(tx, commentId, ownerId);
   }
   writer.transact(() => {
     for (const [node, { deleteId, members }] of byOwner)

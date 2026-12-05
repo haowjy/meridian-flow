@@ -153,7 +153,7 @@ export async function insertPlannedTrees(
   const documents = inputs.flatMap(({ plan }) => [...plan.documents]);
   for (const { plan, contents, parent } of inputs) {
     const add = (roots: readonly PlannedCopyNode[], sidecars: boolean) => {
-      const tree = toNewTree(roots, contents, plan.map);
+      const tree = toNewTree(roots, contents);
       if (!tree.ok) return tree;
       const dir = sidecars ? [...plan.dir, ".comments"] : plan.dir;
       const into =
@@ -254,7 +254,6 @@ export async function insertPlannedTrees(
 function toNewTree(
   roots: readonly PlannedCopyNode[],
   contents: ReadonlyMap<string, CopiedContent>,
-  map: CopyPlan["map"],
 ): Result<
   {
     roots: NewNode[];
@@ -298,7 +297,6 @@ function toNewTree(
     const content = contents.get(source.documentId);
     if (!content) throw new Error(`No content was bound for ${source.path}`);
     contentsById.set(node.id, content);
-    const owner = source.commentOwnerId ? map.documents.get(source.commentOwnerId) : undefined;
     return Ok({
       kind: "document",
       id: node.id,
@@ -306,8 +304,8 @@ function toNewTree(
       filetype: source.filetype,
       metadata: {
         ...source.metadata,
-        ...(owner
-          ? { writingComment: { ...source.writingComment, ownerDocumentId: owner.documentId } }
+        ...(source.writingComment?.originalPassage
+          ? { writingComment: { originalPassage: source.writingComment.originalPassage } }
           : {}),
         ...(content.copiedFrom ? { copiedFrom: content.copiedFrom } : {}),
       },

@@ -3,7 +3,7 @@ import { writingCommentMetadata } from "@meridian/contracts/writing-comment-meta
 import { compareCatalogSiblings } from "@meridian/project-tree";
 import { Err, Ok, type Result } from "../../../../shared/result.js";
 import type { EffectiveDocumentReader } from "../../../collab/index.js";
-import { documentMetadataFacts, type TreeView } from "../../../tree/index.js";
+import { documentMetadataFacts, type ReadCommentRoom, type TreeView } from "../../../tree/index.js";
 import { joinPath } from "../../context/paths.js";
 import type { AdapterFault } from "../../ports/context-adapter.js";
 import type {
@@ -25,7 +25,9 @@ type ContextFsCopyDeps = CopyTreeDeps & {
   store: ContextDocumentStore;
   visiblePath?: (path: string) => boolean;
   documentSync: CopyTreeDeps["documentSync"] &
-    Pick<EffectiveDocumentReader, "writeWorkCreatedContent">;
+    Pick<EffectiveDocumentReader, "writeWorkCreatedContent"> & {
+      readMarkdownRoom: ReadCommentRoom;
+    };
 };
 
 export function createContextFsCopyAdapter(deps: ContextFsCopyDeps): ContextCopyAdapter {
@@ -64,6 +66,7 @@ export function createContextFsCopyAdapter(deps: ContextFsCopyDeps): ContextCopy
         (subtree.root.kind === "document" ? [subtree.root.document] : subtree.documents).map(
           ({ id }) => id,
         ),
+        deps.documentSync.readMarkdownRoom,
       )) ?? [];
     const childrenOf = new Map<string, CopySourceFile[]>();
     const ownerOf = new Map<string, string>();

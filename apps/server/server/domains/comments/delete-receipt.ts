@@ -8,6 +8,7 @@ import type { Scope } from "./scope.js";
 
 const undoReceipt = z.object({
   deleteId: z.string(),
+  chapter: z.string().nullable(),
   spans: z.array(
     z.object({
       blockId: z.string(),

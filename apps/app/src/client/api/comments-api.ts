@@ -37,14 +37,13 @@ function withQuery(url: string, params: Record<string, string | undefined>): str
 
 export async function listWritingComments(
   projectId: string,
-  query: Omit<CommentListInput, "source">,
+  query: CommentListInput,
   options?: RequestOptions,
 ): Promise<WritingCommentThread[]> {
   const url = withQuery(commentsBase(projectId), {
     documentId: query.documentId,
     path: query.path,
     status: query.status,
-    source: "writing",
     draftId: query.draftId,
   });
   const response = await getJson<CommentListResult>(url, { signal: options?.signal });
@@ -78,14 +77,12 @@ export async function replyWritingComment(
 export async function setWritingCommentStatus(
   projectId: string,
   commentId: string,
-  input: Omit<SetCommentStatusInput, "source">,
+  input: SetCommentStatusInput,
   options?: RequestOptions,
 ): Promise<WritingCommentThread> {
-  const response = await patchJson<WritingCommentResult>(
-    commentUrl(projectId, commentId),
-    { ...input, source: "writing" },
-    { signal: options?.signal },
-  );
+  const response = await patchJson<WritingCommentResult>(commentUrl(projectId, commentId), input, {
+    signal: options?.signal,
+  });
   return response.comment;
 }
 

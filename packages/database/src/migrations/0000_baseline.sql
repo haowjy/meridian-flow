@@ -473,19 +473,6 @@ CREATE TABLE "tree_lists" (
 	CONSTRAINT "tree_lists_one_owner" CHECK (num_nonnulls("tree_lists"."project_id", "tree_lists"."user_id", "tree_lists"."work_id", "tree_lists"."root_thread_id") = 1)
 );
 --> statement-breakpoint
-CREATE TABLE "document_comments" (
-	"document_id" uuid PRIMARY KEY NOT NULL,
-	"project_id" uuid,
-	"owner_document_id" uuid,
-	"status" text DEFAULT 'open' NOT NULL,
-	"author" text DEFAULT '' NOT NULL,
-	"tags" jsonb DEFAULT '[]'::jsonb NOT NULL,
-	"preview" text DEFAULT '' NOT NULL,
-	"reply_count" integer DEFAULT 0 NOT NULL,
-	"updated_at" timestamp with time zone DEFAULT now() NOT NULL,
-	CONSTRAINT "document_comments_status_valid" CHECK ("document_comments"."status" IN ('open', 'resolved'))
-);
---> statement-breakpoint
 CREATE TABLE "document_links" (
 	"source_document_id" uuid NOT NULL,
 	"link_key" text NOT NULL,
@@ -1130,9 +1117,6 @@ ALTER TABLE "pending_notices" ADD CONSTRAINT "pending_notices_thread_id_threads_
 ALTER TABLE "tree_lists" ADD CONSTRAINT "tree_lists_project_id_projects_id_fk" FOREIGN KEY ("project_id") REFERENCES "public"."projects"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "tree_lists" ADD CONSTRAINT "tree_lists_user_id_users_id_fk" FOREIGN KEY ("user_id") REFERENCES "public"."users"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "tree_lists" ADD CONSTRAINT "tree_lists_work_id_works_id_fk" FOREIGN KEY ("work_id") REFERENCES "public"."works"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
-ALTER TABLE "document_comments" ADD CONSTRAINT "document_comments_document_id_documents_id_fk" FOREIGN KEY ("document_id") REFERENCES "public"."documents"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
-ALTER TABLE "document_comments" ADD CONSTRAINT "document_comments_project_id_projects_id_fk" FOREIGN KEY ("project_id") REFERENCES "public"."projects"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
-ALTER TABLE "document_comments" ADD CONSTRAINT "document_comments_owner_document_id_documents_id_fk" FOREIGN KEY ("owner_document_id") REFERENCES "public"."documents"("id") ON DELETE set null ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "document_links" ADD CONSTRAINT "document_links_source_document_id_documents_id_fk" FOREIGN KEY ("source_document_id") REFERENCES "public"."documents"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "document_previous_locations" ADD CONSTRAINT "document_previous_locations_list_id_tree_lists_id_fk" FOREIGN KEY ("list_id") REFERENCES "public"."tree_lists"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "document_previous_locations" ADD CONSTRAINT "document_previous_locations_document_id_documents_id_fk" FOREIGN KEY ("document_id") REFERENCES "public"."documents"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
@@ -1267,7 +1251,6 @@ CREATE UNIQUE INDEX "tree_lists_project" ON "tree_lists" USING btree ("project_i
 CREATE UNIQUE INDEX "tree_lists_user" ON "tree_lists" USING btree ("user_id") WHERE "tree_lists"."user_id" IS NOT NULL;--> statement-breakpoint
 CREATE UNIQUE INDEX "tree_lists_work" ON "tree_lists" USING btree ("work_id") WHERE "tree_lists"."work_id" IS NOT NULL;--> statement-breakpoint
 CREATE UNIQUE INDEX "tree_lists_lineage" ON "tree_lists" USING btree ("root_thread_id") WHERE "tree_lists"."root_thread_id" IS NOT NULL;--> statement-breakpoint
-CREATE INDEX "document_comments_owner_status" ON "document_comments" USING btree ("project_id","owner_document_id","status");--> statement-breakpoint
 CREATE INDEX "document_links_target_document" ON "document_links" USING btree ("target_document_id");--> statement-breakpoint
 CREATE INDEX "document_links_ahead" ON "document_links" USING btree ("ahead_id");--> statement-breakpoint
 CREATE INDEX "document_previous_locations_path" ON "document_previous_locations" USING hash ("path");--> statement-breakpoint

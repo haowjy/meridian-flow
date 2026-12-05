@@ -20,7 +20,6 @@ export function createApplyTreeOperations(input: {
     const documents = new Set<DocumentId>();
     const landed = new Set<string>();
     const trashed = new Set<string>();
-    const standing = new Set<string>();
     const { result: applied } = await input.treeLists.submit({
       lists: [click.list],
       make: ([{ writer }]) => {
@@ -38,11 +37,7 @@ export function createApplyTreeOperations(input: {
         const chosen = new Set(
           [...recordsOf.values()].flatMap((records) => records.map((r) => r.id)),
         );
-        if (!chosen.size) {
-          for (const node of nodes)
-            if (liveBefore.nodes.get(node)?.trashed === false) standing.add(node);
-          return false;
-        }
+        if (!chosen.size) return false;
         const { copies } = applyDraft(writer, draftId, userActor(click.userId), click.commandId, [
           ...chosen,
         ]);
@@ -50,8 +45,6 @@ export function createApplyTreeOperations(input: {
         for (const [node, records] of recordsOf)
           if (records.some((record) => copied.has(record.carries ?? record.id))) landed.add(node);
         const liveAfter = writer.view(LIVE);
-        for (const node of nodes)
-          if (liveAfter.nodes.get(node)?.trashed === false) standing.add(node);
         const deletes = copies.filter((copy) => copy.type === "delete");
         if (deletes.length) {
           for (const record of deletes)
@@ -66,7 +59,7 @@ export function createApplyTreeOperations(input: {
       for (const documentId of documents)
         runAfterDrizzleCommit(() => input.onCommitted(documentId));
     }
-    return { landed, trashed, standing };
+    return { landed, trashed };
   }
 
   return { apply };

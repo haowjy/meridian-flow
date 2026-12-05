@@ -9,7 +9,7 @@ function renderThread(comment: WritingCommentThread | PublishedComment) {
     return `${comment.authorName} on ${comment.output} (${comment.status}, ${comment.id}):\n${comment.body}`;
   return [
     `${comment.author} (${comment.status}, ${comment.path}):\n${comment.body}`,
-    ...(comment.passage ? [`Passage: ${comment.passage}`] : []),
+    ...(comment.quote ? [`Passage: ${comment.quote}`] : []),
     ...comment.replies.map((reply) => `${reply.author}: ${reply.body}`),
   ].join("\n\n");
 }
@@ -18,22 +18,13 @@ export const createCommentHandler =
   (deps: ToolWiringDeps): ToolHandler =>
   async (raw, ctx) => {
     const input = raw as CommentToolInput;
-    const { action, path, body, source } = input;
-    const target = input.target ?? path;
-    if (source === "published" && !["list", "read", "resolve"].includes(action))
-      return toolError({
-        message:
-          "Published comments support list, read, and resolve. Posting replies and other changes to published comments are not supported in v1.",
-      });
-    if (action !== "list" && action !== "add" && !target)
-      return toolError({ message: "Provide the comment ID or .comments/ path as target." });
+    const { action, path, body } = input;
+    if (action !== "list" && action !== "add" && !path)
+      return toolError({ message: "Provide the .comments/ path or published comment ID as path." });
     if (action === "add" && !path)
       return toolError({ message: "Provide the document path to add a comment." });
     if ((action === "add" || action === "reply") && !body)
       return toolError({ message: "Provide the comment text as body." });
-    if (source === "all" && !["list", "read", "resolve"].includes(action))
-      return toolError({ message: "Use source: writing to change writing comments." });
-
     const call = await resolveToolCall(deps, "Comment", ctx);
     if (isToolError(call)) return call;
     const principal = call.principal;
@@ -50,9 +41,7 @@ export const createCommentHandler =
       agent: {
         principal,
         turnId: ctx.turnId,
-        ...(source !== "published" && call.execution.aiWriteMode === "draft"
-          ? { draftId: call.execution.draftId }
-          : {}),
+        ...(call.execution.aiWriteMode === "draft" ? { draftId: call.execution.draftId } : {}),
       },
     };
     const authorName = ctx.agentSlug || "Agent";
@@ -60,24 +49,25 @@ export const createCommentHandler =
     try {
       switch (action) {
         case "list": {
-          const result = await comments.list({
-            ...scope,
-            path,
-            status: input.status,
-            source,
-            output: input.output,
-          });
+          const result = await comments.list(
+            {
+              ...scope,
+              path,
+              status: input.status,
+            },
+            true,
+          );
           if (!result.comments.length) return "No comments match.";
           return result.comments
             .map((comment) =>
               comment.source === "writing"
-                ? `${comment.path} (${comment.status}, ${comment.author}): ${comment.preview}`
-                : `${comment.id} (${comment.status}, ${comment.output}, ${comment.authorName}): ${comment.body.slice(0, 200)}`,
+                ? `Writing: ${comment.path} (${comment.status}, ${comment.author}): ${comment.preview}`
+                : `Published: ${comment.id} (${comment.status}, ${comment.output}, ${comment.authorName}): ${comment.body.slice(0, 200)}`,
             )
             .join("\n");
         }
         case "read": {
-          const result = await comments.read({ ...scope, target: target as string, source });
+          const result = await comments.read({ ...scope, target: path as string }, true);
           return renderThread(result.comment);
         }
         case "add": {
@@ -89,8 +79,7 @@ export const createCommentHandler =
             tags: input.tags,
             authorName,
           });
-          if (result.kind === "created")
-            return `Added a ${result.comment.attachment === "doc-level" ? "document-level comment" : "comment"} at ${result.comment.path}.`;
+          if (result.kind === "created") return `Added a comment at ${result.comment.path}.`;
           const { comment } = await comments.reply({
             ...scope,
             target: result.commentDocumentId,
@@ -102,7 +91,7 @@ export const createCommentHandler =
         case "reply": {
           const { comment } = await comments.reply({
             ...scope,
-            target: target as string,
+            target: path as string,
             body: body as string,
             authorName,
           });
@@ -110,17 +99,19 @@ export const createCommentHandler =
         }
         case "resolve":
         case "reopen": {
-          const { comment } = await comments.setStatus({
-            ...scope,
-            target: target as string,
-            status: action === "resolve" ? "resolved" : "open",
-            source,
-          });
+          const { comment } = await comments.setStatus(
+            {
+              ...scope,
+              target: path as string,
+              status: action === "resolve" ? "resolved" : "open",
+            },
+            action === "resolve",
+          );
           const ref = comment.source === "writing" ? comment.path : comment.id;
           return action === "resolve" ? `Resolved comment ${ref}.` : `Reopened comment ${ref}.`;
         }
         case "delete":
-          await comments.remove({ ...scope, target: target as string });
+          await comments.remove({ ...scope, target: path as string });
           return "Sent the comment to Trash.";
       }
     } catch (error) {
