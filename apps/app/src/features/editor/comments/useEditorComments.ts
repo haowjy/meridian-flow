@@ -116,7 +116,6 @@ export function useEditorComments({
     () => new Set(openAnchoredComments.map((item) => item.commentDocumentId)),
     [openAnchoredComments],
   );
-  const hasOpenComments = hasCommentSurface && openComments.length > 0;
   const hasChapterCommentsSection =
     hasCommentSurface &&
     Boolean(projectId) &&
@@ -217,7 +216,6 @@ export function useEditorComments({
       }
     },
     hasCommentSurface,
-    hasOpenComments,
     hasChapterCommentsSection,
     openCount: openComments.length,
     openChapterComments,

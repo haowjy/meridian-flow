@@ -36,7 +36,6 @@
   /* Comment passage highlight (yellow) & in-context note underline */
   --color-comment-bg: oklch(0.955 0.072 96);
   --color-comment-bg-active: oklch(0.91 0.12 94);
-  --color-comment-underline: oklch(0.78 0.135 92);
   --color-note-underline: oklch(0.54 0.085 170);
   --color-note-tint: oklch(0.955 0.025 168);
 

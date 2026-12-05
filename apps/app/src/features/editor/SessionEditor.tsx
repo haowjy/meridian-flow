@@ -43,11 +43,9 @@ import { cn } from "@/lib/utils";
 import {
   type ChapterCommentsHandle,
   ChapterCommentsSection,
-  CommentHighlightSwitcher,
   EditorCommentActionsProvider,
   EditorCommentsBar,
   EditorCommentsLayer,
-  useCommentHighlightVariant,
   useEditorComments,
 } from "./comments";
 import {
@@ -445,8 +443,6 @@ function ActiveSessionEditorView({
     schemaType: identity.schemaType,
   });
 
-  const [commentHighlight, setCommentHighlight] = useCommentHighlightVariant();
-
   const selectAnchoredComment = useCallback(
     (commentId: string) => {
       if (!editor) return;
@@ -471,10 +467,7 @@ function ActiveSessionEditorView({
       rootThreadId={scope.rootThreadId}
     >
       <EditorCommentActionsProvider value={editorComments.actions}>
-        <section
-          className="meridian-editor-shell relative flex h-full min-h-0 flex-col"
-          data-comment-highlight={commentHighlight}
-        >
+        <section className="meridian-editor-shell relative flex h-full min-h-0 flex-col">
           <EditorCanvas
             editor={editor}
             active={active}
@@ -500,20 +493,12 @@ function ActiveSessionEditorView({
             }
             commentsBar={
               editorComments.hasCommentSurface && projectId ? (
-                <>
-                  {editorComments.hasOpenComments ? (
-                    <CommentHighlightSwitcher
-                      value={commentHighlight}
-                      onChange={setCommentHighlight}
-                    />
-                  ) : null}
-                  <EditorCommentsBar
-                    openCount={editorComments.openCount}
-                    marginState={editorComments.marginState}
-                    onToggleMargin={editorComments.toggleMargin}
-                    onJumpToChapterComments={() => chapterCommentsRef.current?.scrollToSection()}
-                  />
-                </>
+                <EditorCommentsBar
+                  openCount={editorComments.openCount}
+                  marginState={editorComments.marginState}
+                  onToggleMargin={editorComments.toggleMargin}
+                  onJumpToChapterComments={() => chapterCommentsRef.current?.scrollToSection()}
+                />
               ) : null
             }
             chapterComments={
