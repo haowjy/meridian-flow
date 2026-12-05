@@ -6,17 +6,63 @@ import { type RefObject, useCallback, useEffect, useMemo, useState } from "react
 import { useDocumentComments, useRestoreComment } from "@/client/query/useComments";
 import { useSpaceRole } from "@/client/query/useSpaceSharing";
 import { notifyFailure } from "@/components/app/failure-toast";
-import { resolveLinkDraft } from "@/core/editor/links";
+import {
+  classifyLinkKind,
+  commentDocumentIdOf,
+  getCommentDisplay,
+  getLinkAnswerCache,
+  linkKeyOfMark,
+  resolveLinkDraft,
+} from "@/core/editor/links";
+import { chipLinkTarget } from "@/core/editor/links/link-chip";
+import type { ChapterCommentsHandle } from "./ChapterCommentsSection";
 import type { EditorCommentActions, NotePickerRequest } from "./comment-actions-context";
+import type { ReplyFocusRequest } from "./EditorCommentsLayer";
 import {
   type CapturedCommentSelection,
   captureCommentSelection,
   noteFolderForHolder,
 } from "./selection-range";
+import { useCommentMarginState } from "./useCommentMarginState";
+
+function findOpenCommentIdInSelection(
+  editor: Editor,
+  openCommentIds: ReadonlySet<string>,
+): string | null {
+  const { state } = editor;
+  const { from, to, empty } = state.selection;
+  if (empty || openCommentIds.size === 0) return null;
+  const resolution = getLinkAnswerCache(editor);
+  const baseUri = resolution?.baseUri ?? null;
+  let found: string | null = null;
+
+  state.doc.nodesBetween(from, to, (node) => {
+    if (found) return false;
+    if (!node.isInline || node.marks.length === 0) return true;
+    for (const mark of node.marks) {
+      if (mark.type.name !== "link") continue;
+      const key = linkKeyOfMark(mark.attrs);
+      if (!key) continue;
+      const target = chipLinkTarget(key.href);
+      if (!target) continue;
+      const entry = resolution?.read(key) ?? null;
+      if (classifyLinkKind(target, entry, baseUri) !== "comment") continue;
+      const id = commentDocumentIdOf(entry, key);
+      if (id && openCommentIds.has(id)) {
+        found = id;
+        return false;
+      }
+    }
+    return true;
+  });
+
+  return found;
+}
 
 export function useEditorComments({
   editor,
   scrollRef,
+  chapterCommentsRef,
   projectId,
   documentId,
   draftId,
@@ -27,6 +73,7 @@ export function useEditorComments({
 }: {
   editor: Editor | null;
   scrollRef: RefObject<HTMLDivElement | null>;
+  chapterCommentsRef: RefObject<ChapterCommentsHandle | null>;
   projectId: string | null;
   documentId: string;
   draftId: string | null;
@@ -49,18 +96,56 @@ export function useEditorComments({
   const restore = useRestoreComment(scope);
   const [deleted, setDeleted] = useState<RemoveCommentResult | null>(null);
   const [composer, setComposer] = useState<CapturedCommentSelection | null>(null);
-  const hasOpenComments = useMemo(
-    () => hasCommentSurface && comments.some((item) => item.status === "open"),
-    [hasCommentSurface, comments],
+  const [replyRequest, setReplyRequest] = useState<ReplyFocusRequest | null>(null);
+
+  const openComments = useMemo(() => comments.filter((item) => item.status === "open"), [comments]);
+  const openAnchoredComments = useMemo(
+    () => openComments.filter((item) => item.attachment === "anchored"),
+    [openComments],
+  );
+  const openChapterComments = useMemo(
+    () => openComments.filter((item) => item.attachment === "unlinked"),
+    [openComments],
+  );
+  const resolvedComments = useMemo(
+    () => comments.filter((item) => item.status === "resolved"),
+    [comments],
+  );
+  const openAnchoredIds = useMemo(
+    () => new Set(openAnchoredComments.map((item) => item.commentDocumentId)),
+    [openAnchoredComments],
+  );
+  const hasOpenComments = hasCommentSurface && openComments.length > 0;
+  const hasChapterCommentsSection =
+    hasCommentSurface &&
+    Boolean(projectId) &&
+    (canComment || openChapterComments.length > 0 || resolvedComments.length > 0);
+
+  const { marginState, unfoldMargin, toggleMargin } = useCommentMarginState(
+    scrollRef,
+    hasCommentSurface && openAnchoredComments.length > 0,
   );
 
   const [notePicker, setNotePicker] = useState<NotePickerRequest | null>(null);
   const closeNotePicker = useCallback(() => setNotePicker(null), []);
 
   const openCommentComposer = useCallback(() => {
-    if (composer || !canComment || !editor || editor.isDestroyed) return;
+    if (!canComment || !editor || editor.isDestroyed) return;
+    if (editor.state.selection.empty) {
+      chapterCommentsRef.current?.focusComposer();
+      return;
+    }
+    const existingId = findOpenCommentIdInSelection(editor, openAnchoredIds);
+    if (existingId) {
+      setComposer(null);
+      unfoldMargin();
+      getCommentDisplay(editor)?.setActiveCommentId(existingId);
+      setReplyRequest((prev) => ({ commentId: existingId, seq: (prev?.seq ?? 0) + 1 }));
+      return;
+    }
+    if (composer) return;
     setComposer(captureCommentSelection(editor, scrollRef.current));
-  }, [canComment, composer, editor, scrollRef]);
+  }, [canComment, chapterCommentsRef, composer, editor, openAnchoredIds, scrollRef, unfoldMargin]);
 
   const attachNote = useCallback(() => {
     if (!canAttachNote || !editor || editor.isDestroyed || !noteFolder) return;
@@ -88,9 +173,10 @@ export function useEditorComments({
     return () => dom.removeEventListener("keydown", onKeyDown);
   }, [active, canComment, editor, openCommentComposer]);
 
-  // Clear composer when switching documents.
+  // Clear composer and transient requests when switching documents.
   useEffect(() => {
     setComposer(null);
+    setReplyRequest(null);
     setDeleted(null);
   }, [scope]);
 
@@ -130,10 +216,19 @@ export function useEditorComments({
     },
     hasCommentSurface,
     hasOpenComments,
+    hasChapterCommentsSection,
+    openCount: openComments.length,
+    openChapterComments,
+    resolvedComments,
+    marginState,
+    unfoldMargin,
+    toggleMargin,
     canComment,
     comments,
     composer,
     closeComposer: useCallback(() => setComposer(null), []),
+    replyRequest,
+    clearReplyRequest: useCallback(() => setReplyRequest(null), []),
     actions,
   };
 }

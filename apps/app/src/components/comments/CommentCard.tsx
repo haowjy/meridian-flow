@@ -30,6 +30,7 @@ export type CommentCardProps = {
   active?: boolean;
   compact?: boolean;
   isPending?: boolean;
+  openReplySignal?: number;
   onReply?: (body: string) => Promise<void> | void;
   onToggleStatus?: () => void;
   onDelete?: () => void;
@@ -64,6 +65,7 @@ export function CommentCard({
   active = false,
   compact = false,
   isPending = false,
+  openReplySignal,
   onReply,
   onToggleStatus,
   onDelete,
@@ -81,6 +83,12 @@ export function CommentCard({
   useEffect(() => {
     if (replyOpen) replyInputRef.current?.focus();
   }, [replyOpen]);
+
+  useEffect(() => {
+    if (!openReplySignal || !onReply) return;
+    setReplyOpen(true);
+    replyInputRef.current?.focus();
+  }, [openReplySignal, onReply]);
 
   const timeLabel = formatCommentTime(createdAt, now);
   const showStatusChip = !compact;

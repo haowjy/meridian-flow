@@ -1,5 +1,6 @@
 import type { Editor } from "@tiptap/core";
 import { type RefObject, useLayoutEffect, useState } from "react";
+import type { CommentMarginState } from "../editor-column";
 
 export const COMMENT_ANCHOR = 'a[data-link-kind="comment"][data-comment-id]';
 
@@ -11,11 +12,10 @@ export type CommentAnchorPosition = {
 export function useCommentAnchors(
   editor: Editor,
   scrollRef: RefObject<HTMLDivElement | null>,
-  hasCommentColumn: boolean,
+  marginState: CommentMarginState,
 ) {
   const [geometry, setGeometry] = useState({
     containerWidth: 0,
-    scrollLeft: 0,
     proseRight: 0,
     gutterRight: 0,
     anchors: [] as CommentAnchorPosition[],
@@ -48,7 +48,6 @@ export function useCommentAnchors(
       }
       setGeometry({
         containerWidth: scroll.clientWidth,
-        scrollLeft: scroll.scrollLeft,
         proseRight,
         gutterRight,
         anchors,
@@ -74,8 +73,8 @@ export function useCommentAnchors(
       if (transaction.docChanged) schedule();
     };
     editor.on("transaction", transaction);
-    // Re-measure when the comment column toggles even if the ProseMirror DOM did not mutate.
-    void hasCommentColumn;
+    // Re-measure when the margin folds or unfolds even if the ProseMirror DOM did not mutate.
+    void marginState;
     measure();
     return () => {
       editor.off("transaction", transaction);
@@ -83,7 +82,7 @@ export function useCommentAnchors(
       links.disconnect();
       cancelAnimationFrame(frame);
     };
-  }, [editor, scrollRef, hasCommentColumn]);
+  }, [editor, scrollRef, marginState]);
 
   return geometry;
 }

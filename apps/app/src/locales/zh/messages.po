@@ -100,8 +100,8 @@ msgstr "{0, plural, other {已撤销 # 项更改。}}"
 
 #. placeholder {0}: openUnlinked.length
 #: src/features/editor/comments/EditorCommentsLayer.tsx
-msgid "{0, plural, one {# comment on this document} other {# comments on this document}}"
-msgstr ""
+#~ msgid "{0, plural, one {# comment on this document} other {# comments on this document}}"
+#~ msgstr ""
 
 #. placeholder {0}: subject.count
 #: src/features/draft-review/CommandNotice.tsx
@@ -476,6 +476,10 @@ msgstr "{line}{reason}。"
 
 #: src/features/chat/tool-result-preview.ts
 msgid "{matches} results in {inDocuments}"
+msgstr ""
+
+#: src/features/editor/comments/EditorCommentsLayer.tsx
+msgid "{messageCount, plural, one {# comment on this passage} other {# comments on this passage}}"
 msgstr ""
 
 #: src/features/chat/chat-upload-display.ts
@@ -1609,6 +1613,7 @@ msgstr ""
 #: src/features/connections/ConnectionPanel.tsx
 #: src/features/connections/ToolChooser.tsx
 #: src/features/creation/CreationDialog.tsx
+#: src/features/editor/comments/ChapterCommentsSection.tsx
 #: src/features/editor/comments/EditorCommentsLayer.tsx
 #: src/features/editor/surfaces/link/LinkForm.tsx
 #: src/features/export/ExportProjectDialog.tsx
@@ -1746,6 +1751,10 @@ msgstr ""
 
 #: src/features/chat/command-descriptor.ts
 msgid "Changing the position of {source}…"
+msgstr ""
+
+#: src/features/editor/comments/EditorCommentsBar.tsx
+msgid "Chapter comments"
 msgstr ""
 
 #: src/features/public-outputs/EditorialReader.tsx
@@ -2007,6 +2016,7 @@ msgstr ""
 msgid "Commands aren't run in Flow"
 msgstr ""
 
+#: src/features/editor/comments/ChapterCommentsSection.tsx
 #: src/features/editor/comments/EditorCommentsLayer.tsx
 #: src/features/public-outputs/EditorialReader.tsx
 msgid "Comment"
@@ -2014,6 +2024,10 @@ msgstr "评论"
 
 #: src/features/editor/SessionEditor.tsx
 msgid "Comment deleted"
+msgstr ""
+
+#: src/features/editor/comments/ChapterCommentsSection.tsx
+msgid "Comment on this chapter"
 msgstr ""
 
 #: src/features/project/context/DocumentIdentityBar.tsx
@@ -2028,7 +2042,6 @@ msgstr "仅可评论"
 msgid "Commenter"
 msgstr "评论者"
 
-#: src/features/editor/comments/EditorCommentsBar.tsx
 #: src/features/outputs/OutputDetailPane.tsx
 #: src/features/public-outputs/PublicCommentsPanel.tsx
 #: src/features/public-outputs/PublicOutputRoute.tsx
@@ -2039,6 +2052,14 @@ msgstr "评论"
 #: src/features/editor/comments/EditorCommentsBar.tsx
 #~ msgid "Comments ({0})"
 #~ msgstr ""
+
+#: src/features/editor/comments/ChapterCommentsSection.tsx
+msgid "Comments on {documentName}"
+msgstr ""
+
+#: src/features/editor/comments/ChapterCommentsSection.tsx
+msgid "Comments on this chapter"
+msgstr ""
 
 #: src/features/agents/UpdateResult.tsx
 msgid "Compare"
@@ -2224,6 +2245,7 @@ msgstr "正在复制…"
 msgid "Couldn’t accept invite."
 msgstr "无法接受邀请。"
 
+#: src/features/editor/comments/ChapterCommentsSection.tsx
 #: src/features/editor/comments/EditorCommentsLayer.tsx
 msgid "Couldn't add comment"
 msgstr ""
@@ -3261,8 +3283,8 @@ msgid "Divider"
 msgstr ""
 
 #: src/features/editor/comments/EditorCommentsLayer.tsx
-msgid "Document comment"
-msgstr ""
+#~ msgid "Document comment"
+#~ msgstr ""
 
 #: src/features/editor/comments/EditorCommentsLayer.tsx
 msgid "Document comments"
@@ -3792,6 +3814,10 @@ msgstr ""
 
 #: src/features/editor/surfaces/slash/slash-catalog-copy.ts
 msgid "flowchart"
+msgstr ""
+
+#: src/features/editor/comments/EditorCommentsBar.tsx
+msgid "Fold comments"
 msgstr ""
 
 #: src/features/project/context/CopyRows.tsx
@@ -5121,8 +5147,8 @@ msgid "No notes yet."
 msgstr ""
 
 #: src/features/editor/comments/EditorCommentsBar.tsx
-msgid "No open comments"
-msgstr ""
+#~ msgid "No open comments"
+#~ msgstr ""
 
 #: src/features/project/shell/sidebar/AttachSpaceDialog.tsx
 msgid "No other spaces available."
@@ -6284,7 +6310,7 @@ msgid "Resolved"
 msgstr "已解决"
 
 #. placeholder {0}: resolvedComments.length
-#: src/features/editor/comments/EditorCommentsBar.tsx
+#: src/features/editor/comments/ChapterCommentsSection.tsx
 msgid "Resolved ({0})"
 msgstr ""
 
@@ -6907,8 +6933,8 @@ msgid "Show all"
 msgstr ""
 
 #: src/features/editor/comments/EditorCommentsBar.tsx
-#~ msgid "Show comments"
-#~ msgstr ""
+msgid "Show comments"
+msgstr ""
 
 #: src/features/editor/comments/EditorCommentsBar.tsx
 #~ msgid "Show comments ({openCount})"

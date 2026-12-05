@@ -2,7 +2,7 @@
  * The editor's prose column — ONE geometry, owned here.
  *
  * Every editor surface (tracked and temp) shares a centered 48rem column when
- * no open comments are shown. The document toolbar row starts where the
+ * no comment margin is active. The document toolbar row starts where the
  * centered prose starts, so nothing shifts when switching tabs or when a host
  * mounts the editor without it.
  *
@@ -12,20 +12,32 @@
  * The text column sits where a centered 48rem wrapper with these insets put it:
  *
  *   pane (container)   leading (handle side)   trailing
- *   < @2xl (42rem)     48                       32
+ *   < @2xl (42rem)     48                       32 (40 when margin folded)
  *   @2xl – @3xl        56                       56
  *   >= @3xl (48rem)    64                       64
  *
- * When a document has open comments (`[data-comments-column]` on the scroll
- * pane), the comment column is part of this same geometry: the prose shifts
- * left to reserve `COMMENT_COLUMN_RESERVE` (304px = 32px gap + 256px card +
- * 16px pad) on the trailing side, and the combined `[prose + comment column]`
- * spread centers once the pane exceeds 60rem. On narrow panes where prose plus
- * the comment column cannot fit, the canvas holds `COMMENT_MIN_PROSE_WIDTH`
- * (448px / 28rem, ~56–60 chars/line) and the scroll pane scrolls horizontally
- * while the document toolbar stays put. On phones (< 528px), the prose floor
- * caps to `100cqi - 5rem` so lines still wrap inside the viewport while
- * swiping right reveals the comment column.
+ * When a document has open passage comments, the scroll pane carries
+ * `data-comments-margin="open"` or `data-comments-margin="folded"`. There is
+ * never sideways scroll:
+ * - `open`: the prose shifts left to reserve the comment margin on the trailing
+ *   side (`19rem` = 32px gap + 256px card + 16px pad at `@lg` / 512px and up;
+ *   compact `1.25rem + clamp(10rem, 48cqi, 15rem)` on phones below `@lg`), and
+ *   the combined `[prose + margin]` spread centers once the pane exceeds 60rem.
+ *   Unfolding in a narrow pane narrows the prose instead of overflowing.
+ * - `folded`: the margin collapses to a thin strip of passage markers beside
+ *   the prose, and the prose takes the width back (at `< @2xl`, trailing bumps
+ *   from 32px to 40px so markers sit clear of the text without overflowing).
+ * - With no explicit writer choice, a pane narrower than
+ *   `COMMENT_MARGIN_FIT_WIDTH` (800px = 3rem lead + 28rem prose + 19rem margin)
+ *   starts folded.
+ *
+ * The chapter comments section below the document uses the same
+ * `editorProseHorizontalInset` as `.ProseMirror`, so it aligns with the prose
+ * in every margin state and leaves the trailing margin clear for tall cards.
+ * When `[data-chapter-comments]` is set on the scroll pane, `.ProseMirror`
+ * trims its bottom reserve to `min-h-48 pb-12` so the chapter comments section
+ * sits right after the last line, before the `pb-[50vh]` scroll-past-end
+ * padding.
  *
  * Every step answers to the PANE (EditorSurfaceFrame's `@container`), not the
  * viewport: the side's document, a narrow window and the phone all get
@@ -47,20 +59,55 @@
 
 import { cn } from "@/lib/utils";
 
+export type CommentMarginState = "none" | "folded" | "open";
+
 export const COMMENT_COLUMN_WIDTH = 256;
 export const COMMENT_COLUMN_GAP = 32;
 export const COMMENT_COLUMN_RIGHT_PAD = 16;
 export const COMMENT_MIN_PROSE_WIDTH = 448;
+/** Pane width where lead (48) + comfortable prose (448) + open margin (304) fit side by side. */
+export const COMMENT_MARGIN_FIT_WIDTH = 800;
+/** Matches Tailwind `@lg` (32rem): below this, an unfolded margin tightens so prose stays readable with zero overflow. */
+export const COMMENT_COLUMN_COMPACT_BREAKPOINT = 512;
+export const COMMENT_FOLDED_MARKER_WIDTH = 28;
+export const COMMENT_FOLDED_MARKER_GAP = 8;
+
+export function commentColumnMetrics(paneWidth: number): {
+  gap: number;
+  width: number;
+  rightPad: number;
+} {
+  if (paneWidth > 0 && paneWidth < COMMENT_COLUMN_COMPACT_BREAKPOINT) {
+    return {
+      gap: 12,
+      width: Math.round(Math.max(160, Math.min(240, paneWidth * 0.48))),
+      rightPad: 8,
+    };
+  }
+  return {
+    gap: COMMENT_COLUMN_GAP,
+    width: COMMENT_COLUMN_WIDTH,
+    rightPad: COMMENT_COLUMN_RIGHT_PAD,
+  };
+}
 
 export const editorColumnChrome =
   "mx-auto w-full max-w-4xl px-4 @md:pr-8 @md:pl-12 @2xl:px-14 @3xl:px-16";
 
 /**
- * Minimum canvas width when the comment column is active:
- * 3rem lead + min(28rem, max(0px, 100cqi - 5rem)) prose + 19rem comment column.
+ * Shared horizontal column alignment for `.ProseMirror` and the chapter
+ * comments section below it, responding to `[data-comments-margin]` on the
+ * scroll pane.
  */
-export const editorCommentCanvasMinWidth =
-  "min-w-[calc(3rem+min(28rem,max(0px,100cqi-5rem))+19rem)]";
+export const editorProseHorizontalInset = cn(
+  "[--prose-lead:3rem] [--prose-trail:2rem] @2xl:[--prose-lead:3.5rem] @2xl:[--prose-trail:3.5rem] @3xl:[--prose-lead:4rem] @3xl:[--prose-trail:4rem]",
+  "[[data-comments-margin=folded]_&]:[--prose-trail:2.5rem] @2xl:[[data-comments-margin=folded]_&]:[--prose-trail:3.5rem] @3xl:[[data-comments-margin=folded]_&]:[--prose-trail:4rem]",
+  "pl-[calc(max(0px,(100%-56rem)/2)+var(--prose-lead))]",
+  "pr-[max(calc(max(0px,(100%-56rem)/2)+var(--prose-trail)),calc(100%-max(0px,(100%-56rem)/2)-var(--prose-lead)-76ch+5rem))]",
+  "[[data-comments-margin=open]_&]:[--comment-reserve:calc(1.25rem+clamp(10rem,48cqi,15rem))] @lg:[[data-comments-margin=open]_&]:[--comment-reserve:19rem]",
+  "[[data-comments-margin=open]_&]:pl-[calc(max(0px,(100%-60rem)/2)+3rem)]",
+  "[[data-comments-margin=open]_&]:pr-[max(calc(max(0px,(100%-60rem)/2)+var(--comment-reserve)),calc(100%-max(0px,(100%-60rem)/2)-3rem-76ch+5rem))]",
+);
 
 /**
  * Fill chain for `EditorContent`, so the ProseMirror
@@ -91,12 +138,9 @@ export const editorProseScrollPastEnd = "pb-[50vh]";
 export function editorProseClass(toolbar: "docked" | "none"): string {
   return cn(
     "prose-tokens document-prose min-h-full shrink-0",
-    "[--prose-lead:3rem] [--prose-trail:2rem] @2xl:[--prose-lead:3.5rem] @2xl:[--prose-trail:3.5rem] @3xl:[--prose-lead:4rem] @3xl:[--prose-trail:4rem]",
-    "pl-[calc(max(0px,(100%-56rem)/2)+var(--prose-lead))]",
-    "pr-[max(calc(max(0px,(100%-56rem)/2)+var(--prose-trail)),calc(100%-max(0px,(100%-56rem)/2)-var(--prose-lead)-76ch+5rem))]",
-    "[[data-comments-column]_&]:pl-[calc(max(0px,(100%-60rem)/2)+3rem)]",
-    "[[data-comments-column]_&]:pr-[max(calc(max(0px,(100%-60rem)/2)+19rem),calc(100%-max(0px,(100%-60rem)/2)-3rem-76ch+5rem))]",
+    editorProseHorizontalInset,
     editorProseScrollPastEnd,
+    "[[data-chapter-comments]_&]:min-h-48 [[data-chapter-comments]_&]:pb-12",
     toolbar === "docked" ? "pt-5" : "pt-6 md:pt-8",
   );
 }

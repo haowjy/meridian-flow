@@ -29,3 +29,23 @@ normal typing worked. Ask the session whether a wait can end in delivery.
 When its answer is no, report dropped words through the
 [session contract](../../../core/editor/.context/CONTEXT.md#unsent-typing-dropped),
 not an offline notice that can't settle.
+
+## Comment margin fold
+
+Owned by [`useCommentMarginState`](../comments/useCommentMarginState.ts) and reflected as
+`data-comments-margin` on the editor scroll pane.
+
+```mermaid
+stateDiagram-v2
+  [*] --> none
+  none --> open: open passage comments appear, choice is open or auto and pane >= 800px
+  none --> folded: open passage comments appear, choice is folded or auto and pane < 800px
+  open --> folded: toolbar toggle (persists folded), or auto and pane < 800px
+  folded --> open: toolbar toggle, marker click, or reply on passage (persists open), or auto and pane >= 800px
+  open --> none: last open passage comment resolved or deleted
+  folded --> none: last open passage comment resolved or deleted
+```
+
+Writer fold and unfold actions persist per device (`localStorage`). Until the writer makes
+an explicit choice, the margin follows the pane width (`800px` fits lead + minimum prose +
+open margin). Placing the caret or clicking prose while folded never unfolds the margin.

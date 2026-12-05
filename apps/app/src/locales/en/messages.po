@@ -100,8 +100,8 @@ msgstr "{0, plural, one {# change undone.} other {# changes undone.}}"
 
 #. placeholder {0}: openUnlinked.length
 #: src/features/editor/comments/EditorCommentsLayer.tsx
-msgid "{0, plural, one {# comment on this document} other {# comments on this document}}"
-msgstr "{0, plural, one {# comment on this document} other {# comments on this document}}"
+#~ msgid "{0, plural, one {# comment on this document} other {# comments on this document}}"
+#~ msgstr "{0, plural, one {# comment on this document} other {# comments on this document}}"
 
 #. placeholder {0}: subject.count
 #: src/features/draft-review/CommandNotice.tsx
@@ -477,6 +477,10 @@ msgstr "{line} {reason}."
 #: src/features/chat/tool-result-preview.ts
 msgid "{matches} results in {inDocuments}"
 msgstr "{matches} results in {inDocuments}"
+
+#: src/features/editor/comments/EditorCommentsLayer.tsx
+msgid "{messageCount, plural, one {# comment on this passage} other {# comments on this passage}}"
+msgstr "{messageCount, plural, one {# comment on this passage} other {# comments on this passage}}"
 
 #: src/features/chat/chat-upload-display.ts
 msgid "{minutes} min ago"
@@ -1609,6 +1613,7 @@ msgstr "Can't restore into {destinationName}"
 #: src/features/connections/ConnectionPanel.tsx
 #: src/features/connections/ToolChooser.tsx
 #: src/features/creation/CreationDialog.tsx
+#: src/features/editor/comments/ChapterCommentsSection.tsx
 #: src/features/editor/comments/EditorCommentsLayer.tsx
 #: src/features/editor/surfaces/link/LinkForm.tsx
 #: src/features/export/ExportProjectDialog.tsx
@@ -1747,6 +1752,10 @@ msgstr "Changing position"
 #: src/features/chat/command-descriptor.ts
 msgid "Changing the position of {source}…"
 msgstr "Changing the position of {source}…"
+
+#: src/features/editor/comments/EditorCommentsBar.tsx
+msgid "Chapter comments"
+msgstr "Chapter comments"
 
 #: src/features/public-outputs/EditorialReader.tsx
 msgid "Chapter navigation"
@@ -2007,6 +2016,7 @@ msgstr "Commands"
 msgid "Commands aren't run in Flow"
 msgstr "Commands aren't run in Flow"
 
+#: src/features/editor/comments/ChapterCommentsSection.tsx
 #: src/features/editor/comments/EditorCommentsLayer.tsx
 #: src/features/public-outputs/EditorialReader.tsx
 msgid "Comment"
@@ -2015,6 +2025,10 @@ msgstr "Comment"
 #: src/features/editor/SessionEditor.tsx
 msgid "Comment deleted"
 msgstr "Comment deleted"
+
+#: src/features/editor/comments/ChapterCommentsSection.tsx
+msgid "Comment on this chapter"
+msgstr "Comment on this chapter"
 
 #: src/features/project/context/DocumentIdentityBar.tsx
 msgid "Comment only"
@@ -2028,7 +2042,6 @@ msgstr "Comment only"
 msgid "Commenter"
 msgstr "Commenter"
 
-#: src/features/editor/comments/EditorCommentsBar.tsx
 #: src/features/outputs/OutputDetailPane.tsx
 #: src/features/public-outputs/PublicCommentsPanel.tsx
 #: src/features/public-outputs/PublicOutputRoute.tsx
@@ -2039,6 +2052,14 @@ msgstr "Comments"
 #: src/features/editor/comments/EditorCommentsBar.tsx
 #~ msgid "Comments ({0})"
 #~ msgstr "Comments ({0})"
+
+#: src/features/editor/comments/ChapterCommentsSection.tsx
+msgid "Comments on {documentName}"
+msgstr "Comments on {documentName}"
+
+#: src/features/editor/comments/ChapterCommentsSection.tsx
+msgid "Comments on this chapter"
+msgstr "Comments on this chapter"
 
 #: src/features/agents/UpdateResult.tsx
 msgid "Compare"
@@ -2224,6 +2245,7 @@ msgstr "Copying…"
 msgid "Couldn’t accept invite."
 msgstr "Couldn’t accept invite."
 
+#: src/features/editor/comments/ChapterCommentsSection.tsx
 #: src/features/editor/comments/EditorCommentsLayer.tsx
 msgid "Couldn't add comment"
 msgstr "Couldn't add comment"
@@ -3261,8 +3283,8 @@ msgid "Divider"
 msgstr "Divider"
 
 #: src/features/editor/comments/EditorCommentsLayer.tsx
-msgid "Document comment"
-msgstr "Document comment"
+#~ msgid "Document comment"
+#~ msgstr "Document comment"
 
 #: src/features/editor/comments/EditorCommentsLayer.tsx
 msgid "Document comments"
@@ -3793,6 +3815,10 @@ msgstr "Flow found no Agents or skills it can read here."
 #: src/features/editor/surfaces/slash/slash-catalog-copy.ts
 msgid "flowchart"
 msgstr "flowchart"
+
+#: src/features/editor/comments/EditorCommentsBar.tsx
+msgid "Fold comments"
+msgstr "Fold comments"
 
 #: src/features/project/context/CopyRows.tsx
 msgid "Folder into itself"
@@ -5121,8 +5147,8 @@ msgid "No notes yet."
 msgstr "No notes yet."
 
 #: src/features/editor/comments/EditorCommentsBar.tsx
-msgid "No open comments"
-msgstr "No open comments"
+#~ msgid "No open comments"
+#~ msgstr "No open comments"
 
 #: src/features/project/shell/sidebar/AttachSpaceDialog.tsx
 msgid "No other spaces available."
@@ -6284,7 +6310,7 @@ msgid "Resolved"
 msgstr "Resolved"
 
 #. placeholder {0}: resolvedComments.length
-#: src/features/editor/comments/EditorCommentsBar.tsx
+#: src/features/editor/comments/ChapterCommentsSection.tsx
 msgid "Resolved ({0})"
 msgstr "Resolved ({0})"
 
@@ -6907,8 +6933,8 @@ msgid "Show all"
 msgstr "Show all"
 
 #: src/features/editor/comments/EditorCommentsBar.tsx
-#~ msgid "Show comments"
-#~ msgstr "Show comments"
+msgid "Show comments"
+msgstr "Show comments"
 
 #: src/features/editor/comments/EditorCommentsBar.tsx
 #~ msgid "Show comments ({openCount})"

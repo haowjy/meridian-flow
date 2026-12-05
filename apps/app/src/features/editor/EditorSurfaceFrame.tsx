@@ -2,7 +2,7 @@ import { type ReactNode, type Ref, type UIEventHandler, useRef } from "react";
 
 import { useScrollEdges } from "@/hooks/use-scroll-edges";
 import { cn } from "@/lib/utils";
-import { editorColumnChrome } from "./editor-column";
+import { type CommentMarginState, editorColumnChrome } from "./editor-column";
 
 export type EditorSurfaceFrameProps = {
   notices?: ReactNode;
@@ -10,7 +10,8 @@ export type EditorSurfaceFrameProps = {
   toolbarHeld?: ReactNode;
   toolbarTone?: "default" | "review" | null;
   toolbarTrailing?: ReactNode;
-  hasCommentColumn?: boolean;
+  commentMargin?: CommentMarginState;
+  hasChapterComments?: boolean;
   children: ReactNode;
   textCursor?: boolean;
   scrollClassName?: string;
@@ -24,7 +25,8 @@ export function EditorSurfaceFrame({
   toolbarHeld,
   toolbarTone,
   toolbarTrailing,
-  hasCommentColumn = false,
+  commentMargin = "none",
+  hasChapterComments = false,
   children,
   textCursor,
   scrollClassName,
@@ -58,12 +60,12 @@ export function EditorSurfaceFrame({
       ) : null}
       <div
         ref={scrollRef}
-        data-comments-column={hasCommentColumn ? "" : undefined}
+        data-comments-margin={commentMargin !== "none" ? commentMargin : undefined}
+        data-chapter-comments={hasChapterComments ? "" : undefined}
         className={cn(
           "relative flex min-h-0 flex-1 flex-col overflow-y-auto",
           textCursor && "cursor-text",
           scrollClassName,
-          hasCommentColumn && "overflow-x-auto!",
         )}
         data-stable-layout-scroll
         onScroll={onScroll}

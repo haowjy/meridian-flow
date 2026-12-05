@@ -7,7 +7,6 @@ import {
   type KeyboardEvent,
   type RefObject,
   useEffect,
-  useId,
   useLayoutEffect,
   useMemo,
   useRef,
@@ -17,7 +16,6 @@ import {
 import { type CommentScope, useAddComment } from "@/client/query/useComments";
 import { notifyFailure } from "@/components/app/failure-toast";
 import { Button } from "@/components/ui/button";
-import { FoldToggle } from "@/components/ui/fold-toggle";
 import { IconButton } from "@/components/ui/icon-button";
 import {
   classifyLinkKind,
@@ -29,18 +27,29 @@ import {
 import { chipLinkTarget } from "@/core/editor/links/link-chip";
 import { linkAt } from "@/core/editor/links/link-commands";
 import { cn } from "@/lib/utils";
-import { COMMENT_COLUMN_GAP, COMMENT_COLUMN_WIDTH } from "../editor-column";
+import {
+  COMMENT_FOLDED_MARKER_GAP,
+  COMMENT_FOLDED_MARKER_WIDTH,
+  type CommentMarginState,
+  commentColumnMetrics,
+} from "../editor-column";
 import { CommentThreadCard } from "./CommentThreadCard";
 import type { CapturedCommentSelection } from "./selection-range";
 import { COMMENT_ANCHOR, useCommentAnchors } from "./useCommentAnchors";
 
 const CARD_VERTICAL_GAP = 10;
 const ESTIMATED_CARD_HEIGHT = 128;
-const ESTIMATED_UNLINKED_FOLDED_HEIGHT = 30;
-const UNLINKED_GROUP_KEY = "__unlinked__";
+const MARKER_HEIGHT = 22;
+const MARKER_VERTICAL_GAP = 6;
+const COMPOSER_WIDTH = 288;
 
 const noSubscription = () => () => {};
 const noComment = () => null;
+
+export type ReplyFocusRequest = {
+  commentId: string;
+  seq: number;
+};
 
 type EditorCommentsLayerProps = {
   editor: Editor;
@@ -48,10 +57,13 @@ type EditorCommentsLayerProps = {
   scope: CommentScope;
   onDeleted: (receipt: RemoveCommentResult) => void;
   comments: readonly WritingCommentThread[];
-  hasCommentColumn: boolean;
+  marginState: CommentMarginState;
+  onUnfoldMargin: () => void;
   canComment: boolean;
   composer: CapturedCommentSelection | null;
   onCloseComposer: () => void;
+  replyRequest: ReplyFocusRequest | null;
+  onClearReplyRequest: () => void;
 };
 
 export function EditorCommentsLayer({
@@ -60,10 +72,13 @@ export function EditorCommentsLayer({
   scope,
   onDeleted,
   comments,
-  hasCommentColumn,
+  marginState,
+  onUnfoldMargin,
   canComment,
   composer,
   onCloseComposer,
+  replyRequest,
+  onClearReplyRequest,
 }: EditorCommentsLayerProps) {
   const display = getCommentDisplay(editor);
   const activeCommentId = useSyncExternalStore(
@@ -77,13 +92,12 @@ export function EditorCommentsLayer({
     noComment,
   );
   const [cardHeights, setCardHeights] = useState<Record<string, number>>({});
-  const [unlinkedOpen, setUnlinkedOpen] = useState(false);
-  const unlinkedListId = useId();
   const layerRef = useRef<HTMLElement>(null);
-  const { containerWidth, scrollLeft, proseRight, gutterRight, anchors } = useCommentAnchors(
+  const pendingScrollIdRef = useRef<string | null>(null);
+  const { containerWidth, proseRight, gutterRight, anchors } = useCommentAnchors(
     editor,
     scrollRef,
-    hasCommentColumn,
+    marginState,
   );
 
   const commentById = useMemo(
@@ -99,11 +113,13 @@ export function EditorCommentsLayer({
     return display?.registerClickHandler((commentId) => {
       if (commentById.get(commentId)?.status !== "open") return;
       display.setActiveCommentId(commentId);
-      layerRef.current
-        ?.querySelector(`[data-margin-comment="${CSS.escape(commentId)}"]`)
-        ?.scrollIntoView({ block: "nearest", inline: "nearest", behavior: "smooth" });
+      if (marginState === "open") {
+        layerRef.current
+          ?.querySelector(`[data-margin-comment="${CSS.escape(commentId)}"]`)
+          ?.scrollIntoView({ block: "nearest", inline: "nearest", behavior: "smooth" });
+      }
     });
-  }, [display, commentById]);
+  }, [display, commentById, marginState]);
 
   useEffect(() => {
     if (!display) return;
@@ -126,35 +142,29 @@ export function EditorCommentsLayer({
     };
   }, [editor, display]);
 
-  const openUnlinked = useMemo(
-    () => comments.filter((item) => item.status === "open" && item.attachment === "unlinked"),
-    [comments],
-  );
-
-  useEffect(() => {
-    setUnlinkedOpen(false);
-  }, [scope.documentId]);
-
-  useEffect(() => {
-    if (openUnlinked.length === 0) {
-      setUnlinkedOpen(false);
-      setCardHeights((prev) => {
-        if (!(UNLINKED_GROUP_KEY in prev)) return prev;
-        const { [UNLINKED_GROUP_KEY]: _, ...rest } = prev;
-        return rest;
-      });
-    }
-  }, [openUnlinked.length]);
-
   const marginAnchors = useMemo(
     () => anchors.filter(({ id }) => commentById.get(id)?.status === "open"),
     [anchors, commentById],
   );
 
-  const showMargin = hasCommentColumn && proseRight > 0;
+  const showOpenMargin = marginState === "open" && proseRight > 0;
+  const showFoldedMargin = marginState === "folded" && proseRight > 0;
+
+  // Scroll a newly opened or reply-targeted card into view once the open margin renders it.
+  useEffect(() => {
+    const targetId = pendingScrollIdRef.current ?? replyRequest?.commentId ?? null;
+    if (!targetId || !showOpenMargin) return;
+    const card = layerRef.current?.querySelector(`[data-margin-comment="${CSS.escape(targetId)}"]`);
+    if (!card) return;
+    pendingScrollIdRef.current = null;
+    card.scrollIntoView({ block: "nearest", inline: "nearest", behavior: "smooth" });
+    if (replyRequest?.commentId === targetId) {
+      onClearReplyRequest();
+    }
+  }, [showOpenMargin, marginAnchors, replyRequest, onClearReplyRequest]);
 
   useLayoutEffect(() => {
-    if (!showMargin || !layerRef.current) return;
+    if (!showOpenMargin || !layerRef.current) return;
     const observer = new ResizeObserver((entries) => {
       setCardHeights((prev) => {
         let changed = false;
@@ -176,24 +186,29 @@ export function EditorCommentsLayer({
       observer.observe(card);
     }
     return () => observer.disconnect();
-  }, [showMargin, openUnlinked, marginAnchors]);
+  }, [showOpenMargin, marginAnchors]);
+
+  const { gap: columnGap, width: cardWidth, rightPad } = commentColumnMetrics(containerWidth);
+  const marginLeft =
+    containerWidth > 0
+      ? Math.min(gutterRight + columnGap, Math.max(0, containerWidth - cardWidth - rightPad))
+      : gutterRight + columnGap;
+  const markerLeft =
+    containerWidth > 0
+      ? Math.min(
+          gutterRight + COMMENT_FOLDED_MARKER_GAP,
+          Math.max(0, containerWidth - COMMENT_FOLDED_MARKER_WIDTH - 6),
+        )
+      : gutterRight + COMMENT_FOLDED_MARKER_GAP;
 
   let nextTop = 16;
-  const marginLeft = gutterRight + COMMENT_COLUMN_GAP;
 
   const openCreatedComment = (commentId: string) => {
     onCloseComposer();
+    pendingScrollIdRef.current = commentId;
+    onUnfoldMargin();
     display?.setActiveCommentId(commentId);
-    if (composer && !composer.range) setUnlinkedOpen(true);
   };
-
-  const unlinkedCardTop = nextTop;
-  if (showMargin && openUnlinked.length > 0) {
-    nextTop =
-      unlinkedCardTop +
-      (cardHeights[UNLINKED_GROUP_KEY] ?? ESTIMATED_UNLINKED_FOLDED_HEIGHT) +
-      CARD_VERTICAL_GAP;
-  }
 
   return (
     <section
@@ -201,46 +216,7 @@ export function EditorCommentsLayer({
       className="pointer-events-none absolute inset-x-0 top-0 z-20"
       aria-label={t`Document comments`}
     >
-      {/* Margin comment column: folded document-level comments at the top, then anchored comments */}
-      {showMargin && openUnlinked.length > 0 ? (
-        <div
-          data-margin-comment={UNLINKED_GROUP_KEY}
-          data-unlinked-comment=""
-          style={{ top: unlinkedCardTop, left: marginLeft, width: COMMENT_COLUMN_WIDTH }}
-          className="pointer-events-auto absolute rounded-lg border border-border-subtle bg-card shadow-raise"
-        >
-          <FoldToggle
-            open={unlinkedOpen}
-            onToggle={() => setUnlinkedOpen((v) => !v)}
-            aria-controls={unlinkedListId}
-            className="w-full px-3 text-xs font-medium"
-          >
-            <span className="truncate">
-              {plural(openUnlinked.length, {
-                one: "# comment on this document",
-                other: "# comments on this document",
-              })}
-            </span>
-          </FoldToggle>
-          {unlinkedOpen ? (
-            <div id={unlinkedListId} className="flex flex-col border-t border-border-subtle">
-              {openUnlinked.map((item) => (
-                <CommentThreadCard
-                  key={item.commentDocumentId}
-                  scope={scope}
-                  onDeleted={onDeleted}
-                  item={item}
-                  canComment={canComment}
-                  showQuote
-                  className="rounded-none border-0 bg-transparent shadow-none not-first:border-t not-first:border-border-subtle"
-                />
-              ))}
-            </div>
-          ) : null}
-        </div>
-      ) : null}
-
-      {showMargin
+      {showOpenMargin
         ? marginAnchors.map(({ id: commentId, top: anchorTop }) => {
             const item = commentById.get(commentId);
             if (!item) return null;
@@ -250,7 +226,7 @@ export function EditorCommentsLayer({
               <div
                 key={commentId}
                 data-margin-comment={commentId}
-                style={{ top, left: marginLeft, width: COMMENT_COLUMN_WIDTH }}
+                style={{ top, left: marginLeft, width: cardWidth }}
                 className={cn(
                   "pointer-events-auto absolute transition-[top,transform] duration-150 ease-out motion-reduce:transition-none",
                   activeCommentId === commentId && "-translate-x-1",
@@ -262,6 +238,9 @@ export function EditorCommentsLayer({
                   item={item}
                   canComment={canComment}
                   active={activeCommentId === commentId || hoveredCommentId === commentId}
+                  openReplySignal={
+                    replyRequest?.commentId === commentId ? replyRequest.seq : undefined
+                  }
                   onSelect={() => {
                     display?.setActiveCommentId(commentId);
                     editor.view.dom
@@ -278,13 +257,49 @@ export function EditorCommentsLayer({
           })
         : null}
 
-      {/* Inline floating comment composer */}
+      {showFoldedMargin
+        ? marginAnchors.map(({ id: commentId, top: anchorTop }) => {
+            const item = commentById.get(commentId);
+            if (!item) return null;
+            const top = Math.max(anchorTop, nextTop);
+            nextTop = top + MARKER_HEIGHT + MARKER_VERTICAL_GAP;
+            const messageCount = 1 + item.replies.length;
+            const isActive = activeCommentId === commentId || hoveredCommentId === commentId;
+            return (
+              <button
+                key={commentId}
+                type="button"
+                data-margin-marker={commentId}
+                aria-label={plural(messageCount, {
+                  one: "# comment on this passage",
+                  other: "# comments on this passage",
+                })}
+                style={{ top, left: markerLeft }}
+                onClick={() => {
+                  pendingScrollIdRef.current = commentId;
+                  display?.setActiveCommentId(commentId);
+                  onUnfoldMargin();
+                }}
+                onMouseEnter={() => display?.setHoveredCommentId(commentId)}
+                onMouseLeave={() => display?.setHoveredCommentId(null)}
+                className={cn(
+                  "pointer-events-auto absolute inline-flex h-[22px] min-w-[24px] cursor-pointer items-center justify-center rounded-full border bg-card px-1.5 text-[11px] font-medium tabular-nums shadow-raise transition-[top,border-color,color,box-shadow] duration-150 ease-out motion-reduce:transition-none focus-visible:outline-2 focus-visible:outline-focus",
+                  isActive
+                    ? "border-foreground/25 text-foreground shadow-float"
+                    : "border-border-subtle text-muted-foreground hover:border-border hover:text-foreground",
+                )}
+              >
+                {messageCount}
+              </button>
+            );
+          })
+        : null}
+
       {composer ? (
         <FloatingCommentComposer
           scope={scope}
           selection={composer}
           containerWidth={containerWidth}
-          scrollLeft={scrollLeft}
           onClose={() => {
             onCloseComposer();
             editor.view.focus();
@@ -300,14 +315,12 @@ function FloatingCommentComposer({
   scope,
   selection,
   containerWidth,
-  scrollLeft,
   onClose,
   onDone,
 }: {
   scope: CommentScope;
   selection: CapturedCommentSelection;
   containerWidth: number;
-  scrollLeft: number;
   onClose: () => void;
   onDone: (commentId: string) => void;
 }) {
@@ -348,21 +361,24 @@ function FloatingCommentComposer({
     }
   };
 
-  const minLeft = scrollLeft + 16;
+  const effectiveWidth =
+    containerWidth > 0
+      ? Math.min(COMPOSER_WIDTH, Math.max(0, containerWidth - 32))
+      : COMPOSER_WIDTH;
   const maxLeft =
-    containerWidth > 0 ? scrollLeft + Math.max(16, containerWidth - 304) : selection.left;
-  const clampedLeft = Math.max(minLeft, Math.min(selection.left, maxLeft));
+    containerWidth > 0 ? Math.max(16, containerWidth - effectiveWidth - 16) : selection.left;
+  const clampedLeft = Math.max(16, Math.min(selection.left, maxLeft));
 
   return (
     <div
       role="dialog"
       aria-label={t`New comment`}
       style={{ top: selection.top, left: clampedLeft }}
-      className="pointer-events-auto absolute z-30 flex w-72 flex-col gap-2 rounded-lg border border-border bg-card p-3 shadow-float"
+      className="pointer-events-auto absolute z-30 flex w-72 max-w-[calc(100%-2rem)] flex-col gap-2 rounded-lg border border-border bg-card p-3 shadow-float"
     >
       <div className="flex items-center justify-between gap-2">
         <span className="text-xs font-medium text-foreground">
-          {selection.passage ? <Trans>New comment</Trans> : <Trans>Document comment</Trans>}
+          <Trans>New comment</Trans>
         </span>
         <IconButton size="xs" label={t`Cancel`} onClick={onClose}>
           <X className="size-3.5" aria-hidden />

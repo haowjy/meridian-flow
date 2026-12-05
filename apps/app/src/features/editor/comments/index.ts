@@ -1,4 +1,8 @@
 export {
+  type ChapterCommentsHandle,
+  ChapterCommentsSection,
+} from "./ChapterCommentsSection";
+export {
   CommentHighlightSwitcher,
   type CommentHighlightVariant,
   useCommentHighlightVariant,

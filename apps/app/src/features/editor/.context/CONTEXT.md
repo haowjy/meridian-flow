@@ -25,19 +25,28 @@ point anchors. A missing anchor removes the surface, not a zero rectangle.
 Comment marks and cards share hover and selection through the mounted
 link surface. Don't subscribe geometry to that state. Measure the
 ProseMirror layout and link identities instead. When a document has open
-comments (anchored or unlinked), `editor-column.ts` reserves the comment
-column beside the prose (`data-comments-column`), shifting prose left
-from centered; nothing renders over the prose. On narrow panes where
-prose plus the column exceeds the pane width, prose keeps its minimum
-width (`28rem` / 448px, capped to `100cqi - 5rem` on phones so lines
-still wrap on screen) and the manuscript pane scrolls horizontally while
-the toolbar stays put. In change review, the Apply and Discard controls
-take the first slot beyond the prose edge and comment cards sit beyond
-them. Open unlinked comments fold into one card at the top of the margin,
-collapsed by default, and resolved threads live only in the Comments
-list. Refresh the comment list from server `comments-hint` wakes, not
-from local DOM edits: edits precede the save, while anchor geometry
-still remeasures on DOM edits.
+passage comments, `editor-column.ts` sets `data-comments-margin` to
+`open` or `folded` on the scroll pane; there is never sideways scroll.
+When `open`, prose shifts left to reserve the margin beside it (and
+narrows on narrow panes rather than overflowing). When `folded`, a thin
+strip of passage markers sits beside full-width prose; clicking a marker
+unfolds the margin with that card active, and the toolbar comment icon
+folds and unfolds it. With no explicit writer choice (remembered per
+device), panes narrower than `800px` start folded. Only explicit
+fold/unfold actions resize the prose; placing the caret in a highlighted
+passage while folded must not unfold the margin. In change review, the
+Apply and Discard controls take the first slot beyond the prose edge and
+comment cards sit beyond them. Whole-chapter comments and comments whose
+passage was deleted (quoting their words) render below the last line of
+prose in the chapter comments section, before the `pb-[50vh]`
+scroll-past-end padding, with a "Comment on this chapter" composer and a
+folded "Resolved (N)" list holding all resolved threads. Add comment
+with no selection focuses that composer; Add comment on a passage that
+already has an open thread opens that thread's reply instead of a new
+comment composer. The toolbar count shows open threads only. Refresh the
+comment list from server `comments-hint` wakes, not from local DOM
+edits: edits precede the save, while anchor geometry still remeasures on
+DOM edits.
 
 ## Scope and catalogs
 
