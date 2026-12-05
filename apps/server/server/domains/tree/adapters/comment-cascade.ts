@@ -1,4 +1,5 @@
 import type { TreeListId } from "@meridian/contracts";
+import { COMMENT_FOLDER } from "@meridian/contracts/address";
 import type { Database } from "@meridian/database";
 import {
   deleteCovering,
@@ -9,6 +10,13 @@ import {
 } from "@meridian/project-tree";
 import { createCommentChapters, type ReadCommentRoom } from "../comment-chapters.js";
 import { LIVE_TREE } from "../tree-relations.js";
+
+function insideCommentFolder(view: ReturnType<TreeWriter["view"]>, parentId: string): boolean {
+  for (let at = view.nodes.get(parentId); at; at = view.nodes.get(at.parent)) {
+    if (at.kind === "folder" && at.name === COMMENT_FOLDER) return true;
+  }
+  return false;
+}
 
 export async function attachOwnedComments(
   db: Database,
@@ -29,7 +37,8 @@ export async function attachOwnedComments(
     if (!deletes.has(entry.id)) continue;
     for (const member of [entry.node, ...entry.cascade]) {
       const node = view.nodes.get(member);
-      if (node?.kind === "document" && node.trashed) covered.set(member, entry.id);
+      if (node?.kind === "document" && node.trashed && !insideCommentFolder(view, node.parent))
+        covered.set(member, entry.id);
     }
   }
   if (!covered.size) return;

@@ -37,7 +37,11 @@ const joined = (runs: readonly Run[]) => runs.map(({ text }) => text).join("");
 const fingerprint = (runs: readonly Run[]) =>
   createHash("sha256").update(joined(runs)).digest("hex");
 
-function passageRange(runs: Run[][], passage: string): CommentRange | undefined {
+function passageRange(
+  blocks: readonly TextBlock[],
+  runs: Run[][],
+  passage: string,
+): CommentRange | undefined {
   const lines = runs.map(joined);
   const text = lines.join("\n\n");
   const start = text.indexOf(passage);
@@ -46,8 +50,7 @@ function passageRange(runs: Run[][], passage: string): CommentRange | undefined 
     let from = 0;
     for (const [i, line] of lines.entries()) {
       if (position <= from + line.length) {
-        const block = runs[i][0];
-        if (block) return { blockId: block.blockId, offset: Math.max(0, position - from) };
+        return { blockId: blocks[i].id, offset: Math.max(0, position - from) };
       }
       from += line.length + 2;
     }
@@ -60,7 +63,7 @@ function passageRange(runs: Run[][], passage: string): CommentRange | undefined 
 export function selection(doc: LoroDocument, range?: CommentRange, passage?: string) {
   const blocks = [...textBlocks(doc.top())];
   const runs = blocks.map((block) => runsOf(doc, block));
-  const selected = range ?? (passage ? passageRange(runs, passage) : undefined);
+  const selected = range ?? (passage ? passageRange(blocks, runs, passage) : undefined);
   if (!selected) return [];
   const first = blocks.findIndex((block) => block.id === selected.from.blockId);
   const last = blocks.findIndex((block) => block.id === selected.to.blockId);

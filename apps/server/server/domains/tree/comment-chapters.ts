@@ -70,12 +70,10 @@ export function createCommentChapters(db: Database, readRoom: ReadCommentRoom) {
         ),
       )
       .orderBy(visible.id);
-    const comments: VisibleDocument[] = [];
-    for (const { id } of rows) {
-      const found = await tree.findById(view, id);
-      if (found.kind === "found" && isWritingComment(found.document)) comments.push(found.document);
-    }
-    return comments;
+    const found = await Promise.all(rows.map(({ id }) => tree.findById(view, id)));
+    return found.flatMap((entry) =>
+      entry.kind === "found" && isWritingComment(entry.document) ? [entry.document] : [],
+    );
   }
 
   function read<T>(
@@ -173,26 +171,39 @@ export function createCommentChapters(db: Database, readRoom: ReadCommentRoom) {
     });
   }
 
-  async function aboutChapters(view: TreeView, comments: readonly VisibleDocument[]) {
-    const addresses = [];
-    for (const comment of comments) {
-      const about = await read(view, comment.id, async (doc) => {
-        const head = doc.project()[0]?.node;
-        return head?.type.name === "frontmatter"
-          ? parseCommentMarkdown(`---\n${head.textContent}\n---\n`).about
-          : undefined;
-      });
-      if (!about) continue;
-      const segments = comment.path.split("/");
-      const folder = segments.findLastIndex(
-        (segment) => readSegment(segment).name === COMMENT_FOLDER,
-      );
-      addresses.push({
-        id: comment.id,
-        listId: comment.listId,
-        path: [...segments.slice(0, folder), about].join("/"),
-      });
+  function resolveAboutPath(commentPath: string, about: string): string | null {
+    const trimmed = about.trim();
+    if (!trimmed) return null;
+    const segments = commentPath.split("/");
+    const folder = segments.findLastIndex(
+      (segment) => readSegment(segment).name === COMMENT_FOLDER,
+    );
+    const parts = trimmed.startsWith("/") ? [] : segments.slice(0, folder);
+    for (const part of trimmed.split("/")) {
+      if (!part || part === ".") continue;
+      if (part === "..") {
+        if (parts.pop() === undefined) return null;
+      } else {
+        parts.push(part);
+      }
     }
+    return parts.length ? parts.join("/") : null;
+  }
+
+  async function aboutChapters(view: TreeView, comments: readonly VisibleDocument[]) {
+    const resolved = await Promise.all(
+      comments.map(async (comment) => {
+        const about = await read(view, comment.id, async (doc) => {
+          const head = doc.project()[0]?.node;
+          return head?.type.name === "frontmatter"
+            ? parseCommentMarkdown(`---\n${head.textContent}\n---\n`).about
+            : undefined;
+        });
+        const path = about ? resolveAboutPath(comment.path, about) : null;
+        return path ? { id: comment.id, listId: comment.listId, path } : null;
+      }),
+    );
+    const addresses = resolved.filter((entry) => entry !== null);
     const result = new Map<DocumentId, DocumentId>();
     if (!addresses.length) return result;
     const owners = await tree.resolveDocumentAddresses(view, addresses);

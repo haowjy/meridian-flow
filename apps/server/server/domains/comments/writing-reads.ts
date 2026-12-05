@@ -76,7 +76,7 @@ export function writingReads(deps: {
     const metadata = writingCommentMetadata(doc.metadata);
     return {
       ...parsed,
-      createdByViewer: metadata?.creatorUserId === scope.actor.userId,
+      createdByViewer: !parsed.authorThreadId && metadata?.creatorUserId === scope.actor.userId,
       source: "writing",
       commentDocumentId: doc.id,
       ownerDocumentId: parent ?? null,
@@ -92,30 +92,45 @@ export function writingReads(deps: {
     !status || status === "all" || parsed.status === status;
 
   async function threads(scope: Scope, docs: readonly VisibleDocument[], status?: StatusFilter) {
-    const chapters = await reader.chapters(scope.destination, docs);
-    const cuts = new Map<DocumentId, AnchorCut>();
-    const items: WritingCommentThread[] = [];
-    for (const doc of docs) {
-      const parsed = await markdown(scope, doc.id);
-      if (!matches(status, parsed)) continue;
-      const chapter = chapters.get(doc.id);
-      const parent = await holder(scope, chapter?.documentId ?? null);
-      let cut = parent && cuts.get(parent.id);
-      if (parent && chapter?.refs.size && !cut) {
-        cut = await anchors(scope, parent.id);
-        cuts.set(parent.id, cut);
-      }
-      items.push(
-        thread(
-          scope,
-          doc,
-          parsed,
-          parent?.id,
-          cut?.filter(({ link }) => link?.ref && chapter?.refs.has(link.ref)),
+    const [chapters, parsedList] = await Promise.all([
+      reader.chapters(scope.destination, docs),
+      Promise.all(docs.map((doc) => markdown(scope, doc.id))),
+    ]);
+    const matched = docs.flatMap((doc, i) => {
+      const parsed = parsedList[i];
+      return matches(status, parsed) ? [{ doc, parsed, chapter: chapters.get(doc.id) }] : [];
+    });
+    const parentIds = [
+      ...new Set(
+        matched.flatMap(({ chapter }) => (chapter?.documentId ? [chapter.documentId] : [])),
+      ),
+    ];
+    const parents = new Map<DocumentId, VisibleDocument | null>(
+      await Promise.all(parentIds.map(async (id) => [id, await holder(scope, id)] as const)),
+    );
+    const anchorIds = [
+      ...new Set(
+        matched.flatMap(({ chapter }) =>
+          chapter?.documentId && chapter.refs.size && parents.get(chapter.documentId)
+            ? [chapter.documentId]
+            : [],
         ),
+      ),
+    ];
+    const cuts = new Map<DocumentId, AnchorCut>(
+      await Promise.all(anchorIds.map(async (id) => [id, await anchors(scope, id)] as const)),
+    );
+    return matched.map(({ doc, parsed, chapter }) => {
+      const parent = chapter?.documentId ? parents.get(chapter.documentId) : null;
+      const cut = parent ? cuts.get(parent.id) : undefined;
+      return thread(
+        scope,
+        doc,
+        parsed,
+        parent?.id,
+        cut?.filter(({ link }) => link?.ref && chapter?.refs.has(link.ref)),
       );
-    }
-    return items;
+    });
   }
 
   async function detail(scope: Scope, doc: VisibleDocument): Promise<WritingCommentThread> {
@@ -147,10 +162,9 @@ export function writingReads(deps: {
     const candidates = new Map(
       (await reader.files(scope.destination, scope.listId, owner)).map((doc) => [doc.id, doc]),
     );
-    for (const id of links.keys()) {
-      if (candidates.has(id)) continue;
-      const doc = await access.find(scope, id);
-      if (doc && isWritingComment(doc)) candidates.set(id, doc);
+    const extraIds = [...links.keys()].filter((id) => !candidates.has(id));
+    for (const doc of await Promise.all(extraIds.map((id) => access.find(scope, id)))) {
+      if (doc && isWritingComment(doc)) candidates.set(doc.id, doc);
     }
     const docs = (
       await Promise.all(
@@ -160,23 +174,26 @@ export function writingReads(deps: {
       )
     ).filter((doc) => doc !== null);
     const chapters = await reader.chapters(scope.destination, docs, { document: owner, links });
-    const items: WritingCommentThread[] = [];
-    for (const doc of docs) {
-      if (chapters.get(doc.id)?.documentId !== owner.id) continue;
-      const parsed = await markdown(scope, doc.id);
-      if (matches(status, parsed))
-        items.push(thread(scope, doc, parsed, owner.id, runs.get(doc.id)));
-    }
+    const owned = docs.filter((doc) => chapters.get(doc.id)?.documentId === owner.id);
+    const parsedList = await Promise.all(owned.map((doc) => markdown(scope, doc.id)));
+    const items = owned.flatMap((doc, i) => {
+      const parsed = parsedList[i];
+      return matches(status, parsed)
+        ? [thread(scope, doc, parsed, owner.id, runs.get(doc.id))]
+        : [];
+    });
 
     return items.sort((a, b) => a.commentDocumentId.localeCompare(b.commentDocumentId));
   }
 
   async function listWriting(scope: Scope, owner?: VisibleDocument, status?: StatusFilter) {
     if (owner) return listChapter(scope, owner, status);
-    const docs = [];
-    for (const doc of await reader.files(scope.destination, scope.listId)) {
-      if (await access.check(scope, doc.id, false)) docs.push(doc);
-    }
+    const all = await reader.files(scope.destination, scope.listId);
+    const docs = (
+      await Promise.all(
+        all.map(async (doc) => ((await access.check(scope, doc.id, false)) ? doc : null)),
+      )
+    ).filter((doc) => doc !== null);
     return threads(scope, docs, status);
   }
 
