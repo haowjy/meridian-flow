@@ -1,30 +1,18 @@
+import { t } from "@lingui/core/macro";
 import type { WorkReceipt } from "@meridian/contracts/works";
-import { i18n } from "@/lib/i18n";
 import type { OwnerNames } from "./document-display-name";
 
 export function workReceiptLine(receipt: WorkReceipt, names?: OwnerNames): string {
   const name = names?.({ kind: "work-id", workId: receipt.workId }) ?? receipt.workName;
   switch (receipt.operation) {
-    case "create": {
-      const values = { name };
-      return i18n._("workReceipt.created", values, { message: "Created Work {name}" });
-    }
-    case "update": {
-      const values = { name };
+    case "create":
+      return t`Created Work ${name}`;
+    case "update":
       if (receipt.before?.archived !== receipt.after?.archived) {
-        return receipt.after?.archived
-          ? i18n._("workReceipt.archived", values, { message: "Archived Work {name}" })
-          : i18n._("workReceipt.unarchived", values, { message: "Unarchived Work {name}" });
+        return receipt.after?.archived ? t`Archived Work ${name}` : t`Unarchived Work ${name}`;
       }
-      return receipt.changed
-        ? i18n._("workReceipt.updated", values, { message: "Updated Work {name}" })
-        : i18n._("workReceipt.upToDate", values, {
-            message: "Work {name} was already up to date",
-          });
-    }
-    case "delete": {
-      const values = { name };
-      return i18n._("workReceipt.deleted", values, { message: "Deleted Work {name}" });
-    }
+      return receipt.changed ? t`Updated Work ${name}` : t`Work ${name} was already up to date`;
+    case "delete":
+      return t`Deleted Work ${name}`;
   }
 }

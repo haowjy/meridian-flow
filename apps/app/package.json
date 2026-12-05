@@ -15,12 +15,12 @@
     "test:e2e:chat-smoke": "playwright test -c e2e/playwright.chat-smoke.config.ts",
     "test:e2e:mobile-shell": "playwright test -c e2e/playwright.mobile-shell.config.ts",
     "verify:process-disclosure": "bun e2e/verify-process-disclosure.mts",
-    "lingui:extract": "lingui extract",
-    "lingui:compile": "lingui compile",
+    "i18n:sync": "lingui extract",
     "bench:markdown": "tsc --noEmit -p bench/tsconfig.json && tsx bench/markdown.mts"
   },
   "dependencies": {
     "@lingui/core": "^6.12.0",
+    "@lingui/message-utils": "^6.12.0",
     "@lingui/react": "^6.12.0",
     "@meridian-flow/mars-schema": "catalog:",
     "@meridian-flow/runtime": "catalog:",
