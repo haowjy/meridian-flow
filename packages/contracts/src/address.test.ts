@@ -1,13 +1,39 @@
 import {
+  classifyDocumentKind,
   formatAddress,
+  hiddenEntry,
   type Mount,
   mountMode,
   parseToolAddress,
   resolveHref,
   sameMount,
   spellHref,
+  visibleMountedPath,
 } from "@meridian/contracts/address";
 import { expect, it } from "vitest";
+
+it.each([
+  ["../Arc 1/Ch 1.md", false, "document"],
+  ["/./manuscript/Arc 1/.context/ash-salt.md", true, "note"],
+  ["../Arc 1/.comments/pacing.md", true, "comment"],
+  ["/.comments/root.md", true, "comment"],
+  ["~/.context~ab12/notes.md~abc1", true, "note"],
+  [".context/nested/.comments~ab12/a.md", true, "comment"],
+  ["~/Arc 1/.private/draft.md", true, "document"],
+  ["/Arc 1/.contextual/notes.md", true, "document"],
+])("classifies the document path %s", (path, hidden, kind) => {
+  expect(hiddenEntry(path)).toBe(hidden);
+  expect(classifyDocumentKind(path)).toBe(kind);
+});
+
+it("treats only top-level control folders as inaccessible through a mount", () => {
+  expect(visibleMountedPath(".meridian/file.md")).toBe(false);
+  expect(visibleMountedPath(".mars~ab12/file.md")).toBe(false);
+  expect(visibleMountedPath(".agents/file.md")).toBe(false);
+  expect(visibleMountedPath(".context/file.md")).toBe(true);
+  expect(visibleMountedPath(".comments/file.md")).toBe(true);
+  expect(visibleMountedPath("nested/.meridian/file.md")).toBe(true);
+});
 
 it.each([
   [

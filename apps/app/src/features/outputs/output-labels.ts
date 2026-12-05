@@ -1,5 +1,5 @@
 import { t } from "@lingui/core/macro";
-import type { OutputAccess, OutputCommentStatus, OutputKind } from "@meridian/contracts/outputs";
+import type { OutputAccess, OutputKind } from "@meridian/contracts/outputs";
 
 export const OUTPUT_KINDS: readonly OutputKind[] = [
   "review",
@@ -90,15 +90,6 @@ export function outputAccessLabel(access: OutputAccess): string {
       return t`Unlisted`;
     case "invite-only":
       return t`Invite-only`;
-  }
-}
-
-export function outputCommentStatusLabel(status: OutputCommentStatus): string {
-  switch (status) {
-    case "open":
-      return t`Open`;
-    case "resolved":
-      return t`Resolved`;
   }
 }
 

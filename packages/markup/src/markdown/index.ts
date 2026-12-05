@@ -4,6 +4,7 @@ import type { PluggableList } from "unified";
 import { createMarkupCodec } from "../codec.js";
 import { demoteAutolinks } from "../helpers.js";
 import type { BlockCodec, MarkCodec, MarkupPlugin } from "../types.js";
+import { frontmatterCodec } from "./blocks/frontmatter.js";
 import {
   codeBlockCodec,
   hardBreakCodec,
@@ -23,6 +24,7 @@ import {
 } from "./marks/index.js";
 
 export const markdownBlockCodecs: readonly BlockCodec[] = [
+  frontmatterCodec,
   tableCodec,
   paragraphCodec,
   codeBlockCodec,

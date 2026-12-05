@@ -434,6 +434,65 @@
   box-shadow: inset 0 -2px 0 0 color-mix(in oklab, var(--color-warning) 60%, transparent);
 }
 
+/* 3-way Markdown link rendering: comment highlights (.comments/) & in-context notes (.context/) */
+.meridian-editor .ProseMirror a[data-link-kind="comment"] {
+  color: inherit;
+  text-decoration: none;
+  cursor: text;
+  border-radius: var(--radius-sm);
+  transition:
+    background-color var(--default-transition-duration) ease,
+    box-shadow var(--default-transition-duration) ease;
+}
+
+.meridian-editor .ProseMirror a[data-link-kind="comment"][data-comment-status="open"] {
+  background: var(--color-comment-bg);
+  padding-block: 0.0625rem;
+}
+
+.meridian-editor
+  .ProseMirror
+  a[data-link-kind="comment"][data-comment-status="open"][data-comment-active="true"] {
+  background: var(--color-comment-bg-active);
+}
+
+/* Temporary A/B highlight variant (B); delete once the owner picks a treatment. */
+.meridian-editor-shell[data-comment-highlight="b"]
+  .meridian-editor
+  .ProseMirror
+  a[data-link-kind="comment"][data-comment-status="open"] {
+  background: transparent;
+  box-shadow: inset 0 -2px 0 color-mix(in oklab, var(--color-comment-underline) 75%, transparent);
+}
+
+.meridian-editor-shell[data-comment-highlight="b"]
+  .meridian-editor
+  .ProseMirror
+  a[data-link-kind="comment"][data-comment-status="open"][data-comment-active="true"] {
+  background: var(--color-comment-bg);
+  box-shadow: inset 0 -2px 0 var(--color-comment-underline);
+}
+
+.meridian-editor .ProseMirror a[data-link-kind="comment"][data-comment-status="resolved"],
+.meridian-editor .ProseMirror a[data-link-kind="comment"][data-comment-status="gone"] {
+  background: transparent;
+  box-shadow: none;
+}
+
+.meridian-editor .ProseMirror a[data-link-kind="note"] {
+  color: inherit;
+  text-decoration: none;
+  border-bottom: 1.5px dotted var(--color-note-underline);
+  padding: 0 0.0625rem 0.0625rem;
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+  transition: background-color var(--default-transition-duration) ease;
+}
+
+.meridian-editor .ProseMirror a[data-link-kind="note"]:hover {
+  background: var(--color-note-tint);
+}
+
 .meridian-collab-selection {
   background: color-mix(in oklab, var(--caret-color, var(--color-primary)) 20%, transparent);
 }

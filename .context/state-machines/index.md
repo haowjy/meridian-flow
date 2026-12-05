@@ -74,6 +74,7 @@ have it:
 | Draft paragraph text | Whether a draft paragraph reads Live or its own text doc | [document model](../../packages/document-model/.context/state-machines.md) |
 | Discarded change | A change held by a Discard record until Undo, an unread draft write, or fork retirement | [document model](../../packages/document-model/.context/state-machines.md#discarded-changes) |
 | Review changes | Whether a draft page reviews its changes, against what, and the change in focus | [features/draft-review](../../apps/app/src/features/draft-review/.context/state-machines.md) |
+| Writing comment attachment | Whether chapter text in the selected view links to the comment | [comments](../../apps/server/server/domains/comments/.context/CONTEXT.md) |
 | A press's Undo | One Apply or Discard: sent, in force, being undone or ended; its result notice and the editor share Undo | [features/draft-review](../../apps/app/src/features/draft-review/.context/state-machines.md#a-presss-undo) |
 | A reply’s Undo and Redo | The card names one Undo across Live and drafts; the stored command ID lets reloads offer Redo | [features/draft-review](../../apps/app/src/features/draft-review/.context/state-machines.md#a-replys-undo-and-redo) |
 | Package Save word | What the last Save or Undo of one Agent package says where its state shows | [features/agents](../../apps/app/src/features/agents/.context/state-machines.md) |

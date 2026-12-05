@@ -37,6 +37,9 @@ export interface CopySourceFile {
   hasPreview: boolean;
   metadata?: Pick<DocumentCreationMetadata, "properties" | "aliases">;
   copyId?: string;
+  ownedComments?: CopySourceFile[];
+  commentOwnerId?: string;
+  writingComment?: DocumentCreationMetadata["writingComment"];
 }
 
 export interface CopySourceFolder {
@@ -46,6 +49,7 @@ export interface CopySourceFolder {
   folderId: string;
   name: string;
   children: CopySourceEntry[];
+  implicit?: true;
   copyId?: string;
 }
 
@@ -94,6 +98,7 @@ export type PlannedCopyNode = PlannedCopyFolder | PlannedCopyFile;
 export interface CopyPlan {
   dir: readonly string[];
   roots: readonly PlannedCopyNode[];
+  comments?: readonly PlannedCopyFile[];
   /** Every identity this copy creates, old→new: complete before the first bind. */
   map: CopyIdentityMap;
   documents: readonly PlannedCopyFile[];

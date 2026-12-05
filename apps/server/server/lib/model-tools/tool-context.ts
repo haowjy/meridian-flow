@@ -24,6 +24,7 @@ import type {
   DocumentProjectionRefresher,
   ModelEvidence,
 } from "../../domains/collab/index.js";
+import type { Comments } from "../../domains/comments/index.js";
 import {
   contextPortForThread,
   resolveRetainedThreadContext,
@@ -58,6 +59,7 @@ import type { DocumentTrash } from "../../domains/tree/ports/document-trash.js";
 import { agentPrincipal } from "./file-access.js";
 
 export interface ToolWiringDeps {
+  comments: Comments;
   documentView: DocumentView;
   threads: ThreadRepository;
   contextPorts: UnifiedContextPortFactory;

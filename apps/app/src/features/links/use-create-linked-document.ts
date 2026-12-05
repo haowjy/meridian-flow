@@ -2,7 +2,7 @@ import { parseToolAddress } from "@meridian/contracts/address";
 import { validateContextEntryName } from "@meridian/contracts/context-entry-validation";
 import { sourcePathOf } from "@meridian/contracts/protocol";
 import { useCallback, useState } from "react";
-import { useProjectTreeViews } from "@/client/query/useProjectTree";
+import { type TreeViewResult, useProjectTreeViews } from "@/client/query/useProjectTree";
 import { useTreeActions } from "@/client/query/useTreeActions";
 import {
   type CreatableLinkScheme,
@@ -10,7 +10,7 @@ import {
   linkedDocumentName,
 } from "@/core/editor/links";
 import { makeFolders, type TreeActions } from "@/core/project-tree/tree-actions";
-import { useTreeVersion } from "@/core/project-tree/tree-version";
+import { type TreeVersion, useTreeVersion } from "@/core/project-tree/tree-version";
 import type { TreeView } from "@/core/project-tree/tree-view";
 
 const CREATABLE_LINK_SCHEMES = ["space", "home"] as const satisfies readonly CreatableLinkScheme[];
@@ -40,14 +40,20 @@ export function linkCreationTarget(address: string | null): LinkCreationTarget |
 export type CreateLinkedDocument = {
   create(target: LinkCreationTarget): { node: string; path: string } | null;
   failed: boolean;
+  trees: Record<CreatableLinkScheme, TreeViewResult>;
 };
 
-export function useCreateLinkedDocument(projectId: string | null): CreateLinkedDocument {
+export function useCreateLinkedDocument(
+  projectId: string | null,
+  version?: TreeVersion,
+): CreateLinkedDocument {
+  const shown = useTreeVersion();
+  const acting = version ?? shown;
   const trees = useProjectTreeViews(projectId ?? "", CREATABLE_LINK_SCHEMES, {
     enabled: projectId !== null,
-    version: useTreeVersion(),
+    version: acting,
   });
-  const projectActions = useTreeActions({ kind: "project", projectId });
+  const projectActions = useTreeActions({ kind: "project", projectId }, acting);
   const accountActions = useTreeActions({ kind: "account" });
   const [failed, setFailed] = useState(false);
 
@@ -62,7 +68,7 @@ export function useCreateLinkedDocument(projectId: string | null): CreateLinkedD
     [accountActions, projectActions, trees],
   );
 
-  return { create, failed };
+  return { create, failed, trees };
 }
 
 function createAt(

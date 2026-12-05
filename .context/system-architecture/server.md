@@ -1,6 +1,6 @@
 # Server
 
-One Nitro process. Its 19 domains are grouped by the writer work they serve, and a group opens a
+One Nitro process. Its 20 domains are grouped by the writer work they serve, and a group opens a
 page of its domains. Follow the numbers for one chat turn: the message arrives (1), a route admits
 it (2), conversation asks the model for a reply (3), the model's tool calls read and edit documents
 (4), the edit is saved in Postgres (5), and the reply (6) and the edit (7) stream back to the

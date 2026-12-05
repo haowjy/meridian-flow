@@ -85,7 +85,7 @@ export async function openHarness(url: string) {
   const shape = shapeSchemaOf(schema);
   const rooms = createPostgresDocumentRooms({
     db,
-    shape,
+    schema,
     eventSink: createNoopEventSink(),
     schemaVersion: packCollabSchemaVersion(COLLAB_SCHEMA_VERSION),
   });

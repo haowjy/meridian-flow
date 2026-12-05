@@ -3,6 +3,7 @@ import {
   createSkillToolRegistrations,
   type ToolRegistration,
 } from "../../domains/runtime/index.js";
+import { createCommentHandler } from "./comment-tool.js";
 import { createReadHandler, createWriteHandler } from "./document-tools.js";
 import { createGrepHandler } from "./grep-handler.js";
 import { createLsHandler } from "./listing-tools.js";
@@ -19,6 +20,7 @@ export function createModelToolRegistrations(deps: ToolWiringDeps): ToolRegistra
       read: createReadHandler(deps),
       write: createWriteHandler(deps),
       work: createWorkHandler(deps),
+      comment: createCommentHandler(deps),
       ls: createLsHandler(deps),
       grep: createGrepHandler(deps),
     }),

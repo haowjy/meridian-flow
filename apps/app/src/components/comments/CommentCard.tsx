@@ -1,0 +1,328 @@
+import { t } from "@lingui/core/macro";
+import { Trans } from "@lingui/react/macro";
+import { Bot, Check, Trash2, X } from "lucide-react";
+import { type KeyboardEvent, type MouseEvent, useEffect, useRef, useState } from "react";
+import { Button } from "@/components/ui/button";
+import { Chip } from "@/components/ui/chip";
+import { IconButton } from "@/components/ui/icon-button";
+import { role } from "@/components/ui/roles";
+import { formatRelativeTime } from "@/lib/date-groups";
+import { cn } from "@/lib/utils";
+
+export type CommentCardReply = {
+  id?: string;
+  author: string;
+  authorIsAi?: boolean;
+  createdAt?: string | null;
+  body: string;
+};
+
+export type CommentCardProps = {
+  author: string;
+  authorIsAi?: boolean;
+  createdAt?: string | null;
+  now?: number;
+  subtitle?: string | null;
+  status: "open" | "resolved";
+  quote?: string | null;
+  body: string;
+  replies?: readonly CommentCardReply[];
+  active?: boolean;
+  compact?: boolean;
+  isPending?: boolean;
+  onReply?: (body: string) => Promise<void> | void;
+  onToggleStatus?: () => void;
+  onDelete?: () => void;
+  onClose?: () => void;
+  onClick?: (event: MouseEvent<HTMLElement>) => void;
+  onMouseEnter?: () => void;
+  onMouseLeave?: () => void;
+  className?: string;
+};
+
+function formatCommentTime(value: string | null | undefined, now?: number): string | null {
+  if (!value) return null;
+  const trimmed = value.trim();
+  if (!trimmed) return null;
+  // Front matter dates are YYYY-MM-DD without time; show as-is rather than midnight relative time.
+  if (/^\d{4}-\d{2}-\d{2}$/.test(trimmed)) return trimmed;
+  const parsed = Date.parse(trimmed);
+  if (Number.isNaN(parsed)) return trimmed;
+  return formatRelativeTime(trimmed, now ?? Date.now());
+}
+
+export function CommentCard({
+  author,
+  authorIsAi = false,
+  createdAt,
+  now,
+  subtitle,
+  status,
+  quote,
+  body,
+  replies = [],
+  active = false,
+  compact = false,
+  isPending = false,
+  onReply,
+  onToggleStatus,
+  onDelete,
+  onClose,
+  onClick,
+  onMouseEnter,
+  onMouseLeave,
+  className,
+}: CommentCardProps) {
+  const [replyDraft, setReplyDraft] = useState("");
+  const [replyOpen, setReplyOpen] = useState(false);
+  const [submitting, setSubmitting] = useState(false);
+  const replyInputRef = useRef<HTMLTextAreaElement | null>(null);
+
+  useEffect(() => {
+    if (replyOpen) replyInputRef.current?.focus();
+  }, [replyOpen]);
+
+  const timeLabel = formatCommentTime(createdAt, now);
+  const showStatusChip = !compact;
+  const statusLabel = status === "open" ? t`Open` : t`Resolved`;
+
+  const submitReply = async () => {
+    const trimmed = replyDraft.trim();
+    if (!trimmed || !onReply || submitting) return;
+    setSubmitting(true);
+    try {
+      await onReply(trimmed);
+      setReplyDraft("");
+      setReplyOpen(false);
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const handleReplyKeyDown = (event: KeyboardEvent<HTMLTextAreaElement>) => {
+    if ((event.metaKey || event.ctrlKey) && event.key === "Enter") {
+      event.preventDefault();
+      void submitReply();
+    } else if (event.key === "Escape") {
+      event.stopPropagation();
+      setReplyOpen(false);
+    }
+  };
+
+  const interactive = Boolean(onClick || onReply);
+  const handleCardClick = interactive
+    ? (event: MouseEvent<HTMLElement>) => {
+        if (event.target instanceof Element && event.target.closest("button, textarea, input, a")) {
+          return;
+        }
+        if (onReply) setReplyOpen(true);
+        onClick?.(event);
+      }
+    : undefined;
+
+  return (
+    <article
+      data-comment-card=""
+      data-active={active ? "true" : undefined}
+      onClick={handleCardClick}
+      onKeyDown={
+        interactive
+          ? (event) => {
+              if (event.target !== event.currentTarget) return;
+              if (event.key === "Enter" || event.key === " ") {
+                event.preventDefault();
+                if (onReply) setReplyOpen(true);
+                onClick?.(event as unknown as MouseEvent<HTMLElement>);
+              }
+            }
+          : undefined
+      }
+      onMouseEnter={onMouseEnter}
+      onMouseLeave={onMouseLeave}
+      className={cn(
+        "flex flex-col rounded-lg border bg-card transition-colors",
+        compact ? "gap-2 p-3 shadow-raise" : "gap-2.5 bg-background p-4",
+        active ? "border-foreground/25 shadow-float" : "border-border-subtle",
+        interactive && "cursor-pointer hover:border-border",
+        className,
+      )}
+    >
+      <div className="flex items-start justify-between gap-2">
+        <div className="flex min-w-0 flex-wrap items-baseline gap-x-2 gap-y-0.5">
+          <span className="inline-flex min-w-0 items-center gap-1.5">
+            {authorIsAi ? (
+              <Bot
+                data-comment-author-ai=""
+                className="size-3.5 shrink-0 text-muted-foreground"
+                aria-hidden
+              />
+            ) : null}
+            <span
+              className={cn(
+                "truncate font-medium text-foreground",
+                compact ? "text-xs" : "text-sm",
+              )}
+            >
+              {author}
+            </span>
+          </span>
+          {subtitle ? <span className={role.rowSecondary}>{subtitle}</span> : null}
+          {timeLabel ? (
+            <span suppressHydrationWarning className={role.rowSecondary}>
+              {timeLabel}
+            </span>
+          ) : null}
+          {showStatusChip ? (
+            <Chip kind="state" tone={status === "open" ? "jade" : "neutral"}>
+              {statusLabel}
+            </Chip>
+          ) : null}
+        </div>
+
+        <div className="flex shrink-0 items-center gap-0.5">
+          {onToggleStatus ? (
+            compact && status === "open" ? (
+              <IconButton
+                size="xs"
+                label={t`Resolve comment`}
+                disabled={isPending}
+                onClick={onToggleStatus}
+              >
+                <Check className="size-3.5" aria-hidden />
+              </IconButton>
+            ) : (
+              <Button
+                type="button"
+                size="xs"
+                variant="quiet"
+                disabled={isPending}
+                onClick={onToggleStatus}
+              >
+                {status === "open" ? <Trans>Resolve</Trans> : <Trans>Reopen</Trans>}
+              </Button>
+            )
+          ) : null}
+          {onDelete ? (
+            <IconButton size="xs" label={t`Delete comment`} disabled={isPending} onClick={onDelete}>
+              <Trash2 className="size-3.5" aria-hidden />
+            </IconButton>
+          ) : null}
+          {onClose ? (
+            <IconButton size="xs" label={t`Close`} onClick={onClose}>
+              <X className="size-3.5" aria-hidden />
+            </IconButton>
+          ) : null}
+        </div>
+      </div>
+
+      {quote ? (
+        <blockquote
+          className={cn(
+            "border-l-2 border-border pl-2.5 italic text-muted-foreground",
+            compact ? "line-clamp-2 text-xs" : "text-sm",
+          )}
+        >
+          “{quote}”
+        </blockquote>
+      ) : null}
+
+      <p
+        className={cn(
+          "whitespace-pre-wrap text-foreground",
+          compact ? "text-xs leading-relaxed" : "text-sm",
+        )}
+      >
+        {body}
+      </p>
+
+      {replies.length > 0 ? (
+        <div className="flex flex-col gap-2 border-l border-border-subtle pl-3">
+          {replies.map((reply, index) => {
+            const replyTime = formatCommentTime(reply.createdAt, now);
+            return (
+              <div key={reply.id ?? `${reply.author}-${index}`} className="flex flex-col gap-0.5">
+                <div className="flex min-w-0 flex-wrap items-baseline gap-x-2">
+                  <span className="inline-flex min-w-0 items-center gap-1.5">
+                    {reply.authorIsAi ? (
+                      <Bot
+                        data-comment-author-ai=""
+                        className="size-3.5 shrink-0 text-muted-foreground"
+                        aria-hidden
+                      />
+                    ) : null}
+                    <span className="truncate text-xs font-medium text-foreground">
+                      {reply.author}
+                    </span>
+                  </span>
+                  {replyTime ? (
+                    <span suppressHydrationWarning className={role.rowSecondary}>
+                      {replyTime}
+                    </span>
+                  ) : null}
+                </div>
+                <p
+                  className={cn(
+                    "whitespace-pre-wrap text-foreground",
+                    compact ? "text-xs leading-relaxed" : "text-sm",
+                  )}
+                >
+                  {reply.body}
+                </p>
+              </div>
+            );
+          })}
+        </div>
+      ) : null}
+
+      {onReply ? (
+        <div>
+          {replyOpen ? (
+            <div className="flex flex-col gap-1.5 pt-1">
+              <textarea
+                ref={replyInputRef}
+                rows={2}
+                value={replyDraft}
+                onChange={(event) => setReplyDraft(event.target.value)}
+                onKeyDown={handleReplyKeyDown}
+                placeholder={t`Write a reply…`}
+                disabled={submitting}
+                className="w-full resize-none rounded-md border border-border-subtle bg-paper px-2.5 py-1.5 text-xs text-foreground placeholder:text-muted-foreground focus:border-focus focus:outline-none"
+              />
+              <div className="flex items-center justify-end gap-1.5">
+                <Button
+                  type="button"
+                  size="xs"
+                  variant="quiet"
+                  disabled={submitting}
+                  onClick={() => {
+                    setReplyOpen(false);
+                    setReplyDraft("");
+                  }}
+                >
+                  <Trans>Cancel</Trans>
+                </Button>
+                <Button
+                  type="button"
+                  size="xs"
+                  variant="default"
+                  disabled={submitting || !replyDraft.trim()}
+                  onClick={() => void submitReply()}
+                >
+                  <Trans>Reply</Trans>
+                </Button>
+              </div>
+            </div>
+          ) : (
+            <button
+              type="button"
+              onClick={() => setReplyOpen(true)}
+              className="text-xs font-medium text-muted-foreground transition-colors hover:text-foreground"
+            >
+              <Trans>Reply</Trans>
+            </button>
+          )}
+        </div>
+      ) : null}
+    </article>
+  );
+}

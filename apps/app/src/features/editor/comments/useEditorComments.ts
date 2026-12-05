@@ -1,0 +1,139 @@
+import { t } from "@lingui/core/macro";
+import { classifyDocumentKind } from "@meridian/contracts/address";
+import type { RemoveCommentResult } from "@meridian/contracts/comments";
+import type { Editor } from "@tiptap/core";
+import { type RefObject, useCallback, useEffect, useMemo, useState } from "react";
+import { useDocumentComments, useRestoreComment } from "@/client/query/useComments";
+import { useSpaceRole } from "@/client/query/useSpaceSharing";
+import { notifyFailure } from "@/components/app/failure-toast";
+import { resolveLinkDraft } from "@/core/editor/links";
+import type { EditorCommentActions, NotePickerRequest } from "./comment-actions-context";
+import {
+  type CapturedCommentSelection,
+  captureCommentSelection,
+  noteFolderForHolder,
+} from "./selection-range";
+
+export function useEditorComments({
+  editor,
+  scrollRef,
+  projectId,
+  documentId,
+  draftId,
+  holderUri,
+  editable,
+  active,
+  schemaType,
+}: {
+  editor: Editor | null;
+  scrollRef: RefObject<HTMLDivElement | null>;
+  projectId: string | null;
+  documentId: string;
+  draftId: string | null;
+  holderUri: string | null;
+  editable: boolean;
+  active: boolean;
+  schemaType: string;
+}) {
+  const scope = useMemo(
+    () => ({ projectId: projectId ?? "", documentId, draftId }),
+    [projectId, documentId, draftId],
+  );
+  const isDocument = schemaType === "document" && Boolean(projectId);
+  const hasCommentSurface = isDocument && classifyDocumentKind(holderUri ?? "") !== "comment";
+  const { canCommentSpace } = useSpaceRole(scope.projectId);
+  const canComment = hasCommentSurface && canCommentSpace;
+  const noteFolder = useMemo(() => noteFolderForHolder(holderUri), [holderUri]);
+  const canAttachNote = isDocument && editable && noteFolder !== null;
+  const comments = useDocumentComments(scope, hasCommentSurface && active);
+  const restore = useRestoreComment(scope);
+  const [deleted, setDeleted] = useState<RemoveCommentResult | null>(null);
+  const [composer, setComposer] = useState<CapturedCommentSelection | null>(null);
+  const hasOpenComments = useMemo(
+    () => hasCommentSurface && comments.some((item) => item.status === "open"),
+    [hasCommentSurface, comments],
+  );
+
+  const [notePicker, setNotePicker] = useState<NotePickerRequest | null>(null);
+  const closeNotePicker = useCallback(() => setNotePicker(null), []);
+
+  const openCommentComposer = useCallback(() => {
+    if (composer || !canComment || !editor || editor.isDestroyed) return;
+    setComposer(captureCommentSelection(editor, scrollRef.current));
+  }, [canComment, composer, editor, scrollRef]);
+
+  const attachNote = useCallback(() => {
+    if (!canAttachNote || !editor || editor.isDestroyed || !noteFolder) return;
+    const draft = resolveLinkDraft(editor);
+    const { left, bottom } = editor.view.coordsAtPos(draft.from);
+    setNotePicker({ draft, at: { x: left, y: bottom }, folder: noteFolder });
+  }, [canAttachNote, editor, noteFolder]);
+
+  // Keyboard shortcut: Cmd+Opt+M (macOS) / Ctrl+Alt+M (Windows/Linux) opens comment composer.
+  useEffect(() => {
+    if (!active || !canComment || !editor || editor.isDestroyed) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (
+        (event.metaKey || event.ctrlKey) &&
+        event.altKey &&
+        !event.shiftKey &&
+        event.code === "KeyM"
+      ) {
+        event.preventDefault();
+        openCommentComposer();
+      }
+    };
+    const dom = editor.view.dom;
+    dom.addEventListener("keydown", onKeyDown);
+    return () => dom.removeEventListener("keydown", onKeyDown);
+  }, [active, canComment, editor, openCommentComposer]);
+
+  // Clear composer when switching documents.
+  useEffect(() => {
+    setComposer(null);
+    setDeleted(null);
+  }, [scope]);
+
+  useEffect(() => {
+    closeNotePicker();
+  }, [active, closeNotePicker, holderUri, scope]);
+
+  const actions = useMemo<EditorCommentActions>(
+    () => ({
+      canComment,
+      canAttachNote,
+      openCommentComposer,
+      attachNote,
+      notePicker,
+      closeNotePicker,
+    }),
+    [canComment, canAttachNote, openCommentComposer, attachNote, notePicker, closeNotePicker],
+  );
+
+  return {
+    scope,
+    deleted,
+    setDeleted,
+    undoPending: restore.isPending,
+    undoDelete: async () => {
+      if (!deleted) return;
+      try {
+        await restore.mutateAsync(deleted);
+        setDeleted((current) => (current === deleted ? null : current));
+      } catch (error) {
+        notifyFailure({
+          key: `comment-restore:${deleted.commentDocumentId}`,
+          title: t`Couldn't restore`,
+          detail: error,
+        });
+      }
+    },
+    hasCommentSurface,
+    hasOpenComments,
+    canComment,
+    comments,
+    composer,
+    closeComposer: useCallback(() => setComposer(null), []),
+    actions,
+  };
+}

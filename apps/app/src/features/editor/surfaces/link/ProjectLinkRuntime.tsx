@@ -25,10 +25,11 @@ import { useLinkPlacement } from "@/features/project/review-launch";
 import { useOpenContextRoute } from "@/features/project/routing/ProjectNavigationContext";
 import { useOptionalOpenProjectFolder } from "@/features/project/side/SideView";
 
-import { useEditorScope } from "../../editor-scope";
+import { type EditorScope, useEditorScope } from "../../editor-scope";
 
-export function useEditorLinkDestination(): LinkDestination {
-  const { projectId, workId, draftId, mountAlias } = useEditorScope();
+export function useEditorLinkDestination(scope?: EditorScope): LinkDestination {
+  const contextScope = useEditorScope();
+  const { projectId, workId, draftId, mountAlias } = scope ?? contextScope;
   const consumingProject = useProjectDocumentNavigationProjectId();
   const openDocument = useOpenProjectDocument(
     (mountAlias ? consumingProject : projectId) ?? undefined,

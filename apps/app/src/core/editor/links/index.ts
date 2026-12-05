@@ -1,3 +1,11 @@
+export {
+  type CommentClickHandler,
+  type CommentDisplayStore,
+  classifyLinkKind,
+  commentDocumentIdOf,
+  createCommentDisplayStore,
+  type EditorLinkKind,
+} from "./comment-display";
 export { followLinkFrom, LinkSurfaceExtension, openLinkForm } from "./LinkSurfaceExtension";
 export {
   type CreatableLinkScheme,
@@ -67,6 +75,7 @@ export {
   pictureKeyOfNode,
 } from "./link-resolution";
 export {
+  getCommentDisplay,
   getLinkAnswerCache,
   getLinkSurface,
   type MountedLinks,

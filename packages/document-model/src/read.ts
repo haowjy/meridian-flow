@@ -47,7 +47,7 @@ const derivedEmpty = (parent: BlockId | null): ShapeBlock => ({
  * The unstored empty paragraph rule, for writers: if `id` is the empty paragraph this read shows
  * in an empty fillable container (or document), the parent it shows in (null: the document);
  * otherwise undefined. A writer that puts anything into it (text, attributes) stores a new
- * paragraph under this parent with a fresh id; a block placed after it is placed first.
+ * paragraph under this parent with a fresh id.
  */
 export function derivedEmptyParent(
   view: StructureView,
@@ -58,8 +58,22 @@ export function derivedEmptyParent(
   if (parent === undefined || view.shown.has(id)) return undefined;
   if (parent !== null && !view.shown.has(parent)) return undefined;
   const node = parent === null ? shape.root : view.node(parent);
-  if (node === undefined || !shape.node(node)?.fillable) return undefined;
-  return view.children(parent).length === 0 ? parent : undefined;
+  if (node === undefined) return undefined;
+  const children = view.children(parent);
+  return needsParagraph(
+    shape.node(node),
+    children.length,
+    children[0] === undefined ? undefined : view.node(children[0]),
+  )
+    ? parent
+    : undefined;
+}
+
+function needsParagraph(rule: NodeRule | undefined, count: number, first: string | undefined) {
+  return (
+    rule?.fillable &&
+    (count === 0 || (count === 1 && first !== undefined && rule.needsParagraphAfter?.(first)))
+  );
 }
 
 export function isDerivedEmpty(block: ShapeBlock, parent: BlockId | null): boolean {
@@ -73,15 +87,15 @@ export function isDerivedEmpty(block: ShapeBlock, parent: BlockId | null): boole
 }
 
 /**
- * The blocks of a child list that are stored: all of them, unless the list is only the unstored
- * empty paragraph a reader shows in an empty container. Anything else under a placeholder id (the
- * paragraph typed in, or beside a sibling after Enter) the writer gave a fresh id first.
+ * A derived paragraph fills a required empty body but is not stored. Writers assign a fresh id
+ * when it becomes content.
  */
 export function storedOf(
   list: readonly ShapeBlock[],
   parent: BlockId | null,
 ): readonly ShapeBlock[] {
-  return list.length === 1 && isDerivedEmpty(list[0], parent) ? [] : list;
+  const last = list.at(-1);
+  return last && isDerivedEmpty(last, parent) ? list.slice(0, -1) : list;
 }
 
 export interface ReadSince {
@@ -140,13 +154,13 @@ function readBlocks(docs: RoomDocs, view: StructureView, since?: ReadSince): Sha
       };
     }
     const children = view.children(id).map(one);
-    if (children.length === 0 && rule.fillable)
+    if (needsParagraph(rule, children.length, children[0]?.node))
       children.push(emptyParagraph(id, was?.kind === "container" ? was.children : undefined));
     if (same && was.kind === "container" && sameList(was.children, children)) return was;
     return { kind: "container", id, node, attrs, children };
   };
   const blocks = view.children(null).map(one);
-  if (blocks.length === 0 && shape.node(shape.root)?.fillable)
+  if (needsParagraph(shape.node(shape.root), blocks.length, blocks[0]?.node))
     blocks.push(emptyParagraph(null, since?.blocks));
   return blocks;
 }
@@ -168,7 +182,8 @@ function readTexts(docs: RoomDocs, since: ReadSince): ShapeBlock[] {
 }
 
 function emptyParagraph(parent: BlockId | null, was?: readonly ShapeBlock[]): ShapeBlock {
-  return was?.length === 1 && isDerivedEmpty(was[0], parent) ? was[0] : derivedEmpty(parent);
+  const last = was?.at(-1);
+  return last && isDerivedEmpty(last, parent) ? last : derivedEmpty(parent);
 }
 
 function blocksById(blocks: readonly ShapeBlock[]): Map<BlockId, ShapeBlock> {

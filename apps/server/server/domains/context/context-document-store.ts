@@ -1,3 +1,4 @@
+import type { TreeListId } from "@meridian/contracts";
 import type { Database } from "@meridian/database";
 import { works } from "@meridian/database/schema";
 import { and, eq, isNull } from "drizzle-orm";
@@ -11,8 +12,10 @@ import {
 import { confirmScopedEdits } from "../../shared/edit-confirmation.js";
 import type { WriteKeys } from "../../shared/write-keys.js";
 import {
+  createCommentChapters,
   ensureListId,
   listIdOf,
+  type ReadCommentRoom,
   type TreeList,
   type TreeView,
   writeKeysForLists,
@@ -43,6 +46,7 @@ class ListContextDocumentStore implements ContextDocumentStore {
     private readonly findListId: () => Promise<string | null>,
     private readonly writeKeys: WriteKeys,
     private readonly visiblePath?: (path: string) => boolean,
+    private readonly projectId?: string,
   ) {}
 
   private async listStore(): Promise<DrizzleContextDocumentStore> {
@@ -105,6 +109,29 @@ class ListContextDocumentStore implements ContextDocumentStore {
 
   async readSubtree(id: string) {
     return (await this.readableListStore())?.readSubtree(id) ?? null;
+  }
+
+  async ownedComments(view: TreeView, owners: readonly string[], readRoom: ReadCommentRoom) {
+    if (!this.projectId || !owners.length) return [];
+    const listId = await this.existingTreeListId();
+    if (!listId) return [];
+    const reader = createCommentChapters(this.db, readRoom);
+    const comments = await reader.files(view, listId as TreeListId);
+    const chapters = await reader.chapters(view, comments);
+    const wanted = new Set(owners);
+    const found = await Promise.all(
+      comments.flatMap(({ id }) => {
+        const ownerId = chapters.get(id)?.documentId;
+        return ownerId && wanted.has(ownerId)
+          ? [
+              this.findDocumentById(view, id).then((entry) =>
+                entry ? { ...entry, ownerId } : null,
+              ),
+            ]
+          : [];
+      }),
+    );
+    return found.filter((entry) => entry !== null);
   }
 
   async listTree(view: TreeView) {
@@ -174,6 +201,7 @@ export function createContextDocumentStore(
     find,
     writeKeysForLists([list]),
     visiblePath,
+    list.kind === "project" ? list.projectId : undefined,
   );
 }
 

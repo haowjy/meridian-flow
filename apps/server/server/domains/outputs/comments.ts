@@ -5,12 +5,13 @@ import type {
   PublicOutputComment,
 } from "@meridian/contracts/outputs";
 import type { UserId } from "@meridian/contracts/runtime";
-import { outputComments } from "@meridian/database/schema";
-import { and, asc, eq } from "drizzle-orm";
+import { outputComments, outputTargets, projects } from "@meridian/database/schema";
+import { and, asc, eq, or, sql } from "drizzle-orm";
 import { createError } from "nitro/h3";
 import { currentDrizzleDb } from "../../shared/drizzle-transaction.js";
-import type { createAuthorOutputs, OutputScope } from "./author-outputs.js";
-import { type createPublicationReader, outputNotFound } from "./publication.js";
+import { requireSpaceRole } from "../projects/index.js";
+import type { createAuthorOutputs, OutputActor, OutputScope } from "./author-outputs.js";
+import { activeOutputTarget, type createPublicationReader, outputNotFound } from "./publication.js";
 import type { SnapshotDependencies } from "./snapshot-builder.js";
 
 type Comment = typeof outputComments.$inferSelect;
@@ -43,7 +44,47 @@ export function createOutputComments(
       throw createError({ statusCode: 403, message: "Comments are turned off for this output" });
   }
 
+  async function inSpace(
+    scope: OutputActor,
+    filter: { output?: string; target?: string; status?: OutputCommentStatus; documentId?: string },
+  ) {
+    await requireSpaceRole(deps, scope.spaceId, scope.actor, "read");
+    const rows = await tx()
+      .select({ comment: outputComments, output: outputTargets.title })
+      .from(outputComments)
+      .innerJoin(outputTargets, eq(outputTargets.id, outputComments.outputTargetId))
+      .innerJoin(projects, eq(projects.id, outputTargets.spaceId))
+      .where(
+        and(
+          eq(outputTargets.spaceId, scope.spaceId as typeof outputTargets.$inferSelect.spaceId),
+          activeOutputTarget(),
+          filter.output === undefined
+            ? undefined
+            : or(
+                eq(sql`${outputTargets.id}::text`, filter.output),
+                eq(outputTargets.slug, filter.output),
+                eq(outputTargets.title, filter.output),
+              ),
+          filter.target === undefined ? undefined : eq(outputComments.id, filter.target),
+          filter.status === undefined ? undefined : eq(outputComments.status, filter.status),
+          filter.documentId === undefined
+            ? undefined
+            : eq(
+                outputComments.sourceDocumentId,
+                filter.documentId as typeof outputComments.$inferSelect.sourceDocumentId & string,
+              ),
+        ),
+      )
+      .orderBy(asc(outputComments.createdAt), asc(outputComments.id));
+    return rows.map(({ comment, output }) => ({
+      ...commentSummary(comment),
+      source: "published" as const,
+      output,
+    }));
+  }
+
   return {
+    inSpace,
     async list(scope: OutputScope) {
       const target = await author.requireTarget(scope, "read");
       return (

@@ -5,6 +5,7 @@ import { type PluggableList, unified } from "unified";
 
 import type { MdastRoot } from "./ast.js";
 import { CodecParseError } from "./error.js";
+import { splitFrontmatter } from "./frontmatter.js";
 import { EMPTY_PARAGRAPH_SENTINEL, flattenMdast, parseFlatBlock } from "./helpers.js";
 import { blockOccurrenceSpans } from "./link-occurrences.js";
 import { attentionHandlers } from "./markdown/attention.js";
@@ -77,6 +78,7 @@ function buildMarkupCodec(
 
   const blockMap = uniqueCodecMap(blocks, "block");
   const markMap = uniqueCodecMap(marks, "mark");
+  const frontmatterCodec = schema.nodes.frontmatter && blockMap.get("frontmatter");
 
   for (const markName of Object.keys(schema.marks)) {
     if (!markMap.has(markName))
@@ -216,7 +218,17 @@ function buildMarkupCodec(
         })),
       };
     }
-    const parsed = parseTopLevel(content, { schema }, withSpans, withSourceMap, withRepairTail);
+    const frontmatter = frontmatterCodec && splitFrontmatter(content).frontmatter;
+    // Keep body source offsets and error line numbers without feeding YAML to Markdown or MDX.
+    const source = frontmatter
+      ? content.slice(0, frontmatter.to).replace(/[^\r\n]/g, " ") + content.slice(frontmatter.to)
+      : content;
+    const parsed = parseTopLevel(source, { schema }, withSpans, withSourceMap, withRepairTail);
+    const prefix = frontmatter && frontmatterCodec?.parse(frontmatter, { schema });
+    if (prefix) {
+      parsed.blocks.unshift(prefix);
+      for (const run of parsed.sourceMap) run.at.block++;
+    }
     return parsed.blocks.length > 0
       ? parsed
       : {
@@ -281,8 +293,19 @@ function buildMarkupCodec(
     serialize(blockList: PMNode[], links: DocumentLinkScope): string {
       const runtime = makeRuntime("");
       const ctx = withRuntime<SerializeContext>({ schema, links }, runtime);
-      const result = runtime.serializeSequence(blockList, ctx);
+      const hasFrontmatter = blockList[0]?.type.name === "frontmatter";
+      const entries = serializeNestedBlocks(blockList, ctx, false);
+      if (
+        hasFrontmatter &&
+        (entries.length === 1 ||
+          (entries.length === 2 && entries[1].body === EMPTY_PARAGRAPH_SENTINEL))
+      ) {
+        return `${entries[0].body}\n\n`;
+      }
+      const result = entries.map((entry) => entry.gap + entry.body).join("");
       if (result.replace(/\s/g, "").length === 0) return "";
+      if (!hasFrontmatter && frontmatterCodec && splitFrontmatter(result).frontmatter)
+        return `***${result.slice(3)}\n`;
       return `${result}\n`;
     },
 

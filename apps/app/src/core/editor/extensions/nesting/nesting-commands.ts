@@ -83,6 +83,7 @@ export function setList(
   const sequence = selectedSequence(tr.selection);
   let changed = false;
   for (let i = sequence.from; i < sequence.to; i++) {
+    if (sequence.blocks[i].type.name === "frontmatter") continue;
     const facts = sequence.facts[i];
     const level = innermostListStep(facts.steps);
     const own = { kind: kind === "ordered" ? "ordered" : null };
@@ -176,7 +177,9 @@ export function selectionIsQuoted(sequence: Sequence): boolean {
 
 export function quote(tr: Transaction): boolean {
   const sequence = selectedSequence(tr.selection);
-  const { from, to } = sequence;
+  const { to } = sequence;
+  const from = sequence.from + Number(sequence.blocks[sequence.from].type.name === "frontmatter");
+  if (from >= to) return false;
   const at = sharedSteps(sequence.facts, from, to);
   const paths = sequence.blocks.map((block) => readPath(block.attrs.path));
   for (let i = from; i < to; i++) paths[i].splice(at, 0, { type: "quote", fresh: false });

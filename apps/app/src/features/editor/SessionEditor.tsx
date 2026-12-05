@@ -19,13 +19,15 @@ import { useAccountEpochSignal, useAccountId } from "@/client/account/account-co
 import { useProjectTrees } from "@/client/query/useProjectTrees";
 import { useRefreshTurnCardsOnEdit } from "@/client/query/useTurnLiveLineage";
 import { useWorks } from "@/client/query/useWorks";
+import { ActionNotice } from "@/components/app/ActionNotice";
 import { DelayedContentSkeleton } from "@/components/app/DelayedContentSkeleton";
 import { useAfterPaintRelease, usePaintPending } from "@/components/app/PaintHold";
+import { dropdownPanelClass } from "@/components/ui/dropdown-presentation";
 import type { DocumentSession, DocumentSessionSnapshot } from "@/core/editor/document-session";
 import { editorReferenceNode } from "@/core/editor/extensions/at-reference";
-import type { FrontmatterFold } from "@/core/editor/extensions/frontmatter-fold";
+import type { SourcePrefixFold } from "@/core/editor/extensions/source-prefix-fold";
 import { imageCaretTarget, openImagePicker } from "@/core/editor/images";
-import { isLinkDocumentAddress, linkAheadAddress } from "@/core/editor/links";
+import { getCommentDisplay, isLinkDocumentAddress, linkAheadAddress } from "@/core/editor/links";
 import { registerLiveRangeEditor } from "@/core/editor/live-range-navigation-runtime";
 import { type EditorMountIdentity, useMountedEditor } from "@/core/editor/mounted-editor";
 import { holdPictureCapThroughKeyboard } from "@/core/editor/objects";
@@ -39,6 +41,14 @@ import { useCoarsePointer } from "@/hooks/use-coarse-pointer";
 import { focusIsFree } from "@/lib/focus-follow";
 import { cn } from "@/lib/utils";
 import {
+  CommentHighlightSwitcher,
+  EditorCommentActionsProvider,
+  EditorCommentsBar,
+  EditorCommentsLayer,
+  useCommentHighlightVariant,
+  useEditorComments,
+} from "./comments";
+import {
   DocumentStateSlotHost,
   DocumentToolbarSlotHost,
   useToolbarTaken,
@@ -46,7 +56,12 @@ import {
 } from "./document-state-slot";
 import { EditorChromeHost } from "./EditorChromeHost";
 import { EditorSurfaceFrame } from "./EditorSurfaceFrame";
-import { editorColumnChrome, editorColumnFill, editorProseClass } from "./editor-column";
+import {
+  editorColumnChrome,
+  editorColumnFill,
+  editorCommentCanvasMinWidth,
+  editorProseClass,
+} from "./editor-column";
 import { type EditorScope, EditorScopeProvider } from "./editor-scope";
 import { claimEditorFocus, joinMain } from "./focus-on-open";
 import { InTrashStatus } from "./InTrashStatus";
@@ -68,7 +83,7 @@ export type EditorSurfaceOptions = {
   ariaLabel?: string;
   localContentReady?: boolean;
   held?: boolean;
-  fold?: FrontmatterFold | null;
+  fold?: SourcePrefixFold | null;
   bodyStyle?: "source" | "reading";
   lead?: ((editor: Editor, editable: boolean) => ReactNode) | null;
   extraNotices?: ((editor: Editor, editable: boolean) => ReactNode) | null;
@@ -240,7 +255,7 @@ function ActiveSessionEditorView({
       null,
     [linkableDocuments, documentId],
   );
-  const holderUri = reviewHolderUri ?? indexedHolderUri;
+  const holderUri = reviewHolderUri ?? indexedHolderUri ?? holder?.file.uri ?? null;
   const sharedReferenceCatalog = useReferenceBrowserCatalog(
     active ? projectId : null,
     active ? scope.workId : null,
@@ -405,6 +420,20 @@ function ActiveSessionEditorView({
     signal: accountEpoch,
   });
 
+  const editorComments = useEditorComments({
+    editor,
+    scrollRef: scrollContainerRef,
+    projectId: projectId ?? null,
+    documentId,
+    draftId,
+    holderUri,
+    editable: effectiveEditable,
+    active,
+    schemaType: identity.schemaType,
+  });
+
+  const [commentHighlight, setCommentHighlight] = useCommentHighlightVariant();
+
   return (
     <EditorScopeProvider
       projectId={scope.projectId}
@@ -413,52 +442,118 @@ function ActiveSessionEditorView({
       workId={scope.workId}
       rootThreadId={scope.rootThreadId}
     >
-      <section className="meridian-editor-shell relative flex h-full min-h-0 flex-col">
-        <EditorCanvas
-          editor={editor}
-          active={active}
-          notices={
-            <>
-              <SchemaNotices fence={snapshot.schemaFence} />
-              {editor && extraNotices ? extraNotices(editor, effectiveEditable) : null}
-            </>
-          }
-          lead={editor && lead ? lead(editor, effectiveEditable) : null}
-          toolbar={
-            showToolbar ? (
-              <DocumentToolbar
-                editor={editor}
-                editable={effectiveEditable}
-                schemaType={identity.schemaType}
-                onUploadFigure={() => openImagePicker(editor, imageCaretTarget(editor))}
-                uploadAvailable={Boolean(projectId)}
+      <EditorCommentActionsProvider value={editorComments.actions}>
+        <section
+          className="meridian-editor-shell relative flex h-full min-h-0 flex-col"
+          data-comment-highlight={commentHighlight}
+        >
+          <EditorCanvas
+            editor={editor}
+            active={active}
+            hasCommentColumn={editorComments.hasOpenComments}
+            notices={
+              <>
+                <SchemaNotices fence={snapshot.schemaFence} />
+                {editor && extraNotices ? extraNotices(editor, effectiveEditable) : null}
+              </>
+            }
+            lead={editor && lead ? lead(editor, effectiveEditable) : null}
+            toolbar={
+              showToolbar ? (
+                <DocumentToolbar
+                  editor={editor}
+                  editable={effectiveEditable}
+                  schemaType={identity.schemaType}
+                  onUploadFigure={() => openImagePicker(editor, imageCaretTarget(editor))}
+                  uploadAvailable={Boolean(projectId)}
+                />
+              ) : undefined
+            }
+            commentsBar={
+              editorComments.hasCommentSurface && projectId ? (
+                <>
+                  {editorComments.hasOpenComments ? (
+                    <CommentHighlightSwitcher
+                      value={commentHighlight}
+                      onChange={setCommentHighlight}
+                    />
+                  ) : null}
+                  <EditorCommentsBar
+                    scope={editorComments.scope}
+                    onDeleted={editorComments.setDeleted}
+                    comments={editorComments.comments}
+                    canComment={editorComments.canComment}
+                    onSelectComment={(commentId) => {
+                      if (!editor) return;
+                      getCommentDisplay(editor)?.setActiveCommentId(commentId);
+                      editor.view.dom
+                        .querySelector(
+                          `a[data-link-kind="comment"][data-comment-id="${CSS.escape(commentId)}"]`,
+                        )
+                        ?.scrollIntoView({
+                          block: "center",
+                          inline: "nearest",
+                          behavior: "smooth",
+                        });
+                    }}
+                  />
+                </>
+              ) : null
+            }
+            commentsOverlay={
+              editorComments.hasCommentSurface && projectId && editor && active ? (
+                <EditorCommentsLayer
+                  editor={editor}
+                  scrollRef={scrollContainerRef}
+                  scope={editorComments.scope}
+                  onDeleted={editorComments.setDeleted}
+                  comments={editorComments.comments}
+                  hasCommentColumn={editorComments.hasOpenComments}
+                  canComment={editorComments.canComment}
+                  composer={editorComments.composer}
+                  onCloseComposer={editorComments.closeComposer}
+                />
+              ) : null
+            }
+            scrollRef={scrollContainerRef}
+          />
+          {active && editorComments.deleted ? (
+            <div className="pointer-events-none absolute inset-x-0 bottom-9 z-30 flex justify-center px-3">
+              <ActionNotice
+                sentence={t`Comment deleted`}
+                action={{
+                  label: t`Undo`,
+                  onClick: () => void editorComments.undoDelete(),
+                  pending: editorComments.undoPending,
+                }}
+                onDismiss={() => editorComments.setDeleted(null)}
+                className={cn(dropdownPanelClass, "pointer-events-auto")}
               />
-            ) : undefined
-          }
-          scrollRef={scrollContainerRef}
-        />
-        <div className="flex shrink-0 items-center justify-end gap-3 border-t border-border-subtle bg-paper px-4 py-1 text-xs text-muted-foreground empty:hidden">
-          {projectId && documentInTrash ? (
-            <InTrashStatus documentId={documentId} />
-          ) : (
-            <SyncStatus session={session} />
-          )}
-          {editor ? <WordCount editor={editor} /> : null}
-        </div>
-        <EditorChromeHost editor={editor} active={active} />
-        <span id={leaveHintId} hidden>
-          <Trans>Tab types a tab. To leave the document, press Escape, then Tab.</Trans>
-        </span>
-        <ProjectLinkRuntime
-          editor={editor}
-          documentId={documentId}
-          baseUri={holderUri}
-          index={linkableDocuments}
-          active={active}
-        />
-        <ImageIngressRuntime editor={editor} projectId={projectId} holderUri={holderUri} />
-        <FileDropRuntime editor={editor} documentId={documentId} holderUri={holderUri} />
-      </section>
+            </div>
+          ) : null}
+          <div className="flex shrink-0 items-center justify-end gap-3 border-t border-border-subtle bg-paper px-4 py-1 text-xs text-muted-foreground empty:hidden">
+            {projectId && documentInTrash ? (
+              <InTrashStatus documentId={documentId} />
+            ) : (
+              <SyncStatus session={session} />
+            )}
+            {editor ? <WordCount editor={editor} /> : null}
+          </div>
+          <EditorChromeHost editor={editor} active={active} />
+          <span id={leaveHintId} hidden>
+            <Trans>Tab types a tab. To leave the document, press Escape, then Tab.</Trans>
+          </span>
+          <ProjectLinkRuntime
+            editor={editor}
+            documentId={documentId}
+            baseUri={holderUri}
+            index={linkableDocuments}
+            active={active}
+          />
+          <ImageIngressRuntime editor={editor} projectId={projectId} holderUri={holderUri} />
+          <FileDropRuntime editor={editor} documentId={documentId} holderUri={holderUri} />
+        </section>
+      </EditorCommentActionsProvider>
     </EditorScopeProvider>
   );
 }
@@ -483,17 +578,23 @@ export function PendingEditorShell({
 function EditorCanvas({
   editor,
   active,
+  hasCommentColumn = false,
   notices,
   lead,
   toolbar,
+  commentsBar,
+  commentsOverlay,
   scrollRef,
   onScroll,
 }: {
   editor: Editor | null;
   active: boolean;
+  hasCommentColumn?: boolean;
   notices?: ReactNode;
   lead?: ReactNode;
   toolbar?: ReactNode;
+  commentsBar?: ReactNode;
+  commentsOverlay?: ReactNode;
   scrollRef?: RefObject<HTMLDivElement | null>;
   onScroll?: UIEventHandler<HTMLDivElement>;
 }) {
@@ -514,7 +615,15 @@ function EditorCanvas({
       toolbar={toolbar}
       toolbarHeld={taken ? <DocumentToolbarSlotHost /> : null}
       toolbarTone={taken ? toolbarTone : null}
-      toolbarTrailing={active ? <DocumentStateSlotHost /> : null}
+      toolbarTrailing={
+        active ? (
+          <div className="flex min-w-0 items-center gap-2">
+            {commentsBar}
+            <DocumentStateSlotHost />
+          </div>
+        ) : null
+      }
+      hasCommentColumn={hasCommentColumn}
       textCursor={editor !== null}
       scrollRef={scrollRef}
       scrollClassName="meridian-editor main-pane"
@@ -526,11 +635,15 @@ function EditorCanvas({
       {editor ? (
         <EditorContent
           editor={editor}
-          className={lead ? "flex min-h-48 flex-1 flex-col" : editorColumnFill}
+          className={cn(
+            lead ? "flex min-h-48 flex-1 flex-col" : editorColumnFill,
+            hasCommentColumn && editorCommentCanvasMinWidth,
+          )}
         />
       ) : (
         <DelayedContentSkeleton />
       )}
+      {commentsOverlay}
     </EditorSurfaceFrame>
   );
 }

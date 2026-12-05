@@ -14,9 +14,9 @@ export function createApplyTreeOperations(input: {
     userId: UserId;
     commandId: string;
     list: DraftTreeList;
-    document?: DocumentId;
+    documents?: readonly DocumentId[];
   }) {
-    const { draftId, document } = click;
+    const { draftId } = click;
     const documents = new Set<DocumentId>();
     const landed = new Set<string>();
     const trashed = new Set<string>();
@@ -24,7 +24,7 @@ export function createApplyTreeOperations(input: {
       lists: [click.list],
       make: ([{ writer }]) => {
         const pending = pendingRecords(writer.doc, draftId);
-        const nodes = document ? [document] : [...new Set(pending.map(({ node }) => node))];
+        const nodes = click.documents ?? [...new Set(pending.map(({ node }) => node))];
         const draft = writer.view({ draft: draftId });
         const liveBefore = writer.view(LIVE);
         const recordsOf = new Map(
@@ -44,9 +44,9 @@ export function createApplyTreeOperations(input: {
         const copied = new Set(copies.map((copy) => copy.carries));
         for (const [node, records] of recordsOf)
           if (records.some((record) => copied.has(record.carries ?? record.id))) landed.add(node);
+        const liveAfter = writer.view(LIVE);
         const deletes = copies.filter((copy) => copy.type === "delete");
         if (deletes.length) {
-          const liveAfter = writer.view(LIVE);
           for (const record of deletes)
             for (const id of [record.node, ...record.cascade])
               if (!liveBefore.nodes.get(id)?.trashed && liveAfter.nodes.get(id)?.trashed)

@@ -1,4 +1,9 @@
-import { mountMode, visibleMountedPath } from "@meridian/contracts/address";
+import {
+  hiddenEntry,
+  mountMode,
+  searchableProsePath,
+  visibleMountedPath,
+} from "@meridian/contracts/address";
 import {
   canonicalLeaf,
   classifyFiletype,
@@ -317,7 +322,9 @@ export class ContextFS implements ContextSchemeAdapter {
 
     const wordCounts = options?.wordCounts
       ? await this.documentSync.readStoredWordCounts(
-          documents.filter((doc) => doc.fileType === null).map((doc) => doc.id as DocumentId),
+          documents
+            .filter((doc) => doc.fileType === null && !hiddenEntry(joinPath(path, doc.segment)))
+            .map((doc) => doc.id as DocumentId),
         )
       : new Map<string, number>();
     const siblings = [
@@ -404,7 +411,9 @@ export class ContextFS implements ContextSchemeAdapter {
         const path = joinPath(folder, document.segment);
         if (this.mountedMode && !visibleMountedPath(path)) return [];
         const inPrefix = !prefix || path === prefix || path.startsWith(`${prefix}/`);
-        return inPrefix && (!query.glob || query.glob(path)) ? [{ id: document.id, path }] : [];
+        return inPrefix && searchableProsePath(path) && (!query.glob || query.glob(path))
+          ? [{ id: document.id, path }]
+          : [];
       })
       .sort((a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0));
     // Access is decided before anything is matched or counted: neither the hits nor the total

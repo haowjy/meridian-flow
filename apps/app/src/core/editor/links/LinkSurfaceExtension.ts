@@ -13,6 +13,7 @@ import { uploads } from "@/core/uploads/upload-store";
 
 import { anchorRange, type EditorAnchor, resolveAnchorIn } from "../anchors";
 import { getEditorChrome, hoverOwner, pastSlop } from "../chrome";
+import { classifyLinkKind, createCommentDisplayStore } from "./comment-display";
 import { chipLinkTarget } from "./link-chip";
 import { linkClipboardPlugin } from "./link-clipboard";
 import {
@@ -86,17 +87,27 @@ export const LinkSurfaceExtension = Extension.create({
       surface: createLinkSurface(),
       resolution,
       requester: createLinkRequester(resolution),
+      comments: createCommentDisplayStore(),
     };
   },
 
   onDestroy() {
     this.storage.surface.destroy();
     this.storage.resolution.destroy();
+    this.storage.comments.destroy();
   },
 
   addProseMirrorPlugins() {
     const editor = this.editor;
-    const { surface, resolution } = this.storage;
+    const { surface, resolution, comments } = this.storage;
+
+    const isChipLink = (attrs: { readonly [attribute: string]: unknown }): boolean => {
+      const target = chipLinkTarget(attrs.href);
+      if (!target) return false;
+      const key = linkKeyOfMark(attrs);
+      const entry = resolution.read(key);
+      return classifyLinkKind(target, entry, resolution.baseUri) === "document";
+    };
 
     // What the current press started from: where the pointer was, and where
     // the writer's selection was before ProseMirror moved it. The selection is
@@ -108,19 +119,32 @@ export const LinkSurfaceExtension = Extension.create({
     const handleLinkPress = (view: EditorView, event: MouseEvent, button: number): boolean => {
       const anchor = anchorIn(view, event.target);
       if (!anchor) return false;
-      event.preventDefault();
 
       const started = press;
       press = null;
+      const swept = started?.origin
+        ? pastSlop(event.clientX - started.origin.x, event.clientY - started.origin.y)
+        : false;
+
+      if (anchor.getAttribute("data-link-kind") === "comment") {
+        // Caret-first: never intercept or prevent default on a comment passage;
+        // let ProseMirror place the caret normally and notify the comment surface.
+        if (button === 0 && !swept) {
+          const commentId = anchor.getAttribute("data-comment-id");
+          if (commentId) comments.notifyClick(commentId, anchor);
+        }
+        return false;
+      }
+
+      event.preventDefault();
+
       const intent = linkClickIntent({
         button,
         altKey: event.altKey,
         shiftKey: event.shiftKey,
         ctrlKey: event.ctrlKey,
         metaKey: event.metaKey,
-        swept: started?.origin
-          ? pastSlop(event.clientX - started.origin.x, event.clientY - started.origin.y)
-          : false,
+        swept,
       });
       if (intent.action === "place-caret") return false;
 
@@ -150,7 +174,7 @@ export const LinkSurfaceExtension = Extension.create({
               id: "link-hint",
               probe: ({ element }) => {
                 const anchor = anchorIn(view, element);
-                if (!anchor) return null;
+                if (!anchor || anchor.getAttribute("data-link-kind") === "comment") return null;
                 const owner = hoverOwner(view, anchor);
                 return owner ? { owner, value: anchor } : null;
               },
@@ -234,11 +258,32 @@ export const LinkSurfaceExtension = Extension.create({
             const dragged = selectedLinkEntry(view, event);
             if (dragged) surface.dragSource({ ...dragged, event });
           };
+          const handleCommentMouseOver = (event: MouseEvent) => {
+            const anchor = anchorIn(view, event.target);
+            if (anchor?.getAttribute("data-link-kind") === "comment") {
+              comments.setHoveredCommentId(anchor.getAttribute("data-comment-id"));
+            }
+          };
+          const handleCommentMouseOut = (event: MouseEvent) => {
+            const anchor = anchorIn(view, event.target);
+            if (anchor?.getAttribute("data-link-kind") !== "comment") return;
+            const related = anchorIn(view, event.relatedTarget);
+            if (
+              related?.getAttribute("data-link-kind") === "comment" &&
+              related.getAttribute("data-comment-id") === anchor.getAttribute("data-comment-id")
+            )
+              return;
+            comments.setHoveredCommentId(null);
+          };
           view.dom.addEventListener("dragstart", announceDrag);
+          view.dom.addEventListener("mouseover", handleCommentMouseOver);
+          view.dom.addEventListener("mouseout", handleCommentMouseOut);
 
           return {
             destroy() {
               view.dom.removeEventListener("dragstart", announceDrag);
+              view.dom.removeEventListener("mouseover", handleCommentMouseOver);
+              view.dom.removeEventListener("mouseout", handleCommentMouseOut);
               editor.off("transaction", followDocument);
               releaseHover?.();
               releaseHover = null;
@@ -261,11 +306,11 @@ export const LinkSurfaceExtension = Extension.create({
 
           if (selection.empty) {
             const pos = selection.from;
-            const inside = internalLinkContaining(newState, pos);
+            const inside = internalLinkContaining(newState, pos, isChipLink);
             if (!inside) {
               if (
                 newState.storedMarks?.some(
-                  (mark) => mark.type === linkType && chipLinkTarget(mark.attrs.href) !== null,
+                  (mark) => mark.type === linkType && isChipLink(mark.attrs),
                 )
               ) {
                 return newState.tr.removeStoredMark(linkType);
@@ -278,8 +323,8 @@ export const LinkSurfaceExtension = Extension.create({
               .removeStoredMark(linkType);
           }
 
-          const anchorInside = internalLinkContaining(newState, selection.anchor);
-          const headInside = internalLinkContaining(newState, selection.head);
+          const anchorInside = internalLinkContaining(newState, selection.anchor, isChipLink);
+          const headInside = internalLinkContaining(newState, selection.head, isChipLink);
           if (!anchorInside && !headInside) return null;
           const nextAnchor = anchorInside
             ? selection.anchor <= selection.head
@@ -307,8 +352,7 @@ export const LinkSurfaceExtension = Extension.create({
             state.doc.nodesBetween(from, to, (node, pos) => {
               if (!node.isText) return;
               const mark = node.marks.find(
-                (candidate) =>
-                  candidate.type === linkType && chipLinkTarget(candidate.attrs.href) !== null,
+                (candidate) => candidate.type === linkType && isChipLink(candidate.attrs),
               );
               if (!mark) return;
               const start = Math.max(from, pos);
@@ -327,8 +371,8 @@ export const LinkSurfaceExtension = Extension.create({
             const pos = selection.from;
             const adjacent =
               event.key === "Backspace"
-                ? internalLinkAt(view.state, pos - 1)
-                : internalLinkAt(view.state, pos + 1);
+                ? internalLinkAt(view.state, pos - 1, isChipLink)
+                : internalLinkAt(view.state, pos + 1, isChipLink);
             if (!adjacent) return false;
             if (event.key === "Backspace" && adjacent.to !== pos) return false;
             if (event.key === "Delete" && adjacent.from !== pos) return false;
@@ -459,13 +503,21 @@ function snapOutOfLink(
   return nearest;
 }
 
-function internalLinkAt(state: EditorState, pos: number): LinkSelection | null {
+function internalLinkAt(
+  state: EditorState,
+  pos: number,
+  isChip: (attrs: { readonly [attribute: string]: unknown }) => boolean,
+): LinkSelection | null {
   const link = linkAt(state, pos);
-  return link && chipLinkTarget(link.attributes.href) !== null ? link : null;
+  return link && isChip(link.attributes) ? link : null;
 }
 
-function internalLinkContaining(state: EditorState, pos: number): LinkSelection | null {
-  const link = internalLinkAt(state, pos);
+function internalLinkContaining(
+  state: EditorState,
+  pos: number,
+  isChip: (attrs: { readonly [attribute: string]: unknown }) => boolean,
+): LinkSelection | null {
+  const link = internalLinkAt(state, pos, isChip);
   return link && link.from < pos && pos < link.to ? link : null;
 }
 

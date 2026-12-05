@@ -1,5 +1,6 @@
 import { t } from "@lingui/core/macro";
 import { Trans } from "@lingui/react/macro";
+import { hiddenEntry, searchableProsePath } from "@meridian/contracts/address";
 import { agentsLocationOf } from "@meridian/contracts/agents";
 import {
   isUnownedSource,
@@ -14,7 +15,7 @@ import { IconButton } from "@/components/ui/icon-button";
 import { ListLine, ListRow } from "@/components/ui/list-row";
 import { SettledSearchField } from "@/components/ui/search-field";
 import type { TreeDirectory, TreeFile, TreeView } from "@/core/project-tree/tree-view";
-import { withoutSystemPaths } from "@/core/project-tree/tree-view";
+import { withoutHiddenEntries } from "@/core/project-tree/tree-view";
 import { destinationOf, isImportScheme } from "@/features/import/destination";
 import { type PickKind, useOptionalImports } from "@/features/import/ImportProvider";
 import { canPickFolders } from "@/features/import/SelectionPicker";
@@ -413,21 +414,13 @@ export function ContextTreePanel({
   const { scheme: paneScheme } = input;
   const treeForPane = useMemo(() => {
     if (!full) return full;
-    if (input.rootPath) {
-      const prefix = `${input.rootPath}/`;
-      const inside = ({ path }: { path: string }) => path.startsWith(prefix);
-      return {
-        ...full,
-        files: () => full.files().filter(inside),
-      };
-    }
     if (paneScheme !== "space" && paneScheme !== "home") return full;
-    return withoutSystemPaths(
-      full,
-      showAgentFolders
-        ? (path) => agentsLocationOf(sourceAddress(paneScheme, path)) !== null
+    return withoutHiddenEntries(full, {
+      rootPath: input.rootPath,
+      relativePath: showAgentFolders
+        ? (path) => agentsLocationOf(sourceAddress(paneScheme, path))?.path
         : undefined,
-    );
+    });
   }, [full, input.rootPath, paneScheme, showAgentFolders]);
   const paneLabel =
     label ?? (input.rootPath === "/.meridian/unfiled" ? t`Unfiled` : schemeLabel(input.scheme));
@@ -477,9 +470,9 @@ export function ContextTreePanel({
         <SettledSearchField label={t`Find in ${paneLabel}`} value={search} onSettle={setSearch} />
       }
     >
-      {search && tree.tree ? (
+      {search && full ? (
         <FoundEntries
-          tree={tree.tree}
+          tree={full}
           scheme={scheme}
           rootPath={input.rootPath}
           search={search}
@@ -525,9 +518,11 @@ function FoundEntries({
 }) {
   const prefix = rootPath ? `${rootPath}/` : null;
   const found = matchFileSuggestions(
-    treeFileSuggestions([{ scheme, tree }]).filter((entry) =>
-      prefix ? entry.path.startsWith(prefix) : entry.path !== "/",
-    ),
+    treeFileSuggestions([{ scheme, tree }]).filter(({ path, kind }) => {
+      if (prefix ? !path.startsWith(prefix) : path === "/") return false;
+      const relativePath = prefix ? path.slice(prefix.length) : path;
+      return kind === "file" ? searchableProsePath(relativePath) : !hiddenEntry(relativePath);
+    }),
     search,
   );
   if (found.length === 0)

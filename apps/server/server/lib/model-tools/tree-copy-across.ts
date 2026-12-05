@@ -183,9 +183,14 @@ export async function recordCopies(
           return record ? [{ record, node }] : [];
         });
       const before = scope.writer.view(scope.view);
-      const records = recordsOf(folders);
+      const records = recordsOf([
+        ...new Set([
+          ...folders,
+          ...entries.map(({ id }) => id),
+          ...roots.flatMap(({ entry }) => descendantsOf(before, entry.id)),
+        ]),
+      ]);
       const names = roots.map(({ entry }) => {
-        records.push(...recordsOf([entry.id, ...descendantsOf(before, entry.id)]));
         const renamed = name ? renameCopy(scope, entry.id, name) : undefined;
         if (renamed) records.push({ record: renamed, node: entry.id });
         const shown = scope.writer.view(scope.view).nodes.get(entry.id);

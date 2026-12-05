@@ -138,6 +138,7 @@ type DeleteInForce = {
   putBackBy: Map<string, Set<string>>;
   node: string;
   cascade: Set<string>;
+  attached?: ReadonlyMap<string, string>;
   own: boolean;
   withdrawnTo?: string;
 };
@@ -186,6 +187,14 @@ export function startReplay(
   const rescued: string[] = [];
   const gone = new Set<string>();
   const reads = values.map(readStored);
+  const attached = new Map<string, Map<string, string>>();
+  for (const read of reads) {
+    if (!read.ok || read.record.type !== "delete" || !read.record.attachedTo) continue;
+    const { attachedTo, node, cascade } = read.record;
+    const members = attached.get(attachedTo) ?? new Map<string, string>();
+    for (const member of cascade) members.set(member, node);
+    attached.set(attachedTo, members);
+  }
   const drafted = new Set(
     of.draft == null
       ? []
@@ -263,10 +272,20 @@ export function startReplay(
     if (again) for (const [entry, member] of again.members) takeOut(entry, member);
     else if (record.undoes === undefined)
       for (const entry of deletes) {
-        if (!may(entry) || !wouldLoop(nodes, entry.node, record.node)) continue;
-        for (const member of entry.cascade)
-          if (member === record.node || wouldLoop(nodes, record.node, member))
+        if (!may(entry)) continue;
+        const within = wouldLoop(nodes, entry.node, record.node);
+        if (!within && !entry.attached) continue;
+        for (const member of entry.cascade) {
+          const owner = entry.attached?.get(member);
+          if (
+            owner
+              ? member === record.node ||
+                owner === record.node ||
+                wouldLoop(nodes, record.node, owner)
+              : within && (member === record.node || wouldLoop(nodes, record.node, member))
+          )
             takeOut(entry, member);
+        }
       }
     if (effects.length > 0) touchLifts.set(record.id, effects);
     if (record.type === "restore") lifted.set(record.carries ?? record.id, took);
@@ -548,7 +567,8 @@ export function startReplay(
           ...(record.carries ? { from: record.carries } : {}),
           putBackBy: new Map(),
           node: record.node,
-          cascade: new Set(record.cascade),
+          cascade: new Set([...record.cascade, ...(attached.get(record.id)?.keys() ?? [])]),
+          attached: attached.get(record.id),
           own: ownDelete(record),
           withdrawnTo,
         });
@@ -585,7 +605,7 @@ export function startReplay(
       return;
     }
     const record = stored.record;
-    step(record, index, false);
+    if (record.type !== "delete" || !record.attachedTo) step(record, index, false);
   };
   for (const [index, value] of values.entries()) read(value, reads[index]);
 
@@ -825,7 +845,7 @@ function stand(
         }
       if (cascades)
         for (const entry of cascades)
-          if (active.has(entry)) {
+          if (active.has(entry) || entry.attached?.has(child.id)) {
             deleted = true;
             if (entry.withdrawnTo === undefined) hard = true;
             else withdrawnTo ??= entry.withdrawnTo;
@@ -953,6 +973,7 @@ function derive(
   const covered = (entry: DeleteInForce) =>
     [...entry.cascade].filter((member) => {
       if (absent(member)) return false;
+      if (entry.attached?.has(member)) return true;
       for (let at = nodes.get(member); at; at = nodes.get(parentOf(at)))
         if (at.id === entry.node) return true;
       return false;
@@ -1019,14 +1040,21 @@ export function deleteCovering(projection: TreeProjection, id: string): TrashEnt
 
 export function deletesCovering(projection: TreeProjection, id: string): TrashEntry[] {
   const out: TrashEntry[] = [];
+  const ancestry = new Set<string>();
   for (let at = projection.nodes.get(id); at; at = projection.nodes.get(at.parent)) {
     const node = at.id;
+    ancestry.add(node);
     out.push(
       ...projection.trash
         .filter((each) => each.node === node && (node === id || each.cascade.includes(id)))
         .reverse(),
     );
   }
+  out.push(
+    ...projection.trash
+      .filter((entry) => !ancestry.has(entry.node) && entry.cascade.includes(id))
+      .reverse(),
+  );
   return out;
 }
 

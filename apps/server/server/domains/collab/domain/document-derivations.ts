@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import { countWords } from "@meridian/agent-edit/diff";
-import type { AgentEditCodecFactory, LoroDocument } from "@meridian/agent-edit/integration";
+import type { AgentEditCodecFactory } from "@meridian/agent-edit/integration";
 import type { DocumentId } from "@meridian/contracts/runtime";
 import { encodeRoomVersion } from "@meridian/document-model";
 import { walkLinkOccurrences } from "@meridian/markup/links";
@@ -17,10 +17,11 @@ import type {
   DocumentDerivationStore,
 } from "./ports/document-derivations.js";
 
-export type ReadCut = (documentId: DocumentId, doc: LoroDocument) => Promise<CutRead>;
+export type ReadCut = (cut: DocumentDerivationCut) => Promise<CutRead>;
 
 export type CutRead = {
   blocks: DerivedBlock[];
+  wordCount: number;
   links: StoredLinkOccurrence[];
 };
 
@@ -105,14 +106,14 @@ async function deriveDocumentOutputs(
   cut: DocumentDerivationCut,
   readCut: ReadCut,
 ): Promise<DocumentDerivationOutputs> {
-  const read = await readCut(cut.documentId, cut.doc);
+  const read = await readCut(cut);
   const { blocks } = read;
   const links = cut.holderUri
     ? deriveDocumentLinkRows({ occurrences: read.links, holderUri: cut.holderUri })
     : [];
   return {
     blocks,
-    wordCount: blocks.reduce((sum, block) => sum + countWords(block.text), 0),
+    wordCount: read.wordCount,
     documentBytes: blocks.reduce((sum, block) => sum + Buffer.byteLength(block.text, "utf8"), 0),
     documentHash: documentHash(blocks, links),
     links,
@@ -120,10 +121,17 @@ async function deriveDocumentOutputs(
 }
 
 export function createCutReader(deps: { codec(): AgentEditCodecFactory }): ReadCut {
-  return async (_documentId, doc) => {
+  return async ({ doc }) => {
     const verbatim = doc.codeFiletype !== null;
-    const read = grepBlocksOf(doc.project(), deps.codec().markup, verbatim);
+    const blocks = doc.project();
+    const { markup } = deps.codec();
+    const read = grepBlocksOf(blocks, markup, verbatim);
     return {
+      wordCount: read.reduce(
+        (sum, { block, text }) =>
+          sum + (block.node.type.name === "frontmatter" ? 0 : countWords(text)),
+        0,
+      ),
       blocks: read.map(({ block, destinationFree, text }) => ({
         id: block.key,
         text,

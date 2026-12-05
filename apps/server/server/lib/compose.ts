@@ -31,15 +31,16 @@ import {
   createLinkScopeObserver,
   type DocumentLinkScopes,
 } from "../domains/collab/index.js";
+import { type Comments, createComments } from "../domains/comments/index.js";
 import { createDrizzleContextImportReveal } from "../domains/context/adapters/drizzle-import-reveal.js";
 import {
   type ChatUploads,
-  createAgentFilesHints,
   createAgentLevelFiles,
   createChatUploadVerifier,
   createContextUploadContentPort,
   createDocumentAddressResolver,
   createDocumentLinkResolver,
+  createDocumentReadHints,
   createDocumentRevisions,
   createDrizzleChatUploads,
   createDrizzleChatUploadsOwners,
@@ -299,6 +300,7 @@ import { resolveWorkMembership } from "./work-attachment.js";
 export type AppServices = {
   projectExport: ProjectExport;
   outputs: Outputs;
+  comments: Comments;
   imports(projectId: string, userId: string): ImportService;
   openImports(userId: string): Promise<import("@meridian/contracts").ImportSummary[]>;
   importOrganizer: ImportOrganizer;
@@ -480,6 +482,7 @@ export async function createProductionApp(input: {
   const treeLists = createDrizzleTreeListStore({
     db,
     arrivals: linkAheadRegistry,
+    readCommentRoom: (room, read) => documentSync.readMarkdownRoom(room, read),
     recountAtCommit: (project, owners) => workProjectionMutation.recountAtCommit(project, owners),
     liveChangedUnder: (draftIds) => workProjectionMutation.liveChangedUnder(draftIds),
     fileAccessChanges,
@@ -608,6 +611,12 @@ export async function createProductionApp(input: {
   const agentPresence = createAgentPresence(presence);
   const documentRemovals = createTrashRemovals(db);
   const documentView = numberedView;
+  const documentReadHints = createDocumentReadHints({
+    db,
+    backgroundTasks,
+    wake: projectWakeHub,
+    eventSink,
+  });
   const documentSync = createCollabDomain({
     documentView,
     db,
@@ -622,7 +631,7 @@ export async function createProductionApp(input: {
     threadWorkContextChanged,
     treeLists,
     removals: documentRemovals,
-    liveTextHints: createAgentFilesHints({ db, backgroundTasks, wake: projectWakeHub, eventSink }),
+    documentReadHints,
   });
   const spaceMounts = createSpaceMounts(db, treeLists, fileAccessChanges);
   const extractToSpace = createExtractToSpace({
@@ -951,7 +960,25 @@ export async function createProductionApp(input: {
     identities: uploadIdentity,
     objects: objectStore,
   });
+  const outputs = createOutputs({
+    modelCall,
+    db,
+    projects: projectRepo,
+    tree: treeLists,
+    collab: documentSync,
+    objects: objectStore,
+  });
+  const comments = createComments({
+    db,
+    lists: treeLists,
+    tree,
+    collab: documentSync,
+    files: fileAccess,
+    outputs: outputs.comments,
+    hint: documentReadHints.hint,
+  });
   const coreToolDeps = {
+    comments,
     documentView,
     threads: threadRepos.threads,
     contextPorts,
@@ -1261,14 +1288,8 @@ export async function createProductionApp(input: {
   });
 
   const app: AppServices = {
-    outputs: createOutputs({
-      modelCall,
-      db,
-      projects: projectRepo,
-      tree: treeLists,
-      collab: documentSync,
-      objects: objectStore,
-    }),
+    outputs,
+    comments,
     projectExport: createProjectExport({
       snapshot: createDrizzleExportSnapshotStore(db),
       pendingDocuments: {

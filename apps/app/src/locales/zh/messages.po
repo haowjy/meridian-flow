@@ -98,6 +98,11 @@ msgstr ""
 msgid "{0, plural, one {# change undone.} other {# changes undone.}}"
 msgstr "{0, plural, other {已撤销 # 项更改。}}"
 
+#. placeholder {0}: openUnlinked.length
+#: src/features/editor/comments/EditorCommentsLayer.tsx
+msgid "{0, plural, one {# comment on this document} other {# comments on this document}}"
+msgstr ""
+
 #. placeholder {0}: subject.count
 #: src/features/draft-review/CommandNotice.tsx
 msgid "{0, plural, one {# document discarded.} other {# documents discarded.}}"
@@ -275,11 +280,6 @@ msgstr ""
 msgid "{0} models"
 msgstr ""
 
-#. placeholder {0}: dock.more
-#: src/features/chat/DraftDock.tsx
-#~ msgid "{0} more in this Work"
-#~ msgstr ""
-
 #. placeholder {0}: selected.size
 #. placeholder {1}: review.items.length
 #: src/features/agents/AgentImportDialog.tsx
@@ -300,6 +300,11 @@ msgstr "{0} 已停止"
 #: src/features/chat/AssistantTurnActions.tsx
 msgid "{0} tok/s"
 msgstr "{0} 词元/秒"
+
+#. placeholder {0}: unlinked.length
+#: src/features/editor/comments/EditorCommentsBar.tsx
+#~ msgid "{0} unlinked"
+#~ msgstr ""
 
 #. placeholder {0}: upload.name
 #: src/client/chat-submissions/composer-document.ts
@@ -911,6 +916,10 @@ msgstr ""
 msgid "Add a caption"
 msgstr ""
 
+#: src/features/editor/comments/EditorCommentsLayer.tsx
+msgid "Add a comment…"
+msgstr ""
+
 #: src/features/connections/AddConnectionForm.tsx
 msgid "Add a connection"
 msgstr ""
@@ -934,6 +943,11 @@ msgstr ""
 
 #: src/features/editor/surfaces/table/table-copy.ts
 msgid "Add column"
+msgstr ""
+
+#: src/features/editor/surfaces/formatting/FormattingMenu.tsx
+#: src/features/editor/surfaces/toolbar/DocumentToolbar.tsx
+msgid "Add comment"
 msgstr ""
 
 #: src/features/public-outputs/PublicCommentsPanel.tsx
@@ -1286,6 +1300,12 @@ msgstr ""
 msgid "Attach file"
 msgstr ""
 
+#: src/features/editor/comments/NotePicker.tsx
+#: src/features/editor/surfaces/formatting/FormattingMenu.tsx
+#: src/features/editor/surfaces/toolbar/DocumentToolbar.tsx
+msgid "Attach note"
+msgstr ""
+
 #: src/features/project/shell/sidebar/AttachSpaceDialog.tsx
 msgid "Attach space"
 msgstr ""
@@ -1583,11 +1603,13 @@ msgstr ""
 msgid "Can't restore into {destinationName}"
 msgstr ""
 
+#: src/components/comments/CommentCard.tsx
 #: src/features/agents/AgentImportDialog.tsx
 #: src/features/connections/AddConnectionForm.tsx
 #: src/features/connections/ConnectionPanel.tsx
 #: src/features/connections/ToolChooser.tsx
 #: src/features/creation/CreationDialog.tsx
+#: src/features/editor/comments/EditorCommentsLayer.tsx
 #: src/features/editor/surfaces/link/LinkForm.tsx
 #: src/features/export/ExportProjectDialog.tsx
 #: src/features/links/FollowOutcomeContent.tsx
@@ -1886,6 +1908,7 @@ msgid "Clipboard unavailable"
 msgstr ""
 
 #: src/components/app/ViewerDialog.tsx
+#: src/components/comments/CommentCard.tsx
 #: src/components/ui/dialog.tsx
 #: src/components/ui/sheet.tsx
 #: src/features/agents/AgentImportDialog.tsx
@@ -1984,23 +2007,38 @@ msgstr ""
 msgid "Commands aren't run in Flow"
 msgstr ""
 
+#: src/features/editor/comments/EditorCommentsLayer.tsx
 #: src/features/public-outputs/EditorialReader.tsx
 msgid "Comment"
 msgstr "评论"
+
+#: src/features/editor/SessionEditor.tsx
+msgid "Comment deleted"
+msgstr ""
 
 #: src/features/project/context/DocumentIdentityBar.tsx
 msgid "Comment only"
 msgstr "仅可评论"
 
+#: src/features/editor/comments/EditorCommentsLayer.tsx
+#~ msgid "Comment thread"
+#~ msgstr ""
+
 #: src/lib/space-role.ts
 msgid "Commenter"
 msgstr "评论者"
 
+#: src/features/editor/comments/EditorCommentsBar.tsx
 #: src/features/outputs/OutputDetailPane.tsx
 #: src/features/public-outputs/PublicCommentsPanel.tsx
 #: src/features/public-outputs/PublicOutputRoute.tsx
 msgid "Comments"
 msgstr "评论"
+
+#. placeholder {0}: comments.length
+#: src/features/editor/comments/EditorCommentsBar.tsx
+#~ msgid "Comments ({0})"
+#~ msgstr ""
 
 #: src/features/agents/UpdateResult.tsx
 msgid "Compare"
@@ -2186,6 +2224,10 @@ msgstr "正在复制…"
 msgid "Couldn’t accept invite."
 msgstr "无法接受邀请。"
 
+#: src/features/editor/comments/EditorCommentsLayer.tsx
+msgid "Couldn't add comment"
+msgstr ""
+
 #: src/features/connections/ConnectionsSection.tsx
 msgid "Couldn't add the connection."
 msgstr ""
@@ -2202,6 +2244,10 @@ msgstr ""
 #: src/features/chat/tool-renderers.tsx
 msgid "Couldn't ask a question"
 msgstr "无法提出问题"
+
+#: src/features/editor/comments/NotePicker.tsx
+msgid "Couldn't attach note"
+msgstr ""
 
 #: src/features/project/shell/sidebar/AttachSpaceDialog.tsx
 msgid "Couldn't attach space."
@@ -2258,6 +2304,10 @@ msgstr "无法创建邀请"
 msgid "Couldn't create link"
 msgstr "无法创建链接"
 
+#: src/features/editor/comments/NotePicker.tsx
+msgid "Couldn't create note"
+msgstr ""
+
 #: src/features/outputs/CreateOutputDialog.tsx
 msgid "Couldn't create output."
 msgstr "无法创建发布项。"
@@ -2271,6 +2321,7 @@ msgid "Couldn’t create this Work."
 msgstr ""
 
 #: src/features/chat/command-descriptor.ts
+#: src/features/editor/comments/CommentThreadCard.tsx
 #: src/features/project/shell/sidebar/ChatsBody.tsx
 msgid "Couldn't delete"
 msgstr ""
@@ -2418,6 +2469,10 @@ msgstr ""
 
 #: src/features/project/chat/RecentChatsLanding.tsx
 msgid "Couldn't load more chats."
+msgstr ""
+
+#: src/features/editor/comments/NotePicker.tsx
+msgid "Couldn't load notes."
 msgstr ""
 
 #: src/features/outputs/OutputsPage.tsx
@@ -2626,7 +2681,12 @@ msgstr ""
 msgid "Couldn’t rename this Work"
 msgstr ""
 
+#: src/features/editor/comments/CommentThreadCard.tsx
+msgid "Couldn't reply"
+msgstr ""
+
 #: src/features/chat/command-descriptor.ts
+#: src/features/editor/comments/useEditorComments.ts
 #: src/features/project/shell/sidebar/ChatsBody.tsx
 msgid "Couldn't restore"
 msgstr ""
@@ -2806,6 +2866,7 @@ msgid "Couldn’t unpin {title}"
 msgstr ""
 
 #: src/features/chat/ThreadVisibilityToggle.tsx
+#: src/features/editor/comments/CommentThreadCard.tsx
 #: src/features/outputs/OutputCommentsTab.tsx
 #: src/features/project/shell/sidebar/AttachedSpacesSource.tsx
 msgid "Couldn't update"
@@ -2835,6 +2896,10 @@ msgstr ""
 
 #: src/features/chat/command-descriptor.ts
 msgid "Couldn't write"
+msgstr ""
+
+#: src/features/editor/comments/NotePicker.tsx
+msgid "Create “{createName}”"
 msgstr ""
 
 #: src/features/links/FollowOutcomeContent.tsx
@@ -2969,6 +3034,10 @@ msgstr "全部删除"
 
 #: src/features/editor/surfaces/table/table-copy.ts
 msgid "Delete column"
+msgstr ""
+
+#: src/components/comments/CommentCard.tsx
+msgid "Delete comment"
 msgstr ""
 
 #: src/features/draft-review/DraftSwitcher.tsx
@@ -3189,6 +3258,14 @@ msgstr ""
 
 #: src/features/editor/surfaces/slash/slash-catalog-copy.ts
 msgid "Divider"
+msgstr ""
+
+#: src/features/editor/comments/EditorCommentsLayer.tsx
+msgid "Document comment"
+msgstr ""
+
+#: src/features/editor/comments/EditorCommentsLayer.tsx
+msgid "Document comments"
 msgstr ""
 
 #: src/features/project/context/IdentityPlacementField.tsx
@@ -3667,6 +3744,10 @@ msgstr ""
 msgid "Find in {paneLabel}"
 msgstr ""
 
+#: src/features/editor/comments/NotePicker.tsx
+msgid "Find or name a note"
+msgstr ""
+
 #: src/features/project/side/SideHeader.tsx
 msgid "Finding a document…"
 msgstr ""
@@ -3843,6 +3924,18 @@ msgstr ""
 #: src/features/chat/ask/AskTakeover.tsx
 msgid "Hide"
 msgstr ""
+
+#: src/features/editor/comments/EditorCommentsBar.tsx
+#~ msgid "Hide comments"
+#~ msgstr ""
+
+#: src/features/editor/comments/EditorCommentsBar.tsx
+#~ msgid "Hide comments ({openCount})"
+#~ msgstr ""
+
+#: src/features/editor/comments/EditorCommentsBar.tsx
+#~ msgid "Hide resolved"
+#~ msgstr ""
 
 #: src/features/editor/surfaces/objects/ObjectLightbox.tsx
 msgid "Hide source"
@@ -4350,6 +4443,10 @@ msgstr ""
 msgid "Loading more…"
 msgstr ""
 
+#: src/features/editor/comments/NotePicker.tsx
+msgid "Loading notes…"
+msgstr ""
+
 #: src/features/outputs/OutputsPage.tsx
 msgid "Loading outputs…"
 msgstr "正在加载发布项…"
@@ -4401,6 +4498,7 @@ msgstr ""
 #: src/features/agents/AgentFileDialog.tsx
 #: src/features/agents/SavedDiffDialog.tsx
 #: src/features/billing/UsageCard.tsx
+#: src/features/editor/surfaces/toolbar/DocumentToolbar.tsx
 #: src/features/project/context/FolderMenu.tsx
 #: src/features/project/shell/sidebar/AttachedSpacesSource.tsx
 #: src/features/project/shell/sidebar/ChatsBody.tsx
@@ -4798,6 +4896,10 @@ msgstr ""
 msgid "New chat"
 msgstr "新对话"
 
+#: src/features/editor/comments/EditorCommentsLayer.tsx
+msgid "New comment"
+msgstr ""
+
 #: src/features/project/shell/MainTabStrip.tsx
 #: src/features/project/side/DocumentChoices.tsx
 msgid "New document"
@@ -5006,8 +5108,20 @@ msgstr ""
 msgid "No matching comments."
 msgstr "没有匹配的评论。"
 
+#: src/features/editor/comments/NotePicker.tsx
+msgid "No matching notes."
+msgstr ""
+
 #: src/features/agents/SavedDiffDialog.tsx
 msgid "No newline at end of file"
+msgstr ""
+
+#: src/features/editor/comments/NotePicker.tsx
+msgid "No notes yet."
+msgstr ""
+
+#: src/features/editor/comments/EditorCommentsBar.tsx
+msgid "No open comments"
 msgstr ""
 
 #: src/features/project/shell/sidebar/AttachSpaceDialog.tsx
@@ -5283,8 +5397,8 @@ msgstr ""
 msgid "Only you can see this chat"
 msgstr "仅你可见此对话"
 
+#: src/components/comments/CommentCard.tsx
 #: src/features/agents/AgentImportDialog.tsx
-#: src/features/outputs/output-labels.ts
 #: src/features/outputs/OutputCommentsTab.tsx
 #: src/features/outputs/OutputLinksTab.tsx
 #: src/features/project/shell/sidebar/AgentsSource.tsx
@@ -5538,6 +5652,10 @@ msgstr ""
 msgid "Passage changed"
 msgstr ""
 
+#: src/features/editor/comments/CommentThreadCard.tsx
+#~ msgid "Passage deleted"
+#~ msgstr ""
+
 #: src/features/editor/surfaces/formatting/formatting-copy.ts
 msgid "Paste"
 msgstr ""
@@ -5676,7 +5794,9 @@ msgstr "带读者评论的私密审阅快照"
 msgid "Profile"
 msgstr ""
 
+#: src/core/editor/extensions/Frontmatter.ts
 #: src/features/project/context/DocumentProperties.tsx
+#: src/rich-content/DocumentMarkdown.tsx
 msgid "Properties"
 msgstr ""
 
@@ -6047,9 +6167,13 @@ msgstr ""
 msgid "Renews yearly until you cancel."
 msgstr ""
 
-#: src/features/outputs/OutputCommentsTab.tsx
+#: src/components/comments/CommentCard.tsx
 msgid "Reopen"
 msgstr "重新打开"
+
+#: src/components/comments/CommentCard.tsx
+#~ msgid "Reopen comment"
+#~ msgstr ""
 
 #: src/features/connections/ConnectionPanel.tsx
 msgid "Replace"
@@ -6080,6 +6204,7 @@ msgstr ""
 msgid "Replied in chat"
 msgstr "已在聊天中回复"
 
+#: src/components/comments/CommentCard.tsx
 #: src/features/chat/mcp-renderers.tsx
 #: src/features/public-outputs/PublicCommentsPanel.tsx
 msgid "Reply"
@@ -6145,14 +6270,23 @@ msgstr ""
 msgid "Resize sidebar"
 msgstr ""
 
-#: src/features/outputs/OutputCommentsTab.tsx
+#: src/components/comments/CommentCard.tsx
 msgid "Resolve"
 msgstr "已解决"
 
-#: src/features/outputs/output-labels.ts
+#: src/components/comments/CommentCard.tsx
+msgid "Resolve comment"
+msgstr ""
+
+#: src/components/comments/CommentCard.tsx
 #: src/features/outputs/OutputCommentsTab.tsx
 msgid "Resolved"
 msgstr "已解决"
+
+#. placeholder {0}: resolvedComments.length
+#: src/features/editor/comments/EditorCommentsBar.tsx
+msgid "Resolved ({0})"
+msgstr ""
 
 #: src/features/chat/useLiveTurnAnnouncements.ts
 msgid "Response complete"
@@ -6772,6 +6906,14 @@ msgstr ""
 msgid "Show all"
 msgstr ""
 
+#: src/features/editor/comments/EditorCommentsBar.tsx
+#~ msgid "Show comments"
+#~ msgstr ""
+
+#: src/features/editor/comments/EditorCommentsBar.tsx
+#~ msgid "Show comments ({openCount})"
+#~ msgstr ""
+
 #: src/features/draft-review/ReviewBar.tsx
 msgid "Show inline"
 msgstr ""
@@ -6792,6 +6934,10 @@ msgstr ""
 #: src/features/project/work/WorkGoal.tsx
 msgid "Show more"
 msgstr ""
+
+#: src/features/editor/comments/EditorCommentsBar.tsx
+#~ msgid "Show resolved"
+#~ msgstr ""
 
 #: src/features/draft-review/ReviewBar.tsx
 msgid "Show side by side"
@@ -7908,6 +8054,10 @@ msgstr ""
 msgid "Unable to render diagram"
 msgstr ""
 
+#: src/features/editor/comments/CommentThreadCard.tsx
+#~ msgid "Unanchored"
+#~ msgstr ""
+
 #: src/features/project/work/EndedWorkNotice.tsx
 #: src/features/project/work/WorkActionsMenu.tsx
 msgid "Unarchive"
@@ -7949,6 +8099,7 @@ msgstr ""
 #: src/features/chat/UndoCell.tsx
 #: src/features/connections/ConnectionRow.tsx
 #: src/features/draft-review/CommandNotice.tsx
+#: src/features/editor/SessionEditor.tsx
 #: src/features/editor/surfaces/toolbar/toolbar-copy.ts
 #: src/features/project/shell/sidebar/ChatsBody.tsx
 #: src/features/project/work/WorkCollection.tsx
@@ -8017,6 +8168,10 @@ msgstr "未知"
 #: src/features/chat/tool-failure.tsx
 msgid "Unknown tool"
 msgstr ""
+
+#: src/features/editor/comments/EditorCommentsBar.tsx
+#~ msgid "Unlinked comments"
+#~ msgstr ""
 
 #: src/features/outputs/output-labels.ts
 msgid "Unlisted"
@@ -8295,10 +8450,20 @@ msgstr "视频导出包"
 msgid "View and edit the underlying Markdown file (YAML settings and instructions)"
 msgstr ""
 
+#. placeholder {0}: ids.length
+#: src/features/editor/comments/EditorCommentsLayer.tsx
+#~ msgid "View comments ({0})"
+#~ msgstr ""
+
 #: src/features/agents/AgentPicker.tsx
 #: src/features/agents/ThreadAgentDefinition.tsx
 msgid "View definition"
 msgstr ""
+
+#. placeholder {0}: ids.length
+#: src/features/editor/comments/EditorCommentsLayer.tsx
+#~ msgid "View document comments ({0})"
+#~ msgstr ""
 
 #: src/features/project/shell/WorkspaceNavBody.tsx
 msgid "View spaces"
@@ -8490,6 +8655,10 @@ msgstr ""
 msgid "Write"
 msgstr ""
 
+#: src/components/comments/CommentCard.tsx
+msgid "Write a reply…"
+msgstr ""
+
 #: src/features/chat/composer/placeholders.ts
 msgid "Write away"
 msgstr "开始写吧"
@@ -8509,6 +8678,10 @@ msgstr ""
 #: src/features/public-outputs/RoleplayPlayer.tsx
 msgid "Write your action…"
 msgstr "输入你的行动…"
+
+#: src/features/editor/comments/CommentThreadCard.tsx
+msgid "Writer"
+msgstr ""
 
 #: src/features/chat/command-descriptor.ts
 msgid "Writing"
@@ -8541,6 +8714,7 @@ msgid "you"
 msgstr "你"
 
 #: src/core/editor/extensions/peer-carets.ts
+#: src/features/editor/comments/CommentThreadCard.tsx
 msgid "You"
 msgstr ""
 

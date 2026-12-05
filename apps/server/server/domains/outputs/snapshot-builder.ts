@@ -1,4 +1,6 @@
 import { randomUUID } from "node:crypto";
+import { makeAddress } from "@meridian/contracts";
+import { classifyFiletype } from "@meridian/contracts/protocol";
 import type { UserId } from "@meridian/contracts/runtime";
 import {
   documents,
@@ -8,6 +10,7 @@ import {
   spaceSnapshots,
   treeNodes,
 } from "@meridian/database/schema";
+import { splitFrontmatter } from "@meridian/markup/frontmatter";
 import { and, eq, inArray, isNull, sql } from "drizzle-orm";
 import { createError } from "nitro/h3";
 import {
@@ -41,16 +44,12 @@ export async function publishSnapshot(deps: SnapshotDependencies, output: Target
 
   const id = randomUUID();
   const keys: string[] = [];
-  const scope = new SnapshotLinkScope(
-    captured.documentKeys,
-    captured.assetKeys,
-    captured.settledAheads,
-  );
+  let excludedLinkCount = 0;
   const items: Item[] = [];
   const documentVersions: Record<string, string> = {};
   try {
     for (const file of captured.files) {
-      const { storageUrl, ...identity } = file;
+      const { storageUrl, path, ...identity } = file;
       const item = { ...identity, snapshotId: id, orderIndex: items.length };
       if (storageUrl) {
         const from = objectStoreKeyFromStorageUrl(storageUrl);
@@ -68,16 +67,18 @@ export async function publishSnapshot(deps: SnapshotDependencies, output: Target
           size: copy.value.sizeBytes,
         });
       } else {
-        const markdown = await deps.collab.readForExport(file.sourceDocumentId, scope);
-        if (!markdown.ok)
+        const scope = new SnapshotLinkScope(captured, makeAddress({ kind: "space" }, path));
+        const cut = await deps.collab.readForExport(file.sourceDocumentId, scope);
+        if (!cut.ok)
           throw createError({ statusCode: 409, message: "Could not read an included document" });
-        items.push({
-          ...item,
-          kind: "document",
-          markdown: markdown.value.markdown,
-          size: Buffer.byteLength(markdown.value.markdown),
-        });
-        documentVersions[item.itemKey] = Buffer.from(markdown.value.version).toString("base64url");
+        excludedLinkCount += scope.excludedLinkCount;
+        const filetype = classifyFiletype(file.filetype);
+        const markdown =
+          filetype.kind === "tracked" && filetype.schemaType === "code"
+            ? cut.value.markdown
+            : splitFrontmatter(cut.value.markdown).body;
+        items.push({ ...item, kind: "document", markdown, size: Buffer.byteLength(markdown) });
+        documentVersions[item.itemKey] = Buffer.from(cut.value.version).toString("base64url");
       }
     }
 
@@ -162,7 +163,7 @@ export async function publishSnapshot(deps: SnapshotDependencies, output: Target
               ...captured.manifest,
               entryPath: output.kind === "web-game" ? output.config.entryPath : undefined,
               documentVersions,
-              excludedLinkCount: scope.excludedLinkCount,
+              excludedLinkCount,
             },
           })
           .returning();

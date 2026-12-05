@@ -1,8 +1,9 @@
 import { renderFilename } from "@meridian/contracts/protocol";
+import { writingCommentMetadata } from "@meridian/contracts/writing-comment-metadata";
 import { compareCatalogSiblings } from "@meridian/project-tree";
 import { Err, Ok, type Result } from "../../../../shared/result.js";
 import type { EffectiveDocumentReader } from "../../../collab/index.js";
-import { documentMetadataFacts, type TreeView } from "../../../tree/index.js";
+import { documentMetadataFacts, type ReadCommentRoom, type TreeView } from "../../../tree/index.js";
 import { joinPath } from "../../context/paths.js";
 import type { AdapterFault } from "../../ports/context-adapter.js";
 import type {
@@ -24,7 +25,9 @@ type ContextFsCopyDeps = CopyTreeDeps & {
   store: ContextDocumentStore;
   visiblePath?: (path: string) => boolean;
   documentSync: CopyTreeDeps["documentSync"] &
-    Pick<EffectiveDocumentReader, "writeWorkCreatedContent">;
+    Pick<EffectiveDocumentReader, "writeWorkCreatedContent"> & {
+      readMarkdownRoom: ReadCommentRoom;
+    };
 };
 
 export function createContextFsCopyAdapter(deps: ContextFsCopyDeps): ContextCopyAdapter {
@@ -57,7 +60,28 @@ export function createContextFsCopyAdapter(deps: ContextFsCopyDeps): ContextCopy
       if (current.kind !== "found" || current.node?.id !== source.id)
         return Err({ code: "not_found" });
     }
-    if (subtree.root.kind === "document") return Ok(fileSnapshot(clean, subtree.root.document));
+    const owned =
+      (await store.ownedComments?.(
+        source.view,
+        (subtree.root.kind === "document" ? [subtree.root.document] : subtree.documents).map(
+          ({ id }) => id,
+        ),
+        deps.documentSync.readMarkdownRoom,
+      )) ?? [];
+    const childrenOf = new Map<string, CopySourceFile[]>();
+    const ownerOf = new Map<string, string>();
+    for (const { ownerId, path, document } of owned) {
+      const children = childrenOf.get(ownerId) ?? [];
+      children.push({ ...fileSnapshot(path, document), commentOwnerId: ownerId });
+      childrenOf.set(ownerId, children);
+      ownerOf.set(document.id, ownerId);
+    }
+    const snapshotFile = (path: string, document: ContextDocument): CopySourceFile => ({
+      ...fileSnapshot(path, document),
+      ownedComments: childrenOf.get(document.id),
+      commentOwnerId: ownerOf.get(document.id),
+    });
+    if (subtree.root.kind === "document") return Ok(snapshotFile(clean, subtree.root.document));
     const folders = new Map<string | null, ContextFolder[]>();
     for (const child of subtree.folders)
       folders.set(child.parentId, [...(folders.get(child.parentId) ?? []), child]);
@@ -89,7 +113,7 @@ export function createContextFsCopyAdapter(deps: ContextFsCopyDeps): ContextCopy
         children: siblings.map((sibling) =>
           "folder" in sibling
             ? folderSnapshot(joinPath(path, sibling.folder.segment), sibling.folder)
-            : fileSnapshot(joinPath(path, sibling.document.segment), sibling.document),
+            : snapshotFile(joinPath(path, sibling.document.segment), sibling.document),
         ),
       };
     };
@@ -98,6 +122,8 @@ export function createContextFsCopyAdapter(deps: ContextFsCopyDeps): ContextCopy
 
   function fileSnapshot(path: string, document: ContextDocument): CopySourceFile {
     const binary = document.fileType !== null;
+    const writingComment = writingCommentMetadata(document.metadata);
+    if (writingComment) delete writingComment.creatorUserId;
     return {
       kind: "file",
       path,
@@ -112,6 +138,7 @@ export function createContextFsCopyAdapter(deps: ContextFsCopyDeps): ContextCopy
       sizeBytes: binary ? document.sizeBytes : null,
       hasPreview: binary && document.hasPreview,
       metadata: documentMetadataFacts(document.metadata),
+      writingComment: writingComment ?? undefined,
     };
   }
 

@@ -18,6 +18,11 @@ export {
 export { ensureListId, listIdOf, treeListById } from "./adapters/tree-list-facts.js";
 export { NodeIdRefusedError } from "./adapters/tree-list-rows.js";
 export {
+  createCommentChapters,
+  isWritingComment,
+  type ReadCommentRoom,
+} from "./comment-chapters.js";
+export {
   type CopiedFrom,
   type DocumentCreationMetadata,
   documentMetadataFacts,
@@ -90,6 +95,7 @@ export {
   presentListId,
 } from "./tree-addresses.js";
 export { type ClosedSource, previewTreeOwnerFate, readTreeOwnerFate } from "./tree-owners.js";
+export { visibleFoldersSql } from "./tree-relations.js";
 export {
   createTreeReader,
   type DocumentLineage,

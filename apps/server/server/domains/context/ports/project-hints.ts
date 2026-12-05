@@ -1,17 +1,6 @@
-import type {
-  AgentFilesHint,
-  ChatUploadsHint,
-  DraftHint,
-  McpConnectionsHint,
-  ProjectChatsHint,
-} from "@meridian/contracts/protocol";
+import type { CatalogChannelMessage, DraftHint } from "@meridian/contracts/protocol";
 
-export type ProjectHint =
-  | DraftHint
-  | ProjectChatsHint
-  | ChatUploadsHint
-  | AgentFilesHint
-  | McpConnectionsHint;
+export type ProjectHint = CatalogChannelMessage;
 
 export interface ProjectWakePort {
   publish(hint: ProjectHint, privateTo?: string): void | Promise<void>;
