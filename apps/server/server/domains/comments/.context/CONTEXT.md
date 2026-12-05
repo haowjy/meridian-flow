@@ -12,6 +12,10 @@ role authorizes the service to change the comment's sidecar and the
 holder's link marks, never to replace holder text. The same rule applies in
 Live and Drafts. A comment collaborator can delete only a comment whose
 creator ID the service recorded; a YAML author name grants nothing.
+For display only, a signed-in writer's ID travels with their name:
+`authorUserId` in front matter and an optional ID after the date in the
+reply header. Compare IDs, not names: two writers may share a name
+or have none. A reply without an ID never inherits the thread creator.
 
 The Draft ID names the comment view. The holder's tree list can belong to
 No Work even when the editor binds a Work fork. Do not send that list's

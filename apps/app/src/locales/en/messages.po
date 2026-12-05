@@ -2021,13 +2021,14 @@ msgid "Comment only"
 msgstr "Comment only"
 
 #: src/features/editor/comments/EditorCommentsLayer.tsx
-msgid "Comment thread"
-msgstr "Comment thread"
+#~ msgid "Comment thread"
+#~ msgstr "Comment thread"
 
 #: src/lib/space-role.ts
 msgid "Commenter"
 msgstr "Commenter"
 
+#: src/features/editor/comments/EditorCommentsBar.tsx
 #: src/features/outputs/OutputDetailPane.tsx
 #: src/features/public-outputs/PublicCommentsPanel.tsx
 #: src/features/public-outputs/PublicOutputRoute.tsx
@@ -2036,8 +2037,8 @@ msgstr "Comments"
 
 #. placeholder {0}: comments.length
 #: src/features/editor/comments/EditorCommentsBar.tsx
-msgid "Comments ({0})"
-msgstr "Comments ({0})"
+#~ msgid "Comments ({0})"
+#~ msgstr "Comments ({0})"
 
 #: src/features/agents/UpdateResult.tsx
 msgid "Compare"
@@ -3925,8 +3926,8 @@ msgid "Hide"
 msgstr "Hide"
 
 #: src/features/editor/comments/EditorCommentsBar.tsx
-msgid "Hide comments"
-msgstr "Hide comments"
+#~ msgid "Hide comments"
+#~ msgstr "Hide comments"
 
 #: src/features/editor/comments/EditorCommentsBar.tsx
 #~ msgid "Hide comments ({openCount})"
@@ -6906,8 +6907,8 @@ msgid "Show all"
 msgstr "Show all"
 
 #: src/features/editor/comments/EditorCommentsBar.tsx
-msgid "Show comments"
-msgstr "Show comments"
+#~ msgid "Show comments"
+#~ msgstr "Show comments"
 
 #: src/features/editor/comments/EditorCommentsBar.tsx
 #~ msgid "Show comments ({openCount})"
@@ -8451,8 +8452,8 @@ msgstr "View and edit the underlying Markdown file (YAML settings and instructio
 
 #. placeholder {0}: ids.length
 #: src/features/editor/comments/EditorCommentsLayer.tsx
-msgid "View comments ({0})"
-msgstr "View comments ({0})"
+#~ msgid "View comments ({0})"
+#~ msgstr "View comments ({0})"
 
 #: src/features/agents/AgentPicker.tsx
 #: src/features/agents/ThreadAgentDefinition.tsx
@@ -8461,8 +8462,8 @@ msgstr "View definition"
 
 #. placeholder {0}: ids.length
 #: src/features/editor/comments/EditorCommentsLayer.tsx
-msgid "View document comments ({0})"
-msgstr "View document comments ({0})"
+#~ msgid "View document comments ({0})"
+#~ msgstr "View document comments ({0})"
 
 #: src/features/project/shell/WorkspaceNavBody.tsx
 msgid "View spaces"
@@ -8678,6 +8679,10 @@ msgstr "Write or chat"
 msgid "Write your action…"
 msgstr "Write your action…"
 
+#: src/features/editor/comments/CommentThreadCard.tsx
+msgid "Writer"
+msgstr "Writer"
+
 #: src/features/chat/command-descriptor.ts
 msgid "Writing"
 msgstr "Writing"
@@ -8709,6 +8714,7 @@ msgid "you"
 msgstr "you"
 
 #: src/core/editor/extensions/peer-carets.ts
+#: src/features/editor/comments/CommentThreadCard.tsx
 msgid "You"
 msgstr "You"
 

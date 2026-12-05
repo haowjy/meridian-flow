@@ -73,17 +73,17 @@ export function writingReads(deps: {
     parent?: DocumentId | null,
     linked?: AnchorCut,
   ): WritingCommentThread {
+    const metadata = writingCommentMetadata(doc.metadata);
     return {
       ...parsed,
+      createdByViewer: metadata?.creatorUserId === scope.actor.userId,
       source: "writing",
       commentDocumentId: doc.id,
       ownerDocumentId: parent ?? null,
       path: doc.path,
       canDelete: canDelete(scope, doc.metadata),
       attachment: linked?.length ? "anchored" : "unlinked",
-      quote: linked?.length
-        ? snippet(linked)
-        : (writingCommentMetadata(doc.metadata)?.originalPassage ?? null),
+      quote: linked?.length ? snippet(linked) : (metadata?.originalPassage ?? null),
     };
   }
 

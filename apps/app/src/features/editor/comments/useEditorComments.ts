@@ -48,9 +48,11 @@ export function useEditorComments({
   const comments = useDocumentComments(scope, hasCommentSurface && active);
   const restore = useRestoreComment(scope);
   const [deleted, setDeleted] = useState<RemoveCommentResult | null>(null);
-
-  const [showComments, setShowComments] = useState(true);
   const [composer, setComposer] = useState<CapturedCommentSelection | null>(null);
+  const hasOpenComments = useMemo(
+    () => hasCommentSurface && comments.some((item) => item.status === "open"),
+    [hasCommentSurface, comments],
+  );
 
   const [notePicker, setNotePicker] = useState<NotePickerRequest | null>(null);
   const closeNotePicker = useCallback(() => setNotePicker(null), []);
@@ -127,10 +129,9 @@ export function useEditorComments({
       }
     },
     hasCommentSurface,
+    hasOpenComments,
     canComment,
     comments,
-    showComments,
-    toggleShowComments: useCallback(() => setShowComments((v) => !v), []),
     composer,
     closeComposer: useCallback(() => setComposer(null), []),
     actions,

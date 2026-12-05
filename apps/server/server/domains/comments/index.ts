@@ -124,10 +124,11 @@ export function createComments(deps: {
   async function appendReply(
     scope: Scope,
     documentId: DocumentId,
-    input: { authorName: string; body: string },
+    input: { authorName: string; authorUserId?: string; body: string },
   ) {
     const reply = {
       author: input.authorName,
+      authorUserId: input.authorUserId,
       created: new Date().toISOString(),
       body: input.body,
     };
@@ -189,7 +190,7 @@ export function createComments(deps: {
     },
 
     async add(
-      input: CommentActor & AddCommentInput & { authorName: string },
+      input: CommentActor & AddCommentInput & { authorName: string; authorUserId?: string },
     ): Promise<AddCommentResult> {
       const result = await write(input, "add", async () => {
         const scope = await access.open(input);
@@ -271,6 +272,7 @@ export function createComments(deps: {
             tags: input.tags ?? [],
             status: "open",
             author: input.authorName,
+            authorUserId: input.authorUserId,
             created: new Date().toISOString(),
             about: withSegmentName(owner.segment, (name) =>
               owner.fileType === "markdown" ? `${name}.md` : name,
@@ -297,7 +299,8 @@ export function createComments(deps: {
     },
 
     async reply(
-      input: CommentActor & ReplyCommentInput & { target: string; authorName: string },
+      input: CommentActor &
+        ReplyCommentInput & { target: string; authorName: string; authorUserId?: string },
     ): Promise<WritingCommentResult> {
       const { scope, doc } = await write(input, "reply", async () => {
         const scope = await access.open(input);

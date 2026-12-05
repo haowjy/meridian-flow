@@ -70,6 +70,8 @@ export type WritingCommentThread = {
   path: string;
   status: CommentStatus;
   author: string;
+  authorUserId?: string;
+  createdByViewer?: boolean;
   tags: string[];
   preview: string;
   replyCount: number;
@@ -78,7 +80,7 @@ export type WritingCommentThread = {
   created: string;
   about?: string;
   body: string;
-  replies: Array<{ author: string; created: string; body: string }>;
+  replies: Array<{ author: string; authorUserId?: string; created: string; body: string }>;
   quote: string | null;
 };
 

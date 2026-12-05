@@ -21,9 +21,10 @@ export function captureCommentSelection(
 
   const containerRect = scrollContainer?.getBoundingClientRect();
   const scrollTop = scrollContainer?.scrollTop ?? 0;
+  const scrollLeft = scrollContainer?.scrollLeft ?? 0;
   const coords = view.coordsAtPos(from);
   const top = containerRect ? coords.bottom - containerRect.top + scrollTop + 8 : 64;
-  const left = containerRect ? coords.left - containerRect.left : 32;
+  const left = containerRect ? coords.left - containerRect.left + scrollLeft : 32;
 
   if (empty) {
     return { range: undefined, passage: "", top, left };

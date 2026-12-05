@@ -4,7 +4,7 @@ import { commentBody, commentRoute } from "../../../../../../lib/comment-route.j
 import { sharingId } from "../../../../../../lib/space-sharing-route.js";
 
 export default defineEventHandler(async (event) => {
-  const { comments, scope, authorName } = await commentRoute(event);
+  const { comments, scope, author } = await commentRoute(event);
   const input = await commentBody(event, replyCommentInput);
-  return comments.reply({ ...scope, target: sharingId(event, "commentId"), ...input, authorName });
+  return comments.reply({ ...scope, target: sharingId(event, "commentId"), ...input, ...author });
 });

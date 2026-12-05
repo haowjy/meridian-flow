@@ -6,10 +6,14 @@ import { sharingId } from "./space-sharing-route.js";
 
 export async function commentRoute(event: H3Event) {
   const { app, user } = await requireAppUser(event);
+  const name = user.name?.trim();
   return {
     comments: app.comments,
     scope: { projectId: sharingId(event, "projectId") as ProjectId, userId: user.userId },
-    authorName: user.name?.trim() || "Writer",
+    author: {
+      authorName: name && name !== user.externalId && name !== user.userId ? name : "Writer",
+      authorUserId: user.userId,
+    },
   };
 }
 

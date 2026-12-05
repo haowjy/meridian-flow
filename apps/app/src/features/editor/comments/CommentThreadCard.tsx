@@ -1,5 +1,9 @@
 import { t } from "@lingui/core/macro";
 import type { RemoveCommentResult, WritingCommentThread } from "@meridian/contracts/comments";
+import { useAuth } from "@workos/authkit-tanstack-react-start/client";
+import { useMemo } from "react";
+import { useAccountId } from "@/client/account/account-context";
+import { useAgentCatalog } from "@/client/query/useAgentCatalog";
 import {
   type CommentScope,
   useDeleteComment,
@@ -16,12 +20,48 @@ type CommentThreadCardProps = {
   canComment: boolean;
   active?: boolean;
   showQuote?: boolean;
-  onClose?: () => void;
   onSelect?: () => void;
   onMouseEnter?: () => void;
   onMouseLeave?: () => void;
   className?: string;
 };
+
+type ResolvedAuthor = {
+  name: string;
+  isAi: boolean;
+};
+
+function useResolveCommentAuthor(projectId: string) {
+  const { user } = useAuth();
+  const { agents } = useAgentCatalog(Boolean(projectId), projectId || undefined);
+
+  const accountId = useAccountId();
+
+  const agentNameBySlug = useMemo(() => {
+    const map = new Map<string, string>();
+    for (const agent of agents ?? []) {
+      map.set(agent.slug, agent.name);
+    }
+    return map;
+  }, [agents]);
+
+  return (
+    { author, authorUserId }: { author: string; authorUserId?: string },
+    createdByViewer = false,
+  ): ResolvedAuthor => {
+    const name = author.trim();
+    if (!authorUserId) {
+      const agentName = agentNameBySlug.get(name);
+      if (agentName) return { name: agentName, isAi: true };
+      if (name === "Agent") return { name, isAi: true };
+    }
+    const isOwn = authorUserId
+      ? authorUserId === accountId
+      : createdByViewer || name === user?.id || name === accountId;
+    const displayName = name && name !== "Writer" && !/^user_[0-9A-Z]{26}$/i.test(name);
+    return { name: isOwn ? t`You` : displayName ? name : t`Writer`, isAi: false };
+  };
+}
 
 export function CommentThreadCard({
   scope,
@@ -30,7 +70,6 @@ export function CommentThreadCard({
   canComment,
   active = false,
   showQuote = false,
-  onClose,
   onSelect,
   onMouseEnter,
   onMouseLeave,
@@ -39,6 +78,7 @@ export function CommentThreadCard({
   const replyMutation = useReplyComment(scope);
   const statusMutation = useSetCommentStatus(scope);
   const deleteMutation = useDeleteComment(scope);
+  const resolveAuthor = useResolveCommentAuthor(scope.projectId);
 
   const handleReply = async (body: string) => {
     try {
@@ -70,7 +110,6 @@ export function CommentThreadCard({
     void deleteMutation
       .mutateAsync(item.commentDocumentId)
       .then((result) => {
-        onClose?.();
         onDeleted(result);
       })
       .catch((error) => {
@@ -82,16 +121,22 @@ export function CommentThreadCard({
       });
   };
 
-  const replies = item.replies.map((reply, index) => ({
-    id: `${item.commentDocumentId}-r-${index}`,
-    author: reply.author,
-    createdAt: reply.created,
-    body: reply.body,
-  }));
+  const rootAuthor = resolveAuthor(item, item.createdByViewer);
+  const replies = item.replies.map((reply, index) => {
+    const resolved = resolveAuthor(reply);
+    return {
+      id: `${item.commentDocumentId}-r-${index}`,
+      author: resolved.name,
+      authorIsAi: resolved.isAi,
+      createdAt: reply.created,
+      body: reply.body,
+    };
+  });
 
   return (
     <CommentCard
-      author={item.author}
+      author={rootAuthor.name}
+      authorIsAi={rootAuthor.isAi}
       createdAt={item.created}
       status={item.status}
       quote={showQuote ? item.quote : null}
@@ -103,7 +148,6 @@ export function CommentThreadCard({
       onReply={canComment ? handleReply : undefined}
       onToggleStatus={canComment ? handleToggleStatus : undefined}
       onDelete={canComment && item.canDelete ? handleDelete : undefined}
-      onClose={onClose}
       onClick={onSelect ? () => onSelect() : undefined}
       onMouseEnter={onMouseEnter}
       onMouseLeave={onMouseLeave}

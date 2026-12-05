@@ -1,6 +1,6 @@
 import { t } from "@lingui/core/macro";
 import { Trans } from "@lingui/react/macro";
-import { Check, Trash2, X } from "lucide-react";
+import { Bot, Check, Trash2, X } from "lucide-react";
 import { type KeyboardEvent, type MouseEvent, useEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Chip } from "@/components/ui/chip";
@@ -12,12 +12,14 @@ import { cn } from "@/lib/utils";
 export type CommentCardReply = {
   id?: string;
   author: string;
+  authorIsAi?: boolean;
   createdAt?: string | null;
   body: string;
 };
 
 export type CommentCardProps = {
   author: string;
+  authorIsAi?: boolean;
   createdAt?: string | null;
   now?: number;
   subtitle?: string | null;
@@ -51,6 +53,7 @@ function formatCommentTime(value: string | null | undefined, now?: number): stri
 
 export function CommentCard({
   author,
+  authorIsAi = false,
   createdAt,
   now,
   subtitle,
@@ -139,17 +142,29 @@ export function CommentCard({
       className={cn(
         "flex flex-col rounded-lg border bg-card transition-colors",
         compact ? "gap-2 p-3 shadow-raise" : "gap-2.5 bg-background p-4",
-        active ? "border-comment-border shadow-float" : "border-border-subtle",
+        active ? "border-foreground/25 shadow-float" : "border-border-subtle",
         interactive && "cursor-pointer hover:border-border",
         className,
       )}
     >
       <div className="flex items-start justify-between gap-2">
         <div className="flex min-w-0 flex-wrap items-baseline gap-x-2 gap-y-0.5">
-          <span
-            className={cn("truncate font-medium text-foreground", compact ? "text-xs" : "text-sm")}
-          >
-            {author}
+          <span className="inline-flex min-w-0 items-center gap-1.5">
+            {authorIsAi ? (
+              <Bot
+                data-comment-author-ai=""
+                className="size-3.5 shrink-0 text-muted-foreground"
+                aria-hidden
+              />
+            ) : null}
+            <span
+              className={cn(
+                "truncate font-medium text-foreground",
+                compact ? "text-xs" : "text-sm",
+              )}
+            >
+              {author}
+            </span>
           </span>
           {subtitle ? <span className={role.rowSecondary}>{subtitle}</span> : null}
           {timeLabel ? (
@@ -203,7 +218,7 @@ export function CommentCard({
       {quote ? (
         <blockquote
           className={cn(
-            "border-l-2 border-comment-border pl-2.5 italic text-muted-foreground",
+            "border-l-2 border-border pl-2.5 italic text-muted-foreground",
             compact ? "line-clamp-2 text-xs" : "text-sm",
           )}
         >
@@ -226,8 +241,19 @@ export function CommentCard({
             const replyTime = formatCommentTime(reply.createdAt, now);
             return (
               <div key={reply.id ?? `${reply.author}-${index}`} className="flex flex-col gap-0.5">
-                <div className="flex flex-wrap items-baseline gap-x-2">
-                  <span className="text-xs font-medium text-foreground">{reply.author}</span>
+                <div className="flex min-w-0 flex-wrap items-baseline gap-x-2">
+                  <span className="inline-flex min-w-0 items-center gap-1.5">
+                    {reply.authorIsAi ? (
+                      <Bot
+                        data-comment-author-ai=""
+                        className="size-3.5 shrink-0 text-muted-foreground"
+                        aria-hidden
+                      />
+                    ) : null}
+                    <span className="truncate text-xs font-medium text-foreground">
+                      {reply.author}
+                    </span>
+                  </span>
                   {replyTime ? (
                     <span suppressHydrationWarning className={role.rowSecondary}>
                       {replyTime}
