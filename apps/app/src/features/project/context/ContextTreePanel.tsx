@@ -32,7 +32,6 @@ import { schemeLabel } from "./context-schemes";
 import { ExtractToSpaceDialog } from "./ExtractToSpaceDialog";
 import type { DragEntry } from "./entry-drag/entry";
 import { matchFileSuggestions, treeFileSuggestions } from "./file-suggestions/file-suggestions";
-import { IncludeNotesToggle } from "./file-suggestions/IncludeNotesToggle";
 import { ImportHeaderAction } from "./ImportHeaderAction";
 import { useOptionalTreeCreation } from "./TreeCreationProvider";
 import { treeFolderIds } from "./tree-expansion-state";
@@ -454,7 +453,6 @@ export function ContextTreePanel({
   ) : undefined;
 
   const [search, setSearch] = useState<string | null>(null);
-  const [includeNotes, setIncludeNotes] = useState(false);
   useEffect(() => {
     if (creating || showAgentFolders) setSearch(null);
   }, [creating, showAgentFolders]);
@@ -469,21 +467,12 @@ export function ContextTreePanel({
       }
       drop={drop}
       search={
-        <div className="flex items-center gap-2">
-          <SettledSearchField
-            className="flex-1"
-            label={t`Find in ${paneLabel}`}
-            value={search}
-            onSettle={setSearch}
-          />
-          <IncludeNotesToggle checked={includeNotes} onChange={setIncludeNotes} />
-        </div>
+        <SettledSearchField label={t`Find in ${paneLabel}`} value={search} onSettle={setSearch} />
       }
     >
       {search && full ? (
         <FoundEntries
-          tree={includeNotes ? full : (treeForPane ?? full)}
-          includeNotes={includeNotes}
+          tree={full}
           scheme={scheme}
           rootPath={input.rootPath}
           search={search}
@@ -515,7 +504,6 @@ function FoundEntries({
   scheme,
   rootPath,
   search,
-  includeNotes,
   activeDocumentId,
   onOpen,
   onOpenFolder,
@@ -524,7 +512,6 @@ function FoundEntries({
   scheme: ProjectContextTreeScheme;
   rootPath?: string;
   search: string;
-  includeNotes: boolean;
   activeDocumentId: string | null;
   onOpen: (file: TreeFile) => void;
   onOpenFolder: (folderId: string) => void;
@@ -533,10 +520,7 @@ function FoundEntries({
   const found = matchFileSuggestions(
     treeFileSuggestions([{ scheme, tree }]).filter(({ path, kind }) => {
       if (prefix ? !path.startsWith(prefix) : path === "/") return false;
-      return searchableProsePath(
-        prefix ? path.slice(prefix.length) : path,
-        kind === "file" && includeNotes,
-      );
+      return searchableProsePath(prefix ? path.slice(prefix.length) : path, kind === "file");
     }),
     search,
   );

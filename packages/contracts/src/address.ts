@@ -57,11 +57,12 @@ export function visibleMountedPath(path: string): boolean {
   return !isHomeFolder(top);
 }
 
+function hiddenName(name: string): boolean {
+  return name.startsWith(".") && name !== "." && name !== "..";
+}
+
 export function hiddenEntry(path: string): boolean {
-  return path.split("/").some((segment) => {
-    const { name } = readSegment(segment);
-    return name.startsWith(".") && name !== "." && name !== "..";
-  });
+  return path.split("/").some((segment) => hiddenName(readSegment(segment).name));
 }
 
 /** Comments take precedence when an entry sits under both reserved folders. */
@@ -75,8 +76,12 @@ export function classifyDocumentKind(resolvedPath: string): "comment" | "note" |
   return note ? "note" : "document";
 }
 
+/** A note counts only when `.context` is its sole hidden folder, so notes inside dot folders such as `.mars/` stay out. */
 export function searchableProsePath(path: string, includeNotes = false): boolean {
-  return !hiddenEntry(path) || (includeNotes && classifyDocumentKind(path) === "note");
+  return path.split("/").every((segment) => {
+    const { name } = readSegment(segment);
+    return !hiddenName(name) || (includeNotes && name === ".context");
+  });
 }
 
 export const PERSONAL_SPACE_ALIAS = "me";

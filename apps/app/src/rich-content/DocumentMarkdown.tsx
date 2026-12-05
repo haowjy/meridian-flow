@@ -278,7 +278,7 @@ function renderDocumentNode(
       return (
         <details>
           <summary className="cursor-pointer select-none text-sm text-muted-foreground">
-            <Trans>Front matter</Trans>
+            <Trans>Properties</Trans>
           </summary>
           <pre>{node.textContent}</pre>
         </details>

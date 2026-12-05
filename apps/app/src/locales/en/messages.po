@@ -275,11 +275,6 @@ msgstr "{0} isn't available now, so replies use {1}."
 msgid "{0} models"
 msgstr "{0} models"
 
-#. placeholder {0}: dock.more
-#: src/features/chat/DraftDock.tsx
-#~ msgid "{0} more in this Work"
-#~ msgstr "{0} more in this Work"
-
 #. placeholder {0}: selected.size
 #. placeholder {1}: review.items.length
 #: src/features/agents/AgentImportDialog.tsx
@@ -3817,11 +3812,6 @@ msgstr "From {label}"
 msgid "From {senderName}: "
 msgstr "From {senderName}: "
 
-#: src/core/editor/extensions/Frontmatter.ts
-#: src/rich-content/DocumentMarkdown.tsx
-msgid "Front matter"
-msgstr "Front matter"
-
 #: src/features/agents/agent-import-store.ts
 msgid "GitHub has no repository at that address."
 msgstr "GitHub has no repository at that address."
@@ -4056,10 +4046,6 @@ msgstr "In the / menu"
 #: src/features/import/reason-copy.ts
 msgid "In the trash folder."
 msgstr "In the trash folder."
-
-#: src/features/project/context/file-suggestions/IncludeNotesToggle.tsx
-msgid "Include notes"
-msgstr "Include notes"
 
 #: src/features/export/ExportProjectDialog.tsx
 msgid "Include Scratch"
@@ -5766,7 +5752,9 @@ msgstr "Private snapshot with reader comments"
 msgid "Profile"
 msgstr "Profile"
 
+#: src/core/editor/extensions/Frontmatter.ts
 #: src/features/project/context/DocumentProperties.tsx
+#: src/rich-content/DocumentMarkdown.tsx
 msgid "Properties"
 msgstr "Properties"
 

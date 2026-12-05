@@ -28,7 +28,7 @@ export const Frontmatter = Node.create({
       const summary = document.createElement("summary");
       summary.contentEditable = "false";
       summary.className = "cursor-pointer select-none text-sm text-muted-foreground";
-      summary.textContent = t`Front matter`;
+      summary.textContent = t`Properties`;
       const contentDOM = document.createElement("pre");
       dom.append(summary, contentDOM);
       return {

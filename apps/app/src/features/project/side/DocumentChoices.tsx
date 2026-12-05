@@ -25,7 +25,6 @@ import { type DragEntry, LIVE_VIEW } from "../context/entry-drag/entry";
 import { EntrySelectionProvider, useEntrySelection } from "../context/entry-drag/selection";
 import { useEntryRow } from "../context/entry-drag/use-entry-row";
 import { fileSuggestion, matchFileSuggestions } from "../context/file-suggestions/file-suggestions";
-import { IncludeNotesToggle } from "../context/file-suggestions/IncludeNotesToggle";
 import { useDeleteContextEntries } from "../context/use-delete-context-entries";
 import { relativeTime } from "../relative-time";
 import { projectAddressHref } from "../routing/project-address";
@@ -89,13 +88,12 @@ export function DocumentChoices({
       ? "loading"
       : "ready";
   const [query, setQuery] = useState("");
-  const [includeNotes, setIncludeNotes] = useState(false);
   const search = query.trim();
   const found = search
     ? matchFileSuggestions(
         FIND_SCHEMES.flatMap((scheme) =>
           (trees[scheme].tree?.files() ?? []).flatMap((file) =>
-            (!editableOnly || file.editable) && searchableProsePath(file.path, includeNotes)
+            (!editableOnly || file.editable) && searchableProsePath(file.path, true)
               ? [fileSuggestion(scheme, file)]
               : [],
           ),
@@ -146,7 +144,6 @@ export function DocumentChoices({
         label={t`Find a document`}
         action={
           <>
-            <IncludeNotesToggle checked={includeNotes} onChange={setIncludeNotes} />
             {onNewDocument ? (
               <IconButton
                 variant="default"

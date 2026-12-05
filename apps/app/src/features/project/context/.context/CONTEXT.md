@@ -33,8 +33,8 @@ walk uses findFolder at every level; findPath can pick a leaf twin instead.
 
 Hide dot entries in the files sidebar, not in the tree that resolves links or
 grants mounted access. Unfiled and revealed Agent folders are explicit browsing
-roots; their own dot descendants still stay hidden. Search can include notes
-without exposing comments or changing the files sidebar.
+roots; their own dot descendants still stay hidden. Writer search always includes
+`.context/` notes, never comments, and does not change the files sidebar.
 
 Trash is a replay of deletes in force; the server supplies author, time and
 retention rather than membership. A folder is restored with what its delete
