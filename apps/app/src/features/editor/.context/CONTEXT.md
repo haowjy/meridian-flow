@@ -14,7 +14,7 @@ Terms: [Flow glossary](../../../../../../.context/glossary.md) and [product voca
 
 One editor binds one room. Keep visible outcomes in the chrome registry;
 project-aware runtimes supply ports rather than their own surfaces.
-The toolbar shares the prose edge; identity chrome is pane-wide.
+The toolbar and identity chrome are pane-wide.
 The prose DOM owns its gutter and the past-the-end reserve, so clicks on
 the reserve still reach the same caret logic. Measured chrome is clipped by
 the manuscript pane; viewport coordinates belong to pointer input and Radix

@@ -4,11 +4,12 @@ import { cleanDeletedChat } from "@/client/chat-submissions/deleted-chat";
 import { useDropGoneChatTabs } from "@/client/project-shell/gone-chat-tabs";
 import {
   arriveMainTab,
+  clearMainTabForward,
   mainTabKey,
   refreshMainTab,
   useMainTabs,
 } from "@/client/project-shell/main-tabs";
-import { writeLastShownChat, writeLastShownDocument } from "@/client/project-shell/store";
+import { resetSideDocument, writeLastShownChat } from "@/client/project-shell/store";
 import { cachedChatTitle } from "@/client/query/project-thread-cache";
 import type { OpenDocument } from "@/client/stores";
 import { useChatNavigation } from "./routing/chat-navigation";
@@ -60,7 +61,7 @@ export function useMainArrival({
       arrivedAt.current = locationKey;
       arriveMainTab(accountId, projectId, tab);
     }
-    writeLastShownDocument(accountId, projectId, {
+    resetSideDocument(accountId, projectId, {
       documentId: document.documentId,
       ...("workId" in document && document.workId ? { workId: document.workId } : {}),
     });
@@ -75,7 +76,11 @@ export function useMainArrival({
       writeLastShownChat(accountId, projectId, chatId);
     } else if (onChatPage) writeLastShownChat(accountId, projectId, null);
   }, [accountId, projectId, chatId, onChatPage]);
+  const leftDocument = main.kind !== "document" && main.kind !== "opening";
   useEffect(() => {
-    if (onLanding) writeLastShownDocument(accountId, projectId, null);
+    if (leftDocument) clearMainTabForward(accountId, projectId);
+  }, [accountId, projectId, leftDocument]);
+  useEffect(() => {
+    if (onLanding) resetSideDocument(accountId, projectId, null);
   }, [accountId, projectId, onLanding]);
 }

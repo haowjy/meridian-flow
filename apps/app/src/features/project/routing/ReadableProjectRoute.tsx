@@ -412,10 +412,12 @@ export function ReadableProjectRoute({ project, user }: ReadableProjectRouteProp
   const openContext = useMemo(
     () =>
       createEditorDocumentCommand({
+        accountId: user.userId,
+        projectId,
         read: () => ({ ...latest.current, addressDocumentId: addressDocumentIdRef.current }),
         presented: () => presented?.documents(projectId) ?? [],
       }),
-    [presented, projectId],
+    [presented, projectId, user.userId],
   );
   const coordinator = useContextRemovalCoordinator();
   const holding = replayAddress?.kind === "held" ? boundDocumentId : null;

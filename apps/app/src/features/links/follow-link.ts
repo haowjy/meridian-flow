@@ -17,7 +17,11 @@ export type LinkDocumentRef = {
   documentId: string;
   trashed?: true;
   focus?: true;
+  background?: true;
+  opener?: string;
   spacePath?: string;
+  title?: string;
+  file?: { fileType: string; mimeType: string | null };
   crossSpace?: { alias: string; path: string } | { projectId: string; path: string };
   review?: {
     draftId: string;
@@ -32,6 +36,7 @@ export type LinkDestination = (document: LinkDocumentRef) => Promise<unknown>;
 export type FollowPolicy = {
   open?: LinkDestination;
   missing?: () => void;
+  background?: true;
 };
 
 export type FollowReporter = {
@@ -130,13 +135,17 @@ export async function followProjectLink({
 function documentRef(found: DocumentEntry): LinkDocumentRef {
   const { document, draft } = found;
   if (!draft) {
-    const { documentId, path } = document;
+    const { documentId, path, title, file } = document;
+    const meta = {
+      ...(title ? { title } : {}),
+      ...(file ? { file: { fileType: file.fileType, mimeType: file.mimeType } } : {}),
+    };
     if (document.unmounted)
-      return { documentId, crossSpace: { projectId: document.unmounted.id, path } };
+      return { documentId, crossSpace: { projectId: document.unmounted.id, path }, ...meta };
     const address = parseToolAddress(document.uri);
     return address?.mount.kind === "mount"
-      ? { documentId, crossSpace: { alias: address.mount.alias, path } }
-      : { documentId, ...(document.scheme === "space" ? { spacePath: path } : {}) };
+      ? { documentId, crossSpace: { alias: address.mount.alias, path }, ...meta }
+      : { documentId, ...(document.scheme === "space" ? { spacePath: path } : {}), ...meta };
   }
   return {
     documentId: document.documentId,

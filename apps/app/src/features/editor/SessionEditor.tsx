@@ -39,6 +39,7 @@ import { useCoarsePointer } from "@/hooks/use-coarse-pointer";
 import { focusIsFree } from "@/lib/focus-follow";
 import { cn } from "@/lib/utils";
 import {
+  DocumentLeadingSlotHost,
   DocumentStateSlotHost,
   DocumentToolbarSlotHost,
   useToolbarTaken,
@@ -511,6 +512,7 @@ function EditorCanvas({
   return (
     <EditorSurfaceFrame
       notices={notices}
+      toolbarLeading={active ? <DocumentLeadingSlotHost /> : null}
       toolbar={toolbar}
       toolbarHeld={taken ? <DocumentToolbarSlotHost /> : null}
       toolbarTone={taken ? toolbarTone : null}

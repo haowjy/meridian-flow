@@ -35,6 +35,8 @@ function setup(
     cut < 0 ? parseProjectAddress(path) : parseProjectAddress(path.slice(0, cut), path.slice(cut));
   if (parsed.kind !== "valid") throw new Error("Invalid fixture address");
   const open = createEditorDocumentCommand({
+    accountId: "user-1",
+    projectId,
     read: () => ({
       navigation,
       address: parsed.address,
