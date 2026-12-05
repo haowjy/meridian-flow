@@ -30,9 +30,7 @@ export function drawLinkAnswer(
     if (kind === "comment") {
       const commentId = commentDocumentIdOf(entry, key);
       const gone = entry?.state === "gone" || entry?.state === "missing";
-      const status = gone
-        ? "gone"
-        : ((commentId ? comments.statuses.get(commentId) : undefined) ?? "open");
+      const status = gone || !commentId ? "gone" : (comments.statuses.get(commentId) ?? "gone");
       const selected = commentId !== null && comments.activeCommentId === commentId;
       const active = selected || (commentId !== null && comments.hoveredCommentId === commentId);
 

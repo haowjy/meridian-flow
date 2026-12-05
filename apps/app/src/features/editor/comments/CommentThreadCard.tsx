@@ -112,19 +112,15 @@ export function CommentThreadCard({
       createdAt={item.created}
       subtitle={attachmentLabel(item.attachment)}
       status={item.status}
-      showStatusChip={item.status === "resolved"}
       quote={showQuote ? item.passage : null}
       body={item.body}
       replies={replies}
       active={active}
       compact
-      canReply={canComment}
-      canToggleStatus={canComment}
-      canDelete={canComment && item.canDelete}
       isPending={statusMutation.isPending || deleteMutation.isPending}
-      onReply={handleReply}
-      onToggleStatus={handleToggleStatus}
-      onDelete={handleDelete}
+      onReply={canComment ? handleReply : undefined}
+      onToggleStatus={canComment ? handleToggleStatus : undefined}
+      onDelete={canComment && item.canDelete ? handleDelete : undefined}
       onClose={onClose}
       onClick={onSelect ? () => onSelect() : undefined}
       onMouseEnter={onMouseEnter}

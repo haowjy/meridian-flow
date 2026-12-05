@@ -21,7 +21,6 @@ import {
 } from "@/components/ui/select";
 import { useClock } from "@/hooks/use-clock";
 import { groupCommentThreads } from "@/lib/comment-threads";
-import { outputCommentStatusLabel } from "./output-labels";
 
 type StatusFilter = "open" | "resolved" | "all";
 const ALL_ITEMS = "__all__";
@@ -129,7 +128,6 @@ export function OutputCommentsTab({
                 createdAt={comment.createdAt}
                 now={now}
                 status={comment.status}
-                statusLabel={outputCommentStatusLabel(comment.status)}
                 quote={comment.anchor.quote}
                 body={comment.body}
                 replies={replies.map((reply) => ({
@@ -138,7 +136,6 @@ export function OutputCommentsTab({
                   createdAt: reply.createdAt,
                   body: reply.body,
                 }))}
-                canToggleStatus
                 isPending={updateComment.isPending}
                 onToggleStatus={() => handleToggleStatus(comment)}
               />

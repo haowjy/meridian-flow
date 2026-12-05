@@ -1,7 +1,7 @@
 import { t } from "@lingui/core/macro";
 import { Trans } from "@lingui/react/macro";
 import { Check, RotateCcw, Trash2, X } from "lucide-react";
-import { type KeyboardEvent, type MouseEvent, useState } from "react";
+import { type KeyboardEvent, type MouseEvent, useEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Chip } from "@/components/ui/chip";
 import { IconButton } from "@/components/ui/icon-button";
@@ -22,16 +22,11 @@ export type CommentCardProps = {
   now?: number;
   subtitle?: string | null;
   status: "open" | "resolved";
-  statusLabel?: string;
-  showStatusChip?: boolean;
   quote?: string | null;
   body: string;
   replies?: readonly CommentCardReply[];
   active?: boolean;
   compact?: boolean;
-  canReply?: boolean;
-  canToggleStatus?: boolean;
-  canDelete?: boolean;
   isPending?: boolean;
   onReply?: (body: string) => Promise<void> | void;
   onToggleStatus?: () => void;
@@ -60,16 +55,11 @@ export function CommentCard({
   now,
   subtitle,
   status,
-  statusLabel,
-  showStatusChip = true,
   quote,
   body,
   replies = [],
   active = false,
   compact = false,
-  canReply = false,
-  canToggleStatus = false,
-  canDelete = false,
   isPending = false,
   onReply,
   onToggleStatus,
@@ -83,9 +73,15 @@ export function CommentCard({
   const [replyDraft, setReplyDraft] = useState("");
   const [replyOpen, setReplyOpen] = useState(false);
   const [submitting, setSubmitting] = useState(false);
+  const replyInputRef = useRef<HTMLTextAreaElement | null>(null);
+
+  useEffect(() => {
+    if (replyOpen) replyInputRef.current?.focus();
+  }, [replyOpen]);
 
   const timeLabel = formatCommentTime(createdAt, now);
-  const resolvedStatusLabel = statusLabel ?? (status === "open" ? t`Open` : t`Resolved`);
+  const showStatusChip = !compact || status === "resolved";
+  const statusLabel = status === "open" ? t`Open` : t`Resolved`;
 
   const submitReply = async () => {
     const trimmed = replyDraft.trim();
@@ -107,16 +103,17 @@ export function CommentCard({
     } else if (event.key === "Escape") {
       event.stopPropagation();
       setReplyOpen(false);
-      setReplyDraft("");
     }
   };
 
-  const handleCardClick = onClick
+  const interactive = Boolean(onClick || onReply);
+  const handleCardClick = interactive
     ? (event: MouseEvent<HTMLElement>) => {
         if (event.target instanceof Element && event.target.closest("button, textarea, input, a")) {
           return;
         }
-        onClick(event);
+        if (onReply) setReplyOpen(true);
+        onClick?.(event);
       }
     : undefined;
 
@@ -126,12 +123,13 @@ export function CommentCard({
       data-active={active ? "true" : undefined}
       onClick={handleCardClick}
       onKeyDown={
-        onClick
+        interactive
           ? (event) => {
               if (event.target !== event.currentTarget) return;
               if (event.key === "Enter" || event.key === " ") {
                 event.preventDefault();
-                onClick(event as unknown as MouseEvent<HTMLElement>);
+                if (onReply) setReplyOpen(true);
+                onClick?.(event as unknown as MouseEvent<HTMLElement>);
               }
             }
           : undefined
@@ -142,7 +140,7 @@ export function CommentCard({
         "flex flex-col rounded-lg border bg-card transition-colors",
         compact ? "gap-2 p-3 shadow-raise" : "gap-2.5 bg-background p-4",
         active ? "border-comment-border shadow-float" : "border-border-subtle",
-        onClick && "cursor-pointer hover:border-border",
+        interactive && "cursor-pointer hover:border-border",
         className,
       )}
     >
@@ -161,13 +159,13 @@ export function CommentCard({
           ) : null}
           {showStatusChip ? (
             <Chip kind="state" tone={status === "open" ? "jade" : "neutral"}>
-              {resolvedStatusLabel}
+              {statusLabel}
             </Chip>
           ) : null}
         </div>
 
         <div className="flex shrink-0 items-center gap-0.5">
-          {canToggleStatus && onToggleStatus ? (
+          {onToggleStatus ? (
             compact ? (
               <IconButton
                 size="xs"
@@ -193,7 +191,7 @@ export function CommentCard({
               </Button>
             )
           ) : null}
-          {canDelete && onDelete ? (
+          {onDelete ? (
             <IconButton size="xs" label={t`Delete comment`} disabled={isPending} onClick={onDelete}>
               <Trash2 className="size-3.5" aria-hidden />
             </IconButton>
@@ -254,45 +252,43 @@ export function CommentCard({
         </div>
       ) : null}
 
-      {canReply && onReply ? (
+      {onReply ? (
         <div>
-          {replyOpen || active ? (
+          {replyOpen ? (
             <div className="flex flex-col gap-1.5 pt-1">
               <textarea
+                ref={replyInputRef}
                 rows={2}
                 value={replyDraft}
                 onChange={(event) => setReplyDraft(event.target.value)}
                 onKeyDown={handleReplyKeyDown}
-                onFocus={() => setReplyOpen(true)}
                 placeholder={t`Write a reply…`}
                 disabled={submitting}
                 className="w-full resize-none rounded-md border border-border-subtle bg-paper px-2.5 py-1.5 text-xs text-foreground placeholder:text-muted-foreground focus:border-focus focus:outline-none"
               />
-              {replyDraft.trim().length > 0 || replyOpen ? (
-                <div className="flex items-center justify-end gap-1.5">
-                  <Button
-                    type="button"
-                    size="xs"
-                    variant="quiet"
-                    disabled={submitting}
-                    onClick={() => {
-                      setReplyOpen(false);
-                      setReplyDraft("");
-                    }}
-                  >
-                    <Trans>Cancel</Trans>
-                  </Button>
-                  <Button
-                    type="button"
-                    size="xs"
-                    variant="default"
-                    disabled={submitting || !replyDraft.trim()}
-                    onClick={() => void submitReply()}
-                  >
-                    <Trans>Reply</Trans>
-                  </Button>
-                </div>
-              ) : null}
+              <div className="flex items-center justify-end gap-1.5">
+                <Button
+                  type="button"
+                  size="xs"
+                  variant="quiet"
+                  disabled={submitting}
+                  onClick={() => {
+                    setReplyOpen(false);
+                    setReplyDraft("");
+                  }}
+                >
+                  <Trans>Cancel</Trans>
+                </Button>
+                <Button
+                  type="button"
+                  size="xs"
+                  variant="default"
+                  disabled={submitting || !replyDraft.trim()}
+                  onClick={() => void submitReply()}
+                >
+                  <Trans>Reply</Trans>
+                </Button>
+              </div>
             </div>
           ) : (
             <button

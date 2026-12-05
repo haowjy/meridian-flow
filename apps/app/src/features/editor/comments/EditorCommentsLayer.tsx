@@ -82,6 +82,7 @@ export function EditorCommentsLayer({
   const [cardHeights, setCardHeights] = useState<Record<string, number>>({});
   const layerRef = useRef<HTMLElement>(null);
   const popoverRef = useRef<HTMLDivElement | null>(null);
+  const composerDraftsRef = useRef<Map<string, string>>(new Map());
   const { containerWidth, proseRight, gutterRight, paragraphs } = useCommentAnchors(
     editor,
     scrollRef,
@@ -233,6 +234,12 @@ export function EditorCommentsLayer({
     else if (composer) setPopover({ ids: [commentId], top: Math.max(16, composer.top) });
   };
 
+  const composerDraftKey = composer ? draftKeyFor(scope, composer) : null;
+  const setComposerDraft = (key: string, value: string) => {
+    if (value) composerDraftsRef.current.set(key, value);
+    else composerDraftsRef.current.delete(key);
+  };
+
   return (
     <section
       ref={layerRef}
@@ -343,33 +350,55 @@ export function EditorCommentsLayer({
       ) : null}
 
       {/* Inline floating comment composer */}
-      {composer ? (
+      {composer && composerDraftKey ? (
         <FloatingCommentComposer
+          key={composerDraftKey}
           scope={scope}
           selection={composer}
+          initialBody={composerDraftsRef.current.get(composerDraftKey) ?? ""}
+          onDraftChange={(next) => setComposerDraft(composerDraftKey, next)}
           containerWidth={containerWidth}
-          onClose={onCloseComposer}
-          onDone={openCreatedComment}
+          onClose={() => {
+            onCloseComposer();
+            editor.view.focus();
+          }}
+          onDone={(commentId) => {
+            setComposerDraft(composerDraftKey, "");
+            openCreatedComment(commentId);
+          }}
         />
       ) : null}
     </section>
   );
 }
 
+function draftKeyFor(scope: CommentScope, selection: CapturedCommentSelection): string {
+  const scopeKey = `${scope.projectId}:${scope.documentId}:${scope.draftId ?? ""}`;
+  if (selection.range) {
+    const { from, to } = selection.range;
+    return `${scopeKey}:${from.blockId}:${from.offset}-${to.blockId}:${to.offset}`;
+  }
+  return `${scopeKey}:doc:${selection.passage}`;
+}
+
 function FloatingCommentComposer({
   scope,
   selection,
+  initialBody,
+  onDraftChange,
   containerWidth,
   onClose,
   onDone,
 }: {
   scope: CommentScope;
   selection: CapturedCommentSelection;
+  initialBody: string;
+  onDraftChange: (value: string) => void;
   containerWidth: number;
   onClose: () => void;
   onDone: (commentId: string) => void;
 }) {
-  const [body, setBody] = useState("");
+  const [body, setBody] = useState(initialBody);
   const addMutation = useAddComment(scope);
   const textareaRef = useRef<HTMLTextAreaElement | null>(null);
 
@@ -437,7 +466,11 @@ function FloatingCommentComposer({
         ref={textareaRef}
         rows={3}
         value={body}
-        onChange={(event) => setBody(event.target.value)}
+        onChange={(event) => {
+          const next = event.target.value;
+          setBody(next);
+          onDraftChange(next);
+        }}
         onKeyDown={handleKeyDown}
         placeholder={t`Add a comment…`}
         disabled={addMutation.isPending}
