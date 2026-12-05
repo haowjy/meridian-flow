@@ -1,6 +1,6 @@
 import { t } from "@lingui/core/macro";
 import { Trans } from "@lingui/react/macro";
-import { ArrowUp, Bot, Check, Reply, Trash2, X } from "lucide-react";
+import { ArrowUp, Bot, Check, Reply, Trash2 } from "lucide-react";
 import {
   type KeyboardEvent,
   type MouseEvent,
@@ -52,8 +52,7 @@ export type CommentCardProps = {
   onReply?: (body: string) => Promise<void> | void;
   onToggleStatus?: () => void;
   onDelete?: () => void;
-  onClose?: () => void;
-  onClick?: (event: MouseEvent<HTMLElement>) => void;
+  onClick?: () => void;
   onMouseEnter?: () => void;
   onMouseLeave?: () => void;
   className?: string;
@@ -109,7 +108,6 @@ export function CommentCard({
   onReply,
   onToggleStatus,
   onDelete,
-  onClose,
   onClick,
   onMouseEnter,
   onMouseLeave,
@@ -124,11 +122,13 @@ export function CommentCard({
     if (replyOpen) replyInputRef.current?.focus();
   }, [replyOpen]);
 
+  const canReply = Boolean(onReply);
+
   useEffect(() => {
-    if (!openReplySignal || !onReply) return;
+    if (!openReplySignal || !canReply) return;
     setReplyOpen(true);
     replyInputRef.current?.focus();
-  }, [openReplySignal, onReply]);
+  }, [openReplySignal, canReply]);
 
   const timeLabel = formatCommentTime(createdAt, now);
   const compact = layout !== "card";
@@ -164,6 +164,7 @@ export function CommentCard({
     } else if (event.key === "Escape") {
       event.stopPropagation();
       setReplyOpen(false);
+      replyInputRef.current?.blur();
     }
   };
 
@@ -173,7 +174,7 @@ export function CommentCard({
         if (event.target instanceof Element && event.target.closest("button, textarea, input, a")) {
           return;
         }
-        onClick?.(event);
+        onClick?.();
       }
     : undefined;
 
@@ -188,7 +189,7 @@ export function CommentCard({
               if (event.target !== event.currentTarget) return;
               if (event.key === "Enter" || event.key === " ") {
                 event.preventDefault();
-                onClick?.(event as unknown as MouseEvent<HTMLElement>);
+                onClick?.();
               }
             }
           : undefined
@@ -288,11 +289,6 @@ export function CommentCard({
           {onDelete ? (
             <IconButton size="xs" label={t`Delete comment`} disabled={isPending} onClick={onDelete}>
               <Trash2 className="size-3.5" aria-hidden />
-            </IconButton>
-          ) : null}
-          {onClose ? (
-            <IconButton size="xs" label={t`Close`} onClick={onClose}>
-              <X className="size-3.5" aria-hidden />
             </IconButton>
           ) : null}
         </div>
@@ -414,7 +410,7 @@ function CommentBody({
   text: string;
   compact: boolean;
   collapsed: boolean;
-  onMore?: (event: MouseEvent<HTMLElement>) => void;
+  onMore?: () => void;
   className?: string;
 }) {
   const ref = useRef<HTMLParagraphElement | null>(null);
