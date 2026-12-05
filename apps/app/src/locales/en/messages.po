@@ -298,8 +298,8 @@ msgstr "{0} tok/s"
 
 #. placeholder {0}: unlinked.length
 #: src/features/editor/comments/EditorCommentsBar.tsx
-msgid "{0} unlinked"
-msgstr "{0} unlinked"
+#~ msgid "{0} unlinked"
+#~ msgstr "{0} unlinked"
 
 #. placeholder {0}: upload.name
 #: src/client/chat-submissions/composer-document.ts
@@ -2028,6 +2028,11 @@ msgstr "Commenter"
 msgid "Comments"
 msgstr "Comments"
 
+#. placeholder {0}: comments.length
+#: src/features/editor/comments/EditorCommentsBar.tsx
+msgid "Comments ({0})"
+msgstr "Comments ({0})"
+
 #: src/features/agents/UpdateResult.tsx
 msgid "Compare"
 msgstr "Compare"
@@ -3240,7 +3245,6 @@ msgstr "Display text"
 msgid "Divider"
 msgstr "Divider"
 
-#: src/features/editor/comments/CommentThreadCard.tsx
 #: src/features/editor/comments/EditorCommentsLayer.tsx
 msgid "Document comment"
 msgstr "Document comment"
@@ -3903,12 +3907,16 @@ msgid "Hide"
 msgstr "Hide"
 
 #: src/features/editor/comments/EditorCommentsBar.tsx
-msgid "Hide comments ({openCount})"
-msgstr "Hide comments ({openCount})"
+msgid "Hide comments"
+msgstr "Hide comments"
 
 #: src/features/editor/comments/EditorCommentsBar.tsx
-msgid "Hide resolved"
-msgstr "Hide resolved"
+#~ msgid "Hide comments ({openCount})"
+#~ msgstr "Hide comments ({openCount})"
+
+#: src/features/editor/comments/EditorCommentsBar.tsx
+#~ msgid "Hide resolved"
+#~ msgstr "Hide resolved"
 
 #: src/features/editor/surfaces/objects/ObjectLightbox.tsx
 msgid "Hide source"
@@ -5081,6 +5089,10 @@ msgstr "No matching comments."
 msgid "No newline at end of file"
 msgstr "No newline at end of file"
 
+#: src/features/editor/comments/EditorCommentsBar.tsx
+msgid "No open comments"
+msgstr "No open comments"
+
 #: src/features/project/shell/sidebar/AttachSpaceDialog.tsx
 msgid "No other spaces available."
 msgstr "No other spaces available."
@@ -5610,8 +5622,8 @@ msgid "Passage changed"
 msgstr "Passage changed"
 
 #: src/features/editor/comments/CommentThreadCard.tsx
-msgid "Passage deleted"
-msgstr "Passage deleted"
+#~ msgid "Passage deleted"
+#~ msgstr "Passage deleted"
 
 #: src/features/editor/surfaces/formatting/formatting-copy.ts
 msgid "Paste"
@@ -6129,8 +6141,8 @@ msgid "Reopen"
 msgstr "Reopen"
 
 #: src/components/comments/CommentCard.tsx
-msgid "Reopen comment"
-msgstr "Reopen comment"
+#~ msgid "Reopen comment"
+#~ msgstr "Reopen comment"
 
 #: src/features/connections/ConnectionPanel.tsx
 msgid "Replace"
@@ -6239,6 +6251,11 @@ msgstr "Resolve comment"
 #: src/features/outputs/OutputCommentsTab.tsx
 msgid "Resolved"
 msgstr "Resolved"
+
+#. placeholder {0}: resolvedComments.length
+#: src/features/editor/comments/EditorCommentsBar.tsx
+msgid "Resolved ({0})"
+msgstr "Resolved ({0})"
 
 #: src/features/chat/useLiveTurnAnnouncements.ts
 msgid "Response complete"
@@ -6859,8 +6876,12 @@ msgid "Show all"
 msgstr "Show all"
 
 #: src/features/editor/comments/EditorCommentsBar.tsx
-msgid "Show comments ({openCount})"
-msgstr "Show comments ({openCount})"
+msgid "Show comments"
+msgstr "Show comments"
+
+#: src/features/editor/comments/EditorCommentsBar.tsx
+#~ msgid "Show comments ({openCount})"
+#~ msgstr "Show comments ({openCount})"
 
 #: src/features/draft-review/ReviewBar.tsx
 msgid "Show inline"
@@ -6884,8 +6905,8 @@ msgid "Show more"
 msgstr "Show more"
 
 #: src/features/editor/comments/EditorCommentsBar.tsx
-msgid "Show resolved"
-msgstr "Show resolved"
+#~ msgid "Show resolved"
+#~ msgstr "Show resolved"
 
 #: src/features/draft-review/ReviewBar.tsx
 msgid "Show side by side"
@@ -8003,8 +8024,8 @@ msgid "Unable to render diagram"
 msgstr "Unable to render diagram"
 
 #: src/features/editor/comments/CommentThreadCard.tsx
-msgid "Unanchored"
-msgstr "Unanchored"
+#~ msgid "Unanchored"
+#~ msgstr "Unanchored"
 
 #: src/features/project/work/EndedWorkNotice.tsx
 #: src/features/project/work/WorkActionsMenu.tsx
@@ -8118,8 +8139,8 @@ msgid "Unknown tool"
 msgstr "Unknown tool"
 
 #: src/features/editor/comments/EditorCommentsBar.tsx
-msgid "Unlinked comments"
-msgstr "Unlinked comments"
+#~ msgid "Unlinked comments"
+#~ msgstr "Unlinked comments"
 
 #: src/features/outputs/output-labels.ts
 msgid "Unlisted"
@@ -8407,6 +8428,11 @@ msgstr "View comments ({0})"
 #: src/features/agents/ThreadAgentDefinition.tsx
 msgid "View definition"
 msgstr "View definition"
+
+#. placeholder {0}: ids.length
+#: src/features/editor/comments/EditorCommentsLayer.tsx
+msgid "View document comments ({0})"
+msgstr "View document comments ({0})"
 
 #: src/features/project/shell/WorkspaceNavBody.tsx
 msgid "View spaces"

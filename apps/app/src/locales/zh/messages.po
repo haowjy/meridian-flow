@@ -298,8 +298,8 @@ msgstr "{0} 词元/秒"
 
 #. placeholder {0}: unlinked.length
 #: src/features/editor/comments/EditorCommentsBar.tsx
-msgid "{0} unlinked"
-msgstr ""
+#~ msgid "{0} unlinked"
+#~ msgstr ""
 
 #. placeholder {0}: upload.name
 #: src/client/chat-submissions/composer-document.ts
@@ -2028,6 +2028,11 @@ msgstr "评论者"
 msgid "Comments"
 msgstr "评论"
 
+#. placeholder {0}: comments.length
+#: src/features/editor/comments/EditorCommentsBar.tsx
+msgid "Comments ({0})"
+msgstr ""
+
 #: src/features/agents/UpdateResult.tsx
 msgid "Compare"
 msgstr ""
@@ -3240,7 +3245,6 @@ msgstr ""
 msgid "Divider"
 msgstr ""
 
-#: src/features/editor/comments/CommentThreadCard.tsx
 #: src/features/editor/comments/EditorCommentsLayer.tsx
 msgid "Document comment"
 msgstr ""
@@ -3903,12 +3907,16 @@ msgid "Hide"
 msgstr ""
 
 #: src/features/editor/comments/EditorCommentsBar.tsx
-msgid "Hide comments ({openCount})"
+msgid "Hide comments"
 msgstr ""
 
 #: src/features/editor/comments/EditorCommentsBar.tsx
-msgid "Hide resolved"
-msgstr ""
+#~ msgid "Hide comments ({openCount})"
+#~ msgstr ""
+
+#: src/features/editor/comments/EditorCommentsBar.tsx
+#~ msgid "Hide resolved"
+#~ msgstr ""
 
 #: src/features/editor/surfaces/objects/ObjectLightbox.tsx
 msgid "Hide source"
@@ -5081,6 +5089,10 @@ msgstr "没有匹配的评论。"
 msgid "No newline at end of file"
 msgstr ""
 
+#: src/features/editor/comments/EditorCommentsBar.tsx
+msgid "No open comments"
+msgstr ""
+
 #: src/features/project/shell/sidebar/AttachSpaceDialog.tsx
 msgid "No other spaces available."
 msgstr ""
@@ -5610,8 +5622,8 @@ msgid "Passage changed"
 msgstr ""
 
 #: src/features/editor/comments/CommentThreadCard.tsx
-msgid "Passage deleted"
-msgstr ""
+#~ msgid "Passage deleted"
+#~ msgstr ""
 
 #: src/features/editor/surfaces/formatting/formatting-copy.ts
 msgid "Paste"
@@ -6129,8 +6141,8 @@ msgid "Reopen"
 msgstr "重新打开"
 
 #: src/components/comments/CommentCard.tsx
-msgid "Reopen comment"
-msgstr ""
+#~ msgid "Reopen comment"
+#~ msgstr ""
 
 #: src/features/connections/ConnectionPanel.tsx
 msgid "Replace"
@@ -6239,6 +6251,11 @@ msgstr ""
 #: src/features/outputs/OutputCommentsTab.tsx
 msgid "Resolved"
 msgstr "已解决"
+
+#. placeholder {0}: resolvedComments.length
+#: src/features/editor/comments/EditorCommentsBar.tsx
+msgid "Resolved ({0})"
+msgstr ""
 
 #: src/features/chat/useLiveTurnAnnouncements.ts
 msgid "Response complete"
@@ -6859,8 +6876,12 @@ msgid "Show all"
 msgstr ""
 
 #: src/features/editor/comments/EditorCommentsBar.tsx
-msgid "Show comments ({openCount})"
+msgid "Show comments"
 msgstr ""
+
+#: src/features/editor/comments/EditorCommentsBar.tsx
+#~ msgid "Show comments ({openCount})"
+#~ msgstr ""
 
 #: src/features/draft-review/ReviewBar.tsx
 msgid "Show inline"
@@ -6884,8 +6905,8 @@ msgid "Show more"
 msgstr ""
 
 #: src/features/editor/comments/EditorCommentsBar.tsx
-msgid "Show resolved"
-msgstr ""
+#~ msgid "Show resolved"
+#~ msgstr ""
 
 #: src/features/draft-review/ReviewBar.tsx
 msgid "Show side by side"
@@ -8003,8 +8024,8 @@ msgid "Unable to render diagram"
 msgstr ""
 
 #: src/features/editor/comments/CommentThreadCard.tsx
-msgid "Unanchored"
-msgstr ""
+#~ msgid "Unanchored"
+#~ msgstr ""
 
 #: src/features/project/work/EndedWorkNotice.tsx
 #: src/features/project/work/WorkActionsMenu.tsx
@@ -8118,8 +8139,8 @@ msgid "Unknown tool"
 msgstr ""
 
 #: src/features/editor/comments/EditorCommentsBar.tsx
-msgid "Unlinked comments"
-msgstr ""
+#~ msgid "Unlinked comments"
+#~ msgstr ""
 
 #: src/features/outputs/output-labels.ts
 msgid "Unlisted"
@@ -8406,6 +8427,11 @@ msgstr ""
 #: src/features/agents/AgentPicker.tsx
 #: src/features/agents/ThreadAgentDefinition.tsx
 msgid "View definition"
+msgstr ""
+
+#. placeholder {0}: ids.length
+#: src/features/editor/comments/EditorCommentsLayer.tsx
+msgid "View document comments ({0})"
 msgstr ""
 
 #: src/features/project/shell/WorkspaceNavBody.tsx

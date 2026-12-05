@@ -56,7 +56,6 @@ export function useEditorComments({
   const [deleted, setDeleted] = useState<RemoveCommentResult | null>(null);
 
   const [showComments, setShowComments] = useState(true);
-  const [showResolved, setShowResolved] = useState(false);
   const [composer, setComposer] = useState<CapturedCommentSelection | null>(null);
 
   const creator = useCreateLinkedDocument(projectId);
@@ -161,10 +160,7 @@ export function useEditorComments({
     canComment,
     comments,
     showComments,
-    setShowComments,
     toggleShowComments: useCallback(() => setShowComments((v) => !v), []),
-    showResolved,
-    toggleShowResolved: useCallback(() => setShowResolved((v) => !v), []),
     composer,
     closeComposer: useCallback(() => setComposer(null), []),
     actions,

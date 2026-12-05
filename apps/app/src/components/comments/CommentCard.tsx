@@ -1,6 +1,6 @@
 import { t } from "@lingui/core/macro";
 import { Trans } from "@lingui/react/macro";
-import { Check, RotateCcw, Trash2, X } from "lucide-react";
+import { Check, Trash2, X } from "lucide-react";
 import { type KeyboardEvent, type MouseEvent, useEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Chip } from "@/components/ui/chip";
@@ -80,7 +80,7 @@ export function CommentCard({
   }, [replyOpen]);
 
   const timeLabel = formatCommentTime(createdAt, now);
-  const showStatusChip = !compact || status === "resolved";
+  const showStatusChip = !compact;
   const statusLabel = status === "open" ? t`Open` : t`Resolved`;
 
   const submitReply = async () => {
@@ -166,18 +166,14 @@ export function CommentCard({
 
         <div className="flex shrink-0 items-center gap-0.5">
           {onToggleStatus ? (
-            compact ? (
+            compact && status === "open" ? (
               <IconButton
                 size="xs"
-                label={status === "open" ? t`Resolve comment` : t`Reopen comment`}
+                label={t`Resolve comment`}
                 disabled={isPending}
                 onClick={onToggleStatus}
               >
-                {status === "open" ? (
-                  <Check className="size-3.5" aria-hidden />
-                ) : (
-                  <RotateCcw className="size-3.5" aria-hidden />
-                )}
+                <Check className="size-3.5" aria-hidden />
               </IconButton>
             ) : (
               <Button

@@ -459,20 +459,6 @@
   background: transparent;
 }
 
-.meridian-editor
-  .ProseMirror
-  a[data-link-kind="comment"][data-comment-status="resolved"][data-comment-resolved-visible="true"] {
-  background: color-mix(in oklab, var(--color-comment-bg) 45%, transparent);
-  border-bottom: 1.5px dashed var(--color-comment-border);
-  padding-block: 0.0625rem;
-}
-
-.meridian-editor
-  .ProseMirror
-  a[data-link-kind="comment"][data-comment-status="resolved"][data-comment-resolved-visible="true"][data-comment-active="true"] {
-  background: var(--color-comment-bg);
-}
-
 .meridian-editor-shell[data-comments-hidden]
   .meridian-editor
   .ProseMirror
@@ -480,7 +466,6 @@
     .meridian-editor-shell:has([data-comment-thread-popover]) [data-comment-selected]
   ) {
   background: transparent;
-  border-bottom-color: transparent;
 }
 
 .meridian-editor .ProseMirror a[data-link-kind="note"] {

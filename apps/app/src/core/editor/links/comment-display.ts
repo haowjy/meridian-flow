@@ -39,12 +39,10 @@ export type CommentClickHandler = (commentId: string, anchor: HTMLElement) => vo
 
 export type CommentDisplayStore = {
   readonly statuses: ReadonlyMap<string, CommentStatus>;
-  readonly showResolved: boolean;
   readonly activeCommentId: string | null;
   readonly hoveredCommentId: string | null;
   subscribe(listener: () => void): () => void;
   setStatuses(statuses: ReadonlyMap<string, CommentStatus>): void;
-  setShowResolved(show: boolean): void;
   setActiveCommentId(commentId: string | null): void;
   setHoveredCommentId(commentId: string | null): void;
   registerClickHandler(handler: CommentClickHandler): () => void;
@@ -55,7 +53,6 @@ export type CommentDisplayStore = {
 export function createCommentDisplayStore(): CommentDisplayStore {
   const listeners = new Set<() => void>();
   let statuses: ReadonlyMap<string, CommentStatus> = new Map();
-  let showResolved = false;
   let activeCommentId: string | null = null;
   let hoveredCommentId: string | null = null;
   let clickHandler: CommentClickHandler | null = null;
@@ -67,9 +64,6 @@ export function createCommentDisplayStore(): CommentDisplayStore {
   return {
     get statuses() {
       return statuses;
-    },
-    get showResolved() {
-      return showResolved;
     },
     get activeCommentId() {
       return activeCommentId;
@@ -86,11 +80,6 @@ export function createCommentDisplayStore(): CommentDisplayStore {
     setStatuses(next) {
       if (sameStatusMap(statuses, next)) return;
       statuses = next;
-      publish();
-    },
-    setShowResolved(next) {
-      if (showResolved === next) return;
-      showResolved = next;
       publish();
     },
     setActiveCommentId(next) {

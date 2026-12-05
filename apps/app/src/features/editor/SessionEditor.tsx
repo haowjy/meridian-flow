@@ -27,7 +27,7 @@ import type { DocumentSession, DocumentSessionSnapshot } from "@/core/editor/doc
 import { editorReferenceNode } from "@/core/editor/extensions/at-reference";
 import type { SourcePrefixFold } from "@/core/editor/extensions/source-prefix-fold";
 import { imageCaretTarget, openImagePicker } from "@/core/editor/images";
-import { isLinkDocumentAddress, linkAheadAddress } from "@/core/editor/links";
+import { getCommentDisplay, isLinkDocumentAddress, linkAheadAddress } from "@/core/editor/links";
 import { registerLiveRangeEditor } from "@/core/editor/live-range-navigation-runtime";
 import { type EditorMountIdentity, useMountedEditor } from "@/core/editor/mounted-editor";
 import { holdPictureCapThroughKeyboard } from "@/core/editor/objects";
@@ -468,9 +468,16 @@ function ActiveSessionEditorView({
                   comments={editorComments.comments}
                   showComments={editorComments.showComments}
                   onToggleShowComments={editorComments.toggleShowComments}
-                  showResolved={editorComments.showResolved}
-                  onToggleShowResolved={editorComments.toggleShowResolved}
                   canComment={editorComments.canComment}
+                  onSelectComment={(commentId) => {
+                    if (!editor) return;
+                    getCommentDisplay(editor)?.setActiveCommentId(commentId);
+                    editor.view.dom
+                      .querySelector(
+                        `a[data-link-kind="comment"][data-comment-id="${CSS.escape(commentId)}"]`,
+                      )
+                      ?.scrollIntoView({ block: "center", behavior: "smooth" });
+                  }}
                 />
               ) : null
             }
@@ -483,11 +490,9 @@ function ActiveSessionEditorView({
                   onDeleted={editorComments.setDeleted}
                   comments={editorComments.comments}
                   showComments={editorComments.showComments}
-                  showResolved={editorComments.showResolved}
                   canComment={editorComments.canComment}
                   composer={editorComments.composer}
                   onCloseComposer={editorComments.closeComposer}
-                  onEnsureShowComments={() => editorComments.setShowComments(true)}
                 />
               ) : null
             }

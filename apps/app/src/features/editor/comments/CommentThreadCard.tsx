@@ -1,9 +1,5 @@
 import { t } from "@lingui/core/macro";
-import type {
-  CommentAttachment,
-  RemoveCommentResult,
-  WritingCommentThread,
-} from "@meridian/contracts/comments";
+import type { RemoveCommentResult, WritingCommentThread } from "@meridian/contracts/comments";
 import {
   type CommentScope,
   useDeleteComment,
@@ -26,19 +22,6 @@ type CommentThreadCardProps = {
   onMouseLeave?: () => void;
   className?: string;
 };
-
-function attachmentLabel(attachment: CommentAttachment): string | null {
-  switch (attachment) {
-    case "passage-deleted":
-      return t`Passage deleted`;
-    case "unanchored":
-      return t`Unanchored`;
-    case "doc-level":
-      return t`Document comment`;
-    default:
-      return null;
-  }
-}
 
 export function CommentThreadCard({
   scope,
@@ -110,9 +93,8 @@ export function CommentThreadCard({
     <CommentCard
       author={item.author}
       createdAt={item.created}
-      subtitle={attachmentLabel(item.attachment)}
       status={item.status}
-      quote={showQuote ? item.passage : null}
+      quote={showQuote ? item.quote : null}
       body={item.body}
       replies={replies}
       active={active}

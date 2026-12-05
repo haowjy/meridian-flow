@@ -27,6 +27,10 @@ link surface. Don't subscribe geometry to that state. Measure the
 ProseMirror layout and link identities instead. In change review, the
 Apply and Discard controls take the first slot beyond the prose edge;
 put comment chrome beyond them or move the bubbles to the other gutter.
+Hide comments means plain paper at every width (no tint, cards, or
+bubbles); pane width alone picks margin cards versus gutter bubbles.
+Open unlinked comments sit at the top of the margin (or one top bubble
+on narrow panes), and resolved threads live only in the Comments list.
 
 ## Scope and catalogs
 
