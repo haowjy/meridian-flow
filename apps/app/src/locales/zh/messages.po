@@ -91,7 +91,7 @@ msgstr ""
 
 #: src/features/connections/AddConnectionForm.tsx
 msgid "(if the server asks for one)"
-msgstr ""
+msgstr "（如果服务器要求）"
 
 #. placeholder {0}: draftNodeIds.length
 #: src/features/outputs/OutputContentTab.tsx
@@ -411,7 +411,7 @@ msgstr "{count, plural, other {# 个问题：}}"
 
 #: src/features/connections/connection-status.ts
 msgid "{count, plural, one {# tool} other {# tools}}"
-msgstr ""
+msgstr "{count, plural, one {# 个工具} other {# 个工具}}"
 
 #: src/features/draft-review/ReviewStepper.tsx
 msgid "{count} changes"
@@ -758,12 +758,12 @@ msgstr "<0.1 秒"
 
 #: src/features/connections/NewChatConnectionMarks.tsx
 msgid "<0>{name}</0> has no tools chosen."
-msgstr ""
+msgstr "<0>{name}</0> 尚未选择工具。"
 
 #. placeholder {0}: problemWord(standing.status)
 #: src/features/connections/NewChatConnectionMarks.tsx
 msgid "<0>{name}</0>: {0}"
-msgstr ""
+msgstr "<0>{name}</0>：{0}"
 
 #: src/features/chat/DeletedChatCard.tsx
 msgid "<0>{title}</0> is back with your message. A copy stays below."
@@ -938,7 +938,7 @@ msgstr "添加说明"
 
 #: src/features/connections/AddConnectionForm.tsx
 msgid "Add a connection"
-msgstr ""
+msgstr "添加连接"
 
 #: src/features/project/work/WorkGoal.tsx
 msgid "Add a goal for this Work"
@@ -951,7 +951,7 @@ msgstr "添加规则："
 #: src/features/connections/connection-status.ts
 #: src/features/connections/ConnectionPanel.tsx
 msgid "Add a token"
-msgstr ""
+msgstr "添加令牌"
 
 #: src/features/agents/definition/AgentTokensField.tsx
 msgid "Add Agent"
@@ -967,7 +967,7 @@ msgstr "添加评论…"
 
 #: src/features/connections/ConnectionsSection.tsx
 msgid "Add connection"
-msgstr ""
+msgstr "添加连接"
 
 #: src/features/chat/ChatCards.tsx
 msgid "Add credits"
@@ -1021,7 +1021,7 @@ msgstr "正在将 {name} 添加到 {area}"
 #: src/features/connections/AddConnectionForm.tsx
 #: src/features/connections/ConnectionPanel.tsx
 msgid "Address"
-msgstr ""
+msgstr "地址"
 
 #: src/features/draft-review/ReviewTargetPicker.tsx
 msgid "against {name}"
@@ -1128,7 +1128,7 @@ msgstr "我的所有项目"
 
 #: src/features/connections/AddConnectionForm.tsx
 msgid "All my spaces"
-msgstr ""
+msgstr "我的所有空间"
 
 #: src/features/project/shell/MainTabStrip.tsx
 msgid "All open chats"
@@ -1292,7 +1292,7 @@ msgstr "向作者提问"
 
 #: src/features/connections/ConnectionPanel.tsx
 msgid "Asking the server for its tools…"
-msgstr ""
+msgstr "正在向服务器请求工具列表…"
 
 #: src/components/app/ChatStateMark.tsx
 msgid "Asking you a question"
@@ -1685,7 +1685,7 @@ msgstr "更换引用"
 
 #: src/features/connections/ConnectionPanel.tsx
 msgid "Change tools"
-msgstr ""
+msgstr "更改工具"
 
 #: src/features/chat/composer/work-controls/WorkPickerPanel.tsx
 #: src/features/chat/ComposerWorkControl.tsx
@@ -1824,7 +1824,7 @@ msgstr "正在检查 {name}…"
 
 #: src/features/connections/NewChatConnectionMarks.tsx
 msgid "Checking <0>{name}</0>…"
-msgstr ""
+msgstr "正在检查 <0>{name}</0>…"
 
 #: src/features/agents/UpdateResult.tsx
 msgid "Checking for updates…"
@@ -1836,7 +1836,7 @@ msgstr ""
 
 #: src/features/connections/ConnectionPanel.tsx
 msgid "Checking that it answers…"
-msgstr ""
+msgstr "正在检查其响应…"
 
 #: src/features/chat/command-descriptor.ts
 msgid "Checking Work…"
@@ -1869,12 +1869,12 @@ msgstr "选择智能体，当前为 {value}"
 
 #: src/features/connections/ConnectionPanel.tsx
 msgid "Choose the tools the AI can use"
-msgstr ""
+msgstr "选择 AI 可使用的工具"
 
 #: src/features/connections/connection-status.ts
 #: src/features/connections/ConnectionPanel.tsx
 msgid "Choose tools"
-msgstr ""
+msgstr "选择工具"
 
 #: src/features/agents/AgentImportDialog.tsx
 msgid "Choose what to import and where it goes"
@@ -1894,7 +1894,7 @@ msgstr "选定的导入"
 
 #: src/features/connections/ConnectionPanel.tsx
 msgid "Clear"
-msgstr ""
+msgstr "清除"
 
 #: src/components/ui/search-field.tsx
 msgid "Clear search"
@@ -2049,19 +2049,19 @@ msgstr ""
 
 #: src/features/connections/AddConnectionForm.tsx
 msgid "Connect"
-msgstr ""
+msgstr "连接"
 
 #: src/features/connections/ConnectionPanel.tsx
 msgid "Connected, checked {checked}."
-msgstr ""
+msgstr "已连接，检查于 {checked}。"
 
 #: src/features/connections/ConnectionPanel.tsx
 msgid "Connected."
-msgstr ""
+msgstr "已连接。"
 
 #: src/features/connections/ConnectionsSection.tsx
 msgid "Connecting…"
-msgstr ""
+msgstr "正在连接…"
 
 #: src/features/chat/tool-failure.tsx
 msgid "Connection removed"
@@ -2212,7 +2212,7 @@ msgstr "无法接受邀请。"
 
 #: src/features/connections/ConnectionsSection.tsx
 msgid "Couldn't add the connection."
-msgstr ""
+msgstr "无法添加连接。"
 
 #: src/features/agents/definition/AlsoInThisFile.tsx
 msgid "Couldn't add this field here. Edit in Markdown instead."
@@ -2237,7 +2237,7 @@ msgstr "无法读取"
 
 #: src/features/connections/ConnectionsSection.tsx
 msgid "Couldn't bring it back."
-msgstr ""
+msgstr "无法恢复。"
 
 #: src/features/chat/ComposerWorkControl.tsx
 msgid "Couldn't change Work"
@@ -2372,7 +2372,7 @@ msgstr "无法离开空间"
 
 #: src/features/connections/ConnectionPanel.tsx
 msgid "Couldn't list tools"
-msgstr ""
+msgstr "无法列出工具"
 
 #: src/features/project/chat/ChatScreen.tsx
 #: src/features/project/context/DocumentProperties.tsx
@@ -2513,7 +2513,7 @@ msgstr "无法加载工作。"
 
 #: src/features/connections/ConnectionsSection.tsx
 msgid "Couldn't load your connections."
-msgstr ""
+msgstr "无法加载你的连接。"
 
 #: src/features/account/AccountMenu.tsx
 #: src/routes/logout.tsx
@@ -2594,7 +2594,7 @@ msgstr "当前无法访问 GitHub，请重试。"
 
 #: src/features/connections/ConnectionRow.tsx
 msgid "Couldn't reach Meridian to check it."
-msgstr ""
+msgstr "无法连接 Meridian 进行检查。"
 
 #: src/features/chat/web-renderers.tsx
 msgid "Couldn't reach that site."
@@ -2635,7 +2635,7 @@ msgstr ""
 
 #: src/features/connections/ConnectionRow.tsx
 msgid "Couldn't remove it."
-msgstr ""
+msgstr "无法移除。"
 
 #: src/features/project/sharing/ShareSpaceDialog.tsx
 msgid "Couldn't remove member"
@@ -4127,7 +4127,7 @@ msgstr "跳转到聊天中的位置"
 #: src/features/connections/connection-status.ts
 #: src/lib/date-groups.ts
 msgid "just now"
-msgstr ""
+msgstr "刚刚"
 
 #: src/features/chat/chat-upload-display.ts
 msgid "Just now"
@@ -4221,7 +4221,7 @@ msgstr "我们开始吧"
 
 #: src/features/connections/AddConnectionForm.tsx
 msgid "Letters, digits, - or _, with no spaces."
-msgstr ""
+msgstr "仅限字母、数字、- 或 _，不能有空格。"
 
 #: src/features/agents/SavedDiffDialog.tsx
 msgid "LF line ending"
@@ -4330,7 +4330,7 @@ msgstr "正在加载评论…"
 
 #: src/features/connections/ConnectionsSection.tsx
 msgid "Loading connections…"
-msgstr ""
+msgstr "正在加载连接…"
 
 #: src/features/project/context/TrashedDocument.tsx
 msgid "Loading document…"
@@ -4771,11 +4771,11 @@ msgstr ""
 
 #: src/features/connections/connection-status.ts
 msgid "Needs an https address"
-msgstr ""
+msgstr "需要 https 地址"
 
 #: src/features/connections/connection-status.ts
 msgid "Needs port 443"
-msgstr ""
+msgstr "需要端口 443"
 
 #: src/features/chat/tool-failure.tsx
 #: src/features/connections/connection-status.ts
@@ -4874,7 +4874,7 @@ msgstr "新空间标题"
 
 #: src/features/connections/ConnectionPanel.tsx
 msgid "New token"
-msgstr ""
+msgstr "新令牌"
 
 #: src/features/project/work/WorkCollection.tsx
 msgid "New Work"
@@ -5087,7 +5087,7 @@ msgstr "没有匹配“{search}”的任务。"
 
 #: src/features/connections/ConnectionRow.tsx
 msgid "No tools chosen"
-msgstr ""
+msgstr "未选择工具"
 
 #: src/features/chat/composer/work-controls/WorkPickerPanel.tsx
 msgid "No Works match “{query}”."
@@ -5104,7 +5104,7 @@ msgstr "无"
 #: src/features/connections/ConnectionPanel.tsx
 #: src/features/connections/ConnectionsSection.tsx
 msgid "None yet"
-msgstr ""
+msgstr "暂无"
 
 #: src/features/agents/definition/AgentToolsField.tsx
 msgid "Not a Flow tool"
@@ -5970,7 +5970,7 @@ msgstr "移除 {fieldKey}"
 
 #: src/features/connections/ConnectionPanel.tsx
 msgid "Remove connection"
-msgstr ""
+msgstr "移除连接"
 
 #: src/features/agents/AgentPicker.tsx
 msgid "Remove favorite"
@@ -5996,7 +5996,7 @@ msgstr "移除 {key} 的规则"
 #: src/features/connections/ConnectionRow.tsx
 #: src/features/project/shell/sidebar/AgentsSource.tsx
 msgid "Removed"
-msgstr ""
+msgstr "已移除"
 
 #: src/features/agents/PackageDetailsDialog.tsx
 msgid "Removed, awaiting Save"
@@ -6075,7 +6075,7 @@ msgstr "重新打开"
 
 #: src/features/connections/ConnectionPanel.tsx
 msgid "Replace"
-msgstr ""
+msgstr "替换"
 
 #: src/features/editor/surfaces/objects/object-menu-items.tsx
 msgid "Replace image"
@@ -6096,7 +6096,7 @@ msgstr "在此项目中由 {slug} 取代"
 #. placeholder {0}: shadowName ?? connection.name
 #: src/features/connections/ConnectionPanel.tsx
 msgid "Replaced by this space's own {0}"
-msgstr ""
+msgstr "已被此空间自己的 {0} 替换"
 
 #: src/features/chat/ask/AskReceipt.tsx
 msgid "Replied in chat"
@@ -6721,7 +6721,7 @@ msgstr "连载"
 
 #: src/features/connections/ConnectionPanel.tsx
 msgid "Set"
-msgstr ""
+msgstr "设置"
 
 #: src/features/outputs/OutputLinksTab.tsx
 msgid "Set a public address in Publish settings."
@@ -7728,7 +7728,7 @@ msgstr "此行已位于边缘。"
 
 #: src/features/connections/ToolChooser.tsx
 msgid "This server lists no tools."
-msgstr ""
+msgstr "此服务器没有列出工具。"
 
 #: src/features/chat/web-renderers.tsx
 msgid "This site doesn't allow automated reading."
@@ -7736,7 +7736,7 @@ msgstr "此网站不允许自动读取。"
 
 #: src/features/connections/AddConnectionForm.tsx
 msgid "This space"
-msgstr ""
+msgstr "此空间"
 
 #: src/client/api/meridian-error.ts
 msgid "This space was deleted."
@@ -7748,7 +7748,7 @@ msgstr "此空间的 {slug}"
 
 #: src/features/connections/ConnectionRow.tsx
 msgid "This space's own {shadowName} is used here."
-msgstr ""
+msgstr "此处使用此空间自己的 {shadowName}。"
 
 #: src/features/chat/thread-controls/control-copy.ts
 msgid "This summary already started."
@@ -7817,7 +7817,7 @@ msgstr "今天"
 #: src/features/connections/AddConnectionForm.tsx
 #: src/features/connections/ConnectionPanel.tsx
 msgid "Token"
-msgstr ""
+msgstr "令牌"
 
 #: src/features/chat/compaction/CompactionDivider.tsx
 msgid "Tokens after"
@@ -7861,7 +7861,7 @@ msgstr "工具"
 
 #: src/features/connections/ConnectionPanel.tsx
 msgid "Tools the AI can use"
-msgstr ""
+msgstr "AI 可使用的工具"
 
 #: src/features/project/sharing/ShareSpaceDialog.tsx
 msgid "Transfer ownership"
@@ -7987,7 +7987,7 @@ msgstr "撤销删除 {title}"
 #. placeholder {0}: connection.name
 #: src/features/connections/ConnectionRow.tsx
 msgid "Undo remove of {0}"
-msgstr ""
+msgstr "撤销移除 {0}"
 
 #: src/features/agents/UndoSave.tsx
 msgid "Undo save of {label}"
@@ -8104,7 +8104,7 @@ msgstr ""
 
 #: src/features/connections/connection-status.ts
 msgid "Update the token"
-msgstr ""
+msgstr "更新令牌"
 
 #: src/features/agents/UpdateResult.tsx
 msgid "Update undone."
@@ -8237,7 +8237,7 @@ msgstr "使用连接"
 
 #: src/features/connections/AddConnectionForm.tsx
 msgid "Use in"
-msgstr ""
+msgstr "使用于"
 
 #: src/features/agents/definition/AgentModelsField.tsx
 msgid "Use in the normal order"
@@ -8269,7 +8269,7 @@ msgstr "使用之前的模型"
 
 #: src/features/connections/ToolChooser.tsx
 msgid "Use these tools"
-msgstr ""
+msgstr "使用这些工具"
 
 #: src/features/agents/definition/AgentModelsField.tsx
 msgid "Use when…"
