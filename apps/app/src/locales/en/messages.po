@@ -1450,6 +1450,10 @@ msgstr "Brainstorm away"
 msgid "Breadcrumb"
 msgstr "Breadcrumb"
 
+#: src/features/project/side/DocumentChoices.tsx
+msgid "Browse"
+msgstr "Browse"
+
 #: src/features/project/shell/MainHeader.tsx
 #: src/features/project/side/SideHeader.tsx
 msgid "Browse files"
@@ -2466,6 +2470,10 @@ msgstr "Couldn't load documents."
 msgid "Couldn't load file."
 msgstr "Couldn't load file."
 
+#: src/features/outputs/OutputContentTab.tsx
+msgid "Couldn't load files."
+msgstr "Couldn't load files."
+
 #: src/features/public-outputs/WebGamePlayer.tsx
 msgid "Couldn't load game."
 msgstr "Couldn't load game."
@@ -2520,8 +2528,8 @@ msgid "Couldn't load snapshots."
 msgstr "Couldn't load snapshots."
 
 #: src/features/outputs/OutputContentTab.tsx
-msgid "Couldn't load space files."
-msgstr "Couldn't load space files."
+#~ msgid "Couldn't load space files."
+#~ msgstr "Couldn't load space files."
 
 #: src/features/project/shell/sidebar/AttachSpaceDialog.tsx
 msgid "Couldn't load spaces."
@@ -3712,11 +3720,11 @@ msgid "File too large (limit: {limit})"
 msgstr "File too large (limit: {limit})"
 
 #: src/features/chat/ChatFilesMenu.tsx
-#: src/features/project/side/DocumentChoices.tsx
 #: src/features/project/side/SideExplorer.tsx
 #: src/features/project/side/SidePicker.tsx
 #: src/features/public-outputs/PublicOutputRoute.tsx
 #: src/features/public-outputs/WebGamePlayer.tsx
+#: src/lib/context-area.ts
 msgid "Files"
 msgstr "Files"
 
@@ -7152,8 +7160,8 @@ msgid "Space creation failed."
 msgstr "Space creation failed."
 
 #: src/lib/context-area.ts
-msgid "Space files"
-msgstr "Space files"
+#~ msgid "Space files"
+#~ msgstr "Space files"
 
 #: src/features/project/shell/sidebar/AttachSpaceDialog.tsx
 msgid "Space name"

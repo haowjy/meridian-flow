@@ -83,7 +83,7 @@ export function linkChipAttributes(chip: LinkChip): {
 
 /**
  * The icon says what kind of thing the link opens: a note, a page, or a page in
- * a non-Space area (whose area icon it keeps). Space files take the page icon,
+ * a non-Space area (whose area icon it keeps). The Space's own files take the page icon,
  * not the Space's folder icon, so a chapter link never looks like a folder.
  */
 function documentIcon(address: Address | null, fallbackPath: string | null): LinkChipIcon {

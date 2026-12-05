@@ -233,7 +233,7 @@ export function DocumentChoices({
               </PickerSection>
             ) : null}
             <SideExplorer
-              label={t`Files`}
+              label={t`Browse`}
               projectId={projectId}
               current={current}
               onPick={choose}

@@ -289,7 +289,7 @@ export function OutputContentTab({
       ) : null}
 
       {trees.space.isError ? (
-        <InlineErrorRow message={t`Couldn't load space files.`} />
+        <InlineErrorRow message={t`Couldn't load files.`} />
       ) : mountsError ? (
         <InlineErrorRow
           message={t`Couldn't load attached spaces.`}

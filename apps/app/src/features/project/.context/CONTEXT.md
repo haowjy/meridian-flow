@@ -51,7 +51,7 @@ section.** A sidebar pick, Show in folder, and Show more in the sidebar from a
 draft dock qualify. Opening a chat or document, following a review link,
 changing a page version, and Undo carrying an open chapter back into Draft do
 not. Main can mark or reveal its row in the tree already showing. If a saved
-source is temporarily unavailable, show Space files without forgetting it.
+source is temporarily unavailable, show Files without forgetting it.
 
 ## Routes
 

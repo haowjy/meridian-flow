@@ -1450,6 +1450,10 @@ msgstr "一起头脑风暴吧"
 msgid "Breadcrumb"
 msgstr ""
 
+#: src/features/project/side/DocumentChoices.tsx
+msgid "Browse"
+msgstr ""
+
 #: src/features/project/shell/MainHeader.tsx
 #: src/features/project/side/SideHeader.tsx
 msgid "Browse files"
@@ -2466,6 +2470,10 @@ msgstr ""
 msgid "Couldn't load file."
 msgstr "无法加载文件。"
 
+#: src/features/outputs/OutputContentTab.tsx
+msgid "Couldn't load files."
+msgstr ""
+
 #: src/features/public-outputs/WebGamePlayer.tsx
 msgid "Couldn't load game."
 msgstr "无法加载游戏。"
@@ -2520,8 +2528,8 @@ msgid "Couldn't load snapshots."
 msgstr "无法加载快照。"
 
 #: src/features/outputs/OutputContentTab.tsx
-msgid "Couldn't load space files."
-msgstr "无法加载空间文件。"
+#~ msgid "Couldn't load space files."
+#~ msgstr "无法加载空间文件。"
 
 #: src/features/project/shell/sidebar/AttachSpaceDialog.tsx
 msgid "Couldn't load spaces."
@@ -3712,11 +3720,11 @@ msgid "File too large (limit: {limit})"
 msgstr "文件过大（上限：{limit}）"
 
 #: src/features/chat/ChatFilesMenu.tsx
-#: src/features/project/side/DocumentChoices.tsx
 #: src/features/project/side/SideExplorer.tsx
 #: src/features/project/side/SidePicker.tsx
 #: src/features/public-outputs/PublicOutputRoute.tsx
 #: src/features/public-outputs/WebGamePlayer.tsx
+#: src/lib/context-area.ts
 msgid "Files"
 msgstr ""
 
@@ -7152,8 +7160,8 @@ msgid "Space creation failed."
 msgstr ""
 
 #: src/lib/context-area.ts
-msgid "Space files"
-msgstr ""
+#~ msgid "Space files"
+#~ msgstr ""
 
 #: src/features/project/shell/sidebar/AttachSpaceDialog.tsx
 msgid "Space name"
