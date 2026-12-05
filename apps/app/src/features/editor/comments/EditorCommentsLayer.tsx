@@ -42,6 +42,7 @@ const ESTIMATED_CARD_HEIGHT = 128;
 const MARKER_HEIGHT = 22;
 const MARKER_VERTICAL_GAP = 6;
 const COMPOSER_WIDTH = 288;
+const NEW_COMMENT_ID = "new-comment";
 
 const noSubscription = () => () => {};
 const noComment = () => null;
@@ -147,6 +148,16 @@ export function EditorCommentsLayer({
     [anchors, commentById],
   );
 
+  const marginStack = useMemo(
+    () =>
+      composer
+        ? [...marginAnchors, { id: NEW_COMMENT_ID, top: composer.anchorTop }].sort(
+            (left, right) => left.top - right.top,
+          )
+        : marginAnchors,
+    [marginAnchors, composer],
+  );
+
   const showOpenMargin = marginState === "open" && proseRight > 0;
   const showFoldedMargin = marginState === "folded" && proseRight > 0;
 
@@ -186,7 +197,7 @@ export function EditorCommentsLayer({
       observer.observe(card);
     }
     return () => observer.disconnect();
-  }, [showOpenMargin, marginAnchors]);
+  }, [showOpenMargin, marginStack]);
 
   const { gap: columnGap, width: cardWidth, rightPad } = commentColumnMetrics(containerWidth);
   const marginLeft =
@@ -210,6 +221,18 @@ export function EditorCommentsLayer({
     display?.setActiveCommentId(commentId);
   };
 
+  const composerCard = composer ? (
+    <NewCommentCard
+      scope={scope}
+      selection={composer}
+      onClose={() => {
+        onCloseComposer();
+        editor.view.focus();
+      }}
+      onDone={openCreatedComment}
+    />
+  ) : null;
+
   return (
     <section
       ref={layerRef}
@@ -217,11 +240,23 @@ export function EditorCommentsLayer({
       aria-label={t`Document comments`}
     >
       {showOpenMargin
-        ? marginAnchors.map(({ id: commentId, top: anchorTop }) => {
-            const item = commentById.get(commentId);
-            if (!item) return null;
+        ? marginStack.map(({ id: commentId, top: anchorTop }) => {
             const top = Math.max(anchorTop - 4, nextTop);
             nextTop = top + (cardHeights[commentId] ?? ESTIMATED_CARD_HEIGHT) + CARD_VERTICAL_GAP;
+            if (commentId === NEW_COMMENT_ID && composer) {
+              return (
+                <div
+                  key={NEW_COMMENT_ID}
+                  data-margin-comment={NEW_COMMENT_ID}
+                  style={{ top, left: marginLeft, width: cardWidth }}
+                  className="pointer-events-auto absolute -translate-x-1 transition-[top] duration-150 ease-out motion-reduce:transition-none"
+                >
+                  {composerCard}
+                </div>
+              );
+            }
+            const item = commentById.get(commentId);
+            if (!item) return null;
             return (
               <div
                 key={commentId}
@@ -295,32 +330,35 @@ export function EditorCommentsLayer({
           })
         : null}
 
-      {composer ? (
-        <FloatingCommentComposer
-          scope={scope}
-          selection={composer}
-          containerWidth={containerWidth}
-          onClose={() => {
-            onCloseComposer();
-            editor.view.focus();
-          }}
-          onDone={openCreatedComment}
-        />
+      {composer && !showOpenMargin ? (
+        <div
+          style={floatingComposerPosition(composer, containerWidth)}
+          className="pointer-events-auto absolute z-30 w-72 max-w-[calc(100%-2rem)]"
+        >
+          {composerCard}
+        </div>
       ) : null}
     </section>
   );
 }
 
-function FloatingCommentComposer({
+function floatingComposerPosition(selection: CapturedCommentSelection, containerWidth: number) {
+  const width =
+    containerWidth > 0
+      ? Math.min(COMPOSER_WIDTH, Math.max(0, containerWidth - 32))
+      : COMPOSER_WIDTH;
+  const maxLeft = containerWidth > 0 ? Math.max(16, containerWidth - width - 16) : selection.left;
+  return { top: selection.top, left: Math.max(16, Math.min(selection.left, maxLeft)) };
+}
+
+function NewCommentCard({
   scope,
   selection,
-  containerWidth,
   onClose,
   onDone,
 }: {
   scope: CommentScope;
   selection: CapturedCommentSelection;
-  containerWidth: number;
   onClose: () => void;
   onDone: (commentId: string) => void;
 }) {
@@ -361,20 +399,11 @@ function FloatingCommentComposer({
     }
   };
 
-  const effectiveWidth =
-    containerWidth > 0
-      ? Math.min(COMPOSER_WIDTH, Math.max(0, containerWidth - 32))
-      : COMPOSER_WIDTH;
-  const maxLeft =
-    containerWidth > 0 ? Math.max(16, containerWidth - effectiveWidth - 16) : selection.left;
-  const clampedLeft = Math.max(16, Math.min(selection.left, maxLeft));
-
   return (
     <div
       role="dialog"
       aria-label={t`New comment`}
-      style={{ top: selection.top, left: clampedLeft }}
-      className="pointer-events-auto absolute z-30 flex w-72 max-w-[calc(100%-2rem)] flex-col gap-2 rounded-lg border border-border bg-card p-3 shadow-float"
+      className="flex flex-col gap-2 rounded-lg border border-foreground/25 bg-card p-3 shadow-float"
     >
       <div className="flex items-center justify-between gap-2">
         <span className="text-xs font-medium text-foreground">

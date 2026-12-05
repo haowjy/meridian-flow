@@ -8,6 +8,8 @@ import { isCreatableLinkScheme } from "@/core/editor/links";
 export type CapturedCommentSelection = {
   range: CommentRange | undefined;
   passage: string;
+  /** Top of the selection's first line, in the scroll container's content coordinates. */
+  anchorTop: number;
   top: number;
   left: number;
 };
@@ -24,10 +26,11 @@ export function captureCommentSelection(
   const scrollLeft = scrollContainer?.scrollLeft ?? 0;
   const coords = view.coordsAtPos(from);
   const top = containerRect ? coords.bottom - containerRect.top + scrollTop + 8 : 64;
+  const anchorTop = containerRect ? coords.top - containerRect.top + scrollTop : 48;
   const left = containerRect ? coords.left - containerRect.left + scrollLeft : 32;
 
   if (empty) {
-    return { range: undefined, passage: "", top, left };
+    return { range: undefined, passage: "", anchorTop, top, left };
   }
 
   let startPoint: { blockId: string; offset: number } | null = null;
@@ -60,7 +63,7 @@ export function captureCommentSelection(
   const range: CommentRange | undefined =
     startPoint && endPoint ? { from: startPoint, to: endPoint } : undefined;
 
-  return { range, passage, top, left };
+  return { range, passage, anchorTop, top, left };
 }
 
 export type NoteFolderLocation = {
@@ -80,4 +83,22 @@ export function noteFolderForHolder(holderUri: string | null): NoteFolderLocatio
     scheme: location.scheme,
     folderPath: parentFolder ? `${parentFolder}/.context` : ".context",
   };
+}
+
+const WORD_CHAR = /[\p{L}\p{N}'’-]/u;
+
+/** Selects the word under an empty cursor, as Google Docs does before commenting. False when there is no word there. */
+export function selectWordAtCursor(editor: Editor): boolean {
+  const { state } = editor;
+  const { $from, empty } = state.selection;
+  if (!empty || !$from.parent.isTextblock) return false;
+  const text = $from.parent.textBetween(0, $from.parent.content.size, undefined, "\ufffc");
+  let start = $from.parentOffset;
+  let end = start;
+  while (start > 0 && WORD_CHAR.test(text[start - 1] ?? "")) start--;
+  while (end < text.length && WORD_CHAR.test(text[end] ?? "")) end++;
+  if (start === end) return false;
+  const base = $from.start();
+  editor.commands.setTextSelection({ from: base + start, to: base + end });
+  return true;
 }

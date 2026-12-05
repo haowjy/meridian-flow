@@ -118,7 +118,7 @@ export function CommentCard({
 
   const timeLabel = formatCommentTime(createdAt, now);
   const compact = layout !== "card";
-  const row = layout === "row";
+  const framed = layout !== "row";
   const showStatusChip = !compact;
   const statusLabel = status === "open" ? t`Open` : t`Resolved`;
 
@@ -145,13 +145,12 @@ export function CommentCard({
     }
   };
 
-  const interactive = Boolean(onClick || onReply);
+  const interactive = Boolean(onClick);
   const handleCardClick = interactive
     ? (event: MouseEvent<HTMLElement>) => {
         if (event.target instanceof Element && event.target.closest("button, textarea, input, a")) {
           return;
         }
-        if (onReply) setReplyOpen(true);
         onClick?.(event);
       }
     : undefined;
@@ -167,7 +166,6 @@ export function CommentCard({
               if (event.target !== event.currentTarget) return;
               if (event.key === "Enter" || event.key === " ") {
                 event.preventDefault();
-                if (onReply) setReplyOpen(true);
                 onClick?.(event as unknown as MouseEvent<HTMLElement>);
               }
             }
@@ -177,7 +175,7 @@ export function CommentCard({
       onMouseLeave={onMouseLeave}
       className={cn(
         "group/comment flex flex-col transition-colors",
-        row
+        !framed
           ? "gap-1.5"
           : cn(
               "rounded-lg border bg-card",
@@ -188,15 +186,15 @@ export function CommentCard({
         className,
       )}
     >
-      <div className={cn("flex justify-between gap-2", row ? "items-center" : "items-start")}>
+      <div className={cn("flex justify-between gap-2", compact ? "items-center" : "items-start")}>
         <div
           className={cn(
             "flex min-w-0 flex-wrap gap-x-2 gap-y-0.5",
-            row ? "items-center" : "items-baseline",
+            compact ? "items-center" : "items-baseline",
           )}
         >
           <span className="inline-flex min-w-0 items-center gap-1.5">
-            {row ? (
+            {compact ? (
               <AuthorAvatar
                 isAi={authorIsAi}
                 initials={authorInitials ?? fallbackInitials(author)}
@@ -233,7 +231,8 @@ export function CommentCard({
         <div
           className={cn(
             "flex shrink-0 items-center gap-0.5",
-            row &&
+            compact &&
+              !active &&
               "opacity-0 transition-opacity group-hover/comment:opacity-100 focus-within:opacity-100 coarse:opacity-100",
           )}
         >
@@ -277,7 +276,7 @@ export function CommentCard({
           className={cn(
             "border-l-2 border-border pl-2.5 italic text-muted-foreground",
             compact ? "line-clamp-2 text-xs" : "text-sm",
-            row && ROW_INDENT,
+            compact && ROW_INDENT,
           )}
         >
           “{quote}”
@@ -288,7 +287,7 @@ export function CommentCard({
         className={cn(
           "whitespace-pre-wrap text-foreground",
           compact ? "text-xs leading-relaxed" : "text-sm",
-          row && ROW_INDENT,
+          compact && ROW_INDENT,
         )}
       >
         {body}
@@ -298,7 +297,7 @@ export function CommentCard({
         <div
           className={cn(
             "flex flex-col",
-            row ? "gap-3 pt-1.5" : "gap-2 border-l border-border-subtle pl-3",
+            compact ? "gap-3 pt-1.5" : "gap-2 border-l border-border-subtle pl-3",
           )}
         >
           {replies.map((reply, index) => {
@@ -308,11 +307,11 @@ export function CommentCard({
                 <div
                   className={cn(
                     "flex min-w-0 flex-wrap gap-x-2",
-                    row ? "items-center" : "items-baseline",
+                    compact ? "items-center" : "items-baseline",
                   )}
                 >
                   <span className="inline-flex min-w-0 items-center gap-1.5">
-                    {row ? (
+                    {compact ? (
                       <AuthorAvatar
                         isAi={reply.authorIsAi ?? false}
                         initials={reply.authorInitials ?? fallbackInitials(reply.author)}
@@ -338,7 +337,7 @@ export function CommentCard({
                   className={cn(
                     "whitespace-pre-wrap text-foreground",
                     compact ? "text-xs leading-relaxed" : "text-sm",
-                    row && ROW_INDENT,
+                    compact && ROW_INDENT,
                   )}
                 >
                   {reply.body}
@@ -350,7 +349,7 @@ export function CommentCard({
       ) : null}
 
       {onReply ? (
-        <div className={cn(row && ROW_INDENT)}>
+        <div className={cn(compact && ROW_INDENT)}>
           {replyOpen ? (
             <div className="flex flex-col gap-1.5 pt-1">
               <textarea

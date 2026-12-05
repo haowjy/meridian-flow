@@ -22,6 +22,7 @@ import {
   type CapturedCommentSelection,
   captureCommentSelection,
   noteFolderForHolder,
+  selectWordAtCursor,
 } from "./selection-range";
 import { useCommentMarginState } from "./useCommentMarginState";
 
@@ -123,7 +124,7 @@ export function useEditorComments({
 
   const { marginState, unfoldMargin, toggleMargin } = useCommentMarginState(
     scrollRef,
-    hasCommentSurface && openAnchoredComments.length > 0,
+    hasCommentSurface && (openAnchoredComments.length > 0 || composer !== null),
   );
 
   const [notePicker, setNotePicker] = useState<NotePickerRequest | null>(null);
@@ -131,7 +132,7 @@ export function useEditorComments({
 
   const openCommentComposer = useCallback(() => {
     if (!canComment || !editor || editor.isDestroyed) return;
-    if (editor.state.selection.empty) {
+    if (editor.state.selection.empty && !selectWordAtCursor(editor)) {
       chapterCommentsRef.current?.focusComposer();
       return;
     }
@@ -145,6 +146,7 @@ export function useEditorComments({
     }
     if (composer) return;
     setComposer(captureCommentSelection(editor, scrollRef.current));
+    unfoldMargin();
   }, [canComment, chapterCommentsRef, composer, editor, openAnchoredIds, scrollRef, unfoldMargin]);
 
   const attachNote = useCallback(() => {
