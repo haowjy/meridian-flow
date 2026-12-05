@@ -225,12 +225,12 @@ msgstr ""
 #. placeholder {0}: file.pageCount
 #: src/features/chat/web-renderers.tsx
 msgid "{0, plural, one {# page} other {# pages}}"
-msgstr ""
+msgstr "{0, plural, one {# 页} other {# 页}}"
 
 #. placeholder {0}: result.results.length
 #: src/features/chat/web-renderers.tsx
 msgid "{0, plural, one {# result} other {# results}}"
-msgstr ""
+msgstr "{0, plural, one {# 条结果} other {# 条结果}}"
 
 #. placeholder {0}: changes.length
 #: src/features/agents/PackageDetailsDialog.tsx
@@ -240,7 +240,7 @@ msgstr ""
 #. placeholder {0}: card.count
 #: src/features/chat/chat-card-copy.ts
 msgid "{0, plural, one {Couldn't move your queued message.} other {Couldn't move your queued messages.}}"
-msgstr ""
+msgstr "{0, plural, one {无法移动你排队的消息。} other {无法移动你排队的消息。}}"
 
 #. placeholder {0}: files.length
 #: src/features/agents/AgentImportDialog.tsx
@@ -251,7 +251,7 @@ msgstr "{0, plural, other {涉及 # 个文件}}"
 #. placeholder {0}: digest.readDocuments
 #: src/features/chat/thinking-digest.ts
 msgid "{0, plural, one {read # document} other {read # documents}}"
-msgstr ""
+msgstr "{0, plural, one {读取了 # 个文档} other {读取了 # 个文档}}"
 
 #. placeholder {0}: rows.length
 #: src/features/draft-review/ReviewChangesButton.tsx
@@ -347,7 +347,7 @@ msgstr "{answered, plural, other {# 个已回答}}"
 
 #: src/features/chat/tool-renderers.tsx
 msgid "{binary} is a binary file."
-msgstr ""
+msgstr "{binary} 是二进制文件。"
 
 #: src/features/draft-review/work-draft-menu.tsx
 msgid "{changes, plural, one {# change} other {# changes}}"
@@ -359,19 +359,19 @@ msgstr "{confirmedCount, plural, other {要永久删除 # 个项目吗？}}"
 
 #: src/features/chat/command-descriptor.ts
 msgid "{count, plural, =0 {Read connection tools} one {Read how to use # connection tool} other {Read how to use # connection tools}}"
-msgstr ""
+msgstr "{count, plural, =0 {读取连接工具} one {读取 # 个连接工具的用法} other {读取 # 个连接工具的用法}}"
 
 #: src/features/chat/script-copy.ts
 msgid "{count, plural, =0 {Script failed before its first call:} one {Script failed after # call:} other {Script failed after # calls:}}"
-msgstr ""
+msgstr "{count, plural, =0 {脚本在首次调用前失败：} one {脚本在第 # 次调用后失败：} other {脚本在第 # 次调用后失败：}}"
 
 #: src/features/chat/script-copy.ts
 msgid "{count, plural, =0 {Script stopped before its first call:} one {Script stopped after # call:} other {Script stopped after # calls:}}"
-msgstr ""
+msgstr "{count, plural, =0 {脚本在首次调用前停止：} one {脚本在第 # 次调用后停止：} other {脚本在第 # 次调用后停止：}}"
 
 #: src/features/chat/script-copy.ts
 msgid "{count, plural, one {# call} other {# calls}}"
-msgstr ""
+msgstr "{count, plural, one {# 次调用} other {# 次调用}}"
 
 #: src/features/draft-review/CommandNotice.tsx
 msgid "{count, plural, one {# change applied. ({trashed} trashed)} other {# changes applied. ({trashed} trashed)}}"
@@ -383,23 +383,23 @@ msgstr ""
 
 #: src/features/chat/DraftDock.tsx
 msgid "{count, plural, one {# document changed} other {# documents changed}}"
-msgstr ""
+msgstr "{count, plural, one {# 个文档已更改} other {# 个文档已更改}}"
 
 #: src/features/chat/TurnEditsReceipt.tsx
 msgid "{count, plural, one {# document} other {# documents}}"
-msgstr ""
+msgstr "{count, plural, one {# 个文档} other {# 个文档}}"
 
 #: src/features/chat/TurnEditsReceipt.tsx
 msgid "{count, plural, one {# folder} other {# folders}}"
-msgstr ""
+msgstr "{count, plural, one {# 个文件夹} other {# 个文件夹}}"
 
 #: src/features/chat/tool-result-preview.ts
 msgid "{count, plural, one {# match} other {# matches}}"
-msgstr ""
+msgstr "{count, plural, one {# 处匹配} other {# 处匹配}}"
 
 #: src/features/chat/tool-result-preview.ts
 msgid "{count, plural, one {# more} other {# more}}"
-msgstr ""
+msgstr "{count, plural, one {还有 # 个} other {还有 # 个}}"
 
 #: src/features/agents/PackageSave.tsx
 msgid "{count, plural, one {# not saved} other {# not saved}}"
@@ -427,7 +427,7 @@ msgstr ""
 
 #: src/features/chat/chat-upload-display.ts
 msgid "{days, plural, one {# day ago} other {# days ago}}"
-msgstr ""
+msgstr "{days, plural, one {# 天前} other {# 天前}}"
 
 #: src/features/project/context/TrashedDocument.tsx
 msgid "{days, plural, one {Deleted forever in # day.} other {Deleted forever in # days.}}"
@@ -440,11 +440,11 @@ msgstr ""
 #: src/features/chat/tool-result-preview.ts
 #: src/features/home/ProjectLibrary.tsx
 msgid "{documents, plural, one {# document} other {# documents}}"
-msgstr ""
+msgstr "{documents, plural, one {# 个文档} other {# 个文档}}"
 
 #: src/features/chat/tool-result-preview.ts
 msgid "{documents, plural, one {At least # document} other {At least # documents}}"
-msgstr ""
+msgstr "{documents, plural, one {至少 # 个文档} other {至少 # 个文档}}"
 
 #: src/features/agents/ComposerAgentControl.tsx
 msgid "{effortLabel} reasoning"
@@ -468,11 +468,11 @@ msgstr ""
 
 #: src/features/chat/compaction/CompactionDivider.tsx
 msgid "{full}, summary"
-msgstr ""
+msgstr "{full}，摘要"
 
 #: src/features/chat/chat-upload-display.ts
 msgid "{hours, plural, one {# hour ago} other {# hours ago}}"
-msgstr ""
+msgstr "{hours, plural, one {# 小时前} other {# 小时前}}"
 
 #: src/lib/date-groups.ts
 msgid "{hours}h ago"
@@ -496,11 +496,11 @@ msgstr "{line}{reason}。"
 
 #: src/features/chat/tool-result-preview.ts
 msgid "{matches} results in {inDocuments}"
-msgstr ""
+msgstr "{matches} 条结果，位于 {inDocuments} 个文档中"
 
 #: src/features/chat/chat-upload-display.ts
 msgid "{minutes} min ago"
-msgstr ""
+msgstr "{minutes} 分钟前"
 
 #: src/lib/date-groups.ts
 msgid "{minutes}m ago"
@@ -552,7 +552,7 @@ msgstr ""
 
 #: src/features/chat/document-display-name.ts
 msgid "{name} ({skill})"
-msgstr ""
+msgstr "{name}（{skill}）"
 
 #: src/features/chat/TurnEditsReceipt.tsx
 msgid "{name} (deleted)"
@@ -560,7 +560,7 @@ msgstr "{name}（已删除）"
 
 #: src/features/chat/derivation/SourceChatLink.tsx
 msgid "{name} (in the trash)"
-msgstr ""
+msgstr "{name}（在回收站中）"
 
 #: src/features/draft-review/CommandNotice.tsx
 msgid "{name} applied."
@@ -572,15 +572,15 @@ msgstr ""
 
 #: src/features/chat/tool-renderers.tsx
 msgid "{name} can't be changed."
-msgstr ""
+msgstr "无法更改 {name}。"
 
 #: src/features/chat/tool-renderers.tsx
 msgid "{name} can't be read."
-msgstr ""
+msgstr "无法读取 {name}。"
 
 #: src/features/chat/mcp-renderers.tsx
 msgid "{name} connected"
-msgstr ""
+msgstr "{name} 已连接"
 
 #: src/features/draft-review/CommandNotice.tsx
 msgid "{name} deleted."
@@ -600,7 +600,7 @@ msgstr ""
 
 #: src/features/chat/tool-failure.tsx
 msgid "{name} needs sign-in"
-msgstr ""
+msgstr "{name} 需要登录"
 
 #: src/features/agents/ComposerAgentControl.tsx
 msgid "{name} on {runsAt}"
@@ -608,11 +608,11 @@ msgstr ""
 
 #: src/features/chat/tool-failure.tsx
 msgid "{name} refused it"
-msgstr ""
+msgstr "{name} 拒绝了"
 
 #: src/features/chat/tool-failure.tsx
 msgid "{name} removed"
-msgstr ""
+msgstr "{name} 已被移除"
 
 #: src/features/editor/surfaces/objects/ObjectLightbox.tsx
 msgid "{name} source"
@@ -620,7 +620,7 @@ msgstr ""
 
 #: src/features/chat/tool-failure.tsx
 msgid "{name} unreachable"
-msgstr ""
+msgstr "{name} 无法访问"
 
 #: src/features/project/shell/sidebar/SourcesBody.tsx
 msgid "{name}, {count} to review"
@@ -637,7 +637,7 @@ msgstr ""
 
 #: src/features/chat/TurnStoppedLine.tsx
 msgid "{named} and {more} more"
-msgstr ""
+msgstr "{named} 等另 {more} 个"
 
 #: src/features/import/import-presentation.ts
 msgid "{needsLook, plural, one {# needs review} other {# need review}}"
@@ -689,11 +689,11 @@ msgstr ""
 
 #: src/features/chat/tool-result-preview.ts
 msgid "{shown} of {total}"
-msgstr ""
+msgstr "{shown}/{total}"
 
 #: src/features/chat/tool-result-preview.ts
 msgid "{shown} of at least {total}"
-msgstr ""
+msgstr "{shown}/{total}（至少）"
 
 #: src/features/chat/ask/AskReceipt.tsx
 msgid "{skipped, plural, one {# skipped} other {# skipped}}"
@@ -701,7 +701,7 @@ msgstr "{skipped, plural, other {# 个已跳过}}"
 
 #: src/features/chat/thinking-digest.ts
 msgid "{steps, plural, one {# step} other {# steps}}"
-msgstr ""
+msgstr "{steps, plural, one {# 步} other {# 步}}"
 
 #: src/features/creation/CreationDialog.tsx
 msgid "{submitLabel} (enter a name first)"
@@ -767,21 +767,21 @@ msgstr ""
 
 #: src/features/chat/DeletedChatCard.tsx
 msgid "<0>{title}</0> is back with your message. A copy stays below."
-msgstr ""
+msgstr "<0>{title}</0> 已恢复，并带回了你的消息。下方保留一份副本。"
 
 #: src/features/chat/DeletedChatCard.tsx
 msgid "<0>{title}</0> was deleted."
-msgstr ""
+msgstr "<0>{title}</0> 已被删除。"
 
 #: src/features/chat/derivation/InheritedMarks.tsx
 #: src/features/chat/derivation/ThreadReferenceChip.tsx
 #: src/features/chat/SpawnReportCard.tsx
 msgid "<0>From </0><1/>"
-msgstr ""
+msgstr "<0>来自 </0><1/>"
 
 #: src/features/chat/derivation/HandoffBriefCard.tsx
 msgid "<0>Handed off from </0><1/>"
-msgstr ""
+msgstr "<0>交接自 </0><1/>"
 
 #: src/features/draft-review/ReviewStepper.tsx
 msgid "1 change"
@@ -817,7 +817,7 @@ msgstr ""
 
 #: src/features/chat/DeletedChatCard.tsx
 msgid "A chat you had open was deleted."
-msgstr ""
+msgstr "你曾打开的对话已被删除。"
 
 #: src/features/agents/definition/AgentModelsField.tsx
 msgid "A line that tells a caller when to pick this model"
@@ -849,15 +849,15 @@ msgstr "包含此空间内 Markdown 文件和文件夹的 ZIP 压缩包。"
 
 #: src/features/chat/AdaptiveSwapBanner.tsx
 msgid "About {credits} extra credits: {harnessName} reads a shortened copy."
-msgstr ""
+msgstr "约需 {credits} 额外额度：{harnessName} 读取的是精简副本。"
 
 #: src/features/chat/AdaptiveSwapBanner.tsx
 msgid "About {credits} extra credits: AI has to reread this chat."
-msgstr ""
+msgstr "约需 {credits} 额外额度：AI 需要重新读取此对话。"
 
 #: src/features/chat/AdaptiveSwapBanner.tsx
 msgid "About {credits} extra credits: rereads chat without earlier thinking."
-msgstr ""
+msgstr "约需 {credits} 额外额度：重新读取对话，但不含早前的思考。"
 
 #: src/features/project/sharing/AcceptInvitePage.tsx
 msgid "Accept invite"
@@ -918,7 +918,7 @@ msgstr "有效链接"
 
 #: src/features/chat/composer/work-controls/WorkPickerPanel.tsx
 msgid "Active Work"
-msgstr ""
+msgstr "当前工作"
 
 #: src/features/chat/composer/placeholders.ts
 msgid "Actually…"
@@ -930,7 +930,7 @@ msgstr ""
 
 #: src/features/chat/ChatFilesMenu.tsx
 msgid "Add {name} to your message"
-msgstr ""
+msgstr "将 {name} 添加到消息"
 
 #: src/features/editor/surfaces/objects/ObjectFieldPopover.tsx
 msgid "Add a caption"
@@ -971,7 +971,7 @@ msgstr ""
 
 #: src/features/chat/ChatCards.tsx
 msgid "Add credits"
-msgstr ""
+msgstr "添加额度"
 
 #: src/features/agents/definition/AlsoInThisFile.tsx
 msgid "Add field"
@@ -1054,7 +1054,7 @@ msgstr ""
 
 #: src/features/chat/ThreadSwitcherPopover.tsx
 msgid "Agent:"
-msgstr ""
+msgstr "智能体："
 
 #: src/features/agents/ComposerAgentControl.tsx
 msgid "Agent: {value}"
@@ -1072,7 +1072,7 @@ msgstr ""
 
 #: src/features/chat/command-descriptor.ts
 msgid "Agents not saved"
-msgstr ""
+msgstr "智能体未保存"
 
 #: src/core/editor/extensions/peer-carets.ts
 msgid "AI"
@@ -1080,11 +1080,11 @@ msgstr ""
 
 #: src/features/chat/composer/work-controls/WriteModeControl.tsx
 msgid "AI write mode"
-msgstr ""
+msgstr "AI 写入模式"
 
 #: src/features/chat/composer/work-controls/WriteModeControl.tsx
 msgid "AI write mode: {localizedValue}"
-msgstr ""
+msgstr "AI 写入模式：{localizedValue}"
 
 #: src/features/outputs/output-labels.ts
 msgid "AI-guided play over published canon"
@@ -1230,7 +1230,7 @@ msgstr ""
 
 #: src/features/chat/ask/AskTakeover.tsx
 msgid "Answer"
-msgstr ""
+msgstr "回答"
 
 #: src/features/project/sharing/ShareSpaceDialog.tsx
 msgid "Anyone with link"
@@ -1263,7 +1263,7 @@ msgstr ""
 
 #: src/features/chat/DraftDock.tsx
 msgid "Apply this chat's draft"
-msgstr ""
+msgstr "应用此对话的草稿"
 
 #: src/features/project/shell/sidebar/ChangesSource.tsx
 msgid "Applying"
@@ -1280,7 +1280,7 @@ msgstr ""
 
 #: src/features/chat/work-receipt-copy.ts
 msgid "Archived Work {name}"
-msgstr ""
+msgstr "已归档工作 {name}"
 
 #: src/features/agents/definition/AgentToolsField.tsx
 msgid "Ask"
@@ -1304,11 +1304,11 @@ msgstr "助手正在思考"
 
 #: src/features/chat/tool-result-preview.ts
 msgid "At least {matches} results in {inDocuments}"
-msgstr ""
+msgstr "至少在 {inDocuments} 个文档中有 {matches} 条结果"
 
 #: src/features/chat/composer/Composer.tsx
 msgid "Attach file"
-msgstr ""
+msgstr "附加文件"
 
 #: src/features/project/shell/sidebar/AttachSpaceDialog.tsx
 msgid "Attach space"
@@ -1320,7 +1320,7 @@ msgstr "附加空间…"
 
 #: src/features/chat/composer/use-file-drop.ts
 msgid "Attach to this chat"
-msgstr ""
+msgstr "附加到此对话"
 
 #: src/features/outputs/OutputContentTab.tsx
 msgid "Attached space"
@@ -1342,7 +1342,7 @@ msgstr ""
 
 #: src/features/chat/composer/work-controls/WriteModeControl.tsx
 msgid "Auto-apply"
-msgstr ""
+msgstr "自动应用"
 
 #: src/features/agents/definition/AgentTokensField.tsx
 msgid "Available"
@@ -1412,11 +1412,11 @@ msgstr ""
 #. placeholder {0}: range[0]
 #: src/features/chat/command-descriptor.ts
 msgid "Block {0}"
-msgstr ""
+msgstr "块 {0}"
 
 #: src/features/chat/command-descriptor.ts
 msgid "Block {range}"
-msgstr ""
+msgstr "块 {range}"
 
 #: src/features/editor/surfaces/toolbar/toolbar-copy.ts
 msgid "Block alignment"
@@ -1430,7 +1430,7 @@ msgstr ""
 #. placeholder {1}: range[1]
 #: src/features/chat/command-descriptor.ts
 msgid "Blocks {0}–{1}"
-msgstr ""
+msgstr "块 {0}–{1}"
 
 #: src/features/outputs/output-labels.ts
 msgid "Blog"
@@ -1531,7 +1531,7 @@ msgstr ""
 
 #: src/features/chat/CustomBlockRenderer.tsx
 msgid "Can't display this item"
-msgstr ""
+msgstr "无法显示此项"
 
 #: src/core/editor/file-drop/file-drop-door.ts
 #: src/core/editor/images/image-uploads.ts
@@ -1565,7 +1565,7 @@ msgstr ""
 #: src/features/chat/composer/Composer.tsx
 #: src/features/editor/SessionEditor.tsx
 msgid "Can’t mention that here"
-msgstr ""
+msgstr "此处无法提及该内容"
 
 #: src/features/draft-review/tree-groups.ts
 msgid "Can't move into {into}: it is inside this now."
@@ -1636,7 +1636,7 @@ msgstr ""
 
 #: src/features/chat/UserTurn.tsx
 msgid "Cancel queue"
-msgstr ""
+msgstr "取消排队"
 
 #: src/features/public-outputs/PublicCommentsPanel.tsx
 msgid "Cancel reply"
@@ -1681,7 +1681,7 @@ msgstr ""
 
 #: src/features/chat/composer/ComposerReferenceMenu.tsx
 msgid "Change reference"
-msgstr ""
+msgstr "更换引用"
 
 #: src/features/connections/ConnectionPanel.tsx
 msgid "Change tools"
@@ -1690,11 +1690,11 @@ msgstr ""
 #: src/features/chat/composer/work-controls/WorkPickerPanel.tsx
 #: src/features/chat/ComposerWorkControl.tsx
 msgid "Change work for this chat"
-msgstr ""
+msgstr "更改此对话的工作"
 
 #: src/features/chat/ComposerWorkControl.tsx
 msgid "Change work for this chat, currently {name}"
-msgstr ""
+msgstr "更改此对话的工作，当前为 {name}"
 
 #: src/features/agents/PackageChanges.tsx
 #: src/features/agents/PackageDetailsDialog.tsx
@@ -1708,19 +1708,19 @@ msgstr ""
 
 #: src/features/chat/TurnEditsReceipt.tsx
 msgid "Changed {count} Works"
-msgstr ""
+msgstr "更改了 {count} 个工作"
 
 #: src/features/chat/TurnEditsReceipt.tsx
 msgid "Changed {what}"
-msgstr ""
+msgstr "更改了{what}"
 
 #: src/features/chat/TurnEditsReceipt.tsx
 msgid "Changed 1 Work"
-msgstr ""
+msgstr "更改了 1 个工作"
 
 #: src/features/chat/command-descriptor.ts
 msgid "Changed the position of {source}"
-msgstr ""
+msgstr "更改了 {source} 的位置"
 
 #: src/features/project/shell/sidebar/ChangesSource.tsx
 msgid "Changes"
@@ -1748,7 +1748,7 @@ msgstr ""
 
 #: src/features/chat/command-descriptor.ts
 msgid "Changing the position of {source}…"
-msgstr ""
+msgstr "正在更改 {source} 的位置…"
 
 #: src/features/public-outputs/EditorialReader.tsx
 msgid "Chapter navigation"
@@ -1774,7 +1774,7 @@ msgstr ""
 #: src/features/project/shell/MainHeader.tsx
 #: src/features/project/shell/MainModeSwitch.tsx
 msgid "Chat"
-msgstr ""
+msgstr "对话"
 
 #: src/features/chat/composer/placeholders.ts
 msgid "Chat away"
@@ -1787,15 +1787,15 @@ msgstr ""
 
 #: src/features/chat/tool-failure.tsx
 msgid "Chat stopped"
-msgstr ""
+msgstr "对话已停止"
 
 #: src/features/chat/chat-card-copy.ts
 msgid "Chat unavailable"
-msgstr ""
+msgstr "对话不可用"
 
 #: src/features/chat/chat-card-copy.ts
 msgid "Chat updates disconnected"
-msgstr ""
+msgstr "对话更新已断开"
 
 #: src/features/project/shell/sidebar/ChatsBody.tsx
 #: src/features/project/shell/sidebar/SourcesBody.tsx
@@ -1804,7 +1804,7 @@ msgstr ""
 
 #: src/features/chat/ThreadSwitcherPopover.tsx
 msgid "Chats without a Work"
-msgstr ""
+msgstr "未关联工作的对话"
 
 #: src/features/import/import-presentation.ts
 msgid "Check your connection."
@@ -1816,11 +1816,11 @@ msgstr ""
 
 #: src/features/chat/command-descriptor.ts
 msgid "Checked Work"
-msgstr ""
+msgstr "已检查工作"
 
 #: src/features/chat/mcp-renderers.tsx
 msgid "Checking {name}…"
-msgstr ""
+msgstr "正在检查 {name}…"
 
 #: src/features/connections/NewChatConnectionMarks.tsx
 msgid "Checking <0>{name}</0>…"
@@ -1840,7 +1840,7 @@ msgstr ""
 
 #: src/features/chat/command-descriptor.ts
 msgid "Checking Work…"
-msgstr ""
+msgstr "正在检查工作…"
 
 #: src/features/agents/AgentImportDialog.tsx
 #: src/features/connections/ConnectionRow.tsx
@@ -1932,7 +1932,7 @@ msgstr ""
 
 #: src/features/chat/ArtifactGrid.tsx
 msgid "Close artifact preview"
-msgstr ""
+msgstr "关闭产物预览"
 
 #: src/features/public-outputs/PublicCommentsPanel.tsx
 msgid "Close comments"
@@ -1956,7 +1956,7 @@ msgstr ""
 
 #: src/features/chat/chat-upload-display.ts
 msgid "Code"
-msgstr ""
+msgstr "代码"
 
 #: src/features/editor/surfaces/slash/slash-catalog-copy.ts
 #: src/features/editor/surfaces/toolbar/toolbar-copy.ts
@@ -2002,7 +2002,7 @@ msgstr ""
 
 #: src/features/chat/composer/Composer.tsx
 msgid "Commands"
-msgstr ""
+msgstr "命令"
 
 #: src/features/agents/agent-import-store.ts
 msgid "Commands aren't run in Flow"
@@ -2065,7 +2065,7 @@ msgstr ""
 
 #: src/features/chat/tool-failure.tsx
 msgid "Connection removed"
-msgstr ""
+msgstr "连接已移除"
 
 #: src/features/account/SettingsDialog.tsx
 #: src/features/connections/ConnectionsSection.tsx
@@ -2091,7 +2091,7 @@ msgstr ""
 
 #: src/features/chat/ChatFilesMenu.tsx
 msgid "Continues from <0/>"
-msgstr ""
+msgstr "接续自 <0/>"
 
 #: src/components/app/CopyTextButton.tsx
 #: src/features/chat/AssistantTurnActions.tsx
@@ -2105,21 +2105,21 @@ msgstr ""
 
 #: src/features/chat/command-descriptor.ts
 msgid "Copied {source} to"
-msgstr ""
+msgstr "已将 {source} 复制到"
 
 #: src/features/chat/command-descriptor.ts
 msgid "Copied file"
-msgstr ""
+msgstr "已复制文件"
 
 #: src/features/chat/command-descriptor.ts
 msgid "Copied from {source} into"
-msgstr ""
+msgstr "已从 {source} 复制到"
 
 #: src/features/chat/AssistantTurnActions.tsx
 #: src/features/editor/surfaces/formatting/formatting-copy.ts
 #: src/features/project/context/use-tree-feedback.tsx
 msgid "Copy"
-msgstr ""
+msgstr "复制"
 
 #. placeholder {0}: provider.name
 #: src/features/editor/surfaces/objects/object-menu-items.tsx
@@ -2160,7 +2160,7 @@ msgstr ""
 
 #: src/features/chat/ChatCards.tsx
 msgid "Copy message"
-msgstr ""
+msgstr "复制消息"
 
 #: src/features/editor/surfaces/link/LinkMenu.tsx
 msgid "Copy reference"
@@ -2192,15 +2192,15 @@ msgstr ""
 
 #: src/features/chat/command-descriptor.ts
 msgid "Copying"
-msgstr ""
+msgstr "正在复制"
 
 #: src/features/chat/command-descriptor.ts
 msgid "Copying {source} to"
-msgstr ""
+msgstr "正在将 {source} 复制到"
 
 #: src/features/chat/command-descriptor.ts
 msgid "Copying from {source} into"
-msgstr ""
+msgstr "正在从 {source} 复制到"
 
 #: src/features/project/context/CopyRows.tsx
 msgid "Copying…"
@@ -2241,7 +2241,7 @@ msgstr ""
 
 #: src/features/chat/ComposerWorkControl.tsx
 msgid "Couldn't change Work"
-msgstr ""
+msgstr "无法更改工作"
 
 #: src/features/chat/ask/AskTakeover.tsx
 msgid "Couldn't check how this question ended."
@@ -2249,7 +2249,7 @@ msgstr "无法确认这个问题的结果。"
 
 #: src/features/chat/command-descriptor.ts
 msgid "Couldn't check Work"
-msgstr ""
+msgstr "无法检查工作"
 
 #: src/features/account/SettingsDialog.tsx
 msgid "Couldn’t confirm this preference saved."
@@ -2272,7 +2272,7 @@ msgstr ""
 
 #: src/features/chat/command-descriptor.ts
 msgid "Couldn't create a Work"
-msgstr ""
+msgstr "无法创建工作"
 
 #: src/features/project/sharing/ShareSpaceDialog.tsx
 msgid "Couldn't create invite"
@@ -2288,7 +2288,7 @@ msgstr "无法创建发布项。"
 
 #: src/features/chat/derivation/derive-conversation.ts
 msgid "Couldn't create this fork."
-msgstr ""
+msgstr "无法创建此分叉。"
 
 #: src/features/project/work/WorkCreationDestination.tsx
 msgid "Couldn’t create this Work."
@@ -2297,7 +2297,7 @@ msgstr ""
 #: src/features/chat/command-descriptor.ts
 #: src/features/project/shell/sidebar/ChatsBody.tsx
 msgid "Couldn't delete"
-msgstr ""
+msgstr "无法删除"
 
 #: src/features/project/shell/sidebar/chat-deletes.ts
 msgid "Couldn't delete {title}"
@@ -2309,7 +2309,7 @@ msgstr "无法删除回收站中的部分项目"
 
 #: src/features/chat/command-descriptor.ts
 msgid "Couldn't delete that Work"
-msgstr ""
+msgstr "无法删除该工作"
 
 #: src/features/project/shell/sidebar/TrashSource.tsx
 msgid "Couldn't delete Trash items"
@@ -2330,11 +2330,11 @@ msgstr ""
 
 #: src/features/chat/command-descriptor.ts
 msgid "Couldn't edit"
-msgstr ""
+msgstr "无法编辑"
 
 #: src/features/chat/command-descriptor.ts
 msgid "Couldn't explore"
-msgstr ""
+msgstr "无法浏览"
 
 #: src/features/project/context/ExtractToSpaceDialog.tsx
 msgid "Couldn't extract folder."
@@ -2342,15 +2342,15 @@ msgstr ""
 
 #: src/features/chat/tool-renderers.tsx
 msgid "Couldn't find {name}."
-msgstr ""
+msgstr "找不到 {name}。"
 
 #: src/features/chat/tool-renderers.tsx
 msgid "Couldn't find {source} or {destination}."
-msgstr ""
+msgstr "找不到 {source} 或 {destination}。"
 
 #: src/features/chat/tool-renderers.tsx
 msgid "Couldn't find {source}."
-msgstr ""
+msgstr "找不到 {source}。"
 
 #: src/features/chat/command-descriptor.ts
 msgid "Couldn't finish that step"
@@ -2385,7 +2385,7 @@ msgstr ""
 
 #: src/features/chat/CreationComposer.tsx
 msgid "Couldn't load agents."
-msgstr ""
+msgstr "无法加载智能体。"
 
 #: src/features/agents/AgentPicker.tsx
 msgid "Couldn't load Agents."
@@ -2478,7 +2478,7 @@ msgstr ""
 
 #: src/features/chat/TurnList.tsx
 msgid "Couldn't load the conversation this fork continues."
-msgstr ""
+msgstr "无法加载此分叉接续的对话。"
 
 #: src/features/export/ExportProjectDialog.tsx
 msgid "Couldn't load the preview."
@@ -2509,7 +2509,7 @@ msgstr ""
 
 #: src/features/chat/composer/work-controls/WorkPickerPanel.tsx
 msgid "Couldn't load Works."
-msgstr ""
+msgstr "无法加载工作。"
 
 #: src/features/connections/ConnectionsSection.tsx
 msgid "Couldn't load your connections."
@@ -2526,15 +2526,15 @@ msgstr ""
 
 #: src/features/chat/tool-renderers.tsx
 msgid "Couldn't match a passage"
-msgstr ""
+msgstr "无法匹配段落"
 
 #: src/features/chat/tool-renderers.tsx
 msgid "Couldn't match a passage in {name}"
-msgstr ""
+msgstr "无法在 {name} 中匹配段落"
 
 #: src/features/chat/command-descriptor.ts
 msgid "Couldn't move"
-msgstr ""
+msgstr "无法移动"
 
 #: src/features/agents/definition/ImportedFileHeader.tsx
 #: src/features/project/context/open-project-document.ts
@@ -2586,7 +2586,7 @@ msgstr "无法发布"
 
 #: src/features/chat/thread-controls/control-copy.ts
 msgid "Couldn't queue the summary."
-msgstr ""
+msgstr "无法将摘要加入队列。"
 
 #: src/features/agents/agent-import-store.ts
 msgid "Couldn't reach GitHub right now. Try again."
@@ -2598,7 +2598,7 @@ msgstr ""
 
 #: src/features/chat/web-renderers.tsx
 msgid "Couldn't reach that site."
-msgstr ""
+msgstr "无法访问该网站。"
 
 #: src/client/api/upload-request.ts
 msgid "Couldn't reach the server"
@@ -2611,11 +2611,11 @@ msgstr ""
 #: src/features/chat/command-descriptor.ts
 #: src/features/import/reason-copy.ts
 msgid "Couldn't read"
-msgstr ""
+msgstr "无法读取"
 
 #: src/features/chat/command-descriptor.ts
 msgid "Couldn't read a connection's tools"
-msgstr ""
+msgstr "无法读取连接的工具"
 
 #: src/features/project/context/DocumentProperties.tsx
 msgid "Couldn't read properties"
@@ -2627,7 +2627,7 @@ msgstr "无法读取来自 {line} 的报告"
 
 #: src/features/chat/web-renderers.tsx
 msgid "Couldn't read that page."
-msgstr ""
+msgstr "无法读取该页面。"
 
 #: src/client/draft-commands/press-history.ts
 msgid "Couldn't redo"
@@ -2644,7 +2644,7 @@ msgstr "无法移除成员"
 #: src/features/chat/ChatThreadTitle.tsx
 #: src/features/project/shell/sidebar/ChatsBody.tsx
 msgid "Couldn't rename this chat"
-msgstr ""
+msgstr "无法重命名此对话"
 
 #: src/features/project/work/WorkTitles.tsx
 msgid "Couldn’t rename this Work"
@@ -2653,7 +2653,7 @@ msgstr ""
 #: src/features/chat/command-descriptor.ts
 #: src/features/project/shell/sidebar/ChatsBody.tsx
 msgid "Couldn't restore"
-msgstr ""
+msgstr "无法恢复"
 
 #: src/features/project/work/WorkCommandFailureRow.tsx
 msgid "Couldn’t restore {name}"
@@ -2673,11 +2673,11 @@ msgstr ""
 
 #: src/features/chat/chat-card-copy.ts
 msgid "Couldn't retry"
-msgstr ""
+msgstr "无法重试"
 
 #: src/features/chat/tool-renderers.tsx
 msgid "Couldn't revert"
-msgstr ""
+msgstr "无法还原"
 
 #: src/features/outputs/OutputLinksTab.tsx
 #: src/features/outputs/OutputPublishTab.tsx
@@ -2690,11 +2690,11 @@ msgstr "无法撤销邀请"
 
 #: src/features/chat/command-descriptor.ts
 msgid "Couldn't run a script"
-msgstr ""
+msgstr "无法运行脚本"
 
 #: src/features/chat/command-descriptor.ts
 msgid "Couldn't run that skill"
-msgstr ""
+msgstr "无法运行该技能"
 
 #: src/client/account/account-lifetime.ts
 #: src/client/commands/submit.ts
@@ -2708,7 +2708,7 @@ msgstr ""
 
 #: src/features/chat/command-descriptor.ts
 msgid "Couldn't save Agents"
-msgstr ""
+msgstr "无法保存智能体"
 
 #: src/features/project/work/WorkGoal.tsx
 msgid "Couldn't save the goal"
@@ -2728,11 +2728,11 @@ msgstr ""
 
 #: src/features/chat/command-descriptor.ts
 msgid "Couldn't search"
-msgstr ""
+msgstr "无法搜索"
 
 #: src/features/chat/command-descriptor.ts
 msgid "Couldn't search the web"
-msgstr ""
+msgstr "无法进行网页搜索"
 
 #: src/features/chat/thread-message-renderer.tsx
 msgid "Couldn't send a message to {line}"
@@ -2740,7 +2740,7 @@ msgstr "无法向 {line} 发送消息"
 
 #: src/features/chat/chat-card-copy.ts
 msgid "Couldn't send now."
-msgstr ""
+msgstr "无法立即发送。"
 
 #: src/features/public-outputs/RoleplayPlayer.tsx
 msgid "Couldn't send turn."
@@ -2753,11 +2753,11 @@ msgstr "无法发送你的回答。"
 #: src/features/chat/chat-card-copy.ts
 #: src/features/chat/composer/Composer.tsx
 msgid "Couldn't send."
-msgstr ""
+msgstr "无法发送。"
 
 #: src/features/chat/chat-card-copy.ts
 msgid "Couldn't start a new brief."
-msgstr ""
+msgstr "无法开始新的简报。"
 
 #: src/features/public-outputs/RoleplayPlayer.tsx
 msgid "Couldn't start a new session."
@@ -2765,43 +2765,43 @@ msgstr "无法开始新会话。"
 
 #: src/features/chat/chat-card-copy.ts
 msgid "Couldn't start the retry."
-msgstr ""
+msgstr "无法开始重试。"
 
 #: src/features/chat/derivation/derive-conversation.ts
 msgid "Couldn't start this handoff."
-msgstr ""
+msgstr "无法开始此交接。"
 
 #: src/features/chat/composer/Composer.tsx
 msgid "Couldn't stop"
-msgstr ""
+msgstr "无法停止"
 
 #: src/features/chat/chat-card-copy.ts
 msgid "Couldn't stop the brief."
-msgstr ""
+msgstr "无法停止简报。"
 
 #: src/features/chat/chat-card-copy.ts
 msgid "Couldn't stop the reply."
-msgstr ""
+msgstr "无法停止回复。"
 
 #: src/features/chat/thread-controls/control-copy.ts
 msgid "Couldn't stop the summary"
-msgstr ""
+msgstr "无法停止摘要"
 
 #: src/features/chat/chat-card-copy.ts
 msgid "Couldn't summarize earlier messages"
-msgstr ""
+msgstr "无法总结早前消息"
 
 #: src/features/chat/thread-controls/control-copy.ts
 msgid "Couldn't switch to auto-apply."
-msgstr ""
+msgstr "无法切换到自动应用。"
 
 #: src/features/chat/thread-controls/control-copy.ts
 msgid "Couldn't switch to draft mode."
-msgstr ""
+msgstr "无法切换到草稿模式。"
 
 #: src/features/chat/command-descriptor.ts
 msgid "Couldn't switch Work"
-msgstr ""
+msgstr "无法切换工作"
 
 #: src/features/agents/take-upstream-file.ts
 msgid "Couldn't take upstream's version"
@@ -2833,7 +2833,7 @@ msgstr ""
 #: src/features/outputs/OutputCommentsTab.tsx
 #: src/features/project/shell/sidebar/AttachedSpacesSource.tsx
 msgid "Couldn't update"
-msgstr ""
+msgstr "无法更新"
 
 #: src/features/project/sharing/ShareSpaceDialog.tsx
 msgid "Couldn't update role"
@@ -2841,7 +2841,7 @@ msgstr "无法更新角色"
 
 #: src/features/chat/command-descriptor.ts
 msgid "Couldn't update that Work"
-msgstr ""
+msgstr "无法更新该工作"
 
 #: src/client/api/upload-request.ts
 #: src/core/editor/file-drop/file-drop-door.ts
@@ -2851,15 +2851,15 @@ msgstr ""
 
 #: src/features/chat/mcp-renderers.tsx
 msgid "Couldn't use"
-msgstr ""
+msgstr "无法使用"
 
 #: src/features/chat/command-descriptor.ts
 msgid "Couldn't use a connection"
-msgstr ""
+msgstr "无法使用连接"
 
 #: src/features/chat/command-descriptor.ts
 msgid "Couldn't write"
-msgstr ""
+msgstr "无法写入"
 
 #: src/features/links/FollowOutcomeContent.tsx
 msgid "Create “{name}”"
@@ -2904,19 +2904,19 @@ msgstr ""
 
 #: src/features/chat/command-descriptor.ts
 msgid "Created"
-msgstr ""
+msgstr "已创建"
 
 #: src/features/chat/command-descriptor.ts
 msgid "Created a Work"
-msgstr ""
+msgstr "已创建工作"
 
 #: src/features/chat/command-descriptor.ts
 msgid "Created file"
-msgstr ""
+msgstr "已创建文件"
 
 #: src/features/chat/work-receipt-copy.ts
 msgid "Created Work {name}"
-msgstr ""
+msgstr "已创建工作 {name}"
 
 #: src/features/project/work/WorkCollection.tsx
 #: src/features/project/work/WorkCreationDestination.tsx
@@ -2925,7 +2925,7 @@ msgstr ""
 
 #: src/features/chat/command-descriptor.ts
 msgid "Creating a Work…"
-msgstr ""
+msgstr "正在创建工作…"
 
 #: src/features/project/ProjectCreationNotice.tsx
 msgid "Creating space…"
@@ -2955,7 +2955,7 @@ msgstr ""
 
 #: src/features/chat/composer/work-controls/WorkPickerPanel.tsx
 msgid "Current Work for this chat."
-msgstr ""
+msgstr "此对话当前的工作。"
 
 #: src/features/billing/ExtraUsagePicker.tsx
 msgid "Custom amount (USD)"
@@ -3030,11 +3030,11 @@ msgstr ""
 
 #: src/features/chat/command-descriptor.ts
 msgid "Deleted a document"
-msgstr ""
+msgstr "已删除文档"
 
 #: src/features/chat/command-descriptor.ts
 msgid "Deleted a Work"
-msgstr ""
+msgstr "已删除工作"
 
 #: src/features/project/shell/sidebar/TrashSource.tsx
 msgid "Deleted from {location}"
@@ -3095,7 +3095,7 @@ msgstr ""
 
 #: src/features/chat/work-receipt-copy.ts
 msgid "Deleted Work {name}"
-msgstr ""
+msgstr "已删除工作 {name}"
 
 #: src/features/project/work/DeletedWorkList.tsx
 msgid "Deleted Work can be restored."
@@ -3107,11 +3107,11 @@ msgstr ""
 
 #: src/features/chat/command-descriptor.ts
 msgid "Deleting"
-msgstr ""
+msgstr "正在删除"
 
 #: src/features/chat/command-descriptor.ts
 msgid "Deleting a Work…"
-msgstr ""
+msgstr "正在删除工作…"
 
 #: src/features/project/shell/sidebar/TrashSource.tsx
 msgid "Deleting…"
@@ -3158,11 +3158,11 @@ msgstr ""
 
 #: src/features/chat/TurnStoppedLine.tsx
 msgid "Didn't run: {calls}."
-msgstr ""
+msgstr "未运行：{calls}。"
 
 #: src/features/chat/tool-renderers.tsx
 msgid "Didn't run: {label}"
-msgstr ""
+msgstr "未运行：{label}"
 
 #: src/features/draft-review/ReviewActions.tsx
 #: src/features/editor/surfaces/review/ReviewChangesSurface.tsx
@@ -3189,7 +3189,7 @@ msgstr ""
 
 #: src/features/chat/DraftDock.tsx
 msgid "Discard this chat's draft"
-msgstr ""
+msgstr "放弃此对话的草稿"
 
 #: src/components/app/ActionNotice.tsx
 #: src/components/app/failure-toast.tsx
@@ -3207,7 +3207,7 @@ msgstr ""
 #: src/features/chat/composer/ComposerReferenceMenu.tsx
 #: src/features/editor/surfaces/link/LinkForm.tsx
 msgid "Display text"
-msgstr ""
+msgstr "显示文本"
 
 #: src/features/editor/surfaces/slash/slash-catalog-copy.ts
 msgid "Divider"
@@ -3268,7 +3268,7 @@ msgstr ""
 #: src/features/chat/turn-card-drafts.tsx
 #: src/features/draft-review/DraftSwitcher.tsx
 msgid "Draft"
-msgstr ""
+msgstr "草稿"
 
 #: src/features/draft-review/draft-names.ts
 msgid "Draft {n}"
@@ -3307,7 +3307,7 @@ msgstr ""
 #: src/features/chat/compaction/CompactionDivider.tsx
 #: src/features/chat/compaction/useControlTurnAnnouncements.ts
 msgid "Earlier messages summarized"
-msgstr ""
+msgstr "早前消息已总结"
 
 #: src/features/project/chat/ChatScratch.tsx
 #: src/features/project/context/menu-tree.ts
@@ -3316,7 +3316,7 @@ msgstr ""
 
 #: src/features/chat/ChatCards.tsx
 msgid "Edit"
-msgstr ""
+msgstr "编辑"
 
 #: src/features/agents/definition/AlsoInThisFile.tsx
 msgid "Edit {fieldKey} in Markdown"
@@ -3331,7 +3331,7 @@ msgstr ""
 
 #: src/features/chat/composer/ComposerReferenceMenu.tsx
 msgid "Edit display text"
-msgstr ""
+msgstr "编辑显示文本"
 
 #: src/features/agents/definition/AgentToolsField.tsx
 msgid "Edit files"
@@ -3348,7 +3348,7 @@ msgstr ""
 
 #: src/features/chat/UserTurn.tsx
 msgid "Edit in the message box"
-msgstr ""
+msgstr "在输入框中编辑"
 
 #: src/features/editor/surfaces/link/LinkMenu.tsx
 msgid "Edit link"
@@ -3369,7 +3369,7 @@ msgstr ""
 
 #: src/features/chat/command-descriptor.ts
 msgid "Edited"
-msgstr ""
+msgstr "已编辑"
 
 #. placeholder {0}: formatRelativeTime(project.updatedAt, now)
 #: src/features/home/ProjectLibrary.tsx
@@ -3382,7 +3382,7 @@ msgstr ""
 
 #: src/features/chat/command-descriptor.ts
 msgid "Edited file"
-msgstr ""
+msgstr "已编辑文件"
 
 #: src/features/chat/command-descriptor.ts
 msgid "Editing"
@@ -3480,7 +3480,7 @@ msgstr "展开输入框"
 
 #: src/features/chat/ask/AskTakeover.tsx
 msgid "Expand question"
-msgstr ""
+msgstr "展开问题"
 
 #: src/features/agents/definition/AgentModelsField.tsx
 msgid "Experimental"
@@ -3501,7 +3501,7 @@ msgstr "过期时间"
 #. placeholder {0}: artifact.expiresAt
 #: src/features/chat/ArtifactGrid.tsx
 msgid "expires {0}"
-msgstr ""
+msgstr "于 {0} 过期"
 
 #. placeholder {0}: formatRelativeTime(token.expiresAt, now)
 #: src/features/outputs/OutputLinksTab.tsx
@@ -3518,7 +3518,7 @@ msgstr "已浏览文件夹"
 
 #: src/features/chat/command-descriptor.ts
 msgid "Exploring"
-msgstr ""
+msgstr "正在浏览"
 
 #: src/features/chat/command-descriptor.ts
 msgid "Exploring folders…"
@@ -3614,7 +3614,7 @@ msgstr ""
 
 #: src/features/chat/chat-upload-display.ts
 msgid "File"
-msgstr ""
+msgstr "文件"
 
 #: src/features/project/context/IdentityChips.tsx
 msgid "File it"
@@ -3643,7 +3643,7 @@ msgstr "文件过大（上限：{limit}）"
 #: src/features/public-outputs/PublicOutputRoute.tsx
 #: src/features/public-outputs/WebGamePlayer.tsx
 msgid "Files"
-msgstr ""
+msgstr "文件"
 
 #: src/features/export/ExportProjectDialog.tsx
 msgid "Files attached in chat, grouped by Work."
@@ -3651,7 +3651,7 @@ msgstr ""
 
 #: src/features/chat/ChatFilesMenu.tsx
 msgid "Files can't be dropped into Uploads"
-msgstr ""
+msgstr "不能将文件拖放到上传区"
 
 #: src/features/import/ImportPanel.tsx
 #: src/features/project/context/ContextEntryActions.tsx
@@ -3673,7 +3673,7 @@ msgstr "筛选任务"
 #. placeholder {0}: truncateShort(find, 24)
 #: src/features/chat/command-descriptor.ts
 msgid "Find “{0}”"
-msgstr ""
+msgstr "查找“{0}”"
 
 #: src/features/project/chat/RecentChatsLanding.tsx
 #: src/features/project/shell/sidebar/ChatsBody.tsx
@@ -3758,11 +3758,11 @@ msgstr ""
 
 #: src/features/chat/composer/Composer.tsx
 msgid "Folders can't be attached"
-msgstr ""
+msgstr "无法附加文件夹"
 
 #: src/features/chat/derivation/DeriveTurnActions.tsx
 msgid "Fork from here"
-msgstr ""
+msgstr "从此处分叉"
 
 #: src/features/chat/ChatView.tsx
 msgid "Fork to continue"
@@ -3811,32 +3811,32 @@ msgstr ""
 
 #: src/features/chat/derivation/DeriveTurnActions.tsx
 msgid "Hand off from here"
-msgstr ""
+msgstr "从此处交接"
 
 #: src/features/chat/derivation/DeriveTurnActions.tsx
 msgid "Hand off to an Agent"
-msgstr ""
+msgstr "交接给智能体"
 
 #: src/features/chat/derivation/HandoffBriefCard.tsx
 msgid "Handoff brief"
-msgstr ""
+msgstr "交接简报"
 
 #: src/features/chat/derivation/HandoffBriefCard.tsx
 msgid "Handoff brief queued"
-msgstr ""
+msgstr "交接简报已排队"
 
 #: src/features/chat/compaction/useControlTurnAnnouncements.ts
 msgid "Handoff brief ready"
-msgstr ""
+msgstr "交接简报已就绪"
 
 #: src/features/chat/compaction/useControlTurnAnnouncements.ts
 #: src/features/chat/derivation/HandoffBriefCard.tsx
 msgid "Handoff brief stopped"
-msgstr ""
+msgstr "交接简报已停止"
 
 #: src/features/chat/chat-card-copy.ts
 msgid "Handoff failed"
-msgstr ""
+msgstr "交接失败"
 
 #: src/features/editor/surfaces/table/table-copy.ts
 msgid "Header row"
@@ -3864,7 +3864,7 @@ msgstr ""
 
 #: src/features/chat/ask/AskTakeover.tsx
 msgid "Hide"
-msgstr ""
+msgstr "隐藏"
 
 #: src/features/editor/surfaces/objects/ObjectLightbox.tsx
 msgid "Hide source"
@@ -3896,11 +3896,11 @@ msgstr ""
 #: src/features/editor/surfaces/review/ReviewChangesSurface.tsx
 #: src/features/editor/surfaces/slash/slash-catalog-copy.ts
 msgid "Image"
-msgstr ""
+msgstr "图片"
 
 #: src/features/chat/ArtifactGrid.tsx
 msgid "Image artifact"
-msgstr ""
+msgstr "图片产物"
 
 #: src/core/editor/asset-image-render-state.ts
 msgid "Image couldn't be loaded."
@@ -4065,7 +4065,7 @@ msgstr "插一句"
 
 #: src/features/chat/tool-failure.tsx
 msgid "Invalid arguments"
-msgstr ""
+msgstr "参数无效"
 
 #: src/features/editor/surfaces/link/LinkForm.tsx
 msgid "Invalid link"
@@ -4085,23 +4085,23 @@ msgstr "仅限受邀者"
 
 #: src/features/chat/command-descriptor.ts
 msgid "Invoked {skill}"
-msgstr ""
+msgstr "调用了 {skill}"
 
 #: src/features/chat/thinking-digest.ts
 msgid "Invoked {skills}"
-msgstr ""
+msgstr "调用了 {skills}"
 
 #: src/features/chat/command-descriptor.ts
 msgid "Invoked a skill"
-msgstr ""
+msgstr "调用了技能"
 
 #: src/features/chat/command-descriptor.ts
 msgid "Invoking {skill}…"
-msgstr ""
+msgstr "正在调用 {skill}…"
 
 #: src/features/chat/command-descriptor.ts
 msgid "Invoking a skill…"
-msgstr ""
+msgstr "正在调用技能…"
 
 #: src/features/editor/surfaces/formatting/formatting-copy.ts
 #: src/features/editor/surfaces/toolbar/toolbar-copy.ts
@@ -4110,7 +4110,7 @@ msgstr ""
 
 #: src/features/chat/script-copy.ts
 msgid "its code didn't parse"
-msgstr ""
+msgstr "其代码无法解析"
 
 #: src/features/project/sharing/AcceptInvitePage.tsx
 msgid "Join space"
@@ -4131,7 +4131,7 @@ msgstr ""
 
 #: src/features/chat/chat-upload-display.ts
 msgid "Just now"
-msgstr ""
+msgstr "刚刚"
 
 #: src/features/project/shell/sidebar/ChatsBody.tsx
 msgid "Keep"
@@ -4139,7 +4139,7 @@ msgstr ""
 
 #: src/features/chat/ChatView.tsx
 msgid "Keep a summary of the conversation so far"
-msgstr ""
+msgstr "保留到目前为止的对话摘要"
 
 #: src/features/import/ImportPanel.tsx
 msgid "Keep going"
@@ -4233,7 +4233,7 @@ msgstr ""
 
 #: src/features/chat/mcp-renderers.tsx
 msgid "Line {where}: "
-msgstr ""
+msgstr "第 {where} 行："
 
 #: src/features/editor/surfaces/toolbar/toolbar-copy.ts
 msgid "Link"
@@ -4288,11 +4288,11 @@ msgstr ""
 
 #: src/features/chat/ArtifactGrid.tsx
 msgid "Live artifact view"
-msgstr ""
+msgstr "实时产物视图"
 
 #: src/features/chat/ArtifactGrid.tsx
 msgid "Live view"
-msgstr ""
+msgstr "实时视图"
 
 #: src/core/editor/images/RemoteImagePlaceholder.tsx
 msgid "Load image"
@@ -4312,7 +4312,7 @@ msgstr ""
 
 #: src/features/chat/CreationComposer.tsx
 msgid "Loading agents…"
-msgstr ""
+msgstr "正在加载智能体…"
 
 #: src/features/agents/AgentPicker.tsx
 #: src/features/project/shell/sidebar/AgentsSource.tsx
@@ -4390,7 +4390,7 @@ msgstr ""
 
 #: src/features/chat/SpawnReportCard.tsx
 msgid "Loading report…"
-msgstr ""
+msgstr "正在加载报告…"
 
 #: src/features/public-outputs/RoleplayPlayer.tsx
 msgid "Loading session…"
@@ -4418,7 +4418,7 @@ msgstr ""
 #: src/features/project/shell/sidebar/WorkScopePicker.tsx
 #: src/features/project/work/WorkCollection.tsx
 msgid "Loading Works…"
-msgstr ""
+msgstr "正在加载工作…"
 
 #: src/features/agents/AgentFileDialog.tsx
 #: src/features/agents/SavedDiffDialog.tsx
@@ -4548,7 +4548,7 @@ msgstr ""
 #: src/features/chat/composer/Composer.tsx
 #: src/features/editor/SessionEditor.tsx
 msgid "Mention"
-msgstr ""
+msgstr "提及"
 
 #. placeholder {0}: row.label
 #: src/features/editor/surfaces/link/AtReferenceMenu.tsx
@@ -4569,7 +4569,7 @@ msgstr ""
 
 #: src/features/chat/composer/Composer.tsx
 msgid "Message"
-msgstr ""
+msgstr "消息"
 
 #: src/features/agents/definition/AgentToolsField.tsx
 msgid "Message another chat"
@@ -4581,11 +4581,11 @@ msgstr "极低"
 
 #: src/features/chat/ask/AskTakeover.tsx
 msgid "Minimize question"
-msgstr ""
+msgstr "收起问题"
 
 #: src/features/chat/ask/AskTakeover.tsx
 msgid "Minimized question"
-msgstr ""
+msgstr "已收起的问题"
 
 #. placeholder {0}: formatUsd(amountOptions.minUsd)
 #: src/features/billing/ExtraUsagePicker.tsx
@@ -4619,7 +4619,7 @@ msgstr ""
 
 #: src/features/chat/composer/toolbar/ComposerToolbar.tsx
 msgid "More composer controls"
-msgstr ""
+msgstr "更多输入框控制项"
 
 #: src/features/agents/AgentPicker.tsx
 msgid "More models ↓"
@@ -4681,7 +4681,7 @@ msgstr ""
 
 #: src/features/chat/UserTurn.tsx
 msgid "Move to the message box"
-msgstr ""
+msgstr "移到输入框"
 
 #: src/features/project/context/EntryDestinationPicker.tsx
 msgid "Move to the top of {folderName}"
@@ -4699,23 +4699,23 @@ msgstr ""
 #: src/features/chat/command-descriptor.ts
 #: src/features/editor/surfaces/review/ReviewChangesSurface.tsx
 msgid "Moved"
-msgstr ""
+msgstr "已移动"
 
 #: src/features/chat/command-descriptor.ts
 msgid "Moved {source} to"
-msgstr ""
+msgstr "已将 {source} 移动到"
 
 #: src/features/chat/command-descriptor.ts
 msgid "Moved a document"
-msgstr ""
+msgstr "已移动文档"
 
 #: src/features/chat/useQueueControls.ts
 msgid "Moved to the message box"
-msgstr ""
+msgstr "已移到输入框"
 
 #: src/features/chat/UserTurn.tsx
 msgid "Moved to the message box."
-msgstr ""
+msgstr "已移到输入框。"
 
 #. placeholder {0}: hint.tree.movedTo.path
 #: src/features/editor/DocumentVersionMenu.tsx
@@ -4724,11 +4724,11 @@ msgstr ""
 
 #: src/features/chat/command-descriptor.ts
 msgid "Moving"
-msgstr ""
+msgstr "正在移动"
 
 #: src/features/chat/command-descriptor.ts
 msgid "Moving {source} to"
-msgstr ""
+msgstr "正在将 {source} 移动到"
 
 #: src/features/project/shell/sidebar/ChangesSource.tsx
 msgid "Moving into {into}"
@@ -4780,7 +4780,7 @@ msgstr ""
 #: src/features/chat/tool-failure.tsx
 #: src/features/connections/connection-status.ts
 msgid "Needs sign-in"
-msgstr ""
+msgstr "需要登录"
 
 #: src/components/app/ChatStateMark.tsx
 msgid "Needs you"
@@ -4951,7 +4951,7 @@ msgstr ""
 #: src/features/project/shell/sidebar/ChatsBody.tsx
 #: src/features/project/side/SidePicker.tsx
 msgid "No chats match “{search}”."
-msgstr ""
+msgstr "没有匹配“{search}”的对话。"
 
 #: src/features/project/chat/RecentChatsLanding.tsx
 msgid "No chats yet"
@@ -4959,7 +4959,7 @@ msgstr ""
 
 #: src/features/chat/ThreadSwitcherPopover.tsx
 msgid "No chats yet."
-msgstr ""
+msgstr "还没有对话。"
 
 #: src/features/editor/surfaces/table/table-copy.ts
 msgid "No column has been resized yet."
@@ -4983,7 +4983,7 @@ msgstr ""
 
 #: src/features/chat/ChatFilesMenu.tsx
 msgid "No files attached in this chat yet."
-msgstr ""
+msgstr "此对话尚未附加文件。"
 
 #: src/features/editor/surfaces/link/AtReferenceMenu.tsx
 msgid "No files in {containerLabel}."
@@ -5022,7 +5022,7 @@ msgstr ""
 
 #: src/features/chat/tool-result-preview.ts
 msgid "No matches found before the search stopped"
-msgstr ""
+msgstr "搜索停止前未找到匹配项"
 
 #: src/features/outputs/OutputCommentsTab.tsx
 msgid "No matching comments."
@@ -5055,11 +5055,11 @@ msgstr "暂无读者评论。"
 #: src/features/chat/SpawnReportCard.tsx
 #: src/features/chat/thread-report-renderer.tsx
 msgid "No report text was returned."
-msgstr ""
+msgstr "未返回报告文本。"
 
 #: src/features/chat/web-renderers.tsx
 msgid "No results"
-msgstr ""
+msgstr "无结果"
 
 #: src/features/project/chat/ChatScratch.tsx
 msgid "No scratch notes yet."
@@ -5091,7 +5091,7 @@ msgstr ""
 
 #: src/features/chat/composer/work-controls/WorkPickerPanel.tsx
 msgid "No Works match “{query}”."
-msgstr ""
+msgstr "没有匹配“{query}”的工作。"
 
 #: src/features/chat/composer/work-controls/WorkPickerPanel.tsx
 #: src/features/connections/ConnectionPanel.tsx
@@ -5099,7 +5099,7 @@ msgstr ""
 #: src/features/project/shell/sidebar/WorkScopePicker.tsx
 #: src/lib/work-name.ts
 msgid "None"
-msgstr ""
+msgstr "无"
 
 #: src/features/connections/ConnectionPanel.tsx
 #: src/features/connections/ConnectionsSection.tsx
@@ -5124,7 +5124,7 @@ msgstr ""
 
 #: src/features/chat/command-descriptor.ts
 msgid "Not applied to"
-msgstr ""
+msgstr "未应用到"
 
 #: src/features/project/routing/ProjectRouteBoundary.tsx
 msgid "Not available"
@@ -5189,7 +5189,7 @@ msgstr ""
 
 #: src/features/chat/ToolRow.tsx
 msgid "Not run before the summary"
-msgstr ""
+msgstr "摘要前未运行"
 
 #: src/features/agents/SaveResult.tsx
 msgid "Not saved"
@@ -5214,7 +5214,7 @@ msgstr ""
 
 #: src/features/chat/chat-upload-display.ts
 msgid "Notebook"
-msgstr ""
+msgstr "笔记本"
 
 #: src/features/export/ExportProjectDialog.tsx
 msgid "Notes the AI kept, grouped by Work."
@@ -5222,7 +5222,7 @@ msgstr ""
 
 #: src/features/chat/mcp-renderers.tsx
 msgid "Nothing"
-msgstr ""
+msgstr "无"
 
 #: src/features/import/import-presentation.ts
 msgid "Nothing added"
@@ -5328,11 +5328,11 @@ msgstr ""
 #. placeholder {1}: excerptText(excerpt)
 #: src/features/chat/PassageDoor.tsx
 msgid "Open {0} at this passage. {1}"
-msgstr ""
+msgstr "在 {0} 中打开此段落。{1}"
 
 #: src/features/chat/web-renderers.tsx
 msgid "Open {host}"
-msgstr ""
+msgstr "打开 {host}"
 
 #: src/features/project/work/WorkRow.tsx
 msgid "Open {named}"
@@ -5346,7 +5346,7 @@ msgstr ""
 #: src/features/chat/DocumentName.tsx
 #: src/features/home/ProjectLibrary.tsx
 msgid "Open {title}"
-msgstr ""
+msgstr "打开 {title}"
 
 #: src/features/project/shell/sidebar/AgentsSource.tsx
 msgid "Open all-projects folder"
@@ -5402,7 +5402,7 @@ msgstr ""
 #: src/features/editor/surfaces/link/LinkMenu.tsx
 #: src/rich-content/TranscriptReference.tsx
 msgid "Open link"
-msgstr ""
+msgstr "打开链接"
 
 #: src/features/project/mobile/MobileTopBar.tsx
 msgid "Open navigation"
@@ -5426,7 +5426,7 @@ msgstr ""
 
 #: src/features/chat/derivation/SourceChatLink.tsx
 msgid "Open source chat {name}"
-msgstr ""
+msgstr "打开源对话 {name}"
 
 #. placeholder {0}: document.name
 #: src/features/project/context/DocumentHost.tsx
@@ -5489,7 +5489,7 @@ msgstr ""
 
 #: src/features/chat/ask/AskTakeover.tsx
 msgid "Other…"
-msgstr ""
+msgstr "其他…"
 
 #: src/components/app/ChatStateMark.tsx
 #: src/features/chat/chat-card-copy.ts
@@ -5502,7 +5502,7 @@ msgstr "额度不足。"
 
 #: src/features/chat/web-renderers.tsx
 msgid "Outline"
-msgstr ""
+msgstr "大纲"
 
 #: src/features/chat/AssistantTurnActions.tsx
 msgid "Output speed"
@@ -5554,7 +5554,7 @@ msgstr ""
 
 #: src/features/chat/ReportContent.tsx
 msgid "Partial result"
-msgstr ""
+msgstr "部分结果"
 
 #: src/features/editor/PassageNotice.tsx
 msgid "Passage changed"
@@ -5587,7 +5587,7 @@ msgstr ""
 #: src/features/chat/chat-upload-display.ts
 #: src/features/chat/web-renderers.tsx
 msgid "PDF"
-msgstr ""
+msgstr "PDF"
 
 #: src/features/agents/PackageDetailsDialog.tsx
 msgid "Pending changes"
@@ -5683,7 +5683,7 @@ msgstr ""
 
 #: src/features/chat/mcp-renderers.tsx
 msgid "Printed"
-msgstr ""
+msgstr "已打印"
 
 #: src/features/chat/ThreadVisibilityToggle.tsx
 msgid "Private"
@@ -5747,7 +5747,7 @@ msgstr ""
 
 #: src/features/chat/thread-controls/QueuedControlRows.tsx
 msgid "Queued commands"
-msgstr ""
+msgstr "排队的命令"
 
 #: src/features/chat/composer/placeholders.ts
 msgid "Quick thought"
@@ -5760,11 +5760,11 @@ msgstr ""
 
 #: src/features/chat/script-copy.ts
 msgid "Ran a script"
-msgstr ""
+msgstr "已运行脚本"
 
 #: src/features/chat/script-copy.ts
 msgid "Ran a script:"
-msgstr ""
+msgstr "已运行脚本："
 
 #: src/features/agents/definition/DefinitionViewToggle.tsx
 msgid "Raw Markdown is shown while reviewing AI changes"
@@ -5774,11 +5774,11 @@ msgstr ""
 #: src/features/chat/compaction/CompactionDivider.tsx
 #: src/features/chat/web-renderers.tsx
 msgid "Read"
-msgstr ""
+msgstr "已读取"
 
 #: src/features/chat/command-descriptor.ts
 msgid "Read {name}’s tools"
-msgstr ""
+msgstr "读取了 {name} 的工具"
 
 #: src/features/agents/definition/AgentToolsField.tsx
 msgid "Read a chat report"
@@ -5790,7 +5790,7 @@ msgstr ""
 
 #: src/features/chat/command-descriptor.ts
 msgid "Read file"
-msgstr ""
+msgstr "已读取文件"
 
 #: src/features/agents/definition/AgentToolsField.tsx
 msgid "Read files"
@@ -5798,11 +5798,11 @@ msgstr ""
 
 #: src/features/chat/command-descriptor.ts
 msgid "Read how to use"
-msgstr ""
+msgstr "读取用法"
 
 #: src/features/chat/command-descriptor.ts
 msgid "Read page"
-msgstr ""
+msgstr "已读取页面"
 
 #: src/features/chat/thread-report-renderer.tsx
 msgid "Read report from {line}"
@@ -5837,19 +5837,19 @@ msgstr ""
 
 #: src/features/chat/command-descriptor.ts
 msgid "Reading {name}’s tools…"
-msgstr ""
+msgstr "正在读取 {name} 的工具…"
 
 #: src/features/chat/command-descriptor.ts
 msgid "Reading connection tools…"
-msgstr ""
+msgstr "正在读取连接工具…"
 
 #: src/features/chat/command-descriptor.ts
 msgid "Reading how to use"
-msgstr ""
+msgstr "正在读取用法"
 
 #: src/features/chat/command-descriptor.ts
 msgid "Reading page…"
-msgstr ""
+msgstr "正在读取页面…"
 
 #: src/features/chat/thread-report-renderer.tsx
 msgid "Reading report from {line}"
@@ -5866,7 +5866,7 @@ msgstr ""
 #. placeholder {0}: report.reason
 #: src/features/chat/ReportContent.tsx
 msgid "Reason: {0}"
-msgstr ""
+msgstr "原因：{0}"
 
 #: src/features/agents/definition/AgentModelsField.tsx
 msgid "Reasoning"
@@ -5896,7 +5896,7 @@ msgstr "推荐"
 
 #: src/features/chat/composer/ConnectionLine.tsx
 msgid "Reconnect now"
-msgstr ""
+msgstr "立即重新连接"
 
 #: src/client/providers/TransportProvider.tsx
 msgid "Reconnected"
@@ -5919,7 +5919,7 @@ msgstr "正在重做…"
 #: src/features/chat/CreationComposer.tsx
 #: src/features/editor/SessionEditor.tsx
 msgid "Reference a file"
-msgstr ""
+msgstr "引用文件"
 
 #: src/features/chat/ask/AskTakeover.tsx
 #: src/features/editor/SchemaNotices.tsx
@@ -5928,11 +5928,11 @@ msgstr "刷新"
 
 #: src/features/chat/tool-failure.tsx
 msgid "Refused"
-msgstr ""
+msgstr "已拒绝"
 
 #: src/features/chat/ChatCards.tsx
 msgid "Reload"
-msgstr ""
+msgstr "重新加载"
 
 #: src/components/app/LoadFailure.tsx
 msgid "Reload page"
@@ -5940,7 +5940,7 @@ msgstr ""
 
 #: src/features/chat/ChatCards.tsx
 msgid "Reload to see the latest replies."
-msgstr ""
+msgstr "重新加载以查看最新回复。"
 
 #: src/components/app/AppStatus.tsx
 msgid "Reload to update"
@@ -5987,7 +5987,7 @@ msgstr "移除引用"
 
 #: src/features/chat/composer/ComposerReferenceMenu.tsx
 msgid "Remove reference"
-msgstr ""
+msgstr "移除引用"
 
 #: src/features/agents/definition/AgentToolsField.tsx
 msgid "Remove the rule for {key}"
@@ -6026,7 +6026,7 @@ msgstr ""
 #: src/features/chat/ThreadSwitcherPopover.tsx
 #: src/features/project/shell/sidebar/ChatsBody.tsx
 msgid "Rename chat"
-msgstr ""
+msgstr "重命名对话"
 
 #: src/features/project/shell/sidebar/AgentsSource.tsx
 msgid "Rename skill"
@@ -6047,11 +6047,11 @@ msgstr ""
 #: src/features/chat/ChatThreadTitle.tsx
 #: src/features/project/shell/sidebar/ChatsBody.tsx
 msgid "Renamed to {confirmed}"
-msgstr ""
+msgstr "已重命名为 {confirmed}"
 
 #: src/features/chat/web-renderers.tsx
 msgid "Rendered"
-msgstr ""
+msgstr "已渲染"
 
 #: src/core/editor/diagrams/DiagramBody.tsx
 msgid "Rendering diagram…"
@@ -6105,15 +6105,15 @@ msgstr "已在聊天中回复"
 #: src/features/chat/mcp-renderers.tsx
 #: src/features/public-outputs/PublicCommentsPanel.tsx
 msgid "Reply"
-msgstr ""
+msgstr "回复"
 
 #: src/features/chat/mcp-renderers.tsx
 msgid "Reply cut short"
-msgstr ""
+msgstr "回复被截断"
 
 #: src/features/chat/chat-card-copy.ts
 msgid "Reply declined"
-msgstr ""
+msgstr "回复被拒绝"
 
 #: src/features/account/SettingsDialog.tsx
 msgid "Reply details"
@@ -6121,15 +6121,15 @@ msgstr ""
 
 #: src/features/chat/chat-card-copy.ts
 msgid "Reply failed"
-msgstr ""
+msgstr "回复失败"
 
 #: src/features/chat/composer/Composer.tsx
 msgid "Reply in chat instead"
-msgstr ""
+msgstr "改为在对话中回复"
 
 #: src/features/chat/tool-failure.tsx
 msgid "Reply too large"
-msgstr ""
+msgstr "回复过大"
 
 #. placeholder {0}: replyTo.authorName
 #: src/features/public-outputs/PublicCommentsPanel.tsx
@@ -6138,7 +6138,7 @@ msgstr "回复 {0}"
 
 #: src/features/chat/SpawnReportCard.tsx
 msgid "Report is unavailable"
-msgstr ""
+msgstr "报告不可用"
 
 #. placeholder {0}: importInfo.requiredBy.join(", ")
 #. placeholder {0}: requiredBy.join(", ")
@@ -6217,16 +6217,16 @@ msgstr ""
 
 #: src/features/chat/command-descriptor.ts
 msgid "Restored"
-msgstr ""
+msgstr "已恢复"
 
 #: src/features/chat/command-descriptor.ts
 msgid "Restored a document"
-msgstr ""
+msgstr "已恢复文档"
 
 #: src/features/chat/command-descriptor.ts
 #: src/features/project/work/WorkCollection.tsx
 msgid "Restoring"
-msgstr ""
+msgstr "正在恢复"
 
 #: src/features/project/chat/ChatScreen.tsx
 msgid "Restoring chat…"
@@ -6285,7 +6285,7 @@ msgstr ""
 #: src/features/chat/AssistantTurn.tsx
 #: src/features/home/ProjectLibrary.tsx
 msgid "Retry loading"
-msgstr ""
+msgstr "重试加载"
 
 #: src/features/project/work/WorkCollection.tsx
 msgid "Retry loading Works"
@@ -6305,7 +6305,7 @@ msgstr ""
 
 #: src/features/chat/derivation/HandoffBriefCard.tsx
 msgid "Retry the handoff brief"
-msgstr ""
+msgstr "重试交接简报"
 
 #: src/features/agents/definition/AgentToolsField.tsx
 msgid "Return a result"
@@ -6313,7 +6313,7 @@ msgstr ""
 
 #: src/features/chat/script-copy.ts
 msgid "returned more than the AI can read ({kilobytes} KB)"
-msgstr ""
+msgstr "返回的内容超出 AI 可读取范围（{kilobytes} KB）"
 
 #: src/features/outputs/output-labels.ts
 msgid "Review"
@@ -6387,15 +6387,15 @@ msgstr "运行中"
 
 #: src/features/chat/script-copy.ts
 msgid "Running a script:"
-msgstr ""
+msgstr "正在运行脚本："
 
 #: src/features/chat/script-copy.ts
 msgid "Running a script…"
-msgstr ""
+msgstr "正在运行脚本…"
 
 #: src/features/chat/thread-report-renderer.tsx
 msgid "Running again"
-msgstr ""
+msgstr "正在重新运行"
 
 #: src/features/agents/definition/AgentModelsField.tsx
 msgid "Same as the Agent"
@@ -6423,7 +6423,7 @@ msgstr ""
 #: src/features/chat/composer/ComposerReferenceMenu.tsx
 #: src/features/outputs/OutputPublishTab.tsx
 msgid "Save changes"
-msgstr ""
+msgstr "保存更改"
 
 #: src/features/editor/surfaces/link/LinkForm.tsx
 msgid "Save link"
@@ -6458,11 +6458,11 @@ msgstr ""
 
 #: src/features/chat/command-descriptor.ts
 msgid "Saved Agents"
-msgstr ""
+msgstr "已保存智能体"
 
 #: src/features/chat/command-descriptor.ts
 msgid "Saved Agents, some not saved"
-msgstr ""
+msgstr "已保存智能体，部分未保存"
 
 #: src/client/query/owner-fate-copy.ts
 msgid "Saved in the archived Work. Unarchive to see it."
@@ -6495,7 +6495,7 @@ msgstr ""
 
 #: src/features/chat/command-descriptor.ts
 msgid "Saving Agents…"
-msgstr ""
+msgstr "正在保存智能体…"
 
 #: src/features/agents/PackageSave.tsx
 #: src/features/connections/ToolChooser.tsx
@@ -6531,7 +6531,7 @@ msgstr ""
 #: src/features/chat/document-display-name.ts
 #: src/features/project/context/use-scratch-trees.ts
 msgid "Scratch for {name}"
-msgstr ""
+msgstr "{name} 的速记"
 
 #: src/features/project/chat/use-chat-scratch-source.ts
 msgid "Scratch for {workName}"
@@ -6543,15 +6543,15 @@ msgstr ""
 
 #: src/features/chat/mcp-renderers.tsx
 msgid "Script"
-msgstr ""
+msgstr "脚本"
 
 #: src/features/chat/script-copy.ts
 msgid "Script couldn't run:"
-msgstr ""
+msgstr "脚本无法运行："
 
 #: src/features/chat/TurnList.tsx
 msgid "Scroll to latest"
-msgstr ""
+msgstr "滚动到最新"
 
 #: src/features/agents/AgentPicker.tsx
 msgid "Search Agents"
@@ -6567,11 +6567,11 @@ msgstr ""
 
 #: src/features/chat/ThreadSwitcherPopover.tsx
 msgid "Search chats"
-msgstr ""
+msgstr "搜索对话"
 
 #: src/features/chat/composer/ComposerReferenceMenu.tsx
 msgid "Search documents"
-msgstr ""
+msgstr "搜索文档"
 
 #: src/features/editor/surfaces/link/LinkForm.tsx
 msgid "Search documents or paste a web link"
@@ -6587,7 +6587,7 @@ msgstr ""
 
 #: src/features/chat/composer/work-controls/WorkPickerPanel.tsx
 msgid "Search Work"
-msgstr ""
+msgstr "搜索工作"
 
 #: src/features/chat/command-descriptor.ts
 msgid "Searched"
@@ -6595,7 +6595,7 @@ msgstr "已搜索"
 
 #: src/features/chat/command-descriptor.ts
 msgid "Searched {site}"
-msgstr ""
+msgstr "已搜索 {site}"
 
 #: src/features/chat/command-descriptor.ts
 msgid "Searched context"
@@ -6603,23 +6603,23 @@ msgstr "已搜索上下文"
 
 #: src/features/chat/command-descriptor.ts
 msgid "Searched the web"
-msgstr ""
+msgstr "已进行网页搜索"
 
 #: src/features/chat/command-descriptor.ts
 msgid "Searching"
-msgstr ""
+msgstr "正在搜索"
 
 #: src/features/chat/command-descriptor.ts
 msgid "Searching {site}"
-msgstr ""
+msgstr "正在搜索 {site}"
 
 #: src/features/chat/command-descriptor.ts
 msgid "Searching the web"
-msgstr ""
+msgstr "正在搜索网页"
 
 #: src/features/chat/command-descriptor.ts
 msgid "Searching the web…"
-msgstr ""
+msgstr "正在搜索网页…"
 
 #: src/features/chat/command-descriptor.ts
 msgid "Searching…"
@@ -6632,7 +6632,7 @@ msgstr ""
 #. placeholder {0}: truncateShort(section, 28)
 #: src/features/chat/command-descriptor.ts
 msgid "Section: {0}"
-msgstr ""
+msgstr "节：{0}"
 
 #: src/features/import/ImportPanel.tsx
 msgid "See files"
@@ -6672,11 +6672,11 @@ msgstr ""
 
 #: src/features/chat/CreationComposer.tsx
 msgid "Selected Agent unavailable"
-msgstr ""
+msgstr "所选智能体不可用"
 
 #: src/features/chat/CreationComposer.tsx
 msgid "Selected Work unavailable"
-msgstr ""
+msgstr "所选工作不可用"
 
 #: src/features/public-outputs/RoleplayPlayer.tsx
 msgid "Send"
@@ -6696,7 +6696,7 @@ msgstr "发送消息"
 
 #: src/features/chat/UserTurn.tsx
 msgid "Send now"
-msgstr ""
+msgstr "立即发送"
 
 #: src/features/chat/ask/AskReceipt.tsx
 #: src/features/chat/UserTurn.tsx
@@ -6705,15 +6705,15 @@ msgstr "正在发送"
 
 #: src/features/chat/useSendNow.ts
 msgid "Sending now"
-msgstr ""
+msgstr "正在立即发送"
 
 #: src/features/chat/mcp-renderers.tsx
 msgid "Sent"
-msgstr ""
+msgstr "已发送"
 
 #: src/features/chat/thread-message-renderer.tsx
 msgid "Sent a message to {line}"
-msgstr ""
+msgstr "已向 {line} 发送消息"
 
 #: src/features/outputs/output-labels.ts
 msgid "Serial"
@@ -6792,7 +6792,7 @@ msgstr ""
 
 #: src/features/chat/mcp-renderers.tsx
 msgid "Show all"
-msgstr ""
+msgstr "显示全部"
 
 #: src/features/draft-review/ReviewBar.tsx
 msgid "Show inline"
@@ -6801,7 +6801,7 @@ msgstr ""
 #: src/features/chat/ClippedExpand.tsx
 #: src/features/project/work/WorkGoal.tsx
 msgid "Show less"
-msgstr ""
+msgstr "收起"
 
 #: src/features/agents/definition/DefinitionUnreadableNotice.tsx
 msgid "Show Markdown"
@@ -6813,7 +6813,7 @@ msgstr ""
 #: src/features/project/side/SidePicker.tsx
 #: src/features/project/work/WorkGoal.tsx
 msgid "Show more"
-msgstr ""
+msgstr "展开"
 
 #: src/features/draft-review/ReviewBar.tsx
 msgid "Show side by side"
@@ -6825,7 +6825,7 @@ msgstr ""
 
 #: src/features/chat/derivation/HandoffBriefCard.tsx
 msgid "Show the whole brief"
-msgstr ""
+msgstr "显示完整简报"
 
 #: src/features/chat/SpawnReportCard.tsx
 msgid "Show the whole report"
@@ -6888,7 +6888,7 @@ msgstr ""
 
 #: src/features/chat/command-descriptor.ts
 msgid "Skimmed"
-msgstr ""
+msgstr "已浏览"
 
 #: src/features/chat/command-descriptor.ts
 msgid "Skimming"
@@ -6900,7 +6900,7 @@ msgstr "跳过"
 
 #: src/features/chat/ask/AskTakeover.tsx
 msgid "Skip all"
-msgstr ""
+msgstr "全部跳过"
 
 #: src/features/agents/UpdateResult.tsx
 #: src/features/chat/ask/AskReceipt.tsx
@@ -6917,11 +6917,11 @@ msgstr ""
 
 #: src/features/chat/tool-renderers.tsx
 msgid "Some changes couldn't be completed."
-msgstr ""
+msgstr "部分更改未能完成。"
 
 #: src/features/chat/tool-renderers.tsx
 msgid "Some changes to {name} couldn't be completed."
-msgstr ""
+msgstr "对 {name} 的部分更改未能完成。"
 
 #: src/features/project/context/entry-drag/drop-choice.ts
 msgid "Some of these items are no longer there"
@@ -6933,19 +6933,19 @@ msgstr ""
 
 #: src/features/chat/tool-renderers.tsx
 msgid "Something went wrong while changing {name}."
-msgstr ""
+msgstr "更改 {name} 时出错。"
 
 #: src/features/chat/tool-renderers.tsx
 msgid "Something went wrong while making that change."
-msgstr ""
+msgstr "进行该更改时出错。"
 
 #: src/features/chat/tool-renderers.tsx
 msgid "Something went wrong while reading {name}."
-msgstr ""
+msgstr "读取 {name} 时出错。"
 
 #: src/features/chat/tool-renderers.tsx
 msgid "Something went wrong while reading that document."
-msgstr ""
+msgstr "读取该文档时出错。"
 
 #: src/features/agents/PackageDetailsDialog.tsx
 msgid "Source"
@@ -7005,7 +7005,7 @@ msgstr ""
 
 #: src/features/chat/chat-upload-display.ts
 msgid "Spreadsheet data"
-msgstr ""
+msgstr "电子表格数据"
 
 #: src/features/project/work/WorkCollection.tsx
 msgid "Start a Work"
@@ -7071,15 +7071,15 @@ msgstr ""
 #: src/features/chat/compaction/CompactionDivider.tsx
 #: src/features/chat/thread-controls/control-copy.ts
 msgid "Stop summarizing"
-msgstr ""
+msgstr "停止总结"
 
 #: src/features/chat/derivation/HandoffBriefCard.tsx
 msgid "Stop the handoff brief"
-msgstr ""
+msgstr "停止交接简报"
 
 #: src/features/chat/UserTurn.tsx
 msgid "Stop the reply and send now"
-msgstr ""
+msgstr "停止回复并立即发送"
 
 #: src/features/chat/subagent/DeliveryEventRows.tsx
 msgid "stopped"
@@ -7094,26 +7094,26 @@ msgstr "已取消"
 
 #: src/features/chat/web-renderers.tsx
 msgid "Stopped reading before the page finished loading."
-msgstr ""
+msgstr "页面加载完成前已停止读取。"
 
 #: src/features/chat/tool-renderers.tsx
 msgid "Stopped: {label}"
-msgstr ""
+msgstr "已停止：{label}"
 
 #: src/features/chat/TurnStoppedLine.tsx
 msgid "Stopped."
-msgstr ""
+msgstr "已停止。"
 
 #: src/features/chat/TurnStoppedLine.tsx
 msgid "Stopped. Didn't run: {calls}."
-msgstr ""
+msgstr "已停止。未运行：{calls}。"
 
 #: src/features/chat/compaction/CompactionDivider.tsx
 #: src/features/chat/composer/Composer.tsx
 #: src/features/chat/subagent/useSubagentStop.ts
 #: src/features/chat/useChatStop.ts
 msgid "Stopping"
-msgstr ""
+msgstr "正在停止"
 
 #: src/features/chat/subagent/SubagentStop.tsx
 msgid "Stopping \"{name}\""
@@ -7122,11 +7122,11 @@ msgstr "正在停止“{name}”"
 #: src/features/chat/derivation/HandoffBriefCard.tsx
 #: src/features/chat/derivation/useHandoffBrief.ts
 msgid "Stopping the handoff brief"
-msgstr ""
+msgstr "正在停止交接简报"
 
 #: src/features/chat/compaction/CompactionDivider.tsx
 msgid "Stopping the summary"
-msgstr ""
+msgstr "正在停止摘要"
 
 #: src/client/commands/submit.ts
 msgid "Storage full"
@@ -7158,38 +7158,38 @@ msgstr ""
 
 #: src/features/chat/ChatView.tsx
 msgid "Summarize earlier messages"
-msgstr ""
+msgstr "总结早前消息"
 
 #: src/features/chat/compaction/CompactionDivider.tsx
 msgid "Summarized"
-msgstr ""
+msgstr "已总结"
 
 #: src/features/chat/compaction/CompactionDivider.tsx
 #: src/features/chat/compaction/useControlTurnAnnouncements.ts
 msgid "Summarizing earlier messages…"
-msgstr ""
+msgstr "正在总结早前消息…"
 
 #: src/features/chat/compaction/CompactionDivider.tsx
 msgid "Summarizing…"
-msgstr ""
+msgstr "正在总结…"
 
 #: src/features/chat/compaction/CompactionDivider.tsx
 msgid "Summary"
-msgstr ""
+msgstr "摘要"
 
 #: src/features/chat/compaction/CompactionDivider.tsx
 msgid "Summary details"
-msgstr ""
+msgstr "摘要详情"
 
 #: src/features/chat/thread-controls/control-copy.ts
 msgid "Summary queued"
-msgstr ""
+msgstr "摘要已排队"
 
 #: src/features/chat/compaction/CompactionDivider.tsx
 #: src/features/chat/compaction/useControlTurnAnnouncements.ts
 #: src/features/chat/thread-controls/control-copy.ts
 msgid "Summary stopped"
-msgstr ""
+msgstr "摘要已停止"
 
 #: src/features/project/side/SideHeader.tsx
 msgid "Swap with main"
@@ -7197,11 +7197,11 @@ msgstr ""
 
 #: src/features/chat/ThreadSwitcherPopover.tsx
 msgid "Switch chat"
-msgstr ""
+msgstr "切换对话"
 
 #: src/features/chat/ThreadSwitcherPopover.tsx
 msgid "Switch chat, currently {title}"
-msgstr ""
+msgstr "切换对话，当前为 {title}"
 
 #: src/features/project/mobile/NavigationDrawer.tsx
 msgid "Switch screens or manage your account."
@@ -7213,47 +7213,47 @@ msgstr "切换到{name}"
 
 #: src/features/chat/thread-controls/control-copy.ts
 msgid "Switch to auto-apply queued"
-msgstr ""
+msgstr "切换到自动应用已排队"
 
 #: src/features/chat/thread-controls/control-copy.ts
 msgid "Switch to draft mode queued"
-msgstr ""
+msgstr "切换到草稿模式已排队"
 
 #: src/features/chat/thread-controls/control-copy.ts
 msgid "Switch undone"
-msgstr ""
+msgstr "切换已撤销"
 
 #: src/features/chat/thread-controls/control-copy.ts
 msgid "Switched to auto-apply"
-msgstr ""
+msgstr "已切换到自动应用"
 
 #: src/features/chat/thread-controls/control-copy.ts
 msgid "Switched to draft mode"
-msgstr ""
+msgstr "已切换到草稿模式"
 
 #: src/features/chat/command-descriptor.ts
 msgid "Switched Work"
-msgstr ""
+msgstr "已切换工作"
 
 #: src/features/chat/AdaptiveSwapBanner.tsx
 msgid "Switching here: {harnessName} reads a shortened copy."
-msgstr ""
+msgstr "在此切换：{harnessName} 读取的是精简副本。"
 
 #: src/features/chat/AdaptiveSwapBanner.tsx
 msgid "Switching here: AI rereads chat without earlier thinking."
-msgstr ""
+msgstr "在此切换：AI 重新读取对话，但不含早前的思考。"
 
 #: src/features/chat/thread-controls/control-copy.ts
 msgid "Switching to auto-apply"
-msgstr ""
+msgstr "正在切换到自动应用"
 
 #: src/features/chat/thread-controls/control-copy.ts
 msgid "Switching to draft mode"
-msgstr ""
+msgstr "正在切换到草稿模式"
 
 #: src/features/chat/command-descriptor.ts
 msgid "Switching Work…"
-msgstr ""
+msgstr "正在切换工作…"
 
 #: src/features/agents/agent-import-store.ts
 msgid "Symbolic link"
@@ -7311,7 +7311,7 @@ msgstr ""
 #: src/features/chat/chat-upload-display.ts
 #: src/features/editor/surfaces/slash/slash-catalog-copy.ts
 msgid "Text"
-msgstr ""
+msgstr "文本"
 
 #: src/features/editor/surfaces/table/table-copy.ts
 msgid "Text alignment"
@@ -7323,7 +7323,7 @@ msgstr ""
 
 #: src/features/chat/web-renderers.tsx
 msgid "That address isn't public, so it can't be fetched."
-msgstr ""
+msgstr "该地址不是公开地址，无法抓取。"
 
 #: src/features/agents/agent-import-store.ts
 msgid "That address points outside the repository."
@@ -7331,7 +7331,7 @@ msgstr ""
 
 #: src/features/chat/web-renderers.tsx
 msgid "That address wasn't shared in this chat, so it wasn't fetched."
-msgstr ""
+msgstr "该地址未在此对话中分享，因此未抓取。"
 
 #: src/features/agents/agent-import-store.ts
 msgid "That branch or version wasn't found in the repository."
@@ -7339,11 +7339,11 @@ msgstr ""
 
 #: src/features/chat/tool-renderers.tsx
 msgid "That change couldn't be made in {name}."
-msgstr ""
+msgstr "无法在 {name} 中进行该更改。"
 
 #: src/features/chat/tool-renderers.tsx
 msgid "That change couldn't be made."
-msgstr ""
+msgstr "无法进行该更改。"
 
 #: src/client/query/owner-fate-copy.ts
 msgid "That change wasn't kept in {name}."
@@ -7355,19 +7355,19 @@ msgstr ""
 
 #: src/features/chat/tool-renderers.tsx
 msgid "That document can't be changed."
-msgstr ""
+msgstr "无法更改该文档。"
 
 #: src/features/chat/tool-renderers.tsx
 msgid "That document can't be read."
-msgstr ""
+msgstr "无法读取该文档。"
 
 #: src/features/chat/tool-renderers.tsx
 msgid "That document couldn't be found."
-msgstr ""
+msgstr "找不到该文档。"
 
 #: src/features/chat/tool-renderers.tsx
 msgid "That file is binary."
-msgstr ""
+msgstr "该文件是二进制文件。"
 
 #: src/features/import/selection-limits.ts
 msgid "That folder has no files to import."
@@ -7391,15 +7391,15 @@ msgstr ""
 
 #: src/features/chat/web-renderers.tsx
 msgid "That page couldn't be found."
-msgstr ""
+msgstr "找不到该页面。"
 
 #: src/features/chat/web-renderers.tsx
 msgid "That page didn't have readable text."
-msgstr ""
+msgstr "该页面没有可读取的文本。"
 
 #: src/features/chat/web-renderers.tsx
 msgid "That page or file is too large to read."
-msgstr ""
+msgstr "该页面或文件过大，无法读取。"
 
 #: src/features/project/context/entry-drag/drop-choice.ts
 msgid "That place is no longer available"
@@ -7412,7 +7412,7 @@ msgstr "该公开地址已被使用。"
 
 #: src/features/chat/web-renderers.tsx
 msgid "That section or range wasn't found on the page."
-msgstr ""
+msgstr "未在页面上找到该节或范围。"
 
 #: src/features/import/selection-limits.ts
 msgid "That's {count} files. Import up to {limit} at a time."
@@ -7429,17 +7429,17 @@ msgstr ""
 #: src/features/chat/tool-renderers.tsx
 #: src/features/chat/web-renderers.tsx
 msgid "The AI can't view this file."
-msgstr ""
+msgstr "AI 无法查看此文件。"
 
 #: src/features/chat/tool-renderers.tsx
 #: src/features/chat/web-renderers.tsx
 msgid "The AI read the text extracted from this file."
-msgstr ""
+msgstr "AI 读取了从此文件提取的文本。"
 
 #: src/features/chat/tool-renderers.tsx
 #: src/features/chat/web-renderers.tsx
 msgid "The AI saw this file."
-msgstr ""
+msgstr "AI 已查看此文件。"
 
 #: src/features/agents/AgentFileState.tsx
 msgid "the built-in {slug}"
@@ -7447,7 +7447,7 @@ msgstr ""
 
 #: src/features/chat/DeletedChatCard.tsx
 msgid "The chat is back with your message. A copy stays below."
-msgstr ""
+msgstr "对话已恢复，并带回了你的消息。下方保留一份副本。"
 
 #: src/features/agents/AgentPicker.tsx
 msgid "the default model"
@@ -7471,7 +7471,7 @@ msgstr "仍在使用上一版本。"
 
 #: src/features/chat/script-copy.ts
 msgid "the script runner failed"
-msgstr ""
+msgstr "脚本运行器失败"
 
 #: src/features/agents/definition/DefinitionUnreadableNotice.tsx
 msgid "The settings at the top can't be read."
@@ -7479,16 +7479,16 @@ msgstr ""
 
 #: src/features/chat/web-renderers.tsx
 msgid "The site asked for a human check, so it couldn't be read."
-msgstr ""
+msgstr "该网站要求人工验证，因此无法读取。"
 
 #: src/features/chat/web-renderers.tsx
 msgid "The site refused access to this page."
-msgstr ""
+msgstr "该网站拒绝访问此页面。"
 
 #: src/features/chat/ChatFilesMenu.tsx
 #: src/features/chat/derivation/HandoffBriefCard.tsx
 msgid "the source chat"
-msgstr ""
+msgstr "源对话"
 
 #: src/core/uploads/upload-store.ts
 msgid "The upload failed."
@@ -7540,15 +7540,15 @@ msgstr "这个智能体没有该工具。"
 
 #: src/features/chat/tool-failure.tsx
 msgid "This agent doesn't have the delete tool."
-msgstr ""
+msgstr "此智能体没有删除工具。"
 
 #: src/features/chat/tool-failure.tsx
 msgid "This agent doesn't have the edit tool."
-msgstr ""
+msgstr "此智能体没有编辑工具。"
 
 #: src/features/chat/tool-failure.tsx
 msgid "This agent doesn't have the move tool."
-msgstr ""
+msgstr "此智能体没有移动工具。"
 
 #: src/features/chat/tool-failure.tsx
 msgid "This agent doesn't have the read tool."
@@ -7556,7 +7556,7 @@ msgstr "这个智能体没有读取工具。"
 
 #: src/features/chat/tool-failure.tsx
 msgid "This agent doesn't have the undo tool."
-msgstr ""
+msgstr "此智能体没有撤销工具。"
 
 #: src/features/chat/tool-failure.tsx
 msgid "This agent doesn't have the write tool."
@@ -7564,11 +7564,11 @@ msgstr "这个智能体没有写入工具。"
 
 #: src/features/chat/ask/AskTakeover.tsx
 msgid "This answer couldn't be used. Choose again."
-msgstr ""
+msgstr "无法使用此回答，请重新选择。"
 
 #: src/features/chat/mcp-renderers.tsx
 msgid "This call failed."
-msgstr ""
+msgstr "此调用失败。"
 
 #: src/features/project/shell/sidebar/TrashSource.tsx
 msgid "This can't be undone."
@@ -7588,12 +7588,12 @@ msgstr ""
 
 #: src/features/chat/derivation/HandoffBriefCard.tsx
 msgid "This chat continues without a brief."
-msgstr ""
+msgstr "此对话将在没有简报的情况下继续。"
 
 #. placeholder {0}: nameOf(target)
 #: src/features/chat/ComposerWorkControl.tsx
 msgid "This chat now uses {0}."
-msgstr ""
+msgstr "此对话现在使用 {0}。"
 
 #: src/client/api/meridian-error.ts
 msgid "This chat was deleted."
@@ -7654,7 +7654,7 @@ msgstr ""
 
 #: src/features/chat/web-renderers.tsx
 msgid "This file type can't be read."
-msgstr ""
+msgstr "无法读取此文件类型。"
 
 #: src/features/project/context/FolderMenu.tsx
 msgid "This folder is no longer available."
@@ -7662,7 +7662,7 @@ msgstr ""
 
 #: src/features/chat/derivation/InheritedMarks.tsx
 msgid "This fork continues here"
-msgstr ""
+msgstr "此分叉从此处继续"
 
 #: src/core/editor/asset-image-render-state.ts
 msgid "This image is no longer available."
@@ -7698,7 +7698,7 @@ msgstr "无法使用这个名称，请换一个。"
 
 #: src/features/chat/composer/Composer.tsx
 msgid "This part of the message can’t hold mentions"
-msgstr ""
+msgstr "消息的这一部分无法包含提及"
 
 #: src/features/agents/AgentImportDialog.tsx
 #: src/features/agents/agents-flat-list.ts
@@ -7712,7 +7712,7 @@ msgstr "此版本没有可阅读的文档。"
 
 #: src/features/chat/AssistantTurn.tsx
 msgid "This reply’s edits couldn’t load."
-msgstr ""
+msgstr "无法加载此回复的编辑。"
 
 #: src/features/agents/agent-import-store.ts
 msgid "This repository has too many files to import."
@@ -7732,7 +7732,7 @@ msgstr ""
 
 #: src/features/chat/web-renderers.tsx
 msgid "This site doesn't allow automated reading."
-msgstr ""
+msgstr "此网站不允许自动读取。"
 
 #: src/features/connections/AddConnectionForm.tsx
 msgid "This space"
@@ -7752,11 +7752,11 @@ msgstr ""
 
 #: src/features/chat/thread-controls/control-copy.ts
 msgid "This summary already started."
-msgstr ""
+msgstr "此摘要已开始。"
 
 #: src/features/chat/thread-controls/control-copy.ts
 msgid "This switch already happened."
-msgstr ""
+msgstr "此切换已发生。"
 
 #: src/features/project/work/EndedWorkNotice.tsx
 msgid "This Work is archived."
@@ -7796,7 +7796,7 @@ msgstr "首个词元耗时"
 
 #: src/features/chat/tool-failure.tsx
 msgid "Timed out"
-msgstr ""
+msgstr "已超时"
 
 #: src/features/editor/surfaces/slash/slash-catalog-copy.ts
 msgid "title"
@@ -7821,11 +7821,11 @@ msgstr ""
 
 #: src/features/chat/compaction/CompactionDivider.tsx
 msgid "Tokens after"
-msgstr ""
+msgstr "之后的词元"
 
 #: src/features/chat/compaction/CompactionDivider.tsx
 msgid "Tokens before"
-msgstr ""
+msgstr "之前的词元"
 
 #: src/features/import/reason-copy.ts
 msgid "Too large"
@@ -7849,11 +7849,11 @@ msgstr ""
 
 #: src/features/chat/script-copy.ts
 msgid "took longer than {seconds} seconds"
-msgstr ""
+msgstr "用时超过 {seconds} 秒"
 
 #: src/features/chat/tool-failure.tsx
 msgid "Tool error"
-msgstr ""
+msgstr "工具错误"
 
 #: src/features/agents/definition/AgentToolsField.tsx
 msgid "Tools"
@@ -7894,11 +7894,11 @@ msgstr "全部移到回收站"
 #: src/features/import/ImportPanel.tsx
 #: src/features/links/FollowOutcomeContent.tsx
 msgid "Try again"
-msgstr ""
+msgstr "重试"
 
 #: src/features/chat/useReplyRetry.ts
 msgid "Trying the response again"
-msgstr ""
+msgstr "正在重试回复"
 
 #: src/features/chat/AssistantTurnActions.tsx
 msgid "Turn"
@@ -7920,7 +7920,7 @@ msgstr "轮次 {0}"
 
 #: src/features/chat/ask/AskTakeover.tsx
 msgid "Type your own answer…"
-msgstr ""
+msgstr "输入你自己的回答…"
 
 #: src/features/editor/surfaces/slash/slash-catalog-copy.ts
 msgid "ul"
@@ -7941,7 +7941,7 @@ msgstr ""
 
 #: src/features/chat/work-receipt-copy.ts
 msgid "Unarchived Work {name}"
-msgstr ""
+msgstr "已取消归档工作 {name}"
 
 #: src/features/agents/AgentFileState.tsx
 #: src/features/chat/ComposerWorkControl.tsx
@@ -7963,7 +7963,7 @@ msgstr ""
 
 #: src/features/chat/command-descriptor.ts
 msgid "Undid"
-msgstr ""
+msgstr "已撤销"
 
 #: src/features/agents/UndoSave.tsx
 #: src/features/chat/thread-controls/control-copy.ts
@@ -7995,11 +7995,11 @@ msgstr ""
 
 #: src/features/chat/thread-controls/control-copy.ts
 msgid "Undo switch to auto-apply"
-msgstr ""
+msgstr "撤销切换到自动应用"
 
 #: src/features/chat/thread-controls/control-copy.ts
 msgid "Undo switch to draft mode"
-msgstr ""
+msgstr "撤销切换到草稿模式"
 
 #: src/features/agents/UpdateResult.tsx
 msgid "Undo update"
@@ -8037,7 +8037,7 @@ msgstr "未知"
 
 #: src/features/chat/tool-failure.tsx
 msgid "Unknown tool"
-msgstr ""
+msgstr "未知工具"
 
 #: src/features/outputs/output-labels.ts
 msgid "Unlisted"
@@ -8062,7 +8062,7 @@ msgstr "未发布"
 #: src/features/chat/tool-failure.tsx
 #: src/features/connections/connection-status.ts
 msgid "Unreachable"
-msgstr ""
+msgstr "无法访问"
 
 #: src/features/agents/definition/AgentTokensField.tsx
 #: src/features/agents/PackageSave.tsx
@@ -8077,13 +8077,13 @@ msgstr ""
 #: src/features/chat/derivation/SourceChatLink.tsx
 #: src/lib/thread-title.ts
 msgid "Untitled chat"
-msgstr ""
+msgstr "未命名对话"
 
 #: src/features/chat/document-display-name.ts
 #: src/features/draft-review/DraftFileRow.tsx
 #: src/features/draft-review/tree-line.ts
 msgid "Untitled document"
-msgstr ""
+msgstr "未命名文档"
 
 #: src/features/draft-review/draft-names.ts
 msgid "Untitled draft"
@@ -8116,15 +8116,15 @@ msgstr ""
 
 #: src/features/chat/command-descriptor.ts
 msgid "Updated a Work"
-msgstr ""
+msgstr "已更新工作"
 
 #: src/features/chat/work-receipt-copy.ts
 msgid "Updated Work {name}"
-msgstr ""
+msgstr "已更新工作 {name}"
 
 #: src/features/chat/command-descriptor.ts
 msgid "Updating a Work…"
-msgstr ""
+msgstr "正在更新工作…"
 
 #: src/features/agents/PackageDetailsDialog.tsx
 msgid "Updating…"
@@ -8200,7 +8200,7 @@ msgstr ""
 
 #: src/features/chat/document-display-name.ts
 msgid "Uploads for {name}"
-msgstr ""
+msgstr "{name} 的上传"
 
 #: src/features/agents/SavedDiffDialog.tsx
 #: src/features/agents/UpstreamFileActions.tsx
@@ -8255,17 +8255,17 @@ msgstr ""
 #. placeholder {0}: prev.agentName
 #: src/features/chat/AdaptiveSwapBanner.tsx
 msgid "Use previous {0}"
-msgstr ""
+msgstr "使用之前的 {0}"
 
 #. placeholder {0}: prev.agentName
 #. placeholder {1}: prev.modelName
 #: src/features/chat/AdaptiveSwapBanner.tsx
 msgid "Use previous {0} / {1}"
-msgstr ""
+msgstr "使用之前的 {0} / {1}"
 
 #: src/features/chat/AdaptiveSwapBanner.tsx
 msgid "Use previous model"
-msgstr ""
+msgstr "使用之前的模型"
 
 #: src/features/connections/ToolChooser.tsx
 msgid "Use these tools"
@@ -8277,15 +8277,15 @@ msgstr ""
 
 #: src/features/chat/command-descriptor.ts
 msgid "Used a connection"
-msgstr ""
+msgstr "已使用连接"
 
 #: src/features/chat/script-copy.ts
 msgid "used more than {seconds} seconds of its own running time"
-msgstr ""
+msgstr "用掉了超过 {seconds} 秒的运行时间"
 
 #: src/features/chat/command-descriptor.ts
 msgid "Using a connection…"
-msgstr ""
+msgstr "正在使用连接…"
 
 #: src/features/agents/definition/AlsoInThisFile.tsx
 msgid "Value"
@@ -8354,7 +8354,7 @@ msgstr ""
 
 #: src/features/chat/UserTurn.tsx
 msgid "Waiting to send"
-msgstr ""
+msgstr "等待发送"
 
 #. placeholder {0}: line.name
 #: src/features/draft-review/DraftFileRow.tsx
@@ -8375,11 +8375,11 @@ msgstr "网页游戏"
 
 #: src/features/chat/web-renderers.tsx
 msgid "Web search failed."
-msgstr ""
+msgstr "网页搜索失败。"
 
 #: src/features/chat/web-renderers.tsx
 msgid "Web search isn't available right now."
-msgstr ""
+msgstr "网页搜索当前不可用。"
 
 #: src/features/outputs/output-labels.ts
 msgid "Web serial"
@@ -8427,7 +8427,7 @@ msgstr "我们说到哪儿了？"
 
 #: src/features/chat/web-renderers.tsx
 msgid "Whole page"
-msgstr ""
+msgstr "整页"
 
 #: src/features/project/shell/sidebar/ChatsBody.tsx
 msgid "With {keptWith}"
@@ -8443,16 +8443,16 @@ msgstr ""
 
 #: src/features/chat/chat-upload-display.ts
 msgid "Word document"
-msgstr ""
+msgstr "Word 文档"
 
 #: src/features/chat/ComposerWorkControl.tsx
 #: src/features/project/chat/NewThreadComposerToolbar.tsx
 msgid "Work"
-msgstr ""
+msgstr "工作"
 
 #: src/features/chat/work-receipt-copy.ts
 msgid "Work {name} was already up to date"
-msgstr ""
+msgstr "工作 {name} 已是最新"
 
 #: src/client/query/owner-fate-copy.ts
 msgid "Work archived"
@@ -8476,7 +8476,7 @@ msgstr ""
 
 #: src/features/chat/CreationComposer.tsx
 msgid "Work couldn’t load"
-msgstr ""
+msgstr "工作无法加载"
 
 #: src/client/query/owner-fate-copy.ts
 msgid "Work deleted"
@@ -8519,7 +8519,7 @@ msgstr ""
 
 #: src/features/chat/composer/work-controls/WriteModeControl.tsx
 msgid "Write mode"
-msgstr ""
+msgstr "写入模式"
 
 #: src/features/project/shell/MainModeSwitch.tsx
 msgid "Write or chat"
@@ -8535,16 +8535,16 @@ msgstr "写作中"
 
 #: src/features/chat/script-copy.ts
 msgid "Writing a script…"
-msgstr ""
+msgstr "正在编写脚本…"
 
 #: src/features/chat/compaction/useControlTurnAnnouncements.ts
 #: src/features/chat/derivation/HandoffBriefCard.tsx
 msgid "Writing the handoff brief"
-msgstr ""
+msgstr "正在编写交接简报"
 
 #: src/features/chat/ChatDraftControl.tsx
 msgid "Writing to: {name}"
-msgstr ""
+msgstr "写入到：{name}"
 
 #: src/features/project/context/DocumentPropertyValue.tsx
 msgid "Yes"
@@ -8574,7 +8574,7 @@ msgstr "你无权访问此空间的发布项。"
 
 #: src/features/chat/script-copy.ts
 msgid "you stopped it"
-msgstr ""
+msgstr "你将其停止了"
 
 #: src/features/project/sharing/ShareSpaceDialog.tsx
 msgid "You’ll become an Editor. Only the new owner can transfer it back or delete this space."
@@ -8582,7 +8582,7 @@ msgstr "你将变为编辑者。只有新所有者可以将所有权转回或删
 
 #: src/features/chat/web-renderers.tsx
 msgid "You're out of credits for web search."
-msgstr ""
+msgstr "你的网页搜索额度已用完。"
 
 #: src/features/agents/AgentFileState.tsx
 msgid "your {slug}"
@@ -8613,19 +8613,19 @@ msgstr ""
 
 #: src/features/chat/UserTurn.tsx
 msgid "Your message"
-msgstr ""
+msgstr "你的消息"
 
 #: src/features/chat/DeletedChatCard.tsx
 msgid "Your message is below."
-msgstr ""
+msgstr "你的消息在下方。"
 
 #: src/features/chat/UserTurn.tsx
 msgid "Your message, queued"
-msgstr ""
+msgstr "你的消息（已排队）"
 
 #: src/features/chat/DeletedChatCard.tsx
 msgid "Your messages are below."
-msgstr ""
+msgstr "你的消息在下方。"
 
 #: src/features/public-outputs/PublicCommentsPanel.tsx
 msgid "Your name"
@@ -8645,11 +8645,11 @@ msgstr ""
 
 #: src/features/chat/DeletedChatCard.tsx
 msgid "Your unsent message from <0>{title}</0> are below."
-msgstr ""
+msgstr "你在 <0>{title}</0> 中未发送的消息在下方。"
 
 #: src/features/chat/DeletedChatCard.tsx
 msgid "Your unsent message from the chat you deleted are below."
-msgstr ""
+msgstr "你从已删除对话中未发送的消息在下方。"
 
 #: src/features/agents/AgentFileState.tsx
 #: src/features/home/ProjectLibrary.tsx
