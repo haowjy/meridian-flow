@@ -178,6 +178,50 @@ export function CommentCard({
       }
     : undefined;
 
+  const renderReply = (reply: CommentCardReply) => {
+    const replyTime = formatCommentTime(reply.createdAt, now);
+    return (
+      <div className="flex flex-col gap-0.5">
+        <div
+          className={cn(
+            "flex min-w-0 flex-wrap gap-x-2",
+            compact ? "items-center" : "items-baseline",
+          )}
+        >
+          <span className="inline-flex min-w-0 items-center gap-1.5">
+            {compact ? (
+              <AuthorAvatar
+                isAi={reply.authorIsAi ?? false}
+                initials={reply.authorInitials ?? fallbackInitials(reply.author)}
+              />
+            ) : reply.authorIsAi ? (
+              <Bot
+                data-comment-author-ai=""
+                className="size-3.5 shrink-0 text-muted-foreground"
+                aria-hidden
+              />
+            ) : null}
+            <span className="truncate text-xs font-medium text-foreground">
+              {reply.authorLabel ?? reply.author}
+            </span>
+          </span>
+          {replyTime ? (
+            <span suppressHydrationWarning className={role.rowSecondary}>
+              {replyTime}
+            </span>
+          ) : null}
+        </div>
+        <CommentBody
+          text={reply.body}
+          compact={compact}
+          collapsed={collapsed}
+          onMore={expandBody}
+          className={cn(compact && ROW_INDENT)}
+        />
+      </div>
+    );
+  };
+
   return (
     <article
       data-comment-card=""
@@ -294,108 +338,123 @@ export function CommentCard({
         </div>
       </div>
 
-      {quote ? (
-        <blockquote
-          className={cn(
-            "border-l-2 border-border pl-2.5 italic text-muted-foreground",
-            compact ? "line-clamp-2 text-xs" : "text-sm",
-            compact && ROW_INDENT,
-          )}
-        >
-          “{quote}”
-        </blockquote>
-      ) : null}
-
-      <CommentBody
-        text={body}
-        compact={compact}
-        collapsed={collapsed}
-        onMore={expandBody}
-        className={cn(compact && ROW_INDENT)}
-      />
-
-      {replies.length > 0 ? (
-        <div
-          className={cn(
-            "flex flex-col",
-            compact ? "gap-3 pt-1.5" : "gap-2 border-l border-border-subtle pl-3",
-          )}
-        >
-          {replies.map((reply, index) => {
-            const replyTime = formatCommentTime(reply.createdAt, now);
-            return (
-              <div key={reply.id ?? `${reply.author}-${index}`} className="flex flex-col gap-0.5">
-                <div
+      {compact ? (
+        <div className="flex flex-col">
+          {threadSteps([
+            <div key="root" className="flex flex-col gap-1.5">
+              {quote ? (
+                <blockquote
                   className={cn(
-                    "flex min-w-0 flex-wrap gap-x-2",
-                    compact ? "items-center" : "items-baseline",
+                    "border-l-2 border-border pl-2.5 italic text-muted-foreground",
+                    compact ? "line-clamp-2 text-xs" : "text-sm",
+                    compact && ROW_INDENT,
                   )}
                 >
-                  <span className="inline-flex min-w-0 items-center gap-1.5">
-                    {compact ? (
-                      <AuthorAvatar
-                        isAi={reply.authorIsAi ?? false}
-                        initials={reply.authorInitials ?? fallbackInitials(reply.author)}
-                      />
-                    ) : reply.authorIsAi ? (
-                      <Bot
-                        data-comment-author-ai=""
-                        className="size-3.5 shrink-0 text-muted-foreground"
-                        aria-hidden
-                      />
-                    ) : null}
-                    <span className="truncate text-xs font-medium text-foreground">
-                      {reply.authorLabel ?? reply.author}
-                    </span>
-                  </span>
-                  {replyTime ? (
-                    <span suppressHydrationWarning className={role.rowSecondary}>
-                      {replyTime}
-                    </span>
-                  ) : null}
-                </div>
-                <CommentBody
-                  text={reply.body}
-                  compact={compact}
-                  collapsed={collapsed}
-                  onMore={expandBody}
-                  className={cn(compact && ROW_INDENT)}
-                />
+                  “{quote}”
+                </blockquote>
+              ) : null}
+              <CommentBody
+                text={body}
+                compact={compact}
+                collapsed={collapsed}
+                onMore={expandBody}
+                className={cn(compact && ROW_INDENT)}
+              />
+            </div>,
+            ...replies.map((reply, index) => (
+              <div key={reply.id ?? `${reply.author}-${index}`} className="pl-[1.875rem]">
+                {renderReply(reply)}
               </div>
-            );
-          })}
+            )),
+            ...(onReply && showReplyBox
+              ? [
+                  <div key="reply-box" className="pl-[1.875rem]">
+                    <div className="flex items-start gap-1.5">
+                      <Avatar>{viewerInitials ?? "?"}</Avatar>
+                      <textarea
+                        ref={replyInputRef}
+                        rows={1}
+                        value={replyDraft}
+                        onChange={(event) => setReplyDraft(event.target.value)}
+                        onKeyDown={handleReplyKeyDown}
+                        onBlur={() => {
+                          if (!replyDraft.trim()) setReplyOpen(false);
+                        }}
+                        placeholder={t`Reply…`}
+                        disabled={submitting}
+                        className="min-w-0 flex-1 resize-none bg-transparent py-1 text-xs leading-relaxed text-foreground [field-sizing:content] placeholder:text-muted-foreground focus:outline-none"
+                      />
+                      <IconButton
+                        size="xs"
+                        label={t`Reply`}
+                        disabled={submitting || !replyDraft.trim()}
+                        onMouseDown={(event) => event.preventDefault()}
+                        onClick={() => void submitReply()}
+                      >
+                        <ArrowUp className="size-3.5" aria-hidden />
+                      </IconButton>
+                    </div>
+                  </div>,
+                ]
+              : []),
+          ])}
         </div>
-      ) : null}
-
-      {onReply ? (
-        showReplyBox ? (
-          <div className={cn("flex items-start gap-1.5 pt-1", !margin && ROW_INDENT)}>
-            {margin ? <Avatar>{viewerInitials ?? "?"}</Avatar> : null}
-            <textarea
-              ref={replyInputRef}
-              rows={1}
-              value={replyDraft}
-              onChange={(event) => setReplyDraft(event.target.value)}
-              onKeyDown={handleReplyKeyDown}
-              onBlur={() => {
-                if (!replyDraft.trim()) setReplyOpen(false);
-              }}
-              placeholder={t`Reply…`}
-              disabled={submitting}
-              className="min-w-0 flex-1 resize-none bg-transparent py-1 text-xs leading-relaxed text-foreground [field-sizing:content] placeholder:text-muted-foreground focus:outline-none"
-            />
-            <IconButton
-              size="xs"
-              label={t`Reply`}
-              disabled={submitting || !replyDraft.trim()}
-              onMouseDown={(event) => event.preventDefault()}
-              onClick={() => void submitReply()}
+      ) : (
+        <>
+          {quote ? (
+            <blockquote
+              className={cn(
+                "border-l-2 border-border pl-2.5 italic text-muted-foreground",
+                compact ? "line-clamp-2 text-xs" : "text-sm",
+                compact && ROW_INDENT,
+              )}
             >
-              <ArrowUp className="size-3.5" aria-hidden />
-            </IconButton>
-          </div>
-        ) : null
-      ) : null}
+              “{quote}”
+            </blockquote>
+          ) : null}
+          <CommentBody
+            text={body}
+            compact={compact}
+            collapsed={collapsed}
+            onMore={expandBody}
+            className={cn(compact && ROW_INDENT)}
+          />
+          {replies.length > 0 ? (
+            <div className="flex flex-col gap-2 border-l border-border-subtle pl-3">
+              {replies.map((reply, index) => (
+                <div key={reply.id ?? `${reply.author}-${index}`}>{renderReply(reply)}</div>
+              ))}
+            </div>
+          ) : null}
+          {onReply && showReplyBox ? (
+            <div className="flex items-start gap-1.5">
+              <Avatar>{viewerInitials ?? "?"}</Avatar>
+              <textarea
+                ref={replyInputRef}
+                rows={1}
+                value={replyDraft}
+                onChange={(event) => setReplyDraft(event.target.value)}
+                onKeyDown={handleReplyKeyDown}
+                onBlur={() => {
+                  if (!replyDraft.trim()) setReplyOpen(false);
+                }}
+                placeholder={t`Reply…`}
+                disabled={submitting}
+                className="min-w-0 flex-1 resize-none bg-transparent py-1 text-xs leading-relaxed text-foreground [field-sizing:content] placeholder:text-muted-foreground focus:outline-none"
+              />
+              <IconButton
+                size="xs"
+                label={t`Reply`}
+                disabled={submitting || !replyDraft.trim()}
+                onMouseDown={(event) => event.preventDefault()}
+                onClick={() => void submitReply()}
+              >
+                <ArrowUp className="size-3.5" aria-hidden />
+              </IconButton>
+            </div>
+          ) : null}
+        </>
+      )}
     </article>
   );
 }
@@ -448,4 +507,25 @@ function CommentBody({
       ) : null}
     </div>
   );
+}
+
+// A line from the first comment's avatar runs down the thread and curves into each later step's avatar.
+const THREAD_LINE = "before:absolute before:left-[11px] before:border-l before:border-border";
+function threadSteps(steps: ReactNode[]) {
+  return steps.map((step, index) => (
+    <div
+      key={(step as { key?: string }).key ?? index}
+      className={cn(
+        "relative",
+        index < steps.length - 1 && "pb-2.5",
+        steps.length > 1 &&
+          index < steps.length - 1 &&
+          cn(THREAD_LINE, "before:-top-1.5 before:bottom-0"),
+        index > 0 &&
+          "after:absolute after:top-0 after:left-[11px] after:h-3 after:w-[19px] after:rounded-bl-lg after:border-b after:border-l after:border-border",
+      )}
+    >
+      {step}
+    </div>
+  ));
 }
