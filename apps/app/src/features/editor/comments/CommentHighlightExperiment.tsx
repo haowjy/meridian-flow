@@ -4,20 +4,18 @@ import { useCallback, useSyncExternalStore } from "react";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { cn } from "@/lib/utils";
 
-export type CommentHighlightVariant = "a" | "b" | "c" | "d";
+export type CommentHighlightVariant = "a" | "b";
 
 const STORAGE_KEY = "meridian.experiment.comment-highlight";
 const CHANGE_EVENT = "meridian:comment-highlight-change";
 
 const VARIANTS: readonly { id: CommentHighlightVariant; label: string; description: string }[] = [
-  { id: "a", label: "A", description: "Highlight A: Amber fill" },
-  { id: "b", label: "B", description: "Highlight B: Amber underline, fill when open" },
-  { id: "c", label: "C", description: "Highlight C: Faint ink fill" },
-  { id: "d", label: "D", description: "Highlight D: Jade underline, fill when open" },
+  { id: "a", label: "A", description: "Highlight A: Yellow fill" },
+  { id: "b", label: "B", description: "Highlight B: Yellow underline, fill when open" },
 ];
 
 function isVariant(value: string | null): value is CommentHighlightVariant {
-  return value === "a" || value === "b" || value === "c" || value === "d";
+  return value === "a" || value === "b";
 }
 
 function readVariant(): CommentHighlightVariant {

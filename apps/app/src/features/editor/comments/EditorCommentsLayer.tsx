@@ -358,7 +358,7 @@ function FloatingCommentComposer({
       role="dialog"
       aria-label={t`New comment`}
       style={{ top: selection.top, left: clampedLeft }}
-      className="pointer-events-auto absolute z-30 flex w-72 flex-col gap-2 rounded-lg border border-comment-border bg-card p-3 shadow-float"
+      className="pointer-events-auto absolute z-30 flex w-72 flex-col gap-2 rounded-lg border border-border bg-card p-3 shadow-float"
     >
       <div className="flex items-center justify-between gap-2">
         <span className="text-xs font-medium text-foreground">
@@ -369,7 +369,7 @@ function FloatingCommentComposer({
         </IconButton>
       </div>
       {selection.passage ? (
-        <blockquote className="line-clamp-2 border-l-2 border-comment-border pl-2.5 text-xs italic text-muted-foreground">
+        <blockquote className="line-clamp-2 border-l-2 border-border pl-2.5 text-xs italic text-muted-foreground">
           “{selection.passage}”
         </blockquote>
       ) : null}

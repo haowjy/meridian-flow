@@ -1,5 +1,8 @@
 import { t } from "@lingui/core/macro";
 import type { RemoveCommentResult, WritingCommentThread } from "@meridian/contracts/comments";
+import { useAuth } from "@workos/authkit-tanstack-react-start/client";
+import { useMemo } from "react";
+import { useAgentCatalog } from "@/client/query/useAgentCatalog";
 import {
   type CommentScope,
   useDeleteComment,
@@ -22,6 +25,42 @@ type CommentThreadCardProps = {
   className?: string;
 };
 
+type ResolvedAuthor = {
+  name: string;
+  isAi: boolean;
+};
+
+function useResolveCommentAuthor(projectId: string) {
+  const { user } = useAuth();
+  const { agents } = useAgentCatalog(Boolean(projectId), projectId || undefined);
+
+  const accountName = useMemo(() => {
+    const fullName = [user?.firstName, user?.lastName].filter(Boolean).join(" ").trim();
+    return fullName || user?.email?.trim() || null;
+  }, [user?.email, user?.firstName, user?.lastName]);
+
+  const agentNameBySlug = useMemo(() => {
+    const map = new Map<string, string>();
+    for (const agent of agents ?? []) {
+      map.set(agent.slug, agent.name);
+    }
+    return map;
+  }, [agents]);
+
+  return (rawAuthor: string): ResolvedAuthor => {
+    const trimmed = rawAuthor.trim();
+    // Server writes "Writer" when the signed-in account has no name; check before agent slugs
+    // so it cannot collide with a lowercase "writer" agent slug.
+    if (trimmed === "Writer") {
+      return { name: accountName ?? rawAuthor, isAi: false };
+    }
+    const agentName = agentNameBySlug.get(trimmed);
+    if (agentName) return { name: agentName, isAi: true };
+    if (trimmed === "Agent") return { name: trimmed, isAi: true };
+    return { name: rawAuthor, isAi: false };
+  };
+}
+
 export function CommentThreadCard({
   scope,
   onDeleted,
@@ -37,6 +76,7 @@ export function CommentThreadCard({
   const replyMutation = useReplyComment(scope);
   const statusMutation = useSetCommentStatus(scope);
   const deleteMutation = useDeleteComment(scope);
+  const resolveAuthor = useResolveCommentAuthor(scope.projectId);
 
   const handleReply = async (body: string) => {
     try {
@@ -79,16 +119,22 @@ export function CommentThreadCard({
       });
   };
 
-  const replies = item.replies.map((reply, index) => ({
-    id: `${item.commentDocumentId}-r-${index}`,
-    author: reply.author,
-    createdAt: reply.created,
-    body: reply.body,
-  }));
+  const rootAuthor = resolveAuthor(item.author);
+  const replies = item.replies.map((reply, index) => {
+    const resolved = resolveAuthor(reply.author);
+    return {
+      id: `${item.commentDocumentId}-r-${index}`,
+      author: resolved.name,
+      authorIsAi: resolved.isAi,
+      createdAt: reply.created,
+      body: reply.body,
+    };
+  });
 
   return (
     <CommentCard
-      author={item.author}
+      author={rootAuthor.name}
+      authorIsAi={rootAuthor.isAi}
       createdAt={item.created}
       status={item.status}
       quote={showQuote ? item.quote : null}

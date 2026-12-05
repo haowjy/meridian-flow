@@ -33,11 +33,10 @@
   --color-warning-tint: oklch(0.965 0.025 80);
   --color-cinnabar: oklch(0.54 0.17 30);
 
-  /* Comment passage highlight & in-context note underline */
-  --color-comment-bg: oklch(0.94 0.058 84);
-  --color-comment-bg-active: oklch(0.895 0.098 82);
-  --color-comment-border: oklch(0.76 0.11 75);
-  --color-comment-ink: oklch(0.45 0.095 65);
+  /* Comment passage highlight (yellow) & in-context note underline */
+  --color-comment-bg: oklch(0.955 0.072 96);
+  --color-comment-bg-active: oklch(0.91 0.12 94);
+  --color-comment-underline: oklch(0.78 0.135 92);
   --color-note-underline: oklch(0.54 0.085 170);
   --color-note-tint: oklch(0.955 0.025 168);
 
