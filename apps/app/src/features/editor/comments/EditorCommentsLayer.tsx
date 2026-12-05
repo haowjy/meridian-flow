@@ -215,6 +215,7 @@ export function EditorCommentsLayer({
       : gutterRight + COMMENT_FOLDED_MARKER_GAP;
 
   let nextTop = 16;
+  let composerTop = 0;
 
   const openCreatedComment = (commentId: string) => {
     onCloseComposer();
@@ -247,17 +248,9 @@ export function EditorCommentsLayer({
         ? marginStack.map(({ id: commentId, top: anchorTop }) => {
             const top = Math.max(anchorTop - 4, nextTop);
             nextTop = top + (cardHeights[commentId] ?? ESTIMATED_CARD_HEIGHT) + CARD_VERTICAL_GAP;
-            if (commentId === NEW_COMMENT_ID && composer) {
-              return (
-                <div
-                  key={NEW_COMMENT_ID}
-                  data-margin-comment={NEW_COMMENT_ID}
-                  style={{ top, left: marginLeft, width: cardWidth }}
-                  className="pointer-events-auto absolute -translate-x-1 transition-[top] duration-150 ease-out motion-reduce:transition-none"
-                >
-                  {composerCard}
-                </div>
-              );
+            if (commentId === NEW_COMMENT_ID) {
+              composerTop = top;
+              return null;
             }
             const item = commentById.get(commentId);
             if (!item) return null;
@@ -334,10 +327,22 @@ export function EditorCommentsLayer({
           })
         : null}
 
-      {composer && !showOpenMargin ? (
+      {/* One mount for the new-comment box in both margin states, so folding never drops a draft. */}
+      {composer ? (
         <div
-          style={floatingComposerPosition(composer, containerWidth)}
-          className="pointer-events-auto absolute z-30 w-72 max-w-[calc(100%-2rem)]"
+          key={NEW_COMMENT_ID}
+          data-margin-comment={showOpenMargin ? NEW_COMMENT_ID : undefined}
+          style={
+            showOpenMargin
+              ? { top: composerTop, left: marginLeft, width: cardWidth }
+              : floatingComposerPosition(composer, containerWidth)
+          }
+          className={cn(
+            "pointer-events-auto absolute",
+            showOpenMargin
+              ? "-translate-x-1 transition-[top] duration-150 ease-out motion-reduce:transition-none"
+              : "z-30 w-72 max-w-[calc(100%-2rem)]",
+          )}
         >
           {composerCard}
         </div>
@@ -375,8 +380,10 @@ function NewCommentCard({
   const [body, setBody] = useState("");
   const addMutation = useAddComment(scope);
   const textareaRef = useRef<HTMLTextAreaElement | null>(null);
-  // An open layer keeps the right-click menu, closing behind this box, from handing the caret back to the prose.
-  useChromeLayer(editor, { id: "comment-composer", open: true, close: onClose });
+  const [focused, setFocused] = useState(true);
+  // While focused, an open layer keeps the right-click menu closing behind this box from handing the caret
+  // back to the prose. Closed once blurred, so Escape elsewhere doesn't discard a kept draft.
+  useChromeLayer(editor, { id: "comment-composer", open: focused, close: onClose });
 
   useEffect(() => {
     textareaRef.current?.focus();
@@ -423,7 +430,9 @@ function NewCommentCard({
         value={body}
         onChange={(event) => setBody(event.target.value)}
         onKeyDown={handleKeyDown}
+        onFocus={() => setFocused(true)}
         onBlur={() => {
+          setFocused(false);
           if (!body.trim()) onDismiss();
         }}
         placeholder={t`Add a comment…`}

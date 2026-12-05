@@ -422,7 +422,8 @@ function CommentBody({
       setOverflows(false);
       return;
     }
-    const measure = () => setOverflows(element.scrollWidth > element.clientWidth + 1);
+    const measure = () =>
+      setOverflows(/\n/.test(text.trim()) || element.scrollWidth > element.clientWidth + 1);
     const observer = new ResizeObserver(measure);
     observer.observe(element);
     measure();
