@@ -3,7 +3,13 @@ import { classifyDocumentKind, parseToolAddress, resolveHref } from "@meridian/c
 import type { CommentStatus } from "@meridian/contracts/comments";
 import { sourcePathOf } from "@meridian/contracts/protocol";
 
-import type { LinkKey, LinkResolutionEntry } from "./link-resolution";
+import { chipLinkTarget } from "./link-chip";
+import {
+  type LinkAnswerCache,
+  type LinkKey,
+  type LinkResolutionEntry,
+  linkKeyOfMark,
+} from "./link-resolution";
 import { type LinkTarget, linkTargetHref } from "./link-target";
 
 /** Notes render as ordinary document links: only comments get their own look. */
@@ -38,6 +44,17 @@ export function commentDocumentIdOf(
   if (entry?.state === "document") return entry.document.documentId;
   const ref = parseLinkRef(key.ref);
   return ref?.kind === "doc" ? ref.documentId : null;
+}
+
+export function isCommentLinkMark(
+  attrs: { readonly [attribute: string]: unknown },
+  resolution: LinkAnswerCache | null,
+): boolean {
+  const key = linkKeyOfMark(attrs);
+  const target = chipLinkTarget(key.href);
+  if (!target) return false;
+  const entry = resolution?.read(key) ?? null;
+  return classifyLinkKind(target, entry, resolution?.baseUri ?? null) === "comment";
 }
 
 export type CommentClickHandler = (commentId: string, anchor: HTMLElement) => void;

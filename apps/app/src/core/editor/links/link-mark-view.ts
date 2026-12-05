@@ -21,11 +21,13 @@ export function drawLinkAnswer(
   const key: LinkKey = { ref: stored.ref, href: linkTargetHref(target) };
   const ref = parseLinkRef(stored.ref);
   const uploadOf = ref?.kind === "doc" ? ref.documentId : null;
+  let isComment = false;
 
   const sync = () => {
     const upload = uploadOf === null ? null : uploads.of(uploadOf);
     const entry = resolution.read(key);
     const kind = classifyLinkKind(target, entry, resolution.baseUri);
+    isComment = kind === "comment";
 
     if (kind === "comment") {
       const commentId = commentDocumentIdOf(entry, key);
@@ -98,7 +100,9 @@ export function drawLinkAnswer(
     if (uploadsChanged && (uploadOf === null || !uploadsChanged.has(uploadOf))) return;
     sync();
   });
-  const unsubscribeComments = comments.subscribe(sync);
+  const unsubscribeComments = comments.subscribe(() => {
+    if (isComment) sync();
+  });
   const release = requester.watch(key);
   return () => {
     release();

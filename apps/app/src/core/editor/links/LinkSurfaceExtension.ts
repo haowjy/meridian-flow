@@ -13,7 +13,7 @@ import { uploads } from "@/core/uploads/upload-store";
 
 import { anchorRange, type EditorAnchor, resolveAnchorIn } from "../anchors";
 import { getEditorChrome, hoverOwner, pastSlop } from "../chrome";
-import { classifyLinkKind, createCommentDisplayStore } from "./comment-display";
+import { classifyLinkKind, createCommentDisplayStore, isCommentLinkMark } from "./comment-display";
 import { chipLinkTarget } from "./link-chip";
 import { linkClipboardPlugin } from "./link-clipboard";
 import {
@@ -74,7 +74,8 @@ export function followLinkFrom(editor: Editor, key: LinkKey): LinkFollowResult {
 
 function followLinkAtSelection(editor: Editor | null): boolean {
   const link = editor && linkAtSelection(editor);
-  if (!editor || !link) return false;
+  if (!editor || !link || isCommentLinkMark(link.attributes, getLinkAnswerCache(editor)))
+    return false;
   return followLinkFrom(editor, linkKeyOfMark(link.attributes)) !== "unavailable";
 }
 
@@ -189,10 +190,11 @@ export const LinkSurfaceExtension = Extension.create({
 
           const openKeyboardMenu = () => {
             const anchor = anchorIn(view, document.activeElement);
+            if (anchor?.getAttribute("data-link-kind") === "comment") return false;
             const link = anchor
               ? linkAt(view.state, view.posAtDOM(anchor, 0) + 1)
               : linkAtSelection(editor);
-            if (!link) return false;
+            if (!link || isCommentLinkMark(link.attributes, resolution)) return false;
             const rect = anchor?.getBoundingClientRect();
             surface.openMenu({
               at: rect ? { x: rect.left, y: rect.bottom } : caretPoint(view),
@@ -208,7 +210,7 @@ export const LinkSurfaceExtension = Extension.create({
               "Alt-Enter": () => followLinkAtSelection(editor),
               Enter: () => {
                 const anchor = anchorIn(view, document.activeElement);
-                if (!anchor) return false;
+                if (!anchor || anchor.getAttribute("data-link-kind") === "comment") return false;
                 return followLinkFrom(editor, linkKeyOf(view, anchor)) !== "unavailable";
               },
               ContextMenu: openKeyboardMenu,
@@ -220,7 +222,7 @@ export const LinkSurfaceExtension = Extension.create({
             id: "link",
             claim: ({ element, event }) => {
               const anchor = anchorIn(view, element);
-              if (!anchor) return false;
+              if (!anchor || anchor.getAttribute("data-link-kind") === "comment") return false;
               // One character INTO the anchor: a link mark always covers at
               // least one character, and the position at its front edge is
               // ambiguous between the link and the text before it.
