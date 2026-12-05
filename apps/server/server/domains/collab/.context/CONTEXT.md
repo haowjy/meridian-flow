@@ -85,7 +85,7 @@ prose. Code text uses the same single-block binding as the editor and model.
 for thread content, not ownership. Prefer `documents.metadata.writingComment.ownerDocumentId`
 on recertification: it survives drafts and Trash. Keep an existing index binding
 if there is no durable binding. YAML `about` is only an import hint for an unowned comment. Match it
-against a unique live filename beside the `.comments` folder in the same list;
+against a unique live filename beside the nearest `.comments` ancestor in the same list;
 duplicate names must not silently pick an owner. Remove the index row once a
 certified cut no longer has a Live comment path.
 

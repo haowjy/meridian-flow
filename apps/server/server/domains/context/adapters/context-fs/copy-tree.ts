@@ -1,4 +1,5 @@
 import type { DocumentId, DraftId, UserId } from "@meridian/contracts";
+import { COMMENT_FOLDER } from "@meridian/contracts/address";
 import { type ContextSiblingPosition, renderFilename } from "@meridian/contracts/protocol";
 import { LIVE, userActor } from "@meridian/project-tree";
 import { runAfterDrizzleCommit } from "../../../../shared/drizzle-transaction.js";
@@ -68,13 +69,13 @@ export function planCopyTree(
         : [],
     );
     if (!comments.length) return { roots: entries, comments };
-    const folder = entries.find((root) => root.kind === "folder" && root.name === ".comments");
+    const folder = entries.find((root) => root.kind === "folder" && root.name === COMMENT_FOLDER);
     if (folder?.kind === "folder") folder.children.push(...comments);
     else if (top) return { roots: entries, comments };
     else
       entries.push({
         kind: "folder",
-        name: ".comments",
+        name: COMMENT_FOLDER,
         folderId: crypto.randomUUID(),
         path: "",
         uri: "",
@@ -305,7 +306,9 @@ function toNewTree(
       filetype: source.filetype,
       metadata: {
         ...source.metadata,
-        ...(owner ? { writingComment: { ownerDocumentId: owner.documentId } } : {}),
+        ...(owner
+          ? { writingComment: { ...source.writingComment, ownerDocumentId: owner.documentId } }
+          : {}),
         ...(content.copiedFrom ? { copiedFrom: content.copiedFrom } : {}),
       },
     });

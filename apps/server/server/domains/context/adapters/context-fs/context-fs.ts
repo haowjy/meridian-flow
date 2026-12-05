@@ -411,9 +411,7 @@ export class ContextFS implements ContextSchemeAdapter {
         const path = joinPath(folder, document.segment);
         if (this.mountedMode && !visibleMountedPath(path)) return [];
         const inPrefix = !prefix || path === prefix || path.startsWith(`${prefix}/`);
-        return inPrefix &&
-          searchableProsePath(path, query.includeNotes) &&
-          (!query.glob || query.glob(path))
+        return inPrefix && searchableProsePath(path) && (!query.glob || query.glob(path))
           ? [{ id: document.id, path }]
           : [];
       })

@@ -1,4 +1,5 @@
 import type { LoroDocument } from "@meridian/agent-edit/integration";
+import { COMMENT_FOLDER } from "@meridian/contracts/address";
 import type {
   AddCommentInput,
   AddCommentResult,
@@ -205,12 +206,15 @@ export function createComments(deps: {
               const projection = writer.view(view);
               const at = owner.folderId ?? ROOT;
               const folder = childrenOf(projection, at).find(
-                (node) => node.kind === "folder" && node.name === ".comments",
+                (node) => node.kind === "folder" && node.name === COMMENT_FOLDER,
               );
               const folderId =
                 folder?.id ??
-                writer.create(view, input.userId, { parent: at, kind: "folder", name: ".comments" })
-                  .node;
+                writer.create(view, input.userId, {
+                  parent: at,
+                  kind: "folder",
+                  name: COMMENT_FOLDER,
+                }).node;
               const slugs = childrenOf(projection, folderId).map((node) =>
                 node.name.replace(/\.md$/, ""),
               );
@@ -329,14 +333,10 @@ export function createComments(deps: {
               existing?.inline.map((run) => (run.kind === "text" ? run.text : "")).join("") ?? "";
             const source = existing ? `---\n${yaml}\n---\n` : "";
             const updated = updateCommentFrontmatter(source, { status: input.status });
-            if (updated === source) {
-              if (parseCommentMarkdown(source).status !== input.status)
-                return invalid("This comment has invalid front matter");
-              return;
-            }
-            const bound = collab.bindStatic(updated, "markdown");
+            if (updated === source) return;
+            const [frontmatter, ...preserved] = collab.bindStatic(updated, "markdown").blocks;
             if (existing) {
-              const text = bound.blocks[0].textContent;
+              const text = frontmatter.textContent;
               if (text === yaml) return;
               const applied = room.apply([
                 {
@@ -349,8 +349,9 @@ export function createComments(deps: {
                 },
               ]);
               if (!applied.ok) throw new Error(applied.message);
+              if (preserved.length) room.insertBlocks(room.ref(existing.id), { blocks: preserved });
             } else {
-              room.insertBlocks(null, { blocks: [bound.blocks[0]] });
+              room.insertBlocks(null, { blocks: [frontmatter] });
             }
           });
           return { kind: "writing" as const, scope, doc };

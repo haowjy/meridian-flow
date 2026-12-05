@@ -65,22 +65,24 @@ export function hiddenEntry(path: string): boolean {
   return path.split("/").some((segment) => hiddenName(readSegment(segment).name));
 }
 
+export const COMMENT_FOLDER = ".comments";
+
 /** Comments take precedence when an entry sits under both reserved folders. */
 export function classifyDocumentKind(resolvedPath: string): "comment" | "note" | "document" {
   let note = false;
   for (const segment of resolvedPath.split("/")) {
     const { name } = readSegment(segment);
-    if (name === ".comments") return "comment";
+    if (name === COMMENT_FOLDER) return "comment";
     if (name === ".context") note = true;
   }
   return note ? "note" : "document";
 }
 
 /** A note counts only when `.context` is its sole hidden folder, so notes inside dot folders such as `.mars/` stay out. */
-export function searchableProsePath(path: string, includeNotes = false): boolean {
+export function searchableProsePath(path: string): boolean {
   return path.split("/").every((segment) => {
     const { name } = readSegment(segment);
-    return !hiddenName(name) || (includeNotes && name === ".context");
+    return !hiddenName(name) || name === ".context";
   });
 }
 

@@ -211,10 +211,6 @@ const grepToolInputSchema = (view: DocumentView) =>
           .describe(view.descriptions.grepOutputMode)
           .optional(),
         ignoreCase: z.boolean().describe("Ignore case.").optional(),
-        includeNotes: z
-          .boolean()
-          .describe("Also search .context notes. Comments are never searched.")
-          .optional(),
         limit: z
           .number()
           .int()
@@ -434,7 +430,8 @@ export function createCoreToolRegistrations(
       definition: {
         type: "function",
         name: "grep",
-        description: "Search document text across all context files.",
+        description:
+          "Search document text and .context notes. Skips comments and other dot entries.",
         inputSchema: modelToolSchema(grepInput),
       },
       input: grepInput,

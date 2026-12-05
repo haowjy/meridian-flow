@@ -1,4 +1,6 @@
 import { readStoredDocumentProperties, type StoredDocumentProperties } from "@meridian/contracts";
+import type { WritingCommentMetadata } from "@meridian/contracts/writing-comment-metadata";
+
 export function documentAliases(metadata: unknown): string[] {
   if (!metadata || typeof metadata !== "object" || Array.isArray(metadata)) return [];
   const aliases = (metadata as { aliases?: unknown }).aliases;
@@ -13,7 +15,7 @@ export interface CopiedFrom {
 }
 
 export interface DocumentCreationMetadata {
-  writingComment?: { ownerDocumentId: string };
+  writingComment?: Omit<WritingCommentMetadata, "creatorUserId">;
   copiedFrom?: CopiedFrom;
   properties?: StoredDocumentProperties;
   aliases?: string[];

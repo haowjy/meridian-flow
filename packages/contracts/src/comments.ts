@@ -11,7 +11,6 @@ const text = z.string().trim().min(1);
 export const commentStatus = z.enum(["open", "resolved"]);
 export const commentSource = z.enum(["writing", "published", "all"]);
 const view = {
-  draftWorkId: uuid.optional(),
   draftId: z.string().refine(isDraftId, "Invalid draft ID").optional(),
 };
 const holder = { path: text.optional(), documentId: uuid.optional() };

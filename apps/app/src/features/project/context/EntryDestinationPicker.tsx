@@ -84,7 +84,7 @@ function OpenPicker({
     [scheme, owner, scopeScratch],
   );
   const source = useProjectMenuSource({ projectId, title: "", own, scratch });
-  const listed = searchableProsePath(entry.path, true);
+  const listed = searchableProsePath(entry.path);
   const openAt =
     own && source.own.writable
       ? listed

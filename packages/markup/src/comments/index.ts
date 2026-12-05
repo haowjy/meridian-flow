@@ -173,8 +173,21 @@ export function updateCommentFrontmatter(source: string, patch: FrontmatterPatch
   if (status === undefined && about === undefined && tags === undefined) return source;
   const { frontmatter, body } = splitFrontmatter(source);
   const yaml = readYaml(frontmatter?.text ?? "");
-  // A patch cannot safely rewrite a malformed mapping without dropping the writer's fields.
-  if (!yaml) return source;
+  if (!yaml) {
+    if (status === undefined || !frontmatter) return source;
+    const oldYaml = frontmatter.text;
+    let length = 2;
+    for (const [run] of oldYaml.matchAll(/~+/g)) length = Math.max(length, run.length);
+    const fence = "~".repeat(length + 1);
+    return (
+      frontmatterFence(stringify({ status })) +
+      `
+${fence}yaml
+${oldYaml}${fence}
+
+${body}`
+    );
+  }
 
   if (status !== undefined) yaml.set("status", status);
   if (tags !== undefined) yaml.set("tags", tags);

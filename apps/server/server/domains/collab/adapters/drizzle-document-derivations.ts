@@ -12,7 +12,6 @@ import {
   treeNodes,
 } from "@meridian/database";
 import { and, asc, eq, gt, inArray, isNull, sql } from "drizzle-orm";
-import { alias } from "drizzle-orm/pg-core";
 import {
   currentDrizzleDb,
   type DrizzleDb,
@@ -23,7 +22,7 @@ import {
 import { keysForOwner } from "../../../shared/write-key-owners.js";
 import { type EventSink, emitEvent, unknownToEventPayload } from "../../observability/index.js";
 import type { DocumentLastAddress } from "../../tree/index.js";
-import { livingDocumentSql, rememberCommentOwner } from "../../tree/index.js";
+import { commentFolderNameSql, livingDocumentSql, rememberCommentOwner } from "../../tree/index.js";
 import { documentHash } from "../domain/document-derivations.js";
 import {
   type DerivedComment,
@@ -87,37 +86,28 @@ function chunks<T>(rows: readonly T[]): T[][] {
   return out;
 }
 
-const commentFolder = alias(treeNodes, "comment_folder");
-const commentPlacement = alias(treeNodes, "comment_placement");
-
-function commentOwnerFromAbout(tx: DrizzleDb, documentId: DocumentId, about: string) {
+function commentOwnerFromAbout(documentId: DocumentId, about: string) {
   const { name, suffix } = readSegment(canonicalLeaf(about));
-  const siblings = tx
-    .select({ id: treeNodes.id })
-    .from(commentPlacement)
-    .innerJoin(commentFolder, eq(commentFolder.id, commentPlacement.parentId))
-    .innerJoin(
-      treeNodes,
-      and(
-        eq(treeNodes.listId, commentFolder.listId),
-        sql`${treeNodes.parentId} IS NOT DISTINCT FROM ${commentFolder.parentId}`,
-      ),
+  return sql`(
+    WITH RECURSIVE ancestors AS (
+      SELECT t.parent_id, t.list_id, false AS is_comment_folder
+      FROM ${treeNodes} t WHERE t.id = ${documentId}
+      UNION ALL
+      SELECT f.parent_id, f.list_id, ${commentFolderNameSql(sql`f.name`)}
+      FROM ancestors a JOIN ${treeNodes} f ON f.id = a.parent_id
+      WHERE NOT a.is_comment_folder
+    ),
+    siblings AS (
+      SELECT t.id FROM ancestors a
+      JOIN ${treeNodes} t ON t.list_id = a.list_id AND t.parent_id IS NOT DISTINCT FROM a.parent_id
+      JOIN ${documents} d ON d.id = t.id
+      WHERE a.is_comment_folder AND t.kind = 'document' AND t.trash_record IS NULL
+        AND d.content_purged_at IS NULL AND t.name = ${name}
+        ${suffix ? sql`AND t.suffix = ${suffix}` : sql``}
+      LIMIT 2
     )
-    .innerJoin(documents, eq(documents.id, treeNodes.id))
-    .where(
-      and(
-        eq(commentPlacement.id, documentId),
-        eq(commentFolder.name, ".comments"),
-        eq(treeNodes.kind, "document"),
-        isNull(treeNodes.trashRecord),
-        isNull(documents.contentPurgedAt),
-        eq(treeNodes.name, name),
-        suffix ? eq(treeNodes.suffix, suffix) : undefined,
-      ),
-    )
-    .limit(2)
-    .as("comment_owner");
-  return sql`(SELECT CASE count(*) WHEN 1 THEN (array_agg(${siblings.id}))[1] END FROM ${siblings})`;
+    SELECT CASE count(*) WHEN 1 THEN (array_agg(id))[1] END FROM siblings
+  )`;
 }
 
 async function certifyComment(
@@ -140,7 +130,7 @@ async function certifyComment(
       ...values,
       documentId,
       ownerDocumentId:
-        materializedOwner ?? (about ? commentOwnerFromAbout(tx, documentId, about) : null),
+        materializedOwner ?? (about ? commentOwnerFromAbout(documentId, about) : null),
     })
     .onConflictDoUpdate({
       target: documentComments.documentId,

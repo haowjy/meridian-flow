@@ -9,11 +9,17 @@ import { writingCommentMetadata } from "@meridian/contracts/writing-comment-meta
 import type { Database } from "@meridian/database";
 import { documentComments } from "@meridian/database/schema";
 import { parseCommentMarkdown } from "@meridian/markup/comments";
-import { and, eq, or, sql } from "drizzle-orm";
+import { and, eq, sql } from "drizzle-orm";
 import { currentDrizzleDb } from "../../shared/drizzle-transaction.js";
 import type { CollabDomain } from "../collab/index.js";
 import { hasSpaceRole } from "../projects/index.js";
-import { type VisibleDocument, visibleDocuments, visibleFolders } from "../tree/index.js";
+import {
+  commentFolderNameSql,
+  type VisibleDocument,
+  visibleDocuments,
+  visibleFoldersSql,
+  writingCommentOwner,
+} from "../tree/index.js";
 import { type AnchorSnapshot, anchorSnapshot, snippet } from "./anchors.js";
 import { receiptAt } from "./delete-receipt.js";
 import { commentRoom, type commentScope, denied, notFound, type Scope } from "./scope.js";
@@ -132,18 +138,29 @@ export function writingReads(deps: {
 
   async function candidates(scope: Scope, owner?: DocumentId) {
     const visible = visibleDocuments(scope.destination);
-    const folders = visibleFolders(scope.destination);
-    const binding = sql`coalesce(${visible.metadata}->'writingComment'->>'ownerDocumentId', ${documentComments.ownerDocumentId}::text)`;
+    const folders = visibleFoldersSql(scope.destination);
+    const binding = sql`coalesce(${writingCommentOwner(visible.metadata)}, ${documentComments.ownerDocumentId}::text)`;
+    const listId = scope.listId;
     return tx()
       .select({ id: visible.id, indexedOwner: documentComments.ownerDocumentId })
       .from(visible)
-      .leftJoin(folders, eq(visible.folderId, folders.id))
       .leftJoin(documentComments, eq(documentComments.documentId, visible.id))
       .where(
         and(
           eq(visible.listId, scope.listId),
           eq(visible.fileType, "markdown"),
-          or(eq(folders.name, ".comments"), sql`${documentComments.documentId} is not null`),
+          sql`${visible.folderId} IN (
+            WITH RECURSIVE comment_folders AS (
+              SELECT f.id FROM ${folders} f
+              WHERE f.list_id = ${listId} AND ${commentFolderNameSql(sql`f.name`)}
+              UNION
+              SELECT child.id FROM comment_folders parent CROSS JOIN LATERAL (
+                SELECT f.id FROM ${folders} f
+                WHERE f.list_id = ${listId} AND f.parent_id = parent.id OFFSET 0
+              ) child
+            )
+            SELECT id FROM comment_folders
+          )`,
           owner ? eq(binding, owner) : undefined,
         ),
       )

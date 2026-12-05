@@ -1,4 +1,5 @@
 import { type DocumentId, type DraftId, parseLinkRef, type WorkId } from "@meridian/contracts";
+import { classifyDocumentKind } from "@meridian/contracts/address";
 import type { PressAction, PressScope, SkippedPressList } from "@meridian/contracts/drafts";
 import { drafts, treeLists } from "@meridian/database/schema";
 import {
@@ -11,7 +12,7 @@ import {
 import type { DocumentRooms } from "@meridian/document-model/rooms";
 import { nodeOf } from "@meridian/loro-prosemirror";
 import { occurrenceIdentity, walkLinkOccurrences } from "@meridian/markup/links";
-import { LIVE, pendingRecords } from "@meridian/project-tree";
+import { LIVE, pathOf, pendingRecords } from "@meridian/project-tree";
 import { and, asc, eq, inArray, isNotNull, isNull } from "drizzle-orm";
 import type { Schema } from "prosemirror-model";
 import type { CommandEnvelope } from "../../../shared/commands/command-record.js";
@@ -133,7 +134,8 @@ export async function commentPrerequisites(
         if (record.type !== "create" || record.kind !== "document" || live.nodes.has(record.node))
           return [];
         const node = draft.nodes.get(record.node);
-        return node && draft.nodes.get(node.parent)?.name === ".comments"
+        return node?.filetype === "markdown" &&
+          classifyDocumentKind(pathOf(draft, node)) === "comment"
           ? [node.id as DocumentId]
           : [];
       });

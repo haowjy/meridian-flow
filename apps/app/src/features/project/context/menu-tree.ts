@@ -29,7 +29,7 @@ function listChildren(tree: TreeView, parentId: string | null): DrillNode[] {
     .filter(
       (node) =>
         classifyDocumentKind(node.path) !== "comment" &&
-        searchableProsePath(parentPath ? node.path.slice(parentPath.length + 1) : node.path, true),
+        searchableProsePath(parentPath ? node.path.slice(parentPath.length + 1) : node.path),
     )
     .map((node) => ({
       id: node.entryId,

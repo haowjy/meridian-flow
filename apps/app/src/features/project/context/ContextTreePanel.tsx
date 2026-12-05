@@ -1,6 +1,6 @@
 import { t } from "@lingui/core/macro";
 import { Trans } from "@lingui/react/macro";
-import { searchableProsePath } from "@meridian/contracts/address";
+import { hiddenEntry, searchableProsePath } from "@meridian/contracts/address";
 import { agentsLocationOf } from "@meridian/contracts/agents";
 import {
   isUnownedSource,
@@ -520,7 +520,8 @@ function FoundEntries({
   const found = matchFileSuggestions(
     treeFileSuggestions([{ scheme, tree }]).filter(({ path, kind }) => {
       if (prefix ? !path.startsWith(prefix) : path === "/") return false;
-      return searchableProsePath(prefix ? path.slice(prefix.length) : path, kind === "file");
+      const relativePath = prefix ? path.slice(prefix.length) : path;
+      return kind === "file" ? searchableProsePath(relativePath) : !hiddenEntry(relativePath);
     }),
     search,
   );

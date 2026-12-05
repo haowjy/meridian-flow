@@ -1,4 +1,4 @@
-import type { DraftId, TreeListId, WorkId } from "@meridian/contracts";
+import type { DraftId, TreeListId } from "@meridian/contracts";
 import { parseToolAddress } from "@meridian/contracts/address";
 import type { CommentViewInput } from "@meridian/contracts/comments";
 import type { SpaceRole } from "@meridian/contracts/projects";
@@ -72,7 +72,7 @@ export function commentScope(deps: {
     if (!listId) return notFound();
     let draftId = input.agent?.draftId;
     let handle: string | null = input.agent?.principal.agent?.draftOwner.handle ?? null;
-    if (input.draftId || input.draftWorkId) {
+    if (input.draftId) {
       const [found] = await currentDrizzleDb(deps.db)
         .select({ id: drafts.id, handle: works.handle, archivedAt: works.archivedAt })
         .from(drafts)
@@ -82,8 +82,7 @@ export function commentScope(deps: {
             eq(works.projectId, input.projectId),
             isNull(works.deletedAt),
             isNull(drafts.deletedAt),
-            input.draftWorkId ? eq(works.id, input.draftWorkId as WorkId) : undefined,
-            input.draftId ? eq(drafts.id, input.draftId as DraftId) : eq(drafts.isDefault, true),
+            eq(drafts.id, input.draftId as DraftId),
           ),
         )
         .limit(1);

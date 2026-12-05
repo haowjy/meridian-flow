@@ -39,6 +39,7 @@ export interface CopySourceFile {
   copyId?: string;
   ownedComments?: CopySourceFile[];
   commentOwnerId?: string;
+  writingComment?: DocumentCreationMetadata["writingComment"];
 }
 
 export interface CopySourceFolder {

@@ -57,7 +57,7 @@ export function useAddComment(scope: CommentScope) {
   const queryClient = useQueryClient();
 
   return useMutation({
-    mutationFn: (input: Omit<AddCommentInput, "documentId" | "draftId" | "draftWorkId">) =>
+    mutationFn: (input: Omit<AddCommentInput, "documentId" | "draftId">) =>
       addWritingComment(scope.projectId, {
         ...input,
         documentId: scope.documentId,

@@ -1,6 +1,11 @@
+import { COMMENT_FOLDER } from "@meridian/contracts/address";
 import { documentComments, documents } from "@meridian/database/schema";
 import { and, eq, inArray, isNull, type SQLWrapper, sql } from "drizzle-orm";
 import type { DrizzleDb } from "../../shared/drizzle-transaction.js";
+
+export function commentFolderNameSql(name: SQLWrapper) {
+  return sql`${name} = ${COMMENT_FOLDER}`;
+}
 
 export function writingCommentOwner(metadata: SQLWrapper) {
   return sql<string | null>`(${metadata}->'writingComment'->>'ownerDocumentId')`;

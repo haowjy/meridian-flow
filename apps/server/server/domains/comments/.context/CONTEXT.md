@@ -4,7 +4,8 @@ The HTTP routes and the model's `comment` tool use the same service. The
 [wire contract](../../../../../../packages/contracts/src/comments.ts) uses
 UTF-16 offsets within Loro text blocks, counting an inline atom as one
 unit. Only text that can take a link is marked. Existing ordinary links
-keep their mark; hitting a comment link returns that comment's ID.
+keep their mark. The editor gets the existing comment ID when a selection hits
+a comment link; the model's `add` posts a reply to that thread instead.
 
 A comment collaborator's file grant is read-only. The Space's comment
 role authorizes the service to change the comment's sidecar and the
@@ -14,7 +15,7 @@ creator ID the service recorded; a YAML author name grants nothing.
 
 The Draft ID names the comment view. The holder's tree list can belong to
 No Work even when the editor binds a Work fork. Do not send that list's
-Work ID as the draft owner. A Work ID alone selects its default Draft.
+Work ID as the draft owner.
 
 The Space feed sends a lossy comment-read hint after a comment room saves
 or a comment command changes placement without writing to that room. A
@@ -26,7 +27,7 @@ anchor snapshot of their shared holder.
 The certified Live index can disappear when there is no Live path.
 Keep the owner ID on the comment document so renames, draft creation,
 and Trash do not rebind it by filename. Copy and Extract write the
-new owner ID and do not copy the creator grant. The YAML `about` field
+new owner ID and keep the original attachment metadata, but not the creator grant. The YAML `about` field
 is a filename hint for exports and imports.
 
 Delete records the Trash placement before unwrapping its links, in one

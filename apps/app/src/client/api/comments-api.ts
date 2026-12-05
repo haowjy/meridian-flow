@@ -45,7 +45,6 @@ export async function listWritingComments(
     path: query.path,
     status: query.status,
     source: "writing",
-    draftWorkId: query.draftWorkId,
     draftId: query.draftId,
   });
   const response = await getJson<CommentListResult>(url, { signal: options?.signal });
@@ -97,7 +96,6 @@ export async function deleteWritingComment(
   options?: RequestOptions,
 ): Promise<RemoveCommentResult> {
   const url = withQuery(commentUrl(projectId, commentId), {
-    draftWorkId: query.draftWorkId,
     draftId: query.draftId,
   });
   return deleteJson<RemoveCommentResult>(url, { signal: options?.signal });

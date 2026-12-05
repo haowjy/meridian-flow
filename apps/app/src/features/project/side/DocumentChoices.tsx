@@ -93,7 +93,7 @@ export function DocumentChoices({
     ? matchFileSuggestions(
         FIND_SCHEMES.flatMap((scheme) =>
           (trees[scheme].tree?.files() ?? []).flatMap((file) =>
-            (!editableOnly || file.editable) && searchableProsePath(file.path, true)
+            (!editableOnly || file.editable) && searchableProsePath(file.path)
               ? [fileSuggestion(scheme, file)]
               : [],
           ),

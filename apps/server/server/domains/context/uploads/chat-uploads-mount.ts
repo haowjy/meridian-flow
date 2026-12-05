@@ -138,7 +138,7 @@ export function createChatUploadsMount(input: {
       const candidates = (await rows()).flatMap((row) =>
         classifyFiletype(row.filetype).kind === "tracked" &&
         (!query.path || query.path === row.path) &&
-        searchableProsePath(row.path, query.includeNotes) &&
+        searchableProsePath(row.path) &&
         (!query.glob || query.glob(row.path))
           ? [{ id: row.documentId, path: row.path }]
           : [],

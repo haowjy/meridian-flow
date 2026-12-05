@@ -89,9 +89,15 @@ export const createCommentHandler =
             tags: input.tags,
             authorName,
           });
-          return result.kind === "created"
-            ? `Added a ${result.comment.attachment === "doc-level" ? "document-level comment" : "comment"} at ${result.comment.path}.`
-            : `The passage already has comment ${result.commentDocumentId}. Read it or reply there.`;
+          if (result.kind === "created")
+            return `Added a ${result.comment.attachment === "doc-level" ? "document-level comment" : "comment"} at ${result.comment.path}.`;
+          const { comment } = await comments.reply({
+            ...scope,
+            target: result.commentDocumentId,
+            body: body as string,
+            authorName,
+          });
+          return `Replied to the existing comment at ${comment.path}.`;
         }
         case "reply": {
           const { comment } = await comments.reply({
