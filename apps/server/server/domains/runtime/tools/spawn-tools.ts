@@ -53,7 +53,13 @@ const SpawnOverridesSchema = z
 
 export const SpawnInputSchema = z
   .object({
-    agent: z.string().min(1).describe("Roster name.").optional(),
+    agent: z
+      .string()
+      .min(1)
+      .describe(
+        "A Named subagent. Any other saved Agent also starts; pick one only when none of yours fits.",
+      )
+      .optional(),
     from: z
       .string()
       .min(1)
