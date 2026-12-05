@@ -7,7 +7,7 @@ import { type KeyboardEvent, useEffect, useId, useImperativeHandle, useRef, useS
 import { type CommentScope, useAddComment } from "@/client/query/useComments";
 import { notifyFailure } from "@/components/app/failure-toast";
 import { Avatar } from "@/components/ui/avatar";
-import { FoldToggle } from "@/components/ui/fold-toggle";
+import { Button } from "@/components/ui/button";
 import { IconButton } from "@/components/ui/icon-button";
 import { initialsFromName } from "@/features/account/initials";
 import { cn } from "@/lib/utils";
@@ -22,7 +22,6 @@ export type ChapterCommentsHandle = {
 type ChapterCommentsSectionProps = {
   ref?: React.Ref<ChapterCommentsHandle>;
   scope: CommentScope;
-  documentName: string | null;
   openChapterComments: readonly WritingCommentThread[];
   resolvedComments: readonly WritingCommentThread[];
   canComment: boolean;
@@ -33,7 +32,6 @@ type ChapterCommentsSectionProps = {
 export function ChapterCommentsSection({
   ref,
   scope,
-  documentName,
   openChapterComments,
   resolvedComments,
   canComment,
@@ -94,17 +92,31 @@ export function ChapterCommentsSection({
     <section
       ref={sectionRef}
       data-chapter-comments-section=""
-      aria-label={documentName ? t`Comments on ${documentName}` : t`Comments on this chapter`}
+      aria-label={t`Comments`}
       className={cn("shrink-0 cursor-default", editorProseHorizontalInset, "pb-16")}
     >
       <div className="flex flex-col gap-3 border-t border-border-subtle pt-6">
-        <h2 className="text-xs font-medium text-muted-foreground">
-          {documentName ? (
-            <Trans>Comments on {documentName}</Trans>
-          ) : (
-            <Trans>Comments on this chapter</Trans>
-          )}
-        </h2>
+        <div className="flex min-h-6 items-center justify-between gap-2">
+          <h2 className="text-xs font-medium text-muted-foreground">
+            <Trans>Comments</Trans>
+          </h2>
+          {resolvedComments.length > 0 ? (
+            <Button
+              type="button"
+              size="xs"
+              variant="quiet"
+              aria-expanded={resolvedOpen}
+              aria-controls={resolvedListId}
+              onClick={() => setResolvedOpen((open) => !open)}
+            >
+              {resolvedOpen ? (
+                <Trans>Hide resolved</Trans>
+              ) : (
+                <Trans>Show resolved ({resolvedComments.length})</Trans>
+              )}
+            </Button>
+          ) : null}
+        </div>
 
         {openChapterComments.length > 0 ? (
           <div className="flex flex-col gap-5">
@@ -117,6 +129,27 @@ export function ChapterCommentsSection({
                 canComment={canComment}
                 showQuote
                 layout="row"
+              />
+            ))}
+          </div>
+        ) : null}
+
+        {resolvedOpen && resolvedComments.length > 0 ? (
+          <div id={resolvedListId} className="flex flex-col gap-5 opacity-75">
+            {resolvedComments.map((item) => (
+              <CommentThreadCard
+                key={item.commentDocumentId}
+                scope={scope}
+                onDeleted={onDeleted}
+                item={item}
+                canComment={canComment}
+                showQuote
+                layout="row"
+                onSelect={
+                  item.attachment === "anchored" && onSelectAnchoredComment
+                    ? () => onSelectAnchoredComment(item.commentDocumentId)
+                    : undefined
+                }
               />
             ))}
           </div>
@@ -143,39 +176,6 @@ export function ChapterCommentsSection({
             >
               <ArrowUp className="size-3.5" aria-hidden />
             </IconButton>
-          </div>
-        ) : null}
-
-        {resolvedComments.length > 0 ? (
-          <div className="flex flex-col gap-2 pt-1">
-            <FoldToggle
-              open={resolvedOpen}
-              onToggle={() => setResolvedOpen((v) => !v)}
-              aria-controls={resolvedListId}
-              className="w-fit text-xs font-medium"
-            >
-              <Trans>Resolved ({resolvedComments.length})</Trans>
-            </FoldToggle>
-            {resolvedOpen ? (
-              <div id={resolvedListId} className="flex flex-col gap-5 pt-2">
-                {resolvedComments.map((item) => (
-                  <CommentThreadCard
-                    key={item.commentDocumentId}
-                    scope={scope}
-                    onDeleted={onDeleted}
-                    item={item}
-                    canComment={canComment}
-                    showQuote
-                    layout="row"
-                    onSelect={
-                      item.attachment === "anchored" && onSelectAnchoredComment
-                        ? () => onSelectAnchoredComment(item.commentDocumentId)
-                        : undefined
-                    }
-                  />
-                ))}
-              </div>
-            ) : null}
           </div>
         ) : null}
       </div>

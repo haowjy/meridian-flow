@@ -1,7 +1,7 @@
 import { t } from "@lingui/core/macro";
 import { Trans } from "@lingui/react/macro";
 import { parseToolAddress } from "@meridian/contracts/address";
-import { LORO_JOIN_ERROR, sourcePathOf } from "@meridian/contracts/protocol";
+import { LORO_JOIN_ERROR } from "@meridian/contracts/protocol";
 import type { Editor, EditorOptions } from "@tiptap/core";
 import { EditorContent } from "@tiptap/react";
 import {
@@ -257,15 +257,6 @@ function ActiveSessionEditorView({
     [linkableDocuments, documentId],
   );
   const holderUri = reviewHolderUri ?? indexedHolderUri ?? holder?.file.uri ?? null;
-  const documentName = useMemo(() => {
-    const name = holder?.file.name?.trim();
-    if (name) return name;
-    if (!holderUri) return null;
-    const parsed = parseToolAddress(holderUri);
-    const path = parsed ? sourcePathOf(parsed)?.path : null;
-    const last = path?.split("/").filter(Boolean).pop();
-    return last ? last.replace(/\.md$/i, "") : null;
-  }, [holder?.file.name, holderUri]);
   const sharedReferenceCatalog = useReferenceBrowserCatalog(
     active ? projectId : null,
     active ? scope.workId : null,
@@ -506,7 +497,6 @@ function ActiveSessionEditorView({
                 <ChapterCommentsSection
                   ref={chapterCommentsRef}
                   scope={editorComments.scope}
-                  documentName={documentName}
                   openChapterComments={editorComments.openChapterComments}
                   resolvedComments={editorComments.resolvedComments}
                   canComment={editorComments.canComment}
