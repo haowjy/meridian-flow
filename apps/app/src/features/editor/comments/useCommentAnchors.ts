@@ -1,8 +1,5 @@
-import { useQueryClient } from "@tanstack/react-query";
 import type { Editor } from "@tiptap/core";
 import { type RefObject, useLayoutEffect, useState } from "react";
-import { projectQueryKeys } from "@/client/query/project-query-keys";
-import type { CommentScope } from "@/client/query/useComments";
 
 export const COMMENT_ANCHOR = 'a[data-link-kind="comment"][data-comment-id]';
 
@@ -12,12 +9,7 @@ type Paragraph = {
   anchors: { id: string; top: number }[];
 };
 
-export function useCommentAnchors(
-  editor: Editor,
-  scrollRef: RefObject<HTMLDivElement | null>,
-  { projectId, documentId, draftId }: CommentScope,
-) {
-  const queryClient = useQueryClient();
+export function useCommentAnchors(editor: Editor, scrollRef: RefObject<HTMLDivElement | null>) {
   const [geometry, setGeometry] = useState({
     containerWidth: 0,
     proseRight: 0,
@@ -29,7 +21,6 @@ export function useCommentAnchors(
     const scroll = scrollRef.current;
     if (!scroll || editor.isDestroyed) return;
     const prose = editor.view.dom;
-    let measuredIds: Set<string> | null = null;
     let frame = 0;
 
     function measure() {
@@ -37,12 +28,10 @@ export function useCommentAnchors(
       const { left, top } = scroll.getBoundingClientRect();
       const y = scroll.scrollTop - top;
       const padRight = Number.parseFloat(getComputedStyle(prose).paddingRight) || 0;
-      const ids = new Set<string>();
       const paragraphs = new Map<Element, Paragraph>();
       for (const anchor of prose.querySelectorAll<HTMLElement>(COMMENT_ANCHOR)) {
         const id = anchor.dataset.commentId;
         if (!id) continue;
-        ids.add(id);
         const block = anchor.closest("[data-block-id]") ?? anchor;
         let paragraph = paragraphs.get(block);
         if (!paragraph) {
@@ -56,16 +45,6 @@ export function useCommentAnchors(
         if (!paragraph.anchors.some((entry) => entry.id === id)) {
           paragraph.anchors.push({ id, top: Math.max(0, anchor.getBoundingClientRect().top + y) });
         }
-      }
-      const previousIds = measuredIds;
-      measuredIds = ids;
-      if (
-        previousIds &&
-        (ids.size !== previousIds.size || [...ids].some((id) => !previousIds.has(id)))
-      ) {
-        void queryClient.invalidateQueries({
-          queryKey: projectQueryKeys.documentComments(projectId, documentId, draftId),
-        });
       }
       const proseRight = prose.getBoundingClientRect().right - left - padRight;
       let gutterRight = proseRight;
@@ -106,7 +85,7 @@ export function useCommentAnchors(
       links.disconnect();
       cancelAnimationFrame(frame);
     };
-  }, [editor, scrollRef, queryClient, projectId, documentId, draftId]);
+  }, [editor, scrollRef]);
 
   return geometry;
 }

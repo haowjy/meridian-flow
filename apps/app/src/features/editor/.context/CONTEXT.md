@@ -31,6 +31,9 @@ Hide comments means plain paper at every width (no tint, cards, or
 bubbles); pane width alone picks margin cards versus gutter bubbles.
 Open unlinked comments sit at the top of the margin (or one top bubble
 on narrow panes), and resolved threads live only in the Comments list.
+Refresh the comment list from server `comments-hint` wakes, not from
+local DOM edits: edits precede the save, while anchor geometry still
+remeasures on DOM edits.
 
 ## Scope and catalogs
 

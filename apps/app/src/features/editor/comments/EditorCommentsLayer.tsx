@@ -83,7 +83,6 @@ export function EditorCommentsLayer({
   const { containerWidth, proseRight, gutterRight, paragraphs } = useCommentAnchors(
     editor,
     scrollRef,
-    scope,
   );
 
   const commentById = useMemo(
