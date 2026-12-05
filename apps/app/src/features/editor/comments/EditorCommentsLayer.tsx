@@ -25,6 +25,7 @@ import {
 import { chipLinkTarget } from "@/core/editor/links/link-chip";
 import { linkAt } from "@/core/editor/links/link-commands";
 import { cn } from "@/lib/utils";
+import { useChromeLayer } from "../chrome";
 import {
   COMMENT_FOLDED_MARKER_GAP,
   COMMENT_FOLDED_MARKER_WIDTH,
@@ -221,6 +222,7 @@ export function EditorCommentsLayer({
 
   const composerCard = composer ? (
     <NewCommentCard
+      editor={editor}
       scope={scope}
       selection={composer}
       onClose={() => {
@@ -351,12 +353,14 @@ function floatingComposerPosition(selection: CapturedCommentSelection, container
 }
 
 function NewCommentCard({
+  editor,
   scope,
   selection,
   onClose,
   onDismiss,
   onDone,
 }: {
+  editor: Editor;
   scope: CommentScope;
   selection: CapturedCommentSelection;
   /** Escape: close and put the caret back in the text. */
@@ -368,6 +372,8 @@ function NewCommentCard({
   const [body, setBody] = useState("");
   const addMutation = useAddComment(scope);
   const textareaRef = useRef<HTMLTextAreaElement | null>(null);
+  // An open layer keeps the right-click menu, closing behind this box, from handing the caret back to the prose.
+  useChromeLayer(editor, { id: "comment-composer", open: true, close: onClose });
 
   useEffect(() => {
     textareaRef.current?.focus();
@@ -393,7 +399,7 @@ function NewCommentCard({
   };
 
   const handleKeyDown = (event: KeyboardEvent<HTMLTextAreaElement>) => {
-    if ((event.metaKey || event.ctrlKey) && event.key === "Enter") {
+    if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing) {
       event.preventDefault();
       void submit();
     } else if (event.key === "Escape") {

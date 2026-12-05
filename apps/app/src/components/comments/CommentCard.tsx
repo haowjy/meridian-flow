@@ -142,7 +142,7 @@ export function CommentCard({
   };
 
   const handleReplyKeyDown = (event: KeyboardEvent<HTMLTextAreaElement>) => {
-    if ((event.metaKey || event.ctrlKey) && event.key === "Enter") {
+    if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing) {
       event.preventDefault();
       void submitReply();
     } else if (event.key === "Escape") {

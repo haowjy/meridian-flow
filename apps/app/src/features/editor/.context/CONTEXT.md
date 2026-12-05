@@ -38,12 +38,15 @@ passage while folded must not unfold the margin. In change review, the
 Apply and Discard controls take the first slot beyond the prose edge and
 comment cards sit beyond them. Whole-chapter comments and comments whose
 passage was deleted (quoting their words) render below the last line of
-prose in the chapter comments section, before the `pb-[50vh]`
-scroll-past-end padding, with a "Comment on this chapter" composer and a
-folded "Resolved (N)" list holding all resolved threads. Add comment
-with no selection focuses that composer; Add comment on a passage that
-already has an open thread opens that thread's reply instead of a new
-comment composer. The toolbar count shows open threads only. Refresh the
+prose in the chapter comments section, after the `pb-[50vh]`
+scroll-past-end padding (the page ends at the comments), under a
+"Comments" heading whose "Show resolved (N)" toggle lists resolved threads,
+with a "Comment on this chapter" box. Add comment with an empty cursor
+comments on the word under it; on an empty line it focuses that box. Add
+comment on a passage that already has an open thread opens that thread's
+reply instead. The new-comment box registers an editor chrome layer, so the
+right-click menu closing behind it doesn't hand the caret back to the
+prose (which blurred the empty box and closed it). The toolbar count shows open threads only. Refresh the
 comment list from server `comments-hint` wakes, not from local DOM
 edits: edits precede the save, while anchor geometry still remeasures on
 DOM edits.
