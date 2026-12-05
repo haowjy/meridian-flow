@@ -4,7 +4,7 @@ import { classifyDocumentKind, searchableProsePath } from "@meridian/contracts/a
 import { normalEntryName } from "@meridian/contracts/context-entry-validation";
 import { sourceAddress } from "@meridian/contracts/protocol";
 import type { Editor } from "@tiptap/core";
-import { FilePlus, NotebookPen } from "lucide-react";
+import { FilePlus, StickyNote } from "lucide-react";
 import { useMemo, useState } from "react";
 import { notifyFailure } from "@/components/app/failure-toast";
 import { ListLine, ListRow } from "@/components/ui/list-row";
@@ -149,7 +149,7 @@ function NotePicker({
               <li key={file.documentId}>
                 <ListRow
                   density="menu"
-                  leading={<NotebookPen aria-hidden className="size-4" />}
+                  leading={<StickyNote aria-hidden className="size-4" />}
                   title={file.name}
                   detail={file.path.slice(0, file.path.lastIndexOf("/")).replace(/^\/+/, "")}
                   onOpen={() => pick(file)}

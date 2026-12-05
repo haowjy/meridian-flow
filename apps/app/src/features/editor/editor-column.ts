@@ -34,10 +34,8 @@
  * The chapter comments section below the document uses the same
  * `editorProseHorizontalInset` as `.ProseMirror`, so it aligns with the prose
  * in every margin state and leaves the trailing margin clear for tall cards.
- * When `[data-chapter-comments]` is set on the scroll pane, `.ProseMirror`
- * trims its bottom reserve to `min-h-48 pb-12` so the chapter comments section
- * sits right after the last line, before the `pb-[50vh]` scroll-past-end
- * padding.
+ * It sits after `.ProseMirror`'s `pb-[50vh]` scroll-past-end reserve so the
+ * page ends at the comments.
  *
  * Every step answers to the PANE (EditorSurfaceFrame's `@container`), not the
  * viewport: the side's document, a narrow window and the phone all get
@@ -64,9 +62,14 @@ export type CommentMarginState = "none" | "folded" | "open";
 export const COMMENT_COLUMN_WIDTH = 256;
 export const COMMENT_COLUMN_GAP = 32;
 export const COMMENT_COLUMN_RIGHT_PAD = 16;
-export const COMMENT_MIN_PROSE_WIDTH = 448;
+const COMMENT_MIN_PROSE_WIDTH = 448;
 /** Pane width where lead (48) + comfortable prose (448) + open margin (304) fit side by side. */
-export const COMMENT_MARGIN_FIT_WIDTH = 800;
+export const COMMENT_MARGIN_FIT_WIDTH =
+  48 +
+  COMMENT_MIN_PROSE_WIDTH +
+  COMMENT_COLUMN_GAP +
+  COMMENT_COLUMN_WIDTH +
+  COMMENT_COLUMN_RIGHT_PAD;
 /** Matches Tailwind `@lg` (32rem): below this, an unfolded margin tightens so prose stays readable with zero overflow. */
 export const COMMENT_COLUMN_COMPACT_BREAKPOINT = 512;
 export const COMMENT_FOLDED_MARKER_WIDTH = 28;

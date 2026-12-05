@@ -11,7 +11,6 @@ export type EditorSurfaceFrameProps = {
   toolbarTone?: "default" | "review" | null;
   toolbarTrailing?: ReactNode;
   commentMargin?: CommentMarginState;
-  hasChapterComments?: boolean;
   children: ReactNode;
   textCursor?: boolean;
   scrollClassName?: string;
@@ -26,7 +25,6 @@ export function EditorSurfaceFrame({
   toolbarTone,
   toolbarTrailing,
   commentMargin = "none",
-  hasChapterComments = false,
   children,
   textCursor,
   scrollClassName,
@@ -61,7 +59,6 @@ export function EditorSurfaceFrame({
       <div
         ref={scrollRef}
         data-comments-margin={commentMargin !== "none" ? commentMargin : undefined}
-        data-chapter-comments={hasChapterComments ? "" : undefined}
         className={cn(
           "relative flex min-h-0 flex-1 flex-col overflow-y-auto",
           textCursor && "cursor-text",

@@ -77,10 +77,6 @@ export function useCommentMarginState(
     writePreference("open");
   }, []);
 
-  const foldMargin = useCallback(() => {
-    writePreference("folded");
-  }, []);
-
   const toggleMargin = useCallback(() => {
     if (marginState === "open") {
       writePreference("folded");
@@ -91,9 +87,7 @@ export function useCommentMarginState(
 
   return {
     marginState,
-    paneWidth,
     unfoldMargin,
-    foldMargin,
     toggleMargin,
   };
 }

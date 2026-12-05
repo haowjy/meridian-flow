@@ -636,7 +636,6 @@ function EditorCanvas({
         ) : null
       }
       commentMargin={commentMargin}
-      hasChapterComments={hasChapterComments}
       textCursor={editor !== null}
       scrollRef={scrollRef}
       scrollClassName="meridian-editor main-pane"
