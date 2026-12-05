@@ -673,13 +673,9 @@ function EditorCanvas({
       {editor ? (
         <EditorContent
           editor={editor}
-          className={cn(
-            hasChapterComments
-              ? "flex min-h-48 shrink-0 flex-col"
-              : lead
-                ? "flex min-h-48 flex-1 flex-col"
-                : editorColumnFill,
-          )}
+          className={
+            lead && !hasChapterComments ? "flex min-h-48 flex-1 flex-col" : editorColumnFill
+          }
         />
       ) : (
         <DelayedContentSkeleton />
