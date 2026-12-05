@@ -1,4 +1,5 @@
-import { readSegment } from "@meridian/contracts/protocol";
+import { classifyFiletype, filetypeForPath, readSegment } from "@meridian/contracts/protocol";
+import { arriveMainTab, openBackgroundMainTab } from "@/client/project-shell/main-tabs";
 import {
   type ContextRouteRequest,
   contextRouteRequest,
@@ -29,9 +30,13 @@ export type EditorCommandSnapshot = {
   documentTree: Parameters<typeof resolveLaunchLocator>[0]["tree"];
 };
 export function createEditorDocumentCommand({
+  accountId,
+  projectId,
   read,
   presented,
 }: {
+  accountId: string;
+  projectId: string;
   read: () => EditorCommandSnapshot;
   presented: () => readonly OpenDocument[];
 }): OpenContextRoute {
@@ -61,7 +66,21 @@ export function createEditorDocumentCommand({
         });
         if (options.isCurrent?.() === false) return { kind: "superseded" };
       }
-      const preparedTab = options?.document ? tabAtLocator(options.document, target) : undefined;
+      const preparedTab = options?.document
+        ? tabAtLocator(options.document, target)
+        : tabFromRequest(target);
+      if (options?.background && preparedTab) {
+        if (!navigation.isCurrent(ticket) || options.canCommit?.() === false)
+          return { kind: "superseded" };
+        openBackgroundMainTab(
+          accountId,
+          projectId,
+          { kind: "document", document: preparedTab },
+          options.opener,
+        );
+        options.afterCommit?.();
+        return { kind: "applied" };
+      }
       const itemKey =
         options?.itemKey === null
           ? undefined
@@ -84,6 +103,17 @@ export function createEditorDocumentCommand({
       const commit = () => {
         const focused = target.documentId ?? preparedTab?.documentId;
         if (options?.focus && focused) armEditorFocus(focused);
+      };
+      const afterCommit = () => {
+        if (preparedTab && options?.opener) {
+          arriveMainTab(
+            accountId,
+            projectId,
+            { kind: "document", document: preparedTab },
+            { opener: options.opener },
+          );
+        }
+        options?.afterCommit?.();
       };
       const opensReview = !!next.review && !current.address.review;
       if (
@@ -108,7 +138,7 @@ export function createEditorDocumentCommand({
             : { kind: "superseded" };
         try {
           commit();
-          options?.afterCommit?.();
+          afterCommit();
           return { kind: "applied" };
         } catch (error) {
           return { kind: "failed", error, ticket: navigation.capture(), stage: "workspace-commit" };
@@ -125,7 +155,7 @@ export function createEditorDocumentCommand({
         {
           isCurrent: () => options?.canCommit?.() !== false,
           commit,
-          afterCommit: () => options?.afterCommit?.(),
+          afterCommit,
         },
       );
     } catch (error) {
@@ -189,5 +219,28 @@ function tabAtLocator(tab: OpenDocument, locator: ContextRouteRequest): OpenDocu
     mountAlias,
     path: locator.path,
     name: readSegment(locator.path.slice(locator.path.lastIndexOf("/") + 1)).name,
+  };
+}
+
+function tabFromRequest(locator: ContextRouteRequest): OpenDocument | undefined {
+  if (!locator.documentId || !locator.path) return undefined;
+  const path = locator.path.startsWith("/") ? locator.path : `/${locator.path}`;
+  const filetype = filetypeForPath(path);
+  const classification = classifyFiletype(filetype);
+  if (classification.kind !== "tracked") return undefined;
+  const basename = readSegment(path.slice(path.lastIndexOf("/") + 1)).name;
+  if (locator.scheme === "scratch" && locator.rootThreadId) return undefined;
+  const owner = locator.scheme === "scratch" && locator.workId ? { workId: locator.workId } : {};
+  return {
+    kind: "tracked",
+    documentId: locator.documentId,
+    scheme: locator.scheme,
+    ...(locator.scheme === "space" && locator.mountAlias ? { mountAlias: locator.mountAlias } : {}),
+    ...owner,
+    path,
+    name: basename || locator.documentId,
+    editable: true,
+    filetype,
+    schemaType: classification.schemaType,
   };
 }

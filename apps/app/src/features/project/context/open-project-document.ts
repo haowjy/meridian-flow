@@ -18,11 +18,6 @@ import {
 } from "react";
 import { useAccountId, useProjectStandings } from "@/client/account/account-context";
 import { setDocumentView } from "@/client/project-shell/document-views";
-import {
-  clearPendingMainTabOpener,
-  openBackgroundMainTab,
-  prepareMainTabOpener,
-} from "@/client/project-shell/main-tabs";
 import { openDocumentFromFile } from "@/client/project-shell/open-document-from-file";
 import { contextRouteRequest } from "@/client/project-shell/project-route";
 import { ownerOfSource, useProjectTrees } from "@/client/query/useProjectTrees";
@@ -55,7 +50,7 @@ export type OpenProjectDocumentRequest = {
   fromSidebar?: true;
   replace?: true;
   background?: true;
-  openerDocumentId?: string;
+  opener?: string;
   placeBeside?: () => boolean;
   fallsBack?: true;
   signal?: AbortSignal;
@@ -73,8 +68,6 @@ type NavigationAdapterDependencies = {
   locate(documentId: string): KnownDocumentIdentity | null;
   whenLocatable(signal: AbortSignal): Promise<void>;
   clearPageVersion: (documentId: string) => void;
-  openBackground?: (tab: OpenDocument, openerDocumentId?: string) => void;
-  prepareOpener?: (documentId: string, openerDocumentId: string) => () => void;
   viewUpload(tab: ServerOpenDocument): void;
   refused(outcome: Extract<OpenDocumentOutcome, { kind: "refused" }>, retry: () => void): void;
 };
@@ -120,7 +113,7 @@ export class ProjectDocumentNavigationAdapter {
       fromSidebar,
       replace,
       background,
-      openerDocumentId,
+      opener,
       placeBeside,
       signal,
     }: OpenProjectDocumentRequest,
@@ -163,14 +156,6 @@ export class ProjectDocumentNavigationAdapter {
 
       if (!isCurrent()) return { kind: "cancelled" };
       if (placeBeside?.()) return { kind: "committed", documentId };
-      if (background && this.dependencies.openBackground) {
-        const owner: ContextOwner = identity.rootThreadId
-          ? { rootThreadId: identity.rootThreadId }
-          : { workId: identity.workId ?? workId ?? null };
-        const tab = openDocumentFromFile(identity.scheme, identity.file, owner);
-        this.dependencies.openBackground(tab, openerDocumentId);
-        return { kind: "committed", documentId };
-      }
       if (!this.dependencies.openRoute)
         throw new Error("Opening a project document requires the project route owner");
       const committed = await this.commitFile({
@@ -182,7 +167,8 @@ export class ProjectDocumentNavigationAdapter {
         focus,
         fromSidebar,
         replace,
-        openerDocumentId,
+        background,
+        opener,
         isCurrent,
         canCommit,
       });
@@ -295,7 +281,8 @@ export class ProjectDocumentNavigationAdapter {
     focus?: true;
     fromSidebar?: true;
     replace?: true;
-    openerDocumentId?: string;
+    background?: true;
+    opener?: string;
     isCurrent: () => boolean;
     canCommit: () => boolean;
   }): Promise<CommitResult> {
@@ -309,10 +296,6 @@ export class ProjectDocumentNavigationAdapter {
     this.current = null;
     const mount = parseToolAddress(input.file.uri)?.mount;
     const mountAlias = mount?.kind === "mount" ? mount.alias : undefined;
-    const clearOpener =
-      input.openerDocumentId && input.openerDocumentId !== input.file.documentId
-        ? this.dependencies.prepareOpener?.(input.file.documentId, input.openerDocumentId)
-        : undefined;
     const settlement = await openRoute(
       contextRouteRequest({
         scheme: input.scheme,
@@ -332,11 +315,12 @@ export class ProjectDocumentNavigationAdapter {
           : {}),
         ...(input.focus ? { focus: true as const } : {}),
         ...(input.replace ? { replace: true } : {}),
+        ...(input.background ? { background: true as const } : {}),
+        ...(input.opener ? { opener: input.opener } : {}),
         isCurrent: input.isCurrent,
         canCommit: input.canCommit,
       },
     );
-    if (settlement.kind !== "applied") clearOpener?.();
     return settlement.kind === "failed"
       ? { kind: "failed" }
       : settlement.kind === "applied"
@@ -405,18 +389,6 @@ export function ProjectDocumentNavigationProvider({
             signal.addEventListener("abort", abort, { once: true });
           }),
         clearPageVersion: (documentId) => setDocumentView(accountId, projectId, documentId, null),
-        openBackground: (tab, openerDocumentId) =>
-          openBackgroundMainTab(
-            accountId,
-            projectId,
-            { kind: "document", document: tab },
-            openerDocumentId ? `document:${openerDocumentId}` : undefined,
-          ),
-        prepareOpener: (documentId, openerDocumentId) => {
-          const targetKey = `document:${documentId}`;
-          prepareMainTabOpener(accountId, projectId, targetKey, `document:${openerDocumentId}`);
-          return () => clearPendingMainTabOpener(accountId, projectId, targetKey);
-        },
         viewUpload: setUpload,
         refused: (outcome, retry) =>
           notifyFailure({

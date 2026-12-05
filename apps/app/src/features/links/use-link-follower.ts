@@ -203,15 +203,18 @@ export function useLinkFollower({
         resolution,
         open: (document) => {
           const holderProjectId = resolution.assignment?.projectId;
-          if (document.crossSpace && router && holderProjectId) {
-            const target = document.crossSpace;
+          if (
+            document.crossSpace &&
+            "projectId" in document.crossSpace &&
+            router &&
+            holderProjectId
+          ) {
             const href = projectAddressHref({
-              projectId: "projectId" in target ? target.projectId : holderProjectId,
+              projectId: document.crossSpace.projectId,
               destination: {
                 kind: "document",
                 scheme: "space",
-                path: target.path,
-                ...("alias" in target ? { mountAlias: target.alias } : {}),
+                path: document.crossSpace.path,
               },
             });
             return router.navigate({ href });

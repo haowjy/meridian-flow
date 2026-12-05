@@ -3,7 +3,12 @@ import { ArrowLeft, ArrowRight } from "lucide-react";
 import { useEffect, useRef } from "react";
 import { useAccountId } from "@/client/account/account-context";
 import { useLiveTabs } from "@/client/project-shell/live-tabs";
-import { mainTabKey, useMainTabForward } from "@/client/project-shell/main-tabs";
+import {
+  goBackMainTab,
+  goForwardMainTab,
+  mainTabKey,
+  useMainTabForward,
+} from "@/client/project-shell/main-tabs";
 import {
   goBackSideDocument,
   goForwardSideDocument,
@@ -13,7 +18,7 @@ import { IconButton } from "@/components/ui/icon-button";
 import { onApplePlatform, shortcutLabel } from "@/features/editor/chrome/shortcut-label";
 import { toolbarControlClass } from "@/features/editor/surfaces/toolbar/ToolbarButton";
 import type { OpenContextRoute } from "../routing/ProjectNavigationContext";
-import { useMainTabCommands } from "./MainTabStrip";
+import { useOpenInMain } from "../routing/use-open-document-in-editor";
 
 export function TabHistoryButtons({
   projectId,
@@ -28,8 +33,8 @@ export function TabHistoryButtons({
 }) {
   const accountId = useAccountId();
   const { tabs } = useLiveTabs().lanes.document;
-  const forward = useMainTabForward(accountId, projectId, "document");
-  const commands = useMainTabCommands({ projectId, kind: "document", open, mainKey });
+  const forward = useMainTabForward(accountId, projectId);
+  const openInMain = useOpenInMain(projectId, open);
 
   const currentTab = tabs.find((tab) => mainTabKey(tab) === mainKey);
   const openerKey = currentTab?.opener;
@@ -42,8 +47,14 @@ export function TabHistoryButtons({
       canGoBack={canGoBack}
       canGoForward={canGoForward}
       backDisabledReason={t`No earlier tab to return to.`}
-      onBack={commands.goBack}
-      onForward={commands.goForward}
+      onBack={() => {
+        const opener = goBackMainTab(accountId, projectId, mainKey, tabs);
+        if (opener) void openInMain(opener.document, { replace: true });
+      }}
+      onForward={() => {
+        const reopened = goForwardMainTab(accountId, projectId);
+        if (reopened) void openInMain(reopened.document, { replace: true });
+      }}
     />
   );
 }
@@ -90,10 +101,14 @@ function HistoryButtons({
         : event.ctrlKey && !event.metaKey;
       if (!mod || event.altKey || event.shiftKey) return;
       if (event.key !== "[" && event.key !== "]") return;
-      event.preventDefault();
+      if (isTextFieldOutsideEditor(event.target)) return;
       if (event.key === "[") {
-        if (latest.current.canGoBack) latest.current.onBack();
-      } else if (latest.current.canGoForward) {
+        if (!latest.current.canGoBack) return;
+        event.preventDefault();
+        latest.current.onBack();
+      } else {
+        if (!latest.current.canGoForward) return;
+        event.preventDefault();
         latest.current.onForward();
       }
     }
@@ -127,6 +142,12 @@ function HistoryButtons({
       </HistoryButton>
     </>
   );
+}
+
+function isTextFieldOutsideEditor(target: EventTarget | null): boolean {
+  if (!(target instanceof HTMLElement)) return false;
+  if (target.closest(".meridian-editor")) return false;
+  return target.tagName === "INPUT" || target.tagName === "TEXTAREA" || target.isContentEditable;
 }
 
 function HistoryButton({

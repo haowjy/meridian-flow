@@ -1,6 +1,7 @@
 import { visibleMountedPath } from "@meridian/contracts/address";
 import type { Editor } from "@tiptap/core";
 import { useCallback, useEffect, useMemo } from "react";
+import { documentTabKey } from "@/client/project-shell/main-tabs";
 import { contextRouteRequest } from "@/client/project-shell/project-route";
 import type { OpenDocumentOutcome } from "@/client/stores";
 import {
@@ -39,16 +40,28 @@ export function useEditorLinkDestination(openerDocumentId?: string): LinkDestina
       document: LinkDocumentRef,
       placeBeside?: () => boolean,
     ): Promise<OpenDocumentOutcome> => {
-      if (mountAlias && document.spacePath && openRoute) {
-        const path = document.spacePath.replace(/^\/+/, "");
+      const targetMountAlias =
+        document.crossSpace && "alias" in document.crossSpace
+          ? document.crossSpace.alias
+          : mountAlias;
+      const targetMountPath =
+        document.crossSpace && "alias" in document.crossSpace
+          ? document.crossSpace.path
+          : document.spacePath;
+      if (targetMountAlias && targetMountPath && openRoute) {
+        const path = targetMountPath.replace(/^\/+/, "");
         if (!visibleMountedPath(path)) return { kind: "refused", reason: "gone" };
         const result = await openRoute(
           contextRouteRequest({
             scheme: "space",
-            mountAlias,
+            mountAlias: targetMountAlias,
             path,
             documentId: document.documentId,
           }),
+          {
+            ...(document.background ? { background: true as const } : {}),
+            ...(document.opener ? { opener: document.opener } : {}),
+          },
         );
         if (result.kind === "applied")
           return { kind: "committed", documentId: document.documentId };
@@ -61,16 +74,17 @@ export function useEditorLinkDestination(openerDocumentId?: string): LinkDestina
         ...(document.trashed ? { trashed: true as const } : {}),
         ...(document.focus ? { focus: true as const } : {}),
         ...(document.background ? { background: true as const } : {}),
-        ...(openerDocumentId ? { openerDocumentId } : {}),
+        ...(document.opener ? { opener: document.opener } : {}),
         workId: workId ?? undefined,
       });
     },
-    [mountAlias, openDocument, openRoute, openerDocumentId, workId],
+    [mountAlias, openDocument, openRoute, workId],
   );
   const place = useLinkPlacement(projectId, draftId ?? null);
+  const opener = openerDocumentId ? documentTabKey(openerDocumentId) : undefined;
   return useCallback<LinkDestination>(
-    (document) => place(document, openLive, workId),
-    [place, openLive, workId],
+    (document) => place(opener ? { ...document, opener } : document, openLive, workId),
+    [place, openLive, workId, opener],
   );
 }
 

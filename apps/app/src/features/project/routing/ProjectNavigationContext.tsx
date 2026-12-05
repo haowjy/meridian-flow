@@ -19,6 +19,8 @@ export type OpenContextOptions = {
   changeId?: string;
   isCurrent?: () => boolean;
   canCommit?: () => boolean;
+  opener?: string;
+  background?: true;
 };
 
 export type OpenContextRoute = (

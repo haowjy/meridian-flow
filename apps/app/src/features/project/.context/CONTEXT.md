@@ -26,19 +26,18 @@ editor. Change grid area instead; a swap animates a transform on the new
 layout, not the grid columns, which would reflow prose every frame.
 
 The main pane’s browser address leads; tabs and the side pane’s saved item for
-each kind follow it. A document tab opened from an editor link remembers its opener
-tab; Cmd/Ctrl-click opens it in the background after earlier siblings from the same
-opener. Back closes a link-opened tab and returns to its opener, remembering that one
-closed tab for Forward until any other navigation clears it. In Chat mode, the side
-panel has no tabs, so its document slot keeps a session-scoped Back/Forward history
-list (entries plus index); following a link or picking a document from the side
-picker or Browse files appends to it and drops any forward entries, while Browse
-files hides the document without clearing history and main taking a different
-document in Write mode resets it. Closing the current tab
-prefers its opener if still open, then its right neighbor, then its left, then the
-lane's empty page. A deleted document's address can stay visible without a tab record.
-While pointer-closing tabs, hold their width until the pointer leaves, so the next
-close button stays under it.
+each kind follow it. Browser Back and Forward follow the URL history and may reopen
+a closed tab. Editor toolbar Back and Forward (`Mod+[` / `Mod+]`) are separate: in
+Write mode, a document tab opened from an editor link remembers its opener tab
+(Cmd/Ctrl-click opens it in the background after earlier siblings from the same
+opener), and Back closes that tab back to its opener while remembering it for
+Forward until any other navigation clears it; in Chat mode, the tabless side
+document keeps its own Back/Forward history (see [pane placement](pane-state-machine.md)).
+In both panes, Back survives a reload and Forward stays in memory only. Closing the
+current tab prefers its opener if still open, then its right neighbor, then its left,
+then the lane's empty page. A deleted document's address can stay visible without a
+tab record. While pointer-closing tabs, hold their width until the pointer leaves,
+so the next close button stays under it.
 Recents and tabs are options in the side picker, never fallbacks for an empty
 side slot.
 

@@ -31,6 +31,8 @@ export type ItemLaunchTarget = {
   focus?: { id: string };
   made?: true;
   replace?: true;
+  background?: true;
+  opener?: string;
 };
 
 type EditorReviewCommand = (target: ItemLaunchTarget) => Promise<void>;
@@ -99,6 +101,8 @@ export function ReviewLaunchProvider({
               review: target.review,
               changeId: target.review ? target.focus?.id : undefined,
               ...(target.made ? { focus: true as const } : {}),
+              ...(target.background ? { background: true as const } : {}),
+              ...(target.opener ? { opener: target.opener } : {}),
               canCommit: () => sequence.current === launch,
               afterCommit: pin,
             },
@@ -106,7 +110,8 @@ export function ReviewLaunchProvider({
           reportRouteSettlement(projectId, target, result.kind, attempt + 1);
           if (result.kind === "failed") throw result.error;
           if (result.kind === "applied") {
-            await whenEditorMounted(target.documentId, AbortSignal.timeout(5_000));
+            if (!target.background)
+              await whenEditorMounted(target.documentId, AbortSignal.timeout(5_000));
             return;
           }
           if (result.kind !== "superseded" || sequence.current !== launch) return;
@@ -255,6 +260,8 @@ export function useLinkPlacement(projectId: string | null, draftId: string | nul
           documentId: document.documentId,
           ...document.review,
           draftOnly: true,
+          ...(document.background ? { background: true as const } : {}),
+          ...(document.opener ? { opener: document.opener } : {}),
         });
       if (document.trashed) return live(document);
       const drafted = draftId ? fileForDocument(document.documentId) : null;
@@ -266,6 +273,8 @@ export function useLinkPlacement(projectId: string | null, draftId: string | nul
           contextLocation: drafted.contextLocation,
           documentName: drafted.documentName ?? undefined,
           draftOnly: drafted.draftOnly,
+          ...(document.background ? { background: true as const } : {}),
+          ...(document.opener ? { opener: document.opener } : {}),
         });
       const placed = {
         kind: "document",

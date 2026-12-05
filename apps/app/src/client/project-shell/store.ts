@@ -70,6 +70,19 @@ function sideDocumentHistoryRecord(accountId: string, projectId: string) {
   );
 }
 
+function sideDocumentSeedRecord(accountId: string, projectId: string) {
+  return browserRecord<ShownDocument>(
+    "local",
+    {
+      key: `meridian:side-document-seed:v1:${accountId}:${projectId}`,
+      version: 1,
+      accountId,
+      scope: projectId,
+    },
+    parseShownDocument,
+  );
+}
+
 const sideDocumentHistoryCache = new Map<string, SideDocumentHistory>();
 
 function currentDocumentOf(history: SideDocumentHistory): ShownDocument | null {
@@ -96,7 +109,7 @@ function readSideDocumentHistory(accountId: string, projectId: string): SideDocu
     sideDocumentHistoryCache.set(key, stored);
     return stored;
   }
-  const seeded = decodeDocument(readRememberedId("document", accountId, projectId));
+  const seeded = sideDocumentSeedRecord(accountId, projectId).read() ?? null;
   const initial: SideDocumentHistory = seeded
     ? { entries: [seeded], index: 0, showing: true }
     : EMPTY_SIDE_HISTORY;
@@ -111,36 +124,14 @@ function writeSideDocumentHistory(
 ): void {
   const key = recordKey(accountId, projectId);
   sideDocumentHistoryCache.set(key, next);
-  sideDocumentHistoryRecord(accountId, projectId).write(next.entries.length > 0 ? next : undefined);
-  const current = currentDocumentOf(next);
-  writeRememberedId("document", accountId, projectId, current ? encodeDocument(current) : null);
+  // Forward stays in memory only (matching main tabs); Back survives reload.
+  const persisted: SideDocumentHistory | undefined =
+    next.entries.length > 0 && next.index >= 0
+      ? { entries: next.entries.slice(0, next.index + 1), index: next.index, showing: next.showing }
+      : undefined;
+  sideDocumentHistoryRecord(accountId, projectId).write(persisted);
+  sideDocumentSeedRecord(accountId, projectId).write(currentDocumentOf(next) ?? undefined);
   notify(accountId, projectId);
-}
-
-function encodeDocument(document: ShownDocument): string {
-  const query = new URLSearchParams();
-  if (document.workId) query.set("work", document.workId);
-  if (document.review) query.set("review", document.review);
-  if (document.review && document.changeId) query.set("change", document.changeId);
-  const rest = query.toString();
-  return rest ? `${document.documentId}?${rest}` : document.documentId;
-}
-
-function decodeDocument(stored: string | null): ShownDocument | null {
-  if (!stored) return null;
-  const at = stored.indexOf("?");
-  const documentId = at < 0 ? stored : stored.slice(0, at);
-  if (!documentId) return null;
-  const query = new URLSearchParams(at < 0 ? "" : stored.slice(at + 1));
-  const workId = query.get("work");
-  const review = query.get("review");
-  const changeId = review ? query.get("change") : null;
-  return {
-    documentId,
-    ...(workId ? { workId } : {}),
-    ...(review ? { review } : {}),
-    ...(changeId ? { changeId } : {}),
-  };
 }
 
 const listeners = new Map<string, Set<() => void>>();
@@ -223,7 +214,7 @@ export function writeShownWorkDraft(
   notify(accountId, projectId);
 }
 
-export function writeLastShownDocument(
+export function resetSideDocument(
   accountId: string,
   projectId: string,
   document: ShownDocument | null,

@@ -23,7 +23,8 @@ with placement code.
   arrival writes its kind's slot (none on an empty page); a pick or link into the side writes the other. **The side shows the slot of the kind
   main is not.** That is the whole of "the side takes what main left": a change of kind needs no
   swap step, because the slot of the kind main left already holds main's last item. The document
-  slot also holds the side panel's session-scoped Back/Forward history (`entries`, `index`, `showing`).
+  slot also holds the side panel's Back/Forward history (Back persists for the session; Forward stays
+  in memory).
 - **current document**, **current chat**: the last item of each kind main showed, which is each
   lane's selected tab. A slot is not a current item: the side's pick fills a slot, not a lane.
 - **mode** (Write | Chat) is not stored: it is the kind of main's item. Main keeps tabs per kind
@@ -164,10 +165,11 @@ stateDiagram-v2
 
 ## Side document history
 
-In Chat mode the side editor has no tabs, so the document slot keeps a session-scoped history list
-(`entries`, `index`, `showing`). Navigating from the middle drops forward entries; Browse files
-or a folder link sets `showing = false` without clearing history so the next pick joins it. When
-Write mode's main pane arrives at a different document (or Recently opened), the history resets.
+In Chat mode the side editor has no tabs, so the document slot keeps a Back/Forward history.
+Back persists for the session and Forward stays in memory, matching main tabs. Navigating from
+the middle drops forward entries; Browse files or a folder link hides the document without
+clearing history so the next pick joins it. When Write mode's main pane arrives at a different
+document (or Recently opened), the history resets.
 
 ```mermaid
 stateDiagram-v2

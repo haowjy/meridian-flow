@@ -18,6 +18,7 @@ export type LinkDocumentRef = {
   trashed?: true;
   focus?: true;
   background?: true;
+  opener?: string;
   spacePath?: string;
   crossSpace?: { alias: string; path: string } | { projectId: string; path: string };
   review?: {

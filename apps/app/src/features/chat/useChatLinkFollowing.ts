@@ -43,8 +43,10 @@
  * dashed at once.
  */
 
+import { visibleMountedPath } from "@meridian/contracts/address";
 import type { Thread, Work } from "@meridian/contracts/protocol";
 import { type ComponentProps, useCallback, useMemo, useState } from "react";
+import { contextRouteRequest } from "@/client/project-shell/project-route";
 
 import { useTopChat } from "@/client/query/useTopChat";
 import { useWorks } from "@/client/query/useWorks";
@@ -60,6 +62,7 @@ import {
 } from "@/features/links";
 import { useOpenProjectDocument } from "@/features/project/context/open-project-document";
 import { useLinkPlacement } from "@/features/project/review-launch";
+import { useOpenContextRoute } from "@/features/project/routing/ProjectNavigationContext";
 import { useOptionalOpenProjectFolder } from "@/features/project/side/SideView";
 import type { TranscriptLinkNavigation } from "@/rich-content/TranscriptReference";
 import { type ChatDoors, type ContextPassageAnchor, useChatDoors } from "./ChatContextNavigation";
@@ -153,15 +156,34 @@ export function useChatLinkFollowing({
   );
 
   const openReferenceDocument = useOpenProjectDocument(projectId);
+  const openRoute = useOpenContextRoute();
   const openLive = useCallback(
-    (document: LinkDocumentRef, placeBeside?: () => boolean) =>
-      openReferenceDocument({
+    async (document: LinkDocumentRef, placeBeside?: () => boolean) => {
+      if (document.crossSpace && "alias" in document.crossSpace && openRoute) {
+        const path = document.crossSpace.path.replace(/^\/+/, "");
+        if (!visibleMountedPath(path)) return { kind: "refused" as const, reason: "gone" as const };
+        const result = await openRoute(
+          contextRouteRequest({
+            scheme: "space",
+            mountAlias: document.crossSpace.alias,
+            path,
+            documentId: document.documentId,
+          }),
+        );
+        if (result.kind === "applied")
+          return { kind: "committed" as const, documentId: document.documentId };
+        if (result.kind === "failed")
+          return { kind: "refused" as const, reason: "lookup-failed" as const };
+        return { kind: "cancelled" as const };
+      }
+      return openReferenceDocument({
         documentId: document.documentId,
         placeBeside,
         ...(document.trashed ? { trashed: true as const } : {}),
         ...(document.focus ? { focus: true as const } : {}),
-      }),
-    [openReferenceDocument],
+      });
+    },
+    [openReferenceDocument, openRoute],
   );
   const place = useLinkPlacement(projectId, draftId);
   const linkWorkId = activeWork?.id ?? null;

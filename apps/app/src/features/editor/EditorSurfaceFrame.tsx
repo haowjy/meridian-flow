@@ -42,14 +42,16 @@ export function EditorSurfaceFrame({
         <div
           className={cn(
             "flex min-h-8 shrink-0 items-center gap-1 px-3 coarse:min-h-11",
+            !toolbar && !toolbarHeld && "has-[[data-leading-slot]:empty]:hidden",
             toolbarHeld && toolbarTone === "review" && "bg-review",
           )}
         >
-          {toolbarLeading ? (
-            <div className="flex shrink-0 items-center gap-0.5">{toolbarLeading}</div>
-          ) : null}
+          {toolbarLeading}
           {toolbarLeading && (toolbar || toolbarHeld) ? (
-            <span className="mx-0.5 h-3.5 w-px shrink-0 bg-border-subtle" aria-hidden />
+            <span
+              className="mx-0.5 h-3.5 w-px shrink-0 bg-border-subtle peer-empty:hidden"
+              aria-hidden
+            />
           ) : null}
           {toolbarHeld ? (
             <div className="flex h-full min-w-0 flex-1 items-center">{toolbarHeld}</div>

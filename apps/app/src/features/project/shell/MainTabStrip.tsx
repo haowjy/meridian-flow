@@ -19,8 +19,6 @@ import { useLiveTabs } from "@/client/project-shell/live-tabs";
 import {
   closeAllMainTabs,
   closeMainTab,
-  goBackMainTab,
-  goForwardMainTab,
   type MainTab,
   type MainTabKind,
   mainTabKey,
@@ -103,14 +101,6 @@ export function useMainTabCommands({
     closeMain: () => {
       const { tabs, selected } = lane;
       show(tabs.find((tab) => mainTabKey(tab) === selected) ?? tabs.at(-1) ?? null);
-    },
-    goBack: () => {
-      const opener = goBackMainTab(accountId, projectId, kind, mainKey, lane.tabs);
-      if (opener) select(opener, { replace: true });
-    },
-    goForward: () => {
-      const reopened = goForwardMainTab(accountId, projectId, kind);
-      if (reopened) select(reopened, { replace: true });
     },
   };
 }
