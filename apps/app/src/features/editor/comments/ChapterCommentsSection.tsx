@@ -11,7 +11,7 @@ import { FoldToggle } from "@/components/ui/fold-toggle";
 import { IconButton } from "@/components/ui/icon-button";
 import { initialsFromName } from "@/features/account/initials";
 import { cn } from "@/lib/utils";
-import { editorProseHorizontalInset, editorProseScrollPastEnd } from "../editor-column";
+import { editorProseHorizontalInset } from "../editor-column";
 import { CommentThreadCard } from "./CommentThreadCard";
 
 export type ChapterCommentsHandle = {
@@ -95,11 +95,7 @@ export function ChapterCommentsSection({
       ref={sectionRef}
       data-chapter-comments-section=""
       aria-label={documentName ? t`Comments on ${documentName}` : t`Comments on this chapter`}
-      className={cn(
-        "shrink-0 cursor-default",
-        editorProseHorizontalInset,
-        editorProseScrollPastEnd,
-      )}
+      className={cn("shrink-0 cursor-default", editorProseHorizontalInset, "pb-16")}
     >
       <div className="flex flex-col gap-3 border-t border-border-subtle pt-6">
         <h2 className="text-xs font-medium text-muted-foreground">

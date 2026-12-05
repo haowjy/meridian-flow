@@ -115,9 +115,12 @@ export const editorProseHorizontalInset = cn(
  * must land in the editor. Percentage `min-h-full` alone breaks here: a
  * min-height-driven parent is not a definite height, so the child's
  * percentage resolves to auto and the prose node collapses to its content.
- * Definite flex heights (`flex-1` down the chain) are what make it resolve.
+ * Definite flex heights (a flexed item down the chain) are what make it resolve.
+ * Basis `auto` and no shrink keep it at least as tall as its content: with
+ * `flex-1` (basis 0) a long chapter overflowed the box and the chapter comments
+ * section below drew over the text.
  */
-export const editorColumnFill = "flex min-h-full flex-1 flex-col";
+export const editorColumnFill = "flex min-h-full flex-[1_0_auto] flex-col";
 
 export const editorProseScrollPastEnd = "pb-[50vh]";
 
@@ -140,7 +143,6 @@ export function editorProseClass(toolbar: "docked" | "none"): string {
     "prose-tokens document-prose min-h-full shrink-0",
     editorProseHorizontalInset,
     editorProseScrollPastEnd,
-    "[[data-chapter-comments]_&]:min-h-48 [[data-chapter-comments]_&]:pb-12",
     toolbar === "docked" ? "pt-5" : "pt-6 md:pt-8",
   );
 }
