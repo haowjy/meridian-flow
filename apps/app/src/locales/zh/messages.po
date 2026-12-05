@@ -841,7 +841,7 @@ msgstr "表格至少保留一行。"
 
 #: src/features/project/work/WorkCollection.tsx
 msgid "A Work groups the chats and drafts for one piece of writing."
-msgstr "一个工作把同一篇写作的对话和草稿归在一起。"
+msgstr "一个工作项把同一篇写作的对话和草稿归在一起。"
 
 #: src/features/export/ExportProjectDialog.tsx
 msgid "A ZIP of Markdown files and folders from this space."
@@ -918,7 +918,7 @@ msgstr "有效链接"
 
 #: src/features/chat/composer/work-controls/WorkPickerPanel.tsx
 msgid "Active Work"
-msgstr "当前工作"
+msgstr "当前工作项"
 
 #: src/features/chat/composer/placeholders.ts
 msgid "Actually…"
@@ -942,7 +942,7 @@ msgstr "添加连接"
 
 #: src/features/project/work/WorkGoal.tsx
 msgid "Add a goal for this Work"
-msgstr "为此工作添加目标"
+msgstr "为此工作项添加目标"
 
 #: src/features/agents/definition/AgentToolsField.tsx
 msgid "Add a rule for"
@@ -1280,7 +1280,7 @@ msgstr "已归档"
 
 #: src/features/chat/work-receipt-copy.ts
 msgid "Archived Work {name}"
-msgstr "已归档工作 {name}"
+msgstr "已归档工作项 {name}"
 
 #: src/features/agents/definition/AgentToolsField.tsx
 msgid "Ask"
@@ -1371,7 +1371,7 @@ msgstr "返回智能体"
 
 #: src/features/project/work/ManageWorksDialog.tsx
 msgid "Back to all Works"
-msgstr "返回所有工作"
+msgstr "返回所有工作项"
 
 #: src/features/billing/BillingPage.tsx
 msgid "Back to workspace"
@@ -1690,11 +1690,11 @@ msgstr "更改工具"
 #: src/features/chat/composer/work-controls/WorkPickerPanel.tsx
 #: src/features/chat/ComposerWorkControl.tsx
 msgid "Change work for this chat"
-msgstr "更改此对话的工作"
+msgstr "更改此对话的工作项"
 
 #: src/features/chat/ComposerWorkControl.tsx
 msgid "Change work for this chat, currently {name}"
-msgstr "更改此对话的工作，当前为 {name}"
+msgstr "更改此对话的工作项，当前为 {name}"
 
 #: src/features/agents/PackageChanges.tsx
 #: src/features/agents/PackageDetailsDialog.tsx
@@ -1708,7 +1708,7 @@ msgstr "已更改"
 
 #: src/features/chat/TurnEditsReceipt.tsx
 msgid "Changed {count} Works"
-msgstr "更改了 {count} 个工作"
+msgstr "更改了 {count} 个工作项"
 
 #: src/features/chat/TurnEditsReceipt.tsx
 msgid "Changed {what}"
@@ -1716,7 +1716,7 @@ msgstr "更改了{what}"
 
 #: src/features/chat/TurnEditsReceipt.tsx
 msgid "Changed 1 Work"
-msgstr "更改了 1 个工作"
+msgstr "更改了 1 个工作项"
 
 #: src/features/chat/command-descriptor.ts
 msgid "Changed the position of {source}"
@@ -1804,7 +1804,7 @@ msgstr "对话"
 
 #: src/features/chat/ThreadSwitcherPopover.tsx
 msgid "Chats without a Work"
-msgstr "未关联工作的对话"
+msgstr "未关联工作项的对话"
 
 #: src/features/import/import-presentation.ts
 msgid "Check your connection."
@@ -1816,7 +1816,7 @@ msgstr "复选框"
 
 #: src/features/chat/command-descriptor.ts
 msgid "Checked Work"
-msgstr "已检查工作"
+msgstr "已检查工作项"
 
 #: src/features/chat/mcp-renderers.tsx
 msgid "Checking {name}…"
@@ -1840,7 +1840,7 @@ msgstr "正在检查其响应…"
 
 #: src/features/chat/command-descriptor.ts
 msgid "Checking Work…"
-msgstr "正在检查工作…"
+msgstr "正在检查工作项…"
 
 #: src/features/agents/AgentImportDialog.tsx
 #: src/features/connections/ConnectionRow.tsx
@@ -1882,11 +1882,11 @@ msgstr "选择要导入的内容及导入位置"
 
 #: src/features/project/chat/NewThreadComposerToolbar.tsx
 msgid "Choose Work for new chat"
-msgstr "为新对话选择工作"
+msgstr "为新对话选择工作项"
 
 #: src/features/project/chat/NewThreadComposerToolbar.tsx
 msgid "Choose Work for new chat, currently {name}"
-msgstr "为新对话选择工作，当前为 {name}"
+msgstr "为新对话选择工作项，当前为 {name}"
 
 #: src/features/agents/PackageDetailsDialog.tsx
 msgid "Chosen import"
@@ -2241,7 +2241,7 @@ msgstr "无法恢复。"
 
 #: src/features/chat/ComposerWorkControl.tsx
 msgid "Couldn't change Work"
-msgstr "无法更改工作"
+msgstr "无法更改工作项"
 
 #: src/features/chat/ask/AskTakeover.tsx
 msgid "Couldn't check how this question ended."
@@ -2249,7 +2249,7 @@ msgstr "无法确认这个问题的结果。"
 
 #: src/features/chat/command-descriptor.ts
 msgid "Couldn't check Work"
-msgstr "无法检查工作"
+msgstr "无法检查工作项"
 
 #: src/features/account/SettingsDialog.tsx
 msgid "Couldn’t confirm this preference saved."
@@ -2272,7 +2272,7 @@ msgstr "无法创建"
 
 #: src/features/chat/command-descriptor.ts
 msgid "Couldn't create a Work"
-msgstr "无法创建工作"
+msgstr "无法创建工作项"
 
 #: src/features/project/sharing/ShareSpaceDialog.tsx
 msgid "Couldn't create invite"
@@ -2292,7 +2292,7 @@ msgstr "无法创建此分叉。"
 
 #: src/features/project/work/WorkCreationDestination.tsx
 msgid "Couldn’t create this Work."
-msgstr "无法创建工作。"
+msgstr "无法创建工作项。"
 
 #: src/features/chat/command-descriptor.ts
 #: src/features/project/shell/sidebar/ChatsBody.tsx
@@ -2309,7 +2309,7 @@ msgstr "无法删除回收站中的部分项目"
 
 #: src/features/chat/command-descriptor.ts
 msgid "Couldn't delete that Work"
-msgstr "无法删除该工作"
+msgstr "无法删除该工作项"
 
 #: src/features/project/shell/sidebar/TrashSource.tsx
 msgid "Couldn't delete Trash items"
@@ -2509,7 +2509,7 @@ msgstr "无法加载此对话的运行配置。"
 
 #: src/features/chat/composer/work-controls/WorkPickerPanel.tsx
 msgid "Couldn't load Works."
-msgstr "无法加载工作。"
+msgstr "无法加载工作项。"
 
 #: src/features/connections/ConnectionsSection.tsx
 msgid "Couldn't load your connections."
@@ -2648,7 +2648,7 @@ msgstr "无法重命名此对话"
 
 #: src/features/project/work/WorkTitles.tsx
 msgid "Couldn’t rename this Work"
-msgstr "无法重命名此工作"
+msgstr "无法重命名此工作项"
 
 #: src/features/chat/command-descriptor.ts
 #: src/features/project/shell/sidebar/ChatsBody.tsx
@@ -2669,7 +2669,7 @@ msgstr "无法恢复文件"
 
 #: src/features/project/work/WorkCommandFailureRow.tsx
 msgid "Couldn’t restore this Work"
-msgstr "无法恢复此工作"
+msgstr "无法恢复此工作项"
 
 #: src/features/chat/chat-card-copy.ts
 msgid "Couldn't retry"
@@ -2716,7 +2716,7 @@ msgstr "无法保存目标"
 
 #: src/features/project/work/WorkCommandFailureRow.tsx
 msgid "Couldn’t save this change to the Work"
-msgstr "无法将此更改保存到工作"
+msgstr "无法将此更改保存到工作项"
 
 #: src/features/project/context/use-identity-commit.ts
 msgid "Couldn't save this document's home"
@@ -2801,7 +2801,7 @@ msgstr "无法切换到草稿模式。"
 
 #: src/features/chat/command-descriptor.ts
 msgid "Couldn't switch Work"
-msgstr "无法切换工作"
+msgstr "无法切换工作项"
 
 #: src/features/agents/take-upstream-file.ts
 msgid "Couldn't take upstream's version"
@@ -2841,7 +2841,7 @@ msgstr "无法更新角色"
 
 #: src/features/chat/command-descriptor.ts
 msgid "Couldn't update that Work"
-msgstr "无法更新该工作"
+msgstr "无法更新该工作项"
 
 #: src/client/api/upload-request.ts
 #: src/core/editor/file-drop/file-drop-door.ts
@@ -2871,7 +2871,7 @@ msgstr "创建空间"
 
 #: src/features/project/work/ManageWorksDialog.tsx
 msgid "Create a Work"
-msgstr "创建工作"
+msgstr "创建工作项"
 
 #: src/features/outputs/OutputLinksTab.tsx
 msgid "Create access link"
@@ -2896,7 +2896,7 @@ msgstr "创建空间"
 
 #: src/features/project/work/ManageWorksDialog.tsx
 msgid "Create Work"
-msgstr "创建工作"
+msgstr "创建工作项"
 
 #: src/features/home/ProjectLibrary.tsx
 msgid "Create your first space"
@@ -2908,7 +2908,7 @@ msgstr "已创建"
 
 #: src/features/chat/command-descriptor.ts
 msgid "Created a Work"
-msgstr "已创建工作"
+msgstr "已创建工作项"
 
 #: src/features/chat/command-descriptor.ts
 msgid "Created file"
@@ -2916,7 +2916,7 @@ msgstr "已创建文件"
 
 #: src/features/chat/work-receipt-copy.ts
 msgid "Created Work {name}"
-msgstr "已创建工作 {name}"
+msgstr "已创建工作项 {name}"
 
 #: src/features/project/work/WorkCollection.tsx
 #: src/features/project/work/WorkCreationDestination.tsx
@@ -2925,7 +2925,7 @@ msgstr "正在创建"
 
 #: src/features/chat/command-descriptor.ts
 msgid "Creating a Work…"
-msgstr "正在创建工作…"
+msgstr "正在创建工作项…"
 
 #: src/features/project/ProjectCreationNotice.tsx
 msgid "Creating space…"
@@ -2955,7 +2955,7 @@ msgstr "当前套餐"
 
 #: src/features/chat/composer/work-controls/WorkPickerPanel.tsx
 msgid "Current Work for this chat."
-msgstr "此对话当前的工作。"
+msgstr "此对话当前的工作项。"
 
 #: src/features/billing/ExtraUsagePicker.tsx
 msgid "Custom amount (USD)"
@@ -3012,7 +3012,7 @@ msgstr "删除表格"
 
 #: src/features/project/work/WorkActionsMenu.tsx
 msgid "Delete Work"
-msgstr "删除工作"
+msgstr "删除工作项"
 
 #: src/features/agents/PackageChanges.tsx
 #: src/features/agents/PackageDetailsDialog.tsx
@@ -3034,7 +3034,7 @@ msgstr "已删除文档"
 
 #: src/features/chat/command-descriptor.ts
 msgid "Deleted a Work"
-msgstr "已删除工作"
+msgstr "已删除工作项"
 
 #: src/features/project/shell/sidebar/TrashSource.tsx
 msgid "Deleted from {location}"
@@ -3095,11 +3095,11 @@ msgstr "刚刚删除"
 
 #: src/features/chat/work-receipt-copy.ts
 msgid "Deleted Work {name}"
-msgstr "已删除工作 {name}"
+msgstr "已删除工作项 {name}"
 
 #: src/features/project/work/DeletedWorkList.tsx
 msgid "Deleted Work can be restored."
-msgstr "已删除的工作可以恢复。"
+msgstr "已删除的工作项可以恢复。"
 
 #: src/features/editor/DocumentVersionMenu.tsx
 msgid "Deletes this document"
@@ -3111,7 +3111,7 @@ msgstr "正在删除"
 
 #: src/features/chat/command-descriptor.ts
 msgid "Deleting a Work…"
-msgstr "正在删除工作…"
+msgstr "正在删除工作项…"
 
 #: src/features/project/shell/sidebar/TrashSource.tsx
 msgid "Deleting…"
@@ -3647,7 +3647,7 @@ msgstr "文件"
 
 #: src/features/export/ExportProjectDialog.tsx
 msgid "Files attached in chat, grouped by Work."
-msgstr "对话中附加的文件，按工作分组。"
+msgstr "对话中附加的文件，按工作项分组。"
 
 #: src/features/chat/ChatFilesMenu.tsx
 msgid "Files can't be dropped into Uploads"
@@ -4005,7 +4005,7 @@ msgstr "在回收站文件夹中。"
 
 #: src/features/export/ExportProjectDialog.tsx
 msgid "Include Scratch"
-msgstr "包含速记"
+msgstr "包含便笺"
 
 #: src/features/export/ExportProjectDialog.tsx
 msgid "Include Uploads"
@@ -4418,7 +4418,7 @@ msgstr "正在加载回收站…"
 #: src/features/project/shell/sidebar/WorkScopePicker.tsx
 #: src/features/project/work/WorkCollection.tsx
 msgid "Loading Works…"
-msgstr "正在加载工作…"
+msgstr "正在加载工作项…"
 
 #: src/features/agents/AgentFileDialog.tsx
 #: src/features/agents/SavedDiffDialog.tsx
@@ -4490,15 +4490,15 @@ msgstr "管理或取消套餐"
 
 #: src/features/project/work/ManageWorksDialog.tsx
 msgid "Manage Works"
-msgstr "管理工作"
+msgstr "管理工作项"
 
 #: src/features/project/work/ManageWorksDialog.tsx
 msgid "Manage Works and review their changes"
-msgstr "管理工作并审阅其中的更改"
+msgstr "管理工作项并审阅其中的更改"
 
 #: src/features/project/shell/sidebar/WorkScopePicker.tsx
 msgid "Manage Works…"
-msgstr "管理工作…"
+msgstr "管理工作项…"
 
 #: src/features/agents/definition/DefinitionViewToggle.tsx
 #: src/features/chat/chat-upload-display.ts
@@ -4763,7 +4763,7 @@ msgstr "名称为必填项"
 
 #: src/features/project/work/ManageWorksDialog.tsx
 msgid "Name this Work"
-msgstr "为此工作命名"
+msgstr "为此工作项命名"
 
 #: src/features/home/NewProjectView.tsx
 msgid "Name your space"
@@ -4878,7 +4878,7 @@ msgstr "新令牌"
 
 #: src/features/project/work/WorkCollection.tsx
 msgid "New Work"
-msgstr "新建工作"
+msgstr "新建工作项"
 
 #: src/features/chat/ask/AskTakeover.tsx
 msgid "Next"
@@ -4928,7 +4928,7 @@ msgstr "还没有智能体。"
 
 #: src/features/project/work/WorkCollection.tsx
 msgid "No archived Works."
-msgstr "没有已归档的工作。"
+msgstr "没有已归档的工作项。"
 
 #: src/features/billing/BillingPage.tsx
 msgid "No billing activity yet."
@@ -5063,7 +5063,7 @@ msgstr "无结果"
 
 #: src/features/project/chat/ChatScratch.tsx
 msgid "No scratch notes yet."
-msgstr "还没有速记。"
+msgstr "还没有便笺。"
 
 #: src/features/project/shell/sidebar/AgentsSource.tsx
 msgid "No skills yet."
@@ -5091,7 +5091,7 @@ msgstr "未选择工具"
 
 #: src/features/chat/composer/work-controls/WorkPickerPanel.tsx
 msgid "No Works match “{query}”."
-msgstr "没有匹配“{query}”的工作。"
+msgstr "没有匹配“{query}”的工作项。"
 
 #: src/features/chat/composer/work-controls/WorkPickerPanel.tsx
 #: src/features/connections/ConnectionPanel.tsx
@@ -5218,7 +5218,7 @@ msgstr "笔记本"
 
 #: src/features/export/ExportProjectDialog.tsx
 msgid "Notes the AI kept, grouped by Work."
-msgstr "AI 保留的笔记，按工作分组。"
+msgstr "AI 保留的笔记，按工作项分组。"
 
 #: src/features/chat/mcp-renderers.tsx
 msgid "Nothing"
@@ -5354,7 +5354,7 @@ msgstr "打开所有项目文件夹"
 
 #: src/features/agents/definition/AgentToolsField.tsx
 msgid "Open and switch Works"
-msgstr "打开并切换工作"
+msgstr "打开并切换工作项"
 
 #: src/features/public-outputs/VideoExportView.tsx
 msgid "Open asset"
@@ -6042,7 +6042,7 @@ msgstr "重命名空间：{title}"
 
 #: src/features/project/work/WorkTitles.tsx
 msgid "Rename Work"
-msgstr "重命名工作"
+msgstr "重命名工作项"
 
 #: src/features/chat/ChatThreadTitle.tsx
 #: src/features/project/shell/sidebar/ChatsBody.tsx
@@ -6289,7 +6289,7 @@ msgstr "重试加载"
 
 #: src/features/project/work/WorkCollection.tsx
 msgid "Retry loading Works"
-msgstr "重试加载工作"
+msgstr "重试加载工作项"
 
 #: src/features/project/work/WorkCollection.tsx
 msgid "Retry restoring {name}"
@@ -6466,7 +6466,7 @@ msgstr "已保存智能体，部分未保存"
 
 #: src/client/query/owner-fate-copy.ts
 msgid "Saved in the archived Work. Unarchive to see it."
-msgstr "已保存在已归档的工作中。取消归档即可查看。"
+msgstr "已保存在已归档的工作项中。取消归档即可查看。"
 
 #: src/client/query/owner-fate-copy.ts
 msgid "Saved in the deleted chat. Restore it to see the change."
@@ -6474,7 +6474,7 @@ msgstr "已保存在已删除的对话中。恢复该对话即可查看更改。
 
 #: src/client/query/owner-fate-copy.ts
 msgid "Saved in the deleted Work. Restore it to see the change."
-msgstr "已保存在已删除的工作中。恢复该工作即可查看更改。"
+msgstr "已保存在已删除的工作项中。恢复该工作项即可查看更改。"
 
 #: src/features/editor/SyncStatus.tsx
 msgid "Saved locally (offline)"
@@ -6518,28 +6518,28 @@ msgstr "范围"
 #: src/features/project/context/use-scratch-trees.ts
 #: src/lib/context-area.ts
 msgid "Scratch"
-msgstr "速记"
+msgstr "便笺"
 
 #: src/features/project/chat/ChatScratch.tsx
 msgid "Scratch couldn’t load"
-msgstr "速记无法加载"
+msgstr "便笺无法加载"
 
 #: src/features/links/FollowOutcomeContent.tsx
 msgid "Scratch for {chatTitle}"
-msgstr "{chatTitle} 的速记"
+msgstr "{chatTitle} 的便笺"
 
 #: src/features/chat/document-display-name.ts
 #: src/features/project/context/use-scratch-trees.ts
 msgid "Scratch for {name}"
-msgstr "{name} 的速记"
+msgstr "{name} 的便笺"
 
 #: src/features/project/chat/use-chat-scratch-source.ts
 msgid "Scratch for {workName}"
-msgstr "{workName} 的速记"
+msgstr "{workName} 的便笺"
 
 #: src/features/project/chat/use-chat-scratch-source.ts
 msgid "Scratch for this chat"
-msgstr "此对话的速记"
+msgstr "此对话的便笺"
 
 #: src/features/chat/mcp-renderers.tsx
 msgid "Script"
@@ -6587,7 +6587,7 @@ msgstr "搜索网页"
 
 #: src/features/chat/composer/work-controls/WorkPickerPanel.tsx
 msgid "Search Work"
-msgstr "搜索工作"
+msgstr "搜索工作项"
 
 #: src/features/chat/command-descriptor.ts
 msgid "Searched"
@@ -6644,7 +6644,7 @@ msgstr "选择一个文件进行预览。"
 
 #: src/features/project/shell/MainTabStrip.tsx
 msgid "Select a Work to create a document"
-msgstr "选择一个工作以创建文档"
+msgstr "选择一个工作项以创建文档"
 
 #: src/features/outputs/OutputDetailPane.tsx
 msgid "Select at least one file"
@@ -6676,7 +6676,7 @@ msgstr "所选智能体不可用"
 
 #: src/features/chat/CreationComposer.tsx
 msgid "Selected Work unavailable"
-msgstr "所选工作不可用"
+msgstr "所选工作项不可用"
 
 #: src/features/public-outputs/RoleplayPlayer.tsx
 msgid "Send"
@@ -6833,7 +6833,7 @@ msgstr "显示完整报告"
 
 #: src/features/project/work/WorkDetail.tsx
 msgid "Show this Work"
-msgstr "显示此工作"
+msgstr "显示此工作项"
 
 #: src/features/account/SettingsDialog.tsx
 msgid "Show token counts and the model on each reply"
@@ -6841,7 +6841,7 @@ msgstr "在每条回复上显示词元数和模型"
 
 #: src/features/project/work/WorkCollection.tsx
 msgid "Show Works"
-msgstr "显示工作"
+msgstr "显示工作项"
 
 #: src/features/project/side/SidePicker.tsx
 msgid "Side panel, {name}"
@@ -7009,7 +7009,7 @@ msgstr "电子表格数据"
 
 #: src/features/project/work/WorkCollection.tsx
 msgid "Start a Work"
-msgstr "开始一个工作"
+msgstr "开始一个工作项"
 
 #: src/features/public-outputs/PublicOutputRoute.tsx
 msgid "Start new"
@@ -7233,7 +7233,7 @@ msgstr "已切换到草稿模式"
 
 #: src/features/chat/command-descriptor.ts
 msgid "Switched Work"
-msgstr "已切换工作"
+msgstr "已切换工作项"
 
 #: src/features/chat/AdaptiveSwapBanner.tsx
 msgid "Switching here: {harnessName} reads a shortened copy."
@@ -7253,7 +7253,7 @@ msgstr "正在切换到草稿模式"
 
 #: src/features/chat/command-descriptor.ts
 msgid "Switching Work…"
-msgstr "正在切换工作…"
+msgstr "正在切换工作项…"
 
 #: src/features/agents/agent-import-store.ts
 msgid "Symbolic link"
@@ -7609,7 +7609,7 @@ msgstr "此对话的智能体"
 
 #: src/features/chat/useThreadWorkProjections.ts
 msgid "This chat's Work changed."
-msgstr "此对话的工作已更改。"
+msgstr "此对话的工作项已更改。"
 
 #: src/features/editor/surfaces/table/table-copy.ts
 msgid "This column is already at the edge."
@@ -7760,27 +7760,27 @@ msgstr "此切换已发生。"
 
 #: src/features/project/work/EndedWorkNotice.tsx
 msgid "This Work is archived."
-msgstr "此工作已归档。"
+msgstr "此工作项已归档。"
 
 #: src/client/query/owner-fate-copy.ts
 msgid "This Work is archived. Unarchive it to edit."
-msgstr "此工作已归档。取消归档即可编辑。"
+msgstr "此工作项已归档。取消归档即可编辑。"
 
 #: src/features/project/work/EndedWorkNotice.tsx
 msgid "This Work is deleted."
-msgstr "此工作已删除。"
+msgstr "此工作项已删除。"
 
 #: src/features/project/work/ManageWorksDialog.tsx
 msgid "This Work is unavailable."
-msgstr "此工作不可用。"
+msgstr "此工作项不可用。"
 
 #: src/client/query/work-update-failure.ts
 msgid "This Work no longer exists."
-msgstr "此工作已不存在。"
+msgstr "此工作项已不存在。"
 
 #: src/client/query/owner-fate-copy.ts
 msgid "This Work was deleted. Restore it to edit."
-msgstr "此工作已被删除。恢复该工作即可编辑。"
+msgstr "此工作项已被删除。恢复该工作项即可编辑。"
 
 #: src/features/import/selection-limits.ts
 msgid "Those files can't be imported."
@@ -7941,7 +7941,7 @@ msgstr "取消归档 {scopedName}"
 
 #: src/features/chat/work-receipt-copy.ts
 msgid "Unarchived Work {name}"
-msgstr "已取消归档工作 {name}"
+msgstr "已取消归档工作项 {name}"
 
 #: src/features/agents/AgentFileState.tsx
 #: src/features/chat/ComposerWorkControl.tsx
@@ -7955,7 +7955,7 @@ msgstr "所选内容中包含不可用项目"
 
 #: src/features/project/chat/NewThreadComposerToolbar.tsx
 msgid "Unavailable Work"
-msgstr "不可用的工作"
+msgstr "不可用的工作项"
 
 #: src/features/agents/UndoSave.tsx
 msgid "Unchanged"
@@ -8116,15 +8116,15 @@ msgstr "已更新"
 
 #: src/features/chat/command-descriptor.ts
 msgid "Updated a Work"
-msgstr "已更新工作"
+msgstr "已更新工作项"
 
 #: src/features/chat/work-receipt-copy.ts
 msgid "Updated Work {name}"
-msgstr "已更新工作 {name}"
+msgstr "已更新工作项 {name}"
 
 #: src/features/chat/command-descriptor.ts
 msgid "Updating a Work…"
-msgstr "正在更新工作…"
+msgstr "正在更新工作项…"
 
 #: src/features/agents/PackageDetailsDialog.tsx
 msgid "Updating…"
@@ -8334,7 +8334,7 @@ msgstr "此空间的所有成员均可见"
 
 #: src/client/query/owner-fate-copy.ts
 msgid "Waiting for review in the archived Work. Unarchive it to review the change."
-msgstr "正在已归档的工作中等待审阅。取消归档即可审阅更改。"
+msgstr "正在已归档的工作项中等待审阅。取消归档即可审阅更改。"
 
 #: src/client/query/owner-fate-copy.ts
 msgid "Waiting for review in the deleted chat. Restore it to review the change."
@@ -8342,7 +8342,7 @@ msgstr "正在已删除的对话中等待审阅。恢复该对话即可审阅更
 
 #: src/client/query/owner-fate-copy.ts
 msgid "Waiting for review in the deleted Work. Restore it to review the change."
-msgstr "正在已删除的工作中等待审阅。恢复该工作即可审阅更改。"
+msgstr "正在已删除的工作项中等待审阅。恢复该工作项即可审阅更改。"
 
 #: src/features/draft-review/DraftImagePreview.tsx
 msgid "Waiting for your review"
@@ -8448,43 +8448,43 @@ msgstr "Word 文档"
 #: src/features/chat/ComposerWorkControl.tsx
 #: src/features/project/chat/NewThreadComposerToolbar.tsx
 msgid "Work"
-msgstr "工作"
+msgstr "工作项"
 
 #: src/features/chat/work-receipt-copy.ts
 msgid "Work {name} was already up to date"
-msgstr "工作 {name} 已是最新"
+msgstr "工作项 {name} 已是最新"
 
 #: src/client/query/owner-fate-copy.ts
 msgid "Work archived"
-msgstr "工作已归档"
+msgstr "工作项已归档"
 
 #: src/features/project/context/CopyRows.tsx
 msgid "Work closed"
-msgstr "工作已关闭"
+msgstr "工作项已关闭"
 
 #: src/features/project/work/WorkCommandFailureRow.tsx
 msgid "Work couldn’t be archived"
-msgstr "无法归档工作"
+msgstr "无法归档工作项"
 
 #: src/features/project/work/WorkCommandFailureRow.tsx
 msgid "Work couldn’t be deleted"
-msgstr "无法删除工作"
+msgstr "无法删除工作项"
 
 #: src/features/project/work/WorkCommandFailureRow.tsx
 msgid "Work couldn’t be unarchived"
-msgstr "无法取消归档工作"
+msgstr "无法取消归档工作项"
 
 #: src/features/chat/CreationComposer.tsx
 msgid "Work couldn’t load"
-msgstr "工作无法加载"
+msgstr "工作项无法加载"
 
 #: src/client/query/owner-fate-copy.ts
 msgid "Work deleted"
-msgstr "工作已删除"
+msgstr "工作项已删除"
 
 #: src/components/app/WorkClosedChip.tsx
 msgid "Work was closed"
-msgstr "工作已关闭"
+msgstr "工作项已关闭"
 
 #: src/components/app/ChatStateMark.tsx
 #: src/features/chat/SpawnReportCard.tsx
@@ -8493,7 +8493,7 @@ msgstr "处理中"
 
 #: src/features/project/work/WorkCollection.tsx
 msgid "Works couldn’t load"
-msgstr "工作无法加载"
+msgstr "工作项无法加载"
 
 #: src/features/project/mobile/NavigationDrawer.tsx
 #: src/features/project/shell/LeftSidebar.tsx

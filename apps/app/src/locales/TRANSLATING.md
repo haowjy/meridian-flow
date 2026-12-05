@@ -53,9 +53,8 @@ move to fit Chinese grammar:
 - Variables: `{name}`, `{0}`, `{count}`.
 - Tags in `<Trans>`: `<0>`, `</0>`, `<1/>`. Translate the text between them.
 - Plurals: in `{0, plural, one {# change} other {# changes}}`, keep `{0, plural,`,
-  the `one` and `other` keywords, the braces and `#`. Translate only the text
-  inside each branch. Chinese doesn't inflect, so both branches usually read the
-  same: `{0, plural, one {# 处更改} other {# 处更改}}`.
+  the braces and `#`, and translate the text inside. Chinese has only the `other`
+  form, so one branch is enough: `{0, plural, other {# 处更改}}`.
 - `select` works the same way: keep the keywords, translate the branch text.
 
 ## Editing the `.po` file
