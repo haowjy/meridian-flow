@@ -2,6 +2,7 @@ import { plural } from "@lingui/core/macro";
 import { countWords } from "@meridian/agent-edit/diff";
 import type { Editor } from "@tiptap/core";
 import { useEffect, useState } from "react";
+import { i18n } from "@/lib/i18n";
 
 const COUNT_DELAY_MS = 300;
 
@@ -47,8 +48,6 @@ export function WordCount({ editor }: { editor: Editor }) {
   if (!words) return null;
   const total = plural(words, { one: "# word", other: "# words" });
   return (
-    <span className="tabular-nums">
-      {selected ? `${selected.toLocaleString()} / ${total}` : total}
-    </span>
+    <span className="tabular-nums">{selected ? `${i18n.number(selected)} / ${total}` : total}</span>
   );
 }

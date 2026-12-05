@@ -46,7 +46,8 @@ client contracts, stores and server-owned runtime behavior.
 
 ## Writer-facing screens
 
-- Copy is US English ("favorite", "color", "canceled"), and dates and numbers format with `i18n.locale`
+- Copy writers see is US English ("favorite", "color", "canceled"); identifiers and wire values keep
+  their names (the `cancelled` status shows as "Stopped"), and dates and numbers format with `i18n.locale`
   from `@/lib/i18n`, never the browser's locale (`undefined`), so every screen formats alike.
 - Separate adjacent facts with layout, typography, sentences, or parentheses, not
   metadata-style `·`, `•`, `—`, or `|` ([copy and feedback][copy-and-feedback]).
