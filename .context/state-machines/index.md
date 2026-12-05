@@ -22,6 +22,8 @@ have it:
 |---|---|---|
 | Turn status | One turn: `pending` to `complete`, `cancelled`, `error` or `awaiting_answer` | [runtime](../../apps/server/server/domains/runtime/.context/state-machines.md) |
 | Run lease and phase | Whether a thread has a live run, and what it is doing | [runtime](../../apps/server/server/domains/runtime/.context/state-machines.md) |
+| Agent loop step | One run's generate, settle and tool cycle on `@meridian-flow/runtime/loop` | [runtime](../../apps/server/server/domains/runtime/.context/state-machines.md#agent-loop-step) |
+| Runner session | Whether a branch starts fresh, resumes its runner session, or must project history | [runtime](../../apps/server/server/domains/runtime/.context/state-machines.md#runner-session) |
 | Model-call hold | One model request waiting, holding credits or settling usage | [runtime](../../apps/server/server/domains/runtime/.context/state-machines.md#model-call-hold) |
 | Roleplay turn | One player request to append a turn to a Play Session | [outputs](../../apps/server/server/domains/outputs/.context/state-machines.md) |
 | Ask | One set of questions from the model to the writer | [runtime](../../apps/server/server/domains/runtime/.context/state-machines.md) |
@@ -42,6 +44,7 @@ have it:
 | A joined `/ws/loro` room | One room a socket joined (a document's Live or fork, or a tree list): join, batches, how it ends | [lib](../../apps/server/server/lib/.context/state-machines.md) |
 | Document label snapshot | What paragraph numbers a model response can use, and when results replace them | [runtime](../../apps/server/server/domains/runtime/.context/state-machines.md#document-label-snapshot) |
 | An agent's caret | One chat's agent shown as a peer where it last wrote: awake, idle, gone | [lib](../../apps/server/server/lib/.context/state-machines.md) |
+| Mini-bash call | One `bash` tool call from staging in `FlowDocumentFs` through ordered flush and delete holdback | [lib/model-tools](../../apps/server/server/lib/model-tools/.context/state-machines.md#mini-bash-call) |
 
 ## Packages
 
@@ -97,5 +100,7 @@ have it:
 Named states that no code steps: they are computed from other state on each read. Examples
 are the handoff brief card and compaction divider (from a turn's status), the import word the
 writer sees, undo part state in agent-edit, the state of an AI edit (drawn in
-[collab reversal](../../apps/server/server/domains/collab/.context/reversal.md)) and the Stop button's status. Two-way toggles and
+[collab reversal](../../apps/server/server/domains/collab/.context/reversal.md)), swap preview
+output (`previewThreadSwap`, computed from `resolveRunnerStart`, prefix cache state and reasoning
+rules) and the Stop button's status. Two-way toggles and
 one-shot results are left out too.
