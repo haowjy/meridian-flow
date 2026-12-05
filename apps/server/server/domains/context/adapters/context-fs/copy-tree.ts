@@ -86,7 +86,7 @@ export function planCopyTree(
   };
   const ready = collect(input.roots, true);
   const roots = planLevel(deps, [...input.dir], ready.roots);
-  const comments = planLevel(deps, [...input.dir, ".comments"], ready.comments).filter(
+  const comments = planLevel(deps, [...input.dir, COMMENT_FOLDER], ready.comments).filter(
     (node): node is PlannedCopyFile => node.kind === "file",
   );
   return treePlan(input.dir, roots, comments);
@@ -155,10 +155,10 @@ export async function insertPlannedTrees(
     const add = (roots: readonly PlannedCopyNode[], sidecars: boolean) => {
       const tree = toNewTree(roots, contents);
       if (!tree.ok) return tree;
-      const dir = sidecars ? [...plan.dir, ".comments"] : plan.dir;
+      const dir = sidecars ? [...plan.dir, COMMENT_FOLDER] : plan.dir;
       const into =
         parent && sidecars
-          ? { ...parent, createFolders: [...parent.createFolders, ".comments"] }
+          ? { ...parent, createFolders: [...parent.createFolders, COMMENT_FOLDER] }
           : parent;
       trees.push({ dir, ...(into ? { parent: into } : {}), roots: tree.value.roots });
       for (const [id, content] of tree.value.contents) bound.set(id, content);
