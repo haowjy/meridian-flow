@@ -16,7 +16,6 @@ type CommentThreadCardProps = {
   canComment: boolean;
   active?: boolean;
   showQuote?: boolean;
-  onClose?: () => void;
   onSelect?: () => void;
   onMouseEnter?: () => void;
   onMouseLeave?: () => void;
@@ -30,7 +29,6 @@ export function CommentThreadCard({
   canComment,
   active = false,
   showQuote = false,
-  onClose,
   onSelect,
   onMouseEnter,
   onMouseLeave,
@@ -70,7 +68,6 @@ export function CommentThreadCard({
     void deleteMutation
       .mutateAsync(item.commentDocumentId)
       .then((result) => {
-        onClose?.();
         onDeleted(result);
       })
       .catch((error) => {
@@ -103,7 +100,6 @@ export function CommentThreadCard({
       onReply={canComment ? handleReply : undefined}
       onToggleStatus={canComment ? handleToggleStatus : undefined}
       onDelete={canComment && item.canDelete ? handleDelete : undefined}
-      onClose={onClose}
       onClick={onSelect ? () => onSelect() : undefined}
       onMouseEnter={onMouseEnter}
       onMouseLeave={onMouseLeave}

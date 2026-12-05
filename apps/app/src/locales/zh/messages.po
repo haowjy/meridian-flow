@@ -2020,13 +2020,14 @@ msgid "Comment only"
 msgstr "仅可评论"
 
 #: src/features/editor/comments/EditorCommentsLayer.tsx
-msgid "Comment thread"
-msgstr ""
+#~ msgid "Comment thread"
+#~ msgstr ""
 
 #: src/lib/space-role.ts
 msgid "Commenter"
 msgstr "评论者"
 
+#: src/features/editor/comments/EditorCommentsBar.tsx
 #: src/features/outputs/OutputDetailPane.tsx
 #: src/features/public-outputs/PublicCommentsPanel.tsx
 #: src/features/public-outputs/PublicOutputRoute.tsx
@@ -2035,8 +2036,8 @@ msgstr "评论"
 
 #. placeholder {0}: comments.length
 #: src/features/editor/comments/EditorCommentsBar.tsx
-msgid "Comments ({0})"
-msgstr ""
+#~ msgid "Comments ({0})"
+#~ msgstr ""
 
 #: src/features/agents/UpdateResult.tsx
 msgid "Compare"
@@ -3912,8 +3913,8 @@ msgid "Hide"
 msgstr ""
 
 #: src/features/editor/comments/EditorCommentsBar.tsx
-msgid "Hide comments"
-msgstr ""
+#~ msgid "Hide comments"
+#~ msgstr ""
 
 #: src/features/editor/comments/EditorCommentsBar.tsx
 #~ msgid "Hide comments ({openCount})"
@@ -6881,8 +6882,8 @@ msgid "Show all"
 msgstr ""
 
 #: src/features/editor/comments/EditorCommentsBar.tsx
-msgid "Show comments"
-msgstr ""
+#~ msgid "Show comments"
+#~ msgstr ""
 
 #: src/features/editor/comments/EditorCommentsBar.tsx
 #~ msgid "Show comments ({openCount})"
@@ -8426,8 +8427,8 @@ msgstr ""
 
 #. placeholder {0}: ids.length
 #: src/features/editor/comments/EditorCommentsLayer.tsx
-msgid "View comments ({0})"
-msgstr ""
+#~ msgid "View comments ({0})"
+#~ msgstr ""
 
 #: src/features/agents/AgentPicker.tsx
 #: src/features/agents/ThreadAgentDefinition.tsx
@@ -8436,8 +8437,8 @@ msgstr ""
 
 #. placeholder {0}: ids.length
 #: src/features/editor/comments/EditorCommentsLayer.tsx
-msgid "View document comments ({0})"
-msgstr ""
+#~ msgid "View document comments ({0})"
+#~ msgstr ""
 
 #: src/features/project/shell/WorkspaceNavBody.tsx
 msgid "View spaces"

@@ -3,18 +3,22 @@ import { type RefObject, useLayoutEffect, useState } from "react";
 
 export const COMMENT_ANCHOR = 'a[data-link-kind="comment"][data-comment-id]';
 
-type Paragraph = {
-  key: string;
+export type CommentAnchorPosition = {
+  id: string;
   top: number;
-  anchors: { id: string; top: number }[];
 };
 
-export function useCommentAnchors(editor: Editor, scrollRef: RefObject<HTMLDivElement | null>) {
+export function useCommentAnchors(
+  editor: Editor,
+  scrollRef: RefObject<HTMLDivElement | null>,
+  hasCommentColumn: boolean,
+) {
   const [geometry, setGeometry] = useState({
     containerWidth: 0,
+    scrollLeft: 0,
     proseRight: 0,
     gutterRight: 0,
-    paragraphs: [] as Paragraph[],
+    anchors: [] as CommentAnchorPosition[],
   });
 
   useLayoutEffect(() => {
@@ -26,36 +30,28 @@ export function useCommentAnchors(editor: Editor, scrollRef: RefObject<HTMLDivEl
     function measure() {
       if (!scroll || editor.isDestroyed) return;
       const { left, top } = scroll.getBoundingClientRect();
-      const y = scroll.scrollTop - top;
+      const x = scroll.scrollLeft - left - scroll.clientLeft;
+      const y = scroll.scrollTop - top - scroll.clientTop;
       const padRight = Number.parseFloat(getComputedStyle(prose).paddingRight) || 0;
-      const paragraphs = new Map<Element, Paragraph>();
+      const seen = new Set<string>();
+      const anchors: CommentAnchorPosition[] = [];
       for (const anchor of prose.querySelectorAll<HTMLElement>(COMMENT_ANCHOR)) {
         const id = anchor.dataset.commentId;
-        if (!id) continue;
-        const block = anchor.closest("[data-block-id]") ?? anchor;
-        let paragraph = paragraphs.get(block);
-        if (!paragraph) {
-          paragraph = {
-            key: block.getAttribute("data-block-id") ?? `anchor-${paragraphs.size}`,
-            top: Math.max(0, block.getBoundingClientRect().top + y),
-            anchors: [],
-          };
-          paragraphs.set(block, paragraph);
-        }
-        if (!paragraph.anchors.some((entry) => entry.id === id)) {
-          paragraph.anchors.push({ id, top: Math.max(0, anchor.getBoundingClientRect().top + y) });
-        }
+        if (!id || seen.has(id)) continue;
+        seen.add(id);
+        anchors.push({ id, top: Math.max(0, anchor.getBoundingClientRect().top + y) });
       }
-      const proseRight = prose.getBoundingClientRect().right - left - padRight;
+      const proseRight = prose.getBoundingClientRect().right + x - padRight;
       let gutterRight = proseRight;
       for (const control of prose.querySelectorAll(".meridian-review-pair")) {
-        gutterRight = Math.max(gutterRight, control.getBoundingClientRect().right - left);
+        gutterRight = Math.max(gutterRight, control.getBoundingClientRect().right + x);
       }
       setGeometry({
         containerWidth: scroll.clientWidth,
+        scrollLeft: scroll.scrollLeft,
         proseRight,
         gutterRight,
-        paragraphs: [...paragraphs.values()],
+        anchors,
       });
     }
 
@@ -78,6 +74,8 @@ export function useCommentAnchors(editor: Editor, scrollRef: RefObject<HTMLDivEl
       if (transaction.docChanged) schedule();
     };
     editor.on("transaction", transaction);
+    // Re-measure when the comment column toggles even if the ProseMirror DOM did not mutate.
+    void hasCommentColumn;
     measure();
     return () => {
       editor.off("transaction", transaction);
@@ -85,7 +83,7 @@ export function useCommentAnchors(editor: Editor, scrollRef: RefObject<HTMLDivEl
       links.disconnect();
       cancelAnimationFrame(frame);
     };
-  }, [editor, scrollRef]);
+  }, [editor, scrollRef, hasCommentColumn]);
 
   return geometry;
 }

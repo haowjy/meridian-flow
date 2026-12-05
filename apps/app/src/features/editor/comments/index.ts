@@ -1,4 +1,9 @@
 export {
+  CommentHighlightSwitcher,
+  type CommentHighlightVariant,
+  useCommentHighlightVariant,
+} from "./CommentHighlightExperiment";
+export {
   type EditorCommentActions,
   EditorCommentActionsProvider,
   useEditorCommentActions,

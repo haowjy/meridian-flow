@@ -38,7 +38,6 @@ export function drawLinkAnswer(
       draw(element, "data-comment-id", commentId);
       draw(element, "data-comment-status", status);
       draw(element, "data-comment-active", active ? "true" : null);
-      draw(element, "data-comment-selected", selected ? "true" : null);
       draw(element, "data-link-chip", null);
       draw(element, "data-link-chip-icon", null);
       draw(element, "data-link-detail", null);
@@ -54,7 +53,6 @@ export function drawLinkAnswer(
     draw(element, "data-comment-id", null);
     draw(element, "data-comment-status", null);
     draw(element, "data-comment-active", null);
-    draw(element, "data-comment-selected", null);
 
     draw(element, "data-link-detail", linkChipDetail(entry, upload));
     draw(element, "data-link-upload", upload?.kind ?? null);

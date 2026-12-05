@@ -24,17 +24,20 @@ point anchors. A missing anchor removes the surface, not a zero rectangle.
 
 Comment marks and cards share hover and selection through the mounted
 link surface. Don't subscribe geometry to that state. Measure the
-ProseMirror layout and link identities instead. In change review, the
-Apply and Discard controls take the first slot beyond the prose edge;
-put comment chrome beyond them or move the bubbles to the other gutter.
-Hide comments means plain paper at every width (no tint, cards, or
-bubbles); pane width alone picks margin cards versus gutter bubbles.
-Open unlinked comments fold into one card at the top of the margin,
-collapsed by default (or one top bubble on narrow panes), and resolved
-threads live only in the Comments list.
-Refresh the comment list from server `comments-hint` wakes, not from
-local DOM edits: edits precede the save, while anchor geometry still
-remeasures on DOM edits.
+ProseMirror layout and link identities instead. When a document has open
+comments (anchored or unlinked), `editor-column.ts` reserves the comment
+column beside the prose (`data-comments-column`), shifting prose left
+from centered; nothing renders over the prose. On narrow panes where
+prose plus the column exceeds the pane width, prose keeps its minimum
+width (`28rem` / 448px, capped to `100cqi - 5rem` on phones so lines
+still wrap on screen) and the manuscript pane scrolls horizontally while
+the toolbar stays put. In change review, the Apply and Discard controls
+take the first slot beyond the prose edge and comment cards sit beyond
+them. Open unlinked comments fold into one card at the top of the margin,
+collapsed by default, and resolved threads live only in the Comments
+list. Refresh the comment list from server `comments-hint` wakes, not
+from local DOM edits: edits precede the save, while anchor geometry
+still remeasures on DOM edits.
 
 ## Scope and catalogs
 

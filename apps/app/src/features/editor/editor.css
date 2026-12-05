@@ -440,7 +440,9 @@
   text-decoration: none;
   cursor: text;
   border-radius: var(--radius-sm);
-  transition: background-color var(--default-transition-duration) ease;
+  transition:
+    background-color var(--default-transition-duration) ease,
+    box-shadow var(--default-transition-duration) ease;
 }
 
 .meridian-editor .ProseMirror a[data-link-kind="comment"][data-comment-status="open"] {
@@ -454,18 +456,57 @@
   background: var(--color-comment-bg-active);
 }
 
+/* Temporary A/B highlight variants (B, C, D); delete once the owner picks a treatment. */
+.meridian-editor-shell[data-comment-highlight="b"]
+  .meridian-editor
+  .ProseMirror
+  a[data-link-kind="comment"][data-comment-status="open"] {
+  background: transparent;
+  box-shadow: inset 0 -2px 0 color-mix(in oklab, var(--color-comment-border) 75%, transparent);
+}
+
+.meridian-editor-shell[data-comment-highlight="b"]
+  .meridian-editor
+  .ProseMirror
+  a[data-link-kind="comment"][data-comment-status="open"][data-comment-active="true"] {
+  background: var(--color-comment-bg);
+  box-shadow: inset 0 -2px 0 var(--color-comment-border);
+}
+
+.meridian-editor-shell[data-comment-highlight="c"]
+  .meridian-editor
+  .ProseMirror
+  a[data-link-kind="comment"][data-comment-status="open"] {
+  background: var(--color-ink-fill);
+}
+
+.meridian-editor-shell[data-comment-highlight="c"]
+  .meridian-editor
+  .ProseMirror
+  a[data-link-kind="comment"][data-comment-status="open"][data-comment-active="true"] {
+  background: color-mix(in oklab, var(--color-foreground) 13%, transparent);
+}
+
+.meridian-editor-shell[data-comment-highlight="d"]
+  .meridian-editor
+  .ProseMirror
+  a[data-link-kind="comment"][data-comment-status="open"] {
+  background: transparent;
+  box-shadow: inset 0 -2px 0 color-mix(in oklab, var(--color-primary) 50%, transparent);
+}
+
+.meridian-editor-shell[data-comment-highlight="d"]
+  .meridian-editor
+  .ProseMirror
+  a[data-link-kind="comment"][data-comment-status="open"][data-comment-active="true"] {
+  background: color-mix(in oklab, var(--color-primary) 14%, transparent);
+  box-shadow: inset 0 -2px 0 var(--color-primary);
+}
+
 .meridian-editor .ProseMirror a[data-link-kind="comment"][data-comment-status="resolved"],
 .meridian-editor .ProseMirror a[data-link-kind="comment"][data-comment-status="gone"] {
   background: transparent;
-}
-
-.meridian-editor-shell[data-comments-hidden]
-  .meridian-editor
-  .ProseMirror
-  a[data-link-kind="comment"]:not(
-    .meridian-editor-shell:has([data-comment-thread-popover]) [data-comment-selected]
-  ) {
-  background: transparent;
+  box-shadow: none;
 }
 
 .meridian-editor .ProseMirror a[data-link-kind="note"] {

@@ -41,9 +41,11 @@ import { useCoarsePointer } from "@/hooks/use-coarse-pointer";
 import { focusIsFree } from "@/lib/focus-follow";
 import { cn } from "@/lib/utils";
 import {
+  CommentHighlightSwitcher,
   EditorCommentActionsProvider,
   EditorCommentsBar,
   EditorCommentsLayer,
+  useCommentHighlightVariant,
   useEditorComments,
 } from "./comments";
 import {
@@ -54,7 +56,12 @@ import {
 } from "./document-state-slot";
 import { EditorChromeHost } from "./EditorChromeHost";
 import { EditorSurfaceFrame } from "./EditorSurfaceFrame";
-import { editorColumnChrome, editorColumnFill, editorProseClass } from "./editor-column";
+import {
+  editorColumnChrome,
+  editorColumnFill,
+  editorCommentCanvasMinWidth,
+  editorProseClass,
+} from "./editor-column";
 import { type EditorScope, EditorScopeProvider } from "./editor-scope";
 import { claimEditorFocus, joinMain } from "./focus-on-open";
 import { InTrashStatus } from "./InTrashStatus";
@@ -426,6 +433,8 @@ function ActiveSessionEditorView({
     schemaType: identity.schemaType,
   });
 
+  const [commentHighlight, setCommentHighlight] = useCommentHighlightVariant();
+
   return (
     <EditorScopeProvider
       projectId={scope.projectId}
@@ -437,11 +446,12 @@ function ActiveSessionEditorView({
       <EditorCommentActionsProvider value={editorComments.actions}>
         <section
           className="meridian-editor-shell relative flex h-full min-h-0 flex-col"
-          data-comments-hidden={editorComments.showComments ? undefined : "true"}
+          data-comment-highlight={commentHighlight}
         >
           <EditorCanvas
             editor={editor}
             active={active}
+            hasCommentColumn={editorComments.hasOpenComments}
             notices={
               <>
                 <SchemaNotices fence={snapshot.schemaFence} />
@@ -462,23 +472,33 @@ function ActiveSessionEditorView({
             }
             commentsBar={
               editorComments.hasCommentSurface && projectId ? (
-                <EditorCommentsBar
-                  scope={editorComments.scope}
-                  onDeleted={editorComments.setDeleted}
-                  comments={editorComments.comments}
-                  showComments={editorComments.showComments}
-                  onToggleShowComments={editorComments.toggleShowComments}
-                  canComment={editorComments.canComment}
-                  onSelectComment={(commentId) => {
-                    if (!editor) return;
-                    getCommentDisplay(editor)?.setActiveCommentId(commentId);
-                    editor.view.dom
-                      .querySelector(
-                        `a[data-link-kind="comment"][data-comment-id="${CSS.escape(commentId)}"]`,
-                      )
-                      ?.scrollIntoView({ block: "center", behavior: "smooth" });
-                  }}
-                />
+                <>
+                  {editorComments.hasOpenComments ? (
+                    <CommentHighlightSwitcher
+                      value={commentHighlight}
+                      onChange={setCommentHighlight}
+                    />
+                  ) : null}
+                  <EditorCommentsBar
+                    scope={editorComments.scope}
+                    onDeleted={editorComments.setDeleted}
+                    comments={editorComments.comments}
+                    canComment={editorComments.canComment}
+                    onSelectComment={(commentId) => {
+                      if (!editor) return;
+                      getCommentDisplay(editor)?.setActiveCommentId(commentId);
+                      editor.view.dom
+                        .querySelector(
+                          `a[data-link-kind="comment"][data-comment-id="${CSS.escape(commentId)}"]`,
+                        )
+                        ?.scrollIntoView({
+                          block: "center",
+                          inline: "nearest",
+                          behavior: "smooth",
+                        });
+                    }}
+                  />
+                </>
               ) : null
             }
             commentsOverlay={
@@ -489,7 +509,7 @@ function ActiveSessionEditorView({
                   scope={editorComments.scope}
                   onDeleted={editorComments.setDeleted}
                   comments={editorComments.comments}
-                  showComments={editorComments.showComments}
+                  hasCommentColumn={editorComments.hasOpenComments}
                   canComment={editorComments.canComment}
                   composer={editorComments.composer}
                   onCloseComposer={editorComments.closeComposer}
@@ -559,6 +579,7 @@ export function PendingEditorShell({
 function EditorCanvas({
   editor,
   active,
+  hasCommentColumn = false,
   notices,
   lead,
   toolbar,
@@ -569,6 +590,7 @@ function EditorCanvas({
 }: {
   editor: Editor | null;
   active: boolean;
+  hasCommentColumn?: boolean;
   notices?: ReactNode;
   lead?: ReactNode;
   toolbar?: ReactNode;
@@ -602,6 +624,7 @@ function EditorCanvas({
           </div>
         ) : null
       }
+      hasCommentColumn={hasCommentColumn}
       textCursor={editor !== null}
       scrollRef={scrollRef}
       scrollClassName="meridian-editor main-pane"
@@ -613,7 +636,10 @@ function EditorCanvas({
       {editor ? (
         <EditorContent
           editor={editor}
-          className={lead ? "flex min-h-48 flex-1 flex-col" : editorColumnFill}
+          className={cn(
+            lead ? "flex min-h-48 flex-1 flex-col" : editorColumnFill,
+            hasCommentColumn && editorCommentCanvasMinWidth,
+          )}
         />
       ) : (
         <DelayedContentSkeleton />

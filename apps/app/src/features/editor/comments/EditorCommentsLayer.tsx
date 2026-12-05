@@ -29,19 +29,15 @@ import {
 import { chipLinkTarget } from "@/core/editor/links/link-chip";
 import { linkAt } from "@/core/editor/links/link-commands";
 import { cn } from "@/lib/utils";
+import { COMMENT_COLUMN_GAP, COMMENT_COLUMN_WIDTH } from "../editor-column";
 import { CommentThreadCard } from "./CommentThreadCard";
 import type { CapturedCommentSelection } from "./selection-range";
 import { COMMENT_ANCHOR, useCommentAnchors } from "./useCommentAnchors";
 
-const MARGIN_CARD_WIDTH = 256;
-const MARGIN_GAP = 24;
-const MARGIN_RIGHT_PAD = 16;
 const CARD_VERTICAL_GAP = 10;
 const ESTIMATED_CARD_HEIGHT = 128;
 const ESTIMATED_UNLINKED_FOLDED_HEIGHT = 30;
 const UNLINKED_GROUP_KEY = "__unlinked__";
-const TOP_BUBBLE_OFFSET = 16;
-const TOP_BUBBLE_CLEARANCE = 46;
 
 const noSubscription = () => () => {};
 const noComment = () => null;
@@ -52,7 +48,7 @@ type EditorCommentsLayerProps = {
   scope: CommentScope;
   onDeleted: (receipt: RemoveCommentResult) => void;
   comments: readonly WritingCommentThread[];
-  showComments: boolean;
+  hasCommentColumn: boolean;
   canComment: boolean;
   composer: CapturedCommentSelection | null;
   onCloseComposer: () => void;
@@ -64,7 +60,7 @@ export function EditorCommentsLayer({
   scope,
   onDeleted,
   comments,
-  showComments,
+  hasCommentColumn,
   canComment,
   composer,
   onCloseComposer,
@@ -80,15 +76,14 @@ export function EditorCommentsLayer({
     () => display?.hoveredCommentId ?? null,
     noComment,
   );
-  const [popover, setPopover] = useState<{ ids: string[]; top: number } | null>(null);
   const [cardHeights, setCardHeights] = useState<Record<string, number>>({});
   const [unlinkedOpen, setUnlinkedOpen] = useState(false);
   const unlinkedListId = useId();
   const layerRef = useRef<HTMLElement>(null);
-  const popoverRef = useRef<HTMLDivElement | null>(null);
-  const { containerWidth, proseRight, gutterRight, paragraphs } = useCommentAnchors(
+  const { containerWidth, scrollLeft, proseRight, gutterRight, anchors } = useCommentAnchors(
     editor,
     scrollRef,
+    hasCommentColumn,
   );
 
   const commentById = useMemo(
@@ -100,37 +95,15 @@ export function EditorCommentsLayer({
     display?.setStatuses(new Map(comments.map((item) => [item.commentDocumentId, item.status])));
   }, [display, comments]);
 
-  const canFitMargin =
-    containerWidth > 0 &&
-    proseRight > 0 &&
-    gutterRight + MARGIN_GAP + MARGIN_CARD_WIDTH + MARGIN_RIGHT_PAD <= containerWidth;
-
-  const showMargin = showComments && canFitMargin;
-  const showBubbles = showComments && !canFitMargin && containerWidth > 0;
-
-  // Clear open popover when hiding comments or expanding into the wide margin.
   useEffect(() => {
-    if (!showComments || showMargin) setPopover(null);
-  }, [showComments, showMargin]);
-
-  useEffect(() => {
-    return display?.registerClickHandler((commentId, anchorEl) => {
-      if (!showComments) return;
+    return display?.registerClickHandler((commentId) => {
       if (commentById.get(commentId)?.status !== "open") return;
       display.setActiveCommentId(commentId);
-      if (showMargin) {
-        layerRef.current
-          ?.querySelector(`[data-margin-comment="${CSS.escape(commentId)}"]`)
-          ?.scrollIntoView({ block: "nearest", behavior: "smooth" });
-      } else {
-        const scroll = scrollRef.current;
-        if (scroll) {
-          const top = anchorEl.getBoundingClientRect().top - scroll.getBoundingClientRect().top;
-          setPopover({ ids: [commentId], top: Math.max(16, top + scroll.scrollTop) });
-        }
-      }
+      layerRef.current
+        ?.querySelector(`[data-margin-comment="${CSS.escape(commentId)}"]`)
+        ?.scrollIntoView({ block: "nearest", inline: "nearest", behavior: "smooth" });
     });
-  }, [display, scrollRef, showComments, showMargin, commentById]);
+  }, [display, commentById]);
 
   useEffect(() => {
     if (!display) return;
@@ -153,34 +126,6 @@ export function EditorCommentsLayer({
     };
   }, [editor, display]);
 
-  // Dismiss single floating popover on Escape or outside click.
-  useEffect(() => {
-    if (!popover) return;
-    const onKeyDown = (event: globalThis.KeyboardEvent) => {
-      if (event.key === "Escape") {
-        setPopover(null);
-      }
-    };
-    const onPointerDown = (event: PointerEvent) => {
-      const target = event.target;
-      if (!(target instanceof Node)) return;
-      if (popoverRef.current?.contains(target)) return;
-      if (
-        target instanceof Element &&
-        (target.closest("[data-comment-gutter-bubble]") ||
-          target.closest('a[data-link-kind="comment"]'))
-      )
-        return;
-      setPopover(null);
-    };
-    window.addEventListener("keydown", onKeyDown);
-    window.addEventListener("pointerdown", onPointerDown);
-    return () => {
-      window.removeEventListener("keydown", onKeyDown);
-      window.removeEventListener("pointerdown", onPointerDown);
-    };
-  }, [popover]);
-
   const openUnlinked = useMemo(
     () => comments.filter((item) => item.status === "open" && item.attachment === "unlinked"),
     [comments],
@@ -201,27 +146,12 @@ export function EditorCommentsLayer({
     }
   }, [openUnlinked.length]);
 
-  const visibleParagraphs = useMemo(
-    () =>
-      paragraphs
-        .map((paragraph) => ({
-          ...paragraph,
-          anchors: paragraph.anchors.filter(({ id }) => commentById.get(id)?.status === "open"),
-        }))
-        .filter(({ anchors }) => anchors.length),
-    [paragraphs, commentById],
+  const marginAnchors = useMemo(
+    () => anchors.filter(({ id }) => commentById.get(id)?.status === "open"),
+    [anchors, commentById],
   );
 
-  const marginAnchors = useMemo(() => {
-    const seen = new Set<string>();
-    return visibleParagraphs.flatMap(({ anchors }) =>
-      anchors.filter(({ id }) => {
-        if (seen.has(id)) return false;
-        seen.add(id);
-        return true;
-      }),
-    );
-  }, [visibleParagraphs]);
+  const showMargin = hasCommentColumn && proseRight > 0;
 
   useLayoutEffect(() => {
     if (!showMargin || !layerRef.current) return;
@@ -249,25 +179,12 @@ export function EditorCommentsLayer({
   }, [showMargin, openUnlinked, marginAnchors]);
 
   let nextTop = 16;
-  const marginLeft = gutterRight + MARGIN_GAP;
-  const bubbleLeft =
-    gutterRight > proseRight && gutterRight + 34 > containerWidth
-      ? 12
-      : Math.max(12, Math.min(containerWidth - 34, gutterRight + 10));
-  const popoverLeft = Math.max(12, Math.min(containerWidth - 288 - 16, proseRight - 240));
-  const popoverItems =
-    popover?.ids
-      .map((id) => commentById.get(id))
-      .filter((item): item is WritingCommentThread => Boolean(item)) ?? [];
+  const marginLeft = gutterRight + COMMENT_COLUMN_GAP;
 
   const openCreatedComment = (commentId: string) => {
     onCloseComposer();
     display?.setActiveCommentId(commentId);
-    if (showMargin) {
-      if (composer && !composer.range) setUnlinkedOpen(true);
-    } else if (composer) {
-      setPopover({ ids: [commentId], top: Math.max(16, composer.top) });
-    }
+    if (composer && !composer.range) setUnlinkedOpen(true);
   };
 
   const unlinkedCardTop = nextTop;
@@ -284,12 +201,12 @@ export function EditorCommentsLayer({
       className="pointer-events-none absolute inset-x-0 top-0 z-20"
       aria-label={t`Document comments`}
     >
-      {/* Expanded wide-pane floating margin cards: folded document-level comments at the top, then anchored comments */}
+      {/* Margin comment column: folded document-level comments at the top, then anchored comments */}
       {showMargin && openUnlinked.length > 0 ? (
         <div
           data-margin-comment={UNLINKED_GROUP_KEY}
           data-unlinked-comment=""
-          style={{ top: unlinkedCardTop, left: marginLeft, width: MARGIN_CARD_WIDTH }}
+          style={{ top: unlinkedCardTop, left: marginLeft, width: COMMENT_COLUMN_WIDTH }}
           className="pointer-events-auto absolute rounded-lg border border-border-subtle bg-card shadow-raise"
         >
           <FoldToggle
@@ -333,7 +250,7 @@ export function EditorCommentsLayer({
               <div
                 key={commentId}
                 data-margin-comment={commentId}
-                style={{ top, left: marginLeft, width: MARGIN_CARD_WIDTH }}
+                style={{ top, left: marginLeft, width: COMMENT_COLUMN_WIDTH }}
                 className={cn(
                   "pointer-events-auto absolute transition-[top,transform] duration-150 ease-out motion-reduce:transition-none",
                   activeCommentId === commentId && "-translate-x-1",
@@ -351,7 +268,7 @@ export function EditorCommentsLayer({
                       .querySelector(
                         `${COMMENT_ANCHOR}[data-comment-id="${CSS.escape(commentId)}"]`,
                       )
-                      ?.scrollIntoView({ block: "center", behavior: "smooth" });
+                      ?.scrollIntoView({ block: "center", inline: "nearest", behavior: "smooth" });
                   }}
                   onMouseEnter={() => display?.setHoveredCommentId(commentId)}
                   onMouseLeave={() => display?.setHoveredCommentId(null)}
@@ -361,114 +278,13 @@ export function EditorCommentsLayer({
           })
         : null}
 
-      {/* Narrow-pane quiet numbered gutter bubbles (only when comments are shown) */}
-      {showBubbles && openUnlinked.length > 0
-        ? (() => {
-            const ids = openUnlinked.map((item) => item.commentDocumentId);
-            const isActive = ids.some(
-              (id) =>
-                id === activeCommentId || id === hoveredCommentId || popover?.ids.includes(id),
-            );
-            return (
-              <button
-                type="button"
-                data-comment-gutter-bubble=""
-                data-unlinked-bubble=""
-                aria-label={t`View document comments (${ids.length})`}
-                aria-expanded={Boolean(
-                  popover?.top === TOP_BUBBLE_OFFSET && popover.ids.some((id) => ids.includes(id)),
-                )}
-                style={{ top: TOP_BUBBLE_OFFSET, left: bubbleLeft }}
-                onClick={() => {
-                  setPopover({ ids, top: TOP_BUBBLE_OFFSET });
-                  display?.setActiveCommentId(ids[0] ?? null);
-                }}
-                onMouseEnter={() => display?.setHoveredCommentId(ids[0] ?? null)}
-                onMouseLeave={() => display?.setHoveredCommentId(null)}
-                className={cn(
-                  "pointer-events-auto absolute inline-flex size-6 items-center justify-center rounded-full border text-[11px] font-semibold shadow-raise transition-colors",
-                  isActive
-                    ? "border-comment-ink bg-comment-bg-active text-comment-ink"
-                    : "border-comment-border bg-card text-comment-ink hover:bg-comment-bg",
-                )}
-              >
-                {ids.length}
-              </button>
-            );
-          })()
-        : null}
-
-      {showBubbles
-        ? visibleParagraphs.map(({ key, top, anchors }) => {
-            const ids = anchors.map(({ id }) => id);
-            const bubbleTop = openUnlinked.length > 0 ? Math.max(top, TOP_BUBBLE_CLEARANCE) : top;
-            const isActive = ids.some(
-              (id) =>
-                id === activeCommentId || id === hoveredCommentId || popover?.ids.includes(id),
-            );
-            return (
-              <button
-                key={key}
-                type="button"
-                data-comment-gutter-bubble=""
-                aria-label={t`View comments (${ids.length})`}
-                aria-expanded={
-                  popover?.top === Math.max(16, bubbleTop) &&
-                  popover.ids.some((id) => ids.includes(id))
-                }
-                style={{ top: bubbleTop, left: bubbleLeft }}
-                onClick={() => {
-                  setPopover({ ids, top: Math.max(16, bubbleTop) });
-                  display?.setActiveCommentId(ids[0] ?? null);
-                }}
-                onMouseEnter={() => display?.setHoveredCommentId(ids[0] ?? null)}
-                onMouseLeave={() => display?.setHoveredCommentId(null)}
-                className={cn(
-                  "pointer-events-auto absolute inline-flex size-6 items-center justify-center rounded-full border text-[11px] font-semibold shadow-raise transition-colors",
-                  isActive
-                    ? "border-comment-ink bg-comment-bg-active text-comment-ink"
-                    : "border-comment-border bg-card text-comment-ink hover:bg-comment-bg",
-                )}
-              >
-                {ids.length}
-              </button>
-            );
-          })
-        : null}
-
-      {/* Single lightweight floating popover (narrow mode or newly created while hidden) */}
-      {!showMargin && popover && popoverItems.length > 0 ? (
-        <div
-          ref={popoverRef}
-          data-comment-thread-popover=""
-          role="dialog"
-          aria-label={t`Comment thread`}
-          style={{ top: popover.top, left: popoverLeft }}
-          className="pointer-events-auto absolute z-30 flex max-h-[min(28rem,65vh)] w-72 flex-col gap-2 overflow-y-auto"
-        >
-          {popoverItems.map((item) => (
-            <CommentThreadCard
-              key={item.commentDocumentId}
-              scope={scope}
-              onDeleted={onDeleted}
-              item={item}
-              canComment={canComment}
-              active={activeCommentId === item.commentDocumentId}
-              onSelect={() => display?.setActiveCommentId(item.commentDocumentId)}
-              showQuote
-              onClose={() => setPopover(null)}
-              className="shadow-float"
-            />
-          ))}
-        </div>
-      ) : null}
-
       {/* Inline floating comment composer */}
       {composer ? (
         <FloatingCommentComposer
           scope={scope}
           selection={composer}
           containerWidth={containerWidth}
+          scrollLeft={scrollLeft}
           onClose={() => {
             onCloseComposer();
             editor.view.focus();
@@ -484,12 +300,14 @@ function FloatingCommentComposer({
   scope,
   selection,
   containerWidth,
+  scrollLeft,
   onClose,
   onDone,
 }: {
   scope: CommentScope;
   selection: CapturedCommentSelection;
   containerWidth: number;
+  scrollLeft: number;
   onClose: () => void;
   onDone: (commentId: string) => void;
 }) {
@@ -530,10 +348,10 @@ function FloatingCommentComposer({
     }
   };
 
-  const clampedLeft = Math.max(
-    16,
-    containerWidth > 0 ? Math.min(selection.left, containerWidth - 304) : selection.left,
-  );
+  const minLeft = scrollLeft + 16;
+  const maxLeft =
+    containerWidth > 0 ? scrollLeft + Math.max(16, containerWidth - 304) : selection.left;
+  const clampedLeft = Math.max(minLeft, Math.min(selection.left, maxLeft));
 
   return (
     <div
