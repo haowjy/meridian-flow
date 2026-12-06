@@ -10,9 +10,9 @@ import {
   stringInput,
   type ToolCommand,
   toolCommand,
-  toolFailed,
   toolInputObject,
 } from "./tool-command";
+import { toolFailed } from "./tool-failed";
 
 export type FoldToolCounts = {
   invokedSkills: Set<string>;

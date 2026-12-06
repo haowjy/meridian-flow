@@ -29,6 +29,7 @@ import {
   switchState,
   type TranscriptView,
   type TurnStats,
+  toolFailed,
   type ViewItem,
   type ViewRow,
   viewTranscript,
@@ -61,6 +62,7 @@ export type ChatTool = {
   name: string;
   status: string;
   isError: boolean;
+  failed: boolean;
   callId?: string | null;
   input?: JsonValue | null;
   result?: JsonValue | null;
@@ -373,6 +375,7 @@ function chatItem(item: ViewItem, limits: { full: boolean }): ChatItem {
                   name: tool.toolName,
                   status: tool.status,
                   isError: tool.isError,
+                  failed: toolFailed(tool),
                   ...(limits.full
                     ? {
                         callId: tool.toolCallId,
@@ -521,7 +524,9 @@ function rowLines(row: ChatRow): string[] {
       case "process": {
         if (!item.visible) break;
         const tools = item.runs.flatMap((run) =>
-          run.run === "activity" ? run.tools.map((t) => t.name) : [],
+          run.run === "activity"
+            ? run.tools.map((t) => (t.failed ? `${t.name} failed` : t.name))
+            : [],
         );
         const reasoning = item.runs.filter((run) => run.run === "reasoning").length;
         lines.push(

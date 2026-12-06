@@ -105,7 +105,6 @@ export {
   submittedDocumentContent,
   type ToolCommand,
   toolCommand,
-  toolFailed,
   toolInputObject,
   type WorkReceipt,
   webFetchFailed,
@@ -114,6 +113,7 @@ export {
   webSearchResult,
   workReceipt,
 } from "./view/tool-command";
+export { toolFailed } from "./view/tool-failed";
 export { isToolViewVisible } from "./view/tool-view-visibility";
 export type {
   DeliveryEvent,

@@ -27,11 +27,10 @@ export function thinkingDigest(digest: FoldDigest): string | null {
   if (steps > 0 && failed > 0) {
     clauses.push(
       plural(steps + failed, {
-        one: "# step",
-        other: "# steps",
+        one: `# step, ${failed} failed`,
+        other: `# steps, ${failed} failed`,
       }),
     );
-    clauses.push(t`${failed} failed`);
   } else if (failed > 0) {
     clauses.push(
       plural(failed, {
