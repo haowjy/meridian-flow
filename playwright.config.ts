@@ -9,7 +9,8 @@ export default defineConfig({
   workers: 1,
   reporter: process.env.CI ? [["github"], ["html", { open: "never" }]] : "list",
   use: {
-    baseURL: process.env.APP_URL?.trim() || browserUrl(requireRunningStack(__dirname).ports.app),
+    baseURL:
+      process.env.APP_URL?.trim() || browserUrl(requireRunningStack(import.meta.dirname).ports.app),
     ...devices["Desktop Chrome"],
   },
 });

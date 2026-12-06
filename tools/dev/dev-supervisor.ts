@@ -190,21 +190,17 @@ process.on("SIGUSR2", () => {
   );
 });
 
-async function main(): Promise<void> {
-  if (process.argv.includes("--tailscale")) {
-    try {
-      tailnetHost = readTailnetHost();
-      // The record names the tailnet host before any route exists, so a stack that dies at any later point still has its routes removed by `pnpm dev --stop`
-      publish();
-      publishOnTailnet(tailnetHost, browserPorts({ ports, www }));
-    } catch (error) {
-      await shutdown(errorText(error), 1);
-    }
-    log(`published on the tailnet as ${tailnetHost}`);
+if (process.argv.includes("--tailscale")) {
+  try {
+    tailnetHost = readTailnetHost();
+    // The record names the tailnet host before any route exists, so a stack that dies at any later point still has its routes removed by `pnpm dev --stop`
+    publish();
+    publishOnTailnet(tailnetHost, browserPorts({ ports, www }));
+  } catch (error) {
+    await shutdown(errorText(error), 1);
   }
-  log(`starting ${services.map((service) => `${service.name}:${ports[service.name]}`).join(" ")}`);
-  startServices();
-  watch();
+  log(`published on the tailnet as ${tailnetHost}`);
 }
-
-void main();
+log(`starting ${services.map((service) => `${service.name}:${ports[service.name]}`).join(" ")}`);
+startServices();
+watch();

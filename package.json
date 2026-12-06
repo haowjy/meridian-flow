@@ -1,6 +1,7 @@
 {
   "name": "meridian",
   "private": true,
+  "type": "module",
   "packageManager": "pnpm@12.23.0",
   "scripts": {
     "bootstrap": "node --import tsx tools/dev/bootstrap.ts",
