@@ -126,15 +126,6 @@ export function getCommentDisplay(editor: Editor | null | undefined): CommentDis
   return editor.storage[COMMENT_MARK_NAME]?.store ?? null;
 }
 
-/**
- * The display store for a mark view built while its editor is constructing,
- * when `isDestroyed` still reads true: a comment mark view must subscribe at
- * mount, or marks already in the document never repaint when statuses arrive.
- */
-export function mountedCommentDisplay(editor: Editor): CommentDisplayStore | null {
-  return editor.storage[COMMENT_MARK_NAME]?.store ?? null;
-}
-
 function sameStatusMap(
   left: ReadonlyMap<string, CommentStatus>,
   right: ReadonlyMap<string, CommentStatus>,

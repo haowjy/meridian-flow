@@ -147,6 +147,9 @@ function useOpenItem(): (target: ItemLaunchTarget) => Promise<OpenDocumentOutcom
   const place = useOptionalPlaceHere();
   return useCallback(
     (target) => {
+      if (isReservedCommentPath(target.contextLocation.path)) {
+        return Promise.resolve({ kind: "cancelled" });
+      }
       const draft = {
         draftId: target.draftId,
         itemKey: target.itemKey,
@@ -174,7 +177,7 @@ function useOpenItem(): (target: ItemLaunchTarget) => Promise<OpenDocumentOutcom
 }
 
 function fileTarget(row: ReviewFileTarget, draftId: string): ItemLaunchTarget | null {
-  if (!row.contextLocation || isReservedCommentPath(row.contextLocation.path)) return null;
+  if (!row.contextLocation) return null;
   return {
     draftId,
     documentId: row.documentId,
@@ -189,14 +192,12 @@ export function useItemLauncher() {
   const open = useOpenItem();
   const openDraft = useCallback(
     (target: ItemLaunchTarget) => {
-      if (isReservedCommentPath(target.contextLocation.path)) return;
       void open({ ...target, review: undefined, focus: undefined });
     },
     [open],
   );
   const openReview = useCallback(
     (target: ItemLaunchTarget) => {
-      if (isReservedCommentPath(target.contextLocation.path)) return;
       void open({ ...target, review: target.review ?? "live" }).then((outcome) => {
         if (outcome.kind === "committed") focusReviewControls(target.documentId);
       });

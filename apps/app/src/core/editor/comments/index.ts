@@ -7,7 +7,6 @@ export {
   type CommentPasteMoveHandler,
   createCommentDisplayStore,
   getCommentDisplay,
-  mountedCommentDisplay,
 } from "./comment-display";
 export {
   type CommentMarkRange,

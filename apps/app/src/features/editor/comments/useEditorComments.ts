@@ -79,7 +79,7 @@ export function useEditorComments({
   moveCommentsRef.current = moveComments.mutateAsync;
   const [deleted, setDeleted] = useState<RemoveCommentResult | null>(null);
   const composer = useNewCommentDraft(scope);
-  const [docVersion, setDocVersion] = useState(0);
+  const [syncedDocCommentIds, setSyncedDocCommentIds] = useState<ReadonlySet<string> | null>(null);
 
   useEffect(() => {
     const display = getCommentDisplay(editor);
@@ -194,23 +194,28 @@ export function useEditorComments({
   }, [editor, hasCommentSurface, projectId, documentId, history]);
 
   useEffect(() => {
-    if (!editor || editor.isDestroyed || !hasCommentSurface) return;
+    if (!roomHydrated || !editor || editor.isDestroyed || !hasCommentSurface) {
+      setSyncedDocCommentIds(null);
+      return;
+    }
+    const sync = () => {
+      const next = commentIdsInDoc(editor.state.doc);
+      setSyncedDocCommentIds((prev) => (prev && sameStringSet(prev, next) ? prev : next));
+    };
+    sync();
     const onTransaction = ({ transaction }: { transaction: { docChanged: boolean } }) => {
-      if (transaction.docChanged) setDocVersion((version) => version + 1);
+      if (transaction.docChanged) sync();
     };
     editor.on("transaction", onTransaction);
     return () => {
       editor.off("transaction", onTransaction);
     };
-  }, [editor, hasCommentSurface]);
+  }, [roomHydrated, editor, hasCommentSurface]);
 
   // Do not classify comments as anchored vs below-text until the chapter room has hydrated,
   // or anchored comments would flash in the bottom section first.
-  const docCommentIds = useMemo<ReadonlySet<string> | null>(() => {
-    void docVersion;
-    if (!roomHydrated || !editor || editor.isDestroyed || !hasCommentSurface) return null;
-    return commentIdsInDoc(editor.state.doc);
-  }, [roomHydrated, editor, hasCommentSurface, docVersion]);
+  const docCommentIds =
+    roomHydrated && editor && !editor.isDestroyed && hasCommentSurface ? syncedDocCommentIds : null;
 
   const openComments = useMemo(() => comments.filter((item) => item.status === "open"), [comments]);
   const openAnchoredComments = useMemo(
@@ -346,4 +351,12 @@ export function useEditorComments({
     closeComposer: useCallback(() => setNewCommentDraft(scope, null), [scope]),
     actions,
   };
+}
+
+function sameStringSet(left: ReadonlySet<string>, right: ReadonlySet<string>): boolean {
+  if (left.size !== right.size) return false;
+  for (const item of left) {
+    if (!right.has(item)) return false;
+  }
+  return true;
 }

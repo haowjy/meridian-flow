@@ -12,7 +12,6 @@ import {
   createCommentDisplayStore,
   fullCutCommentIds,
   innermostCommentAt,
-  mountedCommentDisplay,
   stripCommentMarksFromSlice,
 } from "../comments";
 
@@ -62,7 +61,7 @@ export const CommentMark = Mark.create({
   },
 
   addMarkView() {
-    const { editor } = this;
+    const display = this.storage.store;
     return ({ mark }) => {
       const commentId = typeof mark.attrs.id === "string" && mark.attrs.id ? mark.attrs.id : "";
       const { dom, contentDOM } = DOMSerializer.renderSpec(document, [
@@ -71,7 +70,7 @@ export const CommentMark = Mark.create({
         0,
       ]);
       const element = dom as HTMLElement;
-      const release = drawCommentMark(element, commentId, mountedCommentDisplay(editor));
+      const release = drawCommentMark(element, commentId, display);
       return {
         dom: element,
         contentDOM,
