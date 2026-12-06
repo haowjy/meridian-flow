@@ -130,7 +130,8 @@
      - Tests: each test added, changed or deleted, with the risk it protects or
        why deleting it is safe (AGENTS.md, Build and test).
      - Not exercised: what you didn't run, and why.
-     - Gates: the commands, in one line. `pnpm check` includes `pnpm check:atlas` and `pnpm check:context`.
+     - Gates: the commands, in one line. `pnpm check` includes `pnpm check:atlas`, `pnpm check:context` and `pnpm check:specs`.
+       When a diff changes a symbol covered by a `*.spec.json`, include a `Spec <name>: <why it still holds>` line.
        Name the manual CI dispatch, `pnpm test:db`, `pnpm test:probes`, and smoke commands when needed.
        List probes run separately on an owned mock stack. -->
 

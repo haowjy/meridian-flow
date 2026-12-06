@@ -1,5 +1,6 @@
 import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
+import { computeSpecFingerprints, discoverSpecs, diskReader, gitRefReader } from "./lib/specs.mjs";
 import {
   CHANGELOG_CATEGORIES,
   CHANGELOG_HEADING,
@@ -101,6 +102,24 @@ if (touchesProduct && !IMAGE.test(body) && !NO_BROWSER_CLAIM.test(body)) {
     "product sources changed but the body has no browser screenshot or GIF and no " +
       '"Browser: none" claim with its reason: verification is a browser run (AGENTS.md)',
   );
+}
+
+const verificationSection = extractSection(body, "## Verification") ?? "";
+const currentReader = diskReader(process.cwd());
+const baseReader = gitRefReader("origin/main", process.cwd());
+for (const spec of discoverSpecs(process.cwd())) {
+  const current = computeSpecFingerprints(spec, currentReader);
+  const base = computeSpecFingerprints(spec, baseReader);
+  const specCodeChanged = !base.ok || !current.ok || base.fingerprint !== current.fingerprint;
+  if (!specCodeChanged) continue;
+  const escaped = spec.name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  const specLine = new RegExp(`^[-*]?\\s*Spec\\s+\`?${escaped}\`?:\\s+\\S`, "im");
+  if (!specLine.test(verificationSection)) {
+    failures.push(
+      `diff changes code covered by spec "${spec.name}", but ## Verification has no ` +
+        `"Spec ${spec.name}: <why it still holds>" line`,
+    );
+  }
 }
 
 if (failures.length > 0) {

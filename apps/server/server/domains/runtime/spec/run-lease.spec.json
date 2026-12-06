@@ -1,0 +1,66 @@
+{
+  "name": "run-lease",
+  "spec": "run-lease.qnt",
+  "main": "run_lease_bounded",
+  "invariant": "allInvariants",
+  "simulation": {
+    "maxSamples": 10000,
+    "maxSteps": 15
+  },
+  "verify": {
+    "maxSteps": 6
+  },
+  "mutants": [
+    {
+      "main": "run_lease_p2315_mutant",
+      "invariant": "allInvariants",
+      "description": "pre-5eff562835 expiry-filtered pre-dispatch read must violate invNoDispatchAfterCommittedStop"
+    },
+    {
+      "main": "run_lease_main_bug",
+      "invariant": "allInvariants",
+      "description": "expiry-filtered cancelExecution/requestCancel must violate invNoDispatchAfterCommittedStop"
+    }
+  ],
+  "targets": [
+    {
+      "file": "apps/server/server/domains/runtime/adapters/drizzle-run-claim.ts",
+      "symbols": ["createDrizzleRunClaim"]
+    },
+    {
+      "file": "apps/server/server/domains/runtime/adapters/drizzle-hand-backs.ts",
+      "symbols": ["createDrizzleHandBacks"]
+    },
+    {
+      "file": "apps/server/server/domains/runtime/loop/stop-rule.ts",
+      "symbols": ["decideHandBack", "decideStop", "decideSendNow"]
+    },
+    {
+      "file": "apps/server/server/domains/runtime/loop/delivery/thread-commands.ts",
+      "symbols": ["createThreadCommands"]
+    },
+    {
+      "file": "apps/server/server/domains/runtime/loop/delivery/execution-settlement.ts",
+      "symbols": ["createExecutionSettlement"]
+    },
+    {
+      "file": "apps/server/server/domains/runtime/loop/execute-loop.ts",
+      "symbols": ["executeLoop"]
+    }
+  ],
+  "approval": {
+    "fingerprint": "c93203838680c07ccfb7d0e962cc009fbfc7a75652d142feffca703a36cd6a0c",
+    "specFingerprint": "2b75f1483a8bf2b4589afe4a4843f4fa4482a4d07e47e88e9c3f94dd49912de9",
+    "approvedCommit": "64cedc5056eb33df04e7c1da062f8c31f0ba3473",
+    "symbols": {
+      "apps/server/server/domains/runtime/adapters/drizzle-run-claim.ts#createDrizzleRunClaim": "1d9e1a084c07e8da303337b5dceb85f93c89e0d8a2b682db047e692dd998b68a",
+      "apps/server/server/domains/runtime/adapters/drizzle-hand-backs.ts#createDrizzleHandBacks": "2064767bab970e11c9a35ed7cfd519174b4d72ccbce010b75ed9fd0e2e56a2a0",
+      "apps/server/server/domains/runtime/loop/stop-rule.ts#decideHandBack": "dead043a13d5f39035e946c9b1bb56d1da5af390c6a7f50e05aab11dd118286f",
+      "apps/server/server/domains/runtime/loop/stop-rule.ts#decideStop": "029773bdeb6e711fbf50073e357d11eebef185745f1f2350f590528cce17c7b2",
+      "apps/server/server/domains/runtime/loop/stop-rule.ts#decideSendNow": "998985f7861fa11459edca6b9c8eaac57321d8403b5f716da7015b7a1ed4c0dd",
+      "apps/server/server/domains/runtime/loop/delivery/thread-commands.ts#createThreadCommands": "55f3430608dac43832981d72b5035561653a04956fddc63b59ad1f3c6ec0024b",
+      "apps/server/server/domains/runtime/loop/delivery/execution-settlement.ts#createExecutionSettlement": "92d246dd67d52713b1ddb981f37e2273346de9ddc68d6ee674174a7ea4545d2f",
+      "apps/server/server/domains/runtime/loop/execute-loop.ts#executeLoop": "7cbc1a12b3cfb21f869d5cfb074275f3b79365363f3240fc8201266061e5f914"
+    }
+  }
+}

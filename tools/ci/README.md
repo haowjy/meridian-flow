@@ -3,7 +3,7 @@
 [CI](../../.github/workflows/ci.yml) runs on manual dispatch only,
 and its four parallel quality jobs are:
 
-- `quality-static`: Biome lint (`lint:biome`, including `noConsole` debug-probe rules), the Nx graph (`check:graph`), the atlas (`check:atlas`: map links, coverage and imports), guide references (`check:context`), and the server domain imports (`check:domains`: no cycle between domains, and a domain reaches another only through its `index.ts`).
+- `quality-static`: Biome lint (`lint:biome`, including `noConsole` debug-probe rules), the Nx graph (`check:graph`), the atlas (`check:atlas`: map links, coverage and imports), guide references (`check:context`), formal spec fingerprints and Quint models (`check:specs`), and the server domain imports (`check:domains`: no cycle between domains, and a domain reaches another only through its `index.ts`).
 - `quality-typecheck`: typecheck, with runner-local Nx caching only.
 - `quality-test-1` and `quality-test-2`: the default unit test projects, using
   Vitest `--shard=1/2` and `--shard=2/2` on the same `test` script.
@@ -119,7 +119,9 @@ whole hook, or `pnpm typecheck:staged` to isolate typechecking.
 `check-pr-body.mjs` requires every template section and validates the structured
 `## Changelog` section through `pr-changelog.mjs`. When the diff changes product
 source under `apps/` or `packages/` (tests excepted), the body must carry a
-screenshot or GIF, or a "Browser: none" claim with its reason. Locally, `pnpm check:pr-body
+screenshot or GIF, or a "Browser: none" claim with its reason. When the diff changes a symbol
+fingerprinted by a `*.spec.json` manifest, `## Verification` must include a
+`Spec <name>: <why it still holds>` line for each affected spec. Locally, `pnpm check:pr-body
 [body.md]` checks a draft or the branch's open PR on demand. `pnpm changelog` runs
 `build-changelog.mjs`, which uses that same parser to build Markdown or JSON from
 PRs merged into `main`. GitHub results arrive in 50-PR pages; ranged builds stop

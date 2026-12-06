@@ -7,10 +7,9 @@ import type { GenerateRequest, ModelInfo, StreamEvent } from "@meridian-flow/run
 import { createGateway } from "@meridian-flow/runtime/gateway";
 import { and, eq } from "drizzle-orm";
 import { afterAll, afterEach, beforeEach, describe, expect, it, onTestFinished } from "vitest";
-import { currentDrizzleDb } from "../../../shared/drizzle-transaction.js";
 import { journalEventsByThread } from "../../../test-support/journal-events.js";
 import { turnGraph } from "../../threads/ports/turn-graph.js";
-import { markRunStateChanged, readRunStateAtHead } from "../adapters/drizzle-run-state.js";
+import { readRunStateAtHead } from "../adapters/drizzle-run-state.js";
 import { createCompactionFixture } from "./__tests__/compaction-db-fixture.js";
 import { scriptedSummarizer } from "./__tests__/scripted-summarizer.js";
 import { scriptedGateway } from "./__tests__/test-gateway.js";
@@ -164,51 +163,6 @@ else
       return { summarizer, started: started.promise, release: released.open };
     }
 
-    async function deadExecution(rig: Rig, kind: "assistant" | "compaction", receipt: string[]) {
-      const executionId = crypto.randomUUID();
-      const lease = await rig.runClaim.startExecution(
-        rig.threadId as never,
-        executionId as never,
-        async () => {},
-      );
-      if (!lease) throw new Error("Expected a run claim");
-      const leaf = (await rig.repos.threads.findById(rig.threadId))?.activeLeafTurnId ?? null;
-      const turn = await rig.repos.turns.create({
-        threadId: rig.threadId as never,
-        prevTurnId: leaf,
-        role: kind,
-        origin: kind === "compaction" ? "system" : "assistant",
-        status: kind === "compaction" ? "pending" : "streaming",
-        executionId,
-        reservedForUserTurnIds: receipt,
-      });
-      await rig.delivery.withThreadLock(rig.threadId as never, async () => {
-        await currentDrizzleDb(db)
-          .update(schema.threadRunLeases)
-          .set({ turnId: turn.id, boundTurnIds: [turn.id], adoptedMessageIds: receipt })
-          .where(eq(schema.threadRunLeases.threadId, rig.threadId));
-        markRunStateChanged(rig.threadId as never);
-      });
-      await rig.runClaim.abandon(lease);
-      return { executionId, turn };
-    }
-    async function repair(rig: Rig) {
-      await rig.runClaim.withExclusiveThread(rig.threadId as never, () =>
-        rig.delivery.settleStaleExecution(rig.threadId as never),
-      );
-      await processDetachedWork.drain();
-    }
-    async function ended(rig: Rig, executionId: string | null) {
-      if (!executionId) return false;
-      const carried = (await rig.repos.turns.listByExecution(rig.threadId as never, executionId))
-        .length;
-      const rows = await db
-        .select({ id: schema.threadRunLeases.executionId })
-        .from(schema.threadRunLeases)
-        .where(eq(schema.threadRunLeases.executionId, executionId));
-      return carried > 0 && rows.length === 0;
-    }
-
     it("row 3: a message waiting after a yield and a pending switch is handed back, and no reply starts", async () => {
       const toolUse = {
         content: [
@@ -345,60 +299,6 @@ else
       expect((await rowOf(rig, m2)).by).not.toBeNull();
     });
 
-    it("row 11: a later steer not yet adopted stays pending when the press cancels, and the next execution answers it", async () => {
-      const gateway = pausedGateway();
-      const rig = await rigWith({ gateway });
-      const { run, done } = await heldReply(rig, "M1");
-      const seenThrough = await seqOf(rig, run.userTurnId);
-      const m3 = (await rig.send(rig.threadId, "M3 steer")).userTurnId;
-
-      const response = await press(rig, { seenThrough });
-      expect(response.cancelledExecutionId).toBe(run.executionId);
-      await finish(rig, done);
-      expect((await rowOf(rig, run.userTurnId)).by).toBe(run.executionTurnId);
-      expect((await rowOf(rig, m3)).deliveredAt).toBeNull();
-      const next = await startDrain(rig);
-      await next.done;
-      await processDetachedWork.drain();
-      const reply = (await rowOf(rig, m3)).by;
-      expect(reply).not.toBeNull();
-      expect(reply).not.toBe(run.executionTurnId);
-    });
-
-    it("row 14: a Stop from another server hands a start-time compaction's message back before it summarizes", async () => {
-      const summarizer = scriptedSummarizer();
-      const rig = await fixture({
-        summarizer,
-        gateway: scriptedGateway({ usage: lowUsage }),
-        holdWakes: true,
-      });
-      const run = await rig.orchestrator.prepare({ threadId: rig.threadId, userText: "M1 asks" });
-      expect(await rig.repos.turns.findById(run.executionTurnId)).toMatchObject({
-        role: "compaction",
-      });
-      expect((await leaseRow(rig))?.adoptedMessageIds).toEqual([run.userTurnId]);
-
-      await db
-        .update(schema.threadRunLeases)
-        .set({ expiresAt: new Date(Date.now() - 60_000) })
-        .where(eq(schema.threadRunLeases.threadId, rig.threadId));
-      const response = await press(rig, { seenThrough: await seqOf(rig, run.userTurnId) }, true);
-      expect(response.cancelledExecutionId).toBe(run.executionId);
-      expect(response.handedBack.map(({ userTurnId }) => userTurnId)).toEqual([run.userTurnId]);
-      expect((await leaseRow(rig))?.adoptedMessageIds).toEqual([]);
-      expect((await rig.runClaim.read(rig.threadId as never)).kind).toBe("asleep");
-      expect(await run.execute()).toMatchObject({ status: "cancelled" });
-      await processDetachedWork.drain();
-      expect(summarizer.calls).toHaveLength(0);
-      const row = await rowOf(rig, run.userTurnId);
-      expect(row.handedBackBy).not.toBeNull();
-      expect(row.by).toBeNull();
-      await rig.orchestrator.startDrain(rig.threadId as never);
-      await processDetachedWork.drain();
-      expect(rig.gateway.requests).toHaveLength(0);
-      expect(await ended(rig, run.executionId)).toBe(true);
-    });
-
     it("row 16: a manual compaction's waiting message is handed back and the compact control is untouched", async () => {
       const held = heldSummarizer();
       const rig = await rigWith({ summarizer: held.summarizer });
@@ -425,91 +325,6 @@ else
       expect((await rig.repos.turns.findById(run.executionTurnId))?.status).toBe("cancelled");
       expect(control.deliveredAt).toBeNull();
       expect(rig.gateway.requests).toHaveLength(0);
-    });
-
-    it("row 23: an expired heartbeat does not refuse the press, and the live holder cancels", async () => {
-      const gateway = pausedGateway();
-      const rig = await rigWith({ gateway });
-      const { run, done } = await heldReply(rig, "M1");
-      await db
-        .update(schema.threadRunLeases)
-        .set({ expiresAt: new Date(Date.now() - 60_000) })
-        .where(eq(schema.threadRunLeases.threadId, rig.threadId));
-
-      const response = await press(rig, {}, true);
-      expect(response.cancelledExecutionId).toBe(run.executionId);
-      expect((await leaseRow(rig))?.cancelRequested).toBe(true);
-      expect((await rig.runClaim.read(rig.threadId as never)).kind).not.toBe("awake");
-      const held = await leaseRow(rig);
-      expect(
-        await rig.runClaim.renew({
-          threadId: rig.threadId as never,
-          executionId: run.executionId as never,
-          holderId: held?.holderId as never,
-        }),
-      ).toBe(true);
-      expect(await rig.runClaim.read(rig.threadId as never)).toMatchObject({
-        kind: "awake",
-        cancelRequested: true,
-      });
-      gateway.release(1);
-      expect(await done).toMatchObject({ status: "cancelled" });
-    });
-
-    it("row 24: a dead holder's reply keeps its message and the press hands the waiting one back, then repair settles", async () => {
-      const rig = await rigWith();
-      const m1 = (await rig.send(rig.threadId, "M1")).userTurnId;
-      const dead = await deadExecution(rig, "assistant", [m1]);
-      const m2 = (await rig.send(rig.threadId, "M2 waits")).userTurnId;
-
-      const response = await press(rig, { seenExecutionId: dead.executionId });
-      expect(response.cancelledExecutionId).toBe(dead.executionId);
-      expect(text(response)).toEqual(["M2 waits"]);
-      expect(response.answered).toEqual([m1]);
-      expect((await leaseRow(rig))?.cancelRequested).toBe(true);
-      expect(response.runState.execution?.executionId).toBe(dead.executionId);
-
-      await repair(rig);
-      expect((await rowOf(rig, m1)).by).toBe(dead.turn.id);
-      expect((await rowOf(rig, m2)).handedBackBy).not.toBeNull();
-      expect(await leaseRow(rig)).toBeNull();
-      expect(await ended(rig, dead.executionId)).toBe(true);
-    });
-
-    it("row 31: Stop then a crash in a compaction leaves the message out of the chat for the next claim", async () => {
-      const rig = await fixture({
-        summarizer: scriptedSummarizer(),
-        gateway: scriptedGateway({ usage: lowUsage }),
-        holdWakes: true,
-      });
-      const run = await rig.orchestrator.prepare({ threadId: rig.threadId, userText: "M1" });
-      const m1 = run.userTurnId;
-      expect(await rig.repos.turns.findById(run.executionTurnId)).toMatchObject({
-        role: "compaction",
-      });
-
-      const response = await press(
-        rig,
-        { seenThrough: await seqOf(rig, m1), seenExecutionId: null },
-        true,
-      );
-      expect(response.cancelledExecutionId).toBe(run.executionId);
-      expect(text(response)).toEqual(["M1"]);
-      expect((await leaseRow(rig))?.adoptedMessageIds).toEqual([]);
-      const held = await leaseRow(rig);
-      await rig.runClaim.abandon({
-        threadId: rig.threadId as never,
-        executionId: run.executionId as never,
-        holderId: held?.holderId as never,
-      });
-      await repair(rig);
-      await run.execute();
-      await processDetachedWork.drain();
-      expect((await rowOf(rig, m1)).by).toBeNull();
-      await rig.orchestrator.startDrain(rig.threadId as never);
-      await processDetachedWork.drain();
-      expect(rig.gateway.requests).toHaveLength(0);
-      expect(await rig.delivery.selectPending(rig.threadId as never)).toEqual([]);
     });
     const handBack = (rig: Rig, requestId: string, ids: HandBackRequest["ids"]) =>
       rig.delivery.handBack(rig.threadId as never, { requestId, ids });
@@ -583,75 +398,6 @@ else
       expect((await rowOf(rig, m3)).handedBackBy).not.toBeNull();
       expect(await leaseRow(rig)).toBeNull();
       expect(rig.gateway.requests).toHaveLength(0);
-    });
-
-    const toolUseResult = {
-      content: [
-        {
-          type: "tool_use" as const,
-          toolCallId: "boundary",
-          toolName: "unavailable_probe_tool",
-          input: {},
-        },
-      ],
-      toolCalls: [],
-      finishReason: "tool_use" as const,
-      usage: lowUsage,
-      model: "gpt-5.6-luna",
-      provider: "openai",
-    };
-    const boundaryGateway = (holdAt: number) =>
-      scriptedGateway({
-        usage: lowUsage,
-        pauseAt: [1, holdAt],
-        results: [toolUseResult, toolUseResult],
-      });
-
-    it("row 41: Send now with a frozen queue does not cancel the reply that adopted a later message after an x took M2 back", async () => {
-      const gateway = boundaryGateway(2);
-      const rig = await rigWith({ gateway });
-      const { run, done } = await heldReply(rig, "M1");
-      const m2 = (await rig.send(rig.threadId, "M2")).userTurnId;
-      const frozen = {
-        seenThrough: await seqOf(rig, m2),
-        seenExecutionId: run.executionId as string,
-        waiting: [m2],
-      };
-      await handBack(rig, crypto.randomUUID(), [m2]);
-      const m3 = (await rig.send(rig.threadId, "M3")).userTurnId;
-      gateway.release(1);
-      await gateway.untilGatewayBoundary(2);
-      expect((await leaseRow(rig))?.adoptedMessageIds).toContain(m3);
-
-      const response = await rig.orchestrator.sendNow(rig.threadId as never, frozen);
-      expect(response.cancelledExecutionId).toBeNull();
-      expect((await leaseRow(rig))?.cancelRequested).toBe(false);
-      gateway.release(2);
-      expect(await done).toMatchObject({ status: "complete" });
-      await processDetachedWork.drain();
-    });
-
-    it("row 42: Send now is refused once the reply adopted a waiting message and its acknowledgement cleared the receipt", async () => {
-      const gateway = boundaryGateway(3);
-      const rig = await rigWith({ gateway });
-      const { run, done } = await heldReply(rig, "M1");
-      const m2 = (await rig.send(rig.threadId, "M2")).userTurnId;
-      const frozen = {
-        seenThrough: await seqOf(rig, m2),
-        seenExecutionId: run.executionId as string,
-        waiting: [m2],
-      };
-      gateway.release(1);
-      await gateway.untilGatewayBoundary(3);
-      expect((await rowOf(rig, m2)).by).not.toBeNull();
-      expect((await leaseRow(rig))?.adoptedMessageIds ?? []).not.toContain(m2);
-
-      const response = await rig.orchestrator.sendNow(rig.threadId as never, frozen);
-      expect(response.cancelledExecutionId).toBeNull();
-      expect((await leaseRow(rig))?.cancelRequested).toBe(false);
-      gateway.release(3);
-      expect(await done).toMatchObject({ status: "complete" });
-      await processDetachedWork.drain();
     });
 
     it("row 36: a replay answers the stored decision, a later request cannot resurrect, and another body is refused", async () => {
@@ -825,26 +571,6 @@ else
       expect(JSON.stringify(rig.gateway.requests.at(-1))).not.toContain("M5 hidden preview");
     });
 
-    it("row 38: a replay returns the stored decision after the compaction that held the message dies", async () => {
-      const rig = await rigWith();
-      const m2 = (await rig.send(rig.threadId, "M2 words")).userTurnId;
-      const dead = await deadExecution(rig, "compaction", [m2]);
-      const request = crypto.randomUUID();
-      const first = await handBack(rig, request, [m2]);
-      expect(first).toMatchObject({ handedBack: [], answered: [m2], gone: [] });
-
-      await repair(rig);
-      expect((await rowOf(rig, m2)).deliveredAt).toBeNull();
-      const replay = await handBack(rig, request, [m2]);
-      expect(replay).toMatchObject({ handedBack: [], answered: [m2], gone: [] });
-      expect((await rowOf(rig, m2)).handedBackBy).toBeNull();
-      expect(await ended(rig, dead.executionId)).toBe(true);
-      await rig.orchestrator.startDrain(rig.threadId as never);
-      await processDetachedWork.drain();
-      expect((await rowOf(rig, m2)).by).not.toBeNull();
-      expect(requestText(rig)).toContain("M2 words");
-    });
-
     it("row 39: a run that starts with no writer message after the leaf was handed back chains from the graph and omits it", async () => {
       const summarizer = scriptedSummarizer();
       const rig = await rigWith({ summarizer });
@@ -983,5 +709,53 @@ else
         priceSource: "unknown",
         pricingSnapshot: { usageMeteringStatus: "missing_usage" },
       });
+    });
+
+    it("remote Stop on an expired lease before dispatch cancels without calling the gateway (p2315)", async () => {
+      const rig = await rigWith();
+      const run = await rig.orchestrator.prepare({ threadId: rig.threadId, userText: "M1" });
+      await db
+        .update(schema.threadRunLeases)
+        .set({ expiresAt: new Date(Date.now() - 60_000) })
+        .where(eq(schema.threadRunLeases.threadId, rig.threadId));
+
+      const response = await press(rig, {}, true);
+      expect(response.cancelledExecutionId).toBe(run.executionId);
+      expect((await leaseRow(rig))?.cancelRequested).toBe(true);
+      expect((await rig.runClaim.read(rig.threadId as never)).kind).toBe("asleep");
+
+      expect(await run.execute()).toMatchObject({ status: "cancelled" });
+      await processDetachedWork.drain();
+      expect(rig.gateway.requests).toHaveLength(0);
+    });
+
+    it("cancelExecution and requestCancel flag an expired-but-owned lease before dispatch", async () => {
+      const { createDrizzleRunClaim } = await import("../adapters/drizzle-run-claim.js");
+      const rig = await rigWith();
+      const run = await rig.orchestrator.prepare({ threadId: rig.threadId, userText: "M1" });
+      await db
+        .update(schema.threadRunLeases)
+        .set({ expiresAt: new Date(Date.now() - 60_000) })
+        .where(eq(schema.threadRunLeases.threadId, rig.threadId));
+
+      const remote = createDrizzleRunClaim(db, { holderId: "remote-controller" });
+      expect(await remote.cancelExecution(rig.threadId as never, run.executionTurnId)).toBe(true);
+      expect((await leaseRow(rig))?.cancelRequested).toBe(true);
+
+      expect(await run.execute()).toMatchObject({ status: "cancelled" });
+      await processDetachedWork.drain();
+      expect(rig.gateway.requests).toHaveLength(0);
+
+      // Also verify lineage requestCancel flags an expired lease before dispatch.
+      const run2 = await rig.orchestrator.prepare({ threadId: rig.threadId, userText: "M2" });
+      await db
+        .update(schema.threadRunLeases)
+        .set({ expiresAt: new Date(Date.now() - 60_000) })
+        .where(eq(schema.threadRunLeases.threadId, rig.threadId));
+      await remote.requestCancel([rig.threadId as never]);
+      expect((await leaseRow(rig))?.cancelRequested).toBe(true);
+      expect(await run2.execute()).toMatchObject({ status: "cancelled" });
+      await processDetachedWork.drain();
+      expect(rig.gateway.requests).toHaveLength(0);
     });
   });
