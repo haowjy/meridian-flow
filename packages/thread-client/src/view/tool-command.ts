@@ -524,10 +524,18 @@ export function bashResult(value: JsonValue | null): BashResult | null {
     : null;
 }
 
+/**
+ * A nonzero exit without stderr is a normal shell false (`grep`, `test`, `diff`), not a failure;
+ * the writer sees failure only when stderr was written or a flushed file change didn't land.
+ */
 export function bashFailed(tool: ToolView): boolean {
   if (tool.isError) return true;
   const result = bashResult(tool.result);
-  return !!result && (result.exitCode !== 0 || result.files.some((file) => file.failed));
+  return (
+    !!result &&
+    ((result.exitCode !== 0 && result.stderr.trim().length > 0) ||
+      result.files.some((file) => file.failed))
+  );
 }
 
 export type ReturnedWriteNotice = { why: ClosedOwnerWhy | "purged"; review: boolean };

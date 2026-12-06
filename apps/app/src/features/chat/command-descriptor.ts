@@ -3,7 +3,7 @@ import type { JsonValue } from "@meridian/contracts/protocol";
 import type { ToolView } from "@meridian/thread-client";
 import {
   agentsSaved,
-  bashResult,
+  bashFailed,
   documentTarget,
   documentToolFailed,
   documentToolReturned,
@@ -368,7 +368,7 @@ const COMMAND_DESCRIPTORS: Record<ToolCommand, CommandDescriptor> = {
     Icon: SquareTerminal,
     phrases: (tool) => {
       const command = bashCommandLine(tool);
-      const failed = (bashResult(tool.result)?.exitCode ?? 0) !== 0;
+      const failed = bashFailed(tool);
       if (!command)
         return tenses(t`Running a command…`, failed ? t`Command failed` : t`Ran a command`);
       return {
