@@ -1,4 +1,5 @@
 import type { LoroDocument } from "@meridian/agent-edit/integration";
+import { spellDocumentHref } from "@meridian/contracts";
 import { COMMENT_FOLDER } from "@meridian/contracts/address";
 import type {
   AddCommentInput,
@@ -16,7 +17,7 @@ import type {
   SetCommentStatusInput,
   WritingCommentResult,
 } from "@meridian/contracts/comments";
-import { type DocumentRoom, withSegmentName } from "@meridian/contracts/protocol";
+import type { DocumentRoom } from "@meridian/contracts/protocol";
 import type { DocumentId, TurnId } from "@meridian/contracts/runtime";
 import type { WritingCommentMetadata } from "@meridian/contracts/writing-comment-metadata";
 import type { Database } from "@meridian/database";
@@ -99,10 +100,11 @@ function isChapterLinkHeaderBlock(block: ShapeBlock | undefined): boolean {
   );
 }
 
-function chapterHrefFor(chapter: { segment: string; fileType: string }): string {
-  return `../${withSegmentName(chapter.segment, (name) =>
-    chapter.fileType === "markdown" ? `${name}.md` : name,
-  )}`;
+function chapterLinkFor(chapter: { name: string; path: string }) {
+  return {
+    label: chapter.name,
+    href: spellDocumentHref(null, { kind: "document", uri: chapter.path }),
+  };
 }
 
 export function createComments(deps: {
@@ -311,7 +313,6 @@ export function createComments(deps: {
           .update(documents)
           .set({ metadata: { writingComment: metadata } })
           .where(eq(documents.id, placed.id));
-        const chapterHref = chapterHrefFor(owner);
         const source = serializeCommentMarkdown({
           body: input.body,
           replies: [],
@@ -322,7 +323,7 @@ export function createComments(deps: {
           authorThreadId: scope.actor.agent?.threadId,
           created: new Date().toISOString(),
           ...(extracted ?? {}),
-          chapterLink: { label: owner.name, href: chapterHref },
+          chapterLink: chapterLinkFor(owner),
         });
         const content = await collab.bindMarkdown({
           holder: { documentId: placed.id },
@@ -527,10 +528,7 @@ export function createComments(deps: {
           },
         });
 
-        const chapterMarkdown = formatCommentChapterLink({
-          label: dest.name,
-          href: chapterHrefFor(dest),
-        });
+        const chapterMarkdown = formatCommentChapterLink(chapterLinkFor(dest));
         const moved: MoveCommentsResult["moved"] = [];
         for (const { doc, fromDocumentId } of toMove) {
           const bound = await collab.bindMarkdown({

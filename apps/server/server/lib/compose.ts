@@ -1461,7 +1461,12 @@ function exportDocumentsFrom(documents: Pick<CollabDomain, "readForExport">): Ex
     async readForExport(documentId, scope) {
       const result = await documents.readForExport(documentId, scope);
       return result.ok
-        ? { ok: true, value: result.value.markdown, commentQuotes: result.value.commentQuotes }
+        ? {
+            ok: true,
+            value: result.value.markdown,
+            commentQuotes: result.value.commentQuotes,
+            chapterRef: result.value.chapterRef,
+          }
         : result;
     },
   };

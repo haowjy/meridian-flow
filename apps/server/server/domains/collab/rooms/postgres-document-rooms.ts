@@ -53,7 +53,6 @@ import { and, eq, inArray, lte, or, sql } from "drizzle-orm";
 import { LoroDoc, type PeerID } from "loro-crdt";
 import type { Schema } from "prosemirror-model";
 import { processDetachedWork } from "../../../shared/detached-work.js";
-import { changedLinkRefs } from "../../../shared/document-link-meanings.js";
 import {
   holdsFrontiers,
   loroFrontiers,
@@ -205,7 +204,6 @@ export function createPostgresDocumentRooms(input: {
   eventSink: EventSink;
   schemaVersion: number;
   onSaved?(room: DocumentRoom): void;
-  onDraftLinksChanged?(room: ForkRoom, refs: readonly string[]): void;
   collectAheadRefs?(
     docs: RoomDocs,
     changed: ReadonlySet<DocKey>,
@@ -499,112 +497,6 @@ export function createPostgresDocumentRooms(input: {
     return { changed, delta: encodeEnvelope(docs.exportSince(before)), held };
   }
 
-  async function draftLinkDelta(
-    tx: DrizzleDb,
-    room: ForkRoom,
-    docs: RoomDocs,
-    keys: ReadonlySet<DocKey>,
-  ) {
-    const name = loroRoomName(room);
-    const liveName = loroRoomName(liveRoomOf(room));
-    const previous = new Map<BlockId, { node: string; key: TextDocKey }>();
-    const current = new Map<BlockId, string>();
-
-    if (keys.has(STRUCTURE_KEY)) {
-      const [liveRows, forkRows] = await Promise.all([
-        readRows(tx, liveName, [STRUCTURE_KEY]),
-        readRows(tx, name, [STRUCTURE_KEY]),
-      ]);
-      const live = RoomDocs.load(shape, freshServerPeerId(), snapshotsOf(liveRows));
-      let before: RoomDocs | undefined;
-      try {
-        before = RoomDocs.load(shape, freshServerPeerId(), snapshotsOf(forkRows), live);
-        before.forward();
-        const old = new StructureView(before);
-        const next = new StructureView(docs);
-        for (const id of old.shown) {
-          const node = old.node(id);
-          if (!node) continue;
-          if (
-            !next.shown.has(id) ||
-            next.node(id) !== node ||
-            before.textKey(id) !== docs.textKey(id) ||
-            keys.has(docs.shownTextKey(id))
-          )
-            previous.set(id, { node, key: before.textKey(id) });
-        }
-        for (const id of next.shown) {
-          const node = next.node(id);
-          if (node && (!old.shown.has(id) || previous.has(id))) current.set(id, node);
-        }
-      } finally {
-        before?.free();
-        live.free();
-      }
-    } else {
-      const structure = structureValues(docs);
-      for (const key of keys) {
-        if (key === STRUCTURE_KEY) continue;
-        const id = blockOfText(key);
-        if (docs.shownTextKey(id) !== key) continue;
-        const node = structure.value("node", id);
-        if (typeof node !== "string") continue;
-        previous.set(id, { node, key });
-        current.set(id, node);
-      }
-    }
-
-    const linkRefs = (id: BlockId, node: string, text: LoroDoc | undefined) => {
-      const rule = shape.node(node);
-      if (!text || !rule?.textblock || !rule.allowsMark("link")) return [];
-      const block = nodeOf(schema, {
-        kind: "text",
-        id,
-        node,
-        attrs: {},
-        inline: readInline(text, rule, shape),
-      });
-      return walkLinkOccurrences([block]).flatMap(({ kind, attrs }) =>
-        kind === "link" && attrs.ref ? [attrs.ref] : [],
-      );
-    };
-    const oldTexts = [...previous].filter(([, { node }]) => shape.node(node)?.allowsMark("link"));
-    const [saved, live] = await Promise.all([
-      oldTexts.length
-        ? readRows(
-            tx,
-            name,
-            oldTexts.map(([, { key }]) => key),
-          ).then(snapshotsOf)
-        : new Map<DocKey, Uint8Array>(),
-      keys.has(STRUCTURE_KEY) && oldTexts.length
-        ? readRows(
-            tx,
-            liveName,
-            oldTexts.map(([id]) => baseTextKey(id)),
-          ).then(snapshotsOf)
-        : new Map<DocKey, Uint8Array>(),
-    ]);
-    const old = new Set<string>();
-    for (const [id, { node, key }] of oldTexts) {
-      const forkText = saved.get(key);
-      const liveText = live.get(baseTextKey(id));
-      const snapshot = forkText ?? liveText;
-      const text = snapshot && LoroDoc.fromSnapshot(snapshot);
-      try {
-        if (text && forkText && liveText) text.import(liveText);
-        const inherited = keys.has(STRUCTURE_KEY) ? undefined : docs.live?.textOf(id);
-        for (const ref of linkRefs(id, node, text ?? inherited)) old.add(ref);
-      } finally {
-        text?.free();
-      }
-    }
-    return changedLinkRefs(
-      old,
-      [...current].flatMap(([id, node]) => linkRefs(id, node, docs.textOf(id))),
-    );
-  }
-
   async function writeRows(
     tx: DrizzleDb,
     room: DocumentRoom,
@@ -638,10 +530,6 @@ export function createPostgresDocumentRooms(input: {
     });
     if (rows.length === 0) return NOTHING_WRITTEN;
     const register = row && browserChanges?.size && input.collectAheadRefs?.(docs, browserChanges);
-    if (room.kind === "fork" && input.onDraftLinksChanged) {
-      const links = await draftLinkDelta(tx, room, docs, new Set(rows.map(({ docKey }) => docKey)));
-      if (links.length) runAfterDrizzleCommit(() => input.onDraftLinksChanged?.(room, links));
-    }
     const { bytes, stored } = await writeSnapshots(tx, rows);
     if (register) await register(room, row);
     if (room.kind === "fork" && draftProjectId && (await markFork(tx, room, docs)))

@@ -7,7 +7,7 @@ import {
   type ShapeBlock,
   type ShapeOp,
 } from "@meridian/document-model";
-import { BOUND_QUOTE_SEPARATOR, boundQuote } from "@meridian/markup/comments";
+import { BOUND_QUOTE_SEPARATOR, type PassageQuote, passageQuote } from "@meridian/markup/comments";
 
 type TextBlock = Extract<ShapeBlock, { kind: "text" }>;
 type IndexedTextBlock = { block: TextBlock; lineNumber: number };
@@ -23,14 +23,6 @@ export type CommentMarkLocation = {
   lineNumber: number;
   lineText: string;
 };
-export type ExtractedQuote = {
-  quote: string;
-  prefix?: string;
-  suffix?: string;
-  quoteLength?: number;
-};
-
-const CONTEXT_WINDOW = 32;
 const MIN_STANDALONE_QUOTE_LENGTH = 24;
 
 function* textBlocks(
@@ -75,20 +67,6 @@ function runsOf(doc: LoroDocument, block: TextBlock): CommentRun[] {
 const joined = (runs: readonly CommentRun[]) => runs.map(({ text }) => text).join("");
 const plainLineText = (runs: readonly CommentRun[]) =>
   runs.map(({ text }) => (text === "\uFFFC" ? "" : text)).join("");
-
-function safeSliceEnd(text: string, start: number, end: number): string {
-  const slice = text.slice(start, end);
-  if (!slice.length) return slice;
-  const first = slice.charCodeAt(0);
-  return first >= 0xdc00 && first <= 0xdfff ? slice.slice(1) : slice;
-}
-
-function safeSliceStart(text: string, start: number, end: number): string {
-  const slice = text.slice(start, end);
-  if (!slice.length) return slice;
-  const last = slice.charCodeAt(slice.length - 1);
-  return last >= 0xd800 && last <= 0xdbff ? slice.slice(0, -1) : slice;
-}
 
 function rangeFromOffsets(
   blocks: readonly TextBlock[],
@@ -234,36 +212,23 @@ export function snippet(runs: readonly CommentRun[]): string {
     .join("");
 }
 
-export function extractQuote(
-  doc: LoroDocument,
-  runs: readonly CommentRun[],
-): ExtractedQuote | null {
+export function extractQuote(doc: LoroDocument, runs: readonly CommentRun[]): PassageQuote | null {
   if (!runs.length) return null;
   const passage = snippet(runs);
   if (!passage) return null;
   const firstRun = runs[0];
   const lastRun = runs[runs.length - 1];
-  const blockTexts = new Map<string, string>();
+  const lines = new Map<string, string>();
   for (const { block } of textBlocks(doc.top())) {
     if (block.id === firstRun.blockId || block.id === lastRun.blockId) {
-      blockTexts.set(block.id, joined(runsOf(doc, block)));
+      lines.set(block.id, joined(runsOf(doc, block)));
     }
   }
-  const firstText = blockTexts.get(firstRun.blockId) ?? "";
-  const lastText = blockTexts.get(lastRun.blockId) ?? "";
-  const prefix = safeSliceEnd(
-    firstText,
-    Math.max(0, firstRun.from - CONTEXT_WINDOW),
-    firstRun.from,
+  return passageQuote(
+    passage,
+    { line: lines.get(firstRun.blockId) ?? "", from: firstRun.from },
+    { line: lines.get(lastRun.blockId) ?? "", to: lastRun.to },
   );
-  const suffix = safeSliceStart(lastText, lastRun.to, lastRun.to + CONTEXT_WINDOW);
-  const bounded = boundQuote(passage);
-  return {
-    quote: bounded.quote,
-    ...(prefix ? { prefix } : {}),
-    ...(suffix ? { suffix } : {}),
-    ...(bounded.quoteLength !== undefined ? { quoteLength: bounded.quoteLength } : {}),
-  };
 }
 
 export function commentMarkSpans(

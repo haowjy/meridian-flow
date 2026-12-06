@@ -31,9 +31,13 @@ export type CommentReply = Pick<
 export type CommentThread = CommentFrontmatter & {
   body: string;
   replies: CommentReply[];
+  /** Written as the opening `On [label](href):` paragraph; parsing leaves it out of `body`. */
   chapterLink?: CommentChapterLink;
 };
-export type ParsedComment = CommentThread & { preview: string; replyCount: number };
+export type ParsedComment = Omit<CommentThread, "chapterLink"> & {
+  preview: string;
+  replyCount: number;
+};
 
 const BOUND_QUOTE_MAX = 400;
 const BOUND_QUOTE_EDGE = 200;
@@ -52,11 +56,32 @@ function safeTail(text: string, max: number): string {
   return code >= 0xdc00 && code <= 0xdfff ? text.slice(start + 1) : text.slice(start);
 }
 
-export function boundQuote(passage: string): { quote: string; quoteLength?: number } {
+function boundQuote(passage: string): { quote: string; quoteLength?: number } {
   if (passage.length <= BOUND_QUOTE_MAX) return { quote: passage };
   return {
     quote: `${safeHead(passage, BOUND_QUOTE_EDGE)}${BOUND_QUOTE_SEPARATOR}${safeTail(passage, BOUND_QUOTE_EDGE)}`,
     quoteLength: passage.length,
+  };
+}
+
+const QUOTE_CONTEXT = 32;
+
+export type PassageQuote = Pick<CommentFrontmatter, "prefix" | "suffix" | "quoteLength"> & {
+  quote: string;
+};
+
+/** The stored quote of `passage`, which starts at `start.from` in `start.line` and ends at `end.to` in `end.line`. */
+export function passageQuote(
+  passage: string,
+  start: { line: string; from: number },
+  end: { line: string; to: number },
+): PassageQuote {
+  const prefix = safeTail(start.line.slice(0, start.from), QUOTE_CONTEXT);
+  const suffix = safeHead(end.line.slice(end.to), QUOTE_CONTEXT);
+  return {
+    ...boundQuote(passage),
+    ...(prefix ? { prefix } : {}),
+    ...(suffix ? { suffix } : {}),
   };
 }
 
@@ -65,7 +90,6 @@ type MarkdownBlock = ReturnType<typeof parser.parse>["children"][number];
 type TextNode = {
   type: string;
   value?: string;
-  url?: string;
   alt?: string | null;
   children?: readonly TextNode[];
 };
@@ -91,47 +115,19 @@ function plainText(node: TextNode): string {
   }
 }
 
-function findFirstLink(node: TextNode): CommentChapterLink | null {
-  if (node.type === "link") {
-    const label = plainText(node);
-    if (label.length > 0) return { label, href: node.url ?? "" };
-    return null;
-  }
-  if (node.type === "image" || node.type === "html") return null;
-  if (node.children) {
-    for (const child of node.children) {
-      const found = findFirstLink(child);
-      if (found) return found;
-    }
-  }
-  return null;
-}
-
-function readChapterLinkHeader(block: MarkdownBlock | undefined): {
-  chapterLink?: CommentChapterLink;
-  stripEnd?: number;
-} {
-  if (!block || block.type !== "paragraph") return {};
+/** End offset of an opening `On [chapter](…):` paragraph, which the service writes and readers skip. */
+function chapterLinkHeaderEnd(block: MarkdownBlock | undefined): number | undefined {
+  if (block?.type !== "paragraph") return undefined;
   const children = block.children as readonly TextNode[];
-  if (
+  const isHeader =
     children.length === 3 &&
     children[0]?.type === "text" &&
     /^\s*On\s+$/.test(children[0].value ?? "") &&
     children[1]?.type === "link" &&
+    plainText(children[1]).length > 0 &&
     children[2]?.type === "text" &&
-    /^:\s*$/.test(children[2].value ?? "")
-  ) {
-    const label = plainText(children[1]);
-    const end = block.position?.end.offset;
-    if (label.length > 0 && end !== undefined) {
-      return {
-        chapterLink: { label, href: children[1].url ?? "" },
-        stripEnd: end,
-      };
-    }
-  }
-  const found = findFirstLink(block as TextNode);
-  return found ? { chapterLink: found } : {};
+    /^:\s*$/.test(children[2].value ?? "");
+  return isHeader ? block.position?.end.offset : undefined;
 }
 
 function readYaml(text: string) {
@@ -220,7 +216,7 @@ function readReply(block: MarkdownBlock, source: string) {
 export function parseCommentMarkdown(source: string): ParsedComment {
   const { frontmatter, body: markdown } = splitFrontmatter(source);
   const blocks = parser.parse(markdown).children;
-  const { chapterLink, stripEnd } = readChapterLinkHeader(blocks[0]);
+  const stripEnd = chapterLinkHeaderEnd(blocks[0]);
   const replies: CommentReply[] = [];
   const opening: string[] = [];
   const text: string[] = [];
@@ -240,7 +236,6 @@ export function parseCommentMarkdown(source: string): ParsedComment {
 
   return {
     ...readFrontmatter(frontmatter?.text ?? ""),
-    ...(chapterLink ? { chapterLink } : {}),
     body: trimBlankLines(opening.join("")),
     replies,
     preview: Array.from(text.join(" ").replace(/\s+/g, " ").trim())
