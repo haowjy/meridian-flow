@@ -3,63 +3,72 @@
 The HTTP routes and the model's `comment` tool use the same service. The
 [wire contract](../../../../../../packages/contracts/src/comments.ts) uses
 UTF-16 offsets within Loro text blocks, counting an inline atom as one
-unit. Only text that can take a link is marked. Existing ordinary links
-keep their mark. When a selection hits an existing comment link, both the
-editor and the model add the new text as a reply to that thread.
+unit. Every markable text run in a selection takes the `comment_<id>` Loro
+style (including links, inline code, and overlapping comments). Selecting
+text and adding a comment always creates a new comment; replies only come
+from the reply action.
 
 A comment collaborator's file grant is read-only. The Space's comment
-role authorizes the service to change the comment's sidecar and the
-holder's link marks, never to replace holder text. The same rule applies in
-Live and Drafts. A comment collaborator can delete only a comment whose
-creator ID the service recorded; a YAML author name grants nothing.
-For display only, a signed-in writer's ID travels with their name:
+role authorizes the service to change the comment's document and the
+holder's `comment` marks, never to replace holder text. The same rule
+applies in Live and Drafts. A comment collaborator can delete only a
+comment whose creator ID the service recorded; a YAML author name grants
+nothing. For display only, a signed-in writer's ID travels with their name:
 `authorUserId` in front matter and an optional ID after the date in the
-reply header. Compare IDs, not names: two writers may share a name
-or have none. A reply without attribution never inherits the thread creator.
+reply header. Compare IDs, not names: two writers may share a name or have
+none. A reply without attribution never inherits the thread creator.
 
-The model's `comment` tool records the chat that made each write, including
-when Add becomes a reply. The opening comment uses `authorThreadId` in
-front matter. An Agent reply ends its header with
-` · authorThreadId: <uuid>`; the label distinguishes the chat ID from a
-writer's bare ID in the same position. Both fields are optional. The chat
-ID grants nothing: the card links only to a chat the writer can open.
+The model's `comment` tool records the chat that made each write. The
+opening comment uses `authorThreadId` in front matter. An Agent reply ends
+its header with ` · authorThreadId: <uuid>`; the label distinguishes the
+chat ID from a writer's bare ID in the same position. Both fields are
+optional. The chat ID grants nothing: the card links only to a chat the
+writer can open.
+
+`.comments/` is reserved: threads are still stored as documents (so Drafts,
+Trash, Undo, and concurrent replies need no comment-specific code), but
+only the comment service and the `comment` tool reach them. ContextFS
+file tools refuse `.comments` paths and omit them from listings and grep;
+links and `@` to comment files resolve to nothing; `.comments/` appears as
+a folder on disk only in an export (and import admits `.comments/*.md` back
+in).
 
 The Draft ID names the comment view. The holder's tree list can belong to
 No Work even when the editor binds a Work fork. Do not send that list's
 Work ID as the draft owner.
 
-The Space feed sends a lossy comment-read hint after a comment room saves,
-a command changes comment placement, or a saved chapter gains or loses a
-comment link. Do not infer saved ownership from an editor transaction. A
-Draft hint follows catalog visibility. It carries no thread content; every
-refetch still reads the requested view under file policy.
+The Space feed sends a lossy comment-read hint after a comment room saves
+or a command changes comment placement. A Draft hint follows catalog
+visibility. It carries no thread content; every refetch still reads the
+requested view under file policy.
 
-A comment has one owning chapter in the selected view. If the chapter named by
-`about:` links to the comment, it keeps the comment even when another chapter
-copies the passage. Otherwise the linking chapter with the lowest document ID
-owns it, so a passage moved to one chapter takes its comment along. With no
-link, `about:` is the fallback. Resolve it relative to the directory containing
-the nearest `.comments/` folder; never re-link from it. A non-owner shows the
-linked words as plain prose.
-
-Chapter reads, delete cascades, and chapter copies start with the target
-chapters' own links and ancestor `.comments/` folders, not the whole Space. The
-Live link projection narrows the search for other links; it does not replace a
-Draft fork or an uncertified Live room.
+A comment's owning chapter is the target of its **chapter link** (the first
+`kind: "link"` occurrence in its first body paragraph, computed by
+`firstBodyParagraphLink` in `@meridian/markup/links`), and nothing else.
+With no resolvable chapter link, it belongs to no chapter. A chapter paints
+a `comment_<id>` mark only for an open comment it owns; any other mark
+renders as plain prose. Moving a commented passage to another chapter via
+cut and paste calls `comments.move` in one batch, rewriting each chapter
+link and moving the file into the destination chapter's `.comments/` folder
+when needed.
 
 ```mermaid
 stateDiagram-v2
-  NotInText --> Anchored: Chapter links to file
-  Anchored --> NotInText: Last chapter link removed
+  NotInText --> Anchored: Chapter carries comment_<id> mark
+  Anchored --> NotInText: Marked text deleted from chapter
 ```
 
-Unlinked threads keep the original words when they are known. A whole-chapter
-comment has no quote.
+Each passage comment stores a bounded quote (`quote`, `prefix`, `suffix`,
+and `quoteLength` when > 400 chars) in front matter. While the mark lives
+in the chapter, the editor and `comment read` use the live marked text
+(with 1-based line number and line text for Agents); when the mark is gone,
+the comment shows below the text with its stored quote. Export refreshes
+the stored quote from the live first-range mark; import re-attaches quotes
+once at the end of a batch via the strict 3-tier exact matcher. A
+whole-chapter comment has no quote.
 
-Delete records the Trash placement before unwrapping its links, in one
-transaction under the Space's write key. The receipt keeps the removed
-spans and their chapter on the server, keyed to that view and Trash delete ID.
-Undo uses the recorded chapter: after delete unwraps its links, a surviving copy
-in another chapter is not a reason to restore there. Undo rewraps only matching
-blocks and never takes over a new link.
-Restoring from general Trash does not replay the receipt.
+Delete moves the comment file to Trash and touches nothing in the chapter;
+undo-delete restores the Trash entry and touches nothing in the chapter.
+Unowned or deleted marks remain unpainted in the text. Every comment
+mutation (`add`, `reply`, `setStatus`, `move`, `remove`, `undoRemove`)
+calls `refresh` (`derive()`) after commit in Live.
