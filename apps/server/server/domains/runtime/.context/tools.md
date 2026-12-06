@@ -25,8 +25,11 @@ correction names only tools still held and advertised.
 
 ## Facts and hints
 
-Schemas and descriptions state facts. Add a hint only for a model's repeated
-observed mistake after clearer facts fail, bound to the exact serving model
+Schemas and descriptions state facts and stay as short as they can: stronger
+models use tools well without coaching. Fix a model's mistake first by widening
+what the tool accepts: take the form it reached for (`functions.<name>` in
+`mcp_run`; for `bash`, more of real bash's commands and options). Add a hint only
+for a model's repeated observed mistake after that fails, bound to the exact serving model
 (not the family) with recorded examples. Hints are live request text that never
 change advertisement or acceptance; changing their bytes breaks cache warmth
 without a new bake.
