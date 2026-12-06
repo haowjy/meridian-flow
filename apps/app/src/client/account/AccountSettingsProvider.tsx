@@ -1,6 +1,6 @@
 import type { AccountSettings } from "@meridian/contracts/protocol";
 import { createContext, useContext, useLayoutEffect, useState } from "react";
-import { changeLocale, resolveQueryLocale } from "@/lib/i18n";
+import { changeLocale, readLocaleSignals, resolveLocale } from "@/lib/i18n";
 import { changeStatsForNerds } from "@/lib/stats-for-nerds";
 import { changeUiTheme } from "@/lib/ui-theme";
 import { useAccountEpochSignal } from "./account-context";
@@ -49,7 +49,9 @@ function AccountSettingsOwner({
   useLayoutEffect(() => {
     changeUiTheme(settings.value.theme);
     changeLocale(
-      (settings.hasLocalLanguageIntent ? null : resolveQueryLocale()) ?? settings.value.language,
+      settings.hasLocalLanguageIntent
+        ? settings.value.language
+        : resolveLocale(readLocaleSignals(), settings.value.language),
     );
     changeStatsForNerds(settings.value.statsForNerds);
   }, [settings.value]);
