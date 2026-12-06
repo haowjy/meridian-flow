@@ -5,7 +5,7 @@
   "type": "module",
   "scripts": {
     "typecheck": "tsc --noEmit -p tsconfig.json",
-    "test": "vitest run --passWithNoTests"
+    "test": "bun --bun vitest run --passWithNoTests"
   },
   "dependencies": {
     "@meridian/agent-edit": "workspace:*",

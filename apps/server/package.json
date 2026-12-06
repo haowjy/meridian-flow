@@ -9,7 +9,7 @@
     "start": "NODE_ENV=production bun .output/server/index.mjs",
     "preview": "bun --bun nitro preview",
     "typecheck": "tsc --noEmit -p tsconfig.json",
-    "test": "vitest run --passWithNoTests --config vitest.config.ts",
+    "test": "bun --bun vitest run --passWithNoTests --config vitest.config.ts",
     "smoke:thread-runtime": "bun scripts/thread-runtime-smoke.ts"
   },
   "dependencies": {

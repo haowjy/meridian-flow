@@ -35,7 +35,7 @@ export default defineProject({
     name: "db",
     dir: root,
     environment: "node",
-    pool: "forks",
+    pool: "threads",
     isolate: false,
     include: ["**/*.db.test.ts"],
     exclude: ["**/node_modules/**", "**/.{git,nx}/**"],

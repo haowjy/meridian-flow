@@ -239,11 +239,15 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
       });
       const error = await collision.catch((cause: unknown) => cause);
       expect(error).toBeInstanceOf(AccountLinkConflictError);
-      expect(Object.getOwnPropertyNames(error).sort()).toEqual(["message", "name", "stack"]);
-      expect(String(error)).not.toContain(existingId);
-      expect(String(error)).not.toContain(conflictingId);
-      expect(String(error)).not.toContain("user_workos_a");
-      expect(String(error)).not.toContain("user_workos_b");
+      expect(Object.keys(error as object)).toEqual(["name"]);
+      const serialized = Object.getOwnPropertyNames(error)
+        .map((key) => String((error as Record<string, unknown>)[key]))
+        .join("\n");
+      expect(serialized).not.toContain(existingId);
+      expect(serialized).not.toContain(conflictingId);
+      expect(serialized).not.toContain("user_workos_a");
+      expect(serialized).not.toContain("user_workos_b");
+      expect(serialized).not.toContain("claimed@example.com");
 
       const rows = await db
         .select({

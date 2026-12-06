@@ -24,7 +24,7 @@
     "format:write": "biome check --write .",
     "typecheck": "node tools/ci/run-nx-target.mjs typecheck",
     "typecheck:staged": "node tools/ci/run-nx-target.mjs typecheck --staged",
-    "test": "vitest run --passWithNoTests",
+    "test": "bun --bun vitest run --passWithNoTests",
     "check": "pnpm lint:biome && pnpm typecheck && pnpm test && pnpm check:graph && pnpm check:domains && pnpm check:atlas && pnpm check:context && pnpm check:db",
     "prepare": "lefthook install",
     "models:refresh": "bun apps/server/scripts/models-refresh.ts",

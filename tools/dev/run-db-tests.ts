@@ -110,6 +110,8 @@ async function main(): Promise<void> {
       repoRoot,
       [
         "exec",
+        "bun",
+        "--bun",
         "vitest",
         "run",
         "--config",

@@ -98,6 +98,8 @@ function selectRelatedDbTests(repoRoot: string): string[] {
     "pnpm",
     [
       "exec",
+      "bun",
+      "--bun",
       "vitest",
       "list",
       "--config",

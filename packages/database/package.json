@@ -12,7 +12,7 @@
   },
   "scripts": {
     "typecheck": "tsc --noEmit -p tsconfig.json",
-    "test": "vitest run --passWithNoTests",
+    "test": "bun --bun vitest run --passWithNoTests",
     "db:generate": "bun ../../tools/dev/generate-baseline.ts",
     "db:migrate": "bun ../../tools/dev/migrate-db.ts",
     "db:studio": "drizzle-kit studio"

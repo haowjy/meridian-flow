@@ -10,7 +10,7 @@
     "preview": "bun --bun vite preview",
     "profile:dev-stack": "bun scripts/profile-dev-stack.ts",
     "typecheck": "tsc --noEmit -p tsconfig.json",
-    "test": "vitest run --passWithNoTests",
+    "test": "bun --bun vitest run --passWithNoTests",
     "test:e2e:auth": "MODEL_PROVIDER=mock playwright test -c e2e/playwright.auth.config.ts",
     "test:e2e:chat-smoke": "playwright test -c e2e/playwright.chat-smoke.config.ts",
     "test:e2e:mobile-shell": "playwright test -c e2e/playwright.mobile-shell.config.ts",

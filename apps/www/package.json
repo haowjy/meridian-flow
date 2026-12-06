@@ -9,7 +9,7 @@
     "build": "vite build && tsc --noEmit -p tsconfig.typecheck.json",
     "preview": "vite preview",
     "typecheck": "tsc --noEmit -p tsconfig.typecheck.json",
-    "test": "vitest run --passWithNoTests"
+    "test": "bun --bun vitest run --passWithNoTests"
   },
   "dependencies": {
     "@fontsource-variable/hanken-grotesk": "^5.3.0",
