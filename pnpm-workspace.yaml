@@ -4,11 +4,9 @@ packages:
   - 'tools/mf'
 verifyDepsBeforeRun: false
 allowBuilds:
-  nx: true
   esbuild: false
   '@mongodb-js/zstd': false
   node-liblzma: false
-  lefthook: false
   protobufjs: false
 
 catalog:
@@ -37,9 +35,6 @@ minimumReleaseAgeExclude:
 # Use the upstream traversal-delta fix plus the scoped stale-POP/go(0) patch below.
 overrides:
   "@tanstack/history": 1.162.5
-  # nx pins exact versions of these; ranges let it share the newest copy the rest of the workspace resolves
-  "nx>yaml": ^2.9.1
-  "nx>smol-toml": ^1.9.1
 patchedDependencies:
   '@tanstack/history@1.162.5': patches/@tanstack__history@1.162.5.patch
   '@tiptap/core@3.35.1': patches/@tiptap__core@3.35.1.patch

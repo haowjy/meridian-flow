@@ -27,8 +27,6 @@ pnpm --filter @meridian/server build
 pnpm --filter @meridian/www build
 ```
 
-Nx `build`, `test`, and `typecheck` targets wrap package scripts for orchestration.
-
 A production build needs `MERIDIAN_RELEASE` (any id; the deploy uses the 12-character commit) when there is no
 git checkout to take one from, as in the images. The app and server have Dockerfiles at `apps/<name>/Dockerfile`, built
 with the repository root as context and `--build-arg MERIDIAN_RELEASE=<id>`; the server image also carries

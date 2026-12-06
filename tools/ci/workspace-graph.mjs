@@ -1,0 +1,183 @@
+import { existsSync, readdirSync, readFileSync } from "node:fs";
+import { join, posix } from "node:path";
+import { fileURLToPath } from "node:url";
+
+export const REPO_ROOT = fileURLToPath(new URL("../..", import.meta.url));
+
+// Tool directories that participate in typecheck and the workspace graph even without a package.json.
+const FALLBACK_PROJECTS = [
+  { name: "meridian-dev-tools", root: "tools/dev" },
+  { name: "meridian-qa-tools", root: "tools/qa" },
+];
+
+// Implicit edges not declared in package.json (tools/dev and tools/qa import server internals).
+const EXTRA_EDGES = [
+  { root: "tools/dev", target: "@meridian/server" },
+  { root: "tools/qa", target: "@meridian/server" },
+];
+
+function parseWorkspacePatterns(repoRoot) {
+  const yamlPath = join(repoRoot, "pnpm-workspace.yaml");
+  const lines = readFileSync(yamlPath, "utf8").split(/\r?\n/);
+  const patterns = [];
+  let inPackages = false;
+  for (const line of lines) {
+    if (/^packages\s*:/.test(line)) {
+      inPackages = true;
+      continue;
+    }
+    if (!inPackages) continue;
+    if (/^\s*#/.test(line) || /^\s*$/.test(line)) continue;
+    if (!/^\s+/.test(line)) break;
+    const match = line.match(/^\s*-\s*['"]?([^'"#\s]+)['"]?/);
+    if (match) patterns.push(match[1]);
+  }
+  return patterns;
+}
+
+function discoverPackageRoots(repoRoot) {
+  const roots = new Set();
+  for (const pattern of parseWorkspacePatterns(repoRoot)) {
+    const clean = pattern.replace(/\/+$/, "");
+    if (clean.endsWith("/*")) {
+      const parent = clean.slice(0, -2);
+      const absParent = join(repoRoot, parent);
+      if (!existsSync(absParent)) continue;
+      for (const entry of readdirSync(absParent, { withFileTypes: true })) {
+        if (!entry.isDirectory()) continue;
+        const rel = posix.join(parent, entry.name);
+        if (existsSync(join(repoRoot, rel, "package.json"))) {
+          roots.add(rel);
+        }
+      }
+    } else if (existsSync(join(repoRoot, clean, "package.json"))) {
+      roots.add(clean);
+    }
+  }
+  return [...roots].sort();
+}
+
+function resolveTsconfig(repoRoot, root) {
+  for (const candidate of ["tsconfig.typecheck.json", "tsconfig.json"]) {
+    const rel = posix.join(root, candidate);
+    if (existsSync(join(repoRoot, rel))) return rel;
+  }
+  return null;
+}
+
+export function loadWorkspaceGraph(repoRoot = REPO_ROOT) {
+  const projects = new Map();
+  const byRoot = new Map();
+
+  for (const root of discoverPackageRoots(repoRoot)) {
+    const pkg = JSON.parse(readFileSync(join(repoRoot, root, "package.json"), "utf8"));
+    if (!pkg.name) continue;
+    const rawDeps = new Set([
+      ...Object.keys(pkg.dependencies ?? {}),
+      ...Object.keys(pkg.devDependencies ?? {}),
+      ...Object.keys(pkg.peerDependencies ?? {}),
+      ...Object.keys(pkg.optionalDependencies ?? {}),
+    ]);
+    const project = {
+      name: pkg.name,
+      root,
+      tsconfig: resolveTsconfig(repoRoot, root),
+      rawDeps,
+      dependencies: new Set(),
+    };
+    projects.set(project.name, project);
+    byRoot.set(root, project);
+  }
+
+  for (const fallback of FALLBACK_PROJECTS) {
+    if (byRoot.has(fallback.root)) continue;
+    if (!existsSync(join(repoRoot, fallback.root))) continue;
+    const project = {
+      name: fallback.name,
+      root: fallback.root,
+      tsconfig: resolveTsconfig(repoRoot, fallback.root),
+      rawDeps: new Set(),
+      dependencies: new Set(),
+    };
+    projects.set(project.name, project);
+    byRoot.set(fallback.root, project);
+  }
+
+  const dependents = new Map([...projects.keys()].map((name) => [name, new Set()]));
+
+  for (const project of projects.values()) {
+    for (const dep of project.rawDeps) {
+      if (dep !== project.name && projects.has(dep)) {
+        project.dependencies.add(dep);
+      }
+    }
+    delete project.rawDeps;
+  }
+
+  for (const { root, target } of EXTRA_EDGES) {
+    const project = byRoot.get(root);
+    if (project && projects.has(target) && project.name !== target) {
+      project.dependencies.add(target);
+    }
+  }
+
+  for (const project of projects.values()) {
+    for (const dep of project.dependencies) {
+      dependents.get(dep).add(project.name);
+    }
+  }
+
+  return { projects, byRoot, dependents };
+}
+
+export function ownerOfFile(graph, filePath) {
+  const normalized = filePath.replace(/\\/g, "/").replace(/^\.\//, "");
+  let best = null;
+  for (const project of graph.projects.values()) {
+    if (
+      (normalized === project.root || normalized.startsWith(`${project.root}/`)) &&
+      (!best || project.root.length > best.root.length)
+    ) {
+      best = project;
+    }
+  }
+  return best?.name ?? null;
+}
+
+export function affectedProjects(graph, files, { sharedPatterns = [], extraInputs = [] } = {}) {
+  if (
+    files.some(
+      (file) => file.includes("\n") || sharedPatterns.some((pattern) => pattern.test(file)),
+    )
+  ) {
+    return new Set(graph.projects.keys());
+  }
+
+  const affected = new Set();
+  const queue = [];
+
+  const enqueue = (name) => {
+    if (name && !affected.has(name)) {
+      affected.add(name);
+      queue.push(name);
+    }
+  };
+
+  for (const file of files) {
+    enqueue(ownerOfFile(graph, file));
+    for (const { root, match } of extraInputs) {
+      if (match(file)) {
+        enqueue(graph.byRoot.get(root)?.name);
+      }
+    }
+  }
+
+  while (queue.length > 0) {
+    const current = queue.shift();
+    for (const consumer of graph.dependents.get(current) ?? []) {
+      enqueue(consumer);
+    }
+  }
+
+  return affected;
+}

@@ -49,7 +49,7 @@ Changing Nitro's watch scope? Run `pnpm test:probes dev-watcher` on an owned dev
 
 ## Cleaning up
 
-End the processes you started (including Nx and browser sessions), then
+End the processes you started (including browser sessions), then
 `wt remove <branch>` from another checkout. The post-remove hook collects
 unclaimed databases. If the checkout was removed another way, run
 `pnpm dev:gc-dbs -- --yes`.

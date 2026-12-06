@@ -22,7 +22,6 @@ __debug_bin*
 .pnpm-store
 
 # Tool caches
-.nx/
 .playwright-mcp/
 .playwright-cli
 __pycache__/
