@@ -6,7 +6,7 @@ import {
   putDerivedObject,
 } from "../storage/index.js";
 import { sniffMime } from "./mime.js";
-import { createWorkerPool, WorkerPoolError } from "./worker-pool.js";
+import { createProcessPool, WorkerPoolError } from "./process-pool.js";
 
 export const PREVIEW_MIME_TYPE = "image/webp";
 
@@ -66,13 +66,14 @@ export type PreviewReply =
   | { preview: Uint8Array | null }
   | { reason: "decode_failed" | "too_large" };
 
-const pool = createWorkerPool<PreviewJob, PreviewReply>({
+const pool = createProcessPool<PreviewJob, PreviewReply>({
   entry: new URL("./image-preview-worker.ts", import.meta.url),
   size: 2,
-  maxOldGenerationSizeMb: 256,
-  // Retire a worker after a HEIC decode failure; libheif's WASM may be unusable
+  // Retire a child after a HEIC decode failure or OOM; libheif's WASM or heap may be unusable.
   retireAfter: (job, reply) =>
-    "reason" in reply && reply.reason === "decode_failed" && job.mime.startsWith("image/hei"),
+    "reason" in reply &&
+    (reply.reason === "too_large" ||
+      (reply.reason === "decode_failed" && job.mime.startsWith("image/hei"))),
 });
 
 async function convertInWorker(job: PreviewJob): Promise<Uint8Array | null> {
@@ -86,7 +87,9 @@ async function convertInWorker(job: PreviewJob): Promise<Uint8Array | null> {
         ? "worker_unavailable"
         : error.reason === "timeout"
           ? "timeout"
-          : "decode_failed",
+          : error.reason === "memory"
+            ? "too_large"
+            : "decode_failed",
     );
   }
   if ("reason" in reply) throw new ImagePreviewError(reply.reason);
