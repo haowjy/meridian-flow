@@ -182,7 +182,7 @@ export function createProcessPool<In, Out>(options: {
       active.memoryTimer = setTimeout(pollMemory, MEMORY_POLL_MS);
       taken.job = active;
       try {
-        taken.child.send({ id, input: job.input, timeoutMs: job.timeoutMs });
+        taken.child.send({ id, input: job.input });
       } catch {
         retire(taken);
         settle(taken, { error: new WorkerPoolError("crashed") });
