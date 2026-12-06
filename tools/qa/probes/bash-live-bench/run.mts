@@ -1,6 +1,8 @@
 import { execFileSync, spawnSync } from "node:child_process";
 import { readFileSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
+import postgres from "postgres";
+import { applyDevEnvToProcess } from "../../../dev/lib/dev-env.ts";
 
 type BashFileChange = {
   change: "edited" | "created" | "folder" | "moved" | "deleted";
@@ -537,12 +539,49 @@ function extractLastJsonLine(ndjson: string): Record<string, unknown> | null {
   return null;
 }
 
-function runOne(task: TaskDef, runIndex: number, fixtureDocs: Map<string, string>): RunRecord {
+async function waitForDerivation(
+  sql: postgres.Sql,
+  documentIds: readonly string[],
+  timeoutMs = 15_000,
+): Promise<void> {
+  if (documentIds.length === 0) return;
+  const deadline = Date.now() + timeoutMs;
+  while (true) {
+    const [row] = await sql<{ derived: number }[]>`
+      SELECT count(*)::int AS derived
+      FROM documents
+      WHERE id = ANY(${documentIds}) AND size_bytes IS NOT NULL
+    `;
+    if ((row?.derived ?? 0) >= documentIds.length) return;
+    if (Date.now() >= deadline) {
+      throw new Error(
+        `Timed out waiting for document derivation (${row?.derived ?? 0}/${documentIds.length} derived after ${timeoutMs}ms)`,
+      );
+    }
+    await new Promise((done) => setTimeout(done, 100));
+  }
+}
+
+async function runOne(
+  sql: postgres.Sql,
+  task: TaskDef,
+  runIndex: number,
+  fixtureDocs: Map<string, string>,
+): Promise<RunRecord> {
   // Clean up any Outline from previous runs
   runMf(["doc", "rm", OUTLINE_URI]);
 
-  const seeded = mfJson<{ threadId: string }>(["seed", FIXTURE_PATH, "--overwrite", "--json"]);
+  const seeded = mfJson<{ threadId: string; docs?: Array<{ documentId: string }> }>([
+    "seed",
+    FIXTURE_PATH,
+    "--overwrite",
+    "--json",
+  ]);
   const threadId = seeded.threadId;
+  await waitForDerivation(
+    sql,
+    (seeded.docs ?? []).map((doc) => doc.documentId),
+  );
 
   const started = Date.now();
   const sent = runMf(["thread", "send", threadId, task.prompt, "--timeout", "120s", "--json"]);
@@ -679,128 +718,137 @@ function formatTools(counts: Record<string, number>): string {
   return entries.length ? entries.map(([k, v]) => `${k}:${v}`).join(" ") : "—";
 }
 
-function main(): void {
+async function main(): Promise<void> {
   const { runs, maxCost, outPath, tasks: requestedTasks } = parseArgs(process.argv.slice(2));
   checkLiveStack();
 
-  const fixture = JSON.parse(readFileSync(resolve(FIXTURE_PATH), "utf8")) as Fixture;
-  const fixtureDocs = new Map(fixture.docs.map((d) => [d.uri, d.text]));
+  const env = { ...process.env };
+  applyDevEnvToProcess(process.cwd(), env);
+  if (!env.DATABASE_URL) throw new Error("No DATABASE_URL configured for the checkout");
+  const sql = postgres(env.DATABASE_URL, { max: 1 });
 
-  const allTasks = buildTasks();
-  const selected = requestedTasks.length
-    ? allTasks.filter((t) => requestedTasks.includes(t.id))
-    : allTasks;
-  if (!selected.length) {
-    throw new Error(
-      `No matching tasks for [${requestedTasks.join(", ")}]. Available: ${allTasks.map((t) => t.id).join(", ")}`,
-    );
-  }
+  try {
+    const fixture = JSON.parse(readFileSync(resolve(FIXTURE_PATH), "utf8")) as Fixture;
+    const fixtureDocs = new Map(fixture.docs.map((d) => [d.uri, d.text]));
 
-  console.log(
-    `Running bash-live-bench: ${selected.length} tasks x ${runs} runs (model=${process.env.LIVE_TEST_MODEL ?? "env"}, maxCost=$${maxCost.toFixed(2)})`,
-  );
-
-  const records: RunRecord[] = [];
-  let totalCost = 0;
-  let budgetStopped = false;
-
-  for (const task of selected) {
-    for (let r = 1; r <= runs; r += 1) {
-      const rec = runOne(task, r, fixtureDocs);
-      records.push(rec);
-      totalCost += rec.costUsd;
-      const mark = rec.passed ? "PASS" : "FAIL";
-      console.log(
-        `  [${mark}] ${task.id} #${r} | tools=${rec.toolCalls} (${formatTools(rec.toolBreakdown)}) wrong=${rec.wrongCalls} failCmd=${rec.failedCommands} quote=${rec.quotingMistakes} turns=${rec.turns} tok=${rec.inputTokens}+${rec.outputTokens} $${rec.costUsd.toFixed(5)} | ${rec.reason}`,
+    const allTasks = buildTasks();
+    const selected = requestedTasks.length
+      ? allTasks.filter((t) => requestedTasks.includes(t.id))
+      : allTasks;
+    if (!selected.length) {
+      throw new Error(
+        `No matching tasks for [${requestedTasks.join(", ")}]. Available: ${allTasks.map((t) => t.id).join(", ")}`,
       );
-      if (totalCost >= maxCost) {
-        console.error(
-          `Budget cap reached ($${totalCost.toFixed(4)} >= $${maxCost.toFixed(2)}); stopping early.`,
-        );
-        budgetStopped = true;
-        break;
-      }
     }
-    if (budgetStopped) break;
-  }
-
-  console.log("\n## Summary\n");
-  console.log(
-    "| Task | Pass | Tools | Bash | Wrong | Failed cmd | Quoting | Turns | Tokens (in+out) | Cost ($) | Tools used |",
-  );
-  console.log("|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---|");
-
-  let totalPass = 0;
-  let totalRuns = 0;
-  let sumTools = 0;
-  let sumBash = 0;
-  let sumWrong = 0;
-  let sumFailed = 0;
-  let sumQuote = 0;
-  let sumTurns = 0;
-  let sumIn = 0;
-  let sumOut = 0;
-
-  for (const task of selected) {
-    const group = records.filter((r) => r.taskId === task.id);
-    if (!group.length) continue;
-    const pass = group.filter((r) => r.passed).length;
-    const tools = group.reduce((s, r) => s + r.toolCalls, 0);
-    const bash = group.reduce((s, r) => s + r.bashCalls, 0);
-    const wrong = group.reduce((s, r) => s + r.wrongCalls, 0);
-    const failed = group.reduce((s, r) => s + r.failedCommands, 0);
-    const quote = group.reduce((s, r) => s + r.quotingMistakes, 0);
-    const turns = group.reduce((s, r) => s + r.turns, 0);
-    const tokIn = group.reduce((s, r) => s + r.inputTokens, 0);
-    const tokOut = group.reduce((s, r) => s + r.outputTokens, 0);
-    const cost = group.reduce((s, r) => s + r.costUsd, 0);
-    const combinedTools: Record<string, number> = {};
-    for (const r of group) {
-      for (const [k, v] of Object.entries(r.toolBreakdown)) {
-        combinedTools[k] = (combinedTools[k] ?? 0) + v;
-      }
-    }
-    totalPass += pass;
-    totalRuns += group.length;
-    sumTools += tools;
-    sumBash += bash;
-    sumWrong += wrong;
-    sumFailed += failed;
-    sumQuote += quote;
-    sumTurns += turns;
-    sumIn += tokIn;
-    sumOut += tokOut;
 
     console.log(
-      `| ${task.id} | ${pass}/${group.length} | ${tools} | ${bash} | ${wrong} | ${failed} | ${quote} | ${turns} | ${tokIn}+${tokOut} | ${cost.toFixed(5)} | ${formatTools(combinedTools)} |`,
+      `Running bash-live-bench: ${selected.length} tasks x ${runs} runs (model=${process.env.LIVE_TEST_MODEL ?? "env"}, maxCost=$${maxCost.toFixed(2)})`,
     );
-  }
 
-  console.log(
-    `| **Total** | **${totalPass}/${totalRuns}** | **${sumTools}** | **${sumBash}** | **${sumWrong}** | **${sumFailed}** | **${sumQuote}** | **${sumTurns}** | **${sumIn}+${sumOut}** | **${totalCost.toFixed(5)}** | |`,
-  );
+    const records: RunRecord[] = [];
+    let totalCost = 0;
+    let budgetStopped = false;
 
-  if (outPath) {
-    writeFileSync(
-      resolve(outPath),
-      JSON.stringify(
-        {
-          model: process.env.LIVE_TEST_MODEL ?? null,
-          runs,
-          totalPass,
-          totalRuns,
-          totalCostUsd: totalCost,
-          budgetStopped,
-          records,
-        },
-        null,
-        2,
-      ),
+    for (const task of selected) {
+      for (let r = 1; r <= runs; r += 1) {
+        const rec = await runOne(sql, task, r, fixtureDocs);
+        records.push(rec);
+        totalCost += rec.costUsd;
+        const mark = rec.passed ? "PASS" : "FAIL";
+        console.log(
+          `  [${mark}] ${task.id} #${r} | tools=${rec.toolCalls} (${formatTools(rec.toolBreakdown)}) wrong=${rec.wrongCalls} failCmd=${rec.failedCommands} quote=${rec.quotingMistakes} turns=${rec.turns} tok=${rec.inputTokens}+${rec.outputTokens} $${rec.costUsd.toFixed(5)} | ${rec.reason}`,
+        );
+        if (totalCost >= maxCost) {
+          console.error(
+            `Budget cap reached ($${totalCost.toFixed(4)} >= $${maxCost.toFixed(2)}); stopping early.`,
+          );
+          budgetStopped = true;
+          break;
+        }
+      }
+      if (budgetStopped) break;
+    }
+
+    console.log("\n## Summary\n");
+    console.log(
+      "| Task | Pass | Tools | Bash | Wrong | Failed cmd | Quoting | Turns | Tokens (in+out) | Cost ($) | Tools used |",
     );
-    console.log(`\nSaved full transcript records to ${resolve(outPath)}`);
-  }
+    console.log("|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---|");
 
-  if (budgetStopped) process.exitCode = 1;
+    let totalPass = 0;
+    let totalRuns = 0;
+    let sumTools = 0;
+    let sumBash = 0;
+    let sumWrong = 0;
+    let sumFailed = 0;
+    let sumQuote = 0;
+    let sumTurns = 0;
+    let sumIn = 0;
+    let sumOut = 0;
+
+    for (const task of selected) {
+      const group = records.filter((r) => r.taskId === task.id);
+      if (!group.length) continue;
+      const pass = group.filter((r) => r.passed).length;
+      const tools = group.reduce((s, r) => s + r.toolCalls, 0);
+      const bash = group.reduce((s, r) => s + r.bashCalls, 0);
+      const wrong = group.reduce((s, r) => s + r.wrongCalls, 0);
+      const failed = group.reduce((s, r) => s + r.failedCommands, 0);
+      const quote = group.reduce((s, r) => s + r.quotingMistakes, 0);
+      const turns = group.reduce((s, r) => s + r.turns, 0);
+      const tokIn = group.reduce((s, r) => s + r.inputTokens, 0);
+      const tokOut = group.reduce((s, r) => s + r.outputTokens, 0);
+      const cost = group.reduce((s, r) => s + r.costUsd, 0);
+      const combinedTools: Record<string, number> = {};
+      for (const r of group) {
+        for (const [k, v] of Object.entries(r.toolBreakdown)) {
+          combinedTools[k] = (combinedTools[k] ?? 0) + v;
+        }
+      }
+      totalPass += pass;
+      totalRuns += group.length;
+      sumTools += tools;
+      sumBash += bash;
+      sumWrong += wrong;
+      sumFailed += failed;
+      sumQuote += quote;
+      sumTurns += turns;
+      sumIn += tokIn;
+      sumOut += tokOut;
+
+      console.log(
+        `| ${task.id} | ${pass}/${group.length} | ${tools} | ${bash} | ${wrong} | ${failed} | ${quote} | ${turns} | ${tokIn}+${tokOut} | ${cost.toFixed(5)} | ${formatTools(combinedTools)} |`,
+      );
+    }
+
+    console.log(
+      `| **Total** | **${totalPass}/${totalRuns}** | **${sumTools}** | **${sumBash}** | **${sumWrong}** | **${sumFailed}** | **${sumQuote}** | **${sumTurns}** | **${sumIn}+${sumOut}** | **${totalCost.toFixed(5)}** | |`,
+    );
+
+    if (outPath) {
+      writeFileSync(
+        resolve(outPath),
+        JSON.stringify(
+          {
+            model: process.env.LIVE_TEST_MODEL ?? null,
+            runs,
+            totalPass,
+            totalRuns,
+            totalCostUsd: totalCost,
+            budgetStopped,
+            records,
+          },
+          null,
+          2,
+        ),
+      );
+      console.log(`\nSaved full transcript records to ${resolve(outPath)}`);
+    }
+
+    if (budgetStopped) process.exitCode = 1;
+  } finally {
+    await sql.end();
+  }
 }
 
-main();
+await main();
