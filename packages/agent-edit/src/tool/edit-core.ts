@@ -1,3 +1,4 @@
+import { loroRoomName } from "@meridian/contracts/protocol";
 import {
   canRestoreDraftBlock,
   decodeEnvelope,
@@ -21,6 +22,7 @@ import type { ResolvedEdit } from "../apply/types.js";
 import { type AgentEditCodecFactory, createAgentEditCodecFactory } from "../codec-adapter.js";
 import type { Block } from "../codec-types.js";
 import { contentMerge } from "../content-merge/merge.js";
+import { observeCut } from "../document-observation.js";
 import type { ShownBlock } from "../frontier.js";
 import { observedDocument, planningFrontiers } from "../frontier.js";
 import { createWriteLinkAssigner, type WriteLinkAssigner } from "../links/assign-refs.js";
@@ -257,6 +259,7 @@ export function createEditCore<C extends WriteContext = WriteContext>(
           },
         });
       }
+      if (context.hostRead === "text") return readText(room, copy, address.documentId, context);
       const labelIds =
         command.in !== undefined || command.around !== undefined
           ? (await observedDocument(context.frontiers?.planning, address.documentId)).label
@@ -270,7 +273,7 @@ export function createEditCore<C extends WriteContext = WriteContext>(
           address.filePath,
           selection.documentBlocks,
         );
-      if (context.includeNodes)
+      if (context.hostRead === "nodes")
         return { status: "success", nodes: selection.selected.map((block) => block.node) };
       const commandLinks = await links(address.documentId, copy, context);
       const rendered = renderRead(
@@ -285,6 +288,28 @@ export function createEditCore<C extends WriteContext = WriteContext>(
         revision: revision(copy, commandLinks.scope),
       });
     });
+  }
+
+  async function readText(
+    room: AgentRoomRead,
+    copy: LoroDocument,
+    documentId: string,
+    context: WriteContext,
+  ): Promise<InternalWriteResult> {
+    const commandLinks = await links(documentId, copy, context);
+    const blocks = blocksOf(copy);
+    const bodies = commandLinks.codec.serializeBlockBodies(blocks);
+    const items = copy.top().map((block, index) => {
+      const body = bodies[index]?.body ?? "";
+      commandLinks.showing.record(block.id, blocks[index] as PMNode, body);
+      return { hash: "", blockId: block.id, body };
+    });
+    return {
+      status: "success",
+      text: commandLinks.codec.serialize(blocks),
+      frontier: observeCut(copy, loroRoomName(room.room))(new Set(), "replace"),
+      ...shownEvidence(items, commandLinks),
+    };
   }
 
   async function readEdits(command: ReadCommand, address: Address, threadId: string, context: C) {

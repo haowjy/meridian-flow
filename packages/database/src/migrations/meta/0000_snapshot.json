@@ -2972,6 +2972,19 @@
           "primaryKey": false,
           "notNull": true
         },
+        "runner_kind": {
+          "name": "runner_kind",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'loop'"
+        },
+        "external_session_ref": {
+          "name": "external_session_ref",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": false
+        },
         "ai_write_mode": {
           "name": "ai_write_mode",
           "type": "text",

@@ -3,6 +3,7 @@ import type { JsonValue } from "@meridian/contracts/protocol";
 import type { ToolView } from "@meridian/thread-client";
 import {
   agentsSaved,
+  bashFailed,
   documentTarget,
   documentToolFailed,
   documentToolReturned,
@@ -33,6 +34,7 @@ import {
   Save,
   Search,
   Sparkles,
+  SquareTerminal,
   Trash2,
   Undo2,
   Wrench,
@@ -73,6 +75,11 @@ export type CommandDescriptor = {
 
 function tenses(active: string, complete: string): ToolActivityVocabulary {
   return { active: { verb: active }, complete: { verb: complete } };
+}
+
+function bashCommandLine(tool: ToolView): string | undefined {
+  const line = stringInput(toolInputObject(tool), "command")?.trim().split("\n")[0]?.trim();
+  return line ? truncatePattern(line) : undefined;
 }
 
 function truncatePattern(pattern: string): string {
@@ -357,6 +364,22 @@ const COMMAND_DESCRIPTORS: Record<ToolCommand, CommandDescriptor> = {
     pathlessTitle: null,
     expand: "renderer",
   },
+  bash: {
+    Icon: SquareTerminal,
+    phrases: (tool) => {
+      const command = bashCommandLine(tool);
+      const failed = bashFailed(tool);
+      if (!command)
+        return tenses(t`Running a command…`, failed ? t`Command failed` : t`Ran a command`);
+      return {
+        active: { verb: t`Running`, parameter: `${command}…` },
+        complete: { verb: failed ? t`Command failed` : t`Ran`, parameter: command },
+      };
+    },
+    failureVerb: () => t`Couldn't run a command`,
+    pathlessTitle: null,
+    expand: "renderer",
+  },
   unknown: {
     Icon: Wrench,
     phrases: (tool) => {
@@ -483,7 +506,11 @@ export function failureOrReturnedVerb(tool: ToolView): string {
 }
 
 export function descriptorFor(tool: ToolView): CommandDescriptor {
-  return COMMAND_DESCRIPTORS[toolCommand(tool)];
+  return commandDescriptor(toolCommand(tool));
+}
+
+export function commandDescriptor(command: ToolCommand): CommandDescriptor {
+  return COMMAND_DESCRIPTORS[command];
 }
 
 export function safeHttpUrl(raw: string): string | null {

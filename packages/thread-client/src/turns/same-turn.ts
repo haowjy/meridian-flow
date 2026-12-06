@@ -37,6 +37,8 @@ const TURN_FIELDS = {
   forgottenBy: "value",
   promptBakeId: "value",
   compactionModel: "value",
+  runnerKind: "value",
+  externalSessionRef: "json",
   finishReason: "value",
   model: "value",
   provider: "value",

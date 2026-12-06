@@ -160,7 +160,7 @@ export function compareToolSurface(input: {
   return {
     bakeId: input.bakeId,
     surface,
-    notice: Buffer.byteLength(detail) <= NOTICE_BYTES ? detail : short,
+    notice: new TextEncoder().encode(detail).byteLength <= NOTICE_BYTES ? detail : short,
     addedConnections,
   };
 }

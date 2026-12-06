@@ -210,7 +210,11 @@ const TurnItemView = memo(function TurnItemView({
     if (!item.visible) return null;
     return (
       <div data-turn-item-kind="process">
-        <ProcessDisclosure label={digest ?? thinkingLabel()} toolCallIds={toolCallIds}>
+        <ProcessDisclosure
+          label={digest ?? thinkingLabel()}
+          failed={item.digest.failed > 0}
+          toolCallIds={toolCallIds}
+        >
           {item.runs.map((run) => (
             <FoldRun key={runRenderKey(run)} run={run} />
           ))}

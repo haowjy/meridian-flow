@@ -1,8 +1,10 @@
 import { createHash } from "node:crypto";
+import { destinationFreeBytes } from "@meridian/agent-edit";
 import { countWords } from "@meridian/agent-edit/diff";
 import type { AgentEditCodecFactory } from "@meridian/agent-edit/integration";
 import type { DocumentId } from "@meridian/contracts/runtime";
 import { encodeRoomVersion } from "@meridian/document-model";
+import { verbatimCodec } from "@meridian/markup";
 import { walkLinkOccurrences } from "@meridian/markup/links";
 import type { StoredLinkOccurrence } from "@meridian/markup/stored-links";
 import { createKeyedCoalescer } from "../../../shared/keyed-coalescer.js";
@@ -23,6 +25,7 @@ export type CutRead = {
   blocks: DerivedBlock[];
   wordCount: number;
   links: StoredLinkOccurrence[];
+  bytes: number;
 };
 
 export function createDocumentDerivationService(input: {
@@ -114,7 +117,7 @@ async function deriveDocumentOutputs(
   return {
     blocks,
     wordCount: read.wordCount,
-    documentBytes: blocks.reduce((sum, block) => sum + Buffer.byteLength(block.text, "utf8"), 0),
+    documentBytes: read.bytes,
     documentHash: documentHash(blocks, links),
     links,
   };
@@ -123,21 +126,24 @@ async function deriveDocumentOutputs(
 export function createCutReader(deps: { codec(): AgentEditCodecFactory }): ReadCut {
   return async ({ doc }) => {
     const verbatim = doc.codeFiletype !== null;
-    const blocks = doc.project();
     const { markup } = deps.codec();
-    const read = grepBlocksOf(blocks, markup, verbatim);
+    const read = grepBlocksOf(doc.project(), markup, verbatim);
+    const nodes = read.map(({ block }) => block.node);
+    const shown =
+      doc.codeFiletype === null ? markup : verbatimCodec(markup, doc.schema, doc.codeFiletype);
     return {
       wordCount: read.reduce(
         (sum, { block, text }) =>
           sum + (block.node.type.name === "frontmatter" ? 0 : countWords(text)),
         0,
       ),
+      bytes: destinationFreeBytes(shown, nodes),
       blocks: read.map(({ block, destinationFree, text }) => ({
         id: block.key,
         text,
         contentHash: sha256(destinationFree),
       })),
-      links: walkLinkOccurrences(read.map(({ block }) => block.node)).map(({ kind, attrs }) => ({
+      links: walkLinkOccurrences(nodes).map(({ kind, attrs }) => ({
         kind,
         ref: attrs.ref,
         href: attrs.href,

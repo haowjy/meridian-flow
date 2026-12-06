@@ -5,6 +5,9 @@ Terms: [Flow glossary](../../../../../../.context/glossary.md) and [product voca
 ## Start here
 
 - [run lease](../adapters/drizzle-run-claim.ts)
+- [agent loop](../loop/execute-loop.ts)
+- [swap preview](../loop/preview-thread-swap.ts)
+- [finalizer](../loop/execution-finalizer.ts)
 - [ask continuation](../asks/ask-service.ts)
 - [turn admission](../admission/user-turn-admission.ts)
 - [spawn status](../spawn/child-run-coordinator.ts)
@@ -35,7 +38,7 @@ stateDiagram-v2
   error --> [*]
 ```
 
-`awaiting_answer` is terminal for the run, not for the ask. Treating it as live would recover a turn waiting for the writer. Keep the ask and turn settlement together; an unavailable chat cancels instead of opening the ask. `pending` also covers compaction and handoff seed work.
+`awaiting_answer` is terminal for the run, not for the ask. Treating it as live would recover a turn waiting for the writer. Keep the ask and turn settlement together; an unavailable chat cancels instead of opening the ask. `pending` also covers compaction and handoff seed work. The finalizer records `external_session_ref` only on transitions into `complete` or `awaiting_answer`; `cancelled` and `error` leave it unset so a broken external session is never resumed.
 
 ## Run lease and phase
 
@@ -52,7 +55,60 @@ stateDiagram-v2
   awake --> asleep: lease released, or expired and settled by recovery
 ```
 
-Cancellation is a flag, not a phase. Liveness reads can filter expired leases; the writer’s working state and owned settlement do not. Expiry is not proof a claimant is dead. Phase publication is best-effort and cannot gate work.
+Cancellation is a flag, not a phase. Liveness reads can filter expired leases; the writer’s working state and owned settlement do not. Expiry is not proof a claimant is dead. Phase publication is best-effort and cannot gate work; `executeLoop` drives it through `@meridian-flow/runtime/loop`'s `RuntimeEventSink`.
+
+## Agent loop step
+
+One run's generate, settle and tool cycle inside `executeLoop` on `@meridian-flow/runtime/loop`'s `runAgentLoop` ([`execute-loop.ts`](../loop/execute-loop.ts)).
+
+```mermaid
+stateDiagram-v2
+  [*] --> next_step: runAgentLoop starts
+  next_step --> generating: nextStep builds request (generate)
+  next_step --> stopped: cancelled, yielded, finished, or terminal control (stop)
+  generating --> settling: invokeModel finishes or credits exhausted
+  settling --> tools: finishReason is tool_use with calls (tools)
+  settling --> next_step: end_turn or first context_overflow (retry)
+  settling --> stopped: error, max_tokens, credits exhausted, cancelled, or second overflow (stop)
+  tools --> next_step: tool batch finished (continue)
+  tools --> suspended: ask_user ended batch (suspend)
+  tools --> stopped: cancelled during batch (stop)
+  generating --> next_step: optional manual compaction failed (drive recovers)
+  generating --> stopped: LostRunError, abort, or unhandled error (drive)
+  suspended --> [*]
+  stopped --> [*]
+```
+
+- `runAgentLoop` owns only seam order; Flow state (boundary drains, compaction, overflow retry flag, `createReplyMutations`) stays in `executeLoop`'s closure.
+- Both `end_turn` and a first `context_overflow` return `retry` so `nextStep` handles boundary drains, eager post-reply compaction, or turn close in one place. Skipping that boundary drops queued writer messages or skips warned compaction.
+- `executeLoop`'s outer `drive()` loop re-enters `runAgentLoop` only when an optional manual compaction fails and `failCompactionSuccessor` recovers; `LostRunError`, cancellation, and every other failure end the run.
+
+## Runner session
+
+Whether the active branch since its last completed compaction can resume a runner session or must project canonical history into a fresh one. Turn commits in [`execution-finalizer.ts`](../loop/execution-finalizer.ts) and forks or forgotten edits in [`turn-repository.ts`](../../threads/adapters/drizzle/turn-repository.ts) move a branch between these states; `resolveRunnerStart` in `@meridian-flow/runtime/loop` reads them on demand (used by [`preview-thread-swap.ts`](../loop/preview-thread-swap.ts)).
+
+```mermaid
+stateDiagram-v2
+  [*] --> fresh: new thread, or completed compaction boundary
+  fresh --> loop_active: assistant turn ends on loop
+  fresh --> external_resumable: external turn ends complete or awaiting_answer with external_session_ref
+  fresh --> project_required: external turn ends error or cancelled (no ref)
+  loop_active --> loop_active: next turn on loop (resume)
+  loop_active --> project_required: target runner changes away from loop (runner_changed)
+  external_resumable --> external_resumable: same external runner ends complete or awaiting_answer with new ref
+  external_resumable --> project_required: runner changed (runner_changed)
+  external_resumable --> project_required: fork or forgotten branch continues same sessionId (session_superseded)
+  external_resumable --> project_required: ref missing, wrong harness, or throughTurnId mismatch (stale_session_ref)
+  external_resumable --> project_required: turn ends error or cancelled (missing_session_ref)
+  project_required --> loop_active: projected turn runs on loop
+  project_required --> external_resumable: projected turn ends complete or awaiting_answer on external runner
+  loop_active --> fresh: completed compaction
+  external_resumable --> fresh: completed compaction
+  project_required --> fresh: completed compaction
+```
+
+- Canonical turn rows are never rewritten on a swap. `resolveRunnerStart` ignores in-flight (`pending`, `streaming`) and forgotten turns, and scans only from the latest completed compaction onward.
+- `turns.hasSessionBeyond(ref)` checks whether any other turn in the same `sessionId` was written after `throughTurnId` (or at the same timestamp on another thread). Without that check, resuming a forked or rewound branch would replay turns that do not belong to it.
 
 ## Model-call hold
 

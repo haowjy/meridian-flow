@@ -53,6 +53,7 @@ export interface EventRecord {
 
 export const TOOL_WRONG_CALL_KINDS = [
   "unknown_tool",
+  "unknown_connection",
   "arguments_parse",
   "invalid_arguments",
   "edit_not_found",

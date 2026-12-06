@@ -1,5 +1,6 @@
 import type { UserId } from "@meridian/contracts";
 import type { McpBakedConnection, McpRunResult, McpScriptCall } from "@meridian/contracts/mcp";
+import type { ToolWrongCallKind } from "@meridian/contracts/observability";
 import type { JsonObject } from "@meridian/contracts/threads";
 import { describeTool, toContent } from "@meridian-flow/runtime/mcp";
 import {
@@ -12,7 +13,7 @@ import {
 import { answeredStatus, callLine, capLines, cut, textOf } from "./call-list.js";
 import { CALLS_RAN, type ConnectionCall, type ConnectionTools } from "./connection-tools.js";
 import { createLimiter, type Limiter } from "./limiter.js";
-import { prepareScript } from "./script-code.js";
+import { FUNCTIONS, prepareScript } from "./script-code.js";
 
 export const SCRIPT_LIMITS = {
   wallMs: 60_000,
@@ -41,7 +42,11 @@ export interface ScriptRunRequest {
   signal: AbortSignal;
   origin: { turnId: string; modelResponseId: string; toolCallId: string };
   emit(event: { sequence: number; id: string; arguments: JsonObject; call?: McpScriptCall }): void;
+  wrongCall(kind: ToolWrongCallKind, attempted: { name: string; arguments: JsonObject }): void;
 }
+
+const CALL_FORMS =
+  'Call a tool as await call("<connection>/<tool>", { ...arguments }) or await functions.<connection>.<tool>({ ...arguments }).';
 
 const mediaCount = (reply: JsonObject) =>
   toContent(reply).filter((part) => part.type === "media").length;
@@ -95,16 +100,23 @@ export function createScriptRuns(deps: {
     let replyBytes = 0;
 
     const hostCall: HostFunction = async ([id, args], signal) => {
-      if (typeof id !== "string" || !id)
+      if (typeof id !== "string" || !id) {
+        request.wrongCall("invalid_arguments", { name: "", arguments: {} });
         throw new HostFunctionError(
           'call needs the tool id first: call("<connection>/<tool>", { ...arguments })',
           { kind: "bad_arguments" },
         );
-      if (args !== undefined && (args === null || typeof args !== "object" || Array.isArray(args)))
+      }
+      if (
+        args !== undefined &&
+        (args === null || typeof args !== "object" || Array.isArray(args))
+      ) {
+        request.wrongCall("invalid_arguments", { name: id, arguments: {} });
         throw new HostFunctionError(`The arguments of ${id} must be an object.`, {
           kind: "bad_arguments",
           tool: id,
         });
+      }
       const sent = (args ?? {}) as JsonObject;
       const mine = sequence++;
       const settled = inFlight.run(async () => {
@@ -155,6 +167,15 @@ export function createScriptRuns(deps: {
         (result.outcome === "tool_error" || result.outcome === "rejected")
       )
         schemas.set(id, describeTool(id, call.tool));
+      const wrong: ToolWrongCallKind | null =
+        call.kind === "refused" && call.code === "unknown_tool"
+          ? call.connection
+            ? "unknown_tool"
+            : "unknown_connection"
+          : result.outcome === "rejected"
+            ? "invalid_arguments"
+            : null;
+      if (wrong) request.wrongCall(wrong, { name: id, arguments: sent });
       const row: McpScriptCall = {
         ...result,
         arguments: rowArguments(sent),
@@ -166,7 +187,11 @@ export function createScriptRuns(deps: {
         throw new HostFunctionError(
           cut(
             tooLarge ??
-              (result.outcome === "tool_error" ? (result.reply?.text ?? "") : result.message) ??
+              (result.outcome === "tool_error"
+                ? (result.reply?.text ?? "")
+                : result.outcome === "unknown_tool"
+                  ? `${result.message} ${CALL_FORMS}`
+                  : result.message) ??
               "",
             REJECTION_CHARS,
           ),
@@ -177,7 +202,7 @@ export function createScriptRuns(deps: {
 
     const ran = await deps.runner.run(
       {
-        code,
+        code: FUNCTIONS + code,
         globals: { call: hostCall },
         wallMs: limits.wallMs,
         cpuMs: limits.cpuMs,
@@ -218,7 +243,11 @@ export function createScriptRuns(deps: {
             name: ran.name,
             message: ran.message,
             ...(ran.line !== undefined ? { line: ran.line } : {}),
-            ...(ran.column !== undefined ? { column: ran.column } : {}),
+            ...(ran.column !== undefined
+              ? {
+                  column: ran.line === 1 ? Math.max(1, ran.column - FUNCTIONS.length) : ran.column,
+                }
+              : {}),
           },
           ...base,
         };

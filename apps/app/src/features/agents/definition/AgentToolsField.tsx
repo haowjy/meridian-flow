@@ -63,6 +63,8 @@ function toolLabel(toolKey: string): string | null {
       return t`Search the web`;
     case "web_fetch":
       return t`Fetch a web page`;
+    case "bash":
+      return t`Run shell commands`;
     default:
       return null;
   }

@@ -15,6 +15,7 @@ export const TOOL_CATALOG = [
   "comment",
   "ls",
   "grep",
+  "bash",
   "skill",
   "ask_user",
   "spawn",

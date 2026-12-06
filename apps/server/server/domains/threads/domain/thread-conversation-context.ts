@@ -78,7 +78,12 @@ export async function loadThreadConversationTurns(
   thread: Thread,
   throughTurnId?: TurnId,
 ): Promise<Turn[]> {
-  const { inherited, local, hidden } = await loadGraph(deps, thread, throughTurnId, new Set());
+  const { inherited, local, hidden } = await loadGraph(
+    { threads: deps.threads, turns: deps.turns },
+    thread,
+    throughTurnId,
+    new Set(),
+  );
   return orderTurnsByPosition(
     [...inherited.turns, ...local.turns].filter((turn) => !hidden.has(turn.id)),
   );

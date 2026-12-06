@@ -1,6 +1,7 @@
 import type { CallOutcome } from "@meridian-flow/runtime/mcp";
 import type { ScriptRequest, ScriptResult } from "@meridian-flow/runtime/script";
-import { describe, expect, it } from "vitest";
+import { createQuickJsRunner } from "@meridian-flow/runtime/script/quickjs";
+import { afterAll, describe, expect, it } from "vitest";
 import {
   type ConnectionCall,
   createConnectionTools,
@@ -91,7 +92,9 @@ const runText = async (
     },
     tools,
   });
-  return (await runs.run({ ...request, code: "const value = 1", emit: () => {} })).result.text;
+  return (
+    await runs.run({ ...request, code: "const value = 1", emit: () => {}, wrongCall: () => {} })
+  ).result.text;
 };
 
 const runCall = async (outcome: CallOutcome, limits = SCRIPT_LIMITS) => {
@@ -118,8 +121,14 @@ const runCall = async (outcome: CallOutcome, limits = SCRIPT_LIMITS) => {
     tools,
     limits,
   });
-  return (await runs.run({ ...request, code: "return await call('art/draw', {})", emit: () => {} }))
-    .result.text;
+  return (
+    await runs.run({
+      ...request,
+      code: "return await call('art/draw', {})",
+      emit: () => {},
+      wrongCall: () => {},
+    })
+  ).result.text;
 };
 
 describe("callConnectionTool", () => {
@@ -296,5 +305,61 @@ describe("model-facing MCP result text", () => {
 
   it("states facts only in every changed result variant", async () => {
     for (const { name, read, expected } of cases) expect(await read(), name).toBe(expected);
+  });
+});
+
+describe("mcp_run on QuickJS", () => {
+  const runner = createQuickJsRunner();
+  afterAll(() => runner.close());
+
+  const run = async (code: string) => {
+    const wrong: { kind: string; name: string }[] = [];
+    const { result } = await createScriptRuns({ runner, tools: build([]) }).run({
+      ...request,
+      code,
+      emit: () => {},
+      wrongCall: (kind, attempted) => wrong.push({ kind, name: attempted.name }),
+    });
+    return { result, wrong };
+  };
+
+  it("reaches a connection tool through call and every functions form, including zero-arg calls and coercion", async () => {
+    const { result, wrong } = await run(
+      'console.log(functions, functions.art); const s = JSON.stringify({ f: functions.art }); return [await call("art/draw"), await functions.art.draw(), await functions["art/draw"](), await functions.call("art/draw"), s]',
+    );
+    expect(result.value).toEqual(["hi", "hi", "hi", "hi", "{}"]);
+    expect(result.calls.map((call) => call.outcome)).toEqual(Array(4).fill("answered"));
+    expect(wrong).toEqual([]);
+  });
+
+  it("teaches the held tools when a functions call names none", async () => {
+    const connection = await run("await functions.github.search({ q: 1 })");
+    expect(connection.result.error).toMatchObject({ name: "Error" });
+    expect(connection.result.error?.message).toBe(
+      'This chat holds no tool "github/search". Available tools: art/draw. Call a tool as await call("<connection>/<tool>", { ...arguments }) or await functions.<connection>.<tool>({ ...arguments }).',
+    );
+    expect(connection.wrong).toEqual([{ kind: "unknown_connection", name: "github/search" }]);
+
+    const tool = await run("await functions.art.drew({})");
+    expect(tool.result.error?.message).toMatch(
+      /^"art\/drew" names no tool of the art connection\. Available tools: art\/draw\. Call a tool as/,
+    );
+    expect(tool.wrong).toEqual([{ kind: "unknown_tool", name: "art/drew" }]);
+
+    const guess = await run('await call("art_draw", {})');
+    expect(guess.result.error?.message).toMatch(
+      /^This chat holds no tool "art_draw"\. Did you mean art\/draw\?/,
+    );
+  });
+
+  it("reports the model's own line for parse errors and throws", async () => {
+    const threw = await run(
+      'const a = 1;\nawait functions.art.draw({});\nthrow new Error("boom");',
+    );
+    expect(threw.result.error).toMatchObject({ message: "boom", line: 3 });
+    const first = await run('throw new Error("first")');
+    expect(first.result.error).toMatchObject({ line: 1, column: 16 });
+    const parse = await run("const a = 1;\nconst = 2;");
+    expect(parse.result).toMatchObject({ ended: "rejected_code", error: { line: 2 } });
   });
 });

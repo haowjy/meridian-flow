@@ -85,6 +85,8 @@ export { type FoldDigest, foldDigest } from "./view/thinking-digest";
 export { threadMessageRow } from "./view/thread-message-result";
 export {
   agentsSaved,
+  bashFailed,
+  bashResult,
   documentTarget,
   documentToolFailed,
   documentToolReturned,
@@ -113,6 +115,7 @@ export {
   webSearchResult,
   workReceipt,
 } from "./view/tool-command";
+export { toolFailed } from "./view/tool-failed";
 export { isToolViewVisible } from "./view/tool-view-visibility";
 export type {
   DeliveryEvent,

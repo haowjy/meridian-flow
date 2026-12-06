@@ -11,6 +11,7 @@ const registrations = createCoreToolRegistrations(numberedView, {
   ls: async () => null,
   comment: async () => "",
   grep: async () => null,
+  bash: async () => null,
 });
 const policies = (name: string) =>
   registrations.find((registration) => registration.definition.name === name)?.documentText;

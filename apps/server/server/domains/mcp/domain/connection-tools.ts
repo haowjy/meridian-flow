@@ -95,9 +95,9 @@ export function createConnectionTools(deps: ConnectionToolsDeps) {
 
   async function callConnectionTool(request: CallRequest): Promise<ConnectionCall> {
     const parts = splitId(request.id);
-    const held = parts
-      ? request.heldConnections.find((connection) => connection.name === parts.connection)
-      : undefined;
+    const held = request.heldConnections.find(
+      (connection) => connection.name === (parts?.connection ?? request.id),
+    );
     const pin = held ? await deps.store.findPin(held.pinId) : null;
     const tool = parts ? pin?.pin.tools.find((candidate) => candidate.name === parts.tool) : null;
     if (!parts || !held || !tool)
@@ -223,7 +223,7 @@ export function createConnectionTools(deps: ConnectionToolsDeps) {
           message:
             call.code === "connection_removed"
               ? `The connection ${call.connection} was removed, so ${request.id} cannot be called.`
-              : `This chat holds no tool ${JSON.stringify(request.id)}. ${await heldIds(request)}`,
+              : await unknownTool(request, call.connection),
         },
       };
     const { outcome, connection, tool, recordId } = call;
@@ -329,10 +329,22 @@ export function createConnectionTools(deps: ConnectionToolsDeps) {
 
   async function heldIds(
     request: Pick<CallRequest, "heldConnections" | "heldDeferred">,
+  ): Promise<string[]> {
+    return [...(request.heldDeferred ?? []), ...(await catalogueLines(request.heldConnections))];
+  }
+
+  async function unknownTool(
+    request: Pick<CallRequest, "id" | "heldConnections" | "heldDeferred">,
+    connection: string | null,
   ): Promise<string> {
-    const connections = await catalogueLines(request.heldConnections);
-    const names = [...(request.heldDeferred ?? []), ...connections];
-    return names.length ? `Available tools: ${names.join(", ")}.` : "No tools are available here.";
+    const ids = await heldIds(request);
+    const near = closestId(request.id, ids);
+    const guess = near ? ` Did you mean ${near}?` : "";
+    if (connection) {
+      const own = ids.filter((id) => id.startsWith(`${connection}/`));
+      return `${JSON.stringify(request.id)} names no tool of the ${connection} connection.${guess} ${availableText(own)}`;
+    }
+    return `This chat holds no tool ${JSON.stringify(request.id)}.${guess} ${availableText(ids)}`;
   }
 
   async function catalogueLines(baked: readonly McpBakedConnection[]): Promise<string[]> {
@@ -371,7 +383,7 @@ export function createConnectionTools(deps: ConnectionToolsDeps) {
         texts.push(connectionCatalogue(held.name, pin.pin) || `${name} has no tools.`);
       } else {
         items.push({ name, kind: "unknown", connection: held?.name ?? null, tool: null });
-        available ??= await heldIds(request);
+        available ??= availableText(await heldIds(request));
         texts.push(`This chat holds no tool or connection ${JSON.stringify(name)}. ${available}`);
       }
     }
@@ -429,6 +441,20 @@ export function createConnectionTools(deps: ConnectionToolsDeps) {
 }
 
 export type ConnectionTools = ReturnType<typeof createConnectionTools>;
+
+const availableText = (ids: readonly string[]) =>
+  ids.length ? `Available tools: ${ids.join(", ")}.` : "No tools are available here.";
+
+const squash = (name: string) => name.toLowerCase().replace(/[^a-z0-9]/g, "");
+const tail = (name: string) => squash(name.slice(name.lastIndexOf("/") + 1));
+
+// Points a guess like notes_search, notes.search or a bare search at the one held id it means
+function closestId(attempted: string, ids: readonly string[]): string | undefined {
+  const near = ids.filter(
+    (id) => id !== attempted && (squash(id) === squash(attempted) || tail(id) === tail(attempted)),
+  );
+  return near.length === 1 ? near[0] : undefined;
+}
 
 function unreachableMessage(
   connection: string,

@@ -4,14 +4,17 @@ import type {
   Thread,
   ThreadSwapPreview,
   ThreadSwapPreviewRequest,
+  Turn,
 } from "@meridian/contracts/threads";
 import type { ModelInfo } from "@meridian-flow/runtime/gateway";
+import { resolveRunnerStart } from "@meridian-flow/runtime/loop";
 import { exactCredits } from "../../../shared/credits.js";
 import type { ThreadAgentPreviewSetup } from "../../../shared/thread-agent-preview.js";
 import {
   bakeAt,
   bakeInEffect,
   loadThreadConversationContext,
+  loadThreadConversationTurns,
   type ThreadRepositories,
 } from "../../threads/index.js";
 import {
@@ -67,9 +70,10 @@ export async function previewThreadSwap(
       effort: candidate.effort === undefined ? thread.overrides.effort : candidate.effort,
     },
   };
-  const [setup, facts] = await Promise.all([
+  const [setup, facts, activeTurns] = await Promise.all([
     deps.resolveCandidateSetup(candidateThread, candidate.agent, actorId),
     createPrefixCacheStateService({ repos }).readHistory({ threadId }),
+    loadThreadConversationTurns(repos, thread),
   ]);
   const candidateAgent = setup.agent;
   const model = deps.resolveDispatchModel(setup.model);
@@ -116,11 +120,13 @@ export async function previewThreadSwap(
   const modelChanged =
     !!response && (response.provider !== model?.provider || response.model !== model?.id);
   const effortChanged = !!lastSetup && effort !== lastSetup.resolvedEffort;
-  // The loop is the only persisted runner today.
-  const runnerChanged = runner !== LOOP_RUNNER;
-  const effortInvalidates =
-    (model as (ModelInfo & { effortInvalidatesCache?: boolean }) | undefined)
-      ?.effortInvalidatesCache !== false;
+  const branch = sinceLastCompaction(activeTurns);
+  const ref = branch.findLast((turn) => turn.externalSessionRef)?.externalSessionRef;
+  const superseded = !!ref && (await repos.turns.hasSessionBeyond(ref));
+  const runnerChanged =
+    resolveRunnerStart(branch, runner, { isSessionSuperseded: () => superseded }).mode ===
+    "project";
+  const effortInvalidates = model?.effortInvalidatesCache !== false;
   const cold =
     !previousWarm ||
     agentChanged ||
@@ -145,7 +151,7 @@ export async function previewThreadSwap(
             deps.offeredModel(lastSetup?.modelId ?? previousModel.id)?.displayName ??
             previousModel.displayName,
           effort: lastSetup?.effort ?? null,
-          runnerKind: LOOP_RUNNER,
+          runnerKind: lastTurn?.runnerKind ?? LOOP_RUNNER,
         }
       : null;
 
@@ -161,31 +167,26 @@ export async function previewThreadSwap(
       effortChanged,
     });
   let contextDegradation: ThreadSwapPreview["contextDegradation"] = "none";
-  if (runnerChanged || reasoningMayDrop) {
+  if (runnerChanged) {
+    contextDegradation = "history_converted";
+  } else if (reasoningMayDrop) {
     const context = history ?? (await loadThreadConversationContext(repos, thread));
+    const effectiveBake = await bakeInEffect(repos, thread, context.turns);
+    const active = projectActiveHistory(context.turns, context.blocks, thread, {
+      startsNewEpoch: effectiveBake !== null && !sameAgent(effectiveBake.agent, candidateAgent),
+    });
+    const previouslyStripped =
+      (lastSetup?.wire ?? previousModel?.wire) === "anthropic"
+        ? reasoningBeforeAgentSwap(context.turns, false)
+        : new Set<string>();
     if (
-      runnerChanged &&
-      context.turns.some((turn) => turn.role === "assistant" && turn.status === "complete")
-    ) {
-      contextDegradation = "history_converted";
-    } else if (reasoningMayDrop) {
-      const effectiveBake = await bakeInEffect(repos, thread, context.turns);
-      const active = projectActiveHistory(context.turns, context.blocks, thread, {
-        startsNewEpoch: effectiveBake !== null && !sameAgent(effectiveBake.agent, candidateAgent),
-      });
-      const previouslyStripped =
-        (lastSetup?.wire ?? previousModel?.wire) === "anthropic"
-          ? reasoningBeforeAgentSwap(context.turns, false)
-          : new Set<string>();
-      if (
-        active.blocks.some(
-          ({ blockType, turnId }) =>
-            (blockType === "reasoning" || blockType === "thinking") &&
-            !previouslyStripped.has(turnId),
-        )
+      active.blocks.some(
+        ({ blockType, turnId }) =>
+          (blockType === "reasoning" || blockType === "thinking") &&
+          !previouslyStripped.has(turnId),
       )
-        contextDegradation = "reasoning_dropped";
-    }
+    )
+      contextDegradation = "reasoning_dropped";
   }
   const rate = model && deps.rateSource.findRate(model.provider, model.id);
   const minInputTokens =
@@ -207,6 +208,15 @@ export async function previewThreadSwap(
     previousWarmSetup,
     contextDegradation,
   };
+}
+
+function sinceLastCompaction(turns: readonly Turn[]) {
+  const boundary = turns.findLastIndex(
+    (turn) => turn.role === "compaction" && turn.status === "complete" && !turn.forgottenBy,
+  );
+  return turns
+    .slice(boundary + 1)
+    .map((turn) => ({ ...turn, forgottenByTurnId: turn.forgottenBy }));
 }
 
 function dropsReasoning(input: {

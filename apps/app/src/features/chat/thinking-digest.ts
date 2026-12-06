@@ -23,8 +23,22 @@ export function thinkingDigest(digest: FoldDigest): string | null {
       }),
     );
   }
-  const { steps } = digest;
-  if (steps > 0) {
+  const { steps, failed } = digest;
+  if (steps > 0 && failed > 0) {
+    clauses.push(
+      plural(steps + failed, {
+        one: `# step, ${failed} failed`,
+        other: `# steps, ${failed} failed`,
+      }),
+    );
+  } else if (failed > 0) {
+    clauses.push(
+      plural(failed, {
+        one: "# step failed",
+        other: "# steps failed",
+      }),
+    );
+  } else if (steps > 0) {
     clauses.push(
       plural(steps, {
         one: "# step",
