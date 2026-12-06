@@ -396,7 +396,7 @@ describe("thread send", () => {
     wire.fail("stop", { body: malformed });
     wire.fail("stop", { text: " ".repeat(20 * 1024 * 1024 + 1) });
     wire.play(async () => {
-      await wire.until(() => wire.requestsOf("stop").length >= 1);
+      await wire.until(() => wire.subscriptions >= 1 && wire.requestsOf("stop").length >= 1);
       wire.snapshot = () =>
         snapshotOf({ seq: wire.head, turns: [replyTurn("run", 1, { status: "cancelled" })] });
       wire.publish({
@@ -405,9 +405,10 @@ describe("thread send", () => {
         value: { userTurnIds: ["u1"] },
       } as never);
       publishRecord(wire);
+      await wire.fireTimer(500);
     });
     const sending = send(queued);
-    await wire.until(() => wire.requestsOf("admit").length > 0);
+    await wire.until(() => wire.subscriptions >= 1);
     let printed = "";
     for (let lostAnswer = 0; lostAnswer < 3; lostAnswer++) {
       const lost = await wire.mf(["thread", "stop", THREAD_ID, "--full", "--json"]);
@@ -420,6 +421,7 @@ describe("thread send", () => {
     }
     const requestFile = join(await mkdtemp(join(tmpdir(), "mf-stop-")), "request.json");
     await writeFile(requestFile, printed ?? "");
+    const result = await sending;
     const readsBefore = wire.reads;
     const stopped = await wire.mf([
       "thread",
@@ -441,7 +443,6 @@ describe("thread send", () => {
       mine: [],
     });
     expect(posted[3]).toEqual(JSON.parse(printed));
-    const result = await sending;
     expect(result.code).toBe(EXIT.cancelled);
     expect(result.stdout).toBe("");
     expect(result.stderr).toContain(
@@ -451,6 +452,10 @@ describe("thread send", () => {
 
   it("times out with exit 124 on the last snapshot, labelled stale, and starts no read at the deadline", async () => {
     runningReply();
+    wire.play(async () => {
+      await wire.until(() => wire.subscriptions >= 1);
+      wire.clock.advance(300);
+    });
     const result = await send("hang", "--timeout", "300ms", "--json");
     expect(result.code).toBe(EXIT.timeout);
     expect(lastRecord(result.stdout)).toMatchObject({
@@ -464,6 +469,10 @@ describe("thread send", () => {
       status: "timeout",
       snapshotStale: true,
     });
+    wire.play(async () => {
+      await wire.until(() => wire.subscriptions >= 2);
+      wire.clock.advance(100);
+    });
     const text = await send("hang", "--timeout", "100ms");
     expect(text.stdout).toBe("");
     expect(text.stderr).toMatch(
@@ -476,6 +485,10 @@ describe("thread send", () => {
     wire.fail("snapshot", { delayMs: 600 }, Number.POSITIVE_INFINITY);
     const readsBefore = wire.requestsOf("snapshot").length;
     const abortedBefore = wire.aborted.filter((request) => request.kind === "snapshot").length;
+    wire.play(async () => {
+      await wire.until(() => wire.requestsOf("snapshot").length > readsBefore);
+      wire.clock.advance(500);
+    });
     const pending = await send("hang", "--timeout", "500ms", "--json");
     expect(pending.code).toBe(EXIT.timeout);
     expect(lastRecord(pending.stdout)).toMatchObject({
@@ -575,10 +588,17 @@ describe("thread send", () => {
         await wire.until(() => wire.subscriptions >= 1);
         wire.publish(frames.started("a1"));
         publishRecord(wire);
+        await wire.fireTimer(500);
         await wire.until(() => wire.reads >= 2);
-        await new Promise((resolve) => setTimeout(resolve, 10));
+        await wire.until(() => wire.clock.delays().some((ms) => ms > 500 && ms <= 1500));
         wire.fail("snapshot", fault === "delayed" ? { delayMs: 5000 } : { status: 204, text: "" });
         wire.publish(frames.finished("a1"));
+        await wire.until(() => wire.reads >= 3 || wire.clock.delays().some((ms) => ms <= 500));
+        if (wire.reads < 3) await wire.fireTimer(500);
+        if (fault === "delayed") {
+          await wire.until(() => wire.reads >= 3);
+          wire.clock.advance(1500);
+        }
       });
       const result = await send("hold", "--timeout", "10s", "--json");
       expect(result.code).toBe(EXIT.ok);
@@ -695,7 +715,9 @@ describe("thread tail --until-idle", () => {
       wire.publish(frames.started("a1"));
       wire.publish(frames.finished("a1"));
       publishRecord(wire);
-      await new Promise((resolve) => setTimeout(resolve, 10));
+      await wire.until(() => wire.reads >= 2);
+      await wire.fireTimer(500);
+      await wire.until(() => wire.reads >= 3);
       wire.snapshot = () =>
         snapshotOf({ seq: wire.head, turns: [replyTurn("a1", 1, { text: "Hi" })] });
       wire.publish({
@@ -703,6 +725,7 @@ describe("thread tail --until-idle", () => {
         name: "meridian.thread.status",
         value: { status: { kind: "asleep" }, runningTurnId: null },
       });
+      await wire.fireTimer(500);
     });
     const result = await tail("--until-idle", "--timeout", "10s", "--json");
     expect(result.code).toBe(EXIT.ok);
@@ -715,6 +738,10 @@ describe("thread tail --until-idle", () => {
 
   it("reports a final timeout snapshot without stopping the run", async () => {
     wire.snapshot = openReply("a1");
+    wire.play(async () => {
+      await wire.until(() => wire.subscriptions >= 1);
+      wire.clock.advance(100);
+    });
     const result = await tail("--until-idle", "--timeout", "100ms", "--json");
     expect(result.code).toBe(EXIT.timeout);
     expect(lastRecord(result.stdout)).toMatchObject({
@@ -750,6 +777,10 @@ describe("replay outcomes", () => {
           },
         };
       };
+      wire.play(async () => {
+        await wire.until(() => attempts === 1);
+        await wire.fireTimer(500);
+      });
       const args = command === "send" ? ["hang"] : command === "tail" ? ["--until-idle"] : [];
       const result = await wire.mf([
         "thread",
@@ -803,6 +834,7 @@ it("keeps a sibling live on the same socket while a replay retries", async () =>
     await wire.until(() => attempts === 1);
     wire.publish(frames.started("healthy"));
     expect(await healthy.next(deadline)).toMatchObject({ type: "event", event: { seq: "1" } });
+    await wire.fireTimer(500);
     expect((await failed.next(deadline)).type).toBe("live");
     wire.publish(frames.finished("healthy"));
     expect(await healthy.next(deadline)).toMatchObject({ type: "event", event: { seq: "2" } });

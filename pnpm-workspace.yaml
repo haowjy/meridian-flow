@@ -1,7 +1,9 @@
 packages:
   - 'apps/*'
   - 'packages/*'
+  - 'tools/dev'
   - 'tools/mf'
+  - 'tools/qa'
 verifyDepsBeforeRun: false
 allowBuilds:
   esbuild: false

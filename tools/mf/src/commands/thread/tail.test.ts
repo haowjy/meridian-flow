@@ -73,7 +73,11 @@ describe("tail --until-idle", () => {
   });
 
   it("caps a slow initial snapshot at the remaining command deadline", async () => {
-    wire.fail("snapshot", { delayMs: 500 }, Number.POSITIVE_INFINITY);
+    wire.fail("snapshot", { delayMs: 600 }, Number.POSITIVE_INFINITY);
+    wire.play(async () => {
+      await wire.until(() => wire.requestsOf("snapshot").length >= 1);
+      wire.clock.advance(500);
+    });
     const result = await tail("--until-idle", "--timeout", "500ms", "--json");
     expect(result.code).toBe(EXIT.timeout);
     await wire.until(() => wire.aborted.some((request) => request.kind === "snapshot"));
@@ -133,6 +137,13 @@ describe("tail --until-idle", () => {
               record: { execution: { executionId: "exec-A", currentTurnId: "A" } },
             })
           : snapshotOf({ seq: wire.head, turns: [replyTurn("A", 1), B] });
+      wire.play(async () => {
+        await wire.until(() => wire.subscriptions >= 1);
+        await wire.fireTimer(500);
+        await wire.until(() => wire.reads >= 2);
+        await wire.until(() => wire.clock.delays().some((ms) => ms > 500 && ms <= 1500));
+        wire.clock.advance(1500);
+      });
       const result = await tail("--until-idle", "--timeout", "10s", "--json");
       expect(result.code).toBe(code);
       const records = ndjson(result.stdout);

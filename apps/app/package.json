@@ -10,12 +10,7 @@
     "preview": "vite preview",
     "typecheck": "tsc --noEmit -p tsconfig.json",
     "test": "vitest run --passWithNoTests --root ../.. --project @meridian/app --project @meridian/app-isolated",
-    "test:e2e:auth": "MODEL_PROVIDER=mock playwright test -c e2e/playwright.auth.config.ts",
-    "test:e2e:chat-smoke": "playwright test -c e2e/playwright.chat-smoke.config.ts",
-    "test:e2e:mobile-shell": "playwright test -c e2e/playwright.mobile-shell.config.ts",
-    "verify:process-disclosure": "node --import tsx e2e/verify-process-disclosure.mts",
-    "i18n:sync": "lingui extract",
-    "bench:markdown": "tsc --noEmit -p bench/tsconfig.json && node --import tsx bench/markdown.mts"
+    "i18n:sync": "lingui extract"
   },
   "dependencies": {
     "@lingui/core": "^6.12.0",
@@ -85,20 +80,14 @@
     "zustand": "^5.1.0"
   },
   "devDependencies": {
-    "@babel/core": "^8.1.5",
-    "@babel/preset-typescript": "^8.1.5",
-    "@lingui/babel-plugin-lingui-macro": "^6.12.0",
     "@lingui/cli": "^6.12.0",
     "@lingui/conf": "^6.12.0",
     "@lingui/format-po": "^6.12.0",
     "@lingui/vite-plugin": "^6.12.0",
-    "@playwright/test": "^1.65.2",
     "@tailwindcss/vite": "^4.3.5",
-    "@types/babel__core": "^7.20.5",
     "@types/react": "catalog:",
     "@types/react-dom": "catalog:",
     "@vitejs/plugin-react": "catalog:",
-    "babel-plugin-macros": "^3.1.0",
     "fake-indexeddb": "6.2.9",
     "jsdom": "^31.0.1",
     "tailwindcss": "^4.3.5",
