@@ -16,15 +16,20 @@ under `always()`, and fails unless every dependency succeeded. The jobs are expl
 than matrix children so the aggregate checks each result directly, including
 after partial reruns. A failing group does not cancel the others.
 
-`package.json`'s `scripts.check` remains the local full gate and the source of
-truth. `run-check-group.mjs` reads its `pnpm <script> && ...` chain and invokes
-those same named scripts; `pnpm lint` runs the static group via
-`node tools/ci/run-check-group.mjs static`. The test group forwards trailing arguments to that
-script; static and typecheck reject them. New steps automatically join `quality-static` and `pnpm lint`.
-Unsupported chain syntax or a missing isolated/DB step fails explicitly.
-`check:db` stays local; the manually dispatched `db-tests` job starts the dev
-Postgres image, proves migrations from empty, runs the full DB suite, then runs
-the [QA probes selected for manual CI](../qa/AGENTS.md). The job has a 30-minute timeout.
+`tools/ci/checks.mjs` is the single check list shared by local `pnpm check`
+(`tools/ci/run-check.mjs`) and the CI partitions (`tools/ci/run-check-group.mjs`).
+`run-check.mjs` runs every check concurrently with buffered output, prints
+per-check timings and any failure logs, and appends `--changed origin/main` to
+unit tests unless `CHECK_FULL=1` is set (which also forces `check:db` to run the
+full DB suite). `run-check-group.mjs` runs one group (`static`, `typecheck`, or
+`test`, always full unit tests); `pnpm lint` runs `node tools/ci/run-check-group.mjs static`.
+The test group forwards trailing arguments to Vitest; static and typecheck reject them.
+Both runners invoke local binaries and `node` directly to avoid per-step `pnpm` startup overhead.
+`check:db` stays local (exiting immediately on no-change or docs-only diffs, and
+checking `package.json` diffs only for dependency or DB-script changes); the manually
+dispatched `db-tests` job starts the dev Postgres image, proves migrations from empty,
+runs the full DB suite, then runs the [QA probes selected for manual CI](../qa/AGENTS.md).
+The job has a 30-minute timeout.
 
 Do not cache `.nx` outputs across Actions runs. The pnpm dependency cache is
 independent. Local target caches include the shared configuration inputs below.
@@ -145,9 +150,17 @@ uses `$PAGER` or `less -FRX`; pipes, redirects, JSON, and `--no-pager` print dir
   run: `Projects "b" and "a" have different 'maxWorkers' but same 'sequence.groupOrder'`.
   `apps/server/vitest.db.config.ts` does not spread it: it needs `pool: "forks"` and
   its own hooks, and takes only `databaseWorkers` from the same file.
-- Contracts, markup and DB suites reuse worker module caches: no module or
-  global mocks there. Keep test data and connections instance-owned; DB
-  rollback/FK resets, not fresh module loading, isolate persisted state.
+- Contracts, markup, document-model, prosemirror-schema, thread-client, `tools/mf`,
+  `tools/dev`, and DB suites reuse worker module caches (`isolate: false`): no module or
+  global mocks there. `apps/app` and `apps/server` split unmocked tests (`isolate: false`)
+  from `vi.mock` files (`vitest.isolated.config.ts`, `isolate: true`), enforced by
+  `tools/dev/vitest-isolate-boundary.test.ts`. Keep test data and connections instance-owned;
+  DB rollback/FK resets, not fresh module loading, isolate persisted state.
+- `vitest.config.mts` and `apps/server/vitest.db.config.ts` narrow `forceRerunTriggers`
+  away from Vitest's default `**/package.json/**` so unrelated script edits don't force
+  full suites; dependency changes hit `pnpm-lock.yaml`, and runtime-read assets outside
+  Vite's module graph (fixtures, built-in packs, Caddyfile, `.tool-versions`, Dockerfiles)
+  are listed explicitly.
 - Unit and DB runs shuffle files and cases by default. Vitest reports the seed
   on failure. Replay it with `pnpm test --sequence.seed=<n>` or
   `pnpm test:db --sequence.seed=<n>`.
@@ -164,11 +177,10 @@ node tools/ci/run-check-group.mjs test --shard=2/2
 pnpm check
 ```
 
-For coverage-drift proof, temporarily add a named script that prints a marker
-and append `&& pnpm <name>` to `scripts.check`. Run the static group and observe
-the marker. Make that script exit nonzero and confirm the runner propagates
-failure. Change the appended command to unsupported shell syntax and confirm
-the partition refuses it. Restore `package.json` after each probe.
+For coverage-drift proof, temporarily add an entry with `group: "static"` to
+`tools/ci/checks.mjs` that prints a marker. Run `pnpm check` and the static group
+and observe the marker. Make it exit nonzero and confirm both runners propagate
+failure. Restore `tools/ci/checks.mjs` afterward.
 
 For the required-status contract, push a temporary failing unit test on a non-draft
 PR. Wait for CI and inspect `gh run view <run-id> --json jobs`: the failing shard

@@ -10,7 +10,7 @@
     "preview": "vite preview",
     "profile:dev-stack": "node --import tsx scripts/profile-dev-stack.ts",
     "typecheck": "tsc --noEmit -p tsconfig.json",
-    "test": "vitest run --passWithNoTests",
+    "test": "vitest run --passWithNoTests --root ../.. --project @meridian/app --project @meridian/app-isolated",
     "test:e2e:auth": "MODEL_PROVIDER=mock playwright test -c e2e/playwright.auth.config.ts",
     "test:e2e:chat-smoke": "playwright test -c e2e/playwright.chat-smoke.config.ts",
     "test:e2e:mobile-shell": "playwright test -c e2e/playwright.mobile-shell.config.ts",

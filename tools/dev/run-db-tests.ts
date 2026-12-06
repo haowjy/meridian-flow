@@ -67,12 +67,17 @@ async function main(): Promise<void> {
     if (testArgs[0] === "--") testArgs.shift();
   }
   const ci = !local && isCiRunnerPostgres(databaseUrl);
-  const workerCount = Number(process.env.DB_TEST_WORKERS ?? (local ? "4" : ci ? "3" : "1"));
-  if (!Number.isInteger(workerCount) || workerCount < 1 || workerCount > 8) {
+  const configuredWorkers = Number(process.env.DB_TEST_WORKERS ?? (local ? "4" : ci ? "3" : "1"));
+  if (!Number.isInteger(configuredWorkers) || configuredWorkers < 1 || configuredWorkers > 8) {
     throw new Error(
       "DB_TEST_WORKERS must be an integer from 1 to 8 (shared Postgres connection budget).",
     );
   }
+  const explicitTestFiles = testArgs.filter((arg) => /\.test\.[cm]?[jt]sx?$/.test(arg));
+  const workerCount =
+    !allSuites && explicitTestFiles.length > 0
+      ? Math.min(configuredWorkers, explicitTestFiles.length)
+      : configuredWorkers;
   const workerDatabaseUrls =
     local || ci
       ? Array.from({ length: workerCount }, (_, index) =>
@@ -108,10 +113,8 @@ async function main(): Promise<void> {
     }
 
     const testExit = await run(
-      "pnpm",
+      join(repoRoot, "node_modules/.bin/vitest"),
       [
-        "exec",
-        "vitest",
         "run",
         "--config",
         allSuites ? "vitest.config.mts" : "apps/server/vitest.db.config.ts",

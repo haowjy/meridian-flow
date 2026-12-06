@@ -12,15 +12,6 @@
       },
       "inputs": ["default", "^default", "{workspaceRoot}/mf", "{workspaceRoot}/tools/dev/**/*.ts"],
       "cache": true
-    },
-    "test": {
-      "executor": "nx:run-commands",
-      "options": {
-        "cwd": "tools/mf",
-        "command": "vitest run --passWithNoTests"
-      },
-      "inputs": ["default", "^default", "{workspaceRoot}/mf", "{workspaceRoot}/tools/dev/**/*.ts"],
-      "cache": true
     }
   }
 }

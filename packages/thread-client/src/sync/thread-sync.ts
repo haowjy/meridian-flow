@@ -56,6 +56,11 @@ export type SyncObservation =
   | { kind: "turn"; turnId: string; status: TurnStatus }
   | { kind: "error"; error: Error };
 
+export type ThreadSyncTimers = {
+  setTimeout(fn: () => void, ms: number): ReturnType<typeof setTimeout>;
+  clearTimeout(timer: ReturnType<typeof setTimeout>): void;
+};
+
 export type ThreadSyncPorts = {
   threadId: string;
   transport: ThreadTransport;
@@ -65,6 +70,7 @@ export type ThreadSyncPorts = {
   signal: AbortSignal;
   now?: () => string;
   scheduleFlush?: ScheduleFlush;
+  timers?: ThreadSyncTimers;
 };
 
 export type ThreadSync = {
@@ -83,6 +89,10 @@ function ownText(turn: Pick<Turn, "blocks" | "status">): string {
 export function createThreadSync(ports: ThreadSyncPorts): ThreadSync {
   const { threadId, transport, state, requestSnapshot, observe, signal } = ports;
   const now = ports.now ?? (() => new Date().toISOString());
+  const timers: ThreadSyncTimers = ports.timers ?? {
+    setTimeout: (fn, ms) => setTimeout(fn, ms),
+    clearTimeout: (handle) => clearTimeout(handle),
+  };
 
   const written = new Set<string>();
   const endedOnce = new Set<string>();
@@ -157,7 +167,7 @@ export function createThreadSync(ports: ThreadSyncPorts): ThreadSync {
     if (!current(expected)) return;
     if (!onlyIfGap) unconditional = true;
     if (timer) return;
-    timer = setTimeout(() => {
+    timer = timers.setTimeout(() => {
       timer = null;
       const run = unconditional || missing(state.get());
       unconditional = false;
@@ -368,7 +378,7 @@ export function createThreadSync(ports: ThreadSyncPorts): ThreadSync {
       flush();
       started = false;
       generation += 1;
-      if (timer) clearTimeout(timer);
+      if (timer) timers.clearTimeout(timer);
       timer = null;
       unconditional = false;
       unsubscribe?.();

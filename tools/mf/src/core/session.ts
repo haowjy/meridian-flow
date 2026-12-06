@@ -4,6 +4,7 @@ import { deserializeTransport } from "@meridian/contracts/protocol";
 import { loopbackOrigin } from "../../../dev/lib/dev-ports";
 import { readIdleStopRecord, runningStack } from "../../../dev/lib/dev-stack";
 import { CliError } from "./cli-error";
+import { type Clock, systemClock } from "./clock";
 
 export type HttpMethod = "GET" | "POST" | "PUT" | "PATCH" | "DELETE";
 
@@ -78,7 +79,9 @@ export function rawRequest(input: {
   timeoutMs: number;
   maxResponseBytes: number;
   signal?: AbortSignal;
+  clock?: Clock;
 }): Promise<RawResponse> {
+  const clock = input.clock ?? systemClock;
   const url = new URL(input.url);
   const client = url.protocol === "http:" ? http : https;
   return new Promise((resolve, reject) => {
@@ -86,7 +89,7 @@ export function rawRequest(input: {
     const finish = (operation: () => void) => {
       if (settled) return;
       settled = true;
-      clearTimeout(deadline);
+      clock.clearTimeout(deadline);
       input.signal?.removeEventListener("abort", abort);
       operation();
     };
@@ -134,7 +137,7 @@ export function rawRequest(input: {
         );
       },
     );
-    const deadline = setTimeout(
+    const deadline = clock.setTimeout(
       () =>
         request.destroy(
           new CliError("timeout", `${input.method} ${url.pathname} exceeded ${input.timeoutMs}ms`),
@@ -182,7 +185,11 @@ export function httpError(method: string, requestPath: string, response: RawResp
   return new CliError("http_error", summary, { details, httpStatus: response.status });
 }
 
-export function createSession(input: { serverUrl: string; cookie: string }): Session {
+export function createSession(input: {
+  serverUrl: string;
+  cookie: string;
+  clock?: Clock;
+}): Session {
   async function request<T>(
     method: HttpMethod,
     requestPath: string,
@@ -204,6 +211,7 @@ export function createSession(input: { serverUrl: string; cookie: string }): Ses
       timeoutMs: options?.timeoutMs ?? DEFAULT_TIMEOUT_MS,
       maxResponseBytes: options?.maxResponseBytes ?? DEFAULT_MAX_RESPONSE_BYTES,
       ...(options?.signal ? { signal: options.signal } : {}),
+      ...(input.clock ? { clock: input.clock } : {}),
     });
     if (response.status < 200 || response.status >= 300) {
       throw httpError(method, requestPath, response);
@@ -226,7 +234,12 @@ function resolveCheckoutServerOrigin(repoRoot: string): string {
 export async function openSession(input: {
   repoRoot: string;
   env: NodeJS.ProcessEnv;
+  clock?: Clock;
 }): Promise<Session> {
   const serverUrl = input.env.MF_SERVER_URL?.trim() || resolveCheckoutServerOrigin(input.repoRoot);
-  return createSession({ serverUrl, cookie: input.env.MF_COOKIE?.trim() ?? "" });
+  return createSession({
+    serverUrl,
+    cookie: input.env.MF_COOKIE?.trim() ?? "",
+    ...(input.clock ? { clock: input.clock } : {}),
+  });
 }

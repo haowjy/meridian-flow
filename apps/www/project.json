@@ -11,14 +11,6 @@
       },
       "inputs": ["default", "^default"],
       "cache": true
-    },
-    "test": {
-      "executor": "nx:run-commands",
-      "options": {
-        "command": "pnpm --filter @meridian/www test"
-      },
-      "inputs": ["default", "^default"],
-      "cache": true
     }
   }
 }

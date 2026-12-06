@@ -24,7 +24,7 @@ import type {
   ThreadTransportSubscribeOptions,
 } from "./thread-transport";
 import { DEFAULT_WS_ASK_ANSWER_DEADLINE_MS } from "./ws-thread-socket-utils";
-import { WsThreadSubscriptionRegistry } from "./ws-thread-subscription";
+import { type SubscriptionTimers, WsThreadSubscriptionRegistry } from "./ws-thread-subscription";
 
 export type ThreadSocketClientOptions = SocketLifecycleOptions & {
   url: () => string;
@@ -32,18 +32,13 @@ export type ThreadSocketClientOptions = SocketLifecycleOptions & {
   onServer?: (seen: { release: string; protocol: ServerProtocol | undefined }) => void;
   toError: (error: MeridianError) => Error;
   cancelTurn: (threadId: string, turnId: string) => Promise<CancelTurnResponse>;
+  timers?: SubscriptionTimers;
 };
 
 export class ThreadSocketClient implements ThreadTransport {
   private readonly socket: SocketLifecycleController;
   private connectionFailure: FailureOccurrence | null = null;
-  private readonly subscriptions = new WsThreadSubscriptionRegistry({
-    isConnected: () => this.socket.isServerConnected(),
-    failureLog: { record: (record) => (this.options.failureLog ?? noFailureLog).record(record) },
-    connectionFailure: () => this.connectionFailure,
-    nextRequestId: () => this.nextRequestId(),
-    send: (message) => this.send(message),
-  });
+  private readonly subscriptions: WsThreadSubscriptionRegistry;
   private readonly connectionListeners = new Set<(state: ConnectionState) => void>();
   private hasConnected = false;
   private readonly catalogSubscriptions = new Map<
@@ -58,6 +53,14 @@ export class ThreadSocketClient implements ThreadTransport {
   private requestCounter = 0;
 
   constructor(private readonly options: ThreadSocketClientOptions) {
+    this.subscriptions = new WsThreadSubscriptionRegistry({
+      isConnected: () => this.socket.isServerConnected(),
+      failureLog: { record: (record) => (this.options.failureLog ?? noFailureLog).record(record) },
+      connectionFailure: () => this.connectionFailure,
+      nextRequestId: () => this.nextRequestId(),
+      send: (message) => this.send(message),
+      ...(options.timers ? { timers: options.timers } : {}),
+    });
     this.socket = new SocketLifecycleController(
       {
         buildUrl: options.url,

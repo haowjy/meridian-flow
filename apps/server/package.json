@@ -9,7 +9,7 @@
     "start": "NODE_ENV=production node .output/server/index.mjs",
     "preview": "nitro preview",
     "typecheck": "tsc --noEmit -p tsconfig.json",
-    "test": "vitest run --passWithNoTests --config vitest.config.ts",
+    "test": "vitest run --passWithNoTests --root ../.. --project @meridian/server --project @meridian/server-isolated",
     "smoke:thread-runtime": "node --import tsx scripts/thread-runtime-smoke.ts"
   },
   "dependencies": {

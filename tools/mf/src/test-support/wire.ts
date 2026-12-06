@@ -20,6 +20,7 @@ import type {
   StopResponse,
 } from "@meridian/contracts/threads";
 import { type WebSocket, WebSocketServer } from "ws";
+import type { Clock } from "../core/clock";
 import { runCli } from "../main";
 import {
   COOKIE,
@@ -52,7 +53,17 @@ export type RouteKind =
 type Recorded = { kind: RouteKind; method: string; path: string; body: unknown };
 type Cursor = { requestId: string; threadId: string; lastSeq: string };
 
+export function createScaledClock(scale = 25): Clock {
+  const origin = Date.now();
+  return {
+    now: () => origin + (Date.now() - origin) * scale,
+    setTimeout: (fn, ms) => setTimeout(fn, Math.ceil(Math.max(0, ms) / scale)),
+    clearTimeout: (timer) => clearTimeout(timer),
+  };
+}
+
 export class Wire {
+  readonly clock: Clock = createScaledClock();
   snapshot: ThreadSnapshotResponse | ((read: number) => ThreadSnapshotResponse) = snapshotOf();
   admit: (body: SendMessageRequest) => SendMessageResponse = () => ({
     threadId: THREAD_ID,
@@ -178,6 +189,7 @@ export class Wire {
       },
       env: { MF_SERVER_URL: this.baseUrl, MF_COOKIE: COOKIE, ...env },
       repoRoot: process.cwd(),
+      clock: this.clock,
     });
     return { code, stdout, stderr };
   }

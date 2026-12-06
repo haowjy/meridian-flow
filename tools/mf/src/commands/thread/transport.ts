@@ -12,15 +12,20 @@ import {
 } from "@meridian/thread-client";
 import WebSocket from "ws";
 import { CliError } from "../../core/cli-error";
+import { type Clock, systemClock } from "../../core/clock";
 import type { Session } from "../../core/session";
 import { jsonResponse } from "../../core/session";
 
-export function createThreadClient(session: Session): ThreadSocketClient {
+export function createThreadClient(
+  session: Session,
+  clock: Clock = systemClock,
+): ThreadSocketClient {
   const url = new URL(API_THREADS_WS_PATH, session.serverUrl);
   url.protocol = url.protocol === "https:" ? "wss:" : "ws:";
   return new ThreadSocketClient({
     url: () => url.toString(),
     webSocketFactory: (address) => new WebSocket(address, { headers: { cookie: session.cookie } }),
+    timers: clock,
     toError: (error) =>
       error.retryable
         ? new Error(`Thread socket error: ${error.message}`)
@@ -61,7 +66,12 @@ type SubscriptionItem =
   | { type: "gap"; gap: ThreadGapEvent }
   | { type: "error"; error: Error };
 
-export function subscribeThread(transport: ThreadTransport, threadId: string, after: string) {
+export function subscribeThread(
+  transport: ThreadTransport,
+  threadId: string,
+  after: string,
+  clock: Clock = systemClock,
+) {
   const queue: SubscriptionItem[] = [];
   let wake: (() => void) | undefined;
   const push = (item: SubscriptionItem) => {
@@ -94,16 +104,16 @@ export function subscribeThread(transport: ThreadTransport, threadId: string, af
     unsubscribe,
     reject: (error: Error) => push({ type: "error", error }),
     async next(deadlineAt: number): Promise<SubscriptionItem> {
-      if (Date.now() >= deadlineAt)
+      if (clock.now() >= deadlineAt)
         throw new CliError("timeout", "Timed out waiting for thread events");
       if (!queue.length)
         await new Promise<void>((resolve, reject) => {
-          const timer = setTimeout(() => {
+          const timer = clock.setTimeout(() => {
             wake = undefined;
             reject(new CliError("timeout", "Timed out waiting for thread events"));
-          }, deadlineAt - Date.now());
+          }, deadlineAt - clock.now());
           wake = () => {
-            clearTimeout(timer);
+            clock.clearTimeout(timer);
             wake = undefined;
             resolve();
           };

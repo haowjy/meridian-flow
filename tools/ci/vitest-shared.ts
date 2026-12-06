@@ -22,3 +22,8 @@ export const sharedTest = {
   pool: "threads",
   sequence: { shuffle: true },
 } as const;
+
+// Vitest include/exclude treats brackets as character classes
+export function asVitestGlob(path: string): string {
+  return path.replaceAll("[", "[[]");
+}

@@ -18,6 +18,15 @@ import {
 import { DEFAULT_WS_REPLAY_DEADLINE_MS } from "./ws-thread-socket-utils";
 
 type Timer = ReturnType<typeof setTimeout>;
+export type SubscriptionTimers = {
+  setTimeout: (fn: () => void, ms: number) => Timer;
+  clearTimeout: (timer: Timer) => void;
+};
+
+const defaultTimers: SubscriptionTimers = {
+  setTimeout: (fn, ms) => setTimeout(fn, ms),
+  clearTimeout: (timer) => clearTimeout(timer),
+};
 
 type ThreadSubscription = {
   handlers: Set<ThreadTransportHandlers>;
@@ -50,6 +59,7 @@ function oldestCursor(subscription: ThreadSubscription): string | undefined {
 
 export class WsThreadSubscriptionRegistry {
   private readonly subscriptions = new Map<string, ThreadSubscription>();
+  private readonly timers: SubscriptionTimers;
 
   constructor(
     private readonly transport: {
@@ -58,8 +68,11 @@ export class WsThreadSubscriptionRegistry {
       send: (message: WsClientMessage) => void;
       failureLog: FailureLog;
       connectionFailure: () => FailureOccurrence | null;
+      timers?: SubscriptionTimers;
     },
-  ) {}
+  ) {
+    this.timers = transport.timers ?? defaultTimers;
+  }
 
   private sendRequest(threadId: string, subscription: ThreadSubscription): void {
     if (
@@ -79,7 +92,7 @@ export class WsThreadSubscriptionRegistry {
       id,
       after,
       superseded,
-      deadline: setTimeout(
+      deadline: this.timers.setTimeout(
         () => this.failRequest(threadId, subscription, id, new Error("Thread replay timed out")),
         DEFAULT_WS_REPLAY_DEADLINE_MS,
       ),
@@ -107,7 +120,7 @@ export class WsThreadSubscriptionRegistry {
       attempt <= DEFAULT_WS_RECONNECT.maxReconnectAttempts
         ? computeReconnectDelayMs(DEFAULT_WS_RECONNECT, attempt, Math.random)
         : computePersistentReconnectDelayMs(DEFAULT_WS_RECONNECT, Math.random);
-    subscription.retry.timer = setTimeout(() => {
+    subscription.retry.timer = this.timers.setTimeout(() => {
       subscription.retry.timer = undefined;
       this.sendRequest(threadId, subscription);
     }, delayMs);

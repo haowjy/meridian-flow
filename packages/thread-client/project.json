@@ -12,15 +12,6 @@
       },
       "inputs": ["default", "^default"],
       "cache": true
-    },
-    "test": {
-      "executor": "nx:run-commands",
-      "options": {
-        "cwd": "packages/thread-client",
-        "command": "vitest run --passWithNoTests"
-      },
-      "inputs": ["default", "^default"],
-      "cache": true
     }
   }
 }

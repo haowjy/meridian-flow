@@ -1,12 +1,14 @@
 #!/usr/bin/env node
 import { execFileSync, spawn } from "node:child_process";
+import { fileURLToPath } from "node:url";
 
+const nxBin = fileURLToPath(new URL("../../node_modules/.bin/nx", import.meta.url));
 const [target, ...options] = process.argv.slice(2);
 if (!target || options.some((option) => option !== "--staged")) {
   throw new Error("Usage: node tools/ci/run-nx-target.mjs <target> [--staged]");
 }
 
-const query = ["nx", "show", "projects", `--withTarget=${target}`, "--json"];
+const query = ["show", "projects", `--withTarget=${target}`, "--json"];
 let input;
 if (options.includes("--staged")) {
   const files = execFileSync("git", ["diff", "--cached", "--name-only", "--no-renames", "-z"], {
@@ -29,7 +31,7 @@ if (options.includes("--staged")) {
 }
 
 const projects = JSON.parse(
-  execFileSync("pnpm", query, { input, encoding: "utf8", stdio: ["pipe", "pipe", "inherit"] }),
+  execFileSync(nxBin, query, { input, encoding: "utf8", stdio: ["pipe", "pipe", "inherit"] }),
 );
 if (projects.length === 0) {
   console.log(`No selected Nx projects expose target "${target}". Skipping.`);
@@ -61,11 +63,9 @@ function isIgnorableDbFailure(tailText) {
 }
 
 let tail = "";
-const child = spawn(
-  "pnpm",
-  ["nx", "run-many", `--target=${target}`, `--projects=${filtered.join(",")}`],
-  { stdio: ["ignore", "pipe", "pipe"] },
-);
+const child = spawn(nxBin, ["run-many", `--target=${target}`, `--projects=${filtered.join(",")}`], {
+  stdio: ["ignore", "pipe", "pipe"],
+});
 child.stdout.setEncoding("utf8");
 child.stderr.setEncoding("utf8");
 child.stdout.on("data", (chunk) => {

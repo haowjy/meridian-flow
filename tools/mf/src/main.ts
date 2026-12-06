@@ -9,6 +9,7 @@ import { projectGroup } from "./commands/project";
 import { seedGroup } from "./commands/seed";
 import { threadGroup } from "./commands/thread";
 import { CliError, EXIT, type ExitCode } from "./core/cli-error";
+import { type Clock, systemClock } from "./core/clock";
 import {
   type CommandGroup,
   type CommandSpec,
@@ -107,7 +108,12 @@ export type RunDeps = {
   io: Io;
   env: NodeJS.ProcessEnv;
   repoRoot: string;
-  openSession?: (input: { repoRoot: string; env: NodeJS.ProcessEnv }) => Promise<Session>;
+  clock?: Clock;
+  openSession?: (input: {
+    repoRoot: string;
+    env: NodeJS.ProcessEnv;
+    clock?: Clock;
+  }) => Promise<Session>;
 };
 
 export async function runCli(argv: string[], deps: RunDeps): Promise<ExitCode> {
@@ -152,15 +158,18 @@ export async function runCli(argv: string[], deps: RunDeps): Promise<ExitCode> {
           }
         : {}),
     });
+    const clock = deps.clock ?? systemClock;
     const ctx = {
       positionals,
       values,
       out,
       env: deps.env,
+      clock,
       session: () => {
         connection.session ??= (deps.openSession ?? openSession)({
           repoRoot: deps.repoRoot,
           env: deps.env,
+          clock,
         });
         return connection.session;
       },
