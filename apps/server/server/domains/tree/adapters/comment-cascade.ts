@@ -49,8 +49,7 @@ export async function attachOwnedComments(
     [...covered.keys()] as DocumentId[],
   );
   const byOwner = new Map<string, { deleteId: string; members: string[] }>();
-  for (const [commentId, chapter] of ownership) {
-    const ownerId = chapter.documentId;
+  for (const [commentId, ownerId] of ownership) {
     const deleteId = covered.get(ownerId);
     const node = view.nodes.get(commentId);
     if (!deleteId || node?.kind !== "document" || node.purged) continue;

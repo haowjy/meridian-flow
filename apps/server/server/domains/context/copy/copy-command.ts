@@ -213,7 +213,6 @@ export function createContextCopyCommand(deps: ContextCopyCommandDeps) {
     return bindTree(plan, ({ source: file, uri }) => {
       const read = documents.get(file.documentId);
       if (!read) throw new Error(`No content was read for ${file.path}`);
-      const owner = file.commentOwnerId ? plan.map.documents.get(file.commentOwnerId) : undefined;
       const content =
         read.blocks.length === 0
           ? null
@@ -224,7 +223,6 @@ export function createContextCopyCommand(deps: ContextCopyCommandDeps) {
               blocks: read.blocks,
               aheadSettlements: read.aheadSettlements,
               map: plan.map,
-              ...(owner ? { commentAbout: owner.uri.split("/").at(-1) } : {}),
             });
       return {
         content,

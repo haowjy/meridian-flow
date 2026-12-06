@@ -3,12 +3,10 @@ import type { DocumentId } from "@meridian/contracts/runtime";
 import { writingCommentMetadata } from "@meridian/contracts/writing-comment-metadata";
 import type { Database } from "@meridian/database";
 import { parseCommentMarkdown } from "@meridian/markup/comments";
-import { documentLinkTargets } from "../../shared/document-link-meanings.js";
-import { currentDrizzleDb } from "../../shared/drizzle-transaction.js";
 import type { CollabDomain } from "../collab/index.js";
 import { hasSpaceRole } from "../projects/index.js";
 import { createCommentChapters, isWritingComment, type VisibleDocument } from "../tree/index.js";
-import { anchorSnapshot, snippet } from "./anchors.js";
+import { type CommentMarkLocation, commentMarkSpans } from "./anchors.js";
 import { commentRoom, type commentScope, denied, notFound, type Scope } from "./scope.js";
 
 export function writingReads(deps: {
@@ -30,10 +28,6 @@ export function writingReads(deps: {
     if (!doc || writing !== isWritingComment(doc)) return notFound();
     if (!(await access.check(scope, doc.id, write))) return write ? denied() : notFound();
     return doc;
-  }
-
-  async function chapterOf(scope: Scope, doc: VisibleDocument) {
-    return (await reader.chapters(scope.destination, [doc])).get(doc.id);
   }
 
   async function holder(scope: Scope, id: DocumentId | null, writing = false) {
@@ -61,29 +55,34 @@ export function writingReads(deps: {
   }
 
   type CommentSource = Awaited<ReturnType<typeof markdown>>;
-  type AnchorCut = ReturnType<typeof anchorSnapshot>;
 
-  const anchors = (scope: Scope, id: DocumentId) =>
-    collab.readMarkdownRoom(commentRoom(scope, id), async (room) => anchorSnapshot(room));
+  const anchors = (scope: Scope, id: DocumentId, commentId?: string) =>
+    collab.readMarkdownRoom(commentRoom(scope, id), async (room) =>
+      commentMarkSpans(room, commentId),
+    );
 
   function thread(
     scope: Scope,
     doc: VisibleDocument,
     parsed: CommentSource,
     parent?: DocumentId | null,
-    linked?: AnchorCut,
+    markLocation?: CommentMarkLocation,
   ): WritingCommentThread {
     const metadata = writingCommentMetadata(doc.metadata);
+    const { chapterLink: _chapterLink, ...rest } = parsed;
     return {
-      ...parsed,
+      ...rest,
       createdByViewer: !parsed.authorThreadId && metadata?.creatorUserId === scope.actor.userId,
       source: "writing",
       commentDocumentId: doc.id,
       ownerDocumentId: parent ?? null,
       path: doc.path,
       canDelete: canDelete(scope, doc.metadata),
-      attachment: linked?.length ? "anchored" : "unlinked",
-      quote: linked?.length ? snippet(linked) : (metadata?.originalPassage ?? null),
+      attachment: markLocation ? "anchored" : "unlinked",
+      quote: markLocation ? markLocation.text : (parsed.quote ?? null),
+      ...(markLocation
+        ? { lineNumber: markLocation.lineNumber, lineText: markLocation.lineText }
+        : {}),
     };
   }
 
@@ -97,58 +96,34 @@ export function writingReads(deps: {
     status?: StatusFilter,
   ) {
     const parsedList = await Promise.all(docs.map((doc) => markdown(scope, doc.id)));
-    const matched = docs.flatMap((doc, i) => {
+    return docs.flatMap((doc, i) => {
       const parsed = parsedList[i];
       return matches(status, parsed) ? [{ doc, parsed }] : [];
     });
-    const abouts = new Map<DocumentId, string | undefined>(
-      matched.map(({ doc, parsed }) => [doc.id, parsed.about]),
-    );
-    return { matched, abouts };
   }
 
   async function threads(scope: Scope, docs: readonly VisibleDocument[], status?: StatusFilter) {
-    const { matched, abouts } = await loadComments(scope, docs, status);
+    const matched = await loadComments(scope, docs, status);
     const chapters = await reader.chapters(
       scope.destination,
       matched.map(({ doc }) => doc),
-      { abouts },
     );
-    const parentIds = [
-      ...new Set(
-        matched.flatMap(({ doc }) => {
-          const documentId = chapters.get(doc.id)?.documentId;
-          return documentId ? [documentId] : [];
-        }),
-      ),
-    ];
+    const parentIds = [...new Set(chapters.values())];
     const parents = new Map<DocumentId, VisibleDocument | null>(
       await Promise.all(parentIds.map(async (id) => [id, await holder(scope, id)] as const)),
     );
-    const anchorIds = [
-      ...new Set(
-        matched.flatMap(({ doc }) => {
-          const chapter = chapters.get(doc.id);
-          return chapter?.documentId && chapter.refs.size && parents.get(chapter.documentId)
-            ? [chapter.documentId]
-            : [];
-        }),
+    const anchorIds = [...parents.values()].flatMap((parent) => (parent ? [parent.id] : []));
+    const onlyId = matched.length === 1 ? matched[0].doc.id : undefined;
+    const marks = new Map<DocumentId, Map<string, CommentMarkLocation>>(
+      await Promise.all(
+        anchorIds.map(async (id) => [id, await anchors(scope, id, onlyId)] as const),
       ),
-    ];
-    const cuts = new Map<DocumentId, AnchorCut>(
-      await Promise.all(anchorIds.map(async (id) => [id, await anchors(scope, id)] as const)),
     );
     return matched.map(({ doc, parsed }) => {
-      const chapter = chapters.get(doc.id);
-      const parent = chapter?.documentId ? parents.get(chapter.documentId) : null;
-      const cut = parent ? cuts.get(parent.id) : undefined;
-      return thread(
-        scope,
-        doc,
-        parsed,
-        parent?.id,
-        cut?.filter(({ link }) => link?.ref && chapter?.refs.has(link.ref)),
-      );
+      const ownerId = chapters.get(doc.id);
+      const parent = ownerId ? parents.get(ownerId) : null;
+      const markLocation = parent ? marks.get(parent.id)?.get(doc.id) : undefined;
+      return thread(scope, doc, parsed, parent?.id, markLocation);
     });
   }
 
@@ -158,49 +133,25 @@ export function writingReads(deps: {
   }
 
   async function listChapter(scope: Scope, owner: VisibleDocument, status?: StatusFilter) {
-    const cut = owner.storageUrl ? [] : await anchors(scope, owner.id);
-    const targets = await documentLinkTargets(
-      currentDrizzleDb(deps.db),
-      scope.destination,
-      cut.map(({ link }) => link?.ref ?? null),
-    );
-    const links = new Map<DocumentId, Set<string>>();
-    const runs = new Map<DocumentId, AnchorCut>();
-    for (const run of cut) {
-      const ref = run.link?.ref;
-      const target = ref && targets.get(ref);
-      if (!target) continue;
-      const refs = links.get(target) ?? new Set<string>();
-      refs.add(ref);
-      links.set(target, refs);
-      const linked = runs.get(target);
-      if (linked) linked.push(run);
-      else runs.set(target, [run]);
-    }
-
-    const candidates = new Map(
-      (await reader.files(scope.destination, scope.listId, [owner])).map((doc) => [doc.id, doc]),
-    );
-    const extraIds = [...links.keys()].filter((id) => !candidates.has(id));
-    for (const doc of await Promise.all(extraIds.map((id) => access.find(scope, id)))) {
-      if (doc && isWritingComment(doc)) candidates.set(doc.id, doc);
-    }
+    const [marks, candidates] = await Promise.all([
+      owner.storageUrl
+        ? Promise.resolve(new Map<string, CommentMarkLocation>())
+        : anchors(scope, owner.id),
+      reader.files(scope.destination, scope.listId, [owner]),
+    ]);
     const docs = (
       await Promise.all(
-        [...candidates.values()].map(async (doc) =>
-          (await access.check(scope, doc.id, false)) ? doc : null,
-        ),
+        candidates.map(async (doc) => ((await access.check(scope, doc.id, false)) ? doc : null)),
       )
     ).filter((doc) => doc !== null);
-    const { matched, abouts } = await loadComments(scope, docs, status);
+    const matched = await loadComments(scope, docs, status);
     const chapters = await reader.chapters(
       scope.destination,
       matched.map(({ doc }) => doc),
-      { known: new Map([[owner.id, links]]), abouts },
     );
     const items = matched.flatMap(({ doc, parsed }) =>
-      chapters.get(doc.id)?.documentId === owner.id
-        ? [thread(scope, doc, parsed, owner.id, runs.get(doc.id))]
+      chapters.get(doc.id) === owner.id
+        ? [thread(scope, doc, parsed, owner.id, marks.get(doc.id))]
         : [],
     );
 
@@ -218,5 +169,5 @@ export function writingReads(deps: {
     return threads(scope, docs, status);
   }
 
-  return { locate, chapterOf, holder, canDelete, detail, listWriting };
+  return { locate, canDelete, detail, listWriting };
 }

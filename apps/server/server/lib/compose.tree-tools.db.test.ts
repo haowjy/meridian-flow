@@ -562,7 +562,7 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
       return result.comment.source === "writing" ? result.comment.ownerDocumentId : null;
     }
 
-    const commentBody = "---\nstatus: open\nabout: ch1\n---\n\nCheck this passage.";
+    const commentBody = "---\nstatus: open\n---\n\nOn [ch1](../ch1.md):\n\nCheck this passage.";
 
     it("presses a draft comment with its chapter, including undo and retained Discard text", async () => {
       const script = await start();

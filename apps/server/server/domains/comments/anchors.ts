@@ -1,22 +1,61 @@
-import { createHash } from "node:crypto";
 import type { LoroDocument } from "@meridian/agent-edit/integration";
-import type { CommentLinkSpan, CommentRange } from "@meridian/contracts/comments";
-import type { BlockId, ShapeBlock, ShapeOp } from "@meridian/document-model";
+import type { CommentRange } from "@meridian/contracts/comments";
+import {
+  type BlockId,
+  COMMENT_MARK,
+  COMMENT_STYLE_PREFIX,
+  type ShapeBlock,
+  type ShapeOp,
+} from "@meridian/document-model";
+import { BOUND_QUOTE_SEPARATOR, boundQuote } from "@meridian/markup/comments";
 
 type TextBlock = Extract<ShapeBlock, { kind: "text" }>;
-type Link = { href: string; ref: string | null };
-type Run = CommentLinkSpan & { text: string; link: Link | null; eligible: boolean };
-export type UndoSpan = CommentLinkSpan & { fingerprint: string; href: string };
+type IndexedTextBlock = { block: TextBlock; lineNumber: number };
+type Span = { blockId: string; from: number; to: number };
+export type CommentRun = Span & {
+  text: string;
+  markable: boolean;
+  comments: readonly string[];
+};
+export type CommentMarkLocation = {
+  spans: CommentRun[];
+  text: string;
+  lineNumber: number;
+  lineText: string;
+};
+export type ExtractedQuote = {
+  quote: string;
+  prefix?: string;
+  suffix?: string;
+  quoteLength?: number;
+};
 
-function* textBlocks(blocks: readonly ShapeBlock[]): Iterable<TextBlock> {
-  for (const block of blocks) {
-    if (block.kind === "container") yield* textBlocks(block.children);
-    else yield block;
+const CONTEXT_WINDOW = 32;
+const MIN_STANDALONE_QUOTE_LENGTH = 24;
+
+function* textBlocks(
+  blocks: readonly ShapeBlock[],
+  lineNumber?: number,
+): Iterable<IndexedTextBlock> {
+  for (const [index, block] of blocks.entries()) {
+    const line = lineNumber ?? index + 1;
+    if (block.kind === "container") yield* textBlocks(block.children, line);
+    else yield { block, lineNumber: line };
   }
 }
 
-function runsOf(doc: LoroDocument, block: TextBlock): Run[] {
-  const linkable = doc.docs.shape.node(block.node)?.allowsMark("link") === true;
+function commentIdsOf(marks: Readonly<Record<string, unknown>>): string[] {
+  const ids: string[] = [];
+  for (const [key, value] of Object.entries(marks)) {
+    if (key.startsWith(COMMENT_STYLE_PREFIX) && value) {
+      ids.push(key.slice(COMMENT_STYLE_PREFIX.length));
+    }
+  }
+  return ids;
+}
+
+function runsOf(doc: LoroDocument, block: TextBlock): CommentRun[] {
+  const markable = doc.docs.shape.node(block.node)?.allowsMark(COMMENT_MARK) === true;
   let to = 0;
   return block.inline.map((item) => {
     const from = to;
@@ -27,25 +66,36 @@ function runsOf(doc: LoroDocument, block: TextBlock): Run[] {
       from,
       to,
       text,
-      link: (item.marks.link as Link | undefined) ?? null,
-      eligible: linkable && item.kind === "text" && !item.marks.code,
+      markable: markable && item.kind === "text",
+      comments: commentIdsOf(item.marks),
     };
   });
 }
 
-const joined = (runs: readonly Run[]) => runs.map(({ text }) => text).join("");
-const fingerprint = (runs: readonly Run[]) =>
-  createHash("sha256").update(joined(runs)).digest("hex");
+const joined = (runs: readonly CommentRun[]) => runs.map(({ text }) => text).join("");
+const plainLineText = (runs: readonly CommentRun[]) =>
+  runs.map(({ text }) => (text === "\uFFFC" ? "" : text)).join("");
 
-function passageRange(
+function safeSliceEnd(text: string, start: number, end: number): string {
+  const slice = text.slice(start, end);
+  if (!slice.length) return slice;
+  const first = slice.charCodeAt(0);
+  return first >= 0xdc00 && first <= 0xdfff ? slice.slice(1) : slice;
+}
+
+function safeSliceStart(text: string, start: number, end: number): string {
+  const slice = text.slice(start, end);
+  if (!slice.length) return slice;
+  const last = slice.charCodeAt(slice.length - 1);
+  return last >= 0xd800 && last <= 0xdbff ? slice.slice(0, -1) : slice;
+}
+
+function rangeFromOffsets(
   blocks: readonly TextBlock[],
-  runs: Run[][],
-  passage: string,
+  lines: readonly string[],
+  start: number,
+  end: number,
 ): CommentRange | undefined {
-  const lines = runs.map(joined);
-  const text = lines.join("\n\n");
-  const start = text.indexOf(passage);
-  if (start < 0) return undefined;
   const point = (position: number) => {
     let from = 0;
     for (const [i, line] of lines.entries()) {
@@ -56,12 +106,95 @@ function passageRange(
     }
   };
   const from = point(start);
-  const to = point(start + passage.length);
-  if (from && to) return { from, to };
+  const to = point(end);
+  return from && to ? { from, to } : undefined;
 }
 
-export function selection(doc: LoroDocument, range?: CommentRange, passage?: string) {
-  const blocks = [...textBlocks(doc.top())];
+function passageRange(
+  blocks: readonly TextBlock[],
+  runs: CommentRun[][],
+  passage: string,
+): CommentRange | undefined {
+  const lines = runs.map(joined);
+  const text = lines.join("\n\n");
+  const start = text.indexOf(passage);
+  if (start < 0) return undefined;
+  return rangeFromOffsets(blocks, lines, start, start + passage.length);
+}
+
+function findQuoteMatches(
+  text: string,
+  quote: string,
+  quoteLength?: number,
+): Array<{ start: number; end: number }> {
+  const matches: Array<{ start: number; end: number }> = [];
+  if (
+    quoteLength !== undefined &&
+    quoteLength > quote.length &&
+    quote.includes(BOUND_QUOTE_SEPARATOR)
+  ) {
+    const sep = quote.indexOf(BOUND_QUOTE_SEPARATOR);
+    const head = quote.slice(0, sep);
+    const tail = quote.slice(sep + BOUND_QUOTE_SEPARATOR.length);
+    if (!head || !tail) return matches;
+    let pos = 0;
+    while (pos <= text.length - head.length) {
+      const start = text.indexOf(head, pos);
+      if (start < 0) break;
+      const end = start + quoteLength;
+      if (end <= text.length && text.slice(end - tail.length, end) === tail) {
+        matches.push({ start, end });
+      }
+      pos = start + 1;
+    }
+    return matches;
+  }
+  if (!quote) return matches;
+  let pos = 0;
+  while (pos <= text.length - quote.length) {
+    const start = text.indexOf(quote, pos);
+    if (start < 0) break;
+    matches.push({ start, end: start + quote.length });
+    pos = start + 1;
+  }
+  return matches;
+}
+
+export function quoteRange(
+  doc: LoroDocument,
+  stored: { quote: string; prefix?: string; suffix?: string; quoteLength?: number },
+): CommentRange | undefined {
+  const blocks = [...textBlocks(doc.top())].map(({ block }) => block);
+  const lines = blocks.map((block) => joined(runsOf(doc, block)));
+  const text = lines.join("\n\n");
+  const { quote, prefix, suffix, quoteLength } = stored;
+  const matches = findQuoteMatches(text, quote, quoteLength);
+  if (!matches.length) return undefined;
+
+  const hasPrefix = (m: { start: number; end: number }) =>
+    !!prefix && m.start >= prefix.length && text.slice(m.start - prefix.length, m.start) === prefix;
+  const hasSuffix = (m: { start: number; end: number }) =>
+    !!suffix &&
+    m.end + suffix.length <= text.length &&
+    text.slice(m.end, m.end + suffix.length) === suffix;
+
+  if (prefix && suffix) {
+    const both = matches.filter((m) => hasPrefix(m) && hasSuffix(m));
+    if (both.length === 1) return rangeFromOffsets(blocks, lines, both[0].start, both[0].end);
+  }
+  if (prefix || suffix) {
+    const either = matches.filter((m) => hasPrefix(m) || hasSuffix(m));
+    if (either.length === 1) return rangeFromOffsets(blocks, lines, either[0].start, either[0].end);
+  }
+  const effectiveLength = quoteLength ?? quote.length;
+  if (effectiveLength >= MIN_STANDALONE_QUOTE_LENGTH && matches.length === 1) {
+    return rangeFromOffsets(blocks, lines, matches[0].start, matches[0].end);
+  }
+  return undefined;
+}
+
+export function selection(doc: LoroDocument, range?: CommentRange, passage?: string): CommentRun[] {
+  const blocks = [...textBlocks(doc.top())].map(({ block }) => block);
   const runs = blocks.map((block) => runsOf(doc, block));
   const selected = range ?? (passage ? passageRange(blocks, runs, passage) : undefined);
   if (!selected) return [];
@@ -91,17 +224,7 @@ export function selection(doc: LoroDocument, range?: CommentRange, passage?: str
   );
 }
 
-export function selectedLinkRefs(runs: readonly Run[]) {
-  return runs.flatMap(({ link }) => (link?.ref ? [link.ref] : []));
-}
-
-export function anchorSnapshot(doc: LoroDocument) {
-  return [...textBlocks(doc.top())].flatMap((block) =>
-    runsOf(doc, block).filter((run) => run.link?.ref),
-  );
-}
-
-export function snippet(runs: readonly Run[]): string {
+export function snippet(runs: readonly CommentRun[]): string {
   return runs
     .map((run, i) =>
       i === 0 || runs[i - 1].blockId === run.blockId
@@ -111,24 +234,85 @@ export function snippet(runs: readonly Run[]): string {
     .join("");
 }
 
-export function markSelection(doc: LoroDocument, runs: readonly Run[], link: Link) {
-  const eligible = runs.filter((run) => run.eligible && !run.link);
-  format(doc, eligible, () => link);
-  return eligible;
+export function extractQuote(
+  doc: LoroDocument,
+  runs: readonly CommentRun[],
+): ExtractedQuote | null {
+  if (!runs.length) return null;
+  const passage = snippet(runs);
+  if (!passage) return null;
+  const firstRun = runs[0];
+  const lastRun = runs[runs.length - 1];
+  const blockTexts = new Map<string, string>();
+  for (const { block } of textBlocks(doc.top())) {
+    if (block.id === firstRun.blockId || block.id === lastRun.blockId) {
+      blockTexts.set(block.id, joined(runsOf(doc, block)));
+    }
+  }
+  const firstText = blockTexts.get(firstRun.blockId) ?? "";
+  const lastText = blockTexts.get(lastRun.blockId) ?? "";
+  const prefix = safeSliceEnd(
+    firstText,
+    Math.max(0, firstRun.from - CONTEXT_WINDOW),
+    firstRun.from,
+  );
+  const suffix = safeSliceStart(lastText, lastRun.to, lastRun.to + CONTEXT_WINDOW);
+  const bounded = boundQuote(passage);
+  return {
+    quote: bounded.quote,
+    ...(prefix ? { prefix } : {}),
+    ...(suffix ? { suffix } : {}),
+    ...(bounded.quoteLength !== undefined ? { quoteLength: bounded.quoteLength } : {}),
+  };
 }
 
-function format<T extends CommentLinkSpan>(
+export function commentMarkSpans(
   doc: LoroDocument,
-  spans: readonly T[],
-  link: (span: T) => Link | null,
-) {
+  commentId?: string,
+): Map<string, CommentMarkLocation> {
+  const byId = new Map<string, { spans: CommentRun[]; lineNumber: number; lineText: string }>();
+  for (const { block, lineNumber } of textBlocks(doc.top())) {
+    const runs = runsOf(doc, block);
+    let cachedLineText: string | null = null;
+    for (const run of runs) {
+      for (const id of run.comments) {
+        if (commentId && id !== commentId) continue;
+        let entry = byId.get(id);
+        if (!entry) {
+          cachedLineText ??= plainLineText(runs);
+          entry = { spans: [], lineNumber, lineText: cachedLineText };
+          byId.set(id, entry);
+        }
+        entry.spans.push(run);
+      }
+    }
+  }
+  const result = new Map<string, CommentMarkLocation>();
+  for (const [id, entry] of byId) {
+    result.set(id, {
+      spans: entry.spans,
+      text: snippet(entry.spans),
+      lineNumber: entry.lineNumber,
+      lineText: entry.lineText,
+    });
+  }
+  return result;
+}
+
+export function markSelection(
+  doc: LoroDocument,
+  runs: readonly CommentRun[],
+  commentId: string,
+): CommentRun[] {
+  const markable = runs.filter((run) => run.markable);
   const byBlock = new Map<string, Extract<ShapeOp, { kind: "text" }>["formats"][number][]>();
-  for (const span of spans) {
+  const styleKey = `${COMMENT_STYLE_PREFIX}${commentId}`;
+  for (const span of markable) {
     const formats = byBlock.get(span.blockId) ?? [];
-    formats.push({ from: span.from, to: span.to, mark: "link", value: link(span) });
+    formats.push({ from: span.from, to: span.to, mark: styleKey, value: true });
     byBlock.set(span.blockId, formats);
   }
-  if (byBlock.size === 0) return;
+  if (byBlock.size === 0) return markable;
   const applied = doc.apply(
     [...byBlock].map(([block, formats]) => ({
       kind: "text",
@@ -138,42 +322,5 @@ function format<T extends CommentLinkSpan>(
     })),
   );
   if (!applied.ok) throw new Error(applied.message);
-}
-
-export function unwrap(doc: LoroDocument, refs: ReadonlySet<string>): UndoSpan[] {
-  const spans = [...textBlocks(doc.top())].flatMap((block) => {
-    const runs = runsOf(doc, block);
-    const mine = runs.filter((run) => run.link?.ref && refs.has(run.link.ref));
-    if (!mine.length) return [];
-    const hash = fingerprint(runs);
-    return mine.map(({ blockId, from, to, link }) => ({
-      blockId,
-      from,
-      to,
-      fingerprint: hash,
-      href: link?.href ?? "",
-    }));
-  });
-  format(doc, spans, () => null);
-  return spans;
-}
-
-export function rewrap(doc: LoroDocument, commentId: string, spans: readonly UndoSpan[]) {
-  const blocks = new Map(
-    [...textBlocks(doc.top())].map((block) => {
-      const runs = runsOf(doc, block);
-      return [block.id as string, { runs, fingerprint: fingerprint(runs) }] as const;
-    }),
-  );
-  const restored = spans.filter((span) => {
-    const block = blocks.get(span.blockId);
-    return (
-      block?.fingerprint === span.fingerprint &&
-      block.runs
-        .filter((run) => run.from < span.to && run.to > span.from)
-        .every((run) => run.eligible && !run.link)
-    );
-  });
-  format(doc, restored, ({ href }) => ({ href, ref: `doc:${commentId}` }));
-  return restored;
+  return markable;
 }

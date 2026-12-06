@@ -1,5 +1,6 @@
 import { isMap, isScalar, isSeq, parseDocument, stringify } from "yaml";
 import { splitFrontmatter } from "../frontmatter.js";
+import { formatMarkdownLink } from "../markdown/marks/link.js";
 import { markdownParser } from "../markdown-parse.js";
 import type { MarkupCodec, ParsedContent } from "../types.js";
 
@@ -9,8 +10,16 @@ export type CommentFrontmatter = {
   authorUserId?: string;
   authorThreadId?: string;
   created: string;
-  about?: string;
+  quote?: string;
+  prefix?: string;
+  suffix?: string;
+  quoteLength?: number;
   tags: string[];
+};
+
+export type CommentChapterLink = {
+  label: string;
+  href: string;
 };
 
 export type CommentReply = Pick<
@@ -19,14 +28,44 @@ export type CommentReply = Pick<
 > & {
   body: string;
 };
-export type CommentThread = CommentFrontmatter & { body: string; replies: CommentReply[] };
+export type CommentThread = CommentFrontmatter & {
+  body: string;
+  replies: CommentReply[];
+  chapterLink?: CommentChapterLink;
+};
 export type ParsedComment = CommentThread & { preview: string; replyCount: number };
+
+const BOUND_QUOTE_MAX = 400;
+const BOUND_QUOTE_EDGE = 200;
+export const BOUND_QUOTE_SEPARATOR = " … ";
+
+function safeHead(text: string, max: number): string {
+  if (text.length <= max) return text;
+  const code = text.charCodeAt(max - 1);
+  return code >= 0xd800 && code <= 0xdbff ? text.slice(0, max - 1) : text.slice(0, max);
+}
+
+function safeTail(text: string, max: number): string {
+  if (text.length <= max) return text;
+  const start = text.length - max;
+  const code = text.charCodeAt(start);
+  return code >= 0xdc00 && code <= 0xdfff ? text.slice(start + 1) : text.slice(start);
+}
+
+export function boundQuote(passage: string): { quote: string; quoteLength?: number } {
+  if (passage.length <= BOUND_QUOTE_MAX) return { quote: passage };
+  return {
+    quote: `${safeHead(passage, BOUND_QUOTE_EDGE)}${BOUND_QUOTE_SEPARATOR}${safeTail(passage, BOUND_QUOTE_EDGE)}`,
+    quoteLength: passage.length,
+  };
+}
 
 const parser = markdownParser().freeze();
 type MarkdownBlock = ReturnType<typeof parser.parse>["children"][number];
 type TextNode = {
   type: string;
   value?: string;
+  url?: string;
   alt?: string | null;
   children?: readonly TextNode[];
 };
@@ -52,6 +91,49 @@ function plainText(node: TextNode): string {
   }
 }
 
+function findFirstLink(node: TextNode): CommentChapterLink | null {
+  if (node.type === "link") {
+    const label = plainText(node);
+    if (label.length > 0) return { label, href: node.url ?? "" };
+    return null;
+  }
+  if (node.type === "image" || node.type === "html") return null;
+  if (node.children) {
+    for (const child of node.children) {
+      const found = findFirstLink(child);
+      if (found) return found;
+    }
+  }
+  return null;
+}
+
+function readChapterLinkHeader(block: MarkdownBlock | undefined): {
+  chapterLink?: CommentChapterLink;
+  stripEnd?: number;
+} {
+  if (!block || block.type !== "paragraph") return {};
+  const children = block.children as readonly TextNode[];
+  if (
+    children.length === 3 &&
+    children[0]?.type === "text" &&
+    /^\s*On\s+$/.test(children[0].value ?? "") &&
+    children[1]?.type === "link" &&
+    children[2]?.type === "text" &&
+    /^:\s*$/.test(children[2].value ?? "")
+  ) {
+    const label = plainText(children[1]);
+    const end = block.position?.end.offset;
+    if (label.length > 0 && end !== undefined) {
+      return {
+        chapterLink: { label, href: children[1].url ?? "" },
+        stripEnd: end,
+      };
+    }
+  }
+  const found = findFirstLink(block as TextNode);
+  return found ? { chapterLink: found } : {};
+}
+
 function readYaml(text: string) {
   const yaml = parseDocument(text);
   return yaml.errors.length === 0 && (isMap(yaml.contents) || yaml.contents === null) ? yaml : null;
@@ -66,19 +148,34 @@ function scalarText(node: unknown): string | undefined {
     : undefined;
 }
 
+function positiveInt(node: unknown): number | undefined {
+  return isScalar(node) &&
+    typeof node.value === "number" &&
+    Number.isSafeInteger(node.value) &&
+    node.value > 0
+    ? node.value
+    : undefined;
+}
+
 function readFrontmatter(text: string): CommentFrontmatter {
   const yaml = readYaml(text);
   const tags = yaml?.get("tags", true);
   const authorUserId = scalarText(yaml?.get("authorUserId", true));
   const authorThreadId = scalarText(yaml?.get("authorThreadId", true));
-  const about = scalarText(yaml?.get("about", true));
+  const quote = scalarText(yaml?.get("quote", true));
+  const prefix = scalarText(yaml?.get("prefix", true));
+  const suffix = scalarText(yaml?.get("suffix", true));
+  const quoteLength = positiveInt(yaml?.get("quoteLength", true));
   return {
     status: yaml?.get("status") === "resolved" ? "resolved" : "open",
     author: scalarText(yaml?.get("author", true)) ?? "",
     ...(authorUserId ? { authorUserId } : {}),
     ...(authorThreadId ? { authorThreadId } : {}),
     created: scalarText(yaml?.get("created", true)) ?? "",
-    ...(about ? { about } : {}),
+    ...(quote ? { quote } : {}),
+    ...(prefix ? { prefix } : {}),
+    ...(suffix ? { suffix } : {}),
+    ...(quoteLength !== undefined ? { quoteLength } : {}),
     tags: isSeq(tags)
       ? tags.items.flatMap((item) => {
           const text = scalarText(item);
@@ -122,11 +219,14 @@ function readReply(block: MarkdownBlock, source: string) {
 
 export function parseCommentMarkdown(source: string): ParsedComment {
   const { frontmatter, body: markdown } = splitFrontmatter(source);
+  const blocks = parser.parse(markdown).children;
+  const { chapterLink, stripEnd } = readChapterLinkHeader(blocks[0]);
   const replies: CommentReply[] = [];
   const opening: string[] = [];
   const text: string[] = [];
-  let from = 0;
-  for (const block of parser.parse(markdown).children) {
+  let from = stripEnd ?? 0;
+  for (const [index, block] of blocks.entries()) {
+    if (index === 0 && stripEnd !== undefined) continue;
     const match = readReply(block, markdown);
     if (match) {
       replies.push(match.reply);
@@ -140,6 +240,7 @@ export function parseCommentMarkdown(source: string): ParsedComment {
 
   return {
     ...readFrontmatter(frontmatter?.text ?? ""),
+    ...(chapterLink ? { chapterLink } : {}),
     body: trimBlankLines(opening.join("")),
     replies,
     preview: Array.from(text.join(" ").replace(/\s+/g, " ").trim())
@@ -184,28 +285,63 @@ export function parseCommentReplyForAppend(
   return { blocks: [head, ...rest] };
 }
 
-export function serializeCommentMarkdown({ body, replies, ...thread }: CommentThread): string {
-  const { status, author, authorUserId, authorThreadId, created, about, tags } = thread;
+export function serializeCommentMarkdown({
+  body,
+  replies,
+  chapterLink,
+  ...thread
+}: CommentThread): string {
+  const {
+    status,
+    author,
+    authorUserId,
+    authorThreadId,
+    created,
+    quote,
+    prefix,
+    suffix,
+    quoteLength,
+    tags,
+  } = thread;
   const yaml = stringify({
     status,
     author,
     ...(authorUserId ? { authorUserId } : {}),
     ...(authorThreadId ? { authorThreadId } : {}),
     created,
-    ...(about ? { about } : {}),
+    ...(quote ? { quote } : {}),
+    ...(prefix ? { prefix } : {}),
+    ...(suffix ? { suffix } : {}),
+    ...(quoteLength !== undefined ? { quoteLength } : {}),
     tags,
   });
-  const blocks = [trimBlankLines(body), ...replies.map(formatCommentReply)].filter(Boolean);
+  const opening = chapterLink
+    ? `On ${formatMarkdownLink(chapterLink.label, chapterLink.href)}:`
+    : "";
+  const blocks = [opening, trimBlankLines(body), ...replies.map(formatCommentReply)].filter(
+    Boolean,
+  );
   return frontmatterFence(yaml) + (blocks.length ? `\n${blocks.join("\n\n")}\n` : "");
 }
 
 type FrontmatterPatch = Partial<Pick<CommentFrontmatter, "status" | "tags">> & {
-  about?: string | null;
+  quote?: string | null;
+  prefix?: string | null;
+  suffix?: string | null;
+  quoteLength?: number | null;
 };
 
 export function updateCommentFrontmatter(source: string, patch: FrontmatterPatch): string {
-  const { status, about, tags } = patch;
-  if (status === undefined && about === undefined && tags === undefined) return source;
+  const { status, tags, quote, prefix, suffix, quoteLength } = patch;
+  if (
+    status === undefined &&
+    tags === undefined &&
+    quote === undefined &&
+    prefix === undefined &&
+    suffix === undefined &&
+    quoteLength === undefined
+  )
+    return source;
   const { frontmatter, body } = splitFrontmatter(source);
   const yaml = readYaml(frontmatter?.text ?? "");
   if (!yaml) {
@@ -226,12 +362,20 @@ ${body}`
 
   if (status !== undefined) yaml.set("status", status);
   if (tags !== undefined) yaml.set("tags", tags);
-  if (about === null) {
-    if (yaml.contents === null) return source;
-    yaml.delete("about");
-  } else if (about !== undefined) {
-    yaml.set("about", about);
+  const optionalFields: Array<[string, string | number | null | undefined]> = [
+    ["quote", quote],
+    ["prefix", prefix],
+    ["suffix", suffix],
+    ["quoteLength", quoteLength],
+  ];
+  for (const [key, value] of optionalFields) {
+    if (value === null) {
+      if (yaml.contents !== null) yaml.delete(key);
+    } else if (value !== undefined) {
+      yaml.set(key, value);
+    }
   }
+  if (yaml.contents === null) return source;
   const newline =
     frontmatter && source.slice(0, source.indexOf("\n")).endsWith("\r") ? "\r\n" : "\n";
   const fence = frontmatterFence(yaml.toString()).replaceAll("\n", newline);

@@ -61,7 +61,6 @@ export type RestoreCommentInput = z.output<typeof restoreCommentInput>;
 export type CommentRange = NonNullable<AddCommentInput["range"]>;
 
 export type CommentAttachment = "anchored" | "unlinked";
-export type CommentLinkSpan = { blockId: string; from: number; to: number };
 
 type CommentAuthor = { author: string; authorUserId?: string; authorThreadId?: string };
 
@@ -78,10 +77,14 @@ export type WritingCommentThread = CommentAuthor & {
   attachment: CommentAttachment;
   canDelete: boolean;
   created: string;
-  about?: string;
   body: string;
   replies: Array<CommentAuthor & { created: string; body: string }>;
   quote: string | null;
+  prefix?: string;
+  suffix?: string;
+  quoteLength?: number;
+  lineNumber?: number;
+  lineText?: string;
 };
 
 export type PublishedComment = OutputCommentSummary & { source: "published"; output: string };
@@ -89,14 +92,15 @@ export type CommentListResult = { comments: Array<WritingCommentThread | Publish
 export type CommentReadResult = { comment: WritingCommentThread | PublishedComment };
 export type WritingCommentResult = { comment: WritingCommentThread };
 
-export type AddCommentResult =
-  | { kind: "created"; comment: WritingCommentThread; passageNotFound: boolean }
-  | { kind: "replied"; comment: WritingCommentThread };
+export type AddCommentResult = {
+  kind: "created";
+  comment: WritingCommentThread;
+  passageNotFound: boolean;
+};
 
 export type RemoveCommentResult = {
   commentDocumentId: string;
   deleteId: string;
-  unwrapped: CommentLinkSpan[];
 };
 
-export type RestoreCommentResult = { commentDocumentId: string; restored: CommentLinkSpan[] };
+export type RestoreCommentResult = { commentDocumentId: string };
