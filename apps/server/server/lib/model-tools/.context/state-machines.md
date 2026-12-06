@@ -21,6 +21,7 @@ stateDiagram-v2
   resolving --> denied: resolveToolCall fails
   resolving --> queued: all 8 worker slots busy
   queued --> aborted: ctx.signal aborted (no worker started)
+  queued --> done: deadline (no worker started, exit 124)
   queued --> executing: a slot frees
   resolving --> executing: BashRunner starts a worker, runMiniBash builds FlowDocumentFs there
   executing --> executing: read loads text and records base frontier (F0) and shown links
@@ -43,7 +44,7 @@ stateDiagram-v2
   done --> [*]
 ```
 
-- **No flush on Stop or deadline.** Both terminate the worker, so what the command staged is gone: a stopped or timed-out command never leaves half its edits behind. Stop returns `bash was stopped.`; the deadline returns exit 124. The deadline starts with the worker, not while the call waits for a slot; the tool's own timeout bounds the wait.
+- **No flush on Stop or deadline.** One wall-clock deadline starts when `run()` is called and covers both queue wait and execution. Stop or deadline while queued leaves the queue without starting a worker; while executing, both terminate the worker so what the command staged is gone and a stopped or timed-out command never leaves half its edits behind. Stop returns `bash was stopped.`; the deadline returns exit 124.
 - **Denial during execution.** `FlowDocumentFs` asks the host's `FlowTree.denial` (`fileAccess.authorize`) before staging a write, `mkdir`, `mv`, or `rm`, throwing `EACCES` or `EROFS` inside bash (`patches/just-bash@*.patch` turns redirect denials into shell errors instead of uncaught exceptions that would drop earlier output).
 - **Ordered flush and delete holdback.** `fs.plan()` keeps an `rm` inside `steps` only when a later step or write touches the same or nested path; every other `rm` goes to `deletes`. If any step or write fails during `flush()`, every trailing delete is marked failed (`not deleted, as an earlier change failed`) so `cp a b && rm a` never trashes `a` when `b` did not save.
 - **Base frontier (`F0`) and one Undo receipt per touched document.** Each read inside the call records the document's `ObservationFrontier` and shown links in `bases`. Each staged write flushes once through `createWriteHandler` with `ModelEditKey` `${toolCallId}:${index}` planning against `bases` (never current head), so concurrent writer edits are not duplicated and every touched document gets one Undo receipt.

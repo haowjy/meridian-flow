@@ -8,6 +8,17 @@ const NOTHING_RAN: BashRun = {
   plan: { steps: [], writes: [], deletes: [] },
 };
 
+function timedOut(timeoutMs: number): BashRun {
+  return {
+    ...NOTHING_RAN,
+    run: {
+      exitCode: 124,
+      stdout: "",
+      stderr: `bash: timed out after ${timeoutMs / 1000}s; nothing this command changed was saved.\n`,
+    },
+  };
+}
+
 /**
  * Runs each command in a fresh worker thread, so a command's computation never holds the server's
  * event loop and its deadline or Stop can end it at once: `terminate()` drops everything it staged.
@@ -15,23 +26,38 @@ const NOTHING_RAN: BashRun = {
 export function createWorkerBashRunner(): BashRunner {
   let free = MAX_CONCURRENT;
   const waiting: (() => void)[] = [];
-  const acquire = (signal: AbortSignal): Promise<boolean> => {
-    if (signal.aborted) return Promise.resolve(false);
+  const acquire = (
+    signal: AbortSignal,
+    waitMs: number,
+  ): Promise<"acquired" | "aborted" | "timed_out"> => {
+    if (signal.aborted) return Promise.resolve("aborted");
+    if (waitMs <= 0) return Promise.resolve("timed_out");
     if (free > 0) {
       free--;
-      return Promise.resolve(true);
+      return Promise.resolve("acquired");
     }
     return new Promise((resolve) => {
+      const remove = () => {
+        const at = waiting.indexOf(turn);
+        if (at !== -1) waiting.splice(at, 1);
+      };
       const turn = () => {
-        signal.removeEventListener("abort", leave);
-        resolve(true);
+        clearTimeout(timer);
+        signal.removeEventListener("abort", onAbort);
+        resolve("acquired");
       };
-      const leave = () => {
-        waiting.splice(waiting.indexOf(turn), 1);
-        resolve(false);
+      const onAbort = () => {
+        clearTimeout(timer);
+        remove();
+        resolve("aborted");
       };
+      const timer = setTimeout(() => {
+        signal.removeEventListener("abort", onAbort);
+        remove();
+        resolve("timed_out");
+      }, waitMs);
       waiting.push(turn);
-      signal.addEventListener("abort", leave, { once: true });
+      signal.addEventListener("abort", onAbort, { once: true });
     });
   };
   const release = () => {
@@ -42,9 +68,15 @@ export function createWorkerBashRunner(): BashRunner {
 
   return {
     async run(tree, command, { signal, timeoutMs }) {
-      if (!(await acquire(signal))) return NOTHING_RAN;
+      const deadlineAt = performance.now() + timeoutMs;
+      const slot = await acquire(signal, timeoutMs);
+      if (slot === "aborted") return NOTHING_RAN;
+      if (slot === "timed_out") return timedOut(timeoutMs);
       try {
-        return await runInWorker(tree, command, signal, timeoutMs);
+        if (signal.aborted) return NOTHING_RAN;
+        const remainingMs = deadlineAt - performance.now();
+        if (remainingMs <= 0) return timedOut(timeoutMs);
+        return await runInWorker(tree, command, signal, remainingMs, timeoutMs);
       } finally {
         release();
       }
@@ -56,6 +88,7 @@ function runInWorker(
   tree: FlowTree,
   command: string,
   signal: AbortSignal,
+  remainingMs: number,
   timeoutMs: number,
 ): Promise<BashRun> {
   const worker = new Worker(new URL("./mini-bash-worker.ts", import.meta.url), {
@@ -73,20 +106,7 @@ function runInWorker(
       if ("error" in outcome) reject(outcome.error);
       else resolve(outcome.result);
     };
-    const deadline = setTimeout(
-      () =>
-        end({
-          result: {
-            ...NOTHING_RAN,
-            run: {
-              exitCode: 124,
-              stdout: "",
-              stderr: `bash: timed out after ${timeoutMs / 1000}s; nothing this command changed was saved.\n`,
-            },
-          },
-        }),
-      timeoutMs,
-    );
+    const deadline = setTimeout(() => end({ result: timedOut(timeoutMs) }), remainingMs);
     const stop = () => end({ result: NOTHING_RAN });
     signal.addEventListener("abort", stop, { once: true });
     if (signal.aborted) stop();
