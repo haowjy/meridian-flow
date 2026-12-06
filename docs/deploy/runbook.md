@@ -96,8 +96,8 @@ The staging workflow runs one deploy at a time; do not overlap it with a manual
 server deploy. Remove the reset code and variable when add-only migrations start.
 Never set the variable in production.
 
-The workflow sets `MERIDIAN_RELEASE` on each Railway service it deploys: it is the commit the build came from, baked into the
-bundle and reported by the smoke check.
+The workflow sets `MERIDIAN_RELEASE` on each Railway service it deploys: for `server` and `app` it is baked into the
+bundle before `railway up` and reported by the live service; for `ingress` it is recorded after `railway up` succeeds.
 
 ## 4. Cloudflare
 
@@ -175,14 +175,11 @@ Create the repository environment `staging` (Settings → Environments), with **
 
 Pushes to `main` skip the deploy until the **repository** variable `STAGING_DEPLOY_ENABLED` (Settings → Secrets and
 variables → Actions → Variables, not the environment's) is `true`, so `main` stays green while staging is unprovisioned.
-After verifying the Cloudflare Access gates in step 4, dispatch **Deploy Staging** from the Actions tab on `main`.
-Once it passes, set `STAGING_DEPLOY_ENABLED=true` so every push to `main` deploys. The smoke job waits for
-`/healthz` and `/api/models` to report that release, requires a real `101` upgrade at `/ws/loro`, and checks the Pages
-custom domain serves that release with a signup form pointing at the staging app. With the Access service
-token, `/` must return the landing HTML on Pages and the app’s signed-out redirect on Railway. Without
-the token, `/` on both origins must redirect to the Access login.
+Docs-only pushes (`**/*.md` and `**/.context/**`) are skipped at workflow trigger via `paths-ignore`.
+After verifying the Cloudflare Access gates in step 4, dispatch **Deploy Staging** from the Actions tab on `main` (manual dispatch deploys all four services).
+Once it passes, set `STAGING_DEPLOY_ENABLED=true` so pushes to `main` deploy automatically. A `plan` job runs first (`tools/deploy/plan-deploy.mjs`), reads each service's currently running release (`app`, `server` and `www` from the live staging origins; `ingress` from its Railway `MERIDIAN_RELEASE` variable), and selects only the services whose deployed inputs changed since that release (Nx affected with docs, tests and tooling no image reads filtered out, and every service when a changed file belongs to no Nx project; `tools/deploy/ingress/**` for `ingress`). When no service changed, CI, deploy and smoke are skipped. Otherwise, the workflow runs full CI (`ci.yml` via `workflow_call`) and deploys only if it passes; then the smoke job waits for `/healthz`, `/api/models` and the Pages custom domain to report each service's expected release, requires a real `101` upgrade at `/ws/loro`, checks the landing signup form points at the staging app, verifies `/` with the Access service token, and checks anonymous requests redirect to the Access login.
 
-One deploy failing leaves the others deployed, so staging can run mixed releases; the next push to `main` repairs it.
+One deploy failing leaves that service on its previous release while the others finish; because `plan` diffs from each service's live release, the next push to `main` retries the failed service.
 Concurrent pushes queue one run, so the latest `main` is what gets deployed, not every push.
 
 ## Known limits
