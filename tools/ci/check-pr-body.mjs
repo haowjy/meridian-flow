@@ -1,5 +1,6 @@
 import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
+import { discoverSpecs } from "./lib/spec-manifests.mjs";
 import {
   CHANGELOG_CATEGORIES,
   CHANGELOG_HEADING,
@@ -101,6 +102,32 @@ if (touchesProduct && !IMAGE.test(body) && !NO_BROWSER_CLAIM.test(body)) {
     "product sources changed but the body has no browser screenshot or GIF and no " +
       '"Browser: none" claim with its reason: verification is a browser run (AGENTS.md)',
   );
+}
+
+const verificationSection = extractSection(body, "## Verification") ?? "";
+function approvedOnMain(manifestPath) {
+  try {
+    const raw = execFileSync("git", ["show", `origin/main:${manifestPath}`], {
+      encoding: "utf8",
+      stdio: ["ignore", "pipe", "ignore"],
+    });
+    return JSON.parse(raw).approval?.fingerprint ?? null;
+  } catch {
+    return null;
+  }
+}
+// check:specs keeps each manifest's approval equal to its code, so a changed approval is a
+// diff that changed spec'd code. Reading it needs no parser: PR lint runs without an install.
+for (const spec of discoverSpecs(process.cwd())) {
+  if (approvedOnMain(spec.manifestPath) === spec.approval?.fingerprint) continue;
+  const escaped = spec.name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  const specLine = new RegExp(`^[-*]?\\s*Spec\\s+\`?${escaped}\`?:\\s+\\S`, "im");
+  if (!specLine.test(verificationSection)) {
+    failures.push(
+      `diff changes code covered by spec "${spec.name}", but ## Verification has no ` +
+        `"Spec ${spec.name}: <why it still holds>" line`,
+    );
+  }
 }
 
 if (failures.length > 0) {
