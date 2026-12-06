@@ -160,6 +160,10 @@ function startServices(): void {
       if (stopping || restartInFlight) return;
       void shutdown(`${service.name} exited (code=${code}, signal=${signal})`, 1);
     });
+    // A missing binary emits `error` and never `exit`; unhandled, it would crash the supervisor and orphan the other services
+    child.once("error", (error) => {
+      void shutdown(`${service.name} could not start: ${error.message}`, 1);
+    });
     const start = child.pid === undefined ? null : processStart(child.pid);
     if (child.pid !== undefined && start) runningServices.push({ pid: child.pid, start });
   }
