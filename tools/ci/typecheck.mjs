@@ -10,21 +10,6 @@ const cacheDir = join(REPO_ROOT, "node_modules/.cache/tsc");
 
 const DOCS_ONLY_RE = /(\.(md|mdc|markdown|txt|rst)$|(^|\/)\.context\/)/i;
 
-// Root and shared compiler/dependency inputs that can affect every project's typecheck.
-const SHARED_CONFIG_PATTERNS = [
-  /^[^/]+\.(json|yaml|yml|js|cjs|mjs|ts|cts|mts)$/,
-  /^\.npmrc$/,
-  /^packages\/tsconfig.*\.json$/,
-  /^patches\//,
-  /^tools\/ci\/(typecheck|workspace-graph)\.mjs$/,
-  /^tools\/ci\/vitest-shared\.ts$/,
-];
-
-// tools/mf imports helpers from tools/dev and wraps the root ./mf launcher.
-const EXTRA_INPUTS = [
-  { root: "tools/mf", match: (file) => file === "mf" || /^tools\/dev\/.*\.ts$/.test(file) },
-];
-
 const args = process.argv.slice(2);
 const allowed = new Set(["--staged", "--force"]);
 if (args.some((arg) => !allowed.has(arg))) {
@@ -54,10 +39,7 @@ if (staged) {
   }
 
   console.log("Selecting from the Git index; project checks read the working tree.");
-  const affected = affectedProjects(graph, files, {
-    sharedPatterns: SHARED_CONFIG_PATTERNS,
-    extraInputs: EXTRA_INPUTS,
-  });
+  const affected = affectedProjects(graph, files);
   selected = allProjects.filter((project) => affected.has(project.name));
 
   if (selected.length === 0) {

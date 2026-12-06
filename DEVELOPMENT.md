@@ -80,7 +80,7 @@ pnpm dev                                        # creates and sets up the worktr
 | Ports | Each checkout's own block, kept as `DEV_PORT_BASE` in its `.env.local` (chosen the first time `pnpm dev` or `pnpm dev:urls` runs in a worktree); `pnpm dev:urls` prints them |
 | `pnpm dev:infra` | Shared — starts Postgres if it is not running and healthy, as the container already is; never recreates it. `pnpm dev` does this itself |
 | `pnpm dev:infra:upgrade` | Shared — recreates the container onto the image tag in your checkout's compose file. Run it from a checkout that has merged `main`; an older branch's compose file would flip the server back to the image it knows |
-| Git hooks | Tracked in [`.githooks/pre-commit`](.githooks/pre-commit); `pnpm install` sets `core.hooksPath` to `.githooks` |
+| Git hooks | Tracked in [`.githooks/pre-commit`](.githooks/pre-commit); `pnpm install` installs a shim that runs it |
 | Commits | Run `git` from the worktree directory you edited in |
 | Typecheck cache | Per-worktree incremental `.tsbuildinfo` files under `node_modules/.cache/tsc/`. `TSC_NO_CACHE=1 pnpm typecheck` forces a fresh run |
 
@@ -151,7 +151,7 @@ Details: [tools/dev/.context/CONTEXT.md](tools/dev/.context/CONTEXT.md), [packag
 
 ## Git hooks
 
-`pnpm install` runs `prepare` → `git config core.hooksPath .githooks`, which points git at the tracked hooks in [`.githooks/`](.githooks/pre-commit) for both the main checkout and linked worktrees.
+`pnpm install` runs `prepare` → [`.githooks/install.sh`](.githooks/install.sh), which puts a `pre-commit` shim in the hooks directory all worktrees share. The shim runs the checked-out branch's own [`.githooks/pre-commit`](.githooks/pre-commit), so the main checkout and every linked worktree run their own version. If you set `core.hooksPath` yourself, git skips the shim: call `.githooks/pre-commit` from your hook.
 
 | Hook | Runs |
 |------|------|
@@ -159,7 +159,8 @@ Details: [tools/dev/.context/CONTEXT.md](tools/dev/.context/CONTEXT.md), [packag
 
 `typecheck:staged` skips documentation-only changes. Otherwise, `tools/ci/workspace-graph.mjs` selects projects
 and dependent consumers from staged paths, including both ends of a rename and
-deleted paths. Shared configuration and dependency changes select the wider set.
+deleted paths. A path no project owns (root configuration, the lockfile, patches,
+`tools/release/`) selects every project.
 Selection reads the Git index; each project's `tsc` check reads the working
 tree, including unstaged edits. It does not validate a staged snapshot or stash
 files. `pnpm typecheck`, `pnpm check` and CI retain full-project checks.

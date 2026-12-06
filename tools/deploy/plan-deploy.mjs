@@ -1,7 +1,12 @@
 #!/usr/bin/env node
 import { execFileSync } from "node:child_process";
 import { appendFileSync } from "node:fs";
-import { affectedProjects, loadWorkspaceGraph, REPO_ROOT } from "../ci/workspace-graph.mjs";
+import {
+  affectedProjects,
+  loadWorkspaceGraph,
+  ownerOfFile,
+  REPO_ROOT,
+} from "../ci/workspace-graph.mjs";
 
 const WORKSPACE_SERVICES = [
   { name: "server", project: "@meridian/server" },
@@ -89,7 +94,6 @@ function planDeploy(opts) {
   const diffCache = new Map();
   const affectedCache = new Map();
   let graph;
-  let roots;
 
   const getDiff = (baseFull) => {
     let files = diffCache.get(baseFull);
@@ -111,10 +115,7 @@ function planDeploy(opts) {
       // A build can read files outside every workspace project (vite.config.ts and
       // nitro.config.ts import tools/release/), so an unowned file deploys everything.
       graph ??= loadWorkspaceGraph(REPO_ROOT);
-      roots ??= [...graph.projects.values()].map((project) => `${project.root}/`);
-      const unowned = deployed.find(
-        (file) => file.includes("\n") || !roots.some((root) => file.startsWith(root)),
-      );
+      const unowned = deployed.find((file) => ownerOfFile(graph, file) === null);
       cached = unowned
         ? { kind: "unowned", affected: new Set(), file: unowned }
         : { kind: "checked", affected: affectedProjects(graph, deployed) };

@@ -27,7 +27,7 @@
     "typecheck:staged": "node tools/ci/typecheck.mjs --staged",
     "test": "vitest run --passWithNoTests",
     "check": "node tools/ci/run-check.mjs",
-    "prepare": "git rev-parse --git-dir >/dev/null 2>&1 && git config core.hooksPath .githooks || true",
+    "prepare": "sh .githooks/install.sh",
     "models:refresh": "node --import tsx apps/server/scripts/models-refresh.ts",
     "atlas": "node tools/atlas/serve.mjs .context/system-architecture/atlas.config.mjs",
     "check:atlas": "node tools/atlas/check.mjs .context/system-architecture/atlas.config.mjs",

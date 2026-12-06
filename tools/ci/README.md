@@ -82,12 +82,13 @@ Git index paths → documentation filter → workspace-graph affected projects a
 `.context/` knowledge files (including extensionless `TODO` and `FUTURE`) before
 starting `tsc`. It does not skip executable MDX outside those knowledge directories. Git's NUL-delimited output and
 disabled rename detection preserve deleted paths and both rename endpoints.
-A filename containing a newline selects all projects.
 
 `tools/ci/workspace-graph.mjs` reads the workspace graph from `pnpm-workspace.yaml` and
-each package's `package.json` (plus the two tool projects under `tools/dev` and `tools/qa`,
-which depend on `@meridian/server`), and traverses reverse dependencies to select affected
-projects and their consumers. Each project uses its own `tsconfig.typecheck.json` (when present)
+each package's `package.json`, plus `tools/dev` and `tools/qa` while they have no
+`package.json`, and the edges imports make but no `package.json` declares (`EXTRA_EDGES`:
+`tools/dev` and `tools/qa` on the server, `tools/mf` on `tools/dev`). It traverses reverse
+dependencies to select affected projects and their consumers. A staged path no project owns
+selects every project, the same rule `tools/deploy/plan-deploy.mjs` uses to deploy everything. Each project uses its own `tsconfig.typecheck.json` (when present)
 or `tsconfig.json` with `--incremental --tsBuildInfoFile node_modules/.cache/tsc/<project>.tsbuildinfo`.
 `TSC_NO_CACHE=1` or `--force` clears the cached `.tsbuildinfo` files for a fresh run.
 
@@ -95,9 +96,9 @@ Selection is not snapshot validation: the index supplies paths, but `tsc`
 reads the working tree. Unstaged errors in selected projects
 can fail a commit. No files are hidden or stashed.
 
-`SHARED_CONFIG_PATTERNS` in `tools/ci/typecheck.mjs` governs broad selection for shared
-inputs: root configuration files, `.npmrc`, shared package tsconfigs, dependency patches,
-and the typecheck/graph scripts. Add future shared compiler or dependency inputs there.
+Ownership is by directory, so an import the graph does not know escapes selection:
+`apps/server/server/test-support/` imports `tools/dev/lib/`, and the reverse edge would be a
+cycle. `pnpm typecheck` and CI check every project and catch it.
 
 ### Staged hook probe recipe
 

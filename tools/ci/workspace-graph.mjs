@@ -10,10 +10,12 @@ const FALLBACK_PROJECTS = [
   { name: "meridian-qa-tools", root: "tools/qa" },
 ];
 
-// Implicit edges not declared in package.json (tools/dev and tools/qa import server internals).
+// Edges package.json does not declare, by project root so a renamed package keeps them:
+// tools/dev and tools/qa import server internals, and tools/mf imports tools/dev/lib.
 const EXTRA_EDGES = [
-  { root: "tools/dev", target: "@meridian/server" },
-  { root: "tools/qa", target: "@meridian/server" },
+  { from: "tools/dev", to: "apps/server" },
+  { from: "tools/qa", to: "apps/server" },
+  { from: "tools/mf", to: "tools/dev" },
 ];
 
 function parseWorkspacePatterns(repoRoot) {
@@ -32,6 +34,7 @@ function parseWorkspacePatterns(repoRoot) {
     const match = line.match(/^\s*-\s*['"]?([^'"#\s]+)['"]?/);
     if (match) patterns.push(match[1]);
   }
+  if (patterns.length === 0) throw new Error(`No package patterns read from ${yamlPath}`);
   return patterns;
 }
 
@@ -71,7 +74,7 @@ export function loadWorkspaceGraph(repoRoot = REPO_ROOT) {
 
   for (const root of discoverPackageRoots(repoRoot)) {
     const pkg = JSON.parse(readFileSync(join(repoRoot, root, "package.json"), "utf8"));
-    if (!pkg.name) continue;
+    if (!pkg.name) throw new Error(`${root}/package.json has no name`);
     const rawDeps = new Set([
       ...Object.keys(pkg.dependencies ?? {}),
       ...Object.keys(pkg.devDependencies ?? {}),
@@ -114,11 +117,12 @@ export function loadWorkspaceGraph(repoRoot = REPO_ROOT) {
     delete project.rawDeps;
   }
 
-  for (const { root, target } of EXTRA_EDGES) {
-    const project = byRoot.get(root);
-    if (project && projects.has(target) && project.name !== target) {
-      project.dependencies.add(target);
-    }
+  for (const { from, to } of EXTRA_EDGES) {
+    const project = byRoot.get(from);
+    const target = byRoot.get(to);
+    if (!project || !target)
+      throw new Error(`Workspace edge ${from} -> ${to} names a missing project`);
+    project.dependencies.add(target.name);
   }
 
   for (const project of projects.values()) {
@@ -144,12 +148,10 @@ export function ownerOfFile(graph, filePath) {
   return best?.name ?? null;
 }
 
-export function affectedProjects(graph, files, { sharedPatterns = [], extraInputs = [] } = {}) {
-  if (
-    files.some(
-      (file) => file.includes("\n") || sharedPatterns.some((pattern) => pattern.test(file)),
-    )
-  ) {
+// A file no project owns (root config, lockfile, patches, tools/release) can reach any build, so it
+// selects every project.
+export function affectedProjects(graph, files) {
+  if (files.some((file) => ownerOfFile(graph, file) === null)) {
     return new Set(graph.projects.keys());
   }
 
@@ -165,11 +167,6 @@ export function affectedProjects(graph, files, { sharedPatterns = [], extraInput
 
   for (const file of files) {
     enqueue(ownerOfFile(graph, file));
-    for (const { root, match } of extraInputs) {
-      if (match(file)) {
-        enqueue(graph.byRoot.get(root)?.name);
-      }
-    }
   }
 
   while (queue.length > 0) {
