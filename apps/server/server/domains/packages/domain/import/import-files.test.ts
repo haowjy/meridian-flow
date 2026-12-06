@@ -35,12 +35,16 @@ function expectReviewAndWrite(
   return review;
 }
 
-it("drops non-item repository files and keeps only mars.toml and selected items", () => {
+it("keeps an untranslated Cursor rule and README as text when Mars finds no items", () => {
+  const original = { ".cursor/rules/example.mdc": "A rule\r\n", "README.md": "\uFEFFRead me\r\n" };
+  expectReviewAndWrite(original, { ...original, "mars.toml": manifest });
+});
+
+it("drops non-item repository files in Mars and foreign-plugin packages", () => {
   expectReviewAndWrite(
     {
       "mars.toml": manifest,
       "skills/real/SKILL.md": skill("real"),
-      ".cursor/rules/example.mdc": "A rule\r\n",
       "README.md": "\uFEFFRead me\r\n",
       "plugin/claude/skills/foo/SKILL.md": skill("foo"),
       "docs/guide.md": "Docs",
@@ -48,6 +52,23 @@ it("drops non-item repository files and keeps only mars.toml and selected items"
     {
       "mars.toml": manifest,
       "skills/real/SKILL.md": skill("real"),
+    },
+  );
+  expectReviewAndWrite(
+    {
+      ".claude-plugin/plugin.json": '{"name":"fixtures"}',
+      "agents/helper.md": "---\nname: helper\ndescription: Helper\n---\nBody\n",
+      "skills/lint/SKILL.md": skill("lint"),
+      "skills/lint/scripts/run.py": "print(1)\n",
+      "commands/check.md": "---\ndescription: Check\n---\nRun\n",
+      "README.md": "drop",
+      "package.json": "{}",
+    },
+    {
+      "mars.toml": manifest,
+      "agents/helper.md": "---\nname: helper\ndescription: Helper\n---\nBody\n",
+      "skills/lint/SKILL.md": skill("lint"),
+      "skills/lint/scripts/run.py": "print(1)\n",
     },
   );
 });
@@ -94,15 +115,12 @@ it("replaces a translated skill path, moves its support files, and drops non-ite
   expect(review.dropped).toEqual([{ path: "example/data.bin", reason: "non-text" }]);
 });
 
-it("keeps a newer schema's manifest without rewriting it and drops unread files", () => {
+it("keeps a newer schema's manifest and raw files without rewriting them", () => {
   const original = {
     "mars.toml": '# A comment\r\n[package]\r\nname = "future"\r\nschema = 42\r\n',
     "skills/example/SKILL.md": skill("example"),
-    "README.md": "drop",
   };
-  const withSelection = expectReviewAndWrite(original, { "mars.toml": original["mars.toml"] }, [
-    "skills/example/SKILL.md",
-  ]);
+  const withSelection = expectReviewAndWrite(original, original, ["skills/example/SKILL.md"]);
   expect(withSelection.missingSelections).toEqual([]);
 });
 

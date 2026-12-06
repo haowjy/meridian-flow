@@ -17,10 +17,14 @@ export function buildImportFiles({ tree, inspection, normalized, selection }: Im
   const requested = selection === undefined ? undefined : new Set(selection);
   const items = new Map(
     inspection.items
-      .filter((item) => item.kind !== "command" && Object.hasOwn(tree, item.source_path))
+      .filter((item) => Object.hasOwn(tree, item.source_path))
       .map((item) => [item.source_path, item]),
   );
-  const selected = (source: string) => requested === undefined || requested.has(source);
+  const selected = (source: string) =>
+    items.get(source)?.kind !== "command" && (requested === undefined || requested.has(source));
+  const keepOnlySelected =
+    [...items.values()].some((item) => item.kind !== "command") ||
+    normalized?.classification.kind === "schema-1";
   const roots = new Map(
     [...items.values()].flatMap((item) =>
       item.skill_root === undefined ? [] : [[item.skill_root, item.source_path] as const],
@@ -127,7 +131,8 @@ export function buildImportFiles({ tree, inspection, normalized, selection }: Im
   for (const source of Object.keys(tree).sort()) {
     const owner = ownerOf(source);
     if (replaced.has(source)) continue;
-    if (owner === undefined ? source !== MANIFEST_PATH : !selected(owner)) continue;
+    if (owner !== undefined ? !selected(owner) : keepOnlySelected && source !== MANIFEST_PATH)
+      continue;
     const text = textOf(source, tree[source]);
     if (text === undefined) continue;
     const root = owner === undefined ? undefined : items.get(owner)?.skill_root;

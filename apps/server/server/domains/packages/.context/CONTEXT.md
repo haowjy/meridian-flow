@@ -70,10 +70,11 @@ definitions that chats can bind. See [Agent definitions and availability][defini
   commit/ref/path pin. A pinned fetch uses that commit even if the branch
   disappeared. Share the destination and file map between review and
   import; scope it to one package/plugin before inspecting the whole tree
-  and applying the selection. Store only `mars.toml`, `import.toml`, and
-  selected items' folders (each skill folder whole); drop non-item repository
-  files and unchecked items' subtrees. Keep Flow's import record independent of
-  Mars validation.
+  and applying the selection. For Mars packages and foreign plugins with
+  discovered items, store only `mars.toml`, `import.toml`, and selected items'
+  folders (each skill folder whole), dropping non-item repository files and
+  unchecked items' subtrees; a tree Mars can't translate still lands as text.
+  Keep Flow's import record independent of Mars validation.
 - One live import per name at each level. Re-import adds selections,
   preserves local text and keeps dependencies locked. Dependencies live
   alongside requesters; a hand-made package can satisfy a name. A
