@@ -90,41 +90,33 @@ replay instead. A rewrite plans against the frontier bash read, not the latest
 one, or a writer's edit made since would be duplicated. Bash isn't a document
 command: its flushes are.
 
-Programs just-bash leaves out of its browser bundle, and the ones a model
-reaches for that Flow can't run (Python, Node, git, network), are stub
-commands that print one line in Flow's words to stderr and exit 127, so the
-writer's card and the model read the same message and the next command runs.
+Programs just-bash leaves out of its browser bundle, and those Flow can't run
+(Python, Node, git, network), are stubs that print one line in Flow's words
+and exit 127, so the writer's card and the model read the same message.
 
 `patches/just-bash@3.6.1.patch` carries three changes, each to drop once
-upstream ships it ([#2171](https://github.com/haowjy/meridian-flow/issues/2171)); an
-upgrade fails `pnpm install` until the patch is redone, so check each upstream:
+upstream ships it ([#2171](https://github.com/haowjy/meridian-flow/issues/2171));
+an upgrade fails `pnpm install` until the patch is redone:
 
-- **Redirect codes.** It adds `EACCES`, `EPERM` and `EROFS` to the table of
-  redirect errors just-bash words as shell messages, so a refused redirect is
-  a shell error instead of an exception that drops the run's earlier output.
-- **awk deadline and yield.** awk checks the execution deadline and abort
-  signal on every statement, and yields a macrotask about every 10 ms. Its
-  iteration cap is per loop, so nested loops or recursion otherwise ran past
-  the deadline with the event loop blocked: a two-deep 9,999-iteration loop
-  held it 71.6 s against a 30 s deadline, and `f(32)` recursion 9 s. Now the
-  first stops at 30.0 s and neither leaves a gap over 12 ms.
-- **sed deadline.** sed checks the deadline on every command iteration. Its
-  iteration cap resets per input line, so a branch loop over many lines ran
-  past the deadline: 1,700 lines × ~3,000 iterations held the loop 7.1 s
+- **Redirect codes:** `EACCES`, `EPERM` and `EROFS` join just-bash's table of
+  redirect errors worded as shell messages, so a refused redirect doesn't
+  drop the run's earlier output.
+- **awk deadline and yield:** awk checks the deadline and abort signal on every
+  statement and yields about every 10 ms. Its cap is per loop, so a two-deep
+  9,999 loop held the event loop 71.6 s against a 30 s deadline, and `f(32)`
+  recursion 9 s; now the first stops at 30.0 s and no gap passes 12 ms.
+- **sed deadline:** sed checks the deadline on every command iteration. Its cap
+  resets per line: 1,700 lines × ~3,000 branch iterations held the loop 7.1 s
   against a 3 s deadline; now it stops at 3.0 s.
 
-**Event loop.** just-bash awaits only settled promises, so it never yields by
-itself; `FlowDocumentFs` yields a macrotask on every file operation (`/tmp`
-included). A `seq | sort | sed` loop over `/tmp` that gave no 1 ms timer tick
-in 3 s now leaves gaps of at most 23 ms; `grep -c` over 100 documents costs
-the same (6.4 ms median). Pipes, command substitution and redirects touch the
-file system, so most commands yield. What doesn't: pure shell computation (a
-string loop, `${x//…}` on a long string) blocks until a hardened limit stops
-it, at most ~70 ms measured; and sed, which doesn't yield, blocks up to the
-call's deadline (15 s default, 30 s max) in the rare branch loop that runs
-thousands of times on every line. jq's iteration cap is global, so it stops
-within milliseconds. Running a project's work in its own Durable Object
-bounds any stall to that project.
+**Event loop.** just-bash never yields by itself, so `FlowDocumentFs` yields a
+macrotask on every file operation (`/tmp`, pipes, redirects and command
+substitution included): a `/tmp` sort loop that allowed no 1 ms tick in 3 s now
+leaves gaps under 25 ms, and `grep -c` over 100 documents is unchanged (6.4 ms).
+Still blocking: pure shell computation, until a hardened limit stops it (~70 ms
+at most measured), and a sed branch loop running thousands of times per line,
+until the deadline (15 s default, 30 s max). jq's cap is global. Running a
+project's work in its own Durable Object bounds any stall to that project.
 
 ## Web tools
 
