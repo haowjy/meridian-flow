@@ -1,5 +1,5 @@
 {
-  "name": "meridian-qa-tools",
+  "name": "@meridian/qa-tools",
   "$schema": "../../node_modules/nx/schemas/project-schema.json",
   "sourceRoot": "tools/qa",
   "projectType": "library",

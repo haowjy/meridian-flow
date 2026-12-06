@@ -2,11 +2,11 @@ import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { lingui } from "@lingui/vite-plugin";
 import { type Browser, chromium } from "@playwright/test";
 import tailwind from "@tailwindcss/vite";
 import react from "@vitejs/plugin-react";
 import { build } from "vite";
-import { linguiMacroBabelPlugin } from "../dev/vite-plugins";
 import type { runMarkdownBench } from "./markdown";
 
 declare global {
@@ -25,7 +25,15 @@ try {
     root: app,
     logLevel: "error",
     resolve: { alias: { "@": path.join(app, "src") } },
-    plugins: [linguiMacroBabelPlugin(), react(), tailwind()],
+    plugins: [
+      lingui({
+        configPath: path.join(app, "lingui.config.ts"),
+        failOnCompileError: true,
+        macroTransform: { macro: { descriptorFields: "message" } },
+      }),
+      react(),
+      tailwind(),
+    ],
     build: {
       outDir: out,
       emptyOutDir: false,

@@ -21,7 +21,9 @@ COPY packages/markup/package.json packages/markup/
 COPY packages/project-tree/package.json packages/project-tree/
 COPY packages/prosemirror-schema/package.json packages/prosemirror-schema/
 COPY packages/thread-client/package.json packages/thread-client/
+COPY tools/dev/package.json tools/dev/
 COPY tools/mf/package.json tools/mf/
+COPY tools/qa/package.json tools/qa/
 RUN pnpm install --frozen-lockfile --ignore-scripts
 COPY . .
 # The release id is baked into the bundle and reported by the server in its x-meridian-release header.
@@ -29,7 +31,7 @@ COPY . .
 ARG MERIDIAN_RELEASE
 ENV MERIDIAN_RELEASE=$MERIDIAN_RELEASE
 RUN pnpm --filter @meridian/server build
-RUN pnpm exec esbuild packages/database/src/deploy-migrate.ts --bundle --platform=node --format=esm \
+RUN pnpm --filter @meridian/database exec esbuild src/deploy-migrate.ts --bundle --platform=node --format=esm \
       --outfile=/migrate/migrate.mjs
 
 # sharp ships per-platform native packages that nitro traces into .output, so the build and run images must match
