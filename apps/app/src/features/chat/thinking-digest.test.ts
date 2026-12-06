@@ -51,6 +51,6 @@ it("keeps skills and steps while omitting successful writes", () => {
   const skill = { ...tool("skill"), input: { name: "story-review" } };
   const failedWrite = { ...tool("write", "replace"), isError: true };
   expect(thinkingDigest(foldDigest([skill, tool("write", "create"), failedWrite]))).toBe(
-    "Invoked 'Story Review', 1 step",
+    "Invoked 'Story Review', 1 step failed",
   );
 });

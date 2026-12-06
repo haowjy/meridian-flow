@@ -5,15 +5,11 @@ import {
   documentTarget,
   documentToolFailed,
   documentToolReturned,
-  mcpCallFailed,
-  mcpRunFailed,
   returnedWriteNotice,
   sourcePath,
   submittedDocumentContent,
   toolCommand,
   toolInputObject,
-  webFetchFailed,
-  webSearchFailed,
 } from "@meridian/thread-client";
 import { FileText, Folder } from "lucide-react";
 import { type ReactNode, useState } from "react";
@@ -248,14 +244,6 @@ function documentFailureDocumentName(tool: ToolView): string | null {
       : documentTarget(input);
   if (!path) return null;
   return documentDisplayName(path);
-}
-
-export function toolRowFailed(tool: ToolView): boolean {
-  if (tool.toolName === "mcp_call") return mcpCallFailed(tool);
-  if (tool.toolName === "mcp_run") return mcpRunFailed(tool);
-  if (tool.toolName === "web_search") return webSearchFailed(tool);
-  if (tool.toolName === "web_fetch") return webFetchFailed(tool);
-  return documentToolFailed(tool);
 }
 
 export function documentToolFailureCopy(tool: ToolView): string {

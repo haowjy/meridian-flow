@@ -4,11 +4,17 @@ import { cn } from "@/lib/utils";
 
 type ProcessDisclosureProps = {
   label: ReactNode;
+  failed?: boolean;
   toolCallIds?: readonly string[];
   children: ReactNode;
 };
 
-export function ProcessDisclosure({ label, toolCallIds, children }: ProcessDisclosureProps) {
+export function ProcessDisclosure({
+  label,
+  failed = false,
+  toolCallIds,
+  children,
+}: ProcessDisclosureProps) {
   const [open, setOpen] = useState(false);
   const [hasOpened, setHasOpened] = useState(false);
   const panelId = useId();
@@ -30,6 +36,9 @@ export function ProcessDisclosure({ label, toolCallIds, children }: ProcessDiscl
         className="w-full text-sm font-medium"
       >
         <span className="min-w-0 truncate">{label}</span>
+        {failed ? (
+          <span className="ml-1 size-1.5 shrink-0 rounded-full bg-destructive" aria-hidden />
+        ) : null}
       </FoldToggle>
 
       <div

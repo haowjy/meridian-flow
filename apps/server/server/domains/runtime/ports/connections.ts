@@ -5,6 +5,7 @@ import type {
   McpRunResult,
   McpScriptCall,
 } from "@meridian/contracts/mcp";
+import type { ToolWrongCallKind } from "@meridian/contracts/observability";
 import type { JsonObject, Thread } from "@meridian/contracts/threads";
 
 export interface ConnectionBake {
@@ -52,6 +53,7 @@ export interface ConnectionsPort {
         arguments: JsonObject;
         call?: McpScriptCall;
       }): void;
+      wrongCall(kind: ToolWrongCallKind, attempted: { name: string; arguments: JsonObject }): void;
     },
   ): Promise<{ result: McpRunResult; isError: boolean }>;
   describe(

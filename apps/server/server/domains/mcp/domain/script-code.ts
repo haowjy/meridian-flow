@@ -7,6 +7,10 @@ export type PreparedCode =
 const FENCE = /^\s*```[A-Za-z]*[ \t]*\n([\s\S]*?)\n?```\s*$/;
 
 const OPEN = "async function f(){";
+
+// Prepended on the script's first line so its line numbers stay the model's; only line 1's columns shift
+export const FUNCTIONS =
+  'globalThis.functions=((call)=>{const at=(path)=>new Proxy(()=>{},{get:(_,key)=>typeof key!=="string"||key==="then"||key==="toJSON"||key==="valueOf"?undefined:key==="toString"?()=>"[Function: functions"+(path?"."+path.replaceAll("/","."):"")+"]":!path&&key==="call"?call:at(path?path+"/"+key:key),apply:(_,__,args)=>path?(args.length&&args[0]!==undefined?call(path,args[0]):call(path)):(args.length>1&&args[1]!==undefined?call(args[0],args[1]):call(args[0]))});return at("")})(globalThis.call);';
 const CLOSE = "\n}";
 
 export function prepareScript(source: string): PreparedCode {

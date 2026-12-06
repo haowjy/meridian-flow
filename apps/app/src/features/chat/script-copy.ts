@@ -34,11 +34,14 @@ function stopReason(result: McpRunResult): string {
 export function scriptPhrase(tool: ToolView): ToolActivityPhrase {
   const { result, calls: live } = mcpRun(tool);
   if (!result) {
+    if (tool.status === "complete" && tool.isError) {
+      return { verb: t`Couldn't run a script` };
+    }
     return live.length
       ? { verb: t`Running a script:`, parameter: `${calls(live.length)}…` }
       : { verb: tool.status === "partial" ? t`Writing a script…` : t`Running a script…` };
   }
-  const count = result.calls.length;
+  const count = result.calls.filter((call) => call.recordId !== null).length;
   switch (result.ended) {
     case "returned":
       return count
@@ -47,11 +50,10 @@ export function scriptPhrase(tool: ToolView): ToolActivityPhrase {
     case "threw":
       return {
         verb: plural(count, {
-          0: "Script failed before its first call:",
-          one: "Script failed after # call:",
-          other: "Script failed after # calls:",
+          0: "Script failed before its first call",
+          one: "Script failed after # call",
+          other: "Script failed after # calls",
         }),
-        parameter: result.error?.message.split("\n")[0] ?? "",
       };
     case "rejected_code":
       return { verb: t`Script couldn't run:`, parameter: t`its code didn't parse` };
