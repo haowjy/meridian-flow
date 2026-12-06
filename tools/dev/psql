@@ -5,8 +5,7 @@
 set -euo pipefail
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 command -v node >/dev/null || { echo "node not found; run mise install (see DEVELOPMENT.md)" >&2; exit 127; }
-loader="$root/node_modules/tsx/dist/loader.mjs"
-[[ -f "$loader" ]] || { echo "dependencies not installed; run pnpm install (see DEVELOPMENT.md)" >&2; exit 127; }
+loader="$(node -e 'import { createRequire } from "node:module"; console.log(createRequire(process.argv[1]).resolve("tsx"));' "$root/package.json" 2>/dev/null)" || { echo "dependencies not installed; run pnpm install (see DEVELOPMENT.md)" >&2; exit 127; }
 connection="$(cd "$root" && node --import "$loader" tools/dev/psql-env.ts)"
 eval "$connection"
 exec psql "$@"
