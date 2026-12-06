@@ -1,13 +1,29 @@
 # Translating the app into Chinese
 
-This is the guide for a translation pass: filling the empty `msgstr` entries in
-`zh/messages.po`. It's written for the agent doing the pass. How strings get into
-the catalog, and why only a translation pass writes it, is in [README.md](README.md).
+A translation pass fills the empty `msgstr` entries in `zh/messages.po`. The
+first section is for the person running it; the rest is the brief for the
+agent that translates.
+
+## Running a pass
+
+1. On a new branch, run `pnpm --filter @meridian/app i18n:sync` to add the
+   strings written since the last pass.
+2. Start an agent with this file as its brief. The free DeepSeek model through
+   OpenCode costs nothing and translates Chinese well:
+   ```bash
+   meridian spawn -a subagent -m opencode/deepseek-v4.1-flash-free --bg \
+     -p "Follow apps/app/src/locales/TRANSLATING.md and fill every empty msgstr in zh/messages.po."
+   ```
+   If it stops on a rate limit, start it again: it skips what's already filled.
+3. Read what it wrote. A word can be right alone and wrong for the app ("item"
+   as 项目, which means project); fix the entry and the glossary together.
+4. Build, check the translated screens with 中文 set in Settings → Preferences,
+   and merge quickly, before other branches move the source further.
 
 ## The app and its reader
 
 Meridian Flow is a writing app for fiction writers producing long web serials,
-often 100+ chapters at thousands of words a day. They organize a **Project**
+often 100+ chapters at thousands of words a day. They organize a **Space**
 into documents and chapters, and work alongside an AI agent that edits with
 them in chat. The writer is a Chinese-speaking novelist, often familiar with
 Chinese web-fiction platforms, not a developer.
@@ -72,6 +88,6 @@ shows in English, which beats a wrong guess. List those entries in your report.
 1. Every placeholder in each `msgstr` matches its `msgid`.
 2. `pnpm --filter @meridian/app build` passes: a `msgstr` that isn't valid ICU
    fails it with "Failed to compile catalog for locale zh!".
-3. Open the app with `?locale=zh` and read the screens you translated.
+3. Set 中文 in Settings → Preferences and read the screens you translated.
 
 Commit `zh/messages.po` and `zh/glossary.md` together, and nothing else.
