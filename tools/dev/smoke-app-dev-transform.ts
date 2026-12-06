@@ -27,7 +27,7 @@ async function main(): Promise<void> {
 
   await runAppBootSmoke({
     command: "pnpm",
-    args: ["--filter", "@meridian/app", "exec", "vite", "dev"],
+    args: ["--filter", "@meridian/app", "dev"],
     cwd: repoRoot,
     env: { ...process.env, HOST, PORT: String(port), NO_COLOR: "1" },
     boundOriginPattern: /Local:\s+(http:\/\/[^\s]+)/,
