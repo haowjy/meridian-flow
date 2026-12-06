@@ -1,7 +1,11 @@
+import type { MessageDescriptor } from "@lingui/core";
+import { msg } from "@lingui/core/macro";
+import { useLingui } from "@lingui/react";
 import { Trans } from "@lingui/react/macro";
 import type {
   BillingCatalogEntry,
   BillingPlanEntry,
+  BillingPlanId,
   BillingSubscription,
   BillingTransaction,
   CreateCheckoutSessionRequest,
@@ -245,6 +249,20 @@ function TransactionLabel({ kind }: { kind: BillingTransaction["kind"] }) {
   }
 }
 
+const PLAN_COPY: Record<
+  BillingPlanId,
+  { name: MessageDescriptor; description: MessageDescriptor }
+> = {
+  plan_standard: {
+    name: msg`Standard`,
+    description: msg`Monthly credits for steady serial drafting.`,
+  },
+  plan_premium: {
+    name: msg`Premium`,
+    description: msg`Higher monthly credits for long drafting days.`,
+  },
+};
+
 function PlanCard({
   entry,
   current,
@@ -254,6 +272,8 @@ function PlanCard({
   current: boolean;
   children: ReactNode;
 }) {
+  const { _ } = useLingui();
+  const copy = PLAN_COPY[entry.id];
   const price = formatUsd(entry.priceUsd);
   const credits = formatCredits(entry.monthlyCredits);
 
@@ -261,14 +281,14 @@ function PlanCard({
     <article className="surface-card flex flex-col gap-4 p-4">
       <div>
         <div className="flex items-baseline justify-between gap-3">
-          <p className="font-medium">{entry.name}</p>
+          <p className="font-medium">{_(copy.name)}</p>
           {current ? (
             <p className={role.rowSecondary}>
               <Trans>Current plan</Trans>
             </p>
           ) : null}
         </div>
-        <p className="mt-1 text-sm text-muted-foreground">{entry.description}</p>
+        <p className="mt-1 text-sm text-muted-foreground">{_(copy.description)}</p>
       </div>
       <div className="mt-auto">
         <p className="text-2xl font-semibold tracking-tight">

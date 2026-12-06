@@ -1,8 +1,13 @@
+/**
+ * Every plan id the server's billing config may list. The app keys each plan's display copy by
+ * these, so a plan without copy fails the app's typecheck, and a config id missing here fails boot.
+ */
+export const BILLING_PLAN_IDS = ["plan_standard", "plan_premium"] as const;
+export type BillingPlanId = (typeof BILLING_PLAN_IDS)[number];
+
 export interface BillingPlanEntry {
-  id: string;
+  id: BillingPlanId;
   kind: "plan";
-  name: string;
-  description: string;
   priceUsd: string;
   monthlyCredits: number;
   interval: "month" | "year";
@@ -12,9 +17,7 @@ export interface BillingPlanEntry {
 export interface BillingExtraUsageEntry {
   id: string;
   kind: "extra-usage";
-  name: string;
   checkoutAvailable: boolean;
-  description: string;
   amountOptions: {
     minUsd: string;
     maxUsd: string;

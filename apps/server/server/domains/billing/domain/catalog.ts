@@ -3,7 +3,7 @@ import type {
   BillingExtraUsageEntry,
   BillingPlanEntry,
 } from "@meridian/contracts/protocol";
-import { EXTRA_USAGE_CONFIG, FREE_GRANT, PLANS } from "./billing-config.js";
+import { EXTRA_USAGE_CONFIG, PLANS } from "./billing-config.js";
 import { CREDITS_PER_USD, millicreditsToCredits } from "./money.js";
 
 export interface BillingPlanCatalogEntry
@@ -26,8 +26,6 @@ export interface BillingPlanPriceBinding {
   entryId: string;
   grantMillicredits: string;
 }
-
-export const FREE_TIER = { ...FREE_GRANT, kind: "plan" as const } satisfies BillingPlanCatalogEntry;
 
 const allPlans: BillingPlanCatalogEntry[] = PLANS.map((plan) => ({ ...plan, kind: "plan" }));
 
@@ -84,9 +82,7 @@ export function publicCatalogEntry(
     return {
       id: entry.id,
       kind: "plan",
-      name: entry.name,
       checkoutAvailable: input.checkoutAvailable,
-      description: entry.description,
       priceUsd: entry.priceUsd,
       monthlyCredits: millicreditsToCredits(entry.grantMillicredits),
       interval: entry.interval,
@@ -95,9 +91,7 @@ export function publicCatalogEntry(
   return {
     id: entry.id,
     kind: "extra-usage",
-    name: entry.name,
     checkoutAvailable: input.checkoutAvailable,
-    description: entry.description,
     amountOptions: {
       minUsd: entry.amountOptions.minUsd,
       maxUsd: entry.amountOptions.maxUsd,

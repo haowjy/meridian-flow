@@ -3,8 +3,6 @@
   "margin": "1.15",
   "freeGrant": {
     "id": "plan_free",
-    "name": "Free",
-    "description": "Monthly starter credits for trying Meridian Flow.",
     "priceUsd": "0.00",
     "grantMillicredits": "200000",
     "interval": "month",
@@ -13,8 +11,6 @@
   "plans": [
     {
       "id": "plan_standard",
-      "name": "Standard",
-      "description": "Monthly credits for steady serial drafting.",
       "priceUsd": "10.00",
       "grantMillicredits": "1150000",
       "interval": "month",
@@ -22,8 +18,6 @@
     },
     {
       "id": "plan_premium",
-      "name": "Premium",
-      "description": "Higher monthly credits for long drafting days.",
       "priceUsd": "25.00",
       "grantMillicredits": "2875000",
       "interval": "month",
@@ -32,8 +26,6 @@
   ],
   "extraUsage": {
     "id": "extra_usage",
-    "name": "Extra credits",
-    "description": "Add extra credits that never expire.",
     "stripeProductName": "Extra credits",
     "amountOptions": {
       "minUsd": "5.00",
