@@ -8,8 +8,8 @@ and its four parallel quality jobs are:
 - `quality-test-1` and `quality-test-2`: the default unit test projects, using
   Vitest `--shard=1/2` and `--shard=2/2` on the same `test` script.
 
-Each job installs Node (pinned in the workflow), pnpm, and Bun (`oven-sh/setup-bun` reading
-`.tool-versions`): Bun runs the TypeScript scripts the checks invoke.
+Each job installs Node (pinned in the workflow, for `pnpm`), pnpm, and Bun (`oven-sh/setup-bun` reading
+`.tool-versions`): Bun runs the checks, Vitest, Vite, Nitro and scripts.
 
 Lint and the small checks share a runner because together they take seconds,
 not minutes. The `quality` aggregate depends on all four jobs, runs
@@ -20,7 +20,7 @@ after partial reruns. A failing group does not cancel the others.
 `package.json`'s `scripts.check` remains the local full gate and the source of
 truth. `run-check-group.mjs` reads its `pnpm <script> && ...` chain and invokes
 those same named scripts; `pnpm lint` runs the static group via
-`node tools/ci/run-check-group.mjs static`. The test group forwards trailing arguments to that
+`bun tools/ci/run-check-group.mjs static`. The test group forwards trailing arguments to that
 script; static and typecheck reject them. New steps automatically join `quality-static` and `pnpm lint`.
 Unsupported chain syntax or a missing isolated/DB step fails explicitly.
 `check:db` stays local; the manually dispatched `db-tests` job starts the dev
@@ -144,7 +144,7 @@ uses `$PAGER` or `less -FRX`; pipes, redirects, JSON, and `--no-pager` print dir
   project config spreads `sharedTest` from `tools/ci/vitest-shared.ts` (worker cap,
   pool, shuffle); a new project config must do the same. One that forgets stops the
   run: `Projects "b" and "a" have different 'maxWorkers' but same 'sequence.groupOrder'`.
-  `apps/server/vitest.db.config.ts` does not spread it: it needs `pool: "forks"` and
+  `apps/server/vitest.db.config.ts` does not spread it: it uses `pool: "threads"` with
   its own hooks, and takes only `databaseWorkers` from the same file.
 - Contracts, markup and DB suites reuse worker module caches: no module or
   global mocks there. Keep test data and connections instance-owned; DB
@@ -158,10 +158,10 @@ uses `$PAGER` or `less -FRX`; pipes, redirects, JSON, and `--no-pager` print dir
 Run from an owned checkout with dependencies installed:
 
 ```sh
-node tools/ci/run-check-group.mjs static
-node tools/ci/run-check-group.mjs typecheck
-node tools/ci/run-check-group.mjs test --shard=1/2
-node tools/ci/run-check-group.mjs test --shard=2/2
+bun tools/ci/run-check-group.mjs static
+bun tools/ci/run-check-group.mjs typecheck
+bun tools/ci/run-check-group.mjs test --shard=1/2
+bun tools/ci/run-check-group.mjs test --shard=2/2
 pnpm check
 ```
 

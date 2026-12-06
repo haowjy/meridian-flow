@@ -32,6 +32,8 @@ Domain runtime lives in `apps/server/server/domains/`, not in package route hand
 
 ## Quickstart
 
+Bun runs the server, apps, scripts, checks and tests (Node stays only for `pnpm` and the Docker build stage until `bun install` replaces it).
+
 ```bash
 pnpm install
 pnpm dev             # starts Postgres (postgres:19.0 + pg_bigm), sets up the database, starts the app

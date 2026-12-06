@@ -57,7 +57,7 @@ Browser client and its local replicas.
 
 ## app
 
-`@meridian/app`: TanStack Start on Nitro. Serves pages and owns the sign-in callback.
+`@meridian/app`: TanStack Start on Nitro (Bun). Serves pages and owns the sign-in callback.
 
 The dev proxy forwards requests the app does not own.
 
@@ -68,7 +68,7 @@ The dev proxy forwards requests the app does not own.
 
 ## server
 
-`@meridian/server`: Nitro. REST, the thread-event socket, the Loro socket and the domains behind them.
+`@meridian/server`: Nitro on Bun. REST, the thread-event socket, the Loro socket and the domains behind them.
 
 Run one steady-state replica: the thread hub, rooms and model-call credit holds live in-process. During a rolling deploy each process sees only its own holds.
 
