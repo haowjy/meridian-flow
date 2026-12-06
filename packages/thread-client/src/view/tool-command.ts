@@ -5,8 +5,17 @@ import {
 } from "@meridian/contracts/agents";
 import { CLOSED_OWNER_WHYS, type ClosedOwnerWhy } from "@meridian/contracts/commands";
 import type { McpCallResult, McpDescribeResult, McpRunResult } from "@meridian/contracts/mcp";
-import { isDoneWriteStatus, type JsonValue } from "@meridian/contracts/protocol";
-import type { WebFetchResult, WebSearchResult } from "@meridian/contracts/threads";
+import {
+  isDoneWriteStatus,
+  isToolNotRunResult,
+  isToolStoppedResult,
+  type JsonValue,
+} from "@meridian/contracts/protocol";
+import {
+  isNotesStepHeldResult,
+  type WebFetchResult,
+  type WebSearchResult,
+} from "@meridian/contracts/threads";
 import { parseWorkReceipt, type WorkReceipt } from "@meridian/contracts/works";
 import type { ToolView } from "./group-delivery-segments";
 
@@ -509,6 +518,30 @@ export function webFetchFailed(tool: ToolView): boolean {
   if (tool.isError) return true;
   const result = webFetchResult(tool.result);
   return result !== null && result.kind !== "page" && result.kind !== "file";
+}
+
+export function toolFailed(tool: ToolView): boolean {
+  if (tool.status !== "complete") return false;
+  if (
+    isNotesStepHeldResult(tool.result) ||
+    isToolNotRunResult(tool.result) ||
+    isToolStoppedResult(tool.result)
+  ) {
+    return false;
+  }
+  if (documentToolReturned(tool)) return false;
+  switch (tool.toolName) {
+    case "mcp_call":
+      return mcpCallFailed(tool);
+    case "mcp_run":
+      return mcpRunFailed(tool);
+    case "web_search":
+      return webSearchFailed(tool);
+    case "web_fetch":
+      return webFetchFailed(tool);
+    default:
+      return documentToolFailed(tool);
+  }
 }
 
 export type ReturnedWriteNotice = { why: ClosedOwnerWhy | "purged"; review: boolean };

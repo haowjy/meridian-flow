@@ -105,6 +105,7 @@ export {
   submittedDocumentContent,
   type ToolCommand,
   toolCommand,
+  toolFailed,
   toolInputObject,
   type WorkReceipt,
   webFetchFailed,

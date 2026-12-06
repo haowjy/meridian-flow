@@ -420,18 +420,26 @@ export function plainDigest(digest: FoldDigest): string {
   const parts: string[] = [];
   if (digest.invokedSkills.length) parts.push(`invoked ${digest.invokedSkills.join(", ")}`);
   if (digest.readDocuments) parts.push(`read ${plural(digest.readDocuments, "doc")}`);
-  if (digest.steps) parts.push(plural(digest.steps, "step"));
+  if (digest.steps && digest.failed) {
+    parts.push(plural(digest.steps + digest.failed, "step"));
+    parts.push(`${digest.failed} failed`);
+  } else if (digest.failed) {
+    parts.push(`${plural(digest.failed, "step")} failed`);
+  } else if (digest.steps) {
+    parts.push(plural(digest.steps, "step"));
+  }
   return parts.join(", ");
 }
 
 function sumDigests(items: readonly ChatItem[]): FoldDigest {
-  const total: FoldDigest = { invokedSkills: [], readDocuments: 0, steps: 0 };
+  const total: FoldDigest = { invokedSkills: [], readDocuments: 0, steps: 0, failed: 0 };
   for (const item of items) {
     if (item.kind !== "process" || !item.visible) continue;
     for (const slug of item.digest.invokedSkills)
       if (!total.invokedSkills.includes(slug)) total.invokedSkills.push(slug);
     total.readDocuments += item.digest.readDocuments;
     total.steps += item.digest.steps;
+    total.failed += item.digest.failed;
   }
   return total;
 }
