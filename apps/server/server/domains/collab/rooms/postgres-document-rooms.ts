@@ -115,6 +115,8 @@ interface Loaded {
   readonly name: string;
   readonly docs: RoomDocs;
   readonly writeKeys: WriteKeys;
+  readonly live: Loaded | null;
+  readonly forks: Set<Loaded>;
   dirty: Set<DocKey>;
   // Moved only after the save's commit, to versions taken at its export.
   saved: Map<DocKey, DocVersion>;
@@ -133,8 +135,8 @@ interface Loaded {
 }
 
 interface InFlightLoad {
-  promise: Promise<Loaded>;
-  waiters: number;
+  readonly promise: Promise<Loaded>;
+  addWaiter(): void;
 }
 
 type Row = { docKey: DocKey; snapshot: Uint8Array; frontiers: StoredFrontiers };
@@ -264,26 +266,19 @@ export function createPostgresDocumentRooms(input: {
 
   const subscribed = (name: string) => (listeners.get(name)?.size ?? 0) > 0;
 
-  const allForksOf = (documentId: string) =>
-    [...rooms.values()].filter((r) => r.room.kind === "fork" && r.room.documentId === documentId);
+  function isHeld(loaded: Loaded): boolean {
+    if (loaded.holds > 0) return true;
+    for (const fork of loaded.forks) if (fork.holds > 0) return true;
+    return false;
+  }
 
-  const forksOf = (documentId: string) => allForksOf(documentId).filter((r) => !r.unloading);
-
-  const isHeld = (loaded: Loaded) =>
-    loaded.holds > 0 ||
-    (loaded.room.kind === "live" && allForksOf(loaded.room.documentId).some((f) => f.holds > 0));
-
-  const isActive = (loaded: Loaded) =>
-    subscribed(loaded.name) ||
-    (loaded.room.kind === "live" &&
-      forksOf(loaded.room.documentId).some((f) => subscribed(f.name)));
+  function isActive(loaded: Loaded): boolean {
+    if (subscribed(loaded.name)) return true;
+    for (const fork of loaded.forks) if (!fork.unloading && subscribed(fork.name)) return true;
+    return false;
+  }
 
   const isPinned = (loaded: Loaded) => isHeld(loaded) || isActive(loaded);
-
-  function touchLiveOf(room: ForkRoom) {
-    const live = rooms.get(loroRoomName(liveRoomOf(room)));
-    if (live && !live.unloading) touch(live);
-  }
 
   function touch(loaded: Loaded) {
     loaded.lastUsed = Date.now();
@@ -312,7 +307,7 @@ export function createPostgresDocumentRooms(input: {
     for (const wake of loaded.onReleased.splice(0)) wake();
     if (!loaded.unloading && !loaded.docs.isFreed) {
       touch(loaded);
-      if (loaded.room.kind === "fork") touchLiveOf(loaded.room);
+      if (loaded.live && !loaded.live.unloading) touch(loaded.live);
       enforceBounds();
     }
   }
@@ -330,17 +325,18 @@ export function createPostgresDocumentRooms(input: {
     }
     const inFlight = loading.get(name);
     if (inFlight) {
-      inFlight.waiters++;
+      inFlight.addWaiter();
       return inFlight.promise;
     }
-    const entry: InFlightLoad = { promise: undefined as unknown as Promise<Loaded>, waiters: 1 };
+    let waiters = 1;
+    let entry: InFlightLoad | undefined;
     const started = (async () => {
       try {
         if (existing?.unloading) await Promise.allSettled([existing.unloading]);
         if (closed) throw new Error("Document rooms are closed");
         const again = rooms.get(name);
         if (again && !again.unloading) {
-          again.holds += entry.waiters;
+          again.holds += waiters;
           loading.delete(name);
           touch(again);
           return again;
@@ -365,6 +361,8 @@ export function createPostgresDocumentRooms(input: {
             name,
             docs,
             writeKeys,
+            live,
+            forks: new Set(),
             saved: savedAtLoad(
               docs,
               rows.map((row) => row.docKey),
@@ -383,11 +381,12 @@ export function createPostgresDocumentRooms(input: {
             snapshotBytes: rows.reduce((sum, row) => sum + row.snapshot.byteLength, 0),
             queue: Promise.resolve(),
             saving: 0,
-            holds: entry.waiters,
+            holds: waiters,
             onReleased: [],
             unloading: null,
           };
           rooms.set(name, loaded);
+          live?.forks.add(loaded);
           loading.delete(name);
           if (loaded.dirty.size > 0) schedule(loaded);
           touch(loaded);
@@ -401,12 +400,23 @@ export function createPostgresDocumentRooms(input: {
         throw cause;
       }
     })();
-    entry.promise = started;
+    entry = {
+      promise: started,
+      addWaiter: () => {
+        waiters++;
+      },
+    };
     loading.set(name, entry);
     return started;
   }
 
   async function withLoaded<T>(room: DocumentRoom, use: (loaded: Loaded) => T): Promise<T> {
+    if (closed) throw new Error("Document rooms are closed");
+    const existing = rooms.get(loroRoomName(room));
+    if (existing && !existing.unloading) {
+      touch(existing);
+      return use(existing);
+    }
     const loaded = await acquire(room);
     try {
       return use(loaded);
@@ -424,35 +434,21 @@ export function createPostgresDocumentRooms(input: {
       estimate += r.snapshotBytes * LOADED_SIZE_FACTOR;
     }
     if (count <= bounds.maxRooms && estimate <= bounds.maxBytes) return;
-    const heldLiveDocs = new Set<string>();
-    const activeLiveDocs = new Set<string>();
-    const retained: Loaded[] = [];
-    for (const r of rooms.values()) {
-      if (r.unloading) continue;
-      retained.push(r);
-      if (r.room.kind === "fork") {
-        if (r.holds > 0) heldLiveDocs.add(r.room.documentId);
-        if (subscribed(r.name)) activeLiveDocs.add(r.room.documentId);
-      }
-    }
-    const held = (r: Loaded) =>
-      r.holds > 0 || (r.room.kind === "live" && heldLiveDocs.has(r.room.documentId));
-    const active = (r: Loaded) =>
-      subscribed(r.name) || (r.room.kind === "live" && activeLiveDocs.has(r.room.documentId));
-    const candidates = retained
-      .filter((r) => !held(r))
-      .sort((a, b) => Number(active(a)) - Number(active(b)) || a.lastUsed - b.lastUsed);
+    const candidates = [...rooms.values()]
+      .filter((r) => !r.unloading && !isHeld(r))
+      .sort((a, b) => Number(isActive(a)) - Number(isActive(b)) || a.lastUsed - b.lastUsed);
     for (const victim of candidates) {
       if (count <= bounds.maxRooms && estimate <= bounds.maxBytes) break;
       if (victim.unloading) continue;
-      const cascaded =
-        victim.room.kind === "live"
-          ? allForksOf(victim.room.documentId).filter((fork) => !fork.unloading)
-          : [];
-      count -= 1 + cascaded.length;
-      estimate -=
-        (victim.snapshotBytes + cascaded.reduce((sum, fork) => sum + fork.snapshotBytes, 0)) *
-        LOADED_SIZE_FACTOR;
+      let removed = 1;
+      let removedBytes = victim.snapshotBytes;
+      for (const fork of victim.forks) {
+        if (fork.unloading) continue;
+        removed++;
+        removedBytes += fork.snapshotBytes;
+      }
+      count -= removed;
+      estimate -= removedBytes * LOADED_SIZE_FACTOR;
       void runDetachedFromDrizzleTransaction(() => unloadRoom(victim.room)).catch(
         saveFailed(victim),
       );
@@ -473,9 +469,10 @@ export function createPostgresDocumentRooms(input: {
     const moved = advanceSaved(loaded.saved, stored);
     emitSaved(loaded.name, moved);
     const structure = moved.get(STRUCTURE_KEY);
-    if (structure && loaded.room.kind === "live")
-      for (const fork of forksOf(loaded.room.documentId))
-        if (fork.inheritsStructure) advance(fork, new Map([[STRUCTURE_KEY, structure]]));
+    if (structure)
+      for (const fork of loaded.forks)
+        if (!fork.unloading && fork.inheritsStructure)
+          advance(fork, new Map([[STRUCTURE_KEY, structure]]));
   }
 
   function emitSaved(name: string, saved: RoomVersion) {
@@ -507,9 +504,8 @@ export function createPostgresDocumentRooms(input: {
     }
     if (batch) emitTo(loaded.room, batch, origin);
     if (restore.length) emitTo(loaded.room, encodeChanges(restore), "server:restore");
-    if (loaded.room.kind === "live")
-      for (const fork of forksOf(loaded.room.documentId))
-        imported(fork, fork.docs.forward(), null, origin);
+    for (const fork of loaded.forks)
+      if (!fork.unloading) imported(fork, fork.docs.forward(), null, origin);
   }
 
   function importInto(loaded: Loaded, batch: Uint8Array, origin: RoomOrigin, stored?: RoomVersion) {
@@ -751,12 +747,9 @@ export function createPostgresDocumentRooms(input: {
         // A fork can finish loading or a batch can land while awaiting saves or holds: loop until
         // no forks, holds, queued saves, or unsaved changes remain, then free in the same tick.
         while (true) {
-          if (room.kind === "live") {
-            const forks = allForksOf(room.documentId);
-            if (forks.length > 0) {
-              await Promise.all(forks.map((fork) => teardownRoom(fork, mode)));
-              continue;
-            }
+          if (loaded.forks.size > 0) {
+            await Promise.all([...loaded.forks].map((fork) => teardownRoom(fork, mode)));
+            continue;
           }
           if (loaded.holds > 0) {
             await waitReleased(loaded);
@@ -767,20 +760,16 @@ export function createPostgresDocumentRooms(input: {
             await save(loaded, "unload");
             continue;
           }
-          if (
-            loaded.holds > 0 ||
-            (room.kind === "live" && allForksOf(room.documentId).length > 0)
-          ) {
-            continue;
-          }
+          if (loaded.holds > 0 || loaded.forks.size > 0) continue;
           break;
         }
         if (mode === "discard") loaded.dirty = new Set();
         cancelSave(loaded);
         if (rooms.get(loaded.name) === loaded) rooms.delete(loaded.name);
+        loaded.live?.forks.delete(loaded);
         loaded.docs.free();
         settleIfIdle(loaded);
-        if (room.kind === "fork") touchLiveOf(room);
+        if (loaded.live && !loaded.live.unloading) touch(loaded.live);
         if (mode === "save" && room.kind === "live" && loaded.snapshotBytes > bounds.compactBytes)
           await compact(room, loaded.writeKeys).catch((cause) =>
             emitEvent(eventSink, {
@@ -937,15 +926,15 @@ export function createPostgresDocumentRooms(input: {
   async function endLoaded(match: (room: DocumentRoom) => boolean) {
     // A load in flight would register its room after this one ended.
     await Promise.allSettled([...loading.values()].map((entry) => entry.promise));
-    const matched = [...rooms.values()].filter((r) => match(r.room));
-    const endingLiveDocs = new Set(
-      matched.filter((r) => r.room.kind === "live").map((r) => r.room.documentId),
+    const victimSet = new Set<Loaded>();
+    for (const loaded of rooms.values()) {
+      if (!match(loaded.room)) continue;
+      victimSet.add(loaded);
+      for (const fork of loaded.forks) victimSet.add(fork);
+    }
+    const victims = [...victimSet].sort(
+      (a, b) => Number(b.room.kind === "fork") - Number(a.room.kind === "fork"),
     );
-    const victims = [...rooms.values()]
-      .filter(
-        (r) => match(r.room) || (r.room.kind === "fork" && endingLiveDocs.has(r.room.documentId)),
-      )
-      .sort((a, b) => Number(b.room.kind === "fork") - Number(a.room.kind === "fork"));
     for (const loaded of victims) await teardownRoom(loaded, "discard");
   }
 
@@ -1076,14 +1065,18 @@ export function createPostgresDocumentRooms(input: {
       }
       set.add(listener);
       const loaded = rooms.get(name);
-      if (loaded && !loaded.unloading) touch(loaded);
-      if (room.kind === "fork") touchLiveOf(room);
+      if (loaded && !loaded.unloading) {
+        touch(loaded);
+        if (loaded.live && !loaded.live.unloading) touch(loaded.live);
+      }
       return () => {
         set.delete(listener);
         if (set.size === 0) listeners.delete(name);
         const current = rooms.get(name);
-        if (current && !current.unloading) touch(current);
-        if (room.kind === "fork") touchLiveOf(room);
+        if (current && !current.unloading) {
+          touch(current);
+          if (current.live && !current.live.unloading) touch(current.live);
+        }
       };
     },
 
