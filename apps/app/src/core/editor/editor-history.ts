@@ -55,8 +55,8 @@ export class DocumentHistory {
     return this.editors.size > 0;
   }
 
-  pushOutside(step: OutsideStep): void {
-    this.steps.pushOutside(step);
+  pushOutside(step: OutsideStep, options?: { join?: boolean }): void {
+    this.steps.pushOutside(step, options);
     this.changed();
   }
 

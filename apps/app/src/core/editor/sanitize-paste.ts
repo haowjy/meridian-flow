@@ -126,6 +126,7 @@ function copyBlockId(source: Element, target: Element): void {
 }
 
 const COMMENT_ID_PATTERN = /^[0-9A-Za-z_-]{1,128}$/;
+const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 function commentSpanId(value: string | null): string | null {
   if (!value) return null;
@@ -133,9 +134,15 @@ function commentSpanId(value: string | null): string | null {
   return COMMENT_ID_PATTERN.test(trimmed) ? trimmed : null;
 }
 
+function commentCutSource(value: string | null): string | null {
+  if (!value) return null;
+  const trimmed = value.trim();
+  return UUID_PATTERN.test(trimmed) ? trimmed.toLowerCase() : null;
+}
+
 function copyCommentAttributes(source: Element, target: Element, commentId: string): void {
   target.setAttribute("data-comment-id", commentId);
-  const cutSource = commentSpanId(source.getAttribute("data-comment-cut"));
+  const cutSource = commentCutSource(source.getAttribute("data-comment-cut"));
   if (cutSource) target.setAttribute("data-comment-cut", cutSource);
 }
 

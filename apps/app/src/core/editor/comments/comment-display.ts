@@ -1,18 +1,34 @@
 import type { CommentStatus } from "@meridian/contracts/comments";
 import type { Editor } from "@tiptap/core";
+import type { EditorView } from "@tiptap/pm/view";
 
 export const COMMENT_MARK_NAME = "comment";
 
 export type CommentClickHandler = (commentId: string, anchor: HTMLElement) => void;
 
+export type CommentPasteMoveHandler = (
+  movesBySource: ReadonlyMap<string, readonly string[]>,
+  view: EditorView,
+) => void;
+
+export type CommentChapterContext = {
+  documentId: string;
+  onPasteMoveComments: CommentPasteMoveHandler;
+};
+
 export type CommentDisplayStore = {
   readonly statuses: ReadonlyMap<string, CommentStatus>;
   readonly activeCommentId: string | null;
   readonly hoveredCommentId: string | null;
+  readonly context: CommentChapterContext | null;
   subscribe(listener: () => void): () => void;
   setStatuses(statuses: ReadonlyMap<string, CommentStatus>): void;
   setActiveCommentId(commentId: string | null): void;
   setHoveredCommentId(commentId: string | null): void;
+  setContext(context: CommentChapterContext | null): void;
+  setPendingCut(sourceDocumentId: string, ids: ReadonlySet<string>): void;
+  clearPendingCut(): void;
+  cutSourceFor(commentId: string): string | null;
   registerClickHandler(handler: CommentClickHandler): () => void;
   notifyClick(commentId: string, anchor: HTMLElement): void;
   destroy(): void;
@@ -29,6 +45,8 @@ export function createCommentDisplayStore(): CommentDisplayStore {
   let statuses: ReadonlyMap<string, CommentStatus> = new Map();
   let activeCommentId: string | null = null;
   let hoveredCommentId: string | null = null;
+  let context: CommentChapterContext | null = null;
+  let pendingCut: { sourceDocumentId: string; ids: ReadonlySet<string> } | null = null;
   let clickHandler: CommentClickHandler | null = null;
 
   const publish = () => {
@@ -44,6 +62,9 @@ export function createCommentDisplayStore(): CommentDisplayStore {
     },
     get hoveredCommentId() {
       return hoveredCommentId;
+    },
+    get context() {
+      return context;
     },
     subscribe(listener) {
       listeners.add(listener);
@@ -66,6 +87,18 @@ export function createCommentDisplayStore(): CommentDisplayStore {
       hoveredCommentId = next;
       publish();
     },
+    setContext(next) {
+      context = next;
+    },
+    setPendingCut(sourceDocumentId, ids) {
+      pendingCut = { sourceDocumentId, ids };
+    },
+    clearPendingCut() {
+      pendingCut = null;
+    },
+    cutSourceFor(commentId) {
+      return pendingCut?.ids.has(commentId) ? pendingCut.sourceDocumentId : null;
+    },
     registerClickHandler(handler) {
       clickHandler = handler;
       return () => {
@@ -78,6 +111,8 @@ export function createCommentDisplayStore(): CommentDisplayStore {
     destroy() {
       listeners.clear();
       clickHandler = null;
+      context = null;
+      pendingCut = null;
     },
   };
 }
