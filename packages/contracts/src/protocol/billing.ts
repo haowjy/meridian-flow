@@ -1,8 +1,13 @@
+/**
+ * Every plan id the server's billing config may list. The app keys each plan's display copy by
+ * these, so a plan without copy fails the app's typecheck, and a config id missing here fails boot.
+ */
+export const BILLING_PLAN_IDS = ["plan_standard", "plan_premium"] as const;
+export type BillingPlanId = (typeof BILLING_PLAN_IDS)[number];
+
 export interface BillingPlanEntry {
-  id: string;
+  id: BillingPlanId;
   kind: "plan";
-  name: string;
-  description: string;
   priceUsd: string;
   monthlyCredits: number;
   interval: "month" | "year";
@@ -12,9 +17,7 @@ export interface BillingPlanEntry {
 export interface BillingExtraUsageEntry {
   id: string;
   kind: "extra-usage";
-  name: string;
   checkoutAvailable: boolean;
-  description: string;
   amountOptions: {
     minUsd: string;
     maxUsd: string;
@@ -78,10 +81,10 @@ export interface BillingBalanceResponse {
   monthlyCredits: BillingMonthlyCredits;
 }
 
-/** What arrives in a writer's balance. Replies' consumption isn't listed. Arrivals are whole credits; an adjustment (a refund) is exact, to the millicredit. */
+/** What arrives in a writer's balance. Replies' consumption isn't listed. Arrivals are whole credits; a refund is exact, to the millicredit. */
 export interface BillingTransaction {
-  kind: "purchase" | "grant" | "adjustment";
-  label: string;
+  /** `purchase` is extra credits bought; `monthly` a plan's or the free tier's grant. */
+  kind: "purchase" | "monthly" | "refund" | "adjustment";
   /** The Checkout session that paid for a purchase. */
   checkoutSessionId: string | null;
   credits: number;

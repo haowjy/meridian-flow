@@ -12,7 +12,6 @@ export {
   BILLING_PLANS,
   catalogEntry,
   EXTRA_USAGE,
-  FREE_TIER,
   publicCatalogEntry,
 } from "./domain/catalog.js";
 export type {

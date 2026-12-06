@@ -9,5 +9,5 @@ export function formatBytes(bytes: number): string {
     unit += 1;
   }
   const digits = unit === 0 || value >= 100 ? 0 : 1;
-  return `${i18n.number(Number(value.toFixed(digits)), { maximumFractionDigits: digits })} ${units[unit]}`;
+  return `${new Intl.NumberFormat(i18n.locale, { maximumFractionDigits: digits }).format(Number(value.toFixed(digits)))} ${units[unit]}`;
 }

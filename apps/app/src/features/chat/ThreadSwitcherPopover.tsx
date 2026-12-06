@@ -10,12 +10,13 @@ import { ListLine, ListRow } from "@/components/ui/list-row";
 import { ChooserMark } from "@/components/ui/marks";
 import { Picker, PickerResults, PickerSearch, PickerSection } from "@/components/ui/picker";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import { DEFAULT_AGENT_NAME } from "@/features/agents/constants";
 import { useProjectThreadGroups } from "@/features/project/data/project-thread-groups";
 import { PaneTitle } from "@/features/project/PaneTitle";
-import { relativeTime } from "@/features/project/relative-time";
 import { useChatNavigation } from "@/features/project/routing/chat-navigation";
 import { titleChipClass } from "@/features/project/shell/tab-chip";
 import { useClock } from "@/hooks/use-clock";
+import { formatElapsed } from "@/lib/relative-time";
 import { displayThreadTitle } from "@/lib/thread-title";
 import { cn } from "@/lib/utils";
 
@@ -90,9 +91,9 @@ export function ThreadSwitcherPopover({
                 <span className="sr-only">
                   <Trans>Agent:</Trans>{" "}
                 </span>
-                {thread.agentName ?? "General"}
+                {thread.agentName ?? DEFAULT_AGENT_NAME}
               </span>{" "}
-              {relativeTime(thread.updatedAt, now)}
+              {formatElapsed(thread.updatedAt, now)}
             </>
           }
           actions={

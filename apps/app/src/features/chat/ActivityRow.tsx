@@ -1,3 +1,4 @@
+import { t } from "@lingui/core/macro";
 import type { LucideIcon } from "lucide-react";
 import { type ReactNode, useId, useState } from "react";
 import { DisclosureMark } from "@/components/ui/marks";
@@ -88,7 +89,7 @@ export function ActivityRow({
       <span
         className="mt-[var(--chat-row-status-center-offset)] size-1.5 shrink-0 rounded-full bg-destructive"
         role="img"
-        aria-label="Failed"
+        aria-label={t`Failed`}
       />
     ) : null;
 

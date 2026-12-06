@@ -1,6 +1,6 @@
 import { t } from "@lingui/core/macro";
 
-import { shortcutLabel } from "../../chrome/shortcut-label";
+import { shortcutLabel } from "@/lib/shortcut-label";
 import { type BlockedSubject, blockedReasonMessage, type ToolbarBlockedReason } from "../toolbar";
 import type { FormattingClipboardId, FormattingMarkId } from "./formatting-menu-items";
 

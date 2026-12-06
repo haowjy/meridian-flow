@@ -15,6 +15,7 @@ import { APP_SSR_NO_EXTERNAL } from "./src/server/ssr-no-external";
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
 const repoLogsDir = path.join(repoRoot, "logs");
+const linguiConfigPath = fileURLToPath(new URL("./lingui.config.ts", import.meta.url));
 
 export default defineConfig(({ command, mode, isPreview }) => {
   const env = loadEnv(mode, repoRoot, "");
@@ -66,7 +67,7 @@ export default defineConfig(({ command, mode, isPreview }) => {
         },
       }),
       viteReact(),
-      lingui(),
+      lingui({ configPath: linguiConfigPath, failOnCompileError: true }),
       ...(process.env.VITEST ? [] : [nitro()]),
     ],
     environments: {

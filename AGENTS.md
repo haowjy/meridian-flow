@@ -101,8 +101,8 @@ would break silently, at the line it guards. No file headers, no decision ids.
 **`.context/` pages pass the same test.** They hold what the code can't show: rules and
 decisions with their reason, invariants several files rely on, hidden constraints, state-machine
 diagrams and QA probes. They never narrate what the code does, restate its types or tell its
-history: that text goes stale with the next change and misleads the reader who trusts it. Deferred
-work goes in issues, not TODO files. When the owner asks how something works, build an explainer
+history: that text goes stale with the next change and misleads the reader who trusts it.
+When the owner asks how something works, build an explainer
 from the current code in the docs repo's `explainers/<topic>/` that shows more than it tells:
 screenshots of the running app with callouts pointing at the parts, short videos of it working,
 diagrams, and only the words each picture needs, stamped with the commit it describes. Explainers are for people: never treat one as a source.

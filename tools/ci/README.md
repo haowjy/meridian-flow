@@ -3,7 +3,7 @@
 [CI](../../.github/workflows/ci.yml) runs on manual dispatch only,
 and its four parallel quality jobs are:
 
-- `quality-static`: Biome lint (`lint:biome`, including `noConsole` debug-probe rules), i18n (`check:i18n`), the Nx graph (`check:graph`), the atlas (`check:atlas`: map links, coverage and imports), guide references (`check:context`), and the server domain imports (`check:domains`: no cycle between domains, and a domain reaches another only through its `index.ts`).
+- `quality-static`: Biome lint (`lint:biome`, including `noConsole` debug-probe rules), the Nx graph (`check:graph`), the atlas (`check:atlas`: map links, coverage and imports), guide references (`check:context`), and the server domain imports (`check:domains`: no cycle between domains, and a domain reaches another only through its `index.ts`).
 - `quality-typecheck`: typecheck, with runner-local Nx caching only.
 - `quality-test-1` and `quality-test-2`: the default unit test projects, using
   Vitest `--shard=1/2` and `--shard=2/2` on the same `test` script.
@@ -29,21 +29,6 @@ the [QA probes selected for manual CI](../qa/AGENTS.md). The job has a 30-minute
 
 Do not cache `.nx` outputs across Actions runs. The pnpm dependency cache is
 independent. Local target caches include the shared configuration inputs below.
-
-## Locale catalogs
-
-Missing compiled messages can show raw message IDs instead of copy in the app,
-so the check covers both source catalogs and compiled runtime catalogs.
-
-`pnpm check:i18n` extracts and compiles catalogs in a temporary directory outside
-this checkout, then compares them with the working files. It seeds translations
-from the app's configured catalogs and formats compiled output through Biome's
-stdin interface. The check never writes live catalogs: writing and restoring them
-would trigger dev-server reloads and could overwrite an edit made during the run.
-Concurrent edits can report drift; rerun the check after finishing the edit.
-
-To update catalogs, use the explicit `lingui:extract` and `lingui:compile`
-commands in the [locale guide](../../apps/app/src/locales/README.md).
 
 ## Guide references
 

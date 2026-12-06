@@ -1,5 +1,6 @@
 import { plural, t } from "@lingui/core/macro";
 import type { ChatUpload } from "@/client/query/useChatUploads";
+import { i18n } from "@/lib/i18n";
 
 export function uploadTypeLabel(fileType: ChatUpload["fileType"]): string {
   switch (fileType) {
@@ -52,7 +53,7 @@ export function attachedAgo(iso: string | null, now: number): string {
   }
   if (days === 1) return t`Yesterday`;
   if (days < 7) return plural(days, { one: "# day ago", other: "# days ago" });
-  return new Date(then).toLocaleDateString(undefined, { month: "short", day: "numeric" });
+  return new Date(then).toLocaleDateString(i18n.locale, { month: "short", day: "numeric" });
 }
 
 function calendarDaysBetween(then: number, now: number): number {

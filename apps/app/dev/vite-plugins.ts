@@ -20,7 +20,8 @@ export function linguiMacroBabelPlugin(): Plugin {
         sourceMaps: true,
         // Babel 8 dropped allExtensions/isTSX, so TSX macros need ignoreExtensions plus parserOpts jsx
         presets: [["@babel/preset-typescript", { ignoreExtensions: true }]],
-        plugins: ["@lingui/babel-plugin-lingui-macro"],
+        // Keep the source text in production: English and untranslated strings render from it
+        plugins: [["@lingui/babel-plugin-lingui-macro", { descriptorFields: "message" }]],
         parserOpts: { plugins: ["jsx"] },
       });
       if (!result?.code) return null;

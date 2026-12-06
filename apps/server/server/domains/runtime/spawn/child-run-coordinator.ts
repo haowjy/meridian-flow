@@ -88,7 +88,7 @@ export interface ChildRunCoordinatorDeps
   delivery: Pick<DeliveryProducer, "enqueue">;
   wakes: Pick<RunClaim, "wakeRefusal">;
   agentRevisions: Pick<AgentRevisionStore, "readThreadBinding" | "readRevision" | "bindThread">;
-  agentCatalog: Pick<BoundAgentCatalog, "resolveAgentSkills">;
+  agentCatalog: Pick<BoundAgentCatalog, "resolveAgentSkills" | "resolveSubagent">;
   eventSink: EventSink;
 }
 
@@ -131,6 +131,11 @@ export function createChildRunCoordinator(deps: ChildRunCoordinatorDeps): ChildR
           deps.agentCatalog.resolveAgentSkills(input.parentThread.userId, {
             projectId: input.parentThread.projectId,
             names,
+          }),
+        resolveSubagent: (slug) =>
+          deps.agentCatalog.resolveSubagent(input.parentThread.userId, {
+            projectId: input.parentThread.projectId,
+            slug,
           }),
         requestedSlug: input.agentSlug?.trim() ?? "",
         ...(input.overrides !== undefined ? { overrides: input.overrides } : {}),

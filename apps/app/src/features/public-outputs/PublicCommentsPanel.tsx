@@ -14,7 +14,7 @@ import { role } from "@/components/ui/roles";
 import { Textarea } from "@/components/ui/textarea";
 import { useClock } from "@/hooks/use-clock";
 import { groupCommentThreads } from "@/lib/comment-threads";
-import { formatRelativeTime } from "@/lib/date-groups";
+import { formatRelativeTime } from "@/lib/relative-time";
 
 const AUTHOR_NAME_STORAGE_KEY = "meridian:public-reader:author-name";
 

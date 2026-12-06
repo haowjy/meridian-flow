@@ -12,6 +12,7 @@ import {
   type AgentRevision,
   type AgentRevisionBinding,
   type AgentRevisionStore,
+  type BoundAgentCatalog,
   resolveInvocationConfiguration,
 } from "../../packages/index.js";
 import {
@@ -29,6 +30,7 @@ export interface ResolveChildInvocationInput {
   parentAgent: AgentRevisionBinding;
   requestedSlug: string;
   resolveSkills(names: string[]): Promise<Map<string, RetainedSkillReference | string>>;
+  resolveSubagent(slug: string): ReturnType<BoundAgentCatalog["resolveSubagent"]>;
   overrides?: InvocationPatch;
   appendSystemPrompt?: string;
 }
@@ -51,6 +53,7 @@ export async function resolveChildInvocation(
   deps: ResolveChildInvocationDeps,
 ): Promise<ResolveChildInvocationOutcome> {
   const { parentAgent, requestedSlug } = input;
+  let names = parentAgent.configuration.agents;
   let revision: AgentRevision | null;
   let resolvedSlug: string;
   let defaultTitle: string;
@@ -62,26 +65,26 @@ export async function resolveChildInvocation(
     const target = parentAgent.configuration.namedTargets.find(
       (item) => item.name === requestedSlug,
     );
-    if (!target) {
-      return {
-        ok: false,
-        error: meridianErrorFromSystem(
-          "spawn_agent_not_allowed",
-          `Agent "${requestedSlug}" is not in caller subagents`,
-        ),
-      };
+    if (target) {
+      const childAgent = await deps.agentRevisions.readRevision(target.definitionRevisionId);
+      if (!childAgent) {
+        return {
+          ok: false,
+          error: meridianErrorFromSystem(
+            "spawn_agent_not_found",
+            `Agent "${requestedSlug}" is unavailable in the caller's retained graph`,
+          ),
+        };
+      }
+      revision = childAgent;
+    } else {
+      const saved = await input.resolveSubagent(requestedSlug);
+      if (!saved.ok) {
+        return { ok: false, error: meridianErrorFromSystem("spawn_agent_not_found", saved.reason) };
+      }
+      revision = saved.revision;
+      names = { ...names, ...saved.names };
     }
-    const childAgent = await deps.agentRevisions.readRevision(target.definitionRevisionId);
-    if (!childAgent) {
-      return {
-        ok: false,
-        error: meridianErrorFromSystem(
-          "spawn_agent_not_found",
-          `Agent "${requestedSlug}" is unavailable in the caller's retained graph`,
-        ),
-      };
-    }
-    revision = childAgent;
     resolvedSlug = requestedSlug;
     defaultTitle = `${requestedSlug} subagent`;
   }
@@ -97,7 +100,7 @@ export async function resolveChildInvocation(
 
   const resolved = await resolveInvocationConfiguration({
     revision,
-    names: caller.agents,
+    names,
     caller,
     patch: input.overrides,
     models: deps,

@@ -75,95 +75,83 @@ export function AssistantTurnActions({
   const threadCacheReported = (threadUsage?.cacheReportedCalls ?? 0) > 0;
   const sections = [
     {
-      title: i18n._(t`Thread`),
+      title: t`Thread`,
       rows: (
         <>
           {threadUsage ? (
             <TurnInfoRow
-              label={i18n._(t`Cache hit`)}
+              label={t`Cache hit`}
               value={cacheHitValue(
                 threadHitPercent,
                 threadCacheReported,
                 i18n.locale,
-                i18n._(t`Not reported`),
+                t`Not reported`,
               )}
               mono={threadCacheReported}
             />
           ) : null}
           {threadCacheReported ? (
-            <TurnInfoRow
-              label={i18n._(t`Cache resets`)}
-              value={threadUsage?.cacheResets ?? 0}
-              mono
-            />
+            <TurnInfoRow label={t`Cache resets`} value={threadUsage?.cacheResets ?? 0} mono />
           ) : null}
         </>
       ),
     },
     {
-      title: i18n._(t`Turn`),
+      title: t`Turn`,
       rows: (
         <>
           <TurnInfoRow
-            label={i18n._(t`Model`)}
-            value={stats.models.length ? stats.models.join(", ") : i18n._(t`Unknown`)}
+            label={t`Model`}
+            value={stats.models.length ? stats.models.join(", ") : t`Unknown`}
             valueClassName="max-w-36 truncate font-medium"
             title={stats.models.join(", ") || undefined}
           />
           <TurnInfoRow
-            label={i18n._(t`Calls`)}
-            value={i18n._(plural(stats.callCount, { one: "# call", other: "# calls" }))}
+            label={t`Calls`}
+            value={plural(stats.callCount, { one: "# call", other: "# calls" })}
           />
           {stats.outputTokensPerSecond == null ? null : (
             <TurnInfoRow
-              label={i18n._(t`Output speed`)}
-              value={i18n._(t`${compactCount(stats.outputTokensPerSecond)} tok/s`)}
+              label={t`Output speed`}
+              value={t`${compactCount(stats.outputTokensPerSecond)} tok/s`}
               mono
             />
           )}
           {stats.ttftMs == null ? null : (
             <TurnInfoRow
-              label={i18n._(t`Time to first token`)}
+              label={t`Time to first token`}
               value={
                 stats.ttftMs < 100
-                  ? i18n._(t`<0.1 s`)
-                  : i18n._(t`${formatFixed(stats.ttftMs / 1000, i18n.locale)} s`)
+                  ? t`<0.1 s`
+                  : t`${formatFixed(stats.ttftMs / 1000, i18n.locale)} s`
               }
               mono
             />
           )}
-          <TurnInfoRow
-            label={i18n._(t`Input tokens`)}
-            value={compactCount(stats.inputTokens)}
-            mono
-          />
-          <TurnInfoRow
-            label={i18n._(t`Output tokens`)}
-            value={compactCount(stats.outputTokens)}
-            mono
-          />
+          <TurnInfoRow label={t`Input tokens`} value={compactCount(stats.inputTokens)} mono />
+          <TurnInfoRow label={t`Output tokens`} value={compactCount(stats.outputTokens)} mono />
           {stats.callCount > 0 &&
           (stats.cacheReportedCalls === 0 || stats.cacheHitPercent != null) ? (
             <TurnInfoRow
-              label={i18n._(t`Cache hit`)}
+              label={t`Cache hit`}
               value={cacheHitValue(
                 stats.cacheHitPercent,
                 stats.cacheReportedCalls > 0,
                 i18n.locale,
-                i18n._(t`Not reported`),
+                t`Not reported`,
               )}
               mono={stats.cacheReportedCalls > 0}
             />
           ) : null}
           {stats.cacheResets > 0 ? (
-            <TurnInfoRow label={i18n._(t`Cache resets`)} value={stats.cacheResets} mono />
+            <TurnInfoRow label={t`Cache resets`} value={stats.cacheResets} mono />
           ) : null}
         </>
       ),
     },
   ];
-  const copyLabel = i18n._(t`Copy`);
-  const copiedLabel = i18n._(t`Copied`);
+  const copyLabel = t`Copy`;
+  const copiedLabel = t`Copied`;
 
   return (
     <div
@@ -192,7 +180,7 @@ export function AssistantTurnActions({
       </Tooltip>
       <DeriveTurnActions turnId={turn.id} />
       {statsForNerds && stats.callCount > 0 ? (
-        <TurnInfoButton label={i18n._(t`Turn information`)} sections={sections} />
+        <TurnInfoButton label={t`Turn information`} sections={sections} />
       ) : null}
       {DEBUG_FEATURE_ALLOWED && enabled ? (
         <IconButton

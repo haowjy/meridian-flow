@@ -20,7 +20,6 @@ import {
   EditorMenuItem,
   EditorMenuLabel,
   EditorMenuSeparator,
-  shortcutLabel,
 } from "@/features/editor/chrome";
 import {
   type ClipboardAvailability,
@@ -28,6 +27,7 @@ import {
   writeClipboardRichText,
   writeClipboardText,
 } from "@/features/editor/clipboard";
+import { shortcutLabel } from "@/lib/shortcut-label";
 
 import { ClipboardMenuItems } from "../formatting";
 import { documentLocationLabel } from "./link-location";

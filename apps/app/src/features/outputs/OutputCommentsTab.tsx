@@ -23,7 +23,7 @@ import {
 } from "@/components/ui/select";
 import { useClock } from "@/hooks/use-clock";
 import { groupCommentThreads } from "@/lib/comment-threads";
-import { formatRelativeTime } from "@/lib/date-groups";
+import { formatRelativeTime } from "@/lib/relative-time";
 import { outputCommentStatusLabel } from "./output-labels";
 
 type StatusFilter = "open" | "resolved" | "all";

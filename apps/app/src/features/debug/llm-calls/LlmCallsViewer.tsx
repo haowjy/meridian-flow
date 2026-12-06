@@ -76,7 +76,7 @@ function LlmCallsContent({
   filter?: LlmCallsScope;
   onShowAll?: () => void;
 }) {
-  const { i18n } = useLingui();
+  useLingui();
   const [state, setState] = useState<CallsState>({ status: "loading" });
   const [turnsById, setTurnsById] = useState<Record<string, LlmCallTurn>>({});
 
@@ -215,7 +215,7 @@ function LlmCallsContent({
                 Thread {filter.threadId},{" "}
                 {"turnId" in filter
                   ? `turn ${filter.turnId}`
-                  : i18n._(t`Turns ${filter.turnIds.join(", ")}`)}
+                  : t`Turns ${filter.turnIds.join(", ")}`}
               </p>
               <button
                 type="button"
