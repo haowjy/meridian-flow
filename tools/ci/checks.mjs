@@ -15,5 +15,6 @@ export const CHECKS = [
   { script: "check:domains", group: "static" },
   { script: "check:atlas", group: "static" },
   { script: "check:context", group: "static" },
+  { script: "check:specs", group: "static" },
   { script: "check:db", group: "db" },
 ];
