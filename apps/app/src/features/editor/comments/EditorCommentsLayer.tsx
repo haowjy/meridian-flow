@@ -172,9 +172,15 @@ export function EditorCommentsLayer({
   const marginStack = useMemo(
     () =>
       composerCoords
-        ? [...marginAnchors, { id: NEW_COMMENT_ID, top: composerCoords.anchorTop }].sort(
-            (left, right) => left.top - right.top,
-          )
+        ? [
+            ...marginAnchors,
+            {
+              id: NEW_COMMENT_ID,
+              top: composerCoords.anchorTop,
+              startX: composerCoords.left,
+              endY: composerCoords.top - 8,
+            },
+          ].sort((left, right) => left.top - right.top)
         : marginAnchors,
     [marginAnchors, composerCoords],
   );
@@ -239,6 +245,37 @@ export function EditorCommentsLayer({
   let nextTop = 16;
   let composerTop = 0;
 
+  const openCards: Array<{
+    id: string;
+    top: number;
+    startX: number;
+    endY: number;
+    item: WritingCommentThread;
+  }> = [];
+  if (showOpenMargin) {
+    for (const { id: commentId, top: anchorTop, startX, endY } of marginStack) {
+      const top = Math.max(anchorTop - 4, nextTop);
+      nextTop = top + (cardHeights[commentId] ?? ESTIMATED_CARD_HEIGHT) + CARD_VERTICAL_GAP;
+      if (commentId === NEW_COMMENT_ID) {
+        composerTop = top;
+        continue;
+      }
+      const item = commentById.get(commentId);
+      if (item) openCards.push({ id: commentId, top, startX, endY, item });
+    }
+  }
+
+  const connectorId = hoveredCommentId ?? activeCommentId;
+  const connectorCard =
+    showOpenMargin && connectorId
+      ? (openCards.find((card) => card.id === connectorId) ?? null)
+      : null;
+  const connectorTargetLeft =
+    connectorCard && activeCommentId === connectorCard.id ? marginLeft - 4 : marginLeft;
+  const connectorElbowX = connectorCard
+    ? Math.min(connectorTargetLeft - 8, Math.max(connectorCard.startX, gutterRight + 4))
+    : 0;
+
   const openCreatedComment = (commentId: string) => {
     onCloseComposer();
     pendingScrollIdRef.current = commentId;
@@ -266,49 +303,54 @@ export function EditorCommentsLayer({
       className="pointer-events-none absolute inset-x-0 top-0 z-20"
       aria-label={t`Document comments`}
     >
+      {connectorCard && connectorTargetLeft > connectorCard.startX ? (
+        <svg
+          aria-hidden
+          data-comment-connector={connectorCard.id}
+          className="pointer-events-none absolute inset-0 overflow-visible"
+        >
+          <path
+            d={`M ${connectorCard.startX} ${connectorCard.endY} L ${connectorElbowX} ${connectorCard.endY} L ${connectorTargetLeft} ${connectorCard.top + 20}`}
+            fill="none"
+            stroke="color-mix(in oklch, var(--color-comment-bg-active) 55%, var(--color-foreground))"
+            strokeWidth={1.25}
+            strokeLinecap="round"
+            strokeLinejoin="round"
+          />
+        </svg>
+      ) : null}
+
       {showOpenMargin
-        ? marginStack.map(({ id: commentId, top: anchorTop }) => {
-            const top = Math.max(anchorTop - 4, nextTop);
-            nextTop = top + (cardHeights[commentId] ?? ESTIMATED_CARD_HEIGHT) + CARD_VERTICAL_GAP;
-            if (commentId === NEW_COMMENT_ID) {
-              composerTop = top;
-              return null;
-            }
-            const item = commentById.get(commentId);
-            if (!item) return null;
-            return (
-              <div
-                key={commentId}
-                data-margin-comment={commentId}
-                style={{ top, left: marginLeft, width: cardWidth }}
-                className={cn(
-                  "pointer-events-auto absolute transition-[top,transform] duration-150 ease-out motion-reduce:transition-none",
-                  activeCommentId === commentId && "-translate-x-1",
-                )}
-              >
-                <CommentThreadCard
-                  scope={scope}
-                  onDeleted={onDeleted}
-                  item={item}
-                  canComment={canComment}
-                  active={activeCommentId === commentId}
-                  openReplySignal={
-                    replyRequest?.commentId === commentId ? replyRequest.seq : undefined
-                  }
-                  onSelect={() => {
-                    display?.setActiveCommentId(commentId);
-                    editor.view.dom
-                      .querySelector(
-                        `${COMMENT_ANCHOR}[data-comment-id="${CSS.escape(commentId)}"]`,
-                      )
-                      ?.scrollIntoView({ block: "center", inline: "nearest", behavior: "smooth" });
-                  }}
-                  onMouseEnter={() => display?.setHoveredCommentId(commentId)}
-                  onMouseLeave={() => display?.setHoveredCommentId(null)}
-                />
-              </div>
-            );
-          })
+        ? openCards.map(({ id: commentId, top, item }) => (
+            <div
+              key={commentId}
+              data-margin-comment={commentId}
+              style={{ top, left: marginLeft, width: cardWidth }}
+              className={cn(
+                "pointer-events-auto absolute transition-[top,transform] duration-150 ease-out motion-reduce:transition-none",
+                activeCommentId === commentId && "-translate-x-1",
+              )}
+            >
+              <CommentThreadCard
+                scope={scope}
+                onDeleted={onDeleted}
+                item={item}
+                canComment={canComment}
+                active={activeCommentId === commentId}
+                openReplySignal={
+                  replyRequest?.commentId === commentId ? replyRequest.seq : undefined
+                }
+                onSelect={() => {
+                  display?.setActiveCommentId(commentId);
+                  editor.view.dom
+                    .querySelector(`${COMMENT_ANCHOR}[data-comment-id="${CSS.escape(commentId)}"]`)
+                    ?.scrollIntoView({ block: "center", inline: "nearest", behavior: "smooth" });
+                }}
+                onMouseEnter={() => display?.setHoveredCommentId(commentId)}
+                onMouseLeave={() => display?.setHoveredCommentId(null)}
+              />
+            </div>
+          ))
         : null}
 
       {showFoldedMargin

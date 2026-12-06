@@ -7,6 +7,8 @@ export const COMMENT_ANCHOR = 'a[data-link-kind="comment"][data-comment-id]';
 export type CommentAnchorPosition = {
   id: string;
   top: number;
+  startX: number;
+  endY: number;
 };
 
 export function useCommentAnchors(
@@ -39,7 +41,15 @@ export function useCommentAnchors(
         const id = anchor.dataset.commentId;
         if (!id || seen.has(id)) continue;
         seen.add(id);
-        anchors.push({ id, top: Math.max(0, anchor.getBoundingClientRect().top + y) });
+        const firstRect =
+          Array.from(anchor.getClientRects()).find((r) => r.width > 0 && r.height > 0) ??
+          anchor.getBoundingClientRect();
+        anchors.push({
+          id,
+          top: Math.max(0, firstRect.top + y),
+          startX: Math.round(firstRect.left + x),
+          endY: Math.round(firstRect.bottom + y),
+        });
       }
       const proseRight = prose.getBoundingClientRect().right + x - padRight;
       let gutterRight = proseRight;
@@ -108,7 +118,12 @@ function sameGeometry(
     return false;
   }
   for (let i = 0; i < anchors.length; i++) {
-    if (prev.anchors[i]?.id !== anchors[i]?.id || prev.anchors[i]?.top !== anchors[i]?.top) {
+    if (
+      prev.anchors[i]?.id !== anchors[i]?.id ||
+      prev.anchors[i]?.top !== anchors[i]?.top ||
+      prev.anchors[i]?.startX !== anchors[i]?.startX ||
+      prev.anchors[i]?.endY !== anchors[i]?.endY
+    ) {
       return false;
     }
   }
