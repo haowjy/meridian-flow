@@ -77,9 +77,7 @@ function flowTree(
                 kind: "file",
                 documentId: entry.documentId,
                 text: entry.editable,
-                ...(!entry.editable && entry.sizeBytes !== undefined
-                  ? { size: entry.sizeBytes }
-                  : {}),
+                ...(entry.sizeBytes === undefined ? {} : { size: entry.sizeBytes }),
                 ...(entry.updatedAt ? { mtime: new Date(entry.updatedAt) } : {}),
               }
             : null;
@@ -96,14 +94,12 @@ function flowTree(
     if (ref.ok) {
       const id = ref.value.documentId;
       if (!id || !(await readable([id]))(id)) return null;
-      return ref.value.kind === "tracked"
-        ? { kind: "file", documentId: id, text: true }
-        : {
-            kind: "file",
-            documentId: id,
-            text: false,
-            ...(ref.value.sizeBytes === undefined ? {} : { size: ref.value.sizeBytes }),
-          };
+      return {
+        kind: "file",
+        documentId: id,
+        text: ref.value.kind === "tracked",
+        ...(ref.value.sizeBytes === undefined ? {} : { size: ref.value.sizeBytes }),
+      };
     }
     return (await port.list(listAddress(address))).ok ? { kind: "directory" } : null;
   };

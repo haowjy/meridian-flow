@@ -10,6 +10,11 @@ export function destinationFreeBlocks(markup: MarkupCodec, blocks: readonly PMNo
   return markup.serializeBlocks(blocks, DESTINATION_FREE_LINKS).map((entry) => entry.body);
 }
 
+/** Byte length of the document as `read` shows it, short only by its link destinations. */
+export function destinationFreeBytes(markup: MarkupCodec, blocks: readonly PMNode[]): number {
+  return new TextEncoder().encode(markup.serialize([...blocks], DESTINATION_FREE_LINKS)).length;
+}
+
 export function grepBlockText(destinationFree: string, node: PMNode, verbatim: boolean): string {
   return verbatim ? node.textContent : markdownPlainText(destinationFree);
 }

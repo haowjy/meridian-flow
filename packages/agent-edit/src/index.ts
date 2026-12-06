@@ -1,5 +1,10 @@
 export { splitDocumentFile } from "./document-address.js";
-export { bodyRange, destinationFreeBlocks, grepBlockText } from "./model/grep-text.js";
+export {
+  bodyRange,
+  destinationFreeBlocks,
+  destinationFreeBytes,
+  grepBlockText,
+} from "./model/grep-text.js";
 export { markdownPlainText, markdownTextView } from "./model/markdown-text-view.js";
 export type { DocumentProjection, ProjectedBlock } from "./model/types.js";
 export {

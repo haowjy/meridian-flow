@@ -258,7 +258,14 @@ function buildTasks(): TaskDef[] {
       verify: ({ answer }) => {
         const has1 = /Chapter\s*1|The Harbor/i.test(answer);
         const has2 = /Chapter\s*2|Salt and Lanterns/i.test(answer);
-        const has3 = /Chapter\s*3|The Quiet Dock/i.test(answer);
+        // A line saying Chapter 3 doesn't mention him is still a correct answer.
+        const has3 = answer
+          .split("\n")
+          .some(
+            (line) =>
+              /Chapter\s*3|The Quiet Dock/i.test(line) &&
+              !/\b(not|no|doesn't|does not|isn't|without)\b/i.test(line),
+          );
         const has4 = /Chapter\s*4|Ash on the Pier/i.test(answer);
         if (has1 && has2 && has4 && !has3) {
           return { passed: true, reason: "listed Chapters 1, 2, 4 only" };

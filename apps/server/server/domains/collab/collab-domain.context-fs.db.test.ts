@@ -102,7 +102,7 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
           .leftJoin(documentBlocks, eq(documentBlocks.roomId, documentBlockRooms.roomId))
           .where(eq(documents.id, created.value.documentId));
         expect(row?.text).toBe("Current café.");
-        expect(row?.sizeBytes).toBe(Buffer.byteLength("Current café.", "utf8"));
+        expect(row?.sizeBytes).toBe(Buffer.byteLength("Current café.\n", "utf8"));
       } finally {
         await collab.documentDerivations.stop();
       }

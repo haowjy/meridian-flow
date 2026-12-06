@@ -2,7 +2,6 @@ import type { BashResult } from "@meridian/contracts/threads";
 import {
   Bash,
   type CpOptions,
-  defineCommand,
   type FileContent,
   type FsStat,
   type IFileSystem,
@@ -534,31 +533,6 @@ class FlowDocumentFs implements IFileSystem {
 }
 
 const OUTPUT_CAP = 32 * 1024;
-/** Programs just-bash leaves out or a writer's project can't run, answered in Flow's words. */
-const MISSING = [
-  "python",
-  "python3",
-  "pip",
-  "pip3",
-  "node",
-  "npm",
-  "npx",
-  "pnpm",
-  "git",
-  "curl",
-  "wget",
-  "tar",
-  "yq",
-  "xan",
-  "sqlite3",
-].map((name) =>
-  defineCommand(name, async () => ({
-    stdout: "",
-    stderr: `bash: ${name}: not available here. Mini-bash has no Python, Node, git or network; use the commands it has.\n`,
-    exitCode: 127,
-  })),
-);
-
 function capped(text: string): string {
   if (text.length <= OUTPUT_CAP) return text;
   const head = text.slice(0, OUTPUT_CAP / 2);
@@ -588,7 +562,6 @@ export async function runMiniBash(tree: FlowTree, command: string): Promise<Bash
     fs,
     cwd: WORKSPACE,
     env: { HOME, PWD: WORKSPACE, USER: "writer" },
-    customCommands: MISSING,
     executionLimitProfile: "hardened",
     // Above the tool's 30 s max so the host runner's deadline always fires first and drops staged writes.
     executionLimits: { maxExecutionTimeMs: 60_000 },
