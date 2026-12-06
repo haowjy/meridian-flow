@@ -19,12 +19,12 @@
  * When a document has open passage comments, the scroll pane carries
  * `data-comments-margin="open"` or `data-comments-margin="folded"`. There is
  * never sideways scroll:
- * - `open`: the prose shifts left to reserve the comment margin on the trailing
- *   side (`clamp(9.5rem, 38cqi, 19rem)`, reaching the full `19rem` = 32px gap +
- *   256px card + 16px pad at `COMMENT_MARGIN_FIT_WIDTH` / 800px), and the
- *   combined `[prose + margin]` spread centers once the pane exceeds 60rem.
- *   Unfolding in a narrow pane narrows the prose while keeping a readable floor
- *   (`>= 10rem` at 360px) and zero overlap.
+ * - `open`: the prose stays centered whenever the trailing space already fits
+ *   `--comment-reserve` (`clamp(9.5rem, 38cqi, 19rem)`, reaching the full
+ *   `19rem` = 32px gap + 256px card + 16px pad at `COMMENT_MARGIN_FIT_WIDTH` /
+ *   800px). Only when the centered trailing space falls short does the prose
+ *   shift left by that shortfall (stopping at the 3rem leading gutter, then
+ *   narrowing smoothly with zero overlap).
  * - `folded`: the margin collapses to a thin strip of passage markers beside
  *   the prose, and the prose takes the width back (at `< @2xl`, trailing bumps
  *   from 32px to 40px so markers sit clear of the text without overflowing).
@@ -109,12 +109,13 @@ export const editorColumnChrome =
  */
 export const editorProseHorizontalInset = cn(
   "[--prose-lead:3rem] [--prose-trail:2rem] @2xl:[--prose-lead:3.5rem] @2xl:[--prose-trail:3.5rem] @3xl:[--prose-lead:4rem] @3xl:[--prose-trail:4rem]",
+  "[--prose-max:min(48rem,calc(76ch-5rem))]",
   "[[data-comments-margin=folded]_&]:[--prose-trail:2.5rem] @2xl:[[data-comments-margin=folded]_&]:[--prose-trail:3.5rem] @3xl:[[data-comments-margin=folded]_&]:[--prose-trail:4rem]",
-  "pl-[calc(max(0px,(100%-56rem)/2)+var(--prose-lead))]",
-  "pr-[max(calc(max(0px,(100%-56rem)/2)+var(--prose-trail)),calc(100%-max(0px,(100%-56rem)/2)-var(--prose-lead)-76ch+5rem))]",
+  "pl-[max(var(--prose-lead),calc((100%-var(--prose-max))/2))]",
+  "pr-[max(var(--prose-trail),calc((100%-var(--prose-max))/2))]",
   "[[data-comments-margin=open]_&]:[--comment-reserve:clamp(9.5rem,38cqi,19rem)]",
-  "[[data-comments-margin=open]_&]:pl-[calc(max(0px,(100%-60rem)/2)+3rem)]",
-  "[[data-comments-margin=open]_&]:pr-[max(calc(max(0px,(100%-60rem)/2)+var(--comment-reserve)),calc(100%-max(0px,(100%-60rem)/2)-3rem-76ch+5rem))]",
+  "[[data-comments-margin=open]_&]:pl-[max(3rem,min(calc((100%-var(--prose-max))/2),calc(100%-var(--prose-max)-var(--comment-reserve))))]",
+  "[[data-comments-margin=open]_&]:pr-[max(var(--comment-reserve),calc((100%-var(--prose-max))/2))]",
 );
 
 /**
