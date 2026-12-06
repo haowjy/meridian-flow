@@ -351,6 +351,13 @@ export type EffectiveDocumentReader = {
       threadId?: ThreadId | null;
     } & EffectiveReadVersion,
   ): Promise<Result<SearchBlocksRead, SyncError>>;
+  readEffectiveSearchBlocksMany?(
+    inputs: readonly ({
+      documentId: DocumentId;
+      threadId?: ThreadId | null;
+      filetype?: string | null;
+    } & EffectiveReadVersion)[],
+  ): Promise<Map<DocumentId, Result<SearchBlocksRead, SyncError>>>;
   /**
    * The first text of documents copied into a Work's draft, written to the draft's fork.
    */

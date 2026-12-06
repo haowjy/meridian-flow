@@ -49,73 +49,120 @@ export async function scanDocuments<Shown, Fault>(input: {
   mode: GrepMode;
   headLimit: number;
   signal: AbortSignal;
+  readBatch?(
+    documentIds: readonly string[],
+  ): Promise<ReadonlyMap<string, ScanOutcome<GrepRead<Shown>, Fault>>>;
   read(documentId: string): Promise<ScanOutcome<GrepRead<Shown>, Fault>>;
 }): Promise<ScanOutcome<ScanResult<Shown>, Fault>> {
   const hits: ScanHit<Shown>[] = [];
   let totalFiles = 0;
   let exact = true;
   let stopped = false;
-  let stored: ReadonlyMap<string, string> = new Map();
+  const sliceSize = Math.max(STORED_SLICE, Math.min(input.headLimit, 200));
   try {
-    for (const [index, document] of input.documents.entries()) {
+    for (let start = 0; start < input.documents.length; start += sliceSize) {
       if (input.signal.aborted) throw new GrepStopped();
-      if (index % STORED_SLICE === 0)
-        stored = await input.stored(
-          input.documents.slice(index, index + STORED_SLICE).map(({ id }) => id),
-        );
-      const full = hits.length >= input.headLimit;
-      const loaded: { value?: { read: GrepRead<Shown>; text: string } } = {};
-      const load = async (): Promise<ScanOutcome<NonNullable<typeof loaded.value>, Fault>> => {
-        if (loaded.value) return { ok: true, value: loaded.value };
-        const result = await input.read(document.id);
-        if (!result.ok) return result;
-        loaded.value = {
-          read: result.value,
-          text: result.value.blocks.map((block) => block.text).join("\n"),
+      const slice = input.documents.slice(start, start + sliceSize);
+      const stored = await input.stored(slice.map(({ id }) => id));
+      const sliceItems: Array<
+        | { kind: "ready"; hit: ScanHit<Shown> }
+        | { kind: "pending"; document: ScanDocument; matchCount: number }
+      > = [];
+      for (const document of slice) {
+        if (input.signal.aborted) throw new GrepStopped();
+        const full = hits.length + sliceItems.length >= input.headLimit;
+        const loaded: { value?: { read: GrepRead<Shown>; text: string } } = {};
+        const load = async (): Promise<ScanOutcome<NonNullable<typeof loaded.value>, Fault>> => {
+          if (loaded.value) return { ok: true, value: loaded.value };
+          const result = await input.read(document.id);
+          if (!result.ok) return result;
+          loaded.value = {
+            read: result.value,
+            text: result.value.blocks.map((block) => block.text).join("\n"),
+          };
+          return { ok: true, value: loaded.value };
         };
-        return { ok: true, value: loaded.value };
-      };
-      let text = stored.get(document.id);
-      if (text === undefined) {
-        if (full) {
-          exact = false;
+        let text = stored.get(document.id);
+        if (text === undefined) {
+          if (full) {
+            exact = false;
+            continue;
+          }
+          const result = await load();
+          if (!result.ok) return result;
+          text = result.value.text;
+        }
+        if (input.matcher.test && !input.matcher.test(text)) continue;
+        const matchCount = await input.matcher.count(
+          text,
+          !full && input.mode !== "files_with_matches",
+          input.signal,
+        );
+        if (matchCount === 0) continue;
+        totalFiles += 1;
+        if (full) continue;
+        if (input.mode !== "content") {
+          sliceItems.push({
+            kind: "ready",
+            hit: {
+              document,
+              match: null,
+              matchCount: input.mode === "count" ? matchCount : 0,
+              revision: loaded.value?.read.revision ?? null,
+            },
+          });
           continue;
         }
-        const result = await load();
-        if (!result.ok) return result;
-        text = result.value.text;
+        if (loaded.value) {
+          const { read } = loaded.value;
+          const match = await grepBlocks(read.blocks, input.matcher, read.locate, input.signal);
+          const shown = read.shownOf(match);
+          sliceItems.push({
+            kind: "ready",
+            hit: {
+              document,
+              match,
+              matchCount,
+              revision: read.revision,
+              ...(read.observe ? { observe: read.observe } : {}),
+              ...(shown ? { shown } : {}),
+            },
+          });
+        } else {
+          sliceItems.push({ kind: "pending", document, matchCount });
+        }
       }
-      if (input.matcher.test && !input.matcher.test(text)) continue;
-      const matchCount = await input.matcher.count(
-        text,
-        !full && input.mode !== "files_with_matches",
-        input.signal,
+      const pendingIds = sliceItems.flatMap((item) =>
+        item.kind === "pending" ? [item.document.id] : [],
       );
-      if (matchCount === 0) continue;
-      totalFiles += 1;
-      if (full) continue;
-      if (input.mode !== "content") {
+      const batched =
+        pendingIds.length > 0 && input.readBatch
+          ? input.signal.aborted
+            ? (() => {
+                throw new GrepStopped();
+              })()
+            : await input.readBatch(pendingIds)
+          : null;
+      for (const item of sliceItems) {
+        if (item.kind === "ready") {
+          hits.push(item.hit);
+          continue;
+        }
+        if (input.signal.aborted) throw new GrepStopped();
+        const result = batched?.get(item.document.id) ?? (await input.read(item.document.id));
+        if (!result.ok) return result;
+        const read = result.value;
+        const match = await grepBlocks(read.blocks, input.matcher, read.locate, input.signal);
+        const shown = read.shownOf(match);
         hits.push({
-          document,
-          match: null,
-          matchCount: input.mode === "count" ? matchCount : 0,
-          revision: loaded.value?.read.revision ?? null,
+          document: item.document,
+          match,
+          matchCount: item.matchCount,
+          revision: read.revision,
+          ...(read.observe ? { observe: read.observe } : {}),
+          ...(shown ? { shown } : {}),
         });
-        continue;
       }
-      const result = await load();
-      if (!result.ok) return result;
-      const { read } = result.value;
-      const match = await grepBlocks(read.blocks, input.matcher, read.locate, input.signal);
-      const shown = read.shownOf(match);
-      hits.push({
-        document,
-        match,
-        matchCount,
-        revision: read.revision,
-        ...(read.observe ? { observe: read.observe } : {}),
-        ...(shown ? { shown } : {}),
-      });
     }
   } catch (cause) {
     if (!(cause instanceof GrepStopped)) throw cause;

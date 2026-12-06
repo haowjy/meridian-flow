@@ -171,39 +171,91 @@ export function createDrizzleInbox(db: DrizzleDatabase): DeliveryStore {
     },
 
     async readPendingProjection(threadId) {
-      const rows = await db_()
-        .select({
-          inbox: schema.threadInboxMessages,
-          blockedReason: schema.threads.inboxBlockedReason,
-          turnId: schema.threadRunLeases.turnId,
-          messageIds: schema.threadRunLeases.adoptedMessageIds,
-        })
-        .from(schema.threadInboxMessages)
-        .innerJoin(schema.threads, eq(schema.threads.id, schema.threadInboxMessages.threadId))
-        .leftJoin(
-          schema.threadRunLeases,
-          and(
-            eq(schema.threadRunLeases.threadId, schema.threadInboxMessages.threadId),
-            gt(schema.threadRunLeases.expiresAt, new Date()),
-          ),
-        )
-        .where(
-          and(
-            eq(schema.threadInboxMessages.threadId, threadId),
-            isNull(schema.threadInboxMessages.deliveredAt),
-          ),
-        )
-        .orderBy(asc(schema.threadInboxMessages.seq));
-      const first = rows[0];
+      type PendingMessageRow = {
+        id: string;
+        thread_id: string;
+        seq: number;
+        intent: string;
+        provenance: unknown;
+        body: unknown;
+        idempotency_key: string;
+        enqueued_at: string;
+        delivered_at: string | null;
+      };
+      const [row] = await db_().execute<{
+        blocked_reason: "credits_exhausted" | null;
+        turn_id: string | null;
+        message_ids: string[] | null;
+        has_open_ask: boolean;
+        messages: PendingMessageRow[] | string;
+      }>(sql`
+        SELECT
+          t.inbox_blocked_reason AS blocked_reason,
+          l.turn_id::text AS turn_id,
+          l.adopted_message_ids AS message_ids,
+          EXISTS (
+            SELECT 1 FROM asks a
+            WHERE a.thread_id = t.id AND a.status = 'open'
+          ) AS has_open_ask,
+          COALESCE(
+            (
+              SELECT json_agg(
+                json_build_object(
+                  'id', m.id,
+                  'thread_id', m.thread_id,
+                  'seq', m.seq,
+                  'intent', m.intent,
+                  'provenance', m.provenance,
+                  'body', m.body,
+                  'idempotency_key', m.idempotency_key,
+                  'enqueued_at', m.enqueued_at,
+                  'delivered_at', m.delivered_at
+                )
+                ORDER BY m.seq ASC
+              )
+              FROM thread_inbox_messages m
+              WHERE m.thread_id = t.id AND m.delivered_at IS NULL
+            ),
+            '[]'::json
+          ) AS messages
+        FROM threads t
+        LEFT JOIN thread_run_leases l
+          ON l.thread_id = t.id AND l.expires_at > NOW()
+        WHERE t.id = ${threadId}::uuid
+        LIMIT 1
+      `);
+      if (!row) {
+        return { messages: [], run: null, hasOpenAsk: false };
+      }
+      const rawMessages =
+        typeof row.messages === "string"
+          ? (JSON.parse(row.messages) as PendingMessageRow[])
+          : (row.messages ?? []);
+      const messages: InboxMessage[] = rawMessages.map((m) => ({
+        id: m.id,
+        threadId: m.thread_id as ThreadId,
+        seq: Number(m.seq),
+        intent: m.intent as MessageIntent,
+        provenance: m.provenance as MessageProvenance,
+        body: m.body as MessageBody,
+        idempotencyKey: m.idempotency_key,
+        enqueuedAt: new Date(m.enqueued_at).toISOString(),
+        deliveredAt: m.delivered_at ? new Date(m.delivered_at).toISOString() : null,
+      }));
+      const hasMessages = messages.length > 0;
       return {
-        ...(first?.blockedReason ? { blocked: { reason: first.blockedReason } } : {}),
-        messages: rows.map((row) => toInboxMessage(row.inbox)),
+        ...(hasMessages && row.blocked_reason ? { blocked: { reason: row.blocked_reason } } : {}),
+        messages,
         run:
-          first?.turnId !== null && first?.turnId !== undefined
-            ? { turnId: first.turnId, messageIds: first.messageIds ?? [] }
-            : first
+          hasMessages && row.turn_id !== null && row.turn_id !== undefined
+            ? {
+                turnId: row.turn_id as import("@meridian/contracts/runtime").TurnId,
+                messageIds: row.message_ids ?? [],
+              }
+            : hasMessages
               ? { turnId: null, messageIds: [] }
               : null,
+        hasOpenAsk: Boolean(row.has_open_ask),
       };
     },
 

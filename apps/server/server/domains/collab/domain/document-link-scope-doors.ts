@@ -12,6 +12,7 @@ export function scopeMarkdownEngine(
   const by = (documentId: string) => ({ documentId });
   return {
     readRoom: engine.readRoom,
+    readRooms: engine.readRooms,
     readSourceText: engine.readSourceText,
     serializeVersionedDocument: (documentId, doc, view) =>
       scopes.within(by(documentId), () => engine.serializeVersionedDocument(documentId, doc, view)),
@@ -102,5 +103,22 @@ export function scopeEffectiveReader(
     ...created,
     readEffectiveSearchBlocks: (command) =>
       scopes.within(by(command), () => access.readEffectiveSearchBlocks(command)),
+    ...(access.readEffectiveSearchBlocksMany
+      ? {
+          readEffectiveSearchBlocksMany: (commands) => {
+            const readMany = access.readEffectiveSearchBlocksMany;
+            const first = commands[0];
+            if (!first || !readMany) return Promise.resolve(new Map());
+            return scopes.within(
+              {
+                documentId: first.documentId,
+                documentIds: commands.map(({ documentId }) => documentId),
+                ...(first.threadId ? { viewer: { threadId: first.threadId } } : {}),
+              },
+              () => readMany(commands),
+            );
+          },
+        }
+      : {}),
   };
 }

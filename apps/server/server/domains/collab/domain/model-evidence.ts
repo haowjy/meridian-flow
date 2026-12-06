@@ -17,7 +17,7 @@ export interface ModelEvidence {
   frontiersIn(
     rooms: FrontierRooms,
     blockIds: readonly string[],
-  ): Promise<{ blockId: string; recordedSeq: number; snapshot: Uint8Array }[]>;
+  ): Promise<{ blockId: string; recordedSeq: number; snapshot: Uint8Array; roomKey?: string }[]>;
   forDocument(threadId: string, documentId: string): Promise<ShownLink[]>;
   forgetThreads(threadIds: readonly ThreadId[]): Promise<void>;
   forgetFrontiers(rooms: ForgottenRooms): Promise<void>;

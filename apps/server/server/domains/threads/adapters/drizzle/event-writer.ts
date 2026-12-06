@@ -50,28 +50,35 @@ async function appendJournalEvents(
   events: readonly JournalEventEnvelope[],
 ) {
   if (events.length === 0) throw new Error("Cannot append an empty journal batch");
-  const [updated] = await db
-    .update(schema.threads)
-    .set({ nextSeq: sql`${schema.threads.nextSeq} + ${events.length}` })
-    .where(eq(schema.threads.id, threadId))
-    .returning({ nextSeq: schema.threads.nextSeq });
+  const values = sql.join(
+    events.map((event, index) => {
+      const turnId = deriveJournalTurnId(event);
+      return sql`(${index + 1}::int, ${turnId}::uuid, ${event.type}::text, ${JSON.stringify(event)}::jsonb)`;
+    }),
+    sql`, `,
+  );
+  const [updated] = await db.execute<{ next_seq: string }>(sql`
+    WITH bumped AS (
+      UPDATE threads
+      SET next_seq = next_seq + ${events.length}::int
+      WHERE id = ${threadId}::uuid
+      RETURNING next_seq
+    ), inserted AS (
+      INSERT INTO event_journal (thread_id, turn_id, seq, event_type, payload)
+      SELECT ${threadId}::uuid, v.turn_id, bumped.next_seq - ${events.length}::int + v.ord, v.event_type, v.payload
+      FROM bumped, (VALUES ${values}) AS v(ord, turn_id, event_type, payload)
+    )
+    SELECT bumped.next_seq::text AS next_seq,
+           pg_notify('thread_events', ${threadId}::text || ':' || bumped.next_seq::text)
+    FROM bumped
+  `);
 
   if (!updated) {
     throw new Error(`Thread not found: ${threadId}`);
   }
 
-  const lastSeq = updated.nextSeq;
+  const lastSeq = BigInt(updated.next_seq);
   const firstSeq = lastSeq - BigInt(events.length) + 1n;
-
-  await db.insert(schema.eventJournal).values(
-    events.map((event, index) => ({
-      threadId,
-      turnId: deriveJournalTurnId(event),
-      seq: firstSeq + BigInt(index),
-      eventType: event.type,
-      payload: event,
-    })),
-  );
 
   const firstFinishedIndex = events.findIndex((event) =>
     REPLY_FINISHED_EVENT_TYPES.includes(event.type as (typeof REPLY_FINISHED_EVENT_TYPES)[number]),
@@ -79,8 +86,6 @@ async function appendJournalEvents(
   if (firstFinishedIndex !== -1) {
     await pruneFinishedReplyTransportRows(db, threadId, firstSeq + BigInt(firstFinishedIndex));
   }
-
-  await db.execute(sql`SELECT pg_notify('thread_events', ${`${threadId}:${lastSeq.toString()}`})`);
 
   return lastSeq;
 }

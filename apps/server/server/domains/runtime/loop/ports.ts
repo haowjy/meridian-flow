@@ -58,6 +58,7 @@ export type InboxProjection = {
   blocked?: { reason: "credits_exhausted" };
   messages: InboxMessage[];
   run: { turnId: TurnId | null; messageIds: string[] } | null;
+  hasOpenAsk?: boolean;
 };
 
 export interface Lease {

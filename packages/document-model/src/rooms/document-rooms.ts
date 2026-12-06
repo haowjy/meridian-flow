@@ -19,6 +19,7 @@ export interface RoomSync {
 
 export interface DocumentRooms<Tx> {
   read(room: DocumentRoom, options?: { peer?: PeerId }): Promise<RoomDocs>;
+  readMany?(rooms: readonly DocumentRoom[]): Promise<Map<string, RoomDocs>>;
 
   sync(room: DocumentRoom, version: Uint8Array): Promise<RoomSync>;
 

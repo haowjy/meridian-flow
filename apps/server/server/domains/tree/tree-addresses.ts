@@ -7,6 +7,7 @@ import {
 } from "@meridian/contracts/protocol";
 import { type SQL, sql } from "drizzle-orm";
 import { currentDrizzleDb, type DrizzleDb } from "../../shared/drizzle-transaction.js";
+import { getToolReadCache } from "../../shared/tool-read-cache.js";
 import { isUuid } from "../../shared/uuid.js";
 import { sourceAuthority } from "./adapters/context-file-entry.js";
 import type { TreeOwner } from "./ports/tree-list-store.js";
@@ -55,6 +56,39 @@ export type DocumentAddressSelection =
   | { sourceId: string; filename: string };
 
 export async function loadDocumentAddresses(
+  db: DrizzleDb,
+  selection: DocumentAddressSelection,
+  view: TreeView = LIVE_TREE,
+): Promise<DocumentAddress[]> {
+  const cache = "ids" in selection ? getToolReadCache()?.documentAddresses : undefined;
+  const viewKey = view.kind === "live" ? "live" : `draft:${view.draftId}`;
+  if (cache && "ids" in selection) {
+    const uniqueIds = [...new Set(selection.ids.filter(isUuid))];
+    if (uniqueIds.length === 0) return [];
+    let bucket = cache.get(viewKey);
+    if (!bucket) {
+      bucket = new Map();
+      cache.set(viewKey, bucket);
+    }
+    const missing = uniqueIds.filter((id) => !bucket.has(id));
+    if (missing.length === 0) {
+      return uniqueIds.flatMap((id) => {
+        const hit = bucket.get(id) as DocumentAddress | null | undefined;
+        return hit ? [hit] : [];
+      });
+    }
+    const fetched = await loadDocumentAddressesUncached(db, { ids: missing }, view);
+    const byId = new Map(fetched.map((addr) => [addr.documentId as string, addr]));
+    for (const id of missing) bucket.set(id, byId.get(id) ?? null);
+    return uniqueIds.flatMap((id) => {
+      const hit = bucket.get(id) as DocumentAddress | null | undefined;
+      return hit ? [hit] : [];
+    });
+  }
+  return loadDocumentAddressesUncached(db, selection, view);
+}
+
+async function loadDocumentAddressesUncached(
   db: DrizzleDb,
   selection: DocumentAddressSelection,
   view: TreeView = LIVE_TREE,
@@ -219,6 +253,17 @@ export async function loadFolderChains(
   const ids = [...new Set(folderIds.filter((id): id is FolderId => id !== null && isUuid(id)))];
   const chains = new Map<FolderId, FolderLink[]>();
   if (ids.length === 0) return chains;
+  const cache = getToolReadCache()?.folderChains;
+  const viewKey = view.kind === "live" ? "live" : `draft:${view.draftId}`;
+  const bucket = cache?.get(viewKey);
+  const missing = bucket ? ids.filter((id) => !bucket.has(id)) : ids;
+  if (bucket) {
+    for (const id of ids) {
+      const hit = bucket.get(id) as FolderLink[] | undefined;
+      if (hit && hit.length > 0) chains.set(id, hit);
+    }
+  }
+  if (missing.length === 0) return chains;
   const rows = await currentDrizzleDb(db).execute<{
     start_id: string;
     id: string;
@@ -230,7 +275,7 @@ export async function loadFolderChains(
   }>(sql`
     WITH RECURSIVE chain AS (
       SELECT f.id AS start_id, f.id, f.parent_id, f.name, f.segment, f.deleted, 0 AS depth
-      FROM ${placedNodesSql(view)} f WHERE f.kind = 'folder' AND f.id IN (${uuidList(ids)})
+      FROM ${placedNodesSql(view)} f WHERE f.kind = 'folder' AND f.id IN (${uuidList(missing)})
       UNION ALL
       SELECT c.start_id, f.id, f.parent_id, f.name, f.segment, f.deleted, c.depth + 1
       FROM chain c CROSS JOIN LATERAL (
@@ -240,8 +285,9 @@ export async function loadFolderChains(
     )
     SELECT start_id::text, id::text, parent_id::text, name, segment, deleted, depth FROM chain
     ORDER BY start_id, depth`);
+  const fetched = new Map<FolderId, FolderLink[]>();
   for (const row of rows) {
-    const chain = chains.get(row.start_id as FolderId) ?? [];
+    const chain = fetched.get(row.start_id as FolderId) ?? [];
     chain.push({
       id: row.id as FolderId,
       parentId: row.parent_id as FolderId | null,
@@ -249,8 +295,17 @@ export async function loadFolderChains(
       segment: row.segment,
       deleted: row.deleted,
     });
-    chains.set(row.start_id as FolderId, chain);
+    fetched.set(row.start_id as FolderId, chain);
   }
+  if (cache) {
+    let target = cache.get(viewKey);
+    if (!target) {
+      target = new Map();
+      cache.set(viewKey, target);
+    }
+    for (const id of missing) target.set(id, fetched.get(id) ?? []);
+  }
+  for (const [id, chain] of fetched) chains.set(id, chain);
   return chains;
 }
 
@@ -349,22 +404,30 @@ export async function spellNodeAddresses(
       db,
       locations.map((location) => location.folderId),
     ));
+  type SourceRow = {
+    id: string;
+    project_id: string | null;
+    account_id: string | null;
+    user_id: string | null;
+    scheme: string;
+    work_id: string | null;
+    work_handle: string | null;
+    is_no_work: boolean | null;
+    root_thread_id: string | null;
+    root_thread_ref: string | null;
+  };
   const sourceIds = [...new Set(locations.map((location) => location.listId))].filter(isUuid);
-  const sources = new Map(
-    (sourceIds.length === 0
-      ? []
-      : await currentDrizzleDb(db).execute<{
-          id: string;
-          project_id: string | null;
-          account_id: string | null;
-          user_id: string | null;
-          scheme: string;
-          work_id: string | null;
-          work_handle: string | null;
-          is_no_work: boolean | null;
-          root_thread_id: string | null;
-          root_thread_ref: string | null;
-        }>(sql`
+  const sourceCache = getToolReadCache()?.treeListSources;
+  const missingSourceIds = sourceCache ? sourceIds.filter((id) => !sourceCache.has(id)) : sourceIds;
+  const sources = new Map<string, SourceRow>();
+  if (sourceCache) {
+    for (const id of sourceIds) {
+      const hit = sourceCache.get(id) as SourceRow | null | undefined;
+      if (hit) sources.set(id, hit);
+    }
+  }
+  if (missingSourceIds.length > 0) {
+    const fetched = await currentDrizzleDb(db).execute<SourceRow>(sql`
           SELECT tl.id::text AS id, ${listProjectIdSql}::text AS project_id,
             tl.user_id::text AS account_id, COALESCE(tl.user_id, p.user_id)::text AS user_id,
             ${listMountSql} AS scheme, tl.work_id::text AS work_id,
@@ -372,9 +435,14 @@ export async function spellNodeAddresses(
             root.ref AS root_thread_ref
           FROM tree_lists tl
           ${listOwnerJoins}
-          WHERE tl.id IN (${uuidList(sourceIds)})`)
-    ).map((row) => [row.id, row]),
-  );
+          WHERE tl.id IN (${uuidList(missingSourceIds)})`);
+    const fetchedMap = new Map(fetched.map((row) => [row.id, row]));
+    for (const id of missingSourceIds) {
+      const row = fetchedMap.get(id) ?? null;
+      sourceCache?.set(id, row);
+      if (row) sources.set(id, row);
+    }
+  }
   return locations.map((location) => {
     const source = sources.get(location.listId);
     if (!source?.user_id || !isProjectContextTreeScheme(source.scheme)) return null;
@@ -417,8 +485,18 @@ export async function loadDocumentPlacements(
   documentIds: readonly DocumentId[],
 ): Promise<ReadonlyMap<DocumentId, DocumentPlacement>> {
   const ids = [...new Set(documentIds)].filter(isUuid);
-  if (ids.length === 0) return new Map();
-  const list = uuidList(ids);
+  const out = new Map<DocumentId, DocumentPlacement>();
+  if (ids.length === 0) return out;
+  const cache = getToolReadCache()?.documentPlacements;
+  const missing = cache ? ids.filter((id) => !cache.has(id)) : ids;
+  if (cache) {
+    for (const id of ids) {
+      const hit = cache.get(id) as DocumentPlacement | null | undefined;
+      if (hit) out.set(id, hit);
+    }
+  }
+  if (missing.length === 0) return out;
+  const list = uuidList(missing);
   const rows = await currentDrizzleDb(db).execute<{
     id: string;
     source_id: string;
@@ -432,12 +510,18 @@ export async function loadDocumentPlacements(
     ) p
     WHERE p.file_type IS NOT NULL
     ORDER BY p.id, p.ord`);
-  return new Map(
+  const fetched = new Map<DocumentId, DocumentPlacement>(
     rows.map((row) => [
       row.id as DocumentId,
       { listId: row.source_id as TreeListId, fileType: row.file_type },
     ]),
   );
+  for (const id of missing) {
+    const hit = fetched.get(id) ?? null;
+    cache?.set(id, hit);
+    if (hit) out.set(id, hit);
+  }
+  return out;
 }
 
 export async function loadDocumentPlacement(
