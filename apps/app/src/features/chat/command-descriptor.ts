@@ -506,7 +506,11 @@ export function failureOrReturnedVerb(tool: ToolView): string {
 }
 
 export function descriptorFor(tool: ToolView): CommandDescriptor {
-  return COMMAND_DESCRIPTORS[toolCommand(tool)];
+  return commandDescriptor(toolCommand(tool));
+}
+
+export function commandDescriptor(command: ToolCommand): CommandDescriptor {
+  return COMMAND_DESCRIPTORS[command];
 }
 
 export function safeHttpUrl(raw: string): string | null {

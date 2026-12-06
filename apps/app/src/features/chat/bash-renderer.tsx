@@ -1,10 +1,12 @@
 import { plural, t } from "@lingui/core/macro";
 import { Trans } from "@lingui/react/macro";
+import { titleFromPath } from "@meridian/contracts";
 import type { BashFileChange } from "@meridian/contracts/threads";
 import {
   bashFailed,
   bashResult,
   stringInput,
+  type ToolCommand,
   type ToolView,
   toolInputObject,
 } from "@meridian/thread-client";
@@ -12,9 +14,9 @@ import { AlertCircle, FilePlus2, Folder, FolderInput, PenLine, Trash2 } from "lu
 import { cn } from "@/lib/utils";
 import { ExpandableProse } from "./ClippedExpand";
 import { CommandTitle } from "./CommandTitle";
-import { descriptorFor, toolActivityPhrase } from "./command-descriptor";
+import { commandDescriptor, descriptorFor, toolActivityPhrase } from "./command-descriptor";
 import { DocumentName } from "./DocumentName";
-import { documentDisplayName } from "./document-display-name";
+import { describeModelMove } from "./document-display-name";
 import { failureText } from "./tool-failure";
 import type { ToolRenderer } from "./tool-renderers";
 
@@ -65,26 +67,20 @@ function bashFilesCue(files: readonly BashFileChange[]): string | null {
   });
 }
 
-function failedChangeLine(file: BashFileChange): string {
-  const name = documentDisplayName(file.path);
-  switch (file.change) {
-    case "edited":
-      return t`Couldn't save ${name}`;
-    case "created":
-    case "folder":
-      return t`Couldn't create ${name}`;
-    case "moved": {
-      const from = documentDisplayName(file.from ?? file.path);
-      return t`Couldn't move ${from}`;
-    }
-    case "deleted":
-      return t`Couldn't delete ${name}`;
-  }
-}
+const CHANGE_COMMAND = {
+  edited: "edit",
+  created: "create",
+  folder: "create",
+  moved: "move",
+  deleted: "delete",
+} as const satisfies Record<BashFileChange["change"], ToolCommand>;
+
+// A shell path is a literal name: `#` and `?` are part of it, not an href suffix to cut.
+const fileName = (path: string) => titleFromPath(path) ?? path;
 
 function FileChangeIcon({ file }: { file: BashFileChange }) {
   if (file.failed) {
-    return <AlertCircle className="size-3 shrink-0 self-center text-destructive" aria-hidden />;
+    return <AlertCircle className="mt-1 size-3 shrink-0 self-start text-destructive" aria-hidden />;
   }
   const className = "size-3 shrink-0 self-center text-muted-foreground";
   switch (file.change) {
@@ -102,43 +98,52 @@ function FileChangeIcon({ file }: { file: BashFileChange }) {
 }
 
 function BashFileRow({ file }: { file: BashFileChange }) {
+  const rowClass = "flex min-w-0 items-baseline gap-[var(--chat-space-inline)] py-0.5 text-sm";
   if (file.failed) {
     return (
-      <li className="flex min-w-0 items-baseline gap-[var(--chat-space-inline)] py-0.5 text-sm text-destructive">
+      <li className={rowClass}>
         <FileChangeIcon file={file} />
-        <span className="min-w-0 truncate">{failedChangeLine(file)}</span>
+        <span className="min-w-0 break-words">
+          <span className="text-destructive">
+            {commandDescriptor(CHANGE_COMMAND[file.change]).failureVerb()}{" "}
+            {fileName(file.from ?? file.path)}
+          </span>{" "}
+          <span className="text-muted-foreground">({file.failed})</span>
+        </span>
       </li>
     );
   }
+  const verbClass = "min-w-0 shrink truncate text-muted-foreground";
   return (
-    <li className="flex min-w-0 items-baseline gap-[var(--chat-space-inline)] py-0.5 text-sm">
+    <li className={rowClass}>
       <FileChangeIcon file={file} />
       {file.change === "edited" ? (
         <>
-          <span className="shrink-0 text-muted-foreground">{t`Edited`}</span>
-          <DocumentName path={file.path} />
+          <span className={verbClass}>{t`Edited`}</span>
+          <DocumentName path={file.path} name={fileName(file.path)} />
         </>
       ) : file.change === "created" ? (
         <>
-          <span className="shrink-0 text-muted-foreground">{t`Created`}</span>
-          <DocumentName path={file.path} />
+          <span className={verbClass}>{t`Created`}</span>
+          <DocumentName path={file.path} name={fileName(file.path)} />
         </>
       ) : file.change === "folder" ? (
         <>
-          <span className="shrink-0 text-muted-foreground">{t`Created folder`}</span>
-          <span className="min-w-0 truncate text-foreground">{documentDisplayName(file.path)}</span>
+          <span className={verbClass}>{t`Created folder`}</span>
+          <span className="min-w-0 truncate text-foreground">{fileName(file.path)}</span>
         </>
       ) : file.change === "moved" ? (
         <>
-          <span className="shrink-0 text-muted-foreground">
-            {t`Moved ${documentDisplayName(file.from ?? file.path)} to`}
-          </span>
-          <DocumentName path={file.path} />
+          <span className={verbClass}>{t`Moved ${fileName(file.from ?? file.path)} to`}</span>
+          <DocumentName
+            path={file.path}
+            name={describeModelMove(file.from ?? file.path, file.path).place}
+          />
         </>
       ) : (
         <>
-          <span className="shrink-0 text-muted-foreground">{t`Deleted`}</span>
-          <span className="min-w-0 truncate text-foreground">{documentDisplayName(file.path)}</span>
+          <span className={verbClass}>{t`Deleted`}</span>
+          <span className="min-w-0 truncate text-foreground">{fileName(file.path)}</span>
         </>
       )}
     </li>
