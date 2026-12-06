@@ -20,8 +20,7 @@ port.on("message", (reply: TreeReply) => {
   const waiter = pending.get(reply.id);
   if (!waiter) return;
   pending.delete(reply.id);
-  if ("error" in reply)
-    waiter.reject(Object.assign(new Error(reply.error.message), { code: reply.error.code }));
+  if ("error" in reply) waiter.reject(Object.assign(new Error(), reply.error));
   else waiter.resolve(reply.value);
 });
 

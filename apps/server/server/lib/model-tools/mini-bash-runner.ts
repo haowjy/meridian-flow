@@ -3,7 +3,6 @@ import type { BashRun, BashRunner, FlowTree } from "./mini-bash-fs.js";
 import type { BashWorkerData, TreeCall, TreeReply, WorkerMessage } from "./mini-bash-worker.js";
 
 const MAX_CONCURRENT = 8;
-const METHODS = new Set<string>(["stat", "list", "read", "denial", "sameList"]);
 const NOTHING_RAN: BashRun = {
   run: { exitCode: 0, stdout: "", stderr: "" },
   plan: { steps: [], writes: [], deletes: [] },
@@ -110,8 +109,7 @@ function runInWorker(
     worker.on("message", (message: WorkerMessage) => {
       if (over) return;
       if (message.type === "done") end({ result: message.result });
-      else if (message.type === "call" && METHODS.has(message.method)) void answer(message);
-      else end({ error: new Error("the bash worker sent a malformed message") });
+      else void answer(message);
     });
     worker.on("error", (error) =>
       end({ error: error instanceof Error ? error : new Error(String(error)) }),

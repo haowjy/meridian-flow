@@ -89,7 +89,8 @@ on the shared Node server each call runs in a fresh worker
 `postMessage`. The deadline and Stop `terminate()` the worker and drop what it
 staged: a timed-out command returns exit 124, a stopped one `bash was stopped.`
 `BashRunner` is the seam because a host that already isolates one project (a
-Durable Object) can call `runMiniBash` in-process; keep `mini-bash-fs.ts`
+Durable Object) can call `runMiniBash` in-process, but must then own the
+deadline and Stop itself and drop the plan on either; keep `mini-bash-fs.ts`
 Node-free.
 
 ## Web tools
