@@ -15,29 +15,29 @@ msgstr ""
 
 #. js-lingui-explicit-id
 #: src/features/chat/subagent/DeliveryEventRows.tsx
-msgid "finished"
-msgstr "已完成"
+#~ msgid "finished"
+#~ msgstr "已完成"
 
 #. js-lingui-explicit-id
 #: src/features/chat/subagent/DeliveryEventRows.tsx
-msgid "stopped"
-msgstr "已停止"
+#~ msgid "stopped"
+#~ msgstr "已停止"
 
 #. js-lingui-explicit-id
 #: src/features/chat/subagent/display.ts
-msgid "Background task"
-msgstr "后台任务"
+#~ msgid "Background task"
+#~ msgstr "后台任务"
 
-#. js-lingui-explicit-id
 #. placeholder {0}: subagentMarkName(agent)
+#. js-lingui-explicit-id
 #: src/features/chat/subagent/display.ts
-msgid "Waiting on {0}"
-msgstr "正在等待 {0}"
+#~ msgid "Waiting on {0}"
+#~ msgstr "正在等待 {0}"
 
 #. js-lingui-explicit-id
 #: src/features/chat/subagent/display.ts
-msgid "Reporting back…"
-msgstr "正在汇报…"
+#~ msgid "Reporting back…"
+#~ msgstr "正在汇报…"
 
 #. js-lingui-explicit-id
 #: src/features/chat/work-receipt-copy.ts
@@ -270,8 +270,8 @@ msgstr "{0, plural, one {已撤销 # 个包中的更新。} other {已撤销 # �
 
 #. placeholder {0}: list( entries.map( ({ name, outcome }) => `${name} ${outcome === "succeeded" ? i18n._("finished") : i18n._("stopped")}`, ), )
 #: src/features/chat/subagent/DeliveryEventRows.tsx
-msgid "{0}"
-msgstr "{0}"
+#~ msgid "{0}"
+#~ msgstr "{0}"
 
 #. placeholder {0}: names.length
 #: src/features/chat/subagent/DeliveryEventRows.tsx
@@ -434,8 +434,8 @@ msgid "{days, plural, one {Deleted forever in # day.} other {Deleted forever in 
 msgstr "{days, plural, one {将在 # 天后永久删除。} other {将在 # 天后永久删除。}}"
 
 #: src/lib/date-groups.ts
-msgid "{days}d ago"
-msgstr "{days} 天前"
+#~ msgid "{days}d ago"
+#~ msgstr "{days} 天前"
 
 #: src/features/chat/tool-result-preview.ts
 #: src/features/home/ProjectLibrary.tsx
@@ -475,8 +475,8 @@ msgid "{hours, plural, one {# hour ago} other {# hours ago}}"
 msgstr "{hours, plural, one {# 小时前} other {# 小时前}}"
 
 #: src/lib/date-groups.ts
-msgid "{hours}h ago"
-msgstr "{hours} 小时前"
+#~ msgid "{hours}h ago"
+#~ msgstr "{hours} 小时前"
 
 #: src/features/agents/findings.ts
 msgid "{key} isn't a known key, so it has no effect"
@@ -503,8 +503,8 @@ msgid "{minutes} min ago"
 msgstr "{minutes} 分钟前"
 
 #: src/lib/date-groups.ts
-msgid "{minutes}m ago"
-msgstr "{minutes} 分钟前"
+#~ msgid "{minutes}m ago"
+#~ msgstr "{minutes} 分钟前"
 
 #: src/features/project/context/ContextEntryActions.tsx
 msgid "{n, plural, one {Copy # file to…} other {Copy # files to…}}"
@@ -590,6 +590,10 @@ msgstr "{name} 已删除。"
 msgid "{name} discarded."
 msgstr "{name} 已放弃。"
 
+#: src/features/chat/subagent/DeliveryEventRows.tsx
+msgid "{name} finished"
+msgstr ""
+
 #: src/features/project/work/WorkCommandFailureRow.tsx
 msgid "{name} is gone from Trash."
 msgstr "{name} 已从回收站清除。"
@@ -617,6 +621,10 @@ msgstr "{name} 已被移除"
 #: src/features/editor/surfaces/objects/ObjectLightbox.tsx
 msgid "{name} source"
 msgstr "{name} 来源"
+
+#: src/features/chat/subagent/DeliveryEventRows.tsx
+msgid "{name} stopped"
+msgstr ""
 
 #: src/features/chat/tool-failure.tsx
 msgid "{name} unreachable"
@@ -678,6 +686,14 @@ msgstr "{pendingCount, plural, other {# 项待审阅更改}}"
 #: src/features/draft-review/ReviewStepper.tsx
 msgid "{position} of {count}"
 msgstr "{position} / {count}"
+
+#: src/features/billing/BillingPage.tsx
+msgid "{price} / month"
+msgstr ""
+
+#: src/features/billing/BillingPage.tsx
+msgid "{price} / year"
+msgstr ""
 
 #: src/features/draft-review/skipped-space-labels.ts
 msgid "{readOnly, plural, one {# read-only Space skipped} other {# read-only Spaces skipped}}"
@@ -1361,6 +1377,10 @@ msgstr "返回"
 msgid "Back from {0}"
 msgstr "从 {0} 返回"
 
+#: src/routes/login.tsx
+msgid "Back home"
+msgstr ""
+
 #: src/features/editor/SyncStatus.tsx
 msgid "Back online (all changes saved)"
 msgstr "已恢复连接（所有更改已保存）"
@@ -1376,6 +1396,10 @@ msgstr "返回所有工作项"
 #: src/features/billing/BillingPage.tsx
 msgid "Back to workspace"
 msgstr "返回工作区"
+
+#: src/features/chat/subagent/display.ts
+msgid "Background task"
+msgstr ""
 
 #: src/features/chat/SubagentHeader.tsx
 msgid "Background tasks"
@@ -1408,6 +1432,10 @@ msgstr "介于 {0} 与 {1} 之间。"
 #: src/features/public-outputs/RoleplayPlayer.tsx
 msgid "Billing"
 msgstr "计费"
+
+#: src/features/billing/BillingPage.tsx
+msgid "Billing adjustment"
+msgstr ""
 
 #. placeholder {0}: range[0]
 #: src/features/chat/command-descriptor.ts
@@ -1483,6 +1511,10 @@ msgstr "导出包文件"
 #: src/features/billing/ExtraUsagePicker.tsx
 msgid "Buy extra credits"
 msgstr "购买额外额度"
+
+#: src/routes/login.tsx
+msgid "By continuing you agree to the <0>Terms</0> and <1>Privacy Policy</1>."
+msgstr ""
 
 #: src/features/chat/AssistantTurnActions.tsx
 msgid "Cache hit"
@@ -1789,6 +1821,10 @@ msgstr "对话已删除"
 msgid "Chat stopped"
 msgstr "对话已停止"
 
+#: src/features/chat/TurnList.tsx
+msgid "Chat turns"
+msgstr ""
+
 #: src/features/chat/chat-card-copy.ts
 msgid "Chat unavailable"
 msgstr "对话不可用"
@@ -2084,6 +2120,10 @@ msgstr "目录"
 #: src/features/agents/AgentImportDialog.tsx
 msgid "Continue"
 msgstr "继续"
+
+#: src/routes/login.tsx
+msgid "Continue to sign in"
+msgstr ""
 
 #: src/features/import/ImportPanel.tsx
 msgid "Continue…"
@@ -3572,6 +3612,7 @@ msgstr "提取出的空间访问权限"
 msgid "Extracting…"
 msgstr "正在提取…"
 
+#: src/features/chat/ActivityRow.tsx
 #: src/features/chat/SpawnReportCard.tsx
 #: src/features/chat/subagent/SubagentMark.tsx
 msgid "Failed"
@@ -3776,6 +3817,10 @@ msgstr "来自 {label}"
 msgid "From {senderName}: "
 msgstr "来自 {senderName}："
 
+#: src/routes/login.tsx
+msgid "Get the story out of your head and onto the page."
+msgstr ""
+
 #: src/features/agents/agent-import-store.ts
 msgid "GitHub has no repository at that address."
 msgstr "该地址处没有 GitHub 仓库。"
@@ -3873,6 +3918,10 @@ msgstr "隐藏来源"
 #: src/features/agents/AgentPicker.tsx
 msgid "High"
 msgstr "高"
+
+#: src/features/billing/BillingPage.tsx
+msgid "Higher monthly credits for long drafting days."
+msgstr ""
 
 #: src/features/chat/composer/placeholders.ts
 msgid "Hold on…"
@@ -4124,8 +4173,7 @@ msgstr "正在加入…"
 msgid "Jump to in chat"
 msgstr "跳转到聊天中的位置"
 
-#: src/features/connections/connection-status.ts
-#: src/lib/date-groups.ts
+#: src/lib/relative-time.ts
 msgid "just now"
 msgstr "刚刚"
 
@@ -4606,6 +4654,14 @@ msgstr "{0} 的模型"
 #: src/features/agents/definition/AgentModelsField.tsx
 msgid "Models"
 msgstr "模型"
+
+#: src/features/billing/BillingPage.tsx
+msgid "Monthly credits"
+msgstr ""
+
+#: src/features/billing/BillingPage.tsx
+msgid "Monthly credits for steady serial drafting."
+msgstr ""
 
 #: src/features/editor/chrome/OverlayIconRow.tsx
 #: src/features/editor/surfaces/objects/CodeBlockChips.tsx
@@ -5264,6 +5320,10 @@ msgstr "没有可撤销的操作。"
 msgid "Nothing uploaded yet. Choose {name} again so your browser can finish reading it."
 msgstr "尚未上传任何内容。请重新选择 {name}，以便浏览器完成读取。"
 
+#: src/lib/relative-time.ts
+msgid "now"
+msgstr ""
+
 #: src/features/agents/SavedDiffDialog.tsx
 msgid "Now"
 msgstr "现在"
@@ -5673,6 +5733,10 @@ msgstr "带 RSS 的文章站点"
 msgid "Preferences"
 msgstr "偏好设置"
 
+#: src/features/billing/BillingPage.tsx
+msgid "Premium"
+msgstr ""
+
 #: src/features/draft-review/ReviewStepper.tsx
 msgid "Previous change"
 msgstr "上一项更改"
@@ -5926,6 +5990,10 @@ msgstr "引用文件"
 msgid "Refresh"
 msgstr "刷新"
 
+#: src/features/billing/BillingPage.tsx
+msgid "Refund"
+msgstr ""
+
 #: src/features/chat/tool-failure.tsx
 msgid "Refused"
 msgstr "已拒绝"
@@ -6139,6 +6207,10 @@ msgstr "回复 {0}"
 #: src/features/chat/SpawnReportCard.tsx
 msgid "Report is unavailable"
 msgstr "报告不可用"
+
+#: src/features/chat/subagent/display.ts
+msgid "Reporting back…"
+msgstr ""
 
 #. placeholder {0}: importInfo.requiredBy.join(", ")
 #. placeholder {0}: requiredBy.join(", ")
@@ -6855,6 +6927,10 @@ msgstr "侧栏草稿"
 msgid "Sidebar sections"
 msgstr "侧栏分区"
 
+#: src/routes/login.tsx
+msgid "Sign in to keep writing where you left off."
+msgstr ""
+
 #: src/features/public-outputs/RoleplayPlayer.tsx
 msgid "Sign in to play"
 msgstr "登录后开始游玩"
@@ -7006,6 +7082,10 @@ msgstr "拆分单元格"
 #: src/features/chat/chat-upload-display.ts
 msgid "Spreadsheet data"
 msgstr "电子表格数据"
+
+#: src/features/billing/BillingPage.tsx
+msgid "Standard"
+msgstr ""
 
 #: src/features/project/work/WorkCollection.tsx
 msgid "Start a Work"
@@ -8093,6 +8173,10 @@ msgstr "未命名草稿"
 msgid "Untitled space"
 msgstr "未命名空间"
 
+#: src/features/project/data/project-thread-groups.ts
+msgid "Untitled work"
+msgstr ""
+
 #: src/features/agents/UpdateResult.tsx
 msgid "Up to date"
 msgstr "已是最新"
@@ -8348,6 +8432,10 @@ msgstr "正在已删除的工作项中等待审阅。恢复该工作项即可审
 msgid "Waiting for your review"
 msgstr "等待你审阅"
 
+#: src/features/chat/subagent/display.ts
+msgid "Waiting on {name}"
+msgstr ""
+
 #: src/features/import/import-presentation.ts
 msgid "Waiting to organize {name}"
 msgstr "等待整理 {name}"
@@ -8384,6 +8472,10 @@ msgstr "网页搜索当前不可用。"
 #: src/features/outputs/output-labels.ts
 msgid "Web serial"
 msgstr "网络连载"
+
+#: src/routes/login.tsx
+msgid "Welcome back"
+msgstr ""
 
 #: src/features/project/work/ManageWorksDialog.tsx
 msgid "What are you working on?"
