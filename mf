@@ -1,5 +1,7 @@
 #!/bin/sh
 # Local dev CLI for this worktree's running stack. Usage: ./mf  (see tools/mf)
 root="$(cd "$(dirname "$0")" && pwd)"
-command -v bun >/dev/null || { echo "bun not found; run mise install (see DEVELOPMENT.md)" >&2; exit 127; }
-exec bun "$root/tools/mf/src/main.ts" "$@"
+command -v node >/dev/null || { echo "node not found; run mise install (see DEVELOPMENT.md)" >&2; exit 127; }
+loader="$root/node_modules/tsx/dist/loader.mjs"
+[ -f "$loader" ] || { echo "dependencies not installed; run pnpm install (see DEVELOPMENT.md)" >&2; exit 127; }
+exec node --import "$loader" "$root/tools/mf/src/main.ts" "$@"

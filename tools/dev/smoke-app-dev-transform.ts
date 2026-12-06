@@ -1,4 +1,4 @@
-#!/usr/bin/env bun
+#!/usr/bin/env -S node --import tsx
 
 import { APP_BOOT_ROUTES } from "./lib/app-boot-contract";
 import { reserveEphemeralPort, runAppBootSmoke } from "./lib/app-boot-smoke";

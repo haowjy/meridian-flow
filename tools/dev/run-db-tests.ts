@@ -1,4 +1,4 @@
-#!/usr/bin/env bun
+#!/usr/bin/env -S node --import tsx
 import { fork, spawn } from "node:child_process";
 import { closeSync, mkdirSync, openSync } from "node:fs";
 import { join } from "node:path";
@@ -86,7 +86,7 @@ async function main(): Promise<void> {
       console.log(`DB tests: created owned database ${targetDb}.`);
       const migrationExit = await run(
         repoRoot,
-        ["exec", "bun", "tools/dev/migrate-db.ts", "--managed-test-database"],
+        ["exec", "node", "--import", "tsx", "tools/dev/migrate-db.ts", "--managed-test-database"],
         databaseUrl,
       );
       if (migrationExit !== 0)

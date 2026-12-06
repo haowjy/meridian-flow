@@ -10,7 +10,7 @@
     "preview": "nitro preview",
     "typecheck": "tsc --noEmit -p tsconfig.json",
     "test": "vitest run --passWithNoTests --config vitest.config.ts",
-    "smoke:thread-runtime": "tsx scripts/thread-runtime-smoke.ts"
+    "smoke:thread-runtime": "node --import tsx scripts/thread-runtime-smoke.ts"
   },
   "dependencies": {
     "@aws-sdk/client-s3": "^3.1179.0",

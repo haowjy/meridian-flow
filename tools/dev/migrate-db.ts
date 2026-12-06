@@ -1,4 +1,4 @@
-#!/usr/bin/env bun
+#!/usr/bin/env -S node --import tsx
 import path from "node:path";
 import { formatMigrationFailure, runMigrations } from "@meridian/database/migration-runner";
 import { devBaselineHint } from "./lib/dev-db";

@@ -4,7 +4,9 @@
 # and `exec` leaves no wrapper process, so Ctrl-C reaches psql itself.
 set -euo pipefail
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
-command -v bun >/dev/null || { echo "bun not found; run mise install (see DEVELOPMENT.md)" >&2; exit 127; }
-connection="$(cd "$root" && bun tools/dev/psql-env.ts)"
+command -v node >/dev/null || { echo "node not found; run mise install (see DEVELOPMENT.md)" >&2; exit 127; }
+loader="$root/node_modules/tsx/dist/loader.mjs"
+[[ -f "$loader" ]] || { echo "dependencies not installed; run pnpm install (see DEVELOPMENT.md)" >&2; exit 127; }
+connection="$(cd "$root" && node --import "$loader" tools/dev/psql-env.ts)"
 eval "$connection"
 exec psql "$@"

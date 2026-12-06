@@ -1,4 +1,4 @@
-#!/usr/bin/env bun
+#!/usr/bin/env -S node --import tsx
 import { spawn } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
@@ -190,17 +190,21 @@ process.on("SIGUSR2", () => {
   );
 });
 
-if (process.argv.includes("--tailscale")) {
-  try {
-    tailnetHost = readTailnetHost();
-    // The record names the tailnet host before any route exists, so a stack that dies at any later point still has its routes removed by `pnpm dev --stop`
-    publish();
-    publishOnTailnet(tailnetHost, browserPorts({ ports, www }));
-  } catch (error) {
-    await shutdown(errorText(error), 1);
+async function main(): Promise<void> {
+  if (process.argv.includes("--tailscale")) {
+    try {
+      tailnetHost = readTailnetHost();
+      // The record names the tailnet host before any route exists, so a stack that dies at any later point still has its routes removed by `pnpm dev --stop`
+      publish();
+      publishOnTailnet(tailnetHost, browserPorts({ ports, www }));
+    } catch (error) {
+      await shutdown(errorText(error), 1);
+    }
+    log(`published on the tailnet as ${tailnetHost}`);
   }
-  log(`published on the tailnet as ${tailnetHost}`);
+  log(`starting ${services.map((service) => `${service.name}:${ports[service.name]}`).join(" ")}`);
+  startServices();
+  watch();
 }
-log(`starting ${services.map((service) => `${service.name}:${ports[service.name]}`).join(" ")}`);
-startServices();
-watch();
+
+void main();

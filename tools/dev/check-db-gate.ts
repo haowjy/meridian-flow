@@ -1,4 +1,4 @@
-#!/usr/bin/env bun
+#!/usr/bin/env -S node --import tsx
 
 import { type ChildProcess, spawn, spawnSync } from "node:child_process";
 import { relative } from "node:path";

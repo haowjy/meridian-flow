@@ -1,4 +1,4 @@
-#!/usr/bin/env bun
+#!/usr/bin/env -S node --import tsx
 import { stdin as input, stdout as output } from "node:process";
 import readline from "node:readline/promises";
 import { formatPgError, parseTargetDatabase, resetSchemaForUrl } from "./lib/dev-db";

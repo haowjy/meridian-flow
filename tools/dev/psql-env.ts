@@ -1,4 +1,4 @@
-#!/usr/bin/env bun
+#!/usr/bin/env -S node --import tsx
 // Connection details go in psql's environment, never its argv, so `ps` and psql's own errors cannot show the password
 import { applyDevEnvToProcess } from "./lib/dev-env";
 

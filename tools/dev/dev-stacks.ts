@@ -1,4 +1,4 @@
-#!/usr/bin/env bun
+#!/usr/bin/env -S node --import tsx
 import { listCheckoutPaths } from "./lib/checkout";
 import { resolveCurrentRepoRoot } from "./lib/dev-env";
 import { processTree, runningStack } from "./lib/dev-stack";

@@ -27,9 +27,9 @@ Local tooling, not an application dependency. See [dev contracts](.context/CONTE
   PID start time. Don't stop a stack you didn't start. Store no secrets in
   the record.
 - Keep checkout, stack, port and tailnet helpers free of import-time side
-  effects and non-Node runtime dependencies. Bun runs tooling; code that
-  runs app or server modules stays on Node (including Nitro, Vite and the
-  shared DB server's children).
+  effects and non-Node runtime dependencies. Everything runs on Node
+  (tooling via `node --import tsx`, plus Nitro, Vite and the shared DB
+  server's children).
 - Keep one route ownership inventory in the app launcher. Dev proxies
   preserve the original Host for sign-in.
 

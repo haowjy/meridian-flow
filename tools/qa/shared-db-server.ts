@@ -8,7 +8,7 @@ import { browserUrl, loopbackOrigin, resolveDevPorts } from "../dev/lib/dev-port
 
 const SERVE_CHILD = resolve(import.meta.dirname, "shared-db-serve.mjs");
 const USAGE =
-  "usage: bun tools/qa/shared-db-server.ts <database-url> <app-port>  (the server takes <app-port>+1)";
+  "usage: node --import tsx tools/qa/shared-db-server.ts <database-url> <app-port>  (the server takes <app-port>+1)";
 
 const repoRoot = resolveCurrentRepoRoot(import.meta.dirname);
 
