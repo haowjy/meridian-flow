@@ -14,11 +14,11 @@ import type { AgentRevisionStore } from "../../ports/agent-revision-store.js";
 import type { FetchBudget, FetchedTree, PackageFetcher } from "../../ports/package-fetcher.js";
 import { sourceDigest } from "../compile-package.js";
 import { createFetchBudget } from "../fetch-budget.js";
-import { MARS_VERSION } from "../mars.js";
 import { folderOf } from "../package-levels.js";
 import type { PackageSaver } from "../save-packages.js";
 import { fetchForImport } from "./fetch-import.js";
 import { baselineReader, UPSTREAM_COORDINATE } from "./import-baseline.js";
+import { IMPORT_TRANSLATOR } from "./import-files.js";
 import { IMPORT_RECORD_PATH, type ImportRecord, writeImportRecord } from "./import-record.js";
 import { importSource } from "./import-source.js";
 import { destination, levelImports } from "./level-imports.js";
@@ -116,7 +116,7 @@ export function createPackageImporter(deps: {
         commit: tree.commit,
         subpath: source.subpath,
         content: source.plugin?.content,
-        translator: MARS_VERSION,
+        translator: IMPORT_TRANSLATOR,
       },
     };
     const loadBaseline = baselineReader(store);
@@ -188,7 +188,7 @@ export function createPackageImporter(deps: {
               commit,
               subpath: row.subpath,
               content: resolvedContent(row),
-              translator: MARS_VERSION,
+              translator: IMPORT_TRANSLATOR,
             },
           },
           title,

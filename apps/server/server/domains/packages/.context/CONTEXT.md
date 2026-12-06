@@ -86,7 +86,10 @@ definitions that chats can bind. See [Agent definitions and availability][defini
   Update compares the upstream baseline, new upstream and Live, preserving
   local edits and deletions. Without a baseline it only adds missing files
   and can't offer Undo. A no-longer-needed dependency loses its record
-  and untouched files, not the writer's files.
+  and untouched files, not the writer's files. Folders left empty by its
+  deletions go with them. The record's `translator` names the Mars version
+  and Flow's file rule (`IMPORT_TRANSLATOR`): bump it when the import file
+  map changes, so Update re-translates a pinned import at the same commit.
 - Prepare new rooms before taking the level key, then recheck relevant
   placement and dependency facts. Graph edits replan; typing doesn't.
   Undo a complete group or none. Record what Update actually changed so
