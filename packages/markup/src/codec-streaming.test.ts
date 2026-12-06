@@ -51,7 +51,7 @@ const fixtures = [
 ] as const;
 
 const codec = markdownCodec({ schema });
-const ineffectiveRepairFixtures = ["[x](a_*foo", "[x](a__foo", "[x](a\\~~foo", "a_\\`foo"] as const;
+const ineffectiveRepairFixtures = ["[x](a__foo", "[x](a\\~~foo", "a_\\`foo"] as const;
 const openMermaid = "```mermaid\ngraph TD; A-->B\n";
 const tableThenBold = "| a | b |\n| - | - |\n| c\\\n d | e |\n\n**bold";
 
@@ -62,6 +62,7 @@ it("keeps every streaming parse confined to the canonical last block", () => {
     "\te\n1.\n\n--",
     "[**x**][q]\n\np\n\n> [q]:\n> /url",
     "| a | b |\n| - | - |\n| c\\\n d | e |\n\n[q]: /url\n\np\n\nlast\n\n[**x**][q]",
+    "[x](a_*foo",
     ...ineffectiveRepairFixtures,
     openMermaid,
     tableThenBold,
