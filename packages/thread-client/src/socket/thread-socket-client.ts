@@ -12,7 +12,7 @@ import {
   parseWsServerMessage,
 } from "@meridian/contracts/protocol";
 import type { ServerProtocol } from "@meridian/contracts/release";
-
+import { systemTimers, type Timers } from "../timers";
 import { dispatchWsServerMessage } from "./dispatch-ws-server-message";
 import { SocketLifecycleController, type SocketLifecycleOptions } from "./socket-lifecycle";
 import type {
@@ -24,7 +24,7 @@ import type {
   ThreadTransportSubscribeOptions,
 } from "./thread-transport";
 import { DEFAULT_WS_ASK_ANSWER_DEADLINE_MS } from "./ws-thread-socket-utils";
-import { type SubscriptionTimers, WsThreadSubscriptionRegistry } from "./ws-thread-subscription";
+import { WsThreadSubscriptionRegistry } from "./ws-thread-subscription";
 
 export type ThreadSocketClientOptions = SocketLifecycleOptions & {
   url: () => string;
@@ -32,7 +32,7 @@ export type ThreadSocketClientOptions = SocketLifecycleOptions & {
   onServer?: (seen: { release: string; protocol: ServerProtocol | undefined }) => void;
   toError: (error: MeridianError) => Error;
   cancelTurn: (threadId: string, turnId: string) => Promise<CancelTurnResponse>;
-  timers?: SubscriptionTimers;
+  timers?: Timers;
 };
 
 export class ThreadSocketClient implements ThreadTransport {
@@ -59,7 +59,7 @@ export class ThreadSocketClient implements ThreadTransport {
       connectionFailure: () => this.connectionFailure,
       nextRequestId: () => this.nextRequestId(),
       send: (message) => this.send(message),
-      ...(options.timers ? { timers: options.timers } : {}),
+      timers: options.timers ?? systemTimers,
     });
     this.socket = new SocketLifecycleController(
       {

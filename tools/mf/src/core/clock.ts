@@ -1,8 +1,6 @@
-export type Clock = {
-  now(): number;
-  setTimeout(fn: () => void, ms: number): ReturnType<typeof setTimeout>;
-  clearTimeout(timer: ReturnType<typeof setTimeout>): void;
-};
+import type { Timers } from "@meridian/thread-client";
+
+export type Clock = Timers & { now(): number };
 
 export const systemClock: Clock = {
   now: () => Date.now(),
