@@ -4,10 +4,10 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "dev": "NODE_ENV=development NODE_OPTIONS=\"$NODE_OPTIONS --import ./scripts/dev-request-timeout.mjs\" nitro dev",
-    "build": "nitro build",
-    "start": "NODE_ENV=production node .output/server/index.mjs",
-    "preview": "nitro preview",
+    "dev": "NODE_ENV=development bun --bun nitro dev",
+    "build": "bun --bun nitro build",
+    "start": "NODE_ENV=production bun .output/server/index.mjs",
+    "preview": "bun --bun nitro preview",
     "typecheck": "tsc --noEmit -p tsconfig.json",
     "test": "vitest run --passWithNoTests --config vitest.config.ts",
     "smoke:thread-runtime": "tsx scripts/thread-runtime-smoke.ts"
@@ -30,6 +30,7 @@
     "@sanity/diff-match-patch": "^3.2.1",
     "@t3-oss/env-core": "^0.13.11",
     "@workos/authkit-session": "^0.9.1",
+    "amaro": "1.3.0",
     "busboy": "^1.6.0",
     "drizzle-orm": "catalog:",
     "fflate": "^0.8.3",

@@ -1,3 +1,16 @@
+diff --git a/dist/_dev.mjs b/dist/_dev.mjs
+index 704968f9df7f746c8f801e5be150454fbf961b3a..b65e9eda9cc6cca120f328cf91dfb0f24991b919 100644
+--- a/dist/_dev.mjs
++++ b/dist/_dev.mjs
+@@ -1274,6 +1274,8 @@ var DevServer = class DevServer extends NitroDevApp {
+ 			...opts,
+ 			fetch: this.fetch,
+ 			gracefulShutdown: false,
++			// This listener only proxies to the dev worker, whose own server options decide when a quiet request times out.
++			bun: { idleTimeout: 0, ...opts?.bun },
+ 			plugins: [...opts?.plugins || [], webSocketPlugin(this.resolveWebSocketHooks)]
+ 		});
+ 		this.#listeners.push(server);
 diff --git a/dist/_dev2.mjs b/dist/_dev2.mjs
 index 5519d147ee922c064c6317d27aa06d21861247dd..01bd255fed38d7256d90c23fc829a1e7d3a09d63 100644
 --- a/dist/_dev2.mjs

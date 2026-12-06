@@ -52,6 +52,12 @@ otherwise interrupt live replies. Move the exclusion if the dev log root moves.
 After editing [`nitro.config.ts`](../nitro.config.ts) under `nitro dev`, restart the stack; the dev
 process can stay up while its listener disappears.
 
+The server runs on Bun (Nitro's `bun` preset). Bun.serve closes a connection
+after 10 quiet seconds even mid-response, so [`server.ts`](../server.ts) turns the
+idle timeout off for the built server and the dev worker, and the Nitro patch does
+the same for the `nitro dev` listener. Without both, the debug SSE stream (25 s
+heartbeat) and any handler quiet for 10 s get cut.
+
 Trace the whole `loro-crdt` package: the Node build uses a dynamic path for a
 WASM snippet that the tracer cannot follow. Until the tracer can narrow this
 safely, the extra builds are cheaper than a broken production boot.

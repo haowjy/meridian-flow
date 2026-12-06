@@ -77,7 +77,7 @@ async function launch(): Promise<void> {
     ["server", appPort + 1],
     ["app", appPort],
   ] as const) {
-    const child = spawn("node", [SERVE_CHILD, mode], {
+    const child = spawn(process.execPath, [SERVE_CHILD, mode], {
       cwd: repoRoot,
       env: { ...env, PORT: String(port) },
       stdio: "inherit",

@@ -1,4 +1,4 @@
-import { stripTypeScriptTypes } from "node:module";
+import { transformSync } from "amaro";
 
 export type PreparedCode =
   | { ok: true; code: string }
@@ -18,17 +18,16 @@ export function prepareScript(source: string): PreparedCode {
   const code = fenced ? `\n${fenced[1]}` : source;
   try {
     // Wrap model scripts and strip types in place so top-level return parses and offsets stay fixed
-    const stripped = stripTypeScriptTypes(`${OPEN}${code}${CLOSE}`, { mode: "strip" });
+    const stripped = transformSync(`${OPEN}${code}${CLOSE}`, { mode: "strip-only" }).code;
     return { ok: true, code: stripped.slice(OPEN.length, stripped.length - CLOSE.length) };
   } catch (cause) {
-    const error = cause as Error & { code?: string; stack?: string };
-    const line = /^:(\d+)\n/.exec(error.stack ?? "")?.[1];
+    const error = cause as Error & { startLine?: number };
     return {
       ok: false,
       error: {
         name: "SyntaxError",
         message: error.message,
-        ...(line ? { line: Math.min(Number(line), code.split("\n").length) } : {}),
+        ...(error.startLine ? { line: Math.min(error.startLine, code.split("\n").length) } : {}),
       },
     };
   }

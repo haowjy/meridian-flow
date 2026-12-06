@@ -49,7 +49,7 @@ async function serveApp() {
 }
 
 const mode = process.argv[2];
-if (mode !== "server" && mode !== "app") fail("usage: node shared-db-serve.mjs server|app");
+if (mode !== "server" && mode !== "app") fail("usage: bun shared-db-serve.mjs server|app");
 (mode === "server" ? serveServer() : serveApp()).catch((cause) =>
   fail(cause instanceof Error ? (cause.stack ?? cause.message) : String(cause)),
 );

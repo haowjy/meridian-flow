@@ -27,6 +27,7 @@ const bundleWorkerEntries = {
 };
 
 export default defineConfig({
+  preset: "bun",
   scanDirs: ["server"],
   replace: {
     __MERIDIAN_RELEASE__: JSON.stringify(

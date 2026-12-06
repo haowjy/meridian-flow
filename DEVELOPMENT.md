@@ -14,7 +14,7 @@ For `psql`, run `tools/dev/psql [psql args…]`. It targets this checkout's data
 
 ### Toolchain
 
-Node, Bun and Python are pinned in [`.tool-versions`](.tool-versions): Node 26.13.1, Bun 1.4.5, and Python 3.12, which resolves to the newest installed 3.12.x. Bun runs the TypeScript scripts under `tools/` and `./mf`; Vite, Nitro, Vitest and production run on Node. `mise activate` in your shell rc resolves the pins.
+Node, Bun and Python are pinned in [`.tool-versions`](.tool-versions): Node 26.13.1, Bun 1.4.5, and Python 3.12, which resolves to the newest installed 3.12.x. Bun runs the TypeScript scripts under `tools/`, `./mf`, Vite, Nitro and production; Vitest and the `.mjs` checks still run on Node. `mise activate` in your shell rc resolves the pins.
 
 ```bash
 mise install                  # download the pinned versions

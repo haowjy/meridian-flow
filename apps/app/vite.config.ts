@@ -68,7 +68,7 @@ export default defineConfig(({ command, mode, isPreview }) => {
       }),
       viteReact(),
       lingui({ configPath: linguiConfigPath, failOnCompileError: true }),
-      ...(process.env.VITEST ? [] : [nitro()]),
+      ...(process.env.VITEST ? [] : [nitro({ preset: "bun" })]),
     ],
     environments: {
       ssr: {
