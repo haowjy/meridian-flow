@@ -5,7 +5,7 @@ Pass a fixture to `./mf seed <fixture.json> --json` on an owned dev stack. Use
 with the same name; each run creates new chats.
 
 ```sh
-node tools/mf/fixtures/grep-scale.mjs | ./mf seed - --json
+bun tools/mf/fixtures/grep-scale.mjs | ./mf seed - --json
 ```
 
 A fixture's `works` are names of Works to create before its docs and chats.

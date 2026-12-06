@@ -6,4 +6,4 @@ pre-commit:
     typecheck:
       run: pnpm typecheck:staged
     context:
-      run: node tools/ci/check-context.mjs --remind || true
+      run: bun tools/ci/check-context.mjs --remind || true

@@ -1,9 +1,9 @@
-#!/usr/bin/env node
+#!/usr/bin/env bun
 import { execFileSync, spawn } from "node:child_process";
 
 const [target, ...options] = process.argv.slice(2);
 if (!target || options.some((option) => option !== "--staged")) {
-  throw new Error("Usage: node tools/ci/run-nx-target.mjs <target> [--staged]");
+  throw new Error("Usage: bun tools/ci/run-nx-target.mjs <target> [--staged]");
 }
 
 const query = ["nx", "show", "projects", `--withTarget=${target}`, "--json"];

@@ -35,7 +35,7 @@ jobs:
         with:
           bun-version-file: .tool-versions
       - run: pnpm install --frozen-lockfile
-      - run: node tools/ci/run-check-group.mjs static
+      - run: bun tools/ci/run-check-group.mjs static
 
   quality-typecheck:
     name: quality-typecheck
@@ -53,7 +53,7 @@ jobs:
           bun-version-file: .tool-versions
       - run: pnpm install --frozen-lockfile
       # Keep Nx outputs local to this runner; do not restore them across CI runs.
-      - run: node tools/ci/run-check-group.mjs typecheck
+      - run: bun tools/ci/run-check-group.mjs typecheck
 
   # Vitest partitions the same default projects into disjoint file sets.
   quality-test-1:
@@ -75,7 +75,7 @@ jobs:
         with:
           bun-version-file: .tool-versions
       - run: pnpm install --frozen-lockfile
-      - run: node tools/ci/run-check-group.mjs test --shard=1/2
+      - run: bun tools/ci/run-check-group.mjs test --shard=1/2
         env:
           TREE_SEEDS: 300
 
@@ -98,7 +98,7 @@ jobs:
         with:
           bun-version-file: .tool-versions
       - run: pnpm install --frozen-lockfile
-      - run: node tools/ci/run-check-group.mjs test --shard=2/2
+      - run: bun tools/ci/run-check-group.mjs test --shard=2/2
         env:
           TREE_SEEDS: 300
 

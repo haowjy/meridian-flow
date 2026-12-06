@@ -5,9 +5,9 @@
   "sideEffects": false,
   "type": "module",
   "scripts": {
-    "dev": "vite dev",
-    "build": "vite build && tsc --noEmit -p tsconfig.typecheck.json",
-    "preview": "vite preview",
+    "dev": "bun --bun vite dev",
+    "build": "bun --bun vite build && tsc --noEmit -p tsconfig.typecheck.json",
+    "preview": "bun --bun vite preview",
     "typecheck": "tsc --noEmit -p tsconfig.typecheck.json",
     "test": "bun --bun vitest run --passWithNoTests"
   },

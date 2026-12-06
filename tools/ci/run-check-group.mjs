@@ -1,4 +1,4 @@
-#!/usr/bin/env node
+#!/usr/bin/env bun
 import { spawnSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 
@@ -9,7 +9,7 @@ const isolated = ["typecheck", "test"];
 const [group, ...testArgs] = process.argv.slice(2);
 if (!["static", ...isolated].includes(group) || (group !== "test" && testArgs.length > 0)) {
   throw new Error(
-    "Usage: node tools/ci/run-check-group.mjs <static|typecheck|test> [test arguments...]",
+    "Usage: bun tools/ci/run-check-group.mjs <static|typecheck|test> [test arguments...]",
   );
 }
 

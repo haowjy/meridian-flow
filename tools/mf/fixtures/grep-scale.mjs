@@ -1,4 +1,4 @@
-#!/usr/bin/env node
+#!/usr/bin/env bun
 const VOCABULARY = (
   "mountain gate river sword mist cloud dawn dusk temple elder disciple cultivation breath " +
   "pavilion lantern jade ember frost thunder valley bridge scroll formation array talisman " +

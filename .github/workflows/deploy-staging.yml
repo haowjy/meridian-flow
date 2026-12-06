@@ -59,6 +59,9 @@ jobs:
         with:
           node-version: 26.13.1
           cache: pnpm
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version-file: .tool-versions
       - run: pnpm install --frozen-lockfile
       - name: Prerender the landing site
         env:

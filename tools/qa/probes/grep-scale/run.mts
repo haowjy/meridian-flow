@@ -33,7 +33,7 @@ const search = (thread: string, args: Record<string, unknown>) => callTool(threa
 const path = "manuscript/QA search isolation";
 const draftOnly = "Draft-only witness says hello.";
 const generated = JSON.parse(
-  execFileSync("node", ["tools/mf/fixtures/grep-scale.mjs"], {
+  execFileSync("bun", ["tools/mf/fixtures/grep-scale.mjs"], {
     encoding: "utf8",
     maxBuffer: 20 * 1024 * 1024,
   }),
