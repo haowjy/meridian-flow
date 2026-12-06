@@ -51,7 +51,6 @@
   "devDependencies": {
     "@biomejs/biome": "^2.6.10",
     "@informalsystems/quint": "^0.35.0",
-    "@playwright/test": "^1.65.2",
     "@types/node": "catalog:",
     "lefthook": "^2.3.1",
     "nx": "^24.1.1",

@@ -33,10 +33,14 @@ after partial reruns. A failing group does not cancel the others.
 `tools/ci/checks.mjs` is the single check list shared by local `pnpm check`
 (`tools/ci/run-check.mjs`) and the CI partitions (`tools/ci/run-check-group.mjs`).
 `run-check.mjs` runs every check concurrently with buffered output, prints
-per-check timings and any failure logs, and appends `--changed origin/main` to
-unit tests unless `CHECK_FULL=1` is set (which also forces `check:db` to run the
-full DB suite). `run-check-group.mjs` runs one group (`static`, `typecheck`, or
-`test`, always full unit tests); `pnpm lint` runs `node tools/ci/run-check-group.mjs static`.
+per-check timings and any failure logs, and appends each failed check as a JSONL
+line to `${XDG_STATE_HOME:-~/.local/state}/meridian-flow/check-failures.jsonl`
+(outside the repo so the log survives worktree removal; override with
+`CHECK_FAILURE_LOG` or set `CHECK_FAILURE_LOG=0` to disable). It appends
+`--changed origin/main` to unit tests unless `CHECK_FULL=1` is set (which also
+forces `check:db` to run the full DB suite). `run-check-group.mjs` runs one group
+(`static`, `typecheck`, or `test`, always full unit tests); `pnpm lint` runs
+`node tools/ci/run-check-group.mjs static`.
 The test group forwards trailing arguments to Vitest; static and typecheck reject them.
 Each entry names a root `package.json` script, and both runners call it through `pnpm run`.
 `check:db` stays local (exiting immediately on no-change or docs-only diffs); the `db-tests`

@@ -73,6 +73,14 @@ client contracts, stores and server-owned runtime behavior.
 - A list row is one line until it has something to say
   ([copy and feedback][copy-and-feedback]).
 
+## Tests
+
+- Keep a jsdom test only when its failure would mean lost or corrupted writer data, a race,
+  wrong money, wrong access, a broken stored or wire format, or a named bug returning (editor
+  document transforms, `EditorView.lifetime`, account-epoch cache isolation, unsent draft
+  recovery). Do not add mock-heavy hook/component tests that assert spies or call counts;
+  verify UI flows in a real browser with `agent-browser` instead.
+
 Depth: [architecture and contracts](.context/CONTEXT.md),
 [performance traps](.context/frontend-perf.md), and
 [visual conventions](.context/visual-conventions.md).

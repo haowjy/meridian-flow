@@ -1,27 +1,12 @@
 export { asVitestGlob } from "../../tools/ci/vitest-shared";
 
 export const mockedAppTests = [
-  "src/client/account/useAccountSettings.test.tsx",
   "src/client/chat-submissions/deleted-chat.test.ts",
   "src/client/chat-submissions/owner.test.ts",
-  "src/client/query/useThreadSnapshotSync.projection.test.tsx",
-  "src/client/query/useWorks.test.tsx",
   "src/client/stores/thread-store/thread-store.account-epoch.test.tsx",
-  "src/features/billing/useCheckoutReturn.test.tsx",
-  "src/features/chat/derivation/derive-conversation.test.ts",
-  "src/features/chat/derivation/inherited-view.test.ts",
-  "src/features/chat/derivation/useHandoffBrief.test.tsx",
   "src/features/chat/send-project-chat.test.ts",
-  "src/features/chat/thread-controls/useSwitchView.test.tsx",
-  "src/features/chat/thread-controls/useThreadControls.test.tsx",
-  "src/features/chat/useReplyRetry.test.tsx",
   "src/features/editor/EditorView.lifetime.test.tsx",
   "src/features/links/project-link-resolver.test.ts",
-  "src/features/links/use-link-follower.test.tsx",
-  "src/features/project/chat/usePassageDoors.test.tsx",
-  "src/features/project/context/DocumentProperties.test.tsx",
   "src/features/project/context/entry-drag/selection.test.tsx",
   "src/features/project/context/tree-drop/tree-drop.test.tsx",
-  "src/features/project/context/tree-expansion.test.tsx",
-  "src/features/project/context/use-live-document-binding.test.tsx",
 ];

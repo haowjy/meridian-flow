@@ -17,7 +17,7 @@ export default defineConfig({
     name: "@meridian/app",
     // Mocked app tests stay in the isolated config; a shared worker would leak their vi.mock
     isolate: false,
-    exclude: ["e2e/**", "node_modules/**", ...mockedAppTests.map(asVitestGlob)],
+    exclude: ["node_modules/**", ...mockedAppTests.map(asVitestGlob)],
     setupFiles: ["./vitest.setup.ts"],
     // Node 25+'s global localStorage shadows jsdom's; disable it with --no-experimental-webstorage
     execArgv: ["--no-experimental-webstorage"],
