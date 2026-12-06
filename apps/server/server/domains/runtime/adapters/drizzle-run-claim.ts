@@ -238,12 +238,7 @@ export function createDrizzleRunClaim(
       await db_()
         .update(schema.threadRunLeases)
         .set({ cancelRequested: true })
-        .where(
-          and(
-            inArray(schema.threadRunLeases.threadId, threadIds as string[]),
-            gt(schema.threadRunLeases.expiresAt, new Date()),
-          ),
-        );
+        .where(inArray(schema.threadRunLeases.threadId, threadIds as string[]));
     },
 
     async fenceWakes(threadIds) {
@@ -283,7 +278,6 @@ export function createDrizzleRunClaim(
             and(
               eq(schema.threadRunLeases.threadId, threadId),
               sql`${turnId} = ANY(${schema.threadRunLeases.boundTurnIds})`,
-              gt(schema.threadRunLeases.expiresAt, new Date()),
             ),
           )
           .returning({ turnId: schema.threadRunLeases.turnId });
