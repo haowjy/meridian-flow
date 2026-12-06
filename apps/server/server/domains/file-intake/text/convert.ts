@@ -1,4 +1,4 @@
-import { createWorkerPool, WorkerPoolError } from "../worker-pool.js";
+import { createProcessPool, WorkerPoolError } from "../process-pool.js";
 import { CONVERSION_LIMITS, ConversionRefused } from "./limits.js";
 import type { PdfReference } from "./pdf-markdown.js";
 
@@ -13,10 +13,11 @@ export type ConversionReply =
   | { refused: { reason: ConversionRefused["reason"]; message: string } }
   | { failed: string };
 
-const pool = createWorkerPool<ConversionJob, ConversionReply>({
+const pool = createProcessPool<ConversionJob, ConversionReply>({
   entry: new URL("./conversion-worker.ts", import.meta.url),
   size: 2,
-  maxOldGenerationSizeMb: 512,
+  memoryLimitMb: 512,
+  retireAfter: (_job, reply) => "refused" in reply && reply.refused.reason === "too_large",
 });
 
 async function run(job: ConversionJob): Promise<ConversionReply> {

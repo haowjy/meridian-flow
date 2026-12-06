@@ -1,3 +1,4 @@
+import { closeAllProcessPools } from "../domains/file-intake/index.js";
 import { createImportObjectSweeper } from "../domains/import/index.js";
 import { listenForThreadEvents } from "../domains/threads/adapters/drizzle/event-relay.js";
 import { type AppServices, createProductionApp } from "./compose.js";
@@ -27,6 +28,7 @@ async function createAppServices(): Promise<AppServices> {
   const releases: Array<() => Promise<void>> = [];
   registerProcessShutdownCallback(async () => {
     try {
+      closeAllProcessPools();
       await settleCleanups(releases);
     } finally {
       await db.close();

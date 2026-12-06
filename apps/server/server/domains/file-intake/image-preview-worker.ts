@@ -1,8 +1,8 @@
-import { parentPort } from "node:worker_threads";
 // @ts-expect-error heic-decode ships no type declarations
 import decodeHeic from "heic-decode";
 import sharp from "sharp";
 import type { PreviewJob, PreviewReply } from "./image-preview.js";
+import { isOutOfMemoryError, serveProcessWorker } from "./process-worker.ts";
 
 const PREVIEW_QUALITY = 85;
 const MAX_INPUT_PIXELS = 50_000_000;
@@ -51,11 +51,10 @@ async function convert({
   } catch (error) {
     const tooLarge =
       error instanceof TooLarge ||
+      isOutOfMemoryError(error) ||
       /pixel limit/i.test(String((error as Error | undefined)?.message));
     return { reason: tooLarge ? "too_large" : "decode_failed" };
   }
 }
 
-parentPort?.on("message", async ({ id, input }: { id: number; input: PreviewJob }) => {
-  parentPort?.postMessage({ id, reply: await convert(input) });
-});
+serveProcessWorker<PreviewJob, PreviewReply>(convert);

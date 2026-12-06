@@ -1,4 +1,4 @@
-import { parentPort } from "node:worker_threads";
+import { isOutOfMemoryError, serveProcessWorker } from "../process-worker.ts";
 import type { ConversionJob, ConversionReply } from "./convert.ts";
 import { epubToMarkdown } from "./epub-markdown.ts";
 import { ConversionRefused } from "./limits.ts";
@@ -12,10 +12,15 @@ async function convert(job: ConversionJob): Promise<ConversionReply> {
   } catch (error) {
     if (error instanceof ConversionRefused)
       return { refused: { reason: error.reason, message: error.message } };
+    if (isOutOfMemoryError(error))
+      return {
+        refused: {
+          reason: "too_large",
+          message: "The file needs more memory than a conversion may use.",
+        },
+      };
     return { failed: error instanceof Error ? error.message : String(error) };
   }
 }
 
-parentPort?.on("message", async ({ id, input }: { id: number; input: ConversionJob }) => {
-  parentPort?.postMessage({ id, reply: await convert(input) });
-});
+serveProcessWorker<ConversionJob, ConversionReply>(convert);
