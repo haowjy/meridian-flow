@@ -71,6 +71,19 @@ it("drops non-item repository files in Mars and foreign-plugin packages", () => 
       "skills/lint/scripts/run.py": "print(1)\n",
     },
   );
+  expectReviewAndWrite(
+    {
+      ".cursor/rules/style.mdc": "Rule text\n",
+      "skills/review/SKILL.md": skill("review"),
+      "skills/review/checklist.md": "Check 1\n",
+      "README.md": "drop",
+    },
+    {
+      "mars.toml": manifest,
+      "skills/review/SKILL.md": skill("review"),
+      "skills/review/checklist.md": "Check 1\n",
+    },
+  );
 });
 
 it("keeps a selected skill's whole folder and drops unchecked skills and non-item files", () => {

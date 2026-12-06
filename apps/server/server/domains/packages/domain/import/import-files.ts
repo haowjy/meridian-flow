@@ -22,9 +22,7 @@ export function buildImportFiles({ tree, inspection, normalized, selection }: Im
   );
   const selected = (source: string) =>
     items.get(source)?.kind !== "command" && (requested === undefined || requested.has(source));
-  const keepOnlySelected =
-    [...items.values()].some((item) => item.kind !== "command") ||
-    normalized?.classification.kind === "schema-1";
+  const keepOnlySelected = [...items.values()].some((item) => item.kind !== "command");
   const roots = new Map(
     [...items.values()].flatMap((item) =>
       item.skill_root === undefined ? [] : [[item.skill_root, item.source_path] as const],
