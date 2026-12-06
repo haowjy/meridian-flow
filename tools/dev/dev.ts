@@ -1,4 +1,3 @@
-#!/usr/bin/env bun
 import { spawn } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
@@ -123,8 +122,10 @@ async function start(wanted: Wanted): Promise<DevStackState> {
   fs.mkdirSync(path.join(repoRoot, "logs", "events"), { recursive: true });
   const logFd = fs.openSync(path.join(repoRoot, DEV_LOG), "w");
   const supervisor = spawn(
-    "bun",
+    process.execPath,
     [
+      "--import",
+      "tsx",
       path.join(repoRoot, "tools/dev/dev-supervisor.ts"),
       ...(wanted.clientBuild === "production" ? ["--production-client"] : []),
       ...(wanted.www ? ["--www"] : []),

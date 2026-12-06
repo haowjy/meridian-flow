@@ -1,5 +1,3 @@
-#!/usr/bin/env bun
-
 import { type ChildProcess, spawn, spawnSync } from "node:child_process";
 import { relative } from "node:path";
 import { parseTargetDatabase, pingDatabaseForUrl } from "./lib/dev-db";

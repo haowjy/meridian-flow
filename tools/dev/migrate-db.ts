@@ -1,4 +1,3 @@
-#!/usr/bin/env bun
 import path from "node:path";
 import { formatMigrationFailure, runMigrations } from "@meridian/database/migration-runner";
 import { devBaselineHint } from "./lib/dev-db";

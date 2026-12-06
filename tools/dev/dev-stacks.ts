@@ -1,4 +1,3 @@
-#!/usr/bin/env bun
 import { listCheckoutPaths } from "./lib/checkout";
 import { resolveCurrentRepoRoot } from "./lib/dev-env";
 import { processTree, runningStack } from "./lib/dev-stack";
