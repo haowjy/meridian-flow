@@ -871,6 +871,40 @@ else
       expect(starts).toContain(rig.threadId);
     });
 
+    it("a remote Stop during manual summary wakes the owner after release", async () => {
+      let rig: Awaited<ReturnType<typeof fixture>>;
+      const remote = createDrizzleRunClaim(db, { holderId: "remote-controller" });
+      const summarizer = scriptedSummarizer(async ({ owner: { turnId } }) => {
+        await rig.delivery.enqueue({
+          threadId: rig.threadId,
+          intent: "message",
+          provenance: { kind: "writer", actorId: rig.ids.user },
+          body: { kind: "text", text: "hi after remote Stop" },
+          idempotencyKey: "hi-after-remote-stop",
+        });
+        expect(await remote.cancelExecution(rig.threadId, turnId)).toBe(true);
+        return {
+          kind: "complete",
+          text: "Earlier context.",
+          model: "summary-model",
+          modelResponses: [],
+        };
+      });
+      rig = await manualFixture({ summarizer });
+      await (
+        await rig.orchestrator.prepare({ threadId: rig.threadId, userText: "Continue." })
+      ).execute();
+      await settled(rig);
+      await compactControl(rig);
+
+      const outcome = await drainControls(rig);
+      expect(outcome.status).toBe("cancelled");
+      const turns = await settled(rig);
+      expect(turns.find((turn) => turn.role === "compaction")?.status).toBe("cancelled");
+      expect(turns.at(-1)).toMatchObject({ role: "assistant", status: "complete" });
+      expect(JSON.stringify(rig.gateway.requests.at(-1))).toContain("hi after remote Stop");
+    });
+
     it("a crash while a command runs leaves one interrupted divider and does not rerun it", async () => {
       const rig = await manualFixture();
       await (
@@ -1730,6 +1764,68 @@ else
           .where(eq(schema.threadRunLeases.threadId, threadId as never));
         return row;
       }
+
+      it("ends an execution whose start-time compaction is cancelled and leaves its message for the next", async () => {
+        const summaryStarted = gate();
+        const summaryReleased = gate();
+        const summarizer = scriptedSummarizer(async () => {
+          summaryStarted.open();
+          await summaryReleased.promise;
+          return {
+            kind: "complete",
+            text: "Earlier context.",
+            model: "summary-model",
+            modelResponses: [],
+          };
+        });
+        const rig = await fixture({ summarizer, gateway: scriptedGateway({ usage: lowUsage }) });
+        const empty = await rig.runClaim.startExecution(rig.threadId, crypto.randomUUID(), () =>
+          rig.delivery.settleStaleExecution(rig.threadId),
+        );
+        if (!empty) throw new Error("Expected an empty lease");
+        expect(await rig.runClaim.readOpenExecutionId(rig.threadId)).toBeNull();
+        await rig.delivery.releaseExecution(empty);
+        expect(await ended(empty.executionId)).toBe(false);
+
+        const run = await rig.orchestrator.prepare({ threadId: rig.threadId, userText: "M1 asks" });
+        const c = await rig.repos.turns.findById(run.executionTurnId);
+        expect(c).toMatchObject({ role: "compaction", status: "pending" });
+        const e1 = await identity(c?.id);
+        expect(e1.reservedForUserTurnIds).toEqual([run.userTurnId]);
+        expect(e1.executionId).toBe(run.executionId);
+        expect(await rig.runClaim.readOpenExecutionId(rig.threadId)).toBe(e1.executionId);
+        rig.setThreshold(100000);
+
+        const done = run.execute();
+        await summaryStarted.promise;
+        expect(await rig.orchestrator.cancel(rig.threadId, run.executionTurnId)).toBe("cancelled");
+        summaryReleased.open();
+        expect(await done).toMatchObject({ status: "cancelled" });
+        await processDetachedWork.drain();
+        if ((await rig.delivery.selectPending(rig.threadId)).length > 0) {
+          await expect(rig.orchestrator.startDrain(rig.threadId)).rejects.toThrow(
+            "Thread not found",
+          );
+          await processDetachedWork.drain();
+        }
+
+        expect(await rig.repos.turns.findById(run.executionTurnId)).toMatchObject({
+          status: "cancelled",
+        });
+        expect(await ended(e1.executionId)).toBe(true);
+        const turns = await settled(rig);
+        const reply = turns.find(
+          (turn) => turn.role === "assistant" && turn.position > (c?.position ?? 0),
+        );
+        const e2 = await identity(reply?.id);
+        expect(e2.executionId).not.toBe(e1.executionId);
+        expect(e2.reservedForUserTurnIds).toEqual([run.userTurnId]);
+        expect(await deliveredBy(run.userTurnId)).toBe(reply?.id);
+        expect(await ended(e2.executionId)).toBe(true);
+        expect(await rig.runClaim.readOpenExecutionId(rig.threadId)).toBeNull();
+
+        expect(reply?.position ?? 0).toBeGreaterThan(c?.position ?? 0);
+      });
 
       it("answers a Retry replay from its execution, before and after it reserves, and copies its messages", async () => {
         const gateway = scriptedGateway({ usage: lowUsage });

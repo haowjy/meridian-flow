@@ -1,5 +1,6 @@
 import { execFileSync } from "node:child_process";
-import { computeSpecFingerprints, discoverSpecs, diskReader, runSpecChecks } from "./lib/specs.mjs";
+import { discoverSpecs } from "./lib/spec-manifests.mjs";
+import { computeSpecFingerprints, diskReader, runSpecChecks } from "./lib/specs.mjs";
 
 const args = process.argv.slice(2);
 const runAllModels = args.includes("--all");
@@ -39,24 +40,28 @@ function changedFilesVsMain() {
   }
 }
 
-function diffSinceApproval(approvedCommit, files) {
-  if (!approvedCommit || files.length === 0) return null;
+// The approval is whatever the manifest's last commit recorded, so diff the code from there.
+function diffSinceApproval(manifestPath, files) {
+  if (files.length === 0) return null;
   try {
-    execFileSync("git", ["cat-file", "-e", `${approvedCommit}^{commit}`], {
+    const approvedAt = execFileSync("git", ["log", "-1", "--format=%H", "--", manifestPath], {
       cwd: rootDir,
-      stdio: ["ignore", "ignore", "ignore"],
-    });
-    const diff = execFileSync("git", ["diff", approvedCommit, "--", ...files], {
+      encoding: "utf8",
+      stdio: ["ignore", "pipe", "ignore"],
+    }).trim();
+    if (!approvedAt) return null;
+    const diff = execFileSync("git", ["diff", approvedAt, "--", ...files], {
       cwd: rootDir,
       encoding: "utf8",
       stdio: ["ignore", "pipe", "ignore"],
     }).trim();
     if (!diff) return null;
     const lines = diff.split("\n");
-    if (lines.length > 80) {
-      return `${lines.slice(0, 80).join("\n")}\n... (${lines.length - 80} more lines truncated)`;
-    }
-    return diff;
+    const shown =
+      lines.length > 80
+        ? `${lines.slice(0, 80).join("\n")}\n... (${lines.length - 80} more lines truncated)`
+        : diff;
+    return { approvedAt, diff: shown };
   } catch {
     return null;
   }
@@ -105,10 +110,10 @@ for (const spec of specs) {
         console.error("  changed symbols:");
         for (const sym of driftedSymbols) console.error(`    - ${sym}`);
       }
-      const diff = diffSinceApproval(approval.approvedCommit, [...driftedFiles]);
-      if (diff) {
-        console.error(`\n  code diff since approval (${approval.approvedCommit}):\n`);
-        for (const line of diff.split("\n")) console.error(`    ${line}`);
+      const since = diffSinceApproval(spec.manifestPath, [...driftedFiles]);
+      if (since) {
+        console.error(`\n  code diff since approval (${since.approvedAt}):\n`);
+        for (const line of since.diff.split("\n")) console.error(`    ${line}`);
         console.error("");
       }
     }

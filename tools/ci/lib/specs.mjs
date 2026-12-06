@@ -1,99 +1,48 @@
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { existsSync, readdirSync, readFileSync, rmSync } from "node:fs";
+import { existsSync, readFileSync, rmSync } from "node:fs";
 import path from "node:path";
-import ts from "@typescript/typescript6";
-
-const IGNORED_DIRS = new Set([
-  ".git",
-  ".nx",
-  ".meridian",
-  "_apalache-out",
-  "dist",
-  "node_modules",
-  "out",
-]);
-
-export function discoverSpecs(rootDir = process.cwd()) {
-  const specs = [];
-  function walk(dir) {
-    for (const entry of readdirSync(dir, { withFileTypes: true })) {
-      if (IGNORED_DIRS.has(entry.name)) continue;
-      const full = path.join(dir, entry.name);
-      if (entry.isDirectory()) {
-        walk(full);
-      } else if (entry.isFile() && entry.name.endsWith(".spec.json")) {
-        const raw = JSON.parse(readFileSync(full, "utf8"));
-        const relManifest = path.relative(rootDir, full).split(path.sep).join("/");
-        const specPath = path
-          .relative(rootDir, path.resolve(path.dirname(full), raw.spec))
-          .split(path.sep)
-          .join("/");
-        specs.push({
-          ...raw,
-          manifestPath: relManifest,
-          absManifestPath: full,
-          specPath,
-          absSpecPath: path.resolve(rootDir, specPath),
-        });
-      }
-    }
-  }
-  walk(rootDir);
-  return specs.sort((a, b) => a.name.localeCompare(b.name));
-}
+import { parseAst } from "rolldown/parseAst";
 
 function sha256(text) {
   return createHash("sha256").update(text, "utf8").digest("hex");
 }
 
-function normalizeTsSlice(slice) {
-  const scanner = ts.createScanner(
-    ts.ScriptTarget.Latest,
-    /* skipTrivia */ true,
-    ts.LanguageVariant.Standard,
-    slice,
-  );
-  const tokens = [];
-  for (;;) {
-    const kind = scanner.scan();
-    if (kind === ts.SyntaxKind.EndOfFileToken) break;
-    tokens.push(`${kind}:${scanner.getTokenText()}`);
+// Every top-level declaration of the name: overload signatures and their body, merged
+// interfaces. Hashing only the first would let the implementation change unnoticed.
+function topLevelDeclarations(program, symbolName) {
+  const found = [];
+  for (const stmt of program.body) {
+    const decl =
+      stmt.type === "ExportNamedDeclaration" || stmt.type === "ExportDefaultDeclaration"
+        ? stmt.declaration
+        : stmt;
+    if (!decl) continue;
+    if (decl.type === "VariableDeclaration") {
+      for (const d of decl.declarations)
+        if (d.id.type === "Identifier" && d.id.name === symbolName) found.push(d);
+    } else if (decl.id?.name === symbolName) {
+      found.push(decl);
+    }
   }
-  return tokens.join("\n");
+  return found;
 }
 
-function findTopLevelSymbolNode(sf, symbolName) {
-  for (const stmt of sf.statements) {
-    if (
-      (ts.isFunctionDeclaration(stmt) ||
-        ts.isClassDeclaration(stmt) ||
-        ts.isInterfaceDeclaration(stmt) ||
-        ts.isTypeAliasDeclaration(stmt) ||
-        ts.isEnumDeclaration(stmt)) &&
-      stmt.name?.text === symbolName
-    ) {
-      return stmt;
-    }
-    if (ts.isVariableStatement(stmt)) {
-      for (const decl of stmt.declarationList.declarations) {
-        if (ts.isIdentifier(decl.name) && decl.name.text === symbolName) {
-          return decl;
-        }
-      }
-    }
-  }
-  return null;
-}
+// The parsed tree has no comments or parentheses; dropping positions and `raw` leaves
+// formatting and quote style out of the hash while every token's meaning stays in.
+const formattingKeys = new Set(["start", "end", "raw"]);
 
 export function extractNormalizedSymbol(sourceText, filePath, symbolName) {
-  const sf = ts.createSourceFile(filePath, sourceText, ts.ScriptTarget.Latest, true);
-  const node = findTopLevelSymbolNode(sf, symbolName);
-  if (!node) {
+  const lang = filePath.endsWith(".tsx") ? "tsx" : "ts";
+  const nodes = topLevelDeclarations(parseAst(sourceText, { lang }, filePath), symbolName);
+  if (nodes.length === 0) {
     return { ok: false, reason: `symbol "${symbolName}" not found in ${filePath}` };
   }
-  const slice = sourceText.slice(node.getStart(sf), node.getEnd());
-  const normalized = normalizeTsSlice(slice);
+  const normalized = JSON.stringify(nodes, (key, value) => {
+    if (formattingKeys.has(key)) return undefined;
+    if (typeof value === "bigint") return `${value}n`;
+    return value;
+  });
   return { ok: true, normalized, hash: sha256(normalized) };
 }
 
@@ -157,20 +106,6 @@ export function diskReader(rootDir = process.cwd()) {
   };
 }
 
-export function gitRefReader(ref, rootDir = process.cwd()) {
-  return (relPath) => {
-    try {
-      return execFileSync("git", ["show", `${ref}:${relPath}`], {
-        cwd: rootDir,
-        encoding: "utf8",
-        stdio: ["ignore", "pipe", "ignore"],
-      });
-    } catch {
-      return null;
-    }
-  };
-}
-
 function envWithJava() {
   const env = { ...process.env };
   const brewJavaBin = "/opt/homebrew/opt/openjdk/bin";
@@ -206,7 +141,8 @@ function runQuint(args, rootDir, { expectFailure = false, quiet = false } = {}) 
     }
     return out;
   } catch (error) {
-    if (expectFailure && typeof error?.status === "number" && error.status !== 0) {
+    // A mutant must die by violating the invariant; a typo or type error also exits non-zero.
+    if (expectFailure && /Invariant violated/.test(`${error.stdout}${error.stderr}`)) {
       return error.stdout ?? "";
     }
     throw error;

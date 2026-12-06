@@ -1,6 +1,7 @@
 import { execFileSync } from "node:child_process";
 import { readFileSync, writeFileSync } from "node:fs";
-import { computeSpecFingerprints, discoverSpecs, diskReader, runSpecChecks } from "./lib/specs.mjs";
+import { discoverSpecs } from "./lib/spec-manifests.mjs";
+import { computeSpecFingerprints, diskReader, runSpecChecks } from "./lib/specs.mjs";
 
 const args = process.argv.slice(2);
 const skipVerify = args.includes("--no-verify");
@@ -38,16 +39,10 @@ const { durationMs, verified } = runSpecChecks(spec, {
   runMutants: true,
 });
 
-const headCommit = execFileSync("git", ["rev-parse", "HEAD"], {
-  cwd: rootDir,
-  encoding: "utf8",
-}).trim();
-
 const manifest = JSON.parse(readFileSync(spec.absManifestPath, "utf8"));
 manifest.approval = {
   fingerprint: current.fingerprint,
   specFingerprint: current.specFingerprint,
-  approvedCommit: headCommit,
   symbols: current.symbols,
 };
 writeFileSync(spec.absManifestPath, `${JSON.stringify(manifest, null, 2)}\n`, "utf8");

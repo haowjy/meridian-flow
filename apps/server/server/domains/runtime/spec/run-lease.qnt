@@ -1,8 +1,8 @@
 // Formal specification of Flow's run lease, Stop, queued-message hand-back,
 // compaction, crash, lease expiry, and repair protocol ("job under a lease").
 //
-// Each action corresponds to one database transaction committed by the server
-// (never merging two code steps into one), matching:
+// Each action is one step the server takes: a committed database transaction, or the
+// paid model call itself (never merging two code steps into one), matching:
 //   - apps/server/server/domains/runtime/adapters/drizzle-run-claim.ts
 //   - apps/server/server/domains/runtime/adapters/drizzle-hand-backs.ts
 //   - apps/server/server/domains/runtime/loop/stop-rule.ts
@@ -11,6 +11,7 @@
 //   - apps/server/server/domains/runtime/loop/delivery/execution-settlement.ts
 //   - apps/server/server/domains/runtime/loop/execute-loop.ts
 //   - apps/server/server/domains/runtime/loop/compaction-phase.ts
+//   - apps/server/server/domains/runtime/model-call.ts
 
 module run_lease {
   const SERVERS: Set[int]
@@ -38,6 +39,7 @@ module run_lease {
     hasBoundTurn: bool,
     dispatched: bool,
     crashed: bool,
+    checked: bool, // beforeDispatch passed; the gateway call has not started yet
   }
 
   type PressRecord = {
@@ -57,7 +59,7 @@ module run_lease {
   var answeredCount: int -> int
   var handedBackCount: int -> int
   var committedCancels: Set[int]
-  var dispatchedAfterCancel: bool
+  var checkPassedAfterCancel: bool
 
   pure val EMPTY_LEASE: LeaseState = {
     present: false,
@@ -70,6 +72,7 @@ module run_lease {
     hasBoundTurn: false,
     dispatched: false,
     crashed: false,
+    checked: false,
   }
 
   pure val EMPTY_MSG: MsgState = {
@@ -117,7 +120,7 @@ module run_lease {
     answeredCount' = MSGS.mapBy(_ => 0),
     handedBackCount' = MSGS.mapBy(_ => 0),
     committedCancels' = Set(),
-    dispatchedAfterCancel' = false,
+    checkPassedAfterCancel' = false,
   }
 
   // ---- Actions (one per DB transaction) ----
@@ -140,7 +143,7 @@ module run_lease {
     answeredCount' = answeredCount,
     handedBackCount' = handedBackCount,
     committedCancels' = committedCancels,
-    dispatchedAfterCancel' = dispatchedAfterCancel,
+    checkPassedAfterCancel' = checkPassedAfterCancel,
   }
 
   // 2. Wake and claim the run lease (drizzle-run-claim.ts: startExecution)
@@ -160,6 +163,7 @@ module run_lease {
       hasBoundTurn: false,
       dispatched: false,
       crashed: false,
+      checked: false,
     },
     nextExecId' = nextExecId + 1,
     msgs' = msgs,
@@ -168,7 +172,7 @@ module run_lease {
     answeredCount' = answeredCount,
     handedBackCount' = handedBackCount,
     committedCancels' = committedCancels,
-    dispatchedAfterCancel' = dispatchedAfterCancel,
+    checkPassedAfterCancel' = checkPassedAfterCancel,
   }
 
   // 3. Reserve initial assistant turn and bind adopted messages
@@ -197,7 +201,7 @@ module run_lease {
       answeredCount' = answeredCount,
       handedBackCount' = handedBackCount,
       committedCancels' = committedCancels,
-      dispatchedAfterCancel' = dispatchedAfterCancel,
+      checkPassedAfterCancel' = checkPassedAfterCancel,
     }
   }
 
@@ -226,7 +230,7 @@ module run_lease {
       answeredCount' = answeredCount,
       handedBackCount' = handedBackCount,
       committedCancels' = committedCancels,
-      dispatchedAfterCancel' = dispatchedAfterCancel,
+      checkPassedAfterCancel' = checkPassedAfterCancel,
     }
   }
 
@@ -255,24 +259,25 @@ module run_lease {
       answeredCount' = answeredCount,
       handedBackCount' = handedBackCount,
       committedCancels' = committedCancels,
-      dispatchedAfterCancel' = dispatchedAfterCancel,
+      checkPassedAfterCancel' = checkPassedAfterCancel,
     }
   }
 
-  // 6. Dispatch a paid model call (execute-loop.ts: invokeModel -> beforeDispatch)
-  // Fixed (5eff562835): readOwned(lease) checks not(lease.cancelRequested).
+  // 6a. Pre-dispatch check (execute-loop.ts: beforeDispatch -> cancellationRequested -> readOwned).
+  // Fixed (5eff562835): readOwned(lease) sees cancelRequested whatever the expiry.
   // Buggy (pre-5eff562835, p2315): read(threadId) filtered expiresAt > now, so an expired
   // lease looked "asleep" and hid cancelRequested = true.
-  action dispatchModelCall(s: int): bool = all {
+  action preDispatchCheck(s: int): bool = all {
     lease.present,
     lease.holder == s,
     not(lease.crashed),
     lease.hasBoundTurn,
     lease.holderKind == "assistant",
     not(lease.dispatched),
+    not(lease.checked),
     if (DISPATCH_USES_EXPIRY_FILTERED_READ) (lease.expired or not(lease.cancelRequested)) else not(lease.cancelRequested),
-    lease' = { ...lease, dispatched: true },
-    dispatchedAfterCancel' = (dispatchedAfterCancel or committedCancels.contains(lease.execId)),
+    lease' = { ...lease, checked: true },
+    checkPassedAfterCancel' = (checkPassedAfterCancel or committedCancels.contains(lease.execId)),
     msgs' = msgs,
     sessionLockHolder' = sessionLockHolder,
     nextSeq' = nextSeq,
@@ -283,8 +288,27 @@ module run_lease {
     committedCancels' = committedCancels,
   }
 
-  // 7. Complete assistant response and release lease
-  // (execution-settlement.ts: ackWithResponse + close)
+  // 6b. The paid gateway call (model-call.ts: gateway.stream after beforeDispatch). A cancel
+  // committed between 6a and 6b still lets this call start; the heartbeat abort ends it.
+  action dispatchModelCall(s: int): bool = all {
+    lease.present,
+    lease.holder == s,
+    not(lease.crashed),
+    lease.checked,
+    lease' = { ...lease, dispatched: true, checked: false },
+    msgs' = msgs,
+    sessionLockHolder' = sessionLockHolder,
+    nextSeq' = nextSeq,
+    nextExecId' = nextExecId,
+    presses' = presses,
+    answeredCount' = answeredCount,
+    handedBackCount' = handedBackCount,
+    committedCancels' = committedCancels,
+    checkPassedAfterCancel' = checkPassedAfterCancel,
+  }
+
+  // 7a. Store the reply and acknowledge its receipt; the lease stays held
+  // (execution-settlement.ts: ackWithResponse)
   action completeResponse(s: int): bool = {
     val toAck = lease.receipt
     all {
@@ -306,15 +330,38 @@ module run_lease {
       answeredCount' = MSGS.mapBy(m =>
         if (toAck.contains(m)) answeredCount.get(m) + 1 else answeredCount.get(m)
       ),
-      lease' = EMPTY_LEASE,
-      sessionLockHolder' = 0,
+      lease' = { ...lease, receipt: Set(), dispatched: false },
+      sessionLockHolder' = sessionLockHolder,
       nextSeq' = nextSeq,
       nextExecId' = nextExecId,
       presses' = presses,
       handedBackCount' = handedBackCount,
       committedCancels' = committedCancels,
-      dispatchedAfterCancel' = dispatchedAfterCancel,
+      checkPassedAfterCancel' = checkPassedAfterCancel,
     }
+  }
+
+  // 7b. Finalize the turn and release the lease, in a later transaction
+  // (execution-settlement.ts: settleClosed -> settleTerminal -> release)
+  action closeExecution(s: int): bool = all {
+    lease.present,
+    lease.holder == s,
+    not(lease.crashed),
+    lease.hasBoundTurn,
+    lease.holderKind == "assistant",
+    not(lease.dispatched),
+    not(lease.checked),
+    lease.receipt.size() == 0,
+    lease' = EMPTY_LEASE,
+    sessionLockHolder' = 0,
+    msgs' = msgs,
+    nextSeq' = nextSeq,
+    nextExecId' = nextExecId,
+    presses' = presses,
+    answeredCount' = answeredCount,
+    handedBackCount' = handedBackCount,
+    committedCancels' = committedCancels,
+    checkPassedAfterCancel' = checkPassedAfterCancel,
   }
 
   // 8. Cancel and close when cancelRequested is observed by the live holder
@@ -346,7 +393,7 @@ module run_lease {
       presses' = presses,
       handedBackCount' = handedBackCount,
       committedCancels' = committedCancels,
-      dispatchedAfterCancel' = dispatchedAfterCancel,
+      checkPassedAfterCancel' = checkPassedAfterCancel,
     }
   }
 
@@ -380,7 +427,7 @@ module run_lease {
       answeredCount' = answeredCount,
       handedBackCount' = handedBackCount,
       committedCancels' = committedCancels,
-      dispatchedAfterCancel' = dispatchedAfterCancel,
+      checkPassedAfterCancel' = checkPassedAfterCancel,
     }
   }
 
@@ -437,7 +484,7 @@ module run_lease {
       nextSeq' = nextSeq,
       nextExecId' = nextExecId,
       answeredCount' = answeredCount,
-      dispatchedAfterCancel' = dispatchedAfterCancel,
+      checkPassedAfterCancel' = checkPassedAfterCancel,
     }
   }
 
@@ -453,7 +500,7 @@ module run_lease {
     answeredCount' = answeredCount,
     handedBackCount' = handedBackCount,
     committedCancels' = committedCancels,
-    dispatchedAfterCancel' = dispatchedAfterCancel,
+    checkPassedAfterCancel' = checkPassedAfterCancel,
   }
 
   // 12. Cancel queue (handBack by message ids, never cancels execution)
@@ -494,7 +541,7 @@ module run_lease {
       nextExecId' = nextExecId,
       answeredCount' = answeredCount,
       committedCancels' = committedCancels,
-      dispatchedAfterCancel' = dispatchedAfterCancel,
+      checkPassedAfterCancel' = checkPassedAfterCancel,
     }
   }
 
@@ -520,7 +567,7 @@ module run_lease {
       presses' = presses,
       answeredCount' = answeredCount,
       handedBackCount' = handedBackCount,
-      dispatchedAfterCancel' = dispatchedAfterCancel,
+      checkPassedAfterCancel' = checkPassedAfterCancel,
     }
   }
 
@@ -541,7 +588,7 @@ module run_lease {
       presses' = presses,
       answeredCount' = answeredCount,
       handedBackCount' = handedBackCount,
-      dispatchedAfterCancel' = dispatchedAfterCancel,
+      checkPassedAfterCancel' = checkPassedAfterCancel,
     }
   }
 
@@ -558,7 +605,7 @@ module run_lease {
     answeredCount' = answeredCount,
     handedBackCount' = handedBackCount,
     committedCancels' = committedCancels,
-    dispatchedAfterCancel' = dispatchedAfterCancel,
+    checkPassedAfterCancel' = checkPassedAfterCancel,
   }
 
   // 15. Live holder renews its lease heartbeat (drizzle-run-claim.ts: renew)
@@ -576,7 +623,7 @@ module run_lease {
     answeredCount' = answeredCount,
     handedBackCount' = handedBackCount,
     committedCancels' = committedCancels,
-    dispatchedAfterCancel' = dispatchedAfterCancel,
+    checkPassedAfterCancel' = checkPassedAfterCancel,
   }
 
   // 16. Server holding the lease crashes: Postgres drops its advisory session lock
@@ -593,7 +640,7 @@ module run_lease {
     answeredCount' = answeredCount,
     handedBackCount' = handedBackCount,
     committedCancels' = committedCancels,
-    dispatchedAfterCancel' = dispatchedAfterCancel,
+    checkPassedAfterCancel' = checkPassedAfterCancel,
   }
 
   // 17. Repair stale execution after acquiring the free session lock
@@ -623,7 +670,7 @@ module run_lease {
       presses' = presses,
       handedBackCount' = handedBackCount,
       committedCancels' = committedCancels,
-      dispatchedAfterCancel' = dispatchedAfterCancel,
+      checkPassedAfterCancel' = checkPassedAfterCancel,
     }
   }
 
@@ -639,8 +686,10 @@ module run_lease {
       reserveAssistant(s),
       reserveCompaction(s),
       adoptAtBoundary(s),
+      preDispatchCheck(s),
       dispatchModelCall(s),
       completeResponse(s),
+      closeExecution(s),
       cancelAndClose(s),
       compactionCommit(s),
       leaseRenew(s),
@@ -683,9 +732,10 @@ module run_lease {
     ((lease.present and not(lease.crashed)) implies sessionLockHolder == lease.holder)
       and (sessionLockHolder != 0 implies (lease.present and not(lease.crashed) and lease.holder == sessionLockHolder))
 
-  // 3. No paid model dispatch occurs after a Stop/Cancel committed for that execution.
-  val invNoDispatchAfterCommittedStop: bool =
-    not(dispatchedAfterCancel)
+  // 3. Once a Stop/Cancel commits for an execution, its pre-dispatch check never passes again.
+  // The call cannot be atomic with the check, so this is what the code can promise.
+  val invNoDispatchCheckAfterCommittedStop: bool =
+    not(checkPassedAfterCancel)
 
   // 4. A handed-back message is in no conversation read, never in a receipt, and never delivered by an execution.
   val invHandedBackExcluded: bool =
@@ -712,7 +762,7 @@ module run_lease {
   val allInvariants: bool = all {
     invMessageOnce,
     invSingleLiveHolder,
-    invNoDispatchAfterCommittedStop,
+    invNoDispatchCheckAfterCommittedStop,
     invHandedBackExcluded,
     invReplayConsistent,
   }
