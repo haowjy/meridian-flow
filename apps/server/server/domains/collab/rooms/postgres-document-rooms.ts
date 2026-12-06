@@ -317,6 +317,8 @@ export function createPostgresDocumentRooms(input: {
     }
   }
 
+  // Any use of a room's docs that spans an await must hold the room (`withLoaded`, or acquire then
+  // release): eviction and idle unloads skip held rooms, and teardown waits for them before free().
   async function acquire(room: DocumentRoom): Promise<Loaded> {
     if (closed) throw new Error("Document rooms are closed");
     const name = loroRoomName(room);
