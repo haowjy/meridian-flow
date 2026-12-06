@@ -21,7 +21,7 @@ import {
 import type { RoomDocs, StoredEdit } from "@meridian/document-model";
 import type { DocumentRooms } from "@meridian/document-model/rooms";
 import { newestDrafted, pendingRecords } from "@meridian/project-tree";
-import { and, desc, eq, isNotNull, type SQL, sql } from "drizzle-orm";
+import { and, desc, eq, isNotNull, isNull, type SQL, sql } from "drizzle-orm";
 import type { DrizzleDb } from "../../../shared/drizzle-transaction.js";
 import type { TreeListStore } from "../../tree/index.js";
 import type { DraftTreeList } from "./drizzle-draft-tree-lists.js";
@@ -141,14 +141,12 @@ export async function draftsTouchedByTurn(tx: DrizzleDb, turn: TurnId): Promise<
   return drafted.map(({ draft }) => draft as DraftId);
 }
 
-export function replyParts(tx: DrizzleDb, thread: ThreadId, turn: TurnId) {
+function replyPartsWhere(thread: ThreadId, turn: TurnId): SQL | undefined {
   const draft = sql`${documentEditParts.origin}->>'draftId'`;
-  return standingParts(
-    tx,
-    and(
-      eq(documentEdits.threadId, thread),
-      eq(documentEdits.turnId, turn),
-      sql`(${documentEdits.kind} <> 'undo' OR ${documentEdits.actor} = 'human' OR EXISTS (
+  return and(
+    eq(documentEdits.threadId, thread),
+    eq(documentEdits.turnId, turn),
+    sql`(${documentEdits.kind} <> 'undo' OR ${documentEdits.actor} = 'human' OR EXISTS (
       SELECT 1 FROM ${documentEdits} original
       WHERE original.turn_id = ${turn}
         AND EXISTS (
@@ -156,7 +154,7 @@ export function replyParts(tx: DrizzleDb, thread: ThreadId, turn: TurnId) {
           WHERE target->>'editId' = original.id::text
         )
     ))`,
-      sql`(
+    sql`(
       (${draft} IS NULL
         AND NOT EXISTS (
           SELECT 1 FROM ${treeEditReceipts} r
@@ -170,9 +168,25 @@ export function replyParts(tx: DrizzleDb, thread: ThreadId, turn: TurnId) {
             AND d.content_purged_at IS NOT NULL))
       OR (EXISTS (SELECT 1 FROM drafts d WHERE d.id = ${draft} AND d.deleted_at IS NULL) AND
       ${documentEditParts.origin}->>'kind' = 'fork'))`,
-    ),
-    notTakenBack(turn),
   );
+}
+
+export function replyParts(tx: DrizzleDb, thread: ThreadId, turn: TurnId) {
+  return standingParts(tx, replyPartsWhere(thread, turn), notTakenBack(turn));
+}
+
+export async function hasCompactedReplyParts(
+  tx: DrizzleDb,
+  thread: ThreadId,
+  turn: TurnId,
+): Promise<boolean> {
+  const [row] = await tx
+    .select({ id: documentEditParts.id })
+    .from(documentEditParts)
+    .innerJoin(documentEdits, eq(documentEdits.id, documentEditParts.editId))
+    .where(and(replyPartsWhere(thread, turn), isNull(documentEditParts.edit), notTakenBack(turn)))
+    .limit(1);
+  return Boolean(row);
 }
 
 export async function replyUndoCommand(tx: DrizzleDb, turn: TurnId) {
@@ -203,16 +217,16 @@ export async function replyTreeParts(
     .orderBy(desc(treeEditReceipts.seq));
 }
 
-export async function replyHasText(
+export async function replyTextState(
   rooms: Pick<DocumentRooms<DrizzleDb>, "read">,
   parts: readonly ReceiptPart[],
-): Promise<boolean> {
+): Promise<{ undoable: boolean; compacted: boolean }> {
+  if (parts.length === 0) return { undoable: false, compacted: false };
   const copies = await readRooms(rooms, parts);
   try {
     for (const copy of copies.values()) if (copy.live) copy.forward();
-    return (
-      undoInRooms(parts, (room) => copies.get(loroRoomName(room)) as RoomDocs).rooms.length > 0
-    );
+    const result = undoInRooms(parts, (room) => copies.get(loroRoomName(room)) as RoomDocs);
+    return { undoable: result.rooms.length > 0, compacted: result.compacted.size > 0 };
   } finally {
     for (const copy of copies.values()) copy.free();
   }
