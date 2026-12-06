@@ -1,8 +1,8 @@
 import { usageFailure } from "@meridian/contracts/failures";
 import type { ThreadId } from "@meridian/contracts/runtime";
-import type { RunState } from "@meridian/contracts/threads";
+import type { MessageIntent, MessageProvenance, RunState } from "@meridian/contracts/threads";
 import * as schema from "@meridian/database/schema";
-import { and, asc, eq, isNull, sql } from "drizzle-orm";
+import { and, eq, sql } from "drizzle-orm";
 import {
   currentDrizzleDb,
   type DrizzleDatabase,
@@ -13,8 +13,8 @@ import {
 } from "../../../shared/drizzle-transaction.js";
 import type { EventJournalWriter, FailureRecorder } from "../../threads/index.js";
 import { cursorSeqForJournalHead, eventSeqForJournalEvent } from "../../threads/index.js";
+import type { InboxMessage, MessageBody } from "../loop/ports.js";
 import { projectRunState, type RunStateBody } from "../loop/run-state.js";
-import { toInboxMessage } from "./drizzle-inbox.js";
 
 export type RunStatePublisher = {
   db: DrizzleDatabase;
@@ -75,68 +75,124 @@ export function markRunStateChanged(threadId: ThreadId) {
   state.changed.add(threadId);
 }
 
-export async function readRunState(db: DrizzleDatabase, threadId: ThreadId): Promise<RunStateBody> {
+type RunStateMessageRow = {
+  id: string;
+  thread_id: string;
+  seq: number;
+  intent: string;
+  provenance: unknown;
+  body: unknown;
+  idempotency_key: string;
+  enqueued_at: string;
+  delivered_at: string | null;
+};
+
+type RunStateQueryRow = {
+  mode: string;
+  blocked_reason: string | null;
+  next_seq: string;
+  execution_id: string | null;
+  turn_id: string | null;
+  adopted_message_ids: string[] | null;
+  execution_open: boolean;
+  sent_through: string | number | null;
+  messages: RunStateMessageRow[] | string;
+};
+
+function mapRunStateMessage(row: RunStateMessageRow): InboxMessage {
+  return {
+    id: row.id,
+    threadId: row.thread_id as ThreadId,
+    seq: Number(row.seq),
+    intent: row.intent as MessageIntent,
+    provenance: row.provenance as MessageProvenance,
+    body: row.body as MessageBody,
+    idempotencyKey: row.idempotency_key,
+    enqueuedAt: new Date(row.enqueued_at).toISOString(),
+    deliveredAt: row.delivered_at ? new Date(row.delivered_at).toISOString() : null,
+  };
+}
+
+async function readRunStateWithHead(
+  db: DrizzleDatabase,
+  threadId: ThreadId,
+): Promise<{ body: RunStateBody; nextSeq: bigint }> {
   const conn = currentDrizzleDb(db);
-  const [messages, [lease], [sent], [thread]] = await Promise.all([
-    conn
-      .select()
-      .from(schema.threadInboxMessages)
-      .where(
-        and(
-          eq(schema.threadInboxMessages.threadId, threadId),
-          isNull(schema.threadInboxMessages.deliveredAt),
-        ),
-      )
-      .orderBy(asc(schema.threadInboxMessages.seq)),
-    conn
-      .select({
-        executionId: schema.threadRunLeases.executionId,
-        turnId: schema.threadRunLeases.turnId,
-        adoptedMessageIds: schema.threadRunLeases.adoptedMessageIds,
-      })
-      .from(schema.threadRunLeases)
-      .where(eq(schema.threadRunLeases.threadId, threadId))
-      .limit(1),
-    conn
-      .select({ seq: sql<number | null>`max(${schema.threadInboxMessages.seq})` })
-      .from(schema.threadInboxMessages)
-      .where(
-        and(
-          eq(schema.threadInboxMessages.threadId, threadId),
-          eq(schema.threadInboxMessages.intent, "message"),
-          sql`${schema.threadInboxMessages.provenance}->>'kind' = 'writer'`,
-        ),
-      ),
-    conn
-      .select({
-        mode: schema.threads.aiWriteMode,
-        blockedReason: schema.threads.inboxBlockedReason,
-      })
-      .from(schema.threads)
-      .where(eq(schema.threads.id, threadId))
-      .limit(1),
-  ]);
-  if (!thread) throw new Error(`Thread not found: ${threadId}`);
-  const [carrier] = lease
-    ? await conn
-        .select({ id: schema.turns.id })
-        .from(schema.turns)
-        .where(
-          and(
-            eq(schema.turns.threadId, threadId),
-            sql`${schema.turns.executionId}::text = ${lease.executionId}`,
-          ),
+  const [row] = await conn.execute<RunStateQueryRow>(sql`
+    SELECT
+      t.ai_write_mode AS mode,
+      t.inbox_blocked_reason AS blocked_reason,
+      t.next_seq::text AS next_seq,
+      l.execution_id,
+      l.turn_id::text AS turn_id,
+      l.adopted_message_ids,
+      (
+        l.execution_id IS NOT NULL AND EXISTS (
+          SELECT 1 FROM turns tr
+          WHERE tr.thread_id = t.id AND tr.execution_id::text = l.execution_id
         )
-        .limit(1)
-    : [];
-  return projectRunState({
-    messages: messages.map(toInboxMessage),
-    lease: lease ?? null,
-    executionOpen: carrier !== undefined,
-    sentThrough: Number(sent?.seq ?? 0),
-    mode: thread.mode,
-    blockedReason: thread.blockedReason,
-  });
+      ) AS execution_open,
+      (
+        SELECT max(m.seq)
+        FROM thread_inbox_messages m
+        WHERE m.thread_id = t.id
+          AND m.intent = 'message'
+          AND m.provenance->>'kind' = 'writer'
+      ) AS sent_through,
+      COALESCE(
+        (
+          SELECT json_agg(
+            json_build_object(
+              'id', m.id,
+              'thread_id', m.thread_id,
+              'seq', m.seq,
+              'intent', m.intent,
+              'provenance', m.provenance,
+              'body', m.body,
+              'idempotency_key', m.idempotency_key,
+              'enqueued_at', m.enqueued_at,
+              'delivered_at', m.delivered_at
+            )
+            ORDER BY m.seq ASC
+          )
+          FROM thread_inbox_messages m
+          WHERE m.thread_id = t.id AND m.delivered_at IS NULL
+        ),
+        '[]'::json
+      ) AS messages
+    FROM threads t
+    LEFT JOIN thread_run_leases l ON l.thread_id = t.id
+    WHERE t.id = ${threadId}::uuid
+    LIMIT 1
+  `);
+  if (!row) throw new Error(`Thread not found: ${threadId}`);
+  const rawMessages =
+    typeof row.messages === "string"
+      ? (JSON.parse(row.messages) as RunStateMessageRow[])
+      : (row.messages ?? []);
+  const lease =
+    row.execution_id !== null
+      ? {
+          executionId: row.execution_id,
+          turnId: row.turn_id,
+          adoptedMessageIds: row.adopted_message_ids ?? [],
+        }
+      : null;
+  return {
+    body: projectRunState({
+      messages: rawMessages.map(mapRunStateMessage),
+      lease,
+      executionOpen: Boolean(row.execution_open),
+      sentThrough: Number(row.sent_through ?? 0),
+      mode: row.mode as (typeof schema.threads.$inferSelect)["aiWriteMode"],
+      blockedReason: row.blocked_reason as "credits_exhausted" | null,
+    }),
+    nextSeq: BigInt(row.next_seq),
+  };
+}
+
+export async function readRunState(db: DrizzleDatabase, threadId: ThreadId): Promise<RunStateBody> {
+  return (await readRunStateWithHead(db, threadId)).body;
 }
 
 async function append(publisher: RunStatePublisher, threadId: ThreadId) {
@@ -174,13 +230,8 @@ export async function readRunStateAtHead(
   threadId: ThreadId,
 ): Promise<RunState> {
   const read = async () => {
-    const body = await readRunState(db, threadId);
-    const [row] = await currentDrizzleDb(db)
-      .select({ nextSeq: schema.threads.nextSeq })
-      .from(schema.threads)
-      .where(eq(schema.threads.id, threadId))
-      .limit(1);
-    return { ...body, version: cursorSeqForJournalHead(row?.nextSeq ?? 0n).toString() };
+    const { body, nextSeq } = await readRunStateWithHead(db, threadId);
+    return { ...body, version: cursorSeqForJournalHead(nextSeq).toString() };
   };
   return isInDrizzleTransaction() ? read() : runInRootDrizzleReadSnapshot(db, read);
 }

@@ -28,6 +28,7 @@ import {
 } from "../../../shared/drizzle-transaction.js";
 import { confirmScopedEdits } from "../../../shared/edit-confirmation.js";
 import { testHook } from "../../../shared/test-hooks.js";
+import { invalidateToolReadCacheTree } from "../../../shared/tool-read-cache.js";
 import { namesOfWriteKeys } from "../../../shared/write-keys.js";
 import type { FileAccessChanges } from "../../file-policy/index.js";
 import type { LinkAheadRegistry } from "../ports/link-ahead-registry.js";
@@ -238,6 +239,7 @@ export function createDrizzleTreeListStore(deps: {
       arrivals,
       movedDocuments,
     } = await syncRows(tx, list, listId, copy.doc, created);
+    invalidateToolReadCacheTree();
     if (changedDrafts.length > 0) {
       const named = draftOwnerSql();
       const owners = await tx

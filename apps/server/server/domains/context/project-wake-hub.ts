@@ -12,6 +12,7 @@ type Subscriber = {
 
 export type ProjectWakeHub = ProjectWakePort & {
   subscribe(input: Subscriber): () => void;
+  hasSubscribers(): boolean;
   publishToUser(userId: string, hintFor: (projectId: string) => ProjectHint): void;
 };
 
@@ -26,6 +27,7 @@ export function createProjectWakeHub(db: Database): ProjectWakeHub {
   };
   return {
     async publish(hint, privateTo) {
+      if (subscribers.size === 0) return;
       if (hint.type === "draft-hint") {
         const [draft] = await currentDrizzleDb(db)
           .select({
@@ -55,6 +57,9 @@ export function createProjectWakeHub(db: Database): ProjectWakeHub {
     subscribe(input) {
       subscribers.add(input);
       return () => subscribers.delete(input);
+    },
+    hasSubscribers() {
+      return subscribers.size > 0;
     },
   };
 }

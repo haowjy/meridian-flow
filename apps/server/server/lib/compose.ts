@@ -873,7 +873,8 @@ export async function createProductionApp(input: {
     journalWriter,
     eventSink,
     scheduleAfterCommit: runAfterDrizzleCommit,
-    onLifecycleCommitted: (threadId) =>
+    onLifecycleCommitted: (threadId) => {
+      if (!projectWakeHub.hasSubscribers()) return;
       backgroundTasks.track(
         threadRepos.threads
           .findById(threadId)
@@ -897,7 +898,8 @@ export async function createProductionApp(input: {
             }),
           ),
         "project chats hint",
-      ),
+      );
+    },
   });
   const importOrganizer = createProductionImportOrganizer({
     db,
@@ -1060,8 +1062,24 @@ export async function createProductionApp(input: {
       },
       threadId,
     );
+  const threadParentMeta = new Map<
+    ThreadId,
+    { id: string; kind: string; parentThreadId: string | null }
+  >();
   const refreshSubagentActivity = createSubagentActivityRefresher({
-    findThread: (id) => threadRepos.threads.findById(id),
+    findThread: async (id) => {
+      const cached = threadParentMeta.get(id);
+      if (cached) return cached;
+      const thread = await threadRepos.threads.findById(id);
+      if (!thread) return null;
+      const meta = { id: thread.id, kind: thread.kind, parentThreadId: thread.parentThreadId };
+      if (threadParentMeta.size >= 2_000) {
+        const oldest = threadParentMeta.keys().next().value;
+        if (oldest !== undefined) threadParentMeta.delete(oldest);
+      }
+      threadParentMeta.set(id, meta);
+      return meta;
+    },
     eventWriter: threadEventHub,
     readActivity,
     eventSink,
