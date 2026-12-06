@@ -130,8 +130,9 @@
      - Tests: each test added, changed or deleted, with the risk it protects or
        why deleting it is safe (AGENTS.md, Build and test).
      - Not exercised: what you didn't run, and why.
-     - Gates: the commands, in one line. `pnpm check` includes `pnpm check:atlas` and `pnpm check:context`.
-       Name the manual CI dispatch, `pnpm test:db`, `pnpm test:probes`, and smoke commands when needed.
+     - Gates: the commands, in one line. `pnpm check` runs all checks concurrently (including `pnpm check:atlas` and `pnpm check:context`) and selects unit and DB tests by change (`CHECK_FULL=1` for full suites).
+       Non-draft PRs run `PR Lint` (PR-body check); full CI gates `Deploy Staging` and can be dispatched manually.
+       Name `pnpm test:db`, `pnpm test:probes`, smoke commands, and any manual CI dispatch when needed.
        List probes run separately on an owned mock stack. -->
 
 - Browser:

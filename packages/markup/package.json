@@ -19,10 +19,9 @@
     "@meridian/contracts": "workspace:*",
     "@meridian/prosemirror-schema": "workspace:*",
     "mdast-util-from-markdown": "^2.1.0",
-    "mdast-util-to-markdown": "^2.2.5",
+    "mdast-util-to-markdown": "^2.2.6",
     "micromark": "^4.0.3",
     "micromark-extension-gfm": "^3.0.0",
-    "micromark-util-classify-character": "^2.0.1",
     "micromark-util-decode-string": "^2.0.1",
     "parse-entities": "^4.0.2",
     "prosemirror-model": "^1.25.13",
@@ -30,7 +29,7 @@
     "remark-mdx": "^3.1.1",
     "remark-parse": "^11.0.0",
     "remark-stringify": "^11.0.0",
-    "remend": "1.4.0",
+    "remend": "1.5.1",
     "unified": "^11.0.5"
   },
   "devDependencies": {

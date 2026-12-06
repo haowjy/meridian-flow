@@ -1,0 +1,38 @@
+# Light PR lint: runs on non-draft PRs without installing workspace dependencies or
+# running unit/DB tests. Additional PR-level checks (such as spec freshness) join this workflow.
+name: PR Lint
+
+on:
+  pull_request:
+    types: [opened, edited, synchronize, reopened, ready_for_review]
+
+permissions:
+  contents: read
+  pull-requests: read
+
+# No concurrency group: a push, a body edit and "ready for review" often arrive together,
+# and a cancelled run of a PR check can block merge even when another run passed.
+
+jobs:
+  pr-body-lint:
+    name: pr-body-lint
+    if: github.event.pull_request.draft == false
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          # check-pr-body diffs origin/main...HEAD to see whether product files changed.
+          fetch-depth: 0
+          filter: blob:none
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 26.13.1
+      - name: Check PR body against template
+        env:
+          # Env, not inline interpolation: the body is attacker-controlled
+          # markdown and must never reach the shell as script text.
+          PR_BODY: ${{ github.event.pull_request.body }}
+        run: |
+          printf '%s' "$PR_BODY" > "$RUNNER_TEMP/pr-body.md"
+          node tools/ci/check-pr-body.mjs --strict "$RUNNER_TEMP/pr-body.md"

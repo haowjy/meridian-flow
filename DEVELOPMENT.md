@@ -14,7 +14,7 @@ For `psql`, run `tools/dev/psql [psql args…]`. It targets this checkout's data
 
 ### Toolchain
 
-Node and Python are pinned in [`.tool-versions`](.tool-versions): Node 26.13.1 and Python 3.12, which resolves to the newest installed 3.12.x. Everything runs on Node — Vite, Nitro, Vitest, production, and the TypeScript scripts under `tools/` and `./mf` (via `node --import tsx`). A full move to Bun was measured in December 2026 (#1340) and dropped: tests ran about 2 s faster, and Bun differed from Node in worker termination, memory limits and the Nitro dev server. `mise activate` in your shell rc resolves the pins.
+Node and Python are pinned in [`.tool-versions`](.tool-versions): Node 26.13.1 and Python 3.12, which resolves to the newest installed 3.12.x. Everything runs on Node — Vite, Nitro, Vitest, production, and the TypeScript scripts under `tools/` and `./mf` (via `node --import tsx`; the dev supervisor and `pnpm dev:stacks` run on Node's built-in TypeScript). A full move to Bun was measured in December 2026 (#1340) and dropped: tests ran about 2 s faster, and Bun differed from Node in worker termination, memory limits and the Nitro dev server. `mise activate` in your shell rc resolves the pins.
 
 ```bash
 mise install                  # download the pinned versions
@@ -217,6 +217,7 @@ checkout's `.env.local` moves the main stack off 20000.
 
 ```bash
 pnpm dev                    # start the app and server; prints the URLs when both answer
+pnpm dev --server-only      # start only the API server (no Vite app), for ./mf, API work and backend probes
 pnpm dev --www              # also run the marketing site
 pnpm dev --tailscale        # also publish the stack on your tailnet (see below)
 pnpm dev:production-client  # serve the built client instead of Vite's dev client
@@ -232,10 +233,12 @@ the database has none. It stops only when a different baseline is installed, bec
 replacing one erases the database: run `pnpm db:reset`.
 
 A flag adds to a running stack. `pnpm dev --www`, `--tailscale` or
-`pnpm dev:production-client` against a stack that lacks it stops the stack and starts
-it again with that added, in the environment of the shell you typed it in. A plain
-`pnpm dev` never changes a running stack; it prints what is up. To take something away,
-`pnpm dev --stop` and start again.
+`pnpm dev:production-client` against a stack that lacks it (including a
+`--server-only` stack) stops the stack and starts it again with that added, in
+the environment of the shell you typed it in. A plain `pnpm dev` never changes
+a running stack; it prints what is up. To take something away (or drop down to
+`--server-only`), `pnpm dev --stop` and start again. `--server-only` cannot be
+combined with `--production-client`, `--www`, or `--tailscale`.
 
 `pnpm dev` starts one background supervisor (`tools/dev/dev-supervisor.ts`) that
 runs the services and writes their output to `logs/dev.log`. It records itself in

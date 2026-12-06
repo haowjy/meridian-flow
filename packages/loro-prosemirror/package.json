@@ -17,9 +17,6 @@
     "prosemirror-view": "1.42.9"
   },
   "devDependencies": {
-    "@meridian/markup": "workspace:*",
-    "@meridian/prosemirror-schema": "workspace:*",
-    "loro-protocol": "catalog:",
     "typescript": "catalog:"
   }
 }

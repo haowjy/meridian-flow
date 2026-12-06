@@ -31,14 +31,15 @@ async function probe(
 }
 
 export async function checkDevReadiness(origins: {
-  app: string;
+  app?: string;
   server: string;
 }): Promise<DevReadinessResult> {
-  const errors = (
-    await Promise.all([
-      probe("server", new URL("/readyz", origins.server).toString(), (status) => status === 200),
-      probe("app", origins.app, (status) => status === 200 || (status >= 300 && status < 400)),
-    ])
-  ).filter((error): error is string => error !== null);
+  const probes = [
+    probe("server", new URL("/readyz", origins.server).toString(), (status) => status === 200),
+    ...(origins.app
+      ? [probe("app", origins.app, (status) => status === 200 || (status >= 300 && status < 400))]
+      : []),
+  ];
+  const errors = (await Promise.all(probes)).filter((error): error is string => error !== null);
   return { ok: errors.length === 0, errors };
 }

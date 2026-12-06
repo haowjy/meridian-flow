@@ -1,5 +1,5 @@
 diff --git a/dist/index.cjs b/dist/index.cjs
-index 30371677b4e32734cd44d826b683d6affb0a368b..19822a20124de6429ff0784c18cb41c71a1fb1bf 100644
+index 575f581e69c20a3519798d5e413c4ae32cfab001..7502c50792a512f3d9461c6ff3f41270d2f3ff7b 100644
 --- a/dist/index.cjs
 +++ b/dist/index.cjs
 @@ -5213,7 +5213,21 @@ function applyRule(config) {
@@ -77,7 +77,7 @@ index 30371677b4e32734cd44d826b683d6affb0a368b..19822a20124de6429ff0784c18cb41c7
  				},
  				paste: (_view, event) => {
 diff --git a/dist/index.js b/dist/index.js
-index 158d419e30c111209ff390b864013124767636e0..5dc260bb295384d153bcb31e9b806f4082996c64 100644
+index b2c42618cdf4e9816e8ff3a824c2cb2aaeedb96e..5935c5894a5353e9f5873f31d579cc7071420a17 100644
 --- a/dist/index.js
 +++ b/dist/index.js
 @@ -5201,7 +5201,21 @@ function applyRule(config) {
