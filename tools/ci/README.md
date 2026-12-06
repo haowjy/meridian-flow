@@ -156,11 +156,14 @@ uses `$PAGER` or `less -FRX`; pipes, redirects, JSON, and `--no-pager` print dir
   from `vi.mock` files (`vitest.isolated.config.ts`, `isolate: true`), enforced by
   `tools/dev/vitest-isolate-boundary.test.ts`. Keep test data and connections instance-owned;
   DB rollback/FK resets, not fresh module loading, isolate persisted state.
-- `vitest.config.mts` and `apps/server/vitest.db.config.ts` narrow `forceRerunTriggers`
-  away from Vitest's default `**/package.json/**` so unrelated script edits don't force
-  full suites; dependency changes hit `pnpm-lock.yaml`, and runtime-read assets outside
-  Vite's module graph (fixtures, built-in packs, Caddyfile, `.tool-versions`, Dockerfiles)
-  are listed explicitly.
+- `pnpm check` selects unit tests with `vitest --changed`, which follows only the module
+  graph. A test that reads repository files imports them (`?raw` for one file,
+  `import.meta.glob` with `query: "?raw"` for a tree), so a change to them reruns it; a
+  file read by path, such as fixtures or the built-in pack archives, must match
+  `forceRerunTriggers` in `vitest.config.mts` and `apps/server/vitest.db.config.ts`, which
+  reruns every test. Rules that scan source for forbidden imports belong in Biome
+  (`noRestrictedImports`), which always checks every file. The triggers leave out Vitest's
+  default `**/package.json`: dependency changes reach `pnpm-lock.yaml`.
 - Unit and DB runs shuffle files and cases by default. Vitest reports the seed
   on failure. Replay it with `pnpm test --sequence.seed=<n>` or
   `pnpm test:db --sequence.seed=<n>`.

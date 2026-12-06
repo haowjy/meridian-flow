@@ -1,7 +1,4 @@
-import { execFileSync } from "node:child_process";
-import { existsSync, readFileSync } from "node:fs";
-import { dirname, join, relative } from "node:path";
-import { fileURLToPath } from "node:url";
+import { posix } from "node:path";
 import { expect, it } from "vitest";
 import sharedAppConfig from "../../apps/app/vitest.config";
 import isolatedAppConfig from "../../apps/app/vitest.isolated.config";
@@ -11,7 +8,25 @@ import isolatedServerConfig from "../../apps/server/vitest.isolated.config";
 import { mockedServerTests } from "../../apps/server/vitest.mocked-files";
 import { asVitestGlob } from "../ci/vitest-shared";
 
-const repoRoot = join(dirname(fileURLToPath(import.meta.url)), "../..");
+// Read through import.meta.glob, not fs, so `vitest --changed` reruns this guard when any test,
+// test-support or setup file changes.
+const configs = import.meta.glob<string>("../../{apps,packages,tools}/*/vitest*.config.{ts,mts}", {
+  query: "?raw",
+  import: "default",
+  eager: true,
+});
+const testSources = import.meta.glob<string>(
+  [
+    "../../{apps,packages,tools}/**/*.test.{ts,tsx,mts}",
+    "../../{apps,packages,tools}/**/test-support/**/*.{ts,tsx,mts}",
+    "../../{apps,packages,tools}/*/vitest.setup.ts",
+    "!**/node_modules/**",
+    "!../../tools/atlas/**",
+  ],
+  { query: "?raw", import: "default", eager: true },
+);
+
+const fromRepoRoot = (key: string) => posix.normalize(key).replace(/^(\.\.\/)+/, "");
 const moduleMock = /\bvi\s*\.\s*(?:mock|doMock)\s*\(/;
 
 const splitProjects = [
@@ -31,44 +46,23 @@ const splitProjects = [
   },
 ] as const;
 
-function walk(directory: string): string[] {
-  const listed = execFileSync(
-    "git",
-    ["ls-files", "--cached", "--others", "--exclude-standard", "-z", "--", directory],
-    { cwd: repoRoot, encoding: "utf8", maxBuffer: 64 * 1024 * 1024 },
-  );
-  return listed
-    .split("\0")
-    .filter(Boolean)
-    .map((path) => join(repoRoot, path))
-    .filter((path) => existsSync(path));
-}
-
-function isolateFalseRoots(): string[] {
-  const roots = new Set<string>();
-  for (const path of walk(repoRoot)) {
-    if (!path.endsWith(".ts") || !path.includes("vitest")) continue;
-    if (!/vitest(?:\.[^/]+)?\.config\.ts$/.test(path) && !path.endsWith("vitest.config.mts"))
-      continue;
-    if (/isolate:\s*false/.test(readFileSync(path, "utf8"))) roots.add(dirname(path));
-  }
-  return [...roots];
-}
-
 it("rejects module mocks in isolate: false projects", () => {
+  const isolateFalseRoots = Object.entries(configs)
+    .filter(([, text]) => /isolate:\s*false/.test(text))
+    .map(([key]) => `${posix.dirname(fromRepoRoot(key))}/`);
   const allowed = new Set([
     // Shared setup file applies its Lingui macro stubs uniformly to every @meridian/app test
-    join(repoRoot, "apps/app/vitest.setup.ts"),
+    "apps/app/vitest.setup.ts",
     ...splitProjects.flatMap(({ root, mockedFiles }) =>
-      mockedFiles.map((file) => join(repoRoot, root, file)),
+      mockedFiles.map((file) => `${root}/${file}`),
     ),
   ]);
-  const leaks = isolateFalseRoots().flatMap((root) =>
-    walk(root).flatMap((path) => {
-      if (!/\.(?:ts|tsx|mts)$/.test(path) || allowed.has(path)) return [];
-      return moduleMock.test(readFileSync(path, "utf8")) ? [relative(repoRoot, path)] : [];
-    }),
-  );
+  expect(isolateFalseRoots).toContain("apps/app/");
+  const leaks = Object.entries(testSources).flatMap(([key, text]) => {
+    const path = fromRepoRoot(key);
+    if (allowed.has(path) || !isolateFalseRoots.some((root) => path.startsWith(root))) return [];
+    return moduleMock.test(text) ? [path] : [];
+  });
   expect(leaks).toEqual([]);
 });
 
@@ -84,7 +78,7 @@ it.each(splitProjects)(
       const glob = asVitestGlob(file);
       expect(shared.test?.exclude).toContain(glob);
       expect(isolated.test?.include).toContain(glob);
-      expect(moduleMock.test(readFileSync(join(repoRoot, root, file), "utf8"))).toBe(true);
+      expect(moduleMock.test(testSources[`../../${root}/${file}`] ?? "")).toBe(true);
     }
   },
 );
