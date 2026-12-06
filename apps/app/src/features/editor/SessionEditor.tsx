@@ -436,7 +436,6 @@ function ActiveSessionEditorView({
 
   const editorComments = useEditorComments({
     editor,
-    history: session.history,
     scrollRef: scrollContainerRef,
     chapterCommentsRef,
     projectId: projectId ?? null,

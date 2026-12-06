@@ -8,11 +8,8 @@ import {
   COMMENT_MARK_NAME,
   type CommentDisplayStore,
   type CommentMarkStorage,
-  commentIdsInSlice,
   createCommentDisplayStore,
-  fullCutCommentIds,
   innermostCommentAt,
-  stripCommentMarksFromSlice,
 } from "../comments";
 
 const spec = documentMarks.comment as MarkSpec;
@@ -36,19 +33,11 @@ export const CommentMark = Mark.create({
 
   parseHTML: () => [{ tag: "span[data-comment-id]" }],
 
-  renderHTML({ mark }) {
-    const id = String(mark.attrs.id ?? "");
-    const cutSource = this.storage.store.cutSourceFor(id);
-    return [
-      "span",
-      {
-        "data-comment-id": id,
-        ...(cutSource ? { "data-comment-cut": cutSource } : {}),
-        class: "meridian-comment",
-      },
-      0,
-    ];
-  },
+  renderHTML: ({ mark }) => [
+    "span",
+    { "data-comment-id": String(mark.attrs.id ?? ""), class: "meridian-comment" },
+    0,
+  ],
 
   addStorage(): CommentMarkStorage {
     // TipTap shallow-copies addStorage() with Object.assign, which flattens getters on the
@@ -83,20 +72,10 @@ export const CommentMark = Mark.create({
   addProseMirrorPlugins() {
     const display = this.storage.store;
     let pressOrigin: { x: number; y: number } | null = null;
-    let pendingPasteCutSources: Map<string, string> | null = null;
-    let pendingPasteMoves: Map<string, string[]> | null = null;
 
     return [
       new Plugin({
         key: commentMarkPluginKey,
-
-        state: {
-          init: () => null,
-          apply(tr) {
-            if (tr.getMeta("uiEvent") === "cut") display.clearPendingCut();
-            return null;
-          },
-        },
 
         view(view) {
           const handleMouseOver = (event: MouseEvent) => {
@@ -118,12 +97,6 @@ export const CommentMark = Mark.create({
           view.dom.addEventListener("mouseover", handleMouseOver);
           view.dom.addEventListener("mouseout", handleMouseOut);
           return {
-            update(currentView, prevState) {
-              const moves = pendingPasteMoves;
-              if (!moves || currentView.state.doc === prevState.doc) return;
-              pendingPasteMoves = null;
-              display.context?.onPasteMoveComments(moves, currentView);
-            },
             destroy() {
               view.dom.removeEventListener("mouseover", handleMouseOver);
               view.dom.removeEventListener("mouseout", handleMouseOut);
@@ -132,70 +105,7 @@ export const CommentMark = Mark.create({
         },
 
         props: {
-          transformPastedHTML(html) {
-            pendingPasteCutSources = parseCommentCutSources(html);
-            if (pendingPasteCutSources) {
-              const captured = pendingPasteCutSources;
-              queueMicrotask(() => {
-                if (pendingPasteCutSources === captured) pendingPasteCutSources = null;
-              });
-            }
-            return html;
-          },
-
-          transformPasted(slice, view) {
-            const cutSources = pendingPasteCutSources;
-            pendingPasteCutSources = null;
-            pendingPasteMoves = null;
-            if (view.dragging) return slice;
-
-            const incomingIds = commentIdsInSlice(slice);
-            if (incomingIds.size === 0) return slice;
-
-            const currentDocumentId = display.context?.documentId ?? null;
-            const stripIds = new Set<string>();
-            const movesBySource = new Map<string, string[]>();
-
-            for (const id of incomingIds) {
-              if (display.statuses.has(id)) continue;
-              const cutSource = cutSources?.get(id);
-              if (cutSource && currentDocumentId && cutSource !== currentDocumentId) {
-                const ids = movesBySource.get(cutSource) ?? [];
-                ids.push(id);
-                movesBySource.set(cutSource, ids);
-              } else {
-                stripIds.add(id);
-              }
-            }
-
-            if (movesBySource.size > 0) {
-              pendingPasteMoves = movesBySource;
-              queueMicrotask(() => {
-                if (pendingPasteMoves === movesBySource) pendingPasteMoves = null;
-              });
-            }
-
-            return stripIds.size > 0 ? stripCommentMarksFromSlice(slice, stripIds) : slice;
-          },
-
           handleDOMEvents: {
-            cut(view) {
-              display.clearPendingCut();
-              if (!view.editable || view.state.selection.empty) return false;
-              const sourceDocumentId = display.context?.documentId ?? null;
-              if (!sourceDocumentId) return false;
-              const ids = fullCutCommentIds(view.state.doc, view.state.selection);
-              if (ids.size === 0) return false;
-              display.setPendingCut(sourceDocumentId, ids);
-              queueMicrotask(() => display.clearPendingCut());
-              return false;
-            },
-
-            copy() {
-              display.clearPendingCut();
-              return false;
-            },
-
             mousedown(_view, event) {
               pressOrigin = { x: event.clientX, y: event.clientY };
               return false;
@@ -267,19 +177,4 @@ function commentEventPos(view: EditorView, event: MouseEvent, span: HTMLElement)
   return (
     view.posAtCoords({ left: event.clientX, top: event.clientY })?.pos ?? view.posAtDOM(span, 0)
   );
-}
-
-function parseCommentCutSources(html: string): Map<string, string> | null {
-  if (!html.includes("data-comment-cut")) return null;
-  const container = document.createElement("template");
-  container.innerHTML = html;
-  const sources = new Map<string, string>();
-  for (const element of container.content.querySelectorAll(
-    "span[data-comment-id][data-comment-cut]",
-  )) {
-    const id = element.getAttribute("data-comment-id");
-    const cutSource = element.getAttribute("data-comment-cut");
-    if (id && cutSource) sources.set(id, cutSource);
-  }
-  return sources.size > 0 ? sources : null;
 }

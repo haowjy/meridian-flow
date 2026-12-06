@@ -167,9 +167,5 @@ export function writingReads(deps: {
     return threads(scope, docs, status);
   }
 
-  function chaptersOf(scope: Scope, docs: readonly VisibleDocument[]) {
-    return reader.chapters(scope.destination, docs);
-  }
-
-  return { locate, canDelete, detail, listWriting, chaptersOf };
+  return { locate, canDelete, detail, listWriting };
 }

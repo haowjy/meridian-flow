@@ -8,8 +8,6 @@ import type {
   CommentListResult,
   CommentReadResult,
   CommentViewInput,
-  MoveCommentsInput,
-  MoveCommentsResult,
   RemoveCommentResult,
   ReplyCommentInput,
   RestoreCommentInput,
@@ -22,9 +20,7 @@ import type { DocumentId, TurnId } from "@meridian/contracts/runtime";
 import type { WritingCommentMetadata } from "@meridian/contracts/writing-comment-metadata";
 import type { Database } from "@meridian/database";
 import { documents } from "@meridian/database/schema";
-import type { ShapeBlock } from "@meridian/document-model";
 import {
-  formatCommentChapterLink,
   formatCommentReply,
   generateCommentSlug,
   parseCommentMarkdown,
@@ -67,39 +63,6 @@ const outputScope = ({ projectId, userId }: CommentActor) => ({
   actor: userId,
 });
 
-function isChapterLinkHeaderBlock(block: ShapeBlock | undefined): boolean {
-  if (!block || block.kind !== "text" || block.node !== "paragraph") return false;
-  if (block.attrs.path || block.attrs.level != null) return false;
-  let before = "";
-  let after = "";
-  let phase: "before" | "link" | "after" = "before";
-  let linkKey: string | null = null;
-  let linkText = "";
-  for (const run of block.inline) {
-    if (run.kind !== "text") return false;
-    const link = run.marks.link;
-    if (link) {
-      if (phase === "after") return false;
-      const key = JSON.stringify(link);
-      if (phase === "before") {
-        phase = "link";
-        linkKey = key;
-      } else if (linkKey !== key) {
-        return false;
-      }
-      linkText += run.text;
-    } else if (phase === "before") {
-      before += run.text;
-    } else {
-      phase = "after";
-      after += run.text;
-    }
-  }
-  return (
-    phase !== "before" && linkText.length > 0 && /^\s*On\s+$/.test(before) && /^:\s*$/.test(after)
-  );
-}
-
 function chapterLinkFor(chapter: { name: string; path: string }) {
   return {
     label: chapter.name,
@@ -118,7 +81,7 @@ export function createComments(deps: {
 }) {
   const { db, collab } = deps;
   const access = commentScope(deps);
-  const { locate, canDelete, detail, listWriting, chaptersOf } = writingReads({
+  const { locate, canDelete, detail, listWriting } = writingReads({
     db,
     collab,
     access,
@@ -474,83 +437,6 @@ export function createComments(deps: {
         await refresh(scope, id);
         void runAfterDrizzleCommit(() => deps.hint(commentRoom(scope, id)));
         return { commentDocumentId: id };
-      });
-    },
-
-    move(input: CommentActor & MoveCommentsInput): Promise<MoveCommentsResult> {
-      return write(input, "move", async () => {
-        const scope = await access.open(input);
-        const dest = await locate(scope, input.toDocumentId, false, true);
-        if (dest.storageUrl) return invalid("Comments need a text document");
-        const uniqueIds = [...new Set(input.commentIds)];
-        const lookedUp = await Promise.all(
-          uniqueIds.map(async (id) => {
-            const doc = await access.find(scope, id);
-            if (!doc || !isWritingComment(doc)) return null;
-            return (await access.check(scope, doc.id, true)) ? doc : null;
-          }),
-        );
-        const candidates = lookedUp.filter((doc) => doc !== null);
-        if (candidates.length === 0) return { moved: [] };
-
-        const owners = await chaptersOf(scope, candidates);
-        const toMove: Array<{ doc: (typeof candidates)[number]; fromDocumentId: string | null }> =
-          [];
-        for (const doc of candidates) {
-          const currentOwner = owners.get(doc.id);
-          if (input.fromDocumentId && currentOwner !== input.fromDocumentId) continue;
-          if (currentOwner === dest.id) continue;
-          toMove.push({ doc, fromDocumentId: currentOwner ?? null });
-        }
-        if (toMove.length === 0) return { moved: [] };
-
-        await deps.lists.submit({
-          lists: [list(scope)],
-          make: ([{ writer }]) => {
-            const view = treeView(scope);
-            const projection = writer.view(view);
-            const at = dest.folderId ?? ROOT;
-            const existing = childrenOf(projection, at).find(
-              (node) => node.kind === "folder" && node.name === COMMENT_FOLDER,
-            );
-            if (
-              existing &&
-              toMove.every(({ doc }) => projection.nodes.get(doc.id)?.parent === existing.id)
-            ) {
-              return;
-            }
-            const folderId = ensureCommentFolder(writer, view, input.userId, at);
-            for (const { doc } of toMove) {
-              if (projection.nodes.get(doc.id)?.parent !== folderId) {
-                writer.move(view, input.userId, doc.id, folderId);
-              }
-            }
-          },
-        });
-
-        const chapterMarkdown = formatCommentChapterLink(chapterLinkFor(dest));
-        const moved: MoveCommentsResult["moved"] = [];
-        for (const { doc, fromDocumentId } of toMove) {
-          const bound = await collab.bindMarkdown({
-            holder: { documentId: doc.id },
-            markdown: chapterMarkdown,
-            view: scope.destination,
-          });
-          await edit(scope, doc.id, async (room) => {
-            const top = room.top();
-            const first = top[0];
-            const hasFrontmatter = first?.kind === "text" && first.node === "frontmatter";
-            const after = hasFrontmatter ? room.ref(first.id) : null;
-            const firstBody = hasFrontmatter ? top[1] : top[0];
-            room.insertBlocks(after, { blocks: [...bound.blocks] });
-            if (isChapterLinkHeaderBlock(firstBody) && firstBody) {
-              room.deleteBlock(room.ref(firstBody.id));
-            }
-          });
-          void runAfterDrizzleCommit(() => deps.hint(commentRoom(scope, doc.id)));
-          moved.push({ commentDocumentId: doc.id, fromDocumentId });
-        }
-        return { moved };
       });
     },
 

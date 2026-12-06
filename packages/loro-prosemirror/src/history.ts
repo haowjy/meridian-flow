@@ -105,15 +105,7 @@ export class UndoHistory {
     this.tag = { step: step.id, selection: step.selection };
   }
 
-  pushOutside(outside: OutsideStep, options?: { join?: boolean }): void {
-    if (options?.join) {
-      const target = this.undoSteps.at(-1);
-      if (target && !target.outside) {
-        this.endStep();
-        target.outside = outside;
-        return;
-      }
-    }
+  pushOutside(outside: OutsideStep): void {
     this.endStep();
     this.undoSteps.push({
       id: ++this.ids,
@@ -208,12 +200,10 @@ export class UndoHistory {
     if (from.length === 0) return null;
     const now = selectionCursors(this.docs, state);
     for (let step = from.pop(); step; step = from.pop()) {
-      const standaloneOutside =
-        step.outside && step.edit.texts.size === 0 && step.edit.values.size === 0;
-      if (standaloneOutside) {
+      if (step.outside) {
         to.push(step);
-        if (direction === "undo") step.outside?.undo();
-        else step.outside?.redo();
+        if (direction === "undo") step.outside.undo();
+        else step.outside.redo();
         return { changes: [], selection: null };
       }
       const top = (key: TextDocKey) => {
@@ -244,10 +234,6 @@ export class UndoHistory {
       step.edit.values = back.values;
       changes.push(...back.changes);
       if (changes.length === 0) continue;
-      if (step.outside) {
-        if (direction === "undo") step.outside.undo();
-        else step.outside.redo();
-      }
       const selection = this.restored(step.selection);
       step.selection = now;
       to.push(step);

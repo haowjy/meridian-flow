@@ -47,10 +47,10 @@ A comment's owning chapter is the target of its **chapter link** (the first
 `firstBodyParagraphLink` in `@meridian/markup/links`), and nothing else.
 With no resolvable chapter link, it belongs to no chapter. A chapter paints
 a `comment_<id>` mark only for an open comment it owns; any other mark
-renders as plain prose. Moving a commented passage to another chapter via
-cut and paste calls `comments.move` in one batch, rewriting each chapter
-link and moving the file into the destination chapter's `.comments/` folder
-when needed.
+renders as plain prose. Cutting or copying a commented passage into another
+chapter leaves the comment on its original chapter (below the text with its
+stored quote once the original mark is gone); the pasted mark in the
+destination chapter is unowned and renders as plain prose.
 
 ```mermaid
 stateDiagram-v2
@@ -70,5 +70,5 @@ whole-chapter comment has no quote.
 Delete moves the comment file to Trash and touches nothing in the chapter;
 undo-delete restores the Trash entry and touches nothing in the chapter.
 Unowned or deleted marks remain unpainted in the text. Every comment
-mutation (`add`, `reply`, `setStatus`, `move`, `remove`, `undoRemove`)
+mutation (`add`, `reply`, `setStatus`, `remove`, `undoRemove`)
 calls `refresh` (`derive()`) after commit in Live.

@@ -85,7 +85,7 @@ function appendSanitizedChildren(source: Node, target: Node, output: Document): 
 
     const clean = output.createElement(outputName);
     if (outputName === "a") copyLinkHref(child, clean);
-    if (outputName === "span" && commentId) copyCommentAttributes(child, clean, commentId);
+    if (outputName === "span" && commentId) clean.setAttribute("data-comment-id", commentId);
     if (outputName === "img" && !copyImageAttributes(child, clean)) continue;
     if (outputName === "figure") copyFigureAttributes(child, clean);
     copyNesting(child, clean);
@@ -126,24 +126,11 @@ function copyBlockId(source: Element, target: Element): void {
 }
 
 const COMMENT_ID_PATTERN = /^[0-9A-Za-z_-]{1,128}$/;
-const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 function commentSpanId(value: string | null): string | null {
   if (!value) return null;
   const trimmed = value.trim();
   return COMMENT_ID_PATTERN.test(trimmed) ? trimmed : null;
-}
-
-function commentCutSource(value: string | null): string | null {
-  if (!value) return null;
-  const trimmed = value.trim();
-  return UUID_PATTERN.test(trimmed) ? trimmed.toLowerCase() : null;
-}
-
-function copyCommentAttributes(source: Element, target: Element, commentId: string): void {
-  target.setAttribute("data-comment-id", commentId);
-  const cutSource = commentCutSource(source.getAttribute("data-comment-cut"));
-  if (cutSource) target.setAttribute("data-comment-cut", cutSource);
 }
 
 function copyLinkHref(source: Element, target: Element): void {
