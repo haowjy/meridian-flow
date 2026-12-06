@@ -77,7 +77,7 @@ function parseDocumentPath(
 }
 
 export interface ContextFSDeps {
-  links: Pick<DocumentLinkScopes, "within">;
+  links: Pick<DocumentLinkScopes, "within" | "prepare">;
   store: ContextDocumentStore;
   writes: SourceTree;
   userId: string;
@@ -87,6 +87,7 @@ export interface ContextFSDeps {
       EffectiveDocumentReader,
       | "writeWorkCreatedContent"
       | "readEffectiveSearchBlocks"
+      | "readEffectiveSearchBlocksMany"
       | "readEffectiveMarkdown"
       | "readStoredGrepTexts"
       | "readStoredWordCounts"
@@ -396,6 +397,7 @@ export class ContextFS implements ContextSchemeAdapter {
       folderPaths.set(id, path);
       return path;
     };
+    const filetypeById = new Map(documents.map((doc) => [doc.id, doc.filetype]));
     const inScope = documents
       .flatMap((document) => {
         if (document.fileType !== null) return [];
@@ -439,6 +441,7 @@ export class ContextFS implements ContextSchemeAdapter {
         ...(this.readView ? { viewer: { threadId: this.readView.threadId } } : {}),
       },
       async () => {
+        const readSearchBatch = this.documentSync.readEffectiveSearchBlocksMany;
         const scanned = await scanDocuments({
           documents: searchable,
           stored,
@@ -446,6 +449,44 @@ export class ContextFS implements ContextSchemeAdapter {
           mode: query.mode,
           headLimit: query.headLimit,
           signal: query.signal,
+          readBatch: readSearchBatch
+            ? async (documentIds) => {
+                const batch = await readSearchBatch(
+                  documentIds.map((documentId) => ({
+                    ...viewOf(documentId),
+                    documentId: documentId as DocumentId,
+                    filetype: filetypeById.get(documentId) ?? null,
+                  })),
+                );
+                const mapped = new Map<
+                  string,
+                  { ok: true; value: GrepRead<GrepShowing> } | { ok: false; error: AdapterFault }
+                >();
+                for (const [documentId, read] of batch) {
+                  if (!read.ok) {
+                    mapped.set(documentId, { ok: false, error: syncFault(read.error) });
+                    continue;
+                  }
+                  const { blocks, holder, revision, locate, observe } = read.value;
+                  mapped.set(
+                    documentId,
+                    Ok({
+                      blocks,
+                      revision,
+                      locate,
+                      ...(observe ? { observe } : {}),
+                      shownOf: ({ blocks: passageBlocks }) => {
+                        const passages = passageBlocks.map((block) => blocks[block]?.links ?? []);
+                        return holder.uri && passages.some((facts) => facts.length > 0)
+                          ? { holderUri: holder.uri, view: holder.view, passages }
+                          : undefined;
+                      },
+                    }),
+                  );
+                }
+                return mapped;
+              }
+            : undefined,
           read: async (documentId) => {
             const read = await this.readGrepBlocks(documentId, viewOf(documentId));
             return read.ok ? read : { ok: false, error: syncFault(read.error) };

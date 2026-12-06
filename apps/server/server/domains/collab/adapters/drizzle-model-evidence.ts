@@ -53,7 +53,11 @@ export function createDrizzleModelEvidence(db: DrizzleDatabase): ModelEvidence {
         AND split_part(${frontiers.roomKey}, ':', 3) = ANY(string_to_array(${ids}, ','))))`;
   };
   const inRooms = (rooms: FrontierRooms) =>
-    "room" in rooms ? eq(frontiers.roomKey, rooms.room) : ofDocuments([rooms.documentId]);
+    "room" in rooms
+      ? eq(frontiers.roomKey, rooms.room)
+      : "documentIds" in rooms
+        ? ofDocuments(rooms.documentIds)
+        : ofDocuments([rooms.documentId]);
 
   return {
     async resultStored(evidence) {
@@ -107,12 +111,14 @@ export function createDrizzleModelEvidence(db: DrizzleDatabase): ModelEvidence {
 
     async frontiersIn(rooms, blockIds) {
       if (blockIds.length === 0) return [];
+      if ("documentIds" in rooms && rooms.documentIds.length === 0) return [];
       const rows = await runIsolatedFromAmbientTransaction(db, () =>
         db_()
           .select({
             blockId: frontiers.sourceBlockId,
             recordedSeq: frontiers.recordedSeq,
             snapshot: frontiers.snapshot,
+            roomKey: frontiers.roomKey,
           })
           .from(frontiers)
           .where(and(inRooms(rooms), amongBlocks(blockIds)))
@@ -122,6 +128,7 @@ export function createDrizzleModelEvidence(db: DrizzleDatabase): ModelEvidence {
         blockId: row.blockId,
         recordedSeq: Number(row.recordedSeq),
         snapshot: new Uint8Array(row.snapshot),
+        roomKey: row.roomKey,
       }));
     },
 

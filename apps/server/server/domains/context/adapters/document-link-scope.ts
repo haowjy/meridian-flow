@@ -71,7 +71,8 @@ type Row = {
 type Place = { uri: string; listId: TreeListId | null; path: string };
 
 type ViewIndex = {
-  statuses: ReadonlyMap<DocumentId, IdentityStatus>;
+  statuses: Map<DocumentId, IdentityStatus>;
+  checked: Set<DocumentId>;
   draft?: { draftId: DraftId };
 };
 
@@ -173,7 +174,10 @@ export function createDrizzleDocumentLinkScopes(deps: {
     );
     for (const id of holderIds) snapshot.rows.set(id, null);
     for (const row of await loadRows({ ids: holderIds }, views)) remember(snapshot, row);
-    const holderUri = holder ? await holderAddress(snapshot, holder) : null;
+    const holderUri =
+      holder && (request.stored?.length || request.refs?.length || request.written?.length)
+        ? await holderAddress(snapshot, holder)
+        : null;
     const stored = storedLinkKeys({
       nodes: request.stored,
       refs: request.refs,
@@ -314,6 +318,7 @@ export function createDrizzleDocumentLinkScopes(deps: {
     if (!snapshot.projectId || !snapshot.viewer) return;
     for (const id of requestedIds) snapshot.folderIds.add(id);
     for (const uri of requestedAddresses) snapshot.folderAddresses.add(uri);
+    if (snapshot.folderIds.size === 0 && snapshot.folderAddresses.size === 0) return;
     for (const view of new Map(views.map((item) => [viewKey(item), item])).values()) {
       const byId = snapshot.foldersByView.get(viewKey(view)) ?? new Map();
       const atAddress = snapshot.foldersAtByView.get(viewKey(view)) ?? new Map();
@@ -405,9 +410,10 @@ export function createDrizzleDocumentLinkScopes(deps: {
     snapshot: Snapshot,
     holder: { documentId: string; view: LinkView },
   ): Promise<string | null> {
-    const status = (await tree.identityStatus(treeViewOf(holder.view), [holder.documentId])).get(
-      holder.documentId as DocumentId,
-    );
+    await loadViewsForIds(snapshot, [holder.view], [holder.documentId as DocumentId]);
+    const status = snapshot.views
+      .get(viewKey(holder.view))
+      ?.statuses.get(holder.documentId as DocumentId);
     return status?.kind === "visible"
       ? status.address.uri
       : (snapshot.rows.get(holder.documentId)?.uri ?? null);
@@ -655,17 +661,33 @@ export function createDrizzleDocumentLinkScopes(deps: {
     for (const row of unknown) snapshot.readable.set(row.id, access.has(row.id as DocumentId));
   }
 
-  async function loadViews(snapshot: Snapshot, views: readonly LinkView[]) {
-    const ids = [...snapshot.rows.keys()] as DocumentId[];
+  async function loadViewsForIds(
+    snapshot: Snapshot,
+    views: readonly LinkView[],
+    targetIds: readonly DocumentId[],
+  ) {
+    if (targetIds.length === 0) return;
     const keys = new Map(views.map((view) => [viewKey(view), view]));
     for (const [key, view] of keys) {
-      const statuses = await tree.identityStatus(treeViewOf(view), ids);
-      const index: ViewIndex = {
-        statuses,
-        ...(view.kind === "draft" ? { draft: { draftId: view.draftId } } : {}),
-      };
-      snapshot.views.set(key, index);
+      let index = snapshot.views.get(key);
+      if (!index) {
+        index = {
+          statuses: new Map(),
+          checked: new Set(),
+          ...(view.kind === "draft" ? { draft: { draftId: view.draftId } } : {}),
+        };
+        snapshot.views.set(key, index);
+      }
+      const missing = targetIds.filter((id) => !index.checked.has(id));
+      if (missing.length === 0) continue;
+      const statuses = await tree.identityStatus(treeViewOf(view), missing);
+      for (const id of missing) index.checked.add(id);
+      for (const [id, status] of statuses) index.statuses.set(id, status);
     }
+  }
+
+  async function loadViews(snapshot: Snapshot, views: readonly LinkView[]) {
+    await loadViewsForIds(snapshot, views, [...snapshot.rows.keys()] as DocumentId[]);
   }
 
   return {

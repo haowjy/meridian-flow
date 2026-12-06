@@ -9,6 +9,7 @@ import type { ProjectId, TurnBlockId } from "@meridian/contracts";
 import type { DocumentRevisionEvidence } from "@meridian/contracts/protocol";
 import type { Block, JsonValue } from "@meridian/contracts/threads";
 import {
+  type DocumentObservation,
   evidenceFrontiers,
   type ResultEvidence,
   TREE_NAMES_ROOM,
@@ -121,6 +122,51 @@ export function frontierLookup(
       });
       return null;
     }
+  };
+}
+
+function documentIdOfRoomKey(roomKey: string | undefined): string | null {
+  if (!roomKey) return null;
+  if (roomKey.startsWith("doc:")) return roomKey.slice(4);
+  if (roomKey.startsWith("fork:")) return roomKey.split(":")[2] ?? null;
+  return null;
+}
+
+export function frontierLookupMany(
+  deps: FrontierRecordingDeps,
+  blockIds: () => readonly TurnBlockId[] | Promise<readonly TurnBlockId[]>,
+  correlation: { threadId: string; turnId: string },
+): (documentIds: readonly string[]) => Promise<ReadonlyMap<string, DocumentObservation>> {
+  return async (documentIds) => {
+    const out = new Map<string, DocumentObservation>();
+    const unique = [...new Set(documentIds)];
+    if (unique.length === 0) return out;
+    try {
+      const rows = await deps.documentEvidence.frontiersIn(
+        { documentIds: unique },
+        await blockIds(),
+      );
+      const byDocument = new Map<string, RecordedFrontier[]>();
+      for (const row of rows) {
+        const docId = documentIdOfRoomKey(row.roomKey);
+        if (!docId) continue;
+        const list = byDocument.get(docId);
+        if (list) list.push(row);
+        else byDocument.set(docId, [row]);
+      }
+      for (const docId of unique) {
+        out.set(docId, documentObservation(byDocument.get(docId) ?? []));
+      }
+    } catch (error) {
+      emitEvent(deps.eventSink, {
+        level: "warn",
+        source: "runtime.orchestrator",
+        name: "observation_frontier.lookup_failed",
+        correlation,
+        payload: unknownToEventPayload(error),
+      });
+    }
+    return out;
   };
 }
 

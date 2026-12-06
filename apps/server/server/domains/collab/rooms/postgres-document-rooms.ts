@@ -993,6 +993,96 @@ export function createPostgresDocumentRooms(input: {
       return withLoaded(room, (loaded) => loaded.docs.fork(peer));
     },
 
+    async readMany(requested) {
+      const result = new Map<string, RoomDocs>();
+      if (requested.length === 0) return result;
+      const unique = new Map<string, DocumentRoom>();
+      for (const room of requested) unique.set(loroRoomName(room), room);
+      const inTx = isInDrizzleTransaction();
+      const coldKeys = new Set<string>();
+      const coldRooms: { name: string; room: DocumentRoom }[] = [];
+      for (const [name, room] of unique) {
+        if (!inTx) {
+          const existing = rooms.get(name);
+          if (existing && !existing.unloading) {
+            result.set(name, existing.docs.fork(freshServerPeerId()));
+            continue;
+          }
+        }
+        coldRooms.push({ name, room });
+        coldKeys.add(name);
+        if (room.kind === "fork") {
+          const liveName = loroRoomName(liveRoomOf(room));
+          const liveExisting = !inTx ? rooms.get(liveName) : undefined;
+          if (!liveExisting || liveExisting.unloading) coldKeys.add(liveName);
+        }
+      }
+      if (coldRooms.length === 0) return result;
+      const queryDb = inTx ? currentDrizzleDb(db) : db;
+      const rows = await (inTx
+        ? queryDb
+            .select({
+              roomKey: documentSnapshots.roomKey,
+              docKey: documentSnapshots.docKey,
+              snapshot: documentSnapshots.snapshot,
+            })
+            .from(documentSnapshots)
+            .where(inArray(documentSnapshots.roomKey, [...coldKeys]))
+        : runOutsideDrizzleTransaction(() =>
+            db
+              .select({
+                roomKey: documentSnapshots.roomKey,
+                docKey: documentSnapshots.docKey,
+                snapshot: documentSnapshots.snapshot,
+              })
+              .from(documentSnapshots)
+              .where(inArray(documentSnapshots.roomKey, [...coldKeys])),
+          ));
+      const byRoom = new Map<string, Map<DocKey, Uint8Array>>();
+      for (const row of rows) {
+        let map = byRoom.get(row.roomKey);
+        if (!map) {
+          map = new Map();
+          byRoom.set(row.roomKey, map);
+        }
+        map.set(row.docKey as DocKey, row.snapshot);
+      }
+      try {
+        for (const { name, room } of coldRooms) {
+          const peer = freshServerPeerId();
+          if (room.kind === "fork") {
+            const liveName = loroRoomName(liveRoomOf(room));
+            const liveExisting = !inTx ? rooms.get(liveName) : undefined;
+            const liveDocs =
+              liveExisting && !liveExisting.unloading
+                ? liveExisting.docs.fork(freshServerPeerId())
+                : RoomDocs.load(
+                    shape,
+                    freshServerPeerId(),
+                    byRoom.get(liveName) ?? new Map(),
+                    null,
+                  );
+            try {
+              if (!liveExisting || liveExisting.unloading) liveDocs.forward();
+              const docs = RoomDocs.load(shape, peer, byRoom.get(name) ?? new Map(), liveDocs);
+              docs.forward();
+              result.set(name, docs);
+            } finally {
+              liveDocs.free();
+            }
+          } else {
+            const docs = RoomDocs.load(shape, peer, byRoom.get(name) ?? new Map(), null);
+            docs.forward();
+            result.set(name, docs);
+          }
+        }
+      } catch (cause) {
+        for (const docs of result.values()) docs.free();
+        throw cause;
+      }
+      return result;
+    },
+
     async sync(room, version) {
       return withLoaded(room, (loaded) => {
         const update = loaded.docs.exportSince(decodeRoomVersion(version));
