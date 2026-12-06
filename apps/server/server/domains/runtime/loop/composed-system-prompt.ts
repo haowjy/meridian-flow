@@ -1,4 +1,5 @@
 import type { Tool } from "@meridian-flow/runtime/gateway";
+import { DYNAMIC_SYSTEM_BOUNDARY } from "../../threads/index.js";
 import { type ActivatedSkillBody, formatInvokedSkills } from "./activated-skills.js";
 import { DOCUMENT_DIALECT_CORE_INSTRUCTION } from "./system-instructions/document-dialect.js";
 import { RUNTIME_URI_SYSTEM_INSTRUCTION } from "./system-instructions/runtime-uris.js";
@@ -19,8 +20,6 @@ export interface AssembleComposedSystemPromptInput {
   subagentGuidance?: string | null;
   permissionGuidance?: string | null;
 }
-
-const DYNAMIC_SYSTEM_BOUNDARY = "\n\n<!-- meridian:dynamic-system -->\n\n";
 
 export interface SplitComposedSystemPrompt {
   staticPrompt: string;

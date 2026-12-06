@@ -20,6 +20,7 @@ export interface TurnReceiptChip {
   drafts?: Record<string, TurnDraftState>;
   control: TurnReceiptControl;
   undone?: true;
+  compacted?: true;
   redo?: CommandId;
 }
 

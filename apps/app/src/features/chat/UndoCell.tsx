@@ -4,7 +4,8 @@ import { Button } from "@/components/ui/button";
 
 type CellState =
   | { kind: "undo" | "redo"; pending: boolean; onPress: () => void }
-  | { kind: "undone" };
+  | { kind: "undone" }
+  | { kind: "compacted" };
 
 export function UndoCell({ state }: { state: CellState | null }) {
   const action = state?.kind === "undo" || state?.kind === "redo" ? state : null;
@@ -14,6 +15,10 @@ export function UndoCell({ state }: { state: CellState | null }) {
       {state?.kind === "undone" || redo ? (
         <span className="text-muted-foreground" role="status">
           <Trans>Undone</Trans>
+        </span>
+      ) : state?.kind === "compacted" ? (
+        <span className="text-muted-foreground" role="status">
+          <Trans>Too old to undo</Trans>
         </span>
       ) : null}
       {action ? (

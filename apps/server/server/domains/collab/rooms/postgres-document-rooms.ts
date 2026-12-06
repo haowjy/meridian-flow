@@ -8,6 +8,8 @@ import {
 import { deletionPurgeCutoff } from "@meridian/contracts/retention";
 import type { Database } from "@meridian/database";
 import {
+  documentEditParts,
+  documentEdits,
   documentForks,
   documentSnapshots,
   documents,
@@ -27,6 +29,7 @@ import {
   encodeEnvelope,
   encodeRoomVersion,
   freshServerPeerId,
+  holdsEdit,
   type Imported,
   isServerPeer,
   type PeerId,
@@ -34,6 +37,7 @@ import {
   type RoomVersion,
   type ShapeSchema,
   STRUCTURE_KEY,
+  type StoredEdit,
 } from "@meridian/document-model";
 import {
   advanceSaved,
@@ -42,7 +46,7 @@ import {
   type RoomOrigin,
   savedAtLoad,
 } from "@meridian/document-model/rooms";
-import { and, eq, inArray, lte, or, sql } from "drizzle-orm";
+import { and, eq, inArray, isNotNull, lte, or, sql } from "drizzle-orm";
 import type { LoroDoc, PeerID } from "loro-crdt";
 import { processDetachedWork } from "../../../shared/detached-work.js";
 import {
@@ -836,6 +840,7 @@ export function createPostgresDocumentRooms(input: {
         let after = before;
         let cut = 0;
         let forksCut = 0;
+        let prunedEdits = 0;
         try {
           const forks = await tx
             .select({ draftId: documentForks.draftId })
@@ -878,7 +883,10 @@ export function createPostgresDocumentRooms(input: {
         } finally {
           liveDocs.free();
         }
-        return { before, after, docs: cut, forkDocs: forksCut };
+        if (cut > 0) {
+          prunedEdits = await pruneCompactedLiveEditParts(tx, live);
+        }
+        return { before, after, docs: cut, forkDocs: forksCut, prunedEdits };
       }),
     );
     if (!result || result.docs + result.forkDocs === 0) return;
@@ -892,8 +900,44 @@ export function createPostgresDocumentRooms(input: {
         bytesAfter: result.after,
         docs: result.docs,
         forkDocs: result.forkDocs,
+        prunedEdits: result.prunedEdits,
       },
     });
+  }
+
+  async function pruneCompactedLiveEditParts(
+    tx: DrizzleDb,
+    live: DocumentRoom & { kind: "live" },
+  ): Promise<number> {
+    const candidates = await tx
+      .select({
+        id: documentEditParts.id,
+        edit: documentEditParts.edit,
+      })
+      .from(documentEditParts)
+      .innerJoin(documentEdits, eq(documentEdits.id, documentEditParts.editId))
+      .where(
+        and(
+          eq(documentEdits.documentId, live.documentId),
+          sql`${documentEditParts.origin}->>'kind' = 'live'`,
+          isNotNull(documentEditParts.edit),
+        ),
+      );
+    if (candidates.length === 0) return 0;
+    const compactedDocs = await build(tx, live, null, freshServerPeerId());
+    try {
+      const prunableIds = candidates
+        .filter((part) => !holdsEdit(compactedDocs, part.edit as StoredEdit))
+        .map((part) => part.id);
+      if (prunableIds.length === 0) return 0;
+      await tx
+        .update(documentEditParts)
+        .set({ delta: null, edit: null })
+        .where(inArray(documentEditParts.id, prunableIds));
+      return prunableIds.length;
+    } finally {
+      compactedDocs.free();
+    }
   }
 
   /**

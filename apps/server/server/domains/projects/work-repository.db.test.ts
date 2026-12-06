@@ -1107,12 +1107,21 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
         origin: "assistant",
       });
       const bakeId = crypto.randomUUID();
+      await db
+        .insert(schema.promptBakeContents)
+        .values({
+          accountId: USER_ID,
+          hash: "purge-probe-blob",
+          staticSystemPrompt: "Frozen purge probe",
+          bakedSkillSlugs: [],
+          bakedTools: [],
+        })
+        .onConflictDoNothing();
       await db.insert(schema.promptBakes).values({
         id: bakeId,
         ownerThreadId: THREAD_ID,
-        composedSystemPrompt: "Frozen purge probe",
-        bakedSkillSlugs: [],
-        bakedTools: [],
+        accountId: USER_ID,
+        contentBlobHash: "purge-probe-blob",
         contentHash: "purge-probe",
       });
       await db

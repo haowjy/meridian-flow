@@ -7,6 +7,7 @@ export type { DocumentAddress, ParseDocumentAddressResult } from "./document-add
 export { formatDocumentFile, parseDocumentAddress } from "./document-address.js";
 export {
   documentObservation,
+  dominatedObservationIndices,
   type ObserveCut,
   observeCut,
 } from "./document-observation.js";

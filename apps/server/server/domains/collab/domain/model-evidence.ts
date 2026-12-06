@@ -21,4 +21,5 @@ export interface ModelEvidence {
   forDocument(threadId: string, documentId: string): Promise<ShownLink[]>;
   forgetThreads(threadIds: readonly ThreadId[]): Promise<void>;
   forgetFrontiers(rooms: ForgottenRooms): Promise<void>;
+  pruneThreadFrontiers?(threadId: ThreadId): Promise<void>;
 }

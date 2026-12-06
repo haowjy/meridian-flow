@@ -15,8 +15,9 @@ import { currentDrizzleDb, type DrizzleDb } from "../../../shared/drizzle-transa
 import type { TreeList, TreeListStore } from "../../tree/index.js";
 import { treeListsOfNodes } from "./drizzle-draft-tree-lists.js";
 import {
-  replyHasText,
+  hasCompactedReplyParts,
   replyParts,
+  replyTextState,
   replyTreeParts,
   replyUndoCommand,
 } from "./drizzle-reply-receipts.js";
@@ -101,7 +102,8 @@ export function createReplyReceiptChip(deps: {
     if (redo) return { control: "view_change", undone: true, redo, drafts };
 
     const parts = await replyParts(db(), thread, turn);
-    if (Object.values(drafts).includes("pending") || (await replyHasText(deps.rooms, parts)))
+    const text = await replyTextState(deps.rooms, parts);
+    if (Object.values(drafts).includes("pending") || text.undoable)
       return { control: "undo", drafts };
 
     const live = (await replyTreeParts(db(), { thread, turn })).filter((part) => !part.draftId);
@@ -127,6 +129,8 @@ export function createReplyReceiptChip(deps: {
       });
       if (stands) return { control: "undo", drafts };
     }
+    const compacted = text.compacted || (await hasCompactedReplyParts(db(), thread, turn));
+    if (compacted) return { control: "view_change", compacted: true, drafts };
     return parts.length || live.length || Object.keys(drafts).length
       ? { control: "view_change", drafts }
       : null;

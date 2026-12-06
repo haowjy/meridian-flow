@@ -56,10 +56,12 @@ describe the request actually sent.
   live events without gaps. It reconstructs projection from before a
   reset boundary to preserve message IDs and frame indexes; failed cold
   initialization must not publish partial state.
-- Retention removes earlier finished-reply transport, not durable
-  projection or run-state rows. A cursor below the retained floor reloads
-  its snapshot; a hub that falls behind closes its clients into that
-  replay-gap path, rather than silently dropping frames.
+- Retention removes all journal rows before the previous finished reply,
+  keeping that finish marker as the floor anchor and the latest reply as the
+  catch-up window (durable state lives in `turns`, `turn_blocks`, and
+  `model_responses`). A cursor below the retained floor reloads its snapshot;
+  a hub that falls behind closes its clients into that replay-gap path, rather
+  than silently dropping frames.
 - Each new custom event needs a client decision (apply, refetch or ignore)
   in `@meridian/thread-client`. A custom block update replaces the full block
   without advancing or closing live segments; don't resurrect a missing block.

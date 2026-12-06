@@ -9,12 +9,11 @@ import {
 import { deriveJournalTurnId } from "../../domain/journal-turn-id.js";
 import {
   type EventJournalWriter,
-  JOURNAL_ONLY_EVENT_TYPES,
   type JournalEventEnvelope,
   REPLY_FINISHED_EVENT_TYPES,
 } from "../../ports/event-journal.js";
 
-async function pruneFinishedReplyTransportRows(
+async function pruneFinishedReplyRows(
   db: DrizzleDb,
   threadId: ThreadId,
   firstFinishedSeq: bigint,
@@ -39,7 +38,6 @@ async function pruneFinishedReplyTransportRows(
       and(
         eq(schema.eventJournal.threadId, threadId),
         lt(schema.eventJournal.seq, previousFinished.seq),
-        inArray(schema.eventJournal.eventType, [...JOURNAL_ONLY_EVENT_TYPES]),
       ),
     );
 }
@@ -84,7 +82,7 @@ async function appendJournalEvents(
     REPLY_FINISHED_EVENT_TYPES.includes(event.type as (typeof REPLY_FINISHED_EVENT_TYPES)[number]),
   );
   if (firstFinishedIndex !== -1) {
-    await pruneFinishedReplyTransportRows(db, threadId, firstSeq + BigInt(firstFinishedIndex));
+    await pruneFinishedReplyRows(db, threadId, firstSeq + BigInt(firstFinishedIndex));
   }
 
   return lastSeq;
