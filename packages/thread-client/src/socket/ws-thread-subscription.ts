@@ -9,6 +9,7 @@ import {
   type WsClientMessage,
   type WsServerMessage,
 } from "@meridian/contracts/protocol";
+import type { Timers } from "../timers";
 import type { ThreadTransportHandlers } from "./thread-transport";
 import {
   computePersistentReconnectDelayMs,
@@ -58,6 +59,7 @@ export class WsThreadSubscriptionRegistry {
       send: (message: WsClientMessage) => void;
       failureLog: FailureLog;
       connectionFailure: () => FailureOccurrence | null;
+      timers: Timers;
     },
   ) {}
 
@@ -71,15 +73,15 @@ export class WsThreadSubscriptionRegistry {
     const previous = subscription.request;
     const superseded = previous?.superseded ?? new Set<string>();
     if (previous) superseded.add(previous.id);
-    endRequest(subscription);
-    clearRetryTimer(subscription);
+    this.endRequest(subscription);
+    this.clearRetryTimer(subscription);
     const id = this.transport.nextRequestId();
     const after = oldestCursor(subscription);
     subscription.request = {
       id,
       after,
       superseded,
-      deadline: setTimeout(
+      deadline: this.transport.timers.setTimeout(
         () => this.failRequest(threadId, subscription, id, new Error("Thread replay timed out")),
         DEFAULT_WS_REPLAY_DEADLINE_MS,
       ),
@@ -107,7 +109,7 @@ export class WsThreadSubscriptionRegistry {
       attempt <= DEFAULT_WS_RECONNECT.maxReconnectAttempts
         ? computeReconnectDelayMs(DEFAULT_WS_RECONNECT, attempt, Math.random)
         : computePersistentReconnectDelayMs(DEFAULT_WS_RECONNECT, Math.random);
-    subscription.retry.timer = setTimeout(() => {
+    subscription.retry.timer = this.transport.timers.setTimeout(() => {
       subscription.retry.timer = undefined;
       this.sendRequest(threadId, subscription);
     }, delayMs);
@@ -292,8 +294,8 @@ export class WsThreadSubscriptionRegistry {
 
     this.setAvailability(threadId, subscription, null);
     this.subscriptions.delete(threadId);
-    endRequest(subscription);
-    clearRetryTimer(subscription);
+    this.endRequest(subscription);
+    this.clearRetryTimer(subscription);
     this.transport.send({
       type: "unsubscribe",
       requestId: this.transport.nextRequestId(),
@@ -316,8 +318,8 @@ export class WsThreadSubscriptionRegistry {
         subscription.cursors.set(handler, after);
       }
     }
-    endRequest(subscription);
-    clearRetryTimer(subscription);
+    this.endRequest(subscription);
+    this.clearRetryTimer(subscription);
     subscription.retry.attempt = 0;
     for (const frame of catchup) subscription.held.set(frame.seq, frame);
     const frames = [...subscription.held.values()].sort((a, b) => compareSeq(a.seq, b.seq));
@@ -336,8 +338,8 @@ export class WsThreadSubscriptionRegistry {
   }
 
   private voidLease(subscription: ThreadSubscription): void {
-    endRequest(subscription);
-    clearRetryTimer(subscription);
+    this.endRequest(subscription);
+    this.clearRetryTimer(subscription);
     subscription.held.clear();
     subscription.lease = "none";
     subscription.waiting = new Set(subscription.handlers);
@@ -365,14 +367,14 @@ export class WsThreadSubscriptionRegistry {
       subscription.gapCount = 0;
     }
   }
-}
 
-function endRequest(subscription: ThreadSubscription): void {
-  if (subscription.request) clearTimeout(subscription.request.deadline);
-  subscription.request = undefined;
-}
+  private endRequest(subscription: ThreadSubscription): void {
+    if (subscription.request) this.transport.timers.clearTimeout(subscription.request.deadline);
+    subscription.request = undefined;
+  }
 
-function clearRetryTimer(subscription: ThreadSubscription): void {
-  if (subscription.retry.timer) clearTimeout(subscription.retry.timer);
-  subscription.retry.timer = undefined;
+  private clearRetryTimer(subscription: ThreadSubscription): void {
+    if (subscription.retry.timer) this.transport.timers.clearTimeout(subscription.retry.timer);
+    subscription.retry.timer = undefined;
+  }
 }

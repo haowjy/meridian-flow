@@ -1440,14 +1440,22 @@ export async function createProductionApp(input: {
     async shutdown() {
       runner.beginShutdown();
       handoffBriefs.beginShutdown();
+      const drainDeadline = Date.now() + APP_DRAIN_DEADLINE_MS;
       const gatewayDrained = loroGateway.drain();
-      await settleCleanups([
+      // Producers close before derivations stop and background work drains, so a final room flush
+      // cannot schedule DB work after drain returned; a producer failure must not skip the drain.
+      const producersClosed = settleCleanups([
         () => gatewayDrained.finally(() => documentSync.dispose()),
         () => scriptRunner.close(),
         () => mcpClient.close(),
-        () => documentSync.documentDerivations.stop(),
+      ]);
+      const producersSettled = producersClosed.catch(() => {});
+      await settleCleanups([
+        () => producersClosed,
+        () => producersSettled.then(() => documentSync.documentDerivations.stop()),
         async () => {
-          const timeoutMs = APP_DRAIN_DEADLINE_MS;
+          await producersSettled;
+          const timeoutMs = drainDeadline - Date.now();
           try {
             if (!(await backgroundTasks.drain(timeoutMs))) {
               emitEvent(eventSink, {

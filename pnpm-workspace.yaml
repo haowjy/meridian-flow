@@ -1,33 +1,33 @@
 packages:
   - 'apps/*'
   - 'packages/*'
+  - 'tools/dev'
   - 'tools/mf'
+  - 'tools/qa'
 verifyDepsBeforeRun: false
 allowBuilds:
-  nx: true
   esbuild: false
   '@mongodb-js/zstd': false
   node-liblzma: false
-  lefthook: false
   protobufjs: false
 
 catalog:
-  '@meridian-flow/mars-schema': 0.45.2
+  '@meridian-flow/mars-schema': 0.46.0
   '@meridian-flow/runtime': ^0.11.5
   '@types/node': ^26.6.11
   '@types/react': ^19.3.3
   '@types/react-dom': ^19.3.0
-  '@vitejs/plugin-react': ^6.3.0
+  '@vitejs/plugin-react': ^6.3.1
   drizzle-kit: ^0.31.11
   drizzle-orm: ^0.45.4
   loro-crdt: 1.18.0
   loro-protocol: 0.3.0
   nitro: 3.0.261103-rc
-  postgres: 4.1.1
+  postgres: 4.2.0
   react: ^19.3.1
   react-dom: ^19.3.1
   typescript: ^7.0.2
-  vite: ^8.4.0
+  vite: ^8.4.1
   vitest: ^5.1.2
 
 # First-party packages are ours: take a release before the age cutoff passes.
@@ -39,9 +39,9 @@ overrides:
   "@tanstack/history": 1.162.5
 patchedDependencies:
   '@tanstack/history@1.162.5': patches/@tanstack__history@1.162.5.patch
-  '@tiptap/core@3.34.0': patches/@tiptap__core@3.34.0.patch
+  '@tiptap/core@3.35.1': patches/@tiptap__core@3.35.1.patch
   'decode-named-character-reference@1.3.0': patches/decode-named-character-reference@1.3.0.patch
-  just-bash@3.6.1: patches/just-bash@3.6.1.patch
+  just-bash@3.6.2: patches/just-bash@3.6.2.patch
   micromark@4.0.3: patches/micromark@4.0.3.patch
   nitro@3.0.261103-rc: patches/nitro@3.0.261103-rc.patch
   prosemirror-view@1.42.9: patches/prosemirror-view@1.42.9.patch

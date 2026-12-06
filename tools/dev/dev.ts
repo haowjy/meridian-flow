@@ -19,7 +19,15 @@ import {
 } from "./lib/dev-stack";
 import { assertTailnetPortsFree, readTailnetHost, tailnetUrl } from "./lib/dev-tailscale";
 
-const FLAGS = ["--stop", "--restart", "--urls", "--production-client", "--www", "--tailscale"];
+const FLAGS = [
+  "--stop",
+  "--restart",
+  "--urls",
+  "--server-only",
+  "--production-client",
+  "--www",
+  "--tailscale",
+];
 
 const repoRoot = fs.realpathSync(path.resolve(import.meta.dirname, "../.."));
 const argv = process.argv.slice(2);
@@ -29,13 +37,19 @@ if (unknown.length > 0) {
   process.exit(2);
 }
 const has = (flag: string) => argv.includes(flag);
+if (has("--server-only") && (has("--production-client") || has("--www") || has("--tailscale"))) {
+  console.error("--server-only cannot be combined with --production-client, --www, or --tailscale");
+  process.exit(2);
+}
 
 type StackSummary = Pick<DevStackState, "clientBuild" | "www" | "ports" | "tailnetHost">;
 type Wanted = { clientBuild: ClientBuild; www: boolean; tailscale: boolean };
 
 function lacks(running: DevStackState, wanted: Wanted): string[] {
   return [
-    ...(wanted.clientBuild !== running.clientBuild ? ["the production client"] : []),
+    ...(wanted.clientBuild !== running.clientBuild
+      ? [wanted.clientBuild === "production" ? "the production client" : "the app"]
+      : []),
     ...(wanted.www && !running.www ? ["www"] : []),
     ...(wanted.tailscale && !running.tailnetHost ? ["the tailnet address"] : []),
   ];
@@ -45,9 +59,10 @@ const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
 function report(headline: string, stack: StackSummary): void {
   const { ports, tailnetHost } = stack;
+  const mode = stack.clientBuild === "none" ? "server-only" : `${stack.clientBuild} client`;
   const lines = [
-    `${headline}: ${stack.clientBuild} client`,
-    `app     ${browserUrl(ports.app)}`,
+    `${headline}: ${mode}`,
+    ...(stack.clientBuild === "none" ? [] : [`app     ${browserUrl(ports.app)}`]),
     `server  ${browserUrl(ports.server)}`,
     ...(stack.www ? [`www     ${browserUrl(ports.www)}`] : []),
     ...(tailnetHost
@@ -70,17 +85,22 @@ function logTail(): string {
 
 async function waitUntilReady({
   ports,
+  clientBuild,
   timeoutMs,
   supervisorAlive,
   isCurrent,
 }: {
   ports: DevPorts;
+  clientBuild: ClientBuild;
   timeoutMs: number;
   supervisorAlive: () => boolean;
   isCurrent: (state: DevStackState) => boolean;
 }): Promise<DevStackState> {
   const deadline = Date.now() + timeoutMs;
-  const origins = { app: loopbackOrigin(ports.app), server: loopbackOrigin(ports.server) };
+  const origins = {
+    server: loopbackOrigin(ports.server),
+    ...(clientBuild === "none" ? {} : { app: loopbackOrigin(ports.app) }),
+  };
   let errors = ["the services have not started"];
   while (Date.now() < deadline) {
     if (!supervisorAlive()) throw new Error(`the stack exited.\n${logTail()}`);
@@ -99,12 +119,10 @@ async function waitUntilReady({
 
 const startupMs = (build: ClientBuild) => (build === "production" ? 180_000 : 60_000);
 
-// Pnpm and Nx set these for the script they are running; passed on, they would steer the stack's own pnpm and Nx calls
+// Pnpm sets these for the script it is running; passed on, they would steer the stack's own pnpm calls
 function stackEnv(): NodeJS.ProcessEnv {
   return Object.fromEntries(
-    Object.entries(process.env).filter(
-      ([key]) => key !== "INIT_CWD" && !key.startsWith("npm_") && !key.startsWith("NX_"),
-    ),
+    Object.entries(process.env).filter(([key]) => key !== "INIT_CWD" && !key.startsWith("npm_")),
   );
 }
 
@@ -113,7 +131,14 @@ async function start(wanted: Wanted): Promise<DevStackState> {
     console.log("note: stopped services left running by a stack whose supervisor had died");
   }
   const ports = resolveDevPorts(repoRoot);
-  await waitForFreePorts([ports.app, ports.server, ...(wanted.www ? [ports.www] : [])], 0);
+  await waitForFreePorts(
+    [
+      ...(wanted.clientBuild === "none" ? [] : [ports.app]),
+      ports.server,
+      ...(wanted.www ? [ports.www] : []),
+    ],
+    0,
+  );
   const stopRecord = readIdleStopRecord(repoRoot);
   if (stopRecord) {
     console.log(`note: ${stopRecord}`);
@@ -124,10 +149,9 @@ async function start(wanted: Wanted): Promise<DevStackState> {
   const supervisor = spawn(
     process.execPath,
     [
-      "--import",
-      "tsx",
       path.join(repoRoot, "tools/dev/dev-supervisor.ts"),
       ...(wanted.clientBuild === "production" ? ["--production-client"] : []),
+      ...(wanted.clientBuild === "none" ? ["--server-only"] : []),
       ...(wanted.www ? ["--www"] : []),
       ...(wanted.tailscale ? ["--tailscale"] : []),
     ],
@@ -147,6 +171,7 @@ async function start(wanted: Wanted): Promise<DevStackState> {
   fs.closeSync(logFd);
   return waitUntilReady({
     ports,
+    clientBuild: wanted.clientBuild,
     timeoutMs: startupMs(wanted.clientBuild),
     supervisorAlive: () => !exited,
     isCurrent: (state) => state.pid === supervisor.pid,
@@ -159,11 +184,13 @@ async function main(): Promise<void> {
     return;
   }
   const running = runningStack(repoRoot);
+  const current = running?.clientBuild ?? (has("--server-only") ? "none" : "development");
   const wanted: Wanted = {
-    clientBuild:
-      has("--production-client") || running?.clientBuild === "production"
-        ? "production"
-        : "development",
+    clientBuild: has("--production-client")
+      ? "production"
+      : current === "none" && (has("--www") || has("--tailscale"))
+        ? "development"
+        : current,
     www: has("--www") || running?.www === true,
     tailscale: has("--tailscale") || running?.tailnetHost !== undefined,
   };
@@ -184,10 +211,17 @@ async function main(): Promise<void> {
       }
       if (running) {
         if (wanted.www && !running.www) await waitForFreePorts([running.ports.www], 0);
+        if (wanted.clientBuild !== "none" && running.clientBuild === "none") {
+          await waitForFreePorts([running.ports.app], 0);
+        }
         if (wanted.tailscale) {
           assertTailnetPortsFree(
             readTailnetHost(),
-            browserPorts({ ports: running.ports, www: wanted.www }),
+            browserPorts({
+              ports: running.ports,
+              clientBuild: wanted.clientBuild,
+              www: wanted.www,
+            }),
           );
         }
         console.log(`note: starting the stack again to add ${missing.join(" and ")}`);
@@ -203,6 +237,7 @@ async function main(): Promise<void> {
   if (restart) process.kill(running.pid, "SIGUSR2");
   const ready = await waitUntilReady({
     ports: running.ports,
+    clientBuild: running.clientBuild,
     timeoutMs: restart ? startupMs(running.clientBuild) : 10_000,
     supervisorAlive: () => processStart(running.pid) === running.processStart,
     isCurrent: (state) => !restart || state.generation > running.generation,

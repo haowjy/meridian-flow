@@ -38,7 +38,17 @@ export default defineProject({
     pool: "forks",
     isolate: false,
     include: ["**/*.db.test.ts"],
-    exclude: ["**/node_modules/**", "**/.{git,nx}/**"],
+    exclude: ["**/node_modules/**", "**/.git/**"],
+    // Same rule as vitest.config.mts: dependency changes reach pnpm-lock.yaml; files tests read by path are listed.
+    forceRerunTriggers: [
+      "**/pnpm-lock.yaml",
+      "**/pnpm-workspace.yaml",
+      "**/apps/server/vitest.db.config.ts",
+      "**/tools/ci/vitest-shared.ts",
+      "**/__fixtures__/**",
+      "**/fixtures/**",
+      "**/apps/server/server/domains/packages/builtin/pack/**",
+    ],
     setupFiles: [
       fileURLToPath(new URL("../../tools/ci/db-test-worker-setup.ts", import.meta.url)),
       fileURLToPath(new URL("server/test-support/db-test-file-setup.ts", import.meta.url)),

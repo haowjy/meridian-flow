@@ -1,10 +1,16 @@
 name: Deploy Staging
 
-# Deploy one commit to Railway and Cloudflare Pages, then smoke both staging origins.
-# A failed deploy leaves the others in place. See docs/deploy/runbook.md for setup.
+# Gate staging releases on full CI (`ci.yml`), deploy only the services whose inputs
+# changed since each service's currently running release, then smoke both staging origins.
+# Manual dispatch runs CI and deploys everything.
+# A failed deploy leaves that service on its previous release so the next push retries it.
+# See docs/deploy/runbook.md for setup.
 on:
   push:
     branches: [main]
+    paths-ignore:
+      - "**/*.md"
+      - "**/.context/**"
   workflow_dispatch:
 
 concurrency:
@@ -17,17 +23,100 @@ env:
   WRANGLER_VERSION: 4.169.1
 
 jobs:
-  deploy:
-    name: deploy ${{ matrix.service }}
+  plan:
+    name: plan deploy
     # A repository variable, not the staging environment's: job conditions are evaluated before the environment loads.
     if: github.event_name == 'workflow_dispatch' || vars.STAGING_DEPLOY_ENABLED == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment: staging
+    outputs:
+      railway_services: ${{ steps.plan.outputs.railway_services }}
+      has_railway: ${{ steps.plan.outputs.has_railway }}
+      www: ${{ steps.plan.outputs.www }}
+      any: ${{ steps.plan.outputs.any }}
+      server_release: ${{ steps.plan.outputs.server_release }}
+      app_release: ${{ steps.plan.outputs.app_release }}
+      www_release: ${{ steps.plan.outputs.www_release }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          filter: blob:none
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 26.13.1
+          cache: pnpm
+      - if: github.event_name != 'workflow_dispatch'
+        run: pnpm install --frozen-lockfile
+      - if: github.event_name != 'workflow_dispatch'
+        run: npm install --global @railway/cli@${{ env.RAILWAY_CLI_VERSION }}
+      - id: plan
+        name: Select changed services
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          RAILWAY_TOKEN: ${{ secrets.RAILWAY_TOKEN }}
+          STAGING_URL: ${{ vars.STAGING_URL }}
+          STAGING_WWW_URL: ${{ vars.STAGING_WWW_URL }}
+          CF_ACCESS_CLIENT_ID: ${{ secrets.CF_ACCESS_CLIENT_ID }}
+          CF_ACCESS_CLIENT_SECRET: ${{ secrets.CF_ACCESS_CLIENT_SECRET }}
+        run: |
+          if [[ "$EVENT_NAME" == "workflow_dispatch" ]]; then
+            node tools/deploy/plan-deploy.mjs --head "$GITHUB_SHA" --all --github-output "$GITHUB_OUTPUT"
+            exit 0
+          fi
+
+          # Probe live origins for app, server and www so a failed deploy (which left the old release
+          # serving) is always retried on the next push. Ingress sets MERIDIAN_RELEASE only after
+          # `railway up` succeeds, so its Railway variable also reflects the last live deploy.
+          auth=()
+          if [[ -n "${CF_ACCESS_CLIENT_ID:-}" && -n "${CF_ACCESS_CLIENT_SECRET:-}" ]]; then
+            auth=(-H "CF-Access-Client-Id: ${CF_ACCESS_CLIENT_ID}" -H "CF-Access-Client-Secret: ${CF_ACCESS_CLIENT_SECRET}")
+          fi
+          url="${STAGING_URL%/}"
+          www_url="${STAGING_WWW_URL%/}"
+
+          app_base=""
+          server_base=""
+          www_base=""
+          ingress_base=""
+          if [[ -n "$url" ]]; then
+            app_base="$(curl --disable --silent --max-time 15 ${auth[@]+"${auth[@]}"} "${url}/healthz" | jq -er '.release' 2>/dev/null || true)"
+            server_base="$(curl --disable --silent --max-time 15 ${auth[@]+"${auth[@]}"} -D - -o /dev/null "${url}/api/models" | tr -d '\r' | awk -F': ' 'tolower($1)=="x-meridian-release"{print $2}' || true)"
+          fi
+          if [[ -n "$www_url" ]]; then
+            www_base="$(curl --disable --silent --max-time 15 ${auth[@]+"${auth[@]}"} "${www_url}/" | sed -n 's/.*<meta name="meridian-release" content="\([^"]*\)".*/\1/p' | head -n 1 || true)"
+          fi
+          if [[ -n "${RAILWAY_TOKEN:-}" ]]; then
+            ingress_base="$(railway variable list --json --service ingress --environment staging 2>/dev/null | jq -er '.MERIDIAN_RELEASE // empty' 2>/dev/null || true)"
+          fi
+
+          node tools/deploy/plan-deploy.mjs \
+            --head "$GITHUB_SHA" \
+            --server-base "$server_base" \
+            --app-base "$app_base" \
+            --www-base "$www_base" \
+            --ingress-base "$ingress_base" \
+            --github-output "$GITHUB_OUTPUT"
+
+  ci:
+    name: ci
+    needs: [plan]
+    if: needs.plan.outputs.any == 'true'
+    uses: ./.github/workflows/ci.yml
+
+  deploy:
+    name: deploy ${{ matrix.service }}
+    needs: [plan, ci]
+    if: needs.plan.outputs.has_railway == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 40
     environment: staging
     strategy:
       fail-fast: false
       matrix:
-        service: [server, app, ingress]
+        service: ${{ fromJson(needs.plan.outputs.railway_services) }}
     steps:
       - uses: actions/checkout@v7
       - name: Require the Railway token
@@ -43,12 +132,20 @@ jobs:
         env:
           RAILWAY_TOKEN: ${{ secrets.RAILWAY_TOKEN }}
         run: |
-          railway variable set "MERIDIAN_RELEASE=${GITHUB_SHA::12}" --service "${{ matrix.service }}" --environment staging --skip-deploys
-          railway up --ci --service "${{ matrix.service }}" --environment staging
+          if [[ "${{ matrix.service }}" == "ingress" ]]; then
+            # Ingress does not bake MERIDIAN_RELEASE at build time; record it only after deploy succeeds
+            # so a failed ingress deploy is retried on the next push.
+            railway up --ci --service ingress --environment staging
+            railway variable set "MERIDIAN_RELEASE=${GITHUB_SHA::12}" --service ingress --environment staging --skip-deploys
+          else
+            railway variable set "MERIDIAN_RELEASE=${GITHUB_SHA::12}" --service "${{ matrix.service }}" --environment staging --skip-deploys
+            railway up --ci --service "${{ matrix.service }}" --environment staging
+          fi
 
   deploy-www:
     name: deploy www
-    if: github.event_name == 'workflow_dispatch' || vars.STAGING_DEPLOY_ENABLED == 'true'
+    needs: [plan, ci]
+    if: needs.plan.outputs.www == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     environment: staging
@@ -79,7 +176,14 @@ jobs:
             --project-name "$PAGES_PROJECT" --branch main --commit-hash "$GITHUB_SHA"
 
   smoke:
-    needs: [deploy, deploy-www]
+    needs: [plan, ci, deploy, deploy-www]
+    if: |
+      always() &&
+      needs.plan.result == 'success' &&
+      needs.ci.result == 'success' &&
+      needs.plan.outputs.any == 'true' &&
+      (needs.deploy.result == 'success' || needs.deploy.result == 'skipped') &&
+      (needs.deploy-www.result == 'success' || needs.deploy-www.result == 'skipped')
     runs-on: ubuntu-latest
     timeout-minutes: 20
     environment:
@@ -91,6 +195,9 @@ jobs:
         env:
           SMOKE_URL: ${{ vars.STAGING_URL }}
           SMOKE_WWW_URL: ${{ vars.STAGING_WWW_URL }}
+          SMOKE_APP_RELEASE: ${{ needs.plan.outputs.app_release }}
+          SMOKE_SERVER_RELEASE: ${{ needs.plan.outputs.server_release }}
+          SMOKE_WWW_RELEASE: ${{ needs.plan.outputs.www_release }}
           CF_ACCESS_CLIENT_ID: ${{ secrets.CF_ACCESS_CLIENT_ID }}
           CF_ACCESS_CLIENT_SECRET: ${{ secrets.CF_ACCESS_CLIENT_SECRET }}
-        run: SMOKE_RELEASE="${GITHUB_SHA::12}" bash tools/deploy/smoke-check.sh
+        run: bash tools/deploy/smoke-check.sh

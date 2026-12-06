@@ -1671,6 +1671,43 @@ describe("two replicas of one list", () => {
     const ids = listRecords(doc).map((record) => record.id);
     expect(new Set(ids).size).toBe(ids.length);
   });
+
+  it("undoing an applied Undo after a carried move lifted a Live delete restores the node (seed 716429)", () => {
+    const a = replica(1);
+    const c = replica(2);
+    const b = replica(3);
+    const folder = a.create(LIVE, WRITER, { kind: "folder", name: "Arc", parent: ROOT }).node;
+    const ch2 = a.create(LIVE, WRITER, {
+      kind: "document",
+      filetype: "markdown",
+      name: "Ch2",
+      parent: ROOT,
+    }).node;
+    const draftedMove = a.move({ draft: "w" }, CHAT, ch2, folder);
+    sync(a, b);
+    sync(a, c);
+
+    // Concurrently: a undoes the drafted move in w, c deletes Ch2 in Live, and b applies w.
+    expect(typeof undoChange(a, { draft: "w" }, WRITER, draftedMove.id)).toBe("object");
+    c.delete(LIVE, WRITER, ch2);
+    applyDraft(b, "w", WRITER, cmd());
+    sync(a, c);
+    sync(a, b);
+    // c's Live delete precedes b's carried move, so the carried move lifts it and Ch2 stands.
+    expect(replayView(a.doc, LIVE).nodes.get(ch2)).toMatchObject({
+      parent: folder,
+      trashed: false,
+    });
+
+    const undoApplyCmd = cmd();
+    applyDraft(a, "w", WRITER, undoApplyCmd);
+    expect(replayView(a.doc, LIVE).nodes.get(ch2)?.trashed).toBe(true);
+
+    undoApply(a, undoApplyCmd, WRITER, cmd());
+    const live = replayView(a.doc, LIVE);
+    expect(treeViolations(live)).toEqual([]);
+    expect(live.nodes.get(ch2)).toMatchObject({ parent: folder, trashed: false });
+  });
 });
 
 it("settles Space mount aliases independently and restores the mount as a leaf", () => {

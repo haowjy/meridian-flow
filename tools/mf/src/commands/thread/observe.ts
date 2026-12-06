@@ -15,6 +15,7 @@ import {
   type ThreadSync,
 } from "@meridian/thread-client/sync";
 import { CliError } from "../../core/cli-error";
+import { type Clock, systemClock } from "../../core/clock";
 import type { Output } from "../../core/output";
 import type { Session } from "../../core/session";
 import { jsonResponse } from "../../core/session";
@@ -31,6 +32,7 @@ export type ObserverOptions = {
   full: boolean;
   textStream: "out" | "err";
   deadlineAt: number;
+  clock?: Clock;
   cell?: SyncedThread;
   cursor?: string;
   onFrame?(event: CliEvent): void;
@@ -54,7 +56,8 @@ export type Observer = {
 
 export function createObserver(options: ObserverOptions): Observer {
   const { session, threadId, out } = options;
-  const transport = createThreadClient(session);
+  const clock = options.clock ?? systemClock;
+  const transport = createThreadClient(session, clock);
   const mapper = new RunEventMapper();
   const abort = new AbortController();
   let cell = options.cell ?? EMPTY_SYNCED_THREAD;
@@ -87,7 +90,7 @@ export function createObserver(options: ObserverOptions): Observer {
 
   const above = (seq: string, floor: string | null) => floor === null || compareSeq(seq, floor) > 0;
   async function readOnce(): Promise<void> {
-    const remaining = deadline - Date.now();
+    const remaining = deadline - clock.now();
     if (closed || remaining <= 0) return;
     inflight = true;
     try {
@@ -98,7 +101,7 @@ export function createObserver(options: ObserverOptions): Observer {
       });
       if (closed) return;
       if (sync.receive(read) === "stale") {
-        retry = setTimeout(() => {
+        retry = clock.setTimeout(() => {
           retry = null;
           request("any");
         }, SNAPSHOT_RETRY_MS);
@@ -203,6 +206,7 @@ export function createObserver(options: ObserverOptions): Observer {
     requestSnapshot: request,
     observe,
     signal: abort.signal,
+    timers: clock,
   });
   const unwatch = transport.onConnectionState((state) => {
     if (state.kind === "unauthorized" || state.kind === "terminal")
@@ -218,12 +222,12 @@ export function createObserver(options: ObserverOptions): Observer {
     until(predicate, deadlineAt) {
       deadline = deadlineAt;
       return new Promise<void>((resolve, reject) => {
-        const timer = setTimeout(
+        const timer = clock.setTimeout(
           () => settle(new CliError("timeout", "Timed out waiting for thread events")),
-          Math.max(0, deadlineAt - Date.now()),
+          Math.max(0, deadlineAt - clock.now()),
         );
         const settle = (error?: Error) => {
-          clearTimeout(timer);
+          clock.clearTimeout(timer);
           watchers.delete(check);
           if (error) reject(error);
           else resolve();
@@ -231,7 +235,7 @@ export function createObserver(options: ObserverOptions): Observer {
         const check = () => {
           if (failure) return settle(failure);
           if (predicate()) return settle();
-          if (Date.now() >= deadlineAt)
+          if (clock.now() >= deadlineAt)
             settle(new CliError("timeout", "Timed out waiting for thread events"));
         };
         watchers.add(check);
@@ -243,7 +247,7 @@ export function createObserver(options: ObserverOptions): Observer {
       if (closed) return;
       sync.stop();
       closed = true;
-      if (retry) clearTimeout(retry);
+      if (retry) clock.clearTimeout(retry);
       abort.abort();
       unwatch();
       transport.disconnect();
