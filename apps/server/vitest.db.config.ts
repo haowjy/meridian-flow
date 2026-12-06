@@ -39,8 +39,7 @@ export default defineProject({
     isolate: false,
     include: ["**/*.db.test.ts"],
     exclude: ["**/node_modules/**", "**/.{git,nx}/**"],
-    // Narrowed from Vitest's default `**/package.json/**`; check-db-gate.ts checks package.json dependency/DB-script diffs directly.
-    // Vitest matches forceRerunTriggers against absolute file paths, so patterns use `**/`.
+    // Same rule as vitest.config.mts: dependency changes reach pnpm-lock.yaml; files tests read by path are listed.
     forceRerunTriggers: [
       "**/pnpm-lock.yaml",
       "**/pnpm-workspace.yaml",

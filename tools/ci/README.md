@@ -25,8 +25,7 @@ full DB suite). `run-check-group.mjs` runs one group (`static`, `typecheck`, or
 `test`, always full unit tests); `pnpm lint` runs `node tools/ci/run-check-group.mjs static`.
 The test group forwards trailing arguments to Vitest; static and typecheck reject them.
 Each entry names a root `package.json` script, and both runners call it through `pnpm run`.
-`check:db` stays local (exiting immediately on no-change or docs-only diffs, and
-checking `package.json` diffs only for dependency or DB-script changes); the manually
+`check:db` stays local (exiting immediately on no-change or docs-only diffs); the manually
 dispatched `db-tests` job starts the dev Postgres image, proves migrations from empty,
 runs the full DB suite, then runs the [QA probes selected for manual CI](../qa/AGENTS.md).
 The job has a 30-minute timeout.

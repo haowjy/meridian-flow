@@ -1,5 +1,4 @@
 import { type ChildProcess, spawn, spawnSync } from "node:child_process";
-import { readFileSync } from "node:fs";
 import { join, relative } from "node:path";
 import { parseTargetDatabase, pingDatabaseForUrl } from "./lib/dev-db";
 import { applyDevEnvToProcess, resolveCurrentRepoRoot } from "./lib/dev-env";
@@ -24,52 +23,9 @@ const DB_TEST_INFRASTRUCTURE_FILES = new Set([
   "tools/dev/run-db-tests.ts",
 ]);
 
-const DB_PACKAGE_JSON_FILES = new Set([
-  "package.json",
-  "apps/server/package.json",
-  "packages/database/package.json",
-]);
-
 function isDocOnlyPath(path: string): boolean {
   if (/(^|\/)(?:__fixtures__|fixtures)\//i.test(path)) return false;
   return /(\.(md|mdc|markdown|txt|rst)$|(^|\/)\.context\/)/i.test(path);
-}
-
-function packageJsonAffectsDbTests(repoRoot: string, relPath: string): boolean {
-  if (!DB_PACKAGE_JSON_FILES.has(relPath)) return false;
-  const base = spawnSync("git", ["show", `${CHANGE_BASE}:${relPath}`], {
-    cwd: repoRoot,
-    encoding: "utf8",
-  });
-  if (base.status !== 0) return true;
-  try {
-    const prev = JSON.parse(base.stdout) as Record<string, unknown>;
-    const next = JSON.parse(readFileSync(join(repoRoot, relPath), "utf8")) as Record<
-      string,
-      unknown
-    >;
-    for (const key of [
-      "dependencies",
-      "devDependencies",
-      "optionalDependencies",
-      "peerDependencies",
-    ]) {
-      if (JSON.stringify(prev[key] ?? null) !== JSON.stringify(next[key] ?? null)) return true;
-    }
-    const prevScripts = (prev.scripts ?? {}) as Record<string, unknown>;
-    const nextScripts = (next.scripts ?? {}) as Record<string, unknown>;
-    const dbScriptKeys = new Set(
-      [...Object.keys(prevScripts), ...Object.keys(nextScripts)].filter((key) =>
-        /^(?:db:|test:db|check:db|test:all)/.test(key),
-      ),
-    );
-    for (const key of dbScriptKeys) {
-      if (prevScripts[key] !== nextScripts[key]) return true;
-    }
-    return false;
-  } catch {
-    return true;
-  }
 }
 
 function gitPaths(repoRoot: string, args: string[]): string[] {
@@ -96,13 +52,12 @@ function changedPaths(repoRoot: string): string[] {
   ].filter((path, index, paths) => paths.indexOf(path) === index);
 }
 
-function fullSuiteReason(repoRoot: string, paths: readonly string[]): string | undefined {
+function fullSuiteReason(paths: readonly string[]): string | undefined {
   const infrastructurePath = paths.find(
     (path) =>
       path.startsWith("apps/server/server/test-support/") ||
       path.startsWith("packages/database/") ||
-      DB_TEST_INFRASTRUCTURE_FILES.has(path) ||
-      packageJsonAffectsDbTests(repoRoot, path),
+      DB_TEST_INFRASTRUCTURE_FILES.has(path),
   );
   return infrastructurePath ? `DB test infrastructure changed (${infrastructurePath})` : undefined;
 }
@@ -201,7 +156,7 @@ async function main(): Promise<void> {
     return;
   }
 
-  const runFullReason = forceFull ?? fullSuiteReason(repoRoot, changed);
+  const runFullReason = forceFull ?? fullSuiteReason(changed);
   const testFiles = runFullReason ? [] : selectRelatedDbTests(repoRoot);
 
   if (!runFullReason && testFiles.length === 0) {
