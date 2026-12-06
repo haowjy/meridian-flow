@@ -1,5 +1,6 @@
 import "./review-line.css";
 import { t } from "@lingui/core/macro";
+import { isReservedCommentPath } from "@meridian/contracts/address";
 import { Columns2 } from "lucide-react";
 import { useOwnerDrafts } from "@/client/query/useOwnerDrafts";
 import { IconButton } from "@/components/ui/icon-button";
@@ -45,7 +46,14 @@ export function ReviewBar() {
   };
   const deleted = currentFile?.item.tree?.deleted;
   const live = mode.target === "live";
-  const changed = live ? files.filter((file) => file.item.pending && file.contextLocation) : [];
+  const changed = live
+    ? files.filter(
+        (file) =>
+          file.item.pending &&
+          file.contextLocation &&
+          !isReservedCommentPath(file.contextLocation.path),
+      )
+    : [];
   const here = changed.findIndex((file) => file.documentId === mode.documentId);
   const counted = (files: typeof changed) =>
     files.reduce(

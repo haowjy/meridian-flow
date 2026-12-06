@@ -1,5 +1,5 @@
 import { type DocumentId, type DraftId, draftItemKey } from "@meridian/contracts";
-import { visibleMountedPath } from "@meridian/contracts/address";
+import { isReservedCommentPath, visibleMountedPath } from "@meridian/contracts/address";
 import type { EventRecord } from "@meridian/contracts/observability";
 import { createContext, type ReactNode, useCallback, useContext, useRef } from "react";
 import { useAccountId } from "@/client/account/account-context";
@@ -147,6 +147,9 @@ function useOpenItem(): (target: ItemLaunchTarget) => Promise<OpenDocumentOutcom
   const place = useOptionalPlaceHere();
   return useCallback(
     (target) => {
+      if (isReservedCommentPath(target.contextLocation.path)) {
+        return Promise.resolve({ kind: "cancelled" });
+      }
       const draft = {
         draftId: target.draftId,
         itemKey: target.itemKey,
@@ -315,7 +318,11 @@ export function useLinkPlacement(
         return { kind: "cancelled" };
       }
       const drafted = draftId ? fileForDocument(document.documentId) : null;
-      if (draftId && drafted?.contextLocation)
+      if (
+        draftId &&
+        drafted?.contextLocation &&
+        !isReservedCommentPath(drafted.contextLocation.path)
+      )
         return openItem({
           draftId,
           documentId: document.documentId,

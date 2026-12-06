@@ -1,4 +1,3 @@
-import { AsyncLocalStorage } from "node:async_hooks";
 import type { ThreadId } from "@meridian/contracts/runtime";
 
 export interface ThreadLock {
@@ -10,14 +9,4 @@ export interface ThreadLock {
       projectId?: string;
     },
   ): Promise<T>;
-}
-
-const multiThreadLocker = new AsyncLocalStorage<true>();
-
-export function asMultiThreadLocker<T>(operation: () => Promise<T>): Promise<T> {
-  return multiThreadLocker.run(true, operation);
-}
-
-export function isMultiThreadLocker(): boolean {
-  return multiThreadLocker.getStore() === true;
 }

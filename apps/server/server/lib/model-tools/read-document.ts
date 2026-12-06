@@ -19,7 +19,7 @@ export async function readDocument(
     selection?: ReadSelection;
     format?: ReadToolInput["format"];
     version?: DocumentVersion;
-    includeNodes?: boolean;
+    hostRead?: "nodes" | "text";
     recordingFrontier?: FrontierLookup;
     planningFrontier?: FrontierLookup;
   },
@@ -37,7 +37,7 @@ export async function readDocument(
       turnId: ctx.turnId,
       grant,
       ...(options.version === "live" ? { liveVersion: true } : {}),
-      ...(options.includeNodes ? { includeNodes: true } : {}),
+      ...(options.hostRead ? { hostRead: options.hostRead } : {}),
       ...(options.recordingFrontier || options.planningFrontier
         ? {
             frontiers: { recording: options.recordingFrontier, planning: options.planningFrontier },

@@ -1,25 +1,12 @@
 import { t } from "@lingui/core/macro";
 import { classifyDocumentKind } from "@meridian/contracts/address";
-import type {
-  MoveCommentsResult,
-  RemoveCommentResult,
-  WritingCommentThread,
-} from "@meridian/contracts/comments";
+import type { RemoveCommentResult, WritingCommentThread } from "@meridian/contracts/comments";
 import type { Editor } from "@tiptap/core";
-import { type RefObject, useCallback, useEffect, useMemo, useRef, useState } from "react";
-import {
-  useDocumentComments,
-  useMoveComments,
-  useRestoreComment,
-} from "@/client/query/useComments";
+import { type RefObject, useCallback, useEffect, useMemo, useState } from "react";
+import { useDocumentComments, useRestoreComment } from "@/client/query/useComments";
 import { useSpaceRole } from "@/client/query/useSpaceSharing";
 import { notifyFailure } from "@/components/app/failure-toast";
-import {
-  commentIdsInDoc,
-  getCommentDisplay,
-  removeCommentMarksInDoc,
-} from "@/core/editor/comments";
-import type { DocumentHistory } from "@/core/editor/editor-history";
+import { commentIdsInDoc } from "@/core/editor/comments";
 import { resolveLinkDraft } from "@/core/editor/links";
 import type { ChapterCommentsHandle } from "./ChapterCommentsSection";
 import type { EditorCommentActions, NotePickerRequest } from "./comment-actions-context";
@@ -37,7 +24,6 @@ const EMPTY_ID_SET: ReadonlySet<string> = new Set();
 
 export function useEditorComments({
   editor,
-  history,
   scrollRef,
   chapterCommentsRef,
   projectId,
@@ -50,7 +36,6 @@ export function useEditorComments({
   schemaType,
 }: {
   editor: Editor | null;
-  history: DocumentHistory;
   scrollRef: RefObject<HTMLDivElement | null>;
   chapterCommentsRef: RefObject<ChapterCommentsHandle | null>;
   projectId: string | null;
@@ -74,143 +59,33 @@ export function useEditorComments({
   const canAttachNote = isDocument && editable && noteFolder !== null;
   const comments = useDocumentComments(scope, hasCommentSurface && active);
   const restore = useRestoreComment(scope);
-  const moveComments = useMoveComments(scope);
-  const moveCommentsRef = useRef(moveComments.mutateAsync);
-  moveCommentsRef.current = moveComments.mutateAsync;
   const [deleted, setDeleted] = useState<RemoveCommentResult | null>(null);
   const composer = useNewCommentDraft(scope);
-  const [docVersion, setDocVersion] = useState(0);
+  const [syncedDocCommentIds, setSyncedDocCommentIds] = useState<ReadonlySet<string> | null>(null);
 
   useEffect(() => {
-    const display = getCommentDisplay(editor);
-    if (!display || !hasCommentSurface || !projectId) return;
-    display.setContext({
-      documentId,
-      onPasteMoveComments(movesBySource, view) {
-        const requested = new Set<string>();
-        const batches: Array<{ fromDocumentId: string; commentIds: string[] }> = [];
-        for (const [fromDocumentId, ids] of movesBySource) {
-          if (ids.length === 0) continue;
-          batches.push({ fromDocumentId, commentIds: [...ids] });
-          for (const id of ids) requested.add(id);
-        }
-        if (batches.length === 0) return;
-
-        let moved: MoveCommentsResult["moved"] = [];
-        let chain: Promise<void> = Promise.all(
-          batches.map(({ fromDocumentId, commentIds }) =>
-            moveCommentsRef.current({
-              commentIds,
-              fromDocumentId,
-              toDocumentId: documentId,
-            }),
-          ),
-        )
-          .then((results) => {
-            moved = results.flatMap((result) => result.moved);
-            const movedIds = new Set(moved.map((item) => item.commentDocumentId));
-            const unmovedIds = new Set<string>();
-            for (const id of requested) {
-              if (!movedIds.has(id)) unmovedIds.add(id);
-            }
-            if (unmovedIds.size > 0) removeCommentMarksInDoc(view, unmovedIds);
-          })
-          .catch((error) => {
-            removeCommentMarksInDoc(view, requested);
-            notifyFailure({
-              key: `comment-move:${documentId}`,
-              title: t`Couldn't move comment`,
-              detail: error,
-            });
-          });
-
-        const byPriorChapter = () => {
-          const grouped = new Map<string, string[]>();
-          for (const item of moved) {
-            if (!item.fromDocumentId) continue;
-            const ids = grouped.get(item.fromDocumentId) ?? [];
-            ids.push(item.commentDocumentId);
-            grouped.set(item.fromDocumentId, ids);
-          }
-          return grouped;
-        };
-
-        history.pushOutside(
-          {
-            undo: () => {
-              chain = chain
-                .then(async () => {
-                  const grouped = byPriorChapter();
-                  if (grouped.size === 0) return;
-                  await Promise.all(
-                    [...grouped.entries()].map(([priorDocumentId, commentIds]) =>
-                      moveCommentsRef.current({
-                        commentIds,
-                        fromDocumentId: documentId,
-                        toDocumentId: priorDocumentId,
-                      }),
-                    ),
-                  );
-                })
-                .catch((error) => {
-                  notifyFailure({
-                    key: `comment-move-undo:${documentId}`,
-                    title: t`Couldn't undo`,
-                    detail: error,
-                  });
-                });
-            },
-            redo: () => {
-              chain = chain
-                .then(async () => {
-                  const grouped = byPriorChapter();
-                  if (grouped.size === 0) return;
-                  await Promise.all(
-                    [...grouped.entries()].map(([priorDocumentId, commentIds]) =>
-                      moveCommentsRef.current({
-                        commentIds,
-                        fromDocumentId: priorDocumentId,
-                        toDocumentId: documentId,
-                      }),
-                    ),
-                  );
-                })
-                .catch((error) => {
-                  notifyFailure({
-                    key: `comment-move-redo:${documentId}`,
-                    title: t`Couldn't redo`,
-                    detail: error,
-                  });
-                });
-            },
-          },
-          { join: true },
-        );
-      },
-    });
-    return () => {
-      display.setContext(null);
+    if (!roomHydrated || !editor || editor.isDestroyed || !hasCommentSurface) {
+      setSyncedDocCommentIds(null);
+      return;
+    }
+    const sync = () => {
+      const next = commentIdsInDoc(editor.state.doc);
+      setSyncedDocCommentIds((prev) => (prev && sameStringSet(prev, next) ? prev : next));
     };
-  }, [editor, hasCommentSurface, projectId, documentId, history]);
-
-  useEffect(() => {
-    if (!editor || editor.isDestroyed || !hasCommentSurface) return;
+    sync();
     const onTransaction = ({ transaction }: { transaction: { docChanged: boolean } }) => {
-      if (transaction.docChanged) setDocVersion((version) => version + 1);
+      if (transaction.docChanged) sync();
     };
     editor.on("transaction", onTransaction);
     return () => {
       editor.off("transaction", onTransaction);
     };
-  }, [editor, hasCommentSurface]);
+  }, [roomHydrated, editor, hasCommentSurface]);
 
   // Do not classify comments as anchored vs below-text until the chapter room has hydrated,
   // or anchored comments would flash in the bottom section first.
-  const docCommentIds = useMemo<ReadonlySet<string> | null>(() => {
-    void docVersion;
-    if (!roomHydrated || !editor || editor.isDestroyed || !hasCommentSurface) return null;
-    return commentIdsInDoc(editor.state.doc);
-  }, [roomHydrated, editor, hasCommentSurface, docVersion]);
+  const docCommentIds =
+    roomHydrated && editor && !editor.isDestroyed && hasCommentSurface ? syncedDocCommentIds : null;
 
   const openComments = useMemo(() => comments.filter((item) => item.status === "open"), [comments]);
   const openAnchoredComments = useMemo(
@@ -346,4 +221,12 @@ export function useEditorComments({
     closeComposer: useCallback(() => setNewCommentDraft(scope, null), [scope]),
     actions,
   };
+}
+
+function sameStringSet(left: ReadonlySet<string>, right: ReadonlySet<string>): boolean {
+  if (left.size !== right.size) return false;
+  for (const item of left) {
+    if (!right.has(item)) return false;
+  }
+  return true;
 }

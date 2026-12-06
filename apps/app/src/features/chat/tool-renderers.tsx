@@ -5,15 +5,11 @@ import {
   documentTarget,
   documentToolFailed,
   documentToolReturned,
-  mcpCallFailed,
-  mcpRunFailed,
   returnedWriteNotice,
   sourcePath,
   submittedDocumentContent,
   toolCommand,
   toolInputObject,
-  webFetchFailed,
-  webSearchFailed,
 } from "@meridian/thread-client";
 import { FileText, Folder } from "lucide-react";
 import { type ReactNode, useState } from "react";
@@ -22,6 +18,7 @@ import { Chip } from "@/components/ui/chip";
 import { FoldToggle } from "@/components/ui/fold-toggle";
 import { cn } from "@/lib/utils";
 import { Markdown } from "@/rich-content/Markdown";
+import { BASH_RENDERER } from "./bash-renderer";
 import { BoundLine, ClippedProse } from "./ClippedExpand";
 import { CommandTitle } from "./CommandTitle";
 import {
@@ -248,14 +245,6 @@ function documentFailureDocumentName(tool: ToolView): string | null {
       : documentTarget(input);
   if (!path) return null;
   return documentDisplayName(path);
-}
-
-export function toolRowFailed(tool: ToolView): boolean {
-  if (tool.toolName === "mcp_call") return mcpCallFailed(tool);
-  if (tool.toolName === "mcp_run") return mcpRunFailed(tool);
-  if (tool.toolName === "web_search") return webSearchFailed(tool);
-  if (tool.toolName === "web_fetch") return webFetchFailed(tool);
-  return documentToolFailed(tool);
 }
 
 export function documentToolFailureCopy(tool: ToolView): string {
@@ -564,6 +553,7 @@ const RENDERERS: Record<string, ToolRenderer> = {
   mcp_run: MCP_RUN_RENDERER,
   web_search: WEB_SEARCH_RENDERER,
   web_fetch: WEB_FETCH_RENDERER,
+  bash: BASH_RENDERER,
 };
 
 export function rendererFor(toolName: string): ToolRenderer {

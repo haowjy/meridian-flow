@@ -5,6 +5,7 @@ import type { SavedExecutionReport } from "@meridian/contracts/spawn";
 import {
   type Block,
   blockPlainText,
+  type ExternalSessionRef,
   type FinishReason,
   isTerminalTurnStatus,
   type OrchestratorEvent,
@@ -28,8 +29,8 @@ import { compactionFailureMeridianError } from "./compaction/decision.js";
 import { persistAndAppendEvents } from "./persistence.js";
 
 export type TerminalCause =
-  | { kind: "success"; finishReason: FinishReason | null }
-  | { kind: "asked"; askId: string }
+  | { kind: "success"; finishReason: FinishReason | null; externalSessionRef?: ExternalSessionRef }
+  | { kind: "asked"; askId: string; externalSessionRef?: ExternalSessionRef }
   | {
       kind: "failed";
       reason: string;
@@ -238,6 +239,10 @@ export async function finalizeExecution(
               : turn.finishReason,
         error,
         completedAt,
+        ...((effectiveCause.kind === "success" || effectiveCause.kind === "asked") &&
+        effectiveCause.externalSessionRef
+          ? { externalSessionRef: effectiveCause.externalSessionRef }
+          : {}),
       };
       let askEvent: OrchestratorEvent | null = null;
       if (publishAsk) {

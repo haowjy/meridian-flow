@@ -1,4 +1,3 @@
-import { posix } from "node:path";
 import {
   type DocumentId,
   EXPORT_MARKER_FILENAME,
@@ -6,17 +5,18 @@ import {
   type ExportOutsideArea,
   type ProjectExportOptions,
   type ProjectExportPreview,
+  parseLinkRef,
   readStoredDocumentProperties,
   type UserId,
 } from "@meridian/contracts";
 import { isReservedCommentPath, parseToolAddress } from "@meridian/contracts/address";
-import { parseCommentMarkdown, updateCommentFrontmatter } from "@meridian/markup/comments";
+import { type PassageQuote, updateCommentFrontmatter } from "@meridian/markup/comments";
 import { portableName } from "../../../shared/zip-paths.js";
 import { streamZipEntries, type ZipEntry, zipTooLarge } from "../../../shared/zip-stream.js";
 import { exportFilename } from "../../context/index.js";
 import type { FileAccess } from "../../file-policy/index.js";
 import { type ObjectStorePort, objectStoreKeyFromStorageUrl } from "../../storage/index.js";
-import type { ExportDocumentReader, ExportedCommentQuote } from "../ports/export-documents.js";
+import type { ExportDocumentReader } from "../ports/export-documents.js";
 import type { ExportDocument, ExportSnapshotStore } from "../ports/export-snapshot.js";
 import { buildExportLayout } from "./export-layout.js";
 import { ExportLinkScope } from "./export-link-scope.js";
@@ -109,27 +109,18 @@ export function createProjectExport(deps: {
         excludedLinks,
         outsideCounts,
         commentQuotes: result.commentQuotes,
+        chapterRef: result.chapterRef ?? null,
       };
     }
-    const idByPath = new Map([...paths].map(([id, path]) => [path, id]));
-    function resolveChapterIdForComment(commentPath: string, content: string): string | undefined {
-      const href = parseCommentMarkdown(content).chapterLink?.href;
-      if (!href) return undefined;
-      const raw = href.split(/[?#]/, 1)[0] ?? "";
-      let decoded: string;
-      try {
-        decoded = decodeURIComponent(raw);
-      } catch {
-        return undefined;
-      }
-      const resolved = decoded.startsWith("/")
-        ? posix.normalize(decoded).replace(/^\/+/, "")
-        : posix.normalize(posix.join(posix.dirname(commentPath), decoded));
-      return idByPath.get(resolved);
+    function chapterIdOf(ref: string | null): string | undefined {
+      const parsed = parseLinkRef(ref);
+      if (parsed?.kind === "doc") return parsed.documentId;
+      if (parsed?.kind === "ahead") return settlements.get(parsed.aheadId);
+      return undefined;
     }
     async function read(
       documentId: string,
-      liveQuotesByChapter?: Map<string, ReadonlyMap<string, ExportedCommentQuote>>,
+      liveQuotesByChapter?: Map<string, ReadonlyMap<string, PassageQuote>>,
     ): Promise<{
       chunks: AsyncIterable<Uint8Array> | Iterable<Uint8Array>;
       filename: string;
@@ -151,7 +142,7 @@ export function createProjectExport(deps: {
           );
         return { chunks: result.value.stream, filename, excludedLinks: 0 };
       }
-      const { text, excludedLinks, commentQuotes } = await spell(document);
+      const { text, excludedLinks, commentQuotes, chapterRef } = await spell(document);
       if (commentQuotes?.size && liveQuotesByChapter) {
         liveQuotesByChapter.set(document.id, commentQuotes);
       }
@@ -167,7 +158,7 @@ export function createProjectExport(deps: {
         isReservedCommentPath(exportPath) &&
         liveQuotesByChapter?.size
       ) {
-        const ownerChapterId = resolveChapterIdForComment(exportPath, content);
+        const ownerChapterId = chapterIdOf(chapterRef);
         const liveQuote = ownerChapterId
           ? liveQuotesByChapter.get(ownerChapterId)?.get(document.id)
           : undefined;
@@ -193,7 +184,7 @@ export function createProjectExport(deps: {
         (async function* (): AsyncGenerator<ZipEntry> {
           let excludedLinks = 0;
           const missing: string[] = [];
-          const liveQuotesByChapter = new Map<string, ReadonlyMap<string, ExportedCommentQuote>>();
+          const liveQuotesByChapter = new Map<string, ReadonlyMap<string, PassageQuote>>();
           const ordinaryEntries: Array<[string, string]> = [];
           const commentEntries: Array<[string, string]> = [];
           for (const entry of paths) {

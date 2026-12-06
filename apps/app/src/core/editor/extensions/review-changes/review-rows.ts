@@ -6,6 +6,7 @@ import {
   type InlineItem,
   type RoomDocs,
   type ShapeBlock,
+  sameValue,
 } from "@meridian/document-model";
 
 export type ReviewParagraph = {
@@ -93,11 +94,7 @@ function withoutCommentMarks(inline: readonly InlineItem[]): InlineItem[] {
       if (!key.startsWith(COMMENT_STYLE_PREFIX)) marks[key] = value;
     }
     const prev = result.at(-1);
-    if (
-      item.kind === "text" &&
-      prev?.kind === "text" &&
-      JSON.stringify(prev.marks) === JSON.stringify(marks)
-    ) {
+    if (item.kind === "text" && prev?.kind === "text" && sameValue(prev.marks, marks)) {
       result[result.length - 1] = { ...prev, text: prev.text + item.text };
     } else {
       result.push({ ...item, marks });
@@ -108,15 +105,15 @@ function withoutCommentMarks(inline: readonly InlineItem[]): InlineItem[] {
 
 const sameStyle = (a: ShapeBlock, b: ShapeBlock) =>
   a.node === b.node &&
-  JSON.stringify(a.attrs) === JSON.stringify(b.attrs) &&
-  (a.kind !== "text" || b.kind !== "text" || JSON.stringify(a.inline) === JSON.stringify(b.inline));
+  sameValue(a.attrs, b.attrs) &&
+  (a.kind !== "text" || b.kind !== "text" || sameValue(a.inline, b.inline));
 
 const sameStyleWithoutComments = (a: ShapeBlock, b: ShapeBlock) =>
   a.node === b.node &&
-  JSON.stringify(a.attrs) === JSON.stringify(b.attrs) &&
+  sameValue(a.attrs, b.attrs) &&
   a.kind === "text" &&
   b.kind === "text" &&
-  JSON.stringify(withoutCommentMarks(a.inline)) === JSON.stringify(withoutCommentMarks(b.inline));
+  sameValue(withoutCommentMarks(a.inline), withoutCommentMarks(b.inline));
 
 function changedBlock(
   id: BlockId,

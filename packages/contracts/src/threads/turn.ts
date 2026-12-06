@@ -28,6 +28,14 @@ export const finishReasonSchema = z.enum([
 ]);
 export const priceSourceSchema = z.enum(["computed", "unknown"]);
 
+/** An external harness's session, resumable only while it ends at `throughTurnId`. */
+export const externalSessionRefSchema = z.object({
+  harness: z.string(),
+  sessionId: z.string(),
+  throughTurnId: z.string(),
+});
+export type ExternalSessionRef = z.infer<typeof externalSessionRefSchema>;
+
 export const turnDeliverySchema = z.object({ byTurnId: z.string().nullable() });
 export type TurnDelivery = z.infer<typeof turnDeliverySchema>;
 
@@ -112,6 +120,8 @@ export const turnSchema = z.object({
   forgottenBy: z.string().nullable(),
   promptBakeId: z.string().nullable(),
   compactionModel: z.string().nullable().optional(),
+  runnerKind: z.string().optional(),
+  externalSessionRef: externalSessionRefSchema.nullable().optional(),
   finishReason: finishReasonSchema.nullable(),
   model: z.string().nullable().optional(),
   provider: z.string().nullable().optional(),

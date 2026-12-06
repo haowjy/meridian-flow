@@ -41,7 +41,7 @@ stateDiagram-v2
   none --> open: open passage comments appear, choice is open or auto and pane >= 800px
   none --> folded: open passage comments appear, choice is folded or auto and pane < 800px
   open --> folded: toolbar toggle (persists folded), or auto and pane < 800px
-  folded --> open: toolbar toggle, marker click, or reply on passage (persists open), or auto and pane >= 800px
+  folded --> open: toolbar toggle, marker click, or new comment on passage (persists open), or auto and pane >= 800px
   open --> none: last open passage comment resolved or deleted
   folded --> none: last open passage comment resolved or deleted
 ```

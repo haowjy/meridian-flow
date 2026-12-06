@@ -6,6 +6,7 @@ import { MessageSquare } from "lucide-react";
 import { useState } from "react";
 import type { ReviewFileTarget } from "@/client/query/work-draft-files";
 import { InlineErrorRow } from "@/components/app/InlineErrorRow";
+import { commentFileLabel } from "@/components/comments/comment-file-label";
 import { ListRow } from "@/components/ui/list-row";
 import { fileKindIcon } from "@/features/project/context/context-file-icon";
 import { schemeLabel } from "@/features/project/context/context-schemes";
@@ -55,7 +56,7 @@ export function DraftFileRow({
   };
   const comment = isReservedCommentPath(file.contextLocation?.path ?? "");
   const name = comment
-    ? commentLabel(file.documentName)
+    ? commentFileLabel(file.documentName)
     : file.documentName || file.contextLocation?.path || t`Untitled document`;
   const copyView = draftCopyView(file, draftId);
   const drag = useReferenceDrag(
@@ -149,11 +150,6 @@ function changeSummary(file: ReviewFileTarget) {
       <span className="min-w-0 truncate">{tree}</span>
     </span>
   );
-}
-
-function commentLabel(documentName: string | null | undefined): string {
-  const slug = (documentName ?? "").replace(/\.md$/i, "").replace(/-/g, " ").trim();
-  return slug ? t`Comment (${slug})` : t`Comment`;
 }
 
 function folderPlace(location: NonNullable<ReviewFileTarget["contextLocation"]>): string {

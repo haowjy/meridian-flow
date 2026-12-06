@@ -37,6 +37,7 @@ import type {
   ToolHandlerContext,
   ToolRegistration,
   ToolRegistry,
+  WrongCallAttempt,
 } from "./types.js";
 import { emitWrongCall } from "./wrong-call.js";
 
@@ -353,13 +354,20 @@ export function createToolExecutor(
       ...result,
       ...(blockId ? { blockId } : {}),
     });
-    const reportWrongCall = (errorKind: ToolWrongCallKind) => {
+    const reportWrongCall = (errorKind: ToolWrongCallKind, attempted?: WrongCallAttempt) => {
       if (eventSink)
         emitWrongCall(
           eventSink,
-          ctx.modelRoute ?? (ctx.model && { model: ctx.model.id, provider: ctx.model.provider }),
+          {
+            route:
+              ctx.modelRoute ??
+              (ctx.model && { model: ctx.model.id, provider: ctx.model.provider }),
+            threadId: ctx.threadId,
+            turnId: ctx.turnId,
+          },
           call,
           errorKind,
+          attempted,
         );
     };
     try {

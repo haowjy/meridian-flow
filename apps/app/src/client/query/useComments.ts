@@ -1,7 +1,6 @@
 import type {
   AddCommentInput,
   CommentStatus,
-  MoveCommentsInput,
   WritingCommentThread,
 } from "@meridian/contracts/comments";
 import { useMutation, useMutationState, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -9,7 +8,6 @@ import {
   addWritingComment,
   deleteWritingComment,
   listWritingComments,
-  moveWritingComments,
   replyWritingComment,
   restoreWritingComment,
   setWritingCommentStatus,
@@ -159,29 +157,5 @@ export function useRestoreComment(scope: CommentScope) {
         ...viewOf(scope),
       }),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: listKey(scope) }),
-  });
-}
-
-export function useMoveComments(scope: CommentScope) {
-  const queryClient = useQueryClient();
-
-  return useMutation({
-    mutationFn: (input: Omit<MoveCommentsInput, "draftId">) =>
-      moveWritingComments(scope.projectId, {
-        ...input,
-        ...viewOf(scope),
-      }),
-    onSuccess: (result, variables) => {
-      const affected = new Set<string>([variables.toDocumentId]);
-      if (variables.fromDocumentId) affected.add(variables.fromDocumentId);
-      for (const item of result.moved) {
-        if (item.fromDocumentId) affected.add(item.fromDocumentId);
-      }
-      for (const documentId of affected) {
-        void queryClient.invalidateQueries({
-          queryKey: listKey({ ...scope, documentId }),
-        });
-      }
-    },
   });
 }

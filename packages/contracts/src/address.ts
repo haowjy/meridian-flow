@@ -68,7 +68,7 @@ export function hiddenEntry(path: string): boolean {
 export const COMMENT_FOLDER = ".comments";
 
 export function isReservedCommentPath(path: string): boolean {
-  return path.split("/").some((segment) => readSegment(segment).name === COMMENT_FOLDER);
+  return classifyDocumentKind(path) === "comment";
 }
 
 /** Comments take precedence when an entry sits under both reserved folders. */

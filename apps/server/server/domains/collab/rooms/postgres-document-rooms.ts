@@ -15,8 +15,6 @@ import {
   type StoredFrontiers,
 } from "@meridian/database/schema";
 import {
-  type BlockId,
-  baseTextKey,
   blockOfText,
   changedBlocks,
   type DocKey,
@@ -34,11 +32,7 @@ import {
   type PeerId,
   RoomDocs,
   type RoomVersion,
-  readInline,
   STRUCTURE_KEY,
-  StructureView,
-  structureValues,
-  type TextDocKey,
 } from "@meridian/document-model";
 import {
   advanceSaved,
@@ -47,13 +41,11 @@ import {
   type RoomOrigin,
   savedAtLoad,
 } from "@meridian/document-model/rooms";
-import { nodeOf, shapeSchemaOf } from "@meridian/loro-prosemirror";
-import { walkLinkOccurrences } from "@meridian/markup/links";
+import { shapeSchemaOf } from "@meridian/loro-prosemirror";
 import { and, eq, inArray, lte, or, sql } from "drizzle-orm";
-import { LoroDoc, type PeerID } from "loro-crdt";
+import type { LoroDoc, PeerID } from "loro-crdt";
 import type { Schema } from "prosemirror-model";
 import { processDetachedWork } from "../../../shared/detached-work.js";
-import { changedLinkRefs } from "../../../shared/document-link-meanings.js";
 import {
   holdsFrontiers,
   loroFrontiers,
@@ -124,6 +116,8 @@ interface Loaded {
   readonly name: string;
   readonly docs: RoomDocs;
   readonly writeKeys: WriteKeys;
+  readonly live: Loaded | null;
+  readonly forks: Set<Loaded>;
   dirty: Set<DocKey>;
   // Moved only after the save's commit, to versions taken at its export.
   saved: Map<DocKey, DocVersion>;
@@ -136,7 +130,14 @@ interface Loaded {
   snapshotBytes: number;
   queue: Promise<void>;
   saving: number;
+  holds: number;
+  onReleased: (() => void)[];
   unloading: Promise<void> | null;
+}
+
+interface InFlightLoad {
+  readonly promise: Promise<Loaded>;
+  addWaiter(): void;
 }
 
 type Row = { docKey: DocKey; snapshot: Uint8Array; frontiers: StoredFrontiers };
@@ -205,7 +206,6 @@ export function createPostgresDocumentRooms(input: {
   eventSink: EventSink;
   schemaVersion: number;
   onSaved?(room: DocumentRoom): void;
-  onDraftLinksChanged?(room: ForkRoom, refs: readonly string[]): void;
   collectAheadRefs?(
     docs: RoomDocs,
     changed: ReadonlySet<DocKey>,
@@ -223,7 +223,7 @@ export function createPostgresDocumentRooms(input: {
   const shape = shapeSchemaOf(schema);
   const bounds = { ...DEFAULT_ROOM_BOUNDS, ...input.bounds };
   const rooms = new Map<string, Loaded>();
-  const loading = new Map<string, Promise<Loaded>>();
+  const loading = new Map<string, InFlightLoad>();
   const listeners = new Map<string, Set<(batch: RoomBatch) => void>>();
   const savedListeners = new Map<string, Set<(saved: Uint8Array) => void>>();
   let closed = false;
@@ -263,113 +263,206 @@ export function createPostgresDocumentRooms(input: {
     return docs;
   }
 
+  const subscribed = (name: string) => (listeners.get(name)?.size ?? 0) > 0;
+
+  function isHeld(loaded: Loaded): boolean {
+    if (loaded.holds > 0) return true;
+    for (const fork of loaded.forks) if (fork.holds > 0) return true;
+    return false;
+  }
+
+  function isActive(loaded: Loaded): boolean {
+    if (subscribed(loaded.name)) return true;
+    for (const fork of loaded.forks) if (!fork.unloading && subscribed(fork.name)) return true;
+    return false;
+  }
+
+  const isPinned = (loaded: Loaded) => isHeld(loaded) || isActive(loaded);
+
   function touch(loaded: Loaded) {
     loaded.lastUsed = Date.now();
     if (loaded.idleTimer) clearTimeout(loaded.idleTimer);
     loaded.idleTimer = null;
-    if (subscribed(loaded.name)) return;
-    loaded.idleTimer = runDetachedFromDrizzleTransaction(() =>
-      setTimeout(() => {
-        loaded.idleTimer = null;
-        if (!subscribed(loaded.name)) void unloadRoom(loaded.room).catch(saveFailed(loaded));
-      }, bounds.idleMs),
-    );
-    loaded.idleTimer.unref?.();
+    if (!isPinned(loaded)) {
+      loaded.idleTimer = runDetachedFromDrizzleTransaction(() =>
+        setTimeout(() => {
+          loaded.idleTimer = null;
+          if (!isPinned(loaded)) void unloadRoom(loaded.room).catch(saveFailed(loaded));
+        }, bounds.idleMs),
+      );
+      loaded.idleTimer.unref?.();
+    }
+    if (loaded.live && !loaded.live.unloading) touch(loaded.live);
   }
 
-  const subscribed = (name: string) => (listeners.get(name)?.size ?? 0) > 0;
+  function waitReleased(loaded: Loaded): Promise<void> {
+    if (loaded.holds === 0) return Promise.resolve();
+    return new Promise<void>((resolve) => {
+      loaded.onReleased.push(resolve);
+    });
+  }
 
-  async function load(room: DocumentRoom): Promise<Loaded> {
+  function release(loaded: Loaded) {
+    loaded.holds--;
+    if (loaded.holds > 0) return;
+    for (const wake of loaded.onReleased.splice(0)) wake();
+    if (!loaded.unloading && !loaded.docs.isFreed) {
+      touch(loaded);
+      enforceBounds();
+    }
+  }
+
+  // Any use of a room's docs that spans an await must hold the room (`withLoaded`, or acquire then
+  // release): eviction and idle unloads skip held rooms, and teardown waits for them before free().
+  async function acquire(room: DocumentRoom): Promise<Loaded> {
     if (closed) throw new Error("Document rooms are closed");
     const name = loroRoomName(room);
     const existing = rooms.get(name);
     if (existing && !existing.unloading) {
+      existing.holds++;
       touch(existing);
       return existing;
     }
     const inFlight = loading.get(name);
-    if (inFlight) return inFlight;
+    if (inFlight) {
+      inFlight.addWaiter();
+      return inFlight.promise;
+    }
+    let waiters = 1;
+    let settled = false;
+    let entry: InFlightLoad | undefined;
     const started = (async () => {
-      if (existing?.unloading) await Promise.allSettled([existing.unloading]);
-      const again = rooms.get(name);
-      if (again && !again.unloading) return again;
-      const live = room.kind === "fork" ? await load(liveRoomOf(room)) : null;
-      const [rows, writeKeys] = await Promise.all([
-        runOutsideDrizzleTransaction(() => readRows(db, name)),
-        roomWriteKeys(room),
-      ]);
-      if (!namesOfWriteKeys(writeKeys).length) throw new Error(`No owner for room ${name}`);
-      const docs = RoomDocs.load(shape, freshServerPeerId(), snapshotsOf(rows), live?.docs ?? null);
-      const loaded: Loaded = {
-        room,
-        name,
-        docs,
-        writeKeys,
-        saved: savedAtLoad(
-          docs,
-          rows.map((row) => row.docKey),
-          live?.saved ?? null,
-        ),
-        inheritsStructure: live !== null && !rows.some((row) => row.docKey === STRUCTURE_KEY),
-        dirty: new Set([
-          ...docs.forward().changed,
-          ...docs.mergeRetiredText().map(({ key }) => key),
-        ]),
-        firstDirtyAt: 0,
-        saveTimer: null,
-        settleSave: null,
-        idleTimer: null,
-        lastUsed: Date.now(),
-        snapshotBytes: rows.reduce((sum, row) => sum + row.snapshot.byteLength, 0),
-        queue: Promise.resolve(),
-        saving: 0,
-        unloading: null,
-      };
-      rooms.set(name, loaded);
-      if (loaded.dirty.size > 0) schedule(loaded);
-      touch(loaded);
-      return loaded;
+      try {
+        if (existing?.unloading) await Promise.allSettled([existing.unloading]);
+        if (closed) throw new Error("Document rooms are closed");
+        const again = rooms.get(name);
+        if (again && !again.unloading) {
+          again.holds += waiters;
+          settled = true;
+          loading.delete(name);
+          touch(again);
+          return again;
+        }
+        const live = room.kind === "fork" ? await acquire(liveRoomOf(room)) : null;
+        try {
+          const [rows, writeKeys] = await Promise.all([
+            runOutsideDrizzleTransaction(() => readRows(db, name)),
+            roomWriteKeys(room),
+          ]);
+          if (!namesOfWriteKeys(writeKeys).length) throw new Error(`No owner for room ${name}`);
+          const docs = RoomDocs.load(
+            shape,
+            freshServerPeerId(),
+            snapshotsOf(rows),
+            live?.docs ?? null,
+          );
+          // Stamp all waiting callers' holds before registering so no eviction can free this
+          // room in the microtask between `rooms.set` and callers resuming.
+          const loaded: Loaded = {
+            room,
+            name,
+            docs,
+            writeKeys,
+            live,
+            forks: new Set(),
+            saved: savedAtLoad(
+              docs,
+              rows.map((row) => row.docKey),
+              live?.saved ?? null,
+            ),
+            inheritsStructure: live !== null && !rows.some((row) => row.docKey === STRUCTURE_KEY),
+            dirty: new Set([
+              ...docs.forward().changed,
+              ...docs.mergeRetiredText().map(({ key }) => key),
+            ]),
+            firstDirtyAt: 0,
+            saveTimer: null,
+            settleSave: null,
+            idleTimer: null,
+            lastUsed: Date.now(),
+            snapshotBytes: rows.reduce((sum, row) => sum + row.snapshot.byteLength, 0),
+            queue: Promise.resolve(),
+            saving: 0,
+            holds: waiters,
+            onReleased: [],
+            unloading: null,
+          };
+          rooms.set(name, loaded);
+          live?.forks.add(loaded);
+          settled = true;
+          loading.delete(name);
+          if (loaded.dirty.size > 0) schedule(loaded);
+          touch(loaded);
+          enforceBounds();
+          return loaded;
+        } finally {
+          if (live) release(live);
+        }
+      } catch (cause) {
+        settled = true;
+        if (loading.get(name) === entry) loading.delete(name);
+        throw cause;
+      }
     })();
-    loading.set(name, started);
+    if (!settled) {
+      entry = {
+        promise: started,
+        addWaiter: () => {
+          waiters++;
+        },
+      };
+      loading.set(name, entry);
+    }
+    return started;
+  }
+
+  async function withLoaded<T>(
+    room: DocumentRoom,
+    use: (loaded: Loaded) => T extends PromiseLike<unknown> ? never : T,
+  ): Promise<T> {
+    if (closed) throw new Error("Document rooms are closed");
+    const existing = rooms.get(loroRoomName(room));
+    if (existing && !existing.unloading) {
+      touch(existing);
+      return use(existing);
+    }
+    const loaded = await acquire(room);
     try {
-      const loaded = await started;
-      enforceBounds(loaded);
-      return loaded;
+      return use(loaded);
     } finally {
-      loading.delete(name);
+      release(loaded);
     }
   }
 
-  function enforceBounds(keep: Loaded) {
-    const size = () =>
-      [...rooms.values()].reduce((sum, r) => sum + r.snapshotBytes * LOADED_SIZE_FACTOR, 0);
-    const over = () => rooms.size > bounds.maxRooms || size() > bounds.maxBytes;
-    if (!over()) return;
+  function enforceBounds() {
+    let count = 0;
+    let estimate = 0;
+    for (const r of rooms.values()) {
+      if (r.unloading) continue;
+      count++;
+      estimate += r.snapshotBytes * LOADED_SIZE_FACTOR;
+    }
+    if (count <= bounds.maxRooms && estimate <= bounds.maxBytes) return;
     const candidates = [...rooms.values()]
-      .filter((r) => r !== keep && !r.unloading && !(r.room.kind === "live" && isLiveOf(keep, r)))
-      .sort(
-        (a, b) =>
-          Number(subscribed(a.name)) - Number(subscribed(b.name)) || a.lastUsed - b.lastUsed,
-      );
-    let estimate = size();
-    let count = rooms.size;
+      .filter((r) => !r.unloading && !isHeld(r))
+      .sort((a, b) => Number(isActive(a)) - Number(isActive(b)) || a.lastUsed - b.lastUsed);
     for (const victim of candidates) {
       if (count <= bounds.maxRooms && estimate <= bounds.maxBytes) break;
-      count--;
-      estimate -= victim.snapshotBytes * LOADED_SIZE_FACTOR;
+      if (victim.unloading) continue;
+      let removed = 1;
+      let removedBytes = victim.snapshotBytes;
+      for (const fork of victim.forks) {
+        if (fork.unloading) continue;
+        removed++;
+        removedBytes += fork.snapshotBytes;
+      }
+      count -= removed;
+      estimate -= removedBytes * LOADED_SIZE_FACTOR;
       void runDetachedFromDrizzleTransaction(() => unloadRoom(victim.room)).catch(
         saveFailed(victim),
       );
     }
   }
-
-  const isLiveOf = (fork: Loaded, live: Loaded) =>
-    fork.room.kind === "fork" && fork.room.documentId === live.room.documentId;
-
-  const forksOf = (documentId: string) =>
-    [...rooms.values()].filter(
-      (r) => r.room.kind === "fork" && r.room.documentId === documentId && !r.unloading,
-    );
 
   function emitTo(room: DocumentRoom, batch: Uint8Array, origin: RoomOrigin) {
     for (const listener of listeners.get(loroRoomName(room)) ?? [])
@@ -385,9 +478,10 @@ export function createPostgresDocumentRooms(input: {
     const moved = advanceSaved(loaded.saved, stored);
     emitSaved(loaded.name, moved);
     const structure = moved.get(STRUCTURE_KEY);
-    if (structure && loaded.room.kind === "live")
-      for (const fork of forksOf(loaded.room.documentId))
-        if (fork.inheritsStructure) advance(fork, new Map([[STRUCTURE_KEY, structure]]));
+    if (structure)
+      for (const fork of loaded.forks)
+        if (!fork.unloading && fork.inheritsStructure)
+          advance(fork, new Map([[STRUCTURE_KEY, structure]]));
   }
 
   function emitSaved(name: string, saved: RoomVersion) {
@@ -419,9 +513,8 @@ export function createPostgresDocumentRooms(input: {
     }
     if (batch) emitTo(loaded.room, batch, origin);
     if (restore.length) emitTo(loaded.room, encodeChanges(restore), "server:restore");
-    if (loaded.room.kind === "live")
-      for (const fork of forksOf(loaded.room.documentId))
-        imported(fork, fork.docs.forward(), null, origin);
+    for (const fork of loaded.forks)
+      if (!fork.unloading) imported(fork, fork.docs.forward(), null, origin);
   }
 
   function importInto(loaded: Loaded, batch: Uint8Array, origin: RoomOrigin, stored?: RoomVersion) {
@@ -499,112 +592,6 @@ export function createPostgresDocumentRooms(input: {
     return { changed, delta: encodeEnvelope(docs.exportSince(before)), held };
   }
 
-  async function draftLinkDelta(
-    tx: DrizzleDb,
-    room: ForkRoom,
-    docs: RoomDocs,
-    keys: ReadonlySet<DocKey>,
-  ) {
-    const name = loroRoomName(room);
-    const liveName = loroRoomName(liveRoomOf(room));
-    const previous = new Map<BlockId, { node: string; key: TextDocKey }>();
-    const current = new Map<BlockId, string>();
-
-    if (keys.has(STRUCTURE_KEY)) {
-      const [liveRows, forkRows] = await Promise.all([
-        readRows(tx, liveName, [STRUCTURE_KEY]),
-        readRows(tx, name, [STRUCTURE_KEY]),
-      ]);
-      const live = RoomDocs.load(shape, freshServerPeerId(), snapshotsOf(liveRows));
-      let before: RoomDocs | undefined;
-      try {
-        before = RoomDocs.load(shape, freshServerPeerId(), snapshotsOf(forkRows), live);
-        before.forward();
-        const old = new StructureView(before);
-        const next = new StructureView(docs);
-        for (const id of old.shown) {
-          const node = old.node(id);
-          if (!node) continue;
-          if (
-            !next.shown.has(id) ||
-            next.node(id) !== node ||
-            before.textKey(id) !== docs.textKey(id) ||
-            keys.has(docs.shownTextKey(id))
-          )
-            previous.set(id, { node, key: before.textKey(id) });
-        }
-        for (const id of next.shown) {
-          const node = next.node(id);
-          if (node && (!old.shown.has(id) || previous.has(id))) current.set(id, node);
-        }
-      } finally {
-        before?.free();
-        live.free();
-      }
-    } else {
-      const structure = structureValues(docs);
-      for (const key of keys) {
-        if (key === STRUCTURE_KEY) continue;
-        const id = blockOfText(key);
-        if (docs.shownTextKey(id) !== key) continue;
-        const node = structure.value("node", id);
-        if (typeof node !== "string") continue;
-        previous.set(id, { node, key });
-        current.set(id, node);
-      }
-    }
-
-    const linkRefs = (id: BlockId, node: string, text: LoroDoc | undefined) => {
-      const rule = shape.node(node);
-      if (!text || !rule?.textblock || !rule.allowsMark("link")) return [];
-      const block = nodeOf(schema, {
-        kind: "text",
-        id,
-        node,
-        attrs: {},
-        inline: readInline(text, rule, shape),
-      });
-      return walkLinkOccurrences([block]).flatMap(({ kind, attrs }) =>
-        kind === "link" && attrs.ref ? [attrs.ref] : [],
-      );
-    };
-    const oldTexts = [...previous].filter(([, { node }]) => shape.node(node)?.allowsMark("link"));
-    const [saved, live] = await Promise.all([
-      oldTexts.length
-        ? readRows(
-            tx,
-            name,
-            oldTexts.map(([, { key }]) => key),
-          ).then(snapshotsOf)
-        : new Map<DocKey, Uint8Array>(),
-      keys.has(STRUCTURE_KEY) && oldTexts.length
-        ? readRows(
-            tx,
-            liveName,
-            oldTexts.map(([id]) => baseTextKey(id)),
-          ).then(snapshotsOf)
-        : new Map<DocKey, Uint8Array>(),
-    ]);
-    const old = new Set<string>();
-    for (const [id, { node, key }] of oldTexts) {
-      const forkText = saved.get(key);
-      const liveText = live.get(baseTextKey(id));
-      const snapshot = forkText ?? liveText;
-      const text = snapshot && LoroDoc.fromSnapshot(snapshot);
-      try {
-        if (text && forkText && liveText) text.import(liveText);
-        const inherited = keys.has(STRUCTURE_KEY) ? undefined : docs.live?.textOf(id);
-        for (const ref of linkRefs(id, node, text ?? inherited)) old.add(ref);
-      } finally {
-        text?.free();
-      }
-    }
-    return changedLinkRefs(
-      old,
-      [...current].flatMap(([id, node]) => linkRefs(id, node, docs.textOf(id))),
-    );
-  }
-
   async function writeRows(
     tx: DrizzleDb,
     room: DocumentRoom,
@@ -638,10 +625,6 @@ export function createPostgresDocumentRooms(input: {
     });
     if (rows.length === 0) return NOTHING_WRITTEN;
     const register = row && browserChanges?.size && input.collectAheadRefs?.(docs, browserChanges);
-    if (room.kind === "fork" && input.onDraftLinksChanged) {
-      const links = await draftLinkDelta(tx, room, docs, new Set(rows.map(({ docKey }) => docKey)));
-      if (links.length) runAfterDrizzleCommit(() => input.onDraftLinksChanged?.(room, links));
-    }
     const { bytes, stored } = await writeSnapshots(tx, rows);
     if (register) await register(room, row);
     if (room.kind === "fork" && draftProjectId && (await markFork(tx, room, docs)))
@@ -747,37 +730,81 @@ export function createPostgresDocumentRooms(input: {
     });
   }
 
+  function teardownRoom(loaded: Loaded, mode: "save" | "discard"): Promise<void> {
+    if (loaded.unloading) {
+      if (mode === "discard") {
+        loaded.dirty = new Set();
+        cancelSave(loaded);
+        return loaded.unloading
+          .catch(() => {})
+          .then(() => {
+            if (rooms.get(loaded.name) === loaded && !loaded.docs.isFreed)
+              return teardownRoom(loaded, "discard");
+          });
+      }
+      return loaded.unloading;
+    }
+    const { room } = loaded;
+    const run = (async () => {
+      try {
+        if (loaded.idleTimer) clearTimeout(loaded.idleTimer);
+        loaded.idleTimer = null;
+        if (mode === "discard") {
+          loaded.dirty = new Set();
+          cancelSave(loaded);
+        }
+        // A fork can finish loading or a batch can land while awaiting saves or holds: loop until
+        // no forks, holds, queued saves, or unsaved changes remain, then free in the same tick.
+        while (true) {
+          if (loaded.forks.size > 0) {
+            await Promise.all([...loaded.forks].map((fork) => teardownRoom(fork, mode)));
+            continue;
+          }
+          if (loaded.holds > 0) {
+            await waitReleased(loaded);
+            continue;
+          }
+          await loaded.queue;
+          if (mode === "save" && loaded.dirty.size > 0) {
+            await save(loaded, "unload");
+            continue;
+          }
+          if (loaded.holds > 0 || loaded.forks.size > 0) continue;
+          break;
+        }
+        if (mode === "discard") loaded.dirty = new Set();
+        cancelSave(loaded);
+        if (rooms.get(loaded.name) === loaded) rooms.delete(loaded.name);
+        loaded.live?.forks.delete(loaded);
+        loaded.docs.free();
+        settleIfIdle(loaded);
+        if (loaded.live && !loaded.live.unloading) touch(loaded.live);
+        if (mode === "save" && room.kind === "live" && loaded.snapshotBytes > bounds.compactBytes)
+          await compact(room, loaded.writeKeys).catch((cause) =>
+            emitEvent(eventSink, {
+              level: "error",
+              source: "collab.rooms",
+              name: "history.compact_failed",
+              correlation: { documentId: room.documentId },
+              payload: { room: loaded.name, error: String(cause) },
+            }),
+          );
+      } catch (cause) {
+        if (mode === "save" && !loaded.docs.isFreed) {
+          loaded.unloading = null;
+          touch(loaded);
+        }
+        throw cause;
+      }
+    })();
+    loaded.unloading = run;
+    return run;
+  }
+
   function unloadRoom(room: DocumentRoom): Promise<void> {
     const loaded = rooms.get(loroRoomName(room));
     if (!loaded) return Promise.resolve();
-    if (loaded.unloading) return loaded.unloading;
-    const run = (async () => {
-      if (room.kind === "live")
-        await Promise.all(forksOf(room.documentId).map((fork) => unloadRoom(fork.room)));
-      if (loaded.idleTimer) clearTimeout(loaded.idleTimer);
-      // A batch can land while a save awaits the database: save until none is left, then free in
-      // the same tick, so nothing imported is ever freed unsaved.
-      await loaded.queue;
-      while (loaded.dirty.size > 0) await save(loaded, "unload");
-      cancelSave(loaded);
-      if (rooms.get(loaded.name) === loaded) rooms.delete(loaded.name);
-      loaded.docs.free();
-      if (room.kind === "live" && loaded.snapshotBytes > bounds.compactBytes)
-        await compact(room, loaded.writeKeys).catch((cause) =>
-          emitEvent(eventSink, {
-            level: "error",
-            source: "collab.rooms",
-            name: "history.compact_failed",
-            correlation: { documentId: room.documentId },
-            payload: { room: loaded.name, error: String(cause) },
-          }),
-        );
-    })();
-    loaded.unloading = run;
-    run.catch(() => {
-      if (!loaded.docs.isFreed) loaded.unloading = null;
-    });
-    return run;
+    return teardownRoom(loaded, "save");
   }
 
   async function compact(live: DocumentRoom & { kind: "live" }, writeKeys: WriteKeys) {
@@ -907,21 +934,17 @@ export function createPostgresDocumentRooms(input: {
 
   async function endLoaded(match: (room: DocumentRoom) => boolean) {
     // A load in flight would register its room after this one ended.
-    await Promise.allSettled([...loading.values()]);
-    const victims = [...rooms.values()]
-      .filter((r) => match(r.room))
-      .sort((a, b) => Number(b.room.kind === "fork") - Number(a.room.kind === "fork"));
-    for (const loaded of victims) {
-      if (loaded.idleTimer) clearTimeout(loaded.idleTimer);
-      loaded.idleTimer = null;
-      loaded.dirty = new Set();
-      cancelSave(loaded);
-      if (rooms.get(loaded.name) === loaded) rooms.delete(loaded.name);
-      // A save already running finishes with the docs it started on.
-      await loaded.queue;
-      loaded.docs.free();
-      settleIfIdle(loaded);
+    await Promise.allSettled([...loading.values()].map((entry) => entry.promise));
+    const victimSet = new Set<Loaded>();
+    for (const loaded of rooms.values()) {
+      if (!match(loaded.room)) continue;
+      victimSet.add(loaded);
+      for (const fork of loaded.forks) victimSet.add(fork);
     }
+    const victims = [...victimSet].sort(
+      (a, b) => Number(b.room.kind === "fork") - Number(a.room.kind === "fork"),
+    );
+    for (const loaded of victims) await teardownRoom(loaded, "discard");
   }
 
   async function copyInTransaction(
@@ -966,22 +989,25 @@ export function createPostgresDocumentRooms(input: {
     async read(room, options) {
       const peer = options?.peer ?? freshServerPeerId();
       if (isInDrizzleTransaction()) return copyInTransaction(currentDrizzleDb(db), room, peer);
-      return (await load(room)).docs.fork(peer);
+      return withLoaded(room, (loaded) => loaded.docs.fork(peer));
     },
 
     async sync(room, version) {
-      const loaded = await load(room);
-      const update = loaded.docs.exportSince(decodeRoomVersion(version));
-      return {
-        version: encodeRoomVersion(loaded.docs.version()),
-        update: update.size > 0 ? encodeEnvelope(update) : null,
-        saved: encodeRoomVersion(loaded.saved),
-      };
+      return withLoaded(room, (loaded) => {
+        const update = loaded.docs.exportSince(decodeRoomVersion(version));
+        return {
+          version: encodeRoomVersion(loaded.docs.version()),
+          update: update.size > 0 ? encodeEnvelope(update) : null,
+          saved: encodeRoomVersion(loaded.saved),
+        };
+      });
     },
 
     async write(room, batch, origin) {
-      const { pending } = importInto(await load(room), batch, origin);
-      return { pending };
+      return withLoaded(room, (loaded) => {
+        const { pending } = importInto(loaded, batch, origin);
+        return { pending };
+      });
     },
 
     async commit(_given, room, batch, origin) {
@@ -1047,11 +1073,13 @@ export function createPostgresDocumentRooms(input: {
         listeners.set(name, set);
       }
       set.add(listener);
+      const loaded = rooms.get(name);
+      if (loaded && !loaded.unloading) touch(loaded);
       return () => {
         set.delete(listener);
         if (set.size === 0) listeners.delete(name);
-        const loaded = rooms.get(name);
-        if (loaded) touch(loaded);
+        const current = rooms.get(name);
+        if (current && !current.unloading) touch(current);
       };
     },
 
@@ -1160,7 +1188,8 @@ export function createPostgresDocumentRooms(input: {
 
     async close() {
       closed = true;
-      await Promise.allSettled([...loading.values()]);
+      while (loading.size > 0)
+        await Promise.allSettled([...loading.values()].map((entry) => entry.promise));
       const live = [...rooms.values()].filter((r) => r.room.kind === "live");
       await Promise.all(live.map((r) => unloadRoom(r.room)));
       await Promise.all([...rooms.values()].map((r) => unloadRoom(r.room)));

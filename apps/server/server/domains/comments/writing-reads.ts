@@ -69,9 +69,8 @@ export function writingReads(deps: {
     markLocation?: CommentMarkLocation,
   ): WritingCommentThread {
     const metadata = writingCommentMetadata(doc.metadata);
-    const { chapterLink: _chapterLink, ...rest } = parsed;
     return {
-      ...rest,
+      ...parsed,
       createdByViewer: !parsed.authorThreadId && metadata?.creatorUserId === scope.actor.userId,
       source: "writing",
       commentDocumentId: doc.id,
@@ -168,9 +167,5 @@ export function writingReads(deps: {
     return threads(scope, docs, status);
   }
 
-  function chaptersOf(scope: Scope, docs: readonly VisibleDocument[]) {
-    return reader.chapters(scope.destination, docs);
-  }
-
-  return { locate, canDelete, detail, listWriting, chaptersOf };
+  return { locate, canDelete, detail, listWriting };
 }

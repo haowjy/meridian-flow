@@ -57,6 +57,7 @@ import { threadExecutionContext } from "../../domains/threads/index.js";
 import type { DocumentRemovals } from "../../domains/tree/ports/document-removal.js";
 import type { DocumentTrash } from "../../domains/tree/ports/document-trash.js";
 import { agentPrincipal } from "./file-access.js";
+import type { BashRunner } from "./mini-bash-fs.js";
 
 export interface ToolWiringDeps {
   comments: Comments;
@@ -88,6 +89,7 @@ export interface ToolWiringDeps {
   readAgentChain(threadId: ThreadId): Promise<AgentChain>;
   readChainPermission(threadId: ThreadId): Promise<AgentPermission>;
   shownLinks: Pick<ModelEvidence, "forDocument">;
+  bashRunner: BashRunner;
 }
 
 export type ToolErrorOutput = { isError: true; output: MeridianError };

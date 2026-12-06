@@ -16,6 +16,7 @@ import { type TrashEntry, useDocumentTrash } from "@/client/query/useDocumentTra
 import { useSpaceMounts } from "@/client/query/useSpaceMounts";
 import { notifyFailure } from "@/components/app/failure-toast";
 import { InlineErrorRow } from "@/components/app/InlineErrorRow";
+import { commentFileLabel } from "@/components/comments/comment-file-label";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -232,8 +233,7 @@ function isCommentTrashEntry(entry: Pick<TrashEntry, "folders" | "name">): boole
 function trashTitle(entry: Pick<TrashEntry, "kind" | "folders" | "name">): string {
   if (!isCommentTrashEntry(entry)) return entry.name;
   if (entry.kind === "folder") return t`Comments`;
-  const slug = entry.name.replace(/\.md$/i, "").replace(/-/g, " ").trim();
-  return slug ? t`Comment (${slug})` : t`Comment`;
+  return commentFileLabel(entry.name);
 }
 
 function trashIcon(entry: TrashEntry) {
