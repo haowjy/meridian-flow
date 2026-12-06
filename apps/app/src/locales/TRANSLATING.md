@@ -17,8 +17,9 @@ agent that translates.
    If it stops on a rate limit, start it again: it skips what's already filled.
 3. Read what it wrote. A word can be right alone and wrong for the app ("item"
    as 项目, which means project); fix the entry and the glossary together.
-4. Build, check the translated screens with 中文 set in Settings → Preferences,
-   and merge quickly, before other branches move the source further.
+4. Run `pnpm --filter @meridian/app build`, read the translated screens with
+   中文 set in Settings → Preferences, and merge quickly, before other branches
+   move the source further.
 
 ## The app and its reader
 
@@ -63,8 +64,7 @@ skips entries that already have a translation.
 ## Placeholders must survive exactly
 
 The build compiles every `msgstr` with ICU MessageFormat. Keep every placeholder
-from the `msgid`, unchanged and the same number of times; only their order may
-move to fit Chinese grammar:
+from the `msgid` unchanged; only their order may move to fit Chinese grammar:
 
 - Variables: `{name}`, `{0}`, `{count}`.
 - Tags in `<Trans>`: `<0>`, `</0>`, `<1/>`. Translate the text between them.
@@ -88,6 +88,5 @@ shows in English, which beats a wrong guess. List those entries in your report.
 1. Every placeholder in each `msgstr` matches its `msgid`.
 2. `pnpm --filter @meridian/app build` passes: a `msgstr` that isn't valid ICU
    fails it with "Failed to compile catalog for locale zh!".
-3. Set 中文 in Settings → Preferences and read the screens you translated.
 
 Commit `zh/messages.po` and `zh/glossary.md` together, and nothing else.
