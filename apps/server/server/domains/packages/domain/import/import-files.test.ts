@@ -35,39 +35,53 @@ function expectReviewAndWrite(
   return review;
 }
 
-it("keeps an untranslated Cursor rule and the package README as written", () => {
-  const original = { ".cursor/rules/example.mdc": "A rule\r\n", "README.md": "\uFEFFRead me\r\n" };
-  expectReviewAndWrite(original, { ...original, "mars.toml": manifest });
+it("drops non-item repository files and keeps only mars.toml and selected items", () => {
+  expectReviewAndWrite(
+    {
+      "mars.toml": manifest,
+      "skills/real/SKILL.md": skill("real"),
+      ".cursor/rules/example.mdc": "A rule\r\n",
+      "README.md": "\uFEFFRead me\r\n",
+      "plugin/claude/skills/foo/SKILL.md": skill("foo"),
+      "docs/guide.md": "Docs",
+    },
+    {
+      "mars.toml": manifest,
+      "skills/real/SKILL.md": skill("real"),
+    },
+  );
 });
 
-it("drops an unchecked skill's whole subtree, not just its definition", () => {
+it("keeps a selected skill's whole folder and drops unchecked skills and non-item files", () => {
   expectReviewAndWrite(
     {
       "skills/keep/SKILL.md": skill("keep"),
       "skills/keep/resource.txt": "keep",
+      "skills/keep/scripts/tool.py": "print('ok')\n",
       "skills/skip/SKILL.md": skill("skip"),
       "skills/skip/notes/extra.txt": "skip",
-      "README.md": "keep too",
+      "README.md": "drop",
+      "CHANGELOG.md": "drop",
     },
     {
       "mars.toml": manifest,
       "skills/keep/SKILL.md": skill("keep"),
       "skills/keep/resource.txt": "keep",
-      "README.md": "keep too",
+      "skills/keep/scripts/tool.py": "print('ok')\n",
     },
     ["skills/keep/SKILL.md"],
   );
 });
 
-it("replaces a translated skill path, moves its text, and numbers displaced files", () => {
+it("replaces a translated skill path, moves its support files, and drops non-item files", () => {
   const review = expectReviewAndWrite(
     {
       "example/SKILL.md":
         "---\nname: example\ndescription: A skill\nallowed-tools: Read\n---\nBody\n",
       "example/reference/guide.txt": "from the skill",
       "example/data.bin": Uint8Array.of(0, 0x41),
-      "skills/example/reference/guide.txt": "raw text at the destination",
-      "skills/example/reference/guide-2.txt": "raw text already numbered",
+      "docs/banner.png": Uint8Array.of(0, 0x89),
+      "skills/example/reference/guide.txt": "unowned file at destination",
       "import.toml": "upstream's record",
     },
     {
@@ -75,30 +89,30 @@ it("replaces a translated skill path, moves its text, and numbers displaced file
       "skills/example/SKILL.md":
         "---\nname: example\ndescription: A skill\nharness-overrides:\n  claude:\n    allowed-tools: Read\n---\nBody\n",
       "skills/example/reference/guide.txt": "from the skill",
-      "skills/example/reference/guide-3.txt": "raw text at the destination",
-      "skills/example/reference/guide-2.txt": "raw text already numbered",
-      "import-2.toml": "upstream's record",
     },
   );
   expect(review.dropped).toEqual([{ path: "example/data.bin", reason: "non-text" }]);
 });
 
-it("keeps a newer schema's manifest and raw files without rewriting them", () => {
+it("keeps a newer schema's manifest without rewriting it and drops unread files", () => {
   const original = {
     "mars.toml": '# A comment\r\n[package]\r\nname = "future"\r\nschema = 42\r\n',
     "skills/example/SKILL.md": skill("example"),
+    "README.md": "drop",
   };
-  const withSelection = expectReviewAndWrite(original, original, ["skills/example/SKILL.md"]);
+  const withSelection = expectReviewAndWrite(original, { "mars.toml": original["mars.toml"] }, [
+    "skills/example/SKILL.md",
+  ]);
   expect(withSelection.missingSelections).toEqual([]);
 });
 
 it("reports a deleted selection without choosing any surviving skills instead", () => {
   const original = {
-    "README.md": "still there",
+    "README.md": "drop",
     "skills/other/SKILL.md": skill("other"),
     "skills/other/payload.txt": "still unselected",
   };
-  const expected = { "mars.toml": manifest, "README.md": "still there" };
+  const expected = { "mars.toml": manifest };
   expect(
     expectReviewAndWrite(original, expected, ["skills/gone/SKILL.md"]).missingSelections,
   ).toEqual(["skills/gone/SKILL.md"]);

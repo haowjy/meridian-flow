@@ -1,7 +1,7 @@
 import { normalEntryName } from "@meridian/contracts/context-entry-validation";
 import { MAX_PACKAGE_FILE_BYTES } from "../../ports/package-fetcher.js";
 import { isPackagePath } from "../compile-package.js";
-import type { Inspection, Prepared } from "../mars.js";
+import { type Inspection, MANIFEST_PATH, type Prepared } from "../mars.js";
 import { IMPORT_RECORD_PATH } from "./import-record.js";
 
 type ImportFileInput = {
@@ -17,7 +17,7 @@ export function buildImportFiles({ tree, inspection, normalized, selection }: Im
   const requested = selection === undefined ? undefined : new Set(selection);
   const items = new Map(
     inspection.items
-      .filter((item) => Object.hasOwn(tree, item.source_path))
+      .filter((item) => item.kind !== "command" && Object.hasOwn(tree, item.source_path))
       .map((item) => [item.source_path, item]),
   );
   const selected = (source: string) => requested === undefined || requested.has(source);
@@ -126,7 +126,8 @@ export function buildImportFiles({ tree, inspection, normalized, selection }: Im
   const raw: typeof moved = [];
   for (const source of Object.keys(tree).sort()) {
     const owner = ownerOf(source);
-    if (replaced.has(source) || (owner !== undefined && !selected(owner))) continue;
+    if (replaced.has(source)) continue;
+    if (owner === undefined ? source !== MANIFEST_PATH : !selected(owner)) continue;
     const text = textOf(source, tree[source]);
     if (text === undefined) continue;
     const root = owner === undefined ? undefined : items.get(owner)?.skill_root;
