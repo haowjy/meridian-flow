@@ -114,7 +114,7 @@ export function changeLocale(locale: SupportedLocale): void {
 
 export { i18n };
 
-export function resolveQueryLocale(search?: string): SupportedLocale | null {
+function resolveQueryLocale(search?: string): SupportedLocale | null {
   const raw = search ?? (typeof window !== "undefined" ? window.location.search : undefined);
   if (!raw) return null;
   const locale = new URLSearchParams(raw).get("locale");
