@@ -75,4 +75,3 @@ export {
   saveImagePreview,
 } from "./image-preview.js";
 export { normalizeMime, sniffMime } from "./mime.js";
-export { closeAllProcessPools } from "./process-pool.js";

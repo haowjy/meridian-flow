@@ -26,21 +26,13 @@ type Slot<In, Out> = {
 
 export type ProcessPool<In, Out> = {
   run(input: In, timeoutMs: number): Promise<Out>;
-  close(): void;
 };
 
 const isBun = "Bun" in globalThis;
-const activePools = new Set<() => void>();
-
-export function closeAllProcessPools(): void {
-  for (const close of [...activePools]) close();
-}
-
-function unrefChild(child: ChildProcess): void {
-  child.unref();
-  // Node keeps the IPC channel ref'd separately from the child handle; Bun has no `channel.unref`.
-  (child.channel as { unref?(): void } | undefined)?.unref?.();
-}
+// RLIMIT_DATA counts the runtime's own reservations: an idle child already holds ~0.4 GiB on Node
+// and, on Bun, JSC sizes its reservation to the limit. At 512 MiB ordinary 25 MP images and
+// 2,000-page PDFs fail on both runtimes; Bun still fails them at 1 GiB.
+const MEMORY_LIMIT_MB = 1536;
 
 function childEnv(): NodeJS.ProcessEnv {
   // Strip NODE_OPTIONS so dev flags (`--import`, `--inspect`, parent heap caps) don't break child workers.
@@ -48,8 +40,8 @@ function childEnv(): NodeJS.ProcessEnv {
   return env;
 }
 
-function spawnWorkerProcess(entryPath: string, memoryLimitMb: number): ChildProcess {
-  const runtimeArgs = isBun ? [entryPath] : [`--max-old-space-size=${memoryLimitMb}`, entryPath];
+function spawnWorkerProcess(entryPath: string): ChildProcess {
+  const runtimeArgs = isBun ? [entryPath] : [`--max-old-space-size=${MEMORY_LIMIT_MB}`, entryPath];
   const spawnOptions = {
     stdio: ["ignore", "inherit", "inherit", "ipc"] as ["ignore", "inherit", "inherit", "ipc"],
     serialization: "advanced" as const,
@@ -57,10 +49,15 @@ function spawnWorkerProcess(entryPath: string, memoryLimitMb: number): ChildProc
   };
   if (process.platform === "linux") {
     // `exec "$@"` replaces `sh` with the runtime so `child.pid` is the worker itself and `SIGKILL` hits it directly.
-    const limitKb = Math.max(1, Math.floor(memoryLimitMb * 1024));
     return spawn(
       "sh",
-      ["-c", `ulimit -d ${limitKb} && exec "$@"`, "_", process.execPath, ...runtimeArgs],
+      [
+        "-c",
+        `ulimit -d ${MEMORY_LIMIT_MB * 1024} && exec "$@"`,
+        "_",
+        process.execPath,
+        ...runtimeArgs,
+      ],
       spawnOptions,
     );
   }
@@ -70,45 +67,18 @@ function spawnWorkerProcess(entryPath: string, memoryLimitMb: number): ChildProc
 export function createProcessPool<In, Out>(options: {
   entry: URL;
   size: number;
-  memoryLimitMb: number;
   retireAfter?(input: In, reply: Out): boolean;
 }): ProcessPool<In, Out> {
   const entryPath = fileURLToPath(options.entry);
   const slots: Slot<In, Out>[] = [];
   const queue: Job<In, Out>[] = [];
   let nextJobId = 0;
-  let closed = false;
 
-  function killSlot(slot: Slot<In, Out>): void {
-    slot.child.kill("SIGKILL");
-  }
-
-  function killAllChildren(): void {
+  const killSlot = (slot: Slot<In, Out>) => slot.child.kill("SIGKILL");
+  // An idle child exits when the parent's IPC channel closes; a busy one would finish its job first.
+  process.on("exit", () => {
     for (const slot of slots) killSlot(slot);
-    slots.length = 0;
-  }
-
-  function close(): void {
-    if (closed) return;
-    closed = true;
-    activePools.delete(close);
-    process.off("exit", killAllChildren);
-    const pending = queue.splice(0);
-    for (const job of pending) job.reject(new WorkerPoolError("unavailable"));
-    const live = slots.splice(0);
-    for (const slot of live) {
-      const job = slot.job;
-      if (job) {
-        clearTimeout(job.timer);
-        slot.job = undefined;
-        job.reject(new WorkerPoolError("unavailable"));
-      }
-      killSlot(slot);
-    }
-  }
-
-  activePools.add(close);
-  process.on("exit", killAllChildren);
+  });
 
   function settle(slot: Slot<In, Out>, outcome: { reply: Out } | { error: WorkerPoolError }): void {
     const job = slot.job;
@@ -117,7 +87,6 @@ export function createProcessPool<In, Out>(options: {
     slot.job = undefined;
     if ("error" in outcome) job.reject(outcome.error);
     else job.resolve(outcome.reply);
-    if (slots.includes(slot)) unrefChild(slot.child);
     pump();
   }
 
@@ -127,7 +96,7 @@ export function createProcessPool<In, Out>(options: {
   }
 
   function spawnSlot(): Slot<In, Out> {
-    const child = spawnWorkerProcess(entryPath, options.memoryLimitMb);
+    const child = spawnWorkerProcess(entryPath);
     const slot: Slot<In, Out> = { child };
     child.on("message", (message: { id: number; reply: Out }) => {
       const job = slot.job;
@@ -146,12 +115,15 @@ export function createProcessPool<In, Out>(options: {
       onGone((error as NodeJS.ErrnoException).code === "ENOENT" ? "unavailable" : "crashed"),
     );
     child.on("exit", () => onGone("crashed"));
-    unrefChild(child);
+    // A running job's timer keeps the process alive, so an idle pool must not. Node refs the IPC
+    // channel separately from the child handle; Bun has no `channel.unref`.
+    child.unref();
+    (child.channel as { unref?(): void } | undefined)?.unref?.();
     return slot;
   }
 
   function pump(): void {
-    while (queue.length > 0 && !closed) {
+    while (queue.length > 0) {
       let slot = slots.find((candidate) => !candidate.job);
       if (!slot && slots.length < options.size) {
         if (!existsSync(entryPath)) {
@@ -184,12 +156,9 @@ export function createProcessPool<In, Out>(options: {
 
   return {
     run: (input, timeoutMs) =>
-      closed
-        ? Promise.reject(new WorkerPoolError("unavailable"))
-        : new Promise((resolve, reject) => {
-            queue.push({ input, timeoutMs, resolve, reject });
-            pump();
-          }),
-    close,
+      new Promise((resolve, reject) => {
+        queue.push({ input, timeoutMs, resolve, reject });
+        pump();
+      }),
   };
 }

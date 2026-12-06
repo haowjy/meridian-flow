@@ -69,8 +69,6 @@ export type PreviewReply =
 const pool = createProcessPool<PreviewJob, PreviewReply>({
   entry: new URL("./image-preview-worker.ts", import.meta.url),
   size: 2,
-  // Linux RLIMIT_DATA covers the VM baseline (CodeRange / Gigacage) plus libheif/sharp, so 256 MB won't boot.
-  memoryLimitMb: 512,
   // Retire a child after a HEIC decode failure or OOM; libheif's WASM or heap may be unusable.
   retireAfter: (job, reply) =>
     "reason" in reply &&

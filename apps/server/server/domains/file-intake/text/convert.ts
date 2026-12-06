@@ -16,7 +16,6 @@ export type ConversionReply =
 const pool = createProcessPool<ConversionJob, ConversionReply>({
   entry: new URL("./conversion-worker.ts", import.meta.url),
   size: 2,
-  memoryLimitMb: 512,
   retireAfter: (_job, reply) => "refused" in reply && reply.refused.reason === "too_large",
 });
 
