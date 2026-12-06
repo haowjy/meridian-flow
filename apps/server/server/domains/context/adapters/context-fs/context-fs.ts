@@ -82,7 +82,7 @@ export interface ContextFSDeps {
   writes: SourceTree;
   userId: string;
   documentSync: MarkdownDocumentStore &
-    Pick<CollabDomain, "refreshDocumentProjection"> &
+    Pick<CollabDomain, "refreshDocumentProjection" | "documentDerivations"> &
     Pick<
       EffectiveDocumentReader,
       | "writeWorkCreatedContent"

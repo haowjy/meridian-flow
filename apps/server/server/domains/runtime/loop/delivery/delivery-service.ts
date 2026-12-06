@@ -62,6 +62,7 @@ export function createRuntimeDelivery(
     notices: NoticePort;
     runStarter: RunStarter;
     scheduleWake(task: () => Promise<void>): void;
+    onWorkNoticeEnqueued?: () => void;
     writeModeSwitch: WriteModeSwitchPort;
   },
 ) {
@@ -345,7 +346,7 @@ export function createRuntimeDelivery(
     });
     await ack(threadId, [control.id]);
   }
-  const threadChanged = workContextRefreshPublisher(inbox);
+  const threadChanged = workContextRefreshPublisher(inbox, deps.onWorkNoticeEnqueued);
   type PreparedAdoption<TCurrent> = {
     kind: "adopt";
     batch: InboxMessage[];

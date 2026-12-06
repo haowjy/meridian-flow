@@ -305,6 +305,8 @@ export type AppServices = {
   openImports(userId: string): Promise<import("@meridian/contracts").ImportSummary[]>;
   importOrganizer: ImportOrganizer;
   organizeWake: OrganizeWakeHub;
+  workNoticesWake: { bind(wake: () => void): void };
+  documentDerivationsWake: { bind(wake: () => void): void };
   liveDocuments: Pick<TreeReader, "findById">;
   gateway: ModelDiscovery;
   promptHintsFor: typeof registryPromptHintsFor;
@@ -395,6 +397,18 @@ function stripeReady(env: NodeJS.ProcessEnv): boolean {
   return Boolean(env.STRIPE_SECRET_KEY && env.STRIPE_WEBHOOK_SECRET);
 }
 
+function createLaneWakeHub(): { bind(wake: () => void): void; wake(): void } {
+  let listener: (() => void) | undefined;
+  return {
+    bind(wake) {
+      listener = wake;
+    },
+    wake() {
+      listener?.();
+    },
+  };
+}
+
 const WAKE_SWEEP_LIMIT = 100;
 
 export async function createProductionApp(input: {
@@ -463,7 +477,13 @@ export async function createProductionApp(input: {
   const db = input.db;
   const givenAddresses = createDrizzleGivenAddresses(db);
   const backgroundTasks = processDetachedWork;
-  const threadWorkContextChanged = createDrizzleWorkContextRefreshPublisher(db);
+  const workNoticesWake = createLaneWakeHub();
+  const documentDerivationsWake = createLaneWakeHub();
+  const onWorkNoticeEnqueued = () => runAfterDrizzleCommit(() => workNoticesWake.wake());
+  const threadWorkContextChanged = createDrizzleWorkContextRefreshPublisher(
+    db,
+    onWorkNoticeEnqueued,
+  );
   const projectWakeHub = createProjectWakeHub(db);
   const projectContextAvailability = createDrizzleProjectContextAvailability(db, eventSink);
   const projectHints = createProjectHints(projectWakeHub);
@@ -484,6 +504,9 @@ export async function createProductionApp(input: {
     arrivals: linkAheadRegistry,
     recountAtCommit: (project, owners) => workProjectionMutation.recountAtCommit(project, owners),
     liveChangedUnder: (draftIds) => workProjectionMutation.liveChangedUnder(draftIds),
+    onDocumentLocationsChanged: (documentIds) => {
+      for (const id of documentIds) documentSync.documentDerivations.schedule(id);
+    },
     fileAccessChanges,
   });
   const lineageScratch = createDrizzleLineageScratchLifecycle(db, linkAheadRegistry, {
@@ -624,6 +647,7 @@ export async function createProductionApp(input: {
     threadWorkContextChanged,
     treeLists,
     removals: documentRemovals,
+    onMoreDerivations: () => documentDerivationsWake.wake(),
     liveTextHints: createAgentFilesHints({ db, backgroundTasks, wake: projectWakeHub, eventSink }),
   });
   const spaceMounts = createSpaceMounts(db, treeLists, fileAccessChanges);
@@ -934,6 +958,7 @@ export async function createProductionApp(input: {
     runClaim,
     notices,
     runStarter,
+    onWorkNoticeEnqueued,
     workContext,
     publishStatus: publishThreadStatus,
     writeModeSwitch: createWriteModeSwitchPort({
@@ -1306,6 +1331,8 @@ export async function createProductionApp(input: {
     openImports: (userId) => listOpenImports(db, userId),
     importOrganizer,
     organizeWake,
+    workNoticesWake,
+    documentDerivationsWake,
     imports: (projectId, _userId) =>
       createProductionImportService(
         {

@@ -265,6 +265,9 @@ export function createDrizzleInbox(db: DrizzleDatabase): DeliveryStore {
   };
 }
 
-export function createDrizzleWorkContextRefreshPublisher(db: DrizzleDatabase) {
-  return workContextRefreshPublisher(createDrizzleInbox(db));
+export function createDrizzleWorkContextRefreshPublisher(
+  db: DrizzleDatabase,
+  onEnqueued?: () => void,
+) {
+  return workContextRefreshPublisher(createDrizzleInbox(db), onEnqueued);
 }

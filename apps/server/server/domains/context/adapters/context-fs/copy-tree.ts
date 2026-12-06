@@ -25,7 +25,10 @@ import { type NewNode, type SourceTree, viewOfDraft } from "./tree-writes.js";
 export interface CopyTreeDeps {
   writes: SourceTree;
   documentCreation: Pick<DocumentCreationAggregate, "createDocuments">;
-  documentSync: Pick<CollabDomain, "installSeeds" | "refreshDocumentProjection">;
+  documentSync: Pick<
+    CollabDomain,
+    "installSeeds" | "refreshDocumentProjection" | "documentDerivations"
+  >;
   userId: string;
   holderUri(path: string): string;
   folderUri(path: string): string;
@@ -172,12 +175,15 @@ export async function insertPlannedTrees(
   if (refusal) return Err(refusal);
   if (!created.created) return Ok({ kind: "replan" });
   runAfterDrizzleCommit(() => {
-    const queue = documents.map((document) => document.id as DocumentId);
-    const worker = async () => {
-      for (let id = queue.shift(); id; id = queue.shift())
-        await deps.documentSync.refreshDocumentProjection({ documentId: id });
-    };
-    void Promise.all(Array.from({ length: Math.min(4, queue.length) }, worker));
+    const ids = documents.map((document) => document.id as DocumentId);
+    if (ids.length <= 1) {
+      if (ids[0]) void deps.documentSync.refreshDocumentProjection({ documentId: ids[0] });
+      return;
+    }
+    void (async () => {
+      await deps.documentSync.refreshDocumentProjection({ documentId: ids[0] as DocumentId });
+      await deps.documentSync.documentDerivations.deriveBatch(ids.slice(1));
+    })();
   });
   return Ok({
     kind: "copied",

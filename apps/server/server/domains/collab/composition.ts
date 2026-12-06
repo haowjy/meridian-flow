@@ -125,6 +125,7 @@ type CollabDomainDeps = {
     hint(documentId: DocumentId): void;
     stop(): void;
   };
+  onMoreDerivations?: () => void;
   agentCarets: AgentCarets;
 };
 
@@ -207,6 +208,7 @@ export function createCollabDomain(deps: CollabDomainDeps): CollabDomain {
     store: derivationStore,
     readCut: createCutReader({ codec: () => runtime.codec }),
     outsideTransaction: runOutsideDrizzleTransaction,
+    onMore: deps.onMoreDerivations,
     deferred: (documentId) => {
       if (!deps.eventSink) return;
       emitEvent(deps.eventSink, {
