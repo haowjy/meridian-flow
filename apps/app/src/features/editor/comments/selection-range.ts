@@ -1,4 +1,4 @@
-import { parseToolAddress } from "@meridian/contracts/address";
+import { hiddenEntry, parseToolAddress } from "@meridian/contracts/address";
 import type { CommentRange } from "@meridian/contracts/comments";
 import { sourcePathOf } from "@meridian/contracts/protocol";
 import type { Editor } from "@tiptap/core";
@@ -83,7 +83,8 @@ export function noteFolderForHolder(holderUri: string | null): NoteFolderLocatio
   const parentFolder = segments.join("/");
   return {
     scheme: location.scheme,
-    folderPath: parentFolder ? `${parentFolder}/.context` : ".context",
+    folderPath:
+      parentFolder && !hiddenEntry(parentFolder) ? `${parentFolder}/.context` : ".context",
   };
 }
 

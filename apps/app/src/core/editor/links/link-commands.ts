@@ -11,6 +11,7 @@ import {
   resolveAnchorIn,
 } from "../anchors";
 import { endUndoStep } from "../editor-history";
+import { isCommentLinkMark } from "./comment-display";
 import { assignWrittenHref } from "./link-assignment";
 import { linkKeyOfMark } from "./link-resolution";
 import { getLinkAnswerCache } from "./link-storage";
@@ -57,7 +58,9 @@ export function linkAtSelection(editor: Editor): LinkSelection | null {
   const { selection } = editor.state;
   if (!editor.schema.marks.link) return null;
   if (!selection.empty && !editor.isActive("link")) return null;
-  return linkAt(editor.state, selection.from);
+  const found = linkAt(editor.state, selection.from);
+  if (found && isCommentLinkMark(found.attributes, getLinkAnswerCache(editor))) return null;
+  return found;
 }
 
 export function linkAt(state: EditorState, pos: number): LinkSelection | null {
