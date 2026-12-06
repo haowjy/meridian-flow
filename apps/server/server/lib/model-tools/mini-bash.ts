@@ -31,7 +31,7 @@ import {
   toolError,
 } from "./tool-context.js";
 
-export type BashToolInput = { command: string; timeoutMs?: number };
+type BashToolInput = { command: string; timeoutMs?: number };
 
 type WriteHandler = ReturnType<typeof createWriteHandler>;
 

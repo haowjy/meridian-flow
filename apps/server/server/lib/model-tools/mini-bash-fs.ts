@@ -12,7 +12,7 @@ import {
 } from "just-bash/browser";
 
 const WORKSPACE = "/workspace";
-export const HOME = "/home";
+const HOME = "/home";
 
 export type FlowEntry =
   | { kind: "directory" }
@@ -33,7 +33,7 @@ export interface FlowTree {
 }
 
 /** Structural changes in the order the command made them. */
-export type FlowStep =
+type FlowStep =
   | { op: "mkdir"; path: string }
   | { op: "mv"; from: string; to: string }
   | { op: "rm"; path: string };
@@ -590,6 +590,8 @@ export async function runMiniBash(tree: FlowTree, command: string): Promise<Bash
     env: { HOME, PWD: WORKSPACE, USER: "writer" },
     customCommands: MISSING,
     executionLimitProfile: "hardened",
+    // Above the tool's 30 s max so the host runner's deadline always fires first and drops staged writes.
+    executionLimits: { maxExecutionTimeMs: 60_000 },
   }).exec(command);
   return {
     run: { exitCode: run.exitCode, stdout: capped(run.stdout), stderr: capped(run.stderr) },
