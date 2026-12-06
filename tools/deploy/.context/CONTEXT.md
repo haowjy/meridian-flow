@@ -11,10 +11,16 @@ Use the [runbook](../../../docs/deploy/runbook.md) to set up services and
 
 - Railway service settings include Dockerfile, draining, volume and the
   migration command. They are not applied by this repository.
-- Railway and Pages ship one commit but a partial deploy can leave mixed
-  versions. Check the same release on both origins. Smoke both the app
-  redirect and Pages HTML with Access credentials, and check anonymous
-  requests cannot reach either. Health has a deliberate Access exception.
+- Pushes to `main` deploy only services whose inputs changed since each service's
+  live release (`tools/deploy/plan-deploy.mjs`), so staging routinely runs mixed
+  releases across unchanged services; `smoke-check.sh` checks each origin against
+  its expected release (`SMOKE_APP_RELEASE`, `SMOKE_SERVER_RELEASE`,
+  `SMOKE_WWW_RELEASE`). Smoke both the app redirect and Pages HTML with Access
+  credentials, and check anonymous requests cannot reach either. Health has a
+  deliberate Access exception.
+- A failed deploy must not advance that service's baseline release: `app`,
+  `server` and `www` baselines come from live origins, and `ingress` records
+  `MERIDIAN_RELEASE` only after `railway up` succeeds, so the next push retries it.
 - The app and API must share one origin for WorkOS. Only ingress is public.
   The custom hostname is reachable directly at Railway, so the origin lock
   must fail closed independently of Cloudflare Access. Overwrite the

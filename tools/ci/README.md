@@ -1,17 +1,24 @@
 # CI checks
 
 [CI](../../.github/workflows/ci.yml) runs on manual dispatch only,
-and its four parallel quality jobs are:
+and its five parallel quality jobs are:
 
 - `quality-static`: Biome lint (`lint:biome`, including `noConsole` debug-probe rules), the Nx graph (`check:graph`), the atlas (`check:atlas`: map links, coverage and imports), guide references (`check:context`), and the server domain imports (`check:domains`: no cycle between domains, and a domain reaches another only through its `index.ts`).
 - `quality-typecheck`: typecheck, with runner-local Nx caching only.
 - `quality-test-1` and `quality-test-2`: the default unit test projects, using
-  Vitest `--shard=1/2` and `--shard=2/2` on the same `test` script.
+  Vitest `--shard=1/2` and `--shard=2/2` on the same `test` script with
+  `TREE_SEEDS=0` (which excludes `packages/project-tree/src/property.test.ts` so
+  the shards balance).
+- `quality-tree-property`: runs `packages/project-tree/src/property.test.ts`
+  at `TREE_SEEDS=300` in its own job.
 
-Each job installs Node (pinned in the workflow) and pnpm.
+Each job installs Node (pinned in the workflow) and pnpm. Jobs that need Git
+history (`quality-static`, `quality-test-1`, `quality-test-2`) use
+`fetch-depth: 0` with `filter: blob:none` so history queries stay fast without
+downloading historical blobs.
 
 Lint and the small checks share a runner because together they take seconds,
-not minutes. The `quality` aggregate depends on all four jobs, runs
+not minutes. The `quality` aggregate depends on all five jobs, runs
 under `always()`, and fails unless every dependency succeeded. The jobs are explicit rather
 than matrix children so the aggregate checks each result directly, including
 after partial reruns. A failing group does not cancel the others.
@@ -23,8 +30,12 @@ those same named scripts; `pnpm lint` runs the static group via
 script; static and typecheck reject them. New steps automatically join `quality-static` and `pnpm lint`.
 Unsupported chain syntax or a missing isolated/DB step fails explicitly.
 `check:db` stays local; the manually dispatched `db-tests` job starts the dev
-Postgres image, proves migrations from empty, runs the full DB suite, then runs
-the [QA probes selected for manual CI](../qa/AGENTS.md). The job has a 30-minute timeout.
+Postgres image, proves migrations from empty and runs the full DB suite, while
+`qa-probes` runs the [QA probes selected for manual CI](../qa/AGENTS.md) in
+parallel beside it. `db-tests`, `qa-probes` and `prod-boot` share
+`.github/actions/start-postgres`, which builds `tools/postgres` with the GitHub
+Actions layer cache (`type=gha,scope=postgres`) so steady-state runs do not
+recompile `pg_bigm` from source.
 
 Do not cache `.nx` outputs across Actions runs. The pnpm dependency cache is
 independent. Local target caches include the shared configuration inputs below.
@@ -133,8 +144,8 @@ uses `$PAGER` or `less -FRX`; pipes, redirects, JSON, and `--no-pager` print dir
 
 - The one long unit test is the project-tree property test at 300 seeds (42 s of a 47 s run); it runs
   40 seeds by default, starting at a random seed each run (a failure prints
-  its seed; replay with `TREE_FIRST_SEED=<seed> TREE_SEEDS=1`). The CI test jobs set
-  `TREE_SEEDS=300`.
+  its seed; replay with `TREE_FIRST_SEED=<seed> TREE_SEEDS=1`). CI runs it in
+  its own `quality-tree-property` job with `TREE_SEEDS=300`.
 - Peak memory is roughly `base + workers × module graph`: it tracks worker count
   far more than file count. Measured on a 24-core host: unit 3.0 GB at 8 workers, 4.0 GB at 12,
   6.7 GB and a flake at 24; DB 3.5 GB at 4 fork workers, 6.0 GB and a settlement flake at 8.
