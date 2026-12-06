@@ -96,7 +96,7 @@ re-approve with `pnpm spec:approve <name>`, and add a `Spec <name>: <why it stil
 the PR body's `## Verification` section. Engine fixes go to the atlas skill,
 then copy the engine into `tools/atlas/` unchanged.
 
-**Tooling.** `pnpm`, Biome and Nx, never npm. No raw colors outside
+**Tooling.** `pnpm` and Biome, never npm. No raw colors outside
 `packages/design-tokens`.
 
 **Comments.** Few. Write one only for what the code can't show and a wrong edit
@@ -174,7 +174,7 @@ section in the same change.
 Open a draft PR as soon as a branch has its first commit, and update its body with each push,
 so anyone can see the work's state from the PR. Run `pnpm check` on the draft as you work and
 again before marking it ready: non-draft PRs run only the light `PR Lint` workflow (PR-body
-validation, no unit or DB tests). Lefthook still checks staged files on commit.
+validation, no unit or DB tests). The pre-commit hook still checks staged files on commit.
 Mark it ready when it's complete.
 
 Write a PR body for a reader who knows nothing about the area, from the

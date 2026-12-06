@@ -119,12 +119,10 @@ async function waitUntilReady({
 
 const startupMs = (build: ClientBuild) => (build === "production" ? 180_000 : 60_000);
 
-// Pnpm and Nx set these for the script they are running; passed on, they would steer the stack's own pnpm and Nx calls
+// Pnpm sets these for the script it is running; passed on, they would steer the stack's own pnpm calls
 function stackEnv(): NodeJS.ProcessEnv {
   return Object.fromEntries(
-    Object.entries(process.env).filter(
-      ([key]) => key !== "INIT_CWD" && !key.startsWith("npm_") && !key.startsWith("NX_"),
-    ),
+    Object.entries(process.env).filter(([key]) => key !== "INIT_CWD" && !key.startsWith("npm_")),
   );
 }
 

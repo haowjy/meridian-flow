@@ -1,8 +1,14 @@
 #!/usr/bin/env node
 import { execFileSync } from "node:child_process";
 import { appendFileSync } from "node:fs";
+import {
+  affectedProjects,
+  loadWorkspaceGraph,
+  ownerOfFile,
+  REPO_ROOT,
+} from "../ci/workspace-graph.mjs";
 
-const NX_SERVICES = [
+const WORKSPACE_SERVICES = [
   { name: "server", project: "@meridian/server" },
   { name: "app", project: "@meridian/app" },
   { name: "www", project: "@meridian/www" },
@@ -11,9 +17,9 @@ const NX_SERVICES = [
 const INGRESS_PREFIX = "tools/deploy/ingress/";
 
 // Files no service build reads. `.txt` is not here: apps/www/public ships robots.txt and llms.txt.
-// The tools/ and dot directories listed are owned by no Nx project and stay out of every image.
+// The tools/ and dot directories listed are owned by no workspace project and stay out of every image.
 const NON_DEPLOYED_RE =
-  /(\.(md|mdc)$|(^|\/)\.context\/|^docs\/|(^|\/)(__tests__|__test-support__|test-support|e2e)\/|\.(test|spec|type-test)\.[^/]+$|\.test-support\.[^/]+$|^tools\/(qa|atlas|ci|deploy|postgres)\/|^(\.github|\.cursor|\.vscode|\.config|\.meridian|tests)\/)/i;
+  /(\.(md|mdc)$|(^|\/)\.context\/|^docs\/|(^|\/)(__tests__|__test-support__|test-support|e2e)\/|\.(test|spec|type-test)\.[^/]+$|\.test-support\.[^/]+$|^tools\/(qa|atlas|ci|deploy|postgres)\/|^(\.github|\.githooks|\.cursor|\.vscode|\.config|\.meridian|tests)\/)/i;
 
 function parseArgs(argv) {
   const opts = {
@@ -69,31 +75,6 @@ function changedFilesBetween(baseFull, headFull) {
   return out.split("\0").filter(Boolean);
 }
 
-function projectRoots() {
-  const graph = JSON.parse(
-    execFileSync("pnpm", ["nx", "graph", "--file=stdout"], {
-      encoding: "utf8",
-      stdio: ["ignore", "pipe", "inherit"],
-      maxBuffer: 64 * 1024 * 1024,
-    }),
-  );
-  return Object.values(graph.graph.nodes).map((node) => `${node.data.root}/`);
-}
-
-function affectedProjectsForFiles(files) {
-  const output = execFileSync(
-    "pnpm",
-    ["nx", "show", "projects", "--affected", "--stdin", "--json"],
-    {
-      input: files.join("\n"),
-      encoding: "utf8",
-      stdio: ["pipe", "pipe", "inherit"],
-      maxBuffer: 16 * 1024 * 1024,
-    },
-  );
-  return new Set(JSON.parse(output));
-}
-
 function planDeploy(opts) {
   const headFull = resolveCommit(opts.head);
   if (!headFull) throw new Error(`Cannot resolve --head commit: ${opts.head}`);
@@ -109,10 +90,10 @@ function planDeploy(opts) {
     return { head: headRelease, services };
   }
 
-  // Cache git diffs and Nx affected queries per unique resolved base commit.
+  // Cache git diffs and workspace affected queries per unique resolved base commit.
   const diffCache = new Map();
-  const nxCache = new Map();
-  let roots;
+  const affectedCache = new Map();
+  let graph;
 
   const getDiff = (baseFull) => {
     let files = diffCache.get(baseFull);
@@ -123,31 +104,29 @@ function planDeploy(opts) {
     return files;
   };
 
-  const getNxResult = (baseFull) => {
-    let cached = nxCache.get(baseFull);
+  const getAffectedResult = (baseFull) => {
+    let cached = affectedCache.get(baseFull);
     if (cached) return cached;
     const raw = getDiff(baseFull);
     const deployed = raw.filter((file) => !NON_DEPLOYED_RE.test(file));
     if (deployed.length === 0) {
       cached = { kind: "none", affected: new Set() };
     } else {
-      // Nx attributes a file outside every project only when an input names it, but a build can
-      // still read it (vite.config.ts imports tools/release/), so such a file deploys everything.
-      roots ??= projectRoots();
-      const unowned = deployed.find(
-        (file) => file.includes("\n") || !roots.some((root) => file.startsWith(root)),
-      );
+      // A build can read files outside every workspace project (vite.config.ts and
+      // nitro.config.ts import tools/release/), so an unowned file deploys everything.
+      graph ??= loadWorkspaceGraph(REPO_ROOT);
+      const unowned = deployed.find((file) => ownerOfFile(graph, file) === null);
       cached = unowned
         ? { kind: "unowned", affected: new Set(), file: unowned }
-        : { kind: "checked", affected: affectedProjectsForFiles(deployed) };
+        : { kind: "checked", affected: affectedProjects(graph, deployed) };
     }
-    nxCache.set(baseFull, cached);
+    affectedCache.set(baseFull, cached);
     return cached;
   };
 
   const services = {};
 
-  for (const { name, project } of NX_SERVICES) {
+  for (const { name, project } of WORKSPACE_SERVICES) {
     const rawBase = opts.bases[name];
     const baseFull = resolveCommit(rawBase);
     if (!baseFull) {
@@ -169,7 +148,7 @@ function planDeploy(opts) {
       };
       continue;
     }
-    const result = getNxResult(baseFull);
+    const result = getAffectedResult(baseFull);
     if (result.kind === "none") {
       services[name] = {
         deploy: false,
@@ -182,7 +161,7 @@ function planDeploy(opts) {
         deploy: true,
         base: baseRelease,
         release: headRelease,
-        reason: `outside every Nx project (${JSON.stringify(result.file)})`,
+        reason: `outside every workspace project (${JSON.stringify(result.file)})`,
       };
     } else if (result.affected.has(project)) {
       services[name] = {
@@ -201,7 +180,7 @@ function planDeploy(opts) {
     }
   }
 
-  // Ingress is a Caddy config container with no Nx project; select by path.
+  // Ingress is a Caddy config container with no workspace project; select by path.
   const ingressBaseFull = resolveCommit(opts.bases.ingress);
   if (!ingressBaseFull) {
     services.ingress = {

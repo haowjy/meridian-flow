@@ -50,7 +50,7 @@ jobs:
           node-version: 26.13.1
           cache: pnpm
       - run: pnpm install --frozen-lockfile
-      # Keep Nx outputs local to this runner; do not restore them across CI runs.
+      # Keep TypeScript incremental caches local to this runner; do not restore them across CI runs.
       - run: node tools/ci/run-check-group.mjs typecheck
 
   # Vitest partitions the default projects into disjoint file sets, excluding the

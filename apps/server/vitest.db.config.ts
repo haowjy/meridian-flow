@@ -38,7 +38,7 @@ export default defineProject({
     pool: "forks",
     isolate: false,
     include: ["**/*.db.test.ts"],
-    exclude: ["**/node_modules/**", "**/.{git,nx}/**"],
+    exclude: ["**/node_modules/**", "**/.git/**"],
     // Same rule as vitest.config.mts: dependency changes reach pnpm-lock.yaml; files tests read by path are listed.
     forceRerunTriggers: [
       "**/pnpm-lock.yaml",
