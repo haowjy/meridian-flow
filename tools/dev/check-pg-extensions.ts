@@ -1,4 +1,3 @@
-#!/usr/bin/env -S node --import tsx
 import postgres from "postgres";
 import { formatPgError } from "./lib/dev-db";
 import { applyDevEnvToProcess } from "./lib/dev-env";

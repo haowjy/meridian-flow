@@ -1,4 +1,3 @@
-#!/usr/bin/env -S node --import tsx
 import { stdin as input, stdout as output } from "node:process";
 import { createInterface } from "node:readline/promises";
 import {

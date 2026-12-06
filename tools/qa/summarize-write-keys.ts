@@ -1,4 +1,3 @@
-#!/usr/bin/env -S node --import tsx
 import { createReadStream } from "node:fs";
 import { createInterface } from "node:readline";
 

@@ -1,4 +1,3 @@
-#!/usr/bin/env -S node --import tsx
 import { fork, spawn } from "node:child_process";
 import { closeSync, mkdirSync, openSync } from "node:fs";
 import { join } from "node:path";
