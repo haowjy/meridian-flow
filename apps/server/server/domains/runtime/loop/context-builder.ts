@@ -37,6 +37,8 @@ export interface BuildContextInput {
   turns: Turn[];
   blocks: Block[];
   systemPrompt?: string;
+  dynamicPrompt?: string;
+  livePaths?: string;
   tools?: Tool[];
   recordedCalls?: ReadonlyMap<string, readonly string[]>;
   eventSink?: EventSink;
@@ -86,6 +88,9 @@ export function buildContext(input: BuildContextInput): {
   if (isThreadPromptFrozen(input.thread) && input.systemPrompt === undefined)
     throw new Error(`Prompt bake is required for frozen thread ${input.thread.id}`);
   messages.push(system(input.systemPrompt ?? assembleComposedSystemPrompt({})));
+  if (input.dynamicPrompt) {
+    messages.push({ role: "user", content: [text(input.dynamicPrompt)] });
+  }
 
   const blocksByTurn = new Map<string, Block[]>();
   for (const block of input.blocks) {
@@ -102,6 +107,10 @@ export function buildContext(input: BuildContextInput): {
       messages.push(message);
       if (message.role === "assistant") sourceTurnByMessage.set(message, turn);
     }
+  }
+
+  if (input.livePaths) {
+    messages.push({ role: "user", content: [text(systemUpdate(input.livePaths))] });
   }
 
   return {

@@ -49,6 +49,7 @@ import {
   assembleComposedSystemPrompt,
   isThreadPromptFrozen,
   type NamedSubagentListing,
+  splitComposedSystemPrompt,
 } from "./composed-system-prompt.js";
 import {
   buildContext,
@@ -116,6 +117,8 @@ export interface AssembledNextTurnContext {
   workBinding?: ThreadWorkBinding;
   agentSlug: string | null;
   systemPrompt: string;
+  staticSystemPrompt?: string;
+  dynamicPrompt?: string;
   livePaths?: string;
   declaredTools: Tool[];
   agentContext: NonNullable<AssembleNextTurnContextInput["agentContext"]>;
@@ -354,7 +357,7 @@ export async function prepareNextTurnContext(
   const livePaths = attachedSpacesInstruction(
     (await input.listSpaceMounts?.({ spaceId: thread.projectId, userId: thread.userId })) ?? [],
   );
-  const rendered = renderPromptHints(withLivePaths(systemPrompt, livePaths), tools, promptHints);
+  const rendered = renderSystemParts(systemPrompt, tools, promptHints);
   const activeHistory = projectActiveHistory(input.turns, input.blocks, thread, {
     startsNewEpoch: pendingBake !== undefined,
   });
@@ -445,8 +448,21 @@ export async function prepareNextTurnContext(
   };
 }
 
-function withLivePaths(prompt: string, paths?: string): string {
-  return paths ? `${prompt}\n\n${paths}` : prompt;
+function renderSystemParts(
+  composedSystemPrompt: string,
+  tools: Tool[],
+  promptHints: readonly PromptHintName[],
+): { systemPrompt: string; staticSystemPrompt: string; dynamicPrompt?: string; tools: Tool[] } {
+  const { staticPrompt, dynamicPrompt } = splitComposedSystemPrompt(composedSystemPrompt);
+  const rendered = renderPromptHints(staticPrompt, tools, promptHints);
+  return {
+    systemPrompt: dynamicPrompt
+      ? `${rendered.systemPrompt}\n\n${dynamicPrompt}`
+      : rendered.systemPrompt,
+    staticSystemPrompt: rendered.systemPrompt,
+    ...(dynamicPrompt ? { dynamicPrompt } : {}),
+    tools: rendered.tools,
+  };
 }
 
 function workBindingForRequest(
@@ -484,7 +500,9 @@ export function renderPreparedTurnContext(
   const built = buildContext({
     thread: context.thread,
     ...context.activeHistory,
-    systemPrompt: context.systemPrompt,
+    systemPrompt: context.staticSystemPrompt ?? context.systemPrompt,
+    dynamicPrompt: context.dynamicPrompt,
+    livePaths: context.livePaths,
     tools,
     recordedCalls,
     eventSink,
@@ -520,13 +538,16 @@ export function applyPersistedBake(
   bake: PromptBake,
   refreshedWorkBinding?: ThreadWorkBinding,
 ): void {
+  const previousDynamicPrompt = assembled.dynamicPrompt;
   assembled.declaredTools = declaredTools(bake);
-  const { systemPrompt, tools } = renderPromptHints(
-    withLivePaths(bake.composedSystemPrompt, assembled.livePaths),
+  const { systemPrompt, staticSystemPrompt, dynamicPrompt, tools } = renderSystemParts(
+    bake.composedSystemPrompt,
     assembled.declaredTools,
     assembled.promptHints,
   );
   assembled.systemPrompt = systemPrompt;
+  assembled.staticSystemPrompt = staticSystemPrompt;
+  assembled.dynamicPrompt = dynamicPrompt;
   assembled.workBinding = workBindingForRequest(
     assembled.thread,
     bake.workBinding,
@@ -543,9 +564,26 @@ export function applyPersistedBake(
   assembled.generateRequest.messages[systemIndex] = {
     ...systemMessage,
     content: systemMessage.content.map((part) =>
-      part.type === "text" ? { ...part, text: assembled.systemPrompt } : part,
+      part.type === "text" ? { ...part, text: staticSystemPrompt } : part,
     ),
   };
+
+  if (previousDynamicPrompt && dynamicPrompt && previousDynamicPrompt !== dynamicPrompt) {
+    const firstUserIndex = assembled.generateRequest.messages.findIndex(
+      (message) => message.role === "user",
+    );
+    const firstUser = assembled.generateRequest.messages[firstUserIndex];
+    if (
+      firstUser?.role === "user" &&
+      firstUser.content[0]?.type === "text" &&
+      firstUser.content[0].text === previousDynamicPrompt
+    ) {
+      assembled.generateRequest.messages[firstUserIndex] = {
+        ...firstUser,
+        content: [{ ...firstUser.content[0], text: dynamicPrompt }, ...firstUser.content.slice(1)],
+      };
+    }
+  }
 }
 
 async function resolveNamedSubagentListings(input: {
