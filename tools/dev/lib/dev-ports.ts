@@ -2,7 +2,7 @@ import { createHash } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import { parseEnv } from "node:util";
-import { isMainCheckout, listCheckoutPaths } from "./checkout";
+import { isMainCheckout, listCheckoutPaths } from "./checkout.ts";
 
 export type DevService = "app" | "server" | "www";
 export type DevPorts = Record<DevService, number>;

@@ -1,8 +1,8 @@
 import { spawn } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
-import { applyDevEnvToProcess } from "./lib/dev-env";
-import { browserUrl, type DevService, loopbackOrigin, resolveDevPorts } from "./lib/dev-ports";
+import { applyDevEnvToProcess } from "./lib/dev-env.ts";
+import { browserUrl, type DevService, loopbackOrigin, resolveDevPorts } from "./lib/dev-ports.ts";
 import {
   browserPorts,
   type ClientBuild,
@@ -14,18 +14,21 @@ import {
   terminateTree,
   waitForFreePorts,
   writeStackState,
-} from "./lib/dev-stack";
-import { publishOnTailnet, readTailnetHost, tailnetUrl } from "./lib/dev-tailscale";
+} from "./lib/dev-stack.ts";
+import { publishOnTailnet, readTailnetHost, tailnetUrl } from "./lib/dev-tailscale.ts";
 
 const POLL_MS = 15_000;
 const ACTIVE_CENTISECONDS_PER_POLL = 30;
 const STOP_GRACE_MS = 5_000;
 
 const repoRoot = fs.realpathSync(path.resolve(import.meta.dirname, "../.."));
-const clientBuild: ClientBuild = process.argv.includes("--production-client")
-  ? "production"
-  : "development";
-const www = process.argv.includes("--www");
+const serverOnly = process.argv.includes("--server-only");
+const clientBuild: ClientBuild = serverOnly
+  ? "none"
+  : process.argv.includes("--production-client")
+    ? "production"
+    : "development";
+const www = !serverOnly && process.argv.includes("--www");
 const launchEnv = { ...process.env };
 const ports = resolveDevPorts(repoRoot);
 const idleMinutes = Number(launchEnv.DEV_IDLE_STOP_MINUTES || 60);
@@ -38,10 +41,59 @@ const reportedStart = processStart(process.pid);
 if (!reportedStart) throw new Error("ps did not report the supervisor's own start time");
 const ownStart: string = reportedStart;
 
-const services: ReadonlyArray<{ name: DevService; pkg: string }> = [
-  { name: "server", pkg: "@meridian/server" },
-  { name: "app", pkg: "@meridian/app" },
-  ...(www ? [{ name: "www" as const, pkg: "@meridian/www" }] : []),
+interface ServiceSpec {
+  name: DevService;
+  cwd: string;
+  command: string;
+  args: string[];
+  extraEnv?: (base: NodeJS.ProcessEnv) => NodeJS.ProcessEnv;
+}
+
+const serverDir = path.join(repoRoot, "apps/server");
+const appDir = path.join(repoRoot, "apps/app");
+const wwwDir = path.join(repoRoot, "apps/www");
+
+const services: readonly ServiceSpec[] = [
+  {
+    name: "server",
+    cwd: serverDir,
+    command: path.join(serverDir, "node_modules/.bin/nitro"),
+    args: ["dev"],
+    extraEnv: (base) => ({
+      NODE_ENV: "development",
+      NODE_OPTIONS: [base.NODE_OPTIONS, "--import ./scripts/dev-request-timeout.mjs"]
+        .filter(Boolean)
+        .join(" "),
+    }),
+  },
+  ...(clientBuild === "none"
+    ? []
+    : [
+        clientBuild === "production"
+          ? {
+              name: "app" as const,
+              cwd: appDir,
+              command: process.execPath,
+              args: ["--import", "tsx", "scripts/profile-dev-stack.ts"],
+              extraEnv: () => ({ APP_ENV: "dev", MERIDIAN_LOCAL_DEV_STACK: "1" }),
+            }
+          : {
+              name: "app" as const,
+              cwd: appDir,
+              command: path.join(appDir, "node_modules/.bin/vite"),
+              args: ["dev"],
+            },
+      ]),
+  ...(www
+    ? [
+        {
+          name: "www" as const,
+          cwd: wwwDir,
+          command: path.join(wwwDir, "node_modules/.bin/vite"),
+          args: ["dev"],
+        },
+      ]
+    : []),
 ];
 
 let tailnetHost: string | undefined;
@@ -85,6 +137,8 @@ function serviceEnv(): NodeJS.ProcessEnv {
   if (www) env.MERIDIAN_WWW_ORIGIN = pageOrigin(ports.www);
   env.APP_DEBUG ??= "1";
   env.HOST = "127.0.0.1";
+  const nodeBinDir = path.dirname(process.execPath);
+  env.PATH = env.PATH ? `${nodeBinDir}${path.delimiter}${env.PATH}` : nodeBinDir;
   return env;
 }
 
@@ -92,20 +146,23 @@ function startServices(): void {
   const env = serviceEnv();
   generation += 1;
   runningServices = [];
-  for (const { name, pkg } of services) {
-    const productionApp = name === "app" && clientBuild === "production";
-    const child = spawn("pnpm", ["--filter", pkg, productionApp ? "profile:dev-stack" : "dev"], {
-      cwd: repoRoot,
+  for (const service of services) {
+    const child = spawn(service.command, service.args, {
+      cwd: service.cwd,
       env: {
         ...env,
-        PORT: String(ports[name]),
-        ...(productionApp ? { APP_ENV: "dev", MERIDIAN_LOCAL_DEV_STACK: "1" } : {}),
+        ...(service.extraEnv ? service.extraEnv(env) : {}),
+        PORT: String(ports[service.name]),
       },
       stdio: ["ignore", "inherit", "inherit"],
     });
     child.once("exit", (code, signal) => {
       if (stopping || restartInFlight) return;
-      void shutdown(`${name} exited (code=${code}, signal=${signal})`, 1);
+      void shutdown(`${service.name} exited (code=${code}, signal=${signal})`, 1);
+    });
+    // A missing binary emits `error` and never `exit`; unhandled, it would crash the supervisor and orphan the other services
+    child.once("error", (error) => {
+      void shutdown(`${service.name} could not start: ${error.message}`, 1);
     });
     const start = child.pid === undefined ? null : processStart(child.pid);
     if (child.pid !== undefined && start) runningServices.push({ pid: child.pid, start });
@@ -128,7 +185,7 @@ async function shutdown(reason: string, code = 0): Promise<void> {
   await restartInFlight;
   await stopServices();
   try {
-    retireStack(repoRoot, { pid: process.pid, tailnetHost, ports, www });
+    retireStack(repoRoot, { pid: process.pid, tailnetHost, ports, clientBuild, www });
   } catch (error) {
     log(errorText(error));
     process.exit(1);
@@ -194,7 +251,7 @@ if (process.argv.includes("--tailscale")) {
     tailnetHost = readTailnetHost();
     // The record names the tailnet host before any route exists, so a stack that dies at any later point still has its routes removed by `pnpm dev --stop`
     publish();
-    publishOnTailnet(tailnetHost, browserPorts({ ports, www }));
+    publishOnTailnet(tailnetHost, browserPorts({ ports, clientBuild, www }));
   } catch (error) {
     await shutdown(errorText(error), 1);
   }
