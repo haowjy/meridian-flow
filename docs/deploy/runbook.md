@@ -28,7 +28,7 @@ Only Railway’s `ingress` gets a public domain. The landing hostname is a Pages
    | `app` | `apps/app/Dockerfile` |
    | `ingress` | `tools/deploy/ingress/Dockerfile` |
 
-4. `server` only, in its settings: **Pre-deploy command** `node /app/migrate.mjs`, and **draining seconds** 30
+4. `server` only, in its settings: **Pre-deploy command** `bun /app/migrate.mjs`, and **draining seconds** 30
    (Railway's default is 0). The pre-deploy command applies the schema baseline with the service's `DATABASE_URL`
    before the new server starts; the deploy stops if it fails. Without it the server boots against an empty
    database. Also attach a **volume** to `server` mounted at `/data` (uploaded files; `LOCAL_OBJECT_STORE_DIR` below).
