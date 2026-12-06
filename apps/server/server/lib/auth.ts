@@ -89,10 +89,47 @@ export async function resolveUser(request: Request): Promise<ResolvedExternalUse
   };
 }
 
+const PROVISION_CACHE_TTL_MS = 60_000;
+const PROVISION_CACHE_MAX_ENTRIES = 1_000;
+
+type ProvisionCacheEntry = {
+  userId: UserId;
+  expiresAt: number;
+};
+
+// Weakly keyed by UserRepository so separate server/test instances never share cached entries.
+const provisionedUserCaches = new WeakMap<UserRepository, Map<string, ProvisionCacheEntry>>();
+
+function provisionCacheKey(user: ResolvedExternalUser): string {
+  return `${user.externalId}\0${user.email}\0${user.name ?? ""}\0${user.avatarUrl ?? ""}`;
+}
+
+function cacheFor(users: UserRepository): Map<string, ProvisionCacheEntry> {
+  let cache = provisionedUserCaches.get(users);
+  if (!cache) {
+    cache = new Map();
+    provisionedUserCaches.set(users, cache);
+  }
+  return cache;
+}
+
 export async function provisionAuthenticatedUser(
   user: ResolvedExternalUser,
   deps: UserProvisioningDeps,
 ): Promise<UserId> {
+  const cache = cacheFor(deps.users);
+  const key = provisionCacheKey(user);
+  const now = Date.now();
+  const cached = cache.get(key);
+  if (cached) {
+    if (cached.expiresAt > now) {
+      cache.delete(key);
+      cache.set(key, cached);
+      return cached.userId;
+    }
+    cache.delete(key);
+  }
+
   let provisioned: ProvisionedUser;
   try {
     provisioned = await deps.users.ensureUser({
@@ -111,8 +148,16 @@ export async function provisionAuthenticatedUser(
     });
   }
 
-  await deps.projects.ensureDefaultBootstrapReady(provisioned.id);
+  const bootstrapReady = await deps.projects.ensureDefaultBootstrapReady(provisioned.id);
   deps.ensureWritingPack(provisioned);
+
+  if (bootstrapReady && provisioned.writingPackGivenAt !== null) {
+    if (cache.size >= PROVISION_CACHE_MAX_ENTRIES) {
+      const oldest = cache.keys().next().value;
+      if (oldest !== undefined) cache.delete(oldest);
+    }
+    cache.set(key, { userId: provisioned.id, expiresAt: now + PROVISION_CACHE_TTL_MS });
+  }
 
   return provisioned.id;
 }

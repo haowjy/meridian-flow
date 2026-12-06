@@ -266,12 +266,105 @@ export function createDrizzleDocumentDerivationStore(
         captureDocumentDerivation(currentDrizzleDb(db), documentId, lastAddress, readLive),
       );
     },
+    async captureBatch(documentIds) {
+      if (documentIds.length === 0) return [];
+      return runInDrizzleTransaction(db, async () => {
+        const tx = currentDrizzleDb(db);
+        const rows = await tx
+          .select({
+            id: documents.id,
+            projectId: documents.projectId,
+            userId: documents.userId,
+            contentSeq: documents.contentSeq,
+            locationVersion: liveLocationVersion,
+            inLive: sql<boolean>`${treeNodes.trashRecord} IS NULL AND ${treeNodes.id} IS NOT NULL`,
+          })
+          .from(documents)
+          .leftJoin(treeNodes, eq(treeNodes.id, documents.id))
+          .where(inArray(documents.id, [...documentIds]));
+        const cuts: DocumentDerivationCut[] = [];
+        try {
+          const captured = await Promise.all(
+            rows.map(async (row) => {
+              const documentId = row.id as DocumentId;
+              const [address, doc] = await Promise.all([
+                lastAddress(documentId),
+                readLive(documentId),
+              ]);
+              if (row.inLive && !address) {
+                doc.docs.free();
+                throw new Error(`Missing canonical URI for live document ${documentId}`);
+              }
+              const holderUri = address && !address.deleted ? address.uri : null;
+              return {
+                documentId,
+                holderUri,
+                owner: { projectId: row.projectId, userId: row.userId },
+                doc,
+                watermark: {
+                  contentSeq: row.contentSeq,
+                  locationVersion: row.locationVersion,
+                  extractorVersion: DOCUMENT_EXTRACTOR_VERSION,
+                },
+              } satisfies DocumentDerivationCut;
+            }),
+          );
+          cuts.push(...captured);
+          return cuts;
+        } catch (error) {
+          for (const cut of cuts) cut.doc.docs.free();
+          throw error;
+        }
+      });
+    },
     async certify(cut, outputs, at) {
       const writeKeys = keysForOwner(cut.owner);
       return runInDrizzleTransaction(db, { label: "derivation.certify", writeKeys }, async () => {
         const tx = currentDrizzleDb(db);
         return certifyDocumentDerivation(tx, cut, outputs, at);
       });
+    },
+    async certifyBatch(entries, at) {
+      if (entries.length === 0) return [];
+      const results = new Array<boolean>(entries.length).fill(false);
+      const groups = new Map<
+        string,
+        {
+          owner: DocumentDerivationCut["owner"];
+          items: {
+            index: number;
+            cut: DocumentDerivationCut;
+            outputs: DocumentDerivationOutputs;
+          }[];
+        }
+      >();
+      for (let index = 0; index < entries.length; index++) {
+        const entry = entries[index] as (typeof entries)[number];
+        const owner = entry.cut.owner;
+        const key = owner.projectId
+          ? `project:${owner.projectId}`
+          : `account:${owner.userId ?? ""}`;
+        let group = groups.get(key);
+        if (!group) {
+          group = { owner, items: [] };
+          groups.set(key, group);
+        }
+        group.items.push({ index, ...entry });
+      }
+      for (const { owner, items } of groups.values()) {
+        const writeKeys = keysForOwner(owner);
+        await runInDrizzleTransaction(
+          db,
+          { label: "derivation.certify_batch", writeKeys },
+          async () => {
+            const tx = currentDrizzleDb(db);
+            for (const item of items) {
+              results[item.index] = await certifyDocumentDerivation(tx, item.cut, item.outputs, at);
+            }
+          },
+        );
+      }
+      return results;
     },
     async stale(page) {
       const rows = await currentDrizzleDb(db)
