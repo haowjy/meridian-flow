@@ -3,15 +3,17 @@ import { execFileSync } from "node:child_process";
 import { appendFileSync } from "node:fs";
 
 const NX_SERVICES = [
-  { name: "server", project: "@meridian/server", dockerContext: true },
-  { name: "app", project: "@meridian/app", dockerContext: true },
-  { name: "www", project: "@meridian/www", dockerContext: false },
+  { name: "server", project: "@meridian/server" },
+  { name: "app", project: "@meridian/app" },
+  { name: "www", project: "@meridian/www" },
 ];
 
 const INGRESS_PREFIX = "tools/deploy/ingress/";
 
+// Files no service build reads. `.txt` is not here: apps/www/public ships robots.txt and llms.txt.
+// The tools/ and dot directories listed are owned by no Nx project and stay out of every image.
 const NON_DEPLOYED_RE =
-  /(\.(md|mdc|markdown|txt|rst)$|(^|\/)\.context\/|^docs\/|(^|\/)(__tests__|__test-support__|test-support|e2e)\/|\.(test|spec|type-test)\.[^/]+$|\.test-support\.[^/]+$|^tools\/qa\/)/i;
+  /(\.(md|mdc)$|(^|\/)\.context\/|^docs\/|(^|\/)(__tests__|__test-support__|test-support|e2e)\/|\.(test|spec|type-test)\.[^/]+$|\.test-support\.[^/]+$|^tools\/(qa|atlas|ci|deploy|postgres)\/|^(\.github|\.cursor|\.vscode|\.config|\.meridian|tests)\/)/i;
 
 function parseArgs(argv) {
   const opts = {
@@ -67,6 +69,17 @@ function changedFilesBetween(baseFull, headFull) {
   return out.split("\0").filter(Boolean);
 }
 
+function projectRoots() {
+  const graph = JSON.parse(
+    execFileSync("pnpm", ["nx", "graph", "--file=stdout"], {
+      encoding: "utf8",
+      stdio: ["ignore", "pipe", "inherit"],
+      maxBuffer: 64 * 1024 * 1024,
+    }),
+  );
+  return Object.values(graph.graph.nodes).map((node) => `${node.data.root}/`);
+}
+
 function affectedProjectsForFiles(files) {
   const output = execFileSync(
     "pnpm",
@@ -99,6 +112,7 @@ function planDeploy(opts) {
   // Cache git diffs and Nx affected queries per unique resolved base commit.
   const diffCache = new Map();
   const nxCache = new Map();
+  let roots;
 
   const getDiff = (baseFull) => {
     let files = diffCache.get(baseFull);
@@ -115,15 +129,17 @@ function planDeploy(opts) {
     const raw = getDiff(baseFull);
     const deployed = raw.filter((file) => !NON_DEPLOYED_RE.test(file));
     if (deployed.length === 0) {
-      cached = { kind: "none", affected: new Set(), dockerignore: false };
-    } else if (deployed.some((file) => file.includes("\n"))) {
-      cached = { kind: "newline", affected: new Set(), dockerignore: true };
+      cached = { kind: "none", affected: new Set() };
     } else {
-      cached = {
-        kind: "checked",
-        affected: affectedProjectsForFiles(deployed),
-        dockerignore: deployed.includes(".dockerignore"),
-      };
+      // Nx attributes a file outside every project only when an input names it, but a build can
+      // still read it (vite.config.ts imports tools/release/), so such a file deploys everything.
+      roots ??= projectRoots();
+      const unowned = deployed.find(
+        (file) => file.includes("\n") || !roots.some((root) => file.startsWith(root)),
+      );
+      cached = unowned
+        ? { kind: "unowned", affected: new Set(), file: unowned }
+        : { kind: "checked", affected: affectedProjectsForFiles(deployed) };
     }
     nxCache.set(baseFull, cached);
     return cached;
@@ -131,7 +147,7 @@ function planDeploy(opts) {
 
   const services = {};
 
-  for (const { name, project, dockerContext } of NX_SERVICES) {
+  for (const { name, project } of NX_SERVICES) {
     const rawBase = opts.bases[name];
     const baseFull = resolveCommit(rawBase);
     if (!baseFull) {
@@ -161,19 +177,19 @@ function planDeploy(opts) {
         release: baseRelease,
         reason: "only non-deployed files changed",
       };
-    } else if (result.kind === "newline") {
+    } else if (result.kind === "unowned") {
       services[name] = {
         deploy: true,
         base: baseRelease,
         release: headRelease,
-        reason: "changed path contains newline",
+        reason: `outside every Nx project (${JSON.stringify(result.file)})`,
       };
-    } else if (result.affected.has(project) || (dockerContext && result.dockerignore)) {
+    } else if (result.affected.has(project)) {
       services[name] = {
         deploy: true,
         base: baseRelease,
         release: headRelease,
-        reason: result.affected.has(project) ? `affected (${project})` : ".dockerignore changed",
+        reason: `affected (${project})`,
       };
     } else {
       services[name] = {

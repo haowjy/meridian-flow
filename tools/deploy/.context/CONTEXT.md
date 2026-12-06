@@ -18,6 +18,10 @@ Use the [runbook](../../../docs/deploy/runbook.md) to set up services and
   `SMOKE_WWW_RELEASE`). Smoke both the app redirect and Pages HTML with Access
   credentials, and check anonymous requests cannot reach either. Health has a
   deliberate Access exception.
+- A build can read files outside its Nx project that Nx does not attribute to it
+  (`vite.config.ts` and `nitro.config.ts` import `tools/release/`). `plan-deploy.mjs`
+  therefore deploys every service when a changed file belongs to no Nx project,
+  unless `NON_DEPLOYED_RE` names it as outside every image.
 - A failed deploy must not advance that service's baseline release: `app`,
   `server` and `www` baselines come from live origins, and `ingress` records
   `MERIDIAN_RELEASE` only after `railway up` succeeds, so the next push retries it.
