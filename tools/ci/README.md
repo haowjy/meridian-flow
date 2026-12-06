@@ -88,8 +88,7 @@ starting `tsc`. It does not skip executable MDX outside those knowledge director
 disabled rename detection preserve deleted paths and both rename endpoints.
 
 `tools/ci/workspace-graph.mjs` reads the workspace graph from `pnpm-workspace.yaml` and
-each package's `package.json`, plus `tools/dev` and `tools/qa` while they have no
-`package.json`, and the edges imports make but no `package.json` declares (`EXTRA_EDGES`:
+each package's `package.json`, plus the edges imports make but no `package.json` declares (`EXTRA_EDGES`:
 `tools/dev` and `tools/qa` on the server, `tools/mf` on `tools/dev`). It traverses reverse
 dependencies to select affected projects and their consumers. A staged path no project owns
 selects every project, the same rule `tools/deploy/plan-deploy.mjs` uses to deploy everything. Each project uses its own `tsconfig.typecheck.json` (when present)

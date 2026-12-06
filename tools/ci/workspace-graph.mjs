@@ -4,12 +4,6 @@ import { fileURLToPath } from "node:url";
 
 export const REPO_ROOT = fileURLToPath(new URL("../..", import.meta.url));
 
-// Tool directories that participate in typecheck and the workspace graph even without a package.json.
-const FALLBACK_PROJECTS = [
-  { name: "meridian-dev-tools", root: "tools/dev" },
-  { name: "meridian-qa-tools", root: "tools/qa" },
-];
-
 // Edges package.json does not declare, by project root so a renamed package keeps them:
 // tools/dev and tools/qa import server internals, and tools/mf imports tools/dev/lib.
 const EXTRA_EDGES = [
@@ -90,20 +84,6 @@ export function loadWorkspaceGraph(repoRoot = REPO_ROOT) {
     };
     projects.set(project.name, project);
     byRoot.set(root, project);
-  }
-
-  for (const fallback of FALLBACK_PROJECTS) {
-    if (byRoot.has(fallback.root)) continue;
-    if (!existsSync(join(repoRoot, fallback.root))) continue;
-    const project = {
-      name: fallback.name,
-      root: fallback.root,
-      tsconfig: resolveTsconfig(repoRoot, fallback.root),
-      rawDeps: new Set(),
-      dependencies: new Set(),
-    };
-    projects.set(project.name, project);
-    byRoot.set(fallback.root, project);
   }
 
   const dependents = new Map([...projects.keys()].map((name) => [name, new Set()]));
