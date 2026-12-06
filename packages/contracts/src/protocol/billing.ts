@@ -78,7 +78,7 @@ export interface BillingBalanceResponse {
   monthlyCredits: BillingMonthlyCredits;
 }
 
-/** What arrives in a writer's balance. Replies' consumption isn't listed. Arrivals are whole credits; an adjustment (a refund) is exact, to the millicredit. */
+/** What arrives in a writer's balance. Replies' consumption isn't listed. Arrivals are whole credits; a refund is exact, to the millicredit. */
 export interface BillingTransaction {
   /** `purchase` is extra credits bought; `monthly` a plan's or the free tier's grant. */
   kind: "purchase" | "monthly" | "refund" | "adjustment";

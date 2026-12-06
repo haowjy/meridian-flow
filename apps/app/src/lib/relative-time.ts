@@ -4,12 +4,12 @@ import { i18n } from "./i18n";
 
 const MINUTE_MS = 60_000;
 
-/** "7m ago", "in 3h", "yesterday"; an absolute date beyond a week. */
+/** "7m ago", "in 3h", "2d ago"; an absolute date beyond a week. */
 export function formatRelativeTime(value: string | Date, now: number): string {
   const then = new Date(value);
   const minutes = Math.trunc((then.getTime() - now) / MINUTE_MS);
   if (minutes === 0) return t`just now`;
-  const format = new Intl.RelativeTimeFormat(i18n.locale, { numeric: "auto", style: "narrow" });
+  const format = new Intl.RelativeTimeFormat(i18n.locale, { numeric: "always", style: "narrow" });
   if (Math.abs(minutes) < 60) return format.format(minutes, "minute");
   const hours = Math.trunc(minutes / 60);
   if (Math.abs(hours) < 24) return format.format(hours, "hour");
