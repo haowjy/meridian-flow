@@ -15,9 +15,9 @@ if (selected.length === 0) {
   throw new Error(`No checks registered for group "${group}" in tools/ci/checks.mjs.`);
 }
 
-console.log(`Quality ${group}: ${selected.map((check) => check.name).join(", ")}`);
+console.log(`Quality ${group}: ${selected.map((check) => check.script).join(", ")}`);
 for (const check of selected) {
-  const result = spawnSync(check.command, [...check.args, ...testArgs], {
+  const result = spawnSync("pnpm", ["run", check.script, ...testArgs], {
     cwd: REPO_ROOT,
     stdio: "inherit",
   });

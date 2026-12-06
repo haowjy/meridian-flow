@@ -5,11 +5,11 @@ import { CHECKS, REPO_ROOT } from "./checks.mjs";
 const fullRun = process.env.CHECK_FULL === "1";
 
 function runCheck(check) {
-  const args = !fullRun && check.changedArgs ? [...check.args, ...check.changedArgs] : check.args;
+  const args = fullRun ? [] : (check.changedArgs ?? []);
   const startedAt = performance.now();
   return new Promise((resolve) => {
     const chunks = [];
-    const child = spawn(check.command, args, {
+    const child = spawn("pnpm", ["run", check.script, ...args], {
       cwd: REPO_ROOT,
       env: process.env,
       stdio: ["ignore", "pipe", "pipe"],
@@ -18,7 +18,7 @@ function runCheck(check) {
     child.stderr.on("data", (chunk) => chunks.push(chunk));
     child.once("error", (error) => {
       resolve({
-        name: check.name,
+        name: check.script,
         code: 1,
         durationMs: performance.now() - startedAt,
         output: error.message,
@@ -27,7 +27,7 @@ function runCheck(check) {
     child.once("close", (code, signal) => {
       const output = Buffer.concat(chunks).toString("utf8");
       resolve({
-        name: check.name,
+        name: check.script,
         code: signal ? 1 : (code ?? 1),
         signal,
         durationMs: performance.now() - startedAt,

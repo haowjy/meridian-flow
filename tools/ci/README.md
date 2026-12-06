@@ -24,7 +24,7 @@ unit tests unless `CHECK_FULL=1` is set (which also forces `check:db` to run the
 full DB suite). `run-check-group.mjs` runs one group (`static`, `typecheck`, or
 `test`, always full unit tests); `pnpm lint` runs `node tools/ci/run-check-group.mjs static`.
 The test group forwards trailing arguments to Vitest; static and typecheck reject them.
-Both runners invoke local binaries and `node` directly to avoid per-step `pnpm` startup overhead.
+Each entry names a root `package.json` script, and both runners call it through `pnpm run`.
 `check:db` stays local (exiting immediately on no-change or docs-only diffs, and
 checking `package.json` diffs only for dependency or DB-script changes); the manually
 dispatched `db-tests` job starts the dev Postgres image, proves migrations from empty,
@@ -180,10 +180,10 @@ node tools/ci/run-check-group.mjs test --shard=2/2
 pnpm check
 ```
 
-For coverage-drift proof, temporarily add an entry with `group: "static"` to
-`tools/ci/checks.mjs` that prints a marker. Run `pnpm check` and the static group
+For coverage-drift proof, temporarily add a script that prints a marker and an entry naming it with
+`group: "static"` to `tools/ci/checks.mjs`. Run `pnpm check` and the static group
 and observe the marker. Make it exit nonzero and confirm both runners propagate
-failure. Restore `tools/ci/checks.mjs` afterward.
+failure. Restore both files afterward.
 
 For the required-status contract, push a temporary failing unit test on a non-draft
 PR. Wait for CI and inspect `gh run view <run-id> --json jobs`: the failing shard
