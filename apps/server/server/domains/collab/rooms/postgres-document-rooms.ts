@@ -15,8 +15,6 @@ import {
   type StoredFrontiers,
 } from "@meridian/database/schema";
 import {
-  type BlockId,
-  baseTextKey,
   blockOfText,
   changedBlocks,
   type DocKey,
@@ -34,11 +32,7 @@ import {
   type PeerId,
   RoomDocs,
   type RoomVersion,
-  readInline,
   STRUCTURE_KEY,
-  StructureView,
-  structureValues,
-  type TextDocKey,
 } from "@meridian/document-model";
 import {
   advanceSaved,
@@ -47,10 +41,9 @@ import {
   type RoomOrigin,
   savedAtLoad,
 } from "@meridian/document-model/rooms";
-import { nodeOf, shapeSchemaOf } from "@meridian/loro-prosemirror";
-import { walkLinkOccurrences } from "@meridian/markup/links";
+import { shapeSchemaOf } from "@meridian/loro-prosemirror";
 import { and, eq, inArray, lte, or, sql } from "drizzle-orm";
-import { LoroDoc, type PeerID } from "loro-crdt";
+import type { LoroDoc, PeerID } from "loro-crdt";
 import type { Schema } from "prosemirror-model";
 import { processDetachedWork } from "../../../shared/detached-work.js";
 import {
