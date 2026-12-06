@@ -11,6 +11,15 @@ BEGIN
 END;
 $$;
 
+CREATE FUNCTION public.enforce_prompt_bake_content_immutable() RETURNS trigger
+    LANGUAGE plpgsql
+    AS $$
+BEGIN
+  RAISE EXCEPTION 'Prompt bake contents are immutable'
+    USING ERRCODE = '23514', CONSTRAINT = 'prompt_bake_contents_immutable';
+END;
+$$;
+
 CREATE FUNCTION public.enforce_prompt_bake_insert_only() RETURNS trigger
     LANGUAGE plpgsql
     AS $$
@@ -190,6 +199,8 @@ $$;
 ALTER TABLE public.document_block_rooms SET (fillfactor = 90);
 
 CREATE TRIGGER mcp_pins_insert_only BEFORE DELETE OR UPDATE ON public.mcp_pins FOR EACH ROW EXECUTE FUNCTION public.enforce_mcp_pin_insert_only();
+
+CREATE TRIGGER prompt_bake_contents_immutable BEFORE UPDATE ON public.prompt_bake_contents FOR EACH ROW EXECUTE FUNCTION public.enforce_prompt_bake_content_immutable();
 
 CREATE TRIGGER prompt_bakes_insert_only BEFORE DELETE OR UPDATE ON public.prompt_bakes FOR EACH ROW EXECUTE FUNCTION public.enforce_prompt_bake_insert_only();
 

@@ -1045,6 +1045,19 @@ export async function executeLoop({
   }
 
   const finished = await drive();
+  if (finished.status === "complete" && deps.documentEvidence?.pruneThreadFrontiers) {
+    try {
+      await deps.documentEvidence.pruneThreadFrontiers(input.threadId);
+    } catch (error) {
+      emitEvent(eventSink, {
+        level: "warn",
+        source: "runtime.orchestrator",
+        name: "observation_frontier.prune_failed",
+        correlation: { threadId: input.threadId, turnId: finished.id },
+        payload: unknownToEventPayload(error),
+      });
+    }
+  }
   const ended = runEnded(finished, yielded);
   if (ended) await events.emit(ended);
   return finished;

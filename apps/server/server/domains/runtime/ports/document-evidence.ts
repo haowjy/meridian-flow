@@ -1,3 +1,4 @@
+import type { ThreadId } from "@meridian/contracts/runtime";
 import type {
   DocumentObservation,
   FrontierLookup,
@@ -10,6 +11,7 @@ import type {
 export interface DocumentEvidence {
   resultStored(evidence: StoredEvidence): Promise<void>;
   frontiersIn(rooms: FrontierRooms, blockIds: readonly string[]): Promise<RecordedFrontier[]>;
+  pruneThreadFrontiers?(threadId: ThreadId): Promise<void>;
 }
 
 export type RecordedFrontier = {

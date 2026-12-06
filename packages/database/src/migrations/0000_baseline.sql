@@ -99,16 +99,23 @@ CREATE TABLE "project_handle_counters" (
 	CONSTRAINT "project_handle_counters_kind_valid" CHECK ("project_handle_counters"."kind" IN ('thread', 'work'))
 );
 --> statement-breakpoint
-CREATE TABLE "prompt_bakes" (
-	"id" uuid PRIMARY KEY DEFAULT gen_random_uuid() NOT NULL,
-	"owner_thread_id" uuid NOT NULL,
-	"work_binding" jsonb,
-	"composed_system_prompt" text NOT NULL,
+CREATE TABLE "prompt_bake_contents" (
+	"hash" text PRIMARY KEY NOT NULL,
+	"static_system_prompt" text NOT NULL,
 	"agent" jsonb,
 	"baked_skill_slugs" jsonb NOT NULL,
 	"baked_tools" jsonb NOT NULL,
 	"baked_tool_access" jsonb,
 	"baked_connections" jsonb DEFAULT '[]'::jsonb NOT NULL,
+	"created_at" timestamp with time zone DEFAULT now() NOT NULL
+);
+--> statement-breakpoint
+CREATE TABLE "prompt_bakes" (
+	"id" uuid PRIMARY KEY DEFAULT gen_random_uuid() NOT NULL,
+	"owner_thread_id" uuid NOT NULL,
+	"content_blob_hash" text NOT NULL,
+	"dynamic_system_prompt" text,
+	"work_binding" jsonb,
 	"content_hash" text NOT NULL,
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL
 );
@@ -1072,6 +1079,7 @@ ALTER TABLE "event_journal" ADD CONSTRAINT "event_journal_turn_id_turns_id_fk" F
 ALTER TABLE "model_responses" ADD CONSTRAINT "model_responses_turn_id_turns_id_fk" FOREIGN KEY ("turn_id") REFERENCES "public"."turns"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "project_handle_counters" ADD CONSTRAINT "project_handle_counters_project_id_projects_id_fk" FOREIGN KEY ("project_id") REFERENCES "public"."projects"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "prompt_bakes" ADD CONSTRAINT "prompt_bakes_owner_thread_id_threads_id_fk" FOREIGN KEY ("owner_thread_id") REFERENCES "public"."threads"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
+ALTER TABLE "prompt_bakes" ADD CONSTRAINT "prompt_bakes_content_blob_hash_prompt_bake_contents_hash_fk" FOREIGN KEY ("content_blob_hash") REFERENCES "public"."prompt_bake_contents"("hash") ON DELETE restrict ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "thread_documents" ADD CONSTRAINT "thread_documents_thread_id_threads_id_fk" FOREIGN KEY ("thread_id") REFERENCES "public"."threads"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "thread_documents" ADD CONSTRAINT "thread_documents_document_id_documents_id_fk" FOREIGN KEY ("document_id") REFERENCES "public"."documents"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "thread_execution_reports" ADD CONSTRAINT "thread_execution_reports_execution_turn_id_turns_id_fk" FOREIGN KEY ("execution_turn_id") REFERENCES "public"."turns"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
@@ -1213,6 +1221,7 @@ CREATE INDEX "event_journal_turn_id" ON "event_journal" USING btree ("turn_id","
 CREATE UNIQUE INDEX "model_responses_turn_sequence" ON "model_responses" USING btree ("turn_id","sequence");--> statement-breakpoint
 CREATE INDEX "model_responses_provider_model_created" ON "model_responses" USING btree ("provider","model","created_at");--> statement-breakpoint
 CREATE INDEX "prompt_bakes_owner_created" ON "prompt_bakes" USING btree ("owner_thread_id","created_at");--> statement-breakpoint
+CREATE INDEX "prompt_bakes_content_blob_hash" ON "prompt_bakes" USING btree ("content_blob_hash");--> statement-breakpoint
 CREATE INDEX "thread_execution_reports_pending" ON "thread_execution_reports" USING btree ("execution_turn_id") WHERE "thread_execution_reports"."publication" = 'pending';--> statement-breakpoint
 CREATE INDEX "thread_inbox_messages_handed_back" ON "thread_inbox_messages" USING btree ("thread_id") WHERE "thread_inbox_messages"."handed_back_by" IS NOT NULL;--> statement-breakpoint
 CREATE INDEX "thread_inbox_messages_pending" ON "thread_inbox_messages" USING btree ("thread_id","seq") WHERE "thread_inbox_messages"."delivered_at" IS NULL;--> statement-breakpoint
@@ -1520,6 +1529,15 @@ BEGIN
 END;
 $$;
 
+CREATE FUNCTION public.enforce_prompt_bake_content_immutable() RETURNS trigger
+    LANGUAGE plpgsql
+    AS $$
+BEGIN
+  RAISE EXCEPTION 'Prompt bake contents are immutable'
+    USING ERRCODE = '23514', CONSTRAINT = 'prompt_bake_contents_immutable';
+END;
+$$;
+
 CREATE FUNCTION public.enforce_prompt_bake_insert_only() RETURNS trigger
     LANGUAGE plpgsql
     AS $$
@@ -1699,6 +1717,8 @@ $$;
 ALTER TABLE public.document_block_rooms SET (fillfactor = 90);
 
 CREATE TRIGGER mcp_pins_insert_only BEFORE DELETE OR UPDATE ON public.mcp_pins FOR EACH ROW EXECUTE FUNCTION public.enforce_mcp_pin_insert_only();
+
+CREATE TRIGGER prompt_bake_contents_immutable BEFORE UPDATE ON public.prompt_bake_contents FOR EACH ROW EXECUTE FUNCTION public.enforce_prompt_bake_content_immutable();
 
 CREATE TRIGGER prompt_bakes_insert_only BEFORE DELETE OR UPDATE ON public.prompt_bakes FOR EACH ROW EXECUTE FUNCTION public.enforce_prompt_bake_insert_only();
 

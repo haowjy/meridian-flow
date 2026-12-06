@@ -122,7 +122,7 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
       }
     });
 
-    it("prunes older transport rows in the append transaction", async () => {
+    it("prunes older journal rows before the previous finished reply in the append transaction", async () => {
       const firstTurnId = "00000000-0000-4000-8000-000000000b04";
       const secondTurnId = "00000000-0000-4000-8000-000000000b05";
       await db.insert(schema.turns).values([
@@ -172,8 +172,6 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
         .where(eq(schema.eventJournal.threadId, THREAD_ID))
         .orderBy(asc(schema.eventJournal.seq));
       expect(rows).toEqual([
-        { seq: 1n, eventType: "turn.created" },
-        { seq: 3n, eventType: "subagent.activity" },
         { seq: 4n, eventType: "turn.completed" },
         { seq: 5n, eventType: "turn.created" },
         { seq: 6n, eventType: "stream.delta" },

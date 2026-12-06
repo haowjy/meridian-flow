@@ -48,7 +48,8 @@ import type {
   UpdateSpawnLifecycleInput,
 } from "../../ports/repositories.js";
 import { createDrizzleChatStateReader } from "./chat-state-reader.js";
-import { mapPromptBake, mapThread } from "./mappers.js";
+import { mapThread } from "./mappers.js";
+import { findPromptBakeById, insertPromptBake } from "./prompt-bake-repository.js";
 import { workAssociationCandidatesSql } from "./work-association-candidates-sql.js";
 
 // Drizzle strips table qualifiers in RETURNING; use sql.identifier for the outer table reference
@@ -615,27 +616,20 @@ export function createDrizzleThreadRepository(
         const thread = await this.findById(id);
         if (!thread) throw new Error(`Thread not found: ${id}`);
         if (thread.initialPromptBakeId != null) {
-          const [row] = await currentDrizzleDb(db)
-            .select()
-            .from(schema.promptBakes)
-            .where(eq(schema.promptBakes.id, thread.initialPromptBakeId));
-          if (!row) throw new Error(`Prompt bake not found: ${thread.initialPromptBakeId}`);
-          return { thread, bake: mapPromptBake(row) };
+          const bake = await findPromptBakeById(db, thread.initialPromptBakeId);
+          if (!bake) throw new Error(`Prompt bake not found: ${thread.initialPromptBakeId}`);
+          return { thread, bake };
         }
-        const [bakeRow] = await currentDrizzleDb(db)
-          .insert(schema.promptBakes)
-          .values({ ownerThreadId: id, ...input })
-          .returning();
-        if (!bakeRow) throw new Error("Failed to create prompt bake");
+        const bake = await insertPromptBake(db, { ownerThreadId: id, ...input });
         const [updated] = await currentDrizzleDb(db)
           .update(schema.threads)
-          .set({ initialPromptBakeId: bakeRow.id, updatedAt: new Date() })
+          .set({ initialPromptBakeId: bake.id, updatedAt: new Date() })
           .where(and(eq(schema.threads.id, id), isNull(schema.threads.initialPromptBakeId)))
           .returning();
         if (!updated) throw new Error(`Thread initial bake changed while locked: ${id}`);
         const current = await this.findById(id);
         if (!current) throw new Error(`Thread not found: ${id}`);
-        return { thread: current, bake: mapPromptBake(bakeRow) };
+        return { thread: current, bake };
       });
     },
     async recomputeCostFromModelResponses(id) {

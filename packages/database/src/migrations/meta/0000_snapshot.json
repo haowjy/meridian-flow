@@ -954,31 +954,18 @@
       },
       "isRLSEnabled": false
     },
-    "public.prompt_bakes": {
-      "name": "prompt_bakes",
+    "public.prompt_bake_contents": {
+      "name": "prompt_bake_contents",
       "schema": "",
       "columns": {
-        "id": {
-          "name": "id",
-          "type": "uuid",
+        "hash": {
+          "name": "hash",
+          "type": "text",
           "primaryKey": true,
-          "notNull": true,
-          "default": "gen_random_uuid()"
-        },
-        "owner_thread_id": {
-          "name": "owner_thread_id",
-          "type": "uuid",
-          "primaryKey": false,
           "notNull": true
         },
-        "work_binding": {
-          "name": "work_binding",
-          "type": "jsonb",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "composed_system_prompt": {
-          "name": "composed_system_prompt",
+        "static_system_prompt": {
+          "name": "static_system_prompt",
           "type": "text",
           "primaryKey": false,
           "notNull": true
@@ -1013,6 +1000,57 @@
           "primaryKey": false,
           "notNull": true,
           "default": "'[]'::jsonb"
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {},
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
+    "public.prompt_bakes": {
+      "name": "prompt_bakes",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "owner_thread_id": {
+          "name": "owner_thread_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "content_blob_hash": {
+          "name": "content_blob_hash",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "dynamic_system_prompt": {
+          "name": "dynamic_system_prompt",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "work_binding": {
+          "name": "work_binding",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": false
         },
         "content_hash": {
           "name": "content_hash",
@@ -1049,6 +1087,21 @@
           "concurrently": false,
           "method": "btree",
           "with": {}
+        },
+        "prompt_bakes_content_blob_hash": {
+          "name": "prompt_bakes_content_blob_hash",
+          "columns": [
+            {
+              "expression": "content_blob_hash",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
         }
       },
       "foreignKeys": {
@@ -1063,6 +1116,19 @@
             "id"
           ],
           "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "prompt_bakes_content_blob_hash_prompt_bake_contents_hash_fk": {
+          "name": "prompt_bakes_content_blob_hash_prompt_bake_contents_hash_fk",
+          "tableFrom": "prompt_bakes",
+          "tableTo": "prompt_bake_contents",
+          "columnsFrom": [
+            "content_blob_hash"
+          ],
+          "columnsTo": [
+            "hash"
+          ],
+          "onDelete": "restrict",
           "onUpdate": "no action"
         }
       },

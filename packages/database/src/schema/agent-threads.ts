@@ -413,6 +413,17 @@ export const turns = pgTable(
   ],
 );
 
+export const promptBakeContents = pgTable("prompt_bake_contents", {
+  hash: text("hash").primaryKey(),
+  staticSystemPrompt: text("static_system_prompt").notNull(),
+  agent: jsonb("agent").$type<PromptBakeAgent>(),
+  bakedSkillSlugs: jsonb("baked_skill_slugs").$type<string[]>().notNull(),
+  bakedTools: jsonb("baked_tools").notNull(),
+  bakedToolAccess: jsonb("baked_tool_access").$type<BakedToolAccess>(),
+  bakedConnections: jsonb("baked_connections").$type<McpBakedConnection[]>().notNull().default([]),
+  createdAt: createdAt(),
+});
+
 export const promptBakes = pgTable(
   "prompt_bakes",
   {
@@ -421,20 +432,18 @@ export const promptBakes = pgTable(
       .$type<ThreadId>()
       .notNull()
       .references((): PgColumn => threads.id, { onDelete: "cascade" }),
-    workBinding: jsonb("work_binding").$type<ThreadWorkBinding>(),
-    composedSystemPrompt: text("composed_system_prompt").notNull(),
-    agent: jsonb("agent").$type<PromptBakeAgent>(),
-    bakedSkillSlugs: jsonb("baked_skill_slugs").$type<string[]>().notNull(),
-    bakedTools: jsonb("baked_tools").notNull(),
-    bakedToolAccess: jsonb("baked_tool_access").$type<BakedToolAccess>(),
-    bakedConnections: jsonb("baked_connections")
-      .$type<McpBakedConnection[]>()
+    contentBlobHash: text("content_blob_hash")
       .notNull()
-      .default([]),
+      .references(() => promptBakeContents.hash, { onDelete: "restrict" }),
+    dynamicSystemPrompt: text("dynamic_system_prompt"),
+    workBinding: jsonb("work_binding").$type<ThreadWorkBinding>(),
     contentHash: text("content_hash").notNull(),
     createdAt: createdAt(),
   },
-  (table) => [index("prompt_bakes_owner_created").on(table.ownerThreadId, table.createdAt)],
+  (table) => [
+    index("prompt_bakes_owner_created").on(table.ownerThreadId, table.createdAt),
+    index("prompt_bakes_content_blob_hash").on(table.contentBlobHash),
+  ],
 );
 
 export const modelResponses = pgTable(
