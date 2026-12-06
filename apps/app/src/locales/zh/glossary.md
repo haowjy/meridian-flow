@@ -62,6 +62,7 @@
 | Steer | 引导 | 投递到进行中回复的消息。 |
 | Agent | 智能体 | |
 | Subagent | 子智能体 | |
+| Background task | 后台任务 | 未命名子智能体在界面上的显示名。 |
 | Skill | 技能 | |
 | Tool | 工具 | |
 | Connection | 连接 | 远程 MCP 服务器的地址与令牌。 |
@@ -185,8 +186,12 @@
 | --- | --- | --- |
 | Billing | 计费 | |
 | Plan | 套餐 | |
+| Standard | 标准版 | 套餐名称。 |
+| Premium | 高级版 | 套餐名称。 |
 | Subscription | 订阅 | |
 | Credits | 额度 | |
+| Refund | 退款 | 计费记录中的退款。 |
+| Billing adjustment | 计费调整 | 计费记录中的人工调整。 |
 | Usage | 用量 | |
 | Input tokens | 输入词元 | |
 | Output tokens | 输出词元 | |
