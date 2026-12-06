@@ -15,13 +15,14 @@ import {
 import { managedTestDatabaseUrl, managedTestDatabaseWorkerUrl } from "./lib/test-db-lifecycle";
 
 function run(
-  repoRoot: string,
+  command: string,
   args: string[],
+  repoRoot: string,
   databaseUrl: string,
   extraEnv: NodeJS.ProcessEnv = {},
 ): Promise<number> {
   return new Promise((resolve, reject) => {
-    const child = spawn("pnpm", args, {
+    const child = spawn(command, args, {
       cwd: repoRoot,
       env: {
         ...process.env,
@@ -34,7 +35,7 @@ function run(
     });
     child.once("error", reject);
     child.once("exit", (code, signal) => {
-      if (signal) reject(new Error(`pnpm ${args.join(" ")} exited on ${signal}`));
+      if (signal) reject(new Error(`${command} ${args.join(" ")} exited on ${signal}`));
       else resolve(code ?? 1);
     });
   });
@@ -84,8 +85,9 @@ async function main(): Promise<void> {
       const { targetDb } = await ensureDatabaseForUrl(databaseUrl);
       console.log(`DB tests: created owned database ${targetDb}.`);
       const migrationExit = await run(
+        process.execPath,
+        ["--import", "tsx", "tools/dev/migrate-db.ts", "--managed-test-database"],
         repoRoot,
-        ["exec", "node", "--import", "tsx", "tools/dev/migrate-db.ts", "--managed-test-database"],
         databaseUrl,
       );
       if (migrationExit !== 0)
@@ -106,7 +108,7 @@ async function main(): Promise<void> {
     }
 
     const testExit = await run(
-      repoRoot,
+      "pnpm",
       [
         "exec",
         "vitest",
@@ -119,6 +121,7 @@ async function main(): Promise<void> {
           : ["--reporter=default"]),
         `--reporter=${join(repoRoot, "tools/ci/db-test-reporter.ts")}`,
       ],
+      repoRoot,
       databaseUrl,
       workerDatabaseUrls.length > 0
         ? {
