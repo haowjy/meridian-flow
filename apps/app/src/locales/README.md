@@ -6,7 +6,10 @@ language; Chinese (`zh`) is the one translated locale.
 ```
 src/locales/
 ├── README.md
-└── zh/messages.po   ← Chinese translations, written only by a translation pass
+├── TRANSLATING.md   ← guide for a translation pass
+└── zh/
+    ├── messages.po   ← Chinese translations, written only by a translation pass
+    └── glossary.md   ← one Chinese term per product term
 ```
 
 English has no catalog. The macros keep each string's English text in the
@@ -51,10 +54,11 @@ Translations land in their own change, on a branch made for it:
 
 1. `pnpm --filter @meridian/app i18n:sync` adds the source's new strings to
    `zh/messages.po` with empty `msgstr` and marks removed ones obsolete (`#~`).
-2. Fill in the `msgstr` values (in-house or through a translation service).
+2. Fill in the `msgstr` values following [TRANSLATING.md](TRANSLATING.md): an
+   agent can run the whole pass from it, with the glossary in `zh/glossary.md`.
 3. Build the app (`pnpm --filter @meridian/app build`): a message that doesn't
    compile, such as broken ICU syntax, fails the build.
-4. Commit `zh/messages.po` alone and merge it quickly, before other branches
+4. Commit `zh/messages.po` and `zh/glossary.md` alone and merge them quickly, before other branches
    move the source further.
 
 ## Adding a locale
