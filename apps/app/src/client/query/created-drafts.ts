@@ -17,7 +17,7 @@ export function useCreatedDrafts(
   const treesAt = useProjectTreesAt(projectId);
   return useMemo(() => {
     const created = new Map<string, readonly DraftItem[]>();
-    if (!snapshot || !listId) return created;
+    if (!snapshot?.doc || !listId) return created;
     for (const [draftId, rows] of listed) {
       const known = new Set(rows.map((row) => row.documentId));
       const candidates = createdDocuments(snapshot.doc, draftId).filter(

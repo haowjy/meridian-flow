@@ -1,6 +1,6 @@
 import { Trans } from "@lingui/react/macro";
 import { useQueryClient } from "@tanstack/react-query";
-import { type ReactNode, useEffect, useRef, useState } from "react";
+import { lazy, type ReactNode, Suspense, useEffect, useRef, useState } from "react";
 import { refreshWorksSnapshot } from "@/client/query/works-projection-acquisition";
 import type { OpenDocument } from "@/client/stores";
 import { DelayedContentSkeleton } from "@/components/app/DelayedContentSkeleton";
@@ -9,12 +9,19 @@ import { PaintCapture } from "@/components/app/PaintHold";
 import { Button } from "@/components/ui/button";
 import type { DocumentSession, DocumentSessionSnapshot } from "@/core/editor/document-session";
 import type { RoomAccess } from "@/core/transport/loro-room-transport";
-import {
-  DefinitionEditorView,
-  definitionTargetOf,
-} from "@/features/agents/definition/DefinitionDocumentHost";
-import { EditorView, type EditorViewProps } from "@/features/editor/EditorView";
+import { definitionTargetOf } from "@/features/agents/definition/definition-target";
+import type { EditorViewProps } from "@/features/editor/EditorView";
 import { MainSurface } from "@/features/editor/MainSurface";
+
+const LazyEditorView = lazy(() =>
+  import("@/features/editor/EditorView").then((m) => ({ default: m.EditorView })),
+);
+const LazyDefinitionEditorView = lazy(() =>
+  import("@/features/agents/definition/DefinitionDocumentHost").then((m) => ({
+    default: m.DefinitionEditorView,
+  })),
+);
+
 import { useHostDocumentPaint } from "../DocumentReview";
 import { DESKTOP_DOCUMENT_PRESENTATION, type DocumentPresentation } from "./document-presentation";
 import { OpenDocumentSessionBoundary } from "./open-document-session";
@@ -125,16 +132,18 @@ export function ContextDocumentHost({
                   readOnly={readOnly}
                 />
               ) : null}
-              {definition ? (
-                <DefinitionEditorView
-                  key={document.documentId}
-                  projectId={projectId}
-                  target={definition}
-                  editorProps={editorViewProps}
-                />
-              ) : (
-                <EditorView {...editorViewProps} />
-              )}
+              <Suspense fallback={<DelayedContentSkeleton className="absolute inset-0" />}>
+                {definition ? (
+                  <LazyDefinitionEditorView
+                    key={document.documentId}
+                    projectId={projectId}
+                    target={definition}
+                    editorProps={editorViewProps}
+                  />
+                ) : (
+                  <LazyEditorView {...editorViewProps} />
+                )}
+              </Suspense>
             </>
           )}
         </div>

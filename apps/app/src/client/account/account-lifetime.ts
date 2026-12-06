@@ -13,7 +13,6 @@ import { DocumentSessionRegistry } from "@/core/editor/document-session-registry
 import { clearAccountCopies, endAccountsExcept } from "@/core/editor/local-document-copies";
 import { ProjectDocumentLiveOpener } from "@/core/editor/project-document-live-opener";
 import type { ConnectivityHintsPort } from "@/core/transport/connectivity-hints";
-import { createLoroRoomTransport } from "@/core/transport/loro-room-transport";
 import { installTreeListDebugHook } from "@/core/tree-list/debug-hook";
 import { ProjectStandings } from "@/core/tree-list/project-standings";
 import { TreeListRegistry } from "@/core/tree-list/tree-list-registry";
@@ -63,13 +62,10 @@ export class AccountLifetime {
     this.registry = new DocumentSessionRegistry(
       accountId as AccountId,
       this.epochSignal,
-      (options) =>
-        createLoroRoomTransport({
-          ...options,
-          account: accountId,
-          onAccountChanged: this.accountChanged,
-          connectivityHints,
-        }),
+      {
+        onAccountChanged: this.accountChanged,
+        connectivityHints,
+      },
       this.signedIn,
     );
     this.treeLists = new TreeListRegistry(

@@ -1,5 +1,3 @@
-import { agentsFileOf, agentsLocationOf } from "@meridian/contracts/agents";
-import { sourceAddress } from "@meridian/contracts/protocol";
 import type { Editor } from "@tiptap/core";
 import { TextSelection } from "@tiptap/pm/state";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -18,39 +16,12 @@ import { packageFolderOf, statusOf } from "../package-save";
 import { DefinitionFields, DefinitionFieldsSkeleton } from "./DefinitionFields";
 import { DefinitionUnreadableNotice } from "./DefinitionUnreadableNotice";
 import { DefinitionViewToggle } from "./DefinitionViewToggle";
-import {
-  type DefinitionKind,
-  definitionReading,
-  frontmatterBlock,
-  useDefinitionReading,
-} from "./definition-reading";
+import { definitionReading, frontmatterBlock, useDefinitionReading } from "./definition-reading";
+import type { DefinitionTarget } from "./definition-target";
 import { unreadableNoticeOf, useDefinitionView } from "./definition-view";
 import { ImportedFileHeader } from "./ImportedFileHeader";
 
-export type DefinitionTarget = {
-  kind: DefinitionKind;
-  slug: string;
-  level: "project" | "user";
-  levelPath: string;
-  scheme: "space" | "home";
-  treePath: string;
-};
-
-export function definitionTargetOf(scheme: string, path: string): DefinitionTarget | null {
-  if (scheme !== "space" && scheme !== "home") return null;
-  const at = agentsLocationOf(sourceAddress(scheme, path));
-  if (!at) return null;
-  const file = agentsFileOf(at.path);
-  if (!file) return null;
-  return {
-    kind: file.kind,
-    slug: file.slug,
-    level: at.level,
-    levelPath: at.path,
-    scheme,
-    treePath: path,
-  };
-}
+export { type DefinitionTarget, definitionTargetOf } from "./definition-target";
 
 function findFrontmatterKeyOffset(text: string, bodyStart: number, key: string): number | null {
   const { start, block } = frontmatterBlock(text, bodyStart);

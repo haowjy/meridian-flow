@@ -10,7 +10,7 @@ import {
 } from "lucide-react";
 import { type ComponentType, useRef, useState } from "react";
 
-import { openLinkForm } from "@/core/editor/links";
+import { openLinkForm } from "@/core/editor/links/editor";
 import { cn } from "@/lib/utils";
 import {
   EditorMenu,

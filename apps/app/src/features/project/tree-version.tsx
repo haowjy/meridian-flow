@@ -103,7 +103,7 @@ export function useDraftsTreeChanges(
         workTreeChanges({
           live: session.replay(LIVE),
           work: session.replay(version.view),
-          pending: pendingRecords(snapshot.doc, draft),
+          pending: snapshot.doc ? pendingRecords(snapshot.doc, draft) : [],
         }),
       );
     }

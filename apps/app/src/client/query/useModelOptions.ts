@@ -14,7 +14,7 @@ export function useModelOptions(enabled = true) {
           signal: AbortSignal.any([accountSignal, signal]),
           schema: modelListSchema,
         }),
-      staleTime: 5 * 60_000,
+      staleTime: 10 * 60_000,
     }),
     enabled,
   });

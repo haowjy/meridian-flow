@@ -15,11 +15,11 @@
 import { t } from "@lingui/core/macro";
 import { useLingui } from "@lingui/react";
 import { Trans } from "@lingui/react/macro";
-import { Link, useNavigate, useSearch } from "@tanstack/react-router";
+import { Link, useSearch } from "@tanstack/react-router";
 import { useAuth } from "@workos/authkit-tanstack-react-start/client";
 import type { LucideIcon } from "lucide-react";
 import { CircleUserRound, CreditCard, Plug, SlidersHorizontal } from "lucide-react";
-import { type ReactNode, useCallback, useEffect } from "react";
+import type { ReactNode } from "react";
 import { useSharedAccountSettings } from "@/client/account/AccountSettingsProvider";
 import type { AccountPreference, SettingKey } from "@/client/account/useAccountSettings";
 import { InlineErrorRow } from "@/components/app/InlineErrorRow";
@@ -51,37 +51,11 @@ import { changeTextSize, TEXT_SIZES, type TextSize } from "@/lib/text-size";
 import { UI_THEMES, type UiTheme } from "@/lib/ui-theme";
 import { cn } from "@/lib/utils";
 import { PhoneSettingsContent, type PhoneSettingsSectionItem } from "./PhoneSettings";
+import { useSettingsNavigation } from "./settings-navigation";
 import { SETTINGS_SECTIONS, type SettingsSection } from "./settings-sections";
 import { useScrollActiveIntoView } from "./useScrollActiveIntoView";
 
-export function useSettingsNavigation() {
-  const navigate = useNavigate();
-  const defaultSection: SettingsSection = "preferences";
-
-  const setSection = useCallback(
-    (section: SettingsSection | undefined, replace: boolean) => {
-      void navigate({
-        to: ".",
-        search: (prev: Record<string, unknown>) => ({ ...prev, settings: section }),
-        state: (prev) => prev,
-        replace,
-      });
-    },
-    [navigate],
-  );
-
-  const open = useCallback(
-    (section?: SettingsSection) => setSection(section ?? defaultSection, false),
-    [setSection],
-  );
-  const switchSection = useCallback(
-    (section: SettingsSection) => setSection(section, true),
-    [setSection],
-  );
-  const close = useCallback(() => setSection(undefined, false), [setSection]);
-
-  return { defaultSection, open, switchSection, close };
-}
+export { useSettingsNavigation } from "./settings-navigation";
 
 const SECTION_ICONS: Record<SettingsSection, LucideIcon> = {
   profile: CircleUserRound,
@@ -130,21 +104,10 @@ function SectionContent({
 
 export function SettingsDialog() {
   const search = useSearch({ strict: false }) as { settings?: SettingsSection };
-  const { open, switchSection, close } = useSettingsNavigation();
+  const { switchSection, close } = useSettingsNavigation();
   const isPhone = usePhoneShell();
 
   const section = search.settings;
-
-  useEffect(() => {
-    function onKeyDown(event: KeyboardEvent) {
-      if ((event.metaKey || event.ctrlKey) && event.key === ",") {
-        event.preventDefault();
-        open();
-      }
-    }
-    window.addEventListener("keydown", onKeyDown);
-    return () => window.removeEventListener("keydown", onKeyDown);
-  }, [open]);
 
   return (
     <Dialog

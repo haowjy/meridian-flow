@@ -1,4 +1,3 @@
-export { followLinkFrom, LinkSurfaceExtension, openLinkForm } from "./LinkSurfaceExtension";
 export {
   type CreatableLinkScheme,
   isCreatableLinkScheme,
@@ -34,16 +33,6 @@ export {
   LINK_REF_ATTRIBUTE,
 } from "./link-clipboard";
 export {
-  commitLinkDraft,
-  type LinkAnchor,
-  type LinkDraft,
-  linkAttributesAtSelection,
-  mapLinkDraft,
-  removeLinkAt,
-  resolveLinkDraft,
-  selectionCoversLink,
-} from "./link-commands";
-export {
   canFollowLink,
   followLink,
   type InternalLinkNavigator,
@@ -67,12 +56,6 @@ export {
   pictureKeyOfNode,
 } from "./link-resolution";
 export {
-  getLinkAnswerCache,
-  getLinkSurface,
-  type MountedLinks,
-  mountedLinks,
-} from "./link-storage";
-export {
   type LinkDragSource,
   type LinkFollowOutcome,
   type LinkFormRequest,
@@ -93,9 +76,4 @@ export {
   linkTargetLabel,
   normalizeLinkHref,
 } from "./link-target";
-export {
-  WikilinkPasteExtension,
-  type WikilinkPasteOptions,
-  wikilinkPasteParsePlugins,
-} from "./WikilinkPasteExtension";
 export type { WikilinkPasteCatalog } from "./wikilink-paste";

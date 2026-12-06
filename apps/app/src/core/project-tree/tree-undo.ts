@@ -161,6 +161,7 @@ export function endWhenRestored(session: TreeListSession, step: DeleteStep): voi
 
 function writerOf(session: TreeListSession, view: View) {
   const { doc } = session.getSnapshot();
+  if (!doc) throw new Error("Tree list is still loading.");
   return new TreeWriter(doc, "local", (asked) =>
     asked.draft === null
       ? session.replay(LIVE)

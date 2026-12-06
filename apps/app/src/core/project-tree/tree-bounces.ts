@@ -22,6 +22,7 @@ export function watchBounces(session: TreeListSession, actor: string): () => voi
   const check = () => {
     if (!read) return;
     const now = session.getSnapshot().doc;
+    if (!now) return;
     const length = listOf(now).settleCount();
     if (now === doc && length === settles) return;
     const fresh = now !== doc;
