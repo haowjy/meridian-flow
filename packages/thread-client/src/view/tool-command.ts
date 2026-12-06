@@ -524,10 +524,10 @@ export function bashResult(value: JsonValue | null): BashResult | null {
     : null;
 }
 
-/** A nonzero exit is the model's to read; the writer is told only when a change didn't land. */
 export function bashFailed(tool: ToolView): boolean {
   if (tool.isError) return true;
-  return bashResult(tool.result)?.files.some((file) => file.failed) ?? false;
+  const result = bashResult(tool.result);
+  return !!result && (result.exitCode !== 0 || result.files.some((file) => file.failed));
 }
 
 export type ReturnedWriteNotice = { why: ClosedOwnerWhy | "purged"; review: boolean };

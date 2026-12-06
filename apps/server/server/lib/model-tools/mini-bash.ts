@@ -335,10 +335,7 @@ export function createBashHandler(deps: ToolWiringDeps) {
     if (isToolError(call)) return call;
     const bases = new Map<string, Base>();
     const fs = new FlowDocumentFs(flowTree(deps, call, ctx, bases));
-    const run = await runMiniBash(fs, command, {
-      signal: AbortSignal.any([ctx.signal, AbortSignal.timeout(timeoutMs)]),
-      timeoutMs,
-    });
+    const run = await runMiniBash(fs, command, { signal: ctx.signal, timeoutMs });
     if (ctx.signal.aborted) return toolError({ message: "bash was stopped." });
     const write = createWriteHandler({
       ...deps,

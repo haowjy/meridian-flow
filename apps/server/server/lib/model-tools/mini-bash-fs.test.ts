@@ -230,7 +230,7 @@ describe("FlowDocumentFs", () => {
     expect(result.plan.writes).toEqual([{ path: "kb/x", text: "gone\n", documentId: null }]);
   });
 
-  it("caps long output head and tail, and teaches the dead ends a model hits", async () => {
+  it("caps long output head and tail, and answers the dead ends a model hits", async () => {
     const long = await run(SPACE, "seq 1 9000");
     expect(long.stdout.startsWith("1\n2\n")).toBe(true);
     expect(long.stdout.endsWith("8999\n9000\n")).toBe(true);
@@ -241,9 +241,10 @@ describe("FlowDocumentFs", () => {
 
     const python = await run(SPACE, "python3 -c 'print(1)'");
     expect(python.exitCode).toBe(127);
-    expect(python.hint).toBe("Mini-bash has no native binaries or network.");
-    const git = await run(SPACE, "git status");
-    expect(git.hint).toBe("Mini-bash has no native binaries or network.");
+    expect(python.stderr).toBe(
+      "bash: python3: not available here. Mini-bash has no Python, Node, git or network; use the commands it has.\n",
+    );
+    expect(python.hint).toBeUndefined();
     expect((await run(SPACE, "nosuchtool")).hint).toBeUndefined();
 
     const runaway = await run(SPACE, "seq 1 20000");
@@ -252,7 +253,7 @@ describe("FlowDocumentFs", () => {
 
     const midway = await run(SPACE, "node x.js; echo next");
     expect(midway.exitCode).toBe(0);
-    expect(midway.hint).toBe("Mini-bash has no native binaries or network.");
+    expect(midway.stdout).toBe("next\n");
 
     const tmp = await run(SPACE, "cat /tmp/notes");
     expect(tmp.hint).toBe("/tmp is cleared between bash calls.");

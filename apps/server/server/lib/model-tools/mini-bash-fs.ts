@@ -2,6 +2,7 @@ import type { BashResult } from "@meridian/contracts/threads";
 import {
   Bash,
   type CpOptions,
+  defineCommand,
   type FileContent,
   type FsStat,
   type IFileSystem,
@@ -90,6 +91,15 @@ const ERRORS = {
 function fail(code: keyof typeof ERRORS, op: string, path: string): Error {
   return Object.assign(new Error(`${code}: ${ERRORS[code]}, ${op} '${path}'`), { code });
 }
+
+/**
+ * just-bash awaits only settled promises, so a command never gives up the thread by itself.
+ * Every file operation yields a macrotask so other chats and requests run between them.
+ * `setTimeout` is the fallback where `setImmediate` is missing (a Worker); Node clamps it to 1 ms.
+ */
+const schedule: (run: () => void) => unknown =
+  typeof setImmediate === "function" ? setImmediate : (run) => setTimeout(run, 0);
+const turn = () => new Promise<void>((resolve) => schedule(resolve));
 
 const decoder = new TextDecoder();
 const encoder = new TextEncoder();
@@ -282,6 +292,7 @@ export class FlowDocumentFs implements IFileSystem {
   }
 
   async readFile(path: string, _options?: unknown): Promise<string> {
+    await turn();
     if (flowAddress(path) === null) return this.#local.readFile(path);
     const found = await this.#find(path);
     if (!found) throw fail("ENOENT", "open", path);
@@ -290,15 +301,18 @@ export class FlowDocumentFs implements IFileSystem {
   }
 
   async readFileBuffer(path: string): Promise<Uint8Array> {
+    await turn();
     if (flowAddress(path) === null) return this.#local.readFileBuffer(path);
     return encoder.encode(await this.readFile(path));
   }
 
   async writeFile(path: string, content: FileContent, _options?: unknown): Promise<void> {
+    await turn();
     await this.#setText(path, textOf(content), "open");
   }
 
   async appendFile(path: string, content: FileContent, _options?: unknown): Promise<void> {
+    await turn();
     if (flowAddress(path) === null) return this.#local.appendFile(path, content);
     const found = await this.#find(path);
     const before = found?.kind === "file" ? await this.#text(found, path) : "";
@@ -306,12 +320,14 @@ export class FlowDocumentFs implements IFileSystem {
   }
 
   async exists(path: string): Promise<boolean> {
+    await turn();
     if (path === "/") return true;
     if (flowAddress(path) === null) return this.#local.exists(path);
     return (await this.#find(path)) !== null;
   }
 
   async stat(path: string): Promise<FsStat> {
+    await turn();
     if (path === "/" || flowAddress(path) === null) return this.#local.stat(path);
     const found = await this.#find(path);
     if (!found) throw fail("ENOENT", "stat", path);
@@ -348,6 +364,7 @@ export class FlowDocumentFs implements IFileSystem {
   async readdirWithFileTypes(
     path: string,
   ): Promise<{ name: string; isFile: boolean; isDirectory: boolean; isSymbolicLink: boolean }[]> {
+    await turn();
     const entry = (name: string, isDirectory: boolean) => ({
       name,
       isFile: !isDirectory,
@@ -380,6 +397,7 @@ export class FlowDocumentFs implements IFileSystem {
   }
 
   async mkdir(path: string, options?: MkdirOptions): Promise<void> {
+    await turn();
     if (flowAddress(path) === null) return this.#local.mkdir(path, options);
     const found = await this.#find(path);
     if (found) {
@@ -395,6 +413,7 @@ export class FlowDocumentFs implements IFileSystem {
   }
 
   async rm(path: string, options?: RmOptions): Promise<void> {
+    await turn();
     if (flowAddress(path) === null) return this.#local.rm(path, options);
     if (path === WORKSPACE || path === HOME) throw fail("EPERM", "rm", path);
     const found = await this.#find(path);
@@ -437,6 +456,7 @@ export class FlowDocumentFs implements IFileSystem {
   }
 
   async mv(src: string, dest: string): Promise<void> {
+    await turn();
     const local = (path: string) => flowAddress(path) === null;
     if (local(src) && local(dest)) return this.#local.mv(src, dest);
     if (local(src) || local(dest)) {
@@ -482,6 +502,7 @@ export class FlowDocumentFs implements IFileSystem {
   }
 
   async cp(src: string, dest: string, options?: CpOptions): Promise<void> {
+    await turn();
     if (flowAddress(src) === null && flowAddress(dest) === null)
       return this.#local.cp(src, dest, options);
     const stat = await this.stat(src).catch(() => null);
@@ -533,10 +554,12 @@ export class FlowDocumentFs implements IFileSystem {
 }
 
 const OUTPUT_CAP = 32 * 1024;
-const NATIVE = new Set([
+/** Programs just-bash leaves out or a writer's project can't run, answered in Flow's words. */
+const MISSING = [
   "python",
   "python3",
   "pip",
+  "pip3",
   "node",
   "npm",
   "npx",
@@ -544,7 +567,17 @@ const NATIVE = new Set([
   "git",
   "curl",
   "wget",
-]);
+  "tar",
+  "yq",
+  "xan",
+  "sqlite3",
+].map((name) =>
+  defineCommand(name, async () => ({
+    stdout: "",
+    stderr: `bash: ${name}: not available here. Mini-bash has no Python, Node, git or network; use the commands it has.\n`,
+    exitCode: 127,
+  })),
+);
 
 function capped(text: string): string {
   if (text.length <= OUTPUT_CAP) return text;
@@ -555,12 +588,9 @@ function capped(text: string): string {
 }
 
 function hintFor(stderr: string): string | undefined {
-  const missing = stderr.matchAll(/bash: ([^:\s]+): command not/g);
-  if ([...missing].some(([, name]) => NATIVE.has(name as string)))
-    return "Mini-bash has no native binaries or network.";
   if (/\/tmp\/\S*: No such file or directory/.test(stderr))
     return "/tmp is cleared between bash calls.";
-  if (/limit exceeded|increase executionLimits\./.test(stderr))
+  if (/limit exceeded|increase executionLimits\.|exceeded execution deadline/.test(stderr))
     return "Mini-bash caps loops, commands and run time; do less per call.";
   return undefined;
 }
@@ -575,6 +605,7 @@ export async function runMiniBash(
     fs,
     cwd: WORKSPACE,
     env: { HOME, PWD: WORKSPACE, USER: "writer" },
+    customCommands: MISSING,
     executionLimitProfile: "hardened",
     executionLimits: { maxExecutionTimeMs: options.timeoutMs },
   }).exec(command, { signal: options.signal });
