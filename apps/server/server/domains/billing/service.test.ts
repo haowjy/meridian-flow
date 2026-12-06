@@ -443,13 +443,13 @@ describe("billing service", () => {
       await expect(balance()).resolves.toBe("750000");
     });
 
-    it("lists a refund as a negative adjustment", async () => {
+    it("lists a refund as a negative arrival", async () => {
       const { send, stripe, service } = setup();
       await send("checkout.session.completed", session);
       stripe.refunds = [refund(250)];
       await send("charge.refunded", charge);
       const { transactions } = await service.transactions({ userId: "user-1" });
-      expect(transactions.find((tx) => tx.kind === "adjustment")?.credits).toBe(-250);
+      expect(transactions.find((tx) => tx.kind === "refund")?.credits).toBe(-250);
     });
 
     describe("a cancelled subscription", () => {

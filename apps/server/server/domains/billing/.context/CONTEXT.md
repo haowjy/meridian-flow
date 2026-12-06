@@ -37,6 +37,12 @@ Price to change the grant. A delayed invoice must still get its original grant.
 Unknown invoice Prices fail delivery for retry. Stripe metadata is not a
 second source for grants.
 
+A plan's name and description are display copy, not billing data: the app
+owns them, translated and keyed by plan id (`features/billing/BillingPage.tsx`).
+A new plan id goes in the contract's `BILLING_PLAN_IDS`, or the config fails to
+parse; the app then fails its typecheck until the plan has copy. Only
+`stripeProductName` stays here, because Stripe shows it in Checkout.
+
 ## Contracts
 
 - The FIFO SQL function owns usage idempotency. Return its persisted consumption

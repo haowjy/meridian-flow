@@ -49,7 +49,6 @@ const withPurchase: BillingTransactionsResponse = {
   transactions: [
     {
       kind: "purchase",
-      label: "Extra credits",
       checkoutSessionId: "cs_paid",
       credits: 1000,
       createdAt: "2026-09-02T00:00:00.000Z",

@@ -17,7 +17,7 @@ import { ListLine, ListRow } from "@/components/ui/list-row";
 import { ListSection } from "@/components/ui/list-section";
 import { role } from "@/components/ui/roles";
 import { useClock } from "@/hooks/use-clock";
-import { formatRelativeTime } from "@/lib/date-groups";
+import { formatRelativeTime } from "@/lib/relative-time";
 import { buildOutputConfig, OutputSettingsFields } from "./OutputSettingsFields";
 import { OUTPUT_SLUG_PATTERN, supportsComments } from "./output-labels";
 

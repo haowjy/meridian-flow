@@ -59,7 +59,8 @@ export function SpawnReportCard({
       : suppliedRun?.status === "failed" || suppliedRun?.status === "cancelled"
         ? suppliedRun.status
         : undefined;
-  const resolvedOutcome = directResult?.outcome ?? outcome ?? activityOutcome;
+  const resolvedOutcome =
+    directResult?.outcome ?? outcome ?? (reason === null ? activityOutcome : "failed");
   const running =
     resolvedOutcome == null &&
     (suppliedRun ? suppliedRun.status === "running" : terminalAt === null);

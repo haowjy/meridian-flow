@@ -11,6 +11,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { role } from "@/components/ui/roles";
 import { useClock } from "@/hooks/use-clock";
+import { formatRelativeTime } from "@/lib/relative-time";
 import {
   actionLabel,
   addressRefusal,
@@ -18,7 +19,6 @@ import {
   type ConnectionStanding,
   problemWord,
   standingAction,
-  timeAgo,
 } from "./connection-status";
 import { ToolChooser } from "./ToolChooser";
 
@@ -71,7 +71,7 @@ function StandingSentence({
   onAction: (action: ConnectionAction) => void;
 }) {
   const now = useClock(30_000);
-  const checked = connection.checkedAt ? timeAgo(connection.checkedAt, now) : null;
+  const checked = connection.checkedAt ? formatRelativeTime(connection.checkedAt, now) : null;
   const action = standingAction(standing);
   let sentence: string;
   switch (standing.kind) {

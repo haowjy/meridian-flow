@@ -1,6 +1,6 @@
 import { t } from "@lingui/core/macro";
 
-import { shortcutLabel } from "../../chrome/shortcut-label";
+import { shortcutLabel } from "@/lib/shortcut-label";
 
 export function blockHandleLabel(): string {
   return t`Move or change this block`;

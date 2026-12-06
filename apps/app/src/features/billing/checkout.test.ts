@@ -7,15 +7,13 @@ const purchase = (
   createdAt = "2026-09-02T00:00:00.000Z",
 ): BillingTransaction => ({
   kind: "purchase",
-  label: "Extra credits",
   checkoutSessionId,
   credits: 1000,
   createdAt,
 });
 
 const grant = (): BillingTransaction => ({
-  kind: "grant",
-  label: "Monthly credits",
+  kind: "monthly",
   checkoutSessionId: null,
   credits: 500,
   createdAt: "2026-09-02T00:00:00.000Z",

@@ -1,4 +1,3 @@
-import { i18n } from "@lingui/core";
 import { plural, t } from "@lingui/core/macro";
 import { type McpConnectionView, mcpAddressProblem } from "@meridian/contracts/mcp";
 
@@ -56,17 +55,6 @@ export function actionLabel(action: ConnectionAction): string {
 
 export function toolCount(count: number): string {
   return plural(count, { one: "# tool", other: "# tools" });
-}
-
-export function timeAgo(iso: string, nowMs: number): string {
-  const seconds = Math.round((Date.parse(iso) - nowMs) / 1000);
-  const format = new Intl.RelativeTimeFormat(i18n.locale, { numeric: "auto" });
-  if (seconds > -60) return t`just now`;
-  const minutes = Math.round(seconds / 60);
-  if (minutes > -60) return format.format(minutes, "minute");
-  const hours = Math.round(minutes / 60);
-  if (hours > -24) return format.format(hours, "hour");
-  return format.format(Math.round(hours / 24), "day");
 }
 
 export function suggestedName(address: string): string {

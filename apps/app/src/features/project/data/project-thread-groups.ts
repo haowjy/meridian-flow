@@ -1,3 +1,4 @@
+import { t } from "@lingui/core/macro";
 import type { ThreadListItem, Work } from "@meridian/contracts/protocol";
 import { useMemo } from "react";
 
@@ -43,7 +44,7 @@ export function groupProjectThreads(
       for (const t of slice) grouped.add(t.id);
       workItems.push({
         id: work.id,
-        name: work.name.trim() ? nameOf(work) : "Untitled Work",
+        name: work.name.trim() ? nameOf(work) : t`Untitled work`,
         threadIds: slice.map((t) => t.id),
       });
     }

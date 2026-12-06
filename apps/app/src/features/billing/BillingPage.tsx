@@ -1,8 +1,13 @@
+import type { MessageDescriptor } from "@lingui/core";
+import { msg } from "@lingui/core/macro";
+import { useLingui } from "@lingui/react";
 import { Trans } from "@lingui/react/macro";
 import type {
   BillingCatalogEntry,
   BillingPlanEntry,
+  BillingPlanId,
   BillingSubscription,
+  BillingTransaction,
   CreateCheckoutSessionRequest,
 } from "@meridian/contracts/protocol";
 import { Link, useNavigate } from "@tanstack/react-router";
@@ -210,7 +215,9 @@ export function BillingPage() {
                   key={activityKey}
                   className="flex items-center justify-between gap-4 py-2 text-sm"
                 >
-                  <span className="text-muted-foreground">{tx.label}</span>
+                  <span className="text-muted-foreground">
+                    <TransactionLabel kind={tx.kind} />
+                  </span>
                   <span className="font-medium tabular-nums text-foreground">
                     {formatCreditsDelta(tx.credits)}
                   </span>
@@ -229,6 +236,33 @@ export function BillingPage() {
   );
 }
 
+function TransactionLabel({ kind }: { kind: BillingTransaction["kind"] }) {
+  switch (kind) {
+    case "purchase":
+      return <Trans>Extra credits</Trans>;
+    case "monthly":
+      return <Trans>Monthly credits</Trans>;
+    case "refund":
+      return <Trans>Refund</Trans>;
+    case "adjustment":
+      return <Trans>Billing adjustment</Trans>;
+  }
+}
+
+const PLAN_COPY: Record<
+  BillingPlanId,
+  { name: MessageDescriptor; description: MessageDescriptor }
+> = {
+  plan_standard: {
+    name: msg`Standard`,
+    description: msg`Monthly credits for steady serial drafting.`,
+  },
+  plan_premium: {
+    name: msg`Premium`,
+    description: msg`Higher monthly credits for long drafting days.`,
+  },
+};
+
 function PlanCard({
   entry,
   current,
@@ -238,24 +272,32 @@ function PlanCard({
   current: boolean;
   children: ReactNode;
 }) {
-  const priceLine = `${formatUsd(entry.priceUsd)} / ${entry.interval}`;
+  const { _ } = useLingui();
+  const copy = PLAN_COPY[entry.id];
+  const price = formatUsd(entry.priceUsd);
   const credits = formatCredits(entry.monthlyCredits);
 
   return (
     <article className="surface-card flex flex-col gap-4 p-4">
       <div>
         <div className="flex items-baseline justify-between gap-3">
-          <p className="font-medium">{entry.name}</p>
+          <p className="font-medium">{_(copy.name)}</p>
           {current ? (
             <p className={role.rowSecondary}>
               <Trans>Current plan</Trans>
             </p>
           ) : null}
         </div>
-        <p className="mt-1 text-sm text-muted-foreground">{entry.description}</p>
+        <p className="mt-1 text-sm text-muted-foreground">{_(copy.description)}</p>
       </div>
       <div className="mt-auto">
-        <p className="text-2xl font-semibold tracking-tight">{priceLine}</p>
+        <p className="text-2xl font-semibold tracking-tight">
+          {entry.interval === "year" ? (
+            <Trans>{price} / year</Trans>
+          ) : (
+            <Trans>{price} / month</Trans>
+          )}
+        </p>
         <p className="mt-1 text-sm text-muted-foreground">
           <Trans>{credits} monthly credits</Trans>
         </p>

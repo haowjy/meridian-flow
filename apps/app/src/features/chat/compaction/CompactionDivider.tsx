@@ -239,5 +239,5 @@ function DividerMark({ state }: { state: DividerView["state"] }) {
 }
 
 function formatTokens(value: number): string {
-  return new Intl.NumberFormat(i18n.locale || undefined).format(value);
+  return new Intl.NumberFormat(i18n.locale).format(value);
 }
