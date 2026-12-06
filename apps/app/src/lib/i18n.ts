@@ -2,7 +2,6 @@ import { i18n, type Messages } from "@lingui/core";
 import { type CompiledMessage, compileMessage } from "@lingui/message-utils/compileMessage";
 import { ACCOUNT_LANGUAGES, type AccountLanguage } from "@meridian/contracts/preferences";
 import { messages as zhMessages } from "@/locales/zh/messages.po";
-import { readAccountSettingsCache } from "./account-settings-cache";
 
 // English renders the source text the macros keep in each descriptor, so it has no catalog
 const CATALOGS = {
@@ -13,6 +12,11 @@ const CATALOGS = {
 export type SupportedLocale = AccountLanguage;
 
 export const DEFAULT_LOCALE: SupportedLocale = "en";
+
+export type LocaleSignals = {
+  queryLocale: SupportedLocale | null;
+  browserLocale: SupportedLocale | null;
+};
 
 // Lingui installs a compiler only outside production, and `i18n._` reruns it on every call whose
 // message is a string (English, and strings newer than the zh catalog), so compile each once.
@@ -33,26 +37,61 @@ function isSupportedLocale(val: string): val is SupportedLocale {
   return ACCOUNT_LANGUAGES.some((locale) => locale === val);
 }
 
-function readNavigatorLocale(): SupportedLocale | null {
-  if (typeof navigator === "undefined") return null;
-  const candidates = navigator.languages ?? (navigator.language ? [navigator.language] : []);
-  for (const tag of candidates) {
-    const primary = tag.toLowerCase().split("-")[0];
+function matchLocaleTags(tags: readonly string[]): SupportedLocale | null {
+  for (const tag of tags) {
+    const primary = tag.trim().toLowerCase().split("-")[0];
     if (primary && isSupportedLocale(primary)) return primary;
   }
   return null;
 }
 
-export function resolveLocale(_request?: unknown): SupportedLocale {
-  if (typeof window !== "undefined") {
-    return (
-      resolveQueryLocale() ??
-      readAccountSettingsCache()?.language ??
-      readNavigatorLocale() ??
-      DEFAULT_LOCALE
-    );
+export function parseAcceptLanguage(header: string | null | undefined): SupportedLocale | null {
+  if (!header) return null;
+  const candidates = header
+    .split(",")
+    .map((part, index) => {
+      const [rawTag, ...params] = part.trim().split(";");
+      const tag = rawTag?.trim() ?? "";
+      let q = 1;
+      for (const param of params) {
+        const [key, value] = param.trim().split("=");
+        if (key?.trim().toLowerCase() === "q" && value !== undefined) {
+          const parsed = Number(value.trim());
+          q = Number.isFinite(parsed) && parsed >= 0 && parsed <= 1 ? parsed : 0;
+        }
+      }
+      return { tag, q, index };
+    })
+    .filter((entry) => entry.tag.length > 0 && entry.q > 0)
+    .sort((a, b) => b.q - a.q || a.index - b.index)
+    .map((entry) => entry.tag);
+  return matchLocaleTags(candidates);
+}
+
+function readNavigatorLocale(): SupportedLocale | null {
+  if (typeof navigator === "undefined") return null;
+  const candidates = navigator.languages ?? (navigator.language ? [navigator.language] : []);
+  return matchLocaleTags(candidates);
+}
+
+export function readLocaleSignals(request?: Request): LocaleSignals {
+  if (request) {
+    return {
+      queryLocale: resolveQueryLocale(new URL(request.url).search),
+      browserLocale: parseAcceptLanguage(request.headers.get("accept-language")),
+    };
   }
-  return DEFAULT_LOCALE;
+  return {
+    queryLocale: resolveQueryLocale(),
+    browserLocale: readNavigatorLocale(),
+  };
+}
+
+export function resolveLocale(
+  signals?: LocaleSignals,
+  accountLanguage?: SupportedLocale | null,
+): SupportedLocale {
+  return signals?.queryLocale ?? accountLanguage ?? signals?.browserLocale ?? DEFAULT_LOCALE;
 }
 
 export function activateLocale(locale: SupportedLocale): void {
@@ -75,8 +114,9 @@ export function changeLocale(locale: SupportedLocale): void {
 
 export { i18n };
 
-export function resolveQueryLocale(): SupportedLocale | null {
-  if (typeof window === "undefined") return null;
-  const locale = new URLSearchParams(window.location.search).get("locale");
+export function resolveQueryLocale(search?: string): SupportedLocale | null {
+  const raw = search ?? (typeof window !== "undefined" ? window.location.search : undefined);
+  if (!raw) return null;
+  const locale = new URLSearchParams(raw).get("locale");
   return locale && isSupportedLocale(locale) ? locale : null;
 }
