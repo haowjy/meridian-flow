@@ -13,7 +13,6 @@
       "!**/.output",
       "!logs",
       "!tools/atlas/vendor",
-      "!**/.nx",
       "!**/.mars",
       "!**/.meridian",
       "!**/.meridian-work",

@@ -10,8 +10,8 @@ without running unit or DB tests.
 `workflow_call` (whenever at least one service needs deploying), and on manual
 `workflow_dispatch`. Its five parallel quality jobs are:
 
-- `quality-static`: Biome lint (`lint:biome`, including `noConsole` debug-probe rules), the Nx graph (`check:graph`), the atlas (`check:atlas`: map links, coverage and imports), guide references (`check:context`), formal spec fingerprints and Quint models (`check:specs`), and the server domain imports (`check:domains`: no cycle between domains, and a domain reaches another only through its `index.ts`).
-- `quality-typecheck`: typecheck, with runner-local Nx caching only.
+- `quality-static`: Biome lint (`lint:biome`, including `noConsole` debug-probe rules), the workspace dependency graph (`check:graph`), the atlas (`check:atlas`: map links, coverage and imports), guide references (`check:context`), formal spec fingerprints and Quint models (`check:specs`), and the server domain imports (`check:domains`: no cycle between domains, and a domain reaches another only through its `index.ts`).
+- `quality-typecheck`: parallel incremental `tsc --noEmit` across all workspace projects, with runner-local `.tsbuildinfo` caching only.
 - `quality-test-1` and `quality-test-2`: the default unit test projects, using
   Vitest `--shard=1/2` and `--shard=2/2` on the same `test` script with
   `TREE_SEEDS=0` (which excludes `packages/project-tree/src/property.test.ts` so
@@ -50,8 +50,8 @@ beside it. `db-tests`, `qa-probes` and `prod-boot` share `.github/actions/start-
 which builds `tools/postgres` with the GitHub Actions layer cache (`type=gha,scope=postgres`)
 so steady-state runs do not recompile `pg_bigm` from source.
 
-Do not cache `.nx` outputs across Actions runs. The pnpm dependency cache is
-independent. Local target caches include the shared configuration inputs below.
+Do not cache `node_modules/.cache/tsc` across Actions runs. The pnpm dependency cache is
+independent. Local incremental `.tsbuildinfo` files live under `node_modules/.cache/tsc/` per worktree.
 
 ## Guide references
 
@@ -75,52 +75,45 @@ produce a size warning.
 ## Staged typechecking
 
 `pnpm typecheck:staged` selects work from the Git index. `pnpm typecheck`,
-`pnpm check` and CI still select every project with a typecheck target.
+`pnpm check` and CI still check every project with a `tsconfig`.
 
 ```text
-Git index paths → documentation filter → Nx affected projects and consumers
-                                         → configured typecheck targets
+Git index paths → documentation filter → workspace-graph affected projects and consumers
+                                         → parallel incremental tsc --noEmit
 ```
 
-The runner skips `.md`, `.mdc`, `.markdown`, `.txt`, `.rst` and colocated
+`tools/ci/typecheck.mjs` skips `.md`, `.mdc`, `.markdown`, `.txt`, `.rst` and colocated
 `.context/` knowledge files (including extensionless `TODO` and `FUTURE`) before
-starting Nx. It does not skip executable MDX outside those knowledge directories. Git's NUL-delimited output and
+starting `tsc`. It does not skip executable MDX outside those knowledge directories. Git's NUL-delimited output and
 disabled rename detection preserve deleted paths and both rename endpoints.
-Nx receives paths on stdin, not a shell-expanded or comma-separated argument.
-A filename containing a newline selects all projects because Nx's stdin
-protocol cannot represent it.
 
-Nx owns dependency traversal and filters the result to projects exposing the
-requested target. Each target retains its tsconfig, cache and normal failure
-handling. `NX_EXCLUDE_PROJECTS` remains an explicit comma-separated override for
-both full and staged commands; normal hooks and CI do not set it.
+`tools/ci/workspace-graph.mjs` reads the workspace graph from `pnpm-workspace.yaml` and
+each package's `package.json`, plus the edges imports make but no `package.json` declares (`EXTRA_EDGES`:
+`tools/dev` and `tools/qa` on the server, `tools/mf` on `tools/dev`). It traverses reverse
+dependencies to select affected projects and their consumers. A staged path no project owns
+selects every project, the same rule `tools/deploy/plan-deploy.mjs` uses to deploy everything. Each project uses its own `tsconfig.typecheck.json` (when present)
+or `tsconfig.json` with `--incremental --tsBuildInfoFile node_modules/.cache/tsc/<project>.tsbuildinfo`.
+`TSC_NO_CACHE=1` or `--force` clears the cached `.tsbuildinfo` files for a fresh run.
 
-Selection is not snapshot validation: the index supplies paths, but Nx's graph
-and target commands read the working tree. Unstaged errors in selected projects
+Selection is not snapshot validation: the index supplies paths, but `tsc`
+reads the working tree. Unstaged errors in selected projects
 can fail a commit. No files are hidden or stashed.
 
-`nx.json`'s `sharedConfiguration` input governs both broad selection and cache
-invalidation: root configuration files, package-manager settings, shared package
-tsconfigs, dependency patches and the target runner. Add future shared compiler
-or dependency inputs there, not to a second list in the hook. Project-local
-configuration follows the project's normal dependency graph.
+Ownership is by directory, so an import the graph does not know escapes selection:
+`apps/server/server/test-support/` imports `tools/dev/lib/`, and the reverse edge would be a
+cycle. `pnpm typecheck` and CI check every project and catch it.
 
 ### Staged hook probe recipe
 
 Use an owned worktree with dependencies installed and no staged changes. Save or
-restore only your own probe edits. Run `pnpm exec lefthook run pre-commit` for the
+restore only your own probe edits. Run `.githooks/pre-commit` for the
 whole hook, or `pnpm typecheck:staged` to isolate typechecking.
 
 1. Stage an edit to root `AGENTS.md`, a package README and `.context/TODO`. Expect a skip with no
-   Nx or TypeScript task. Repeat with an empty index and with unstaged source
+   TypeScript task. Repeat with an empty index and with unstaged source
    errors: selection must still skip. Unstage and restore the documentation.
 2. Stage a source change in `packages/contracts/src/`. Expect contracts and
-   its dependent Nx projects, including app and server, but not design-tokens.
-   Compare with:
-
-   ```sh
-   printf 'packages/contracts/src/index.ts\n' | pnpm nx show projects --affected --stdin --withTarget=typecheck --json
-   ```
+   its dependent workspace projects, including app and server, but not design-tokens.
 3. Introduce `export const probe: number = "wrong";` in a selected source file.
    Expect a real TypeScript diagnostic and nonzero hook exit. Fix it and rerun;
    expect success. Leave the error unstaged with another change in that same

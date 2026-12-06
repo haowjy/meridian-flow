@@ -22,6 +22,7 @@ __debug_bin*
 .pnpm-store
 
 # Tool caches
+# Nx left .nx/ in checkouts made before it was removed; Biome reads this file too
 .nx/
 _apalache-out/
 .playwright-mcp/
