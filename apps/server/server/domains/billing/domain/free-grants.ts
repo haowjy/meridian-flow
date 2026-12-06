@@ -1,4 +1,4 @@
-import { FREE_TIER } from "./catalog.js";
+import { FREE_GRANT } from "./billing-config.js";
 import type { CreditLedger } from "./credit-ledger.js";
 
 export interface FreeTierClock {
@@ -37,7 +37,7 @@ export async function ensureFreeTier(
   await ledger.grant({
     userId,
     source: "free",
-    amountMillicredits: FREE_TIER.grantMillicredits,
+    amountMillicredits: FREE_GRANT.grantMillicredits,
     reason: idempotencyKey,
     expiresAt: periodEnd(now),
     metadata: {

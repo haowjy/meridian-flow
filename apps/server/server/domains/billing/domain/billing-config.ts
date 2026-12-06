@@ -1,3 +1,4 @@
+import { BILLING_PLAN_IDS } from "@meridian/contracts/protocol";
 import { z } from "zod";
 import configJson from "./billing-config.json" with { type: "json" };
 import { assertPositiveMillicredits } from "./credit-ledger.js";
@@ -8,8 +9,6 @@ const millicredits = z.string().regex(/^\d+$/, "an integer millicredit string");
 
 const plan = z.strictObject({
   id: z.string().min(1),
-  name: z.string().min(1),
-  description: z.string(),
   priceUsd: usd,
   grantMillicredits: millicredits,
   interval: z.enum(["month", "year"]),
@@ -19,8 +18,6 @@ const plan = z.strictObject({
 
 const extraUsage = z.strictObject({
   id: z.string().min(1),
-  name: z.string().min(1),
-  description: z.string(),
   stripeProductName: z.string().min(1),
   amountOptions: z.strictObject({
     minUsd: usd,
@@ -35,7 +32,7 @@ const config = z
     webSearchMillicredits: millicredits,
     margin: z.string().regex(/^\d+(?:\.\d+)?$/, "a decimal"),
     freeGrant: plan,
-    plans: z.array(plan).min(1),
+    plans: z.array(plan.extend({ id: z.enum(BILLING_PLAN_IDS) })).min(1),
     extraUsage,
   })
   .superRefine((value, ctx) => {
