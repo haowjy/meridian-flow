@@ -68,25 +68,21 @@ negative uncached remainder.
 paths, names and access match document tools; don't split it with `MountableFs`
 or add a sync step. Reads record each document's frontier and shown links in
 call evidence (written or not), and rewrites plan against that read frontier so
-concurrent writer edits merge cleanly. `stat` never loads text: a text
-document's size is the derived `sizeBytes`, its markdown's length without link
-destinations. Staged text is keyed by document so aliased paths share one buffer. Writes refuse `EACCES`/`EROFS` in place, then flush once per
+concurrent writer edits merge cleanly. `stat` never loads text; a text
+document's size is its derived `sizeBytes`. Staged text is keyed by document so aliased paths share one buffer. Writes refuse `EACCES`/`EROFS` in place, then flush once per
 document as `toolCallId:index` (one Undo receipt each): folders/moves, then
 writes, then deletes, holding deletes if anything earlier failed unless a later
 step needs that path clear. Bash isn't a document command: its flushes are.
 
 `patches/just-bash@3.6.1.patch` changes `dist/bundle/browser.js`, the only file
-Flow loads, in two ways:
+Flow loads; an upgrade fails `pnpm install` until it is redone:
 
-- **Redirect codes.** `EACCES`, `EPERM` and `EROFS` on a redirect become shell
-  errors instead of exceptions that drop earlier output. Drop this once upstream
-  ships the fix ([#2171](https://github.com/haowjy/meridian-flow/issues/2171)).
-- **Missing programs.** It adds Python, Node, git and network programs to the
-  list of programs the browser bundle leaves out, answered in Flow's words with
-  exit 127. Not stub commands: just-bash resolves any registered command as
-  `/usr/bin/<name>`, so `command -v python3` would claim Python exists.
-
-An upgrade fails `pnpm install` until the patch is redone.
+- `EACCES`, `EPERM` and `EROFS` on a redirect become shell errors instead of
+  exceptions that drop earlier output; drop once upstream ships the fix
+  ([#2171](https://github.com/haowjy/meridian-flow/issues/2171)).
+- Python, Node, git and network programs join the browser bundle's missing list,
+  answered in Flow's words (exit 127). Stub commands would make `command -v`
+  report them installed.
 
 **Worker thread.** just-bash computes synchronously between file operations, so
 on the shared Node server each call runs in a fresh worker
