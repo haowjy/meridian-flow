@@ -25,6 +25,7 @@ import {
 } from "@meridian/thread-client";
 import { acknowledgeAdmission, EMPTY_SYNCED_THREAD } from "@meridian/thread-client/sync";
 import { CliError, usageError } from "../../core/cli-error";
+import { type Clock, systemClock } from "../../core/clock";
 import {
   type CommandSpec,
   durationOption,
@@ -78,6 +79,7 @@ export type SendInput = {
   mock?: unknown;
   timeoutMs: number;
   full: boolean;
+  clock?: Clock;
 };
 
 async function resolveReferences(session: Session, threadId: string, refs: string[]) {
@@ -229,10 +231,11 @@ async function followToOutcome(
   admitted: SendMessageResponse,
 ): Promise<SendOutcome> {
   const { threadId } = input;
+  const clock = input.clock ?? systemClock;
   let lastAnswering: string | null = null;
   let proven: Proven | null = null;
   const CATCH_UP_MS = 1500;
-  const deadlineAt = Date.now() + input.timeoutMs;
+  const deadlineAt = clock.now() + input.timeoutMs;
   const observer: Observer = createObserver({
     session,
     threadId,
@@ -240,6 +243,7 @@ async function followToOutcome(
     full: input.full,
     textStream: "err",
     deadlineAt,
+    clock,
     cursor: admitted.resumeAfterSeq,
     cell: acknowledgeAdmission(
       EMPTY_SYNCED_THREAD,
@@ -297,7 +301,7 @@ async function followToOutcome(
     try {
       await observer.until(
         () => observer.pending(claim.claimed, claim.turns).length === 0,
-        Math.min(deadlineAt, Date.now() + CATCH_UP_MS),
+        Math.min(deadlineAt, clock.now() + CATCH_UP_MS),
       );
     } catch (error) {
       if (!(error instanceof CliError)) throw error;
@@ -478,7 +482,7 @@ export const threadSendCommand: CommandSpec = {
       );
       return terminal.exitCode;
     }
-    const outcome = await sendMessage(session, ctx.out, { threadId, ...input });
+    const outcome = await sendMessage(session, ctx.out, { threadId, ...input, clock: ctx.clock });
     return finishResult(ctx.out, outcome, { full: flag(ctx, "full") });
   },
 };

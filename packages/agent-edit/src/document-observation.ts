@@ -53,6 +53,34 @@ export function documentObservation(
   return { label, seen };
 }
 
+export function dominatedObservationIndices(
+  rows: readonly Pick<ObservationFrontier, "snapshot">[],
+): number[] {
+  let replaced = false;
+  const seen = new Set<string>();
+  const dominated: number[] = [];
+  for (let index = rows.length - 1; index >= 0; index--) {
+    const delta = decodeObservation(rows[index].snapshot);
+    if (!delta) continue;
+    const contributesLabel = !replaced && Boolean(delta.metadata.labels);
+    let contributesSeen = false;
+    for (const [id] of delta.metadata.seen) {
+      if (!seen.has(id)) {
+        seen.add(id);
+        contributesSeen = true;
+      }
+    }
+    if (!contributesLabel && !contributesSeen) {
+      dominated.push(index);
+      continue;
+    }
+    if (!replaced && delta.metadata.labels?.mode === "replace") {
+      replaced = true;
+    }
+  }
+  return dominated;
+}
+
 type LabelAdvance = NonNullable<ObservationMetadata["labels"]>["mode"];
 
 export type ObserveCut = (

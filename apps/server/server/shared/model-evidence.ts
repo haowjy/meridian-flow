@@ -1,5 +1,6 @@
 import type {
   ShownLink as CorrespondenceShownLink,
+  documentObservation,
   FrontierLookup,
   ObservationFrontier,
   ReplyMutations,
@@ -9,6 +10,7 @@ import type { LinkView, ProjectId } from "@meridian/contracts";
 import type { ThreadId } from "@meridian/contracts/runtime";
 import type { SpelledLinkFact } from "@meridian/markup/links";
 
+export type DocumentObservation = ReturnType<typeof documentObservation>;
 export type { FrontierLookup, ObservationFrontier, ReplyMutations, ShownBlock };
 
 export interface ShownLink extends CorrespondenceShownLink {
@@ -24,7 +26,10 @@ export interface ShownLinkShowing {
 
 export const TREE_NAMES_ROOM = "tree";
 
-export type FrontierRooms = { room: string } | { documentId: string };
+export type FrontierRooms =
+  | { room: string }
+  | { documentId: string }
+  | { documentIds: readonly string[] };
 
 export interface ResultEvidence {
   shown: readonly ShownLinkShowing[];

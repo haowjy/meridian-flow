@@ -1,33 +1,57 @@
 # CI checks
 
-[CI](../../.github/workflows/ci.yml) runs on manual dispatch only,
-and its four parallel quality jobs are:
+[PR Lint](../../.github/workflows/pr-lint.yml) runs on non-draft pull requests
+(`opened`, `edited`, `synchronize`, `reopened`, `ready_for_review`) with no
+workspace install; it checks the PR body against `.github/PULL_REQUEST_TEMPLATE.md`
+without running unit or DB tests.
 
-- `quality-static`: Biome lint (`lint:biome`, including `noConsole` debug-probe rules), the Nx graph (`check:graph`), the atlas (`check:atlas`: map links, coverage and imports), guide references (`check:context`), and the server domain imports (`check:domains`: no cycle between domains, and a domain reaches another only through its `index.ts`).
-- `quality-typecheck`: typecheck, with runner-local Nx caching only.
+[CI](../../.github/workflows/ci.yml) runs as the release gate when
+[Deploy Staging](../../.github/workflows/deploy-staging.yml) calls it via
+`workflow_call` (whenever at least one service needs deploying), and on manual
+`workflow_dispatch`. Its five parallel quality jobs are:
+
+- `quality-static`: Biome lint (`lint:biome`, including `noConsole` debug-probe rules), the workspace dependency graph (`check:graph`), the atlas (`check:atlas`: map links, coverage and imports), guide references (`check:context`), formal spec fingerprints and Quint models (`check:specs`), and the server domain imports (`check:domains`: no cycle between domains, and a domain reaches another only through its `index.ts`).
+- `quality-typecheck`: parallel incremental `tsc --noEmit` across all workspace projects, with runner-local `.tsbuildinfo` caching only.
 - `quality-test-1` and `quality-test-2`: the default unit test projects, using
-  Vitest `--shard=1/2` and `--shard=2/2` on the same `test` script.
+  Vitest `--shard=1/2` and `--shard=2/2` on the same `test` script with
+  `TREE_SEEDS=0` (which excludes `packages/project-tree/src/property.test.ts` so
+  the shards balance).
+- `quality-tree-property`: runs `packages/project-tree/src/property.test.ts`
+  at `TREE_SEEDS=300` in its own job.
 
-Each job installs Node (pinned in the workflow) and pnpm.
+Each job installs Node (pinned in the workflow) and pnpm. Jobs that need Git
+history (`quality-static`, `quality-test-1`, `quality-test-2`) use
+`fetch-depth: 0` with `filter: blob:none` so history queries stay fast without
+downloading historical blobs.
 
 Lint and the small checks share a runner because together they take seconds,
-not minutes. The `quality` aggregate depends on all four jobs, runs
+not minutes. The `quality` aggregate depends on all five jobs, runs
 under `always()`, and fails unless every dependency succeeded. The jobs are explicit rather
 than matrix children so the aggregate checks each result directly, including
 after partial reruns. A failing group does not cancel the others.
 
-`package.json`'s `scripts.check` remains the local full gate and the source of
-truth. `run-check-group.mjs` reads its `pnpm <script> && ...` chain and invokes
-those same named scripts; `pnpm lint` runs the static group via
-`node tools/ci/run-check-group.mjs static`. The test group forwards trailing arguments to that
-script; static and typecheck reject them. New steps automatically join `quality-static` and `pnpm lint`.
-Unsupported chain syntax or a missing isolated/DB step fails explicitly.
-`check:db` stays local; the manually dispatched `db-tests` job starts the dev
-Postgres image, proves migrations from empty, runs the full DB suite, then runs
-the [QA probes selected for manual CI](../qa/AGENTS.md). The job has a 30-minute timeout.
+`tools/ci/checks.mjs` is the single check list shared by local `pnpm check`
+(`tools/ci/run-check.mjs`) and the CI partitions (`tools/ci/run-check-group.mjs`).
+`run-check.mjs` runs every check concurrently with buffered output, prints
+per-check timings and any failure logs, and appends each failed check as a JSONL
+line to `${XDG_STATE_HOME:-~/.local/state}/meridian-flow/check-failures.jsonl`
+(outside the repo so the log survives worktree removal; override with
+`CHECK_FAILURE_LOG` or set `CHECK_FAILURE_LOG=0` to disable). It appends
+`--changed origin/main` to unit tests unless `CHECK_FULL=1` is set (which also
+forces `check:db` to run the full DB suite). `run-check-group.mjs` runs one group
+(`static`, `typecheck`, or `test`, always full unit tests); `pnpm lint` runs
+`node tools/ci/run-check-group.mjs static`.
+The test group forwards trailing arguments to Vitest; static and typecheck reject them.
+Each entry names a root `package.json` script, and both runners call it through `pnpm run`.
+`check:db` stays local (exiting immediately on no-change or docs-only diffs); the `db-tests`
+job starts the dev Postgres image, proves migrations from empty and runs the full DB suite,
+while `qa-probes` runs the [QA probes selected for manual CI](../qa/AGENTS.md) in parallel
+beside it. `db-tests`, `qa-probes` and `prod-boot` share `.github/actions/start-postgres`,
+which builds `tools/postgres` with the GitHub Actions layer cache (`type=gha,scope=postgres`)
+so steady-state runs do not recompile `pg_bigm` from source.
 
-Do not cache `.nx` outputs across Actions runs. The pnpm dependency cache is
-independent. Local target caches include the shared configuration inputs below.
+Do not cache `node_modules/.cache/tsc` across Actions runs. The pnpm dependency cache is
+independent. Local incremental `.tsbuildinfo` files live under `node_modules/.cache/tsc/` per worktree.
 
 ## Guide references
 
@@ -51,52 +75,45 @@ produce a size warning.
 ## Staged typechecking
 
 `pnpm typecheck:staged` selects work from the Git index. `pnpm typecheck`,
-`pnpm check` and CI still select every project with a typecheck target.
+`pnpm check` and CI still check every project with a `tsconfig`.
 
 ```text
-Git index paths → documentation filter → Nx affected projects and consumers
-                                         → configured typecheck targets
+Git index paths → documentation filter → workspace-graph affected projects and consumers
+                                         → parallel incremental tsc --noEmit
 ```
 
-The runner skips `.md`, `.mdc`, `.markdown`, `.txt`, `.rst` and colocated
+`tools/ci/typecheck.mjs` skips `.md`, `.mdc`, `.markdown`, `.txt`, `.rst` and colocated
 `.context/` knowledge files (including extensionless `TODO` and `FUTURE`) before
-starting Nx. It does not skip executable MDX outside those knowledge directories. Git's NUL-delimited output and
+starting `tsc`. It does not skip executable MDX outside those knowledge directories. Git's NUL-delimited output and
 disabled rename detection preserve deleted paths and both rename endpoints.
-Nx receives paths on stdin, not a shell-expanded or comma-separated argument.
-A filename containing a newline selects all projects because Nx's stdin
-protocol cannot represent it.
 
-Nx owns dependency traversal and filters the result to projects exposing the
-requested target. Each target retains its tsconfig, cache and normal failure
-handling. `NX_EXCLUDE_PROJECTS` remains an explicit comma-separated override for
-both full and staged commands; normal hooks and CI do not set it.
+`tools/ci/workspace-graph.mjs` reads the workspace graph from `pnpm-workspace.yaml` and
+each package's `package.json`, plus the edges imports make but no `package.json` declares (`EXTRA_EDGES`:
+`tools/dev` and `tools/qa` on the server, `tools/mf` on `tools/dev`). It traverses reverse
+dependencies to select affected projects and their consumers. A staged path no project owns
+selects every project, the same rule `tools/deploy/plan-deploy.mjs` uses to deploy everything. Each project uses its own `tsconfig.typecheck.json` (when present)
+or `tsconfig.json` with `--incremental --tsBuildInfoFile node_modules/.cache/tsc/<project>.tsbuildinfo`.
+`TSC_NO_CACHE=1` or `--force` clears the cached `.tsbuildinfo` files for a fresh run.
 
-Selection is not snapshot validation: the index supplies paths, but Nx's graph
-and target commands read the working tree. Unstaged errors in selected projects
+Selection is not snapshot validation: the index supplies paths, but `tsc`
+reads the working tree. Unstaged errors in selected projects
 can fail a commit. No files are hidden or stashed.
 
-`nx.json`'s `sharedConfiguration` input governs both broad selection and cache
-invalidation: root configuration files, package-manager settings, shared package
-tsconfigs, dependency patches and the target runner. Add future shared compiler
-or dependency inputs there, not to a second list in the hook. Project-local
-configuration follows the project's normal dependency graph.
+Ownership is by directory, so an import the graph does not know escapes selection:
+`apps/server/server/test-support/` imports `tools/dev/lib/`, and the reverse edge would be a
+cycle. `pnpm typecheck` and CI check every project and catch it.
 
 ### Staged hook probe recipe
 
 Use an owned worktree with dependencies installed and no staged changes. Save or
-restore only your own probe edits. Run `pnpm exec lefthook run pre-commit` for the
+restore only your own probe edits. Run `.githooks/pre-commit` for the
 whole hook, or `pnpm typecheck:staged` to isolate typechecking.
 
 1. Stage an edit to root `AGENTS.md`, a package README and `.context/TODO`. Expect a skip with no
-   Nx or TypeScript task. Repeat with an empty index and with unstaged source
+   TypeScript task. Repeat with an empty index and with unstaged source
    errors: selection must still skip. Unstage and restore the documentation.
 2. Stage a source change in `packages/contracts/src/`. Expect contracts and
-   its dependent Nx projects, including app and server, but not design-tokens.
-   Compare with:
-
-   ```sh
-   printf 'packages/contracts/src/index.ts\n' | pnpm nx show projects --affected --stdin --withTarget=typecheck --json
-   ```
+   its dependent workspace projects, including app and server, but not design-tokens.
 3. Introduce `export const probe: number = "wrong";` in a selected source file.
    Expect a real TypeScript diagnostic and nonzero hook exit. Fix it and rerun;
    expect success. Leave the error unstaged with another change in that same
@@ -119,7 +136,9 @@ whole hook, or `pnpm typecheck:staged` to isolate typechecking.
 `check-pr-body.mjs` requires every template section and validates the structured
 `## Changelog` section through `pr-changelog.mjs`. When the diff changes product
 source under `apps/` or `packages/` (tests excepted), the body must carry a
-screenshot or GIF, or a "Browser: none" claim with its reason. Locally, `pnpm check:pr-body
+screenshot or GIF, or a "Browser: none" claim with its reason. When the diff changes a symbol
+fingerprinted by a `*.spec.json` manifest, `## Verification` must include a
+`Spec <name>: <why it still holds>` line for each affected spec. Locally, `pnpm check:pr-body
 [body.md]` checks a draft or the branch's open PR on demand. `pnpm changelog` runs
 `build-changelog.mjs`, which uses that same parser to build Markdown or JSON from
 PRs merged into `main`. GitHub results arrive in 50-PR pages; ranged builds stop
@@ -133,8 +152,8 @@ uses `$PAGER` or `less -FRX`; pipes, redirects, JSON, and `--no-pager` print dir
 
 - The one long unit test is the project-tree property test at 300 seeds (42 s of a 47 s run); it runs
   40 seeds by default, starting at a random seed each run (a failure prints
-  its seed; replay with `TREE_FIRST_SEED=<seed> TREE_SEEDS=1`). The CI test jobs set
-  `TREE_SEEDS=300`.
+  its seed; replay with `TREE_FIRST_SEED=<seed> TREE_SEEDS=1`). CI runs it in
+  its own `quality-tree-property` job with `TREE_SEEDS=300`.
 - Peak memory is roughly `base + workers × module graph`: it tracks worker count
   far more than file count. Measured on a 24-core host: unit 3.0 GB at 8 workers, 4.0 GB at 12,
   6.7 GB and a flake at 24; DB 3.5 GB at 4 fork workers, 6.0 GB and a settlement flake at 8.
@@ -145,9 +164,20 @@ uses `$PAGER` or `less -FRX`; pipes, redirects, JSON, and `--no-pager` print dir
   run: `Projects "b" and "a" have different 'maxWorkers' but same 'sequence.groupOrder'`.
   `apps/server/vitest.db.config.ts` does not spread it: it needs `pool: "forks"` and
   its own hooks, and takes only `databaseWorkers` from the same file.
-- Contracts, markup and DB suites reuse worker module caches: no module or
-  global mocks there. Keep test data and connections instance-owned; DB
-  rollback/FK resets, not fresh module loading, isolate persisted state.
+- Contracts, markup, document-model, prosemirror-schema, thread-client, `tools/mf`,
+  `tools/dev`, and DB suites reuse worker module caches (`isolate: false`): no module or
+  global mocks there. `apps/app` and `apps/server` split unmocked tests (`isolate: false`)
+  from `vi.mock` files (`vitest.isolated.config.ts`, `isolate: true`), enforced by
+  `tools/dev/vitest-isolate-boundary.test.ts`. Keep test data and connections instance-owned;
+  DB rollback/FK resets, not fresh module loading, isolate persisted state.
+- `pnpm check` selects unit tests with `vitest --changed`, which follows only the module
+  graph. A test that reads repository files imports them (`?raw` for one file,
+  `import.meta.glob` with `query: "?raw"` for a tree), so a change to them reruns it; a
+  file read by path, such as fixtures or the built-in pack archives, must match
+  `forceRerunTriggers` in `vitest.config.mts` and `apps/server/vitest.db.config.ts`, which
+  reruns every test. Rules that scan source for forbidden imports belong in Biome
+  (`noRestrictedImports`), which always checks every file. The triggers leave out Vitest's
+  default `**/package.json`: dependency changes reach `pnpm-lock.yaml`.
 - Unit and DB runs shuffle files and cases by default. Vitest reports the seed
   on failure. Replay it with `pnpm test --sequence.seed=<n>` or
   `pnpm test:db --sequence.seed=<n>`.
@@ -164,11 +194,10 @@ node tools/ci/run-check-group.mjs test --shard=2/2
 pnpm check
 ```
 
-For coverage-drift proof, temporarily add a named script that prints a marker
-and append `&& pnpm <name>` to `scripts.check`. Run the static group and observe
-the marker. Make that script exit nonzero and confirm the runner propagates
-failure. Change the appended command to unsupported shell syntax and confirm
-the partition refuses it. Restore `package.json` after each probe.
+For coverage-drift proof, temporarily add a script that prints a marker and an entry naming it with
+`group: "static"` to `tools/ci/checks.mjs`. Run `pnpm check` and the static group
+and observe the marker. Make it exit nonzero and confirm both runners propagate
+failure. Restore both files afterward.
 
 For the required-status contract, push a temporary failing unit test on a non-draft
 PR. Wait for CI and inspect `gh run view <run-id> --json jobs`: the failing shard

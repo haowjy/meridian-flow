@@ -111,7 +111,11 @@ async function projectAndAppendEvents<T>(
       event.turn.position = created.position;
       createdTurns.push(created);
     }
-    await deps.eventWriter.appendEvents(threadId, [event]);
+  }
+  if (persisted.events.length > 0) {
+    await deps.eventWriter.appendEvents(threadId, persisted.events);
+  }
+  for (const event of persisted.events) {
     await detectFailures(deps, threadId, event);
   }
   await options?.afterEvents?.(persisted.result);

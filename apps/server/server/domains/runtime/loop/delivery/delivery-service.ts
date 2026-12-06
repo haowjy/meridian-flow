@@ -1,5 +1,5 @@
 import type { ThreadId, TurnId, WorkId } from "@meridian/contracts/runtime";
-import { type Block, isPendingPlaceholder } from "@meridian/contracts/threads";
+import { type Block, isPendingPlaceholder, type Thread } from "@meridian/contracts/threads";
 import type { DetachedWorkTracker } from "../../../../shared/detached-work.js";
 import type { NoticePort } from "../../../notices/index.js";
 import {
@@ -62,6 +62,7 @@ export function createRuntimeDelivery(
     notices: NoticePort;
     runStarter: RunStarter;
     scheduleWake(task: () => Promise<void>): void;
+    onWorkNoticeEnqueued?: () => void;
     writeModeSwitch: WriteModeSwitchPort;
   },
 ) {
@@ -116,6 +117,7 @@ export function createRuntimeDelivery(
       workContext: work.workContext,
       notices,
       activeLeafTurnId: thread.activeLeafTurnId,
+      thread,
     };
     const selection: DeliverySelection | DeliveryBoundarySelection =
       at === "run_start"
@@ -124,18 +126,22 @@ export function createRuntimeDelivery(
     return { selection, pendingBatch, work, eligibilityKey };
   }
   async function eligiblePending(threadId: ThreadId) {
-    const [pendingBatch, projection] = await Promise.all([
-      inbox.selectPending(threadId),
-      inbox.readPendingProjection(threadId),
-    ]);
+    const projection = await inbox.readPendingProjection(threadId);
+    const pendingBatch = projection.messages;
     const boundIds = new Set(projection.run?.messageIds ?? []);
     const continuation = pendingBatch.find(isAskResolved);
-    const openAsk = continuation ? null : await deps.repos.asks.findOpenByThread(threadId);
+    const hasOpenAsk = continuation
+      ? false
+      : (projection.hasOpenAsk ?? (await deps.repos.asks.findOpenByThread(threadId)) !== null);
     return {
       pendingBatch,
       boundIds,
-      eligibilityKey: continuation ? `continuation:${continuation.id}` : openAsk ? "open" : "free",
-      eligible: openAsk
+      eligibilityKey: continuation
+        ? `continuation:${continuation.id}`
+        : hasOpenAsk
+          ? "open"
+          : "free",
+      eligible: hasOpenAsk
         ? []
         : continuation
           ? pendingBatch.filter((row) => row.id === continuation.id || !boundIds.has(row.id))
@@ -145,17 +151,19 @@ export function createRuntimeDelivery(
   async function selectionStillCurrent(
     threadId: ThreadId,
     selected: SelectedDelivery<DeliverySelectionFields>,
-  ) {
+  ): Promise<{ current: boolean; thread: Thread }> {
     const [eligibility, thread] = await Promise.all([
       eligiblePending(threadId),
       deps.repos.threads.findById(threadId),
     ]);
     if (!thread) throw new Error(`Thread not found: ${threadId}`);
-    return (
-      thread.activeLeafTurnId === selected.selection.activeLeafTurnId &&
-      sameInboxBatch(eligibility.pendingBatch, selected.pendingBatch) &&
-      eligibility.eligibilityKey === selected.eligibilityKey
-    );
+    return {
+      thread,
+      current:
+        thread.activeLeafTurnId === selected.selection.activeLeafTurnId &&
+        sameInboxBatch(eligibility.pendingBatch, selected.pendingBatch) &&
+        eligibility.eligibilityKey === selected.eligibilityKey,
+    };
   }
 
   async function prepareAndCommit<
@@ -171,7 +179,7 @@ export function createRuntimeDelivery(
       work: Awaited<ReturnType<typeof workBatch>>,
     ) => Promise<TPrepared>;
     hasPreparationFailure: (prepared: TPrepared) => boolean;
-    preparedStillCurrent?: (prepared: TPrepared) => Promise<boolean>;
+    preparedStillCurrent?: (prepared: TPrepared, currentThread: Thread) => Promise<boolean>;
     commit: (
       selection: TSelection,
       work: Awaited<ReturnType<typeof workBatch>>,
@@ -192,9 +200,11 @@ export function createRuntimeDelivery(
         input.signal?.throwIfAborted();
         const result = await threadLock.withThreadLock(threadId, async () => {
           input.signal?.throwIfAborted();
+          const check = await selectionStillCurrent(threadId, selected);
           if (
-            !(await selectionStillCurrent(threadId, selected)) ||
-            (input.preparedStillCurrent && !(await input.preparedStillCurrent(prepared)))
+            !check.current ||
+            (input.preparedStillCurrent &&
+              !(await input.preparedStillCurrent(prepared, check.thread)))
           )
             return { retry: true as const };
           return { retry: false as const, value: await commitSelected(selected, prepared) };
@@ -345,7 +355,7 @@ export function createRuntimeDelivery(
     });
     await ack(threadId, [control.id]);
   }
-  const threadChanged = workContextRefreshPublisher(inbox);
+  const threadChanged = workContextRefreshPublisher(inbox, deps.onWorkNoticeEnqueued);
   type PreparedAdoption<TCurrent> = {
     kind: "adopt";
     batch: InboxMessage[];
@@ -762,8 +772,10 @@ export function createRuntimeDelivery(
       select: (lockHeld) => selectRunStart(lease.threadId, input.retryOf, lockHeld),
       signal: input.signal,
       prepare: input.prepare,
-      preparedStillCurrent: async (prepared) =>
-        !prepared || "retire" in prepared || ((await prepared.setupStillCurrent?.()) ?? true),
+      preparedStillCurrent: async (prepared, currentThread) =>
+        !prepared ||
+        "retire" in prepared ||
+        ((await prepared.setupStillCurrent?.(currentThread)) ?? true),
       hasPreparationFailure: (prepared) =>
         !prepared || "retire" in prepared || prepared.preparationFailure !== undefined,
       commit: async (selection, work, prepared) => {

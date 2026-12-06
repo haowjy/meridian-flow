@@ -1,3 +1,4 @@
+import type { DocumentId } from "@meridian/contracts/runtime";
 import type { Database } from "@meridian/database";
 import { documentSnapshots, drafts, type StoredFrontiers } from "@meridian/database/schema";
 import {
@@ -27,6 +28,7 @@ import {
 } from "../../../shared/drizzle-transaction.js";
 import { confirmScopedEdits } from "../../../shared/edit-confirmation.js";
 import { testHook } from "../../../shared/test-hooks.js";
+import { invalidateToolReadCacheTree } from "../../../shared/tool-read-cache.js";
 import { namesOfWriteKeys } from "../../../shared/write-keys.js";
 import type { FileAccessChanges } from "../../file-policy/index.js";
 import type { LinkAheadRegistry } from "../ports/link-ahead-registry.js";
@@ -93,6 +95,7 @@ export function createDrizzleTreeListStore(deps: {
   arrivals: Pick<LinkAheadRegistry, "settleArrivals" | "settleDraftChanges">;
   recountAtCommit?: (projectId: string, owners: OwnerIds) => void;
   liveChangedUnder?: (draftIds: readonly string[]) => void;
+  onDocumentLocationsChanged?: (documentIds: readonly DocumentId[]) => void;
   fileAccessChanges?: Pick<FileAccessChanges, "publish">;
 }): PgTreeListStore {
   const { db } = deps;
@@ -228,8 +231,15 @@ export function createDrizzleTreeListStore(deps: {
     // Delivered at the commit, to every instance: a room on another process catches up from it.
     await tx.execute(sql`select pg_notify(${CHANNEL}, ${listId})`);
     await testHook("treeList.afterAppend");
-    const { changedDrafts, draftLinkChanges, liveChangedUnder, reassigned, arrivals } =
-      await syncRows(tx, list, listId, copy.doc, created);
+    const {
+      changedDrafts,
+      draftLinkChanges,
+      liveChangedUnder,
+      reassigned,
+      arrivals,
+      movedDocuments,
+    } = await syncRows(tx, list, listId, copy.doc, created);
+    invalidateToolReadCacheTree();
     if (changedDrafts.length > 0) {
       const named = draftOwnerSql();
       const owners = await tx
@@ -260,6 +270,7 @@ export function createDrizzleTreeListStore(deps: {
     runAfterDrizzleCommit(async () => {
       if (copy.pending === owner) copy.pending = null;
       await testHook("treeList.afterCommit");
+      if (movedDocuments.length > 0) deps.onDocumentLocationsChanged?.(movedDocuments);
       for (const listener of listeners) listener(committed);
     });
     return committed;

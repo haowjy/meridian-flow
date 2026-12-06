@@ -2,10 +2,10 @@ import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import net from "node:net";
 import path from "node:path";
-import type { DevPorts } from "./dev-ports";
-import { unpublishFromTailnet } from "./dev-tailscale";
+import type { DevPorts } from "./dev-ports.ts";
+import { unpublishFromTailnet } from "./dev-tailscale.ts";
 
-export type ClientBuild = "development" | "production";
+export type ClientBuild = "development" | "production" | "none";
 
 export interface ProcessRef {
   pid: number;
@@ -102,7 +102,7 @@ export function requireRunningStack(checkout: string): DevStackState {
 // Routes go before the record, which is the only thing that names them. When Tailscale doesn't answer, this throws with the record kept, so the next stop or start tries again
 export function retireStack(
   checkout: string,
-  stack: Pick<DevStackState, "pid" | "tailnetHost" | "ports" | "www">,
+  stack: Pick<DevStackState, "pid" | "tailnetHost" | "ports" | "clientBuild" | "www">,
 ): void {
   if (stack.tailnetHost) {
     try {
@@ -118,8 +118,13 @@ export function retireStack(
   }
 }
 
-export function browserPorts(stack: Pick<DevStackState, "ports" | "www">): number[] {
-  return [stack.ports.app, ...(stack.www ? [stack.ports.www] : [])];
+export function browserPorts(
+  stack: Pick<DevStackState, "ports" | "clientBuild" | "www">,
+): number[] {
+  return [
+    ...(stack.clientBuild === "none" ? [] : [stack.ports.app]),
+    ...(stack.www ? [stack.ports.www] : []),
+  ];
 }
 
 function parseCpuCentiseconds(time: string): number {

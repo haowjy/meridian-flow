@@ -51,6 +51,7 @@ export async function readThreadActivity(
   threadId: ThreadId,
 ): Promise<ThreadActivity> {
   const children = await deps.threads.listChildren(threadId);
+  if (children.length === 0) return { children: [] };
   const childIds = children.map((child) => child.id as ThreadId);
   const [leases, runs] = await Promise.all([
     deps.statusReader.readMany(childIds),

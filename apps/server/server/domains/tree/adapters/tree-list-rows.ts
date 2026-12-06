@@ -243,7 +243,12 @@ async function writeLive(
   next: Map<string, ProjectedRow>,
   trash: ReadonlyMap<string, { record: string; by: string | null }>,
   made: ReadonlySet<string>,
-): Promise<{ changed: string[]; reassigned: string[]; arrivals: DocumentId[] }> {
+): Promise<{
+  changed: string[];
+  reassigned: string[];
+  arrivals: DocumentId[];
+  movedDocuments: DocumentId[];
+}> {
   await dropUnowned(tx, listId, prev, next);
   const trashed = (id: string) => (next.get(id)?.deleted ? (trash.get(id) ?? null) : null);
   const trashOf = (id: string) => trashed(id)?.record ?? null;
@@ -252,7 +257,7 @@ async function writeLive(
     (id) => prev.has(id) && (prev.get(id)?.trashRecord ?? null) !== trashOf(id),
   );
   if (upserts.length === 0 && gone.length === 0 && retrashed.length === 0)
-    return { changed: [], reassigned: [], arrivals: [] };
+    return { changed: [], reassigned: [], arrivals: [], movedDocuments: [] };
 
   const was = addressReader(prev);
   const now = addressReader(next);
@@ -338,7 +343,11 @@ async function writeLive(
   const reassigned = [...next].flatMap(([id, row]) =>
     row.kind === "document" && !prev.has(id) && !made.has(id) ? [id] : [],
   );
-  return { changed: [...changed.keys(), ...gone], reassigned, arrivals };
+  const movedDocuments = bumped.filter((id) => {
+    const row = next.get(id);
+    return row?.kind === "document" && !row.deleted;
+  }) as DocumentId[];
+  return { changed: [...changed.keys(), ...gone], reassigned, arrivals, movedDocuments };
 }
 
 async function writeDraft(
@@ -429,6 +438,7 @@ export async function syncRows(
   liveChangedUnder: string[];
   reassigned: string[];
   arrivals: DocumentId[];
+  movedDocuments: DocumentId[];
 }> {
   const tx = currentDrizzleDb(db as Database);
   const live = replayView(doc, LIVE);
@@ -477,7 +487,7 @@ export async function syncRows(
       : [];
   const actors = new Map(records.map((record) => [record.id, record.actor]));
   const previousLive = await loadLive(tx, listId);
-  const { changed, reassigned, arrivals } = await writeLive(
+  const { changed, reassigned, arrivals, movedDocuments } = await writeLive(
     tx,
     listId,
     previousLive,
@@ -555,6 +565,7 @@ export async function syncRows(
     liveChangedUnder,
     reassigned,
     arrivals,
+    movedDocuments,
   };
 }
 

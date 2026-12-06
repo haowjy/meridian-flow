@@ -79,7 +79,7 @@ step needs that path clear. Bash isn't a document command: its flushes are.
 
 Stub commands answer missing programs (Python, Node, git, network and
 browser-excluded tools) in Flow's words with exit 127 so card and model match.
-`patches/just-bash@3.6.1.patch` fixes one thing in `dist/bundle/browser.js`, the
+`patches/just-bash@3.6.2.patch` fixes one thing in `dist/bundle/browser.js`, the
 only file Flow loads: `EACCES`, `EPERM` and `EROFS` on a redirect become shell
 errors instead of exceptions that drop earlier output. Drop it once upstream
 ships the fix ([#2171](https://github.com/haowjy/meridian-flow/issues/2171));

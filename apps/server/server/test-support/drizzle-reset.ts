@@ -189,10 +189,8 @@ export async function deleteDrizzleRows(db: Database, tables: readonly unknown[]
       );
     }
 
-    const lockOrder = tableOrder.map((table) => table.qualifiedName).sort(compareTableNames);
-    await transaction.execute(
-      sql.raw(`LOCK TABLE ${lockOrder.join(", ")} IN ACCESS EXCLUSIVE MODE`),
-    );
+    // Take no table lock: ACCESS EXCLUSIVE deadlocks (40P01) against a straggling reader that holds
+    // AccessShareLock in another order, while DELETE's RowExclusiveLock never blocks readers.
     await transaction.execute(sql`SET CONSTRAINTS ALL DEFERRED`);
     const deletes = tableOrder
       .filter(

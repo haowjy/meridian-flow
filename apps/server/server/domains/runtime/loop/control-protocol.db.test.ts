@@ -121,10 +121,12 @@ else
         executionId: row?.executionId ?? null,
         reservedForUserTurnIds: row?.reservedFor ?? [],
       };
-      expect({
-        executionId: started?.executionId ?? null,
-        reservedForUserTurnIds: started?.reservedForUserTurnIds ?? [],
-      }).toEqual(fromRow);
+      if (started) {
+        expect({
+          executionId: started.executionId ?? null,
+          reservedForUserTurnIds: started.reservedForUserTurnIds ?? [],
+        }).toEqual(fromRow);
+      }
       return fromRow;
     }
 

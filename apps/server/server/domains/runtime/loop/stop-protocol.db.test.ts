@@ -427,35 +427,6 @@ else
       expect(rig.gateway.requests).toHaveLength(0);
     });
 
-    it("row 23: an expired heartbeat does not refuse the press, and the live holder cancels", async () => {
-      const gateway = pausedGateway();
-      const rig = await rigWith({ gateway });
-      const { run, done } = await heldReply(rig, "M1");
-      await db
-        .update(schema.threadRunLeases)
-        .set({ expiresAt: new Date(Date.now() - 60_000) })
-        .where(eq(schema.threadRunLeases.threadId, rig.threadId));
-
-      const response = await press(rig, {}, true);
-      expect(response.cancelledExecutionId).toBe(run.executionId);
-      expect((await leaseRow(rig))?.cancelRequested).toBe(true);
-      expect((await rig.runClaim.read(rig.threadId as never)).kind).not.toBe("awake");
-      const held = await leaseRow(rig);
-      expect(
-        await rig.runClaim.renew({
-          threadId: rig.threadId as never,
-          executionId: run.executionId as never,
-          holderId: held?.holderId as never,
-        }),
-      ).toBe(true);
-      expect(await rig.runClaim.read(rig.threadId as never)).toMatchObject({
-        kind: "awake",
-        cancelRequested: true,
-      });
-      gateway.release(1);
-      expect(await done).toMatchObject({ status: "cancelled" });
-    });
-
     it("row 24: a dead holder's reply keeps its message and the press hands the waiting one back, then repair settles", async () => {
       const rig = await rigWith();
       const m1 = (await rig.send(rig.threadId, "M1")).userTurnId;
@@ -983,5 +954,53 @@ else
         priceSource: "unknown",
         pricingSnapshot: { usageMeteringStatus: "missing_usage" },
       });
+    });
+
+    it("remote Stop on an expired lease before dispatch cancels without calling the gateway (p2315)", async () => {
+      const rig = await rigWith();
+      const run = await rig.orchestrator.prepare({ threadId: rig.threadId, userText: "M1" });
+      await db
+        .update(schema.threadRunLeases)
+        .set({ expiresAt: new Date(Date.now() - 60_000) })
+        .where(eq(schema.threadRunLeases.threadId, rig.threadId));
+
+      const response = await press(rig, {}, true);
+      expect(response.cancelledExecutionId).toBe(run.executionId);
+      expect((await leaseRow(rig))?.cancelRequested).toBe(true);
+      expect((await rig.runClaim.read(rig.threadId as never)).kind).toBe("asleep");
+
+      expect(await run.execute()).toMatchObject({ status: "cancelled" });
+      await processDetachedWork.drain();
+      expect(rig.gateway.requests).toHaveLength(0);
+    });
+
+    it("cancelExecution and requestCancel flag an expired-but-owned lease before dispatch", async () => {
+      const { createDrizzleRunClaim } = await import("../adapters/drizzle-run-claim.js");
+      const rig = await rigWith();
+      const run = await rig.orchestrator.prepare({ threadId: rig.threadId, userText: "M1" });
+      await db
+        .update(schema.threadRunLeases)
+        .set({ expiresAt: new Date(Date.now() - 60_000) })
+        .where(eq(schema.threadRunLeases.threadId, rig.threadId));
+
+      const remote = createDrizzleRunClaim(db, { holderId: "remote-controller" });
+      expect(await remote.cancelExecution(rig.threadId as never, run.executionTurnId)).toBe(true);
+      expect((await leaseRow(rig))?.cancelRequested).toBe(true);
+
+      expect(await run.execute()).toMatchObject({ status: "cancelled" });
+      await processDetachedWork.drain();
+      expect(rig.gateway.requests).toHaveLength(0);
+
+      // Also verify lineage requestCancel flags an expired lease before dispatch.
+      const run2 = await rig.orchestrator.prepare({ threadId: rig.threadId, userText: "M2" });
+      await db
+        .update(schema.threadRunLeases)
+        .set({ expiresAt: new Date(Date.now() - 60_000) })
+        .where(eq(schema.threadRunLeases.threadId, rig.threadId));
+      await remote.requestCancel([rig.threadId as never]);
+      expect((await leaseRow(rig))?.cancelRequested).toBe(true);
+      expect(await run2.execute()).toMatchObject({ status: "cancelled" });
+      await processDetachedWork.drain();
+      expect(rig.gateway.requests).toHaveLength(0);
     });
   });

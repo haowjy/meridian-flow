@@ -72,8 +72,6 @@ export async function prepareLoop(
   });
   let reservedTurnId: TurnId | undefined;
   const userTurn = await deps.delivery.withThreadLock(input.threadId, async (producer) => {
-    const thread = await deps.repos.threads.findById(input.threadId);
-    if (!thread) throw new Error(`Thread not found: ${input.threadId}`);
     return persistWriterTurn({
       persistence: deps,
       threadId: input.threadId,
@@ -130,7 +128,7 @@ async function runDrainTurn(
     signal: input.signal,
     retryOf: input.retryOf,
     async prepare(selection) {
-      const setupThread = await deps.repos.threads.findById(input.threadId);
+      const setupThread = selection.thread ?? (await deps.repos.threads.findById(input.threadId));
       if (!setupThread) throw new Error(`Thread not found: ${input.threadId}`);
       const batch = selection.batch;
       const control = selection.next.kind === "control" ? selection.next.control : null;
@@ -356,9 +354,11 @@ async function runDrainTurn(
         ...(preparationError === null ? {} : { preparationFailure: preparationError }),
         events,
         expectedForgetting: forgetting,
-        setupStillCurrent: async () => {
+        setupStillCurrent: async (currentThread) => {
           const [current, binding] = await Promise.all([
-            deps.repos.threads.findById(input.threadId),
+            currentThread
+              ? Promise.resolve(currentThread)
+              : deps.repos.threads.findById(input.threadId),
             deps.agentRevisions.readThreadBinding(input.threadId),
           ]);
           return (

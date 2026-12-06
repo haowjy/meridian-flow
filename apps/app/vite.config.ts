@@ -9,7 +9,6 @@ import { defineConfig, loadEnv } from "vite";
 import { resolveReleaseId } from "../../tools/release/release-id.mjs";
 
 import { apiHttpDevProxyPlugin } from "./dev/api-http-dev-proxy-plugin";
-import { linguiMacroBabelPlugin } from "./dev/vite-plugins";
 import { readOptionalEnvString } from "./src/core/env";
 import { APP_SSR_NO_EXTERNAL } from "./src/server/ssr-no-external";
 
@@ -72,7 +71,6 @@ export default defineConfig(({ command, mode, isPreview }) => {
         },
       },
       ...(apiDevOrigin ? [apiHttpDevProxyPlugin(apiDevOrigin)] : []),
-      linguiMacroBabelPlugin(),
       tailwindcss(),
       tanstackStart({
         router: {
@@ -80,7 +78,12 @@ export default defineConfig(({ command, mode, isPreview }) => {
         },
       }),
       viteReact(),
-      lingui({ configPath: linguiConfigPath, failOnCompileError: true }),
+      lingui({
+        configPath: linguiConfigPath,
+        failOnCompileError: true,
+        // Keep the source text in production: English and untranslated strings render from it
+        macroTransform: { macro: { descriptorFields: "message" } },
+      }),
       ...(process.env.VITEST ? [] : [nitro()]),
     ],
     environments: {

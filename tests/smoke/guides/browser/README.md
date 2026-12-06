@@ -1,8 +1,8 @@
 # Browser smoke runbooks
 
-Manual/agent-executed e2e playbooks for the Meridian Flow dev stack.
-They complement automated Playwright specs and are useful when an agent needs to
-verify real browser behavior, console output, WebSocket state, and database rows.
+Manual/agent-executed browser smoke playbooks for the Meridian Flow dev stack,
+useful when an agent needs to verify real browser behavior, console output,
+WebSocket state, and database rows.
 
 ## Shared setup
 

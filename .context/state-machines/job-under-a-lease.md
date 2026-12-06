@@ -2,6 +2,7 @@
 
 ## Start here
 
+- [run lease Quint model](../../apps/server/server/domains/runtime/spec/run-lease.qnt) (checked by `pnpm check:specs`; re-approve after reviewing transitions with `pnpm spec:approve run-lease`)
 - [run claim and expiry](../../apps/server/server/domains/runtime/adapters/drizzle-run-claim.ts)
 - [import claims and retries](../../apps/server/server/domains/import/adapters/drizzle-organize-queue.ts)
 - [import reveal and settlement](../../apps/server/server/domains/import/domain/organize/organizer.ts)

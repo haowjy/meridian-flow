@@ -1,16 +1,24 @@
 #!/usr/bin/env bash
-# Waits until the environment behind the public origin runs the release SHA and answers the routes the ingress
-# exists to serve with the statuses a working release gives. Fails with the missing input or the failing check.
+# Waits until the environment behind the public origin runs each service's expected release SHA and answers
+# the routes the ingress exists to serve with the statuses a working release gives.
 #   SMOKE_URL            public origin (the Cloudflare hostname), required
 #   SMOKE_WWW_URL        landing site origin (its own Cloudflare hostname), required
-#   SMOKE_RELEASE        release id app, server and landing must report, required
+#   SMOKE_RELEASE        default release id when per-service vars are unset
+#   SMOKE_APP_RELEASE    release id app must report (defaults to SMOKE_RELEASE)
+#   SMOKE_SERVER_RELEASE release id server must report (defaults to SMOKE_RELEASE)
+#   SMOKE_WWW_RELEASE    release id landing must report (defaults to SMOKE_RELEASE)
 #   CF_ACCESS_CLIENT_ID / CF_ACCESS_CLIENT_SECRET   Cloudflare Access service token; required when CI is set
 #   SMOKE_TIMEOUT_SECONDS  default 600
 set -euo pipefail
 
 : "${SMOKE_URL:?SMOKE_URL is not set: the public origin of the environment, e.g. https://staging.example.com}"
 : "${SMOKE_WWW_URL:?SMOKE_WWW_URL is not set: the public origin of the landing site, e.g. https://www-staging.example.com}"
-: "${SMOKE_RELEASE:?SMOKE_RELEASE is not set: the release id the deploy built}"
+app_release="${SMOKE_APP_RELEASE:-${SMOKE_RELEASE:-}}"
+server_release="${SMOKE_SERVER_RELEASE:-${SMOKE_RELEASE:-}}"
+www_release="${SMOKE_WWW_RELEASE:-${SMOKE_RELEASE:-}}"
+: "${app_release:?Set SMOKE_APP_RELEASE or SMOKE_RELEASE}"
+: "${server_release:?Set SMOKE_SERVER_RELEASE or SMOKE_RELEASE}"
+: "${www_release:?Set SMOKE_WWW_RELEASE or SMOKE_RELEASE}"
 url="${SMOKE_URL%/}"
 www_url="${SMOKE_WWW_URL%/}"
 timeout="${SMOKE_TIMEOUT_SECONDS:-600}"
@@ -44,13 +52,13 @@ deadline=$((SECONDS + timeout))
 while true; do
   probe_app
   probe_server
-  if [[ "$app_status" == 200 && "$app" == "$SMOKE_RELEASE" && "$server_status" == 401 && "$server" == "$SMOKE_RELEASE" ]]; then break; fi
+  if [[ "$app_status" == 200 && "$app" == "$app_release" && "$server_status" == 401 && "$server" == "$server_release" ]]; then break; fi
   if ((SECONDS >= deadline)); then
-    fail "${url} did not answer as release ${SMOKE_RELEASE} within ${timeout}s (app /healthz: status ${app_status:-000}, release '${app:-none}'; server /api/models: status ${server_status:-000}, release '${server:-none}'; wanted 200 and 401). Check the deploys in Railway and that Cloudflare Access lets the service token in."
+    fail "${url} did not answer as expected releases within ${timeout}s (app /healthz: status ${app_status:-000}, release '${app:-none}', want '${app_release}'; server /api/models: status ${server_status:-000}, release '${server:-none}', want '${server_release}'; wanted statuses 200 and 401). Check the deploys in Railway and that Cloudflare Access lets the service token in."
   fi
   sleep 10
 done
-echo "app and server answer as release ${SMOKE_RELEASE}"
+echo "app (${app_release}) and server (${server_release}) answer as expected"
 
 # A websocket upgrade must reach the server and complete: the key is 16 random bytes, base64 encoded.
 # The app would answer 404 and a blocked path 403.
@@ -68,14 +76,14 @@ while true; do
   landing="$(fetch -w '\n%{http_code}' "${www_url}/")"
   landing_status="${landing##*$'\n'}"
   if [[ "$landing_status" == 200 &&
-    "$landing" == *"<meta name=\"meridian-release\" content=\"${SMOKE_RELEASE}\""* &&
+    "$landing" == *"<meta name=\"meridian-release\" content=\"${www_release}\""* &&
     "$landing" == *"action=\"${url}/signup\""* ]]; then break; fi
   if ((SECONDS >= deadline)); then
-    fail "${www_url}/ did not serve release ${SMOKE_RELEASE} with a signup form for ${url}/signup within ${timeout}s (status ${landing_status:-000}). Check the Pages deploy, STAGING_URL and Cloudflare Access."
+    fail "${www_url}/ did not serve release ${www_release} with a signup form for ${url}/signup within ${timeout}s (status ${landing_status:-000}). Check the Pages deploy, STAGING_URL and Cloudflare Access."
   fi
   sleep 5
 done
-echo "${www_url}/ serves release ${SMOKE_RELEASE} and links to ${url}/signup"
+echo "${www_url}/ serves release ${www_release} and links to ${url}/signup"
 
 if [[ -n "${CF_ACCESS_CLIENT_ID:-}" ]]; then
   # Without a Meridian session, the app sends / through logout to clear local state.

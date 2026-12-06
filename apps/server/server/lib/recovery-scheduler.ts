@@ -46,12 +46,14 @@ export function startRecoveryScheduler(lanes: readonly RecoveryLane[], eventSink
       const started = Date.now();
       try {
         const count = await lane.run(abort.signal);
-        emitEvent(eventSink, {
-          level: "info",
-          source: `recovery.${lane.name}`,
-          name: "pass.completed",
-          payload: { durationMs: Date.now() - started, count },
-        });
+        if (count > 0) {
+          emitEvent(eventSink, {
+            level: "info",
+            source: `recovery.${lane.name}`,
+            name: "pass.completed",
+            payload: { durationMs: Date.now() - started, count },
+          });
+        }
       } catch (cause) {
         emitEvent(eventSink, {
           level: "error",

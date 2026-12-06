@@ -413,16 +413,15 @@ export const turns = pgTable(
   ],
 );
 
-export const promptBakes = pgTable(
-  "prompt_bakes",
+export const promptBakeContents = pgTable(
+  "prompt_bake_contents",
   {
-    id: idColumn<PromptBakeId>(),
-    ownerThreadId: uuid("owner_thread_id")
-      .$type<ThreadId>()
+    accountId: uuid("account_id")
+      .$type<UserId>()
       .notNull()
-      .references((): PgColumn => threads.id, { onDelete: "cascade" }),
-    workBinding: jsonb("work_binding").$type<ThreadWorkBinding>(),
-    composedSystemPrompt: text("composed_system_prompt").notNull(),
+      .references(() => users.id, { onDelete: "cascade" }),
+    hash: text("hash").notNull(),
+    staticSystemPrompt: text("static_system_prompt").notNull(),
     agent: jsonb("agent").$type<PromptBakeAgent>(),
     bakedSkillSlugs: jsonb("baked_skill_slugs").$type<string[]>().notNull(),
     bakedTools: jsonb("baked_tools").notNull(),
@@ -431,10 +430,35 @@ export const promptBakes = pgTable(
       .$type<McpBakedConnection[]>()
       .notNull()
       .default([]),
+    createdAt: createdAt(),
+  },
+  (table) => [primaryKey({ columns: [table.accountId, table.hash] })],
+);
+
+export const promptBakes = pgTable(
+  "prompt_bakes",
+  {
+    id: idColumn<PromptBakeId>(),
+    ownerThreadId: uuid("owner_thread_id")
+      .$type<ThreadId>()
+      .notNull()
+      .references((): PgColumn => threads.id, { onDelete: "cascade" }),
+    accountId: uuid("account_id").$type<UserId>().notNull(),
+    contentBlobHash: text("content_blob_hash").notNull(),
+    dynamicSystemPrompt: text("dynamic_system_prompt"),
+    workBinding: jsonb("work_binding").$type<ThreadWorkBinding>(),
     contentHash: text("content_hash").notNull(),
     createdAt: createdAt(),
   },
-  (table) => [index("prompt_bakes_owner_created").on(table.ownerThreadId, table.createdAt)],
+  (table) => [
+    foreignKey({
+      columns: [table.accountId, table.contentBlobHash],
+      foreignColumns: [promptBakeContents.accountId, promptBakeContents.hash],
+      name: "prompt_bakes_content_blob_fk",
+    }).onDelete("no action"),
+    index("prompt_bakes_owner_created").on(table.ownerThreadId, table.createdAt),
+    index("prompt_bakes_account_blob_hash").on(table.accountId, table.contentBlobHash),
+  ],
 );
 
 export const modelResponses = pgTable(

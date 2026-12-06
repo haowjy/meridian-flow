@@ -1,5 +1,12 @@
-import type { Block, JsonValue, ThreadSnapshotResponse, Turn } from "@meridian/contracts/protocol";
+import type {
+  Block,
+  JsonValue,
+  ModelResponse,
+  ThreadSnapshotResponse,
+  Turn,
+} from "@meridian/contracts/protocol";
 import type { ThreadId } from "@meridian/contracts/runtime";
+import type { Thread } from "@meridian/contracts/threads";
 import { threadAsk } from "./domain/ask.js";
 import { readThreadActivity } from "./domain/thread-activity.js";
 import type {
@@ -55,14 +62,113 @@ function groupBy<T, K>(items: T[], keyFor: (item: T) => K): Map<K, T[]> {
   return groups;
 }
 
+function sumThreadUsage(
+  responses: readonly ModelResponse[],
+): ThreadSnapshotResponse["threadUsage"] {
+  let inputTokens = 0;
+  let cacheReportedInputTokens = 0;
+  let cacheReportedCalls = 0;
+  let cacheReadTokens = 0;
+  let cacheWriteTokens = 0;
+  let outputTokens = 0;
+  let cacheResets = 0;
+  for (const response of responses) {
+    inputTokens += response.inputTokens ?? 0;
+    if (response.cacheReadTokens !== null && response.cacheReadTokens !== undefined) {
+      cacheReportedInputTokens += response.inputTokens ?? 0;
+      cacheReportedCalls += 1;
+      cacheReadTokens += response.cacheReadTokens;
+    }
+    cacheWriteTokens += response.cacheWriteTokens ?? 0;
+    outputTokens += response.outputTokens ?? 0;
+    if (response.cacheReset) cacheResets += 1;
+  }
+  return {
+    inputTokens,
+    cacheReadTokens,
+    cacheReportedInputTokens,
+    cacheReportedCalls,
+    cacheWriteTokens,
+    outputTokens,
+    cacheResets,
+  };
+}
+
+function hasOpenAskOnActiveLineage(
+  turns: readonly { id: string; prevTurnId?: string | null; role: string; status: string }[],
+  activeLeafTurnId: string | null,
+): boolean {
+  if (!activeLeafTurnId) return false;
+  const byId = new Map(turns.map((turn) => [turn.id, turn]));
+  let currentId: string | null = activeLeafTurnId;
+  let depth = 0;
+  while (currentId && depth < 10_000) {
+    const turn = byId.get(currentId);
+    if (!turn) return false;
+    if (turn.role === "assistant") return turn.status === "awaiting_answer";
+    currentId = turn.prevTurnId ?? null;
+    depth += 1;
+  }
+  return false;
+}
+
+function latestMeteredResponse(
+  turns: readonly { id: string; role: string; position: number }[],
+  responses: readonly ModelResponse[],
+): { model: string; provider: string; startedAtMs: number } | null {
+  const assistantPositions = new Map<string, number>();
+  for (const turn of turns) {
+    if (turn.role === "assistant") assistantPositions.set(turn.id, turn.position);
+  }
+  let best: {
+    position: number;
+    sequence: number;
+    model: string;
+    provider: string;
+    startedAtMs: number;
+  } | null = null;
+  for (const response of responses) {
+    const position = assistantPositions.get(response.turnId);
+    if (position === undefined) continue;
+    if ((response.inputTokens ?? 0) <= 0 && (response.outputTokens ?? 0) <= 0) continue;
+    if (
+      best &&
+      (position < best.position ||
+        (position === best.position && response.sequence <= best.sequence))
+    ) {
+      continue;
+    }
+    if (!response.requestStartedAt) {
+      best = {
+        position,
+        sequence: response.sequence,
+        model: response.model,
+        provider: response.provider,
+        startedAtMs: Number.NaN,
+      };
+      continue;
+    }
+    best = {
+      position,
+      sequence: response.sequence,
+      model: response.model,
+      provider: response.provider,
+      startedAtMs: new Date(response.requestStartedAt).getTime(),
+    };
+  }
+  if (!best || !Number.isFinite(best.startedAtMs)) return null;
+  return { model: best.model, provider: best.provider, startedAtMs: best.startedAtMs };
+}
+
 export async function buildThreadSnapshot(
   repos: ThreadSnapshotRepositories,
   hub: Pick<ThreadEventHub, "headSeq" | "readModelProjectionWatermark">,
   statusReader: ThreadStatusReader & ThreadRunStateReader,
   threadId: ThreadId,
+  knownThread?: Thread,
 ): Promise<ThreadSnapshotResponse> {
   return repos.readSnapshot(async () => {
-    const thread = await repos.threads.findById(threadId);
+    const thread = knownThread ?? (await repos.threads.findById(threadId));
     if (!thread) {
       throw new Error(`Thread not found: ${threadId}`);
     }
@@ -91,9 +197,7 @@ export async function buildThreadSnapshot(
       projectionWatermark,
       activity,
       runState,
-      threadUsage,
       status,
-      chatState,
     ] = await Promise.all([
       hub.headSeq(threadId),
       turnGraph(repos.turns).listByThread(threadId),
@@ -107,9 +211,7 @@ export async function buildThreadSnapshot(
         threadId,
       ),
       statusReader.readRunState(threadId),
-      repos.modelResponses.sumUsageByThread(threadId),
       statusReader.read(threadId),
-      repos.chatStates.read(threadId),
     ]);
     // Expose handedBackIds if a snapshot hides turns any other way; absence means hand-back to messageFate
     const turns = graph.filter((turn) => !handedBack.has(turn.id));
@@ -129,9 +231,21 @@ export async function buildThreadSnapshot(
       }),
     );
 
+    const threadUsage = sumThreadUsage(responses);
     const nextSeq = (headSeq + 1n).toString();
     const resumeAfterSeq = projectionWatermark.toString();
-    const threadAsks = await repos.asks.listByTurnIds(threadTurns.map((turn) => turn.id));
+    const [threadAsks, chatState] = await Promise.all([
+      repos.asks.listByTurnIds(threadTurns.map((turn) => turn.id)),
+      repos.chatStates.readForSnapshot({
+        threadId,
+        kind: thread.kind,
+        hasLease: status.kind === "awake",
+        hasQueuedWork: runState.items.length > 0,
+        hasRunningSubagent: activity.children.some((child) => child.spawnStatus === "running"),
+        hasOpenAsk: hasOpenAskOnActiveLineage(graph, thread.activeLeafTurnId),
+        latestResponse: latestMeteredResponse(graph, responses),
+      }),
+    ]);
 
     return {
       threadId,

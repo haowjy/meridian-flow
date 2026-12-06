@@ -9,10 +9,12 @@ export default defineEventHandler(async (event) => {
   const { userId } = user;
   const threadId = getRouterParam(event, "threadId") ?? "";
 
-  const thread = await requireThreadOwner({ threads: threadRepos.threads }, threadId, userId, {
-    read: true,
-  });
   return serializeTransport(
-    await buildThreadSnapshot(threadRepos, threadEventHub, threadRuntime, thread.id),
+    await threadRepos.readSnapshot(async () => {
+      const thread = await requireThreadOwner({ threads: threadRepos.threads }, threadId, userId, {
+        read: true,
+      });
+      return buildThreadSnapshot(threadRepos, threadEventHub, threadRuntime, thread.id, thread);
+    }),
   );
 });

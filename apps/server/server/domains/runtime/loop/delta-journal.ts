@@ -4,6 +4,8 @@ import { type EventSink, emitEvent } from "../../observability/index.js";
 
 export const MAX_UNJOURNALED_BYTES = 256 * 1024;
 export const MAX_BATCH_EVENTS = 256;
+export const COALESCE_WINDOW_MS = 75;
+export const COALESCE_FLUSH_BYTES = 16 * 1024;
 
 type DeltaEvent = Extract<OrchestratorEvent, { type: "stream.delta" | "tool.output_delta" }>;
 
@@ -76,6 +78,7 @@ export function createDeltaJournal(deps: DeltaJournalDeps) {
   let inFlightBytes = 0;
   let writing = false;
   let sealed = false;
+  let coalesceTimer: ReturnType<typeof setTimeout> | undefined;
   let failure: { cause: unknown } | undefined;
   let writes = 0;
   let rows = 0;
@@ -101,15 +104,47 @@ export function createDeltaJournal(deps: DeltaJournalDeps) {
     fullSince = null;
   }
 
+  function clearCoalesceTimer(): void {
+    if (coalesceTimer === undefined) return;
+    clearTimeout(coalesceTimer);
+    coalesceTimer = undefined;
+  }
+
   function fail(error: unknown): void {
     failure ??= { cause: error };
+    clearCoalesceTimer();
     leaveFull();
     notify(capacityWaiters);
     notify(drainWaiters);
   }
 
+  function shouldFlushNow(): boolean {
+    return (
+      sealed ||
+      drainWaiters.size > 0 ||
+      pendingBytes >= COALESCE_FLUSH_BYTES ||
+      pending.length >= MAX_BATCH_EVENTS
+    );
+  }
+
+  function scheduleWrite(): void {
+    if (writing || failure !== undefined || pending.length === 0) return;
+    if (shouldFlushNow()) {
+      clearCoalesceTimer();
+      startWrite();
+      return;
+    }
+    if (coalesceTimer !== undefined) return;
+    coalesceTimer = setTimeout(() => {
+      coalesceTimer = undefined;
+      startWrite();
+    }, COALESCE_WINDOW_MS);
+    coalesceTimer.unref?.();
+  }
+
   function startWrite(): void {
     if (writing || failure !== undefined || pending.length === 0) return;
+    clearCoalesceTimer();
     const batch = pending.splice(0, MAX_BATCH_EVENTS);
     const batchBytes = batch.reduce((total, event) => total + estimateDeltaEventBytes(event), 0);
     pendingBytes -= batchBytes;
@@ -124,7 +159,7 @@ export function createDeltaJournal(deps: DeltaJournalDeps) {
         writing = false;
         leaveFull();
         notify(capacityWaiters);
-        if (pending.length > 0) startWrite();
+        if (pending.length > 0) scheduleWrite();
         else notify(drainWaiters);
       })
       .catch(fail);
@@ -154,7 +189,7 @@ export function createDeltaJournal(deps: DeltaJournalDeps) {
       pendingBytes += estimateDeltaEventBytes(event);
     }
     peakUnjournaledBytes = Math.max(peakUnjournaledBytes, unjournaledBytes());
-    startWrite();
+    scheduleWrite();
   }
 
   function waitFor(set: Set<() => void>): Promise<void> {
@@ -187,6 +222,8 @@ export function createDeltaJournal(deps: DeltaJournalDeps) {
   function seal(): void {
     if (sealed) return;
     sealed = true;
+    clearCoalesceTimer();
+    startWrite();
     notify(capacityWaiters);
   }
 
@@ -214,6 +251,10 @@ export function createDeltaJournal(deps: DeltaJournalDeps) {
 
   async function flush(): Promise<void> {
     const startedAt = performance.now();
+    if (pending.length > 0) {
+      clearCoalesceTimer();
+      startWrite();
+    }
     while (writing || pending.length > 0) {
       if (failure !== undefined) {
         emitSummary(startedAt);

@@ -1,0 +1,238 @@
+diff --git a/dist/index.cjs b/dist/index.cjs
+index 575f581e69c20a3519798d5e413c4ae32cfab001..7502c50792a512f3d9461c6ff3f41270d2f3ff7b 100644
+--- a/dist/index.cjs
++++ b/dist/index.cjs
+@@ -5213,7 +5213,21 @@ function applyRule(config) {
+ 	}) === null || !tr.steps.length) return false;
+ 	if (inputTransaction) {
+ 		view.dispatch(inputTransaction);
+-		if (!view.state.doc.eq(inputTransaction.doc)) return true;
++		if (!view.state.doc.eq(inputTransaction.doc)) {
++			// Meridian: a filterTransaction hook added steps to the typed text (block ids: the
++			// first keystroke gives an empty document's paragraph its id). Run the rule again on
++			// the text as it landed, as composition end does, instead of dropping it.
++			const { $cursor } = view.state.selection;
++			if ($cursor) run$1({
++				editor,
++				from: $cursor.pos,
++				to: $cursor.pos,
++				text: "",
++				rules: [rule],
++				plugin
++			});
++			return true;
++		}
+ 	}
+ 	(0, _tiptap_pm_history.closeHistory)(tr);
+ 	tr.setMeta("inputRule", true);
+@@ -5500,7 +5514,6 @@ function run(config) {
+ 	});
+ 	return handlers.every((handler) => handler !== null);
+ }
+-let tiptapDragFromOtherEditor = null;
+ const createClipboardPasteEvent = (text) => {
+ 	var _event$clipboardData;
+ 	const event = new ClipboardEvent("paste", { clipboardData: new DataTransfer() });
+@@ -5547,42 +5560,22 @@ function pasteRulesPlugin(props) {
+ 		pasteEvent = typeof ClipboardEvent !== "undefined" ? new ClipboardEvent("paste") : null;
+ 		return tr;
+ 	};
+-	editor.on("destroy", () => {
+-		if (tiptapDragFromOtherEditor === editor) tiptapDragFromOtherEditor = null;
+-	});
+ 	return rules.map((rule) => {
+ 		return new _tiptap_pm_state.Plugin({
+ 			view(view) {
+ 				const handleDragstart = (event) => {
+ 					var _view$dom$parentEleme;
+ 					dragSourceElement = ((_view$dom$parentEleme = view.dom.parentElement) === null || _view$dom$parentEleme === void 0 ? void 0 : _view$dom$parentEleme.contains(event.target)) ? view.dom.parentElement : null;
+-					if (dragSourceElement) tiptapDragFromOtherEditor = editor;
+-				};
+-				const handleDragend = () => {
+-					if (tiptapDragFromOtherEditor) tiptapDragFromOtherEditor = null;
+ 				};
+ 				window.addEventListener("dragstart", handleDragstart);
+-				window.addEventListener("dragend", handleDragend);
+ 				return { destroy() {
+ 					window.removeEventListener("dragstart", handleDragstart);
+-					window.removeEventListener("dragend", handleDragend);
+ 				} };
+ 			},
+ 			props: { handleDOMEvents: {
+ 				drop: (view, event) => {
+ 					isDroppedFromProseMirror = dragSourceElement === view.dom.parentElement;
+ 					dropEvent = event;
+-					if (!isDroppedFromProseMirror) {
+-						const dragFromOtherEditor = tiptapDragFromOtherEditor;
+-						if (dragFromOtherEditor === null || dragFromOtherEditor === void 0 ? void 0 : dragFromOtherEditor.isEditable) setTimeout(() => {
+-							if (dragFromOtherEditor.isDestroyed) return;
+-							const selection = dragFromOtherEditor.state.selection;
+-							if (selection) dragFromOtherEditor.commands.deleteRange({
+-								from: selection.from,
+-								to: selection.to
+-							});
+-						}, 10);
+-					}
+ 					return false;
+ 				},
+ 				paste: (_view, event) => {
+diff --git a/dist/index.js b/dist/index.js
+index b2c42618cdf4e9816e8ff3a824c2cb2aaeedb96e..5935c5894a5353e9f5873f31d579cc7071420a17 100644
+--- a/dist/index.js
++++ b/dist/index.js
+@@ -5201,7 +5201,21 @@ function applyRule(config) {
+ 	}) === null || !tr.steps.length) return false;
+ 	if (inputTransaction) {
+ 		view.dispatch(inputTransaction);
+-		if (!view.state.doc.eq(inputTransaction.doc)) return true;
++		if (!view.state.doc.eq(inputTransaction.doc)) {
++			// Meridian: a filterTransaction hook added steps to the typed text (block ids: the
++			// first keystroke gives an empty document's paragraph its id). Run the rule again on
++			// the text as it landed, as composition end does, instead of dropping it.
++			const { $cursor } = view.state.selection;
++			if ($cursor) run$1({
++				editor,
++				from: $cursor.pos,
++				to: $cursor.pos,
++				text: "",
++				rules: [rule],
++				plugin
++			});
++			return true;
++		}
+ 	}
+ 	closeHistory(tr);
+ 	tr.setMeta("inputRule", true);
+@@ -5488,7 +5502,6 @@ function run(config) {
+ 	});
+ 	return handlers.every((handler) => handler !== null);
+ }
+-let tiptapDragFromOtherEditor = null;
+ const createClipboardPasteEvent = (text) => {
+ 	var _event$clipboardData;
+ 	const event = new ClipboardEvent("paste", { clipboardData: new DataTransfer() });
+@@ -5535,42 +5548,22 @@ function pasteRulesPlugin(props) {
+ 		pasteEvent = typeof ClipboardEvent !== "undefined" ? new ClipboardEvent("paste") : null;
+ 		return tr;
+ 	};
+-	editor.on("destroy", () => {
+-		if (tiptapDragFromOtherEditor === editor) tiptapDragFromOtherEditor = null;
+-	});
+ 	return rules.map((rule) => {
+ 		return new Plugin({
+ 			view(view) {
+ 				const handleDragstart = (event) => {
+ 					var _view$dom$parentEleme;
+ 					dragSourceElement = ((_view$dom$parentEleme = view.dom.parentElement) === null || _view$dom$parentEleme === void 0 ? void 0 : _view$dom$parentEleme.contains(event.target)) ? view.dom.parentElement : null;
+-					if (dragSourceElement) tiptapDragFromOtherEditor = editor;
+-				};
+-				const handleDragend = () => {
+-					if (tiptapDragFromOtherEditor) tiptapDragFromOtherEditor = null;
+ 				};
+ 				window.addEventListener("dragstart", handleDragstart);
+-				window.addEventListener("dragend", handleDragend);
+ 				return { destroy() {
+ 					window.removeEventListener("dragstart", handleDragstart);
+-					window.removeEventListener("dragend", handleDragend);
+ 				} };
+ 			},
+ 			props: { handleDOMEvents: {
+ 				drop: (view, event) => {
+ 					isDroppedFromProseMirror = dragSourceElement === view.dom.parentElement;
+ 					dropEvent = event;
+-					if (!isDroppedFromProseMirror) {
+-						const dragFromOtherEditor = tiptapDragFromOtherEditor;
+-						if (dragFromOtherEditor === null || dragFromOtherEditor === void 0 ? void 0 : dragFromOtherEditor.isEditable) setTimeout(() => {
+-							if (dragFromOtherEditor.isDestroyed) return;
+-							const selection = dragFromOtherEditor.state.selection;
+-							if (selection) dragFromOtherEditor.commands.deleteRange({
+-								from: selection.from,
+-								to: selection.to
+-							});
+-						}, 10);
+-					}
+ 					return false;
+ 				},
+ 				paste: (_view, event) => {
+diff --git a/src/PasteRule.ts b/src/PasteRule.ts
+index 76569a7b8e05a6998358ad24a43104f58efd7eca..3695d807a531399c4466ec470cbc237fabfaec20 100644
+--- a/src/PasteRule.ts
++++ b/src/PasteRule.ts
+@@ -179,9 +179,6 @@ function run(config: {
+   return success
+ }
+ 
+-// When dragging across editors, must get another editor instance to delete selection content.
+-let tiptapDragFromOtherEditor: Editor | null = null
+-
+ const createClipboardPasteEvent = (text: string) => {
+   const event = new ClipboardEvent('paste', {
+     clipboardData: new DataTransfer(),
+@@ -254,12 +251,6 @@ export function pasteRulesPlugin(props: { editor: Editor; rules: PasteRule[] }):
+     return tr
+   }
+ 
+-  editor.on('destroy', () => {
+-    if (tiptapDragFromOtherEditor === editor) {
+-      tiptapDragFromOtherEditor = null
+-    }
+-  })
+-
+   const plugins = rules.map(rule => {
+     return new Plugin({
+       // we register a global drag handler to track the current drag source element
+@@ -268,25 +259,13 @@ export function pasteRulesPlugin(props: { editor: Editor; rules: PasteRule[] }):
+           dragSourceElement = view.dom.parentElement?.contains(event.target as Element)
+             ? view.dom.parentElement
+             : null
+-
+-          if (dragSourceElement) {
+-            tiptapDragFromOtherEditor = editor
+-          }
+-        }
+-
+-        const handleDragend = () => {
+-          if (tiptapDragFromOtherEditor) {
+-            tiptapDragFromOtherEditor = null
+-          }
+         }
+ 
+         window.addEventListener('dragstart', handleDragstart)
+-        window.addEventListener('dragend', handleDragend)
+ 
+         return {
+           destroy() {
+             window.removeEventListener('dragstart', handleDragstart)
+-            window.removeEventListener('dragend', handleDragend)
+           },
+         }
+       },
+@@ -296,28 +275,6 @@ export function pasteRulesPlugin(props: { editor: Editor; rules: PasteRule[] }):
+           drop: (view, event: Event) => {
+             isDroppedFromProseMirror = dragSourceElement === view.dom.parentElement
+             dropEvent = event as DragEvent
+-
+-            if (!isDroppedFromProseMirror) {
+-              const dragFromOtherEditor = tiptapDragFromOtherEditor
+-
+-              if (dragFromOtherEditor?.isEditable) {
+-                // setTimeout to avoid the wrong content after drop, timeout arg can't be empty or 0
+-                setTimeout(() => {
+-                  if (dragFromOtherEditor.isDestroyed) {
+-                    return
+-                  }
+-
+-                  const selection = dragFromOtherEditor.state.selection
+-
+-                  if (selection) {
+-                    dragFromOtherEditor.commands.deleteRange({
+-                      from: selection.from,
+-                      to: selection.to,
+-                    })
+-                  }
+-                }, 10)
+-              }
+-            }
+             return false
+           },
+ 

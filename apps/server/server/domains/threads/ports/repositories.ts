@@ -150,15 +150,6 @@ export interface ModelResponseRepository {
   findLatestForTurns(turnIds: readonly TurnId[]): Promise<LatestModelResponse | null>;
   listByTurn(turnId: TurnId): Promise<ModelResponse[]>;
   listByThread(threadId: ThreadId): Promise<ModelResponse[]>;
-  sumUsageByThread(threadId: ThreadId): Promise<{
-    inputTokens: number;
-    cacheReadTokens: number;
-    cacheReportedInputTokens: number;
-    cacheReportedCalls: number;
-    cacheWriteTokens: number;
-    outputTokens: number;
-    cacheResets: number;
-  }>;
   cacheResetContext(
     threadId: ThreadId,
   ): Promise<{ hasCacheActivity: boolean; previousInputTokens: number | null }>;
@@ -337,8 +328,19 @@ export interface ThreadRunStateReader {
   readRunState(threadId: ThreadId): Promise<RunState>;
 }
 
+export interface ChatStateSnapshotInput {
+  threadId: ThreadId;
+  kind: ThreadKind;
+  hasLease: boolean;
+  hasQueuedWork: boolean;
+  hasRunningSubagent: boolean;
+  hasOpenAsk: boolean;
+  latestResponse: { model: string; provider: string; startedAtMs: number } | null;
+}
+
 export interface ChatStateReader {
   read(threadId: ThreadId): Promise<ChatState>;
+  readForSnapshot(input: ChatStateSnapshotInput): Promise<ChatState>;
   readMany(threadIds: readonly ThreadId[]): Promise<Map<ThreadId, ChatState>>;
 }
 

@@ -139,32 +139,6 @@ export function createDrizzleModelResponseRepository(db: DrizzleDb): ModelRespon
         .orderBy(asc(schema.modelResponses.sequence));
       return rows.map(({ response }) => mapModelResponse(response));
     },
-    async sumUsageByThread(threadId) {
-      const [row] = await currentDrizzleDb(db)
-        .select({
-          inputTokens: sql<number>`coalesce(sum(${schema.modelResponses.inputTokens}), 0)::int`,
-          cacheReportedInputTokens: sql<number>`coalesce(sum(${schema.modelResponses.inputTokens}) filter (where ${schema.modelResponses.cacheReadTokens} is not null), 0)::int`,
-          cacheReportedCalls: sql<number>`count(*) filter (where ${schema.modelResponses.cacheReadTokens} is not null)::int`,
-          cacheReadTokens: sql<number>`coalesce(sum(${schema.modelResponses.cacheReadTokens}), 0)::int`,
-          cacheWriteTokens: sql<number>`coalesce(sum(${schema.modelResponses.cacheWriteTokens}), 0)::int`,
-          outputTokens: sql<number>`coalesce(sum(${schema.modelResponses.outputTokens}), 0)::int`,
-          cacheResets: sql<number>`count(*) filter (where ${schema.modelResponses.cacheReset})::int`,
-        })
-        .from(schema.modelResponses)
-        .innerJoin(schema.turns, eq(schema.turns.id, schema.modelResponses.turnId))
-        .where(eq(schema.turns.threadId, threadId));
-      return (
-        row ?? {
-          inputTokens: 0,
-          cacheReadTokens: 0,
-          cacheReportedInputTokens: 0,
-          cacheReportedCalls: 0,
-          cacheWriteTokens: 0,
-          outputTokens: 0,
-          cacheResets: 0,
-        }
-      );
-    },
     async cacheResetContext(threadId) {
       const activeDb = currentDrizzleDb(db);
       const [latest] = await activeDb

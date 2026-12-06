@@ -12,8 +12,8 @@ import {
 } from "./process-shutdown.js";
 import { startRecoveryScheduler } from "./recovery-scheduler.js";
 
-const SYSTEM_UPDATE_SWEEP_MS = 1_000;
 const RETENTION_PURGE_INTERVAL_MS = 60 * 60 * 1_000;
+const DOCUMENT_DERIVATION_RECONCILE_MS = 5 * 60 * 1_000;
 const WAKE_SWEEP_INTERVAL_MS = resolveWakeSweepIntervalMs(process.env.WAKE_SWEEP_INTERVAL_MS);
 
 let initPromise: Promise<AppServices> | undefined;
@@ -105,12 +105,12 @@ async function createAppServices(): Promise<AppServices> {
       },
       {
         name: "work-notices",
-        delayMs: SYSTEM_UPDATE_SWEEP_MS,
+        delayMs: WAKE_SWEEP_INTERVAL_MS,
         run: app.workContextNotices.sweepWorkNotices,
       },
       {
         name: "document-derivations",
-        delayMs: 10000,
+        delayMs: DOCUMENT_DERIVATION_RECONCILE_MS,
         run: app.documentSync.documentDerivations.sweep,
       },
     ],
@@ -121,6 +121,8 @@ async function createAppServices(): Promise<AppServices> {
       throw new Error("Recovery lanes did not drain before their deadline");
   });
   app.organizeWake.bind(() => scheduler.wake("import-organize"));
+  app.workNoticesWake.bind(() => scheduler.wake("work-notices"));
+  app.documentDerivationsWake.bind(() => scheduler.wake("document-derivations"));
   return app;
 }
 

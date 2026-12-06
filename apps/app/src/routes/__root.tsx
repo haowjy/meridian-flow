@@ -1,16 +1,25 @@
 import { I18nProvider } from "@lingui/react";
 import { Trans } from "@lingui/react/macro";
 import { createRootRoute, HeadContent, Outlet, Scripts, useMatches } from "@tanstack/react-router";
+import { getGlobalStartContext } from "@tanstack/react-start";
 import { AuthKitProvider, getAuthAction } from "@workos/authkit-tanstack-react-start/client";
 import type { ReactNode } from "react";
-import { useEffect, useSyncExternalStore } from "react";
+import { useEffect, useRef, useSyncExternalStore } from "react";
 import { useSignedOutCopyCleanup } from "@/client/account/session-watch";
 import { installReleaseWatch } from "@/client/release/release";
 import { AnnouncementRegion } from "@/components/app/AnnouncementRegion";
 import { LINK_CHIP_ICON_CSS } from "@/components/app/link-chip/family-icons";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { trackInputModality } from "@/lib/focus-follow";
-import { activateLocale, DEFAULT_LOCALE, i18n, resolveLocale } from "@/lib/i18n";
+import {
+  activateLocale,
+  DEFAULT_LOCALE,
+  i18n,
+  type LocaleSignals,
+  readLocaleSignals,
+  resolveLocale,
+  type SupportedLocale,
+} from "@/lib/i18n";
 import { IOS_FOCUS_ZOOM_BOOT_SCRIPT } from "@/lib/ios-focus-zoom";
 import { TEXT_SIZE_BOOT_SCRIPT } from "@/lib/text-size";
 import { createUiThemeBootScript } from "@/lib/ui-theme";
@@ -41,8 +50,10 @@ export const Route = createRootRoute({
     ],
   }),
   loader: async () => {
+    const request = (getGlobalStartContext() as { request?: Request } | undefined)?.request;
+    const localeSignals = readLocaleSignals(request);
     const auth = await getAuthAction();
-    return { auth };
+    return { auth, localeSignals };
   },
   shellComponent: RootDocument,
   component: RootComponent,
@@ -65,11 +76,17 @@ function RootComponent() {
 
 function RootDocument({ children }: Readonly<{ children: ReactNode }>) {
   const matches = useMatches();
+  const rootData = matches.find((match) => match.routeId === "__root__")?.loaderData as
+    | { localeSignals?: LocaleSignals }
+    | undefined;
   const account = matches.find((match) => match.routeId === "/_authenticated")?.loaderData as
     | {
         user?: {
           userId: string;
-          accountSettings?: { theme: import("@/lib/ui-theme").UiTheme } | null;
+          accountSettings?: {
+            theme: import("@/lib/ui-theme").UiTheme;
+            language?: SupportedLocale;
+          } | null;
         };
       }
     | undefined;
@@ -77,15 +94,21 @@ function RootDocument({ children }: Readonly<{ children: ReactNode }>) {
   const themeBootScript = createUiThemeBootScript(
     user ? { accountId: user.userId, theme: user.accountSettings?.theme } : undefined,
   );
+  const initialLocale = resolveLocale(rootData?.localeSignals, user?.accountSettings?.language);
+  // Activate before children render so SSR and hydration read the same catalog;
+  // seed only once on the client so later Settings language changes stay in effect.
+  const initializedLocaleRef = useRef(false);
+  if (typeof window === "undefined" || !initializedLocaleRef.current) {
+    activateLocale(initialLocale);
+    initializedLocaleRef.current = true;
+  }
   const locale = useSyncExternalStore(
     (onChange) => i18n.on("change", onChange),
     () => i18n.locale || DEFAULT_LOCALE,
-    () => DEFAULT_LOCALE,
+    () => initialLocale,
   );
 
   useEffect(() => {
-    const resolved = resolveLocale();
-    activateLocale(resolved);
     trackInputModality(document);
     installReleaseWatch();
   }, []);

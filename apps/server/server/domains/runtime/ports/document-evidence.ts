@@ -1,4 +1,6 @@
+import type { ThreadId } from "@meridian/contracts/runtime";
 import type {
+  DocumentObservation,
   FrontierLookup,
   FrontierRooms,
   ReplyMutations,
@@ -9,12 +11,19 @@ import type {
 export interface DocumentEvidence {
   resultStored(evidence: StoredEvidence): Promise<void>;
   frontiersIn(rooms: FrontierRooms, blockIds: readonly string[]): Promise<RecordedFrontier[]>;
+  pruneThreadFrontiers?(threadId: ThreadId): Promise<void>;
 }
 
-export type RecordedFrontier = { blockId: string; recordedSeq: number; snapshot: Uint8Array };
+export type RecordedFrontier = {
+  blockId: string;
+  recordedSeq: number;
+  snapshot: Uint8Array;
+  roomKey?: string;
+};
 
 export interface FrontierLookups {
   recording: FrontierLookup;
+  recordingMany?(documentIds: readonly string[]): Promise<ReadonlyMap<string, DocumentObservation>>;
   planning: FrontierLookup;
   planningShown(documentId: string): Promise<readonly ShownBlock[]>;
   reply: ReplyMutations;

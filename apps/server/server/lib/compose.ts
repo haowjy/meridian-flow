@@ -305,6 +305,8 @@ export type AppServices = {
   openImports(userId: string): Promise<import("@meridian/contracts").ImportSummary[]>;
   importOrganizer: ImportOrganizer;
   organizeWake: OrganizeWakeHub;
+  workNoticesWake: { bind(wake: () => void): void };
+  documentDerivationsWake: { bind(wake: () => void): void };
   liveDocuments: Pick<TreeReader, "findById">;
   gateway: ModelDiscovery;
   promptHintsFor: typeof registryPromptHintsFor;
@@ -395,6 +397,18 @@ function stripeReady(env: NodeJS.ProcessEnv): boolean {
   return Boolean(env.STRIPE_SECRET_KEY && env.STRIPE_WEBHOOK_SECRET);
 }
 
+function createLaneWakeHub(): { bind(wake: () => void): void; wake(): void } {
+  let listener: (() => void) | undefined;
+  return {
+    bind(wake) {
+      listener = wake;
+    },
+    wake() {
+      listener?.();
+    },
+  };
+}
+
 const WAKE_SWEEP_LIMIT = 100;
 
 export async function createProductionApp(input: {
@@ -463,7 +477,13 @@ export async function createProductionApp(input: {
   const db = input.db;
   const givenAddresses = createDrizzleGivenAddresses(db);
   const backgroundTasks = processDetachedWork;
-  const threadWorkContextChanged = createDrizzleWorkContextRefreshPublisher(db);
+  const workNoticesWake = createLaneWakeHub();
+  const documentDerivationsWake = createLaneWakeHub();
+  const onWorkNoticeEnqueued = () => runAfterDrizzleCommit(() => workNoticesWake.wake());
+  const threadWorkContextChanged = createDrizzleWorkContextRefreshPublisher(
+    db,
+    onWorkNoticeEnqueued,
+  );
   const projectWakeHub = createProjectWakeHub(db);
   const projectContextAvailability = createDrizzleProjectContextAvailability(db, eventSink);
   const projectHints = createProjectHints(projectWakeHub);
@@ -484,6 +504,9 @@ export async function createProductionApp(input: {
     arrivals: linkAheadRegistry,
     recountAtCommit: (project, owners) => workProjectionMutation.recountAtCommit(project, owners),
     liveChangedUnder: (draftIds) => workProjectionMutation.liveChangedUnder(draftIds),
+    onDocumentLocationsChanged: (documentIds) => {
+      for (const id of documentIds) documentSync.documentDerivations.schedule(id);
+    },
     fileAccessChanges,
   });
   const lineageScratch = createDrizzleLineageScratchLifecycle(db, linkAheadRegistry, {
@@ -624,6 +647,7 @@ export async function createProductionApp(input: {
     threadWorkContextChanged,
     treeLists,
     removals: documentRemovals,
+    onMoreDerivations: () => documentDerivationsWake.wake(),
     liveTextHints: createAgentFilesHints({ db, backgroundTasks, wake: projectWakeHub, eventSink }),
   });
   const spaceMounts = createSpaceMounts(db, treeLists, fileAccessChanges);
@@ -849,7 +873,8 @@ export async function createProductionApp(input: {
     journalWriter,
     eventSink,
     scheduleAfterCommit: runAfterDrizzleCommit,
-    onLifecycleCommitted: (threadId) =>
+    onLifecycleCommitted: (threadId) => {
+      if (!projectWakeHub.hasSubscribers()) return;
       backgroundTasks.track(
         threadRepos.threads
           .findById(threadId)
@@ -873,7 +898,8 @@ export async function createProductionApp(input: {
             }),
           ),
         "project chats hint",
-      ),
+      );
+    },
   });
   const importOrganizer = createProductionImportOrganizer({
     db,
@@ -934,6 +960,7 @@ export async function createProductionApp(input: {
     runClaim,
     notices,
     runStarter,
+    onWorkNoticeEnqueued,
     workContext,
     publishStatus: publishThreadStatus,
     writeModeSwitch: createWriteModeSwitchPort({
@@ -1035,8 +1062,24 @@ export async function createProductionApp(input: {
       },
       threadId,
     );
+  const threadParentMeta = new Map<
+    ThreadId,
+    { id: string; kind: string; parentThreadId: string | null }
+  >();
   const refreshSubagentActivity = createSubagentActivityRefresher({
-    findThread: (id) => threadRepos.threads.findById(id),
+    findThread: async (id) => {
+      const cached = threadParentMeta.get(id);
+      if (cached) return cached;
+      const thread = await threadRepos.threads.findById(id);
+      if (!thread) return null;
+      const meta = { id: thread.id, kind: thread.kind, parentThreadId: thread.parentThreadId };
+      if (threadParentMeta.size >= 2_000) {
+        const oldest = threadParentMeta.keys().next().value;
+        if (oldest !== undefined) threadParentMeta.delete(oldest);
+      }
+      threadParentMeta.set(id, meta);
+      return meta;
+    },
     eventWriter: threadEventHub,
     readActivity,
     eventSink,
@@ -1306,6 +1349,8 @@ export async function createProductionApp(input: {
     openImports: (userId) => listOpenImports(db, userId),
     importOrganizer,
     organizeWake,
+    workNoticesWake,
+    documentDerivationsWake,
     imports: (projectId, _userId) =>
       createProductionImportService(
         {
@@ -1395,14 +1440,22 @@ export async function createProductionApp(input: {
     async shutdown() {
       runner.beginShutdown();
       handoffBriefs.beginShutdown();
+      const drainDeadline = Date.now() + APP_DRAIN_DEADLINE_MS;
       const gatewayDrained = loroGateway.drain();
-      await settleCleanups([
+      // Producers close before derivations stop and background work drains, so a final room flush
+      // cannot schedule DB work after drain returned; a producer failure must not skip the drain.
+      const producersClosed = settleCleanups([
         () => gatewayDrained.finally(() => documentSync.dispose()),
         () => scriptRunner.close(),
         () => mcpClient.close(),
-        () => documentSync.documentDerivations.stop(),
+      ]);
+      const producersSettled = producersClosed.catch(() => {});
+      await settleCleanups([
+        () => producersClosed,
+        () => producersSettled.then(() => documentSync.documentDerivations.stop()),
         async () => {
-          const timeoutMs = APP_DRAIN_DEADLINE_MS;
+          await producersSettled;
+          const timeoutMs = drainDeadline - Date.now();
           try {
             if (!(await backgroundTasks.drain(timeoutMs))) {
               emitEvent(eventSink, {
