@@ -1,0 +1,29 @@
+{
+  "project": "default",
+  "overwrite": true,
+  "docs": [
+    {
+      "uri": "manuscript/Harbor/Chapter 1 - The Harbor",
+      "text": "# Chapter 1: The Harbor\n\n## Brass and Salt\n\nKael Vance stood at the breakwater before dawn, turning a cold brass compass in his palm. The harbor bells rang twice through the mist. Mira found Kael Vance leaning against the timber rail, watching the first fishing skiff slip past the stone jetty into calm water."
+    },
+    {
+      "uri": "manuscript/Harbor/Chapter 2 - Salt and Lanterns",
+      "text": "# Chapter 2: Salt and Lanterns\n\n## The Night Ledger\n\nAt midnight Kael Vance climbed the narrow stairs to the customs loft to recieve the manifest. The clerk refused to recieve any crate without a wax seal, so Kael Vance slid a folded letter across the oak counter. By the lantern glow he read the tally twice, wondering who else would recieve word before the tide turned and the southern ferry pulled away from the quay."
+    },
+    {
+      "uri": "manuscript/Harbor/Chapter 3 - The Quiet Dock",
+      "text": "# Chapter 3: The Quiet Dock\n\n## Fog Over the Pilings\n\nMira waited beneath the lighthouse scaffolding, watching harbourmasters recieve the morning telegrams. Captain Orin murmured softly while distant bellbuoys chimed across black water."
+    },
+    {
+      "uri": "manuscript/Harbor/Chapter 4 - Ash on the Pier",
+      "text": "# Chapter 4: Ash on the Pier\n\n## Embers at Low Tide\n\nSmoke drifted low over the planks when Kael Vance reached the eastern pier. Someone had burned the cargo ledger inside an iron brazier, leaving pale ash along the ropes. Mira knelt beside the embers while Captain Orin checked the moored barges one by one. Kael Vance pocketed the cracked compass and pointed toward the outer channel, where a single dark sail was already clearing the headland. Before sunrise, Kael Vance swore they would catch that vessel and recover what had been stolen from the harbor vault."
+    },
+    {
+      "uri": "kb/Harbor/Kael Vance",
+      "text": "# Kael Vance\n\nFormer harbor watchman. Carries a brass compass with a cracked glass face."
+    }
+  ],
+  "thread": {
+    "title": "bash-live-bench"
+  }
+}

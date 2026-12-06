@@ -18,3 +18,9 @@
   set `S3_BUCKET` to choose another disposable bucket. Set `PROBE_ORIGIN` to the
   app's origin when checking the hosted bucket. `-- --serve 5190` adds a browser
   upload to the headless signing, copy and CORS checks.
+- `bash-live-bench` benchmarks how a live model uses `bash` versus ordinary
+  document tools on the 4-chapter fixture in `tools/mf/fixtures/bash-live-bench.json`.
+  Start a live-model stack (`LIVE_TEST_MODEL=deepseek-flash pnpm dev`), then run
+  `LIVE_TEST_MODEL=deepseek-flash pnpm test:probes bash-live-bench`.
+  Optional args after `--`: `--runs 3`, `--task id1,id2`, `--max-cost 0.90`,
+  `--out /tmp/bench.json`. Set `PROBE_TIMEOUT_MS=600000` for slow runs.
