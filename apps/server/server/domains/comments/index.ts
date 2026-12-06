@@ -3,7 +3,6 @@ import { COMMENT_FOLDER } from "@meridian/contracts/address";
 import type {
   AddCommentInput,
   AddCommentResult,
-  CommentLinkSpan,
   CommentListInput,
   CommentListResult,
   CommentReadResult,
@@ -27,9 +26,8 @@ import {
   serializeCommentMarkdown,
   updateCommentFrontmatter,
 } from "@meridian/markup/comments";
-import { childrenOf, ROOT, segmentOf } from "@meridian/project-tree";
+import { childrenOf, ROOT } from "@meridian/project-tree";
 import { and, eq } from "drizzle-orm";
-import { documentLinkTargets } from "../../shared/document-link-meanings.js";
 import {
   currentDrizzleDb,
   runAfterDrizzleCommit,
@@ -41,8 +39,7 @@ import type { FileAccess } from "../file-policy/index.js";
 import type { Outputs } from "../outputs/index.js";
 import { hasSpaceRole } from "../projects/index.js";
 import { isWritingComment, type TreeListStore, type TreeReader } from "../tree/index.js";
-import { markSelection, rewrap, selectedLinkRefs, selection, snippet, unwrap } from "./anchors.js";
-import { receiptAt, storeReceipt } from "./delete-receipt.js";
+import { extractQuote, markSelection, selection } from "./anchors.js";
 import {
   type CommentActor,
   commentRoom,
@@ -61,8 +58,6 @@ const outputScope = ({ projectId, userId }: CommentActor) => ({
   spaceId: projectId,
   actor: userId,
 });
-const spansOnly = (spans: readonly CommentLinkSpan[]) =>
-  spans.map(({ blockId, from, to }) => ({ blockId, from, to }));
 
 export function createComments(deps: {
   db: Database;
@@ -75,7 +70,7 @@ export function createComments(deps: {
 }) {
   const { db, collab } = deps;
   const access = commentScope(deps);
-  const { locate, chapterOf, holder, canDelete, detail, listWriting } = writingReads({
+  const { locate, canDelete, detail, listWriting } = writingReads({
     db,
     collab,
     access,
@@ -134,7 +129,7 @@ export function createComments(deps: {
       body: input.body,
     };
     const bound = await collab.bindMarkdown({
-      holder: { documentId: documentId },
+      holder: { documentId },
       view: scope.destination,
       markdown: formatCommentReply(reply),
       parse: (codec) => parseCommentReplyForAppend(codec, reply),
@@ -203,23 +198,14 @@ export function createComments(deps: {
           !input.documentId,
         );
         if (owner.storageUrl) return invalid("Comments need a text document");
-        const chosen =
+        const { chosen, extracted } =
           input.range || input.passage
-            ? await collab.readMarkdownRoom(commentRoom(scope, owner.id), async (parent) =>
-                selection(parent, input.range, input.passage),
-              )
-            : [];
+            ? await collab.readMarkdownRoom(commentRoom(scope, owner.id), async (parent) => {
+                const runs = selection(parent, input.range, input.passage);
+                return { chosen: runs, extracted: extractQuote(parent, runs) };
+              })
+            : { chosen: [], extracted: null };
         const passageNotFound = !!input.passage && chosen.length === 0;
-        const targets = chosen.length
-          ? await documentLinkTargets(tx(), scope.destination, selectedLinkRefs(chosen))
-          : new Map<string, DocumentId>();
-        for (const target of new Set(targets.values())) {
-          const linked = await access.find(scope, target);
-          if (!linked || !isWritingComment(linked)) continue;
-          if (!(await access.check(scope, linked.id, true))) return denied();
-          await appendReply(scope, linked.id, input);
-          return { scope, created: { kind: "replied" as const, id: linked.id } };
-        }
         const { result: placed } = await deps.lists.submit({
           lists: [list(scope)],
           make: ([{ writer }]) => {
@@ -247,32 +233,26 @@ export function createComments(deps: {
               filetype: "markdown",
             });
             const next = writer.view(view);
-            const directory = next.nodes.get(folderId);
-            const file = next.nodes.get(record.node);
-            if (!directory || !file)
+            if (!next.nodes.get(folderId) || !next.nodes.get(record.node))
               throw new Error("Comment creation did not stand in its own tree view");
-            return {
-              id: record.node as DocumentId,
-              href: `${segmentOf(directory)}/${withSegmentName(segmentOf(file), (name) => `${name}.md`)}`,
-            };
+            return { id: record.node as DocumentId };
           },
         });
-        if (chosen.some((run) => run.eligible && !run.link)) {
+        if (chosen.some((run) => run.markable)) {
           await edit(scope, owner.id, async (parent) => {
-            markSelection(parent, chosen, {
-              ref: `doc:${placed.id}`,
-              href: placed.href,
-            });
+            markSelection(parent, chosen, placed.id);
           });
         }
         const metadata: WritingCommentMetadata = {
           creatorUserId: input.userId,
-          originalPassage: snippet(chosen) || undefined,
         };
         await tx()
           .update(documents)
           .set({ metadata: { writingComment: metadata } })
           .where(eq(documents.id, placed.id));
+        const chapterHref = `../${withSegmentName(owner.segment, (name) =>
+          owner.fileType === "markdown" ? `${name}.md` : name,
+        )}`;
         const source = serializeCommentMarkdown({
           body: input.body,
           replies: [],
@@ -282,9 +262,8 @@ export function createComments(deps: {
           authorUserId: input.authorUserId,
           authorThreadId: scope.actor.agent?.threadId,
           created: new Date().toISOString(),
-          about: withSegmentName(owner.segment, (name) =>
-            owner.fileType === "markdown" ? `${name}.md` : name,
-          ),
+          ...(extracted ?? {}),
+          chapterLink: { label: owner.name, href: chapterHref },
         });
         const content = await collab.bindMarkdown({
           holder: { documentId: placed.id },
@@ -399,24 +378,13 @@ export function createComments(deps: {
         const scope = await access.open(input);
         const doc = await locate(scope, input.target, true, true);
         if (!canDelete(scope, doc.metadata)) return denied("You can only delete your own comments");
-        const chapter = await chapterOf(scope, doc);
-        const owner = chapter?.refs.size && (await holder(scope, chapter.documentId, true));
         const { result: deleteId } = await deps.lists.submit({
           lists: [list(scope)],
           make: ([{ writer }]) => writer.delete(treeView(scope), input.userId, doc.id).id,
         });
-        const spans =
-          owner && chapter
-            ? await edit(scope, owner.id, async (room) => unwrap(room, chapter.refs))
-            : [];
-        await storeReceipt(db, scope, doc.id, {
-          deleteId,
-          chapter: owner ? owner.id : null,
-          spans,
-        });
         await refresh(scope, doc.id);
         void runAfterDrizzleCommit(() => deps.hint(commentRoom(scope, doc.id)));
-        return { commentDocumentId: doc.id, deleteId, unwrapped: spansOnly(spans) };
+        return { commentDocumentId: doc.id, deleteId };
       });
     },
 
@@ -431,11 +399,9 @@ export function createComments(deps: {
           .select({ metadata: documents.metadata })
           .from(documents)
           .where(and(eq(documents.id, id), eq(documents.projectId, input.projectId)));
-        const receipt = doc && receiptAt(doc.metadata, scope);
-        if (!doc || !receipt || receipt.deleteId !== input.deleteId) return notFound();
+        if (!doc) return notFound();
         if (!canDelete(scope, doc.metadata) || !(await access.check(scope, id, true, true)))
           return denied();
-        const owner = await holder(scope, receipt.chapter as DocumentId | null, true);
         await deps.lists.submit({
           lists: [list(scope)],
           make: ([{ writer }]) => {
@@ -445,13 +411,9 @@ export function createComments(deps: {
             if (writer.restoreEntry(view, input.userId, entry.id) === "unknown") return notFound();
           },
         });
-        const restored = owner
-          ? await edit(scope, owner.id, async (room) => rewrap(room, id, receipt.spans))
-          : [];
-        await storeReceipt(db, scope, id, null);
         await refresh(scope, id);
         void runAfterDrizzleCommit(() => deps.hint(commentRoom(scope, id)));
-        return { commentDocumentId: id, restored: spansOnly(restored) };
+        return { commentDocumentId: id };
       });
     },
   };

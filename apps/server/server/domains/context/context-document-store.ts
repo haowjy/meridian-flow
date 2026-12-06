@@ -118,7 +118,7 @@ class ListContextDocumentStore implements ContextDocumentStore {
     const reader = createCommentChapters(this.db, readRoom);
     const ownership = await reader.ownedBy(view, listId as TreeListId, owners as DocumentId[]);
     const found = await Promise.all(
-      [...ownership].map(([id, { documentId: ownerId }]) =>
+      [...ownership].map(([id, ownerId]) =>
         this.findDocumentById(view, id).then((entry) => (entry ? { ...entry, ownerId } : null)),
       ),
     );

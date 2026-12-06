@@ -304,9 +304,6 @@ function toNewTree(
       filetype: source.filetype,
       metadata: {
         ...source.metadata,
-        ...(source.writingComment?.originalPassage
-          ? { writingComment: { originalPassage: source.writingComment.originalPassage } }
-          : {}),
         ...(content.copiedFrom ? { copiedFrom: content.copiedFrom } : {}),
       },
     });

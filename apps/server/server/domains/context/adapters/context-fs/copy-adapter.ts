@@ -1,5 +1,4 @@
 import { renderFilename } from "@meridian/contracts/protocol";
-import { writingCommentMetadata } from "@meridian/contracts/writing-comment-metadata";
 import { compareCatalogSiblings } from "@meridian/project-tree";
 import { Err, Ok, type Result } from "../../../../shared/result.js";
 import type { EffectiveDocumentReader } from "../../../collab/index.js";
@@ -122,8 +121,6 @@ export function createContextFsCopyAdapter(deps: ContextFsCopyDeps): ContextCopy
 
   function fileSnapshot(path: string, document: ContextDocument): CopySourceFile {
     const binary = document.fileType !== null;
-    const writingComment = writingCommentMetadata(document.metadata);
-    if (writingComment) delete writingComment.creatorUserId;
     return {
       kind: "file",
       path,
@@ -138,7 +135,6 @@ export function createContextFsCopyAdapter(deps: ContextFsCopyDeps): ContextCopy
       sizeBytes: binary ? document.sizeBytes : null,
       hasPreview: binary && document.hasPreview,
       metadata: documentMetadataFacts(document.metadata),
-      writingComment: writingComment ?? undefined,
     };
   }
 

@@ -4,12 +4,31 @@ import type { CommentActor } from "../../domains/comments/index.js";
 import type { CommentToolInput, ToolHandler } from "../../domains/runtime/index.js";
 import { isToolError, resolveToolCall, type ToolWiringDeps, toolError } from "./tool-context.js";
 
+const SHORT_QUOTE_LIMIT = 80;
+
+function shortQuote(quote: string | null): string | null {
+  if (!quote) return null;
+  const singleLine = quote.replace(/\s+/g, " ").trim();
+  if (!singleLine) return null;
+  return singleLine.length > SHORT_QUOTE_LIMIT
+    ? `${singleLine.slice(0, SHORT_QUOTE_LIMIT)}…`
+    : singleLine;
+}
+
 function renderThread(comment: WritingCommentThread | PublishedComment) {
   if (comment.source === "published")
     return `${comment.authorName} on ${comment.output} (${comment.status}, ${comment.id}):\n${comment.body}`;
+  const passage =
+    comment.quote && comment.lineNumber !== undefined && comment.lineText !== undefined
+      ? [
+          `Passage (line ${comment.lineNumber}): ${comment.quote}\nLine ${comment.lineNumber}: ${comment.lineText}`,
+        ]
+      : comment.quote
+        ? [`Passage: ${comment.quote}`]
+        : [];
   return [
     `${comment.author} (${comment.status}, ${comment.path}):\n${comment.body}`,
-    ...(comment.quote ? [`Passage: ${comment.quote}`] : []),
+    ...passage,
     ...comment.replies.map((reply) => `${reply.author}: ${reply.body}`),
   ].join("\n\n");
 }
@@ -60,11 +79,14 @@ export const createCommentHandler =
           );
           if (!result.comments.length) return "No comments match.";
           return result.comments
-            .map((comment) =>
-              comment.source === "writing"
-                ? `Writing: ${comment.path} (${comment.status}, ${comment.author}): ${comment.preview}`
-                : `Published: ${comment.id} (${comment.status}, ${comment.output}, ${comment.authorName}): ${comment.body.slice(0, 200)}`,
-            )
+            .map((comment) => {
+              if (comment.source !== "writing") {
+                return `Published: ${comment.id} (${comment.status}, ${comment.output}, ${comment.authorName}): ${comment.body.slice(0, 200)}`;
+              }
+              const excerpt = shortQuote(comment.quote);
+              const quoteSuffix = excerpt ? ` ["${excerpt}"]` : "";
+              return `Writing: ${comment.path} (${comment.status}, ${comment.author})${quoteSuffix}: ${comment.preview}`;
+            })
             .join("\n");
         }
         case "read": {
@@ -81,8 +103,6 @@ export const createCommentHandler =
             authorName,
           });
           const { comment } = result;
-          if (result.kind === "replied")
-            return `Replied to the existing comment at ${comment.path}.`;
           return result.passageNotFound
             ? `The passage wasn't found in the text. Added a comment on the whole document at ${comment.path}.`
             : `Added a comment at ${comment.path}.`;
