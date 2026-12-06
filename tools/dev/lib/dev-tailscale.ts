@@ -1,5 +1,5 @@
 import { execFileSync } from "node:child_process";
-import { loopbackOrigin } from "./dev-ports";
+import { loopbackOrigin } from "./dev-ports.ts";
 
 interface ServeConfig {
   TCP?: Record<string, unknown>;
