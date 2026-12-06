@@ -186,18 +186,13 @@ async function main(): Promise<void> {
     return;
   }
   const running = runningStack(repoRoot);
+  const current = running?.clientBuild ?? (has("--server-only") ? "none" : "development");
   const wanted: Wanted = {
     clientBuild: has("--production-client")
       ? "production"
-      : has("--www") || has("--tailscale")
-        ? running?.clientBuild === "production"
-          ? "production"
-          : "development"
-        : running
-          ? running.clientBuild
-          : has("--server-only")
-            ? "none"
-            : "development",
+      : current === "none" && (has("--www") || has("--tailscale"))
+        ? "development"
+        : current,
     www: has("--www") || running?.www === true,
     tailscale: has("--tailscale") || running?.tailnetHost !== undefined,
   };

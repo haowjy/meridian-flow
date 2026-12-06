@@ -1,13 +1,6 @@
 import { resetApplicationSchemas } from "@meridian/database/migration-runner";
 import postgres from "postgres";
-import {
-  isLocalHostname,
-  LOCAL_DEV_POSTGRES_PORT,
-  RETIRED_DEV_POSTGRES_PORT,
-  validateDbName,
-} from "./dev-env.ts";
-
-export { isLocalHostname, LOCAL_DEV_POSTGRES_PORT, RETIRED_DEV_POSTGRES_PORT, validateDbName };
+import { isLocalHostname, LOCAL_DEV_POSTGRES_PORT, validateDbName } from "./dev-env.ts";
 
 const RESERVED_DATABASES = new Set(["postgres", "template0", "template1", "meridian"]);
 
