@@ -63,15 +63,12 @@ export function useAddComment(scope: CommentScope) {
         documentId: scope.documentId,
         ...viewOf(scope),
       }),
-    onSuccess: (result) => {
-      if (result.kind === "created") {
-        const created = result.comment;
-        queryClient.setQueryData<WritingCommentThread[]>(listKey(scope), (prev = []) =>
-          prev.some((item) => item.commentDocumentId === created.commentDocumentId)
-            ? prev
-            : [...prev, created],
-        );
-      }
+    onSuccess: ({ comment: created }) => {
+      queryClient.setQueryData<WritingCommentThread[]>(listKey(scope), (prev = []) =>
+        prev.some((item) => item.commentDocumentId === created.commentDocumentId)
+          ? prev
+          : [...prev, created],
+      );
       void queryClient.invalidateQueries({ queryKey: listKey(scope) });
     },
   });

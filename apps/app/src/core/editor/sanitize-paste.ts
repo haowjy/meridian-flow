@@ -69,11 +69,15 @@ function appendSanitizedChildren(source: Node, target: Node, output: Document): 
     const sourceName = child.localName.toLowerCase();
     if (DANGEROUS_ELEMENTS.has(sourceName)) continue;
 
+    const commentId =
+      sourceName === "span" ? commentSpanId(child.getAttribute("data-comment-id")) : null;
     const outputName = internalClipboardTarget(child.getAttribute("data-meridian-link"))
       ? "a"
-      : declaresNormalWeight(child)
-        ? undefined
-        : ELEMENT_NAMES.get(sourceName);
+      : commentId
+        ? "span"
+        : declaresNormalWeight(child)
+          ? undefined
+          : ELEMENT_NAMES.get(sourceName);
     if (!outputName) {
       appendSanitizedChildren(child, target, output);
       continue;
@@ -81,6 +85,7 @@ function appendSanitizedChildren(source: Node, target: Node, output: Document): 
 
     const clean = output.createElement(outputName);
     if (outputName === "a") copyLinkHref(child, clean);
+    if (outputName === "span" && commentId) copyCommentAttributes(child, clean, commentId);
     if (outputName === "img" && !copyImageAttributes(child, clean)) continue;
     if (outputName === "figure") copyFigureAttributes(child, clean);
     copyNesting(child, clean);
@@ -118,6 +123,20 @@ function copyNesting(source: Element, target: Element): void {
 function copyBlockId(source: Element, target: Element): void {
   const id = source.getAttribute("data-block-id");
   if (id !== null && /^[0-9A-Za-z]{10}$/.test(id)) target.setAttribute("data-block-id", id);
+}
+
+const COMMENT_ID_PATTERN = /^[0-9A-Za-z_-]{1,128}$/;
+
+function commentSpanId(value: string | null): string | null {
+  if (!value) return null;
+  const trimmed = value.trim();
+  return COMMENT_ID_PATTERN.test(trimmed) ? trimmed : null;
+}
+
+function copyCommentAttributes(source: Element, target: Element, commentId: string): void {
+  target.setAttribute("data-comment-id", commentId);
+  const cutSource = commentSpanId(source.getAttribute("data-comment-cut"));
+  if (cutSource) target.setAttribute("data-comment-cut", cutSource);
 }
 
 function copyLinkHref(source: Element, target: Element): void {

@@ -42,7 +42,6 @@ type CommentThreadCardProps = {
   active?: boolean;
   showQuote?: boolean;
   layout?: CommentCardLayout;
-  openReplySignal?: number;
   onSelect?: () => void;
   onMouseEnter?: () => void;
   onMouseLeave?: () => void;
@@ -112,7 +111,6 @@ export function CommentThreadCard({
   active = false,
   showQuote = false,
   layout = "margin",
-  openReplySignal,
   onSelect,
   onMouseEnter,
   onMouseLeave,
@@ -198,7 +196,6 @@ export function CommentThreadCard({
       active={active}
       layout={layout}
       isPending={statusMutation.isPending || deleteMutation.isPending}
-      openReplySignal={openReplySignal}
       reply={
         canComment
           ? {

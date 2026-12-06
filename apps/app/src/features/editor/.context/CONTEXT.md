@@ -45,11 +45,13 @@ beyond them. Whole-chapter comments and comments whose passage was deleted
 comments section, after the `pb-[50vh]` scroll-past-end padding (the page
 ends at the comments), under a "Comments" heading whose "Show resolved (N)"
 toggle lists resolved threads, with a "Comment on this chapter" box. Local
-link removal in ProseMirror immediately moves an anchored comment into that
+deletion of marked text in ProseMirror immediately moves an anchored comment into that
 section (and Undo returns it to the margin) without waiting for the server
-`comments-hint` wake. Add comment with an empty cursor comments on the word
-under it; on an empty line it focuses that box. Add comment on a passage
-that already has an open thread opens that thread's reply instead. The
+`comments-hint` wake; classification waits until the chapter room has hydrated so
+anchored comments never flash below the text. Add comment with an empty cursor
+comments on the word under it; on an empty line it focuses that box. Add comment
+on any selected passage always starts a new thread, even over existing comments
+or links. The
 new-comment box registers an editor chrome layer, so the right-click menu
 closing behind it doesn't hand the caret back to the prose (which blurred
 the empty box and closed it). In-progress comment, chapter, and reply

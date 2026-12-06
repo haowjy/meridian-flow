@@ -48,7 +48,6 @@ export type CommentCardProps = {
   active?: boolean;
   layout?: CommentCardLayout;
   isPending?: boolean;
-  openReplySignal?: number;
   /** The reply line's draft lives with the caller so it survives a remount (fold, Write ↔ Chat). */
   reply?: {
     draft: string;
@@ -109,7 +108,6 @@ export function CommentCard({
   active = false,
   layout = "card",
   isPending = false,
-  openReplySignal,
   reply,
   onToggleStatus,
   onDelete,
@@ -126,14 +124,6 @@ export function CommentCard({
   useEffect(() => {
     if (replyOpen) replyInputRef.current?.focus();
   }, [replyOpen]);
-
-  const canReply = Boolean(reply);
-
-  useEffect(() => {
-    if (!openReplySignal || !canReply) return;
-    setReplyOpen(true);
-    replyInputRef.current?.focus();
-  }, [openReplySignal, canReply]);
 
   const timeLabel = formatCommentTime(createdAt, now);
   const compact = layout !== "card";

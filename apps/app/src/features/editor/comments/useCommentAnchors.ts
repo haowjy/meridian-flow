@@ -1,8 +1,9 @@
 import type { Editor } from "@tiptap/core";
 import { type RefObject, useLayoutEffect, useState } from "react";
+import { commentRangesInDoc } from "@/core/editor/comments";
 import type { CommentMarginState } from "../editor-column";
 
-export const COMMENT_ANCHOR = 'a[data-link-kind="comment"][data-comment-id]';
+export const COMMENT_ANCHOR = 'span[data-comment-id][data-comment-state="open"]';
 
 export type CommentAnchorPosition = {
   id: string;
@@ -35,6 +36,7 @@ export function useCommentAnchors(
       const x = scroll.scrollLeft - left - scroll.clientLeft;
       const y = scroll.scrollTop - top - scroll.clientTop;
       const padRight = Number.parseFloat(getComputedStyle(prose).paddingRight) || 0;
+      const ranges = commentRangesInDoc(editor.state.doc);
       const seen = new Set<string>();
       const anchors: CommentAnchorPosition[] = [];
       for (const anchor of prose.querySelectorAll<HTMLElement>(COMMENT_ANCHOR)) {
@@ -51,6 +53,19 @@ export function useCommentAnchors(
           endY: Math.round(firstRect.bottom + y),
         });
       }
+      // Order by where each range starts in the document, then by length (shortest first).
+      anchors.sort((leftAnchor, rightAnchor) => {
+        const leftRange = ranges.get(leftAnchor.id);
+        const rightRange = ranges.get(rightAnchor.id);
+        if (leftRange && rightRange) {
+          return (
+            leftRange.from - rightRange.from ||
+            leftRange.length - rightRange.length ||
+            leftAnchor.id.localeCompare(rightAnchor.id)
+          );
+        }
+        return leftAnchor.top - rightAnchor.top || leftAnchor.id.localeCompare(rightAnchor.id);
+      });
       const proseRight = prose.getBoundingClientRect().right + x - padRight;
       let gutterRight = proseRight;
       for (const control of prose.querySelectorAll(".meridian-review-pair")) {
@@ -71,13 +86,13 @@ export function useCommentAnchors(
     const resize = new ResizeObserver(schedule);
     resize.observe(scroll);
     resize.observe(prose);
-    // A path-only link may gain its comment ID after the ProseMirror transaction.
-    const links = new MutationObserver(schedule);
-    links.observe(prose, {
+    // Painted state arrives asynchronously after comment statuses load.
+    const marks = new MutationObserver(schedule);
+    marks.observe(prose, {
       subtree: true,
       childList: true,
       attributes: true,
-      attributeFilter: ["data-comment-id", "data-link-kind"],
+      attributeFilter: ["data-comment-id", "data-comment-state"],
     });
     const transaction = ({ transaction }: { transaction: { docChanged: boolean } }) => {
       if (transaction.docChanged) schedule();
@@ -89,7 +104,7 @@ export function useCommentAnchors(
     return () => {
       editor.off("transaction", transaction);
       resize.disconnect();
-      links.disconnect();
+      marks.disconnect();
       cancelAnimationFrame(frame);
     };
   }, [editor, scrollRef, marginState]);

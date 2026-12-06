@@ -13,15 +13,7 @@ import {
 import { type CommentScope, useAddComment } from "@/client/query/useComments";
 import { notifyFailure } from "@/components/app/failure-toast";
 import { CommentComposer } from "@/components/comments/CommentComposer";
-import {
-  classifyLinkKind,
-  commentDocumentIdOf,
-  getCommentDisplay,
-  getLinkAnswerCache,
-  linkKeyOfMark,
-} from "@/core/editor/links";
-import { chipLinkTarget } from "@/core/editor/links/link-chip";
-import { linkAt } from "@/core/editor/links/link-commands";
+import { getCommentDisplay, innermostCommentAt } from "@/core/editor/comments";
 import { cn } from "@/lib/utils";
 import { useChromeLayer } from "../chrome";
 import {
@@ -45,11 +37,6 @@ const NEW_COMMENT_ID = "new-comment";
 const noSubscription = () => () => {};
 const noComment = () => null;
 
-export type ReplyFocusRequest = {
-  commentId: string;
-  seq: number;
-};
-
 type EditorCommentsLayerProps = {
   editor: Editor;
   scrollRef: RefObject<HTMLDivElement | null>;
@@ -61,8 +48,6 @@ type EditorCommentsLayerProps = {
   canComment: boolean;
   composer: NewCommentDraft | null;
   onCloseComposer: () => void;
-  replyRequest: ReplyFocusRequest | null;
-  onClearReplyRequest: () => void;
 };
 
 export function EditorCommentsLayer({
@@ -76,8 +61,6 @@ export function EditorCommentsLayer({
   canComment,
   composer,
   onCloseComposer,
-  replyRequest,
-  onClearReplyRequest,
 }: EditorCommentsLayerProps) {
   const display = getCommentDisplay(editor);
   const activeCommentId = useSyncExternalStore(
@@ -123,17 +106,9 @@ export function EditorCommentsLayer({
   useEffect(() => {
     if (!display) return;
     const updateActive = () => {
-      const resolution = getLinkAnswerCache(editor);
+      if (editor.isDestroyed) return;
       const { from } = editor.state.selection;
-      const link = linkAt(editor.state, from) ?? linkAt(editor.state, from + 1);
-      const key = link && linkKeyOfMark(link.attributes);
-      const target = key && chipLinkTarget(key.href);
-      const entry = resolution && key && resolution.read(key);
-      display.setActiveCommentId(
-        target && key && classifyLinkKind(target, entry, resolution?.baseUri ?? null) === "comment"
-          ? commentDocumentIdOf(entry, key)
-          : null,
-      );
+      display.setActiveCommentId(innermostCommentAt(editor.state.doc, from, display.statuses));
     };
     editor.on("selectionUpdate", updateActive);
     return () => {
@@ -188,18 +163,15 @@ export function EditorCommentsLayer({
   const showOpenMargin = marginState === "open" && proseRight > 0;
   const showFoldedMargin = marginState === "folded" && proseRight > 0;
 
-  // Scroll a newly opened or reply-targeted card into view once the open margin renders it.
+  // Scroll a newly opened card into view once the open margin renders it.
   useEffect(() => {
-    const targetId = pendingScrollIdRef.current ?? replyRequest?.commentId ?? null;
+    const targetId = pendingScrollIdRef.current;
     if (!targetId || !showOpenMargin) return;
     const card = layerRef.current?.querySelector(`[data-margin-comment="${CSS.escape(targetId)}"]`);
     if (!card) return;
     pendingScrollIdRef.current = null;
     card.scrollIntoView({ block: "nearest", inline: "nearest", behavior: "smooth" });
-    if (replyRequest?.commentId === targetId) {
-      onClearReplyRequest();
-    }
-  }, [showOpenMargin, marginAnchors, replyRequest, onClearReplyRequest]);
+  }, [showOpenMargin, marginAnchors]);
 
   const marginCardIds = marginStack.map((item) => item.id).join("\0");
 
@@ -337,9 +309,6 @@ export function EditorCommentsLayer({
                 item={item}
                 canComment={canComment}
                 active={activeCommentId === commentId}
-                openReplySignal={
-                  replyRequest?.commentId === commentId ? replyRequest.seq : undefined
-                }
                 onSelect={() => {
                   display?.setActiveCommentId(commentId);
                   editor.view.dom

@@ -13,7 +13,6 @@ import { uploads } from "@/core/uploads/upload-store";
 
 import { anchorRange, type EditorAnchor, resolveAnchorIn } from "../anchors";
 import { getEditorChrome, hoverOwner, pastSlop } from "../chrome";
-import { classifyLinkKind, createCommentDisplayStore, isCommentLinkMark } from "./comment-display";
 import { chipLinkTarget } from "./link-chip";
 import { linkClipboardPlugin } from "./link-clipboard";
 import {
@@ -81,8 +80,7 @@ export function followLinkFrom(
 
 function followLinkAtSelection(editor: Editor | null): boolean {
   const link = editor && linkAtSelection(editor);
-  if (!editor || !link || isCommentLinkMark(link.attributes, getLinkAnswerCache(editor)))
-    return false;
+  if (!editor || !link) return false;
   return followLinkFrom(editor, linkKeyOfMark(link.attributes)) !== "unavailable";
 }
 
@@ -95,27 +93,20 @@ export const LinkSurfaceExtension = Extension.create({
       surface: createLinkSurface(),
       resolution,
       requester: createLinkRequester(resolution),
-      comments: createCommentDisplayStore(),
     };
   },
 
   onDestroy() {
     this.storage.surface.destroy();
     this.storage.resolution.destroy();
-    this.storage.comments.destroy();
   },
 
   addProseMirrorPlugins() {
     const editor = this.editor;
-    const { surface, resolution, comments } = this.storage;
+    const { surface, resolution } = this.storage;
 
-    const isChipLink = (attrs: { readonly [attribute: string]: unknown }): boolean => {
-      const target = chipLinkTarget(attrs.href);
-      if (!target) return false;
-      const key = linkKeyOfMark(attrs);
-      const entry = resolution.read(key);
-      return classifyLinkKind(target, entry, resolution.baseUri) === "document";
-    };
+    const isChipLink = (attrs: { readonly [attribute: string]: unknown }): boolean =>
+      chipLinkTarget(attrs.href) !== null;
 
     // What the current press started from: where the pointer was, and where
     // the writer's selection was before ProseMirror moved it. The selection is
@@ -133,16 +124,6 @@ export const LinkSurfaceExtension = Extension.create({
       const swept = started?.origin
         ? pastSlop(event.clientX - started.origin.x, event.clientY - started.origin.y)
         : false;
-
-      if (anchor.getAttribute("data-link-kind") === "comment") {
-        // Caret-first: never intercept or prevent default on a comment passage;
-        // let ProseMirror place the caret normally and notify the comment surface.
-        if (button === 0 && !swept) {
-          const commentId = anchor.getAttribute("data-comment-id");
-          if (commentId) comments.notifyClick(commentId, anchor);
-        }
-        return false;
-      }
 
       event.preventDefault();
 
@@ -184,7 +165,7 @@ export const LinkSurfaceExtension = Extension.create({
               id: "link-hint",
               probe: ({ element }) => {
                 const anchor = anchorIn(view, element);
-                if (!anchor || anchor.getAttribute("data-link-kind") === "comment") return null;
+                if (!anchor) return null;
                 const owner = hoverOwner(view, anchor);
                 return owner ? { owner, value: anchor } : null;
               },
@@ -199,11 +180,10 @@ export const LinkSurfaceExtension = Extension.create({
 
           const openKeyboardMenu = () => {
             const anchor = anchorIn(view, document.activeElement);
-            if (anchor?.getAttribute("data-link-kind") === "comment") return false;
             const link = anchor
               ? linkAt(view.state, view.posAtDOM(anchor, 0) + 1)
               : linkAtSelection(editor);
-            if (!link || isCommentLinkMark(link.attributes, resolution)) return false;
+            if (!link) return false;
             const rect = anchor?.getBoundingClientRect();
             surface.openMenu({
               at: rect ? { x: rect.left, y: rect.bottom } : caretPoint(view),
@@ -219,7 +199,7 @@ export const LinkSurfaceExtension = Extension.create({
               "Alt-Enter": () => followLinkAtSelection(editor),
               Enter: () => {
                 const anchor = anchorIn(view, document.activeElement);
-                if (!anchor || anchor.getAttribute("data-link-kind") === "comment") return false;
+                if (!anchor) return false;
                 return followLinkFrom(editor, linkKeyOf(view, anchor)) !== "unavailable";
               },
               ContextMenu: openKeyboardMenu,
@@ -231,7 +211,7 @@ export const LinkSurfaceExtension = Extension.create({
             id: "link",
             claim: ({ element, event }) => {
               const anchor = anchorIn(view, element);
-              if (!anchor || anchor.getAttribute("data-link-kind") === "comment") return false;
+              if (!anchor) return false;
               // One character INTO the anchor: a link mark always covers at
               // least one character, and the position at its front edge is
               // ambiguous between the link and the text before it.
@@ -269,32 +249,11 @@ export const LinkSurfaceExtension = Extension.create({
             const dragged = selectedLinkEntry(view, event);
             if (dragged) surface.dragSource({ ...dragged, event });
           };
-          const handleCommentMouseOver = (event: MouseEvent) => {
-            const anchor = anchorIn(view, event.target);
-            if (anchor?.getAttribute("data-link-kind") === "comment") {
-              comments.setHoveredCommentId(anchor.getAttribute("data-comment-id"));
-            }
-          };
-          const handleCommentMouseOut = (event: MouseEvent) => {
-            const anchor = anchorIn(view, event.target);
-            if (anchor?.getAttribute("data-link-kind") !== "comment") return;
-            const related = anchorIn(view, event.relatedTarget);
-            if (
-              related?.getAttribute("data-link-kind") === "comment" &&
-              related.getAttribute("data-comment-id") === anchor.getAttribute("data-comment-id")
-            )
-              return;
-            comments.setHoveredCommentId(null);
-          };
           view.dom.addEventListener("dragstart", announceDrag);
-          view.dom.addEventListener("mouseover", handleCommentMouseOver);
-          view.dom.addEventListener("mouseout", handleCommentMouseOut);
 
           return {
             destroy() {
               view.dom.removeEventListener("dragstart", announceDrag);
-              view.dom.removeEventListener("mouseover", handleCommentMouseOver);
-              view.dom.removeEventListener("mouseout", handleCommentMouseOut);
               editor.off("transaction", followDocument);
               releaseHover?.();
               releaseHover = null;

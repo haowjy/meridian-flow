@@ -23,11 +23,12 @@ import { ActionNotice } from "@/components/app/ActionNotice";
 import { DelayedContentSkeleton } from "@/components/app/DelayedContentSkeleton";
 import { useAfterPaintRelease, usePaintPending } from "@/components/app/PaintHold";
 import { dropdownPanelClass } from "@/components/ui/dropdown-presentation";
+import { getCommentDisplay } from "@/core/editor/comments";
 import type { DocumentSession, DocumentSessionSnapshot } from "@/core/editor/document-session";
 import { editorReferenceNode } from "@/core/editor/extensions/at-reference";
 import type { SourcePrefixFold } from "@/core/editor/extensions/source-prefix-fold";
 import { imageCaretTarget, openImagePicker } from "@/core/editor/images";
-import { getCommentDisplay, isLinkDocumentAddress, linkAheadAddress } from "@/core/editor/links";
+import { isLinkDocumentAddress, linkAheadAddress } from "@/core/editor/links";
 import { registerLiveRangeEditor } from "@/core/editor/live-range-navigation-runtime";
 import { type EditorMountIdentity, useMountedEditor } from "@/core/editor/mounted-editor";
 import { holdPictureCapThroughKeyboard } from "@/core/editor/objects";
@@ -152,15 +153,17 @@ export function SessionEditor(props: SessionEditorProps) {
 
 type SessionView = Pick<
   DocumentSessionSnapshot,
-  "connectionState" | "schemaFence" | "access" | "copyDiscarded"
+  "status" | "connectionState" | "schemaFence" | "access" | "copyDiscarded"
 >;
 
 const viewOf = ({
+  status,
   connectionState,
   schemaFence,
   access,
   copyDiscarded,
 }: DocumentSessionSnapshot): SessionView => ({
+  status,
   connectionState,
   schemaFence,
   access,
@@ -168,6 +171,7 @@ const viewOf = ({
 });
 
 const sameView = (shown: SessionView, next: DocumentSessionSnapshot) =>
+  shown.status === next.status &&
   shown.connectionState === next.connectionState &&
   shown.schemaFence === next.schemaFence &&
   shown.access === next.access &&
@@ -422,6 +426,14 @@ function ActiveSessionEditorView({
     signal: accountEpoch,
   });
 
+  const roomHydrated =
+    editor !== null &&
+    !editor.isDestroyed &&
+    (surfaceOptions.localContentReady === true ||
+      snapshot.status === "synced" ||
+      snapshot.status === "detached" ||
+      snapshot.status === "offline");
+
   const editorComments = useEditorComments({
     editor,
     scrollRef: scrollContainerRef,
@@ -432,6 +444,7 @@ function ActiveSessionEditorView({
     holderUri,
     editable: effectiveEditable,
     active,
+    roomHydrated,
     schemaType: identity.schemaType,
   });
 
@@ -440,7 +453,7 @@ function ActiveSessionEditorView({
       if (!editor) return;
       getCommentDisplay(editor)?.setActiveCommentId(commentId);
       editor.view.dom
-        .querySelector(`a[data-link-kind="comment"][data-comment-id="${CSS.escape(commentId)}"]`)
+        .querySelector(`span[data-comment-id="${CSS.escape(commentId)}"]`)
         ?.scrollIntoView({
           block: "center",
           inline: "nearest",
@@ -500,6 +513,7 @@ function ActiveSessionEditorView({
                   scope={editorComments.scope}
                   openChapterComments={editorComments.openChapterComments}
                   resolvedComments={editorComments.resolvedComments}
+                  anchoredCommentIds={editorComments.anchoredCommentIds}
                   canComment={editorComments.canComment}
                   onDeleted={editorComments.setDeleted}
                   onSelectAnchoredComment={selectAnchoredComment}
@@ -519,8 +533,6 @@ function ActiveSessionEditorView({
                   canComment={editorComments.canComment}
                   composer={editorComments.composer}
                   onCloseComposer={editorComments.closeComposer}
-                  replyRequest={editorComments.replyRequest}
-                  onClearReplyRequest={editorComments.clearReplyRequest}
                 />
               ) : null
             }
