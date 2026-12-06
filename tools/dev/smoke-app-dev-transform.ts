@@ -32,6 +32,7 @@ async function main(): Promise<void> {
     env: { ...process.env, HOST, PORT: String(port), NO_COLOR: "1" },
     boundOriginPattern: /Local:\s+(http:\/\/[^\s]+)/,
     serverName: "App dev server",
+    detachedProcessGroup: true,
     routes: APP_BOOT_ROUTES,
     successMessage: "App dev-transform smoke passed.",
   });
