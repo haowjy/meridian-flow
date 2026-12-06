@@ -1,11 +1,11 @@
 name: CI
 
-# Manual only. The local gate is the default: `pnpm check` runs the checks that
-# mirror the quality jobs, and `check:db` runs the DB tests related to a change.
-# Run this workflow for a release, or for a change that needs the full DB, probe
-# and boot net.
+# Full CI: called by Deploy Staging (`workflow_call`) as the release gate, and
+# available on manual dispatch (`workflow_dispatch`) when the full DB, probe and
+# boot net is wanted on a branch. The local gate is the default for PRs (`pnpm check`).
 on:
   workflow_dispatch:
+  workflow_call:
 
 # Supersede in-flight runs for the same ref so rapid re-pushes don't pile up.
 concurrency:

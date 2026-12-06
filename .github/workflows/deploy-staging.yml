@@ -1,7 +1,8 @@
 name: Deploy Staging
 
-# Deploy only the services whose inputs changed since each service's currently running release,
-# then smoke both staging origins. Manual dispatch deploys everything.
+# Gate staging releases on full CI (`ci.yml`), deploy only the services whose inputs
+# changed since each service's currently running release, then smoke both staging origins.
+# Manual dispatch runs CI and deploys everything.
 # A failed deploy leaves that service on its previous release so the next push retries it.
 # See docs/deploy/runbook.md for setup.
 on:
@@ -99,9 +100,16 @@ jobs:
             --ingress-base "$ingress_base" \
             --github-output "$GITHUB_OUTPUT"
 
+  ci:
+    name: ci
+    needs: [plan]
+    if: needs.plan.outputs.any == 'true'
+    uses: ./.github/workflows/ci.yml
+    secrets: inherit
+
   deploy:
     name: deploy ${{ matrix.service }}
-    needs: [plan]
+    needs: [plan, ci]
     if: needs.plan.outputs.has_railway == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 40
@@ -137,7 +145,7 @@ jobs:
 
   deploy-www:
     name: deploy www
-    needs: [plan]
+    needs: [plan, ci]
     if: needs.plan.outputs.www == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -169,10 +177,11 @@ jobs:
             --project-name "$PAGES_PROJECT" --branch main --commit-hash "$GITHUB_SHA"
 
   smoke:
-    needs: [plan, deploy, deploy-www]
+    needs: [plan, ci, deploy, deploy-www]
     if: |
       always() &&
       needs.plan.result == 'success' &&
+      needs.ci.result == 'success' &&
       needs.plan.outputs.any == 'true' &&
       (needs.deploy.result == 'success' || needs.deploy.result == 'skipped') &&
       (needs.deploy-www.result == 'success' || needs.deploy-www.result == 'skipped')

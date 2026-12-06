@@ -1,7 +1,14 @@
 # CI checks
 
-[CI](../../.github/workflows/ci.yml) runs on manual dispatch only,
-and its five parallel quality jobs are:
+[PR Lint](../../.github/workflows/pr-lint.yml) runs on non-draft pull requests
+(`opened`, `edited`, `synchronize`, `reopened`, `ready_for_review`) with no
+workspace install; it checks the PR body against `.github/PULL_REQUEST_TEMPLATE.md`
+without running unit or DB tests.
+
+[CI](../../.github/workflows/ci.yml) runs as the release gate when
+[Deploy Staging](../../.github/workflows/deploy-staging.yml) calls it via
+`workflow_call` (whenever at least one service needs deploying), and on manual
+`workflow_dispatch`. Its five parallel quality jobs are:
 
 - `quality-static`: Biome lint (`lint:biome`, including `noConsole` debug-probe rules), the Nx graph (`check:graph`), the atlas (`check:atlas`: map links, coverage and imports), guide references (`check:context`), and the server domain imports (`check:domains`: no cycle between domains, and a domain reaches another only through its `index.ts`).
 - `quality-typecheck`: typecheck, with runner-local Nx caching only.
