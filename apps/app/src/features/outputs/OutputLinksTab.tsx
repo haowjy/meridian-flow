@@ -24,7 +24,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { useClock } from "@/hooks/use-clock";
-import { formatRelativeTime } from "@/lib/date-groups";
+import { formatRelativeTime } from "@/lib/relative-time";
 import { publicOutputAbsoluteUrl, supportsRss } from "./output-labels";
 
 type ExpiryOption = "never" | "7d" | "30d";

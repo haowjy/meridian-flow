@@ -17,6 +17,7 @@ import {
 import { IconButton } from "@/components/ui/icon-button";
 import { useSettingsNavigation } from "@/features/account/SettingsDialog";
 import { ExportProjectDialog } from "@/features/export/ExportProjectDialog";
+import { shortcutLabel } from "@/lib/shortcut-label";
 import { ShareSpaceDialog } from "../sharing/ShareSpaceDialog";
 
 export function ProjectMenu({
@@ -61,7 +62,10 @@ export function ProjectMenu({
             <Trans>Export space…</Trans>
           </DropdownMenuItem>
           <DropdownMenuSeparator />
-          <DropdownMenuItem onSelect={() => dispatch(() => settings.open())} note="Ctrl ,">
+          <DropdownMenuItem
+            onSelect={() => dispatch(() => settings.open())}
+            note={shortcutLabel("Mod+,")}
+          >
             <Settings aria-hidden className="size-3.5" />
             <Trans>Settings</Trans>
           </DropdownMenuItem>

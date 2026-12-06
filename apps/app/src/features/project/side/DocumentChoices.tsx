@@ -16,6 +16,7 @@ import { RowContextMenu } from "@/components/ui/row-menu";
 import { LIVE_VERSION } from "@/core/project-tree/tree-version";
 import { twinSuffix } from "@/core/project-tree/tree-view";
 import { useClock } from "@/hooks/use-clock";
+import { formatElapsed } from "@/lib/relative-time";
 import { type EntryAction, useEntryMenu } from "../context/ContextEntryActions";
 import { fileKindIcon } from "../context/context-file-icon";
 import { documentPlace } from "../context/context-schemes";
@@ -25,7 +26,6 @@ import { EntrySelectionProvider, useEntrySelection } from "../context/entry-drag
 import { useEntryRow } from "../context/entry-drag/use-entry-row";
 import { fileSuggestion, matchFileSuggestions } from "../context/file-suggestions/file-suggestions";
 import { useDeleteContextEntries } from "../context/use-delete-context-entries";
-import { relativeTime } from "../relative-time";
 import { projectAddressHref } from "../routing/project-address";
 import { SideExplorer } from "./SideExplorer";
 import type { BrowseFolderTarget } from "./SideView";
@@ -312,11 +312,11 @@ function RecentChoiceRow({
               ·
             </span>
             <span aria-hidden className="shrink-0 tabular-nums">
-              {relativeTime(item.openedAt, now)}
+              {formatElapsed(item.openedAt, now)}
             </span>
           </span>
         ) : (
-          relativeTime(item.openedAt, now)
+          formatElapsed(item.openedAt, now)
         )
       }
     />

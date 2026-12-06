@@ -80,8 +80,8 @@ export interface BillingBalanceResponse {
 
 /** What arrives in a writer's balance. Replies' consumption isn't listed. Arrivals are whole credits; an adjustment (a refund) is exact, to the millicredit. */
 export interface BillingTransaction {
-  kind: "purchase" | "grant" | "adjustment";
-  label: string;
+  /** `purchase` is extra credits bought; `monthly` a plan's or the free tier's grant. */
+  kind: "purchase" | "monthly" | "refund" | "adjustment";
   /** The Checkout session that paid for a purchase. */
   checkoutSessionId: string | null;
   credits: number;

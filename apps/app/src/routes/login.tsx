@@ -1,3 +1,4 @@
+import { Trans } from "@lingui/react/macro";
 import { createFileRoute, Link, redirect } from "@tanstack/react-router";
 import { getAuth, getSignInUrl } from "@workos/authkit-tanstack-react-start";
 
@@ -32,35 +33,41 @@ function LoginPage() {
       <LoginHero />
       <section className="flex flex-1 items-center justify-center px-6 py-12">
         <div className="w-full max-w-sm rounded-lg border border-border bg-card p-9 shadow-float">
-          <h1 className="mb-2 text-4xl font-semibold text-foreground">Welcome back</h1>
+          <h1 className="mb-2 text-4xl font-semibold text-foreground">
+            <Trans>Welcome back</Trans>
+          </h1>
           <p className="mb-7 text-sm text-muted-foreground">
-            Sign in to keep writing where you left off.
+            <Trans>Sign in to keep writing where you left off.</Trans>
           </p>
           <Button asChild className="w-full">
-            <a href={href}>Continue to sign in</a>
+            <a href={href}>
+              <Trans>Continue to sign in</Trans>
+            </a>
           </Button>
           {landingUrl ? (
             <p className="mt-3 text-balance text-center text-xs text-muted-foreground">
-              By continuing you agree to the{" "}
-              <a
-                href={new URL("/terms", landingUrl).href}
-                className="underline underline-offset-2 hover:text-foreground"
-              >
-                Terms
-              </a>{" "}
-              and{" "}
-              <a
-                href={new URL("/privacy", landingUrl).href}
-                className="underline underline-offset-2 hover:text-foreground"
-              >
-                Privacy Policy
-              </a>
-              .
+              <Trans>
+                By continuing you agree to the{" "}
+                <a
+                  href={new URL("/terms", landingUrl).href}
+                  className="underline underline-offset-2 hover:text-foreground"
+                >
+                  Terms
+                </a>{" "}
+                and{" "}
+                <a
+                  href={new URL("/privacy", landingUrl).href}
+                  className="underline underline-offset-2 hover:text-foreground"
+                >
+                  Privacy Policy
+                </a>
+                .
+              </Trans>
             </p>
           ) : null}
           <p className="mt-6 text-center text-sm text-muted-foreground">
             <Link to="/" className="text-jade-text underline-offset-2 hover:underline">
-              Back home
+              <Trans>Back home</Trans>
             </Link>
           </p>
         </div>
@@ -98,7 +105,7 @@ function LoginHero() {
         <MeridianMark className="login-needle-glow mb-7 size-24" />
         <h2 className="mb-4 text-6xl font-semibold tracking-tight text-cream">Meridian</h2>
         <p className="max-w-[32ch] text-2xl font-medium italic leading-relaxed text-cream-muted">
-          Get the story out of your head and onto the page.
+          <Trans>Get the story out of your head and onto the page.</Trans>
         </p>
       </div>
 

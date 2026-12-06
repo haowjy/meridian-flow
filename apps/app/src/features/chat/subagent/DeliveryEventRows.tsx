@@ -1,4 +1,5 @@
 import { i18n } from "@lingui/core";
+import { t } from "@lingui/core/macro";
 import { Trans } from "@lingui/react/macro";
 import type { DeliveryEvent, DeliveryGroup } from "@meridian/thread-client";
 import { MessageSquareText } from "lucide-react";
@@ -49,14 +50,11 @@ function DeliveryGroupRow({ group }: { group: DeliveryGroup }) {
     ) : stopped.length === entries.length ? (
       <Trans>{list(names)} stopped</Trans>
     ) : (
-      <Trans>
-        {list(
-          entries.map(
-            ({ name, outcome }) =>
-              `${name} ${outcome === "succeeded" ? i18n._("finished") : i18n._("stopped")}`,
-          ),
-        )}
-      </Trans>
+      list(
+        entries.map(({ name, outcome }) =>
+          outcome === "succeeded" ? t`${name} finished` : t`${name} stopped`,
+        ),
+      )
     );
   const header = (
     <SubagentIdentity

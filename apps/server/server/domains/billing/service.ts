@@ -102,24 +102,17 @@ async function billingBalance(
 }
 
 function transactionKind(row: CreditTransactionRow): BillingTransaction["kind"] {
-  if (row.transactionType === "purchase") return "purchase";
-  if (row.transactionType === "grant") return "grant";
-  return "adjustment";
-}
-
-function transactionLabel(row: CreditTransactionRow): string {
-  if (row.transactionType === "refund") return "Refund";
-  if (row.sourceType === "purchase") return "Extra credits";
+  if (row.transactionType === "refund") return "refund";
+  if (row.sourceType === "purchase") return "purchase";
   if (row.sourceType === "subscription" || isFreeTierGrantReason(row.grantReason)) {
-    return "Monthly credits";
+    return "monthly";
   }
-  return "Billing adjustment";
+  return "adjustment";
 }
 
 function billingTransaction(row: CreditTransactionRow): BillingTransaction {
   return {
     kind: transactionKind(row),
-    label: transactionLabel(row),
     checkoutSessionId: row.transactionType === "purchase" ? row.stripeGrantId : null,
     credits:
       row.transactionType === "refund"

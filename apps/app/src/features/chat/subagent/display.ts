@@ -1,6 +1,6 @@
+import { t } from "@lingui/core/macro";
 import { createElement } from "react";
 import { useClock } from "@/hooks/use-clock";
-import { i18n } from "@/lib/i18n";
 import { liveToolActivityLabel } from "../command-descriptor";
 import type { SubagentRunStatus } from "./run-model";
 
@@ -12,7 +12,7 @@ export function resolveSubagentName(node: SubagentIdentity | null | undefined): 
 
 export function subagentMarkName(agentName?: string | null): string {
   const name = agentName?.trim();
-  return name && name !== "Subagent" ? name : i18n._("Background task");
+  return name && name !== "Subagent" ? name : t`Background task`;
 }
 
 export function subagentStatus(outcome: unknown, running = false): SubagentRunStatus {
@@ -53,8 +53,9 @@ export function subagentCurrentToolLabel(
         ? (input as Record<string, unknown>)
         : null;
     const agent = typeof values?.agent === "string" ? values.agent.trim() : "";
-    return i18n._("Waiting on {0}", { 0: subagentMarkName(agent) });
+    const name = subagentMarkName(agent);
+    return t`Waiting on ${name}`;
   }
-  if (toolName === "return_result") return i18n._("Reporting back…");
+  if (toolName === "return_result") return t`Reporting back…`;
   return liveToolActivityLabel(toolName, input, argumentsComplete);
 }

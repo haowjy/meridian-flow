@@ -16,9 +16,9 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { focusMain } from "@/features/editor/focus-on-open";
 import { MainSurface } from "@/features/editor/MainSurface";
 import { useClock } from "@/hooks/use-clock";
+import { formatElapsed } from "@/lib/relative-time";
 import { displayThreadTitle } from "@/lib/thread-title";
 import { RecencyGroupedList } from "../RecencyGroupedList";
-import { relativeTime } from "../relative-time";
 import { useChatNavigation } from "../routing/chat-navigation";
 import { projectAddressHref } from "../routing/project-address";
 
@@ -197,12 +197,12 @@ function RecentChatRow({
               ·
             </span>
             <span aria-hidden className="shrink-0 tabular-nums">
-              {relativeTime(item.lastActivityAt, now)}
+              {formatElapsed(item.lastActivityAt, now)}
             </span>
           </span>
         ) : (
           <span aria-hidden className="shrink-0 tabular-nums">
-            {relativeTime(item.lastActivityAt, now)}
+            {formatElapsed(item.lastActivityAt, now)}
           </span>
         )
       }

@@ -321,7 +321,7 @@ export function TurnList({
         <ChatColumn>
           <TurnCardDraftsProvider threadId={threadId}>
             <ol
-              aria-label="Chat turns"
+              aria-label={t`Chat turns`}
               data-chat-virtual-list
               data-settled-turn-count={visibleTurns.length}
               className="relative w-full list-none"
