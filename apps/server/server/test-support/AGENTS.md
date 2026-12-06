@@ -28,7 +28,10 @@ DB suites share a worker module cache and an owned database clone. Depth:
 - Suites testing commits, locks, LISTEN/NOTIFY or multiple connections call
   `deleteDrizzleRows(db, anchors)` before each case. Anchors name the tables the
   suite owns, plus owner tables for insert-only data (prompt bakes are deleted
-  through their thread). Add no TRUNCATE or bespoke reset helper.
+  through their thread). `deleteDrizzleRows` serializes concurrent resets with a
+  per-database `pg_advisory_xact_lock` rather than `ACCESS EXCLUSIVE` table locks,
+  which deadlock against concurrent readers in another table order. Add no TRUNCATE
+  or bespoke reset helper.
 - Detached work: runtime harnesses and manually composed DB-test runtimes inject
   the shared `processDetachedWork` tracker; production passes `backgroundTasks`.
   Before the next fixture reset a composed runtime must shut down background app

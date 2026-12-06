@@ -1396,10 +1396,14 @@ export async function createProductionApp(input: {
       runner.beginShutdown();
       handoffBriefs.beginShutdown();
       const gatewayDrained = loroGateway.drain();
+      // Close room/process producers before stopping derivations and draining background work,
+      // so a final room flush cannot schedule new DB work after drain has already returned.
       await settleCleanups([
         () => gatewayDrained.finally(() => documentSync.dispose()),
         () => scriptRunner.close(),
         () => mcpClient.close(),
+      ]);
+      await settleCleanups([
         () => documentSync.documentDerivations.stop(),
         async () => {
           const timeoutMs = APP_DRAIN_DEADLINE_MS;

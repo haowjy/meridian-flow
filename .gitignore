@@ -50,8 +50,6 @@ mars.lock
 
 # Dev scripts with secrets
 scripts/get-token.sh
-apps/app/test-results/
-apps/app/playwright-report/
 
 # stale design/research docs — recorded in the docs repo
 .meridian/fs/

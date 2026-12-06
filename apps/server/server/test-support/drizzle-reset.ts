@@ -137,6 +137,9 @@ export async function deleteDrizzleRows(db: Database, tables: readonly unknown[]
   );
 
   await db.transaction(async (transaction) => {
+    // Serialize concurrent resets on a per-database advisory lock instead of ACCESS EXCLUSIVE table
+    // locks, which deadlock (40P01) against any reader taking AccessShareLock in another table order.
+    await transaction.execute(sql`SELECT pg_advisory_xact_lock(748291043)`);
     const rows = (await transaction.execute(sql`
       WITH RECURSIVE requested_tables(schema_name, table_name) AS (
         VALUES ${requestedValues}
@@ -189,10 +192,6 @@ export async function deleteDrizzleRows(db: Database, tables: readonly unknown[]
       );
     }
 
-    const lockOrder = tableOrder.map((table) => table.qualifiedName).sort(compareTableNames);
-    await transaction.execute(
-      sql.raw(`LOCK TABLE ${lockOrder.join(", ")} IN ACCESS EXCLUSIVE MODE`),
-    );
     await transaction.execute(sql`SET CONSTRAINTS ALL DEFERRED`);
     const deletes = tableOrder
       .filter(
