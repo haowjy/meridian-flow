@@ -244,7 +244,7 @@ patchedDependencies:
   decode-named-character-reference@1.3.0: 5b39cd8ff81f7eddeb30f5c2fb0aac770c535cd92dfa25c5de946ecb405af3b7
   just-bash@3.6.1: 9a8f8596fc4fa62fd9be822a626d0b41737271eb6a2d4ec6bced471a84d5aef9
   micromark@4.0.3: 7b4dfcf2ce5cf526243b71e9c731ad52c9ee0a566616973a29bad7b97e07fbe6
-  nitro@3.0.261103-rc: ef536617b14d9b46aae03464d0b463b51cd3753229243866725785c063eed5b6
+  nitro@3.0.261103-rc: 8c50efebb48b97a1bd9ea462c3bc78298696aaf5e854097a2bb9b5f3be1f241b
   prosemirror-view@1.42.9: 069fe440cf04c00bc469007c9039464c3e3c1d152bcd715e703629b15190f42e
 
 importers:
@@ -323,9 +323,6 @@ importers:
       prosemirror-state:
         specifier: ^1.4.0
         version: 1.4.4
-      tsx:
-        specifier: ^4.23.15
-        version: 4.23.15
       typescript:
         specifier: 'catalog:'
         version: 7.0.2
@@ -496,7 +493,7 @@ importers:
         version: 12.4.0
       nitro:
         specifier: 'catalog:'
-        version: 3.0.261103-rc(patch_hash=ef536617b14d9b46aae03464d0b463b51cd3753229243866725785c063eed5b6)
+        version: 3.0.261103-rc(patch_hash=8c50efebb48b97a1bd9ea462c3bc78298696aaf5e854097a2bb9b5f3be1f241b)
       radix-ui:
         specifier: ^1.8.1
         version: 1.8.1(@types/react-dom@19.3.0(@types/react@19.3.3))(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
@@ -701,7 +698,7 @@ importers:
         version: 1.13.0
       nitro:
         specifier: 'catalog:'
-        version: 3.0.261103-rc(patch_hash=ef536617b14d9b46aae03464d0b463b51cd3753229243866725785c063eed5b6)
+        version: 3.0.261103-rc(patch_hash=8c50efebb48b97a1bd9ea462c3bc78298696aaf5e854097a2bb9b5f3be1f241b)
       picomatch:
         specifier: ^4.0.7
         version: 4.0.7
@@ -775,9 +772,6 @@ importers:
       rolldown:
         specifier: 1.3.4
         version: 1.3.4
-      tsx:
-        specifier: ^4.23.15
-        version: 4.23.15
       typescript:
         specifier: 'catalog:'
         version: 7.0.2
@@ -12178,7 +12172,7 @@ snapshots:
   napi-windows-process-start-time@0.1.0:
     optional: true
 
-  nitro@3.0.261103-rc(patch_hash=ef536617b14d9b46aae03464d0b463b51cd3753229243866725785c063eed5b6):
+  nitro@3.0.261103-rc(patch_hash=8c50efebb48b97a1bd9ea462c3bc78298696aaf5e854097a2bb9b5f3be1f241b):
     dependencies:
       crossws: 0.4.17(srvx@1.0.8)
       env-runner: 0.3.11

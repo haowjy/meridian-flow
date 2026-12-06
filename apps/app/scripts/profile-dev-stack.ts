@@ -1,4 +1,4 @@
-#!/usr/bin/env tsx
+#!/usr/bin/env bun
 import { type ChildProcess, spawn, spawnSync } from "node:child_process";
 import http, { type IncomingMessage, type ServerResponse } from "node:http";
 import https from "node:https";
@@ -235,7 +235,7 @@ async function main(): Promise<void> {
 
   const appPort = await reserveEphemeralPort();
   const appOrigin = new URL(`http://127.0.0.1:${appPort}`);
-  const app = spawn("node", [".output/server/index.mjs"], {
+  const app = spawn(process.execPath, [".output/server/index.mjs"], {
     cwd: appRoot,
     env: {
       ...process.env,

@@ -59,15 +59,11 @@ ${check.stderr ?? check.error ?? ""}`);
 
 function runProbe(name: string): Promise<number | "timeout"> {
   return new Promise((resolve) => {
-    const child = spawn(
-      "node",
-      ["--import", "tsx", join(probesDir, name, "run.mts"), ...probeArgs],
-      {
-        cwd: checkout,
-        env: probeEnv(name),
-        stdio: "inherit",
-      },
-    );
+    const child = spawn(process.execPath, [join(probesDir, name, "run.mts"), ...probeArgs], {
+      cwd: checkout,
+      env: probeEnv(name),
+      stdio: "inherit",
+    });
     const forward = (signal: NodeJS.Signals) => {
       child.kill(signal);
       child.once("exit", () => process.exit(1));

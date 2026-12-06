@@ -9,7 +9,7 @@ const startupCount = () =>
   [...readFileSync(DEV_LOG, "utf8").matchAll(/"name":"startup\.complete"/g)].length;
 const before = startupCount();
 assert.ok(before > 0, "the dev server did not record a completed startup");
-const dependency = createRequire(import.meta.url).resolve("tsx");
+const dependency = createRequire(import.meta.url).resolve("postgres");
 const sibling = mkdtempSync(join(dirname(realpathSync(process.cwd())), ".qa-dev-watcher-"));
 try {
   const path = join(sibling, "shared-pnpm-inode");

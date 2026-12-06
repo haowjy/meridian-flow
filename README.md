@@ -43,7 +43,7 @@ Each checkout's dev stack has its own ports: `pnpm dev:urls` prints its `http://
 
 ```bash
 pnpm check
-MODEL_PROVIDER=mock pnpm exec tsx tests/smoke/run.ts
+MODEL_PROVIDER=mock bun tests/smoke/run.ts
 pnpm --filter @meridian/server smoke:thread-runtime
 ```
 

@@ -1,8 +1,18 @@
 diff --git a/dist/_dev.mjs b/dist/_dev.mjs
-index 704968f9df7f746c8f801e5be150454fbf961b3a..b65e9eda9cc6cca120f328cf91dfb0f24991b919 100644
+index 704968f9df7f746c8f801e5be150454fbf961b3a..8b0903c5e5f7c155f27b2de2592ecc0e13cd436b 100644
 --- a/dist/_dev.mjs
 +++ b/dist/_dev.mjs
-@@ -1274,6 +1274,8 @@ var DevServer = class DevServer extends NitroDevApp {
+@@ -205,6 +205,9 @@ function createWorkerWebSocketProxy(getAddress, opts = {}) {
+ 		},
+ 		headers: (peer) => {
+ 			const headers = forwardHeaders(peer.request.headers);
++			// Keep the Host the client sent, as the Node upgrade path does; the worker's dev sign-in compares it with Origin.
++			const host = peer.request.headers.get("host");
++			if (host) headers.set("host", host);
+ 			setForwardedHeaders(headers, {
+ 				url: peer.request.url,
+ 				ip: peer.remoteAddress,
+@@ -1274,6 +1277,8 @@ var DevServer = class DevServer extends NitroDevApp {
  			...opts,
  			fetch: this.fetch,
  			gracefulShutdown: false,

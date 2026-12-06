@@ -6,7 +6,6 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const serverDirectory = fileURLToPath(new URL("../../../", import.meta.url));
-const loader = import.meta.resolve("tsx/esm");
 
 export async function withObservabilityChild(
   fixture: "signal" | "deadline",
@@ -22,7 +21,7 @@ export async function withObservabilityChild(
   const fixturePath = fileURLToPath(
     new URL(`./observability-${fixture}-child.ts`, import.meta.url),
   );
-  const child = spawn(process.execPath, ["--import", loader, fixturePath, tracePath], {
+  const child = spawn("bun", [fixturePath, tracePath], {
     cwd: serverDirectory,
     env:
       deadlineMs === null
