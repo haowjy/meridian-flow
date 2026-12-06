@@ -78,7 +78,7 @@ function tenses(active: string, complete: string): ToolActivityVocabulary {
 }
 
 function bashCommandLine(tool: ToolView): string | undefined {
-  const line = stringInput(toolInputObject(tool), "command")?.split("\n")[0]?.trim();
+  const line = stringInput(toolInputObject(tool), "command")?.trim().split("\n")[0]?.trim();
   return line ? truncatePattern(line) : undefined;
 }
 
@@ -373,7 +373,7 @@ const COMMAND_DESCRIPTORS: Record<ToolCommand, CommandDescriptor> = {
         return tenses(t`Running a command…`, failed ? t`Command failed` : t`Ran a command`);
       return {
         active: { verb: t`Running`, parameter: `${command}…` },
-        complete: { verb: failed ? t`Command failed:` : t`Ran`, parameter: command },
+        complete: { verb: failed ? t`Command failed` : t`Ran`, parameter: command },
       };
     },
     failureVerb: () => t`Couldn't run a command`,
