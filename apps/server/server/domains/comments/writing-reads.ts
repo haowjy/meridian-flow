@@ -78,7 +78,6 @@ export function writingReads(deps: {
       ownerDocumentId: parent ?? null,
       path: doc.path,
       canDelete: canDelete(scope, doc.metadata),
-      attachment: markLocation ? "anchored" : "unlinked",
       quote: markLocation ? markLocation.text : (parsed.quote ?? null),
       ...(markLocation
         ? { lineNumber: markLocation.lineNumber, lineText: markLocation.lineText }

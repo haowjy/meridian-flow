@@ -1,61 +1,7 @@
-import { parseLinkRef } from "@meridian/contracts";
-import { classifyDocumentKind, parseToolAddress, resolveHref } from "@meridian/contracts/address";
 import type { CommentStatus } from "@meridian/contracts/comments";
-import { sourcePathOf } from "@meridian/contracts/protocol";
+import type { Editor } from "@tiptap/core";
 
-import { chipLinkTarget } from "./link-chip";
-import {
-  type LinkAnswerCache,
-  type LinkKey,
-  type LinkResolutionEntry,
-  linkKeyOfMark,
-} from "./link-resolution";
-import { type LinkTarget, linkTargetHref } from "./link-target";
-
-/** Notes render as ordinary document links: only comments get their own look. */
-export type EditorLinkKind = "comment" | "document" | "external";
-
-export function classifyLinkKind(
-  target: LinkTarget,
-  entry: LinkResolutionEntry | null,
-  baseUri: string | null,
-): EditorLinkKind {
-  if (target.kind === "external") return "external";
-  if (entry?.state === "document") {
-    const parsed = parseToolAddress(entry.document.uri);
-    const path = (parsed && sourcePathOf(parsed)?.path) ?? entry.document.path;
-    return editorKind(path);
-  }
-  const href = linkTargetHref(target);
-  const holder = baseUri ? parseToolAddress(baseUri) : null;
-  const resolved = resolveHref(href, holder);
-  const path = (resolved && sourcePathOf(resolved)?.path) ?? href;
-  return editorKind(path);
-}
-
-function editorKind(path: string): EditorLinkKind {
-  return classifyDocumentKind(path) === "comment" ? "comment" : "document";
-}
-
-export function commentDocumentIdOf(
-  entry: LinkResolutionEntry | null,
-  key: Pick<LinkKey, "ref">,
-): string | null {
-  if (entry?.state === "document") return entry.document.documentId;
-  const ref = parseLinkRef(key.ref);
-  return ref?.kind === "doc" ? ref.documentId : null;
-}
-
-export function isCommentLinkMark(
-  attrs: { readonly [attribute: string]: unknown },
-  resolution: LinkAnswerCache | null,
-): boolean {
-  const key = linkKeyOfMark(attrs);
-  const target = chipLinkTarget(key.href);
-  if (!target) return false;
-  const entry = resolution?.read(key) ?? null;
-  return classifyLinkKind(target, entry, resolution?.baseUri ?? null) === "comment";
-}
+export const COMMENT_MARK_NAME = "comment";
 
 export type CommentClickHandler = (commentId: string, anchor: HTMLElement) => void;
 
@@ -71,6 +17,12 @@ export type CommentDisplayStore = {
   notifyClick(commentId: string, anchor: HTMLElement): void;
   destroy(): void;
 };
+
+declare module "@tiptap/core" {
+  interface Storage {
+    comment: CommentDisplayStore;
+  }
+}
 
 export function createCommentDisplayStore(): CommentDisplayStore {
   const listeners = new Set<() => void>();
@@ -128,6 +80,20 @@ export function createCommentDisplayStore(): CommentDisplayStore {
       clickHandler = null;
     },
   };
+}
+
+export function getCommentDisplay(editor: Editor | null | undefined): CommentDisplayStore | null {
+  if (!editor || editor.isDestroyed) return null;
+  return editor.storage[COMMENT_MARK_NAME] ?? null;
+}
+
+/**
+ * The display store for a mark view built while its editor is constructing,
+ * when `isDestroyed` still reads true: a comment mark view must subscribe at
+ * mount, or marks already in the document never repaint when statuses arrive.
+ */
+export function mountedCommentDisplay(editor: Editor): CommentDisplayStore | null {
+  return editor.storage[COMMENT_MARK_NAME] ?? null;
 }
 
 function sameStatusMap(

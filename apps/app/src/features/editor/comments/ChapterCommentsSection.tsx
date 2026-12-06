@@ -24,6 +24,7 @@ type ChapterCommentsSectionProps = {
   scope: CommentScope;
   openChapterComments: readonly WritingCommentThread[];
   resolvedComments: readonly WritingCommentThread[];
+  anchoredCommentIds: ReadonlySet<string>;
   canComment: boolean;
   onDeleted: (receipt: RemoveCommentResult) => void;
   onSelectAnchoredComment?: (commentId: string) => void;
@@ -34,6 +35,7 @@ export function ChapterCommentsSection({
   scope,
   openChapterComments,
   resolvedComments,
+  anchoredCommentIds,
   canComment,
   onDeleted,
   onSelectAnchoredComment,
@@ -136,7 +138,7 @@ export function ChapterCommentsSection({
                 showQuote
                 layout="row"
                 onSelect={
-                  item.attachment === "anchored" && onSelectAnchoredComment
+                  anchoredCommentIds.has(item.commentDocumentId) && onSelectAnchoredComment
                     ? () => onSelectAnchoredComment(item.commentDocumentId)
                     : undefined
                 }

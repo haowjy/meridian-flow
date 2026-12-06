@@ -60,8 +60,6 @@ export type CommentViewInput = z.output<typeof commentViewQuery>;
 export type RestoreCommentInput = z.output<typeof restoreCommentInput>;
 export type CommentRange = NonNullable<AddCommentInput["range"]>;
 
-export type CommentAttachment = "anchored" | "unlinked";
-
 type CommentAuthor = { author: string; authorUserId?: string; authorThreadId?: string };
 
 export type WritingCommentThread = CommentAuthor & {
@@ -74,7 +72,6 @@ export type WritingCommentThread = CommentAuthor & {
   tags: string[];
   preview: string;
   replyCount: number;
-  attachment: CommentAttachment;
   canDelete: boolean;
   created: string;
   body: string;
