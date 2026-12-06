@@ -27,10 +27,13 @@ Local tooling, not an application dependency. See [dev contracts](.context/CONTE
   PID start time. Don't stop a stack you didn't start. Store no secrets in
   the record.
 - Keep checkout, stack, port and tailnet helpers free of import-time side
-  effects. Bun runs the server, apps, scripts, checks, Vitest (`bun --bun
-  vitest`) and the shared DB server's children; only `pnpm` itself (and the
-  Dockerfiles' `pnpm` build stage) still runs on Node until `bun install`
-  replaces it.
+  effects.
+- Code that runs app or server modules runs on Bun, the runtime production
+  ships: start scripts with `bun`, and a package CLI that runs them with
+  `bun --bun` (Vite, Nitro, Vitest). Without `--bun`, a CLI's `node` shebang
+  wins and it runs on Node, which is fine for tools that don't run product
+  code (`pnpm`, `tsc`, Nx, Lingui, drizzle-kit, Playwright). A child process
+  of our code starts with `process.execPath`.
 - Keep one route ownership inventory in the app launcher. Dev proxies
   preserve the original Host for sign-in.
 

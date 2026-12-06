@@ -1,3 +1,4 @@
+import { inspect } from "node:util";
 import type { UserId } from "@meridian/contracts/runtime";
 import postgres from "postgres";
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
@@ -239,10 +240,8 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
       });
       const error = await collision.catch((cause: unknown) => cause);
       expect(error).toBeInstanceOf(AccountLinkConflictError);
-      expect(Object.keys(error as object)).toEqual(["name"]);
-      const serialized = Object.getOwnPropertyNames(error)
-        .map((key) => String((error as Record<string, unknown>)[key]))
-        .join("\n");
+      // Every property, hidden ones and a nested `cause` included
+      const serialized = inspect(error, { showHidden: true, depth: null });
       expect(serialized).not.toContain(existingId);
       expect(serialized).not.toContain(conflictingId);
       expect(serialized).not.toContain("user_workos_a");

@@ -448,7 +448,8 @@ describe("the tree list store (postgres)", () => {
       const dir = mkdtempSync(path.join(tmpdir(), "tree-list-kill-"));
       const ready = path.join(dir, "ready");
       const child = spawn(
-        "bun",
+        // The runtime binary itself, not a PATH shim: SIGKILL on a wrapper would leave the writer alive.
+        process.execPath,
         [path.join(root, "apps/server/server/test-support/tree-list-crash-writer.ts")],
         {
           cwd: root,

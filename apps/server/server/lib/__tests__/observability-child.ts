@@ -21,7 +21,7 @@ export async function withObservabilityChild(
   const fixturePath = fileURLToPath(
     new URL(`./observability-${fixture}-child.ts`, import.meta.url),
   );
-  const child = spawn("bun", [fixturePath, tracePath], {
+  const child = spawn(process.execPath, [fixturePath, tracePath], {
     cwd: serverDirectory,
     env:
       deadlineMs === null

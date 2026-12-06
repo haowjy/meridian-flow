@@ -32,7 +32,7 @@ Domain runtime lives in `apps/server/server/domains/`, not in package route hand
 
 ## Quickstart
 
-Bun runs the server, apps, scripts, checks and tests (Node stays only for `pnpm` and the Docker build stage until `bun install` replaces it).
+Bun runs the server, apps, scripts, checks and tests; Node runs only `pnpm` and tools such as `tsc` that don't run product code.
 
 ```bash
 pnpm install

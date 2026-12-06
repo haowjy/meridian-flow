@@ -56,7 +56,10 @@ The server runs on Bun (Nitro's `bun` preset). Bun.serve closes a connection
 after 10 quiet seconds even mid-response, so [`server.ts`](../server.ts) turns the
 idle timeout off for the built server and the dev worker, and the Nitro patch does
 the same for the `nitro dev` listener. Without both, the debug SSE stream (25 s
-heartbeat) and any handler quiet for 10 s get cut.
+heartbeat) and any handler quiet for 10 s get cut. The server then never closes a
+quiet connection itself: in production its only peer is the Caddy ingress, which
+drops idle upstream connections after two minutes. Don't expose the server to
+clients without a proxy in front.
 
 Trace the whole `loro-crdt` package: the Node build uses a dynamic path for a
 WASM snippet that the tracer cannot follow. Until the tracer can narrow this

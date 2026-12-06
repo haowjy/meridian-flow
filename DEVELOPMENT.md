@@ -14,7 +14,7 @@ For `psql`, run `tools/dev/psql [psql args…]`. It targets this checkout's data
 
 ### Toolchain
 
-Bun, Node and Python are pinned in [`.tool-versions`](.tool-versions): Bun 1.4.5, Node 26.13.1, and Python 3.12, which resolves to the newest installed 3.12.x. Bun runs the server, apps, scripts under `tools/`, `./mf`, checks and Vitest (`bun --bun vitest`). Node stays pinned only for `pnpm` itself (and the Dockerfiles' `pnpm` build stage) until `bun install` replaces it. `mise activate` in your shell rc resolves the pins.
+Bun, Node and Python are pinned in [`.tool-versions`](.tool-versions): Bun 1.4.5, Node 26.13.1, and Python 3.12, which resolves to the newest installed 3.12.x. Bun runs the server, apps, scripts under `tools/`, `./mf`, checks and Vitest (`bun --bun vitest`), as production does. Node stays pinned for `pnpm` and the CLIs that don't run product code, such as `tsc` and Nx; [tools/dev/AGENTS.md](tools/dev/AGENTS.md) has the rule. `mise activate` in your shell rc resolves the pins.
 
 ```bash
 mise install                  # download the pinned versions
