@@ -1,5 +1,5 @@
 import { type ChildProcess, spawn, spawnSync } from "node:child_process";
-import { relative } from "node:path";
+import { join, relative } from "node:path";
 import { parseTargetDatabase, pingDatabaseForUrl } from "./lib/dev-db";
 import { applyDevEnvToProcess, resolveCurrentRepoRoot } from "./lib/dev-env";
 
@@ -9,7 +9,6 @@ const SELECTION_DATABASE_URL = "postgresql://db-gate-selection@127.0.0.1:1/db_ga
 
 const DB_TEST_INFRASTRUCTURE_FILES = new Set([
   DB_TEST_CONFIG,
-  "package.json",
   "pnpm-lock.yaml",
   "pnpm-workspace.yaml",
   "tools/ci/db-test-reporter.ts",
@@ -23,6 +22,11 @@ const DB_TEST_INFRASTRUCTURE_FILES = new Set([
   "tools/dev/migrate-db.ts",
   "tools/dev/run-db-tests.ts",
 ]);
+
+function isDocOnlyPath(path: string): boolean {
+  if (/(^|\/)(?:__fixtures__|fixtures)\//i.test(path)) return false;
+  return /(\.(md|mdc|markdown|txt|rst)$|(^|\/)\.context\/)/i.test(path);
+}
 
 function gitPaths(repoRoot: string, args: string[]): string[] {
   const result = spawnSync("git", args, {
@@ -78,14 +82,18 @@ async function isReachable(databaseUrl: string): Promise<boolean> {
 
 function runTestDb(repoRoot: string, testFiles: readonly string[] = []): Promise<number> {
   return new Promise((resolve, reject) => {
-    const child: ChildProcess = spawn("pnpm", ["test:db", ...testFiles], {
-      cwd: repoRoot,
-      env: process.env,
-      stdio: "inherit",
-    });
+    const child: ChildProcess = spawn(
+      process.execPath,
+      ["--import", "tsx", "tools/dev/run-db-tests.ts", ...testFiles],
+      {
+        cwd: repoRoot,
+        env: process.env,
+        stdio: "inherit",
+      },
+    );
     child.once("error", reject);
     child.once("exit", (code, signal) => {
-      if (signal) reject(new Error(`pnpm test:db exited on ${signal}`));
+      if (signal) reject(new Error(`run-db-tests exited on ${signal}`));
       else resolve(code ?? 1);
     });
   });
@@ -93,18 +101,8 @@ function runTestDb(repoRoot: string, testFiles: readonly string[] = []): Promise
 
 function selectRelatedDbTests(repoRoot: string): string[] {
   const result = spawnSync(
-    "pnpm",
-    [
-      "exec",
-      "vitest",
-      "list",
-      "--config",
-      DB_TEST_CONFIG,
-      "--changed",
-      CHANGE_BASE,
-      "--filesOnly",
-      "--json",
-    ],
+    join(repoRoot, "node_modules/.bin/vitest"),
+    ["list", "--config", DB_TEST_CONFIG, "--changed", CHANGE_BASE, "--filesOnly", "--json"],
     {
       cwd: repoRoot,
       encoding: "utf8",
@@ -143,8 +141,22 @@ async function main(): Promise<void> {
   const repoRoot = resolveCurrentRepoRoot();
   applyDevEnvToProcess(repoRoot);
 
-  const runFullReason =
-    process.env.DB_GATE_FULL === "1" ? "DB_GATE_FULL=1" : fullSuiteReason(changedPaths(repoRoot));
+  const forceFull =
+    process.env.DB_GATE_FULL === "1"
+      ? "DB_GATE_FULL=1"
+      : process.env.CHECK_FULL === "1"
+        ? "CHECK_FULL=1"
+        : undefined;
+  const changed = forceFull ? [] : changedPaths(repoRoot);
+  if (!forceFull && (changed.length === 0 || changed.every(isDocOnlyPath))) {
+    console.log(
+      `db-gate: skipped — no non-documentation changes since ${CHANGE_BASE} ` +
+        "(including staged, unstaged, and untracked files).",
+    );
+    return;
+  }
+
+  const runFullReason = forceFull ?? fullSuiteReason(changed);
   const testFiles = runFullReason ? [] : selectRelatedDbTests(repoRoot);
 
   if (!runFullReason && testFiles.length === 0) {

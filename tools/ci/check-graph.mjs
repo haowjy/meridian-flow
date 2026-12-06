@@ -3,11 +3,13 @@ import { execFileSync } from "node:child_process";
 import { mkdtempSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { fileURLToPath } from "node:url";
 
+const nxBin = fileURLToPath(new URL("../../node_modules/.bin/nx", import.meta.url));
 const graphDir = mkdtempSync(join(tmpdir(), "meridian-nx-graph-"));
 const graphPath = join(graphDir, "graph.json");
 
-execFileSync("pnpm", ["nx", "graph", `--file=${graphPath}`], {
+execFileSync(nxBin, ["graph", `--file=${graphPath}`], {
   stdio: ["ignore", "pipe", "inherit"],
 });
 

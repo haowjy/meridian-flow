@@ -1,5 +1,5 @@
 {
-  "$schema": "https://biomejs.dev/schemas/2.6.9/schema.json",
+  "$schema": "https://biomejs.dev/schemas/2.6.10/schema.json",
   "vcs": {
     "enabled": true,
     "clientKind": "git",
@@ -164,6 +164,30 @@
               "level": "error",
               "options": {
                 "allow": ["info", "warn", "error"]
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "includes": [
+        "apps/server/server/domains/runtime/loop/**",
+        "!**/*.test.ts",
+        "!**/__tests__/**"
+      ],
+      "linter": {
+        "rules": {
+          "correctness": {
+            "noNodejsModules": "error"
+          },
+          "style": {
+            "noRestrictedGlobals": {
+              "level": "error",
+              "options": {
+                "deniedGlobals": {
+                  "Buffer": "The loop runs in a Durable Object, which has no Buffer. Use Uint8Array, TextEncoder and TextDecoder."
+                }
               }
             }
           }

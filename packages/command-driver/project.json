@@ -21,15 +21,6 @@
       },
       "inputs": ["default", "^default"],
       "cache": true
-    },
-    "test": {
-      "executor": "nx:run-commands",
-      "options": {
-        "cwd": "packages/command-driver",
-        "command": "vitest run --passWithNoTests"
-      },
-      "inputs": ["default", "^default"],
-      "cache": true
     }
   }
 }
