@@ -1,7 +1,9 @@
 import { plural, t } from "@lingui/core/macro";
 import { Trans } from "@lingui/react/macro";
+import { COMMENT_FOLDER, isReservedCommentPath } from "@meridian/contracts/address";
+import { readSegment } from "@meridian/contracts/protocol";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { Folder, Link2 } from "lucide-react";
+import { Folder, Link2, MessageSquare } from "lucide-react";
 import { useMemo, useState } from "react";
 import {
   useAccountEpochSignal,
@@ -176,7 +178,7 @@ export function TrashSource({
                 gone
                 detail={deletedFrom(entry, trashLocation(entry))}
                 icon={trashIcon(entry)}
-                title={entry.name}
+                title={trashTitle(entry)}
                 notice={notices.word(entry.nodeId)}
               />
             ) : (
@@ -188,7 +190,7 @@ export function TrashSource({
                 notices={notices}
                 onOpen={() => {
                   notices.end();
-                  if (entry.kind !== "document") return;
+                  if (entry.kind !== "document" || isCommentTrashEntry(entry)) return;
                   void trash.open(entry.nodeId);
                   onPicked?.();
                 }}
@@ -223,7 +225,19 @@ export function TrashSource({
   );
 }
 
+function isCommentTrashEntry(entry: Pick<TrashEntry, "folders" | "name">): boolean {
+  return isReservedCommentPath([...entry.folders, entry.name].join("/"));
+}
+
+function trashTitle(entry: Pick<TrashEntry, "kind" | "folders" | "name">): string {
+  if (!isCommentTrashEntry(entry)) return entry.name;
+  if (entry.kind === "folder") return t`Comments`;
+  const slug = entry.name.replace(/\.md$/i, "").replace(/-/g, " ").trim();
+  return slug ? t`Comment (${slug})` : t`Comment`;
+}
+
 function trashIcon(entry: TrashEntry) {
+  if (isCommentTrashEntry(entry)) return MessageSquare;
   if (entry.kind === "mount") return Link2;
   return entry.kind === "folder" ? Folder : fileKindIcon(entry.name);
 }
@@ -245,9 +259,14 @@ function TrashRow({
   onOpen: () => void;
   onRestore: (nodeIds: readonly string[]) => void;
 }) {
+  const comment = isCommentTrashEntry(entry);
   const location = trashLocation(entry);
   const dragged = useMemo(() => trashDragEntry(entry), [entry]);
-  const row = useEntryRow(dragged, { active, draggable: entry.kind !== "mount", source: "trash" });
+  const row = useEntryRow(dragged, {
+    active,
+    draggable: !comment && entry.kind !== "mount",
+    source: "trash",
+  });
   const menu = useEntryMenu(
     dragged,
     RESTORE,
@@ -257,7 +276,7 @@ function TrashRow({
   return (
     <ListRow
       icon={trashIcon(entry)}
-      title={entry.name}
+      title={trashTitle(entry)}
       meta={entry.kept ? formatElapsed(entry.kept.removal.time, now) : undefined}
       detail={
         isHeld(entry) ? (
@@ -266,7 +285,7 @@ function TrashRow({
           <span title={location}>{deletedFrom(entry, location)}</span>
         )
       }
-      onOpen={onOpen}
+      onOpen={comment ? undefined : onOpen}
       current={active && "page"}
       selected={row.selected}
       controlProps={row.rowProps}
@@ -280,10 +299,13 @@ function TrashRow({
 const RESTORE = ["restore"] as const;
 
 function trashLocation(entry: Pick<TrashEntry, "scheme" | "isPersonal" | "folders">): string {
+  const folders = entry.folders.filter(
+    (folder) => Boolean(folder) && readSegment(folder).name !== COMMENT_FOLDER,
+  );
   if (entry.isPersonal) {
-    return [t`Your files`, ...entry.folders.filter(Boolean)].join(" / ");
+    return [t`Your files`, ...folders].join(" / ");
   }
-  return schemeLocation(entry.scheme, entry.folders);
+  return schemeLocation(entry.scheme, folders);
 }
 
 function deletedFrom(entry: TrashEntry, location: string): string {

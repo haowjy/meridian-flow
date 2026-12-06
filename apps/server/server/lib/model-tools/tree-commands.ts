@@ -1,7 +1,11 @@
 import type { DocumentToolCommand } from "@meridian/agent-edit/integration";
 import { modelResult } from "@meridian/agent-edit/integration";
 import type { DraftId, ThreadId, TurnId } from "@meridian/contracts";
-import { parseToolAddress, visibleMountedPath } from "@meridian/contracts/address";
+import {
+  isReservedCommentPath,
+  parseToolAddress,
+  visibleMountedPath,
+} from "@meridian/contracts/address";
 import type { ModelEditKey } from "@meridian/contracts/drafts";
 import { contextPortForThread } from "../../domains/context/index.js";
 import type { ShownDelta } from "../../domains/context/tree-commands/names-shown.js";
@@ -18,6 +22,7 @@ import {
 } from "../../domains/file-policy/index.js";
 import type { ToolHandlerContext } from "../../domains/runtime/index.js";
 import { threadContainerTarget } from "../file-targets.js";
+import { RESERVED_COMMENT_PATH_MESSAGE } from "./document-tools.js";
 import { fileAccessDeniedError, firstRefusal } from "./file-access.js";
 import { areaOfPath, namesEvidence, shownNamesOf } from "./shown-paths.js";
 import {
@@ -70,6 +75,13 @@ export async function runTreeToolCommand(
 ): Promise<unknown> {
   const command = commandOf(input);
   const paths = command.command === "move" ? [...command.from, command.path] : [command.path];
+  if (
+    paths.some((path) => {
+      const address = parseToolAddress(path);
+      return isReservedCommentPath(address?.path ?? path);
+    })
+  )
+    return writeToolError(input.command, RESERVED_COMMENT_PATH_MESSAGE);
   if (
     paths.some((path) => {
       const address = parseToolAddress(path);

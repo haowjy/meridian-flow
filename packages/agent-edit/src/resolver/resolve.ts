@@ -1,5 +1,3 @@
-import { storedLinkRef } from "@meridian/contracts";
-import { classifyDocumentKind, parseToolAddress, resolveHref } from "@meridian/contracts/address";
 import { CodecParseError, type ParsedContent } from "@meridian/markup";
 import type { EditResolutionErrorCode, ResolvedEdit } from "../apply/types.js";
 import type { AgentEditCodec } from "../codec-adapter.js";
@@ -743,17 +741,6 @@ function replaceScope(
     pieceOf = undefined;
   };
 
-  const holder = parseToolAddress(params.documentAddress.filePath);
-  const carryLink = (attrs: Record<string, unknown>) => {
-    const spelled = ctx.codec.links.spellLink({
-      href: String(attrs.href ?? ""),
-      ref: storedLinkRef(attrs.ref),
-    });
-    const target = spelled.address
-      ? parseToolAddress(spelled.address)
-      : resolveHref(spelled.href, holder);
-    return target !== null && classifyDocumentKind(target.path) === "comment";
-  };
   const steps = alignBlocks(oldNodes, newBlocks);
   const stays = new Map<number, string>();
   for (const step of steps)
@@ -783,7 +770,6 @@ function replaceScope(
           placed: windows && [windows.old[step.old], windows.new[step.next]],
           editors: (path) => oldBlocks[step.old].unitEditors(path),
           markup: ctx.codec.markup,
-          carryLink,
           showing: () => documentEntries(ctx)[scope.startIndex + step.old],
         });
         anchor = oldBlocks[step.old];

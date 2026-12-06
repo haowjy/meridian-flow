@@ -17,7 +17,6 @@ interface Hunk {
 
 interface Walk {
   markup: MarkupCodec;
-  carryLink?: (attrs: Mark["attrs"]) => boolean;
   showing?: () => { body: string; open: string };
   editors?: (path: readonly number[]) => EditorOf;
   shown?: Block;
@@ -31,15 +30,13 @@ export function lowerBlock(
   options: {
     placed?: [TextWindow[] | undefined, TextWindow[] | undefined] | null;
     markup: MarkupCodec;
-    carryLink?: Walk["carryLink"];
     showing?: Walk["showing"];
     editors?: (path: readonly number[]) => EditorOf;
   },
 ): EditOp[] {
-  const { placed, markup, carryLink, showing, editors } = options;
+  const { placed, markup, showing, editors } = options;
   const walk: Walk = {
     markup,
-    carryLink,
     showing,
     editors,
     windows: placed?.[0] && placed[1] ? unitWindows(before, after, placed[0], placed[1]) : null,
@@ -239,7 +236,7 @@ function textOps(
   changes: readonly Hunk[],
   a: string,
   b: string,
-  { markup: { serializableMarks }, carryLink }: Walk,
+  { markup: { serializableMarks } }: Walk,
 ): LoweredText {
   const marksA = unitMarks(before);
   const carried = carriedMarks(
@@ -247,17 +244,11 @@ function textOps(
     b,
     marksA,
     changes,
-    (mark) =>
-      !serializableMarks.has(mark.type.name) ||
-      (mark.type.name === "link" && carryLink?.(mark.attrs) === true),
+    (mark) => !serializableMarks.has(mark.type.name),
   );
   const marksB = unitMarks(after).map((written, unit) => {
     if (written === null) return null;
-    return carried[unit].reduce(
-      (set, mark) =>
-        mark.type.name === "link" && mark.type.isInSet(written) ? set : mark.addToSet(set),
-      written,
-    );
+    return carried[unit].reduce((set, mark) => mark.addToSet(set), written);
   });
   const names = new Set<string>();
   for (const marks of [...marksA, ...marksB])

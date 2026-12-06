@@ -1,10 +1,11 @@
 import { t } from "@lingui/core/macro";
 import { Plural, Trans } from "@lingui/react/macro";
+import { COMMENT_FOLDER } from "@meridian/contracts/address";
 import type { DraftListScope } from "@meridian/contracts/drafts";
-import type { TreeListRef } from "@meridian/contracts/protocol";
+import { readSegment, type TreeListRef } from "@meridian/contracts/protocol";
 import type { Work } from "@meridian/contracts/works";
 import { isWorkArchived } from "@meridian/contracts/works";
-import { Folder as FolderIcon, Layers, Loader2 } from "lucide-react";
+import { Folder as FolderIcon, Layers, Loader2, MessageSquare } from "lucide-react";
 import { useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { type OwnerDraftListStatus, useDraftLists } from "@/client/query/useOwnerDrafts";
 import { useSpaceMounts } from "@/client/query/useSpaceMounts";
@@ -513,10 +514,11 @@ function FolderGroupRow({
   files: readonly ReviewFileTarget[];
 }) {
   const { name, change } = folder;
+  const isCommentFolder = readSegment(name).name === COMMENT_FOLDER;
   return (
     <li data-change-folder={folder.id}>
       <ListRow
-        icon={FolderIcon}
+        icon={isCommentFolder ? MessageSquare : FolderIcon}
         depth={depth}
         onOpen={onToggle}
         controlProps={files.length > 0 ? { "aria-expanded": open } : undefined}
@@ -524,7 +526,7 @@ function FolderGroupRow({
         title={
           <span className="flex min-w-0 items-baseline gap-1.5">
             <span className={cn("truncate", change.kind === "deleted" && "line-through")}>
-              {name}
+              {isCommentFolder ? t`Comments` : name}
             </span>
           </span>
         }

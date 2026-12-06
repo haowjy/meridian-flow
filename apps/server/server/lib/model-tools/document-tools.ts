@@ -20,7 +20,7 @@ import {
   survivingDraftNotice,
 } from "@meridian/agent-edit/integration";
 import type { DocumentId, DraftOwner, ThreadId } from "@meridian/contracts";
-import { parseToolAddress } from "@meridian/contracts/address";
+import { isReservedCommentPath, parseToolAddress } from "@meridian/contracts/address";
 import type { ClosedOwnerWhy, ReturnedWhy } from "@meridian/contracts/commands";
 import type { DocumentRemovalRecord } from "@meridian/contracts/protocol";
 import { sourcePathOf } from "@meridian/contracts/protocol";
@@ -81,6 +81,9 @@ import {
 import { runTreeToolCommand } from "./tree-commands.js";
 import { runTreeInverse } from "./tree-inverse.js";
 
+export const RESERVED_COMMENT_PATH_MESSAGE =
+  "Comments are reached with the comment tool, not file tools.";
+
 type EngineWriteInput = Exclude<DocumentToolCommand, { command: NamespaceCommandName }>;
 
 export async function resolveDocumentAddress(
@@ -97,6 +100,9 @@ export async function resolveDocumentAddress(
 ): Promise<ResolvedDocumentAddress | WriteToolErrorOutput> {
   const port = context.port;
   const { filePath: basePath, fragment } = splitDocumentFile(path);
+  if (isReservedCommentPath(basePath)) {
+    return writeToolError(command, RESERVED_COMMENT_PATH_MESSAGE, "invalid_write", { path });
+  }
   if (command === "create") {
     if (fragment) return writeToolError(command, `${command} does not accept a #fragment in path`);
     const ensureOptions = {
@@ -140,6 +146,11 @@ export async function resolveDocumentAddress(
       unknownAddress ? "document_not_found" : "invalid_write",
       unknownAddress ? { path: path } : {},
     );
+  }
+  if (isReservedCommentPath(ref.value.uri)) {
+    return writeToolError(command, RESERVED_COMMENT_PATH_MESSAGE, "invalid_write", {
+      path: ref.value.uri,
+    });
   }
   if (ref.value.kind !== "tracked") {
     return writeToolError(command, operationFailed(command, "binary_file"), "binary_file", {
@@ -369,6 +380,12 @@ export async function readTrackedDocument(
       ...writeToolError("read", reached.gone, "document_not_found", { path }),
       revision: null,
     };
+  if (isReservedCommentPath(reached.path)) {
+    return {
+      ...writeToolError("read", RESERVED_COMMENT_PATH_MESSAGE, "invalid_write", { path }),
+      revision: null,
+    };
+  }
   if (reached.node?.kind === "folder") {
     const { entries } = reached.node;
     const message = `${reached.path} is a folder with ${entries} ${entries === 1 ? "entry" : "entries"}.`;

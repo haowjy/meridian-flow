@@ -892,6 +892,7 @@ export async function createProductionApp(input: {
       tree: treeLists,
       ahead: linkAheadRegistry,
     }),
+    attachImportedComments: (commentIds) => comments.attachImportedComments(commentIds),
   });
   const workContext = createWorkContextReader({
     threads: threadRepos.threads,
@@ -1459,7 +1460,9 @@ function exportDocumentsFrom(documents: Pick<CollabDomain, "readForExport">): Ex
   return {
     async readForExport(documentId, scope) {
       const result = await documents.readForExport(documentId, scope);
-      return result.ok ? { ok: true, value: result.value.markdown } : result;
+      return result.ok
+        ? { ok: true, value: result.value.markdown, commentQuotes: result.value.commentQuotes }
+        : result;
     },
   };
 }

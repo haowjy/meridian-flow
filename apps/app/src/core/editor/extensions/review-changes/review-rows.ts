@@ -1,14 +1,16 @@
 import { type WordPart, wordDiff } from "@meridian/agent-edit/diff";
 import {
   type BlockId,
+  COMMENT_STYLE_PREFIX,
   changedBlocks,
+  type InlineItem,
   type RoomDocs,
   type ShapeBlock,
 } from "@meridian/document-model";
 
 export type ReviewParagraph = {
   id: BlockId;
-  kind: "edited" | "added" | "removed" | "moved" | "restyled";
+  kind: "edited" | "added" | "removed" | "moved" | "restyled" | "commented";
   reference: ShapeBlock | null;
   words: readonly WordPart[];
   before: BlockId | null;
@@ -83,10 +85,38 @@ function allBlocks(blocks: readonly ShapeBlock[], into = new Map<BlockId, ShapeB
   return into;
 }
 
+function withoutCommentMarks(inline: readonly InlineItem[]): InlineItem[] {
+  const result: InlineItem[] = [];
+  for (const item of inline) {
+    const marks: Record<string, unknown> = {};
+    for (const [key, value] of Object.entries(item.marks)) {
+      if (!key.startsWith(COMMENT_STYLE_PREFIX)) marks[key] = value;
+    }
+    const prev = result.at(-1);
+    if (
+      item.kind === "text" &&
+      prev?.kind === "text" &&
+      JSON.stringify(prev.marks) === JSON.stringify(marks)
+    ) {
+      result[result.length - 1] = { ...prev, text: prev.text + item.text };
+    } else {
+      result.push({ ...item, marks });
+    }
+  }
+  return result;
+}
+
 const sameStyle = (a: ShapeBlock, b: ShapeBlock) =>
   a.node === b.node &&
   JSON.stringify(a.attrs) === JSON.stringify(b.attrs) &&
   (a.kind !== "text" || b.kind !== "text" || JSON.stringify(a.inline) === JSON.stringify(b.inline));
+
+const sameStyleWithoutComments = (a: ShapeBlock, b: ShapeBlock) =>
+  a.node === b.node &&
+  JSON.stringify(a.attrs) === JSON.stringify(b.attrs) &&
+  a.kind === "text" &&
+  b.kind === "text" &&
+  JSON.stringify(withoutCommentMarks(a.inline)) === JSON.stringify(withoutCommentMarks(b.inline));
 
 function changedBlock(
   id: BlockId,
@@ -100,8 +130,15 @@ function changedBlock(
       if (words.some((part) => part.kind !== "same"))
         return { id, kind: "edited", reference, words, before: id };
     }
-    if (!sameStyle(reference, draft))
-      return { id, kind: "restyled", reference, words: [], before: id };
+    if (!sameStyle(reference, draft)) {
+      return {
+        id,
+        kind: sameStyleWithoutComments(reference, draft) ? "commented" : "restyled",
+        reference,
+        words: [],
+        before: id,
+      };
+    }
     return { id, kind: "moved", reference, words: [], before: id };
   }
   if (draft) return { id, kind: "added", reference: null, words: [], before: id };
