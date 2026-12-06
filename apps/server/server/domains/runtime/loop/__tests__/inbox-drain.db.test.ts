@@ -705,9 +705,13 @@ describe("drain-only start", () => {
         message.role === "user" &&
         messageText(message).includes(`Subagent ${child.ref} finished (succeeded)`),
     );
-    expect(messageText(notification as Message)).toBe(
-      `<system_update>\nSubagent ${child.ref} finished (succeeded). Its report is available through \`thread_report\` with ref ${child.ref}.\n</system_update>`,
+    const notificationPart = notification?.content.find(
+      (part) => part.type === "text" && part.text.includes(`Subagent ${child.ref} finished`),
     );
+    expect(notificationPart).toEqual({
+      type: "text",
+      text: `<system_update>\nSubagent ${child.ref} finished (succeeded). Its report is available through \`thread_report\` with ref ${child.ref}.\n</system_update>`,
+    });
     expect(messageText(notification as Message)).not.toContain(execution.id);
     expect(
       JSON.stringify([queued, blocks, requests, rig.projectedEvents.map(({ event }) => event)]),

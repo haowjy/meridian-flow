@@ -19,6 +19,7 @@ import {
   readTranscriptPageForProjection,
   readTranscriptTurn,
 } from "../../threads/index.js";
+import { splitComposedSystemPrompt } from "../loop/composed-system-prompt.js";
 import type { ToolRegistry } from "../tools/types.js";
 import { shortenCallArgs } from "./history-call-line.js";
 import {
@@ -401,7 +402,11 @@ async function readHistoryPage(p: Projection, input: ThreadHistoryInput) {
         if (include.has("system_prompt") && page.opensSegment && page.segment.bakeId) {
           const bake = await repos.promptBakes.findById(page.segment.bakeId);
           if (bake) {
-            const capped = cap(bake.composedSystemPrompt, 4000);
+            const { staticPrompt, dynamicPrompt } = splitComposedSystemPrompt(
+              bake.composedSystemPrompt,
+            );
+            const rendered = dynamicPrompt ? `${staticPrompt}\n\n${dynamicPrompt}` : staticPrompt;
+            const capped = cap(rendered, 4000);
             systemPrompt = `${capped.text}${capped.truncated ? "\n[prompt truncated]" : ""}`;
             used += tokens(systemPrompt);
           }
