@@ -15,8 +15,8 @@ import {
   useSideDocumentHistory,
 } from "@/client/project-shell/store";
 import { IconButton } from "@/components/ui/icon-button";
-import { onApplePlatform, shortcutLabel } from "@/features/editor/chrome/shortcut-label";
 import { toolbarControlClass } from "@/features/editor/surfaces/toolbar/ToolbarButton";
+import { onApplePlatform, shortcutLabel } from "@/lib/shortcut-label";
 import type { OpenContextRoute } from "../routing/ProjectNavigationContext";
 import { useOpenInMain } from "../routing/use-open-document-in-editor";
 

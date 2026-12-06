@@ -14,7 +14,7 @@ import { Button } from "@/components/ui/button";
 import { Chip } from "@/components/ui/chip";
 import { IconButton } from "@/components/ui/icon-button";
 import { role } from "@/components/ui/roles";
-import { formatRelativeTime } from "@/lib/date-groups";
+import { formatRelativeTime } from "@/lib/relative-time";
 import { cn } from "@/lib/utils";
 import { CommentComposer } from "./CommentComposer";
 

@@ -3,6 +3,7 @@ import { countWords } from "@meridian/agent-edit/diff";
 import type { Editor } from "@tiptap/core";
 import type { Node } from "@tiptap/pm/model";
 import { useEffect, useState } from "react";
+import { i18n } from "@/lib/i18n";
 
 const COUNT_DELAY_MS = 300;
 
@@ -55,7 +56,7 @@ export function WordCount({ editor }: { editor: Editor }) {
   const total = plural(words, { one: "# word", other: "# words" });
   return (
     <span className="tabular-nums">
-      {selected ? `${selected.toLocaleString()} / ${total}` : total}
+      {selected ? `${new Intl.NumberFormat(i18n.locale).format(selected)} / ${total}` : total}
     </span>
   );
 }

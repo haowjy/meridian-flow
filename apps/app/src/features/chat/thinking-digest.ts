@@ -8,7 +8,7 @@ export function thinkingDigest(digest: FoldDigest): string | null {
   const clauses: string[] = [];
 
   if (digest.invokedSkills.length > 0) {
-    const skills = new Intl.ListFormat(i18n.locale || undefined, {
+    const skills = new Intl.ListFormat(i18n.locale, {
       style: "long",
       type: "conjunction",
     }).format(digest.invokedSkills.map((slug) => `'${humanizeSkillSlug(slug)}'`));

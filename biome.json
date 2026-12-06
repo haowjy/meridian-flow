@@ -12,7 +12,7 @@
       "!**/dist",
       "!**/.output",
       "!logs",
-      "!tools/atlas",
+      "!tools/atlas/vendor",
       "!**/.nx",
       "!**/.mars",
       "!**/.meridian",

@@ -5,7 +5,7 @@ import { useWorks } from "@/client/query/useWorks";
 import { WorkName } from "@/components/app/WorkName";
 import { ListRow } from "@/components/ui/list-row";
 import { LabelNote } from "@/components/ui/marks";
-import { relativeTime } from "../relative-time";
+import { formatElapsed } from "@/lib/relative-time";
 import { WorkTitleLine } from "./WorkTitleLine";
 
 export function WorkRow({
@@ -42,7 +42,7 @@ export function WorkRow({
           <WorkTitleLine title={<WorkName work={{ ...work, projectId }} />} status={work.status} />
         }
         detail={work.goal ? (work.goal.split("\n").find((line) => line.trim()) ?? "") : null}
-        meta={liveState || !work.lastActivityAt ? null : relativeTime(work.lastActivityAt, now)}
+        meta={liveState || !work.lastActivityAt ? null : formatElapsed(work.lastActivityAt, now)}
         actions={
           liveState || actions ? (
             <>

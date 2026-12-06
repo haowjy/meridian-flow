@@ -27,13 +27,13 @@ import {
 } from "@/components/ui/dialog";
 import { ListLine, ListRow } from "@/components/ui/list-row";
 import { useClock } from "@/hooks/use-clock";
+import { formatElapsed } from "@/lib/relative-time";
 import { useEntryMenu } from "../../context/ContextEntryActions";
 import { fileKindIcon } from "../../context/context-file-icon";
 import { schemeLocation } from "../../context/context-schemes";
 import { useDocumentTrashRestore } from "../../context/DocumentTrashRestoreProvider";
 import { trashDragEntry, trashRef } from "../../context/entry-drag/entry";
 import { useEntryRow } from "../../context/entry-drag/use-entry-row";
-import { relativeTime } from "../../relative-time";
 import { useTrashNavigation } from "../../routing/ProjectNavigationContext";
 import { type SourceDrop, SourcePane } from "./SourcePane";
 import { useTrashTreeFeedback } from "./use-trash-tree-feedback";
@@ -258,7 +258,7 @@ function TrashRow({
     <ListRow
       icon={trashIcon(entry)}
       title={entry.name}
-      meta={entry.kept ? relativeTime(entry.kept.removal.time, now) : undefined}
+      meta={entry.kept ? formatElapsed(entry.kept.removal.time, now) : undefined}
       detail={
         isHeld(entry) ? (
           <span title={deletedFrom(entry, location)}>{t`Held by pending Work changes`}</span>

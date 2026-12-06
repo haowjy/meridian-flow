@@ -12,8 +12,8 @@ import { role } from "@/components/ui/roles";
 import { AccountMenu } from "@/features/account/AccountMenu";
 import { preloadProjectWorkspace } from "@/features/project/preload-project-workspace";
 import { useClock } from "@/hooks/use-clock";
-import { formatRelativeTime } from "@/lib/date-groups";
 import { displayProjectTitle } from "@/lib/project-title";
+import { formatRelativeTime } from "@/lib/relative-time";
 import { spaceRoleLabel } from "@/lib/space-role";
 import { cn } from "@/lib/utils";
 
