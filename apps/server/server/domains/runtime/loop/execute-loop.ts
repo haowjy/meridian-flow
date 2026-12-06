@@ -870,7 +870,12 @@ export async function executeLoop({
             const ownName = held.connections.grant.call
               ? await deps.connections?.ownNameRefusal(held.connections.triples, call.name)
               : null;
-            emitWrongCall(eventSink, modelRoute, call, "unknown_tool");
+            emitWrongCall(
+              eventSink,
+              { route: modelRoute, threadId: input.threadId, turnId: currentTurn.id },
+              call,
+              "unknown_tool",
+            );
             const persistedRejection = await persistToolOutcome({
               deps,
               lease: input.lease,

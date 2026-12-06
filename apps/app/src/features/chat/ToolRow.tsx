@@ -1,13 +1,13 @@
 import { t } from "@lingui/core/macro";
 import { isToolNotRunResult, isToolStoppedResult } from "@meridian/contracts/protocol";
 import { isNotesStepHeldResult } from "@meridian/contracts/threads";
-import { documentToolReturned, type ToolView } from "@meridian/thread-client";
+import { type ToolView, toolFailed } from "@meridian/thread-client";
 import { Pause } from "lucide-react";
 import { memo, useMemo } from "react";
 import { ActivityRow, type ActivityRowStatus } from "./ActivityRow";
 import { descriptorFor } from "./command-descriptor";
 import { errorMessageExpand } from "./tool-failure";
-import { EndedCallTitle, rendererFor, toolRowFailed } from "./tool-renderers";
+import { EndedCallTitle, rendererFor } from "./tool-renderers";
 
 export type ToolRowProps = {
   tool: ToolView;
@@ -30,11 +30,7 @@ function ExecutedToolRow({ tool }: ToolRowProps) {
   const renderer = rendererFor(tool.toolName);
   const ended = isToolNotRunResult(tool.result) || isToolStoppedResult(tool.result);
   const status: ActivityRowStatus =
-    tool.status === "partial"
-      ? "running"
-      : toolRowFailed(tool) && !ended && !documentToolReturned(tool)
-        ? "error"
-        : "done";
+    tool.status === "partial" ? "running" : toolFailed(tool) ? "error" : "done";
   const presentation = useMemo(
     () =>
       ended

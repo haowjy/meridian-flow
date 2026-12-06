@@ -148,7 +148,7 @@ Documentation-only and comment-only changes need no PR: push them straight to `m
 Standalone fixes and cleanups merge into `main` without asking once green and approved. A
 multi-piece feature or big round uses one integration branch: each piece bases on it and merges in
 once `pnpm check` is green (dropping its worktree, stack and processes at once), and one
-integration PR carries the round into `main`. Full review (including `/thermo-nuclear-review`) and
+integration PR carries the round into `main`. Full review (including `/audit-simplify`) and
 the prober's browser run happen once on the integration branch, not per piece; hold that
 integration PR for the owner's go-ahead, hosted with `pnpm dev --tailscale` when there is UI to
 try.
