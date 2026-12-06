@@ -4,6 +4,8 @@ import type {
   CommentListInput,
   CommentListResult,
   CommentViewInput,
+  MoveCommentsInput,
+  MoveCommentsResult,
   RemoveCommentResult,
   ReplyCommentInput,
   RestoreCommentInput,
@@ -105,6 +107,16 @@ export async function restoreWritingComment(
   options?: RequestOptions,
 ): Promise<RestoreCommentResult> {
   return postJson<RestoreCommentResult>(`${commentUrl(projectId, commentId)}/restore`, input, {
+    signal: options?.signal,
+  });
+}
+
+export async function moveWritingComments(
+  projectId: string,
+  input: MoveCommentsInput,
+  options?: RequestOptions,
+): Promise<MoveCommentsResult> {
+  return postJson<MoveCommentsResult>(`${commentsBase(projectId)}/move`, input, {
     signal: options?.signal,
   });
 }

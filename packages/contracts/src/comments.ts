@@ -50,6 +50,14 @@ export const setCommentStatusInput = z
   })
   .strict();
 export const restoreCommentInput = z.object({ ...view, deleteId: text }).strict();
+export const moveCommentsInput = z
+  .object({
+    ...view,
+    commentIds: z.array(uuid).min(1).max(200),
+    toDocumentId: uuid,
+    fromDocumentId: uuid.optional(),
+  })
+  .strict();
 
 export type CommentListInput = z.output<typeof commentListQuery>;
 export type CommentStatus = z.output<typeof commentStatus>;
@@ -58,6 +66,7 @@ export type ReplyCommentInput = z.output<typeof replyCommentInput>;
 export type SetCommentStatusInput = z.output<typeof setCommentStatusInput>;
 export type CommentViewInput = z.output<typeof commentViewQuery>;
 export type RestoreCommentInput = z.output<typeof restoreCommentInput>;
+export type MoveCommentsInput = z.output<typeof moveCommentsInput>;
 export type CommentRange = NonNullable<AddCommentInput["range"]>;
 
 type CommentAuthor = { author: string; authorUserId?: string; authorThreadId?: string };
@@ -101,3 +110,7 @@ export type RemoveCommentResult = {
 };
 
 export type RestoreCommentResult = { commentDocumentId: string };
+
+export type MoveCommentsResult = {
+  moved: Array<{ commentDocumentId: string; fromDocumentId: string | null }>;
+};

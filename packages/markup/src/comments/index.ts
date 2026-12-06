@@ -285,6 +285,10 @@ export function parseCommentReplyForAppend(
   return { blocks: [head, ...rest] };
 }
 
+export function formatCommentChapterLink(chapterLink: CommentChapterLink): string {
+  return `On ${formatMarkdownLink(chapterLink.label, chapterLink.href)}:`;
+}
+
 export function serializeCommentMarkdown({
   body,
   replies,
@@ -315,9 +319,7 @@ export function serializeCommentMarkdown({
     ...(quoteLength !== undefined ? { quoteLength } : {}),
     tags,
   });
-  const opening = chapterLink
-    ? `On ${formatMarkdownLink(chapterLink.label, chapterLink.href)}:`
-    : "";
+  const opening = chapterLink ? formatCommentChapterLink(chapterLink) : "";
   const blocks = [opening, trimBlankLines(body), ...replies.map(formatCommentReply)].filter(
     Boolean,
   );
