@@ -129,8 +129,9 @@ to confirm a model exists. Model facts come from [models.dev](https://models.dev
 
 ## Build and test
 
-`pnpm check` is the full local gate; `pnpm test:db` and CI run the full DB suite. CI
-and Vitest details:
+`pnpm check` is the local gate: it runs all checks concurrently and selects unit and DB tests by
+change against `origin/main` (set `CHECK_FULL=1` for full unit and DB suites). `pnpm test`,
+`pnpm test:db`, and CI run full suites. CI and Vitest details:
 [tools/ci/README.md](tools/ci/README.md).
 
 Keep no new test the user didn't ask for (`/testing`); propose one with the risk it guards.
@@ -159,9 +160,10 @@ or the owner) has approved it, the prober's browser run is done where "Debug wit
 one, the regressions the change could cause are exercised on the real system (`/testing`), and the
 PR body is reread against the final diff with evidence from that commit. Changes to the database,
 to prompt text that DB tests pin, or to the boot path also run `pnpm test:db`, `pnpm test:probes`
-and the relevant `pnpm smoke:*` command; `pnpm check` covers only the DB tests related to the
-change. Full CI runs as the release gate in `Deploy Staging` (`workflow_call`) before deploying
-and on manual dispatch when the full net is wanted on a branch. When a
+and the relevant `pnpm smoke:*` command; `pnpm check` covers only the unit and DB tests related to
+the change (`CHECK_FULL=1 pnpm check` runs both full suites). Full CI runs as the release gate in
+`Deploy Staging` (`workflow_call`) before deploying and on manual dispatch when the full net is
+wanted on a branch. When a
 check is added, removed or renamed, update this paragraph and the PR template's Verification
 section in the same change.
 

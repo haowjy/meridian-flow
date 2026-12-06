@@ -183,7 +183,7 @@ describe("thread send", () => {
         publishRecord(wire, { sentThrough: 1 });
       },
     });
-    const result = await send("recovered before admission returns", "--timeout", "2s", "--json");
+    const result = await send("recovered before admission returns", "--timeout", "10s", "--json");
     expect(result.stdout).toContain('"blocked":{"reason":"credits_exhausted"}');
     expect(result.code).toBe(EXIT.ok);
     expect(lastRecord(result.stdout)).toMatchObject({
@@ -476,7 +476,7 @@ describe("thread send", () => {
     wire.fail("snapshot", { delayMs: 600 }, Number.POSITIVE_INFINITY);
     const readsBefore = wire.requestsOf("snapshot").length;
     const abortedBefore = wire.aborted.filter((request) => request.kind === "snapshot").length;
-    const pending = await send("hang", "--timeout", "100ms", "--json");
+    const pending = await send("hang", "--timeout", "500ms", "--json");
     expect(pending.code).toBe(EXIT.timeout);
     expect(lastRecord(pending.stdout)).toMatchObject({
       outcome: "timeout",
@@ -499,7 +499,7 @@ describe("thread send", () => {
         replyTurn("a1", 2, { prevTurnId: "u1", status: "streaming" }),
       ],
     });
-    const result = await send("hang", "--timeout", "100ms", "--json");
+    const result = await send("hang", "--timeout", "10s", "--json");
     expect(result.code).toBe(EXIT.unproven);
     expect(lastRecord(result.stdout)).toMatchObject({
       type: "result",
@@ -576,7 +576,7 @@ describe("thread send", () => {
         wire.publish(frames.started("a1"));
         publishRecord(wire);
         await wire.until(() => wire.reads >= 2);
-        await new Promise((resolve) => setTimeout(resolve, 50));
+        await new Promise((resolve) => setTimeout(resolve, 10));
         wire.fail("snapshot", fault === "delayed" ? { delayMs: 5000 } : { status: 204, text: "" });
         wire.publish(frames.finished("a1"));
       });
@@ -676,7 +676,7 @@ describe("thread view, cancel, events, answer", () => {
         THREAD_ID,
         ...args,
         "--timeout",
-        "1s",
+        "10s",
         "--json",
       ]);
       expect(result.code).toBe(EXIT.unavailable);
@@ -695,7 +695,7 @@ describe("thread tail --until-idle", () => {
       wire.publish(frames.started("a1"));
       wire.publish(frames.finished("a1"));
       publishRecord(wire);
-      await new Promise((resolve) => setTimeout(resolve, 40));
+      await new Promise((resolve) => setTimeout(resolve, 10));
       wire.snapshot = () =>
         snapshotOf({ seq: wire.head, turns: [replyTurn("a1", 1, { text: "Hi" })] });
       wire.publish({
@@ -704,7 +704,7 @@ describe("thread tail --until-idle", () => {
         value: { status: { kind: "asleep" }, runningTurnId: null },
       });
     });
-    const result = await tail("--until-idle", "--timeout", "1s", "--json");
+    const result = await tail("--until-idle", "--timeout", "10s", "--json");
     expect(result.code).toBe(EXIT.ok);
     const records = ndjson(result.stdout);
     expect(records).toContainEqual(
@@ -757,7 +757,7 @@ describe("replay outcomes", () => {
         THREAD_ID,
         ...args,
         "--timeout",
-        "2s",
+        "10s",
         "--json",
       ]);
       expect(result.code).toBe(EXIT.failed);
@@ -785,17 +785,20 @@ it("keeps a sibling live on the same socket while a replay retries", async () =>
       error: { code: "internal", source: "system", message: "try again", retryable: true },
     };
   };
-  const transport = createThreadClient({
-    serverUrl: wire.baseUrl,
-    cookie: COOKIE,
-    request: async () => {
-      throw new Error("no HTTP expected");
+  const transport = createThreadClient(
+    {
+      serverUrl: wire.baseUrl,
+      cookie: COOKIE,
+      request: async () => {
+        throw new Error("no HTTP expected");
+      },
     },
-  });
-  const healthy = subscribeThread(transport, THREAD_ID, "0");
-  const failed = subscribeThread(transport, "failed-thread", "10");
+    wire.clock,
+  );
+  const healthy = subscribeThread(transport, THREAD_ID, "0", wire.clock);
+  const failed = subscribeThread(transport, "failed-thread", "10", wire.clock);
   try {
-    const deadline = Date.now() + 2000;
+    const deadline = wire.clock.now() + 10_000;
     expect((await healthy.next(deadline)).type).toBe("live");
     await wire.until(() => attempts === 1);
     wire.publish(frames.started("healthy"));

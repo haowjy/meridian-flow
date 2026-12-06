@@ -58,14 +58,14 @@ export const threadTailCommand: CommandSpec = {
       throw usageError(
         "--since does not apply with --until-idle: the follow joins from its own first read (use ./mf thread events --since to replay)",
       );
-    const deadlineAt = Date.now() + durationOption(ctx, "timeout", 10 * 60_000);
+    const deadlineAt = ctx.clock.now() + durationOption(ctx, "timeout", 10 * 60_000);
     if (untilIdle) return untilIdleTail(session, ctx, threadId, deadlineAt);
     try {
       const lastSeq =
         since ??
         (
           await session.request("GET", apiThreadSnapshotPath(threadId), undefined, {
-            timeoutMs: deadlineAt - Date.now(),
+            timeoutMs: deadlineAt - ctx.clock.now(),
             decode: jsonResponse(threadSnapshotSchema),
           })
         ).liveState.resumeAfterSeq;
@@ -74,6 +74,7 @@ export const threadTailCommand: CommandSpec = {
         threadId,
         lastSeq,
         deadlineAt,
+        clock: ctx.clock,
         out: ctx.out,
         full: flag(ctx, "full"),
         textStream: "out",
@@ -108,6 +109,7 @@ async function untilIdleTail(
     full: flag(ctx, "full"),
     textStream: "out",
     deadlineAt,
+    clock: ctx.clock,
     onFrame(event) {
       if (event.type !== "event") return;
       if (event.name === STATUS_EVENT) return observer.refresh();
@@ -160,7 +162,7 @@ async function untilIdleTail(
       try {
         await observer.until(
           () => observer.pending(claimed, turns).length === 0,
-          Math.min(deadlineAt, Date.now() + CATCH_UP_MS),
+          Math.min(deadlineAt, ctx.clock.now() + CATCH_UP_MS),
         );
       } catch (error) {
         if (!(error instanceof CliError)) throw error;

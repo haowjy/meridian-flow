@@ -26,7 +26,7 @@
     "typecheck": "node tools/ci/run-nx-target.mjs typecheck",
     "typecheck:staged": "node tools/ci/run-nx-target.mjs typecheck --staged",
     "test": "vitest run --passWithNoTests",
-    "check": "pnpm lint:biome && pnpm typecheck && pnpm test && pnpm check:graph && pnpm check:domains && pnpm check:atlas && pnpm check:context && pnpm check:db",
+    "check": "node tools/ci/run-check.mjs",
     "prepare": "lefthook install",
     "models:refresh": "node --import tsx apps/server/scripts/models-refresh.ts",
     "atlas": "node tools/atlas/serve.mjs .context/system-architecture/atlas.config.mjs",

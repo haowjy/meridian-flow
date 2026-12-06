@@ -18,7 +18,7 @@ concurrency:
 jobs:
   # Every job sets timeout-minutes (several times its usual run) so a hang fails the run instead of
   # holding it for GitHub's six-hour default.
-  # scripts.check remains the inventory; keep explicit jobs so the aggregate
+  # tools/ci/checks.mjs is the inventory; keep explicit jobs so the aggregate
   # check reports each result directly, including after partial reruns.
   quality-static:
     name: quality-static
