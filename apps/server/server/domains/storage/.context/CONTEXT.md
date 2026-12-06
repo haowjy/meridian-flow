@@ -26,10 +26,6 @@ separate them: a crash would leave half an object. Use a trailing slash to
 list a subtree, since the port matches literal prefixes. S3 refuses an empty
 range read, so a zero-byte object's head doesn't ask for one.
 
-Node's local body deadline applies to signed local PUTs too. Nitro dev listens
-in its main thread, so dev preloads its timeout there; a deployed local
-provider keeps Node's limit. Use S3 or R2 for slow uplinks in production.
-
 ## Previews
 
 Keep originals untouched. An image that the browser can draw still uses the

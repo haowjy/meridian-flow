@@ -45,12 +45,6 @@ const MEMORY_LIMIT_KB = MEMORY_LIMIT_MB * 1024;
 const RETIRE_RSS_KB = (MEMORY_LIMIT_MB / 2) * 1024;
 const MEMORY_POLL_MS = 50;
 
-function childEnv(): NodeJS.ProcessEnv {
-  // Strip NODE_OPTIONS so dev flags (`--import`, `--inspect`, parent heap caps) don't break child workers.
-  const { NODE_OPTIONS: _, ...env } = process.env;
-  return env;
-}
-
 function readChildRssKb(pid: number): Promise<number | null> {
   if (process.platform === "linux") {
     return readFile(`/proc/${pid}/status`, "utf8").then(
@@ -77,7 +71,6 @@ function spawnWorkerProcess(entryPath: string): ChildProcess {
   return spawn(process.execPath, [entryPath], {
     stdio: ["ignore", "inherit", "inherit", "ipc"],
     serialization: "advanced",
-    env: childEnv(),
   });
 }
 
@@ -133,10 +126,8 @@ export function createProcessPool<In, Out>(options: {
       onGone((error as NodeJS.ErrnoException).code === "ENOENT" ? "unavailable" : "crashed"),
     );
     child.on("exit", () => onGone("crashed"));
-    // A running job's timer keeps the process alive, so an idle pool must not. Node refs the IPC
-    // channel separately from the child handle; Bun has no `channel.unref`.
+    // A running job's timer keeps the process alive, so an idle pool must not.
     child.unref();
-    (child.channel as { unref?(): void } | undefined)?.unref?.();
     return slot;
   }
 
