@@ -74,15 +74,13 @@ document as `toolCallId:index` (one Undo receipt each): folders/moves, then
 writes, then deletes, holding deletes if anything earlier failed unless a later
 step needs that path clear. Bash isn't a document command: its flushes are.
 
-`patches/just-bash@3.6.1.patch` changes `dist/bundle/browser.js`, the only file
-Flow loads; an upgrade fails `pnpm install` until it is redone:
-
-- `EACCES`, `EPERM` and `EROFS` on a redirect become shell errors instead of
-  exceptions that drop earlier output; drop once upstream ships the fix
-  ([#2171](https://github.com/haowjy/meridian-flow/issues/2171)).
-- Python, Node, git and network programs join the browser bundle's missing list,
-  answered in Flow's words (exit 127). Stub commands would make `command -v`
-  report them installed.
+Stub commands answer missing programs (Python, Node, git, network and
+browser-excluded tools) in Flow's words with exit 127 so card and model match.
+`patches/just-bash@3.6.1.patch` fixes one thing in `dist/bundle/browser.js`, the
+only file Flow loads: `EACCES`, `EPERM` and `EROFS` on a redirect become shell
+errors instead of exceptions that drop earlier output. Drop it once upstream
+ships the fix ([#2171](https://github.com/haowjy/meridian-flow/issues/2171));
+an upgrade fails `pnpm install` until it is redone.
 
 **Worker thread.** just-bash computes synchronously between file operations, so
 on the shared Node server each call runs in a fresh worker

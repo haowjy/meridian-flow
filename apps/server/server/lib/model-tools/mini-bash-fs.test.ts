@@ -234,10 +234,6 @@ describe("FlowDocumentFs", () => {
     );
     expect(long.stdout.length).toBeLessThan(33 * 1024);
 
-    const probe = await run(SPACE, "command -v python3");
-    expect(probe.exitCode).toBe(1);
-    expect(probe.stdout).toBe("");
-
     const python = await run(SPACE, "python3 -c 'print(1)'");
     expect(python.exitCode).toBe(127);
     expect(python.stderr).toBe(
