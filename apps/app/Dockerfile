@@ -20,7 +20,9 @@ COPY packages/markup/package.json packages/markup/
 COPY packages/project-tree/package.json packages/project-tree/
 COPY packages/prosemirror-schema/package.json packages/prosemirror-schema/
 COPY packages/thread-client/package.json packages/thread-client/
+COPY tools/dev/package.json tools/dev/
 COPY tools/mf/package.json tools/mf/
+COPY tools/qa/package.json tools/qa/
 RUN pnpm install --frozen-lockfile --ignore-scripts
 COPY . .
 # Keep ARG after install so a new commit SHA does not invalidate the install layer.
