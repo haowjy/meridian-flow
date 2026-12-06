@@ -285,6 +285,8 @@ import {
   parseSessionKey,
   sessionKey,
 } from "./mcp-client.js";
+import { createFlowMcpServer, type FlowMcpServer } from "./mcp-server/flow-mcp-server.js";
+import { createFlowMcpTokens } from "./mcp-server/token.js";
 import { resolveMcpTokenKey } from "./mcp-token-key.js";
 import { createModelToolRegistrations, createReferenceReader } from "./model-tools/index.js";
 import { createWorkerBashRunner } from "./model-tools/mini-bash-runner.js";
@@ -377,6 +379,7 @@ export type AppServices = {
   runClaim: Pick<RunClaim, "withExclusiveThread">;
   toolRegistry: ToolRegistry;
   toolExecutor: ToolExecutor;
+  flowMcp: FlowMcpServer;
   modelRequestDebug: ModelRequestDebugStore;
   mockModelScript: MockScriptQueue | null;
   objectStore: ObjectStorePort;
@@ -522,6 +525,7 @@ export async function createProductionApp(input: {
   });
   const workAuthorityResolver = createDrizzleProjectWorkAuthorityResolver(db);
   const accountSettings = createDrizzleAccountSettingsRepository({ db });
+  const mcpTokenKey = resolveMcpTokenKey(environment);
   const mcpClient = createProcessMcpClient((event) => {
     if (event.type !== "stderr")
       emitEvent(eventSink, {
@@ -550,7 +554,7 @@ export async function createProductionApp(input: {
         });
       return reason;
     },
-    cipher: createTokenCipher(resolveMcpTokenKey(environment)),
+    cipher: createTokenCipher(mcpTokenKey),
     sessionKey: (row) => sessionKey(row.accountId, row.id, row.settingsVersion),
     statusChanged: (row) =>
       projectWakeHub.publishToUser(row.accountId, (projectId) => ({
@@ -1026,6 +1030,15 @@ export async function createProductionApp(input: {
     toolRegistry.register(registration);
   }
   const toolExecutor = createToolExecutor(toolRegistry, commandResolver, eventSink);
+  const flowMcp = createFlowMcpServer({
+    tokens: createFlowMcpTokens(mcpTokenKey),
+    projects: projectRepo,
+    threadRepos,
+    agentRevisions,
+    agentCatalog,
+    toolRegistry,
+    toolExecutor,
+  });
   const readActivity = (threadId: ThreadId) =>
     readThreadActivity(
       {
@@ -1380,6 +1393,7 @@ export async function createProductionApp(input: {
     runClaim,
     toolRegistry,
     toolExecutor,
+    flowMcp,
     modelRequestDebug,
     mockModelScript: debugPaths ? (mockScript ?? null) : null,
     objectStore,
@@ -1400,6 +1414,7 @@ export async function createProductionApp(input: {
         () => gatewayDrained.finally(() => documentSync.dispose()),
         () => scriptRunner.close(),
         () => mcpClient.close(),
+        () => flowMcp.close(),
         () => documentSync.documentDerivations.stop(),
         async () => {
           const timeoutMs = APP_DRAIN_DEADLINE_MS;
