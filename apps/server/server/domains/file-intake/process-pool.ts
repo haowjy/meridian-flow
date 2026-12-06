@@ -136,7 +136,7 @@ export function createProcessPool<In, Out>(options: {
     // A running job's timer keeps the process alive, so an idle pool must not. Node refs the IPC
     // channel separately from the child handle.
     child.unref();
-    (child.channel as { unref?(): void } | undefined)?.unref?.();
+    child.channel?.unref();
     return slot;
   }
 
