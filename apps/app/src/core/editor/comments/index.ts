@@ -3,6 +3,7 @@ export {
   type CommentChapterContext,
   type CommentClickHandler,
   type CommentDisplayStore,
+  type CommentMarkStorage,
   type CommentPasteMoveHandler,
   createCommentDisplayStore,
   getCommentDisplay,

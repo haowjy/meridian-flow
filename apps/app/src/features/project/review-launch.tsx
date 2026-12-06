@@ -1,5 +1,5 @@
 import { type DocumentId, type DraftId, draftItemKey } from "@meridian/contracts";
-import { visibleMountedPath } from "@meridian/contracts/address";
+import { isReservedCommentPath, visibleMountedPath } from "@meridian/contracts/address";
 import type { EventRecord } from "@meridian/contracts/observability";
 import { createContext, type ReactNode, useCallback, useContext, useRef } from "react";
 import { useAccountId } from "@/client/account/account-context";
@@ -174,7 +174,7 @@ function useOpenItem(): (target: ItemLaunchTarget) => Promise<OpenDocumentOutcom
 }
 
 function fileTarget(row: ReviewFileTarget, draftId: string): ItemLaunchTarget | null {
-  if (!row.contextLocation) return null;
+  if (!row.contextLocation || isReservedCommentPath(row.contextLocation.path)) return null;
   return {
     draftId,
     documentId: row.documentId,
@@ -189,12 +189,14 @@ export function useItemLauncher() {
   const open = useOpenItem();
   const openDraft = useCallback(
     (target: ItemLaunchTarget) => {
+      if (isReservedCommentPath(target.contextLocation.path)) return;
       void open({ ...target, review: undefined, focus: undefined });
     },
     [open],
   );
   const openReview = useCallback(
     (target: ItemLaunchTarget) => {
+      if (isReservedCommentPath(target.contextLocation.path)) return;
       void open({ ...target, review: target.review ?? "live" }).then((outcome) => {
         if (outcome.kind === "committed") focusReviewControls(target.documentId);
       });
@@ -315,7 +317,11 @@ export function useLinkPlacement(
         return { kind: "cancelled" };
       }
       const drafted = draftId ? fileForDocument(document.documentId) : null;
-      if (draftId && drafted?.contextLocation)
+      if (
+        draftId &&
+        drafted?.contextLocation &&
+        !isReservedCommentPath(drafted.contextLocation.path)
+      )
         return openItem({
           draftId,
           documentId: document.documentId,

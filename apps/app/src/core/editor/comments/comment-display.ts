@@ -34,9 +34,13 @@ export type CommentDisplayStore = {
   destroy(): void;
 };
 
+export type CommentMarkStorage = {
+  store: CommentDisplayStore;
+};
+
 declare module "@tiptap/core" {
   interface Storage {
-    comment: CommentDisplayStore;
+    comment: CommentMarkStorage;
   }
 }
 
@@ -119,7 +123,7 @@ export function createCommentDisplayStore(): CommentDisplayStore {
 
 export function getCommentDisplay(editor: Editor | null | undefined): CommentDisplayStore | null {
   if (!editor || editor.isDestroyed) return null;
-  return editor.storage[COMMENT_MARK_NAME] ?? null;
+  return editor.storage[COMMENT_MARK_NAME]?.store ?? null;
 }
 
 /**
@@ -128,7 +132,7 @@ export function getCommentDisplay(editor: Editor | null | undefined): CommentDis
  * mount, or marks already in the document never repaint when statuses arrive.
  */
 export function mountedCommentDisplay(editor: Editor): CommentDisplayStore | null {
-  return editor.storage[COMMENT_MARK_NAME] ?? null;
+  return editor.storage[COMMENT_MARK_NAME]?.store ?? null;
 }
 
 function sameStatusMap(

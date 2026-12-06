@@ -7,6 +7,7 @@ import { pastSlop } from "../chrome";
 import {
   COMMENT_MARK_NAME,
   type CommentDisplayStore,
+  type CommentMarkStorage,
   commentIdsInSlice,
   createCommentDisplayStore,
   fullCutCommentIds,
@@ -38,7 +39,7 @@ export const CommentMark = Mark.create({
 
   renderHTML({ mark }) {
     const id = String(mark.attrs.id ?? "");
-    const cutSource = this.storage.cutSourceFor(id);
+    const cutSource = this.storage.store.cutSourceFor(id);
     return [
       "span",
       {
@@ -50,12 +51,14 @@ export const CommentMark = Mark.create({
     ];
   },
 
-  addStorage(): CommentDisplayStore {
-    return createCommentDisplayStore();
+  addStorage(): CommentMarkStorage {
+    // TipTap shallow-copies addStorage() with Object.assign, which flattens getters on the
+    // returned object into static properties; wrapping preserves the live store reference.
+    return { store: createCommentDisplayStore() };
   },
 
   onDestroy() {
-    this.storage.destroy();
+    this.storage.store.destroy();
   },
 
   addMarkView() {
@@ -79,7 +82,7 @@ export const CommentMark = Mark.create({
   },
 
   addProseMirrorPlugins() {
-    const display = this.storage;
+    const display = this.storage.store;
     let pressOrigin: { x: number; y: number } | null = null;
     let pendingPasteCutSources: Map<string, string> | null = null;
     let pendingPasteMoves: Map<string, string[]> | null = null;
