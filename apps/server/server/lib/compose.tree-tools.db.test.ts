@@ -564,6 +564,39 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
 
     const commentBody = "---\nstatus: open\n---\n\nOn [ch1](../ch1.md):\n\nCheck this passage.";
 
+    function commentMarks(
+      blocks: readonly {
+        descendants: (
+          fn: (node: {
+            marks: readonly { type: { name: string }; attrs: Record<string, unknown> }[];
+          }) => void,
+        ) => void;
+      }[],
+    ) {
+      const ids = new Set<string>();
+      for (const block of blocks) {
+        block.descendants((node) => {
+          for (const mark of node.marks) {
+            if (mark.type.name === "comment" && typeof mark.attrs.id === "string") {
+              ids.add(mark.attrs.id);
+            }
+          }
+        });
+      }
+      return [...ids];
+    }
+
+    async function liveCommentMarks(
+      app: Awaited<ReturnType<typeof start>>["runtime"]["app"],
+      documentId: string,
+    ) {
+      const read = await app.documentSync.readEffectiveBlocks({
+        documentId: documentId as never,
+        destination: "live",
+      });
+      return read.ok ? commentMarks(read.value.content) : [];
+    }
+
     it("presses a draft comment with its chapter, including undo and retained Discard text", async () => {
       const script = await start();
       const app = script.runtime.app;
@@ -575,13 +608,15 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
         origin: { type: "user", actorUserId: USER_ID },
       });
       await drafting.reply(async (edit) => {
-        await edit("write", { path: ".comments/passage.md", content: commentBody });
+        await edit("comment", {
+          action: "add",
+          path: "ch1",
+          passage: "Chapter one.",
+          body: "Check this passage.",
+        });
         await edit("edit", {
           path: "ch1",
-          edits: [
-            { oldText: "Chapter one.", newText: "[Chapter one.](.comments/passage.md)" },
-            { oldText: "Another detail.", newText: "Unrelated revision." },
-          ],
+          edits: [{ oldText: "Another detail.", newText: "Unrelated revision." }],
         });
       });
       const draft = await draftOf(OTHER_WORK_ID);
@@ -589,7 +624,10 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
         .select()
         .from(schema.draftTreeNodes)
         .where(
-          and(eq(schema.draftTreeNodes.draftId, draft), eq(schema.draftTreeNodes.name, "passage")),
+          and(
+            eq(schema.draftTreeNodes.draftId, draft),
+            eq(schema.draftTreeNodes.name, "check-this-passage"),
+          ),
         );
       expect(comment).toBeDefined();
       expect(await placement(comment.id)).toBeUndefined();
@@ -598,13 +636,14 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
         destination: "draft",
         draft,
       });
-      expect(draftRead.ok && refs(draftRead.value.content), JSON.stringify(draftRead)).toContain(
-        documentRef(comment.id),
-      );
+      expect(
+        draftRead.ok && commentMarks(draftRead.value.content),
+        JSON.stringify(draftRead),
+      ).toContain(comment.id);
       const applied = await writer.apply(CH1);
       expect(await placement(comment.id)).toMatchObject({ deletedAt: null });
       expect(await placement(comment.parentId as string)).toMatchObject({ name: ".comments" });
-      expect(await refsOf(app, CH1)).toContain(documentRef(comment.id));
+      expect(await liveCommentMarks(app, CH1)).toContain(comment.id);
 
       async function undo(pressCommandId: string) {
         await handlePressUndoRequest(selectDraftRouteServices(app), {
@@ -615,11 +654,11 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
       }
       await undo(applied.commandId);
       expect(await placement(comment.id)).toBeUndefined();
-      expect(await refsOf(app, CH1)).not.toContain(documentRef(comment.id));
+      expect(await liveCommentMarks(app, CH1)).not.toContain(comment.id);
       expect(await writer.item(comment.id)).toBeDefined();
 
       const reverse = await writer.apply(comment.id);
-      expect(await refsOf(app, CH1)).not.toContain(documentRef(comment.id));
+      expect(await liveCommentMarks(app, CH1)).not.toContain(comment.id);
       expect(await script.text("ch1", "live")).toContain("Another detail.");
       expect(await writer.item(CH1)).toBeDefined();
       await undo(reverse.commandId);
@@ -635,7 +674,7 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
         destination: "draft",
         draft,
       });
-      expect(remaining.ok && refs(remaining.value.content)).toContain(documentRef(comment.id));
+      expect(remaining.ok && commentMarks(remaining.value.content)).toContain(comment.id);
       expect((await placement(comment.id))?.deletedAt).toBeInstanceOf(Date);
       await undo(single.commandId);
       await handlePressRequest(selectDraftRouteServices(app), {

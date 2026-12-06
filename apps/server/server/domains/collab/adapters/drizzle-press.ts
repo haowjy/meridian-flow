@@ -8,7 +8,7 @@ import type {
   TurnId,
   UserId,
 } from "@meridian/contracts";
-import { parseDraftItemKey } from "@meridian/contracts";
+import { isReservedCommentPath, parseDraftItemKey } from "@meridian/contracts";
 import {
   type PressAction,
   type PressResult,
@@ -22,6 +22,7 @@ import { commands, documentForks, treeLists, treeNodeIds, turns } from "@meridia
 import {
   applyBlocks,
   type ChangeSelection,
+  COMMENT_STYLE_PREFIX,
   changedBlocks,
   type DocChange,
   decodeEnvelope,
@@ -42,6 +43,7 @@ import {
   discardedBy,
   LIVE,
   listRecords,
+  pathOf,
   pendingRecords,
   restoreDiscard,
   takeBackAll,
@@ -157,12 +159,12 @@ export function createDrizzlePress(
     pendingText: ReadonlySet<DocumentId>,
     treeSelection: Set<DocumentId>,
   ) {
-    const created = await deps.treeLists.read({
+    const { created, commentDocs } = await deps.treeLists.read({
       lists: [list],
       view: ([{ writer }]) => {
         const draft = writer.view({ draft: draftId });
         const live = writer.view(LIVE);
-        return new Set(
+        const created = new Set(
           pendingRecords(writer.doc, draftId).flatMap((record) =>
             record.type === "create" &&
             record.kind === "document" &&
@@ -172,12 +174,32 @@ export function createDrizzlePress(
               : [],
           ),
         );
+        const commentDocs = new Set<DocumentId>();
+        for (const [nodeId, node] of draft.nodes) {
+          if (node.kind === "document" && isReservedCommentPath(pathOf(draft, node))) {
+            commentDocs.add(nodeId as DocumentId);
+          }
+        }
+        return { created, commentDocs };
       },
     });
     if (!created.size) return;
+    const commentMarkIds = (blocks: readonly ShapeBlock[]): DocumentId[] =>
+      blocks.flatMap((block) =>
+        block.kind === "container"
+          ? commentMarkIds(block.children)
+          : block.inline.flatMap((item) =>
+              Object.entries(item.marks).flatMap(([key, value]) =>
+                key.startsWith(COMMENT_STYLE_PREFIX) && value
+                  ? [key.slice(COMMENT_STYLE_PREFIX.length) as DocumentId]
+                  : [],
+              ),
+            ),
+      );
     // A selected change in a newly created file needs that file's placement too.
     for (const [id, selection] of chosen) {
       if (created.has(id)) treeSelection.add(id);
+      if (commentDocs.has(id)) continue;
       const room = await deps.rooms.read({ kind: "fork", draftId, documentId: id });
       try {
         const selected = new Set(
@@ -191,10 +213,11 @@ export function createDrizzlePress(
                 ? visit(block.children)
                 : [],
           );
-        const blocks = visit(readDocument(room)).map((block) => nodeOf(deps.schema, block));
+        const selectedBlocks = visit(readDocument(room));
+        const blocks = selectedBlocks.map((block) => nodeOf(deps.schema, block));
         const refs = walkLinkOccurrences(blocks).map(({ attrs }) => attrs.ref);
         const targets = await documentLinkTargets(tx(), { kind: "draft", draftId }, refs);
-        for (const target of targets.values()) {
+        for (const target of new Set([...targets.values(), ...commentMarkIds(selectedBlocks)])) {
           if (!created.has(target)) continue;
           treeSelection.add(target);
           if (pendingText.has(target) && !chosen.has(target)) chosen.set(target, "all");

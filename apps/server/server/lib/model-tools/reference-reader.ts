@@ -1,7 +1,8 @@
+import { isReservedCommentPath } from "@meridian/contracts/address";
 import type { JsonValue } from "@meridian/contracts/threads";
 import type { ChatMediaPort, ReferenceReader } from "../../domains/runtime/index.js";
-import { readTrackedDocument } from "./document-tools.js";
-import type { ToolWiringDeps } from "./tool-context.js";
+import { RESERVED_COMMENT_PATH_MESSAGE, readTrackedDocument } from "./document-tools.js";
+import { type ToolWiringDeps, writeToolError } from "./tool-context.js";
 
 export function createReferenceReader(
   deps: ToolWiringDeps,
@@ -9,6 +10,15 @@ export function createReferenceReader(
 ): ReferenceReader {
   return {
     async read(reference, ctx) {
+      if (isReservedCommentPath(reference.uri)) {
+        const refused = writeToolError("read", RESERVED_COMMENT_PATH_MESSAGE, "invalid_write", {
+          path: reference.uri,
+        });
+        return {
+          result: JSON.parse(JSON.stringify(refused.output)) as JsonValue,
+          revision: null,
+        };
+      }
       const outcome = await readTrackedDocument(deps, ctx.input ?? { path: reference.uri }, ctx, {
         expectedDocumentId: reference.documentId,
         placement: "user-message",

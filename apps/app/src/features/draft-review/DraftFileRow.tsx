@@ -1,5 +1,8 @@
 import { t } from "@lingui/core/macro";
+import { COMMENT_FOLDER, isReservedCommentPath } from "@meridian/contracts/address";
+import { readSegment } from "@meridian/contracts/protocol";
 import type { LandingFault } from "@meridian/project-tree";
+import { MessageSquare } from "lucide-react";
 import { useState } from "react";
 import type { ReviewFileTarget } from "@/client/query/work-draft-files";
 import { InlineErrorRow } from "@/components/app/InlineErrorRow";
@@ -50,15 +53,21 @@ export function DraftFileRow({
       listId: file.item.listId,
     });
   };
-  const name = file.documentName || file.contextLocation?.path || t`Untitled document`;
+  const comment = isReservedCommentPath(file.contextLocation?.path ?? "");
+  const name = comment
+    ? commentLabel(file.documentName)
+    : file.documentName || file.contextLocation?.path || t`Untitled document`;
   const copyView = draftCopyView(file, draftId);
   const drag = useReferenceDrag(
-    copyView ? { ref: { kind: "file", id: file.documentId }, name, view: copyView } : null,
+    !comment && copyView
+      ? { ref: { kind: "file", id: file.documentId }, name, view: copyView }
+      : null,
   );
   const reviewable = opensAsDocument(file.item);
   const imageOpenable = file.item.binary;
-  const opens = Boolean(file.contextLocation) && (reviewable || imageOpenable);
+  const opens = !comment && Boolean(file.contextLocation) && (reviewable || imageOpenable);
   const review = () => {
+    if (comment) return;
     if (reviewable) {
       openReviewFile(file, draftId);
       onPicked?.();
@@ -74,7 +83,7 @@ export function DraftFileRow({
         current={active}
         disabled={!opens}
         controlProps={drag}
-        icon={fileKindIcon(file.contextLocation?.path ?? name)}
+        icon={comment ? MessageSquare : fileKindIcon(file.contextLocation?.path ?? name)}
         title={<span className={cn("truncate", deleted && "line-through")}>{name}</span>}
         detail={changeSummary(file)}
         actions={
@@ -142,8 +151,17 @@ function changeSummary(file: ReviewFileTarget) {
   );
 }
 
+function commentLabel(documentName: string | null | undefined): string {
+  const slug = (documentName ?? "").replace(/\.md$/i, "").replace(/-/g, " ").trim();
+  return slug ? t`Comment (${slug})` : t`Comment`;
+}
+
 function folderPlace(location: NonNullable<ReviewFileTarget["contextLocation"]>): string {
-  const folders = location.path.split("/").filter(Boolean).slice(0, -1);
+  const folders = location.path
+    .split("/")
+    .filter(Boolean)
+    .slice(0, -1)
+    .filter((segment) => readSegment(segment).name !== COMMENT_FOLDER);
   const source = location.scheme ? schemeLabel(location.scheme) : null;
   return [source, ...folders].filter(Boolean).join("/");
 }

@@ -127,7 +127,7 @@ export async function captureSnapshotInventory(
       if (node.kind === "document" || node.kind === "file") {
         const kind = classifyDocumentKind(path);
         linkTargets.set(node.id as DocumentId, {
-          kind: kind === "document" ? "unpublished" : kind,
+          kind: kind === "note" ? "note" : "unpublished",
         });
       }
       if (!take) return [];

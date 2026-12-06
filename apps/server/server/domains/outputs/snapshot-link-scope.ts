@@ -10,7 +10,7 @@ import type { DocumentLinkScope } from "@meridian/markup";
 
 export type SnapshotLinkTarget =
   | { kind: "document" | "asset"; key: string }
-  | { kind: "unpublished" | "comment" | "note" };
+  | { kind: "unpublished" | "note" };
 
 type SnapshotLinkTargets = {
   linkTargets: ReadonlyMap<string, SnapshotLinkTarget>;
@@ -48,7 +48,7 @@ export class SnapshotLinkScope implements DocumentLinkScope {
     const target = id ? this.targets.linkTargets.get(id) : undefined;
     if (!embed) {
       const kind = target?.kind ?? classifyDocumentKind(resolveHref(href, this.holder)?.path ?? "");
-      if (kind === "comment" || kind === "note") return { href: "", address: null, unwrap: true };
+      if (kind === "note") return { href: "", address: null, unwrap: true };
     }
     if (storedRef !== null) return this.item(target, splitDocumentHrefSuffix(href).suffix, embed);
     if (/^https?:\/\//i.test(href) || (!embed && /^(#|mailto:)/i.test(href)))

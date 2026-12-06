@@ -97,10 +97,8 @@ describe("outputs (postgres)", () => {
     const storyboard = await seed.document(listId, "storyboards/one.md", {
       text: "Frozen storyboard",
     });
-    await seed.document(listId, "chapters/.comments/pacing.md");
     const notes = await seed.folder(listId, "chapters/.context");
     const note = await seed.document(listId, "chapters/ash-salt.md");
-    const deletedComment = await seed.document(listId, "chapters/.comments/deleted.md");
     await seed.document(listId, "chapters/.private.md");
     const followup = (await seed.document(listId, "chapters/two.md")) as DocumentId;
     const predecessor = (await seed.document(listId, "old-two.md")) as DocumentId;
@@ -136,11 +134,10 @@ describe("outputs (postgres)", () => {
       "[Unfiled](/.meridian/unfiled/private.md)",
       "[Spoiler](/spoilers/secret.md)",
       "",
-      "[the **gate** had been open](.comments/pacing.md)",
+      "the **gate** had been open",
       "",
       "[the *ash-salt* line](ash-salt.md)",
       "",
-      "[a deleted comment](.comments/deleted.md)",
       `![Map](asset:${asset})`,
       `![Hidden](asset:${privateAsset})`,
     ].join("\n");
@@ -149,8 +146,17 @@ describe("outputs (postgres)", () => {
       markdown,
       origin: { type: "system" },
     });
+    const addedComment = await app.comments.add({
+      projectId: spaceId,
+      userId: actor,
+      authorName: "Author",
+      documentId: chapter as DocumentId,
+      passage: "the gate had been open",
+      body: "Pacing note",
+    });
+    const commentId = addedComment.comment.commentDocumentId;
 
-    await trash([trashed, predecessor, deletedComment]);
+    await trash([trashed, predecessor]);
     await app.treeLists.submit({
       lists: [{ kind: "project", projectId: spaceId }],
       make: ([{ writer }]) => writer.move(LIVE, "system", note, notes),
@@ -183,7 +189,6 @@ describe("outputs (postgres)", () => {
       expect(item.markdown).toContain("[Spoiler](#)");
       expect(item.markdown).toContain("\nthe **gate** had been open\n");
       expect(item.markdown).toContain("\nthe *ash-salt* line\n");
-      expect(item.markdown).toContain("\na deleted comment\n");
       expect(item.markdown).not.toContain("private: writer metadata");
       expect(item.markdown).not.toMatch(/\.mars\/|\.meridian\/|spoilers\/|asset:/);
       expect(snapshot.manifest.excludedLinkCount).toBe(4);
@@ -201,15 +206,16 @@ describe("outputs (postgres)", () => {
         origin: { type: "system" },
       });
       await trash([chapter, asset, script]);
+      const purgedIds = [chapter, commentId, asset, script];
       await db
         .update(treeNodes)
         .set({ trashedAt: new Date(0) })
-        .where(inArray(treeNodes.id, [chapter, asset, script]));
+        .where(inArray(treeNodes.id, purgedIds));
       await db
         .update(documents)
         .set({ inNoViewSince: new Date(0) })
-        .where(inArray(documents.id, [chapter, asset, script]));
-      expect(await app.documentTrash.purge()).toBe(3);
+        .where(inArray(documents.id, purgedIds));
+      expect(await app.documentTrash.purge()).toBe(4);
       expect(await app.objectStore.get(liveKey)).toMatchObject({
         ok: false,
         error: { code: "not_found" },

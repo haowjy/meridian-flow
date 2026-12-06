@@ -22,12 +22,15 @@ import { documents } from "@meridian/database/schema";
 import {
   formatCommentReply,
   generateCommentSlug,
+  parseCommentMarkdown,
   parseCommentReplyForAppend,
   serializeCommentMarkdown,
   updateCommentFrontmatter,
 } from "@meridian/markup/comments";
+import { firstBodyParagraphLink } from "@meridian/markup/links";
 import { childrenOf, ROOT } from "@meridian/project-tree";
 import { and, eq } from "drizzle-orm";
+import { documentLinkTargets } from "../../shared/document-link-meanings.js";
 import {
   currentDrizzleDb,
   runAfterDrizzleCommit,
@@ -38,8 +41,8 @@ import type { CollabDomain, DocumentWriteOrigin } from "../collab/index.js";
 import type { FileAccess } from "../file-policy/index.js";
 import type { Outputs } from "../outputs/index.js";
 import { hasSpaceRole } from "../projects/index.js";
-import { isWritingComment, type TreeListStore, type TreeReader } from "../tree/index.js";
-import { extractQuote, markSelection, selection } from "./anchors.js";
+import { isWritingComment, LIVE_TREE, type TreeListStore, type TreeReader } from "../tree/index.js";
+import { commentMarkSpans, extractQuote, markSelection, quoteRange, selection } from "./anchors.js";
 import {
   type CommentActor,
   commentRoom,
@@ -415,6 +418,72 @@ export function createComments(deps: {
         void runAfterDrizzleCommit(() => deps.hint(commentRoom(scope, id)));
         return { commentDocumentId: id };
       });
+    },
+
+    async attachImportedComments(commentIds: readonly DocumentId[]): Promise<void> {
+      if (commentIds.length === 0) return;
+      type PendingAttach = {
+        commentId: DocumentId;
+        ref: string;
+        quote: string;
+        prefix?: string;
+        suffix?: string;
+        quoteLength?: number;
+      };
+      const pending: PendingAttach[] = [];
+      for (const commentId of commentIds) {
+        const [blocksResult, mdResult] = await Promise.all([
+          collab.readEffectiveBlocks({ destination: "live", documentId: commentId }),
+          collab.readEffectiveMarkdown({ destination: "live", documentId: commentId }),
+        ]);
+        if (!blocksResult.ok || !mdResult.ok) continue;
+        const parsed = parseCommentMarkdown(mdResult.value.content);
+        if (!parsed.quote) continue;
+        const link = firstBodyParagraphLink(blocksResult.value.content);
+        if (!link?.attrs.ref) continue;
+        pending.push({
+          commentId,
+          ref: link.attrs.ref,
+          quote: parsed.quote,
+          ...(parsed.prefix ? { prefix: parsed.prefix } : {}),
+          ...(parsed.suffix ? { suffix: parsed.suffix } : {}),
+          ...(parsed.quoteLength !== undefined ? { quoteLength: parsed.quoteLength } : {}),
+        });
+      }
+      if (pending.length === 0) return;
+      const targets = await documentLinkTargets(
+        tx(),
+        LIVE_TREE,
+        pending.map((item) => item.ref),
+      );
+      const byChapter = new Map<DocumentId, PendingAttach[]>();
+      for (const item of pending) {
+        const chapterId = targets.get(item.ref);
+        if (!chapterId) continue;
+        const list = byChapter.get(chapterId) ?? [];
+        list.push(item);
+        byChapter.set(chapterId, list);
+      }
+      for (const [chapterId, items] of byChapter) {
+        const found = await deps.tree.findById(LIVE_TREE, chapterId);
+        if (found.kind !== "found" || found.document.storageUrl || isWritingComment(found.document))
+          continue;
+        await collab.editMarkdownRoom(
+          { documentId: chapterId, view: LIVE_TREE, origin: { type: "system" } },
+          async (doc) => {
+            const existing = commentMarkSpans(doc);
+            for (const item of items) {
+              if (existing.has(item.commentId)) continue;
+              const range = quoteRange(doc, item);
+              if (!range) continue;
+              const runs = selection(doc, range);
+              if (runs.some((run) => run.markable)) {
+                markSelection(doc, runs, item.commentId);
+              }
+            }
+          },
+        );
+      }
     },
   };
 }

@@ -1,4 +1,4 @@
-import { parseToolAddress } from "@meridian/contracts/address";
+import { isReservedCommentPath, parseToolAddress } from "@meridian/contracts/address";
 import type { DocumentId } from "@meridian/contracts/runtime";
 import { segmentOf } from "@meridian/project-tree";
 import type { ContextFileEntry } from "../../domains/context/index.js";
@@ -15,6 +15,7 @@ import {
   sortLsEntries,
   type ToolHandlerContext,
 } from "../../domains/runtime/index.js";
+import { RESERVED_COMMENT_PATH_MESSAGE } from "./document-tools.js";
 import { containerReadonly, liveListing } from "./file-access.js";
 import { areaOfPath, namesEvidence, type Reached, reachShown } from "./shown-paths.js";
 import {
@@ -51,6 +52,9 @@ export function createLsHandler(deps: ToolWiringDeps) {
     const reached = path
       ? await reachShown(deps, call, ctx, path, { ...(version ? { version } : {}) })
       : null;
+    if (path && isReservedCommentPath(reached?.path ?? path)) {
+      return toolError({ message: RESERVED_COMMENT_PATH_MESSAGE });
+    }
     if (path && reached?.gone) return toolError({ code: "not_found", message: reached.gone });
     if (reached?.node && reached.node.kind !== "folder") {
       return toolError({
@@ -70,7 +74,9 @@ export function createLsHandler(deps: ToolWiringDeps) {
           : undefined,
       );
     }
-    const listed = result.value.entries.filter(matches);
+    const listed = result.value.entries.filter(
+      (entry) => !isReservedCommentPath(entry.uri) && matches(entry),
+    );
     const address = path ? parseToolAddress(path) : null;
     const mounted = address?.mount.kind === "mount" ? address.mount : null;
     const at = liveListing(version);

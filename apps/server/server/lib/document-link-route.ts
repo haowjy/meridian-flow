@@ -11,7 +11,7 @@ import {
   type ResolvedDocumentHref,
   resolveStoredLinkAddress,
 } from "@meridian/contracts";
-import { parseToolAddress } from "@meridian/contracts/address";
+import { isReservedCommentPath, parseToolAddress } from "@meridian/contracts/address";
 import { sourcePathOf } from "@meridian/contracts/protocol";
 import type { DocumentId, ProjectId, UserId, WorkId } from "@meridian/contracts/runtime";
 import { createError } from "nitro/h3";
@@ -139,7 +139,7 @@ export async function handleDocumentLinkResolveRequest(
   for (const [index, link] of request.links.entries()) {
     if (link.ref !== null || answers[index] !== undefined) continue;
     const target = linkAddresses[index];
-    if (target?.kind !== "document") {
+    if (target?.kind !== "document" || isReservedCommentPath(target.uri)) {
       answers[index] = { state: "unresolvable" };
       continue;
     }
@@ -158,7 +158,7 @@ export async function handleDocumentLinkResolveRequest(
     }
     const resolved = await resolving;
     if (!resolved) unanswered.push({ index, uri: target.uri });
-    if (resolved) {
+    if (resolved && !isReservedCommentPath(resolved.path)) {
       found.push({
         index,
         document: {
@@ -261,7 +261,7 @@ function answerOf(resolution: LinkResolution, trashedDocumentId?: string): Docum
   }
   if (resolution.kind === "folder") {
     const parsed = parseToolAddress(resolution.folder.uri);
-    if (!parsed) return { state: "gone" };
+    if (!parsed || isReservedCommentPath(parsed.path)) return { state: "gone" };
     return {
       state: "folder",
       folder: {
@@ -284,7 +284,7 @@ function describeDocument(document: CatalogDocument): DocumentAnswer | null {
     : parsed?.mount.kind === "mount"
       ? { scheme: "space", path: parsed.path }
       : parsed && sourcePathOf(parsed);
-  if (!source) return null;
+  if (!source || isReservedCommentPath(source.path)) return null;
   const { scheme, path } = source;
   return {
     id: document.documentId,

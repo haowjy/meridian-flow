@@ -122,7 +122,7 @@ type CollabDomainDeps = {
   treeLists: TreeListStore;
   removals: DocumentRemovals;
   documentReadHints?: {
-    hint(room: DocumentRoom, changedLinks?: readonly string[]): void;
+    hint(room: DocumentRoom): void;
     stop(): void;
   };
   agentCarets: AgentCarets;
@@ -143,7 +143,6 @@ export function createCollabDomain(deps: CollabDomainDeps): CollabDomain {
     eventSink,
     schemaVersion: packCollabSchemaVersion(COLLAB_SCHEMA_VERSION),
     onSaved: roomSaved,
-    onDraftLinksChanged: deps.documentReadHints?.hint,
     collectAheadRefs: createRoomAheadCollector({
       schema,
       lastAddress: documentLastAddress,
@@ -203,7 +202,6 @@ export function createCollabDomain(deps: CollabDomainDeps): CollabDomain {
           ...(deps.eventSink ? { eventSink: deps.eventSink } : {}),
         }
       : undefined,
-    (documentId, refs) => deps.documentReadHints?.hint({ kind: "live", documentId }, refs),
   );
   const derivations = createDocumentDerivationService({
     store: derivationStore,

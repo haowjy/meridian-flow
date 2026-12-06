@@ -12,15 +12,18 @@ import {
 } from "@meridian/contracts/protocol";
 import type { DocumentId, ThreadId } from "@meridian/contracts/runtime";
 import {
+  COMMENT_STYLE_PREFIX,
   encodeEnvelope,
   encodeRoomVersion,
   freshServerPeerId,
   RoomDocs,
+  type ShapeBlock,
   type WriteOptions,
 } from "@meridian/document-model";
 import type { DocumentRooms, RoomOrigin } from "@meridian/document-model/rooms";
 import { shapeSchemaOf, writeCodeBlock } from "@meridian/loro-prosemirror";
 import type { DocumentLinkScope, MarkupCodec, PMNode } from "@meridian/markup";
+import { boundQuote } from "@meridian/markup/comments";
 import { isEmptyDocument } from "@meridian/prosemirror-schema";
 import type { Schema } from "prosemirror-model";
 import { Err, Ok, type Result } from "../../../shared/result.js";
@@ -89,7 +92,19 @@ export type MarkdownDocumentEngine = {
   readForExport(
     documentId: string,
     scope: DocumentLinkScope | ((links: HolderLinkScope) => DocumentLinkScope),
-  ): Promise<Result<{ markdown: string; version: Uint8Array }, SyncError>>;
+  ): Promise<
+    Result<
+      {
+        markdown: string;
+        version: Uint8Array;
+        commentQuotes: ReadonlyMap<
+          string,
+          { quote: string; prefix?: string; suffix?: string; quoteLength?: number }
+        >;
+      },
+      SyncError
+    >
+  >;
   readAsMarkdown(documentId: string): Promise<Result<string, SyncError>>;
   readSourceText(documentId: DocumentId): Promise<string>;
   seedFromMarkdown(
@@ -361,7 +376,18 @@ export function createMarkdownDocumentEngine<Tx>(
                     deps.exportCodec,
                   )
                 : serializeForSchema(blocks, format.value.schemaType, scope);
-            return { markdown, version: encodeRoomVersion(doc.docs.shownVersion()) };
+            const commentQuotes =
+              format.value.schemaType === "code"
+                ? new Map<
+                    string,
+                    { quote: string; prefix?: string; suffix?: string; quoteLength?: number }
+                  >()
+                : extractFirstRangeCommentQuotes(doc.top());
+            return {
+              markdown,
+              version: encodeRoomVersion(doc.docs.shownVersion()),
+              commentQuotes,
+            };
           },
         ),
       );
@@ -509,4 +535,97 @@ export class DocumentSyncError extends Error {
 
 function throwSyncError(error: SyncError): never {
   throw new DocumentSyncError(error);
+}
+
+const QUOTE_CONTEXT_WINDOW = 32;
+
+function safeSliceEnd(text: string, start: number, end: number): string {
+  const slice = text.slice(start, end);
+  if (!slice.length) return slice;
+  const first = slice.charCodeAt(0);
+  return first >= 0xdc00 && first <= 0xdfff ? slice.slice(1) : slice;
+}
+
+function safeSliceStart(text: string, start: number, end: number): string {
+  const slice = text.slice(start, end);
+  if (!slice.length) return slice;
+  const last = slice.charCodeAt(slice.length - 1);
+  return last >= 0xd800 && last <= 0xdbff ? slice.slice(0, -1) : slice;
+}
+
+function* textBlocksOf(
+  blocks: readonly ShapeBlock[],
+): Iterable<Extract<ShapeBlock, { kind: "text" }>> {
+  for (const block of blocks) {
+    if (block.kind === "container") yield* textBlocksOf(block.children);
+    else yield block;
+  }
+}
+
+function extractFirstRangeCommentQuotes(
+  blocks: readonly ShapeBlock[],
+): Map<string, { quote: string; prefix?: string; suffix?: string; quoteLength?: number }> {
+  type Run = { blockId: string; from: number; to: number; text: string };
+  const firstRuns = new Map<string, Run[]>();
+  const closed = new Set<string>();
+  const blockTexts = new Map<string, string>();
+  for (const block of textBlocksOf(blocks)) {
+    let offset = 0;
+    let lineText = "";
+    for (const item of block.inline) {
+      const from = offset;
+      const text = item.kind === "text" ? item.text : "\uFFFC";
+      offset += text.length;
+      lineText += text;
+      const present = new Set<string>();
+      for (const [key, value] of Object.entries(item.marks)) {
+        if (key.startsWith(COMMENT_STYLE_PREFIX) && value) {
+          present.add(key.slice(COMMENT_STYLE_PREFIX.length));
+        }
+      }
+      if (item.kind === "text") {
+        for (const id of firstRuns.keys()) {
+          if (!closed.has(id) && !present.has(id)) closed.add(id);
+        }
+      }
+      for (const id of present) {
+        if (closed.has(id)) continue;
+        const runs = firstRuns.get(id) ?? [];
+        runs.push({ blockId: block.id, from, to: offset, text });
+        firstRuns.set(id, runs);
+      }
+    }
+    if (firstRuns.size > 0) blockTexts.set(block.id, lineText);
+  }
+  const quotes = new Map<
+    string,
+    { quote: string; prefix?: string; suffix?: string; quoteLength?: number }
+  >();
+  for (const [id, runs] of firstRuns) {
+    if (!runs.length) continue;
+    const passage = runs
+      .map((run, i) =>
+        i === 0 || runs[i - 1].blockId === run.blockId ? run.text : `\n\n${run.text}`,
+      )
+      .join("");
+    if (!passage) continue;
+    const first = runs[0];
+    const last = runs[runs.length - 1];
+    const firstText = blockTexts.get(first.blockId) ?? "";
+    const lastText = blockTexts.get(last.blockId) ?? "";
+    const prefix = safeSliceEnd(
+      firstText,
+      Math.max(0, first.from - QUOTE_CONTEXT_WINDOW),
+      first.from,
+    );
+    const suffix = safeSliceStart(lastText, last.to, last.to + QUOTE_CONTEXT_WINDOW);
+    const bounded = boundQuote(passage);
+    quotes.set(id, {
+      quote: bounded.quote,
+      ...(prefix ? { prefix } : {}),
+      ...(suffix ? { suffix } : {}),
+      ...(bounded.quoteLength !== undefined ? { quoteLength: bounded.quoteLength } : {}),
+    });
+  }
+  return quotes;
 }
