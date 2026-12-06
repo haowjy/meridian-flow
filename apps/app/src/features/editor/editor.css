@@ -430,8 +430,28 @@
   display: block;
 }
 
-.meridian-editor .meridian-comment {
-  box-shadow: inset 0 -2px 0 0 color-mix(in oklab, var(--color-warning) 60%, transparent);
+.meridian-editor .ProseMirror span[data-comment-id] {
+  border-radius: var(--radius-sm);
+  transition: background-color var(--default-transition-duration) ease;
+}
+
+.meridian-editor .ProseMirror span[data-comment-id][data-comment-state="open"] {
+  background: color-mix(in oklch, var(--color-comment-bg-active) 50%, transparent);
+  padding-block: 0.0625rem;
+}
+
+.meridian-editor
+  .ProseMirror
+  span[data-comment-id][data-comment-state="open"]:is(
+    [data-comment-active="true"],
+    [data-comment-hovered="true"]
+  ) {
+  background: color-mix(in oklch, var(--color-comment-bg-active) 90%, transparent);
+}
+
+.meridian-editor .ProseMirror .meridian-comment-draft {
+  background: var(--color-comment-bg-active);
+  border-radius: var(--radius-sm);
 }
 
 .meridian-collab-selection {

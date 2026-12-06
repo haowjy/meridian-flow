@@ -14,8 +14,8 @@ sequenceDiagram
   controller->>press-request: 1. queue Apply
   press-request->>press-command: 2. POST /press after room acks
   press-command->>list-selection: plan lists and write keys
-  press-command->>text-half: 3. copy selected changes into Live
-  press-command->>tree-half: 4. copy pending records into Live
+  press-command->>tree-half: 3. copy pending records into Live
+  press-command->>text-half: 4. copy selected changes into Live
   press-command->>press-records: 5. save what went through
   press-command-->>press-request: 6. answer after commit
   press-request-->>controller: 7. settle and refresh reads
@@ -31,8 +31,8 @@ sequenceDiagram
 
 1. Register editor steps at action time, ahead of future typing. Queue the [press](../draft-review-app.md#press-request) on each affected draft lane.
 2. Wait for this tab’s scoped acknowledgements; the [server](../draft-review-press.md#press-command) then flushes eligible forks before deciding.
-3. Apply text from the current pending fork changes.
-4. Settle the [tree half](../draft-review-press.md#tree-half) with text. Discard imports a trashed create’s fork in that transaction.
+3. Settle the [tree half](../draft-review-press.md#tree-half). A comment anchor needs its comment file to land.
+4. Apply text from the current pending fork changes. Discard imports a trashed create’s fork in that transaction.
 5. Commit the [receipts](../draft-review-press.md#press-records) with the writes.
 6. Report skipped Spaces. Publish committed changes only after the transaction.
 7. The editor and notice share one [Undo entry](../draft-review-app.md#press-entry).

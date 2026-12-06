@@ -26,6 +26,31 @@ export function walkLinkOccurrences(blocks: readonly PMNode[]): LinkOccurrence[]
   return out;
 }
 
+/**
+ * Index in `occurrences` of the first `kind === "link"` occurrence in the first
+ * non-`frontmatter` block when that block is a `paragraph`. Images and figures
+ * do not take the slot; external URLs do.
+ */
+export function firstBodyParagraphLinkIndex(
+  blocks: readonly PMNode[],
+  occurrences: readonly LinkOccurrence[],
+): number {
+  const firstBodyIndex = blocks.findIndex((block) => block.type.name !== "frontmatter");
+  const block = firstBodyIndex >= 0 ? blocks[firstBodyIndex] : undefined;
+  if (!block || block.type.name !== "paragraph" || block.attrs.level != null || block.attrs.path) {
+    return -1;
+  }
+  return occurrences.findIndex(
+    (occurrence) => occurrence.at.block === firstBodyIndex && occurrence.kind === "link",
+  );
+}
+
+export function firstBodyParagraphLink(blocks: readonly PMNode[]): LinkOccurrence | null {
+  const occurrences = walkLinkOccurrences(blocks);
+  const index = firstBodyParagraphLinkIndex(blocks, occurrences);
+  return index < 0 ? null : occurrences[index];
+}
+
 function walkNode(node: PMNode, block: number, path: number[], out: LinkOccurrence[]): void {
   if (node.type.name === "figure") {
     out.push(sourceOccurrence("figure", node, { block, path, count: 1 }));

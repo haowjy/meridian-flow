@@ -18,7 +18,6 @@ import {
   useFadeHold,
 } from "@/features/editor/chrome";
 
-import { documentLocationLabel } from "./link-location";
 import { useLinkResolution } from "./useLinkResolution";
 
 const HINT_GAP_PX = 6;
@@ -44,9 +43,6 @@ export function LinkHint({ editor, hint }: { editor: Editor; hint: LinkHintTarge
       : resolution?.state === "folder"
         ? resolution.folder.title
         : linkTargetLabel(shown.target);
-  const location =
-    resolution?.state === "document" ? documentLocationLabel(resolution.document) : null;
-
   return createPortal(
     <div
       ref={setElement}
@@ -55,7 +51,6 @@ export function LinkHint({ editor, hint }: { editor: Editor; hint: LinkHintTarge
       className="meridian-link-hint"
       style={position ?? { left: rect.left, top: rect.bottom + HINT_GAP_PX }}
     >
-      {location ? <span className="meridian-link-hint__eyebrow">{location}</span> : null}
       <span
         className={
           isExternal

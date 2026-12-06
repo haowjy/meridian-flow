@@ -1,3 +1,4 @@
+import { t } from "@lingui/core/macro";
 import type { Editor } from "@tiptap/core";
 import {
   Bold,
@@ -5,7 +6,9 @@ import {
   Code,
   Italic,
   Link as LinkIcon,
+  MessageSquarePlus,
   Repeat,
+  StickyNote,
   Strikethrough,
 } from "lucide-react";
 import { type ComponentType, useRef, useState } from "react";
@@ -20,6 +23,7 @@ import {
   EditorMenuSubContent,
   EditorMenuSubTrigger,
 } from "../../chrome";
+import { useEditorCommentActions } from "../../comments";
 import { TableCaretMenuItems } from "../table";
 import { BLOCK_TYPE_IDS, type BlockedSubject, BlockTypeMenuItem, toggleTextMark } from "../toolbar";
 import { ClipboardMenuItems } from "./clipboard-menu";
@@ -49,6 +53,7 @@ const MARK_ICONS: Record<FormattingMarkId, ComponentType<{ className?: string }>
 
 export function FormattingMenu({ editor }: { editor: Editor }) {
   const [anchor, setAnchor] = useState<FormattingMenuPoint | null>(null);
+  const commentActions = useEditorCommentActions();
 
   useFormattingMenuDoors(editor, setAnchor);
 
@@ -90,6 +95,18 @@ export function FormattingMenu({ editor }: { editor: Editor }) {
             // only when nothing succeeded it.
             onSelect={() => openLinkForm(editor)}
           />
+          {commentActions?.canComment ? (
+            <EditorMenuItem onSelect={commentActions.openCommentComposer}>
+              <MessageSquarePlus />
+              {t`Add comment`}
+            </EditorMenuItem>
+          ) : null}
+          {commentActions?.canAttachNote ? (
+            <EditorMenuItem onSelect={commentActions.attachNote}>
+              <StickyNote />
+              {t`Attach note`}
+            </EditorMenuItem>
+          ) : null}
           {model.inTable ? (
             <>
               <EditorMenuSeparator />

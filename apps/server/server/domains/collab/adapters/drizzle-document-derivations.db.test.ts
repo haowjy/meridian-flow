@@ -13,7 +13,6 @@ import {
   users,
 } from "@meridian/database/schema";
 import { encodeEnvelope } from "@meridian/document-model";
-import { shapeSchemaOf } from "@meridian/loro-prosemirror";
 import { mdxCodec } from "@meridian/markup";
 import { LIVE, type TreeWriter } from "@meridian/project-tree";
 import {
@@ -77,7 +76,7 @@ describe("durable document derivations", () => {
   const schema = buildDocumentSchema();
   const rooms = createPostgresDocumentRooms({
     db,
-    shape: shapeSchemaOf(schema),
+    schema,
     eventSink: createNoopEventSink(),
     schemaVersion: packCollabSchemaVersion(COLLAB_SCHEMA_VERSION),
   });
@@ -96,9 +95,9 @@ describe("durable document derivations", () => {
   const cutReader = createCutReader({
     codec: () => createAgentEditCodecFactory(mdxCodec({ schema })),
   });
-  const readCut: ReadCut = async (id, doc) => {
+  const readCut: ReadCut = async (cut) => {
     if (fail) throw new Error("deriver unavailable");
-    return cutReader(id, doc);
+    return cutReader(cut);
   };
   const service = createDocumentDerivationService({
     deferred: () => {},

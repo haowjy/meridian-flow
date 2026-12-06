@@ -34,9 +34,28 @@ const cases: ReadonlyArray<{
   name: string;
   before: string;
   after: string;
-  comments: Range[];
-  want: MarkedText;
+  comments?: Range[];
+  want?: MarkedText;
+  wantLinks?: Record<string, string[]>;
 }> = [
+  {
+    name: "a Markdown comment link follows rewritten words",
+    before: "The [old dog](.comments/pacing.md) ran.",
+    after: "The young hound ran.",
+    wantLinks: { ".comments/pacing.md": ["young hound"] },
+  },
+  {
+    name: "an explicit replacement link takes the place of a Markdown comment link",
+    before: "The [old dog](.comments/pacing.md) ran.",
+    after: "The [young hound](https://example.com/) ran.",
+    wantLinks: { ".comments/pacing.md": [], "https://example.com/": ["young hound"] },
+  },
+  {
+    name: "an omitted ordinary hyperlink does not carry",
+    before: "The [old dog](https://example.com/) ran.",
+    after: "The young hound ran.",
+    wantLinks: { "https://example.com/": [] },
+  },
   {
     name: "two comments in one change",
     before: "one, two",
@@ -109,7 +128,10 @@ const cases: ReadonlyArray<{
 
 let failures = 0;
 try {
-  for (const [index, { name, before, after, comments, want }] of cases.entries()) {
+  for (const [
+    index,
+    { name, before, after, comments = [], want = {}, wantLinks = {} },
+  ] of cases.entries()) {
     try {
       const documentId = `rewrite-${index}`;
       const target = { documentId, path: `${documentId}.md` };
@@ -158,12 +180,14 @@ try {
 
       const [result] = await host.live(documentId);
       assert.equal(result.textContent, markup.parse(after).blocks[0].textContent);
-      const covered = (name: string, id?: number) => {
+      const covered = (name: string, attrs?: Record<string, unknown>) => {
         const ranges: string[] = [];
         let previous = false;
         result.forEach((node) => {
           const hasMark = node.marks.some(
-            (mark) => mark.type.name === name && (id === undefined || mark.attrs.id === String(id)),
+            (mark) =>
+              mark.type.name === name &&
+              (!attrs || Object.entries(attrs).every(([key, value]) => mark.attrs[key] === value)),
           );
           if (hasMark && previous) ranges[ranges.length - 1] += node.textContent;
           else if (hasMark) ranges.push(node.textContent);
@@ -172,11 +196,13 @@ try {
         return ranges;
       };
       assert.deepEqual(
-        comments.map((_, id) => covered("comment", id)),
-        want.comment,
+        comments.map((_, id) => covered("comment", { id: String(id) })),
+        want.comment ?? [],
       );
       for (const name of ["strong", "em"])
         assert.deepEqual(covered(name), want[name]?.flat() ?? []);
+      for (const [href, ranges] of Object.entries(wantLinks))
+        assert.deepEqual(covered("link", { href }), ranges);
       console.log(`ok   ${name}`);
     } catch (error) {
       failures++;

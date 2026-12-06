@@ -185,6 +185,9 @@ export type SearchBlocksRead = {
  * against the room cut it edits.
  */
 export type MarkdownDocumentStore = LinkBinder & {
+  /** Internal structured edit. The caller admits the command and schedules Live refresh after commit. */
+  editMarkdownRoom: import("./domain/markdown-document.js").MarkdownDocumentEngine["editMarkdownRoom"];
+  readMarkdownRoom: import("./domain/markdown-document.js").MarkdownDocumentEngine["readRoom"];
   readForExport: import("./domain/markdown-document.js").MarkdownDocumentEngine["readForExport"];
   readVersionedMarkdown(
     documentId: string,

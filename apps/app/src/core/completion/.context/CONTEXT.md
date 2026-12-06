@@ -12,6 +12,8 @@
 Other Works remain authority rows until opened. The host retains their trees,
 not the browser; keep cold-source containers reachable while loading. Complete
 URI segments through the host's canonical callback rather than display labels.
+The reference browser admits notes under `.context/` but omits comments and their
+folders. Do not use the files sidebar's dot-entry filter here.
 
 ## Menu lifecycle
 

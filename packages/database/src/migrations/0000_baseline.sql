@@ -512,7 +512,7 @@ CREATE TABLE "documents" (
 	"updated_at" timestamp with time zone DEFAULT now() NOT NULL,
 	"content_purged_at" timestamp with time zone,
 	"in_no_view_since" timestamp with time zone,
-	"schema_version" integer DEFAULT 4000000 NOT NULL,
+	"schema_version" integer DEFAULT 4001000 NOT NULL,
 	"content_seq" bigint DEFAULT 0 NOT NULL,
 	CONSTRAINT "documents_stored_mime_type" CHECK ("documents"."storage_url" IS NULL OR "documents"."mime_type" IS NOT NULL),
 	CONSTRAINT "documents_size_bytes_nonneg" CHECK ("documents"."size_bytes" IS NULL OR "documents"."size_bytes" >= 0),

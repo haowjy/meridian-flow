@@ -24,9 +24,14 @@ indexed rather than a reverse FK to avoid a cascade cycle; readers check
 that it belongs to the same target.
 
 Use an isolated link scope. Only included identities, their predecessors and
-ahead refs settled to them can point inside the snapshot. Count excluded
-links; don't resolve them against Live. Copy assets into snapshot-owned keys
-so releasing a live object cannot break publication.
+ahead refs settled to them can point inside the snapshot. Don't resolve links
+against Live after capturing the inventory. Dot entries stay out of releases,
+even when selected. Unwrap links to writing comments and notes without
+counting them as excluded links; use the stored href when the inventory
+doesn't know the target. Leave leading front matter out of published prose.
+Space archives still preserve these writing files, links and metadata.
+Copy assets into snapshot-owned keys so releasing a live object cannot break
+publication.
 
 ## Reader and interactive clients
 
@@ -42,7 +47,8 @@ comment's blank name. Comment parents must share target, release and item.
 Use the address from locked ingress only on the private deployed server.
 
 Treat frozen Markdown as untrusted: the asset route's sandbox CSP and
-`nosniff` don't sanitize Markdown rendered elsewhere.
+`nosniff` don't sanitize Markdown rendered elsewhere. The reader uses the
+shared Markdown parser so escaped URL text doesn't turn back into a link.
 
 ## Play Sessions
 

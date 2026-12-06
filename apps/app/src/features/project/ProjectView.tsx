@@ -274,16 +274,20 @@ function HydratedReviewScopes(props: ResolvedProjectViewProps & ProjectIdentityP
     onDocument && props.contextLive && !props.routeIssues?.main && !props.routeIssues?.editor
       ? requestedMain.document.document
       : null;
+  const mainMaskedLoading =
+    onDocument &&
+    !retainEditorWhileLoading &&
+    (props.routeIssues?.editor === "loading" || !props.contextLive);
   const mainForSide: MainForSide = props.chatDisplay
     ? props.chatDisplay.kind === "thread"
       ? { kind: "chat", chatId: props.chatDisplay.threadId }
       : props.chatDisplay.kind === "chat-recents"
         ? { kind: "chat-recents" }
         : { kind: "new-chat" }
-    : main.item?.kind === "document"
-      ? { kind: "document", documentId: main.item.documentId }
-      : main.document.requested && (props.routeIssues?.editor === "loading" || !props.contextLive)
-        ? { kind: "opening" }
+    : main.document.requested && mainMaskedLoading
+      ? { kind: "opening" }
+      : main.item?.kind === "document"
+        ? { kind: "document", documentId: main.item.documentId }
         : { kind: "landing" };
   useMainArrival({
     accountId,

@@ -1,19 +1,42 @@
 /**
  * The editor's prose column — ONE geometry, owned here.
  *
- * Every editor surface (tracked and temp) shares a centered 48rem column.
- * The document toolbar row starts exactly where the prose starts, so nothing
- * shifts when switching tabs or when a host mounts the editor without it.
+ * Every editor surface (tracked and temp) shares a centered 48rem column when
+ * no comment margin is active. The document toolbar row spans the full pane width
+ * (every tab in a pane has the same width, so nothing shifts between tabs); notices,
+ * document properties, and lead content align to the prose column via `editorColumnChrome`.
  *
- * The ProseMirror node spans the whole pane, so every press, sweep and drag in
- * the pane is inside `view.dom`. Its own padding is the whole margin: the
- * centring (whatever the pane has beyond 48rem, halved) plus the inset below.
+ * The ProseMirror node spans the whole canvas, so every press, sweep and drag
+ * in the pane is inside `view.dom`. Its own padding is the whole margin: the
+ * centring (whatever the pane has beyond 56rem, halved) plus the inset below.
  * The text column sits where a centered 48rem wrapper with these insets put it:
  *
  *   pane (container)   leading (handle side)   trailing
- *   < @2xl (42rem)     48                       32
+ *   < @2xl (42rem)     48                       32 (40 when margin folded)
  *   @2xl – @3xl        56                       56
  *   >= @3xl (48rem)    64                       64
+ *
+ * When a document has open passage comments, the scroll pane carries
+ * `data-comments-margin="open"` or `data-comments-margin="folded"`. There is
+ * never sideways scroll:
+ * - `open`: the prose stays centered whenever the trailing space already fits
+ *   `--comment-reserve` (`clamp(9.5rem, 38cqi, 19rem)`, reaching the full
+ *   `19rem` = 32px gap + 256px card + 16px pad at `COMMENT_MARGIN_FIT_WIDTH` /
+ *   800px). Only when the centered trailing space falls short does the prose
+ *   shift left by that shortfall (stopping at the 3rem leading gutter, then
+ *   narrowing smoothly with zero overlap).
+ * - `folded`: the margin collapses to a thin strip of passage markers beside
+ *   the prose, and the prose takes the width back (at `< @2xl`, trailing bumps
+ *   from 32px to 40px so markers sit clear of the text without overflowing).
+ * - The remembered open/folded choice applies only in panes that fit the margin
+ *   (`>= COMMENT_MARGIN_FIT_WIDTH`, 800px = 3rem lead + 28rem prose + 19rem
+ *   margin). Narrower panes always start folded and track unfold locally.
+ *
+ * The chapter comments section below the document uses the same
+ * `editorProseHorizontalInset` as `.ProseMirror`, so it aligns with the prose
+ * in every margin state and leaves the trailing margin clear for tall cards.
+ * It sits after `.ProseMirror`'s `pb-[50vh]` scroll-past-end reserve so the
+ * page ends at the comments.
  *
  * Every step answers to the PANE (EditorSurfaceFrame's `@container`), not the
  * viewport: the side's document, a narrow window and the phone all get
@@ -25,7 +48,7 @@
  *   below `MARGIN_GUTTER_MIN` (`surfaces/blocks/block-geometry.ts`, 48px).
  * - TRAILING holds less: a full-width table's Add column tab, which reaches
  *   `ADD_TAB_GAP + ADD_TAB` = 27px past the table (`surfaces/table/table-anchors.ts`),
- *   so 32px is its floor.
+ *   so 32px is its floor — and `COMMENT_COLUMN_GAP` keeps that same 32px floor.
  * A narrow pane gives the difference back to the line on the trailing side
  * (#744); wide panes stay symmetric around the centered 48rem column.
  *
@@ -35,8 +58,65 @@
 
 import { cn } from "@/lib/utils";
 
+export type CommentMarginState = "none" | "folded" | "open";
+
+export const COMMENT_COLUMN_WIDTH = 256;
+export const COMMENT_COLUMN_GAP = 32;
+export const COMMENT_COLUMN_RIGHT_PAD = 16;
+const COMMENT_MIN_PROSE_WIDTH = 448;
+/** Pane width where lead (48) + comfortable prose (448) + open margin (304) fit side by side. */
+export const COMMENT_MARGIN_FIT_WIDTH =
+  48 +
+  COMMENT_MIN_PROSE_WIDTH +
+  COMMENT_COLUMN_GAP +
+  COMMENT_COLUMN_WIDTH +
+  COMMENT_COLUMN_RIGHT_PAD;
+export const COMMENT_FOLDED_MARKER_WIDTH = 28;
+export const COMMENT_FOLDED_MARKER_GAP = 8;
+
+const COMMENT_NARROW_RESERVE_MIN = 152;
+const COMMENT_NARROW_RESERVE_MAX =
+  COMMENT_COLUMN_GAP + COMMENT_COLUMN_WIDTH + COMMENT_COLUMN_RIGHT_PAD;
+
+export function commentColumnMetrics(paneWidth: number): {
+  gap: number;
+  width: number;
+  rightPad: number;
+} {
+  if (paneWidth > 0 && paneWidth < COMMENT_MARGIN_FIT_WIDTH) {
+    const reserve = Math.round(
+      Math.max(COMMENT_NARROW_RESERVE_MIN, Math.min(COMMENT_NARROW_RESERVE_MAX, paneWidth * 0.38)),
+    );
+    const gap = paneWidth < 560 ? 8 : 16;
+    const rightPad = paneWidth < 560 ? 8 : 12;
+    const width = Math.min(COMMENT_COLUMN_WIDTH, Math.max(136, reserve - gap - rightPad));
+    return { gap, width, rightPad };
+  }
+  return {
+    gap: COMMENT_COLUMN_GAP,
+    width: COMMENT_COLUMN_WIDTH,
+    rightPad: COMMENT_COLUMN_RIGHT_PAD,
+  };
+}
+
 export const editorColumnChrome =
   "mx-auto w-full max-w-4xl px-4 @md:pr-8 @md:pl-12 @2xl:px-14 @3xl:px-16";
+
+/**
+ * Shared horizontal column alignment for `.ProseMirror` and the chapter
+ * comments section below it, responding to `[data-comments-margin]` on the
+ * scroll pane.
+ */
+export const editorProseHorizontalInset = cn(
+  "[--prose-lead:3rem] [--prose-trail:2rem] @2xl:[--prose-lead:3.5rem] @2xl:[--prose-trail:3.5rem] @3xl:[--prose-lead:4rem] @3xl:[--prose-trail:4rem]",
+  "[--prose-max:min(48rem,calc(76ch-5rem))]",
+  "[[data-comments-margin=folded]_&]:[--prose-trail:2.5rem] @2xl:[[data-comments-margin=folded]_&]:[--prose-trail:3.5rem] @3xl:[[data-comments-margin=folded]_&]:[--prose-trail:4rem]",
+  "pl-[max(var(--prose-lead),calc((100%-var(--prose-max))/2))]",
+  "pr-[max(var(--prose-trail),calc((100%-var(--prose-max))/2))]",
+  "[[data-comments-margin=open]_&]:[--comment-reserve:clamp(9.5rem,38cqi,19rem)]",
+  "[[data-comments-margin=open]_&]:pl-[max(3rem,min(calc((100%-var(--prose-max))/2),calc(100%-var(--prose-max)-var(--comment-reserve))))]",
+  "[[data-comments-margin=open]_&]:pr-[max(var(--comment-reserve),calc((100%-var(--prose-max))/2))]",
+);
 
 /**
  * Fill chain for `EditorContent`, so the ProseMirror
@@ -44,9 +124,12 @@ export const editorColumnChrome =
  * must land in the editor. Percentage `min-h-full` alone breaks here: a
  * min-height-driven parent is not a definite height, so the child's
  * percentage resolves to auto and the prose node collapses to its content.
- * Definite flex heights (`flex-1` down the chain) are what make it resolve.
+ * Definite flex heights (a flexed item down the chain) are what make it resolve.
+ * Basis `auto` and no shrink keep it at least as tall as its content: with
+ * `flex-1` (basis 0) a long chapter overflowed the box and the chapter comments
+ * section below drew over the text.
  */
-export const editorColumnFill = "flex min-h-full flex-1 flex-col";
+export const editorColumnFill = "flex min-h-full flex-[1_0_auto] flex-col";
 
 export const editorProseScrollPastEnd = "pb-[50vh]";
 
@@ -67,9 +150,7 @@ export const editorProseScrollPastEnd = "pb-[50vh]";
 export function editorProseClass(toolbar: "docked" | "none"): string {
   return cn(
     "prose-tokens document-prose min-h-full shrink-0",
-    "[--prose-lead:3rem] [--prose-trail:2rem] @2xl:[--prose-lead:3.5rem] @2xl:[--prose-trail:3.5rem] @3xl:[--prose-lead:4rem] @3xl:[--prose-trail:4rem]",
-    "pl-[calc(max(0px,(100%-56rem)/2)+var(--prose-lead))]",
-    "pr-[max(calc(max(0px,(100%-56rem)/2)+var(--prose-trail)),calc(100%-max(0px,(100%-56rem)/2)-var(--prose-lead)-76ch+5rem))]",
+    editorProseHorizontalInset,
     editorProseScrollPastEnd,
     toolbar === "docked" ? "pt-5" : "pt-6 md:pt-8",
   );

@@ -1,4 +1,5 @@
 import type { DocumentId, ProjectId } from "@meridian/contracts";
+import { isReservedCommentPath } from "@meridian/contracts/address";
 import type { ContextReadResponse } from "@meridian/contracts/protocol";
 import { createError } from "nitro/h3";
 import { fileRefOfVisible, type ProjectContextAvailabilityPort } from "../domains/context/index.js";
@@ -39,7 +40,8 @@ export async function handleContextReadRequest(
     },
     { userId: input.userId },
   );
-  if (held?.kind !== "held") throw createError({ statusCode: 404, message: "Document not found" });
+  if (held?.kind !== "held" || isReservedCommentPath(held.address.path))
+    throw createError({ statusCode: 404, message: "Document not found" });
   const documentId = held.address.id;
   await requireFileGrant(deps.fileAccess, input.userId, documentTarget(documentId), "read");
   const ref = await (async () => {

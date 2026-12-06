@@ -266,3 +266,53 @@ describe("explicit links and bare URL round trips", () => {
     }
   });
 });
+
+describe.each([
+  ["Markdown", markdownCodec({ schema })],
+  ["MDX", mdxCodec({ schema })],
+])("%s front matter", (_name, codec) => {
+  it("keeps raw YAML separate from prose, links and thematic breaks", () => {
+    const yaml = [
+      'title: "A dash - a colon: and <angle> {braces}"',
+      "tags: [pacing]",
+      'path: "C:\\notes"',
+      "notes: |",
+      "  [literal](not-a-link)  ",
+      "",
+    ].join("\n");
+    const input = `---\n${yaml}\n---\n\n[Chapter](chapter.md)\n\n---\n`;
+    const { blocks, spans } = codec.parseWithSpans(input);
+    expect(blocks.map((block) => block.type.name)).toEqual([
+      "frontmatter",
+      "paragraph",
+      "horizontal_rule",
+    ]);
+    expect(blocks[0].textContent).toBe(yaml);
+    expect(spans.map(({ start, end }) => input.slice(start, end))).toEqual([
+      "[Chapter](chapter.md)",
+    ]);
+    expect(codec.serialize(blocks, UNSCOPED_DOCUMENT_LINKS)).toBe(input);
+    expect(codec.parseWithSourceMap(input).sourceMap.every(({ at }) => at.block === 1)).toBe(true);
+  });
+
+  it("keeps an empty fence and standalone block addressable without inventing YAML", () => {
+    const { blocks } = codec.parse("---\n---");
+    expect(blocks.map((block) => block.type.name)).toEqual(["frontmatter"]);
+    expect(blocks[0].textContent).toBe("");
+    expect(codec.serialize([...blocks, emptyParagraph()], UNSCOPED_DOCUMENT_LINKS)).toBe(
+      "---\n---\n\n",
+    );
+    expect(codec.serializeBlock(blocks[0], UNSCOPED_DOCUMENT_LINKS)).toBe("---\n---");
+  });
+
+  it("does not turn separated thematic breaks into front matter on export", () => {
+    const input = "***\n\nBody\n\n---\n";
+    const { blocks } = codec.parse(input);
+    expect(blocks.map((block) => block.type.name)).toEqual([
+      "horizontal_rule",
+      "paragraph",
+      "horizontal_rule",
+    ]);
+    expectStable(codec, input);
+  });
+});

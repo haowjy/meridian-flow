@@ -5,6 +5,7 @@ import { fixBlockIds } from "./fix-block-ids";
 const BLOCK_ID_TYPES = [
   "paragraph",
   "code_block",
+  "frontmatter",
   "table",
   "table_row",
   "table_cell",

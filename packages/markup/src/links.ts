@@ -13,6 +13,8 @@ export {
   writtenSourceTarget,
 } from "./holder-link-scope.js";
 export {
+  firstBodyParagraphLink,
+  firstBodyParagraphLinkIndex,
   type LinkOccurrence,
   type OccurrencePath,
   occurrenceIdentity,

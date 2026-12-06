@@ -21,6 +21,10 @@ or depending on a dropped create. Replay never asks who owns a record.
 
 - A cycle is skipped. A delete takes only descendants named in `DeleteRecord.cascade`
   that are still under the node. An undeleted child keeps its ancestors standing.
+  A server-authored supplemental delete names an original delete by `attachedTo` and names
+  the owner in `node`. It takes the named members without requiring them to sit under the
+  delete root. Its members share the original delete's Restore and purge; the supplemental
+  record does not open a second Trash entry.
 - A draft create whose parent is missing or not a folder appears at the list
   root, but a create under a discarded or trashed folder stays under it.
 - Same-name siblings keep their names. Arrival order comes from records,

@@ -64,6 +64,7 @@ function documentToolRegistry(dispatched: Array<{ tool: string; input: unknown }
     write: handler("write"),
     work: async () => ({ ok: true }),
     ls: async () => ({ ok: true }),
+    comment: async () => "",
     grep: async () => ({ ok: true }),
     bash: async () => ({ ok: true }),
   };

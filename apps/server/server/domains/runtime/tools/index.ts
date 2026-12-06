@@ -5,6 +5,7 @@ export {
 } from "./agent-thread-context.js";
 export {
   CORE_TOOL_NAMES,
+  type CommentToolInput,
   type CoreToolHandlers,
   type CoreToolName,
   createCoreToolRegistrations,

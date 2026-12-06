@@ -17,6 +17,7 @@ const FIELDS = new Map<string, readonly string[]>([
 const SERVER_FIELDS = new Map<string, readonly string[]>([
   ["create", ["aliases", "hasProperties", "blob"]],
   ["purge", [...BASE, "delete", "nodes"]],
+  ["delete", ["attachedTo"]],
 ]);
 
 export type ReadRecord = { ok: true; record: TreeRecord } | { ok: false; why: string };
@@ -156,9 +157,17 @@ function read(value: unknown): ReadRecord {
       };
     }
     case "delete": {
-      const { cascade } = value;
-      if (!isIds(cascade, MAX_CASCADE)) return fail("cascade");
-      return { ok: true, record: { ...base, type: "delete", cascade: [...cascade] } };
+      const { cascade, attachedTo } = value;
+      if (!isIds(cascade, MAX_CASCADE) || !optional(attachedTo, id)) return fail("cascade");
+      return {
+        ok: true,
+        record: {
+          ...base,
+          type: "delete",
+          cascade: [...cascade],
+          ...(attachedTo === undefined ? {} : { attachedTo }),
+        },
+      };
     }
     case "purge": {
       const { nodes } = value;

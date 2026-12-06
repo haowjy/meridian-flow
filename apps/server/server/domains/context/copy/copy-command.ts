@@ -270,7 +270,9 @@ export function createContextCopyCommand(deps: ContextCopyCommandDeps) {
     snapshot: CopySourceEntry,
   ): Promise<Result<Map<string, PreparedDocument>, ContextError>> {
     const documents = new Map<string, PreparedDocument>();
-    for (const file of snapshot.kind === "folder" ? filesOf(snapshot) : [snapshot]) {
+    for (const file of withOwnedComments(
+      snapshot.kind === "folder" ? filesOf(snapshot) : [snapshot],
+    )) {
       if (file.fileType !== null) continue;
       const prepared = await prepareDocument(source, file);
       if (!prepared.ok) return prepared;
@@ -446,6 +448,16 @@ export function receiptCommand(
 
 function filesOf(folder: CopySourceFolder): CopySourceFile[] {
   return folder.children.flatMap((child) => (child.kind === "folder" ? filesOf(child) : [child]));
+}
+
+function withOwnedComments(files: readonly CopySourceFile[]): CopySourceFile[] {
+  return [
+    ...new Map(
+      files
+        .flatMap((file) => [file, ...(file.ownedComments ?? [])])
+        .map((file) => [file.documentId, file]),
+    ).values(),
+  ];
 }
 
 function binariesOf(roots: readonly PreparedRoot[]): CopySourceFile[] {

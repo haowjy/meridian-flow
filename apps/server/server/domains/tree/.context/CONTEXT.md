@@ -21,6 +21,11 @@ A document in no view has neither a Live nor a draft row. Work purge can leave a
 document in no view without sending it to Trash. The [content lifecycle](../../context/.context/state-machines.md)
 shows when either kind can be released.
 
+A chapter's Live delete takes its comments, even outside the deleted subtree.
+Derive the chapter before writing the new placements; after that, the tree list's
+delete entry is the authority for the Trash batch. Restore and purge use that recorded
+membership, not current links. Shared notes never join the batch through a link.
+
 ## Retention ([`drizzle-document-trash.ts`](../drizzle-document-trash.ts))
 
 - Purge checks pending records and reviewable text under the owner's write key **before**

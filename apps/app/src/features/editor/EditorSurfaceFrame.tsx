@@ -1,15 +1,16 @@
-import { type ReactNode, type Ref, type UIEventHandler, useRef } from "react";
+import type { ReactNode, Ref, UIEventHandler } from "react";
 
-import { useScrollEdges } from "@/hooks/use-scroll-edges";
 import { cn } from "@/lib/utils";
-import { editorColumnChrome } from "./editor-column";
+import { type CommentMarginState, editorColumnChrome } from "./editor-column";
 
 export type EditorSurfaceFrameProps = {
   notices?: ReactNode;
+  toolbarLeading?: ReactNode;
   toolbar?: ReactNode;
   toolbarHeld?: ReactNode;
   toolbarTone?: "default" | "review" | null;
   toolbarTrailing?: ReactNode;
+  commentMargin?: CommentMarginState;
   children: ReactNode;
   textCursor?: boolean;
   scrollClassName?: string;
@@ -19,10 +20,12 @@ export type EditorSurfaceFrameProps = {
 
 export function EditorSurfaceFrame({
   notices,
+  toolbarLeading,
   toolbar,
   toolbarHeld,
   toolbarTone,
   toolbarTrailing,
+  commentMargin = "none",
   children,
   textCursor,
   scrollClassName,
@@ -36,26 +39,35 @@ export function EditorSurfaceFrame({
           {notices}
         </div>
       ) : null}
-      {toolbar || toolbarHeld ? (
+      {toolbarLeading || toolbar || toolbarHeld ? (
         <div
           className={cn(
-            "flex min-h-8 shrink-0 items-center coarse:min-h-11",
+            "flex min-h-8 shrink-0 items-center gap-1 px-3 coarse:min-h-11",
+            !toolbar && !toolbarHeld && "has-[[data-leading-slot]:empty]:hidden",
             toolbarHeld && toolbarTone === "review" && "bg-review",
           )}
         >
-          <div className="min-w-0 flex-1 basis-0" />
+          {toolbarLeading}
+          {toolbarLeading && (toolbar || toolbarHeld) ? (
+            <span className="mx-1 h-4 w-px shrink-0 bg-border peer-empty:hidden" aria-hidden />
+          ) : null}
           {toolbarHeld ? (
-            <div className={cn(editorColumnChrome, "flex h-full min-w-0 items-center")}>
-              {toolbarHeld}
-            </div>
+            <div className="flex h-full min-w-0 flex-1 items-center">{toolbarHeld}</div>
+          ) : toolbar ? (
+            <div className="flex min-w-0 flex-1 items-center">{toolbar}</div>
           ) : (
-            <ToolbarScroller>{toolbar}</ToolbarScroller>
+            <div className="min-w-0 flex-1" />
           )}
-          <div className="flex flex-1 basis-0 justify-end pr-3">{toolbarTrailing}</div>
+          {toolbarTrailing ? (
+            <div className="flex shrink-0 items-center justify-end pl-2 has-[>:empty]:hidden">
+              {toolbarTrailing}
+            </div>
+          ) : null}
         </div>
       ) : null}
       <div
         ref={scrollRef}
+        data-comments-margin={commentMargin !== "none" ? commentMargin : undefined}
         className={cn(
           "relative flex min-h-0 flex-1 flex-col overflow-y-auto",
           textCursor && "cursor-text",
@@ -66,24 +78,6 @@ export function EditorSurfaceFrame({
       >
         {children}
       </div>
-    </div>
-  );
-}
-
-function ToolbarScroller({ children }: { children: ReactNode }) {
-  const ref = useRef<HTMLDivElement>(null);
-  const more = useScrollEdges(ref);
-  return (
-    <div
-      ref={ref}
-      data-more-start={more.start || undefined}
-      data-more-end={more.end || undefined}
-      className={cn(
-        editorColumnChrome,
-        "scroll-fade-x min-w-0 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden",
-      )}
-    >
-      {children}
     </div>
   );
 }

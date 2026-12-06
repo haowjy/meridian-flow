@@ -29,6 +29,9 @@
   --color-warning-tint: oklch(0.3 0.04 75);
   --color-cinnabar: oklch(0.68 0.16 30);
 
+  --color-comment-bg: oklch(0.33 0.05 94);
+  --color-comment-bg-active: oklch(0.4 0.08 92);
+
   --color-syntax-keyword: oklch(0.72 0.1 175);
   --color-syntax-string: oklch(0.76 0.1 55);
   --color-syntax-comment: oklch(0.6 0.006 60);

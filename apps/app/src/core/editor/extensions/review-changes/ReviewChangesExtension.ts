@@ -34,6 +34,7 @@ export type ReviewChangesConfig = {
     take: string;
     moved: string;
     restyled: string;
+    commented: string;
     image: string;
   };
   press: (verdict: ReviewVerdict, row: ReviewRow) => void;
@@ -169,13 +170,18 @@ function noteElement(paragraph: ReviewParagraph, config: ReviewChangesConfig): H
   note.className = "meridian-review-ref meridian-review-note";
   const tag = document.createElement("span");
   tag.className = "meridian-review-tag";
-  tag.textContent = paragraph.kind === "moved" ? config.labels.moved : config.labels.restyled;
+  tag.textContent =
+    paragraph.kind === "moved"
+      ? config.labels.moved
+      : paragraph.kind === "commented"
+        ? config.labels.commented
+        : config.labels.restyled;
   note.append(tag);
   return note;
 }
 
 const textUnchanged = (paragraph: ReviewParagraph) =>
-  paragraph.kind === "moved" || paragraph.kind === "restyled";
+  paragraph.kind === "moved" || paragraph.kind === "restyled" || paragraph.kind === "commented";
 
 /**
  * What a row's widget draws: its target, the reference's text, the words marked, the actions and

@@ -4,6 +4,7 @@ The domains that hold a writer's text and decide who may change it. When the mod
 
 ```mermaid
 flowchart LR
+  comments["comments<br/><small>writing threads and publish triage</small>"]:::domain
   collab["collab<br/><small>live Loro rooms, history, receipts</small>"]:::domain
   context["context<br/><small>context filesystem: live Space mounts, copy, uploads, links</small>"]:::domain
   file-policy["file-policy<br/><small>who may read or write a document</small>"]:::domain
@@ -12,6 +13,7 @@ flowchart LR
   workspace["workspace<br/><small>projects and Works</small>"]:::context
   files["files<br/><small>import and uploads</small>"]:::context
   browser["browser<br/><small>the writer's tab</small>"]:::context
+  outputs["outputs<br/><small>published discussions</small>"]:::context
   postgres["postgres<br/><small>the one database</small>"]:::context
   objectstore["objectstore<br/><small>file bytes</small>"]:::context
   conversation -->|"1. resolves the path to a document"| context
@@ -19,10 +21,17 @@ flowchart LR
   conversation -->|"3. writes under that grant"| collab
   collab -->|"4. stores the edit with the call's command"| postgres
   collab -->|"5. pushes it to open rooms"| browser
+  context -->|"wakes comment reads after sidecar saves"| browser
   browser -->|"opens a document"| collab
+  browser -->|"reads and changes comments over HTTP"| comments
+  conversation -->|"calls the comment tool"| comments
+  comments -->|"checks the file and selected view"| file-policy
+  comments -.->|"edits only comment files and passage link marks"| collab
+  comments -->|"finds the linking chapter and changes comment placements"| tree
+  comments -.->|"lists, reads, and resolves published comments"| outputs
   file-policy -->|"reads Work facts"| workspace
   context -->|"writes whole documents through the collab engine"| collab
-  context -->|"reads live attachments and submits tree changes"| tree
+  context -->|"reads chapter links and submits tree changes"| tree
   tree -->|"stores tree changes and settles waiting links"| postgres
   collab -->|"reads the tree"| tree
   file-policy -->|"reads the tree"| tree
@@ -36,6 +45,14 @@ flowchart LR
   note3["The tree sits below file-policy, collab and context: it imports none of them, so the three can read it without a cycle."]:::note
   note3 -.- tree
 ```
+
+## comments
+
+The same commands serve the editor and the model. Comment collaborators write through these commands, not through Loro rooms.
+
+- Kind: domain
+- Paths: `apps/server/server/domains/comments`
+- Docs: [CONTEXT](../../apps/server/server/domains/comments/.context/CONTEXT.md)
 
 ## collab
 
@@ -52,7 +69,7 @@ A model batch and receipt commit together. A tab ack can precede save: on rejoin
 
 Address parsing and formatting live in `packages/contracts/src/address.ts`. Bare paths resolve from the current Space root; `manuscript/` and `kb/` are starter folders, not mounts. Mounted Spaces use `~/spaces/<alias>/`, with `~/spaces/me/` reserved for the viewer’s Personal Space, and Scratch and chat uploads use `.meridian/scratch/` and `.meridian/uploads/`.
 
-Mount access cannot exceed the mount mode and checks membership in both Spaces. Extract to Space commits copy, mount, succession and Trash together; resolves follow succession. Chat uploads are a read-only mount without tree nodes.
+Mount access cannot exceed the mount mode and checks membership in both Spaces. Extract to Space commits copy, mount, succession and Trash together; resolves follow succession. Copy and Extract give each chapter’s owned comments new identities and remap the copied chapter’s anchors. Chat uploads are a read-only mount without tree nodes.
 
 - Kind: domain
 - Paths: `apps/server/server/domains/context`
@@ -73,7 +90,7 @@ Agent files are ordinary places: the destination grant and write mode still appl
 
 The Space, account and Scratch trees on the server.
 
-Persist the list and projected rows together. Settling waiting links holds the same owner key as registering them. Pending Work changes hold Trash content even past its retention window. An absent owner is unknown and retryable; inaccessible is denied.
+Persist the list and projected rows together. Settling waiting links holds the same owner key as registering them. A trashed chapter and its owned comments share one Trash entry. Pending Work changes hold Trash content even past its retention window. An absent owner is unknown and retryable; inaccessible is denied.
 
 - Kind: domain
 - Paths: `apps/server/server/domains/tree`
@@ -106,6 +123,13 @@ The writer's browser tab.
 
 - Kind: context
 - See: [browser](system.md#browser)
+
+## outputs
+
+Published release discussions.
+
+- Kind: context
+- See: [outputs](server-files.md#outputs)
 
 ## postgres
 

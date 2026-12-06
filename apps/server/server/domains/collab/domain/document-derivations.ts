@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import { destinationFreeBytes } from "@meridian/agent-edit";
 import { countWords } from "@meridian/agent-edit/diff";
-import type { AgentEditCodecFactory, LoroDocument } from "@meridian/agent-edit/integration";
+import type { AgentEditCodecFactory } from "@meridian/agent-edit/integration";
 import type { DocumentId } from "@meridian/contracts/runtime";
 import { encodeRoomVersion } from "@meridian/document-model";
 import { verbatimCodec } from "@meridian/markup";
@@ -19,10 +19,11 @@ import type {
   DocumentDerivationStore,
 } from "./ports/document-derivations.js";
 
-export type ReadCut = (documentId: DocumentId, doc: LoroDocument) => Promise<CutRead>;
+export type ReadCut = (cut: DocumentDerivationCut) => Promise<CutRead>;
 
 export type CutRead = {
   blocks: DerivedBlock[];
+  wordCount: number;
   links: StoredLinkOccurrence[];
   bytes: number;
 };
@@ -108,14 +109,14 @@ async function deriveDocumentOutputs(
   cut: DocumentDerivationCut,
   readCut: ReadCut,
 ): Promise<DocumentDerivationOutputs> {
-  const read = await readCut(cut.documentId, cut.doc);
+  const read = await readCut(cut);
   const { blocks } = read;
   const links = cut.holderUri
     ? deriveDocumentLinkRows({ occurrences: read.links, holderUri: cut.holderUri })
     : [];
   return {
     blocks,
-    wordCount: blocks.reduce((sum, block) => sum + countWords(block.text), 0),
+    wordCount: read.wordCount,
     documentBytes: read.bytes,
     documentHash: documentHash(blocks, links),
     links,
@@ -123,7 +124,7 @@ async function deriveDocumentOutputs(
 }
 
 export function createCutReader(deps: { codec(): AgentEditCodecFactory }): ReadCut {
-  return async (_documentId, doc) => {
+  return async ({ doc }) => {
     const verbatim = doc.codeFiletype !== null;
     const { markup } = deps.codec();
     const read = grepBlocksOf(doc.project(), markup, verbatim);
@@ -131,6 +132,11 @@ export function createCutReader(deps: { codec(): AgentEditCodecFactory }): ReadC
     const shown =
       doc.codeFiletype === null ? markup : verbatimCodec(markup, doc.schema, doc.codeFiletype);
     return {
+      wordCount: read.reduce(
+        (sum, { block, text }) =>
+          sum + (block.node.type.name === "frontmatter" ? 0 : countWords(text)),
+        0,
+      ),
       bytes: destinationFreeBytes(shown, nodes),
       blocks: read.map(({ block, destinationFree, text }) => ({
         id: block.key,
