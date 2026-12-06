@@ -40,9 +40,9 @@ original can't render.
 
 Run preview conversion in the shared child-process pool (`file-intake/process-pool.ts`):
 libheif's synchronous WASM would block the server, and a child process can be stopped
-with `SIGKILL` on timeout and bounded by `RLIMIT_DATA` on Linux (macOS dev gets the
-time bound and Node's heap cap only). Replace a child after a failed HEIC decode or
-OOM because its WASM instance or heap may be unusable. Cap preview jobs from one import
+with `SIGKILL` on timeout or when the parent's resident-memory watchdog catches a runaway
+job. Replace a child after a failed HEIC decode, OOM, or high-RSS job because its WASM
+instance or heap may be unusable or stay bloated. Cap preview jobs from one import
 so it can't starve other writers. Use the shared Nitro worker-entry plugin; its output
 must include the worker and decoder dependencies in dev and prod.
 
@@ -62,6 +62,7 @@ Extract EPUB/PDF text on demand and cache it beside the original. This relies
 on immutable original keys, including for sandbox mounts. Concurrent first
 reads write the same bytes and rely on atomic PUT. Use the shared child-process
 pool for new conversion jobs so file-controlled work has a time and memory bound
-(on Linux via `RLIMIT_DATA`; a memory-limit death maps to `too_large`).
+(enforced by the parent-side resident-memory watchdog; a memory-limit death maps to
+`too_large`).
 Check declared archive sizes before inflating and don't process XML entities.
 Never put extracted content or raw decoder errors in logs or events.

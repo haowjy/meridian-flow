@@ -53,8 +53,8 @@ libc (glibc or musl) and architecture, or build in an image that matches it. Nev
 `.output/server/node_modules` holds only the builder's platform packages.
 
 The previews are made in a child process (`image-preview-worker.ts`, which the build emits
-as `.output/server/workers/image-preview-worker.mjs`), started with `sh` so Linux can cap its
-memory with `ulimit -d`. A child that dies leaves its file with a file card, not a failed save.
+as `.output/server/workers/image-preview-worker.mjs`), bounded by a parent-side
+resident-memory watchdog. A child that dies leaves its file with a file card, not a failed save.
 
 ## Database
 

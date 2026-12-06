@@ -87,7 +87,9 @@ async function convertInWorker(job: PreviewJob): Promise<Uint8Array | null> {
         ? "worker_unavailable"
         : error.reason === "timeout"
           ? "timeout"
-          : "decode_failed",
+          : error.reason === "memory"
+            ? "too_large"
+            : "decode_failed",
     );
   }
   if ("reason" in reply) throw new ImagePreviewError(reply.reason);

@@ -1,8 +1,9 @@
-import { type ChildProcess, spawn } from "node:child_process";
+import { type ChildProcess, execFile, spawn } from "node:child_process";
 import { existsSync } from "node:fs";
+import { readFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
 
-export type WorkerFailure = "unavailable" | "timeout" | "crashed";
+export type WorkerFailure = "unavailable" | "timeout" | "memory" | "crashed";
 
 export class WorkerPoolError extends Error {
   readonly reason: WorkerFailure;
@@ -19,20 +20,30 @@ type Job<In, Out> = {
   resolve(reply: Out): void;
   reject(error: WorkerPoolError): void;
 };
+type ActiveJob<In, Out> = Job<In, Out> & {
+  id: number;
+  timer: NodeJS.Timeout;
+  memoryTimer?: NodeJS.Timeout;
+  peakRssKb: number;
+};
 type Slot<In, Out> = {
   child: ChildProcess;
-  job?: Job<In, Out> & { id: number; timer: NodeJS.Timeout };
+  job?: ActiveJob<In, Out>;
 };
 
 export type ProcessPool<In, Out> = {
   run(input: In, timeoutMs: number): Promise<Out>;
 };
 
-const isBun = "Bun" in globalThis;
-// RLIMIT_DATA counts the runtime's own reservations: an idle child already holds ~0.4 GiB on Node
-// and, on Bun, JSC sizes its reservation to the limit. At 512 MiB ordinary 25 MP images and
-// 2,000-page PDFs fail on both runtimes; Bun still fails them at 1 GiB.
-const MEMORY_LIMIT_MB = 1536;
+// Measured in Docker (Linux arm64) on Node 26.13.1 and Bun 1.4.5: idle workers sit at 48–84 MiB
+// RSS; largest legitimate files peak at 689 MiB (7000² HEIC, 744 MiB after a warm 5000² HEIC),
+// 598 MiB (7000² PNG), and 444 MiB (1,900-page PDF), while 50–100 MB garbage PDFs climb past
+// 2 GiB. Retiring a child after it finishes above half the cap releases retained libheif WASM
+// memory so warm reuse neither hoards memory nor accumulates into false kills.
+const MEMORY_LIMIT_MB = 1024;
+const MEMORY_LIMIT_KB = MEMORY_LIMIT_MB * 1024;
+const RETIRE_RSS_KB = (MEMORY_LIMIT_MB / 2) * 1024;
+const MEMORY_POLL_MS = 50;
 
 function childEnv(): NodeJS.ProcessEnv {
   // Strip NODE_OPTIONS so dev flags (`--import`, `--inspect`, parent heap caps) don't break child workers.
@@ -40,28 +51,34 @@ function childEnv(): NodeJS.ProcessEnv {
   return env;
 }
 
-function spawnWorkerProcess(entryPath: string): ChildProcess {
-  const runtimeArgs = isBun ? [entryPath] : [`--max-old-space-size=${MEMORY_LIMIT_MB}`, entryPath];
-  const spawnOptions = {
-    stdio: ["ignore", "inherit", "inherit", "ipc"] as ["ignore", "inherit", "inherit", "ipc"],
-    serialization: "advanced" as const,
-    env: childEnv(),
-  };
+function readChildRssKb(pid: number): Promise<number | null> {
   if (process.platform === "linux") {
-    // `exec "$@"` replaces `sh` with the runtime so `child.pid` is the worker itself and `SIGKILL` hits it directly.
-    return spawn(
-      "sh",
-      [
-        "-c",
-        `ulimit -d ${MEMORY_LIMIT_MB * 1024} && exec "$@"`,
-        "_",
-        process.execPath,
-        ...runtimeArgs,
-      ],
-      spawnOptions,
+    return readFile(`/proc/${pid}/status`, "utf8").then(
+      (status) => {
+        const match = status.match(/^VmRSS:\s+(\d+)\s+kB/m);
+        return match ? Number(match[1]) : null;
+      },
+      () => null,
     );
   }
-  return spawn(process.execPath, runtimeArgs, spawnOptions);
+  return new Promise((resolve) => {
+    execFile("ps", ["-o", "rss=", "-p", String(pid)], (error, stdout) => {
+      if (error) {
+        resolve(null);
+        return;
+      }
+      const kb = Number.parseInt(stdout.trim(), 10);
+      resolve(Number.isFinite(kb) ? kb : null);
+    });
+  });
+}
+
+function spawnWorkerProcess(entryPath: string): ChildProcess {
+  return spawn(process.execPath, [entryPath], {
+    stdio: ["ignore", "inherit", "inherit", "ipc"],
+    serialization: "advanced",
+    env: childEnv(),
+  });
 }
 
 export function createProcessPool<In, Out>(options: {
@@ -84,6 +101,7 @@ export function createProcessPool<In, Out>(options: {
     const job = slot.job;
     if (!job) return;
     clearTimeout(job.timer);
+    clearTimeout(job.memoryTimer);
     slot.job = undefined;
     if ("error" in outcome) job.reject(outcome.error);
     else job.resolve(outcome.reply);
@@ -101,7 +119,7 @@ export function createProcessPool<In, Out>(options: {
     child.on("message", (message: { id: number; reply: Out }) => {
       const job = slot.job;
       if (job?.id !== message.id) return;
-      if (options.retireAfter?.(job.input, message.reply)) {
+      if (job.peakRssKb > RETIRE_RSS_KB || options.retireAfter?.(job.input, message.reply)) {
         retire(slot);
         killSlot(slot);
       }
@@ -143,9 +161,28 @@ export function createProcessPool<In, Out>(options: {
         settle(taken, { error: new WorkerPoolError("timeout") });
         killSlot(taken);
       }, job.timeoutMs);
-      taken.job = { ...job, id, timer };
+      const active: ActiveJob<In, Out> = { ...job, id, timer, peakRssKb: 0 };
+      const pollMemory = () => {
+        const pid = taken.child.pid;
+        if (pid === undefined) return;
+        void readChildRssKb(pid).then((rssKb) => {
+          if (taken.job?.id !== id) return;
+          if (rssKb !== null) {
+            if (rssKb > active.peakRssKb) active.peakRssKb = rssKb;
+            if (rssKb > MEMORY_LIMIT_KB) {
+              retire(taken);
+              settle(taken, { error: new WorkerPoolError("memory") });
+              killSlot(taken);
+              return;
+            }
+          }
+          active.memoryTimer = setTimeout(pollMemory, MEMORY_POLL_MS);
+        });
+      };
+      active.memoryTimer = setTimeout(pollMemory, MEMORY_POLL_MS);
+      taken.job = active;
       try {
-        taken.child.send({ id, input: job.input });
+        taken.child.send({ id, input: job.input, timeoutMs: job.timeoutMs });
       } catch {
         retire(taken);
         settle(taken, { error: new WorkerPoolError("crashed") });

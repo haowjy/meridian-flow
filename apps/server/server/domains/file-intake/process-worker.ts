@@ -7,13 +7,20 @@ export function isOutOfMemoryError(error: unknown): boolean {
 export function serveProcessWorker<In, Out>(handle: (input: In) => Promise<Out>): void {
   // Exit immediately if the parent dies (including SIGKILL) so children never linger as orphans.
   process.on("disconnect", () => process.exit(0));
-  process.on("message", async ({ id, input }: { id: number; input: In }) => {
-    const reply = await handle(input);
-    if (!process.connected) return;
-    try {
-      process.send?.({ id, reply });
-    } catch {
-      process.exit(0);
-    }
-  });
+  process.on(
+    "message",
+    async ({ id, input, timeoutMs }: { id: number; input: In; timeoutMs: number }) => {
+      // Bound a busy child even if the parent dies with SIGKILL while a job is in flight.
+      const deadline = setTimeout(() => process.exit(0), timeoutMs + 1000);
+      try {
+        const reply = await handle(input);
+        if (!process.connected) process.exit(0);
+        process.send?.({ id, reply });
+      } catch {
+        process.exit(0);
+      } finally {
+        clearTimeout(deadline);
+      }
+    },
+  );
 }
