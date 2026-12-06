@@ -28,15 +28,104 @@ function topLevelDeclarations(program, symbolName) {
   return found;
 }
 
+function isFunctionNode(node) {
+  if (!node || typeof node !== "object") return false;
+  if (node.type === "FunctionExpression" || node.type === "ArrowFunctionExpression") return true;
+  if (
+    node.type === "TSAsExpression" ||
+    node.type === "TSSatisfiesExpression" ||
+    node.type === "ParenthesizedExpression"
+  ) {
+    return isFunctionNode(node.expression);
+  }
+  return false;
+}
+
+function isNamedMemberDeclaration(node, memberName) {
+  if (!node || typeof node !== "object") return false;
+  if (node.type === "FunctionDeclaration") {
+    return node.id?.type === "Identifier" && node.id.name === memberName;
+  }
+  if (node.type === "VariableDeclarator") {
+    return (
+      node.id?.type === "Identifier" && node.id.name === memberName && isFunctionNode(node.init)
+    );
+  }
+  if (node.type === "Property") {
+    return (
+      !node.computed &&
+      !node.shorthand &&
+      node.key?.type === "Identifier" &&
+      node.key.name === memberName &&
+      (node.method || isFunctionNode(node.value))
+    );
+  }
+  if (node.type === "MethodDefinition") {
+    return !node.computed && node.key?.type === "Identifier" && node.key.name === memberName;
+  }
+  if (node.type === "PropertyDefinition") {
+    return (
+      !node.computed &&
+      node.key?.type === "Identifier" &&
+      node.key.name === memberName &&
+      isFunctionNode(node.value)
+    );
+  }
+  return false;
+}
+
+function findNestedMemberDeclarations(roots, memberName) {
+  const found = [];
+  function walk(node, isRoot) {
+    if (!node || typeof node !== "object") return;
+    if (Array.isArray(node)) {
+      for (const child of node) walk(child, false);
+      return;
+    }
+    if (!isRoot && isNamedMemberDeclaration(node, memberName)) {
+      found.push(node);
+    }
+    for (const key of Object.keys(node)) {
+      if (key === "type" || key === "start" || key === "end") continue;
+      walk(node[key], false);
+    }
+  }
+  for (const root of roots) walk(root, true);
+  return found;
+}
+
 // The parsed tree has no comments or parentheses; dropping positions and `raw` leaves
 // formatting and quote style out of the hash while every token's meaning stays in.
 const formattingKeys = new Set(["start", "end", "raw"]);
 
 export function extractNormalizedSymbol(sourceText, filePath, symbolName) {
+  const parts = symbolName.split(".");
+  if (parts.some((p) => p.length === 0)) {
+    return { ok: false, reason: `invalid symbol target "${symbolName}" in ${filePath}` };
+  }
   const lang = filePath.endsWith(".tsx") ? "tsx" : "ts";
-  const nodes = topLevelDeclarations(parseAst(sourceText, { lang }, filePath), symbolName);
+  const program = parseAst(sourceText, { lang }, filePath);
+  let nodes = topLevelDeclarations(program, parts[0]);
   if (nodes.length === 0) {
-    return { ok: false, reason: `symbol "${symbolName}" not found in ${filePath}` };
+    return { ok: false, reason: `symbol "${parts[0]}" not found in ${filePath}` };
+  }
+  for (let i = 1; i < parts.length; i += 1) {
+    const memberName = parts[i];
+    const prefix = parts.slice(0, i).join(".");
+    const matches = findNestedMemberDeclarations(nodes, memberName);
+    if (matches.length === 0) {
+      return {
+        ok: false,
+        reason: `member "${memberName}" not found inside "${prefix}" in ${filePath}`,
+      };
+    }
+    if (matches.length > 1) {
+      return {
+        ok: false,
+        reason: `member "${memberName}" matched ${matches.length} declarations inside "${prefix}" in ${filePath} (expected exactly 1)`,
+      };
+    }
+    nodes = matches;
   }
   const normalized = JSON.stringify(nodes, (key, value) => {
     if (formattingKeys.has(key)) return undefined;
