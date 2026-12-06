@@ -1,3 +1,4 @@
+import { AsyncLocalStorage } from "node:async_hooks";
 import type { Database } from "@meridian/database";
 import {
   getDrizzleTransactionLocal,
@@ -6,7 +7,7 @@ import {
   setDrizzleTransactionLocal,
 } from "../../../shared/drizzle-transaction.js";
 import { lockThreadAsRuntime } from "../../../shared/thread-work-lock.js";
-import { isMultiThreadLocker, type ThreadLock } from "../loop/thread-lock.js";
+import type { ThreadLock } from "../loop/thread-lock.js";
 import { noteThreadLocked, type RunStatePublisher } from "./drizzle-run-state.js";
 
 export function createDrizzleThreadLock(
@@ -33,6 +34,12 @@ export function createDrizzleThreadLock(
 }
 
 const lockedThreads = {};
+const multiThreadLocker = new AsyncLocalStorage<true>();
+
+export function asMultiThreadLocker<T>(operation: () => Promise<T>): Promise<T> {
+  return multiThreadLocker.run(true, operation);
+}
+
 const assertLockOrder = process.env.NODE_ENV !== "production";
 
 function noteThreadLock(threadId: string): boolean {
@@ -42,7 +49,7 @@ function noteThreadLock(threadId: string): boolean {
     setDrizzleTransactionLocal(lockedThreads, locked);
   }
   const later = locked.size > 0;
-  if (assertLockOrder && later && !locked.has(threadId) && !isMultiThreadLocker())
+  if (assertLockOrder && later && !locked.has(threadId) && multiThreadLocker.getStore() !== true)
     throw new Error(
       `Thread lock ${threadId} taken while holding ${[...locked].join(", ")}: only lineage cancellation may lock several threads`,
     );

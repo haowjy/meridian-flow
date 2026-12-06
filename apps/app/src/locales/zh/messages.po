@@ -2036,6 +2036,10 @@ msgstr "列选项"
 msgid "Comes back when {keptWith} is restored"
 msgstr "{keptWith} 恢复后会回来"
 
+#: src/features/chat/bash-renderer.tsx
+msgid "Command"
+msgstr ""
+
 #: src/features/chat/composer/Composer.tsx
 msgid "Commands"
 msgstr "命令"
@@ -2310,6 +2314,10 @@ msgstr "无法复制"
 msgid "Couldn't create"
 msgstr "无法创建"
 
+#: src/features/chat/bash-renderer.tsx
+msgid "Couldn't create {name}"
+msgstr ""
+
 #: src/features/chat/command-descriptor.ts
 msgid "Couldn't create a Work"
 msgstr "无法创建工作项"
@@ -2338,6 +2346,10 @@ msgstr "无法创建工作项。"
 #: src/features/project/shell/sidebar/ChatsBody.tsx
 msgid "Couldn't delete"
 msgstr "无法删除"
+
+#: src/features/chat/bash-renderer.tsx
+msgid "Couldn't delete {name}"
+msgstr ""
 
 #: src/features/project/shell/sidebar/chat-deletes.ts
 msgid "Couldn't delete {title}"
@@ -2576,6 +2588,10 @@ msgstr "无法在 {name} 中匹配段落"
 msgid "Couldn't move"
 msgstr "无法移动"
 
+#: src/features/chat/bash-renderer.tsx
+msgid "Couldn't move {from}"
+msgstr ""
+
 #: src/features/agents/definition/ImportedFileHeader.tsx
 #: src/features/project/context/open-project-document.ts
 #: src/features/project/shell/sidebar/AgentsSource.tsx
@@ -2729,6 +2745,10 @@ msgid "Couldn't revoke invite"
 msgstr "无法撤销邀请"
 
 #: src/features/chat/command-descriptor.ts
+msgid "Couldn't run a command"
+msgstr ""
+
+#: src/features/chat/command-descriptor.ts
 msgid "Couldn't run a script"
 msgstr "无法运行脚本"
 
@@ -2745,6 +2765,10 @@ msgstr "无法运行该技能"
 #: src/features/public-outputs/PublicOutputRoute.tsx
 msgid "Couldn't save"
 msgstr "无法保存"
+
+#: src/features/chat/bash-renderer.tsx
+msgid "Couldn't save {name}"
+msgstr ""
 
 #: src/features/chat/command-descriptor.ts
 msgid "Couldn't save Agents"
@@ -2946,6 +2970,10 @@ msgstr "创建你的第一个空间"
 msgid "Created"
 msgstr "已创建"
 
+#: src/features/chat/bash-renderer.tsx
+msgid "Created {name}"
+msgstr ""
+
 #: src/features/chat/command-descriptor.ts
 msgid "Created a Work"
 msgstr "已创建工作项"
@@ -2953,6 +2981,10 @@ msgstr "已创建工作项"
 #: src/features/chat/command-descriptor.ts
 msgid "Created file"
 msgstr "已创建文件"
+
+#: src/features/chat/bash-renderer.tsx
+msgid "Created folder {name}"
+msgstr ""
 
 #: src/features/chat/work-receipt-copy.ts
 msgid "Created Work {name}"
@@ -3067,6 +3099,10 @@ msgstr "已删除"
 #: src/features/project/work/WorkCollection.tsx
 msgid "Deleted"
 msgstr "已删除"
+
+#: src/features/chat/bash-renderer.tsx
+msgid "Deleted {name}"
+msgstr ""
 
 #: src/features/chat/command-descriptor.ts
 msgid "Deleted a document"
@@ -3416,6 +3452,10 @@ msgstr "已编辑"
 msgid "Edited {0}"
 msgstr "{0}编辑"
 
+#: src/features/chat/bash-renderer.tsx
+msgid "Edited {name}"
+msgstr ""
+
 #: src/features/import/reason-copy.ts
 msgid "Edited after upload"
 msgstr "上传后已编辑"
@@ -3508,6 +3548,11 @@ msgstr "此处内容均已在列表中。"
 #: src/features/agents/definition/AgentModelsField.tsx
 msgid "Everything offered is already listed."
 msgstr "提供的所有内容均已在列表中。"
+
+#. placeholder {0}: result.exitCode
+#: src/features/chat/bash-renderer.tsx
+msgid "Exit code {0}"
+msgstr ""
 
 #. placeholder {0}: entry.name
 #: src/features/outputs/OutputContentTab.tsx
@@ -3677,6 +3722,7 @@ msgstr "存放此文档"
 msgid "File too large (limit: {limit})"
 msgstr "文件过大（上限：{limit}）"
 
+#: src/features/chat/bash-renderer.tsx
 #: src/features/chat/ChatFilesMenu.tsx
 #: src/features/project/side/DocumentChoices.tsx
 #: src/features/project/side/SideExplorer.tsx
@@ -4623,6 +4669,10 @@ msgstr "消息"
 msgid "Message another chat"
 msgstr "向其他对话发送消息"
 
+#: src/features/chat/bash-renderer.tsx
+msgid "Messages"
+msgstr ""
+
 #: src/features/agents/AgentPicker.tsx
 msgid "Minimal"
 msgstr "极低"
@@ -4756,6 +4806,10 @@ msgstr "移动…"
 #: src/features/editor/surfaces/review/ReviewChangesSurface.tsx
 msgid "Moved"
 msgstr "已移动"
+
+#: src/features/chat/bash-renderer.tsx
+msgid "Moved {from} to {name}"
+msgstr ""
 
 #: src/features/chat/command-descriptor.ts
 msgid "Moved {source} to"
@@ -5564,6 +5618,10 @@ msgstr "额度不足。"
 msgid "Outline"
 msgstr "大纲"
 
+#: src/features/chat/bash-renderer.tsx
+msgid "Output"
+msgstr ""
+
 #: src/features/chat/AssistantTurnActions.tsx
 msgid "Output speed"
 msgstr "输出速度"
@@ -5821,6 +5879,14 @@ msgstr "突然想到"
 #: src/features/editor/surfaces/toolbar/toolbar-copy.ts
 msgid "Quote"
 msgstr "引用"
+
+#: src/features/chat/command-descriptor.ts
+msgid "Ran"
+msgstr ""
+
+#: src/features/chat/command-descriptor.ts
+msgid "Ran a command"
+msgstr ""
 
 #: src/features/chat/script-copy.ts
 msgid "Ran a script"
@@ -6452,10 +6518,19 @@ msgstr "分割线"
 msgid "Run a connection script"
 msgstr "运行连接脚本"
 
+#: src/features/agents/definition/AgentToolsField.tsx
+msgid "Run shell commands"
+msgstr ""
+
+#: src/features/chat/command-descriptor.ts
 #: src/features/chat/subagent/SubagentMark.tsx
 #: src/features/chat/SubagentHeader.tsx
 msgid "Running"
 msgstr "运行中"
+
+#: src/features/chat/command-descriptor.ts
+msgid "Running a command…"
+msgstr ""
 
 #: src/features/chat/script-copy.ts
 msgid "Running a script:"
@@ -6879,6 +6954,7 @@ msgstr "收起"
 msgid "Show Markdown"
 msgstr "显示 Markdown"
 
+#: src/features/chat/bash-renderer.tsx
 #: src/features/chat/mcp-renderers.tsx
 #: src/features/project/chat/RecentChatsLanding.tsx
 #: src/features/project/shell/sidebar/ChatsBody.tsx

@@ -1,4 +1,3 @@
-import { isDeepStrictEqual } from "node:util";
 import {
   type DocumentView,
   type ReadToolInput,
@@ -25,13 +24,15 @@ const RECENT_DOCUMENTS_COUNT = 3;
 export function keepOpenInstructions(view: DocumentView) {
   const schema = modelToolSchema(readToolInputSchema(view.descriptions));
   const schemaText = JSON.stringify(schema);
+  const canonicalSchema = JSON.stringify(canonicalizeJsonObject(schema));
   return (tools: GenerateRequest["tools"]) => {
     const advertisedSchema = tools?.find((tool) => tool.name === "read")?.inputSchema;
     return [
       KEEP_OPEN_HEADING,
       "End the summary with this section: one JSON object of ordinary read arguments per line, most important first. No tool calls or code fences.",
       "Name only documents this conversation showed. Leave the section empty if none apply.",
-      ...(isDeepStrictEqual(advertisedSchema, schema)
+      ...(advertisedSchema &&
+      JSON.stringify(canonicalizeJsonObject(advertisedSchema)) === canonicalSchema
         ? ["Use the read tool's arguments exactly."]
         : ["Use this read input schema:", schemaText]),
       "Failed or oversized reads are omitted, never retried with different arguments. The server replaces this list with the reads it actually re-shows.",

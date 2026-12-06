@@ -376,9 +376,9 @@ export async function prepareNextTurnContext(
     ),
     model: resolvedModel ?? null,
     textBytes: () =>
-      Buffer.byteLength(
+      new TextEncoder().encode(
         `${rendered.systemPrompt}${JSON.stringify(rendered.tools)}${JSON.stringify(activeHistory.blocks)}`,
-      ),
+      ).byteLength,
     media: input.mediaResolver ?? unavailableMediaResolver,
     window: linkWindowAt(
       Date.now(),

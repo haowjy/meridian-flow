@@ -33,6 +33,7 @@ import {
   normalizeWorkStatus,
 } from "@meridian/contracts/works";
 import { z } from "zod";
+import { renderBashResult } from "./bash-result.js";
 import {
   editDocumentText,
   grepDocumentText,
@@ -224,12 +225,24 @@ const grepToolInputSchema = (view: DocumentView) =>
   );
 export type GrepToolInput = z.output<ReturnType<typeof grepToolInputSchema>>;
 
+const BashToolInputSchema = z.strictObject({
+  command: z.string().min(1).describe("Shell command line, run from the active Space's root."),
+  timeoutMs: z
+    .number()
+    .int()
+    .positive()
+    .max(30_000)
+    .optional()
+    .describe("Wall-clock limit; default 15000."),
+});
+
 export const CORE_TOOL_NAMES = [
   "read",
   ...DOCUMENT_MUTATION_TOOLS,
   "work",
   "ls",
   "grep",
+  "bash",
   "ask_user",
 ] as const;
 
@@ -418,6 +431,21 @@ export function createCoreToolRegistrations(
       historyKind: "routine",
       timeoutMs: 30_000,
       renderResult: renderAsText((value, input) => renderGrepResult(value, input)),
+    },
+    {
+      source: "core",
+      definition: {
+        type: "function",
+        name: "bash",
+        description:
+          "Run a command in mini-bash, a shell over the project's files. No network, Python or Node; /tmp is cleared after each call.",
+        inputSchema: modelToolSchema(BashToolInputSchema),
+      },
+      input: BashToolInputSchema,
+      execution: { type: "server", handler: handlers.bash },
+      sequential: true,
+      timeoutMs: 120_000,
+      renderResult: renderAsText(renderBashResult),
     },
     {
       source: "core",

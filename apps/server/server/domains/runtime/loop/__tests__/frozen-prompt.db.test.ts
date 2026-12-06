@@ -1,5 +1,6 @@
 import { createHash } from "node:crypto";
 import { NO_OVERRIDES, type ThreadSwapPreviewRequest } from "@meridian/contracts/threads";
+import { turns } from "@meridian/database/schema";
 import type {
   ContentPart,
   Gateway,
@@ -7,6 +8,7 @@ import type {
   ModelInfo,
   Tool,
 } from "@meridian-flow/runtime/gateway";
+import { eq } from "drizzle-orm";
 import { describe, expect, it, vi } from "vitest";
 import { useCommittedThreadDatabase } from "../../../../test-support/drizzle-reset.js";
 import { createInMemoryLevelFiles } from "../../../../test-support/in-memory-level-files.js";
@@ -835,6 +837,49 @@ describe("in-place Agent swaps", () => {
       cacheState: "cold",
       contextDegradation: "history_converted",
     });
+    const ranOn = (runnerKind: string, throughTurnId = first.executionTurnId) =>
+      db
+        .update(turns)
+        .set({
+          runnerKind,
+          externalSessionRef:
+            runnerKind === "loop" ? null : { harness: runnerKind, sessionId: "s1", throughTurnId },
+        })
+        .where(eq(turns.id, first.executionTurnId));
+    await ranOn("claude");
+    expect(await preview({ runnerKind: "claude" })).toMatchObject({
+      cacheState: "warm",
+      contextDegradation: "none",
+    });
+    expect(await preview({ runnerKind: "claude" }, now, fork.id)).toMatchObject({
+      contextDegradation: "none",
+    });
+    const advanced = crypto.randomUUID();
+    await db.insert(turns).values({
+      id: advanced,
+      threadId: thread.id,
+      parentTurnId: first.executionTurnId,
+      position: 1_000,
+      role: "assistant",
+      origin: "assistant",
+      status: "complete",
+      runnerKind: "claude",
+      externalSessionRef: { harness: "claude", sessionId: "s1", throughTurnId: advanced },
+    });
+    expect(await preview({ runnerKind: "claude" }, now, fork.id)).toMatchObject({
+      contextDegradation: "history_converted",
+    });
+    await db.delete(turns).where(eq(turns.id, advanced));
+    expect(await preview()).toMatchObject({
+      cacheState: "cold",
+      contextDegradation: "history_converted",
+      previousWarmSetup: { runnerKind: "claude" },
+    });
+    await ranOn("claude", crypto.randomUUID());
+    expect(await preview({ runnerKind: "claude" })).toMatchObject({
+      contextDegradation: "history_converted",
+    });
+    await ranOn("loop");
     expect(await preview({}, now + 3_600_000)).toMatchObject({
       cacheState: "cold",
       previousWarmSetup: null,

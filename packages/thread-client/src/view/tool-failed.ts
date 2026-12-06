@@ -3,6 +3,7 @@ import { isNotesStepHeldResult } from "@meridian/contracts/threads";
 import type { ToolView } from "./group-delivery-segments";
 import { threadMessageRow } from "./thread-message-result";
 import {
+  bashFailed,
   documentToolFailed,
   documentToolReturned,
   mcpCallFailed,
@@ -30,6 +31,8 @@ export function toolFailed(tool: ToolView): boolean {
       return webSearchFailed(tool);
     case "web_fetch":
       return webFetchFailed(tool);
+    case "bash":
+      return bashFailed(tool);
     case "thread_message":
       return threadMessageRow(tool)?.kind === "failed";
     default:

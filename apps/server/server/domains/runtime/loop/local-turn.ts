@@ -25,6 +25,8 @@ export function createLocalTurn(input: {
     parentTurnId: input.prevTurnId,
     role: input.role,
     origin: input.origin,
+    runnerKind: "loop",
+    externalSessionRef: null,
     writeMode: input.writeMode ?? null,
     status: input.status,
     executionId: input.executionId ?? null,

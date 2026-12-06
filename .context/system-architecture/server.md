@@ -94,7 +94,7 @@ Only composition imports domain adapters. Shutdown drains admitted tree work bef
 - Kind: module
 - Paths: `apps/server/server/lib`, `apps/server/server/shared`
 - Docs: [lib CONTEXT](../../apps/server/server/lib/.context/CONTEXT.md)
-- Machines: [lib](../../apps/server/server/lib/.context/state-machines.md)
+- Machines: [lib](../../apps/server/server/lib/.context/state-machines.md), [lib/model-tools](../../apps/server/server/lib/model-tools/.context/state-machines.md)
 
 ## test-support
 

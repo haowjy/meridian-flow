@@ -18,6 +18,7 @@ import { Chip } from "@/components/ui/chip";
 import { FoldToggle } from "@/components/ui/fold-toggle";
 import { cn } from "@/lib/utils";
 import { Markdown } from "@/rich-content/Markdown";
+import { BASH_RENDERER } from "./bash-renderer";
 import { BoundLine, ClippedProse } from "./ClippedExpand";
 import { CommandTitle } from "./CommandTitle";
 import {
@@ -552,6 +553,7 @@ const RENDERERS: Record<string, ToolRenderer> = {
   mcp_run: MCP_RUN_RENDERER,
   web_search: WEB_SEARCH_RENDERER,
   web_fetch: WEB_FETCH_RENDERER,
+  bash: BASH_RENDERER,
 };
 
 export function rendererFor(toolName: string): ToolRenderer {

@@ -31,6 +31,7 @@ else
       "../../../test-support/thread-repositories.js"
     );
     const { createDrizzleRunClaim } = await import("../adapters/drizzle-run-claim.js");
+    const { asMultiThreadLocker } = await import("../adapters/drizzle-thread-lock.js");
     const { createTestDrizzleDelivery } = await import(
       "../loop/__tests__/test-drizzle-delivery.js"
     );
@@ -46,7 +47,7 @@ else
     const runClaim = createDrizzleRunClaim(db);
     const asks = createAskService({ repos, eventWriter, delivery });
     const lineage = createLineageCancellation({
-      transaction: repos.transaction,
+      transaction: (operation) => repos.transaction(() => asMultiThreadLocker(operation)),
       threads: repos.threads,
       runClaim,
       delivery,

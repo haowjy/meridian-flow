@@ -94,6 +94,7 @@ __mergedSuite("agent-chain.test.ts", () => {
 __mergedSuite("tool-policy.test.ts", () => {
   const PRIMARY_DEFAULT = [
     "ask_user",
+    "bash",
     "delete",
     "edit",
     "move",

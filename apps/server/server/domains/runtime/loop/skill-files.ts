@@ -1,10 +1,10 @@
-import { posix } from "node:path";
 import { documentPathKey, splitDocumentHrefSuffix } from "@meridian/contracts";
 import type { RetainedSkillReference } from "@meridian/contracts/agents";
 import { type Filetype, parseDocumentFilename } from "@meridian/contracts/protocol";
 import { skillLevel } from "../../file-policy/index.js";
 import type { AgentRevisionStore } from "../../packages/index.js";
 import { readThreadSkills } from "./available-skills.js";
+import { basename, dirname } from "./posix-path.js";
 
 export const SKILLS_URI_ROOT = "skills://";
 
@@ -51,9 +51,12 @@ function parseSkillUri(uri: string): SkillUri | null {
   const [skill, ...path] = segments;
   if (!skill) return { skill: null };
   if (skill === ".." || rest.includes("\\")) return null;
-  const relative = posix.normalize(path.join("/") || ".");
-  if (relative === ".." || relative.startsWith("../")) return null;
-  return { skill, path: relative === "." ? "" : relative };
+  const resolved: string[] = [];
+  for (const segment of path) {
+    if (segment !== "..") resolved.push(segment);
+    else if (resolved.pop() === undefined) return null;
+  }
+  return { skill, path: resolved.join("/") };
 }
 
 export async function readSkillFile(
@@ -92,7 +95,7 @@ async function readVisibleFile(
   if (matches.length !== 1 || !matches[0]) return { kind: "not_found" };
   const [sourcePath, entry] = matches[0];
   if (typeof entry !== "string") return { kind: "binary" };
-  const filename = parseDocumentFilename(posix.basename(sourcePath));
+  const filename = parseDocumentFilename(basename(sourcePath));
   return {
     kind: "text",
     skill,
@@ -166,5 +169,5 @@ async function visibleSkillFolder(
   if (!reference) return undefined;
   const source = await deps.agentRevisions.readSource(reference.packageRevisionId);
   if (!source) return undefined;
-  return { directory: posix.dirname(reference.path), files: source.files };
+  return { directory: dirname(reference.path), files: source.files };
 }
