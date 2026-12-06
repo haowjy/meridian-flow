@@ -29,7 +29,7 @@ export interface FlowTree {
   /** Whether this call may create, change or remove what is at `address`. */
   denial(address: string, entry: FlowEntry | null): Promise<FlowWriteDenial | null>;
   /** Whether a move between the two addresses stays in one file list (else Flow copies). */
-  sameList(from: string, to: string): boolean;
+  sameList(from: string, to: string): Promise<boolean>;
 }
 
 /** Structural changes in the order the command made them. */
@@ -92,15 +92,6 @@ function fail(code: keyof typeof ERRORS, op: string, path: string): Error {
   return Object.assign(new Error(`${code}: ${ERRORS[code]}, ${op} '${path}'`), { code });
 }
 
-/**
- * just-bash awaits only settled promises, so a command never gives up the thread by itself.
- * Every file operation yields a macrotask so other chats and requests run between them.
- * `setTimeout` is the fallback where `setImmediate` is missing (a Worker); Node clamps it to 1 ms.
- */
-const schedule: (run: () => void) => unknown =
-  typeof setImmediate === "function" ? setImmediate : (run) => setTimeout(run, 0);
-const turn = () => new Promise<void>((resolve) => schedule(resolve));
-
 const decoder = new TextDecoder();
 const encoder = new TextEncoder();
 const textOf = (content: FileContent) =>
@@ -142,7 +133,7 @@ function joinAddress(base: string, rest: string): string {
  * lazily; every change stays in this overlay until the call ends and {@link plan} hands it to
  * Flow. `/tmp` and the system folders live in memory and vanish with the call.
  */
-export class FlowDocumentFs implements IFileSystem {
+class FlowDocumentFs implements IFileSystem {
   readonly #tree: FlowTree;
   readonly #local = new InMemoryFs();
   readonly #overlay = new Map<string, Node>();
@@ -292,7 +283,6 @@ export class FlowDocumentFs implements IFileSystem {
   }
 
   async readFile(path: string, _options?: unknown): Promise<string> {
-    await turn();
     if (flowAddress(path) === null) return this.#local.readFile(path);
     const found = await this.#find(path);
     if (!found) throw fail("ENOENT", "open", path);
@@ -301,18 +291,15 @@ export class FlowDocumentFs implements IFileSystem {
   }
 
   async readFileBuffer(path: string): Promise<Uint8Array> {
-    await turn();
     if (flowAddress(path) === null) return this.#local.readFileBuffer(path);
     return encoder.encode(await this.readFile(path));
   }
 
   async writeFile(path: string, content: FileContent, _options?: unknown): Promise<void> {
-    await turn();
     await this.#setText(path, textOf(content), "open");
   }
 
   async appendFile(path: string, content: FileContent, _options?: unknown): Promise<void> {
-    await turn();
     if (flowAddress(path) === null) return this.#local.appendFile(path, content);
     const found = await this.#find(path);
     const before = found?.kind === "file" ? await this.#text(found, path) : "";
@@ -320,14 +307,12 @@ export class FlowDocumentFs implements IFileSystem {
   }
 
   async exists(path: string): Promise<boolean> {
-    await turn();
     if (path === "/") return true;
     if (flowAddress(path) === null) return this.#local.exists(path);
     return (await this.#find(path)) !== null;
   }
 
   async stat(path: string): Promise<FsStat> {
-    await turn();
     if (path === "/" || flowAddress(path) === null) return this.#local.stat(path);
     const found = await this.#find(path);
     if (!found) throw fail("ENOENT", "stat", path);
@@ -364,7 +349,6 @@ export class FlowDocumentFs implements IFileSystem {
   async readdirWithFileTypes(
     path: string,
   ): Promise<{ name: string; isFile: boolean; isDirectory: boolean; isSymbolicLink: boolean }[]> {
-    await turn();
     const entry = (name: string, isDirectory: boolean) => ({
       name,
       isFile: !isDirectory,
@@ -397,7 +381,6 @@ export class FlowDocumentFs implements IFileSystem {
   }
 
   async mkdir(path: string, options?: MkdirOptions): Promise<void> {
-    await turn();
     if (flowAddress(path) === null) return this.#local.mkdir(path, options);
     const found = await this.#find(path);
     if (found) {
@@ -413,7 +396,6 @@ export class FlowDocumentFs implements IFileSystem {
   }
 
   async rm(path: string, options?: RmOptions): Promise<void> {
-    await turn();
     if (flowAddress(path) === null) return this.#local.rm(path, options);
     if (path === WORKSPACE || path === HOME) throw fail("EPERM", "rm", path);
     const found = await this.#find(path);
@@ -456,7 +438,6 @@ export class FlowDocumentFs implements IFileSystem {
   }
 
   async mv(src: string, dest: string): Promise<void> {
-    await turn();
     const local = (path: string) => flowAddress(path) === null;
     if (local(src) && local(dest)) return this.#local.mv(src, dest);
     if (local(src) || local(dest)) {
@@ -474,7 +455,7 @@ export class FlowDocumentFs implements IFileSystem {
     await this.#parentDir(dest, "rename");
     const from = flowAddress(src) as string;
     const to = flowAddress(dest) as string;
-    const copies = !this.#tree.sameList(from, to);
+    const copies = !(await this.#tree.sameList(from, to));
     const real = found.real;
     const entry: FlowEntry =
       found.kind === "dir"
@@ -502,7 +483,6 @@ export class FlowDocumentFs implements IFileSystem {
   }
 
   async cp(src: string, dest: string, options?: CpOptions): Promise<void> {
-    await turn();
     if (flowAddress(src) === null && flowAddress(dest) === null)
       return this.#local.cp(src, dest, options);
     const stat = await this.stat(src).catch(() => null);
@@ -587,33 +567,32 @@ function capped(text: string): string {
   return `${head}\n[... truncated ${cut} bytes; narrow the command or pipe through head/tail ...]\n${tail}`;
 }
 
-function hintFor(stderr: string): string | undefined {
-  if (/\/tmp\/\S*: No such file or directory/.test(stderr))
-    return "/tmp is cleared between bash calls.";
-  if (/limit exceeded|increase executionLimits\.|exceeded execution deadline/.test(stderr))
-    return "Mini-bash caps loops, commands and run time; do less per call.";
-  return undefined;
+export type BashRun = { run: Omit<BashResult, "files">; plan: FlowPlan };
+
+/**
+ * Runs one command over Flow's tree. A host that shares its thread with other projects runs this
+ * off that thread, since just-bash computes synchronously between file operations.
+ */
+export interface BashRunner {
+  run(
+    tree: FlowTree,
+    command: string,
+    options: { signal: AbortSignal; timeoutMs: number },
+  ): Promise<BashRun>;
 }
 
-/** Runs one command over `fs`, shaped for the model: capped output and a hint on known dead ends. */
-export async function runMiniBash(
-  fs: FlowDocumentFs,
-  command: string,
-  options: { signal: AbortSignal; timeoutMs: number },
-): Promise<Omit<BashResult, "files">> {
+/** Runs one command over `tree`, shaped for the model: capped output and the writes it staged. */
+export async function runMiniBash(tree: FlowTree, command: string): Promise<BashRun> {
+  const fs = new FlowDocumentFs(tree);
   const run = await new Bash({
     fs,
     cwd: WORKSPACE,
     env: { HOME, PWD: WORKSPACE, USER: "writer" },
     customCommands: MISSING,
     executionLimitProfile: "hardened",
-    executionLimits: { maxExecutionTimeMs: options.timeoutMs },
-  }).exec(command, { signal: options.signal });
-  const hint = hintFor(run.stderr);
+  }).exec(command);
   return {
-    exitCode: run.exitCode,
-    stdout: capped(run.stdout),
-    stderr: capped(run.stderr),
-    ...(hint ? { hint } : {}),
+    run: { exitCode: run.exitCode, stdout: capped(run.stdout), stderr: capped(run.stderr) },
+    plan: fs.plan(),
   };
 }

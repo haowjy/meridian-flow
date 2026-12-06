@@ -1,7 +1,13 @@
 import { t } from "@lingui/core/macro";
 import { Trans } from "@lingui/react/macro";
 import type { BashFileChange } from "@meridian/contracts/threads";
-import { bashResult, stringInput, type ToolView, toolInputObject } from "@meridian/thread-client";
+import {
+  bashFailed,
+  bashResult,
+  stringInput,
+  type ToolView,
+  toolInputObject,
+} from "@meridian/thread-client";
 import { ExpandableProse } from "./ClippedExpand";
 import { CommandTitle } from "./CommandTitle";
 import { descriptorFor, toolActivityPhrase } from "./command-descriptor";
@@ -79,7 +85,7 @@ function BashDetail({ tool }: { tool: ToolView }) {
           <Monospace text={result.stderr} />
         </Part>
       ) : null}
-      {result && result.exitCode !== 0 ? (
+      {result && result.exitCode !== 0 && bashFailed(tool) ? (
         <p className="text-xs text-muted-foreground">
           <Trans>Exit code {result.exitCode}</Trans>
         </p>

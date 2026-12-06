@@ -53,7 +53,6 @@ export function renderBashResult(value: JsonValue): string {
     result.stdout.replace(/\n$/, ""),
     result.stderr ? `stderr:\n${result.stderr.replace(/\n$/, "")}` : "",
     result.exitCode === 0 ? "" : `exit code ${result.exitCode}`,
-    result.hint ?? "",
     ...receipt(result.files),
   ]
     .filter(Boolean)

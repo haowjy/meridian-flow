@@ -1,6 +1,5 @@
 import { describe, expect, it } from "vitest";
 import {
-  FlowDocumentFs,
   type FlowEntry,
   type FlowTree,
   type FlowWriteDenial,
@@ -47,7 +46,7 @@ function fakeTree(
       const hit = Object.keys(denied).find((prefix) => address.startsWith(prefix));
       return hit ? (denied[hit] as FlowWriteDenial) : null;
     },
-    sameList: (from, to) => from.split("/")[0] === to.split("/")[0],
+    sameList: async (from, to) => from.split("/")[0] === to.split("/")[0],
   };
   return { tree, reads };
 }
@@ -59,12 +58,8 @@ async function run(
   ids?: Record<string, string>,
 ) {
   const { tree, reads } = fakeTree(seed, denied, ids);
-  const fs = new FlowDocumentFs(tree);
-  const result = await runMiniBash(fs, command, {
-    signal: new AbortController().signal,
-    timeoutMs: 15_000,
-  });
-  return { ...result, plan: fs.plan(), reads };
+  const { run, plan } = await runMiniBash(tree, command);
+  return { ...run, plan, reads };
 }
 
 const SPACE: Seed = {
@@ -230,7 +225,7 @@ describe("FlowDocumentFs", () => {
     expect(result.plan.writes).toEqual([{ path: "kb/x", text: "gone\n", documentId: null }]);
   });
 
-  it("caps long output head and tail, and answers the dead ends a model hits", async () => {
+  it("caps long output head and tail, and answers missing programs in Flow's words", async () => {
     const long = await run(SPACE, "seq 1 9000");
     expect(long.stdout.startsWith("1\n2\n")).toBe(true);
     expect(long.stdout.endsWith("8999\n9000\n")).toBe(true);
@@ -244,18 +239,9 @@ describe("FlowDocumentFs", () => {
     expect(python.stderr).toBe(
       "bash: python3: not available here. Mini-bash has no Python, Node, git or network; use the commands it has.\n",
     );
-    expect(python.hint).toBeUndefined();
-    expect((await run(SPACE, "nosuchtool")).hint).toBeUndefined();
-
-    const runaway = await run(SPACE, "seq 1 20000");
-    expect(runaway.exitCode).not.toBe(0);
-    expect(runaway.hint).toBe("Mini-bash caps loops, commands and run time; do less per call.");
 
     const midway = await run(SPACE, "node x.js; echo next");
     expect(midway.exitCode).toBe(0);
     expect(midway.stdout).toBe("next\n");
-
-    const tmp = await run(SPACE, "cat /tmp/notes");
-    expect(tmp.hint).toBe("/tmp is cleared between bash calls.");
   });
 });
