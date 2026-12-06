@@ -53,17 +53,55 @@ export type RouteKind =
 type Recorded = { kind: RouteKind; method: string; path: string; body: unknown };
 type Cursor = { requestId: string; threadId: string; lastSeq: string };
 
-export function createScaledClock(scale = 25): Clock {
-  const origin = Date.now();
+type TimerEntry = { id: number; at: number; fn: () => void };
+
+export type TestClock = Clock & {
+  advance(ms: number): void;
+  delays(): number[];
+};
+
+export function createTestClock(start = 1_000_000): TestClock {
+  let current = start;
+  let nextId = 1;
+  const timers = new Map<number, TimerEntry>();
   return {
-    now: () => origin + (Date.now() - origin) * scale,
-    setTimeout: (fn, ms) => setTimeout(fn, Math.ceil(Math.max(0, ms) / scale)),
-    clearTimeout: (timer) => clearTimeout(timer),
+    now: () => current,
+    setTimeout(fn, ms) {
+      const id = nextId++;
+      const delay = Number.isFinite(ms) ? Math.max(0, ms) : 0;
+      timers.set(id, { id, at: current + delay, fn });
+      return id as unknown as ReturnType<typeof setTimeout>;
+    },
+    clearTimeout(timer) {
+      timers.delete(timer as unknown as number);
+    },
+    advance(ms) {
+      const target = current + Math.max(0, ms);
+      while (true) {
+        let next: TimerEntry | undefined;
+        for (const entry of timers.values()) {
+          if (
+            entry.at <= target &&
+            (!next || entry.at < next.at || (entry.at === next.at && entry.id < next.id))
+          ) {
+            next = entry;
+          }
+        }
+        if (!next) break;
+        timers.delete(next.id);
+        current = next.at;
+        next.fn();
+      }
+      current = target;
+    },
+    delays() {
+      return [...timers.values()].map((entry) => Math.max(0, entry.at - current));
+    },
   };
 }
 
 export class Wire {
-  readonly clock: Clock = createScaledClock();
+  readonly clock: TestClock = createTestClock();
   snapshot: ThreadSnapshotResponse | ((read: number) => ThreadSnapshotResponse) = snapshotOf();
   admit: (body: SendMessageRequest) => SendMessageResponse = () => ({
     threadId: THREAD_ID,
@@ -179,6 +217,16 @@ export class Wire {
     }
   }
 
+  async fireTimer(maxDelayMs: number) {
+    const earliest = () => {
+      const due = this.clock.delays().filter((ms) => ms <= maxDelayMs);
+      return due.length ? Math.min(...due) : undefined;
+    };
+    await this.until(() => earliest() !== undefined);
+    const due = earliest();
+    if (due !== undefined) this.clock.advance(due);
+  }
+
   async mf(argv: string[], env: Record<string, string> = {}) {
     let stdout = "";
     let stderr = "";
@@ -195,6 +243,7 @@ export class Wire {
   }
 
   async close() {
+    this.dropSockets();
     this.server.closeAllConnections();
     await new Promise<void>((resolve) => this.server.close(() => resolve()));
     await Promise.allSettled(this.scripts);
@@ -275,7 +324,21 @@ export class Wire {
     });
     const reply = async (status: number, payload: unknown, enveloped = false) => {
       const fault = this.nextFault(kind);
-      if (fault?.delayMs) await new Promise((resolve) => setTimeout(resolve, fault.delayMs));
+      if (fault?.delayMs) {
+        const delayMs = fault.delayMs;
+        await new Promise<void>((resolve) => {
+          const timer = this.clock.setTimeout(() => {
+            res.off("close", cancel);
+            resolve();
+          }, delayMs);
+          const cancel = () => {
+            this.clock.clearTimeout(timer);
+            resolve();
+          };
+          res.once("close", cancel);
+        });
+        if (res.destroyed || req.socket.destroyed) return;
+      }
       if (fault?.drop) return void req.socket.destroy();
       if (fault?.text !== undefined) {
         res.writeHead(fault.status ?? 200, { "content-type": "application/json" });
