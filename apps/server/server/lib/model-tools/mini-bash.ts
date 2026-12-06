@@ -19,14 +19,7 @@ import { linkViewKey, type ShownLink } from "../../shared/model-evidence.js";
 import { documentTarget, threadContainerTarget } from "../file-targets.js";
 import { createWriteHandler, resolveDocumentAddress } from "./document-tools.js";
 import { documentGrant } from "./file-access.js";
-import {
-  FlowDocumentFs,
-  type FlowEntry,
-  type FlowPlan,
-  type FlowTree,
-  type FlowWriteDenial,
-  runMiniBash,
-} from "./mini-bash-fs.js";
+import type { FlowEntry, FlowPlan, FlowTree, FlowWriteDenial } from "./mini-bash-fs.js";
 import { readDocument } from "./read-document.js";
 import { evidenceOf } from "./shown-link-capture.js";
 import { areaOfPath, namesEvidence } from "./shown-paths.js";
@@ -167,7 +160,7 @@ function flowTree(
         ? "EACCES"
         : "EROFS";
     },
-    sameList: (from, to) => areaOfPath(from)?.area === areaOfPath(to)?.area,
+    sameList: async (from, to) => areaOfPath(from)?.area === areaOfPath(to)?.area,
   };
 }
 
@@ -334,8 +327,10 @@ export function createBashHandler(deps: ToolWiringDeps) {
     const call = await resolveToolCall(deps, "bash", ctx);
     if (isToolError(call)) return call;
     const bases = new Map<string, Base>();
-    const fs = new FlowDocumentFs(flowTree(deps, call, ctx, bases));
-    const run = await runMiniBash(fs, command, { signal: ctx.signal, timeoutMs });
+    const { run, plan } = await deps.bashRunner.run(flowTree(deps, call, ctx, bases), command, {
+      signal: ctx.signal,
+      timeoutMs,
+    });
     if (ctx.signal.aborted) return toolError({ message: "bash was stopped." });
     const write = createWriteHandler({
       ...deps,
@@ -346,7 +341,7 @@ export function createBashHandler(deps: ToolWiringDeps) {
         ],
       },
     });
-    const landed = await flush(write, call, ctx, fs.plan(), bases);
+    const landed = await flush(write, call, ctx, plan, bases);
     const output: BashResult = { ...run, files: landed.map((item) => item.change) };
     const evidence = mergedEvidence(landed, bases);
     return { output, ...(evidence ? { evidence } : {}) };

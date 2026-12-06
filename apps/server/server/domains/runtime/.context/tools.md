@@ -77,21 +77,21 @@ step needs that path clear. Bash isn't a document command: its flushes are.
 
 Stub commands answer missing programs (Python, Node, git, network and
 browser-excluded tools) in Flow's words with exit 127 so card and model match.
-`patches/just-bash@3.6.1.patch` carries three fixes to drop once upstream ships
-them ([#2171](https://github.com/haowjy/meridian-flow/issues/2171)) — upgrades
-fail `pnpm install` until redone:
+`patches/just-bash@3.6.1.patch` fixes one thing in `dist/bundle/browser.js`, the
+only file Flow loads: `EACCES`, `EPERM` and `EROFS` on a redirect become shell
+errors instead of exceptions that drop earlier output. Drop it once upstream
+ships the fix ([#2171](https://github.com/haowjy/meridian-flow/issues/2171));
+an upgrade fails `pnpm install` until it is redone.
 
-- **Redirect codes:** `EACCES`, `EPERM` and `EROFS` become shell errors instead
-  of exceptions dropping earlier output.
-- **awk deadline and yield:** checks deadline and abort per statement and
-  yields ~10 ms (its loop cap let nested loops and recursion escape).
-- **sed deadline:** checks deadline per command iteration (its cap resets per line).
-
-**Event loop.** just-bash awaits only settled promises, so `FlowDocumentFs`
-yields a macrotask on every file op (`/tmp`, pipes, redirects, command
-substitution included). Pure shell computation (bounded by hardened limits) and
-per-line sed branch loops (bounded by the 15 s / 30 s deadline) still block; a
-Durable Object per project will isolate any stall.
+**Worker thread.** just-bash computes synchronously between file operations, so
+on the shared Node server each call runs in a fresh worker
+(`mini-bash-runner.ts`); `FlowTree` stays on the host and answers over
+`postMessage`. The deadline and Stop `terminate()` the worker and drop what it
+staged: a timed-out command returns exit 124, a stopped one `bash was stopped.`
+`BashRunner` is the seam because a host that already isolates one project (a
+Durable Object) can call `runMiniBash` in-process, but must then own the
+deadline and Stop itself and drop the plan on either; keep `mini-bash-fs.ts`
+Node-free.
 
 ## Web tools
 

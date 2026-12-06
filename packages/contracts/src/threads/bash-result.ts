@@ -12,6 +12,5 @@ export interface BashResult {
   exitCode: number;
   stdout: string;
   stderr: string;
-  hint?: string;
   files: BashFileChange[];
 }

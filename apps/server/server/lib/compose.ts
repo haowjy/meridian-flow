@@ -287,6 +287,7 @@ import {
 } from "./mcp-client.js";
 import { resolveMcpTokenKey } from "./mcp-token-key.js";
 import { createModelToolRegistrations, createReferenceReader } from "./model-tools/index.js";
+import { createWorkerBashRunner } from "./model-tools/mini-bash-runner.js";
 import { createObjectStoreFromEnv } from "./object-store-factory.js";
 import { settleCleanups } from "./process-shutdown.js";
 import { createChatMedia } from "./runtime-host/chat-media.js";
@@ -974,6 +975,7 @@ export async function createProductionApp(input: {
     readAgentChain: readChain,
     readChainPermission: readPermission,
     shownLinks: documentSync.modelEvidence(),
+    bashRunner: createWorkerBashRunner(),
     documentRemovals,
     documentTrash,
     agentCatalog,
