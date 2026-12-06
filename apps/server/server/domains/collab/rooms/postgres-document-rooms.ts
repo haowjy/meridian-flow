@@ -284,14 +284,16 @@ export function createPostgresDocumentRooms(input: {
     loaded.lastUsed = Date.now();
     if (loaded.idleTimer) clearTimeout(loaded.idleTimer);
     loaded.idleTimer = null;
-    if (isPinned(loaded)) return;
-    loaded.idleTimer = runDetachedFromDrizzleTransaction(() =>
-      setTimeout(() => {
-        loaded.idleTimer = null;
-        if (!isPinned(loaded)) void unloadRoom(loaded.room).catch(saveFailed(loaded));
-      }, bounds.idleMs),
-    );
-    loaded.idleTimer.unref?.();
+    if (!isPinned(loaded)) {
+      loaded.idleTimer = runDetachedFromDrizzleTransaction(() =>
+        setTimeout(() => {
+          loaded.idleTimer = null;
+          if (!isPinned(loaded)) void unloadRoom(loaded.room).catch(saveFailed(loaded));
+        }, bounds.idleMs),
+      );
+      loaded.idleTimer.unref?.();
+    }
+    if (loaded.live && !loaded.live.unloading) touch(loaded.live);
   }
 
   function waitReleased(loaded: Loaded): Promise<void> {
@@ -307,7 +309,6 @@ export function createPostgresDocumentRooms(input: {
     for (const wake of loaded.onReleased.splice(0)) wake();
     if (!loaded.unloading && !loaded.docs.isFreed) {
       touch(loaded);
-      if (loaded.live && !loaded.live.unloading) touch(loaded.live);
       enforceBounds();
     }
   }
@@ -329,6 +330,7 @@ export function createPostgresDocumentRooms(input: {
       return inFlight.promise;
     }
     let waiters = 1;
+    let settled = false;
     let entry: InFlightLoad | undefined;
     const started = (async () => {
       try {
@@ -337,6 +339,7 @@ export function createPostgresDocumentRooms(input: {
         const again = rooms.get(name);
         if (again && !again.unloading) {
           again.holds += waiters;
+          settled = true;
           loading.delete(name);
           touch(again);
           return again;
@@ -387,6 +390,7 @@ export function createPostgresDocumentRooms(input: {
           };
           rooms.set(name, loaded);
           live?.forks.add(loaded);
+          settled = true;
           loading.delete(name);
           if (loaded.dirty.size > 0) schedule(loaded);
           touch(loaded);
@@ -396,21 +400,27 @@ export function createPostgresDocumentRooms(input: {
           if (live) release(live);
         }
       } catch (cause) {
+        settled = true;
         if (loading.get(name) === entry) loading.delete(name);
         throw cause;
       }
     })();
-    entry = {
-      promise: started,
-      addWaiter: () => {
-        waiters++;
-      },
-    };
-    loading.set(name, entry);
+    if (!settled) {
+      entry = {
+        promise: started,
+        addWaiter: () => {
+          waiters++;
+        },
+      };
+      loading.set(name, entry);
+    }
     return started;
   }
 
-  async function withLoaded<T>(room: DocumentRoom, use: (loaded: Loaded) => T): Promise<T> {
+  async function withLoaded<T>(
+    room: DocumentRoom,
+    use: (loaded: Loaded) => T extends PromiseLike<unknown> ? never : T,
+  ): Promise<T> {
     if (closed) throw new Error("Document rooms are closed");
     const existing = rooms.get(loroRoomName(room));
     if (existing && !existing.unloading) {
@@ -1065,18 +1075,12 @@ export function createPostgresDocumentRooms(input: {
       }
       set.add(listener);
       const loaded = rooms.get(name);
-      if (loaded && !loaded.unloading) {
-        touch(loaded);
-        if (loaded.live && !loaded.live.unloading) touch(loaded.live);
-      }
+      if (loaded && !loaded.unloading) touch(loaded);
       return () => {
         set.delete(listener);
         if (set.size === 0) listeners.delete(name);
         const current = rooms.get(name);
-        if (current && !current.unloading) {
-          touch(current);
-          if (current.live && !current.live.unloading) touch(current.live);
-        }
+        if (current && !current.unloading) touch(current);
       };
     },
 
