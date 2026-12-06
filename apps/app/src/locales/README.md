@@ -54,12 +54,28 @@ Translations land in their own change, on a branch made for it:
 
 1. `pnpm --filter @meridian/app i18n:sync` adds the source's new strings to
    `zh/messages.po` with empty `msgstr` and marks removed ones obsolete (`#~`).
-2. Fill in the `msgstr` values following [TRANSLATING.md](TRANSLATING.md): an
-   agent can run the whole pass from it, with the glossary in `zh/glossary.md`.
-3. Build the app (`pnpm --filter @meridian/app build`): a message that doesn't
-   compile, such as broken ICU syntax, fails the build.
-4. Commit `zh/messages.po` and `zh/glossary.md` alone and merge them quickly, before other branches
-   move the source further.
+2. Have an agent fill in the `msgstr` values. [TRANSLATING.md](TRANSLATING.md)
+   is its whole brief: the app, the glossary in `zh/glossary.md`, reading each
+   string's source for context, and placeholder rules. Run it on the free
+   DeepSeek model through OpenCode, which costs nothing and translates Chinese
+   well:
+   ```bash
+   meridian spawn -a subagent -m opencode/deepseek-v4.1-flash-free --bg \
+     -p "Follow apps/app/src/locales/TRANSLATING.md and fill every empty msgstr in zh/messages.po."
+   ```
+   It commits after each feature folder, so a pass that stops on a rate limit
+   resumes where it left off when you start it again.
+3. Read the result before merging. The agent can pick a word that's right
+   alone but wrong for the app ("item" as 项目, which means project); fix the
+   entry and the glossary together. Check that every `msgstr` keeps its
+   `msgid`'s placeholders and tags: the build catches broken syntax, not a
+   dropped `{name}`.
+4. Build the app (`pnpm --filter @meridian/app build`): a message that doesn't
+   compile fails the build. Then check the translated screens in the browser
+   with 中文 set in Settings → Preferences (the account's language overrides
+   `?locale=zh` after the first navigation).
+5. Commit `zh/messages.po` and `zh/glossary.md` alone and merge them quickly,
+   before other branches move the source further.
 
 ## Adding a locale
 
