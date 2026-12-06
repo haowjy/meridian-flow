@@ -7,6 +7,10 @@ if [ -n "$(git config --get core.hooksPath)" ]; then
   exit 0
 fi
 mkdir -p "$common_dir/hooks"
+# Hooks lefthook wrote call a lefthook binary that is no longer installed; leave anyone else's hooks alone.
+for hook in "$common_dir"/hooks/*; do
+  [ -f "$hook" ] && grep -q lefthook "$hook" && rm -f "$hook"
+done
 cat >"$common_dir/hooks/pre-commit" <<'SHIM'
 #!/bin/sh
 [ -x .githooks/pre-commit ] || exit 0
