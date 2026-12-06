@@ -438,7 +438,7 @@ export function createCoreToolRegistrations(
         type: "function",
         name: "bash",
         description:
-          "Run a command in mini-bash (no network, no native binaries/python/node; /tmp is cleared after each call). Use for bulk text transforms, counting, sorting, or shell pipelines (wc, awk, sed, sort, jq). Prefer read, edit, write, move, delete, ls, grep for individual documents.",
+          "Run a command in mini-bash, a shell over the project's files. No network, Python or Node; /tmp is cleared after each call.",
         inputSchema: modelToolSchema(BashToolInputSchema),
       },
       input: BashToolInputSchema,
