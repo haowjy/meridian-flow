@@ -225,6 +225,9 @@ CREATE TRIGGER turns_prompt_bake_write_once BEFORE UPDATE OF prompt_bake_id ON p
 ALTER TABLE ONLY public.mcp_connections
     ALTER CONSTRAINT mcp_connections_current_pin_id_mcp_pins_id_fk DEFERRABLE INITIALLY DEFERRED;
 
+ALTER TABLE ONLY public.prompt_bakes
+    ALTER CONSTRAINT prompt_bakes_content_blob_fk DEFERRABLE INITIALLY DEFERRED;
+
 ALTER TABLE ONLY public.threads
     ALTER CONSTRAINT threads_initial_prompt_bake_id_prompt_bakes_id_fk DEFERRABLE INITIALLY DEFERRED;
 

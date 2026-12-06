@@ -1,7 +1,7 @@
-import type { PromptBakeId } from "@meridian/contracts/runtime";
+import type { PromptBakeId, UserId } from "@meridian/contracts/runtime";
 import type { PromptBake } from "@meridian/contracts/threads";
 import * as schema from "@meridian/database/schema";
-import { eq } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 import { currentDrizzleDb, type DrizzleDatabase } from "../../../../shared/drizzle-transaction.js";
 import { hashPromptBakeBlob, splitBakeSystemPrompt } from "../../domain/prompt-bake-hash.js";
 import type { CreatePromptBakeInput, PromptBakeRepository } from "../../ports/repositories.js";
@@ -10,8 +10,19 @@ import { mapPromptBake } from "./mappers.js";
 export async function insertPromptBake(
   db: DrizzleDatabase,
   input: CreatePromptBakeInput,
+  knownAccountId?: UserId,
 ): Promise<PromptBake> {
   const conn = currentDrizzleDb(db);
+  let accountId = knownAccountId;
+  if (!accountId) {
+    const [owner] = await conn
+      .select({ createdByUserId: schema.threads.createdByUserId })
+      .from(schema.threads)
+      .where(eq(schema.threads.id, input.ownerThreadId))
+      .limit(1);
+    if (!owner) throw new Error(`Thread not found: ${input.ownerThreadId}`);
+    accountId = owner.createdByUserId;
+  }
   const { staticSystemPrompt, dynamicSystemPrompt } = splitBakeSystemPrompt(
     input.composedSystemPrompt,
   );
@@ -24,6 +35,7 @@ export async function insertPromptBake(
     bakedConnections: input.bakedConnections,
   });
   const contentValues: typeof schema.promptBakeContents.$inferInsert = {
+    accountId,
     hash: contentBlobHash,
     staticSystemPrompt,
     agent: input.agent ?? null,
@@ -35,12 +47,15 @@ export async function insertPromptBake(
   await conn
     .insert(schema.promptBakeContents)
     .values(contentValues)
-    .onConflictDoNothing({ target: schema.promptBakeContents.hash });
+    .onConflictDoNothing({
+      target: [schema.promptBakeContents.accountId, schema.promptBakeContents.hash],
+    });
 
   const [row] = await conn
     .insert(schema.promptBakes)
     .values({
       ownerThreadId: input.ownerThreadId,
+      accountId,
       contentBlobHash,
       dynamicSystemPrompt,
       workBinding: input.workBinding ?? null,
@@ -70,7 +85,10 @@ export async function findPromptBakeById(
     .from(schema.promptBakes)
     .innerJoin(
       schema.promptBakeContents,
-      eq(schema.promptBakes.contentBlobHash, schema.promptBakeContents.hash),
+      and(
+        eq(schema.promptBakes.accountId, schema.promptBakeContents.accountId),
+        eq(schema.promptBakes.contentBlobHash, schema.promptBakeContents.hash),
+      ),
     )
     .where(eq(schema.promptBakes.id, id));
   return row ? mapPromptBake(row.bake, row.content) : null;

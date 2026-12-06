@@ -413,16 +413,27 @@ export const turns = pgTable(
   ],
 );
 
-export const promptBakeContents = pgTable("prompt_bake_contents", {
-  hash: text("hash").primaryKey(),
-  staticSystemPrompt: text("static_system_prompt").notNull(),
-  agent: jsonb("agent").$type<PromptBakeAgent>(),
-  bakedSkillSlugs: jsonb("baked_skill_slugs").$type<string[]>().notNull(),
-  bakedTools: jsonb("baked_tools").notNull(),
-  bakedToolAccess: jsonb("baked_tool_access").$type<BakedToolAccess>(),
-  bakedConnections: jsonb("baked_connections").$type<McpBakedConnection[]>().notNull().default([]),
-  createdAt: createdAt(),
-});
+export const promptBakeContents = pgTable(
+  "prompt_bake_contents",
+  {
+    accountId: uuid("account_id")
+      .$type<UserId>()
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    hash: text("hash").notNull(),
+    staticSystemPrompt: text("static_system_prompt").notNull(),
+    agent: jsonb("agent").$type<PromptBakeAgent>(),
+    bakedSkillSlugs: jsonb("baked_skill_slugs").$type<string[]>().notNull(),
+    bakedTools: jsonb("baked_tools").notNull(),
+    bakedToolAccess: jsonb("baked_tool_access").$type<BakedToolAccess>(),
+    bakedConnections: jsonb("baked_connections")
+      .$type<McpBakedConnection[]>()
+      .notNull()
+      .default([]),
+    createdAt: createdAt(),
+  },
+  (table) => [primaryKey({ columns: [table.accountId, table.hash] })],
+);
 
 export const promptBakes = pgTable(
   "prompt_bakes",
@@ -432,17 +443,21 @@ export const promptBakes = pgTable(
       .$type<ThreadId>()
       .notNull()
       .references((): PgColumn => threads.id, { onDelete: "cascade" }),
-    contentBlobHash: text("content_blob_hash")
-      .notNull()
-      .references(() => promptBakeContents.hash, { onDelete: "restrict" }),
+    accountId: uuid("account_id").$type<UserId>().notNull(),
+    contentBlobHash: text("content_blob_hash").notNull(),
     dynamicSystemPrompt: text("dynamic_system_prompt"),
     workBinding: jsonb("work_binding").$type<ThreadWorkBinding>(),
     contentHash: text("content_hash").notNull(),
     createdAt: createdAt(),
   },
   (table) => [
+    foreignKey({
+      columns: [table.accountId, table.contentBlobHash],
+      foreignColumns: [promptBakeContents.accountId, promptBakeContents.hash],
+      name: "prompt_bakes_content_blob_fk",
+    }).onDelete("no action"),
     index("prompt_bakes_owner_created").on(table.ownerThreadId, table.createdAt),
-    index("prompt_bakes_content_blob_hash").on(table.contentBlobHash),
+    index("prompt_bakes_account_blob_hash").on(table.accountId, table.contentBlobHash),
   ],
 );
 
