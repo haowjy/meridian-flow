@@ -2,13 +2,25 @@ import { createHash } from "node:crypto";
 import { existsSync, readFileSync, realpathSync, statSync } from "node:fs";
 import path from "node:path";
 import { parseEnv } from "node:util";
-import { isMainCheckout, listCheckoutPaths, runGit } from "./checkout";
-import {
-  isLocalHostname,
-  LOCAL_DEV_POSTGRES_PORT,
-  RETIRED_DEV_POSTGRES_PORT,
-  validateDbName,
-} from "./dev-db";
+import { isMainCheckout, listCheckoutPaths, runGit } from "./checkout.ts";
+
+export const LOCAL_DEV_POSTGRES_PORT = 54423;
+// The Postgres 16 container's port. Main `.env` files written before the move still name it;
+// `applyDevEnvToProcess` points them at the current server. Delete with the old container's last user.
+export const RETIRED_DEV_POSTGRES_PORT = 54422;
+
+export function validateDbName(name: string): void {
+  if (!/^[a-z_][a-z0-9_-]*$/.test(name)) {
+    throw new Error(`Refusing to use unsafe database name: ${name || "<empty>"}`);
+  }
+  if (Buffer.byteLength(name, "utf8") > 63) {
+    throw new Error(`Refusing to use database name longer than 63 bytes: ${name}`);
+  }
+}
+
+export function isLocalHostname(hostname: string): boolean {
+  return hostname === "127.0.0.1" || hostname === "localhost" || hostname === "[::1]";
+}
 
 const MAX_SLUG_LENGTH = 48;
 

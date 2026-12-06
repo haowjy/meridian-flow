@@ -217,6 +217,7 @@ checkout's `.env.local` moves the main stack off 20000.
 
 ```bash
 pnpm dev                    # start the app and server; prints the URLs when both answer
+pnpm dev --server-only      # start only the API server (no Vite app), for ./mf, API work and backend probes
 pnpm dev --www              # also run the marketing site
 pnpm dev --tailscale        # also publish the stack on your tailnet (see below)
 pnpm dev:production-client  # serve the built client instead of Vite's dev client
@@ -232,10 +233,12 @@ the database has none. It stops only when a different baseline is installed, bec
 replacing one erases the database: run `pnpm db:reset`.
 
 A flag adds to a running stack. `pnpm dev --www`, `--tailscale` or
-`pnpm dev:production-client` against a stack that lacks it stops the stack and starts
-it again with that added, in the environment of the shell you typed it in. A plain
-`pnpm dev` never changes a running stack; it prints what is up. To take something away,
-`pnpm dev --stop` and start again.
+`pnpm dev:production-client` against a stack that lacks it (including a
+`--server-only` stack) stops the stack and starts it again with that added, in
+the environment of the shell you typed it in. A plain `pnpm dev` never changes
+a running stack; it prints what is up. To take something away (or drop down to
+`--server-only`), `pnpm dev --stop` and start again. `--server-only` cannot be
+combined with `--production-client`, `--www`, or `--tailscale`.
 
 `pnpm dev` starts one background supervisor (`tools/dev/dev-supervisor.ts`) that
 runs the services and writes their output to `logs/dev.log`. It records itself in
