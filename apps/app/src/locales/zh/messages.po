@@ -592,7 +592,7 @@ msgstr "{name} 已放弃。"
 
 #: src/features/chat/subagent/DeliveryEventRows.tsx
 msgid "{name} finished"
-msgstr ""
+msgstr "{name} 已完成"
 
 #: src/features/project/work/WorkCommandFailureRow.tsx
 msgid "{name} is gone from Trash."
@@ -624,7 +624,7 @@ msgstr "{name} 来源"
 
 #: src/features/chat/subagent/DeliveryEventRows.tsx
 msgid "{name} stopped"
-msgstr ""
+msgstr "{name} 已停止"
 
 #: src/features/chat/tool-failure.tsx
 msgid "{name} unreachable"
@@ -689,11 +689,11 @@ msgstr "{position} / {count}"
 
 #: src/features/billing/BillingPage.tsx
 msgid "{price} / month"
-msgstr ""
+msgstr "{price}/月"
 
 #: src/features/billing/BillingPage.tsx
 msgid "{price} / year"
-msgstr ""
+msgstr "{price}/年"
 
 #: src/features/draft-review/skipped-space-labels.ts
 msgid "{readOnly, plural, one {# read-only Space skipped} other {# read-only Spaces skipped}}"
@@ -1379,7 +1379,7 @@ msgstr "从 {0} 返回"
 
 #: src/routes/login.tsx
 msgid "Back home"
-msgstr ""
+msgstr "返回首页"
 
 #: src/features/editor/SyncStatus.tsx
 msgid "Back online (all changes saved)"
@@ -1399,7 +1399,7 @@ msgstr "返回工作区"
 
 #: src/features/chat/subagent/display.ts
 msgid "Background task"
-msgstr ""
+msgstr "后台任务"
 
 #: src/features/chat/SubagentHeader.tsx
 msgid "Background tasks"
@@ -1435,7 +1435,7 @@ msgstr "计费"
 
 #: src/features/billing/BillingPage.tsx
 msgid "Billing adjustment"
-msgstr ""
+msgstr "计费调整"
 
 #. placeholder {0}: range[0]
 #: src/features/chat/command-descriptor.ts
@@ -1514,7 +1514,7 @@ msgstr "购买额外额度"
 
 #: src/routes/login.tsx
 msgid "By continuing you agree to the <0>Terms</0> and <1>Privacy Policy</1>."
-msgstr ""
+msgstr "继续即表示你同意<0>服务条款</0>和<1>隐私政策</1>。"
 
 #: src/features/chat/AssistantTurnActions.tsx
 msgid "Cache hit"
@@ -1823,7 +1823,7 @@ msgstr "对话已停止"
 
 #: src/features/chat/TurnList.tsx
 msgid "Chat turns"
-msgstr ""
+msgstr "对话回合"
 
 #: src/features/chat/chat-card-copy.ts
 msgid "Chat unavailable"
@@ -2123,7 +2123,7 @@ msgstr "继续"
 
 #: src/routes/login.tsx
 msgid "Continue to sign in"
-msgstr ""
+msgstr "前往登录"
 
 #: src/features/import/ImportPanel.tsx
 msgid "Continue…"
@@ -3414,7 +3414,7 @@ msgstr "已编辑"
 #. placeholder {0}: formatRelativeTime(project.updatedAt, now)
 #: src/features/home/ProjectLibrary.tsx
 msgid "Edited {0}"
-msgstr "已编辑 {0}"
+msgstr "{0}编辑"
 
 #: src/features/import/reason-copy.ts
 msgid "Edited after upload"
@@ -3546,7 +3546,7 @@ msgstr "于 {0} 过期"
 #. placeholder {0}: formatRelativeTime(token.expiresAt, now)
 #: src/features/outputs/OutputLinksTab.tsx
 msgid "Expires {0}"
-msgstr "将于 {0} 过期"
+msgstr "{0}过期"
 
 #: src/features/chat/command-descriptor.ts
 msgid "Explored"
@@ -3819,7 +3819,7 @@ msgstr "来自 {senderName}："
 
 #: src/routes/login.tsx
 msgid "Get the story out of your head and onto the page."
-msgstr ""
+msgstr "把故事从脑海里写到纸上。"
 
 #: src/features/agents/agent-import-store.ts
 msgid "GitHub has no repository at that address."
@@ -3921,7 +3921,7 @@ msgstr "高"
 
 #: src/features/billing/BillingPage.tsx
 msgid "Higher monthly credits for long drafting days."
-msgstr ""
+msgstr "适合长时间写作的更高每月额度"
 
 #: src/features/chat/composer/placeholders.ts
 msgid "Hold on…"
@@ -4657,11 +4657,11 @@ msgstr "模型"
 
 #: src/features/billing/BillingPage.tsx
 msgid "Monthly credits"
-msgstr ""
+msgstr "每月额度"
 
 #: src/features/billing/BillingPage.tsx
 msgid "Monthly credits for steady serial drafting."
-msgstr ""
+msgstr "适合稳定连载的每月额度"
 
 #: src/features/editor/chrome/OverlayIconRow.tsx
 #: src/features/editor/surfaces/objects/CodeBlockChips.tsx
@@ -5322,7 +5322,7 @@ msgstr "尚未上传任何内容。请重新选择 {name}，以便浏览器完�
 
 #: src/lib/relative-time.ts
 msgid "now"
-msgstr ""
+msgstr "刚刚"
 
 #: src/features/agents/SavedDiffDialog.tsx
 msgid "Now"
@@ -5735,7 +5735,7 @@ msgstr "偏好设置"
 
 #: src/features/billing/BillingPage.tsx
 msgid "Premium"
-msgstr ""
+msgstr "高级版"
 
 #: src/features/draft-review/ReviewStepper.tsx
 msgid "Previous change"
@@ -5992,7 +5992,7 @@ msgstr "刷新"
 
 #: src/features/billing/BillingPage.tsx
 msgid "Refund"
-msgstr ""
+msgstr "退款"
 
 #: src/features/chat/tool-failure.tsx
 msgid "Refused"
@@ -6210,7 +6210,7 @@ msgstr "报告不可用"
 
 #: src/features/chat/subagent/display.ts
 msgid "Reporting back…"
-msgstr ""
+msgstr "正在汇报…"
 
 #. placeholder {0}: importInfo.requiredBy.join(", ")
 #. placeholder {0}: requiredBy.join(", ")
@@ -6929,7 +6929,7 @@ msgstr "侧栏分区"
 
 #: src/routes/login.tsx
 msgid "Sign in to keep writing where you left off."
-msgstr ""
+msgstr "登录后可从上次停笔处继续写作。"
 
 #: src/features/public-outputs/RoleplayPlayer.tsx
 msgid "Sign in to play"
@@ -7085,7 +7085,7 @@ msgstr "电子表格数据"
 
 #: src/features/billing/BillingPage.tsx
 msgid "Standard"
-msgstr ""
+msgstr "标准版"
 
 #: src/features/project/work/WorkCollection.tsx
 msgid "Start a Work"
@@ -8175,7 +8175,7 @@ msgstr "未命名空间"
 
 #: src/features/project/data/project-thread-groups.ts
 msgid "Untitled work"
-msgstr ""
+msgstr "未命名工作项"
 
 #: src/features/agents/UpdateResult.tsx
 msgid "Up to date"
@@ -8434,7 +8434,7 @@ msgstr "等待你审阅"
 
 #: src/features/chat/subagent/display.ts
 msgid "Waiting on {name}"
-msgstr ""
+msgstr "正在等待 {name}"
 
 #: src/features/import/import-presentation.ts
 msgid "Waiting to organize {name}"
@@ -8475,7 +8475,7 @@ msgstr "网络连载"
 
 #: src/routes/login.tsx
 msgid "Welcome back"
-msgstr ""
+msgstr "欢迎回来"
 
 #: src/features/project/work/ManageWorksDialog.tsx
 msgid "What are you working on?"
