@@ -515,6 +515,9 @@ importers:
       jsdom:
         specifier: ^31.0.1
         version: 31.0.1(@noble/hashes@2.4.0)
+      postgres:
+        specifier: 'catalog:'
+        version: 4.2.0
       tailwindcss:
         specifier: ^4.3.5
         version: 4.3.5
