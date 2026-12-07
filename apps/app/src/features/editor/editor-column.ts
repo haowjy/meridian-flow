@@ -39,8 +39,9 @@
  * The chapter comments section below the document uses the same
  * `editorProseHorizontalInset` as `.ProseMirror`, so it aligns with the prose
  * in every margin state and leaves the trailing margin clear for tall cards.
- * It sits after `.ProseMirror`'s `pb-[50vh]` scroll-past-end reserve so the
- * page ends at the comments.
+ * It sits after `.ProseMirror`'s `pb-24` bottom breathing room so short
+ * chapters still fill the first screen (`min-h-full`) while long chapters
+ * flow smoothly into the comments without a half-screen gap.
  *
  * Every step answers to the PANE (EditorSurfaceFrame's `@container`), not the
  * viewport: the side's document, a narrow window and the phone all get
@@ -143,7 +144,7 @@ export const editorProseHorizontalInset = cn(
  */
 export const editorColumnFill = "flex min-h-full flex-[1_0_auto] flex-col";
 
-export const editorProseScrollPastEnd = "pb-[50vh]";
+export const editorProseScrollPastEnd = "pb-24";
 
 /**
  * ProseMirror node classes (TipTap `editorProps.attributes.class`).

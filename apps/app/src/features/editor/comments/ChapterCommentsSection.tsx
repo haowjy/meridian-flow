@@ -205,7 +205,7 @@ export function ChapterCommentsSection({
                     item={item}
                     canComment={canComment}
                     showQuote
-                    quoteLabel={item.quote && !isAnchored ? t`Deleted text` : undefined}
+                    quoteLabel={item.quote && !isAnchored ? t`deleted text` : undefined}
                     layout="row"
                     onSelect={
                       isResolved && isAnchored && onSelectAnchoredComment

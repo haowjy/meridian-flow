@@ -354,14 +354,7 @@ export function CommentCard({
           {threadSteps([
             <div key="root" className="flex flex-col gap-1.5">
               {quote ? (
-                <CommentQuote
-                  quote={quote}
-                  label={quoteLabel}
-                  compact
-                  collapsed={collapsed}
-                  onMore={expandBody}
-                  className={ROW_OFFSET}
-                />
+                <CommentQuote quote={quote} label={quoteLabel} compact className={ROW_OFFSET} />
               ) : null}
               <CommentBody
                 text={body}
@@ -387,9 +380,7 @@ export function CommentCard({
         </div>
       ) : (
         <>
-          {quote ? (
-            <CommentQuote quote={quote} label={quoteLabel} compact={false} collapsed={false} />
-          ) : null}
+          {quote ? <CommentQuote quote={quote} label={quoteLabel} compact={false} /> : null}
           <CommentBody
             text={body}
             compact={compact}
@@ -415,53 +406,51 @@ function CommentQuote({
   quote,
   label,
   compact,
-  collapsed,
-  onMore,
   className,
 }: {
   quote: string;
   label?: string;
   compact: boolean;
-  collapsed: boolean;
-  onMore?: () => void;
   className?: string;
 }) {
   const ref = useRef<HTMLQuoteElement | null>(null);
+  const [expanded, setExpanded] = useState(false);
   const [overflows, setOverflows] = useState(false);
+  const clamped = compact && !expanded;
 
   useLayoutEffect(() => {
     const element = ref.current;
-    if (!element || !collapsed) {
-      setOverflows(false);
-      return;
-    }
+    if (!element || !clamped) return;
     const measure = () => setOverflows(element.scrollHeight > element.clientHeight + 1);
     const observer = new ResizeObserver(measure);
     observer.observe(element);
     measure();
     return () => observer.disconnect();
-  }, [collapsed, quote]);
+  }, [clamped, quote]);
 
   return (
     <div className={cn("border-l-2 border-border pl-2.5 text-muted-foreground", className)}>
-      {label ? <div className="mb-0.5 text-[11px] text-muted-foreground/80">{label}</div> : null}
+      {label ? <div className="mb-0.5 text-xs text-muted-foreground/75">({label})</div> : null}
       <blockquote
         ref={ref}
         className={cn(
           "whitespace-pre-line italic",
           compact ? "text-xs" : "text-sm",
-          collapsed && "line-clamp-3",
+          clamped && "line-clamp-3",
         )}
       >
         “{quote}”
       </blockquote>
-      {collapsed && overflows && onMore ? (
+      {compact && (overflows || expanded) ? (
         <button
           type="button"
-          onClick={onMore}
-          className="mt-0.5 text-xs text-muted-foreground transition-colors hover:text-foreground"
+          onClick={(event) => {
+            event.stopPropagation();
+            setExpanded((prev) => !prev);
+          }}
+          className="mt-0.5 cursor-pointer text-xs text-muted-foreground transition-colors hover:text-foreground"
         >
-          <Trans>more</Trans>
+          {expanded ? <Trans>less</Trans> : <Trans>more</Trans>}
         </button>
       ) : null}
     </div>

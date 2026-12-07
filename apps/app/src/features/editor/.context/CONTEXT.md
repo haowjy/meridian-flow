@@ -42,9 +42,10 @@ folded must not unfold the margin. In change review, the Apply and Discard
 controls take the first slot beyond the prose edge and comment cards sit
 beyond them. Whole-chapter comments and comments whose passage was deleted
 (quoting their words) render below the last line of prose in the chapter
-comments section, after the `pb-[50vh]` scroll-past-end padding (the page
-ends at the comments), under a "Comments" heading whose "Show resolved (N)"
-toggle lists resolved threads, with a "Comment on this chapter" box. Local
+comments section, after `.ProseMirror`'s `pb-24` bottom inset (short chapters
+still fill the first screen via `min-h-full`), under a "Comments" heading with
+Filter (Open/Resolved/All) and Sort (Newest/Oldest) icon buttons and a framed
+"Comment on this chapter" box at the top. Local
 deletion of marked text in ProseMirror immediately moves an anchored comment into that
 section (and Undo returns it to the margin) without waiting for the server
 `comments-hint` wake; classification waits until the chapter room has hydrated so
