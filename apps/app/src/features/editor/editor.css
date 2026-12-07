@@ -510,6 +510,22 @@
   background-color: color-mix(in oklab, var(--color-foreground) 5%, var(--color-paper));
 }
 
+.meridian-editor
+  .ProseMirror
+  :is(span[data-comment-id][data-comment-state="open"], .meridian-comment-draft)
+  :is(
+    [data-link-chip]:has([data-selected]),
+    [data-selected] [data-link-chip],
+    .ProseMirror-selectednode [data-link-chip]
+  ) {
+  background-color: color-mix(
+    in oklch,
+    var(--color-focus) 22%,
+    color-mix(in oklab, var(--color-foreground) 5%, var(--color-paper))
+  );
+  box-shadow: 0 0 0 1px color-mix(in oklch, var(--color-focus) 45%, transparent);
+}
+
 .meridian-collab-selection {
   background: color-mix(in oklab, var(--caret-color, var(--color-primary)) 20%, transparent);
 }
