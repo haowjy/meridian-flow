@@ -1,0 +1,30 @@
+{
+  "name": "@meridian/qa-tools",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "typecheck": "tsc --noEmit -p tsconfig.json"
+  },
+  "dependencies": {
+    "@aws-sdk/client-s3": "^3.1185.0",
+    "@meridian/agent-edit": "workspace:*",
+    "@meridian/contracts": "workspace:*",
+    "@meridian/database": "workspace:*",
+    "@meridian/document-model": "workspace:*",
+    "@meridian/loro-prosemirror": "workspace:*",
+    "@meridian/markup": "workspace:*",
+    "@meridian/prosemirror-schema": "workspace:*",
+    "@sanity/diff-match-patch": "^3.2.1",
+    "esbuild": "0.28.2",
+    "loro-crdt": "catalog:",
+    "loro-protocol": "catalog:",
+    "postgres": "catalog:",
+    "prosemirror-model": "^1.25.13",
+    "prosemirror-state": "^1.4.0"
+  },
+  "devDependencies": {
+    "@types/node": "catalog:",
+    "typescript": "catalog:"
+  }
+}

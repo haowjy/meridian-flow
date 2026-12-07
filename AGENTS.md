@@ -83,16 +83,20 @@ prices, or the `FLOW_` variables: that stays in `apps/server/server/lib/gateway/
 
 To try a gateway change here before it is published, follow [the package's AGENTS.md](https://github.com/haowjy/meridian-runtime/blob/main/AGENTS.md#trying-a-change-in-flow-before-it-is-published).
 
-**Diagrams stay current.** The [architecture map](.context/system-architecture/README.md)
+**Diagrams and specs stay current.** The [architecture map](.context/system-architecture/README.md)
 draws the system, the code, the writer journeys and the import rules; each state
 machine is drawn beside its code, listed in
-[the index](.context/state-machines/index.md). A change that adds, removes or moves something
+[the index](.context/state-machines/index.md), and formalized protocols carry a Quint model beside
+their code (`*.spec.json`). A change that adds, removes or moves something
 the map names, changes a writer journey, or changes a machine's states or transitions updates
-its diagram in the same commit. `pnpm atlas` starts the local viewer; `pnpm check:atlas`
-(runs in `pnpm check`) checks the map against the code. Engine fixes go to the atlas skill,
+its diagram and spec in the same commit. `pnpm atlas` starts the local viewer; `pnpm check:atlas`
+and `pnpm check:specs` (both run in `pnpm check`) check the map and spec fingerprints against the
+code. When a change touches a fingerprinted transition owner, review or update its Quint model,
+re-approve with `pnpm spec:approve <name>`, and add a `Spec <name>: <why it still holds>` line in
+the PR body's `## Verification` section. Engine fixes go to the atlas skill,
 then copy the engine into `tools/atlas/` unchanged.
 
-**Tooling.** `pnpm`, Biome and Nx, never npm. No raw colors outside
+**Tooling.** `pnpm` and Biome, never npm. No raw colors outside
 `packages/design-tokens`.
 
 **Comments.** Few. Write one only for what the code can't show and a wrong edit
@@ -129,8 +133,9 @@ to confirm a model exists. Model facts come from [models.dev](https://models.dev
 
 ## Build and test
 
-`pnpm check` is the full local gate; `pnpm test:db` and CI run the full DB suite. CI
-and Vitest details:
+`pnpm check` is the local gate: it runs all checks concurrently and selects unit and DB tests by
+change against `origin/main` (set `CHECK_FULL=1` for full unit and DB suites). `pnpm test`,
+`pnpm test:db`, and CI run full suites. CI and Vitest details:
 [tools/ci/README.md](tools/ci/README.md).
 
 Keep no new test the user didn't ask for (`/testing`); propose one with the risk it guards.
@@ -154,20 +159,22 @@ integration PR for the owner's go-ahead, hosted with `pnpm dev --tailscale` when
 try.
 
 Before any merge into `main`, `pnpm check` (including `pnpm check:context` for guide references
-and Markdown links) is green on the final commit, a reviewer (another model
+and Markdown links, and `pnpm check:specs` for formal spec fingerprints and Quint models) is green on the final commit, a reviewer (another model
 or the owner) has approved it, the prober's browser run is done where "Debug with `./mf`" asks for
 one, the regressions the change could cause are exercised on the real system (`/testing`), and the
 PR body is reread against the final diff with evidence from that commit. Changes to the database,
 to prompt text that DB tests pin, or to the boot path also run `pnpm test:db`, `pnpm test:probes`
-and the relevant `pnpm smoke:*` command; `pnpm check` covers only the DB tests related to the
-change. The CI workflow is manual: dispatch it for a release or when the full net is wanted. When a
+and the relevant `pnpm smoke:*` command; `pnpm check` covers only the unit and DB tests related to
+the change (`CHECK_FULL=1 pnpm check` runs both full suites). Full CI runs as the release gate in
+`Deploy Staging` (`workflow_call`) before deploying and on manual dispatch when the full net is
+wanted on a branch. When a
 check is added, removed or renamed, update this paragraph and the PR template's Verification
 section in the same change.
 
 Open a draft PR as soon as a branch has its first commit, and update its body with each push,
 so anyone can see the work's state from the PR. Run `pnpm check` on the draft as you work and
-again before marking it ready: PR and push events no longer start CI. Lefthook still checks
-staged files on commit.
+again before marking it ready: non-draft PRs run only the light `PR Lint` workflow (PR-body
+validation, no unit or DB tests). The pre-commit hook still checks staged files on commit.
 Mark it ready when it's complete.
 
 Write a PR body for a reader who knows nothing about the area, from the

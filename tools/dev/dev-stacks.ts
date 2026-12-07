@@ -1,7 +1,6 @@
-#!/usr/bin/env bun
-import { listCheckoutPaths } from "./lib/checkout";
-import { resolveCurrentRepoRoot } from "./lib/dev-env";
-import { processTree, runningStack } from "./lib/dev-stack";
+import { listCheckoutPaths } from "./lib/checkout.ts";
+import { resolveCurrentRepoRoot } from "./lib/dev-env.ts";
+import { processTree, runningStack } from "./lib/dev-stack.ts";
 
 const rows: string[][] = [["CHECKOUT", "APP PORT", "MEMORY", "IDLE", "CLIENT"]];
 for (const checkout of listCheckoutPaths(resolveCurrentRepoRoot())) {
@@ -11,7 +10,7 @@ for (const checkout of listCheckoutPaths(resolveCurrentRepoRoot())) {
   const idleMinutes = Math.floor((Date.now() - Date.parse(stack.lastActiveAt)) / 60_000);
   rows.push([
     checkout,
-    String(stack.ports.app),
+    stack.clientBuild === "none" ? "-" : String(stack.ports.app),
     `${(rssKb / 1024 / 1024).toFixed(1)} GB`,
     `${idleMinutes} min`,
     stack.clientBuild,

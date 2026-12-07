@@ -1,10 +1,6 @@
 import { resetApplicationSchemas } from "@meridian/database/migration-runner";
 import postgres from "postgres";
-
-export const LOCAL_DEV_POSTGRES_PORT = 54423;
-// The Postgres 16 container's port. Main `.env` files written before the move still name it;
-// `applyDevEnvToProcess` points them at the current server. Delete with the old container's last user.
-export const RETIRED_DEV_POSTGRES_PORT = 54422;
+import { isLocalHostname, LOCAL_DEV_POSTGRES_PORT, validateDbName } from "./dev-env.ts";
 
 const RESERVED_DATABASES = new Set(["postgres", "template0", "template1", "meridian"]);
 
@@ -33,15 +29,6 @@ export function parseTargetDatabase(databaseUrl: string): ParsedTargetDatabase {
   return { targetDb, adminConnString: adminUrl.toString() };
 }
 
-export function validateDbName(name: string): void {
-  if (!/^[a-z_][a-z0-9_-]*$/.test(name)) {
-    throw new Error(`Refusing to use unsafe database name: ${name || "<empty>"}`);
-  }
-  if (Buffer.byteLength(name, "utf8") > 63) {
-    throw new Error(`Refusing to use database name longer than 63 bytes: ${name}`);
-  }
-}
-
 export function isReservedDatabase(name: string, mainDbNames: Iterable<string>): boolean {
   if (RESERVED_DATABASES.has(name)) return true;
   for (const mainDbName of mainDbNames) if (name === mainDbName) return true;
@@ -51,10 +38,6 @@ export function isReservedDatabase(name: string, mainDbNames: Iterable<string>):
 function parsePostgresPort(databaseUrl: string): number {
   const port = new URL(databaseUrl).port;
   return port ? Number.parseInt(port, 10) : 5432;
-}
-
-export function isLocalHostname(hostname: string): boolean {
-  return hostname === "127.0.0.1" || hostname === "localhost" || hostname === "[::1]";
 }
 
 export function isLocalDevPostgres(databaseUrl: string): boolean {

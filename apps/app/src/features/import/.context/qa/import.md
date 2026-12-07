@@ -30,6 +30,6 @@ and properties. To interrupt upload at a known point, wrap `XMLHttpRequest.proto
   default arrivals sort by name. Check exported order, not just pending placement.
 
 For the large run generate 3,219 files and 1,207 folders with
-`bun apps/server/scripts/build-import-performance-fixture.ts <output-dir>`. Use the real browser
+`node --import tsx apps/server/scripts/build-import-performance-fixture.ts <output-dir>`. Use the real browser
 organizer. Time selection → organizing (<60 s), organizing → all prepared (<5 s), and
 all prepared → `revealed_at` (<300 ms) separately. Record batch count and unrelated-route p95.

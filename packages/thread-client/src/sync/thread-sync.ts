@@ -17,6 +17,7 @@ import {
 } from "@meridian/contracts/protocol";
 import { isTerminalTurnStatus, type RunState } from "@meridian/contracts/threads";
 import type { ThreadGapEvent, ThreadTransport } from "../socket/thread-transport";
+import { systemTimers, type Timers } from "../timers";
 import {
   createTurnReducer,
   isDurableBlockEvent,
@@ -65,6 +66,7 @@ export type ThreadSyncPorts = {
   signal: AbortSignal;
   now?: () => string;
   scheduleFlush?: ScheduleFlush;
+  timers?: Timers;
 };
 
 export type ThreadSync = {
@@ -83,6 +85,7 @@ function ownText(turn: Pick<Turn, "blocks" | "status">): string {
 export function createThreadSync(ports: ThreadSyncPorts): ThreadSync {
   const { threadId, transport, state, requestSnapshot, observe, signal } = ports;
   const now = ports.now ?? (() => new Date().toISOString());
+  const timers = ports.timers ?? systemTimers;
 
   const written = new Set<string>();
   const endedOnce = new Set<string>();
@@ -157,7 +160,7 @@ export function createThreadSync(ports: ThreadSyncPorts): ThreadSync {
     if (!current(expected)) return;
     if (!onlyIfGap) unconditional = true;
     if (timer) return;
-    timer = setTimeout(() => {
+    timer = timers.setTimeout(() => {
       timer = null;
       const run = unconditional || missing(state.get());
       unconditional = false;
@@ -368,7 +371,7 @@ export function createThreadSync(ports: ThreadSyncPorts): ThreadSync {
       flush();
       started = false;
       generation += 1;
-      if (timer) clearTimeout(timer);
+      if (timer) timers.clearTimeout(timer);
       timer = null;
       unconditional = false;
       unsubscribe?.();

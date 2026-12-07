@@ -1,12 +1,15 @@
-#!/usr/bin/env bun
-import { spawn, spawnSync } from "node:child_process";
+import { type ChildProcess, spawn, spawnSync } from "node:child_process";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
+import { availableParallelism } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { loopbackOrigin } from "../dev/lib/dev-ports";
 import { requireRunningStack, runningStack } from "../dev/lib/dev-stack";
 
 const PROBE_TIMEOUT_MS = Number(process.env.PROBE_TIMEOUT_MS ?? 300_000);
+const TWO_EDITORS_DEFAULT_SEEDS = 20;
+const TWO_EDITORS_DEFAULT_STEPS = 400;
+const TWO_EDITORS_MAX_SLICES = 4;
 
 const probesDir = join(dirname(fileURLToPath(import.meta.url)), "probes");
 const checkout = join(probesDir, "../../..");
@@ -36,6 +39,13 @@ const probes = available.filter((name) =>
   requested.length ? requested.includes(name) : all || !onDemand(name),
 );
 
+type ProbeJob = {
+  name: string;
+  label: string;
+  args: string[];
+  stack: boolean;
+};
+
 let checkedMock = false;
 
 function probeEnv(name: string): NodeJS.ProcessEnv {
@@ -57,41 +67,131 @@ ${check.stderr ?? check.error ?? ""}`);
   return env;
 }
 
-function runProbe(name: string): Promise<number | "timeout"> {
+const activeChildren = new Set<ChildProcess>();
+let shuttingDown = false;
+for (const signal of ["SIGINT", "SIGTERM", "SIGHUP"] as const) {
+  process.once(signal, () => {
+    shuttingDown = true;
+    for (const child of activeChildren) child.kill(signal);
+    process.exit(1);
+  });
+}
+
+function runJob(
+  job: ProbeJob,
+  buffered: boolean,
+): Promise<{ status: number | "timeout"; output: string; elapsedMs: number }> {
+  const started = Date.now();
   return new Promise((resolve) => {
+    let env: NodeJS.ProcessEnv;
+    try {
+      env = probeEnv(job.name);
+    } catch (error) {
+      resolve({
+        status: 1,
+        output: `${error instanceof Error ? error.message : String(error)}\n`,
+        elapsedMs: Date.now() - started,
+      });
+      return;
+    }
+
     const child = spawn(
       "node",
-      ["--import", "tsx", join(probesDir, name, "run.mts"), ...probeArgs],
+      ["--import", "tsx", join(probesDir, job.name, "run.mts"), ...job.args],
       {
         cwd: checkout,
-        env: probeEnv(name),
-        stdio: "inherit",
+        env,
+        stdio: buffered ? ["ignore", "pipe", "pipe"] : "inherit",
       },
     );
-    const forward = (signal: NodeJS.Signals) => {
-      child.kill(signal);
-      child.once("exit", () => process.exit(1));
+    activeChildren.add(child);
+
+    const chunks: Buffer[] = [];
+    if (buffered) {
+      child.stdout?.on("data", (chunk: Buffer) => chunks.push(chunk));
+      child.stderr?.on("data", (chunk: Buffer) => chunks.push(chunk));
+    }
+
+    let settled = false;
+    const finish = (status: number | "timeout") => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      activeChildren.delete(child);
+      resolve({
+        status,
+        output: buffered ? Buffer.concat(chunks).toString("utf8") : "",
+        elapsedMs: Date.now() - started,
+      });
     };
-    for (const signal of ["SIGINT", "SIGTERM", "SIGHUP"] as const) process.once(signal, forward);
+
     const timer = setTimeout(() => {
       child.kill("SIGKILL");
-      resolve("timeout");
+      finish("timeout");
     }, PROBE_TIMEOUT_MS);
-    child.once("error", () => {
-      clearTimeout(timer);
-      resolve(1);
+
+    child.once("error", (error) => {
+      if (buffered) chunks.push(Buffer.from(`${error.message}\n`));
+      else console.error(error.message);
+      finish(1);
     });
-    child.once("exit", (code) => {
-      clearTimeout(timer);
-      for (const signal of ["SIGINT", "SIGTERM", "SIGHUP"] as const)
-        process.removeListener(signal, forward);
-      resolve(code ?? 1);
+    child.once("close", (code) => {
+      finish(code ?? 1);
     });
   });
 }
 
+function expandJobs(name: string, concurrency: number): ProbeJob[] {
+  if (name === "two-editors" && probeArgs.length === 0 && concurrency > 1) {
+    const slices = Math.min(concurrency, TWO_EDITORS_MAX_SLICES, TWO_EDITORS_DEFAULT_SEEDS);
+    const jobs: ProbeJob[] = [];
+    const base = Math.floor(TWO_EDITORS_DEFAULT_SEEDS / slices);
+    const extra = TWO_EDITORS_DEFAULT_SEEDS % slices;
+    let first = 1;
+    for (let i = 0; i < slices; i++) {
+      const count = base + (i < extra ? 1 : 0);
+      const last = first + count - 1;
+      jobs.push({
+        name,
+        label: `${name} [seeds ${first}..${last}]`,
+        args: [String(count), String(TWO_EDITORS_DEFAULT_STEPS), String(first)],
+        stack: false,
+      });
+      first += count;
+    }
+    return jobs;
+  }
+  return [{ name, label: name, args: probeArgs, stack: needsStack(name) }];
+}
+
+function printResult(
+  job: ProbeJob,
+  result: { status: number | "timeout"; output: string; elapsedMs: number },
+  buffered: boolean,
+): void {
+  if (buffered) {
+    process.stdout.write(`\n=== probe ${job.label}\n`);
+    if (result.output) {
+      process.stdout.write(result.output);
+      if (!result.output.endsWith("\n")) process.stdout.write("\n");
+    }
+  }
+  const seconds = (result.elapsedMs / 1000).toFixed(2);
+  const verdict =
+    result.status === 0
+      ? "PASS"
+      : result.status === "timeout"
+        ? `FAIL: no exit in ${PROBE_TIMEOUT_MS / 1000}s, killed`
+        : "FAIL";
+  console.log(`=== ${verdict} ${job.label} (${seconds}s)`);
+}
+
 async function main(): Promise<void> {
+  const concurrency = Math.max(1, availableParallelism());
   const failed: string[] = [];
+  const headlessJobs: ProbeJob[] = [];
+  const stackJobs: ProbeJob[] = [];
+
   for (const name of probes) {
     if (!requested.length && needsStack(name) && !runningStack(checkout)) {
       console.log(`=== SKIP ${name} (start an owned mock stack with pnpm dev)`);
@@ -108,22 +208,41 @@ async function main(): Promise<void> {
         continue;
       }
     }
-    const started = Date.now();
-    console.log(`\n=== probe ${name}`);
-    const status = await runProbe(name).catch((error: unknown) => {
-      console.error(error instanceof Error ? error.message : error);
-      return 1;
-    });
-    const seconds = ((Date.now() - started) / 1000).toFixed(2);
-    const verdict =
-      status === 0
-        ? "PASS"
-        : status === "timeout"
-          ? `FAIL: no exit in ${PROBE_TIMEOUT_MS / 1000}s, killed`
-          : "FAIL";
-    console.log(`=== ${verdict} ${name} (${seconds}s)`);
-    if (status !== 0) failed.push(name);
+    for (const job of expandJobs(name, concurrency)) {
+      if (job.stack) stackJobs.push(job);
+      else headlessJobs.push(job);
+    }
   }
+
+  // Start two-editors slices first so the longest CPU-bound probe overlaps with DB probes.
+  headlessJobs.sort((a, b) => Number(b.name === "two-editors") - Number(a.name === "two-editors"));
+
+  const buffered = headlessJobs.length > 1;
+  if (headlessJobs.length > 0) {
+    let cursor = 0;
+    const workers = Math.min(concurrency, headlessJobs.length);
+    await Promise.all(
+      Array.from({ length: workers }, async () => {
+        while (!shuttingDown && cursor < headlessJobs.length) {
+          const job = headlessJobs[cursor++];
+          if (!buffered) console.log(`\n=== probe ${job.label}`);
+          const result = await runJob(job, buffered);
+          printResult(job, result, buffered);
+          if (result.status !== 0) failed.push(job.label);
+        }
+      }),
+    );
+  }
+
+  // Stack probes share the checkout's mock dev stack and run serially.
+  for (const job of stackJobs) {
+    if (shuttingDown) break;
+    console.log(`\n=== probe ${job.label}`);
+    const result = await runJob(job, false);
+    printResult(job, result, false);
+    if (result.status !== 0) failed.push(job.label);
+  }
+
   console.log(failed.length ? `\nFailed probes: ${failed.join(", ")}` : "\nAll probes passed.");
   process.exitCode = failed.length ? 1 : 0;
 }

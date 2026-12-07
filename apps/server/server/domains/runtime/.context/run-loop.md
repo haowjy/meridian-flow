@@ -75,7 +75,7 @@ branch. The app never sends a candidate `runnerKind` to the preview, so until a 
 exists the preview always assumes the loop and never reports a runner change.
 
 `loop/` imports no `node:*` module and uses no `Buffer`, so it can move into a Durable Object;
-`node-free.test.ts` holds that. Two operations still cross actors and need a design before that
+a Biome override in `biome.json` holds that. Two operations still cross actors and need a design before that
 move: [lineage cancellation](../spawn/lineage-cancellation.ts) locks several threads in one
 transaction (its lock-order check lives in the Drizzle adapter, so the wiring wraps that
 transaction in `asMultiThreadLocker`), and

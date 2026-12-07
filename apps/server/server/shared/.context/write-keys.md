@@ -36,5 +36,5 @@ lands under the same keys. For a cross-list model move, prepare Copy
 outside the transaction and commit it, its tree history and the model
 receipt together under both keys.
 
-Use `pnpm exec bun tools/qa/summarize-write-keys.ts logs/dev.log` to separate
+Use `node --import tsx tools/qa/summarize-write-keys.ts logs/dev.log` to separate
 wait and hold times, pool use, missing-key reruns and database lock failures.

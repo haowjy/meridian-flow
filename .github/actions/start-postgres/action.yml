@@ -1,0 +1,23 @@
+name: Start Postgres
+description: Build (with GHA layer cache) and start the Meridian Flow Postgres image
+
+runs:
+  using: composite
+  steps:
+    - uses: docker/setup-buildx-action@v3
+    - uses: docker/build-push-action@v6
+      with:
+        context: tools/postgres
+        tags: meridian-postgres
+        load: true
+        cache-from: type=gha,scope=postgres
+        cache-to: type=gha,mode=max,scope=postgres
+    - name: Run Postgres container
+      shell: bash
+      run: |
+        docker run -d --name pg -e POSTGRES_PASSWORD=postgres -p 127.0.0.1:5432:5432 meridian-postgres
+        for _ in $(seq 1 60); do
+          docker exec pg pg_isready -h 127.0.0.1 -U postgres && break
+          sleep 1
+        done
+        docker exec pg psql -U postgres -tAc "SELECT version()"

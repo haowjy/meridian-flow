@@ -178,7 +178,7 @@ function ProjectGrid({ projects, now }: { projects: readonly ProjectListItem[]; 
               >
                 {title}
               </h3>
-              <p suppressHydrationWarning className="mt-0.5 text-xs text-muted-foreground">
+              <p className="mt-0.5 text-xs text-muted-foreground">
                 {documents === 0 ? (
                   <Trans>Empty</Trans>
                 ) : (
@@ -199,8 +199,7 @@ function ProjectGrid({ projects, now }: { projects: readonly ProjectListItem[]; 
                   </>
                 )}
               </p>
-              {/* The account locale reconciles while streamed route chunks hydrate.
-                  This timestamp can differ from the server's English snapshot. */}
+              {/* Relative timestamps can cross a minute boundary between SSR and hydration. */}
               <p
                 suppressHydrationWarning
                 className="mt-0.5 cursor-text select-text text-xs text-muted-foreground"

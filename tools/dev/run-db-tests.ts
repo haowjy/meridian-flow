@@ -1,4 +1,3 @@
-#!/usr/bin/env bun
 import { fork, spawn } from "node:child_process";
 import { closeSync, mkdirSync, openSync } from "node:fs";
 import { join } from "node:path";
@@ -16,13 +15,14 @@ import {
 import { managedTestDatabaseUrl, managedTestDatabaseWorkerUrl } from "./lib/test-db-lifecycle";
 
 function run(
-  repoRoot: string,
+  command: string,
   args: string[],
+  repoRoot: string,
   databaseUrl: string,
   extraEnv: NodeJS.ProcessEnv = {},
 ): Promise<number> {
   return new Promise((resolve, reject) => {
-    const child = spawn("pnpm", args, {
+    const child = spawn(command, args, {
       cwd: repoRoot,
       env: {
         ...process.env,
@@ -35,7 +35,7 @@ function run(
     });
     child.once("error", reject);
     child.once("exit", (code, signal) => {
-      if (signal) reject(new Error(`pnpm ${args.join(" ")} exited on ${signal}`));
+      if (signal) reject(new Error(`${command} ${args.join(" ")} exited on ${signal}`));
       else resolve(code ?? 1);
     });
   });
@@ -67,12 +67,17 @@ async function main(): Promise<void> {
     if (testArgs[0] === "--") testArgs.shift();
   }
   const ci = !local && isCiRunnerPostgres(databaseUrl);
-  const workerCount = Number(process.env.DB_TEST_WORKERS ?? (local ? "4" : ci ? "3" : "1"));
-  if (!Number.isInteger(workerCount) || workerCount < 1 || workerCount > 8) {
+  const configuredWorkers = Number(process.env.DB_TEST_WORKERS ?? (local ? "4" : ci ? "3" : "1"));
+  if (!Number.isInteger(configuredWorkers) || configuredWorkers < 1 || configuredWorkers > 8) {
     throw new Error(
       "DB_TEST_WORKERS must be an integer from 1 to 8 (shared Postgres connection budget).",
     );
   }
+  const explicitTestFiles = testArgs.filter((arg) => /\.test\.[cm]?[jt]sx?$/.test(arg));
+  const workerCount =
+    !allSuites && explicitTestFiles.length > 0
+      ? Math.min(configuredWorkers, explicitTestFiles.length)
+      : configuredWorkers;
   const workerDatabaseUrls =
     local || ci
       ? Array.from({ length: workerCount }, (_, index) =>
@@ -85,8 +90,9 @@ async function main(): Promise<void> {
       const { targetDb } = await ensureDatabaseForUrl(databaseUrl);
       console.log(`DB tests: created owned database ${targetDb}.`);
       const migrationExit = await run(
+        process.execPath,
+        ["--import", "tsx", "tools/dev/migrate-db.ts", "--managed-test-database"],
         repoRoot,
-        ["exec", "bun", "tools/dev/migrate-db.ts", "--managed-test-database"],
         databaseUrl,
       );
       if (migrationExit !== 0)
@@ -107,10 +113,8 @@ async function main(): Promise<void> {
     }
 
     const testExit = await run(
-      repoRoot,
+      join(repoRoot, "node_modules/.bin/vitest"),
       [
-        "exec",
-        "vitest",
         "run",
         "--config",
         allSuites ? "vitest.config.mts" : "apps/server/vitest.db.config.ts",
@@ -120,6 +124,7 @@ async function main(): Promise<void> {
           : ["--reporter=default"]),
         `--reporter=${join(repoRoot, "tools/ci/db-test-reporter.ts")}`,
       ],
+      repoRoot,
       databaseUrl,
       workerDatabaseUrls.length > 0
         ? {

@@ -9,6 +9,9 @@ For an external dependency, use `requires-env` listing its environment names.
 Without them `--all` skips the probe and a named run fails with setup instructions.
 Pass arguments after `--` to a single named probe, for example
 `pnpm test:probes block-changes-fuzz -- --seed 85`. Each probe has a five-minute timeout.
+Headless probes run concurrently (pool sized from `os.availableParallelism()`, with
+`two-editors` split across seed ranges when invoked without arguments and output
+buffered per probe); stack probes run serially against the checkout's mock stack.
 
 Keep setup fixtures in [`./mf seed`](../mf/fixtures), not in prose. Browser checks
 are indexed in [QA checks](../../docs/qa/README.md). Use scratch databases for

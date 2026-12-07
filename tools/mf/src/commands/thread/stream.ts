@@ -1,3 +1,4 @@
+import type { Clock } from "../../core/clock";
 import type { Output } from "../../core/output";
 import type { Session } from "../../core/session";
 import { type CliEvent, RunEventMapper, renderEventLine } from "./events-map";
@@ -13,6 +14,7 @@ export type FollowOptions = {
   threadId: string;
   lastSeq: string;
   deadlineAt: number;
+  clock?: Clock;
   out: Output;
   full: boolean;
   textStream: "out" | "err";
@@ -31,8 +33,8 @@ export function recordEvent(
 }
 
 export async function followThread(options: FollowOptions): Promise<FollowResult> {
-  const transport = createThreadClient(options.session);
-  const subscription = subscribeThread(transport, options.threadId, options.lastSeq);
+  const transport = createThreadClient(options.session, options.clock);
+  const subscription = subscribeThread(transport, options.threadId, options.lastSeq, options.clock);
   const mapper = new RunEventMapper();
   let lastSeq = options.lastSeq;
   let truncated = false;
