@@ -88,6 +88,8 @@ function AuthorAvatar({ isAi, initials }: { isAi: boolean; initials: string }) {
 
 // Lines a row's text up with its author's name, past the avatar.
 const ROW_INDENT = "pl-[1.875rem]";
+// Shifts a bordered block (like a quote) to the same line without clobbering its inner `pl-*`.
+const ROW_OFFSET = "ml-[1.875rem]";
 
 function fallbackInitials(name: string): string {
   return name.trim()[0]?.toUpperCase() ?? "?";
@@ -352,24 +354,14 @@ export function CommentCard({
           {threadSteps([
             <div key="root" className="flex flex-col gap-1.5">
               {quote ? (
-                <div
-                  className={cn(
-                    "border-l-2 border-border pl-2.5 text-muted-foreground",
-                    compact && ROW_INDENT,
-                  )}
-                >
-                  {quoteLabel ? (
-                    <div className="mb-0.5 text-[11px] text-muted-foreground/80">{quoteLabel}</div>
-                  ) : null}
-                  <blockquote
-                    className={cn(
-                      "whitespace-pre-line italic",
-                      compact ? "line-clamp-3 text-xs" : "text-sm",
-                    )}
-                  >
-                    “{quote}”
-                  </blockquote>
-                </div>
+                <CommentQuote
+                  quote={quote}
+                  label={quoteLabel}
+                  compact
+                  collapsed={collapsed}
+                  onMore={expandBody}
+                  className={ROW_OFFSET}
+                />
               ) : null}
               <CommentBody
                 text={body}
@@ -396,12 +388,7 @@ export function CommentCard({
       ) : (
         <>
           {quote ? (
-            <div className="border-l-2 border-border pl-2.5 text-muted-foreground">
-              {quoteLabel ? (
-                <div className="mb-0.5 text-[11px] text-muted-foreground/80">{quoteLabel}</div>
-              ) : null}
-              <blockquote className="whitespace-pre-line text-sm italic">“{quote}”</blockquote>
-            </div>
+            <CommentQuote quote={quote} label={quoteLabel} compact={false} collapsed={false} />
           ) : null}
           <CommentBody
             text={body}
@@ -421,6 +408,63 @@ export function CommentCard({
         </>
       )}
     </article>
+  );
+}
+
+function CommentQuote({
+  quote,
+  label,
+  compact,
+  collapsed,
+  onMore,
+  className,
+}: {
+  quote: string;
+  label?: string;
+  compact: boolean;
+  collapsed: boolean;
+  onMore?: () => void;
+  className?: string;
+}) {
+  const ref = useRef<HTMLQuoteElement | null>(null);
+  const [overflows, setOverflows] = useState(false);
+
+  useLayoutEffect(() => {
+    const element = ref.current;
+    if (!element || !collapsed) {
+      setOverflows(false);
+      return;
+    }
+    const measure = () => setOverflows(element.scrollHeight > element.clientHeight + 1);
+    const observer = new ResizeObserver(measure);
+    observer.observe(element);
+    measure();
+    return () => observer.disconnect();
+  }, [collapsed, quote]);
+
+  return (
+    <div className={cn("border-l-2 border-border pl-2.5 text-muted-foreground", className)}>
+      {label ? <div className="mb-0.5 text-[11px] text-muted-foreground/80">{label}</div> : null}
+      <blockquote
+        ref={ref}
+        className={cn(
+          "whitespace-pre-line italic",
+          compact ? "text-xs" : "text-sm",
+          collapsed && "line-clamp-3",
+        )}
+      >
+        “{quote}”
+      </blockquote>
+      {collapsed && overflows && onMore ? (
+        <button
+          type="button"
+          onClick={onMore}
+          className="mt-0.5 text-xs text-muted-foreground transition-colors hover:text-foreground"
+        >
+          <Trans>more</Trans>
+        </button>
+      ) : null}
+    </div>
   );
 }
 
