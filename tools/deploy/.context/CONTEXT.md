@@ -11,8 +11,9 @@ Use the [runbook](../../../docs/deploy/runbook.md) to set up services and
 
 - Railway service settings include Dockerfile, draining, volume and the
   migration command. They are not applied by this repository.
-- Staging routinely runs mixed releases across unchanged services, so smoke
-  each origin against its own expected release. Smoke both the app redirect and
+- A push to `main` deploys only the services whose inputs changed, so staging
+  routinely runs mixed releases: smoke each origin against its own expected
+  release. Smoke both the app redirect and
   Pages HTML with Access credentials, and check anonymous requests cannot reach
   either. Health has a deliberate Access exception.
 - A build can read files outside its workspace project (`vite.config.ts` and

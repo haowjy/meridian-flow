@@ -27,7 +27,7 @@ flowchart LR
 
 Editor chrome and its surfaces over `core/editor`.
 
-The pane (`features/project`) owns the identity bar because identity chrome is pane-wide (outside the editor's prose column) and owns tree placement.
+The pane (`features/project`) owns the [identity bar](../../apps/app/src/features/project/context/.context/document-identity-bar.md), not the editor.
 
 - Kind: feature
 - Paths: `apps/app/src/features/editor`

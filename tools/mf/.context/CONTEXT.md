@@ -27,8 +27,8 @@ server behavior.
   Admission-only success is not reply success.
 - A tree mutation is proven by a second synced list seeing every record
   admitted, not by a transport ack. A new document can exist empty between
-  its tree create and room write. On `put --overwrite`, report the prior ID and
-  any failure after deletion. Draft
+  its tree create and room write. `put --overwrite` deletes and creates a new
+  identity, so report the prior ID and any failure after deletion. Draft
   reads use the same fork as the editor, including over absent Live.
 - Mount aliases name the target list rather than another root in the local
   list. Through-mount read-only grants permit copying but not editing.

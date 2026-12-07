@@ -16,8 +16,8 @@ Draft, item, command and presented address are four different things; never pass
 - A list reports current reviewable work, not completed receipts. A tree-only
   item may be pending for review without a differing text fork.
 - A not-yet-stored draft lists as empty so the browser can use a minted ID
-  immediately; the draft row must exist before pressing it so the server can
-  lock its lists and store the command outcome.
+  immediately. Store the draft before pressing it: a press only acts on stored
+  drafts, so pressing an unstored one changes nothing.
 - A draft can span accessible Space lists; a reader may scope to one list.
 
 ## Commands
