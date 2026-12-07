@@ -33,7 +33,7 @@ jobs:
       - uses: pnpm/action-setup@v6
       - uses: actions/setup-node@v7
         with:
-          node-version: 26.13.1
+          node-version-file: package.json
           cache: pnpm
       - run: pnpm install --frozen-lockfile
       - run: node tools/ci/run-check-group.mjs static
@@ -47,7 +47,7 @@ jobs:
       - uses: pnpm/action-setup@v6
       - uses: actions/setup-node@v7
         with:
-          node-version: 26.13.1
+          node-version-file: package.json
           cache: pnpm
       - run: pnpm install --frozen-lockfile
       # Keep TypeScript incremental caches local to this runner; do not restore them across CI runs.
@@ -69,7 +69,7 @@ jobs:
       - uses: pnpm/action-setup@v6
       - uses: actions/setup-node@v7
         with:
-          node-version: 26.13.1
+          node-version-file: package.json
           cache: pnpm
       - run: pnpm install --frozen-lockfile
       - run: node tools/ci/run-check-group.mjs test --shard=1/2
@@ -90,7 +90,7 @@ jobs:
       - uses: pnpm/action-setup@v6
       - uses: actions/setup-node@v7
         with:
-          node-version: 26.13.1
+          node-version-file: package.json
           cache: pnpm
       - run: pnpm install --frozen-lockfile
       - run: node tools/ci/run-check-group.mjs test --shard=2/2
@@ -106,7 +106,7 @@ jobs:
       - uses: pnpm/action-setup@v6
       - uses: actions/setup-node@v7
         with:
-          node-version: 26.13.1
+          node-version-file: package.json
           cache: pnpm
       - run: pnpm install --frozen-lockfile
       - run: pnpm test packages/project-tree/src/property.test.ts
@@ -145,7 +145,7 @@ jobs:
       - uses: pnpm/action-setup@v6
       - uses: actions/setup-node@v7
         with:
-          node-version: 26.13.1
+          node-version-file: package.json
           cache: pnpm
       - run: pnpm install --frozen-lockfile
       - run: pnpm --filter @meridian/database exec drizzle-kit check
@@ -169,7 +169,7 @@ jobs:
       - uses: pnpm/action-setup@v6
       - uses: actions/setup-node@v7
         with:
-          node-version: 26.13.1
+          node-version-file: package.json
           cache: pnpm
       - run: pnpm install --frozen-lockfile
       - name: Create throwaway database
@@ -193,7 +193,7 @@ jobs:
       - uses: pnpm/action-setup@v6
       - uses: actions/setup-node@v7
         with:
-          node-version: 26.13.1
+          node-version-file: package.json
           cache: pnpm
       - run: pnpm install --frozen-lockfile
       # Manual dispatch runs the headless and opt-in probes that do not require a running dev stack.
@@ -212,7 +212,7 @@ jobs:
       - uses: pnpm/action-setup@v6
       - uses: actions/setup-node@v7
         with:
-          node-version: 26.13.1
+          node-version-file: package.json
           cache: pnpm
       - run: pnpm install --frozen-lockfile
       # Boots the app dev server and asserts the exact public route contract —
@@ -234,7 +234,7 @@ jobs:
       - uses: pnpm/action-setup@v6
       - uses: actions/setup-node@v7
         with:
-          node-version: 26.13.1
+          node-version-file: package.json
           cache: pnpm
       - run: pnpm install --frozen-lockfile
       # Builds .output, passes structurally valid fake production config through

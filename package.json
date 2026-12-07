@@ -3,6 +3,9 @@
   "private": true,
   "type": "module",
   "packageManager": "pnpm@12.26.0",
+  "engines": {
+    "node": ">=26.14.0 <27"
+  },
   "scripts": {
     "bootstrap": "node --import tsx tools/dev/bootstrap.ts",
     "changelog": "node tools/ci/build-changelog.mjs",
