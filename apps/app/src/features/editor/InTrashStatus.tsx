@@ -35,7 +35,7 @@ function Pill({
 }) {
   return (
     <div
-      className="pointer-events-auto -mr-1.5 inline-flex items-center gap-2 font-medium text-foreground"
+      className="pointer-events-auto inline-flex items-center gap-2 font-medium text-foreground"
       role="status"
       data-in-trash
     >
