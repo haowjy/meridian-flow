@@ -8,8 +8,7 @@ Terms: [Flow glossary](../../../.context/glossary.md) and [product vocabulary](h
 - [delivery and settlement](../src/driver.ts)
 - [journal contract](../src/memory-journal.ts)
 
-One `CommandRecord` in the account's journal ([`types.ts`](../src/types.ts)). A screen reads three states; the
-record has `sent` and `observed` besides.
+One `CommandRecord` in the account's journal ([`types.ts`](../src/types.ts)).
 
 ```mermaid
 stateDiagram-v2
@@ -29,10 +28,9 @@ stateDiagram-v2
 
 - **Saved before it is shown.** `submit` resolves when the append commits; the domain projects
   then. `seq` comes from commit order, so no record is ordered ahead of an earlier commit.
-- **One tab delivers.** The tab holding the Web Lock `meridian:commands:<account>` sends every
-  record of the account. It lets go on `pagehide` and freeze and asks again on `pageshow` and
-  resume. A `wrong_account` or 401 pauses the account and releases the lock until a tab shows
-  again.
+- **One tab delivers.** Only one tab delivers an account's records, and it must give up the lock
+  when frozen or hidden for good. A `wrong_account` or 401 pauses the account and releases the
+  lock until a tab shows again.
 - **Lanes.** Only the earliest `sending` record of a lane is sent; a record with several lanes
   waits to head all of them. A `done` or `never` record releases its lane, except a `never` of
   a kind with `holdsLane`, which keeps its lanes closed until it is retried (same place) or
@@ -44,16 +42,13 @@ stateDiagram-v2
 - **Ready before the first send.** A kind can wait for a prerequisite in `ready`. A result of
   `false` ends the record `never` without sending. Losing the delivery lock aborts the wait but
   leaves the record for the next delivery owner. A sent record never runs the prerequisite again.
-- **A lost answer is resent under the same `sendId`** with backoff (1 s doubling to 30 s); a 500
-  is resent slowly (30 s to 5 min) and logged. After a reload a `sent` record is looked up
-  (`GET /api/commands/:id`) before it is sent again.
-- **Any other 4xx calls `resolve`**, which answers what an earlier attempt did, or stores `never`.
-  If `resolve` itself answers 400 (a body the server cannot parse; a 409 is a reused id, which a reload does not fix), the server cannot read what this code sends: the driver
-  tells the app (`unreadable`), which treats the tab as stale, and the record keeps its slow
-  retry until the reload.
-- **The app can hold delivery** (`held`): while a reload is on its way no request leaves and
-  records wait in the journal; the reloaded tab sends them. A request already out finishes
-  (`delivering` tells the app when none is).
+- **A sent request replays byte for byte under the same `sendId`.** After a reload, look up a
+  `sent` record before sending it again; only the server's stored outcome settles a non-retryable
+  4xx. If `resolve` itself answers 400 (a body the server cannot parse; a 409 is a reused id,
+  which a reload does not fix), tell the app (`unreadable`) so the stale tab reloads while the
+  record keeps retrying.
+- **The app can hold delivery** (`held`) while a reload is on its way so in-flight requests finish
+  and queued records wait for the reloaded tab.
 - **Retention is by obligation.** A `done` record stays until a domain read observes it, then a
   minute so other tabs react; a `never` stays until dismissed or retried.
 - **Every tab runs `onSettled` once per record it sees settle**, so it must be safe to run twice.
@@ -61,8 +56,7 @@ stateDiagram-v2
   data again per record makes that many requests on each load. A record settled before the tab
   opened is in every read the tab starts, but not in route data the server read first: judge a
   record against when the read began (`refreshWorksSnapshotSince`, `observeWorksReads`).
-- **Not sent yet.** `notSent` is true while a record has been unanswered for 10 s, or the
-  browser is offline with one waiting. It is the app's only marker of an unsent change.
+- **Not sent yet.** `notSent` is the app's only marker of an unsent change.
 - Observe a result only after every affected cached read has caught up. A
   stale cached title or override can otherwise reappear when a writer opens it.
 - A Work created before its project settles also queues on that project's
@@ -73,8 +67,7 @@ stateDiagram-v2
   Work will restore it later, not that a chat is already present. Rename and
   pin still apply to a deleted chat and show when it returns. Rebuild restored
   Work context after commit; its lock order must not undo a successful restore.
-- Press and Undo lane by draft, not Work. An entry settled before tab open
-  refreshes only route reads that began before settlement.
+- Press and Undo lane by draft, not Work.
 - Copy waits for scoped source typing; an unanswered Copy retries by
   preserving its operation ID.
 

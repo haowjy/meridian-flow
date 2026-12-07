@@ -1,6 +1,6 @@
 # App: shared
 
-Small shared parts. Chat messages, the text viewer and the model-request inspector render their text through `rich-content` (1), which turns it into a document with the markup codec (2) and draws it with `components` (3). `lib` holds common helpers and `hooks` the small React hooks. Back to the [app](app.md).
+Small shared parts. Back to the [app](app.md).
 
 ```mermaid
 flowchart LR

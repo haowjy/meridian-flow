@@ -1,20 +1,10 @@
 # thread-client state machines
 
-## Start here
-
-- [socket lifetime](../src/socket/socket-lifecycle.ts)
-- [subscription catch-up](../src/socket/ws-thread-subscription.ts)
-- [Stop and hand-back](../src/hand-back/operation.ts)
-- [run projection](../src/run-state/run-state-view.ts)
-- [message references](../src/message/occurrences.ts)
-
-Used by the app and `./mf`. See [shared contracts](CONTEXT.md).
+Used by the app and `./mf`. See [shared contracts](CONTEXT.md) for entry points and run-state rules.
 
 ## Thread socket
 
-One shared WebSocket and its protocol handshake (`SocketLifecycleController` in
-[`src/socket/socket-lifecycle.ts`](../src/socket/socket-lifecycle.ts)). It keeps a private phase and publishes a `ConnectionState`
-([`src/socket/thread-transport.ts`](../src/socket/thread-transport.ts)) to subscribers.
+One shared WebSocket and its protocol handshake.
 
 ```mermaid
 stateDiagram-v2
@@ -42,10 +32,7 @@ The pattern, and its other instances:
 
 ## Thread subscription
 
-One thread's subscription on that socket (`ThreadSubscription` in
-[`src/socket/ws-thread-subscription.ts`](../src/socket/ws-thread-subscription.ts)). There is no status field: the state is the
-combination of `lease`, `request`, `retry.timer` and `unavailable` (the failure that makes a
-subscription unavailable rather than waiting).
+One thread's subscription on that socket.
 
 ```mermaid
 stateDiagram-v2
@@ -112,10 +99,3 @@ confirmed cancellation with the execution still named by the shared record.
 
 The pattern:
 [a command that may have landed](../../../.context/state-machines/command-that-may-have-landed.md).
-
-## Run state
-
-`RunStateView` ([`src/run-state/run-state-view.ts`](../src/run-state/run-state-view.ts)) has no status of its own. It holds the newest
-server record and the local intents not yet covered by it: a record replaces the held one only
-when its version is newer. The server's answer to an intent names a version, and the intent
-is retired when a record arrives at that version or later.

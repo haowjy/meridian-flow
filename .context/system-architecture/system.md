@@ -1,9 +1,6 @@
 # The running system
 
-What runs when a writer uses Meridian Flow. Follow the numbers for one chat message: the browser
-sends it (1), the server asks a model for a reply (2), saves the reply and the model's edits in
-Postgres (3), and streams both back (4). The other boxes show what that path depends on. Under `pnpm dev`, the app, API and database use separate local ports. The [staging workflow](../../.github/workflows/deploy-staging.yml) targets Railway and Cloudflare Pages.
-Step by step: [a message becomes an edit](flows/message-becomes-edit.md).
+What runs when a writer uses Meridian Flow.
 
 ```mermaid
 flowchart LR
@@ -113,7 +110,7 @@ Staging local disk needs a persistent volume. Providers fetch image and PDF byte
 
 Model providers selected by the server catalog.
 
-No provider fallback.
+No fallback to another host, so what a charge costs never depends on which keys are deployed.
 
 - Kind: external
 - Paths: `apps/server/server/lib/gateway/registry.ts`, `apps/server/server/lib/gateway/registry-build.ts`, `apps/server/server/lib/gateway/model-catalog.json`, `apps/server/server/lib/gateway/model-data.json`, `apps/server/server/lib/gateway/models-snapshot.json`, `apps/server/scripts/models-refresh.ts`
@@ -149,7 +146,7 @@ The local ledger is the balance authority; never ask Stripe for balance at read 
 
 ## ci
 
-GitHub Actions: manual CI and a staging deploy on pushes to `main` once enabled.
+GitHub Actions: full CI gates the staging deploy.
 
 The staging ingress gives app and API a common origin; Pages is separate.
 

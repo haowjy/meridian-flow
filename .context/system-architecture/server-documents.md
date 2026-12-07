@@ -1,6 +1,6 @@
 # Server: documents
 
-The domains that hold a writer's text and decide who may change it. When the model writes, the call resolves the path to a document in `context` (1), asks `file-policy` whether this chat may edit it (2), writes through `collab` under that grant (3), `collab` stores the edit in the document's Loro room with the call's command (4) and pushes it to the browsers that have the document open (5). A writer opening a document connects to `collab` over `/ws/loro`; the same `file-policy` check admits the connection. Back to the [server](server.md).
+The domains that hold a writer's text and decide who may change it. Back to the [server](server.md).
 
 ```mermaid
 flowchart LR
@@ -29,19 +29,15 @@ flowchart LR
   files -->|"writes an imported tree"| context
   context -->|"copies binary bytes"| objectstore
   context -->|"records document succession on extraction"| postgres
-  note1["Every route, tool, live room and write asks file-policy before it touches a document. The built-in Critic, Continuity-checker and Reader-sim Agents may read documents but cannot edit them."]:::note
+  note1["Every route, tool, live room and write asks file-policy before it touches a document."]:::note
   note1 -.- file-policy
-  note2["Addresses like manuscript/ and .meridian/scratch/ resolve to documents here. A bare path starts at the Space root; ~/spaces/&lt;alias&gt;/ opens a mounted Space; me is the viewer’s Personal Space."]:::note
-  note2 -.- context
-  note3["The tree sits below file-policy, collab and context: it imports none of them, so the three can read it without a cycle."]:::note
-  note3 -.- tree
 ```
 
 ## collab
 
 Live documents: Loro rooms, their history, receipts and the inverses Undo applies, and the press of a Work's drafts.
 
-A model batch and receipt commit together. A tab ack can precede save: on rejoin the tab resends what the room lost. Draft reply Undo can stage an inverse without changing Live. Account config stays Live.
+Draft reply Undo can stage an inverse without changing Live. Account config stays Live. For save and receipt guarantees, see [cross-system invariants](../invariants.md).
 
 - Kind: domain
 - Paths: `apps/server/server/domains/collab`
@@ -50,9 +46,9 @@ A model batch and receipt commit together. A tab ack can precede save: on rejoin
 
 ## context
 
-Address parsing and formatting live in `packages/contracts/src/address.ts`. Bare paths resolve from the current Space root; `manuscript/` and `kb/` are starter folders, not mounts. Mounted Spaces use `~/spaces/<alias>/`, with `~/spaces/me/` reserved for the viewer’s Personal Space, and Scratch and chat uploads use `.meridian/scratch/` and `.meridian/uploads/`.
+Resolves document addresses and owns live Space mounts, copies, uploads and links.
 
-Mount access cannot exceed the mount mode and checks membership in both Spaces. Extract to Space commits copy, mount, succession and Trash together; resolves follow succession. Chat uploads are a read-only mount without tree nodes.
+`manuscript/` and `kb/` are starter folders, not mounts, and `me` is reserved for the viewer’s Personal Space. Mount access cannot exceed the mount mode and checks membership in both Spaces. Extract to Space commits copy, mount, succession and Trash together; resolves follow succession. Chat uploads are a read-only mount without tree nodes.
 
 - Kind: domain
 - Paths: `apps/server/server/domains/context`
@@ -61,7 +57,7 @@ Mount access cannot exceed the mount mode and checks membership in both Spaces. 
 
 ## file-policy
 
-The question every route, tool, room and write asks before touching a document.
+Read and write access checks for documents.
 
 Agent files are ordinary places: the destination grant and write mode still apply.
 

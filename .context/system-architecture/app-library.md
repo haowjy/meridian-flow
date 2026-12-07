@@ -1,6 +1,6 @@
 # App: library
 
-The screens around the workspace and the public output routes. The route mounts the Spaces list (1); the writer opens the new-Space dialog (2) and the dialog starts the create command through the client (3), showing the Space before the server answers. Import, export and Outputs authoring open from the workspace; public output links (`/o/$slugOrToken`, `/r/$token`) mount `public-outputs` directly. Back to the [app](app.md).
+The screens around the workspace, and the public output routes. Back to the [app](app.md).
 
 ```mermaid
 flowchart LR

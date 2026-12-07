@@ -14,8 +14,6 @@ The map shows exchanges; this page states the checked import boundaries.
 
 ## Package-to-app imports
 
-No package imports an app today.
-
 | from | to | rule | example file |
 |---|---|---|---|
 
@@ -79,7 +77,4 @@ a row; delete it with its import.
 | `tools/invalid-arguments.ts` | `@meridian/agent-edit` |
 | `tools/skill-tool.ts` | `@meridian/agent-edit` |
 
-`tools/document-text.ts` and `tools/invalid-arguments.ts` apply document-tool
-policies using the command vocabulary in agent-edit. They sit beside
-`tools/core-tools.ts`, which defines the document tools, and move with those
-tools when the runtime is split out.
+`tools/document-text.ts` and `tools/invalid-arguments.ts` move with `tools/core-tools.ts` when the runtime is split out.

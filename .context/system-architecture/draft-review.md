@@ -1,6 +1,6 @@
 # Drafts: Apply, Discard, Undo
 
-In Draft mode, the model works on a copy of the manuscript. The writer can put those changes into Live, discard them, or take back that decision. Undo on a model reply is a different action: it targets what that reply wrote, not the writer's Apply or Discard.
+How a Work's draft changes move into Live or are discarded and undone, alongside reply Undo; see [Apply and Discard](https://github.com/haowjy/meridian-flow-docs/blob/main/kb/wiki/collaboration/apply-and-discard.md) and [Undo](https://github.com/haowjy/meridian-flow-docs/blob/main/kb/wiki/collaboration/undo.md).
 
 - View: Request path
 

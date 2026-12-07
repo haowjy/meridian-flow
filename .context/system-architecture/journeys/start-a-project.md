@@ -1,6 +1,6 @@
 # Start a project
 
-A new writer signs in, creates a project, imports a manuscript, opens a chapter and writes.
+A new writer signs in, creates a Space, imports a manuscript, opens a chapter and writes.
 
 ## Sign in
 
@@ -19,7 +19,7 @@ Sees: The library has a starter Space and chapter.
 - Map: [server](../system.md#server), [projects](../server-workspace.md#projects), [home](../app-library.md#home)
 - Machines: [Work archive and delete](../../../apps/server/server/domains/projects/.context/state-machines.md)
 
-## Create a project
+## Create a Space
 
 Does: Creates a Space.
 
