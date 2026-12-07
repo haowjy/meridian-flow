@@ -39,8 +39,8 @@ patch as a local pick, without waiting for the name or keeping a second cursor.
 ## Live CUSTOM events
 
 [`reduce-turn-event.ts`](../../../../../../packages/thread-client/src/turns/reduce-turn-event.ts) reduces AG-UI `CUSTOM` frames by name. An unmatched name falls
-through to an opaque custom block on the streaming reply and renders "Unknown
-component", so when the server adds a CUSTOM name, add its branch and a reducer test in
+through to an opaque custom block on the streaming reply and appears as an
+undisplayable item, so when the server adds a CUSTOM name, add its reducer branch in
 the same change.
 
 ## Stop and hand-back

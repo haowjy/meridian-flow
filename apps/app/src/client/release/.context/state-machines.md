@@ -21,7 +21,7 @@ stateDiagram-v2
   update_available --> must_reload: a room refuses this client's schema (client-schema-superseded)
   current --> must_reload: the server answers a command's resolve with 400
   update_available --> must_reload: the server answers a command's resolve with 400
-  must_reload --> [*]: reload, once the writer has paused (at once after a chunk failure)
+  must_reload --> [*]: reload, once the writer has paused
 ```
 
 The server advertises compatibility; it doesn't reject an old tab. Unknown and

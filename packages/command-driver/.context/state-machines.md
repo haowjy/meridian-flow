@@ -68,9 +68,7 @@ stateDiagram-v2
 - A Work created before its project settles also queues on that project's
   lane; decide inside the journal transaction so creation cannot slip past
   the dependency. Never wait for that journal from the load that mounts it.
-- Rename, pin, delete and restore of one chat share its lane and wait on
-  unsettled chat creation. Independent overrides and lineage draft selection
-  have their own lanes.
+- Rename, pin, delete and restore of one chat share its lane and wait on unsettled chat creation. Draft selection also queues behind the Work's draft commands, so a new draft exists before a chat points at it.
 - A chat restore waits for confirmed settlement: `keptWith` means the deleted
   Work will restore it later, not that a chat is already present. Rename and
   pin still apply to a deleted chat and show when it returns. Rebuild restored

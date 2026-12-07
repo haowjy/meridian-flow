@@ -10,9 +10,9 @@ Terms: [Flow glossary](../../../../../../.context/glossary.md) and [product voca
 - [stopped reply](../TurnStoppedLine.tsx)
 
 The design is
-[Chat Thread Rhythm](https://github.com/haowjy/meridian-flow-docs/blob/main/kb/wiki/chat/transcript.md)
+[How the Chat Transcript Looks](https://github.com/haowjy/meridian-flow-docs/blob/main/kb/wiki/chat/transcript.md)
 and
-[Finished Turns Carry Actions](https://github.com/haowjy/meridian-flow-docs/blob/main/kb/wiki/chat/turns.md).
+[Only a finished reply gets the action row](https://github.com/haowjy/meridian-flow-docs/blob/main/kb/wiki/chat/turns.md).
 
 ## Spacing
 
@@ -34,8 +34,8 @@ their component-size geometry.
 
 `continuesResponse` marks the turns with no action row: the next visible turn is another
 assistant turn, the next turn is a writer turn the server stamped
-`metadata.delivery: "steer"`, or this is the latest turn while background subagents still
-run. Read the steer stamp rather than comparing timestamps.
+`metadata.delivery: "steer"`, this is the latest turn while an auto-compaction is pending,
+or background subagents still run. Read the steer stamp rather than comparing timestamps.
 
 A reply stopped before it produced anything also has no action row: there is nothing to
 copy, and Hand off is already on the writer's message above it. Fork is not available at

@@ -16,14 +16,14 @@ The organizer reveals the tree only once; see the [transaction contract](CONTEXT
 stateDiagram-v2
   [*] --> uploading: created with entries still awaiting bytes
   [*] --> organizing: created with nothing awaiting
-  uploading --> organizing: the last awaiting entry is received or skipped
-  organizing --> finished: publication commits
+  uploading --> organizing: no entry remains awaiting
+  organizing --> finished: reveal commits
   organizing --> failed: five claims without progress
   failed --> organizing: Retry
-  uploading --> cancelled: Stop, or expiry after 7 days
-  organizing --> cancelled: Stop
-  failed --> cancelled: Stop, or expiry after 7 days
-  finished --> [*]
+  uploading --> cancelled: Stop, expiry after 7 days, or project deletion
+  organizing --> cancelled: Stop or project deletion
+  failed --> cancelled: Stop, expiry after 7 days, or project deletion
+  finished --> cancelled: project deletion
   cancelled --> [*]
 ```
 

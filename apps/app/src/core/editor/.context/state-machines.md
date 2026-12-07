@@ -20,7 +20,7 @@ stateDiagram-v2
   detached --> syncing: transport attached
   syncing --> synced: connected and the server has synced
   synced --> offline: disconnected, a terminal close, or a sign-in lapse
-  syncing --> offline: disconnected, a terminal close, or a sign-in lapse
+  syncing --> offline: a terminal close or a sign-in lapse
   offline --> synced: the transport reconnects
   syncing --> detached: detachTransport
   synced --> detached: detachTransport

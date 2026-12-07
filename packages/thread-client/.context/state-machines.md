@@ -25,6 +25,10 @@ stateDiagram-v2
   connecting --> idle: close
   awaiting_connected --> idle: close, or handshake timeout
   connected --> idle: close, ping timeout, reconnectNow, teardown
+  connecting --> terminal: terminal close
+  awaiting_connected --> terminal: terminal close
+  connected --> terminal: terminal close
+  terminal --> [*]
   state "awaiting-connected" as awaiting_connected
 ```
 
@@ -52,7 +56,15 @@ stateDiagram-v2
   retrying --> requested: the retry timer fires, or the socket connects
   leased --> requested: gap frame, reconnect, or a handler joins behind the position
   leased --> waiting: connection lost
+  requested --> waiting: connection lost
+  retrying --> waiting: connection lost
   waiting --> requested: the socket connects
+  requested --> unavailable: the connection becomes unavailable
+  retrying --> unavailable: the connection becomes unavailable
+  leased --> unavailable: the connection becomes unavailable
+  waiting --> unavailable: the connection becomes unavailable
+  unavailable --> waiting: disconnect
+  unavailable --> [*]: the connection stays terminal, or the last handler leaves
   leased --> [*]: last handler leaves
   requested --> [*]: last handler leaves
 ```
@@ -63,6 +75,8 @@ stateDiagram-v2
   that was waiting. A handler that receives a live frame ahead of its replay shows the reply
   out of order.
 - Leaving stops that handler's callbacks at once, before the unsubscribe frame is sent.
+- A handler joining while disconnected waits without sending. A terminal connection failure marks
+  every subscription unavailable; disconnecting clears that failure.
 
 ## Hand-back and Stop commands
 

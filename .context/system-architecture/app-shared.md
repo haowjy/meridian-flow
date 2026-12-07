@@ -12,7 +12,7 @@ flowchart LR
   conversation["conversation<br/><small>chat</small>"]:::context
   core["core<br/><small>the editor core</small>"]:::context
   conversation -->|"1. renders a message with"| rich-content
-  rich-content -->|"2. uses the document codec bridge in"| core
+  rich-content -->|"2. takes link, image and diagram rules from"| core
   rich-content -->|"3. draws with the primitives in"| components
   hooks -->|"uses helpers from"| lib
 ```
@@ -24,7 +24,7 @@ Shared UI: primitives, link chips and notices.
 - Kind: module
 - Paths: `apps/app/src/components`, `apps/app/src/styles`
 - Docs: [app CONTEXT](../../apps/app/.context/CONTEXT.md)
-- Drift: No written dependency rule covers the app's layers, and imports run both ways between them: `client` imports `features/project` and `features/chat`, `core/editor` imports `components` and `client`, and `rich-content` imports `features/project`.
+- Drift: No written dependency rule covers the app's layers, and imports run both ways between them: `features/chat` imports `client`, `core/editor` imports `components` and `client`, and `rich-content` imports `features/project`.
 
 ## hooks
 

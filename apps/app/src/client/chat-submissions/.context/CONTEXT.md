@@ -7,8 +7,8 @@
 - [account ownership](../owner.ts)
 - [stored composer words](../composer-document.ts)
 
-- Enumeration keeps account IDs segment-safe. Lock requests are bounded so a
-  departed tab can't block takeover.
+- Enumeration keeps account IDs segment-safe. Every request made while holding a
+  submission lock times out, so a hung request can't block another tab.
 - The record is written before the first POST. For writer messages, only
   admission lookup or retirement can confirm rejection of the submission ID.
   An attempt's HTTP error, including a 429 before admission, says nothing about

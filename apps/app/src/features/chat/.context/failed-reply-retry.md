@@ -12,7 +12,7 @@ Nothing retries a failed reply in the background, so the writer retries it from 
 reply itself. Who sees a failure and for how long is in
 [Failures](https://github.com/haowjy/meridian-flow-docs/blob/main/kb/wiki/product/failures.md);
 what forgetting does is in
-[A Failed Attempt Is Forgotten](https://github.com/haowjy/meridian-flow-docs/blob/main/kb/wiki/chat/turns.md).
+[A failed reply fails once](https://github.com/haowjy/meridian-flow-docs/blob/main/kb/wiki/chat/turns.md).
 
 ## Who decides
 

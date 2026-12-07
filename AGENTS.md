@@ -65,7 +65,8 @@ shows on the thing they did. **Navigate first:** every destination change goes t
 the new screen immediately and does its work in the background. Where only the
 server can assign the address, [apps/app](apps/app/AGENTS.md) says how to wait.
 
-**Writer primitives.** A **Project** is a body of work. A **Work** is a task-scoped
+**Writer primitives.** A **Space** is a body of work; the code and API call it a
+**Project**. A **Work** is a task-scoped
 editing context in it: it groups chats, owns shared drafts, and holds `.meridian/scratch/`
 context. See [Work][work].
 

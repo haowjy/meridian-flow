@@ -56,8 +56,6 @@ The Spaces library, invite acceptance, and the new-Space entry.
 
 The dialog for creating a Space.
 
-Chat-restore Undo opens the route after journaling; the chat and its stream wait for settlement.
-
 - Kind: feature
 - Paths: `apps/app/src/features/creation`
 
@@ -131,6 +129,8 @@ The app's routes.
 ## project
 
 The workspace shell.
+
+Chat-restore Undo opens the route after journaling; the chat and its stream wait for settlement.
 
 - Kind: context
 - See: [project](app.md#project)

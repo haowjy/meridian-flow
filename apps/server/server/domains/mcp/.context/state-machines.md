@@ -14,11 +14,11 @@ stateDiagram-v2
   [*] --> no_result: added, or the address or token changed
   no_result --> connected: a check or a call is answered
   no_result --> unreachable: a check fails twice or a call cannot connect or times out
-  no_result --> needs_sign_in: a 401
+  no_result --> needs_sign_in: a 401 or unreadable saved token
   connected --> unreachable: a check fails twice or a call cannot connect or times out
-  connected --> needs_sign_in: a 401 to a check or a call
+  connected --> needs_sign_in: a 401 or unreadable saved token
   unreachable --> connected: a check or a call is answered
-  unreachable --> needs_sign_in: a 401 to a check or a call
+  unreachable --> needs_sign_in: a 401 or unreadable saved token
   needs_sign_in --> connected: a call is answered, or Try again is answered
   needs_sign_in --> unreachable: Try again fails twice or a call cannot connect or times out
 ```

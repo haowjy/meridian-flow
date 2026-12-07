@@ -19,7 +19,7 @@ flowchart LR
   draft-review -->|"5. reads the Work's draft list"| server
   editor -->|"shows review controls from"| draft-review
   editor -->|"follows links with"| links
-  conversation -->|"shows Drafted-documents cards from"| draft-review
+  conversation -->|"shows draft rows, review actions and notices from"| draft-review
   editor -->|"renders with"| shared
   note1["draft-review is where the model's edits become something the writer decides on: the Work's tree changes as Changes, then Apply, Discard or Undo."]:::note
   note1 -.- draft-review

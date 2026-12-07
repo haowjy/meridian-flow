@@ -64,8 +64,8 @@ goes before a Retry's stand-in, where its turn lands (`controlSlot`). An applied
 switch's `write_mode.switched` frame carries its anchor; if the anchor isn't in the
 transcript the turn is held out and the subscriber's gap-only refresh brings both.
 
-No client path writes a write mode into a cache. Queue, cancel and `switched` events
-invalidate the Works query and project thread lists instead, and `useSwitchView`
+No write-mode switch patches a cache. Queue, cancel and `switched` events invalidate
+the Works query and project thread lists instead, and `useSwitchView`
 does the same when another tab changes the record's `write_mode` item ids.
 
 The mode chip names the mode, never the pending draft count, and folds into
@@ -76,12 +76,4 @@ waits for its draft list; loading must not read as no pending changes.
 
 `selectPagePlaceholders()` advances localStorage once per page load, and re-renders
 don't consume another entry. `useSyncExternalStore` supplies a stable first
-descriptor during SSR.
-
-The Chat landing and chat detail keep different radius and input-height geometry
-because the landing entry is not the chat footer. Don't flatten them for shared
-code, or add a landing-only shadow.
-
-The base `Textarea` applies `field-sizing-content`, but Composer's JavaScript resize
-loop needs `field-sizing: fixed`. Keep that override inline: Tailwind merge doesn't
-reliably deduplicate `field-sizing-*`.
+  descriptor during SSR.

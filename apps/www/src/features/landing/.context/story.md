@@ -14,10 +14,10 @@ fictional serial, *The Long Reckoning*, in a drawing of the app. This page is th
 story's canon and the choices its effect depends on. Read it before changing any of the
 page's story copy.
 
-[`story.ts`](../story.ts) holds every word the page shows: the four character
+[`story.ts`](../story.ts) holds the story data and many of the page's copy: the four character
 pages with their Writer's notes, the world and place pages, the Prologue lines,
 the card's question, the System boxes, the end screen and the section
-headings. Facts in it are canon. [`prologue.md`](prologue.md) is the Prologue the page excerpts. Where
+headings. `LandingPage.tsx` and `ProductPlaceholder.tsx` also contain page copy. Facts in it are canon. [`prologue.md`](prologue.md) is the Prologue the page excerpts. Where
 the two differ, [`story.ts`](../story.ts) is what ships; bring the prose in line.
 
 ## Premise
@@ -108,10 +108,9 @@ means nothing there.
 Read [the timeline](../timeline.ts) for beats and keep the fork unresolved until
 the visitor's pick. All four must char to the same silhouette in the fight,
 or the visitor will see a survivor before choosing. Skipping may assign any of
-the four; never mark a recommended choice. Don't count loops or preview deaths
-with Alive labels: the setup should make readers care about the people, not
-announce the mechanism. The death box is part of the story, not a tutorial
-completion cue or a headline.
+the four; never mark a recommended choice. The product preview uses Alive labels
+for unpicked cards; don't treat those labels as the visitor's chosen survivor.
+The death box is part of the story, not a tutorial completion cue or a headline.
 
 The Knowledge Base follows the real folder tree, with World containing Places.
 The Writer's notes hold each character's secrets; no separate Spoilers or

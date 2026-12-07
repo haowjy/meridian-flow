@@ -19,7 +19,7 @@ flowchart LR
   project -->|"shows the chat beside the document"| chat
   project -->|"shows Agent files' verdicts and Save with"| agents
   chat -->|"renders Markdown with"| shared
-  chat -->|"shows Drafted-documents cards from"| documents
+  chat -->|"shows draft rows, review actions and notices from"| documents
 ```
 
 ## chat
