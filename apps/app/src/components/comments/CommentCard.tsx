@@ -43,6 +43,7 @@ export type CommentCardProps = {
   subtitle?: string | null;
   status: "open" | "resolved";
   quote?: string | null;
+  quoteLabel?: string;
   body: string;
   replies?: readonly CommentCardReply[];
   active?: boolean;
@@ -103,6 +104,7 @@ export function CommentCard({
   subtitle,
   status,
   quote,
+  quoteLabel,
   body,
   replies = [],
   active = false,
@@ -350,15 +352,24 @@ export function CommentCard({
           {threadSteps([
             <div key="root" className="flex flex-col gap-1.5">
               {quote ? (
-                <blockquote
+                <div
                   className={cn(
-                    "border-l-2 border-border pl-2.5 italic text-muted-foreground",
-                    compact ? "line-clamp-2 text-xs" : "text-sm",
+                    "border-l-2 border-border pl-2.5 text-muted-foreground",
                     compact && ROW_INDENT,
                   )}
                 >
-                  “{quote}”
-                </blockquote>
+                  {quoteLabel ? (
+                    <div className="mb-0.5 text-[11px] text-muted-foreground/80">{quoteLabel}</div>
+                  ) : null}
+                  <blockquote
+                    className={cn(
+                      "whitespace-pre-line italic",
+                      compact ? "line-clamp-3 text-xs" : "text-sm",
+                    )}
+                  >
+                    “{quote}”
+                  </blockquote>
+                </div>
               ) : null}
               <CommentBody
                 text={body}
@@ -385,15 +396,12 @@ export function CommentCard({
       ) : (
         <>
           {quote ? (
-            <blockquote
-              className={cn(
-                "border-l-2 border-border pl-2.5 italic text-muted-foreground",
-                compact ? "line-clamp-2 text-xs" : "text-sm",
-                compact && ROW_INDENT,
-              )}
-            >
-              “{quote}”
-            </blockquote>
+            <div className="border-l-2 border-border pl-2.5 text-muted-foreground">
+              {quoteLabel ? (
+                <div className="mb-0.5 text-[11px] text-muted-foreground/80">{quoteLabel}</div>
+              ) : null}
+              <blockquote className="whitespace-pre-line text-sm italic">“{quote}”</blockquote>
+            </div>
           ) : null}
           <CommentBody
             text={body}

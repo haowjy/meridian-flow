@@ -41,6 +41,7 @@ type CommentThreadCardProps = {
   canComment: boolean;
   active?: boolean;
   showQuote?: boolean;
+  quoteLabel?: string;
   layout?: CommentCardLayout;
   onSelect?: () => void;
   onMouseEnter?: () => void;
@@ -110,6 +111,7 @@ export function CommentThreadCard({
   canComment,
   active = false,
   showQuote = false,
+  quoteLabel,
   layout = "margin",
   onSelect,
   onMouseEnter,
@@ -191,6 +193,7 @@ export function CommentThreadCard({
       createdAt={item.created}
       status={item.status}
       quote={showQuote ? item.quote : null}
+      quoteLabel={showQuote ? quoteLabel : undefined}
       body={item.body}
       replies={replies}
       active={active}

@@ -1,10 +1,11 @@
 /**
  * The editor's prose column — ONE geometry, owned here.
  *
- * Every editor surface (tracked and temp) shares a centered 48rem column when
- * no comment margin is active. The document toolbar row spans the full pane width
- * (every tab in a pane has the same width, so nothing shifts between tabs); notices,
- * document properties, and lead content align to the prose column via `editorColumnChrome`.
+ * Every editor surface (tracked and temp) shares a centered 43.75rem (700px)
+ * prose column when no comment margin is active. The document toolbar row spans
+ * the full pane width (every tab in a pane has the same width, so nothing shifts
+ * between tabs); notices, document properties, and lead content align to the
+ * prose column via `editorColumnChrome`.
  *
  * The ProseMirror node spans the whole canvas, so every press, sweep and drag
  * in the pane is inside `view.dom`. Its own padding is the whole margin: the
@@ -22,9 +23,12 @@
  * - `open`: the prose stays centered whenever the trailing space already fits
  *   `--comment-reserve` (`clamp(9.5rem, 38cqi, 19rem)`, reaching the full
  *   `19rem` = 32px gap + 256px card + 16px pad at `COMMENT_MARGIN_FIT_WIDTH` /
- *   800px). Only when the centered trailing space falls short does the prose
- *   shift left by that shortfall (stopping at the 3rem leading gutter, then
- *   narrowing smoothly with zero overlap).
+ *   800px). On wider panes where centered prose leaves extra trailing space,
+ *   cards expand up to `COMMENT_COLUMN_MAX_WIDTH` (360px) into that unused
+ *   space without shifting the prose off-center. Only when the centered
+ *   trailing space falls short does the prose shift left by that shortfall
+ *   (stopping at the 3rem leading gutter, then narrowing smoothly with zero
+ *   overlap).
  * - `folded`: the margin collapses to a thin strip of passage markers beside
  *   the prose, and the prose takes the width back (at `< @2xl`, trailing bumps
  *   from 32px to 40px so markers sit clear of the text without overflowing).
@@ -61,6 +65,7 @@ import { cn } from "@/lib/utils";
 export type CommentMarginState = "none" | "folded" | "open";
 
 export const COMMENT_COLUMN_WIDTH = 256;
+export const COMMENT_COLUMN_MAX_WIDTH = 360;
 export const COMMENT_COLUMN_GAP = 32;
 export const COMMENT_COLUMN_RIGHT_PAD = 16;
 const COMMENT_MIN_PROSE_WIDTH = 448;
@@ -78,7 +83,10 @@ const COMMENT_NARROW_RESERVE_MIN = 152;
 const COMMENT_NARROW_RESERVE_MAX =
   COMMENT_COLUMN_GAP + COMMENT_COLUMN_WIDTH + COMMENT_COLUMN_RIGHT_PAD;
 
-export function commentColumnMetrics(paneWidth: number): {
+export function commentColumnMetrics(
+  paneWidth: number,
+  gutterRight = 0,
+): {
   gap: number;
   width: number;
   rightPad: number;
@@ -92,9 +100,13 @@ export function commentColumnMetrics(paneWidth: number): {
     const width = Math.min(COMMENT_COLUMN_WIDTH, Math.max(136, reserve - gap - rightPad));
     return { gap, width, rightPad };
   }
+  const available =
+    paneWidth > 0 && gutterRight > 0
+      ? Math.floor(paneWidth - gutterRight - COMMENT_COLUMN_GAP - COMMENT_COLUMN_RIGHT_PAD)
+      : COMMENT_COLUMN_WIDTH;
   return {
     gap: COMMENT_COLUMN_GAP,
-    width: COMMENT_COLUMN_WIDTH,
+    width: Math.max(COMMENT_COLUMN_WIDTH, Math.min(COMMENT_COLUMN_MAX_WIDTH, available)),
     rightPad: COMMENT_COLUMN_RIGHT_PAD,
   };
 }
@@ -109,7 +121,7 @@ export const editorColumnChrome =
  */
 export const editorProseHorizontalInset = cn(
   "[--prose-lead:3rem] [--prose-trail:2rem] @2xl:[--prose-lead:3.5rem] @2xl:[--prose-trail:3.5rem] @3xl:[--prose-lead:4rem] @3xl:[--prose-trail:4rem]",
-  "[--prose-max:min(48rem,calc(76ch-5rem))]",
+  "[--prose-max:43.75rem]",
   "[[data-comments-margin=folded]_&]:[--prose-trail:2.5rem] @2xl:[[data-comments-margin=folded]_&]:[--prose-trail:3.5rem] @3xl:[[data-comments-margin=folded]_&]:[--prose-trail:4rem]",
   "pl-[max(var(--prose-lead),calc((100%-var(--prose-max))/2))]",
   "pr-[max(var(--prose-trail),calc((100%-var(--prose-max))/2))]",

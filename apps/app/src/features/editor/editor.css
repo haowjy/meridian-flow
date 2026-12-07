@@ -454,6 +454,62 @@
   border-radius: var(--radius-sm);
 }
 
+/* Keep link chips on their own opaque paper surface and edge above comment highlights. */
+.meridian-editor
+  .ProseMirror
+  :is(span[data-comment-id][data-comment-state="open"], .meridian-comment-draft)
+  [data-link-chip] {
+  background-color: color-mix(in oklab, var(--color-foreground) 5%, var(--color-paper));
+  box-shadow: 0 2px 0 0 color-mix(in oklch, var(--color-comment-bg-active) 65%, transparent);
+}
+
+.meridian-editor
+  .ProseMirror
+  :is(span[data-comment-id][data-comment-state="open"], .meridian-comment-draft)
+  [data-link-chip="filled"]:not([data-link-upload="failed"]) {
+  border-color: var(--color-border-subtle);
+}
+
+.meridian-editor
+  .ProseMirror
+  :is(
+    span[data-comment-id][data-comment-state="open"]:is(
+      [data-comment-active="true"],
+      [data-comment-hovered="true"]
+    ),
+    .meridian-comment-draft
+  )
+  [data-link-chip] {
+  box-shadow: 0 2px 0 0 var(--color-comment-bg-active);
+}
+
+.meridian-editor
+  .ProseMirror
+  :is(span[data-comment-id][data-comment-state="open"], .meridian-comment-draft)
+  [data-link-chip="dashed"] {
+  background-color: var(--color-paper);
+}
+
+.meridian-editor
+  .ProseMirror
+  :is(span[data-comment-id][data-comment-state="open"], .meridian-comment-draft)
+  :is([data-link-chip][role="link"], [data-link-chip][aria-haspopup="menu"], a[data-link-chip]):not(
+    [aria-disabled="true"]
+  ):hover {
+  background-color: color-mix(in oklab, var(--color-foreground) 10%, var(--color-paper));
+}
+
+.meridian-editor
+  .ProseMirror
+  :is(span[data-comment-id][data-comment-state="open"], .meridian-comment-draft)
+  :is(
+    [data-link-chip="dashed"][role="link"],
+    [data-link-chip="dashed"][aria-haspopup="menu"],
+    a[data-link-chip="dashed"]
+  ):not([aria-disabled="true"]):hover {
+  background-color: color-mix(in oklab, var(--color-foreground) 5%, var(--color-paper));
+}
+
 .meridian-collab-selection {
   background: color-mix(in oklab, var(--caret-color, var(--color-primary)) 20%, transparent);
 }

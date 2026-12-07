@@ -201,7 +201,11 @@ export function EditorCommentsLayer({
     return () => observer.disconnect();
   }, [showOpenMargin, marginCardIds]);
 
-  const { gap: columnGap, width: cardWidth, rightPad } = commentColumnMetrics(containerWidth);
+  const {
+    gap: columnGap,
+    width: cardWidth,
+    rightPad,
+  } = commentColumnMetrics(containerWidth, gutterRight);
   const marginLeft =
     containerWidth > 0
       ? Math.min(gutterRight + columnGap, Math.max(0, containerWidth - cardWidth - rightPad))
@@ -242,10 +246,8 @@ export function EditorCommentsLayer({
     showOpenMargin && connectorId
       ? (openCards.find((card) => card.id === connectorId) ?? null)
       : null;
-  const connectorTargetLeft =
-    connectorCard && activeCommentId === connectorCard.id ? marginLeft - 4 : marginLeft;
   const connectorElbowX = connectorCard
-    ? Math.min(connectorTargetLeft - 8, Math.max(connectorCard.startX, gutterRight + 4))
+    ? Math.min(marginLeft - 8, Math.max(connectorCard.startX, gutterRight + 4))
     : 0;
 
   const openCreatedComment = (commentId: string) => {
@@ -275,14 +277,14 @@ export function EditorCommentsLayer({
       className="pointer-events-none absolute inset-x-0 top-0 z-20"
       aria-label={t`Document comments`}
     >
-      {connectorCard && connectorTargetLeft > connectorCard.startX ? (
+      {connectorCard && marginLeft > connectorCard.startX ? (
         <svg
           aria-hidden
           data-comment-connector={connectorCard.id}
           className="pointer-events-none absolute inset-0 overflow-visible"
         >
           <path
-            d={`M ${connectorCard.startX} ${connectorCard.endY} L ${connectorElbowX} ${connectorCard.endY} L ${connectorTargetLeft} ${connectorCard.top + 20}`}
+            d={`M ${connectorCard.startX} ${connectorCard.endY} L ${connectorElbowX} ${connectorCard.endY} L ${marginLeft} ${connectorCard.top + 20}`}
             fill="none"
             stroke="color-mix(in oklch, var(--color-comment-bg-active) 55%, var(--color-foreground))"
             strokeWidth={1.25}
@@ -299,8 +301,8 @@ export function EditorCommentsLayer({
               data-margin-comment={commentId}
               style={{ top, left: marginLeft, width: cardWidth }}
               className={cn(
-                "pointer-events-auto absolute transition-[top,transform] duration-150 ease-out motion-reduce:transition-none",
-                activeCommentId === commentId && "-translate-x-1",
+                "pointer-events-auto absolute transition-[top] duration-150 ease-out motion-reduce:transition-none",
+                activeCommentId === commentId && "z-10",
               )}
             >
               <CommentThreadCard
@@ -373,7 +375,7 @@ export function EditorCommentsLayer({
           className={cn(
             "pointer-events-auto absolute",
             showOpenMargin
-              ? "-translate-x-1 transition-[top] duration-150 ease-out motion-reduce:transition-none"
+              ? "z-10 transition-[top] duration-150 ease-out motion-reduce:transition-none"
               : "z-30 w-72 max-w-[calc(100%-2rem)]",
           )}
         >
