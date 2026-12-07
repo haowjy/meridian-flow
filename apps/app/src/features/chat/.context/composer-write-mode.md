@@ -41,7 +41,10 @@ history after reload.
   the apply are silent.
 - One switch view host per chat per tab.
 
-An applied switch's `write_mode.switched` frame carries its anchor; if the
+A pending switch reads "queued" only while its record item is `waiting`; once
+the next run will apply it, it reads "Switched to …" and sits before a Retry's
+stand-in, where its turn lands (`controlSlot`), not at the tail. An applied
+switch's `write_mode.switched` frame carries its anchor; if the
 anchor isn't in the transcript, hold the turn out until the subscriber's gap-only
 refresh brings both.
 

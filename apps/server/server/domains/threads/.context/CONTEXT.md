@@ -78,7 +78,8 @@ turn commit. They run separately and never delay the chat.
 
 ## Conversation visibility
 
-The live tail is outside the settled cursor chain.
+Transcript pages read chronologically within an epoch whichever way they page;
+the live tail is outside the settled cursor chain.
 
 Use the active leaf, not timestamps, for the latest turn. A later turn
 doesn't rewrite an earlier terminal status; Retry may be available even

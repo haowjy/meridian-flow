@@ -78,6 +78,7 @@ stateDiagram-v2
   stopped --> [*]
 ```
 
+- `runAgentLoop` owns only seam order; Flow state (boundary drains, compaction, the overflow retry flag, reply mutations) stays in `executeLoop`'s closure, so the runtime package stays free of Flow.
 - Both `end_turn` and a first `context_overflow` return `retry` so `nextStep` handles boundary drains, eager post-reply compaction, or turn close in one place. Skipping that boundary drops queued writer messages or skips warned compaction.
 - Only a failed optional manual compaction may re-enter the loop; `LostRunError`, cancellation, and every other failure end the run.
 

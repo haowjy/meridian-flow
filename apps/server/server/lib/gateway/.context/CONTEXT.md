@@ -38,8 +38,8 @@ change, see [Shared runtime](../../../../../../AGENTS.md).
 
 ## Retry and deadlines
 
-The package owns per-attempt stall and ceiling timers (zero disables the
-corresponding timer).
+The package owns per-attempt stall and ceiling timers. `MODEL_CALL_STALL_MS` and
+`MODEL_CALL_TIMEOUT_MS` override them; zero disables the corresponding timer.
 
 ## Instrumentation
 

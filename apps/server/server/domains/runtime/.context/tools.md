@@ -70,12 +70,16 @@ Metering must not clamp a negative uncached remainder.
 ## Bash
 
 Keep one filesystem over all mounts (no `MountableFs` or sync step) so paths,
-names and access match document tools; plan writes against the read frontier
+names and access match document tools; refuse writes in place with
+`EACCES`/`EROFS` before staging; plan writes against the read frontier
 (read-only calls still emit evidence), key staged text by document so aliased
 paths share one buffer, keep `stat` off text loads (use derived `sizeBytes`),
 and hold trailing deletes if anything earlier failed unless a later step needs
 that path clear. Bash isn't a document command: its flushes are (see
 [mini-bash states](../../../lib/model-tools/.context/state-machines.md)).
+
+Stub commands answer missing programs (Python, Node, git, network and
+browser-excluded tools) in Flow's words with exit 127 so card and model match.
 
 `patches/just-bash@3.6.2.patch` fixes one thing in `dist/bundle/browser.js`, the
 only file Flow loads: `EACCES`, `EPERM` and `EROFS` on a redirect become shell
@@ -85,8 +89,10 @@ an upgrade fails `pnpm install` until it is redone.
 
 **Worker isolation.** `just-bash` blocks its thread synchronously, so any host
 must run it where it can be killed at the deadline or Stop and drop its plan
-(`mini-bash-runner.ts` uses a fresh worker on Node); keep `mini-bash-fs.ts`
-Node-free for in-process hosts.
+(`mini-bash-runner.ts` uses a fresh worker on Node). `BashRunner` is the seam: a
+host that already isolates one project (a Durable Object) can call `runMiniBash`
+in-process but then owns the deadline and Stop itself; keep `mini-bash-fs.ts`
+Node-free for it.
 
 ## Web tools
 

@@ -10,9 +10,19 @@ Terms: [Flow glossary](../../../../../../.context/glossary.md) and [product voca
 
 The sidebar Live/Draft chip applies to Space, attached Space, and Personal Space
 trees (Scratch and `~/.mars/` stay Live; see [The File Tree][file-tree] and
-[project shell](CONTEXT.md)). Losing the draft offer never changes the stored
-choice, and a document's explicit page override belongs to the document, not the
-tree.
+[project shell](CONTEXT.md)).
+
+## State
+
+- **Choice** (`live` | `draft`): per account and project in this browser tab,
+  seeded from the device. Only sidebar version commands, explicit Work picks and
+  the draft dock's Show more write it.
+- **Offered**: the picked Work's draft catalog is loaded, or the draft has
+  pending changes. No picked Work offers no draft.
+- **Showing**: Draft when offered and chosen, otherwise Live. Losing the offer
+  never changes the stored choice.
+- **Page version**: the sidebar choice is the default; a document's explicit Live
+  choice or draft pin belongs to the document, not the tree.
 
 [file-tree]: https://github.com/haowjy/meridian-flow-docs/blob/main/kb/wiki/documents/file-tree.md#one-livedraft-toggle-for-the-whole-sidebar
 
@@ -29,6 +39,8 @@ stateDiagram-v2
 
 ## Rules
 
+- Actions targeting the tree share the Work's draft view; Trash restore, Scratch
+  and account Agents stay Live.
 - A chapter returned from Live into a draft follows that draft. Otherwise its
   explicit page choice wins over the sidebar; a sidebar file open clears that
   override on commit (reload and pasted addresses don't), and a draft-specific
@@ -37,13 +49,18 @@ stateDiagram-v2
   following the tree, not pages pinned to other drafts. An explicit Work pick
   takes its current default write mode and clears unrelated pins except
   draft-only chapters; loading the saved Work or editing a chat's write mode
-  never resets the sidebar.
-- An archived or deleted Work stays picked until changed; in-flight tree
-  records still land while their source and draft survive.
+  never resets the sidebar. The page chip doesn't offer Live for a draft-only
+  chapter.
+- An archived or deleted Work stays picked until changed. Its draft and Scratch
+  stay readable but take no new edits; in-flight tree records still land while
+  their source and draft survive.
 - Copy writes the destination's shown version and reads the source's shown
   draft content with Live fallback.
-- Sidebar Undo is focus- and view-scoped ([Undo][undo]); a step with only closed
-  owners keeps its place and is passed over until an owner reopens. A delete
+- Sidebar Undo is focus- and view-scoped, not the manuscript stack ([Undo][undo]).
+  Delete has no extra Undo button, Restore from Trash doesn't enter tree history,
+  and Apply and Discard keep their own Undo in the editor and result notice. A
+  step with only closed owners keeps its place and is passed over until an owner
+  reopens. A delete
   still in force that hides nothing also rests: hide its struck-through rows and
   pass over it until it hides something again. Restore, Undo and purge end a
   delete no longer in force.

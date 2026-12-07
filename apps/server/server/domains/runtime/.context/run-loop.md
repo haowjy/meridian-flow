@@ -59,7 +59,11 @@ process that cannot drain.
 ## Shared loop and Durable Object shape
 
 Loop step transitions and runner-session rules live in
-[runtime state machines](state-machines.md#agent-loop-step).
+[runtime state machines](state-machines.md#agent-loop-step). The run's
+`RuntimeEventSink` publishes only the lease phase, because Flow settles turns
+through delivery. Every turn's `runner_kind` is `'loop'` for now, and the app
+never sends a candidate runner to swap preview, so preview never reports a
+runner change until a second runner exists.
 
 `loop/` stays free of Node APIs and `Buffer` (Biome enforces it) for a future
 Durable Object move. Two operations still cross actors and need a design before

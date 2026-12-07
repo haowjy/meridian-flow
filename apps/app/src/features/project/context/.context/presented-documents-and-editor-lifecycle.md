@@ -55,7 +55,8 @@ delete the document, and a delete can release a view without deleting its
 
 ### Multi-Work review representations
 
-Changing the sidebar Work doesn't abandon a draft-only chapter (dropping its
+A draft-only page doesn't offer Live. Changing the sidebar Work doesn't abandon a
+draft-only chapter (dropping its
 draft pin can close its tab). Use both its draft row and the Live tree to
 determine whether it exists only there: a stale review row after Apply must not
 close the live page.

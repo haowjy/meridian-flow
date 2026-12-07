@@ -23,15 +23,17 @@ any higher role the invitee already has.
 
 The starter Book, No Work and chapter commit together. Check for a live
 non-personal Space without locks on the warm path, then recheck under the
-account and new project keys before creating one; a failed seed leaves bootstrap
-for the next request. Personal Space cannot be shared or deleted and doesn't
-count as a Book.
+account and new project keys before creating one. A failed seed leaves the
+bootstrap for the next request. Deleting the last Book lets the next sign-in
+create another; the private Personal Space is provisioned with the account,
+cannot be shared or deleted, and doesn't count as a Book.
 
 ## Counts
 
-Space library counts read the owned Live tree (including Unfiled), not mounted
-Spaces or Work-only changes; word counts follow the block index, not open rooms.
-Pending draft counts across spaces are in [collab](../../collab/.context/CONTEXT.md#draft-ownership-and-views).
+Space library counts are from the owned Live tree (including Unfiled), not
+mounted Spaces or Work-only changes. Word counts follow the block index,
+not open rooms. Work catalog counts additionally cover readable attachments;
+stored shared counts cover only the Work's own Space.
 
 ## Work operations
 

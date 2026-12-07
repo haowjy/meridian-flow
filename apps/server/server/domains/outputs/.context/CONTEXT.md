@@ -36,10 +36,10 @@ code remains a document item; the asset route is for object-backed files.
 
 Run public endpoints through `publication.resolve`. Unlisted and invite
 tokens are bearer secrets, not email login. Do not leak them in referrers or
-expose author or account metadata. Comment parents must share target, release
-and item. Trust `x-meridian-client-ip` for rate limiting only outside dev, where
-locked ingress overwrites it with Cloudflare's address (preventing header
-spoofing).
+expose author or account metadata. Token label is only a fallback for a guest
+comment's blank name. Comment parents must share target, release and item.
+Trust `x-meridian-client-ip` for rate limiting only outside dev, where locked
+ingress overwrites it with Cloudflare's address so a reader can't spoof it.
 
 Treat frozen Markdown as untrusted: the asset route's sandbox CSP and
 `nosniff` don't sanitize Markdown rendered elsewhere.

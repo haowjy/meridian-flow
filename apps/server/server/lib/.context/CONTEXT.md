@@ -8,7 +8,8 @@ policy stays in the domains; routes and WebSockets adapt it.
 ## Composition
 
 Use one session registry for writer and child runs. Child invocation closes over the same
-runtime, not a second event driver.
+runtime, not a second event driver. The thread hub is in memory; the journal is
+durable.
 
 Close sockets and drain tree admissions before collab saves and frees document rooms.
 Keep PostgreSQL available until app, listener and scheduler drains finish. The Nitro
@@ -22,6 +23,10 @@ Persist typed tool answers; render separately for the model and for the writer.
 Write model-facing error copy beside the check. Shared file and context errors keep
 domain facts; distinguish a failed current Work from a failed target, and don't guess
 where the model should go next.
+
+Writer Work rebind appends its Notice in the binding transaction; the hidden
+context update follows the next writer message, and rebinding back is an
+ordinary new rebind.
 
 Binary reads decide media placement at the call. Reading extracted static text
 must not record an editable frontier.

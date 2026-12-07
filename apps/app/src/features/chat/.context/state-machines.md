@@ -27,7 +27,9 @@ stateDiagram-v2
 Don't announce a live binding projection that only confirms the optimistic pick.
 A structured refusal shows "Couldn't change Work"; an unanswered request reverts
 on the next server read. A Work move has no durable command record, retry loop
-or ordering handshake.
+or ordering handshake, and accepts the costs: a reload or disconnect while
+sending can lose it, an older read in flight can briefly show the old Work, and a
+message sent before the move lands can still use the old Work.
 
 ## Queued control
 

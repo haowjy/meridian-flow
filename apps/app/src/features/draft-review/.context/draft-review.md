@@ -15,10 +15,12 @@ Close and Escape go Back only if the entry belongs to that review, otherwise
 replace. Stepper and target changes replace, so Back doesn't visit every
 change. An inner menu, dialog or field gets Escape before the review.
 
-A pane too narrow for split view offers Inline without closing a neighboring
+Review controls replace the formatting toolbar to keep writing space, and the
+review exit stays where the entry control was. A pane too narrow for split view offers Inline without closing a neighboring
 panel; layout is a device preference, not an address. Keep old text in
 decorations so Undo and the binding see only the draft; step count and margin
-rows use the same change groups.
+rows use the same change groups. A draft-only document can be inspected per
+change but applied or discarded only as a chapter.
 
 ProseMirror reuses a widget's click handlers along with its DOM. Its key
 must include the comparison target and actions as well as drawn content,
@@ -43,7 +45,8 @@ so a draft press can't run out of order. A Work press names the drafts the
 writer saw; it doesn't send a snapshot of pending rows. The server settles
 what's pending on the selected lists when it runs.
 
-Keep affected rows hidden until a successful read after settlement (an older or
+Project in-flight and just-settled presses from the account's durable command
+journal, across tabs and reload. Keep affected rows hidden until a successful read after settlement (an older or
 failed read cannot put rows back); paragraph presses hide the change, not its
 document row, and counts use that same projection. A sidebar Changes notice
 belongs to its initiating Space and counts Trash moves from replay, not

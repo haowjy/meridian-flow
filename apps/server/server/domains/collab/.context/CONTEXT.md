@@ -48,8 +48,9 @@ text a fork still owns: a late edit can depend on it. A tab update below the cut
 the room; a model write with an unusable frontier plans from what it was shown, not an
 unrelated later read.
 
-A rendered cut and its link scope must share one `cutRevision`. Unverified
-recovery returns no revision.
+A rendered cut and its link scope must share one `cutRevision`: the room version
+covers text and structure, and the holder and link facts cover tree-only
+changes. Unverified recovery returns no revision.
 
 Capture content and location stamps **before** reading Live; certify under the owner's key
 only if both still match. Every committed Live save bumps `content_seq`, even if the room

@@ -17,7 +17,10 @@ activity is best-effort and can't gate a run.
 
 A child never gains a grant its parent lacks (it takes the intersection of the
 parent's and its own grants), and a name in the parent's retained roster always
-spawns that pinned revision rather than a newer catalog winner. Overrides select
+spawns that pinned revision rather than a newer catalog winner. Any other name
+spawns the Space's current saved winner, as a new chat would, with its own name
+graph; `subagents` decides what the prompt lists, not what may start, and the
+unnamed spawn is generic. Overrides select
 from the caller's roster without mutating it, with the child's target winning a
 duplicate name. Keep authored name resolution separate from whether the prompt
 lists the name (`mode` only decides listing).
@@ -50,10 +53,12 @@ and purge. The project key stabilizes membership across spawn and rebind.
 Plain ID order can deadlock against Stop. A Work root can have nonzero
 spawn depth if its parent moved elsewhere.
 
-Stop does not cancel background children (a foreground child follows the abort
-signal); cancelling a turn cancels subtrees spawned by that execution; Trash and
-Work delete cancel whole subtrees (Archive stops none); a child's terminal run
-cancels its subtree before releasing its claim.
+| Trigger | Scope |
+|---|---|
+| Stop or Send now with thread reach | The owner's execution and asks, not background children. A foreground child follows the abort signal. |
+| Cancel a turn | Subtrees spawned by that execution; a parked question is withdrawn. |
+| Trash a chat or delete a Work | Affected runs, asks, owed continuations and whole subtrees. Archive stops none. |
+| Child's terminal run | Its subtree before its claim is released. |
 
 [children]: https://github.com/haowjy/meridian-flow-docs/blob/main/kb/wiki/agents/conversations.md
 [stop]: https://github.com/haowjy/meridian-flow-docs/blob/main/kb/wiki/chat/composer-and-queue.md

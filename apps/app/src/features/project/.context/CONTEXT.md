@@ -25,19 +25,25 @@ and StrictMode can replay mount effects while child effects still use the
 editor. Change grid area instead; a swap animates a transform on the new
 layout, not the grid columns, which would reflow prose every frame.
 
-A deleted document's address can stay visible without a tab record. While
-pointer-closing tabs, hold their width until the pointer leaves so the next
-close button stays under it. Main/side/tab placement and close rules live in
-[Opening Documents](https://github.com/haowjy/meridian-flow-docs/blob/main/kb/wiki/documents/opening-documents.md).
+The main pane’s browser address leads; tabs and the side pane’s saved item for
+each kind follow it. Back and Forward may reopen a closed tab. Closing the current tab prefers its right neighbor,
+then its left, then the lane's empty page. A deleted document's address can
+stay visible without a tab record. While pointer-closing tabs, hold their width
+until the pointer leaves, so the next close button stays under it.
+Recents and tabs are options in the side picker, never fallbacks for an empty
+side slot.
 
 One hidden document may stay mounted for a warm return. Only an on-screen
 (presented) host may write the review target or address, open a requested passage,
-or close a view on removal (side changes never write the address). The session,
-not the kept mount, owns Undo. Keep the hidden host out of layout work until it returns.
+or close a view on removal. The session, not the kept mount, owns Undo.
+Keep the hidden host out of layout work until it returns.
 
-Only an explicit sidebar request changes the sidebar's Work, version, or section
-([The File Tree](https://github.com/haowjy/meridian-flow-docs/blob/main/kb/wiki/documents/file-tree.md#the-sidebar-shows-one-source-at-a-time)).
-If a saved source is temporarily unavailable, show Space files without forgetting it.
+**Only an explicit sidebar request changes the sidebar's Work, version, or
+section.** A sidebar pick, Show in folder, and Show more in the sidebar from a
+draft dock qualify. Opening a chat or document, following a review link,
+changing a page version, and Undo carrying an open chapter back into Draft do
+not. Main can mark or reveal its row in the tree already showing. If a saved
+source is temporarily unavailable, show Space files without forgetting it.
 
 ## Routes
 
@@ -48,9 +54,10 @@ at the typed route boundary, never in a leaf.
 
 Watch for the open review’s draft to close, not every press in the account.
 Account-wide Apply or Discard updates would re-render the mounted sidebar
-tree before feedback can paint. Main syncs the selected review target and change
-with its address: an arriving entry leads, then the view can replace it. Focus
-and paint handoff belong to the presenting container.
+tree before feedback can paint.
+Only on-screen hosts write review state. Main syncs the selected review target and change with its address:
+an arriving entry leads, then the view can replace it. Side changes never write
+the address. Focus and paint handoff belong to the presenting container.
 
 ## Navigation and chat
 

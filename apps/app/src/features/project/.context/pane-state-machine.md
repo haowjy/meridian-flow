@@ -15,21 +15,61 @@ Update the rules and diagrams with placement code.
 
 ## State
 
-- **main** holds one item (document or chat) or its kind's empty page. **side**
-  holds an item of the **other** kind or its empty state: never two chats or two
-  documents on screen, so one placement rule (same kind in main, other kind in
-  side) lets links open beside without erasing the writer's place.
-- **slots** remember the last item of each kind on screen in either pane; **the
-  side shows the slot of the kind main is not**, so changing kind swaps panes
-  without a separate swap step.
-- **current document / current chat** is each lane's selected tab in main (a
-  side pick fills a slot, not a lane). **mode** (`Write | Chat`) is derived from
-  main's kind and not stored. A chat upload opens in the upload viewer from
-  anywhere.
+- **main**: an item, or one of its kind's empty pages: in Write, Recently opened (the editor with
+  no document); in Chat, the new-chat composer, which is also the project's home, or Recent chats.
+- **side**: an item of the **other** kind from main, or its empty state. Beside a document the side
+  holds a chat (empty: a new chat's composer); beside a chat it holds a document (empty: the
+  document list). Main's kind is never in the side: no two chats, no two documents on screen.
+- **slots**: one per kind, the last item of that kind on screen in either pane, or none. Main's
+  arrival writes its kind's slot (none on an empty page); a pick or link into the side writes the other. **The side shows the slot of the kind
+  main is not.** That is the whole of "the side takes what main left": a change of kind needs no
+  swap step, because the slot of the kind main left already holds main's last item.
+- **current document**, **current chat**: the last item of each kind main showed, which is each
+  lane's selected tab. A slot is not a current item: the side's pick fills a slot, not a lane.
+- **mode** (Write | Chat) is not stored: it is the kind of main's item. Main keeps tabs per kind
+  (two lanes); the band draws the mode's lane.
+
+## Opening an item
+
+`openMain(X)`:
+
+1. Same kind as main: X replaces main. The side is untouched.
+2. Other kind: the panes swap kinds. The side takes what main showed (an empty editor page leaves
+   the side empty), then main shows X.
+3. X becomes the current item of its kind (its lane's selected tab) and fills that kind's slot.
+
+`openSide(X)`: X is the other kind from main; it fills its kind's slot, which the side shows. The side's picker offers only the
+other kind.
+
+```mermaid
+flowchart TD
+  pick([Writer picks X]) --> where{Where?}
+  where -->|Left sidebar| om[openMain X]
+  where -->|Write or Chat switch to kind k| cur[X = slot of k, else current of k, else empty page of k] --> om
+  where -->|Inside a pane, or the side picker| inPane{Same kind as main?}
+  inPane -->|yes| om
+  inPane -->|no| os[openSide X]
+  om --> kind{Same kind as main?}
+  kind -->|yes| rep[main := X; side stays]
+  kind -->|no| swap[side := main; main := X]
+  rep --> setcur[current and slot of X's kind := X]
+  swap --> setcur
+  setcur --> done([done])
+  os --> sideset[side := X] --> done
+```
+
+In one line: **main's kind opens in main, the other kind opens beside, and the left sidebar always
+opens in main.** A chat's upload is no pane's: it opens in the upload viewer from anywhere. Main and the side always hold different kinds, so from either pane this is the
+same rule (`placeIn(kind, main)`); only the sidebar, outside every pane, opens in main without asking.
 
 ## Folder links
 
-A folder is not an item that main can show.
+A folder is not an item that main can show. On desktop in Chat, following a
+folder link clears the side's document slot and opens the right panel's
+document browser inside the folder. On desktop in Write, the link opens the
+left sidebar, expands the folder and focuses its row. The desktop Trash
+banner also uses the sidebar. On phone, all three open the navigation drawer
+and reveal the folder without changing either slot.
 
 ```mermaid
 flowchart TD
@@ -44,15 +84,18 @@ flowchart TD
 
 | Event | Result |
 |---|---|
-| Pick in the left sidebar | Open in main: same kind replaces main (side stays); other kind moves main's item into the side and opens X in main. Updates current and slot for X's kind. |
-| Pick inside main or the side | Same kind as main: open in main. Other kind: set that kind's slot (shown in the side). |
-| Pick in the side's picker | Set the other kind's slot (picker lists only the other kind). |
-| Write or Chat switch to kind `k` | Open `slot of k ?? current of k ?? empty page of k` in main (panes swap kinds, side's item first). |
-| Close main's tab | Main shows the next tab of its kind, else its empty page; the side stays. |
-| The band's recent door (clock) | Main shows its mode's recent page (Recently opened or Recent chats); mode and side stay. |
-| List returns an open document from Live to its draft | The same pane keeps the document and shows the draft; main replaces its address with the draft item. Sidebar keeps its section, Work and version. |
-| Delete or remove the side's item | The side shows its empty state. |
-| A chat is deleted (here or in another window) | Its tab closes and the side lets go of it; main, if showing it, replaces with a new chat. The hint carries ids because a cached snapshot cannot detect deletion; Work delete and reconnect recheck owners. The in-process hub does not reach tabs on another instance until reconnect. |
+| Pick in the left sidebar | `openMain(X)` |
+| Pick inside main or the side | main's kind: `openMain(X)`; the other kind: `openSide(X)` |
+| Pick in the side's picker | `openSide(X)`; it lists only the other kind |
+| Write or Chat switch to kind k | `openMain(slot of k ?? current of k ?? empty page of k)`: the panes swap kinds, the side's item first |
+| Close main's tab | main shows the next tab of its kind, else its empty page (Recently opened; in Chat, the new-chat composer); the side stays |
+| The band's recent door (clock) | main shows its mode's recent page: Recently opened in Write, Recent chats in Chat; the mode and the side stay |
+| The list returns an open document from Live to its draft | The same pane keeps the document and shows the draft; main replaces its address with the draft item. The sidebar keeps its section, Work and version. |
+| Delete or remove the side's item | the side shows its empty state |
+| A chat is deleted (here or in another window) | its tab closes and the side lets go of it; main, if it showed the chat, goes to a new chat (replace), in each window that learns of the delete. The hint carries ids because a cached snapshot cannot detect deletion; Work delete and reconnect recheck owners. The in-process hub does not reach tabs on another instance until they reconnect. |
+
+Home is the new-chat composer: it suggests what to continue and documents to open beside it, and a
+suggested document is the other kind, so it opens in the side.
 
 ## Modes
 

@@ -52,5 +52,9 @@ What only the app holds:
   on this chat, or a Space or home reference. Anything else comes back as its link
   text, so no content is lost. An image takes its type from the message's image
   block, not the extension.
-- A failed Stop status stays visible after the chat goes idle and with text in
-  the composer, so Retry stays reachable.
+- `StopStatus` belongs to the tab that pressed Stop. A failed status stays after
+  the chat goes idle and with text in the composer, so Retry stays reachable.
+- A compaction divider's Stop is this Stop; only a handoff brief's own Stop uses
+  the turn cancel route.
+- While a hand-back is in flight, `hiddenWriterTurns` keeps its rows out of the
+  transcript.

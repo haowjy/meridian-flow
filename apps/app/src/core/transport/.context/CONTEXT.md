@@ -15,7 +15,8 @@ when the composition guard is holding bytes. Reconnect transfers must not flash
 as fresh AI writing. A tree-list Join can replace the copy under the transport;
 take its version again before sending.
 
-A dropped connection forgets inflight frames: the next Join reads the new server
+Client batches are acked; server batches are not, and a refused batch doesn't
+count as received. A dropped connection forgets inflight frames: the next Join reads the new server
 version, so an ack lost after import doesn't require retransmitting the imported
 batch.
 
@@ -34,9 +35,10 @@ document data.
 
 ## Acknowledgement
 
-Capture unsent rooms at the click and wait for them in the journal (holding a
-fork's Live dependency) before the command is sent; losing a room isn't
-delivery. A folder Copy must cover the whole project's unsent work because
+Apply, Discard and Copy capture the room versions they need at the click and
+keep them in the journal, not the request; a delivering tab can meet them
+through an open session or a stored copy, and holds a fork's Live dependency
+while waiting. Losing a room isn't delivery. A folder Copy must cover the whole project's unsent work because
 membership is read at commit.
 
 ## Errors

@@ -48,10 +48,15 @@ records for them. Scripts only dispatch remote tools and use the same receipt
 seam as individual calls. Preserve source line numbers when stripping fences
 and types.
 
-Keep the `functions.<connection>.<tool>` Proxy prelude on line 1 so error line
-numbers stay the model's, and keep this alias out of the runtime package.
+Keep the `functions.<connection>.<tool>` Proxy prelude (the shape OpenAI models
+guess) on line 1 so error line numbers stay the model's, and keep this alias out
+of the runtime package. Every form routes through `call`, so a wrong name gets
+the same refusal and one `tool.wrong_call` event with no argument values.
 Document editing stays on the top-level tools, never in scripts: prose inside
 nested JS strings costs escaping and quality.
 
 The QuickJS worker and WASM assets must be present at boot; Nitro
 traces the runtime package and `pnpm smoke:prod-boot` checks this dependency.
+
+`McpDescribeAfterCompaction` compares the current and initial bake IDs, so it
+counts Agent swaps too; join on response ID to measure its model-time cost.

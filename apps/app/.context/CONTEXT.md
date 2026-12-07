@@ -116,15 +116,15 @@ pointer; narrowing a fine-pointer window still gives the desktop shell.
 ## Showing a saved file
 
 The server chooses `drawUrl`; Download uses the original, even when a preview is
-drawable. Don't infer display support from MIME in the app. Download on a broken
-image card re-signs without retrying the image; Retry is for a failed signed-URL
-request.
+drawable. Don't infer display support from MIME in the app. A failed decode gets
+one URL refresh, then a file card; its Download re-signs without retrying the
+broken image. Retry is for a failed signed-URL request.
 
 ## Import activity
 
 [Import](../src/features/import/AGENTS.md) belongs to the account, not the tree
-that started it. A failure without an owning document or panel may toast; import
-progress lives on the Import button ([Import and Export][import-export]).
+that started it. A failure without an owning document or panel may toast; success
+never toasts, because progress lives on the Import button ([Import and Export][import-export]).
 
 [work-model]: https://github.com/haowjy/meridian-flow-docs/blob/main/kb/wiki/work/model.md
 [undo]: https://github.com/haowjy/meridian-flow-docs/blob/main/kb/wiki/collaboration/undo.md
