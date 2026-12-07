@@ -17,9 +17,7 @@ import {
   Link as LinkIcon,
   List,
   type LucideIcon,
-  MessageSquarePlus,
   Redo2,
-  StickyNote,
   Undo2,
 } from "lucide-react";
 import {
@@ -44,7 +42,6 @@ import {
   EditorMenuSubContent,
   EditorMenuSubTrigger,
 } from "@/features/editor/chrome";
-import { useEditorCommentActions } from "@/features/editor/comments";
 import { cn } from "@/lib/utils";
 import { BlockTypeMenuItem, HEADING_ICONS } from "./BlockTypeMenuItem";
 import { ToolbarButton, ToolbarControlTooltip, toolbarControlClass } from "./ToolbarButton";
@@ -152,7 +149,6 @@ export const DocumentToolbar = memo(function DocumentToolbar({
       editor,
       selector: selectToolbarState,
     }) ?? selectToolbarState({ editor });
-  const commentActions = useEditorCommentActions();
   const run = (command: (editor: Editor) => unknown) => () => {
     if (editor && !editor.isDestroyed) command(editor);
   };
@@ -554,31 +550,6 @@ export const DocumentToolbar = memo(function DocumentToolbar({
             </Button>
           </span>
         </div>
-        {commentActions && (commentActions.canComment || commentActions.canAttachNote) ? (
-          <div className="flex shrink-0 items-center gap-1">
-            <span className="mx-0.5 h-3.5 w-px shrink-0 bg-border-subtle" aria-hidden />
-            {commentActions.canComment ? (
-              <ToolbarButton
-                label={t`Add comment`}
-                blockedReason={editor ? null : t`Loading…`}
-                active={false}
-                onPress={commentActions.openCommentComposer}
-              >
-                <MessageSquarePlus aria-hidden />
-              </ToolbarButton>
-            ) : null}
-            {commentActions.canAttachNote ? (
-              <ToolbarButton
-                label={t`Attach note`}
-                blockedReason={editor ? null : t`Loading…`}
-                active={false}
-                onPress={commentActions.attachNote}
-              >
-                <StickyNote aria-hidden />
-              </ToolbarButton>
-            ) : null}
-          </div>
-        ) : null}
       </div>
     </TooltipProvider>
   );
