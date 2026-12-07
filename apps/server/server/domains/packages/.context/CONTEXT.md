@@ -93,7 +93,7 @@ definitions that chats can bind. See [Agent definitions and availability][defini
   budget covers downloads and inflation across dependencies. Do not send
   GitHub API credentials to codeload or another host. Rejected paths and
   links cannot become files. See [package-fetch probes](qa/package-fetch.md).
-- Regenerate the vendored writing pack with `bun tools/dev/vendor-writing-pack.ts`;
+- Regenerate the vendored writing pack with `node --import tsx tools/dev/vendor-writing-pack.ts`;
   don't edit the bundle. Only automatic grant uses offline sources; manual
   import and Update read GitHub. Provision once per account and mark the
   grant before importing: a failure must not fail sign-in or repeatedly

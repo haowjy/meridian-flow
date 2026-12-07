@@ -40,8 +40,7 @@ metadata batches to authenticated `/api/diagnostics/failures`. It fences batches
 the account and gives each request a two-second deadline; ingestion failure stays
 local and never changes an action's outcome. Missing or foreign targets lose
 thread/turn correlation, not the authenticated failure record; owned deleted targets
-keep it. No message, prompt, response body or exception text enters that route. The
-non-chat `useFailure` hook owns the same lifetime for Work goal editing.
+keep it. No message, prompt, response body or exception text enters that route.
 
 ## Queued compactions
 

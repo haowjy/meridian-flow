@@ -31,9 +31,8 @@ import {
   dropDatabaseForUrl,
   ensureDatabaseForUrl,
   isCiRunnerPostgres,
-  LOCAL_DEV_POSTGRES_PORT,
 } from "../../../dev/lib/dev-db.ts";
-import { resolveCurrentRepoRoot } from "../../../dev/lib/dev-env.ts";
+import { LOCAL_DEV_POSTGRES_PORT, resolveCurrentRepoRoot } from "../../../dev/lib/dev-env.ts";
 
 const SCRATCH_PREFIX = "lfd_probe_";
 

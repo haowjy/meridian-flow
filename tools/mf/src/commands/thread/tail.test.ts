@@ -39,7 +39,7 @@ describe("tail --until-idle", () => {
             seq: 5,
             turns: [replyTurn("A", 1, { status: "error", error: "boom" }), cancelledB],
           });
-    const result = await tail("--until-idle", "--timeout", "1s", "--json");
+    const result = await tail("--until-idle", "--timeout", "10s", "--json");
     expect(result.code).toBe(EXIT.failed);
     expect(lastRecord(result.stdout)).toMatchObject({
       outcome: "failed",
@@ -73,8 +73,12 @@ describe("tail --until-idle", () => {
   });
 
   it("caps a slow initial snapshot at the remaining command deadline", async () => {
-    wire.fail("snapshot", { delayMs: 500 }, Number.POSITIVE_INFINITY);
-    const result = await tail("--until-idle", "--timeout", "40ms", "--json");
+    wire.fail("snapshot", { delayMs: 600 }, Number.POSITIVE_INFINITY);
+    wire.play(async () => {
+      await wire.until(() => wire.requestsOf("snapshot").length >= 1);
+      wire.clock.advance(500);
+    });
+    const result = await tail("--until-idle", "--timeout", "500ms", "--json");
     expect(result.code).toBe(EXIT.timeout);
     await wire.until(() => wire.aborted.some((request) => request.kind === "snapshot"));
     expect(wire.requestsOf("snapshot")).toHaveLength(1);
@@ -133,7 +137,14 @@ describe("tail --until-idle", () => {
               record: { execution: { executionId: "exec-A", currentTurnId: "A" } },
             })
           : snapshotOf({ seq: wire.head, turns: [replyTurn("A", 1), B] });
-      const result = await tail("--until-idle", "--timeout", "1s", "--json");
+      wire.play(async () => {
+        await wire.until(() => wire.subscriptions >= 1);
+        await wire.fireTimer(500);
+        await wire.until(() => wire.reads >= 2);
+        await wire.until(() => wire.clock.delays().some((ms) => ms > 500 && ms <= 1500));
+        wire.clock.advance(1500);
+      });
+      const result = await tail("--until-idle", "--timeout", "10s", "--json");
       expect(result.code).toBe(code);
       const records = ndjson(result.stdout);
       expect(records.some((record) => record.type === "gap")).toBe(gap);

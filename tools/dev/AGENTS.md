@@ -26,25 +26,30 @@ Local tooling, not an application dependency. See [dev contracts](.context/CONTE
   signal by process name, pattern or port. Use the stack record and verify
   PID start time. Don't stop a stack you didn't start. Store no secrets in
   the record.
-- Keep checkout, stack, port and tailnet helpers free of import-time side
-  effects and non-Node runtime dependencies. Bun runs tooling; code that
-  runs app or server modules stays on Node (including Nitro, Vite and the
-  shared DB server's children).
+- Keep `dev-supervisor.ts`, `dev-stacks.ts`, and `lib/{checkout,dev-env,dev-ports,dev-stack,dev-tailscale}.ts`
+  free of import-time side effects and non-Node runtime dependencies, with
+  explicit `.ts` extensions and `import type` on relative imports: the supervisor
+  and `dev:stacks` run directly on Node's built-in TypeScript (no `tsx`). Other
+  scripts under `tools/dev/` run via `node --import tsx`.
 - Keep one route ownership inventory in the app launcher. Dev proxies
   preserve the original Host for sign-in.
 
 ## The supervisor
 
-`pnpm dev:stacks` shows memory and idle time. The last `[dev]` log line
-explains a stop. A restart rereads env files but keeps initial shell
-overrides such as `MODEL_PROVIDER=mock`. Linux idle tracking uses
-`/proc` CPU time; `ps` loses too much precision there.
+The supervisor spawns `nitro` and `vite` directly from each app's
+`node_modules/.bin/` (not through `pnpm --filter`) so no wrapper processes stay
+alive. `pnpm dev --server-only` runs only `server` (`clientBuild: "none"`) and
+skips app readiness checks and app port reservation. `pnpm dev:stacks` shows
+memory and idle time. The last `[dev]` log line explains a stop. A restart
+rereads env files but keeps initial shell overrides such as
+`MODEL_PROVIDER=mock`. Linux idle tracking uses `/proc` CPU time; `ps` loses too
+much precision there.
 
 Changing Nitro's watch scope? Run `pnpm test:probes dev-watcher` on an owned dev stack to catch rebuilds after sibling pnpm hardlinks.
 
 ## Cleaning up
 
-End the processes you started (including Nx and browser sessions), then
+End the processes you started (including browser sessions), then
 `wt remove <branch>` from another checkout. The post-remove hook collects
 unclaimed databases. If the checkout was removed another way, run
 `pnpm dev:gc-dbs -- --yes`.

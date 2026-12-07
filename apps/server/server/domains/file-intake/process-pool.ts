@@ -35,7 +35,7 @@ export type ProcessPool<In, Out> = {
   run(input: In, timeoutMs: number): Promise<Out>;
 };
 
-// Measured in Docker (Linux arm64) on Node 26.13.1 and Bun 1.4.5: idle workers sit at 48–84 MiB
+// Measured in Docker (Linux arm64) on Node 26.13.1: idle workers sit at 48–84 MiB
 // RSS; largest legitimate files peak at 689 MiB (7000² HEIC, 744 MiB after a warm 5000² HEIC),
 // 598 MiB (7000² PNG), and 444 MiB (1,900-page PDF), while 50–100 MB garbage PDFs climb past
 // 2 GiB. Retiring a child after it finishes above half the cap releases retained libheif WASM
@@ -134,9 +134,9 @@ export function createProcessPool<In, Out>(options: {
     );
     child.on("exit", () => onGone("crashed"));
     // A running job's timer keeps the process alive, so an idle pool must not. Node refs the IPC
-    // channel separately from the child handle; Bun has no `channel.unref`.
+    // channel separately from the child handle.
     child.unref();
-    (child.channel as { unref?(): void } | undefined)?.unref?.();
+    child.channel?.unref();
     return slot;
   }
 

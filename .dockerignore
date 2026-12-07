@@ -2,7 +2,6 @@
 **/node_modules
 **/.output
 **/dist
-.nx
 .meridian
 .env
 .env.*
@@ -14,4 +13,5 @@ tmp
 .mars
 .claude
 tools/qa
+!tools/qa/package.json
 **/.DS_Store

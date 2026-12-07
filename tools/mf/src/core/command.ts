@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import { parseArgs } from "node:util";
 import { type ExitCode, usageError } from "./cli-error";
+import type { Clock } from "./clock";
 import type { Output } from "./output";
 import type { Session } from "./session";
 
@@ -19,6 +20,7 @@ export interface CommandContext {
   out: Output;
   session(): Promise<Session>;
   env: NodeJS.ProcessEnv;
+  clock: Clock;
 }
 
 export interface CommandSpec {

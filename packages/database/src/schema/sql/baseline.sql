@@ -63,8 +63,7 @@ BEGIN
   -- NO KEY UPDATE stays compatible with the FK KEY SHARE a Work-notice
   -- insert takes on this same thread row (thread-work-lock.ts's lock mode).
   PERFORM 1 FROM threads WHERE id = p_thread_id FOR NO KEY UPDATE;
-  -- Canonical visible-conversational-head predicate. Kept in lockstep with
-  -- isVisibleConversationalTurn (apps/server/.../domain/visible-conversation-policy.ts):
+  -- Canonical visible-conversational-head predicate:
   -- a subagent_update system turn and an inbox_message or Work-context user turn
   -- never anchor the head; every other assistant/user turn does, and a system
   -- turn otherwise needs a custom block.

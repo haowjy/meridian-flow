@@ -6,7 +6,7 @@ See also [AGENTS.md](AGENTS.md) and the PR body's `## Changelog` section.
 
 ## Environment
 
-Secrets and provider keys live in **`.env` on the main git checkout** (copy from [`.env.example`](.env.example)). Linked worktrees do not get their own `.env`, and no repo value is exported into your shell. Every dev entry point (`pnpm dev`, `pnpm bootstrap`, `db:*`, `pnpm test:db`, Playwright, the smoke scripts) loads its own env at startup through `applyDevEnvToProcess` ([`tools/dev/lib/dev-env.ts`](tools/dev/lib/dev-env.ts)): the checkout's own `.env.local` (gitignored, per-checkout overrides) first, then the main checkout's `.env`, each filling only variables the shell has not set. A variable the shell sets wins even when its value is empty, and so does a key in `.env.local`: `LIVE_TEST_MODEL=` in either turns off a main-`.env` setting. This holds for `pnpm dev` too: the stack gets your shell's environment (minus `INIT_CWD`, `npm_*` and `NX_*`, which pnpm and Nx set for the command itself), so `COMPACTION_SUMMARIZER_MODEL=foo pnpm dev` reaches the server. `pnpm dev:restart` restarts the services with the environment the stack started with and reads the `.env` files again, so `MODEL_PROVIDER=mock pnpm dev` then `pnpm dev:restart` stays on the mock. To change or drop a shell variable, `pnpm dev --stop`, then start again with the environment you want. `pnpm dev` is the supported way to run the stack: a bare `nitro dev` gets no repo env, and a bare `vite dev` in `apps/app` reads only its own checkout's `.env*` files (Vite `loadEnv`), so a linked worktree gets none of the main `.env`.
+Secrets and provider keys live in **`.env` on the main git checkout** (copy from [`.env.example`](.env.example)). Linked worktrees do not get their own `.env`, and no repo value is exported into your shell. Every dev entry point (`pnpm dev`, `pnpm bootstrap`, `db:*`, `pnpm test:db`, the smoke scripts) loads its own env at startup through `applyDevEnvToProcess` ([`tools/dev/lib/dev-env.ts`](tools/dev/lib/dev-env.ts)): the checkout's own `.env.local` (gitignored, per-checkout overrides) first, then the main checkout's `.env`, each filling only variables the shell has not set. A variable the shell sets wins even when its value is empty, and so does a key in `.env.local`: `LIVE_TEST_MODEL=` in either turns off a main-`.env` setting. This holds for `pnpm dev` too: the stack gets your shell's environment (minus `INIT_CWD` and `npm_*`, which pnpm sets for the command itself), so `COMPACTION_SUMMARIZER_MODEL=foo pnpm dev` reaches the server. `pnpm dev:restart` restarts the services with the environment the stack started with and reads the `.env` files again, so `MODEL_PROVIDER=mock pnpm dev` then `pnpm dev:restart` stays on the mock. To change or drop a shell variable, `pnpm dev --stop`, then start again with the environment you want. `pnpm dev` is the supported way to run the stack: a bare `nitro dev` gets no repo env, and a bare `vite dev` in `apps/app` reads only its own checkout's `.env*` files (Vite `loadEnv`), so a linked worktree gets none of the main `.env`.
 
 Set `DATABASE_URL` only in the main `.env`: the main checkout uses that database and each linked worktree gets `<name>_<worktree directory name>` on the same server (`:54423`), whatever branch is checked out in it. Setting it in `.env.local`, or leaving another checkout's URL in your shell, is an error.
 
@@ -14,14 +14,14 @@ For `psql`, run `tools/dev/psql [psql args…]`. It targets this checkout's data
 
 ### Toolchain
 
-Node, Bun and Python are pinned in [`.tool-versions`](.tool-versions): Node 26.13.1, Bun 1.4.5, and Python 3.12, which resolves to the newest installed 3.12.x. Bun runs the TypeScript scripts under `tools/` and `./mf`; Vite, Nitro, Vitest and production run on Node. `mise activate` in your shell rc resolves the pins.
+Node and Python are pinned in [`.tool-versions`](.tool-versions): Node 26.13.1 and Python 3.12, which resolves to the newest installed 3.12.x. Everything runs on Node — Vite, Nitro, Vitest, production, and the TypeScript scripts under `tools/` and `./mf` (via `node --import tsx`; the dev supervisor and `pnpm dev:stacks` run on Node's built-in TypeScript). A full move to Bun was measured in December 2026 (#1340) and dropped: tests ran about 2 s faster, and Bun differed from Node in worker termination, memory limits and the Nitro dev server. `mise activate` in your shell rc resolves the pins.
 
 ```bash
 mise install                  # download the pinned versions
-eval "$(mise activate bash)"  # add to ~/.bashrc so every shell gets the pinned Node, Bun and Python
+eval "$(mise activate bash)"  # add to ~/.bashrc so every shell gets the pinned Node and Python
 ```
 
-`mise current` prints the versions a shell resolves (`node 26.13.1`, `bun 1.4.5`, `python 3.12.x`).
+`mise current` prints the versions a shell resolves (`node 26.13.1`, `python 3.12.x`).
 
 Runtime dev-tool contracts: [tools/dev/.context/CONTEXT.md](tools/dev/.context/CONTEXT.md).
 
@@ -53,11 +53,10 @@ image downloads on first read.
 Then, in the checkout:
 
 ```bash
-mise install                  # pinned Node, Bun and Python from .tool-versions
+mise install                  # pinned Node and Python from .tool-versions
 eval "$(mise activate bash)"  # or add this line to ~/.bashrc
 pnpm install
 cp .env.example .env          # DEV_AUTH_BYPASS=1 needs no WorkOS keys; fill them in for real login
-pnpm exec lefthook install --reset-hooks-path
 pnpm dev                      # starts Postgres, creates this checkout's database, installs the baseline, starts the stack
 pnpm dev:urls
 ```
@@ -70,7 +69,6 @@ Feature work runs in a separate directory, not the main checkout. Create one:
 git worktree add ../meridian-flow.worktrees/<slug> -b h/<branch>
 cd ../meridian-flow.worktrees/<slug>
 pnpm install
-pnpm exec lefthook install --reset-hooks-path   # once per worktree
 pnpm dev                                        # creates and sets up the worktree's own database on first run
 ```
 
@@ -82,9 +80,9 @@ pnpm dev                                        # creates and sets up the worktr
 | Ports | Each checkout's own block, kept as `DEV_PORT_BASE` in its `.env.local` (chosen the first time `pnpm dev` or `pnpm dev:urls` runs in a worktree); `pnpm dev:urls` prints them |
 | `pnpm dev:infra` | Shared — starts Postgres if it is not running and healthy, as the container already is; never recreates it. `pnpm dev` does this itself |
 | `pnpm dev:infra:upgrade` | Shared — recreates the container onto the image tag in your checkout's compose file. Run it from a checkout that has merged `main`; an older branch's compose file would flip the server back to the image it knows |
-| Git hooks | `lefthook install --reset-hooks-path` once per worktree (see below) |
+| Git hooks | Tracked in [`.githooks/pre-commit`](.githooks/pre-commit); `pnpm install` installs a shim that runs it |
 | Commits | Run `git` from the worktree directory you edited in |
-| Nx task cache | Shared with the main checkout. A cache hit replays output that can name another worktree's paths; the hit still means identical inputs. `NX_SKIP_NX_CACHE=true pnpm typecheck` forces a fresh run |
+| Typecheck cache | Per-worktree incremental `.tsbuildinfo` files under `node_modules/.cache/tsc/`. `TSC_NO_CACHE=1 pnpm typecheck` forces a fresh run |
 
 **First browser load after `pnpm install`** in a fresh worktree can hit a
 stale-Vite-deps crash: Vite's pre-bundled dependency cache may hold a
@@ -151,29 +149,24 @@ folder), run `pnpm dev:gc-dbs -- --yes` yourself.
 
 Details: [tools/dev/.context/CONTEXT.md](tools/dev/.context/CONTEXT.md), [packages/database/README.md](packages/database/README.md).
 
-## Git hooks (lefthook)
+## Git hooks
 
-`pnpm install` runs `prepare` → `lefthook install`. When the parent repo sets `core.hooksPath` to another checkout's hooks directory, plain install fails — common on linked worktrees.
-
-```bash
-pnpm exec lefthook install --reset-hooks-path
-```
-
-Run once per checkout (main or worktree). Hooks in [lefthook.yml](lefthook.yml):
+`pnpm install` runs `prepare` → [`.githooks/install.sh`](.githooks/install.sh), which puts a `pre-commit` shim in the hooks directory all worktrees share. The shim runs the checked-out branch's own [`.githooks/pre-commit`](.githooks/pre-commit), so the main checkout and every linked worktree run their own version. If you set `core.hooksPath` yourself, git skips the shim: call `.githooks/pre-commit` from your hook.
 
 | Hook | Runs |
 |------|------|
-| **pre-commit** | Staged Biome, then `pnpm typecheck:staged` |
+| **pre-commit** | Staged Biome, `pnpm typecheck:staged`, then `node tools/ci/check-context.mjs --remind` |
 
-`typecheck:staged` skips documentation-only changes. Otherwise, Nx selects projects
+`typecheck:staged` skips documentation-only changes. Otherwise, `tools/ci/workspace-graph.mjs` selects projects
 and dependent consumers from staged paths, including both ends of a rename and
-deleted paths. Shared configuration and dependency changes select the wider set.
-Selection reads the Git index; each project's configured check reads the working
+deleted paths. A path no project owns (root configuration, the lockfile, patches,
+`tools/release/`) selects every project.
+Selection reads the Git index; each project's `tsc` check reads the working
 tree, including unstaged edits. It does not validate a staged snapshot or stash
 files. `pnpm typecheck`, `pnpm check` and CI retain full-project checks.
 See [selection and cache inputs](tools/ci/README.md#staged-typechecking).
 
-Verify: `pnpm exec lefthook run pre-commit`. Do **not** use `git commit --no-verify` unless explicitly approved.
+Verify: `.githooks/pre-commit`. Do **not** use `git commit --no-verify` unless explicitly approved.
 
 ## Commits and step-by-step history
 
@@ -217,6 +210,7 @@ checkout's `.env.local` moves the main stack off 20000.
 
 ```bash
 pnpm dev                    # start the app and server; prints the URLs when both answer
+pnpm dev --server-only      # start only the API server (no Vite app), for ./mf, API work and backend probes
 pnpm dev --www              # also run the marketing site
 pnpm dev --tailscale        # also publish the stack on your tailnet (see below)
 pnpm dev:production-client  # serve the built client instead of Vite's dev client
@@ -232,10 +226,12 @@ the database has none. It stops only when a different baseline is installed, bec
 replacing one erases the database: run `pnpm db:reset`.
 
 A flag adds to a running stack. `pnpm dev --www`, `--tailscale` or
-`pnpm dev:production-client` against a stack that lacks it stops the stack and starts
-it again with that added, in the environment of the shell you typed it in. A plain
-`pnpm dev` never changes a running stack; it prints what is up. To take something away,
-`pnpm dev --stop` and start again.
+`pnpm dev:production-client` against a stack that lacks it (including a
+`--server-only` stack) stops the stack and starts it again with that added, in
+the environment of the shell you typed it in. A plain `pnpm dev` never changes
+a running stack; it prints what is up. To take something away (or drop down to
+`--server-only`), `pnpm dev --stop` and start again. `--server-only` cannot be
+combined with `--production-client`, `--www`, or `--tailscale`.
 
 `pnpm dev` starts one background supervisor (`tools/dev/dev-supervisor.ts`) that
 runs the services and writes their output to `logs/dev.log`. It records itself in

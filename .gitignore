@@ -22,7 +22,9 @@ __debug_bin*
 .pnpm-store
 
 # Tool caches
+# Nx left .nx/ in checkouts made before it was removed; Biome reads this file too
 .nx/
+_apalache-out/
 .playwright-mcp/
 .playwright-cli
 __pycache__/
@@ -50,8 +52,6 @@ mars.lock
 
 # Dev scripts with secrets
 scripts/get-token.sh
-apps/app/test-results/
-apps/app/playwright-report/
 
 # stale design/research docs — recorded in the docs repo
 .meridian/fs/

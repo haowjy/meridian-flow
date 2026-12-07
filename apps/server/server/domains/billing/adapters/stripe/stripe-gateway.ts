@@ -73,7 +73,7 @@ function refundObservation(refund: Stripe.Refund): StripeRefund {
 }
 
 export function createStripeBillingGateway(config: StripeGatewayConfig): StripeBillingGateway {
-  const stripe = new Stripe(config.secretKey, { apiVersion: "2026-10-28.endive" });
+  const stripe = new Stripe(config.secretKey, { apiVersion: "2026-11-18.endive" });
 
   return {
     async createCustomer(input) {
