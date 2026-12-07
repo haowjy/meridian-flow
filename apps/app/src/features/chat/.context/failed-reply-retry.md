@@ -16,11 +16,9 @@ what forgetting does is in
 
 ## Who decides
 
-`chatMovedPast` in `@meridian/thread-client/view` is the one reader of "latest":
-no closing turn (`isClosingRow`, drawn or not) follows the reply, so a divider
-counts and so does an agent's message, which draws no row. `viewTranscript` decides
-whether an older failed reply has a row, keeping one a card is anchored on
-(`anchoredTurnIds`).
+Any later closing turn, drawn or not (including a divider or an agent's message),
+ends a reply's Retry. Keep an older failed reply mounted while a card is anchored
+on it.
 
 The client doesn't gate Retry on the chat being busy: whatever runs next takes its
 Retry away, and the server refuses a Retry that races a run with a 409.
@@ -34,28 +32,19 @@ Retry belongs to the writer row, not here.
 
 ## Retry, optimistically
 
-Retry uses a new optimistic reply ID while retaining the failed turn. The
-server/session turn replaces its stand-in by ID.
+Retry uses a new optimistic reply ID while retaining the failed turn.
 
-- **Refused** (409 `reply_retry_unavailable`, or `runtime_shutting_down`). Nothing
-  was written. The stand-in goes, the snapshot refreshes, and the failed reply
-  carries a generic refused card; the cause reaches `FailureLog`, not the writer. A
-  completing reply clears it: `useRetryStandIns` records, per refusal, the replies
-  already complete, and the card ends when another completes (durable turn status,
-  no timers). A row landing below, or a reply that fails or is cancelled, doesn't
-  clear it.
-- **Lost request.** The entry stays held, failed, but is no stand-in, so the failed
-  reply shows again with a card. Try again re-sends the same id. If the lost request
-  landed, the server answers with the execution it started, or `retry_pending` (503)
-  while it can't tell yet. Pending answers repeat the same id after `Retry-After`, up
-  to `RETRY_PENDING_ATTEMPTS`; past that the request is lost again, retryable, never
-  refused.
-- **Its run ends without the reply.** The stand-in keeps the execution its Retry
-  answered and the version of that answer's run-state record. Once the held record,
-  at or past that version, shows no execution or another one, nothing will create
-  the reply and the stand-in goes. A lost response has no version, so it waits for
-  the writer. Placement next to a compaction is never evidence: a mode switch can
-  sit between the failed reply and its compaction.
+- **Refused** (any 409, or `runtime_shutting_down`): nothing was written. Drop
+  the stand-in, refresh the snapshot, and show a generic refused card (cause
+  goes to `FailureLog`, not the writer). Clear it only when another reply
+  completes—never on a timer, a new row below, or a failed or cancelled reply.
+- **Lost request:** re-send the same ID on Try again and never show it as
+  refused. Repeat the same ID on 503 `retry_pending` after `Retry-After` up to
+  the attempt cap, then treat it as lost again.
+- **Run ended without the reply:** drop the stand-in once the run-state record
+  at or past the Retry answer's version shows no execution or another one.
+  Compaction placement is never evidence because a mode switch can sit between
+  a failed reply and its compaction.
 
 Pressing Retry moves focus to the transcript, because the button leaves with the
 error block. A stand-in reads no lineage and live announcements skip it, so a lost

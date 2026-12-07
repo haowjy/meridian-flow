@@ -1,12 +1,5 @@
 # Debug state machines
 
-## Start here
-
-- [overlay controls](../DebugOverlay.tsx)
-- [trace surface](../trace/TraceViewer.tsx)
-- [server feed](../trace/server-feed.ts)
-- [call grouping](../llm-calls/derive-llm-calls.ts)
-
 ## Server feed
 
 The debug overlay's event stream from the server (`ServerFeedState` in [`trace/server-feed.ts`](../trace/server-feed.ts)).

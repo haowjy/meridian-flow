@@ -2,20 +2,10 @@
 
 Terms: [Flow glossary](../../../../../../.context/glossary.md) and [product vocabulary](https://github.com/haowjy/meridian-flow-docs/blob/main/kb/wiki/vocab.md).
 
-## Start here
-
-- [review lifetime](../DraftReviewProvider.tsx)
-- [review toolbar](../ReviewBar.tsx)
-- [review widgets](../../../core/editor/extensions/review-changes/ReviewChangesExtension.ts)
-- [change navigation](../ReviewStepper.tsx)
-- [press and Undo](../usePressCommands.ts)
-- [account command journal](../../../client/draft-commands/draft-command-owner.ts)
-- [Changes list and notice](../../project/shell/sidebar/ChangesSource.tsx)
-- [page notice](../PageNotice.tsx)
-
 A document in Draft binds a fork even before that draft has edited it.
 A draft-only chapter forks over empty Live; see the
-[editor session contract](../../../core/editor/.context/CONTEXT.md).
+[editor session contract](../../../core/editor/.context/CONTEXT.md) and
+[Draft Review](https://github.com/haowjy/meridian-flow-docs/blob/main/kb/wiki/collaboration/draft-review.md).
 
 ## Review changes
 
@@ -25,13 +15,10 @@ Close and Escape go Back only if the entry belongs to that review, otherwise
 replace. Stepper and target changes replace, so Back doesn't visit every
 change. An inner menu, dialog or field gets Escape before the review.
 
-Review controls replace the formatting toolbar to preserve writing space.
-Keep the review exit where the entry control was. A pane too narrow for the
-split view offers Inline without closing a neighboring panel; layout is a
-device preference, not an address. Keep old text in decorations so Undo and
-the binding see only the draft. The step count and margin rows use the same
-change groups. A draft-only document can be inspected per change but can
-only be applied or discarded as a chapter.
+A pane too narrow for split view offers Inline without closing a neighboring
+panel; layout is a device preference, not an address. Keep old text in
+decorations so Undo and the binding see only the draft; step count and margin
+rows use the same change groups.
 
 ProseMirror reuses a widget's click handlers along with its DOM. Its key
 must include the comparison target and actions as well as drawn content,
@@ -56,12 +43,11 @@ so a draft press can't run out of order. A Work press names the drafts the
 writer saw; it doesn't send a snapshot of pending rows. The server settles
 what's pending on the selected lists when it runs.
 
-Project in-flight and just-settled presses from the account’s durable command
-journal, across tabs and reload. Keep affected rows hidden until the on-screen
-lists successfully read after settlement; an older or failed read cannot put rows
-back. Paragraph presses hide the change, not its document row. Counts use
-that same projection. A notice in the sidebar’s Changes list belongs to its initiating Space and
-counts Trash moves from replay, not click-time rows.
+Keep affected rows hidden until a successful read after settlement (an older or
+failed read cannot put rows back); paragraph presses hide the change, not its
+document row, and counts use that same projection. A sidebar Changes notice
+belongs to its initiating Space and counts Trash moves from replay, not
+click-time rows.
 
 ## A Work's drafts
 

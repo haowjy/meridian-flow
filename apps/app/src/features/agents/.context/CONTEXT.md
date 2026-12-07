@@ -2,22 +2,14 @@
 
 Terms: [Flow glossary](../../../../../../.context/glossary.md) and [product vocabulary](https://github.com/haowjy/meridian-flow-docs/blob/main/kb/wiki/vocab.md).
 
-## Start here
-
-- [selection](../AgentPicker.tsx)
-- [file identity](../agent-file-document.ts)
-- [Save and Undo](../package-save.ts)
-- [import state](../agent-import-store.ts)
-- [Fields or Source](../definition/definition-view.ts)
-- [upstream update](../package-update.ts)
-
 ## Selection
 
 New-chat Send reserves the exact saved Agent revision and display snapshot.
 Catalog changes cannot replace that choice. If the remembered Agent isn't
 pickable, prefer the latest primary chat's Agent, then General. AI-started chats
-don't inherit the writer's setup. Subagents keep their spawn selection; no
-replacement Agent picker or swap preview.
+don't inherit the writer's setup. Subagents keep their spawn selection (each
+subagent's file chose its settings for its own job); no replacement Agent picker
+or swap preview.
 
 The chat's Agent, model and reasoning travel together in its setup command. An
 unavailable model stays selected but the run uses the Agent's choice. Saving a
@@ -60,8 +52,7 @@ subsequent edits. The projected tree overrides a stale removal read when Undo
 restores files. The sidebar uses package status for recoverable removed packages,
 not tab memory. The AI's Save receipt uses the same content and Undo as the writer.
 
-Inspect pins a GitHub commit without writing. Import reports Save outcomes for
-that commit. Read upstream identity from the manifest summary, not a path.
+Read upstream identity from the manifest summary, not a path.
 Take upstream's replaces existing text through the editor session's Undo
 history; a deleted file needs recreation. Every surface shares one action
 per file. [State machines](state-machines.md) cover Save, Undo and package update.

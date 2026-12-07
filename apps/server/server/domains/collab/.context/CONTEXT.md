@@ -2,15 +2,6 @@
 
 Terms: [Flow glossary](../../../../../../.context/glossary.md) and [product vocabulary](https://github.com/haowjy/meridian-flow-docs/blob/main/kb/wiki/vocab.md).
 
-## Start here
-
-- [domain wiring](../composition.ts)
-- [room writes](../adapters/drizzle-agent-room.ts)
-- [draft ownership](../adapters/drizzle-work-drafts.ts)
-- [edit history](../adapters/drizzle-document-edits.ts)
-- [room durability](../rooms/postgres-document-rooms.ts)
-
-Collab supplies rooms and persistence for the `@meridian/agent-edit` mutation core.
 [Document authority and schema](document-authority-and-schema.md) covers the Markdown door.
 [Model edits](model-edits.md), [press](press.md) and [reversal](reversal.md) cover commands.
 [WebSocket concurrency](websocket-concurrency.md) covers typing and durability.
@@ -57,14 +48,12 @@ text a fork still owns: a late edit can depend on it. A tab update below the cut
 the room; a model write with an unusable frontier plans from what it was shown, not an
 unrelated later read.
 
-Use one `cutRevision` on the rendered cut and its link scope. The room version covers
-text and structure; the holder and link facts cover tree-only changes. Unverified recovery
-returns no revision.
+A rendered cut and its link scope must share one `cutRevision`. Unverified
+recovery returns no revision.
 
 Capture content and location stamps **before** reading Live; certify under the owner's key
 only if both still match. Every committed Live save bumps `content_seq`, even if the room
-was read while that save was pending. Compaction does not. Stored block positions live
-in the room's order array, so shifting a paragraph need not rewrite following blocks.
+was read while that save was pending. Compaction does not.
 A formatting-only change still affects the hash; a new extractor or a move alone does
 not advance the document's edit time. Bump `DOCUMENT_EXTRACTOR_VERSION` when block row
 contents change. A sweep must skip newer extractors during deploy overlap, because

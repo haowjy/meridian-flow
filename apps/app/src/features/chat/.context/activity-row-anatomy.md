@@ -36,10 +36,8 @@ A row expands; a name inside it navigates. The large forgiving target carries th
 safe reversible action, and the small precise one carries leaving the transcript.
 [`subagent/SubagentRow`](../subagent/SubagentRow.tsx) splits the same way.
 
-`ActivityRow` is a stretched button: an empty absolutely-positioned toggle after
-the title, with the door lifted above it at `z-10`. They have to be DOM siblings:
-a door authored as a JSX child of the toggle is not rescued the way the HTML parser
-rescues static markup.
+The door and the row toggle must be DOM siblings: a door authored as a JSX child
+of the toggle is not rescued the way the HTML parser rescues static markup.
 
 - The stretched area covers the title row only, so a click inside an open expand
   can't collapse it.
@@ -48,9 +46,6 @@ rescues static markup.
 
 ## Tone
 
-The glyph carries shape only, one per command. The `work` family shares the Work
-mark, which says "this touched your Works, not your book".
-
 Nothing in the row tints for a mutating command. The verb already says it, and the
 receipt reports what landed rather than what a command intended. Jade in the
 timeline then means one thing, a door; a second jade would cost the door its only
@@ -58,10 +53,10 @@ signal.
 
 ## Verbs and tense
 
-[`command-descriptor.ts`](../command-descriptor.ts) also feeds `useLiveTurnAnnouncements`, so the visible row
-and the announced string can't drift. A tool call without a result stays active
-while the turn streams, even after a snapshot has its full arguments. A partial
-write names no document, because its path hasn't settled.
+Visible and announced verbs come from one descriptor ([`command-descriptor.ts`](../command-descriptor.ts)).
+A tool call without a result stays active while the turn streams, even after a
+snapshot has its full arguments. A partial write names no document, because its
+path hasn't settled.
 
 ## Expands
 

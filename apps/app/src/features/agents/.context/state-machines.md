@@ -2,20 +2,7 @@
 
 Terms: [Flow glossary](../../../../../../.context/glossary.md) and [product vocabulary](https://github.com/haowjy/meridian-flow-docs/blob/main/kb/wiki/vocab.md).
 
-## Start here
-
-- [selection](../AgentPicker.tsx)
-- [file identity](../agent-file-document.ts)
-- [Save and Undo](../package-save.ts)
-- [import state](../agent-import-store.ts)
-- [Fields or Source](../definition/definition-view.ts)
-- [upstream update](../package-update.ts)
-
 ## Package Save word
-
-What the writer's last Save or Undo of one Agent package says where the package's state shows
-([`package-save.ts`](../package-save.ts)). The package's own state is the server's and is not drawn here: the word
-only stands in front of it while it holds.
 
 ```mermaid
 stateDiagram-v2
@@ -51,27 +38,21 @@ stateDiagram-v2
   offered --> [*]: later Save replaces toolbar and sidebar offer
 ```
 
-The files query owns the offer, including after reload and AI Saves. The latest row names its
-Undo target, so receipts show Undone or a later Save without offering a stale action.
-Save and Undo publish the same agent-files hint as document edits, including text-free changes.
+Undo offers come from the files query, never tab memory, so they survive reload
+and AI Saves. Save and Undo publish the same agent-files hint as document edits,
+including text-free changes.
 
 - **Undo merges the previous text into the files**, so `undone` waits for the files to be read
   again and then holds while the package is as Undo left it and reads Unsaved; one that reads Saved
-  shows nothing, the state says it. Only pending requests and failures awaiting retry are kept by `saveId`. Completed results
-  come from package status, not tab memory.
+  shows nothing, the state says it. Only pending requests and failures awaiting retry are kept by `saveId`; completed results come from package status.
 - **A word holds for the raw file cut and save it describes**: after a Save or Undo, the word
   holds until the files query catches up. The raw edit digest ends it on new typing, even when
   the set of changed paths stays the same.
 - **Retry sends the Save again with nothing to match it by.** That is safe: a Save of files
   that already are the saved version answers `unchanged`. A second Undo of one `saveId` answers
   `undone: false` with `already-undone`, distinct from `later-save`.
-- Words live in memory, per package, shared by every surface that shows it (the user level's
-  across projects); a reload forgets them and the state shows alone.
 
 ## Agent import
-
-The import dialog's phases ([`agent-import-store.ts`](../agent-import-store.ts)), kept per project outside the dialog's mount
-so closing while an import is in flight does not cancel it.
 
 ```mermaid
 stateDiagram-v2
@@ -98,9 +79,7 @@ pin; the server merges into one package per name at the destination level.
 
 ## Definition view (Fields / Source)
 
-The view state of an open Agent or skill definition file ([`definition/definition-view.ts`](../definition/definition-view.ts)). One
-writer preference (`fields` or `source`, default `fields`) pairs with whether Mars reads the text
-now and whether it read when text first arrived. No remote edit ever switches views.
+No remote edit ever switches views.
 
 ```mermaid
 stateDiagram-v2
@@ -124,9 +103,7 @@ Source so frontmatter change marks remain visible.
 
 ## Package Update
 
-What the writer's last Update or Undo update of one imported package is doing or returned
-([`package-update.ts`](../package-update.ts)), kept per package outside `PackageDetailsDialog`'s mount so closing while
-an update or undo is in flight does not drop the request or its result.
+Closing the details dialog never cancels an in-flight update or undo.
 
 ```mermaid
 stateDiagram-v2

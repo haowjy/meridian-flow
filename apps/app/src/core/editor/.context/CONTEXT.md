@@ -28,8 +28,8 @@ holding the shared lock clears its own copy when it sees the purge. A permanent
 room refusal uses IndexedDB versionchange instead, so an open tab cannot retain
 a refused copy indefinitely.
 
-Received and saved are separate [transport facts](../../transport/.context/CONTEXT.md).
-Deleting a copy, dropping a session or signing out requires **saved**, not an ack.
+Deleting a copy, dropping a session or signing out requires **saved**, not an
+ack (see [transport](../../transport/.context/CONTEXT.md#received-and-saved)).
 The saved mark only grows across tabs. Keep the unsaved map incremental: a
 keystroke must not scan the chapter. A sibling tab can deliver abandoned typing
 after a quiet period. When detached it checks the persisted saved mark before
@@ -38,7 +38,8 @@ normal typing in another tab doesn't keep reopening the socket.
 
 ### Live session teardown
 
-Undo belongs to the session, not its editor. A released session stays connected
+Typing Undo belongs to the session, not its editor (AI-reply Undo lives on the
+receipt). A released session stays connected
 while deliverable edits remain unsaved, then may stay detached for Undo under a
 bounded budget. The unsaved hold is capped by **connected** time, so a writer
 can edit offline and still get delivery on reconnect. The registry owns the
@@ -47,13 +48,15 @@ its own status list. See [session state machines](state-machines.md).
 
 ### Unsent typing dropped
 
-Trash isn't purge: an offline edit to a document another tab trashed still
-lands in Trash and comes back on Restore. Unknown rooms, stale schema, expired
-sign-in and dropped connections aren't proof that local edits will never land.
-Permanent room refusal discards only that room's refused incarnation and older
-copies; list purge discards the document's copies. Report dropped words with
-one “Couldn’t save” pill without the text or a Copy button. Deletions or formatting alone
-don't raise a pill. A copy without a saved mark counts as marking nothing.
+Unknown rooms, stale schema, expired sign-in, Trash (which is not purge; see
+[existence and removal][existence]) and dropped connections aren't proof that
+local edits will never land. Permanent room refusal discards only that room's
+refused incarnation and older copies; list purge discards the document's copies.
+Deletions or formatting alone don't raise a dropped-words pill (wording in
+[app rules](../../../../AGENTS.md)); a copy without a saved mark counts as marking
+nothing.
+
+[existence]: https://github.com/haowjy/meridian-flow-docs/blob/main/kb/wiki/documents/existence-and-removal.md
 
 ### Undeliverable edits (a room admitted read-only, or ended below its history)
 
@@ -112,11 +115,9 @@ elements provide current geometry, never target identity.
 
 ## Editor policy seams
 
-- Use the collaborative history, not TipTap's local Undo. External writes
-  without an undo step commit under UNTRACKED_ORIGIN; otherwise Ctrl+Z can stop
-  at one. An IME composition is one step, not a timeout between keystrokes.
+- An IME composition is one Undo step, not a timeout between keystrokes.
   Undo takes back this writer's text and restores its structure values even if
-  someone edited in between. See [editor rules](../AGENTS.md).
+  someone edited in between (collaborative history rules in [editor rules](../AGENTS.md)).
 - A passage jump holds one exact mounted container, and ends if that target
   becomes hidden or is replaced. Search may fall back only to a unique text
   match; never highlight an arbitrary duplicate. A passage highlight isn't a
@@ -143,7 +144,7 @@ the [upstream proposal](https://github.com/haowjy/meridian-flow-docs/blob/a9d5e8
 
 - Keep one landing walk for presses without text and for drops. The prose DOM
   owns the pane's padding and past-the-end reserve, so those points reach the
-  same authority as text. Keep StarterKit's dropcursor off. Hidden object
+  same authority as text. Hidden object
   bodies are never caret targets. A press, arrow or shortcut reaching the
   end uses the same destination; if it needs a line after a fence, the writer's
   gesture creates it with Undo, not a standing trailing-node plugin.

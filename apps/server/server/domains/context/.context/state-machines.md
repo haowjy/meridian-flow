@@ -8,9 +8,8 @@ Terms: [Flow glossary](../../../../../../.context/glossary.md) and [product voca
 - [release](../../tree/release-document-content.ts)
 - [room disposal](../../collab/adapters/drizzle-document-purge-disposal.ts)
 
-What a document's text and bytes are held for, as the tree's rows and the drafts say it. Retention
-(`tree` domain, [`drizzle-document-trash.ts`](../../tree/drizzle-document-trash.ts)) and a Work's purge are the only paths that release content
-(`releaseDocumentContent`): they move a document to `released`, which nothing undoes.
+Only Trash retention and Work purge release content (`releaseDocumentContent`),
+and nothing undoes it.
 
 ```mermaid
 stateDiagram-v2

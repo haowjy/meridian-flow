@@ -44,8 +44,9 @@ approval and keeps ordinary Undo; binding to archived Work isn't an arrived edit
 
 Only primary chats ask the writer. Batch calls share one ask, each getting its
 own answers; put results on the asking turn before continuing. Open questions
-never expire, aren't settled by archive, and resolve only via a writer message
-(never a child report). See [Ask](state-machines.md#ask).
+never expire (the asking run has already ended and holds no lease or process),
+aren't settled by archive, and resolve only via a writer message (never a child
+report). See [Ask](state-machines.md#ask).
 
 ## Document and cost boundaries
 
@@ -62,38 +63,30 @@ history and commits as one command. A deleted node's receipt beats a moved
 blocker at the same path.
 
 Tool grants don't gate spending. Use [model-call holds](state-machines.md#model-call-hold)
-for paid requests; there is no separate spawn budget. Metering must not clamp a
-negative uncached remainder.
+for paid requests; there is no separate spawn budget because credit holds bound
+spending without arbitrary caps ([Billing](https://github.com/haowjy/meridian-flow-docs/blob/main/kb/wiki/product/billing.md#a-call-holds-credit-while-it-runs)).
+Metering must not clamp a negative uncached remainder.
 
 ## Bash
 
-`bash` runs just-bash over one `FlowDocumentFs` spanning every Flow mount, so
-paths, names and access match document tools; don't split it with `MountableFs`
-or add a sync step. Reads record each document's frontier and shown links in
-call evidence (written or not), and rewrites plan against that read frontier so
-concurrent writer edits merge cleanly. `stat` never loads text; a text
-document's size is its derived `sizeBytes`. Staged text is keyed by document so aliased paths share one buffer. Writes refuse `EACCES`/`EROFS` in place, then flush once per
-document as `toolCallId:index` (one Undo receipt each): folders/moves, then
-writes, then deletes, holding deletes if anything earlier failed unless a later
-step needs that path clear. Bash isn't a document command: its flushes are.
+Keep one filesystem over all mounts (no `MountableFs` or sync step) so paths,
+names and access match document tools; plan writes against the read frontier
+(read-only calls still emit evidence), key staged text by document so aliased
+paths share one buffer, keep `stat` off text loads (use derived `sizeBytes`),
+and hold trailing deletes if anything earlier failed unless a later step needs
+that path clear. Bash isn't a document command: its flushes are (see
+[mini-bash states](../../../lib/model-tools/.context/state-machines.md)).
 
-Stub commands answer missing programs (Python, Node, git, network and
-browser-excluded tools) in Flow's words with exit 127 so card and model match.
 `patches/just-bash@3.6.2.patch` fixes one thing in `dist/bundle/browser.js`, the
 only file Flow loads: `EACCES`, `EPERM` and `EROFS` on a redirect become shell
 errors instead of exceptions that drop earlier output. Drop it once upstream
 ships the fix ([#2171](https://github.com/haowjy/meridian-flow/issues/2171));
 an upgrade fails `pnpm install` until it is redone.
 
-**Worker thread.** just-bash computes synchronously between file operations, so
-on the shared Node server each call runs in a fresh worker
-(`mini-bash-runner.ts`); `FlowTree` stays on the host and answers over
-`postMessage`. The deadline and Stop `terminate()` the worker and drop what it
-staged: a timed-out command returns exit 124, a stopped one `bash was stopped.`
-`BashRunner` is the seam because a host that already isolates one project (a
-Durable Object) can call `runMiniBash` in-process, but must then own the
-deadline and Stop itself and drop the plan on either; keep `mini-bash-fs.ts`
-Node-free.
+**Worker isolation.** `just-bash` blocks its thread synchronously, so any host
+must run it where it can be killed at the deadline or Stop and drop its plan
+(`mini-bash-runner.ts` uses a fresh worker on Node); keep `mini-bash-fs.ts`
+Node-free for in-process hosts.
 
 ## Web tools
 

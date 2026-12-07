@@ -1,16 +1,7 @@
 # Billing contracts
 
-## Start here
-
-- [holds and grants](../service.ts)
-- [ledger contract](../domain/credit-ledger.ts)
-- [plans and products](../domain/billing-config.ts)
-- [refund and webhook grants](../domain/stripe-webhook-grants.ts)
-- [Stripe boundary](../adapters/stripe/stripe-gateway.ts)
-
 Runtime meters tokens; Billing owns the margin and the fixed web-search price.
-Composition supplies the same margin to calls and chat swap previews. A web
-search debits only once the tool has a successful search and recorded addresses.
+Calls and swap previews must use the same margin.
 
 ## Model-call holds
 
@@ -26,8 +17,9 @@ releasing early lets a concurrent call admit against the old balance.
 Keep money in integer millicredits in the ledger, and convert to credits once
 at the service boundary. Project monthly and extra balances after applying debt
 across both, so the displayed buckets never overstate spendable credit. The
-plan sizing rule belongs to Billing, not the app. Arrival limits count arrivals,
-not consumption; refunds preserve their signed millicredit precision.
+plan sizing rule belongs to Billing, not the app. Arrival limits filter out
+consumption before applying `limit`, so reply rows never crowd arrivals out of
+Recent activity; refunds preserve their signed millicredit precision.
 
 ## Plans and products are data
 
@@ -37,11 +29,8 @@ Price to change the grant. A delayed invoice must still get its original grant.
 Unknown invoice Prices fail delivery for retry. Stripe metadata is not a
 second source for grants.
 
-A plan's name and description are display copy, not billing data: the app
-owns them, translated and keyed by plan id (`features/billing/BillingPage.tsx`).
-A new plan id goes in the contract's `BILLING_PLAN_IDS`, or the config fails to
-parse; the app then fails its typecheck until the plan has copy. Only
-`stripeProductName` stays here, because Stripe shows it in Checkout.
+Plan names and descriptions are translated app copy; only `stripeProductName`
+lives in billing because Stripe shows it in Checkout.
 
 ## Contracts
 

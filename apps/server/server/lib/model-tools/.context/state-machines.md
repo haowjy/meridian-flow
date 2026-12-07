@@ -13,39 +13,35 @@ See the [machine index](../../../../../../.context/state-machines/index.md).
 
 ## Mini-bash call
 
-One `bash` tool call, from permission resolution through `just-bash` execution over `FlowDocumentFs` in a worker thread to ordered document flush ([`mini-bash.ts`](../mini-bash.ts), [`mini-bash-fs.ts`](../mini-bash-fs.ts), [`mini-bash-runner.ts`](../mini-bash-runner.ts)).
+One `bash` tool call, from permission resolution to ordered document flush.
+Mount, patch and worker-isolation rules are in
+[tools.md](../../../domains/runtime/.context/tools.md#bash).
 
 ```mermaid
 stateDiagram-v2
   [*] --> resolving: bash tool invoked
-  resolving --> denied: resolveToolCall fails
-  resolving --> queued: all 8 worker slots busy
-  queued --> aborted: ctx.signal aborted (no worker started)
-  queued --> done: deadline (no worker started, exit 124)
+  resolving --> denied: tool call refused
+  resolving --> queued: worker pool full
+  queued --> aborted: Stop while queued (no worker started)
+  queued --> done: deadline while queued (exit 124)
   queued --> executing: a slot frees
-  resolving --> executing: BashRunner starts a worker, runMiniBash builds FlowDocumentFs there
-  executing --> executing: read loads text and records base frontier (F0) and shown links
-  executing --> executing: write, mkdir, mv, rm checks denial (EACCES/EROFS) and stages in overlay
-  executing --> aborted: ctx.signal aborted (worker terminated, nothing flushed)
-  executing --> planning: command exits (0 or non-zero), worker returns its plan
-  executing --> done: deadline (worker terminated, exit 124, nothing flushed)
-  planning --> done: zero staged steps, writes, or deletes (read-only)
-  planning --> flushing_steps: fs.plan() partitions steps, writes, and trailing deletes
+  resolving --> executing: worker runs command over FlowDocumentFs
+  executing --> aborted: Stop (worker killed, nothing flushed)
+  executing --> done: deadline (worker killed, exit 124, nothing flushed)
+  executing --> planning: command exits
+  planning --> done: read-only (no staged changes)
+  planning --> flushing: staged changes exist
   state flushing {
-    flushing_steps --> flushing_writes: mkdir, mv, and blocking rm settled
-    flushing_writes --> flushing_deletes: staged writes settled, each keyed toolCallId:index
-    flushing_deletes --> held_back: any earlier step or write failed (deletes skipped)
-    flushing_deletes --> deletes_settled: all earlier changes landed (deletes run)
+    [*] --> steps: folders, moves, blocking deletes
+    steps --> writes: staged document writes
+    writes --> held_back: earlier step or write failed (trailing deletes skipped)
+    writes --> deletes_settled: all earlier changes landed (trailing deletes run)
   }
-  held_back --> done: merge read and write evidence, return BashResult
-  deletes_settled --> done: merge read and write evidence, return BashResult
+  flushing --> done: merge read and write evidence
   denied --> [*]
   aborted --> [*]
   done --> [*]
 ```
 
-- **No flush on Stop or deadline.** One wall-clock deadline starts when `run()` is called and covers both queue wait and execution. Stop or deadline while queued leaves the queue without starting a worker; while executing, both terminate the worker so what the command staged is gone and a stopped or timed-out command never leaves half its edits behind. Stop returns `bash was stopped.`; the deadline returns exit 124.
-- **Denial during execution.** `FlowDocumentFs` asks the host's `FlowTree.denial` (`fileAccess.authorize`) before staging a write, `mkdir`, `mv`, or `rm`, throwing `EACCES` or `EROFS` inside bash (`patches/just-bash@*.patch` turns redirect denials into shell errors instead of uncaught exceptions that would drop earlier output).
-- **Ordered flush and delete holdback.** `fs.plan()` keeps an `rm` inside `steps` only when a later step or write touches the same or nested path; every other `rm` goes to `deletes`. If any step or write fails during `flush()`, every trailing delete is marked failed (`not deleted, as an earlier change failed`) so `cp a b && rm a` never trashes `a` when `b` did not save.
-- **Base frontier (`F0`) and one Undo receipt per touched document.** Each read inside the call records the document's `ObservationFrontier` and shown links in `bases`. Each staged write flushes once through `createWriteHandler` with `ModelEditKey` `${toolCallId}:${index}` planning against `bases` (never current head), so concurrent writer edits are not duplicated and every touched document gets one Undo receipt.
-- **Read evidence survives read-only calls.** Even when `fs.plan()` has zero mutations, `mergedEvidence()` still emits every read's frontier and shown links so a follow-up `write` tool call plans against what `bash` showed.
+- **No flush on Stop or deadline; deletes hold on earlier failure.** One wall-clock deadline covers queue wait and execution. A stopped or timed-out command flushes nothing, and trailing deletes are held if an earlier step or write failed so `cp a b && rm a` never loses `a`.
+- **Read frontier and evidence.** Writes plan against what the call read (never the current head), one Undo receipt per touched document, and read-only calls still emit their read evidence so a follow-up `write` plans against what `bash` showed.

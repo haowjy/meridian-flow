@@ -44,16 +44,20 @@ recents and retained sessions.
 
 ### Removed documents
 
-The writer's own delete or draft-only Discard sends main back through
-Recently opened, or to Browse files, replacing the removed page's entry.
-A removal elsewhere keeps the address and shows the appropriate removed
-state (Trash if recoverable there). Don't add an attribution toast for a
-remote removal. A Discard of edits doesn't delete the document. A delete
-can release a view without deleting its [copy](../../.context/resource-lifecycle-architecture.md).
+The writer's own delete or draft-only Discard replaces main's removed entry
+through Recently opened or Browse files; a removal elsewhere keeps the address
+in its removed/Trash state ([Existence and Removal][existence]). Don't add an
+attribution toast for a remote removal: the Trash view already shows who removed
+it and Restore, and a tab toast gave the writer nothing to act on while
+requiring an otherwise unused attribution record. A Discard of edits doesn't
+delete the document, and a delete can release a view without deleting its
+[copy](../../.context/resource-lifecycle-architecture.md).
 
 ### Multi-Work review representations
 
-A draft-only page doesn't offer Live. Dropping its draft pin can close its
-tab, but changing the sidebar Work doesn't abandon a draft-only chapter.
-Use both its draft row and the Live tree to determine whether it exists
-only there: a stale review row after Apply must not close the live page.
+Changing the sidebar Work doesn't abandon a draft-only chapter (dropping its
+draft pin can close its tab). Use both its draft row and the Live tree to
+determine whether it exists only there: a stale review row after Apply must not
+close the live page.
+
+[existence]: https://github.com/haowjy/meridian-flow-docs/blob/main/kb/wiki/documents/existence-and-removal.md#removals

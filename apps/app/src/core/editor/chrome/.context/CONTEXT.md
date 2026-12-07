@@ -21,12 +21,11 @@ scope. It doesn't hand a key inward to a layer being covered.
 
 ## Escape and backstop
 
-ProseMirror invokes `escStep` through `handleKeyDown`, Radix via
-`onEscapeKeyDown`, and the document backstop handles portals, moved focus and
-pointer-owned gestures. The backstop omits caret steps because focus is outside
-the prose. A surface declaring self-dismissal has to register its layer or it
-survives Escape. Radix content has to carry `useChromeLayer`'s `onEscapeKeyDown`,
-or one Escape closes a dialog and the non-Radix layer inside it.
+Every Escape path must go through the one chain; the document backstop skips
+caret steps because focus is outside the prose. A surface declaring
+self-dismissal has to register its layer or it survives Escape. Radix content
+has to carry `useChromeLayer`'s `onEscapeKeyDown`, or one Escape closes a
+dialog and the non-Radix layer inside it.
 
 Closing a layer removes it from the Escape dismissal traversal before calling
 `close`, so a dismissal that never lands costs one Escape rather than all of them.
@@ -40,21 +39,17 @@ found a step. Read the resulting kernel state instead.
 
 ## Keymap routes and collisions
 
-The native route runs only after ProseMirror declines. It prepares the model
-selection for browser default without consuming the key. Layers cannot register
-there. Prose and chrome routes overlap for collision checks. Use explicit
-scopes and predicates for fall-through; keep Undo above the kernel.
+The native route must not consume the key, and layers can't register on it.
+Prose and chrome routes overlap for collision checks. Use explicit scopes and
+predicates for fall-through; keep Undo above the kernel.
 
 ## Right-click menus
 
-The [context-claim handlers](../context-claims.ts) choose which menu owns a
-right-click. The formatting handler moves the caret to the pointer synchronously,
+The formatting handler moves the caret to the pointer synchronously,
 because Turn into reads the selection. The router is a capture-phase document
-listener because
-React node views swallow `contextmenu` before ProseMirror handlers run. Chrome
-portalled out of the editor has to spread `editorChromeAttributes(chrome)` or its
-right-clicks reach the browser.
+listener because React node views swallow `contextmenu` before ProseMirror
+handlers run. Chrome portalled out of the editor has to spread
+`editorChromeAttributes(chrome)` or its right-clicks reach the browser.
 
-A table can't hold a `NodeSelection`; a whole-table `CellSelection` is how a
-selected table is spelled, and `table` key scope goes quiet while `object` scope
-takes over.
+A whole-table `CellSelection` silences `table` key scope while `object` scope
+takes over (see [object selection](../../objects/.context/CONTEXT.md)).

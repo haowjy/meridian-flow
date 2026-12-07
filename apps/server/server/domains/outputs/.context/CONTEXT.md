@@ -10,9 +10,9 @@ Terms: [Flow glossary](../../../../../../.context/glossary.md) and [product voca
 - [roleplay execution](../interactive/roleplay-runner.ts)
 - [video output](../video-bundle.ts)
 
-An Output Target chooses what and how to publish. A release is an immutable
-Space Snapshot; editing Live or changing the selection doesn't change a
-published release.
+Output Target and Release rules live in
+[Releases](https://github.com/haowjy/meridian-flow-docs/blob/main/kb/wiki/outputs/releases.md)
+and [Play and Export](https://github.com/haowjy/meridian-flow-docs/blob/main/kb/wiki/outputs/play.md).
 
 ## Publish
 
@@ -31,15 +31,15 @@ so releasing a live object cannot break publication.
 ## Reader and interactive clients
 
 Resolve relative item and asset links against the item's API URL, not the
-browser page. Navigation can show the same mounted item twice without
-copying it twice. Text code remains a document item; the asset route is for
-object-backed files.
+browser page. Copy a mounted item once, however often navigation lists it. Text
+code remains a document item; the asset route is for object-backed files.
 
 Run public endpoints through `publication.resolve`. Unlisted and invite
 tokens are bearer secrets, not email login. Do not leak them in referrers or
-expose author or account metadata. Token label is only a fallback for a guest
-comment's blank name. Comment parents must share target, release and item.
-Use the address from locked ingress only on the private deployed server.
+expose author or account metadata. Comment parents must share target, release
+and item. Trust `x-meridian-client-ip` for rate limiting only outside dev, where
+locked ingress overwrites it with Cloudflare's address (preventing header
+spoofing).
 
 Treat frozen Markdown as untrusted: the asset route's sandbox CSP and
 `nosniff` don't sanitize Markdown rendered elsewhere.
@@ -58,9 +58,9 @@ credential. Check session ownership and active access to the same target and
 kind on every request. An account deletion doesn't turn its session into a
 guest session.
 
-Roleplay reads only its pinned snapshot, even after republish. The player pays
-through ordinary holds; the runner checks that a turn can fit before charging.
-It has no Chat, Work, drafts or tools that change canon. See the
+Roleplay reads only its pinned snapshot, even after republish; the runner checks
+that a turn can fit before charging, and has no Chat, Work, drafts or tools that
+change canon (billing in [billing](../../billing/.context/CONTEXT.md)). See the
 [turn lifecycle](state-machines.md).
 
 ## Video bundle

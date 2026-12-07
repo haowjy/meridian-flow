@@ -2,31 +2,22 @@
 
 Terms: [Flow glossary](../../../../../../.context/glossary.md) and [product vocabulary](https://github.com/haowjy/meridian-flow-docs/blob/main/kb/wiki/vocab.md).
 
-## Start here
-
-- [room protocol and acknowledgement](../loro-room-transport.ts)
-- [connection state](../sync-status.ts)
-- [browser signals](../connectivity-hints.ts)
-
 ## The document room on `loro-protocol`
 
 The cookie can change accounts during a tab's lifetime. Join auth names the
 tab's account separately so the next Join cannot inherit another account's
-authority. The server and browser share version encoding and distinguish the
-room's presence channel by CRDT tag.
+authority.
 
 First sync means the copy was **handed** the Join's version, not that Join was
 accepted or that the version was imported. The first distinction avoids an
 empty page before a large chapter arrives; the second avoids waiting forever
-when the composition guard is holding bytes. Every Join, including a reconnect,
-labels that transfer catch-up so history doesn't flash as fresh AI writing.
-A tree-list Join can replace the copy under the transport; take its version
-again before sending.
+when the composition guard is holding bytes. Reconnect transfers must not flash
+as fresh AI writing. A tree-list Join can replace the copy under the transport;
+take its version again before sending.
 
-Client batches are acked; server batches are not. Refused batches don't count
-as received. A dropped connection forgets inflight frames: the next Join reads
-the new server version, so an ack lost after import doesn't require retransmitting
-the imported batch.
+A dropped connection forgets inflight frames: the next Join reads the new server
+version, so an ack lost after import doesn't require retransmitting the imported
+batch.
 
 ## Received and saved
 
@@ -43,12 +34,10 @@ document data.
 
 ## Acknowledgement
 
-Apply, Discard and Copy capture required room versions before asynchronous work
-and keep them in the journal, not the request. A delivering tab can meet the
-requirement through an existing session or a stored copy; losing a room isn't
-delivery. Hold a fork's Live dependency while waiting. A file Copy captures
-its source view; a folder Copy captures the project's unsent work in the
-submitting tab because membership is read at commit, not at click.
+Capture unsent rooms at the click and wait for them in the journal (holding a
+fork's Live dependency) before the command is sent; losing a room isn't
+delivery. A folder Copy must cover the whole project's unsent work because
+membership is read at commit.
 
 ## Errors
 
