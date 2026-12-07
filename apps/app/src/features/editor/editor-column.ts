@@ -9,8 +9,8 @@
  *
  * The ProseMirror node spans the whole canvas, so every press, sweep and drag
  * in the pane is inside `view.dom`. Its own padding is the whole margin: the
- * centring (whatever the pane has beyond 56rem, halved) plus the inset below.
- * The text column sits where a centered 48rem wrapper with these insets put it:
+ * centring (whatever the pane has beyond 51.75rem, halved) plus the inset below.
+ * The text column sits where a centered 43.75rem wrapper with these insets put it:
  *
  *   pane (container)   leading (handle side)   trailing
  *   < @2xl (42rem)     48                       32 (40 when margin folded)
@@ -54,7 +54,7 @@
  *   `ADD_TAB_GAP + ADD_TAB` = 27px past the table (`surfaces/table/table-anchors.ts`),
  *   so 32px is its floor — and `COMMENT_COLUMN_GAP` keeps that same 32px floor.
  * A narrow pane gives the difference back to the line on the trailing side
- * (#744); wide panes stay symmetric around the centered 48rem column.
+ * (#744); wide panes stay symmetric around the centered 43.75rem column.
  *
  * Change any inset only by editing this file; never re-encode these classes
  * at a call site.
@@ -112,7 +112,7 @@ export function commentColumnMetrics(
 }
 
 export const editorColumnChrome =
-  "mx-auto w-full max-w-4xl px-4 @md:pr-8 @md:pl-12 @2xl:px-14 @3xl:px-16";
+  "mx-auto w-full max-w-[51.75rem] px-4 @md:pr-8 @md:pl-12 @2xl:px-14 @3xl:px-16";
 
 /**
  * Shared horizontal column alignment for `.ProseMirror` and the chapter
