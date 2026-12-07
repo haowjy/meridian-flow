@@ -36,9 +36,9 @@ generated `logs/` tree in Vite without ignoring similarly prefixed siblings.
 
 - Passive Query readers share the live query function with `enabled: false`;
   `skipToken` replaces it, and `prefetchQuery` and `fetchQuery` ignore `enabled`.
-  A read that must wait stays out of the prefetch set. The thread-list title
-  subscription listens to `updated`; the shared snapshot cache reader also listens
-  to `removed`, so account close clears its state. Other events can fire during render.
+  A read that must wait stays out of the prefetch set. A cache subscription that
+  sets React state listens only to `updated`, plus `removed` when its state must
+  clear on account close: other events can fire during another component's render.
 - Project and Work projections share one command authority for chat favorites.
   The project store does not maintain a second project list.
 - Only the composer rebinds the current chat's Work. The local pick and a live
@@ -108,7 +108,8 @@ Keep the base-layer pointer for clickable controls through shadcn refreshes;
 manuscript links remain text under the caret. App-moved focus shows a ring only
 for keyboard input; focus on a navigation heading never rings.
 
-Never seed CRDT content or derived `document_blocks`. A phone probe needs a coarse
+QA fixtures write documents through `./mf seed` or `./mf doc put`, never CRDT
+content or derived `document_blocks` rows straight into the database. A phone probe needs a coarse
 pointer; narrowing a fine-pointer window still gives the desktop shell.
 
 ## Showing a saved file

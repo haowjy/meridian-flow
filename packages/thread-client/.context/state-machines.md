@@ -28,7 +28,7 @@ stateDiagram-v2
   connecting --> terminal: terminal close
   awaiting_connected --> terminal: terminal close
   connected --> terminal: terminal close
-  terminal --> [*]
+  terminal --> idle: teardown
   state "awaiting-connected" as awaiting_connected
 ```
 
@@ -63,8 +63,9 @@ stateDiagram-v2
   retrying --> unavailable: the connection becomes unavailable
   leased --> unavailable: the connection becomes unavailable
   waiting --> unavailable: the connection becomes unavailable
+  unavailable --> requested: the socket connects, or a handler joins while connected
   unavailable --> waiting: disconnect
-  unavailable --> [*]: the connection stays terminal, or the last handler leaves
+  unavailable --> [*]: last handler leaves
   leased --> [*]: last handler leaves
   requested --> [*]: last handler leaves
 ```
@@ -76,7 +77,8 @@ stateDiagram-v2
   out of order.
 - Leaving stops that handler's callbacks at once, before the unsubscribe frame is sent.
 - A handler joining while disconnected waits without sending. A terminal connection failure marks
-  every subscription unavailable; disconnecting clears that failure.
+  every subscription unavailable; disconnecting clears that failure. A later matching subscribed
+  frame clears a subscription's own refusal.
 
 ## Hand-back and Stop commands
 
