@@ -46,7 +46,7 @@ jobs:
       - uses: pnpm/action-setup@v6
       - uses: actions/setup-node@v7
         with:
-          node-version: 26.13.1
+          node-version-file: package.json
           cache: pnpm
       - if: github.event_name != 'workflow_dispatch'
         run: pnpm install --frozen-lockfile
@@ -154,7 +154,7 @@ jobs:
       - uses: pnpm/action-setup@v6
       - uses: actions/setup-node@v7
         with:
-          node-version: 26.13.1
+          node-version-file: package.json
           cache: pnpm
       - run: pnpm install --frozen-lockfile
       - name: Prerender the landing site

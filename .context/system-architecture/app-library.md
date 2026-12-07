@@ -1,6 +1,6 @@
 # App: library
 
-The screens around the workspace and the public output routes. The route mounts the Spaces list (1); the writer opens the new-Space dialog (2) and the dialog starts the create command through the client (3), showing the Space before the server answers. Import, export and Outputs authoring open from the workspace; public output links (`/o/$slugOrToken`, `/r/$token`) mount `public-outputs` directly. Back to the [app](app.md).
+The screens around the workspace, and the public output routes. Back to the [app](app.md).
 
 ```mermaid
 flowchart LR
@@ -55,8 +55,6 @@ The Spaces library, invite acceptance, and the new-Space entry.
 ## creation
 
 The dialog for creating a Space.
-
-Chat-restore Undo opens the route after journaling; the chat and its stream wait for settlement.
 
 - Kind: feature
 - Paths: `apps/app/src/features/creation`
@@ -131,6 +129,8 @@ The app's routes.
 ## project
 
 The workspace shell.
+
+Chat-restore Undo opens the route after journaling; the chat and its stream wait for settlement.
 
 - Kind: context
 - See: [project](app.md#project)

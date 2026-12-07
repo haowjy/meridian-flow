@@ -36,9 +36,9 @@ generated `logs/` tree in Vite without ignoring similarly prefixed siblings.
 
 - Passive Query readers share the live query function with `enabled: false`;
   `skipToken` replaces it, and `prefetchQuery` and `fetchQuery` ignore `enabled`.
-  A read that must wait stays out of the prefetch set. Cache subscriptions that
-  set React state listen to `updated` and `removed`: other events can fire during
-  render, and `updated` alone misses account close.
+  A read that must wait stays out of the prefetch set. A cache subscription that
+  sets React state listens only to `updated`, plus `removed` when its state must
+  clear on account close: other events can fire during another component's render.
 - Project and Work projections share one command authority for chat favorites.
   The project store does not maintain a second project list.
 - Only the composer rebinds the current chat's Work. The local pick and a live
@@ -92,7 +92,7 @@ rather than swapping in a remembered default.
 
 ## Authenticated shell and settings
 
-The account lifetime builds from [`client/`](../src/client) and [`core/`](../src/core) only. Keep the account hooks
+The account lifetime never imports from `features/`. Keep the account hooks
 outside the modules that build its providers to avoid an import cycle. Account
 replacement fences the old lifetime synchronously; don't wait for rehydration to paint.
 
@@ -108,8 +108,8 @@ Keep the base-layer pointer for clickable controls through shadcn refreshes;
 manuscript links remain text under the caret. App-moved focus shows a ring only
 for keyboard input; focus on a navigation heading never rings.
 
-E2E fixtures may seed relational shells but never CRDT content or derived
-`document_blocks`. Tear down through the tree lists. A phone probe needs a coarse
+QA fixtures write documents through `./mf seed` or `./mf doc put`, never CRDT
+content or derived `document_blocks` rows straight into the database. A phone probe needs a coarse
 pointer; narrowing a fine-pointer window still gives the desktop shell.
 
 ## Showing a saved file

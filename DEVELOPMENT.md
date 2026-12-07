@@ -14,14 +14,7 @@ For `psql`, run `tools/dev/psql [psql args…]`. It targets this checkout's data
 
 ### Toolchain
 
-Node and Python are pinned in [`.tool-versions`](.tool-versions): Node 26.13.1 and Python 3.12, which resolves to the newest installed 3.12.x. Everything runs on Node — Vite, Nitro, Vitest, production, and the TypeScript scripts under `tools/` and `./mf` (via `node --import tsx`; the dev supervisor and `pnpm dev:stacks` run on Node's built-in TypeScript). A full move to Bun was measured in December 2026 (#1340) and dropped: tests ran about 2 s faster, and Bun differed from Node in worker termination, memory limits and the Nitro dev server. `mise activate` in your shell rc resolves the pins.
-
-```bash
-mise install                  # download the pinned versions
-eval "$(mise activate bash)"  # add to ~/.bashrc so every shell gets the pinned Node and Python
-```
-
-`mise current` prints the versions a shell resolves (`node 26.13.1`, `python 3.12.x`).
+The Node range (`>=26.14.0 <27`) and `pnpm` version live in [`package.json`](package.json) (`engines.node` and `packageManager`). Install Node 26 through your system package manager (for example `brew install node` on macOS) and `pnpm` globally. Everything runs on Node — Vite, Nitro, Vitest, production, and the TypeScript scripts under `tools/` and `./mf` (via `node --import tsx`; the dev supervisor and `pnpm dev:stacks` run on Node's built-in TypeScript). A full move to Bun was measured in December 2026 (#1340) and dropped: tests ran about 2 s faster, and Bun differed from Node in worker termination, memory limits and the Nitro dev server.
 
 Runtime dev-tool contracts: [tools/dev/.context/CONTEXT.md](tools/dev/.context/CONTEXT.md).
 
@@ -53,8 +46,6 @@ image downloads on first read.
 Then, in the checkout:
 
 ```bash
-mise install                  # pinned Node and Python from .tool-versions
-eval "$(mise activate bash)"  # or add this line to ~/.bashrc
 pnpm install
 cp .env.example .env          # DEV_AUTH_BYPASS=1 needs no WorkOS keys; fill them in for real login
 pnpm dev                      # starts Postgres, creates this checkout's database, installs the baseline, starts the stack

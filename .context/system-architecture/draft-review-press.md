@@ -1,6 +1,6 @@
 # Server: press and unpress
 
-Apply and Discard use one command, `press`. The server selects the target lists, runs the text and tree halves, and stores the result. `unpress` takes back that command. The reply's [Undo](draft-review-reply.md#reply-press) is a third press verdict.
+Apply, Discard and a reply's [Undo](draft-review-reply.md#reply-press) are one command, `press`, reversed by `unpress`.
 
 - View: Request path
 

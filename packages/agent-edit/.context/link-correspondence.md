@@ -31,25 +31,19 @@ churns.
 
 ## Shown facts and correspondence
 
-Shown facts record `{ ref, address }` for identity-bearing occurrences actually
-rendered by the scoped codec, together with holder URI and view. The result
-ledger is keyed by rendered hash and item span, not by a later document read.
+Key the result ledger by rendered hash and item span, not a later document read.
 Unrendered items or mismatched reparses contribute no fact. Empty image
 addresses are explicit evidence and may continue a picture written back over
 the same empty source.
 
-The pure correspondence helper resolves relative hrefs against the recorded
-holder and current holder, considers liveness and latest showing, and chooses
-one-to-one matches by opaque identity, address, label continuity, and stable
-position tie-breaks. It never resolves targets or depends on markup internals.
-Ambiguous correspondence must not credit writer content to the agent.
+Correspondence never resolves targets or depends on markup internals, and an
+ambiguous match must not credit writer content to the agent.
 
 The host's `DocumentLinksPort` prepares rows by ID, settlement, and address in
 batches. A scope miss is a diagnostic/typed snapshot miss, not a guessed path.
-See [write architecture](write-architecture.md) and the
-[link-identity design][design].
+See [write architecture](write-architecture.md).
 
-[design]: https://github.com/haowjy/meridian-flow-docs/blob/main/archive/work/model-tool-surface/design/link-identity-729-730.md
-
-The import binder can supply validated planned identities; model commands
+Only the import binder (`ImportLinkBinder` in `domains/collab`) may supply
+validated planned identities, so selected import files bind to each other
+before reveal without another document capturing the path; model commands
 cannot.

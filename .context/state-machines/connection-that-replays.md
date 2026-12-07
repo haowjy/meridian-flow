@@ -58,6 +58,6 @@ the notes say.
 | [Thread subscription, client half](../../packages/thread-client/.context/state-machines.md) | Client | The subscription half |
 | [Thread subscription, server half](../../apps/server/server/lib/.context/state-machines.md) | Server | Buffers live events while it reads the replay |
 | [Document session status](../../apps/app/src/core/editor/.context/state-machines.md) | Client | Computed from the same connection states. There is no replay: the Join's version exchange brings the document up to date |
-| [Tree list connection](../../apps/app/src/core/tree-list/.context/state-machines.md) | Client | The connection only, as for a document; reconnecting levels the copy and the server by the Join's version exchange, and a copy of another list (`extra` names the list) is dropped and joins again from nothing |
+| [Tree list connection](../../apps/app/src/core/tree-list/.context/state-machines.md) | Client | The connection only, as for a document; replays nothing — the Join's version exchange brings the copy level |
 | [A joined `/ws/loro` room](../../apps/server/server/lib/.context/state-machines.md) | Server | The handshake only: subscribed before the Join's catch-up, with what it hears meanwhile held and sent after the answer |
 | [Server feed](../../apps/app/src/features/debug/.context/state-machines.md) | Client | The connection only: the browser's `EventSource` reconnects, and nothing is replayed |

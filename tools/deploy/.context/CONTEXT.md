@@ -11,13 +11,11 @@ Use the [runbook](../../../docs/deploy/runbook.md) to set up services and
 
 - Railway service settings include Dockerfile, draining, volume and the
   migration command. They are not applied by this repository.
-- Pushes to `main` deploy only services whose inputs changed since each service's
-  live release (`tools/deploy/plan-deploy.mjs`), so staging routinely runs mixed
-  releases across unchanged services; `smoke-check.sh` checks each origin against
-  its expected release (`SMOKE_APP_RELEASE`, `SMOKE_SERVER_RELEASE`,
-  `SMOKE_WWW_RELEASE`). Smoke both the app redirect and Pages HTML with Access
-  credentials, and check anonymous requests cannot reach either. Health has a
-  deliberate Access exception.
+- A push to `main` deploys only the services whose inputs changed, so staging
+  routinely runs mixed releases: smoke each origin against its own expected
+  release. Smoke both the app redirect and
+  Pages HTML with Access credentials, and check anonymous requests cannot reach
+  either. Health has a deliberate Access exception.
 - A build can read files outside its workspace project (`vite.config.ts` and
   `nitro.config.ts` import `tools/release/`). `plan-deploy.mjs` therefore
   deploys every service when a changed file belongs to no workspace project,
@@ -38,6 +36,5 @@ Use the [runbook](../../../docs/deploy/runbook.md) to set up services and
 Publish and check Pages *before* setting `MERIDIAN_WWW_ORIGIN`: if the public
 site redirects to the app, setting the variable on the app loops signed-out
 visitors. Register the public origin and the app's fallback `/login` in
-WorkOS's sign-out redirects; use the matching environment. Before launch,
-fill the legal effective date in [`apps/www/src/features/legal/operator.tsx`](../../../apps/www/src/features/legal/operator.tsx).
-To roll back, unset the app's origin variable first.
+WorkOS's sign-out redirects; use the matching environment. To roll back, unset
+the app's origin variable first.

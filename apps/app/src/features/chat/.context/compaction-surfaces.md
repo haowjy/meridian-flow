@@ -47,10 +47,8 @@ A complete divider offers Fork and Info, not reversal, Copy or Hand off.
 
 ## Composer during a run
 
-`composerRun(turns)` decides what the composer's Stop acts on: a streaming reply, a
-pending compaction divider, or a handoff brief being written (a pending seed with
-no lease or phase). Turns carry this rather than the snapshot's status, which can
-trail the turn.
+Only a handoff brief has its own Stop; every other run, compaction included, uses
+the chat's Stop.
 
 ## Queued commands
 

@@ -1,11 +1,6 @@
 # Server
 
-One Nitro process. Its 20 domains are grouped by the writer work they serve, and a group opens a
-page of its domains. Follow the numbers for one chat turn: the message arrives (1), a route admits
-it (2), conversation asks the model for a reply (3), the model's tool calls read and edit documents
-(4), the edit is saved in Postgres (5), and the reply (6) and the edit (7) stream back to the
-browser. Step by step: [a message becomes an edit](flows/message-becomes-edit.md). Imports that
-break the written rules are on [dependencies](dependencies.md).
+One Nitro process, its domains grouped by the writer work they serve. Imports that break the written rules are on [dependencies](dependencies.md).
 
 ```mermaid
 flowchart LR
@@ -79,7 +74,7 @@ What belongs to the account and the operator: credits, settings, and the safe ev
 
 The front door: Nitro file routes, startup and request observability.
 
-A built server exits on boot failure. Routes use shared wire contracts and ask file policy before touching documents.
+A built server exits on boot failure. Routes use shared wire contracts.
 
 - Kind: module
 - Paths: `apps/server/server/routes`, `apps/server/server/plugins`
