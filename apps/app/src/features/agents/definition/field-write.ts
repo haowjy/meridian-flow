@@ -1,6 +1,10 @@
-import type { JsonValue } from "@meridian-flow/mars-schema";
 import { applyTextSplice, type TextSplice } from "@/core/properties/text-splice";
-import { applySplices, type PropertyChange, spliceYamlBlock } from "@/core/properties/yaml-write";
+import {
+  applyPropertyChanges,
+  applySplices,
+  type PropertyChange,
+  spliceYamlBlock,
+} from "@/core/properties/yaml-write";
 import {
   type DefinitionPath,
   type DefinitionReading,
@@ -11,48 +15,25 @@ import {
 
 export { applyTextSplice };
 
-export type FieldChange = {
-  path: readonly [string] | readonly [string, string];
-  value: JsonValue | undefined;
-};
-
 type Mars = Pick<typeof import("@meridian-flow/mars-schema"), "read" | "emitValue">;
 
 export function fieldWrite(
   path: DefinitionPath,
   text: string,
-  changes: readonly FieldChange[],
+  changes: readonly PropertyChange[],
   mars: Mars,
   before: DefinitionReading = readDefinition(mars, path, text),
 ): TextSplice[] | null {
   if (!isReadableReading(before)) return null;
-  const wanted = new Map(before.frontmatter);
-  for (const {
-    path: [key, child],
-    value,
-  } of changes) {
-    if (child === undefined) set(wanted, key, value);
-    else {
-      const parent = wanted.get(key);
-      if (parent != null && (typeof parent !== "object" || Array.isArray(parent))) return null;
-      if (parent == null && value === undefined) continue;
-      const entries = new Map(Object.entries(parent ?? {}));
-      set(entries, child, value);
-      wanted.set(key, Object.fromEntries(entries));
-    }
-  }
+  const wanted = applyPropertyChanges(before.frontmatter, changes);
+  if (!wanted) return null;
   const expected = JSON.stringify([...wanted]);
   if (expected === JSON.stringify(before.frontmatter)) return [];
 
   const { start, block } = frontmatterBlock(text, before.bodyStart);
 
-  const plan = (edits: readonly FieldChange[]) => {
-    const propertyChanges: PropertyChange[] = edits.map((edit) =>
-      edit.value === undefined
-        ? { kind: "remove", path: edit.path }
-        : { kind: "set", path: edit.path, value: edit.value },
-    );
-    const localSplices = spliceYamlBlock(block, propertyChanges, mars.emitValue, {
+  const plan = (edits: readonly PropertyChange[]) => {
+    const localSplices = spliceYamlBlock(block, edits, mars.emitValue, {
       trailingNewline: true,
     });
     if (!localSplices) return null;
@@ -71,13 +52,18 @@ export function fieldWrite(
   };
 
   try {
+    const fallbackKeys = [
+      ...new Set(changes.map((change) => (change.kind === "rename" ? change.to : change.path[0]))),
+    ];
     return (
       plan(changes) ??
       plan(
-        [...new Set(changes.map(({ path: [key] }) => key))].map<FieldChange>((key) => ({
-          path: [key],
-          value: wanted.get(key),
-        })),
+        fallbackKeys.map<PropertyChange>((key) => {
+          const value = wanted.get(key);
+          return value === undefined
+            ? { kind: "remove", path: [key] }
+            : { kind: "set", path: [key], value };
+        }),
       )
     );
   } catch (error) {
@@ -86,9 +72,4 @@ export function fieldWrite(
     if (code?.startsWith("edit.") || code?.startsWith("input.")) return null;
     throw error;
   }
-}
-
-function set(map: Map<string, JsonValue>, key: string, value: JsonValue | undefined) {
-  if (value === undefined) map.delete(key);
-  else map.set(key, value);
 }

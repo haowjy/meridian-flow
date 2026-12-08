@@ -20,6 +20,8 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import { useSyncedTextField } from "@/core/properties/use-synced-text-field";
+import type { PropertyChange } from "@/core/properties/yaml-write";
 import { cn } from "@/lib/utils";
 import { reasoningName } from "../AgentPicker";
 import { ModelMark } from "../ModelMark";
@@ -27,9 +29,7 @@ import type { AnchoredFindings } from "./anchored-findings";
 import { type ActionMenuItem, ResponsiveActionMenu, ResponsivePicker } from "./DefinitionMenu";
 import { DefinitionRow, FieldFindings, UnaddressableRowNotice } from "./DefinitionRow";
 import type { ReadableDefinitionReading } from "./definition-reading";
-import type { FieldChange } from "./field-write";
 import type { WriteField } from "./use-field-write";
-import { useSyncedTextField } from "./use-synced-text-field";
 
 const DEFAULT_EFFORT_SENTINEL = "__default__";
 
@@ -99,14 +99,14 @@ function serializeModelEntries(entries: readonly NormalizedModelEntry[]): JsonVa
 function buildModelsWriteChanges(
   reading: ReadableDefinitionReading,
   nextEntries: readonly NormalizedModelEntry[],
-): FieldChange[] {
+): PropertyChange[] {
   const hasLoneModel = reading.frontmatter.some(([key]) => key === "model");
   const serialized = serializeModelEntries(nextEntries);
-  const modelsChange: FieldChange = {
-    path: ["models"],
-    value: serialized.length > 0 ? serialized : undefined,
-  };
-  return hasLoneModel ? [modelsChange, { path: ["model"], value: undefined }] : [modelsChange];
+  const modelsChange: PropertyChange =
+    serialized.length > 0
+      ? { kind: "set", path: ["models"], value: serialized }
+      : { kind: "remove", path: ["models"] };
+  return hasLoneModel ? [modelsChange, { kind: "remove", path: ["model"] }] : [modelsChange];
 }
 
 function resolveModelOption(
@@ -209,12 +209,12 @@ export function AgentModelsField({
   const handleAgentEffortChange = (nextValue: string) => {
     if (held || !editable) return;
     if (!nextValue) {
-      const ok = write([{ path: ["effort"], value: undefined }]);
+      const ok = write([{ kind: "remove", path: ["effort"] }]);
       setEffortUnaddressable(!ok);
       if (ok) setShowReasoningRow(false);
       return;
     }
-    const ok = write([{ path: ["effort"], value: nextValue }]);
+    const ok = write([{ kind: "set", path: ["effort"], value: nextValue }]);
     setEffortUnaddressable(!ok);
   };
 
@@ -656,7 +656,11 @@ function ModelWhenInput({
   write: WriteField;
   onUnaddressable: (value: boolean) => void;
 }) {
-  const handlers = useSyncedTextField<HTMLInputElement>({
+  const handlers = useSyncedTextField<
+    HTMLInputElement,
+    ReadableDefinitionReading,
+    readonly PropertyChange[]
+  >({
     editor,
     read: (latest) => {
       const entries = readModelEntries(latest);

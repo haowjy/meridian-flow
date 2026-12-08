@@ -114,13 +114,13 @@ export function AgentToolsField({
 
   const setRuleAction = (ruleKey: string, action: ToolAction) => {
     if (held || !editable) return;
-    const ok = write([{ path: ["tools", ruleKey], value: action }]);
+    const ok = write([{ kind: "set", path: ["tools", ruleKey], value: action }]);
     setUnaddressable(!ok);
   };
 
   const addRule = (ruleKey: string) => {
     if (held || !editable) return;
-    const ok = write([{ path: ["tools", ruleKey], value: "deny" }]);
+    const ok = write([{ kind: "set", path: ["tools", ruleKey], value: "deny" }]);
     setUnaddressable(!ok);
   };
 
@@ -129,8 +129,8 @@ export function AgentToolsField({
     const ok = write((latest) => {
       const current = readToolRules(latest);
       const remaining = current.filter(([key]) => key !== ruleKey);
-      if (remaining.length === 0) return [{ path: ["tools"], value: undefined }];
-      return [{ path: ["tools", ruleKey], value: undefined }];
+      if (remaining.length === 0) return [{ kind: "remove", path: ["tools"] }];
+      return [{ kind: "remove", path: ["tools", ruleKey] }];
     });
     setUnaddressable(!ok);
   };

@@ -8,23 +8,9 @@ import {
   type PropertiesWrite,
   type PropertyEntry,
 } from "@/components/properties/PropertiesForm";
-import type { PropertyChange } from "@/core/properties/yaml-write";
 import { DefinitionRow, FieldFindings } from "./DefinitionRow";
 import type { ReadableDefinitionReading } from "./definition-reading";
-import type { FieldChange } from "./field-write";
 import type { WriteField } from "./use-field-write";
-
-function toFieldChanges(changes: readonly PropertyChange[]): FieldChange[] {
-  const result: FieldChange[] = [];
-  for (const change of changes) {
-    if (change.kind === "set") {
-      result.push({ path: change.path, value: change.value });
-    } else if (change.kind === "remove") {
-      result.push({ path: change.path, value: undefined });
-    }
-  }
-  return result;
-}
 
 export function AlsoInThisFile({
   editor,
@@ -53,7 +39,7 @@ export function AlsoInThisFile({
     (build, options) =>
       write((latest) => {
         const latestExtras = latest.frontmatter.filter(([key]) => !ownedKeys.has(key));
-        return toFieldChanges(build(latestExtras));
+        return build(latestExtras);
       }, options),
     [ownedKeys, write],
   );

@@ -62,7 +62,7 @@ export function spliceYamlBlock(
   emit: YamlValueEmitter,
   { trailingNewline = true }: { trailingNewline?: boolean } = {},
 ): TextSplice[] | null {
-  const doc = parseDocument(block, { keepSourceTokens: true });
+  const doc = parseDocument(block, { version: "1.2", schema: "core", keepSourceTokens: true });
   if (doc.errors.length !== 0 || (doc.contents && !isMap(doc.contents))) {
     return null;
   }
@@ -122,6 +122,40 @@ export function applySplices(text: string, splices: readonly TextSplice[]): stri
   return next;
 }
 
+export function applyPropertyChanges(
+  entries: readonly (readonly [string, JsonValue])[],
+  changes: readonly PropertyChange[],
+): Map<string, JsonValue> | null {
+  let wanted = new Map<string, JsonValue>(entries);
+
+  for (const change of changes) {
+    if (change.kind === "rename") {
+      if (change.from === change.to) continue;
+      if (!wanted.has(change.from) || wanted.has(change.to)) return null;
+      const rebuilt = new Map<string, JsonValue>();
+      for (const [k, v] of wanted) {
+        rebuilt.set(k === change.from ? change.to : k, v);
+      }
+      wanted = rebuilt;
+    } else if (change.path.length === 1) {
+      const [key] = change.path;
+      if (change.kind === "remove") wanted.delete(key);
+      else wanted.set(key, change.value);
+    } else {
+      const [key, child] = change.path;
+      const parent = wanted.get(key);
+      if (parent != null && (typeof parent !== "object" || Array.isArray(parent))) return null;
+      if (parent == null && change.kind === "remove") continue;
+      const childEntries = new Map(Object.entries(parent ?? {}));
+      if (change.kind === "remove") childEntries.delete(child);
+      else childEntries.set(child, change.value);
+      wanted.set(key, Object.fromEntries(childEntries));
+    }
+  }
+
+  return wanted;
+}
+
 export function writeFrontmatterProperties(
   yamlText: string,
   changes: readonly PropertyChange[],
@@ -129,47 +163,11 @@ export function writeFrontmatterProperties(
   const before = readFrontmatter(yamlText);
   if (!before.readable) return null;
 
-  const wanted = new Map<string, JsonValue>(
-    before.entries.map((entry) => [entry.key, entry.value]),
-  );
-  const orderedKeys = before.entries.map((entry) => entry.key);
-
-  for (const change of changes) {
-    if (change.kind === "rename") {
-      if (change.from === change.to) continue;
-      if (!wanted.has(change.from) || wanted.has(change.to)) return null;
-      const value = wanted.get(change.from) as JsonValue;
-      const idx = orderedKeys.indexOf(change.from);
-      if (idx === -1) return null;
-      orderedKeys[idx] = change.to;
-      wanted.delete(change.from);
-      wanted.set(change.to, value);
-    } else if (change.path.length === 1) {
-      const [key] = change.path;
-      if (change.kind === "remove") {
-        if (wanted.delete(key)) {
-          const idx = orderedKeys.indexOf(key);
-          if (idx !== -1) orderedKeys.splice(idx, 1);
-        }
-      } else {
-        if (!wanted.has(key)) orderedKeys.push(key);
-        wanted.set(key, change.value);
-      }
-    } else {
-      const [key, child] = change.path;
-      const parent = wanted.get(key);
-      if (parent != null && (typeof parent !== "object" || Array.isArray(parent))) return null;
-      if (parent == null && change.kind === "remove") continue;
-      const entries = new Map(Object.entries(parent ?? {}));
-      if (change.kind === "remove") entries.delete(child);
-      else entries.set(child, change.value);
-      if (!wanted.has(key)) orderedKeys.push(key);
-      wanted.set(key, Object.fromEntries(entries));
-    }
-  }
-
-  const expectedEntries = orderedKeys.map((key) => [key, wanted.get(key)] as const);
   const beforeEntries = before.entries.map((entry) => [entry.key, entry.value] as const);
+  const wanted = applyPropertyChanges(beforeEntries, changes);
+  if (!wanted) return null;
+
+  const expectedEntries = [...wanted];
   if (JSON.stringify(expectedEntries) === JSON.stringify(beforeEntries)) return [];
 
   try {
