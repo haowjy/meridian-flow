@@ -6,7 +6,7 @@ import type { DocumentId } from "@meridian/contracts/runtime";
 import type { JsonValue } from "@meridian/contracts/threads";
 import { encodeRoomVersion } from "@meridian/document-model";
 import { verbatimCodec } from "@meridian/markup";
-import { readFrontmatter } from "@meridian/markup/frontmatter";
+import { frontmatterProperties } from "@meridian/markup/frontmatter";
 import { firstBodyParagraphLinkIndex, walkLinkOccurrences } from "@meridian/markup/links";
 import type { StoredLinkOccurrence } from "@meridian/markup/stored-links";
 import { createKeyedCoalescer } from "../../../shared/keyed-coalescer.js";
@@ -139,9 +139,6 @@ export function createCutReader(deps: { codec(): AgentEditCodecFactory }): ReadC
     const nodes = read.map(({ block }) => block.node);
     const shown =
       doc.codeFiletype === null ? markup : verbatimCodec(markup, doc.schema, doc.codeFiletype);
-    const first = nodes[0];
-    const frontmatter =
-      first?.type.name === "frontmatter" ? readFrontmatter(first.textContent) : null;
     const occurrences = walkLinkOccurrences(nodes);
     return {
       wordCount: read.reduce(
@@ -149,7 +146,7 @@ export function createCutReader(deps: { codec(): AgentEditCodecFactory }): ReadC
           sum + (block.node.type.name === "frontmatter" ? 0 : countWords(text)),
         0,
       ),
-      properties: frontmatter?.readable ? frontmatter.properties : null,
+      properties: frontmatterProperties(nodes[0]),
       bytes: destinationFreeBytes(shown, nodes),
       blocks: read.map(({ block, destinationFree, text }) => ({
         id: block.key,

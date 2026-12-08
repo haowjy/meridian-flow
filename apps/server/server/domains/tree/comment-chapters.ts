@@ -4,7 +4,7 @@ import { classifyDocumentKind } from "@meridian/contracts/address";
 import type { DocumentRoom } from "@meridian/contracts/protocol";
 import type { JsonValue } from "@meridian/contracts/threads";
 import type { Database } from "@meridian/database";
-import { readFrontmatter } from "@meridian/markup/frontmatter";
+import { frontmatterProperties } from "@meridian/markup/frontmatter";
 import { firstBodyParagraphLink } from "@meridian/markup/links";
 import { documentLinkTargets } from "../../shared/document-link-meanings.js";
 import { currentDrizzleDb } from "../../shared/drizzle-transaction.js";
@@ -46,15 +46,6 @@ function commentRoomFor(view: TreeView, documentId: DocumentId): DocumentRoom {
     : { kind: "live", documentId };
 }
 
-function readBlock0Properties(
-  nodes: readonly ReturnType<LoroDocument["project"]>[number]["node"][],
-): Record<string, JsonValue> | null {
-  const first = nodes[0];
-  if (first?.type.name !== "frontmatter") return null;
-  const frontmatter = readFrontmatter(first.textContent);
-  return frontmatter.readable ? frontmatter.properties : null;
-}
-
 export function createCommentChapters(db: Database, deps: CommentChapterReaderDeps) {
   const tree = createTreeReader(db);
 
@@ -77,7 +68,7 @@ export function createCommentChapters(db: Database, deps: CommentChapterReaderDe
           return {
             id,
             ref: link?.attrs.ref ?? null,
-            properties: includeProperties ? readBlock0Properties(nodes) : null,
+            properties: includeProperties ? frontmatterProperties(nodes[0]) : null,
           };
         }),
       ),

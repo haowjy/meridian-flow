@@ -1,4 +1,5 @@
 import type { JsonValue } from "@meridian/contracts/threads";
+import type { Node as PMNode } from "prosemirror-model";
 import YAML from "yaml";
 
 export type SourceRange = { from: number; to: number };
@@ -59,6 +60,14 @@ export function readFrontmatter(text: string): ReadFrontmatter {
   } catch {
     return { readable: false, tooLarge: false };
   }
+}
+
+export function frontmatterProperties(
+  firstBlock: PMNode | undefined,
+): Record<string, JsonValue> | null {
+  if (firstBlock?.type.name !== "frontmatter") return null;
+  const read = readFrontmatter(firstBlock.textContent);
+  return read.readable ? read.properties : null;
 }
 
 export function frontmatterAliases(text: string): string[] {
