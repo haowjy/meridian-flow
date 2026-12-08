@@ -438,6 +438,13 @@ function ActiveSessionEditorView({
       snapshot.status === "detached" ||
       snapshot.status === "offline");
 
+  const chapterReferences = useChapterReferences(
+    editor,
+    active && identity.schemaType === "document",
+  );
+  const hasReferencesSurface =
+    identity.schemaType === "document" && chapterReferences.counts.all > 0;
+
   const editorComments = useEditorComments({
     editor,
     scrollRef: scrollContainerRef,
@@ -449,13 +456,9 @@ function ActiveSessionEditorView({
     active,
     roomHydrated,
     schemaType: identity.schemaType,
+    hasReferences: hasReferencesSurface,
   });
 
-  const chapterReferences = useChapterReferences(
-    editor,
-    active && identity.schemaType === "document",
-  );
-  const hasReferencesSurface = identity.schemaType === "document";
   const showRightColumnBar = Boolean(
     projectId && (editorComments.hasCommentSurface || hasReferencesSurface),
   );

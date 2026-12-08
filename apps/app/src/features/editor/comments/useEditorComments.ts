@@ -28,6 +28,7 @@ export function useEditorComments({
   active,
   roomHydrated,
   schemaType,
+  hasReferences = true,
 }: {
   editor: Editor | null;
   scrollRef: RefObject<HTMLDivElement | null>;
@@ -39,6 +40,7 @@ export function useEditorComments({
   active: boolean;
   roomHydrated: boolean;
   schemaType: string;
+  hasReferences?: boolean;
 }) {
   const scope = useMemo(
     () => ({ projectId: projectId ?? "", documentId, draftId }),
@@ -116,7 +118,7 @@ export function useEditorComments({
     unfoldMargin,
     toggleMargin,
     toggleReferences,
-  } = useCommentMarginState(scrollRef, hasOpenPassageComments);
+  } = useCommentMarginState(scrollRef, hasOpenPassageComments, hasReferences);
 
   const openCommentComposer = useCallback(() => {
     if (!canComment || !editor || editor.isDestroyed) return;

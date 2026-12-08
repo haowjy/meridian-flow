@@ -52,6 +52,7 @@ function subscribe(listener: () => void): () => void {
 export function useCommentMarginState(
   scrollRef: RefObject<HTMLDivElement | null>,
   hasOpenPassageComments: boolean,
+  hasReferences = true,
 ) {
   const preference = useSyncExternalStore<MarginPreference>(subscribe, readPreference, () => null);
   const [viewMode, setViewMode] = useState<EditorViewMode>("writing");
@@ -82,12 +83,12 @@ export function useCommentMarginState(
   const commentsVisible = viewMode !== "clean";
 
   const rawRightColumnMode: RightColumnMode = fits
-    ? wideReferencesOpen
+    ? wideReferencesOpen && hasReferences
       ? "references"
       : hasOpenPassageComments && (preference ?? "open") === "open"
         ? "comments"
         : null
-    : narrowMode === "references"
+    : narrowMode === "references" && hasReferences
       ? "references"
       : narrowMode === "comments" && hasOpenPassageComments
         ? "comments"
@@ -154,6 +155,10 @@ export function useCommentMarginState(
   ]);
 
   const toggleReferences = useCallback(() => {
+    if (!hasReferences) {
+      foldRightColumn();
+      return;
+    }
     if (rightColumnMode === "references") {
       foldRightColumn();
     } else {
@@ -164,7 +169,7 @@ export function useCommentMarginState(
         setNarrowMode("references");
       }
     }
-  }, [ensureCommentsVisible, fits, foldRightColumn, rightColumnMode]);
+  }, [ensureCommentsVisible, fits, foldRightColumn, hasReferences, rightColumnMode]);
 
   return {
     viewMode,
