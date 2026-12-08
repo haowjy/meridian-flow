@@ -2,7 +2,7 @@ import { t } from "@lingui/core/macro";
 import type { RemoveCommentResult, WritingCommentThread } from "@meridian/contracts/comments";
 import { parseRequestId } from "@meridian/contracts/request-id";
 import { useAuth } from "@workos/authkit-tanstack-react-start/client";
-import { useMemo, useRef } from "react";
+import { useMemo } from "react";
 import { useAccountId } from "@/client/account/account-context";
 import { useAgentCatalog } from "@/client/query/useAgentCatalog";
 import {
@@ -16,8 +16,8 @@ import { CommentCard, type CommentCardLayout } from "@/components/comments/Comme
 import { initialsFromName } from "@/features/account/initials";
 import { useSourceThread } from "@/features/chat/derivation/SourceChatLink";
 import { useChatNavigation } from "@/features/project/routing/chat-navigation";
-import { CommentComposer, type CommentComposerHandle } from "./CommentComposer";
-import { setReplyDraft, useReplyDraft } from "./comment-drafts";
+import { CommentComposer } from "./CommentComposer";
+import { setReplyDraft, settleReplyDraft, useReplyDraft } from "./comment-drafts";
 
 function CommentAuthorLink({ name, threadId }: { name: string; threadId: string }) {
   const { trashed } = useSourceThread(threadId, null);
@@ -126,7 +126,6 @@ export function CommentThreadCard({
   const { user } = useAuth();
   const viewerInitials = initialsFromName(user?.firstName, user?.lastName, user?.email);
   const replyDraft = useReplyDraft(item.commentDocumentId);
-  const replyComposerRef = useRef<CommentComposerHandle | null>(null);
 
   const handleReply = async (body: string): Promise<boolean> => {
     try {
@@ -206,22 +205,19 @@ export function CommentThreadCard({
         canComment
           ? {
               hasDraft: Boolean(replyDraft),
-              render: ({ autoFocus, onCloseEmpty, onDismissEmpty, className: boxClassName }) => (
+              render: ({ autoFocus, onClose, className: boxClassName }) => (
                 <CommentComposer
                   key={item.commentDocumentId}
-                  ref={replyComposerRef}
-                  initialDraft={replyDraft?.snapshot ?? null}
+                  draft={replyDraft}
                   onDraftChange={(draft) => setReplyDraft(item.commentDocumentId, draft)}
-                  onSubmit={async (body) => {
+                  onSubmit={async (body, submitted) => {
                     const ok = await handleReply(body);
-                    if (ok) onDismissEmpty();
-                    return ok;
+                    if (ok && settleReplyDraft(item.commentDocumentId, submitted)) {
+                      onClose();
+                    }
                   }}
-                  onCloseEmpty={() => {
-                    onCloseEmpty();
-                    replyComposerRef.current?.blur();
-                  }}
-                  onDismissEmpty={onDismissEmpty}
+                  onCloseEmpty={onClose}
+                  onDismissEmpty={onClose}
                   placeholder={t`Reply…`}
                   submitLabel={t`Reply`}
                   disabled={replyMutation.isPending}

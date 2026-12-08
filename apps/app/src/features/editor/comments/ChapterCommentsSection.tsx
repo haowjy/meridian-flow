@@ -4,6 +4,7 @@ import type { RemoveCommentResult, WritingCommentThread } from "@meridian/contra
 import { useAuth } from "@workos/authkit-tanstack-react-start/client";
 import { ArrowUpDown, ListFilter } from "lucide-react";
 import { useEffect, useImperativeHandle, useMemo, useRef, useState } from "react";
+import type { ComposerDraftSnapshot } from "@/client/chat-submissions/composer-document";
 import { type CommentScope, useAddComment } from "@/client/query/useComments";
 import { notifyFailure } from "@/components/app/failure-toast";
 import { Avatar } from "@/components/ui/avatar";
@@ -22,6 +23,7 @@ import { CommentThreadCard } from "./CommentThreadCard";
 import {
   commentDraftScopeKey,
   setChapterCommentDraft,
+  settleChapterCommentDraft,
   useChapterCommentDraft,
 } from "./comment-drafts";
 
@@ -94,17 +96,16 @@ export function ChapterCommentsSection({
     },
   }));
 
-  const submit = async (body: string): Promise<boolean> => {
+  const submit = async (body: string, submitted: ComposerDraftSnapshot): Promise<void> => {
     try {
       await addMutation.mutateAsync({ body });
-      return true;
+      settleChapterCommentDraft(scope, submitted);
     } catch (error) {
       notifyFailure({
         key: `comment-add:${scope.documentId}`,
         title: t`Couldn't add comment`,
         detail: error,
       });
-      return false;
     }
   };
 
@@ -184,7 +185,7 @@ export function ChapterCommentsSection({
             <CommentComposer
               key={commentDraftScopeKey(scope)}
               ref={composerRef}
-              initialDraft={draft?.snapshot ?? null}
+              draft={draft}
               onDraftChange={(next) => setChapterCommentDraft(scope, next)}
               onSubmit={submit}
               placeholder={t`Comment on this chapter`}

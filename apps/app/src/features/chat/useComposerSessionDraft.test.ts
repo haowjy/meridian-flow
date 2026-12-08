@@ -24,7 +24,10 @@ function storage() {
   };
 }
 function change(text: string) {
-  return { text, snapshot: serializeComposerDraft(plainComposerDoc(text)).draft };
+  return {
+    hasContent: text.trim().length > 0,
+    snapshot: serializeComposerDraft(plainComposerDoc(text)).draft,
+  };
 }
 afterEach(() => vi.useRealTimers());
 
@@ -75,7 +78,7 @@ describe("session composer drafts", () => {
       },
     });
     const submitted = serializeComposerDraft(doc, 7);
-    owner.updateDraft({ text: submitted.text, snapshot: submitted.draft });
+    owner.updateDraft({ hasContent: true, snapshot: submitted.draft });
     expect(write).not.toHaveBeenCalled();
     owner.flush();
     expect(write).toHaveBeenCalledTimes(1);

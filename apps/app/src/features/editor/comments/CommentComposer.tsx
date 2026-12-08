@@ -1,17 +1,13 @@
 import { EditorContent } from "@tiptap/react";
 import { ArrowUp } from "lucide-react";
-import { type KeyboardEvent, type Ref, useImperativeHandle, useLayoutEffect, useRef } from "react";
-import type {
-  ComposerDraftChange,
-  ComposerDraftSnapshot,
+import { type Ref, useImperativeHandle, useLayoutEffect, useRef, useState } from "react";
+import {
+  type ComposerDraftSnapshot,
+  serializeComposerText,
 } from "@/client/chat-submissions/composer-document";
 import { IconButton } from "@/components/ui/icon-button";
-import { getEditorChrome } from "@/core/editor/chrome";
-import {
-  ComposerExpandButton,
-  useComposerEditor,
-  useLiveReferences,
-} from "@/features/chat/composer";
+import { ComposerExpandButton, useComposerEditor } from "@/features/chat/composer";
+import { useChromeLayer } from "@/features/editor/chrome";
 import { AtReferenceMenu } from "@/features/editor/surfaces/link/AtReferenceMenu";
 import { cn } from "@/lib/utils";
 import { useCommentComposerRuntime } from "./CommentSurfaceProvider";
@@ -24,10 +20,11 @@ export type CommentComposerHandle = {
 
 export type CommentComposerProps = {
   ref?: Ref<CommentComposerHandle>;
-  initialDraft?: ComposerDraftSnapshot | null;
-  onDraftChange?: (draft: ComposerDraftChange | null) => void;
-  /** Resolves `false` when the comment wasn't saved (the caller reports why); the draft stays. */
-  onSubmit: (body: string) => Promise<boolean>;
+  /** Live stored draft from `comment-drafts.ts`; transitioning to `null` clears an unchanged remounted box. */
+  draft?: ComposerDraftSnapshot | null;
+  onDraftChange?: (draft: ComposerDraftSnapshot | null) => void;
+  /** Caller settles the stored draft on success via `comment-drafts.ts`. */
+  onSubmit: (body: string, draft: ComposerDraftSnapshot) => Promise<void>;
   /** Escape on an empty box: close and return focus where appropriate. */
   onCloseEmpty?: () => void;
   /** Blur on an empty box: close without taking focus back. */
@@ -43,14 +40,14 @@ export type CommentComposerProps = {
 
 /**
  * Shared one-line comment/reply composer built on the chat composer's editor core:
- * - Typed Markdown and `@` references (no chat-only pickers, skills, uploads, or expand).
+ * - Typed Markdown and `@` references (no chat-only pickers, skills, or uploads).
  * - Enter sends; Shift+Enter inserts a newline and grows the box.
  * - Escape closes an open `@` menu first, then closes an empty box or blurs a non-empty draft.
  * - Blur closes an empty box and preserves a non-empty draft.
  */
 export function CommentComposer({
   ref,
-  initialDraft = null,
+  draft = null,
   onDraftChange,
   onSubmit,
   onCloseEmpty,
@@ -66,36 +63,65 @@ export function CommentComposer({
   const { referenceCatalog, onOpenReference } = useCommentComposerRuntime();
   const containerRef = useRef<HTMLDivElement | null>(null);
   const inFlightRef = useRef(false);
+  const [focused, setFocused] = useState(false);
 
   const {
     editor,
     editorEmpty,
     hasContent,
-    hasContentRef,
-    revision,
-    serialize,
+    readHasContent,
+    snapshot,
     clear,
     expanded,
     setExpanded,
     multiline,
     focusFromFrame,
   } = useComposerEditor({
-    initialDraft,
+    initialDraft: draft,
     referenceCatalog,
     onOpenReference,
-    onDraftChange: (change) => onDraftChange?.(hasContentRef.current ? change : null),
+    onDraftChange: (change) => onDraftChange?.(change.hasContent ? change.snapshot : null),
     ariaLabel: placeholder,
     editorClassName: "composer-input max-h-40 min-w-0 overflow-y-auto py-0.5 outline-none",
-    autoFocus: autoFocus ? "end" : false,
+    autoFocus: false,
     editable: !disabled,
-    onFocus,
+    onFocus: () => {
+      setFocused(true);
+      onFocus?.();
+    },
     onSubmit: () => void submit(),
     onBlur: () => {
+      setFocused(false);
       onBlur?.();
-      if (!hasContentRef.current) onDismissEmpty?.();
+      if (!readHasContent()) onDismissEmpty?.();
     },
   });
-  useLiveReferences(editor, null, referenceCatalog);
+
+  // Participates in the editor's Escape chain below `@` suggestions; `dismissal: "self"` keeps
+  // document backstop Escape from closing the box while a portaled reference popover is open.
+  useChromeLayer(editor, {
+    id: "comment-box",
+    open: focused,
+    dismissal: "self",
+    close: () => {
+      if (!readHasContent() && onCloseEmpty) {
+        onCloseEmpty();
+      }
+      if (editor && !editor.isDestroyed && editor.isFocused) {
+        editor.commands.blur();
+      }
+    },
+  });
+
+  // When the draft store settles (including from an earlier unmounted save), clear if still showing it.
+  const prevDraftRef = useRef(draft);
+  useLayoutEffect(() => {
+    const prev = prevDraftRef.current;
+    prevDraftRef.current = draft;
+    if (prev !== null && draft === null && readHasContent()) {
+      clear({ suppressDraftChange: true });
+    }
+  }, [draft, readHasContent, clear]);
 
   useLayoutEffect(() => {
     if (autoFocus && editor && !editor.isDestroyed) {
@@ -125,45 +151,22 @@ export function CommentComposer({
 
   async function submit() {
     if (!editor || disabled || inFlightRef.current) return;
-    const envelope = serialize();
-    const body = envelope?.text.trim();
-    if (!envelope || !body) return;
+    const submitted = snapshot();
+    const body = serializeComposerText(submitted.doc).trim();
+    if (!body) return;
     inFlightRef.current = true;
-    const saved = await onSubmit(body).finally(() => {
+    await onSubmit(body, submitted).finally(() => {
       inFlightRef.current = false;
     });
-    // Text typed while the save was in flight stays. The stored draft belongs to the caller and
-    // is settled even when this box unmounted mid-save (a filter or fold); only the editor is gone.
-    if (!saved || revision.current !== envelope.acceptedRevision) return;
-    onDraftChange?.(null);
-    if (!editor.isDestroyed) clear({ suppressDraftChange: true });
   }
 
-  const handleKeyDownCapture = (event: KeyboardEvent<HTMLDivElement>) => {
-    if (event.key !== "Escape" || event.defaultPrevented) return;
-    if (event.target instanceof Element && event.target.closest("[data-composer-reference]")) {
-      return;
-    }
-    // Let open editor surfaces (such as the `@` reference menu) consume Escape first.
-    if ((getEditorChrome(editor)?.layers.length ?? 0) > 0) return;
-    event.preventDefault();
-    event.stopPropagation();
-    if (!hasContentRef.current && onCloseEmpty) {
-      onCloseEmpty();
-    } else if (editor && !editor.isDestroyed) {
-      editor.commands.blur();
-    }
-  };
-
   return (
-    // biome-ignore lint/a11y/noStaticElementInteractions: Contains the contenteditable TipTap editor and isolates its Escape/keydown handling from ancestor editor/card handlers.
+    // biome-ignore lint/a11y/noStaticElementInteractions: Pointer convenience; keyboard focus reaches the editor directly.
     <div
       ref={containerRef}
       data-comment-composer=""
       data-expanded={expanded ? "" : undefined}
       data-multiline={multiline ? "" : undefined}
-      onKeyDownCapture={handleKeyDownCapture}
-      onKeyDown={(event) => event.stopPropagation()}
       onMouseDown={focusFromFrame}
       className={cn("text-tier-compact flex cursor-text items-end gap-1.5", className)}
     >

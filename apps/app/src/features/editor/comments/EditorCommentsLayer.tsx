@@ -10,6 +10,7 @@ import {
   useState,
   useSyncExternalStore,
 } from "react";
+import type { ComposerDraftSnapshot } from "@/client/chat-submissions/composer-document";
 import { type CommentScope, useAddComment } from "@/client/query/useComments";
 import { notifyFailure } from "@/components/app/failure-toast";
 import { getCommentDisplay, innermostCommentAt } from "@/core/editor/comments";
@@ -20,6 +21,7 @@ import { CommentThreadCard } from "./CommentThreadCard";
 import {
   commentDraftScopeKey,
   type NewCommentDraft,
+  settleNewCommentDraft,
   updateNewCommentDraft,
 } from "./comment-drafts";
 import type { CapturedCommentSelection } from "./selection-range";
@@ -372,22 +374,22 @@ function NewCommentCard({
     },
   });
 
-  const submit = async (body: string): Promise<boolean> => {
+  const submit = async (body: string, submitted: ComposerDraftSnapshot): Promise<void> => {
     try {
       const result = await addMutation.mutateAsync({
         body,
         ...(selection.range ? { range: selection.range } : {}),
         ...(selection.passage ? { passage: selection.passage } : {}),
       });
-      onDone(result.comment.commentDocumentId);
-      return true;
+      if (settleNewCommentDraft(scope, submitted)) {
+        onDone(result.comment.commentDocumentId);
+      }
     } catch (error) {
       notifyFailure({
         key: `comment-add:${scope.documentId}`,
         title: t`Couldn't add comment`,
         detail: error,
       });
-      return false;
     }
   };
 
@@ -400,7 +402,7 @@ function NewCommentCard({
       <CommentComposer
         key={commentDraftScopeKey(scope)}
         ref={composerRef}
-        initialDraft={commentDraft?.snapshot ?? null}
+        draft={commentDraft}
         onDraftChange={(next) => updateNewCommentDraft(scope, next)}
         onSubmit={submit}
         onCloseEmpty={onClose}

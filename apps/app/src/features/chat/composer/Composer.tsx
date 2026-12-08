@@ -27,6 +27,7 @@ import {
   pickedReferenceAttrs,
   plainComposerDoc,
   serializeComposerDraft,
+  serializeComposerText,
 } from "@/client/chat-submissions/composer-document";
 import { FailureCard } from "@/components/app/FailureCard";
 import { IconButton } from "@/components/ui/icon-button";
@@ -52,7 +53,6 @@ import {
 import { useComposerPlaceholder } from "./placeholders";
 import { type DroppedEntry, useFileDrop } from "./use-file-drop";
 import { ComposerExpandButton, useComposerEditor } from "./useComposerEditor";
-import { useLiveReferences } from "./useLiveReferences";
 
 export type ComposerUploadScope = { kind: "chat"; projectId: string; chatId: string };
 
@@ -207,14 +207,12 @@ export const Composer = forwardRef<ComposerHandle, ComposerProps>(function Compo
 
   const {
     editor,
-    initialDraft,
     editorEmpty,
     hasContent,
-    revision,
-    suppressDraftChangeRef,
-    serialize,
+    readHasContent,
     snapshot,
     clear,
+    runSilent,
     expanded,
     setExpanded,
     multiline,
@@ -222,6 +220,7 @@ export const Composer = forwardRef<ComposerHandle, ComposerProps>(function Compo
   } = useComposerEditor({
     initialDraft: props.initialDraft,
     referenceCatalog,
+    pruneRestoredReferences: true,
     onOpenReference: props.onOpenReference,
     onDraftChange,
     onDocChange: () => setSubmitFailure(false),
@@ -259,7 +258,6 @@ export const Composer = forwardRef<ComposerHandle, ComposerProps>(function Compo
       },
     },
   });
-  useLiveReferences(editor, initialDraft, referenceCatalog);
   const inMain = useOptionalPanePlace() === "main";
   useEffect(() => {
     if (inMain && editor && !editor.isDestroyed) return joinMain(editor.view.dom, { text: true });
@@ -282,10 +280,7 @@ export const Composer = forwardRef<ComposerHandle, ComposerProps>(function Compo
       else tr.replaceWith(0, state.doc.content.size, next.content);
       if (draft && !(above && editor.isFocused))
         tr.setSelection(TextSelection.create(tr.doc, draft.selection.anchor, draft.selection.head));
-      suppressDraftChangeRef.current = true;
-      editor.view.dispatch(tr);
-      suppressDraftChangeRef.current = false;
-      if (draft) revision.current = draft.revision;
+      runSilent(() => editor.view.dispatch(tr), draft?.revision);
       const active = document.activeElement;
       const focusFree =
         !active || active === document.body || !!regionRef.current?.contains(active);
@@ -293,7 +288,7 @@ export const Composer = forwardRef<ComposerHandle, ComposerProps>(function Compo
         editor.commands.focus("end", { scrollIntoView: false });
       }
     });
-  }, [editor, external, revision, suppressDraftChangeRef]);
+  }, [editor, external, runSilent]);
   useImperativeHandle(
     ref,
     () => ({
@@ -318,18 +313,19 @@ export const Composer = forwardRef<ComposerHandle, ComposerProps>(function Compo
       },
       attachFiles: (entries) => attachFilesRef.current(entries),
       getDraft: () =>
-        editor && !editor.isDestroyed ? serializeComposerDraft(editor.getJSON()).text : "",
-      hasContent: () => hasContent,
+        editor && !editor.isDestroyed ? serializeComposerText(editor.getJSON()) : "",
+      hasContent: readHasContent,
       snapshot,
       appendText: (text) => {
         if (!editor || editor.isDestroyed || !text) return;
         const [paragraph] = plainComposerDoc(text).content ?? [];
         if (!paragraph) return;
-        if (hasContent) editor.commands.insertContentAt(editor.state.doc.content.size, paragraph);
+        if (readHasContent())
+          editor.commands.insertContentAt(editor.state.doc.content.size, paragraph);
         else editor.commands.setContent({ type: "doc", content: [paragraph] });
       },
     }),
-    [editor, hasContent, snapshot],
+    [editor, readHasContent, snapshot],
   );
   const [uploadsHeld, setUploadsHeld] = useState<"sending" | "failed" | null>(null);
   useEffect(() => {
@@ -364,9 +360,9 @@ export const Composer = forwardRef<ComposerHandle, ComposerProps>(function Compo
   }, []);
 
   async function submit() {
-    if (!editor || submitDisabled || uploadsHeld || inFlight.current || !hasContent) return;
-    const envelope = serialize();
-    if (!envelope) return;
+    if (!editor || submitDisabled || uploadsHeld || inFlight.current || !readHasContent()) return;
+    const draft = snapshot();
+    const envelope = serializeComposerDraft(draft.doc, draft.revision, draft.selection);
     const verb = matchComposerChatCommand(envelope.text, commandsRef.current ?? []);
     if (verb) {
       setSubmitFailure(false);
@@ -380,8 +376,8 @@ export const Composer = forwardRef<ComposerHandle, ComposerProps>(function Compo
     inFlight.current = null;
     if (!mountedRef.current || editor.isDestroyed) return;
     setSubmitFailure(!recorded);
-    if (recorded && revision.current === envelope.acceptedRevision) {
-      clear({ suppressDraftChange: true });
+    if (recorded) {
+      clear({ ifRevision: envelope.acceptedRevision, suppressDraftChange: true });
     }
     editor.commands.focus(undefined, { scrollIntoView: false });
   }

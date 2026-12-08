@@ -48,26 +48,19 @@ export function markdownSourceBlocks(source: string): {
   });
 }
 
-type LabelNode = {
+export type MarkdownTextNode = {
   type: string;
   value?: string;
   alt?: string | null;
-  children?: readonly LabelNode[];
+  children?: readonly MarkdownTextNode[];
 };
 
-function labelOf(node: LabelNode): string {
+function labelOf(node: MarkdownTextNode): string {
   return node.value ?? node.alt ?? node.children?.map(labelOf).join("") ?? "";
 }
 
-type PlainTextNode = {
-  type: string;
-  value?: string;
-  alt?: string | null;
-  children?: readonly PlainTextNode[];
-};
-
 /** The words of a parsed Markdown node, without markup; block children join with a space. */
-export function markdownPlainText(node: PlainTextNode): string {
+export function markdownPlainText(node: MarkdownTextNode): string {
   switch (node.type) {
     case "html":
       return "";

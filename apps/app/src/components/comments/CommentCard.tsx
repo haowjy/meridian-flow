@@ -45,12 +45,7 @@ export type CommentCardProps = {
   /** The reply line's draft lives with the caller so it survives a remount (fold, Write ↔ Chat). */
   reply?: {
     hasDraft: boolean;
-    render: (props: {
-      autoFocus: boolean;
-      onCloseEmpty: () => void;
-      onDismissEmpty: () => void;
-      className: string;
-    }) => ReactNode;
+    render: (props: { autoFocus: boolean; onClose: () => void; className: string }) => ReactNode;
   };
   onToggleStatus?: () => void;
   onDelete?: () => void;
@@ -141,8 +136,7 @@ export function CommentCard({
       </span>
       {reply.render({
         autoFocus: replyOpen,
-        onCloseEmpty: () => setReplyOpen(false),
-        onDismissEmpty: () => setReplyOpen(false),
+        onClose: () => setReplyOpen(false),
         className: cn(
           "min-w-0 flex-1 rounded-lg border border-border-subtle transition-colors focus-within:border-border",
           framed ? "bg-paper px-2.5 py-1" : "bg-card px-3 py-1.5",
@@ -155,7 +149,8 @@ export function CommentCard({
   const handleCardClick = interactive
     ? (event: MouseEvent<HTMLElement>) => {
         if (
-          event.target instanceof Element &&
+          !(event.target instanceof Element) ||
+          !event.currentTarget.contains(event.target) ||
           event.target.closest('button, a, [role="link"], [data-comment-composer]')
         ) {
           return;

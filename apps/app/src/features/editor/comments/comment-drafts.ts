@@ -1,14 +1,22 @@
 import { useSyncExternalStore } from "react";
-import type { ComposerDraftChange } from "@/client/chat-submissions/composer-document";
+import type { ComposerDraftSnapshot } from "@/client/chat-submissions/composer-document";
 import type { CommentScope } from "@/client/query/useComments";
 import type { CapturedCommentSelection } from "./selection-range";
 
-export type CommentDraft = ComposerDraftChange;
+export type CommentDraft = ComposerDraftSnapshot;
 
 export type NewCommentDraft = {
   selection: CapturedCommentSelection;
   draft: CommentDraft | null;
 };
+
+function sameDraft(current: CommentDraft | null, submitted: CommentDraft): boolean {
+  return (
+    current !== null &&
+    current.revision === submitted.revision &&
+    JSON.stringify(current.doc) === JSON.stringify(submitted.doc)
+  );
+}
 
 const newCommentDrafts = new Map<string, NewCommentDraft>();
 const chapterCommentDrafts = new Map<string, CommentDraft>();
@@ -54,6 +62,15 @@ export function updateNewCommentDraft(scope: CommentScope, draft: CommentDraft |
   emit();
 }
 
+export function settleNewCommentDraft(scope: CommentScope, submitted: CommentDraft): boolean {
+  const key = commentDraftScopeKey(scope);
+  const current = newCommentDrafts.get(key);
+  if (!current || !sameDraft(current.draft, submitted)) return false;
+  newCommentDrafts.delete(key);
+  emit();
+  return true;
+}
+
 export function useChapterCommentDraft(scope: CommentScope): CommentDraft | null {
   const key = commentDraftScopeKey(scope);
   return useSyncExternalStore(
@@ -70,6 +87,14 @@ export function setChapterCommentDraft(scope: CommentScope, draft: CommentDraft 
   emit();
 }
 
+export function settleChapterCommentDraft(scope: CommentScope, submitted: CommentDraft): boolean {
+  const key = commentDraftScopeKey(scope);
+  if (!sameDraft(chapterCommentDrafts.get(key) ?? null, submitted)) return false;
+  chapterCommentDrafts.delete(key);
+  emit();
+  return true;
+}
+
 export function useReplyDraft(commentId: string): CommentDraft | null {
   return useSyncExternalStore(
     subscribe,
@@ -82,4 +107,11 @@ export function setReplyDraft(commentId: string, draft: CommentDraft | null): vo
   if (draft) replyDrafts.set(commentId, draft);
   else replyDrafts.delete(commentId);
   emit();
+}
+
+export function settleReplyDraft(commentId: string, submitted: CommentDraft): boolean {
+  if (!sameDraft(replyDrafts.get(commentId) ?? null, submitted)) return false;
+  replyDrafts.delete(commentId);
+  emit();
+  return true;
 }

@@ -15,15 +15,16 @@ import {
 } from "react";
 import {
   type ComposerDraftChange,
+  type ComposerDraftRevision,
   type ComposerDraftSnapshot,
   ComposerReferenceNode,
-  type ComposerSubmitEnvelope,
+  composerDocHasContent,
   composerReferenceContent,
   composerSelection,
   pickedReferenceAttrs,
   plainComposerDoc,
   restoreComposerSelection,
-  serializeComposerDraft,
+  snapshotComposerDraft,
 } from "@/client/chat-submissions/composer-document";
 import { IconButton } from "@/components/ui/icon-button";
 import type { DocumentReference, ReferenceTerminalRow } from "@/core/completion";
@@ -36,6 +37,7 @@ import { editorSuggestionHost } from "@/core/editor/suggestion-host";
 import { referenceDropOptions } from "@/features/project/context/entry-drag/reference-drop-options";
 import { cn } from "@/lib/utils";
 import { ComposerReferenceMenu } from "./ComposerReferenceMenu";
+import { useLiveReferences } from "./useLiveReferences";
 
 function composerReferenceNode(schema: Schema, row: ReferenceTerminalRow): PMNode {
   return schema.nodeFromJSON(
@@ -45,20 +47,14 @@ function composerReferenceNode(schema: Schema, row: ReferenceTerminalRow): PMNod
   );
 }
 
-function composerEnvelopeHasContent(envelope: ComposerSubmitEnvelope): boolean {
-  return (
-    envelope.text.trim().length > 0 ||
-    envelope.references.length > 0 ||
-    envelope.activatedSkillSlugs.length > 0
-  );
-}
-
 type UseComposerEditorOptions = {
   initialDraft?: ComposerDraftSnapshot | null;
   referenceCatalog?: ReferenceBrowserCatalog | null;
+  /** Chat prunes restored references whose documents no longer exist; Markdown hosts keep them. */
+  pruneRestoredReferences?: boolean;
   onOpenReference?: (reference: DocumentReference) => void;
   onDraftChange?: (change: ComposerDraftChange) => void;
-  onDocChange?: (envelope: ComposerSubmitEnvelope) => void;
+  onDocChange?: () => void;
   ariaLabel: string;
   editorClassName: string;
   /** Passed directly to TipTap `autofocus`: `undefined` keeps restored selection, `false` disables autofocus. */
@@ -75,6 +71,7 @@ type UseComposerEditorOptions = {
 export function useComposerEditor(options: UseComposerEditorOptions) {
   const {
     referenceCatalog = null,
+    pruneRestoredReferences = false,
     ariaLabel,
     editorClassName,
     autoFocus,
@@ -91,7 +88,7 @@ export function useComposerEditor(options: UseComposerEditorOptions) {
   referenceCatalogRef.current = referenceCatalog;
 
   const [hasContent, setHasContent] = useState(() =>
-    initialDraft ? composerEnvelopeHasContent(serializeComposerDraft(initialDraft.doc)) : false,
+    initialDraft ? composerDocHasContent(initialDraft.doc) : false,
   );
   const hasContentRef = useRef(hasContent);
   hasContentRef.current = hasContent;
@@ -162,19 +159,25 @@ export function useComposerEditor(options: UseComposerEditorOptions) {
     onTransaction: ({ editor: current, transaction }) => {
       if (!transaction.docChanged) return;
       revision.current += 1;
-      const envelope = serializeComposerDraft(
-        current.getJSON(),
-        revision.current,
-        composerSelection(current.state.selection),
-      );
-      const nextHasContent = composerEnvelopeHasContent(envelope);
+      const doc = current.getJSON();
+      const nextHasContent = composerDocHasContent(doc);
       hasContentRef.current = nextHasContent;
       setHasContent(nextHasContent);
-      options.onDocChange?.(envelope);
-      if (!suppressDraftChangeRef.current)
-        options.onDraftChange?.({ text: envelope.text, snapshot: envelope.draft });
+      options.onDocChange?.();
+      if (!suppressDraftChangeRef.current) {
+        options.onDraftChange?.({
+          snapshot: snapshotComposerDraft(
+            doc,
+            revision.current,
+            composerSelection(current.state.selection),
+          ),
+          hasContent: nextHasContent,
+        });
+      }
     },
   });
+
+  useLiveReferences(editor, pruneRestoredReferences ? initialDraft : null, referenceCatalog);
 
   useEffect(() => {
     if (editor && !editor.isDestroyed && editor.isEditable !== editable) {
@@ -247,26 +250,25 @@ export function useComposerEditor(options: UseComposerEditorOptions) {
   // A click on the box's padding or gaps puts the caret at the end, as a click on blank text would.
   const focusFromFrame = useCallback(
     (event: ReactMouseEvent) => {
-      if (!editor || (event.target as Element).closest(".ProseMirror, button, input, [role]"))
+      if (
+        !editor ||
+        event.button !== 0 ||
+        !(event.target instanceof Element) ||
+        !event.currentTarget.contains(event.target) ||
+        event.target.closest(".ProseMirror, button, input, textarea, select, a, label, [role]")
+      ) {
         return;
+      }
       event.preventDefault();
       editor.commands.focus("end", { scrollIntoView: false });
     },
     [editor],
   );
 
-  const serialize = useCallback((): ComposerSubmitEnvelope | null => {
-    if (!editor || editor.isDestroyed) return null;
-    return serializeComposerDraft(
-      editor.getJSON(),
-      revision.current,
-      composerSelection(editor.state.selection),
-    );
-  }, [editor]);
+  const readHasContent = useCallback(() => hasContentRef.current, []);
 
   const snapshot = useCallback((): ComposerDraftSnapshot => {
-    const envelope = serialize();
-    if (!envelope) {
+    if (!editor || editor.isDestroyed) {
       return {
         revision: revision.current,
         doc: plainComposerDoc(""),
@@ -274,31 +276,49 @@ export function useComposerEditor(options: UseComposerEditorOptions) {
         ownedUploads: [],
       };
     }
-    return envelope.draft;
-  }, [serialize]);
+    return snapshotComposerDraft(
+      editor.getJSON(),
+      revision.current,
+      composerSelection(editor.state.selection),
+    );
+  }, [editor]);
 
   const clear = useCallback(
-    (clearOptions?: { suppressDraftChange?: boolean }) => {
-      if (!editor || editor.isDestroyed) return;
+    (clearOptions?: { ifRevision?: ComposerDraftRevision; suppressDraftChange?: boolean }) => {
+      if (!editor || editor.isDestroyed) return false;
+      if (clearOptions?.ifRevision !== undefined && revision.current !== clearOptions.ifRevision) {
+        return false;
+      }
       if (clearOptions?.suppressDraftChange) suppressDraftChangeRef.current = true;
-      editor.commands.clearContent(true);
-      if (clearOptions?.suppressDraftChange) suppressDraftChangeRef.current = false;
+      try {
+        editor.commands.clearContent(true);
+      } finally {
+        if (clearOptions?.suppressDraftChange) suppressDraftChangeRef.current = false;
+      }
       setExpanded(false);
+      return true;
     },
     [editor],
   );
 
+  const runSilent = useCallback((fn: () => void, nextRevision?: ComposerDraftRevision) => {
+    suppressDraftChangeRef.current = true;
+    try {
+      fn();
+    } finally {
+      suppressDraftChangeRef.current = false;
+    }
+    if (nextRevision !== undefined) revision.current = nextRevision;
+  }, []);
+
   return {
     editor,
-    initialDraft,
     editorEmpty,
     hasContent,
-    hasContentRef,
-    revision,
-    suppressDraftChangeRef,
-    serialize,
+    readHasContent,
     snapshot,
     clear,
+    runSilent,
     expanded,
     setExpanded,
     multiline,
@@ -329,7 +349,7 @@ export function ComposerExpandButton({
       variant="ghost"
       size={size}
       className={cn("text-muted-foreground", className)}
-      label={expanded ? t`Collapse message box` : t`Expand message box`}
+      label={expanded ? t`Collapse` : t`Expand`}
       onMouseDown={(event) => event.preventDefault()}
       onClick={() => {
         onExpandedChange(!expanded);
