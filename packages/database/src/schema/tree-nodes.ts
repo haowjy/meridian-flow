@@ -27,7 +27,10 @@ export const treeNodeIds = pgTable(
       .notNull()
       .references(() => treeLists.id, { onDelete: "cascade" }),
   },
-  (table) => [unique("tree_node_ids_id_list").on(table.id, table.listId)],
+  (table) => [
+    unique("tree_node_ids_id_list").on(table.id, table.listId),
+    index("tree_node_ids_list").on(table.listId),
+  ],
 );
 
 export const treeNodes = pgTable(
@@ -85,11 +88,6 @@ export const treeNodes = pgTable(
     index("tree_nodes_walk").on(table.listId, table.parentId, table.segment),
     index("tree_nodes_by_name").on(table.name, table.listId),
     index("tree_nodes_by_stem").on(table.stem, table.listId),
-    index("tree_nodes_siblings")
-      .on(table.listId, table.parentId, sql`${table.rank} COLLATE "C"`, table.id)
-      .where(sql`${table.trashRecord} IS NULL`),
-    index("tree_nodes_parent").on(table.parentId),
-    index("tree_nodes_list").on(table.listId),
     index("tree_nodes_comments")
       .on(table.listId, table.id)
       .where(
@@ -136,18 +134,12 @@ export const draftTreeNodes = pgTable(
     ),
     check("draft_tree_nodes_rank_present", sql`${table.rank} <> ''`),
     index("draft_tree_nodes_list").on(table.listId, table.draftId),
+    index("draft_tree_nodes_id_list").on(table.id, table.listId),
     index("draft_tree_nodes_comments")
       .on(table.draftId, table.listId, table.id)
       .where(
         sql`${table.kind} = 'document' AND ${table.kindInTree} = 'comment' AND NOT ${table.deleted}`,
       ),
     index("draft_tree_nodes_walk").on(table.draftId, table.listId, table.parentId, table.segment),
-    index("draft_tree_nodes_siblings").on(
-      table.draftId,
-      table.listId,
-      table.parentId,
-      sql`${table.rank} COLLATE "C"`,
-      table.id,
-    ),
   ],
 );

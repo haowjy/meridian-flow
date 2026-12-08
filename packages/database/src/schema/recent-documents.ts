@@ -22,5 +22,6 @@ export const userRecentDocuments = pgTable(
       name: "user_recent_documents_pk",
     }),
     index("user_recent_documents_user_opened_idx").on(table.userId, table.openedAt.desc()),
+    index("user_recent_documents_document_idx").on(table.documentId),
   ],
 );

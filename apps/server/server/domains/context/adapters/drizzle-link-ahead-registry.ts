@@ -290,6 +290,8 @@ export class DrizzleLinkAheadRegistry implements LinkAheadRegistry {
       root_thread_id: address.rootThreadId ?? null,
       chat_thread_id: address.chatThreadId ?? null,
     }));
+    const draftFilter =
+      view.kind === "draft" ? sql`and not (r.draft_bindings ? ${view.draftId}::text)` : sql``;
     const pending = await currentDrizzleDb(this.db).execute<{
       ahead_id: string;
       path: string;
@@ -303,13 +305,25 @@ export class DrizzleLinkAheadRegistry implements LinkAheadRegistry {
       )
       select r.ahead_id::text, r.path, a.source_id::text
       from link_ahead_refs r join arrivals a
-        on r.project_id is not distinct from a.project_id
-        and r.user_id is not distinct from a.user_id and r.mount = a.scheme
+        on r.project_id = a.project_id
+        and r.user_id is null and a.user_id is null
+        and r.mount = a.scheme
         and r.work_id is not distinct from a.work_id
         and r.root_thread_id is not distinct from a.root_thread_id
         and r.chat_thread_id is not distinct from a.chat_thread_id
       where r.settled_document_id is null
-        ${view.kind === "draft" ? sql`and not (r.draft_bindings ? ${view.draftId}::text)` : sql``}`);
+        ${draftFilter}
+      union all
+      select r.ahead_id::text, r.path, a.source_id::text
+      from link_ahead_refs r join arrivals a
+        on r.project_id is null and a.project_id is null
+        and r.user_id = a.user_id
+        and r.mount = a.scheme
+        and r.work_id is not distinct from a.work_id
+        and r.root_thread_id is not distinct from a.root_thread_id
+        and r.chat_thread_id is not distinct from a.chat_thread_id
+      where r.settled_document_id is null
+        ${draftFilter}`);
     if (pending.length === 0) return 0;
     const reached = await createTreeReader(this.db).resolveDocumentAddresses(
       view,

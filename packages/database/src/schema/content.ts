@@ -122,9 +122,6 @@ export const works = pgTable(
     index("works_project_updated_active")
       .on(table.projectId, table.updatedAt.desc())
       .where(sql`${table.deletedAt} IS NULL`),
-    index("works_created_by_active")
-      .on(table.createdByUserId)
-      .where(sql`${table.deletedAt} IS NULL`),
     uniqueIndex("works_project_handle")
       .on(table.projectId, table.handle)
       .where(sql`${table.handle} IS NOT NULL`),
@@ -180,8 +177,8 @@ export const documents = pgTable(
       sql`${table.sizeBytes} IS NULL OR ${table.sizeBytes} >= 0`,
     ),
     check("documents_one_owner", sql`num_nonnulls(${table.projectId}, ${table.userId}) = 1`),
-    index("documents_project").on(table.projectId),
-    index("documents_user").on(table.userId),
+    index("documents_project").on(table.projectId).where(sql`${table.projectId} IS NOT NULL`),
+    index("documents_user").on(table.userId).where(sql`${table.userId} IS NOT NULL`),
     index("documents_in_no_view")
       .on(table.inNoViewSince)
       .where(sql`${table.inNoViewSince} IS NOT NULL AND ${table.contentPurgedAt} IS NULL`),
@@ -318,7 +315,6 @@ export const linkAheadRefs = pgTable(
     settledAt: timestamp("settled_at", { withTimezone: true }),
   },
   (table) => [
-    // Index md5 of unbounded paths and recheck exact equality; Postgres B-tree tuples cap near 2.7 kB
     index("link_ahead_refs_owner_unsettled")
       .on(
         table.projectId,
@@ -327,10 +323,16 @@ export const linkAheadRefs = pgTable(
         table.workId,
         table.rootThreadId,
         table.chatThreadId,
-        sql`md5(${table.path})`,
       )
       .where(sql`${table.settledDocumentId} IS NULL`),
-    index("link_ahead_refs_settled_document").on(table.settledDocumentId),
+    index("link_ahead_refs_settled_document")
+      .on(table.settledDocumentId)
+      .where(sql`${table.settledDocumentId} IS NOT NULL`),
+    index("link_ahead_refs_project_idx")
+      .on(table.projectId)
+      .where(sql`${table.projectId} IS NOT NULL`),
+    index("link_ahead_refs_user_idx").on(table.userId).where(sql`${table.userId} IS NOT NULL`),
+    index("link_ahead_refs_work_idx").on(table.workId).where(sql`${table.workId} IS NOT NULL`),
     check(
       "link_ahead_refs_mount_valid",
       sql`${table.mount} IN ('space', 'home', 'scratch', 'uploads')`,

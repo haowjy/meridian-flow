@@ -1,4 +1,4 @@
-# Cross-system invariants
+# Cross-system assumptions
 
 Terms: [Flow glossary](glossary.md) and [product vocabulary](https://github.com/haowjy/meridian-flow-docs/blob/main/kb/wiki/vocab.md).
 
