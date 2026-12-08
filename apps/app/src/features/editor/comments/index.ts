@@ -7,6 +7,6 @@ export {
   EditorCommentActionsProvider,
   useEditorCommentActions,
 } from "./comment-actions-context";
-export { EditorCommentsBar } from "./EditorCommentsBar";
+export { EditorCommentsBar, type EditorViewMode } from "./EditorCommentsBar";
 export { EditorCommentsLayer } from "./EditorCommentsLayer";
 export { useEditorComments } from "./useEditorComments";

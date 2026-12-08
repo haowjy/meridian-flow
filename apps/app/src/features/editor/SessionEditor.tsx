@@ -47,6 +47,7 @@ import {
   EditorCommentActionsProvider,
   EditorCommentsBar,
   EditorCommentsLayer,
+  type EditorViewMode,
   useEditorComments,
 } from "./comments";
 import {
@@ -455,8 +456,9 @@ function ActiveSessionEditorView({
   const showRightColumnBar = Boolean(
     projectId && (editorComments.hasCommentSurface || hasLinksSurface),
   );
-  const [showInternalLinksInProse, setShowInternalLinksInProse] = useState(true);
-  const [showCommentsInProse, setShowCommentsInProse] = useState(true);
+  const [viewMode, setViewMode] = useState<EditorViewMode>("writing");
+  const showInternalLinksInProse = viewMode === "writing";
+  const showCommentsInProse = viewMode !== "clean";
   const effectiveCommentMargin =
     editorComments.rightColumnMode === "links"
       ? editorComments.frameMarginState
@@ -526,14 +528,8 @@ function ActiveSessionEditorView({
                   hasPassageComments={editorComments.hasOpenPassageComments}
                   linkCount={chapterLinks.counts.all}
                   rightColumnMode={editorComments.rightColumnMode}
-                  showInternalLinksInProse={showInternalLinksInProse}
-                  showCommentsInProse={showCommentsInProse}
-                  onToggleInternalLinksInProse={() => setShowInternalLinksInProse((prev) => !prev)}
-                  onToggleCommentsInProse={() => setShowCommentsInProse((prev) => !prev)}
-                  onSetCleanProse={(clean) => {
-                    setShowInternalLinksInProse(!clean);
-                    setShowCommentsInProse(!clean);
-                  }}
+                  viewMode={viewMode}
+                  onViewModeChange={setViewMode}
                   onToggleComments={editorComments.toggleMargin}
                   onToggleLinks={editorComments.toggleLinks}
                   onJumpToChapterComments={() => chapterCommentsRef.current?.scrollToSection()}

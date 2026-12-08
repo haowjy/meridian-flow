@@ -1,17 +1,18 @@
 import { t } from "@lingui/core/macro";
-import { Eye, EyeOff, Link2, MessageSquare } from "lucide-react";
+import { ChevronDown, Eye, EyeOff, Link2, MessageSquare } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
-  DropdownMenuCheckboxItem,
   DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuSeparator,
+  DropdownMenuRadioGroup,
+  DropdownMenuRadioItem,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 import { cn } from "@/lib/utils";
 import type { RightColumnMode } from "./useCommentMarginState";
+
+export type EditorViewMode = "writing" | "review" | "clean";
 
 type EditorCommentsBarProps = {
   showComments: boolean;
@@ -20,11 +21,8 @@ type EditorCommentsBarProps = {
   hasPassageComments: boolean;
   linkCount: number;
   rightColumnMode: RightColumnMode;
-  showInternalLinksInProse: boolean;
-  showCommentsInProse: boolean;
-  onToggleInternalLinksInProse: () => void;
-  onToggleCommentsInProse: () => void;
-  onSetCleanProse: (clean: boolean) => void;
+  viewMode: EditorViewMode;
+  onViewModeChange: (mode: EditorViewMode) => void;
   onToggleComments: () => void;
   onToggleLinks: () => void;
   onJumpToChapterComments: () => void;
@@ -37,22 +35,17 @@ export function EditorCommentsBar({
   hasPassageComments,
   linkCount,
   rightColumnMode,
-  showInternalLinksInProse,
-  showCommentsInProse,
-  onToggleInternalLinksInProse,
-  onToggleCommentsInProse,
-  onSetCleanProse,
+  viewMode,
+  onViewModeChange,
   onToggleComments,
   onToggleLinks,
   onJumpToChapterComments,
 }: EditorCommentsBarProps) {
   if (!showComments && !showLinks) return null;
 
-  const commentsActive =
-    rightColumnMode === "comments" && hasPassageComments && showCommentsInProse;
+  const commentsVisible = viewMode !== "clean";
+  const commentsActive = rightColumnMode === "comments" && hasPassageComments && commentsVisible;
   const linksActive = rightColumnMode === "links";
-  const isCleanProse = !showInternalLinksInProse && !showCommentsInProse;
-  const hasHiddenView = !showInternalLinksInProse || !showCommentsInProse;
 
   const commentsTooltip = hasPassageComments
     ? commentsActive
@@ -60,10 +53,18 @@ export function EditorCommentsBar({
       : t`Show comments`
     : t`Chapter comments`;
   const linksTooltip = linksActive ? t`Fold links` : t`Show links`;
-  const viewTooltip = isCleanProse ? t`View: Clean prose` : t`View options`;
+
+  const viewModeLabel =
+    viewMode === "clean" ? t`Clean` : viewMode === "review" ? t`Review` : t`Writing`;
+  const viewModeTooltip =
+    viewMode === "clean"
+      ? t`View: Clean prose — hides chips and comment highlights`
+      : viewMode === "review"
+        ? t`View: Review — comment highlights without internal link chips`
+        : t`View: Writing — internal link chips and comment highlights`;
 
   const handleCommentsClick = () => {
-    if (!showCommentsInProse) onToggleCommentsInProse();
+    if (!commentsVisible) onViewModeChange("writing");
     if (hasPassageComments) {
       onToggleComments();
     } else {
@@ -74,64 +75,62 @@ export function EditorCommentsBar({
 
   return (
     <TooltipProvider delayDuration={400}>
-      <div className="flex shrink-0 items-center gap-1">
-        <div
-          role="toolbar"
-          aria-label={t`Right column view`}
-          className="inline-flex shrink-0 items-center gap-0.5 rounded-md bg-ink-fill/55 p-0.5"
-        >
-          {showComments ? (
-            <Tooltip>
-              <TooltipTrigger asChild>
-                <Button
-                  type="button"
-                  size="xs"
-                  variant="quiet"
-                  aria-label={commentsTooltip}
-                  aria-pressed={hasPassageComments ? commentsActive : undefined}
-                  onClick={handleCommentsClick}
-                  className={cn(
-                    "h-6 shrink-0 gap-1 rounded-[5px] px-1.5 text-xs text-muted-foreground hover:text-foreground",
-                    commentsActive && "bg-card text-foreground shadow-xs hover:bg-card",
-                  )}
-                >
-                  <MessageSquare className="size-3.5" aria-hidden />
-                  <span className="hidden @xl:inline">{t`Comments`}</span>
-                  {openCommentCount > 0 ? (
-                    <span className="font-medium tabular-nums">{openCommentCount}</span>
-                  ) : null}
-                </Button>
-              </TooltipTrigger>
-              <TooltipContent>{commentsTooltip}</TooltipContent>
-            </Tooltip>
-          ) : null}
+      <div
+        role="toolbar"
+        aria-label={t`Right column view`}
+        className="flex shrink-0 items-center gap-0.5"
+      >
+        {showComments ? (
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <Button
+                type="button"
+                size="xs"
+                variant="quiet"
+                aria-label={commentsTooltip}
+                aria-pressed={hasPassageComments ? commentsActive : undefined}
+                onClick={handleCommentsClick}
+                className={cn(
+                  "h-7 shrink-0 gap-1 px-2 text-xs text-muted-foreground hover:text-foreground",
+                  commentsActive && "bg-ink-fill text-foreground hover:bg-ink-fill-strong",
+                )}
+              >
+                <MessageSquare className="size-3.5" aria-hidden />
+                <span className="hidden @xl:inline">{t`Comments`}</span>
+                {openCommentCount > 0 ? (
+                  <span className="font-medium tabular-nums">{openCommentCount}</span>
+                ) : null}
+              </Button>
+            </TooltipTrigger>
+            <TooltipContent>{commentsTooltip}</TooltipContent>
+          </Tooltip>
+        ) : null}
 
-          {showLinks ? (
-            <Tooltip>
-              <TooltipTrigger asChild>
-                <Button
-                  type="button"
-                  size="xs"
-                  variant="quiet"
-                  aria-label={linksTooltip}
-                  aria-pressed={linksActive}
-                  onClick={onToggleLinks}
-                  className={cn(
-                    "h-6 shrink-0 gap-1 rounded-[5px] px-1.5 text-xs text-muted-foreground hover:text-foreground",
-                    linksActive && "bg-card text-foreground shadow-xs hover:bg-card",
-                  )}
-                >
-                  <Link2 className="size-3.5" aria-hidden />
-                  <span className="hidden @xl:inline">{t`Links`}</span>
-                  {linkCount > 0 ? (
-                    <span className="font-medium tabular-nums">{linkCount}</span>
-                  ) : null}
-                </Button>
-              </TooltipTrigger>
-              <TooltipContent>{linksTooltip}</TooltipContent>
-            </Tooltip>
-          ) : null}
-        </div>
+        {showLinks ? (
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <Button
+                type="button"
+                size="xs"
+                variant="quiet"
+                aria-label={linksTooltip}
+                aria-pressed={linksActive}
+                onClick={onToggleLinks}
+                className={cn(
+                  "h-7 shrink-0 gap-1 px-2 text-xs text-muted-foreground hover:text-foreground",
+                  linksActive && "bg-ink-fill text-foreground hover:bg-ink-fill-strong",
+                )}
+              >
+                <Link2 className="size-3.5" aria-hidden />
+                <span className="hidden @xl:inline">{t`Links`}</span>
+                {linkCount > 0 ? (
+                  <span className="font-medium tabular-nums">{linkCount}</span>
+                ) : null}
+              </Button>
+            </TooltipTrigger>
+            <TooltipContent>{linksTooltip}</TooltipContent>
+          </Tooltip>
+        ) : null}
 
         <DropdownMenu>
           <Tooltip>
@@ -139,48 +138,56 @@ export function EditorCommentsBar({
               <DropdownMenuTrigger asChild>
                 <Button
                   type="button"
-                  size="icon-xs"
+                  size="xs"
                   variant="quiet"
-                  aria-label={viewTooltip}
+                  aria-label={viewModeTooltip}
                   className={cn(
-                    "h-7 w-7 shrink-0 text-muted-foreground hover:text-foreground",
-                    hasHiddenView && "bg-ink-fill text-foreground",
+                    "h-7 shrink-0 gap-1 px-2 text-xs text-muted-foreground hover:text-foreground",
+                    viewMode !== "writing" && "text-foreground",
                   )}
                 >
-                  {hasHiddenView ? (
+                  {viewMode === "clean" ? (
                     <EyeOff className="size-3.5" aria-hidden />
                   ) : (
                     <Eye className="size-3.5" aria-hidden />
                   )}
+                  <span className="hidden @xl:inline">{viewModeLabel}</span>
+                  <ChevronDown className="size-3 opacity-60" aria-hidden />
                 </Button>
               </DropdownMenuTrigger>
             </TooltipTrigger>
-            <TooltipContent>{viewTooltip}</TooltipContent>
+            <TooltipContent>{viewModeTooltip}</TooltipContent>
           </Tooltip>
-          <DropdownMenuContent align="end" className="w-48">
-            <DropdownMenuItem
-              onSelect={(event) => {
-                event.preventDefault();
-                onSetCleanProse(!isCleanProse);
-              }}
+          <DropdownMenuContent align="end" className="w-60">
+            <DropdownMenuRadioGroup
+              value={viewMode}
+              onValueChange={(value) => onViewModeChange(value as EditorViewMode)}
             >
-              {isCleanProse ? t`Show all overlays` : t`Clean prose`}
-            </DropdownMenuItem>
-            <DropdownMenuSeparator />
-            <DropdownMenuCheckboxItem
-              checked={showInternalLinksInProse}
-              onSelect={(event) => event.preventDefault()}
-              onCheckedChange={() => onToggleInternalLinksInProse()}
-            >
-              {t`Internal link chips`}
-            </DropdownMenuCheckboxItem>
-            <DropdownMenuCheckboxItem
-              checked={showCommentsInProse}
-              onSelect={(event) => event.preventDefault()}
-              onCheckedChange={() => onToggleCommentsInProse()}
-            >
-              {t`Comment highlights`}
-            </DropdownMenuCheckboxItem>
+              <DropdownMenuRadioItem value="writing" className="items-start py-1.5">
+                <div className="flex flex-col gap-0.5">
+                  <span className="text-xs font-medium text-foreground">{t`Writing`}</span>
+                  <span className="text-[11px] leading-snug text-muted-foreground">
+                    {t`Internal link chips and comment highlights`}
+                  </span>
+                </div>
+              </DropdownMenuRadioItem>
+              <DropdownMenuRadioItem value="review" className="items-start py-1.5">
+                <div className="flex flex-col gap-0.5">
+                  <span className="text-xs font-medium text-foreground">{t`Review`}</span>
+                  <span className="text-[11px] leading-snug text-muted-foreground">
+                    {t`Comment highlights without internal link chips`}
+                  </span>
+                </div>
+              </DropdownMenuRadioItem>
+              <DropdownMenuRadioItem value="clean" className="items-start py-1.5">
+                <div className="flex flex-col gap-0.5">
+                  <span className="text-xs font-medium text-foreground">{t`Clean prose`}</span>
+                  <span className="text-[11px] leading-snug text-muted-foreground">
+                    {t`Plain reader text; external links stay visible`}
+                  </span>
+                </div>
+              </DropdownMenuRadioItem>
+            </DropdownMenuRadioGroup>
           </DropdownMenuContent>
         </DropdownMenu>
       </div>
