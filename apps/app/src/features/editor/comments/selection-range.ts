@@ -88,6 +88,19 @@ export function noteFolderForHolder(holderUri: string | null): NoteFolderLocatio
   };
 }
 
+export function currentFolderForHolder(holderUri: string | null): NoteFolderLocation | null {
+  if (!holderUri) return null;
+  const parsed = parseToolAddress(holderUri);
+  const location = parsed && sourcePathOf(parsed);
+  if (!location || !isCreatableLinkScheme(location.scheme)) return null;
+  const segments = location.path.split("/").filter(Boolean);
+  segments.pop();
+  return {
+    scheme: location.scheme,
+    folderPath: segments.join("/"),
+  };
+}
+
 const WORD_CHAR = /[\p{L}\p{N}'’-]/u;
 
 /** Selects the word under an empty cursor, as Google Docs does before commenting. False when there is no word there. */

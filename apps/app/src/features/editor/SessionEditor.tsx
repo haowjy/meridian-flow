@@ -67,6 +67,7 @@ import {
 import { type EditorScope, EditorScopeProvider } from "./editor-scope";
 import { claimEditorFocus, joinMain } from "./focus-on-open";
 import { InTrashStatus } from "./InTrashStatus";
+import { EditorLinksPanel, useChapterLinks } from "./links";
 import { useReferenceBrowserCatalog } from "./references/useReferenceBrowserCatalog";
 import { SchemaNotices } from "./SchemaNotices";
 import { SyncStatus } from "./SyncStatus";
@@ -444,11 +445,16 @@ function ActiveSessionEditorView({
     documentId,
     draftId,
     holderUri,
-    editable: effectiveEditable,
     active,
     roomHydrated,
     schemaType: identity.schemaType,
   });
+
+  const chapterLinks = useChapterLinks(editor, active && identity.schemaType === "document");
+  const hasLinksSurface = identity.schemaType === "document" || chapterLinks.counts.all > 0;
+  const showRightColumnBar = Boolean(
+    projectId && (editorComments.hasCommentSurface || hasLinksSurface),
+  );
 
   const selectAnchoredComment = useCallback(
     (commentId: string) => {
@@ -472,13 +478,14 @@ function ActiveSessionEditorView({
       draftId={draftId}
       workId={scope.workId}
       rootThreadId={scope.rootThreadId}
+      holderUri={holderUri}
     >
       <EditorCommentActionsProvider value={editorComments.actions}>
         <section className="meridian-editor-shell relative flex h-full min-h-0 flex-col">
           <EditorCanvas
             editor={editor}
             active={active}
-            commentMargin={editorComments.marginState}
+            commentMargin={editorComments.frameMarginState}
             hasChapterComments={editorComments.hasChapterCommentsSection}
             notices={
               <>
@@ -499,12 +506,27 @@ function ActiveSessionEditorView({
               ) : undefined
             }
             commentsBar={
-              editorComments.hasCommentSurface && projectId ? (
+              showRightColumnBar ? (
                 <EditorCommentsBar
-                  openCount={editorComments.openCount}
-                  marginState={editorComments.marginState}
-                  onToggleMargin={editorComments.toggleMargin}
+                  showComments={editorComments.hasCommentSurface}
+                  showLinks={hasLinksSurface}
+                  openCommentCount={editorComments.openCount}
+                  hasPassageComments={editorComments.hasOpenPassageComments}
+                  linkCount={chapterLinks.counts.all}
+                  rightColumnMode={editorComments.rightColumnMode}
+                  onToggleComments={editorComments.toggleMargin}
+                  onToggleLinks={editorComments.toggleLinks}
                   onJumpToChapterComments={() => chapterCommentsRef.current?.scrollToSection()}
+                />
+              ) : null
+            }
+            linksPanel={
+              editorComments.rightColumnMode === "links" && editor && active ? (
+                <EditorLinksPanel
+                  editor={editor}
+                  scrollRef={scrollContainerRef}
+                  links={chapterLinks.links}
+                  counts={chapterLinks.counts}
                 />
               ) : null
             }
@@ -607,6 +629,7 @@ function EditorCanvas({
   lead,
   toolbar,
   commentsBar,
+  linksPanel,
   chapterComments,
   commentsOverlay,
   scrollRef,
@@ -620,6 +643,7 @@ function EditorCanvas({
   lead?: ReactNode;
   toolbar?: ReactNode;
   commentsBar?: ReactNode;
+  linksPanel?: ReactNode;
   chapterComments?: ReactNode;
   commentsOverlay?: ReactNode;
   scrollRef?: RefObject<HTMLDivElement | null>;
@@ -657,6 +681,7 @@ function EditorCanvas({
       scrollClassName="meridian-editor main-pane"
       onScroll={onScroll}
     >
+      {linksPanel}
       {editor && lead ? (
         <div className={cn(editorColumnChrome, "shrink-0 pt-5")}>{lead}</div>
       ) : null}

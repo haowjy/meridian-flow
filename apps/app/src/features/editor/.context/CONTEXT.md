@@ -32,11 +32,15 @@ narrows on narrow panes rather than overflowing, reserving
 `clamp(9.5rem, 38cqi, 19rem)` so prose stays at a readable minimum width
 with zero overlap). When `folded`, a thin strip of passage markers sits
 beside full-width prose; clicking a marker unfolds the margin with that
-card active, and the toolbar comment icon folds and unfolds it. The
-remembered open/folded choice (per device) applies only in panes wide
-enough for prose plus margin (`>= 800px`); narrower panes (such as Chat's
-side editor or a 1024px window with the sidebar open) always start folded
-and keep any manual unfold local to that pane. Only explicit fold/unfold
+card active, and the toolbar's paired `Comments | Links` toggle shares this
+right-side column (`data-comments-margin="open"` when either mode is open;
+clicking the active toggle folds the column closed to pure paper). In `Links`
+mode, a borderless full-height scrollable list occupies the same margin space
+and opens the shared link preview card on hover. The remembered open/folded
+choice (per device) applies only in panes wide enough for prose plus margin
+(`>= 800px`); narrower panes (such as Chat's side editor or a 1024px window
+with the sidebar open) always start folded and keep any manual unfold local to
+that pane. Only explicit fold/unfold
 actions resize the prose; placing the caret in a highlighted passage while
 folded must not unfold the margin. In change review, the Apply and Discard
 controls take the first slot beyond the prose edge and comment cards sit
@@ -74,13 +78,13 @@ scope out of mount identity: moving a holder must not lose its editor or Undo.
 Completion reads the resolver's catalog through live getters, so locale
 and catalog changes don't remount the editor.
 
-## Note attachment
+## Link and note picker
 
-Opening Attach note never writes a file. Picking and creating both use the
-chapter's Live or Draft tree, even when the sidebar shows a different
-version. A new Draft note opens with its known Draft item key; waiting for
-the change list to discover it would send the writer to a note that doesn't
-exist in Live.
+Opening the unified link picker never writes a file. Picking and creating
+notes (`.context/`) or documents both use the chapter's Live or Draft tree,
+even when the sidebar shows a different version. A new Draft target opens with
+its known Draft item key; waiting for the change list to discover it would send
+the writer to a file that doesn't exist in Live.
 
 ## Review and paint continuity
 

@@ -8,7 +8,6 @@ import {
   Link as LinkIcon,
   MessageSquarePlus,
   Repeat,
-  StickyNote,
   Strikethrough,
 } from "lucide-react";
 import { type ComponentType, useRef, useState } from "react";
@@ -99,12 +98,6 @@ export function FormattingMenu({ editor }: { editor: Editor }) {
             <EditorMenuItem onSelect={commentActions.openCommentComposer}>
               <MessageSquarePlus />
               {t`Add comment`}
-            </EditorMenuItem>
-          ) : null}
-          {commentActions?.canAttachNote ? (
-            <EditorMenuItem onSelect={commentActions.attachNote}>
-              <StickyNote />
-              {t`Attach note`}
             </EditorMenuItem>
           ) : null}
           {model.inTable ? (

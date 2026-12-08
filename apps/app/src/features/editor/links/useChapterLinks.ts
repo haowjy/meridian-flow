@@ -1,0 +1,253 @@
+import { t } from "@lingui/core/macro";
+import { splitDocumentHrefSuffix } from "@meridian/contracts";
+import { classifyDocumentKind } from "@meridian/contracts/address";
+import type { Editor } from "@tiptap/core";
+import { useEffect, useMemo, useState } from "react";
+
+import {
+  classifyLinkTarget,
+  getLinkAnswerCache,
+  isInternalLinkTarget,
+  type LinkKey,
+  type LinkRange,
+  type LinkResolutionEntry,
+  type LinkTarget,
+  linkCacheKey,
+  linkKeyOfMark,
+  linkTargetHref,
+  linkTargetLabel,
+} from "@/core/editor/links";
+import { documentLocationLabel } from "@/features/editor/surfaces/link/link-location";
+
+export type ChapterLinkKind = "note" | "doc" | "external" | "missing";
+
+export type ChapterLinkOccurrence = LinkRange & { text: string };
+
+export type ChapterLinkItem = {
+  key: string;
+  ref: string | null;
+  href: string;
+  target: LinkTarget;
+  resolution: LinkResolutionEntry | null;
+  kind: ChapterLinkKind;
+  isFolder: boolean;
+  title: string;
+  subtitle: string | null;
+  documentId: string | null;
+  occurrences: readonly ChapterLinkOccurrence[];
+};
+
+export type ChapterLinksCounts = {
+  all: number;
+  notes: number;
+  docs: number;
+  external: number;
+  missing: number;
+};
+
+type RawGroupedLink = {
+  key: string;
+  ref: string | null;
+  href: string;
+  target: LinkTarget;
+  occurrences: ChapterLinkOccurrence[];
+};
+
+const EMPTY_RAW: readonly RawGroupedLink[] = [];
+
+function extractGroupedLinks(editor: Editor): RawGroupedLink[] {
+  const linkType = editor.schema.marks.link;
+  if (!linkType) return [];
+
+  const groups = new Map<string, RawGroupedLink>();
+  const order: RawGroupedLink[] = [];
+
+  let activeMarkKey: string | null = null;
+  let activeOccurrence: ChapterLinkOccurrence | null = null;
+  let activeEnd = -1;
+
+  editor.state.doc.descendants((node, pos) => {
+    if (!node.isText) {
+      activeMarkKey = null;
+      activeOccurrence = null;
+      activeEnd = -1;
+      return;
+    }
+    const mark = node.marks.find((candidate) => candidate.type === linkType);
+    if (!mark) {
+      activeMarkKey = null;
+      activeOccurrence = null;
+      activeEnd = -1;
+      return;
+    }
+
+    const linkKey = linkKeyOfMark(mark.attrs);
+    const target = classifyLinkTarget(linkKey.href);
+    if (!target) {
+      activeMarkKey = null;
+      activeOccurrence = null;
+      activeEnd = -1;
+      return;
+    }
+
+    const normalizedHref = linkTargetHref(target);
+    const key = linkCacheKey({ ref: linkKey.ref, href: normalizedHref });
+    const text = node.text ?? "";
+    const from = pos;
+    const to = pos + node.nodeSize;
+
+    if (activeMarkKey === key && activeOccurrence && activeEnd === from) {
+      activeOccurrence.to = to;
+      activeOccurrence.text += text;
+      activeEnd = to;
+      return;
+    }
+
+    let group = groups.get(key);
+    if (!group) {
+      group = {
+        key,
+        ref: linkKey.ref,
+        href: normalizedHref,
+        target,
+        occurrences: [],
+      };
+      groups.set(key, group);
+      order.push(group);
+    }
+
+    const occurrence: ChapterLinkOccurrence = { from, to, text };
+    group.occurrences.push(occurrence);
+    activeMarkKey = key;
+    activeOccurrence = occurrence;
+    activeEnd = to;
+  });
+
+  return order;
+}
+
+function classifyChapterLink(
+  target: LinkTarget,
+  resolution: LinkResolutionEntry | null,
+): ChapterLinkKind {
+  if (target.kind === "external") return "external";
+  if (resolution?.state === "missing" || resolution?.state === "gone") return "missing";
+  if (resolution?.state === "document") {
+    return classifyDocumentKind(resolution.document.path) === "note" ? "note" : "doc";
+  }
+  if (resolution?.state === "folder") return "doc";
+
+  const written = target.kind === "address" ? target.uri : target.path;
+  const { path } = splitDocumentHrefSuffix(written);
+  return classifyDocumentKind(path) === "note" ? "note" : "doc";
+}
+
+function externalHostSubtitle(url: string): string | null {
+  try {
+    const parsed = new URL(url);
+    if (parsed.protocol === "mailto:") return parsed.pathname || null;
+    return parsed.hostname.replace(/^www\./i, "") || null;
+  } catch {
+    return null;
+  }
+}
+
+export function useChapterLinks(
+  editor: Editor | null,
+  active: boolean,
+): { links: readonly ChapterLinkItem[]; counts: ChapterLinksCounts } {
+  const [rawLinks, setRawLinks] = useState<readonly RawGroupedLink[]>(EMPTY_RAW);
+
+  useEffect(() => {
+    if (!editor || editor.isDestroyed || !active) {
+      setRawLinks(EMPTY_RAW);
+      return;
+    }
+
+    const sync = () => {
+      if (editor.isDestroyed) return;
+      setRawLinks(extractGroupedLinks(editor));
+    };
+
+    sync();
+    const onTransaction = ({ transaction }: { transaction: { docChanged: boolean } }) => {
+      if (transaction.docChanged) sync();
+    };
+    editor.on("transaction", onTransaction);
+    return () => {
+      editor.off("transaction", onTransaction);
+    };
+  }, [editor, active]);
+
+  const cache = useMemo(() => getLinkAnswerCache(editor), [editor]);
+  const [resolutionTick, setResolutionTick] = useState(0);
+
+  useEffect(() => {
+    if (!cache || !active) return;
+    return cache.subscribe(() => setResolutionTick((tick) => tick + 1));
+  }, [cache, active]);
+
+  // Also subscribe via useSyncExternalStore no-op? No, resolutionTick triggers re-memo cleanly.
+  // Request resolution for any internal links not yet cached.
+  useEffect(() => {
+    if (!cache || !active || rawLinks.length === 0) return;
+    const internalKeys: LinkKey[] = [];
+    for (const item of rawLinks) {
+      if (isInternalLinkTarget(item.target)) {
+        internalKeys.push({ ref: item.ref, href: item.href });
+      }
+    }
+    if (internalKeys.length > 0) cache.request(internalKeys);
+  }, [cache, active, rawLinks, resolutionTick]);
+
+  return useMemo(() => {
+    void resolutionTick;
+    const counts: ChapterLinksCounts = { all: 0, notes: 0, docs: 0, external: 0, missing: 0 };
+    const links: ChapterLinkItem[] = rawLinks.map((item) => {
+      const resolution = cache?.read({ ref: item.ref, href: item.href }) ?? null;
+      const kind = classifyChapterLink(item.target, resolution);
+      counts.all += 1;
+      if (kind === "note") counts.notes += 1;
+      else if (kind === "doc") counts.docs += 1;
+      else if (kind === "external") counts.external += 1;
+      else counts.missing += 1;
+
+      const isDocument = resolution?.state === "document";
+      const isFolder = resolution?.state === "folder";
+
+      const title = isDocument
+        ? resolution.document.title
+        : isFolder
+          ? resolution.folder.title
+          : item.target.kind === "external"
+            ? item.occurrences[0]?.text.trim() || linkTargetLabel(item.target)
+            : linkTargetLabel(item.target);
+
+      const subtitle = isDocument
+        ? documentLocationLabel(resolution.document)
+        : resolution?.state === "missing"
+          ? t`Doesn't exist yet`
+          : resolution?.state === "gone"
+            ? t`No longer available`
+            : item.target.kind === "external"
+              ? externalHostSubtitle(item.target.url)
+              : null;
+
+      return {
+        key: item.key,
+        ref: item.ref,
+        href: item.href,
+        target: item.target,
+        resolution,
+        kind,
+        isFolder,
+        title,
+        subtitle,
+        documentId: isDocument ? resolution.document.documentId : null,
+        occurrences: item.occurrences,
+      };
+    });
+
+    return { links, counts };
+  }, [rawLinks, cache, resolutionTick]);
+}

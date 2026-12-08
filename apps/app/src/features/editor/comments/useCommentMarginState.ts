@@ -8,6 +8,8 @@ import {
 } from "react";
 import { COMMENT_MARGIN_FIT_WIDTH, type CommentMarginState } from "../editor-column";
 
+export type RightColumnMode = "comments" | "links" | null;
+
 type MarginPreference = "open" | "folded" | null;
 
 const STORAGE_KEY = "meridian.editor.comment-margin";
@@ -52,7 +54,8 @@ export function useCommentMarginState(
 ) {
   const preference = useSyncExternalStore<MarginPreference>(subscribe, readPreference, () => null);
   const [paneWidth, setPaneWidth] = useState(0);
-  const [narrowOpen, setNarrowOpen] = useState(false);
+  const [wideLinksOpen, setWideLinksOpen] = useState(false);
+  const [narrowMode, setNarrowMode] = useState<RightColumnMode>(null);
   const prevFitsRef = useRef<boolean | null>(null);
 
   useLayoutEffect(() => {
@@ -62,7 +65,7 @@ export function useCommentMarginState(
       const next = el.clientWidth;
       const nextFits = next >= COMMENT_MARGIN_FIT_WIDTH;
       if (prevFitsRef.current === true && !nextFits) {
-        setNarrowOpen(false);
+        setNarrowMode(null);
       }
       prevFitsRef.current = nextFits;
       setPaneWidth((prev) => (prev === next ? prev : next));
@@ -75,29 +78,77 @@ export function useCommentMarginState(
 
   const fits = paneWidth >= COMMENT_MARGIN_FIT_WIDTH;
 
-  const marginState: CommentMarginState = !hasOpenPassageComments
-    ? "none"
-    : fits
-      ? (preference ?? "open")
-      : narrowOpen
+  const rightColumnMode: RightColumnMode = fits
+    ? wideLinksOpen
+      ? "links"
+      : hasOpenPassageComments && (preference ?? "open") === "open"
+        ? "comments"
+        : null
+    : narrowMode === "links"
+      ? "links"
+      : narrowMode === "comments" && hasOpenPassageComments
+        ? "comments"
+        : null;
+
+  const frameMarginState: CommentMarginState =
+    rightColumnMode !== null ? "open" : hasOpenPassageComments ? "folded" : "none";
+
+  const marginState: CommentMarginState =
+    rightColumnMode === "links"
+      ? "none"
+      : rightColumnMode === "comments"
         ? "open"
-        : "folded";
+        : hasOpenPassageComments
+          ? "folded"
+          : "none";
 
   const unfoldMargin = useCallback(() => {
-    if (fits) writePreference("open");
-    else setNarrowOpen(true);
+    if (fits) {
+      setWideLinksOpen(false);
+      writePreference("open");
+    } else {
+      setNarrowMode("comments");
+    }
   }, [fits]);
 
+  const foldRightColumn = useCallback(() => {
+    if (fits) {
+      setWideLinksOpen(false);
+      if (hasOpenPassageComments) writePreference("folded");
+    } else {
+      setNarrowMode(null);
+    }
+  }, [fits, hasOpenPassageComments]);
+
   const toggleMargin = useCallback(() => {
-    if (marginState === "none") return;
-    const next = marginState === "open" ? "folded" : "open";
-    if (fits) writePreference(next);
-    else setNarrowOpen(next === "open");
-  }, [fits, marginState]);
+    if (!hasOpenPassageComments) {
+      foldRightColumn();
+      return;
+    }
+    if (rightColumnMode === "comments") {
+      foldRightColumn();
+    } else {
+      unfoldMargin();
+    }
+  }, [foldRightColumn, hasOpenPassageComments, rightColumnMode, unfoldMargin]);
+
+  const toggleLinks = useCallback(() => {
+    if (rightColumnMode === "links") {
+      foldRightColumn();
+    } else if (fits) {
+      setWideLinksOpen(true);
+    } else {
+      setNarrowMode("links");
+    }
+  }, [fits, foldRightColumn, rightColumnMode]);
 
   return {
+    rightColumnMode,
+    frameMarginState,
     marginState,
     unfoldMargin,
     toggleMargin,
+    toggleLinks,
+    foldRightColumn,
   };
 }

@@ -6,6 +6,7 @@ export type EditorScope = {
   draftId?: string | null;
   mountAlias?: string;
   rootThreadId?: string | null;
+  holderUri?: string | null;
 };
 
 const NO_SCOPE: EditorScope = { projectId: null, workId: null };
@@ -18,6 +19,7 @@ export function EditorScopeProvider({
   draftId,
   rootThreadId,
   mountAlias,
+  holderUri,
   children,
 }: {
   projectId?: string | null;
@@ -25,6 +27,7 @@ export function EditorScopeProvider({
   draftId?: string | null;
   mountAlias?: string;
   rootThreadId?: string | null;
+  holderUri?: string | null;
   children: ReactNode;
 }) {
   const scope = useMemo<EditorScope>(
@@ -34,8 +37,9 @@ export function EditorScopeProvider({
       draftId: draftId ?? null,
       rootThreadId: rootThreadId ?? null,
       mountAlias,
+      holderUri: holderUri ?? null,
     }),
-    [projectId, workId, draftId, rootThreadId, mountAlias],
+    [projectId, workId, draftId, rootThreadId, mountAlias, holderUri],
   );
   return <EditorScopeContext.Provider value={scope}>{children}</EditorScopeContext.Provider>;
 }
