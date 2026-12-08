@@ -1,6 +1,13 @@
 import { documentNodes } from "@meridian/prosemirror-schema";
 import { type Editor, Node as TiptapNode } from "@tiptap/core";
-import { type EditorState, NodeSelection, Plugin, TextSelection } from "@tiptap/pm/state";
+import {
+  AllSelection,
+  type EditorState,
+  NodeSelection,
+  Plugin,
+  type Selection,
+  TextSelection,
+} from "@tiptap/pm/state";
 import type { EditorView } from "@tiptap/pm/view";
 import { ReactNodeViewRenderer } from "@tiptap/react";
 import { endUndoStep } from "@/core/editor/editor-history";
@@ -118,17 +125,29 @@ export const Frontmatter = TiptapNode.create<{ projectId?: string }>({
         appendTransaction(_transactions, _oldState, newState) {
           const first = newState.doc.firstChild;
           if (first?.type.name !== "frontmatter") return null;
+          const after = first.nodeSize;
+          if (after >= newState.doc.content.size) return null;
           const { selection } = newState;
-          const landsInside =
-            (selection instanceof TextSelection &&
-              selection.empty &&
-              selection.$head.parent.type.name === "frontmatter") ||
-            (selection instanceof NodeSelection && selection.from === 0);
-          if (!landsInside) return null;
-          const after = Math.min(first.nodeSize, newState.doc.content.size);
-          return newState.tr
-            .setSelection(TextSelection.near(newState.doc.resolve(after)))
-            .setMeta("addToHistory", false);
+          if (selection.from >= after) return null;
+
+          // Keep every selection (GapCursor, NodeSelection, TextSelection, AllSelection)
+          // out of the hidden frontmatter text so typing never edits raw YAML.
+          const bodyStart = TextSelection.near(newState.doc.resolve(after), 1);
+          if (bodyStart.from < after) return null;
+
+          let nextSelection: Selection;
+          if (selection instanceof AllSelection) {
+            const bodyEnd = TextSelection.atEnd(newState.doc);
+            nextSelection = TextSelection.between(bodyStart.$from, bodyEnd.$to);
+          } else if (selection.empty || selection.to <= after) {
+            nextSelection = bodyStart;
+          } else if (selection.anchor < after) {
+            nextSelection = TextSelection.between(bodyStart.$from, selection.$head);
+          } else {
+            nextSelection = TextSelection.between(selection.$anchor, bodyStart.$from);
+          }
+
+          return newState.tr.setSelection(nextSelection).setMeta("addToHistory", false);
         },
       }),
     ];

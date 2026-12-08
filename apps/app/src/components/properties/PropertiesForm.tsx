@@ -290,6 +290,7 @@ function NewPropertyRow({
   onExitDown?: () => void;
 }) {
   const listboxId = useId();
+  const duplicateId = useId();
   const [inputEl, setInputEl] = useState<HTMLInputElement | null>(null);
   const trimmed = value.trim();
   const duplicate = Boolean(trimmed) && existingKeys.has(trimmed);
@@ -346,6 +347,7 @@ function NewPropertyRow({
           aria-expanded={list.showing}
           aria-label={t`Property name`}
           aria-invalid={duplicate || undefined}
+          aria-describedby={duplicate ? duplicateId : undefined}
           placeholder={t`Property name`}
           onFocus={() => list.setOpen(true)}
           onBlur={() => {
@@ -378,7 +380,16 @@ function NewPropertyRow({
           side="bottom"
         />
       </div>
-      <span className="px-1.5 text-xs text-muted-foreground/60 @max-sm/properties:hidden">
+      <span
+        id={duplicate ? duplicateId : undefined}
+        role={duplicate ? "status" : undefined}
+        className={cn(
+          "px-1.5 text-xs text-warning-ink",
+          duplicate
+            ? "@max-sm/properties:col-span-2 @max-sm/properties:pl-5"
+            : "@max-sm/properties:hidden",
+        )}
+      >
         {duplicate ? <Trans>Already used</Trans> : null}
       </span>
       <button
@@ -435,6 +446,8 @@ function PropertyRow({
   const [typingText, setTypingText] = useState(false);
   const kind = typingText && typeof value === "string" ? "text" : inferPropertyKind(value);
   const [unaddressable, setUnaddressable] = useState(false);
+  const [duplicateRename, setDuplicateRename] = useState(false);
+  const duplicateId = useId();
 
   const commitValue = (nextValue: JsonValue): boolean => {
     if (held || !editable) return false;
@@ -467,6 +480,8 @@ function PropertyRow({
               keySuggestions={keySuggestions ?? []}
               held={held}
               inputRef={isFirst ? firstFocusRef : undefined}
+              duplicateId={duplicateId}
+              onDuplicateChange={setDuplicateRename}
               onCommit={commitRename}
               onExitDown={onExitDown}
               onExitEscape={onExitEscape}
@@ -593,6 +608,16 @@ function PropertyRow({
         )}
       </div>
 
+      {duplicateRename ? (
+        <p
+          id={duplicateId}
+          role="status"
+          className="mt-0.5 pl-5 text-xs leading-4 text-warning-ink"
+        >
+          <Trans>Already used</Trans>
+        </p>
+      ) : null}
+
       {unaddressable && onRevealKey ? (
         <p className="mt-0.5 pl-5 text-xs leading-4 text-warning-ink">
           <button
@@ -615,6 +640,8 @@ function PropertyKeyInput({
   keySuggestions,
   held,
   inputRef,
+  duplicateId,
+  onDuplicateChange,
   onCommit,
   onExitDown,
   onExitEscape,
@@ -625,6 +652,8 @@ function PropertyKeyInput({
   keySuggestions: readonly string[];
   held: boolean;
   inputRef?: (el: HTMLElement | null) => void;
+  duplicateId: string;
+  onDuplicateChange: (duplicate: boolean) => void;
   onCommit: (nextKey: string) => boolean;
   onExitDown?: () => void;
   onExitEscape?: () => void;
@@ -642,6 +671,10 @@ function PropertyKeyInput({
 
   const trimmed = draft.trim();
   const isDuplicate = Boolean(trimmed) && trimmed !== fieldKey && existingKeys.has(trimmed);
+
+  useEffect(() => {
+    onDuplicateChange(isDuplicate);
+  }, [isDuplicate, onDuplicateChange]);
   const otherKeys = useMemo(() => {
     const set = new Set(existingKeys);
     set.delete(fieldKey);
@@ -705,6 +738,7 @@ function PropertyKeyInput({
         aria-expanded={list.showing}
         aria-label={t`Name of ${fieldKey}`}
         aria-invalid={isDuplicate || undefined}
+        aria-describedby={isDuplicate ? duplicateId : undefined}
         onFocus={() => list.setOpen(true)}
         onBlur={() => {
           list.setOpen(false);

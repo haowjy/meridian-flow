@@ -112,16 +112,19 @@ function objectAtPointer(
 
 export function seamIndexAtPointer(view: EditorView, clientY: number): number {
   const { doc } = view.state;
+  const minSeam = doc.firstChild?.type.name === "frontmatter" ? 1 : 0;
   let pos = 0;
 
   for (let index = 0; index < doc.childCount; index += 1) {
     const element = blockElement(view, pos);
     pos += doc.child(index).nodeSize;
-    if (!element) continue;
+    if (index < minSeam || !element) continue;
 
     const rect = element.getBoundingClientRect();
-    if (clientY < rect.top) return index;
-    if (clientY <= rect.bottom) return clientY < rect.top + rect.height / 2 ? index : index + 1;
+    if (clientY < rect.top) return Math.max(index, minSeam);
+    if (clientY <= rect.bottom) {
+      return Math.max(clientY < rect.top + rect.height / 2 ? index : index + 1, minSeam);
+    }
   }
 
   return doc.childCount;

@@ -85,6 +85,7 @@ export function PropertyListField({
       if (candidate.trim()) {
         event.preventDefault();
         addItem(candidate);
+        list.setOpen(false);
         return;
       }
     }
@@ -180,6 +181,7 @@ export function PropertyListField({
               aria-label={t`Add item to ${fieldKey}`}
               placeholder={values.length === 0 ? t`Add item…` : ""}
               onFocus={() => list.setOpen(true)}
+              onClick={() => list.setOpen(true)}
               onBlur={() => {
                 if (draft.trim()) addItem(draft);
                 list.setOpen(false);

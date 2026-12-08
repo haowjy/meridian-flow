@@ -4,6 +4,7 @@ import type { JsonValue } from "@meridian/contracts/threads";
 import { readFrontmatter } from "@meridian/markup/frontmatter";
 import { Chip } from "@/components/ui/chip";
 import { inferPropertyKind, isPrimitiveList } from "@/core/properties/property-kind";
+import { i18n } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
 import { PropertyKindIcon } from "./PropertyKindIcon";
 
@@ -49,6 +50,16 @@ function diffProperties(
   return rows;
 }
 
+function formatIsoDate(value: string): string {
+  const [year, month, day] = value.split("-").map(Number);
+  return new Intl.DateTimeFormat(i18n.locale, {
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+    timeZone: "UTC",
+  }).format(new Date(Date.UTC(year, month - 1, day)));
+}
+
 function ReadOnlyValue({ value, struck = false }: { value: JsonValue; struck?: boolean }) {
   const kind = inferPropertyKind(value);
   if (kind === "list" && isPrimitiveList(value)) {
@@ -92,7 +103,12 @@ function ReadOnlyValue({ value, struck = false }: { value: JsonValue; struck?: b
       </span>
     );
   }
-  const text = value === null || value === "" ? t`Empty` : String(value);
+  const text =
+    value === null || value === ""
+      ? t`Empty`
+      : kind === "date" && typeof value === "string"
+        ? formatIsoDate(value)
+        : String(value);
   return (
     <span
       className={cn(

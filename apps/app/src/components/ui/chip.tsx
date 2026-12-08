@@ -50,20 +50,22 @@ export function Chip({
   children,
   ...props
 }: ChipProps) {
-  const Comp = asChild ? Slot.Root : "span";
-  const removable = !asChild && Boolean(onRemove);
+  const classes = cn(
+    chipVariants({ kind, tone: kind === "label" || kind === "badge" ? null : tone, dashed }),
+    !asChild && Boolean(onRemove) && "gap-1 pr-1",
+    className,
+  );
+  if (asChild) {
+    return (
+      <Slot.Root data-slot="chip" className={classes} {...props}>
+        {children}
+      </Slot.Root>
+    );
+  }
   return (
-    <Comp
-      data-slot="chip"
-      className={cn(
-        chipVariants({ kind, tone: kind === "label" || kind === "badge" ? null : tone, dashed }),
-        removable && "gap-1 pr-1",
-        className,
-      )}
-      {...props}
-    >
+    <span data-slot="chip" className={classes} {...props}>
       {children}
-      {removable ? (
+      {onRemove ? (
         <button
           type="button"
           disabled={removeDisabled}
@@ -74,6 +76,6 @@ export function Chip({
           <X aria-hidden className="size-3" />
         </button>
       ) : null}
-    </Comp>
+    </span>
   );
 }

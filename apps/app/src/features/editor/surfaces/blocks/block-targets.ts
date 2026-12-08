@@ -22,11 +22,17 @@ export function blockSeams(doc: PMNode): number[] {
   return seams;
 }
 
+function minMovableIndex(doc: PMNode): number {
+  return doc.firstChild?.type.name === "frontmatter" ? 1 : 0;
+}
+
 export function blockAtIndex(doc: PMNode, index: number): BlockTarget | null {
   if (index < 0 || index >= doc.childCount) return null;
+  const node = doc.child(index);
+  if (node.type.name === "frontmatter") return null;
   let pos = 0;
   for (let before = 0; before < index; before += 1) pos += doc.child(before).nodeSize;
-  return { node: doc.child(index), pos, index };
+  return { node, pos, index };
 }
 
 export function blockAt(doc: PMNode, pos: number): BlockTarget | null {
@@ -89,7 +95,8 @@ export function moveBlockToSeamTransaction(
   seamIndex: number,
 ): Transaction | null {
   const seams = blockSeams(state.doc);
-  if (seamIndex < 0 || seamIndex >= seams.length) return null;
+  const minSeam = minMovableIndex(state.doc);
+  if (seamIndex < minSeam || seamIndex >= seams.length) return null;
   const run = blockRun(state.doc, source);
   if (seamIndex >= run.index && seamIndex <= run.endIndex) return null;
 
@@ -122,10 +129,11 @@ export function moveBlockStepTransaction(
   const facts = topLevelFacts(state.doc);
   const run = blockRun(state.doc, source);
   const level = Math.max(listDepth(facts[run.index]), 1) - 1;
+  const minIndex = minMovableIndex(state.doc);
   if (direction === "up") {
-    if (run.index === 0) return null;
+    if (run.index <= minIndex) return null;
     let start = run.index - 1;
-    while (start > 0 && continuesAt(facts[start], level)) start--;
+    while (start > minIndex && continuesAt(facts[start], level)) start--;
     return moveBlockToSeamTransaction(state, source, start);
   }
   if (run.endIndex >= facts.length) return null;

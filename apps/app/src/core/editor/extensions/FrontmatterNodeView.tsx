@@ -173,7 +173,7 @@ export function FrontmatterNodeView({ node, editor, getPos, extension }: NodeVie
       data-frontmatter-block=""
       data-block-id={blockId}
       aria-label={t`Properties`}
-      className="mb-4 rounded-md border border-border-subtle bg-ink-fill/40 select-none"
+      className="@container/frontmatter mb-4 rounded-md border border-border-subtle bg-ink-fill/40 select-none"
     >
       <NodeViewContent as="div" className="hidden" aria-hidden="true" />
       <button
@@ -202,7 +202,7 @@ export function FrontmatterNodeView({ node, editor, getPos, extension }: NodeVie
       </button>
 
       {effectiveOpen ? (
-        <div className="max-h-72 overflow-y-auto border-t border-border-subtle px-2.5 py-2">
+        <div className="max-h-72 overflow-y-auto border-t border-border-subtle px-2.5 py-2 max-md:max-h-none max-md:overflow-visible @max-sm/frontmatter:max-h-none @max-sm/frontmatter:overflow-visible">
           {hasReviewDiff ? (
             <PropertiesReviewView beforeText={reviewBeforeText} afterText={node.textContent} />
           ) : !read.readable ? (
