@@ -138,6 +138,7 @@ export async function certifyDocumentDerivation(
   const blockOrder = outputs.blocks.map((block) => block.id);
   const roomValues = {
     wordCount: outputs.wordCount,
+    properties: outputs.properties,
     documentHash: outputs.documentHash,
     cutContentSeq: w.contentSeq,
     cutLocationVersion: w.locationVersion,

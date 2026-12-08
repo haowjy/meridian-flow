@@ -3,8 +3,10 @@ import { destinationFreeBytes } from "@meridian/agent-edit";
 import { countWords } from "@meridian/agent-edit/diff";
 import type { AgentEditCodecFactory } from "@meridian/agent-edit/integration";
 import type { DocumentId } from "@meridian/contracts/runtime";
+import type { JsonValue } from "@meridian/contracts/threads";
 import { encodeRoomVersion } from "@meridian/document-model";
 import { verbatimCodec } from "@meridian/markup";
+import { readFrontmatter } from "@meridian/markup/frontmatter";
 import { walkLinkOccurrences } from "@meridian/markup/links";
 import type { StoredLinkOccurrence } from "@meridian/markup/stored-links";
 import { createKeyedCoalescer } from "../../../shared/keyed-coalescer.js";
@@ -24,6 +26,7 @@ export type ReadCut = (cut: DocumentDerivationCut) => Promise<CutRead>;
 export type CutRead = {
   blocks: DerivedBlock[];
   wordCount: number;
+  properties: Record<string, JsonValue> | null;
   links: StoredLinkOccurrence[];
   bytes: number;
 };
@@ -117,6 +120,7 @@ async function deriveDocumentOutputs(
   return {
     blocks,
     wordCount: read.wordCount,
+    properties: read.properties,
     documentBytes: read.bytes,
     documentHash: documentHash(blocks, links),
     links,
@@ -131,12 +135,16 @@ export function createCutReader(deps: { codec(): AgentEditCodecFactory }): ReadC
     const nodes = read.map(({ block }) => block.node);
     const shown =
       doc.codeFiletype === null ? markup : verbatimCodec(markup, doc.schema, doc.codeFiletype);
+    const first = nodes[0];
+    const frontmatter =
+      first?.type.name === "frontmatter" ? readFrontmatter(first.textContent) : null;
     return {
       wordCount: read.reduce(
         (sum, { block, text }) =>
           sum + (block.node.type.name === "frontmatter" ? 0 : countWords(text)),
         0,
       ),
+      properties: frontmatter?.readable ? frontmatter.properties : null,
       bytes: destinationFreeBytes(shown, nodes),
       blocks: read.map(({ block, destinationFree, text }) => ({
         id: block.key,

@@ -443,6 +443,7 @@ CREATE TABLE "document_block_rooms" (
 	"document_id" uuid NOT NULL,
 	"block_order" text[] NOT NULL,
 	"word_count" integer NOT NULL,
+	"properties" jsonb,
 	"document_hash" "bytea" NOT NULL,
 	"cut_content_seq" bigint NOT NULL,
 	"cut_location_version" bigint NOT NULL,

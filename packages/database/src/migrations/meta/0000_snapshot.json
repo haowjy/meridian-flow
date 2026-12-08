@@ -4186,6 +4186,12 @@
           "primaryKey": false,
           "notNull": true
         },
+        "properties": {
+          "name": "properties",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": false
+        },
         "document_hash": {
           "name": "document_hash",
           "type": "bytea",

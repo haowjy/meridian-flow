@@ -7,6 +7,7 @@ import type {
   WorkId,
 } from "@meridian/contracts";
 import type { CommandKind, CommandOutcome } from "@meridian/contracts/commands";
+import type { JsonValue } from "@meridian/contracts/threads";
 import { sql } from "drizzle-orm";
 import {
   bigint,
@@ -93,6 +94,7 @@ export const documentBlockRooms = pgTable(
       .references(() => documents.id, { onDelete: "cascade" }),
     blockOrder: text("block_order").array().notNull(),
     wordCount: integer("word_count").notNull(),
+    properties: jsonb("properties").$type<Record<string, JsonValue>>(),
     documentHash: byteaColumn("document_hash").notNull(),
     cutContentSeq: bigint("cut_content_seq", { mode: "bigint" }).notNull(),
     cutLocationVersion: bigint("cut_location_version", { mode: "bigint" }).notNull(),

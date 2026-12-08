@@ -1,3 +1,4 @@
+import type { DraftId } from "@meridian/contracts";
 import type { DocumentId } from "@meridian/contracts/runtime";
 import type { Database } from "@meridian/database";
 import {
@@ -16,17 +17,17 @@ export const liveLocationVersion = sql<bigint>`coalesce(${treeNodes.locationVers
   BigInt,
 );
 
-const cutBehind = [
-  ne(documentBlockRooms.cutContentSeq, documents.contentSeq),
-  sql`${documentBlockRooms.cutLocationVersion} <> coalesce(${treeNodes.locationVersion}, 0)`,
-];
+const contentBehind = ne(documentBlockRooms.cutContentSeq, documents.contentSeq);
+const locationBehind = sql`${documentBlockRooms.cutLocationVersion} <> coalesce(${treeNodes.locationVersion}, 0)`;
 const otherExtractor = ne(documentBlockRooms.extractorVersion, DOCUMENT_EXTRACTOR_VERSION);
 
-export const staleForReaders = or(
+export const contentStaleForReaders = or(
   isNull(documentBlockRooms.roomId),
-  ...cutBehind,
+  contentBehind,
   otherExtractor,
 ) as SQL;
+
+export const locationStaleForReaders = or(contentStaleForReaders, locationBehind) as SQL;
 
 /**
  * What the sweep should derive: no room, or behind and written by this build or an older one.
@@ -37,13 +38,20 @@ export const staleForSweep = or(
   isNull(documentBlockRooms.roomId),
   and(
     lte(documentBlockRooms.extractorVersion, DOCUMENT_EXTRACTOR_VERSION),
-    or(...cutBehind, otherExtractor),
+    or(contentBehind, locationBehind, otherExtractor),
   ),
 ) as SQL;
 
 export function createDrizzleBlockText(db: Database): BlockText {
-  const current = (ids: DocumentId[]) =>
-    and(inArray(documentBlockRooms.documentId, ids), not(staleForReaders));
+  const contentCurrent = (ids: DocumentId[]) =>
+    and(inArray(documentBlockRooms.documentId, ids), not(contentStaleForReaders));
+  const locationCurrent = (ids: DocumentId[]) =>
+    and(inArray(documentBlockRooms.documentId, ids), not(locationStaleForReaders));
+  const unforked = (draft: DraftId | null) =>
+    draft
+      ? sql`not exists (select 1 from ${documentForks} where ${documentForks.documentId} = ${documents.id}
+          and ${documentForks.draftId} = ${draft})`
+      : undefined;
   return {
     async grepTexts(ids, { draft }) {
       if (!ids.length) return new Map();
@@ -61,15 +69,7 @@ export function createDrizzleBlockText(db: Database): BlockText {
         .from(documentBlockRooms)
         .innerJoin(documents, eq(documents.id, documentBlockRooms.documentId))
         .leftJoin(treeNodes, eq(treeNodes.id, documents.id))
-        .where(
-          and(
-            current(ids),
-            draft
-              ? sql`not exists (select 1 from ${documentForks} where ${documentForks.documentId} = ${documents.id}
-                  and ${documentForks.draftId} = ${draft})`
-              : undefined,
-          ),
-        );
+        .where(and(locationCurrent(ids), unforked(draft)));
       return new Map(rows.map((row) => [row.id, row.text]));
     },
     async wordCounts(ids) {
@@ -78,9 +78,21 @@ export function createDrizzleBlockText(db: Database): BlockText {
         .select({ id: documentBlockRooms.documentId, words: documentBlockRooms.wordCount })
         .from(documentBlockRooms)
         .innerJoin(documents, eq(documents.id, documentBlockRooms.documentId))
-        .leftJoin(treeNodes, eq(treeNodes.id, documents.id))
-        .where(current(ids));
+        .where(contentCurrent(ids));
       return new Map(rows.map((row) => [row.id, row.words]));
+    },
+    async properties(ids, { draft }) {
+      if (!ids.length) return new Map();
+      // The watermark and the properties come from one snapshot: one statement.
+      const rows = await currentDrizzleDb(db)
+        .select({
+          id: documentBlockRooms.documentId,
+          properties: documentBlockRooms.properties,
+        })
+        .from(documentBlockRooms)
+        .innerJoin(documents, eq(documents.id, documentBlockRooms.documentId))
+        .where(and(contentCurrent(ids), unforked(draft)));
+      return new Map(rows.map((row) => [row.id, row.properties]));
     },
   };
 }
