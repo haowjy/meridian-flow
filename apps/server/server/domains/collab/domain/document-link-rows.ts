@@ -20,7 +20,7 @@ const ASSET = /^asset:(.+)$/;
 
 export function deriveDocumentLinkRows(input: {
   occurrences: readonly StoredLinkOccurrence[];
-  holderUri: string;
+  holderUri: string | null;
   firstLinkIndex?: number;
 }): DocumentLinkRow[] {
   const rows = new Map<string, DocumentLinkRow>();
@@ -43,7 +43,7 @@ export function deriveDocumentLinkRows(input: {
 
 function rowFor(
   occurrence: StoredLinkOccurrence,
-  holderUri: string,
+  holderUri: string | null,
   first: boolean,
 ): DocumentLinkRow | null {
   const written: WrittenLinkClass =

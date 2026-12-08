@@ -119,6 +119,7 @@ export interface TreeReader {
     view: TreeView,
     id: DocumentId,
   ): Promise<{ kind: "found"; document: VisibleDocument } | { kind: "not_found" }>;
+  findByIds(view: TreeView, ids: readonly DocumentId[]): Promise<Map<DocumentId, VisibleDocument>>;
   findFolderById(view: TreeView, id: FolderId): Promise<VisibleFolder | null>;
   identityStatus(
     view: TreeView,
@@ -411,14 +412,32 @@ export function createTreeReader(db: Database): TreeReader {
     return ref ? { kind: "found", node: ref } : { kind: "not_found" };
   }
 
+  async function findByIds(
+    view: TreeView,
+    ids: readonly DocumentId[],
+  ): Promise<Map<DocumentId, VisibleDocument>> {
+    const valid = [...new Set(ids.filter(isUuid))];
+    if (!valid.length) return new Map();
+    const rows = await documentRows(view, (vd) => inArray(vd.id, valid));
+    if (!rows.length) return new Map();
+    const chains = await loadFolderChains(
+      tx(),
+      rows.map((row) => row.folderId),
+      view,
+    );
+    return new Map(
+      rows.map((row) => {
+        const path =
+          chainPrefix(row.folderId === null ? [] : (chains.get(row.folderId) ?? [])) + row.segment;
+        return [row.id, toDocument(row, path)] as const;
+      }),
+    );
+  }
+
   async function findById(view: TreeView, id: DocumentId) {
     if (!isUuid(id)) return { kind: "not_found" } as const;
-    const [row] = await documentRows(view, (vd) => inArray(vd.id, [id]));
-    if (!row) return { kind: "not_found" } as const;
-    const chains = await loadFolderChains(tx(), [row.folderId], view);
-    const path =
-      chainPrefix(row.folderId === null ? [] : (chains.get(row.folderId) ?? [])) + row.segment;
-    return { kind: "found", document: toDocument(row, path) } as const;
+    const document = (await findByIds(view, [id])).get(id);
+    return document ? ({ kind: "found", document } as const) : ({ kind: "not_found" } as const);
   }
 
   async function findFolderById(view: TreeView, id: FolderId): Promise<VisibleFolder | null> {
@@ -671,6 +690,7 @@ export function createTreeReader(db: Database): TreeReader {
     folderIdsAt,
     childAt,
     findById,
+    findByIds,
     findFolderById,
     identityStatus,
     occupantsAt,

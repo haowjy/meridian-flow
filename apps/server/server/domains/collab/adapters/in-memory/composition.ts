@@ -143,7 +143,7 @@ export function createInMemoryCollabDomain(
         blockText: {
           grepTexts: async () => new Map(),
           wordCounts: async () => new Map(),
-          properties: async () => new Map(),
+          commentSummaries: async () => ({ fresh: [], staleIds: [] }),
         },
         documents: runtime.markdownDocuments,
         codec: runtime.codec,

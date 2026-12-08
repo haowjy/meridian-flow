@@ -72,3 +72,14 @@ undo-delete restores the Trash entry and touches nothing in the chapter.
 Unowned or deleted marks remain unpainted in the text. Every comment
 mutation (`add`, `reply`, `setStatus`, `remove`, `undoRemove`)
 calls `refresh` (`derive()`) after commit in Live.
+
+Comment lists (chapter and Space-wide) and chapter delete/copy ownership share one
+pipeline through `BlockText.commentSummaries`: one statement reads visible comment files
+(`kind_in_tree = 'comment'`), their saved properties, and their `first` link owner
+(resolving `ahead:` links through `link_ahead_refs` with the same precedence as
+`documentLinkTargets`) for content-fresh, unforked cuts. Stale, forked, or uncertified
+comment files are left out by the door and read from rooms (block 0 for properties,
+`firstBodyParagraphLink` for owner). Derived rows are a certified Live copy, never
+authority: reads filter by status, run one batched `FileAccess.listAccess` and
+`TreeReader.findByIds`, and open full comment rooms only for returned threads (plus one
+room per owning chapter for live mark spans).

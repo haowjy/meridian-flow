@@ -99,7 +99,8 @@ async function deriveDocument(
       const version = encodeRoomVersion(cut.doc.docs.version());
       const outputs = await deriveDocumentOutputs(cut, input.readCut);
       if (await input.store.certify(cut, outputs, at)) {
-        if (outputs.links.some((row) => row.aheadId)) await input.store.registerAheads(documentId);
+        if (cut.holderUri !== null && outputs.links.some((row) => row.aheadId))
+          await input.store.registerAheads(documentId);
         return { status: "derived", version };
       }
     } finally {
@@ -115,13 +116,11 @@ async function deriveDocumentOutputs(
 ): Promise<DocumentDerivationOutputs> {
   const read = await readCut(cut);
   const { blocks } = read;
-  const links = cut.holderUri
-    ? deriveDocumentLinkRows({
-        occurrences: read.links,
-        holderUri: cut.holderUri,
-        firstLinkIndex: read.firstLinkIndex,
-      })
-    : [];
+  const links = deriveDocumentLinkRows({
+    occurrences: read.links,
+    holderUri: cut.holderUri,
+    firstLinkIndex: read.firstLinkIndex,
+  });
   return {
     blocks,
     wordCount: read.wordCount,
