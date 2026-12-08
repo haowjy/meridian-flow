@@ -1,4 +1,5 @@
 import { cva, type VariantProps } from "class-variance-authority";
+import { X } from "lucide-react";
 import { Slot } from "radix-ui";
 import type * as React from "react";
 
@@ -30,18 +31,49 @@ const chipVariants = cva(
 );
 
 export type ChipProps = React.ComponentProps<"span"> &
-  VariantProps<typeof chipVariants> & { asChild?: boolean };
+  VariantProps<typeof chipVariants> & {
+    asChild?: boolean;
+    onRemove?: () => void;
+    removeLabel?: string;
+    removeDisabled?: boolean;
+  };
 
-export function Chip({ className, kind, tone, dashed, asChild = false, ...props }: ChipProps) {
+export function Chip({
+  className,
+  kind,
+  tone,
+  dashed,
+  asChild = false,
+  onRemove,
+  removeLabel,
+  removeDisabled,
+  children,
+  ...props
+}: ChipProps) {
   const Comp = asChild ? Slot.Root : "span";
+  const removable = !asChild && Boolean(onRemove);
   return (
     <Comp
       data-slot="chip"
       className={cn(
         chipVariants({ kind, tone: kind === "label" || kind === "badge" ? null : tone, dashed }),
+        removable && "gap-1 pr-1",
         className,
       )}
       {...props}
-    />
+    >
+      {children}
+      {removable ? (
+        <button
+          type="button"
+          disabled={removeDisabled}
+          aria-label={removeLabel}
+          onClick={onRemove}
+          className="focus-ring grid size-4 shrink-0 place-items-center rounded-full text-muted-foreground transition-colors hover:bg-ink-fill-strong hover:text-foreground disabled:cursor-not-allowed disabled:opacity-40"
+        >
+          <X aria-hidden className="size-3" />
+        </button>
+      ) : null}
+    </Comp>
   );
 }

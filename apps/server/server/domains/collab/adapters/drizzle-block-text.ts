@@ -103,7 +103,7 @@ export function createDrizzleBlockText(db: Database): BlockText {
           and(
             eq(visible.listId, listId),
             eq(visible.fileType, "markdown"),
-            or(isNull(visible.kindInTree), ne(visible.kindInTree, "comment")),
+            eq(visible.kindInTree, "normal"),
             not(staleForReaders),
             isNotNull(documentBlockRooms.properties),
           ),

@@ -2,6 +2,7 @@ import { t } from "@lingui/core/macro";
 import { Trans } from "@lingui/react/macro";
 import type { JsonValue } from "@meridian/contracts/threads";
 import { readFrontmatter } from "@meridian/markup/frontmatter";
+import { Chip } from "@/components/ui/chip";
 import { inferPropertyKind, isPrimitiveList } from "@/core/properties/property-kind";
 import { cn } from "@/lib/utils";
 import { PropertyKindIcon } from "./PropertyKindIcon";
@@ -61,17 +62,18 @@ function ReadOnlyValue({ value, struck = false }: { value: JsonValue; struck?: b
     return (
       <span className="inline-flex flex-wrap items-center gap-1">
         {value.map((item, idx) => (
-          <span
+          <Chip
             key={`${String(item)}-${idx}`}
+            kind="label"
             className={cn(
-              "inline-flex items-center rounded-md px-1.5 py-0.5 text-xs leading-4",
+              "py-0.5 font-normal",
               struck
-                ? "bg-destructive/10 text-destructive/80 line-through"
-                : "bg-ink-fill text-foreground",
+                ? "border-destructive/30 bg-destructive/10 text-destructive/80 line-through"
+                : "text-foreground",
             )}
           >
-            {String(item)}
-          </span>
+            <span className="truncate">{String(item)}</span>
+          </Chip>
         ))}
       </span>
     );
@@ -133,7 +135,7 @@ export function PropertiesReviewView({
   }
 
   return (
-    <div className="@container/property-review flex flex-col gap-0.5" data-properties-review>
+    <div className="@container/properties flex flex-col gap-0.5" data-properties-review>
       {rows.map((row) => {
         const displayValue = row.kind === "changed" ? row.after : row.value;
         const propKind = inferPropertyKind(displayValue);
@@ -142,7 +144,7 @@ export function PropertiesReviewView({
             key={row.key}
             data-property-diff={row.kind}
             className={cn(
-              "grid min-h-7 grid-cols-[minmax(7.5rem,11rem)_minmax(0,1fr)] items-center gap-2 rounded-sm px-1.5 py-1 @max-sm/property-review:grid-cols-1",
+              "grid min-h-7 grid-cols-[minmax(7.5rem,11rem)_minmax(0,1fr)] items-center gap-2 rounded-sm px-1.5 py-1 @max-sm/properties:grid-cols-1",
               row.kind === "added" && "bg-review/50",
               row.kind === "removed" && "bg-destructive/5",
             )}
@@ -158,7 +160,7 @@ export function PropertiesReviewView({
                 {row.key}
               </span>
             </div>
-            <div className="flex min-w-0 flex-wrap items-center gap-2">
+            <div className="flex min-w-0 flex-wrap items-center gap-2 @max-sm/properties:pl-5">
               {row.kind === "changed" ? (
                 <>
                   <span className="inline-flex items-center">

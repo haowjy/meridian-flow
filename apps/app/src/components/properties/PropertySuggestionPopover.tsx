@@ -1,12 +1,14 @@
 import { t } from "@lingui/core/macro";
+import type { Editor } from "@tiptap/core";
 import { Plus } from "lucide-react";
-import { type KeyboardEvent, type ReactNode, useMemo, useState } from "react";
+import { type KeyboardEvent, useMemo, useState } from "react";
 import { ListRow } from "@/components/ui/list-row";
 import { PhoneSheet } from "@/components/ui/phone-shell";
 import { Picker, PickerResults, PickerSearch } from "@/components/ui/picker";
-import { Popover, PopoverAnchor, PopoverContent } from "@/components/ui/popover";
+import { SuggestionMenu, type SuggestionMenuRow } from "@/features/editor/chrome";
 import { usePhoneSheet } from "@/hooks/use-phone-shell";
-import { cn } from "@/lib/utils";
+
+const MAX_SUGGESTIONS = 24;
 
 export function filterSuggestions(
   suggestions: readonly string[],
@@ -14,14 +16,30 @@ export function filterSuggestions(
   exclude?: ReadonlySet<string>,
 ): string[] {
   const needle = query.trim().toLowerCase();
-  const matches: string[] = [];
+  if (!needle) {
+    const matches: string[] = [];
+    for (const item of suggestions) {
+      if (exclude?.has(item)) continue;
+      matches.push(item);
+      if (matches.length >= MAX_SUGGESTIONS) break;
+    }
+    return matches;
+  }
+  const prefix: string[] = [];
+  const contains: string[] = [];
   for (const item of suggestions) {
     if (exclude?.has(item)) continue;
-    if (needle && !item.toLowerCase().includes(needle)) continue;
-    matches.push(item);
-    if (matches.length >= 24) break;
+    const lower = item.toLowerCase();
+    if (lower.startsWith(needle)) {
+      prefix.push(item);
+      if (prefix.length >= MAX_SUGGESTIONS) break;
+    } else if (contains.length < MAX_SUGGESTIONS && lower.includes(needle)) {
+      contains.push(item);
+    }
   }
-  return matches;
+  return prefix.length >= MAX_SUGGESTIONS
+    ? prefix
+    : [...prefix, ...contains.slice(0, MAX_SUGGESTIONS - prefix.length)];
 }
 
 /**
@@ -56,7 +74,9 @@ export function useSuggestionList(items: readonly string[], initiallyOpen = fals
   };
 }
 
-export function PropertySuggestionPopover({
+export function PropertySuggestionMenu({
+  editor,
+  typingElement,
   open,
   onOpenChange,
   items,
@@ -64,8 +84,11 @@ export function PropertySuggestionPopover({
   onSelect,
   onHoverIndex,
   listboxId,
-  children,
+  label,
+  side = "bottom",
 }: {
+  editor: Editor;
+  typingElement: HTMLElement | null;
   open: boolean;
   onOpenChange: (open: boolean) => void;
   items: readonly string[];
@@ -73,48 +96,40 @@ export function PropertySuggestionPopover({
   onSelect: (value: string) => void;
   onHoverIndex: (index: number) => void;
   listboxId: string;
-  children: ReactNode;
+  label: string;
+  side?: "top" | "bottom";
 }) {
   const phoneSheet = usePhoneSheet();
-  const showPopover = !phoneSheet && open && items.length > 0;
+  const showPopover = !phoneSheet && open && items.length > 0 && typingElement !== null;
+  const rows = useMemo<readonly SuggestionMenuRow[]>(
+    () =>
+      items.map((item, index) => ({
+        key: String(index),
+        content: <span className="truncate text-xs">{item}</span>,
+      })),
+    [items],
+  );
 
   return (
-    <Popover open={showPopover} onOpenChange={onOpenChange}>
-      <PopoverAnchor asChild>{children}</PopoverAnchor>
-      <PopoverContent
-        align="start"
-        side="bottom"
-        sideOffset={4}
-        onOpenAutoFocus={(event) => event.preventDefault()}
-        onCloseAutoFocus={(event) => event.preventDefault()}
-        onInteractOutside={(event) => event.preventDefault()}
-        className="w-56 max-h-52 overflow-y-auto p-1"
-      >
-        <div id={listboxId} role="listbox" className="flex flex-col gap-0.5">
-          {items.map((item, index) => (
-            <button
-              key={item}
-              id={`${listboxId}-${index}`}
-              type="button"
-              role="option"
-              aria-selected={index === activeIndex}
-              tabIndex={-1}
-              onMouseDown={(event) => {
-                event.preventDefault();
-                onSelect(item);
-              }}
-              onMouseEnter={() => onHoverIndex(index)}
-              className={cn(
-                "flex w-full items-center rounded-sm px-2 py-1.5 text-left text-xs text-foreground transition-colors",
-                index === activeIndex ? "bg-ink-fill-strong" : "hover:bg-ink-fill",
-              )}
-            >
-              <span className="truncate">{item}</span>
-            </button>
-          ))}
-        </div>
-      </PopoverContent>
-    </Popover>
+    <SuggestionMenu
+      editor={editor}
+      typingElement={typingElement}
+      id={listboxId}
+      open={showPopover}
+      label={label}
+      anchorRect={typingElement ? () => typingElement.getBoundingClientRect() : null}
+      rows={rows}
+      activeIndex={activeIndex}
+      onActivate={onHoverIndex}
+      onChoose={(index) => {
+        const picked = items[index];
+        if (picked !== undefined) onSelect(picked);
+      }}
+      onDismiss={() => onOpenChange(false)}
+      returnFocus={false}
+      side={side}
+      className="min-w-44 w-56 [&_.meridian-suggestion-menu]:max-h-40"
+    />
   );
 }
 

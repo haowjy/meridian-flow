@@ -32,7 +32,7 @@ import { PropertyListField } from "./PropertyListField";
 import {
   filterSuggestions,
   MobileSuggestionSheet,
-  PropertySuggestionPopover,
+  PropertySuggestionMenu,
   useSuggestionList,
 } from "./PropertySuggestionPopover";
 
@@ -290,6 +290,7 @@ function NewPropertyRow({
   onExitDown?: () => void;
 }) {
   const listboxId = useId();
+  const [inputEl, setInputEl] = useState<HTMLInputElement | null>(null);
   const trimmed = value.trim();
   const duplicate = Boolean(trimmed) && existingKeys.has(trimmed);
   const filtered = useMemo(
@@ -333,7 +334,39 @@ function NewPropertyRow({
     >
       <div className="flex min-w-0 items-center gap-1.5">
         <PropertyKindIcon kind="text" />
-        <PropertySuggestionPopover
+        <input
+          ref={(el) => {
+            setInputEl(el);
+            inputRef(el);
+          }}
+          type="text"
+          value={value}
+          readOnly={held}
+          role="combobox"
+          aria-expanded={list.showing}
+          aria-label={t`Property name`}
+          aria-invalid={duplicate || undefined}
+          placeholder={t`Property name`}
+          onFocus={() => list.setOpen(true)}
+          onBlur={() => {
+            list.setOpen(false);
+            if (!trimmed) onCancel();
+            else if (!duplicate) onCommit(trimmed);
+          }}
+          onChange={(event) => {
+            onChange(event.target.value);
+            list.onQueryChange();
+          }}
+          onKeyDown={handleKeyDown}
+          className={cn(
+            KEY_INPUT_CLASS,
+            "border-border-subtle bg-card text-foreground",
+            duplicate && "border-warning-ink/70",
+          )}
+        />
+        <PropertySuggestionMenu
+          editor={editor}
+          typingElement={inputEl}
           open={list.open}
           onOpenChange={list.setOpen}
           items={filtered}
@@ -341,39 +374,9 @@ function NewPropertyRow({
           onSelect={(picked) => onCommit(picked)}
           onHoverIndex={list.setActiveIndex}
           listboxId={listboxId}
-        >
-          <input
-            ref={inputRef}
-            type="text"
-            value={value}
-            readOnly={held}
-            role="combobox"
-            aria-expanded={list.showing}
-            aria-controls={list.showing ? listboxId : undefined}
-            aria-activedescendant={
-              list.activeIndex >= 0 ? `${listboxId}-${list.activeIndex}` : undefined
-            }
-            aria-label={t`Property name`}
-            aria-invalid={duplicate || undefined}
-            placeholder={t`Property name`}
-            onFocus={() => list.setOpen(true)}
-            onBlur={() => {
-              list.setOpen(false);
-              if (!trimmed) onCancel();
-              else if (!duplicate) onCommit(trimmed);
-            }}
-            onChange={(event) => {
-              onChange(event.target.value);
-              list.onQueryChange();
-            }}
-            onKeyDown={handleKeyDown}
-            className={cn(
-              KEY_INPUT_CLASS,
-              "border-border-subtle bg-card text-foreground",
-              duplicate && "border-warning-ink/70",
-            )}
-          />
-        </PropertySuggestionPopover>
+          label={t`Property name suggestions`}
+          side="bottom"
+        />
       </div>
       <span className="px-1.5 text-xs text-muted-foreground/60 @max-sm/properties:hidden">
         {duplicate ? <Trans>Already used</Trans> : null}
@@ -628,6 +631,7 @@ function PropertyKeyInput({
 }) {
   const [draft, setDraft] = useState(fieldKey);
   const [prevKey, setPrevKey] = useState(fieldKey);
+  const [inputEl, setInputEl] = useState<HTMLInputElement | null>(null);
   const listboxId = useId();
   const committedRef = useRef(false);
 
@@ -688,30 +692,17 @@ function PropertyKeyInput({
   };
 
   return (
-    <PropertySuggestionPopover
-      open={list.open}
-      onOpenChange={list.setOpen}
-      items={filtered}
-      activeIndex={list.activeIndex}
-      onSelect={(picked) => {
-        setDraft(picked);
-        list.setOpen(false);
-        tryCommit(picked);
-      }}
-      onHoverIndex={list.setActiveIndex}
-      listboxId={listboxId}
-    >
+    <>
       <input
-        ref={inputRef}
+        ref={(el) => {
+          setInputEl(el);
+          inputRef?.(el);
+        }}
         type="text"
         value={draft}
         readOnly={held}
         role="combobox"
         aria-expanded={list.showing}
-        aria-controls={list.showing ? listboxId : undefined}
-        aria-activedescendant={
-          list.activeIndex >= 0 ? `${listboxId}-${list.activeIndex}` : undefined
-        }
         aria-label={t`Name of ${fieldKey}`}
         aria-invalid={isDuplicate || undefined}
         onFocus={() => list.setOpen(true)}
@@ -727,7 +718,24 @@ function PropertyKeyInput({
         onKeyDown={handleKeyDown}
         className={cn(KEY_INPUT_CLASS, isDuplicate && "border-warning-ink/70 text-warning-ink")}
       />
-    </PropertySuggestionPopover>
+      <PropertySuggestionMenu
+        editor={editor}
+        typingElement={inputEl}
+        open={list.open}
+        onOpenChange={list.setOpen}
+        items={filtered}
+        activeIndex={list.activeIndex}
+        onSelect={(picked) => {
+          setDraft(picked);
+          list.setOpen(false);
+          tryCommit(picked);
+        }}
+        onHoverIndex={list.setActiveIndex}
+        listboxId={listboxId}
+        label={t`Suggestions for ${fieldKey}`}
+        side="top"
+      />
+    </>
   );
 }
 

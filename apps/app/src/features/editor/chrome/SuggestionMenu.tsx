@@ -20,7 +20,7 @@ export type SuggestionMenuRow = {
 
 export type SuggestionMenuProps = {
   editor: Editor;
-  typingElement: HTMLElement;
+  typingElement: HTMLElement | null;
   id: string;
   open: boolean;
   label: string;
@@ -30,6 +30,7 @@ export type SuggestionMenuProps = {
   onActivate: (index: number) => void;
   onChoose: (index: number) => void;
   onDismiss: () => void;
+  returnFocus?: false | (() => void);
   header?: ReactNode;
   empty?: ReactNode;
   className?: string;
@@ -50,6 +51,7 @@ export function SuggestionMenu({
   onActivate,
   onChoose,
   onDismiss,
+  returnFocus,
   header,
   empty,
   className,
@@ -90,16 +92,23 @@ export function SuggestionMenu({
   const activeKey = rows[activeIndex]?.key;
 
   useEffect(() => {
-    if (!shown) return;
+    if (!shown || !typingElement) return;
     typingElement.setAttribute("aria-expanded", "true");
     typingElement.setAttribute("aria-controls", id);
     if (activeKey) typingElement.setAttribute("aria-activedescendant", `${id}-${activeKey}`);
     return () => {
-      typingElement.removeAttribute("aria-expanded");
+      if (typingElement.getAttribute("role") === "combobox") {
+        typingElement.setAttribute("aria-expanded", "false");
+      } else {
+        typingElement.removeAttribute("aria-expanded");
+      }
       typingElement.removeAttribute("aria-controls");
       typingElement.removeAttribute("aria-activedescendant");
     };
   }, [id, shown, activeKey, typingElement]);
+
+  const resolvedReturnFocus =
+    returnFocus === undefined ? () => typingElement?.focus() : returnFocus;
 
   return (
     <EditorPopover
@@ -113,7 +122,19 @@ export function SuggestionMenu({
       align="start"
       side={side}
       focusOnOpen="prose"
-      returnFocus={() => typingElement.focus()}
+      returnFocus={resolvedReturnFocus}
+      onPointerDownOutside={(event) => {
+        const target = event.target;
+        if (
+          typingElement &&
+          (typingElement instanceof HTMLInputElement ||
+            typingElement instanceof HTMLTextAreaElement) &&
+          target instanceof Node &&
+          typingElement.contains(target)
+        ) {
+          event.preventDefault();
+        }
+      }}
       className={cn(dropdownPanelClass, "meridian-suggestion-menu-shell min-w-64 p-0", className)}
     >
       {header ? (
