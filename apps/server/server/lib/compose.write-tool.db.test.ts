@@ -444,39 +444,29 @@ if (!RUN_DB_TESTS || !DATABASE_URL) {
       expect(duel).not.toContain("Quiet.");
     });
 
-    it("carries the source's properties and aliases to a text copy", async () => {
-      const properties = {
-        format: "yaml",
-        text: "# kept as written\naliases: [Gate]\nstatus: revised\n",
-      };
-      await db
-        .update(schema.documents)
-        .set({ metadata: { properties, aliases: ["Gate"] } })
-        .where(eq(schema.documents.id, DOC_ID));
-      const script = await startWithChapter("Writer live content.");
+    it("carries the source's properties in the body to a text copy", async () => {
+      const script = await startWithChapter(
+        "---\n# kept as written\naliases: [Gate]\nstatus: revised\n---\n\nWriter live content.",
+      );
       const { call } = await script.begin();
 
-      for (const seen of [
-        await call("read", { path: CHAPTER }),
-        await call("ls", { path: "manuscript/" }),
-        await call("search", { pattern: "revised" }),
-      ]) {
-        expect(text(seen)).not.toContain("status: revised");
-        expect(text(seen)).not.toContain("kept as written");
-      }
+      const shown = await call("read", { path: CHAPTER });
+      expect(text(shown)).toContain("status: revised");
+      expect(text(shown)).toContain("# kept as written");
 
       const copied = await call("move", { from: CHAPTER, to: "manuscript/gate-copy", copy: true });
 
       expect(copied.isError).toBeFalsy();
+      const readCopy = await call("read", { path: "manuscript/gate-copy" });
+      expect(text(readCopy)).toContain("status: revised");
+      expect(text(readCopy)).toContain("# kept as written");
       const [copy] = await db
         .select({ metadata: schema.documents.metadata })
         .from(schema.draftTreeNodes)
         .innerJoin(schema.documents, eq(schema.documents.id, schema.draftTreeNodes.id))
         .where(eq(schema.draftTreeNodes.name, "gate-copy"));
-      expect(copy?.metadata).toMatchObject({
-        properties,
-        aliases: ["Gate"],
-        copiedFrom: { uri: CHAPTER },
+      expect(copy?.metadata).toEqual({
+        copiedFrom: expect.objectContaining({ uri: CHAPTER }),
       });
     });
 

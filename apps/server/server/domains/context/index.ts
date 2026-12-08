@@ -5,7 +5,6 @@ export { DrizzleContextDocumentStore } from "./adapters/context-fs/drizzle-store
 export { fileRefOfVisible } from "./adapters/context-fs/file-ref.js";
 export { createDrizzleDocumentLinkHistory } from "./adapters/document-link-history.js";
 export { createDrizzleDocumentLinkScopes } from "./adapters/document-link-scope.js";
-export { createDrizzleDocumentPropertiesReader } from "./adapters/drizzle-document-properties-reader.js";
 export { createDrizzleContextImportReveal } from "./adapters/drizzle-import-reveal.js";
 export { createDrizzleLinkAheadRegistry } from "./adapters/drizzle-link-ahead-registry.js";
 export {
@@ -104,7 +103,6 @@ export type {
   ResolveDocumentLinkInput,
   ResolvedDocumentLink,
 } from "./ports/document-link-resolver.js";
-export type { DocumentPropertiesReader } from "./ports/document-properties-reader.js";
 export type { DocumentRevisions } from "./ports/document-revisions.js";
 export type {
   HeldContextNode,

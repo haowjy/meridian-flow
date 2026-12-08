@@ -154,7 +154,6 @@ export class TreeWriter {
           ...(input.kind === "document" ? { filetype: input.filetype } : {}),
           ...(input.provisional ? { provisional: true as const } : {}),
           ...(input.aliases ? { aliases: input.aliases } : {}),
-          ...(input.hasProperties ? { hasProperties: true as const } : {}),
           ...(input.kind === "file" && input.blob ? { blob: input.blob } : {}),
         }) as CreateRecord;
         created.add(record.node);
@@ -292,7 +291,6 @@ export type CreateInput = {
   node?: string;
   provisional?: true;
   aliases?: CreateRecord["aliases"];
-  hasProperties?: true;
 } & (
   | { kind: "folder" | "mount" }
   | { kind: "document"; filetype: string }

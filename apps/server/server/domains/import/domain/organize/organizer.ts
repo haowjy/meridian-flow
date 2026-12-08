@@ -204,7 +204,6 @@ export function createImportOrganizer(deps: OrganizerDeps) {
           index,
           attachmentFolder: root?.settings.attachmentFolderPath ?? "",
           aheadFolder: importAreaPath(node.area),
-          keepFrontmatter: isReservedCommentPath(node.path),
         });
         const bound = await deps.binder.bindPlannedMarkdown({
           holder: {
@@ -220,7 +219,6 @@ export function createImportOrganizer(deps: OrganizerDeps) {
         });
         state = deps.documents.encodeSeed(bound.content, origin);
         ahead = {
-          ...(converted.properties ? { properties: converted.properties } : {}),
           ...(converted.aliases.length ? { aliases: converted.aliases } : {}),
           aheadMints: [...bound.aheadMints],
         };
@@ -286,7 +284,6 @@ export function createImportOrganizer(deps: OrganizerDeps) {
           name: node.filename,
           filetype: node.filetype,
           aliases: ahead.aliases ?? [],
-          ...(ahead.properties ? { properties: ahead.properties } : {}),
           aheadMints: ahead.aheadMints,
         },
       ];

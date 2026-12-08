@@ -128,7 +128,6 @@ function entryOf(file: TreeFile, sourceId: string, authority: ProjectContextAuth
     path: file.path.split("/").filter(Boolean),
     uri: file.uri,
     provisionalName: file.provisionalName,
-    hasProperties: file.hasProperties,
     extension: file.extension,
     ...classification,
   } as unknown as CatalogFileEntry;

@@ -3,7 +3,6 @@ import type { OpenDocument } from "@/client/stores";
 import { ReviewTreeRow } from "@/features/draft-review/ReviewTreeRow";
 import { PassageNotice } from "@/features/editor/PassageNotice";
 import { EndedWorkNotice } from "../work/EndedWorkNotice";
-import { DocumentProperties } from "./DocumentProperties";
 
 export type DocumentPaneChromeProps = {
   projectId: string;
@@ -18,7 +17,6 @@ export function DocumentPaneChrome({ projectId, document, freeze }: DocumentPane
       {freeze ? (
         <EndedWorkNotice projectId={projectId} work={freeze} className="px-4 pt-3" />
       ) : null}
-      <DocumentProperties projectId={projectId} document={document} />
       <ReviewTreeRow documentId={document.documentId} />
     </>
   );

@@ -1,5 +1,5 @@
 import type { AheadMint } from "@meridian/agent-edit/integration";
-import type { ImportArea, StoredDocumentProperties } from "@meridian/contracts";
+import type { ImportArea } from "@meridian/contracts";
 
 export type ImportRevealNode = {
   id: string;
@@ -12,7 +12,6 @@ export type ImportRevealNode = {
       kind: "document";
       filetype: string;
       aliases: string[];
-      properties?: StoredDocumentProperties;
       aheadMints: readonly AheadMint[];
     }
   | {

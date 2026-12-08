@@ -100,7 +100,7 @@ describe.runIf(enabled)("import resume", () => {
       },
       binder: app.documentSync.importBinder,
       documents: app.documentSync,
-      read: () => createDrizzleContextImportRead(db, projectId),
+      read: () => createDrizzleContextImportRead(db, projectId, app.documentSync),
       reveal: {
         async reveal(input) {
           if (interruptions-- > 0) throw new Error("interrupted");
@@ -224,7 +224,7 @@ describe.runIf(enabled)("import resume", () => {
       },
       binder: app.documentSync.importBinder,
       documents: app.documentSync,
-      read: () => createDrizzleContextImportRead(db, projectId),
+      read: () => createDrizzleContextImportRead(db, projectId, app.documentSync),
       reveal: {
         async reveal() {
           throw new Error("interrupted");

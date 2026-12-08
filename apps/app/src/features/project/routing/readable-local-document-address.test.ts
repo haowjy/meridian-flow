@@ -15,7 +15,6 @@ const file: TreeFile = {
   path: "/kb/Cached.md",
   uri: "kb/Cached.md",
   provisionalName: false,
-  hasProperties: false,
   editable: true,
   filetype: "markdown",
   schemaType: "document",

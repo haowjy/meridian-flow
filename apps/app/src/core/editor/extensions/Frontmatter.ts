@@ -23,13 +23,17 @@ export const Frontmatter = Node.create({
   addNodeView() {
     return ({ node }) => {
       const dom = document.createElement("details");
-      dom.open = true;
+      dom.open = false;
+      dom.className = "mb-4 rounded-md border border-border-subtle bg-ink-fill/50";
       if (typeof node.attrs.id === "string") dom.dataset.blockId = node.attrs.id;
       const summary = document.createElement("summary");
       summary.contentEditable = "false";
-      summary.className = "cursor-pointer select-none text-sm text-muted-foreground";
+      summary.className =
+        "cursor-pointer select-none px-3 py-1.5 text-xs font-medium text-muted-foreground hover:text-foreground";
       summary.textContent = t`Properties`;
       const contentDOM = document.createElement("pre");
+      contentDOM.className =
+        "max-h-60 overflow-y-auto border-t border-border-subtle px-3 py-2 font-mono text-xs text-foreground";
       dom.append(summary, contentDOM);
       return {
         dom,

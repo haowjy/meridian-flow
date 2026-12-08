@@ -2,7 +2,7 @@ import { renderFilename } from "@meridian/contracts/protocol";
 import { compareCatalogSiblings } from "@meridian/project-tree";
 import { Err, Ok, type Result } from "../../../../shared/result.js";
 import type { EffectiveDocumentReader } from "../../../collab/index.js";
-import { documentMetadataFacts, type ReadCommentRoom, type TreeView } from "../../../tree/index.js";
+import type { ReadCommentRoom, TreeView } from "../../../tree/index.js";
 import { joinPath } from "../../context/paths.js";
 import type { AdapterFault } from "../../ports/context-adapter.js";
 import type {
@@ -137,7 +137,6 @@ export function createContextFsCopyAdapter(deps: ContextFsCopyDeps): ContextCopy
       mimeType: binary ? document.mimeType : null,
       sizeBytes: binary ? document.sizeBytes : null,
       hasPreview: binary && document.hasPreview,
-      metadata: documentMetadataFacts(document.metadata),
     };
   }
 

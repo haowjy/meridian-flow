@@ -178,7 +178,6 @@ function uploadView(uploads: readonly ChatUpload[]): ReferenceSourceView | null 
       path: address.path,
       uri: row.uri,
       provisionalName: false,
-      hasProperties: false,
     };
     return [
       type.kind === "tracked"

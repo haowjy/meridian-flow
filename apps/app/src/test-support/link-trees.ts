@@ -36,7 +36,6 @@ export function treesOfRows(rows: readonly Row[]): TreeView[] {
         parent,
         filetype: "md",
         provisional: false,
-        hasProperties: false,
         trashed: false,
         purged: false,
       } as unknown as TreeNode;

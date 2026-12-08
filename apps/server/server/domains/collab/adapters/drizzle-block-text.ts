@@ -79,6 +79,15 @@ export function createDrizzleBlockText(db: Database): BlockText {
         .where(current(ids));
       return new Map(rows.map((row) => [row.id, row.words]));
     },
+    async properties(ids) {
+      if (!ids.length) return new Map();
+      const rows = await currentDrizzleDb(db)
+        .select({ id: documentBlockRooms.documentId, properties: documentBlockRooms.properties })
+        .from(documentBlockRooms)
+        .innerJoin(documents, eq(documents.id, documentBlockRooms.documentId))
+        .where(current(ids));
+      return new Map(rows.map((row) => [row.id, row.properties]));
+    },
     async commentSummaries({ listId, view, ownerIds }) {
       if (ownerIds && !ownerIds.length) return { fresh: [], staleIds: [] };
       const tx = currentDrizzleDb(db);

@@ -75,6 +75,16 @@ export function frontmatterAliases(text: string): string[] {
   return read.readable ? read.aliases : [];
 }
 
+export function aliasesFromProperties(
+  properties: Record<string, JsonValue> | null | undefined,
+): string[] {
+  const value = properties && Object.hasOwn(properties, "aliases") ? properties.aliases : undefined;
+  if (typeof value === "string") return [value];
+  return Array.isArray(value)
+    ? value.filter((alias): alias is string => typeof alias === "string")
+    : [];
+}
+
 function parseBounded(text: string): ReadFrontmatter | null {
   const document = YAML.parseDocument(text, { version: "1.2", schema: "core" });
   // Errors include duplicate keys, which stay as written instead of one silently winning.

@@ -1,4 +1,3 @@
-import { hasDisplayableProperties } from "@meridian/contracts";
 import type { CatalogFileEntry, CatalogScope, Filetype } from "@meridian/contracts/protocol";
 import {
   classifyFiletype,
@@ -7,7 +6,6 @@ import {
   sourceAddress,
 } from "@meridian/contracts/protocol";
 import { decodeWorkHandle, type ResolvedWorkAuthority } from "@meridian/contracts/works";
-import { documentAliases } from "../document-metadata.js";
 
 export type CatalogFileRow = {
   id: string;
@@ -89,8 +87,7 @@ export function mapAuthoritativeFile(input: {
     sourceId: document.listId,
     parentId: document.folderId ?? document.listId,
     name: filename,
-    aliases: documentAliases(document.metadata),
-    hasProperties: hasDisplayableProperties(document.metadata),
+    aliases: [],
     path,
     uri: sourceAddress(
       scheme,

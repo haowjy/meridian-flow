@@ -15,7 +15,7 @@ const FIELDS = new Map<string, readonly string[]>([
   ["restore", BASE],
 ]);
 const SERVER_FIELDS = new Map<string, readonly string[]>([
-  ["create", ["aliases", "hasProperties", "blob"]],
+  ["create", ["aliases", "blob"]],
   ["purge", [...BASE, "delete", "nodes"]],
   ["delete", ["attachedTo"]],
 ]);
@@ -86,7 +86,7 @@ function read(value: unknown): ReadRecord {
   switch (kind) {
     case "create": {
       const { kind: nodeKind, parent, rank, filetype, provisional } = value;
-      const { aliases, hasProperties, blob } = value;
+      const { aliases, blob } = value;
       if (
         nodeKind !== "folder" &&
         nodeKind !== "document" &&
@@ -99,11 +99,7 @@ function read(value: unknown): ReadRecord {
       if (provisional !== undefined && provisional !== true) return fail("provisional");
       if (typeof value.name !== "string") return fail("create");
       if (!id(parent) || !isRank(rank)) return fail("create");
-      if (
-        (hasProperties !== undefined && hasProperties !== true) ||
-        (aliases !== undefined && !isAliases(aliases)) ||
-        (blob !== undefined && !isBlob(blob))
-      )
+      if ((aliases !== undefined && !isAliases(aliases)) || (blob !== undefined && !isBlob(blob)))
         return fail("server field");
       return {
         ok: true,
@@ -117,7 +113,6 @@ function read(value: unknown): ReadRecord {
           ...(typeof filetype === "string" ? { filetype } : {}),
           ...(provisional === undefined ? {} : { provisional }),
           ...(aliases === undefined ? {} : { aliases: [...aliases] }),
-          ...(hasProperties === undefined ? {} : { hasProperties }),
           ...(blob === undefined
             ? {}
             : { blob: { storageKey: blob.storageKey, mime: blob.mime, size: blob.size } }),

@@ -35,7 +35,6 @@ export interface CopySourceFile {
   mimeType: string | null;
   sizeBytes: number | null;
   hasPreview: boolean;
-  metadata?: Pick<DocumentCreationMetadata, "properties" | "aliases">;
   copyId?: string;
   ownedComments?: CopySourceFile[];
   commentOwnerId?: string;

@@ -7,7 +7,6 @@ import type {
   ImportState,
   ImportSummary,
   ImportUnreadableReason,
-  StoredDocumentProperties,
 } from "@meridian/contracts";
 import type { ImportMaintenanceCutoffs } from "../domain/maintenance-policy.js";
 import type { ImportPlacement } from "../domain/placement.js";
@@ -38,7 +37,6 @@ export interface ImportRecord {
   finalSweepAt: Date | null;
 }
 export interface EntryAhead {
-  properties?: StoredDocumentProperties;
   aliases?: string[];
   aheadMints: AheadMint[];
 }
