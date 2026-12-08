@@ -56,7 +56,6 @@ export function captureReadingPosition(editor: Editor, pane: HTMLElement): Readi
         top: Math.max(top, rect.top + 1),
       });
       const textPos =
-        node.type.name !== "frontmatter" &&
         hit &&
         hit.pos > pos &&
         hit.pos < pos + node.nodeSize &&
@@ -108,8 +107,7 @@ export function restoreReadingPosition(
     const block = found && found.pos + 1;
     const text = place.viewport.text ? resolve(docs, doc, place.viewport.text) : null;
     const top = readingLine(editor, pane);
-    const textParent = text === null ? null : doc.resolve(text).parent;
-    if (text !== null && textParent?.isTextblock && textParent.type.name !== "frontmatter") {
+    if (text !== null && doc.resolve(text).parent.isTextblock) {
       const line = editor.view.coordsAtPos(text);
       pane.scrollTop += line.top - top + place.viewport.offset * (line.bottom - line.top);
     } else if (block !== null) {
