@@ -68,7 +68,7 @@ a draft-only document has no Live row.
 Only `BlockText` authorizes use of derived data, under one freshness rule:
 **content-fresh** (a cut exists, `cut_content_seq` matches `content_seq`, and
 `extractor_version` is current), plus no `document_forks` row in the selected Draft.
-Nothing `BlockText` serves (`grepTexts`, `wordCounts`, `properties`, `commentSummaries`) depends on where
+Nothing `BlockText` serves (`grepTexts`, `wordCounts`, `properties`, `listProperties`, `commentSummaries`) depends on where
 the document sits, so folder moves do not invalidate it. `staleForSweep` still checks
 `cut_location_version`, so the sweep refreshes the link addresses stored in
 `document_links`. Derived rows are a certified Live copy, never authority: callers still

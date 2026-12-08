@@ -1,11 +1,11 @@
 import type { DocumentProperties, SpacePropertySuggestions } from "@meridian/contracts";
-import type { DocumentId, TreeListId, UserId } from "@meridian/contracts/runtime";
+import type { DocumentId, UserId } from "@meridian/contracts/runtime";
 import { createError } from "nitro/h3";
 import type { CollabDomain } from "../domains/collab/index.js";
 import { parseDocumentProperties } from "../domains/context/index.js";
 import type { FileAccess } from "../domains/file-policy/index.js";
 import { type ProjectRepository, requireSpaceRole } from "../domains/projects/index.js";
-import { LIVE_TREE, type TreeListStore, type TreeReader } from "../domains/tree/index.js";
+import { LIVE_TREE, type TreeReader } from "../domains/tree/index.js";
 import { documentTarget, requireFileGrant } from "./file-access-http.js";
 
 export interface DocumentPropertiesRouteDeps {
@@ -18,7 +18,6 @@ export interface DocumentPropertiesRouteDeps {
 export interface SpacePropertySuggestionsRouteDeps {
   fileAccess: Pick<FileAccess, "listAccess">;
   projectRepo: Pick<ProjectRepository, "findForMember">;
-  treeLists: Pick<TreeListStore, "open">;
   documentSync: Pick<CollabDomain, "readListProperties">;
 }
 
@@ -30,13 +29,10 @@ export async function readSpacePropertySuggestionsForRoute(
   input: { userId: string; projectId: string },
 ): Promise<SpacePropertySuggestions> {
   await requireSpaceRole({ projects: deps.projectRepo }, input.projectId, input.userId, "read");
-  const opened = await deps.treeLists.open({
-    list: { kind: "project", projectId: input.projectId },
-    accountId: input.userId,
+  const rows = await deps.documentSync.readListProperties({
+    kind: "project",
+    projectId: input.projectId,
   });
-  if (typeof opened === "string") return { keys: [], listValues: [] };
-
-  const rows = await deps.documentSync.readListProperties(opened.listId as TreeListId);
   if (rows.length === 0) return { keys: [], listValues: [] };
 
   const access = await deps.fileAccess.listAccess(
