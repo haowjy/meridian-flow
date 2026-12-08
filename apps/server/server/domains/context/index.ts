@@ -31,7 +31,6 @@ export {
 } from "./context-port-resolution.js";
 export { createDocumentAddressResolver } from "./document-address.js";
 export { createDocumentLinkResolver } from "./document-link-resolution.js";
-export { parseDocumentProperties } from "./document-properties.js";
 export { createDocumentReadHints } from "./document-read-hints.js";
 export { createDocumentRevisions } from "./document-revisions.js";
 export { createExtractToSpace } from "./extract-to-space.js";

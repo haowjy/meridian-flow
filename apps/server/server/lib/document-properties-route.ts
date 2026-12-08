@@ -2,10 +2,10 @@ import type { DocumentProperties, SpacePropertySuggestions } from "@meridian/con
 import type { DocumentId, UserId } from "@meridian/contracts/runtime";
 import { createError } from "nitro/h3";
 import type { CollabDomain } from "../domains/collab/index.js";
-import { parseDocumentProperties } from "../domains/context/index.js";
 import type { FileAccess } from "../domains/file-policy/index.js";
 import { type ProjectRepository, requireSpaceRole } from "../domains/projects/index.js";
 import { LIVE_TREE, type TreeReader } from "../domains/tree/index.js";
+import { parseDocumentProperties } from "./document-properties.js";
 import { documentTarget, requireFileGrant } from "./file-access-http.js";
 
 export interface DocumentPropertiesRouteDeps {

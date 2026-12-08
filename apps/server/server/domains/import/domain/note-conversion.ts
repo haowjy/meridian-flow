@@ -1,5 +1,5 @@
 import { formatMarkdownLink, mdxCodec } from "@meridian/markup";
-import { readFrontmatter } from "@meridian/markup/frontmatter";
+import { frontmatterAliases } from "@meridian/markup/frontmatter";
 import { walkLinkOccurrences } from "@meridian/markup/links";
 import { scanWikilinks, storedName } from "@meridian/markup/wikilinks";
 import { buildDocumentSchema } from "@meridian/prosemirror-schema";
@@ -33,7 +33,6 @@ export function convertNote(
 ): ConvertedNote {
   const scan = scanWikilinks(text);
   const frontmatter = scan.findings.find((finding) => finding.kind === "frontmatter");
-  const parsed = frontmatter ? readFrontmatter(frontmatter.text) : null;
   const edits: { from: number; to: number; text: string }[] = [];
   let nonce = "mfimport";
   while (scan.source.includes(nonce)) nonce += "x";
@@ -103,7 +102,7 @@ export function convertNote(
     if (entry.targetId) targets.set(index, entry.targetId);
   });
   return {
-    aliases: parsed?.readable ? parsed.aliases : [],
+    aliases: frontmatter ? frontmatterAliases(frontmatter.text) : [],
     template,
     targets,
     destinations,
