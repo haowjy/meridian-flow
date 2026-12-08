@@ -17,7 +17,6 @@ export type CatalogFileRow = {
   fileType: string;
   storageUrl: string | null;
   mimeType: string | null;
-  metadata: unknown;
   rank: string | null;
   locationVersion?: bigint;
 };

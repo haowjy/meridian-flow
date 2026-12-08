@@ -22,7 +22,6 @@ export interface ContextDocument {
   sizeBytes: number | null;
   hasPreview: boolean;
   updatedAt: string;
-  metadata: unknown;
   rank?: string | null;
 }
 

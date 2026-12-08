@@ -40,7 +40,6 @@ function document(id: string, uri: string, extra: Partial<ExportDocument> = {}):
     workName: null,
     rootThreadId: null,
     chatTitle: null,
-    metadata: {},
     storageUrl: null,
     sizeBytes: null,
     ...extra,

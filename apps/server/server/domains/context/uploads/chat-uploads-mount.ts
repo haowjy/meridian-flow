@@ -42,7 +42,6 @@ function document(row: ChatUploadRow): ContextDocument {
     sizeBytes: row.sizeBytes,
     hasPreview: row.hasPreview,
     updatedAt: row.updatedAt.toISOString(),
-    metadata: row.metadata,
   };
 }
 
