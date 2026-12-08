@@ -92,6 +92,10 @@ export function PropertiesForm({
   const valueRefs = useRef(new Map<string, HTMLElement>());
   const lastAddRequestRef = useRef(0);
   const phoneSheet = usePhoneSheet();
+  const listSuggestions = useMemo(
+    () => new Map(suggestions?.listValues),
+    [suggestions?.listValues],
+  );
 
   const existingKeys = useMemo(() => {
     const keys = new Set(entries.map(([key]) => key));
@@ -137,7 +141,7 @@ export function PropertiesForm({
     if (!editable || held) return false;
     const trimmed = rawName.trim();
     if (!trimmed || existingKeys.has(trimmed)) return false;
-    const initialValue = defaultValueForNewProperty(trimmed, suggestions?.listValues);
+    const initialValue = defaultValueForNewProperty(trimmed, listSuggestions);
     const ok = write(() => [{ kind: "set", path: [trimmed], value: initialValue }], {
       discrete: true,
     });
@@ -171,7 +175,8 @@ export function PropertiesForm({
             fieldKey={key}
             value={value}
             existingKeys={existingKeys}
-            suggestions={suggestions}
+            keySuggestions={suggestions?.keys}
+            listSuggestions={listSuggestions.get(key)}
             editable={editable}
             held={held}
             allowRename={allowRename}
@@ -391,7 +396,8 @@ function PropertyRow({
   fieldKey,
   value,
   existingKeys,
-  suggestions,
+  keySuggestions,
+  listSuggestions,
   editable,
   held,
   allowRename,
@@ -408,7 +414,8 @@ function PropertyRow({
   fieldKey: string;
   value: JsonValue;
   existingKeys: ReadonlySet<string>;
-  suggestions?: SpacePropertySuggestions;
+  keySuggestions?: readonly string[];
+  listSuggestions?: readonly string[];
   editable: boolean;
   held: boolean;
   allowRename: boolean;
@@ -454,7 +461,7 @@ function PropertyRow({
               editor={editor}
               fieldKey={fieldKey}
               existingKeys={existingKeys}
-              keySuggestions={suggestions?.keys ?? []}
+              keySuggestions={keySuggestions ?? []}
               held={held}
               inputRef={isFirst ? firstFocusRef : undefined}
               onCommit={commitRename}
@@ -504,7 +511,7 @@ function PropertyRow({
               editor={editor}
               fieldKey={fieldKey}
               values={value}
-              suggestions={suggestions?.listValues[fieldKey]}
+              suggestions={listSuggestions}
               editable={editable}
               held={held}
               inputRef={bindValueRef}

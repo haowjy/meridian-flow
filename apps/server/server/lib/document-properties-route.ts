@@ -34,10 +34,10 @@ export async function readSpacePropertySuggestionsForRoute(
     list: { kind: "project", projectId: input.projectId },
     accountId: input.userId,
   });
-  if (typeof opened === "string") return { keys: [], listValues: {} };
+  if (typeof opened === "string") return { keys: [], listValues: [] };
 
   const rows = await deps.documentSync.readListProperties(opened.listId as TreeListId);
-  if (rows.length === 0) return { keys: [], listValues: {} };
+  if (rows.length === 0) return { keys: [], listValues: [] };
 
   const access = await deps.fileAccess.listAccess(
     { accountId: input.userId as UserId },
@@ -73,11 +73,11 @@ export async function readSpacePropertySuggestionsForRoute(
       .map(([name]) => name);
 
   const keys = rankByFrequency(keyCounts.entries(), MAX_SUGGESTED_KEYS);
-  const listValues: Record<string, string[]> = {};
+  const listValues: SpacePropertySuggestions["listValues"] = [];
   for (const key of keys) {
     const counts = valueCounts.get(key);
     if (counts && counts.size > 0) {
-      listValues[key] = rankByFrequency(counts.entries(), MAX_SUGGESTED_VALUES_PER_KEY);
+      listValues.push([key, rankByFrequency(counts.entries(), MAX_SUGGESTED_VALUES_PER_KEY)]);
     }
   }
 

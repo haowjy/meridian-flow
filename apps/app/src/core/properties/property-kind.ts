@@ -39,12 +39,9 @@ const KNOWN_LIST_KEYS = new Set(["tags", "aliases", "cssclasses"]);
 
 export function defaultValueForNewProperty(
   key: string,
-  listValueSuggestions?: Readonly<Record<string, readonly string[]>>,
+  listValueSuggestions: ReadonlyMap<string, readonly string[]>,
 ): JsonValue {
-  if (
-    KNOWN_LIST_KEYS.has(key) ||
-    (listValueSuggestions && Object.hasOwn(listValueSuggestions, key))
-  ) {
+  if (KNOWN_LIST_KEYS.has(key) || listValueSuggestions.has(key)) {
     return [];
   }
   return "";

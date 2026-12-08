@@ -10,5 +10,5 @@ export type DocumentProperties = {
 
 export type SpacePropertySuggestions = {
   keys: string[];
-  listValues: Record<string, string[]>;
+  listValues: Array<[key: string, values: string[]]>;
 };

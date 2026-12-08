@@ -4,7 +4,7 @@ import { fetchSpacePropertySuggestions } from "@/client/api/document-properties-
 import { projectQueryKeys } from "./project-query-keys";
 import { projectReadEnabled } from "./project-read-gate";
 
-const EMPTY_SUGGESTIONS: SpacePropertySuggestions = { keys: [], listValues: {} };
+const EMPTY_SUGGESTIONS: SpacePropertySuggestions = { keys: [], listValues: [] };
 
 export function useSpacePropertySuggestions(projectId: string | null | undefined, enabled = true) {
   const query = useQuery({
