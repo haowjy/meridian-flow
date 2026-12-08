@@ -103,7 +103,13 @@ function parseBounded(text: string): ReadFrontmatter | null {
     setOwn(properties, key, value);
     return { key, value, node: pair.value };
   });
-  return { readable: true, entries, aliases: aliasesOf(entries), properties, document };
+  return {
+    readable: true,
+    entries,
+    aliases: aliasesFromProperties(properties),
+    properties,
+    document,
+  };
 }
 
 function setOwn(target: Record<string, JsonValue>, key: string, value: JsonValue): void {
@@ -162,12 +168,4 @@ function scalarJson(value: unknown): JsonValue {
   if (typeof value === "boolean") return value;
   if (typeof value === "number") return Number.isFinite(value) ? value : String(value);
   return checkText(String(value));
-}
-
-function aliasesOf(entries: readonly FrontmatterEntry[]): string[] {
-  const value = entries.find((entry) => entry.key === "aliases")?.value;
-  if (typeof value === "string") return [value];
-  return Array.isArray(value)
-    ? value.filter((alias): alias is string => typeof alias === "string")
-    : [];
 }

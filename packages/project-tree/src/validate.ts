@@ -19,6 +19,10 @@ const SERVER_FIELDS = new Map<string, readonly string[]>([
   ["purge", [...BASE, "delete", "nodes"]],
   ["delete", ["attachedTo"]],
 ]);
+const RETIRED = new Map<string, readonly string[]>([
+  ["move", ["name"]],
+  ["create", ["hasProperties"]],
+]);
 
 export type ReadRecord = { ok: true; record: TreeRecord } | { ok: false; why: string };
 
@@ -44,9 +48,13 @@ function read(value: unknown): ReadRecord {
   const serverFields = kind === undefined ? undefined : SERVER_FIELDS.get(kind);
   if (!clientFields && !serverFields) return fail("unknown type");
   const allowed = [...(clientFields ?? []), ...SERVER_BASE, ...(serverFields ?? [])];
-  // Accept the retired arrival name on old moves but drop it from the replayed record
+  // Accept retired fields on old records but drop them from the replayed record
   for (const key of Object.keys(value))
-    if (!allowed.includes(key) && !(kind === "move" && key === "name") && value[key] !== undefined)
+    if (
+      !allowed.includes(key) &&
+      !RETIRED.get(kind as string)?.includes(key) &&
+      value[key] !== undefined
+    )
       return fail(`field ${key}`);
   const matches = (v: unknown, pattern: RegExp): v is string =>
     typeof v === "string" && pattern.test(v);
