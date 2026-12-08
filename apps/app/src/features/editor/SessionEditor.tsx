@@ -68,7 +68,8 @@ import {
 import { type EditorScope, EditorScopeProvider } from "./editor-scope";
 import { claimEditorFocus, joinMain } from "./focus-on-open";
 import { InTrashStatus } from "./InTrashStatus";
-import { EditorLinksPanel, useChapterLinks } from "./links";
+import { EditorReferencesPanel } from "./references/EditorReferencesPanel";
+import { useChapterReferences } from "./references/useChapterReferences";
 import { useReferenceBrowserCatalog } from "./references/useReferenceBrowserCatalog";
 import { SchemaNotices } from "./SchemaNotices";
 import { SyncStatus } from "./SyncStatus";
@@ -451,16 +452,20 @@ function ActiveSessionEditorView({
     schemaType: identity.schemaType,
   });
 
-  const chapterLinks = useChapterLinks(editor, active && identity.schemaType === "document");
-  const hasLinksSurface = identity.schemaType === "document" || chapterLinks.counts.all > 0;
+  const chapterReferences = useChapterReferences(
+    editor,
+    active && identity.schemaType === "document",
+  );
+  const hasReferencesSurface =
+    identity.schemaType === "document" || chapterReferences.counts.all > 0;
   const showRightColumnBar = Boolean(
-    projectId && (editorComments.hasCommentSurface || hasLinksSurface),
+    projectId && (editorComments.hasCommentSurface || hasReferencesSurface),
   );
   const [viewMode, setViewMode] = useState<EditorViewMode>("writing");
   const showInternalLinksInProse = viewMode === "writing";
   const showCommentsInProse = viewMode !== "clean";
   const effectiveCommentMargin =
-    editorComments.rightColumnMode === "links"
+    editorComments.rightColumnMode === "references"
       ? editorComments.frameMarginState
       : showCommentsInProse
         ? editorComments.frameMarginState
@@ -523,26 +528,26 @@ function ActiveSessionEditorView({
               showRightColumnBar ? (
                 <EditorCommentsBar
                   showComments={editorComments.hasCommentSurface}
-                  showLinks={hasLinksSurface}
+                  showReferences={hasReferencesSurface}
                   openCommentCount={editorComments.openCount}
                   hasPassageComments={editorComments.hasOpenPassageComments}
-                  linkCount={chapterLinks.counts.all}
+                  referenceCount={chapterReferences.counts.all}
                   rightColumnMode={editorComments.rightColumnMode}
                   viewMode={viewMode}
                   onViewModeChange={setViewMode}
                   onToggleComments={editorComments.toggleMargin}
-                  onToggleLinks={editorComments.toggleLinks}
+                  onToggleReferences={editorComments.toggleReferences}
                   onJumpToChapterComments={() => chapterCommentsRef.current?.scrollToSection()}
                 />
               ) : null
             }
-            linksPanel={
-              editorComments.rightColumnMode === "links" && editor && active ? (
-                <EditorLinksPanel
+            referencesPanel={
+              editorComments.rightColumnMode === "references" && editor && active ? (
+                <EditorReferencesPanel
                   editor={editor}
                   scrollRef={scrollContainerRef}
-                  links={chapterLinks.links}
-                  counts={chapterLinks.counts}
+                  references={chapterReferences.references}
+                  counts={chapterReferences.counts}
                 />
               ) : null
             }
@@ -649,7 +654,7 @@ function EditorCanvas({
   lead,
   toolbar,
   commentsBar,
-  linksPanel,
+  referencesPanel,
   chapterComments,
   commentsOverlay,
   scrollRef,
@@ -663,7 +668,7 @@ function EditorCanvas({
   lead?: ReactNode;
   toolbar?: ReactNode;
   commentsBar?: ReactNode;
-  linksPanel?: ReactNode;
+  referencesPanel?: ReactNode;
   chapterComments?: ReactNode;
   commentsOverlay?: ReactNode;
   scrollRef?: RefObject<HTMLDivElement | null>;
@@ -701,7 +706,7 @@ function EditorCanvas({
       scrollClassName="meridian-editor main-pane"
       onScroll={onScroll}
     >
-      {linksPanel}
+      {referencesPanel}
       {editor && lead ? (
         <div className={cn(editorColumnChrome, "shrink-0 pt-5")}>{lead}</div>
       ) : null}

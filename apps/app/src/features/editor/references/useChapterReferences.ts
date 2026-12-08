@@ -19,25 +19,25 @@ import {
 } from "@/core/editor/links";
 import { documentLocationLabel } from "@/features/editor/surfaces/link/link-location";
 
-export type ChapterLinkKind = "note" | "doc" | "external" | "missing";
+export type ChapterReferenceKind = "note" | "doc" | "external" | "missing";
 
-export type ChapterLinkOccurrence = LinkRange & { text: string };
+export type ChapterReferenceOccurrence = LinkRange & { text: string };
 
-export type ChapterLinkItem = {
+export type ChapterReferenceItem = {
   key: string;
   ref: string | null;
   href: string;
   target: LinkTarget;
   resolution: LinkResolutionEntry | null;
-  kind: ChapterLinkKind;
+  kind: ChapterReferenceKind;
   isFolder: boolean;
   title: string;
   subtitle: string | null;
   documentId: string | null;
-  occurrences: readonly ChapterLinkOccurrence[];
+  occurrences: readonly ChapterReferenceOccurrence[];
 };
 
-export type ChapterLinksCounts = {
+export type ChapterReferencesCounts = {
   all: number;
   notes: number;
   docs: number;
@@ -50,7 +50,7 @@ type RawGroupedLink = {
   ref: string | null;
   href: string;
   target: LinkTarget;
-  occurrences: ChapterLinkOccurrence[];
+  occurrences: ChapterReferenceOccurrence[];
 };
 
 const EMPTY_RAW: readonly RawGroupedLink[] = [];
@@ -63,7 +63,7 @@ function extractGroupedLinks(editor: Editor): RawGroupedLink[] {
   const order: RawGroupedLink[] = [];
 
   let activeMarkKey: string | null = null;
-  let activeOccurrence: ChapterLinkOccurrence | null = null;
+  let activeOccurrence: ChapterReferenceOccurrence | null = null;
   let activeEnd = -1;
 
   editor.state.doc.descendants((node, pos) => {
@@ -116,7 +116,7 @@ function extractGroupedLinks(editor: Editor): RawGroupedLink[] {
       order.push(group);
     }
 
-    const occurrence: ChapterLinkOccurrence = { from, to, text };
+    const occurrence: ChapterReferenceOccurrence = { from, to, text };
     group.occurrences.push(occurrence);
     activeMarkKey = key;
     activeOccurrence = occurrence;
@@ -129,7 +129,7 @@ function extractGroupedLinks(editor: Editor): RawGroupedLink[] {
 function classifyChapterLink(
   target: LinkTarget,
   resolution: LinkResolutionEntry | null,
-): ChapterLinkKind {
+): ChapterReferenceKind {
   if (target.kind === "external") return "external";
   if (resolution?.state === "missing" || resolution?.state === "gone") return "missing";
   if (resolution?.state === "document") {
@@ -152,10 +152,10 @@ function externalHostSubtitle(url: string): string | null {
   }
 }
 
-export function useChapterLinks(
+export function useChapterReferences(
   editor: Editor | null,
   active: boolean,
-): { links: readonly ChapterLinkItem[]; counts: ChapterLinksCounts } {
+): { references: readonly ChapterReferenceItem[]; counts: ChapterReferencesCounts } {
   const [rawLinks, setRawLinks] = useState<readonly RawGroupedLink[]>(EMPTY_RAW);
 
   useEffect(() => {
@@ -202,9 +202,9 @@ export function useChapterLinks(
 
   return useMemo(() => {
     void resolutionTick;
-    const counts: ChapterLinksCounts = { all: 0, notes: 0, docs: 0, external: 0, missing: 0 };
-    const byTarget = new Map<string, ChapterLinkItem>();
-    const links: ChapterLinkItem[] = [];
+    const counts: ChapterReferencesCounts = { all: 0, notes: 0, docs: 0, external: 0, missing: 0 };
+    const byTarget = new Map<string, ChapterReferenceItem>();
+    const links: ChapterReferenceItem[] = [];
 
     for (const item of rawLinks) {
       const resolution = cache?.read({ ref: item.ref, href: item.href }) ?? null;
@@ -251,7 +251,7 @@ export function useChapterLinks(
               ? externalHostSubtitle(item.target.url)
               : null;
 
-      const entry: ChapterLinkItem = {
+      const entry: ChapterReferenceItem = {
         key: canonicalKey,
         ref: item.ref,
         href: item.href,
@@ -268,6 +268,6 @@ export function useChapterLinks(
       links.push(entry);
     }
 
-    return { links, counts };
+    return { references: links, counts };
   }, [rawLinks, cache, resolutionTick]);
 }

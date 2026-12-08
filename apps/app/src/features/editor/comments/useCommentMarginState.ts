@@ -8,7 +8,7 @@ import {
 } from "react";
 import { COMMENT_MARGIN_FIT_WIDTH, type CommentMarginState } from "../editor-column";
 
-export type RightColumnMode = "comments" | "links" | null;
+export type RightColumnMode = "comments" | "references" | null;
 
 type MarginPreference = "open" | "folded" | null;
 
@@ -54,7 +54,7 @@ export function useCommentMarginState(
 ) {
   const preference = useSyncExternalStore<MarginPreference>(subscribe, readPreference, () => null);
   const [paneWidth, setPaneWidth] = useState(0);
-  const [wideLinksOpen, setWideLinksOpen] = useState(false);
+  const [wideReferencesOpen, setWideReferencesOpen] = useState(false);
   const [narrowMode, setNarrowMode] = useState<RightColumnMode>(null);
   const prevFitsRef = useRef<boolean | null>(null);
 
@@ -79,13 +79,13 @@ export function useCommentMarginState(
   const fits = paneWidth >= COMMENT_MARGIN_FIT_WIDTH;
 
   const rightColumnMode: RightColumnMode = fits
-    ? wideLinksOpen
-      ? "links"
+    ? wideReferencesOpen
+      ? "references"
       : hasOpenPassageComments && (preference ?? "open") === "open"
         ? "comments"
         : null
-    : narrowMode === "links"
-      ? "links"
+    : narrowMode === "references"
+      ? "references"
       : narrowMode === "comments" && hasOpenPassageComments
         ? "comments"
         : null;
@@ -94,7 +94,7 @@ export function useCommentMarginState(
     rightColumnMode !== null ? "open" : hasOpenPassageComments ? "folded" : "none";
 
   const marginState: CommentMarginState =
-    rightColumnMode === "links"
+    rightColumnMode === "references"
       ? "none"
       : rightColumnMode === "comments"
         ? "open"
@@ -104,7 +104,7 @@ export function useCommentMarginState(
 
   const unfoldMargin = useCallback(() => {
     if (fits) {
-      setWideLinksOpen(false);
+      setWideReferencesOpen(false);
       writePreference("open");
     } else {
       setNarrowMode("comments");
@@ -113,7 +113,7 @@ export function useCommentMarginState(
 
   const foldRightColumn = useCallback(() => {
     if (fits) {
-      setWideLinksOpen(false);
+      setWideReferencesOpen(false);
       if (hasOpenPassageComments) writePreference("folded");
     } else {
       setNarrowMode(null);
@@ -132,13 +132,13 @@ export function useCommentMarginState(
     }
   }, [foldRightColumn, hasOpenPassageComments, rightColumnMode, unfoldMargin]);
 
-  const toggleLinks = useCallback(() => {
-    if (rightColumnMode === "links") {
+  const toggleReferences = useCallback(() => {
+    if (rightColumnMode === "references") {
       foldRightColumn();
     } else if (fits) {
-      setWideLinksOpen(true);
+      setWideReferencesOpen(true);
     } else {
-      setNarrowMode("links");
+      setNarrowMode("references");
     }
   }, [fits, foldRightColumn, rightColumnMode]);
 
@@ -148,7 +148,7 @@ export function useCommentMarginState(
     marginState,
     unfoldMargin,
     toggleMargin,
-    toggleLinks,
+    toggleReferences,
     foldRightColumn,
   };
 }

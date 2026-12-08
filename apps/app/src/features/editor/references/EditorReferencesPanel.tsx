@@ -28,29 +28,29 @@ import {
 import { useOpenCreatedDocument } from "@/features/project/review-launch";
 import { cn } from "@/lib/utils";
 
-import type { ChapterLinkItem, ChapterLinksCounts } from "./useChapterLinks";
+import type { ChapterReferenceItem, ChapterReferencesCounts } from "./useChapterReferences";
 
-type LinksFilter = "all" | "notes" | "docs" | "external" | "missing";
+type ReferencesFilter = "all" | "notes" | "docs" | "external" | "missing";
 
 const HOVER_CLOSE_DELAY_MS = 150;
 const CARD_GAP_PX = 8;
 const VIEWPORT_MARGIN_PX = 8;
 
 type HoveredRow = {
-  item: ChapterLinkItem;
+  item: ChapterReferenceItem;
   anchorRect: DOMRect;
 };
 
-export function EditorLinksPanel({
+export function EditorReferencesPanel({
   editor,
   scrollRef,
-  links,
+  references: links,
   counts,
 }: {
   editor: Editor;
   scrollRef: RefObject<HTMLDivElement | null>;
-  links: readonly ChapterLinkItem[];
-  counts: ChapterLinksCounts;
+  references: readonly ChapterReferenceItem[];
+  counts: ChapterReferencesCounts;
 }) {
   const { projectId, draftId, holderUri } = useEditorScope();
   const open = useEditorLinkDestination();
@@ -58,7 +58,7 @@ export function EditorLinksPanel({
   const version = draftId ? draftTreeVersion(draftId) : LIVE_VERSION;
   const { create } = useCreateLinkedDocument(projectId, version);
 
-  const [filter, setFilter] = useState<LinksFilter>("all");
+  const [filter, setFilter] = useState<ReferencesFilter>("all");
   const locateCycleRef = useRef<Map<string, number>>(new Map());
   const geometry = useRightColumnGeometry(editor, scrollRef);
 
@@ -86,7 +86,7 @@ export function EditorLinksPanel({
   useEffect(() => cancelClose, [cancelClose]);
 
   // If the active filter's count drops to 0 (for filters that hide at zero), fall back to "all".
-  const effectiveFilter: LinksFilter =
+  const effectiveFilter: ReferencesFilter =
     filter === "docs" && counts.docs === 0
       ? "all"
       : filter === "external" && counts.external === 0
@@ -110,7 +110,7 @@ export function EditorLinksPanel({
   const externalLinks =
     effectiveFilter === "all" ? filteredLinks.filter((item) => item.kind === "external") : [];
 
-  const handleOpenRow = (item: ChapterLinkItem) => {
+  const handleOpenRow = (item: ChapterReferenceItem) => {
     setHovered(null);
     if (item.resolution?.state === "missing") {
       const baseAddress = holderUri ? parseToolAddress(holderUri) : null;
@@ -136,7 +136,7 @@ export function EditorLinksPanel({
     followLinkFrom(editor, { ref: item.ref, href: item.href });
   };
 
-  const handleLocate = (item: ChapterLinkItem) => {
+  const handleLocate = (item: ChapterReferenceItem) => {
     if (editor.isDestroyed || item.occurrences.length === 0) return;
     const prev = locateCycleRef.current.get(item.key) ?? -1;
     const nextIndex = (prev + 1) % item.occurrences.length;
@@ -177,7 +177,7 @@ export function EditorLinksPanel({
         )
       : geometry.gutterRight + gap;
 
-  const filterChips: Array<{ id: LinksFilter; label: string; count: number }> = [
+  const filterChips: Array<{ id: ReferencesFilter; label: string; count: number }> = [
     { id: "all", label: t`All`, count: counts.all },
     { id: "notes", label: t`Notes`, count: counts.notes },
   ];
@@ -331,7 +331,7 @@ function LinkPanelRow({
   onHoverStart,
   onHoverEnd,
 }: {
-  item: ChapterLinkItem;
+  item: ChapterReferenceItem;
   onOpen: () => void;
   onLocate: () => void;
   onHoverStart: (rect: DOMRect) => void;

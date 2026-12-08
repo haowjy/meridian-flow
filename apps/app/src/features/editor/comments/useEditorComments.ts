@@ -111,7 +111,7 @@ export function useEditorComments({
     marginState,
     unfoldMargin,
     toggleMargin,
-    toggleLinks,
+    toggleReferences,
   } = useCommentMarginState(scrollRef, hasOpenPassageComments);
 
   const openCommentComposer = useCallback(() => {
@@ -197,7 +197,7 @@ export function useEditorComments({
     marginState,
     unfoldMargin,
     toggleMargin,
-    toggleLinks,
+    toggleReferences,
     canComment,
     comments,
     composer,

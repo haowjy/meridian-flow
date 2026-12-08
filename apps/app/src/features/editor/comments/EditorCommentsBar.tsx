@@ -16,43 +16,43 @@ export type EditorViewMode = "writing" | "review" | "clean";
 
 type EditorCommentsBarProps = {
   showComments: boolean;
-  showLinks: boolean;
+  showReferences: boolean;
   openCommentCount: number;
   hasPassageComments: boolean;
-  linkCount: number;
+  referenceCount: number;
   rightColumnMode: RightColumnMode;
   viewMode: EditorViewMode;
   onViewModeChange: (mode: EditorViewMode) => void;
   onToggleComments: () => void;
-  onToggleLinks: () => void;
+  onToggleReferences: () => void;
   onJumpToChapterComments: () => void;
 };
 
 export function EditorCommentsBar({
   showComments,
-  showLinks,
+  showReferences,
   openCommentCount,
   hasPassageComments,
-  linkCount,
+  referenceCount,
   rightColumnMode,
   viewMode,
   onViewModeChange,
   onToggleComments,
-  onToggleLinks,
+  onToggleReferences,
   onJumpToChapterComments,
 }: EditorCommentsBarProps) {
-  if (!showComments && !showLinks) return null;
+  if (!showComments && !showReferences) return null;
 
   const commentsVisible = viewMode !== "clean";
   const commentsActive = rightColumnMode === "comments" && hasPassageComments && commentsVisible;
-  const linksActive = rightColumnMode === "links";
+  const referencesActive = rightColumnMode === "references";
 
   const commentsTooltip = hasPassageComments
     ? commentsActive
       ? t`Fold comments`
       : t`Show comments`
     : t`Chapter comments`;
-  const linksTooltip = linksActive ? t`Fold references` : t`Show references`;
+  const referencesTooltip = referencesActive ? t`Fold references` : t`Show references`;
 
   const viewModeLabel =
     viewMode === "clean" ? t`Clean` : viewMode === "review" ? t`Review` : t`Writing`;
@@ -68,7 +68,7 @@ export function EditorCommentsBar({
     if (hasPassageComments) {
       onToggleComments();
     } else {
-      if (linksActive) onToggleLinks();
+      if (referencesActive) onToggleReferences();
       onJumpToChapterComments();
     }
   };
@@ -91,7 +91,7 @@ export function EditorCommentsBar({
                 aria-pressed={hasPassageComments ? commentsActive : undefined}
                 onClick={handleCommentsClick}
                 className={cn(
-                  "relative h-7 shrink-0 gap-1 px-2 text-xs text-muted-foreground hover:bg-transparent hover:text-foreground aria-pressed:bg-transparent",
+                  "relative h-7 shrink-0 gap-1 px-2 text-xs text-muted-foreground hover:bg-transparent hover:text-foreground aria-pressed:bg-transparent!",
                   commentsActive &&
                     "font-medium text-foreground after:absolute after:inset-x-2 after:bottom-0 after:h-[1.5px] after:rounded-full after:bg-foreground",
                 )}
@@ -107,30 +107,30 @@ export function EditorCommentsBar({
           </Tooltip>
         ) : null}
 
-        {showLinks ? (
+        {showReferences ? (
           <Tooltip>
             <TooltipTrigger asChild>
               <Button
                 type="button"
                 size="xs"
                 variant="quiet"
-                aria-label={linksTooltip}
-                aria-pressed={linksActive}
-                onClick={onToggleLinks}
+                aria-label={referencesTooltip}
+                aria-pressed={referencesActive}
+                onClick={onToggleReferences}
                 className={cn(
-                  "relative h-7 shrink-0 gap-1 px-2 text-xs text-muted-foreground hover:bg-transparent hover:text-foreground aria-pressed:bg-transparent",
-                  linksActive &&
+                  "relative h-7 shrink-0 gap-1 px-2 text-xs text-muted-foreground hover:bg-transparent hover:text-foreground aria-pressed:bg-transparent!",
+                  referencesActive &&
                     "font-medium text-foreground after:absolute after:inset-x-2 after:bottom-0 after:h-[1.5px] after:rounded-full after:bg-foreground",
                 )}
               >
                 <Link2 className="size-3.5" aria-hidden />
                 <span className="hidden @xl:inline">{t`References`}</span>
-                {linkCount > 0 ? (
-                  <span className="font-medium tabular-nums">{linkCount}</span>
+                {referenceCount > 0 ? (
+                  <span className="font-medium tabular-nums">{referenceCount}</span>
                 ) : null}
               </Button>
             </TooltipTrigger>
-            <TooltipContent>{linksTooltip}</TooltipContent>
+            <TooltipContent>{referencesTooltip}</TooltipContent>
           </Tooltip>
         ) : null}
 
