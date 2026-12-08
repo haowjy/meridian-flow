@@ -4,7 +4,7 @@ import { readSegment, type UploadIntakeResult } from "@meridian/contracts/protoc
 import { imageCapable } from "@meridian/thread-client";
 import { TextSelection } from "@tiptap/pm/state";
 import { type Editor, EditorContent, ReactNodeViewRenderer } from "@tiptap/react";
-import { ArrowUp, Maximize2, Minimize2, Paperclip } from "lucide-react";
+import { ArrowUp, Paperclip } from "lucide-react";
 import {
   forwardRef,
   type ReactNode,
@@ -31,7 +31,6 @@ import {
 import { FailureCard } from "@/components/app/FailureCard";
 import { IconButton } from "@/components/ui/icon-button";
 import type { DocumentReference, StableReferenceAuthority } from "@/core/completion";
-import { getEditorChrome } from "@/core/editor/chrome";
 import type { ReferenceBrowserCatalog } from "@/core/editor/extensions/at-reference";
 import { editorSuggestionHost } from "@/core/editor/suggestion-host";
 import { uploads } from "@/core/uploads/upload-store";
@@ -52,7 +51,7 @@ import {
 } from "./command";
 import { useComposerPlaceholder } from "./placeholders";
 import { type DroppedEntry, useFileDrop } from "./use-file-drop";
-import { useComposerEditor } from "./useComposerEditor";
+import { ComposerExpandButton, useComposerEditor } from "./useComposerEditor";
 import { useLiveReferences } from "./useLiveReferences";
 
 export type ComposerUploadScope = { kind: "chat"; projectId: string; chatId: string };
@@ -172,8 +171,6 @@ export const Composer = forwardRef<ComposerHandle, ComposerProps>(function Compo
   const resolvedUploadPort = uploadPort;
   const [holder] = useState(() => crypto.randomUUID());
   const [submitFailure, setSubmitFailure] = useState(false);
-  const [expanded, setExpanded] = useState(false);
-  const [multiline, setMultiline] = useState(false);
   const disabledReasonId = useId();
   const fileRef = useRef<HTMLInputElement>(null);
 
@@ -218,12 +215,16 @@ export const Composer = forwardRef<ComposerHandle, ComposerProps>(function Compo
     serialize,
     snapshot,
     clear,
+    expanded,
+    setExpanded,
+    multiline,
   } = useComposerEditor({
     initialDraft: props.initialDraft,
     referenceCatalog,
     onOpenReference: props.onOpenReference,
     onDraftChange,
     onDocChange: () => setSubmitFailure(false),
+    onSubmit: () => void submit(),
     ariaLabel: t`Message`,
     editorClassName:
       "composer-input min-h-10 max-h-60 overflow-y-auto px-[var(--chat-space-inline)] py-[var(--chat-space-inline)] outline-none",
@@ -380,7 +381,6 @@ export const Composer = forwardRef<ComposerHandle, ComposerProps>(function Compo
     setSubmitFailure(!recorded);
     if (recorded && revision.current === envelope.acceptedRevision) {
       clear({ suppressDraftChange: true });
-      setExpanded(false);
     }
     editor.commands.focus(undefined, { scrollIntoView: false });
   }
@@ -439,58 +439,6 @@ export const Composer = forwardRef<ComposerHandle, ComposerProps>(function Compo
     enabled: Boolean(resolvedUploadPort && uploadScope),
     onDrop: attachFiles,
   });
-  useEffect(() => {
-    const dom = editor?.view.dom;
-    if (!dom) return;
-    const measure = () => {
-      if (!editor || editor.isDestroyed) return;
-      const doc = editor.state.doc;
-      let hasBreak = doc.childCount > 1;
-      if (!hasBreak) {
-        doc.descendants((node) => {
-          if (node.type.name === "hardBreak") {
-            hasBreak = true;
-            return false;
-          }
-          return true;
-        });
-      }
-      const style = getComputedStyle(dom);
-      const lineHeight = Number.parseFloat(style.lineHeight) || 24;
-      const padY =
-        (Number.parseFloat(style.paddingTop) || 0) + (Number.parseFloat(style.paddingBottom) || 0);
-      setMultiline(hasBreak || dom.scrollHeight > lineHeight * 1.6 + padY);
-    };
-    measure();
-    const observer = new ResizeObserver(measure);
-    observer.observe(dom);
-    editor.on("update", measure);
-    return () => {
-      observer.disconnect();
-      editor.off("update", measure);
-    };
-  }, [editor]);
-
-  const submitRef = useRef(submit);
-  submitRef.current = submit;
-  useEffect(() => {
-    const chrome = getEditorChrome(editor);
-    if (!chrome) return;
-    const send = () => {
-      void submitRef.current();
-      return true;
-    };
-    return chrome.registerKeymap({
-      id: "composer-submit",
-      scope: "document",
-      bindings: expanded
-        ? { "Mod-Enter": send }
-        : {
-            Enter: send,
-            "Mod-Enter": send,
-          },
-    });
-  }, [editor, expanded]);
 
   const showStop = !askOpen && (running || stopStatus !== "idle") && !hasContent;
   const stopInProgress = stopStatus === "pending" || stopStatus === "stopping";
@@ -542,21 +490,12 @@ export const Composer = forwardRef<ComposerHandle, ComposerProps>(function Compo
           aria-busy={busy || uploadsHeld === "sending" || undefined}
         >
           <div className="relative">
-            {multiline || expanded ? (
-              <IconButton
-                type="button"
-                variant="ghost"
-                size="sm"
-                className="absolute top-0.5 right-0.5 z-10 text-muted-foreground"
-                label={expanded ? t`Collapse message box` : t`Expand message box`}
-                onClick={() => {
-                  setExpanded((current) => !current);
-                  editor?.commands.focus(undefined, { scrollIntoView: false });
-                }}
-              >
-                {expanded ? <Minimize2 /> : <Maximize2 />}
-              </IconButton>
-            ) : null}
+            <ComposerExpandButton
+              editor={editor}
+              expanded={expanded}
+              multiline={multiline}
+              onExpandedChange={setExpanded}
+            />
             <EditorContent
               editor={editor}
               data-placeholder={

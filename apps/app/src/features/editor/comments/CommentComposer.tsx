@@ -14,7 +14,11 @@ import type {
 } from "@/client/chat-submissions/composer-document";
 import { IconButton } from "@/components/ui/icon-button";
 import { getEditorChrome } from "@/core/editor/chrome";
-import { useComposerEditor, useLiveReferences } from "@/features/chat/composer";
+import {
+  ComposerExpandButton,
+  useComposerEditor,
+  useLiveReferences,
+} from "@/features/chat/composer";
 import { AtReferenceMenu } from "@/features/editor/surfaces/link/AtReferenceMenu";
 import { cn } from "@/lib/utils";
 import { useCommentComposerRuntime } from "./CommentSurfaceProvider";
@@ -70,22 +74,33 @@ export function CommentComposer({
   const containerRef = useRef<HTMLDivElement | null>(null);
   const inFlightRef = useRef(false);
 
-  const { editor, editorEmpty, hasContent, hasContentRef, revision, serialize, clear } =
-    useComposerEditor({
-      initialDraft,
-      referenceCatalog,
-      onOpenReference,
-      onDraftChange: (change) => onDraftChange?.(hasContentRef.current ? change : null),
-      ariaLabel: placeholder,
-      editorClassName: "composer-input max-h-40 min-w-0 overflow-y-auto py-0.5 outline-none",
-      autoFocus: autoFocus ? "end" : false,
-      editable: !disabled,
-      onFocus,
-      onBlur: () => {
-        onBlur?.();
-        if (!hasContentRef.current) onDismissEmpty?.();
-      },
-    });
+  const {
+    editor,
+    editorEmpty,
+    hasContent,
+    hasContentRef,
+    revision,
+    serialize,
+    clear,
+    expanded,
+    setExpanded,
+    multiline,
+  } = useComposerEditor({
+    initialDraft,
+    referenceCatalog,
+    onOpenReference,
+    onDraftChange: (change) => onDraftChange?.(hasContentRef.current ? change : null),
+    ariaLabel: placeholder,
+    editorClassName: "composer-input max-h-40 min-w-0 overflow-y-auto py-0.5 outline-none",
+    autoFocus: autoFocus ? "end" : false,
+    editable: !disabled,
+    onFocus,
+    onSubmit: () => void submit(),
+    onBlur: () => {
+      onBlur?.();
+      if (!hasContentRef.current) onDismissEmpty?.();
+    },
+  });
   useLiveReferences(editor, null, referenceCatalog);
 
   useLayoutEffect(() => {
@@ -130,27 +145,6 @@ export function CommentComposer({
     if (!editor.isDestroyed) clear({ suppressDraftChange: true });
   }
 
-  const submitRef = useRef(submit);
-  submitRef.current = submit;
-
-  useEffect(() => {
-    const chrome = getEditorChrome(editor);
-    if (!chrome) return;
-    const send = () => {
-      if (editor?.view.composing) return false;
-      void submitRef.current();
-      return true;
-    };
-    return chrome.registerKeymap({
-      id: "comment-composer-submit",
-      scope: "document",
-      bindings: {
-        Enter: send,
-        "Mod-Enter": send,
-      },
-    });
-  }, [editor]);
-
   const handleKeyDownCapture = (event: KeyboardEvent<HTMLDivElement>) => {
     if (event.key !== "Escape" || event.defaultPrevented) return;
     if (event.target instanceof Element && event.target.closest("[data-composer-reference]")) {
@@ -172,15 +166,26 @@ export function CommentComposer({
     <div
       ref={containerRef}
       data-comment-composer=""
+      data-expanded={expanded ? "" : undefined}
+      data-multiline={multiline ? "" : undefined}
       onKeyDownCapture={handleKeyDownCapture}
       onKeyDown={(event) => event.stopPropagation()}
       className={cn("flex items-end gap-1.5", className)}
     >
-      <EditorContent
-        editor={editor}
-        data-placeholder={editorEmpty ? placeholder : undefined}
-        className="relative min-w-0 flex-1 before:pointer-events-none before:absolute before:inset-x-0 before:top-0.5 before:truncate before:text-base before:leading-relaxed before:text-muted-foreground before:content-[attr(data-placeholder)] md:before:text-[calc(1rem*var(--text-scale))]"
-      />
+      <div className="relative min-w-0 flex-1">
+        <ComposerExpandButton
+          editor={editor}
+          expanded={expanded}
+          multiline={multiline}
+          onExpandedChange={setExpanded}
+          className="-top-0.5 -right-1"
+        />
+        <EditorContent
+          editor={editor}
+          data-placeholder={editorEmpty ? placeholder : undefined}
+          className="relative before:pointer-events-none before:absolute before:inset-x-0 before:top-0.5 before:truncate before:text-base before:leading-relaxed before:text-muted-foreground before:content-[attr(data-placeholder)] md:before:text-[calc(1rem*var(--text-scale))]"
+        />
+      </div>
       {editor ? <AtReferenceMenu editor={editor} /> : null}
       <IconButton
         size="xs"

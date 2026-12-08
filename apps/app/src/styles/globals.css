@@ -437,13 +437,13 @@
   }
 }
 
-[data-composer][data-expanded] .composer-input {
+:is([data-composer], [data-comment-composer])[data-expanded] .composer-input {
   min-height: min(42vh, 22rem);
   max-height: min(62vh, 36rem);
 }
 
-[data-composer][data-multiline] .composer-input,
-[data-composer][data-expanded] .composer-input {
+:is([data-composer], [data-comment-composer])[data-multiline] .composer-input,
+:is([data-composer], [data-comment-composer])[data-expanded] .composer-input {
   padding-right: 2rem;
 }
 

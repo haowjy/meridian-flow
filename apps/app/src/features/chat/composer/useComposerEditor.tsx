@@ -1,9 +1,10 @@
 import { t } from "@lingui/core/macro";
-import type { AnyExtension } from "@tiptap/core";
+import type { AnyExtension, Editor } from "@tiptap/core";
 import type { Node as PMNode, Schema } from "@tiptap/pm/model";
 import type { EditorProps } from "@tiptap/pm/view";
 import { ReactNodeViewRenderer, useEditor, useEditorState } from "@tiptap/react";
 import StarterKit from "@tiptap/starter-kit";
+import { Maximize2, Minimize2 } from "lucide-react";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import {
   type ComposerDraftChange,
@@ -17,14 +18,16 @@ import {
   restoreComposerSelection,
   serializeComposerDraft,
 } from "@/client/chat-submissions/composer-document";
+import { IconButton } from "@/components/ui/icon-button";
 import type { DocumentReference, ReferenceTerminalRow } from "@/core/completion";
-import { ChromeKernelExtension } from "@/core/editor/chrome";
+import { ChromeKernelExtension, getEditorChrome } from "@/core/editor/chrome";
 import type { ReferenceBrowserCatalog } from "@/core/editor/extensions/at-reference";
 import { AtReferenceExtension } from "@/core/editor/extensions/at-reference";
 import { referenceDropDoor } from "@/core/editor/extensions/reference-drop";
 import { LandingExtension } from "@/core/editor/landing/LandingExtension";
 import { editorSuggestionHost } from "@/core/editor/suggestion-host";
 import { referenceDropOptions } from "@/features/project/context/entry-drag/reference-drop-options";
+import { cn } from "@/lib/utils";
 import { ComposerReferenceMenu } from "./ComposerReferenceMenu";
 
 function composerReferenceNode(schema: Schema, row: ReferenceTerminalRow): PMNode {
@@ -58,6 +61,8 @@ type UseComposerEditorOptions = {
   handleDOMEvents?: EditorProps["handleDOMEvents"];
   onFocus?: () => void;
   onBlur?: () => void;
+  /** Enter sends, or only Mod-Enter while the box is expanded; not called mid-composition. */
+  onSubmit: () => void;
 };
 
 export function useComposerEditor(options: UseComposerEditorOptions) {
@@ -83,6 +88,10 @@ export function useComposerEditor(options: UseComposerEditorOptions) {
   );
   const hasContentRef = useRef(hasContent);
   hasContentRef.current = hasContent;
+  const onSubmitRef = useRef(options.onSubmit);
+  onSubmitRef.current = options.onSubmit;
+  const [expanded, setExpanded] = useState(false);
+  const [multiline, setMultiline] = useState(false);
 
   const editor = useEditor({
     extensions: [
@@ -181,6 +190,53 @@ export function useComposerEditor(options: UseComposerEditorOptions) {
     if (editor && initialDraft) restoreComposerSelection(editor, initialDraft.selection);
   }, [editor, initialDraft]);
 
+  useEffect(() => {
+    const chrome = getEditorChrome(editor);
+    if (!chrome) return;
+    const send = () => {
+      if (editor?.view.composing) return false;
+      onSubmitRef.current();
+      return true;
+    };
+    return chrome.registerKeymap({
+      id: "composer-submit",
+      scope: "document",
+      bindings: expanded ? { "Mod-Enter": send } : { Enter: send, "Mod-Enter": send },
+    });
+  }, [editor, expanded]);
+
+  useEffect(() => {
+    const dom = editor?.view.dom;
+    if (!editor || !dom) return;
+    const measure = () => {
+      if (editor.isDestroyed) return;
+      const doc = editor.state.doc;
+      let hasBreak = doc.childCount > 1;
+      if (!hasBreak) {
+        doc.descendants((node) => {
+          if (node.type.name === "hardBreak") {
+            hasBreak = true;
+            return false;
+          }
+          return true;
+        });
+      }
+      const style = getComputedStyle(dom);
+      const lineHeight = Number.parseFloat(style.lineHeight) || 24;
+      const padY =
+        (Number.parseFloat(style.paddingTop) || 0) + (Number.parseFloat(style.paddingBottom) || 0);
+      setMultiline(hasBreak || dom.scrollHeight > lineHeight * 1.6 + padY);
+    };
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(dom);
+    editor.on("update", measure);
+    return () => {
+      observer.disconnect();
+      editor.off("update", measure);
+    };
+  }, [editor]);
+
   const serialize = useCallback((): ComposerSubmitEnvelope | null => {
     if (!editor || editor.isDestroyed) return null;
     return serializeComposerDraft(
@@ -209,6 +265,7 @@ export function useComposerEditor(options: UseComposerEditorOptions) {
       if (clearOptions?.suppressDraftChange) suppressDraftChangeRef.current = true;
       editor.commands.clearContent(true);
       if (clearOptions?.suppressDraftChange) suppressDraftChangeRef.current = false;
+      setExpanded(false);
     },
     [editor],
   );
@@ -224,5 +281,41 @@ export function useComposerEditor(options: UseComposerEditorOptions) {
     serialize,
     snapshot,
     clear,
+    expanded,
+    setExpanded,
+    multiline,
   };
+}
+
+/** Shown once the text runs past one line; expanding makes the box tall and Enter a newline. */
+export function ComposerExpandButton({
+  editor,
+  expanded,
+  multiline,
+  onExpandedChange,
+  className,
+}: {
+  editor: Editor | null;
+  expanded: boolean;
+  multiline: boolean;
+  onExpandedChange: (expanded: boolean) => void;
+  className?: string;
+}) {
+  if (!multiline && !expanded) return null;
+  return (
+    <IconButton
+      type="button"
+      variant="ghost"
+      size="sm"
+      className={cn("absolute top-0.5 right-0.5 z-10 text-muted-foreground", className)}
+      label={expanded ? t`Collapse message box` : t`Expand message box`}
+      onMouseDown={(event) => event.preventDefault()}
+      onClick={() => {
+        onExpandedChange(!expanded);
+        editor?.commands.focus(undefined, { scrollIntoView: false });
+      }}
+    >
+      {expanded ? <Minimize2 /> : <Maximize2 />}
+    </IconButton>
+  );
 }
