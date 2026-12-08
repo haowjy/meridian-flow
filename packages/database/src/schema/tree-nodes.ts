@@ -1,4 +1,4 @@
-import type { DocumentId } from "@meridian/contracts";
+import type { DocumentId, TreeEntryKind } from "@meridian/contracts";
 import { sql } from "drizzle-orm";
 import {
   bigint,
@@ -45,6 +45,7 @@ export const treeNodes = pgTable(
       sql`CASE WHEN extension <> '' THEN left(name, -(length(extension) + 1)) ELSE name END`,
     ),
     fileType: text("file_type"),
+    kindInTree: text("kind_in_tree").$type<TreeEntryKind>().notNull(),
     rank: text("rank").notNull(),
     locationVersion: bigint("location_version", { mode: "bigint" }).notNull().default(sql`0`),
     trashRecord: text("trash_record"),
@@ -64,6 +65,10 @@ export const treeNodes = pgTable(
       foreignColumns: [table.id, table.listId],
     }),
     check("tree_nodes_kind_valid", sql`${table.kind} IN ('folder', 'document', 'mount')`),
+    check(
+      "tree_nodes_kind_in_tree_valid",
+      sql`${table.kindInTree} IN ('normal', 'hidden', 'comment')`,
+    ),
     check(
       "tree_nodes_file_type_of_document",
       sql`(${table.kind} = 'document') = (${table.fileType} IS NOT NULL)`,
@@ -85,6 +90,11 @@ export const treeNodes = pgTable(
       .where(sql`${table.trashRecord} IS NULL`),
     index("tree_nodes_parent").on(table.parentId),
     index("tree_nodes_list").on(table.listId),
+    index("tree_nodes_comments")
+      .on(table.listId, table.id)
+      .where(
+        sql`${table.kind} = 'document' AND ${table.kindInTree} = 'comment' AND ${table.trashRecord} IS NULL`,
+      ),
     index("tree_nodes_trashed").on(table.trashedAt).where(sql`${table.trashedAt} IS NOT NULL`),
   ],
 );
@@ -102,6 +112,7 @@ export const draftTreeNodes = pgTable(
     segment: text("segment").generatedAlwaysAs(sql`name || coalesce('~' || suffix, '')`),
     extension: text("extension").notNull().default(""),
     fileType: text("file_type"),
+    kindInTree: text("kind_in_tree").$type<TreeEntryKind>().notNull(),
     rank: text("rank").notNull(),
     deleted: boolean("deleted").notNull(),
     existsOnlyInDraft: boolean("exists_only_in_draft").notNull(),
@@ -116,11 +127,20 @@ export const draftTreeNodes = pgTable(
     }).onDelete("cascade"),
     check("draft_tree_nodes_kind_valid", sql`${table.kind} IN ('folder', 'document', 'mount')`),
     check(
+      "draft_tree_nodes_kind_in_tree_valid",
+      sql`${table.kindInTree} IN ('normal', 'hidden', 'comment')`,
+    ),
+    check(
       "draft_tree_nodes_file_type_of_document",
       sql`(${table.kind} = 'document') = (${table.fileType} IS NOT NULL)`,
     ),
     check("draft_tree_nodes_rank_present", sql`${table.rank} <> ''`),
     index("draft_tree_nodes_list").on(table.listId, table.draftId),
+    index("draft_tree_nodes_comments")
+      .on(table.draftId, table.listId, table.id)
+      .where(
+        sql`${table.kind} = 'document' AND ${table.kindInTree} = 'comment' AND NOT ${table.deleted}`,
+      ),
     index("draft_tree_nodes_walk").on(table.draftId, table.listId, table.parentId, table.segment),
     index("draft_tree_nodes_siblings").on(
       table.draftId,

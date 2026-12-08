@@ -13,6 +13,7 @@ export type DocumentLinkRow = {
   aheadId: string | null;
   address: string | null;
   occurrences: number;
+  first: boolean;
 };
 
 const ASSET = /^asset:(.+)$/;
@@ -20,19 +21,31 @@ const ASSET = /^asset:(.+)$/;
 export function deriveDocumentLinkRows(input: {
   occurrences: readonly StoredLinkOccurrence[];
   holderUri: string;
+  firstLinkIndex?: number;
 }): DocumentLinkRow[] {
   const rows = new Map<string, DocumentLinkRow>();
-  for (const occurrence of input.occurrences) {
-    const row = rowFor(occurrence, input.holderUri);
+  const firstIndex = input.firstLinkIndex ?? -1;
+  for (let i = 0; i < input.occurrences.length; i++) {
+    const occurrence = input.occurrences[i];
+    if (!occurrence) continue;
+    const row = rowFor(occurrence, input.holderUri, i === firstIndex);
     if (!row) continue;
     const existing = rows.get(row.linkKey);
-    if (existing) existing.occurrences++;
-    else rows.set(row.linkKey, row);
+    if (existing) {
+      existing.occurrences++;
+      if (row.first) existing.first = true;
+    } else {
+      rows.set(row.linkKey, row);
+    }
   }
   return [...rows.values()];
 }
 
-function rowFor(occurrence: StoredLinkOccurrence, holderUri: string): DocumentLinkRow | null {
+function rowFor(
+  occurrence: StoredLinkOccurrence,
+  holderUri: string,
+  first: boolean,
+): DocumentLinkRow | null {
   const written: WrittenLinkClass =
     occurrence.kind === "link"
       ? classifyWrittenLink(occurrence.href, holderUri)
@@ -42,18 +55,18 @@ function rowFor(occurrence: StoredLinkOccurrence, holderUri: string): DocumentLi
     if (asset?.[1]) {
       const target = parseLinkRef(`doc:${asset[1]}`);
       return target?.kind === "doc"
-        ? row(`asset:${target.documentId}`, target.documentId as DocumentId, null, null)
+        ? row(`asset:${target.documentId}`, target.documentId as DocumentId, null, null, first)
         : null;
     }
-    return written.kind === "contextual" ? row(occurrence.href, null, null, null) : null;
+    return written.kind === "contextual" ? row(occurrence.href, null, null, null, first) : null;
   }
   const ref = parseLinkRef(occurrence.ref);
   if (!ref || written.kind !== "internal") return null;
   if (ref.kind === "folder") return null;
   if (ref.kind === "doc")
-    return row(`doc:${ref.documentId}`, ref.documentId as DocumentId, null, written.uri);
+    return row(`doc:${ref.documentId}`, ref.documentId as DocumentId, null, written.uri, first);
   const suffix = ref.targetDocumentId ? `:${ref.targetDocumentId}` : "";
-  return row(`ahead:${ref.aheadId}${suffix}`, null, ref.aheadId, written.uri);
+  return row(`ahead:${ref.aheadId}${suffix}`, null, ref.aheadId, written.uri, first);
 }
 
 function row(
@@ -61,6 +74,7 @@ function row(
   targetDocumentId: DocumentId | null,
   aheadId: string | null,
   address: string | null,
+  first: boolean,
 ): DocumentLinkRow {
-  return { linkKey, targetDocumentId, aheadId, address, occurrences: 1 };
+  return { linkKey, targetDocumentId, aheadId, address, occurrences: 1, first };
 }

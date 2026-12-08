@@ -482,6 +482,7 @@ CREATE TABLE "document_links" (
 	"ahead_id" uuid,
 	"address" text,
 	"occurrences" integer NOT NULL,
+	"first" boolean DEFAULT false NOT NULL,
 	CONSTRAINT "document_links_source_document_id_link_key_pk" PRIMARY KEY("source_document_id","link_key")
 );
 --> statement-breakpoint
@@ -998,12 +999,14 @@ CREATE TABLE "draft_tree_nodes" (
 	"segment" text GENERATED ALWAYS AS (name || coalesce('~' || suffix, '')) STORED,
 	"extension" text DEFAULT '' NOT NULL,
 	"file_type" text,
+	"kind_in_tree" text NOT NULL,
 	"rank" text NOT NULL,
 	"deleted" boolean NOT NULL,
 	"exists_only_in_draft" boolean NOT NULL,
 	"changed" boolean NOT NULL,
 	CONSTRAINT "draft_tree_nodes_draft_id_id_pk" PRIMARY KEY("draft_id","id"),
 	CONSTRAINT "draft_tree_nodes_kind_valid" CHECK ("draft_tree_nodes"."kind" IN ('folder', 'document', 'mount')),
+	CONSTRAINT "draft_tree_nodes_kind_in_tree_valid" CHECK ("draft_tree_nodes"."kind_in_tree" IN ('normal', 'hidden', 'comment')),
 	CONSTRAINT "draft_tree_nodes_file_type_of_document" CHECK (("draft_tree_nodes"."kind" = 'document') = ("draft_tree_nodes"."file_type" IS NOT NULL)),
 	CONSTRAINT "draft_tree_nodes_rank_present" CHECK ("draft_tree_nodes"."rank" <> '')
 );
@@ -1025,6 +1028,7 @@ CREATE TABLE "tree_nodes" (
 	"extension" text DEFAULT '' NOT NULL,
 	"stem" text GENERATED ALWAYS AS (CASE WHEN extension <> '' THEN left(name, -(length(extension) + 1)) ELSE name END) STORED,
 	"file_type" text,
+	"kind_in_tree" text NOT NULL,
 	"rank" text NOT NULL,
 	"location_version" bigint DEFAULT 0 NOT NULL,
 	"trash_record" text,
@@ -1032,6 +1036,7 @@ CREATE TABLE "tree_nodes" (
 	"trashed_by" text,
 	CONSTRAINT "tree_nodes_id_list" UNIQUE("id","list_id"),
 	CONSTRAINT "tree_nodes_kind_valid" CHECK ("tree_nodes"."kind" IN ('folder', 'document', 'mount')),
+	CONSTRAINT "tree_nodes_kind_in_tree_valid" CHECK ("tree_nodes"."kind_in_tree" IN ('normal', 'hidden', 'comment')),
 	CONSTRAINT "tree_nodes_file_type_of_document" CHECK (("tree_nodes"."kind" = 'document') = ("tree_nodes"."file_type" IS NOT NULL)),
 	CONSTRAINT "tree_nodes_rank_present" CHECK ("tree_nodes"."rank" <> ''),
 	CONSTRAINT "tree_nodes_trash_shape" CHECK (("tree_nodes"."trash_record" IS NULL) = ("tree_nodes"."trashed_at" IS NULL)),
@@ -1253,8 +1258,8 @@ CREATE UNIQUE INDEX "tree_lists_project" ON "tree_lists" USING btree ("project_i
 CREATE UNIQUE INDEX "tree_lists_user" ON "tree_lists" USING btree ("user_id") WHERE "tree_lists"."user_id" IS NOT NULL;--> statement-breakpoint
 CREATE UNIQUE INDEX "tree_lists_work" ON "tree_lists" USING btree ("work_id") WHERE "tree_lists"."work_id" IS NOT NULL;--> statement-breakpoint
 CREATE UNIQUE INDEX "tree_lists_lineage" ON "tree_lists" USING btree ("root_thread_id") WHERE "tree_lists"."root_thread_id" IS NOT NULL;--> statement-breakpoint
-CREATE INDEX "document_links_target_document" ON "document_links" USING btree ("target_document_id");--> statement-breakpoint
-CREATE INDEX "document_links_ahead" ON "document_links" USING btree ("ahead_id");--> statement-breakpoint
+CREATE INDEX "document_links_target_document" ON "document_links" USING btree ("target_document_id") WHERE "document_links"."target_document_id" IS NOT NULL;--> statement-breakpoint
+CREATE INDEX "document_links_ahead" ON "document_links" USING btree ("ahead_id") WHERE "document_links"."ahead_id" IS NOT NULL;--> statement-breakpoint
 CREATE INDEX "document_previous_locations_path" ON "document_previous_locations" USING hash ("path");--> statement-breakpoint
 CREATE INDEX "document_previous_locations_list" ON "document_previous_locations" USING btree ("list_id");--> statement-breakpoint
 CREATE INDEX "document_previous_locations_document" ON "document_previous_locations" USING btree ("document_id");--> statement-breakpoint
@@ -1325,6 +1330,7 @@ CREATE INDEX "asks_thread_created" ON "asks" USING btree ("thread_id","created_a
 CREATE INDEX "asks_held_by_thread" ON "asks" USING btree ("thread_id") WHERE "asks"."status" IN ('pending', 'open') OR "asks"."continuation" = 'pending';--> statement-breakpoint
 CREATE UNIQUE INDEX "asks_one_live_per_thread" ON "asks" USING btree ("thread_id") WHERE "asks"."status" IN ('pending', 'open');--> statement-breakpoint
 CREATE INDEX "draft_tree_nodes_list" ON "draft_tree_nodes" USING btree ("list_id","draft_id");--> statement-breakpoint
+CREATE INDEX "draft_tree_nodes_comments" ON "draft_tree_nodes" USING btree ("draft_id","list_id","id") WHERE "draft_tree_nodes"."kind" = 'document' AND "draft_tree_nodes"."kind_in_tree" = 'comment' AND NOT "draft_tree_nodes"."deleted";--> statement-breakpoint
 CREATE INDEX "draft_tree_nodes_walk" ON "draft_tree_nodes" USING btree ("draft_id","list_id","parent_id","segment");--> statement-breakpoint
 CREATE INDEX "draft_tree_nodes_siblings" ON "draft_tree_nodes" USING btree ("draft_id","list_id","parent_id","rank" COLLATE "C","id");--> statement-breakpoint
 CREATE INDEX "tree_nodes_walk" ON "tree_nodes" USING btree ("list_id","parent_id","segment");--> statement-breakpoint
@@ -1333,6 +1339,7 @@ CREATE INDEX "tree_nodes_by_stem" ON "tree_nodes" USING btree ("stem","list_id")
 CREATE INDEX "tree_nodes_siblings" ON "tree_nodes" USING btree ("list_id","parent_id","rank" COLLATE "C","id") WHERE "tree_nodes"."trash_record" IS NULL;--> statement-breakpoint
 CREATE INDEX "tree_nodes_parent" ON "tree_nodes" USING btree ("parent_id");--> statement-breakpoint
 CREATE INDEX "tree_nodes_list" ON "tree_nodes" USING btree ("list_id");--> statement-breakpoint
+CREATE INDEX "tree_nodes_comments" ON "tree_nodes" USING btree ("list_id","id") WHERE "tree_nodes"."kind" = 'document' AND "tree_nodes"."kind_in_tree" = 'comment' AND "tree_nodes"."trash_record" IS NULL;--> statement-breakpoint
 CREATE INDEX "tree_nodes_trashed" ON "tree_nodes" USING btree ("trashed_at") WHERE "tree_nodes"."trashed_at" IS NOT NULL;
 --> statement-breakpoint
 CREATE OR REPLACE FUNCTION consume_credit_lots_fifo(

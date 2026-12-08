@@ -177,6 +177,7 @@ describe("the tree list store (postgres)", () => {
     suffix: row.suffix,
     extension: row.extension,
     filetype: row.filetype,
+    kindInTree: row.kindInTree,
     rank: row.rank,
     deleted: row.deleted,
   });
@@ -194,6 +195,7 @@ describe("the tree list store (postgres)", () => {
         suffix: row.suffix,
         extension: row.extension,
         filetype: row.fileType,
+        kindInTree: row.kindInTree,
         rank: row.rank,
         deleted: row.trashRecord !== null,
       }),
@@ -208,6 +210,7 @@ describe("the tree list store (postgres)", () => {
         suffix: row.suffix,
         extension: row.extension,
         filetype: row.fileType,
+        kindInTree: row.kindInTree,
         rank: row.rank,
         deleted: row.deleted,
       }),

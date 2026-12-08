@@ -1,13 +1,14 @@
 import type { LoroDocument } from "@meridian/agent-edit/integration";
 import type { DocumentId, TreeListId } from "@meridian/contracts";
-import { COMMENT_FOLDER, classifyDocumentKind } from "@meridian/contracts/address";
+import { classifyDocumentKind } from "@meridian/contracts/address";
 import type { DocumentRoom } from "@meridian/contracts/protocol";
 import type { Database } from "@meridian/database";
 import { firstBodyParagraphLink } from "@meridian/markup/links";
-import { and, eq, sql } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 import { documentLinkTargets } from "../../shared/document-link-meanings.js";
 import { currentDrizzleDb } from "../../shared/drizzle-transaction.js";
-import { type TreeView, visibleDocuments, visibleFoldersSql } from "./tree-relations.js";
+import { chainPrefix, loadFolderChains } from "./tree-addresses.js";
+import { type TreeView, visibleDocuments } from "./tree-relations.js";
 import { createTreeReader, type VisibleDocument } from "./tree-view.js";
 
 export type ReadCommentRoom = <T>(
@@ -24,54 +25,45 @@ export function createCommentChapters(db: Database, readRoom: ReadCommentRoom) {
 
   async function files(view: TreeView, listId: TreeListId, owners?: readonly VisibleDocument[]) {
     if (owners && !owners.length) return [];
+    const tx = currentDrizzleDb(db);
     const visible = visibleDocuments(view);
-    const folders = visibleFoldersSql(view);
-    const folderIds = owners
-      ? [...new Set(owners.flatMap(({ folderId }) => (folderId ? [folderId] : [])))]
-      : null;
-    const parents =
-      folderIds === null
-        ? sql``
-        : folderIds.length === 0
-          ? sql`AND f.parent_id IS NULL`
-          : sql`AND (f.parent_id IS NULL OR f.parent_id IN (
-              WITH RECURSIVE ancestors AS (
-                SELECT parent.id, parent.parent_id FROM ${folders} parent
-                WHERE parent.id IN (${sql.join(
-                  folderIds.map((id) => sql`${id}`),
-                  sql`, `,
-                )})
-                UNION
-                SELECT parent.id, parent.parent_id FROM ancestors child CROSS JOIN LATERAL (
-                  SELECT p.id, p.parent_id FROM ${folders} p WHERE p.id = child.parent_id OFFSET 0
-                ) parent
-              ) SELECT id FROM ancestors
-            ))`;
-    const rows = await currentDrizzleDb(db)
-      .select({ id: visible.id })
+    const rows = await tx
+      .select()
       .from(visible)
       .where(
         and(
           eq(visible.listId, listId),
           eq(visible.fileType, "markdown"),
-          sql`${visible.folderId} IN (
-          WITH RECURSIVE comment_folders AS (
-            SELECT f.id FROM ${folders} f
-            WHERE f.list_id = ${listId} AND f.name = ${COMMENT_FOLDER} ${parents}
-            UNION
-            SELECT child.id FROM comment_folders parent CROSS JOIN LATERAL (
-              SELECT f.id FROM ${folders} f
-              WHERE f.list_id = ${listId} AND f.parent_id = parent.id OFFSET 0
-            ) child
-          )
-          SELECT id FROM comment_folders
-        )`,
+          eq(visible.kindInTree, "comment"),
         ),
       )
       .orderBy(visible.id);
-    const found = await Promise.all(rows.map(({ id }) => tree.findById(view, id)));
-    return found.flatMap((entry) =>
-      entry.kind === "found" && isWritingComment(entry.document) ? [entry.document] : [],
+    if (!rows.length) return [];
+    const chains = await loadFolderChains(
+      tx,
+      rows.map((row) => row.folderId),
+      view,
+    );
+    return rows.map(
+      (row): VisibleDocument => ({
+        id: row.id,
+        listId: row.listId,
+        folderId: row.folderId,
+        name: row.name,
+        segment: row.segment,
+        extension: row.extension,
+        fileType: row.fileType,
+        storageUrl: row.storageUrl,
+        mimeType: row.mimeType,
+        sizeBytes: row.sizeBytes,
+        hasPreview: row.hasPreview,
+        metadata: row.metadata,
+        rank: row.rank,
+        locationVersion: row.locationVersion,
+        updatedAt: row.updatedAt,
+        path:
+          chainPrefix(row.folderId === null ? [] : (chains.get(row.folderId) ?? [])) + row.segment,
+      }),
     );
   }
 

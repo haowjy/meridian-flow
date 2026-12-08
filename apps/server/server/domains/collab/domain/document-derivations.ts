@@ -5,7 +5,7 @@ import type { AgentEditCodecFactory } from "@meridian/agent-edit/integration";
 import type { DocumentId } from "@meridian/contracts/runtime";
 import { encodeRoomVersion } from "@meridian/document-model";
 import { verbatimCodec } from "@meridian/markup";
-import { walkLinkOccurrences } from "@meridian/markup/links";
+import { firstBodyParagraphLinkIndex, walkLinkOccurrences } from "@meridian/markup/links";
 import type { StoredLinkOccurrence } from "@meridian/markup/stored-links";
 import { createKeyedCoalescer } from "../../../shared/keyed-coalescer.js";
 import { type DocumentLinkRow, deriveDocumentLinkRows } from "./document-link-rows.js";
@@ -25,6 +25,7 @@ export type CutRead = {
   blocks: DerivedBlock[];
   wordCount: number;
   links: StoredLinkOccurrence[];
+  firstLinkIndex?: number;
   bytes: number;
 };
 
@@ -112,7 +113,11 @@ async function deriveDocumentOutputs(
   const read = await readCut(cut);
   const { blocks } = read;
   const links = cut.holderUri
-    ? deriveDocumentLinkRows({ occurrences: read.links, holderUri: cut.holderUri })
+    ? deriveDocumentLinkRows({
+        occurrences: read.links,
+        holderUri: cut.holderUri,
+        firstLinkIndex: read.firstLinkIndex,
+      })
     : [];
   return {
     blocks,
@@ -131,6 +136,7 @@ export function createCutReader(deps: { codec(): AgentEditCodecFactory }): ReadC
     const nodes = read.map(({ block }) => block.node);
     const shown =
       doc.codeFiletype === null ? markup : verbatimCodec(markup, doc.schema, doc.codeFiletype);
+    const occurrences = walkLinkOccurrences(nodes);
     return {
       wordCount: read.reduce(
         (sum, { block, text }) =>
@@ -143,11 +149,12 @@ export function createCutReader(deps: { codec(): AgentEditCodecFactory }): ReadC
         text,
         contentHash: sha256(destinationFree),
       })),
-      links: walkLinkOccurrences(nodes).map(({ kind, attrs }) => ({
+      links: occurrences.map(({ kind, attrs }) => ({
         kind,
         ref: attrs.ref,
         href: attrs.href,
       })),
+      firstLinkIndex: firstBodyParagraphLinkIndex(nodes, occurrences),
     };
   };
 }
@@ -163,7 +170,9 @@ export function documentHash(
   const hash = createHash("sha256");
   for (const block of blocks) hash.update(block.contentHash);
   hash.update(Uint8Array.of(0));
-  const facts = links.map((row) => JSON.stringify([row.linkKey, row.address, row.occurrences]));
+  const facts = links.map((row) =>
+    JSON.stringify([row.linkKey, row.address, row.occurrences, row.first]),
+  );
   hash.update(facts.sort().join("\n"), "utf8");
   return hash.digest();
 }
