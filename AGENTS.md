@@ -96,7 +96,7 @@ beside the code and stay current with it in the same commit. `pnpm atlas` opens 
 would break silently, at the line it guards. No file headers, no decision ids.
 
 **`.context/` pages pass the same test.** They hold what the code can't show: rules and
-decisions with their reason, invariants several files rely on, hidden constraints, state-machine
+decisions with their reason, assumptions several files rely on, hidden constraints, state-machine
 diagrams and QA probes. They never narrate what the code does, restate its types or tell its
 history: that text goes stale with the next change and misleads the reader who trusts it.
 When the owner asks how something works, build an explainer
