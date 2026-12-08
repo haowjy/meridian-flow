@@ -113,7 +113,7 @@ export function ChapterCommentsSection({
       ref={sectionRef}
       data-chapter-comments-section=""
       aria-label={t`Comments`}
-      className={cn("shrink-0 cursor-default pb-16", editorProseHorizontalInset)}
+      className={cn("shrink-0 pb-16", editorProseHorizontalInset)}
     >
       <div className="flex flex-col gap-5 border-t border-border-subtle pt-6">
         <div className="flex min-h-6 items-center justify-between gap-2">

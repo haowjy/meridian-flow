@@ -156,7 +156,7 @@ export function CommentCard({
     ? (event: MouseEvent<HTMLElement>) => {
         if (
           event.target instanceof Element &&
-          event.target.closest('button, textarea, input, a, [role="link"], [data-comment-composer]')
+          event.target.closest('button, a, [role="link"], [data-comment-composer]')
         ) {
           return;
         }
@@ -235,7 +235,7 @@ export function CommentCard({
               "rounded-lg border bg-card",
               compact ? "gap-2 p-3" : "gap-2.5 bg-background p-4",
               active ? "border-foreground/25 shadow-float" : "border-border-subtle",
-              interactive && "cursor-pointer hover:border-border",
+              interactive && "hover:border-border",
             ),
         className,
       )}
@@ -467,10 +467,7 @@ function CommentBody({
     <Markdown
       breaks
       variant="compact"
-      className={cn(
-        "cursor-text",
-        collapsed && "[&>*:first-child]:line-clamp-1 [&>*:not(:first-child)]:hidden",
-      )}
+      className={cn(collapsed && "[&>*:first-child]:line-clamp-1 [&>*:not(:first-child)]:hidden")}
     >
       {text}
     </Markdown>

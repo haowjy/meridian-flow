@@ -720,7 +720,6 @@ function EditorCanvas({
         ) : null
       }
       commentMargin={commentMargin}
-      textCursor={editor !== null}
       scrollRef={scrollRef}
       scrollClassName="meridian-editor main-pane"
       onScroll={onScroll}
