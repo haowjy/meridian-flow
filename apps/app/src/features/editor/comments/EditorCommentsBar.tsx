@@ -52,16 +52,16 @@ export function EditorCommentsBar({
       ? t`Fold comments`
       : t`Show comments`
     : t`Chapter comments`;
-  const linksTooltip = linksActive ? t`Fold links` : t`Show links`;
+  const linksTooltip = linksActive ? t`Fold references` : t`Show references`;
 
   const viewModeLabel =
     viewMode === "clean" ? t`Clean` : viewMode === "review" ? t`Review` : t`Writing`;
   const viewModeTooltip =
     viewMode === "clean"
-      ? t`View: Clean prose — hides chips and comment highlights`
+      ? t`View: Clean prose — plain reader text; web links stay visible`
       : viewMode === "review"
-        ? t`View: Review — comment highlights without internal link chips`
-        : t`View: Writing — internal link chips and comment highlights`;
+        ? t`View: Review — comments without references`
+        : t`View: Writing — shows references and comments`;
 
   const handleCommentsClick = () => {
     if (!commentsVisible) onViewModeChange("writing");
@@ -78,7 +78,7 @@ export function EditorCommentsBar({
       <div
         role="toolbar"
         aria-label={t`Right column view`}
-        className="flex shrink-0 items-center gap-0.5"
+        className="flex shrink-0 items-center gap-1"
       >
         {showComments ? (
           <Tooltip>
@@ -91,8 +91,9 @@ export function EditorCommentsBar({
                 aria-pressed={hasPassageComments ? commentsActive : undefined}
                 onClick={handleCommentsClick}
                 className={cn(
-                  "h-7 shrink-0 gap-1 px-2 text-xs text-muted-foreground hover:text-foreground",
-                  commentsActive && "bg-ink-fill text-foreground hover:bg-ink-fill-strong",
+                  "relative h-7 shrink-0 gap-1 px-2 text-xs text-muted-foreground hover:bg-transparent hover:text-foreground",
+                  commentsActive &&
+                    "font-medium text-foreground after:absolute after:inset-x-2 after:bottom-0 after:h-[1.5px] after:rounded-full after:bg-foreground",
                 )}
               >
                 <MessageSquare className="size-3.5" aria-hidden />
@@ -117,12 +118,13 @@ export function EditorCommentsBar({
                 aria-pressed={linksActive}
                 onClick={onToggleLinks}
                 className={cn(
-                  "h-7 shrink-0 gap-1 px-2 text-xs text-muted-foreground hover:text-foreground",
-                  linksActive && "bg-ink-fill text-foreground hover:bg-ink-fill-strong",
+                  "relative h-7 shrink-0 gap-1 px-2 text-xs text-muted-foreground hover:bg-transparent hover:text-foreground",
+                  linksActive &&
+                    "font-medium text-foreground after:absolute after:inset-x-2 after:bottom-0 after:h-[1.5px] after:rounded-full after:bg-foreground",
                 )}
               >
                 <Link2 className="size-3.5" aria-hidden />
-                <span className="hidden @xl:inline">{t`Links`}</span>
+                <span className="hidden @xl:inline">{t`References`}</span>
                 {linkCount > 0 ? (
                   <span className="font-medium tabular-nums">{linkCount}</span>
                 ) : null}
@@ -142,8 +144,8 @@ export function EditorCommentsBar({
                   variant="quiet"
                   aria-label={viewModeTooltip}
                   className={cn(
-                    "h-7 shrink-0 gap-1 px-2 text-xs text-muted-foreground hover:text-foreground",
-                    viewMode !== "writing" && "text-foreground",
+                    "h-7 shrink-0 gap-1 px-2 text-xs text-muted-foreground hover:bg-transparent hover:text-foreground",
+                    viewMode !== "writing" && "font-medium text-foreground",
                   )}
                 >
                   {viewMode === "clean" ? (
@@ -167,7 +169,7 @@ export function EditorCommentsBar({
                 <div className="flex flex-col gap-0.5">
                   <span className="text-xs font-medium text-foreground">{t`Writing`}</span>
                   <span className="text-[11px] leading-snug text-muted-foreground">
-                    {t`Internal link chips and comment highlights`}
+                    {t`Shows references and comments`}
                   </span>
                 </div>
               </DropdownMenuRadioItem>
@@ -175,7 +177,7 @@ export function EditorCommentsBar({
                 <div className="flex flex-col gap-0.5">
                   <span className="text-xs font-medium text-foreground">{t`Review`}</span>
                   <span className="text-[11px] leading-snug text-muted-foreground">
-                    {t`Comment highlights without internal link chips`}
+                    {t`Comments without references`}
                   </span>
                 </div>
               </DropdownMenuRadioItem>
@@ -183,7 +185,7 @@ export function EditorCommentsBar({
                 <div className="flex flex-col gap-0.5">
                   <span className="text-xs font-medium text-foreground">{t`Clean prose`}</span>
                   <span className="text-[11px] leading-snug text-muted-foreground">
-                    {t`Plain reader text; external links stay visible`}
+                    {t`Plain reader text; web links stay visible`}
                   </span>
                 </div>
               </DropdownMenuRadioItem>
