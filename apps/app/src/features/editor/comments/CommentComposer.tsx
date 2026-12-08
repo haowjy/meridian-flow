@@ -78,6 +78,7 @@ export function CommentComposer({
     expanded,
     setExpanded,
     multiline,
+    focusFromFrame,
   } = useComposerEditor({
     initialDraft,
     referenceCatalog,
@@ -163,12 +164,7 @@ export function CommentComposer({
       data-multiline={multiline ? "" : undefined}
       onKeyDownCapture={handleKeyDownCapture}
       onKeyDown={(event) => event.stopPropagation()}
-      onMouseDown={(event) => {
-        // The frame's padding and gaps put the caret at the end, as a click on blank text would.
-        if (!editor || (event.target as Element).closest(".ProseMirror, button")) return;
-        event.preventDefault();
-        editor.commands.focus("end", { scrollIntoView: false });
-      }}
+      onMouseDown={focusFromFrame}
       className={cn("text-tier-compact flex cursor-text items-end gap-1.5", className)}
     >
       <div className="relative min-w-0 flex-1">

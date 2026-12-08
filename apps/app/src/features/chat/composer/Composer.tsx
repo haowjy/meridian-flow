@@ -218,6 +218,7 @@ export const Composer = forwardRef<ComposerHandle, ComposerProps>(function Compo
     expanded,
     setExpanded,
     multiline,
+    focusFromFrame,
   } = useComposerEditor({
     initialDraft: props.initialDraft,
     referenceCatalog,
@@ -477,13 +478,15 @@ export const Composer = forwardRef<ComposerHandle, ComposerProps>(function Compo
       {takeover ? <div>{takeover}</div> : null}
       <div data-composer-wrap="" className={cn(takeover && "hidden")}>
         {attached}
+        {/* biome-ignore lint/a11y/noStaticElementInteractions: Pointer convenience; keyboard focus reaches the editor directly. */}
         <div
           data-composer=""
           data-expanded={expanded ? "" : undefined}
           data-multiline={multiline ? "" : undefined}
           {...fileDrop.dropProps}
+          onMouseDown={focusFromFrame}
           className={cn(
-            "border border-border bg-card px-[var(--chat-card-pad-x)] pt-[var(--chat-card-pad-y)] pb-[var(--chat-card-pad-y)] focus-within:border-focus",
+            "cursor-text border border-border bg-card px-[var(--chat-card-pad-x)] pt-[var(--chat-card-pad-y)] pb-[var(--chat-card-pad-y)] focus-within:border-focus",
             "rounded-xl",
             (fileDrop.over || fileDropActive) && "border-focus bg-ink-fill-strong",
           )}

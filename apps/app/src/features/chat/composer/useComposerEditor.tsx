@@ -5,7 +5,14 @@ import type { EditorProps } from "@tiptap/pm/view";
 import { ReactNodeViewRenderer, useEditor, useEditorState } from "@tiptap/react";
 import StarterKit from "@tiptap/starter-kit";
 import { Maximize2, Minimize2 } from "lucide-react";
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import {
+  type MouseEvent as ReactMouseEvent,
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
 import {
   type ComposerDraftChange,
   type ComposerDraftSnapshot,
@@ -237,6 +244,17 @@ export function useComposerEditor(options: UseComposerEditorOptions) {
     };
   }, [editor]);
 
+  // A click on the box's padding or gaps puts the caret at the end, as a click on blank text would.
+  const focusFromFrame = useCallback(
+    (event: ReactMouseEvent) => {
+      if (!editor || (event.target as Element).closest(".ProseMirror, button, input, [role]"))
+        return;
+      event.preventDefault();
+      editor.commands.focus("end", { scrollIntoView: false });
+    },
+    [editor],
+  );
+
   const serialize = useCallback((): ComposerSubmitEnvelope | null => {
     if (!editor || editor.isDestroyed) return null;
     return serializeComposerDraft(
@@ -284,6 +302,7 @@ export function useComposerEditor(options: UseComposerEditorOptions) {
     expanded,
     setExpanded,
     multiline,
+    focusFromFrame,
   };
 }
 
