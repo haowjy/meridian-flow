@@ -51,6 +51,6 @@ export function defaultValueForNewProperty(
 export function valueFromFirstText(text: string): JsonValue {
   if (text === "true") return true;
   if (text === "false") return false;
-  if (text.trim() !== "" && String(Number(text)) === text) return Number(text);
-  return text;
+  const number = Number(text);
+  return Number.isFinite(number) && String(number) === text ? number : text;
 }
