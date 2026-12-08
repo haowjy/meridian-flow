@@ -117,15 +117,12 @@ export function FrontmatterNodeView({ node, editor, getPos, extension }: NodeVie
       if (!splices) return false;
       if (splices.length === 0) return true;
       if (discrete) endUndoStep(editor.state);
-      for (const { from, to, insert } of splices) {
-        editor.view.dispatch(
-          editor.state.tr.replaceWith(
-            pos + 1 + from,
-            pos + 1 + to,
-            insert ? editor.schema.text(insert) : [],
-          ),
-        );
+      const tr = editor.state.tr;
+      // Last splice first, so each one's offsets still point into the unchanged text before it.
+      for (const { from, to, insert } of [...splices].sort((a, b) => b.from - a.from)) {
+        tr.replaceWith(pos + 1 + from, pos + 1 + to, insert ? editor.schema.text(insert) : []);
       }
+      editor.view.dispatch(tr);
       if (discrete) endUndoStep(editor.state);
       return true;
     },

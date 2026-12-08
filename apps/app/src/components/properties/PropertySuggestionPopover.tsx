@@ -1,6 +1,6 @@
 import { t } from "@lingui/core/macro";
 import { Plus } from "lucide-react";
-import { type ReactNode, useMemo } from "react";
+import { type KeyboardEvent, type ReactNode, useMemo, useState } from "react";
 import { ListRow } from "@/components/ui/list-row";
 import { PhoneSheet } from "@/components/ui/phone-shell";
 import { Picker, PickerResults, PickerSearch } from "@/components/ui/picker";
@@ -22,6 +22,38 @@ export function filterSuggestions(
     if (matches.length >= 24) break;
   }
   return matches;
+}
+
+/**
+ * Nothing is highlighted until the arrow keys move into the list, so Enter keeps the typed
+ * text unless the writer picked a suggestion.
+ */
+export function useSuggestionList(items: readonly string[], initiallyOpen = false) {
+  const [open, setOpen] = useState(initiallyOpen);
+  const [activeIndex, setActiveIndex] = useState(-1);
+  const showing = open && items.length > 0;
+  const active = showing && activeIndex < items.length ? activeIndex : -1;
+  return {
+    open,
+    setOpen,
+    showing,
+    activeIndex: active,
+    setActiveIndex,
+    highlighted: active >= 0 ? items[active] : undefined,
+    onQueryChange: () => {
+      setActiveIndex(-1);
+      setOpen(true);
+    },
+    /** Moves the highlight on ArrowUp/ArrowDown while the list shows; true when it did. */
+    moveHighlight: (event: KeyboardEvent<HTMLElement>): boolean => {
+      if (!showing || (event.key !== "ArrowDown" && event.key !== "ArrowUp")) return false;
+      event.preventDefault();
+      const last = items.length - 1;
+      if (event.key === "ArrowDown") setActiveIndex(active >= last ? 0 : active + 1);
+      else setActiveIndex(active <= 0 ? last : active - 1);
+      return true;
+    },
+  };
 }
 
 export function PropertySuggestionPopover({

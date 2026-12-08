@@ -10,6 +10,7 @@ import {
   defaultValueForNewProperty,
   inferPropertyKind,
   isPrimitiveList,
+  valueFromFirstText,
 } from "@/core/properties/property-kind";
 import {
   handleEditorUndoKeyDown,
@@ -24,6 +25,7 @@ import {
   filterSuggestions,
   MobileSuggestionSheet,
   PropertySuggestionPopover,
+  useSuggestionList,
 } from "./PropertySuggestionPopover";
 
 export type PropertyEntry = readonly [key: string, value: JsonValue];
@@ -282,8 +284,6 @@ function NewPropertyRow({
   onCancel: () => void;
   onExitDown?: () => void;
 }) {
-  const [open, setOpen] = useState(true);
-  const [activeIndex, setActiveIndex] = useState(0);
   const listboxId = useId();
   const trimmed = value.trim();
   const duplicate = Boolean(trimmed) && existingKeys.has(trimmed);
@@ -291,31 +291,16 @@ function NewPropertyRow({
     () => filterSuggestions(keySuggestions, value, existingKeys),
     [existingKeys, keySuggestions, value],
   );
-  const boundedIndex = filtered.length > 0 ? Math.min(activeIndex, filtered.length - 1) : 0;
+  const list = useSuggestionList(filtered, true);
 
   const handleKeyDown = (event: KeyboardEvent<HTMLInputElement>) => {
     if (event.nativeEvent.isComposing) return;
-    if (open && filtered.length > 0) {
-      if (event.key === "ArrowDown") {
-        event.preventDefault();
-        setActiveIndex((current) => (current + 1) % filtered.length);
-        return;
-      }
-      if (event.key === "ArrowUp") {
-        event.preventDefault();
-        setActiveIndex((current) => (current - 1 + filtered.length) % filtered.length);
-        return;
-      }
-      if (event.key === "Enter" && !trimmed && filtered[boundedIndex]) {
-        event.preventDefault();
-        onCommit(filtered[boundedIndex]);
-        return;
-      }
-    }
+    if (list.moveHighlight(event)) return;
     if (event.key === "Enter" || event.key === "Tab") {
-      if (trimmed && !duplicate) {
+      const picked = list.highlighted ?? (trimmed && !duplicate ? trimmed : undefined);
+      if (picked) {
         event.preventDefault();
-        onCommit(trimmed);
+        onCommit(picked);
         return;
       }
       if (event.key === "Enter") {
@@ -328,7 +313,7 @@ function NewPropertyRow({
       onCancel();
       return;
     }
-    if (event.key === "ArrowDown" && !open && onExitDown) {
+    if (event.key === "ArrowDown" && !list.showing && onExitDown) {
       event.preventDefault();
       onExitDown();
       return;
@@ -344,12 +329,12 @@ function NewPropertyRow({
       <div className="flex min-w-0 items-center gap-1.5">
         <PropertyKindIcon kind="text" />
         <PropertySuggestionPopover
-          open={open}
-          onOpenChange={setOpen}
+          open={list.open}
+          onOpenChange={list.setOpen}
           items={filtered}
-          activeIndex={boundedIndex}
+          activeIndex={list.activeIndex}
           onSelect={(picked) => onCommit(picked)}
-          onHoverIndex={setActiveIndex}
+          onHoverIndex={list.setActiveIndex}
           listboxId={listboxId}
         >
           <input
@@ -358,24 +343,23 @@ function NewPropertyRow({
             value={value}
             readOnly={held}
             role="combobox"
-            aria-expanded={open && filtered.length > 0}
-            aria-controls={open && filtered.length > 0 ? listboxId : undefined}
+            aria-expanded={list.showing}
+            aria-controls={list.showing ? listboxId : undefined}
             aria-activedescendant={
-              open && filtered.length > 0 ? `${listboxId}-${boundedIndex}` : undefined
+              list.activeIndex >= 0 ? `${listboxId}-${list.activeIndex}` : undefined
             }
             aria-label={t`Property name`}
             aria-invalid={duplicate || undefined}
             placeholder={t`Property name`}
-            onFocus={() => setOpen(true)}
+            onFocus={() => list.setOpen(true)}
             onBlur={() => {
-              setOpen(false);
+              list.setOpen(false);
               if (!trimmed) onCancel();
               else if (!duplicate) onCommit(trimmed);
             }}
             onChange={(event) => {
               onChange(event.target.value);
-              setActiveIndex(0);
-              setOpen(true);
+              list.onQueryChange();
             }}
             onKeyDown={handleKeyDown}
             className={cn(
@@ -437,7 +421,9 @@ function PropertyRow({
   onRevealKey?: (key: string) => void;
   write: PropertiesWrite;
 }) {
-  const kind = inferPropertyKind(value);
+  // A text field keeps its control while the writer types, even once the text reads as a date.
+  const [typingText, setTypingText] = useState(false);
+  const kind = typingText && typeof value === "string" ? "text" : inferPropertyKind(value);
   const [unaddressable, setUnaddressable] = useState(false);
 
   const commitValue = (nextValue: JsonValue): boolean => {
@@ -559,6 +545,7 @@ function PropertyRow({
               held={held}
               inputRef={bindValueRef}
               write={write}
+              onTypingChange={setTypingText}
               onUnaddressable={setUnaddressable}
               onExitDown={onExitDown}
               onExitEscape={onExitEscape}
@@ -634,9 +621,8 @@ function PropertyKeyInput({
 }) {
   const [draft, setDraft] = useState(fieldKey);
   const [prevKey, setPrevKey] = useState(fieldKey);
-  const [open, setOpen] = useState(false);
-  const [activeIndex, setActiveIndex] = useState(0);
   const listboxId = useId();
+  const committedRef = useRef(false);
 
   if (prevKey !== fieldKey) {
     setPrevKey(fieldKey);
@@ -654,7 +640,7 @@ function PropertyKeyInput({
     () => filterSuggestions(keySuggestions, draft, existingKeys),
     [draft, existingKeys, keySuggestions],
   );
-  const boundedIndex = filtered.length > 0 ? Math.min(activeIndex, filtered.length - 1) : 0;
+  const list = useSuggestionList(filtered);
 
   const tryCommit = (candidate: string) => {
     const next = candidate.trim();
@@ -665,34 +651,23 @@ function PropertyKeyInput({
 
   const handleKeyDown = (event: KeyboardEvent<HTMLInputElement>) => {
     if (event.nativeEvent.isComposing) return;
-    if (open && filtered.length > 0) {
-      if (event.key === "ArrowDown") {
-        event.preventDefault();
-        setActiveIndex((current) => (current + 1) % filtered.length);
-        return;
-      }
-      if (event.key === "ArrowUp") {
-        event.preventDefault();
-        setActiveIndex((current) => (current - 1 + filtered.length) % filtered.length);
-        return;
-      }
-    }
+    if (list.moveHighlight(event)) return;
     if (event.key === "Enter") {
       event.preventDefault();
-      tryCommit(draft);
-      setOpen(false);
+      const picked = list.highlighted ?? draft;
+      setDraft(picked);
+      tryCommit(picked);
+      list.setOpen(false);
+      // The blur below would otherwise commit the stale draft a second time.
+      committedRef.current = true;
       event.currentTarget.blur();
       return;
     }
     if (event.key === "Escape") {
       event.preventDefault();
-      if (draft !== fieldKey) {
-        setDraft(fieldKey);
-        setOpen(false);
-      } else {
-        setOpen(false);
-        onExitEscape?.();
-      }
+      list.setOpen(false);
+      if (draft !== fieldKey) setDraft(fieldKey);
+      else onExitEscape?.();
       return;
     }
     if (event.key === "ArrowDown" && onExitDown) {
@@ -707,16 +682,16 @@ function PropertyKeyInput({
 
   return (
     <PropertySuggestionPopover
-      open={open}
-      onOpenChange={setOpen}
+      open={list.open}
+      onOpenChange={list.setOpen}
       items={filtered}
-      activeIndex={boundedIndex}
+      activeIndex={list.activeIndex}
       onSelect={(picked) => {
         setDraft(picked);
-        setOpen(false);
+        list.setOpen(false);
         tryCommit(picked);
       }}
-      onHoverIndex={setActiveIndex}
+      onHoverIndex={list.setActiveIndex}
       listboxId={listboxId}
     >
       <input
@@ -724,17 +699,23 @@ function PropertyKeyInput({
         type="text"
         value={draft}
         readOnly={held}
+        role="combobox"
+        aria-expanded={list.showing}
+        aria-controls={list.showing ? listboxId : undefined}
+        aria-activedescendant={
+          list.activeIndex >= 0 ? `${listboxId}-${list.activeIndex}` : undefined
+        }
         aria-label={t`Name of ${fieldKey}`}
         aria-invalid={isDuplicate || undefined}
-        onFocus={() => setOpen(true)}
+        onFocus={() => list.setOpen(true)}
         onBlur={() => {
-          setOpen(false);
-          tryCommit(draft);
+          list.setOpen(false);
+          if (committedRef.current) committedRef.current = false;
+          else tryCommit(draft);
         }}
         onChange={(event) => {
           setDraft(event.target.value);
-          setActiveIndex(0);
-          setOpen(true);
+          list.onQueryChange();
         }}
         onKeyDown={handleKeyDown}
         className={cn(KEY_INPUT_CLASS, isDuplicate && "border-warning-ink/70 text-warning-ink")}
@@ -751,6 +732,7 @@ function PropertyTextInput({
   held,
   inputRef,
   write,
+  onTypingChange,
   onUnaddressable,
   onExitDown,
   onExitEscape,
@@ -760,15 +742,17 @@ function PropertyTextInput({
   value: string | null;
   editable: boolean;
   held: boolean;
-  inputRef?: (el: HTMLInputElement | null) => void;
+  inputRef?: (el: HTMLTextAreaElement | null) => void;
   write: PropertiesWrite;
+  onTypingChange: (typing: boolean) => void;
   onUnaddressable: (unaddressable: boolean) => void;
   onExitDown?: () => void;
   onExitEscape?: () => void;
 }) {
   const stringValue = value ?? "";
-  const { ref, onKeyDown, ...handlers } = useSyncedTextField<
-    HTMLInputElement,
+  const startedEmptyRef = useRef(false);
+  const { ref, onKeyDown, onFocus, onBlur, ...handlers } = useSyncedTextField<
+    HTMLTextAreaElement,
     readonly PropertyEntry[],
     readonly PropertyChange[]
   >({
@@ -792,21 +776,56 @@ function PropertyTextInput({
     onUnaddressable,
   });
 
+  // A textarea, so a value with line breaks shows and edits them instead of losing them.
   return (
-    <input
+    <textarea
       {...handlers}
       ref={(el) => {
         ref.current = el;
         inputRef?.(el);
       }}
-      type="text"
+      rows={1}
       defaultValue={stringValue}
       placeholder={t`Empty`}
       aria-label={t`Value of ${fieldKey}`}
       readOnly={held}
       disabled={!editable}
+      onFocus={() => {
+        startedEmptyRef.current = stringValue === "";
+        onTypingChange(true);
+        onFocus();
+      }}
+      onBlur={() => {
+        if (startedEmptyRef.current && editable && !held) {
+          write(
+            (latest) => {
+              const current = latest.find(([key]) => key === fieldKey)?.[1];
+              const first = typeof current === "string" ? valueFromFirstText(current) : current;
+              return typeof first === "string" || first === undefined
+                ? []
+                : [{ kind: "set", path: [fieldKey], value: first }];
+            },
+            { discrete: false },
+          );
+        }
+        onTypingChange(false);
+        onBlur();
+      }}
       onKeyDown={(event) => {
-        if (event.key === "ArrowDown" && onExitDown) {
+        const el = event.currentTarget;
+        if (event.key === "Enter" && !event.shiftKey && !el.value.includes("\n")) {
+          // Shift+Enter starts a second line; plain Enter adds lines only once there are some.
+          if (!event.nativeEvent.isComposing) {
+            event.preventDefault();
+            el.blur();
+          }
+          return;
+        }
+        if (
+          event.key === "ArrowDown" &&
+          onExitDown &&
+          el.value.indexOf("\n", el.selectionEnd) === -1
+        ) {
           event.preventDefault();
           onExitDown();
           return;
@@ -818,7 +837,7 @@ function PropertyTextInput({
         }
         onKeyDown(event);
       }}
-      className={ROW_INPUT_CLASS}
+      className={cn(ROW_INPUT_CLASS, "block resize-none overflow-hidden")}
     />
   );
 }

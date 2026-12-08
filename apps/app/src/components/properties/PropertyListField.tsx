@@ -9,6 +9,7 @@ import {
   filterSuggestions,
   MobileSuggestionSheet,
   PropertySuggestionPopover,
+  useSuggestionList,
 } from "./PropertySuggestionPopover";
 
 export function PropertyListField({
@@ -35,8 +36,6 @@ export function PropertyListField({
   onExitEscape?: () => void;
 }) {
   const [draft, setDraft] = useState("");
-  const [open, setOpen] = useState(false);
-  const [activeIndex, setActiveIndex] = useState(0);
   const [sheetOpen, setSheetOpen] = useState(false);
   const [sheetQuery, setSheetQuery] = useState("");
   const localInputRef = useRef<HTMLInputElement | null>(null);
@@ -48,7 +47,7 @@ export function PropertyListField({
     () => filterSuggestions(suggestions, draft, existingSet),
     [draft, existingSet, suggestions],
   );
-  const boundedIndex = filtered.length > 0 ? Math.min(activeIndex, filtered.length - 1) : 0;
+  const list = useSuggestionList(filtered);
 
   const addItem = (raw: string) => {
     if (!editable || held) return;
@@ -56,13 +55,12 @@ export function PropertyListField({
     if (!trimmed) return;
     if (existingSet.has(trimmed)) {
       setDraft("");
-      setOpen(false);
+      list.setOpen(false);
       return;
     }
-    const ok = onCommit([...values, trimmed]);
-    if (ok) {
+    if (onCommit([...values, trimmed])) {
       setDraft("");
-      setActiveIndex(0);
+      list.setActiveIndex(-1);
     }
   };
 
@@ -73,34 +71,15 @@ export function PropertyListField({
 
   const handleKeyDown = (event: KeyboardEvent<HTMLInputElement>) => {
     if (event.nativeEvent.isComposing) return;
-    if (open && filtered.length > 0) {
-      if (event.key === "ArrowDown") {
-        event.preventDefault();
-        setActiveIndex((current) => (current + 1) % filtered.length);
-        return;
-      }
-      if (event.key === "ArrowUp") {
-        event.preventDefault();
-        setActiveIndex((current) => (current - 1 + filtered.length) % filtered.length);
-        return;
-      }
-      if (event.key === "Enter" && filtered[boundedIndex] && draft.trim() === "") {
-        event.preventDefault();
-        addItem(filtered[boundedIndex]);
-        return;
-      }
-      if (event.key === "Escape") {
-        event.preventDefault();
-        setOpen(false);
-        return;
-      }
+    if (list.moveHighlight(event)) return;
+    if (event.key === "Escape" && list.showing) {
+      event.preventDefault();
+      list.setOpen(false);
+      return;
     }
 
     if (event.key === "Enter" || event.key === ",") {
-      const candidate =
-        event.key === "Enter" && open && filtered.length > 0 && draft.trim().length > 0
-          ? (filtered.find((item) => item.toLowerCase() === draft.trim().toLowerCase()) ?? draft)
-          : draft;
+      const candidate = (event.key === "Enter" && list.highlighted) || draft;
       if (candidate.trim()) {
         event.preventDefault();
         addItem(candidate);
@@ -192,15 +171,15 @@ export function PropertyListField({
           </>
         ) : (
           <PropertySuggestionPopover
-            open={open}
-            onOpenChange={setOpen}
+            open={list.open}
+            onOpenChange={list.setOpen}
             items={filtered}
-            activeIndex={boundedIndex}
+            activeIndex={list.activeIndex}
             onSelect={(picked) => {
               addItem(picked);
               localInputRef.current?.focus();
             }}
-            onHoverIndex={setActiveIndex}
+            onHoverIndex={list.setActiveIndex}
             listboxId={listboxId}
           >
             <input
@@ -209,22 +188,21 @@ export function PropertyListField({
               value={draft}
               readOnly={held}
               role="combobox"
-              aria-expanded={open && filtered.length > 0}
-              aria-controls={open && filtered.length > 0 ? listboxId : undefined}
+              aria-expanded={list.showing}
+              aria-controls={list.showing ? listboxId : undefined}
               aria-activedescendant={
-                open && filtered.length > 0 ? `${listboxId}-${boundedIndex}` : undefined
+                list.activeIndex >= 0 ? `${listboxId}-${list.activeIndex}` : undefined
               }
               aria-label={t`Add item to ${fieldKey}`}
               placeholder={values.length === 0 ? t`Add item…` : ""}
-              onFocus={() => setOpen(true)}
+              onFocus={() => list.setOpen(true)}
               onBlur={() => {
                 if (draft.trim()) addItem(draft);
-                setOpen(false);
+                list.setOpen(false);
               }}
               onChange={(event) => {
                 setDraft(event.target.value);
-                setActiveIndex(0);
-                setOpen(true);
+                list.onQueryChange();
               }}
               onKeyDown={handleKeyDown}
               className={cn(
