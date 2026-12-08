@@ -140,8 +140,7 @@ projection; commands, clipboard and rings use the model selection. Never
 write a second native selection or call the private observer. Keep source,
 ESM/CJS and both declarations aligned. Recheck native selection readers and
 run the browser probes at dependency upgrades; replace the patch when upstream
-offers the hook. See [object input](../objects/.context/CONTEXT.md#typing) and
-the [upstream proposal](https://github.com/haowjy/meridian-flow-docs/blob/a9d5e8706fa7f459f3c79b102f00281e1be0b5f2/work/native-composition-restart/upstream-proposal.md).
+offers the hook. See [object input](../objects/.context/CONTEXT.md#typing).
 
 ### Pointer, keyboard, and drop policy
 

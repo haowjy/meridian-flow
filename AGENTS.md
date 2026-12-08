@@ -84,18 +84,10 @@ prices, or the `FLOW_` variables: that stays in `apps/server/server/lib/gateway/
 
 To try a gateway change here before it is published, follow [the package's AGENTS.md](https://github.com/haowjy/meridian-runtime/blob/main/AGENTS.md#trying-a-change-in-flow-before-it-is-published).
 
-**Diagrams and specs stay current.** The [architecture map](.context/system-architecture/README.md)
-draws the system, the code, the writer journeys and the import rules; each state
-machine is drawn beside its code, listed in
-[the index](.context/state-machines/index.md), and formalized protocols carry a Quint model beside
-their code (`*.spec.json`). A change that adds, removes or moves something
-the map names, changes a writer journey, or changes a machine's states or transitions updates
-its diagram and spec in the same commit. `pnpm atlas` starts the local viewer; `pnpm check:atlas`
-and `pnpm check:specs` (both run in `pnpm check`) check the map and spec fingerprints against the
-code. When a change touches a fingerprinted transition owner, review or update its Quint model,
-re-approve with `pnpm spec:approve <name>`, and add a `Spec <name>: <why it still holds>` line in
-the PR body's `## Verification` section. Engine fixes go to the atlas skill,
-then copy the engine into `tools/atlas/` unchanged.
+**Diagrams and specs stay current.** The [architecture map](.context/system-architecture/README.md),
+[state-machine index](.context/state-machines/index.md), and Quint models (`*.spec.json`) live
+beside the code and stay current with it in the same commit. `pnpm atlas` opens the viewer, and
+`pnpm check` tells you when a map, spec, or atlas copy is out of date.
 
 **Tooling.** `pnpm` and Biome, never npm. No raw colors outside
 `packages/design-tokens`.
@@ -159,8 +151,7 @@ the prober's browser run happen once on the integration branch, not per piece; h
 integration PR for the owner's go-ahead, hosted with `pnpm dev --tailscale` when there is UI to
 try.
 
-Before any merge into `main`, `pnpm check` (including `pnpm check:context` for guide references
-and Markdown links, and `pnpm check:specs` for formal spec fingerprints and Quint models) is green on the final commit, a reviewer (another model
+Before any merge into `main`, `pnpm check` is green on the final commit, a reviewer (another model
 or the owner) has approved it, the prober's browser run is done where "Debug with `./mf`" asks for
 one, the regressions the change could cause are exercised on the real system (`/testing`), and the
 PR body is reread against the final diff with evidence from that commit. Changes to the database,
@@ -168,9 +159,7 @@ to prompt text that DB tests pin, or to the boot path also run `pnpm test:db`, `
 and the relevant `pnpm smoke:*` command; `pnpm check` covers only the unit and DB tests related to
 the change (`CHECK_FULL=1 pnpm check` runs both full suites). Full CI runs as the release gate in
 `Deploy Staging` (`workflow_call`) before deploying and on manual dispatch when the full net is
-wanted on a branch. When a
-check is added, removed or renamed, update this paragraph and the PR template's Verification
-section in the same change.
+wanted on a branch.
 
 Open a draft PR as soon as a branch has its first commit, and update its body with each push,
 so anyone can see the work's state from the PR. Run `pnpm check` on the draft as you work and

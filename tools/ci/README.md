@@ -57,7 +57,11 @@ independent. Local incremental `.tsbuildinfo` files live under `node_modules/.ca
 
 `pnpm check:context` checks local Markdown links, including link definitions,
 images and heading fragments, in every tracked Markdown file except the import
-fixtures. It does not fetch external URLs.
+fixtures. It does not fetch external URLs, but it checks GitHub links into
+`haowjy/meridian-flow-docs`: links into `work/` or `archive/` always fail, and
+when a local docs checkout is present (`MERIDIAN_DOCS_DIR`, or
+`~/.meridian/git/haowjy-meridian-flow-docs`), `main` links under `kb/` must
+resolve to an existing path and heading anchor there.
 
 For backticked references in .context pages and AGENTS.md, it checks what the
 change removed since its merge base with `origin/main`. It flags a path that
