@@ -1,6 +1,15 @@
 import type { JsonValue } from "@meridian/contracts/threads";
 import { readFrontmatter } from "@meridian/markup/frontmatter";
-import YAML, { isMap, isScalar, isSeq, type Node, parseDocument, type YAMLMap } from "yaml";
+import YAML, {
+  type CST,
+  isMap,
+  isScalar,
+  isSeq,
+  type Node,
+  parseDocument,
+  type YAMLMap,
+  type YAMLSeq,
+} from "yaml";
 import { type TextSplice, textSplice } from "./text-splice";
 
 export type PropertyPath = readonly [string] | readonly [string, string];
@@ -49,11 +58,12 @@ export function spliceYamlBlock(
   { trailingNewline = true }: { trailingNewline?: boolean } = {},
 ): TextSplice[] | null {
   const doc = parseDocument(block, { keepSourceTokens: true });
-  if (doc.errors.length !== 0 || (doc.contents && (!isMap(doc.contents) || doc.contents.flow))) {
+  if (doc.errors.length !== 0 || (doc.contents && !isMap(doc.contents))) {
     return null;
   }
   const root: YAMLMap<Node, Node | null> | null = doc.contents;
   const replacements: TextSplice[] = [];
+  const crlf = /\r?\n/.exec(block)?.[0] === "\r\n";
 
   for (const change of [...changes].reverse()) {
     let splice: TextSplice | null = null;
@@ -65,7 +75,7 @@ export function spliceYamlBlock(
       let field = key;
       if (child !== undefined) {
         const node = pairOf(root, key)?.value;
-        if (!isMap<Node, Node | null>(node) || node.flow) return null;
+        if (!isMap<Node, Node | null>(node)) return null;
         map = node;
         field = child;
       }
@@ -79,7 +89,8 @@ export function spliceYamlBlock(
       );
     }
     if (splice) {
-      const trimmed = textSplice(block.slice(splice.from, splice.to), splice.insert);
+      const insert = crlf ? splice.insert.replace(/(?<!\r)\n/g, "\r\n") : splice.insert;
+      const trimmed = textSplice(block.slice(splice.from, splice.to), insert);
       if (trimmed.from === trimmed.to && trimmed.insert === "") continue;
       replacements.push({
         from: splice.from + trimmed.from,
@@ -199,7 +210,7 @@ function spliceRename(
   const pair = pairOf(map, fromKey);
   if (!pair?.key.range) return null;
   const [keyStart, keyEnd] = pair.key.range;
-  return { from: keyStart, to: keyEnd, insert: emit(toKey, 0) };
+  return { from: keyStart, to: keyEnd, insert: map?.flow ? emitFlow(toKey) : emit(toKey, 0) };
 }
 
 function splicePair(
@@ -212,7 +223,11 @@ function splicePair(
 ): TextSplice | null {
   const pair = pairOf(map, key);
   const indent = map?.srcToken?.type === "block-map" ? map.srcToken.indent : 0;
+  const flow = map?.srcToken?.type === "flow-collection" ? map.srcToken : undefined;
   if (!pair) {
+    if (value !== undefined && flow) {
+      return appendFlow(flow, `${emitFlow(key)}: ${emitFlow(value)}`);
+    }
     if (value === undefined) return null;
     const at = map?.range?.[1] ?? block.length;
     const encoded = emit(value, indent);
@@ -226,12 +241,17 @@ function splicePair(
 
   const keyStart = pair.key.range?.[0];
   const colon = pair.srcToken?.sep?.find(({ type }) => type === "map-value-ind");
-  if (keyStart === undefined || !colon) return null;
-  const at = colon.offset + 1;
+  if (keyStart === undefined) return null;
+  const at = colon ? colon.offset + 1 : (pair.key.range?.[1] ?? keyStart);
   const node = pair.value;
   const range = node?.srcToken ? node.range : undefined;
   const [start, valueEnd] = range ?? [at, at];
   if (value === undefined) {
+    if (flow && pair.srcToken) {
+      const explicitKey = pair.srcToken.start.find(({ type }) => type === "explicit-key-ind");
+      return removeFlow(block, flow, pair.srcToken, explicitKey?.offset ?? keyStart, valueEnd);
+    }
+    if (!colon) return null;
     const startOfLine = lineStart(block, keyStart);
     const end = lineEnd(block, Math.max(at, valueEnd - 1));
     if (
@@ -246,17 +266,20 @@ function splicePair(
     return { from: startOfLine, to: end, insert: "" };
   }
 
+  if (isSeq<Node>(node) && Array.isArray(value)) {
+    const itemSplice = spliceSequenceItem(block, node, value, emit);
+    if (itemSplice) return itemSplice;
+  }
   const end = Math.max(start, beforeNewline(block, valueEnd));
+  if (flow) {
+    const encoded = emitFlow(value);
+    return { from: start, to: end, insert: range ? encoded : `${colon ? "" : ":"} ${encoded}` };
+  }
+  if (!colon) return null;
   const leading = block.slice(at, start);
   const followingLine = lineStart(block, start) !== lineStart(block, at);
   const encoded =
-    isSeq(node) &&
-    node.flow &&
-    !block.slice(start, end).includes("\n") &&
-    Array.isArray(value) &&
-    value.every((item) => typeof item === "string")
-      ? `[${value.map((item) => emit(item, 0)).join(", ")}]`
-      : emit(value, indent);
+    isSeq(node) && node.flow && Array.isArray(value) ? emitFlow(value) : emit(value, indent);
 
   const token = node?.srcToken;
   const header = token?.type === "block-scalar" ? token.props[0] : undefined;
@@ -282,4 +305,99 @@ function splicePair(
   const lineTail = beforeNewline(block, lineEnd(block, end));
   const trailing = block.slice(end, lineTail);
   return { from: at, to: lineTail, insert: trailing + headerTail + encoded };
+}
+
+function emitFlow(value: JsonValue) {
+  if (typeof value === "string" && /[\r\n]/.test(value)) return emitYamlValue(value, 0);
+  // A value encoded on its own does not quote flow punctuation (e.g. the comma in a tag).
+  return YAML.stringify([value], {
+    ...YAML_OPTIONS,
+    collectionStyle: "flow",
+    flowCollectionPadding: false,
+  })
+    .trimEnd()
+    .slice(1, -1);
+}
+
+function appendFlow(flow: CST.FlowCollection, value: string): TextSplice {
+  const at = flow.end[0].offset;
+  const last = flow.items.at(-1);
+  const prefix =
+    last?.key || last?.value
+      ? ", "
+      : last?.start.some((token) => token.type === "comma")
+        ? " "
+        : "";
+  return { from: at, to: at, insert: prefix + value };
+}
+
+function removeFlow(
+  block: string,
+  flow: CST.FlowCollection,
+  item: CST.CollectionItem,
+  from: number,
+  to: number,
+): TextSplice {
+  const priorComma = item.start.find(({ type }) => type === "comma");
+  const nextComma = flow.items[flow.items.indexOf(item) + 1]?.start.find(
+    ({ type }) => type === "comma",
+  );
+  if (priorComma) {
+    // Keep the intervening trivia if it holds a comment on the previous item.
+    const lead = block.slice(priorComma.offset + 1, from);
+    return {
+      from: priorComma.offset,
+      to,
+      insert: lead.includes("#") ? lead : "",
+    };
+  }
+  if (nextComma) {
+    return { from, to: nextComma.offset + 1, insert: block.slice(to, nextComma.offset) };
+  }
+  return { from, to, insert: "" };
+}
+
+function spliceSequenceItem(
+  block: string,
+  sequence: YAMLSeq<Node>,
+  values: readonly JsonValue[],
+  emit: YamlValueEmitter,
+): TextSplice | null {
+  const token = sequence.srcToken;
+  if (!token || !sequence.range) return null;
+  // Arrays in the form are edited one chip at a time. Keep every retained item's source.
+  const matches = (index: number, value: JsonValue) => {
+    const item = sequence.items[index];
+    return isScalar(item) && Object.is(item.value, value);
+  };
+  const firstChange = values.findIndex((value, index) => !matches(index, value));
+  if (values.length === sequence.items.length + 1 && firstChange === sequence.items.length) {
+    const value = values[firstChange];
+    if (token.type === "flow-collection") return appendFlow(token, emitFlow(value));
+    if (token.type === "block-seq" && (value === null || typeof value !== "object")) {
+      const end = sequence.range[1];
+      const at = beforeNewline(block, end);
+      return {
+        from: at,
+        to: at,
+        insert: `\n${" ".repeat(token.indent)}- ${emit(value, token.indent)}`,
+      };
+    }
+  }
+  if (values.length + 1 !== sequence.items.length) return null;
+  const removed = firstChange === -1 ? values.length : firstChange;
+  if (!values.slice(removed).every((value, index) => matches(removed + index + 1, value))) {
+    return null;
+  }
+  const range = sequence.items[removed]?.range;
+  if (!range) return null;
+  if (token.type === "flow-collection") {
+    const item = token.items[removed];
+    return item ? removeFlow(block, token, item, range[0], range[1]) : null;
+  }
+  if (token.type === "block-seq" && values.length > 0) {
+    const indicator = token.items[removed]?.start.find(({ type }) => type === "seq-item-ind");
+    if (indicator) return { from: lineStart(block, indicator.offset), to: range[2], insert: "" };
+  }
+  return null;
 }
