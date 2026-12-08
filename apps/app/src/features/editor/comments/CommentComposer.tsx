@@ -1,13 +1,6 @@
 import { EditorContent } from "@tiptap/react";
 import { ArrowUp } from "lucide-react";
-import {
-  type KeyboardEvent,
-  type Ref,
-  useEffect,
-  useImperativeHandle,
-  useLayoutEffect,
-  useRef,
-} from "react";
+import { type KeyboardEvent, type Ref, useImperativeHandle, useLayoutEffect, useRef } from "react";
 import type {
   ComposerDraftChange,
   ComposerDraftSnapshot,
