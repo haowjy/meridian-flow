@@ -6,6 +6,13 @@ import { applyTextSplice, textSplice } from "./text-splice";
 const isApplePlatform = () =>
   typeof navigator !== "undefined" && /Mac|iPhone|iPad|iPod/i.test(navigator.platform);
 
+export function isEditorUndoKey(event: KeyboardEvent<HTMLElement>): boolean {
+  const key = event.key.toLowerCase();
+  const mod = (event.metaKey || event.ctrlKey) && !event.altKey;
+  if (mod && key === "z") return true;
+  return !isApplePlatform() && event.ctrlKey && !event.metaKey && !event.altKey && key === "y";
+}
+
 export function handleEditorUndoKeyDown(
   editor: Editor,
   event: KeyboardEvent<HTMLElement>,

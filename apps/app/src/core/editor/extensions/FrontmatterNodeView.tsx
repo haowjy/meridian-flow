@@ -13,6 +13,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useSpacePropertySuggestions } from "@/client/query/useSpacePropertySuggestions";
 import {
   PropertiesForm,
+  type PropertiesFormHandle,
   type PropertiesWrite,
   type PropertyEntry,
 } from "@/components/properties/PropertiesForm";
@@ -20,7 +21,7 @@ import { PropertiesReviewView } from "@/components/properties/PropertiesReviewVi
 import { endUndoStep } from "@/core/editor/editor-history";
 import { writeFrontmatterProperties } from "@/core/properties/yaml-write";
 import { cn } from "@/lib/utils";
-import { frontmatterUiKey } from "./frontmatter-ui";
+import { type FrontmatterUiAction, frontmatterUiKey } from "./frontmatter-ui";
 import { isVisibleReview, reviewChangesKey } from "./review-changes/ReviewChangesExtension";
 import { blockText, type ReviewParagraph } from "./review-changes/review-rows";
 
@@ -45,8 +46,8 @@ export function FrontmatterNodeView({ node, editor, getPos, extension }: NodeVie
         }
       }
       return {
-        openToken: ui?.openToken ?? 0,
-        addToken: ui?.addToken ?? 0,
+        uiToken: ui?.token ?? 0,
+        uiAction: ui?.action ?? null,
         inReview,
         reviewParagraph,
         isEditable: target.isEditable,
@@ -54,13 +55,28 @@ export function FrontmatterNodeView({ node, editor, getPos, extension }: NodeVie
     },
   });
 
-  const startAddingOnMount = node.textContent.trim() === "" && uiState.addToken > 0;
+  const startAddingOnMount = node.textContent.trim() === "" && uiState.uiAction === "add";
   const [open, setOpen] = useState(startAddingOnMount);
-  const [addRequested, setAddRequested] = useState(startAddingOnMount);
-  const [focusFirstToken, setFocusFirstToken] = useState(0);
-  const firstFocusRef = useRef<HTMLElement | null>(null);
-  const lastOpenTokenRef = useRef(uiState.openToken);
-  const lastAddTokenRef = useRef(uiState.addToken);
+  const lastTokenRef = useRef(uiState.uiToken);
+  const pendingActionRef = useRef<FrontmatterUiAction | null>(startAddingOnMount ? "add" : null);
+  const formHandleRef = useRef<PropertiesFormHandle | null>(null);
+
+  const runFormAction = useCallback((action: FrontmatterUiAction) => {
+    if (action === "add") formHandleRef.current?.startAdd();
+    else formHandleRef.current?.focusFirst();
+  }, []);
+
+  const bindFormRef = useCallback(
+    (handle: PropertiesFormHandle | null) => {
+      formHandleRef.current = handle;
+      if (handle && pendingActionRef.current) {
+        const action = pendingActionRef.current;
+        pendingActionRef.current = null;
+        queueMicrotask(() => runFormAction(action));
+      }
+    },
+    [runFormAction],
+  );
 
   const read = useMemo(() => readFrontmatter(node.textContent), [node.textContent]);
   const entries = useMemo<readonly PropertyEntry[]>(
@@ -79,26 +95,15 @@ export function FrontmatterNodeView({ node, editor, getPos, extension }: NodeVie
   const suggestions = useSpacePropertySuggestions(projectId, effectiveOpen && editable);
 
   useEffect(() => {
-    if (uiState.openToken !== lastOpenTokenRef.current) {
-      lastOpenTokenRef.current = uiState.openToken;
+    if (uiState.uiToken === lastTokenRef.current || !uiState.uiAction) return;
+    lastTokenRef.current = uiState.uiToken;
+    if (formHandleRef.current) {
+      runFormAction(uiState.uiAction);
+    } else {
+      pendingActionRef.current = uiState.uiAction;
       setOpen(true);
-      setFocusFirstToken((current) => current + 1);
     }
-  }, [uiState.openToken]);
-
-  useEffect(() => {
-    if (focusFirstToken > 0 && open) {
-      firstFocusRef.current?.focus();
-    }
-  }, [focusFirstToken, open]);
-
-  useEffect(() => {
-    if (uiState.addToken !== lastAddTokenRef.current) {
-      lastAddTokenRef.current = uiState.addToken;
-      setOpen(true);
-      setAddRequested(true);
-    }
-  }, [uiState.addToken]);
+  }, [runFormAction, uiState.uiAction, uiState.uiToken]);
 
   const writeProperties = useCallback<PropertiesWrite>(
     (build, { discrete = true } = {}) => {
@@ -119,8 +124,8 @@ export function FrontmatterNodeView({ node, editor, getPos, extension }: NodeVie
       if (splices.length === 0) return true;
       if (discrete) endUndoStep(editor.state);
       const tr = editor.state.tr;
-      // Last splice first, so each one's offsets still point into the unchanged text before it.
-      for (const { from, to, insert } of [...splices].sort((a, b) => b.from - a.from)) {
+      // spliceYamlBlock returns splices sorted descending, so earlier offsets stay valid.
+      for (const { from, to, insert } of splices) {
         tr.replaceWith(pos + 1 + from, pos + 1 + to, insert ? editor.schema.text(insert) : []);
       }
       editor.view.dispatch(tr);
@@ -216,10 +221,7 @@ export function FrontmatterNodeView({ node, editor, getPos, extension }: NodeVie
               editable={editable}
               allowRename={true}
               suggestions={suggestions}
-              consumeAddRequest={addRequested ? () => setAddRequested(false) : undefined}
-              firstFocusRef={(el) => {
-                firstFocusRef.current = el;
-              }}
+              formRef={bindFormRef}
               onCancelEmptyAdd={cancelEmptyAdd}
               onRemoveLast={removeBlock}
               onExitDown={focusBodyStart}

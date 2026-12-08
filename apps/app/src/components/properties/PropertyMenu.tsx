@@ -1,4 +1,5 @@
 import { t } from "@lingui/core/macro";
+import type { JsonValue } from "@meridian/contracts/threads";
 import { Check, ClipboardPaste, Copy, Scissors, Trash2 } from "lucide-react";
 import {
   DropdownMenu,
@@ -14,7 +15,12 @@ import {
   useMenuActionDispatch,
 } from "@/components/ui/dropdown-menu";
 import { IconButton } from "@/components/ui/icon-button";
-import type { PickableKind, PropertyKind } from "@/core/properties/property-kind";
+import {
+  convertPropertyValue,
+  inferPropertyKind,
+  type PickableKind,
+  type PropertyKind,
+} from "@/core/properties/property-kind";
 import { PROPERTY_KIND_ICONS, propertyIcon } from "./PropertyKindIcon";
 
 const KIND_ORDER: readonly PickableKind[] = [
@@ -45,6 +51,7 @@ function kindLabel(kind: PickableKind): string {
 
 export function PropertyMenu({
   fieldKey,
+  value,
   kind,
   held,
   onPickKind,
@@ -54,6 +61,7 @@ export function PropertyMenu({
   onRemove,
 }: {
   fieldKey: string;
+  value: JsonValue;
   kind: PropertyKind;
   held: boolean;
   onPickKind: (kind: PickableKind) => void;
@@ -64,6 +72,10 @@ export function PropertyMenu({
 }) {
   const { dispatch, onCloseAutoFocus } = useMenuActionDispatch();
   const Icon = propertyIcon(kind, fieldKey);
+  const availableKinds = KIND_ORDER.filter(
+    (option) =>
+      option === kind || inferPropertyKind(convertPropertyValue(value, option)) === option,
+  );
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
@@ -88,7 +100,7 @@ export function PropertyMenu({
                 if (next !== kind) dispatch(() => onPickKind(next as PickableKind));
               }}
             >
-              {KIND_ORDER.map((option) => {
+              {availableKinds.map((option) => {
                 const OptionIcon = PROPERTY_KIND_ICONS[option];
                 return (
                   <DropdownMenuRadioItem key={option} value={option}>
@@ -115,11 +127,7 @@ export function PropertyMenu({
           {t`Paste`}
         </DropdownMenuItem>
         <DropdownMenuSeparator />
-        <DropdownMenuItem
-          disabled={held}
-          data-variant="destructive"
-          onSelect={() => dispatch(onRemove)}
-        >
+        <DropdownMenuItem disabled={held} variant="destructive" onSelect={() => dispatch(onRemove)}>
           <Trash2 aria-hidden className="size-3.5" />
           {t`Remove`}
         </DropdownMenuItem>

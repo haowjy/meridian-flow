@@ -112,14 +112,11 @@ export const Frontmatter = TiptapNode.create<{ projectId?: string }>({
       new Plugin<FrontmatterUiState>({
         key: frontmatterUiKey,
         state: {
-          init: () => ({ openToken: 0, addToken: 0 }),
+          init: () => ({ token: 0, action: null }),
           apply(tr, prev) {
             const meta = tr.getMeta(frontmatterUiKey) as FrontmatterUiMeta | undefined;
             if (!meta) return prev;
-            if (meta.action === "add") {
-              return { openToken: prev.openToken, addToken: prev.addToken + 1 };
-            }
-            return { openToken: prev.openToken + 1, addToken: prev.addToken };
+            return { token: prev.token + 1, action: meta.action };
           },
         },
         appendTransaction(_transactions, _oldState, newState) {

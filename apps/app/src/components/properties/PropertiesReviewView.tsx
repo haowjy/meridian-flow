@@ -60,6 +60,20 @@ function formatIsoDate(value: string): string {
   }).format(new Date(Date.UTC(year, month - 1, day)));
 }
 
+function formatIsoDateTime(value: string): string {
+  const [datePart, timePart] = value.split("T");
+  const [year, month, day] = datePart.split("-").map(Number);
+  const [hour, minute, second = 0] = timePart.split(":").map(Number);
+  return new Intl.DateTimeFormat(i18n.locale, {
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+    hour: "2-digit",
+    minute: "2-digit",
+    timeZone: "UTC",
+  }).format(new Date(Date.UTC(year, month - 1, day, hour, minute, second)));
+}
+
 function ReadOnlyValue({ value, struck = false }: { value: JsonValue; struck?: boolean }) {
   const kind = inferPropertyKind(value);
   if (kind === "list" && isPrimitiveList(value)) {
@@ -108,13 +122,15 @@ function ReadOnlyValue({ value, struck = false }: { value: JsonValue; struck?: b
       ? t`Empty`
       : kind === "date" && typeof value === "string"
         ? formatIsoDate(value)
-        : String(value);
+        : kind === "datetime" && typeof value === "string"
+          ? formatIsoDateTime(value)
+          : String(value);
   return (
     <span
       className={cn(
         "text-xs break-words",
         value === null || value === "" ? "text-muted-foreground/70" : "text-foreground",
-        kind === "number" || kind === "date" ? "tabular-nums" : "",
+        kind === "number" || kind === "date" || kind === "datetime" ? "tabular-nums" : "",
         struck && "text-destructive/80 line-through",
       )}
     >

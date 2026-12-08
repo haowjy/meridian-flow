@@ -1,17 +1,12 @@
 import { t } from "@lingui/core/macro";
 import type { Editor } from "@tiptap/core";
 import { Plus } from "lucide-react";
-import { type KeyboardEvent, useCallback, useId, useMemo, useRef, useState } from "react";
+import { useCallback, useMemo, useRef, useState } from "react";
 import { Chip } from "@/components/ui/chip";
-import { handleEditorUndoKeyDown } from "@/core/properties/use-synced-text-field";
+import { isEditorUndoKey } from "@/core/properties/use-synced-text-field";
 import { usePhoneSheet } from "@/hooks/use-phone-shell";
 import { cn } from "@/lib/utils";
-import {
-  filterSuggestions,
-  MobileSuggestionSheet,
-  PropertySuggestionMenu,
-  useSuggestionList,
-} from "./PropertySuggestionPopover";
+import { MobileSuggestionSheet, PropertySuggestionInput } from "./PropertySuggestionPopover";
 
 export function PropertyListField({
   editor,
@@ -22,8 +17,6 @@ export function PropertyListField({
   held,
   inputRef,
   onCommit,
-  onExitDown,
-  onExitEscape,
 }: {
   editor: Editor;
   fieldKey: string;
@@ -33,39 +26,30 @@ export function PropertyListField({
   held: boolean;
   inputRef?: (el: HTMLInputElement | null) => void;
   onCommit: (next: (string | number | boolean)[]) => boolean;
-  onExitDown?: () => void;
-  onExitEscape?: () => void;
 }) {
   const [draft, setDraft] = useState("");
   const [sheetOpen, setSheetOpen] = useState(false);
   const [sheetQuery, setSheetQuery] = useState("");
-  const [inputEl, setInputEl] = useState<HTMLInputElement | null>(null);
   const localInputRef = useRef<HTMLInputElement | null>(null);
-  const listboxId = useId();
   const phoneSheet = usePhoneSheet();
   // Tags read as tags; any other list reads as plain words, as in Obsidian.
   const isTags = fieldKey === "tags";
 
   const existingSet = useMemo(() => new Set(values.map((item) => String(item))), [values]);
-  const filtered = useMemo(
-    () => filterSuggestions(suggestions, draft, existingSet),
-    [draft, existingSet, suggestions],
-  );
-  const list = useSuggestionList(filtered);
 
-  const addItem = (raw: string) => {
-    if (!editable || held) return;
+  const addItem = (raw: string): boolean => {
+    if (!editable || held) return false;
     const trimmed = raw.trim();
-    if (!trimmed) return;
+    if (!trimmed) return false;
     if (existingSet.has(trimmed)) {
       setDraft("");
-      list.setOpen(false);
-      return;
+      return true;
     }
     if (onCommit([...values, trimmed])) {
       setDraft("");
-      list.setActiveIndex(-1);
+      return true;
     }
+    return false;
   };
 
   const removeAt = (index: number) => {
@@ -73,53 +57,9 @@ export function PropertyListField({
     onCommit(values.filter((_, i) => i !== index));
   };
 
-  const handleKeyDown = (event: KeyboardEvent<HTMLInputElement>) => {
-    if (event.nativeEvent.isComposing) return;
-    if (list.moveHighlight(event)) return;
-    if (event.key === "Escape" && list.showing) {
-      event.preventDefault();
-      list.setOpen(false);
-      return;
-    }
-
-    if (event.key === "Enter" || event.key === ",") {
-      const candidate = (event.key === "Enter" && list.highlighted) || draft;
-      if (candidate.trim()) {
-        event.preventDefault();
-        addItem(candidate);
-        list.setOpen(false);
-        return;
-      }
-    }
-
-    if (event.key === "Backspace" && draft === "" && values.length > 0) {
-      event.preventDefault();
-      removeAt(values.length - 1);
-      return;
-    }
-
-    if (event.key === "ArrowDown" && onExitDown) {
-      event.preventDefault();
-      onExitDown();
-      return;
-    }
-
-    if (event.key === "Escape") {
-      event.preventDefault();
-      if (draft) setDraft("");
-      else onExitEscape?.();
-      return;
-    }
-
-    if (draft === "") {
-      handleEditorUndoKeyDown(editor, event, false);
-    }
-  };
-
   const bindRef = useCallback(
     (el: HTMLInputElement | null) => {
       localInputRef.current = el;
-      setInputEl(el);
       inputRef?.(el);
     },
     [inputRef],
@@ -177,48 +117,50 @@ export function PropertyListField({
             />
           </>
         ) : (
-          <>
-            <input
-              ref={bindRef}
-              type="text"
-              value={draft}
-              readOnly={held}
-              role="combobox"
-              aria-expanded={list.showing}
-              aria-label={t`Add item to ${fieldKey}`}
-              placeholder={values.length === 0 ? t`Add item…` : ""}
-              onFocus={() => list.setOpen(true)}
-              onClick={() => list.setOpen(true)}
-              onBlur={() => {
-                if (draft.trim()) addItem(draft);
-                list.setOpen(false);
-              }}
-              onChange={(event) => {
-                setDraft(event.target.value);
-                list.onQueryChange();
-              }}
-              onKeyDown={handleKeyDown}
-              className={cn(
-                "focus-ring h-6 min-w-16 flex-1 rounded-sm border border-transparent bg-transparent px-1.5 text-xs text-foreground placeholder:text-muted-foreground/60 hover:border-border-subtle focus:border-border focus:bg-card",
-              )}
-            />
-            <PropertySuggestionMenu
-              editor={editor}
-              typingElement={inputEl}
-              open={list.open}
-              onOpenChange={list.setOpen}
-              items={filtered}
-              activeIndex={list.activeIndex}
-              onSelect={(picked) => {
-                addItem(picked);
-                localInputRef.current?.focus();
-              }}
-              onHoverIndex={list.setActiveIndex}
-              listboxId={listboxId}
-              label={t`Suggestions for ${fieldKey}`}
-              side="top"
-            />
-          </>
+          <PropertySuggestionInput
+            editor={editor}
+            value={draft}
+            onChange={setDraft}
+            suggestions={suggestions}
+            exclude={existingSet}
+            listboxLabel={t`Suggestions for ${fieldKey}`}
+            inputRef={bindRef}
+            readOnly={held}
+            aria-label={t`Add item to ${fieldKey}`}
+            placeholder={values.length === 0 ? t`Add item…` : ""}
+            onSelect={(picked) => {
+              addItem(picked);
+              localInputRef.current?.focus();
+            }}
+            onBlur={() => {
+              if (draft.trim()) addItem(draft);
+            }}
+            onKeyDown={(event, { highlighted, close, resetHighlight }) => {
+              if (event.key === "Enter" || event.key === ",") {
+                const candidate = (event.key === "Enter" && highlighted) || draft;
+                if (candidate.trim()) {
+                  event.preventDefault();
+                  if (addItem(candidate)) resetHighlight();
+                  close();
+                  return;
+                }
+              }
+              if (event.key === "Backspace" && draft === "" && values.length > 0) {
+                event.preventDefault();
+                removeAt(values.length - 1);
+                return;
+              }
+              if (event.key === "Escape" && draft !== "") {
+                event.preventDefault();
+                setDraft("");
+                return;
+              }
+              if (draft !== "" && isEditorUndoKey(event)) {
+                event.stopPropagation();
+              }
+            }}
+            className="focus-ring h-6 min-w-16 flex-1 rounded-sm border border-transparent bg-transparent px-1.5 text-xs text-foreground placeholder:text-muted-foreground/60 hover:border-border-subtle focus:border-border focus:bg-card"
+          />
         )
       ) : null}
     </div>

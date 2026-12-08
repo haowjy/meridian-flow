@@ -1,7 +1,14 @@
 import { t } from "@lingui/core/macro";
 import type { Editor } from "@tiptap/core";
 import { Plus } from "lucide-react";
-import { type KeyboardEvent, useMemo, useState } from "react";
+import {
+  type InputHTMLAttributes,
+  type KeyboardEvent,
+  useCallback,
+  useId,
+  useMemo,
+  useState,
+} from "react";
 import { ListRow } from "@/components/ui/list-row";
 import { PhoneSheet } from "@/components/ui/phone-shell";
 import { Picker, PickerResults, PickerSearch } from "@/components/ui/picker";
@@ -42,65 +49,60 @@ export function filterSuggestions(
     : [...prefix, ...contains.slice(0, MAX_SUGGESTIONS - prefix.length)];
 }
 
-/**
- * Nothing is highlighted until the arrow keys move into the list, so Enter keeps the typed
- * text unless the writer picked a suggestion.
- */
-export function useSuggestionList(items: readonly string[], initiallyOpen = false) {
+export type SuggestionInputKeyState = {
+  highlighted: string | undefined;
+  showing: boolean;
+  close: () => void;
+  resetHighlight: () => void;
+};
+
+type BaseInputProps = Omit<
+  InputHTMLAttributes<HTMLInputElement>,
+  "type" | "value" | "onChange" | "onKeyDown" | "onSelect" | "role"
+>;
+
+export function PropertySuggestionInput({
+  editor,
+  value,
+  onChange,
+  suggestions,
+  exclude,
+  onSelect,
+  initiallyOpen = false,
+  listboxLabel,
+  inputRef,
+  onKeyDown,
+  onFocus,
+  onBlur,
+  onClick,
+  ...inputProps
+}: BaseInputProps & {
+  editor: Editor;
+  value: string;
+  onChange: (next: string) => void;
+  suggestions: readonly string[];
+  exclude?: ReadonlySet<string>;
+  onSelect: (picked: string) => void;
+  initiallyOpen?: boolean;
+  listboxLabel: string;
+  inputRef?: (el: HTMLInputElement | null) => void;
+  onKeyDown?: (event: KeyboardEvent<HTMLInputElement>, state: SuggestionInputKeyState) => void;
+}) {
+  const listboxId = useId();
+  const phoneSheet = usePhoneSheet();
+  const [inputEl, setInputEl] = useState<HTMLInputElement | null>(null);
   const [open, setOpen] = useState(initiallyOpen);
   const [activeIndex, setActiveIndex] = useState(-1);
-  const showing = open && items.length > 0;
-  const active = showing && activeIndex < items.length ? activeIndex : -1;
-  return {
-    open,
-    setOpen,
-    showing,
-    activeIndex: active,
-    setActiveIndex,
-    highlighted: active >= 0 ? items[active] : undefined,
-    onQueryChange: () => {
-      setActiveIndex(-1);
-      setOpen(true);
-    },
-    /** Moves the highlight on ArrowUp/ArrowDown while the list shows; true when it did. */
-    moveHighlight: (event: KeyboardEvent<HTMLElement>): boolean => {
-      if (!showing || (event.key !== "ArrowDown" && event.key !== "ArrowUp")) return false;
-      event.preventDefault();
-      const last = items.length - 1;
-      if (event.key === "ArrowDown") setActiveIndex(active >= last ? 0 : active + 1);
-      else setActiveIndex(active <= 0 ? last : active - 1);
-      return true;
-    },
-  };
-}
 
-export function PropertySuggestionMenu({
-  editor,
-  typingElement,
-  open,
-  onOpenChange,
-  items,
-  activeIndex,
-  onSelect,
-  onHoverIndex,
-  listboxId,
-  label,
-  side = "bottom",
-}: {
-  editor: Editor;
-  typingElement: HTMLElement | null;
-  open: boolean;
-  onOpenChange: (open: boolean) => void;
-  items: readonly string[];
-  activeIndex: number;
-  onSelect: (value: string) => void;
-  onHoverIndex: (index: number) => void;
-  listboxId: string;
-  label: string;
-  side?: "top" | "bottom";
-}) {
-  const phoneSheet = usePhoneSheet();
-  const showPopover = !phoneSheet && open && items.length > 0 && typingElement !== null;
+  const items = useMemo(
+    () => filterSuggestions(suggestions, value, exclude),
+    [exclude, suggestions, value],
+  );
+  const showing = !phoneSheet && open && items.length > 0;
+  // Nothing is highlighted until arrow keys move into the list, so Enter keeps typed text by default.
+  const active = showing && activeIndex < items.length ? activeIndex : -1;
+  const highlighted = active >= 0 ? items[active] : undefined;
+
   const rows = useMemo<readonly SuggestionMenuRow[]>(
     () =>
       items.map((item, index) => ({
@@ -110,26 +112,87 @@ export function PropertySuggestionMenu({
     [items],
   );
 
+  const bindRef = useCallback(
+    (el: HTMLInputElement | null) => {
+      setInputEl(el);
+      inputRef?.(el);
+    },
+    [inputRef],
+  );
+
+  const handleKeyDown = (event: KeyboardEvent<HTMLInputElement>) => {
+    if (event.nativeEvent.isComposing) return;
+    if (showing && (event.key === "ArrowDown" || event.key === "ArrowUp")) {
+      event.preventDefault();
+      event.stopPropagation();
+      const last = items.length - 1;
+      if (event.key === "ArrowDown") setActiveIndex(active >= last ? 0 : active + 1);
+      else setActiveIndex(active <= 0 ? last : active - 1);
+      return;
+    }
+    if (event.key === "Escape") {
+      setOpen(false);
+    }
+    onKeyDown?.(event, {
+      highlighted,
+      showing,
+      close: () => setOpen(false),
+      resetHighlight: () => setActiveIndex(-1),
+    });
+  };
+
   return (
-    <SuggestionMenu
-      editor={editor}
-      typingElement={typingElement}
-      id={listboxId}
-      open={showPopover}
-      label={label}
-      anchorRect={typingElement ? () => typingElement.getBoundingClientRect() : null}
-      rows={rows}
-      activeIndex={activeIndex}
-      onActivate={onHoverIndex}
-      onChoose={(index) => {
-        const picked = items[index];
-        if (picked !== undefined) onSelect(picked);
-      }}
-      onDismiss={() => onOpenChange(false)}
-      returnFocus={false}
-      side={side}
-      className="min-w-44 w-56 [&_.meridian-suggestion-menu]:max-h-40"
-    />
+    <>
+      <input
+        {...inputProps}
+        ref={bindRef}
+        type="text"
+        value={value}
+        role="combobox"
+        aria-expanded={showing}
+        onFocus={(event) => {
+          setOpen(true);
+          onFocus?.(event);
+        }}
+        onClick={(event) => {
+          setOpen(true);
+          onClick?.(event);
+        }}
+        onBlur={(event) => {
+          setOpen(false);
+          onBlur?.(event);
+        }}
+        onChange={(event) => {
+          setActiveIndex(-1);
+          setOpen(true);
+          onChange(event.target.value);
+        }}
+        onKeyDown={handleKeyDown}
+      />
+      <SuggestionMenu
+        editor={editor}
+        typingElement={inputEl}
+        id={listboxId}
+        open={showing && inputEl !== null}
+        label={listboxLabel}
+        anchorRect={inputEl ? () => inputEl.getBoundingClientRect() : null}
+        rows={rows}
+        activeIndex={active}
+        onActivate={setActiveIndex}
+        onChoose={(index) => {
+          const picked = items[index];
+          if (picked !== undefined) {
+            setOpen(false);
+            setActiveIndex(-1);
+            onSelect(picked);
+          }
+        }}
+        onDismiss={() => setOpen(false)}
+        returnFocus={false}
+        side="bottom"
+        className="min-w-44 w-56 [&_.meridian-suggestion-menu]:max-h-40"
+      />
+    </>
   );
 }
 
