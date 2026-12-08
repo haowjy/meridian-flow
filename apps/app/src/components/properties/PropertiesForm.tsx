@@ -235,7 +235,13 @@ export function PropertiesForm({
                 onRemoveLast();
                 return;
               }
-              write(() => [{ kind: "remove", path: [key] }], { discrete: true });
+              if (!write(() => [{ kind: "remove", path: [key] }], { discrete: true })) return;
+              // Focus sat in the removed row; keep it in the form so Undo and the keyboard still reach it.
+              const neighbor = (entries[index + 1] ?? entries[index - 1])?.[0];
+              requestAnimationFrame(() => {
+                const target = neighbor ? valueRefs.current.get(neighbor) : undefined;
+                (target ?? addButtonRef.current)?.focus();
+              });
             }}
             onPaste={pasteProperties}
             onRevealKey={onRevealKey}
