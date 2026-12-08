@@ -1,9 +1,5 @@
-import { hiddenEntry, parseToolAddress } from "@meridian/contracts/address";
 import type { CommentRange } from "@meridian/contracts/comments";
-import { sourcePathOf } from "@meridian/contracts/protocol";
 import type { Editor } from "@tiptap/core";
-import type { CreatableLinkScheme } from "@/core/editor/links";
-import { isCreatableLinkScheme } from "@/core/editor/links";
 
 export type CapturedCommentSelection = {
   range: CommentRange | undefined;
@@ -66,39 +62,6 @@ export function captureCommentSelection(
     startPoint && endPoint ? { from: startPoint, to: endPoint } : undefined;
 
   return { range, passage, anchorTop, from, to, top, left };
-}
-
-export type NoteFolderLocation = {
-  scheme: CreatableLinkScheme;
-  folderPath: string;
-};
-
-export function noteFolderForHolder(holderUri: string | null): NoteFolderLocation | null {
-  if (!holderUri) return null;
-  const parsed = parseToolAddress(holderUri);
-  const location = parsed && sourcePathOf(parsed);
-  if (!location || !isCreatableLinkScheme(location.scheme)) return null;
-  const segments = location.path.split("/").filter(Boolean);
-  segments.pop();
-  const parentFolder = segments.join("/");
-  return {
-    scheme: location.scheme,
-    folderPath:
-      parentFolder && !hiddenEntry(parentFolder) ? `${parentFolder}/.context` : ".context",
-  };
-}
-
-export function currentFolderForHolder(holderUri: string | null): NoteFolderLocation | null {
-  if (!holderUri) return null;
-  const parsed = parseToolAddress(holderUri);
-  const location = parsed && sourcePathOf(parsed);
-  if (!location || !isCreatableLinkScheme(location.scheme)) return null;
-  const segments = location.path.split("/").filter(Boolean);
-  segments.pop();
-  return {
-    scheme: location.scheme,
-    folderPath: segments.join("/"),
-  };
 }
 
 const WORD_CHAR = /[\p{L}\p{N}'’-]/u;

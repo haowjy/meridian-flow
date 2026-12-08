@@ -6,9 +6,9 @@ import {
   useState,
   useSyncExternalStore,
 } from "react";
-import { COMMENT_MARGIN_FIT_WIDTH, type CommentMarginState } from "../editor-column";
-import type { EditorViewMode } from "../surfaces/toolbar/DocumentToolbar";
+import { COMMENT_MARGIN_FIT_WIDTH } from "../editor-column";
 
+export type EditorViewMode = "writing" | "review" | "clean";
 export type RightColumnMode = "comments" | "references" | null;
 
 type MarginPreference = "open" | "folded" | null;
@@ -102,21 +102,8 @@ export function useCommentMarginState(
         ? null
         : rawRightColumnMode;
 
-  const frameMarginState: CommentMarginState =
-    rightColumnMode !== null
-      ? "open"
-      : hasOpenPassageComments && commentsVisible
-        ? "folded"
-        : "none";
-
-  const marginState: CommentMarginState =
-    rightColumnMode === "comments"
-      ? "open"
-      : rightColumnMode === "references"
-        ? "none"
-        : hasOpenPassageComments && commentsVisible
-          ? "folded"
-          : "none";
+  const rightColumnOpen = rightColumnMode !== null;
+  const commentsMarginOpen = rightColumnMode === "comments";
 
   const ensureCommentsVisible = useCallback(() => {
     setViewMode((current) => (current === "clean" ? "writing" : current));
@@ -183,11 +170,10 @@ export function useCommentMarginState(
     commentsVisible,
     ensureCommentsVisible,
     rightColumnMode,
-    frameMarginState,
-    marginState,
+    rightColumnOpen,
+    commentsMarginOpen,
     unfoldMargin,
     toggleMargin,
     toggleReferences,
-    foldRightColumn,
   };
 }

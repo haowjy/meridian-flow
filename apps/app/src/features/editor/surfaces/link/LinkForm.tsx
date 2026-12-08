@@ -48,20 +48,14 @@ import {
   normalizeLinkHref,
   resolveLinkDraft,
 } from "@/core/editor/links";
-import { draftTreeVersion, LIVE_VERSION } from "@/core/project-tree/tree-version";
 import type { TreeDirectory, TreeFile, TreeView } from "@/core/project-tree/tree-view";
 import { EditorPopover, useHeldAnchor } from "@/features/editor/chrome";
-import {
-  currentFolderForHolder,
-  noteFolderForHolder,
-} from "@/features/editor/comments/selection-range";
 import { useEditorScope } from "@/features/editor/editor-scope";
-import { useCreateLinkedDocument } from "@/features/links/use-create-linked-document";
-import { useOpenCreatedDocument } from "@/features/project/review-launch";
 import { schemeLabel } from "@/lib/context-area";
 import { cn } from "@/lib/utils";
 
-import { useEditorLinkDestination } from "./ProjectLinkRuntime";
+import { currentFolderForHolder, formatLocationLabel, noteFolderForHolder } from "./link-location";
+import { useCreateAndOpenDocument } from "./useCreateAndOpenDocument";
 import { useLinkResolution } from "./useLinkResolution";
 
 type InternalFilter = "all" | "notes" | "docs";
@@ -97,24 +91,12 @@ const DOMAIN_LIKE_URL = /^[a-z0-9-]+(?:\.[a-z0-9-]+)*\.[a-z]{2,}(?:[/?#].*)?$/i;
 
 function externalUrlCandidate(raw: string): string | null {
   const value = raw.trim();
-  if (!value || /\s/.test(value)) return null;
-  if (/\.mdx?(?:$|[?#])/i.test(value)) return null;
-
-  if (linkInputStepsAsideFromReferences(value)) {
-    const normalized = normalizeLinkHref(value);
-    if (!normalized) return null;
-    const classified = classifyLinkTarget(normalized);
-    return classified?.kind === "external" ? classified.url : null;
-  }
-
-  if (DOMAIN_LIKE_URL.test(value)) {
-    const normalized = normalizeLinkHref(value);
-    if (!normalized) return null;
-    const classified = classifyLinkTarget(normalized);
-    return classified?.kind === "external" ? classified.url : null;
-  }
-
-  return null;
+  if (!value || /\s/.test(value) || /\.mdx?(?:$|[?#])/i.test(value)) return null;
+  if (!linkInputStepsAsideFromReferences(value) && !DOMAIN_LIKE_URL.test(value)) return null;
+  const normalized = normalizeLinkHref(value);
+  if (!normalized) return null;
+  const classified = classifyLinkTarget(normalized);
+  return classified?.kind === "external" ? classified.url : null;
 }
 
 function collectVisibleFolders(tree: TreeView): TreeDirectory[] {
@@ -131,28 +113,6 @@ function collectVisibleFolders(tree: TreeView): TreeDirectory[] {
     }
   }
   return result;
-}
-
-function formatPickerSubtitle(
-  area: string | null,
-  path: string,
-  kind: "note" | "doc" | "folder",
-): string {
-  const slash = path.lastIndexOf("/");
-  const folder = slash > 0 ? path.slice(0, slash).replace(/^\/+/, "") : "";
-
-  if (kind === "note") {
-    const contextParent = folder.replace(/(^|\/)\.context(\/.*)?$/, "").replace(/^\/+|\/+$/g, "");
-    const host = [area, contextParent].filter(Boolean).join("/");
-    return host ? t`Note · ${host}` : t`Note`;
-  }
-
-  if (kind === "folder") {
-    const host = [area, folder].filter(Boolean).join("/");
-    return host || t`Folder`;
-  }
-
-  return [area, folder].filter(Boolean).join("/");
 }
 
 export function LinkForm({
@@ -205,10 +165,7 @@ function UnifiedLinkPicker({
   onClose: () => void;
 }) {
   const { projectId, draftId, holderUri } = useEditorScope();
-  const open = useEditorLinkDestination();
-  const openCreated = useOpenCreatedDocument(draftId);
-  const version = draftId ? draftTreeVersion(draftId) : LIVE_VERSION;
-  const { create, trees } = useCreateLinkedDocument(projectId, version);
+  const { create, openMade, trees, version } = useCreateAndOpenDocument(projectId, draftId);
   const allTrees = useProjectTrees(projectId ?? "", { version });
 
   const draftLinkRef = draft.identity ? linkKeyOfMark(draft.identity.attrs).ref : null;
@@ -289,7 +246,7 @@ function UnifiedLinkPicker({
           file,
           name: file.name,
           searchPath: [area, file.path].filter(Boolean).join("/"),
-          subtitle: formatPickerSubtitle(area, file.path, isNote ? "note" : "doc"),
+          subtitle: formatLocationLabel(area, file.path, isNote ? "note" : "doc"),
           isNote,
           isCurrent: Boolean(existingDocumentId && file.documentId === existingDocumentId),
         });
@@ -302,7 +259,7 @@ function UnifiedLinkPicker({
           folder,
           name: folder.name,
           searchPath: [area, folder.path].filter(Boolean).join("/"),
-          subtitle: formatPickerSubtitle(area, folder.path, "folder"),
+          subtitle: formatLocationLabel(area, folder.path, "folder"),
           isNote: false,
           isCurrent: Boolean(existingFolderId && folder.entryId === existingFolderId),
         });
@@ -376,6 +333,29 @@ function UnifiedLinkPicker({
   const clampedIndex =
     activeIndex < 0 ? -1 : items.length > 0 ? Math.min(activeIndex, items.length - 1) : -1;
 
+  const applyCommit = (
+    input: {
+      text: string;
+      href: string;
+      ref?: ReturnType<typeof documentRef> | ReturnType<typeof folderRef>;
+    },
+    afterCommit?: () => void,
+  ): boolean => {
+    const current = readDraft();
+    if (!current) {
+      setErrorMessage(t`Can't edit link`);
+      return false;
+    }
+    const result = commitLinkDraft(editor, current, input);
+    if (result !== "applied") {
+      setErrorMessage(result === "invalid" ? t`Invalid link` : t`Can't edit link`);
+      return false;
+    }
+    onClose();
+    afterCommit?.();
+    return true;
+  };
+
   const commitInternal = (
     ref: ReturnType<typeof documentRef> | ReturnType<typeof folderRef>,
     uri: string,
@@ -383,23 +363,14 @@ function UnifiedLinkPicker({
     fallbackLabel: string,
     afterCommit?: () => void,
   ) => {
-    const current = readDraft();
-    if (!current) {
-      setErrorMessage(t`Can't edit link`);
-      return;
-    }
-    const href = storedHref({ kind: targetKind, uri }, "");
-    const result = commitLinkDraft(editor, current, {
-      text: text.trim() || fallbackLabel,
-      href,
-      ref,
-    });
-    if (result !== "applied") {
-      setErrorMessage(result === "invalid" ? t`Invalid link` : t`Can't edit link`);
-      return;
-    }
-    onClose();
-    afterCommit?.();
+    applyCommit(
+      {
+        text: text.trim() || fallbackLabel,
+        href: storedHref({ kind: targetKind, uri }, ""),
+        ref,
+      },
+      afterCommit,
+    );
   };
 
   const pickEntry = (entry: CatalogEntry) => {
@@ -414,7 +385,8 @@ function UnifiedLinkPicker({
     const folder = kind === "note" ? noteFolder : docFolder;
     if (!folder || !readDraft()) return;
     const name = requestedName || (kind === "note" ? t`Untitled note` : t`Untitled document`);
-    const made = create({ ...folder, name });
+    const target = { ...folder, name };
+    const made = create(target);
     if (!made) {
       notifyFailure({
         key: kind === "note" ? "create-note" : "create-document",
@@ -423,40 +395,15 @@ function UnifiedLinkPicker({
       return;
     }
     const uri = sourceAddress(folder.scheme, made.path.replace(/^\/+/, "")).normalized;
-    commitInternal(documentRef(made.node), uri, "document", name, () => {
-      void openCreated(
-        {
-          documentId: made.node,
-          contextLocation: { scheme: folder.scheme, path: made.path },
-          documentName: name,
-        },
-        async () => {
-          await open({ documentId: made.node, focus: true });
-        },
-      );
-    });
+    commitInternal(documentRef(made.node), uri, "document", name, () => openMade(target, made));
   };
 
   const commitExternal = (url: string) => {
-    const current = readDraft();
-    if (!current) {
-      setErrorMessage(t`Can't edit link`);
-      return;
-    }
-    const result = commitLinkDraft(editor, current, {
-      text: text.trim() || url,
-      href: url,
-    });
-    if (result !== "applied") {
-      setErrorMessage(result === "invalid" ? t`Invalid link` : t`Can't edit link`);
-      return;
-    }
-    onClose();
+    applyCommit({ text: text.trim() || url, href: url });
   };
 
   const commitUnchangedExisting = () => {
-    const current = readDraft();
-    if (!current || !draft.href) {
+    if (!draft.href) {
       setErrorMessage(t`Can't edit link`);
       return;
     }
@@ -465,15 +412,7 @@ function UnifiedLinkPicker({
       setErrorMessage(t`Invalid link`);
       return;
     }
-    const result = commitLinkDraft(editor, current, {
-      text: text.trim() || draft.text,
-      href: normalized,
-    });
-    if (result !== "applied") {
-      setErrorMessage(result === "invalid" ? t`Invalid link` : t`Can't edit link`);
-      return;
-    }
-    onClose();
+    applyCommit({ text: text.trim() || draft.text, href: normalized });
   };
 
   const activateItem = (item: PickerItem) => {
@@ -519,17 +458,8 @@ function UnifiedLinkPicker({
     }
     const normalized = normalizeLinkHref(trimmed);
     if (normalized) {
-      const current = readDraft();
-      const result = current
-        ? commitLinkDraft(editor, current, {
-            text: text.trim() || trimmed,
-            href: normalized,
-          })
-        : "refused";
-      if (result === "applied") {
-        onClose();
-        return;
-      }
+      applyCommit({ text: text.trim() || trimmed, href: normalized });
+      return;
     }
     setErrorMessage(t`Invalid link`);
   };

@@ -1,10 +1,5 @@
 import { t } from "@lingui/core/macro";
-import {
-  classifyDocumentKind,
-  formatAddress,
-  parseToolAddress,
-  resolveHref,
-} from "@meridian/contracts/address";
+import { classifyDocumentKind } from "@meridian/contracts/address";
 import { useQuery } from "@tanstack/react-query";
 import type { Editor } from "@tiptap/core";
 import {
@@ -40,22 +35,17 @@ import {
   openLinkForm,
   removeLinkAt,
 } from "@/core/editor/links";
-import { draftTreeVersion, LIVE_VERSION } from "@/core/project-tree/tree-version";
 import { writeClipboardRichText, writeClipboardText } from "@/features/editor/clipboard";
 import { useEditorScope } from "@/features/editor/editor-scope";
-import {
-  linkCreationTarget,
-  useCreateLinkedDocument,
-} from "@/features/links/use-create-linked-document";
-import { useOpenCreatedDocument } from "@/features/project/review-launch";
 import { cn } from "@/lib/utils";
 
+import { resolveMissingLinkCreation } from "./link-location";
 import {
   formatPreviewProperties,
   parseFrontmatterProperties,
   parseMarkdownPreview,
 } from "./markdown-preview";
-import { useEditorLinkDestination } from "./ProjectLinkRuntime";
+import { useCreateAndOpenDocument } from "./useCreateAndOpenDocument";
 import { useLinkSurface } from "./useLinkSurface";
 
 export type LinkPreviewCardProps = {
@@ -88,10 +78,7 @@ export function LinkPreviewCard({
   const surface = useLinkSurface(editor);
   const chrome = getEditorChrome(editor);
   const { projectId, draftId, holderUri } = useEditorScope();
-  const open = useEditorLinkDestination();
-  const openCreated = useOpenCreatedDocument(draftId);
-  const version = draftId ? draftTreeVersion(draftId) : LIVE_VERSION;
-  const { create } = useCreateLinkedDocument(projectId, version);
+  const { createAndOpen, version } = useCreateAndOpenDocument(projectId, draftId);
   const allTrees = useProjectTrees(projectId ?? "", { version });
   const [copied, setCopied] = useState(false);
 
@@ -145,11 +132,7 @@ export function LinkPreviewCard({
   const properties =
     storedProperties.length > 0 ? storedProperties : parseFrontmatterProperties(readMarkdown, 4);
 
-  const baseAddress = holderUri ? parseToolAddress(holderUri) : null;
-  const resolvedMissing = isMissing ? resolveHref(href, baseAddress) : null;
-  const creation = isMissing
-    ? linkCreationTarget(resolvedMissing ? formatAddress(resolvedMissing) : null)
-    : null;
+  const creation = isMissing ? resolveMissingLinkCreation(href, holderUri) : null;
 
   const followable =
     canFollowLink(target, surface?.navigator ?? null) &&
@@ -192,19 +175,7 @@ export function LinkPreviewCard({
 
   const handleCreate = () => {
     if (!creation) return;
-    const made = create(creation);
-    if (!made) return;
-    onClose?.();
-    void openCreated(
-      {
-        documentId: made.node,
-        contextLocation: { scheme: creation.scheme, path: made.path },
-        documentName: creation.name,
-      },
-      async () => {
-        await open({ documentId: made.node, focus: true });
-      },
-    );
+    if (createAndOpen(creation)) onClose?.();
   };
 
   const KindIcon = isExternal

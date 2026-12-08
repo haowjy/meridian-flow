@@ -252,7 +252,7 @@ export function CommentCard({
       onMouseEnter={onMouseEnter}
       onMouseLeave={onMouseLeave}
       className={cn(
-        "@container/comment group/comment flex flex-col transition-colors",
+        "@container/comment flex flex-col transition-colors",
         !framed
           ? "gap-1.5"
           : cn(

@@ -1,5 +1,4 @@
 import { t } from "@lingui/core/macro";
-import { formatAddress, parseToolAddress, resolveHref } from "@meridian/contracts/address";
 import { useQuery } from "@tanstack/react-query";
 import type { Editor } from "@tiptap/core";
 import {
@@ -17,16 +16,11 @@ import { type RefObject, useLayoutEffect, useRef, useState } from "react";
 import { getProjectDocumentRead } from "@/client/api/projects-api";
 import { IconButton } from "@/components/ui/icon-button";
 import { followLinkFrom } from "@/core/editor/links";
-import { draftTreeVersion, LIVE_VERSION } from "@/core/project-tree/tree-version";
-import { commentColumnMetrics } from "@/features/editor/editor-column";
+import { measureRightColumn, type RightColumnGeometry } from "@/features/editor/editor-column";
 import { useEditorScope } from "@/features/editor/editor-scope";
+import { resolveMissingLinkCreation } from "@/features/editor/surfaces/link/link-location";
 import { parseMarkdownPreview } from "@/features/editor/surfaces/link/markdown-preview";
-import { useEditorLinkDestination } from "@/features/editor/surfaces/link/ProjectLinkRuntime";
-import {
-  linkCreationTarget,
-  useCreateLinkedDocument,
-} from "@/features/links/use-create-linked-document";
-import { useOpenCreatedDocument } from "@/features/project/review-launch";
+import { useCreateAndOpenDocument } from "@/features/editor/surfaces/link/useCreateAndOpenDocument";
 import { cn } from "@/lib/utils";
 
 import {
@@ -49,10 +43,7 @@ export function EditorReferencesPanel({
   counts: ChapterReferencesCounts;
 }) {
   const { projectId, draftId, holderUri } = useEditorScope();
-  const open = useEditorLinkDestination();
-  const openCreated = useOpenCreatedDocument(draftId);
-  const version = draftId ? draftTreeVersion(draftId) : LIVE_VERSION;
-  const { create } = useCreateLinkedDocument(projectId, version);
+  const { createAndOpen } = useCreateAndOpenDocument(projectId, draftId);
 
   const [filter, setFilter] = useState<ReferencesFilter>("all");
   const locateCycleRef = useRef<Map<string, number>>(new Map());
@@ -85,32 +76,15 @@ export function EditorReferencesPanel({
 
   const handleOpenRow = (item: ChapterReferenceItem) => {
     if (item.resolution?.state === "missing") {
-      const baseAddress = holderUri ? parseToolAddress(holderUri) : null;
-      const resolved = resolveHref(item.href, baseAddress);
-      const creation = linkCreationTarget(resolved ? formatAddress(resolved) : null);
-      if (creation) {
-        const made = create(creation);
-        if (made) {
-          void openCreated(
-            {
-              documentId: made.node,
-              contextLocation: { scheme: creation.scheme, path: made.path },
-              documentName: creation.name,
-            },
-            async () => {
-              await open({ documentId: made.node, focus: true });
-            },
-          );
-          return;
-        }
-      }
+      const creation = resolveMissingLinkCreation(item.href, holderUri);
+      if (creation && createAndOpen(creation)) return;
     }
     followLinkFrom(editor, { ref: item.ref, href: item.href });
   };
 
   const handleLocate = (item: ChapterReferenceItem) => {
     if (editor.isDestroyed) return;
-    const liveOccurrences = findReferenceOccurrences(editor, item);
+    const liveOccurrences = findReferenceOccurrences(editor, item.key);
     if (liveOccurrences.length === 0) return;
     const prev = locateCycleRef.current.get(item.key) ?? -1;
     const nextIndex = (prev + 1) % liveOccurrences.length;
@@ -135,19 +109,6 @@ export function EditorReferencesPanel({
 
   if (geometry.proseRight <= 0) return null;
 
-  const {
-    gap,
-    width: panelWidth,
-    rightPad,
-  } = commentColumnMetrics(geometry.containerWidth, geometry.gutterRight);
-  const panelLeft =
-    geometry.containerWidth > 0
-      ? Math.min(
-          geometry.gutterRight + gap,
-          Math.max(0, geometry.containerWidth - panelWidth - rightPad),
-        )
-      : geometry.gutterRight + gap;
-
   const filterChips: Array<{ id: ReferencesFilter; label: string; count: number }> = [
     { id: "all", label: t`All`, count: counts.all },
     { id: "notes", label: t`Notes`, count: counts.notes },
@@ -162,7 +123,7 @@ export function EditorReferencesPanel({
     <div className="pointer-events-none sticky top-0 z-20 h-0 overflow-visible">
       <aside
         aria-label={t`References in this chapter`}
-        style={{ left: panelLeft, width: panelWidth, height: "100cqh" }}
+        style={{ left: geometry.left, width: geometry.width, height: "100cqh" }}
         className="pointer-events-auto absolute top-0 flex flex-col pt-4 pb-12"
       >
         {/* Filter chips */}
@@ -297,9 +258,9 @@ function ReferencePanelCard({
         </button>
 
         <div className="flex shrink-0 items-center gap-1">
-          {item.occurrences.length > 1 ? (
+          {item.occurrenceCount > 1 ? (
             <span className="text-[11px] tabular-nums text-muted-foreground">
-              ×{item.occurrences.length}
+              ×{item.occurrenceCount}
             </span>
           ) : null}
           {item.kind === "missing" ? (
@@ -317,9 +278,7 @@ function ReferencePanelCard({
             size="xs"
             variant="ghost"
             label={
-              item.occurrences.length > 1
-                ? t`Locate next occurrence in chapter`
-                : t`Locate in chapter`
+              item.occurrenceCount > 1 ? t`Locate next occurrence in chapter` : t`Locate in chapter`
             }
             onClick={onLocate}
             className="text-muted-foreground/60 hover:text-foreground"
@@ -362,9 +321,10 @@ function InlineReferenceSnippet({
   const blocks = parseMarkdownPreview(query.data.content);
   if (blocks.length === 0) return null;
 
-  // Prefer the first prose/list line; fall back to the first heading if the doc only has headings.
-  const snippetParts = blocks.slice(0, 3).map((block) => block.text);
-  const snippet = snippetParts.join(" · ");
+  const snippet = blocks
+    .slice(0, 3)
+    .map((block) => block.text)
+    .join(" ");
   if (!snippet) return null;
 
   return (
@@ -375,7 +335,13 @@ function InlineReferenceSnippet({
 }
 
 function useRightColumnGeometry(editor: Editor, scrollRef: RefObject<HTMLDivElement | null>) {
-  const [geometry, setGeometry] = useState({ containerWidth: 0, proseRight: 0, gutterRight: 0 });
+  const [geometry, setGeometry] = useState<RightColumnGeometry>({
+    containerWidth: 0,
+    proseRight: 0,
+    gutterRight: 0,
+    left: 0,
+    width: 0,
+  });
 
   useLayoutEffect(() => {
     const scroll = scrollRef.current;
@@ -384,20 +350,15 @@ function useRightColumnGeometry(editor: Editor, scrollRef: RefObject<HTMLDivElem
     let frame = 0;
 
     const measure = () => {
-      const scrollRect = scroll.getBoundingClientRect();
-      const x = scroll.scrollLeft - scrollRect.left;
-      const proseRight = prose.getBoundingClientRect().right + x;
-      let gutterRight = proseRight;
-      for (const control of prose.querySelectorAll(".meridian-review-pair")) {
-        gutterRight = Math.max(gutterRight, control.getBoundingClientRect().right + x);
-      }
-      const containerWidth = scroll.clientWidth;
+      const next = measureRightColumn(scroll, prose);
       setGeometry((prev) =>
-        prev.containerWidth === containerWidth &&
-        prev.proseRight === proseRight &&
-        prev.gutterRight === gutterRight
+        prev.containerWidth === next.containerWidth &&
+        prev.proseRight === next.proseRight &&
+        prev.gutterRight === next.gutterRight &&
+        prev.left === next.left &&
+        prev.width === next.width
           ? prev
-          : { containerWidth, proseRight, gutterRight },
+          : next,
       );
     };
 

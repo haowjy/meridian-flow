@@ -51,6 +51,7 @@ import {
   EditorMenuSubContent,
   EditorMenuSubTrigger,
 } from "@/features/editor/chrome";
+import type { EditorViewMode } from "@/features/editor/comments/useCommentMarginState";
 import { cn } from "@/lib/utils";
 import { BlockTypeMenuItem, HEADING_ICONS } from "./BlockTypeMenuItem";
 import { ToolbarButton, ToolbarControlTooltip, toolbarControlClass } from "./ToolbarButton";
@@ -72,8 +73,6 @@ import {
   undoDocument,
 } from "./toolbar-commands";
 import { blockedReasonMessage, toolbarControlLabel } from "./toolbar-copy";
-
-export type EditorViewMode = "writing" | "review" | "clean";
 
 export type DocumentToolbarProps = {
   editor: Editor | null;

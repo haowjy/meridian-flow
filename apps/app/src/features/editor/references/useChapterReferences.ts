@@ -35,7 +35,7 @@ export type ChapterReferenceItem = {
   title: string;
   subtitle: string | null;
   documentId: string | null;
-  occurrences: readonly ChapterReferenceOccurrence[];
+  occurrenceCount: number;
 };
 
 export type ChapterReferencesCounts = {
@@ -153,9 +153,15 @@ function externalHostSubtitle(url: string): string | null {
   }
 }
 
+function canonicalReferenceKey(rawKey: string, resolution: LinkResolutionEntry | null): string {
+  if (resolution?.state === "document") return `doc:${resolution.document.documentId}`;
+  if (resolution?.state === "folder") return `folder:${resolution.folder.folderId}`;
+  return rawKey;
+}
+
 export function findReferenceOccurrences(
   editor: Editor,
-  item: Pick<ChapterReferenceItem, "key" | "href" | "ref" | "documentId">,
+  canonicalKey: string,
 ): readonly LinkRange[] {
   if (editor.isDestroyed) return [];
   const cache = getLinkAnswerCache(editor);
@@ -163,13 +169,7 @@ export function findReferenceOccurrences(
   const matches: LinkRange[] = [];
   for (const raw of grouped) {
     const resolution = cache?.read({ ref: raw.ref, href: raw.href }) ?? null;
-    const canonicalKey =
-      resolution?.state === "document"
-        ? `doc:${resolution.document.documentId}`
-        : resolution?.state === "folder"
-          ? `folder:${resolution.folder.folderId}`
-          : raw.key;
-    if (canonicalKey === item.key) {
+    if (canonicalReferenceKey(raw.key, resolution) === canonicalKey) {
       matches.push(...raw.occurrences);
     }
   }
@@ -242,18 +242,11 @@ export function useChapterReferences(
 
     for (const item of rawLinks) {
       const resolution = cache?.read({ ref: item.ref, href: item.href }) ?? null;
-      const canonicalKey =
-        resolution?.state === "document"
-          ? `doc:${resolution.document.documentId}`
-          : resolution?.state === "folder"
-            ? `folder:${resolution.folder.folderId}`
-            : item.key;
+      const canonicalKey = canonicalReferenceKey(item.key, resolution);
 
       const existing = byTarget.get(canonicalKey);
       if (existing) {
-        existing.occurrences = [...existing.occurrences, ...item.occurrences].sort(
-          (a, b) => a.from - b.from,
-        );
+        existing.occurrenceCount += item.occurrences.length;
         continue;
       }
 
@@ -300,7 +293,7 @@ export function useChapterReferences(
         title,
         subtitle,
         documentId: isDocument ? resolution.document.documentId : null,
-        occurrences: item.occurrences,
+        occurrenceCount: item.occurrences.length,
       };
       byTarget.set(canonicalKey, entry);
       links.push(entry);

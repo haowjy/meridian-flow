@@ -45,12 +45,8 @@ export function EditorCommentsBar({
   const referencesTooltip = referencesActive ? t`Fold references` : t`Show references`;
 
   const handleCommentsClick = () => {
-    if (hasPassageComments) {
-      onToggleComments();
-    } else {
-      onToggleComments();
-      onJumpToChapterComments();
-    }
+    onToggleComments();
+    if (!hasPassageComments) onJumpToChapterComments();
   };
 
   return (

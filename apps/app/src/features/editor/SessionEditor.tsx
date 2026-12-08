@@ -58,12 +58,7 @@ import {
 } from "./document-state-slot";
 import { EditorChromeHost } from "./EditorChromeHost";
 import { EditorSurfaceFrame } from "./EditorSurfaceFrame";
-import {
-  type CommentMarginState,
-  editorColumnChrome,
-  editorColumnFill,
-  editorProseClass,
-} from "./editor-column";
+import { editorColumnChrome, editorColumnFill, editorProseClass } from "./editor-column";
 import { type EditorScope, EditorScopeProvider } from "./editor-scope";
 import { claimEditorFocus, joinMain } from "./focus-on-open";
 import { InTrashStatus } from "./InTrashStatus";
@@ -498,7 +493,7 @@ function ActiveSessionEditorView({
           <EditorCanvas
             editor={editor}
             active={active}
-            commentMargin={editorComments.frameMarginState}
+            commentMargin={editorComments.rightColumnOpen}
             hasChapterComments={editorComments.hasChapterCommentsSection && showCommentsInProse}
             notices={
               <>
@@ -575,7 +570,7 @@ function ActiveSessionEditorView({
                   scope={editorComments.scope}
                   onDeleted={editorComments.setDeleted}
                   comments={editorComments.comments}
-                  marginState={editorComments.marginState}
+                  marginOpen={editorComments.commentsMarginOpen}
                   onUnfoldMargin={editorComments.unfoldMargin}
                   canComment={editorComments.canComment}
                   composer={editorComments.composer}
@@ -646,7 +641,7 @@ export function PendingEditorShell({
 function EditorCanvas({
   editor,
   active,
-  commentMargin = "none",
+  commentMargin = false,
   hasChapterComments = false,
   notices,
   lead,
@@ -660,7 +655,7 @@ function EditorCanvas({
 }: {
   editor: Editor | null;
   active: boolean;
-  commentMargin?: CommentMarginState;
+  commentMargin?: boolean;
   hasChapterComments?: boolean;
   notices?: ReactNode;
   lead?: ReactNode;

@@ -16,7 +16,6 @@ import { CommentComposer } from "@/components/comments/CommentComposer";
 import { getCommentDisplay, innermostCommentAt } from "@/core/editor/comments";
 import { cn } from "@/lib/utils";
 import { useChromeLayer } from "../chrome";
-import { type CommentMarginState, commentColumnMetrics } from "../editor-column";
 import { CommentThreadCard } from "./CommentThreadCard";
 import { type NewCommentDraft, updateNewCommentDraftBody } from "./comment-drafts";
 import type { CapturedCommentSelection } from "./selection-range";
@@ -36,7 +35,7 @@ type EditorCommentsLayerProps = {
   scope: CommentScope;
   onDeleted: (receipt: RemoveCommentResult) => void;
   comments: readonly WritingCommentThread[];
-  marginState: CommentMarginState;
+  marginOpen: boolean;
   onUnfoldMargin: () => void;
   canComment: boolean;
   composer: NewCommentDraft | null;
@@ -49,7 +48,7 @@ export function EditorCommentsLayer({
   scope,
   onDeleted,
   comments,
-  marginState,
+  marginOpen,
   onUnfoldMargin,
   canComment,
   composer,
@@ -69,11 +68,14 @@ export function EditorCommentsLayer({
   const [cardHeights, setCardHeights] = useState<Record<string, number>>({});
   const layerRef = useRef<HTMLElement>(null);
   const pendingScrollIdRef = useRef<string | null>(null);
-  const { containerWidth, proseRight, gutterRight, anchors } = useCommentAnchors(
-    editor,
-    scrollRef,
-    marginState,
-  );
+  const {
+    containerWidth,
+    proseRight,
+    gutterRight,
+    left: marginLeft,
+    width: cardWidth,
+    anchors,
+  } = useCommentAnchors(editor, scrollRef, marginOpen);
 
   const commentById = useMemo(
     () => new Map(comments.map((item) => [item.commentDocumentId, item])),
@@ -88,13 +90,13 @@ export function EditorCommentsLayer({
     return display?.registerClickHandler((commentId) => {
       if (commentById.get(commentId)?.status !== "open") return;
       display.setActiveCommentId(commentId);
-      if (marginState === "open") {
+      if (marginOpen) {
         layerRef.current
           ?.querySelector(`[data-margin-comment="${CSS.escape(commentId)}"]`)
           ?.scrollIntoView({ block: "nearest", inline: "nearest", behavior: "smooth" });
       }
     });
-  }, [display, commentById, marginState]);
+  }, [display, commentById, marginOpen]);
 
   useEffect(() => {
     if (!display) return;
@@ -153,7 +155,7 @@ export function EditorCommentsLayer({
     [marginAnchors, composerCoords],
   );
 
-  const showOpenMargin = marginState === "open" && proseRight > 0;
+  const showOpenMargin = marginOpen && proseRight > 0;
 
   // Scroll a newly opened card into view once the open margin renders it.
   useEffect(() => {
@@ -192,16 +194,6 @@ export function EditorCommentsLayer({
     }
     return () => observer.disconnect();
   }, [showOpenMargin, marginCardIds]);
-
-  const {
-    gap: columnGap,
-    width: cardWidth,
-    rightPad,
-  } = commentColumnMetrics(containerWidth, gutterRight);
-  const marginLeft =
-    containerWidth > 0
-      ? Math.min(gutterRight + columnGap, Math.max(0, containerWidth - cardWidth - rightPad))
-      : gutterRight + columnGap;
 
   let nextTop = 16;
   let composerTop = 0;
