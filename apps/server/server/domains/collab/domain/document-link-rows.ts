@@ -33,6 +33,7 @@ export function deriveDocumentLinkRows(input: {
     const existing = rows.get(row.linkKey);
     if (existing) {
       existing.occurrences++;
+      existing.address ??= row.address;
       if (row.first) existing.first = true;
     } else {
       rows.set(row.linkKey, row);
@@ -61,12 +62,12 @@ function rowFor(
     return written.kind === "contextual" ? row(occurrence.href, null, null, null, first) : null;
   }
   const ref = parseLinkRef(occurrence.ref);
-  if (!ref || written.kind !== "internal") return null;
-  if (ref.kind === "folder") return null;
+  if (!ref || ref.kind === "folder") return null;
+  const address = written.kind === "internal" ? written.uri : null;
   if (ref.kind === "doc")
-    return row(`doc:${ref.documentId}`, ref.documentId as DocumentId, null, written.uri, first);
+    return row(`doc:${ref.documentId}`, ref.documentId as DocumentId, null, address, first);
   const suffix = ref.targetDocumentId ? `:${ref.targetDocumentId}` : "";
-  return row(`ahead:${ref.aheadId}${suffix}`, null, ref.aheadId, written.uri, first);
+  return row(`ahead:${ref.aheadId}${suffix}`, null, ref.aheadId, address, first);
 }
 
 function row(

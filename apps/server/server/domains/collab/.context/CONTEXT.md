@@ -68,13 +68,14 @@ under one freshness rule: **content-fresh** (a cut exists, `cut_content_seq` mat
 `content_seq`, and `extractor_version` is current), plus no `document_forks` row in the
 selected Draft. Folder moves do not invalidate `BlockText` readers (`grepTexts`,
 `wordCounts`, `commentSummaries`), while `staleForSweep` still checks `cut_location_version`
-so the sweep refreshes stored addresses. Derivation emits link rows even when `holderUri`
-is null (trashed in Live) so a Live-trashed comment kept in a Draft keeps its `first` row,
-while skipping ahead registration on addressless cuts and excluding trashed sources from
-ahead recovery. Derived rows are a certified Live copy, never authority: callers still
-enforce view visibility and `FileAccess`. Derivation and room-copy grep share the block
-projection so their matches agree. Front matter stays searchable as raw YAML but does not
-count as prose. Code text uses the same single-block binding as the editor and model.
+so the sweep refreshes stored addresses. A valid stored `doc:` or `ahead:` ref keeps its link
+row even when the href no longer resolves. That keeps a comment on its chapter after a
+move or when the comment is trashed in Live but survives in a Draft. Ahead registration
+still needs a usable address and a source outside Trash. Derived rows are a certified Live
+copy, never authority: callers still enforce view visibility and `FileAccess`. Derivation
+and room-copy grep share the block projection so their matches agree. Front matter stays
+searchable as raw YAML but does not count as prose. Code text uses the same single-block
+binding as the editor and model.
 
 ## Links
 

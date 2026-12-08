@@ -99,7 +99,7 @@ async function deriveDocument(
       const version = encodeRoomVersion(cut.doc.docs.version());
       const outputs = await deriveDocumentOutputs(cut, input.readCut);
       if (await input.store.certify(cut, outputs, at)) {
-        if (cut.holderUri !== null && outputs.links.some((row) => row.aheadId))
+        if (cut.holderUri !== null && outputs.links.some((row) => row.aheadId && row.address))
           await input.store.registerAheads(documentId);
         return { status: "derived", version };
       }
