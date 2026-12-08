@@ -160,7 +160,7 @@ export function PropertiesForm({
   };
 
   return (
-    <div className="flex flex-col gap-0.5">
+    <div className="@container/properties flex flex-col gap-0.5">
       {entries.map(([key, value], index) => {
         const isFirst = index === 0;
         const isLast = index === entries.length - 1 && !adding;
@@ -324,7 +324,7 @@ function NewPropertyRow({
   return (
     <div
       data-property-new-row
-      className="grid min-h-8 grid-cols-[minmax(7.5rem,11rem)_minmax(0,1fr)_auto] items-center gap-1.5 py-0.5 max-sm:grid-cols-[minmax(0,1fr)_auto]"
+      className="grid min-h-8 grid-cols-[minmax(7.5rem,11rem)_minmax(0,1fr)_auto] items-center gap-1.5 py-0.5 @max-sm/properties:grid-cols-[minmax(0,1fr)_auto]"
     >
       <div className="flex min-w-0 items-center gap-1.5">
         <PropertyKindIcon kind="text" />
@@ -370,7 +370,7 @@ function NewPropertyRow({
           />
         </PropertySuggestionPopover>
       </div>
-      <span className="px-1.5 text-xs text-muted-foreground/60 max-sm:hidden">
+      <span className="px-1.5 text-xs text-muted-foreground/60 @max-sm/properties:hidden">
         {duplicate ? <Trans>Already used</Trans> : null}
       </span>
       <button
@@ -446,7 +446,7 @@ function PropertyRow({
 
   return (
     <div data-property-row={fieldKey} data-extra-field={fieldKey}>
-      <div className="group grid min-h-8 grid-cols-[minmax(7.5rem,11rem)_minmax(0,1fr)_auto] items-center gap-1.5 py-0.5 max-sm:grid-cols-[minmax(0,1fr)_auto]">
+      <div className="group grid min-h-8 grid-cols-[minmax(7.5rem,11rem)_minmax(0,1fr)_auto] items-center gap-1.5 py-0.5 @max-sm/properties:grid-cols-[minmax(0,1fr)_auto]">
         <div className="flex min-w-0 items-center gap-1.5">
           <PropertyKindIcon kind={kind} />
           {editable && allowRename && kind !== "complex" ? (
@@ -476,7 +476,7 @@ function PropertyRow({
           )}
         </div>
 
-        <div className="min-w-0 max-sm:col-span-2 max-sm:pl-5">
+        <div className="min-w-0 @max-sm/properties:col-span-2 @max-sm/properties:pl-5">
           {kind === "boolean" && typeof value === "boolean" ? (
             <div className="flex items-center px-1.5 py-0.5">
               <Switch
@@ -574,7 +574,7 @@ function PropertyRow({
             disabled={held}
             aria-label={t`Remove ${fieldKey}`}
             onClick={onRemove}
-            className="focus-ring grid size-6 place-items-center rounded-md text-muted-foreground opacity-0 transition-opacity hover:bg-ink-fill hover:text-foreground focus-visible:opacity-100 group-hover:opacity-100 group-focus-within:opacity-100 disabled:cursor-not-allowed disabled:opacity-30 max-md:size-10 max-md:opacity-100 coarse:size-10 coarse:opacity-100 max-sm:col-start-2 max-sm:row-start-1"
+            className="focus-ring grid size-6 place-items-center rounded-md text-muted-foreground opacity-0 transition-opacity hover:bg-ink-fill hover:text-foreground focus-visible:opacity-100 group-hover:opacity-100 group-focus-within:opacity-100 disabled:cursor-not-allowed disabled:opacity-30 max-md:size-10 max-md:opacity-100 coarse:size-10 coarse:opacity-100 @max-sm/properties:col-start-2 @max-sm/properties:row-start-1"
           >
             <X aria-hidden className="size-3.5" />
           </button>
