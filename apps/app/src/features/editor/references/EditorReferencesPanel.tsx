@@ -137,6 +137,9 @@ export function EditorReferencesPanel({
   };
 
   const handleLocate = (item: ChapterReferenceItem) => {
+    cancelClose();
+    pointerInCardRef.current = false;
+    setHovered(null);
     if (editor.isDestroyed || item.occurrences.length === 0) return;
     const prev = locateCycleRef.current.get(item.key) ?? -1;
     const nextIndex = (prev + 1) % item.occurrences.length;
@@ -300,9 +303,8 @@ export function EditorReferencesPanel({
               visible
               style={{
                 position: "fixed",
-                left:
-                  cardPosition?.left ?? Math.max(VIEWPORT_MARGIN_PX, hovered.anchorRect.left - 312),
-                top: cardPosition?.top ?? hovered.anchorRect.top,
+                left: cardPosition?.left ?? hovered.anchorRect.left,
+                top: cardPosition?.top ?? hovered.anchorRect.bottom + CARD_GAP_PX,
               }}
               onPointerEnter={() => {
                 pointerInCardRef.current = true;
@@ -482,18 +484,15 @@ function useBesideRowPosition(
       const box = card.getBoundingClientRect();
       const vw = window.innerWidth;
       const vh = window.innerHeight;
-      const preferredLeft = anchorRect.left - box.width - CARD_GAP_PX;
-      const left =
-        preferredLeft >= VIEWPORT_MARGIN_PX
-          ? preferredLeft
-          : Math.min(
-              vw - box.width - VIEWPORT_MARGIN_PX,
-              Math.max(VIEWPORT_MARGIN_PX, anchorRect.right + CARD_GAP_PX),
-            );
-      const top = Math.max(
+      const left = Math.max(
         VIEWPORT_MARGIN_PX,
-        Math.min(anchorRect.top, vh - box.height - VIEWPORT_MARGIN_PX),
+        Math.min(anchorRect.left, vw - box.width - VIEWPORT_MARGIN_PX),
       );
+      const below = anchorRect.bottom + CARD_GAP_PX;
+      const fitsBelow = below + box.height + VIEWPORT_MARGIN_PX <= vh;
+      const top = fitsBelow
+        ? below
+        : Math.max(VIEWPORT_MARGIN_PX, anchorRect.top - box.height - CARD_GAP_PX);
       setPosition((prev) =>
         prev && prev.left === left && prev.top === top ? prev : { left, top },
       );
