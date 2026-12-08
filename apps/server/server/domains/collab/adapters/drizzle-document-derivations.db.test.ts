@@ -217,6 +217,7 @@ describe("durable document derivations", () => {
         aheadId: null,
         address: "manuscript/next",
         occurrences: 1,
+        first: true,
       },
     ];
     expect(await links()).toEqual(expected);

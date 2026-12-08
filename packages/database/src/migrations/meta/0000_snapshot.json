@@ -4599,6 +4599,13 @@
           "type": "integer",
           "primaryKey": false,
           "notNull": true
+        },
+        "first": {
+          "name": "first",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true,
+          "default": false
         }
       },
       "indexes": {
@@ -4613,6 +4620,7 @@
             }
           ],
           "isUnique": false,
+          "where": "\"document_links\".\"target_document_id\" IS NOT NULL",
           "concurrently": false,
           "method": "btree",
           "with": {}
@@ -4628,6 +4636,7 @@
             }
           ],
           "isUnique": false,
+          "where": "\"document_links\".\"ahead_id\" IS NOT NULL",
           "concurrently": false,
           "method": "btree",
           "with": {}
@@ -9969,6 +9978,12 @@
           "primaryKey": false,
           "notNull": false
         },
+        "kind_in_tree": {
+          "name": "kind_in_tree",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
         "rank": {
           "name": "rank",
           "type": "text",
@@ -10012,6 +10027,34 @@
             }
           ],
           "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "draft_tree_nodes_comments": {
+          "name": "draft_tree_nodes_comments",
+          "columns": [
+            {
+              "expression": "draft_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "list_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "where": "\"draft_tree_nodes\".\"kind\" = 'document' AND \"draft_tree_nodes\".\"kind_in_tree\" = 'comment' AND NOT \"draft_tree_nodes\".\"deleted\"",
           "concurrently": false,
           "method": "btree",
           "with": {}
@@ -10134,6 +10177,10 @@
         "draft_tree_nodes_kind_valid": {
           "name": "draft_tree_nodes_kind_valid",
           "value": "\"draft_tree_nodes\".\"kind\" IN ('folder', 'document', 'mount')"
+        },
+        "draft_tree_nodes_kind_in_tree_valid": {
+          "name": "draft_tree_nodes_kind_in_tree_valid",
+          "value": "\"draft_tree_nodes\".\"kind_in_tree\" IN ('normal', 'hidden', 'comment')"
         },
         "draft_tree_nodes_file_type_of_document": {
           "name": "draft_tree_nodes_file_type_of_document",
@@ -10266,6 +10313,12 @@
           "type": "text",
           "primaryKey": false,
           "notNull": false
+        },
+        "kind_in_tree": {
+          "name": "kind_in_tree",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
         },
         "rank": {
           "name": "rank",
@@ -10433,6 +10486,28 @@
           "method": "btree",
           "with": {}
         },
+        "tree_nodes_comments": {
+          "name": "tree_nodes_comments",
+          "columns": [
+            {
+              "expression": "list_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "where": "\"tree_nodes\".\"kind\" = 'document' AND \"tree_nodes\".\"kind_in_tree\" = 'comment' AND \"tree_nodes\".\"trash_record\" IS NULL",
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
         "tree_nodes_trashed": {
           "name": "tree_nodes_trashed",
           "columns": [
@@ -10498,6 +10573,10 @@
         "tree_nodes_kind_valid": {
           "name": "tree_nodes_kind_valid",
           "value": "\"tree_nodes\".\"kind\" IN ('folder', 'document', 'mount')"
+        },
+        "tree_nodes_kind_in_tree_valid": {
+          "name": "tree_nodes_kind_in_tree_valid",
+          "value": "\"tree_nodes\".\"kind_in_tree\" IN ('normal', 'hidden', 'comment')"
         },
         "tree_nodes_file_type_of_document": {
           "name": "tree_nodes_file_type_of_document",
