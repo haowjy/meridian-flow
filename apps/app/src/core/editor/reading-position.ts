@@ -56,15 +56,19 @@ export function captureReadingPosition(editor: Editor, pane: HTMLElement): Readi
         top: Math.max(top, rect.top + 1),
       });
       const textPos =
+        node.type.name !== "frontmatter" &&
         hit &&
         hit.pos > pos &&
         hit.pos < pos + node.nodeSize &&
         editor.state.doc.resolve(hit.pos).parent.isTextblock
           ? hit.pos
           : null;
-      const text = textPos === null ? null : anchor(docs, doc, textPos);
       const line = textPos === null ? null : editor.view.coordsAtPos(textPos);
-      const offset = line
+      // A block with top chrome starts its first line below the reading line;
+      // anchoring to that line would scroll the chrome above the viewport on restore.
+      const onLine = line !== null && line.top <= top;
+      const text = onLine && textPos !== null ? anchor(docs, doc, textPos) : null;
+      const offset = onLine
         ? Math.max(0, Math.min(1, (top - line.top) / Math.max(1, line.bottom - line.top)))
         : Math.max(0, Math.min(1, (top - rect.top) / rect.height));
       viewport = { block, text, offset };
@@ -104,7 +108,8 @@ export function restoreReadingPosition(
     const block = found && found.pos + 1;
     const text = place.viewport.text ? resolve(docs, doc, place.viewport.text) : null;
     const top = readingLine(editor, pane);
-    if (text !== null && doc.resolve(text).parent.isTextblock) {
+    const textParent = text === null ? null : doc.resolve(text).parent;
+    if (text !== null && textParent?.isTextblock && textParent.type.name !== "frontmatter") {
       const line = editor.view.coordsAtPos(text);
       pane.scrollTop += line.top - top + place.viewport.offset * (line.bottom - line.top);
     } else if (block !== null) {
