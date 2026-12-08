@@ -94,16 +94,19 @@ export function FrontmatterNodeView({ node, editor, getPos, extension }: NodeVie
 
   const suggestions = useSpacePropertySuggestions(projectId, effectiveOpen && editable);
 
+  const formShows = read.readable && !hasReviewDiff;
+
   useEffect(() => {
     if (uiState.uiToken === lastTokenRef.current || !uiState.uiAction) return;
     lastTokenRef.current = uiState.uiToken;
     if (formHandleRef.current) {
       runFormAction(uiState.uiAction);
-    } else {
-      pendingActionRef.current = uiState.uiAction;
-      setOpen(true);
+      return;
     }
-  }, [runFormAction, uiState.uiAction, uiState.uiToken]);
+    // A request waits only for the form this open is about to mount, never for a later one.
+    pendingActionRef.current = formShows ? uiState.uiAction : null;
+    setOpen(true);
+  }, [formShows, runFormAction, uiState.uiAction, uiState.uiToken]);
 
   const writeProperties = useCallback<PropertiesWrite>(
     (build, { discrete = true } = {}) => {

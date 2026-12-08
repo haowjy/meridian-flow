@@ -53,7 +53,11 @@ export function fieldWrite(
 
   try {
     const fallbackKeys = [
-      ...new Set(changes.map((change) => (change.kind === "rename" ? change.to : change.path[0]))),
+      ...new Set(
+        changes.flatMap((change) =>
+          change.kind === "rename" ? [change.from, change.to] : [change.path[0]],
+        ),
+      ),
     ];
     return (
       plan(changes) ??

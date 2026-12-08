@@ -185,6 +185,8 @@ export function PropertiesForm({
 
   const handleFormKeyDown = (event: KeyboardEvent<HTMLFieldSetElement>) => {
     if (event.defaultPrevented || event.nativeEvent.isComposing) return;
+    // React bubbles keys from portalled menus and sheets here too; those keep their own keys.
+    if (!(event.target instanceof Node) || !event.currentTarget.contains(event.target)) return;
     if (event.key === "Escape" && onExitEscape) {
       event.preventDefault();
       onExitEscape();
@@ -642,10 +644,10 @@ function PropertyKeyInput({
   };
   const isDuplicate = isDuplicateOf(draft);
 
-  const updateDraft = (next: string) => {
-    setDraft(next);
-    onDuplicateChange(isDuplicateOf(next));
-  };
+  // Other keys change under a held draft too (an Agent's edit), so the row's message follows.
+  useEffect(() => {
+    onDuplicateChange(isDuplicate);
+  }, [isDuplicate, onDuplicateChange]);
 
   const tryCommit = (candidate: string) => {
     const next = candidate.trim();
@@ -658,7 +660,7 @@ function PropertyKeyInput({
     <PropertySuggestionInput
       editor={editor}
       value={draft}
-      onChange={updateDraft}
+      onChange={setDraft}
       suggestions={keySuggestions}
       exclude={existingKeys}
       listboxLabel={t`Suggestions for ${fieldKey}`}
@@ -668,7 +670,7 @@ function PropertyKeyInput({
       aria-invalid={isDuplicate || undefined}
       aria-describedby={isDuplicate ? duplicateId : undefined}
       onSelect={(picked) => {
-        updateDraft(picked);
+        setDraft(picked);
         tryCommit(picked);
       }}
       onBlur={() => {
@@ -679,7 +681,7 @@ function PropertyKeyInput({
         if (event.key === "Enter") {
           event.preventDefault();
           const picked = highlighted ?? draft;
-          updateDraft(picked);
+          setDraft(picked);
           tryCommit(picked);
           close();
           // The blur below would otherwise commit the stale draft a second time.
@@ -689,7 +691,7 @@ function PropertyKeyInput({
         }
         if (event.key === "Escape" && draft !== fieldKey) {
           event.preventDefault();
-          updateDraft(fieldKey);
+          setDraft(fieldKey);
           return;
         }
         if (draft !== fieldKey && isEditorUndoKey(event)) {
