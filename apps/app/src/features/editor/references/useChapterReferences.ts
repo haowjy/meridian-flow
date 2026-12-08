@@ -241,8 +241,14 @@ export function useChapterReferences(
             ? item.occurrences[0]?.text.trim() || linkTargetLabel(item.target)
             : linkTargetLabel(item.target);
 
+      const isCrossSpace =
+        isDocument &&
+        (resolution.document.scheme !== "space" || Boolean(resolution.document.unmounted));
+
       const subtitle = isDocument
-        ? documentLocationLabel(resolution.document)
+        ? isCrossSpace
+          ? documentLocationLabel(resolution.document)
+          : null
         : resolution?.state === "missing"
           ? t`Doesn't exist yet`
           : resolution?.state === "gone"
@@ -266,6 +272,21 @@ export function useChapterReferences(
       };
       byTarget.set(canonicalKey, entry);
       links.push(entry);
+    }
+
+    // Disambiguate same-Space rows only when two references share the exact same title.
+    const titleCounts = new Map<string, number>();
+    for (const refItem of links) {
+      titleCounts.set(refItem.title, (titleCounts.get(refItem.title) ?? 0) + 1);
+    }
+    for (const refItem of links) {
+      if (
+        !refItem.subtitle &&
+        (titleCounts.get(refItem.title) ?? 0) > 1 &&
+        refItem.resolution?.state === "document"
+      ) {
+        refItem.subtitle = documentLocationLabel(refItem.resolution.document) || null;
+      }
     }
 
     return { references: links, counts };
