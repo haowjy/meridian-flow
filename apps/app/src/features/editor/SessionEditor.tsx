@@ -602,9 +602,7 @@ function NoteActionsMenu({ editor }: { editor: Editor }) {
           {
             id: "add-property",
             label: t`Add property`,
-            onSelect: () => {
-              setTimeout(() => addPropertyToEditor(editor), 0);
-            },
+            onSelect: () => addPropertyToEditor(editor),
           },
         ]}
         trigger={

@@ -8,6 +8,7 @@ import {
   DropdownMenuLabel,
   DropdownMenuSeparator,
   DropdownMenuTrigger,
+  useMenuActionDispatch,
 } from "@/components/ui/dropdown-menu";
 import { ListRow } from "@/components/ui/list-row";
 import { PhoneSheet } from "@/components/ui/phone-shell";
@@ -39,6 +40,7 @@ export function ResponsiveActionMenu({
 }) {
   const phoneSheet = usePhoneSheet();
   const [open, setOpen] = useState(false);
+  const { dispatch, onCloseAutoFocus } = useMenuActionDispatch();
 
   if (disabled || items.length === 0) return trigger;
 
@@ -90,7 +92,11 @@ export function ResponsiveActionMenu({
   return (
     <DropdownMenu open={open} onOpenChange={setOpen}>
       <DropdownMenuTrigger asChild>{trigger}</DropdownMenuTrigger>
-      <DropdownMenuContent align={align} className="min-w-52 max-w-72">
+      <DropdownMenuContent
+        align={align}
+        className="min-w-52 max-w-72"
+        onCloseAutoFocus={onCloseAutoFocus}
+      >
         <DropdownMenuLabel className="truncate font-normal text-muted-foreground">
           {title}
         </DropdownMenuLabel>
@@ -99,7 +105,7 @@ export function ResponsiveActionMenu({
             {item.separatorBefore ? <DropdownMenuSeparator /> : null}
             <DropdownMenuItem
               variant={item.tone === "destructive" ? "destructive" : "default"}
-              onSelect={item.onSelect}
+              onSelect={() => dispatch(item.onSelect)}
               className="flex flex-col items-start gap-0.5"
             >
               <span>{item.label}</span>
