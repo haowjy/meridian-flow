@@ -7,3 +7,8 @@ export type DocumentProperties = {
   truncated: boolean;
   text: string;
 };
+
+export type SpacePropertySuggestions = {
+  keys: string[];
+  listValues: Record<string, string[]>;
+};

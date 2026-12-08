@@ -1,3 +1,4 @@
+import { t } from "@lingui/core/macro";
 import { type RoomDocs, readDocument, type ShapeBlock } from "@meridian/document-model";
 import { blocksOf, inlineNodes, loroSyncKey, nodeOf } from "@meridian/loro-prosemirror";
 import { Extension } from "@tiptap/core";
@@ -270,12 +271,43 @@ function cellOf(row: ReviewRow, config: ReviewChangesConfig, focused: boolean, v
   return cell;
 }
 
-function rowWidget(row: ReviewRow, config: ReviewChangesConfig, focused: boolean) {
+function isFrontmatterParagraph(
+  paragraph: ReviewParagraph,
+  doc: Node,
+  positions: ReadonlyMap<string, number>,
+): boolean {
+  if (paragraph.reference?.node === "frontmatter") return true;
+  const pos = positions.get(paragraph.id);
+  return pos !== undefined && doc.nodeAt(pos)?.type.name === "frontmatter";
+}
+
+function removedFrontmatterElement(): HTMLElement {
+  const element = document.createElement("p");
+  element.className = "meridian-review-ref";
+  const span = document.createElement("span");
+  span.className = "meridian-review-del";
+  span.textContent = t`Properties`;
+  element.append(span);
+  return element;
+}
+
+function rowWidget(
+  row: ReviewRow,
+  config: ReviewChangesConfig,
+  focused: boolean,
+  doc: Node,
+  positions: ReadonlyMap<string, number>,
+) {
   return (view: EditorView) => {
     const wrap = cellOf(row, config, focused, view);
-    for (const paragraph of row.paragraphs)
+    for (const paragraph of row.paragraphs) {
+      if (isFrontmatterParagraph(paragraph, doc, positions)) {
+        if (paragraph.kind === "removed") wrap.append(removedFrontmatterElement());
+        continue;
+      }
       if (textUnchanged(paragraph)) wrap.append(noteElement(paragraph, config));
       else if (paragraph.kind !== "added") wrap.append(referenceElement(paragraph, config.labels));
+    }
     const pair = pairElement(row, config);
     if (pair) wrap.append(pair);
     return wrap;
@@ -288,13 +320,19 @@ function sideCell(
   config: ReviewChangesConfig,
   focused: boolean,
   first: boolean,
+  doc: Node,
+  positions: ReadonlyMap<string, number>,
 ) {
   return (view: EditorView) => {
     const cell = cellOf(row, config, focused, view);
-    cell.append(
-      paragraph.kind === "added" ? emptyCell() : referenceElement(paragraph, config.labels),
-    );
-    if (textUnchanged(paragraph)) cell.append(noteElement(paragraph, config));
+    if (isFrontmatterParagraph(paragraph, doc, positions)) {
+      cell.append(paragraph.kind === "removed" ? removedFrontmatterElement() : emptyCell());
+    } else {
+      cell.append(
+        paragraph.kind === "added" ? emptyCell() : referenceElement(paragraph, config.labels),
+      );
+      if (textUnchanged(paragraph)) cell.append(noteElement(paragraph, config));
+    }
     const pair = first ? pairElement(row, config) : null;
     if (pair) cell.append(pair);
     return cell;
@@ -349,7 +387,7 @@ function buildDecorations(
     if (!side) {
       const at = row.anchor ? positions.get(row.anchor) : undefined;
       decorations.push(
-        Decoration.widget(at ?? doc.content.size, rowWidget(row, config, focused), {
+        Decoration.widget(at ?? doc.content.size, rowWidget(row, config, focused, doc, positions), {
           side: -1,
           key: `review:${drawn}`,
           ...reviewCellEvents,
@@ -362,7 +400,7 @@ function buildDecorations(
         const at = before ?? doc.content.size;
         const removed = paragraph.kind === "removed";
         const key = `review:${paragraph.id}:${drawn}`;
-        const cell = sideCell(row, paragraph, config, focused, index === 0);
+        const cell = sideCell(row, paragraph, config, focused, index === 0, doc, positions);
         decorations.push(
           Decoration.widget(at, cell, {
             side: removed ? order++ : -1,
@@ -390,10 +428,9 @@ function buildDecorations(
         Decoration.node(pos, pos + node.nodeSize, {
           class: `meridian-review-draft${whole}${tone}`,
           "data-review-row": row.id,
-          ...(node.type.name === "frontmatter" ? { open: "" } : {}),
         }),
       );
-      if (!node.isTextblock) return;
+      if (!node.isTextblock || node.type.name === "frontmatter") return;
       const spans =
         paragraph.kind === "added"
           ? [[0, node.textContent.length] as [number, number]]

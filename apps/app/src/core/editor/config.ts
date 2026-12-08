@@ -318,7 +318,7 @@ export function createStandaloneEditorExtensions({
   return [
     StarterKit.configure(DOCUMENT_STARTER_KIT_OPTIONS),
     ProseDocument,
-    Frontmatter,
+    Frontmatter.configure({ projectId: assetRenderContext?.projectId }),
     MeridianStrong,
     MeridianEm,
     MeridianCode,

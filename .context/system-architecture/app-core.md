@@ -42,7 +42,7 @@ The TipTap schema and the Loro document session.
 The app schema must mirror the shared ProseMirror schema.
 
 - Kind: module
-- Paths: `apps/app/src/core/editor`
+- Paths: `apps/app/src/core/editor`, `apps/app/src/core/properties`
 - Docs: [CONTEXT](../../apps/app/src/core/editor/.context/CONTEXT.md), [AGENTS](../../apps/app/src/core/editor/AGENTS.md)
 - Machines: [editor core](../../apps/app/src/core/editor/.context/state-machines.md)
 

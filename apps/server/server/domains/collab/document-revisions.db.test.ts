@@ -82,6 +82,7 @@ async function fixture(
         grepTexts: async () => new Map(),
         wordCounts: async () => new Map(),
         properties: async () => new Map(),
+        listProperties: async () => [],
         commentSummaries: async () => ({ fresh: [], staleIds: [] }),
       },
       documents: f.runtime.markdownDocuments,

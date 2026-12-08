@@ -1,0 +1,182 @@
+import { t } from "@lingui/core/macro";
+import { Trans } from "@lingui/react/macro";
+import type { JsonValue } from "@meridian/contracts/threads";
+import { readFrontmatter } from "@meridian/markup/frontmatter";
+import { inferPropertyKind, isPrimitiveList } from "@/core/properties/property-kind";
+import { cn } from "@/lib/utils";
+import { PropertyKindIcon } from "./PropertyKindIcon";
+
+type DiffRow =
+  | { kind: "same"; key: string; value: JsonValue }
+  | { kind: "added"; key: string; value: JsonValue }
+  | { kind: "removed"; key: string; value: JsonValue }
+  | { kind: "changed"; key: string; before: JsonValue; after: JsonValue };
+
+function sameJsonValue(a: JsonValue, b: JsonValue): boolean {
+  return JSON.stringify(a) === JSON.stringify(b);
+}
+
+function diffProperties(
+  beforeEntries: readonly { key: string; value: JsonValue }[],
+  afterEntries: readonly { key: string; value: JsonValue }[],
+): DiffRow[] {
+  const beforeMap = new Map(beforeEntries.map((entry) => [entry.key, entry.value]));
+  const afterMap = new Map(afterEntries.map((entry) => [entry.key, entry.value]));
+  const rows: DiffRow[] = [];
+  const emitted = new Set<string>();
+
+  for (const entry of afterEntries) {
+    emitted.add(entry.key);
+    if (!beforeMap.has(entry.key)) {
+      rows.push({ kind: "added", key: entry.key, value: entry.value });
+    } else {
+      const prev = beforeMap.get(entry.key) as JsonValue;
+      if (sameJsonValue(prev, entry.value)) {
+        rows.push({ kind: "same", key: entry.key, value: entry.value });
+      } else {
+        rows.push({ kind: "changed", key: entry.key, before: prev, after: entry.value });
+      }
+    }
+  }
+
+  for (const entry of beforeEntries) {
+    if (!afterMap.has(entry.key) && !emitted.has(entry.key)) {
+      rows.push({ kind: "removed", key: entry.key, value: entry.value });
+    }
+  }
+
+  return rows;
+}
+
+function ReadOnlyValue({ value, struck = false }: { value: JsonValue; struck?: boolean }) {
+  const kind = inferPropertyKind(value);
+  if (kind === "list" && isPrimitiveList(value)) {
+    if (value.length === 0) {
+      return (
+        <span className={cn("text-xs text-muted-foreground/70", struck && "line-through")}>
+          <Trans>Empty</Trans>
+        </span>
+      );
+    }
+    return (
+      <span className="inline-flex flex-wrap items-center gap-1">
+        {value.map((item, idx) => (
+          <span
+            key={`${String(item)}-${idx}`}
+            className={cn(
+              "inline-flex items-center rounded-md px-1.5 py-0.5 text-xs leading-4",
+              struck
+                ? "bg-destructive/10 text-destructive/80 line-through"
+                : "bg-ink-fill text-foreground",
+            )}
+          >
+            {String(item)}
+          </span>
+        ))}
+      </span>
+    );
+  }
+  if (kind === "boolean" && typeof value === "boolean") {
+    return (
+      <span className={cn("text-xs", struck && "text-destructive/80 line-through")}>
+        {value ? t`Yes` : t`No`}
+      </span>
+    );
+  }
+  if (kind === "complex") {
+    return (
+      <span className={cn("text-xs text-muted-foreground", struck && "line-through")}>
+        <Trans>An Agent can change this</Trans>
+      </span>
+    );
+  }
+  const text = value === null || value === "" ? t`Empty` : String(value);
+  return (
+    <span
+      className={cn(
+        "text-xs break-words",
+        value === null || value === "" ? "text-muted-foreground/70" : "text-foreground",
+        kind === "number" || kind === "date" ? "tabular-nums" : "",
+        struck && "text-destructive/80 line-through",
+      )}
+    >
+      {text}
+    </span>
+  );
+}
+
+export function PropertiesReviewView({
+  beforeText,
+  afterText,
+}: {
+  beforeText: string | null;
+  afterText: string;
+}) {
+  const before = beforeText === null ? null : readFrontmatter(beforeText);
+  const after = readFrontmatter(afterText);
+
+  if ((before !== null && !before.readable) || !after.readable) {
+    return (
+      <p className="py-1 text-xs text-muted-foreground">
+        <Trans>These properties changed and can't be shown here. An Agent can edit them.</Trans>
+      </p>
+    );
+  }
+
+  const rows = diffProperties(before?.entries ?? [], after.entries);
+  if (rows.length === 0) {
+    return (
+      <p className="py-1 text-xs text-muted-foreground">
+        <Trans>No properties</Trans>
+      </p>
+    );
+  }
+
+  return (
+    <div className="flex flex-col gap-0.5" data-properties-review>
+      {rows.map((row) => {
+        const displayValue = row.kind === "changed" ? row.after : row.value;
+        const propKind = inferPropertyKind(displayValue);
+        return (
+          <div
+            key={row.key}
+            data-property-diff={row.kind}
+            className={cn(
+              "grid min-h-7 grid-cols-[minmax(7.5rem,11rem)_minmax(0,1fr)] items-center gap-2 rounded-sm px-1.5 py-1 max-sm:grid-cols-1",
+              row.kind === "added" && "bg-review/50",
+              row.kind === "removed" && "bg-destructive/5",
+            )}
+          >
+            <div className="flex min-w-0 items-center gap-1.5">
+              <PropertyKindIcon kind={propKind} />
+              <span
+                className={cn(
+                  "truncate text-xs text-muted-foreground",
+                  row.kind === "removed" && "text-destructive/80 line-through",
+                )}
+              >
+                {row.key}
+              </span>
+            </div>
+            <div className="flex min-w-0 flex-wrap items-center gap-2">
+              {row.kind === "changed" ? (
+                <>
+                  <span className="inline-flex items-center">
+                    <ReadOnlyValue value={row.before} struck />
+                  </span>
+                  <span className="inline-flex items-center rounded-xs bg-review/60 px-1 py-0.5">
+                    <ReadOnlyValue value={row.after} />
+                  </span>
+                </>
+              ) : row.kind === "removed" ? (
+                <ReadOnlyValue value={row.value} struck />
+              ) : (
+                <ReadOnlyValue value={row.value} />
+              )}
+            </div>
+          </div>
+        );
+      })}
+    </div>
+  );
+}

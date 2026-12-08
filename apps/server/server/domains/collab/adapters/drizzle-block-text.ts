@@ -1,5 +1,6 @@
 import type { DraftId } from "@meridian/contracts";
 import type { DocumentId } from "@meridian/contracts/runtime";
+import type { JsonValue } from "@meridian/contracts/threads";
 import type { Database } from "@meridian/database";
 import {
   documentBlockRooms,
@@ -10,9 +11,9 @@ import {
   linkAheadRefs,
   treeNodes,
 } from "@meridian/database";
-import { and, eq, inArray, isNull, lte, ne, not, or, type SQL, sql } from "drizzle-orm";
+import { and, eq, inArray, isNotNull, isNull, lte, ne, not, or, type SQL, sql } from "drizzle-orm";
 import { currentDrizzleDb } from "../../../shared/drizzle-transaction.js";
-import { type CommentSummary, visibleDocuments } from "../../tree/index.js";
+import { type CommentSummary, LIVE_TREE, visibleDocuments } from "../../tree/index.js";
 import type { BlockText } from "../domain/ports/block-text.js";
 import { DOCUMENT_EXTRACTOR_VERSION } from "../domain/ports/document-derivations.js";
 
@@ -87,6 +88,30 @@ export function createDrizzleBlockText(db: Database): BlockText {
         .innerJoin(documents, eq(documents.id, documentBlockRooms.documentId))
         .where(current(ids));
       return new Map(rows.map((row) => [row.id, row.properties]));
+    },
+    async listProperties(listId) {
+      const visible = visibleDocuments(LIVE_TREE);
+      const rows = await currentDrizzleDb(db)
+        .select({
+          id: visible.id,
+          properties: documentBlockRooms.properties,
+        })
+        .from(visible)
+        .innerJoin(documents, eq(documents.id, visible.id))
+        .innerJoin(documentBlockRooms, eq(documentBlockRooms.documentId, visible.id))
+        .where(
+          and(
+            eq(visible.listId, listId),
+            eq(visible.fileType, "markdown"),
+            or(isNull(visible.kindInTree), ne(visible.kindInTree, "comment")),
+            not(staleForReaders),
+            isNotNull(documentBlockRooms.properties),
+          ),
+        );
+      return rows.filter(
+        (row): row is { id: DocumentId; properties: Record<string, JsonValue> } =>
+          row.properties !== null,
+      );
     },
     async commentSummaries({ listId, view, ownerIds }) {
       if (ownerIds && !ownerIds.length) return { fresh: [], staleIds: [] };

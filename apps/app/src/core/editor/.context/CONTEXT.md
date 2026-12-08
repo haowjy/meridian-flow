@@ -91,14 +91,22 @@ degraded paint, never upload authorization.
   undo of an input rule. The binding owns the empty-container placeholder id.
   Update that paragraph's DOM in place when its id changes; replacing it on
   the first composed keystroke commits raw IME keys.
-- In Markdown documents, front matter folds as a whole node; the disclosure
-  does not change the saved document. Agent and Skill definitions are source
-  files instead: Fields hides a prefix of the single raw code block without
-  parsing the rest of the file as Markdown. Field writes preserve the mapped
-  body selection and close an Undo step when crossing the field/body boundary.
-  Keep ProseMirror's own code DOM so it can observe replacement. Native input
-  that removes the entire prefix becomes body text; a partial edit to hidden
-  bytes is redrawn.
+- In Markdown documents, front matter is rendered by an opaque React NodeView
+  (`FrontmatterNodeView`, no `contentDOM`) so writers edit properties through
+  the shared form (`components/properties/PropertiesForm.tsx`) and never see
+  YAML or land a caret inside the hidden text; the `frontmatter-ui` plugin
+  moves any selection inside the node to the first body block and opens the
+  form. Form edits splice YAML via the shared CST write path
+  (`core/properties/yaml-write.ts`, also used by Agent definitions'
+  `field-write.ts`) into `getPos() + 1 + offset`, preserving comments, key
+  order, flow lists, and collaborative Undo. In Draft review, the NodeView
+  renders read-only property diffs while `ReviewChangesExtension` keeps the
+  Apply/Discard controls. Agent and Skill definitions are source files instead:
+  Fields hides a prefix of the single raw code block without parsing the rest
+  of the file as Markdown. Field writes preserve the mapped body selection and
+  close an Undo step when crossing the field/body boundary. Keep ProseMirror's
+  own code DOM so it can observe replacement. Native input that removes the
+  entire prefix becomes body text; a partial edit to hidden bytes is redrawn.
 
 ## Presence
 

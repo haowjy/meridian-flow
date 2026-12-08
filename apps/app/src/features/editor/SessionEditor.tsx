@@ -4,6 +4,7 @@ import { parseToolAddress } from "@meridian/contracts/address";
 import { LORO_JOIN_ERROR } from "@meridian/contracts/protocol";
 import type { Editor, EditorOptions } from "@tiptap/core";
 import { EditorContent } from "@tiptap/react";
+import { Ellipsis } from "lucide-react";
 import {
   type ReactNode,
   type RefObject,
@@ -23,9 +24,12 @@ import { ActionNotice } from "@/components/app/ActionNotice";
 import { DelayedContentSkeleton } from "@/components/app/DelayedContentSkeleton";
 import { useAfterPaintRelease, usePaintPending } from "@/components/app/PaintHold";
 import { dropdownPanelClass } from "@/components/ui/dropdown-presentation";
+import { IconButton } from "@/components/ui/icon-button";
+import { TooltipProvider } from "@/components/ui/tooltip";
 import { getCommentDisplay } from "@/core/editor/comments";
 import type { DocumentSession, DocumentSessionSnapshot } from "@/core/editor/document-session";
 import { editorReferenceNode } from "@/core/editor/extensions/at-reference";
+import { addPropertyToEditor } from "@/core/editor/extensions/Frontmatter";
 import type { SourcePrefixFold } from "@/core/editor/extensions/source-prefix-fold";
 import { imageCaretTarget, openImagePicker } from "@/core/editor/images";
 import { isLinkDocumentAddress, linkAheadAddress } from "@/core/editor/links";
@@ -34,6 +38,7 @@ import { type EditorMountIdentity, useMountedEditor } from "@/core/editor/mounte
 import { holdPictureCapThroughKeyboard } from "@/core/editor/objects";
 import { useReadingPosition } from "@/core/editor/use-reading-position";
 import { draftTreeVersion, LIVE_VERSION } from "@/core/project-tree/tree-version";
+import { ResponsiveActionMenu } from "@/features/agents/definition/DefinitionMenu";
 import { useLinkableDocuments } from "@/features/links";
 import { referenceDropOptions } from "@/features/project/context/entry-drag/reference-drop-options";
 import { removalAnswer } from "@/features/project/context/removal-answer";
@@ -499,14 +504,19 @@ function ActiveSessionEditorView({
               ) : undefined
             }
             commentsBar={
-              editorComments.hasCommentSurface && projectId ? (
-                <EditorCommentsBar
-                  openCount={editorComments.openCount}
-                  marginState={editorComments.marginState}
-                  onToggleMargin={editorComments.toggleMargin}
-                  onJumpToChapterComments={() => chapterCommentsRef.current?.scrollToSection()}
-                />
-              ) : null
+              <>
+                {editorComments.hasCommentSurface && projectId ? (
+                  <EditorCommentsBar
+                    openCount={editorComments.openCount}
+                    marginState={editorComments.marginState}
+                    onToggleMargin={editorComments.toggleMargin}
+                    onJumpToChapterComments={() => chapterCommentsRef.current?.scrollToSection()}
+                  />
+                ) : null}
+                {editor && effectiveEditable && identity.schemaType === "document" ? (
+                  <NoteActionsMenu editor={editor} />
+                ) : null}
+              </>
             }
             chapterComments={
               editorComments.hasChapterCommentsSection && editor ? (
@@ -578,6 +588,38 @@ function ActiveSessionEditorView({
         </section>
       </EditorCommentActionsProvider>
     </EditorScopeProvider>
+  );
+}
+
+function NoteActionsMenu({ editor }: { editor: Editor }) {
+  const label = t`Note actions`;
+  return (
+    <TooltipProvider delayDuration={400}>
+      <ResponsiveActionMenu
+        title={label}
+        align="end"
+        items={[
+          {
+            id: "add-property",
+            label: t`Add property`,
+            onSelect: () => {
+              setTimeout(() => addPropertyToEditor(editor), 0);
+            },
+          },
+        ]}
+        trigger={
+          <IconButton
+            type="button"
+            label={label}
+            tooltipSide="bottom"
+            dense
+            className="shrink-0 text-muted-foreground hover:text-foreground"
+          >
+            <Ellipsis className="size-3.5" aria-hidden />
+          </IconButton>
+        }
+      />
+    </TooltipProvider>
   );
 }
 

@@ -1,11 +1,11 @@
-import type { DocumentProperties } from "@meridian/contracts";
-import type { DocumentId } from "@meridian/contracts/runtime";
+import type { DocumentProperties, SpacePropertySuggestions } from "@meridian/contracts";
+import type { DocumentId, TreeListId, UserId } from "@meridian/contracts/runtime";
 import { createError } from "nitro/h3";
 import type { CollabDomain } from "../domains/collab/index.js";
 import { parseDocumentProperties } from "../domains/context/index.js";
 import type { FileAccess } from "../domains/file-policy/index.js";
 import { type ProjectRepository, requireSpaceRole } from "../domains/projects/index.js";
-import { LIVE_TREE, type TreeReader } from "../domains/tree/index.js";
+import { LIVE_TREE, type TreeListStore, type TreeReader } from "../domains/tree/index.js";
 import { documentTarget, requireFileGrant } from "./file-access-http.js";
 
 export interface DocumentPropertiesRouteDeps {
@@ -13,6 +13,75 @@ export interface DocumentPropertiesRouteDeps {
   projectRepo: Pick<ProjectRepository, "findForMember">;
   liveDocuments: Pick<TreeReader, "findById">;
   documentSync: Pick<CollabDomain, "readMarkdownRoom">;
+}
+
+export interface SpacePropertySuggestionsRouteDeps {
+  fileAccess: Pick<FileAccess, "listAccess">;
+  projectRepo: Pick<ProjectRepository, "findForMember">;
+  treeLists: Pick<TreeListStore, "open">;
+  documentSync: Pick<CollabDomain, "readListProperties">;
+}
+
+const MAX_SUGGESTED_KEYS = 200;
+const MAX_SUGGESTED_VALUES_PER_KEY = 100;
+
+export async function readSpacePropertySuggestionsForRoute(
+  deps: SpacePropertySuggestionsRouteDeps,
+  input: { userId: string; projectId: string },
+): Promise<SpacePropertySuggestions> {
+  await requireSpaceRole({ projects: deps.projectRepo }, input.projectId, input.userId, "read");
+  const opened = await deps.treeLists.open({
+    list: { kind: "project", projectId: input.projectId },
+    accountId: input.userId,
+  });
+  if (typeof opened === "string") return { keys: [], listValues: {} };
+
+  const rows = await deps.documentSync.readListProperties(opened.listId as TreeListId);
+  if (rows.length === 0) return { keys: [], listValues: {} };
+
+  const access = await deps.fileAccess.listAccess(
+    { accountId: input.userId as UserId },
+    rows.map((row) => row.id),
+  );
+
+  const keyCounts = new Map<string, number>();
+  const valueCounts = new Map<string, Map<string, number>>();
+
+  for (const row of rows) {
+    if (!access.has(row.id)) continue;
+    for (const [key, value] of Object.entries(row.properties)) {
+      if (!key) continue;
+      keyCounts.set(key, (keyCounts.get(key) ?? 0) + 1);
+      if (Array.isArray(value)) {
+        let counts = valueCounts.get(key);
+        for (const item of value) {
+          if (typeof item !== "string" || item.length === 0) continue;
+          if (!counts) {
+            counts = new Map();
+            valueCounts.set(key, counts);
+          }
+          counts.set(item, (counts.get(item) ?? 0) + 1);
+        }
+      }
+    }
+  }
+
+  const rankByFrequency = (entries: Iterable<[string, number]>, limit: number): string[] =>
+    [...entries]
+      .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
+      .slice(0, limit)
+      .map(([name]) => name);
+
+  const keys = rankByFrequency(keyCounts.entries(), MAX_SUGGESTED_KEYS);
+  const listValues: Record<string, string[]> = {};
+  for (const key of keys) {
+    const counts = valueCounts.get(key);
+    if (counts && counts.size > 0) {
+      listValues[key] = rankByFrequency(counts.entries(), MAX_SUGGESTED_VALUES_PER_KEY);
+    }
+  }
+
+  return { keys, listValues };
 }
 
 export async function readDocumentPropertiesForRoute(
