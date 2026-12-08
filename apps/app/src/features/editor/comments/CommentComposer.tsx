@@ -1,13 +1,13 @@
 import { EditorContent } from "@tiptap/react";
 import { ArrowUp } from "lucide-react";
-import { type Ref, useImperativeHandle, useLayoutEffect, useRef, useState } from "react";
+import { type KeyboardEvent, type Ref, useImperativeHandle, useLayoutEffect, useRef } from "react";
 import {
   type ComposerDraftSnapshot,
   serializeComposerText,
 } from "@/client/chat-submissions/composer-document";
 import { IconButton } from "@/components/ui/icon-button";
+import { getEditorChrome } from "@/core/editor/chrome";
 import { ComposerExpandButton, useComposerEditor } from "@/features/chat/composer";
-import { useChromeLayer } from "@/features/editor/chrome";
 import { AtReferenceMenu } from "@/features/editor/surfaces/link/AtReferenceMenu";
 import { cn } from "@/lib/utils";
 import { useCommentComposerRuntime } from "./CommentSurfaceProvider";
@@ -63,7 +63,8 @@ export function CommentComposer({
   const { referenceCatalog, onOpenReference } = useCommentComposerRuntime();
   const containerRef = useRef<HTMLDivElement | null>(null);
   const inFlightRef = useRef(false);
-  const [focused, setFocused] = useState(false);
+  const onCloseEmptyRef = useRef(onCloseEmpty);
+  onCloseEmptyRef.current = onCloseEmpty;
 
   const {
     editor,
@@ -86,30 +87,12 @@ export function CommentComposer({
     autoFocus: false,
     editable: !disabled,
     onFocus: () => {
-      setFocused(true);
       onFocus?.();
     },
     onSubmit: () => void submit(),
     onBlur: () => {
-      setFocused(false);
       onBlur?.();
       if (!readHasContent()) onDismissEmpty?.();
-    },
-  });
-
-  // Participates in the editor's Escape chain below `@` suggestions; `dismissal: "self"` keeps
-  // document backstop Escape from closing the box while a portaled reference popover is open.
-  useChromeLayer(editor, {
-    id: "comment-box",
-    open: focused,
-    dismissal: "self",
-    close: () => {
-      if (!readHasContent() && onCloseEmpty) {
-        onCloseEmpty();
-      }
-      if (editor && !editor.isDestroyed && editor.isFocused) {
-        editor.commands.blur();
-      }
     },
   });
 
@@ -160,11 +143,26 @@ export function CommentComposer({
     });
   }
 
+  // Capture runs before ProseMirror, whose own Escape handling would swallow the key. An open
+  // `@` menu is a chrome layer and answers first; a portaled popover (a reference's display-text
+  // editor) bubbles here through React but sits outside this box's DOM and closes on its own.
+  // A chrome layer can't own this: an open layer keeps the `@` menu from opening.
+  const handleKeyDownCapture = (event: KeyboardEvent<HTMLDivElement>) => {
+    if (event.key !== "Escape" || event.defaultPrevented) return;
+    if (!(event.target instanceof Node) || !event.currentTarget.contains(event.target)) return;
+    if ((getEditorChrome(editor)?.layers.length ?? 0) > 0) return;
+    event.preventDefault();
+    event.stopPropagation();
+    if (!readHasContent() && onCloseEmptyRef.current) onCloseEmptyRef.current();
+    if (editor && !editor.isDestroyed && editor.isFocused) editor.commands.blur();
+  };
+
   return (
     // biome-ignore lint/a11y/noStaticElementInteractions: Pointer convenience; keyboard focus reaches the editor directly.
     <div
       ref={containerRef}
       data-comment-composer=""
+      onKeyDownCapture={handleKeyDownCapture}
       data-expanded={expanded ? "" : undefined}
       data-multiline={multiline ? "" : undefined}
       onMouseDown={focusFromFrame}
