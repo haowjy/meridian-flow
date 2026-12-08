@@ -73,13 +73,11 @@ Unowned or deleted marks remain unpainted in the text. Every comment
 mutation (`add`, `reply`, `setStatus`, `remove`, `undoRemove`)
 calls `refresh` (`derive()`) after commit in Live.
 
-Comment lists (chapter and Space-wide) and chapter delete/copy ownership share one
-pipeline through `BlockText.commentSummaries`: one statement reads visible comment files
-(`kind_in_tree = 'comment'`), their saved properties, and their `first` link owner
-(resolving `ahead:` links through `link_ahead_refs` with the same precedence as
-`documentLinkTargets`) for content-fresh, unforked cuts. Stale, forked, or uncertified
-comment files are left out by the door and read from rooms (block 0 for properties,
-`firstBodyParagraphLink` for owner). Derived rows are a certified Live copy, never
-authority: reads filter by status, run one batched `FileAccess.listAccess` and
-`TreeReader.findByIds`, and open full comment rooms only for returned threads (plus one
-room per owning chapter for live mark spans).
+Comment lists, and the comments a chapter delete or copy carries, come from one
+pipeline, so they can't disagree about which comments a chapter owns. It asks
+`BlockText.commentSummaries` first and reads a comment's room only for the files it
+leaves out. The saved summary must answer the same owner as reading the room: it
+resolves an `ahead:` chapter link with `documentLinkTargets`' precedence, so a change
+to that precedence changes both. The summary is a certified copy of Live, never
+authority: every result still passes the view's visibility and `FileAccess` before it is
+listed, counted or carried.
