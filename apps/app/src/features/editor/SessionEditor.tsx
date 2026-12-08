@@ -459,11 +459,11 @@ function ActiveSessionEditorView({
     hasReferences: hasReferencesSurface,
   });
 
-  const showRightColumnBar = Boolean(
-    projectId && (editorComments.hasCommentSurface || hasReferencesSurface),
-  );
   const showInternalLinksInProse = editorComments.viewMode === "writing";
   const showCommentsInProse = editorComments.commentsVisible;
+  const showCommentsToggle = editorComments.hasCommentSurface && showCommentsInProse;
+  const showReferencesToggle = hasReferencesSurface && showInternalLinksInProse;
+  const showRightColumnBar = Boolean(projectId && (showCommentsToggle || showReferencesToggle));
 
   const selectAnchoredComment = useCallback(
     (commentId: string) => {
@@ -527,8 +527,8 @@ function ActiveSessionEditorView({
             commentsBar={
               showRightColumnBar ? (
                 <EditorCommentsBar
-                  showComments={editorComments.hasCommentSurface}
-                  showReferences={hasReferencesSurface}
+                  showComments={showCommentsToggle}
+                  showReferences={showReferencesToggle}
                   openCommentCount={editorComments.openCount}
                   hasPassageComments={editorComments.hasOpenPassageComments}
                   referenceCount={chapterReferences.counts.all}

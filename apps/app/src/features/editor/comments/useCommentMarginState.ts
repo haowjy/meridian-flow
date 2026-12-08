@@ -81,6 +81,7 @@ export function useCommentMarginState(
 
   const fits = paneWidth >= COMMENT_MARGIN_FIT_WIDTH;
   const commentsVisible = viewMode !== "clean";
+  const referencesVisible = viewMode === "writing";
 
   const rawRightColumnMode: RightColumnMode = fits
     ? wideReferencesOpen && hasReferences
@@ -94,7 +95,12 @@ export function useCommentMarginState(
         ? "comments"
         : null;
 
-  const rightColumnMode: RightColumnMode = viewMode === "clean" ? null : rawRightColumnMode;
+  const rightColumnMode: RightColumnMode =
+    rawRightColumnMode === "comments" && !commentsVisible
+      ? null
+      : rawRightColumnMode === "references" && !referencesVisible
+        ? null
+        : rawRightColumnMode;
 
   const frameMarginState: CommentMarginState =
     rightColumnMode !== null
