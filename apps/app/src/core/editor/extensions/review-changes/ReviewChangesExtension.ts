@@ -324,6 +324,12 @@ function sideReference(text: string, node: Node) {
   };
 }
 
+const reviewCellEvents = {
+  ignoreSelection: true,
+  stopEvent: (event: Event) =>
+    event.target instanceof Element && event.target.closest("button") !== null,
+};
+
 function buildDecorations(
   state: EditorState,
   config: ReviewChangesConfig,
@@ -346,7 +352,7 @@ function buildDecorations(
         Decoration.widget(at ?? doc.content.size, rowWidget(row, config, focused), {
           side: -1,
           key: `review:${drawn}`,
-          ignoreSelection: true,
+          ...reviewCellEvents,
         }),
       );
     }
@@ -361,7 +367,7 @@ function buildDecorations(
           Decoration.widget(at, cell, {
             side: removed ? order++ : -1,
             key,
-            ignoreSelection: true,
+            ...reviewCellEvents,
           }),
         );
         if (removed)
