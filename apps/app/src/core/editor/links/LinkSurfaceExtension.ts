@@ -116,7 +116,12 @@ export const LinkSurfaceExtension = Extension.create({
     let releaseHover: (() => void) | null = null;
 
     const handleLinkPress = (view: EditorView, event: MouseEvent, button: number): boolean => {
-      const anchor = anchorIn(view, event.target);
+      const rawAnchor = rawAnchorIn(view, event.target);
+      if (rawAnchor && isHiddenInternalAnchor(view, rawAnchor)) {
+        event.preventDefault();
+        return false;
+      }
+      const anchor = rawAnchor;
       if (!anchor) return false;
 
       const started = press;
@@ -401,10 +406,23 @@ function selectedLinkEntry(
   return null;
 }
 
-function anchorIn(view: EditorView, node: EventTarget | null): HTMLElement | null {
+function rawAnchorIn(view: EditorView, node: EventTarget | null): HTMLElement | null {
   if (!(node instanceof Element)) return null;
   const anchor = node.closest("a");
   return anchor instanceof HTMLElement && view.dom.contains(anchor) ? anchor : null;
+}
+
+function isHiddenInternalAnchor(view: EditorView, anchor: HTMLElement): boolean {
+  return (
+    anchor.hasAttribute("data-link-chip") &&
+    Boolean(view.dom.closest('[data-hide-internal-links="true"]'))
+  );
+}
+
+function anchorIn(view: EditorView, node: EventTarget | null): HTMLElement | null {
+  const anchor = rawAnchorIn(view, node);
+  if (!anchor || isHiddenInternalAnchor(view, anchor)) return null;
+  return anchor;
 }
 
 function menuTarget(state: EditorState, link: LinkSelection): LinkMenuTarget {

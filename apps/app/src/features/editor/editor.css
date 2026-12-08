@@ -469,6 +469,7 @@
   background-color: transparent;
   box-shadow: none;
   color: inherit;
+  cursor: text;
 }
 
 .meridian-editor-shell[data-hide-internal-links="true"] .ProseMirror [data-link-chip]::before,
