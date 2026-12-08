@@ -54,7 +54,7 @@ The same commands serve the editor and the model. Comment collaborators write th
 
 Live documents: Loro rooms, their history, receipts and the inverses Undo applies, and the press of a Work's drafts.
 
-Draft reply Undo can stage an inverse without changing Live. Account config stays Live. For save and receipt guarantees, see [cross-system invariants](../invariants.md).
+Draft reply Undo can stage an inverse without changing Live. Account config stays Live. For save and receipt guarantees, see [cross-system assumptions](../assumptions.md).
 
 - Kind: domain
 - Paths: `apps/server/server/domains/collab`
