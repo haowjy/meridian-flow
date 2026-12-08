@@ -92,11 +92,11 @@ degraded paint, never upload authorization.
   Update that paragraph's DOM in place when its id changes; replacing it on
   the first composed keystroke commits raw IME keys.
 - In Markdown documents, front matter is rendered by an opaque React NodeView
-  (`FrontmatterNodeView`, no `contentDOM`) so writers edit properties through
+  (`FrontmatterNodeView`, its `contentDOM` hidden) so writers edit properties through
   the shared form (`components/properties/PropertiesForm.tsx`) and never see
   YAML or land a caret inside the hidden text; the `frontmatter-ui` plugin
-  moves any selection inside the node to the first body block and opens the
-  form. Form edits splice YAML via the shared CST write path
+  moves any selection inside the node to the first body block, and Up or Left
+  at the start of the body opens the form. Form edits splice YAML via the shared CST write path
   (`core/properties/yaml-write.ts`, also used by Agent definitions'
   `field-write.ts`) into `getPos() + 1 + offset`, preserving comments, key
   order, flow lists, and collaborative Undo. In Draft review, the NodeView
