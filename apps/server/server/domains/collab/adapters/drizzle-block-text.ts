@@ -12,8 +12,8 @@ import {
 } from "@meridian/database";
 import { and, eq, inArray, isNull, lte, ne, not, or, type SQL, sql } from "drizzle-orm";
 import { currentDrizzleDb } from "../../../shared/drizzle-transaction.js";
-import { visibleDocuments } from "../../tree/index.js";
-import type { BlockText, FreshCommentSummary } from "../domain/ports/block-text.js";
+import { type CommentSummary, visibleDocuments } from "../../tree/index.js";
+import type { BlockText } from "../domain/ports/block-text.js";
 import { DOCUMENT_EXTRACTOR_VERSION } from "../domain/ports/document-derivations.js";
 
 export const liveLocationVersion = sql<bigint>`coalesce(${treeNodes.locationVersion}, 0)`.mapWith(
@@ -136,7 +136,7 @@ export function createDrizzleBlockText(db: Database): BlockText {
           ),
         )
         .orderBy(visible.id);
-      const fresh: FreshCommentSummary[] = [];
+      const fresh: CommentSummary[] = [];
       const staleIds: DocumentId[] = [];
       for (const row of rows) {
         if (row.fresh) {
