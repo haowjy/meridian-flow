@@ -15,16 +15,15 @@ activity is best-effort and can't gate a run.
 
 ## Invocation
 
-A name in the parent's retained roster spawns that pinned revision, not a
-new catalog winner. Any other name spawns the Space's current saved winner,
-as a new chat would, with its own name graph; `mode` only decides
-listing. `subagents` decides what the prompt lists, not what may start;
-the spawn tool tells the model to prefer its listed Agents. The unnamed
-spawn is generic. The child takes the intersection of the
-parent's and its own grants. Overrides select from the caller's roster
-without mutating it, with the child's target winning a duplicate name.
-Keep authored name resolution separate from whether the prompt lists
-the name.
+A child never gains a grant its parent lacks (it takes the intersection of the
+parent's and its own grants), and a name in the parent's retained roster always
+spawns that pinned revision rather than a newer catalog winner. Any other name
+spawns the Space's current saved winner, as a new chat would, with its own name
+graph; `subagents` decides what the prompt lists, not what may start, and the
+unnamed spawn is generic. Overrides select
+from the caller's roster without mutating it, with the child's target winning a
+duplicate name. Keep authored name resolution separate from whether the prompt
+lists the name (`mode` only decides listing).
 
 ## Lineage cancellation
 

@@ -2,13 +2,6 @@
 
 Terms: [Flow glossary](../../../../../../.context/glossary.md) and [product vocabulary](https://github.com/haowjy/meridian-flow-docs/blob/main/kb/wiki/vocab.md).
 
-## Start here
-
-- [Trash retention](../drizzle-document-trash.ts)
-- [tree facts](../tree-relations.ts)
-- [list authority](../adapters/drizzle-tree-list-store.ts)
-- [content disposal](../release-document-content.ts)
-
 The [list store](tree-list-store.md) owns the tree's durable record and its SQL views. Readers compose
 [`tree-relations.ts`](../tree-relations.ts) with a `TreeView`: a draft's rows replace their Live counterparts, including
 when the draft removes a node. Placement comes from the view; content facts and ownership come

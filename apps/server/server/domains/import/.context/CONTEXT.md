@@ -1,13 +1,5 @@
 # Upload-first import protocol
 
-## Start here
-
-- [upload admission](../domain/receive-admission.ts)
-- [upload settlement](../domain/upload-service.ts)
-- [organize boundary](../domain/organize/organizer.ts)
-- [durable state](../adapters/drizzle-import-repository.ts)
-- [cleanup](../domain/maintenance-policy.ts)
-
 ## Phase boundary
 
 Keep upload and organization separate. The browser supplies selection and

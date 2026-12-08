@@ -14,17 +14,11 @@ What the writer sees of compaction. The data contract is the runtime's
 
 ## Rows and replies
 
-Response grouping, `continuesResponse` and the delivery walk switch on row kind,
-not role: `compaction` rows are looked past, any other non-`turn` row ends a reply,
-and the delivery walk stops at the next rendered row. A mid-response autocompaction
-therefore keeps one action row and one Info scope across both parts, while delivery
-rows don't attach across a divider. A reply never spans the fork point or two
-owners.
+A compaction row never splits a reply (keeping one action row and one Info scope
+across both parts), and deliveries never attach across a divider. A reply never
+spans the fork point or two owners.
 
-Only actual compaction boundaries (`CompactionDivider` and queued `/compact`) carry
-a horizontal divider rule (`DividerRule`), and a completed divider uses one label
-(`Earlier messages summarized`) regardless of trigger. Regular inline notices such as
-`WriteModeNotice` share `TranscriptNotice` with no horizontal rule. Pre-compaction
+Only compaction boundaries draw a horizontal rule. Pre-compaction
 `compaction_notes` turns are model-only plumbing and draw no transcript row.
 
 The empty, complete assistant turn directly before a compaction is the reply a
@@ -39,7 +33,7 @@ it stays current.
 
 The client owns no reason-specific failure copy: a manual failure is a card with
 the server's generic `turn.error`, or a fallback when that is null. A failed
-divider keeps the neutral "Compaction" label; only its card reports failure, so
+divider keeps a neutral label; only its card reports failure, so
 nothing survives once a replacement is queued. An autocompaction's failure stays
 quiet, carried by the failed reply under the newest message.
 
@@ -57,12 +51,11 @@ The app doesn't pre-check a chat with no completed reply: the server refuses wit
 409 `compact_requires_completed_reply` and the refusal shows on the command's row.
 Queue order is the server's, and the client special-cases none of it.
 
-`useThreadControls` mints the id and shows the item as queued before the network
-answers. A failed enqueue stays on the item with Retry under the same id, because
-the server treats a repeat as the original. Queued commands render at the
-transcript tail and take no transcript position until they run. A queued row's withdraw button
-(Stop on a compaction, Undo on a write-mode switch) cancels the command before it runs; it is
-not the Stop of a running divider.
+Enqueue mints the id optimistically and retries under the same id, because the
+server treats a repeat as the original. Queued commands render at the transcript
+tail and take no transcript position until they run. A queued row's withdraw
+(Stop on a compaction, Undo on a write-mode switch) cancels the command before
+it runs; it is not the Stop of a running divider.
 
 Stop on a queued row removes it at once and, once any in-flight enqueue settles,
 always calls the server, even for a row whose enqueue looked failed: only the
@@ -74,16 +67,12 @@ unseen. The server answers `withdrawn`, `already_started` or 404.
 - A 404 only drops the local send: the enqueue may still have been committing, so
   if the record lists the id later the row shows again.
 
-A queued row leaves by one rule (`reconcile` in [`thread-controls.ts`](../thread-controls/thread-controls.ts)): it stays until a transcript
-turn carries its control id, because the record drops the item as the command
-starts, before its divider reaches the transcript. Otherwise it leaves on proof
-that it won't run: this device's Stop, or an accepted snapshot at or after the
-record that dropped it, whose turns lack the id. A dropped row asks for that
-snapshot.
+A queued row stays until a transcript turn carries its control id or proof shows
+it won't run: this device's Stop, or an accepted snapshot at or after the record
+that dropped it whose turns lack the id. A dropped row asks for that snapshot.
 
-Rows and dividers carry no live region. `useThreadControls` and
-`useControlTurnAnnouncements` announce through the global polite announcer, which
-reaches rows the virtualized list has scrolled away.
+Rows and dividers carry no live region because virtualization unmounts them;
+announce through the global polite announcer.
 
 Compaction turns have no AG-UI stream, and a cancelled one ends without
 `RUN_FINISHED`; see [thread live updates](thread-live-updates.md).

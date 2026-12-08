@@ -1,12 +1,5 @@
 # Project export contracts
 
-## Start here
-
-- [preview and export](../domain/project-export.ts)
-- [export paths](../domain/export-layout.ts)
-- [link scope](../domain/export-link-scope.ts)
-- [snapshot boundary](../adapters/drizzle-export-snapshot.ts)
-
 See [AGENTS.md](../AGENTS.md) for archive naming and snapshot rules.
 
 Open a stored file before adding its ZIP entry. A missing object is listed in

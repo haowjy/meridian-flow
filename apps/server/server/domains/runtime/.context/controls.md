@@ -48,7 +48,9 @@ keeps every write and its receipt on one side, so Undo never spans modes.
 
 Withdrawal and start reservation share the thread lock; replay of a withdrawn control cannot schedule it again.
 
-Keep at most one queued switch. Persist an acknowledged answer for a
+Keep at most one queued switch (writer and model switches share one queue, and
+switching back cancels both silently) so server journal order stays the one
+clock without merging queued pairs. Persist an acknowledged answer for a
 same-mode request or switch-back so replay cannot cancel a newer switch.
 
 [commands]: https://github.com/haowjy/meridian-flow-docs/blob/main/kb/wiki/chat/runtime.md#only-history-rewriting-work-waits-between-replies

@@ -1,19 +1,7 @@
 # Import state machines (app)
 
-## Start here
-
-- [client import lifetime](../import-coordinator.ts)
-- [visible progress](../import-presentation.ts)
-- [Continue checks](../match-continue.ts)
-- [tree placement](../pending-roots.ts)
-- [upload state](../upload-attempt.ts)
-
-The server converts an import's uploaded files out of sight, then reveals them in the
-project's tree all at once. Its import job is the truth:
-[server import](../../../../../server/server/domains/import/.context/state-machines.md). This
-tab adds two things in memory, in [`import-coordinator.ts`](../import-coordinator.ts): whether its create request landed,
-and what its own upload is doing. `importState` in [`import-presentation.ts`](../import-presentation.ts) combines both with
-the server's summary into the one word the writer sees.
+Server import job truth lives in
+[server import](../../../../../server/server/domains/import/.context/state-machines.md).
 
 ## Creation
 
@@ -52,12 +40,12 @@ stateDiagram-v2
   state "wrong-root" as wrong_root
 ```
 
-One tab uploads an import at a time, under a Web Lock and an `UploadAttempt`; a new attempt
-ends the old one only after it holds the lock. A tab without the lock sets `elsewhere` rather
-than a phase. Every asynchronous step checks that its attempt and the record's revision are
-still current before writing, so a late answer from a superseded attempt is dropped.
+One tab uploads an import at a time; a new attempt ends the old one only after
+taking the Web Lock, and late answers from superseded attempts or stale
+revisions are dropped.
 
 ## What the writer sees
 
-Local Stop and Reading outrank the last server summary so it can't hide
-work the writer just started. Terminal server truth outranks tab upload phase.
+Local Stop and Reading outrank the last server summary so server state can't
+hide work the writer just started; terminal server truth outranks tab upload
+phase.

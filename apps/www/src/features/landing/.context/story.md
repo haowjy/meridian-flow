@@ -19,7 +19,7 @@ pages with their Writer's notes, the world and place pages, the Prologue lines,
 the card's question, the System boxes, the end screen and the section
 headings. [`LandingPage.tsx`](../LandingPage.tsx) and
 [`ProductPlaceholder.tsx`](../ProductPlaceholder.tsx) hold the rest. Facts in
-[`story.ts`](../story.ts) are canon. [`prologue.md`](prologue.md) is the Prologue the page excerpts. Where
+[`story.ts`](../story.ts) are canon. [`landing-prologue.md`](https://github.com/haowjy/meridian-flow-docs/blob/main/kb/wiki/product/landing-prologue.md) is the Prologue the page excerpts. Where
 the two differ, [`story.ts`](../story.ts) is what ships; bring the prose in line.
 
 ## Premise and effect

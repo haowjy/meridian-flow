@@ -1,22 +1,18 @@
 # Completion contracts
 
-## Start here
-
-- [browse references](../reference-browser.ts)
-- [reference rules](../reference-policy.ts)
-- [suggestion lifecycle](../suggestion-driver.ts)
-- [keyboard selection](../suggestion-menu-store.ts)
-
 ## Browser projection
 
-Other Works remain authority rows until opened. The host retains their trees,
-not the browser; keep cold-source containers reachable while loading. Complete
-URI segments through the host's canonical callback rather than display labels.
-The reference browser admits notes under `.context/` but omits comments and their
-folders. Do not use the files sidebar's dot-entry filter here.
+Other Works appear as drillable `authority` rows until opened; the host (not
+the browser) retains their trees, so keep cold-source containers reachable
+while loading. Complete URI segments through `onCompleteSegment` rather than
+display labels so canonical addresses survive renames. The reference browser
+admits notes under `.context/` but omits comments and their folders. Do not use
+the files sidebar's dot-entry filter here.
 
 ## Menu lifecycle
 
-A host may keep an empty session while loading or showing an empty state.
-A same-session refresh can preserve the active row by id, not index.
-Release the host lease once, including both ordinary keys and retreat.
+A host may keep an open menu session with zero rows while loading or showing an
+empty state. Same-session refreshes preserve the active row by `rowId`, not
+index, so loading updates don't jump the highlight. Release the
+`SuggestionHostLease` once on close—covering both ordinary key handling and
+retreat (backtrack/dismiss)—so keys don't stay captured.

@@ -58,25 +58,15 @@ process that cannot drain.
 
 ## Shared loop and Durable Object shape
 
-`executeLoop` runs on `runAgentLoop` from `@meridian-flow/runtime/loop`: its four seams are
-next step (boundary, cancellation, request build), model call, response settlement and the tool
-batch. Flow state stays in the closure; the runtime loop only orders the seams. A context overflow
-and a finished reply both return `retry`, so the next step compacts or closes the turn at the
-boundary. The run's `RuntimeEventSink` publishes the lease phase and ignores the other events,
-because Flow settles turns through delivery; a harness runner will report through the same sink.
+Loop step transitions and runner-session rules live in
+[runtime state machines](state-machines.md#agent-loop-step). The run's
+`RuntimeEventSink` publishes only the lease phase, because Flow settles turns
+through delivery. Every turn's `runner_kind` is `'loop'` for now, and the app
+never sends a candidate runner to swap preview, so preview never reports a
+runner change until a second runner exists.
 
-Every turn has a `runner_kind`, writer turns included; the column defaults to `'loop'` and nothing
-writes another value yet. A harness turn will also hold the `external_session_ref` it can resume
-from; the finalizer writes the ref only when the turn ends `complete` or `awaiting_answer`.
-Swap preview asks `resolveRunnerStart` whether the candidate runner resumes or must have history
-projected into it, passing `turns.hasSessionBeyond`: a later turn in the lineage (a fork, or a
-branch an edit forgot) that went on in the same session makes resuming it replay turns not on this
-branch. The app never sends a candidate `runnerKind` to the preview, so until a second runner
-exists the preview always assumes the loop and never reports a runner change.
-
-`loop/` imports no `node:*` module and uses no `Buffer`, so it can move into a Durable Object;
-a Biome override in `biome.json` holds that. Two operations still cross actors and need a design before that
-move: [lineage cancellation](../spawn/lineage-cancellation.ts) locks several threads in one
-transaction (its lock-order check lives in the Drizzle adapter, so the wiring wraps that
-transaction in `asMultiThreadLocker`), and
+`loop/` stays free of Node APIs and `Buffer` (Biome enforces it) for a future
+Durable Object move. Two operations still cross actors and need a design before
+that move: [lineage cancellation](../spawn/lineage-cancellation.ts) locks
+several threads in one transaction (wrapped in `asMultiThreadLocker`), and
 [run sessions](../loop/run-session.ts) keep a process-wide map of active runs.

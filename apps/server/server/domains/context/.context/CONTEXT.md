@@ -2,14 +2,6 @@
 
 Terms: [Flow glossary](../../../../../../.context/glossary.md) and [product vocabulary](https://github.com/haowjy/meridian-flow-docs/blob/main/kb/wiki/vocab.md).
 
-## Start here
-
-- [context operations](../adapters/context-fs/context-fs.ts)
-- [copy traversal](../adapters/context-fs/copy-tree.ts)
-- [tree writes](../adapters/context-fs/tree-writes.ts)
-- [link scope](../adapters/document-link-scope.ts)
-- [import visibility](../adapters/drizzle-import-reveal.ts)
-
 ContextFS reads and writes content behind mount addresses. File policy decides who can read or
 edit and where a model write lands. An address identifies a node, not a grant.
 
@@ -27,8 +19,9 @@ can read it as a hand-made dependency.
 - `/` is the Space root; `.meridian/` also contains virtual mounts. Work and chat handles name
   owners; labels are not identifiers. A chat handle names its lineage's Scratch but only that
   chat's uploads. Bare Scratch follows `scratchOwnerFor`; the locked No Work row never owns it.
-  A handoff starts a new lineage. Writers can take notes out of a lineage but cannot create
-  or move files into it.
+  A handoff starts a new lineage. Writers can take notes out of a lineage but
+  cannot create or move files into it, because lineage Scratch holds the AI's
+  working notes ([Scratch](https://github.com/haowjy/meridian-flow-docs/blob/main/kb/wiki/work/scratch.md#lifecycle)).
 - `~/spaces/me/` is relative to the authenticated viewer and has no mount row. Home's list
   is separate from the Personal Space. Explicit mount aliases use the mount node's Live
   segment; `me` is reserved. Read-only attachments show Live; editable ones may show a
@@ -142,8 +135,7 @@ the chain. Cross-Space links spell through a readable mount or as an `unmounted:
 which is not a Context address. A denied reader gets no target location. Lineage ownership
 does not select a viewing draft, so never use its root chat as a substitute for the reader.
 
-The address endpoint resolves Live paths for `./mf`; the browser resolves Live and review
-addresses from its replay. Neither path grants access.
+Resolving an address grants no access.
 
 ## Import reveal
 

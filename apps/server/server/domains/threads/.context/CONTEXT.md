@@ -14,12 +14,13 @@ Exactly one primary Work membership is active; No Work is a real Work.
 
 ## Chat visibility
 
-Sharing covers the entire lineage because it shares Scratch and, in No
-Work, a draft. Only the creator can send, even in a shared chat, and Space
-edit access still applies. A fork of a shared chat is always private. A
-collaborator gets the settled transcript prefix and a fresh bake with their
-selection (General if omitted), not the source chat's Scratch, pins or edit
-targets. Don't announce private derivations in a shared journal.
+Sharing covers the entire lineage because it shares Scratch and, in No Work, a
+draft. Only the creator can send (Space edit access still applies) and a fork of
+a shared chat is always private, keeping who pays, whose `~/` is accessed, and
+whose MCP sign-ins run tied to one account ([Space Sharing][kb-sharing]). A
+collaborator's fork takes only the settled prefix and a fresh bake (never the
+source's Scratch, pins or edit targets), and private derivations are never
+announced in a shared journal.
 
 ## Creation and derivation
 
@@ -77,7 +78,8 @@ turn commit. They run separately and never delay the chat.
 
 ## Conversation visibility
 
-Transcript pages read chronological within an epoch regardless of paging direction; the live tail is outside the settled cursor chain.
+Transcript pages read chronologically within an epoch whichever way they page;
+the live tail is outside the settled cursor chain.
 
 Use the active leaf, not timestamps, for the latest turn. A later turn
 doesn't rewrite an earlier terminal status; Retry may be available even
@@ -98,4 +100,5 @@ with its Work. Stop its run, asks and descendants in the delete transaction
 under the [lineage lock order](../../runtime/.context/spawn.md#lineage-cancellation).
 
 [kb-derivation]: https://github.com/haowjy/meridian-flow-docs/blob/main/kb/wiki/agents/conversations.md
+[kb-sharing]: https://github.com/haowjy/meridian-flow-docs/blob/main/kb/wiki/collaboration/space-sharing.md#chats-are-private-until-shared
 [kb-system-updates]: https://github.com/haowjy/meridian-flow-docs/blob/main/kb/wiki/agents/request-prefix.md

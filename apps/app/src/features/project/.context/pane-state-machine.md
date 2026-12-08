@@ -9,8 +9,9 @@ Terms: [Flow glossary](../../../../../../.context/glossary.md) and [product voca
 - [main tabs](../shell/MainTabStrip.tsx)
 - [side picker](../side/DocumentChoices.tsx)
 
-Where an item opens and what each pane shows. Update the rules and diagrams
-with placement code.
+Where an item opens and what each pane shows (product rules:
+[Opening Documents](https://github.com/haowjy/meridian-flow-docs/blob/main/kb/wiki/documents/opening-documents.md)).
+Update the rules and diagrams with placement code.
 
 ## State
 

@@ -60,8 +60,6 @@ Cancellation is a flag, not a phase. Liveness reads can filter expired leases; t
 
 ## Agent loop step
 
-One run's generate, settle and tool cycle inside `executeLoop` on `@meridian-flow/runtime/loop`'s `runAgentLoop` ([`execute-loop.ts`](../loop/execute-loop.ts)).
-
 ```mermaid
 stateDiagram-v2
   [*] --> next_step: runAgentLoop starts
@@ -80,13 +78,13 @@ stateDiagram-v2
   stopped --> [*]
 ```
 
-- `runAgentLoop` owns only seam order; Flow state (boundary drains, compaction, overflow retry flag, `createReplyMutations`) stays in `executeLoop`'s closure.
+- `runAgentLoop` owns only seam order; Flow state (boundary drains, compaction, the overflow retry flag, reply mutations) stays in `executeLoop`'s closure, so the runtime package stays free of Flow.
 - Both `end_turn` and a first `context_overflow` return `retry` so `nextStep` handles boundary drains, eager post-reply compaction, or turn close in one place. Skipping that boundary drops queued writer messages or skips warned compaction.
-- `executeLoop`'s outer `drive()` loop re-enters `runAgentLoop` only when an optional manual compaction fails and `failCompactionSuccessor` recovers; `LostRunError`, cancellation, and every other failure end the run.
+- Only a failed optional manual compaction may re-enter the loop; `LostRunError`, cancellation, and every other failure end the run.
 
 ## Runner session
 
-Whether the active branch since its last completed compaction can resume a runner session or must project canonical history into a fresh one. Turn commits in [`execution-finalizer.ts`](../loop/execution-finalizer.ts) and forks or forgotten edits in [`turn-repository.ts`](../../threads/adapters/drizzle/turn-repository.ts) move a branch between these states; `resolveRunnerStart` in `@meridian-flow/runtime/loop` reads them on demand (used by [`preview-thread-swap.ts`](../loop/preview-thread-swap.ts)).
+Whether the active branch since its last completed compaction can resume a runner session or must project canonical history into a fresh one.
 
 ```mermaid
 stateDiagram-v2
@@ -108,7 +106,7 @@ stateDiagram-v2
   project_required --> fresh: completed compaction
 ```
 
-- Canonical turn rows are never rewritten on a swap. `resolveRunnerStart` ignores in-flight (`pending`, `streaming`) and forgotten turns, and scans only from the latest completed compaction onward.
+- A swap never rewrites canonical turn rows. `resolveRunnerStart` ignores in-flight (`pending`, `streaming`) and forgotten turns, and scans only from the latest completed compaction onward.
 - `turns.hasSessionBeyond(ref)` checks whether any other turn in the same `sessionId` was written after `throughTurnId` (or at the same timestamp on another thread). Without that check, resuming a forked or rewound branch would replay turns that do not belong to it.
 
 ## Model-call hold
@@ -206,12 +204,12 @@ Warn state comes from persisted history and whether the request is an in-run con
 ```mermaid
 stateDiagram-v2
   [*] --> ordinary
-  ordinary --> ordinary: tokens >= warnThresholdTokens AND minimalTail >= autoTarget AND tokens < hardFitLimitTokens
-  ordinary --> warned: tokens >= warnThresholdTokens AND canCompact AND hasAssistantReply AND requestWithMarker <= compactThresholdTokens
-  ordinary --> compacting: tokens >= warnThresholdTokens AND canCompact AND (noAssistantReply OR requestWithMarker > compactThresholdTokens)
-  ordinary --> compacting: tokens >= hardFitLimitTokens OR manual /compact OR provider context_overflow
-  warned --> warned: in-run tool continuation AND tokens <= compactThresholdTokens
-  warned --> compacting: in-run tool continuation AND tokens > compactThresholdTokens
+  ordinary --> ordinary: over warn, minimal tail leaves no wrap-up room, under hard fit
+  ordinary --> warned: over warn, can compact, reply exists, notes fit under compact ceiling
+  ordinary --> compacting: over warn, can compact, no reply or notes exceed compact ceiling
+  ordinary --> compacting: at hard fit, manual /compact, or provider context_overflow
+  warned --> warned: in-run tool continuation within compact ceiling
+  warned --> compacting: in-run tool continuation past compact ceiling
   warned --> compacting: reply finishes (end_turn on a non-subagent chat; compacts eagerly while cache is hot)
   warned --> run_ended: ask_user, subagent completion, Stop, or crash
   run_ended --> compacting: next run starts (persisted marker present)

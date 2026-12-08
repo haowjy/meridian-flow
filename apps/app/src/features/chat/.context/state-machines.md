@@ -16,10 +16,6 @@ journal is in [chat-submissions](../../../client/chat-submissions/.context/state
 
 ## Composer Work binding
 
-The picker closes on selection, but remains available while requests run.
-The composer keeps no separate state for the selected Work. Each different
-pick starts its own mutation in `useRebindThreadWork`.
-
 ```mermaid
 stateDiagram-v2
   [*] --> optimistic: pick a different Work and patch the binding
@@ -28,23 +24,12 @@ stateDiagram-v2
   settled --> [*]
 ```
 
-The composer reads the thread's own binding. The sidebar groups the patched row
-under that ID but keeps its saved Work pick, including None. The shared thread
-list and snapshot patch does not depend on the Work's title. A successful local
-move is announced. A live binding projection that changes the active chat's
-cached binding is also announced; a projection confirming the optimistic pick
-does not announce it again.
-
-A structured refusal shows “Couldn't change Work”. If the request has no usable
-answer, the next server read can restore the old binding without a message.
-
-The move has no durable command record. A reload or disconnect while sending can
-lose it. The patch does not cancel reads already in flight; an older read can
-briefly put the row back in its old Work. A move from another tab can also
-interrupt the local display before the next authoritative read. A later pick
-replaces the visible choice at once, but the server saves requests in the
-order it applies them. A message sent before a move lands can still use the
-old Work. There is no extra binding cursor, retry loop, or ordering handshake.
+Don't announce a live binding projection that only confirms the optimistic pick.
+A structured refusal shows "Couldn't change Work"; an unanswered request reverts
+on the next server read. A Work move has no durable command record, retry loop
+or ordering handshake, and accepts the costs: a reload or disconnect while
+sending can lose it, an older read in flight can briefly show the old Work, and a
+message sent before the move lands can still use the old Work.
 
 ## Queued control
 
@@ -73,9 +58,7 @@ stateDiagram-v2
   }
 ```
 
-Keep an entry until it has removal proof. The run record can drop an item
-before its control turn reaches the transcript, and an old record may simply
-predate admission. See [queued compaction](compaction-surfaces.md#queued-commands).
+Removal-proof rules are in [queued compaction](compaction-surfaces.md#queued-commands).
 
 ## Fork and handoff creation
 

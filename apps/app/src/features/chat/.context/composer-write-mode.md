@@ -13,34 +13,20 @@ Terms: [Flow glossary](../../../../../../.context/glossary.md) and [product voca
 
 The draft dock and composer share the displayed chat's Work binding; the review
 boundary is document-host scoped. Resolve No Work from the project's No Work row
-instead of defaulting to the first Work.
-
-Only the writer rebinds, through `ComposerWorkControl`; Work management, navigation
-and the model's `work switch` never call this path
-([rule](../../../../../server/server/domains/runtime/.context/tools.md#permissions)).
-The Work picker closes on selection and can reopen at once, even if the move
-has not answered. Each pick puts its Work ID into the project thread list and
-snapshot together, even if the Works catalog has no title for it. The composer
-reads the chat's binding, and the sidebar regroups its row without changing the
-saved sidebar Work. The server's next read settles the binding and any carried
-draft. See [the binding lifecycle](state-machines.md#composer-work-binding).
+instead of defaulting to the first Work. Only the writer rebinds, through
+`ComposerWorkControl` (never Work management, navigation or the model's
+`work switch`; see [the binding lifecycle](state-machines.md#composer-work-binding)
+and [server rules](../../../../../server/server/domains/runtime/.context/tools.md#permissions)).
 
 The toolbar's placement and focus are in the
 [composer-toolbar contracts](../composer/toolbar/.context/CONTEXT.md).
 
 ## The value and the switch
 
-In an existing chat the value is the record's mode, else
-`thread.effectiveAiWriteMode` from the project thread list, else the Work's default,
-with the switch view's intents laid over it. `effectiveAiWriteMode` is the queued
-switch's mode, so a reload shows a pending switch before the snapshot lands. A
-choice dispatches a `write_mode` control through the chat's submission journal,
-posted in order with the messages around it. In the new-chat composer, `aiWriteMode`
-is sent with the first message only if the writer picked a mode or a Work there.
-The composer shows the opening Work's default until then; picking a Work keeps the
-mode on screen and makes it the pick, so a Work pick here never changes the mode shown.
-The composer's choices do not change the sidebar's Work or Live/Draft choice. The sidebar
-only reads the saved Work default when the writer picks that Work in the sidebar.
+A mode choice dispatches a `write_mode` control through the chat's submission
+journal in order with surrounding messages. Picking a Work in the new-chat
+composer keeps the mode on screen, and composer choices never change the
+sidebar's Work or Live/Draft choice.
 
 Each assistant turn records the chat's write mode when it is created. Tool
 vocabulary and receipts read that recorded mode, so a later switch can't rewrite
@@ -53,27 +39,18 @@ history after reload.
 - One reducer decides what is news. A pending switch learned from a live frame or
   answer after the first record is announced once; a snapshot, a replayed frame and
   the apply are silent.
-- One view host per chat per tab. The desktop shell moves a single `ChatSurface`
-  between main and the side, and a dev-only registry in `useSwitchView` warns when a
-  second view mounts.
+- One switch view host per chat per tab.
 
-A pending switch reads "Switch to … queued" only when its record item's
-`deliveryState` is `waiting`; `awaiting_run` reads "Switched to …", because the next
-run applies it. It sits at the transcript tail, except that an `awaiting_run` switch
-goes before a Retry's stand-in, where its turn lands (`controlSlot`). An applied
-switch's `write_mode.switched` frame carries its anchor; if the anchor isn't in the
-transcript the turn is held out and the subscriber's gap-only refresh brings both.
+A pending switch reads "queued" only while its record item is `waiting`; once
+the next run will apply it, it reads "Switched to …" and sits before a Retry's
+stand-in, where its turn lands (`controlSlot`), not at the tail. An applied
+switch's `write_mode.switched` frame carries its anchor; if the
+anchor isn't in the transcript, hold the turn out until the subscriber's gap-only
+refresh brings both.
 
-No write-mode switch patches a cache. Queue, cancel and `switched` events invalidate
-the Works query and project thread lists instead, and `useSwitchView`
-does the same when another tab changes the record's `write_mode` item ids.
+A write-mode switch never patches caches; queue, cancel, `switched` events and
+other-tab record changes invalidate the Works and project thread-list reads.
 
 The mode chip names the mode, never the pending draft count, and folds into
 overflow last so the writer sees how the AI will write before sending. The dock
 waits for its draft list; loading must not read as no pending changes.
-
-## Placeholder and sizing
-
-`selectPagePlaceholders()` advances localStorage once per page load, and re-renders
-don't consume another entry. `useSyncExternalStore` supplies a stable first
-  descriptor during SSR.

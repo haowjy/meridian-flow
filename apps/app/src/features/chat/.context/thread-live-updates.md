@@ -8,10 +8,7 @@ Terms: [Flow glossary](../../../../../../.context/glossary.md) and [product voca
 - [resume and catch-up](../../../../../../packages/thread-client/src/socket/ws-thread-subscription.ts)
 - [Stop and hand-back](../../../../../../packages/thread-client/src/hand-back/operation.ts)
 
-One mounted subscriber owns the thread's transport subscription and snapshot, and it
-is the chat's one run-state feed. A thread that moved while the writer was elsewhere,
-a run that wakes the parent from a background child's report, or a message another
-client sent therefore renders without a reload.
+One mounted subscriber per thread is the only run-state feed.
 
 ## Snapshot revalidation
 
@@ -33,8 +30,7 @@ Reconciliation mechanics are in the app-level
 Join from the newer of the first accepted snapshot's cursor or the held
 delivery cursor; later reads don't rewind. Do not join a pending creation.
 Activity and Work projections that join without a cursor refresh on acknowledgement
-and gaps to cover missed changes. A live Work change uses the same list/snapshot
-patch as a local pick, without waiting for the name or keeping a second cursor.
+and gaps to cover missed changes.
 
 ## Live CUSTOM events
 
@@ -54,12 +50,11 @@ What only the app holds:
 - References come back as chips only when the chat proves their owner
   (`chatReferenceResolver`): Scratch on this chat's lineage or its Work, Uploads
   on this chat, or a Space or home reference. Anything else comes back as its link
-  text, so no content is lost. An
-  image takes its type from the message's image block, not the extension.
-- `StopStatus` belongs to the tab that pressed Stop. An answer naming a cancelled
-  execution reads `stopping` while the held record still shows it. `failed` stays after
-  the chat goes idle and with text in the composer, so the retry stays reachable.
-- A compaction divider's Stop is this one; only a handoff brief's own Stop uses the turn
-  cancel route.
-- While a hand-back is in flight, `hiddenWriterTurns` keeps those rows out of the
+  text, so no content is lost. An image takes its type from the message's image
+  block, not the extension.
+- `StopStatus` belongs to the tab that pressed Stop. A failed status stays after
+  the chat goes idle and with text in the composer, so Retry stays reachable.
+- A compaction divider's Stop is this Stop; only a handoff brief's own Stop uses
+  the turn cancel route.
+- While a hand-back is in flight, `hiddenWriterTurns` keeps its rows out of the
   transcript.
