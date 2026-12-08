@@ -157,10 +157,10 @@ export function CommentCard({
     }
   };
 
-  const replyComposer = !framed ? (
-    <div className="flex items-start gap-2.5">
+  const replyComposer = (
+    <div className="flex items-start gap-2">
       <span className="hidden @[180px]/comment:inline-flex">
-        <Avatar className="mt-1.5">{viewerInitials ?? "?"}</Avatar>
+        <Avatar className={framed ? "mt-1" : "mt-1.5"}>{viewerInitials ?? "?"}</Avatar>
       </span>
       <CommentComposer
         ref={replyInputRef}
@@ -175,29 +175,12 @@ export function CommentCard({
         placeholder={t`Reply…`}
         submitLabel={t`Reply`}
         disabled={submitting}
-        className="min-w-0 flex-1 rounded-lg border border-border-subtle bg-card px-3 py-1.5 transition-colors focus-within:border-border"
+        className={cn(
+          "min-w-0 flex-1 rounded-lg border border-border-subtle transition-colors focus-within:border-border",
+          framed ? "bg-paper px-2.5 py-1" : "bg-card px-3 py-1.5",
+        )}
       />
     </div>
-  ) : (
-    <CommentComposer
-      ref={replyInputRef}
-      leading={
-        <span className="hidden @[180px]/comment:inline-flex">
-          <Avatar>{viewerInitials ?? "?"}</Avatar>
-        </span>
-      }
-      value={replyDraft}
-      onChange={(next) => reply?.onDraftChange(next)}
-      onSubmit={submitReply}
-      onCloseEmpty={() => {
-        setReplyOpen(false);
-        replyInputRef.current?.blur();
-      }}
-      onDismissEmpty={() => setReplyOpen(false)}
-      placeholder={t`Reply…`}
-      submitLabel={t`Reply`}
-      disabled={submitting}
-    />
   );
 
   const interactive = Boolean(onClick);
