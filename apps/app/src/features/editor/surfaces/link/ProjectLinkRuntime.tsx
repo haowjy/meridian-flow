@@ -23,7 +23,7 @@ import {
 import { useLinkPlacement } from "@/features/project/review-launch";
 import { useOptionalOpenProjectFolder } from "@/features/project/side/SideView";
 
-import { type EditorScope, useEditorScope } from "../../editor-scope";
+import { useEditorScope } from "../../editor-scope";
 
 export function useEditorLinkDestination(): LinkDestination {
   const { projectId, documentId, workId, draftId, mountAlias } = useEditorScope();

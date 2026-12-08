@@ -169,7 +169,7 @@ export function CommentComposer({
         event.preventDefault();
         editor.commands.focus("end", { scrollIntoView: false });
       }}
-      className={cn("flex cursor-text items-end gap-1.5", className)}
+      className={cn("text-tier-compact flex cursor-text items-end gap-1.5", className)}
     >
       <div className="relative min-w-0 flex-1">
         <EditorContent

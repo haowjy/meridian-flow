@@ -160,6 +160,8 @@ export function CommentCard({
         ) {
           return;
         }
+        // Releasing a drag that selected comment text is a click; keep the selection instead.
+        if (!window.getSelection()?.isCollapsed) return;
         onClick?.();
       }
     : undefined;
@@ -464,7 +466,11 @@ function CommentBody({
   const markdown = (
     <Markdown
       breaks
-      className={cn(collapsed && "[&>*:first-child]:line-clamp-1 [&>*:not(:first-child)]:hidden")}
+      variant="compact"
+      className={cn(
+        "cursor-text",
+        collapsed && "[&>*:first-child]:line-clamp-1 [&>*:not(:first-child)]:hidden",
+      )}
     >
       {text}
     </Markdown>
