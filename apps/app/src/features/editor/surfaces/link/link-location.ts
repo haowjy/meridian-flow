@@ -4,10 +4,14 @@ import type { ResolvedDocumentLink } from "@meridian/contracts/protocol";
 
 import { schemeLabel } from "@/lib/context-area";
 
+export function isCurrentSpaceDocument(document: ResolvedDocumentLink): boolean {
+  const mount = parseToolAddress(document.uri)?.mount;
+  return document.scheme === "space" && !document.unmounted && mount?.kind !== "mount";
+}
+
 export function documentLocationLabel(document: ResolvedDocumentLink): string {
   const mount = parseToolAddress(document.uri)?.mount;
-  const isCurrentSpace =
-    document.scheme === "space" && !document.unmounted && mount?.kind !== "mount";
+  const isCurrentSpace = isCurrentSpaceDocument(document);
   const area = isCurrentSpace
     ? null
     : (document.unmounted?.title ??

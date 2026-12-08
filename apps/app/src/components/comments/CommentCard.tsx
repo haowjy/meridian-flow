@@ -306,47 +306,47 @@ export function CommentCard({
           ) : null}
         </div>
 
-        <div
-          className={cn(
-            "flex shrink-0 items-center gap-0.5",
-            compact &&
-              !active &&
-              "opacity-0 transition-opacity group-hover/comment:opacity-100 focus-within:opacity-100 coarse:opacity-100",
-          )}
-        >
-          {reply && !margin ? (
-            <IconButton size="xs" label={t`Reply`} onClick={() => setReplyOpen(true)}>
-              <Reply className="size-3.5" aria-hidden />
-            </IconButton>
-          ) : null}
-          {onToggleStatus ? (
-            compact && status === "open" ? (
+        {margin && !active ? null : (
+          <div className="flex shrink-0 items-center gap-0.5 text-muted-foreground/70">
+            {reply && !margin ? (
+              <IconButton size="xs" label={t`Reply`} onClick={() => setReplyOpen(true)}>
+                <Reply className="size-3.5" aria-hidden />
+              </IconButton>
+            ) : null}
+            {onToggleStatus ? (
+              compact && status === "open" ? (
+                <IconButton
+                  size="xs"
+                  label={t`Resolve comment`}
+                  disabled={isPending}
+                  onClick={onToggleStatus}
+                >
+                  <Check className="size-3.5" aria-hidden />
+                </IconButton>
+              ) : (
+                <Button
+                  type="button"
+                  size="xs"
+                  variant="quiet"
+                  disabled={isPending}
+                  onClick={onToggleStatus}
+                >
+                  {status === "open" ? <Trans>Resolve</Trans> : <Trans>Reopen</Trans>}
+                </Button>
+              )
+            ) : null}
+            {onDelete ? (
               <IconButton
                 size="xs"
-                label={t`Resolve comment`}
+                label={t`Delete comment`}
                 disabled={isPending}
-                onClick={onToggleStatus}
+                onClick={onDelete}
               >
-                <Check className="size-3.5" aria-hidden />
+                <Trash2 className="size-3.5" aria-hidden />
               </IconButton>
-            ) : (
-              <Button
-                type="button"
-                size="xs"
-                variant="quiet"
-                disabled={isPending}
-                onClick={onToggleStatus}
-              >
-                {status === "open" ? <Trans>Resolve</Trans> : <Trans>Reopen</Trans>}
-              </Button>
-            )
-          ) : null}
-          {onDelete ? (
-            <IconButton size="xs" label={t`Delete comment`} disabled={isPending} onClick={onDelete}>
-              <Trash2 className="size-3.5" aria-hidden />
-            </IconButton>
-          ) : null}
-        </div>
+            ) : null}
+          </div>
+        )}
       </div>
 
       {compact ? (

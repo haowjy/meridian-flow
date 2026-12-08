@@ -30,13 +30,16 @@ passage comments, `editor-column.ts` sets `data-comments-margin` to
 When `open`, prose shifts left to reserve the margin beside it (and
 narrows on narrow panes rather than overflowing, reserving
 `clamp(9.5rem, 38cqi, 19rem)` so prose stays at a readable minimum width
-with zero overlap). When `folded`, a thin strip of passage markers sits
-beside full-width prose; clicking a marker unfolds the margin with that
-card active, and the toolbar's paired `Comments | Links` toggle shares this
+with zero overlap). When `folded`, comments leave pure centered paper (no folded
+margin markers). The toolbar's paired `Comments | References` toggle shares this
 right-side column (`data-comments-margin="open"` when either mode is open;
-clicking the active toggle folds the column closed to pure paper). In `Links`
-mode, a borderless full-height scrollable list occupies the same margin space
-and opens the shared link preview card on hover. The remembered open/folded
+clicking the active toggle folds the column closed to pure paper). In `References`
+mode, a full-height scrollable list of compact inline preview cards occupies the
+same margin space with always-visible quiet `Locate` / `Create` actions (no
+floating hover popups; prose pills keep the floating `LinkPreviewCard` on hover).
+`useCommentMarginState` owns both `viewMode` (`writing` / `review` / `clean`)
+and `rightColumnMode`, so opening or starting a comment from `Clean prose`
+switches back to `Writing` cleanly. The remembered open/folded
 choice (per device) applies only in panes wide enough for prose plus margin
 (`>= 800px`); narrower panes (such as Chat's side editor or a 1024px window
 with the sidebar open) always start folded and keep any manual unfold local to

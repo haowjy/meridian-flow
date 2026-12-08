@@ -95,6 +95,33 @@ function cleanInlineMarkdown(text: string): string {
 
 export type FormattedProperty = { key: string; value: string };
 
+/**
+ * Extracts simple top-level `key: value` entries from a leading YAML frontmatter block
+ * when the document stores its properties inline in Markdown.
+ */
+export function parseFrontmatterProperties(markdown: string, maxEntries = 4): FormattedProperty[] {
+  const normalized = markdown.replace(/^\uFEFF/, "");
+  const match = /^---\r?\n([\s\S]*?)\r?\n---(?:\r?\n|$)/.exec(normalized);
+  if (!match) return [];
+  const block = match[1] ?? "";
+  const result: FormattedProperty[] = [];
+  for (const rawLine of block.split(/\r?\n/)) {
+    if (result.length >= maxEntries) break;
+    // Skip indented continuation lines, comments, and blank lines.
+    if (!rawLine || /^\s/.test(rawLine) || rawLine.startsWith("#")) continue;
+    const colon = rawLine.indexOf(":");
+    if (colon <= 0) continue;
+    const key = rawLine.slice(0, colon).trim();
+    const rawValue = rawLine
+      .slice(colon + 1)
+      .trim()
+      .replace(/^["']|["']$/g, "");
+    if (!key || !rawValue) continue;
+    result.push({ key, value: rawValue });
+  }
+  return result;
+}
+
 export function formatPreviewProperties(
   properties: DocumentProperties | undefined,
   maxEntries = 4,

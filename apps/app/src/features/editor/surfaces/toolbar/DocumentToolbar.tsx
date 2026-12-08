@@ -51,7 +51,6 @@ import {
   EditorMenuSubContent,
   EditorMenuSubTrigger,
 } from "@/features/editor/chrome";
-import type { EditorViewMode } from "@/features/editor/comments";
 import { cn } from "@/lib/utils";
 import { BlockTypeMenuItem, HEADING_ICONS } from "./BlockTypeMenuItem";
 import { ToolbarButton, ToolbarControlTooltip, toolbarControlClass } from "./ToolbarButton";
@@ -73,6 +72,8 @@ import {
   undoDocument,
 } from "./toolbar-commands";
 import { blockedReasonMessage, toolbarControlLabel } from "./toolbar-copy";
+
+export type EditorViewMode = "writing" | "review" | "clean";
 
 export type DocumentToolbarProps = {
   editor: Editor | null;
@@ -167,7 +168,9 @@ export const DocumentToolbar = memo(function DocumentToolbar({
     if (editor && !editor.isDestroyed) command(editor);
   };
 
+  const containerRef = useRef<HTMLDivElement | null>(null);
   const rootRef = useRef<HTMLDivElement | null>(null);
+  const viewPickerRef = useRef<HTMLSpanElement | null>(null);
   const dividerRef = useRef<HTMLSpanElement | null>(null);
   const moreProbeRef = useRef<HTMLSpanElement | null>(null);
   const slotRefs = useRef(new Map<ToolbarControlId, HTMLSpanElement>());
@@ -175,16 +178,19 @@ export const DocumentToolbar = memo(function DocumentToolbar({
   const [moreOpen, setMoreOpen] = useState(false);
 
   const measure = useCallback(() => {
+    const container = containerRef.current;
     const root = rootRef.current;
     const divider = dividerRef.current;
     const probe = moreProbeRef.current;
-    if (!root || !divider || !probe || root.clientWidth <= 0) return;
+    if (!container || !root || !divider || !probe || container.clientWidth <= 0) return;
     const gap = Number.parseFloat(getComputedStyle(root).columnGap) || 0;
+    const viewWidth = viewPickerRef.current?.getBoundingClientRect().width ?? 0;
+    const available = Math.max(0, container.clientWidth - (viewWidth > 0 ? viewWidth + gap : 0));
     const controlWidths = TOOLBAR_CONTROL_IDS.map(
       (id) => slotRefs.current.get(id)?.getBoundingClientRect().width ?? 0,
     );
     const next = computeVisibleCount({
-      available: root.clientWidth,
+      available,
       gap,
       dividerWidth: divider.getBoundingClientRect().width,
       moreWidth: probe.getBoundingClientRect().width,
@@ -197,8 +203,9 @@ export const DocumentToolbar = memo(function DocumentToolbar({
     measure();
     if (typeof ResizeObserver === "undefined") return;
     const observer = new ResizeObserver(measure);
-    if (rootRef.current) observer.observe(rootRef.current);
+    if (containerRef.current) observer.observe(containerRef.current);
     if (moreProbeRef.current) observer.observe(moreProbeRef.current);
+    if (viewPickerRef.current) observer.observe(viewPickerRef.current);
     return () => observer.disconnect();
   }, [measure]);
 
@@ -508,12 +515,13 @@ export const DocumentToolbar = memo(function DocumentToolbar({
   return (
     <TooltipProvider delayDuration={400}>
       <div
+        ref={containerRef}
         className="flex min-w-0 flex-1 items-center gap-1"
         role="toolbar"
         aria-label={t`Editor formatting toolbar`}
       >
-        {/* Formatting controls overflow into More; View stays visible (collapsing its label on narrow panes). */}
-        <div ref={rootRef} className="relative flex min-w-0 flex-1 items-center gap-1">
+        {/* Formatting controls overflow into More; View sits right beside them and never enters More. */}
+        <div ref={rootRef} className="relative flex min-w-0 items-center gap-1">
           {TOOLBAR_CONTROL_IDS.map((id, index) => {
             const hidden = index >= visibleCount;
             return (
@@ -565,7 +573,9 @@ export const DocumentToolbar = memo(function DocumentToolbar({
           </span>
         </div>
         {viewMode && onViewModeChange ? (
-          <ToolbarViewModePicker viewMode={viewMode} onViewModeChange={onViewModeChange} />
+          <span ref={viewPickerRef} className="inline-flex shrink-0">
+            <ToolbarViewModePicker viewMode={viewMode} onViewModeChange={onViewModeChange} />
+          </span>
         ) : null}
       </div>
     </TooltipProvider>

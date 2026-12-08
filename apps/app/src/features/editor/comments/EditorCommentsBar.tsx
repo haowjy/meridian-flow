@@ -1,11 +1,8 @@
 import { t } from "@lingui/core/macro";
 import { Link2, MessageSquare } from "lucide-react";
-import { Button } from "@/components/ui/button";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 import { cn } from "@/lib/utils";
 import type { RightColumnMode } from "./useCommentMarginState";
-
-export type EditorViewMode = "writing" | "review" | "clean";
 
 type EditorCommentsBarProps = {
   showComments: boolean;
@@ -14,12 +11,15 @@ type EditorCommentsBarProps = {
   hasPassageComments: boolean;
   referenceCount: number;
   rightColumnMode: RightColumnMode;
-  viewMode: EditorViewMode;
-  onViewModeChange: (mode: EditorViewMode) => void;
   onToggleComments: () => void;
   onToggleReferences: () => void;
   onJumpToChapterComments: () => void;
 };
+
+const toggleButtonClass =
+  "focus-ring relative inline-flex h-7 shrink-0 items-center justify-center gap-1 rounded-md px-2 text-xs text-muted-foreground transition-colors hover:text-foreground";
+const activeUnderlineClass =
+  "font-medium text-foreground after:absolute after:inset-x-2 after:bottom-0 after:h-[1.5px] after:rounded-full after:bg-foreground";
 
 export function EditorCommentsBar({
   showComments,
@@ -28,16 +28,13 @@ export function EditorCommentsBar({
   hasPassageComments,
   referenceCount,
   rightColumnMode,
-  viewMode,
-  onViewModeChange,
   onToggleComments,
   onToggleReferences,
   onJumpToChapterComments,
 }: EditorCommentsBarProps) {
   if (!showComments && !showReferences) return null;
 
-  const commentsVisible = viewMode !== "clean";
-  const commentsActive = rightColumnMode === "comments" && hasPassageComments && commentsVisible;
+  const commentsActive = rightColumnMode === "comments" && hasPassageComments;
   const referencesActive = rightColumnMode === "references";
 
   const commentsTooltip = hasPassageComments
@@ -48,11 +45,10 @@ export function EditorCommentsBar({
   const referencesTooltip = referencesActive ? t`Fold references` : t`Show references`;
 
   const handleCommentsClick = () => {
-    if (!commentsVisible) onViewModeChange("writing");
     if (hasPassageComments) {
       onToggleComments();
     } else {
-      if (referencesActive) onToggleReferences();
+      onToggleComments();
       onJumpToChapterComments();
     }
   };
@@ -67,24 +63,18 @@ export function EditorCommentsBar({
         {showComments ? (
           <Tooltip>
             <TooltipTrigger asChild>
-              <Button
+              <button
                 type="button"
-                size="xs"
-                variant="quiet"
                 aria-label={commentsTooltip}
                 aria-pressed={hasPassageComments ? commentsActive : undefined}
                 onClick={handleCommentsClick}
-                className={cn(
-                  "relative h-7 shrink-0 gap-1 px-2 text-xs text-muted-foreground hover:bg-transparent hover:text-foreground aria-pressed:bg-transparent!",
-                  commentsActive &&
-                    "font-medium text-foreground after:absolute after:inset-x-2 after:bottom-0 after:h-[1.5px] after:rounded-full after:bg-foreground",
-                )}
+                className={cn(toggleButtonClass, commentsActive && activeUnderlineClass)}
               >
                 <MessageSquare className="size-3.5" aria-hidden />
                 {openCommentCount > 0 ? (
                   <span className="font-medium tabular-nums">{openCommentCount}</span>
                 ) : null}
-              </Button>
+              </button>
             </TooltipTrigger>
             <TooltipContent>{commentsTooltip}</TooltipContent>
           </Tooltip>
@@ -93,24 +83,18 @@ export function EditorCommentsBar({
         {showReferences ? (
           <Tooltip>
             <TooltipTrigger asChild>
-              <Button
+              <button
                 type="button"
-                size="xs"
-                variant="quiet"
                 aria-label={referencesTooltip}
                 aria-pressed={referencesActive}
                 onClick={onToggleReferences}
-                className={cn(
-                  "relative h-7 shrink-0 gap-1 px-2 text-xs text-muted-foreground hover:bg-transparent hover:text-foreground aria-pressed:bg-transparent!",
-                  referencesActive &&
-                    "font-medium text-foreground after:absolute after:inset-x-2 after:bottom-0 after:h-[1.5px] after:rounded-full after:bg-foreground",
-                )}
+                className={cn(toggleButtonClass, referencesActive && activeUnderlineClass)}
               >
                 <Link2 className="size-3.5" aria-hidden />
                 {referenceCount > 0 ? (
                   <span className="font-medium tabular-nums">{referenceCount}</span>
                 ) : null}
-              </Button>
+              </button>
             </TooltipTrigger>
             <TooltipContent>{referencesTooltip}</TooltipContent>
           </Tooltip>

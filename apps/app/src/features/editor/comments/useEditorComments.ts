@@ -106,6 +106,10 @@ export function useEditorComments({
     hasCommentSurface && roomHydrated && (openAnchoredComments.length > 0 || composer !== null);
 
   const {
+    viewMode,
+    setViewMode,
+    commentsVisible,
+    ensureCommentsVisible,
     rightColumnMode,
     frameMarginState,
     marginState,
@@ -117,16 +121,29 @@ export function useEditorComments({
   const openCommentComposer = useCallback(() => {
     if (!canComment || !editor || editor.isDestroyed) return;
     if (editor.state.selection.empty && !selectWordAtCursor(editor)) {
+      ensureCommentsVisible();
       chapterCommentsRef.current?.focusComposer();
       return;
     }
-    if (composer) return;
+    if (composer) {
+      unfoldMargin();
+      return;
+    }
     setNewCommentDraft(scope, {
       selection: captureCommentSelection(editor, scrollRef.current),
       body: "",
     });
     unfoldMargin();
-  }, [canComment, chapterCommentsRef, composer, editor, scope, scrollRef, unfoldMargin]);
+  }, [
+    canComment,
+    chapterCommentsRef,
+    composer,
+    editor,
+    ensureCommentsVisible,
+    scope,
+    scrollRef,
+    unfoldMargin,
+  ]);
 
   useEffect(() => {
     if (!editor || editor.isDestroyed || !composer) return;
@@ -192,6 +209,10 @@ export function useEditorComments({
     openChapterComments,
     resolvedComments,
     anchoredCommentIds,
+    viewMode,
+    setViewMode,
+    commentsVisible,
+    ensureCommentsVisible,
     rightColumnMode,
     frameMarginState,
     marginState,

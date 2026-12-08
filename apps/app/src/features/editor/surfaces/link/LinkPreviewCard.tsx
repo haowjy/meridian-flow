@@ -25,6 +25,7 @@ import { type CSSProperties, type Ref, useEffect, useState } from "react";
 
 import { fetchDocumentProperties } from "@/client/api/document-properties-api";
 import { getProjectDocumentRead } from "@/client/api/projects-api";
+import { useProjectTrees } from "@/client/query/useProjectTrees";
 import { IconButton } from "@/components/ui/icon-button";
 import { editorChromeAttributes, getEditorChrome } from "@/core/editor/chrome";
 import {
@@ -49,7 +50,11 @@ import {
 import { useOpenCreatedDocument } from "@/features/project/review-launch";
 import { cn } from "@/lib/utils";
 
-import { formatPreviewProperties, parseMarkdownPreview } from "./markdown-preview";
+import {
+  formatPreviewProperties,
+  parseFrontmatterProperties,
+  parseMarkdownPreview,
+} from "./markdown-preview";
 import { useEditorLinkDestination } from "./ProjectLinkRuntime";
 import { useLinkSurface } from "./useLinkSurface";
 
@@ -87,6 +92,7 @@ export function LinkPreviewCard({
   const openCreated = useOpenCreatedDocument(draftId);
   const version = draftId ? draftTreeVersion(draftId) : LIVE_VERSION;
   const { create } = useCreateLinkedDocument(projectId, version);
+  const allTrees = useProjectTrees(projectId ?? "", { version });
   const [copied, setCopied] = useState(false);
 
   const href = linkTargetHref(target);
@@ -99,6 +105,9 @@ export function LinkPreviewCard({
 
   const documentId = isDocument ? resolution.document.documentId : null;
   const fetchEnabled = Boolean(visible && isDocument && projectId && documentId);
+  const hasStoredProperties = Boolean(
+    documentId && allTrees.find(documentId)?.file.hasProperties === true,
+  );
 
   const readQuery = useQuery({
     queryKey: ["link-preview", "read", projectId, documentId],
@@ -111,7 +120,7 @@ export function LinkPreviewCard({
   const propertiesQuery = useQuery({
     queryKey: ["link-preview", "properties", projectId, documentId],
     queryFn: ({ signal }) => fetchDocumentProperties(projectId ?? "", documentId ?? "", signal),
-    enabled: fetchEnabled,
+    enabled: fetchEnabled && hasStoredProperties,
     staleTime: 60_000,
     retry: false,
   });
@@ -128,7 +137,13 @@ export function LinkPreviewCard({
       ? resolution.folder.title
       : linkTargetLabel(target);
 
-  const properties = formatPreviewProperties(propertiesQuery.data, 4);
+  const storedProperties = formatPreviewProperties(propertiesQuery.data, 4);
+  const readMarkdown =
+    readQuery.data && "content" in readQuery.data && typeof readQuery.data.content === "string"
+      ? readQuery.data.content
+      : "";
+  const properties =
+    storedProperties.length > 0 ? storedProperties : parseFrontmatterProperties(readMarkdown, 4);
 
   const baseAddress = holderUri ? parseToolAddress(holderUri) : null;
   const resolvedMissing = isMissing ? resolveHref(href, baseAddress) : null;

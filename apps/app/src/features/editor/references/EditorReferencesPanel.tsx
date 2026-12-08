@@ -1,5 +1,6 @@
 import { t } from "@lingui/core/macro";
 import { formatAddress, parseToolAddress, resolveHref } from "@meridian/contracts/address";
+import { useQuery } from "@tanstack/react-query";
 import type { Editor } from "@tiptap/core";
 import {
   ExternalLink,
@@ -11,15 +12,15 @@ import {
   LocateFixed,
   StickyNote,
 } from "lucide-react";
-import { type RefObject, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
-import { createPortal } from "react-dom";
+import { type RefObject, useLayoutEffect, useRef, useState } from "react";
 
+import { getProjectDocumentRead } from "@/client/api/projects-api";
 import { IconButton } from "@/components/ui/icon-button";
 import { followLinkFrom } from "@/core/editor/links";
 import { draftTreeVersion, LIVE_VERSION } from "@/core/project-tree/tree-version";
 import { commentColumnMetrics } from "@/features/editor/editor-column";
 import { useEditorScope } from "@/features/editor/editor-scope";
-import { LinkPreviewCard } from "@/features/editor/surfaces/link/LinkPreviewCard";
+import { parseMarkdownPreview } from "@/features/editor/surfaces/link/markdown-preview";
 import { useEditorLinkDestination } from "@/features/editor/surfaces/link/ProjectLinkRuntime";
 import {
   linkCreationTarget,
@@ -28,23 +29,18 @@ import {
 import { useOpenCreatedDocument } from "@/features/project/review-launch";
 import { cn } from "@/lib/utils";
 
-import type { ChapterReferenceItem, ChapterReferencesCounts } from "./useChapterReferences";
+import {
+  type ChapterReferenceItem,
+  type ChapterReferencesCounts,
+  findReferenceOccurrences,
+} from "./useChapterReferences";
 
 type ReferencesFilter = "all" | "notes" | "docs" | "external" | "missing";
-
-const HOVER_CLOSE_DELAY_MS = 150;
-const CARD_GAP_PX = 8;
-const VIEWPORT_MARGIN_PX = 8;
-
-type HoveredRow = {
-  item: ChapterReferenceItem;
-  anchorRect: DOMRect;
-};
 
 export function EditorReferencesPanel({
   editor,
   scrollRef,
-  references: links,
+  references,
   counts,
 }: {
   editor: Editor;
@@ -62,29 +58,6 @@ export function EditorReferencesPanel({
   const locateCycleRef = useRef<Map<string, number>>(new Map());
   const geometry = useRightColumnGeometry(editor, scrollRef);
 
-  // Hover preview state with 150ms interactive bridge.
-  const [hovered, setHovered] = useState<HoveredRow | null>(null);
-  const pointerInCardRef = useRef(false);
-  const closeTimerRef = useRef<number | null>(null);
-  const [cardElement, setCardElement] = useState<HTMLDivElement | null>(null);
-
-  const cancelClose = useCallback(() => {
-    if (closeTimerRef.current !== null) {
-      window.clearTimeout(closeTimerRef.current);
-      closeTimerRef.current = null;
-    }
-  }, []);
-
-  const scheduleClose = useCallback(() => {
-    cancelClose();
-    closeTimerRef.current = window.setTimeout(() => {
-      closeTimerRef.current = null;
-      if (!pointerInCardRef.current) setHovered(null);
-    }, HOVER_CLOSE_DELAY_MS);
-  }, [cancelClose]);
-
-  useEffect(() => cancelClose, [cancelClose]);
-
   // If the active filter's count drops to 0 (for filters that hide at zero), fall back to "all".
   const effectiveFilter: ReferencesFilter =
     filter === "docs" && counts.docs === 0
@@ -95,7 +68,7 @@ export function EditorReferencesPanel({
           ? "all"
           : filter;
 
-  const filteredLinks = links.filter((item) => {
+  const filteredReferences = references.filter((item) => {
     if (effectiveFilter === "all") return true;
     if (effectiveFilter === "notes") return item.kind === "note";
     if (effectiveFilter === "docs") return item.kind === "doc";
@@ -103,15 +76,14 @@ export function EditorReferencesPanel({
     return item.kind === "missing";
   });
 
-  const internalLinks =
+  const internalReferences =
     effectiveFilter === "all"
-      ? filteredLinks.filter((item) => item.kind !== "external")
-      : filteredLinks;
-  const externalLinks =
-    effectiveFilter === "all" ? filteredLinks.filter((item) => item.kind === "external") : [];
+      ? filteredReferences.filter((item) => item.kind !== "external")
+      : filteredReferences;
+  const externalReferences =
+    effectiveFilter === "all" ? filteredReferences.filter((item) => item.kind === "external") : [];
 
   const handleOpenRow = (item: ChapterReferenceItem) => {
-    setHovered(null);
     if (item.resolution?.state === "missing") {
       const baseAddress = holderUri ? parseToolAddress(holderUri) : null;
       const resolved = resolveHref(item.href, baseAddress);
@@ -137,14 +109,13 @@ export function EditorReferencesPanel({
   };
 
   const handleLocate = (item: ChapterReferenceItem) => {
-    cancelClose();
-    pointerInCardRef.current = false;
-    setHovered(null);
-    if (editor.isDestroyed || item.occurrences.length === 0) return;
+    if (editor.isDestroyed) return;
+    const liveOccurrences = findReferenceOccurrences(editor, item);
+    if (liveOccurrences.length === 0) return;
     const prev = locateCycleRef.current.get(item.key) ?? -1;
-    const nextIndex = (prev + 1) % item.occurrences.length;
+    const nextIndex = (prev + 1) % liveOccurrences.length;
     locateCycleRef.current.set(item.key, nextIndex);
-    const occurrence = item.occurrences[nextIndex];
+    const occurrence = liveOccurrences[nextIndex];
     if (!occurrence) return;
 
     const docSize = editor.state.doc.content.size;
@@ -152,18 +123,15 @@ export function EditorReferencesPanel({
     const to = Math.max(from, Math.min(occurrence.to, docSize));
     editor.commands.setTextSelection({ from, to });
 
-    try {
-      const domAt = editor.view.domAtPos(Math.min(from + 1, docSize));
-      const el = domAt.node instanceof Element ? domAt.node : domAt.node.parentElement;
-      const anchor = el?.closest("a") ?? el;
-      anchor?.scrollIntoView({ block: "center", inline: "nearest", behavior: "smooth" });
-    } catch {
-      // Fall back to ProseMirror scrollIntoView if DOM mapping fails.
+    const domAt = editor.view.domAtPos(Math.min(from + 1, docSize));
+    const el = domAt.node instanceof Element ? domAt.node : domAt.node.parentElement;
+    const anchor = el?.closest("a") ?? el;
+    if (anchor) {
+      anchor.scrollIntoView({ block: "center", inline: "nearest", behavior: "smooth" });
+    } else {
       editor.commands.scrollIntoView();
     }
   };
-
-  const cardPosition = useBesideRowPosition(cardElement, hovered?.anchorRect ?? null);
 
   if (geometry.proseRight <= 0) return null;
 
@@ -190,23 +158,17 @@ export function EditorReferencesPanel({
   if (counts.missing > 0)
     filterChips.push({ id: "missing", label: t`Missing`, count: counts.missing });
 
-  // Resolve latest item data for hovered preview so mutations/resolutions reflect live.
-  const hoveredLiveItem = hovered
-    ? (links.find((candidate) => candidate.key === hovered.item.key) ?? hovered.item)
-    : null;
-
   return (
     <div className="pointer-events-none sticky top-0 z-20 h-0 overflow-visible">
       <aside
-        aria-label={t`Links in this chapter`}
+        aria-label={t`References in this chapter`}
         style={{ left: panelLeft, width: panelWidth, height: "100cqh" }}
         className="pointer-events-auto absolute top-0 flex flex-col pt-4 pb-12"
       >
         {/* Filter chips */}
-        <div
-          className="flex shrink-0 flex-wrap items-center gap-1 pb-2"
-          role="tablist"
-          aria-label={t`Filter links`}
+        <fieldset
+          className="flex shrink-0 flex-wrap items-center gap-1 border-0 p-0 pb-2"
+          aria-label={t`Filter references`}
         >
           {filterChips.map((chip) => {
             const active = effectiveFilter === chip.id;
@@ -214,8 +176,7 @@ export function EditorReferencesPanel({
               <button
                 key={chip.id}
                 type="button"
-                role="tab"
-                aria-selected={active}
+                aria-pressed={active}
                 onClick={() => setFilter(chip.id)}
                 className={cn(
                   "inline-flex items-center gap-1 rounded-md px-2 py-0.5 text-xs font-medium transition-colors focus-visible:outline-2 focus-visible:outline-focus",
@@ -231,56 +192,49 @@ export function EditorReferencesPanel({
               </button>
             );
           })}
-        </div>
+        </fieldset>
 
-        {/* Full-height scrollable links list (borderless on paper surface) */}
+        {/* Full-height scrollable inline reference cards */}
         <div className="app-scroll min-h-0 flex-1 overflow-y-auto pr-0.5">
-          {links.length === 0 ? (
+          {references.length === 0 ? (
             <div className="px-1.5 py-6 text-xs text-muted-foreground">
-              <p className="font-medium text-foreground/80">{t`No links in this chapter`}</p>
+              <p className="font-medium text-foreground/80">{t`No references in this chapter`}</p>
               <p className="mt-1 leading-relaxed">
-                {t`Link a note, document, or URL from the toolbar or by typing @.`}
+                {t`Reference a note, document, or web link from the toolbar or by typing @.`}
               </p>
             </div>
-          ) : filteredLinks.length === 0 ? (
+          ) : filteredReferences.length === 0 ? (
             <div className="px-1.5 py-6 text-xs text-muted-foreground">
               {effectiveFilter === "notes"
-                ? t`No linked notes in this chapter.`
-                : t`No matching links.`}
+                ? t`No referenced notes in this chapter.`
+                : t`No matching references.`}
             </div>
           ) : (
-            <div className="flex flex-col gap-0.5">
-              {internalLinks.map((item) => (
-                <LinkPanelRow
+            <div className="flex flex-col gap-1.5">
+              {internalReferences.map((item) => (
+                <ReferencePanelCard
                   key={item.key}
+                  projectId={projectId}
                   item={item}
                   onOpen={() => handleOpenRow(item)}
                   onLocate={() => handleLocate(item)}
-                  onHoverStart={(rect) => {
-                    cancelClose();
-                    setHovered({ item, anchorRect: rect });
-                  }}
-                  onHoverEnd={scheduleClose}
                 />
               ))}
-              {externalLinks.length > 0 ? (
+
+              {externalReferences.length > 0 ? (
                 <>
-                  {internalLinks.length > 0 ? (
-                    <div className="px-1.5 pt-2.5 pb-1 text-[11px] font-medium text-muted-foreground">
+                  {internalReferences.length > 0 ? (
+                    <div className="px-2 pt-2.5 pb-0.5 text-[11px] font-medium text-muted-foreground">
                       {t`External`}
                     </div>
                   ) : null}
-                  {externalLinks.map((item) => (
-                    <LinkPanelRow
+                  {externalReferences.map((item) => (
+                    <ReferencePanelCard
                       key={item.key}
+                      projectId={projectId}
                       item={item}
                       onOpen={() => handleOpenRow(item)}
                       onLocate={() => handleLocate(item)}
-                      onHoverStart={(rect) => {
-                        cancelClose();
-                        setHovered({ item, anchorRect: rect });
-                      }}
-                      onHoverEnd={scheduleClose}
                     />
                   ))}
                 </>
@@ -289,57 +243,21 @@ export function EditorReferencesPanel({
           )}
         </div>
       </aside>
-
-      {/* Shared Google Docs-style Link Preview Card beside hovered row */}
-      {hovered && hoveredLiveItem && typeof document !== "undefined"
-        ? createPortal(
-            <LinkPreviewCard
-              cardRef={setCardElement}
-              editor={editor}
-              target={hoveredLiveItem.target}
-              refValue={hoveredLiveItem.ref}
-              resolution={hoveredLiveItem.resolution}
-              range={hoveredLiveItem.occurrences[0] ?? null}
-              visible
-              style={{
-                position: "fixed",
-                left: cardPosition?.left ?? hovered.anchorRect.left,
-                top: cardPosition?.top ?? hovered.anchorRect.bottom + CARD_GAP_PX,
-              }}
-              onPointerEnter={() => {
-                pointerInCardRef.current = true;
-                cancelClose();
-              }}
-              onPointerLeave={() => {
-                pointerInCardRef.current = false;
-                scheduleClose();
-              }}
-              onClose={() => {
-                pointerInCardRef.current = false;
-                setHovered(null);
-              }}
-            />,
-            document.body,
-          )
-        : null}
     </div>
   );
 }
 
-function LinkPanelRow({
+function ReferencePanelCard({
+  projectId,
   item,
   onOpen,
   onLocate,
-  onHoverStart,
-  onHoverEnd,
 }: {
+  projectId: string | null;
   item: ChapterReferenceItem;
   onOpen: () => void;
   onLocate: () => void;
-  onHoverStart: (rect: DOMRect) => void;
-  onHoverEnd: () => void;
 }) {
-  const rowRef = useRef<HTMLDivElement>(null);
   const Icon =
     item.kind === "external"
       ? Globe
@@ -351,79 +269,113 @@ function LinkPanelRow({
             ? StickyNote
             : FileText;
 
+  const isDocument = item.resolution?.state === "document" && Boolean(item.documentId);
+
   return (
     <div
-      ref={rowRef}
       data-links-panel-row={item.kind}
-      onPointerEnter={() => {
-        const rect = rowRef.current?.getBoundingClientRect();
-        if (rect) onHoverStart(rect);
-      }}
-      onPointerLeave={onHoverEnd}
       className={cn(
-        "group flex items-start gap-1 rounded-md px-1.5 py-1.5 transition-colors hover:bg-ink-fill/75",
-        item.kind === "missing" && "border border-dashed border-border-subtle/80",
+        "rounded-lg border px-2.5 py-2 transition-colors hover:border-border",
+        item.kind === "missing"
+          ? "border-dashed border-border-subtle bg-transparent"
+          : "border-border-subtle/80 bg-card/70 hover:bg-card",
       )}
     >
-      <button
-        type="button"
-        onClick={onOpen}
-        className="flex min-w-0 flex-1 items-start gap-2 text-left focus-visible:outline-2 focus-visible:outline-focus"
-      >
-        <Icon className="mt-0.5 size-3.5 shrink-0 text-muted-foreground" aria-hidden />
-        <span className="flex min-w-0 flex-1 flex-col">
-          <span className="flex min-w-0 items-center gap-1">
-            <span className="truncate text-xs font-medium text-foreground">{item.title}</span>
-            {item.kind === "external" ? (
-              <ExternalLink className="size-3 shrink-0 text-muted-foreground" aria-hidden />
-            ) : null}
+      <div className="flex items-center gap-1.5">
+        <button
+          type="button"
+          onClick={onOpen}
+          className="flex min-w-0 flex-1 items-center gap-1.5 rounded text-left focus-visible:outline-2 focus-visible:outline-focus"
+        >
+          <Icon className="size-3.5 shrink-0 text-muted-foreground" aria-hidden />
+          <span className="truncate text-[13px] leading-snug font-medium text-foreground">
+            {item.title}
           </span>
-          {item.subtitle ? (
-            <span className="truncate text-[11px] text-muted-foreground">{item.subtitle}</span>
+          {item.kind === "external" ? (
+            <ExternalLink className="size-3 shrink-0 text-muted-foreground" aria-hidden />
           ) : null}
-        </span>
-      </button>
+        </button>
 
-      <div className="flex shrink-0 items-center gap-0.5 pt-0.5">
-        {item.occurrences.length > 1 ? (
-          <span
-            className="rounded px-1 text-[10.5px] font-medium tabular-nums text-muted-foreground"
-            title={t`${item.occurrences.length} occurrences`}
-          >
-            ×{item.occurrences.length}
-          </span>
-        ) : null}
-        {item.kind === "missing" ? (
+        <div className="flex shrink-0 items-center gap-1">
+          {item.occurrences.length > 1 ? (
+            <span className="text-[11px] tabular-nums text-muted-foreground">
+              ×{item.occurrences.length}
+            </span>
+          ) : null}
+          {item.kind === "missing" ? (
+            <IconButton
+              size="xs"
+              variant="ghost"
+              label={t`Create document`}
+              onClick={onOpen}
+              className="text-muted-foreground/70 hover:text-foreground"
+            >
+              <FilePlus className="size-3.5" aria-hidden />
+            </IconButton>
+          ) : null}
           <IconButton
             size="xs"
             variant="ghost"
-            label={t`Create`}
-            onClick={onOpen}
-            className="opacity-70 group-hover:opacity-100"
+            label={
+              item.occurrences.length > 1
+                ? t`Locate next occurrence in chapter`
+                : t`Locate in chapter`
+            }
+            onClick={onLocate}
+            className="text-muted-foreground/60 hover:text-foreground"
           >
-            <FilePlus className="size-3.5" aria-hidden />
+            <LocateFixed className="size-3.5" aria-hidden />
           </IconButton>
-        ) : null}
-        <IconButton
-          size="xs"
-          variant="ghost"
-          label={t`Locate in chapter`}
-          onClick={onLocate}
-          className="opacity-0 transition-opacity group-focus-within:opacity-100 group-hover:opacity-100"
-        >
-          <LocateFixed className="size-3.5" aria-hidden />
-        </IconButton>
+        </div>
       </div>
+
+      {item.subtitle ? (
+        <div className="mt-0.5 truncate pl-5 text-[11px] leading-snug text-muted-foreground">
+          {item.subtitle}
+        </div>
+      ) : null}
+
+      {isDocument && projectId && item.documentId ? (
+        <InlineReferenceSnippet projectId={projectId} documentId={item.documentId} />
+      ) : null}
     </div>
   );
 }
 
-function useRightColumnGeometry(editor: Editor, scrollRef: RefObject<HTMLDivElement | null>) {
-  const [geometry, setGeometry] = useState({
-    containerWidth: 0,
-    proseRight: 0,
-    gutterRight: 0,
+function InlineReferenceSnippet({
+  projectId,
+  documentId,
+}: {
+  projectId: string;
+  documentId: string;
+}) {
+  const query = useQuery({
+    queryKey: ["link-preview", "read", projectId, documentId],
+    queryFn: ({ signal }) => getProjectDocumentRead(projectId, documentId, { signal }),
+    staleTime: 60_000,
+    retry: false,
   });
+
+  if (query.isPending || query.isError || !query.data) return null;
+  if (!("content" in query.data) || typeof query.data.content !== "string") return null;
+
+  const blocks = parseMarkdownPreview(query.data.content);
+  if (blocks.length === 0) return null;
+
+  // Prefer the first prose/list line; fall back to the first heading if the doc only has headings.
+  const snippetParts = blocks.slice(0, 3).map((block) => block.text);
+  const snippet = snippetParts.join(" · ");
+  if (!snippet) return null;
+
+  return (
+    <p className="mt-1 line-clamp-2 pl-5 text-[11.5px] leading-snug text-muted-foreground">
+      {snippet}
+    </p>
+  );
+}
+
+function useRightColumnGeometry(editor: Editor, scrollRef: RefObject<HTMLDivElement | null>) {
+  const [geometry, setGeometry] = useState({ containerWidth: 0, proseRight: 0, gutterRight: 0 });
 
   useLayoutEffect(() => {
     const scroll = scrollRef.current;
@@ -432,11 +384,9 @@ function useRightColumnGeometry(editor: Editor, scrollRef: RefObject<HTMLDivElem
     let frame = 0;
 
     const measure = () => {
-      if (!scroll || editor.isDestroyed) return;
-      const { left } = scroll.getBoundingClientRect();
-      const x = scroll.scrollLeft - left - scroll.clientLeft;
-      const padRight = Number.parseFloat(getComputedStyle(prose).paddingRight) || 0;
-      const proseRight = prose.getBoundingClientRect().right + x - padRight;
+      const scrollRect = scroll.getBoundingClientRect();
+      const x = scroll.scrollLeft - scrollRect.left;
+      const proseRight = prose.getBoundingClientRect().right + x;
       let gutterRight = proseRight;
       for (const control of prose.querySelectorAll(".meridian-review-pair")) {
         gutterRight = Math.max(gutterRight, control.getBoundingClientRect().right + x);
@@ -467,41 +417,4 @@ function useRightColumnGeometry(editor: Editor, scrollRef: RefObject<HTMLDivElem
   }, [editor, scrollRef]);
 
   return geometry;
-}
-
-function useBesideRowPosition(
-  card: HTMLElement | null,
-  anchorRect: DOMRect | null,
-): { left: number; top: number } | null {
-  const [position, setPosition] = useState<{ left: number; top: number } | null>(null);
-
-  useLayoutEffect(() => {
-    if (!card || !anchorRect) {
-      setPosition(null);
-      return;
-    }
-    const compute = () => {
-      const box = card.getBoundingClientRect();
-      const vw = window.innerWidth;
-      const vh = window.innerHeight;
-      const left = Math.max(
-        VIEWPORT_MARGIN_PX,
-        Math.min(anchorRect.left, vw - box.width - VIEWPORT_MARGIN_PX),
-      );
-      const below = anchorRect.bottom + CARD_GAP_PX;
-      const fitsBelow = below + box.height + VIEWPORT_MARGIN_PX <= vh;
-      const top = fitsBelow
-        ? below
-        : Math.max(VIEWPORT_MARGIN_PX, anchorRect.top - box.height - CARD_GAP_PX);
-      setPosition((prev) =>
-        prev && prev.left === left && prev.top === top ? prev : { left, top },
-      );
-    };
-    compute();
-    const observer = new ResizeObserver(compute);
-    observer.observe(card);
-    return () => observer.disconnect();
-  }, [card, anchorRect]);
-
-  return position;
 }

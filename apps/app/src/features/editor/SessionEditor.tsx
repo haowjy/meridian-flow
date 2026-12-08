@@ -47,7 +47,6 @@ import {
   EditorCommentActionsProvider,
   EditorCommentsBar,
   EditorCommentsLayer,
-  type EditorViewMode,
   useEditorComments,
 } from "./comments";
 import {
@@ -456,20 +455,12 @@ function ActiveSessionEditorView({
     editor,
     active && identity.schemaType === "document",
   );
-  const hasReferencesSurface =
-    identity.schemaType === "document" || chapterReferences.counts.all > 0;
+  const hasReferencesSurface = identity.schemaType === "document";
   const showRightColumnBar = Boolean(
     projectId && (editorComments.hasCommentSurface || hasReferencesSurface),
   );
-  const [viewMode, setViewMode] = useState<EditorViewMode>("writing");
-  const showInternalLinksInProse = viewMode === "writing";
-  const showCommentsInProse = viewMode !== "clean";
-  const effectiveCommentMargin =
-    editorComments.rightColumnMode === "references"
-      ? editorComments.frameMarginState
-      : showCommentsInProse
-        ? editorComments.frameMarginState
-        : "none";
+  const showInternalLinksInProse = editorComments.viewMode === "writing";
+  const showCommentsInProse = editorComments.commentsVisible;
 
   const selectAnchoredComment = useCallback(
     (commentId: string) => {
@@ -504,7 +495,7 @@ function ActiveSessionEditorView({
           <EditorCanvas
             editor={editor}
             active={active}
-            commentMargin={effectiveCommentMargin}
+            commentMargin={editorComments.frameMarginState}
             hasChapterComments={editorComments.hasChapterCommentsSection}
             notices={
               <>
@@ -521,8 +512,12 @@ function ActiveSessionEditorView({
                   schemaType={identity.schemaType}
                   onUploadFigure={() => openImagePicker(editor, imageCaretTarget(editor))}
                   uploadAvailable={Boolean(projectId)}
-                  viewMode={identity.schemaType === "document" ? viewMode : undefined}
-                  onViewModeChange={identity.schemaType === "document" ? setViewMode : undefined}
+                  viewMode={
+                    identity.schemaType === "document" ? editorComments.viewMode : undefined
+                  }
+                  onViewModeChange={
+                    identity.schemaType === "document" ? editorComments.setViewMode : undefined
+                  }
                 />
               ) : undefined
             }
@@ -535,8 +530,6 @@ function ActiveSessionEditorView({
                   hasPassageComments={editorComments.hasOpenPassageComments}
                   referenceCount={chapterReferences.counts.all}
                   rightColumnMode={editorComments.rightColumnMode}
-                  viewMode={viewMode}
-                  onViewModeChange={setViewMode}
                   onToggleComments={editorComments.toggleMargin}
                   onToggleReferences={editorComments.toggleReferences}
                   onJumpToChapterComments={() => chapterCommentsRef.current?.scrollToSection()}

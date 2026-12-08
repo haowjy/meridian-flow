@@ -7,8 +7,6 @@ import { useEffect, useMemo, useState } from "react";
 import {
   classifyLinkTarget,
   getLinkAnswerCache,
-  isInternalLinkTarget,
-  type LinkKey,
   type LinkRange,
   type LinkResolutionEntry,
   type LinkTarget,
@@ -17,7 +15,10 @@ import {
   linkTargetHref,
   linkTargetLabel,
 } from "@/core/editor/links";
-import { documentLocationLabel } from "@/features/editor/surfaces/link/link-location";
+import {
+  documentLocationLabel,
+  isCurrentSpaceDocument,
+} from "@/features/editor/surfaces/link/link-location";
 
 export type ChapterReferenceKind = "note" | "doc" | "external" | "missing";
 
@@ -152,6 +153,51 @@ function externalHostSubtitle(url: string): string | null {
   }
 }
 
+export function findReferenceOccurrences(
+  editor: Editor,
+  item: Pick<ChapterReferenceItem, "key" | "href" | "ref" | "documentId">,
+): readonly LinkRange[] {
+  if (editor.isDestroyed) return [];
+  const cache = getLinkAnswerCache(editor);
+  const grouped = extractGroupedLinks(editor);
+  const matches: LinkRange[] = [];
+  for (const raw of grouped) {
+    const resolution = cache?.read({ ref: raw.ref, href: raw.href }) ?? null;
+    const canonicalKey =
+      resolution?.state === "document"
+        ? `doc:${resolution.document.documentId}`
+        : resolution?.state === "folder"
+          ? `folder:${resolution.folder.folderId}`
+          : raw.key;
+    if (canonicalKey === item.key) {
+      matches.push(...raw.occurrences);
+    }
+  }
+  return matches.sort((a, b) => a.from - b.from);
+}
+
+function sameRawLinksSignature(
+  left: readonly RawGroupedLink[],
+  right: readonly RawGroupedLink[],
+): boolean {
+  if (left.length !== right.length) return false;
+  for (let i = 0; i < left.length; i++) {
+    const a = left[i];
+    const b = right[i];
+    if (!a || !b) return false;
+    if (
+      a.key !== b.key ||
+      a.ref !== b.ref ||
+      a.href !== b.href ||
+      a.occurrences.length !== b.occurrences.length ||
+      a.occurrences[0]?.text !== b.occurrences[0]?.text
+    ) {
+      return false;
+    }
+  }
+  return true;
+}
+
 export function useChapterReferences(
   editor: Editor | null,
   active: boolean,
@@ -166,7 +212,8 @@ export function useChapterReferences(
 
     const sync = () => {
       if (editor.isDestroyed) return;
-      setRawLinks(extractGroupedLinks(editor));
+      const next = extractGroupedLinks(editor);
+      setRawLinks((prev) => (sameRawLinksSignature(prev, next) ? prev : next));
     };
 
     sync();
@@ -186,19 +233,6 @@ export function useChapterReferences(
     if (!cache || !active) return;
     return cache.subscribe(() => setResolutionTick((tick) => tick + 1));
   }, [cache, active]);
-
-  // Also subscribe via useSyncExternalStore no-op? No, resolutionTick triggers re-memo cleanly.
-  // Request resolution for any internal links not yet cached.
-  useEffect(() => {
-    if (!cache || !active || rawLinks.length === 0) return;
-    const internalKeys: LinkKey[] = [];
-    for (const item of rawLinks) {
-      if (isInternalLinkTarget(item.target)) {
-        internalKeys.push({ ref: item.ref, href: item.href });
-      }
-    }
-    if (internalKeys.length > 0) cache.request(internalKeys);
-  }, [cache, active, rawLinks, resolutionTick]);
 
   return useMemo(() => {
     void resolutionTick;
@@ -241,9 +275,7 @@ export function useChapterReferences(
             ? item.occurrences[0]?.text.trim() || linkTargetLabel(item.target)
             : linkTargetLabel(item.target);
 
-      const isCrossSpace =
-        isDocument &&
-        (resolution.document.scheme !== "space" || Boolean(resolution.document.unmounted));
+      const isCrossSpace = isDocument && !isCurrentSpaceDocument(resolution.document);
 
       const subtitle = isDocument
         ? isCrossSpace
