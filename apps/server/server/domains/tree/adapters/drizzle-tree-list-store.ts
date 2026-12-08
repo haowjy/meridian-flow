@@ -29,7 +29,7 @@ import { confirmScopedEdits } from "../../../shared/edit-confirmation.js";
 import { testHook } from "../../../shared/test-hooks.js";
 import { namesOfWriteKeys } from "../../../shared/write-keys.js";
 import type { FileAccessChanges } from "../../file-policy/index.js";
-import type { ReadCommentRoom } from "../comment-chapters.js";
+import type { CommentChapterReaderDeps } from "../comment-chapters.js";
 import type { LinkAheadRegistry } from "../ports/link-ahead-registry.js";
 import type {
   CommittedTreeUpdate,
@@ -92,7 +92,7 @@ export type PgTreeListStore = TreeListStore & {
 
 export function createDrizzleTreeListStore(deps: {
   db: Database;
-  readCommentRoom?: ReadCommentRoom;
+  commentReader?: CommentChapterReaderDeps;
   arrivals: Pick<LinkAheadRegistry, "settleArrivals" | "settleDraftChanges">;
   recountAtCommit?: (projectId: string, owners: OwnerIds) => void;
   liveChangedUnder?: (draftIds: readonly string[]) => void;
@@ -227,8 +227,8 @@ export function createDrizzleTreeListStore(deps: {
   ): Promise<CommittedTreeUpdate> {
     const [refused] = await claimNodeIds(tx, listId, claimed);
     if (refused !== undefined) throw new NodeIdRefusedError(refused);
-    if (list.kind === "project" && deps.readCommentRoom)
-      await attachOwnedComments(db, copy.writer, listId, deps.readCommentRoom, records);
+    if (list.kind === "project" && deps.commentReader)
+      await attachOwnedComments(db, copy.writer, listId, deps.commentReader, records);
     const update = withVector(before, (from) => copy.doc.export({ mode: "update", from }));
     await writeSnapshots(tx, [{ roomKey: roomKeyOf(listId), docKey: LIST_DOC, doc: copy.doc }]);
     // Delivered at the commit, to every instance: a room on another process catches up from it.

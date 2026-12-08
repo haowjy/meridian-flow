@@ -10,7 +10,7 @@ Terms: [Flow glossary](../../../../../.context/glossary.md) and [product vocabul
 - [content disposal](release-document-content.ts)
 
 The server side of the project tree: list storage, readers and retention.
-Read the [local contract](.context/CONTEXT.md) and [list store invariants](.context/tree-list-store.md).
+Read the [local contract](.context/CONTEXT.md) and [list store assumptions](.context/tree-list-store.md).
 
 - Only the list store's replay writes placement rows. Send changes as records through
   `TreeListStore.submit` under the project or account write keys. Readers compose

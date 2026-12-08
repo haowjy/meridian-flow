@@ -81,6 +81,7 @@ export function createEffectiveDocumentReader(input: {
         draft: version.destination === "draft" ? version.draft : null,
       }),
     readStoredWordCounts: (documentIds) => input.blockText.wordCounts(documentIds),
+    readCommentSummaries: (command) => input.blockText.commentSummaries(command),
     readDraftMarkdown: ({ documentId, draft }) =>
       readEffective(
         { documentId, destination: "live" },

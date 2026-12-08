@@ -17,11 +17,11 @@ updates as sent; an unreadable record stays in the list but cannot affect any
 view. The only server verdict is `dropped`, for records naming a purged draft
 or depending on a dropped create. Replay never asks who owns a record.
 
-## Replay and Undo invariants
+## Replay and Undo assumptions
 
 Product replay, Trash and Undo rules (with their reasons) live in
 [The Project Tree](https://github.com/haowjy/meridian-flow-docs/blob/main/kb/wiki/documents/project-tree.md#loro-orders-the-records-the-replay-adds-the-rest).
-Code-side invariants:
+Code-side assumptions:
 
 - Keep `DeleteRecord.cascade`, `PurgeRecord.nodes` and `TreeProjection.withdrawn`
   authoritative on replay: never recompute purge coverage, and never equate

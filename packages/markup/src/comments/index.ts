@@ -1,5 +1,5 @@
-import { isMap, isScalar, isSeq, parseDocument, stringify } from "yaml";
-import { splitFrontmatter } from "../frontmatter.js";
+import { stringify } from "yaml";
+import { readFrontmatter, splitFrontmatter } from "../frontmatter.js";
 import { formatMarkdownLink } from "../markdown/marks/link.js";
 import { markdownParser } from "../markdown-parse.js";
 import type { MarkupCodec, ParsedContent } from "../types.js";
@@ -130,51 +130,41 @@ function chapterLinkHeaderEnd(block: MarkdownBlock | undefined): number | undefi
   return isHeader ? block.position?.end.offset : undefined;
 }
 
-function readYaml(text: string) {
-  const yaml = parseDocument(text);
-  return yaml.errors.length === 0 && (isMap(yaml.contents) || yaml.contents === null) ? yaml : null;
-}
-
-function scalarText(node: unknown): string | undefined {
-  return isScalar(node) &&
-    typeof node.value === "string" &&
-    !node.value.includes("\0") &&
-    !/[\uD800-\uDFFF]/u.test(node.value)
-    ? node.value
+function safeString(value: unknown): string | undefined {
+  return typeof value === "string" && !value.includes("\0") && !/[\uD800-\uDFFF]/u.test(value)
+    ? value
     : undefined;
 }
 
-function positiveInt(node: unknown): number | undefined {
-  return isScalar(node) &&
-    typeof node.value === "number" &&
-    Number.isSafeInteger(node.value) &&
-    node.value > 0
-    ? node.value
-    : undefined;
+function positiveInt(value: unknown): number | undefined {
+  return typeof value === "number" && Number.isSafeInteger(value) && value > 0 ? value : undefined;
 }
 
-function readFrontmatter(text: string): CommentFrontmatter {
-  const yaml = readYaml(text);
-  const tags = yaml?.get("tags", true);
-  const authorUserId = scalarText(yaml?.get("authorUserId", true));
-  const authorThreadId = scalarText(yaml?.get("authorThreadId", true));
-  const quote = scalarText(yaml?.get("quote", true));
-  const prefix = scalarText(yaml?.get("prefix", true));
-  const suffix = scalarText(yaml?.get("suffix", true));
-  const quoteLength = positiveInt(yaml?.get("quoteLength", true));
+export function commentFrontmatter(
+  properties: Readonly<Record<string, unknown>> | null | undefined,
+): CommentFrontmatter {
+  const get = (key: string): unknown =>
+    properties && Object.hasOwn(properties, key) ? properties[key] : undefined;
+  const tags = get("tags");
+  const authorUserId = safeString(get("authorUserId"));
+  const authorThreadId = safeString(get("authorThreadId"));
+  const quote = safeString(get("quote"));
+  const prefix = safeString(get("prefix"));
+  const suffix = safeString(get("suffix"));
+  const quoteLength = positiveInt(get("quoteLength"));
   return {
-    status: yaml?.get("status") === "resolved" ? "resolved" : "open",
-    author: scalarText(yaml?.get("author", true)) ?? "",
+    status: get("status") === "resolved" ? "resolved" : "open",
+    author: safeString(get("author")) ?? "",
     ...(authorUserId ? { authorUserId } : {}),
     ...(authorThreadId ? { authorThreadId } : {}),
-    created: scalarText(yaml?.get("created", true)) ?? "",
+    created: safeString(get("created")) ?? "",
     ...(quote ? { quote } : {}),
     ...(prefix ? { prefix } : {}),
     ...(suffix ? { suffix } : {}),
     ...(quoteLength !== undefined ? { quoteLength } : {}),
-    tags: isSeq(tags)
-      ? tags.items.flatMap((item) => {
-          const text = scalarText(item);
+    tags: Array.isArray(tags)
+      ? tags.flatMap((item) => {
+          const text = safeString(item);
           return text === undefined ? [] : [text];
         })
       : [],
@@ -234,8 +224,9 @@ export function parseCommentMarkdown(source: string): ParsedComment {
   }
   opening.push(markdown.slice(from));
 
+  const parsed = frontmatter ? readFrontmatter(frontmatter.text.replace(/\r?\n$/, "")) : null;
   return {
-    ...readFrontmatter(frontmatter?.text ?? ""),
+    ...commentFrontmatter(parsed?.readable ? parsed.properties : null),
     body: trimBlankLines(opening.join("")),
     replies,
     preview: Array.from(text.join(" ").replace(/\s+/g, " ").trim())
@@ -338,7 +329,8 @@ export function updateCommentFrontmatter(source: string, patch: FrontmatterPatch
   )
     return source;
   const { frontmatter, body } = splitFrontmatter(source);
-  const yaml = readYaml(frontmatter?.text ?? "");
+  const parsed = readFrontmatter(frontmatter ? frontmatter.text.replace(/\r?\n$/, "") : "");
+  const yaml = parsed.readable ? parsed.document : null;
   if (!yaml) {
     if (status === undefined || !frontmatter) return source;
     const oldYaml = frontmatter.text;

@@ -1,9 +1,9 @@
 import type { StoredDocumentProperties } from "@meridian/contracts";
 import { formatMarkdownLink, mdxCodec } from "@meridian/markup";
+import { readFrontmatter } from "@meridian/markup/frontmatter";
 import { walkLinkOccurrences } from "@meridian/markup/links";
 import { scanWikilinks, storedName } from "@meridian/markup/wikilinks";
 import { buildDocumentSchema } from "@meridian/prosemirror-schema";
-import { readFrontmatter } from "../../context/index.js";
 import {
   decodedDestination,
   type ImportLinkCandidate,

@@ -140,7 +140,11 @@ export function createInMemoryCollabDomain(
     effectiveReader: {
       ...createEffectiveDocumentReader({
         view: numberedView,
-        blockText: { grepTexts: async () => new Map(), wordCounts: async () => new Map() },
+        blockText: {
+          grepTexts: async () => new Map(),
+          wordCounts: async () => new Map(),
+          commentSummaries: async () => ({ fresh: [], staleIds: [] }),
+        },
         documents: runtime.markdownDocuments,
         codec: runtime.codec,
         links,

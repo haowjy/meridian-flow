@@ -55,7 +55,7 @@ sequenceDiagram
 11. Server composition owns the document tool binding.
 12. [File policy](../server-documents.md#file-policy) checks actor access. An existing binding may keep a write in a closed owner’s draft.
 13. Read owner lifecycle under the project key. Closed owners keep edits in draft or Scratch; purged owners have nowhere to keep them.
-14. Batch, receipt and stored result commit together ([invariants](../../invariants.md)). The echo records the next label snapshot separately from full showings; neither retargets siblings.
+14. Batch, receipt and stored result commit together ([assumptions](../../assumptions.md)). The echo records the next label snapshot separately from full showings; neither retargets siblings.
 15. Publish Live or fork batches only after commit. The turn attribution lets the browser highlight agent text.
 16. Publish the ephemeral caret separately from the edit receipt.
 

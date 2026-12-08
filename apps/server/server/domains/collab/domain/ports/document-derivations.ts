@@ -1,10 +1,11 @@
 import type { LoroDocument } from "@meridian/agent-edit/integration";
 import type { DocumentId } from "@meridian/contracts/runtime";
+import type { JsonValue } from "@meridian/contracts/threads";
 
 import type { DocumentLinkRow } from "../document-link-rows.js";
 
 // Changing the extractor must bump this version to invalidate older output.
-export const DOCUMENT_EXTRACTOR_VERSION = 11;
+export const DOCUMENT_EXTRACTOR_VERSION = 12;
 export type DerivationWatermark = {
   contentSeq: bigint;
   locationVersion: bigint;
@@ -26,6 +27,7 @@ export type DerivedBlock = {
 export type DocumentDerivationOutputs = {
   blocks: DerivedBlock[];
   wordCount: number;
+  properties: Record<string, JsonValue> | null;
   documentBytes: number;
   documentHash: Buffer;
   links: DocumentLinkRow[];

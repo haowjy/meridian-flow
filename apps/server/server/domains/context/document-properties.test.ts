@@ -1,6 +1,6 @@
+import { MAX_PROPERTIES_TEXT_LENGTH } from "@meridian/markup/frontmatter";
 import { describe, expect, it } from "vitest";
 import { parseDocumentProperties } from "./document-properties.js";
-import { MAX_PROPERTIES_TEXT_LENGTH } from "./frontmatter.js";
 
 const parse = (text: string) => parseDocumentProperties({ format: "yaml", text });
 

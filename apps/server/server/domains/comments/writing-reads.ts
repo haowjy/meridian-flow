@@ -2,20 +2,29 @@ import type { CommentListInput, WritingCommentThread } from "@meridian/contracts
 import type { DocumentId } from "@meridian/contracts/runtime";
 import { writingCommentMetadata } from "@meridian/contracts/writing-comment-metadata";
 import type { Database } from "@meridian/database";
-import { parseCommentMarkdown } from "@meridian/markup/comments";
+import { commentFrontmatter, parseCommentMarkdown } from "@meridian/markup/comments";
 import type { CollabDomain } from "../collab/index.js";
 import { hasSpaceRole } from "../projects/index.js";
-import { createCommentChapters, isWritingComment, type VisibleDocument } from "../tree/index.js";
+import {
+  createCommentChapters,
+  isWritingComment,
+  type TreeReader,
+  type VisibleDocument,
+} from "../tree/index.js";
 import { type CommentMarkLocation, commentMarkSpans } from "./anchors.js";
 import { commentRoom, type commentScope, denied, notFound, type Scope } from "./scope.js";
 
 export function writingReads(deps: {
   db: Database;
+  tree: TreeReader;
   collab: CollabDomain;
   access: ReturnType<typeof commentScope>;
 }) {
-  const { access, collab } = deps;
-  const reader = createCommentChapters(deps.db, collab.readMarkdownRoom);
+  const { access, collab, tree } = deps;
+  const reader = createCommentChapters(deps.db, {
+    readRoom: collab.readMarkdownRoom,
+    summaries: collab.readCommentSummaries,
+  });
 
   async function locate(
     scope: Scope,
@@ -28,11 +37,6 @@ export function writingReads(deps: {
     if (!doc || writing !== isWritingComment(doc)) return notFound();
     if (!(await access.check(scope, doc.id, write))) return write ? denied() : notFound();
     return doc;
-  }
-
-  async function holder(scope: Scope, id: DocumentId | null, writing = false) {
-    const doc = id && (await access.find(scope, id));
-    return doc && !doc.storageUrl && (await access.check(scope, doc.id, writing)) ? doc : null;
   }
 
   async function markdown(scope: Scope, id: DocumentId) {
@@ -85,86 +89,84 @@ export function writingReads(deps: {
   }
 
   type StatusFilter = CommentListInput["status"];
-  const matches = (status: StatusFilter, parsed: CommentSource) =>
-    !status || status === "all" || parsed.status === status;
-
-  async function loadComments(
-    scope: Scope,
-    docs: readonly VisibleDocument[],
-    status?: StatusFilter,
-  ) {
-    const parsedList = await Promise.all(docs.map((doc) => markdown(scope, doc.id)));
-    return docs.flatMap((doc, i) => {
-      const parsed = parsedList[i];
-      return matches(status, parsed) ? [{ doc, parsed }] : [];
-    });
-  }
-
-  async function threads(scope: Scope, docs: readonly VisibleDocument[], status?: StatusFilter) {
-    const matched = await loadComments(scope, docs, status);
-    const chapters = await reader.chapters(
-      scope.destination,
-      matched.map(({ doc }) => doc),
-    );
-    const parentIds = [...new Set(chapters.values())];
-    const parents = new Map<DocumentId, VisibleDocument | null>(
-      await Promise.all(parentIds.map(async (id) => [id, await holder(scope, id)] as const)),
-    );
-    const anchorIds = [...parents.values()].flatMap((parent) => (parent ? [parent.id] : []));
-    const onlyId = matched.length === 1 ? matched[0].doc.id : undefined;
-    const marks = new Map<DocumentId, Map<string, CommentMarkLocation>>(
-      await Promise.all(
-        anchorIds.map(async (id) => [id, await anchors(scope, id, onlyId)] as const),
-      ),
-    );
-    return matched.map(({ doc, parsed }) => {
-      const ownerId = chapters.get(doc.id);
-      const parent = ownerId ? parents.get(ownerId) : null;
-      const markLocation = parent ? marks.get(parent.id)?.get(doc.id) : undefined;
-      return thread(scope, doc, parsed, parent?.id, markLocation);
-    });
-  }
+  const matchesStatus = (status: StatusFilter, commentStatus: CommentSource["status"]) =>
+    !status || status === "all" || commentStatus === status;
 
   async function detail(scope: Scope, doc: VisibleDocument): Promise<WritingCommentThread> {
-    const [item] = await threads(scope, [doc]);
-    return item;
-  }
-
-  async function listChapter(scope: Scope, owner: VisibleDocument, status?: StatusFilter) {
-    const [marks, candidates] = await Promise.all([
-      owner.storageUrl
-        ? Promise.resolve(new Map<string, CommentMarkLocation>())
-        : anchors(scope, owner.id),
-      reader.files(scope.destination, scope.listId, [owner]),
+    const [parsed, ownerId] = await Promise.all([
+      markdown(scope, doc.id),
+      reader.ownerOf(scope.destination, doc.id),
     ]);
-    const docs = (
-      await Promise.all(
-        candidates.map(async (doc) => ((await access.check(scope, doc.id, false)) ? doc : null)),
-      )
-    ).filter((doc) => doc !== null);
-    const matched = await loadComments(scope, docs, status);
-    const chapters = await reader.chapters(
-      scope.destination,
-      matched.map(({ doc }) => doc),
-    );
-    const items = matched.flatMap(({ doc, parsed }) =>
-      chapters.get(doc.id) === owner.id
-        ? [thread(scope, doc, parsed, owner.id, marks.get(doc.id))]
-        : [],
-    );
-
-    return items.sort((a, b) => a.commentDocumentId.localeCompare(b.commentDocumentId));
+    let parentId: DocumentId | null = null;
+    let markLocation: CommentMarkLocation | undefined;
+    if (ownerId) {
+      const [parentDoc, allowed] = await Promise.all([
+        access.find(scope, ownerId),
+        access.check(scope, ownerId, false),
+      ]);
+      if (parentDoc && allowed && !isWritingComment(parentDoc) && !parentDoc.storageUrl) {
+        parentId = parentDoc.id;
+        markLocation = (await anchors(scope, parentDoc.id, doc.id)).get(doc.id);
+      }
+    }
+    return thread(scope, doc, parsed, parentId, markLocation);
   }
 
   async function listWriting(scope: Scope, owner?: VisibleDocument, status?: StatusFilter) {
-    if (owner) return listChapter(scope, owner, status);
-    const all = await reader.files(scope.destination, scope.listId);
-    const docs = (
-      await Promise.all(
-        all.map(async (doc) => ((await access.check(scope, doc.id, false)) ? doc : null)),
-      )
-    ).filter((doc) => doc !== null);
-    return threads(scope, docs, status);
+    const candidates = await reader.summaries(scope.destination, scope.listId, {
+      ownerIds: owner ? [owner.id] : undefined,
+      includeProperties: true,
+    });
+    const matched = candidates.filter((item) =>
+      matchesStatus(status, commentFrontmatter(item.properties).status),
+    );
+    if (!matched.length) return [];
+
+    const commentIds = matched.map((item) => item.id);
+    const parentIds = owner
+      ? []
+      : [...new Set(matched.flatMap((item) => (item.ownerId ? [item.ownerId] : [])))];
+    const allIds = [...commentIds, ...parentIds];
+    const [allowed, docsById] = await Promise.all([
+      access.readable(scope, allIds),
+      tree.findByIds(scope.destination, allIds),
+    ]);
+
+    const visible = matched.flatMap((item) => {
+      const doc = allowed.has(item.id) ? docsById.get(item.id) : undefined;
+      return doc ? [{ item, doc }] : [];
+    });
+    if (!visible.length) return [];
+
+    const validParents = new Set<DocumentId>();
+    if (!owner) {
+      for (const id of parentIds) {
+        const doc = allowed.has(id) ? docsById.get(id) : undefined;
+        if (doc && doc.listId === scope.listId && !isWritingComment(doc) && !doc.storageUrl) {
+          validParents.add(id);
+        }
+      }
+    }
+    const anchorIds = owner ? (owner.storageUrl ? [] : [owner.id]) : [...validParents];
+    const onlyId = visible.length === 1 ? visible[0].doc.id : undefined;
+
+    const [parsedList, marksList] = await Promise.all([
+      Promise.all(visible.map(({ doc }) => markdown(scope, doc.id))),
+      Promise.all(anchorIds.map(async (id) => [id, await anchors(scope, id, onlyId)] as const)),
+    ]);
+    const marks = new Map(marksList);
+
+    const items = visible.map(({ item, doc }, i) => {
+      const parsed = parsedList[i];
+      const parentId = owner
+        ? owner.id
+        : item.ownerId && validParents.has(item.ownerId)
+          ? item.ownerId
+          : null;
+      const markLocation = parentId ? marks.get(parentId)?.get(doc.id) : undefined;
+      return thread(scope, doc, parsed, parentId, markLocation);
+    });
+    return items.sort((a, b) => a.commentDocumentId.localeCompare(b.commentDocumentId));
   }
 
   return { locate, canDelete, detail, listWriting };

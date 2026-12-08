@@ -94,6 +94,7 @@ export function scopeEffectiveReader(
       scopes.within(by(command), () => access.readEffectiveRevision(command)),
     readStoredGrepTexts: access.readStoredGrepTexts,
     readStoredWordCounts: access.readStoredWordCounts,
+    readCommentSummaries: access.readCommentSummaries,
     readDraftMarkdown: (command) =>
       scopes.within(by(command), () => access.readDraftMarkdown(command)),
     readEffectiveMarkdown: (command) =>

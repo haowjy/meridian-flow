@@ -18,9 +18,12 @@ export {
 export { ensureListId, listIdOf, treeListById } from "./adapters/tree-list-facts.js";
 export { NodeIdRefusedError } from "./adapters/tree-list-rows.js";
 export {
+  type CommentChapterReaderDeps,
+  type CommentSummary,
   createCommentChapters,
   isWritingComment,
   type ReadCommentRoom,
+  type ReadCommentSummaries,
 } from "./comment-chapters.js";
 export {
   type CopiedFrom,

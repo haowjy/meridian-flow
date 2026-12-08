@@ -132,5 +132,14 @@ export function commentScope(deps: { db: Database; tree: TreeReader; files: File
     return (await deps.files.confirmEdit([grant])).length === 0;
   }
 
-  return { open, find, check };
+  async function readable(scope: Scope, documentIds: readonly DocumentId[]) {
+    if (!documentIds.length) return new Set<DocumentId>();
+    const principal = scope.actor.agent?.principal ?? { accountId: scope.actor.userId };
+    const grants = await deps.files.listAccess(principal, documentIds, {
+      destination: scope.destination,
+    });
+    return new Set(grants.keys());
+  }
+
+  return { open, find, check, readable };
 }

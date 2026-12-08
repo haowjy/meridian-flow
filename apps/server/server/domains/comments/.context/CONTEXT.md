@@ -72,3 +72,15 @@ undo-delete restores the Trash entry and touches nothing in the chapter.
 Unowned or deleted marks remain unpainted in the text. Every comment
 mutation (`add`, `reply`, `setStatus`, `remove`, `undoRemove`)
 calls `refresh` (`derive()`) after commit in Live.
+
+Comment lists, and the comments a chapter delete or copy carries, come from one
+pipeline, so they can't disagree about which comments a chapter owns. The pipeline asks
+`BlockText.commentSummaries` first. That query leaves out a comment file whose saved
+summary is behind its text, missing, or from another extractor, and one the selected Draft
+has forked (the freshness rule is in [collab](../../collab/.context/CONTEXT.md)); the
+pipeline reads those from their rooms. The saved summary must answer the same owner as
+reading the room: it
+resolves an `ahead:` chapter link with `documentLinkTargets`' precedence, so a change
+to that precedence changes both. The summary is a certified copy of Live, never
+authority: every result still passes the view's visibility and `FileAccess` before it is
+listed, counted or carried.

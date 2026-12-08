@@ -92,6 +92,24 @@ export async function locateDocumentById(
   };
 }
 
+export async function locateDocumentsByIds(
+  db: Database,
+  view: TreeView,
+  documentIds: readonly DocumentId[],
+): Promise<Map<DocumentId, LocatedContextDocument>> {
+  const found = await createTreeReader(db).findByIds(view, documentIds);
+  return new Map(
+    [...found].map(([id, doc]) => [
+      id,
+      {
+        listId: doc.listId,
+        document: mapDocument(doc),
+        path: doc.path,
+      },
+    ]),
+  );
+}
+
 export interface DrizzleContextDocumentStoreDeps {
   db: Database;
   listId: string;

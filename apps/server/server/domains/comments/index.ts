@@ -83,6 +83,7 @@ export function createComments(deps: {
   const access = commentScope(deps);
   const { locate, canDelete, detail, listWriting } = writingReads({
     db,
+    tree: deps.tree,
     collab,
     access,
   });

@@ -148,26 +148,7 @@ export function createDrizzleProjectRepository(
         .from(projects)
         .innerJoin(live, eq(live.listId, projects.treeListId))
         .leftJoin(documentBlockRooms, eq(documentBlockRooms.documentId, live.id))
-        .where(
-          and(
-            inArray(projects.id, projectIds),
-            // Stored segments cannot be traversal names; twin suffixes leave the first character intact.
-            sql`${live.segment} NOT LIKE '.%'`,
-            sql`(${live.folderId} IS NULL OR ${live.folderId} NOT IN (
-              WITH RECURSIVE hidden_folders(id, list_id) AS (
-                SELECT t.id, t.list_id FROM tree_nodes t
-                JOIN projects p ON p.tree_list_id = t.list_id
-                WHERE ${inArray(sql`p.id`, projectIds)} AND t.segment LIKE '.%'
-                  AND t.kind = 'folder' AND t.trash_record IS NULL
-                UNION
-                SELECT t.id, t.list_id FROM tree_nodes t
-                JOIN hidden_folders h ON t.parent_id = h.id AND t.list_id = h.list_id
-                WHERE t.kind = 'folder' AND t.trash_record IS NULL
-              )
-              SELECT id FROM hidden_folders
-            ))`,
-          ),
-        )
+        .where(and(inArray(projects.id, projectIds), eq(live.kindInTree, "normal")))
         .groupBy(projects.id);
       const counts = new Map(totals.map(({ projectId, ...total }) => [projectId, total]));
       return rows.map(({ project, role }) => ({
