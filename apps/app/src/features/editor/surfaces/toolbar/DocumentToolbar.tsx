@@ -84,7 +84,9 @@ export type DocumentToolbarProps = {
   onViewModeChange?: (mode: EditorViewMode) => void;
 };
 
-const TOOLBAR_CONTROL_IDS: readonly ToolbarControlId[] = [
+type ToolbarSlotId = ToolbarControlId | "viewMode";
+
+const BASE_TOOLBAR_IDS: readonly ToolbarControlId[] = [
   "undo",
   "redo",
   "heading",
@@ -96,6 +98,7 @@ const TOOLBAR_CONTROL_IDS: readonly ToolbarControlId[] = [
   "alignment",
   "uploadFigure",
 ];
+const WITH_VIEW_MODE_IDS: readonly ToolbarSlotId[] = [...BASE_TOOLBAR_IDS, "viewMode"];
 
 const HISTORY_CONTROL_COUNT = 2;
 
@@ -167,11 +170,14 @@ export const DocumentToolbar = memo(function DocumentToolbar({
     if (editor && !editor.isDestroyed) command(editor);
   };
 
+  const hasViewMode = Boolean(viewMode && onViewModeChange);
+  const slotIds: readonly ToolbarSlotId[] = hasViewMode ? WITH_VIEW_MODE_IDS : BASE_TOOLBAR_IDS;
+
   const rootRef = useRef<HTMLDivElement | null>(null);
   const dividerRef = useRef<HTMLSpanElement | null>(null);
   const moreProbeRef = useRef<HTMLSpanElement | null>(null);
-  const slotRefs = useRef(new Map<ToolbarControlId, HTMLSpanElement>());
-  const [visibleCount, setVisibleCount] = useState(TOOLBAR_CONTROL_IDS.length);
+  const slotRefs = useRef(new Map<ToolbarSlotId, HTMLSpanElement>());
+  const [visibleCount, setVisibleCount] = useState(slotIds.length);
   const [moreOpen, setMoreOpen] = useState(false);
 
   const measure = useCallback(() => {
@@ -180,7 +186,7 @@ export const DocumentToolbar = memo(function DocumentToolbar({
     const probe = moreProbeRef.current;
     if (!root || !divider || !probe || root.clientWidth <= 0) return;
     const gap = Number.parseFloat(getComputedStyle(root).columnGap) || 0;
-    const controlWidths = TOOLBAR_CONTROL_IDS.map(
+    const controlWidths = slotIds.map(
       (id) => slotRefs.current.get(id)?.getBoundingClientRect().width ?? 0,
     );
     const next = computeVisibleCount({
@@ -191,7 +197,7 @@ export const DocumentToolbar = memo(function DocumentToolbar({
       controlWidths,
     });
     setVisibleCount((current) => (current === next ? current : next));
-  }, []);
+  }, [slotIds]);
 
   useLayoutEffect(() => {
     measure();
@@ -200,9 +206,9 @@ export const DocumentToolbar = memo(function DocumentToolbar({
     if (rootRef.current) observer.observe(rootRef.current);
     if (moreProbeRef.current) observer.observe(moreProbeRef.current);
     return () => observer.disconnect();
-  }, [measure]);
+  }, [measure, viewMode]);
 
-  const overflowIds = TOOLBAR_CONTROL_IDS.slice(visibleCount);
+  const overflowIds = slotIds.slice(visibleCount);
   const hasOverflow = overflowIds.length > 0;
   const showDivider = visibleCount > HISTORY_CONTROL_COUNT;
 
@@ -210,7 +216,7 @@ export const DocumentToolbar = memo(function DocumentToolbar({
     if (!hasOverflow && moreOpen) setMoreOpen(false);
   }, [hasOverflow, moreOpen]);
 
-  const bindSlot = (id: ToolbarControlId) => (node: HTMLSpanElement | null) => {
+  const bindSlot = (id: ToolbarSlotId) => (node: HTMLSpanElement | null) => {
     if (node) slotRefs.current.set(id, node);
     else slotRefs.current.delete(id);
   };
@@ -218,7 +224,11 @@ export const DocumentToolbar = memo(function DocumentToolbar({
   const headingIcon = headingLevel === null ? Heading : HEADING_ICONS[headingLevel];
   const alignmentIcon = ALIGNMENT_ICONS[alignment];
 
-  const renderInlineControl = (id: ToolbarControlId, hidden: boolean): ReactNode => {
+  const renderInlineControl = (id: ToolbarSlotId, hidden: boolean): ReactNode => {
+    if (id === "viewMode") {
+      if (!viewMode || !onViewModeChange) return null;
+      return <ToolbarViewModePicker viewMode={viewMode} onViewModeChange={onViewModeChange} />;
+    }
     switch (id) {
       case "undo":
         return (
@@ -343,7 +353,29 @@ export const DocumentToolbar = memo(function DocumentToolbar({
     }
   };
 
-  const renderOverflowItem = (id: ToolbarControlId): ReactNode => {
+  const renderOverflowItem = (id: ToolbarSlotId): ReactNode => {
+    if (id === "viewMode") {
+      if (!viewMode || !onViewModeChange) return null;
+      const ViewIcon = viewMode === "clean" ? EyeOff : Eye;
+      return (
+        <EditorMenuSub key={id}>
+          <EditorMenuSubTrigger>
+            <ViewIcon aria-hidden />
+            {t`View`}
+          </EditorMenuSubTrigger>
+          <EditorMenuSubContent>
+            <EditorMenuRadioGroup
+              value={viewMode}
+              onValueChange={(next) => onViewModeChange(next as EditorViewMode)}
+            >
+              <EditorMenuRadioItem value="writing">{t`Writing`}</EditorMenuRadioItem>
+              <EditorMenuRadioItem value="review">{t`Review`}</EditorMenuRadioItem>
+              <EditorMenuRadioItem value="clean">{t`Clean prose`}</EditorMenuRadioItem>
+            </EditorMenuRadioGroup>
+          </EditorMenuSubContent>
+        </EditorMenuSub>
+      );
+    }
     const state = controls[id];
     const label = toolbarControlLabel(id);
     const blockedReason = blockedReasonMessage(id, editor ? state.blockedBy : "editor-loading");
@@ -512,9 +544,9 @@ export const DocumentToolbar = memo(function DocumentToolbar({
         role="toolbar"
         aria-label={t`Editor formatting toolbar`}
       >
-        {/* Formatting controls overflow into More; the comment controls after them always stay. */}
+        {/* Formatting controls and View overflow into More; Comments & References stay on the right. */}
         <div ref={rootRef} className="relative flex min-w-0 flex-1 items-center gap-1">
-          {TOOLBAR_CONTROL_IDS.map((id, index) => {
+          {slotIds.map((id, index) => {
             const hidden = index >= visibleCount;
             return (
               <span key={id} className="contents">
@@ -563,9 +595,6 @@ export const DocumentToolbar = memo(function DocumentToolbar({
               <Ellipsis aria-hidden />
             </Button>
           </span>
-          {viewMode && onViewModeChange ? (
-            <ToolbarViewModePicker viewMode={viewMode} onViewModeChange={onViewModeChange} />
-          ) : null}
         </div>
       </div>
     </TooltipProvider>

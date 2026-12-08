@@ -81,7 +81,6 @@ export function EditorCommentsBar({
                 )}
               >
                 <MessageSquare className="size-3.5" aria-hidden />
-                <span className="hidden @xl:inline">{t`Comments`}</span>
                 {openCommentCount > 0 ? (
                   <span className="font-medium tabular-nums">{openCommentCount}</span>
                 ) : null}
@@ -108,7 +107,6 @@ export function EditorCommentsBar({
                 )}
               >
                 <Link2 className="size-3.5" aria-hidden />
-                <span className="hidden @xl:inline">{t`References`}</span>
                 {referenceCount > 0 ? (
                   <span className="font-medium tabular-nums">{referenceCount}</span>
                 ) : null}
