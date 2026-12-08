@@ -384,6 +384,7 @@ function buildDecorations(
         Decoration.node(pos, pos + node.nodeSize, {
           class: `meridian-review-draft${whole}${tone}`,
           "data-review-row": row.id,
+          ...(node.type.name === "frontmatter" ? { open: "" } : {}),
         }),
       );
       if (!node.isTextblock) return;
