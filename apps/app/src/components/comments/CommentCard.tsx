@@ -232,7 +232,6 @@ export function CommentCard({
         </div>
         <CommentBody
           text={reply.body}
-          compact={compact}
           collapsed={collapsed}
           onMore={expandBody}
           className={cn(compact && ROW_INDENT)}
@@ -366,7 +365,6 @@ export function CommentCard({
               ) : null}
               <CommentBody
                 text={body}
-                compact={compact}
                 collapsed={collapsed}
                 onMore={expandBody}
                 className={cn(compact && ROW_INDENT)}
@@ -391,7 +389,6 @@ export function CommentCard({
           {quote ? <CommentQuote quote={quote} label={quoteLabel} compact={false} /> : null}
           <CommentBody
             text={body}
-            compact={compact}
             collapsed={collapsed}
             onMore={expandBody}
             className={cn(compact && ROW_INDENT)}
@@ -467,13 +464,11 @@ function CommentQuote({
 
 function CommentBody({
   text,
-  compact,
   collapsed,
   onMore,
   className,
 }: {
   text: string;
-  compact: boolean;
   collapsed: boolean;
   onMore?: () => void;
   className?: string;
@@ -502,7 +497,6 @@ function CommentBody({
   const markdown = (
     <Markdown
       breaks
-      variant={compact ? "compact" : undefined}
       className={cn(collapsed && "[&>*:first-child]:line-clamp-1 [&>*:not(:first-child)]:hidden")}
     >
       {text}
