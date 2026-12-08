@@ -203,8 +203,26 @@ export function useChapterLinks(
   return useMemo(() => {
     void resolutionTick;
     const counts: ChapterLinksCounts = { all: 0, notes: 0, docs: 0, external: 0, missing: 0 };
-    const links: ChapterLinkItem[] = rawLinks.map((item) => {
+    const byTarget = new Map<string, ChapterLinkItem>();
+    const links: ChapterLinkItem[] = [];
+
+    for (const item of rawLinks) {
       const resolution = cache?.read({ ref: item.ref, href: item.href }) ?? null;
+      const canonicalKey =
+        resolution?.state === "document"
+          ? `doc:${resolution.document.documentId}`
+          : resolution?.state === "folder"
+            ? `folder:${resolution.folder.folderId}`
+            : item.key;
+
+      const existing = byTarget.get(canonicalKey);
+      if (existing) {
+        existing.occurrences = [...existing.occurrences, ...item.occurrences].sort(
+          (a, b) => a.from - b.from,
+        );
+        continue;
+      }
+
       const kind = classifyChapterLink(item.target, resolution);
       counts.all += 1;
       if (kind === "note") counts.notes += 1;
@@ -233,8 +251,8 @@ export function useChapterLinks(
               ? externalHostSubtitle(item.target.url)
               : null;
 
-      return {
-        key: item.key,
+      const entry: ChapterLinkItem = {
+        key: canonicalKey,
         ref: item.ref,
         href: item.href,
         target: item.target,
@@ -246,7 +264,9 @@ export function useChapterLinks(
         documentId: isDocument ? resolution.document.documentId : null,
         occurrences: item.occurrences,
       };
-    });
+      byTarget.set(canonicalKey, entry);
+      links.push(entry);
+    }
 
     return { links, counts };
   }, [rawLinks, cache, resolutionTick]);

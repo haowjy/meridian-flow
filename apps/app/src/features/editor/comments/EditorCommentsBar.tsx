@@ -91,7 +91,7 @@ export function EditorCommentsBar({
                 aria-pressed={hasPassageComments ? commentsActive : undefined}
                 onClick={handleCommentsClick}
                 className={cn(
-                  "relative h-7 shrink-0 gap-1 px-2 text-xs text-muted-foreground hover:bg-transparent hover:text-foreground",
+                  "relative h-7 shrink-0 gap-1 px-2 text-xs text-muted-foreground hover:bg-transparent hover:text-foreground aria-pressed:bg-transparent",
                   commentsActive &&
                     "font-medium text-foreground after:absolute after:inset-x-2 after:bottom-0 after:h-[1.5px] after:rounded-full after:bg-foreground",
                 )}
@@ -118,7 +118,7 @@ export function EditorCommentsBar({
                 aria-pressed={linksActive}
                 onClick={onToggleLinks}
                 className={cn(
-                  "relative h-7 shrink-0 gap-1 px-2 text-xs text-muted-foreground hover:bg-transparent hover:text-foreground",
+                  "relative h-7 shrink-0 gap-1 px-2 text-xs text-muted-foreground hover:bg-transparent hover:text-foreground aria-pressed:bg-transparent",
                   linksActive &&
                     "font-medium text-foreground after:absolute after:inset-x-2 after:bottom-0 after:h-[1.5px] after:rounded-full after:bg-foreground",
                 )}
