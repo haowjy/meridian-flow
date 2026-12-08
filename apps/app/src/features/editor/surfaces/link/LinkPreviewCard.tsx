@@ -49,7 +49,6 @@ import {
 import { useOpenCreatedDocument } from "@/features/project/review-launch";
 import { cn } from "@/lib/utils";
 
-import { documentLocationLabel } from "./link-location";
 import { formatPreviewProperties, parseMarkdownPreview } from "./markdown-preview";
 import { useEditorLinkDestination } from "./ProjectLinkRuntime";
 import { useLinkSurface } from "./useLinkSurface";
@@ -129,7 +128,6 @@ export function LinkPreviewCard({
       ? resolution.folder.title
       : linkTargetLabel(target);
 
-  const location = isDocument ? documentLocationLabel(resolution.document) : null;
   const properties = formatPreviewProperties(propertiesQuery.data, 4);
 
   const baseAddress = holderUri ? parseToolAddress(holderUri) : null;
@@ -300,24 +298,17 @@ export function LinkPreviewCard({
               data={readQuery.data}
             />
           </div>
-          {location || properties.length > 0 ? (
-            <div className="flex flex-col gap-1 pt-0.5">
-              {location ? (
-                <div className="truncate text-[11px] text-muted-foreground">{location}</div>
-              ) : null}
-              {properties.length > 0 ? (
-                <div className="flex flex-wrap gap-1">
-                  {properties.map((prop) => (
-                    <span
-                      key={prop.key}
-                      className="inline-flex max-w-full items-baseline gap-1 truncate rounded bg-ink-fill px-1.5 py-0.5 text-[10.5px] leading-tight text-muted-foreground"
-                    >
-                      <span className="font-medium text-foreground/80">{prop.key}:</span>
-                      <span className="truncate">{prop.value}</span>
-                    </span>
-                  ))}
-                </div>
-              ) : null}
+          {properties.length > 0 ? (
+            <div className="flex flex-wrap gap-1 pt-0.5">
+              {properties.map((prop) => (
+                <span
+                  key={prop.key}
+                  className="inline-flex max-w-full items-baseline gap-1 truncate rounded bg-ink-fill px-1.5 py-0.5 text-[10.5px] leading-tight text-muted-foreground"
+                >
+                  <span className="font-medium text-foreground/80">{prop.key}:</span>
+                  <span className="truncate">{prop.value}</span>
+                </span>
+              ))}
             </div>
           ) : null}
         </>
