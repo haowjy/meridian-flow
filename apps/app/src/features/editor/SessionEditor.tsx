@@ -50,7 +50,7 @@ import {
   EditorCommentsLayer,
   useEditorComments,
 } from "./comments";
-import { CommentLinkProvider } from "./comments/CommentLinkProvider";
+import { CommentSurfaceProvider } from "./comments/CommentSurfaceProvider";
 import {
   DocumentLeadingSlotHost,
   DocumentStateSlotHost,
@@ -507,7 +507,7 @@ function ActiveSessionEditorView({
           data-hide-internal-links={!showInternalLinksInProse || undefined}
           data-hide-comments={!showCommentsInProse || undefined}
         >
-          <CommentLinkProvider
+          <CommentSurfaceProvider
             documentId={documentId}
             holderUri={holderUri}
             index={linkableDocuments}
@@ -605,7 +605,7 @@ function ActiveSessionEditorView({
               }
               scrollRef={scrollContainerRef}
             />
-          </CommentLinkProvider>
+          </CommentSurfaceProvider>
           {active && editorComments.deleted ? (
             <div className="pointer-events-none absolute inset-x-0 bottom-12 z-30 flex justify-center px-3">
               <ActionNotice

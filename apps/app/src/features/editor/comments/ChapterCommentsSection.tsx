@@ -95,7 +95,6 @@ export function ChapterCommentsSection({
   }));
 
   const submit = async (body: string): Promise<boolean> => {
-    if (!body || addMutation.isPending) return false;
     try {
       await addMutation.mutateAsync({ body });
       return true;

@@ -53,6 +53,7 @@ import {
 import { useComposerPlaceholder } from "./placeholders";
 import { type DroppedEntry, useFileDrop } from "./use-file-drop";
 import { useComposerEditor } from "./useComposerEditor";
+import { useLiveReferences } from "./useLiveReferences";
 
 export type ComposerUploadScope = { kind: "chat"; projectId: string; chatId: string };
 
@@ -209,6 +210,7 @@ export const Composer = forwardRef<ComposerHandle, ComposerProps>(function Compo
 
   const {
     editor,
+    initialDraft,
     editorEmpty,
     hasContent,
     revision,
@@ -255,6 +257,7 @@ export const Composer = forwardRef<ComposerHandle, ComposerProps>(function Compo
       },
     },
   });
+  useLiveReferences(editor, initialDraft, referenceCatalog);
   const inMain = useOptionalPanePlace() === "main";
   useEffect(() => {
     if (inMain && editor && !editor.isDestroyed) return joinMain(editor.view.dom, { text: true });

@@ -26,9 +26,8 @@ import { LandingExtension } from "@/core/editor/landing/LandingExtension";
 import { editorSuggestionHost } from "@/core/editor/suggestion-host";
 import { referenceDropOptions } from "@/features/project/context/entry-drag/reference-drop-options";
 import { ComposerReferenceMenu } from "./ComposerReferenceMenu";
-import { useLiveReferences } from "./useLiveReferences";
 
-export function composerReferenceNode(schema: Schema, row: ReferenceTerminalRow): PMNode {
+function composerReferenceNode(schema: Schema, row: ReferenceTerminalRow): PMNode {
   return schema.nodeFromJSON(
     composerReferenceContent(
       pickedReferenceAttrs(row.action.reference, row.kind === "file" ? row.fileKind : null),
@@ -36,7 +35,7 @@ export function composerReferenceNode(schema: Schema, row: ReferenceTerminalRow)
   );
 }
 
-export function composerEnvelopeHasContent(envelope: ComposerSubmitEnvelope): boolean {
+function composerEnvelopeHasContent(envelope: ComposerSubmitEnvelope): boolean {
   return (
     envelope.text.trim().length > 0 ||
     envelope.references.length > 0 ||
@@ -44,7 +43,7 @@ export function composerEnvelopeHasContent(envelope: ComposerSubmitEnvelope): bo
   );
 }
 
-export type UseComposerEditorOptions = {
+type UseComposerEditorOptions = {
   initialDraft?: ComposerDraftSnapshot | null;
   referenceCatalog?: ReferenceBrowserCatalog | null;
   onOpenReference?: (reference: DocumentReference) => void;
@@ -78,14 +77,6 @@ export function useComposerEditor(options: UseComposerEditorOptions) {
   onOpenReferenceRef.current = options.onOpenReference;
   const referenceCatalogRef = useRef(referenceCatalog);
   referenceCatalogRef.current = referenceCatalog;
-  const onDraftChangeRef = useRef(options.onDraftChange);
-  onDraftChangeRef.current = options.onDraftChange;
-  const onDocChangeRef = useRef(options.onDocChange);
-  onDocChangeRef.current = options.onDocChange;
-  const onFocusRef = useRef(options.onFocus);
-  onFocusRef.current = options.onFocus;
-  const onBlurRef = useRef(options.onBlur);
-  onBlurRef.current = options.onBlur;
 
   const [hasContent, setHasContent] = useState(() =>
     initialDraft ? composerEnvelopeHasContent(serializeComposerDraft(initialDraft.doc)) : false,
@@ -150,8 +141,8 @@ export function useComposerEditor(options: UseComposerEditorOptions) {
         class: editorClassName,
       },
     },
-    onFocus: () => onFocusRef.current?.(),
-    onBlur: () => onBlurRef.current?.(),
+    onFocus: () => options.onFocus?.(),
+    onBlur: () => options.onBlur?.(),
     onTransaction: ({ editor: current, transaction }) => {
       if (!transaction.docChanged) return;
       revision.current += 1;
@@ -163,9 +154,9 @@ export function useComposerEditor(options: UseComposerEditorOptions) {
       const nextHasContent = composerEnvelopeHasContent(envelope);
       hasContentRef.current = nextHasContent;
       setHasContent(nextHasContent);
-      onDocChangeRef.current?.(envelope);
+      options.onDocChange?.(envelope);
       if (!suppressDraftChangeRef.current)
-        onDraftChangeRef.current?.({ text: envelope.text, snapshot: envelope.draft });
+        options.onDraftChange?.({ text: envelope.text, snapshot: envelope.draft });
     },
   });
 
@@ -185,8 +176,6 @@ export function useComposerEditor(options: UseComposerEditorOptions) {
       return only?.type.name === "paragraph" && only.childCount === 0;
     },
   });
-
-  useLiveReferences(editor, initialDraft, referenceCatalog);
 
   useLayoutEffect(() => {
     if (editor && initialDraft) restoreComposerSelection(editor, initialDraft.selection);
@@ -226,6 +215,7 @@ export function useComposerEditor(options: UseComposerEditorOptions) {
 
   return {
     editor,
+    initialDraft,
     editorEmpty,
     hasContent,
     hasContentRef,

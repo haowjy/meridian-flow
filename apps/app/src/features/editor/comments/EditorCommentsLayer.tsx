@@ -373,7 +373,6 @@ function NewCommentCard({
   });
 
   const submit = async (body: string): Promise<boolean> => {
-    if (!body || addMutation.isPending) return false;
     try {
       const result = await addMutation.mutateAsync({
         body,

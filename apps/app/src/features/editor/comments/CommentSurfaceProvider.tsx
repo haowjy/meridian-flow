@@ -34,12 +34,13 @@ export function useCommentComposerRuntime(): CommentComposerRuntime {
 }
 
 /**
- * Link following for comment bodies rendered as Markdown. A comment's relative links are
+ * What comment cards and comment boxes need from the editor: the Space reference catalog for
+ * `@`, and link following for comment bodies rendered as Markdown. A comment's relative links are
  * written from its file in the chapter's `.comments/` folder, so they resolve from there,
  * not from the chapter (whose links the editor's own resolver answers). The scope names no
  * holder document: the server would pin the base to that document and resolve from the chapter.
  */
-export function CommentLinkProvider({
+export function CommentSurfaceProvider({
   documentId,
   holderUri,
   index,
