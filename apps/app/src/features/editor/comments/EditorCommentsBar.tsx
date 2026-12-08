@@ -158,18 +158,25 @@ export function EditorCommentsBar({
             <TooltipContent>{viewTooltip}</TooltipContent>
           </Tooltip>
           <DropdownMenuContent align="end" className="w-48">
-            <DropdownMenuItem onSelect={() => onSetCleanProse(!isCleanProse)}>
+            <DropdownMenuItem
+              onSelect={(event) => {
+                event.preventDefault();
+                onSetCleanProse(!isCleanProse);
+              }}
+            >
               {isCleanProse ? t`Show all overlays` : t`Clean prose`}
             </DropdownMenuItem>
             <DropdownMenuSeparator />
             <DropdownMenuCheckboxItem
               checked={showInternalLinksInProse}
+              onSelect={(event) => event.preventDefault()}
               onCheckedChange={() => onToggleInternalLinksInProse()}
             >
               {t`Internal link chips`}
             </DropdownMenuCheckboxItem>
             <DropdownMenuCheckboxItem
               checked={showCommentsInProse}
+              onSelect={(event) => event.preventDefault()}
               onCheckedChange={() => onToggleCommentsInProse()}
             >
               {t`Comment highlights`}
