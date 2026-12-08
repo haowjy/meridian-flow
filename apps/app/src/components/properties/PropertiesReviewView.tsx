@@ -110,12 +110,12 @@ export function PropertiesReviewView({
   afterText,
 }: {
   beforeText: string | null;
-  afterText: string;
+  afterText: string | null;
 }) {
   const before = beforeText === null ? null : readFrontmatter(beforeText);
-  const after = readFrontmatter(afterText);
+  const after = afterText === null ? null : readFrontmatter(afterText);
 
-  if ((before !== null && !before.readable) || !after.readable) {
+  if (before?.readable === false || after?.readable === false) {
     return (
       <p className="py-1 text-xs text-muted-foreground">
         <Trans>These properties changed and can't be shown here. An Agent can edit them.</Trans>
@@ -123,7 +123,7 @@ export function PropertiesReviewView({
     );
   }
 
-  const rows = diffProperties(before?.entries ?? [], after.entries);
+  const rows = diffProperties(before?.entries ?? [], after?.entries ?? []);
   if (rows.length === 0) {
     return (
       <p className="py-1 text-xs text-muted-foreground">
@@ -133,7 +133,7 @@ export function PropertiesReviewView({
   }
 
   return (
-    <div className="flex flex-col gap-0.5" data-properties-review>
+    <div className="@container/property-review flex flex-col gap-0.5" data-properties-review>
       {rows.map((row) => {
         const displayValue = row.kind === "changed" ? row.after : row.value;
         const propKind = inferPropertyKind(displayValue);
@@ -142,7 +142,7 @@ export function PropertiesReviewView({
             key={row.key}
             data-property-diff={row.kind}
             className={cn(
-              "grid min-h-7 grid-cols-[minmax(7.5rem,11rem)_minmax(0,1fr)] items-center gap-2 rounded-sm px-1.5 py-1 max-sm:grid-cols-1",
+              "grid min-h-7 grid-cols-[minmax(7.5rem,11rem)_minmax(0,1fr)] items-center gap-2 rounded-sm px-1.5 py-1 @max-sm/property-review:grid-cols-1",
               row.kind === "added" && "bg-review/50",
               row.kind === "removed" && "bg-destructive/5",
             )}

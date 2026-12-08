@@ -21,7 +21,7 @@ import { endUndoStep } from "@/core/editor/editor-history";
 import { writeFrontmatterProperties } from "@/core/properties/yaml-write";
 import { cn } from "@/lib/utils";
 import { frontmatterUiKey } from "./frontmatter-ui";
-import { reviewChangesKey } from "./review-changes/ReviewChangesExtension";
+import { isVisibleReview, reviewChangesKey } from "./review-changes/ReviewChangesExtension";
 import { blockText, type ReviewParagraph } from "./review-changes/review-rows";
 
 export function FrontmatterNodeView({ node, editor, getPos, extension }: NodeViewProps) {
@@ -33,8 +33,9 @@ export function FrontmatterNodeView({ node, editor, getPos, extension }: NodeVie
     selector: ({ editor: target }) => {
       const ui = frontmatterUiKey.getState(target.state);
       const review = reviewChangesKey.getState(target.state);
+      const inReview = isVisibleReview(review?.config);
       let reviewParagraph: ReviewParagraph | null = null;
-      if (review?.config && blockId) {
+      if (review && inReview && blockId) {
         for (const row of review.rows) {
           const found = row.paragraphs.find((p) => p.id === blockId);
           if (found) {
@@ -46,7 +47,7 @@ export function FrontmatterNodeView({ node, editor, getPos, extension }: NodeVie
       return {
         openToken: ui?.openToken ?? 0,
         addToken: ui?.addToken ?? 0,
-        inReview: Boolean(review?.config),
+        inReview,
         reviewParagraph,
         isEditable: target.isEditable,
       };
