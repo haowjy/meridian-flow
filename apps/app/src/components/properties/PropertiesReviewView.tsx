@@ -166,7 +166,7 @@ export function PropertiesReviewView({
             )}
           >
             <div className="flex min-w-0 items-center gap-1.5">
-              <PropertyKindIcon kind={propKind} />
+              <PropertyKindIcon kind={propKind} fieldKey={row.key} />
               <span
                 className={cn(
                   "truncate text-xs text-muted-foreground",

@@ -43,6 +43,8 @@ export function PropertyListField({
   const localInputRef = useRef<HTMLInputElement | null>(null);
   const listboxId = useId();
   const phoneSheet = usePhoneSheet();
+  // Tags read as tags; any other list reads as plain words, as in Obsidian.
+  const isTags = fieldKey === "tags";
 
   const existingSet = useMemo(() => new Set(values.map((item) => String(item))), [values]);
   const filtered = useMemo(
@@ -131,7 +133,12 @@ export function PropertyListField({
           <Chip
             key={`${label}-${index}`}
             kind="label"
-            className="py-0.5 font-normal text-foreground"
+            className={cn(
+              "py-0.5 font-normal",
+              isTags
+                ? "border-primary/30 bg-primary/12 text-jade-text"
+                : "border-transparent bg-transparent px-1 text-foreground",
+            )}
             onRemove={editable ? () => removeAt(index) : undefined}
             removeLabel={t`Remove ${label} from ${fieldKey}`}
             removeDisabled={held}

@@ -51,6 +51,11 @@ export function emitYamlValue(value: JsonValue, indent: number): string {
   return `\n${lines.map((line) => `${pad}${line}`).join("\n")}`;
 }
 
+/** One property as the YAML line(s) a writer copies and pastes between notes. */
+export function propertyAsYaml(key: string, value: JsonValue): string {
+  return YAML.stringify({ [key]: value }, YAML_OPTIONS).trimEnd();
+}
+
 export function spliceYamlBlock(
   block: string,
   changes: readonly PropertyChange[],

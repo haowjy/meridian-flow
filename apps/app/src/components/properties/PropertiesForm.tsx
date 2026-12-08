@@ -2,6 +2,7 @@ import { t } from "@lingui/core/macro";
 import { Trans } from "@lingui/react/macro";
 import type { SpacePropertySuggestions } from "@meridian/contracts";
 import type { JsonValue } from "@meridian/contracts/threads";
+import { readFrontmatter } from "@meridian/markup/frontmatter";
 import type { Editor } from "@tiptap/core";
 import { Plus, X } from "lucide-react";
 import {
@@ -15,6 +16,7 @@ import {
 } from "react";
 import { Switch } from "@/components/ui/switch";
 import {
+  convertPropertyValue,
   defaultValueForNewProperty,
   inferPropertyKind,
   isPrimitiveList,
@@ -24,11 +26,12 @@ import {
   handleEditorUndoKeyDown,
   useSyncedTextField,
 } from "@/core/properties/use-synced-text-field";
-import type { PropertyChange } from "@/core/properties/yaml-write";
+import { type PropertyChange, propertyAsYaml } from "@/core/properties/yaml-write";
 import { usePhoneSheet } from "@/hooks/use-phone-shell";
 import { cn } from "@/lib/utils";
 import { PropertyKindIcon } from "./PropertyKindIcon";
 import { PropertyListField } from "./PropertyListField";
+import { PropertyMenu } from "./PropertyMenu";
 import {
   filterSuggestions,
   MobileSuggestionSheet,
@@ -163,6 +166,17 @@ export function PropertiesForm({
     return true;
   };
 
+  const pasteProperties = async () => {
+    if (!editable || held) return;
+    const read = readFrontmatter(await navigator.clipboard.readText());
+    if (!read.readable) return;
+    const pasted = Object.entries(read.properties).filter(([key]) => !reservedKeys?.has(key));
+    if (pasted.length === 0) return;
+    write(() => pasted.map(([key, value]) => ({ kind: "set", path: [key], value })), {
+      discrete: true,
+    });
+  };
+
   return (
     <div className="@container/properties flex flex-col gap-0.5">
       {entries.map(([key, value], index) => {
@@ -194,6 +208,7 @@ export function PropertiesForm({
               }
               write(() => [{ kind: "remove", path: [key] }], { discrete: true });
             }}
+            onPaste={pasteProperties}
             onExitDown={isLast ? onExitDown : undefined}
             onExitEscape={onExitEscape}
             onRevealKey={onRevealKey}
@@ -334,7 +349,7 @@ function NewPropertyRow({
       className="grid min-h-8 grid-cols-[minmax(7.5rem,11rem)_minmax(0,1fr)_auto] items-center gap-1.5 py-0.5 @max-sm/properties:grid-cols-[minmax(0,1fr)_auto]"
     >
       <div className="flex min-w-0 items-center gap-1.5">
-        <PropertyKindIcon kind="text" />
+        <PropertyKindIcon kind="text" className="mx-[5px]" />
         <input
           ref={(el) => {
             setInputEl(el);
@@ -419,6 +434,7 @@ function PropertyRow({
   firstFocusRef,
   bindValueRef,
   onRemove,
+  onPaste,
   onExitDown,
   onExitEscape,
   onRevealKey,
@@ -437,6 +453,7 @@ function PropertyRow({
   firstFocusRef?: (el: HTMLElement | null) => void;
   bindValueRef: (el: HTMLElement | null) => void;
   onRemove: () => void;
+  onPaste: () => void;
   onExitDown?: () => void;
   onExitEscape?: () => void;
   onRevealKey?: (key: string) => void;
@@ -467,11 +484,29 @@ function PropertyRow({
     return ok;
   };
 
+  const copy = () => navigator.clipboard.writeText(propertyAsYaml(fieldKey, value));
+
   return (
     <div data-property-row={fieldKey} data-extra-field={fieldKey}>
-      <div className="group grid min-h-8 grid-cols-[minmax(7.5rem,11rem)_minmax(0,1fr)_auto] items-center gap-1.5 py-0.5 @max-sm/properties:grid-cols-[minmax(0,1fr)_auto]">
-        <div className="flex min-w-0 items-center gap-1.5">
-          <PropertyKindIcon kind={kind} />
+      <div className="grid min-h-8 grid-cols-[minmax(7.5rem,11rem)_minmax(0,1fr)] items-center gap-1.5 py-0.5 @max-sm/properties:grid-cols-1">
+        <div className="flex min-w-0 items-center gap-1">
+          {editable ? (
+            <PropertyMenu
+              fieldKey={fieldKey}
+              kind={kind}
+              held={held}
+              onPickKind={(next) => commitValue(convertPropertyValue(value, next))}
+              onCut={async () => {
+                await copy();
+                onRemove();
+              }}
+              onCopy={copy}
+              onPaste={onPaste}
+              onRemove={onRemove}
+            />
+          ) : (
+            <PropertyKindIcon kind={kind} fieldKey={fieldKey} className="mx-[5px]" />
+          )}
           {editable && allowRename && kind !== "complex" ? (
             <PropertyKeyInput
               editor={editor}
@@ -501,7 +536,7 @@ function PropertyRow({
           )}
         </div>
 
-        <div className="min-w-0 @max-sm/properties:col-span-2 @max-sm/properties:pl-5">
+        <div className="min-w-0 @max-sm/properties:pl-6">
           {kind === "boolean" && typeof value === "boolean" ? (
             <div className="flex items-center px-1.5 py-0.5">
               <Switch
@@ -537,8 +572,9 @@ function PropertyRow({
               onExitDown={onExitDown}
               onExitEscape={onExitEscape}
             />
-          ) : kind === "date" && typeof value === "string" ? (
+          ) : (kind === "date" || kind === "datetime") && typeof value === "string" ? (
             <PropertyDateInput
+              withTime={kind === "datetime"}
               editor={editor}
               fieldKey={fieldKey}
               value={value}
@@ -592,20 +628,6 @@ function PropertyRow({
             </span>
           )}
         </div>
-
-        {editable ? (
-          <button
-            type="button"
-            disabled={held}
-            aria-label={t`Remove ${fieldKey}`}
-            onClick={onRemove}
-            className="focus-ring grid size-6 place-items-center rounded-md text-muted-foreground opacity-0 transition-opacity hover:bg-ink-fill hover:text-foreground focus-visible:opacity-100 group-hover:opacity-100 group-focus-within:opacity-100 disabled:cursor-not-allowed disabled:opacity-30 max-md:size-10 max-md:opacity-100 coarse:size-10 coarse:opacity-100 @max-sm/properties:col-start-2 @max-sm/properties:row-start-1"
-          >
-            <X aria-hidden className="size-3.5" />
-          </button>
-        ) : (
-          <span />
-        )}
       </div>
 
       {duplicateRename ? (
@@ -1001,6 +1023,7 @@ function PropertyNumberInput({
 }
 
 function PropertyDateInput({
+  withTime,
   editor,
   fieldKey,
   value,
@@ -1011,6 +1034,7 @@ function PropertyDateInput({
   onExitDown,
   onExitEscape,
 }: {
+  withTime: boolean;
   editor: Editor;
   fieldKey: string;
   value: string;
@@ -1024,7 +1048,7 @@ function PropertyDateInput({
   return (
     <input
       ref={inputRef}
-      type="date"
+      type={withTime ? "datetime-local" : "date"}
       value={value}
       aria-label={t`Value of ${fieldKey}`}
       readOnly={held}
