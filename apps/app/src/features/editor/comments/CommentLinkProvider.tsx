@@ -1,6 +1,8 @@
 import { resolveDocumentHref } from "@meridian/contracts";
 import { COMMENT_FOLDER } from "@meridian/contracts/address";
-import { type ReactNode, useMemo, useState } from "react";
+import { createContext, type ReactNode, useContext, useMemo, useState } from "react";
+import type { DocumentReference } from "@/core/completion";
+import type { ReferenceBrowserCatalog } from "@/core/editor/extensions/at-reference";
 import { createLinkAnswerCache, createLinkRequester } from "@/core/editor/links";
 import {
   type LinkableDocumentIndex,
@@ -9,6 +11,7 @@ import {
   useFollowOutcomeState,
   useLinkFollower,
 } from "@/features/links";
+import { FolderMenuContext, type FolderMenuHost } from "@/features/project/context/FolderMenu";
 import { useOptionalOpenProjectFolder } from "@/features/project/side/SideView";
 import {
   type TranscriptLinkNavigation,
@@ -16,6 +19,19 @@ import {
 } from "@/rich-content/TranscriptReference";
 import { useEditorScope } from "../editor-scope";
 import { useEditorLinkDestination } from "../surfaces/link";
+
+export type CommentComposerRuntime = {
+  referenceCatalog: ReferenceBrowserCatalog | null;
+  onOpenReference?: (reference: DocumentReference) => void;
+};
+
+const CommentComposerRuntimeContext = createContext<CommentComposerRuntime>({
+  referenceCatalog: null,
+});
+
+export function useCommentComposerRuntime(): CommentComposerRuntime {
+  return useContext(CommentComposerRuntimeContext);
+}
 
 /**
  * Link following for comment bodies rendered as Markdown. A comment's relative links are
@@ -27,12 +43,14 @@ export function CommentLinkProvider({
   documentId,
   holderUri,
   index,
+  referenceCatalog = null,
   active,
   children,
 }: {
   documentId: string;
   holderUri: string | null;
   index: LinkableDocumentIndex;
+  referenceCatalog?: ReferenceBrowserCatalog | null;
   active: boolean;
   children: ReactNode;
 }) {
@@ -86,16 +104,43 @@ export function CommentLinkProvider({
     [follower, openFolder, requester, resolution],
   );
 
+  const composerRuntime = useMemo<CommentComposerRuntime>(
+    () => ({
+      referenceCatalog,
+      onOpenReference: (reference) => {
+        void open({ documentId: reference.documentId });
+      },
+    }),
+    [open, referenceCatalog],
+  );
+
+  const folders = useMemo<FolderMenuHost | null>(
+    () =>
+      projectId
+        ? {
+            projectId,
+            openDocument: (id) => {
+              void open({ documentId: id });
+            },
+          }
+        : null,
+    [open, projectId],
+  );
+
   return (
-    <TranscriptLinkNavigationContext.Provider value={navigation}>
-      {children}
-      <LinkFollowDialog
-        outcome={outcome}
-        projectId={projectId ?? null}
-        onClose={follower.dismiss}
-        onRetry={follower.retry}
-        onOpen={(document) => open(document)}
-      />
-    </TranscriptLinkNavigationContext.Provider>
+    <CommentComposerRuntimeContext.Provider value={composerRuntime}>
+      <FolderMenuContext.Provider value={folders}>
+        <TranscriptLinkNavigationContext.Provider value={navigation}>
+          {children}
+          <LinkFollowDialog
+            outcome={outcome}
+            projectId={projectId ?? null}
+            onClose={follower.dismiss}
+            onRetry={follower.retry}
+            onOpen={(document) => open(document)}
+          />
+        </TranscriptLinkNavigationContext.Provider>
+      </FolderMenuContext.Provider>
+    </CommentComposerRuntimeContext.Provider>
   );
 }

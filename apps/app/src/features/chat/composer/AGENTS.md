@@ -4,7 +4,8 @@ Terms: [Flow glossary](../../../../../../.context/glossary.md) and [product voca
 
 ## Start here
 
-- [editor boundary](Composer.tsx)
+- [shared editor core](useComposerEditor.tsx)
+- [chat composer shell](Composer.tsx)
 - [durable message shape](../../../client/chat-submissions/composer-document.ts)
 - [composer copy](placeholders.ts)
 - [file ingress](use-file-drop.ts)

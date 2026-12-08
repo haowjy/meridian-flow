@@ -511,6 +511,7 @@ function ActiveSessionEditorView({
             documentId={documentId}
             holderUri={holderUri}
             index={linkableDocuments}
+            referenceCatalog={sharedReferenceCatalog}
             active={active && editorComments.hasCommentSurface}
           >
             <EditorCanvas

@@ -7,3 +7,8 @@ export {
 } from "./Composer";
 export type { ComposerChatCommand } from "./command";
 export { type DroppedEntry, useFileDrop } from "./use-file-drop";
+export {
+  composerEnvelopeHasContent,
+  type UseComposerEditorOptions,
+  useComposerEditor,
+} from "./useComposerEditor";

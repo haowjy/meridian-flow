@@ -2,25 +2,17 @@ import { t } from "@lingui/core/macro";
 import { parseToolAddress } from "@meridian/contracts/address";
 import { readSegment, type UploadIntakeResult } from "@meridian/contracts/protocol";
 import { imageCapable } from "@meridian/thread-client";
-import type { Node as PMNode, Schema } from "@tiptap/pm/model";
 import { TextSelection } from "@tiptap/pm/state";
-import {
-  type Editor,
-  EditorContent,
-  ReactNodeViewRenderer,
-  useEditor,
-  useEditorState,
-} from "@tiptap/react";
-import StarterKit from "@tiptap/starter-kit";
+import { type Editor, EditorContent, ReactNodeViewRenderer } from "@tiptap/react";
 import { ArrowUp, Maximize2, Minimize2, Paperclip } from "lucide-react";
 import {
   forwardRef,
   type ReactNode,
-  useCallback,
   useEffect,
   useId,
   useImperativeHandle,
   useLayoutEffect,
+  useMemo,
   useRef,
   useState,
 } from "react";
@@ -28,37 +20,25 @@ import {
   type ComposerDraftChange,
   type ComposerDraftSnapshot,
   type ComposerPendingUploadAttrs,
-  ComposerReferenceNode,
   ComposerSkillNode,
   type ComposerSubmitEnvelope,
   ComposerUploadNode,
   composerReferenceContent,
-  composerSelection,
   pickedReferenceAttrs,
   plainComposerDoc,
-  restoreComposerSelection,
   serializeComposerDraft,
 } from "@/client/chat-submissions/composer-document";
 import { FailureCard } from "@/components/app/FailureCard";
 import { IconButton } from "@/components/ui/icon-button";
-import type {
-  DocumentReference,
-  ReferenceTerminalRow,
-  StableReferenceAuthority,
-} from "@/core/completion";
-import { ChromeKernelExtension, getEditorChrome } from "@/core/editor/chrome";
+import type { DocumentReference, StableReferenceAuthority } from "@/core/completion";
+import { getEditorChrome } from "@/core/editor/chrome";
 import type { ReferenceBrowserCatalog } from "@/core/editor/extensions/at-reference";
-import { AtReferenceExtension } from "@/core/editor/extensions/at-reference";
-import { referenceDropDoor } from "@/core/editor/extensions/reference-drop";
-import { LandingExtension } from "@/core/editor/landing/LandingExtension";
 import { editorSuggestionHost } from "@/core/editor/suggestion-host";
 import { uploads } from "@/core/uploads/upload-store";
 import { joinMain } from "@/features/editor/focus-on-open";
 import { AtReferenceMenu } from "@/features/editor/surfaces/link/AtReferenceMenu";
-import { referenceDropOptions } from "@/features/project/context/entry-drag/reference-drop-options";
 import { useOptionalPanePlace } from "@/features/project/pane-place";
 import { cn } from "@/lib/utils";
-import { ComposerReferenceMenu } from "./ComposerReferenceMenu";
 import { ComposerSkillAtom } from "./ComposerSkillAtom";
 import { ConnectionLine } from "./ConnectionLine";
 import {
@@ -72,7 +52,7 @@ import {
 } from "./command";
 import { useComposerPlaceholder } from "./placeholders";
 import { type DroppedEntry, useFileDrop } from "./use-file-drop";
-import { useLiveReferences } from "./useLiveReferences";
+import { useComposerEditor } from "./useComposerEditor";
 
 export type ComposerUploadScope = { kind: "chat"; projectId: string; chatId: string };
 
@@ -87,14 +67,6 @@ function authorityForUpload(
     chatId: scope.chatId,
     chatRef: parsed?.mount.kind === "uploads" ? (parsed.mount.chatRef ?? null) : null,
   };
-}
-
-function composerReferenceNode(schema: Schema, row: ReferenceTerminalRow): PMNode {
-  return schema.nodeFromJSON(
-    composerReferenceContent(
-      pickedReferenceAttrs(row.action.reference, row.kind === "file" ? row.fileKind : null),
-    ),
-  );
 }
 
 function uploadChips(editor: Editor): Map<string, number> {
@@ -186,58 +158,26 @@ export const Composer = forwardRef<ComposerHandle, ComposerProps>(function Compo
   const onComposerMutateRef = useRef(onComposerMutate);
   onComposerMutateRef.current = onComposerMutate;
   const rotatingPlaceholder = useComposerPlaceholder(running);
-  const [initialDraft] = useState(props.initialDraft);
   const regionRef = useRef<HTMLDivElement>(null);
-  const revision = useRef(initialDraft?.revision ?? 0);
   const appliedChange = useRef(props.externalChange?.seq);
   const inFlight = useRef<ComposerSubmitEnvelope | null>(null);
   const mountedRef = useRef(true);
   const scopeRef = useRef(uploadScope);
   scopeRef.current = uploadScope;
-  const onOpenReferenceRef = useRef(props.onOpenReference);
-  onOpenReferenceRef.current = props.onOpenReference;
-  const referenceCatalogRef = useRef(referenceCatalog);
-  referenceCatalogRef.current = referenceCatalog;
   const availableSkillsRef = useRef(availableSkills);
   availableSkillsRef.current = availableSkills;
   const commandsRef = useRef(commands);
   commandsRef.current = commands;
   const resolvedUploadPort = uploadPort;
-  const suppressDraftChangeRef = useRef(false);
   const [holder] = useState(() => crypto.randomUUID());
   const [submitFailure, setSubmitFailure] = useState(false);
   const [expanded, setExpanded] = useState(false);
   const [multiline, setMultiline] = useState(false);
-  const [hasContent, setHasContent] = useState(() => {
-    if (!initialDraft) return false;
-    const projection = serializeComposerDraft(initialDraft.doc);
-    return (
-      projection.text.trim().length > 0 ||
-      projection.references.length > 0 ||
-      projection.activatedSkillSlugs.length > 0
-    );
-  });
   const disabledReasonId = useId();
   const fileRef = useRef<HTMLInputElement>(null);
-  const editor = useEditor({
-    extensions: [
-      StarterKit.configure({ hardBreak: {}, dropcursor: false }),
-      ChromeKernelExtension,
-      ComposerReferenceNode.extend({
-        addNodeView: () =>
-          ReactNodeViewRenderer(
-            (nodeProps) => (
-              <ComposerReferenceMenu
-                {...nodeProps}
-                readRuntime={() => ({
-                  onOpen: onOpenReferenceRef.current,
-                  catalog: referenceCatalogRef.current,
-                })}
-              />
-            ),
-            { update: ({ oldNode, newNode }) => oldNode.eq(newNode) },
-          ),
-      }),
+
+  const chatExtensions = useMemo(
+    () => [
       ComposerSkillNode.extend({
         addNodeView: () =>
           ReactNodeViewRenderer(ComposerSkillAtom, {
@@ -245,32 +185,6 @@ export const Composer = forwardRef<ComposerHandle, ComposerProps>(function Compo
           }),
       }),
       ComposerUploadNode,
-      AtReferenceExtension.configure({
-        catalog: () => {
-          const catalog = referenceCatalogRef.current;
-          if (!catalog) return null;
-          return {
-            ...catalog,
-            referenceNode: composerReferenceNode,
-          };
-        },
-        suggestionHost: (current) => editorSuggestionHost(current, "prose"),
-      }),
-      LandingExtension.configure({
-        entries: referenceDropDoor(
-          referenceDropOptions({
-            catalog: () => {
-              const catalog = referenceCatalogRef.current;
-              return catalog && { ...catalog, referenceNode: composerReferenceNode };
-            },
-            labels: {
-              accept: t`Mention`,
-              unavailable: t`Can’t mention that here`,
-              code: t`This part of the message can’t hold mentions`,
-            },
-          }),
-        ),
-      }),
       ComposerCommandExtension.configure({
         catalog: () => {
           const skills = availableSkillsRef.current;
@@ -290,78 +204,61 @@ export const Composer = forwardRef<ComposerHandle, ComposerProps>(function Compo
         suggestionHost: (current) => editorSuggestionHost(current, "prose"),
       }),
     ],
-    content: initialDraft?.doc ?? { type: "doc", content: [{ type: "paragraph" }] },
-    // Autofocus must be false, not true; undefined keeps Tiptap's restored selection
-    autofocus: autoFocus ? undefined : false,
-    editorProps: {
-      handleDOMEvents: {
-        keydown: (_view, event) => {
-          const target = event.target;
-          if (
-            !(target instanceof HTMLButtonElement) ||
-            target.dataset.composerUpload !== "failed" ||
-            (event.key !== "Enter" && event.key !== " ")
-          )
-            return false;
-          // PreventDefault on Enter so ProseMirror's keymap doesn't eat the failed-upload button's action
-          event.preventDefault();
-          target.click();
-          return true;
-        },
-        click: (_view, event) => {
-          const target =
-            event.target instanceof Element
-              ? event.target.closest("[data-composer-upload=failed]")
-              : null;
-          if (!target) return false;
-          const intakeId = target.getAttribute("data-intake-id");
-          if (!intakeId) return false;
-          uploads.retry(intakeId);
-          return true;
-        },
-      },
-      attributes: {
-        "aria-label": t`Message`,
-        class:
-          "composer-input min-h-10 max-h-60 overflow-y-auto px-[var(--chat-space-inline)] py-[var(--chat-space-inline)] outline-none",
-      },
-    },
-    onTransaction: ({ editor: current, transaction }) => {
-      if (!transaction.docChanged) return;
-      revision.current += 1;
-      const envelope = serializeComposerDraft(
-        current.getJSON(),
-        revision.current,
-        composerSelection(current.state.selection),
-      );
-      setHasContent(
-        envelope.text.trim().length > 0 ||
-          envelope.references.length > 0 ||
-          envelope.activatedSkillSlugs.length > 0,
-      );
-      setSubmitFailure(false);
-      if (!suppressDraftChangeRef.current)
-        onDraftChange?.({ text: envelope.text, snapshot: envelope.draft });
-    },
-  });
-  const editorEmpty = useEditorState({
+    [],
+  );
+
+  const {
     editor,
-    selector: ({ editor }) => {
-      if (!editor || editor.view.composing) return false;
-      const { doc, storedMarks } = editor.state;
-      if (storedMarks && storedMarks.length > 0) return false;
-      const only = doc.childCount === 1 ? doc.firstChild : null;
-      return only?.type.name === "paragraph" && only.childCount === 0;
+    editorEmpty,
+    hasContent,
+    revision,
+    suppressDraftChangeRef,
+    serialize,
+    snapshot,
+    clear,
+  } = useComposerEditor({
+    initialDraft: props.initialDraft,
+    referenceCatalog,
+    onOpenReference: props.onOpenReference,
+    onDraftChange,
+    onDocChange: () => setSubmitFailure(false),
+    ariaLabel: t`Message`,
+    editorClassName:
+      "composer-input min-h-10 max-h-60 overflow-y-auto px-[var(--chat-space-inline)] py-[var(--chat-space-inline)] outline-none",
+    // Autofocus must be false, not true; undefined keeps Tiptap's restored selection
+    autoFocus: autoFocus ? undefined : false,
+    extraExtensions: chatExtensions,
+    handleDOMEvents: {
+      keydown: (_view, event) => {
+        const target = event.target;
+        if (
+          !(target instanceof HTMLButtonElement) ||
+          target.dataset.composerUpload !== "failed" ||
+          (event.key !== "Enter" && event.key !== " ")
+        )
+          return false;
+        // PreventDefault on Enter so ProseMirror's keymap doesn't eat the failed-upload button's action
+        event.preventDefault();
+        target.click();
+        return true;
+      },
+      click: (_view, event) => {
+        const target =
+          event.target instanceof Element
+            ? event.target.closest("[data-composer-upload=failed]")
+            : null;
+        if (!target) return false;
+        const intakeId = target.getAttribute("data-intake-id");
+        if (!intakeId) return false;
+        uploads.retry(intakeId);
+        return true;
+      },
     },
   });
-  useLiveReferences(editor, initialDraft, referenceCatalog);
   const inMain = useOptionalPanePlace() === "main";
   useEffect(() => {
     if (inMain && editor && !editor.isDestroyed) return joinMain(editor.view.dom, { text: true });
   }, [editor, inMain]);
-  useLayoutEffect(() => {
-    if (editor && initialDraft) restoreComposerSelection(editor, initialDraft.selection);
-  }, [editor, initialDraft]);
   const external = props.externalChange;
   useLayoutEffect(() => {
     if (!editor || !external || external.seq === appliedChange.current) return;
@@ -391,22 +288,7 @@ export const Composer = forwardRef<ComposerHandle, ComposerProps>(function Compo
         editor.commands.focus("end", { scrollIntoView: false });
       }
     });
-  }, [editor, external]);
-  const snapshot = useCallback((): ComposerDraftSnapshot => {
-    if (!editor || editor.isDestroyed)
-      return {
-        revision: revision.current,
-        doc: plainComposerDoc(""),
-        selection: { anchor: 1, head: 1 },
-        ownedUploads: [],
-      };
-    const envelope = serializeComposerDraft(
-      editor.getJSON(),
-      revision.current,
-      composerSelection(editor.state.selection),
-    );
-    return envelope.draft;
-  }, [editor]);
+  }, [editor, external, revision, suppressDraftChangeRef]);
   useImperativeHandle(
     ref,
     () => ({
@@ -478,15 +360,12 @@ export const Composer = forwardRef<ComposerHandle, ComposerProps>(function Compo
 
   async function submit() {
     if (!editor || submitDisabled || uploadsHeld || inFlight.current || !hasContent) return;
-    const envelope = serializeComposerDraft(
-      editor.getJSON(),
-      revision.current,
-      composerSelection(editor.state.selection),
-    );
+    const envelope = serialize();
+    if (!envelope) return;
     const verb = matchComposerChatCommand(envelope.text, commandsRef.current ?? []);
     if (verb) {
       setSubmitFailure(false);
-      editor.commands.clearContent(true);
+      clear();
       verb.command.run(verb.instructions);
       editor.commands.focus(undefined, { scrollIntoView: false });
       return;
@@ -497,9 +376,7 @@ export const Composer = forwardRef<ComposerHandle, ComposerProps>(function Compo
     if (!mountedRef.current || editor.isDestroyed) return;
     setSubmitFailure(!recorded);
     if (recorded && revision.current === envelope.acceptedRevision) {
-      suppressDraftChangeRef.current = true;
-      editor.commands.clearContent(true);
-      suppressDraftChangeRef.current = false;
+      clear({ suppressDraftChange: true });
       setExpanded(false);
     }
     editor.commands.focus(undefined, { scrollIntoView: false });

@@ -133,7 +133,7 @@ export function useEditorComments({
     }
     setNewCommentDraft(scope, {
       selection: captureCommentSelection(editor, scrollRef.current),
-      body: "",
+      draft: null,
     });
     unfoldMargin();
   }, [

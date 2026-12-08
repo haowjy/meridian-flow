@@ -1,14 +1,7 @@
 import { t } from "@lingui/core/macro";
 import { Trans } from "@lingui/react/macro";
 import { Bot, Check, Reply, Trash2 } from "lucide-react";
-import {
-  type MouseEvent,
-  type ReactNode,
-  useEffect,
-  useLayoutEffect,
-  useRef,
-  useState,
-} from "react";
+import { type MouseEvent, type ReactNode, useLayoutEffect, useRef, useState } from "react";
 import { Avatar } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
 import { Chip } from "@/components/ui/chip";
@@ -17,7 +10,6 @@ import { role } from "@/components/ui/roles";
 import { formatRelativeTime } from "@/lib/relative-time";
 import { cn } from "@/lib/utils";
 import { Markdown } from "@/rich-content/Markdown";
-import { CommentComposer } from "./CommentComposer";
 
 export type CommentCardReply = {
   id?: string;
@@ -52,9 +44,13 @@ export type CommentCardProps = {
   isPending?: boolean;
   /** The reply line's draft lives with the caller so it survives a remount (fold, Write ↔ Chat). */
   reply?: {
-    draft: string;
-    onDraftChange: (draft: string) => void;
-    onSubmit: (body: string) => Promise<void> | void;
+    hasDraft: boolean;
+    render: (props: {
+      autoFocus: boolean;
+      onCloseEmpty: () => void;
+      onDismissEmpty: () => void;
+      className: string;
+    }) => ReactNode;
   };
   onToggleStatus?: () => void;
   onDelete?: () => void;
@@ -121,14 +117,7 @@ export function CommentCard({
   onMouseLeave,
   className,
 }: CommentCardProps) {
-  const replyDraft = reply?.draft ?? "";
   const [replyOpen, setReplyOpen] = useState(false);
-  const [submitting, setSubmitting] = useState(false);
-  const replyInputRef = useRef<HTMLTextAreaElement | null>(null);
-
-  useEffect(() => {
-    if (replyOpen) replyInputRef.current?.focus();
-  }, [replyOpen]);
 
   const timeLabel = formatCommentTime(createdAt, now);
   const compact = layout !== "card";
@@ -136,7 +125,7 @@ export function CommentCard({
   const margin = layout === "margin";
   // A selected margin card always offers its reply line (Notion); rows open it from Reply
   // (or stay open while a reply draft is in progress).
-  const showReplyBox = replyOpen || Boolean(replyDraft.trim()) || (margin && active);
+  const showReplyBox = replyOpen || Boolean(reply?.hasDraft) || (margin && active);
   // At rest a margin or row comment shows one line ending in "more" (Notion); a
   // selected margin card, or a row the writer expanded, shows everything.
   const [expanded, setExpanded] = useState(false);
@@ -145,51 +134,29 @@ export function CommentCard({
   const showStatusChip = !compact;
   const statusLabel = status === "open" ? t`Open` : t`Resolved`;
 
-  const submitReply = async () => {
-    const trimmed = replyDraft.trim();
-    if (!trimmed || !reply || submitting) return;
-    setSubmitting(true);
-    try {
-      await reply.onSubmit(trimmed);
-      reply.onDraftChange("");
-      setReplyOpen(false);
-    } finally {
-      setSubmitting(false);
-    }
-  };
-
-  const replyComposer = (
+  const replyComposer = reply ? (
     <div className="flex items-start gap-2">
       <span className="hidden @[180px]/comment:inline-flex">
-        <Avatar className={framed ? "mt-1" : "mt-1.5"}>{viewerInitials ?? "?"}</Avatar>
+        <Avatar className={framed ? "mt-1.5" : "mt-2"}>{viewerInitials ?? "?"}</Avatar>
       </span>
-      <CommentComposer
-        ref={replyInputRef}
-        value={replyDraft}
-        onChange={(next) => reply?.onDraftChange(next)}
-        onSubmit={submitReply}
-        onCloseEmpty={() => {
-          setReplyOpen(false);
-          replyInputRef.current?.blur();
-        }}
-        onDismissEmpty={() => setReplyOpen(false)}
-        placeholder={t`Reply…`}
-        submitLabel={t`Reply`}
-        disabled={submitting}
-        className={cn(
+      {reply.render({
+        autoFocus: replyOpen,
+        onCloseEmpty: () => setReplyOpen(false),
+        onDismissEmpty: () => setReplyOpen(false),
+        className: cn(
           "min-w-0 flex-1 rounded-lg border border-border-subtle transition-colors focus-within:border-border",
           framed ? "bg-paper px-2.5 py-1" : "bg-card px-3 py-1.5",
-        )}
-      />
+        ),
+      })}
     </div>
-  );
+  ) : null;
 
   const interactive = Boolean(onClick);
   const handleCardClick = interactive
     ? (event: MouseEvent<HTMLElement>) => {
         if (
           event.target instanceof Element &&
-          event.target.closest('button, textarea, input, a, [role="link"]')
+          event.target.closest('button, textarea, input, a, [role="link"], [data-comment-composer]')
         ) {
           return;
         }

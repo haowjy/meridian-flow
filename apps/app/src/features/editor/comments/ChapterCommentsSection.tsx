@@ -6,7 +6,6 @@ import { ArrowUpDown, ListFilter } from "lucide-react";
 import { useEffect, useImperativeHandle, useMemo, useRef, useState } from "react";
 import { type CommentScope, useAddComment } from "@/client/query/useComments";
 import { notifyFailure } from "@/components/app/failure-toast";
-import { CommentComposer } from "@/components/comments/CommentComposer";
 import { Avatar } from "@/components/ui/avatar";
 import {
   DropdownMenu,
@@ -18,8 +17,13 @@ import { IconButton } from "@/components/ui/icon-button";
 import { initialsFromName } from "@/features/account/initials";
 import { cn } from "@/lib/utils";
 import { editorProseHorizontalInset } from "../editor-column";
+import { CommentComposer, type CommentComposerHandle } from "./CommentComposer";
 import { CommentThreadCard } from "./CommentThreadCard";
-import { setChapterCommentDraft, useChapterCommentDraft } from "./comment-drafts";
+import {
+  commentDraftScopeKey,
+  setChapterCommentDraft,
+  useChapterCommentDraft,
+} from "./comment-drafts";
 
 type ChapterCommentFilter = "open" | "resolved" | "all";
 type ChapterCommentSort = "newest" | "oldest";
@@ -52,11 +56,10 @@ export function ChapterCommentsSection({
 }: ChapterCommentsSectionProps) {
   const [filter, setFilter] = useState<ChapterCommentFilter>("open");
   const [sort, setSort] = useState<ChapterCommentSort>("newest");
-  const body = useChapterCommentDraft(scope);
-  const setBody = (next: string) => setChapterCommentDraft(scope, next);
+  const draft = useChapterCommentDraft(scope);
   const addMutation = useAddComment(scope);
   const sectionRef = useRef<HTMLElement | null>(null);
-  const composerRef = useRef<HTMLTextAreaElement | null>(null);
+  const composerRef = useRef<CommentComposerHandle | null>(null);
   const { user } = useAuth();
 
   const visibleComments = useMemo(() => {
@@ -91,18 +94,18 @@ export function ChapterCommentsSection({
     },
   }));
 
-  const submit = async () => {
-    const trimmed = body.trim();
-    if (!trimmed || addMutation.isPending) return;
+  const submit = async (body: string): Promise<boolean> => {
+    if (!body || addMutation.isPending) return false;
     try {
-      await addMutation.mutateAsync({ body: trimmed });
-      setBody("");
+      await addMutation.mutateAsync({ body });
+      return true;
     } catch (error) {
       notifyFailure({
         key: `comment-add:${scope.documentId}`,
         title: t`Couldn't add comment`,
         detail: error,
       });
+      return false;
     }
   };
 
@@ -178,11 +181,12 @@ export function ChapterCommentsSection({
 
         {canComment ? (
           <div className="flex items-start gap-2.5">
-            <Avatar className="mt-1.5">{viewerInitials}</Avatar>
+            <Avatar className="mt-2">{viewerInitials}</Avatar>
             <CommentComposer
+              key={commentDraftScopeKey(scope)}
               ref={composerRef}
-              value={body}
-              onChange={setBody}
+              initialDraft={draft?.snapshot ?? null}
+              onDraftChange={(next) => setChapterCommentDraft(scope, next)}
               onSubmit={submit}
               placeholder={t`Comment on this chapter`}
               submitLabel={t`Comment`}

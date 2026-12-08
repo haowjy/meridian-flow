@@ -1,15 +1,18 @@
 import { useSyncExternalStore } from "react";
+import type { ComposerDraftChange } from "@/client/chat-submissions/composer-document";
 import type { CommentScope } from "@/client/query/useComments";
 import type { CapturedCommentSelection } from "./selection-range";
 
+export type CommentDraft = ComposerDraftChange;
+
 export type NewCommentDraft = {
   selection: CapturedCommentSelection;
-  body: string;
+  draft: CommentDraft | null;
 };
 
 const newCommentDrafts = new Map<string, NewCommentDraft>();
-const chapterCommentDrafts = new Map<string, string>();
-const replyDrafts = new Map<string, string>();
+const chapterCommentDrafts = new Map<string, CommentDraft>();
+const replyDrafts = new Map<string, CommentDraft>();
 const listeners = new Set<() => void>();
 
 function emit() {
@@ -43,40 +46,40 @@ export function setNewCommentDraft(scope: CommentScope, draft: NewCommentDraft |
   emit();
 }
 
-export function updateNewCommentDraftBody(scope: CommentScope, body: string): void {
+export function updateNewCommentDraft(scope: CommentScope, draft: CommentDraft | null): void {
   const key = commentDraftScopeKey(scope);
   const current = newCommentDrafts.get(key);
-  if (!current || current.body === body) return;
-  newCommentDrafts.set(key, { ...current, body });
+  if (!current || current.draft === draft) return;
+  newCommentDrafts.set(key, { ...current, draft });
   emit();
 }
 
-export function useChapterCommentDraft(scope: CommentScope): string {
+export function useChapterCommentDraft(scope: CommentScope): CommentDraft | null {
   const key = commentDraftScopeKey(scope);
   return useSyncExternalStore(
     subscribe,
-    () => chapterCommentDrafts.get(key) ?? "",
-    () => "",
+    () => chapterCommentDrafts.get(key) ?? null,
+    () => null,
   );
 }
 
-export function setChapterCommentDraft(scope: CommentScope, body: string): void {
+export function setChapterCommentDraft(scope: CommentScope, draft: CommentDraft | null): void {
   const key = commentDraftScopeKey(scope);
-  if (body) chapterCommentDrafts.set(key, body);
+  if (draft) chapterCommentDrafts.set(key, draft);
   else chapterCommentDrafts.delete(key);
   emit();
 }
 
-export function useReplyDraft(commentId: string): string {
+export function useReplyDraft(commentId: string): CommentDraft | null {
   return useSyncExternalStore(
     subscribe,
-    () => replyDrafts.get(commentId) ?? "",
-    () => "",
+    () => replyDrafts.get(commentId) ?? null,
+    () => null,
   );
 }
 
-export function setReplyDraft(commentId: string, body: string): void {
-  if (body) replyDrafts.set(commentId, body);
+export function setReplyDraft(commentId: string, draft: CommentDraft | null): void {
+  if (draft) replyDrafts.set(commentId, draft);
   else replyDrafts.delete(commentId);
   emit();
 }

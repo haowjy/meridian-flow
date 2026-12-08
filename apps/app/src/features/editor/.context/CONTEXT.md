@@ -60,13 +60,13 @@ anchored comments never flash below the text. Add comment with an empty cursor
 comments on the word under it; on an empty line it focuses that box. Add comment
 on any selected passage always starts a new thread, even over existing comments
 or links. The
-new-comment box registers an editor chrome layer, so the right-click menu
+new-comment box registers an editor chrome layer (`dismissal: "self"`), so the right-click menu
 closing behind it doesn't hand the caret back to the prose (which blurred
-the empty box and closed it). In-progress comment, chapter, and reply
-drafts live in `comment-drafts.ts` so switching Write ↔ Chat never drops
-typed text, and all three composers share `CommentComposer` (Enter sends,
-Shift+Enter grows the box, Escape leaves the box and closes only when
-empty). The toolbar count shows open threads only. Refresh the comment list
+the empty box and closed it), while an open `@` menu inside the box still handles Escape first.
+In-progress comment, chapter, and reply drafts live in `comment-drafts.ts` as composer snapshots
+so switching Write ↔ Chat or folding the margin keeps typed text and reference pills, and all
+three boxes share `CommentComposer` over `useComposerEditor` (Enter sends, Shift+Enter grows the
+box, Escape closes an open `@` menu first, then closes only when empty). The toolbar count shows open threads only. Refresh the comment list
 from server `comments-hint` wakes, not from local DOM edits: edits precede
 the save, while anchor geometry and local attachment still track ProseMirror
 edits.
