@@ -435,8 +435,7 @@ export function createTreeReader(db: Database): TreeReader {
   }
 
   async function findById(view: TreeView, id: DocumentId) {
-    if (!isUuid(id)) return { kind: "not_found" } as const;
-    const document = (await findByIds(view, [id])).get(id);
+    const document = (await findByIds(view, [id])).get(id.toLowerCase() as DocumentId);
     return document ? ({ kind: "found", document } as const) : ({ kind: "not_found" } as const);
   }
 
