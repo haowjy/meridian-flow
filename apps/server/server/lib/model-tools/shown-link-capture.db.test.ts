@@ -175,6 +175,7 @@ async function harness(
   const documentSync = {
     readStoredGrepTexts: async () => new Map(),
     readStoredWordCounts: async () => new Map(),
+    readCommentSummaries: async () => ({ fresh: [], staleIds: [] }),
     readEffectiveSearchBlocks: async ({ documentId }: { documentId: string }) => ({
       ok: true,
       value: {

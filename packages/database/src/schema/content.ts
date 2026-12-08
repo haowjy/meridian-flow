@@ -279,11 +279,14 @@ export const documentLinks = pgTable(
     aheadId: uuid("ahead_id"),
     address: text("address"),
     occurrences: integer("occurrences").notNull(),
+    first: boolean("first").notNull().default(false),
   },
   (table) => [
     primaryKey({ columns: [table.sourceDocumentId, table.linkKey] }),
-    index("document_links_target_document").on(table.targetDocumentId),
-    index("document_links_ahead").on(table.aheadId),
+    index("document_links_target_document")
+      .on(table.targetDocumentId)
+      .where(sql`${table.targetDocumentId} IS NOT NULL`),
+    index("document_links_ahead").on(table.aheadId).where(sql`${table.aheadId} IS NOT NULL`),
   ],
 );
 

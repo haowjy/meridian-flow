@@ -1,7 +1,7 @@
 import type { DocumentProperties, StoredDocumentProperties } from "@meridian/contracts";
 import type { JsonValue } from "@meridian/contracts/threads";
+import { MAX_PROPERTIES_TEXT_LENGTH, readFrontmatter } from "@meridian/markup/frontmatter";
 import YAML from "yaml";
-import { MAX_PROPERTIES_TEXT_LENGTH, readFrontmatter } from "./frontmatter.js";
 
 export function parseDocumentProperties(stored: StoredDocumentProperties): DocumentProperties {
   const read = readFrontmatter(stored.text);

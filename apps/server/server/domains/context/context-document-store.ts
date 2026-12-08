@@ -12,10 +12,10 @@ import {
 import { confirmScopedEdits } from "../../shared/edit-confirmation.js";
 import type { WriteKeys } from "../../shared/write-keys.js";
 import {
+  type CommentChapterReaderDeps,
   createCommentChapters,
   ensureListId,
   listIdOf,
-  type ReadCommentRoom,
   type TreeList,
   type TreeView,
   writeKeysForLists,
@@ -23,6 +23,7 @@ import {
 import {
   DrizzleContextDocumentStore,
   locateDocumentById,
+  locateDocumentsByIds,
 } from "./adapters/context-fs/drizzle-store.js";
 import type { ContextDocumentStore } from "./ports/context-document-store.js";
 
@@ -111,18 +112,24 @@ class ListContextDocumentStore implements ContextDocumentStore {
     return (await this.readableListStore())?.readSubtree(id) ?? null;
   }
 
-  async ownedComments(view: TreeView, owners: readonly string[], readRoom: ReadCommentRoom) {
+  async ownedComments(view: TreeView, owners: readonly string[], reader: CommentChapterReaderDeps) {
     if (!this.projectId || !owners.length) return [];
     const listId = await this.existingTreeListId();
     if (!listId) return [];
-    const reader = createCommentChapters(this.db, readRoom);
-    const ownership = await reader.ownedBy(view, listId as TreeListId, owners as DocumentId[]);
-    const found = await Promise.all(
-      [...ownership].map(([id, ownerId]) =>
-        this.findDocumentById(view, id).then((entry) => (entry ? { ...entry, ownerId } : null)),
-      ),
-    );
-    return found.filter((entry) => entry !== null);
+    const chapters = createCommentChapters(this.db, reader);
+    const ownership = await chapters.ownedBy(view, listId as TreeListId, owners as DocumentId[]);
+    if (!ownership.size) return [];
+    const found = await locateDocumentsByIds(this.db, view, [...ownership.keys()]);
+    const result: Array<
+      NonNullable<Awaited<ReturnType<typeof locateDocumentById>>> & { ownerId: DocumentId }
+    > = [];
+    for (const [id, ownerId] of ownership) {
+      const entry = found.get(id);
+      if (entry && (this.visiblePath?.(entry.path) ?? true)) {
+        result.push({ ...entry, ownerId });
+      }
+    }
+    return result;
   }
 
   async listTree(view: TreeView) {

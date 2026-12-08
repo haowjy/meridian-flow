@@ -1,5 +1,6 @@
 import { createHash, randomUUID } from "node:crypto";
 import { createAgentEditCodecFactory, LoroDocument } from "@meridian/agent-edit/integration";
+import type { TreeListId } from "@meridian/contracts";
 import type { DocumentId } from "@meridian/contracts/runtime";
 import { createDb } from "@meridian/database";
 import { conformanceUserValues } from "@meridian/database/__test-support__/db-fixtures";
@@ -13,7 +14,9 @@ import {
   users,
 } from "@meridian/database/schema";
 import { encodeEnvelope } from "@meridian/document-model";
-import { mdxCodec } from "@meridian/markup";
+import { mdxCodec, UNSCOPED_DOCUMENT_LINKS } from "@meridian/markup";
+import { commentFrontmatter, parseCommentMarkdown } from "@meridian/markup/comments";
+import { MAX_PROPERTIES_TEXT_LENGTH } from "@meridian/markup/frontmatter";
 import { LIVE, type TreeWriter } from "@meridian/project-tree";
 import {
   buildDocumentSchema,
@@ -30,7 +33,8 @@ import { createNoopEventSink } from "../../observability/index.js";
 import {
   createDocumentLastAddress,
   createDocumentUriResolver,
-} from "../../tree/document-uri-resolver.js";
+  LIVE_TREE,
+} from "../../tree/index.js";
 import {
   createCutReader,
   createDocumentDerivationService,
@@ -43,6 +47,7 @@ import {
 } from "../domain/ports/document-derivations.js";
 import { createPostgresDocumentRooms } from "../rooms/postgres-document-rooms.js";
 import { createTestLinkAheadRegistry } from "../test-support/document-link-scopes.js";
+import { createDrizzleBlockText } from "./drizzle-block-text.js";
 import { createDrizzleDocumentDerivationStore } from "./drizzle-document-derivations.js";
 
 const DATABASE_URL = process.env.DATABASE_URL;
@@ -61,6 +66,7 @@ function outputsOf(text: string): DocumentDerivationOutputs {
   return {
     blocks,
     wordCount: 0,
+    properties: null,
     documentBytes: text.length,
     documentHash: documentHash(blocks, []),
     links: [],
@@ -213,6 +219,7 @@ describe("durable document derivations", () => {
         aheadId: null,
         address: "manuscript/next",
         occurrences: 1,
+        first: true,
       },
     ];
     expect(await links()).toEqual(expected);
@@ -406,5 +413,118 @@ describe("durable document derivations", () => {
     sourceId = randomUUID();
     await service.sweep();
     expect(await projection()).toBe("Recovered");
+  });
+
+  it("saved properties read back from the database match parseCommentMarkdown on the room", async () => {
+    const blockText = createDrizzleBlockText(db);
+    const codec = mdxCodec({ schema });
+    const commentId = randomUUID() as DocumentId;
+    const commentLive = { kind: "live", documentId: commentId } as const;
+    await seeder.document(sourceId, ".comments/c1", { id: commentId });
+    const exactCap = (() => {
+      const head = "status: resolved\nauthor: Ada\n";
+      return `${head}#${" ".repeat(MAX_PROPERTIES_TEXT_LENGTH - head.length - 1)}`;
+    })();
+    const overCap = `${exactCap}x`;
+    const cases: Array<{ name: string; yaml: string | null }> = [
+      { name: "no frontmatter", yaml: null },
+      { name: "empty frontmatter", yaml: "" },
+      { name: "comment-only frontmatter", yaml: "# nothing here" },
+      {
+        name: "resolved comment with all fields and date string",
+        yaml: [
+          "status: resolved",
+          "author: Ada Lovelace",
+          "authorUserId: user-1",
+          "authorThreadId: thread-1",
+          "created: 2026-12-05",
+          'quote: "Hello 😀 world"',
+          'prefix: "before "',
+          'suffix: " after"',
+          "quoteLength: 420",
+          "tags:",
+          "  - pacing",
+          "  - continuity",
+        ].join("\n"),
+      },
+      {
+        name: "open comment with non-string tags and bad quoteLength",
+        yaml: "status: open\nquoteLength: .inf\ntags: [keep, 42, null, true]",
+      },
+      { name: "duplicate keys", yaml: "status: resolved\nstatus: open" },
+      { name: "unknown YAML tag", yaml: "status: !custom resolved" },
+      { name: "non-map sequence", yaml: "- resolved\n- open" },
+      { name: "non-map scalar", yaml: "resolved" },
+      { name: "syntax error", yaml: "status: [unclosed" },
+      { name: "NUL in value", yaml: 'status: resolved\nauthor: "a\\0b"' },
+      { name: "NUL in key", yaml: '"stat\\0us": resolved\nstatus: resolved' },
+      { name: "lone surrogate in value", yaml: 'status: resolved\nauthor: "a\\uD800b"' },
+      { name: "lone surrogate in key", yaml: '"\\uD800": x\nstatus: resolved' },
+      { name: "exactly at size cap", yaml: exactCap },
+      { name: "over size cap", yaml: overCap },
+      { name: "cyclic alias", yaml: "status: resolved\nx: &x [*x]" },
+      { name: "reused alias", yaml: "base: &b resolved\nstatus: *b\nauthor: Sam" },
+      { name: "proto key", yaml: "__proto__:\n  status: resolved\nstatus: resolved\nauthor: Pat" },
+    ];
+
+    const replaceBlocks = async (blocks: PMNode[]) => {
+      const docs = await rooms.read(commentLive);
+      try {
+        const before = docs.version();
+        const doc = new LoroDocument(docs, schema);
+        for (const existing of doc.blocks()) doc.deleteBlock(existing);
+        doc.insertBlocks(null, { blocks });
+        const batch = encodeEnvelope(docs.exportSince(before));
+        await runInDrizzleTransaction(
+          db,
+          { label: "room.commit", writeKeys: { projects: [projectId] } },
+          () => rooms.commit(currentDrizzleDb(db), commentLive, batch, "server:test"),
+        );
+      } finally {
+        docs.free();
+      }
+    };
+
+    try {
+      for (const { name, yaml } of cases) {
+        const blocks: PMNode[] = [
+          ...(yaml !== null
+            ? [schema.nodes.frontmatter.create(null, yaml ? schema.text(yaml) : undefined)]
+            : []),
+          schema.nodes.paragraph.create(null, schema.text("Comment body.")),
+        ];
+        await replaceBlocks(blocks);
+        expect(await service.derive(commentId), name).toMatchObject({ status: "derived" });
+
+        const saved = await blockText.commentSummaries({
+          listId: sourceId as TreeListId,
+          view: LIVE_TREE,
+        });
+        const entry = saved.fresh.find((row) => row.id === commentId);
+        expect(entry, name).toBeDefined();
+        expect(saved.staleIds, name).toEqual([]);
+
+        const doc = await readLive(commentId);
+        let markdown: string;
+        try {
+          markdown = codec.serialize(
+            doc.project().map((b) => b.node),
+            UNSCOPED_DOCUMENT_LINKS,
+          );
+        } finally {
+          doc.docs.free();
+        }
+        const {
+          body: _b,
+          replies: _r,
+          preview: _p,
+          replyCount: _rc,
+          ...fromRoom
+        } = parseCommentMarkdown(markdown);
+        expect(commentFrontmatter(entry?.properties), name).toEqual(fromRoom);
+      }
+    } finally {
+      await rooms.unload(commentLive);
+    }
   });
 });

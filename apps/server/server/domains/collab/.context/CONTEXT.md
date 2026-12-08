@@ -63,11 +63,26 @@ certification cannot replace them.
 
 Binaries have no text room and must not be derived: certifying an empty room would
 zero their size. The storage check is on the document, not Live placement, because
-a draft-only document has no Live row. Only `BlockText` authorizes use of derived text:
-grep requires a fresh cut and no fork in the selected draft, otherwise it reads the room;
-word counts omit stale rooms. Derivation and room-copy grep share the block projection so
-their matches agree. Front matter stays searchable as raw YAML but does not count as
-prose. Code text uses the same single-block binding as the editor and model.
+a draft-only document has no Live row.
+
+Only `BlockText` authorizes use of derived data, under one freshness rule:
+**content-fresh** (a cut exists, `cut_content_seq` matches `content_seq`, and
+`extractor_version` is current), plus no `document_forks` row in the selected Draft.
+Nothing `BlockText` serves (`grepTexts`, `wordCounts`, `commentSummaries`) depends on where
+the document sits, so folder moves do not invalidate it. `staleForSweep` still checks
+`cut_location_version`, so the sweep refreshes the link addresses stored in
+`document_links`. Derived rows are a certified Live copy, never authority: callers still
+enforce view visibility and `FileAccess`.
+
+A stored `doc:` or `ahead:` ref keeps its `document_links` row even when its href no longer
+resolves from the document's current place; only the row's address goes null. That keeps a
+comment on its chapter after a move, and while it is trashed in Live but kept in a Draft.
+Ahead registration still needs an address and a source outside Trash.
+
+Derivation and the grep that reads a room directly (when `BlockText` leaves a document out)
+share the block projection, so their matches agree. Front matter stays searchable as raw YAML
+but does not count as prose. Code text uses the same single-block binding as the editor and
+model.
 
 ## Links
 

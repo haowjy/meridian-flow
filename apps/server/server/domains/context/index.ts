@@ -37,7 +37,6 @@ export { createDocumentReadHints } from "./document-read-hints.js";
 export { createDocumentRevisions } from "./document-revisions.js";
 export { createExtractToSpace } from "./extract-to-space.js";
 export * from "./figures/index.js";
-export { frontmatterAliases, readFrontmatter } from "./frontmatter.js";
 export { type AddressGlob, compileAddressGlob } from "./grep/address-glob.js";
 export { compileGrep, type GrepMatcher } from "./grep/matcher.js";
 export {

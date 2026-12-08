@@ -10,7 +10,7 @@
  * relation without it is planned as a hash join of the whole relation (measured in
  * `tree/.context/tree-list-store.md`).
  */
-import type { DocumentId, DraftId, FolderId, TreeListId } from "@meridian/contracts";
+import type { DocumentId, DraftId, FolderId, TreeEntryKind, TreeListId } from "@meridian/contracts";
 import type { JsonObject } from "@meridian/contracts/threads";
 import { getTableColumns, type SQL, Subquery, sql } from "drizzle-orm";
 import { bigint, boolean, jsonb, pgTable, text, timestamp, uuid } from "drizzle-orm/pg-core";
@@ -27,6 +27,7 @@ const visibleDocumentShape = pgTable("visible_documents", {
   segment: text("segment").notNull(),
   extension: text("extension").notNull(),
   fileType: text("file_type").notNull(),
+  kindInTree: text("kind_in_tree").$type<TreeEntryKind>().notNull(),
   storageUrl: text("storage_url"),
   mimeType: text("mime_type"),
   sizeBytes: bigint("size_bytes", { mode: "number" }),
@@ -76,7 +77,7 @@ const documentTail = sql.raw(
 
 function documentsQuery(view: TreeView): SQL {
   const live = sql`SELECT t.id, t.list_id, t.parent_id AS folder_id, t.name, t.segment, t.extension,
-      t.file_type, ${documentTail}, t.rank, t.location_version
+      t.file_type, t.kind_in_tree, ${documentTail}, t.rank, t.location_version
     FROM tree_nodes t JOIN documents d ON d.id = t.id
     WHERE t.kind = 'document' AND t.trash_record IS NULL`;
   if (view.kind === "live") return live;
@@ -85,7 +86,7 @@ function documentsQuery(view: TreeView): SQL {
       SELECT 1 FROM draft_tree_nodes x WHERE x.draft_id = ${draft} AND x.id = t.id)
     UNION ALL
     SELECT b.id, b.list_id, b.parent_id AS folder_id, b.name, b.segment, b.extension,
-      b.file_type, ${documentTail}, b.rank, coalesce(t.location_version, 0)
+      b.file_type, b.kind_in_tree, ${documentTail}, b.rank, coalesce(t.location_version, 0)
     FROM draft_tree_nodes b JOIN documents d ON d.id = b.id
       LEFT JOIN tree_nodes t ON t.id = b.id
     WHERE b.draft_id = ${draft} AND b.kind = 'document' AND NOT b.deleted`;

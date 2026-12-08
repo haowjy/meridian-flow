@@ -3,7 +3,7 @@ import type { ProjectContextTreeScheme } from "@meridian/contracts/protocol";
 import { parseRequestId } from "@meridian/contracts/request-id";
 import type { DocumentId, ProjectId, UserId } from "@meridian/contracts/runtime";
 import type { Database } from "@meridian/database";
-import { documentLinks, documents, linkAheadRefs } from "@meridian/database/schema";
+import { documentLinks, documents, linkAheadRefs, treeNodes } from "@meridian/database/schema";
 import { and, eq, gt, inArray, isNotNull, isNull, sql } from "drizzle-orm";
 import {
   currentDrizzleDb,
@@ -368,10 +368,12 @@ export class DrizzleLinkAheadRegistry implements LinkAheadRegistry {
       })
       .from(documentLinks)
       .innerJoin(documents, eq(documents.id, documentLinks.sourceDocumentId))
+      .innerJoin(treeNodes, eq(treeNodes.id, documentLinks.sourceDocumentId))
       .leftJoin(linkAheadRefs, eq(linkAheadRefs.aheadId, documentLinks.aheadId))
       .where(
         and(
           isNull(documents.inNoViewSince),
+          isNull(treeNodes.trashRecord),
           isNotNull(documentLinks.aheadId),
           isNotNull(documentLinks.address),
           isNull(linkAheadRefs.aheadId),

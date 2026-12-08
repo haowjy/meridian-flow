@@ -24,7 +24,7 @@ type ContextFsCopyDeps = CopyTreeDeps & {
   store: ContextDocumentStore;
   visiblePath?: (path: string) => boolean;
   documentSync: CopyTreeDeps["documentSync"] &
-    Pick<EffectiveDocumentReader, "writeWorkCreatedContent"> & {
+    Pick<EffectiveDocumentReader, "writeWorkCreatedContent" | "readCommentSummaries"> & {
       readMarkdownRoom: ReadCommentRoom;
     };
 };
@@ -65,7 +65,10 @@ export function createContextFsCopyAdapter(deps: ContextFsCopyDeps): ContextCopy
         (subtree.root.kind === "document" ? [subtree.root.document] : subtree.documents).map(
           ({ id }) => id,
         ),
-        deps.documentSync.readMarkdownRoom,
+        {
+          readRoom: deps.documentSync.readMarkdownRoom,
+          summaries: deps.documentSync.readCommentSummaries,
+        },
       )) ?? [];
     const childrenOf = new Map<string, CopySourceFile[]>();
     const ownerOf = new Map<string, string>();

@@ -1,13 +1,13 @@
 import type { LoroDocument } from "@meridian/agent-edit/integration";
 import type { DocumentId, TreeListId } from "@meridian/contracts";
-import { COMMENT_FOLDER, classifyDocumentKind } from "@meridian/contracts/address";
 import type { DocumentRoom } from "@meridian/contracts/protocol";
+import type { JsonValue } from "@meridian/contracts/threads";
 import type { Database } from "@meridian/database";
+import { frontmatterProperties } from "@meridian/markup/frontmatter";
 import { firstBodyParagraphLink } from "@meridian/markup/links";
-import { and, eq, sql } from "drizzle-orm";
 import { documentLinkTargets } from "../../shared/document-link-meanings.js";
 import { currentDrizzleDb } from "../../shared/drizzle-transaction.js";
-import { type TreeView, visibleDocuments, visibleFoldersSql } from "./tree-relations.js";
+import type { TreeView } from "./tree-relations.js";
 import { createTreeReader, type VisibleDocument } from "./tree-view.js";
 
 export type ReadCommentRoom = <T>(
@@ -15,110 +15,85 @@ export type ReadCommentRoom = <T>(
   read: (doc: LoroDocument) => Promise<T>,
 ) => Promise<T>;
 
+export type CommentSummary = {
+  id: DocumentId;
+  ownerId: DocumentId | null;
+  properties: Record<string, JsonValue> | null;
+};
+
+export type ReadCommentSummaries = (input: {
+  listId: TreeListId;
+  view: TreeView;
+  ownerIds?: readonly DocumentId[];
+}) => Promise<{
+  fresh: CommentSummary[];
+  staleIds: DocumentId[];
+}>;
+
+export type CommentChapterReaderDeps = {
+  readRoom: ReadCommentRoom;
+  summaries: ReadCommentSummaries;
+};
+
 export function isWritingComment(doc: VisibleDocument) {
-  return doc.fileType === "markdown" && classifyDocumentKind(doc.path) === "comment";
+  return doc.fileType === "markdown" && doc.kindInTree === "comment";
 }
 
-export function createCommentChapters(db: Database, readRoom: ReadCommentRoom) {
+function commentRoomFor(view: TreeView, documentId: DocumentId): DocumentRoom {
+  return view.kind === "draft"
+    ? { kind: "fork", draftId: view.draftId, documentId }
+    : { kind: "live", documentId };
+}
+
+export function createCommentChapters(db: Database, deps: CommentChapterReaderDeps) {
   const tree = createTreeReader(db);
 
-  async function files(view: TreeView, listId: TreeListId, owners?: readonly VisibleDocument[]) {
-    if (owners && !owners.length) return [];
-    const visible = visibleDocuments(view);
-    const folders = visibleFoldersSql(view);
-    const folderIds = owners
-      ? [...new Set(owners.flatMap(({ folderId }) => (folderId ? [folderId] : [])))]
-      : null;
-    const parents =
-      folderIds === null
-        ? sql``
-        : folderIds.length === 0
-          ? sql`AND f.parent_id IS NULL`
-          : sql`AND (f.parent_id IS NULL OR f.parent_id IN (
-              WITH RECURSIVE ancestors AS (
-                SELECT parent.id, parent.parent_id FROM ${folders} parent
-                WHERE parent.id IN (${sql.join(
-                  folderIds.map((id) => sql`${id}`),
-                  sql`, `,
-                )})
-                UNION
-                SELECT parent.id, parent.parent_id FROM ancestors child CROSS JOIN LATERAL (
-                  SELECT p.id, p.parent_id FROM ${folders} p WHERE p.id = child.parent_id OFFSET 0
-                ) parent
-              ) SELECT id FROM ancestors
-            ))`;
-    const rows = await currentDrizzleDb(db)
-      .select({ id: visible.id })
-      .from(visible)
-      .where(
-        and(
-          eq(visible.listId, listId),
-          eq(visible.fileType, "markdown"),
-          sql`${visible.folderId} IN (
-          WITH RECURSIVE comment_folders AS (
-            SELECT f.id FROM ${folders} f
-            WHERE f.list_id = ${listId} AND f.name = ${COMMENT_FOLDER} ${parents}
-            UNION
-            SELECT child.id FROM comment_folders parent CROSS JOIN LATERAL (
-              SELECT f.id FROM ${folders} f
-              WHERE f.list_id = ${listId} AND f.parent_id = parent.id OFFSET 0
-            ) child
-          )
-          SELECT id FROM comment_folders
-        )`,
-        ),
-      )
-      .orderBy(visible.id);
-    const found = await Promise.all(rows.map(({ id }) => tree.findById(view, id)));
-    return found.flatMap((entry) =>
-      entry.kind === "found" && isWritingComment(entry.document) ? [entry.document] : [],
-    );
-  }
-
-  function read<T>(
+  async function summaries(
     view: TreeView,
-    documentId: DocumentId,
-    inspect: (doc: LoroDocument) => Promise<T>,
-  ) {
-    return readRoom(
-      view.kind === "draft"
-        ? { kind: "fork", draftId: view.draftId, documentId }
-        : { kind: "live", documentId },
-      inspect,
-    );
-  }
+    listId: TreeListId,
+    options?: { ownerIds?: readonly DocumentId[]; includeProperties?: boolean },
+  ): Promise<CommentSummary[]> {
+    const ownerIds = options?.ownerIds;
+    if (ownerIds && !ownerIds.length) return [];
+    const includeProperties = options?.includeProperties ?? false;
+    const { fresh, staleIds } = await deps.summaries({ listId, view, ownerIds });
+    if (!staleIds.length) return fresh;
 
-  async function chapters(
-    view: TreeView,
-    comments: readonly VisibleDocument[],
-  ): Promise<Map<DocumentId, DocumentId>> {
-    const result = new Map<DocumentId, DocumentId>();
-    if (!comments.length) return result;
-    const refsByComment = await Promise.all(
-      comments.map(async (comment) => {
-        const link = await read(view, comment.id, async (room) =>
-          firstBodyParagraphLink(room.project().map(({ node }) => node)),
-        );
-        return { id: comment.id, ref: link?.attrs.ref ?? null };
-      }),
-    );
-    const refs = refsByComment.flatMap(({ ref }) => (ref ? [ref] : []));
-    if (!refs.length) return result;
-    const targets = await documentLinkTargets(currentDrizzleDb(db), view, refs);
-    const targetIds = [...new Set(targets.values())];
-    const found = await Promise.all(targetIds.map((id) => tree.findById(view, id)));
-    const visibleTargets = new Set<DocumentId>(
-      found.flatMap((entry) =>
-        entry.kind === "found" && !isWritingComment(entry.document) ? [entry.document.id] : [],
+    const fromRooms = await Promise.all(
+      staleIds.map((id) =>
+        deps.readRoom(commentRoomFor(view, id), async (room) => {
+          const nodes = room.project().map(({ node }) => node);
+          const link = firstBodyParagraphLink(nodes);
+          return {
+            id,
+            ref: link?.attrs.ref ?? null,
+            properties: includeProperties ? frontmatterProperties(nodes[0]) : null,
+          };
+        }),
       ),
     );
-    for (const { id, ref } of refsByComment) {
-      const target = ref ? targets.get(ref) : undefined;
-      if (target && visibleTargets.has(target)) {
-        result.set(id, target);
-      }
+    const refs = fromRooms.flatMap(({ ref }) => (ref ? [ref] : []));
+    const targets = refs.length
+      ? await documentLinkTargets(currentDrizzleDb(db), view, refs)
+      : new Map<string, DocumentId>();
+    const ownerSet = ownerIds ? new Set(ownerIds) : null;
+    const stale: CommentSummary[] = [];
+    for (const { id, ref, properties } of fromRooms) {
+      const ownerId = (ref ? targets.get(ref) : undefined) ?? null;
+      if (ownerSet && (!ownerId || !ownerSet.has(ownerId))) continue;
+      stale.push({ id, ownerId, properties });
     }
-    return result;
+    return [...fresh, ...stale].sort((a, b) => a.id.localeCompare(b.id));
+  }
+
+  async function ownerOf(view: TreeView, commentId: DocumentId): Promise<DocumentId | null> {
+    const ref = await deps.readRoom(commentRoomFor(view, commentId), async (room) => {
+      const link = firstBodyParagraphLink(room.project().map(({ node }) => node));
+      return link?.attrs.ref ?? null;
+    });
+    if (!ref) return null;
+    const targets = await documentLinkTargets(currentDrizzleDb(db), view, [ref]);
+    return targets.get(ref) ?? null;
   }
 
   async function ownedBy(
@@ -128,20 +103,21 @@ export function createCommentChapters(db: Database, readRoom: ReadCommentRoom) {
   ): Promise<Map<DocumentId, DocumentId>> {
     const result = new Map<DocumentId, DocumentId>();
     if (!ownerIds.length) return result;
-    const foundOwners = await Promise.all(ownerIds.map((id) => tree.findById(view, id)));
-    const owners = foundOwners.flatMap((entry) =>
-      entry.kind === "found" && !isWritingComment(entry.document) ? [entry.document] : [],
-    );
-    if (!owners.length) return result;
-    const ownerSet = new Set(owners.map(({ id }) => id));
-    const candidates = await files(view, listId, owners);
-    if (!candidates.length) return result;
-    const ownership = await chapters(view, candidates);
-    for (const [commentId, ownerId] of ownership) {
-      if (ownerSet.has(ownerId)) result.set(commentId, ownerId);
+    const foundOwners = await tree.findByIds(view, ownerIds);
+    const validOwnerIds: DocumentId[] = [];
+    for (const doc of foundOwners.values()) {
+      if (!isWritingComment(doc)) validOwnerIds.push(doc.id);
+    }
+    if (!validOwnerIds.length) return result;
+    const matched = await summaries(view, listId, {
+      ownerIds: validOwnerIds,
+      includeProperties: false,
+    });
+    for (const item of matched) {
+      if (item.ownerId) result.set(item.id, item.ownerId);
     }
     return result;
   }
 
-  return { files, chapters, ownedBy };
+  return { summaries, ownerOf, ownedBy };
 }
