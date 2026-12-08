@@ -1,6 +1,5 @@
 import type { LoroDocument } from "@meridian/agent-edit/integration";
 import type { DocumentId, TreeListId } from "@meridian/contracts";
-import { classifyDocumentKind } from "@meridian/contracts/address";
 import type { DocumentRoom } from "@meridian/contracts/protocol";
 import type { JsonValue } from "@meridian/contracts/threads";
 import type { Database } from "@meridian/database";
@@ -37,7 +36,7 @@ export type CommentChapterReaderDeps = {
 };
 
 export function isWritingComment(doc: VisibleDocument) {
-  return doc.fileType === "markdown" && classifyDocumentKind(doc.path) === "comment";
+  return doc.fileType === "markdown" && doc.kindInTree === "comment";
 }
 
 function commentRoomFor(view: TreeView, documentId: DocumentId): DocumentRoom {

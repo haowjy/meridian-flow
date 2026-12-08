@@ -2,6 +2,7 @@ import {
   type DocumentId,
   type FolderId,
   matchOmittedExtension,
+  type TreeEntryKind,
   type TreeListId,
 } from "@meridian/contracts";
 import { addressCandidates, readSegment } from "@meridian/contracts/protocol";
@@ -56,6 +57,7 @@ export type VisibleDocument = {
   segment: string;
   extension: string;
   fileType: string;
+  kindInTree: TreeEntryKind;
   storageUrl: string | null;
   mimeType: string | null;
   sizeBytes: number | null;
@@ -276,6 +278,7 @@ export function createTreeReader(db: Database): TreeReader {
       segment: row.segment,
       extension: row.extension,
       fileType: row.fileType,
+      kindInTree: row.kindInTree,
       storageUrl: row.storageUrl,
       mimeType: row.mimeType,
       sizeBytes: row.sizeBytes,
