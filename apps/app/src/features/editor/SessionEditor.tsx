@@ -325,6 +325,8 @@ function ActiveSessionEditorView({
   const leaveHintId = useId();
   const editorProps = useMemo<NonNullable<EditorOptions["editorProps"]>>(
     () => ({
+      scrollMargin: { top: 8, bottom: 56, left: 0, right: 0 },
+      scrollThreshold: { top: 8, bottom: 56, left: 0, right: 0 },
       attributes: {
         class: cn(
           editorProseClass(showToolbar ? "docked" : "none"),

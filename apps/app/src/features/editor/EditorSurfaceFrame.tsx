@@ -69,7 +69,7 @@ export function EditorSurfaceFrame({
         ref={scrollRef}
         data-comments-margin={commentMargin !== "none" ? commentMargin : undefined}
         className={cn(
-          "relative flex min-h-0 flex-1 flex-col overflow-y-auto",
+          "relative flex min-h-0 flex-1 flex-col overflow-y-auto scroll-pb-14",
           textCursor && "cursor-text",
           scrollClassName,
         )}
