@@ -157,7 +157,28 @@ export function CommentCard({
     }
   };
 
-  const replyComposer = (
+  const replyComposer = !framed ? (
+    <div className="flex items-start gap-2.5">
+      <span className="hidden @[180px]/comment:inline-flex">
+        <Avatar className="mt-1.5">{viewerInitials ?? "?"}</Avatar>
+      </span>
+      <CommentComposer
+        ref={replyInputRef}
+        value={replyDraft}
+        onChange={(next) => reply?.onDraftChange(next)}
+        onSubmit={submitReply}
+        onCloseEmpty={() => {
+          setReplyOpen(false);
+          replyInputRef.current?.blur();
+        }}
+        onDismissEmpty={() => setReplyOpen(false)}
+        placeholder={t`Reply…`}
+        submitLabel={t`Reply`}
+        disabled={submitting}
+        className="min-w-0 flex-1 rounded-lg border border-border-subtle bg-card px-3 py-1.5 transition-colors focus-within:border-border"
+      />
+    </div>
+  ) : (
     <CommentComposer
       ref={replyInputRef}
       leading={
